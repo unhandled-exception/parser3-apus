@@ -16,15 +16,14 @@ trap 'rm -rf "$TMP"' EXIT
 git -C "$ROOT" archive "$REF" | tar -C "$TMP" -xf -
 cp -a "$ROOT/docker" "$TMP/docker"
 
-OUT="$TMP/out"
 docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/docker"
-docker run --rm \
-	--platform "$PLATFORM" \
-	-v "$TMP:/src:ro" \
-	-v parser3-crypto-baseline-work:/work \
-	-w /work \
-	"$IMAGE" \
-	sh -eu /src/docker/run-in-container.sh | tee "$OUT"
+
+OUT="$TMP/out"
+# No pipeline: if the build fails, `set -e` aborts before baseline.txt is written.
+"$ROOT/docker/run-container.sh" \
+	"$TMP" parser3-crypto-baseline-work "$IMAGE" "$PLATFORM" > "$OUT"
+
+cat "$OUT"
 
 {
 	echo "ref: $REF"

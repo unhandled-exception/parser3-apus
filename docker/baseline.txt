@@ -5,4 +5,4 @@ parser3_bytes: 15085656
 size_text: 1359195
 size_data: 54222
 size_bss: 140768
-tests: OK (known failures: 11)
+tests: OK (known failures: 11, fixed: 0, allowlisted: 11)

@@ -80,7 +80,7 @@
 - **На каждый тикет обязателен PR `feature/<iid>-<slug>` → `devel`.**
 - В описании PR: ссылка на issue, краткое «что сделано», «как проверено», замер размера бинарника (если применимо).
 - Merge разрешён только когда:
-  1. CI зелёный (GitHub Actions: Linux + Windows; локально Docker linux/arm64);
+  1. CI зелёный (GitHub Actions `linux-arm64`; Windows — в T11; локально Docker linux/arm64);
   2. пройден code-review без блокирующих замечаний;
   3. выполнены acceptance criteria из issue.
 - Без squash: сохраняем атомарные коммиты для будущего upstream-патча.

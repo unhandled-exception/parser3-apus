@@ -5,6 +5,7 @@ set -eu
 
 rm -rf /work/src
 mkdir -p /work/src
+# docker/ is kept: check-tests.sh and known-failures.txt run inside the build.
 tar -C /src \
 	--exclude=.git \
 	--exclude=AGENTS.md \

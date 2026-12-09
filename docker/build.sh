@@ -14,10 +14,5 @@ git -C "$ROOT" status --porcelain
 
 docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/docker"
 
-docker run --rm \
-	--platform "$PLATFORM" \
-	-v "$ROOT:/src:ro" \
-	-v parser3-crypto-work:/work \
-	-w /work \
-	"$IMAGE" \
-	sh -eu /src/docker/run-in-container.sh
+"$ROOT/docker/run-container.sh" \
+	"$ROOT" parser3-crypto-work "$IMAGE" "$PLATFORM"

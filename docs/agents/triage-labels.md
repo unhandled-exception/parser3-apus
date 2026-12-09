@@ -10,4 +10,4 @@ The skills use five canonical triage roles. GitHub labels in this repo use the s
 | `ready-for-human` | Requires human implementation |
 | `wontfix` | Will not be actioned |
 
-When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label from this table.
+When a skill mentions a role (e.g. "apply the `ready-for-agent` label"), use the corresponding label from this table.

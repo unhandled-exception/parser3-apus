@@ -4,9 +4,6 @@ This repository keeps internal agent docs, plans, and CI infrastructure next to 
 Parser3 source. They must **not** appear in the patch proposed to
 `artlebedev/parser3`.
 
-Keep the table, the grep regex, and the pathspec below in sync. They describe the
-same exclusion set.
-
 ## Excluded from the upstream patch
 
 | Path | Why |
@@ -21,6 +18,9 @@ same exclusion set.
 | `CLAUDE.md` | Agent instructions, if created |
 | `GLOSSARY.md` | Internal glossary, if created |
 
+`docker/` stays in the local build copy because `check-tests.sh` and
+`known-failures.txt` run inside the container; it is still excluded from the patch.
+
 ## Included in the upstream patch
 
 - `src/lib/cifra/` — vendored cifra (CC0) plus `PATCHES.md`
@@ -34,38 +34,24 @@ same exclusion set.
 - `docs/crypto.md` — user-facing documentation
 - `ChangeLog`
 
-## How to generate the patch
+## Check before export
 
-1. Start `upstream-proposal` from `master` and cherry-pick only crypto commits.
-2. Verify that no excluded path is present:
+`upstream-proposal` must start from `master` and contain only crypto commits. This
+check must fail if any excluded path is present:
 
 ```sh
-git diff --name-only master..upstream-proposal \
-  | grep -E '^(AGENTS\.md|docs/agents/|docs/plan/|docs/adr/|UPSTREAM_PATCH\.md|docker/|\.github/|CLAUDE\.md|GLOSSARY\.md)' \
-  && { echo "ERROR: meta files in upstream patch"; exit 1; } || true
+if git diff --name-only master..upstream-proposal \
+  | grep -E '^(AGENTS\.md|docs/agents/|docs/plan/|docs/adr/|UPSTREAM_PATCH\.md|docker/|\.github/|CLAUDE\.md|GLOSSARY\.md)'; then
+	echo "ERROR: meta files in upstream patch" >&2
+	exit 1
+fi
 ```
 
-3. Export the series:
+## Export
 
 ```sh
 git format-patch master..upstream-proposal -o /tmp/parser3-crypto-patch
 ```
 
-4. Verify on a clean upstream clone:
-
-```sh
-git clone https://github.com/artlebedev/parser3.git /tmp/parser3-upstream
-cd /tmp/parser3-upstream
-git am /tmp/parser3-crypto-patch/*.patch
-```
-
-5. Build and run `cd tests && make tests` on the applied patch.
-
-If `format-patch` ever needs a pathspec fallback, use the same set:
-
-```sh
-git format-patch master..upstream-proposal -o /tmp/parser3-crypto-patch -- . \
-  ':(exclude)AGENTS.md' ':(exclude)docs/agents' ':(exclude)docs/plan' \
-  ':(exclude)docs/adr' ':(exclude)UPSTREAM_PATCH.md' ':(exclude)docker' \
-  ':(exclude).github' ':(exclude)CLAUDE.md' ':(exclude)GLOSSARY.md'
-```
+Apply the series to a clean `artlebedev/parser3` clone, then build and run
+`cd tests && make tests`.

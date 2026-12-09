@@ -18,8 +18,8 @@ Single-context repo (most repos):
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   ├── 0001-event-sourced-orders.md
-│   └── 0002-postgres-for-write-model.md
+│   ├── 0001-example-decision.md
+│   └── 0002-another-decision.md
 └── src/
 ```
 
@@ -30,10 +30,10 @@ Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
 ├── GLOSSARY-MAP.md
 ├── docs/adr/                          ← system-wide decisions
 └── src/
-    ├── ordering/
+    ├── context-a/
     │   ├── GLOSSARY.md
     │   └── docs/adr/                  ← context-specific decisions
-    └── billing/
+    └── context-b/
         ├── GLOSSARY.md
         └── docs/adr/
 ```
@@ -48,4 +48,4 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
-> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+> _Contradicts ADR-0001 (example decision), but worth reopening because…_
