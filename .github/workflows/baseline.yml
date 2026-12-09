@@ -7,17 +7,16 @@ on:
       - master
 
 jobs:
-  linux-arm64-baseline:
+  linux-amd64-baseline:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: docker/setup-qemu-action@v3
       - name: Build clean master and record baseline
-        run: ./docker/baseline.sh
+        run: PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-amd64.txt ./docker/baseline.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: baseline
-          path: docker/baseline.txt
+          name: baseline-amd64
+          path: docker/baseline-amd64.txt

@@ -9,7 +9,14 @@ set -eu
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 cd "$HERE/../tests"
 
-known=${KNOWN_FAILURES:-$HERE/known-failures.txt}
+known=
+arch=$(uname -m)
+if [ -f "$HERE/known-failures-$arch.txt" ]; then
+	known="$HERE/known-failures-$arch.txt"
+elif [ -f "$HERE/known-failures.txt" ]; then
+	known="$HERE/known-failures.txt"
+fi
+known=${KNOWN_FAILURES:-$known}
 known_count=0
 if [ -f "$known" ]; then
 	known_count=$(awk '!/^#/ && NF { print $1 }' "$known" | wc -l)

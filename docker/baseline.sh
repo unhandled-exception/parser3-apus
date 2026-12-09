@@ -8,6 +8,7 @@ REF=${REF:-master}
 PLATFORM=${PLATFORM:-linux/arm64}
 IMAGE=${IMAGE:-parser3-crypto-build}
 WORK_VOLUME=${WORK_VOLUME:-parser3-crypto-work}
+BASELINE_FILE=${BASELINE_FILE:-$ROOT/docker/baseline.txt}
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -31,7 +32,7 @@ cat "$OUT"
 	echo "commit: $(git -C "$ROOT" rev-parse "$REF")"
 	echo "platform: $PLATFORM"
 	grep -E '^(parser3_bytes|size_text|size_data|size_bss|tests:)' "$OUT"
-} > "$ROOT/docker/baseline.txt"
+} > "$BASELINE_FILE"
 
 echo "--- baseline ---"
-cat "$ROOT/docker/baseline.txt"
+cat "$BASELINE_FILE"

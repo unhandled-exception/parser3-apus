@@ -107,7 +107,8 @@
 ## CI и проверки
 
 - Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` фиксирует `--platform linux/arm64`.
-- GitHub Actions: `linux-arm64` через QEMU (T1); `windows-msvc` и `windows-msys2` (T11); Linux x86_64 — при необходимости в T11.
+- Основной цикл: сначала всё проверяем локально на `linux/arm64`; GitHub — только после локальной зелёной сборки.
+- GitHub Actions: `linux/amd64` (нативный runner) и Windows (`windows-msvc`/`windows-msys2`, T11). QEMU/arm64 в CI не используем.
 - GitHub Actions workflow — `.github/workflows/ci.yml`; в `upstream-proposal` не включается.
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.
 - Сборка: `./buildall` — bundled `gc`, `pcre2`, `libxml2`, `libxslt`; системные dev-пакеты не используются.
@@ -144,6 +145,7 @@
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `jwt` |
 | T11 | `feature/<iid>-windows-ci` | GitHub Actions: Windows MSVC/MSYS2 (+ Linux x86_64 при необходимости), MSVC-патчи `cifra` |
 | T12 | backlog | fix `pa_sha2`: SHA-256 miscompiled at `-O2` (strict aliasing) |
+| T14 | local/backlog | проверить нативную сборку Parser3/crypto на macOS arm64 (`./buildall`, `make tests`) |
 
 Порядок v1: T1 → T2 → T3 → T4 → T5 → T6 → T7. T5 может идти параллельно с T3/T4 после T2. T8–T10 — после upstream-патча, отдельными циклами.
 

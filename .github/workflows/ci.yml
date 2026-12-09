@@ -10,11 +10,10 @@ on:
       - devel
 
 jobs:
-  linux-arm64:
+  linux-amd64:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - name: Build and test linux/arm64
-        run: ./docker/build.sh
+      - name: Build and test linux/amd64
+        run: PLATFORM=linux/amd64 ./docker/build.sh
