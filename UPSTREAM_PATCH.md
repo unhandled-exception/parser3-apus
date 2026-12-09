@@ -4,6 +4,9 @@ This repository keeps internal agent docs, plans, and CI infrastructure next to 
 Parser3 source. They must **not** appear in the patch proposed to
 `artlebedev/parser3`.
 
+Keep the table, the grep regex, and the pathspec below in sync. They describe the
+same exclusion set.
+
 ## Excluded from the upstream patch
 
 | Path | Why |
@@ -11,14 +14,12 @@ Parser3 source. They must **not** appear in the patch proposed to
 | `AGENTS.md` | Agent instructions |
 | `docs/agents/` | Agent skill configuration |
 | `docs/plan/` | Internal plan and requirements |
+| `docs/adr/` | Internal ADRs, if created |
 | `UPSTREAM_PATCH.md` | This document |
 | `docker/` | Local linux/arm64 build and test harness |
 | `.github/` | GitHub Actions CI |
-| `docs/adr/` | Internal ADRs, if created |
 | `CLAUDE.md` | Agent instructions, if created |
-
-If `GLOSSARY.md` or other project-meta files appear later, decide explicitly whether
-they belong in the upstream patch; by default they are excluded.
+| `GLOSSARY.md` | Internal glossary, if created |
 
 ## Included in the upstream patch
 
@@ -40,7 +41,7 @@ they belong in the upstream patch; by default they are excluded.
 
 ```sh
 git diff --name-only master..upstream-proposal \
-  | grep -E '^(AGENTS\.md|docs/agents/|docs/plan/|UPSTREAM_PATCH\.md|docker/|\.github/|docs/adr/|CLAUDE\.md)' \
+  | grep -E '^(AGENTS\.md|docs/agents/|docs/plan/|docs/adr/|UPSTREAM_PATCH\.md|docker/|\.github/|CLAUDE\.md|GLOSSARY\.md)' \
   && { echo "ERROR: meta files in upstream patch"; exit 1; } || true
 ```
 
@@ -60,11 +61,11 @@ git am /tmp/parser3-crypto-patch/*.patch
 
 5. Build and run `cd tests && make tests` on the applied patch.
 
-If `format-patch` ever needs a pathspec fallback, keep the same exclusion list:
+If `format-patch` ever needs a pathspec fallback, use the same set:
 
 ```sh
 git format-patch master..upstream-proposal -o /tmp/parser3-crypto-patch -- . \
   ':(exclude)AGENTS.md' ':(exclude)docs/agents' ':(exclude)docs/plan' \
-  ':(exclude)UPSTREAM_PATCH.md' ':(exclude)docker' ':(exclude).github' \
-  ':(exclude)docs/adr'
+  ':(exclude)docs/adr' ':(exclude)UPSTREAM_PATCH.md' ':(exclude)docker' \
+  ':(exclude).github' ':(exclude)CLAUDE.md' ':(exclude)GLOSSARY.md'
 ```

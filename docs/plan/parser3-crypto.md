@@ -13,29 +13,28 @@
 ## Дизайн v1
 
 ```
+^crypto:gen-key[]                   default 256 бит
+^crypto:gen-key(128|192|256)        22/32/43 символа
+
 ^crypto:aes-encrypt[data; secret;
     $.mode[gcm|cbc]                 default gcm
-    $.bits[128|192|256]             default 256
-    $.key-format[raw|hex|base64]    default raw
+    $.bits(128|192|256)             default 256
     $.format[base64]                default base64, единственное значение
-    $.iv[]                          опционально: 12 байт для gcm, 16 для cbc
     $.aad[]                         опционально
 ]
 
 ^crypto:aes-decrypt[data; secret;
-    $.key-format[raw|hex|base64]
     $.format[base64]
 ]
-
-^crypto:gen-key[bits]               128|192|256, default 256
 ```
 
-- Ключ: `secret` декодируется по `key-format`, затем HKDF-SHA256(secret, salt=IV, info=`P3C-AES-<algo>-v1`) выводит AES-ключ; для CBC — два ключа (`...-ENC-v1`, `...-MAC-v1`).
+- `secret` — текстовая строка, обычно из `gen-key`; HKDF-SHA256(secret, salt=IV, info=`P3C-AES-<algo>-v1`) выводит AES-ключ; для CBC — два ключа (`...-ENC-v1`, `...-MAC-v1`).
 - Конверт: `magic "P3C" | version | algo | kdf | keybits | dtype | ivlen | iv | taglen | tag | body`, затем base64.
 - `dtype` хранит тип входных данных `aes-encrypt` (`String`/`VFile`); `aes-decrypt` возвращает тот же тип.
 - GCM: nonce 12, tag 16, заголовок конверта входит в AAD.
 - CBC: IV 16, PKCS#7, HMAC-SHA256 (32), encrypt-then-MAC, заголовок входит в HMAC.
-- `gen-key[128|192|256]` → 22/32/43 символа из `[A-Za-z0-9!@%&*?]`, равномерная выборка rejection sampling, источник — `random_secure()`.
+- IV/nonce всегда генерируется `random_secure()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
+- `gen-key[]` → 256 бит; `gen-key(128|192|256)` → 22/32/43 символа из `[A-Za-z0-9!@%&*?]`, rejection sampling.
 - Ошибки — исключения Parser3.
 - Публичной функции `validate` нет: строгий `parse_envelope()` вызывается внутри `aes-decrypt`; невалидный конверт → исключение.
 
@@ -106,17 +105,16 @@
 
 ## CI и проверки
 
-- Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд.
-- Windows/MSVC и Linux x86_64 — GitHub Actions (`windows-latest`, `ubuntu-latest`); локальный Docker остаётся для `linux/arm64`.
-- GitHub Actions jobs: `linux`, `windows-msvc`, `windows-msys2` (fallback).
+- Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` фиксирует `--platform linux/arm64`.
+- GitHub Actions: `linux-arm64` через QEMU (T1); `windows-msvc` и `windows-msys2` (T11); Linux x86_64 — при необходимости в T11.
 - GitHub Actions workflow — `.github/workflows/ci.yml`; в `upstream-proposal` не включается.
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.
 - Системные библиотеки: `libgc-dev`, `libpcre2-dev`, `libxml2-dev`, `libxslt1-dev`.
 - Сборка: `autoreconf -fi && ./configure && make -j`.
-- Тесты: `cd tests && make tests`.
-- Для crypto-тикетов дополнительно: golden-векторы (независимая генерация), round-trip, обнаружение подмены, неверный ключ/длина/кодировка.
+- Тесты: `cd tests && make -s tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки).
+- Для crypto-тикетов: golden-only тесты — known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, `gen-key` длина/алфавит/default. Без `tests/unit` и отдельного unit-раннера.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`ivlen`/`taglen`, гигантские длины, мусорный base64, лишние байты.
-- Контроль размера: дельта к baseline ≤100 KB; замер `size`/`ls -l` до и после, цифры в PR.
+- Контроль размера: дельта к baseline ≤100 KB; baseline в `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
 - Baseline upstream в Docker: 11 известных падений в `docker/known-failures.txt`; CI падает только на новых.
 - `pa_sha2` SHA-256 сломан на `-O2` (strict aliasing) — отдельный тикет T12.
 
@@ -133,17 +131,17 @@
 
 | № | Ветка | Содержание |
 |---|---|---|
-| T1 | `feature/<iid>-infra` | создать приватный GitHub `parser3-crypto`, `master`/`devel`, Docker arm64, baseline, `docker/known-failures.txt`, обновить `docs/agents/issue-tracker.md` на GitHub |
+| T1 | `feature/<iid>-infra` | GitHub `parser3-crypto`, `master`/`devel`, Docker arm64, `docker/check-tests.sh`, `docker/baseline.sh` + `baseline.txt`, GitHub Actions `linux-arm64`, обновить `docs/agents/issue-tracker.md` на GitHub |
 | T2 | `feature/<iid>-crypto-core` | вендоринг cifra, регистрация класса, `random_secure`, P3C + HKDF |
-| T3 | `feature/<iid>-aes-gcm` | GCM encrypt/decrypt + тесты (включая битые конверты) + доки |
-| T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + тесты (включая битые конверты и padding) + доки |
-| T5 | `feature/<iid>-gen-key` | генератор ключей + тесты + доки |
+| T3 | `feature/<iid>-aes-gcm` | GCM encrypt/decrypt + golden known-envelope/round-trip/tamper + доки |
+| T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + golden known-envelope/round-trip/tamper/padding + доки |
+| T5 | `feature/<iid>-gen-key` | `gen-key[]`/`gen-key(bits)` + golden проверки длины/алфавита/default + доки |
 | T6 | `feature/<iid>-docs` | `operators.txt`/`.ru`, `docs/crypto.md`, примеры для класса/методов/параметров, проверенные прогоном через `parser3` |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal`, ChangeLog, патч-серия; проверить исключения из `UPSTREAM_PATCH.md` |
 | T8 | backlog | ГОСТ 34.12-2015 / 34.13-2015, отдельный бэкенд |
 | T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `jwt` |
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `jwt` |
-| T11 | `feature/<iid>-windows-ci` | GitHub Actions: Windows MSVC/MSYS2 + Linux x86_64, тесты, MSVC-патчи `cifra` |
+| T11 | `feature/<iid>-windows-ci` | GitHub Actions: Windows MSVC/MSYS2 (+ Linux x86_64 при необходимости), MSVC-патчи `cifra` |
 | T12 | backlog | fix `pa_sha2`: SHA-256 miscompiled at `-O2` (strict aliasing) |
 
 Порядок v1: T1 → T2 → T3 → T4 → T5 → T6 → T7. T5 может идти параллельно с T3/T4 после T2. T8–T10 — после upstream-патча, отдельными циклами.

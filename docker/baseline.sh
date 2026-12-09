@@ -1,0 +1,37 @@
+#!/bin/sh
+# Build a clean ref (default: master) with the Docker harness and record the
+# baseline binary size and known-failure count in docker/baseline.txt.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+REF=${REF:-master}
+PLATFORM=${PLATFORM:-linux/arm64}
+IMAGE=${IMAGE:-parser3-crypto-build}
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+# Clean source export. The harness lives on the feature branch, not on master,
+# so copy it in after the export.
+git -C "$ROOT" archive "$REF" | tar -C "$TMP" -xf -
+cp -a "$ROOT/docker" "$TMP/docker"
+
+OUT="$TMP/out"
+docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/docker"
+docker run --rm \
+	--platform "$PLATFORM" \
+	-v "$TMP:/src:ro" \
+	-v parser3-crypto-baseline-work:/work \
+	-w /work \
+	"$IMAGE" \
+	sh -eu /src/docker/run-in-container.sh | tee "$OUT"
+
+{
+	echo "ref: $REF"
+	echo "commit: $(git -C "$ROOT" rev-parse "$REF")"
+	echo "platform: $PLATFORM"
+	grep -E '^(parser3_bytes|size_text|size_data|size_bss|tests:)' "$OUT"
+} > "$ROOT/docker/baseline.txt"
+
+echo "--- baseline ---"
+cat "$ROOT/docker/baseline.txt"

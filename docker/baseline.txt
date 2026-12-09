@@ -1,0 +1,8 @@
+ref: master
+commit: 06a4d5ab0c91cc3cbb8ace668fc9cedbc27a0e6a
+platform: linux/arm64
+parser3_bytes: 15085656
+size_text: 1359195
+size_data: 54222
+size_bss: 140768
+tests: OK (known failures: 11)

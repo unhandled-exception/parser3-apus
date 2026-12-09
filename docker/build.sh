@@ -6,10 +6,16 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 IMAGE=${IMAGE:-parser3-crypto-build}
+PLATFORM=${PLATFORM:-linux/arm64}
 
-docker build -t "$IMAGE" "$ROOT/docker"
+echo "--- source ---"
+git -C "$ROOT" rev-parse HEAD
+git -C "$ROOT" status --porcelain
+
+docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/docker"
 
 docker run --rm \
+	--platform "$PLATFORM" \
 	-v "$ROOT:/src:ro" \
 	-v parser3-crypto-work:/work \
 	-w /work \
