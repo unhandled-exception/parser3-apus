@@ -1,0 +1,12 @@
+# Baseline failures of upstream master on native linux/amd64 (GitHub Actions),
+# built with ./buildall (bundled gc, pcre2, libxml2, libxslt).
+# Format: <test number> <reason>
+# CI fails only on failures that are not listed here.
+# Tests must still produce outputs; a missing output is always a failure.
+# A different failure inside a listed test is not detected; remove entries when fixed.
+#
+# 305 and 389 pass here (network available); 448 passes natively.
+022 vcs: golden expects a CVS directory
+216 vcs: golden expects a CVS directory
+419 http: Last-Modified is checkout time
+461 fs: directory stat row differs
