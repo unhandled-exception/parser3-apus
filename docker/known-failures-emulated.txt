@@ -1,4 +1,7 @@
-# Failures that happen only when linux/amd64 runs under emulation (qemu or
-# Apple Rosetta) on a non-amd64 host. Never applies to native CI.
+# Extra allowlist for linux/amd64 running under emulation (qemu or Apple
+# Rosetta) on a non-amd64 host. Loaded only when emulation is detected, never
+# on native CI. Each entry is specific to that local setup.
 # Format: <test number> <reason>
+305 network: Docker Desktop container has no DNS for this test domain
+389 network: Docker Desktop container has no DNS for this test domain
 448 setrlimit test crashes with SIGTRAP (rosetta: mmap_anonymous_rw failed)

@@ -1,0 +1,11 @@
+# Recorded on the native GitHub Actions linux/amd64 runner at ad32c176.
+# That commit contains only infra changes, so the binary is source-identical
+# to master 06a4d5ab.
+ref: feature/1-infra
+commit: ad32c17651844395493e5520abbde618b34dcb9a
+platform: linux/amd64
+parser3_bytes: 18602200
+size_text: 2963201
+size_data: 85426
+size_bss: 399736
+tests: OK (known failures: 4, fixed: 0, allowlisted: 4)

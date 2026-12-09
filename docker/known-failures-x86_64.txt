@@ -1,17 +1,12 @@
-# Baseline failures of upstream master in the Debian 12 linux/amd64 container,
+# Baseline failures of upstream master on native linux/amd64 (GitHub Actions),
 # built with ./buildall (bundled gc, pcre2, libxml2, libxslt).
 # Format: <test number> <reason>
 # CI fails only on failures that are not listed here.
 # Tests must still produce outputs; a missing output is always a failure.
 # A different failure inside a listed test is not detected; remove entries when fixed.
 #
-# Recorded locally under Docker Desktop emulation (Apple Silicon qemu/Rosetta).
-# Native linux/amd64 on GitHub Actions may differ; 019 and 373 already pass here.
+# 305 and 389 pass here (network available); 448 passes natively.
 022 vcs: golden expects a CVS directory
 216 vcs: golden expects a CVS directory
-305 network: no DNS/IPv6 in container
-389 network: no DNS/IPv6 in container
 419 http: Last-Modified is checkout time
 461 fs: directory stat row differs
-# 448 crashes only under Rosetta emulation and is handled by
-# known-failures-emulated.txt, so a real amd64 failure is still caught here.
