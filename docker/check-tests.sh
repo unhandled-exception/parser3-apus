@@ -15,9 +15,10 @@ if [ -f "$HERE/known-failures-$arch.txt" ]; then
 	known="$HERE/known-failures-$arch.txt"
 fi
 known=${KNOWN_FAILURES:-$known}
-# Emulated amd64 (qemu/Rosetta) has its own extra allowlist; native CI does not.
+# Emulated amd64 (qemu/Rosetta) has its own extra allowlist, scoped to x86_64;
+# native CI does not load it.
 emulated=
-if grep -qsiE 'rosetta|qemu' /proc/self/maps 2>/dev/null; then
+if [ "$arch" = x86_64 ] && grep -qsiE 'rosetta|qemu' /proc/self/maps 2>/dev/null; then
 	emulated="$HERE/known-failures-emulated.txt"
 fi
 known_count=0
@@ -34,12 +35,11 @@ for expected in results/???.processed; do
 	name=$(basename "$expected" .processed)
 	actual="outputs/$name.processed"
 	is_known=0
-	if [ -f "$known" ] && grep -q "^$name[[:space:]]" "$known"; then
-		is_known=1
-	fi
-	if [ -f "$emulated" ] && grep -q "^$name[[:space:]]" "$emulated"; then
-		is_known=1
-	fi
+	for list in "$known" "$emulated"; do
+		if [ -n "$list" ] && [ -f "$list" ] && grep -q "^$name[[:space:]]" "$list"; then
+			is_known=1
+		fi
+	done
 
 	if [ ! -f "$actual" ]; then
 		echo "FAIL $name (missing output)"

@@ -17,13 +17,16 @@ case $arch in
 	*) platform=linux/$arch ;;
 esac
 
-baseline="$HERE/baseline-$arch.txt"
-if [ ! -f "$baseline" ]; then
-	baseline="$HERE/baseline.txt"
-	if [ ! -f "$baseline" ] || ! grep -q "^platform: $platform\$" "$baseline"; then
-		echo "size: no baseline for $platform ($arch), skipping"
-		exit 0
+baseline=
+for candidate in "$HERE/baseline-$arch.txt" "$HERE/baseline.txt"; do
+	if [ -f "$candidate" ] && grep -q "^platform: $platform\$" "$candidate"; then
+		baseline="$candidate"
+		break
 	fi
+done
+if [ -z "$baseline" ]; then
+	echo "size: no baseline for $platform ($arch), skipping"
+	exit 0
 fi
 
 current=$(stat -c %s "$BIN")

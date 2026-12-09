@@ -1,8 +1,9 @@
-# Recorded on the native GitHub Actions linux/amd64 runner at ad32c176.
-# That commit contains only infra changes, so the binary is source-identical
-# to master 06a4d5ab.
+# Transcribed from native GitHub Actions linux/amd64 run 48375393765 at 86fc88ee.
+# Not emitted by baseline.sh (that path builds a clean local export); values are
+# taken from the CI log. The tree differs from master 06a4d5ab only in infra
+# files, so the binary size is the master baseline.
 ref: feature/1-infra
-commit: ad32c17651844395493e5520abbde618b34dcb9a
+commit: 86fc88ee652b1081ca261dd03b2b73e6ccc4e639
 platform: linux/amd64
 parser3_bytes: 18602200
 size_text: 2963201
