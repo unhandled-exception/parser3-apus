@@ -36,5 +36,8 @@ size "$BIN" | awk 'NR==2 { print "size_text: "$1; print "size_data: "$2; print "
 
 echo "--- tests ---"
 cd tests
-make -s tests PARSER_EXECUTABLE="$BIN"
+# -k keeps going if one test crashes (e.g. setrlimit under emulation).
+# check-tests.sh is the authority: it requires every expected output to exist
+# and to match, and fails on anything not allowlisted.
+make -s -k tests PARSER_EXECUTABLE="$BIN" || true
 ../docker/check-tests.sh

@@ -4,11 +4,15 @@
 # CI fails only on failures that are not listed here.
 # Tests must still produce outputs; a missing output is always a failure.
 # A different failure inside a listed test is not detected; remove entries when fixed.
-019 gd: GIF output differs
+#
+# Recorded locally under Docker Desktop emulation (Apple Silicon qemu/Rosetta).
+# Native linux/amd64 on GitHub Actions may differ; 019 and 373 already pass here.
 022 vcs: golden expects a CVS directory
 216 vcs: golden expects a CVS directory
 305 network: no DNS/IPv6 in container
-373 pcre2: replacement behavior differs
 389 network: no DNS/IPv6 in container
 419 http: Last-Modified is checkout time
 461 fs: directory stat row differs
+# 448 crashes only under Rosetta emulation (rosetta error: mmap_anonymous_rw);
+# it passes on native amd64, where a FIXED report is harmless.
+448 emulation-only: setrlimit test crashes under Rosetta
