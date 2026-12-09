@@ -4,10 +4,13 @@ on:
   push:
     branches:
       - devel
-      - "feature/**"
   pull_request:
     branches:
       - devel
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   linux-amd64:
