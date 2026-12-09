@@ -30,9 +30,10 @@
 
 - `secret` — текстовая строка, обычно из `gen-key`; HKDF-SHA256(secret, salt=IV, info=`P3C-AES-<algo>-v1`) выводит AES-ключ; для CBC — два ключа (`...-ENC-v1`, `...-MAC-v1`).
 - Конверт: `magic "P3C" | version | algo | kdf | keybits | dtype | ivlen | iv | taglen | tag | body`, затем base64.
-- `dtype` хранит тип входных данных `aes-encrypt` (`String`/`VFile`); `aes-decrypt` возвращает тот же тип.
+- `dtype` хранит тип входных данных `aes-encrypt`: `String`, `VFile-binary` или `VFile-text`; `aes-decrypt` возвращает тот же тип.
 - GCM: nonce 12, tag 16, заголовок конверта входит в AAD.
 - CBC: IV 16, PKCS#7, HMAC-SHA256 (32), encrypt-then-MAC, заголовок входит в HMAC.
+- Taint: `aes-encrypt` возвращает base64 как `String::L_TAINTED`; `aes-decrypt` возвращает `String` с `L_TAINTED` или `VFile` с `set_binary(true, ...)` / `set(true, ...)`, как `^string:base64`.
 - IV/nonce всегда генерируется `random_secure()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
 - `gen-key[]` → 256 бит; `gen-key(128|192|256)` → 22/32/43 символа из `[A-Za-z0-9!@%&*?]`, rejection sampling.
 - Ошибки — исключения Parser3.
@@ -109,13 +110,13 @@
 - GitHub Actions: `linux-arm64` через QEMU (T1); `windows-msvc` и `windows-msys2` (T11); Linux x86_64 — при необходимости в T11.
 - GitHub Actions workflow — `.github/workflows/ci.yml`; в `upstream-proposal` не включается.
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.
-- Системные библиотеки: `libgc-dev`, `libpcre2-dev`, `libxml2-dev`, `libxslt1-dev`.
-- Сборка: `autoreconf -fi && ./configure && make -j`.
+- Сборка: `./buildall` — bundled `gc`, `pcre2`, `libxml2`, `libxslt`; системные dev-пакеты не используются.
+- Тесты запускаются установленным `$HOME/parser3install/bin/parser3`.
 - Тесты: `cd tests && make -s tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки).
 - Для crypto-тикетов: golden-only тесты — known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, `gen-key` длина/алфавит/default. Без `tests/unit` и отдельного unit-раннера.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`ivlen`/`taglen`, гигантские длины, мусорный base64, лишние байты.
 - Контроль размера: дельта к baseline ≤100 KB; baseline в `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
-- Baseline upstream в Docker: 11 известных падений в `docker/known-failures.txt`; CI падает только на новых.
+- Baseline upstream в Docker: 8 известных падений в `docker/known-failures.txt`; CI падает только на новых.
 - `pa_sha2` SHA-256 сломан на `-O2` (strict aliasing) — отдельный тикет T12.
 
 ## Definition of Done
@@ -131,10 +132,10 @@
 
 | № | Ветка | Содержание |
 |---|---|---|
-| T1 | `feature/<iid>-infra` | GitHub `parser3-crypto`, `master`/`devel`, Docker arm64, `docker/check-tests.sh`, `docker/baseline.sh` + `baseline.txt`, GitHub Actions `linux-arm64`, обновить `docs/agents/issue-tracker.md` на GitHub |
+| T1 | `feature/<iid>-infra` | GitHub `parser3-crypto`, `master`/`devel`, Docker arm64 + `./buildall`, `docker/check-tests.sh`, `docker/baseline.sh` + `baseline.txt`, GitHub Actions `linux-arm64`, обновить `docs/agents/issue-tracker.md` на GitHub |
 | T2 | `feature/<iid>-crypto-core` | вендоринг cifra, регистрация класса, `random_secure`, P3C + HKDF |
-| T3 | `feature/<iid>-aes-gcm` | GCM encrypt/decrypt + golden known-envelope/round-trip/tamper + доки |
-| T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + golden known-envelope/round-trip/tamper/padding + доки |
+| T3 | `feature/<iid>-aes-gcm` | GCM encrypt/decrypt + golden known-envelope/round-trip/tamper + taint + доки |
+| T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + golden known-envelope/round-trip/tamper/padding + taint + доки |
 | T5 | `feature/<iid>-gen-key` | `gen-key[]`/`gen-key(bits)` + golden проверки длины/алфавита/default + доки |
 | T6 | `feature/<iid>-docs` | `operators.txt`/`.ru`, `docs/crypto.md`, примеры для класса/методов/параметров, проверенные прогоном через `parser3` |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal`, ChangeLog, патч-серия; проверить исключения из `UPSTREAM_PATCH.md` |
@@ -168,7 +169,8 @@ P3C и JWT не дублируют друг друга:
 
 ## Закрытые решения
 
-- Q30: тип результата `aes-decrypt` — вариант (a). Конверт хранит `dtype`, `decrypt` возвращает `String` или `VFile` в зависимости от того, что было на входе `aes-encrypt`.
+- Q30: тип результата `aes-decrypt` — вариант (a). Конверт хранит `dtype` (`String`/`VFile-binary`/`VFile-text`), `decrypt` возвращает тот же тип; вывод помечается tainted.
+- Taint: `aes-encrypt` и `aes-decrypt` помечают результат как `L_TAINTED`/`set_binary(true, ...)`, как `^string:base64`.
 - Q31: публичной функции `validate` нет. Строгий `parse_envelope()` внутри `aes-decrypt`; невалидный конверт → исключение. Тесты на битые конверты обязательны.
 - Q37: для будущего класса `jwt` — вариант (d): `verify` отвечает только за криптографию, `validate` — за claims.
 - Q38: Windows/MSVC важен. Локально — Docker `linux/arm64`; Windows/MSVC и Linux x86_64 — GitHub Actions. `cifra` патчим под MSVC.

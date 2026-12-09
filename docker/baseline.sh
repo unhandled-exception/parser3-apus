@@ -7,6 +7,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 REF=${REF:-master}
 PLATFORM=${PLATFORM:-linux/arm64}
 IMAGE=${IMAGE:-parser3-crypto-build}
+WORK_VOLUME=${WORK_VOLUME:-parser3-crypto-work}
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -21,7 +22,7 @@ docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/docker"
 OUT="$TMP/out"
 # No pipeline: if the build fails, `set -e` aborts before baseline.txt is written.
 "$ROOT/docker/run-container.sh" \
-	"$TMP" parser3-crypto-baseline-work "$IMAGE" "$PLATFORM" > "$OUT"
+	"$TMP" "$WORK_VOLUME" "$IMAGE" "$PLATFORM" > "$OUT"
 
 cat "$OUT"
 
