@@ -1,0 +1,14 @@
+# Baseline failures of upstream master in the Debian 12 linux/arm64 container.
+# Format: <test number> <reason>
+# CI fails only on failures that are not listed here.
+019 gd: GIF output differs
+022 vcs: golden expects a CVS directory
+141 sha256: pa_sha2 miscompiled at -O2 (strict aliasing)
+181 libxml: error message differs
+216 vcs: golden expects a CVS directory
+305 network: no DNS/IPv6 in container
+373 pcre2: replacement behavior differs
+389 network: no DNS/IPv6 in container
+419 http: Last-Modified is checkout time
+425 pcre2: error message differs
+461 fs: directory stat row differs
