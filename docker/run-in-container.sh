@@ -5,7 +5,7 @@ set -eu
 
 rm -rf /work/src /work/home
 mkdir -p /work/src /work/home
-# docker/ is kept: check-tests.sh and known-failures.txt run inside the build.
+# docker/ is kept: check-tests.sh, check-size.sh and known-failures-*.txt run inside the build.
 tar -C /src \
 	--exclude=.git \
 	--exclude=AGENTS.md \
@@ -34,10 +34,16 @@ echo "--- summary ---"
 stat -c 'parser3_bytes: %s' "$BIN"
 size "$BIN" | awk 'NR==2 { print "size_text: "$1; print "size_data: "$2; print "size_bss: "$3 }'
 
+echo "--- size gate ---"
+./docker/check-size.sh "$BIN"
+
 echo "--- tests ---"
 cd tests
 # -k keeps going if one test crashes (e.g. setrlimit under emulation).
 # check-tests.sh is the authority: it requires every expected output to exist
-# and to match, and fails on anything not allowlisted.
-make -s -k tests PARSER_EXECUTABLE="$BIN" || true
+# and to match, and fails on anything not allowlisted. Report make's status for
+# the record but do not let it short-circuit the strict check.
+make_status=0
+make -s -k tests PARSER_EXECUTABLE="$BIN" || make_status=$?
+echo "make exit: $make_status"
 ../docker/check-tests.sh

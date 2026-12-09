@@ -13,6 +13,5 @@
 389 network: no DNS/IPv6 in container
 419 http: Last-Modified is checkout time
 461 fs: directory stat row differs
-# 448 crashes only under Rosetta emulation (rosetta error: mmap_anonymous_rw);
-# it passes on native amd64, where a FIXED report is harmless.
-448 emulation-only: setrlimit test crashes under Rosetta
+# 448 crashes only under Rosetta emulation and is handled by
+# known-failures-emulated.txt, so a real amd64 failure is still caught here.

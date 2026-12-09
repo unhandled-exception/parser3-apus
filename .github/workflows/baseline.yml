@@ -15,8 +15,8 @@ jobs:
         with:
           fetch-depth: 0
       - name: Build clean master and record baseline
-        run: PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-amd64.txt ./docker/baseline.sh
+        run: PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt ./docker/baseline.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: baseline-amd64
-          path: docker/baseline-amd64.txt
+          name: baseline-x86_64
+          path: docker/baseline-x86_64.txt

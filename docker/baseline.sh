@@ -27,11 +27,15 @@ OUT="$TMP/out"
 
 cat "$OUT"
 
+# Collect metrics before touching BASELINE_FILE: a grep miss must not leave a
+# half-written committed-file-shaped baseline.
+metrics=$(grep -E '^(parser3_bytes|size_text|size_data|size_bss|tests:)' "$OUT")
+
 {
 	echo "ref: $REF"
 	echo "commit: $(git -C "$ROOT" rev-parse "$REF")"
 	echo "platform: $PLATFORM"
-	grep -E '^(parser3_bytes|size_text|size_data|size_bss|tests:)' "$OUT"
+	echo "$metrics"
 } > "$BASELINE_FILE"
 
 echo "--- baseline ---"

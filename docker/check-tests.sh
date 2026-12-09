@@ -13,14 +13,19 @@ known=
 arch=$(uname -m)
 if [ -f "$HERE/known-failures-$arch.txt" ]; then
 	known="$HERE/known-failures-$arch.txt"
-elif [ -f "$HERE/known-failures.txt" ]; then
-	known="$HERE/known-failures.txt"
 fi
 known=${KNOWN_FAILURES:-$known}
-known_count=0
-if [ -f "$known" ]; then
-	known_count=$(awk '!/^#/ && NF { print $1 }' "$known" | wc -l)
+# Emulated amd64 (qemu/Rosetta) has its own extra allowlist; native CI does not.
+emulated=
+if grep -qsiE 'rosetta|qemu' /proc/self/maps 2>/dev/null; then
+	emulated="$HERE/known-failures-emulated.txt"
 fi
+known_count=0
+for list in "$known" "$emulated"; do
+	if [ -f "$list" ]; then
+		known_count=$((known_count + $(awk '!/^#/ && NF { print $1 }' "$list" | wc -l)))
+	fi
+done
 
 known_seen=0
 fixed=0
@@ -30,6 +35,9 @@ for expected in results/???.processed; do
 	actual="outputs/$name.processed"
 	is_known=0
 	if [ -f "$known" ] && grep -q "^$name[[:space:]]" "$known"; then
+		is_known=1
+	fi
+	if [ -f "$emulated" ] && grep -q "^$name[[:space:]]" "$emulated"; then
 		is_known=1
 	fi
 

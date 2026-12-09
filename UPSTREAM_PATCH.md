@@ -18,8 +18,8 @@ Parser3 source. They must **not** appear in the patch proposed to
 | `CLAUDE.md` | Agent instructions, if created |
 | `GLOSSARY.md` | Internal glossary, if created |
 
-`docker/` stays in the local build copy because `check-tests.sh` and
-`known-failures.txt` run inside the container; it is still excluded from the patch.
+`docker/` stays in the local build copy because `check-tests.sh`, `check-size.sh` and
+`known-failures-<arch>.txt` run inside the container; it is still excluded from the patch.
 
 ## Included in the upstream patch
 

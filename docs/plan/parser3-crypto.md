@@ -81,7 +81,7 @@
 - **На каждый тикет обязателен PR `feature/<iid>-<slug>` → `devel`.**
 - В описании PR: ссылка на issue, краткое «что сделано», «как проверено», замер размера бинарника (если применимо).
 - Merge разрешён только когда:
-  1. CI зелёный (GitHub Actions `linux-arm64`; Windows — в T11; локально Docker linux/arm64);
+  1. CI зелёный (GitHub Actions `linux/amd64`; Windows — в T11; локально Docker linux/arm64);
   2. пройден code-review без блокирующих замечаний;
   3. выполнены acceptance criteria из issue.
 - Без squash: сохраняем атомарные коммиты для будущего upstream-патча.
@@ -106,18 +106,18 @@
 
 ## CI и проверки
 
-- Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` фиксирует `--platform linux/arm64`.
+- Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` по умолчанию использует `--platform linux/arm64`, переопределяется через `PLATFORM`.
 - Основной цикл: сначала всё проверяем локально на `linux/arm64`; GitHub — только после локальной зелёной сборки.
 - GitHub Actions: `linux/amd64` (нативный runner) и Windows (`windows-msvc`/`windows-msys2`, T11). QEMU/arm64 в CI не используем.
 - GitHub Actions workflow — `.github/workflows/ci.yml`; в `upstream-proposal` не включается.
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.
 - Сборка: `./buildall` — bundled `gc`, `pcre2`, `libxml2`, `libxslt`; системные dev-пакеты не используются.
 - Тесты запускаются установленным `$HOME/parser3install/bin/parser3`.
-- Тесты: `cd tests && make -s tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки).
+- Тесты: `cd tests && make -s -k tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки, а `-k` не даёт одному упавшему тесту оборвать прогон).
 - Для crypto-тикетов: golden-only тесты — known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, `gen-key` длина/алфавит/default. Без `tests/unit` и отдельного unit-раннера.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`ivlen`/`taglen`, гигантские длины, мусорный base64, лишние байты.
-- Контроль размера: дельта к baseline ≤100 KB; baseline в `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
-- Baseline upstream в Docker: 8 известных падений в `docker/known-failures.txt`; CI падает только на новых.
+- Контроль размера: дельта к baseline ≤100 KB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt` или `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
+- Baseline upstream в Docker: 8 известных падений для `aarch64` (`docker/known-failures-aarch64.txt`) и 6 для `x86_64` (`docker/known-failures-x86_64.txt`); CI падает только на новых. `448` дополнительно allowlisted только для локальной эмуляции amd64 под Rosetta.
 - `pa_sha2` SHA-256 сломан на `-O2` (strict aliasing) — отдельный тикет T12.
 
 ## Definition of Done
@@ -133,7 +133,7 @@
 
 | № | Ветка | Содержание |
 |---|---|---|
-| T1 | `feature/<iid>-infra` | GitHub `parser3-crypto`, `master`/`devel`, Docker arm64 + `./buildall`, `docker/check-tests.sh`, `docker/baseline.sh` + `baseline.txt`, GitHub Actions `linux-arm64`, обновить `docs/agents/issue-tracker.md` на GitHub |
+| T1 | `feature/<iid>-infra` | GitHub `parser3-crypto`, `master`/`devel`, Docker arm64 + `./buildall`, `docker/check-tests.sh`, `docker/check-size.sh`, `docker/baseline.sh` + `baseline.txt`, GitHub Actions `linux/amd64`, обновить `docs/agents/issue-tracker.md` на GitHub |
 | T2 | `feature/<iid>-crypto-core` | вендоринг cifra, регистрация класса, `random_secure`, P3C + HKDF |
 | T3 | `feature/<iid>-aes-gcm` | GCM encrypt/decrypt + golden known-envelope/round-trip/tamper + taint + доки |
 | T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + golden known-envelope/round-trip/tamper/padding + taint + доки |
