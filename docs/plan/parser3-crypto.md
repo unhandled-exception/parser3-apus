@@ -113,6 +113,7 @@
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.
 - Сборка: `./buildall` — bundled `gc`, `pcre2`, `libxml2`, `libxslt`; системные dev-пакеты не используются.
 - Тесты запускаются установленным `$HOME/parser3install/bin/parser3`.
+- Копия исходников в контейнер распаковывается с `--no-same-owner`: Parser3 safe mode не читает конфиг, принадлежащий чужому пользователю (на GitHub runner исходники uid 1001, контейнер — root).
 - Тесты: `cd tests && make -s -k tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки, а `-k` не даёт одному упавшему тесту оборвать прогон).
 - Для crypto-тикетов: golden-only тесты — known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, `gen-key` длина/алфавит/default. Без `tests/unit` и отдельного unit-раннера.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`ivlen`/`taglen`, гигантские длины, мусорный base64, лишние байты.

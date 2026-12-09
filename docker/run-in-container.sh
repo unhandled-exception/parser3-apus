@@ -6,7 +6,11 @@ set -eu
 rm -rf /work/src /work/home
 mkdir -p /work/src /work/home
 # docker/ is kept: check-tests.sh, check-size.sh and known-failures-*.txt run inside the build.
+# --no-same-owner: the checkout may be owned by a different UID (GitHub
+# Actions uses 1001) while the container runs as root; Parser3 safe mode
+# rejects config files owned by a foreign user.
 tar -C /src \
+	--no-same-owner \
 	--exclude=.git \
 	--exclude=AGENTS.md \
 	--exclude=docs/agents \
