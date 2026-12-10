@@ -6,18 +6,16 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"--strip --with-amqp --with-redis"}
 PARSER_VERSION_FORK=${PARSER_VERSION_FORK-1}
-PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
-PARSER_AUTHOR_SUFFIX=${PARSER_AUTHOR_SUFFIX-}
-PARSER_COPYRIGHT_LINE=${PARSER_COPYRIGHT_LINE-}
 
 if [ "$PARSER_VERSION_FORK" = 1 ] && [ -z "${PARSER_VERSION_SUFFIX+set}" ]; then
 	fork_version=$(cat "$ROOT/VERSION")
 	[ -n "$fork_version" ] || { echo "VERSION is empty" >&2; exit 1; }
 	PARSER_VERSION_SUFFIX="-apus-$fork_version"
 fi
+PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
 if [ "$PARSER_VERSION_FORK" = 1 ]; then
-	PARSER_AUTHOR_SUFFIX=${PARSER_AUTHOR_SUFFIX:-", Oleg Volchkov <oleg@volchkov.net>"}
-	PARSER_COPYRIGHT_LINE=${PARSER_COPYRIGHT_LINE:-"Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)"}
+	PARSER_AUTHOR_SUFFIX=${PARSER_AUTHOR_SUFFIX-", Oleg Volchkov <oleg@volchkov.net>"}
+	PARSER_COPYRIGHT_LINE=${PARSER_COPYRIGHT_LINE-"Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)"}
 fi
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/parser3-apus-build.XXXXXX")
@@ -44,7 +42,7 @@ fi
 
 if [ -n "$PARSER_AUTHOR_SUFFIX" ]; then
 	authors="Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>${PARSER_AUTHOR_SUFFIX}"
-	sed -i.bak "s|Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>|${authors}|g" src/targets/cgi/parser3.C
+	sed -i.bak "s|\"Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>|\"${authors}|g" src/targets/cgi/parser3.C
 	rm -f src/targets/cgi/parser3.C.bak
 fi
 if [ -n "$PARSER_COPYRIGHT_LINE" ]; then

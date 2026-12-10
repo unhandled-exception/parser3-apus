@@ -117,7 +117,7 @@
 - Docker/CI (`.github/`, `docker/`) — в патч не входят.
 - `master` остаётся pristine upstream; на коммите переезда в `devel` стоит тег `parser3-base`; `upstream-proposal` строится от него.
 - Синхронизация upstream: `git fetch upstream && git -c merge.directoryRenames=true merge upstream/master` в `devel`. Новые и изменённые upstream-файлы попадают в `parser3/`; rename/delete и коллизии дают явные конфликты. Скрипт — `tools/sync-upstream.sh` (T18).
-- Golden-тесты Apus: `parser3/tests/apus-*.html`, результаты `results/apus-*.processed`; трёхзначные номера не используем, чтобы не пересекаться с upstream.
+- Golden-тесты Apus: `parser3/tests/apus-NNN-<класс>-<описание>.html`, результаты `results/apus-*.processed`; нумерация с `001`, номера только возрастают. Upstream-тесты `???.html` не трогаем.
 
 ## Авторство
 
@@ -184,7 +184,7 @@
 ## Upstream sync (T18)
 
 - `tools/sync-upstream.sh` делает fetch + `merge.directoryRenames=true`, оставляет merge незакоммиченным; push/commit вручную.
-- Golden-тесты Apus — `parser3/tests/apus-*.html`, результаты `results/apus-*.processed`; трёхзначные номера не используем. Имена не должны заканчиваться на `-curl`/`-sql`, чтобы не попасть в другие targets.
+- Golden-тесты Apus — `parser3/tests/apus-NNN-<класс>-<описание>.html`, результаты `results/apus-*.processed`; номера с `001`, только возрастают. Имена не должны заканчиваться на `-curl`/`-sql`, чтобы не попасть в другие targets.
 - `parser3/tests/Makefile` включает `apus-*.html`; `docker/check-tests.sh` проверяет оба glob.
 
 ## CI и проверки

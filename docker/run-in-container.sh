@@ -40,7 +40,7 @@ fi
 # Fork branding is applied to the disposable copy only; tracked sources stay pristine.
 if [ -n "$PARSER_AUTHOR_SUFFIX" ]; then
 	authors="Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>${PARSER_AUTHOR_SUFFIX}"
-	sed -i "s|Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>|${authors}|g" src/targets/cgi/parser3.C
+	sed -i "s|\"Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>|\"${authors}|g" src/targets/cgi/parser3.C
 fi
 if [ -n "$PARSER_COPYRIGHT_LINE" ]; then
 	awk -v line="$PARSER_COPYRIGHT_LINE" '
