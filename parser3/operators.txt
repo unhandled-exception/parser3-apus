@@ -802,6 +802,41 @@ amqp
         closes the connection
     arguments and headers values: [string], (number), (true|false)
 
+apus-crypto
+    static Apus class for AES-GCM/CBC and P3C envelopes; cannot be instantiated
+    ^apus-crypto:aes-encrypt[data;secret[;options]]
+        encrypts string, text file or binary file, returns tainted base64
+        secret is normalized from source charset to UTF-8 before HKDF-SHA256
+        $.mode[gcm|cbc] default gcm
+        $.bits(128|192|256) AES key size, default 256
+        $.format[base64] default and only supported format
+        $.charset[charset] payload charset, default UTF-8; not allowed for binary
+        AES key is derived from secret by HKDF-SHA256; IV/nonce is random and stored in envelope
+        String with \x00 is rejected; encrypt such data as a binary file
+    ^apus-crypto:aes-decrypt[data;secret[;options]]
+        decrypts base64 P3C envelope, returns tainted String, text file or binary file
+        $.format[base64] default and only supported format
+        mode, key size, IV, tag and charset are read from envelope
+        base64 whitespace around/inside the token is allowed; other characters are not
+        String with \x00 is rejected; use a binary envelope
+    ^apus-crypto:aes-genkey[[bits]]
+        returns clean base64url secret: 22 chars for 128, 32 for 192, 43 for 256
+        bits defaults to 256
+    P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
+         dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
+        header is magic..taglen; GCM uses it as AAD, CBC HMAC covers header|ciphertext
+        GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
+        base64 uses the standard alphabet, padding and no line wrapping
+        wrong secret or tamper -> apus-crypto: authentication failed;
+        invalid base64 -> apus-crypto: invalid base64;
+        structural errors (magic/version/algo/kdf/keybits/dtype/lengths) are specific
+    examples (executable: tests/apus-001-crypto-gcm.html ... apus-004-crypto-charset-1251.html):
+        $secret[^apus-crypto:aes-genkey[128]]
+        $token[^apus-crypto:aes-encrypt[hello P3C;$secret;$.bits[128]]]
+        ^apus-crypto:aes-decrypt[$token;$secret]
+        $cbc[^apus-crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
+        $utf[^apus-crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
+
 console
     $console:timeout
     $console:line
@@ -842,25 +877,36 @@ apus-crypto
     static Apus class for AES-GCM/CBC and P3C envelopes; cannot be instantiated
     ^apus-crypto:aes-encrypt[data;secret[;options]]
         encrypts string, text file or binary file, returns tainted base64
+        secret is normalized from source charset to UTF-8 before HKDF-SHA256
         $.mode[gcm|cbc] default gcm
         $.bits(128|192|256) AES key size, default 256
-        $.format[base64] the only supported format
+        $.format[base64] default and only supported format
         $.charset[charset] payload charset, default UTF-8; not allowed for binary
         AES key is derived from secret by HKDF-SHA256; IV/nonce is random and stored in envelope
+        String with \x00 is rejected; encrypt such data as a binary file
     ^apus-crypto:aes-decrypt[data;secret[;options]]
         decrypts base64 P3C envelope, returns tainted String, text file or binary file
-        $.format[base64] the only supported format
+        $.format[base64] default and only supported format
         mode, key size, IV, tag and charset are read from envelope
+        base64 whitespace around/inside the token is allowed; other characters are not
+        String with \x00 is rejected; use a binary envelope
     ^apus-crypto:aes-genkey[[bits]]
         returns clean base64url secret: 22 chars for 128, 32 for 192, 43 for 256
         bits defaults to 256
-    P3C: magic "P3C" | version | algo | kdf | keybits (BE) | dtype |
-         charsetlen | charset | ivlen | iv | taglen | tag | body
+    P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
+         dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
         header is magic..taglen; GCM uses it as AAD, CBC HMAC covers header|ciphertext
         GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
         base64 uses the standard alphabet, padding and no line wrapping
         wrong secret or tamper -> apus-crypto: authentication failed;
+        invalid base64 -> apus-crypto: invalid base64;
         structural errors (magic/version/algo/kdf/keybits/dtype/lengths) are specific
+    examples (executable: tests/apus-001-crypto-gcm.html ... apus-004-crypto-charset-1251.html):
+        $secret[^apus-crypto:aes-genkey[128]]
+        $token[^apus-crypto:aes-encrypt[hello P3C;$secret;$.bits[128]]]
+        ^apus-crypto:aes-decrypt[$token;$secret]
+        $cbc[^apus-crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
+        $utf[^apus-crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
 
 env
     $env:variable
