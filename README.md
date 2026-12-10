@@ -85,11 +85,15 @@ CI использует официальные дефолты.
 tools/sync-upstream.sh
 ```
 
-Требует чистое рабочее дерево. Делает `git fetch upstream` и
-`git -c merge.directoryRenames=true merge --no-ff --no-commit upstream/master`
-в `devel`: upstream-файлы попадают в `parser3/`, конфликты rename/delete
-остаются явными. Скрипт **не** коммитит и не пушит — результат нужно
-проверить, закоммитить и запушить вручную.
+Требует чистое рабочее дерево. Делает `git fetch upstream`, выставляет
+repo-local `merge.directoryRenames=true` и выполняет
+`git merge --no-ff --no-commit upstream/master` в `devel`: upstream-файлы
+попадают в `parser3/`, конфликты rename/delete остаются явными. Скрипт
+**не** коммитит и не пушит — результат нужно проверить, закоммитить и
+запушить вручную.
+
+Переменные: `UPSTREAM_REMOTE` (default `upstream`), `UPSTREAM_BRANCH`
+(default `master`), `SYNC_TARGET` (default `devel`).
 
 ## Тесты
 

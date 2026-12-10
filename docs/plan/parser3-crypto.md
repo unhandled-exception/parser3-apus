@@ -184,7 +184,7 @@
 ## Upstream sync (T18)
 
 - `tools/sync-upstream.sh` делает fetch + `merge.directoryRenames=true`, оставляет merge незакоммиченным; push/commit вручную.
-- Golden-тесты crypto — `parser3/tests/crypto-*.html`, результаты `results/crypto-*.processed`; upstream-номера не пересекаются.
+- Golden-тесты crypto — `parser3/tests/crypto-*.html`, результаты `results/crypto-*.processed`; трёхзначные номера не используем. Имена не должны заканчиваться на `-curl`/`-sql`, чтобы не попасть в другие targets.
 - `parser3/tests/Makefile` включает `crypto-*.html`; `docker/check-tests.sh` проверяет оба glob.
 
 ## CI и проверки
