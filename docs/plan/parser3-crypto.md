@@ -181,6 +181,12 @@
 - Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline и проверяет совпадение `build:` с текущими `BUILDALL_OPTIONS`.
 - Локально и в CI используется один и тот же профиль.
 
+## Upstream sync (T18)
+
+- `tools/sync-upstream.sh` делает fetch + `merge.directoryRenames=true`, оставляет merge незакоммиченным; push/commit вручную.
+- Golden-тесты crypto — `parser3/tests/crypto-*.html`, результаты `results/crypto-*.processed`; upstream-номера не пересекаются.
+- `parser3/tests/Makefile` включает `crypto-*.html`; `docker/check-tests.sh` проверяет оба glob.
+
 ## CI и проверки
 
 - Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` по умолчанию использует `--platform linux/arm64`, переопределяется через `PLATFORM`.
@@ -236,7 +242,7 @@
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, Python↔Go interop и фикстуры для T17 |
 | T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `BUILDALL_OPTIONS`, cmake, re-baseline |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 → T18 → T2 → T17 → T3 → T4 → T5 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 → T2 → T17 → T3 → T4 → T5 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
 
 ## Релизы
 

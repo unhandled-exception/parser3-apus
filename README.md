@@ -79,6 +79,18 @@ PARSER_VERSION_FORK=1 ./docker/build.sh
 Локальные зеркала apt/Docker Hub — опционально, см. `docker/README.md`.
 CI использует официальные дефолты.
 
+## Синхронизация upstream
+
+```sh
+tools/sync-upstream.sh
+```
+
+Требует чистое рабочее дерево. Делает `git fetch upstream` и
+`git -c merge.directoryRenames=true merge --no-ff --no-commit upstream/master`
+в `devel`: upstream-файлы попадают в `parser3/`, конфликты rename/delete
+остаются явными. Скрипт **не** коммитит и не пушит — результат нужно
+проверить, закоммитить и запушить вручную.
+
 ## Тесты
 
 ```sh
