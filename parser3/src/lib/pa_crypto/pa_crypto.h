@@ -81,6 +81,9 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 	const unsigned char *salt, size_t salt_len,
 	const unsigned char *info, size_t info_len, size_t output_len);
 
+/** Encode bytes as base64url without padding. */
+std::string base64url_encode(const unsigned char *data, size_t size);
+
 /** Build and encrypt a P3C envelope. Throws Error. */
 std::string seal(const Input &input,
 	const unsigned char *plaintext, size_t plaintext_len,

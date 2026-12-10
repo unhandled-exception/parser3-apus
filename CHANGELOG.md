@@ -19,6 +19,8 @@
   HKDF-SHA256, charset, taint и golden-тесты.
 - AES-CBC 128/192/256 с PKCS#7 и HMAC-SHA256 encrypt-then-MAC, те же
   P3C/charset/taint-правила.
+- `^crypto:aes-genkey` — clean base64url-секрет 128/192/256 бит (22/32/43
+  символа) через `random_secure()`.
 
 ### Изменено
 
