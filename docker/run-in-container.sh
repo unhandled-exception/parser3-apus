@@ -15,6 +15,8 @@ copy_list="docker parser3"
 [ -d /src/unit ] && copy_list="$copy_list unit"
 tar -C /src -cf - $copy_list \
 	| tar -C /work --no-same-owner -xf -
+# Do not reuse outputs generated on the host (different OS/compiler).
+find /work/parser3/tests/outputs -type f -name '*.processed' -delete 2>/dev/null || true
 
 cd /work/parser3
 export HOME=/work/home

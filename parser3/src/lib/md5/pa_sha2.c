@@ -179,8 +179,8 @@ typedef uint64_t sha2_word64;	/* Exactly 8 bytes */
  * only.
  */
 void pa_SHA512_Last(SHA512_CTX*);
-void pa_SHA256_Transform(SHA256_CTX*, const sha2_word32*);
-void pa_SHA512_Transform(SHA512_CTX*, const sha2_word64*);
+void pa_SHA256_Transform(SHA256_CTX*, const sha2_byte*);
+void pa_SHA512_Transform(SHA512_CTX*, const sha2_byte*);
 
 
 /*** SHA-XYZ INITIAL HASH VALUES AND CONSTANTS ************************/
@@ -337,14 +337,14 @@ void pa_SHA256_Init(SHA256_CTX* context) {
 	(h) = T1 + Sigma0_256(a) + Maj((a), (b), (c)); \
 	j++
 
-void pa_SHA256_Transform(SHA256_CTX* context, const sha2_word32* data) {
+void pa_SHA256_Transform(SHA256_CTX* context, const sha2_byte* data) {
 	sha2_word32	a, b, c, d, e, f, g, h, s0, s1;
 	sha2_word32	T1, W256[16];
 	int		j;
 
 	for (j = 0; j < 16; j++) {
 		sha2_word32 word;
-		memcpy(&word, data + j, sizeof(word));
+		memcpy(&word, data + j * sizeof(word), sizeof(word));
 #ifdef PA_LITTLE_ENDIAN
 		REVERSE32(word, W256[j]);
 #else
@@ -404,14 +404,14 @@ void pa_SHA256_Transform(SHA256_CTX* context, const sha2_word32* data) {
 
 #else /* SHA2_UNROLL_TRANSFORM */
 
-void pa_SHA256_Transform(SHA256_CTX* context, const sha2_word32* data) {
+void pa_SHA256_Transform(SHA256_CTX* context, const sha2_byte* data) {
 	sha2_word32	a, b, c, d, e, f, g, h, s0, s1;
 	sha2_word32	T1, T2, W256[16];
 	int		j;
 
 	for (j = 0; j < 16; j++) {
 		sha2_word32 word;
-		memcpy(&word, data + j, sizeof(word));
+		memcpy(&word, data + j * sizeof(word), sizeof(word));
 #ifdef PA_LITTLE_ENDIAN
 		REVERSE32(word, W256[j]);
 #else
@@ -508,7 +508,7 @@ void pa_SHA256_Update(SHA256_CTX* context, const sha2_byte *data, size_t len) {
 			context->bitcount += freespace << 3;
 			len -= freespace;
 			data += freespace;
-			pa_SHA256_Transform(context, (sha2_word32*)context->buffer);
+			pa_SHA256_Transform(context, context->buffer);
 		} else {
 			/* The buffer is not yet full */
 			MEMCPY_BCOPY(&context->buffer[usedspace], data, len);
@@ -520,7 +520,7 @@ void pa_SHA256_Update(SHA256_CTX* context, const sha2_byte *data, size_t len) {
 	}
 	while (len >= SHA256_BLOCK_LENGTH) {
 		/* Process as many complete blocks as we can */
-		pa_SHA256_Transform(context, (sha2_word32*)data);
+		pa_SHA256_Transform(context, data);
 		context->bitcount += SHA256_BLOCK_LENGTH << 3;
 		len -= SHA256_BLOCK_LENGTH;
 		data += SHA256_BLOCK_LENGTH;
@@ -535,7 +535,6 @@ void pa_SHA256_Update(SHA256_CTX* context, const sha2_byte *data, size_t len) {
 }
 
 void pa_SHA256_Final(sha2_byte digest[], SHA256_CTX* context) {
-	sha2_word32	*d = (sha2_word32*)digest;
 	unsigned int	usedspace;
 
 	/* Sanity check: */
@@ -560,7 +559,7 @@ void pa_SHA256_Final(sha2_byte digest[], SHA256_CTX* context) {
 					MEMSET_BZERO(&context->buffer[usedspace], SHA256_BLOCK_LENGTH - usedspace);
 				}
 				/* Do second-to-last transform: */
-				pa_SHA256_Transform(context, (sha2_word32*)context->buffer);
+				pa_SHA256_Transform(context, context->buffer);
 
 				/* And set-up for the last transform: */
 				MEMSET_BZERO(context->buffer, SHA256_SHORT_BLOCK_LENGTH);
@@ -573,22 +572,23 @@ void pa_SHA256_Final(sha2_byte digest[], SHA256_CTX* context) {
 			*context->buffer = 0x80;
 		}
 		/* Set the bit count: */
-		*(sha2_word64*)&context->buffer[SHA256_SHORT_BLOCK_LENGTH] = context->bitcount;
+		memcpy(&context->buffer[SHA256_SHORT_BLOCK_LENGTH], &context->bitcount, sizeof(context->bitcount));
 
 		/* Final transform: */
-		pa_SHA256_Transform(context, (sha2_word32*)context->buffer);
+		pa_SHA256_Transform(context, context->buffer);
 
 #ifdef PA_LITTLE_ENDIAN
 		{
 			/* Convert TO host byte order */
 			int	j;
 			for (j = 0; j < 8; j++) {
-				REVERSE32(context->state[j],context->state[j]);
-				*d++ = context->state[j];
+				sha2_word32 word = context->state[j];
+				REVERSE32(word, word);
+				memcpy(digest + j * sizeof(word), &word, sizeof(word));
 			}
 		}
 #else
-		MEMCPY_BCOPY(d, context->state, SHA256_DIGEST_LENGTH);
+		MEMCPY_BCOPY(digest, context->state, SHA256_DIGEST_LENGTH);
 #endif
 	}
 
@@ -674,14 +674,14 @@ void pa_SHA512_Init(SHA512_CTX* context) {
 	(h) = T1 + Sigma0_512(a) + Maj((a), (b), (c)); \
 	j++
 
-void pa_SHA512_Transform(SHA512_CTX* context, const sha2_word64* data) {
+void pa_SHA512_Transform(SHA512_CTX* context, const sha2_byte* data) {
 	sha2_word64	a, b, c, d, e, f, g, h, s0, s1;
 	sha2_word64	T1, W512[16];
 	int		j;
 
 	for (j = 0; j < 16; j++) {
 		sha2_word64 word;
-		memcpy(&word, data + j, sizeof(word));
+		memcpy(&word, data + j * sizeof(word), sizeof(word));
 #ifdef PA_LITTLE_ENDIAN
 		REVERSE64(word, W512[j]);
 #else
@@ -740,14 +740,14 @@ void pa_SHA512_Transform(SHA512_CTX* context, const sha2_word64* data) {
 
 #else /* SHA2_UNROLL_TRANSFORM */
 
-void pa_SHA512_Transform(SHA512_CTX* context, const sha2_word64* data) {
+void pa_SHA512_Transform(SHA512_CTX* context, const sha2_byte* data) {
 	sha2_word64	a, b, c, d, e, f, g, h, s0, s1;
 	sha2_word64	T1, T2, W512[16];
 	int		j;
 
 	for (j = 0; j < 16; j++) {
 		sha2_word64 word;
-		memcpy(&word, data + j, sizeof(word));
+		memcpy(&word, data + j * sizeof(word), sizeof(word));
 #ifdef PA_LITTLE_ENDIAN
 		REVERSE64(word, W512[j]);
 #else
@@ -844,7 +844,7 @@ void pa_SHA512_Update(SHA512_CTX* context, const sha2_byte *data, size_t len) {
 			ADDINC128(context->bitcount, freespace << 3);
 			len -= freespace;
 			data += freespace;
-			pa_SHA512_Transform(context, (sha2_word64*)context->buffer);
+			pa_SHA512_Transform(context, context->buffer);
 		} else {
 			/* The buffer is not yet full */
 			MEMCPY_BCOPY(&context->buffer[usedspace], data, len);
@@ -856,7 +856,7 @@ void pa_SHA512_Update(SHA512_CTX* context, const sha2_byte *data, size_t len) {
 	}
 	while (len >= SHA512_BLOCK_LENGTH) {
 		/* Process as many complete blocks as we can */
-		pa_SHA512_Transform(context, (sha2_word64*)data);
+		pa_SHA512_Transform(context, data);
 		ADDINC128(context->bitcount, SHA512_BLOCK_LENGTH << 3);
 		len -= SHA512_BLOCK_LENGTH;
 		data += SHA512_BLOCK_LENGTH;
@@ -891,7 +891,7 @@ void pa_SHA512_Last(SHA512_CTX* context) {
 				MEMSET_BZERO(&context->buffer[usedspace], SHA512_BLOCK_LENGTH - usedspace);
 			}
 			/* Do second-to-last transform: */
-			pa_SHA512_Transform(context, (sha2_word64*)context->buffer);
+			pa_SHA512_Transform(context, context->buffer);
 
 			/* And set-up for the last transform: */
 			MEMSET_BZERO(context->buffer, SHA512_BLOCK_LENGTH - 2);
@@ -904,16 +904,14 @@ void pa_SHA512_Last(SHA512_CTX* context) {
 		*context->buffer = 0x80;
 	}
 	/* Store the length of input data (in bits): */
-	*(sha2_word64*)&context->buffer[SHA512_SHORT_BLOCK_LENGTH] = context->bitcount[1];
-	*(sha2_word64*)&context->buffer[SHA512_SHORT_BLOCK_LENGTH+8] = context->bitcount[0];
+	memcpy(&context->buffer[SHA512_SHORT_BLOCK_LENGTH], &context->bitcount[1], sizeof(context->bitcount[1]));
+	memcpy(&context->buffer[SHA512_SHORT_BLOCK_LENGTH + 8], &context->bitcount[0], sizeof(context->bitcount[0]));
 
 	/* Final transform: */
-	pa_SHA512_Transform(context, (sha2_word64*)context->buffer);
+	pa_SHA512_Transform(context, context->buffer);
 }
 
 void pa_SHA512_Final(sha2_byte digest[], SHA512_CTX* context) {
-	sha2_word64	*d = (sha2_word64*)digest;
-
 	/* Sanity check: */
 	assert(context != (SHA512_CTX*)0);
 
@@ -927,12 +925,13 @@ void pa_SHA512_Final(sha2_byte digest[], SHA512_CTX* context) {
 			/* Convert TO host byte order */
 			int	j;
 			for (j = 0; j < 8; j++) {
-				REVERSE64(context->state[j],context->state[j]);
-				*d++ = context->state[j];
+				sha2_word64 word = context->state[j];
+				REVERSE64(word, word);
+				memcpy(digest + j * sizeof(word), &word, sizeof(word));
 			}
 		}
 #else
-		MEMCPY_BCOPY(d, context->state, SHA512_DIGEST_LENGTH);
+		MEMCPY_BCOPY(digest, context->state, SHA512_DIGEST_LENGTH);
 #endif
 	}
 
@@ -987,8 +986,6 @@ void pa_SHA384_Update(SHA384_CTX* context, const sha2_byte* data, size_t len) {
 }
 
 void pa_SHA384_Final(sha2_byte digest[], SHA384_CTX* context) {
-	sha2_word64	*d = (sha2_word64*)digest;
-
 	/* Sanity check: */
 	assert(context != (SHA384_CTX*)0);
 
@@ -1002,12 +999,13 @@ void pa_SHA384_Final(sha2_byte digest[], SHA384_CTX* context) {
 			/* Convert TO host byte order */
 			int	j;
 			for (j = 0; j < 6; j++) {
-				REVERSE64(context->state[j],context->state[j]);
-				*d++ = context->state[j];
+				sha2_word64 word = context->state[j];
+				REVERSE64(word, word);
+				memcpy(digest + j * sizeof(word), &word, sizeof(word));
 			}
 		}
 #else
-		MEMCPY_BCOPY(d, context->state, SHA384_DIGEST_LENGTH);
+		MEMCPY_BCOPY(digest, context->state, SHA384_DIGEST_LENGTH);
 #endif
 	}
 
