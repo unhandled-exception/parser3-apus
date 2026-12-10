@@ -89,52 +89,6 @@ static void wipe(std::string &value) {
 
 // methods
 
-/** Parses an integer argument of the form (number), ["number"] or [number].
-	Returns false when the argument is absent or an empty string, so the
-	caller keeps its default; throws `message` for any other type or a
-	fractional value. */
-static bool get_integer_argument(Request& r, MethodParams& params,
-		int& value, const char *message) {
-	if(params.count() < 1)
-		return false;
-	if(params[0].is("double")) {
-		double number = params.as_double(0, message, r);
-		if(!(number >= -2147483648.0 && number <= 2147483647.0) ||
-				number != (double)(int)number)
-			throw Exception(PARSER_RUNTIME, 0, message);
-		value = (int)number;
-		return true;
-	}
-	if(const String *text = params[0].get_string()) {
-		if(text->is_empty())
-			return false;
-		value = text->as_int();
-		return true;
-	}
-	if(params[0].is("int")) {
-		value = params.as_int(0, message, r);
-		return true;
-	}
-	throw Exception(PARSER_RUNTIME, 0, message);
-}
-
-static void _genpassword(Request& r, MethodParams& params) {
-	static const char message[] = "length must be 8..256";
-	int length = 20;
-	get_integer_argument(r, params, length, message);
-	if(length < 8 || length > 256)
-		throw Exception(PARSER_RUNTIME, 0, message);
-
-	try {
-		std::string password = pa_apus_crypto::genpassword(
-			(size_t)length, random_secure_fill, 0);
-		r.write(*new String(pa_strdup(password.data(), password.size()),
-			String::L_CLEAN));
-	} catch(const pa_apus_crypto::Error &error) {
-		apus_crypto_fail(error);
-	}
-}
-
 static void _aes_encrypt(Request& r, MethodParams& params) {
 	if(params.count() < 2)
 		throw Exception(PARSER_RUNTIME, 0,
@@ -222,17 +176,71 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 }
 
 static void _aes_genkey(Request& r, MethodParams& params) {
-	static const char message[] = "bits must be 128, 192 or 256";
 	int bits = 256;
-	get_integer_argument(r, params, bits, message);
+	if(params.count() > 0) {
+		if(params[0].is("double")) {
+			double value = params.as_double(0,
+				"bits must be 128, 192 or 256", r);
+			if(value == 128 || value == 192 || value == 256)
+				bits = (int)value;
+			else
+				throw Exception(PARSER_RUNTIME, 0,
+					"bits must be 128, 192 or 256");
+		} else {
+			const String *text = params[0].get_string();
+			if(text) {
+				if(!text->is_empty())
+					bits = text->as_int();
+			} else if(params[0].is("int"))
+				bits = params.as_int(0, "bits must be 128, 192 or 256", r);
+			else
+				throw Exception(PARSER_RUNTIME, 0,
+					"bits must be 128, 192 or 256");
+		}
+	}
 	if(bits != 128 && bits != 192 && bits != 256)
-		throw Exception(PARSER_RUNTIME, 0, message);
+		throw Exception(PARSER_RUNTIME, 0, "bits must be 128, 192 or 256");
 
 	unsigned char key[32];
 	random_secure(key, bits / 8);
 	std::string encoded = pa_apus_crypto::base64url_encode(key, bits / 8);
 	r.write(*new String(pa_strdup(encoded.data(), encoded.size()),
 		String::L_CLEAN));
+}
+
+static void _genpassword(Request& r, MethodParams& params) {
+	static const char message[] = "length must be 8..256";
+	int length = 20;
+	if(params.count() > 0) {
+		if(params[0].is("double")) {
+			double value = params.as_double(0, message, r);
+			if(!(value >= 8 && value <= 256) ||
+					value != (double)(int)value)
+				throw Exception(PARSER_RUNTIME, 0, message);
+			length = (int)value;
+		} else {
+			const String *text = params[0].get_string();
+			if(text) {
+				if(!text->is_empty())
+					length = text->as_int();
+			} else if(params[0].is("int"))
+				length = params.as_int(0, message, r);
+			else
+				throw Exception(PARSER_RUNTIME, 0, message);
+		}
+	}
+	if(length < 8 || length > 256)
+		throw Exception(PARSER_RUNTIME, 0, message);
+
+	try {
+		std::string password = pa_apus_crypto::genpassword(
+			(size_t)length, random_secure_fill, 0);
+		r.write(*new String(pa_strdup(password.data(), password.size()),
+			String::L_CLEAN));
+		wipe(password);
+	} catch(const pa_apus_crypto::Error &error) {
+		apus_crypto_fail(error);
+	}
 }
 
 static void _aes_decrypt(Request& r, MethodParams& params) {

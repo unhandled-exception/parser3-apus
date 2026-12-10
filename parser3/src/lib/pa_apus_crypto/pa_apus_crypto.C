@@ -213,7 +213,8 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 		"!@#$%^*()-_=+[]{}:;,.?";
 	static const size_t UPPER = 0;
 	static const size_t LOWER = 26;
-	static const size_t DIGIT = 52;
+	static const size_t LETTERS = 52;
+	static const size_t DIGIT = LETTERS;
 	static const size_t SYMBOL = 62;
 	static const size_t ALPHABET_LEN = sizeof(alphabet) - 1;
 
@@ -227,7 +228,7 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 
 	// The first character is always a letter, so the password does not look
 	// like a command-line option. Letters start the alphabet: A-Z, a-z.
-	result[0] = alphabet[random_index_below(52, random)];
+	result[0] = alphabet[random_index_below(LETTERS, random)];
 
 	// Guarantee one upper, one lower, one digit and one symbol; the remaining
 	// positions are uniform. Position 0 is never shuffled.

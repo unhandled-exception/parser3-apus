@@ -88,7 +88,7 @@ std::string base64url_encode(const unsigned char *data, size_t size);
 typedef void (*RandomBytes)(unsigned char *buffer, size_t size, void *context);
 
 /** Build a human-readable password of `length` characters (8..256) from
-	`random_bytes`: A-Z, a-z, 0-9 and !@#$%^*()-_=+[]{}:;,.? , at least one
+	`random_bytes`: A-Z, a-z, 0-9 and !@#$%^*()-_=+[]{}:;,.?, at least one
 	character of each class, the first character is always a letter.
 	Throws Error. */
 std::string genpassword(size_t length, RandomBytes random_bytes, void *context);
