@@ -48,6 +48,7 @@ The image pins Go 1.27.5 and Python 3.15, builds both implementations and runs:
 - cross-decrypt Python→Go and Go→Python;
 - JSON negative fixtures: magic/version/algo/kdf/keybits/dtype/charsetlen/ivlen/taglen, truncation, extra bytes, tampered tag/CBC, invalid base64;
 - Go `go test` and Python `unittest`.
+- Full-range parity (0x20..0xFF) for WINDOWS-1251, KOI8-R, CP866, X-MAC-CYRILLIC.
 
 Local mirrors can be set with `GO_IMAGE` / `PYTHON_IMAGE` build args.
 

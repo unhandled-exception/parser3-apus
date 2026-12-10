@@ -39,7 +39,6 @@ CHARSETS = {
     "UTF-8": "utf-8",
     "WINDOWS-1251": "cp1251",
     "KOI8-R": "koi8-r",
-    "KOI8-U": "koi8-u",
     "CP866": "cp866",
     "X-MAC-CYRILLIC": "mac_cyrillic",
 }

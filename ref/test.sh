@@ -92,5 +92,37 @@ for case in negatives:
         ])
         assert result.returncode != 0, f"negative fixture accepted: {name} by {cli[0]}"
 
-print(f"interop OK: {len(positives)} positives, {len(negatives)} negatives")
+# Full-range charset parity (bytes 0x20..0xFF) for supported single-byte sets.
+full_range = bytes(range(0x20, 0x100))
+for charset in ("WINDOWS-1251", "KOI8-R", "CP866", "X-MAC-CYRILLIC"):
+    data_path = os.path.join(tmp, "charset-" + charset + ".bin")
+    with open(data_path, "wb") as handle:
+        handle.write(full_range)
+    py_token = os.path.join(tmp, "charset-" + charset + ".py.token")
+    go_token = os.path.join(tmp, "charset-" + charset + ".go.token")
+    common = ["--mode", "gcm", "--bits", "256", "--charset", "UTF-8",
+              "--source-charset", charset, "--dtype", "text",
+              "--secret", "test-secret", "--iv", "000102030405060708090a0b",
+              "--in", data_path]
+    result = run([python] + py_cli + ["encrypt"] + common + ["--out", py_token])
+    assert result.returncode == 0, (charset, result.stderr)
+    result = run(go_cli + ["encrypt"] + common + ["--out", go_token])
+    assert result.returncode == 0, (charset, result.stderr)
+    assert open(py_token, "rb").read() == open(go_token, "rb").read(), f"charset token mismatch: {charset}"
+
+    py_out = os.path.join(tmp, "charset-" + charset + ".py.out")
+    go_out = os.path.join(tmp, "charset-" + charset + ".go.out")
+    result = run([python] + py_cli + [
+        "decrypt", "--secret", "test-secret", "--source-charset", charset,
+        "--in", go_token, "--out", py_out,
+    ])
+    assert result.returncode == 0, (charset, result.stderr)
+    result = run(go_cli + [
+        "decrypt", "--secret", "test-secret", "--source-charset", charset,
+        "--in", py_token, "--out", go_out,
+    ])
+    assert result.returncode == 0, (charset, result.stderr)
+    assert open(py_out, "rb").read() == open(go_out, "rb").read(), f"charset decrypt mismatch: {charset}"
+
+print(f"interop OK: {len(positives)} positives, {len(negatives)} negatives, {4} charset ranges")
 PY
