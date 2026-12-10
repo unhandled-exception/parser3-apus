@@ -639,18 +639,13 @@ static bool is_password_char(char c) {
 	return c != 0 && strchr(allowed, c) != 0;
 }
 
-struct Password_random {
-	Password_random(unsigned aseed): value(aseed) {}
-
-	unsigned value;
-};
-
-static void password_random_fill(unsigned char *buffer, size_t size,
+/// deterministic LCG state for the genpassword tests
+static void genpassword_random_fill(unsigned char *buffer, size_t size,
 		void *context) {
-	Password_random *random = (Password_random *)context;
+	unsigned *state = (unsigned *)context;
 	for(size_t i = 0; i < size; i++) {
-		random->value = random->value * 1664525u + 1013904223u;
-		buffer[i] = (unsigned char)(random->value >> 24);
+		*state = *state * 1664525u + 1013904223u;
+		buffer[i] = (unsigned char)(*state >> 24);
 	}
 }
 
@@ -658,9 +653,9 @@ static void test_genpassword() {
 	const size_t lengths[] = { 8, 20, 256 };
 	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
 		size_t length = lengths[i];
-		Password_random random((unsigned)(length * 17 + 1));
-		std::string password = genpassword(length, password_random_fill,
-			&random);
+		unsigned state = (unsigned)(length * 17 + 1);
+		std::string password = genpassword(length, genpassword_random_fill,
+			&state);
 
 		check(password.size() == length, "genpassword length");
 		check(is_letter(password[0]), "genpassword first char is a letter");
@@ -684,14 +679,14 @@ static void test_genpassword() {
 		check(has_symbol, "genpassword has a symbol");
 	}
 
-	Password_random random1(1), random2(2);
-	check(genpassword(20, password_random_fill, &random1) !=
-		genpassword(20, password_random_fill, &random2),
+	unsigned state1 = 1, state2 = 2;
+	check(genpassword(20, genpassword_random_fill, &state1) !=
+		genpassword(20, genpassword_random_fill, &state2),
 		"genpassword differs between calls");
 
 	bool threw = false;
 	try {
-		genpassword(7, password_random_fill, &random1);
+		genpassword(7, genpassword_random_fill, &state1);
 	} catch(const Error &error) {
 		threw = error.code == Error::BAD_INPUT;
 	}
@@ -699,7 +694,7 @@ static void test_genpassword() {
 
 	threw = false;
 	try {
-		genpassword(257, password_random_fill, &random1);
+		genpassword(257, genpassword_random_fill, &state1);
 	} catch(const Error &error) {
 		threw = error.code == Error::BAD_INPUT;
 	}
