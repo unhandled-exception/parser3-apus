@@ -15,6 +15,8 @@ $token2[^crypto:aes-encrypt[hello P3C;$secret]]
 Two encryptions: ^if($token eq $token2){same}{different}
 $empty[^crypto:aes-encrypt[;$secret]]
 Empty: [^crypto:aes-decrypt[$empty;$secret]]
+$o[^crypto:aes-encrypt[hello P3C;$secret;$.mode[gcm] $.bits[128] $.format[base64]]]
+Explicit options: ^crypto:aes-decrypt[$o;$secret;$.format[base64]]
 
 Taint
 $html[^crypto:aes-encrypt[<b>bold</b>;$secret]]

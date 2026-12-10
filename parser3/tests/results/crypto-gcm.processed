@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2327
+Content-Length: 2355
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -10,6 +10,7 @@ Round trip
 String: hello P3C
 Two encryptions: different
 Empty: []
+Explicit options: hello P3C
 Taint
 Escaped: &lt;b&gt;bold&lt;/b&gt;
 Charsets
