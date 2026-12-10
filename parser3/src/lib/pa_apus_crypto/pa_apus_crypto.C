@@ -195,13 +195,16 @@ private:
 	size_t pos;
 };
 
-static unsigned password_random_index(unsigned top, RandomStream &random) {
-	unsigned limit = 256 - 256 % top;
+/** Uniform index in [0, bound) from the CSPRNG; bound must be 1..256. */
+static unsigned random_index_below(unsigned bound, RandomStream &random) {
+	if(bound == 0 || bound > 256)
+		fail(Error::BAD_INPUT, "random range must be 1..256");
+	unsigned limit = 256 - 256 % bound;
 	unsigned char byte;
 	do
 		byte = random.next();
 	while(byte >= limit);
-	return (unsigned)byte % top;
+	return (unsigned)byte % bound;
 }
 
 std::string genpassword(size_t length, RandomBytes random_bytes, void *context) {
@@ -223,23 +226,23 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 	std::string result(length, ' ');
 
 	// The first character is always a letter, so the password does not look
-	// like a command-line option.
-	result[0] = alphabet[password_random_index(26, random)];
+	// like a command-line option. Letters start the alphabet: A-Z, a-z.
+	result[0] = alphabet[random_index_below(52, random)];
 
 	// Guarantee one upper, one lower, one digit and one symbol; the remaining
 	// positions are uniform. Position 0 is never shuffled.
 	size_t pos = 1;
-	result[pos++] = alphabet[UPPER + password_random_index(26, random)];
-	result[pos++] = alphabet[LOWER + password_random_index(26, random)];
-	result[pos++] = alphabet[DIGIT + password_random_index(10, random)];
-	result[pos++] = alphabet[SYMBOL + password_random_index(
+	result[pos++] = alphabet[UPPER + random_index_below(26, random)];
+	result[pos++] = alphabet[LOWER + random_index_below(26, random)];
+	result[pos++] = alphabet[DIGIT + random_index_below(10, random)];
+	result[pos++] = alphabet[SYMBOL + random_index_below(
 		(unsigned)(ALPHABET_LEN - SYMBOL), random)];
 	while(pos < length)
-		result[pos++] = alphabet[password_random_index(
+		result[pos++] = alphabet[random_index_below(
 			(unsigned)ALPHABET_LEN, random)];
 
 	for(size_t i = length - 1; i > 1; i--) {
-		size_t j = 1 + password_random_index((unsigned)i, random);
+		size_t j = 1 + random_index_below((unsigned)i, random);
 		char tmp = result[i];
 		result[i] = result[j];
 		result[j] = tmp;
