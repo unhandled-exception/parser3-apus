@@ -283,13 +283,11 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	char *decoded = 0;
 	size_t decoded_size = 0;
 
-	try {
+	ALTER_EXCEPTION_COMMENT(
 		decoded_size = pa_base64_decode(
-			token_body.cstr(), token_body.length(), decoded, options);
-	} catch(Exception &error) {
-		error.add_comment(" in apus-crypto envelope");
-		throw;
-	}
+			token_body.cstr(), token_body.length(), decoded, options),
+		" in apus-crypto envelope");
+
 	if(!decoded || !decoded_size)
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus-crypto: P3C envelope is empty");
