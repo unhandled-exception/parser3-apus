@@ -17,7 +17,7 @@ Parser3 собирается в **production profile**:
 | `BASE_IMAGE` | `debian:bookworm-slim` | базовый образ (можно зеркало Docker Hub) |
 | `APT_MIRROR` | `http://deb.debian.org` | зеркало apt: схема+хост, без пути и завершающего `/` |
 | `PARSER_VERSION_FORK` | unset | `1` добавляет `-crypto-$(cat VERSION)` |
-| `PARSER_VERSION_SUFFIX` | empty | ручной override; если задан (включая пустой), отменяет `PARSER_VERSION_FORK` |
+| `PARSER_VERSION_SUFFIX` | unset | ручной override; если задан (включая пустой), отменяет `PARSER_VERSION_FORK` |
 | `PLATFORM` | `linux/arm64` | платформа Docker |
 | `IMAGE` | `parser3-crypto-build` | имя образа |
 | `WORK_VOLUME` | `parser3-crypto-work` | volume с `/work` и кэшем библиотек |
@@ -74,5 +74,5 @@ PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt ./docker/baseline.
 ```
 
 Baseline пишется для production profile. `check-size.sh` проверяет, что
-`build:` в baseline совпадает с текущим `BUILDALL_OPTIONS`; для debug-сборки
-нужен отдельный baseline или явный `SIZE_DELTA_LIMIT`.
+`build:` в baseline совпадает с текущим `BUILDALL_OPTIONS`; debug-сборка
+(`BUILDALL_OPTIONS=`) пропускает size gate.

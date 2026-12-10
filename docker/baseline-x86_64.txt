@@ -1,5 +1,6 @@
-# Recorded from native GitHub Actions linux/amd64 run 48479844579 at d47125a8.
-# The tree differs from master only in infra files; sizes are the master baseline.
+# Recorded from native GitHub Actions run 48479844579 (head d47125a8).
+# That tree is master 06a4d5ab plus infra files only, so these sizes are the
+# master baseline.
 ref: master
 commit: 06a4d5ab0c91cc3cbb8ace668fc9cedbc27a0e6a
 platform: linux/amd64

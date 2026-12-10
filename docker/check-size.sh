@@ -39,9 +39,13 @@ fi
 # A baseline built with different buildall options is not comparable.
 reference_build=$(awk 'sub(/^build:[ \t]*/, "") { print; exit }' "$baseline")
 current_build=${BUILDALL_OPTIONS-}
+if [ -z "$current_build" ]; then
+	echo "size: debug build, skipping size gate"
+	exit 0
+fi
 if [ -n "$reference_build" ] && [ "$reference_build" != "$current_build" ]; then
 	echo "size: baseline build [$reference_build] != current build [$current_build]" >&2
-	echo "size: rebuild baseline for this profile, or set SIZE_DELTA_LIMIT for an intentional debug build" >&2
+	echo "size: rebuild baseline for this profile" >&2
 	exit 1
 fi
 

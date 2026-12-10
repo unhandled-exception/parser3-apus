@@ -26,6 +26,7 @@ cd /work/src
 export HOME=/work/home
 DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
 BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
+export BUILDALL_OPTIONS
 PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
 
 # Local-only version label: patch the disposable container copy before buildall.
@@ -42,7 +43,10 @@ fi
 
 echo "--- buildall: $BUILDALL_OPTIONS ---"
 # Intentional word splitting: BUILDALL_OPTIONS is a list of buildall flags.
+# Disable globbing so the unquoted expansion cannot expand a wildcard.
+set -f
 ./buildall $BUILDALL_OPTIONS
+set +f
 
 BIN="$HOME/parser3install/bin/parser3"
 echo "--- binary ---"
