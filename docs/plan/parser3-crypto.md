@@ -67,8 +67,8 @@
 
 - PHC-шаблон задаёт параметры и/или соль; полный PHC — валидация (пересчёт и возврат строки). Другие алгоритмы и `v != 19` — ошибка.
 - PHC-аргумент триммится; пароль не триммится. Пароль нормализуется `source`→UTF-8; пустой — ошибка.
-- Дефолт: `m=65536 KiB` (64 MiB), `t=3`, `p=4`, hash 32, salt 16, `v=19`.
-- Генерация `m`: 16 MiB..2 GiB; валидация `m` ≤256 MiB; `t` 1..10; `p` 1..8; salt 8..64; hash при валидации 16..64.
+- Дефолт: `m=65536 KiB` (64 MiB), `t=3`, `p=4`, hash 32, password salt 16, `v=19`.
+- Генерация `m`: 16 MiB..2 GiB; валидация `m` ≤256 MiB; `t` 1..10; `p` 1..8; password salt 8..64; hash при валидации 16..64.
 - Vendor reference Argon2 (CC0/Apache-2.0), `ARGON2_NO_THREADS`; выход clean, сравнение делает caller.
 - T19: измерить размер; при необходимости временно поднять `SIZE_DELTA_LIMIT` и обновить baseline после merge.
 
@@ -217,7 +217,7 @@
 | T12 | backlog | fix `pa_sha2`: SHA-256 miscompiled at `-O2` (strict aliasing) |
 | T14 | local/backlog | проверить нативную сборку Parser3/crypto на macOS arm64 (`./buildall`, `make tests`) |
 | T15 | `feature/<iid>-restructure` | перенос upstream-кода в `parser3/`, тег `parser3-base`, README, обвязка |
-| T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD и secret/HKDF, синхронизация плана |
+| T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD, secret/HKDF и Argon2id defaults, синхронизация плана |
 | T17 | `feature/<iid>-test-fixtures` | интеграция независимых векторов T21 в `unit/vectors` и `parser3/tests/crypto-*` |
 | T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `crypto-*` в тестах |
 | T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate |

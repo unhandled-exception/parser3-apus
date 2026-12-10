@@ -30,7 +30,6 @@ Everything outside `parser3/`, including:
 Only files under `parser3/`, for example:
 
 - `parser3/src/lib/cifra/` — vendored cifra (CC0) plus `PATCHES.md`
-- `parser3/src/lib/argon2/` — vendored Argon2 (CC0/Apache-2.0), when T19 lands
 - `parser3/src/lib/pa_crypto/`
 - `parser3/src/classes/crypto.C`, `parser3/src/classes/crypto.h`
 - `parser3/src/classes/classes.C`, `parser3/src/classes/Makefile.am`, `parser3/src/classes/classes.vcproj`
@@ -44,14 +43,19 @@ Only files under `parser3/`, for example:
 `docs/crypto.md` stays in the repository root for now and is **not** included.
 Move it to `parser3/docs/crypto.md` when it is ready to propose upstream.
 
+Argon2 (`parser3/src/lib/argon2/`, T19) is v1.1 and is not part of the v1 patch.
+
 ## Check before export
 
 `upstream-proposal` must start from the `parser3-base` tag and contain only
-crypto commits. This check must fail if any path outside `parser3/` is present:
+crypto commits. This check must fail if any path outside `parser3/` is present,
+or if `parser3/docs/crypto.md` was moved in prematurely:
 
 ```sh
-if git diff --name-only parser3-base..upstream-proposal | grep -v '^parser3/'; then
-	echo "ERROR: meta files in upstream patch" >&2
+changes=$(git diff --name-only parser3-base..upstream-proposal)
+bad=$(printf '%s\n' "$changes" | grep -Ev '^parser3/|^$' || true)
+if [ -n "$bad" ] || printf '%s\n' "$changes" | grep -qx 'parser3/docs/crypto.md'; then
+	echo "ERROR: patch contains paths outside parser3/ or premature parser3/docs/crypto.md" >&2
 	exit 1
 fi
 ```
