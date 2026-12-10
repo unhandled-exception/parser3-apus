@@ -1,10 +1,10 @@
 #!/bin/sh
-# Runs inside the reference Docker image.
+# Запускается внутри Docker-образа reference.
 set -eu
 
 cd /src/ref/go
 go test -mod=vendor ./...
-go build -mod=vendor -o /tmp/p3c-ref .
+go build -mod=vendor -o /tmp/p3c-ref ./cmd/p3c-ref
 
 cd /src/ref/python
 /opt/venv/bin/python -m unittest -v
@@ -15,7 +15,7 @@ if ! cmp -s /tmp/unit-vectors.h /src/unit/vectors.h; then
 	exit 1
 fi
 
-/opt/venv/bin/python /src/ref/python/p3c.py fixtures --out /tmp/py.json
+/opt/venv/bin/python /src/ref/python/cli.py fixtures --out /tmp/py.json
 /tmp/p3c-ref fixtures --out /tmp/go.json
 
 /opt/venv/bin/python - /tmp/py.json /tmp/go.json /src/ref/fixtures/vectors.json <<'PY'
@@ -27,7 +27,7 @@ import sys
 
 py_path, go_path, committed_path = sys.argv[1], sys.argv[2], sys.argv[3]
 python = sys.executable
-py_cli = ["/src/ref/python/p3c.py"]
+py_cli = ["/src/ref/python/cli.py"]
 go_cli = ["/tmp/p3c-ref"]
 
 
@@ -98,7 +98,7 @@ for case in negatives:
         ])
         assert result.returncode != 0, f"negative fixture accepted: {name} by {cli[0]}"
 
-# Full-range charset parity (bytes 0x20..0xFF) for supported single-byte sets.
+# Полный диапазон charset (0x20..0xFF) для поддерживаемых однобайтовых кодировок.
 full_range = bytes(range(0x20, 0x100))
 charset_ranges = ("WINDOWS-1251", "KOI8-R", "CP866", "X-MAC-CYRILLIC")
 for charset in charset_ranges:
@@ -132,7 +132,7 @@ for charset in charset_ranges:
     py_decoded = open(py_out, "rb").read()
     assert py_decoded == open(go_out, "rb").read(), f"charset decrypt mismatch: {charset}"
 
-    # Encode direction: UTF-8 text (produced above) -> charset.
+    # Кодирование: UTF-8-текст (получен выше) -> charset.
     py_enc_token = os.path.join(tmp, "charset-" + charset + ".py.enc.token")
     go_enc_token = os.path.join(tmp, "charset-" + charset + ".go.enc.token")
     encode_common = ["--mode", "gcm", "--bits", "256", "--charset", charset,

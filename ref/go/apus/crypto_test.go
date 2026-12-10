@@ -1,4 +1,4 @@
-package main
+package apus
 
 import (
 	"bytes"
@@ -200,5 +200,88 @@ func TestNonCanonicalBase64(t *testing.T) {
 	broken := compact[:len(compact)-1] + string(alphabet[index+1]) + "="
 	if _, _, err := decrypt(broken, []byte("test-secret"), "UTF-8"); err == nil {
 		t.Fatal("non-canonical base64 accepted")
+	}
+}
+
+func TestAESGCMNIST(t *testing.T) {
+	iv := make([]byte, 12)
+	vectors := []struct {
+		bits int
+		ct   string
+		tag  string
+	}{
+		{128, "0388dace60b6a392f328c2b971b2fe78", "ab6e47d42cec13bdf53a67b21257bddf"},
+		{192, "98e7247c07f0fe411c267e4384b0f600", "2ff58d80033927ab8ef4d4587514f0fb"},
+		{256, "cea7403d4d606b6e074ec5d3baf39d18", "d0d1c8a799996bf0265b98b5d48ab919"},
+	}
+	for _, v := range vectors {
+		key := make([]byte, v.bits/8)
+		body, tag, err := gcmEncrypt(key, iv, make([]byte, 16), nil)
+		if err != nil || hex.EncodeToString(body) != v.ct || hex.EncodeToString(tag) != v.tag {
+			t.Fatalf("GCM %d: %x %x %v", v.bits, body, tag, err)
+		}
+		plain, err := gcmDecrypt(key, iv, body, tag, nil)
+		if err != nil || !bytes.Equal(plain, make([]byte, 16)) {
+			t.Fatalf("GCM %d decrypt: %v", v.bits, err)
+		}
+	}
+}
+
+func TestAESCBCNIST(t *testing.T) {
+	iv, _ := hex.DecodeString("000102030405060708090a0b0c0d0e0f")
+	plain, _ := hex.DecodeString("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710")
+	vectors := map[int][2]string{
+		128: {"2b7e151628aed2a6abf7158809cf4f3c", "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b273bed6b8e3c1743b7116e69e222295163ff1caa1681fac09120eca307586e1a7"},
+		192: {"8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b", "4f021db243bc633d7178183a9fa071e8b4d9ada9ad7dedf4e5e738763f69145a571b242012fb7ae07fa9baac3df102e008b0e27988598881d920a9e64f5615cd"},
+		256: {"603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4", "f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d39f23369a9d9bacfa530e26304231461b2eb05e2c39be9fcda6c19078c6a9d1b"},
+	}
+	for bits, pair := range vectors {
+		key, _ := hex.DecodeString(pair[0])
+		cipher, err := cbcEncrypt(key, iv, plain)
+		if err != nil || hex.EncodeToString(cipher) != pair[1] {
+			t.Fatalf("CBC %d: %x %v", bits, cipher, err)
+		}
+		back, err := cbcDecrypt(key, iv, cipher)
+		if err != nil || !bytes.Equal(back, plain) {
+			t.Fatalf("CBC %d decrypt: %v", bits, err)
+		}
+	}
+}
+
+func TestPublicAPI(t *testing.T) {
+	opts := Options{Mode: "gcm", Bits: 128, Charset: "UTF-8", SourceCharset: "UTF-8", DType: "string", IV: fixedIV("gcm")}
+	token, err := AESEncrypt([]byte("hello"), []byte("test-secret"), opts)
+	if err != nil {
+		t.Fatalf("Encrypt: %v", err)
+	}
+	plain, dtype, err := AESDecrypt(token, []byte("test-secret"), "UTF-8")
+	if err != nil || string(plain) != "hello" || dtype != "string" {
+		t.Fatalf("Decrypt: %v %q %q", err, plain, dtype)
+	}
+	env, err := ParseEnvelope(token)
+	if err != nil || env.Bits != 128 || env.Algo != algoGCM {
+		t.Fatalf("ParseEnvelope: %+v %v", env, err)
+	}
+	for bits, length := range map[int]int{128: 22, 192: 32, 256: 43} {
+		key, err := AESGenKey(bits)
+		if err != nil || len(key) != length {
+			t.Fatalf("AESGenKey(%d): %q %v", bits, key, err)
+		}
+		for _, c := range key {
+			if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+				t.Fatalf("AESGenKey(%d): invalid char %q", bits, c)
+			}
+		}
+	}
+	if _, err := AESGenKey(100); err == nil {
+		t.Fatal("AESGenKey(100) accepted")
+	}
+}
+
+func TestKnownEnvelope(t *testing.T) {
+	token := "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w=="
+	plain, dtype, err := AESDecrypt(token, []byte("test-secret"), "UTF-8")
+	if err != nil || string(plain) != "hello P3C" || dtype != "string" {
+		t.Fatalf("known envelope: %v %q %q", err, plain, dtype)
 	}
 }
