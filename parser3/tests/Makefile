@@ -13,7 +13,7 @@ RM=rm
 
 #
 
-COMMON=$(sort $(wildcard ???.html))
+COMMON=$(sort $(wildcard ???.html) $(wildcard crypto-*.html))
 OUTPUTS_COMMON=$(patsubst %.html,outputs/%.processed,$(COMMON))
 RESULTS_COMMON=$(patsubst %.html,results/%.processed,$(COMMON))
 

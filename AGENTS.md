@@ -6,6 +6,10 @@
 
 `parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, C++ unit tests and fixtures, and reference implementations.
 
+### Upstream sync
+
+Use `tools/sync-upstream.sh`: it fetches upstream and stages a merge into `devel` with `merge.directoryRenames=true`. The script never commits or pushes; resolve rename/delete conflicts manually. See `README.md`.
+
 ### Issue tracker
 
 Issues live on GitHub at `unhandled-exception/parser3-crypto`, managed via `gh`. See `docs/agents/issue-tracker.md`.

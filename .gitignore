@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 ref/go/p3c-ref
 ref/go/bin/
+parser3/tests/outputs/*.processed

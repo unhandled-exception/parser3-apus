@@ -31,7 +31,8 @@ done
 known_seen=0
 fixed=0
 failed=0
-for expected in results/???.processed; do
+for expected in results/???.processed results/crypto-*.processed; do
+	[ -f "$expected" ] || continue
 	name=$(basename "$expected" .processed)
 	actual="outputs/$name.processed"
 	is_known=0
