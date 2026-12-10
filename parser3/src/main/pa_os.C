@@ -202,6 +202,10 @@ bool pa_timer_start(pa_timer *timer, int secs, int interval, void (*handler)(int
 	state->interval=interval;
 	state->cancelled=0;
 	state->queue=dispatch_queue_create("parser3.response-timeout", 0);
+	if(!state->queue) {
+		delete state;
+		return false;
+	}
 	state->source=dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
 		state->queue);
 	if(!state->source) {
