@@ -172,7 +172,7 @@
 
 ## Production build profile (T22)
 
-- Parser3 собирается `./buildall --strip --with-amqp --with-redis`; это **production profile**.
+- Parser3 собирается `cd parser3 && ./buildall --strip --with-amqp --with-redis`; это **production profile**.
 - `BUILDALL_OPTIONS` задаёт опции; по умолчанию — production profile, явно пустое значение — отладочная сборка.
 - `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
@@ -188,7 +188,7 @@
 - GitHub Actions workflow — `.github/workflows/ci.yml`; в `upstream-proposal` не включается.
 - Reference implementations (T21): отдельный `docker/ref.Dockerfile` + `docker/run-ref.sh`, Parser-образ не меняется; CI job собирает и гоняет Python/Go/interop на linux/amd64.
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.
-- Сборка: `./buildall` — bundled `gc`, `pcre2`, `libxml2`, `libxslt`; системные dev-пакеты не используются.
+- Сборка: `cd parser3 && ./buildall` — bundled `gc`, `pcre2`, `libxml2`, `libxslt`; системные dev-пакеты не используются.
 - Тесты запускаются установленным `$HOME/parser3install/bin/parser3`.
 - Копия исходников в контейнер распаковывается с `--no-same-owner`: Parser3 safe mode не читает конфиг, принадлежащий чужому пользователю (на GitHub runner исходники uid 1001, контейнер — root).
 - Тесты: `cd parser3/tests && make -s -k tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки, а `-k` не даёт одному упавшему тесту оборвать прогон). `check-tests.sh` проверяет `results/???.processed` и `results/crypto-*.processed`; `*-curl`/`*-sql` не трогает.
@@ -225,7 +225,7 @@
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `jwt` |
 | T11 | `feature/<iid>-windows-ci` | GitHub Actions: Windows MSVC/MSYS2 (+ Linux x86_64 при необходимости), MSVC-патчи `cifra` |
 | T12 | backlog | fix `pa_sha2`: SHA-256 miscompiled at `-O2` (strict aliasing) |
-| T14 | local/backlog | проверить нативную сборку Parser3/crypto на macOS arm64 (`./buildall`, `make tests`) |
+| T14 | local/backlog | проверить нативную сборку Parser3/crypto на macOS arm64 (`cd parser3 && ./buildall`, `make tests`) |
 | T15 | `feature/<iid>-restructure` | перенос upstream-кода в `parser3/`, тег `parser3-base`, README, обвязка |
 | T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD, secret/HKDF и Argon2id defaults, синхронизация плана |
 | T17 | `feature/<iid>-test-fixtures` | интеграция независимых векторов T21 в `unit/vectors` и `parser3/tests/crypto-*` |

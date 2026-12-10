@@ -33,6 +33,7 @@ else
 	mkdir -p "$TMP/parser3"
 	git -C "$ROOT" archive "$REF" | tar -C "$TMP/parser3" -xf -
 fi
+rm -rf "$TMP/docker"
 cp -a "$ROOT/docker" "$TMP/docker"
 
 docker build --platform "$PLATFORM" \

@@ -17,6 +17,7 @@ Everything outside `parser3/`, including:
 | `GLOSSARY.md` | Internal domain glossary |
 | `VERSION` | Fork version |
 | `CHANGELOG.md` | Fork changelog |
+| `COPYING` | GPLv2 text for our layer |
 | `README.md` | Fork-facing README |
 | `UPSTREAM_PATCH.md` | This document |
 | `docs/` | Internal plans, ADRs, user docs (for now) |

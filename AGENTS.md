@@ -4,7 +4,7 @@
 
 ### Repository layout
 
-`parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, tests, fixtures, and reference implementations.
+`parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, C++ unit tests and fixtures, and reference implementations.
 
 ### Issue tracker
 

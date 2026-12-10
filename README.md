@@ -14,6 +14,26 @@
 проверяем формат независимыми реализациями на Python/Go. Код не аудирован,
 в production не использовать.
 
+## Что сделано
+
+- Инфраструктура: Docker-стенд `linux/arm64`, GitHub Actions `linux/amd64`,
+  baseline, known-failures, контроль размера.
+- Production profile `--strip --with-amqp --with-redis` и fork-версионирование.
+- Документация: `GLOSSARY.md`, ADR, план, PR-шаблон, обязательный code-review.
+- Upstream-код вынесен в `parser3/`; тег `parser3-base` — база для патча.
+- Класс `crypto` (AES-GCM/CBC, P3C, HKDF, `aes-genkey`) — в разработке.
+
+## Дизайн-решения
+
+- P3C — самодостаточный конверт: алгоритм, ключевые параметры, IV, tag,
+  dtype и payload charset; снаружи base64.
+- `secret` — текст, ключи выводятся HKDF-SHA256; IV/nonce всегда случайный
+  и хранится в конверте.
+- Пользовательского AAD нет: аутентифицируется только служебный заголовок.
+- Кодировка открытого текста хранится в конверте (default UTF-8).
+- Расшифрованный текст помечается tainted, как `^string:base64`.
+- Подробности и альтернативы — в `docs/plan` и `docs/adr/`.
+
 ## Раскладка
 
 ```
@@ -27,6 +47,7 @@ docs/           план, ADR, внутренние документы, docs/cry
 VERSION         fork-версия (dev до 0.1.0)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
+COPYING         GPLv2 для нашего слоя
 ```
 
 ## Сборка
@@ -38,8 +59,8 @@ Production profile (как на проде):
 ```
 
 По умолчанию используется Linux/arm64 и
-`buildall --strip --with-amqp --with-redis`. Результат — в
-`$HOME/parser3install`.
+`buildall --strip --with-amqp --with-redis`. Результат — в `$HOME/parser3install`
+(нативно) или в `/work/home/parser3install` внутри Docker-volume (`docker/build.sh`).
 
 Нативно:
 
@@ -88,9 +109,10 @@ GitHub Actions: нативный `linux/amd64`. Windows/MSVC — отдельн�
 - `parser3/` — GPLv2, см. `parser3/COPYING`.
 - Vendored `cifra` (когда появится) — CC0.
 - Bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `rabbitmq-c`, `hiredis`
-  скачиваются `buildall` при сборке и не входят в репозиторий.
+  скачиваются `buildall` при сборке, не входят в репозиторий и
+  распространяются под своими лицензиями.
 - Наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) — GPLv2,
-  совместимо с Parser3.
+  совместимо с Parser3; полный текст — корневой `COPYING`.
 
 ## Версионирование
 

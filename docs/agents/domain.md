@@ -20,7 +20,7 @@ Single-context repo (most repos):
 ├── docs/adr/
 │   ├── 0001-example-decision.md
 │   └── 0002-another-decision.md
-└── src/
+└── parser3/src/
 ```
 
 Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
@@ -29,7 +29,7 @@ Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
 /
 ├── GLOSSARY-MAP.md
 ├── docs/adr/                          ← system-wide decisions
-└── src/
+└── parser3/src/
     ├── context-a/
     │   ├── GLOSSARY.md
     │   └── docs/adr/                  ← context-specific decisions
@@ -37,6 +37,9 @@ Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
         ├── GLOSSARY.md
         └── docs/adr/
 ```
+
+In this repository upstream Parser3 code lives under `parser3/`; root-level
+`docs/`, `docker/`, `unit/`, `ref/` and `tools/` are our layer.
 
 ## Use the glossary's vocabulary
 
