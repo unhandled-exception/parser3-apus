@@ -398,8 +398,8 @@ Opened open(const std::string &envelope,
 	if(kdf != KDF_HKDF_SHA256)
 		fail(Error::BAD_KDF, "unknown P3C KDF %u", (unsigned)kdf);
 	std::string keybits = take_bytes(envelope, pos, 2);
-	unsigned bits = read_be16(keybits, 0);
-	if(!is_aes_bits((int)bits))
+	int bits = (int)read_be16(keybits, 0);
+	if(!is_aes_bits(bits))
 		fail(Error::BAD_KEYBITS,
 			"invalid P3C key size %u; expected 128, 192 or 256", bits);
 	unsigned char dtype = take_byte(envelope, pos);

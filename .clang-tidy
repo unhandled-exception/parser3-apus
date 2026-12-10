@@ -6,14 +6,11 @@
 # readability checks that enforce a different brace/style model are disabled.
 # readability-magic-numbers is disabled too: the core is byte-oriented (shifts,
 # masks, byte counts) and naming every constant would hurt more than help.
-# bugprone-narrowing-conversions flags intentional crypto-side casts; it is
-# tracked separately rather than silenced inline.
 # Real defects (bugprone/performance) are fatal; style findings are reports.
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
-  -bugprone-narrowing-conversions,
   performance-*,
   readability-redundant-*,
   readability-inconsistent-declaration-parameter-name,
