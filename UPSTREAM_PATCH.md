@@ -15,6 +15,8 @@ Everything outside `parser3/`, including:
 |---|---|
 | `AGENTS.md` | Agent instructions |
 | `GLOSSARY.md` | Internal domain glossary |
+| `VERSION` | Fork version |
+| `CHANGELOG.md` | Fork changelog |
 | `README.md` | Fork-facing README |
 | `UPSTREAM_PATCH.md` | This document |
 | `docs/` | Internal plans, ADRs, user docs (for now) |

@@ -107,7 +107,7 @@
 
 ## Хранение метаданных и upstream-патч
 
-- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`.
+- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`.
 - `parser3/` содержит только файлы, попадающие в патч для `artlebedev/parser3`.
 - `UPSTREAM_PATCH.md` — правило «всё вне `parser3/` исключается»; экспорт: `git format-patch --relative=parser3 parser3-base..upstream-proposal`.
 - Тикеты и спеки — GitHub Issues; обсуждение — в PR.
@@ -170,6 +170,16 @@
 - CI запускает примеры вместе с тестами (отдельный target или общий `make tests`); падение примера — красный CI.
 - Если пример демонстрирует случайные данные (IV, `aes-genkey`), проверяется структура/длина/round-trip, а не конкретное значение.
 
+## Production build profile (T22)
+
+- Parser3 собирается `./buildall --strip --with-amqp --with-redis`; это **production profile**.
+- `BUILDALL_OPTIONS` задаёт опции; по умолчанию — production profile, явно пустое значение — отладочная сборка.
+- `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
+- Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
+- Fork-версия: `VERSION` + `CHANGELOG.md`; `PARSER_VERSION_FORK=1` добавляет `-crypto-$(cat VERSION)`; патч `configure`/`configure.ac` только в контейнере; CI/baseline — upstream-версия.
+- Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline и проверяет совпадение `build:` с текущими `BUILDALL_OPTIONS`.
+- Локально и в CI используется один и тот же профиль.
+
 ## CI и проверки
 
 - Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` по умолчанию использует `--platform linux/arm64`, переопределяется через `PLATFORM`.
@@ -223,8 +233,15 @@
 | T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate |
 | T20 | `feature/<iid>-genpassword` | `genpassword[]`/`genpassword(len)`, unit/golden, docs |
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, interop/fixtures |
+| T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `BUILDALL_OPTIONS`, cmake, re-baseline |
 
-Порядок v1: T1 (done) → T16 → T15 → T21 → T18 → T2 → T17 → T3 → T4 → T5 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
+Порядок v1: T1 (done) → T16 (done) → T22 → T15 → T21 → T18 → T2 → T17 → T3 → T4 → T5 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
+
+## Релизы
+
+- `0.1.0` — после готовности всех `aes-*` функций (T3–T5).
+- До релиза `VERSION = dev`.
+- Что включать в релиз и куда публиковать — отдельное решение позже.
 
 ## Бэклог: JWT/JWS/JWE
 

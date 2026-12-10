@@ -7,9 +7,14 @@ SRC=${1:?source directory}
 VOLUME=${2:?work volume}
 IMAGE=${3:?image}
 PLATFORM=${4:?platform}
+DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
+BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
+PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
 
 docker run --rm \
 	--platform "$PLATFORM" \
+	-e "BUILDALL_OPTIONS=$BUILDALL_OPTIONS" \
+	-e "PARSER_VERSION_SUFFIX=$PARSER_VERSION_SUFFIX" \
 	-v "$SRC:/src:ro" \
 	-v "$VOLUME:/work" \
 	-w /work \

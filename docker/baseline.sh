@@ -8,6 +8,16 @@ REF=${REF:-master}
 PLATFORM=${PLATFORM:-linux/arm64}
 IMAGE=${IMAGE:-parser3-crypto-build}
 WORK_VOLUME=${WORK_VOLUME:-parser3-crypto-work}
+# Production profile by default; set to empty for a debug build.
+DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
+BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
+export BUILDALL_OPTIONS
+# Optional local mirrors; official defaults are used by CI.
+BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
+APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
+# Baseline records the upstream version; fork suffix is for local builds only.
+PARSER_VERSION_SUFFIX=
+export PARSER_VERSION_SUFFIX
 BASELINE_FILE=${BASELINE_FILE:-$ROOT/docker/baseline.txt}
 
 TMP=$(mktemp -d)
@@ -18,7 +28,10 @@ trap 'rm -rf "$TMP"' EXIT
 git -C "$ROOT" archive "$REF" | tar -C "$TMP" -xf -
 cp -a "$ROOT/docker" "$TMP/docker"
 
-docker build --platform "$PLATFORM" -t "$IMAGE" "$ROOT/docker"
+docker build --platform "$PLATFORM" \
+	--build-arg BASE_IMAGE="$BASE_IMAGE" \
+	--build-arg APT_MIRROR="$APT_MIRROR" \
+	-t "$IMAGE" "$ROOT/docker"
 
 OUT="$TMP/out"
 # No pipeline: if the build fails, `set -e` aborts before baseline.txt is written.
@@ -35,6 +48,7 @@ metrics=$(grep -E '^(parser3_bytes|size_text|size_data|size_bss|tests:)' "$OUT")
 	echo "ref: $REF"
 	echo "commit: $(git -C "$ROOT" rev-parse "$REF")"
 	echo "platform: $PLATFORM"
+	echo "build: $BUILDALL_OPTIONS"
 	echo "$metrics"
 } > "$BASELINE_FILE"
 
