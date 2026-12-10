@@ -104,6 +104,7 @@
 - Секции: `// includes`, `// defines`, `// class`, `// global variable`, `// methods`, `// constructor`.
 - Регистрация: `DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);`, `ADD_CLASS_VAR(apus_crypto)` в `classes.C`, `add_native_method(...)`.
 - Ошибки — `throw Exception(...)` в адаптере; ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`. Память — GC Parser3, следовать существующим паттернам.
+- Разбор аргументов метода (`MethodParams`) — по месту у вызова, как в соседних `src/classes/*.C`; в отдельный хелпер выносятся только доменные конверсии (`get_data`, `get_dtype`) и общие шаги.
 - `cifra` — C99, а не C++03. Вендорим в `parser3/src/lib/cifra` с минимальными патчами для MSVC (designated initializers в `aes.c`/`sha256.c`, при необходимости — объявления переменных в `for`); все патчи фиксируем в `parser3/src/lib/cifra/PATCHES.md`.
 
 ## Хранение метаданных и upstream-патч

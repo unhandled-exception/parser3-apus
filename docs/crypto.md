@@ -72,7 +72,7 @@ AES — симметричный блочный шифр: он шифрует д
 ^apus-crypto:aes-genkey(128|192|256)
 
 ^apus-crypto:genpassword[]
-^apus-crypto:genpassword(8..256)
+^apus-crypto:genpassword(length)
 ```
 
 - `data` — строка или файл. Строка и текстовый файл шифруются как текст,
@@ -106,6 +106,7 @@ AES — симметричный блочный шифр: он шифрует д
 | нечисловой `$.bits` | `number.format` / `invalid number` |
 | неверный `aes-genkey(bits)` | `bits must be 128, 192 or 256` |
 | неверная длина `genpassword` | `length must be 8..256` |
+| нечисловая длина `genpassword` | `number.format` / `invalid number` |
 | нет `data`/`secret` | `aes-encrypt requires data and secret` / `aes-decrypt requires data and secret` |
 | `data` не строка/файл | `apus-crypto: data must be string or file` |
 | NUL в String | `apus-crypto: string contains \x00...` / `apus-crypto: decoded string contains \x00` |
