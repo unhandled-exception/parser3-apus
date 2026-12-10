@@ -9,7 +9,7 @@
 - конверт P3C — внутренний формат для at-rest шифрования (БД, диск, Parser3↔Parser3), без JSON-обвязки;
 - бэкенд — вендорная `cifra` (CC0) в `parser3/src/lib/cifra`;
 - ГОСТ (`gost-encrypt`/`gost-decrypt`) — отдельный бэклог-тикет, не входит в v1.
-- Пароли (`argon2id-crypt`, `genpassword`) — v1.1 (T19/T20), в upstream-патч v1 не входят.
+- Пароли (`argon2id-crypt`, `genpassword`) — v1.1 (T19/T20); код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
 
 ## Дизайн v1
 
@@ -53,7 +53,7 @@
 
 ## v1.1: пароли (T19/T20)
 
-Не входит в upstream-патч v1; делается после T7.
+Отдельные тикеты v1.1; код и документация живут в `parser3/`, состав патч-серии решается в T7.
 
 ### `^apus-crypto:argon2id-crypt`
 
@@ -104,6 +104,7 @@
 - Секции: `// includes`, `// defines`, `// class`, `// global variable`, `// methods`, `// constructor`.
 - Регистрация: `DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);`, `ADD_CLASS_VAR(apus_crypto)` в `classes.C`, `add_native_method(...)`.
 - Ошибки — `throw Exception(...)` в адаптере; ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`. Память — GC Parser3, следовать существующим паттернам.
+- Разбор аргументов метода (`MethodParams`) — по месту у вызова, как в соседних `src/classes/*.C`; в отдельный хелпер выносятся только доменные конверсии (`get_data`, `get_dtype`) и общие шаги.
 - `cifra` — C99, а не C++03. Вендорим в `parser3/src/lib/cifra` с минимальными патчами для MSVC (designated initializers в `aes.c`/`sha256.c`, при необходимости — объявления переменных в `for`); все патчи фиксируем в `parser3/src/lib/cifra/PATCHES.md`.
 
 ## Хранение метаданных и upstream-патч
@@ -211,7 +212,7 @@
 
 - Код соответствует согласованному дизайну (P3C, HKDF, `random_secure`).
 - Добавлены unit- и golden-тесты, включая негативные сценарии.
-- Обновлена root-документация: `docs/crypto.md` (если тикет затрагивает публичное поведение); upstream `parser3/operators.*` — только T26.
+- Обновлена root-документация: `docs/crypto.md` (если тикет затрагивает публичное поведение); upstream `parser3/operators.*` — в тикете, добавляющем публичный метод (T26 — базовая документация `apus-crypto`).
 - Все примеры из документации прогнаны через `parser3` и проверены по ожидаемому выводу.
 - CI зелёный, code-review пройден, PR/MR смержен в `devel`.
 - Issue закрыт после merge.
@@ -248,7 +249,7 @@
 | T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus-crypto`, C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
 | T25 | `feature/<iid>-macos-timeout` | macOS `response-timeout`: dispatch timer + `pthread_kill(SIGVTALRM)` |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. T8–T10 — после upstream-патча, отдельными циклами.
 
 ## Релизы
 

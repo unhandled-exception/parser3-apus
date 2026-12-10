@@ -822,6 +822,11 @@ apus-crypto
     ^apus-crypto:aes-genkey[[bits]]
         returns clean base64url secret: 22 chars for 128, 32 for 192, 43 for 256
         bits defaults to 256
+    ^apus-crypto:genpassword[[length]]
+        returns clean password: 20 chars by default, 8..256 allowed
+        alphabet: A-Z a-z 0-9 and !@#$%^*()-_=+[]{}:;,.?
+        at least one upper, lower, digit and symbol; first char is always a letter
+        generated from random_secure(); not a replacement for aes-genkey
     P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
         header is magic..taglen; GCM uses it as AAD, CBC HMAC covers header|ciphertext

@@ -74,6 +74,10 @@ static void apus_crypto_fail(const pa_apus_crypto::Error &error) {
 	throw Exception(PARSER_RUNTIME, 0, "apus-crypto: %s", error.message);
 }
 
+static void random_secure_fill(unsigned char *buffer, size_t size, void *) {
+	random_secure(buffer, size);
+}
+
 static void wipe(std::string &value) {
 	if(!value.empty()) {
 		volatile char *data = &value[0];
@@ -204,6 +208,41 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 		String::L_CLEAN));
 }
 
+static void _genpassword(Request& r, MethodParams& params) {
+	static const char message[] = "length must be 8..256";
+	int length = 20;
+	if(params.count() > 0) {
+		if(params[0].is("double")) {
+			double value = params.as_double(0, message, r);
+			if(!(value >= 8 && value <= 256) ||
+					value != (double)(int)value)
+				throw Exception(PARSER_RUNTIME, 0, message);
+			length = (int)value;
+		} else {
+			const String *text = params[0].get_string();
+			if(text) {
+				if(!text->is_empty())
+					length = text->as_int();
+			} else if(params[0].is("int"))
+				length = params.as_int(0, message, r);
+			else
+				throw Exception(PARSER_RUNTIME, 0, message);
+		}
+	}
+	if(length < 8 || length > 256)
+		throw Exception(PARSER_RUNTIME, 0, message);
+
+	try {
+		std::string password = pa_apus_crypto::genpassword(
+			(size_t)length, random_secure_fill, 0);
+		r.write(*new String(pa_strdup(password.data(), password.size()),
+			String::L_CLEAN));
+		wipe(password);
+	} catch(const pa_apus_crypto::Error &error) {
+		apus_crypto_fail(error);
+	}
+}
+
 static void _aes_decrypt(Request& r, MethodParams& params) {
 	if(params.count() < 2)
 		throw Exception(PARSER_RUNTIME, 0,
@@ -290,4 +329,5 @@ MApusCrypto::MApusCrypto(): Methoded("apus-crypto") {
 	add_native_method("aes-encrypt", Method::CT_STATIC, _aes_encrypt, 2, 3);
 	add_native_method("aes-decrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
 	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);
+	add_native_method("genpassword", Method::CT_STATIC, _genpassword, 0, 1);
 }

@@ -84,6 +84,15 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 /** Encode bytes as base64url without padding. */
 std::string base64url_encode(const unsigned char *data, size_t size);
 
+/** Source of cryptographically secure random bytes for genpassword(). */
+typedef void (*RandomBytes)(unsigned char *buffer, size_t size, void *context);
+
+/** Build a human-readable password of `length` characters (8..256) from
+	`random_bytes`: A-Z, a-z, 0-9 and !@#$%^*()-_=+[]{}:;,.?, at least one
+	character of each class, the first character is always a letter.
+	Throws Error. */
+std::string genpassword(size_t length, RandomBytes random_bytes, void *context);
+
 /** Build and encrypt a P3C envelope. Throws Error. */
 std::string seal(const Input &input,
 	const unsigned char *plaintext, size_t plaintext_len,

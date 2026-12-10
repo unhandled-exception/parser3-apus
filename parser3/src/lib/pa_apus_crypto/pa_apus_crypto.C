@@ -172,6 +172,85 @@ std::string base64url_encode(const unsigned char *data, size_t size) {
 	return result;
 }
 
+static const size_t RANDOM_STREAM_SIZE = 64;
+
+/** Buffered view of a random byte source: one callback call per 64 bytes. */
+class RandomStream {
+public:
+	RandomStream(RandomBytes afill, void *acontext)
+		: fill(afill), context(acontext), pos(RANDOM_STREAM_SIZE) {}
+
+	unsigned char next() {
+		if(pos == RANDOM_STREAM_SIZE) {
+			fill(buffer, RANDOM_STREAM_SIZE, context);
+			pos = 0;
+		}
+		return buffer[pos++];
+	}
+
+private:
+	RandomBytes fill;
+	void *context;
+	unsigned char buffer[RANDOM_STREAM_SIZE];
+	size_t pos;
+};
+
+/** Uniform index in [0, bound) from the CSPRNG; bound must be 1..256. */
+static unsigned random_index_below(unsigned bound, RandomStream &random) {
+	if(bound == 0 || bound > 256)
+		fail(Error::BAD_INPUT, "random range must be 1..256");
+	unsigned limit = 256 - 256 % bound;
+	unsigned char byte;
+	do
+		byte = random.next();
+	while(byte >= limit);
+	return (unsigned)byte % bound;
+}
+
+std::string genpassword(size_t length, RandomBytes random_bytes, void *context) {
+	static const char alphabet[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+		"!@#$%^*()-_=+[]{}:;,.?";
+	static const size_t UPPER = 0;
+	static const size_t LOWER = 26;
+	static const size_t LETTERS = 52;
+	static const size_t DIGIT = LETTERS;
+	static const size_t SYMBOL = 62;
+	static const size_t ALPHABET_LEN = sizeof(alphabet) - 1;
+
+	if(length < 8 || length > 256)
+		fail(Error::BAD_INPUT, "password length must be 8..256");
+	if(!random_bytes)
+		fail(Error::BAD_INPUT, "null random source");
+
+	RandomStream random(random_bytes, context);
+	std::string result(length, ' ');
+
+	// The first character is always a letter, so the password does not look
+	// like a command-line option. Letters start the alphabet: A-Z, a-z.
+	result[0] = alphabet[random_index_below(LETTERS, random)];
+
+	// Guarantee one upper, one lower, one digit and one symbol; the remaining
+	// positions are uniform. Position 0 is never shuffled.
+	size_t pos = 1;
+	result[pos++] = alphabet[UPPER + random_index_below(26, random)];
+	result[pos++] = alphabet[LOWER + random_index_below(26, random)];
+	result[pos++] = alphabet[DIGIT + random_index_below(10, random)];
+	result[pos++] = alphabet[SYMBOL + random_index_below(
+		(unsigned)(ALPHABET_LEN - SYMBOL), random)];
+	while(pos < length)
+		result[pos++] = alphabet[random_index_below(
+			(unsigned)ALPHABET_LEN, random)];
+
+	for(size_t i = length - 1; i > 1; i--) {
+		size_t j = 1 + random_index_below((unsigned)i, random);
+		char tmp = result[i];
+		result[i] = result[j];
+		result[j] = tmp;
+	}
+	return result;
+}
+
 static std::string build_header(const Input &input, size_t tag_len) {
 	if(input.algo != ALGO_GCM && input.algo != ALGO_CBC)
 		fail(Error::BAD_ALGO, "unknown algo");
