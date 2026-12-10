@@ -118,9 +118,12 @@ def _build_header(
 def _decode_base64(token: str) -> bytes:
     compact = "".join(token.split())
     try:
-        return base64.b64decode(compact, validate=True)
+        raw = base64.b64decode(compact, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise P3CError("invalid base64") from exc
+    if base64.b64encode(raw).decode("ascii") != compact:
+        raise P3CError("non-canonical base64")
+    return raw
 
 
 def encrypt(
@@ -379,12 +382,10 @@ def _fixtures() -> list[dict]:
     base = next(c["token"] for c in cases if c["name"] == "gcm-256-string")
     base_cbc = next(c["token"] for c in cases if c["name"] == "cbc-256-string")
 
-    def negative(name: str, token: str, mode: str = "gcm", bits: int = 256) -> None:
+    def negative(name: str, token: str) -> None:
         cases.append(
             {
                 "name": name,
-                "mode": mode,
-                "bits": bits,
                 "charset": "UTF-8",
                 "source_charset": "UTF-8",
                 "dtype": "string",
@@ -416,7 +417,7 @@ def _fixtures() -> list[dict]:
 
     raw = bytearray(base64.b64decode(base_cbc))
     raw[-1] ^= 1
-    negative("neg-tampered-cbc", base64.b64encode(bytes(raw)).decode("ascii"), "cbc")
+    negative("neg-tampered-cbc", base64.b64encode(bytes(raw)).decode("ascii"))
 
     negative("neg-truncated", base64.b64encode(base64.b64decode(base)[:-1]).decode("ascii"))
     negative("neg-extra-byte", base64.b64encode(base64.b64decode(base) + b"\x00").decode("ascii"))
@@ -463,7 +464,10 @@ def main(argv: list[str] | None = None) -> int:
             )
             _write_output(args.output, token.encode("ascii"))
         elif args.command == "decrypt":
-            token = _read_input(args.input).decode("ascii")
+            try:
+                token = _read_input(args.input).decode("ascii")
+            except UnicodeDecodeError as exc:
+                raise P3CError("invalid base64") from exc
             data, _ = decrypt(
                 token,
                 args.secret.encode(charset_codec(args.source_charset), errors="replace"),

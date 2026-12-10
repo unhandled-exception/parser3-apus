@@ -38,7 +38,8 @@ py_cases = {case["name"]: case for case in load(py_path)}
 go_cases = {case["name"]: case for case in load(go_path)}
 committed = load(committed_path)
 
-assert committed == load(py_path), "committed fixtures drifted from generator"
+assert committed == load(py_path), "committed fixtures drifted from Python generator"
+assert committed == load(go_path), "committed fixtures drifted from Go generator"
 assert py_cases.keys() == go_cases.keys()
 for name, case in py_cases.items():
     assert case["token"] == go_cases[name]["token"], f"token mismatch: {name}"

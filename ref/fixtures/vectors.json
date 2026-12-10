@@ -97,8 +97,6 @@
   },
   {
     "name": "neg-bad-magic",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -108,8 +106,6 @@
   },
   {
     "name": "neg-bad-version",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -119,8 +115,6 @@
   },
   {
     "name": "neg-bad-algo",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -130,8 +124,6 @@
   },
   {
     "name": "neg-bad-kdf",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -141,8 +133,6 @@
   },
   {
     "name": "neg-bad-keybits",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -152,8 +142,6 @@
   },
   {
     "name": "neg-bad-dtype",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -163,8 +151,6 @@
   },
   {
     "name": "neg-bad-charsetlen",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -174,8 +160,6 @@
   },
   {
     "name": "neg-bad-ivlen",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -185,8 +169,6 @@
   },
   {
     "name": "neg-bad-taglen",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -196,8 +178,6 @@
   },
   {
     "name": "neg-tampered-tag",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -207,8 +187,6 @@
   },
   {
     "name": "neg-tampered-cbc",
-    "mode": "cbc",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -218,8 +196,6 @@
   },
   {
     "name": "neg-truncated",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -229,8 +205,6 @@
   },
   {
     "name": "neg-extra-byte",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",
@@ -240,8 +214,6 @@
   },
   {
     "name": "neg-invalid-base64",
-    "mode": "gcm",
-    "bits": 256,
     "charset": "UTF-8",
     "source_charset": "UTF-8",
     "dtype": "string",

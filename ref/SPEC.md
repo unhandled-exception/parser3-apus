@@ -34,7 +34,9 @@ not part of `header`.
 
 The whole envelope (`header | tag | body`) is encoded with standard base64
 (`A-Za-z0-9+/`), padded with `=`, no line breaks. Decoders ignore ASCII
-whitespace and reject other non-alphabet characters.
+whitespace and reject other non-alphabet characters. Base64 must be canonical:
+padding bits are zero and required padding is present; non-canonical encodings
+are rejected.
 
 ## Validation
 

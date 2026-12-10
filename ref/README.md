@@ -23,7 +23,7 @@ python3 -m venv .venv
 `fixtures` writes deterministic JSON vectors:
 
 ```sh
-.venv/bin/python p3c.py fixtures --out ref/fixtures/vectors.json
+.venv/bin/python p3c.py fixtures --out ../fixtures/vectors.json
 ```
 
 ## Go

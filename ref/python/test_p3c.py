@@ -141,6 +141,16 @@ class P3CTest(unittest.TestCase):
         with self.assertRaises(p3c.P3CError):
             p3c.decrypt("!!!", self.secret)
 
+    def test_noncanonical_base64(self):
+        token = self._encrypt(b"x")
+        alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        compact = token.rstrip("=")
+        index = alphabet.index(compact[-1])
+        broken = compact[:-1] + alphabet[index + 1] + "="
+        self.assertEqual(base64.b64decode(broken), base64.b64decode(token))
+        with self.assertRaises(p3c.P3CError):
+            p3c.decrypt(broken, self.secret)
+
 
 if __name__ == "__main__":
     unittest.main()

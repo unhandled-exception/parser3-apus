@@ -67,6 +67,16 @@ CI и baseline собираются без суффикса, то есть с up
 `PARSER_VERSION_FORK`.
 Релиз: `VERSION` = `0.1.0`, `CHANGELOG.md` — `[0.1.0] - YYYY-MM-DD`.
 
+## Reference implementations
+
+```sh
+./docker/run-ref.sh
+```
+
+Собирает `docker/ref.Dockerfile` (Go 1.27.5 + Python 3.15) и гоняет
+`ref/test.sh`: Go/Python unit-тесты, fixtures и interop. `GO_IMAGE` и
+`PYTHON_IMAGE` можно переопределить для локальных зеркал.
+
 ## baseline
 
 ```sh

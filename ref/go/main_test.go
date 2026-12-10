@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/hex"
+	"strings"
 	"testing"
 )
 
@@ -187,5 +188,17 @@ func TestBase64Whitespace(t *testing.T) {
 func TestInvalidBase64(t *testing.T) {
 	if _, _, err := decrypt("!!!", []byte("test-secret"), "UTF-8"); err == nil {
 		t.Fatal("invalid base64 accepted")
+	}
+}
+
+func TestNonCanonicalBase64(t *testing.T) {
+	opts := options{mode: "gcm", bits: 256, charset: "UTF-8", sourceCharset: "UTF-8", dtype: "string", iv: fixedIV("gcm")}
+	token := mustEncrypt(t, []byte("x"), opts)
+	alphabet := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	compact := strings.TrimRight(token, "=")
+	index := strings.IndexByte(alphabet, compact[len(compact)-1])
+	broken := compact[:len(compact)-1] + string(alphabet[index+1]) + "="
+	if _, _, err := decrypt(broken, []byte("test-secret"), "UTF-8"); err == nil {
+		t.Fatal("non-canonical base64 accepted")
 	}
 }
