@@ -191,7 +191,7 @@ inline size_t min(size_t a, size_t b){ return a<b ? a : b; }
 #endif // __cplusplus
 
 // $response:timeout needs the timer that signals the calling thread and the OS id of the thread
-#if defined(HAVE_GETTID) || defined(HAVE_THR_SELF)
+#if defined(HAVE_GETTID) || defined(HAVE_THR_SELF) || defined(__APPLE__)
 # define PA_RESPONSE_TIMEOUT
 #endif
 
