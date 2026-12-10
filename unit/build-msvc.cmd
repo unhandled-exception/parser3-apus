@@ -2,7 +2,7 @@
 setlocal
 if not exist build mkdir build
 
-set CIFRA_OBJ=build\cifra_aes.obj build\cifra_blockwise.obj build\cifra_chash.obj build\cifra_gcm.obj build\cifra_gf128.obj build\cifra_hmac.obj build\cifra_modes.obj build\cifra_sha256.obj
+set CIFRA_OBJ=build\aes.obj build\blockwise.obj build\chash.obj build\gcm.obj build\gf128.obj build\hmac.obj build\modes.obj build\sha256.obj
 set INCLUDES=/Iparser3\src\lib\cifra /Iparser3\src\lib\pa_apus_crypto /Iunit
 
 cl /nologo /c /TC /O2 /W3 %INCLUDES% /Fo:build\ ^
