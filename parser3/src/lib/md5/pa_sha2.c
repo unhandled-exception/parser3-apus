@@ -308,7 +308,6 @@ void pa_SHA256_Init(SHA256_CTX* context) {
 #ifdef PA_LITTLE_ENDIAN
 
 #define ROUND256_0_TO_15(a,b,c,d,e,f,g,h)	\
-	REVERSE32(*data++, W256[j]); \
 	T1 = (h) + Sigma1_256(e) + Ch((e), (f), (g)) + \
              K256[j] + W256[j]; \
 	(d) += T1; \
@@ -320,7 +319,7 @@ void pa_SHA256_Init(SHA256_CTX* context) {
 
 #define ROUND256_0_TO_15(a,b,c,d,e,f,g,h)	\
 	T1 = (h) + Sigma1_256(e) + Ch((e), (f), (g)) + \
-	     K256[j] + (W256[j] = *data++); \
+	     K256[j] + W256[j]; \
 	(d) += T1; \
 	(h) = T1 + Sigma0_256(a) + Maj((a), (b), (c)); \
 	j++
@@ -340,10 +339,19 @@ void pa_SHA256_Init(SHA256_CTX* context) {
 
 void pa_SHA256_Transform(SHA256_CTX* context, const sha2_word32* data) {
 	sha2_word32	a, b, c, d, e, f, g, h, s0, s1;
-	sha2_word32	T1, *W256;
+	sha2_word32	T1, W256[16];
 	int		j;
 
-	W256 = (sha2_word32*)context->buffer;
+	for (j = 0; j < 16; j++) {
+		sha2_word32 word;
+		memcpy(&word, data + j, sizeof(word));
+#ifdef PA_LITTLE_ENDIAN
+		REVERSE32(word, W256[j]);
+#else
+		W256[j] = word;
+#endif
+	}
+	j = 0;
 
 	/* Initialize registers with the prev. intermediate value */
 	a = context->state[0];
@@ -398,10 +406,19 @@ void pa_SHA256_Transform(SHA256_CTX* context, const sha2_word32* data) {
 
 void pa_SHA256_Transform(SHA256_CTX* context, const sha2_word32* data) {
 	sha2_word32	a, b, c, d, e, f, g, h, s0, s1;
-	sha2_word32	T1, T2, *W256;
+	sha2_word32	T1, T2, W256[16];
 	int		j;
 
-	W256 = (sha2_word32*)context->buffer;
+	for (j = 0; j < 16; j++) {
+		sha2_word32 word;
+		memcpy(&word, data + j, sizeof(word));
+#ifdef PA_LITTLE_ENDIAN
+		REVERSE32(word, W256[j]);
+#else
+		W256[j] = word;
+#endif
+	}
+	j = 0;
 
 	/* Initialize registers with the prev. intermediate value */
 	a = context->state[0];
@@ -415,15 +432,8 @@ void pa_SHA256_Transform(SHA256_CTX* context, const sha2_word32* data) {
 
 	j = 0;
 	do {
-#ifdef PA_LITTLE_ENDIAN
-		/* Copy data while converting to host byte order */
-		REVERSE32(*data++,W256[j]);
 		/* Apply the SHA-256 compression function to update a..h */
 		T1 = h + Sigma1_256(e) + Ch(e, f, g) + K256[j] + W256[j];
-#else /* PA_LITTLE_ENDIAN */
-		/* Apply the SHA-256 compression function to update a..h with copy */
-		T1 = h + Sigma1_256(e) + Ch(e, f, g) + K256[j] + (W256[j] = *data++);
-#endif /* PA_LITTLE_ENDIAN */
 		T2 = Sigma0_256(a) + Maj(a, b, c);
 		h = g;
 		g = f;
@@ -635,7 +645,6 @@ void pa_SHA512_Init(SHA512_CTX* context) {
 #ifdef PA_LITTLE_ENDIAN
 
 #define ROUND512_0_TO_15(a,b,c,d,e,f,g,h)	\
-	REVERSE64(*data++, W512[j]); \
 	T1 = (h) + Sigma1_512(e) + Ch((e), (f), (g)) + \
              K512[j] + W512[j]; \
 	(d) += T1, \
@@ -647,7 +656,7 @@ void pa_SHA512_Init(SHA512_CTX* context) {
 
 #define ROUND512_0_TO_15(a,b,c,d,e,f,g,h)	\
 	T1 = (h) + Sigma1_512(e) + Ch((e), (f), (g)) + \
-             K512[j] + (W512[j] = *data++); \
+             K512[j] + W512[j]; \
 	(d) += T1; \
 	(h) = T1 + Sigma0_512(a) + Maj((a), (b), (c)); \
 	j++
@@ -667,8 +676,19 @@ void pa_SHA512_Init(SHA512_CTX* context) {
 
 void pa_SHA512_Transform(SHA512_CTX* context, const sha2_word64* data) {
 	sha2_word64	a, b, c, d, e, f, g, h, s0, s1;
-	sha2_word64	T1, *W512 = (sha2_word64*)context->buffer;
+	sha2_word64	T1, W512[16];
 	int		j;
+
+	for (j = 0; j < 16; j++) {
+		sha2_word64 word;
+		memcpy(&word, data + j, sizeof(word));
+#ifdef PA_LITTLE_ENDIAN
+		REVERSE64(word, W512[j]);
+#else
+		W512[j] = word;
+#endif
+	}
+	j = 0;
 
 	/* Initialize registers with the prev. intermediate value */
 	a = context->state[0];
@@ -722,8 +742,19 @@ void pa_SHA512_Transform(SHA512_CTX* context, const sha2_word64* data) {
 
 void pa_SHA512_Transform(SHA512_CTX* context, const sha2_word64* data) {
 	sha2_word64	a, b, c, d, e, f, g, h, s0, s1;
-	sha2_word64	T1, T2, *W512 = (sha2_word64*)context->buffer;
+	sha2_word64	T1, T2, W512[16];
 	int		j;
+
+	for (j = 0; j < 16; j++) {
+		sha2_word64 word;
+		memcpy(&word, data + j, sizeof(word));
+#ifdef PA_LITTLE_ENDIAN
+		REVERSE64(word, W512[j]);
+#else
+		W512[j] = word;
+#endif
+	}
+	j = 0;
 
 	/* Initialize registers with the prev. intermediate value */
 	a = context->state[0];
@@ -737,15 +768,8 @@ void pa_SHA512_Transform(SHA512_CTX* context, const sha2_word64* data) {
 
 	j = 0;
 	do {
-#ifdef PA_LITTLE_ENDIAN
-		/* Convert TO host byte order */
-		REVERSE64(*data++, W512[j]);
 		/* Apply the SHA-512 compression function to update a..h */
 		T1 = h + Sigma1_512(e) + Ch(e, f, g) + K512[j] + W512[j];
-#else /* PA_LITTLE_ENDIAN */
-		/* Apply the SHA-512 compression function to update a..h with copy */
-		T1 = h + Sigma1_512(e) + Ch(e, f, g) + K512[j] + (W512[j] = *data++);
-#endif /* PA_LITTLE_ENDIAN */
 		T2 = Sigma0_512(a) + Maj(a, b, c);
 		h = g;
 		g = f;
