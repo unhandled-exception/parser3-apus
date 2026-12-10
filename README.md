@@ -47,7 +47,7 @@ docs/           план, ADR, внутренние документы, docs/cry
 VERSION         fork-версия (dev до 0.1.0)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
-COPYING         GPLv2 для нашего слоя
+LICENSE.md      GPLv2 для нашего слоя
 ```
 
 ## Сборка
@@ -112,7 +112,7 @@ GitHub Actions: нативный `linux/amd64`. Windows/MSVC — отдельн�
   скачиваются `buildall` при сборке, не входят в репозиторий и
   распространяются под своими лицензиями.
 - Наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) — GPLv2,
-  совместимо с Parser3; полный текст — корневой `COPYING`.
+  совместимо с Parser3; полный текст — корневой `LICENSE.md`.
 
 ## Версионирование
 
