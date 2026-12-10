@@ -87,8 +87,10 @@ charset to `source charset`. Binary data is never transcoded.
 
 Reference implementations support `UTF-8`, `WINDOWS-1251`, `KOI8-R`, `CP866`
 and `X-MAC-CYRILLIC`. `KOI8-U` is intentionally unsupported because the Python
-and Go tables disagree at `0xAE/0xBE`. Unmappable characters are replaced with
-`?`, matching Parser3 `Charset::transcode`.
+and Go tables disagree at `0xAE/0xBE`. Reference implementations replace
+unmappable characters with `?` as a simple deterministic placeholder. Parser3
+itself uses its native `Charset::transcode` behaviour (`&#N;` for BMP,
+`%XX` per UTF-8 byte outside BMP), so interop fixtures avoid unmappable text.
 
 ## dtype
 

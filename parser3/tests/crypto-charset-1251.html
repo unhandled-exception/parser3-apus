@@ -1,0 +1,19 @@
+@main[]
+^from-1251[]
+
+# Source is windows-1251. These are cp1251 bytes for "Привет".
+$raw[^string:base64[z/Do4uXy]]
+Raw: ^raw.base64[]
+$secret[test-secret]
+
+$token[^crypto:aes-encrypt[$raw;$secret]]
+$d[^crypto:aes-decrypt[$token;$secret]]
+UTF-8 payload: ^d.base64[]
+
+$token[^crypto:aes-encrypt[$raw;$secret;$.charset[windows-1251]]]
+$d[^crypto:aes-decrypt[$token;$secret]]
+Same charset: ^d.base64[]
+
+# Fixed UTF-8 payload "Привет", decrypted with windows-1251 source.
+$fixed[^crypto:aes-decrypt[UDNDAQEBAQABAAwgISIjJCUmJygpKisQHWp4SCJ0kpZ/nHnyEN0q+3TpJMKFhvnl+I5TGQ==;$secret]]
+Fixed payload: ^fixed.base64[]

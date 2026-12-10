@@ -1,4 +1,8 @@
 #include "pa_crypto.h"
+extern "C" {
+#include "aes.h"
+#include "modes.h"
+}
 
 #include <stdio.h>
 #include <string.h>
@@ -154,6 +158,15 @@ static void test_header_and_charset() {
 	Opened opened = open(token, secret, sizeof(secret) - 1);
 	check(opened.charset == "WINDOWS-1251", "text charset");
 	check(opened.dtype == DTYPE_TEXT, "text dtype");
+	expect_error(token.substr(0, 10), secret, sizeof(secret) - 1,
+		Error::TRUNCATED, "truncated charset");
+
+	Input utf8 = input(ALGO_GCM, 256, iv, sizeof(iv), "UTF-8", DTYPE_STRING);
+	token = seal(utf8, (const unsigned char *)"hello", 5,
+		secret, sizeof(secret) - 1);
+	check((unsigned char)token[9] == 0, "UTF-8 canonical charsetlen");
+	opened = open(token, secret, sizeof(secret) - 1);
+	check(opened.charset.empty(), "UTF-8 canonical charset");
 
 	Input binary = input(ALGO_GCM, 256, iv, sizeof(iv), "", DTYPE_BINARY);
 	token = seal(binary, (const unsigned char *)"\x00\x01\xff", 3,
@@ -176,6 +189,51 @@ static void test_header_and_charset() {
 	text_token[8] = (char)DTYPE_BINARY;
 	expect_error(text_token, secret, sizeof(secret) - 1,
 		Error::BAD_CHARSET, "open rejects binary with charset");
+}
+
+static void test_nist_gcm() {
+	const unsigned char key[32] = {0};
+	const unsigned char nonce[12] = {0};
+	const unsigned char plain[16] = {0};
+	struct GcmVector {
+		int bits;
+		size_t length;
+		const char *cipher;
+		const char *tag;
+	};
+	const GcmVector vectors[] = {
+		{128, 0, "", "58e2fccefa7e3061367f1d57a4e7455a"},
+		{128, 16, "0388dace60b6a392f328c2b971b2fe78",
+			"ab6e47d42cec13bdf53a67b21257bddf"},
+		{192, 0, "", "cd33b28ac773f74ba00ed1f312572435"},
+		{192, 16, "98e7247c07f0fe411c267e4384b0f600",
+			"2ff58d80033927ab8ef4d4587514f0fb"},
+		{256, 0, "", "530f8afbc74536b9a963b4f1c4cb738b"},
+		{256, 16, "cea7403d4d606b6e074ec5d3baf39d18",
+			"d0d1c8a799996bf0265b98b5d48ab919"}
+	};
+	for(size_t i = 0; i < sizeof(vectors) / sizeof(vectors[0]); i++) {
+		const GcmVector &vector = vectors[i];
+		cf_aes_context context;
+		cf_aes_init(&context, key, vector.bits / 8);
+		unsigned char cipher[16];
+		unsigned char tag[16];
+		cf_gcm_encrypt(&cf_aes, &context, plain, vector.length,
+			0, 0, nonce, sizeof(nonce),
+			cipher, tag, sizeof(tag));
+		check(hex_string(std::string((const char *)cipher, vector.length)) ==
+			vector.cipher, "NIST GCM ciphertext");
+		check(hex_string(std::string((const char *)tag, sizeof(tag))) ==
+			vector.tag, "NIST GCM tag");
+
+		unsigned char decrypted[16];
+		check(cf_gcm_decrypt(&cf_aes, &context, cipher, vector.length,
+			0, 0, nonce, sizeof(nonce), tag, sizeof(tag),
+			decrypted) == 0, "NIST GCM decrypt");
+		check(memcmp(decrypted, plain, vector.length) == 0,
+			"NIST GCM plaintext");
+		cf_aes_finish(&context);
+	}
 }
 
 static void test_known_envelopes() {
@@ -322,6 +380,7 @@ int main() {
 	test_roundtrip();
 	test_empty_and_padding();
 	test_header_and_charset();
+	test_nist_gcm();
 	test_known_envelopes();
 	test_validation();
 	if(failures) {

@@ -15,6 +15,8 @@
   (по умолчанию в локальном и CI-стенде).
 - Локальная fork-версия: `3.5.2b-crypto-dev` при `PARSER_VERSION_FORK=1`.
 - Python/Go reference implementations AES-пути и независимые JSON-фикстуры.
+- AES-GCM 128/192/256: `^crypto:aes-encrypt` / `^crypto:aes-decrypt`, P3C,
+  HKDF-SHA256, charset, taint и golden-тесты.
 
 ### Изменено
 
