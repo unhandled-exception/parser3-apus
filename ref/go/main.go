@@ -43,7 +43,6 @@ const (
 var charsets = map[string]encoding.Encoding{
 	"WINDOWS-1251":   charmap.Windows1251,
 	"KOI8-R":         charmap.KOI8R,
-	"KOI8-U":         charmap.KOI8U,
 	"CP866":          charmap.CodePage866,
 	"X-MAC-CYRILLIC": charmap.MacintoshCyrillic,
 }

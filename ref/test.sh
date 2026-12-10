@@ -94,7 +94,8 @@ for case in negatives:
 
 # Full-range charset parity (bytes 0x20..0xFF) for supported single-byte sets.
 full_range = bytes(range(0x20, 0x100))
-for charset in ("WINDOWS-1251", "KOI8-R", "CP866", "X-MAC-CYRILLIC"):
+charset_ranges = ("WINDOWS-1251", "KOI8-R", "CP866", "X-MAC-CYRILLIC")
+for charset in charset_ranges:
     data_path = os.path.join(tmp, "charset-" + charset + ".bin")
     with open(data_path, "wb") as handle:
         handle.write(full_range)
@@ -122,7 +123,35 @@ for charset in ("WINDOWS-1251", "KOI8-R", "CP866", "X-MAC-CYRILLIC"):
         "--in", py_token, "--out", go_out,
     ])
     assert result.returncode == 0, (charset, result.stderr)
-    assert open(py_out, "rb").read() == open(go_out, "rb").read(), f"charset decrypt mismatch: {charset}"
+    py_decoded = open(py_out, "rb").read()
+    assert py_decoded == open(go_out, "rb").read(), f"charset decrypt mismatch: {charset}"
 
-print(f"interop OK: {len(positives)} positives, {len(negatives)} negatives, {4} charset ranges")
+    # Encode direction: UTF-8 text (produced above) -> charset.
+    py_enc_token = os.path.join(tmp, "charset-" + charset + ".py.enc.token")
+    go_enc_token = os.path.join(tmp, "charset-" + charset + ".go.enc.token")
+    encode_common = ["--mode", "gcm", "--bits", "256", "--charset", charset,
+                     "--source-charset", "UTF-8", "--dtype", "text",
+                     "--secret", "test-secret", "--iv", "000102030405060708090a0b",
+                     "--in", py_out]
+    result = run([python] + py_cli + ["encrypt"] + encode_common + ["--out", py_enc_token])
+    assert result.returncode == 0, (charset, result.stderr)
+    result = run(go_cli + ["encrypt"] + encode_common + ["--out", go_enc_token])
+    assert result.returncode == 0, (charset, result.stderr)
+    assert open(py_enc_token, "rb").read() == open(go_enc_token, "rb").read(), f"charset encode token mismatch: {charset}"
+
+    py_enc_out = os.path.join(tmp, "charset-" + charset + ".py.enc.out")
+    go_enc_out = os.path.join(tmp, "charset-" + charset + ".go.enc.out")
+    result = run([python] + py_cli + [
+        "decrypt", "--secret", "test-secret", "--source-charset", "UTF-8",
+        "--in", go_enc_token, "--out", py_enc_out,
+    ])
+    assert result.returncode == 0, (charset, result.stderr)
+    result = run(go_cli + [
+        "decrypt", "--secret", "test-secret", "--source-charset", "UTF-8",
+        "--in", py_enc_token, "--out", go_enc_out,
+    ])
+    assert result.returncode == 0, (charset, result.stderr)
+    assert open(py_enc_out, "rb").read() == open(go_enc_out, "rb").read(), f"charset encode decrypt mismatch: {charset}"
+
+print(f"interop OK: {len(positives)} positives, {len(negatives)} negatives, {len(charset_ranges)} charset ranges")
 PY
