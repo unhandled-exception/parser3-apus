@@ -102,7 +102,7 @@ AES — симметричный блочный шифр: он шифрует д
 |---|---|
 | неизвестный `$.mode` | `mode must be gcm or cbc` |
 | `$.format` не `base64` | `only base64 format is supported` |
-| неверный `$.bits` у encrypt | `apus-crypto: key size must be 128, 192 or 256 bits` |
+| неверный `$.bits` у encrypt | `apus-crypto: invalid P3C key size N; expected 128, 192 or 256` |
 | нечисловой `$.bits` | `number.format` / `invalid number` |
 | неверный `aes-genkey(bits)` | `bits must be 128, 192 or 256` |
 | неверная длина `genpassword` | `length must be 8..256` |
@@ -229,17 +229,17 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 | Поле | Размер | Значения | Назначение и правила |
 |---|---:|---|---|
-| `magic` | 3 | `P3C` | Идентификатор формата. При несовпадении — `bad magic`. |
-| `version` | 1 | `1` | Версия формата. Неизвестная версия — `unsupported version`. |
-| `algo` | 1 | `1` GCM, `2` CBC | Режим AES; от него зависят размеры IV и tag. Другие значения — `unknown algo`. |
-| `kdf` | 1 | `1` HKDF-SHA256 | Алгоритм вывода ключа. Другие значения — `unknown kdf`. |
-| `keybits` | 2, big-endian | `128`, `192`, `256` | Размер AES-ключа. Входит в HKDF info. Другие значения — `invalid keybits`. |
-| `dtype` | 1 | `1` String, `2` VFile-text, `3` VFile-binary | Тип исходных данных; `aes-decrypt` восстанавливает тот же тип. Другие значения — `unknown dtype`. |
+| `magic` | 3 | `P3C` | Идентификатор формата. При несовпадении — `bad P3C magic`. |
+| `version` | 1 | `1` | Версия формата. Неизвестная версия — `unsupported P3C version N; expected 1`. |
+| `algo` | 1 | `1` GCM, `2` CBC | Режим AES; от него зависят размеры IV и tag. Другие значения — `unknown P3C algorithm N`. |
+| `kdf` | 1 | `1` HKDF-SHA256 | Алгоритм вывода ключа. Другие значения — `unknown P3C KDF N`. |
+| `keybits` | 2, big-endian | `128`, `192`, `256` | Размер AES-ключа. Входит в HKDF info. Другие значения — `invalid P3C key size N; expected 128, 192 or 256`. |
+| `dtype` | 1 | `1` String, `2` VFile-text, `3` VFile-binary | Тип исходных данных; `aes-decrypt` восстанавливает тот же тип. Другие значения — `unknown P3C data type N`. |
 | `charsetlen` | 1 | `0..63` | Длина имени charset. `0` означает UTF-8/default и обязателен для binary. |
 | `charset` | `charsetlen` | `[A-Z0-9-]`, canonical | Кодировка открытого текста внутри конверта. Явный `UTF-8` канонизируется в `charsetlen=0`; для binary непустой charset запрещён. |
 | `ivlen` | 1 | `12` GCM, `16` CBC | Длина IV/nonce. Должна соответствовать `algo`. |
 | `iv` | `ivlen` | случайные байты | Генерируется `random_secure()`; используется как nonce GCM или IV CBC и как salt для HKDF. |
-| `taglen` | 1 | `16` GCM, `32` CBC | Длина тега аутентификации; должна соответствовать `algo` (`16` для GCM, `32` для CBC), иначе `invalid tag length`. |
+| `taglen` | 1 | `16` GCM, `32` CBC | Длина тега аутентификации; должна соответствовать `algo` (`16` для GCM, `32` для CBC), иначе `invalid P3C tag length N; expected 16 for GCM or 32 for CBC`. |
 | `tag` | `taglen` | байты | GCM: AES-GCM tag. CBC: HMAC-SHA256 по `header \| ciphertext`. |
 | `body` | остаток | байты | Шифртекст. GCM: произвольная длина, включая 0. CBC: PKCS#7-padded ciphertext, длина кратна 16 и не равна 0. |
 
