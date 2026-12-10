@@ -235,7 +235,7 @@
 | T14 | local/backlog | проверить нативную сборку Parser3/crypto на macOS arm64 (`cd parser3 && ./buildall`, `make tests`) |
 | T15 | `feature/<iid>-restructure` | перенос upstream-кода в `parser3/`, тег `parser3-base`, README, обвязка |
 | T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD, secret/HKDF и Argon2id defaults, синхронизация плана |
-| T17 | `feature/<iid>-test-fixtures` | интеграция независимых векторов T21 в `unit/vectors` и `parser3/tests/crypto-*` |
+| T17 | `feature/<iid>-test-fixtures` | генератор и интеграция векторов T21 в `unit/vectors`; golden `crypto-*` — в T3/T4/T5 |
 | T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `crypto-*` в тестах |
 | T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate |
 | T20 | `feature/<iid>-genpassword` | `genpassword[]`/`genpassword(len)`, unit/golden, docs |

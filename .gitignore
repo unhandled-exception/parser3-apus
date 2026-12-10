@@ -6,3 +6,4 @@ ref/go/bin/
 parser3/tests/outputs/*.processed
 unit/build/
 unit/test_crypto
+unit/test_vectors

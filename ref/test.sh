@@ -9,6 +9,12 @@ go build -mod=vendor -o /tmp/p3c-ref .
 cd /src/ref/python
 /opt/venv/bin/python -m unittest -v
 
+/opt/venv/bin/python /src/tools/gen-unit-vectors.py --out /tmp/unit-vectors.h
+if ! cmp -s /tmp/unit-vectors.h /src/unit/vectors.h; then
+	echo "ERROR: unit/vectors.h drifted from reference fixtures" >&2
+	exit 1
+fi
+
 /opt/venv/bin/python /src/ref/python/p3c.py fixtures --out /tmp/py.json
 /tmp/p3c-ref fixtures --out /tmp/go.json
 

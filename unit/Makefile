@@ -15,15 +15,20 @@ CIFRA_SRC := $(wildcard $(CIFRA_DIR)/*.c)
 CIFRA_OBJ := $(patsubst $(CIFRA_DIR)/%.c,$(BUILD)/cifra_%.o,$(CIFRA_SRC))
 CORE_OBJ := $(BUILD)/pa_crypto.o
 TEST_OBJ := $(BUILD)/test_crypto.o
+VECTOR_OBJ := $(BUILD)/test_vectors.o
 
 .PHONY: all test clean
 
-all: test_crypto
+all: test_crypto test_vectors
 
-test: test_crypto
+test: test_crypto test_vectors
 	./test_crypto
+	./test_vectors
 
 test_crypto: $(CIFRA_OBJ) $(CORE_OBJ) $(TEST_OBJ)
+	$(CXX) $(CXXFLAGS) -o $@ $^
+
+test_vectors: $(CIFRA_OBJ) $(CORE_OBJ) $(VECTOR_OBJ)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
 $(BUILD):
@@ -38,5 +43,8 @@ $(BUILD)/pa_crypto.o: $(CRYPTO_DIR)/pa_crypto.C | $(BUILD)
 $(BUILD)/test_crypto.o: test_crypto.C | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ test_crypto.C
 
+$(BUILD)/test_vectors.o: test_vectors.C vectors.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ test_vectors.C
+
 clean:
-	rm -rf $(BUILD) test_crypto
+	rm -rf $(BUILD) test_crypto test_vectors
