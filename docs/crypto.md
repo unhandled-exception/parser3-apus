@@ -152,10 +152,10 @@ $decrypted.size
 ```parser3
 $secret[test-secret]
 $token[^crypto:aes-encrypt[hello P3C;$secret]]
-^try-catch{^crypto:aes-decrypt[$token;wrong-secret]}
-^try-catch{^crypto:aes-encrypt[x;$secret;$.bits[512]]}
-^try-catch{^crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]}
-^try-catch{^crypto::create[]}
+^try{^crypto:aes-decrypt[$token;wrong-secret]}{$exception.handled(true)$exception.comment}
+^try{^crypto:aes-encrypt[x;$secret;$.bits[512]]}{$exception.handled(true)$exception.comment}
+^try{^crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]}{$exception.handled(true)$exception.comment}
+^try{^crypto::create[]}{$exception.handled(true)$exception.comment}
 ```
 
 Неверный secret, подмена ciphertext/tag или структурно валидная подмена
