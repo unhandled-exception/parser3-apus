@@ -401,7 +401,7 @@ Opened open(const std::string &envelope,
 	int bits = (int)read_be16(keybits, 0);
 	if(!is_aes_bits(bits))
 		fail(Error::BAD_KEYBITS,
-			"invalid P3C key size %u; expected 128, 192 or 256", bits);
+			"invalid P3C key size %d; expected 128, 192 or 256", bits);
 	unsigned char dtype = take_byte(envelope, pos);
 	if(dtype != DTYPE_STRING && dtype != DTYPE_TEXT && dtype != DTYPE_BINARY)
 		fail(Error::BAD_DTYPE, "unknown P3C data type %u", (unsigned)dtype);
