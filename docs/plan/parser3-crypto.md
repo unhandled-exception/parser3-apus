@@ -89,7 +89,8 @@
 - `ref/python/` — `argparse` + `cryptography`, pinned `requirements.txt`, venv внутри Docker.
 - `ref/go/` — Go 1.27.5, `flag`, `go.mod`/`go.sum`, `go mod vendor`.
 - Только `aes-encrypt`/`aes-decrypt`; Argon2 и `genpassword` — позже (T19/T20).
-- Детерминированные фикстуры через `--iv`; interop ref↔Parser, Python↔Go, tamper.
+- Детерминированные фикстуры через `--iv`; T21 проверяет Python↔Go, interop с Parser — в T17, после появления `^crypto`.
+- Языковые unit-тесты: Go `go test ./...`, Python `python -m unittest`; отдельный CI job `reference`.
 - `docker/ref.Dockerfile` (multi-stage Go 1.27.5 + Python 3.15 slim) и `docker/run-ref.sh`; основной образ Parser не меняется.
 - Если спецификация неоднозначна — правим `docs/plan`/`ref/SPEC.md` до T2, а не подгоняем реализации.
 
@@ -232,10 +233,10 @@
 | T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `crypto-*` в тестах |
 | T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate |
 | T20 | `feature/<iid>-genpassword` | `genpassword[]`/`genpassword(len)`, unit/golden, docs |
-| T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, interop/fixtures |
+| T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, Python↔Go interop и фикстуры для T17 |
 | T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `BUILDALL_OPTIONS`, cmake, re-baseline |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 → T21 → T18 → T2 → T17 → T3 → T4 → T5 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 → T18 → T2 → T17 → T3 → T4 → T5 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
 
 ## Релизы
 
