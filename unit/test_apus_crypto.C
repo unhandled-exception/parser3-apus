@@ -586,10 +586,10 @@ static void test_validation() {
 	try {
 		Input bad = input(ALGO_GCM, 100, iv, sizeof(iv));
 		seal(bad, (const unsigned char *)"x", 1, secret, sizeof(secret) - 1);
-	} catch(const Error &) {
-		threw = true;
+	} catch(const Error &error) {
+		threw = error.message.find("key size 100") != std::string::npos;
 	}
-	check(threw, "bad bits rejected");
+	check(threw, "bad bits rejected with the requested size");
 
 	threw = false;
 	try {
@@ -694,6 +694,10 @@ static void test_error_messages() {
 	check(message_contains(Error::TRUNCATED, token.substr(0, 10), secret,
 		sizeof(secret) - 1, "truncated P3C envelope", "truncated message"),
 		"truncated message");
+
+	check(message_contains(Error::TRUNCATED, "P3C", secret,
+		sizeof(secret) - 1, "need 1 more byte", "truncated byte message"),
+		"truncated byte message");
 
 	broken = token;
 	broken[broken.size() - 1] ^= 1;

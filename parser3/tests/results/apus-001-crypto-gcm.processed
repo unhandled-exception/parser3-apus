@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 3657
+Content-Length: 3783
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -70,9 +70,12 @@ Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelo
 Base64: Exception type: base64.format,
 Source: aes-decrypt,
 Comment: Invalid base64 char on position 3 is detected in apus-crypto envelope
+Empty envelope: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: apus-crypto: P3C envelope is empty
 Bits: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: apus-crypto: key size must be 128, 192 or 256 bits
+Comment: apus-crypto: invalid P3C key size 512; expected 128, 192 or 256
 Empty secret: Exception type: parser.runtime,
 Source: aes-encrypt,
 Comment: apus-crypto: secret must not be empty

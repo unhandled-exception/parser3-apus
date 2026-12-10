@@ -58,6 +58,7 @@ Extra bytes: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgs
 Whitespace: ^apus-crypto:aes-decrypt[  UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==  ;$secret]
 Wrong secret: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;wrong]}
 Base64: ^try-catch{^apus-crypto:aes-decrypt[not-base64!;$secret]}
+Empty envelope: ^try-catch{^apus-crypto:aes-decrypt[;$secret]}
 Bits: ^try-catch{^apus-crypto:aes-encrypt[x;$secret;$.bits[512]]}
 Empty secret: ^try-catch{^apus-crypto:aes-encrypt[x;]}
 Empty secret decrypt: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;]}
