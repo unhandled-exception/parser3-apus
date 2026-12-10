@@ -36,10 +36,15 @@ SHA-256. Дополнительно такое приведение небезо
 
 **Проверка.**
 
+Патч добавляет golden `tests/476.html` + `tests/results/476.processed`:
+
 - `^math:digest[sha256;123]` = `a665a459...`
-- HMAC-SHA-256(key `pwd`, `123`) = `1b449a93...` (`tests/141.html`)
+- HMAC-SHA-256(key `pwd`, `123`) = `1b449a93...`
 - SHA-512(`123`) = `3c9909af...`
 - Дополнительно проверены длины на границах padding и оба варианта transform.
+
+`tests/476.html` использует upstream-нумерацию, а не `apus-*`; при конфликте
+номера upstream тест можно перенумеровать.
 
 **Применение.**
 
@@ -47,5 +52,5 @@ SHA-256. Дополнительно такое приведение небезо
 git am /path/to/0001-sha2-strict-aliasing.patch
 ```
 
-Патч содержит только `src/lib/md5/pa_sha2.c`, без Apus-путей, Docker, golden
-и инфраструктуры.
+Патч содержит `src/lib/md5/pa_sha2.c`, upstream-golden `tests/476.*` и
+`ChangeLog`; без Apus-путей, Docker и инфраструктуры.
