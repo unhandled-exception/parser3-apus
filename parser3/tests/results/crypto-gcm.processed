@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 3130
+Content-Length: 3127
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -87,7 +87,7 @@ Source: aes-encrypt,
 Comment: charset is not applicable to binary data
 Mode: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: only gcm mode is supported
+Comment: mode must be gcm or cbc
 Option: Exception type: parser.runtime,
 Source: aes-encrypt,
 Comment: called with invalid option

@@ -97,6 +97,8 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	bool is_text = dtype != pa_crypto::DTYPE_BINARY;
 
 	int bits = 256;
+	int algo = pa_crypto::ALGO_GCM;
+	size_t iv_len = 12;
 	bool charset_explicit = false;
 	Charset *payload_charset = &pa_UTF8_charset;
 	if(params.count() > 2)
@@ -106,9 +108,15 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			Value& value = r.process(*i.value());
 			if(key == MODE_NAME) {
 				const String& mode = value.as_string();
-				if(mode != "gcm")
+				if(mode == "gcm") {
+					algo = pa_crypto::ALGO_GCM;
+					iv_len = 12;
+				} else if(mode == "cbc") {
+					algo = pa_crypto::ALGO_CBC;
+					iv_len = 16;
+				} else
 					throw Exception(PARSER_RUNTIME, 0,
-						"only gcm mode is supported");
+						"mode must be gcm or cbc");
 			} else if(key == BITS_NAME) {
 				bits = value.as_int();
 			} else if(key == FORMAT_NAME) {
@@ -133,16 +141,16 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 		throw Exception(PARSER_RUNTIME, 0,
 			"crypto: string contains \\x00; save to a binary file first");
 
-	unsigned char iv[12];
-	random_secure(iv, sizeof(iv));
+	unsigned char iv[16];
+	random_secure(iv, iv_len);
 
 	pa_crypto::Input input;
-	input.algo = pa_crypto::ALGO_GCM;
+	input.algo = algo;
 	input.bits = bits;
 	input.dtype = dtype;
 	input.charset = is_text ? payload_charset->NAME().cstr() : "";
 	input.iv = iv;
-	input.iv_len = sizeof(iv);
+	input.iv_len = iv_len;
 
 	std::string key = secret_utf8(secret, r);
 	try {

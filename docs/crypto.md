@@ -1,17 +1,18 @@
-# Класс `crypto`: AES-GCM
+# Класс `crypto`: AES-GCM и AES-CBC
 
 `crypto` — статический класс Parser3 для аутентифицированного шифрования.
 Динамически инстанцировать его нельзя: `^crypto::create[]` и `^crypto:create[]`
 завершаются ошибкой, как у `math`.
 
-Текущая реализация покрывает AES-GCM. CBC и `aes-genkey` появятся в
-следующих задачах; API для них уже зафиксирован в `docs/plan/parser3-crypto.md`.
+Поддерживаются AES-GCM и AES-CBC с обязательной аутентификацией
+(encrypt-then-MAC). `aes-genkey` появится в следующей задаче; API для него
+уже зафиксирован в `docs/plan/parser3-crypto.md`.
 
 ## API
 
 ```
 ^crypto:aes-encrypt[data; secret;
-    $.mode[gcm]
+    $.mode[gcm|cbc]
     $.bits(128|192|256)
     $.format[base64]
     $.charset[...]
@@ -26,7 +27,7 @@
   бинарный файл — как binary.
 - `secret` — непустая строка. Она нормализуется из `source` в UTF-8, а ключ
   выводится через HKDF-SHA256.
-- `$.mode` — только `gcm`.
+- `$.mode` — `gcm` (по умолчанию) или `cbc`.
 - `$.bits` — `128`, `192` или `256`; по умолчанию `256`.
 - `$.format` — только `base64`; это же значение по умолчанию.
 - `$.charset` — кодировка открытого текста внутри конверта, по умолчанию
@@ -35,9 +36,12 @@
   на каждый байт UTF-8 вне BMP. Строка с `\x00` не шифруется как String:
   сохраните такие данные в бинарный файл. При расшифровке `String` с `\x00`
   также отклоняется; для таких данных используйте binary-контейнер.
-- IV генерируется `random_secure()` и хранится в конверте; параметра `$.iv`
-  нет. Пользовательского `$.aad` тоже нет: аутентифицируется служебный
-  заголовок P3C.
+- IV генерируется `random_secure()` и хранится в конверте: 12 байт для GCM,
+  16 для CBC. Параметра `$.iv` нет. Пользовательского `$.aad` тоже нет:
+  аутентифицируется служебный заголовок P3C.
+- CBC: PKCS#7 padding; HMAC-SHA256 (tag 32) по `header | ciphertext`,
+  проверяется **до** расшифровки и распаковки padding; сравнение за
+  постоянное время.
 - `aes-decrypt` берёт режим, длину ключа, IV и charset из конверта.
 
 Результат `aes-decrypt` помечен как tainted: строка экранируется в HTML-выводе,
@@ -51,6 +55,9 @@ $secret[test-secret]
 $token[^crypto:aes-encrypt[hello P3C;$secret]]
 $plain[^crypto:aes-decrypt[$token;$secret]]
 $plain
+
+$cbc[^crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
+^crypto:aes-decrypt[$cbc;$secret]
 ```
 
 Два вызова `aes-encrypt` для одного текста дают разные конверты, потому что
@@ -113,6 +120,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 - `charsetlen = 0` означает UTF-8.
 - GCM: AAD — заголовок до `taglen` включительно; tag 16 байт.
+- CBC: HMAC-SHA256 по `header | ciphertext`; tag 32 байта.
 - Наружу конверт отдаётся в base64 без переносов строк; при декодировании
   допускается whitespace, но не посторонние символы.
 
