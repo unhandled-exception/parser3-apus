@@ -15,6 +15,19 @@ static void check(bool condition, const char *message) {
 	}
 }
 
+static void expect_error(const std::string &token, const unsigned char *secret,
+	size_t secret_len, Error::Code code, const char *message);
+
+static std::string hex_string(const std::string &value) {
+	std::string result;
+	char hex[3];
+	for(size_t i = 0; i < value.size(); i++) {
+		snprintf(hex, sizeof(hex), "%02x", (unsigned char)value[i]);
+		result += hex;
+	}
+	return result;
+}
+
 static Input input(int algo, int bits, const unsigned char *iv, size_t iv_len,
 		const char *charset = "", int dtype = DTYPE_STRING) {
 	Input result;
@@ -28,32 +41,54 @@ static Input input(int algo, int bits, const unsigned char *iv, size_t iv_len,
 }
 
 static void test_hkdf_rfc5869() {
-	unsigned char ikm[22];
-	memset(ikm, 0x0b, sizeof(ikm));
-	const unsigned char salt[] = {
-		0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-		0x08, 0x09, 0x0a, 0x0b, 0x0c
-	};
-	const unsigned char info[] = {
-		0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9
-	};
-	const char *expected =
-		"3cb25f25faacd57a90434f64d0362f2a"
-		"2d2d0a90cf1a5a4c5db02d56ecc4c5bf"
-		"34007208d5b887185865";
-	std::string result = hkdf_sha256(ikm, sizeof(ikm), salt, sizeof(salt),
-		info, sizeof(info), 42);
-	std::string actual;
-	char hex[3];
-	for(size_t i = 0; i < result.size(); i++) {
-		snprintf(hex, sizeof(hex), "%02x", (unsigned char)result[i]);
-		actual += hex;
+	{
+		unsigned char ikm[22];
+		memset(ikm, 0x0b, sizeof(ikm));
+		const unsigned char salt[] = {
+			0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+			0x08, 0x09, 0x0a, 0x0b, 0x0c
+		};
+		const unsigned char info[] = {
+			0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9
+		};
+		std::string actual = hex_string(hkdf_sha256(ikm, sizeof(ikm),
+			salt, sizeof(salt), info, sizeof(info), 42));
+		const char *expected =
+			"3cb25f25faacd57a90434f64d0362f2a"
+			"2d2d0a90cf1a5a4c5db02d56ecc4c5bf"
+			"34007208d5b887185865";
+		check(actual == expected, "HKDF RFC 5869 A.1");
 	}
-	if(actual != expected)
-		fprintf(stderr, "HKDF actual=%s\nHKDF expected=%s\n", actual.c_str(), expected);
-	check(actual == expected, "HKDF RFC 5869 A.1");
+	{
+		unsigned char ikm[80], salt[80], info[80];
+		for(size_t i = 0; i < 80; i++) {
+			ikm[i] = (unsigned char)i;
+			salt[i] = (unsigned char)(0x60 + i);
+			info[i] = (unsigned char)(0xb0 + i);
+		}
+		std::string actual = hex_string(hkdf_sha256(ikm, sizeof(ikm),
+			salt, sizeof(salt), info, sizeof(info), 82));
+		const char *expected =
+			"b11e398dc80327a1c8e7f78c596a4934"
+			"4f012eda2d4efad8a050cc4c19afa97c"
+			"59045a99cac7827271cb41c65e590e09"
+			"da3275600c2f09b8367793a9aca3db71"
+			"cc30c58179ec3e87c14c01d5c1f3434f"
+			"1d87";
+		check(actual == expected, "HKDF RFC 5869 A.2");
+	}
+	{
+		unsigned char ikm[22];
+		memset(ikm, 0x0b, sizeof(ikm));
+		std::string actual = hex_string(hkdf_sha256(ikm, sizeof(ikm),
+			0, 0, 0, 0, 42));
+		const char *expected =
+			"8da4e775a563c18f715f802a063c5a31"
+			"b8a11f5c5ee1879ec3454e5f3c738d2d"
+			"9d201395faa4b61a96c8";
+		check(actual == expected, "HKDF RFC 5869 A.3");
+	}
 }
-
 static void test_roundtrip() {
 	const unsigned char gcm_iv[12] = {
 		0x00, 0x01, 0x02, 0x03, 0x04, 0x05,
@@ -135,6 +170,12 @@ static void test_header_and_charset() {
 		threw = true;
 	}
 	check(threw, "binary rejects charset");
+	Input binary_token = input(ALGO_GCM, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_TEXT);
+	std::string text_token = seal(binary_token, (const unsigned char *)"x", 1,
+		secret, sizeof(secret) - 1);
+	text_token[8] = (char)DTYPE_BINARY;
+	expect_error(text_token, secret, sizeof(secret) - 1,
+		Error::BAD_CHARSET, "open rejects binary with charset");
 }
 
 static void expect_error(const std::string &token, const unsigned char *secret,
@@ -199,6 +240,8 @@ static void test_validation() {
 		Error::TRUNCATED, "truncated header");
 	expect_error(token.substr(0, token.size() - 1), secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "truncated body");
+	expect_error(token + "x", secret, sizeof(secret) - 1,
+		Error::AUTH_FAILED, "extra body bytes");
 
 	bool threw = false;
 	try {
