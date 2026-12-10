@@ -13,6 +13,19 @@
 
 namespace pa_apus_crypto {
 
+/** Wire-format and policy constants shared by the core and the Parser class. */
+enum {
+	AES_BITS_128 = 128,
+	AES_BITS_192 = 192,
+	AES_BITS_256 = 256,
+	GCM_IV_LEN = 12,
+	CBC_IV_LEN = 16,
+	MAX_IV_LEN = 16,
+	MAX_AES_KEY_LEN = 32,
+	GENPASSWORD_MIN_LENGTH = 8,
+	GENPASSWORD_MAX_LENGTH = 256
+};
+
 /** Error codes returned by the core. */
 class Error {
 public:

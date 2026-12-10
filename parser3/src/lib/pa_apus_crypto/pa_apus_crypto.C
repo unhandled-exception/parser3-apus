@@ -22,8 +22,6 @@ namespace pa_apus_crypto {
 static const unsigned char MAGIC[3] = { 'P', '3', 'C' };
 static const unsigned char VERSION = 1;
 static const unsigned char KDF_HKDF_SHA256 = 1;
-static const size_t GCM_IV_LEN = 12;
-static const size_t CBC_IV_LEN = 16;
 static const size_t GCM_TAG_LEN = 16;
 static const size_t CBC_TAG_LEN = 32;
 static const size_t MAX_CHARSET_LEN = 63;
@@ -173,6 +171,7 @@ std::string base64url_encode(const unsigned char *data, size_t size) {
 }
 
 static const size_t RANDOM_STREAM_SIZE = 64;
+static const unsigned BYTE_VALUES = 256;
 
 /** Buffered view of a random byte source: one callback call per 64 bytes. */
 class RandomStream {
@@ -197,13 +196,15 @@ private:
 
 /** Uniform index in [0, bound) from the CSPRNG; bound must be 1..256. */
 static unsigned random_index_below(unsigned bound, RandomStream &random) {
-	if(bound == 0 || bound > 256)
+	if(bound == 0 || bound > BYTE_VALUES)
 		fail(Error::BAD_INPUT, "random range must be 1..256");
-	unsigned limit = 256 - 256 % bound;
+
+	unsigned limit = BYTE_VALUES - BYTE_VALUES % bound;
 	unsigned char byte;
 	do
 		byte = random.next();
 	while(byte >= limit);
+
 	return (unsigned)byte % bound;
 }
 
@@ -211,14 +212,18 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 	static const char alphabet[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 		"!@#$%^*()-_=+[]{}:;,.?";
+	static const size_t ALPHABET_LEN = sizeof(alphabet) - 1;
 	static const size_t UPPER = 0;
 	static const size_t LOWER = 26;
 	static const size_t LETTERS = 52;
 	static const size_t DIGIT = LETTERS;
 	static const size_t SYMBOL = 62;
-	static const size_t ALPHABET_LEN = sizeof(alphabet) - 1;
+	static const size_t UPPER_CLASS_LEN = LOWER - UPPER;
+	static const size_t LOWER_CLASS_LEN = LETTERS - LOWER;
+	static const size_t DIGIT_CLASS_LEN = SYMBOL - DIGIT;
+	static const size_t SYMBOL_CLASS_LEN = ALPHABET_LEN - SYMBOL;
 
-	if(length < 8 || length > 256)
+	if(length < GENPASSWORD_MIN_LENGTH || length > GENPASSWORD_MAX_LENGTH)
 		fail(Error::BAD_INPUT, "password length must be 8..256");
 	if(!random_bytes)
 		fail(Error::BAD_INPUT, "null random source");
@@ -233,14 +238,13 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 	// Guarantee one upper, one lower, one digit and one symbol; the remaining
 	// positions are uniform. Position 0 is never shuffled.
 	size_t pos = 1;
-	result[pos++] = alphabet[UPPER + random_index_below(26, random)];
-	result[pos++] = alphabet[LOWER + random_index_below(26, random)];
-	result[pos++] = alphabet[DIGIT + random_index_below(10, random)];
-	result[pos++] = alphabet[SYMBOL + random_index_below(
-		(unsigned)(ALPHABET_LEN - SYMBOL), random)];
+	result[pos++] = alphabet[UPPER + random_index_below(UPPER_CLASS_LEN, random)];
+	result[pos++] = alphabet[LOWER + random_index_below(LOWER_CLASS_LEN, random)];
+	result[pos++] = alphabet[DIGIT + random_index_below(DIGIT_CLASS_LEN, random)];
+	result[pos++] = alphabet[SYMBOL + random_index_below(SYMBOL_CLASS_LEN, random)];
+
 	while(pos < length)
-		result[pos++] = alphabet[random_index_below(
-			(unsigned)ALPHABET_LEN, random)];
+		result[pos++] = alphabet[random_index_below(ALPHABET_LEN, random)];
 
 	for(size_t i = length - 1; i > 1; i--) {
 		size_t j = 1 + random_index_below((unsigned)i, random);
@@ -248,6 +252,7 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 		result[i] = result[j];
 		result[j] = tmp;
 	}
+
 	return result;
 }
 
