@@ -32,6 +32,10 @@ int main() {
 	for(size_t i = 0; i < UNIT_FIXTURE_COUNT; i++) {
 		const UnitFixture &fixture = UNIT_FIXTURES[i];
 		if(!fixture.envelope_hex[0]) {
+			if(strcmp(fixture.name, "neg-invalid-base64") != 0) {
+				fprintf(stderr, "FAIL: unexpected empty envelope: %s\n", fixture.name);
+				failures++;
+			}
 			skipped++;
 			continue;
 		}
@@ -75,6 +79,11 @@ int main() {
 			fprintf(stderr, "FAIL: positive threw: %s (%s)\n", fixture.name, error.message);
 			failures++;
 		}
+	}
+	if(positives != 8 || negatives != 13 || skipped != 1) {
+		fprintf(stderr, "FAIL: unexpected fixture counts: %zu positives, %zu negatives, %zu skipped\n",
+			positives, negatives, skipped);
+		failures++;
 	}
 	if(failures) {
 		fprintf(stderr, "%d vector test(s) failed\n", failures);
