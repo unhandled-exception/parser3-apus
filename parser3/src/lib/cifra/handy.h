@@ -12,6 +12,15 @@
 /* Evaluates to the number of items in array-type variable arr. */
 #define ARRAYCOUNT(arr) (sizeof arr / sizeof arr[0])
 
+#ifdef _MSC_VER
+/* MSVC C mode has no typeof/statement expressions. */
+#ifndef MIN
+  #define MIN(x, y) ((x) < (y) ? (x) : (y))
+#endif
+#ifndef MAX
+  #define MAX(x, y) ((x) > (y) ? (x) : (y))
+#endif
+#else
 /* Normal MIN/MAX macros.  Evaluate argument expressions only once. */
 #ifndef MIN
   #define MIN(x, y) \
@@ -35,6 +44,7 @@
       (y) = __tmp; \
     } while (0)
 #endif
+#endif
 
 /** Stringify its argument. */
 #define STRINGIFY(x) STRINGIFY_(x)
@@ -48,7 +58,11 @@
 /** Error: return. 
  *  
  *  If the expression fails, return the error from this function. */
+#ifdef _MSC_VER
+#define ER(expr) do { int err_ = (expr); if (err_) return err_; } while (0)
+#else
 #define ER(expr) do { typeof (expr) err_ = (expr); if (err_) return err_; } while (0)
+#endif
 
 /** Error: goto.
  *

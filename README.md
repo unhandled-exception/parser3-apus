@@ -153,7 +153,9 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 ## CI
 
-GitHub Actions: нативный `linux/amd64`. Windows/MSVC — отдельный тикет (T11).
+GitHub Actions: `linux/amd64` Docker, `reference`, и Windows `windows-msvc` /
+`windows-msys2` для crypto unit-тестов. Полная сборка Parser3 под Windows
+(legacy `.vcproj` и win32-зависимости) — отдельный тикет T28.
 Локально основной цикл — `linux/arm64` в Docker.
 
 ## Лицензии

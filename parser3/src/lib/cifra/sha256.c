@@ -214,18 +214,18 @@ void cf_sha224_digest_final(cf_sha256_context *ctx, uint8_t hash[CF_SHA224_HASHS
 }
 
 const cf_chash cf_sha224 = {
-  .hashsz = CF_SHA224_HASHSZ,
-  .blocksz = CF_SHA256_BLOCKSZ,
-  .init = (cf_chash_init) cf_sha224_init,
-  .update = (cf_chash_update) cf_sha224_update,
-  .digest = (cf_chash_digest) cf_sha224_digest
+  CF_SHA224_HASHSZ,
+  CF_SHA256_BLOCKSZ,
+  (cf_chash_init) cf_sha224_init,
+  (cf_chash_update) cf_sha224_update,
+  (cf_chash_digest) cf_sha224_digest
 };
 
 const cf_chash cf_sha256 = {
-  .hashsz = CF_SHA256_HASHSZ,
-  .blocksz = CF_SHA256_BLOCKSZ,
-  .init = (cf_chash_init) cf_sha256_init,
-  .update = (cf_chash_update) cf_sha256_update,
-  .digest = (cf_chash_digest) cf_sha256_digest
+  CF_SHA256_HASHSZ,
+  CF_SHA256_BLOCKSZ,
+  (cf_chash_init) cf_sha256_init,
+  (cf_chash_update) cf_sha256_update,
+  (cf_chash_digest) cf_sha256_digest
 };
 

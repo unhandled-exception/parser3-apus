@@ -410,8 +410,8 @@ void cf_aes_finish(cf_aes_context *ctx)
 }
 
 const cf_prp cf_aes = {
-  .blocksz = AES_BLOCKSZ,
-  .encrypt = (cf_prp_block) cf_aes_encrypt,
-  .decrypt = (cf_prp_block) cf_aes_decrypt
+  AES_BLOCKSZ,
+  (cf_prp_block) cf_aes_encrypt,
+  (cf_prp_block) cf_aes_decrypt
 };
 
