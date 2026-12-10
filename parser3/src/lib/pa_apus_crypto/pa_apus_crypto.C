@@ -68,9 +68,11 @@ static unsigned char take_byte(const std::string &data, size_t &pos) {
 }
 
 static std::string take_bytes(const std::string &data, size_t &pos, size_t count) {
-	if(count > data.size() - pos)
-		fail(Error::TRUNCATED, "truncated P3C envelope: need %u more bytes",
-			(unsigned)(count - (data.size() - pos)));
+	if(count > data.size() - pos) {
+		size_t missing = count - (data.size() - pos);
+		fail(Error::TRUNCATED, "truncated P3C envelope: need %u more byte%s",
+			(unsigned)missing, missing == 1 ? "" : "s");
+	}
 	std::string result(data, pos, count);
 	pos += count;
 	return result;

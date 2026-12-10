@@ -116,7 +116,7 @@ AES — симметричный блочный шифр: он шифрует д
 | `$.charset` + binary | `charset is not applicable to binary data` |
 | битый base64 | `base64.format`: `Invalid base64 char on position N is detected in apus-crypto envelope` |
 | пустой конверт | `apus-crypto: P3C envelope is empty` |
-| структурно битый конверт | `apus-crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need N more bytes` |
+| структурно битый конверт | `apus-crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes` |
 | неверный secret/tamper | `apus-crypto: P3C authentication failed: wrong secret or tampered envelope` |
 
 `aes-genkey` возвращает clean-секрет из `bits/8` случайных байт в base64url
