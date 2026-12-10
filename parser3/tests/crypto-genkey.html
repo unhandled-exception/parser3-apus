@@ -18,6 +18,8 @@ $c[^crypto:aes-encrypt[hello;$k192;$.bits[192] $.mode[cbc]]]
 CBC-192: ^crypto:aes-decrypt[$c;$k192]
 
 Errors
+$d[^date::create(1970;5;9)]
 Bits 100: ^try-catch{^crypto:aes-genkey[100]}
 Bits 128.9: ^try-catch{^crypto:aes-genkey(128.9)}
 Bits 512: ^try-catch{^crypto:aes-genkey[512]}
+Date bits: ^try-catch{^crypto:aes-genkey[$d]}
