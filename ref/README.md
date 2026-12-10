@@ -1,39 +1,91 @@
 # Reference implementations
 
-Independent Python and Go implementations of the AES/P3C contract in
-`ref/SPEC.md`. They exist to validate the format before the Parser3 C++ code is
-written and to generate known-answer fixtures.
+Независимые реализации контракта P3C из `ref/SPEC.md` на Python и Go.
+Они проверяют формат и криптографию до C++-реализации и генерируют
+known-answer fixtures.
 
-Scope: only `aes-encrypt` / `aes-decrypt` analogues. `aes-genkey`, `genpassword`
-and Argon2 are out of scope here.
+`ref/SPEC.md` остаётся на английском как нормативный контракт. Этот README —
+русское руководство для работы с референсами.
+
+## Что проверяется
+
+- AES-GCM 128/192/256 и AES-CBC 128/192/256 (NIST KAT);
+- HKDF-SHA256 (RFC 5869);
+- P3C envelope: заголовок, tag, body, известные конверты;
+- round-trip, tamper, charset, dtype, base64;
+- `aes_genkey` (длина/алфавит);
+- Python↔Go interop и JSON fixtures.
 
 ## Python
+
+Пакет `apus`, класс `Crypto` (алиас `crypto`) в `apus/crypto.py`, CLI —
+`cli.py`.
 
 ```sh
 cd ref/python
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
+```
 
-.venv/bin/python p3c.py encrypt --mode gcm --bits 256 \
+```python
+from apus import Crypto
+
+crypto = Crypto()
+secret = crypto.aes_genkey(128)
+
+token = crypto.aes_encrypt(
+    b"hello", secret.encode(),
+    mode="gcm", bits=128, charset="UTF-8", dtype="string",
+)
+plain, dtype = crypto.aes_decrypt(token, secret.encode())
+```
+
+CLI:
+
+```sh
+.venv/bin/python cli.py encrypt --mode gcm --bits 256 \
     --secret test-secret --in plain.bin --out token.b64
-.venv/bin/python p3c.py decrypt --secret test-secret \
+.venv/bin/python cli.py decrypt --secret test-secret \
     --in token.b64 --out plain.bin
 ```
 
-`fixtures` writes deterministic JSON vectors:
+`fixtures` пишет детерминированные JSON-векторы:
 
 ```sh
-.venv/bin/python p3c.py fixtures --out ../fixtures/vectors.json
+.venv/bin/python cli.py fixtures --out ../fixtures/vectors.json
 ```
+
+Низкоуровневые helpers для тестов: `aes_gcm_encrypt`, `aes_gcm_decrypt`,
+`aes_cbc_encrypt`, `aes_cbc_decrypt`, `hkdf_sha256`.
 
 ## Go
 
+Пакет `ref/go/apus` — библиотека, CLI — `ref/go/cmd/p3c-ref`.
+
+```go
+import apus "parser3apus/ref/apus"
+
+token, err := apus.Encrypt(data, secret, apus.Options{
+    Mode: "gcm", Bits: 256, Charset: "UTF-8",
+    SourceCharset: "UTF-8", DType: "string",
+})
+plain, dtype, err := apus.Decrypt(token, secret, "UTF-8")
+```
+
+CLI:
+
 ```sh
 cd ref/go
-go build -mod=vendor -o p3c-ref .
+go build -mod=vendor -o p3c-ref ./cmd/p3c-ref
 ./p3c-ref encrypt --mode cbc --bits 256 \
     --secret test-secret --in plain.bin --out token.b64
 ./p3c-ref decrypt --secret test-secret --in token.b64 --out plain.bin
+```
+
+`fixtures`:
+
+```sh
+./p3c-ref fixtures --out ../fixtures/vectors.json
 ```
 
 ## Docker
@@ -42,17 +94,21 @@ go build -mod=vendor -o p3c-ref .
 ./docker/run-ref.sh
 ```
 
-The image pins Go 1.27.5 and Python 3.15, builds both implementations and runs:
+Образ запускает:
 
-- token equality Python vs Go for fixed IVs;
-- cross-decrypt Python→Go and Go→Python;
-- JSON negative fixtures: magic/version/algo/kdf/keybits/dtype/charsetlen/ivlen/taglen, truncation, extra bytes, tampered tag/CBC, invalid base64;
-- Go `go test` and Python `unittest`.
-- Full-range parity (0x20..0xFF) for WINDOWS-1251, KOI8-R, CP866, X-MAC-CYRILLIC.
+- `go test ./...` и Python `unittest`;
+- сборку Go CLI;
+- проверку, что Python и Go дают одинаковые fixtures;
+- cross-decrypt Python→Go и Go→Python;
+- negative fixtures: magic/version/algo/kdf/keybits/dtype/charsetlen/ivlen/taglen,
+  truncation, extra bytes, tampered tag/CBC, invalid base64;
+- полный диапазон `0x20..0xFF` для WINDOWS-1251, KOI8-R, CP866, X-MAC-CYRILLIC.
 
-Local mirrors can be set with `GO_IMAGE` / `PYTHON_IMAGE` build args.
+## Ограничения
 
-## Parser interop
-
-Parser and C++ unit interop is tested in T17, after `^apus-crypto` exists. T21 only
-proves the format is implementable and self-consistent across Python and Go.
+- Это reference, а не production-библиотека: нет гарантий API и аудита.
+- P3C wire-format и CLI-флаги должны совпадать с Parser3; при изменении
+  сначала обновляется `ref/SPEC.md`.
+- `aes_genkey` возвращает случайный секрет; тесты проверяют только длину и
+  алфавит.
+- Parser interop проверяется golden-тестами `parser3/tests/apus-*`.

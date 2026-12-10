@@ -4,7 +4,7 @@ set -eu
 
 cd /src/ref/go
 go test -mod=vendor ./...
-go build -mod=vendor -o /tmp/p3c-ref .
+go build -mod=vendor -o /tmp/p3c-ref ./cmd/p3c-ref
 
 cd /src/ref/python
 /opt/venv/bin/python -m unittest -v
@@ -15,7 +15,7 @@ if ! cmp -s /tmp/unit-vectors.h /src/unit/vectors.h; then
 	exit 1
 fi
 
-/opt/venv/bin/python /src/ref/python/p3c.py fixtures --out /tmp/py.json
+/opt/venv/bin/python /src/ref/python/cli.py fixtures --out /tmp/py.json
 /tmp/p3c-ref fixtures --out /tmp/go.json
 
 /opt/venv/bin/python - /tmp/py.json /tmp/go.json /src/ref/fixtures/vectors.json <<'PY'
@@ -27,7 +27,7 @@ import sys
 
 py_path, go_path, committed_path = sys.argv[1], sys.argv[2], sys.argv[3]
 python = sys.executable
-py_cli = ["/src/ref/python/p3c.py"]
+py_cli = ["/src/ref/python/cli.py"]
 go_cli = ["/tmp/p3c-ref"]
 
 
