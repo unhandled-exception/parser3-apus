@@ -7,14 +7,15 @@ ENV DEBIAN_FRONTEND=noninteractive
 ARG APT_MIRROR=http://deb.debian.org
 
 # buildall downloads and builds bundled gc, pcre2, libxml2, libxslt;
-# cmake is needed for the optional rabbitmq-c (AMQP) build.
+# cmake is needed for the optional rabbitmq-c (AMQP) build; clang-tidy and
+# bear are used by the optional LINT_APUS=1 adapter lint step.
 RUN APT_MIRROR=${APT_MIRROR%/}; \
 	[ -n "$APT_MIRROR" ] || { echo "APT_MIRROR is empty" >&2; exit 1; }; \
 	case "$APT_MIRROR" in *'&'*|*'|'*) echo "invalid APT_MIRROR" >&2; exit 1 ;; esac; \
 	sed -i "s|http://deb.debian.org|$APT_MIRROR|g" /etc/apt/sources.list.d/debian.sources; \
 	grep -qF "$APT_MIRROR" /etc/apt/sources.list.d/debian.sources || { echo "APT_MIRROR was not applied" >&2; exit 1; }; \
 	apt-get update && apt-get install -y --no-install-recommends \
-	build-essential autoconf automake libtool cmake \
+	build-essential autoconf automake libtool cmake clang-tidy bear \
 	wget xz-utils bzip2 patch ca-certificates pkg-config \
 	&& rm -rf /var/lib/apt/lists/*
 

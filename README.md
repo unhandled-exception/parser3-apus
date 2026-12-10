@@ -142,6 +142,9 @@ repo-local `merge.directoryRenames=true` и выполняет
   `make -C unit test` и `make -C unit check-sanitize` (ASan+UBSan);
   Python/Go reference implementations проверяются отдельным CI job
   `reference`.
+- `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` дополнительно
+  запускает clang-tidy по `apus_crypto.C` после сборки (нужен compile DB);
+  в CI это делает job `linux/amd64`.
 - Crypto golden: `parser3/tests/apus-NNN-crypto-*.html`.
 - Контроль размера: дельта к `docker/baseline-<arch>.txt` ≤100 KB.
 

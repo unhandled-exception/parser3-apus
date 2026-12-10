@@ -6,11 +6,14 @@
 # readability checks that enforce a different brace/style model are disabled.
 # readability-magic-numbers is disabled too: the core is byte-oriented (shifts,
 # masks, byte counts) and naming every constant would hurt more than help.
+# bugprone-reserved-identifier is off because Parser3 handlers are _method by
+# convention; intentional NUL-byte checks are marked with NOLINT at the site.
 # Real defects (bugprone/performance) are fatal; style findings are reports.
 Checks: >
   -*,
   bugprone-*,
   -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
   performance-*,
   readability-redundant-*,
   readability-inconsistent-declaration-parameter-name,

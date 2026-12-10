@@ -7,11 +7,12 @@ rm -rf /work/parser3 /work/docker /work/home
 mkdir -p /work/home
 # buildall runs with project_dir=/work, so bundled libraries stay in /work/lib
 # across runs; only parser3/, docker/ and home/ are rebuilt.
-# Copy only the build harness and the upstream tree; root meta is not needed.
+# Copy only the build harness, the upstream tree and the lint config; other
+# root meta is not needed.
 # --no-same-owner: the checkout may be owned by a different UID (GitHub
 # Actions uses 1001) while the container runs as root; Parser3 safe mode
 # rejects config files owned by a foreign user.
-copy_list="docker parser3"
+copy_list="docker parser3 .clang-tidy"
 [ -d /src/unit ] && copy_list="$copy_list unit"
 tar -C /src -cf - $copy_list \
 	| tar -C /work --no-same-owner -xf -
@@ -86,4 +87,16 @@ cd tests
 make_status=0
 make -s -k tests PARSER_EXECUTABLE="$BIN" || make_status=$?
 echo "make exit: $make_status"
+
+lint_status=0
+if [ "${LINT_APUS:-}" = 1 ]; then
+	echo "--- adapter clang-tidy ---"
+	(
+		cd /work/parser3/src/classes
+		rm -f apus_crypto.lo apus_crypto.o .libs/apus_crypto.o compile_commands.json
+		bear --output compile_commands.json -- make apus_crypto.lo
+		clang-tidy -p . apus_crypto.C
+	) || lint_status=$?
+fi
 ../../docker/check-tests.sh
+[ "$lint_status" = 0 ] || exit "$lint_status"

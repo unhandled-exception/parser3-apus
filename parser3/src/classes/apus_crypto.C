@@ -145,7 +145,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	if(is_text)
 		plaintext = transcode_bytes(plaintext, r.charsets.source(), *payload_charset);
 	if(dtype == pa_apus_crypto::DTYPE_STRING &&
-			memchr(plaintext.data(), 0, plaintext.size()))
+			memchr(plaintext.data(), 0, plaintext.size())) // NOLINT(bugprone-not-null-terminated-result)
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus-crypto: string contains \\x00; save to a binary file first");
 
@@ -314,7 +314,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	}
 
 	if(opened.dtype == pa_apus_crypto::DTYPE_STRING) {
-		if(memchr(plaintext.data(), 0, plaintext.size()))
+		if(memchr(plaintext.data(), 0, plaintext.size())) // NOLINT(bugprone-not-null-terminated-result)
 			throw Exception(PARSER_RUNTIME, 0,
 				"apus-crypto: decoded string contains \\x00");
 		r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),

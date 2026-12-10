@@ -2,8 +2,10 @@
 # Static analysis for Apus C++ only.
 #
 # Upstream parser3 sources and the vendored cifra library are deliberately
-# out of scope: the explicit file lists below are the whole contract. Add an
-# upstream file here only with an explicit decision to own its lint status.
+# out of scope. The lists below cover what this script can lint without a
+# compile DB; the Parser class adapter additionally runs in the Docker build
+# with LINT_APUS=1. Add an upstream file here only with an explicit decision
+# to own its lint status.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
@@ -20,7 +22,8 @@ unit/test_apus_crypto.C
 unit/test_vectors.C"
 
 # clang-tidy needs a full compile command; the Parser class adapter needs the
-# generated Parser3 headers, so it is covered by cppcheck for now.
+# generated Parser3 headers, so it is linted inside the Docker build with
+# LINT_APUS=1 (see docker/run-in-container.sh) rather than here.
 TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
 unit/test_vectors.C"
