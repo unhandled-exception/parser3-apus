@@ -211,7 +211,7 @@
 
 - Код соответствует согласованному дизайну (P3C, HKDF, `random_secure`).
 - Добавлены unit- и golden-тесты, включая негативные сценарии.
-- Обновлена документация: `parser3/operators.txt`, `parser3/operators.ru.txt`, `docs/crypto.md` (если тикет затрагивает публичное поведение).
+- Обновлена root-документация: `docs/crypto.md` (если тикет затрагивает публичное поведение); upstream `parser3/operators.*` — только T26.
 - Все примеры из документации прогнаны через `parser3` и проверены по ожидаемому выводу.
 - CI зелёный, code-review пройден, PR/MR смержен в `devel`.
 - Issue закрыт после merge.
@@ -229,8 +229,8 @@
 | T26 | `feature/<iid>-upstream-docs` | `parser3/operators.txt`/`.ru`, `parser3/ChangeLog` для `apus-crypto`; входит в upstream-патч |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md`; после T11/T26 |
 | T8 | backlog | ГОСТ 34.12-2015 / 34.13-2015, отдельный бэкенд |
-| T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `jwt` |
-| T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `jwt` |
+| T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus-jwt` |
+| T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `apus-jwt` |
 | T11 | `feature/<iid>-windows-ci` | GitHub Actions: Windows MSVC/MSYS2 (+ Linux x86_64 при необходимости), MSVC-патчи `cifra` |
 | T12 | backlog | fix `pa_sha2`: SHA-256 miscompiled at `-O2` (strict aliasing) |
 | T14 | local/backlog | проверить нативную сборку Parser3/crypto на macOS arm64 (`cd parser3 && ./buildall`, `make tests`) |
@@ -269,9 +269,9 @@ P3C и JWT не дублируют друг друга:
 - Базовые алгоритмы: JWS HS256 (общий секрет), JWE `dir` + `A256GCM`.
 - Асимметричные алгоритмы (RS256/ES256/EdDSA, RSA-OAEP/ECDH-ES) — только при внешней совместимости, отдельный бэкенд и бюджет размера.
 - Класс: отдельный `apus-jwt`, не смешивать с `apus-crypto`.
-- Класс `jwt` делит обязанности:
-  - `^jwt:verify[token;key;$.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
-  - `^jwt:validate[payload;$.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
+- Класс `apus-jwt` делит обязанности:
+  - `^apus-jwt:verify[token;key;$.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
+  - `^apus-jwt:validate[payload;$.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
   - `iss`/`aud`/`leeway` задаёт приложение; `base64url` и JSON header/payload — внутри класса.
 
 ## Закрытые решения
@@ -279,7 +279,7 @@ P3C и JWT не дублируют друг друга:
 - Q30: тип результата `aes-decrypt` — вариант (a). Конверт хранит `dtype` (`String`/`VFile-binary`/`VFile-text`), `decrypt` возвращает тот же тип; вывод помечается tainted.
 - Taint: `aes-encrypt` и `aes-decrypt` помечают результат как `L_TAINTED`/`set_binary(true, ...)`, как `^string:base64`.
 - Q31: публичной функции `validate` нет. Строгий `parse_envelope()` внутри `aes-decrypt`; невалидный конверт → исключение. Тесты на битые конверты обязательны.
-- Q37: для будущего класса `jwt` — вариант (d): `verify` отвечает только за криптографию, `validate` — за claims.
+- Q37: для будущего класса `apus-jwt` — вариант (d): `verify` отвечает только за криптографию, `validate` — за claims.
 - Q38: Windows/MSVC важен. Локально — Docker `linux/arm64`; Windows/MSVC и Linux x86_64 — GitHub Actions. `cifra` патчим под MSVC.
 - Q39: основная площадка — GitHub, приватный репозиторий `parser3-apus` (`unhandled-exception/parser3-apus`); GitLab не используется.
 - Q40: Windows-сборка — MSVC/msbuild как основная, MSYS2/MinGW как fallback и дымовой тест.
