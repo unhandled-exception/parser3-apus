@@ -1,0 +1,71 @@
+Content-Type: text/html
+Content-Length: 2143
+
+Known CBC envelopes (independent fixtures)
+CBC-128: hello P3C
+CBC-192: hello P3C
+CBC-256: hello P3C
+CBC-256-binary: size=[4] md5=[0416dab819887333af831f8c765ac2ae]
+CBC-1251: size=[12] text=[Привет]
+Round trip
+String: hello P3C
+Two encryptions: different
+Empty: []
+Explicit options: hello P3C
+Taint
+Escaped: &lt;b&gt;bold&lt;/b&gt;
+Charsets
+Windows-1251: Привет
+UTF-8 explicit: Привет
+Text file: size=[14] text=[hello textfile]
+Binary
+Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
+Errors: tampering and validation
+Padding: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Magic: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: bad magic
+Version: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: unsupported version
+Truncated: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: truncated envelope
+Header: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Ciphertext: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Tag: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+IV length: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: invalid iv length
+Tag length: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: invalid tag length
+Wrong secret: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Base64: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: invalid base64
+Bits: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: crypto: keybits must be 128, 192 or 256
+Charset unknown: Exception type: parser.runtime,
+Source: X-UNKNOWN,
+Comment: unknown charset
+Binary charset: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: charset is not applicable to binary data
+Mode: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: mode must be gcm or cbc
+Option: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: called with invalid option

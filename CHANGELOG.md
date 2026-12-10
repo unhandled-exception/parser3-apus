@@ -17,6 +17,8 @@
 - Python/Go reference implementations AES-пути и независимые JSON-фикстуры.
 - AES-GCM 128/192/256: `^crypto:aes-encrypt` / `^crypto:aes-decrypt`, P3C,
   HKDF-SHA256, charset, taint и golden-тесты.
+- AES-CBC 128/192/256 с PKCS#7 и HMAC-SHA256 encrypt-then-MAC, те же
+  P3C/charset/taint-правила.
 
 ### Изменено
 

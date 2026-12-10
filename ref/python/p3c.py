@@ -354,6 +354,19 @@ def _fixtures() -> list[dict]:
     )
     cases.append(
         {
+            "name": "cbc-256-text-1251",
+            "mode": "cbc",
+            "bits": 256,
+            "charset": "WINDOWS-1251",
+            "source_charset": "UTF-8",
+            "dtype": "text",
+            "secret": secret.decode("ascii"),
+            "iv": "101112131415161718191a1b1c1d1e1f",
+            "plaintext_b64": base64.b64encode("Привет".encode("utf-8")).decode("ascii"),
+        }
+    )
+    cases.append(
+        {
             "name": "cbc-256-binary",
             "mode": "cbc",
             "bits": 256,
