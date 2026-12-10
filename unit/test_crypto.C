@@ -387,6 +387,13 @@ static void test_base64url() {
 		check(base64url_encode((const unsigned char *)decoded.data(),
 			decoded.size()) == encoded, "base64url canonical padding bits");
 	}
+	const unsigned char foo[] = {'f', 'o', 'o'};
+	check(base64url_encode(foo, sizeof(foo)) == "Zm9v",
+		"base64url RFC 4648 foo");
+	const unsigned char f[] = {'f'};
+	check(base64url_encode(f, sizeof(f)) == "Zg",
+		"base64url RFC 4648 f");
+
 	unsigned char first[32] = {1};
 	unsigned char second[32] = {2};
 	check(base64url_encode(first, sizeof(first)) !=

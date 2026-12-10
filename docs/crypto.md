@@ -58,7 +58,6 @@
 
 ```parser3
 $secret[^crypto:aes-genkey[]]
-$secret128[^crypto:aes-genkey[128]]
 
 $token[^crypto:aes-encrypt[hello P3C;$secret]]
 $plain[^crypto:aes-decrypt[$token;$secret]]

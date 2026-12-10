@@ -178,8 +178,14 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 		if(text) {
 			if(!text->is_empty())
 				bits = text->as_int();
-		} else if(strcmp(params[0].type(), "void") != 0)
-			bits = params.as_int(0, "bits must be 128, 192 or 256", r);
+		} else {
+			double value = params.as_double(0,
+				"bits must be 128, 192 or 256", r);
+			if(value != (double)(int)value)
+				throw Exception(PARSER_RUNTIME, 0,
+					"bits must be 128, 192 or 256");
+			bits = (int)value;
+		}
 	}
 	if(bits != 128 && bits != 192 && bits != 256)
 		throw Exception(PARSER_RUNTIME, 0, "bits must be 128, 192 or 256");

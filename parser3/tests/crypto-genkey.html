@@ -1,6 +1,8 @@
 @main[]
 $k[^crypto:aes-genkey[]]
 Default: len=[^k.length[]] alphabet=[^if(^k.match[^^[A-Za-z0-9_-]+\z][]){ok}{bad}]
+$mask[^reflection:tainting[$k]]
+Clean: ^if(^mask.match[^^0+\z][]){clean}{tainted}
 $k128[^crypto:aes-genkey[128]]
 128: len=[^k128.length[]]
 $k192[^crypto:aes-genkey[192]]
@@ -17,4 +19,5 @@ CBC-192: ^crypto:aes-decrypt[$c;$k192]
 
 Errors
 Bits 100: ^try-catch{^crypto:aes-genkey[100]}
+Bits 128.9: ^try-catch{^crypto:aes-genkey(128.9)}
 Bits 512: ^try-catch{^crypto:aes-genkey[512]}
