@@ -10,12 +10,12 @@
 
 ## Решение
 
-`secret` нормализуется из `source` в UTF-8; пустой `secret` — ошибка. HKDF-SHA256: salt = IV/nonce, info = `P3C-AES-GCM-<bits>-v1` / `P3C-AES-CBC-ENC-<bits>-v1` / `P3C-AES-CBC-MAC-<bits>-v1`. `<bits>` включён, чтобы 128/192/256 не были префиксами одного выхода.
+`secret` нормализуется из `source` в UTF-8; пустой `secret` — ошибка. HKDF-SHA256: HKDF salt = IV/nonce, info = `P3C-AES-GCM-<bits>-v1` / `P3C-AES-CBC-ENC-<bits>-v1` / `P3C-AES-CBC-MAC-<bits>-v1`. `<bits>` включён, чтобы 128/192/256 не были префиксами одного выхода.
 
 ## Рассмотренные варианты
 
 - Сырые байты `secret`: совпадает с `math:crypt`, но зависит от `source`.
-- salt = 0: проще, но теряет привязку к IV.
+- HKDF salt = 0: проще, но теряет привязку к IV.
 - info без bits: короче, но допускает переиспользование префикса ключа.
 
 ## Последствия

@@ -30,7 +30,7 @@
 ```
 
 - `secret` — текстовая строка, обычно из `aes-genkey`; перед HKDF нормализуется из `source` в UTF-8. Пустой `secret` — ошибка.
-- HKDF-SHA256: IKM = `secret` (UTF-8), salt = IV/nonce, info:
+- HKDF-SHA256: IKM = `secret` (UTF-8), HKDF salt = IV/nonce, info:
   `P3C-AES-GCM-<bits>-v1`, `P3C-AES-CBC-ENC-<bits>-v1`, `P3C-AES-CBC-MAC-<bits>-v1`.
   `<bits>` в info не даёт 128- и 256-битным ключам быть префиксами одного HKDF-выхода.
 - Конверт: `magic "P3C" | version | algo | kdf | keybits | dtype | charsetlen | charset | ivlen | iv | taglen | tag | body`, затем base64.
@@ -107,7 +107,7 @@
 
 ## Хранение метаданных и upstream-патч
 
-- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`.
+- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`.
 - `parser3/` содержит только файлы, попадающие в патч для `artlebedev/parser3`.
 - `UPSTREAM_PATCH.md` — правило «всё вне `parser3/` исключается»; экспорт: `git format-patch --relative=parser3 parser3-base..upstream-proposal`.
 - Тикеты и спеки — GitHub Issues; обсуждение — в PR.
@@ -136,7 +136,7 @@
 
 ## Коммиты
 
-- В заголовке каждого коммита — ссылка на тикет в формате `#<number>`, например `infra: ... (#15)`.
+- Заголовок каждого коммита заканчивается ссылкой на тикет в скобках: `(#<number>)`, например `infra: ... (#15)`. Голый `#15` в теле сообщения правило не выполняет.
 - Правило действует для всех коммитов feature-ветки.
 - Merge-коммиты создаются GitHub; существующие коммиты T1 не переписываем.
 
@@ -260,7 +260,7 @@ P3C и JWT не дублируют друг друга:
 
 - `aes-genkey`: генерируются `bits/8` случайных байт, кодируются base64url без padding; 22/32/43 символа; результат clean.
 - `secret` нормализуется из `source` в UTF-8 перед HKDF; пустой secret — ошибка.
-- HKDF info включает `<bits>`: `P3C-AES-GCM-<bits>-v1`, `P3C-AES-CBC-ENC-<bits>-v1`, `P3C-AES-CBC-MAC-<bits>-v1`; salt = IV/nonce.
+- HKDF info включает `<bits>`: `P3C-AES-GCM-<bits>-v1`, `P3C-AES-CBC-ENC-<bits>-v1`, `P3C-AES-CBC-MAC-<bits>-v1`; HKDF salt = IV/nonce.
 - Конверт: `version=1`; `algo` 1 GCM/2 CBC; `kdf` 1 HKDF-SHA256; `keybits` 2 байта BE; `dtype` 1 String/2 VFile-text/3 VFile-binary; `charsetlen` 1 байт (0 = UTF-8, для binary 0); `ivlen`/`taglen` по 1 байту; `header = magic..taglen`.
 - `$.charset` только у `aes-encrypt`; default UTF-8; явный `utf-8` канонизируется в 0; decrypt читает из конверта; binary+charset — ошибка; неизвестная кодировка — исключение; непереводимые символы → `?`.
 - Base64: стандартный алфавит, padding, без wrap; strict decode с допуском whitespace. Сейчас только `$.format[base64]`; `base64url` — позже, без изменения конверта.

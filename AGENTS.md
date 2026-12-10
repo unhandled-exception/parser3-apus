@@ -20,4 +20,4 @@ Every PR must run the `code-review` skill against `devel` (Standards + Spec) and
 
 ### Commits
 
-Every commit subject must reference its ticket as `#<number>`, e.g. `infra: ... (#15)`. This applies to all commits in a feature branch.
+Every commit subject must end with a ticket reference in parentheses, e.g. `infra: ... (#123)`. A bare `#123` elsewhere in the message does not satisfy this rule. This applies to all commits in a feature branch.
