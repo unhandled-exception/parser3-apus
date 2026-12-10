@@ -65,11 +65,11 @@ CLI:
 ```go
 import apus "parser3apus/ref/apus"
 
-token, err := apus.Encrypt(data, secret, apus.Options{
+token, err := apus.AESEncrypt(data, secret, apus.Options{
     Mode: "gcm", Bits: 256, Charset: "UTF-8",
     SourceCharset: "UTF-8", DType: "string",
 })
-plain, dtype, err := apus.Decrypt(token, secret, "UTF-8")
+plain, dtype, err := apus.AESDecrypt(token, secret, "UTF-8")
 ```
 
 CLI:

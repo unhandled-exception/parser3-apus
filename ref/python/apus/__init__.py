@@ -1,4 +1,4 @@
-"""Apus P3C reference package."""
+"""Референсный пакет Apus для P3C."""
 
 from .crypto import (
     Crypto,

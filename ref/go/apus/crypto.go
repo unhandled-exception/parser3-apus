@@ -470,7 +470,7 @@ func decrypt(token string, secret []byte, sourceCharset string) ([]byte, string,
 	return plain, dtypeNames[header.dtype], nil
 }
 
-// Options mirrors the Parser3 aes-encrypt options.
+// Options повторяет параметры Parser3 aes-encrypt.
 type Options struct {
 	Mode          string
 	Bits          int
@@ -480,7 +480,7 @@ type Options struct {
 	IV            []byte
 }
 
-// Envelope is a parsed P3C envelope without decryption.
+// Envelope — разобранный P3C-конверт без расшифровки.
 type Envelope struct {
 	Algo    int
 	Bits    int
@@ -492,25 +492,25 @@ type Envelope struct {
 	Body    []byte
 }
 
-// Encrypt builds a P3C envelope and returns its base64 token.
-func Encrypt(data, secret []byte, opts Options) (string, error) {
+// AESEncrypt собирает P3C-конверт и возвращает base64-токен.
+func AESEncrypt(data, secret []byte, opts Options) (string, error) {
 	return encrypt(data, secret, options{
 		mode: opts.Mode, bits: opts.Bits, charset: opts.Charset,
 		sourceCharset: opts.SourceCharset, dtype: opts.DType, iv: opts.IV,
 	})
 }
 
-// Decrypt parses, authenticates and decrypts a P3C token.
-func Decrypt(token string, secret []byte, sourceCharset string) ([]byte, string, error) {
+// AESDecrypt разбирает, проверяет и расшифровывает P3C-токен.
+func AESDecrypt(token string, secret []byte, sourceCharset string) ([]byte, string, error) {
 	return decrypt(token, secret, sourceCharset)
 }
 
-// SecretBytes normalizes a text secret from sourceCharset to UTF-8.
+// SecretBytes нормализует текстовый secret из sourceCharset в UTF-8.
 func SecretBytes(secret, sourceCharset string) ([]byte, error) {
 	return fromUTF8String(secret, sourceCharset)
 }
 
-// AESGenKey returns a clean base64url secret of bits length.
+// AESGenKey возвращает clean base64url-секрет длины bits.
 func AESGenKey(bits int) (string, error) {
 	if bits != 128 && bits != 192 && bits != 256 {
 		return "", errors.New("bits must be 128, 192 or 256")
@@ -522,7 +522,7 @@ func AESGenKey(bits int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
-// ParseEnvelope parses base64 P3C token without decrypting it.
+// ParseEnvelope разбирает base64 P3C-токен без расшифровки.
 func ParseEnvelope(token string) (*Envelope, error) {
 	raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(token), ""))
 	if err != nil {
@@ -539,12 +539,12 @@ func ParseEnvelope(token string) (*Envelope, error) {
 	}, nil
 }
 
-// BuildEnvelope concatenates header, tag and body and encodes it as base64.
+// BuildEnvelope склеивает header, tag и body и кодирует в base64.
 func BuildEnvelope(header, tag, body []byte) string {
 	return base64.StdEncoding.EncodeToString(append(append(append([]byte{}, header...), tag...), body...))
 }
 
-// gcmEncrypt is a raw AES-GCM primitive used by NIST KAT tests.
+// gcmEncrypt — низкоуровневый AES-GCM для NIST KAT.
 func gcmEncrypt(key, iv, plain, aad []byte) ([]byte, []byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -558,7 +558,7 @@ func gcmEncrypt(key, iv, plain, aad []byte) ([]byte, []byte, error) {
 	return sealed[:len(sealed)-gcmTagLen], sealed[len(sealed)-gcmTagLen:], nil
 }
 
-// gcmDecrypt is a raw AES-GCM primitive used by NIST KAT tests.
+// gcmDecrypt — низкоуровневый AES-GCM для NIST KAT.
 func gcmDecrypt(key, iv, body, tag, aad []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -571,7 +571,7 @@ func gcmDecrypt(key, iv, body, tag, aad []byte) ([]byte, error) {
 	return gcm.Open(nil, iv, append(append([]byte{}, body...), tag...), aad)
 }
 
-// cbcEncrypt is a raw AES-CBC primitive without padding, used by NIST KAT tests.
+// cbcEncrypt — низкоуровневый AES-CBC без padding для NIST KAT.
 func cbcEncrypt(key, iv, plain []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -582,7 +582,7 @@ func cbcEncrypt(key, iv, plain []byte) ([]byte, error) {
 	return out, nil
 }
 
-// cbcDecrypt is a raw AES-CBC primitive without padding.
+// cbcDecrypt — низкоуровневый AES-CBC без padding.
 func cbcDecrypt(key, iv, body []byte) ([]byte, error) {
 	block, err := aes.NewCipher(key)
 	if err != nil {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P3C reference CLI."""
+"""CLI референсной реализации P3C."""
 
 from __future__ import annotations
 
@@ -151,7 +151,7 @@ def fixtures() -> list[dict]:
         negative(name, base64.b64encode(bytes(raw)).decode("ascii"))
 
     raw = bytearray(base64.b64decode(base))
-    raw[24] ^= 1  # first tag byte
+    raw[24] ^= 1  # первый байт tag
     negative("neg-tampered-tag", base64.b64encode(bytes(raw)).decode("ascii"))
 
     raw = bytearray(base64.b64decode(base_cbc))

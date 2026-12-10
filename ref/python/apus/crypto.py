@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""P3C reference implementation (Python).
+"""Референсная реализация P3C на Python.
 
-This is an independent implementation of ref/SPEC.md. It is intentionally a
-small standalone script so it can be compared with the Go implementation.
+Независимая реализация контракта ref/SPEC.md. Используется для проверки
+формата, генерации векторов и как основа для работы с Parser3 P3C.
 """
 
 from __future__ import annotations
@@ -296,7 +296,7 @@ def decrypt(
 
 
 
-hkdf = hkdf_sha256  # backwards-compatible alias for tests/tools
+hkdf = hkdf_sha256  # алиас для совместимости с тестами и инструментами
 
 
 from dataclasses import dataclass
@@ -334,10 +334,10 @@ def aes_cbc_decrypt(key: bytes, iv: bytes, body: bytes) -> bytes:
 
 
 class Crypto:
-    """Parser-like P3C implementation for Python.
+    """P3C-реализация в стиле Parser для Python.
 
-    The instance is stateless; methods mirror ``apus-crypto:aes-*`` and can be
-    used as a base for tools that need to read/write Parser3 P3C envelopes.
+    Экземпляр не хранит состояние; методы повторяют ``apus-crypto:aes-*``
+    и могут быть основой для работы с P3C-конвертами Parser3.
     """
 
     def aes_encrypt(self, data: bytes, secret: bytes, mode: str = "gcm", bits: int = 256,

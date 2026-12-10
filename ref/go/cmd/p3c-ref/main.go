@@ -90,7 +90,7 @@ func runEncrypt(args []string) {
 	if err != nil {
 		fail(err.Error())
 	}
-	token, err := apus.Encrypt(data, secretBytes, apus.Options{
+	token, err := apus.AESEncrypt(data, secretBytes, apus.Options{
 		Mode: *mode, Bits: *bits, Charset: *charset,
 		SourceCharset: *sourceCharset, DType: *dtype, IV: iv,
 	})
@@ -120,7 +120,7 @@ func runDecrypt(args []string) {
 	if err != nil {
 		fail(err.Error())
 	}
-	plain, _, err := apus.Decrypt(string(tokenBytes), secretBytes, *sourceCharset)
+	plain, _, err := apus.AESDecrypt(string(tokenBytes), secretBytes, *sourceCharset)
 	if err != nil {
 		fail(err.Error())
 	}
@@ -140,7 +140,7 @@ func runFixtures(args []string) {
 	add := func(name, mode string, bits int, charset, dtype, iv, plaintext string) {
 		secretBytes := []byte(secret)
 		ivBytes, _ := hex.DecodeString(iv)
-		token, err := apus.Encrypt([]byte(plaintext), secretBytes, apus.Options{
+		token, err := apus.AESEncrypt([]byte(plaintext), secretBytes, apus.Options{
 			Mode: mode, Bits: bits, Charset: charset,
 			SourceCharset: "UTF-8", DType: dtype, IV: ivBytes,
 		})

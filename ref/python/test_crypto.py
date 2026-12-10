@@ -32,7 +32,7 @@ class CryptoTest(unittest.TestCase):
         return base64.b64encode(bytes(raw)).decode("ascii")
 
     def test_hkdf_rfc5869_case1(self):
-        # RFC 5869 A.1
+        # RFC 5869, пример A.1
         ikm = bytes([0x0B] * 22)
         salt = bytes.fromhex("000102030405060708090a0b0c")
         info = bytes.fromhex("f0f1f2f3f4f5f6f7f8f9")
@@ -71,7 +71,7 @@ class CryptoTest(unittest.TestCase):
 
     def test_header_validation(self):
         raw = self._raw(self._encrypt())
-        # GCM UTF-8 header: magic 0..2, version 3, algo 4, kdf 5,
+        # Заголовок GCM UTF-8: magic 0..2, version 3, algo 4, kdf 5,
         # keybits 6..7, dtype 8, charsetlen 9, ivlen 10, taglen 23.
         mutations = {
             "magic": (0, ord("X")),

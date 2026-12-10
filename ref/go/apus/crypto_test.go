@@ -250,11 +250,11 @@ func TestAESCBCNIST(t *testing.T) {
 
 func TestPublicAPI(t *testing.T) {
 	opts := Options{Mode: "gcm", Bits: 128, Charset: "UTF-8", SourceCharset: "UTF-8", DType: "string", IV: fixedIV("gcm")}
-	token, err := Encrypt([]byte("hello"), []byte("test-secret"), opts)
+	token, err := AESEncrypt([]byte("hello"), []byte("test-secret"), opts)
 	if err != nil {
 		t.Fatalf("Encrypt: %v", err)
 	}
-	plain, dtype, err := Decrypt(token, []byte("test-secret"), "UTF-8")
+	plain, dtype, err := AESDecrypt(token, []byte("test-secret"), "UTF-8")
 	if err != nil || string(plain) != "hello" || dtype != "string" {
 		t.Fatalf("Decrypt: %v %q %q", err, plain, dtype)
 	}
@@ -262,8 +262,26 @@ func TestPublicAPI(t *testing.T) {
 	if err != nil || env.Bits != 128 || env.Algo != algoGCM {
 		t.Fatalf("ParseEnvelope: %+v %v", env, err)
 	}
-	key, err := AESGenKey(128)
-	if err != nil || len(key) != 22 {
-		t.Fatalf("AESGenKey: %q %v", key, err)
+	for bits, length := range map[int]int{128: 22, 192: 32, 256: 43} {
+		key, err := AESGenKey(bits)
+		if err != nil || len(key) != length {
+			t.Fatalf("AESGenKey(%d): %q %v", bits, key, err)
+		}
+		for _, c := range key {
+			if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+				t.Fatalf("AESGenKey(%d): invalid char %q", bits, c)
+			}
+		}
+	}
+	if _, err := AESGenKey(100); err == nil {
+		t.Fatal("AESGenKey(100) accepted")
+	}
+}
+
+func TestKnownEnvelope(t *testing.T) {
+	token := "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w=="
+	plain, dtype, err := AESDecrypt(token, []byte("test-secret"), "UTF-8")
+	if err != nil || string(plain) != "hello P3C" || dtype != "string" {
+		t.Fatalf("known envelope: %v %q %q", err, plain, dtype)
 	}
 }
