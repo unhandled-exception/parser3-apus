@@ -24,7 +24,7 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 ### Pull requests
 
-Every PR must run the `code-review` skill against `devel` (Standards + Spec), reach LGTM, and be approved by the repository owner before merge, unless the owner explicitly waives review for that PR. Re-run code-review after every round of fixes. This rule has no exceptions.
+Every PR must run the `code-review` skill against `devel` (Standards + Spec) and reach LGTM, and the repository owner (the `unhandled-exception` account) must approve it before merge. The owner may waive only their own approval, in writing on the PR. Re-run code-review after every round of fixes. The code-review requirement has no exceptions.
 
 ### Commits
 
