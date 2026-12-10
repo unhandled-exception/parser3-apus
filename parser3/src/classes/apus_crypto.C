@@ -74,7 +74,7 @@ static std::string secret_utf8(const String &secret, Request& r) {
 }
 
 static void apus_crypto_fail(const pa_apus_crypto::Error &error) {
-	throw Exception(PARSER_RUNTIME, 0, "apus-crypto: %s", error.message);
+	throw Exception(PARSER_RUNTIME, 0, "apus-crypto: %s", error.message.c_str());
 }
 
 static void random_secure_fill(unsigned char *buffer, size_t size, void *) {
@@ -286,11 +286,13 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	try {
 		decoded_size = pa_base64_decode(
 			token_body.cstr(), token_body.length(), decoded, options);
-	} catch(const Exception &) {
-		throw Exception(PARSER_RUNTIME, 0, "apus-crypto: invalid base64");
+	} catch(Exception &error) {
+		error.add_comment(" in apus-crypto envelope");
+		throw;
 	}
 	if(!decoded || !decoded_size)
-		throw Exception(PARSER_RUNTIME, 0, "apus-crypto: invalid base64");
+		throw Exception(PARSER_RUNTIME, 0,
+			"apus-crypto: P3C envelope is empty");
 
 	std::string key = secret_utf8(secret, r);
 	pa_apus_crypto::Opened opened;

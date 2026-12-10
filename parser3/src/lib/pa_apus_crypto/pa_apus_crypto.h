@@ -62,7 +62,7 @@ public:
 		: code(acode), message(amessage ? amessage : "") {}
 
 	Code code;
-	const char *message;
+	std::string message;
 };
 
 enum Algo {
