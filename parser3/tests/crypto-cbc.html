@@ -41,6 +41,10 @@ $bd[^crypto:aes-decrypt[$be;$secret]]
 Binary file: size=[$bd.size] md5=[^math:digest[md5;$bd]]
 
 Errors: tampering and validation
+Padding: ^try-catch{^crypto:aes-decrypt[UDNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PINcXUbHxGduZiTKb/E86yaITj1SGIDRBUlqiTq4x5GaRyacFFfiFCzqnkXIX3m9zFw==;$secret]}
+Magic: ^try-catch{^crypto:aes-decrypt[UTNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L/CVF2V2zT1NuIlD7Q==;$secret]}
+Version: ^try-catch{^crypto:aes-decrypt[UDNDAgIBAQABABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L/CVF2V2zT1NuIlD7Q==;$secret]}
+Truncated: ^try-catch{^crypto:aes-decrypt[UDNDAQIBAQABABAAAQIDBAUGBwg=;$secret]}
 Header: ^try-catch{^crypto:aes-decrypt[UDNDAQIBAQADABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L/CVF2V2zT1NuIlD7Q==;$secret]}
 Ciphertext: ^try-catch{^crypto:aes-decrypt[UDNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0F09L/CVF2V2zT1NuIlD7Q==;$secret]}
 Tag: ^try-catch{^crypto:aes-decrypt[UDNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PICwC0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L/CVF2V2zT1NuIlD7Q==;$secret]}

@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 1756
+Content-Length: 2143
 
 Known CBC envelopes (independent fixtures)
 CBC-128: hello P3C
@@ -21,6 +21,18 @@ Text file: size=[14] text=[hello textfile]
 Binary
 Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
 Errors: tampering and validation
+Padding: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Magic: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: bad magic
+Version: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: unsupported version
+Truncated: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: truncated envelope
 Header: Exception type: parser.runtime,
 Source: aes-decrypt,
 Comment: crypto: authentication failed

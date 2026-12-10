@@ -2,6 +2,8 @@
 extern "C" {
 #include "aes.h"
 #include "modes.h"
+#include "sha2.h"
+#include "hmac.h"
 }
 
 #include <stdio.h>
@@ -277,8 +279,14 @@ static void test_nist_cbc() {
 	for(size_t i = 0; i < sizeof(vectors) / sizeof(vectors[0]); i++) {
 		const CbcVector &vector = vectors[i];
 		unsigned char key[32];
-		for(int j = 0; j < vector.bits / 8; j++)
-			sscanf(vector.key + 2 * j, "%2hhx", &key[j]);
+		for(int j = 0; j < vector.bits / 8; j++) {
+			unsigned int byte = 0;
+			if(sscanf(vector.key + 2 * j, "%2x", &byte) != 1) {
+				check(false, "NIST CBC key parse");
+				break;
+			}
+			key[j] = (unsigned char)byte;
+		}
 		cf_aes_context aes;
 		cf_aes_init(&aes, key, vector.bits / 8);
 		cf_cbc cbc;
@@ -294,6 +302,108 @@ static void test_nist_cbc() {
 			"NIST CBC plaintext");
 		cf_aes_finish(&aes);
 	}
+}
+
+static std::string cbc_rebuild_tag(const std::string &base,
+		const std::string &body, const unsigned char *secret, size_t secret_len) {
+	const size_t header_len = 28;
+	std::string header = base.substr(0, header_len);
+	std::string iv = base.substr(11, 16);
+	std::string info = "P3C-AES-CBC-MAC-256-v1";
+	std::string mac_key = hkdf_sha256(secret, secret_len,
+		(const unsigned char *)iv.data(), iv.size(),
+		(const unsigned char *)info.data(), info.size(), 32);
+	cf_hmac_ctx context;
+	cf_hmac_init(&context, &cf_sha256,
+		(const uint8_t *)mac_key.data(), mac_key.size());
+	cf_hmac_update(&context, (const uint8_t *)header.data(), header.size());
+	cf_hmac_update(&context, (const uint8_t *)body.data(), body.size());
+	unsigned char tag[32];
+	cf_hmac_finish(&context, tag);
+	return header + std::string((const char *)tag, sizeof(tag)) + body;
+}
+
+static std::string cbc_body_with_bad_padding(const std::string &base,
+		const unsigned char *secret, size_t secret_len) {
+	std::string iv = base.substr(11, 16);
+	std::string info = "P3C-AES-CBC-ENC-256-v1";
+	std::string enc_key = hkdf_sha256(secret, secret_len,
+		(const unsigned char *)iv.data(), iv.size(),
+		(const unsigned char *)info.data(), info.size(), 32);
+	unsigned char plain[16] = {'b', 'a', 'd'};
+	unsigned char cipher[16];
+	cf_aes_context aes;
+	cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
+	cf_cbc cbc;
+	cf_cbc_init(&cbc, &cf_aes, &aes, (const uint8_t *)iv.data());
+	cf_cbc_encrypt(&cbc, plain, cipher, 1);
+	cf_aes_finish(&aes);
+	return std::string((const char *)cipher, sizeof(cipher));
+}
+
+static void test_cbc_etm() {
+	const unsigned char iv[16] = {
+		0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47,
+		0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f
+	};
+	const unsigned char secret[] = "test-secret";
+	Input cbc = input(ALGO_CBC, 256, iv, sizeof(iv));
+	std::string token = seal(cbc, (const unsigned char *)"hello", 5,
+		secret, sizeof(secret) - 1);
+	check(open(token, secret, sizeof(secret) - 1).plaintext == "hello",
+		"CBC roundtrip");
+
+	std::string changed = token;
+	changed[8] = (char)DTYPE_TEXT;
+	expect_error(changed, secret, sizeof(secret) - 1,
+		Error::AUTH_FAILED, "CBC header tamper");
+
+	changed = token;
+	changed[60] ^= 1;
+	expect_error(changed, secret, sizeof(secret) - 1,
+		Error::AUTH_FAILED, "CBC ciphertext tamper");
+
+	changed = token;
+	changed[28] ^= 1;
+	expect_error(changed, secret, sizeof(secret) - 1,
+		Error::AUTH_FAILED, "CBC tag tamper");
+
+	std::string bad_body = cbc_body_with_bad_padding(token, secret,
+		sizeof(secret) - 1);
+	std::string forged = cbc_rebuild_tag(token, bad_body, secret,
+		sizeof(secret) - 1);
+	expect_error(forged, secret, sizeof(secret) - 1,
+		Error::AUTH_FAILED, "CBC bad padding after valid HMAC");
+
+	Input text = input(ALGO_CBC, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_TEXT);
+	std::string text_token = seal(text, (const unsigned char *)"hello", 5,
+		secret, sizeof(secret) - 1);
+	Opened opened = open(text_token, secret, sizeof(secret) - 1);
+	check(opened.charset == "WINDOWS-1251", "CBC text charset");
+	check(opened.dtype == DTYPE_TEXT, "CBC text dtype");
+
+	changed = token;
+	changed[9] = (char)0xff;
+	expect_error(changed, secret, sizeof(secret) - 1,
+		Error::BAD_CHARSET, "CBC charset too long");
+
+	changed = token;
+	changed[10] = 0;
+	expect_error(changed, secret, sizeof(secret) - 1,
+		Error::BAD_IV, "CBC iv length");
+
+	changed = token;
+	changed[27] = 0;
+	expect_error(changed, secret, sizeof(secret) - 1,
+		Error::BAD_TAG, "CBC tag length");
+
+	changed = token;
+	changed[8] = 4;
+	expect_error(changed, secret, sizeof(secret) - 1,
+		Error::BAD_DTYPE, "CBC dtype");
+
+	expect_error(token.substr(0, 10), secret, sizeof(secret) - 1,
+		Error::TRUNCATED, "CBC truncated header");
 }
 
 static void test_known_envelopes() {
@@ -442,6 +552,7 @@ int main() {
 	test_header_and_charset();
 	test_nist_gcm();
 	test_nist_cbc();
+	test_cbc_etm();
 	test_known_envelopes();
 	test_validation();
 	if(failures) {
