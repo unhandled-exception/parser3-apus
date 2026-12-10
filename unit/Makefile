@@ -6,26 +6,26 @@ CC ?= cc
 CXX ?= c++
 
 CIFRA_DIR := $(PARSER)/src/lib/cifra
-CRYPTO_DIR := $(PARSER)/src/lib/pa_crypto
+CRYPTO_DIR := $(PARSER)/src/lib/pa_apus_crypto
 
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra -I$(CIFRA_DIR)
 CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -I$(CIFRA_DIR) -I$(CRYPTO_DIR)
 
 CIFRA_SRC := $(wildcard $(CIFRA_DIR)/*.c)
 CIFRA_OBJ := $(patsubst $(CIFRA_DIR)/%.c,$(BUILD)/cifra_%.o,$(CIFRA_SRC))
-CORE_OBJ := $(BUILD)/pa_crypto.o
-TEST_OBJ := $(BUILD)/test_crypto.o
+CORE_OBJ := $(BUILD)/pa_apus_crypto.o
+TEST_OBJ := $(BUILD)/test_apus_crypto.o
 VECTOR_OBJ := $(BUILD)/test_vectors.o
 
 .PHONY: all test clean
 
-all: test_crypto test_vectors
+all: test_apus_crypto test_vectors
 
-test: test_crypto test_vectors
-	./test_crypto
+test: test_apus_crypto test_vectors
+	./test_apus_crypto
 	./test_vectors
 
-test_crypto: $(CIFRA_OBJ) $(CORE_OBJ) $(TEST_OBJ)
+test_apus_crypto: $(CIFRA_OBJ) $(CORE_OBJ) $(TEST_OBJ)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
 test_vectors: $(CIFRA_OBJ) $(CORE_OBJ) $(VECTOR_OBJ)
@@ -37,14 +37,14 @@ $(BUILD):
 $(BUILD)/cifra_%.o: $(CIFRA_DIR)/%.c | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-$(BUILD)/pa_crypto.o: $(CRYPTO_DIR)/pa_crypto.C | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_crypto.C
+$(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto.C
 
-$(BUILD)/test_crypto.o: test_crypto.C | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ test_crypto.C
+$(BUILD)/test_apus_crypto.o: test_apus_crypto.C | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ test_apus_crypto.C
 
 $(BUILD)/test_vectors.o: test_vectors.C vectors.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ test_vectors.C
 
 clean:
-	rm -rf $(BUILD) test_crypto test_vectors
+	rm -rf $(BUILD) test_apus_crypto test_vectors

@@ -1,7 +1,7 @@
-# parser3-crypto
+# parser3-apus
 
 Приватный рабочий форк [Parser3](https://www.parser.ru/) с нативным классом
-`crypto`: AES-128/192/256 (GCM/CBC), P3C-конверт, HKDF-SHA256 и генерация
+`apus-crypto`: AES-128/192/256 (GCM/CBC), P3C-конверт, HKDF-SHA256 и генерация
 секретов.
 
 Код Parser3 лежит в `parser3/`; всё остальное в корне — наш слой: сборка,
@@ -21,7 +21,7 @@ Argon2id в работе. Формат проверяется независим
 - Production profile `--strip --with-amqp --with-redis` и fork-версионирование.
 - Документация: `GLOSSARY.md`, ADR, план, PR-шаблон, обязательный code-review.
 - Upstream-код вынесен в `parser3/`; тег `parser3-base` — база для патча.
-- Класс `crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы.
+- Класс `apus-crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы.
 
 ## Дизайн-решения
 
@@ -62,18 +62,22 @@ Production profile (как на проде):
 `buildall --strip --with-amqp --with-redis`. Результат — в `$HOME/parser3install`
 (нативно) или в `/work/home/parser3install` внутри Docker-volume (`docker/build.sh`).
 
-Нативно:
+Нативно (macOS/aarch64 и другие POSIX-хосты):
 
 ```sh
-cd parser3
-./buildall --strip --with-amqp --with-redis
+tools/build-native.sh
+# ./bin/parser3 + ./bin/charsets + ./bin/auto.p.dist
 ```
+
+Скрипт собирает во временной папке, применяет fork-версию/авторов и удаляет
+temp. Для AMQP нужен `cmake`; для ручного запуска скопируйте
+`bin/auto.p.dist` в `bin/auto.p` или передайте свой `-f config`.
 
 Локальная fork-версия:
 
 ```sh
 PARSER_VERSION_FORK=1 ./docker/build.sh
-# 3.5.2b-crypto-dev
+# 3.5.2b-apus-dev
 ```
 
 Локальные зеркала apt/Docker Hub — опционально, см. `docker/README.md`.
@@ -109,7 +113,7 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 ## Документация
 
-- `docs/plan/parser3-crypto.md` — требования, API, формат P3C и порядок тикетов.
+- `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
 - `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id).
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey.
@@ -134,3 +138,21 @@ GitHub Actions: нативный `linux/amd64`. Windows/MSVC — отдельн�
 
 `VERSION=dev` до первого релиза. `0.1.0` выйдет после готовности всех
 `aes-*` функций; состав релиза и площадка публикации будут определены позже.
+
+## Авторы
+
+Основные авторы Parser3:
+
+- Konstantin Morshnev <moko@design.ru>
+- Alexandr Petrosian <paf@design.ru>
+
+Apus fork:
+
+- Oleg Volchkov <oleg@volchkov.net>
+
+Отдельные компоненты и исторические атрибуции:
+
+- Michael Zucchi <notzed@ximian.com> — base64
+- Spencer W. Thomas — GIF
+
+Полный список — в заголовках `Authors:` в исходниках `parser3/`.

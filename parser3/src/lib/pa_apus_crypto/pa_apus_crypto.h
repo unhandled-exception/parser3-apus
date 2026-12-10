@@ -5,13 +5,13 @@
 	Authors: Oleg Volchkov <oleg@volchkov.net>, Konstantin Morshnev <moko@design.ru>
 */
 
-#ifndef PA_CRYPTO_H
-#define PA_CRYPTO_H
+#ifndef PA_APUS_CRYPTO_H
+#define PA_APUS_CRYPTO_H
 
 #include <stddef.h>
 #include <string>
 
-namespace pa_crypto {
+namespace pa_apus_crypto {
 
 /** Error codes returned by the core. */
 class Error {
@@ -96,6 +96,6 @@ Opened open(const std::string &envelope,
 /** Canonical P3C info string for an algorithm and key size. */
 std::string key_info(int algo, int bits, const char *purpose = 0);
 
-} // namespace pa_crypto
+} // namespace pa_apus_crypto
 
 #endif

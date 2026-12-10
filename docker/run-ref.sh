@@ -3,7 +3,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-IMAGE=${IMAGE:-parser3-crypto-ref}
+IMAGE=${IMAGE:-parser3-apus-ref}
 PLATFORM=${PLATFORM:-linux/arm64}
 GO_IMAGE=${GO_IMAGE:-golang:1.27.5-bookworm}
 PYTHON_IMAGE=${PYTHON_IMAGE:-python:3.15-slim-bookworm}

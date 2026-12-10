@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 3127
+Content-Length: 3232
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -23,62 +23,62 @@ Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
 Errors: tampering and validation
 Header: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Magic: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: bad magic
+Comment: apus-crypto: bad magic
 Version: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: unsupported version
+Comment: apus-crypto: unsupported version
 Algo: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: unknown algo
+Comment: apus-crypto: unknown algo
 Dtype: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: unknown dtype
+Comment: apus-crypto: unknown dtype
 KDF: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: unknown kdf
+Comment: apus-crypto: unknown kdf
 Charset length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: charset name is too long
+Comment: apus-crypto: charset name is too long
 Charset name: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: invalid charset
+Comment: apus-crypto: invalid charset
 IV length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: invalid iv length
+Comment: apus-crypto: invalid iv length
 Tag length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: invalid tag length
+Comment: apus-crypto: invalid tag length
 Ciphertext: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Tag: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Truncated: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Extra bytes: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Whitespace: hello P3C
 Wrong secret: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Base64: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: invalid base64
+Comment: apus-crypto: invalid base64
 Bits: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: crypto: keybits must be 128, 192 or 256
+Comment: apus-crypto: keybits must be 128, 192 or 256
 Empty secret: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: crypto: secret must not be empty
+Comment: apus-crypto: secret must not be empty
 Empty secret decrypt: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: secret must not be empty
+Comment: apus-crypto: secret must not be empty
 Charset unknown: Exception type: parser.runtime,
 Source: X-UNKNOWN,
 Comment: unknown charset
@@ -96,7 +96,7 @@ Source: aes-encrypt,
 Comment: only base64 format is supported
 Constructor: Exception type: parser.runtime,
 Source: create,
-Comment: crypto constructor not found
+Comment: apus-crypto constructor not found
 Method: Exception type: parser.runtime,
 Source: create,
-Comment: crypto method not found
+Comment: apus-crypto method not found

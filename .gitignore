@@ -5,7 +5,7 @@ ref/go/p3c-ref
 ref/go/bin/
 parser3/tests/outputs/*.processed
 unit/build/
-unit/test_crypto
+unit/test_apus_crypto
 unit/test_vectors
 
 # Local macOS test binary

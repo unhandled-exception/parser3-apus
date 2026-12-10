@@ -1,11 +1,11 @@
 /** @file
-	Parser: @b crypto parser class.
+	Parser: @b apus-crypto parser class.
 
 	Copyright (c) 2001-2026 Art. Lebedev Studio (https://www.artlebedev.com)
 	Authors: Oleg Volchkov <oleg@volchkov.net>, Konstantin Morshnev <moko@design.ru>
 */
 
-#include "crypto.h"
+#include "apus_crypto.h"
 
 #include <string.h>
 
@@ -16,13 +16,13 @@
 #include "pa_charset.h"
 #include "pa_charsets.h"
 #include "pa_random.h"
-#include "pa_crypto.h"
+#include "pa_apus_crypto.h"
 
-volatile const char * IDENT_CRYPTO_C="$Id$" IDENT_CRYPTO_H;
+volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_APUS_CRYPTO_H;
 
 // global variables
 
-DECLARE_CLASS_VAR(crypto, new MCrypto);
+DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 
 // defines
 
@@ -41,17 +41,17 @@ static std::string get_data(Value& value, Request& r) {
 	}
 	VFile *file = value.as_vfile();
 	if(!file)
-		throw Exception(PARSER_RUNTIME, 0, "crypto: data must be string or file");
+		throw Exception(PARSER_RUNTIME, 0, "apus-crypto: data must be string or file");
 	return std::string(file->value_ptr(), file->value_size());
 }
 
 static int get_dtype(Value& value) {
 	if(value.get_string())
-		return pa_crypto::DTYPE_STRING;
+		return pa_apus_crypto::DTYPE_STRING;
 	VFile *file = value.as_vfile();
 	if(!file)
-		throw Exception(PARSER_RUNTIME, 0, "crypto: data must be string or file");
-	return file->is_text_mode() ? pa_crypto::DTYPE_TEXT : pa_crypto::DTYPE_BINARY;
+		throw Exception(PARSER_RUNTIME, 0, "apus-crypto: data must be string or file");
+	return file->is_text_mode() ? pa_apus_crypto::DTYPE_TEXT : pa_apus_crypto::DTYPE_BINARY;
 }
 
 static std::string transcode_bytes(const std::string &data,
@@ -70,8 +70,8 @@ static std::string secret_utf8(const String &secret, Request& r) {
 		r.charsets.source(), pa_UTF8_charset);
 }
 
-static void crypto_fail(const pa_crypto::Error &error) {
-	throw Exception(PARSER_RUNTIME, 0, "crypto: %s", error.message);
+static void apus_crypto_fail(const pa_apus_crypto::Error &error) {
+	throw Exception(PARSER_RUNTIME, 0, "apus-crypto: %s", error.message);
 }
 
 static void wipe(std::string &value) {
@@ -94,10 +94,10 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 	std::string plaintext = get_data(data_value, r);
 	int dtype = get_dtype(data_value);
-	bool is_text = dtype != pa_crypto::DTYPE_BINARY;
+	bool is_text = dtype != pa_apus_crypto::DTYPE_BINARY;
 
 	int bits = 256;
-	int algo = pa_crypto::ALGO_GCM;
+	int algo = pa_apus_crypto::ALGO_GCM;
 	size_t iv_len = 12;
 	bool charset_explicit = false;
 	Charset *payload_charset = &pa_UTF8_charset;
@@ -109,10 +109,10 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			if(key == MODE_NAME) {
 				const String& mode = value.as_string();
 				if(mode == "gcm") {
-					algo = pa_crypto::ALGO_GCM;
+					algo = pa_apus_crypto::ALGO_GCM;
 					iv_len = 12;
 				} else if(mode == "cbc") {
-					algo = pa_crypto::ALGO_CBC;
+					algo = pa_apus_crypto::ALGO_CBC;
 					iv_len = 16;
 				} else
 					throw Exception(PARSER_RUNTIME, 0,
@@ -136,15 +136,15 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			"charset is not applicable to binary data");
 	if(is_text)
 		plaintext = transcode_bytes(plaintext, r.charsets.source(), *payload_charset);
-	if(dtype == pa_crypto::DTYPE_STRING &&
+	if(dtype == pa_apus_crypto::DTYPE_STRING &&
 			memchr(plaintext.data(), 0, plaintext.size()))
 		throw Exception(PARSER_RUNTIME, 0,
-			"crypto: string contains \\x00; save to a binary file first");
+			"apus-crypto: string contains \\x00; save to a binary file first");
 
 	unsigned char iv[16];
 	random_secure(iv, iv_len);
 
-	pa_crypto::Input input;
+	pa_apus_crypto::Input input;
 	input.algo = algo;
 	input.bits = bits;
 	input.dtype = dtype;
@@ -154,7 +154,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 
 	std::string key = secret_utf8(secret, r);
 	try {
-		std::string envelope = pa_crypto::seal(input,
+		std::string envelope = pa_apus_crypto::seal(input,
 			(const unsigned char *)(plaintext.empty() ? "" : plaintext.data()),
 			plaintext.size(),
 			(const unsigned char *)key.data(), key.size());
@@ -164,10 +164,10 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 		wipe(plaintext);
 		wipe(key);
 		r.write(*new String(encoded, String::L_TAINTED));
-	} catch(const pa_crypto::Error &error) {
+	} catch(const pa_apus_crypto::Error &error) {
 		wipe(plaintext);
 		wipe(key);
-		crypto_fail(error);
+		apus_crypto_fail(error);
 	}
 }
 
@@ -199,7 +199,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 
 	unsigned char key[32];
 	random_secure(key, bits / 8);
-	std::string encoded = pa_crypto::base64url_encode(key, bits / 8);
+	std::string encoded = pa_apus_crypto::base64url_encode(key, bits / 8);
 	r.write(*new String(pa_strdup(encoded.data(), encoded.size()),
 		String::L_CLEAN));
 }
@@ -234,25 +234,25 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 		decoded_size = pa_base64_decode(
 			token_body.cstr(), token_body.length(), decoded, options);
 	} catch(const Exception &) {
-		throw Exception(PARSER_RUNTIME, 0, "crypto: invalid base64");
+		throw Exception(PARSER_RUNTIME, 0, "apus-crypto: invalid base64");
 	}
 	if(!decoded || !decoded_size)
-		throw Exception(PARSER_RUNTIME, 0, "crypto: invalid base64");
+		throw Exception(PARSER_RUNTIME, 0, "apus-crypto: invalid base64");
 
 	std::string key = secret_utf8(secret, r);
-	pa_crypto::Opened opened;
+	pa_apus_crypto::Opened opened;
 	try {
-		opened = pa_crypto::open(
+		opened = pa_apus_crypto::open(
 			std::string(decoded, decoded_size),
 			(const unsigned char *)key.data(), key.size());
-	} catch(const pa_crypto::Error &error) {
+	} catch(const pa_apus_crypto::Error &error) {
 		wipe(key);
-		crypto_fail(error);
+		apus_crypto_fail(error);
 	}
 	wipe(key);
 
 	std::string plaintext = opened.plaintext;
-	if(opened.dtype != pa_crypto::DTYPE_BINARY) {
+	if(opened.dtype != pa_apus_crypto::DTYPE_BINARY) {
 		Charset& payload = opened.charset.empty()
 			? pa_UTF8_charset
 			: pa_charsets.get(String(pa_strdup(opened.charset.c_str(),
@@ -260,10 +260,10 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 		plaintext = transcode_bytes(plaintext, payload, r.charsets.source());
 	}
 
-	if(opened.dtype == pa_crypto::DTYPE_STRING) {
+	if(opened.dtype == pa_apus_crypto::DTYPE_STRING) {
 		if(memchr(plaintext.data(), 0, plaintext.size()))
 			throw Exception(PARSER_RUNTIME, 0,
-				"crypto: decoded string contains \\x00");
+				"apus-crypto: decoded string contains \\x00");
 		r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),
 			String::L_TAINTED));
 		wipe(plaintext);
@@ -274,7 +274,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 			memcpy(buffer, plaintext.data(), plaintext.size());
 		buffer[plaintext.size()] = 0;
 		VFile& file = *new VFile;
-		if(opened.dtype == pa_crypto::DTYPE_TEXT)
+		if(opened.dtype == pa_apus_crypto::DTYPE_TEXT)
 			file.set(true, true, buffer, plaintext.size(), 0, 0, &r);
 		else
 			file.set_binary(true, buffer, plaintext.size(), 0, 0, &r);
@@ -286,7 +286,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 
 // constructor
 
-MCrypto::MCrypto(): Methoded("crypto") {
+MApusCrypto::MApusCrypto(): Methoded("apus-crypto") {
 	add_native_method("aes-encrypt", Method::CT_STATIC, _aes_encrypt, 2, 3);
 	add_native_method("aes-decrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
 	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);

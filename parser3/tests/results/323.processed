@@ -1,13 +1,13 @@
 Content-Type: text/html
-Content-Length: 1037
+Content-Length: 1047
 
 MAIN methoded MAIN ()
 amqp methoded amqp ()
+apus-crypto methoded apus-crypto ()
 array methoded array ()
 bool methoded bool ()
 console console ()
 cookie cookie ()
-crypto methoded crypto ()
 curl methoded curl ()
 date methoded date ()
 double methoded double ()

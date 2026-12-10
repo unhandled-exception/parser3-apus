@@ -1,11 +1,11 @@
-#include "pa_crypto.h"
+#include "pa_apus_crypto.h"
 #include "vectors.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <string>
 
-using namespace pa_crypto;
+using namespace pa_apus_crypto;
 
 static int failures = 0;
 
@@ -89,7 +89,7 @@ int main() {
 		fprintf(stderr, "%d vector test(s) failed\n", failures);
 		return 1;
 	}
-	printf("crypto vector tests: OK (%zu positives, %zu negatives, %zu skipped)\n",
+	printf("apus-crypto vector tests: OK (%zu positives, %zu negatives, %zu skipped)\n",
 		positives, negatives, skipped);
 	return 0;
 }

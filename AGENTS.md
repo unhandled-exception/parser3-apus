@@ -1,4 +1,4 @@
-# parser3-crypto
+# parser3-apus
 
 ## Agent skills
 
@@ -12,7 +12,7 @@ Use `tools/sync-upstream.sh`: it fetches upstream and stages a merge into `devel
 
 ### Issue tracker
 
-Issues live on GitHub at `unhandled-exception/parser3-crypto`, managed via `gh`. See `docs/agents/issue-tracker.md`.
+Issues live on GitHub at `unhandled-exception/parser3-apus`, managed via `gh`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

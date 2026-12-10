@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 11584
+Content-Length: 11614
 
 1. nonexistent method exception check for all classes
 Class MAIN methoded ^MAIN:bad[] Exception type: parser.runtime,
@@ -14,6 +14,12 @@ Comment: amqp method not found
 Exception type: parser.runtime,
 Source: bad,
 Comment: amqp method not found
+Class apus-crypto methoded ^apus-crypto:bad[] Exception type: parser.runtime,
+Source: bad,
+Comment: apus-crypto method not found
+Exception type: parser.runtime,
+Source: bad,
+Comment: apus-crypto method not found
 Class array methoded ^array:bad[] Exception type: parser.runtime,
 Source: bad,
 Comment: array method not found
@@ -38,12 +44,6 @@ Comment: cookie method not found
 Exception type: parser.runtime,
 Source: bad,
 Comment: cookie method not found
-Class crypto methoded ^crypto:bad[] Exception type: parser.runtime,
-Source: bad,
-Comment: crypto method not found
-Exception type: parser.runtime,
-Source: bad,
-Comment: crypto method not found
 Class curl methoded ^curl:bad[] Exception type: parser.runtime,
 Source: bad,
 Comment: curl method not found
@@ -227,6 +227,9 @@ no exception
 Class amqp
 $amqp:bad no exception
 no exception
+Class apus-crypto
+$apus-crypto:bad no exception
+no exception
 Class array
 $array:bad no exception
 no exception
@@ -242,9 +245,6 @@ Source: bad,
 Comment: console field not found
 Class cookie
 $cookie:bad no exception
-no exception
-Class crypto
-$crypto:bad no exception
 no exception
 Class curl
 $curl:bad no exception
