@@ -30,6 +30,7 @@
 - Golden-тесты форка переименованы в `apus-NNN-crypto-*.html`.
 - `PARSER_VERSION_FORK=1` даёт `3.5.2b-apus-dev` и добавляет fork-copyright
   и автора в `-h` через build-time патч одноразовой копии.
+- macOS `response-timeout` через `dispatch_source_t` + `pthread_kill(SIGVTALRM)`; grace period отсчитывается от предыдущего срабатывания.
 - Каждый PR обязан проходить `code-review` до LGTM.
 - Заголовок каждого коммита заканчивается на `(#<number>)`.
 
