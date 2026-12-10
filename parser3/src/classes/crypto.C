@@ -7,15 +7,221 @@
 
 #include "crypto.h"
 
+#include <string.h>
+
 #include "pa_vmethod_frame.h"
+#include "pa_request.h"
+#include "pa_vfile.h"
+#include "pa_base64.h"
+#include "pa_charset.h"
+#include "pa_charsets.h"
+#include "pa_random.h"
+#include "pa_crypto.h"
 
 volatile const char * IDENT_CRYPTO_C="$Id$" IDENT_CRYPTO_H;
 
-// class
+// global variables
 
 DECLARE_CLASS_VAR(crypto, new MCrypto);
+
+// defines
+
+#define MODE_NAME "mode"
+#define BITS_NAME "bits"
+#define FORMAT_NAME "format"
+#define CHARSET_NAME "charset"
+
+// helpers
+
+static std::string get_data(Value& value, Request& r) {
+	if(const String* string = value.get_string()) {
+		String::Body body = string->cstr_to_string_body_untaint(
+			String::L_AS_IS, r.connection(false), &r.charsets);
+		return std::string(body.cstr(), body.length());
+	}
+	VFile *file = value.as_vfile();
+	if(!file)
+		throw Exception(PARSER_RUNTIME, 0, "data must be string or file");
+	return std::string(file->value_ptr(), file->value_size());
+}
+
+static int get_dtype(Value& value) {
+	if(value.get_string())
+		return pa_crypto::DTYPE_STRING;
+	VFile *file = value.as_vfile();
+	if(!file)
+		throw Exception(PARSER_RUNTIME, 0, "data must be string or file");
+	return file->is_text_mode() ? pa_crypto::DTYPE_TEXT : pa_crypto::DTYPE_BINARY;
+}
+
+static std::string transcode_bytes(const std::string &data,
+		Charset& source, Charset& dest) {
+	if(&source == &dest)
+		return data;
+	String::C result = Charset::transcode(
+		String::C(data.data(), data.size()), source, dest);
+	return std::string(result.str, result.length);
+}
+
+static std::string secret_utf8(const String &secret, Request& r) {
+	String::Body body = secret.cstr_to_string_body_untaint(
+		String::L_AS_IS, r.connection(false), &r.charsets);
+	return transcode_bytes(std::string(body.cstr(), body.length()),
+		r.charsets.source(), pa_UTF8_charset);
+}
+
+static void crypto_fail(const pa_crypto::Error &error) {
+	throw Exception(PARSER_RUNTIME, 0, "crypto: %s", error.message);
+}
+
+// methods
+
+static void _aes_encrypt(Request& r, MethodParams& params) {
+	if(params.count() < 2)
+		throw Exception(PARSER_RUNTIME, 0,
+			"aes-encrypt requires data and secret");
+
+	Value& data_value = params[0];
+	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
+	std::string plaintext = get_data(data_value, r);
+	int dtype = get_dtype(data_value);
+	bool is_text = dtype != pa_crypto::DTYPE_BINARY;
+
+	int bits = 256;
+	bool charset_explicit = false;
+	Charset *payload_charset = &pa_UTF8_charset;
+	if(params.count() > 2)
+	if(HashStringValue *options = params.as_hash(2)) {
+		for(HashStringValue::Iterator i(*options); i; i.next()) {
+			String::Body key = i.key();
+			Value& value = r.process(*i.value());
+			if(key == MODE_NAME) {
+				const String& mode = value.as_string();
+				if(mode != "gcm")
+					throw Exception(PARSER_RUNTIME, 0,
+						"only gcm mode is supported");
+			} else if(key == BITS_NAME) {
+				bits = value.as_int();
+			} else if(key == FORMAT_NAME) {
+				if(value.as_string() != "base64")
+					throw Exception(PARSER_RUNTIME, 0,
+						"only base64 format is supported");
+			} else if(key == CHARSET_NAME) {
+				charset_explicit = true;
+				payload_charset = &pa_charsets.get(value.as_string());
+			} else
+				throw Exception(PARSER_RUNTIME, 0, CALLED_WITH_INVALID_OPTION);
+		}
+	}
+
+	if(!is_text && charset_explicit)
+		throw Exception(PARSER_RUNTIME, 0,
+			"charset is not applicable to binary data");
+	if(is_text)
+		plaintext = transcode_bytes(plaintext, r.charsets.source(), *payload_charset);
+
+	unsigned char iv[12];
+	random_secure(iv, sizeof(iv));
+
+	pa_crypto::Input input;
+	input.algo = pa_crypto::ALGO_GCM;
+	input.bits = bits;
+	input.dtype = dtype;
+	input.charset = is_text ? payload_charset->NAME().cstr() : "";
+	input.iv = iv;
+	input.iv_len = sizeof(iv);
+
+	std::string key = secret_utf8(secret, r);
+	try {
+		std::string envelope = pa_crypto::seal(input,
+			(const unsigned char *)(plaintext.empty() ? "" : plaintext.data()),
+			plaintext.size(),
+			(const unsigned char *)key.data(), key.size());
+		Base64Options options(false);
+		const char *encoded = pa_base64_encode(
+			envelope.data(), envelope.size(), options);
+		r.write(*new String(encoded, String::L_TAINTED));
+	} catch(const pa_crypto::Error &error) {
+		crypto_fail(error);
+	}
+}
+
+static void _aes_decrypt(Request& r, MethodParams& params) {
+	if(params.count() < 2)
+		throw Exception(PARSER_RUNTIME, 0,
+			"aes-decrypt requires data and secret");
+
+	const String& encoded = params.as_string(0, PARAMETER_MUST_BE_STRING);
+	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
+	if(params.count() > 2)
+	if(HashStringValue *options = params.as_hash(2)) {
+		for(HashStringValue::Iterator i(*options); i; i.next()) {
+			String::Body key = i.key();
+			if(key == FORMAT_NAME) {
+				if(r.process(*i.value()).as_string() != "base64")
+					throw Exception(PARSER_RUNTIME, 0,
+						"only base64 format is supported");
+			} else
+				throw Exception(PARSER_RUNTIME, 0, CALLED_WITH_INVALID_OPTION);
+		}
+	}
+
+	String::Body token_body = encoded.cstr_to_string_body_untaint(
+		String::L_AS_IS, r.connection(false), &r.charsets);
+	Base64Options options;
+	options.strict = true;
+	char *decoded = 0;
+	size_t decoded_size = 0;
+	try {
+		decoded_size = pa_base64_decode(
+			token_body.cstr(), token_body.length(), decoded, options);
+	} catch(const Exception &) {
+		throw Exception(PARSER_RUNTIME, 0, "crypto: invalid base64");
+	}
+	if(!decoded || !decoded_size)
+		throw Exception(PARSER_RUNTIME, 0, "crypto: invalid base64");
+
+	std::string key = secret_utf8(secret, r);
+	pa_crypto::Opened opened;
+	try {
+		opened = pa_crypto::open(
+			std::string(decoded, decoded_size),
+			(const unsigned char *)key.data(), key.size());
+	} catch(const pa_crypto::Error &error) {
+		crypto_fail(error);
+	}
+
+	std::string plaintext = opened.plaintext;
+	if(opened.dtype != pa_crypto::DTYPE_BINARY) {
+		Charset& payload = opened.charset.empty()
+			? pa_UTF8_charset
+			: pa_charsets.get(String(opened.charset.c_str()));
+		plaintext = transcode_bytes(plaintext, payload, r.charsets.source());
+	}
+
+	if(opened.dtype == pa_crypto::DTYPE_STRING) {
+		if(memchr(plaintext.data(), 0, plaintext.size()))
+			throw Exception(PARSER_RUNTIME, 0,
+				"crypto: decoded string contains \\x00; decode to file");
+		r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),
+			String::L_TAINTED));
+	} else {
+		char *buffer = new(PointerFreeGC) char[plaintext.size() + 1];
+		if(!plaintext.empty())
+			memcpy(buffer, plaintext.data(), plaintext.size());
+		buffer[plaintext.size()] = 0;
+		VFile& file = *new VFile;
+		if(opened.dtype == pa_crypto::DTYPE_TEXT)
+			file.set(true, true, buffer, plaintext.size(), 0, 0, &r);
+		else
+			file.set_binary(true, buffer, plaintext.size(), 0, 0, &r);
+		r.write(file);
+	}
+}
 
 // constructor
 
 MCrypto::MCrypto(): Methoded("crypto") {
+	add_native_method("aes-encrypt", Method::CT_STATIC, _aes_encrypt, 2, 3);
+	add_native_method("aes-decrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
 }

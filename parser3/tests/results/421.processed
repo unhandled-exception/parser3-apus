@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 11575
+Content-Length: 11584
 
 1. nonexistent method exception check for all classes
 Class MAIN methoded ^MAIN:bad[] Exception type: parser.runtime,
@@ -38,7 +38,7 @@ Comment: cookie method not found
 Exception type: parser.runtime,
 Source: bad,
 Comment: cookie method not found
-Class crypto ^crypto:bad[] Exception type: parser.runtime,
+Class crypto methoded ^crypto:bad[] Exception type: parser.runtime,
 Source: bad,
 Comment: crypto method not found
 Exception type: parser.runtime,

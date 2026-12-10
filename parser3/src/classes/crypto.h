@@ -15,6 +15,23 @@
 class MCrypto: public Methoded {
 public:
 	MCrypto();
+
+public: // Methoded
+	/// only ^crypto:aes-* calls; no crypto::create or object instances
+	bool used_directly() { return false; }
+};
+
+// global variables
+
+extern Methoded* crypto_class;
+
+/// user-facing stateless class, like VMath: ^crypto:aes-encrypt[...]
+class VCrypto: public VStateless_class {
+public: // Value
+	override const char* type() const { return "crypto"; }
+
+public: // usage
+	VCrypto(): VStateless_class(crypto_class) {}
 };
 
 #endif

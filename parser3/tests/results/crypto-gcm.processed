@@ -1,0 +1,78 @@
+Content-Type: text/html
+Content-Length: 2327
+
+Known GCM envelopes (independent fixtures)
+GCM-128: hello P3C
+GCM-192: hello P3C
+GCM-256: hello P3C
+GCM-1251: size=[12] text=[Привет]
+Round trip
+String: hello P3C
+Two encryptions: different
+Empty: []
+Taint
+Escaped: &lt;b&gt;bold&lt;/b&gt;
+Charsets
+Windows-1251: Привет
+UTF-8 explicit: Привет
+Text file: size=[14] text=[hello textfile]
+Binary
+Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
+Errors: tampering and validation
+Header: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Magic: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: bad magic
+Version: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: unsupported version
+Algo: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: unknown algo
+KDF: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: unknown kdf
+Ciphertext: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Tag: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Truncated: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Extra bytes: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Wrong secret: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: authentication failed
+Base64: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: invalid base64
+Bits: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: crypto: keybits must be 128, 192 or 256
+Charset unknown: Exception type: parser.runtime,
+Source: X-UNKNOWN,
+Comment: unknown charset
+Binary charset: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: charset is not applicable to binary data
+Mode: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: only gcm mode is supported
+Option: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: called with invalid option
+Format: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: only base64 format is supported
+Constructor: Exception type: parser.runtime,
+Source: create,
+Comment: crypto constructor not found
+Method: Exception type: parser.runtime,
+Source: create,
+Comment: crypto method not found
