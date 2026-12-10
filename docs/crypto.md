@@ -70,6 +70,9 @@ AES — симметричный блочный шифр: он шифрует д
 
 ^apus-crypto:aes-genkey[]
 ^apus-crypto:aes-genkey(128|192|256)
+
+^apus-crypto:genpassword[]
+^apus-crypto:genpassword(8..256)
 ```
 
 - `data` — строка или файл. Строка и текстовый файл шифруются как текст,
@@ -102,6 +105,7 @@ AES — симметричный блочный шифр: он шифрует д
 | неверный `$.bits` у encrypt | `apus-crypto: keybits must be 128, 192 or 256` |
 | нечисловой `$.bits` | `number.format` / `invalid number` |
 | неверный `aes-genkey(bits)` | `bits must be 128, 192 or 256` |
+| неверная длина `genpassword` | `length must be 8..256` |
 | нет `data`/`secret` | `aes-encrypt requires data and secret` / `aes-decrypt requires data and secret` |
 | `data` не строка/файл | `apus-crypto: data must be string or file` |
 | NUL в String | `apus-crypto: string contains \x00...` / `apus-crypto: decoded string contains \x00` |
@@ -118,6 +122,16 @@ AES — симметричный блочный шифр: он шифрует д
 256 бит. Секрет можно вставлять в `.p`/`auto.p`: алфавит `[A-Za-z0-9_-]`, без
 пробелов и спецсимволов Parser.
 
+`genpassword` возвращает clean-пароль: по умолчанию 20 символов, допустимо
+8..256. Алфавит — `A-Z`, `a-z`, `0-9` и `!@#$%^*()-_=+[]{}:;,.?`; пробел,
+кавычки, backslash, `<`, `>` и `&` исключены. Гарантируется минимум один
+символ каждого класса — заглавная, строчная, цифра, спецсимвол; первый
+символ — всегда буква, чтобы пароль не выглядел как опция командной строки.
+Остальные позиции выбираются равномерно по всему алфавиту, затем пароль
+перемешивается; выбор — с отбраковкой, без modulo bias, источник —
+`random_secure()`. `genpassword` не заменяет `aes-genkey`: там base64url-секрет
+для AES, здесь человекочитаемый пароль.
+
 Результат `aes-decrypt` помечен как tainted: строка экранируется в HTML-выводе,
 а файл нельзя считать доверенным.
 
@@ -132,6 +146,9 @@ $plain
 
 $cbc[^apus-crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
 ^apus-crypto:aes-decrypt[$cbc;$secret]
+
+$password[^apus-crypto:genpassword[]]
+$long[^apus-crypto:genpassword(32)]
 ```
 
 Два вызова `aes-encrypt` для одного текста дают разные конверты, потому что
