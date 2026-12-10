@@ -49,16 +49,24 @@ Argon2 (`parser3/src/lib/argon2/`, T19) is v1.1 and is not part of the v1 patch.
 
 `upstream-proposal` must start from the `parser3-base` tag and contain only
 crypto commits. This check must fail if any path outside `parser3/` is present,
-or if `parser3/docs/crypto.md` was moved in prematurely:
+or if `parser3/docs/crypto.md` was moved in before it is ready:
 
 ```sh
 changes=$(git diff --name-only parser3-base..upstream-proposal)
 bad=$(printf '%s\n' "$changes" | grep -Ev '^parser3/|^$' || true)
-if [ -n "$bad" ] || printf '%s\n' "$changes" | grep -qx 'parser3/docs/crypto.md'; then
+blocked_doc=0
+if [ "${ALLOW_CRYPTO_DOC:-0}" != 1 ] \
+	&& printf '%s\n' "$changes" | grep -qx 'parser3/docs/crypto.md'; then
+	blocked_doc=1
+fi
+if [ -n "$bad" ] || [ "$blocked_doc" = 1 ]; then
 	echo "ERROR: patch contains paths outside parser3/ or premature parser3/docs/crypto.md" >&2
 	exit 1
 fi
 ```
+
+Set `ALLOW_CRYPTO_DOC=1` only when `docs/crypto.md` is ready to be proposed
+upstream and has been moved into `parser3/docs/`.
 
 ## Export
 
