@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build and test linux/amd64
-        run: PLATFORM=linux/amd64 ./docker/build.sh
+        run: PLATFORM=linux/amd64 LINT_APUS=1 ./docker/build.sh
 
   # Full Parser3 Windows build still uses legacy VS2008 .vcproj files and
   # external win32 dependencies not kept in this repo. These jobs validate the

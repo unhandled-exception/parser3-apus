@@ -77,6 +77,15 @@ fi
 echo "--- size gate ---"
 ../docker/check-size.sh "$BIN"
 
+if [ "${LINT_APUS:-}" = 1 ]; then
+	echo "--- adapter clang-tidy ---"
+	cd /work/parser3/src/classes
+	rm -f apus_crypto.lo apus_crypto.o .libs/apus_crypto.o
+	bear --append --output compile_commands.json -- make apus_crypto.lo
+	clang-tidy -p . apus_crypto.C
+	cd /work/parser3
+fi
+
 echo "--- tests ---"
 cd tests
 # -k keeps going if one test crashes (e.g. setrlimit under emulation).
