@@ -1,8 +1,8 @@
 /** @file
 	Parser: @b apus-crypto parser class.
 
-	Copyright (c) 2001-2026 Art. Lebedev Studio (https://www.artlebedev.com)
-	Authors: Oleg Volchkov <oleg@volchkov.net>, Konstantin Morshnev <moko@design.ru>
+	Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)
+	Authors: Oleg Volchkov <oleg@volchkov.net>
 */
 
 #ifndef PA_APUS_CRYPTO_CLASS_H

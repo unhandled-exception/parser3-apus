@@ -61,8 +61,10 @@ set +f
 INSTALL="$TMP/home/parser3install/bin"
 [ -x "$INSTALL/parser3" ] || { echo "parser3 was not installed in $INSTALL" >&2; exit 1; }
 
-rm -rf "$ROOT/bin"
 mkdir -p "$ROOT/bin"
+# Keep user's manual probes in ./bin; replace only the build outputs.
+rm -f "$ROOT/bin/parser3" "$ROOT/bin/auto.p" "$ROOT/bin/auto.p.dist"
+rm -rf "$ROOT/bin/charsets"
 cp -R "$INSTALL/." "$ROOT/bin/"
 if [ -f "$ROOT/bin/auto.p" ]; then
 	mv "$ROOT/bin/auto.p" "$ROOT/bin/auto.p.dist"
