@@ -44,8 +44,11 @@ AES — симметричный блочный шифр: он шифрует д
   не является AES-ключом.
 - Режим записан в конверте, поэтому `aes-decrypt` определяет его сам;
   `$.mode` есть только у `aes-encrypt`.
-- Неверный secret, подмена заголовка/ciphertext/tag и ошибка padding
-  дают обезличенное `crypto: authentication failed`.
+- Неверный secret, структурно валидная подмена заголовка (например IV),
+  подмена ciphertext/tag и ошибка padding дают обезличенное
+  `crypto: authentication failed`. Подмена служебных байтов (`magic`,
+  `version`, `algo`, `kdf`, `keybits`, `dtype`, длины) распознаётся до
+  аутентификации и даёт конкретную структурную ошибку.
 
 Не реализованы режимы ECB, CTR, CFB, OFB, XTS и асимметричные алгоритмы.
 Для новых данных рекомендуется GCM; CBC поддержан для случаев, где нужен
@@ -155,10 +158,13 @@ $token[^crypto:aes-encrypt[hello P3C;$secret]]
 ^try-catch{^crypto::create[]}
 ```
 
-Неверный secret, подмена заголовка, ciphertext или tag дают обезличенное
-`crypto: authentication failed`. Структурные ошибки (`bad magic`,
-`unsupported version`, `unknown algo`, `unknown kdf`, `keybits`, `charset`,
-`dtype`, длины) сообщаются конкретно.
+Неверный secret, подмена ciphertext/tag или структурно валидная подмена
+заголовка дают обезличенное `crypto: authentication failed`. Структурные
+ошибки (`bad magic`, `unsupported version`, `unknown algo`, `unknown kdf`,
+`keybits`, `charset`, `dtype`, длины) сообщаются конкретно.
+
+Для запуска примеров в CLI используйте `parser3 -f auto.p script.p`; если
+пример использует `windows-1251`, charset должен быть подключён в `$CHARSETS`.
 
 ## Формат P3C
 
@@ -181,7 +187,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 | `charset` | `charsetlen` | `[A-Z0-9-]`, canonical | Кодировка открытого текста внутри конверта. Явный `UTF-8` канонизируется в `charsetlen=0`; для binary непустой charset запрещён. |
 | `ivlen` | 1 | `12` GCM, `16` CBC | Длина IV/nonce. Должна соответствовать `algo`. |
 | `iv` | `ivlen` | случайные байты | Генерируется `random_secure()`; используется как nonce GCM или IV CBC и как salt для HKDF. |
-| `taglen` | 1 | `16` GCM, `32` CBC | Длина тега аутентификации. |
+| `taglen` | 1 | `16` GCM, `32` CBC | Длина тега аутентификации; должна соответствовать `algo` (`16` для GCM, `32` для CBC), иначе `invalid tag length`. |
 | `tag` | `taglen` | байты | GCM: AES-GCM tag. CBC: HMAC-SHA256 по `header \| ciphertext`. |
 | `body` | остаток | байты | Шифртекст. GCM: произвольная длина, включая 0. CBC: PKCS#7-padded ciphertext, длина кратна 16 и не равна 0. |
 
@@ -194,8 +200,9 @@ CBC. Общая длина конверта: `header + taglen + body`.
   до расшифровки и снятия padding.
 - Наружу конверт отдаётся в base64: стандартный алфавит, padding, без wrap;
   при декодировании допускается whitespace, но не посторонние символы.
-- Структурные ошибки полей сообщаются конкретно; подмена `header`/`body`/`tag`
-  или неверный secret дают обезличенное `crypto: authentication failed`.
+- Структурные ошибки полей сообщаются конкретно; подмена `body`/`tag`,
+  структурно валидная подмена `header` или неверный secret дают обезличенное
+  `crypto: authentication failed`.
 
 Примеры длин без charset (`charsetlen = 0`): GCM-256 String — заголовок 24,
 tag 16; CBC-256 String — заголовок 28, tag 32, body 16 даже для пустого

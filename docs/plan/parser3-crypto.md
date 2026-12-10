@@ -266,8 +266,8 @@ P3C и JWT не дублируют друг друга:
 - Асимметричные алгоритмы (RS256/ES256/EdDSA, RSA-OAEP/ECDH-ES) — только при внешней совместимости, отдельный бэкенд и бюджет размера.
 - Класс: отдельный `jwt`, не смешивать с `crypto`.
 - Класс `jwt` делит обязанности:
-  - `^jwt:verify[token;key; $.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
-  - `^jwt:validate[payload; $.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
+  - `^jwt:verify[token;key;$.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
+  - `^jwt:validate[payload;$.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
   - `iss`/`aud`/`leeway` задаёт приложение; `base64url` и JSON header/payload — внутри класса.
 
 ## Закрытые решения
