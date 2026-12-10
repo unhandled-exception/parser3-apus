@@ -21,5 +21,6 @@ Errors
 $d[^date::create(1970;5;9)]
 Bits 100: ^try-catch{^crypto:aes-genkey[100]}
 Bits 128.9: ^try-catch{^crypto:aes-genkey(128.9)}
+Bits 128+tiny: ^try-catch{^crypto:aes-genkey(128.0000000000001)}
 Bits 512: ^try-catch{^crypto:aes-genkey[512]}
 Date bits: ^try-catch{^crypto:aes-genkey[$d]}
