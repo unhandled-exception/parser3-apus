@@ -90,6 +90,7 @@ type fixture struct {
 	IV            string `json:"iv"`
 	PlaintextB64  string `json:"plaintext_b64"`
 	Token         string `json:"token"`
+	Error         bool   `json:"error,omitempty"`
 }
 
 func canonicalCharset(name string) (string, error) {
@@ -125,9 +126,22 @@ func transcode(data []byte, source, dest string) ([]byte, error) {
 	if dest == "UTF-8" {
 		return utf8Data, nil
 	}
-	out, _, err := transform.Bytes(charsets[dest].NewEncoder(), utf8Data)
-	if err != nil {
-		return nil, err
+	return encodeUTF8To(utf8Data, dest)
+}
+
+func encodeUTF8To(data []byte, dest string) ([]byte, error) {
+	enc, ok := charsets[dest]
+	if !ok {
+		return nil, fmt.Errorf("unknown charset: %s", dest)
+	}
+	var out []byte
+	for _, r := range string(data) {
+		piece, _, err := transform.Bytes(enc.NewEncoder(), []byte(string(r)))
+		if err != nil {
+			out = append(out, '?')
+			continue
+		}
+		out = append(out, piece...)
 	}
 	return out, nil
 }
@@ -140,8 +154,7 @@ func fromUTF8String(value, charset string) ([]byte, error) {
 	if charset == "UTF-8" {
 		return []byte(value), nil
 	}
-	out, _, err := transform.Bytes(charsets[charset].NewEncoder(), []byte(value))
-	return out, err
+	return encodeUTF8To([]byte(value), charset)
 }
 
 func keyInfo(algo, bits int, purpose string) string {
@@ -620,6 +633,56 @@ func runFixtures(args []string) {
 	}
 	add("gcm-256-text-1251", "gcm", 256, "WINDOWS-1251", "text", "101112131415161718191a1b", "Привет")
 	add("cbc-256-binary", "cbc", 256, "UTF-8", "binary", "202122232425262728292a2b2c2d2e2f", "\x00\x01\x02\xff")
+
+	addNegative := func(name, token, mode string, bits int) {
+		cases = append(cases, fixture{
+			Name: name, Mode: mode, Bits: bits, Charset: "UTF-8",
+			SourceCharset: "UTF-8", DTYPE: "string", Secret: secret,
+			Token: token, Error: true,
+		})
+	}
+	baseToken := ""
+	for _, item := range cases {
+		if item.Name == "gcm-256-string" {
+			baseToken = item.Token
+			break
+		}
+	}
+	baseRaw, _ := base64.StdEncoding.DecodeString(baseToken)
+	mutate := func(name string, offset int, value byte) {
+		raw := append([]byte{}, baseRaw...)
+		raw[offset] = value
+		addNegative(name, base64.StdEncoding.EncodeToString(raw), "gcm", 256)
+	}
+	mutate("neg-bad-magic", 0, 'X')
+	mutate("neg-bad-version", 3, 2)
+	mutate("neg-bad-algo", 4, 3)
+	mutate("neg-bad-kdf", 5, 2)
+	mutate("neg-bad-keybits", 6, 0)
+	mutate("neg-bad-dtype", 8, 9)
+	mutate("neg-bad-charsetlen", 9, 1)
+	mutate("neg-bad-ivlen", 10, 13)
+	mutate("neg-bad-taglen", 23, 15)
+
+	tamperedTag := append([]byte{}, baseRaw...)
+	tamperedTag[24] ^= 1
+	addNegative("neg-tampered-tag", base64.StdEncoding.EncodeToString(tamperedTag), "gcm", 256)
+
+	cbcToken := ""
+	for _, item := range cases {
+		if item.Name == "cbc-256-string" {
+			cbcToken = item.Token
+			break
+		}
+	}
+	cbcRaw, _ := base64.StdEncoding.DecodeString(cbcToken)
+	cbcRaw[len(cbcRaw)-1] ^= 1
+	addNegative("neg-tampered-cbc", base64.StdEncoding.EncodeToString(cbcRaw), "cbc", 256)
+
+	addNegative("neg-truncated", base64.StdEncoding.EncodeToString(baseRaw[:len(baseRaw)-1]), "gcm", 256)
+	addNegative("neg-extra-byte", base64.StdEncoding.EncodeToString(append(append([]byte{}, baseRaw...), 0)), "gcm", 256)
+	addNegative("neg-invalid-base64", "!!!", "gcm", 256)
+
 	out, err := json.MarshalIndent(cases, "", "  ")
 	if err != nil {
 		fail(err.Error())

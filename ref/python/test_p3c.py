@@ -111,6 +111,26 @@ class P3CTest(unittest.TestCase):
         with self.assertRaises(p3c.P3CError):
             self._encrypt(b"x", charset="WINDOWS-1251", dtype="binary")
 
+    def test_unmappable_charset_replaced(self):
+        plaintext = "a🙂".encode("utf-8")
+        token = self._encrypt(
+            plaintext,
+            charset="WINDOWS-1251",
+            source_charset="UTF-8",
+            dtype="text",
+        )
+        decoded, _ = p3c.decrypt(token, self.secret, source_charset="UTF-8")
+        self.assertEqual(decoded, "a?".encode("utf-8"))
+
+    def test_committed_fixtures_match(self):
+        import json
+        import os
+
+        path = os.path.join(os.path.dirname(__file__), "..", "fixtures", "vectors.json")
+        with open(path, encoding="utf-8") as handle:
+            committed = json.load(handle)
+        self.assertEqual(committed, p3c._fixtures())
+
     def test_base64_whitespace(self):
         token = self._encrypt()
         spaced = "\n ".join(token[i : i + 10] for i in range(0, len(token), 10))

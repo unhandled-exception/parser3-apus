@@ -94,5 +94,159 @@
     "iv": "202122232425262728292a2b2c2d2e2f",
     "plaintext_b64": "AAEC/w==",
     "token": "UDNDAQIBAQADABAgISIjJCUmJygpKissLS4vIJdOD6QmMdqxfk6ZdcTxy0ooql0RyXWUYvmwbvLs/0+BCUveC7YblG84BXp023X0+w=="
+  },
+  {
+    "name": "neg-bad-magic",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "WDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-bad-version",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAgEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-bad-algo",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQMBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-bad-kdf",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQECAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-bad-keybits",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAAABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-bad-dtype",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAQAJAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-bad-charsetlen",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAQABAQwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-bad-ivlen",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAQABAA0AAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-bad-taglen",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsPJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-tampered-tag",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJjY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "error": true
+  },
+  {
+    "name": "neg-tampered-cbc",
+    "mode": "cbc",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L/CVF2V2zT1NuIlD7A==",
+    "error": true
+  },
+  {
+    "name": "neg-truncated",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY",
+    "error": true
+  },
+  {
+    "name": "neg-extra-byte",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9wA=",
+    "error": true
+  },
+  {
+    "name": "neg-invalid-base64",
+    "mode": "gcm",
+    "bits": 256,
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "!!!",
+    "error": true
   }
 ]

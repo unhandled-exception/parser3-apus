@@ -89,7 +89,7 @@
 - `ref/python/` — `argparse` + `cryptography`, pinned `requirements.txt`, venv внутри Docker.
 - `ref/go/` — Go 1.27.5, `flag`, `go.mod`/`go.sum`, `go mod vendor`.
 - Только `aes-encrypt`/`aes-decrypt`; Argon2 и `genpassword` — позже (T19/T20).
-- Детерминированные фикстуры через `--iv`; T21 проверяет Python↔Go, interop с Parser — в T17, после появления `^crypto`.
+- Детерминированные фикстуры через `--iv`; positives и negatives (header/tag/длины/base64). T21 проверяет Python↔Go, interop с Parser — в T17, после появления `^crypto`.
 - Языковые unit-тесты: Go `go test ./...`, Python `python -m unittest`; отдельный CI job `reference`.
 - `docker/ref.Dockerfile` (multi-stage Go 1.27.5 + Python 3.15 slim) и `docker/run-ref.sh`; основной образ Parser не меняется.
 - Если спецификация неоднозначна — правим `docs/plan`/`ref/SPEC.md` до T2, а не подгоняем реализации.

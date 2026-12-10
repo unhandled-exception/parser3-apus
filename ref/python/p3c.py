@@ -375,6 +375,52 @@ def _fixtures() -> list[dict]:
             dtype=case["dtype"],
             iv=bytes.fromhex(case["iv"]),
         )
+
+    base = next(c["token"] for c in cases if c["name"] == "gcm-256-string")
+    base_cbc = next(c["token"] for c in cases if c["name"] == "cbc-256-string")
+
+    def negative(name: str, token: str, mode: str = "gcm", bits: int = 256) -> None:
+        cases.append(
+            {
+                "name": name,
+                "mode": mode,
+                "bits": bits,
+                "charset": "UTF-8",
+                "source_charset": "UTF-8",
+                "dtype": "string",
+                "secret": secret.decode("ascii"),
+                "token": token,
+                "error": True,
+            }
+        )
+
+    mutations = [
+        ("neg-bad-magic", 0, ord("X")),
+        ("neg-bad-version", 3, 2),
+        ("neg-bad-algo", 4, 3),
+        ("neg-bad-kdf", 5, 2),
+        ("neg-bad-keybits", 6, 0),
+        ("neg-bad-dtype", 8, 9),
+        ("neg-bad-charsetlen", 9, 1),
+        ("neg-bad-ivlen", 10, 13),
+        ("neg-bad-taglen", 23, 15),
+    ]
+    for name, offset, value in mutations:
+        raw = bytearray(base64.b64decode(base))
+        raw[offset] = value
+        negative(name, base64.b64encode(bytes(raw)).decode("ascii"))
+
+    raw = bytearray(base64.b64decode(base))
+    raw[24] ^= 1  # first tag byte
+    negative("neg-tampered-tag", base64.b64encode(bytes(raw)).decode("ascii"))
+
+    raw = bytearray(base64.b64decode(base_cbc))
+    raw[-1] ^= 1
+    negative("neg-tampered-cbc", base64.b64encode(bytes(raw)).decode("ascii"), "cbc")
+
+    negative("neg-truncated", base64.b64encode(base64.b64decode(base)[:-1]).decode("ascii"))
+    negative("neg-extra-byte", base64.b64encode(base64.b64decode(base) + b"\x00").decode("ascii"))
+    negative("neg-invalid-base64", "!!!")
     return cases
 
 

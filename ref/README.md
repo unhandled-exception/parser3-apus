@@ -46,7 +46,8 @@ The image pins Go 1.27.5 and Python 3.15, builds both implementations and runs:
 
 - token equality Python vs Go for fixed IVs;
 - cross-decrypt Python→Go and Go→Python;
-- tampered token and invalid base64 rejection.
+- JSON negative fixtures: magic/version/algo/kdf/keybits/dtype/charsetlen/ivlen/taglen, truncation, extra bytes, tampered tag/CBC, invalid base64;
+- Go `go test` and Python `unittest`.
 
 Local mirrors can be set with `GO_IMAGE` / `PYTHON_IMAGE` build args.
 

@@ -49,7 +49,8 @@ Reject when any of these holds:
   `charsetlen != 0`;
 - `ivlen` != 12 (GCM) / 16 (CBC);
 - `taglen` != 16 (GCM) / 32 (CBC);
-- trailing bytes after `body` are not possible by definition (body is rest);
+- extra bytes after the declared body are treated as part of the body and fail
+  authentication;
 - authentication failure (GCM tag or CBC HMAC);
 - invalid base64.
 
@@ -121,4 +122,5 @@ JSON fixtures contain:
 }
 ```
 
-Negative fixtures add `"error": true` and no token.
+Negative fixtures add `"error": true` and carry the broken token in `token`;
+`plaintext_b64` is absent.

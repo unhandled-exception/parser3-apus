@@ -155,6 +155,18 @@ func TestBinaryRejectsCharset(t *testing.T) {
 	}
 }
 
+func TestUnmappableCharsetReplaced(t *testing.T) {
+	opts := options{mode: "gcm", bits: 256, charset: "WINDOWS-1251", sourceCharset: "UTF-8", dtype: "text", iv: fixedIV("gcm")}
+	token := mustEncrypt(t, []byte("a🙂"), opts)
+	plain, _, err := decrypt(token, []byte("test-secret"), "UTF-8")
+	if err != nil {
+		t.Fatalf("decrypt: %v", err)
+	}
+	if string(plain) != "a?" {
+		t.Fatalf("expected a?, got %q", plain)
+	}
+}
+
 func TestBase64Whitespace(t *testing.T) {
 	opts := options{mode: "gcm", bits: 256, charset: "UTF-8", sourceCharset: "UTF-8", dtype: "string", iv: fixedIV("gcm")}
 	token := mustEncrypt(t, []byte("hello"), opts)
