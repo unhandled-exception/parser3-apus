@@ -1,6 +1,6 @@
 ROOT := ..
 PARSER := $(ROOT)/parser3
-BUILD := build
+BUILD ?= build
 
 CC ?= cc
 CXX ?= c++
@@ -8,6 +8,7 @@ CXX ?= c++
 CIFRA_DIR := $(PARSER)/src/lib/cifra
 CRYPTO_DIR := $(PARSER)/src/lib/pa_apus_crypto
 
+# -Werror applies to our C++ sources only; vendored cifra keeps its own C flags.
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra -I$(CIFRA_DIR)
 CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -I$(CIFRA_DIR) -I$(CRYPTO_DIR)
 
@@ -29,8 +30,10 @@ test: test_apus_crypto test_vectors
 # unit tests; the full Parser3 build is not involved.
 SANITIZE_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
 
-check-sanitize: clean
-	$(MAKE) test CFLAGS="$(CFLAGS)" CXXFLAGS="$(CXXFLAGS) $(SANITIZE_FLAGS)"
+check-sanitize:
+	$(MAKE) clean
+	$(MAKE) test BUILD=build-sanitize \
+		CXXFLAGS="$(CXXFLAGS) $(SANITIZE_FLAGS)"
 
 test_apus_crypto: $(CIFRA_OBJ) $(CORE_OBJ) $(TEST_OBJ)
 	$(CXX) $(CXXFLAGS) -o $@ $^
@@ -54,4 +57,4 @@ $(BUILD)/test_vectors.o: test_vectors.C vectors.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ test_vectors.C
 
 clean:
-	rm -rf $(BUILD) test_apus_crypto test_vectors
+	rm -rf $(BUILD) build-sanitize test_apus_crypto test_vectors
