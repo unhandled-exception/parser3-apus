@@ -279,7 +279,7 @@ static void test_nist_cbc() {
 	for(size_t i = 0; i < sizeof(vectors) / sizeof(vectors[0]); i++) {
 		const CbcVector &vector = vectors[i];
 		unsigned char key[32];
-		for(int j = 0; j < vector.bits / 8; j++) {
+		for(size_t j = 0; j < (size_t)(vector.bits / 8); j++) {
 			unsigned int byte = 0;
 			if(sscanf(vector.key + 2 * j, "%2x", &byte) != 1) {
 				check(false, "NIST CBC key parse");
