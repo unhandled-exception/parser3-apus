@@ -84,6 +84,18 @@
     "token": "UDNDAQEBAQACDFdJTkRPV1MtMTI1MQwQERITFBUWFxgZGhsQBoZ1gWzz8EPFsr4e6k4b+6qhvOgp7A=="
   },
   {
+    "name": "cbc-256-text-1251",
+    "mode": "cbc",
+    "bits": 256,
+    "charset": "WINDOWS-1251",
+    "source_charset": "UTF-8",
+    "dtype": "text",
+    "secret": "test-secret",
+    "iv": "101112131415161718191a1b1c1d1e1f",
+    "plaintext_b64": "0J/RgNC40LLQtdGC",
+    "token": "UDNDAQIBAQACDFdJTkRPV1MtMTI1MRAQERITFBUWFxgZGhscHR4fIDRvW2OIW/A6j2HPmEB8trROV0WAh5KCqLPqvpmDXJI776Xjh3jO6Ysg2/etVvF6GQ=="
+  },
+  {
     "name": "cbc-256-binary",
     "mode": "cbc",
     "bits": 256,

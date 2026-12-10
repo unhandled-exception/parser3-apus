@@ -627,6 +627,7 @@ func runFixtures(args []string) {
 		}
 	}
 	add("gcm-256-text-1251", "gcm", 256, "WINDOWS-1251", "text", "101112131415161718191a1b", "Привет")
+	add("cbc-256-text-1251", "cbc", 256, "WINDOWS-1251", "text", "101112131415161718191a1b1c1d1e1f", "Привет")
 	add("cbc-256-binary", "cbc", 256, "UTF-8", "binary", "202122232425262728292a2b2c2d2e2f", "\x00\x01\x02\xff")
 
 	addNegative := func(name, token string) {

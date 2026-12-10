@@ -375,6 +375,11 @@ static void test_cbc_etm() {
 	expect_error(forged, secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "CBC bad padding after valid HMAC");
 
+	forged = cbc_rebuild_tag(token, std::string(15, 'x'), secret,
+		sizeof(secret) - 1);
+	expect_error(forged, secret, sizeof(secret) - 1,
+		Error::AUTH_FAILED, "CBC body not block aligned");
+
 	Input text = input(ALGO_CBC, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_TEXT);
 	std::string text_token = seal(text, (const unsigned char *)"hello", 5,
 		secret, sizeof(secret) - 1);
