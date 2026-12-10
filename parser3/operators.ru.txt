@@ -873,41 +873,6 @@ curl
     ^curl:version[]
         версия используемой библиотеки cURL
 
-apus-crypto
-    статический класс Apus для AES-GCM/CBC и P3C-конвертов; нельзя инстанцировать
-    ^apus-crypto:aes-encrypt[data;secret[;опции]]
-        шифрует строку, текстовый или бинарный файл, возвращает tainted base64
-        secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256
-        $.mode[gcm|cbc] по умолчанию gcm
-        $.bits(128|192|256) размер ключа AES, по умолчанию 256
-        $.format[base64] значение по умолчанию и единственный формат
-        $.charset[charset] кодировка плейнтекста, по умолчанию UTF-8; для binary запрещена
-        ключ AES выводится из secret через HKDF-SHA256; IV/nonce случайный и хранится в конверте
-        String с \x00 отклоняется; такие данные шифруйте как бинарный файл
-    ^apus-crypto:aes-decrypt[data;secret[;опции]]
-        расшифровывает base64 P3C-конверт, возвращает tainted String, текстовый или бинарный файл
-        $.format[base64] значение по умолчанию и единственный формат
-        режим, размер ключа, IV, tag и charset читаются из конверта
-        whitespace вокруг и внутри base64 допускается; остальные символы — нет
-        String с \x00 отклоняется; используйте бинарный конверт
-    ^apus-crypto:aes-genkey[[bits]]
-        возвращает clean base64url-секрет: 22 символа для 128, 32 для 192, 43 для 256
-        bits по умолчанию 256
-    P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
-         dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
-        header — magic..taglen; GCM использует его как AAD, CBC HMAC покрывает header|ciphertext
-        GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
-        base64 — стандартный алфавит, padding, без переносов строк
-        неверный secret или подмена -> apus-crypto: authentication failed;
-        битый base64 -> apus-crypto: invalid base64;
-        структурные ошибки (magic/version/algo/kdf/keybits/dtype/длины) — конкретные
-    примеры (исполняемые: tests/apus-001-crypto-gcm.html ... apus-004-crypto-charset-1251.html):
-        $secret[^apus-crypto:aes-genkey[128]]
-        $token[^apus-crypto:aes-encrypt[hello P3C;$secret;$.bits[128]]]
-        ^apus-crypto:aes-decrypt[$token;$secret]
-        $cbc[^apus-crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
-        $utf[^apus-crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
-
 env
     $env:переменная
     $env:fields хеш с переменными окружения
