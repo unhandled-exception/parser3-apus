@@ -11,3 +11,9 @@ initialized positionally in the same field order.
 
 Same reason: MSVC C mode does not support designated initializers.
 
+## handy.h: MIN/MAX/ER без typeof
+
+MSVC C mode does not support `typeof` or statement expressions. Under
+`_MSC_VER` the macros use plain conditional expressions; they are called only
+with side-effect-free arguments in cifra.
+
