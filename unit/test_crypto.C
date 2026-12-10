@@ -159,6 +159,13 @@ static void test_header_and_charset() {
 	check(opened.charset == "WINDOWS-1251", "text charset");
 	check(opened.dtype == DTYPE_TEXT, "text dtype");
 
+	Input utf8 = input(ALGO_GCM, 256, iv, sizeof(iv), "UTF-8", DTYPE_STRING);
+	token = seal(utf8, (const unsigned char *)"hello", 5,
+		secret, sizeof(secret) - 1);
+	check((unsigned char)token[9] == 0, "UTF-8 canonical charsetlen");
+	opened = open(token, secret, sizeof(secret) - 1);
+	check(opened.charset.empty(), "UTF-8 canonical charset");
+
 	Input binary = input(ALGO_GCM, 256, iv, sizeof(iv), "", DTYPE_BINARY);
 	token = seal(binary, (const unsigned char *)"\x00\x01\xff", 3,
 		secret, sizeof(secret) - 1);

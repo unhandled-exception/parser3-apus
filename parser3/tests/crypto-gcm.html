@@ -27,6 +27,8 @@ $w[^crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
 Windows-1251: ^crypto:aes-decrypt[$w;$secret]
 $u[^crypto:aes-encrypt[Привет;$secret;$.charset[UTF-8]]]
 UTF-8 explicit: ^crypto:aes-decrypt[$u;$secret]
+$unmappable[^crypto:aes-encrypt[😀;$secret;$.charset[windows-1251]]]
+Unmappable: ^crypto:aes-decrypt[$unmappable;$secret]
 $tf[^file::create[hello textfile;$.mode[text]]]
 $tw[^crypto:aes-encrypt[$tf;$secret;$.charset[windows-1251]]]
 $td[^crypto:aes-decrypt[$tw;$secret]]
@@ -43,7 +45,12 @@ Header: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQADAAwAAQIDBAUGBwgJCgsQJzY0NiSHI
 Magic: ^try-catch{^crypto:aes-decrypt[UTNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
 Version: ^try-catch{^crypto:aes-decrypt[UDNDAgEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
 Algo: ^try-catch{^crypto:aes-decrypt[UDNDAQMBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Dtype: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQAEAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
 KDF: ^try-catch{^crypto:aes-decrypt[UDNDAQECAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Charset length: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQAB/wwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Charset name: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAWEMAAECAwQFBgcICQoLECc2NDYkhyPosRH28CHWa+0iL0oeXGL3WPc=;$secret]}
+IV length: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAAAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Tag length: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsAJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
 Ciphertext: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHIuixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
 Tag: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SMvSh5cYvdY9w==;$secret]}
 Truncated: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvc=;$secret]}

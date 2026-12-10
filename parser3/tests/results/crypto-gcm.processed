@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2581
+Content-Length: 3108
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -16,6 +16,7 @@ Escaped: &lt;b&gt;bold&lt;/b&gt;
 Charsets
 Windows-1251: Привет
 UTF-8 explicit: Привет
+Unmappable: %F0%9F%98%80
 Text file: size=[14] text=[hello textfile]
 Binary
 Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
@@ -32,9 +33,24 @@ Comment: crypto: unsupported version
 Algo: Exception type: parser.runtime,
 Source: aes-decrypt,
 Comment: crypto: unknown algo
+Dtype: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: unknown dtype
 KDF: Exception type: parser.runtime,
 Source: aes-decrypt,
 Comment: crypto: unknown kdf
+Charset length: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: charset name is too long
+Charset name: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: invalid charset
+IV length: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: invalid iv length
+Tag length: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: crypto: invalid tag length
 Ciphertext: Exception type: parser.runtime,
 Source: aes-decrypt,
 Comment: crypto: authentication failed

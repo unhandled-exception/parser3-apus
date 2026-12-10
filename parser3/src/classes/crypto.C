@@ -41,7 +41,7 @@ static std::string get_data(Value& value, Request& r) {
 	}
 	VFile *file = value.as_vfile();
 	if(!file)
-		throw Exception(PARSER_RUNTIME, 0, "data must be string or file");
+		throw Exception(PARSER_RUNTIME, 0, "crypto: data must be string or file");
 	return std::string(file->value_ptr(), file->value_size());
 }
 
@@ -50,7 +50,7 @@ static int get_dtype(Value& value) {
 		return pa_crypto::DTYPE_STRING;
 	VFile *file = value.as_vfile();
 	if(!file)
-		throw Exception(PARSER_RUNTIME, 0, "data must be string or file");
+		throw Exception(PARSER_RUNTIME, 0, "crypto: data must be string or file");
 	return file->is_text_mode() ? pa_crypto::DTYPE_TEXT : pa_crypto::DTYPE_BINARY;
 }
 
@@ -131,7 +131,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	if(dtype == pa_crypto::DTYPE_STRING &&
 			memchr(plaintext.data(), 0, plaintext.size()))
 		throw Exception(PARSER_RUNTIME, 0,
-			"crypto: string contains \\x00; encrypt as binary file");
+			"crypto: string contains \\x00; save to a binary file first");
 
 	unsigned char iv[12];
 	random_secure(iv, sizeof(iv));
