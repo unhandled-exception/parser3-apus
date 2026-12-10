@@ -190,6 +190,7 @@ static const unsigned BYTE_VALUES = 256;
 /** Buffered view of a random byte source: one callback call per 64 bytes. */
 class RandomStream {
 public:
+	// cppcheck-suppress uninitMemberVar -- buffer is filled before the first read
 	RandomStream(RandomBytes afill, void *acontext)
 		: fill(afill), context(acontext), pos(RANDOM_STREAM_SIZE) {}
 

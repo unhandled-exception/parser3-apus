@@ -1,0 +1,24 @@
+---
+# Static analysis for Apus C++ only. Upstream parser3 code and vendored cifra
+# are out of scope; tools/lint-apus.sh passes an explicit file list.
+#
+# Parser3 is C++03 and intentionally uses brace-less single statements, so the
+# readability checks that enforce a different brace/style model are disabled.
+# readability-magic-numbers is disabled too: the core is byte-oriented (shifts,
+# masks, byte counts) and naming every constant would hurt more than help.
+# bugprone-narrowing-conversions flags intentional crypto-side casts; it is
+# tracked separately rather than silenced inline.
+# Real defects (bugprone/performance) are fatal; style findings are reports.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  performance-*,
+  readability-redundant-*,
+  readability-inconsistent-declaration-parameter-name,
+  readability-container-size-empty,
+WarningsAsErrors: 'bugprone-*,performance-*'
+HeaderFilterRegex: '(parser3/src/(classes/apus_crypto|lib/pa_apus_crypto)|unit)'
+FormatStyle: none
+...

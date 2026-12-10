@@ -138,8 +138,10 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 - Golden-тесты Parser3 — в `parser3/tests`; известные падения окружения
   перечислены в `docker/known-failures-*.txt`.
-- C++ unit-тесты (`unit/`) собираются с фикстурами T21; Python/Go reference
-  implementations проверяются отдельным CI job `reference`.
+- C++ unit-тесты (`unit/`) собираются с фикстурами T21; локально —
+  `make -C unit test` и `make -C unit check-sanitize` (ASan+UBSan);
+  Python/Go reference implementations проверяются отдельным CI job
+  `reference`.
 - Crypto golden: `parser3/tests/apus-NNN-crypto-*.html`.
 - Контроль размера: дельта к `docker/baseline-<arch>.txt` ≤100 KB.
 
@@ -153,7 +155,8 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 ## CI
 
-GitHub Actions: `linux/amd64` Docker, `reference`, и Windows `windows-msvc` /
+GitHub Actions: `linux/amd64` Docker, `reference`, `lint` (cppcheck,
+clang-tidy и ASan/UBSan для Apus-кода) и Windows `windows-msvc` /
 `windows-msys2` для crypto unit-тестов. Полная сборка Parser3 под Windows
 (legacy `.vcproj` и win32-зависимости) — отдельный тикет T28.
 Локально основной цикл — `linux/arm64` в Docker.

@@ -1,0 +1,43 @@
+#!/bin/sh
+# Static analysis for Apus C++ only.
+#
+# Upstream parser3 sources and the vendored cifra library are deliberately
+# out of scope: the explicit file lists below are the whole contract. Add an
+# upstream file here only with an explicit decision to own its lint status.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+CPPCHECK=${CPPCHECK:-cppcheck}
+CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
+
+CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto"
+
+CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
+parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
+unit/test_apus_crypto.C
+unit/test_vectors.C"
+
+# clang-tidy needs a full compile command; the Parser class adapter needs the
+# generated Parser3 headers, so it is covered by cppcheck for now.
+TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
+unit/test_apus_crypto.C
+unit/test_vectors.C"
+
+echo "--- cppcheck ---"
+# Intentional word splitting: paths and flags are plain words.
+$CPPCHECK --quiet --std=c++03 \
+	--enable=warning,performance,portability \
+	--suppress=missingIncludeSystem \
+	--inline-suppr \
+	--error-exitcode=1 \
+	$CORE_INCLUDES \
+	$CPPCHECK_FILES
+
+echo "--- clang-tidy ---"
+for file in $TIDY_FILES; do
+	$CLANG_TIDY --quiet "$file" -- -std=c++03 $CORE_INCLUDES
+done
+
+echo "lint: OK"

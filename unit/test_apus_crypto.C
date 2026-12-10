@@ -278,8 +278,8 @@ static void test_nist_cbc() {
 	};
 	for(size_t i = 0; i < sizeof(vectors) / sizeof(vectors[0]); i++) {
 		const CbcVector &vector = vectors[i];
-		unsigned char key[32];
-		for(int j = 0; j < vector.bits / 8; j++) {
+		unsigned char key[32] = {0};
+		for(size_t j = 0; j < (size_t)(vector.bits / 8); j++) {
 			unsigned int byte = 0;
 			if(sscanf(vector.key + 2 * j, "%2x", &byte) != 1) {
 				check(false, "NIST CBC key parse");
@@ -372,7 +372,7 @@ static void test_base64url() {
 	const size_t lengths[] = {16, 24, 32};
 	const size_t encoded_lengths[] = {22, 32, 43};
 	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
-		unsigned char data[32];
+		unsigned char data[32] = {0};
 		for(size_t j = 0; j < lengths[i]; j++)
 			data[j] = (unsigned char)(j * 7 + 1);
 		std::string encoded = base64url_encode(data, lengths[i]);
