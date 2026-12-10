@@ -171,6 +171,7 @@ const char *pa_ctime(time_t t) {
 
 struct Pa_apple_timer {
 	dispatch_source_t source;
+	dispatch_queue_t queue;
 	pthread_t target;
 	int interval;
 	volatile int cancelled;
@@ -187,8 +188,7 @@ static void pa_apple_timer_fire(void *context) {
 			DISPATCH_TIME_FOREVER, 0);
 }
 
-static void pa_apple_timer_cancel(void *context) {
-	delete (Pa_apple_timer *)context;
+static void pa_apple_timer_drain(void *) {
 }
 
 bool pa_timer_start(pa_timer *timer, int secs, int interval, void (*handler)(int)) {
@@ -201,15 +201,16 @@ bool pa_timer_start(pa_timer *timer, int secs, int interval, void (*handler)(int
 	state->target=pthread_self();
 	state->interval=interval;
 	state->cancelled=0;
+	state->queue=dispatch_queue_create("parser3.response-timeout", 0);
 	state->source=dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
-		dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0));
+		state->queue);
 	if(!state->source) {
+		dispatch_release(state->queue);
 		delete state;
 		return false;
 	}
 	dispatch_set_context(state->source, state);
 	dispatch_source_set_event_handler_f(state->source, pa_apple_timer_fire);
-	dispatch_source_set_cancel_handler_f(state->source, pa_apple_timer_cancel);
 	dispatch_source_set_timer(state->source,
 		dispatch_time(DISPATCH_TIME_NOW, (int64_t)secs * NSEC_PER_SEC),
 		DISPATCH_TIME_FOREVER, 0);
@@ -224,7 +225,11 @@ void pa_timer_stop(pa_timer timer) {
 		return;
 	state->cancelled=1;
 	dispatch_source_cancel(state->source);
+	// wait for an already running handler before freeing the state
+	dispatch_sync_f(state->queue, 0, pa_apple_timer_drain);
 	dispatch_release(state->source);
+	dispatch_release(state->queue);
+	delete state;
 }
 
 #else
