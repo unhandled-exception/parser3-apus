@@ -225,8 +225,9 @@
 | T3 | `feature/<iid>-aes-gcm` | GCM encrypt/decrypt + `$.charset` + unit KAT + golden known-envelope/round-trip/tamper + taint + доки |
 | T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + `$.charset` + unit KAT/tamper/padding + golden + taint + доки |
 | T5 | `feature/<iid>-aes-genkey` | `aes-genkey[]`/`aes-genkey(bits)` base64url + unit/golden длины/алфавит/default + round-trip + доки |
-| T6 | `feature/<iid>-docs` | `parser3/operators.txt`/`.ru`, `docs/crypto.md`, примеры для класса/методов/параметров, проверенные прогоном через `parser3` |
-| T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, ChangeLog, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md` |
+| T6 | `feature/<iid>-docs` | root-документация Apus: README, `docs/crypto.md`, совместимость, примеры; upstream `operators.*` не входит |
+| T26 | `feature/<iid>-upstream-docs` | `parser3/operators.txt`/`.ru`, `parser3/ChangeLog` для `apus-crypto`; входит в upstream-патч |
+| T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md`; после T11/T26 |
 | T8 | backlog | ГОСТ 34.12-2015 / 34.13-2015, отдельный бэкенд |
 | T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `jwt` |
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `jwt` |
@@ -245,11 +246,11 @@
 | T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus-crypto`, C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
 | T25 | `feature/<iid>-macos-timeout` | macOS `response-timeout`: dispatch timer + `pthread_kill(SIGVTALRM)` |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 → T25 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 → T11 → T26 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
 
 ## Релизы
 
-- `0.1.0` — после готовности всех `aes-*` функций (T3–T5).
+- `0.1.0` — после T6 (root docs), T11 (Windows CI), T26 (upstream docs) и T7 (patch series); все `aes-*` уже готовы в T3–T5.
 - До релиза `VERSION = dev`.
 - Что включать в релиз и куда публиковать — отдельное решение позже.
 

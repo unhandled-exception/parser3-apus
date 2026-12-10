@@ -93,6 +93,22 @@ AES — симметричный блочный шифр: он шифрует д
   постоянное время.
 - `aes-decrypt` берёт режим, длину ключа, IV, tag и charset из конверта; `$.mode` у него нет.
 
+Ошибки параметров:
+
+| Ситуация | Сообщение |
+|---|---|
+| неизвестный `$.mode` | `mode must be gcm or cbc` |
+| `$.format` не `base64` | `only base64 format is supported` |
+| неверный `$.bits` у encrypt | `apus-crypto: keybits must be 128, 192 or 256` |
+| неверный `aes-genkey(bits)` | `bits must be 128, 192 or 256` |
+| пустой `secret` | `apus-crypto: secret must not be empty` |
+| неизвестный `$.charset` | `unknown charset` |
+| неизвестная опция | `called with invalid option` |
+| `$.charset` + binary | `charset is not applicable to binary data` |
+| битый base64 | `apus-crypto: invalid base64` |
+| структурно битый конверт | `bad magic`, `unsupported version`, `unknown algo`, `unknown kdf`, `invalid keybits`, `unknown dtype`, `invalid iv length`, `invalid tag length`, `truncated envelope` |
+| неверный secret/tamper | `apus-crypto: authentication failed` |
+
 `aes-genkey` возвращает clean-секрет из `bits/8` случайных байт в base64url
 без padding: 128 бит — 22 символа, 192 — 32, 256 — 43. Параметр по умолчанию —
 256 бит. Секрет можно вставлять в `.p`/`auto.p`: алфавит `[A-Za-z0-9_-]`, без
@@ -170,7 +186,7 @@ $token[^apus-crypto:aes-encrypt[hello P3C;$secret]]
 
 - Шифрование выполняется in-memory; собственного лимита размера нет —
   полагайтесь на `$LIMITS` и ограничения веб-сервера.
-- Пользовательского AAD нет: аутентифицируется только заголовок P3C.
+- Пользовательского AAD нет: AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
 - `$.format` — только `base64`; `base64url` появится позже без изменения
   конверта.
 - Класс не заменяет JWT/JWE/GOST и не является аудированным криптографическим
