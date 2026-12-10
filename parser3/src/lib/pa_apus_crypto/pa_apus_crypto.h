@@ -81,7 +81,7 @@ enum Dtype {
 	unknown charset names; `UTF-8` is canonicalized to empty by seal(). */
 struct Input {
 	Input()
-		: algo(ALGO_GCM), bits(256), dtype(DTYPE_STRING), charset(""),
+		: algo(ALGO_GCM), bits(AES_BITS_256), dtype(DTYPE_STRING), charset(""),
 		  iv(0), iv_len(0) {}
 
 	int algo;

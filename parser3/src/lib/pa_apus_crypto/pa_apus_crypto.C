@@ -307,7 +307,7 @@ std::string seal(const Input &input,
 	std::string key_info_value = key_info(input.algo, input.bits, info);
 	std::string enc_key = hkdf_sha256(secret, secret_len,
 		input.iv, input.iv_len, (const unsigned char *)key_info_value.data(),
-		key_info_value.size(), (size_t)input.bits / 8);
+		key_info_value.size(), (size_t)input.bits / BITS_PER_BYTE);
 
 	std::string body;
 	std::string tag;
@@ -343,7 +343,7 @@ std::string seal(const Input &input,
 		std::string mac_info = key_info(input.algo, input.bits, "MAC");
 		std::string mac_key = hkdf_sha256(secret, secret_len,
 			input.iv, input.iv_len, (const unsigned char *)mac_info.data(),
-			mac_info.size(), (size_t)input.bits / 8);
+			mac_info.size(), (size_t)input.bits / BITS_PER_BYTE);
 		cf_hmac_ctx context;
 		cf_hmac_init(&context, &cf_sha256,
 			(const uint8_t *)mac_key.data(), mac_key.size());
@@ -413,7 +413,7 @@ Opened open(const std::string &envelope,
 	std::string key_info_value = key_info(algo, bits, info);
 	std::string enc_key = hkdf_sha256(secret, secret_len,
 		iv_bytes, iv.size(), (const unsigned char *)key_info_value.data(),
-		key_info_value.size(), (size_t)bits / 8);
+		key_info_value.size(), (size_t)bits / BITS_PER_BYTE);
 
 	std::string plaintext;
 	if(algo == ALGO_GCM) {
@@ -434,7 +434,7 @@ Opened open(const std::string &envelope,
 		std::string mac_info = key_info(algo, bits, "MAC");
 		std::string mac_key = hkdf_sha256(secret, secret_len,
 			iv_bytes, iv.size(), (const unsigned char *)mac_info.data(),
-			mac_info.size(), (size_t)bits / 8);
+			mac_info.size(), (size_t)bits / BITS_PER_BYTE);
 		cf_hmac_ctx context;
 		cf_hmac_init(&context, &cf_sha256,
 			(const uint8_t *)mac_key.data(), mac_key.size());
