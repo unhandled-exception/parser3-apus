@@ -1,0 +1,98 @@
+/** @file
+	Parser: P3C envelope and AES/HKDF core.
+
+	Copyright (c) 2001-2026 Art. Lebedev Studio (https://www.artlebedev.com)
+	Authors: Oleg Volchkov <oleg@volchkov.net>, Konstantin Morshnev <moko@design.ru>
+*/
+
+#ifndef PA_CRYPTO_H
+#define PA_CRYPTO_H
+
+#include <stddef.h>
+#include <string>
+
+namespace pa_crypto {
+
+/** Error codes returned by the core. */
+class Error {
+public:
+	enum Code {
+		OK = 0,
+		BAD_MAGIC,
+		BAD_VERSION,
+		BAD_ALGO,
+		BAD_KDF,
+		BAD_KEYBITS,
+		BAD_DTYPE,
+		BAD_CHARSET,
+		BAD_IV,
+		BAD_TAG,
+		AUTH_FAILED,
+		TRUNCATED,
+		EMPTY_SECRET,
+		BAD_INPUT
+	};
+
+	Error(Code acode = OK, const char *amessage = 0)
+		: code(acode), message(amessage ? amessage : "") {}
+
+	Code code;
+	const char *message;
+};
+
+enum Algo {
+	ALGO_GCM = 1,
+	ALGO_CBC = 2
+};
+
+enum Dtype {
+	DTYPE_STRING = 1,
+	DTYPE_TEXT = 2,
+	DTYPE_BINARY = 3
+};
+
+/** Input for seal(). `charset` is a canonical Parser charset name; empty
+	means UTF-8/default and is required for binary. The adapter must resolve
+	unknown charset names; `UTF-8` is canonicalized to empty by seal(). */
+struct Input {
+	Input()
+		: algo(ALGO_GCM), bits(256), dtype(DTYPE_STRING), charset(""),
+		  iv(0), iv_len(0) {}
+
+	int algo;
+	int bits;
+	int dtype;
+	const char *charset;
+	const unsigned char *iv;
+	size_t iv_len;
+};
+
+/** Result of open(). `charset` is empty for UTF-8/default and for binary. */
+struct Opened {
+	Opened() : dtype(DTYPE_STRING) {}
+
+	int dtype;
+	std::string charset;
+	std::string plaintext;
+};
+
+/** HKDF-SHA256 with an explicit info byte string. */
+std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
+	const unsigned char *salt, size_t salt_len,
+	const unsigned char *info, size_t info_len, size_t output_len);
+
+/** Build and encrypt a P3C envelope. Throws Error. */
+std::string seal(const Input &input,
+	const unsigned char *plaintext, size_t plaintext_len,
+	const unsigned char *secret, size_t secret_len);
+
+/** Parse, authenticate and decrypt a P3C envelope. Throws Error. */
+Opened open(const std::string &envelope,
+	const unsigned char *secret, size_t secret_len);
+
+/** Canonical P3C info string for an algorithm and key size. */
+std::string key_info(int algo, int bits, const char *purpose = 0);
+
+} // namespace pa_crypto
+
+#endif

@@ -1,0 +1,42 @@
+ROOT := ..
+PARSER := $(ROOT)/parser3
+BUILD := build
+
+CC ?= cc
+CXX ?= c++
+
+CIFRA_DIR := $(PARSER)/src/lib/cifra
+CRYPTO_DIR := $(PARSER)/src/lib/pa_crypto
+
+CFLAGS := -std=gnu99 -O2 -Wall -Wextra -I$(CIFRA_DIR)
+CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -I$(CIFRA_DIR) -I$(CRYPTO_DIR)
+
+CIFRA_SRC := $(wildcard $(CIFRA_DIR)/*.c)
+CIFRA_OBJ := $(patsubst $(CIFRA_DIR)/%.c,$(BUILD)/cifra_%.o,$(CIFRA_SRC))
+CORE_OBJ := $(BUILD)/pa_crypto.o
+TEST_OBJ := $(BUILD)/test_crypto.o
+
+.PHONY: all test clean
+
+all: test_crypto
+
+test: test_crypto
+	./test_crypto
+
+test_crypto: $(CIFRA_OBJ) $(CORE_OBJ) $(TEST_OBJ)
+	$(CXX) $(CXXFLAGS) -o $@ $^
+
+$(BUILD):
+	mkdir -p $(BUILD)
+
+$(BUILD)/cifra_%.o: $(CIFRA_DIR)/%.c | $(BUILD)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD)/pa_crypto.o: $(CRYPTO_DIR)/pa_crypto.C | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_crypto.C
+
+$(BUILD)/test_crypto.o: test_crypto.C | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ test_crypto.C
+
+clean:
+	rm -rf $(BUILD) test_crypto

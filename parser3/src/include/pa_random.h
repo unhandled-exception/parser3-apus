@@ -14,6 +14,9 @@
 
 void random(void *buffer, size_t size);
 
+/** Fills buffer from a cryptographically secure source; throws on failure. */
+void random_secure(void *buffer, size_t size);
+
 static inline int _random(int top) {
 	uint32_t raw;
 	random(&raw, sizeof(raw));

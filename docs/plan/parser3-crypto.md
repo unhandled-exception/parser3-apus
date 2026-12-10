@@ -221,7 +221,7 @@
 | № | Ветка | Содержание |
 |---|---|---|
 | T1 | `feature/<iid>-infra` | GitHub `parser3-crypto`, `master`/`devel`, Docker arm64 + `./buildall`, `docker/check-tests.sh`, `docker/check-size.sh`, `docker/baseline.sh` + `baseline.txt`, GitHub Actions `linux/amd64`, обновить `docs/agents/issue-tracker.md` на GitHub |
-| T2 | `feature/<iid>-crypto-core` | вендоринг `cifra`, `pa_crypto` (P3C + HKDF + `pa_crypto::Error`), `random_secure`, регистрация класса, `unit/`, P3C с `charsetlen/charset`, без AAD |
+| T2 | `feature/<iid>-crypto-core` | вендоринг `cifra`, `pa_crypto` (P3C + HKDF + `pa_crypto::Error`), `random_secure`, регистрация класса, `unit/`, P3C с `charsetlen/charset`, без пользовательского AAD |
 | T3 | `feature/<iid>-aes-gcm` | GCM encrypt/decrypt + `$.charset` + unit KAT + golden known-envelope/round-trip/tamper + taint + доки |
 | T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + `$.charset` + unit KAT/tamper/padding + golden + taint + доки |
 | T5 | `feature/<iid>-aes-genkey` | `aes-genkey[]`/`aes-genkey(bits)` base64url + unit/golden длины/алфавит/default + round-trip + доки |

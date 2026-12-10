@@ -112,6 +112,32 @@ void random(void *buffer, size_t size) {
 #endif
 }
 
+void random_secure(void *buffer, size_t size) {
+	if(size == 0)
+		return;
+#ifdef _MSC_VER
+	random_provider.generate(buffer, size);
+#else
+	int fd = open("/dev/urandom", O_RDONLY);
+	if(fd == -1)
+		throw Exception(0, 0, "Cannot open /dev/urandom");
+	char *cursor = (char *)buffer;
+	size_t left = size;
+	while(left) {
+		ssize_t got = read(fd, cursor, left);
+		if(got < 0 && errno == EINTR)
+			continue;
+		if(got <= 0) {
+			close(fd);
+			throw Exception(0, 0, "Cannot read from /dev/urandom");
+		}
+		cursor += got;
+		left -= got;
+	}
+	close(fd);
+#endif
+}
+
 /// to hell with extra bytes on 64bit platforms
 struct uuid {
 	unsigned int	time_low;
