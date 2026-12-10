@@ -121,9 +121,9 @@
 
 ## Авторство
 
-- В шапках новых файлов: `Authors: Oleg Volchkov <oleg@volchkov.net>, Konstantin Morshnev <moko@design.ru>` — без завершающей `;`, как в остальных файлах проекта.
+- В шапках новых файлов Apus: `Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)` и `Authors: Oleg Volchkov <oleg@volchkov.net>` — без завершающей `;`.
+- В изменённых upstream-файлах исходные copyright/authors сохраняются.
 - Корневой `AUTHORS` **не трогаем**.
-- Copyright — как в проекте: `Copyright (c) 2001-2026 Art. Lebedev Studio (https://www.artlebedev.com)`.
 
 ## Ветки и слияния
 
