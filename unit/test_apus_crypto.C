@@ -639,7 +639,7 @@ static bool is_password_char(char c) {
 	return c != 0 && strchr(allowed, c) != 0;
 }
 
-/// deterministic LCG state for the genpassword tests
+// deterministic LCG state for the genpassword tests
 static void genpassword_random_fill(unsigned char *buffer, size_t size,
 		void *context) {
 	unsigned *state = (unsigned *)context;
