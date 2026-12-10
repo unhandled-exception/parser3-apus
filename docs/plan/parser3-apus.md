@@ -230,6 +230,8 @@
 | T26 | `feature/<iid>-upstream-docs` | `parser3/operators.txt`/`.ru`, `parser3/ChangeLog` для `apus-crypto`; входит в upstream-патч |
 | T27 | `feature/<iid>-ref-apus` | Python `apus.Crypto`, Go `apus` package, NIST/HKDF KAT, русский `ref/README.md` |
 | T28 | backlog | полная сборка Parser3 под Windows (legacy `.vcproj`, win32 deps, `run_tests.cmd`) |
+| T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
+| T30 | `feature/<iid>-lint` | `tools/lint-apus.sh`, cppcheck + clang-tidy + ASan/UBSan, job `lint`; апстрим и `cifra` не линтуются |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md`; после T11 |
 | T8 | backlog | ГОСТ 34.12-2015 / 34.13-2015, отдельный бэкенд |
 | T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus-jwt` |
@@ -249,7 +251,7 @@
 | T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus-crypto`, C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
 | T25 | `feature/<iid>-macos-timeout` | macOS `response-timeout`: dispatch timer + `pthread_kill(SIGVTALRM)` |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. T8–T10 — после upstream-патча, отдельными циклами.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами.
 
 ## Релизы
 

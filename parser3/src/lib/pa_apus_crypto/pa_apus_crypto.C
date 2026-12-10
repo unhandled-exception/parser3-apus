@@ -22,8 +22,6 @@ namespace pa_apus_crypto {
 static const unsigned char MAGIC[3] = { 'P', '3', 'C' };
 static const unsigned char VERSION = 1;
 static const unsigned char KDF_HKDF_SHA256 = 1;
-static const size_t GCM_IV_LEN = 12;
-static const size_t CBC_IV_LEN = 16;
 static const size_t GCM_TAG_LEN = 16;
 static const size_t CBC_TAG_LEN = 32;
 static const size_t MAX_CHARSET_LEN = 63;
@@ -173,6 +171,7 @@ std::string base64url_encode(const unsigned char *data, size_t size) {
 }
 
 static const size_t RANDOM_STREAM_SIZE = 64;
+static const unsigned BYTE_VALUES = 256;
 
 /** Buffered view of a random byte source: one callback call per 64 bytes. */
 class RandomStream {
@@ -197,13 +196,15 @@ private:
 
 /** Uniform index in [0, bound) from the CSPRNG; bound must be 1..256. */
 static unsigned random_index_below(unsigned bound, RandomStream &random) {
-	if(bound == 0 || bound > 256)
+	if(bound == 0 || bound > BYTE_VALUES)
 		fail(Error::BAD_INPUT, "random range must be 1..256");
-	unsigned limit = 256 - 256 % bound;
+
+	unsigned limit = BYTE_VALUES - BYTE_VALUES % bound;
 	unsigned char byte;
 	do
 		byte = random.next();
 	while(byte >= limit);
+
 	return (unsigned)byte % bound;
 }
 
@@ -211,14 +212,17 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 	static const char alphabet[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 		"!@#$%^*()-_=+[]{}:;,.?";
+	static const size_t LETTER_CLASS_LEN = 26;
+	static const size_t DIGIT_CLASS_LEN = 10;
 	static const size_t UPPER = 0;
-	static const size_t LOWER = 26;
-	static const size_t LETTERS = 52;
+	static const size_t LOWER = UPPER + LETTER_CLASS_LEN;
+	static const size_t LETTERS = LOWER + LETTER_CLASS_LEN;
 	static const size_t DIGIT = LETTERS;
-	static const size_t SYMBOL = 62;
+	static const size_t SYMBOL = DIGIT + DIGIT_CLASS_LEN;
 	static const size_t ALPHABET_LEN = sizeof(alphabet) - 1;
+	static const size_t SYMBOL_CLASS_LEN = ALPHABET_LEN - SYMBOL;
 
-	if(length < 8 || length > 256)
+	if(length < GENPASSWORD_MIN_LENGTH || length > GENPASSWORD_MAX_LENGTH)
 		fail(Error::BAD_INPUT, "password length must be 8..256");
 	if(!random_bytes)
 		fail(Error::BAD_INPUT, "null random source");
@@ -228,19 +232,18 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 
 	// The first character is always a letter, so the password does not look
 	// like a command-line option. Letters start the alphabet: A-Z, a-z.
-	result[0] = alphabet[random_index_below(LETTERS, random)];
+	result[0] = alphabet[random_index_below((unsigned)LETTERS, random)];
 
 	// Guarantee one upper, one lower, one digit and one symbol; the remaining
 	// positions are uniform. Position 0 is never shuffled.
 	size_t pos = 1;
-	result[pos++] = alphabet[UPPER + random_index_below(26, random)];
-	result[pos++] = alphabet[LOWER + random_index_below(26, random)];
-	result[pos++] = alphabet[DIGIT + random_index_below(10, random)];
-	result[pos++] = alphabet[SYMBOL + random_index_below(
-		(unsigned)(ALPHABET_LEN - SYMBOL), random)];
+	result[pos++] = alphabet[UPPER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
+	result[pos++] = alphabet[LOWER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
+	result[pos++] = alphabet[DIGIT + random_index_below((unsigned)DIGIT_CLASS_LEN, random)];
+	result[pos++] = alphabet[SYMBOL + random_index_below((unsigned)SYMBOL_CLASS_LEN, random)];
+
 	while(pos < length)
-		result[pos++] = alphabet[random_index_below(
-			(unsigned)ALPHABET_LEN, random)];
+		result[pos++] = alphabet[random_index_below((unsigned)ALPHABET_LEN, random)];
 
 	for(size_t i = length - 1; i > 1; i--) {
 		size_t j = 1 + random_index_below((unsigned)i, random);
@@ -248,13 +251,14 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 		result[i] = result[j];
 		result[j] = tmp;
 	}
+
 	return result;
 }
 
 static std::string build_header(const Input &input, size_t tag_len) {
 	if(input.algo != ALGO_GCM && input.algo != ALGO_CBC)
 		fail(Error::BAD_ALGO, "unknown algo");
-	if(input.bits != 128 && input.bits != 192 && input.bits != 256)
+	if(!is_aes_bits(input.bits))
 		fail(Error::BAD_KEYBITS, "keybits must be 128, 192 or 256");
 	if(input.dtype != DTYPE_STRING && input.dtype != DTYPE_TEXT
 			&& input.dtype != DTYPE_BINARY)
@@ -303,7 +307,7 @@ std::string seal(const Input &input,
 	std::string key_info_value = key_info(input.algo, input.bits, info);
 	std::string enc_key = hkdf_sha256(secret, secret_len,
 		input.iv, input.iv_len, (const unsigned char *)key_info_value.data(),
-		key_info_value.size(), (size_t)input.bits / 8);
+		key_info_value.size(), (size_t)input.bits / BITS_PER_BYTE);
 
 	std::string body;
 	std::string tag;
@@ -339,7 +343,7 @@ std::string seal(const Input &input,
 		std::string mac_info = key_info(input.algo, input.bits, "MAC");
 		std::string mac_key = hkdf_sha256(secret, secret_len,
 			input.iv, input.iv_len, (const unsigned char *)mac_info.data(),
-			mac_info.size(), (size_t)input.bits / 8);
+			mac_info.size(), (size_t)input.bits / BITS_PER_BYTE);
 		cf_hmac_ctx context;
 		cf_hmac_init(&context, &cf_sha256,
 			(const uint8_t *)mac_key.data(), mac_key.size());
@@ -376,7 +380,7 @@ Opened open(const std::string &envelope,
 		fail(Error::BAD_KDF, "unknown kdf");
 	std::string keybits = take_bytes(envelope, pos, 2);
 	unsigned bits = read_be16(keybits, 0);
-	if(bits != 128 && bits != 192 && bits != 256)
+	if(!is_aes_bits((int)bits))
 		fail(Error::BAD_KEYBITS, "invalid keybits");
 	unsigned char dtype = take_byte(envelope, pos);
 	if(dtype != DTYPE_STRING && dtype != DTYPE_TEXT && dtype != DTYPE_BINARY)
@@ -409,7 +413,7 @@ Opened open(const std::string &envelope,
 	std::string key_info_value = key_info(algo, bits, info);
 	std::string enc_key = hkdf_sha256(secret, secret_len,
 		iv_bytes, iv.size(), (const unsigned char *)key_info_value.data(),
-		key_info_value.size(), (size_t)bits / 8);
+		key_info_value.size(), (size_t)bits / BITS_PER_BYTE);
 
 	std::string plaintext;
 	if(algo == ALGO_GCM) {
@@ -430,7 +434,7 @@ Opened open(const std::string &envelope,
 		std::string mac_info = key_info(algo, bits, "MAC");
 		std::string mac_key = hkdf_sha256(secret, secret_len,
 			iv_bytes, iv.size(), (const unsigned char *)mac_info.data(),
-			mac_info.size(), (size_t)bits / 8);
+			mac_info.size(), (size_t)bits / BITS_PER_BYTE);
 		cf_hmac_ctx context;
 		cf_hmac_init(&context, &cf_sha256,
 			(const uint8_t *)mac_key.data(), mac_key.size());
