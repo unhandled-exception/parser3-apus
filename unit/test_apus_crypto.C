@@ -616,6 +616,104 @@ static void test_validation() {
 	check(threw, "null plaintext rejected");
 }
 
+static bool is_uppercase(char c) {
+	return c >= 'A' && c <= 'Z';
+}
+
+static bool is_lowercase(char c) {
+	return c >= 'a' && c <= 'z';
+}
+
+static bool is_digit(char c) {
+	return c >= '0' && c <= '9';
+}
+
+static bool is_letter(char c) {
+	return is_uppercase(c) || is_lowercase(c);
+}
+
+static bool is_password_char(char c) {
+	static const char allowed[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+		"!@#$%^*()-_=+[]{}:;,.?";
+	return c != 0 && strchr(allowed, c) != 0;
+}
+
+struct Password_random {
+	Password_random(unsigned aseed): value(aseed) {}
+
+	unsigned value;
+};
+
+static void password_random_fill(unsigned char *buffer, size_t size,
+		void *context) {
+	Password_random *random = (Password_random *)context;
+	for(size_t i = 0; i < size; i++) {
+		random->value = random->value * 1664525u + 1013904223u;
+		buffer[i] = (unsigned char)(random->value >> 24);
+	}
+}
+
+static void test_genpassword() {
+	const size_t lengths[] = { 8, 20, 256 };
+	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+		size_t length = lengths[i];
+		Password_random random((unsigned)(length * 17 + 1));
+		std::string password = genpassword(length, password_random_fill,
+			&random);
+
+		check(password.size() == length, "genpassword length");
+		check(is_letter(password[0]), "genpassword first char is a letter");
+
+		bool has_upper = false, has_lower = false, has_digit = false;
+		bool has_symbol = false, alphabet_ok = true;
+		for(size_t j = 0; j < password.size(); j++) {
+			char c = password[j];
+			if(!is_password_char(c))
+				alphabet_ok = false;
+			has_upper = has_upper || is_uppercase(c);
+			has_lower = has_lower || is_lowercase(c);
+			has_digit = has_digit || is_digit(c);
+			has_symbol = has_symbol ||
+				(!is_letter(c) && !is_digit(c));
+		}
+		check(alphabet_ok, "genpassword alphabet");
+		check(has_upper, "genpassword has an uppercase letter");
+		check(has_lower, "genpassword has a lowercase letter");
+		check(has_digit, "genpassword has a digit");
+		check(has_symbol, "genpassword has a symbol");
+	}
+
+	Password_random random1(1), random2(2);
+	check(genpassword(20, password_random_fill, &random1) !=
+		genpassword(20, password_random_fill, &random2),
+		"genpassword differs between calls");
+
+	bool threw = false;
+	try {
+		genpassword(7, password_random_fill, &random1);
+	} catch(const Error &error) {
+		threw = error.code == Error::BAD_INPUT;
+	}
+	check(threw, "genpassword rejects too short length");
+
+	threw = false;
+	try {
+		genpassword(257, password_random_fill, &random1);
+	} catch(const Error &error) {
+		threw = error.code == Error::BAD_INPUT;
+	}
+	check(threw, "genpassword rejects too long length");
+
+	threw = false;
+	try {
+		genpassword(20, 0, 0);
+	} catch(const Error &error) {
+		threw = error.code == Error::BAD_INPUT;
+	}
+	check(threw, "genpassword rejects null random source");
+}
+
 int main() {
 	test_hkdf_rfc5869();
 	test_roundtrip();
@@ -627,6 +725,7 @@ int main() {
 	test_cbc_etm();
 	test_known_envelopes();
 	test_validation();
+	test_genpassword();
 	if(failures) {
 		fprintf(stderr, "%d test(s) failed\n", failures);
 		return 1;
