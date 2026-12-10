@@ -13,18 +13,30 @@
 
 namespace pa_apus_crypto {
 
-/** Wire-format and policy constants shared by the core and the Parser class. */
+/** Wire-format sizes and shared limits for the core and the Parser class. */
 enum {
 	AES_BITS_128 = 128,
 	AES_BITS_192 = 192,
 	AES_BITS_256 = 256,
+	BITS_PER_BYTE = 8,
 	GCM_IV_LEN = 12,
 	CBC_IV_LEN = 16,
-	MAX_IV_LEN = 16,
-	MAX_AES_KEY_LEN = 32,
+	MAX_IV_LEN = CBC_IV_LEN,
+	MAX_AES_KEY_LEN = AES_BITS_256 / BITS_PER_BYTE,
 	GENPASSWORD_MIN_LENGTH = 8,
 	GENPASSWORD_MAX_LENGTH = 256
 };
+
+/** True for the AES key sizes accepted by the core. */
+inline bool is_aes_bits(int bits) {
+	return bits == AES_BITS_128 || bits == AES_BITS_192 || bits == AES_BITS_256;
+}
+
+/** True for the password lengths accepted by genpassword(). */
+inline bool is_password_length(int length) {
+	return length >= GENPASSWORD_MIN_LENGTH
+		&& length <= GENPASSWORD_MAX_LENGTH;
+}
 
 /** Error codes returned by the core. */
 class Error {

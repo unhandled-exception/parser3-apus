@@ -31,7 +31,7 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 #define FORMAT_NAME "format"
 #define CHARSET_NAME "charset"
 
-#define DEFAULT_AES_BITS 256
+#define DEFAULT_AES_BITS pa_apus_crypto::AES_BITS_256
 #define DEFAULT_PASSWORD_LENGTH 20
 
 // helpers
@@ -88,12 +88,6 @@ static void wipe(std::string &value) {
 			data[i] = 0;
 	}
 	value.clear();
-}
-
-static bool is_aes_bits(int bits) {
-	return bits == pa_apus_crypto::AES_BITS_128
-		|| bits == pa_apus_crypto::AES_BITS_192
-		|| bits == pa_apus_crypto::AES_BITS_256;
 }
 
 // methods
@@ -172,6 +166,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			(const unsigned char *)(plaintext.empty() ? "" : plaintext.data()),
 			plaintext.size(),
 			(const unsigned char *)key.data(), key.size());
+
 		Base64Options options(false);
 		const char *encoded = pa_base64_encode(
 			envelope.data(), envelope.size(), options);
@@ -192,8 +187,10 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 	if(params.count() > 0) {
 		if(params[0].is("double")) {
 			double value = params.as_double(0, message, r);
-			if(!(value >= 0 && value <= pa_apus_crypto::AES_BITS_256)
-					|| value != (int)value || !is_aes_bits((int)value))
+			if(!(value >= pa_apus_crypto::AES_BITS_128
+					&& value <= pa_apus_crypto::AES_BITS_256)
+					|| value != (int)value
+					|| !pa_apus_crypto::is_aes_bits((int)value))
 				throw Exception(PARSER_RUNTIME, 0, message);
 			bits = (int)value;
 		} else {
@@ -208,10 +205,10 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 		}
 	}
 
-	if(!is_aes_bits(bits))
+	if(!pa_apus_crypto::is_aes_bits(bits))
 		throw Exception(PARSER_RUNTIME, 0, message);
 
-	size_t key_len = bits / 8;
+	size_t key_len = bits / pa_apus_crypto::BITS_PER_BYTE;
 	unsigned char key[pa_apus_crypto::MAX_AES_KEY_LEN];
 	random_secure(key, key_len);
 	std::string encoded = pa_apus_crypto::base64url_encode(key, key_len);
@@ -228,7 +225,8 @@ static void _genpassword(Request& r, MethodParams& params) {
 			double value = params.as_double(0, message, r);
 			if(!(value >= pa_apus_crypto::GENPASSWORD_MIN_LENGTH
 					&& value <= pa_apus_crypto::GENPASSWORD_MAX_LENGTH)
-					|| value != (double)(int)value)
+					|| value != (int)value
+					|| !pa_apus_crypto::is_password_length((int)value))
 				throw Exception(PARSER_RUNTIME, 0, message);
 			length = (int)value;
 		} else {
@@ -243,8 +241,7 @@ static void _genpassword(Request& r, MethodParams& params) {
 		}
 	}
 
-	if(length < pa_apus_crypto::GENPASSWORD_MIN_LENGTH
-			|| length > pa_apus_crypto::GENPASSWORD_MAX_LENGTH)
+	if(!pa_apus_crypto::is_password_length(length))
 		throw Exception(PARSER_RUNTIME, 0, message);
 
 	try {
@@ -265,6 +262,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 
 	const String& encoded = params.as_string(0, PARAMETER_MUST_BE_STRING);
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
+
 	if(params.count() > 2)
 	if(HashStringValue *options = params.as_hash(2)) {
 		for(HashStringValue::Iterator i(*options); i; i.next()) {

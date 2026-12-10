@@ -212,15 +212,14 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 	static const char alphabet[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 		"!@#$%^*()-_=+[]{}:;,.?";
-	static const size_t ALPHABET_LEN = sizeof(alphabet) - 1;
+	static const size_t LETTER_CLASS_LEN = 26;
+	static const size_t DIGIT_CLASS_LEN = 10;
 	static const size_t UPPER = 0;
-	static const size_t LOWER = 26;
-	static const size_t LETTERS = 52;
+	static const size_t LOWER = UPPER + LETTER_CLASS_LEN;
+	static const size_t LETTERS = LOWER + LETTER_CLASS_LEN;
 	static const size_t DIGIT = LETTERS;
-	static const size_t SYMBOL = 62;
-	static const size_t UPPER_CLASS_LEN = LOWER - UPPER;
-	static const size_t LOWER_CLASS_LEN = LETTERS - LOWER;
-	static const size_t DIGIT_CLASS_LEN = SYMBOL - DIGIT;
+	static const size_t SYMBOL = DIGIT + DIGIT_CLASS_LEN;
+	static const size_t ALPHABET_LEN = sizeof(alphabet) - 1;
 	static const size_t SYMBOL_CLASS_LEN = ALPHABET_LEN - SYMBOL;
 
 	if(length < GENPASSWORD_MIN_LENGTH || length > GENPASSWORD_MAX_LENGTH)
@@ -233,18 +232,18 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 
 	// The first character is always a letter, so the password does not look
 	// like a command-line option. Letters start the alphabet: A-Z, a-z.
-	result[0] = alphabet[random_index_below(LETTERS, random)];
+	result[0] = alphabet[random_index_below((unsigned)LETTERS, random)];
 
 	// Guarantee one upper, one lower, one digit and one symbol; the remaining
 	// positions are uniform. Position 0 is never shuffled.
 	size_t pos = 1;
-	result[pos++] = alphabet[UPPER + random_index_below(UPPER_CLASS_LEN, random)];
-	result[pos++] = alphabet[LOWER + random_index_below(LOWER_CLASS_LEN, random)];
-	result[pos++] = alphabet[DIGIT + random_index_below(DIGIT_CLASS_LEN, random)];
-	result[pos++] = alphabet[SYMBOL + random_index_below(SYMBOL_CLASS_LEN, random)];
+	result[pos++] = alphabet[UPPER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
+	result[pos++] = alphabet[LOWER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
+	result[pos++] = alphabet[DIGIT + random_index_below((unsigned)DIGIT_CLASS_LEN, random)];
+	result[pos++] = alphabet[SYMBOL + random_index_below((unsigned)SYMBOL_CLASS_LEN, random)];
 
 	while(pos < length)
-		result[pos++] = alphabet[random_index_below(ALPHABET_LEN, random)];
+		result[pos++] = alphabet[random_index_below((unsigned)ALPHABET_LEN, random)];
 
 	for(size_t i = length - 1; i > 1; i--) {
 		size_t j = 1 + random_index_below((unsigned)i, random);
@@ -259,7 +258,7 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 static std::string build_header(const Input &input, size_t tag_len) {
 	if(input.algo != ALGO_GCM && input.algo != ALGO_CBC)
 		fail(Error::BAD_ALGO, "unknown algo");
-	if(input.bits != 128 && input.bits != 192 && input.bits != 256)
+	if(!is_aes_bits(input.bits))
 		fail(Error::BAD_KEYBITS, "keybits must be 128, 192 or 256");
 	if(input.dtype != DTYPE_STRING && input.dtype != DTYPE_TEXT
 			&& input.dtype != DTYPE_BINARY)
@@ -381,7 +380,7 @@ Opened open(const std::string &envelope,
 		fail(Error::BAD_KDF, "unknown kdf");
 	std::string keybits = take_bytes(envelope, pos, 2);
 	unsigned bits = read_be16(keybits, 0);
-	if(bits != 128 && bits != 192 && bits != 256)
+	if(!is_aes_bits((int)bits))
 		fail(Error::BAD_KEYBITS, "invalid keybits");
 	unsigned char dtype = take_byte(envelope, pos);
 	if(dtype != DTYPE_STRING && dtype != DTYPE_TEXT && dtype != DTYPE_BINARY)
