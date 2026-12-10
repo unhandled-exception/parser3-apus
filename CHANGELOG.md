@@ -14,6 +14,7 @@
 - Production profile: `buildall --strip --with-amqp --with-redis`
   (по умолчанию в локальном и CI-стенде).
 - Локальная fork-версия: `3.5.2b-crypto-dev` при `PARSER_VERSION_FORK=1`.
+- Python/Go reference implementations AES-пути и независимые JSON-фикстуры.
 
 ### Изменено
 
