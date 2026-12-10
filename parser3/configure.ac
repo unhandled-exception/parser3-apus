@@ -627,6 +627,8 @@ AC_CONFIG_FILES([
 	src/lib/md5/Makefile
 	src/lib/sdbm/Makefile
 	src/lib/sdbm/pa-include/Makefile
+	src/lib/cifra/Makefile
+	src/lib/pa_crypto/Makefile
 	src/lib/json/Makefile
 	src/lib/curl/Makefile
 	src/lib/punycode/Makefile

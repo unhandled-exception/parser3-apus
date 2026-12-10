@@ -11,7 +11,9 @@ mkdir -p /work/home
 # --no-same-owner: the checkout may be owned by a different UID (GitHub
 # Actions uses 1001) while the container runs as root; Parser3 safe mode
 # rejects config files owned by a foreign user.
-tar -C /src -cf - docker parser3 \
+copy_list="docker parser3"
+[ -d /src/unit ] && copy_list="$copy_list unit"
+tar -C /src -cf - $copy_list \
 	| tar -C /work --no-same-owner -xf -
 
 cd /work/parser3
@@ -48,6 +50,12 @@ size "$BIN" || true
 echo "--- summary ---"
 stat -c 'parser3_bytes: %s' "$BIN"
 size "$BIN" | awk 'NR==2 { print "size_text: "$1; print "size_data: "$2; print "size_bss: "$3 }'
+
+if [ -d /work/unit ]; then
+	echo "--- unit tests ---"
+	make -C /work/unit clean >/dev/null 2>&1 || true
+	make -C /work/unit test
+fi
 
 echo "--- size gate ---"
 ../docker/check-size.sh "$BIN"

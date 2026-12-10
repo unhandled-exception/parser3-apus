@@ -1,0 +1,344 @@
+/** @file
+	Parser: P3C envelope and AES/HKDF core.
+
+	Copyright (c) 2001-2026 Art. Lebedev Studio (https://www.artlebedev.com)
+	Authors: Oleg Volchkov <oleg@volchkov.net>, Konstantin Morshnev <moko@design.ru>
+*/
+
+#include "pa_crypto.h"
+
+#include <stdio.h>
+#include <string.h>
+
+extern "C" {
+#include "aes.h"
+#include "hmac.h"
+#include "modes.h"
+#include "sha2.h"
+}
+
+namespace pa_crypto {
+
+static const unsigned char MAGIC[3] = { 'P', '3', 'C' };
+static const unsigned char VERSION = 1;
+static const unsigned char KDF_HKDF_SHA256 = 1;
+static const size_t GCM_IV_LEN = 12;
+static const size_t CBC_IV_LEN = 16;
+static const size_t GCM_TAG_LEN = 16;
+static const size_t CBC_TAG_LEN = 32;
+static const size_t MAX_CHARSET_LEN = 63;
+static const size_t SHA256_LEN = 32;
+
+static void fail(Error::Code code, const char *message) {
+	throw Error(code, message);
+}
+
+static void append_be16(std::string &out, unsigned value) {
+	out.push_back((char)((value >> 8) & 0xff));
+	out.push_back((char)(value & 0xff));
+}
+
+static unsigned read_be16(const std::string &data, size_t offset) {
+	return ((unsigned)(unsigned char)data[offset] << 8)
+		| (unsigned)(unsigned char)data[offset + 1];
+}
+
+static unsigned char take_byte(const std::string &data, size_t &pos) {
+	if(pos >= data.size())
+		fail(Error::TRUNCATED, "truncated envelope");
+	return (unsigned char)data[pos++];
+}
+
+static std::string take_bytes(const std::string &data, size_t &pos, size_t count) {
+	if(count > data.size() - pos)
+		fail(Error::TRUNCATED, "truncated envelope");
+	std::string result(data, pos, count);
+	pos += count;
+	return result;
+}
+
+static bool valid_charset_name(const std::string &name) {
+	if(name.empty() || name.size() > MAX_CHARSET_LEN)
+		return false;
+	for(size_t i = 0; i < name.size(); i++) {
+		unsigned char c = (unsigned char)name[i];
+		if(!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-'))
+			return false;
+	}
+	return true;
+}
+
+static bool equal_constant_time(const unsigned char *a, const unsigned char *b, size_t size) {
+	unsigned char diff = 0;
+	for(size_t i = 0; i < size; i++)
+		diff |= (unsigned char)(a[i] ^ b[i]);
+	return diff == 0;
+}
+
+static std::string hmac_sha256(const unsigned char *key, size_t key_len,
+		const unsigned char *data, size_t data_len) {
+	unsigned char out[SHA256_LEN];
+	cf_hmac(key, key_len, data, data_len, out, &cf_sha256);
+	return std::string((const char *)out, SHA256_LEN);
+}
+
+std::string key_info(int algo, int bits, const char *purpose) {
+	char buffer[64];
+	if(algo == ALGO_GCM)
+		snprintf(buffer, sizeof(buffer), "P3C-AES-GCM-%d-v1", bits);
+	else
+		snprintf(buffer, sizeof(buffer), "P3C-AES-CBC-%s-%d-v1",
+			purpose ? purpose : "", bits);
+	return std::string(buffer);
+}
+
+std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
+		const unsigned char *salt, size_t salt_len,
+		const unsigned char *info, size_t info_len, size_t output_len) {
+	if(output_len > 255 * SHA256_LEN)
+		fail(Error::BAD_KEYBITS, "HKDF output is too long");
+	if(output_len == 0)
+		return std::string();
+
+	unsigned char zero_salt[SHA256_LEN];
+	if(!salt || salt_len == 0) {
+		memset(zero_salt, 0, sizeof(zero_salt));
+		salt = zero_salt;
+		salt_len = sizeof(zero_salt);
+	}
+
+	std::string prk = hmac_sha256(salt, salt_len,
+		secret ? secret : (const unsigned char *)"", secret_len);
+	std::string result;
+	std::string previous;
+	for(unsigned counter = 1; result.size() < output_len; counter++) {
+		unsigned char out[SHA256_LEN];
+		cf_hmac_ctx context;
+		cf_hmac_init(&context, &cf_sha256,
+			(const uint8_t *)prk.data(), prk.size());
+		if(!previous.empty())
+			cf_hmac_update(&context, previous.data(), previous.size());
+		cf_hmac_update(&context, info ? info : (const unsigned char *)"", info_len);
+		unsigned char counter_byte = (unsigned char)counter;
+		cf_hmac_update(&context, &counter_byte, 1);
+		cf_hmac_finish(&context, out);
+		previous.assign((const char *)out, SHA256_LEN);
+		size_t take = output_len - result.size();
+		if(take > SHA256_LEN)
+			take = SHA256_LEN;
+		result.append((const char *)out, take);
+	}
+	return result;
+}
+
+static std::string build_header(const Input &input, size_t tag_len) {
+	if(input.algo != ALGO_GCM && input.algo != ALGO_CBC)
+		fail(Error::BAD_ALGO, "unknown algo");
+	if(input.bits != 128 && input.bits != 192 && input.bits != 256)
+		fail(Error::BAD_KEYBITS, "keybits must be 128, 192 or 256");
+	if(input.dtype != DTYPE_STRING && input.dtype != DTYPE_TEXT
+			&& input.dtype != DTYPE_BINARY)
+		fail(Error::BAD_DTYPE, "unknown dtype");
+
+	const char *charset = input.charset ? input.charset : "";
+	size_t charset_len = strlen(charset);
+	if(input.dtype == DTYPE_BINARY && charset_len != 0)
+		fail(Error::BAD_CHARSET, "charset is not applicable to binary data");
+	if(charset_len != 0 && !valid_charset_name(std::string(charset, charset_len)))
+		fail(Error::BAD_CHARSET, "invalid charset");
+
+	size_t iv_len = input.algo == ALGO_GCM ? GCM_IV_LEN : CBC_IV_LEN;
+	if(!input.iv || input.iv_len != iv_len)
+		fail(Error::BAD_IV, "invalid iv length");
+
+	std::string header;
+	header.append((const char *)MAGIC, sizeof(MAGIC));
+	header.push_back((char)VERSION);
+	header.push_back((char)input.algo);
+	header.push_back((char)KDF_HKDF_SHA256);
+	append_be16(header, (unsigned)input.bits);
+	header.push_back((char)input.dtype);
+	header.push_back((char)charset_len);
+	header.append(charset, charset_len);
+	header.push_back((char)iv_len);
+	header.append((const char *)input.iv, iv_len);
+	header.push_back((char)tag_len);
+	return header;
+}
+
+std::string seal(const Input &input,
+		const unsigned char *plaintext, size_t plaintext_len,
+		const unsigned char *secret, size_t secret_len) {
+	if(!secret || secret_len == 0)
+		fail(Error::EMPTY_SECRET, "secret must not be empty");
+
+	bool gcm = input.algo == ALGO_GCM;
+	size_t tag_len = gcm ? GCM_TAG_LEN : CBC_TAG_LEN;
+	std::string header = build_header(input, tag_len);
+	const char *info = gcm ? "GCM" : "ENC";
+	std::string key_info_value = key_info(input.algo, input.bits, info);
+	std::string enc_key = hkdf_sha256(secret, secret_len,
+		input.iv, input.iv_len, (const unsigned char *)key_info_value.data(),
+		key_info_value.size(), (size_t)input.bits / 8);
+
+	std::string body;
+	std::string tag;
+	if(gcm) {
+		cf_aes_context aes;
+		cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
+		body.resize(plaintext_len);
+		unsigned char dummy = 0;
+		unsigned char tag_bytes[GCM_TAG_LEN];
+		cf_gcm_encrypt(&cf_aes, &aes,
+			plaintext ? plaintext : (const unsigned char *)"", plaintext_len,
+			(const uint8_t *)header.data(), header.size(),
+			input.iv, input.iv_len,
+			body.empty() ? &dummy : (uint8_t *)&body[0], tag_bytes, sizeof(tag_bytes));
+		tag.assign((const char *)tag_bytes, sizeof(tag_bytes));
+		cf_aes_finish(&aes);
+	} else {
+		size_t pad = CBC_IV_LEN - (plaintext_len % CBC_IV_LEN);
+		std::string padded;
+		if(plaintext_len)
+			padded.append((const char *)plaintext, plaintext_len);
+		padded.append(pad, (char)pad);
+
+		cf_aes_context aes;
+		cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
+		body.resize(padded.size());
+		cf_cbc cbc;
+		cf_cbc_init(&cbc, &cf_aes, &aes, (const uint8_t *)input.iv);
+		cf_cbc_encrypt(&cbc, (const uint8_t *)padded.data(),
+			(uint8_t *)&body[0], padded.size() / CBC_IV_LEN);
+		cf_aes_finish(&aes);
+
+		std::string mac_info = key_info(input.algo, input.bits, "MAC");
+		std::string mac_key = hkdf_sha256(secret, secret_len,
+			input.iv, input.iv_len, (const unsigned char *)mac_info.data(),
+			mac_info.size(), (size_t)input.bits / 8);
+		cf_hmac_ctx context;
+		cf_hmac_init(&context, &cf_sha256,
+			(const uint8_t *)mac_key.data(), mac_key.size());
+		cf_hmac_update(&context, header.data(), header.size());
+		cf_hmac_update(&context, body.data(), body.size());
+		unsigned char tag_bytes[CBC_TAG_LEN];
+		cf_hmac_finish(&context, tag_bytes);
+		tag.assign((const char *)tag_bytes, sizeof(tag_bytes));
+	}
+
+	return header + tag + body;
+}
+
+Opened open(const std::string &envelope,
+		const unsigned char *secret, size_t secret_len) {
+	if(!secret || secret_len == 0)
+		fail(Error::EMPTY_SECRET, "secret must not be empty");
+
+	size_t pos = 0;
+	std::string magic = take_bytes(envelope, pos, sizeof(MAGIC));
+	if(memcmp(magic.data(), MAGIC, sizeof(MAGIC)) != 0)
+		fail(Error::BAD_MAGIC, "bad magic");
+	unsigned char version = take_byte(envelope, pos);
+	if(version != VERSION)
+		fail(Error::BAD_VERSION, "unsupported version");
+	unsigned char algo = take_byte(envelope, pos);
+	if(algo != ALGO_GCM && algo != ALGO_CBC)
+		fail(Error::BAD_ALGO, "unknown algo");
+	unsigned char kdf = take_byte(envelope, pos);
+	if(kdf != KDF_HKDF_SHA256)
+		fail(Error::BAD_KDF, "unknown kdf");
+	std::string keybits = take_bytes(envelope, pos, 2);
+	unsigned bits = read_be16(keybits, 0);
+	if(bits != 128 && bits != 192 && bits != 256)
+		fail(Error::BAD_KEYBITS, "invalid keybits");
+	unsigned char dtype = take_byte(envelope, pos);
+	if(dtype != DTYPE_STRING && dtype != DTYPE_TEXT && dtype != DTYPE_BINARY)
+		fail(Error::BAD_DTYPE, "unknown dtype");
+	unsigned char charset_len = take_byte(envelope, pos);
+	if(charset_len > MAX_CHARSET_LEN)
+		fail(Error::BAD_CHARSET, "charset name is too long");
+	std::string charset = take_bytes(envelope, pos, charset_len);
+	if(dtype == DTYPE_BINARY && !charset.empty())
+		fail(Error::BAD_CHARSET, "binary data must not carry a charset");
+	if(!charset.empty() && !valid_charset_name(charset))
+		fail(Error::BAD_CHARSET, "invalid charset");
+	unsigned char iv_len = take_byte(envelope, pos);
+	size_t expected_iv = algo == ALGO_GCM ? GCM_IV_LEN : CBC_IV_LEN;
+	if(iv_len != expected_iv)
+		fail(Error::BAD_IV, "invalid iv length");
+	std::string iv = take_bytes(envelope, pos, iv_len);
+	unsigned char tag_len = take_byte(envelope, pos);
+	size_t expected_tag = algo == ALGO_GCM ? GCM_TAG_LEN : CBC_TAG_LEN;
+	if(tag_len != expected_tag)
+		fail(Error::BAD_TAG, "invalid tag length");
+
+	std::string header(envelope, 0, pos);
+	std::string tag = take_bytes(envelope, pos, tag_len);
+	std::string body(envelope, pos, envelope.size() - pos);
+	const unsigned char *iv_bytes = (const unsigned char *)iv.data();
+	const char *info = algo == ALGO_GCM ? "GCM" : "ENC";
+	std::string key_info_value = key_info(algo, bits, info);
+	std::string enc_key = hkdf_sha256(secret, secret_len,
+		iv_bytes, iv.size(), (const unsigned char *)key_info_value.data(),
+		key_info_value.size(), (size_t)bits / 8);
+
+	std::string plaintext;
+	if(algo == ALGO_GCM) {
+		cf_aes_context aes;
+		cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
+		plaintext.resize(body.size());
+		unsigned char dummy = 0;
+		int result = cf_gcm_decrypt(&cf_aes, &aes,
+			body.empty() ? &dummy : (const uint8_t *)body.data(), body.size(),
+			(const uint8_t *)header.data(), header.size(),
+			iv_bytes, iv.size(),
+			(const uint8_t *)tag.data(), tag.size(),
+			plaintext.empty() ? &dummy : (uint8_t *)&plaintext[0]);
+		cf_aes_finish(&aes);
+		if(result != 0)
+			fail(Error::AUTH_FAILED, "authentication failed");
+	} else {
+		std::string mac_info = key_info(algo, bits, "MAC");
+		std::string mac_key = hkdf_sha256(secret, secret_len,
+			iv_bytes, iv.size(), (const unsigned char *)mac_info.data(),
+			mac_info.size(), (size_t)bits / 8);
+		cf_hmac_ctx context;
+		cf_hmac_init(&context, &cf_sha256,
+			(const uint8_t *)mac_key.data(), mac_key.size());
+		cf_hmac_update(&context, header.data(), header.size());
+		cf_hmac_update(&context, body.data(), body.size());
+		unsigned char mac[CBC_TAG_LEN];
+		cf_hmac_finish(&context, mac);
+		if(tag.size() != sizeof(mac)
+				|| !equal_constant_time((const unsigned char *)tag.data(), mac, sizeof(mac)))
+			fail(Error::AUTH_FAILED, "authentication failed");
+
+		if(body.empty() || body.size() % CBC_IV_LEN != 0)
+			fail(Error::AUTH_FAILED, "authentication failed");
+		cf_aes_context aes;
+		cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
+		plaintext.resize(body.size());
+		cf_cbc cbc;
+		cf_cbc_init(&cbc, &cf_aes, &aes, iv_bytes);
+		cf_cbc_decrypt(&cbc, (const uint8_t *)body.data(),
+			(uint8_t *)&plaintext[0], body.size() / CBC_IV_LEN);
+		cf_aes_finish(&aes);
+
+		size_t pad = (unsigned char)plaintext[plaintext.size() - 1];
+		if(pad < 1 || pad > CBC_IV_LEN || pad > plaintext.size())
+			fail(Error::AUTH_FAILED, "authentication failed");
+		for(size_t i = 0; i < pad; i++) {
+			if((unsigned char)plaintext[plaintext.size() - 1 - i] != pad)
+				fail(Error::AUTH_FAILED, "authentication failed");
+		}
+		plaintext.resize(plaintext.size() - pad);
+	}
+
+	Opened result;
+	result.dtype = dtype;
+	result.charset = charset;
+	result.plaintext = plaintext;
+	return result;
+}
+
+} // namespace pa_crypto

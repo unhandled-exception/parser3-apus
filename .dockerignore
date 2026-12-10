@@ -2,3 +2,5 @@
 ref/python/.venv
 ref/go/p3c-ref
 ref/go/bin
+unit/build
+unit/test_crypto
