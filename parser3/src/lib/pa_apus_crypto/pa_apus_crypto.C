@@ -7,6 +7,7 @@
 
 #include "pa_apus_crypto.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -26,9 +27,19 @@ static const size_t GCM_TAG_LEN = 16;
 static const size_t CBC_TAG_LEN = 32;
 static const size_t MAX_CHARSET_LEN = 63;
 static const size_t SHA256_LEN = 32;
+static const char AUTH_FAILED_MESSAGE[] =
+	"P3C authentication failed: wrong secret or tampered envelope";
+static const char BINARY_CHARSET_MESSAGE[] =
+	"binary payload must not carry a charset";
+static const char INVALID_CHARSET_MESSAGE[] = "invalid P3C charset name";
 
-static void fail(Error::Code code, const char *message) {
-	throw Error(code, message);
+static void fail(Error::Code code, const char *format, ...) {
+	char buffer[256];
+	va_list args;
+	va_start(args, format);
+	vsnprintf(buffer, sizeof(buffer), format, args);
+	va_end(args);
+	throw Error(code, buffer);
 }
 
 static void wipe(std::string &value) {
@@ -52,13 +63,16 @@ static unsigned read_be16(const std::string &data, size_t offset) {
 
 static unsigned char take_byte(const std::string &data, size_t &pos) {
 	if(pos >= data.size())
-		fail(Error::TRUNCATED, "truncated envelope");
+		fail(Error::TRUNCATED, "truncated P3C envelope: need 1 more byte");
 	return (unsigned char)data[pos++];
 }
 
 static std::string take_bytes(const std::string &data, size_t &pos, size_t count) {
-	if(count > data.size() - pos)
-		fail(Error::TRUNCATED, "truncated envelope");
+	if(count > data.size() - pos) {
+		size_t missing = count - (data.size() - pos);
+		fail(Error::TRUNCATED, "truncated P3C envelope: need %u more byte%s",
+			(unsigned)missing, missing == 1 ? "" : "s");
+	}
 	std::string result(data, pos, count);
 	pos += count;
 	return result;
@@ -257,25 +271,28 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 
 static std::string build_header(const Input &input, size_t tag_len) {
 	if(input.algo != ALGO_GCM && input.algo != ALGO_CBC)
-		fail(Error::BAD_ALGO, "unknown algo");
+		fail(Error::BAD_ALGO, "unknown P3C algorithm %d", input.algo);
 	if(!is_aes_bits(input.bits))
-		fail(Error::BAD_KEYBITS, "keybits must be 128, 192 or 256");
+		fail(Error::BAD_KEYBITS,
+			"invalid P3C key size %d; expected 128, 192 or 256", input.bits);
 	if(input.dtype != DTYPE_STRING && input.dtype != DTYPE_TEXT
 			&& input.dtype != DTYPE_BINARY)
-		fail(Error::BAD_DTYPE, "unknown dtype");
+		fail(Error::BAD_DTYPE, "unknown P3C data type %d", input.dtype);
 
 	const char *charset = input.charset ? input.charset : "";
 	size_t charset_len = strlen(charset);
 	if(charset_len == 5 && strcmp(charset, "UTF-8") == 0)
 		charset_len = 0;
 	if(input.dtype == DTYPE_BINARY && charset_len != 0)
-		fail(Error::BAD_CHARSET, "charset is not applicable to binary data");
+		fail(Error::BAD_CHARSET, BINARY_CHARSET_MESSAGE);
 	if(charset_len != 0 && !valid_charset_name(std::string(charset, charset_len)))
-		fail(Error::BAD_CHARSET, "invalid charset");
+		fail(Error::BAD_CHARSET, INVALID_CHARSET_MESSAGE);
 
 	size_t iv_len = input.algo == ALGO_GCM ? GCM_IV_LEN : CBC_IV_LEN;
 	if(!input.iv || input.iv_len != iv_len)
-		fail(Error::BAD_IV, "invalid iv length");
+		fail(Error::BAD_IV,
+			"invalid P3C IV length %u; expected %u for GCM or %u for CBC",
+			(unsigned)input.iv_len, (unsigned)GCM_IV_LEN, (unsigned)CBC_IV_LEN);
 
 	std::string header;
 	header.append((const char *)MAGIC, sizeof(MAGIC));
@@ -368,42 +385,48 @@ Opened open(const std::string &envelope,
 	size_t pos = 0;
 	std::string magic = take_bytes(envelope, pos, sizeof(MAGIC));
 	if(memcmp(magic.data(), MAGIC, sizeof(MAGIC)) != 0)
-		fail(Error::BAD_MAGIC, "bad magic");
+		fail(Error::BAD_MAGIC, "bad P3C magic");
 	unsigned char version = take_byte(envelope, pos);
 	if(version != VERSION)
-		fail(Error::BAD_VERSION, "unsupported version");
+		fail(Error::BAD_VERSION, "unsupported P3C version %u; expected %u",
+			(unsigned)version, (unsigned)VERSION);
 	unsigned char algo = take_byte(envelope, pos);
 	if(algo != ALGO_GCM && algo != ALGO_CBC)
-		fail(Error::BAD_ALGO, "unknown algo");
+		fail(Error::BAD_ALGO, "unknown P3C algorithm %u", (unsigned)algo);
 	unsigned char kdf = take_byte(envelope, pos);
 	if(kdf != KDF_HKDF_SHA256)
-		fail(Error::BAD_KDF, "unknown kdf");
+		fail(Error::BAD_KDF, "unknown P3C KDF %u", (unsigned)kdf);
 	std::string keybits = take_bytes(envelope, pos, 2);
 	unsigned bits = read_be16(keybits, 0);
 	if(!is_aes_bits((int)bits))
-		fail(Error::BAD_KEYBITS, "invalid keybits");
+		fail(Error::BAD_KEYBITS,
+			"invalid P3C key size %u; expected 128, 192 or 256", bits);
 	unsigned char dtype = take_byte(envelope, pos);
 	if(dtype != DTYPE_STRING && dtype != DTYPE_TEXT && dtype != DTYPE_BINARY)
-		fail(Error::BAD_DTYPE, "unknown dtype");
+		fail(Error::BAD_DTYPE, "unknown P3C data type %u", (unsigned)dtype);
 	unsigned char charset_len = take_byte(envelope, pos);
 	if(charset_len > MAX_CHARSET_LEN)
-		fail(Error::BAD_CHARSET, "charset name is too long");
+		fail(Error::BAD_CHARSET, "P3C charset name is too long");
 	std::string charset = take_bytes(envelope, pos, charset_len);
 	if(dtype == DTYPE_BINARY && !charset.empty())
-		fail(Error::BAD_CHARSET, "binary data must not carry a charset");
+		fail(Error::BAD_CHARSET, BINARY_CHARSET_MESSAGE);
 	if(!charset.empty() && !valid_charset_name(charset))
-		fail(Error::BAD_CHARSET, "invalid charset");
+		fail(Error::BAD_CHARSET, INVALID_CHARSET_MESSAGE);
 	if(charset == "UTF-8")
-		fail(Error::BAD_CHARSET, "non-canonical UTF-8 charset");
+		fail(Error::BAD_CHARSET, "non-canonical UTF-8 charset name");
 	unsigned char iv_len = take_byte(envelope, pos);
 	size_t expected_iv = algo == ALGO_GCM ? GCM_IV_LEN : CBC_IV_LEN;
 	if(iv_len != expected_iv)
-		fail(Error::BAD_IV, "invalid iv length");
+		fail(Error::BAD_IV,
+			"invalid P3C IV length %u; expected %u for GCM or %u for CBC",
+			(unsigned)iv_len, (unsigned)GCM_IV_LEN, (unsigned)CBC_IV_LEN);
 	std::string iv = take_bytes(envelope, pos, iv_len);
 	unsigned char tag_len = take_byte(envelope, pos);
 	size_t expected_tag = algo == ALGO_GCM ? GCM_TAG_LEN : CBC_TAG_LEN;
 	if(tag_len != expected_tag)
-		fail(Error::BAD_TAG, "invalid tag length");
+		fail(Error::BAD_TAG,
+			"invalid P3C tag length %u; expected %u for GCM or %u for CBC",
+			(unsigned)tag_len, (unsigned)GCM_TAG_LEN, (unsigned)CBC_TAG_LEN);
 
 	std::string header(envelope, 0, pos);
 	std::string tag = take_bytes(envelope, pos, tag_len);
@@ -429,7 +452,7 @@ Opened open(const std::string &envelope,
 			plaintext.empty() ? &dummy : (uint8_t *)&plaintext[0]);
 		cf_aes_finish(&aes);
 		if(result != 0)
-			fail(Error::AUTH_FAILED, "authentication failed");
+			fail(Error::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 	} else {
 		std::string mac_info = key_info(algo, bits, "MAC");
 		std::string mac_key = hkdf_sha256(secret, secret_len,
@@ -444,10 +467,10 @@ Opened open(const std::string &envelope,
 		cf_hmac_finish(&context, mac);
 		if(tag.size() != sizeof(mac)
 				|| !equal_constant_time((const unsigned char *)tag.data(), mac, sizeof(mac)))
-			fail(Error::AUTH_FAILED, "authentication failed");
+			fail(Error::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 
 		if(body.empty() || body.size() % CBC_IV_LEN != 0)
-			fail(Error::AUTH_FAILED, "authentication failed");
+			fail(Error::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 		cf_aes_context aes;
 		cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
 		plaintext.resize(body.size());
@@ -459,10 +482,10 @@ Opened open(const std::string &envelope,
 
 		size_t pad = (unsigned char)plaintext[plaintext.size() - 1];
 		if(pad < 1 || pad > CBC_IV_LEN || pad > plaintext.size())
-			fail(Error::AUTH_FAILED, "authentication failed");
+			fail(Error::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 		for(size_t i = 0; i < pad; i++) {
 			if((unsigned char)plaintext[plaintext.size() - 1 - i] != pad)
-				fail(Error::AUTH_FAILED, "authentication failed");
+				fail(Error::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 		}
 		plaintext.resize(plaintext.size() - pad);
 		wipe(mac_key);

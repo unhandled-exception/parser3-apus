@@ -586,10 +586,10 @@ static void test_validation() {
 	try {
 		Input bad = input(ALGO_GCM, 100, iv, sizeof(iv));
 		seal(bad, (const unsigned char *)"x", 1, secret, sizeof(secret) - 1);
-	} catch(const Error &) {
-		threw = true;
+	} catch(const Error &error) {
+		threw = error.message.find("key size 100") != std::string::npos;
 	}
-	check(threw, "bad bits rejected");
+	check(threw, "bad bits rejected with the requested size");
 
 	threw = false;
 	try {
@@ -614,6 +614,96 @@ static void test_validation() {
 		threw = error.code == Error::BAD_INPUT;
 	}
 	check(threw, "null plaintext rejected");
+}
+
+static bool message_contains(Error::Code expected, const std::string &token,
+		const unsigned char *secret, size_t secret_len, const char *needle,
+		const char *message) {
+	try {
+		open(token, secret, secret_len);
+	} catch(const Error &error) {
+		if(error.code != expected) {
+			fprintf(stderr, "FAIL: %s: wrong code %d\n", message,
+				(int)error.code);
+			return false;
+		}
+		if(error.message.find(needle) == std::string::npos) {
+			fprintf(stderr, "FAIL: %s: '%s' does not contain '%s'\n",
+				message, error.message.c_str(), needle);
+			return false;
+		}
+		return true;
+	}
+	fprintf(stderr, "FAIL: %s: did not throw\n", message);
+	return false;
+}
+
+static void test_error_messages() {
+	const unsigned char iv[12] = {
+		0x30, 0x31, 0x32, 0x33, 0x34, 0x35,
+		0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b
+	};
+	const unsigned char secret[] = "test-secret";
+	Input gcm = input(ALGO_GCM, 256, iv, sizeof(iv));
+	std::string token = seal(gcm, (const unsigned char *)"x", 1,
+		secret, sizeof(secret) - 1);
+
+	std::string broken = token;
+	broken[3] = 2;
+	check(message_contains(Error::BAD_VERSION, broken, secret,
+		sizeof(secret) - 1, "version 2; expected 1", "version message"),
+		"version message");
+
+	broken = token;
+	broken[4] = 3;
+	check(message_contains(Error::BAD_ALGO, broken, secret,
+		sizeof(secret) - 1, "algorithm 3", "algo message"),
+		"algo message");
+
+	broken = token;
+	broken[5] = 2;
+	check(message_contains(Error::BAD_KDF, broken, secret,
+		sizeof(secret) - 1, "KDF 2", "kdf message"),
+		"kdf message");
+
+	broken = token;
+	broken[6] = 0;
+	broken[7] = 0;
+	check(message_contains(Error::BAD_KEYBITS, broken, secret,
+		sizeof(secret) - 1, "key size 0; expected 128, 192 or 256",
+		"keybits message"), "keybits message");
+
+	broken = token;
+	broken[8] = 9;
+	check(message_contains(Error::BAD_DTYPE, broken, secret,
+		sizeof(secret) - 1, "data type 9", "dtype message"),
+		"dtype message");
+
+	broken = token;
+	broken[10] = 13;
+	check(message_contains(Error::BAD_IV, broken, secret,
+		sizeof(secret) - 1, "IV length 13; expected 12 for GCM or 16 for CBC",
+		"iv message"), "iv message");
+
+	broken = token;
+	broken[23] = 15;
+	check(message_contains(Error::BAD_TAG, broken, secret,
+		sizeof(secret) - 1, "tag length 15; expected 16 for GCM or 32 for CBC",
+		"tag message"), "tag message");
+
+	check(message_contains(Error::TRUNCATED, token.substr(0, 10), secret,
+		sizeof(secret) - 1, "truncated P3C envelope", "truncated message"),
+		"truncated message");
+
+	check(message_contains(Error::TRUNCATED, "P3C", secret,
+		sizeof(secret) - 1, "need 1 more byte", "truncated byte message"),
+		"truncated byte message");
+
+	broken = token;
+	broken[broken.size() - 1] ^= 1;
+	check(message_contains(Error::AUTH_FAILED, broken, secret,
+		sizeof(secret) - 1, "P3C authentication failed", "auth message"),
+		"auth message");
 }
 
 static bool is_uppercase(char c) {
@@ -720,6 +810,7 @@ int main() {
 	test_cbc_etm();
 	test_known_envelopes();
 	test_validation();
+	test_error_messages();
 	test_genpassword();
 	if(failures) {
 		fprintf(stderr, "%d test(s) failed\n", failures);

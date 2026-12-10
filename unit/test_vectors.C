@@ -76,7 +76,7 @@ int main() {
 				failures++;
 			}
 		} catch(const Error &error) {
-			fprintf(stderr, "FAIL: positive threw: %s (%s)\n", fixture.name, error.message);
+			fprintf(stderr, "FAIL: positive threw: %s (%s)\n", fixture.name, error.message.c_str());
 			failures++;
 		}
 	}

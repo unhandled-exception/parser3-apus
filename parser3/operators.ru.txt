@@ -832,9 +832,9 @@ apus-crypto
         header — magic..taglen; GCM использует его как AAD, CBC HMAC покрывает header|ciphertext
         GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
         base64 — стандартный алфавит, padding, без переносов строк
-        неверный secret или подмена -> apus-crypto: authentication failed;
-        битый base64 -> apus-crypto: invalid base64;
-        структурные ошибки (magic/version/algo/kdf/keybits/dtype/длины) — конкретные
+        неверный secret или подмена -> apus-crypto: P3C authentication failed: wrong secret or tampered envelope;
+        битый base64 -> base64.format с позицией, в комментарии указан конверт apus-crypto;
+        структурные ошибки (magic/version/algo/kdf/keybits/dtype/длины) содержат значение и ожидаемый диапазон, где применимо
     примеры (исполняемые: tests/apus-001-crypto-gcm.html ... apus-004-crypto-charset-1251.html):
         $secret[^apus-crypto:aes-genkey[128]]
         $token[^apus-crypto:aes-encrypt[hello P3C;$secret;$.bits[128]]]
