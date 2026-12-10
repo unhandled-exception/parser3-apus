@@ -9,7 +9,8 @@ PLATFORM=${PLATFORM:-linux/arm64}
 IMAGE=${IMAGE:-parser3-crypto-build}
 WORK_VOLUME=${WORK_VOLUME:-parser3-crypto-work}
 # Production profile by default; set to empty for a debug build.
-BUILDALL_OPTIONS=${BUILDALL_OPTIONS---strip --with-amqp --with-redis}
+DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
+BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
 export BUILDALL_OPTIONS
 # Optional local mirrors; official defaults are used by CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}

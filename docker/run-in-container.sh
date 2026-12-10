@@ -24,16 +24,19 @@ tar -C /src \
 
 cd /work/src
 export HOME=/work/home
-BUILDALL_OPTIONS=${BUILDALL_OPTIONS---strip --with-amqp --with-redis}
+DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
+BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
 PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
 
 # Local-only version label: patch the disposable container copy before buildall.
 if [ -n "$PARSER_VERSION_SUFFIX" ]; then
+	case "$PARSER_VERSION_SUFFIX" in
+		*[!A-Za-z0-9._-]*) echo "invalid PARSER_VERSION_SUFFIX (allowed: A-Za-z0-9._-)" >&2; exit 1 ;;
+	esac
 	base_version=$(sed -n 's/^AC_INIT(parser,[[:space:]]*\([^)]*\)).*/\1/p' configure.ac | head -n 1)
 	[ -n "$base_version" ] || { echo "cannot determine Parser version from configure.ac" >&2; exit 1; }
 	escaped_base=$(printf '%s' "$base_version" | sed 's/[][\.*^$]/\\&/g')
-	escaped_suffix=$(printf '%s' "$PARSER_VERSION_SUFFIX" | sed 's/[\/&]/\\&/g')
-	sed -i "s/${escaped_base}/${escaped_base}${escaped_suffix}/g" configure configure.ac
+	sed -i "s/${escaped_base}/${escaped_base}${PARSER_VERSION_SUFFIX}/g" configure configure.ac
 	echo "--- local version: ${base_version}${PARSER_VERSION_SUFFIX} ---"
 fi
 

@@ -13,11 +13,11 @@ Parser3 собирается в **production profile**:
 
 | Переменная | Default | Назначение |
 |---|---|---|
-| `BUILDALL_OPTIONS` | `--strip --with-amqp --with-redis` | опции `buildall`; пустое значение — debug-сборка |
+| `BUILDALL_OPTIONS` | `--strip --with-amqp --with-redis` | опции `buildall`; пустое значение — debug-сборка (size gate ждёт baseline с тем же `build:`) |
 | `BASE_IMAGE` | `debian:bookworm-slim` | базовый образ (можно зеркало Docker Hub) |
-| `APT_MIRROR` | `http://deb.debian.org` | зеркало apt |
+| `APT_MIRROR` | `http://deb.debian.org` | зеркало apt: схема+хост, без пути и завершающего `/` |
 | `PARSER_VERSION_FORK` | unset | `1` добавляет `-crypto-$(cat VERSION)` |
-| `PARSER_VERSION_SUFFIX` | empty | ручной override суффикса версии |
+| `PARSER_VERSION_SUFFIX` | empty | ручной override; если задан (включая пустой), отменяет `PARSER_VERSION_FORK` |
 | `PLATFORM` | `linux/arm64` | платформа Docker |
 | `IMAGE` | `parser3-crypto-build` | имя образа |
 | `WORK_VOLUME` | `parser3-crypto-work` | volume с `/work` и кэшем библиотек |
@@ -62,6 +62,8 @@ PARSER_VERSION_FORK=1 ./docker/build.sh
 ```
 
 CI и baseline собираются без суффикса, то есть с upstream-версией.
+Явно заданный `PARSER_VERSION_SUFFIX` (включая пустой) отменяет
+`PARSER_VERSION_FORK`.
 Релиз: `VERSION` = `0.1.0`, `CHANGELOG.md` — `[0.1.0] - YYYY-MM-DD`.
 
 ## baseline
@@ -70,3 +72,7 @@ CI и baseline собираются без суффикса, то есть с up
 ./docker/baseline.sh
 PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt ./docker/baseline.sh
 ```
+
+Baseline пишется для production profile. `check-size.sh` проверяет, что
+`build:` в baseline совпадает с текущим `BUILDALL_OPTIONS`; для debug-сборки
+нужен отдельный baseline или явный `SIZE_DELTA_LIMIT`.

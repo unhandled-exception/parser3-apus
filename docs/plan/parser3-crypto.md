@@ -177,7 +177,7 @@
 - `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
 - Fork-версия: `VERSION` + `CHANGELOG.md`; `PARSER_VERSION_FORK=1` добавляет `-crypto-$(cat VERSION)`; патч `configure`/`configure.ac` только в контейнере; CI/baseline — upstream-версия.
-- Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline.
+- Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline и проверяет совпадение `build:` с текущими `BUILDALL_OPTIONS`.
 - Локально и в CI используется один и тот же профиль.
 
 ## CI и проверки
