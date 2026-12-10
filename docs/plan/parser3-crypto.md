@@ -17,14 +17,14 @@
 ^crypto:aes-genkey[]                   default 256 бит
 ^crypto:aes-genkey(128|192|256)        22/32/43 символа base64url
 
-^crypto:aes-encrypt[data; secret;
+^crypto:aes-encrypt[data;secret;
     $.mode[gcm|cbc]                 default gcm
     $.bits(128|192|256)             default 256
     $.format[base64]                default base64, единственное значение
     $.charset[...]                  кодировка плейнтекста в конверте, default UTF-8
 ]
 
-^crypto:aes-decrypt[data; secret;
+^crypto:aes-decrypt[data;secret;
     $.format[base64]
 ]
 ```
@@ -266,8 +266,8 @@ P3C и JWT не дублируют друг друга:
 - Асимметричные алгоритмы (RS256/ES256/EdDSA, RSA-OAEP/ECDH-ES) — только при внешней совместимости, отдельный бэкенд и бюджет размера.
 - Класс: отдельный `jwt`, не смешивать с `crypto`.
 - Класс `jwt` делит обязанности:
-  - `^jwt:verify[token; key; $.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
-  - `^jwt:validate[payload; $.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
+  - `^jwt:verify[token;key;$.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
+  - `^jwt:validate[payload;$.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
   - `iss`/`aud`/`leeway` задаёт приложение; `base64url` и JSON header/payload — внутри класса.
 
 ## Закрытые решения
