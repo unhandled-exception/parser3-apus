@@ -21,7 +21,7 @@ cd parser3 && ./buildall --strip --with-amqp --with-redis
 | `PARSER_VERSION_SUFFIX` | unset | ручной override; если задан (включая пустой), отменяет `PARSER_VERSION_FORK` |
 | `PLATFORM` | `linux/arm64` | платформа Docker |
 | `IMAGE` | `parser3-crypto-build` | имя образа |
-| `WORK_VOLUME` | `parser3-crypto-work` | volume с `/work`; `buildall` кладёт bundled-библиотеки в `/work/lib` |
+| `WORK_VOLUME` | `parser3-crypto-work` | volume с `/work`; `buildall` (`project_dir=/work`) кладёт bundled-библиотеки в `/work/lib` |
 | `BASELINE_FILE` | `docker/baseline.txt` | файл baseline для `baseline.sh` |
 
 ## Локальные зеркала

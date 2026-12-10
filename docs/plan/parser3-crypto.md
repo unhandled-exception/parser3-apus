@@ -107,7 +107,7 @@
 
 ## Хранение метаданных и upstream-патч
 
-- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`.
+- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `COPYING`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`.
 - `parser3/` содержит только файлы, попадающие в патч для `artlebedev/parser3`.
 - `UPSTREAM_PATCH.md` — правило «всё вне `parser3/` исключается»; экспорт: `git format-patch --relative=parser3 parser3-base..upstream-proposal`.
 - Тикеты и спеки — GitHub Issues; обсуждение — в PR.

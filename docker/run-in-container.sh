@@ -5,6 +5,8 @@ set -eu
 
 rm -rf /work/parser3 /work/docker /work/home
 mkdir -p /work/home
+# buildall runs with project_dir=/work, so bundled libraries stay in /work/lib
+# across runs; only parser3/, docker/ and home/ are rebuilt.
 # Copy only the build harness and the upstream tree; root meta is not needed.
 # --no-same-owner: the checkout may be owned by a different UID (GitHub
 # Actions uses 1001) while the container runs as root; Parser3 safe mode
