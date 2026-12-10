@@ -24,6 +24,7 @@ git checkout "$TARGET"
 echo "--- merge $REMOTE/$BRANCH (directory rename aware, no commit) ---"
 if ! git -c merge.directoryRenames=true merge --no-ff --no-commit "$REMOTE/$BRANCH"; then
 	echo "ERROR: merge conflicts; resolve them, then commit and push manually" >&2
+	echo "Hint: git status; git merge --abort to cancel" >&2
 	exit 1
 fi
 
