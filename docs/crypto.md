@@ -201,7 +201,8 @@ $token[^apus-crypto:aes-encrypt[hello P3C;$secret]]
 заголовка дают обезличенное `apus-crypto: P3C authentication failed: wrong secret or tampered envelope`. Структурные
 ошибки (`bad P3C magic`, `unsupported P3C version`, `unknown P3C algorithm`,
 `unknown P3C KDF`, `key size`, `charset`, `data type`, длины) сообщаются
-конкретно, со значением и ожидаемым диапазоном.
+конкретно: где применимо — со значением и ожидаемым диапазоном, для magic и
+charset — с указанием причины.
 
 Для запуска примеров в CLI используйте `parser3 -f auto.p script.p`; если
 пример использует `windows-1251`, charset должен быть подключён в `$CHARSETS`.

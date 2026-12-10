@@ -834,7 +834,7 @@ apus-crypto
         base64 uses the standard alphabet, padding and no line wrapping
         wrong secret or tamper -> apus-crypto: P3C authentication failed: wrong secret or tampered envelope;
         invalid base64 -> base64.format with the offending position, comment mentions the apus-crypto envelope;
-        structural errors (magic/version/algo/kdf/keybits/dtype/lengths) include the value and expected range
+        structural errors (magic/version/algo/kdf/keybits/dtype/lengths) include the value and expected range where applicable
     examples (executable: tests/apus-001-crypto-gcm.html ... apus-004-crypto-charset-1251.html):
         $secret[^apus-crypto:aes-genkey[128]]
         $token[^apus-crypto:aes-encrypt[hello P3C;$secret;$.bits[128]]]

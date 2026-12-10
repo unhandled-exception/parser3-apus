@@ -47,7 +47,7 @@
 - IV/nonce всегда генерируется `random_secure()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
 - `aes-genkey[]` → 256 бит; `(128|192|256)` → 22/32/43 символа base64url `[A-Za-z0-9_-]`. Генерируются `bits/8` случайных байт и кодируются без padding; результат — clean-строка.
 - Base64: стандартный алфавит `+/`, padding, без wrap; decode strict, whitespace допускается. `$.format` расширяем: позже возможен `base64url`, сейчас только `base64`.
-- Ошибки — исключения Parser3. Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error` (enum + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `authentication failed`; структурные ошибки — конкретные.
+- Ошибки — исключения Parser3. Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error` (enum + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
 - Публичной функции `validate` нет: строгий `parse_envelope()` вызывается внутри `aes-decrypt`; невалидный конверт → исключение.
 - Размер: v1 in-memory; своего лимита нет, полагаемся на `$LIMITS`/веб-сервер; ограничение документируется.
 
@@ -297,7 +297,7 @@ P3C и JWT не дублируют друг друга:
 - Конверт: `version=1`; `algo` 1 GCM/2 CBC; `kdf` 1 HKDF-SHA256; `keybits` 2 байта BE; `dtype` 1 String/2 VFile-text/3 VFile-binary; `charsetlen` 1 байт (0 = UTF-8, для binary 0); `ivlen`/`taglen` по 1 байту; `header = magic..taglen`.
 - `$.charset` только у `aes-encrypt`; default UTF-8; явный `utf-8` канонизируется в 0; decrypt читает из конверта; binary+charset — ошибка; неизвестная кодировка — исключение; непереводимые символы — нативное `Charset::transcode` (`&#N;`/`%XX`).
 - Base64: стандартный алфавит, padding, без wrap; strict decode с допуском whitespace. Сейчас только `$.format[base64]`; `base64url` — позже, без изменения конверта.
-- Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`; адаптер переводит в Parser `Exception`. Auth failure — обезличенный `authentication failed`; структурные ошибки — конкретные.
+- Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`; адаптер переводит в Parser `Exception`. Auth failure — обезличенный `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
 - Сборка: `libcifra.la` и `libpa_apus_crypto.la` в `parser3/src/lib`; unit-тесты компилируют те же исходники напрямую.
 - v1 in-memory; своего лимита размера нет, полагаемся на `$LIMITS`/веб-сервер.
 - Golden-тесты charset: UTF-8 тест-файл, 1251-байты через `^string:base64[...]` и `^from-1251[]`; плюс known-envelope fixture 1251, расшифрованный в UTF-8.
