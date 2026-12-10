@@ -46,7 +46,7 @@ AES — симметричный блочный шифр: он шифрует д
   `$.mode` есть только у `aes-encrypt`.
 - Неверный secret, структурно валидная подмена заголовка (например IV),
   подмена ciphertext/tag и ошибка padding дают обезличенное
-  `apus-crypto: authentication failed`. Подмена служебных байтов (`magic`,
+  `apus-crypto: P3C authentication failed: wrong secret or tampered envelope`. Подмена служебных байтов (`magic`,
   `version`, `algo`, `kdf`, `keybits`, `dtype`, длины) распознаётся до
   аутентификации и даёт конкретную структурную ошибку.
 
@@ -102,7 +102,7 @@ AES — симметричный блочный шифр: он шифрует д
 |---|---|
 | неизвестный `$.mode` | `mode must be gcm or cbc` |
 | `$.format` не `base64` | `only base64 format is supported` |
-| неверный `$.bits` у encrypt | `apus-crypto: keybits must be 128, 192 or 256` |
+| неверный `$.bits` у encrypt | `apus-crypto: key size must be 128, 192 or 256 bits` |
 | нечисловой `$.bits` | `number.format` / `invalid number` |
 | неверный `aes-genkey(bits)` | `bits must be 128, 192 or 256` |
 | неверная длина `genpassword` | `length must be 8..256` |
@@ -114,9 +114,10 @@ AES — симметричный блочный шифр: он шифрует д
 | неизвестный `$.charset` | `unknown charset` |
 | неизвестная опция | `called with invalid option` |
 | `$.charset` + binary | `charset is not applicable to binary data` |
-| битый base64 | `apus-crypto: invalid base64` |
-| структурно битый конверт | `apus-crypto: bad magic`, `... unsupported version`, `... unknown algo`, `... unknown kdf`, `... invalid keybits`, `... unknown dtype`, `... invalid iv length`, `... invalid tag length`, `... truncated envelope` |
-| неверный secret/tamper | `apus-crypto: authentication failed` |
+| битый base64 | `base64.format`: `Invalid base64 char on position N is detected in apus-crypto envelope` |
+| пустой конверт | `apus-crypto: P3C envelope is empty` |
+| структурно битый конверт | `apus-crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need N more bytes` |
+| неверный secret/tamper | `apus-crypto: P3C authentication failed: wrong secret or tampered envelope` |
 
 `aes-genkey` возвращает clean-секрет из `bits/8` случайных байт в base64url
 без padding: 128 бит — 22 символа, 192 — 32, 256 — 43. Параметр по умолчанию —
@@ -197,9 +198,10 @@ $token[^apus-crypto:aes-encrypt[hello P3C;$secret]]
 ```
 
 Неверный secret, подмена ciphertext/tag или структурно валидная подмена
-заголовка дают обезличенное `apus-crypto: authentication failed`. Структурные
-ошибки (`bad magic`, `unsupported version`, `unknown algo`, `unknown kdf`,
-`keybits`, `charset`, `dtype`, длины) сообщаются конкретно.
+заголовка дают обезличенное `apus-crypto: P3C authentication failed: wrong secret or tampered envelope`. Структурные
+ошибки (`bad P3C magic`, `unsupported P3C version`, `unknown P3C algorithm`,
+`unknown P3C KDF`, `key size`, `charset`, `data type`, длины) сообщаются
+конкретно, со значением и ожидаемым диапазоном.
 
 Для запуска примеров в CLI используйте `parser3 -f auto.p script.p`; если
 пример использует `windows-1251`, charset должен быть подключён в `$CHARSETS`.
@@ -252,7 +254,7 @@ CBC. Общая длина конверта: `header + taglen + body`.
   при декодировании допускается whitespace, но не посторонние символы.
 - Структурные ошибки полей сообщаются конкретно; подмена `body`/`tag`,
   структурно валидная подмена `header` или неверный secret дают обезличенное
-  `apus-crypto: authentication failed`.
+  `apus-crypto: P3C authentication failed: wrong secret or tampered envelope`.
 
 Примеры длин без charset (`charsetlen = 0`): GCM-256 String — заголовок 24,
 tag 16; CBC-256 String — заголовок 28, tag 32, body 16 даже для пустого
