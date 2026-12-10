@@ -1,9 +1,10 @@
 # Docker build/test harness
 
+Исходники Parser3 лежат в `parser3/`; harness запускает `buildall` оттуда.
 Parser3 собирается в **production profile**:
 
 ```
-./buildall --strip --with-amqp --with-redis
+cd parser3 && ./buildall --strip --with-amqp --with-redis
 ```
 
 `docker/build.sh` по умолчанию использует этот профиль и `linux/arm64`.
@@ -20,7 +21,7 @@ Parser3 собирается в **production profile**:
 | `PARSER_VERSION_SUFFIX` | unset | ручной override; если задан (включая пустой), отменяет `PARSER_VERSION_FORK` |
 | `PLATFORM` | `linux/arm64` | платформа Docker |
 | `IMAGE` | `parser3-crypto-build` | имя образа |
-| `WORK_VOLUME` | `parser3-crypto-work` | volume с `/work` и кэшем библиотек |
+| `WORK_VOLUME` | `parser3-crypto-work` | volume с `/work`; `buildall` (`project_dir=/work`) кладёт bundled-библиотеки в `/work/lib` |
 | `BASELINE_FILE` | `docker/baseline.txt` | файл baseline для `baseline.sh` |
 
 ## Локальные зеркала

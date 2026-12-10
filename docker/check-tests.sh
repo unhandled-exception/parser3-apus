@@ -7,7 +7,7 @@
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
-cd "$HERE/../tests"
+cd "$HERE/../parser3/tests"
 
 known=
 arch=$(uname -m)
