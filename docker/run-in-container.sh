@@ -22,6 +22,8 @@ DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
 BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
 export BUILDALL_OPTIONS
 PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
+PARSER_AUTHOR_SUFFIX=${PARSER_AUTHOR_SUFFIX-}
+PARSER_COPYRIGHT_LINE=${PARSER_COPYRIGHT_LINE-}
 
 # Local-only version label: patch the disposable container copy before buildall.
 if [ -n "$PARSER_VERSION_SUFFIX" ]; then
@@ -33,6 +35,19 @@ if [ -n "$PARSER_VERSION_SUFFIX" ]; then
 	escaped_base=$(printf '%s' "$base_version" | sed 's/[][\.*^$]/\\&/g')
 	sed -i "s/${escaped_base}/${escaped_base}${PARSER_VERSION_SUFFIX}/g" configure configure.ac
 	echo "--- local version: ${base_version}${PARSER_VERSION_SUFFIX} ---"
+fi
+
+# Fork branding is applied to the disposable copy only; tracked sources stay pristine.
+if [ -n "$PARSER_AUTHOR_SUFFIX" ]; then
+	authors="Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>${PARSER_AUTHOR_SUFFIX}"
+	sed -i "s|\"Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>|\"${authors}|g" src/targets/cgi/parser3.C
+fi
+if [ -n "$PARSER_COPYRIGHT_LINE" ]; then
+	awk -v line="$PARSER_COPYRIGHT_LINE" '
+		{ print }
+		/"Copyright \(c\) 2001-2026 Art\. Lebedev Studio/ { print "\t\t\"" line "\\n\"" }
+	' src/targets/cgi/parser3.C > src/targets/cgi/parser3.C.tmp
+	mv src/targets/cgi/parser3.C.tmp src/targets/cgi/parser3.C
 fi
 
 echo "--- buildall: $BUILDALL_OPTIONS ---"

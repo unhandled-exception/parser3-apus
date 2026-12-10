@@ -16,7 +16,7 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
-File issues only into `unhandled-exception/parser3-crypto`.
+File issues only into `unhandled-exception/parser3-apus`.
 
 ## Pull requests as a triage surface
 

@@ -5,9 +5,9 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-IMAGE=${IMAGE:-parser3-crypto-build}
+IMAGE=${IMAGE:-parser3-apus-build}
 PLATFORM=${PLATFORM:-linux/arm64}
-WORK_VOLUME=${WORK_VOLUME:-parser3-crypto-work}
+WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
 # Production profile by default; set to empty for a debug build.
 DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
 BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
@@ -15,15 +15,19 @@ export BUILDALL_OPTIONS
 # Optional local mirrors; official defaults are used by CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
 APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
-# Fork versioning: PARSER_VERSION_FORK=1 adds "-crypto-$(cat VERSION)".
+# Fork versioning: PARSER_VERSION_FORK=1 adds "-apus-$(cat VERSION)".
 PARSER_VERSION_FORK=${PARSER_VERSION_FORK:-}
 if [ "$PARSER_VERSION_FORK" = 1 ] && [ -z "${PARSER_VERSION_SUFFIX+set}" ]; then
 	fork_version=$(cat "$ROOT/VERSION")
 	[ -n "$fork_version" ] || { echo "VERSION is empty" >&2; exit 1; }
-	PARSER_VERSION_SUFFIX="-crypto-$fork_version"
+	PARSER_VERSION_SUFFIX="-apus-$fork_version"
 fi
 PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
-export PARSER_VERSION_SUFFIX
+if [ "$PARSER_VERSION_FORK" = 1 ]; then
+	PARSER_AUTHOR_SUFFIX=${PARSER_AUTHOR_SUFFIX-", Oleg Volchkov <oleg@volchkov.net>"}
+	PARSER_COPYRIGHT_LINE=${PARSER_COPYRIGHT_LINE-"Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)"}
+fi
+export PARSER_VERSION_SUFFIX PARSER_AUTHOR_SUFFIX PARSER_COPYRIGHT_LINE
 
 echo "--- source ---"
 git -C "$ROOT" rev-parse HEAD

@@ -1,11 +1,11 @@
-# parser3-crypto-class — требования к разработке
+# parser3-apus — требования к разработке
 
 ## Область v1
 
-Нативный класс `crypto` в Parser3:
+Нативный класс `apus-crypto` в fork Apus (Parser3):
 
-- `^crypto:aes-encrypt` / `^crypto:aes-decrypt` — AES-128/192/256, режимы `gcm` и `cbc`;
-- `^crypto:aes-genkey[bits]` — base64url-секрет для кода/конфига;
+- `^apus-crypto:aes-encrypt` / `^apus-crypto:aes-decrypt` — AES-128/192/256, режимы `gcm` и `cbc`;
+- `^apus-crypto:aes-genkey[bits]` — base64url-секрет для кода/конфига;
 - конверт P3C — внутренний формат для at-rest шифрования (БД, диск, Parser3↔Parser3), без JSON-обвязки;
 - бэкенд — вендорная `cifra` (CC0) в `parser3/src/lib/cifra`;
 - ГОСТ (`gost-encrypt`/`gost-decrypt`) — отдельный бэклог-тикет, не входит в v1.
@@ -14,17 +14,17 @@
 ## Дизайн v1
 
 ```
-^crypto:aes-genkey[]                   default 256 бит
-^crypto:aes-genkey(128|192|256)        22/32/43 символа base64url
+^apus-crypto:aes-genkey[]                   default 256 бит
+^apus-crypto:aes-genkey(128|192|256)        22/32/43 символа base64url
 
-^crypto:aes-encrypt[data;secret;
+^apus-crypto:aes-encrypt[data;secret;
     $.mode[gcm|cbc]                 default gcm
     $.bits(128|192|256)             default 256
     $.format[base64]                default base64, единственное значение
     $.charset[...]                  кодировка плейнтекста в конверте, default UTF-8
 ]
 
-^crypto:aes-decrypt[data;secret;
+^apus-crypto:aes-decrypt[data;secret;
     $.format[base64]
 ]
 ```
@@ -47,7 +47,7 @@
 - IV/nonce всегда генерируется `random_secure()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
 - `aes-genkey[]` → 256 бит; `(128|192|256)` → 22/32/43 символа base64url `[A-Za-z0-9_-]`. Генерируются `bits/8` случайных байт и кодируются без padding; результат — clean-строка.
 - Base64: стандартный алфавит `+/`, padding, без wrap; decode strict, whitespace допускается. `$.format` расширяем: позже возможен `base64url`, сейчас только `base64`.
-- Ошибки — исключения Parser3. Ядро `pa_crypto` кидает `pa_crypto::Error` (enum + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `authentication failed`; структурные ошибки — конкретные.
+- Ошибки — исключения Parser3. Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error` (enum + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `authentication failed`; структурные ошибки — конкретные.
 - Публичной функции `validate` нет: строгий `parse_envelope()` вызывается внутри `aes-decrypt`; невалидный конверт → исключение.
 - Размер: v1 in-memory; своего лимита нет, полагаемся на `$LIMITS`/веб-сервер; ограничение документируется.
 
@@ -55,14 +55,14 @@
 
 Не входит в upstream-патч v1; делается после T7.
 
-### `^crypto:argon2id-crypt`
+### `^apus-crypto:argon2id-crypt`
 
 ```
-^crypto:argon2id-crypt[text]
-^crypto:argon2id-crypt[text;$argon2id$]
-^crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$]
-^crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$<salt>]
-^crypto:argon2id-crypt[text;<полный PHC с $salt$hash>]
+^apus-crypto:argon2id-crypt[text]
+^apus-crypto:argon2id-crypt[text;$argon2id$]
+^apus-crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$]
+^apus-crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$<salt>]
+^apus-crypto:argon2id-crypt[text;<полный PHC с $salt$hash>]
 ```
 
 - PHC-шаблон задаёт параметры и/или password salt; полный PHC — валидация (пересчёт и возврат строки). Другие алгоритмы и `v != 19` — ошибка.
@@ -72,11 +72,11 @@
 - Vendor reference Argon2 (CC0/Apache-2.0), `ARGON2_NO_THREADS`; выход clean, сравнение делает caller.
 - T19: измерить размер; при необходимости временно поднять `SIZE_DELTA_LIMIT` и обновить baseline после merge.
 
-### `^crypto:genpassword`
+### `^apus-crypto:genpassword`
 
 ```
-^crypto:genpassword[]      ; default 20
-^crypto:genpassword(len)   ; 8..256
+^apus-crypto:genpassword[]      ; default 20
+^apus-crypto:genpassword(len)   ; 8..256
 ```
 
 - Алфавит `A-Z a-z 0-9` + `!@#$%^*()-_=+[]{}:;,.?`; минимум по одному символу каждого класса; первый символ — буква; CSPRNG; результат clean.
@@ -89,7 +89,7 @@
 - `ref/python/` — `argparse` + `cryptography`, pinned `requirements.txt`, venv внутри Docker.
 - `ref/go/` — Go 1.27.5, `flag`, `go.mod`/`go.sum`, `go mod vendor`.
 - Только `aes-encrypt`/`aes-decrypt`; Argon2 и `genpassword` — позже (T19/T20).
-- Детерминированные фикстуры через `--iv`; positives и negatives (header/tag/длины/base64). T21 проверяет Python↔Go, interop с Parser — в T17, после появления `^crypto`.
+- Детерминированные фикстуры через `--iv`; positives и negatives (header/tag/длины/base64). T21 проверяет Python↔Go, interop с Parser — в T17, после появления `^apus-crypto`.
 - Языковые unit-тесты: Go `go test ./...`, Python `python -m unittest`; отдельный CI job `reference`.
 - `docker/ref.Dockerfile` (multi-stage Go 1.27.5 + Python 3.15 slim) и `docker/run-ref.sh`; основной образ Parser не меняется.
 - Если спецификация неоднозначна — правим `docs/plan`/`ref/SPEC.md` до T2, а не подгоняем реализации.
@@ -99,11 +99,11 @@
 - Целевой стандарт — **C++03/98**, как во всём Parser3. Явный `-std=` в проекте не задаётся; используется дефолт компилятора.
 - Не использовать C++11+ конструкции: `auto`, `nullptr`, range-for, lambdas, `std::unique_ptr`, `constexpr`, `static_assert`, `enum class`. В проекте `override` — это макрос из `pa_memory.h`, а не ключевое слово.
 - Отступы — табы; стиль и длина строк — как в соседних `src/classes/*.C`.
-- Имена: `MCrypto` для Methoded-класса, `V...` для value-классов, поля с префиксом `f`, статические обработчики `_name`.
+- Имена: `MApusCrypto` для Methoded-класса, `V...` для value-классов, поля с префиксом `f`, статические обработчики `_name`.
 - Шапка файла: `/** @file ... Copyright ... Authors ... */`, `#define IDENT_...`, `volatile const char * IDENT_...`.
 - Секции: `// includes`, `// defines`, `// class`, `// global variable`, `// methods`, `// constructor`.
-- Регистрация: `DECLARE_CLASS_VAR(crypto, new MCrypto);`, `ADD_CLASS_VAR(crypto)` в `classes.C`, `add_native_method(...)`.
-- Ошибки — `throw Exception(...)` в адаптере; ядро `pa_crypto` кидает `pa_crypto::Error`. Память — GC Parser3, следовать существующим паттернам.
+- Регистрация: `DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);`, `ADD_CLASS_VAR(apus_crypto)` в `classes.C`, `add_native_method(...)`.
+- Ошибки — `throw Exception(...)` в адаптере; ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`. Память — GC Parser3, следовать существующим паттернам.
 - `cifra` — C99, а не C++03. Вендорим в `parser3/src/lib/cifra` с минимальными патчами для MSVC (designated initializers в `aes.c`/`sha256.c`, при необходимости — объявления переменных в `for`); все патчи фиксируем в `parser3/src/lib/cifra/PATCHES.md`.
 
 ## Хранение метаданных и upstream-патч
@@ -117,17 +117,17 @@
 - Docker/CI (`.github/`, `docker/`) — в патч не входят.
 - `master` остаётся pristine upstream; на коммите переезда в `devel` стоит тег `parser3-base`; `upstream-proposal` строится от него.
 - Синхронизация upstream: `git fetch upstream && git -c merge.directoryRenames=true merge upstream/master` в `devel`. Новые и изменённые upstream-файлы попадают в `parser3/`; rename/delete и коллизии дают явные конфликты. Скрипт — `tools/sync-upstream.sh` (T18).
-- Golden-тесты crypto: `parser3/tests/crypto-*.html`, результаты `results/crypto-*.processed`; трёхзначные номера не используем, чтобы не пересекаться с upstream.
+- Golden-тесты Apus: `parser3/tests/apus-NNN-<класс>-<описание>.html`, результаты `results/apus-*.processed`; нумерация с `001`, номера только возрастают. Upstream-тесты `???.html` не трогаем.
 
 ## Авторство
 
-- В шапках новых файлов: `Authors: Oleg Volchkov <oleg@volchkov.net>, Konstantin Morshnev <moko@design.ru>` — без завершающей `;`, как в остальных файлах проекта.
+- В шапках новых файлов Apus: `Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)` и `Authors: Oleg Volchkov <oleg@volchkov.net>` — без завершающей `;`.
+- В изменённых upstream-файлах исходные copyright/authors сохраняются.
 - Корневой `AUTHORS` **не трогаем**.
-- Copyright — как в проекте: `Copyright (c) 2001-2026 Art. Lebedev Studio (https://www.artlebedev.com)`.
 
 ## Ветки и слияния
 
-- Основная площадка — GitHub, приватный репозиторий `unhandled-exception/parser3-crypto`; `origin` = GitHub.
+- Основная площадка — GitHub, приватный репозиторий `unhandled-exception/parser3-apus`; `origin` = GitHub.
 - `upstream` — `artlebedev/parser3`.
 - `master` — точная копия upstream `artlebedev/parser3` (ветка `master`). Прямые коммиты запрещены.
 - `devel` — интеграционная ветка. Прямые коммиты запрещены.
@@ -177,15 +177,15 @@
 - `BUILDALL_OPTIONS` задаёт опции; по умолчанию — production profile, явно пустое значение — отладочная сборка.
 - `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
-- Fork-версия: `VERSION` + `CHANGELOG.md`; `PARSER_VERSION_FORK=1` добавляет `-crypto-$(cat VERSION)`; патч `configure`/`configure.ac` только в контейнере; CI/baseline — upstream-версия.
+- Fork-версия: `VERSION` + `CHANGELOG.md`; `PARSER_VERSION_FORK=1` добавляет `-apus-$(cat VERSION)`; патч `configure`/`configure.ac` только в одноразовой копии (Docker или native temp); CI/baseline — upstream-версия.
 - Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline и проверяет совпадение `build:` с текущими `BUILDALL_OPTIONS`.
 - Локально и в CI используется один и тот же профиль.
 
 ## Upstream sync (T18)
 
 - `tools/sync-upstream.sh` делает fetch + `merge.directoryRenames=true`, оставляет merge незакоммиченным; push/commit вручную.
-- Golden-тесты crypto — `parser3/tests/crypto-*.html`, результаты `results/crypto-*.processed`; трёхзначные номера не используем. Имена не должны заканчиваться на `-curl`/`-sql`, чтобы не попасть в другие targets.
-- `parser3/tests/Makefile` включает `crypto-*.html`; `docker/check-tests.sh` проверяет оба glob.
+- Golden-тесты Apus — `parser3/tests/apus-NNN-<класс>-<описание>.html`, результаты `results/apus-*.processed`; номера с `001`, только возрастают. Имена не должны заканчиваться на `-curl`/`-sql`, чтобы не попасть в другие targets.
+- `parser3/tests/Makefile` включает `apus-*.html`; `docker/check-tests.sh` проверяет оба glob.
 
 ## CI и проверки
 
@@ -198,10 +198,10 @@
 - Сборка: `cd parser3 && ./buildall` — bundled `gc`, `pcre2`, `libxml2`, `libxslt`; системные dev-пакеты не используются.
 - Тесты запускаются установленным `$HOME/parser3install/bin/parser3`.
 - Копия исходников в контейнер распаковывается с `--no-same-owner`: Parser3 safe mode не читает конфиг, принадлежащий чужому пользователю (на GitHub runner исходники uid 1001, контейнер — root).
-- Тесты: `cd parser3/tests && make -s -k tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки, а `-k` не даёт одному упавшему тесту оборвать прогон). `check-tests.sh` проверяет `results/???.processed` и `results/crypto-*.processed`; `*-curl`/`*-sql` не трогает.
+- Тесты: `cd parser3/tests && make -s -k tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки, а `-k` не даёт одному упавшему тесту оборвать прогон). `check-tests.sh` проверяет `results/???.processed` и `results/apus-*.processed`; `*-curl`/`*-sql` не трогает.
 - Тесты двух уровней:
-  - **C++ unit** в корневом `unit/`: `pa_crypto`, `cifra`, P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; в upstream не входят.
-  - **Golden** в `parser3/tests`: публичный `^crypto`, known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, кодировки, `aes-genkey`.
+  - **C++ unit** в корневом `unit/`: `pa_apus_crypto`, `cifra`, P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; в upstream не входят.
+  - **Golden** в `parser3/tests`: публичный `^apus-crypto`, known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, кодировки, `aes-genkey`.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`dtype`/`charsetlen`/`charset`/`ivlen`/`taglen`, binary+charset, гигантские длины, мусорный base64, лишние байты.
 - Контроль размера: дельта к baseline ≤100 KB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt` или `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
 - Baseline upstream в Docker: 8 известных падений для `aarch64` (`docker/known-failures-aarch64.txt`) и 4 для нативного `x86_64` (`docker/known-failures-x86_64.txt`); CI падает только на новых. `docker/known-failures-emulated.txt` добавляет падения только локального amd64 под qemu/Rosetta (сеть Docker Desktop, crash `448`).
@@ -220,8 +220,8 @@
 
 | № | Ветка | Содержание |
 |---|---|---|
-| T1 | `feature/<iid>-infra` | GitHub `parser3-crypto`, `master`/`devel`, Docker arm64 + `./buildall`, `docker/check-tests.sh`, `docker/check-size.sh`, `docker/baseline.sh` + `baseline.txt`, GitHub Actions `linux/amd64`, обновить `docs/agents/issue-tracker.md` на GitHub |
-| T2 | `feature/<iid>-crypto-core` | вендоринг `cifra`, `pa_crypto` (P3C + HKDF + `pa_crypto::Error`), `random_secure`, регистрация класса, `unit/`, P3C с `charsetlen/charset`, без пользовательского AAD |
+| T1 | `feature/<iid>-infra` | GitHub `parser3-apus`, `master`/`devel`, Docker arm64 + `./buildall`, `docker/check-tests.sh`, `docker/check-size.sh`, `docker/baseline.sh` + `baseline.txt`, GitHub Actions `linux/amd64`, обновить `docs/agents/issue-tracker.md` на GitHub |
+| T2 | `feature/<iid>-crypto-core` | вендоринг `cifra`, `pa_apus_crypto` (P3C + HKDF + `pa_apus_crypto::Error`), `random_secure`, регистрация класса, `unit/`, P3C с `charsetlen/charset`, без пользовательского AAD |
 | T3 | `feature/<iid>-aes-gcm` | GCM encrypt/decrypt + `$.charset` + unit KAT + golden known-envelope/round-trip/tamper + taint + доки |
 | T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + `$.charset` + unit KAT/tamper/padding + golden + taint + доки |
 | T5 | `feature/<iid>-aes-genkey` | `aes-genkey[]`/`aes-genkey(bits)` base64url + unit/golden длины/алфавит/default + round-trip + доки |
@@ -235,14 +235,17 @@
 | T14 | local/backlog | проверить нативную сборку Parser3/crypto на macOS arm64 (`cd parser3 && ./buildall`, `make tests`) |
 | T15 | `feature/<iid>-restructure` | перенос upstream-кода в `parser3/`, тег `parser3-base`, README, обвязка |
 | T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD, secret/HKDF и Argon2id defaults, синхронизация плана |
-| T17 | `feature/<iid>-test-fixtures` | генератор и интеграция векторов T21 в `unit/vectors`; golden `crypto-*` — в T3/T4/T5 |
-| T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `crypto-*` в тестах |
+| T17 | `feature/<iid>-test-fixtures` | генератор и интеграция векторов T21 в `unit/vectors`; golden `apus-*` — в T3/T4/T5 |
+| T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `apus-*` в тестах |
 | T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate |
 | T20 | `feature/<iid>-genpassword` | `genpassword[]`/`genpassword(len)`, unit/golden, docs |
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, Python↔Go interop и фикстуры для T17 |
 | T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `BUILDALL_OPTIONS`, cmake, re-baseline |
+| T23 | `feature/<iid>-docs-aes` | AES/GCM/CBC, поля P3C, пробелы после `;` у простых параметров, CLI-примеры |
+| T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus-crypto`, C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
+| T25 | `feature/<iid>-macos-timeout` | macOS `response-timeout`: dispatch timer + `pthread_kill(SIGVTALRM)` |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 → T2 → T17 → T3 → T4 → T5 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 → T25 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
 
 ## Релизы
 
@@ -264,7 +267,7 @@ P3C и JWT не дублируют друг друга:
 - JWS/JWE — отдельные тикеты после upstream-патча (T9/T10).
 - Базовые алгоритмы: JWS HS256 (общий секрет), JWE `dir` + `A256GCM`.
 - Асимметричные алгоритмы (RS256/ES256/EdDSA, RSA-OAEP/ECDH-ES) — только при внешней совместимости, отдельный бэкенд и бюджет размера.
-- Класс: отдельный `jwt`, не смешивать с `crypto`.
+- Класс: отдельный `apus-jwt`, не смешивать с `apus-crypto`.
 - Класс `jwt` делит обязанности:
   - `^jwt:verify[token;key;$.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
   - `^jwt:validate[payload;$.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
@@ -277,7 +280,7 @@ P3C и JWT не дублируют друг друга:
 - Q31: публичной функции `validate` нет. Строгий `parse_envelope()` внутри `aes-decrypt`; невалидный конверт → исключение. Тесты на битые конверты обязательны.
 - Q37: для будущего класса `jwt` — вариант (d): `verify` отвечает только за криптографию, `validate` — за claims.
 - Q38: Windows/MSVC важен. Локально — Docker `linux/arm64`; Windows/MSVC и Linux x86_64 — GitHub Actions. `cifra` патчим под MSVC.
-- Q39: основная площадка — GitHub, приватный репозиторий `parser3-crypto` (`unhandled-exception/parser3-crypto`); GitLab не используется.
+- Q39: основная площадка — GitHub, приватный репозиторий `parser3-apus` (`unhandled-exception/parser3-apus`); GitLab не используется.
 - Q40: Windows-сборка — MSVC/msbuild как основная, MSYS2/MinGW как fallback и дымовой тест.
 
 ## Решения по charset и формату (2026-12-10)
@@ -288,7 +291,7 @@ P3C и JWT не дублируют друг друга:
 - Конверт: `version=1`; `algo` 1 GCM/2 CBC; `kdf` 1 HKDF-SHA256; `keybits` 2 байта BE; `dtype` 1 String/2 VFile-text/3 VFile-binary; `charsetlen` 1 байт (0 = UTF-8, для binary 0); `ivlen`/`taglen` по 1 байту; `header = magic..taglen`.
 - `$.charset` только у `aes-encrypt`; default UTF-8; явный `utf-8` канонизируется в 0; decrypt читает из конверта; binary+charset — ошибка; неизвестная кодировка — исключение; непереводимые символы — нативное `Charset::transcode` (`&#N;`/`%XX`).
 - Base64: стандартный алфавит, padding, без wrap; strict decode с допуском whitespace. Сейчас только `$.format[base64]`; `base64url` — позже, без изменения конверта.
-- Ядро `pa_crypto` кидает `pa_crypto::Error`; адаптер переводит в Parser `Exception`. Auth failure — обезличенный `authentication failed`; структурные ошибки — конкретные.
-- Сборка: `libcifra.la` и `libpa_crypto.la` в `parser3/src/lib`; unit-тесты компилируют те же исходники напрямую.
+- Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`; адаптер переводит в Parser `Exception`. Auth failure — обезличенный `authentication failed`; структурные ошибки — конкретные.
+- Сборка: `libcifra.la` и `libpa_apus_crypto.la` в `parser3/src/lib`; unit-тесты компилируют те же исходники напрямую.
 - v1 in-memory; своего лимита размера нет, полагаемся на `$LIMITS`/веб-сервер.
 - Golden-тесты charset: UTF-8 тест-файл, 1251-байты через `^string:base64[...]` и `^from-1251[]`; плюс known-envelope fixture 1251, расшифрованный в UTF-8.

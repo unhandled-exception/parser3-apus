@@ -1,11 +1,11 @@
 /** @file
 	Parser: P3C envelope and AES/HKDF core.
 
-	Copyright (c) 2001-2026 Art. Lebedev Studio (https://www.artlebedev.com)
-	Authors: Oleg Volchkov <oleg@volchkov.net>, Konstantin Morshnev <moko@design.ru>
+	Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)
+	Authors: Oleg Volchkov <oleg@volchkov.net>
 */
 
-#include "pa_crypto.h"
+#include "pa_apus_crypto.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -17,7 +17,7 @@ extern "C" {
 #include "sha2.h"
 }
 
-namespace pa_crypto {
+namespace pa_apus_crypto {
 
 static const unsigned char MAGIC[3] = { 'P', '3', 'C' };
 static const unsigned char VERSION = 1;
@@ -393,4 +393,4 @@ Opened open(const std::string &envelope,
 	return result;
 }
 
-} // namespace pa_crypto
+} // namespace pa_apus_crypto

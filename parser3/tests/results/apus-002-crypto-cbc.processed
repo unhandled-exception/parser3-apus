@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2143
+Content-Length: 2203
 
 Known CBC envelopes (independent fixtures)
 CBC-128: hello P3C
@@ -23,40 +23,40 @@ Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
 Errors: tampering and validation
 Padding: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Magic: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: bad magic
+Comment: apus-crypto: bad magic
 Version: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: unsupported version
+Comment: apus-crypto: unsupported version
 Truncated: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: truncated envelope
+Comment: apus-crypto: truncated envelope
 Header: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Ciphertext: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Tag: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 IV length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: invalid iv length
+Comment: apus-crypto: invalid iv length
 Tag length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: invalid tag length
+Comment: apus-crypto: invalid tag length
 Wrong secret: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: authentication failed
+Comment: apus-crypto: authentication failed
 Base64: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: crypto: invalid base64
+Comment: apus-crypto: invalid base64
 Bits: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: crypto: keybits must be 128, 192 or 256
+Comment: apus-crypto: keybits must be 128, 192 or 256
 Charset unknown: Exception type: parser.runtime,
 Source: X-UNKNOWN,
 Comment: unknown charset

@@ -111,7 +111,7 @@ CONFIG_CLEAN_FILES =
 CONFIG_CLEAN_VPATH_FILES =
 LTLIBRARIES = $(noinst_LTLIBRARIES)
 libclasses_la_LIBADD =
-am__objects_1 = amqp.lo array.lo bool.lo crypto.lo curl.lo date.lo \
+am__objects_1 = amqp.lo array.lo bool.lo apus_crypto.lo curl.lo date.lo \
 	double.lo file.lo form.lo hash.lo hashfile.lo image.lo inet.lo \
 	int.lo json.lo mail.lo math.lo memcached.lo memory.lo op.lo \
 	redis.lo reflection.lo regex.lo response.lo string.lo table.lo \
@@ -139,7 +139,7 @@ depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/amqp.Plo ./$(DEPDIR)/array.Plo \
 	./$(DEPDIR)/bool.Plo ./$(DEPDIR)/classes.Plo \
-	./$(DEPDIR)/crypto.Plo ./$(DEPDIR)/curl.Plo \
+	./$(DEPDIR)/apus_crypto.Plo ./$(DEPDIR)/curl.Plo \
 	./$(DEPDIR)/date.Plo ./$(DEPDIR)/double.Plo \
 	./$(DEPDIR)/file.Plo ./$(DEPDIR)/form.Plo ./$(DEPDIR)/hash.Plo \
 	./$(DEPDIR)/hashfile.Plo ./$(DEPDIR)/image.Plo \
@@ -360,9 +360,9 @@ target_alias = @target_alias@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
-AM_CPPFLAGS = -I../types -I../sql -I../lib/gd -I../lib/sdbm/pa-include -Igd $(INCLTDL) @PCRE_INCLUDES@ @XML_INCLUDES@ @AMQP_INCLUDES@ @REDIS_INCLUDES@ -I../lib/md5 -I../lib/smtp -I../lib/json -I../lib/memcached -I../lib/curl -I../lib/pa_crypto
-CLASSES_SOURCE_FILES = amqp.C array.C bool.C crypto.C curl.C date.C double.C file.C form.C hash.C hashfile.C image.C inet.C int.C json.C mail.C math.C memcached.C memory.C op.C redis.C reflection.C regex.C response.C string.C table.C void.C websocket.C xnode.C xdoc.C
-noinst_HEADERS = classes.h crypto.h xnode.h
+AM_CPPFLAGS = -I../types -I../sql -I../lib/gd -I../lib/sdbm/pa-include -Igd $(INCLTDL) @PCRE_INCLUDES@ @XML_INCLUDES@ @AMQP_INCLUDES@ @REDIS_INCLUDES@ -I../lib/md5 -I../lib/smtp -I../lib/json -I../lib/memcached -I../lib/curl -I../lib/pa_apus_crypto
+CLASSES_SOURCE_FILES = amqp.C array.C bool.C apus_crypto.C curl.C date.C double.C file.C form.C hash.C hashfile.C image.C inet.C int.C json.C mail.C math.C memcached.C memory.C op.C redis.C reflection.C regex.C response.C string.C table.C void.C websocket.C xnode.C xdoc.C
+noinst_HEADERS = classes.h apus_crypto.h xnode.h
 noinst_LTLIBRARIES = libclasses.la
 libclasses_la_SOURCES = $(CLASSES_SOURCE_FILES) classes.C
 EXTRA_DIST = classes.vcproj
@@ -422,7 +422,7 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/array.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/bool.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/classes.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/crypto.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/apus_crypto.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/curl.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/date.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/double.Plo@am__quote@ # am--include-marker
@@ -611,7 +611,7 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/array.Plo
 	-rm -f ./$(DEPDIR)/bool.Plo
 	-rm -f ./$(DEPDIR)/classes.Plo
-	-rm -f ./$(DEPDIR)/crypto.Plo
+	-rm -f ./$(DEPDIR)/apus_crypto.Plo
 	-rm -f ./$(DEPDIR)/curl.Plo
 	-rm -f ./$(DEPDIR)/date.Plo
 	-rm -f ./$(DEPDIR)/double.Plo
@@ -687,7 +687,7 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/array.Plo
 	-rm -f ./$(DEPDIR)/bool.Plo
 	-rm -f ./$(DEPDIR)/classes.Plo
-	-rm -f ./$(DEPDIR)/crypto.Plo
+	-rm -f ./$(DEPDIR)/apus_crypto.Plo
 	-rm -f ./$(DEPDIR)/curl.Plo
 	-rm -f ./$(DEPDIR)/date.Plo
 	-rm -f ./$(DEPDIR)/double.Plo

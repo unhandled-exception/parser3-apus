@@ -17,7 +17,7 @@
 #include "pa_types.h"
 #include "pa_venv.h"
 #include "pa_vmath.h"
-#include "crypto.h"
+#include "apus_crypto.h"
 #include "pa_vstatus.h"
 #include "pa_vrequest.h"
 #include "pa_vtable.h"
@@ -234,8 +234,8 @@ Request::Request(SAPI_Info& asapi_info, Request_info& arequest_info, String::Lan
 	put_class(&form);
 	// mail class
 	put_class(&mail);
-	// crypto class
-	put_class(new VCrypto);
+	// apus-crypto class
+	put_class(new VApusCrypto);
 	// math class
 	put_class(new VMath);
 	// memory class

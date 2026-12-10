@@ -1,7 +1,7 @@
 # P3C reference specification
 
 Byte-level contract for the Python and Go reference implementations. This file
-must not diverge from `docs/plan/parser3-crypto.md`; if it does, fix the plan
+must not diverge from `docs/plan/parser3-apus.md`; if it does, fix the plan
 first.
 
 ## Envelope

@@ -1,4 +1,4 @@
-module parser3crypto/ref
+module parser3apus/ref
 
 go 1.27.5
 

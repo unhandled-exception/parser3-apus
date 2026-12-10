@@ -6,8 +6,8 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 REF=${REF:-master}
 PLATFORM=${PLATFORM:-linux/arm64}
-IMAGE=${IMAGE:-parser3-crypto-build}
-WORK_VOLUME=${WORK_VOLUME:-parser3-crypto-work}
+IMAGE=${IMAGE:-parser3-apus-build}
+WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
 # Production profile by default; set to empty for a debug build.
 DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
 BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}

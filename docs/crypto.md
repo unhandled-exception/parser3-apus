@@ -1,7 +1,7 @@
-# Класс `crypto`: AES-GCM, AES-CBC и генерация секретов
+# Класс `apus-crypto`: AES-GCM, AES-CBC и генерация секретов
 
-`crypto` — статический класс Parser3 для аутентифицированного шифрования.
-Динамически инстанцировать его нельзя: `^crypto::create[]` и `^crypto:create[]`
+`apus-crypto` — статический класс Parser3 для аутентифицированного шифрования.
+Динамически инстанцировать его нельзя: `^apus-crypto::create[]` и `^apus-crypto:create[]`
 завершаются ошибкой, как у `math`.
 
 Поддерживаются AES-GCM и AES-CBC с обязательной аутентификацией
@@ -46,7 +46,7 @@ AES — симметричный блочный шифр: он шифрует д
   `$.mode` есть только у `aes-encrypt`.
 - Неверный secret, структурно валидная подмена заголовка (например IV),
   подмена ciphertext/tag и ошибка padding дают обезличенное
-  `crypto: authentication failed`. Подмена служебных байтов (`magic`,
+  `apus-crypto: authentication failed`. Подмена служебных байтов (`magic`,
   `version`, `algo`, `kdf`, `keybits`, `dtype`, длины) распознаётся до
   аутентификации и даёт конкретную структурную ошибку.
 
@@ -57,19 +57,19 @@ AES — симметричный блочный шифр: он шифрует д
 ## API
 
 ```
-^crypto:aes-encrypt[data;secret;
+^apus-crypto:aes-encrypt[data;secret;
     $.mode[gcm|cbc]
     $.bits(128|192|256)
     $.format[base64]
     $.charset[...]
 ]
 
-^crypto:aes-decrypt[data;secret;
+^apus-crypto:aes-decrypt[data;secret;
     $.format[base64]
 ]
 
-^crypto:aes-genkey[]
-^crypto:aes-genkey(128|192|256)
+^apus-crypto:aes-genkey[]
+^apus-crypto:aes-genkey(128|192|256)
 ```
 
 - `data` — строка или файл. Строка и текстовый файл шифруются как текст,
@@ -104,14 +104,14 @@ AES — симметричный блочный шифр: он шифрует д
 ## Примеры
 
 ```parser3
-$secret[^crypto:aes-genkey[]]
+$secret[^apus-crypto:aes-genkey[]]
 
-$token[^crypto:aes-encrypt[hello P3C;$secret]]
-$plain[^crypto:aes-decrypt[$token;$secret]]
+$token[^apus-crypto:aes-encrypt[hello P3C;$secret]]
+$plain[^apus-crypto:aes-decrypt[$token;$secret]]
 $plain
 
-$cbc[^crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
-^crypto:aes-decrypt[$cbc;$secret]
+$cbc[^apus-crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
+^apus-crypto:aes-decrypt[$cbc;$secret]
 ```
 
 Два вызова `aes-encrypt` для одного текста дают разные конверты, потому что
@@ -119,8 +119,8 @@ IV каждый раз новый:
 
 ```parser3
 $secret[test-secret]
-$a[^crypto:aes-encrypt[hello P3C;$secret]]
-$b[^crypto:aes-encrypt[hello P3C;$secret]]
+$a[^apus-crypto:aes-encrypt[hello P3C;$secret]]
+$b[^apus-crypto:aes-encrypt[hello P3C;$secret]]
 ^if($a eq $b){same}{different}
 ```
 
@@ -128,12 +128,12 @@ $b[^crypto:aes-encrypt[hello P3C;$secret]]
 
 ```parser3
 $secret[test-secret]
-$token[^crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
-^crypto:aes-decrypt[$token;$secret]
+$token[^apus-crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
+^apus-crypto:aes-decrypt[$token;$secret]
 
 $file[^file::create[hello textfile;$.mode[text]]]
-$token[^crypto:aes-encrypt[$file;$secret]]
-$decrypted[^crypto:aes-decrypt[$token;$secret]]
+$token[^apus-crypto:aes-encrypt[$file;$secret]]
+$decrypted[^apus-crypto:aes-decrypt[$token;$secret]]
 $decrypted.text
 ```
 
@@ -142,8 +142,8 @@ $decrypted.text
 ```parser3
 $secret[test-secret]
 $file[^file::create[raw bytes;$.mode[binary]]]
-$token[^crypto:aes-encrypt[$file;$secret]]
-$decrypted[^crypto:aes-decrypt[$token;$secret]]
+$token[^apus-crypto:aes-encrypt[$file;$secret]]
+$decrypted[^apus-crypto:aes-decrypt[$token;$secret]]
 $decrypted.size
 ```
 
@@ -151,15 +151,15 @@ $decrypted.size
 
 ```parser3
 $secret[test-secret]
-$token[^crypto:aes-encrypt[hello P3C;$secret]]
-^try{^crypto:aes-decrypt[$token;wrong-secret]}{$exception.handled(true)$exception.comment}
-^try{^crypto:aes-encrypt[x;$secret;$.bits[512]]}{$exception.handled(true)$exception.comment}
-^try{^crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]}{$exception.handled(true)$exception.comment}
-^try{^crypto::create[]}{$exception.handled(true)$exception.comment}
+$token[^apus-crypto:aes-encrypt[hello P3C;$secret]]
+^try{^apus-crypto:aes-decrypt[$token;wrong-secret]}{$exception.handled(true)$exception.comment}
+^try{^apus-crypto:aes-encrypt[x;$secret;$.bits[512]]}{$exception.handled(true)$exception.comment}
+^try{^apus-crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]}{$exception.handled(true)$exception.comment}
+^try{^apus-crypto::create[]}{$exception.handled(true)$exception.comment}
 ```
 
 Неверный secret, подмена ciphertext/tag или структурно валидная подмена
-заголовка дают обезличенное `crypto: authentication failed`. Структурные
+заголовка дают обезличенное `apus-crypto: authentication failed`. Структурные
 ошибки (`bad magic`, `unsupported version`, `unknown algo`, `unknown kdf`,
 `keybits`, `charset`, `dtype`, длины) сообщаются конкретно.
 
@@ -202,11 +202,11 @@ CBC. Общая длина конверта: `header + taglen + body`.
   при декодировании допускается whitespace, но не посторонние символы.
 - Структурные ошибки полей сообщаются конкретно; подмена `body`/`tag`,
   структурно валидная подмена `header` или неверный secret дают обезличенное
-  `crypto: authentication failed`.
+  `apus-crypto: authentication failed`.
 
 Примеры длин без charset (`charsetlen = 0`): GCM-256 String — заголовок 24,
 tag 16; CBC-256 String — заголовок 28, tag 32, body 16 даже для пустого
 plaintext.
 
-Полное описание и решения по формату — в `docs/plan/parser3-crypto.md` и
+Полное описание и решения по формату — в `docs/plan/parser3-apus.md` и
 `docs/adr/`.

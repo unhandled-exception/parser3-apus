@@ -91,7 +91,7 @@ PRE_UNINSTALL = :
 POST_UNINSTALL = :
 build_triplet = @build@
 host_triplet = @host@
-subdir = src/lib/pa_crypto
+subdir = src/lib/pa_apus_crypto
 ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
 am__aclocal_m4_deps = $(top_srcdir)/src/lib/ltdl/m4/libtool.m4 \
 	$(top_srcdir)/src/lib/ltdl/m4/ltargz.m4 \
@@ -110,9 +110,9 @@ CONFIG_HEADER = $(top_builddir)/src/include/pa_config_auto.h
 CONFIG_CLEAN_FILES =
 CONFIG_CLEAN_VPATH_FILES =
 LTLIBRARIES = $(noinst_LTLIBRARIES)
-libpa_crypto_la_LIBADD =
-am_libpa_crypto_la_OBJECTS = pa_crypto.lo
-libpa_crypto_la_OBJECTS = $(am_libpa_crypto_la_OBJECTS)
+libpa_apus_crypto_la_LIBADD =
+am_libpa_apus_crypto_la_OBJECTS = pa_apus_crypto.lo
+libpa_apus_crypto_la_OBJECTS = $(am_libpa_apus_crypto_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
 am__v_lt_0 = --silent
@@ -132,7 +132,7 @@ am__v_at_1 =
 DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)/src/include
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
-am__depfiles_remade = ./$(DEPDIR)/pa_crypto.Plo
+am__depfiles_remade = ./$(DEPDIR)/pa_apus_crypto.Plo
 am__mv = mv -f
 CXXCOMPILE = $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) \
 	$(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS)
@@ -152,8 +152,8 @@ AM_V_CXXLD = $(am__v_CXXLD_@AM_V@)
 am__v_CXXLD_ = $(am__v_CXXLD_@AM_DEFAULT_V@)
 am__v_CXXLD_0 = @echo "  CXXLD   " $@;
 am__v_CXXLD_1 = 
-SOURCES = $(libpa_crypto_la_SOURCES)
-DIST_SOURCES = $(libpa_crypto_la_SOURCES)
+SOURCES = $(libpa_apus_crypto_la_SOURCES)
+DIST_SOURCES = $(libpa_apus_crypto_la_SOURCES)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -341,9 +341,9 @@ target_alias = @target_alias@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
-noinst_LTLIBRARIES = libpa_crypto.la
-libpa_crypto_la_SOURCES = pa_crypto.C
-noinst_HEADERS = pa_crypto.h
+noinst_LTLIBRARIES = libpa_apus_crypto.la
+libpa_apus_crypto_la_SOURCES = pa_apus_crypto.C
+noinst_HEADERS = pa_apus_crypto.h
 AM_CPPFLAGS = -I../cifra
 all: all-am
 
@@ -358,9 +358,9 @@ $(srcdir)/Makefile.in:  $(srcdir)/Makefile.am  $(am__configure_deps)
 	      exit 1;; \
 	  esac; \
 	done; \
-	echo ' cd $(top_srcdir) && $(AUTOMAKE) --gnu src/lib/pa_crypto/Makefile'; \
+	echo ' cd $(top_srcdir) && $(AUTOMAKE) --gnu src/lib/pa_apus_crypto/Makefile'; \
 	$(am__cd) $(top_srcdir) && \
-	  $(AUTOMAKE) --gnu src/lib/pa_crypto/Makefile
+	  $(AUTOMAKE) --gnu src/lib/pa_apus_crypto/Makefile
 Makefile: $(srcdir)/Makefile.in $(top_builddir)/config.status
 	@case '$?' in \
 	  *config.status*) \
@@ -388,8 +388,8 @@ clean-noinstLTLIBRARIES:
 	echo rm -f $${locs}; \
 	$(am__rm_f) $${locs}
 
-libpa_crypto.la: $(libpa_crypto_la_OBJECTS) $(libpa_crypto_la_DEPENDENCIES) $(EXTRA_libpa_crypto_la_DEPENDENCIES) 
-	$(AM_V_CXXLD)$(CXXLINK)  $(libpa_crypto_la_OBJECTS) $(libpa_crypto_la_LIBADD) $(LIBS)
+libpa_apus_crypto.la: $(libpa_apus_crypto_la_OBJECTS) $(libpa_apus_crypto_la_DEPENDENCIES) $(EXTRA_libpa_apus_crypto_la_DEPENDENCIES) 
+	$(AM_V_CXXLD)$(CXXLINK)  $(libpa_apus_crypto_la_OBJECTS) $(libpa_apus_crypto_la_LIBADD) $(LIBS)
 
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
@@ -397,7 +397,7 @@ mostlyclean-compile:
 distclean-compile:
 	-rm -f *.tab.c
 
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pa_crypto.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pa_apus_crypto.Plo@am__quote@ # am--include-marker
 
 $(am__depfiles_remade):
 	@$(MKDIR_P) $(@D)
@@ -556,7 +556,7 @@ clean-am: clean-generic clean-libtool clean-noinstLTLIBRARIES \
 	mostlyclean-am
 
 distclean: distclean-am
-	-rm -f ./$(DEPDIR)/pa_crypto.Plo
+	-rm -f ./$(DEPDIR)/pa_apus_crypto.Plo
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
 	distclean-tags
@@ -602,7 +602,7 @@ install-ps-am:
 installcheck-am:
 
 maintainer-clean: maintainer-clean-am
-	-rm -f ./$(DEPDIR)/pa_crypto.Plo
+	-rm -f ./$(DEPDIR)/pa_apus_crypto.Plo
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
 

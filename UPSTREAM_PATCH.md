@@ -33,8 +33,8 @@ Everything outside `parser3/`, including:
 Only files under `parser3/`, for example:
 
 - `parser3/src/lib/cifra/` — vendored cifra (CC0) plus `PATCHES.md`
-- `parser3/src/lib/pa_crypto/`
-- `parser3/src/classes/crypto.C`, `parser3/src/classes/crypto.h`
+- `parser3/src/lib/pa_apus_crypto/`
+- `parser3/src/classes/apus_crypto.C`, `parser3/src/classes/apus_crypto.h`
 - `parser3/src/classes/classes.C`, `parser3/src/classes/Makefile.am`, `parser3/src/classes/classes.vcproj`
 - `parser3/src/include/pa_random.h`, `parser3/src/main/pa_random.C`
 - `parser3/src/lib/Makefile.am`
@@ -74,7 +74,7 @@ upstream and has been moved into `parser3/docs/`.
 ## Export
 
 ```sh
-git format-patch --relative=parser3 parser3-base..upstream-proposal -o /tmp/parser3-crypto-patch
+git format-patch --relative=parser3 parser3-base..upstream-proposal -o /tmp/parser3-apus-patch
 ```
 
 Apply the series to a clean `artlebedev/parser3` clone, then build and run

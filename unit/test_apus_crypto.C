@@ -1,4 +1,4 @@
-#include "pa_crypto.h"
+#include "pa_apus_crypto.h"
 extern "C" {
 #include "aes.h"
 #include "modes.h"
@@ -10,7 +10,7 @@ extern "C" {
 #include <string.h>
 #include <string>
 
-using namespace pa_crypto;
+using namespace pa_apus_crypto;
 
 static int failures = 0;
 
@@ -631,6 +631,6 @@ int main() {
 		fprintf(stderr, "%d test(s) failed\n", failures);
 		return 1;
 	}
-	printf("crypto unit tests: OK\n");
+	printf("apus-crypto unit tests: OK\n");
 	return 0;
 }
