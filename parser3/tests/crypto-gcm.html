@@ -51,6 +51,8 @@ Extra bytes: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0
 Wrong secret: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;wrong]}
 Base64: ^try-catch{^crypto:aes-decrypt[not-base64!;$secret]}
 Bits: ^try-catch{^crypto:aes-encrypt[x;$secret;$.bits[512]]}
+Empty secret: ^try-catch{^crypto:aes-encrypt[x;]}
+Empty secret decrypt: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;]}
 Charset unknown: ^try-catch{^crypto:aes-encrypt[x;$secret;$.charset[x-unknown]]}
 Binary charset: ^try-catch{^crypto:aes-encrypt[$bf;$secret;$.charset[windows-1251]]}
 Mode: ^try-catch{^crypto:aes-encrypt[x;$secret;$.mode[ctr]]}

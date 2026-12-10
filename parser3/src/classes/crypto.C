@@ -74,6 +74,15 @@ static void crypto_fail(const pa_crypto::Error &error) {
 	throw Exception(PARSER_RUNTIME, 0, "crypto: %s", error.message);
 }
 
+static void wipe(std::string &value) {
+	if(!value.empty()) {
+		volatile char *data = &value[0];
+		for(size_t i = 0; i < value.size(); i++)
+			data[i] = 0;
+	}
+	value.clear();
+}
+
 // methods
 
 static void _aes_encrypt(Request& r, MethodParams& params) {
@@ -119,6 +128,10 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			"charset is not applicable to binary data");
 	if(is_text)
 		plaintext = transcode_bytes(plaintext, r.charsets.source(), *payload_charset);
+	if(dtype == pa_crypto::DTYPE_STRING &&
+			memchr(plaintext.data(), 0, plaintext.size()))
+		throw Exception(PARSER_RUNTIME, 0,
+			"crypto: string contains \\x00; encrypt as binary file");
 
 	unsigned char iv[12];
 	random_secure(iv, sizeof(iv));
@@ -140,8 +153,12 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 		Base64Options options(false);
 		const char *encoded = pa_base64_encode(
 			envelope.data(), envelope.size(), options);
+		wipe(plaintext);
+		wipe(key);
 		r.write(*new String(encoded, String::L_TAINTED));
 	} catch(const pa_crypto::Error &error) {
+		wipe(plaintext);
+		wipe(key);
 		crypto_fail(error);
 	}
 }
@@ -188,23 +205,28 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 			std::string(decoded, decoded_size),
 			(const unsigned char *)key.data(), key.size());
 	} catch(const pa_crypto::Error &error) {
+		wipe(key);
 		crypto_fail(error);
 	}
+	wipe(key);
 
 	std::string plaintext = opened.plaintext;
 	if(opened.dtype != pa_crypto::DTYPE_BINARY) {
 		Charset& payload = opened.charset.empty()
 			? pa_UTF8_charset
-			: pa_charsets.get(String(opened.charset.c_str()));
+			: pa_charsets.get(String(pa_strdup(opened.charset.c_str(),
+				opened.charset.size())));
 		plaintext = transcode_bytes(plaintext, payload, r.charsets.source());
 	}
 
 	if(opened.dtype == pa_crypto::DTYPE_STRING) {
 		if(memchr(plaintext.data(), 0, plaintext.size()))
 			throw Exception(PARSER_RUNTIME, 0,
-				"crypto: decoded string contains \\x00; decode to file");
+				"crypto: decoded string contains \\x00");
 		r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),
 			String::L_TAINTED));
+		wipe(plaintext);
+		wipe(opened.plaintext);
 	} else {
 		char *buffer = new(PointerFreeGC) char[plaintext.size() + 1];
 		if(!plaintext.empty())
@@ -216,6 +238,8 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 		else
 			file.set_binary(true, buffer, plaintext.size(), 0, 0, &r);
 		r.write(file);
+		wipe(plaintext);
+		wipe(opened.plaintext);
 	}
 }
 

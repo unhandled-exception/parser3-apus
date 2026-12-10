@@ -112,7 +112,7 @@ repo-local `merge.directoryRenames=true` и выполняет
 - `docs/plan/parser3-crypto.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
 - `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id).
-- `docs/crypto.md` — пользовательская документация (когда будет готова).
+- `docs/crypto.md` — пользовательская документация по AES-GCM.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 
 ## CI

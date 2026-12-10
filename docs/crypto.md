@@ -53,6 +53,7 @@ $plain
 IV каждый раз новый:
 
 ```parser3
+$secret[test-secret]
 $a[^crypto:aes-encrypt[hello P3C;$secret]]
 $b[^crypto:aes-encrypt[hello P3C;$secret]]
 ^if($a eq $b){same}{different}
@@ -61,6 +62,7 @@ $b[^crypto:aes-encrypt[hello P3C;$secret]]
 Явная кодировка и текстовый файл:
 
 ```parser3
+$secret[test-secret]
 $token[^crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
 ^crypto:aes-decrypt[$token;$secret]
 
@@ -73,6 +75,7 @@ $decrypted.text
 Бинарный файл:
 
 ```parser3
+$secret[test-secret]
 $file[^file::create[raw bytes;$.mode[binary]]]
 $token[^crypto:aes-encrypt[$file;$secret]]
 $decrypted[^crypto:aes-decrypt[$token;$secret]]
@@ -82,6 +85,8 @@ $decrypted.size
 Ошибки:
 
 ```parser3
+$secret[test-secret]
+$token[^crypto:aes-encrypt[hello P3C;$secret]]
 ^try-catch{^crypto:aes-decrypt[$token;wrong-secret]}
 ^try-catch{^crypto:aes-encrypt[x;$secret;$.bits[512]]}
 ^try-catch{^crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]}

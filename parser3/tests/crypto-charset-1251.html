@@ -13,3 +13,7 @@ UTF-8 payload: ^d.base64[]
 $token[^crypto:aes-encrypt[$raw;$secret;$.charset[windows-1251]]]
 $d[^crypto:aes-decrypt[$token;$secret]]
 Same charset: ^d.base64[]
+
+# Fixed UTF-8 payload "Привет", decrypted with windows-1251 source.
+$fixed[^crypto:aes-decrypt[UDNDAQEBAQABAAwgISIjJCUmJygpKisQHWp4SCJ0kpZ/nHnyEN0q+3TpJMKFhvnl+I5TGQ==;$secret]]
+Fixed payload: ^fixed.base64[]
