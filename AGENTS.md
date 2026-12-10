@@ -13,3 +13,11 @@ Default canonical vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Pull requests
+
+Every PR must run the `code-review` skill against `devel` (Standards + Spec) and reach LGTM before merge. Re-run it after every round of fixes. This rule has no exceptions.
+
+### Commits
+
+Every commit subject must reference its ticket as `#<number>`, e.g. `infra: ... (#15)`. This applies to all commits in a feature branch.
