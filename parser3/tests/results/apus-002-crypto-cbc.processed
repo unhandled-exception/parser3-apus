@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2203
+Content-Length: 2572
 
 Known CBC envelopes (independent fixtures)
 CBC-128: hello P3C
@@ -23,40 +23,40 @@ Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
 Errors: tampering and validation
 Padding: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: authentication failed
+Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
 Magic: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: bad magic
+Comment: apus-crypto: bad P3C magic
 Version: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: unsupported version
+Comment: apus-crypto: unsupported P3C version 2; expected 1
 Truncated: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: truncated envelope
+Comment: apus-crypto: truncated P3C envelope: need 7 more bytes
 Header: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: authentication failed
+Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
 Ciphertext: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: authentication failed
+Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
 Tag: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: authentication failed
+Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
 IV length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: invalid iv length
+Comment: apus-crypto: invalid P3C IV length 0; expected 12 for GCM or 16 for CBC
 Tag length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: invalid tag length
+Comment: apus-crypto: invalid P3C tag length 0; expected 16 for GCM or 32 for CBC
 Wrong secret: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: authentication failed
-Base64: Exception type: parser.runtime,
+Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
+Base64: Exception type: base64.format,
 Source: aes-decrypt,
-Comment: apus-crypto: invalid base64
+Comment: Invalid base64 char on position 3 is detected in apus-crypto envelope
 Bits: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: apus-crypto: keybits must be 128, 192 or 256
+Comment: apus-crypto: key size must be 128, 192 or 256 bits
 Charset unknown: Exception type: parser.runtime,
 Source: X-UNKNOWN,
 Comment: unknown charset
