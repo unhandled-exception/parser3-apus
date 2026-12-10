@@ -7,17 +7,61 @@
 Поддерживаются AES-GCM и AES-CBC с обязательной аутентификацией
 (encrypt-then-MAC), а также генерация текстовых секретов `aes-genkey`.
 
+## Что такое AES и какие режимы поддерживаются
+
+AES — симметричный блочный шифр: он шифрует данные блоками по 128 бит
+и поддерживает ключи 128, 192 или 256 бит. Размер блока всегда 128 бит,
+поэтому `$.bits` задаёт размер ключа, а не размер блока.
+
+Сам AES шифрует только один блок и не определяет, как обрабатывать сообщение
+целиком. Для этого используется режим. В Parser3 реализованы два:
+
+- **GCM** — AEAD-режим: шифрование и аутентификация одним алгоритмом.
+  Использует nonce 12 байт и tag 16 байт. Padding не нужен, длина ciphertext
+  равна длине plaintext. Шифрование и проверка tag могут выполняться
+  параллельно. Это режим по умолчанию.
+- **CBC** — режим сцепления блоков. Требует IV 16 байт и PKCS#7 padding.
+  Сам по себе CBC не аутентифицирует данные, поэтому Parser3 добавляет
+  HMAC-SHA256 по `header | ciphertext` (encrypt-then-MAC). HMAC проверяется
+  до расшифровки и снятия padding, чтобы не было padding oracle. CBC
+  последовательный: каждый блок зависит от предыдущего.
+
+| | GCM | CBC |
+|---|---|---|
+| Аутентификация | встроенная (AEAD) | HMAC-SHA256, encrypt-then-MAC |
+| IV/nonce | 12 байт | 16 байт |
+| Padding | нет | PKCS#7 |
+| Tag | 16 байт | 32 байта |
+| Что аутентифицируется | заголовок P3C как AAD | заголовок и ciphertext |
+| Параллельность | есть | нет |
+| Режим по умолчанию | да | нет |
+
+В обоих режимах:
+
+- IV/nonce генерируется `random_secure()` и хранится в P3C-конверте;
+  параметра `$.iv` нет.
+- Из текстового `secret` ключи выводятся HKDF-SHA256; сам `secret`
+  не является AES-ключом.
+- Режим записан в конверте, поэтому `aes-decrypt` определяет его сам;
+  `$.mode` есть только у `aes-encrypt`.
+- Неверный secret, подмена заголовка/ciphertext/tag и ошибка padding
+  дают обезличенное `crypto: authentication failed`.
+
+Не реализованы режимы ECB, CTR, CFB, OFB, XTS и асимметричные алгоритмы.
+Для новых данных рекомендуется GCM; CBC поддержан для случаев, где нужен
+именно CBC + HMAC.
+
 ## API
 
 ```
-^crypto:aes-encrypt[data; secret;
+^crypto:aes-encrypt[data;secret;
     $.mode[gcm|cbc]
     $.bits(128|192|256)
     $.format[base64]
     $.charset[...]
 ]
 
-^crypto:aes-decrypt[data; secret;
+^crypto:aes-decrypt[data;secret;
     $.format[base64]
 ]
 
@@ -29,8 +73,8 @@
   бинарный файл — как binary.
 - `secret` — непустая строка. Она нормализуется из `source` в UTF-8, а ключ
   выводится через HKDF-SHA256.
-- `$.mode` — `gcm` (по умолчанию) или `cbc`.
-- `$.bits` — `128`, `192` или `256`; по умолчанию `256`.
+- `$.mode` — `gcm` (по умолчанию) или `cbc`; см. раздел о режимах выше.
+- `$.bits` — размер ключа AES: `128`, `192` или `256`; по умолчанию `256`. Блок AES всегда 128 бит.
 - `$.format` — только `base64`; это же значение по умолчанию.
 - `$.charset` — кодировка открытого текста внутри конверта, по умолчанию
   UTF-8. Для binary-данных параметр запрещён. Непереводимые символы
@@ -44,7 +88,7 @@
 - CBC: PKCS#7 padding; HMAC-SHA256 (tag 32) по `header | ciphertext`,
   проверяется **до** расшифровки и распаковки padding; сравнение за
   постоянное время.
-- `aes-decrypt` берёт режим, длину ключа, IV и charset из конверта.
+- `aes-decrypt` берёт режим, длину ключа, IV, tag и charset из конверта; `$.mode` у него нет.
 
 `aes-genkey` возвращает clean-секрет из `bits/8` случайных байт в base64url
 без padding: 128 бит — 22 символа, 192 — 32, 256 — 43. Параметр по умолчанию —
@@ -121,15 +165,41 @@ $token[^crypto:aes-encrypt[hello P3C;$secret]]
 Конверт собирается как
 
 ```
-magic "P3C" | version | algo | kdf | keybits (BE) | dtype |
+magic | version | algo | kdf | keybits | dtype |
 charsetlen | charset | ivlen | iv | taglen | tag | body
 ```
 
-- `charsetlen = 0` означает UTF-8.
-- GCM: AAD — заголовок до `taglen` включительно; tag 16 байт.
-- CBC: HMAC-SHA256 по `header | ciphertext`; tag 32 байта.
-- Наружу конверт отдаётся в base64 без переносов строк; при декодировании
-  допускается whitespace, но не посторонние символы.
+| Поле | Размер | Значения | Назначение и правила |
+|---|---:|---|---|
+| `magic` | 3 | `P3C` | Идентификатор формата. При несовпадении — `bad magic`. |
+| `version` | 1 | `1` | Версия формата. Неизвестная версия — `unsupported version`. |
+| `algo` | 1 | `1` GCM, `2` CBC | Режим AES; от него зависят размеры IV и tag. Другие значения — `unknown algo`. |
+| `kdf` | 1 | `1` HKDF-SHA256 | Алгоритм вывода ключа. Другие значения — `unknown kdf`. |
+| `keybits` | 2, big-endian | `128`, `192`, `256` | Размер AES-ключа. Входит в HKDF info. Другие значения — `invalid keybits`. |
+| `dtype` | 1 | `1` String, `2` VFile-text, `3` VFile-binary | Тип исходных данных; `aes-decrypt` восстанавливает тот же тип. Другие значения — `unknown dtype`. |
+| `charsetlen` | 1 | `0..63` | Длина имени charset. `0` означает UTF-8/default и обязателен для binary. |
+| `charset` | `charsetlen` | `[A-Z0-9-]`, canonical | Кодировка открытого текста внутри конверта. Явный `UTF-8` канонизируется в `charsetlen=0`; для binary непустой charset запрещён. |
+| `ivlen` | 1 | `12` GCM, `16` CBC | Длина IV/nonce. Должна соответствовать `algo`. |
+| `iv` | `ivlen` | случайные байты | Генерируется `random_secure()`; используется как nonce GCM или IV CBC и как salt для HKDF. |
+| `taglen` | 1 | `16` GCM, `32` CBC | Длина тега аутентификации. |
+| `tag` | `taglen` | байты | GCM: AES-GCM tag. CBC: HMAC-SHA256 по `header \| ciphertext`. |
+| `body` | остаток | байты | Шифртекст. GCM: произвольная длина, включая 0. CBC: PKCS#7-padded ciphertext, длина кратна 16 и не равна 0. |
+
+`header` — это `magic..taglen` включительно; `tag` и `body` в заголовок не
+входят. Длина заголовка: `24 + charsetlen` для GCM и `28 + charsetlen` для
+CBC. Общая длина конверта: `header + taglen + body`.
+
+- GCM: AAD — `header`; tag 16 байт.
+- CBC: HMAC-SHA256 по `header | ciphertext`; tag 32 байта; HMAC проверяется
+  до расшифровки и снятия padding.
+- Наружу конверт отдаётся в base64: стандартный алфавит, padding, без wrap;
+  при декодировании допускается whitespace, но не посторонние символы.
+- Структурные ошибки полей сообщаются конкретно; подмена `header`/`body`/`tag`
+  или неверный secret дают обезличенное `crypto: authentication failed`.
+
+Примеры длин без charset (`charsetlen = 0`): GCM-256 String — заголовок 24,
+tag 16; CBC-256 String — заголовок 28, tag 32, body 16 даже для пустого
+plaintext.
 
 Полное описание и решения по формату — в `docs/plan/parser3-crypto.md` и
 `docs/adr/`.
