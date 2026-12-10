@@ -838,6 +838,30 @@ curl
     ^curl:version[]
         the version of the cURL library in use
 
+apus-crypto
+    static Apus class for AES-GCM/CBC and P3C envelopes; cannot be instantiated
+    ^apus-crypto:aes-encrypt[data;secret[;options]]
+        encrypts string, text file or binary file, returns tainted base64
+        $.mode[gcm|cbc] default gcm
+        $.bits(128|192|256) AES key size, default 256
+        $.format[base64] the only supported format
+        $.charset[charset] payload charset, default UTF-8; not allowed for binary
+        AES key is derived from secret by HKDF-SHA256; IV/nonce is random and stored in envelope
+    ^apus-crypto:aes-decrypt[data;secret[;options]]
+        decrypts base64 P3C envelope, returns tainted String, text file or binary file
+        $.format[base64] the only supported format
+        mode, key size, IV, tag and charset are read from envelope
+    ^apus-crypto:aes-genkey[[bits]]
+        returns clean base64url secret: 22 chars for 128, 32 for 192, 43 for 256
+        bits defaults to 256
+    P3C: magic "P3C" | version | algo | kdf | keybits (BE) | dtype |
+         charsetlen | charset | ivlen | iv | taglen | tag | body
+        header is magic..taglen; GCM uses it as AAD, CBC HMAC covers header|ciphertext
+        GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
+        base64 uses the standard alphabet, padding and no line wrapping
+        wrong secret or tamper -> apus-crypto: authentication failed;
+        structural errors (magic/version/algo/kdf/keybits/dtype/lengths) are specific
+
 env
     $env:variable
     $env:fields hash with environment variables

@@ -838,6 +838,30 @@ curl
     ^curl:version[]
         версия используемой библиотеки cURL
 
+apus-crypto
+    статический класс Apus для AES-GCM/CBC и P3C-конвертов; нельзя инстанцировать
+    ^apus-crypto:aes-encrypt[data;secret[;опции]]
+        шифрует строку, текстовый или бинарный файл, возвращает tainted base64
+        $.mode[gcm|cbc] по умолчанию gcm
+        $.bits(128|192|256) размер ключа AES, по умолчанию 256
+        $.format[base64] единственный поддерживаемый формат
+        $.charset[charset] кодировка плейнтекста, по умолчанию UTF-8; для binary запрещена
+        ключ AES выводится из secret через HKDF-SHA256; IV/nonce случайный и хранится в конверте
+    ^apus-crypto:aes-decrypt[data;secret[;опции]]
+        расшифровывает base64 P3C-конверт, возвращает tainted String, текстовый или бинарный файл
+        $.format[base64] единственный поддерживаемый формат
+        режим, размер ключа, IV, tag и charset читаются из конверта
+    ^apus-crypto:aes-genkey[[bits]]
+        возвращает clean base64url-секрет: 22 символа для 128, 32 для 192, 43 для 256
+        bits по умолчанию 256
+    P3C: magic "P3C" | version | algo | kdf | keybits (BE) | dtype |
+         charsetlen | charset | ivlen | iv | taglen | tag | body
+        header — magic..taglen; GCM использует его как AAD, CBC HMAC покрывает header|ciphertext
+        GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
+        base64 — стандартный алфавит, padding, без переносов строк
+        неверный secret или подмена -> apus-crypto: authentication failed;
+        структурные ошибки (magic/version/algo/kdf/keybits/dtype/длины) — конкретные
+
 env
     $env:переменная
     $env:fields хеш с переменными окружения
