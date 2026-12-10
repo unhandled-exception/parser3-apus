@@ -158,6 +158,8 @@ static void test_header_and_charset() {
 	Opened opened = open(token, secret, sizeof(secret) - 1);
 	check(opened.charset == "WINDOWS-1251", "text charset");
 	check(opened.dtype == DTYPE_TEXT, "text dtype");
+	expect_error(token.substr(0, 10), secret, sizeof(secret) - 1,
+		Error::TRUNCATED, "truncated charset");
 
 	Input utf8 = input(ALGO_GCM, 256, iv, sizeof(iv), "UTF-8", DTYPE_STRING);
 	token = seal(utf8, (const unsigned char *)"hello", 5,

@@ -51,10 +51,11 @@ Charset length: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQAB/wwAAQIDBAUGBwgJCgsQJ
 Charset name: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAWEMAAECAwQFBgcICQoLECc2NDYkhyPosRH28CHWa+0iL0oeXGL3WPc=;$secret]}
 IV length: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAAAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
 Tag length: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsAJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Ciphertext: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHIuixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Tag: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SMvSh5cYvdY9w==;$secret]}
+Ciphertext: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SMvSh5cYvdY9w==;$secret]}
+Tag: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHIuixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
 Truncated: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvc=;$secret]}
 Extra bytes: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY93g=;$secret]}
+Whitespace: ^crypto:aes-decrypt[  UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==  ;$secret]
 Wrong secret: ^try-catch{^crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;wrong]}
 Base64: ^try-catch{^crypto:aes-decrypt[not-base64!;$secret]}
 Bits: ^try-catch{^crypto:aes-encrypt[x;$secret;$.bits[512]]}

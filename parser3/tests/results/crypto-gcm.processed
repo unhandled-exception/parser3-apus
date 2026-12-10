@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 3108
+Content-Length: 3130
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -63,6 +63,7 @@ Comment: crypto: authentication failed
 Extra bytes: Exception type: parser.runtime,
 Source: aes-decrypt,
 Comment: crypto: authentication failed
+Whitespace: hello P3C
 Wrong secret: Exception type: parser.runtime,
 Source: aes-decrypt,
 Comment: crypto: authentication failed
