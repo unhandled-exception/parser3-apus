@@ -299,6 +299,22 @@ static void test_validation() {
 		threw = true;
 	}
 	check(threw, "empty secret rejected");
+
+	threw = false;
+	try {
+		hkdf_sha256(0, 1, 0, 0, 0, 0, 32);
+	} catch(const Error &error) {
+		threw = error.code == Error::BAD_INPUT;
+	}
+	check(threw, "HKDF null input rejected");
+
+	threw = false;
+	try {
+		seal(gcm, 0, 1, secret, sizeof(secret) - 1);
+	} catch(const Error &error) {
+		threw = error.code == Error::BAD_INPUT;
+	}
+	check(threw, "null plaintext rejected");
 }
 
 int main() {

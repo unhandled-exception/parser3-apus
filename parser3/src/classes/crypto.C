@@ -9,7 +9,7 @@
 
 #include "pa_vmethod_frame.h"
 
-volatile const char * IDENT_CRYPTO_C="$Id$";
+volatile const char * IDENT_CRYPTO_C="$Id$" IDENT_CRYPTO_H;
 
 // class
 
