@@ -7,7 +7,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 ARG APT_MIRROR=http://deb.debian.org
 
 # buildall downloads and builds bundled gc, pcre2, libxml2, libxslt;
-# cmake is needed for the optional rabbitmq-c (AMQP) build.
+# cmake is needed for the optional rabbitmq-c (AMQP) build; clang-tidy and
+# bear are used by the optional LINT_APUS=1 adapter lint step.
 RUN APT_MIRROR=${APT_MIRROR%/}; \
 	[ -n "$APT_MIRROR" ] || { echo "APT_MIRROR is empty" >&2; exit 1; }; \
 	case "$APT_MIRROR" in *'&'*|*'|'*) echo "invalid APT_MIRROR" >&2; exit 1 ;; esac; \

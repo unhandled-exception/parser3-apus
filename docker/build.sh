@@ -23,6 +23,9 @@ if [ "$PARSER_VERSION_FORK" = 1 ] && [ -z "${PARSER_VERSION_SUFFIX+set}" ]; then
 	PARSER_VERSION_SUFFIX="-apus-$fork_version"
 fi
 PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
+# Optional adapter clang-tidy pass inside the container.
+LINT_APUS=${LINT_APUS:-}
+export LINT_APUS
 if [ "$PARSER_VERSION_FORK" = 1 ]; then
 	PARSER_AUTHOR_SUFFIX=${PARSER_AUTHOR_SUFFIX-", Oleg Volchkov <oleg@volchkov.net>"}
 	PARSER_COPYRIGHT_LINE=${PARSER_COPYRIGHT_LINE-"Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)"}
