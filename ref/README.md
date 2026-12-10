@@ -54,5 +54,5 @@ Local mirrors can be set with `GO_IMAGE` / `PYTHON_IMAGE` build args.
 
 ## Parser interop
 
-Parser and C++ unit interop is tested in T17, after `^crypto` exists. T21 only
+Parser and C++ unit interop is tested in T17, after `^apus-crypto` exists. T21 only
 proves the format is implementable and self-consistent across Python and Go.

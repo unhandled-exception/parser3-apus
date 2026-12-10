@@ -87,11 +87,31 @@ AES — симметричный блочный шифр: он шифрует д
   также отклоняется; для таких данных используйте binary-контейнер.
 - IV генерируется `random_secure()` и хранится в конверте: 12 байт для GCM,
   16 для CBC. Параметра `$.iv` нет. Пользовательского `$.aad` тоже нет:
-  аутентифицируется служебный заголовок P3C.
+  AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
 - CBC: PKCS#7 padding; HMAC-SHA256 (tag 32) по `header | ciphertext`,
   проверяется **до** расшифровки и распаковки padding; сравнение за
   постоянное время.
 - `aes-decrypt` берёт режим, длину ключа, IV, tag и charset из конверта; `$.mode` у него нет.
+
+Ошибки параметров:
+
+| Ситуация | Сообщение |
+|---|---|
+| неизвестный `$.mode` | `mode must be gcm or cbc` |
+| `$.format` не `base64` | `only base64 format is supported` |
+| неверный `$.bits` у encrypt | `apus-crypto: keybits must be 128, 192 or 256` |
+| нечисловой `$.bits` | `number.format` / `invalid number` |
+| неверный `aes-genkey(bits)` | `bits must be 128, 192 or 256` |
+| нет `data`/`secret` | `aes-encrypt requires data and secret` / `aes-decrypt requires data and secret` |
+| `data` не строка/файл | `apus-crypto: data must be string or file` |
+| NUL в String | `apus-crypto: string contains \x00...` / `apus-crypto: decoded string contains \x00` |
+| пустой `secret` | `apus-crypto: secret must not be empty` |
+| неизвестный `$.charset` | `unknown charset` |
+| неизвестная опция | `called with invalid option` |
+| `$.charset` + binary | `charset is not applicable to binary data` |
+| битый base64 | `apus-crypto: invalid base64` |
+| структурно битый конверт | `apus-crypto: bad magic`, `... unsupported version`, `... unknown algo`, `... unknown kdf`, `... invalid keybits`, `... unknown dtype`, `... invalid iv length`, `... invalid tag length`, `... truncated envelope` |
+| неверный secret/tamper | `apus-crypto: authentication failed` |
 
 `aes-genkey` возвращает clean-секрет из `bits/8` случайных байт в base64url
 без padding: 128 бит — 22 символа, 192 — 32, 256 — 43. Параметр по умолчанию —
@@ -165,6 +185,18 @@ $token[^apus-crypto:aes-encrypt[hello P3C;$secret]]
 
 Для запуска примеров в CLI используйте `parser3 -f auto.p script.p`; если
 пример использует `windows-1251`, charset должен быть подключён в `$CHARSETS`.
+
+## Ограничения v1
+
+- Шифрование выполняется in-memory; собственного лимита размера нет —
+  полагайтесь на `$LIMITS` и ограничения веб-сервера.
+- Пользовательского AAD нет: AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
+- `$.format` — только `base64`; `base64url` появится позже без изменения
+  конверта.
+- Класс не заменяет JWT/JWE/GOST и не является аудированным криптографическим
+  модулем.
+- `aes-encrypt` возвращает tainted base64; `aes-decrypt` — tainted String или
+  VFile.
 
 ## Формат P3C
 
