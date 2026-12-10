@@ -125,6 +125,8 @@ void random_secure(void *buffer, size_t size) {
 	size_t left = size;
 	while(left) {
 		ssize_t got = read(fd, cursor, left);
+		if(got < 0 && errno == EINTR)
+			continue;
 		if(got <= 0) {
 			close(fd);
 			throw Exception(0, 0, "Cannot read from /dev/urandom");

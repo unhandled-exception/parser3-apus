@@ -178,6 +178,46 @@ static void test_header_and_charset() {
 		Error::BAD_CHARSET, "open rejects binary with charset");
 }
 
+static void test_known_envelopes() {
+	const unsigned char gcm_iv[12] = {
+		0x00, 0x01, 0x02, 0x03, 0x04, 0x05,
+		0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b
+	};
+	const unsigned char cbc_iv[16] = {
+		0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+		0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f
+	};
+	const unsigned char secret[] = "test-secret";
+	const char *plaintext = "hello P3C";
+
+	Input gcm = input(ALGO_GCM, 256, gcm_iv, sizeof(gcm_iv));
+	std::string gcm_token = seal(gcm, (const unsigned char *)plaintext,
+		strlen(plaintext), secret, sizeof(secret) - 1);
+	const char *gcm_expected =
+		"503343010101010001000c000102030405060708090a0b"
+		"1027363436248723e8b111f6f021d66bed222f4a1e5c62f758f7";
+	check(hex_string(gcm_token) == gcm_expected, "P3C GCM known envelope");
+
+	Input cbc = input(ALGO_CBC, 256, cbc_iv, sizeof(cbc_iv));
+	std::string cbc_token = seal(cbc, (const unsigned char *)plaintext,
+		strlen(plaintext), secret, sizeof(secret) - 1);
+	const char *cbc_expected =
+		"5033430102010100010010000102030405060708090a0b0c0d0e0f"
+		"202d02d2bdda0e21037a20d980da5b5a11e8ecda48676a57ceee"
+		"a5c8ac6c65368ed15d3d2ff095176576cd3d4db88943ed";
+	check(hex_string(cbc_token) == cbc_expected, "P3C CBC known envelope");
+
+	std::string changed = gcm_token;
+	changed[8] = (char)DTYPE_TEXT; // header is authenticated
+	expect_error(changed, secret, sizeof(secret) - 1,
+		Error::AUTH_FAILED, "GCM header binding");
+
+	changed = cbc_token;
+	changed[28] ^= 1; // first HMAC byte
+	expect_error(changed, secret, sizeof(secret) - 1,
+		Error::AUTH_FAILED, "CBC tag tamper");
+}
+
 static void expect_error(const std::string &token, const unsigned char *secret,
 		size_t secret_len, Error::Code code, const char *message) {
 	bool threw = false;
@@ -266,6 +306,7 @@ int main() {
 	test_roundtrip();
 	test_empty_and_padding();
 	test_header_and_charset();
+	test_known_envelopes();
 	test_validation();
 	if(failures) {
 		fprintf(stderr, "%d test(s) failed\n", failures);

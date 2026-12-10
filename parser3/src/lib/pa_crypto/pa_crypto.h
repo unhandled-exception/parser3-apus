@@ -29,7 +29,8 @@ public:
 		BAD_TAG,
 		AUTH_FAILED,
 		TRUNCATED,
-		EMPTY_SECRET
+		EMPTY_SECRET,
+		BAD_INPUT
 	};
 
 	Error(Code acode = OK, const char *amessage = 0)
@@ -50,7 +51,9 @@ enum Dtype {
 	DTYPE_BINARY = 3
 };
 
-/** Input for seal(). `charset` is empty for UTF-8/default and for binary. */
+/** Input for seal(). `charset` is a canonical Parser charset name; empty
+	means UTF-8/default and is required for binary. The adapter must resolve
+	unknown charset names; `UTF-8` is canonicalized to empty by seal(). */
 struct Input {
 	Input()
 		: algo(ALGO_GCM), bits(256), dtype(DTYPE_STRING), charset(""),

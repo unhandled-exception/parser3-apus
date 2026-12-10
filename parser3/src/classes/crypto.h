@@ -8,6 +8,8 @@
 #ifndef PA_CRYPTO_CLASS_H
 #define PA_CRYPTO_CLASS_H
 
+#define IDENT_CRYPTO_H "$Id$"
+
 #include "classes.h"
 
 class MCrypto: public Methoded {

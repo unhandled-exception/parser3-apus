@@ -33,6 +33,15 @@ static void fail(Error::Code code, const char *message) {
 	throw Error(code, message);
 }
 
+static void wipe(std::string &value) {
+	if(!value.empty()) {
+		volatile char *data = &value[0];
+		for(size_t i = 0; i < value.size(); i++)
+			data[i] = 0;
+	}
+	value.clear();
+}
+
 static void append_be16(std::string &out, unsigned value) {
 	out.push_back((char)((value >> 8) & 0xff));
 	out.push_back((char)(value & 0xff));
@@ -95,6 +104,8 @@ std::string key_info(int algo, int bits, const char *purpose) {
 std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 		const unsigned char *salt, size_t salt_len,
 		const unsigned char *info, size_t info_len, size_t output_len) {
+	if((!secret && secret_len) || (!salt && salt_len) || (!info && info_len))
+		fail(Error::BAD_INPUT, "null buffer with non-zero length");
 	if(output_len > 255 * SHA256_LEN)
 		fail(Error::BAD_KEYBITS, "HKDF output is too long");
 	if(output_len == 0)
@@ -128,6 +139,8 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 			take = SHA256_LEN;
 		result.append((const char *)out, take);
 	}
+	wipe(prk);
+	wipe(previous);
 	return result;
 }
 
@@ -142,6 +155,8 @@ static std::string build_header(const Input &input, size_t tag_len) {
 
 	const char *charset = input.charset ? input.charset : "";
 	size_t charset_len = strlen(charset);
+	if(charset_len == 5 && strcmp(charset, "UTF-8") == 0)
+		charset_len = 0;
 	if(input.dtype == DTYPE_BINARY && charset_len != 0)
 		fail(Error::BAD_CHARSET, "charset is not applicable to binary data");
 	if(charset_len != 0 && !valid_charset_name(std::string(charset, charset_len)))
@@ -171,6 +186,8 @@ std::string seal(const Input &input,
 		const unsigned char *secret, size_t secret_len) {
 	if(!secret || secret_len == 0)
 		fail(Error::EMPTY_SECRET, "secret must not be empty");
+	if(!plaintext && plaintext_len)
+		fail(Error::BAD_INPUT, "null plaintext with non-zero length");
 
 	bool gcm = input.algo == ALGO_GCM;
 	size_t tag_len = gcm ? GCM_TAG_LEN : CBC_TAG_LEN;
@@ -224,9 +241,12 @@ std::string seal(const Input &input,
 		unsigned char tag_bytes[CBC_TAG_LEN];
 		cf_hmac_finish(&context, tag_bytes);
 		tag.assign((const char *)tag_bytes, sizeof(tag_bytes));
+		wipe(mac_key);
 	}
 
-	return header + tag + body;
+	std::string envelope = header + tag + body;
+	wipe(enc_key);
+	return envelope;
 }
 
 Opened open(const std::string &envelope,
@@ -262,6 +282,8 @@ Opened open(const std::string &envelope,
 		fail(Error::BAD_CHARSET, "binary data must not carry a charset");
 	if(!charset.empty() && !valid_charset_name(charset))
 		fail(Error::BAD_CHARSET, "invalid charset");
+	if(charset == "UTF-8")
+		fail(Error::BAD_CHARSET, "non-canonical UTF-8 charset");
 	unsigned char iv_len = take_byte(envelope, pos);
 	size_t expected_iv = algo == ALGO_GCM ? GCM_IV_LEN : CBC_IV_LEN;
 	if(iv_len != expected_iv)
@@ -332,8 +354,10 @@ Opened open(const std::string &envelope,
 				fail(Error::AUTH_FAILED, "authentication failed");
 		}
 		plaintext.resize(plaintext.size() - pad);
+		wipe(mac_key);
 	}
 
+	wipe(enc_key);
 	Opened result;
 	result.dtype = dtype;
 	result.charset = charset;

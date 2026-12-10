@@ -38,8 +38,8 @@ Methoded_array& methoded_array() {
 Methoded_array::Methoded_array() {
 	ADD_CLASS_VAR(array)
 	ADD_CLASS_VAR(bool)
-	ADD_CLASS_VAR(curl)
 	ADD_CLASS_VAR(crypto)
+	ADD_CLASS_VAR(curl)
 	ADD_CLASS_VAR(date)
 	ADD_CLASS_VAR(double)
 	ADD_CLASS_VAR(file)
