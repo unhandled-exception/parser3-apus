@@ -20,7 +20,8 @@ unit/test_apus_crypto.C
 unit/test_vectors.C"
 
 # clang-tidy needs a full compile command; the Parser class adapter needs the
-# generated Parser3 headers, so it is covered by cppcheck for now.
+# generated Parser3 headers, so it is linted inside the Docker build with
+# LINT_APUS=1 (see docker/run-in-container.sh) rather than here.
 TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
 unit/test_vectors.C"
