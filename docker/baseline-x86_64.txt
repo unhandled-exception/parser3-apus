@@ -1,12 +1,11 @@
-# Transcribed from native GitHub Actions linux/amd64 run 48375393765 at 86fc88ee.
-# Not emitted by baseline.sh (that path builds a clean local export); values are
-# taken from the CI log. The tree differs from master 06a4d5ab only in infra
-# files, so the binary size is the master baseline.
-ref: feature/1-infra
-commit: 86fc88ee652b1081ca261dd03b2b73e6ccc4e639
+# Recorded locally under linux/amd64 emulation on Apple Silicon with the
+# production profile. Verify on native GitHub Actions after merge.
+ref: master
+commit: 06a4d5ab0c91cc3cbb8ace668fc9cedbc27a0e6a
 platform: linux/amd64
-parser3_bytes: 18602200
-size_text: 2963201
-size_data: 85426
+build: --strip --with-amqp --with-redis
+parser3_bytes: 3293576
+size_text: 3196686
+size_data: 86018
 size_bss: 399736
-tests: OK (known failures: 4, fixed: 0, allowlisted: 4)
+tests: OK (known failures: 7, fixed: 0, allowlisted: 7)

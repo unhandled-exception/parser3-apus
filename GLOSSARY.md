@@ -53,3 +53,9 @@ _Avoid_: password salt, nonce без уточнения
 **reference implementation**:
 Независимая реализация контракта **P3C token** на другом языке, используемая для проверки спецификации.
 _Avoid_: эталон, вторая реализация
+
+## Сборка
+
+**production profile**:
+Набор опций `buildall` (`--strip --with-amqp --with-redis`), которым Parser3 собирается локально и в CI.
+_Avoid_: prod build, release build

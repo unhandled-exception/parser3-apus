@@ -24,9 +24,22 @@ tar -C /src \
 
 cd /work/src
 export HOME=/work/home
+BUILDALL_OPTIONS=${BUILDALL_OPTIONS---strip --with-amqp --with-redis}
+PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
 
-echo "--- buildall ---"
-./buildall
+# Local-only version label: patch the disposable container copy before buildall.
+if [ -n "$PARSER_VERSION_SUFFIX" ]; then
+	base_version=$(sed -n 's/^AC_INIT(parser,[[:space:]]*\([^)]*\)).*/\1/p' configure.ac | head -n 1)
+	[ -n "$base_version" ] || { echo "cannot determine Parser version from configure.ac" >&2; exit 1; }
+	escaped_base=$(printf '%s' "$base_version" | sed 's/[][\.*^$]/\\&/g')
+	escaped_suffix=$(printf '%s' "$PARSER_VERSION_SUFFIX" | sed 's/[\/&]/\\&/g')
+	sed -i "s/${escaped_base}/${escaped_base}${escaped_suffix}/g" configure configure.ac
+	echo "--- local version: ${base_version}${PARSER_VERSION_SUFFIX} ---"
+fi
+
+echo "--- buildall: $BUILDALL_OPTIONS ---"
+# Intentional word splitting: BUILDALL_OPTIONS is a list of buildall flags.
+./buildall $BUILDALL_OPTIONS
 
 BIN="$HOME/parser3install/bin/parser3"
 echo "--- binary ---"
