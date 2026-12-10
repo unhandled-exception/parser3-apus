@@ -1,9 +1,10 @@
 # Docker build/test harness
 
+Исходники Parser3 лежат в `parser3/`; harness запускает `buildall` оттуда.
 Parser3 собирается в **production profile**:
 
 ```
-./buildall --strip --with-amqp --with-redis
+cd parser3 && ./buildall --strip --with-amqp --with-redis
 ```
 
 `docker/build.sh` по умолчанию использует этот профиль и `linux/arm64`.

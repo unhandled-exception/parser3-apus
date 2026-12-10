@@ -235,7 +235,7 @@
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, interop/fixtures |
 | T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `BUILDALL_OPTIONS`, cmake, re-baseline |
 
-Порядок v1: T1 (done) → T16 (done) → T22 → T15 → T21 → T18 → T2 → T17 → T3 → T4 → T5 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 → T21 → T18 → T2 → T17 → T3 → T4 → T5 → T6 → T7. v1.1: T19 → T20; T20 можно вне очереди. T8–T10 — после upstream-патча, отдельными циклами.
 
 ## Релизы
 

@@ -2,6 +2,10 @@
 
 ## Agent skills
 
+### Repository layout
+
+`parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, tests, fixtures, and reference implementations.
+
 ### Issue tracker
 
 Issues live on GitHub at `unhandled-exception/parser3-crypto`, managed via `gh`. See `docs/agents/issue-tracker.md`.

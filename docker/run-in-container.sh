@@ -3,26 +3,16 @@
 # /src is the read-only working tree, /work is a build volume.
 set -eu
 
-rm -rf /work/src /work/home
-mkdir -p /work/src /work/home
-# docker/ is kept: check-tests.sh, check-size.sh and known-failures-*.txt run inside the build.
+rm -rf /work/parser3 /work/docker /work/home
+mkdir -p /work/home
+# Copy only the build harness and the upstream tree; root meta is not needed.
 # --no-same-owner: the checkout may be owned by a different UID (GitHub
 # Actions uses 1001) while the container runs as root; Parser3 safe mode
 # rejects config files owned by a foreign user.
-tar -C /src \
-	--exclude=.git \
-	--exclude=AGENTS.md \
-	--exclude=docs/agents \
-	--exclude=docs/plan \
-	--exclude=docs/adr \
-	--exclude=UPSTREAM_PATCH.md \
-	--exclude=CLAUDE.md \
-	--exclude=GLOSSARY.md \
-	--exclude=.github \
-	-cf - . \
-	| tar -C /work/src --no-same-owner -xf -
+tar -C /src -cf - docker parser3 \
+	| tar -C /work --no-same-owner -xf -
 
-cd /work/src
+cd /work/parser3
 export HOME=/work/home
 DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
 BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
@@ -58,7 +48,7 @@ stat -c 'parser3_bytes: %s' "$BIN"
 size "$BIN" | awk 'NR==2 { print "size_text: "$1; print "size_data: "$2; print "size_bss: "$3 }'
 
 echo "--- size gate ---"
-./docker/check-size.sh "$BIN"
+../docker/check-size.sh "$BIN"
 
 echo "--- tests ---"
 cd tests
@@ -69,4 +59,4 @@ cd tests
 make_status=0
 make -s -k tests PARSER_EXECUTABLE="$BIN" || make_status=$?
 echo "make exit: $make_status"
-../docker/check-tests.sh
+../../docker/check-tests.sh
