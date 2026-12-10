@@ -20,8 +20,10 @@ def c_string(value: str) -> str:
 def envelope_hex(case: dict) -> str:
     try:
         return base64.b64decode(case["token"], validate=True).hex()
-    except Exception:
-        return ""
+    except (ValueError, TypeError):
+        if case.get("error"):
+            return ""
+        raise
 
 
 CHARSETS = {
@@ -41,8 +43,8 @@ def payload_hex(case: dict) -> str:
         return raw.hex()
     source = CHARSETS[case.get("source_charset", "UTF-8")]
     dest = CHARSETS[case.get("charset", "UTF-8")]
-    text = raw.decode(source, errors="replace")
-    return text.encode(dest, errors="replace").hex()
+    text = raw.decode(source, errors="strict")
+    return text.encode(dest, errors="strict").hex()
 
 
 def main() -> None:
