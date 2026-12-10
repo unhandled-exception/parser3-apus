@@ -144,6 +144,34 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 	return result;
 }
 
+std::string base64url_encode(const unsigned char *data, size_t size) {
+	if(!data && size)
+		fail(Error::BAD_INPUT, "null buffer with non-zero length");
+	static const char alphabet[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+	std::string result;
+	result.reserve((size * 4 + 2) / 3);
+	size_t i = 0;
+	while(i + 3 <= size) {
+		unsigned value = ((unsigned)data[i] << 16) |
+			((unsigned)data[i + 1] << 8) | data[i + 2];
+		result += alphabet[(value >> 18) & 0x3f];
+		result += alphabet[(value >> 12) & 0x3f];
+		result += alphabet[(value >> 6) & 0x3f];
+		result += alphabet[value & 0x3f];
+		i += 3;
+	}
+	if(i + 1 == size) {
+		result += alphabet[data[i] >> 2];
+		result += alphabet[(data[i] & 0x03) << 4];
+	} else if(i + 2 == size) {
+		result += alphabet[data[i] >> 2];
+		result += alphabet[((data[i] & 0x03) << 4) | (data[i + 1] >> 4)];
+		result += alphabet[(data[i + 1] & 0x0f) << 2];
+	}
+	return result;
+}
+
 static std::string build_header(const Input &input, size_t tag_len) {
 	if(input.algo != ALGO_GCM && input.algo != ALGO_CBC)
 		fail(Error::BAD_ALGO, "unknown algo");

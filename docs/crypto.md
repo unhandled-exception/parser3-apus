@@ -1,12 +1,11 @@
-# Класс `crypto`: AES-GCM и AES-CBC
+# Класс `crypto`: AES-GCM, AES-CBC и генерация секретов
 
 `crypto` — статический класс Parser3 для аутентифицированного шифрования.
 Динамически инстанцировать его нельзя: `^crypto::create[]` и `^crypto:create[]`
 завершаются ошибкой, как у `math`.
 
 Поддерживаются AES-GCM и AES-CBC с обязательной аутентификацией
-(encrypt-then-MAC). `aes-genkey` появится в следующей задаче; API для него
-уже зафиксирован в `docs/plan/parser3-crypto.md`.
+(encrypt-then-MAC), а также генерация текстовых секретов `aes-genkey`.
 
 ## API
 
@@ -21,6 +20,9 @@
 ^crypto:aes-decrypt[data; secret;
     $.format[base64]
 ]
+
+^crypto:aes-genkey[]
+^crypto:aes-genkey(128|192|256)
 ```
 
 - `data` — строка или файл. Строка и текстовый файл шифруются как текст,
@@ -44,13 +46,19 @@
   постоянное время.
 - `aes-decrypt` берёт режим, длину ключа, IV и charset из конверта.
 
+`aes-genkey` возвращает clean-секрет из `bits/8` случайных байт в base64url
+без padding: 128 бит — 22 символа, 192 — 32, 256 — 43. Параметр по умолчанию —
+256 бит. Секрет можно вставлять в `.p`/`auto.p`: алфавит `[A-Za-z0-9_-]`, без
+пробелов и спецсимволов Parser.
+
 Результат `aes-decrypt` помечен как tainted: строка экранируется в HTML-выводе,
 а файл нельзя считать доверенным.
 
 ## Примеры
 
 ```parser3
-$secret[test-secret]
+$secret[^crypto:aes-genkey[]]
+$secret128[^crypto:aes-genkey[128]]
 
 $token[^crypto:aes-encrypt[hello P3C;$secret]]
 $plain[^crypto:aes-decrypt[$token;$secret]]

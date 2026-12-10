@@ -10,7 +10,7 @@
 
 ## Статус
 
-Экспериментальная разработка. AES-GCM и AES-CBC работают; `aes-genkey` и
+Экспериментальная разработка. AES-GCM, AES-CBC и `aes-genkey` работают;
 Argon2id в работе. Формат проверяется независимыми реализациями на Python/Go.
 Код не аудирован, в production не использовать.
 
@@ -21,7 +21,7 @@ Argon2id в работе. Формат проверяется независим
 - Production profile `--strip --with-amqp --with-redis` и fork-версионирование.
 - Документация: `GLOSSARY.md`, ADR, план, PR-шаблон, обязательный code-review.
 - Upstream-код вынесен в `parser3/`; тег `parser3-base` — база для патча.
-- Класс `crypto`: AES-GCM и AES-CBC с P3C/HKDF готовы; `aes-genkey` — в разработке.
+- Класс `crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы.
 
 ## Дизайн-решения
 
@@ -112,7 +112,7 @@ repo-local `merge.directoryRenames=true` и выполняет
 - `docs/plan/parser3-crypto.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
 - `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id).
-- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC.
+- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 
 ## CI

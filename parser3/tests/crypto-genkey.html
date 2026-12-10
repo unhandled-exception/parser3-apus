@@ -1,0 +1,20 @@
+@main[]
+$k[^crypto:aes-genkey[]]
+Default: len=[^k.length[]] alphabet=[^if(^k.match[^^[A-Za-z0-9_-]+\z][]){ok}{bad}]
+$k128[^crypto:aes-genkey[128]]
+128: len=[^k128.length[]]
+$k192[^crypto:aes-genkey[192]]
+192: len=[^k192.length[]]
+$k256[^crypto:aes-genkey[256]]
+256: len=[^k256.length[]]
+Different: ^if($k128 eq ^crypto:aes-genkey[128]){same}{different}
+
+Round trip
+$e[^crypto:aes-encrypt[hello;$k128;$.bits[128]]]
+GCM-128: ^crypto:aes-decrypt[$e;$k128]
+$c[^crypto:aes-encrypt[hello;$k192;$.bits[192] $.mode[cbc]]]
+CBC-192: ^crypto:aes-decrypt[$c;$k192]
+
+Errors
+Bits 100: ^try-catch{^crypto:aes-genkey[100]}
+Bits 512: ^try-catch{^crypto:aes-genkey[512]}

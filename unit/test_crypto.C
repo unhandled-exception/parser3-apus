@@ -341,6 +341,65 @@ static std::string cbc_body_with_bad_padding(const std::string &base,
 	return std::string((const char *)cipher, sizeof(cipher));
 }
 
+static int base64url_value(char c) {
+	if(c >= 'A' && c <= 'Z') return c - 'A';
+	if(c >= 'a' && c <= 'z') return c - 'a' + 26;
+	if(c >= '0' && c <= '9') return c - '0' + 52;
+	if(c == '-') return 62;
+	if(c == '_') return 63;
+	return -1;
+}
+
+static std::string base64url_decode(const std::string &value) {
+	std::string result;
+	unsigned buffer = 0;
+	int bits = 0;
+	for(size_t i = 0; i < value.size(); i++) {
+		int digit = base64url_value(value[i]);
+		if(digit < 0)
+			return std::string();
+		buffer = (buffer << 6) | (unsigned)digit;
+		bits += 6;
+		if(bits >= 8) {
+			bits -= 8;
+			result.push_back((char)((buffer >> bits) & 0xff));
+		}
+	}
+	return result;
+}
+
+static void test_base64url() {
+	const size_t lengths[] = {16, 24, 32};
+	const size_t encoded_lengths[] = {22, 32, 43};
+	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+		unsigned char data[32];
+		for(size_t j = 0; j < lengths[i]; j++)
+			data[j] = (unsigned char)(j * 7 + 1);
+		std::string encoded = base64url_encode(data, lengths[i]);
+		check(encoded.size() == encoded_lengths[i], "base64url length");
+		bool alphabet_ok = true;
+		for(size_t j = 0; j < encoded.size(); j++)
+			if(base64url_value(encoded[j]) < 0)
+				alphabet_ok = false;
+		check(alphabet_ok, "base64url alphabet");
+		std::string decoded = base64url_decode(encoded);
+		check(decoded.size() == lengths[i], "base64url decoded length");
+		check(base64url_encode((const unsigned char *)decoded.data(),
+			decoded.size()) == encoded, "base64url canonical padding bits");
+	}
+	unsigned char first[32] = {1};
+	unsigned char second[32] = {2};
+	check(base64url_encode(first, sizeof(first)) !=
+		base64url_encode(second, sizeof(second)), "base64url different input");
+	bool threw = false;
+	try {
+		base64url_encode(0, 1);
+	} catch(const Error &) {
+		threw = true;
+	}
+	check(threw, "base64url null input");
+}
+
 static void test_cbc_etm() {
 	const unsigned char iv[16] = {
 		0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47,
@@ -557,6 +616,7 @@ int main() {
 	test_header_and_charset();
 	test_nist_gcm();
 	test_nist_cbc();
+	test_base64url();
 	test_cbc_etm();
 	test_known_envelopes();
 	test_validation();

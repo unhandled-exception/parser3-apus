@@ -171,6 +171,26 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	}
 }
 
+static void _aes_genkey(Request& r, MethodParams& params) {
+	int bits = 256;
+	if(params.count() > 0) {
+		const String *text = params[0].get_string();
+		if(text) {
+			if(!text->is_empty())
+				bits = text->as_int();
+		} else if(strcmp(params[0].type(), "void") != 0)
+			bits = params.as_int(0, "bits must be 128, 192 or 256", r);
+	}
+	if(bits != 128 && bits != 192 && bits != 256)
+		throw Exception(PARSER_RUNTIME, 0, "bits must be 128, 192 or 256");
+
+	unsigned char key[32];
+	random_secure(key, bits / 8);
+	std::string encoded = pa_crypto::base64url_encode(key, bits / 8);
+	r.write(*new String(pa_strdup(encoded.data(), encoded.size()),
+		String::L_CLEAN));
+}
+
 static void _aes_decrypt(Request& r, MethodParams& params) {
 	if(params.count() < 2)
 		throw Exception(PARSER_RUNTIME, 0,
@@ -256,4 +276,5 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 MCrypto::MCrypto(): Methoded("crypto") {
 	add_native_method("aes-encrypt", Method::CT_STATIC, _aes_encrypt, 2, 3);
 	add_native_method("aes-decrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
+	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);
 }
