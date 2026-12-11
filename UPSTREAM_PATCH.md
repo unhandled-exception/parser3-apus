@@ -59,6 +59,10 @@ even though it lives under `parser3/`:
   `parser3/src/main/pa_request.C`
 - `apus_legacy` entries in `parser3/src/classes/Makefile.am`/`Makefile.in`
 - golden `parser3/tests/apus-*-legacy-*` and its result
+- the `apus/legacy` lines in `parser3/tests/results/323.processed` and
+  `421.processed`: in `upstream-proposal` these two files must be reverted to
+  their `parser3-base` content, otherwise upstream CI runs the class
+  enumeration tests against a binary without the class
 
 ## Check before export
 
@@ -72,7 +76,8 @@ bad=$(printf '%s\n' "$changes" | grep -Ev '^parser3/|^$' || true)
 fork_only=$(printf '%s\n' "$changes" | grep -E 'apus_legacy|apus-[0-9]+-legacy-' || true)
 fork_lines=$(git diff parser3-base..upstream-proposal -- \
 	parser3/src/classes/classes.C parser3/src/main/pa_request.C \
-	| grep -E '^\+.*(apus_legacy|VLegacy)' || true)
+	parser3/tests/results/323.processed parser3/tests/results/421.processed \
+	| grep -E '^\+.*(apus_legacy|VLegacy|apus/legacy)' || true)
 blocked_doc=0
 if [ "${ALLOW_CRYPTO_DOC:-0}" != 1 ] \
 	&& printf '%s\n' "$changes" | grep -qx 'parser3/docs/crypto.md'; then
