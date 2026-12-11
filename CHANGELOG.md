@@ -6,12 +6,33 @@
 
 ## [Не выпущено]
 
+## [0.1.1] - 2026-12-11
+
+### Добавлено
+
+- ADR 0013 (secret hygiene): правило затирания временных копий секретов,
+  `ScopedWipe`/`ScopedWipeBytes` в `pa_apus_crypto.h`.
+- Golden `apus-008-crypto-error-privacy` и unit-тесты на отсутствие данных в
+  ошибках (`test_apus_crypto_policy`) и на затирание (`test_wipe`).
+
+### Изменено
+
+- Ошибки `apus/crypto` не содержат секретов, шифро- и открытого текста и
+  значений опций: нечисловые `bits` и длины дают статическое сообщение
+  класса, `unknown charset` приходит без charset в `source`. Golden
+  `apus-001/002/006/007` обновлены под новые тексты.
+- Временные копии секретов (PRK, производные ключи, plaintext) затираются на
+  всех выходах; секретные буферы освобождаются через `wipe()` + `swap()`, а не
+  присваиванием.
+- Агентам запрещено подключаться к прод-хостам даже при наличии доступа
+  (`AGENTS.md`).
+
 ### Исправлено
 
-- `apus build` больше не передаёт `tar -U` при распаковке `parser3/`:
-  на Ubuntu 22.04/24.04 первый же прогон падал с
-  `tar: .: Cannot unlink: Invalid argument`, а на GNU tar ломалась любая
-  повторная сборка в тот же `build/parser3`.
+- `apus build` больше не передаёт `tar -U` при распаковке `parser3/`: на
+  Ubuntu 22.04/24.04 падал уже первый прогон (`tar: .: Cannot unlink:
+  Invalid argument`), а на GNU tar в любом дистрибутиве — любая повторная
+  сборка в тот же `build/parser3`.
 
 ## [0.1.0] - 2026-12-11
 
@@ -69,5 +90,6 @@
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
-[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.0...devel
+[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.1...devel
+[0.1.1]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/unhandled-exception/parser3-apus/compare/parser3-base...v0.1.0

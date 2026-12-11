@@ -283,8 +283,9 @@
 | T50 | `feature/<iid>-release-0.1.0` | релиз `0.1.0`: `VERSION`, CHANGELOG, README («Релизы», статус), ADR 0012, `docs/agents/release.md`, тег `v0.1.0` без артефактов |
 | T51 | `feature/<iid>-crypto-error-privacy` | ошибки `apus/crypto` без данных: `parse_int` для `$.bits`/длин, `unknown charset` без source, golden `apus-008`, unit no-data, ADR 0008 |
 | T52 | `feature/<iid>-secret-hygiene` | `ScopedWipe`/`ScopedWipeBytes` в `pa_apus_crypto.h`; затирание ключей/plaintext на всех выходах; ADR 0013, AGENTS, ADR 0010, глоссарий, unit `test_wipe` |
+| T53 | `feature/<iid>-release-0.1.1` | патч-релиз `0.1.1`: `VERSION`, CHANGELOG (T51, T52, #109, #111), README, план, тег `v0.1.1` без артефактов |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T48 (`p3c-info`) — следующий.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — в работе; T48 (`p3c-info`) — следующий.
 
 ## Релизы
 
@@ -292,6 +293,10 @@
   annotated-тег `v0.1.0` на merge-коммите в `devel`, без бинарных артефактов
   (ADR 0012). Включает всё, что смержено в `devel` до T50; upstream-патч (T7)
   в релиз не входит и остаётся on hold.
+- `0.1.1` — патч-релиз (T53) от 2026-12-11: T51 (ошибки без данных),
+  T52 (гигиена секретов), починка `apus build` (#109) и правило AGENTS.md
+  (#111); source-only,
+  annotated-тег `v0.1.1` на merge-коммите в `devel`.
 - `0.2.0` — следующий: T48 (`p3c-info`); дальше T8/T19 — по отдельным решениям.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
   (`0.2.0-dev`), чтобы `devel` не совпадал с тегом; `master` остаётся
