@@ -294,8 +294,8 @@
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
   (`0.2.0-dev`), чтобы `devel` не совпадал с тегом; `master` остаётся
   upstream-базой.
-- Площадка — GitHub Releases: notes = секция CHANGELOG, assets нет, pre-release
-  не ставится. Процедура — `docs/agents/release.md`.
+- Площадка — GitHub Releases: notes = секция CHANGELOG + блок «Установка», assets
+  нет, pre-release не ставится. Процедура — `docs/agents/release.md`.
 
 ## Бэклог: JWT/JWS/JWE
 

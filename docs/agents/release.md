@@ -38,8 +38,11 @@ Merge и тег делаются в один день: в CHANGELOG дата —
 
 ```sh
 tag=vX.Y.Z
-awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[|^\[[^]]*\]: /{if(f)exit} f' \
-	CHANGELOG.md > /tmp/notes.md
+version=${tag#v}
+awk -v section="## [$version]" '
+	index($0, section " - ") == 1 {f=1; next}
+	/^## \[/ || /^\[[^]]*\]: / {if(f)exit}
+	f' CHANGELOG.md > /tmp/notes.md
 cat >> /tmp/notes.md <<EOF
 
 ## Установка

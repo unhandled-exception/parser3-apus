@@ -27,7 +27,7 @@ Apus собирается герметичным `apus build` из вендор�
 - Строка версии — `3.5.2b-apus-X.Y.Z` (ADR 0005), собирается из `VERSION` и
   `parser3/configure.ac`, никогда из git.
 - GitHub Release: заголовок `Apus X.Y.Z`, тело — секция CHANGELOG плюс блок
-  «sources only», без assets и **без** флага pre-release (0.x уже означает
+  «Установка» (sources only), без assets и **без** флага pre-release (0.x уже означает
   экспериментальность, а флаг опустошил бы `/releases/latest`).
 - Версионирование — SemVer; в 0.x ломающие изменения допустимы в minor.
 - Процедура выпуска — чек-лист `docs/agents/release.md`.
