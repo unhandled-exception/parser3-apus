@@ -15,9 +15,12 @@ CPPCHECK=${CPPCHECK:-cppcheck}
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 
 CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto -Iparser3/src/classes"
+# The C test includes the upstream SHA-2 header; C++-only include paths above
+# must not be passed to clang-tidy's upstream-header parsing.
+CPPCHECK_C_INCLUDES="$CORE_INCLUDES -Iparser3/src/lib/md5"
 # clang-tidy parses upstream headers (pa_os.h, pa_string.h) for the timer test,
-# but cppcheck must not: without the include path its missingInclude noise stays
-# suppressed and upstream headers are not analysed.
+# so it needs src/include; cppcheck must not get it: without the include path
+# its missingInclude noise stays suppressed and upstream headers are not analysed.
 TIDY_INCLUDES="$CORE_INCLUDES -Iparser3/src/include"
 
 # cppcheck needs one standard per language: C++ (adapter, core, C++ tests)
@@ -54,12 +57,14 @@ $CPPCHECK --quiet --language=c++ --std=c++03 \
 	$CORE_INCLUDES \
 	$CPPCHECK_FILES
 if [ -n "$CPPCHECK_C_FILES" ]; then
+	# test_sha2.c is C: clang-tidy runs on C++ files only (T83), so the C test
+	# is covered by cppcheck alone.
 	$CPPCHECK --quiet --language=c --std=c99 \
 		--enable=warning,performance,portability \
 		--suppress=missingIncludeSystem \
 		--inline-suppr \
 		--error-exitcode=1 \
-		$CORE_INCLUDES \
+		$CPPCHECK_C_INCLUDES \
 		$CPPCHECK_C_FILES
 fi
 
