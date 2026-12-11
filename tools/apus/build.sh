@@ -3,7 +3,7 @@
 #
 # Replaces parser3/buildall for the Apus tree: bundled libraries are unpacked
 # from lib_src/ (verified against SHA256SUMS), built into lib/<name>/, and
-# Parser3 itself is configured and built in a disposable copy under
+# Parser3 itself is configured and built in an incremental copy under
 # build/parser3/, so the tracked parser3/ tree stays pristine. The binary,
 # the charsets and the auto.p sample are installed into <prefix>/bin.
 #
@@ -15,7 +15,7 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 . "$ROOT/tools/apus/version.sh"
-. "$ROOT/tools/apus/unpack.sh"
+. "$ROOT/tools/apus/copy-parser3.sh"
 LIB_SRC="$ROOT/lib_src"
 LIB="$ROOT/lib"
 BUILD="$ROOT/build"

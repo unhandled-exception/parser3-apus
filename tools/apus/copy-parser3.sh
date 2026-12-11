@@ -14,13 +14,16 @@ copy_parser3() {
 	# destination directory ("Cannot unlink: Directory not empty") and the
 	# destination root "." itself, which some kernels reject with EINVAL — the
 	# first case breaks any re-run, the second a build on a fresh build/ too
-	# (issue #109). A pipeline would hide a failing tar (no pipefail in POSIX
-	# sh), so the archive is staged on disk first.
+	# (issue #109).
+	# A pipeline would hide a failing tar (no pipefail in POSIX sh), so the
+	# archive is staged on disk first and removed on every path.
 	parser3_tar="$BUILD/parser3.tar"
-	( cd "$ROOT/parser3" && tar -cf - . ) > "$parser3_tar" || die "cannot archive parser3/"
-	tar -xf "$parser3_tar" -C "$BUILD/parser3" || {
-		rm -f "$parser3_tar"
-		die "cannot unpack parser3/ into $BUILD/parser3"
-	}
+	copy_status=0
+	if ( cd "$ROOT/parser3" && tar -cf - . ) > "$parser3_tar"; then
+		tar -xf "$parser3_tar" -C "$BUILD/parser3" || copy_status=$?
+	else
+		copy_status=$?
+	fi
 	rm -f "$parser3_tar"
+	[ "$copy_status" = 0 ] || die "cannot unpack parser3/ into $BUILD/parser3"
 }

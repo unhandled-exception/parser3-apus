@@ -112,8 +112,8 @@ LICENSE.md      GPLv2 для нашего слоя
 
 Источники bundled-библиотек лежат в `lib_src/` и проверяются по
 `lib_src/SHA256SUMS`: сеть при сборке не нужна. Библиотеки собираются в
-`lib/<name>/`, Parser3 — в одноразовой копии `build/parser3/`, поэтому
-`parser3/` остаётся чистым. Результат — `bin/parser3`, `bin/charsets/` и
+`lib/<name>/`, Parser3 — в копии `build/parser3/`, которая обновляется
+инкрементально, поэтому `parser3/` остаётся чистым. Результат — `bin/parser3`, `bin/charsets/` и
 `bin/auto.p.dist`.
 
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`,
