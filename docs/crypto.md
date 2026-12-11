@@ -247,6 +247,10 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 входят. Длина заголовка: `24 + charsetlen` для GCM и `28 + charsetlen` для
 CBC. Общая длина конверта: `header + taglen + body`.
 
+Правила расширения формата (`magic` — формат, `version` — раскладка, `algo` —
+стабильный реестр полных наборов) зафиксированы в
+[ADR 0010](adr/0010-p3c-algorithm-registry.md).
+
 - GCM: AAD — `header`; tag 16 байт.
 - CBC: HMAC-SHA256 по `header | ciphertext`; tag 32 байта; HMAC проверяется
   до расшифровки и снятия padding.
