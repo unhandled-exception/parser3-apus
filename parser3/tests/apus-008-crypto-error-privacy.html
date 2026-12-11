@@ -1,6 +1,8 @@
 @main[]
 $secret[LEAKCANARY-SECRET-Value]
 $plain[LEAKCANARY-PLAINTEXT-Value]
+$charset[LEAKCANARY-CHARSET]
+$length[LEAKCANARY-LENGTH]
 $token[^apus/crypto:aes-encrypt[$plain;$secret]]
 $cbc[^apus/crypto:aes-encrypt[$plain;$secret;$.mode[cbc]]]
 
@@ -11,13 +13,14 @@ Base64: ^check{^apus/crypto:aes-decrypt[not-base64!;$secret]}[not-base64!]
 Empty envelope: ^check{^apus/crypto:aes-decrypt[;$secret]}
 Envelope charset: ^check{^apus/crypto:aes-decrypt[UDNDAQEBAQABCVgtVU5LTk9XTgwAAQIDBAUGBwgJCgsQI7m1aeontS5jkp6lGLFOEDI=;test-secret]}[X-UNKNOWN]
 Bits secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$secret]]}[$secret]
+Bits plaintext: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$plain]]}[$plain]
 Bits text: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[notanumber]]}[notanumber]
-Charset secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.charset[$secret]]}[$secret]
+Charset canary: ^check{^apus/crypto:aes-encrypt[x;$secret;$.charset[$charset]]}[$charset]
 Charset token: ^check{^apus/crypto:aes-encrypt[x;$secret;$.charset[$token]]}[$token]
 Mode secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.mode[$secret]]}[$secret]
 Format secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.format[$secret]]}[$secret]
 Genkey secret: ^check{^apus/crypto:aes-genkey[$secret]}[$secret]
-Genpassword secret: ^check{^apus/crypto:genpassword[$secret]}[$secret]
+Genpassword length: ^check{^apus/crypto:genpassword[$length]}[$length]
 
 @check[jCode;jNeedle]
 ^try{$jCode}{

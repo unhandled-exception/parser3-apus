@@ -702,7 +702,7 @@ static void test_error_messages() {
 	broken = token;
 	broken[broken.size() - 1] ^= 1;
 	check(message_contains(Error::AUTH_FAILED, broken, secret,
-		sizeof(secret) - 1, "P3C authentication failed", "auth message"),
+		sizeof(secret) - 1, AUTH_FAILED_MESSAGE, "auth message"),
 		"auth message");
 }
 
@@ -891,6 +891,8 @@ static void test_errors_carry_no_data() {
 	message = open_error_text(broken, secret);
 	check_message_is_data_free(message, secret, plaintext, "tampered CBC tag",
 		cbc_token);
+	check(message == AUTH_FAILED_MESSAGE,
+		"tampered CBC tag message is generic");
 
 	check_message_is_data_free(open_error_text(token.substr(0, 10), secret),
 		secret, plaintext, "truncated envelope", token);

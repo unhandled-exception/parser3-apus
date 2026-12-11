@@ -75,7 +75,7 @@ static int parse_int_or_fail(const String &text, const char *message) {
 	int result = 0;
 	if(!apus_crypto_policy::parse_int(
 			std::string(text.cstr(), text.length()), result))
-		throw Exception(PARSER_RUNTIME, 0, message);
+		throw Exception(PARSER_RUNTIME, 0, "%s", message);
 	return result;
 }
 
