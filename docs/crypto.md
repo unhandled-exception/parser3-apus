@@ -231,7 +231,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 |---|---:|---|---|
 | `magic` | 3 | `P3C` | Идентификатор формата. При несовпадении — `bad P3C magic`. |
 | `version` | 1 | `1` | Версия формата. Неизвестная версия — `unsupported P3C version N; expected 1`. |
-| `algo` | 1 | `1` GCM, `2` CBC | Режим AES; от него зависят размеры IV и tag. Другие значения — `unknown P3C algorithm N`. |
+| `algo` | 1 | `1` GCM, `2` CBC | Полный набор (шифр + режим + MAC): сейчас GCM и CBC для AES; длины IV/tag зависят от значения. Реестр и правила расширения — [ADR 0010](adr/0010-p3c-algorithm-registry.md). Другие значения — `unknown P3C algorithm N`. |
 | `kdf` | 1 | `1` HKDF-SHA256 | Алгоритм вывода ключа. Другие значения — `unknown P3C KDF N`. |
 | `keybits` | 2, big-endian | `128`, `192`, `256` | Размер AES-ключа. Входит в HKDF info. Другие значения — `invalid P3C key size N; expected 128, 192 or 256`. |
 | `dtype` | 1 | `1` String, `2` VFile-text, `3` VFile-binary | Тип исходных данных; `aes-decrypt` восстанавливает тот же тип. Другие значения — `unknown P3C data type N`. |
