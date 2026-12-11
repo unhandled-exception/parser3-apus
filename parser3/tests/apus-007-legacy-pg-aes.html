@@ -1,0 +1,36 @@
+@main[]
+
+$key[0123456789abcdef]
+$key192[0123456789abcdefghijklmn]
+$key256[0123456789abcdefghijklmnopqrstuv]
+
+Known legacy ciphertexts (pgcrypto encrypt / aes-tool cbc-no-iv)
+aes128-ascii: ^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;$key]
+aes128-empty: [^apus/legacy:pg-aes-decrypt[N3Ii4GGpJMWRzZwn6hY+1A==;$key]]
+aes128-utf8: ^apus/legacy:pg-aes-decrypt[cz2k47BmB7l9tG18tHhAkGx89BzjNrgJfeRtpoiNkug=;$key]
+aes192-ascii: ^apus/legacy:pg-aes-decrypt[O+uyCPVF/U+ZboUQvHLlsw==;$key192]
+aes256-ascii: ^apus/legacy:pg-aes-decrypt[YklCc6eMemdZ96lE8D7dHw==;$key256]
+
+Deterministic encryption (byte-identical to pgcrypto)
+aes128-ascii: ^apus/legacy:pg-aes-encrypt[hello pgcrypto;$key]
+aes128-empty: ^apus/legacy:pg-aes-encrypt[;$key]
+aes128-utf8: ^apus/legacy:pg-aes-encrypt[Привет, pgcrypto!;$key]
+aes192-ascii: ^apus/legacy:pg-aes-encrypt[hello pgcrypto;$key192]
+aes256-ascii: ^apus/legacy:pg-aes-encrypt[hello pgcrypto;$key256]
+
+Round trip
+$token[^apus/legacy:pg-aes-encrypt[Привет;$key]]
+String: ^apus/legacy:pg-aes-decrypt[$token;$key]
+$token2[^apus/legacy:pg-aes-encrypt[Привет;$key]]
+Two encryptions: ^if($token eq $token2){same}{different}
+
+Taint
+$html[^apus/legacy:pg-aes-encrypt[<b>bold</b>;$key]]
+Escaped: ^apus/legacy:pg-aes-decrypt[$html;$key]
+
+Errors
+^try{^apus/legacy:pg-aes-encrypt[x;short]}{$exception.handled(1)$exception.comment}
+^try{^apus/legacy:pg-aes-decrypt[not-base64!;$key]}{$exception.handled(1)$exception.comment}
+^try{^apus/legacy:pg-aes-decrypt[;$key]}{$exception.handled(1)$exception.comment}
+^try{^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;0123456789abcde]}{$exception.handled(1)$exception.comment}
+^try{^apus/legacy:pg-aes-decrypt[MDEyMzQ1Njc4OWFiY2Rl;$key]}{$exception.handled(1)$exception.comment}
