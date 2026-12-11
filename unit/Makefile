@@ -50,7 +50,7 @@ all: $(BIN_TESTS)
 test: $(BIN_TESTS)
 	@failed=0; for test in $(TESTS); do \
 		echo "... $$test"; \
-		status=0; ./$(BIN_DIR)/$$test || status=$$?; \
+		status=0; $(BIN_DIR)/$$test || status=$$?; \
 		if [ $$status -eq 77 ]; then \
 			echo "SKIP: $$test"; \
 		elif [ $$status -ne 0 ]; then \
@@ -132,5 +132,6 @@ $(BUILD)/%.o: %.c | $(BUILD)
 $(BUILD)/test_vectors.o: test_vectors.C vectors.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ test_vectors.C
 
+# $(TESTS) clears bare test binaries left by builds before #73.
 clean:
 	rm -rf $(BUILD) build-sanitize $(COVERAGE_DIR) $(TESTS)
