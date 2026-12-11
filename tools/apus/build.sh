@@ -155,6 +155,7 @@ while [ $# -gt 0 ]; do
 			;;
 		--jobs=*)
 			jobs=${arg#--jobs=}
+			[ -n "$jobs" ] || die "--jobs needs a positive integer"
 			;;
 		--help|-h) usage; exit 0 ;;
 		*)
