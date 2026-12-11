@@ -45,7 +45,7 @@ if ! config=$("$HERE/../apus" build --print-config); then
 fi
 current_build=$(printf '%s\n' "$config" | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
 if [ -z "$current_build" ]; then
-	echo "size: debug build, skipping size gate"
+	echo "size: no build profile, skipping size gate"
 	exit 0
 fi
 if [ -n "$reference_build" ] && [ "$reference_build" != "$current_build" ]; then

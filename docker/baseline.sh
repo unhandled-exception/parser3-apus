@@ -8,8 +8,8 @@ REF=${REF:-master}
 PLATFORM=${PLATFORM:-linux/arm64}
 IMAGE=${IMAGE:-parser3-apus-build}
 WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
-# The profile default lives in the harness, not in apus build: a baseline
-# without an explicit profile is meaningless, so require it here.
+# A baseline is a measurement of a specific profile, so require it explicitly:
+# apus build has no implicit profile and a baseline without one is meaningless.
 [ -n "${APUS_BUILD_OPTIONS-}" ] || {
 	echo "baseline: set APUS_BUILD_OPTIONS, e.g. '--strip --with-amqp --with-redis'" >&2
 	exit 1

@@ -7,7 +7,8 @@ SRC=${1:?source directory}
 VOLUME=${2:?work volume}
 IMAGE=${3:?image}
 PLATFORM=${4:?platform}
-# apus build owns the profile default; only the explicit override is forwarded.
+# There is no profile default: forward APUS_BUILD_OPTIONS only when the caller
+# set it explicitly.
 set -- \
 	-e "PARSER_VERSION_FORK=${PARSER_VERSION_FORK:-0}" \
 	-e "LINT_APUS=${LINT_APUS:-}"

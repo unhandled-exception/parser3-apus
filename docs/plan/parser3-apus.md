@@ -179,7 +179,7 @@
 ## Production build profile (T22, T36)
 
 - Parser3 собирается `./apus build --strip --with-amqp --with-redis` из корня; это **production profile**. Встроенного профиля нет: без флагов сборка обычная (без strip/AMQP/Redis/mail), а CI задаёт набор явно через `env: APUS_BUILD_OPTIONS` в workflow. Ключи `buildall` сохраняют семантику, `--with-apache` и `--direct-download` не поддерживаются (T36).
-- `APUS_BUILD_OPTIONS` подставляется в начало командной строки; по умолчанию — production profile, явно пустое значение — отладочная сборка, аргументы после него переопределяют.
+- `APUS_BUILD_OPTIONS` подставляется в начало командной строки и является единственным неявным источником флагов, который надо задать явно; без него и без аргументов сборка обычная. Аргументы после него переопределяют.
 - Источники библиотек вендорятся в `lib_src/` и проверяются по `lib_src/SHA256SUMS`; сеть при сборке не нужна. Библиотеки собираются в `lib/<name>/`, Parser3 — в копии `build/parser3/`, установка — в `bin/`.
 - `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.

@@ -22,8 +22,8 @@ PREFIX=$ROOT
 SENDMAIL=${PARSER_SENDMAIL:-"/usr/sbin/sendmail -i -t -f postmaster"}
 CC=${CC:-cc}
 
-# buildall defaults; APUS_BUILD_OPTIONS (empty = debug build) is prepended to
-# the command line, so explicit arguments win.
+# buildall defaults. There is no built-in profile: flags come only from the
+# command line or from APUS_BUILD_OPTIONS (prepended, explicit arguments win).
 build_xml=yes
 build_pcre=pcre2
 build_mail=
@@ -450,7 +450,9 @@ build_redis() (
 	gnu_make=make
 	[ "$(uname)" = FreeBSD ] && gnu_make="gmake CC=cc"
 	# shellcheck disable=SC2086
-	$gnu_make -j"$jobs" PREFIX="$LIB/redis" install
+	$gnu_make -j"$jobs" PREFIX="$LIB/redis"
+	# shellcheck disable=SC2086
+	$gnu_make PREFIX="$LIB/redis" install
 	cd "$ROOT"
 	cleanup_dir hiredis-1.4.1
 )

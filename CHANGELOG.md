@@ -12,7 +12,7 @@
 - `GLOSSARY.md` и ADR по P3C charset, отказу от пользовательского AAD,
   secret/HKDF и дефолтам Argon2id.
 - Production profile: `apus build --strip --with-amqp --with-redis`
-  (по умолчанию в локальном и CI-стенде).
+  (задаётся явно; в CI — через `env:` в workflow).
 - Локальная fork-версия: `3.5.2b-apus-dev` при `PARSER_VERSION_FORK=1`.
 - Python/Go reference implementations AES-пути и независимые JSON-фикстуры.
 - AES-GCM 128/192/256: `^apus-crypto:aes-encrypt` / `^apus-crypto:aes-decrypt`, P3C,
