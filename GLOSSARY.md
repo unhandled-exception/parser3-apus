@@ -103,7 +103,7 @@ _Avoid_: эталон, вторая реализация
 _Avoid_: prod build, release build, buildall profile
 
 **apus build**:
-Единственная команда сборки Apus: собирает вендорные библиотеки в `lib/`, Parser3 — в одноразовой копии `build/parser3`, и ставит результат в `bin/`.
+Единственная команда сборки Apus: собирает вендорные библиотеки в `lib/`, Parser3 — в копии `build/parser3` (обновляется инкрементально), и ставит результат в `bin/`.
 _Avoid_: buildall, apus-build
 
 **hermetic build**:
