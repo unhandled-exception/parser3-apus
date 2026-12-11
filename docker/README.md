@@ -1,30 +1,44 @@
 # Docker build/test harness
 
-Исходники Parser3 лежат в `parser3/`; harness запускает `buildall` оттуда.
-Parser3 собирается в **production profile**:
+Исходники Parser3 лежат в `parser3/`; harness запускает `apus build` из корня
+дерева. Parser3 собирается в **production profile**:
 
 ```
-cd parser3 && ./buildall --strip --with-amqp --with-redis
+./apus build --strip --with-amqp --with-redis
 ```
 
 `docker/build.sh` по умолчанию использует этот профиль и `linux/arm64`.
 Для amd64: `PLATFORM=linux/amd64 ./docker/build.sh`.
 
+## Что происходит в контейнере
+
+- `/src` — рабочее дерево, смонтировано **read-only**; `/work` — volume.
+- В `/work` копируются `apus`, `docker`, `lib_src`, `parser3`, `tools`,
+  `.clang-tidy` и (если есть) `unit`.
+- Библиотеки кэшируются между прогонами в `/work/lib`; `parser3/`, `build/`,
+  `bin/` и `home/` пересобираются каждый раз.
+- Сеть при сборке не нужна: источники библиотек лежат в `lib_src/` и
+  проверяются по `lib_src/SHA256SUMS`.
+
 ## Переменные
 
 | Переменная | Default | Назначение |
 |---|---|---|
-| `BUILDALL_OPTIONS` | `--strip --with-amqp --with-redis` | опции `buildall`; пустое значение — debug-сборка (size gate ждёт baseline с тем же `build:`) |
+| `APUS_BUILD_OPTIONS` | `--strip --with-amqp --with-redis` | опции `apus build`; пустое значение — debug-сборка (size gate ждёт baseline с тем же `build:`) |
 | `BASE_IMAGE` | `debian:bookworm-slim` | базовый образ (можно зеркало Docker Hub) |
 | `APT_MIRROR` | `http://deb.debian.org` | зеркало apt: схема+хост, без пути и завершающего `/` |
-| `PARSER_VERSION_FORK` | unset | `1` добавляет `-apus-$(cat VERSION)` |
+| `PARSER_VERSION_FORK` | `0` в Docker/CI | `1` включает apus-версию (`-apus-$(cat VERSION)`) и fork-автора/copyright; в нативной сборке (`./apus build`) default — `1` |
 | `PARSER_VERSION_SUFFIX` | unset | ручной override; если задан (включая пустой), отменяет `PARSER_VERSION_FORK` |
 | `PARSER_AUTHOR_SUFFIX` | `, Oleg Volchkov <oleg@volchkov.net>` при `PARSER_VERSION_FORK=1` | build-time добавка к строке `Authors:` в `-h` |
 | `PARSER_COPYRIGHT_LINE` | `Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)` при `PARSER_VERSION_FORK=1` | build-time строка copyright после Art. Lebedev Studio |
+| `PARSER_SENDMAIL` | `/usr/sbin/sendmail -i -t -f postmaster` | sendmail-команда, вкомпилированная в Parser3 |
 | `PLATFORM` | `linux/arm64` | платформа Docker |
 | `IMAGE` | `parser3-apus-build` | имя образа |
-| `WORK_VOLUME` | `parser3-apus-work` | volume с `/work`; `buildall` (`project_dir=/work`) кладёт bundled-библиотеки в `/work/lib` |
+| `WORK_VOLUME` | `parser3-apus-work` | volume с `/work`; включает кэш `/work/lib` |
 | `BASELINE_FILE` | `docker/baseline.txt` | файл baseline для `baseline.sh` |
+
+`BUILDALL_OPTIONS` больше не поддерживается: имя переменной сменилось на
+`APUS_BUILD_OPTIONS` вместе с переходом на `apus build` (T36).
 
 ## Локальные зеркала
 
@@ -56,22 +70,27 @@ BASE_IMAGE=<registry>/library/debian:bookworm-slim ./docker/build.sh
 
 ## Версия
 
-`VERSION` в корне содержит fork-версию (`dev` до первого релиза).
-`PARSER_VERSION_FORK=1` добавляет её к upstream-версии:
+`VERSION` в корне содержит fork-версию (`dev` до первого релиза), база
+берётся из `parser3/configure.ac`. Версия собирается только из файлов, без
+`git describe`, поэтому архив без `.git` даёт ту же строку.
+
+- Docker/CI и baseline: `PARSER_VERSION_FORK=0` → upstream-версия `3.5.2b`.
+- Нативно: `./apus build` по умолчанию `PARSER_VERSION_FORK=1` →
+  `3.5.2b-apus-dev`.
+- Контейнер с fork-версией:
 
 ```sh
 PARSER_VERSION_FORK=1 ./docker/build.sh
 # $env:PARSER_VERSION -> 3.5.2b-apus-dev (compiled on ...)
 ```
 
-CI и baseline собираются без суффикса, то есть с upstream-версией.
 Явно заданный `PARSER_VERSION_SUFFIX` (включая пустой) отменяет
 `PARSER_VERSION_FORK`.
 
 `PARSER_VERSION_FORK=1` также добавляет fork-copyright и автора в `-h`.
-Патч применяется только в одноразовой копии внутри контейнера; исходники
-в git не меняются. `PARSER_AUTHOR_SUFFIX=` или `PARSER_COPYRIGHT_LINE=`
-отключают соответствующую строку.
+Патч применяется только в одноразовой копии (`build/parser3` или
+контейнерная копия); исходники в git не меняются. `PARSER_AUTHOR_SUFFIX=`
+или `PARSER_COPYRIGHT_LINE=` отключают соответствующую строку.
 Релиз: `VERSION` = `0.1.0`, `CHANGELOG.md` — `[0.1.0] - YYYY-MM-DD`.
 
 ## Reference implementations
@@ -91,6 +110,11 @@ CI и baseline собираются без суффикса, то есть с up
 PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt ./docker/baseline.sh
 ```
 
-Baseline пишется для production profile. `check-size.sh` проверяет, что
-`build:` в baseline совпадает с текущим `BUILDALL_OPTIONS`; debug-сборка
-(`BUILDALL_OPTIONS=`) пропускает size gate.
+Baseline собирает **исходники** `REF` (default `master`), а харнесс
+(`apus`, `tools`, `lib_src`, `docker`) берёт из рабочего дерева — иначе
+сравнение шло бы с самим собой, а на `master` этих файлов нет. Baseline
+пишется для production profile без fork-версии (`PARSER_VERSION_FORK=0`).
+
+`check-size.sh` проверяет, что `build:` в baseline совпадает с каноническим
+списком флагов из `apus build --print-config`; debug-сборка
+(`APUS_BUILD_OPTIONS=`) пропускает size gate.

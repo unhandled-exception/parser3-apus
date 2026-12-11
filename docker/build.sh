@@ -9,28 +9,19 @@ IMAGE=${IMAGE:-parser3-apus-build}
 PLATFORM=${PLATFORM:-linux/arm64}
 WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
 # Production profile by default; set to empty for a debug build.
-DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
-BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
-export BUILDALL_OPTIONS
+DEFAULT_APUS_BUILD_OPTIONS="--strip --with-amqp --with-redis"
+APUS_BUILD_OPTIONS=${APUS_BUILD_OPTIONS-"$DEFAULT_APUS_BUILD_OPTIONS"}
+export APUS_BUILD_OPTIONS
 # Optional local mirrors; official defaults are used by CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
 APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
-# Fork versioning: PARSER_VERSION_FORK=1 adds "-apus-$(cat VERSION)".
-PARSER_VERSION_FORK=${PARSER_VERSION_FORK:-}
-if [ "$PARSER_VERSION_FORK" = 1 ] && [ -z "${PARSER_VERSION_SUFFIX+set}" ]; then
-	fork_version=$(cat "$ROOT/VERSION")
-	[ -n "$fork_version" ] || { echo "VERSION is empty" >&2; exit 1; }
-	PARSER_VERSION_SUFFIX="-apus-$fork_version"
-fi
-PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
+# CI and baseline use the upstream version; fork branding is opt-in here and
+# applied by `apus build` (PARSER_VERSION_FORK=1, or an explicit suffix).
+PARSER_VERSION_FORK=${PARSER_VERSION_FORK:-0}
+export PARSER_VERSION_FORK
 # Optional adapter clang-tidy pass inside the container.
 LINT_APUS=${LINT_APUS:-}
 export LINT_APUS
-if [ "$PARSER_VERSION_FORK" = 1 ]; then
-	PARSER_AUTHOR_SUFFIX=${PARSER_AUTHOR_SUFFIX-", Oleg Volchkov <oleg@volchkov.net>"}
-	PARSER_COPYRIGHT_LINE=${PARSER_COPYRIGHT_LINE-"Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)"}
-fi
-export PARSER_VERSION_SUFFIX PARSER_AUTHOR_SUFFIX PARSER_COPYRIGHT_LINE
 
 echo "--- source ---"
 git -C "$ROOT" rev-parse HEAD
