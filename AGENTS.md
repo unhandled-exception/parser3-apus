@@ -27,6 +27,14 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 Policy — `docs/adr/0012-apus-releases.md`, procedure — `docs/agents/release.md`.
 Merge, tag and GitHub Release happen only on an explicit owner command.
 
+### Production hosts
+
+Never connect to a production host: no `ssh`, `scp`, `rsync`, remote `gh`,
+builds, probes or file reads — even when credentials and an SSH config are
+available. Repository work stops at the local checkout. Anything that has to
+run on production is run by the owner; print the exact commands and the
+expected output instead of executing them.
+
 ### Pull requests
 
 Every PR must run the `code-review` skill against `devel` (Standards + Spec) and reach LGTM, and the repository owner (the `unhandled-exception` account) must approve it before merge. The owner may waive only their own approval, in writing on the PR. Re-run code-review after every round of fixes. The code-review requirement has no exceptions.
