@@ -40,9 +40,18 @@ upstream `master` на момент синхронизации и не меня�
 
 ## Статус
 
-Экспериментальный форк; готовится к публичному релизу. AES-GCM, AES-CBC, `aes-genkey` и `genpassword` работают;
-Argon2id запланирован. Формат проверяется независимыми реализациями на
-Python/Go. Код не аудирован, в production не использовать.
+**Apus 0.1.0** — первый публичный релиз, экспериментальный. AES-GCM, AES-CBC,
+`aes-genkey` и `genpassword` работают; Argon2id запланирован. Формат проверяется
+независимыми реализациями на Python/Go. Код не аудирован, в production не
+использовать.
+
+- Публикуются только исходники по тегу: бинарников нет, установка — сборка из
+  checkout тега (см. «Релизы»).
+- Платформы: Linux x86_64 — CI и Docker; macOS — нативная сборка вручную;
+  Windows — только unit-тесты crypto core (`unit/build-msvc.cmd`), полная
+  сборка — T28.
+- `0.1.0` не включает upstream-патч (T7): он остаётся отдельной задачей.
+- `apus/legacy` устарел и удаляется после миграции данных.
 
 ## Что сделано
 
@@ -82,7 +91,7 @@ unit/           C/C++ unit-тесты и shell-тесты harness
 ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
 .github/        GitHub Actions и PR-шаблон
-VERSION         fork-версия (dev до 0.1.0)
+VERSION         fork-версия (0.1.0)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
 LICENSE.md      GPLv2 для нашего слоя
@@ -132,7 +141,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию даёт
 `PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI наоборот: по умолчанию
 upstream-версия, fork-версия включается `PARSER_VERSION_FORK=1 ./docker/build.sh`
-(`3.5.2b-apus-dev`).
+(`3.5.2b-apus-0.1.0`).
 
 Локальные зеркала apt/Docker Hub — опционально, см. `docker/README.md`.
 CI использует официальные дефолты.
@@ -191,7 +200,8 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, уровни тестов, герметичная сборка, миграция legacy).
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, уровни тестов, герметичная сборка, миграция legacy, релизы).
+- `docs/agents/release.md` — чек-лист выпуска релиза.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey и временному мосту `apus/legacy`.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 
@@ -214,11 +224,46 @@ win32-зависимости) — отдельный тикет T28.
 - Наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) — GPLv2,
   совместимо с Parser3; полный текст — корневой `LICENSE.md`.
 
+## Релизы
+
+Релизы Apus — source-only: бинарников, архивов и установщиков нет. Текущий
+релиз — `v0.1.0`:
+
+```sh
+git clone --branch v0.1.0 https://github.com/unhandled-exception/parser3-apus.git
+cd parser3-apus
+./apus build
+./apus version   # apus 3.5.2b-apus-0.1.0
+```
+
+В уже склонированном репозитории:
+
+```sh
+git fetch --tags
+git checkout v0.1.0
+./apus build
+```
+
+Профиль сборки выбирается как обычно: без флагов — минимальная сборка,
+production profile — `./apus build --strip --with-amqp --with-redis`.
+
 ## Версионирование
 
-`VERSION=dev` до первого релиза. `0.1.0` планируется после T6 (root docs),
-T11 (Windows CI), T26 (upstream operators) и T7 (patch series); состав релиза
-и площадка публикации будут определены позже.
+Версия форка — SemVer в файле `VERSION`, тег релиза — `v<версия>`. Строка
+версии собирается из `VERSION` и `parser3/configure.ac` и никогда из git,
+поэтому архив без `.git` даёт то же значение:
+
+```sh
+./apus version   # apus 3.5.2b-apus-0.1.0
+```
+
+- Тег ставится на merge-коммит релизного PR в `devel`; `master` — upstream-база,
+  fork-коммиты туда не идут.
+- Сразу после тега `VERSION` поднимается до следующей `-dev`-версии
+  (`0.2.0-dev`), чтобы `devel` не выдавал себя за выпущенный релиз.
+- 0.x: совместимость не гарантируется, ломающие изменения возможны в minor.
+- Правила — `docs/adr/0012-apus-releases.md`, чек-лист выпуска —
+  `docs/agents/release.md`.
 
 ## Авторы
 
