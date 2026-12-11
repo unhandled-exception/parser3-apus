@@ -239,8 +239,8 @@
 | T30 | `feature/<iid>-lint` | `tools/lint-apus.sh`, cppcheck + clang-tidy + ASan/UBSan, job `lint`; апстрим и `cifra` не линтуются |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md`; после T11 |
 | T8 | backlog | ГОСТ 34.12-2015 / 34.13-2015, отдельный бэкенд |
-| T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus-jwt` |
-| T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `apus-jwt` |
+| T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus/jwt` |
+| T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `apus/jwt` |
 | T11 | `feature/<iid>-windows-ci` | Windows CI для crypto core: MSVC + MSYS2, MSVC-патчи `cifra` |
 | T12 | backlog | fix `pa_sha2`: SHA-256 miscompiled at `-O2` (strict aliasing) |
 | T14 | local/backlog | проверить нативную сборку Parser3/crypto на macOS arm64 (`cd parser3 && ./buildall`, `make tests`) |
@@ -253,11 +253,12 @@
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, Python↔Go interop и фикстуры для T17 |
 | T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `APUS_BUILD_OPTIONS`, cmake, re-baseline |
 | T23 | `feature/<iid>-docs-aes` | AES/GCM/CBC, поля P3C, пробелы после `;` у простых параметров, CLI-примеры |
-| T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus/crypto`, C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
+| T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus-crypto` (T37 → `apus/crypto`), C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
 | T25 | `feature/<iid>-macos-timeout` | macOS `response-timeout`: dispatch timer + `pthread_kill(SIGVTALRM)` |
 | T36 | `feature/<iid>-apus-build` | `apus build`: вендоринг библиотек в `lib_src/`, сборка в `lib/` и `build/parser3`, установка в `bin/`, переключение Docker/CI, ADR 0006 |
+| T37 | `feature/<iid>-apus-namespace` | публичное имя `apus-crypto` → `apus/crypto` (namespace `apus/`), без алиаса; docs, golden, ADR 0007 |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto` перед T38 (тестовая инфраструктура).
 
 ## Релизы
 
@@ -279,10 +280,10 @@ P3C и JWT не дублируют друг друга:
 - JWS/JWE — отдельные тикеты после upstream-патча (T9/T10).
 - Базовые алгоритмы: JWS HS256 (общий секрет), JWE `dir` + `A256GCM`.
 - Асимметричные алгоритмы (RS256/ES256/EdDSA, RSA-OAEP/ECDH-ES) — только при внешней совместимости, отдельный бэкенд и бюджет размера.
-- Класс: отдельный `apus-jwt`, не смешивать с `apus/crypto`.
-- Класс `apus-jwt` делит обязанности:
-  - `^apus-jwt:verify[token;key;$.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
-  - `^apus-jwt:validate[payload;$.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
+- Класс: отдельный `apus/jwt`, не смешивать с `apus/crypto`.
+- Класс `apus/jwt` делит обязанности:
+  - `^apus/jwt:verify[token;key;$.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
+  - `^apus/jwt:validate[payload;$.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
   - `iss`/`aud`/`leeway` задаёт приложение; `base64url` и JSON header/payload — внутри класса.
 
 ## Закрытые решения
@@ -290,7 +291,7 @@ P3C и JWT не дублируют друг друга:
 - Q30: тип результата `aes-decrypt` — вариант (a). Конверт хранит `dtype` (`String`/`VFile-binary`/`VFile-text`), `decrypt` возвращает тот же тип; вывод помечается tainted.
 - Taint: `aes-encrypt` и `aes-decrypt` помечают результат как `L_TAINTED`/`set_binary(true, ...)`, как `^string:base64`.
 - Q31: публичной функции `validate` нет. Строгий `parse_envelope()` внутри `aes-decrypt`; невалидный конверт → исключение. Тесты на битые конверты обязательны.
-- Q37: для будущего класса `apus-jwt` — вариант (d): `verify` отвечает только за криптографию, `validate` — за claims.
+- Q37: для будущего класса `apus/jwt` — вариант (d): `verify` отвечает только за криптографию, `validate` — за claims.
 - Q38: Windows/MSVC важен. Локально — Docker `linux/arm64`; Windows/MSVC и Linux x86_64 — GitHub Actions. `cifra` патчим под MSVC.
 - Q39: основная площадка — GitHub, приватный репозиторий `parser3-apus` (`unhandled-exception/parser3-apus`); GitLab не используется.
 - Q40: Windows-сборка — MSVC/msbuild как основная, MSYS2/MinGW как fallback и дымовой тест.
