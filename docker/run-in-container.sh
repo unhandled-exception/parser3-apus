@@ -67,9 +67,13 @@ if [ "${LINT_APUS:-}" = 1 ]; then
 	(
 		# The Parser3 build tree lives under build/parser3 since T36.
 		cd /work/build/parser3/src/classes
-		rm -f apus_crypto.lo apus_crypto.o .libs/apus_crypto.o compile_commands.json
-		bear --output compile_commands.json -- make apus_crypto.lo
-		clang-tidy -p . apus_crypto.C
+		for source in apus_*.C; do
+			[ -f "$source" ] || continue
+			object=${source%.C}
+			rm -f "$object.lo" "$object.o" ".libs/$object.o" compile_commands.json
+			bear --output compile_commands.json -- make "$object.lo"
+			clang-tidy -p . "$source"
+		done
 	) || lint_status=$?
 fi
 /work/docker/check-tests.sh
