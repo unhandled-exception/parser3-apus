@@ -336,7 +336,7 @@ def aes_cbc_decrypt(key: bytes, iv: bytes, body: bytes) -> bytes:
 class Crypto:
     """P3C-реализация в стиле Parser для Python.
 
-    Экземпляр не хранит состояние; методы повторяют ``apus-crypto:aes-*``
+    Экземпляр не хранит состояние; методы повторяют ``apus/crypto:aes-*``
     и могут быть основой для работы с P3C-конвертами Parser3.
     """
 

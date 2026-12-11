@@ -2,70 +2,70 @@
 $secret[test-secret]
 
 Known GCM envelopes (independent fixtures)
-GCM-128: ^apus-crypto:aes-decrypt[UDNDAQEBAIABAAwAAQIDBAUGBwgJCgsQr+pyy/250e0YgW/aPBzoMNhkcyEOYvAlPg==;$secret]
-GCM-192: ^apus-crypto:aes-decrypt[UDNDAQEBAMABAAwAAQIDBAUGBwgJCgsQmlQqsJxpAWRsjgG9f+0cpD3BiVEomPgU1A==;$secret]
-GCM-256: ^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]
-$r[^apus-crypto:aes-decrypt[UDNDAQEBAQACDFdJTkRPV1MtMTI1MQwQERITFBUWFxgZGhsQBoZ1gWzz8EPFsr4e6k4b+6qhvOgp7A==;$secret]]
+GCM-128: ^apus/crypto:aes-decrypt[UDNDAQEBAIABAAwAAQIDBAUGBwgJCgsQr+pyy/250e0YgW/aPBzoMNhkcyEOYvAlPg==;$secret]
+GCM-192: ^apus/crypto:aes-decrypt[UDNDAQEBAMABAAwAAQIDBAUGBwgJCgsQmlQqsJxpAWRsjgG9f+0cpD3BiVEomPgU1A==;$secret]
+GCM-256: ^apus/crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]
+$r[^apus/crypto:aes-decrypt[UDNDAQEBAQACDFdJTkRPV1MtMTI1MQwQERITFBUWFxgZGhsQBoZ1gWzz8EPFsr4e6k4b+6qhvOgp7A==;$secret]]
 GCM-1251: size=[$r.size] text=[$r.text]
 
 Round trip
-$token[^apus-crypto:aes-encrypt[hello P3C;$secret]]
-String: ^apus-crypto:aes-decrypt[$token;$secret]
-$token2[^apus-crypto:aes-encrypt[hello P3C;$secret]]
+$token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
+String: ^apus/crypto:aes-decrypt[$token;$secret]
+$token2[^apus/crypto:aes-encrypt[hello P3C;$secret]]
 Two encryptions: ^if($token eq $token2){same}{different}
-$empty[^apus-crypto:aes-encrypt[;$secret]]
-Empty: [^apus-crypto:aes-decrypt[$empty;$secret]]
-$o[^apus-crypto:aes-encrypt[hello P3C;$secret;$.mode[gcm] $.bits[128] $.format[base64]]]
-Explicit options: ^apus-crypto:aes-decrypt[$o;$secret;$.format[base64]]
+$empty[^apus/crypto:aes-encrypt[;$secret]]
+Empty: [^apus/crypto:aes-decrypt[$empty;$secret]]
+$o[^apus/crypto:aes-encrypt[hello P3C;$secret;$.mode[gcm] $.bits[128] $.format[base64]]]
+Explicit options: ^apus/crypto:aes-decrypt[$o;$secret;$.format[base64]]
 
 Taint
-$html[^apus-crypto:aes-encrypt[<b>bold</b>;$secret]]
-Escaped: ^apus-crypto:aes-decrypt[$html;$secret]
+$html[^apus/crypto:aes-encrypt[<b>bold</b>;$secret]]
+Escaped: ^apus/crypto:aes-decrypt[$html;$secret]
 
 Charsets
-$w[^apus-crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
-Windows-1251: ^apus-crypto:aes-decrypt[$w;$secret]
-$u[^apus-crypto:aes-encrypt[Привет;$secret;$.charset[UTF-8]]]
-UTF-8 explicit: ^apus-crypto:aes-decrypt[$u;$secret]
-$unmappable[^apus-crypto:aes-encrypt[😀;$secret;$.charset[windows-1251]]]
-Unmappable: ^apus-crypto:aes-decrypt[$unmappable;$secret]
+$w[^apus/crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
+Windows-1251: ^apus/crypto:aes-decrypt[$w;$secret]
+$u[^apus/crypto:aes-encrypt[Привет;$secret;$.charset[UTF-8]]]
+UTF-8 explicit: ^apus/crypto:aes-decrypt[$u;$secret]
+$unmappable[^apus/crypto:aes-encrypt[😀;$secret;$.charset[windows-1251]]]
+Unmappable: ^apus/crypto:aes-decrypt[$unmappable;$secret]
 $tf[^file::create[hello textfile;$.mode[text]]]
-$tw[^apus-crypto:aes-encrypt[$tf;$secret;$.charset[windows-1251]]]
-$td[^apus-crypto:aes-decrypt[$tw;$secret]]
+$tw[^apus/crypto:aes-encrypt[$tf;$secret;$.charset[windows-1251]]]
+$td[^apus/crypto:aes-decrypt[$tw;$secret]]
 Text file: size=[$td.size] text=[$td.text]
 
 Binary
 $bf[^file::create[hello binaryfile;$.mode[binary]]]
-$be[^apus-crypto:aes-encrypt[$bf;$secret]]
-$bd[^apus-crypto:aes-decrypt[$be;$secret]]
+$be[^apus/crypto:aes-encrypt[$bf;$secret]]
+$bd[^apus/crypto:aes-decrypt[$be;$secret]]
 Binary file: size=[$bd.size] md5=[^math:digest[md5;$bd]]
 
 Errors: tampering and validation
-Header: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQADAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Magic: ^try-catch{^apus-crypto:aes-decrypt[UTNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Version: ^try-catch{^apus-crypto:aes-decrypt[UDNDAgEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Algo: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQMBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Dtype: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQAEAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-KDF: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQECAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Charset length: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQAB/wwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Charset name: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAWEMAAECAwQFBgcICQoLECc2NDYkhyPosRH28CHWa+0iL0oeXGL3WPc=;$secret]}
-IV length: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAAAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Tag length: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsAJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Ciphertext: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SMvSh5cYvdY9w==;$secret]}
-Tag: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHIuixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
-Truncated: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvc=;$secret]}
-Extra bytes: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY93g=;$secret]}
-Whitespace: ^apus-crypto:aes-decrypt[  UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==  ;$secret]
-Wrong secret: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;wrong]}
-Base64: ^try-catch{^apus-crypto:aes-decrypt[not-base64!;$secret]}
-Empty envelope: ^try-catch{^apus-crypto:aes-decrypt[;$secret]}
-Bits: ^try-catch{^apus-crypto:aes-encrypt[x;$secret;$.bits[512]]}
-Empty secret: ^try-catch{^apus-crypto:aes-encrypt[x;]}
-Empty secret decrypt: ^try-catch{^apus-crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;]}
-Charset unknown: ^try-catch{^apus-crypto:aes-encrypt[x;$secret;$.charset[x-unknown]]}
-Binary charset: ^try-catch{^apus-crypto:aes-encrypt[$bf;$secret;$.charset[windows-1251]]}
-Mode: ^try-catch{^apus-crypto:aes-encrypt[x;$secret;$.mode[ctr]]}
-Option: ^try-catch{^apus-crypto:aes-encrypt[x;$secret;$.aad[x]]}
-Format: ^try-catch{^apus-crypto:aes-encrypt[x;$secret;$.format[hex]]}
-Constructor: ^try-catch{^apus-crypto::create[]}
-Method: ^try-catch{^apus-crypto:create[]}
+Header: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQADAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Magic: ^try-catch{^apus/crypto:aes-decrypt[UTNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Version: ^try-catch{^apus/crypto:aes-decrypt[UDNDAgEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Algo: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQMBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Dtype: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQAEAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+KDF: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQECAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Charset length: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQAB/wwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Charset name: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAWEMAAECAwQFBgcICQoLECc2NDYkhyPosRH28CHWa+0iL0oeXGL3WPc=;$secret]}
+IV length: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAAAAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Tag length: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsAJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Ciphertext: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SMvSh5cYvdY9w==;$secret]}
+Tag: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHIuixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+Truncated: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvc=;$secret]}
+Extra bytes: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY93g=;$secret]}
+Whitespace: ^apus/crypto:aes-decrypt[  UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==  ;$secret]
+Wrong secret: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;wrong]}
+Base64: ^try-catch{^apus/crypto:aes-decrypt[not-base64!;$secret]}
+Empty envelope: ^try-catch{^apus/crypto:aes-decrypt[;$secret]}
+Bits: ^try-catch{^apus/crypto:aes-encrypt[x;$secret;$.bits[512]]}
+Empty secret: ^try-catch{^apus/crypto:aes-encrypt[x;]}
+Empty secret decrypt: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;]}
+Charset unknown: ^try-catch{^apus/crypto:aes-encrypt[x;$secret;$.charset[x-unknown]]}
+Binary charset: ^try-catch{^apus/crypto:aes-encrypt[$bf;$secret;$.charset[windows-1251]]}
+Mode: ^try-catch{^apus/crypto:aes-encrypt[x;$secret;$.mode[ctr]]}
+Option: ^try-catch{^apus/crypto:aes-encrypt[x;$secret;$.aad[x]]}
+Format: ^try-catch{^apus/crypto:aes-encrypt[x;$secret;$.format[hex]]}
+Constructor: ^try-catch{^apus/crypto::create[]}
+Method: ^try-catch{^apus/crypto:create[]}

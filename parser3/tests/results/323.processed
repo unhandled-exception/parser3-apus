@@ -3,7 +3,7 @@ Content-Length: 1047
 
 MAIN methoded MAIN ()
 amqp methoded amqp ()
-apus-crypto methoded apus-crypto ()
+apus/crypto methoded apus/crypto ()
 array methoded array ()
 bool methoded bool ()
 console console ()

@@ -23,65 +23,65 @@ Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
 Errors: tampering and validation
 Header: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
 Magic: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: bad P3C magic
+Comment: apus/crypto: bad P3C magic
 Version: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: unsupported P3C version 2; expected 1
+Comment: apus/crypto: unsupported P3C version 2; expected 1
 Algo: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: unknown P3C algorithm 3
+Comment: apus/crypto: unknown P3C algorithm 3
 Dtype: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: unknown P3C data type 4
+Comment: apus/crypto: unknown P3C data type 4
 KDF: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: unknown P3C KDF 2
+Comment: apus/crypto: unknown P3C KDF 2
 Charset length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: P3C charset name is too long
+Comment: apus/crypto: P3C charset name is too long
 Charset name: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: invalid P3C charset name
+Comment: apus/crypto: invalid P3C charset name
 IV length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: invalid P3C IV length 0; expected 12 for GCM or 16 for CBC
+Comment: apus/crypto: invalid P3C IV length 0; expected 12 for GCM or 16 for CBC
 Tag length: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: invalid P3C tag length 0; expected 16 for GCM or 32 for CBC
+Comment: apus/crypto: invalid P3C tag length 0; expected 16 for GCM or 32 for CBC
 Ciphertext: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
 Tag: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
 Truncated: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
 Extra bytes: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
 Whitespace: hello P3C
 Wrong secret: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: P3C authentication failed: wrong secret or tampered envelope
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
 Base64: Exception type: base64.format,
 Source: aes-decrypt,
-Comment: Invalid base64 char on position 3 is detected in apus-crypto envelope
+Comment: Invalid base64 char on position 3 is detected in apus/crypto envelope
 Empty envelope: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: P3C envelope is empty
+Comment: apus/crypto: P3C envelope is empty
 Bits: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: apus-crypto: invalid P3C key size 512; expected 128, 192 or 256
+Comment: apus/crypto: invalid P3C key size 512; expected 128, 192 or 256
 Empty secret: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: apus-crypto: secret must not be empty
+Comment: apus/crypto: secret must not be empty
 Empty secret decrypt: Exception type: parser.runtime,
 Source: aes-decrypt,
-Comment: apus-crypto: secret must not be empty
+Comment: apus/crypto: secret must not be empty
 Charset unknown: Exception type: parser.runtime,
 Source: X-UNKNOWN,
 Comment: unknown charset
@@ -99,7 +99,7 @@ Source: aes-encrypt,
 Comment: only base64 format is supported
 Constructor: Exception type: parser.runtime,
 Source: create,
-Comment: apus-crypto constructor not found
+Comment: apus/crypto constructor not found
 Method: Exception type: parser.runtime,
 Source: create,
-Comment: apus-crypto method not found
+Comment: apus/crypto method not found

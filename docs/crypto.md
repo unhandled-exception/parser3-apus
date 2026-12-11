@@ -1,7 +1,7 @@
-# Класс `apus-crypto`: AES-GCM, AES-CBC и генерация секретов
+# Класс `apus/crypto`: AES-GCM, AES-CBC и генерация секретов
 
-`apus-crypto` — статический класс Parser3 для аутентифицированного шифрования.
-Динамически инстанцировать его нельзя: `^apus-crypto::create[]` и `^apus-crypto:create[]`
+`apus/crypto` — статический класс Parser3 для аутентифицированного шифрования.
+Динамически инстанцировать его нельзя: `^apus/crypto::create[]` и `^apus/crypto:create[]`
 завершаются ошибкой, как у `math`.
 
 Поддерживаются AES-GCM и AES-CBC с обязательной аутентификацией
@@ -46,7 +46,7 @@ AES — симметричный блочный шифр: он шифрует д
   `$.mode` есть только у `aes-encrypt`.
 - Неверный secret, структурно валидная подмена заголовка (например IV),
   подмена ciphertext/tag и ошибка padding дают обезличенное
-  `apus-crypto: P3C authentication failed: wrong secret or tampered envelope`. Подмена служебных байтов (`magic`,
+  `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`. Подмена служебных байтов (`magic`,
   `version`, `algo`, `kdf`, `keybits`, `dtype`, длины) распознаётся до
   аутентификации и даёт конкретную структурную ошибку.
 
@@ -57,22 +57,22 @@ AES — симметричный блочный шифр: он шифрует д
 ## API
 
 ```
-^apus-crypto:aes-encrypt[data;secret;
+^apus/crypto:aes-encrypt[data;secret;
     $.mode[gcm|cbc]
     $.bits(128|192|256)
     $.format[base64]
     $.charset[...]
 ]
 
-^apus-crypto:aes-decrypt[data;secret;
+^apus/crypto:aes-decrypt[data;secret;
     $.format[base64]
 ]
 
-^apus-crypto:aes-genkey[]
-^apus-crypto:aes-genkey(128|192|256)
+^apus/crypto:aes-genkey[]
+^apus/crypto:aes-genkey(128|192|256)
 
-^apus-crypto:genpassword[]
-^apus-crypto:genpassword(length)
+^apus/crypto:genpassword[]
+^apus/crypto:genpassword(length)
 ```
 
 - `data` — строка или файл. Строка и текстовый файл шифруются как текст,
@@ -102,22 +102,22 @@ AES — симметричный блочный шифр: он шифрует д
 |---|---|
 | неизвестный `$.mode` | `mode must be gcm or cbc` |
 | `$.format` не `base64` | `only base64 format is supported` |
-| неверный `$.bits` у encrypt | `apus-crypto: invalid P3C key size N; expected 128, 192 or 256` |
+| неверный `$.bits` у encrypt | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` |
 | нечисловой `$.bits` | `number.format` / `invalid number` |
 | неверный `aes-genkey(bits)` | `bits must be 128, 192 or 256` |
 | неверная длина `genpassword` | `length must be 8..256` |
 | нечисловая длина `genpassword` | `number.format` / `invalid number` |
 | нет `data`/`secret` | `aes-encrypt requires data and secret` / `aes-decrypt requires data and secret` |
-| `data` не строка/файл | `apus-crypto: data must be string or file` |
-| NUL в String | `apus-crypto: string contains \x00...` / `apus-crypto: decoded string contains \x00` |
-| пустой `secret` | `apus-crypto: secret must not be empty` |
+| `data` не строка/файл | `apus/crypto: data must be string or file` |
+| NUL в String | `apus/crypto: string contains \x00...` / `apus/crypto: decoded string contains \x00` |
+| пустой `secret` | `apus/crypto: secret must not be empty` |
 | неизвестный `$.charset` | `unknown charset` |
 | неизвестная опция | `called with invalid option` |
 | `$.charset` + binary | `charset is not applicable to binary data` |
-| битый base64 | `base64.format`: `Invalid base64 char on position N is detected in apus-crypto envelope` |
-| пустой конверт | `apus-crypto: P3C envelope is empty` |
-| структурно битый конверт | `apus-crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes` |
-| неверный secret/tamper | `apus-crypto: P3C authentication failed: wrong secret or tampered envelope` |
+| битый base64 | `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope` |
+| пустой конверт | `apus/crypto: P3C envelope is empty` |
+| структурно битый конверт | `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes` |
+| неверный secret/tamper | `apus/crypto: P3C authentication failed: wrong secret or tampered envelope` |
 
 `aes-genkey` возвращает clean-секрет из `bits/8` случайных байт в base64url
 без padding: 128 бит — 22 символа, 192 — 32, 256 — 43. Параметр по умолчанию —
@@ -140,17 +140,17 @@ modulo bias, источник — `random_secure()`. `genpassword` не заме
 ## Примеры
 
 ```parser3
-$secret[^apus-crypto:aes-genkey[]]
+$secret[^apus/crypto:aes-genkey[]]
 
-$token[^apus-crypto:aes-encrypt[hello P3C;$secret]]
-$plain[^apus-crypto:aes-decrypt[$token;$secret]]
+$token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
+$plain[^apus/crypto:aes-decrypt[$token;$secret]]
 $plain
 
-$cbc[^apus-crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
-^apus-crypto:aes-decrypt[$cbc;$secret]
+$cbc[^apus/crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
+^apus/crypto:aes-decrypt[$cbc;$secret]
 
-$password[^apus-crypto:genpassword[]]
-$long[^apus-crypto:genpassword(32)]
+$password[^apus/crypto:genpassword[]]
+$long[^apus/crypto:genpassword(32)]
 ```
 
 Два вызова `aes-encrypt` для одного текста дают разные конверты, потому что
@@ -158,8 +158,8 @@ IV каждый раз новый:
 
 ```parser3
 $secret[test-secret]
-$a[^apus-crypto:aes-encrypt[hello P3C;$secret]]
-$b[^apus-crypto:aes-encrypt[hello P3C;$secret]]
+$a[^apus/crypto:aes-encrypt[hello P3C;$secret]]
+$b[^apus/crypto:aes-encrypt[hello P3C;$secret]]
 ^if($a eq $b){same}{different}
 ```
 
@@ -167,12 +167,12 @@ $b[^apus-crypto:aes-encrypt[hello P3C;$secret]]
 
 ```parser3
 $secret[test-secret]
-$token[^apus-crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
-^apus-crypto:aes-decrypt[$token;$secret]
+$token[^apus/crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
+^apus/crypto:aes-decrypt[$token;$secret]
 
 $file[^file::create[hello textfile;$.mode[text]]]
-$token[^apus-crypto:aes-encrypt[$file;$secret]]
-$decrypted[^apus-crypto:aes-decrypt[$token;$secret]]
+$token[^apus/crypto:aes-encrypt[$file;$secret]]
+$decrypted[^apus/crypto:aes-decrypt[$token;$secret]]
 $decrypted.text
 ```
 
@@ -181,8 +181,8 @@ $decrypted.text
 ```parser3
 $secret[test-secret]
 $file[^file::create[raw bytes;$.mode[binary]]]
-$token[^apus-crypto:aes-encrypt[$file;$secret]]
-$decrypted[^apus-crypto:aes-decrypt[$token;$secret]]
+$token[^apus/crypto:aes-encrypt[$file;$secret]]
+$decrypted[^apus/crypto:aes-decrypt[$token;$secret]]
 $decrypted.size
 ```
 
@@ -190,15 +190,15 @@ $decrypted.size
 
 ```parser3
 $secret[test-secret]
-$token[^apus-crypto:aes-encrypt[hello P3C;$secret]]
-^try{^apus-crypto:aes-decrypt[$token;wrong-secret]}{$exception.handled(true)$exception.comment}
-^try{^apus-crypto:aes-encrypt[x;$secret;$.bits[512]]}{$exception.handled(true)$exception.comment}
-^try{^apus-crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]}{$exception.handled(true)$exception.comment}
-^try{^apus-crypto::create[]}{$exception.handled(true)$exception.comment}
+$token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
+^try{^apus/crypto:aes-decrypt[$token;wrong-secret]}{$exception.handled(true)$exception.comment}
+^try{^apus/crypto:aes-encrypt[x;$secret;$.bits[512]]}{$exception.handled(true)$exception.comment}
+^try{^apus/crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]}{$exception.handled(true)$exception.comment}
+^try{^apus/crypto::create[]}{$exception.handled(true)$exception.comment}
 ```
 
 Неверный secret, подмена ciphertext/tag или структурно валидная подмена
-заголовка дают обезличенное `apus-crypto: P3C authentication failed: wrong secret or tampered envelope`. Структурные
+заголовка дают обезличенное `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`. Структурные
 ошибки (`bad P3C magic`, `unsupported P3C version`, `unknown P3C algorithm`,
 `unknown P3C KDF`, `key size`, `charset`, `data type`, длины) сообщаются
 конкретно: где применимо — со значением и ожидаемым диапазоном, для magic и
@@ -255,7 +255,7 @@ CBC. Общая длина конверта: `header + taglen + body`.
   при декодировании допускается whitespace, но не посторонние символы.
 - Структурные ошибки полей сообщаются конкретно; подмена `body`/`tag`,
   структурно валидная подмена `header` или неверный secret дают обезличенное
-  `apus-crypto: P3C authentication failed: wrong secret or tampered envelope`.
+  `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`.
 
 Примеры длин без charset (`charsetlen = 0`): GCM-256 String — заголовок 24,
 tag 16; CBC-256 String — заголовок 28, tag 32, body 16 даже для пустого
