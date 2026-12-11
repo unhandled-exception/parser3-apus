@@ -4,7 +4,7 @@
 # copy_parser3() overlays parser3/ on build/parser3/: sources are refreshed
 # while object files from an earlier build survive, and a second run into the
 # same directory must succeed (issue #109: tar -U broke the second run on GNU
-# tar and the first one on Ubuntu 22.04).
+# tar and the first one on Ubuntu 22.04/24.04).
 APUS_ROOT=$ROOT
 . "$APUS_ROOT/tools/apus/copy-parser3.sh"
 
