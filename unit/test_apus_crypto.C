@@ -924,6 +924,26 @@ static void test_errors_carry_no_data() {
 	check_message_is_data_free(cbc_decrypt_error_text(
 		"0123456789abcdef", "not-a-block"), "0123456789abcdef", plaintext,
 		"legacy ciphertext length");
+
+	try {
+		genpassword(7, genpassword_random_fill, 0);
+	} catch(const Error &error) {
+		check_message_is_data_free(error.message, secret, plaintext,
+			"genpassword length message");
+	}
+	try {
+		hkdf_sha256((const unsigned char *)secret.data(), secret.size(),
+			0, 0, 0, 0, 255 * 32 + 1); // beyond the HKDF block limit
+	} catch(const Error &error) {
+		check_message_is_data_free(error.message, secret, plaintext,
+			"hkdf output length message");
+	}
+	try {
+		hkdf_sha256(0, secret.size(), 0, 0, 0, 0, 32);
+	} catch(const Error &error) {
+		check_message_is_data_free(error.message, secret, plaintext,
+			"hkdf null buffer message");
+	}
 }
 
 int main() {

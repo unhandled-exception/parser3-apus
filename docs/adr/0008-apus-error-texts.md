@@ -14,7 +14,7 @@ T37 переименовал публичный класс в `apus/crypto` и �
 
 - Публичный класс — `apus/<class>` (`apus/crypto`, `apus/jwt`, …), один уровень.
 - Все комментарии ошибок, которые класс выдаёт, включая переведённые ошибки core-библиотеки, начинаются с `apus/<class>: `. Сырые `Error.message` ядра префикса не содержат — его добавляет адаптер (`apus_crypto_fail`).
-- Тип и source исключения сохраняем. Чужие ошибки Parser3 (`number.format`, `unknown charset`, `base64.format`) не оборачиваем и не переписываем; `base64.format` дополняем контекстом (`... in apus/crypto envelope`).
+- Тип исключения сохраняем; source — кроме случаев, когда фреймворк кладёт в него значение данных (`unknown charset`). Чужие ошибки Parser3 (`unknown charset`, `base64.format`) не оборачиваем и не переписываем; `base64.format` дополняем контекстом (`... in apus/crypto envelope`).
 - Arity-ошибки framework (`native method of '<class>' accepts ...`, `Source: <method>`) не оборачиваем и не дублируем ручными проверками `params.count() < min`: единственный источник границ — `add_native_method`.
 - Общую константу `CALLED_WITH_INVALID_OPTION` в своём классе заменяем локальной prefixed-версией.
 - Политика обязательна для всех будущих `apus/<class>`.

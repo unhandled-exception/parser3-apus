@@ -9,9 +9,11 @@ Wrong secret GCM: ^check{^apus/crypto:aes-decrypt[$token;wrong-secret]}
 Wrong secret CBC: ^check{^apus/crypto:aes-decrypt[$cbc;wrong-secret]}
 Base64: ^check{^apus/crypto:aes-decrypt[not-base64!;$secret]}
 Empty envelope: ^check{^apus/crypto:aes-decrypt[;$secret]}
+Envelope charset: ^check{^apus/crypto:aes-decrypt[UDNDAQEBAQABCVgtVU5LTk9XTgwAAQIDBAUGBwgJCgsQI7m1aeontS5jkp6lGLFOEDI=;test-secret]}
 Bits secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$secret]]}
 Bits text: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[notanumber]]}
 Charset secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.charset[$secret]]}
+Charset token: ^check{^apus/crypto:aes-encrypt[x;$secret;$.charset[$token]]}
 Mode secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.mode[$secret]]}
 Format secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.format[$secret]]}
 Genkey secret: ^check{^apus/crypto:aes-genkey[$secret]}
@@ -25,12 +27,13 @@ Legacy padding: ^check{^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;LEAK
 @check[jCode]
 ^try{$jCode}{
 	$exception.handled(true)
-	$leak[clean]
+	$comment_leak[clean]
+	$source_leak[clean]
 	^if(def $exception.comment){
-		^if(^exception.comment.match[LEAKCANARY]){$leak[LEAK]}
+		^if(^exception.comment.match[LEAKCANARY]){$comment_leak[LEAK]}
 	}
 	^if(def $exception.source){
-		^if(^exception.source.match[LEAKCANARY]){$leak[LEAK]}
+		^if(^exception.source.match[LEAKCANARY]){$source_leak[LEAK]}
 	}
-	type=[$exception.type] source=[$exception.source] comment=[$exception.comment] leak=$leak
+	type=[$exception.type] source=[$exception.source] comment=[$exception.comment] comment-leak=$comment_leak source-leak=$source_leak
 }

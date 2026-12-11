@@ -71,26 +71,23 @@ static std::string secret_utf8(const String &secret, Request& r) {
 
 /// Parse a numeric option without letting its text reach an exception source:
 /// the rejected value is replaced by the class's static message.
-static bool parse_int_string(const String &text, int &value) {
-	return apus_crypto_policy::parse_int(
-		std::string(text.cstr(), text.length()), value);
+static int parse_option_int(const String &text, const char *message) {
+	int result = 0;
+	if(!apus_crypto_policy::parse_int(
+			std::string(text.cstr(), text.length()), result))
+		throw Exception(PARSER_RUNTIME, 0, message);
+	return result;
 }
 
 static int option_int(Value &value, const char *message) {
-	if(const String *text = value.get_string()) {
-		int result = 0;
-		if(!parse_int_string(*text, result))
-			throw Exception(PARSER_RUNTIME, 0, message);
-		return result;
-	}
-	if(value.is("double") || value.is("int"))
-		return value.as_int();
-	throw Exception(PARSER_RUNTIME, 0, message);
+	if(const String *text = value.get_string())
+		return parse_option_int(*text, message);
+	return value.as_int();
 }
 
 /// Resolve a charset name while keeping Parser3's type and base text, but not
 /// the name it puts into the exception source.
-static Charset& resolve_charset(const String &name) {
+static Charset& resolve_charset_no_source(const String &name) {
 	try {
 		return pa_charsets.get(name);
 	} catch(const Exception &error) {
@@ -153,7 +150,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			}
 			case apus_crypto_policy::OPTION_CHARSET:
 				options.charset_explicit = true;
-				payload_charset = &resolve_charset(value.as_string());
+				payload_charset = &resolve_charset_no_source(value.as_string());
 				break;
 			default:
 				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
@@ -217,8 +214,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 			const String *text = params[0].get_string();
 			if(text) {
 				if(!text->is_empty())
-					if(!parse_int_string(*text, bits))
-						throw Exception(PARSER_RUNTIME, 0, message);
+					bits = parse_option_int(*text, message);
 			} else if(params[0].is("int"))
 				bits = params.as_int(0, message, r);
 			else
@@ -254,8 +250,7 @@ static void _genpassword(Request& r, MethodParams& params) {
 			const String *text = params[0].get_string();
 			if(text) {
 				if(!text->is_empty())
-					if(!parse_int_string(*text, length))
-						throw Exception(PARSER_RUNTIME, 0, message);
+					length = parse_option_int(*text, message);
 			} else if(params[0].is("int"))
 				length = params.as_int(0, message, r);
 			else
@@ -331,7 +326,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	if(opened.dtype != pa_apus_crypto::DTYPE_BINARY) {
 		Charset& payload = opened.charset.empty()
 			? pa_UTF8_charset
-			: resolve_charset(String(pa_strdup(opened.charset.c_str(),
+			: resolve_charset_no_source(String(pa_strdup(opened.charset.c_str(),
 				opened.charset.size())));
 		plaintext = transcode_bytes(plaintext, payload, r.charsets.source());
 	}
