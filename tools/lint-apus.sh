@@ -15,13 +15,24 @@ CPPCHECK=${CPPCHECK:-cppcheck}
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 
 CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto -Iparser3/src/classes"
+# md5 is C-only: needed to resolve pa_sha2.h in test_sha2.c and must not leak
+# into TIDY_INCLUDES.
+CPPCHECK_C_INCLUDES="$CORE_INCLUDES -Iparser3/src/lib/md5"
+# clang-tidy parses upstream headers (pa_os.h, pa_string.h) for the timer test,
+# so it needs src/include; cppcheck must not get it: without the include path
+# its missingInclude noise stays suppressed and upstream headers are not analysed.
+TIDY_INCLUDES="$CORE_INCLUDES -Iparser3/src/include"
 
+# cppcheck needs one standard per language: C++ (adapter, core, C++ tests)
+# and C (SHA-2 test) are checked separately.
 CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_framework.C
-unit/test_apus_crypto_policy.C"
+unit/test_apus_crypto_policy.C
+unit/test_timer.C"
+CPPCHECK_C_FILES="unit/test_sha2.c"
 
 # clang-tidy needs a full compile command; the Parser class adapter needs the
 # generated Parser3 headers, so it is linted inside the Docker build with
@@ -30,21 +41,37 @@ TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_framework.C
-unit/test_apus_crypto_policy.C"
+unit/test_apus_crypto_policy.C
+unit/test_timer.C"
 
 echo "--- cppcheck ---"
+for file in $CPPCHECK_FILES $CPPCHECK_C_FILES; do
+	echo "  $file"
+done
 # Intentional word splitting: paths and flags are plain words.
-$CPPCHECK --quiet --std=c++03 \
+$CPPCHECK --quiet --language=c++ --std=c++03 \
 	--enable=warning,performance,portability \
 	--suppress=missingIncludeSystem \
 	--inline-suppr \
 	--error-exitcode=1 \
 	$CORE_INCLUDES \
 	$CPPCHECK_FILES
+if [ -n "$CPPCHECK_C_FILES" ]; then
+	# test_sha2.c is C: clang-tidy runs on C++ files only (T83), so the C test
+	# is covered by cppcheck alone.
+	$CPPCHECK --quiet --language=c --std=c99 \
+		--enable=warning,performance,portability \
+		--suppress=missingIncludeSystem \
+		--inline-suppr \
+		--error-exitcode=1 \
+		$CPPCHECK_C_INCLUDES \
+		$CPPCHECK_C_FILES
+fi
 
 echo "--- clang-tidy ---"
 for file in $TIDY_FILES; do
-	$CLANG_TIDY --quiet "$file" -- -std=c++03 $CORE_INCLUDES
+	echo "  $file"
+	$CLANG_TIDY --quiet "$file" -- -std=c++03 $TIDY_INCLUDES
 done
 
 echo "lint: OK"
