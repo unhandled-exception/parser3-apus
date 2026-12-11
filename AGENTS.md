@@ -39,6 +39,13 @@ Every PR must run the `code-review` skill against `devel` (Standards + Spec) and
 - Arity errors come from the framework (`native method of '<class>' ...`, `Source: <method>`); do not duplicate `params.count() < min` checks in handlers.
 - Full policy: `docs/adr/0008-apus-error-texts.md`.
 
+### Secret hygiene
+
+- Temporary copies of secret material — secret/raw key, derived keys (PRK, enc/mac keys), plaintext and padded plaintext, passwords, the base64 form of a generated key — are wiped on every exit with `ScopedWipe`/`ScopedWipeBytes` from `pa_apus_crypto.h`.
+- Never release a secret buffer by assignment: `wipe()` it first, then `swap()`.
+- Caller-owned inputs and returned results are not wiped; IV/nonce, tags, ciphertext and P3C headers are public.
+- The rule covers every C++ fork class, including `apus/gost` and future ciphers/modes. Full policy and residual risks: `docs/adr/0013-secret-hygiene.md`.
+
 ### Commits
 
 Every commit subject must end with a ticket reference in parentheses, e.g. `infra: ... (#123)`. A bare `#123` elsewhere in the message does not satisfy this rule. This applies to all commits in a feature branch.

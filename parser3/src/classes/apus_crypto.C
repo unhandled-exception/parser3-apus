@@ -19,6 +19,10 @@
 #include "pa_apus_crypto.h"
 #include "apus_crypto_policy.h"
 
+using pa_apus_crypto::ScopedWipe;
+using pa_apus_crypto::ScopedWipeBytes;
+using pa_apus_crypto::wipe;
+
 volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_APUS_CRYPTO_H;
 
 // global variables
@@ -65,8 +69,9 @@ static std::string transcode_bytes(const std::string &data,
 static std::string secret_utf8(const String &secret, Request& r) {
 	String::Body body = secret.cstr_to_string_body_untaint(
 		String::L_AS_IS, r.connection(false), &r.charsets);
-	return transcode_bytes(std::string(body.cstr(), body.length()),
-		r.charsets.source(), pa_UTF8_charset);
+	std::string raw(body.cstr(), body.length());
+	ScopedWipe raw_guard(raw);
+	return transcode_bytes(raw, r.charsets.source(), pa_UTF8_charset);
 }
 
 /// Parse a numeric option without letting its text reach an exception source:
@@ -108,21 +113,13 @@ static void random_secure_fill(unsigned char *buffer, size_t size, void *) {
 	random_secure(buffer, size);
 }
 
-static void wipe(std::string &value) {
-	if(!value.empty()) {
-		volatile char *data = &value[0];
-		for(size_t i = 0; i < value.size(); i++)
-			data[i] = 0;
-	}
-	value.clear();
-}
-
 // methods
 
 static void _aes_encrypt(Request& r, MethodParams& params) {
 	Value& data_value = params[0];
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 	std::string plaintext = get_data(data_value, r);
+	ScopedWipe plaintext_guard(plaintext);
 	int dtype = get_dtype(data_value);
 	bool is_text = dtype != pa_apus_crypto::DTYPE_BINARY;
 
@@ -165,8 +162,12 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 
 	if(!apus_crypto_policy::charset_allowed(is_text, options.charset_explicit))
 		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::CHARSET_WITH_BINARY);
-	if(is_text)
-		plaintext = transcode_bytes(plaintext, r.charsets.source(), *payload_charset);
+	if(is_text) {
+		std::string transcoded = transcode_bytes(plaintext,
+			r.charsets.source(), *payload_charset);
+		wipe(plaintext);
+		plaintext.swap(transcoded);
+	}
 	if(apus_crypto_policy::rejects_nul(dtype, plaintext))
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus/crypto: string contains \\x00; save to a binary file first");
@@ -183,6 +184,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	input.iv_len = options.iv_len;
 
 	std::string key = secret_utf8(secret, r);
+	ScopedWipe key_guard(key);
 	try {
 		std::string envelope = pa_apus_crypto::seal(input,
 			(const unsigned char *)(plaintext.empty() ? "" : plaintext.data()),
@@ -192,12 +194,8 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 		Base64Options options(false);
 		const char *encoded = pa_base64_encode(
 			envelope.data(), envelope.size(), options);
-		wipe(plaintext);
-		wipe(key);
 		r.write(*new String(encoded, String::L_TAINTED));
 	} catch(const pa_apus_crypto::Error &error) {
-		wipe(plaintext);
-		wipe(key);
 		apus_crypto_fail(error);
 	}
 }
@@ -232,8 +230,10 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 
 	size_t key_len = bits / pa_apus_crypto::BITS_PER_BYTE;
 	unsigned char key[pa_apus_crypto::MAX_AES_KEY_LEN];
+	ScopedWipeBytes key_guard(key, sizeof(key));
 	random_secure(key, key_len);
 	std::string encoded = pa_apus_crypto::base64url_encode(key, key_len);
+	ScopedWipe encoded_guard(encoded);
 	r.write(*new String(pa_strdup(encoded.data(), encoded.size()),
 		String::L_CLEAN));
 }
@@ -269,9 +269,9 @@ static void _genpassword(Request& r, MethodParams& params) {
 	try {
 		std::string password = pa_apus_crypto::genpassword(
 			(size_t)length, random_secure_fill, 0);
+		ScopedWipe password_guard(password);
 		r.write(*new String(pa_strdup(password.data(), password.size()),
 			String::L_CLEAN));
-		wipe(password);
 	} catch(const pa_apus_crypto::Error &error) {
 		apus_crypto_fail(error);
 	}
@@ -316,24 +316,28 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 			"apus/crypto: P3C envelope is empty");
 
 	std::string key = secret_utf8(secret, r);
+	ScopedWipe key_guard(key);
 	pa_apus_crypto::Opened opened;
 	try {
-		opened = pa_apus_crypto::open(
+		pa_apus_crypto::open_into(
 			std::string(decoded, decoded_size),
-			(const unsigned char *)key.data(), key.size());
+			(const unsigned char *)key.data(), key.size(), opened);
 	} catch(const pa_apus_crypto::Error &error) {
-		wipe(key);
 		apus_crypto_fail(error);
 	}
-	wipe(key);
 
-	std::string plaintext = opened.plaintext;
+	std::string plaintext;
+	plaintext.swap(opened.plaintext);
+	ScopedWipe plaintext_guard(plaintext);
 	if(opened.dtype != pa_apus_crypto::DTYPE_BINARY) {
 		Charset& payload = opened.charset.empty()
 			? pa_UTF8_charset
 			: resolve_charset_no_source(String(pa_strdup(opened.charset.c_str(),
 				opened.charset.size())));
-		plaintext = transcode_bytes(plaintext, payload, r.charsets.source());
+		std::string transcoded = transcode_bytes(plaintext, payload,
+			r.charsets.source());
+		wipe(plaintext);
+		plaintext.swap(transcoded);
 	}
 
 	if(opened.dtype == pa_apus_crypto::DTYPE_STRING) {
@@ -342,8 +346,6 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 				"apus/crypto: decoded string contains \\x00");
 		r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),
 			String::L_TAINTED));
-		wipe(plaintext);
-		wipe(opened.plaintext);
 	} else {
 		char *buffer = new(PointerFreeGC) char[plaintext.size() + 1];
 		if(!plaintext.empty())
@@ -355,8 +357,6 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 		else
 			file.set_binary(true, buffer, plaintext.size(), 0, 0, &r);
 		r.write(file);
-		wipe(plaintext);
-		wipe(opened.plaintext);
 	}
 }
 

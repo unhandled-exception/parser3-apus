@@ -78,6 +78,9 @@
 - Taint: `kuz-encrypt`/`kuz-decrypt` — tainted; `kuz-genkey`/`digest` — clean.
 - `$.cipher` не используется: в v1 поддерживается только Кузнечик; Магма —
   отдельное будущее решение.
+- Гигиена памяти: производные ключи, plaintext и padded plaintext затираются по
+  ADR 0013; реализация обязана провести классификацию secret/public и покрыть
+  secret-буферы guard'ами.
 
 ### Инспектор `p3c-info` (T48)
 

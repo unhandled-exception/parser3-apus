@@ -25,7 +25,7 @@ CORE_OBJ := $(BUILD)/pa_apus_crypto.o
 # Add new binaries here. CORE_TESTS link cifra + pa_apus_crypto; simple C++
 # tests link only their own object; C tests (T39) go to C_TESTS.
 CORE_TESTS := test_apus_crypto test_vectors test_legacy
-SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy
+SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_wipe
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))
@@ -115,6 +115,9 @@ $(BUILD)/test_timer.o: test_timer.C test.h $(PARSER)/src/include/pa_os.h | $(BUI
 	$(CXX) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
 
 $(BUILD)/test_apus_crypto_policy.o: test_apus_crypto_policy.C test.h $(POLICY_DIR)/apus_crypto_policy.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/test_wipe.o: test_wipe.C test.h $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/cifra_%.o: $(CIFRA_DIR)/%.c | $(BUILD)

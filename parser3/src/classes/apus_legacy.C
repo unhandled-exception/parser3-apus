@@ -16,6 +16,8 @@
 #include "pa_base64.h"
 #include "pa_apus_crypto.h"
 
+using pa_apus_crypto::ScopedWipe;
+
 volatile const char * IDENT_APUS_LEGACY_C="$Id$" IDENT_APUS_LEGACY_H;
 
 // global variables
@@ -30,15 +32,6 @@ static std::string get_bytes(const String &value, Request& r) {
 	String::Body body = value.cstr_to_string_body_untaint(
 		String::L_AS_IS, r.connection(false), &r.charsets);
 	return std::string(body.cstr(), body.length());
-}
-
-static void wipe(std::string &value) {
-	if(!value.empty()) {
-		volatile char *data = &value[0];
-		for(size_t i = 0; i < value.size(); i++)
-			data[i] = 0;
-	}
-	value.clear();
 }
 
 static void legacy_fail(const pa_apus_crypto::Error &error) {
@@ -59,14 +52,13 @@ static void _pg_aes_encrypt(Request& r, MethodParams& params) {
 	const String& key_value = params.as_string(1, PARAMETER_MUST_BE_STRING);
 
 	std::string plaintext = get_bytes(data, r);
+	ScopedWipe plaintext_guard(plaintext);
 	std::string key = get_bytes(key_value, r);
+	ScopedWipe key_guard(key);
 
-	if(plaintext.find('\0') != std::string::npos) {
-		wipe(plaintext);
-		wipe(key);
+	if(plaintext.find('\0') != std::string::npos)
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus/legacy: string contains \\x00");
-	}
 
 	try {
 		std::string ciphertext = pa_apus_crypto::cbc_no_iv_encrypt(
@@ -78,12 +70,8 @@ static void _pg_aes_encrypt(Request& r, MethodParams& params) {
 		const char *encoded = pa_base64_encode(
 			ciphertext.data(), ciphertext.size(), options);
 
-		wipe(plaintext);
-		wipe(key);
 		r.write(*new String(encoded, String::L_TAINTED));
 	} catch(const pa_apus_crypto::Error &error) {
-		wipe(plaintext);
-		wipe(key);
 		legacy_fail(error);
 	}
 }
@@ -109,28 +97,26 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 			"apus/legacy: ciphertext is empty");
 
 	std::string key = get_bytes(key_value, r);
+	ScopedWipe key_guard(key);
 	std::string plaintext;
+	ScopedWipe plaintext_guard(plaintext);
 	try {
-		plaintext = pa_apus_crypto::cbc_no_iv_decrypt(
+		std::string decrypted = pa_apus_crypto::cbc_no_iv_decrypt(
 			(const unsigned char *)key.data(), key.size(),
 			(const unsigned char *)decoded, decoded_size);
+		plaintext.swap(decrypted);
 	} catch(const pa_apus_crypto::Error &error) {
-		wipe(key);
 		if(error.code == pa_apus_crypto::Error::BAD_PADDING)
 			legacy_padding_fail();
 		legacy_fail(error);
 	}
-	wipe(key);
 
-	if(plaintext.find('\0') != std::string::npos) {
-		wipe(plaintext);
+	if(plaintext.find('\0') != std::string::npos)
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus/legacy: decoded string contains \\x00");
-	}
 
 	r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),
 		String::L_TAINTED));
-	wipe(plaintext);
 }
 
 // constructor

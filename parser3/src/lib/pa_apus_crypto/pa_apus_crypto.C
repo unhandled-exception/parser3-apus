@@ -42,15 +42,6 @@ static void fail(Error::Code code, const char *format, ...) {
 	throw Error(code, buffer);
 }
 
-static void wipe(std::string &value) {
-	if(!value.empty()) {
-		volatile char *data = &value[0];
-		for(size_t i = 0; i < value.size(); i++)
-			data[i] = 0;
-	}
-	value.clear();
-}
-
 /** PKCS#7 pad to CBC_IV_LEN. */
 static std::string pkcs7_pad(const unsigned char *data, size_t size) {
 	size_t pad = CBC_IV_LEN - (size % CBC_IV_LEN);
@@ -133,6 +124,7 @@ static bool equal_constant_time(const unsigned char *a, const unsigned char *b, 
 static std::string hmac_sha256(const unsigned char *key, size_t key_len,
 		const unsigned char *data, size_t data_len) {
 	unsigned char out[SHA256_LEN];
+	ScopedWipeBytes out_guard(out, sizeof(out));
 	cf_hmac(key, key_len, data, data_len, out, &cf_sha256);
 	return std::string((const char *)out, SHA256_LEN);
 }
@@ -166,10 +158,13 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 
 	std::string prk = hmac_sha256(salt, salt_len,
 		secret ? secret : (const unsigned char *)"", secret_len);
+	ScopedWipe prk_guard(prk);
 	std::string result;
 	std::string previous;
+	ScopedWipe previous_guard(previous);
 	for(unsigned counter = 1; result.size() < output_len; counter++) {
 		unsigned char out[SHA256_LEN];
+		ScopedWipeBytes out_guard(out, sizeof(out));
 		cf_hmac_ctx context;
 		cf_hmac_init(&context, &cf_sha256,
 			(const uint8_t *)prk.data(), prk.size());
@@ -179,14 +174,14 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 		unsigned char counter_byte = (unsigned char)counter;
 		cf_hmac_update(&context, &counter_byte, 1);
 		cf_hmac_finish(&context, out);
-		previous.assign((const char *)out, SHA256_LEN);
+		std::string next((const char *)out, SHA256_LEN);
+		wipe(previous);
+		previous.swap(next);
 		size_t take = output_len - result.size();
 		if(take > SHA256_LEN)
 			take = SHA256_LEN;
 		result.append((const char *)out, take);
 	}
-	wipe(prk);
-	wipe(previous);
 	return result;
 }
 
@@ -227,6 +222,7 @@ public:
 	// cppcheck-suppress uninitMemberVar -- buffer is filled before the first read
 	RandomStream(RandomBytes afill, void *acontext)
 		: fill(afill), context(acontext), pos(RANDOM_STREAM_SIZE) {}
+	~RandomStream() { wipe_bytes(buffer, sizeof(buffer)); }
 
 	unsigned char next() {
 		if(pos == RANDOM_STREAM_SIZE) {
@@ -360,6 +356,7 @@ std::string seal(const Input &input,
 	std::string enc_key = hkdf_sha256(secret, secret_len,
 		input.iv, input.iv_len, (const unsigned char *)key_info_value.data(),
 		key_info_value.size(), (size_t)input.bits / BITS_PER_BYTE);
+	ScopedWipe enc_key_guard(enc_key);
 
 	std::string body;
 	std::string tag;
@@ -378,6 +375,7 @@ std::string seal(const Input &input,
 		cf_aes_finish(&aes);
 	} else {
 		std::string padded = pkcs7_pad(plaintext, plaintext_len);
+		ScopedWipe padded_guard(padded);
 
 		cf_aes_context aes;
 		cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
@@ -392,6 +390,7 @@ std::string seal(const Input &input,
 		std::string mac_key = hkdf_sha256(secret, secret_len,
 			input.iv, input.iv_len, (const unsigned char *)mac_info.data(),
 			mac_info.size(), (size_t)input.bits / BITS_PER_BYTE);
+		ScopedWipe mac_key_guard(mac_key);
 		cf_hmac_ctx context;
 		cf_hmac_init(&context, &cf_sha256,
 			(const uint8_t *)mac_key.data(), mac_key.size());
@@ -400,16 +399,14 @@ std::string seal(const Input &input,
 		unsigned char tag_bytes[CBC_TAG_LEN];
 		cf_hmac_finish(&context, tag_bytes);
 		tag.assign((const char *)tag_bytes, sizeof(tag_bytes));
-		wipe(mac_key);
 	}
 
 	std::string envelope = header + tag + body;
-	wipe(enc_key);
 	return envelope;
 }
 
-Opened open(const std::string &envelope,
-		const unsigned char *secret, size_t secret_len) {
+void open_into(const std::string &envelope,
+		const unsigned char *secret, size_t secret_len, Opened &result) {
 	if(!secret || secret_len == 0)
 		fail(Error::EMPTY_SECRET, "secret must not be empty");
 
@@ -468,8 +465,10 @@ Opened open(const std::string &envelope,
 	std::string enc_key = hkdf_sha256(secret, secret_len,
 		iv_bytes, iv.size(), (const unsigned char *)key_info_value.data(),
 		key_info_value.size(), (size_t)bits / BITS_PER_BYTE);
+	ScopedWipe enc_key_guard(enc_key);
 
 	std::string plaintext;
+	ScopedWipe plaintext_guard(plaintext);
 	if(algo == ALGO_GCM) {
 		cf_aes_context aes;
 		cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
@@ -489,6 +488,7 @@ Opened open(const std::string &envelope,
 		std::string mac_key = hkdf_sha256(secret, secret_len,
 			iv_bytes, iv.size(), (const unsigned char *)mac_info.data(),
 			mac_info.size(), (size_t)bits / BITS_PER_BYTE);
+		ScopedWipe mac_key_guard(mac_key);
 		cf_hmac_ctx context;
 		cf_hmac_init(&context, &cf_sha256,
 			(const uint8_t *)mac_key.data(), mac_key.size());
@@ -513,14 +513,17 @@ Opened open(const std::string &envelope,
 
 		if(!pkcs7_unpad(plaintext))
 			fail(Error::AUTH_FAILED, AUTH_FAILED_MESSAGE);
-		wipe(mac_key);
 	}
 
-	wipe(enc_key);
-	Opened result;
 	result.dtype = dtype;
 	result.charset = charset;
-	result.plaintext = plaintext;
+	result.plaintext.swap(plaintext);
+}
+
+Opened open(const std::string &envelope,
+		const unsigned char *secret, size_t secret_len) {
+	Opened result;
+	open_into(envelope, secret, secret_len, result);
 	return result;
 }
 
@@ -531,6 +534,7 @@ std::string cbc_no_iv_encrypt(const unsigned char *key, size_t key_len,
 		fail(Error::BAD_INPUT, "null buffer with non-zero length");
 
 	std::string padded = pkcs7_pad(plaintext, plaintext_len);
+	ScopedWipe padded_guard(padded);
 	std::string ciphertext(padded.size(), '\0');
 	unsigned char iv[CBC_IV_LEN];
 	memset(iv, 0, sizeof(iv));
@@ -543,7 +547,6 @@ std::string cbc_no_iv_encrypt(const unsigned char *key, size_t key_len,
 		(uint8_t *)&ciphertext[0], padded.size() / CBC_IV_LEN);
 	cf_aes_finish(&aes);
 
-	wipe(padded);
 	return ciphertext;
 }
 
@@ -573,6 +576,8 @@ std::string cbc_no_iv_decrypt(const unsigned char *key, size_t key_len,
 		wipe(plaintext);
 		fail(Error::BAD_PADDING, "bad padding");
 	}
+	// The success value is returned to the caller, so it cannot be guarded:
+	// NRVO may place the return object in this local.
 	return plaintext;
 }
 
