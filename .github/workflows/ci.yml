@@ -43,6 +43,15 @@ jobs:
           CXX: ${{ matrix.cxx }}
         run: ./apus test unit
 
+  # Shell tests for the harness: no Parser build, no Docker.
+  harness-sh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Harness shell tests
+        run: ./apus test sh
+
   # Full Parser3 Windows build still uses legacy VS2008 .vcproj files and
   # external win32 dependencies not kept in this repo. These jobs validate the
   # new crypto core with MSVC and MinGW/MSYS2.

@@ -47,7 +47,10 @@
   временный лог и печатается только при падении.
 - CI: быстрый `unit-linux` (gcc + clang, без Docker), существующие
   Windows-джобы, `lint` с ASan/UBSan, docker-джоб для сборки и golden.
-- Coverage не является CI-гейтом; опциональный локальный инструмент — T43.
+- Coverage не является CI-гейтом: `make -C unit coverage` или
+  `./apus test coverage [unit|adapter|all]`; отчёты `gcov`/`llvm-cov` лежат в
+  `unit/build-coverage/`. `adapter` пересобирает Parser с `--coverage` и
+  заменяет `bin/parser3`.
 
 ## Рассмотренные варианты
 
