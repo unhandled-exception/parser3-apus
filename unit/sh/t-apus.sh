@@ -26,6 +26,9 @@ assert_eq "${LAST_OUTPUT#apus }" "$expected" "--version"
 assert_exit 0 env PARSER_VERSION_FORK=0 "$ROOT/apus" version
 assert_eq "${LAST_OUTPUT#apus }" "$base" "upstream version"
 
+assert_exit 0 env PARSER_VERSION_FORK=1 "$ROOT/apus" version
+assert_eq "${LAST_OUTPUT#apus }" "$expected" "explicit fork version"
+
 assert_exit 2 "$ROOT/apus" unknown-command
 assert_contains "$LAST_OUTPUT" "unknown command" "unknown command"
 

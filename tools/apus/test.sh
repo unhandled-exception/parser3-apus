@@ -17,7 +17,7 @@ Selectors:
   lint       cppcheck + clang-tidy
   sanitize   unit tests with ASan+UBSan
   coverage [unit|adapter|all]
-             optional local coverage, not a CI gate
+             optional local coverage, not a CI gate; --html uses gcovr if installed
   all        unit sh golden ref lint sanitize
 
 Default: unit sh.
@@ -27,6 +27,7 @@ Examples:
   apus test unit sanitize --verbose
   apus test golden            # builds bin/parser3 if needed
   apus test coverage unit     # local coverage report
+  apus test coverage unit --html
   KNOWN_FAILURES=docker/known-failures-aarch64.txt apus test golden
 EOF
 }
@@ -34,10 +35,16 @@ EOF
 selectors=
 verbose=0
 coverage_target=unit
+coverage_html=0
 coverage_pending=0
 for arg in "$@"; do
 	if [ "$coverage_pending" -eq 1 ]; then
 		case "$arg" in
+			--html)
+				coverage_html=1
+				coverage_pending=0
+				continue
+				;;
 			--verbose|-v)
 				coverage_pending=0
 				;;
@@ -60,6 +67,9 @@ for arg in "$@"; do
 			;;
 		--verbose|-v)
 			verbose=1
+			;;
+		--html)
+			coverage_html=1
 			;;
 		unit|sh|golden|ref|lint|sanitize)
 			case " $selectors " in
@@ -167,7 +177,11 @@ for selector in $selectors; do
 		sanitize) run sanitize run_sanitize ;;
 		coverage)
 			echo "--- coverage"
-			./tools/apus/coverage.sh "$coverage_target" || failed=1
+			if [ "$coverage_html" -eq 1 ]; then
+				./tools/apus/coverage.sh "$coverage_target" --html || failed=1
+			else
+				./tools/apus/coverage.sh "$coverage_target" || failed=1
+			fi
 			;;
 	esac
 done

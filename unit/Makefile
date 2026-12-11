@@ -89,17 +89,20 @@ $(BUILD)/pa_sha2.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
 $(BUILD)/pa_sha2_uni.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
 	$(CC) $(SHA2_CFLAGS) -DSHA2_UNROLL_TRANSFORM -c -o $@ $<
 
-$(BUILD)/test_sha2.o: test_sha2.c | $(BUILD)
+$(BUILD)/test_sha2.o: test_sha2.c $(PARSER)/src/lib/md5/pa_sha2.h | $(BUILD)
 	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
 
-$(BUILD)/test_sha2_unrolled.o: test_sha2.c | $(BUILD)
+$(BUILD)/test_sha2_unrolled.o: test_sha2.c $(PARSER)/src/lib/md5/pa_sha2.h | $(BUILD)
 	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
 
 $(BUILD)/pa_os.o: $(PARSER)/src/main/pa_os.C | $(BUILD)
 	$(CXX) $(PA_OS_CXXFLAGS) -c -o $@ $<
 
-$(BUILD)/test_timer.o: test_timer.C test.h | $(BUILD)
+$(BUILD)/test_timer.o: test_timer.C test.h $(PARSER)/src/include/pa_os.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
+
+$(BUILD)/test_apus_crypto_policy.o: test_apus_crypto_policy.C test.h $(POLICY_DIR)/apus_crypto_policy.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/cifra_%.o: $(CIFRA_DIR)/%.c | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<

@@ -178,6 +178,9 @@ repo-local `merge.directoryRenames=true` и выполняет
   `make -C unit check-sanitize` (ASan+UBSan); `./apus test unit` — то же
   через общий диспетчер. Python/Go reference implementations проверяются
   отдельным CI job `reference`.
+- Coverage-отчёты: `unit/build-coverage/gcov.txt` и `*.gcov`; для адаптера —
+  `build/parser3/src/classes/apus_crypto.C.gcov`. Цифры зависят от компилятора
+  и платформы, сравнивать их между собой нельзя. `--html` требует `gcovr`.
 - `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` дополнительно
   запускает clang-tidy по `apus_crypto.C` после сборки (нужен compile DB);
   в CI это делает job `linux/amd64`.

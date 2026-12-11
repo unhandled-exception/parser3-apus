@@ -30,7 +30,6 @@ gcov_command() {
 coverage_unit() {
 	dir=unit/build-coverage
 	rm -rf "$dir"
-	make -C unit clean >/dev/null
 	make -C unit coverage-build BUILD=build-coverage COVERAGE_DIR=build-coverage
 
 	if ! find "$dir" -name '*.gcno' | grep -q .; then
@@ -67,7 +66,14 @@ coverage_adapter() {
 	CFLAGS="-O0 -g --coverage" CXXFLAGS="-O0 -g --coverage" ./apus build --rebuild
 	echo "coverage: running golden tests to collect adapter counters"
 	rm -f parser3/tests/outputs/*.processed
-	make -C parser3/tests -s -k tests PARSER_EXECUTABLE="$ROOT/bin/parser3" >/dev/null 2>&1 || true
+	for html in parser3/tests/apus-*.html; do
+		[ -f "$html" ] || continue
+		name=$(basename "$html" .html)
+		make -C parser3/tests -s "outputs/$name.processed" \
+			PARSER_EXECUTABLE="$ROOT/bin/parser3"
+	done
+	make -C parser3/tests -s outputs/323.processed outputs/421.processed \
+		PARSER_EXECUTABLE="$ROOT/bin/parser3"
 
 	gcno=$(find build/parser3 -name 'apus_crypto.gcno' | head -n 1)
 	if [ -z "$gcno" ]; then

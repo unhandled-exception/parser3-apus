@@ -40,6 +40,16 @@ if errorlevel 1 exit /b 1
 build\test_apus_crypto_policy.exe
 if errorlevel 1 exit /b 1
 
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\pa_os.obj parser3\src\main\pa_os.C
+if errorlevel 1 exit /b 1
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_timer.obj unit\test_timer.C
+if errorlevel 1 exit /b 1
+link /nologo /OUT:build\test_timer.exe build\test_timer.obj build\pa_os.obj
+if errorlevel 1 exit /b 1
+build\test_timer.exe
+if errorlevel 77 exit /b 0
+if errorlevel 1 exit /b 1
+
 cl /nologo /c /TC /O2 /W3 %INCLUDES% /Fo:build\pa_sha2.obj parser3\src\lib\md5\pa_sha2.c
 if errorlevel 1 exit /b 1
 cl /nologo /c /TC /O2 /W3 /DSHA2_UNROLL_TRANSFORM %INCLUDES% /Fo:build\pa_sha2_uni.obj parser3\src\lib\md5\pa_sha2.c

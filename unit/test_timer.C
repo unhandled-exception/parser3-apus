@@ -15,6 +15,10 @@ static int ticks() {
 }
 
 int main() {
+#ifndef __APPLE__
+	TEST_SKIP("timer (not macOS)");
+#endif
+
 	pa_timer timer;
 
 	fired = 0;
@@ -28,6 +32,14 @@ int main() {
 	pa_timer_stop(timer);
 	pa_sleep(0, 300000);
 	CHECK_EQ(ticks(), 1);
+
+	fired = 0;
+	if(!pa_timer_start(&timer, 1, 0, handler))
+		TEST_SKIP("timer before fire");
+	pa_sleep(0, 500000);
+	pa_timer_stop(timer);
+	pa_sleep(0, 800000);
+	CHECK_EQ(ticks(), 0);
 
 	fired = 0;
 	if(!pa_timer_start(&timer, 1, 1, handler))

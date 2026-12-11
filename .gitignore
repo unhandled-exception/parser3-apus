@@ -9,6 +9,7 @@ unit/build-sanitize/
 unit/build-coverage/
 unit/test_*
 !unit/test_*.C
+!unit/test_*.c
 *.gcda
 *.gcno
 *.gcov

@@ -51,5 +51,12 @@ int main() {
 	CHECK(!rejects_nul(pa_apus_crypto::DTYPE_BINARY, std::string("a\0b", 3)));
 	CHECK(!rejects_nul(pa_apus_crypto::DTYPE_TEXT, std::string("a\0b", 3)));
 
+	CHECK_STREQ(INVALID_OPTION, "apus/crypto: called with invalid option");
+	CHECK_STREQ(ONLY_BASE64, "apus/crypto: only base64 format is supported");
+	CHECK_STREQ(BAD_MODE, "apus/crypto: mode must be gcm or cbc");
+	CHECK_STREQ(BAD_BITS, "apus/crypto: bits must be 128, 192 or 256");
+	CHECK_STREQ(BAD_LENGTH, "apus/crypto: length must be 8..256");
+	CHECK_STREQ(CHARSET_WITH_BINARY, "apus/crypto: charset is not applicable to binary data");
+
 	TEST_DONE("apus/crypto policy");
 }

@@ -14,6 +14,9 @@ assert_eq "$LAST_OUTPUT" "build: " "empty profile"
 assert_exit 0 env APUS_BUILD_OPTIONS=--strip "$ROOT/apus" build --print-config
 assert_eq "$LAST_OUTPUT" "build: --strip" "explicit profile"
 
+assert_exit 0 "$ROOT/apus" build --no-such-flag --print-config
+assert_eq "$LAST_OUTPUT" "build: " "unknown flags are passed through"
+
 assert_exit 1 "$ROOT/apus" build --with-apache
 assert_contains "$LAST_OUTPUT" "not supported" "apache rejected"
 
