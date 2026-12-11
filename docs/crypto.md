@@ -297,11 +297,16 @@ plaintext.
 $plain[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
 $token[^apus/crypto:aes-encrypt[$plain;$secret;$.charset[windows-1251]]]
 
-; старые данные были UTF-8 байтами при source windows-1251
-$utf8[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
-$text[^string:transcode[$utf8;windows-1251;utf-8]]
-$token[^apus/crypto:aes-encrypt[$text;$secret;$.charset[windows-1251]]]
+; старые данные были UTF-8 байтами, source тоже UTF-8
+$text[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
+$token[^apus/crypto:aes-encrypt[$text;$secret]]
 ```
+
+Если старые байты были UTF-8, а source — `windows-1251`, текст после
+`pg-aes-decrypt` будет выглядеть как mojibake: у Parser3 нет публичного метода
+транскодирования произвольной строки, поэтому такие записи мигрируются
+отдельным шагом (внешняя утилита или перезапись источника), и только затем
+шифруются через `aes-encrypt`.
 
 Ошибки: `apus/legacy: key must be 16, 24 or 32 bytes, got N`,
 `apus/legacy: ciphertext is empty`,

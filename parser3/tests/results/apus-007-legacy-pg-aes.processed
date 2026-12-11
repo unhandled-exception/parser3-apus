@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 854
+Content-Length: 874
 
 Known legacy ciphertexts (pgcrypto encrypt / aes-tool cbc-no-iv)
 aes128-ascii: hello pgcrypto
@@ -16,6 +16,7 @@ aes256-ascii: YklCc6eMemdZ96lE8D7dHw==
 Round trip
 String: Привет
 Two encryptions: same
+Byte-faithful: same
 Taint
 Escaped: &lt;b&gt;bold&lt;/b&gt;
 Errors

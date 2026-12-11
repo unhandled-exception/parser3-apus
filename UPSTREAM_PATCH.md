@@ -70,12 +70,16 @@ or if `parser3/docs/crypto.md` was moved in before it is ready:
 changes=$(git diff --name-only parser3-base..upstream-proposal)
 bad=$(printf '%s\n' "$changes" | grep -Ev '^parser3/|^$' || true)
 fork_only=$(printf '%s\n' "$changes" | grep -E 'apus_legacy|apus-[0-9]+-legacy-' || true)
+fork_lines=$(git diff parser3-base..upstream-proposal -- \
+	parser3/src/classes/classes.C parser3/src/main/pa_request.C \
+	| grep -E '^\+.*(apus_legacy|VLegacy)' || true)
 blocked_doc=0
 if [ "${ALLOW_CRYPTO_DOC:-0}" != 1 ] \
 	&& printf '%s\n' "$changes" | grep -qx 'parser3/docs/crypto.md'; then
 	blocked_doc=1
 fi
-if [ -n "$bad" ] || [ "$blocked_doc" = 1 ] || [ -n "$fork_only" ]; then
+if [ -n "$bad" ] || [ "$blocked_doc" = 1 ] || [ -n "$fork_only" ] \
+	|| [ -n "$fork_lines" ]; then
 	echo "ERROR: patch contains paths outside parser3/, premature parser3/docs/crypto.md, or the fork-only apus/legacy bridge" >&2
 	exit 1
 fi

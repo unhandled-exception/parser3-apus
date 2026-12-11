@@ -128,6 +128,7 @@ int main() {
 	CHECK_EQ(error_code("0123456789abcde", plain, false), Error::BAD_KEY_LEN);
 	CHECK_EQ(error_code("0123456789abcdefg", plain, false), Error::BAD_KEY_LEN);
 	CHECK_EQ(error_code("", plain, false), Error::BAD_KEY_LEN);
+	CHECK_EQ(error_code("0123456789abcde", cipher, true), Error::BAD_KEY_LEN);
 
 	// Ciphertext shape.
 	CHECK_EQ(error_code(key, "", true), Error::BAD_INPUT);

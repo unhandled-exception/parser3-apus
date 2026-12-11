@@ -11,8 +11,6 @@
 
 #include "apus_legacy.h"
 
-#include <string.h>
-
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
 #include "pa_base64.h"
@@ -47,9 +45,11 @@ static void legacy_fail(const pa_apus_crypto::Error &error) {
 	throw Exception(PARSER_RUNTIME, 0, "apus/legacy: %s", error.message.c_str());
 }
 
+static const char BAD_PADDING_MESSAGE[] =
+	"apus/legacy: pg-aes-decrypt failed: bad padding (wrong key or corrupted data)";
+
 static void legacy_padding_fail() {
-	throw Exception(PARSER_RUNTIME, 0,
-		"apus/legacy: pg-aes-decrypt failed: bad padding (wrong key or corrupted data)");
+	throw Exception(PARSER_RUNTIME, 0, BAD_PADDING_MESSAGE);
 }
 
 // methods
@@ -65,7 +65,7 @@ static void _pg_aes_encrypt(Request& r, MethodParams& params) {
 		wipe(plaintext);
 		wipe(key);
 		throw Exception(PARSER_RUNTIME, 0,
-			"apus/legacy: string contains \\x00; save to a binary file first");
+			"apus/legacy: string contains \\x00");
 	}
 
 	try {
@@ -75,7 +75,7 @@ static void _pg_aes_encrypt(Request& r, MethodParams& params) {
 			plaintext.size());
 
 		Base64Options options(false);
-		char *encoded = pa_base64_encode(
+		const char *encoded = pa_base64_encode(
 			ciphertext.data(), ciphertext.size(), options);
 
 		wipe(plaintext);

@@ -120,7 +120,7 @@
 ## Хранение метаданных и upstream-патч
 
 - После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `LICENSE.md`, `apus`, `lib_src/`, `upstream-patches/`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`. Каталоги `lib/`, `build/`, `bin/` — локальные артефакты сборки (gitignore).
-- `parser3/` содержит только файлы, попадающие в патч для `artlebedev/parser3`.
+- `parser3/` содержит файлы, попадающие в патч для `artlebedev/parser3`; исключение — fork-only мост `apus/legacy` (ADR 0011), он в патч не входит.
 - `UPSTREAM_PATCH.md` — правило «всё вне `parser3/` исключается»; экспорт: `git format-patch --relative=parser3 parser3-base..upstream-proposal`.
 - Тикеты и спеки — GitHub Issues; обсуждение — в PR.
 - Пользовательская документация: `parser3/operators.txt`, `parser3/operators.ru.txt` входят в патч; `docs/crypto.md` пока в корне и в патч не входит, перенос в `parser3/docs/` — когда будет готово к апстриму.

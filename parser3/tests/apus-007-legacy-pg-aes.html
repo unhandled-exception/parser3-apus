@@ -23,6 +23,9 @@ $token[^apus/legacy:pg-aes-encrypt[Привет;$key]]
 String: ^apus/legacy:pg-aes-decrypt[$token;$key]
 $token2[^apus/legacy:pg-aes-encrypt[Привет;$key]]
 Two encryptions: ^if($token eq $token2){same}{different}
+$cyr[Привет]
+$cyr_token[^apus/legacy:pg-aes-encrypt[$cyr;$key]]
+Byte-faithful: ^if(^apus/legacy:pg-aes-decrypt[$cyr_token;$key] eq $cyr){same}{different}
 
 Taint
 $html[^apus/legacy:pg-aes-encrypt[<b>bold</b>;$key]]

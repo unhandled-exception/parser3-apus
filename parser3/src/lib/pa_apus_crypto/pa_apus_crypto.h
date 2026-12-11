@@ -133,7 +133,7 @@ Opened open(const std::string &envelope,
 std::string key_info(int algo, int bits, const char *purpose = 0);
 
 /** Raw AES-CBC/PKCS#7 with a zero IV and no envelope, for legacy
-	pgp/pgcrypto "cbc-no-iv" data. `key_len` must be 16, 24 or 32 bytes.
+	pgcrypto "cbc-no-iv" data. `key_len` must be 16, 24 or 32 bytes.
 	Encrypt pads the plaintext; decrypt accepts only a non-zero multiple of 16
 	and rejects bad padding with BAD_PADDING. Throws Error. */
 std::string cbc_no_iv_encrypt(const unsigned char *key, size_t key_len,

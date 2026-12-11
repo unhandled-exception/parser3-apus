@@ -31,7 +31,7 @@
 - Параметр называется `key`, а не `secret`: `secret` — вход HKDF (ADR 0003),
   а здесь литеральный AES-ключ.
 - Ошибки — по ADR 0008: префикс `apus/legacy: `; неверный ключ и порча
-  неразличимы (`bad padding (wrong key or corrupted data)`); `base64.format`
+  неразличимы (`apus/legacy: pg-aes-decrypt failed: bad padding (wrong key or corrupted data)`); `base64.format`
   дополняется контекстом `in apus/legacy ciphertext`.
 - Ядро получает `cbc_no_iv_encrypt`/`cbc_no_iv_decrypt` и коды
   `BAD_KEY_LEN`/`BAD_PADDING`; PKCS#7-хелперы вынесены и переиспользуются P3C.
