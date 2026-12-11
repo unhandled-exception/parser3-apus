@@ -1,6 +1,7 @@
 #!/bin/sh
-# Source overlay for `apus build` (sourced, not executed).
-# Requires $ROOT, $BUILD and die() from the caller.
+# copy_parser3() for `apus build` (sourced, not executed).
+# Uses $ROOT, $BUILD and die() from the caller; all three are read at call
+# time, not at source time.
 
 # Lay the tracked parser3/ tree over build/parser3/.
 copy_parser3() {
@@ -19,7 +20,7 @@ copy_parser3() {
 	( cd "$ROOT/parser3" && tar -cf - . ) > "$parser3_tar" || die "cannot archive parser3/"
 	tar -xf "$parser3_tar" -C "$BUILD/parser3" || {
 		rm -f "$parser3_tar"
-		die "cannot unpack parser3/ into $BUILD/parser3 (remove it and retry)"
+		die "cannot unpack parser3/ into $BUILD/parser3"
 	}
 	rm -f "$parser3_tar"
 }

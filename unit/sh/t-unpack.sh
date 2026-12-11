@@ -1,18 +1,19 @@
 #!/bin/sh
 . "$(dirname "$0")/lib.sh"
 
-# copy_parser3() overlays parser3/ on build/parser3/: sources are refreshed,
+# copy_parser3() overlays parser3/ on build/parser3/: sources are refreshed
 # while stale files and object files from an earlier build survive, and a
 # second run into the same directory must succeed (issue #109: tar -U broke
 # the second run on GNU tar and the first one on Ubuntu 22.04).
 APUS_ROOT=$ROOT
 . "$APUS_ROOT/tools/apus/unpack.sh"
 
+# copy_parser3() reads $ROOT and $BUILD and calls die(); point both at the
+# fixture below and turn its die() into a test failure.
 die() {
 	fail "copy_parser3: $*"
 	exit 1
 }
-
 ROOT="$TMP_ROOT/source"
 BUILD="$TMP_ROOT/build"
 
@@ -37,8 +38,10 @@ assert_eq "$(cat "$BUILD/parser3/a.txt")" "one changed" "second copy: a.txt"
 assert_eq "$(cat "$BUILD/parser3/sub/b.o")" "object" "second copy: object file"
 assert_eq "$(cat "$BUILD/parser3/stale.txt")" "stale" "second copy: stale file"
 
-# build/parser3 must stay a real directory.
+# build/parser3 must stay a real directory; a symlink is rejected with die().
 rm -rf "$BUILD/parser3"
 ln -s "$TMP_ROOT" "$BUILD/parser3"
-assert_exit 3 env ROOT="$ROOT" BUILD="$BUILD" sh -c \
-	'. "$1"; die() { exit 3; }; copy_parser3' sh "$APUS_ROOT/tools/apus/unpack.sh"
+assert_exit 1 env ROOT="$ROOT" BUILD="$BUILD" sh -c \
+	'. "$1"; die() { exit 1; }; copy_parser3' sh "$APUS_ROOT/tools/apus/unpack.sh"
+
+finish unpack
