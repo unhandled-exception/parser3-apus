@@ -9,5 +9,7 @@ unit/build-sanitize/
 unit/test_apus_crypto
 unit/test_vectors
 
-# Local macOS test binary
+# apus build outputs
 /bin/
+/build/
+/lib/

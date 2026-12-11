@@ -8,16 +8,22 @@ REF=${REF:-master}
 PLATFORM=${PLATFORM:-linux/arm64}
 IMAGE=${IMAGE:-parser3-apus-build}
 WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
-# Production profile by default; set to empty for a debug build.
-DEFAULT_BUILDALL_OPTIONS="--strip --with-amqp --with-redis"
-BUILDALL_OPTIONS=${BUILDALL_OPTIONS-"$DEFAULT_BUILDALL_OPTIONS"}
-export BUILDALL_OPTIONS
+# A baseline is a measurement of a specific profile, so require it explicitly:
+# apus build has no implicit profile and a baseline without one is meaningless.
+[ -n "${APUS_BUILD_OPTIONS-}" ] || {
+	echo "baseline: set APUS_BUILD_OPTIONS, e.g. '--strip --with-amqp --with-redis'" >&2
+	exit 1
+}
+export APUS_BUILD_OPTIONS
 # Optional local mirrors; official defaults are used by CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
 APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
-# Baseline records the upstream version; fork suffix is for local builds only.
+# The baseline records the upstream version: no fork suffix, no fork branding.
+# PARSER_VERSION_FORK=0 cancels the default; an explicit empty suffix also
+# neutralises an ambient PARSER_VERSION_SUFFIX from the caller's environment.
+PARSER_VERSION_FORK=0
 PARSER_VERSION_SUFFIX=
-export PARSER_VERSION_SUFFIX
+export PARSER_VERSION_FORK PARSER_VERSION_SUFFIX
 BASELINE_FILE=${BASELINE_FILE:-$ROOT/docker/baseline.txt}
 
 TMP=$(mktemp -d)
@@ -33,8 +39,14 @@ else
 	mkdir -p "$TMP/parser3"
 	git -C "$ROOT" archive "$REF" | tar -C "$TMP/parser3" -xf -
 fi
-rm -rf "$TMP/docker"
+# Harness and vendored sources always come from the working tree: master has
+# neither apus/ nor lib_src/, and the comparison must use today's toolchain.
+rm -rf "$TMP/docker" "$TMP/tools" "$TMP/lib_src" "$TMP/apus"
 cp -a "$ROOT/docker" "$TMP/docker"
+cp -a "$ROOT/tools" "$TMP/tools"
+cp -a "$ROOT/lib_src" "$TMP/lib_src"
+cp -a "$ROOT/apus" "$TMP/apus"
+cp -a "$ROOT/VERSION" "$TMP/VERSION"
 
 docker build --platform "$PLATFORM" \
 	--build-arg BASE_IMAGE="$BASE_IMAGE" \
@@ -51,12 +63,17 @@ cat "$OUT"
 # Collect metrics before touching BASELINE_FILE: a grep miss must not leave a
 # half-written committed-file-shaped baseline.
 metrics=$(grep -E '^(parser3_bytes|size_text|size_data|size_bss|tests:)' "$OUT")
+if ! config=$(cd "$TMP" && ./apus build --print-config); then
+	echo "baseline: cannot query apus build --print-config" >&2
+	exit 1
+fi
+build_flags=$(printf '%s\n' "$config" | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
 
 {
 	echo "ref: $REF"
 	echo "commit: $(git -C "$ROOT" rev-parse "$REF")"
 	echo "platform: $PLATFORM"
-	echo "build: $BUILDALL_OPTIONS"
+	echo "build: $build_flags"
 	echo "$metrics"
 } > "$BASELINE_FILE"
 

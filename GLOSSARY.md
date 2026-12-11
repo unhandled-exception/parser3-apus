@@ -71,5 +71,17 @@ _Avoid_: эталон, вторая реализация
 ## Сборка
 
 **production profile**:
-Набор опций `buildall` (`--strip --with-amqp --with-redis`), которым Parser3 собирается локально и в CI.
-_Avoid_: prod build, release build
+Набор флагов `apus build` (`--strip --with-amqp --with-redis`), которым Parser3 собирается локально и в CI. Не дефолт: набор передаётся явно.
+_Avoid_: prod build, release build, buildall profile
+
+**apus build**:
+Единственная команда сборки Apus: собирает вендорные библиотеки в `lib/`, Parser3 — в одноразовой копии `build/parser3`, и ставит результат в `bin/`.
+_Avoid_: buildall, apus-build
+
+**hermetic build**:
+Сборка без сетевых скачиваний и без записи в отслеживаемые файлы: всё нужное лежит в репозитории, `parser3/` остаётся чистым.
+_Avoid_: offline build как синоним (речь не только про сеть)
+
+**vendored sources**:
+Архивы bundled-библиотек в `lib_src/`, закоммиченные в репозиторий и проверяемые по `lib_src/SHA256SUMS`.
+_Avoid_: bundled tarballs, скачанные при сборке

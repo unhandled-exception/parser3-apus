@@ -36,11 +36,16 @@ if [ -z "$reference" ]; then
 	exit 1
 fi
 
-# A baseline built with different buildall options is not comparable.
+# A baseline built with different build options is not comparable. The
+# canonical flag list comes from `apus build`, so flag order does not matter.
 reference_build=$(awk 'sub(/^build:[ \t]*/, "") { print; exit }' "$baseline")
-current_build=${BUILDALL_OPTIONS-}
+if ! config=$("$HERE/../apus" build --print-config); then
+	echo "size: cannot query apus build --print-config" >&2
+	exit 1
+fi
+current_build=$(printf '%s\n' "$config" | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
 if [ -z "$current_build" ]; then
-	echo "size: debug build, skipping size gate"
+	echo "size: no build profile, skipping size gate"
 	exit 0
 fi
 if [ -n "$reference_build" ] && [ "$reference_build" != "$current_build" ]; then

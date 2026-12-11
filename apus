@@ -1,0 +1,58 @@
+#!/bin/sh
+# apus — entry point for Apus-specific goals.
+#
+# The script is a dispatcher, not a builder: each command lives in
+# tools/apus/<command>.sh so new goals (test, size, dist) can be added
+# without growing a single file. It works from any directory.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+. "$ROOT/tools/apus/version.sh"
+
+apus_version() {
+	base=$(apus_upstream_version)
+	[ -n "$base" ] || { echo "apus: cannot read the Parser version from parser3/configure.ac" >&2; exit 1; }
+	suffix=$(apus_version_suffix) || exit 1
+	printf '%s%s' "$base" "$suffix"
+}
+
+usage() {
+	cat <<'EOF'
+Usage: apus <command> [options]
+
+Commands:
+  build     build Parser3/Apus from vendored sources
+            (apus build --help lists all options)
+  version   print the Apus version
+  help      print this help
+
+The version comes from VERSION and parser3/configure.ac, never from git, so a
+source archive builds with the same string as a checkout.
+EOF
+}
+
+cmd=${1-}
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+	build)
+		exec sh "$ROOT/tools/apus/build.sh" "$@"
+		;;
+	version|-v|--version)
+		version=$(apus_version) || exit 1
+		echo "apus $version"
+		;;
+	help|-h|--help)
+		usage
+		;;
+	'')
+		usage >&2
+		exit 2
+		;;
+	*)
+		echo "apus: unknown command: $cmd" >&2
+		echo >&2
+		usage >&2
+		exit 2
+		;;
+esac
