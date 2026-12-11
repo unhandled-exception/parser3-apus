@@ -31,6 +31,8 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 #define FORMAT_NAME "format"
 #define CHARSET_NAME "charset"
 
+#define INVALID_OPTION "apus/crypto: called with invalid option"
+
 #define DEFAULT_AES_BITS pa_apus_crypto::AES_BITS_256
 #define DEFAULT_PASSWORD_LENGTH 20
 
@@ -93,10 +95,6 @@ static void wipe(std::string &value) {
 // methods
 
 static void _aes_encrypt(Request& r, MethodParams& params) {
-	if(params.count() < 2)
-		throw Exception(PARSER_RUNTIME, 0,
-			"aes-encrypt requires data and secret");
-
 	Value& data_value = params[0];
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 	std::string plaintext = get_data(data_value, r);
@@ -124,24 +122,24 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 					iv_len = pa_apus_crypto::CBC_IV_LEN;
 				} else
 					throw Exception(PARSER_RUNTIME, 0,
-						"mode must be gcm or cbc");
+						"apus/crypto: mode must be gcm or cbc");
 			} else if(key == BITS_NAME) {
 				bits = value.as_int();
 			} else if(key == FORMAT_NAME) {
 				if(value.as_string() != "base64")
 					throw Exception(PARSER_RUNTIME, 0,
-						"only base64 format is supported");
+						"apus/crypto: only base64 format is supported");
 			} else if(key == CHARSET_NAME) {
 				charset_explicit = true;
 				payload_charset = &pa_charsets.get(value.as_string());
 			} else
-				throw Exception(PARSER_RUNTIME, 0, CALLED_WITH_INVALID_OPTION);
+				throw Exception(PARSER_RUNTIME, 0, INVALID_OPTION);
 		}
 	}
 
 	if(!is_text && charset_explicit)
 		throw Exception(PARSER_RUNTIME, 0,
-			"charset is not applicable to binary data");
+			"apus/crypto: charset is not applicable to binary data");
 	if(is_text)
 		plaintext = transcode_bytes(plaintext, r.charsets.source(), *payload_charset);
 	if(dtype == pa_apus_crypto::DTYPE_STRING &&
@@ -181,7 +179,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 }
 
 static void _aes_genkey(Request& r, MethodParams& params) {
-	static const char message[] = "bits must be 128, 192 or 256";
+	static const char message[] = "apus/crypto: bits must be 128, 192 or 256";
 	int bits = DEFAULT_AES_BITS;
 
 	if(params.count() > 0) {
@@ -217,7 +215,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 }
 
 static void _genpassword(Request& r, MethodParams& params) {
-	static const char message[] = "length must be 8..256";
+	static const char message[] = "apus/crypto: length must be 8..256";
 	int length = DEFAULT_PASSWORD_LENGTH;
 
 	if(params.count() > 0) {
@@ -256,10 +254,6 @@ static void _genpassword(Request& r, MethodParams& params) {
 }
 
 static void _aes_decrypt(Request& r, MethodParams& params) {
-	if(params.count() < 2)
-		throw Exception(PARSER_RUNTIME, 0,
-			"aes-decrypt requires data and secret");
-
 	const String& encoded = params.as_string(0, PARAMETER_MUST_BE_STRING);
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 
@@ -270,9 +264,9 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 			if(key == FORMAT_NAME) {
 				if(r.process(*i.value()).as_string() != "base64")
 					throw Exception(PARSER_RUNTIME, 0,
-						"only base64 format is supported");
+						"apus/crypto: only base64 format is supported");
 			} else
-				throw Exception(PARSER_RUNTIME, 0, CALLED_WITH_INVALID_OPTION);
+				throw Exception(PARSER_RUNTIME, 0, INVALID_OPTION);
 		}
 	}
 

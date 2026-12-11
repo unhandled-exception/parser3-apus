@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 3783
+Content-Length: 4431
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -82,21 +82,33 @@ Comment: apus/crypto: secret must not be empty
 Empty secret decrypt: Exception type: parser.runtime,
 Source: aes-decrypt,
 Comment: apus/crypto: secret must not be empty
+No data: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (0 present)
+One arg: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (1 present)
+No data decrypt: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (0 present)
+One arg decrypt: Exception type: parser.runtime,
+Source: aes-decrypt,
+Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (1 present)
 Charset unknown: Exception type: parser.runtime,
 Source: X-UNKNOWN,
 Comment: unknown charset
 Binary charset: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: charset is not applicable to binary data
+Comment: apus/crypto: charset is not applicable to binary data
 Mode: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: mode must be gcm or cbc
+Comment: apus/crypto: mode must be gcm or cbc
 Option: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: called with invalid option
+Comment: apus/crypto: called with invalid option
 Format: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: only base64 format is supported
+Comment: apus/crypto: only base64 format is supported
 Constructor: Exception type: parser.runtime,
 Source: create,
 Comment: apus/crypto constructor not found
