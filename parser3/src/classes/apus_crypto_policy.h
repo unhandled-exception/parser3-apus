@@ -1,6 +1,9 @@
 /** @file
 	Parser: pure option/value policy for the apus/crypto adapter.
 
+	Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)
+	Authors: Oleg Volchkov <oleg@volchkov.net>
+
 	No Parser3 types here: the adapter keeps Value/MethodParams/Request and
 	uses this header for the rules that are worth unit testing.
 */
