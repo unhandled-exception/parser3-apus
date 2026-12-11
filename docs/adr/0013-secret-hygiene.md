@@ -70,11 +70,14 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
   фреймворка (`untaint` CORD, 128-байтовый `CORD_ec` на стеке,
   `Charset::transcode`), flat-кэш `String::Body`.
 - Реаллокация/SSO `std::string`: затирается текущий буфер, не прежние.
-- Return-by-value: локальные значения `hmac_sha256`, `genpassword`,
-  `cbc_no_iv_decrypt` и временный `Opened` от `open()` — затирается только
-  владелец; адаптер использует `open_into()`, чтобы не создавать временный
-  `Opened`.
-- Vendored cifra: `cf_sha256`, часть `cf_hmac_finish`, `cf_cbc` previous block.
+- Return-by-value: локальные значения `hkdf_sha256`, `hmac_sha256`,
+  `genpassword`, возвраты `secret_utf8`/`transcode_bytes` и временный
+  `Opened` от `open()` — затирается только владелец; адаптер использует
+  `open_into()`, чтобы не создавать временный `Opened`, а `cbc_no_iv_decrypt`
+  отдаёт plaintext в guard через swap.
+- Vendored cifra: `cf_sha256`, часть `cf_hmac_finish`, `cf_cbc` previous
+  block; `cf_aes_finish`/`cf_hmac_finish` зачищают key schedule и HMAC state
+  через `mem_clean`.
 - Core dumps, swap, `abort()`/`std::terminate` (деструкторы не выполняются).
 - Входной secret и возвращённые результаты.
 

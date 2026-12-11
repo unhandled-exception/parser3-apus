@@ -177,8 +177,9 @@ Opened open(const std::string &envelope,
 	const unsigned char *secret, size_t secret_len);
 
 /** Same as open(), but writes into result: the decrypted plaintext is swapped
-	instead of copied, so no temporary Opened survives. Previous result.plaintext
-	is wiped. Throws Error. */
+	in instead of copied, so no temporary Opened survives. result is overwritten
+	only on success; its previous plaintext is wiped then, and left unchanged on
+	error. Throws Error. */
 void open_into(const std::string &envelope,
 	const unsigned char *secret, size_t secret_len, Opened &result);
 
