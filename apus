@@ -23,6 +23,8 @@ Usage: apus <command> [options]
 Commands:
   build     build Parser3/Apus from vendored sources
             (apus build --help lists all options)
+  test      run test suites: unit, sh, golden, ref, lint, sanitize
+            (apus test --help lists selectors)
   version   print the Apus version
   help      print this help
 
@@ -37,6 +39,9 @@ cmd=${1-}
 case "$cmd" in
 	build)
 		exec sh "$ROOT/tools/apus/build.sh" "$@"
+		;;
+	test)
+		exec sh "$ROOT/tools/apus/test.sh" "$@"
 		;;
 	version|-v|--version)
 		version=$(apus_version) || exit 1

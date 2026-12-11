@@ -208,10 +208,15 @@
 - Сборка: `./apus build` из корня — bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `rabbitmq-c`, `hiredis` из `lib_src/` (T36); системные dev-пакеты не используются.
 - Тесты запускаются установленным `./bin/parser3` (в контейнере — `/work/bin/parser3`).
 - Копия исходников в контейнер распаковывается с `--no-same-owner`: Parser3 safe mode не читает конфиг, принадлежащий чужому пользователю (на GitHub runner исходники uid 1001, контейнер — root).
-- Тесты: `cd parser3/tests && make -s -k tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки, а `-k` не даёт одному упавшему тесту оборвать прогон). `check-tests.sh` проверяет `results/???.processed` и `results/apus-*.processed`; `*-curl`/`*-sql` не трогает.
-- Тесты двух уровней:
-  - **C++ unit** в корневом `unit/`: `pa_apus_crypto`, `cifra`, P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; в upstream не входят.
+- Тесты: `./apus test [unit|sh|golden|ref|lint|sanitize|all]`, default `unit sh` (без Docker). `golden` собирает `bin/parser3`, если его нет, затем запускает `cd parser3/tests && make -s -k tests` и `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки). `check-tests.sh` проверяет `results/???.processed` и `results/apus-*.processed`; `*-curl`/`*-sql` не трогает.
+- Уровни тестов:
+  - **Core unit** в корневом `unit/`: `pa_apus_crypto`, `cifra`, P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; `unit/test.h` — мини-фреймворк C++03 без внешних зависимостей; `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг для юнитов, которым нужен `pa_config_includes.h` (MSVC использует `pa_config_fixed.h`).
+  - **Adapter policy unit** (T41): чистая логика адаптера, вынесенная из `apus_crypto.C`.
+  - **Harness sh** (T40): `unit/sh/`, POSIX sh.
   - **Golden** в `parser3/tests`: публичный `^apus/crypto`, known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, кодировки, `aes-genkey`.
+  - **Reference**: Python/Go в отдельном CI job.
+- Coverage — не CI-гейт; опциональный локальный инструмент в T43.
+- Решение по уровням и `apus test` — ADR `0009-apus-test-tiers.md`.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`dtype`/`charsetlen`/`charset`/`ivlen`/`taglen`, binary+charset, гигантские длины, мусорный base64, лишние байты.
 - Контроль размера: дельта к baseline ≤100 KB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt` или `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
 - Baseline upstream в Docker: 8 известных падений для `aarch64` (`docker/known-failures-aarch64.txt`) и 4 для нативного `x86_64` (`docker/known-failures-x86_64.txt`); CI падает только на новых. `docker/known-failures-emulated.txt` добавляет падения только локального amd64 под qemu/Rosetta (сеть Docker Desktop, crash `448`).

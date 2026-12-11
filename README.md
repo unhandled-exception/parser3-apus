@@ -156,16 +156,27 @@ repo-local `merge.directoryRenames=true` и выполняет
 ## Тесты
 
 ```sh
+./apus test                # unit + sh, без Docker
+./apus test unit           # C/C++ unit (unit/)
+./apus test sh             # harness shell-тесты (unit/sh/)
+./apus test golden         # Parser golden; соберёт bin/parser3 при необходимости
+./apus test sanitize       # unit с ASan+UBSan
+./apus test lint           # cppcheck + clang-tidy
+./apus test ref            # Python/Go reference в Docker
+./apus test all            # unit + sh + lint + sanitize
+
 ./docker/build.sh          # сборка + строгая проверка golden-тестов + size gate
 ./docker/baseline.sh       # baseline на master
 ```
 
 - Golden-тесты Parser3 — в `parser3/tests`; известные падения окружения
   перечислены в `docker/known-failures-*.txt`.
-- C++ unit-тесты (`unit/`) собираются с фикстурами T21; локально —
-  `make -C unit test` и `make -C unit check-sanitize` (ASan+UBSan);
-  Python/Go reference implementations проверяются отдельным CI job
-  `reference`.
+- C/C++ unit-тесты (`unit/`) собираются напрямую, без полной сборки Parser:
+  `unit/test.h` — мини-фреймворк, `unit/config/pa_config_auto.h` — тестовый
+  POSIX-конфиг. Локально — `make -C unit test` и
+  `make -C unit check-sanitize` (ASan+UBSan); `./apus test unit` — то же
+  через общий диспетчер. Python/Go reference implementations проверяются
+  отдельным CI job `reference`.
 - `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` дополнительно
   запускает clang-tidy по `apus_crypto.C` после сборки (нужен compile DB);
   в CI это делает job `linux/amd64`.
