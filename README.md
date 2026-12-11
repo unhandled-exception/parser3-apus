@@ -2,12 +2,12 @@
 
 **Apus** — форк [Parser3](https://www.parser.ru/), который готовится к публичному
 релизу и расширяет стандартную библиотеку языка новыми классами.
-Первый класс — `apus-crypto`:
+Первый класс — `apus/crypto`:
 AES-128/192/256 (GCM/CBC), P3C-конверт, HKDF-SHA256, генерация секретов и паролей.
 
 Apus развивается как совместимый форк: основан на актуальных head-версиях
 upstream `master` на момент синхронизации и не меняет API существующих
-классов Parser3. Новые публичные классы получают префикс `apus-*`, чтобы не
+классов Parser3. Новые публичные классы живут в namespace `apus/`, чтобы не
 пересекаться с upstream.
 
 Код Parser3 лежит в `parser3/`; всё остальное в корне — наш слой: сборка,
@@ -19,8 +19,8 @@ upstream `master` на момент синхронизации и не меня�
 - Существующие публичные классы Parser3 сохраняют API. Поведение не меняется,
   кроме добавленной поддержки macOS `response-timeout` и появления нового
   класса в `$CLASSES`/reflection.
-- Новые классы Apus живут в namespace `apus-*`: `apus-crypto`, будущие
-  `apus-jwt` и другие.
+- Новые классы Apus живут в namespace `apus/`: `apus/crypto`, будущие
+  `apus/jwt` и другие.
 - Wire-формат P3C и HKDF info strings стабильны; уже созданные конверты
   читаются новыми версиями.
 - Изменения в upstream-коде — только инфраструктурные и платформенные:
@@ -31,8 +31,8 @@ upstream `master` на момент синхронизации и не меня�
 
 ## Что Apus меняет в Parser3
 
-- добавляет класс `apus-crypto` (AES-GCM/CBC, `aes-genkey`);
-- добавляет namespace `apus-*` для будущих классов;
+- добавляет класс `apus/crypto` (AES-GCM/CBC, `aes-genkey`);
+- добавляет namespace `apus/` для будущих классов;
 - добавляет P3C как внутренний at-rest формат;
 - точечно трогает core: регистрация класса, Makefile/configure,
   добавление `random_secure`, macOS timer;
@@ -53,7 +53,7 @@ Python/Go. Код не аудирован, в production не использов
 - Production profile `--strip --with-amqp --with-redis` и fork-версионирование.
 - Документация: `GLOSSARY.md`, ADR, план, PR-шаблон, обязательный code-review.
 - Upstream-код вынесен в `parser3/`; тег `parser3-base` — база для патча.
-- Класс `apus-crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы.
+- Класс `apus/crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы.
 
 ## Дизайн-решения
 

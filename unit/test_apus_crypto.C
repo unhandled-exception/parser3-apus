@@ -816,6 +816,6 @@ int main() {
 		fprintf(stderr, "%d test(s) failed\n", failures);
 		return 1;
 	}
-	printf("apus-crypto unit tests: OK\n");
+	printf("apus/crypto unit tests: OK\n");
 	return 0;
 }

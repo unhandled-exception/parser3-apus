@@ -1,10 +1,16 @@
+2026-12-11  Oleg Volchkov
+
+	* src/classes/apus_crypto.C, src/classes/apus_crypto.h,
+	  operators.ru.txt, operators.txt: public class renamed from
+	  apus-crypto to apus/crypto
+
 2026-12-10  Oleg Volchkov
 
-	* operators.ru.txt, operators.txt: apus-crypto documentation added
+	* operators.ru.txt, operators.txt: apus/crypto documentation added
 	  (AES-GCM/CBC, P3C, HKDF-SHA256, aes-genkey)
 
 	* src/classes/apus_crypto.C, src/lib/pa_apus_crypto/:
-	  apus-crypto class with P3C envelope, AES-GCM/CBC and aes-genkey
+	  apus/crypto class with P3C envelope, AES-GCM/CBC and aes-genkey
 
 2026-11-22  moko
 

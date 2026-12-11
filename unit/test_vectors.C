@@ -89,7 +89,7 @@ int main() {
 		fprintf(stderr, "%d vector test(s) failed\n", failures);
 		return 1;
 	}
-	printf("apus-crypto vector tests: OK (%zu positives, %zu negatives, %zu skipped)\n",
+	printf("apus/crypto vector tests: OK (%zu positives, %zu negatives, %zu skipped)\n",
 		positives, negatives, skipped);
 	return 0;
 }

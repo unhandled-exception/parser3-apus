@@ -1,5 +1,5 @@
 /** @file
-	Parser: @b apus-crypto parser class.
+	Parser: @b apus/crypto parser class.
 
 	Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)
 	Authors: Oleg Volchkov <oleg@volchkov.net>
@@ -44,7 +44,7 @@ static std::string get_data(Value& value, Request& r) {
 	}
 	VFile *file = value.as_vfile();
 	if(!file)
-		throw Exception(PARSER_RUNTIME, 0, "apus-crypto: data must be string or file");
+		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: data must be string or file");
 	return std::string(file->value_ptr(), file->value_size());
 }
 
@@ -53,7 +53,7 @@ static int get_dtype(Value& value) {
 		return pa_apus_crypto::DTYPE_STRING;
 	VFile *file = value.as_vfile();
 	if(!file)
-		throw Exception(PARSER_RUNTIME, 0, "apus-crypto: data must be string or file");
+		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: data must be string or file");
 	return file->is_text_mode() ? pa_apus_crypto::DTYPE_TEXT : pa_apus_crypto::DTYPE_BINARY;
 }
 
@@ -74,7 +74,7 @@ static std::string secret_utf8(const String &secret, Request& r) {
 }
 
 static void apus_crypto_fail(const pa_apus_crypto::Error &error) {
-	throw Exception(PARSER_RUNTIME, 0, "apus-crypto: %s", error.message.c_str());
+	throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s", error.message.c_str());
 }
 
 static void random_secure_fill(unsigned char *buffer, size_t size, void *) {
@@ -147,7 +147,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	if(dtype == pa_apus_crypto::DTYPE_STRING &&
 			memchr(plaintext.data(), 0, plaintext.size())) // NOLINT(bugprone-not-null-terminated-result)
 		throw Exception(PARSER_RUNTIME, 0,
-			"apus-crypto: string contains \\x00; save to a binary file first");
+			"apus/crypto: string contains \\x00; save to a binary file first");
 
 	unsigned char iv[pa_apus_crypto::MAX_IV_LEN];
 	random_secure(iv, iv_len);
@@ -286,11 +286,11 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	ALTER_EXCEPTION_COMMENT(
 		decoded_size = pa_base64_decode(
 			token_body.cstr(), token_body.length(), decoded, options),
-		" in apus-crypto envelope");
+		" in apus/crypto envelope");
 
 	if(!decoded || !decoded_size)
 		throw Exception(PARSER_RUNTIME, 0,
-			"apus-crypto: P3C envelope is empty");
+			"apus/crypto: P3C envelope is empty");
 
 	std::string key = secret_utf8(secret, r);
 	pa_apus_crypto::Opened opened;
@@ -316,7 +316,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	if(opened.dtype == pa_apus_crypto::DTYPE_STRING) {
 		if(memchr(plaintext.data(), 0, plaintext.size())) // NOLINT(bugprone-not-null-terminated-result)
 			throw Exception(PARSER_RUNTIME, 0,
-				"apus-crypto: decoded string contains \\x00");
+				"apus/crypto: decoded string contains \\x00");
 		r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),
 			String::L_TAINTED));
 		wipe(plaintext);
@@ -339,7 +339,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 
 // constructor
 
-MApusCrypto::MApusCrypto(): Methoded("apus-crypto") {
+MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("aes-encrypt", Method::CT_STATIC, _aes_encrypt, 2, 3);
 	add_native_method("aes-decrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
 	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);

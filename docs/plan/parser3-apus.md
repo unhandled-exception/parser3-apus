@@ -2,10 +2,10 @@
 
 ## Область v1
 
-Нативный класс `apus-crypto` в fork Apus (Parser3):
+Нативный класс `apus/crypto` в fork Apus (Parser3):
 
-- `^apus-crypto:aes-encrypt` / `^apus-crypto:aes-decrypt` — AES-128/192/256, режимы `gcm` и `cbc`;
-- `^apus-crypto:aes-genkey[bits]` — base64url-секрет для кода/конфига;
+- `^apus/crypto:aes-encrypt` / `^apus/crypto:aes-decrypt` — AES-128/192/256, режимы `gcm` и `cbc`;
+- `^apus/crypto:aes-genkey[bits]` — base64url-секрет для кода/конфига;
 - конверт P3C — внутренний формат для at-rest шифрования (БД, диск, Parser3↔Parser3), без JSON-обвязки;
 - бэкенд — вендорная `cifra` (CC0) в `parser3/src/lib/cifra`;
 - ГОСТ (`gost-encrypt`/`gost-decrypt`) — отдельный бэклог-тикет, не входит в v1.
@@ -14,17 +14,17 @@
 ## Дизайн v1
 
 ```
-^apus-crypto:aes-genkey[]                   default 256 бит
-^apus-crypto:aes-genkey(128|192|256)        22/32/43 символа base64url
+^apus/crypto:aes-genkey[]                   default 256 бит
+^apus/crypto:aes-genkey(128|192|256)        22/32/43 символа base64url
 
-^apus-crypto:aes-encrypt[data;secret;
+^apus/crypto:aes-encrypt[data;secret;
     $.mode[gcm|cbc]                 default gcm
     $.bits(128|192|256)             default 256
     $.format[base64]                default base64, единственное значение
     $.charset[...]                  кодировка плейнтекста в конверте, default UTF-8
 ]
 
-^apus-crypto:aes-decrypt[data;secret;
+^apus/crypto:aes-decrypt[data;secret;
     $.format[base64]
 ]
 ```
@@ -55,14 +55,14 @@
 
 Отдельные тикеты v1.1; код и документация живут в `parser3/`, состав патч-серии решается в T7.
 
-### `^apus-crypto:argon2id-crypt`
+### `^apus/crypto:argon2id-crypt`
 
 ```
-^apus-crypto:argon2id-crypt[text]
-^apus-crypto:argon2id-crypt[text;$argon2id$]
-^apus-crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$]
-^apus-crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$<salt>]
-^apus-crypto:argon2id-crypt[text;<полный PHC с $salt$hash>]
+^apus/crypto:argon2id-crypt[text]
+^apus/crypto:argon2id-crypt[text;$argon2id$]
+^apus/crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$]
+^apus/crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$<salt>]
+^apus/crypto:argon2id-crypt[text;<полный PHC с $salt$hash>]
 ```
 
 - PHC-шаблон задаёт параметры и/или password salt; полный PHC — валидация (пересчёт и возврат строки). Другие алгоритмы и `v != 19` — ошибка.
@@ -72,11 +72,11 @@
 - Vendor reference Argon2 (CC0/Apache-2.0), `ARGON2_NO_THREADS`; выход clean, сравнение делает caller.
 - T19: измерить размер; при необходимости временно поднять `SIZE_DELTA_LIMIT` и обновить baseline после merge.
 
-### `^apus-crypto:genpassword`
+### `^apus/crypto:genpassword`
 
 ```
-^apus-crypto:genpassword[]      ; default 20
-^apus-crypto:genpassword(len)   ; 8..256
+^apus/crypto:genpassword[]      ; default 20
+^apus/crypto:genpassword(len)   ; 8..256
 ```
 
 - Алфавит `A-Z a-z 0-9` + `!@#$%^*()-_=+[]{}:;,.?`; минимум по одному символу каждого класса; первый символ — буква; CSPRNG; результат clean.
@@ -89,7 +89,7 @@
 - `ref/python/` — `argparse` + `cryptography`, pinned `requirements.txt`, venv внутри Docker.
 - `ref/go/` — Go 1.27.5, `flag`, `go.mod`/`go.sum`, `go mod vendor`.
 - Только `aes-encrypt`/`aes-decrypt`; Argon2 и `genpassword` — позже (T19/T20).
-- Детерминированные фикстуры через `--iv`; positives и negatives (header/tag/длины/base64). T21 проверяет Python↔Go, interop с Parser — в T17, после появления `^apus-crypto`.
+- Детерминированные фикстуры через `--iv`; positives и negatives (header/tag/длины/base64). T21 проверяет Python↔Go, interop с Parser — в T17, после появления `^apus/crypto`.
 - Языковые unit-тесты: Go `go test ./...`, Python `python -m unittest`; отдельный CI job `reference`.
 - `docker/ref.Dockerfile` (multi-stage Go 1.27.5 + Python 3.15 slim) и `docker/run-ref.sh`; основной образ Parser не меняется.
 - Если спецификация неоднозначна — правим `docs/plan`/`ref/SPEC.md` до T2, а не подгоняем реализации.
@@ -207,7 +207,7 @@
 - Тесты: `cd parser3/tests && make -s -k tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки, а `-k` не даёт одному упавшему тесту оборвать прогон). `check-tests.sh` проверяет `results/???.processed` и `results/apus-*.processed`; `*-curl`/`*-sql` не трогает.
 - Тесты двух уровней:
   - **C++ unit** в корневом `unit/`: `pa_apus_crypto`, `cifra`, P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; в upstream не входят.
-  - **Golden** в `parser3/tests`: публичный `^apus-crypto`, known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, кодировки, `aes-genkey`.
+  - **Golden** в `parser3/tests`: публичный `^apus/crypto`, known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, кодировки, `aes-genkey`.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`dtype`/`charsetlen`/`charset`/`ivlen`/`taglen`, binary+charset, гигантские длины, мусорный base64, лишние байты.
 - Контроль размера: дельта к baseline ≤100 KB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt` или `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
 - Baseline upstream в Docker: 8 известных падений для `aarch64` (`docker/known-failures-aarch64.txt`) и 4 для нативного `x86_64` (`docker/known-failures-x86_64.txt`); CI падает только на новых. `docker/known-failures-emulated.txt` добавляет падения только локального amd64 под qemu/Rosetta (сеть Docker Desktop, crash `448`).
@@ -217,7 +217,7 @@
 
 - Код соответствует согласованному дизайну (P3C, HKDF, `random_secure`).
 - Добавлены unit- и golden-тесты, включая негативные сценарии.
-- Обновлена root-документация: `docs/crypto.md` (если тикет затрагивает публичное поведение); upstream `parser3/operators.*` — в тикете, добавляющем публичный метод (T26 — базовая документация `apus-crypto`).
+- Обновлена root-документация: `docs/crypto.md` (если тикет затрагивает публичное поведение); upstream `parser3/operators.*` — в тикете, добавляющем публичный метод (T26 — базовая документация `apus/crypto`).
 - Все примеры из документации прогнаны через `parser3` и проверены по ожидаемому выводу.
 - CI зелёный, code-review пройден, PR/MR смержен в `devel`.
 - Issue закрыт после merge.
@@ -232,7 +232,7 @@
 | T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + `$.charset` + unit KAT/tamper/padding + golden + taint + доки |
 | T5 | `feature/<iid>-aes-genkey` | `aes-genkey[]`/`aes-genkey(bits)` base64url + unit/golden длины/алфавит/default + round-trip + доки |
 | T6 | `feature/<iid>-docs` | root-документация Apus: README, `docs/crypto.md`, совместимость, примеры; upstream `operators.*` не входит |
-| T26 | `feature/<iid>-upstream-docs` | `parser3/operators.txt`/`.ru`, `parser3/ChangeLog` для `apus-crypto`; входит в upstream-патч |
+| T26 | `feature/<iid>-upstream-docs` | `parser3/operators.txt`/`.ru`, `parser3/ChangeLog` для `apus/crypto`; входит в upstream-патч |
 | T27 | `feature/<iid>-ref-apus` | Python `apus.Crypto`, Go `apus` package, NIST/HKDF KAT, русский `ref/README.md` |
 | T28 | backlog | полная сборка Parser3 под Windows (legacy `.vcproj`, win32 deps, `run_tests.cmd`) |
 | T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
@@ -247,13 +247,13 @@
 | T15 | `feature/<iid>-restructure` | перенос upstream-кода в `parser3/`, тег `parser3-base`, README, обвязка |
 | T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD, secret/HKDF и Argon2id defaults, синхронизация плана |
 | T17 | `feature/<iid>-test-fixtures` | генератор и интеграция векторов T21 в `unit/vectors`; golden `apus-*` — в T3/T4/T5 |
-| T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `apus-*` в тестах |
+| T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `apus/` в тестах |
 | T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate |
 | T20 | `feature/<iid>-genpassword` | `genpassword[]`/`genpassword(len)`, unit/golden, docs |
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, Python↔Go interop и фикстуры для T17 |
 | T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `APUS_BUILD_OPTIONS`, cmake, re-baseline |
 | T23 | `feature/<iid>-docs-aes` | AES/GCM/CBC, поля P3C, пробелы после `;` у простых параметров, CLI-примеры |
-| T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus-crypto`, C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
+| T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus/crypto`, C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
 | T25 | `feature/<iid>-macos-timeout` | macOS `response-timeout`: dispatch timer + `pthread_kill(SIGVTALRM)` |
 | T36 | `feature/<iid>-apus-build` | `apus build`: вендоринг библиотек в `lib_src/`, сборка в `lib/` и `build/parser3`, установка в `bin/`, переключение Docker/CI, ADR 0006 |
 
@@ -279,7 +279,7 @@ P3C и JWT не дублируют друг друга:
 - JWS/JWE — отдельные тикеты после upstream-патча (T9/T10).
 - Базовые алгоритмы: JWS HS256 (общий секрет), JWE `dir` + `A256GCM`.
 - Асимметричные алгоритмы (RS256/ES256/EdDSA, RSA-OAEP/ECDH-ES) — только при внешней совместимости, отдельный бэкенд и бюджет размера.
-- Класс: отдельный `apus-jwt`, не смешивать с `apus-crypto`.
+- Класс: отдельный `apus-jwt`, не смешивать с `apus/crypto`.
 - Класс `apus-jwt` делит обязанности:
   - `^apus-jwt:verify[token;key;$.alg[hs256]]` — только криптография: проверка подписи (JWS) или расшифровка (JWE), возвращает payload;
   - `^apus-jwt:validate[payload;$.exp $.nbf $.iss $.aud $.leeway[60]]` — проверка claims, вызывается явно;
