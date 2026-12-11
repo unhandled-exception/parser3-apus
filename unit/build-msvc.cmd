@@ -47,6 +47,13 @@ if errorlevel 1 exit /b 1
 build\test_apus_crypto_policy.exe
 if errorlevel 1 exit /b 1
 
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_wipe.obj unit\test_wipe.C
+if errorlevel 1 exit /b 1
+link /nologo /OUT:build\test_wipe.exe build\test_wipe.obj
+if errorlevel 1 exit /b 1
+build\test_wipe.exe
+if errorlevel 1 exit /b 1
+
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\pa_os.obj parser3\src\main\pa_os.C
 if errorlevel 1 exit /b 1
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_timer.obj unit\test_timer.C

@@ -38,6 +38,49 @@ inline bool is_password_length(int length) {
 		&& length <= GENPASSWORD_MAX_LENGTH;
 }
 
+/** Best-effort zeroing of an owned buffer. Copies made by earlier
+	std::string reallocations, SSO storage of other objects, framework/GC
+	copies are out of reach; see ADR 0013. */
+inline void wipe(std::string &value) {
+	if(!value.empty()) {
+		volatile char *data = &value[0];
+		for(size_t i = 0; i < value.size(); i++)
+			data[i] = 0;
+	}
+	value.clear();
+}
+
+/** Best-effort zeroing of a fixed-size byte buffer. */
+inline void wipe_bytes(unsigned char *data, size_t size) {
+	volatile unsigned char *p = data;
+	for(size_t i = 0; i < size; i++)
+		p[i] = 0;
+}
+
+/** Wipe a string buffer when the guard leaves scope. */
+class ScopedWipe {
+public:
+	explicit ScopedWipe(std::string &buffer): fbuffer(buffer) {}
+	~ScopedWipe() { wipe(fbuffer); }
+private:
+	ScopedWipe(const ScopedWipe &);
+	ScopedWipe &operator=(const ScopedWipe &);
+	std::string &fbuffer;
+};
+
+/** Wipe a fixed-size byte buffer when the guard leaves scope. */
+class ScopedWipeBytes {
+public:
+	ScopedWipeBytes(unsigned char *data, size_t size)
+		: fdata(data), fsize(size) {}
+	~ScopedWipeBytes() { wipe_bytes(fdata, fsize); }
+private:
+	ScopedWipeBytes(const ScopedWipeBytes &);
+	ScopedWipeBytes &operator=(const ScopedWipeBytes &);
+	unsigned char *fdata;
+	size_t fsize;
+};
+
 /** Generic message for authentication failures: no distinction between a
 	wrong secret, tampered ciphertext and bad padding. */
 extern const char AUTH_FAILED_MESSAGE[];

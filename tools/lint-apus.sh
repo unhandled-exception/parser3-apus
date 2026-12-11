@@ -33,6 +33,7 @@ unit/test_vectors.C
 unit/test_legacy.C
 unit/test_framework.C
 unit/test_apus_crypto_policy.C
+unit/test_wipe.C
 unit/test_timer.C"
 CPPCHECK_C_FILES="unit/test_sha2.c"
 
@@ -45,6 +46,7 @@ unit/test_vectors.C
 unit/test_legacy.C
 unit/test_framework.C
 unit/test_apus_crypto_policy.C
+unit/test_wipe.C
 unit/test_timer.C"
 
 echo "--- cppcheck ---"
