@@ -246,8 +246,8 @@
 | T28 | backlog | полная сборка Parser3 под Windows (legacy `.vcproj`, win32 deps, `run_tests.cmd`) |
 | T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
 | T30 | `feature/<iid>-lint` | `tools/lint-apus.sh`, cppcheck + clang-tidy + ASan/UBSan, job `lint`; апстрим и `cifra` не линтуются |
-| T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md`; после T11 |
-| T8 | backlog | ГОСТ 34.12-2015 / 34.13-2015, отдельный бэкенд |
+| T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md`; **on hold** — по особому распоряжению (T11 закрыт) |
+| T8 | backlog | ГОСТ 34.12-2015 / 34.13-2015, отдельный бэкенд; после T19 |
 | T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus/jwt` |
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `apus/jwt` |
 | T11 | `feature/<iid>-windows-ci` | Windows CI для crypto core: MSVC + MSYS2, MSVC-патчи `cifra` |
@@ -272,12 +272,15 @@
 | T40 | `feature/<iid>-harness-sh` | `unit/sh` тесты `apus`/`build`/`patch-branding`/`check-tests`, CI `harness-sh` |
 | T41 | `feature/<iid>-crypto-policy` | `apus_crypto_policy.h`, адаптер на policy, юнит |
 | T43 | `feature/<iid>-coverage` | `make -C unit coverage`, `apus test coverage`, gcov/llvm-cov |
+| T44 | `feature/<iid>-pg-aes` | временные `apus/legacy:pg-aes-encrypt`/`pg-aes-decrypt` для миграции с `cbc-no-iv`/pgcrypto; byte-faithful, исключается из upstream-патча |
+| T45 | `feature/<iid>-adr-algo-registry` | ADR 0010: magic = формат, version = раскладка, стабильный реестр `algo`; глоссарий cipher/mode/algorithm id |
+| T46 | `feature/<iid>-plan-sync` | синхронизация плана с состоянием тикетов: T7 on hold, T8 после T19, нумерация T38/T44/T45 |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43; затем T44 → T19.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done) → T19; далее T29 (рефакторинг) → T30 (линтеры). **T8 — после T19.** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — до старта T8, вне очереди. T44 (legacy-мост) — при старте миграции. T46 — эта синхронизация плана.
 
 ## Релизы
 
-- `0.1.0` — после T6 (root docs), T11 (Windows CI), T26 (upstream docs) и T7 (patch series); все `aes-*` уже готовы в T3–T5.
+- `0.1.0` — после T6 (root docs), T11 (Windows CI), T26 (upstream docs) и T7 (patch series). T6/T11/T26 закрыты; **T7 сейчас on hold** — срок релиза зависит от особого распоряжения владельца; все `aes-*` уже готовы в T3–T5.
 - До релиза `VERSION = dev`.
 - Что включать в релиз и куда публиковать — отдельное решение позже.
 
