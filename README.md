@@ -40,7 +40,7 @@ upstream `master` на момент синхронизации и не меня�
 
 ## Статус
 
-**Apus 0.1.0** — первый публичный релиз, экспериментальный. AES-GCM, AES-CBC,
+**Apus 0.1.1** — текущий релиз, экспериментальный. AES-GCM, AES-CBC,
 `aes-genkey` и `genpassword` работают; Argon2id запланирован. Формат проверяется
 независимыми реализациями на Python/Go. Код не аудирован, в production не
 использовать.
@@ -50,7 +50,7 @@ upstream `master` на момент синхронизации и не меня�
 - Платформы: Linux — CI `linux/amd64` и Docker-стенд `linux/arm64`; macOS —
   нативная сборка вручную; Windows — только unit-тесты crypto core
   (`unit/build-msvc.cmd`), полная сборка — T28.
-- `0.1.0` не включает upstream-патч (T7): он остаётся отдельной задачей.
+- `0.1.1` не включает upstream-патч (T7): он остаётся отдельной задачей.
 - `apus/legacy` устарел и удаляется после миграции данных.
 
 ## Что сделано
@@ -91,7 +91,7 @@ unit/           C/C++ unit-тесты и shell-тесты harness
 ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
 .github/        GitHub Actions и PR-шаблон
-VERSION         fork-версия (0.2.0-dev)
+VERSION         fork-версия (0.1.1)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
 LICENSE.md      GPLv2 для нашего слоя
@@ -141,7 +141,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию даёт
 `PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI наоборот: по умолчанию
 upstream-версия, fork-версия включается `PARSER_VERSION_FORK=1 ./docker/build.sh`
-(`3.5.2b-apus-0.2.0-dev`).
+(`3.5.2b-apus-0.1.1`).
 
 Локальные зеркала apt/Docker Hub — опционально, см. `docker/README.md`.
 CI использует официальные дефолты.
@@ -227,20 +227,20 @@ win32-зависимости) — отдельный тикет T28.
 ## Релизы
 
 Релизы Apus — source-only: бинарников, архивов и установщиков нет. Текущий
-релиз — `v0.1.0`:
+релиз — `v0.1.1`:
 
 ```sh
-git clone --branch v0.1.0 https://github.com/unhandled-exception/parser3-apus.git
+git clone --branch v0.1.1 https://github.com/unhandled-exception/parser3-apus.git
 cd parser3-apus
 ./apus build
-./apus version   # apus 3.5.2b-apus-0.1.0
+./apus version   # apus 3.5.2b-apus-0.1.1
 ```
 
 В уже склонированном репозитории:
 
 ```sh
 git fetch --tags
-git checkout v0.1.0
+git checkout v0.1.1
 ./apus build
 ```
 
@@ -254,13 +254,13 @@ production profile — `./apus build --strip --with-amqp --with-redis`.
 поэтому архив без `.git` даёт то же значение:
 
 ```sh
-./apus version   # apus 3.5.2b-apus-0.2.0-dev
+./apus version   # apus 3.5.2b-apus-0.1.1
 ```
 
 - Тег `v<версия>` ставится на merge-коммит релизного PR, в котором
   `VERSION = <версия>`; `master` — upstream-база, fork-коммиты туда не идут.
 - Сразу после тега `VERSION` поднимается до следующей `-dev`-версии
-  (`0.2.0-dev`), чтобы `devel` не выдавал себя за выпущенный релиз.
+  (например, `0.2.0-dev`), чтобы `devel` не выдавал себя за выпущенный релиз.
 - 0.x: совместимость не гарантируется, ломающие изменения возможны в minor.
 - Правила — `docs/adr/0012-apus-releases.md`, чек-лист выпуска —
   `docs/agents/release.md`.
