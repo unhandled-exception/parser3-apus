@@ -1,0 +1,18 @@
+Content-Type: text/html
+Content-Length: 2132
+
+--- errors: secret, plaintext and ciphertext must not appear in the message
+Wrong secret GCM: type=[parser.runtime] source=[aes-decrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
+Wrong secret CBC: type=[parser.runtime] source=[aes-decrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
+Base64: type=[base64.format] source=[aes-decrypt] comment=[Invalid base64 char on position 3 is detected in apus/crypto envelope] comment-leak=clean source-leak=clean
+Empty envelope: type=[parser.runtime] source=[aes-decrypt] comment=[apus/crypto: P3C envelope is empty] comment-leak=clean source-leak=clean
+Envelope charset: type=[parser.runtime] source=[aes-decrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
+Bits secret: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits plaintext: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits text: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Charset canary: type=[parser.runtime] source=[aes-encrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
+Charset token: type=[parser.runtime] source=[aes-encrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
+Mode secret: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean
+Format secret: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: only base64 format is supported] comment-leak=clean source-leak=clean
+Genkey secret: type=[parser.runtime] source=[aes-genkey] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Genpassword length: type=[parser.runtime] source=[genpassword] comment=[apus/crypto: length must be 8..256] comment-leak=clean source-leak=clean

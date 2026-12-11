@@ -1,0 +1,43 @@
+@main[]
+$secret[LEAKCANARY-SECRET-Value]
+$plain[LEAKCANARY-PLAINTEXT-Value]
+$charset[LEAKCANARY-CHARSET]
+$length[LEAKCANARY-LENGTH]
+$token[^apus/crypto:aes-encrypt[$plain;$secret]]
+$cbc[^apus/crypto:aes-encrypt[$plain;$secret;$.mode[cbc]]]
+
+--- errors: secret, plaintext and ciphertext must not appear in the message
+Wrong secret GCM: ^check{^apus/crypto:aes-decrypt[$token;wrong-secret]}[$token]
+Wrong secret CBC: ^check{^apus/crypto:aes-decrypt[$cbc;wrong-secret]}[$cbc]
+Base64: ^check{^apus/crypto:aes-decrypt[not-base64!;$secret]}[not-base64!]
+Empty envelope: ^check{^apus/crypto:aes-decrypt[;$secret]}
+Envelope charset: ^check{^apus/crypto:aes-decrypt[UDNDAQEBAQABCVgtVU5LTk9XTgwAAQIDBAUGBwgJCgsQI7m1aeontS5jkp6lGLFOEDI=;test-secret]}[X-UNKNOWN]
+Bits secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$secret]]}[$secret]
+Bits plaintext: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$plain]]}[$plain]
+Bits text: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[notanumber]]}[notanumber]
+Charset canary: ^check{^apus/crypto:aes-encrypt[x;$secret;$.charset[$charset]]}[$charset]
+Charset token: ^check{^apus/crypto:aes-encrypt[x;$secret;$.charset[$token]]}[$token]
+Mode secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.mode[$secret]]}[$secret]
+Format secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.format[$secret]]}[$secret]
+Genkey secret: ^check{^apus/crypto:aes-genkey[$secret]}[$secret]
+Genpassword length: ^check{^apus/crypto:genpassword[$length]}[$length]
+
+@check[jCode;jNeedle]
+^try{$jCode}{
+	$exception.handled(true)
+	$comment_leak[clean]
+	$source_leak[clean]
+	^if(def $exception.comment){
+		^if(^exception.comment.match[LEAKCANARY]){$comment_leak[LEAK]}
+		^if(def $jNeedle){
+			^if(^exception.comment.pos[$jNeedle] + 1){$comment_leak[LEAK]}
+		}
+	}
+	^if(def $exception.source){
+		^if(^exception.source.match[LEAKCANARY]){$source_leak[LEAK]}
+		^if(def $jNeedle){
+			^if(^exception.source.pos[$jNeedle] + 1){$source_leak[LEAK]}
+		}
+	}
+	type=[$exception.type] source=[$exception.source] comment=[$exception.comment] comment-leak=$comment_leak source-leak=$source_leak
+}

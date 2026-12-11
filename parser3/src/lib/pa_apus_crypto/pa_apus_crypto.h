@@ -38,6 +38,10 @@ inline bool is_password_length(int length) {
 		&& length <= GENPASSWORD_MAX_LENGTH;
 }
 
+/** Generic message for authentication failures: no distinction between a
+	wrong secret, tampered ciphertext and bad padding. */
+extern const char AUTH_FAILED_MESSAGE[];
+
 /** Error codes returned by the core. */
 class Error {
 public:

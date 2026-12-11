@@ -11,7 +11,9 @@
 #ifndef PA_APUS_CRYPTO_POLICY_H
 #define PA_APUS_CRYPTO_POLICY_H
 
+#include <limits.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string>
 
 #include "pa_apus_crypto.h"
@@ -83,6 +85,36 @@ inline bool valid_bits(int bits) {
 
 inline bool valid_length(int length) {
 	return pa_apus_crypto::is_password_length(length);
+}
+
+/// Strict decimal parse for option values: optional '-', digits only, no
+/// whitespace or '+'. On failure (including int overflow) returns false and
+/// leaves value intact; the caller reports a static message, so the rejected
+/// text never reaches an exception source.
+inline bool parse_int(const std::string &text, int &value) {
+	if(text.empty())
+		return false;
+	size_t i = 0;
+	bool negative = false;
+	if(text[0] == '-') {
+		negative = true;
+		i = 1;
+		if(i == text.size())
+			return false;
+	}
+	const int64_t limit = negative ? (int64_t)INT_MAX + 1 : (int64_t)INT_MAX;
+	int64_t result = 0;
+	for(; i < text.size(); i++) {
+		char c = text[i];
+		if(c < '0' || c > '9')
+			return false;
+		int digit = c - '0';
+		if(result > (limit - digit) / 10)
+			return false;
+		result = result * 10 + digit;
+	}
+	value = (int)(negative ? -result : result);
+	return true;
 }
 
 inline bool charset_allowed(bool is_text, bool charset_explicit) {

@@ -27,7 +27,7 @@ static const size_t GCM_TAG_LEN = 16;
 static const size_t CBC_TAG_LEN = 32;
 static const size_t MAX_CHARSET_LEN = 63;
 static const size_t SHA256_LEN = 32;
-static const char AUTH_FAILED_MESSAGE[] =
+const char AUTH_FAILED_MESSAGE[] =
 	"P3C authentication failed: wrong secret or tampered envelope";
 static const char BINARY_CHARSET_MESSAGE[] =
 	"binary payload must not carry a charset";

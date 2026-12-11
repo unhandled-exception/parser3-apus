@@ -702,7 +702,7 @@ static void test_error_messages() {
 	broken = token;
 	broken[broken.size() - 1] ^= 1;
 	check(message_contains(Error::AUTH_FAILED, broken, secret,
-		sizeof(secret) - 1, "P3C authentication failed", "auth message"),
+		sizeof(secret) - 1, AUTH_FAILED_MESSAGE, "auth message"),
 		"auth message");
 }
 
@@ -799,6 +799,173 @@ static void test_genpassword() {
 	check(threw, "genpassword rejects null random source");
 }
 
+static std::string open_error_text(const std::string &token,
+		const std::string &secret) {
+	try {
+		open(token, (const unsigned char *)secret.data(), secret.size());
+	} catch(const Error &error) {
+		return error.message;
+	}
+	return std::string();
+}
+
+static std::string seal_error_text(const Input &input, const std::string &plaintext,
+		const std::string &secret) {
+	try {
+		seal(input, (const unsigned char *)plaintext.data(), plaintext.size(),
+			(const unsigned char *)secret.data(), secret.size());
+	} catch(const Error &error) {
+		return error.message;
+	}
+	return std::string();
+}
+
+static std::string cbc_encrypt_error_text(const std::string &key,
+		const std::string &plaintext) {
+	try {
+		cbc_no_iv_encrypt((const unsigned char *)key.data(), key.size(),
+			(const unsigned char *)plaintext.data(), plaintext.size());
+	} catch(const Error &error) {
+		return error.message;
+	}
+	return std::string();
+}
+
+static std::string cbc_decrypt_error_text(const std::string &key,
+		const std::string &ciphertext) {
+	try {
+		cbc_no_iv_decrypt((const unsigned char *)key.data(), key.size(),
+			(const unsigned char *)ciphertext.data(), ciphertext.size());
+	} catch(const Error &error) {
+		return error.message;
+	}
+	return std::string();
+}
+
+static bool free_of(const std::string &text, const std::string &needle) {
+	return needle.empty() || text.find(needle) == std::string::npos;
+}
+
+static void check_message_is_data_free(const std::string &message,
+		const std::string &secret, const std::string &plaintext,
+		const char *what, const std::string &token = std::string()) {
+	check(!message.empty(), what);
+	check(free_of(message, secret), what);
+	check(free_of(message, plaintext), what);
+	check(free_of(message, token), what);
+	check(free_of(message, hex_string(secret)), what);
+	check(free_of(message, hex_string(plaintext)), what);
+}
+
+// The public error contract: messages name only fields, lengths and positions.
+// Secret, plaintext and the envelope itself must never be echoed.
+static void test_errors_carry_no_data() {
+	const std::string secret = "data-free-secret-MARKER";
+	const std::string plaintext = "data-free-plaintext-MARKER";
+	const unsigned char iv[12] = {
+		0x30, 0x31, 0x32, 0x33, 0x34, 0x35,
+		0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b
+	};
+	const unsigned char cbc_iv[16] = {
+		0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37,
+		0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f
+	};
+
+	Input gcm = input(ALGO_GCM, 256, iv, sizeof(iv));
+	std::string token = seal(gcm, (const unsigned char *)plaintext.data(),
+		plaintext.size(), (const unsigned char *)secret.data(), secret.size());
+	Input cbc = input(ALGO_CBC, 256, cbc_iv, sizeof(cbc_iv));
+	std::string cbc_token = seal(cbc, (const unsigned char *)plaintext.data(),
+		plaintext.size(), (const unsigned char *)secret.data(), secret.size());
+
+	std::string broken = token;
+	broken[broken.size() - 1] ^= 1;
+	std::string message = open_error_text(broken, secret);
+	check_message_is_data_free(message, secret, plaintext, "tampered GCM body",
+		token);
+	check(message == AUTH_FAILED_MESSAGE,
+		"tampered GCM body message is generic");
+
+	broken = cbc_token;
+	broken[28] ^= 1; // first byte of the CBC HMAC tag
+	message = open_error_text(broken, secret);
+	check_message_is_data_free(message, secret, plaintext, "tampered CBC tag",
+		cbc_token);
+	check(message == AUTH_FAILED_MESSAGE,
+		"tampered CBC tag message is generic");
+
+	check_message_is_data_free(open_error_text(token.substr(0, 10), secret),
+		secret, plaintext, "truncated envelope", token);
+	check_message_is_data_free(open_error_text(token, "wrong-secret"),
+		secret, plaintext, "wrong secret", token);
+
+	broken = token;
+	broken[1] = 'X';
+	check_message_is_data_free(open_error_text(broken, secret), secret,
+		plaintext, "bad magic", token);
+
+	broken = token;
+	broken[3] = 2;
+	check_message_is_data_free(open_error_text(broken, secret), secret,
+		plaintext, "bad version", token);
+
+	check_message_is_data_free(seal_error_text(gcm, plaintext, ""), secret,
+		plaintext, "empty secret");
+	Input bad = input(ALGO_GCM, 100, iv, sizeof(iv));
+	check_message_is_data_free(seal_error_text(bad, plaintext, secret), secret,
+		plaintext, "bad key size");
+	bad = input(ALGO_GCM, 256, iv, 5);
+	check_message_is_data_free(seal_error_text(bad, plaintext, secret), secret,
+		plaintext, "bad IV length");
+	bad = input(ALGO_GCM, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_BINARY);
+	check_message_is_data_free(seal_error_text(bad, plaintext, secret), secret,
+		plaintext, "binary with charset");
+
+	check_message_is_data_free(cbc_encrypt_error_text("short", plaintext),
+		"short", plaintext, "legacy key length");
+	check_message_is_data_free(cbc_decrypt_error_text(
+		"short", "0123456789abcdef"), "short", plaintext,
+		"legacy decrypt key length", "0123456789abcdef");
+	check_message_is_data_free(cbc_decrypt_error_text(
+		"0123456789abcdef", "not-a-block"), "0123456789abcdef", plaintext,
+		"legacy ciphertext length");
+	std::string bad_padding(16, '\0');
+	check_message_is_data_free(
+		cbc_decrypt_error_text("0123456789abcdef", bad_padding),
+		"0123456789abcdef", plaintext, "legacy bad padding", bad_padding);
+
+	bool threw = false;
+	try {
+		genpassword(7, genpassword_random_fill, 0);
+	} catch(const Error &error) {
+		threw = true;
+		check_message_is_data_free(error.message, secret, plaintext,
+			"genpassword length message");
+	}
+	check(threw, "genpassword length message is raised");
+
+	threw = false;
+	try {
+		hkdf_sha256((const unsigned char *)secret.data(), secret.size(),
+			0, 0, 0, 0, 255 * 32 + 1); // beyond the HKDF block limit
+	} catch(const Error &error) {
+		threw = true;
+		check_message_is_data_free(error.message, secret, plaintext,
+			"hkdf output length message");
+	}
+	check(threw, "hkdf output length message is raised");
+
+	threw = false;
+	try {
+		hkdf_sha256(0, secret.size(), 0, 0, 0, 0, 32);
+	} catch(const Error &error) {
+		threw = true;
+		check_message_is_data_free(error.message, secret, plaintext,
+			"hkdf null buffer message");
+	}
+	check(threw, "hkdf null buffer message is raised");
+}
+
 int main() {
 	test_hkdf_rfc5869();
 	test_roundtrip();
@@ -811,6 +978,7 @@ int main() {
 	test_known_envelopes();
 	test_validation();
 	test_error_messages();
+	test_errors_carry_no_data();
 	test_genpassword();
 	if(failures) {
 		fprintf(stderr, "%d test(s) failed\n", failures);
