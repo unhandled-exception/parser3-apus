@@ -91,7 +91,7 @@ PARSER_VERSION_FORK=1 ./docker/build.sh
 `PARSER_VERSION_FORK`.
 
 `PARSER_VERSION_FORK=1` также добавляет fork-copyright и автора в `-h`.
-Патч применяется только в одноразовой копии (`build/parser3` или
+Патч применяется только в копии (`build/parser3` или
 контейнерная копия); исходники в git не меняются. `PARSER_AUTHOR_SUFFIX=`
 или `PARSER_COPYRIGHT_LINE=` отключают соответствующую строку.
 Порядок выпуска релиза — `docs/agents/release.md`.

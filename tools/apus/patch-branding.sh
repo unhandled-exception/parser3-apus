@@ -1,5 +1,5 @@
 #!/bin/sh
-# Apply Apus branding to a disposable Parser3 tree and normalize timestamps.
+# Apply Apus branding to a Parser3 copy and normalize timestamps.
 #
 # The logic used to live twice: in tools/build-native.sh (temp copy) and in
 # docker/run-in-container.sh (container copy). Both patched the same three

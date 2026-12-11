@@ -16,14 +16,14 @@ copy_parser3() {
 	# first case breaks any re-run, the second a build on a fresh build/ too
 	# (issue #109).
 	# A pipeline would hide a failing tar (no pipefail in POSIX sh), so the
-	# archive is staged on disk first and removed on every path.
-	parser3_tar="$BUILD/parser3.tar"
-	copy_status=0
-	if ( cd "$ROOT/parser3" && tar -cf - . ) > "$parser3_tar"; then
-		tar -xf "$parser3_tar" -C "$BUILD/parser3" || copy_status=$?
+	# archive is staged on disk first and removed after the copy.
+	parser3_copy_tar="$BUILD/parser3.tar"
+	parser3_copy_status=0
+	if ( cd "$ROOT/parser3" && tar -cf - . ) > "$parser3_copy_tar"; then
+		tar -xf "$parser3_copy_tar" -C "$BUILD/parser3" || parser3_copy_status=$?
 	else
-		copy_status=$?
+		parser3_copy_status=$?
 	fi
-	rm -f "$parser3_tar"
-	[ "$copy_status" = 0 ] || die "cannot unpack parser3/ into $BUILD/parser3"
+	rm -f "$parser3_copy_tar"
+	[ "$parser3_copy_status" = 0 ] || die "cannot unpack parser3/ into $BUILD/parser3"
 }
