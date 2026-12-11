@@ -163,6 +163,7 @@ repo-local `merge.directoryRenames=true` и выполняет
 ./apus test sanitize       # unit с ASan+UBSan
 ./apus test lint           # cppcheck + clang-tidy
 ./apus test ref            # Python/Go reference в Docker
+./apus test coverage unit  # локальное покрытие (не CI-гейт)
 ./apus test all            # unit + sh + golden + ref + lint + sanitize
 
 ./docker/build.sh          # сборка + строгая проверка golden-тестов + size gate
@@ -177,6 +178,9 @@ repo-local `merge.directoryRenames=true` и выполняет
   `make -C unit check-sanitize` (ASan+UBSan); `./apus test unit` — то же
   через общий диспетчер. Python/Go reference implementations проверяются
   отдельным CI job `reference`.
+- Coverage-отчёты: `unit/build-coverage/gcov.txt` и `*.gcov`; для адаптера —
+  `build/parser3/src/classes/apus_crypto.C.gcov`. Цифры зависят от компилятора
+  и платформы, сравнивать их между собой нельзя. `--html` требует `gcovr`.
 - `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` дополнительно
   запускает clang-tidy по `apus_crypto.C` после сборки (нужен compile DB);
   в CI это делает job `linux/amd64`.
@@ -193,11 +197,11 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 ## CI
 
-GitHub Actions: `unit-linux` (gcc + clang, без Docker), `linux/amd64` Docker,
-`reference`, `lint` (cppcheck, clang-tidy и ASan/UBSan для Apus-кода) и
-Windows `windows-msvc` / `windows-msys2` для crypto unit-тестов. Полная
-сборка Parser3 под Windows (legacy `.vcproj` и win32-зависимости) — отдельный
-тикет T28.
+GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`,
+`linux/amd64` Docker, `reference`, `lint` (cppcheck, clang-tidy и ASan/UBSan
+для Apus-кода) и Windows `windows-msvc` / `windows-msys2` для crypto
+unit-тестов. Полная сборка Parser3 под Windows (legacy `.vcproj` и
+win32-зависимости) — отдельный тикет T28.
 Локально основной цикл — `linux/arm64` в Docker.
 
 ## Лицензии

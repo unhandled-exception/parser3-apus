@@ -7,10 +7,16 @@ CXX ?= c++
 
 CIFRA_DIR := $(PARSER)/src/lib/cifra
 CRYPTO_DIR := $(PARSER)/src/lib/pa_apus_crypto
+MD5_DIR := $(PARSER)/src/lib/md5
+POLICY_DIR := $(PARSER)/src/classes
 
 # -Werror applies to our C++ sources only; vendored cifra keeps its own C flags.
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra -I$(CIFRA_DIR)
-CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -I$(CIFRA_DIR) -I$(CRYPTO_DIR)
+CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -I$(CIFRA_DIR) -I$(CRYPTO_DIR) -I$(POLICY_DIR)
+SHA2_CFLAGS := $(CFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include -I$(MD5_DIR)
+CONFIG_CXXFLAGS := $(CXXFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include
+# Upstream pa_os.C is not ours to keep -Werror-clean.
+PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-initializers
 
 CIFRA_SRC := $(wildcard $(CIFRA_DIR)/*.c)
 CIFRA_OBJ := $(patsubst $(CIFRA_DIR)/%.c,$(BUILD)/cifra_%.o,$(CIFRA_SRC))
@@ -19,19 +25,32 @@ CORE_OBJ := $(BUILD)/pa_apus_crypto.o
 # Add new binaries here. CORE_TESTS link cifra + pa_apus_crypto; simple C++
 # tests link only their own object; C tests (T39) go to C_TESTS.
 CORE_TESTS := test_apus_crypto test_vectors
-SIMPLE_CXX_TESTS := test_framework
+SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy
+UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
+# The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
+ifneq (,$(filter Darwin Linux,$(UNAME_S)))
+SIMPLE_CXX_TESTS += test_timer
+endif
 CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS)
-C_TESTS :=
+C_TESTS := test_sha2 test_sha2_unrolled
 TESTS := $(CXX_TESTS) $(C_TESTS)
 
-.PHONY: all test check-sanitize clean
+# Test binaries live under $(BUILD)/bin so the source tree stays clean and each
+# variant (build, build-sanitize, build-coverage) keeps its own binaries.
+BIN_DIR := $(BUILD)/bin
+BIN_TESTS := $(addprefix $(BIN_DIR)/,$(TESTS))
 
-all: $(TESTS)
+.PHONY: all test check-sanitize coverage coverage-build clean
 
-test: $(TESTS)
+COVERAGE_DIR ?= build-coverage
+COVERAGE_FLAGS ?= --coverage
+
+all: $(BIN_TESTS)
+
+test: $(BIN_TESTS)
 	@failed=0; for test in $(TESTS); do \
 		echo "... $$test"; \
-		status=0; ./$$test || status=$$?; \
+		status=0; $(BIN_DIR)/$$test || status=$$?; \
 		if [ $$status -eq 77 ]; then \
 			echo "SKIP: $$test"; \
 		elif [ $$status -ne 0 ]; then \
@@ -50,17 +69,53 @@ check-sanitize:
 		CFLAGS="$(CFLAGS) $(SANITIZE_FLAGS)" \
 		CXXFLAGS="$(CXXFLAGS) $(SANITIZE_FLAGS)"
 
+coverage-build:
+	$(MAKE) test BUILD=$(COVERAGE_DIR) \
+		CFLAGS="$(CFLAGS) -O0 -g $(COVERAGE_FLAGS)" \
+		CXXFLAGS="$(CXXFLAGS) -O0 -g $(COVERAGE_FLAGS)"
+
+coverage:
+	../tools/apus/coverage.sh unit
+
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(CORE_TESTS): %: $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o
+$(BIN_DIR):
+	mkdir -p $@
+
+$(addprefix $(BIN_DIR)/,$(CORE_TESTS)): $(BIN_DIR)/%: $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
-$(SIMPLE_CXX_TESTS): %: $(BUILD)/%.o
+$(addprefix $(BIN_DIR)/,$(SIMPLE_CXX_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
-$(C_TESTS): %: $(BUILD)/%.o
+$(addprefix $(BIN_DIR)/,$(C_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
+
+$(BIN_DIR)/test_sha2: $(BUILD)/pa_sha2.o
+$(BIN_DIR)/test_sha2_unrolled: $(BUILD)/pa_sha2_uni.o
+$(BIN_DIR)/test_timer: $(BUILD)/pa_os.o
+
+$(BUILD)/pa_sha2.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
+	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
+
+$(BUILD)/pa_sha2_uni.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
+	$(CC) $(SHA2_CFLAGS) -DSHA2_UNROLL_TRANSFORM -c -o $@ $<
+
+$(BUILD)/test_sha2.o: test_sha2.c $(PARSER)/src/lib/md5/pa_sha2.h | $(BUILD)
+	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
+
+$(BUILD)/test_sha2_unrolled.o: test_sha2.c $(PARSER)/src/lib/md5/pa_sha2.h | $(BUILD)
+	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
+
+$(BUILD)/pa_os.o: $(PARSER)/src/main/pa_os.C | $(BUILD)
+	$(CXX) $(PA_OS_CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/test_timer.o: test_timer.C test.h $(PARSER)/src/include/pa_os.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
+
+$(BUILD)/test_apus_crypto_policy.o: test_apus_crypto_policy.C test.h $(POLICY_DIR)/apus_crypto_policy.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/cifra_%.o: $(CIFRA_DIR)/%.c | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -77,5 +132,6 @@ $(BUILD)/%.o: %.c | $(BUILD)
 $(BUILD)/test_vectors.o: test_vectors.C vectors.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ test_vectors.C
 
+# $(TESTS) clears bare test binaries left by builds before #73.
 clean:
-	rm -rf $(BUILD) build-sanitize $(TESTS)
+	rm -rf $(BUILD) build-sanitize $(COVERAGE_DIR) $(TESTS)

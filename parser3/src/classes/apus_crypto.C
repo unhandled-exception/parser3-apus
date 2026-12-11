@@ -17,6 +17,7 @@
 #include "pa_charsets.h"
 #include "pa_random.h"
 #include "pa_apus_crypto.h"
+#include "apus_crypto_policy.h"
 
 volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_APUS_CRYPTO_H;
 
@@ -26,18 +27,8 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 
 // defines
 
-#define MODE_NAME "mode"
-#define BITS_NAME "bits"
-#define FORMAT_NAME "format"
-#define CHARSET_NAME "charset"
-
 #define DEFAULT_AES_BITS pa_apus_crypto::AES_BITS_256
 #define DEFAULT_PASSWORD_LENGTH 20
-
-// constants
-
-const char* const INVALID_OPTION = "apus/crypto: called with invalid option";
-const char* const ONLY_BASE64_FORMAT = "apus/crypto: only base64 format is supported";
 
 // helpers
 
@@ -104,61 +95,60 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	int dtype = get_dtype(data_value);
 	bool is_text = dtype != pa_apus_crypto::DTYPE_BINARY;
 
-	int bits = DEFAULT_AES_BITS;
-	int algo = pa_apus_crypto::ALGO_GCM;
-	size_t iv_len = pa_apus_crypto::GCM_IV_LEN;
-	bool charset_explicit = false;
+	apus_crypto_policy::Encrypt_options options;
 	Charset *payload_charset = &pa_UTF8_charset;
 
 	if(params.count() > 2)
-	if(HashStringValue *options = params.as_hash(2)) {
-		for(HashStringValue::Iterator i(*options); i; i.next()) {
+	if(HashStringValue *options_hash = params.as_hash(2)) {
+		for(HashStringValue::Iterator i(*options_hash); i; i.next()) {
 			String::Body key = i.key();
+			std::string key_text(key.cstr(), key.length());
 			Value& value = r.process(*i.value());
-			if(key == MODE_NAME) {
+			switch(apus_crypto_policy::classify_option(key_text)) {
+			case apus_crypto_policy::OPTION_MODE: {
 				const String& mode = value.as_string();
-				if(mode == "gcm") {
-					algo = pa_apus_crypto::ALGO_GCM;
-					iv_len = pa_apus_crypto::GCM_IV_LEN;
-				} else if(mode == "cbc") {
-					algo = pa_apus_crypto::ALGO_CBC;
-					iv_len = pa_apus_crypto::CBC_IV_LEN;
-				} else
-					throw Exception(PARSER_RUNTIME, 0,
-						"apus/crypto: mode must be gcm or cbc");
-			} else if(key == BITS_NAME) {
-				bits = value.as_int();
-			} else if(key == FORMAT_NAME) {
-				if(value.as_string() != "base64")
-					throw Exception(PARSER_RUNTIME, 0, ONLY_BASE64_FORMAT);
-			} else if(key == CHARSET_NAME) {
-				charset_explicit = true;
+				std::string mode_text(mode.cstr(), mode.length());
+				if(!apus_crypto_policy::apply_mode(mode_text, options))
+					throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::BAD_MODE);
+				break;
+			}
+			case apus_crypto_policy::OPTION_BITS:
+				options.bits = value.as_int();
+				break;
+			case apus_crypto_policy::OPTION_FORMAT: {
+				const String& format = value.as_string();
+				if(!apus_crypto_policy::is_base64(std::string(format.cstr(), format.length())))
+					throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::ONLY_BASE64);
+				break;
+			}
+			case apus_crypto_policy::OPTION_CHARSET:
+				options.charset_explicit = true;
 				payload_charset = &pa_charsets.get(value.as_string());
-			} else
-				throw Exception(PARSER_RUNTIME, 0, INVALID_OPTION);
+				break;
+			default:
+				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
+			}
 		}
 	}
 
-	if(!is_text && charset_explicit)
-		throw Exception(PARSER_RUNTIME, 0,
-			"apus/crypto: charset is not applicable to binary data");
+	if(!apus_crypto_policy::charset_allowed(is_text, options.charset_explicit))
+		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::CHARSET_WITH_BINARY);
 	if(is_text)
 		plaintext = transcode_bytes(plaintext, r.charsets.source(), *payload_charset);
-	if(dtype == pa_apus_crypto::DTYPE_STRING &&
-			memchr(plaintext.data(), 0, plaintext.size())) // NOLINT(bugprone-not-null-terminated-result)
+	if(apus_crypto_policy::rejects_nul(dtype, plaintext))
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus/crypto: string contains \\x00; save to a binary file first");
 
 	unsigned char iv[pa_apus_crypto::MAX_IV_LEN];
-	random_secure(iv, iv_len);
+	random_secure(iv, options.iv_len);
 
 	pa_apus_crypto::Input input;
-	input.algo = algo;
-	input.bits = bits;
+	input.algo = options.algo;
+	input.bits = options.bits;
 	input.dtype = dtype;
 	input.charset = is_text ? payload_charset->NAME().cstr() : "";
 	input.iv = iv;
-	input.iv_len = iv_len;
+	input.iv_len = options.iv_len;
 
 	std::string key = secret_utf8(secret, r);
 	try {
@@ -181,7 +171,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 }
 
 static void _aes_genkey(Request& r, MethodParams& params) {
-	static const char message[] = "apus/crypto: bits must be 128, 192 or 256";
+	const char *const message = apus_crypto_policy::BAD_BITS;
 	int bits = DEFAULT_AES_BITS;
 
 	if(params.count() > 0) {
@@ -190,7 +180,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 			if(!(value >= pa_apus_crypto::AES_BITS_128
 					&& value <= pa_apus_crypto::AES_BITS_256)
 					|| value != (int)value
-					|| !pa_apus_crypto::is_aes_bits((int)value))
+					|| !apus_crypto_policy::valid_bits((int)value))
 				throw Exception(PARSER_RUNTIME, 0, message);
 			bits = (int)value;
 		} else {
@@ -205,7 +195,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 		}
 	}
 
-	if(!pa_apus_crypto::is_aes_bits(bits))
+	if(!apus_crypto_policy::valid_bits(bits))
 		throw Exception(PARSER_RUNTIME, 0, message);
 
 	size_t key_len = bits / pa_apus_crypto::BITS_PER_BYTE;
@@ -217,7 +207,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 }
 
 static void _genpassword(Request& r, MethodParams& params) {
-	static const char message[] = "apus/crypto: length must be 8..256";
+	const char *const message = apus_crypto_policy::BAD_LENGTH;
 	int length = DEFAULT_PASSWORD_LENGTH;
 
 	if(params.count() > 0) {
@@ -226,7 +216,7 @@ static void _genpassword(Request& r, MethodParams& params) {
 			if(!(value >= pa_apus_crypto::GENPASSWORD_MIN_LENGTH
 					&& value <= pa_apus_crypto::GENPASSWORD_MAX_LENGTH)
 					|| value != (int)value
-					|| !pa_apus_crypto::is_password_length((int)value))
+					|| !apus_crypto_policy::valid_length((int)value))
 				throw Exception(PARSER_RUNTIME, 0, message);
 			length = (int)value;
 		} else {
@@ -241,7 +231,7 @@ static void _genpassword(Request& r, MethodParams& params) {
 		}
 	}
 
-	if(!pa_apus_crypto::is_password_length(length))
+	if(!apus_crypto_policy::valid_length(length))
 		throw Exception(PARSER_RUNTIME, 0, message);
 
 	try {
@@ -263,11 +253,17 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	if(HashStringValue *options = params.as_hash(2)) {
 		for(HashStringValue::Iterator i(*options); i; i.next()) {
 			String::Body key = i.key();
-			if(key == FORMAT_NAME) {
-				if(r.process(*i.value()).as_string() != "base64")
-					throw Exception(PARSER_RUNTIME, 0, ONLY_BASE64_FORMAT);
-			} else
-				throw Exception(PARSER_RUNTIME, 0, INVALID_OPTION);
+			std::string key_text(key.cstr(), key.length());
+			switch(apus_crypto_policy::classify_option(key_text)) {
+			case apus_crypto_policy::OPTION_FORMAT: {
+				const String& format = r.process(*i.value()).as_string();
+				if(!apus_crypto_policy::is_base64(std::string(format.cstr(), format.length())))
+					throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::ONLY_BASE64);
+				break;
+			}
+			default:
+				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
+			}
 		}
 	}
 
@@ -309,7 +305,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	}
 
 	if(opened.dtype == pa_apus_crypto::DTYPE_STRING) {
-		if(memchr(plaintext.data(), 0, plaintext.size())) // NOLINT(bugprone-not-null-terminated-result)
+		if(apus_crypto_policy::rejects_nul(opened.dtype, plaintext))
 			throw Exception(PARSER_RUNTIME, 0,
 				"apus/crypto: decoded string contains \\x00");
 		r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),

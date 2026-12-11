@@ -4,10 +4,12 @@ __pycache__/
 ref/go/p3c-ref
 ref/go/bin/
 parser3/tests/outputs/*.processed
-unit/build/
-unit/build-sanitize/
-unit/test_*
-!unit/test_*.C
+unit/build*/
+*.gcda
+*.gcno
+*.gcov
+*.profraw
+*.profdata
 
 # Scratch files written by parser3/tests runs (upstream tests, not fixtures)
 /parser3/tests/155.cfg

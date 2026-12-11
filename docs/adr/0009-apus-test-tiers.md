@@ -22,8 +22,9 @@
 - Уровни тестов:
   - **core unit** — C/C++-тесты чистых библиотек (`pa_apus_crypto`, `cifra`,
     будущие core-модули) в корневом `unit/`, без полной сборки Parser;
-  - **adapter policy unit** — чистая логика адаптера, вынесенная из
-    Parser-зависимого кода (T41);
+  - **Adapter policy unit** (T41): чистая логика адаптера в
+    `apus_crypto_policy.h` — ключи опций, `mode`/`format`, `bits`/`length`,
+    charset+binary, NUL; юнит в `unit/`.
   - **harness sh** — POSIX-sh-тесты скриптов сборки и утилит в `unit/sh/` (T40);
   - **golden** — публичное поведение Parser через `parser3/tests` и
     `bin/parser3`; остаётся основным уровнем для классов;
@@ -47,7 +48,11 @@
   временный лог и печатается только при падении.
 - CI: быстрый `unit-linux` (gcc + clang, без Docker), существующие
   Windows-джобы, `lint` с ASan/UBSan, docker-джоб для сборки и golden.
-- Coverage не является CI-гейтом; опциональный локальный инструмент — T43.
+- Coverage не является CI-гейтом: `make -C unit coverage` или
+  `./apus test coverage [unit|adapter|all] [--html]`; отчёты `gcov`/`llvm-cov`
+  лежат в `unit/build-coverage/`, адаптера — в `build/parser3/src/classes/`.
+  `adapter` пересобирает Parser с `--coverage` и заменяет `bin/parser3`; цифры
+  зависят от компилятора и платформы.
 
 ## Рассмотренные варианты
 

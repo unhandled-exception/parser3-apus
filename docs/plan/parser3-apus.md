@@ -104,7 +104,7 @@
 - Секции: `// includes`, `// defines`, `// class`, `// global variable`, `// methods`, `// constructor`.
 - Регистрация: `DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);`, `ADD_CLASS_VAR(apus_crypto)` в `classes.C`, `add_native_method(...)`.
 - Ошибки — `throw Exception(...)` в адаптере; ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`. Память — GC Parser3, следовать существующим паттернам.
-- Разбор аргументов метода (`MethodParams`) — по месту у вызова, как в соседних `src/classes/*.C`; в отдельный хелпер выносятся только доменные конверсии (`get_data`, `get_dtype`) и общие шаги.
+- Разбор аргументов метода (`MethodParams`) — по месту у вызова, как в соседних `src/classes/*.C`; в отдельный хелпер выносятся только доменные конверсии (`get_data`, `get_dtype`) и общие шаги. Чистые правила адаптера (ключи опций, `mode`/`format`, `bits`/`length`, charset+binary, NUL) — в `apus_crypto_policy.h` с юнитами; Parser-коэрции и `Request` остаются в адаптере.
 - Константы протокола и общих лимитов (размеры ключей, IV, тегов, границы длин) — `enum` в `pa_apus_crypto.h`; дефолты адаптера — локальные `#define`. Магические числа в новом коде не оставляем.
 - Публичный класс — `apus/<class>`. Все комментарии ошибок, которые класс выдаёт (включая переведённые ошибки ядра), начинаются с `apus/<class>: `; сырые `Error.message` ядра префикса не содержат — его добавляет адаптер.
 - Тип и source исключения не меняем. Ошибки Parser3 (`number.format`, `unknown charset`, `base64.format`) сохраняют тип и текст; `base64.format` остаётся `base64.format` с позицией и дополняется контекстом (`ALTER_EXCEPTION_COMMENT`), а не переписывается.
@@ -201,7 +201,7 @@
 
 - Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` по умолчанию использует `--platform linux/arm64`, переопределяется через `PLATFORM`.
 - Основной цикл: сначала всё проверяем локально на `linux/arm64`; GitHub — только после локальной зелёной сборки.
-- GitHub Actions: `unit-linux` (gcc + clang, без Docker), `linux/amd64` (нативный runner) и Windows (`windows-msvc`/`windows-msys2`, T11). QEMU/arm64 в CI не используем.
+- GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`, `linux/amd64` (нативный runner) и Windows (`windows-msvc`/`windows-msys2`, T11). QEMU/arm64 в CI не используем.
 - GitHub Actions workflow — `.github/workflows/ci.yml`; в `upstream-proposal` не включается.
 - Reference implementations (T21): отдельный `docker/ref.Dockerfile` + `docker/run-ref.sh`, Parser-образ не меняется; CI job собирает и гоняет Python/Go/interop на linux/amd64.
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.
@@ -215,7 +215,7 @@
   - **Harness sh** (T40): `unit/sh/`, POSIX sh.
   - **Golden** в `parser3/tests`: публичный `^apus/crypto`, known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, кодировки, `aes-genkey`.
   - **Reference**: Python/Go в отдельном CI job.
-- Coverage — не CI-гейт; опциональный локальный инструмент в T43.
+- Coverage — не CI-гейт; `make -C unit coverage` или `./apus test coverage [unit|adapter|all]`, отчёты в `unit/build-coverage/` (и `build/parser3/src/classes` для адаптера); цифры зависят от компилятора/платформы.
 - Решение по уровням и `apus test` — ADR `0009-apus-test-tiers.md`.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`dtype`/`charsetlen`/`charset`/`ivlen`/`taglen`, binary+charset, гигантские длины, мусорный base64, лишние байты.
 - Контроль размера: дельта к baseline ≤100 KB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt` или `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
@@ -267,8 +267,13 @@
 | T36 | `feature/<iid>-apus-build` | `apus build`: вендоринг библиотек в `lib_src/`, сборка в `lib/` и `build/parser3`, установка в `bin/`, переключение Docker/CI, ADR 0006 |
 | T37 | `feature/<iid>-apus-namespace` | публичное имя `apus-crypto` → `apus/crypto` (namespace `apus/`), без алиаса; docs, golden, ADR 0007 |
 | T42 | `feature/<iid>-apus-error-texts` | единый префикс ошибок `apus/<class>` для класса и ядра, политика в ADR 0008, golden arity |
+| T38 | `feature/<iid>-test-infra` | `unit/test.h`, POSIX-конфиг, `./apus test`, CI `unit-linux`, ADR 0009 |
+| T39 | `feature/<iid>-sha2-timer` | SHA-2 юнит (оба transform) и macOS-таймер, SKIP вне Darwin |
+| T40 | `feature/<iid>-harness-sh` | `unit/sh` тесты `apus`/`build`/`patch-branding`/`check-tests`, CI `harness-sh` |
+| T41 | `feature/<iid>-crypto-policy` | `apus_crypto_policy.h`, адаптер на policy, юнит |
+| T43 | `feature/<iid>-coverage` | `make -C unit coverage`, `apus test coverage`, gcov/llvm-cov |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43; затем T44 → T19.
 
 ## Релизы
 
