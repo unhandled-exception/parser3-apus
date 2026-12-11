@@ -13,7 +13,6 @@ apus_version() {
 	base=$(apus_upstream_version)
 	[ -n "$base" ] || { echo "apus: cannot read the Parser version from parser3/configure.ac" >&2; exit 1; }
 	suffix=$(apus_version_suffix) || exit 1
-	apus_check_suffix "$suffix" || exit 1
 	printf '%s%s' "$base" "$suffix"
 }
 

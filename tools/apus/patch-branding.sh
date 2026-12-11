@@ -25,6 +25,11 @@ set -eu
 tree=$1
 [ -f "$tree/configure.ac" ] || { echo "patch-branding: $tree is not a Parser3 tree" >&2; exit 2; }
 
+# Shared with `apus` and `apus build`: suffix validation lives in one place.
+script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+ROOT=$(CDPATH= cd -- "$script_dir/../.." && pwd)
+. "$script_dir/version.sh"
+
 cd "$tree"
 
 version_suffix=${PARSER_VERSION_SUFFIX-}
@@ -50,9 +55,9 @@ append_after() {
 }
 
 if [ -n "$version_suffix" ]; then
-	case "$version_suffix" in
-		*[!A-Za-z0-9._-]*) echo "invalid PARSER_VERSION_SUFFIX (allowed: A-Za-z0-9._-)" >&2; exit 1 ;;
-	esac
+	apus_check_suffix "$version_suffix" || exit 1
+	# AC_INIT is read from the target tree, which may already be branded — this
+	# is why apus_upstream_version() is not used here.
 	raw_version=$(sed -n 's/^AC_INIT(parser,[[:space:]]*\([^)]*\)).*/\1/p' configure.ac | head -n 1)
 	[ -n "$raw_version" ] || { echo "cannot determine Parser version from configure.ac" >&2; exit 1; }
 	case "$raw_version" in

@@ -3,7 +3,7 @@
 # /src is the read-only working tree, /work is a build volume.
 set -eu
 
-rm -rf /work/parser3 /work/docker /work/bin /work/home
+rm -rf /work/parser3 /work/docker /work/bin /work/build /work/home
 # Bundled libraries stay in /work/lib across runs; parser3/, build/, bin/ and
 # home/ are rebuilt every run. gnome/, gmime/ and src/ are leftovers from the
 # buildall layout and are removed once.

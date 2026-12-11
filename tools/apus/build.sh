@@ -67,6 +67,7 @@ Not supported (deliberate deviation from buildall):
 
 Apus options:
   -j, --jobs N                  parallel build jobs for bundled libraries
+                                (also -jN and --jobs=N)
   --prefix DIR, --prefix=DIR    install prefix (default: repository root; must
                                 be absolute)
   --clean                       remove build/ and lib/, do not build
@@ -77,9 +78,10 @@ Apus options:
 
 Any other option is passed to parser3/configure (for example
 --disable-safe-mode). Options that apus build owns (--sysconfdir,
---datadir, --datarootdir, --libdir, --with-gc, --with-pcre, --with-xml,
---with-mailreceive=, --with-amqp=, --with-redis=, --disable-shared,
---enable-shared, --with-pic, --with-included-ltdl) are rejected.
+--datadir, --datarootdir, --libdir, --bindir, --sbindir, --libexecdir,
+--exec-prefix, --with-gc, --with-pcre, --with-xml, --with-mailreceive=,
+--with-amqp=, --with-redis=, --disable-shared, --enable-shared, --with-pic,
+--with-included-ltdl) are rejected.
 
 Environment:
   APUS_BUILD_OPTIONS   prepended to the command line when set, so later
@@ -138,10 +140,10 @@ while [ $# -gt 0 ]; do
 			PREFIX=${arg#--prefix=}
 			[ -n "$PREFIX" ] || die "--prefix needs a value"
 			;;
-		--sysconfdir|--datadir|--datarootdir|--libdir|--with-gc|--with-pcre|--with-xml|--disable-shared|--enable-shared|--with-pic|--with-included-ltdl)
+		--sysconfdir|--datadir|--datarootdir|--libdir|--bindir|--sbindir|--libexecdir|--exec-prefix|--with-gc|--with-pcre|--with-xml|--disable-shared|--enable-shared|--with-pic|--with-included-ltdl)
 			die "$arg is managed by apus build and cannot be passed through"
 			;;
-		--sysconfdir=*|--datadir=*|--datarootdir=*|--libdir=*|--with-gc=*|--with-pcre=*|--with-xml=*|--with-mailreceive=*|--with-amqp=*|--with-redis=*)
+		--sysconfdir=*|--datadir=*|--datarootdir=*|--libdir=*|--bindir=*|--sbindir=*|--libexecdir=*|--exec-prefix=*|--with-gc=*|--with-pcre=*|--with-xml=*|--with-mailreceive=*|--with-amqp=*|--with-redis=*)
 			die "$arg is managed by apus build and cannot be passed through"
 			;;
 		-j|--jobs)
@@ -463,7 +465,6 @@ copy_parser3() {
 
 branding_env() {
 	suffix=$(apus_version_suffix) || die "cannot determine the Apus version suffix"
-	apus_check_suffix "$suffix" || die "invalid version suffix"
 	PARSER_VERSION_SUFFIX=$suffix
 	if [ "${PARSER_VERSION_FORK-1}" = 1 ]; then
 		PARSER_AUTHOR_SUFFIX=${PARSER_AUTHOR_SUFFIX-", Oleg Volchkov <oleg@volchkov.net>"}

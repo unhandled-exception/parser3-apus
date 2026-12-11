@@ -13,19 +13,22 @@ apus_upstream_version() {
 # otherwise PARSER_VERSION_FORK=1 (the default) appends -apus-$(cat VERSION).
 apus_version_suffix() {
 	if [ -n "${PARSER_VERSION_SUFFIX+set}" ]; then
+		apus_check_suffix "$PARSER_VERSION_SUFFIX" || return 1
 		printf '%s' "$PARSER_VERSION_SUFFIX"
 		return 0
 	fi
 	[ "${PARSER_VERSION_FORK-1}" = 1 ] || return 0
 	fork=$(tr -d '\r\n' < "$ROOT/VERSION")
 	[ -n "$fork" ] || { echo "VERSION is empty" >&2; return 1; }
-	printf '%s' "-apus-$fork"
+	suffix="-apus-$fork"
+	apus_check_suffix "$suffix" VERSION || return 1
+	printf '%s' "$suffix"
 }
 
 # The suffix ends up inside configure/acsite strings and the -h output, so it
-# must stay a plain token.
+# must stay a plain token. `name` names the offending variable in the message.
 apus_check_suffix() {
 	case "$1" in
-		*[!A-Za-z0-9._-]*) echo "invalid PARSER_VERSION_SUFFIX (allowed: A-Za-z0-9._-)" >&2; return 1 ;;
+		*[!A-Za-z0-9._-]*) echo "invalid ${2:-PARSER_VERSION_SUFFIX} (allowed: A-Za-z0-9._-)" >&2; return 1 ;;
 	esac
 }

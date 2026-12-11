@@ -14,8 +14,11 @@ WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
 APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
 # The baseline records the upstream version: no fork suffix, no fork branding.
+# PARSER_VERSION_FORK=0 cancels the default; an explicit empty suffix also
+# neutralises an ambient PARSER_VERSION_SUFFIX from the caller's environment.
 PARSER_VERSION_FORK=0
-export PARSER_VERSION_FORK
+PARSER_VERSION_SUFFIX=
+export PARSER_VERSION_FORK PARSER_VERSION_SUFFIX
 BASELINE_FILE=${BASELINE_FILE:-$ROOT/docker/baseline.txt}
 
 TMP=$(mktemp -d)

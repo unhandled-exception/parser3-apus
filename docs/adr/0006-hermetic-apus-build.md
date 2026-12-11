@@ -29,6 +29,14 @@ bison с относительным путём. Значит для чистой
 - `./apus build` заменяет `buildall` в процессе сборки Apus: корневой
   диспетчер `apus` и команда `tools/apus/build.sh`. `parser3/buildall`
   остаётся нетронутым эталоном для сверки.
+- Префикс установки — ключ `apus build`, а не опция `configure`: принимаются
+  `--prefix DIR` и `--prefix=DIR`, путь обязан быть абсолютным, без `/` в
+  корне и без `.`/`..`. Опции путей и библиотек, которые задаёт сама сборка
+  (`--prefix`, `--exec-prefix`, `--bindir`, `--sbindir`, `--libexecdir`,
+  `--sysconfdir`, `--datadir`, `--datarootdir`, `--libdir`, `--with-gc`,
+  `--with-pcre`, `--with-xml`, `--with-mailreceive=`, `--with-amqp=`,
+  `--with-redis=`, `--disable-shared`, `--with-pic`, `--with-included-ltdl`),
+  отклоняются с ошибкой «управляется apus build».
 - Источники библиотек вендорятся в `lib_src/` и проверяются по
   `lib_src/SHA256SUMS`; сеть при сборке не нужна. Суммы сверены с архивами
   поставщиков (см. `lib_src/README.md`).

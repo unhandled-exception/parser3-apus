@@ -17,8 +17,10 @@ shift
 if command -v otool >/dev/null 2>&1; then
 	links=$(otool -L "$bin")
 elif command -v ldd >/dev/null 2>&1; then
-	# ldd exits non-zero for a non-dynamic binary; that is fine here.
-	links=$(ldd "$bin" 2>/dev/null || true)
+	if ! links=$(ldd "$bin" 2>/dev/null); then
+		echo "check-links: ldd failed for $bin, skipping link check" >&2
+		exit 0
+	fi
 else
 	echo "check-links: neither otool nor ldd is available, skipping" >&2
 	exit 0
