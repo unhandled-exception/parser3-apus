@@ -73,7 +73,7 @@ BASE_IMAGE=<registry>/library/debian:bookworm-slim ./docker/build.sh
 
 ## Версия
 
-`VERSION` в корне содержит fork-версию (`0.1.0`), база
+`VERSION` в корне содержит fork-версию (`0.2.0-dev`), база
 берётся из `parser3/configure.ac`. Версия собирается только из файлов, без
 `git describe`, поэтому архив без `.git` даёт ту же строку.
 
