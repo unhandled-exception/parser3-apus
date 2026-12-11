@@ -58,5 +58,26 @@ int main() {
 	CHECK_STREQ(BAD_LENGTH, "apus/crypto: length must be 8..256");
 	CHECK_STREQ(CHARSET_WITH_BINARY, "apus/crypto: charset is not applicable to binary data");
 
+	int value = 0;
+	CHECK(parse_int("128", value));
+	CHECK_EQ(value, 128);
+	CHECK(parse_int("-1", value));
+	CHECK_EQ(value, -1);
+	CHECK(parse_int("0", value));
+	CHECK_EQ(value, 0);
+	CHECK(parse_int("000128", value));
+	CHECK_EQ(value, 128);
+	CHECK(parse_int("1000000", value));
+	CHECK_EQ(value, 1000000);
+	CHECK(!parse_int("", value));
+	CHECK(!parse_int("-", value));
+	CHECK(!parse_int("+128", value));
+	CHECK(!parse_int(" 128", value));
+	CHECK(!parse_int("128 ", value));
+	CHECK(!parse_int("128.5", value));
+	CHECK(!parse_int("12a", value));
+	CHECK(!parse_int("1000001", value));
+	CHECK(!parse_int("2147483648", value));
+
 	TEST_DONE("apus/crypto policy");
 }

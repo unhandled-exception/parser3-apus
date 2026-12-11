@@ -96,27 +96,30 @@ AES — симметричный блочный шифр: он шифрует д
   постоянное время.
 - `aes-decrypt` берёт режим, длину ключа, IV, tag и charset из конверта; `$.mode` у него нет.
 
-Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`number.format`, `unknown charset`, `base64.format`) сохраняют тип и базовый текст; `base64.format` дополняется контекстом (`in apus/crypto envelope`).
+Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`unknown charset`, `base64.format`) сохраняют тип и базовый текст; `base64.format` дополняется контекстом (`in apus/crypto envelope`), `unknown charset` отдаётся без имени charset в `Source`. Числовые опции с нечисловым значением отвергаются статическим сообщением класса — `number.format` для `$.bits` и длин больше не используется.
 
 | Ситуация | Сообщение |
 |---|---|
 | неизвестный `$.mode` | `apus/crypto: mode must be gcm or cbc` |
 | `$.format` не `base64` | `apus/crypto: only base64 format is supported` |
-| неверный `$.bits` у encrypt | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` |
-| нечисловой `$.bits` | `number.format` / `invalid number` |
-| неверный `aes-genkey(bits)` | `apus/crypto: bits must be 128, 192 or 256` |
-| неверная длина `genpassword` | `apus/crypto: length must be 8..256` |
-| нечисловая длина `genpassword` | `number.format` / `invalid number` |
+| числовой `$.bits` не 128/192/256 | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` |
+| нечисловой `$.bits` | `apus/crypto: bits must be 128, 192 or 256` |
+| неверный или нечисловой `aes-genkey(bits)` | `apus/crypto: bits must be 128, 192 or 256` |
+| неверная или нечисловая длина `genpassword` | `apus/crypto: length must be 8..256` |
 | `data` не строка/файл | `apus/crypto: data must be string or file` |
 | NUL в String | `apus/crypto: string contains \x00...` / `apus/crypto: decoded string contains \x00` |
 | пустой `secret` | `apus/crypto: secret must not be empty` |
-| неизвестный `$.charset` | `unknown charset` |
+| неизвестный `$.charset` | `unknown charset` (без имени charset в `Source`) |
 | неизвестная опция | `apus/crypto: called with invalid option` |
 | `$.charset` + binary | `apus/crypto: charset is not applicable to binary data` |
 | битый base64 | `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope` |
 | пустой конверт | `apus/crypto: P3C envelope is empty` |
 | структурно битый конверт | `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes` |
 | неверный secret/tamper | `apus/crypto: P3C authentication failed: wrong secret or tampered envelope` |
+
+### Данные в сообщениях об ошибках
+
+Сообщения `apus/crypto` и `apus/legacy` не содержат `secret`, открытый текст и шифротекст/конверт: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов (`$.bits`, `$.charset`, длина `genpassword`/`aes-genkey`) тоже не попадают в текст: нечисловые отвергаются статическим сообщением, а `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Инвариант закреплён golden `apus-008-crypto-error-privacy` и юнитом `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
 
 `aes-genkey` возвращает clean-секрет из `bits/8` случайных байт в base64url
 без padding: 128 бит — 22 символа, 192 — 32, 256 — 43. Параметр по умолчанию —

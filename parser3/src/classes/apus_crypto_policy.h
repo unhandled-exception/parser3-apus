@@ -85,6 +85,38 @@ inline bool valid_length(int length) {
 	return pa_apus_crypto::is_password_length(length);
 }
 
+/// Upper bound for option values: bits and password lengths are far below it,
+/// and it keeps decimal parsing away from int overflow.
+const int MAX_OPTION_VALUE = 1000000;
+
+/// Strict decimal parse for option values: optional '-', digits only, no
+/// whitespace or '+', value capped at MAX_OPTION_VALUE. On failure returns
+/// false and leaves value intact; the caller reports a static message, so the
+/// rejected text never reaches an exception source.
+inline bool parse_int(const std::string &text, int &value) {
+	if(text.empty())
+		return false;
+	size_t i = 0;
+	bool negative = false;
+	if(text[0] == '-') {
+		negative = true;
+		i = 1;
+		if(i == text.size())
+			return false;
+	}
+	int result = 0;
+	for(; i < text.size(); i++) {
+		char c = text[i];
+		if(c < '0' || c > '9')
+			return false;
+		result = result * 10 + (c - '0');
+		if(result > MAX_OPTION_VALUE)
+			return false;
+	}
+	value = negative ? -result : result;
+	return true;
+}
+
 inline bool charset_allowed(bool is_text, bool charset_explicit) {
 	return is_text || !charset_explicit;
 }
