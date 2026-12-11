@@ -14,6 +14,7 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+. "$ROOT/tools/apus/version.sh"
 LIB_SRC="$ROOT/lib_src"
 LIB="$ROOT/lib"
 BUILD="$ROOT/build"
@@ -167,10 +168,15 @@ done
 	*[!0-9]*|'') die "--jobs needs a positive integer" ;;
 esac
 
-# Strip a trailing slash so staging paths stay canonical; require absolute.
+# Strip a trailing slash so staging paths stay canonical; require absolute and
+# reject anything that could escape DESTDIR or the prefix itself.
 while [ "$PREFIX" != / ] && [ "${PREFIX%/}" != "$PREFIX" ]; do
 	PREFIX=${PREFIX%/}
 done
+[ "$PREFIX" != / ] || die "--prefix must not be the filesystem root"
+case "/$PREFIX/" in
+	*"/../"*|*"/./"*) die "--prefix must not contain . or .. components" ;;
+esac
 case "$PREFIX" in
 	/*) ;;
 	*) die "--prefix must be an absolute path" ;;
@@ -181,6 +187,10 @@ if [ -z "$jobs" ]; then
 fi
 [ "$jobs" -ge 1 ] || die "--jobs needs a positive integer"
 
+# Canonical flag order. It is the contract for `build:` lines in
+# docker/baseline*.txt and for `apus build --print-config`. Keep in sync with
+# the configure mapping and the link patterns in build_parser() when a bundled
+# library is added or removed.
 canonical_flags() {
 	flags=
 	[ -n "$build_strip" ] && flags="$flags --strip"
@@ -445,19 +455,16 @@ copy_parser3() {
 	# make rebuilds only what actually changed. --clean removes stale files.
 	# A pipeline would hide a failing tar (no pipefail in POSIX sh), so the
 	# archive is staged on disk first.
-	archive="$BUILD/parser3.tar"
-	( cd "$ROOT/parser3" && tar -cf - . ) > "$archive" || die "cannot archive parser3/"
-	tar -xf "$archive" -C "$BUILD/parser3" || die "cannot unpack parser3/"
-	rm -f "$archive"
+	parser3_tar="$BUILD/parser3.tar"
+	( cd "$ROOT/parser3" && tar -cf - . ) > "$parser3_tar" || die "cannot archive parser3/"
+	tar -xf "$parser3_tar" -C "$BUILD/parser3" || die "cannot unpack parser3/"
+	rm -f "$parser3_tar"
 }
 
 branding_env() {
-	if [ "${PARSER_VERSION_FORK-1}" = 1 ] && [ -z "${PARSER_VERSION_SUFFIX+set}" ]; then
-		fork_version=$(cat "$ROOT/VERSION")
-		[ -n "$fork_version" ] || die "VERSION is empty"
-		PARSER_VERSION_SUFFIX="-apus-$fork_version"
-	fi
-	PARSER_VERSION_SUFFIX=${PARSER_VERSION_SUFFIX-}
+	suffix=$(apus_version_suffix) || die "cannot determine the Apus version suffix"
+	apus_check_suffix "$suffix" || die "invalid version suffix"
+	PARSER_VERSION_SUFFIX=$suffix
 	if [ "${PARSER_VERSION_FORK-1}" = 1 ]; then
 		PARSER_AUTHOR_SUFFIX=${PARSER_AUTHOR_SUFFIX-", Oleg Volchkov <oleg@volchkov.net>"}
 		PARSER_COPYRIGHT_LINE=${PARSER_COPYRIGHT_LINE-"Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)"}
@@ -513,7 +520,8 @@ build_parser() (
 	done
 	set +f
 
-	printf '%s\n' "branding:${PARSER_VERSION_SUFFIX}|${PARSER_AUTHOR_SUFFIX}|${PARSER_COPYRIGHT_LINE}" "$@" \
+	printf '%s\n' "flags: $(canonical_flags)" \
+		"branding:${PARSER_VERSION_SUFFIX}|${PARSER_AUTHOR_SUFFIX}|${PARSER_COPYRIGHT_LINE}" "$@" \
 		> "$BUILD/config-flags.new"
 	cd "$BUILD/parser3"
 	if [ -f "$BUILD/config-flags" ] && [ -f Makefile ] && cmp -s "$BUILD/config-flags" "$BUILD/config-flags.new"; then
@@ -593,6 +601,7 @@ build_parser
 
 mkdir -p "$BUILD"
 {
+	echo "version: $(apus_upstream_version)$(apus_version_suffix)"
 	echo "build: $(canonical_flags)"
 	echo "prefix: $PREFIX"
 	echo "uname: $(uname -a)"

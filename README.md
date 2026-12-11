@@ -112,9 +112,9 @@ Production profile (как на проде):
 Для AMQP нужен `cmake`; для ручного запуска скопируйте `bin/auto.p.dist` в
 `bin/auto.p` или передайте свой `-f config`.
 
-После установки `apus build` проверяет через `otool -L`/`ldd`, что
-bundled-библиотеки слинкованы статически, и падает, если бинарник подтянул
-системную копию (`tools/apus/check-links.sh`).
+После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в
+системе), что bundled-библиотеки слинкованы статически, и падает, если бинарник
+подтянул системную копию (`tools/apus/check-links.sh`).
 
 Docker-стенд (тот же `apus build`, linux/arm64):
 

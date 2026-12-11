@@ -28,7 +28,8 @@ find /work/parser3/tests/outputs -type f -name '*.processed' -delete 2>/dev/null
 cd /work
 export HOME=/work/home
 
-echo "--- apus build: $(./apus build --print-config | sed 's/^build:[[:space:]]*//') ---"
+profile=$(./apus build --print-config) || { echo "cannot query apus build --print-config" >&2; exit 1; }
+echo "--- apus build: ${profile#build: } ---"
 ./apus build
 
 BIN=/work/bin/parser3

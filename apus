@@ -7,20 +7,13 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
-VERSION_FILE="$ROOT/VERSION"
-CONFIGURE_AC="$ROOT/parser3/configure.ac"
+. "$ROOT/tools/apus/version.sh"
 
 apus_version() {
-	base=$(sed -n 's/^AC_INIT(parser,[[:space:]]*\([^)]*\)).*/\1/p' "$CONFIGURE_AC" | head -n 1)
+	base=$(apus_upstream_version)
 	[ -n "$base" ] || { echo "apus: cannot read the Parser version from parser3/configure.ac" >&2; exit 1; }
-	if [ "${PARSER_VERSION_FORK-1}" = 1 ]; then
-		fork=$(tr -d '\r\n' < "$VERSION_FILE")
-		[ -n "$fork" ] || { echo "apus: VERSION is empty" >&2; exit 1; }
-		# An explicit suffix (even empty) overrides the fork default.
-		suffix=${PARSER_VERSION_SUFFIX-"-apus-$fork"}
-	else
-		suffix=${PARSER_VERSION_SUFFIX-}
-	fi
+	suffix=$(apus_version_suffix) || exit 1
+	apus_check_suffix "$suffix" || exit 1
 	printf '%s%s' "$base" "$suffix"
 }
 
@@ -47,7 +40,8 @@ case "$cmd" in
 		exec sh "$ROOT/tools/apus/build.sh" "$@"
 		;;
 	version|-v|--version)
-		echo "apus $(apus_version)"
+		version=$(apus_version) || exit 1
+		echo "apus $version"
 		;;
 	help|-h|--help)
 		usage

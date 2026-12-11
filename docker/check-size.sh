@@ -39,7 +39,11 @@ fi
 # A baseline built with different build options is not comparable. The
 # canonical flag list comes from `apus build`, so flag order does not matter.
 reference_build=$(awk 'sub(/^build:[ \t]*/, "") { print; exit }' "$baseline")
-current_build=$("$HERE/../apus" build --print-config | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
+if ! config=$("$HERE/../apus" build --print-config); then
+	echo "size: cannot query apus build --print-config" >&2
+	exit 1
+fi
+current_build=$(printf '%s\n' "$config" | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
 if [ -z "$current_build" ]; then
 	echo "size: debug build, skipping size gate"
 	exit 0

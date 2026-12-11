@@ -55,7 +55,11 @@ cat "$OUT"
 # Collect metrics before touching BASELINE_FILE: a grep miss must not leave a
 # half-written committed-file-shaped baseline.
 metrics=$(grep -E '^(parser3_bytes|size_text|size_data|size_bss|tests:)' "$OUT")
-build_flags=$(cd "$TMP" && ./apus build --print-config | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
+if ! config=$(cd "$TMP" && ./apus build --print-config); then
+	echo "baseline: cannot query apus build --print-config" >&2
+	exit 1
+fi
+build_flags=$(printf '%s\n' "$config" | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
 
 {
 	echo "ref: $REF"
