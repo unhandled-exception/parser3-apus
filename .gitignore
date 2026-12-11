@@ -11,3 +11,7 @@ unit/test_vectors
 
 # Local macOS test binary
 /bin/
+
+# apus build outputs
+/build/
+/lib/
