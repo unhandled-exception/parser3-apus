@@ -31,10 +31,13 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 #define FORMAT_NAME "format"
 #define CHARSET_NAME "charset"
 
-#define INVALID_OPTION "apus/crypto: called with invalid option"
-
 #define DEFAULT_AES_BITS pa_apus_crypto::AES_BITS_256
 #define DEFAULT_PASSWORD_LENGTH 20
+
+// constants
+
+static const char INVALID_OPTION[] = "apus/crypto: called with invalid option";
+static const char ONLY_BASE64_FORMAT[] = "apus/crypto: only base64 format is supported";
 
 // helpers
 
@@ -127,8 +130,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 				bits = value.as_int();
 			} else if(key == FORMAT_NAME) {
 				if(value.as_string() != "base64")
-					throw Exception(PARSER_RUNTIME, 0,
-						"apus/crypto: only base64 format is supported");
+					throw Exception(PARSER_RUNTIME, 0, ONLY_BASE64_FORMAT);
 			} else if(key == CHARSET_NAME) {
 				charset_explicit = true;
 				payload_charset = &pa_charsets.get(value.as_string());
@@ -263,8 +265,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 			String::Body key = i.key();
 			if(key == FORMAT_NAME) {
 				if(r.process(*i.value()).as_string() != "base64")
-					throw Exception(PARSER_RUNTIME, 0,
-						"apus/crypto: only base64 format is supported");
+					throw Exception(PARSER_RUNTIME, 0, ONLY_BASE64_FORMAT);
 			} else
 				throw Exception(PARSER_RUNTIME, 0, INVALID_OPTION);
 		}

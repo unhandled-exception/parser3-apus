@@ -96,7 +96,7 @@ AES — симметричный блочный шифр: он шифрует д
   постоянное время.
 - `aes-decrypt` берёт режим, длину ключа, IV, tag и charset из конверта; `$.mode` у него нет.
 
-Все сообщения, которые формирует `apus/crypto` или его ядро, начинаются с `apus/crypto: `; ошибки Parser3 (`number.format`, `unknown charset`, `base64.format`) сохраняют свой тип и текст.
+Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`number.format`, `unknown charset`, `base64.format`) сохраняют тип и базовый текст; `base64.format` дополняется контекстом (`in apus/crypto envelope`).
 
 | Ситуация | Сообщение |
 |---|---|

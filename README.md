@@ -176,7 +176,7 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, герметичная сборка).
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, герметичная сборка).
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 

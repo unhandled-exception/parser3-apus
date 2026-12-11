@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 4431
+Content-Length: 4577
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -94,6 +94,9 @@ Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (0 presen
 One arg decrypt: Exception type: parser.runtime,
 Source: aes-decrypt,
 Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (1 present)
+Too many: Exception type: parser.runtime,
+Source: aes-encrypt,
+Comment: native method of 'apus/crypto' accepts maximum 3 parameter(s) (4 present)
 Charset unknown: Exception type: parser.runtime,
 Source: X-UNKNOWN,
 Comment: unknown charset

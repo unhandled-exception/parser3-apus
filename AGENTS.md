@@ -29,8 +29,8 @@ Every PR must run the `code-review` skill against `devel` (Standards + Spec) and
 ### Error texts
 
 - Public fork classes are named `apus/<class>` (`apus/crypto`, `apus/jwt`, …).
-- Every error comment produced by the class or by its core library starts with `apus/<class>: `.
-- Exception type and source are preserved. Parser3-wide errors (`number.format`, `unknown charset`, `base64.format`) keep their type and text; append context instead of rewriting.
+- Every error comment surfaced by the class — its own and core errors translated by the adapter — starts with `apus/<class>: `.
+- Exception type and source are preserved. Parser3-wide errors (`number.format`, `unknown charset`, `base64.format`) keep their type and base text; `base64.format` gets appended context, the rest are left as-is.
 - Arity errors come from the framework (`native method of '<class>' ...`, `Source: <method>`); do not duplicate `params.count() < min` checks in handlers.
 - Full policy: `docs/adr/0008-apus-error-texts.md`.
 
