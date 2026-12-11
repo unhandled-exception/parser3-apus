@@ -9,6 +9,17 @@ unit/build-sanitize/
 unit/test_apus_crypto
 unit/test_vectors
 
+# Scratch files written by parser3/tests runs (upstream tests, not fixtures)
+/parser3/tests/155.cfg
+/parser3/tests/158.named
+/parser3/tests/158.nameless
+/parser3/tests/171_dir/
+/parser3/tests/174/
+/parser3/tests/230_target.txt
+/parser3/tests/470_target.txt
+/parser3/tests/outputs/*/
+/parser3/tests/results/*.log
+
 # apus build outputs
 /bin/
 /build/
