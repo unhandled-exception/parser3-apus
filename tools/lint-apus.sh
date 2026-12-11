@@ -15,8 +15,8 @@ CPPCHECK=${CPPCHECK:-cppcheck}
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 
 CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto -Iparser3/src/classes"
-# The C test includes the upstream SHA-2 header; C++-only include paths above
-# must not be passed to clang-tidy's upstream-header parsing.
+# md5 is C-only: needed to resolve pa_sha2.h in test_sha2.c and must not leak
+# into TIDY_INCLUDES.
 CPPCHECK_C_INCLUDES="$CORE_INCLUDES -Iparser3/src/lib/md5"
 # clang-tidy parses upstream headers (pa_os.h, pa_string.h) for the timer test,
 # so it needs src/include; cppcheck must not get it: without the include path
