@@ -249,7 +249,7 @@
 | T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
 | T30 | `feature/<iid>-lint` | `tools/lint-apus.sh`, cppcheck + clang-tidy + ASan/UBSan, job `lint`; апстрим и `cifra` не линтуются |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md`; **on hold** — по особому распоряжению (T11 закрыт) |
-| T8 | `feature/<iid>-gost` | `apus/gost`: Кузнечик-MGM (RFC 9058) + Streebog-digest, `algo=3`, вендоринг `kuznechik`/`streebog`, свой MGM; отдельное решение, от T19 не зависит |
+| T8 | `feature/<iid>-gost` | `apus/gost`: Кузнечик-MGM (RFC 9058) + Streebog-digest, `algo=3`, вендоринг `kuznechik`/`streebog`, свой MGM; отдельное решение, от T19 не зависит; вне очереди (запаркован) |
 | T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus/jwt` |
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `apus/jwt` |
 | T11 | `feature/<iid>-windows-ci` | Windows CI для crypto core: MSVC + MSYS2, MSVC-патчи `cifra` |
@@ -281,7 +281,7 @@
 | T48 | `feature/<iid>-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` |
 | T49 | `feature/<iid>-adr-mgm` | ADR 0010 → Кузнечик-MGM, правило нумерации golden |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — независимое решение, от T19 не зависит** (связь снята). T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — при старте миграции. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) → T48 (`p3c-info`); T47 (lint) и T44 — независимо.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T48 (`p3c-info`) — следующий (свободен); T47 (lint) — done.
 
 ## Релизы
 
