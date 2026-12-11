@@ -55,7 +55,9 @@ public:
 		AUTH_FAILED,
 		TRUNCATED,
 		EMPTY_SECRET,
-		BAD_INPUT
+		BAD_INPUT,
+		BAD_KEY_LEN,
+		BAD_PADDING
 	};
 
 	Error(Code acode = OK, const char *amessage = 0)
@@ -129,6 +131,16 @@ Opened open(const std::string &envelope,
 
 /** Canonical P3C info string for an algorithm and key size. */
 std::string key_info(int algo, int bits, const char *purpose = 0);
+
+/** Raw AES-CBC/PKCS#7 with a zero IV and no envelope, for legacy
+	pgp/pgcrypto "cbc-no-iv" data. `key_len` must be 16, 24 or 32 bytes.
+	Encrypt pads the plaintext; decrypt accepts only a non-zero multiple of 16
+	and rejects bad padding with BAD_PADDING. Throws Error. */
+std::string cbc_no_iv_encrypt(const unsigned char *key, size_t key_len,
+	const unsigned char *plaintext, size_t plaintext_len);
+
+std::string cbc_no_iv_decrypt(const unsigned char *key, size_t key_len,
+	const unsigned char *ciphertext, size_t ciphertext_len);
 
 } // namespace pa_apus_crypto
 

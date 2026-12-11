@@ -24,7 +24,7 @@ CORE_OBJ := $(BUILD)/pa_apus_crypto.o
 
 # Add new binaries here. CORE_TESTS link cifra + pa_apus_crypto; simple C++
 # tests link only their own object; C tests (T39) go to C_TESTS.
-CORE_TESTS := test_apus_crypto test_vectors
+CORE_TESTS := test_apus_crypto test_vectors test_legacy
 SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
