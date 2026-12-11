@@ -883,12 +883,11 @@ static void test_errors_carry_no_data() {
 	std::string message = open_error_text(broken, secret);
 	check_message_is_data_free(message, secret, plaintext, "tampered GCM body",
 		token);
-	check(message ==
-		"P3C authentication failed: wrong secret or tampered envelope",
+	check(message == AUTH_FAILED_MESSAGE,
 		"tampered GCM body message is generic");
 
 	broken = cbc_token;
-	broken[28] ^= 1;
+	broken[28] ^= 1; // first byte of the CBC HMAC tag
 	message = open_error_text(broken, secret);
 	check_message_is_data_free(message, secret, plaintext, "tampered CBC tag",
 		cbc_token);
@@ -923,8 +922,15 @@ static void test_errors_carry_no_data() {
 	check_message_is_data_free(cbc_encrypt_error_text("short", plaintext),
 		"short", plaintext, "legacy key length");
 	check_message_is_data_free(cbc_decrypt_error_text(
+		"short", "0123456789abcdef"), "short", plaintext,
+		"legacy decrypt key length", "0123456789abcdef");
+	check_message_is_data_free(cbc_decrypt_error_text(
 		"0123456789abcdef", "not-a-block"), "0123456789abcdef", plaintext,
 		"legacy ciphertext length");
+	std::string bad_padding(16, '\0');
+	check_message_is_data_free(
+		cbc_decrypt_error_text("0123456789abcdef", bad_padding),
+		"0123456789abcdef", plaintext, "legacy bad padding", bad_padding);
 
 	bool threw = false;
 	try {

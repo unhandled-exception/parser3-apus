@@ -71,6 +71,9 @@ int main() {
 	CHECK_EQ(value, 2000000);
 	CHECK(parse_int("2147483647", value));
 	CHECK_EQ(value, 2147483647);
+	CHECK(parse_int("-2147483648", value));
+	CHECK_EQ(value, INT_MIN);
+	CHECK(!parse_int("-2147483649", value));
 	CHECK(!parse_int("", value));
 	CHECK(!parse_int("-", value));
 	CHECK(!parse_int("+128", value));

@@ -13,6 +13,7 @@
 
 #include <limits.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string>
 
 #include "pa_apus_crypto.h"
@@ -101,17 +102,18 @@ inline bool parse_int(const std::string &text, int &value) {
 		if(i == text.size())
 			return false;
 	}
-	int result = 0;
+	const int64_t limit = negative ? (int64_t)INT_MAX + 1 : (int64_t)INT_MAX;
+	int64_t result = 0;
 	for(; i < text.size(); i++) {
 		char c = text[i];
 		if(c < '0' || c > '9')
 			return false;
 		int digit = c - '0';
-		if(result > (INT_MAX - digit) / 10)
+		if(result > (limit - digit) / 10)
 			return false;
 		result = result * 10 + digit;
 	}
-	value = negative ? -result : result;
+	value = (int)(negative ? -result : result);
 	return true;
 }
 

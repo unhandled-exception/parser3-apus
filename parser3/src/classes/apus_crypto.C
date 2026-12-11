@@ -91,7 +91,12 @@ static Charset& resolve_charset_no_source(const String &name) {
 	try {
 		return pa_charsets.get(name);
 	} catch(const Exception &error) {
-		throw Exception(error.type(), 0, "%s", error.comment());
+		// Only the framework's "unknown charset" carries the name as source;
+		// everything else, including uncatchable errors, passes through.
+		const char *comment = error.comment(true);
+		if(!comment || strcmp(comment, "unknown charset") != 0)
+			rethrow;
+		throw Exception(error.type(), 0, "%s", comment);
 	}
 }
 
