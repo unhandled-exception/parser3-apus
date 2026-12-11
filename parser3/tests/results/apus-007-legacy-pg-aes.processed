@@ -1,0 +1,27 @@
+Content-Type: text/html
+Content-Length: 874
+
+Known legacy ciphertexts (pgcrypto encrypt / aes-tool cbc-no-iv)
+aes128-ascii: hello pgcrypto
+aes128-empty: []
+aes128-utf8: Привет, pgcrypto!
+aes192-ascii: hello pgcrypto
+aes256-ascii: hello pgcrypto
+Deterministic encryption (byte-identical to pgcrypto)
+aes128-ascii: wQX9Sn+umzn1nqmjY0OeEQ==
+aes128-empty: N3Ii4GGpJMWRzZwn6hY+1A==
+aes128-utf8: cz2k47BmB7l9tG18tHhAkGx89BzjNrgJfeRtpoiNkug=
+aes192-ascii: O+uyCPVF/U+ZboUQvHLlsw==
+aes256-ascii: YklCc6eMemdZ96lE8D7dHw==
+Round trip
+String: Привет
+Two encryptions: same
+Byte-faithful: same
+Taint
+Escaped: &lt;b&gt;bold&lt;/b&gt;
+Errors
+apus/legacy: key must be 16, 24 or 32 bytes, got 5
+Invalid base64 char on position 3 is detected in apus/legacy ciphertext
+apus/legacy: ciphertext is empty
+apus/legacy: key must be 16, 24 or 32 bytes, got 15
+apus/legacy: ciphertext length must be a non-zero multiple of 16, got 15

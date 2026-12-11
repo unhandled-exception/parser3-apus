@@ -266,3 +266,49 @@ plaintext.
 
 Полное описание и решения по формату — в `docs/plan/parser3-apus.md` и
 `docs/adr/`.
+
+## Временный мост: `apus/legacy`
+
+Класс `apus/legacy` читает и пишет данные, зашифрованные **до** Apus —
+утилитой `aes-tool` (`encrypt -m cbc-no-iv -s base64`) или `pgcrypto`
+(`encrypt(..., 'aes-cbc/pad:pkcs')`). Методы временные: после миграции класс
+удаляется.
+
+```
+^apus/legacy:pg-aes-encrypt[data;key]
+^apus/legacy:pg-aes-decrypt[data;key]
+```
+
+- Формат: AES-CBC, **нулевой IV**, PKCS#7; конверт — только шифртекст в
+  стандартном padded base64 (без переносов).
+- `key` — сырые байты ровно 16, 24 или 32; длина выбирает AES-128/192/256.
+  Это не `secret`: HKDF здесь не применяется.
+- `data`, `key` и результат — **байты как есть**, без транскодирования
+  (`$.charset` нет). Иначе байты `windows-1251`, зашифрованные утилитой,
+  превратились бы в `&#N;`.
+- Вывод детерминирован и **не имеет целостности**: одинаковый текст даёт
+  одинаковый шифртекст, подмена не обнаруживается. Только для миграции, не
+  для новых данных.
+
+Миграция на P3C:
+
+```
+; старые данные были байтами source charset (например, windows-1251)
+$plain[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
+$token[^apus/crypto:aes-encrypt[$plain;$secret;$.charset[windows-1251]]]
+
+; старые данные были UTF-8 байтами, source тоже UTF-8
+$text[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
+$token[^apus/crypto:aes-encrypt[$text;$secret]]
+```
+
+Если старые байты были UTF-8, а source — `windows-1251`, текст после
+`pg-aes-decrypt` будет выглядеть как mojibake: у Parser3 нет публичного метода
+транскодирования произвольной строки, поэтому такие записи мигрируются
+отдельным шагом (внешняя утилита или перезапись источника), и только затем
+шифруются через `aes-encrypt`.
+
+Ошибки: `apus/legacy: key must be 16, 24 or 32 bytes, got N`,
+`apus/legacy: ciphertext is empty`,
+`apus/legacy: ciphertext length must be a non-zero multiple of 16, got N`,
+`apus/legacy: pg-aes-decrypt failed: bad padding (wrong key or corrupted data)`.

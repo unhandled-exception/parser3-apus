@@ -28,6 +28,15 @@
   `lib_src/` с `SHA256SUMS`, библиотеки в `lib/`, Parser3 в одноразовой копии
   `build/parser3/`, результат в `bin/`; сеть не нужна.
 - `apus` — диспетчер команд форка (`build`, `version`), точка расширения.
+- Временный класс `apus/legacy` с `pg-aes-encrypt`/`pg-aes-decrypt` для
+  миграции данных `cbc-no-iv`/pgcrypto на нативное шифрование (сразу помечен
+  устаревшим, см. «Устарело»); не входит в upstream-патч.
+
+### Устарело
+
+- `apus/legacy:pg-aes-encrypt`/`pg-aes-decrypt` — временный мост, удаляется
+  после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
+  `apus/crypto:aes-encrypt`.
 
 ### Изменено
 

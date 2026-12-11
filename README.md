@@ -191,8 +191,8 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, уровни тестов, герметичная сборка).
-- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey.
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, уровни тестов, герметичная сборка, миграция legacy).
+- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey и временному мосту `apus/legacy`.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 
 ## CI

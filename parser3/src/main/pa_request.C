@@ -18,6 +18,7 @@
 #include "pa_venv.h"
 #include "pa_vmath.h"
 #include "apus_crypto.h"
+#include "apus_legacy.h"
 #include "pa_vstatus.h"
 #include "pa_vrequest.h"
 #include "pa_vtable.h"
@@ -236,6 +237,8 @@ Request::Request(SAPI_Info& asapi_info, Request_info& arequest_info, String::Lan
 	put_class(&mail);
 	// apus-crypto class
 	put_class(new VApusCrypto);
+	// apus/legacy class (temporary migration bridge)
+	put_class(new VLegacy);
 	// math class
 	put_class(new VMath);
 	// memory class

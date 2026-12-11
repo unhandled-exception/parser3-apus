@@ -26,9 +26,11 @@ TIDY_INCLUDES="$CORE_INCLUDES -Iparser3/src/include"
 # cppcheck needs one standard per language: C++ (adapter, core, C++ tests)
 # and C (SHA-2 test) are checked separately.
 CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
+parser3/src/classes/apus_legacy.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
+unit/test_legacy.C
 unit/test_framework.C
 unit/test_apus_crypto_policy.C
 unit/test_timer.C"
@@ -40,6 +42,7 @@ CPPCHECK_C_FILES="unit/test_sha2.c"
 TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
+unit/test_legacy.C
 unit/test_framework.C
 unit/test_apus_crypto_policy.C
 unit/test_timer.C"
