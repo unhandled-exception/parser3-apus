@@ -15,6 +15,7 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 . "$ROOT/tools/apus/version.sh"
+. "$ROOT/tools/apus/unpack.sh"
 LIB_SRC="$ROOT/lib_src"
 LIB="$ROOT/lib"
 BUILD="$ROOT/build"
@@ -459,23 +460,6 @@ build_redis() (
 )
 
 ################################## Parser3 ##################################
-
-copy_parser3() {
-	mkdir -p "$BUILD/parser3"
-	[ -d "$BUILD/parser3" ] && [ ! -L "$BUILD/parser3" ] || die "$BUILD/parser3 is not a directory"
-	# tar preserves mtimes, so unchanged sources keep their object files and
-	# make rebuilds only what actually changed. --clean removes stale files.
-	# A pipeline would hide a failing tar (no pipefail in POSIX sh), so the
-	# archive is staged on disk first. -U unlinks before extracting, which
-	# avoids "File exists" when the destination already has the member.
-	parser3_tar="$BUILD/parser3.tar"
-	( cd "$ROOT/parser3" && tar -cf - . ) > "$parser3_tar" || die "cannot archive parser3/"
-	tar -xUf "$parser3_tar" -C "$BUILD/parser3" || {
-		rm -f "$parser3_tar"
-		die "cannot unpack parser3/ into $BUILD/parser3 (try --clean)"
-	}
-	rm -f "$parser3_tar"
-}
 
 branding_env() {
 	suffix=$(apus_version_suffix) || die "cannot determine the Apus version suffix"
