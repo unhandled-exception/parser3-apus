@@ -35,6 +35,8 @@
 - Публичный класс `crypto` переименован в `apus/crypto` (namespace `apus/`);
   `^apus-crypto:*` больше не работает, алиаса нет; внутренние имена —
   `MApusCrypto`, `VApusCrypto`, `pa_apus_crypto` — не менялись.
+- Ошибки `apus/crypto` унифицированы: адаптер добавляет префикс `apus/crypto: `
+  к своим сообщениям и к ошибкам ядра; мёртвые arity-проверки убраны.
 - Golden-тесты форка переименованы в `apus-NNN-crypto-*.html`.
 - `PARSER_VERSION_FORK=1` даёт `3.5.2b-apus-dev` и добавляет fork-copyright
   и автора в `-h` через build-time патч одноразовой копии.

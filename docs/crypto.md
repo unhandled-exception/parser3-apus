@@ -96,24 +96,23 @@ AES — симметричный блочный шифр: он шифрует д
   постоянное время.
 - `aes-decrypt` берёт режим, длину ключа, IV, tag и charset из конверта; `$.mode` у него нет.
 
-Ошибки параметров:
+Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`number.format`, `unknown charset`, `base64.format`) сохраняют тип и базовый текст; `base64.format` дополняется контекстом (`in apus/crypto envelope`).
 
 | Ситуация | Сообщение |
 |---|---|
-| неизвестный `$.mode` | `mode must be gcm or cbc` |
-| `$.format` не `base64` | `only base64 format is supported` |
+| неизвестный `$.mode` | `apus/crypto: mode must be gcm or cbc` |
+| `$.format` не `base64` | `apus/crypto: only base64 format is supported` |
 | неверный `$.bits` у encrypt | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` |
 | нечисловой `$.bits` | `number.format` / `invalid number` |
-| неверный `aes-genkey(bits)` | `bits must be 128, 192 or 256` |
-| неверная длина `genpassword` | `length must be 8..256` |
+| неверный `aes-genkey(bits)` | `apus/crypto: bits must be 128, 192 or 256` |
+| неверная длина `genpassword` | `apus/crypto: length must be 8..256` |
 | нечисловая длина `genpassword` | `number.format` / `invalid number` |
-| нет `data`/`secret` | `aes-encrypt requires data and secret` / `aes-decrypt requires data and secret` |
 | `data` не строка/файл | `apus/crypto: data must be string or file` |
 | NUL в String | `apus/crypto: string contains \x00...` / `apus/crypto: decoded string contains \x00` |
 | пустой `secret` | `apus/crypto: secret must not be empty` |
 | неизвестный `$.charset` | `unknown charset` |
-| неизвестная опция | `called with invalid option` |
-| `$.charset` + binary | `charset is not applicable to binary data` |
+| неизвестная опция | `apus/crypto: called with invalid option` |
+| `$.charset` + binary | `apus/crypto: charset is not applicable to binary data` |
 | битый base64 | `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope` |
 | пустой конверт | `apus/crypto: P3C envelope is empty` |
 | структурно битый конверт | `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes` |

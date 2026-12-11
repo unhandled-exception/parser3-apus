@@ -26,6 +26,14 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 Every PR must run the `code-review` skill against `devel` (Standards + Spec) and reach LGTM, and the repository owner (the `unhandled-exception` account) must approve it before merge. The owner may waive only their own approval, in writing on the PR. Re-run code-review after every round of fixes. The code-review requirement has no exceptions.
 
+### Error texts
+
+- Public fork classes are named `apus/<class>` (`apus/crypto`, `apus/jwt`, …).
+- Every error comment surfaced by the class — its own and core errors translated by the adapter — starts with `apus/<class>: `.
+- Exception type and source are preserved. Parser3-wide errors (`number.format`, `unknown charset`, `base64.format`) keep their type and base text; `base64.format` gets appended context, the rest are left as-is.
+- Arity errors come from the framework (`native method of '<class>' ...`, `Source: <method>`); do not duplicate `params.count() < min` checks in handlers.
+- Full policy: `docs/adr/0008-apus-error-texts.md`.
+
 ### Commits
 
 Every commit subject must end with a ticket reference in parentheses, e.g. `infra: ... (#123)`. A bare `#123` elsewhere in the message does not satisfy this rule. This applies to all commits in a feature branch.

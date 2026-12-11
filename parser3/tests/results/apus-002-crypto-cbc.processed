@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2585
+Content-Length: 2624
 
 Known CBC envelopes (independent fixtures)
 CBC-128: hello P3C
@@ -62,10 +62,10 @@ Source: X-UNKNOWN,
 Comment: unknown charset
 Binary charset: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: charset is not applicable to binary data
+Comment: apus/crypto: charset is not applicable to binary data
 Mode: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: mode must be gcm or cbc
+Comment: apus/crypto: mode must be gcm or cbc
 Option: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: called with invalid option
+Comment: apus/crypto: called with invalid option

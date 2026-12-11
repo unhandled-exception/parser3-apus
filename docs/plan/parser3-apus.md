@@ -106,7 +106,11 @@
 - Ошибки — `throw Exception(...)` в адаптере; ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`. Память — GC Parser3, следовать существующим паттернам.
 - Разбор аргументов метода (`MethodParams`) — по месту у вызова, как в соседних `src/classes/*.C`; в отдельный хелпер выносятся только доменные конверсии (`get_data`, `get_dtype`) и общие шаги.
 - Константы протокола и общих лимитов (размеры ключей, IV, тегов, границы длин) — `enum` в `pa_apus_crypto.h`; дефолты адаптера — локальные `#define`. Магические числа в новом коде не оставляем.
-- Тексты исключений в новом коде — подробные, в стиле Parser3: где есть значение и ожидаемый диапазон, указываем их. Чужие ошибки не заменяем, а дополняем контекстом (`ALTER_EXCEPTION_COMMENT`, внутри — `add_comment`); base64 остаётся `base64.format` с позицией.
+- Публичный класс — `apus/<class>`. Все комментарии ошибок, которые класс выдаёт (включая переведённые ошибки ядра), начинаются с `apus/<class>: `; сырые `Error.message` ядра префикса не содержат — его добавляет адаптер.
+- Тип и source исключения не меняем. Ошибки Parser3 (`number.format`, `unknown charset`, `base64.format`) сохраняют тип и текст; `base64.format` остаётся `base64.format` с позицией и дополняется контекстом (`ALTER_EXCEPTION_COMMENT`), а не переписывается.
+- Arity-ошибки framework (`native method of '<class>' accepts ...`, `Source: <method>`) не оборачиваем и не дублируем ручными проверками `params.count() < min`: границы задаёт `add_native_method`.
+- Тексты подробные: где есть значение и ожидаемый диапазон, указываем их. Общую константу `CALLED_WITH_INVALID_OPTION` в своём классе заменяем локальной prefixed-версией.
+- Политика распространяется на все будущие `apus/<class>`; короткая версия — в `AGENTS.md`, решение — в ADR 0008.
 - Линтеры — только по файлам, перечисленным в `tools/lint-apus.sh` (ядро, unit), плюс адаптер в Docker с `LINT_APUS=1`; апстрим и vendored `cifra` не анализируем.
 - Зависимости — перед добавлением или обновлением проверять актуальные стабильные версии (GitHub Actions, Go, Python/PyPI, Docker-образы) и брать самую свежую; версии фиксировать в репозитории.
 - `cifra` — C99, а не C++03. Вендорим в `parser3/src/lib/cifra` с минимальными патчами для MSVC (designated initializers в `aes.c`/`sha256.c`, при необходимости — объявления переменных в `for`); все патчи фиксируем в `parser3/src/lib/cifra/PATCHES.md`.
@@ -257,8 +261,9 @@
 | T25 | `feature/<iid>-macos-timeout` | macOS `response-timeout`: dispatch timer + `pthread_kill(SIGVTALRM)` |
 | T36 | `feature/<iid>-apus-build` | `apus build`: вендоринг библиотек в `lib_src/`, сборка в `lib/` и `build/parser3`, установка в `bin/`, переключение Docker/CI, ADR 0006 |
 | T37 | `feature/<iid>-apus-namespace` | публичное имя `apus-crypto` → `apus/crypto` (namespace `apus/`), без алиаса; docs, golden, ADR 0007 |
+| T42 | `feature/<iid>-apus-error-texts` | единый префикс ошибок `apus/<class>` для класса и ядра, политика в ADR 0008, golden arity |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38.
 
 ## Релизы
 

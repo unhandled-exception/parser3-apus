@@ -4,6 +4,9 @@
 	  operators.ru.txt, operators.txt: public class renamed from
 	  apus-crypto to apus/crypto
 
+	* src/classes/apus_crypto.C: error comments start with "apus/crypto: ";
+	  unreachable arity checks removed
+
 2026-12-10  Oleg Volchkov
 
 	* operators.ru.txt, operators.txt: apus/crypto documentation added

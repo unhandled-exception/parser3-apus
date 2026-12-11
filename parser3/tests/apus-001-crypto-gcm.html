@@ -62,6 +62,11 @@ Empty envelope: ^try-catch{^apus/crypto:aes-decrypt[;$secret]}
 Bits: ^try-catch{^apus/crypto:aes-encrypt[x;$secret;$.bits[512]]}
 Empty secret: ^try-catch{^apus/crypto:aes-encrypt[x;]}
 Empty secret decrypt: ^try-catch{^apus/crypto:aes-decrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;]}
+No data: ^try-catch{^apus/crypto:aes-encrypt[]}
+One arg: ^try-catch{^apus/crypto:aes-encrypt[x]}
+No data decrypt: ^try-catch{^apus/crypto:aes-decrypt[]}
+One arg decrypt: ^try-catch{^apus/crypto:aes-decrypt[x]}
+Too many: ^try-catch{^apus/crypto:aes-encrypt[x;y;z;extra]}
 Charset unknown: ^try-catch{^apus/crypto:aes-encrypt[x;$secret;$.charset[x-unknown]]}
 Binary charset: ^try-catch{^apus/crypto:aes-encrypt[$bf;$secret;$.charset[windows-1251]]}
 Mode: ^try-catch{^apus/crypto:aes-encrypt[x;$secret;$.mode[ctr]]}
