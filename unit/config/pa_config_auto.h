@@ -34,6 +34,9 @@
 #define HAVE_UNISTD_H 1
 
 /* POSIX CI and development hosts are little-endian. */
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#error "unit/config/pa_config_auto.h: big-endian hosts are not supported"
+#endif
 #define PA_LITTLE_ENDIAN 1
 
 #endif

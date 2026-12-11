@@ -16,9 +16,15 @@ Selectors:
   ref        Python/Go reference implementations (Docker)
   lint       cppcheck + clang-tidy
   sanitize   unit tests with ASan+UBSan
-  all        unit sh lint sanitize
+  all        unit sh golden ref lint sanitize
 
 Default: unit sh.
+
+Examples:
+  apus test unit
+  apus test unit sanitize --verbose
+  apus test golden            # builds bin/parser3 if needed
+  KNOWN_FAILURES=docker/known-failures-aarch64.txt apus test golden
 EOF
 }
 
@@ -40,7 +46,7 @@ for arg in "$@"; do
 			esac
 			;;
 		all)
-			for selector in unit sh lint sanitize; do
+			for selector in unit sh golden ref lint sanitize; do
 				case " $selectors " in
 					*" $selector "*) ;;
 					*) selectors="$selectors $selector" ;;
@@ -56,7 +62,8 @@ for arg in "$@"; do
 done
 [ -n "$selectors" ] || selectors=" unit sh"
 
-[ "$verbose" -eq 1 ] && set -x
+LOG=$(mktemp "${TMPDIR:-/tmp}/apus-test.XXXXXX") || exit 1
+trap 'rm -f "$LOG"' 0
 
 failed=0
 
@@ -64,10 +71,22 @@ run() {
 	name=$1
 	shift
 	echo "--- $name"
-	if ! "$@"; then
-		echo "--- $name: FAILED" >&2
-		failed=1
+	status=0
+	if [ "$verbose" -eq 1 ]; then
+		"$@" || status=$?
+	else
+		"$@" >"$LOG" 2>&1 || status=$?
 	fi
+	if [ "$status" -eq 0 ]; then
+		return 0
+	fi
+	if [ "$status" -eq 77 ]; then
+		echo "--- $name: SKIP"
+		return 0
+	fi
+	[ "$verbose" -eq 1 ] || cat "$LOG"
+	echo "--- $name: FAILED" >&2
+	failed=1
 }
 
 run_unit() {
@@ -85,9 +104,7 @@ run_sh() {
 		found=1
 		run "sh: $test" sh "$test"
 	done
-	if [ "$found" -eq 0 ]; then
-		echo "--- sh: SKIP (no unit/sh/t-*.sh)"
-	fi
+	[ "$found" -eq 1 ] || return 77
 }
 
 run_golden() {

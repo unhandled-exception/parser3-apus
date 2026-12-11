@@ -70,15 +70,15 @@ Python/Go. Код не аудирован, в production не использов
 
 ```
 parser3/        upstream Parser3 (единственное, что уходит в upstream-патч)
-apus            входная точка: `apus build`, `apus --version`
+apus            входная точка: `apus build`, `apus test`, `apus --version`
 tools/          генерация тест-векторов, линтер, синхронизация upstream
-tools/apus/     команда `apus build` и её помощники (`patch-branding`, `check-links`)
+tools/apus/     команды `apus build`/`apus test` и их помощники
 lib_src/        вендорные архивы библиотек + SHA256SUMS (в git)
 lib/            собранные библиотеки (gitignore)
 build/          распаковка, копия parser3, staging, receipt (gitignore)
 bin/            результат сборки: parser3, charsets, auto.p.dist (gitignore)
 docker/         сборка и тесты в Docker, baseline, known-failures
-unit/           C++ unit-тесты
+unit/           C/C++ unit-тесты и shell-тесты harness
 ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
 .github/        GitHub Actions и PR-шаблон
@@ -163,7 +163,7 @@ repo-local `merge.directoryRenames=true` и выполняет
 ./apus test sanitize       # unit с ASan+UBSan
 ./apus test lint           # cppcheck + clang-tidy
 ./apus test ref            # Python/Go reference в Docker
-./apus test all            # unit + sh + lint + sanitize
+./apus test all            # unit + sh + golden + ref + lint + sanitize
 
 ./docker/build.sh          # сборка + строгая проверка golden-тестов + size gate
 ./docker/baseline.sh       # baseline на master
@@ -187,16 +187,17 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, герметичная сборка).
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, уровни тестов, герметичная сборка).
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 
 ## CI
 
-GitHub Actions: `linux/amd64` Docker, `reference`, `lint` (cppcheck,
-clang-tidy и ASan/UBSan для Apus-кода) и Windows `windows-msvc` /
-`windows-msys2` для crypto unit-тестов. Полная сборка Parser3 под Windows
-(legacy `.vcproj` и win32-зависимости) — отдельный тикет T28.
+GitHub Actions: `unit-linux` (gcc + clang, без Docker), `linux/amd64` Docker,
+`reference`, `lint` (cppcheck, clang-tidy и ASan/UBSan для Apus-кода) и
+Windows `windows-msvc` / `windows-msys2` для crypto unit-тестов. Полная
+сборка Parser3 под Windows (legacy `.vcproj` и win32-зависимости) — отдельный
+тикет T28.
 Локально основной цикл — `linux/arm64` в Docker.
 
 ## Лицензии

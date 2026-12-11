@@ -6,15 +6,20 @@
 		int main() {
 			CHECK(condition);
 			CHECK_EQ(actual, expected);
+			CHECK_STREQ(c_string, "expected"); // for C strings, not CHECK_EQ
 			EXPECT_THROW(statement, exception_type);
 			TEST_DONE("suite name");
 		}
+
+	A test that is not applicable on this platform prints TEST_SKIP and exits
+	with status 77; the Makefile treats 77 as a skip.
 */
 
 #ifndef APUS_UNIT_TEST_H
 #define APUS_UNIT_TEST_H
 
 #include <cstddef>
+#include <cstring>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -64,6 +69,28 @@ inline std::string to_text(const T &value) {
 	return stream.str();
 }
 
+inline bool text_equal(const char *actual, const char *expected) {
+	if(!actual || !expected)
+		return actual == expected;
+	return std::strcmp(actual, expected) == 0;
+}
+
+inline void check_strings(const char *actual, const char *expected,
+		const char *actual_text, const char *expected_text,
+		const char *file, int line) {
+	if(!text_equal(actual, expected))
+		report_equality(file, line, actual_text, expected_text,
+			to_text(actual), to_text(expected));
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#elif defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4018)
+#endif
+
 template<typename A, typename B>
 inline void check_equality(const A &actual, const B &expected,
 		const char *actual_text, const char *expected_text,
@@ -72,6 +99,12 @@ inline void check_equality(const A &actual, const B &expected,
 		report_equality(file, line, actual_text, expected_text,
 			to_text(actual), to_text(expected));
 }
+
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#elif defined(_MSC_VER)
+#pragma warning(pop)
+#endif
 
 inline int summary(const char *name) {
 	if(!failures()) {
@@ -94,6 +127,10 @@ inline int summary(const char *name) {
 	::apus_test::check_equality((actual), (expected), #actual, #expected, \
 		__FILE__, __LINE__)
 
+#define CHECK_STREQ(actual, expected) \
+	::apus_test::check_strings((actual), (expected), #actual, #expected, \
+		__FILE__, __LINE__)
+
 #define EXPECT_THROW(statement, exception_type) \
 	do { \
 		bool apus_test_thrown = false; \
@@ -112,5 +149,11 @@ inline int summary(const char *name) {
 	} while(0)
 
 #define TEST_DONE(name) return ::apus_test::summary(name)
+
+#define TEST_SKIP(name) \
+	do { \
+		std::cout << name << ": SKIP\n"; \
+		return 77; \
+	} while(0)
 
 #endif
