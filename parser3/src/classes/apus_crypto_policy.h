@@ -11,6 +11,7 @@
 #ifndef PA_APUS_CRYPTO_POLICY_H
 #define PA_APUS_CRYPTO_POLICY_H
 
+#include <limits.h>
 #include <stddef.h>
 #include <string>
 
@@ -85,14 +86,10 @@ inline bool valid_length(int length) {
 	return pa_apus_crypto::is_password_length(length);
 }
 
-/// Upper bound for option values: bits and password lengths are far below it,
-/// and it keeps decimal parsing away from int overflow.
-const int MAX_OPTION_VALUE = 1000000;
-
 /// Strict decimal parse for option values: optional '-', digits only, no
-/// whitespace or '+', value capped at MAX_OPTION_VALUE. On failure returns
-/// false and leaves value intact; the caller reports a static message, so the
-/// rejected text never reaches an exception source.
+/// whitespace or '+'. On failure (including int overflow) returns false and
+/// leaves value intact; the caller reports a static message, so the rejected
+/// text never reaches an exception source.
 inline bool parse_int(const std::string &text, int &value) {
 	if(text.empty())
 		return false;
@@ -109,9 +106,10 @@ inline bool parse_int(const std::string &text, int &value) {
 		char c = text[i];
 		if(c < '0' || c > '9')
 			return false;
-		result = result * 10 + (c - '0');
-		if(result > MAX_OPTION_VALUE)
+		int digit = c - '0';
+		if(result > (INT_MAX - digit) / 10)
 			return false;
+		result = result * 10 + digit;
 	}
 	value = negative ? -result : result;
 	return true;

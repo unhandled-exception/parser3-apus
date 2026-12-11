@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2827
+Content-Length: 1984
 
 --- errors: secret, plaintext and ciphertext must not appear in the message
 Wrong secret GCM: type=[parser.runtime] source=[aes-decrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
@@ -15,8 +15,3 @@ Mode secret: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: mo
 Format secret: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: only base64 format is supported] comment-leak=clean source-leak=clean
 Genkey secret: type=[parser.runtime] source=[aes-genkey] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
 Genpassword secret: type=[parser.runtime] source=[genpassword] comment=[apus/crypto: length must be 8..256] comment-leak=clean source-leak=clean
-Legacy key: type=[parser.runtime] source=[pg-aes-encrypt] comment=[apus/legacy: key must be 16, 24 or 32 bytes, got 5] comment-leak=clean source-leak=clean
-Legacy base64: type=[base64.format] source=[pg-aes-decrypt] comment=[Invalid base64 char on position 3 is detected in apus/legacy ciphertext] comment-leak=clean source-leak=clean
-Legacy empty: type=[parser.runtime] source=[pg-aes-decrypt] comment=[apus/legacy: ciphertext is empty] comment-leak=clean source-leak=clean
-Legacy length: type=[parser.runtime] source=[pg-aes-decrypt] comment=[apus/legacy: ciphertext length must be a non-zero multiple of 16, got 15] comment-leak=clean source-leak=clean
-Legacy padding: type=[parser.runtime] source=[pg-aes-decrypt] comment=[apus/legacy: pg-aes-decrypt failed: bad padding (wrong key or corrupted data)] comment-leak=clean source-leak=clean

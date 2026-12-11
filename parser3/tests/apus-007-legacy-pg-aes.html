@@ -32,8 +32,30 @@ $html[^apus/legacy:pg-aes-encrypt[<b>bold</b>;$key]]
 Escaped: ^apus/legacy:pg-aes-decrypt[$html;$key]
 
 Errors
-^try{^apus/legacy:pg-aes-encrypt[x;short]}{$exception.handled(1)$exception.comment}
-^try{^apus/legacy:pg-aes-decrypt[not-base64!;$key]}{$exception.handled(1)$exception.comment}
-^try{^apus/legacy:pg-aes-decrypt[;$key]}{$exception.handled(1)$exception.comment}
-^try{^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;0123456789abcde]}{$exception.handled(1)$exception.comment}
-^try{^apus/legacy:pg-aes-decrypt[MDEyMzQ1Njc4OWFiY2Rl;$key]}{$exception.handled(1)$exception.comment}
+$canary[LEAKCANARY-LEGACY-DATA]
+Key length: ^check{^apus/legacy:pg-aes-encrypt[$canary;short]}[$canary]
+Base64: ^check{^apus/legacy:pg-aes-decrypt[not-base64!;LEAKCANARY-KEY16]}[not-base64!]
+Empty ciphertext: ^check{^apus/legacy:pg-aes-decrypt[;LEAKCANARY-KEY16]}
+Decrypt key length: ^check{^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;0123456789abcde]}[0123456789abcde]
+Ciphertext length: ^check{^apus/legacy:pg-aes-decrypt[MDEyMzQ1Njc4OWFiY2Rl;LEAKCANARY-KEY16]}[MDEyMzQ1Njc4OWFiY2Rl]
+Bad padding: ^check{^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;LEAKCANARY-KEY16]}[LEAKCANARY-KEY16]
+
+@check[jCode;jNeedle]
+^try{$jCode}{
+	$exception.handled(1)
+	$comment_leak[clean]
+	$source_leak[clean]
+	^if(def $exception.comment){
+		^if(^exception.comment.match[LEAKCANARY]){$comment_leak[LEAK]}
+		^if(def $jNeedle){
+			^if(^exception.comment.pos[$jNeedle] + 1){$comment_leak[LEAK]}
+		}
+	}
+	^if(def $exception.source){
+		^if(^exception.source.match[LEAKCANARY]){$source_leak[LEAK]}
+		^if(def $jNeedle){
+			^if(^exception.source.pos[$jNeedle] + 1){$source_leak[LEAK]}
+		}
+	}
+	type=[$exception.type] source=[$exception.source] comment=[$exception.comment] comment-leak=$comment_leak source-leak=$source_leak
+}

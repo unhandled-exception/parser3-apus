@@ -71,7 +71,7 @@ static std::string secret_utf8(const String &secret, Request& r) {
 
 /// Parse a numeric option without letting its text reach an exception source:
 /// the rejected value is replaced by the class's static message.
-static int parse_option_int(const String &text, const char *message) {
+static int parse_int_or_fail(const String &text, const char *message) {
 	int result = 0;
 	if(!apus_crypto_policy::parse_int(
 			std::string(text.cstr(), text.length()), result))
@@ -81,7 +81,7 @@ static int parse_option_int(const String &text, const char *message) {
 
 static int option_int(Value &value, const char *message) {
 	if(const String *text = value.get_string())
-		return parse_option_int(*text, message);
+		return parse_int_or_fail(*text, message);
 	return value.as_int();
 }
 
@@ -214,7 +214,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 			const String *text = params[0].get_string();
 			if(text) {
 				if(!text->is_empty())
-					bits = parse_option_int(*text, message);
+					bits = parse_int_or_fail(*text, message);
 			} else if(params[0].is("int"))
 				bits = params.as_int(0, message, r);
 			else
@@ -250,7 +250,7 @@ static void _genpassword(Request& r, MethodParams& params) {
 			const String *text = params[0].get_string();
 			if(text) {
 				if(!text->is_empty())
-					length = parse_option_int(*text, message);
+					length = parse_int_or_fail(*text, message);
 			} else if(params[0].is("int"))
 				length = params.as_int(0, message, r);
 			else

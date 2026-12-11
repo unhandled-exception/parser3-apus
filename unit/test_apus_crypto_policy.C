@@ -67,8 +67,10 @@ int main() {
 	CHECK_EQ(value, 0);
 	CHECK(parse_int("000128", value));
 	CHECK_EQ(value, 128);
-	CHECK(parse_int("1000000", value));
-	CHECK_EQ(value, 1000000);
+	CHECK(parse_int("2000000", value));
+	CHECK_EQ(value, 2000000);
+	CHECK(parse_int("2147483647", value));
+	CHECK_EQ(value, 2147483647);
 	CHECK(!parse_int("", value));
 	CHECK(!parse_int("-", value));
 	CHECK(!parse_int("+128", value));
@@ -76,7 +78,6 @@ int main() {
 	CHECK(!parse_int("128 ", value));
 	CHECK(!parse_int("128.5", value));
 	CHECK(!parse_int("12a", value));
-	CHECK(!parse_int("1000001", value));
 	CHECK(!parse_int("2147483648", value));
 
 	TEST_DONE("apus/crypto policy");

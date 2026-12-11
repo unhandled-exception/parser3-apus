@@ -848,10 +848,11 @@ static bool free_of(const std::string &text, const std::string &needle) {
 
 static void check_message_is_data_free(const std::string &message,
 		const std::string &secret, const std::string &plaintext,
-		const char *what) {
+		const char *what, const std::string &token = std::string()) {
 	check(!message.empty(), what);
 	check(free_of(message, secret), what);
 	check(free_of(message, plaintext), what);
+	check(free_of(message, token), what);
 	check(free_of(message, hex_string(secret)), what);
 	check(free_of(message, hex_string(plaintext)), what);
 }
@@ -880,8 +881,8 @@ static void test_errors_carry_no_data() {
 	std::string broken = token;
 	broken[broken.size() - 1] ^= 1;
 	std::string message = open_error_text(broken, secret);
-	check_message_is_data_free(message, secret, plaintext, "tampered GCM body");
-	check(free_of(message, token), "tampered GCM body does not echo envelope");
+	check_message_is_data_free(message, secret, plaintext, "tampered GCM body",
+		token);
 	check(message ==
 		"P3C authentication failed: wrong secret or tampered envelope",
 		"tampered GCM body message is generic");
@@ -889,23 +890,23 @@ static void test_errors_carry_no_data() {
 	broken = cbc_token;
 	broken[28] ^= 1;
 	message = open_error_text(broken, secret);
-	check_message_is_data_free(message, secret, plaintext, "tampered CBC tag");
-	check(free_of(message, cbc_token), "tampered CBC tag does not echo envelope");
+	check_message_is_data_free(message, secret, plaintext, "tampered CBC tag",
+		cbc_token);
 
 	check_message_is_data_free(open_error_text(token.substr(0, 10), secret),
-		secret, plaintext, "truncated envelope");
+		secret, plaintext, "truncated envelope", token);
 	check_message_is_data_free(open_error_text(token, "wrong-secret"),
-		secret, plaintext, "wrong secret");
+		secret, plaintext, "wrong secret", token);
 
 	broken = token;
 	broken[1] = 'X';
 	check_message_is_data_free(open_error_text(broken, secret), secret,
-		plaintext, "bad magic");
+		plaintext, "bad magic", token);
 
 	broken = token;
 	broken[3] = 2;
 	check_message_is_data_free(open_error_text(broken, secret), secret,
-		plaintext, "bad version");
+		plaintext, "bad version", token);
 
 	check_message_is_data_free(seal_error_text(gcm, plaintext, ""), secret,
 		plaintext, "empty secret");
@@ -925,25 +926,36 @@ static void test_errors_carry_no_data() {
 		"0123456789abcdef", "not-a-block"), "0123456789abcdef", plaintext,
 		"legacy ciphertext length");
 
+	bool threw = false;
 	try {
 		genpassword(7, genpassword_random_fill, 0);
 	} catch(const Error &error) {
+		threw = true;
 		check_message_is_data_free(error.message, secret, plaintext,
 			"genpassword length message");
 	}
+	check(threw, "genpassword length message is raised");
+
+	threw = false;
 	try {
 		hkdf_sha256((const unsigned char *)secret.data(), secret.size(),
 			0, 0, 0, 0, 255 * 32 + 1); // beyond the HKDF block limit
 	} catch(const Error &error) {
+		threw = true;
 		check_message_is_data_free(error.message, secret, plaintext,
 			"hkdf output length message");
 	}
+	check(threw, "hkdf output length message is raised");
+
+	threw = false;
 	try {
 		hkdf_sha256(0, secret.size(), 0, 0, 0, 0, 32);
 	} catch(const Error &error) {
+		threw = true;
 		check_message_is_data_free(error.message, secret, plaintext,
 			"hkdf null buffer message");
 	}
+	check(threw, "hkdf null buffer message is raised");
 }
 
 int main() {
