@@ -48,6 +48,18 @@ Move it to `parser3/docs/crypto.md` when it is ready to propose upstream.
 
 Argon2 (`parser3/src/lib/argon2/`, T19) is v1.1 and is not part of the v1 patch.
 
+### Fork-only files inside `parser3/`
+
+`apus/legacy` (T44) is a temporary migration bridge and is **not** included,
+even though it lives under `parser3/`:
+
+- `parser3/src/classes/apus_legacy.C`, `parser3/src/classes/apus_legacy.h`
+- the `ADD_CLASS_VAR(apus_legacy)` line in `parser3/src/classes/classes.C`
+- the `put_class(new VLegacy)` line and `#include "apus_legacy.h"` in
+  `parser3/src/main/pa_request.C`
+- `apus_legacy` entries in `parser3/src/classes/Makefile.am`/`Makefile.in`
+- golden `parser3/tests/apus-*-legacy-*` and its result
+
 ## Check before export
 
 `upstream-proposal` must start from the `parser3-base` tag and contain only
@@ -57,13 +69,14 @@ or if `parser3/docs/crypto.md` was moved in before it is ready:
 ```sh
 changes=$(git diff --name-only parser3-base..upstream-proposal)
 bad=$(printf '%s\n' "$changes" | grep -Ev '^parser3/|^$' || true)
+fork_only=$(printf '%s\n' "$changes" | grep -E 'apus_legacy|apus-[0-9]+-legacy-' || true)
 blocked_doc=0
 if [ "${ALLOW_CRYPTO_DOC:-0}" != 1 ] \
 	&& printf '%s\n' "$changes" | grep -qx 'parser3/docs/crypto.md'; then
 	blocked_doc=1
 fi
-if [ -n "$bad" ] || [ "$blocked_doc" = 1 ]; then
-	echo "ERROR: patch contains paths outside parser3/ or premature parser3/docs/crypto.md" >&2
+if [ -n "$bad" ] || [ "$blocked_doc" = 1 ] || [ -n "$fork_only" ]; then
+	echo "ERROR: patch contains paths outside parser3/, premature parser3/docs/crypto.md, or the fork-only apus/legacy bridge" >&2
 	exit 1
 fi
 ```
