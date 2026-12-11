@@ -39,8 +39,9 @@
   и автора в `-h` через build-time патч одноразовой копии.
 - Сборка переведена на `apus build`: `BUILDALL_OPTIONS` заменена на
   `APUS_BUILD_OPTIONS`, Docker/CI собирают тем же скриптом, `tools/build-native.sh`
-  удалён. Нативная сборка по умолчанию брендирована как Apus, Docker/CI —
-  upstream-версия (`PARSER_VERSION_FORK=0`).
+  удалён. Встроенного профиля нет: production profile задаётся явно, в CI —
+  через `env:` в workflow. `--jobs N` применяется ко всем bundled-библиотекам,
+  включая `rabbitmq-c`.
 - `--with-apache` и `--direct-download` из `buildall` не поддерживаются.
 - macOS `response-timeout` через `dispatch_source_t` + `pthread_kill(SIGVTALRM)`; grace period отсчитывается от предыдущего срабатывания.
 - Каждый PR обязан проходить `code-review` до LGTM.

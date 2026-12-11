@@ -1,14 +1,17 @@
 # Docker build/test harness
 
 Исходники Parser3 лежат в `parser3/`; harness запускает `apus build` из корня
-дерева. Parser3 собирается в **production profile**:
+дерева. Встроенного профиля у `apus build` нет: production profile задаётся
+явно и в CI, и локально:
 
 ```
-./apus build --strip --with-amqp --with-redis
+APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 ```
 
-`docker/build.sh` по умолчанию использует этот профиль и `linux/arm64`.
-Для amd64: `PLATFORM=linux/amd64 ./docker/build.sh`.
+`docker/build.sh` по умолчанию использует `linux/arm64`; без
+`APUS_BUILD_OPTIONS` он предупреждает и собирает минимальный бинарник.
+Для amd64: `PLATFORM=linux/amd64 APUS_BUILD_OPTIONS='...' ./docker/build.sh`.
+В CI набор задан в `.github/workflows/ci.yml` (`env:` на job `linux-amd64`).
 
 ## Что происходит в контейнере
 
@@ -24,7 +27,7 @@
 
 | Переменная | Default | Назначение |
 |---|---|---|
-| `APUS_BUILD_OPTIONS` | default из `apus build` (`--strip --with-amqp --with-redis`) | опции `apus build`; пустое значение — debug-сборка (size gate ждёт baseline с тем же `build:`) |
+| `APUS_BUILD_OPTIONS` | нет (обязателен для осмысленного baseline) | опции `apus build`; пустое значение — минимальная сборка (size gate ждёт baseline с тем же `build:`) |
 | `BASE_IMAGE` | `debian:bookworm-slim` | базовый образ (можно зеркало Docker Hub) |
 | `APT_MIRROR` | `http://deb.debian.org` | зеркало apt: схема+хост, без пути и завершающего `/` |
 | `PARSER_VERSION_FORK` | `0` в Docker/CI | `1` включает apus-версию (`-apus-$(cat VERSION)`) и fork-автора/copyright; в нативной сборке (`./apus build`) default — `1` |
@@ -106,15 +109,19 @@ PARSER_VERSION_FORK=1 ./docker/build.sh
 ## baseline
 
 ```sh
-./docker/baseline.sh
-PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt ./docker/baseline.sh
+APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
+PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt \
+	APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
 ```
+
+`APUS_BUILD_OPTIONS` обязателен: baseline без явного профиля не имеет смысла.
+В CI он задан в `.github/workflows/baseline.yml` (`env:` на job).
 
 Baseline собирает **исходники** `REF` (default `master`), а харнесс
 (`apus`, `tools`, `lib_src`, `docker`) берёт из рабочего дерева — иначе
 сравнение шло бы с самим собой, а на `master` этих файлов нет. Baseline
-пишется для production profile без fork-версии (`PARSER_VERSION_FORK=0`).
+пишется без fork-версии (`PARSER_VERSION_FORK=0`).
 
 `check-size.sh` проверяет, что `build:` в baseline совпадает с каноническим
-списком флагов из `apus build --print-config`; debug-сборка
-(`APUS_BUILD_OPTIONS=`) пропускает size gate.
+списком флагов из `apus build --print-config`; пустой профиль пропускает
+size gate.

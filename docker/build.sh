@@ -8,9 +8,13 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 IMAGE=${IMAGE:-parser3-apus-build}
 PLATFORM=${PLATFORM:-linux/arm64}
 WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
-# The profile default lives in `apus build`; forward the override only when set
-# (an empty value still means a debug build).
-[ "${APUS_BUILD_OPTIONS+set}" = set ] && export APUS_BUILD_OPTIONS
+# apus build has no built-in profile: forward the override and warn when it is
+# missing, so a local container build without the production profile is visible.
+if [ "${APUS_BUILD_OPTIONS+set}" = set ]; then
+	export APUS_BUILD_OPTIONS
+else
+	echo "warning: APUS_BUILD_OPTIONS is not set; building without the production profile" >&2
+fi
 # Optional local mirrors; official defaults are used by CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
 APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}

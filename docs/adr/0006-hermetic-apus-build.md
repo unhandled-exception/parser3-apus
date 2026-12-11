@@ -38,6 +38,10 @@ bison с относительным путём. Значит для чистой
   `--with-redis=`, `--disable-shared`, `--enable-shared`, `--with-pic`,
   `--with-included-ltdl`) отклоняются с ошибкой
   `is managed by apus build and cannot be passed through`.
+- Дефолтного профиля нет. Набор флагов — часть командной строки (или
+  `APUS_BUILD_OPTIONS`); CI задаёт production profile явно в
+  `.github/workflows/ci.yml` и `baseline.yml`. `./apus build` без флагов даёт
+  обычную несжатую сборку без AMQP/Redis/mail.
 - Источники библиотек вендорятся в `lib_src/` и проверяются по
   `lib_src/SHA256SUMS`; сеть при сборке не нужна. Суммы сверены с архивами
   поставщиков (см. `lib_src/README.md`).

@@ -16,6 +16,9 @@ jobs:
   linux-amd64:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # The production profile is explicit: apus build has no built-in default.
+      APUS_BUILD_OPTIONS: --strip --with-amqp --with-redis
     steps:
       - uses: actions/checkout@v7
       - name: Build and test linux/amd64

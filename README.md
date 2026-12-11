@@ -90,12 +90,16 @@ LICENSE.md      GPLv2 для нашего слоя
 
 ## Сборка
 
-Production profile (как на проде):
+Профиля по умолчанию нет: `./apus build` без флагов — обычная несжатая сборка
+без AMQP, Redis и mail. Production profile (как на проде) задаётся явно:
 
 ```sh
-./apus build          # --strip --with-amqp --with-redis
+./apus build --strip --with-amqp --with-redis
 ./apus build --help   # все ключи, паритет с parser3/buildall
 ```
+
+В CI тот же набор задан явно в `.github/workflows/ci.yml` через
+`APUS_BUILD_OPTIONS`.
 
 Источники bundled-библиотек лежат в `lib_src/` и проверяются по
 `lib_src/SHA256SUMS`: сеть при сборке не нужна. Библиотеки собираются в
@@ -116,11 +120,14 @@ Production profile (как на проде):
 системе), что bundled-библиотеки слинкованы статически, и падает, если бинарник
 подтянул системную копию (`tools/apus/check-links.sh`).
 
-Docker-стенд (тот же `apus build`, linux/arm64):
+Docker-стенд (тот же `apus build`, linux/arm64); профиль тоже задаётся явно:
 
 ```sh
-./docker/build.sh
+APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 ```
+
+Параллельность: `--jobs N` применяется к bundled-библиотекам (включая
+`rabbitmq-c` через `cmake --parallel`); сам Parser3 собирается последовательно.
 
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию даёт
 `PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI наоборот: по умолчанию

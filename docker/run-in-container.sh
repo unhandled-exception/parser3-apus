@@ -29,7 +29,8 @@ cd /work
 export HOME=/work/home
 
 profile=$(./apus build --print-config) || { echo "cannot query apus build --print-config" >&2; exit 1; }
-echo "--- apus build: ${profile#build: } ---"
+flags=${profile#build: }
+echo "--- apus build: ${flags:-no profile} ---"
 ./apus build
 
 BIN=/work/bin/parser3

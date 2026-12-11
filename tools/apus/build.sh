@@ -85,8 +85,9 @@ Any other option is passed to parser3/configure (for example
 
 Environment:
   APUS_BUILD_OPTIONS   prepended to the command line when set, so later
-                       arguments win (default when unset:
-                       --strip --with-amqp --with-redis; empty = debug build)
+                       arguments win. There is no built-in default profile:
+                       without flags (or with an empty value) the build is a
+                       plain, unstripped build with no AMQP/Redis/mail.
   PARSER_VERSION_FORK  default 1: brand the build as Apus (VERSION + authors)
   PARSER_VERSION_SUFFIX, PARSER_AUTHOR_SUFFIX, PARSER_COPYRIGHT_LINE
                        explicit overrides, as in buildall-based builds
@@ -98,15 +99,13 @@ EOF
 # etc/auto.p; they must reach configure unexpanded.
 printf_confdir='$confdir'
 
-# APUS_BUILD_OPTIONS is prepended, so explicit arguments win. An empty value
-# means a debug build (the same convention as the old BUILDALL_OPTIONS).
-if [ "${APUS_BUILD_OPTIONS+set}" = set ]; then
+# APUS_BUILD_OPTIONS is the only implicit source of flags, and it is explicit:
+# the harness or the user sets it. Explicit arguments still win by order.
+if [ -n "${APUS_BUILD_OPTIONS-}" ]; then
 	set -f
 	# shellcheck disable=SC2086
 	set -- $APUS_BUILD_OPTIONS "$@"
 	set +f
-else
-	set -- --strip --with-amqp --with-redis "$@"
 fi
 
 while [ $# -gt 0 ]; do
@@ -225,7 +224,7 @@ if [ -n "$do_clean" ]; then
 fi
 
 CANON=$(canonical_flags)
-echo "--- apus build: ${CANON:-debug} ---"
+echo "--- apus build: ${CANON:-no profile} ---"
 
 ################################## Sources ##################################
 
@@ -289,6 +288,13 @@ refresh_config_scripts() {
 	done
 }
 
+lib_make_install() {
+	# Build and install in two steps: parallel install rules of the bundled
+	# automake projects are not guaranteed to be race-free.
+	make -j"$jobs"
+	make install
+}
+
 lib_configure() {
 	# Shared flags for every bundled library, as in parser3/buildall.
 	./configure --disable-shared --with-pic --silent "$@"
@@ -302,7 +308,7 @@ lib_build() {
 	echo "--- configuring $dir ---"
 	lib_configure "$@"
 	echo "--- building $dir ---"
-	make -j"$jobs" install
+	lib_make_install
 	cd "$ROOT"
 	cleanup_dir "$dir"
 }
@@ -321,7 +327,7 @@ build_gc() (
 	CPPFLAGS="-DUSE_MMAP -DDONT_ADD_BYTE_AT_END -DALWAYS_SMALL_CLEAR_STACK" \
 		lib_configure --prefix="$LIB/gc" --disable-parallel-mark
 	echo "--- building gc-8.2.12 ---"
-	make -j"$jobs" install
+	lib_make_install
 	cd "$ROOT"
 	cleanup_dir gc-8.2.12
 )
@@ -365,7 +371,7 @@ build_xml() (
 			lib_configure --prefix="$LIB/xml" --with-libxml-prefix="$LIB/xml" \
 			--without-debug --without-debugger --without-crypto --without-plugins
 		echo "--- building libxslt-1.1.34 ---"
-		make -j"$jobs" install
+		lib_make_install
 		cd "$ROOT"
 		cleanup_dir libxslt-1.1.34
 	fi
@@ -396,7 +402,7 @@ build_mail() (
 			--enable-iconv-cache=no --disable-fam --disable-selinux \
 			--disable-xattr --enable-static $gmime_cflags $glib_ldflags
 		echo "--- building glib-2.28.8 ---"
-		make -j"$jobs" install
+		lib_make_install
 		cd "$ROOT"
 		cleanup_dir glib-2.28.8
 	fi
@@ -410,7 +416,7 @@ build_mail() (
 			--enable-static $gmime_cflags \
 			LDFLAGS="$gmime_ldflags" PKG_CONFIG_PATH="$LIB/gmime/lib/pkgconfig"
 		echo "--- building gmime-2.4.32 ---"
-		make -j"$jobs" install
+		lib_make_install
 		cd "$ROOT"
 		cleanup_dir gmime-2.4.32
 	fi
@@ -430,7 +436,7 @@ build_amqp() (
 		-DBUILD_TESTING=OFF \
 		-DENABLE_SSL_SUPPORT=OFF || die "cmake configure failed for rabbitmq-c"
 	echo "--- building rabbitmq-c-0.17.0 ---"
-	cmake --build build --target install || die "cmake build failed for rabbitmq-c"
+	cmake --build build --target install --parallel "$jobs" || die "cmake build failed for rabbitmq-c"
 	cd "$ROOT"
 	cleanup_dir rabbitmq-c-0.17.0
 )
@@ -453,13 +459,18 @@ build_redis() (
 
 copy_parser3() {
 	mkdir -p "$BUILD/parser3"
+	[ -d "$BUILD/parser3" ] && [ ! -L "$BUILD/parser3" ] || die "$BUILD/parser3 is not a directory"
 	# tar preserves mtimes, so unchanged sources keep their object files and
 	# make rebuilds only what actually changed. --clean removes stale files.
 	# A pipeline would hide a failing tar (no pipefail in POSIX sh), so the
-	# archive is staged on disk first.
+	# archive is staged on disk first. -U unlinks before extracting, which
+	# avoids "File exists" when the destination already has the member.
 	parser3_tar="$BUILD/parser3.tar"
 	( cd "$ROOT/parser3" && tar -cf - . ) > "$parser3_tar" || die "cannot archive parser3/"
-	tar -xf "$parser3_tar" -C "$BUILD/parser3" || die "cannot unpack parser3/"
+	tar -xUf "$parser3_tar" -C "$BUILD/parser3" || {
+		rm -f "$parser3_tar"
+		die "cannot unpack parser3/ into $BUILD/parser3 (try --clean)"
+	}
 	rm -f "$parser3_tar"
 }
 
@@ -604,6 +615,7 @@ mkdir -p "$BUILD"
 {
 	echo "version: $(apus_upstream_version)$(apus_version_suffix)"
 	echo "build: $(canonical_flags)"
+	echo "jobs: $jobs"
 	echo "prefix: $PREFIX"
 	echo "uname: $(uname -a)"
 	echo "cc: $("$CC" --version 2>/dev/null | head -n 1 || echo unknown)"
@@ -615,4 +627,4 @@ echo
 echo "--- apus build done ---"
 echo "binary:  $PREFIX/bin/parser3"
 "$PREFIX/bin/parser3" -h 2>&1 | grep -m1 'Parser/' || true
-echo "build:   $(canonical_flags)"
+echo "build: $(canonical_flags)"
