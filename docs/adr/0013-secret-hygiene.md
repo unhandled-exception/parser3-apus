@@ -20,6 +20,25 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 `fail()`/`throw` оставляли ключи и plaintext; `padded` в `seal()` не затирался
 вообще. Новый error-путь снова мог забыть очистку.
 
+## Модель угроз
+
+- Защищаемся от остаточных копий секретов в куче и на стеке после выхода из
+  функции: они могут попасть в core dump, swap или в переиспользованную память
+  процесса.
+- Не защищаемся от привилегированного чтения памяти процесса, от копий,
+  которые создаёт фреймворк/GC, и от копий при return-by-value и реаллокации
+  `std::string`.
+- Секреты живут в памяти ограниченное время (вызов/запрос), но не зануляются на
+  границе запроса.
+
+## Non-goals
+
+- Не чистим process-global GC-пул Parser3 и не меняем upstream `parser3/` ради
+  этого.
+- Не патчим vendored `cifra`.
+- Не даём гарантию памяти для `ref/` (Python/Go).
+- Не трогаем входные значения вызывающего и возвращённые результаты.
+
 ## Решение
 
 - Best-effort: временные буферы, которыми владеет код Apus, затираются на
@@ -47,12 +66,14 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 
 ## Остаточные риски
 
-- GC heap: копии в атомарных блоках и копии фреймворка (`untaint` CORD,
-  128-байтовый `CORD_ec` на стеке, `Charset::transcode`), flat-кэш
-  `String::Body`.
+- GC heap: копии в атомарных блоках (`pa_strdup`, тела `String`/CORD) и копии
+  фреймворка (`untaint` CORD, 128-байтовый `CORD_ec` на стеке,
+  `Charset::transcode`), flat-кэш `String::Body`.
 - Реаллокация/SSO `std::string`: затирается текущий буфер, не прежние.
-- Return-by-value копии `std::string`/`Opened` между функциями: владелец
-  затирается, временная копия — нет.
+- Return-by-value: локальные значения `hmac_sha256`, `genpassword`,
+  `cbc_no_iv_decrypt` и временный `Opened` от `open()` — затирается только
+  владелец; адаптер использует `open_into()`, чтобы не создавать временный
+  `Opened`.
 - Vendored cifra: `cf_sha256`, часть `cf_hmac_finish`, `cf_cbc` previous block.
 - Core dumps, swap, `abort()`/`std::terminate` (деструкторы не выполняются).
 - Входной secret и возвращённые результаты.
@@ -73,8 +94,11 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 - `ScopedWipe`/`ScopedWipeBytes`/`wipe`/`wipe_bytes` живут в
   `pa_apus_crypto.h`; дубли `wipe()` удалены из адаптеров и ядра.
 - Затираются: `padded` в `seal()`, ключи на error-путях `open()`, plaintext
-  после `open()` и на ранних throw адаптеров, стековый ключ `aes-genkey`,
-  `password` и `RandomStream::buffer`, ключи/plaintext legacy.
+  после `open()` и на ранних throw адаптеров, промежуточная строка
+  `secret_utf8()`, стековый ключ `aes-genkey`, `password` и
+  `RandomStream::buffer`, ключи/plaintext legacy.
+- `open_into()` отдаёт plaintext через swap: без временного `Opened` в
+  адаптере.
 - Поведение и тексты ошибок не меняются; golden стабильны.
 - Новые алгоритмы (включая Кузнечик-MGM) следуют правилу; требование добавлено
   в ADR 0010.

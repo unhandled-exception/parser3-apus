@@ -52,6 +52,24 @@ int main() {
 		CHECK(zeroed(data, size));
 	}
 	{
+		std::string value(64, 's'); // heap buffer, not SSO
+		const size_t size = value.size();
+		const char *data = value.data();
+		wipe(value);
+		CHECK(value.empty());
+		CHECK(zeroed(data, size));
+	}
+	{
+		std::string value(64, 's'); // heap buffer, not SSO
+		const size_t size = value.size();
+		const char *data = value.data();
+		{
+			ScopedWipe guard(value);
+		}
+		CHECK(value.empty());
+		CHECK(zeroed(data, size));
+	}
+	{
 		unsigned char bytes[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
 		wipe_bytes(bytes, sizeof(bytes));
 		CHECK(zeroed((const char *)bytes, sizeof(bytes)));

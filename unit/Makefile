@@ -117,6 +117,9 @@ $(BUILD)/test_timer.o: test_timer.C test.h $(PARSER)/src/include/pa_os.h | $(BUI
 $(BUILD)/test_apus_crypto_policy.o: test_apus_crypto_policy.C test.h $(POLICY_DIR)/apus_crypto_policy.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
+$(BUILD)/test_wipe.o: test_wipe.C test.h $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
 $(BUILD)/cifra_%.o: $(CIFRA_DIR)/%.c | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<
 

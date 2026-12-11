@@ -176,6 +176,12 @@ std::string seal(const Input &input,
 Opened open(const std::string &envelope,
 	const unsigned char *secret, size_t secret_len);
 
+/** Same as open(), but writes into result: the decrypted plaintext is swapped
+	instead of copied, so no temporary Opened survives. Previous result.plaintext
+	is wiped. Throws Error. */
+void open_into(const std::string &envelope,
+	const unsigned char *secret, size_t secret_len, Opened &result);
+
 /** Canonical P3C info string for an algorithm and key size. */
 std::string key_info(int algo, int bits, const char *purpose = 0);
 

@@ -41,7 +41,7 @@ Every PR must run the `code-review` skill against `devel` (Standards + Spec) and
 
 ### Secret hygiene
 
-- Temporary copies of secret material — secret/raw key, derived keys (PRK, enc/mac keys), plaintext and padded plaintext, passwords — are wiped on every exit with `ScopedWipe`/`ScopedWipeBytes` from `pa_apus_crypto.h`.
+- Temporary copies of secret material — secret/raw key, derived keys (PRK, enc/mac keys), plaintext and padded plaintext, passwords, the base64 form of a generated key — are wiped on every exit with `ScopedWipe`/`ScopedWipeBytes` from `pa_apus_crypto.h`.
 - Never release a secret buffer by assignment: `wipe()` it first, then `swap()`.
 - Caller-owned inputs and returned results are not wiped; IV/nonce, tags, ciphertext and P3C headers are public.
 - The rule covers every C++ fork class, including `apus/gost` and future ciphers/modes. Full policy and residual risks: `docs/adr/0013-secret-hygiene.md`.

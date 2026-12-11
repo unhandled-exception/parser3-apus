@@ -105,7 +105,7 @@
 - Шапка файла: `/** @file ... Copyright ... Authors ... */`, `#define IDENT_...`, `volatile const char * IDENT_...`.
 - Секции: `// includes`, `// defines`, `// class`, `// global variable`, `// methods`, `// constructor`.
 - Регистрация: `DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);`, `ADD_CLASS_VAR(apus_crypto)` в `classes.C`, `add_native_method(...)`.
-- Ошибки — `throw Exception(...)` в адаптере; ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`. Память — GC Parser3, следовать существующим паттернам.
+- Ошибки — `throw Exception(...)` в адаптере; ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`. Память — GC Parser3; временные буферы секретов затираются best-effort (`ScopedWipe`/`ScopedWipeBytes`, ADR 0013).
 - Разбор аргументов метода (`MethodParams`) — по месту у вызова, как в соседних `src/classes/*.C`; в отдельный хелпер выносятся только доменные конверсии (`get_data`, `get_dtype`) и общие шаги. Чистые правила адаптера (ключи опций, `mode`/`format`, `bits`/`length`, charset+binary, NUL) — в `apus_crypto_policy.h` с юнитами; Parser-коэрции и `Request` остаются в адаптере.
 - Константы протокола и общих лимитов (размеры ключей, IV, тегов, границы длин) — `enum` в `pa_apus_crypto.h`; дефолты адаптера — локальные `#define`. Магические числа в новом коде не оставляем.
 - Публичный класс — `apus/<class>`. Все комментарии ошибок, которые класс выдаёт (включая переведённые ошибки ядра), начинаются с `apus/<class>: `; сырые `Error.message` ядра префикса не содержат — его добавляет адаптер.

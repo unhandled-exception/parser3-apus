@@ -69,8 +69,9 @@ static std::string transcode_bytes(const std::string &data,
 static std::string secret_utf8(const String &secret, Request& r) {
 	String::Body body = secret.cstr_to_string_body_untaint(
 		String::L_AS_IS, r.connection(false), &r.charsets);
-	return transcode_bytes(std::string(body.cstr(), body.length()),
-		r.charsets.source(), pa_UTF8_charset);
+	std::string raw(body.cstr(), body.length());
+	ScopedWipe raw_guard(raw);
+	return transcode_bytes(raw, r.charsets.source(), pa_UTF8_charset);
 }
 
 /// Parse a numeric option without letting its text reach an exception source:
@@ -318,9 +319,9 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	ScopedWipe key_guard(key);
 	pa_apus_crypto::Opened opened;
 	try {
-		opened = pa_apus_crypto::open(
+		pa_apus_crypto::open_into(
 			std::string(decoded, decoded_size),
-			(const unsigned char *)key.data(), key.size());
+			(const unsigned char *)key.data(), key.size(), opened);
 	} catch(const pa_apus_crypto::Error &error) {
 		apus_crypto_fail(error);
 	}
