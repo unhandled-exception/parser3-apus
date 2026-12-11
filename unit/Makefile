@@ -35,17 +35,22 @@ CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS)
 C_TESTS := test_sha2 test_sha2_unrolled
 TESTS := $(CXX_TESTS) $(C_TESTS)
 
+# Test binaries live under $(BUILD)/bin so the source tree stays clean and each
+# variant (build, build-sanitize, build-coverage) keeps its own binaries.
+BIN_DIR := $(BUILD)/bin
+BIN_TESTS := $(addprefix $(BIN_DIR)/,$(TESTS))
+
 .PHONY: all test check-sanitize coverage coverage-build clean
 
 COVERAGE_DIR ?= build-coverage
 COVERAGE_FLAGS ?= --coverage
 
-all: $(TESTS)
+all: $(BIN_TESTS)
 
-test: $(TESTS)
+test: $(BIN_TESTS)
 	@failed=0; for test in $(TESTS); do \
 		echo "... $$test"; \
-		status=0; ./$$test || status=$$?; \
+		status=0; ./$(BIN_DIR)/$$test || status=$$?; \
 		if [ $$status -eq 77 ]; then \
 			echo "SKIP: $$test"; \
 		elif [ $$status -ne 0 ]; then \
@@ -75,18 +80,21 @@ coverage:
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(CORE_TESTS): %: $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o
+$(BIN_DIR):
+	mkdir -p $@
+
+$(addprefix $(BIN_DIR)/,$(CORE_TESTS)): $(BIN_DIR)/%: $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
-$(SIMPLE_CXX_TESTS): %: $(BUILD)/%.o
+$(addprefix $(BIN_DIR)/,$(SIMPLE_CXX_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
-$(C_TESTS): %: $(BUILD)/%.o
+$(addprefix $(BIN_DIR)/,$(C_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-test_sha2: $(BUILD)/pa_sha2.o
-test_sha2_unrolled: $(BUILD)/pa_sha2_uni.o
-test_timer: $(BUILD)/pa_os.o
+$(BIN_DIR)/test_sha2: $(BUILD)/pa_sha2.o
+$(BIN_DIR)/test_sha2_unrolled: $(BUILD)/pa_sha2_uni.o
+$(BIN_DIR)/test_timer: $(BUILD)/pa_os.o
 
 $(BUILD)/pa_sha2.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
 	$(CC) $(SHA2_CFLAGS) -c -o $@ $<

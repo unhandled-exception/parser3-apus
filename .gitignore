@@ -4,12 +4,7 @@ __pycache__/
 ref/go/p3c-ref
 ref/go/bin/
 parser3/tests/outputs/*.processed
-unit/build/
-unit/build-sanitize/
-unit/build-coverage/
-unit/test_*
-!unit/test_*.C
-!unit/test_*.c
+unit/build*/
 *.gcda
 *.gcno
 *.gcov
