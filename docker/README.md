@@ -94,7 +94,7 @@ PARSER_VERSION_FORK=1 ./docker/build.sh
 Патч применяется только в одноразовой копии (`build/parser3` или
 контейнерная копия); исходники в git не меняются. `PARSER_AUTHOR_SUFFIX=`
 или `PARSER_COPYRIGHT_LINE=` отключают соответствующую строку.
-Релиз: `VERSION` = `0.1.0`, `CHANGELOG.md` — `[0.1.0] - YYYY-MM-DD`.
+Порядок выпуска релиза — `docs/agents/release.md`.
 
 ## Reference implementations
 

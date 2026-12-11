@@ -22,6 +22,11 @@ Default canonical vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+### Releases
+
+Policy — `docs/adr/0012-apus-releases.md`, procedure — `docs/agents/release.md`.
+Merge, tag and GitHub Release happen only on an explicit owner command.
+
 ### Pull requests
 
 Every PR must run the `code-review` skill against `devel` (Standards + Spec) and reach LGTM, and the repository owner (the `unhandled-exception` account) must approve it before merge. The owner may waive only their own approval, in writing on the PR. Re-run code-review after every round of fixes. The code-review requirement has no exceptions.

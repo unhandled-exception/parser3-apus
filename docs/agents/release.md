@@ -30,25 +30,33 @@ git tag -a vX.Y.Z -m "Apus X.Y.Z" <merge-commit>
 git push origin vX.Y.Z
 ```
 
-Дата в CHANGELOG — день тега. Если merge и тег разъехались по дате, дата
-правится отдельным коммитом **до** тега: тег не переставляется.
+Merge и тег делаются в один день: в CHANGELOG дата — день тега. Если тег в
+день merge невозможен, дата правится в релизном PR **до** merge; после merge
+дата не меняется, тег не переставляется.
 
 ## 3. GitHub Release
 
 ```sh
+tag=vX.Y.Z
 awk '/^## \[X\.Y\.Z\]/{f=1;next} /^## \[|^\[[^]]*\]: /{if(f)exit} f' \
 	CHANGELOG.md > /tmp/notes.md
-gh release create vX.Y.Z --title "Apus X.Y.Z" --notes-file /tmp/notes.md --verify-tag
+cat >> /tmp/notes.md <<EOF
+
+## Установка
+
+Только исходники: \`git clone --branch $tag\`, \`./apus build\`, \`./apus version\`.
+EOF
+gh release create "$tag" --title "Apus ${tag#v}" --notes-file /tmp/notes.md --verify-tag
 ```
 
-В тело добавить блок «sources only»: `git clone --branch vX.Y.Z`, `./apus
-build`, `./apus version`. Assets не прикладывать, флаг pre-release не ставить.
+Assets не прикладывать, флаг pre-release не ставить.
 
 ## 4. Bump после релиза
 
 Отдельный PR на `devel`: `VERSION` = следующая `-dev`-версия по SemVer
 (`0.1.0` → `0.2.0-dev`; патч-релиз — `0.1.1-dev`). Без этого `apus version`
-на `devel` совпадает с выпущенным тегом.
+на `devel` совпадает с выпущенным тегом. После merge bump-PR — пометить строку
+релиза в `docs/plan` как `done` и закрыть issue релиза.
 
 ## 5. Проверка тега
 

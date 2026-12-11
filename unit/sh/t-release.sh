@@ -17,17 +17,19 @@ case "$version" in
 	*) released=1 ;;
 esac
 
-top=$(grep -m 1 '^## ' CHANGELOG.md)
+top=$(sed -n '/^## /{p;q;}' CHANGELOG.md)
 assert_eq "$top" "## [Не выпущено]" "changelog top section"
 
 # A released VERSION must be documented as a dated section with its own
 # compare link, and README must show how to check the matching tag out.
 if [ "$released" -eq 1 ]; then
-	grep -Eq "^## \[$version\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md ||
+	# Dots are regex metacharacters; the version ends up in grep -E patterns.
+	escaped=$(printf '%s' "$version" | sed 's/\./\\./g')
+	grep -Eq "^## \[$escaped\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md ||
 		fail "CHANGELOG: no dated [$version] section"
-	grep -q "^\[$version\]: http" CHANGELOG.md ||
+	grep -q "^\[$escaped\]: http" CHANGELOG.md ||
 		fail "CHANGELOG: no [$version] compare link"
-	grep -q "^\[Не выпущено\]: .*v$version\.\.\.devel\$" CHANGELOG.md ||
+	grep -q "^\[Не выпущено\]: .*v$escaped\.\.\.devel\$" CHANGELOG.md ||
 		fail "CHANGELOG: [Не выпущено] compare link does not start at v$version"
 	grep -q -- "--branch v$version" README.md ||
 		fail "README: no v$version checkout instructions"
