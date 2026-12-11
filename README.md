@@ -254,7 +254,7 @@ production profile — `./apus build --strip --with-amqp --with-redis`.
 поэтому архив без `.git` даёт то же значение:
 
 ```sh
-./apus version   # apus 3.5.2b-apus-0.1.0
+./apus version   # apus 3.5.2b-apus-0.2.0-dev
 ```
 
 - Тег `v<версия>` ставится на merge-коммит релизного PR, в котором
