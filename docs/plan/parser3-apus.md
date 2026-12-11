@@ -176,15 +176,16 @@
 - CI запускает примеры вместе с тестами (отдельный target или общий `make tests`); падение примера — красный CI.
 - Если пример демонстрирует случайные данные (IV, `aes-genkey`), проверяется структура/длина/round-trip, а не конкретное значение.
 
-## Production build profile (T22)
+## Production build profile (T22, T36)
 
-- Parser3 собирается `cd parser3 && ./buildall --strip --with-amqp --with-redis`; это **production profile**.
-- `BUILDALL_OPTIONS` задаёт опции; по умолчанию — production profile, явно пустое значение — отладочная сборка.
+- Parser3 собирается `./apus build --strip --with-amqp --with-redis` из корня; это **production profile**. Ключи `buildall` сохраняют семантику, `--with-apache` и `--direct-download` не поддерживаются (T36).
+- `APUS_BUILD_OPTIONS` задаёт опции; по умолчанию — production profile, явно пустое значение — отладочная сборка.
+- Источники библиотек вендорятся в `lib_src/` и проверяются по `lib_src/SHA256SUMS`; сеть при сборке не нужна. Библиотеки собираются в `lib/<name>/`, Parser3 — в копии `build/parser3/`, установка — в `bin/`.
 - `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
-- Fork-версия: `VERSION` + `CHANGELOG.md`; `PARSER_VERSION_FORK=1` добавляет `-apus-$(cat VERSION)`; патч `configure`/`configure.ac` только в одноразовой копии (Docker или native temp); CI/baseline — upstream-версия.
-- Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline и проверяет совпадение `build:` с текущими `BUILDALL_OPTIONS`.
-- Локально и в CI используется один и тот же профиль.
+- Fork-версия: `VERSION` + `CHANGELOG.md`, база — `parser3/configure.ac`, без `git describe`. Нативно `PARSER_VERSION_FORK=1` по умолчанию (`-apus-$(cat VERSION)`), в Docker/CI — `0` (upstream-версия); патч `configure`/`configure.ac` только в одноразовой копии.
+- Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline и проверяет совпадение `build:` с каноническими флагами `apus build --print-config`.
+- Локально и в CI используется один и тот же профиль и один и тот же скрипт.
 
 ## Upstream sync (T18)
 
@@ -200,8 +201,8 @@
 - GitHub Actions workflow — `.github/workflows/ci.yml`; в `upstream-proposal` не включается.
 - Reference implementations (T21): отдельный `docker/ref.Dockerfile` + `docker/run-ref.sh`, Parser-образ не меняется; CI job собирает и гоняет Python/Go/interop на linux/amd64.
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.
-- Сборка: `cd parser3 && ./buildall` — bundled `gc`, `pcre2`, `libxml2`, `libxslt`; системные dev-пакеты не используются.
-- Тесты запускаются установленным `$HOME/parser3install/bin/parser3`.
+- Сборка: `./apus build` из корня — bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `rabbitmq-c`, `hiredis` из `lib_src/` (T36); системные dev-пакеты не используются.
+- Тесты запускаются установленным `./bin/parser3` (в контейнере — `/work/bin/parser3`).
 - Копия исходников в контейнер распаковывается с `--no-same-owner`: Parser3 safe mode не читает конфиг, принадлежащий чужому пользователю (на GitHub runner исходники uid 1001, контейнер — root).
 - Тесты: `cd parser3/tests && make -s -k tests`, затем `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки, а `-k` не даёт одному упавшему тесту оборвать прогон). `check-tests.sh` проверяет `results/???.processed` и `results/apus-*.processed`; `*-curl`/`*-sql` не трогает.
 - Тесты двух уровней:
@@ -254,8 +255,9 @@
 | T23 | `feature/<iid>-docs-aes` | AES/GCM/CBC, поля P3C, пробелы после `;` у простых параметров, CLI-примеры |
 | T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus-crypto`, C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
 | T25 | `feature/<iid>-macos-timeout` | macOS `response-timeout`: dispatch timer + `pthread_kill(SIGVTALRM)` |
+| T36 | `feature/<iid>-apus-build` | `apus build`: вендоринг библиотек в `lib_src/`, сборка в `lib/` и `build/parser3`, установка в `bin/`, переключение Docker/CI, ADR 0006 |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 → T7; T28 — backlog. v1.1: T20 → T19. После T20: T29 (рефакторинг) → T30 (линтеры). T8–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич.
 
 ## Релизы
 

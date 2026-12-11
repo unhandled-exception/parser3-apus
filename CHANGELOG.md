@@ -11,7 +11,7 @@
   baseline, known-failures и контроль размера бинарника.
 - `GLOSSARY.md` и ADR по P3C charset, отказу от пользовательского AAD,
   secret/HKDF и дефолтам Argon2id.
-- Production profile: `buildall --strip --with-amqp --with-redis`
+- Production profile: `apus build --strip --with-amqp --with-redis`
   (по умолчанию в локальном и CI-стенде).
 - Локальная fork-версия: `3.5.2b-apus-dev` при `PARSER_VERSION_FORK=1`.
 - Python/Go reference implementations AES-пути и независимые JSON-фикстуры.
@@ -24,6 +24,10 @@
 - `^apus-crypto:genpassword` — clean-пароль длиной 8..256 символов (по
   умолчанию 20): гарантированы заглавная, строчная, цифра и спецсимвол,
   первый символ — буква, источник — `random_secure()`.
+- `apus build` — герметичная сборка Apus: вендорные источники библиотек в
+  `lib_src/` с `SHA256SUMS`, библиотеки в `lib/`, Parser3 в одноразовой копии
+  `build/parser3/`, результат в `bin/`; сеть не нужна.
+- `apus` — диспетчер команд форка (`build`, `version`), точка расширения.
 
 ### Изменено
 
@@ -33,6 +37,11 @@
 - Golden-тесты форка переименованы в `apus-NNN-crypto-*.html`.
 - `PARSER_VERSION_FORK=1` даёт `3.5.2b-apus-dev` и добавляет fork-copyright
   и автора в `-h` через build-time патч одноразовой копии.
+- Сборка переведена на `apus build`: `BUILDALL_OPTIONS` заменена на
+  `APUS_BUILD_OPTIONS`, Docker/CI собирают тем же скриптом, `tools/build-native.sh`
+  удалён. Нативная сборка по умолчанию брендирована как Apus, Docker/CI —
+  upstream-версия (`PARSER_VERSION_FORK=0`).
+- `--with-apache` и `--direct-download` из `buildall` не поддерживаются.
 - macOS `response-timeout` через `dispatch_source_t` + `pthread_kill(SIGVTALRM)`; grace period отсчитывается от предыдущего срабатывания.
 - Каждый PR обязан проходить `code-review` до LGTM.
 - Заголовок каждого коммита заканчивается на `(#<number>)`.

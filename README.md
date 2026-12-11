@@ -48,6 +48,8 @@ Python/Go. Код не аудирован, в production не использов
 
 - Инфраструктура: Docker-стенд `linux/arm64`, GitHub Actions `linux/amd64`,
   baseline, known-failures, контроль размера.
+- Герметичная сборка `apus build`: вендорные источники в `lib_src/`,
+  библиотеки в `lib/`, результат в `bin/`; `parser3/` остаётся чистым.
 - Production profile `--strip --with-amqp --with-redis` и fork-версионирование.
 - Документация: `GLOSSARY.md`, ADR, план, PR-шаблон, обязательный code-review.
 - Upstream-код вынесен в `parser3/`; тег `parser3-base` — база для патча.
@@ -68,10 +70,16 @@ Python/Go. Код не аудирован, в production не использов
 
 ```
 parser3/        upstream Parser3 (единственное, что уходит в upstream-патч)
+apus            входная точка: `apus build`, `apus --version`
+tools/          генерация тест-векторов, линтер, синхронизация upstream
+tools/apus/     команды `apus` (`build`, `patch-branding`)
+lib_src/        вендорные архивы библиотек + SHA256SUMS (в git)
+lib/            собранные библиотеки (gitignore)
+build/          распаковка, копия parser3, staging, receipt (gitignore)
+bin/            результат сборки: parser3, charsets, auto.p.dist (gitignore)
 docker/         сборка и тесты в Docker, baseline, known-failures
-unit/           C++ unit-тесты (после T2)
+unit/           C++ unit-тесты
 ref/            reference implementations Python/Go (T21)
-tools/          генерация/интеграция тест-векторов (T17)
 docs/           план, ADR, внутренние документы, docs/crypto.md
 .github/        GitHub Actions и PR-шаблон
 VERSION         fork-версия (dev до 0.1.0)
@@ -85,30 +93,35 @@ LICENSE.md      GPLv2 для нашего слоя
 Production profile (как на проде):
 
 ```sh
+./apus build          # --strip --with-amqp --with-redis
+./apus build --help   # все ключи, паритет с parser3/buildall
+```
+
+Источники bundled-библиотек лежат в `lib_src/` и проверяются по
+`lib_src/SHA256SUMS`: сеть при сборке не нужна. Библиотеки собираются в
+`lib/<name>/`, Parser3 — в одноразовой копии `build/parser3/`, поэтому
+`parser3/` остаётся чистым. Результат — `bin/parser3`, `bin/charsets/` и
+`bin/auto.p.dist`.
+
+Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`,
+`--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты)
+работают как раньше; остальные опции уходят в `configure`. `--with-apache` и
+`--direct-download` намеренно не поддерживаются — см.
+`docs/adr/0006-hermetic-apus-build.md`.
+
+Для AMQP нужен `cmake`; для ручного запуска скопируйте `bin/auto.p.dist` в
+`bin/auto.p` или передайте свой `-f config`.
+
+Docker-стенд (тот же `apus build`, linux/arm64):
+
+```sh
 ./docker/build.sh
 ```
 
-По умолчанию используется Linux/arm64 и
-`buildall --strip --with-amqp --with-redis`. Результат — в `$HOME/parser3install`
-(нативно) или в `/work/home/parser3install` внутри Docker-volume (`docker/build.sh`).
-
-Нативно (macOS/aarch64 и другие POSIX-хосты):
-
-```sh
-tools/build-native.sh
-# ./bin/parser3 + ./bin/charsets + ./bin/auto.p.dist
-```
-
-Скрипт собирает во временной папке, применяет fork-версию/авторов и удаляет
-temp. Для AMQP нужен `cmake`; для ручного запуска скопируйте
-`bin/auto.p.dist` в `bin/auto.p` или передайте свой `-f config`.
-
-Локальная fork-версия:
-
-```sh
-PARSER_VERSION_FORK=1 ./docker/build.sh
-# 3.5.2b-apus-dev
-```
+Нативная сборка по умолчанию брендирована как Apus; upstream-версию даёт
+`PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI наоборот: по умолчанию
+upstream-версия, fork-версия включается `PARSER_VERSION_FORK=1 ./docker/build.sh`
+(`3.5.2b-apus-dev`).
 
 Локальные зеркала apt/Docker Hub — опционально, см. `docker/README.md`.
 CI использует официальные дефолты.
@@ -152,7 +165,7 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id).
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, герметичная сборка).
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 
@@ -168,9 +181,9 @@ clang-tidy и ASan/UBSan для Apus-кода) и Windows `windows-msvc` /
 
 - `parser3/` — GPLv2, см. `parser3/COPYING`.
 - Vendored `cifra` (когда появится) — CC0.
-- Bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `rabbitmq-c`, `hiredis`
-  скачиваются `buildall` при сборке, не входят в репозиторий и
-  распространяются под своими лицензиями.
+- Bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `glib`, `gmime`,
+  `rabbitmq-c`, `hiredis` лежат в `lib_src/` исходниками под своими
+  лицензиями (см. `lib_src/README.md`); бинарных артефактов в репозитории нет.
 - Наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) — GPLv2,
   совместимо с Parser3; полный текст — корневой `LICENSE.md`.
 
