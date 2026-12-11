@@ -35,8 +35,9 @@ bison с относительным путём. Значит для чистой
   (`--prefix`, `--exec-prefix`, `--bindir`, `--sbindir`, `--libexecdir`,
   `--sysconfdir`, `--datadir`, `--datarootdir`, `--libdir`, `--with-gc`,
   `--with-pcre`, `--with-xml`, `--with-mailreceive=`, `--with-amqp=`,
-  `--with-redis=`, `--disable-shared`, `--with-pic`, `--with-included-ltdl`),
-  отклоняются с ошибкой «управляется apus build».
+  `--with-redis=`, `--disable-shared`, `--enable-shared`, `--with-pic`,
+  `--with-included-ltdl`) отклоняются с ошибкой
+  `is managed by apus build and cannot be passed through`.
 - Источники библиотек вендорятся в `lib_src/` и проверяются по
   `lib_src/SHA256SUMS`; сеть при сборке не нужна. Суммы сверены с архивами
   поставщиков (см. `lib_src/README.md`).
