@@ -152,7 +152,7 @@ inline int summary(const char *name) {
 
 #define TEST_SKIP(name) \
 	do { \
-		std::cout << name << ": SKIP\n"; \
+		std::cout << (name) << ": SKIP\n"; \
 		return 77; \
 	} while(0)
 
