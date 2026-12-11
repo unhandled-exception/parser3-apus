@@ -15,7 +15,8 @@ mkdir -p /work/home
 # --no-same-owner: the checkout may be owned by a different UID (GitHub
 # Actions uses 1001) while the container runs as root; Parser3 safe mode
 # rejects config files owned by a foreign user.
-set -- apus docker lib_src parser3 tools .clang-tidy
+# Add VERSION: apus build needs it for the fork version (PARSER_VERSION_FORK=1).
+set -- apus docker lib_src parser3 tools .clang-tidy VERSION
 [ -d /src/unit ] && set -- "$@" unit
 tar -C /src -cf - "$@" | tar -C /work --no-same-owner -xf -
 # Do not reuse outputs generated on the host (different OS/compiler).
@@ -23,11 +24,8 @@ find /work/parser3/tests/outputs -type f -name '*.processed' -delete 2>/dev/null
 
 cd /work
 export HOME=/work/home
-DEFAULT_APUS_BUILD_OPTIONS="--strip --with-amqp --with-redis"
-APUS_BUILD_OPTIONS=${APUS_BUILD_OPTIONS-"$DEFAULT_APUS_BUILD_OPTIONS"}
-export APUS_BUILD_OPTIONS
 
-echo "--- apus build: ${APUS_BUILD_OPTIONS:-debug} ---"
+echo "--- apus build: $(./apus build --print-config | sed 's/^build:[[:space:]]*//') ---"
 ./apus build
 
 BIN=/work/bin/parser3

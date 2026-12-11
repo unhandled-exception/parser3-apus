@@ -8,10 +8,8 @@ REF=${REF:-master}
 PLATFORM=${PLATFORM:-linux/arm64}
 IMAGE=${IMAGE:-parser3-apus-build}
 WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
-# Production profile by default; set to empty for a debug build.
-DEFAULT_APUS_BUILD_OPTIONS="--strip --with-amqp --with-redis"
-APUS_BUILD_OPTIONS=${APUS_BUILD_OPTIONS-"$DEFAULT_APUS_BUILD_OPTIONS"}
-export APUS_BUILD_OPTIONS
+# The profile default lives in `apus build`; only the override is forwarded.
+[ "${APUS_BUILD_OPTIONS+set}" = set ] && export APUS_BUILD_OPTIONS
 # Optional local mirrors; official defaults are used by CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
 APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
@@ -40,6 +38,7 @@ cp -a "$ROOT/docker" "$TMP/docker"
 cp -a "$ROOT/tools" "$TMP/tools"
 cp -a "$ROOT/lib_src" "$TMP/lib_src"
 cp -a "$ROOT/apus" "$TMP/apus"
+cp -a "$ROOT/VERSION" "$TMP/VERSION"
 
 docker build --platform "$PLATFORM" \
 	--build-arg BASE_IMAGE="$BASE_IMAGE" \

@@ -66,21 +66,24 @@ Not supported (deliberate deviation from buildall):
 
 Apus options:
   -j, --jobs N                  parallel build jobs for bundled libraries
-  --prefix DIR                  install prefix (default: repository root)
+  --prefix DIR, --prefix=DIR    install prefix (default: repository root; must
+                                be absolute)
   --clean                       remove build/ and lib/, do not build
   --rebuild                     remove build/ and lib/, then build
-  --verify                      re-verify checksums and rebuild libraries
+  --verify                      rebuild bundled libraries from scratch
+                                (checksums are always verified)
   --print-config                print the canonical "build:" line and exit
 
 Any other option is passed to parser3/configure (for example
---disable-safe-mode). Options that apus build owns (--prefix=, --sysconfdir,
+--disable-safe-mode). Options that apus build owns (--sysconfdir,
 --datadir, --datarootdir, --libdir, --with-gc, --with-pcre, --with-xml,
 --with-mailreceive=, --with-amqp=, --with-redis=, --disable-shared,
 --enable-shared, --with-pic, --with-included-ltdl) are rejected.
 
 Environment:
-  APUS_BUILD_OPTIONS   options applied when none are given on the command line
-                       (default: --strip --with-amqp --with-redis; empty = debug)
+  APUS_BUILD_OPTIONS   prepended to the command line when set, so later
+                       arguments win (default when unset:
+                       --strip --with-amqp --with-redis; empty = debug build)
   PARSER_VERSION_FORK  default 1: brand the build as Apus (VERSION + authors)
   PARSER_VERSION_SUFFIX, PARSER_AUTHOR_SUFFIX, PARSER_COPYRIGHT_LINE
                        explicit overrides, as in buildall-based builds
@@ -164,6 +167,15 @@ done
 	*[!0-9]*|'') die "--jobs needs a positive integer" ;;
 esac
 
+# Strip a trailing slash so staging paths stay canonical; require absolute.
+while [ "$PREFIX" != / ] && [ "${PREFIX%/}" != "$PREFIX" ]; do
+	PREFIX=${PREFIX%/}
+done
+case "$PREFIX" in
+	/*) ;;
+	*) die "--prefix must be an absolute path" ;;
+esac
+
 if [ -z "$jobs" ]; then
 	jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)
 fi
@@ -200,8 +212,8 @@ if [ -n "$do_clean" ]; then
 	[ -n "$do_rebuild" ] || exit 0
 fi
 
-PRETTY_FLAGS=$(canonical_flags)
-echo "--- apus build: ${PRETTY_FLAGS:-debug} ---"
+CANON=$(canonical_flags)
+echo "--- apus build: ${CANON:-debug} ---"
 
 ################################## Sources ##################################
 
@@ -431,7 +443,12 @@ copy_parser3() {
 	mkdir -p "$BUILD/parser3"
 	# tar preserves mtimes, so unchanged sources keep their object files and
 	# make rebuilds only what actually changed. --clean removes stale files.
-	( cd "$ROOT/parser3" && tar -cf - . ) | tar -xf - -C "$BUILD/parser3"
+	# A pipeline would hide a failing tar (no pipefail in POSIX sh), so the
+	# archive is staged on disk first.
+	archive="$BUILD/parser3.tar"
+	( cd "$ROOT/parser3" && tar -cf - . ) > "$archive" || die "cannot archive parser3/"
+	tar -xf "$archive" -C "$BUILD/parser3" || die "cannot unpack parser3/"
+	rm -f "$archive"
 }
 
 branding_env() {
@@ -497,12 +514,12 @@ build_parser() (
 	set +f
 
 	printf '%s\n' "branding:${PARSER_VERSION_SUFFIX}|${PARSER_AUTHOR_SUFFIX}|${PARSER_COPYRIGHT_LINE}" "$@" \
-		> "$BUILD/parser3/.apus-configure.new"
+		> "$BUILD/config-flags.new"
 	cd "$BUILD/parser3"
-	if [ -f .apus-configure ] && [ -f Makefile ] && cmp -s .apus-configure .apus-configure.new; then
-		rm -f .apus-configure.new
+	if [ -f "$BUILD/config-flags" ] && [ -f Makefile ] && cmp -s "$BUILD/config-flags" "$BUILD/config-flags.new"; then
+		rm -f "$BUILD/config-flags.new"
 	else
-		mv .apus-configure.new .apus-configure
+		mv "$BUILD/config-flags.new" "$BUILD/config-flags"
 		if [ -f Makefile ]; then
 			make distclean >/dev/null 2>&1 || true
 		fi
@@ -534,6 +551,17 @@ build_parser() (
 	if [ -f "$PREFIX/bin/auto.p" ]; then
 		mv "$PREFIX/bin/auto.p" "$PREFIX/bin/auto.p.dist"
 	fi
+
+	# Hermeticity check: the libraries we built ourselves must be linked
+	# statically. Patterns are BREs (dots escaped) so that e.g. libgcc_s does
+	# not look like libgc. System-* variants are not checked.
+	set -- "$PREFIX/bin/parser3" 'libgc\.' 'libpcre\.'
+	[ "$build_pcre" = pcre2 ] && set -- "$@" 'libpcre2-'
+	[ "$build_xml" = yes ] && set -- "$@" 'libxml2\.' 'libxslt\.' 'libexslt\.'
+	[ "$build_mail" = bundled ] && set -- "$@" 'libgmime-' 'libglib-2\.0\.'
+	[ "$build_amqp" = bundled ] && set -- "$@" 'librabbitmq\.'
+	[ "$build_redis" = bundled ] && set -- "$@" 'libhiredis\.'
+	sh "$ROOT/tools/apus/check-links.sh" "$@"
 )
 
 ################################### Main ####################################

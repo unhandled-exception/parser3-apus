@@ -72,7 +72,7 @@ Python/Go. Код не аудирован, в production не использов
 parser3/        upstream Parser3 (единственное, что уходит в upstream-патч)
 apus            входная точка: `apus build`, `apus --version`
 tools/          генерация тест-векторов, линтер, синхронизация upstream
-tools/apus/     команды `apus` (`build`, `patch-branding`)
+tools/apus/     команда `apus build` и её помощники (`patch-branding`, `check-links`)
 lib_src/        вендорные архивы библиотек + SHA256SUMS (в git)
 lib/            собранные библиотеки (gitignore)
 build/          распаковка, копия parser3, staging, receipt (gitignore)
@@ -111,6 +111,10 @@ Production profile (как на проде):
 
 Для AMQP нужен `cmake`; для ручного запуска скопируйте `bin/auto.p.dist` в
 `bin/auto.p` или передайте свой `-f config`.
+
+После установки `apus build` проверяет через `otool -L`/`ldd`, что
+bundled-библиотеки слинкованы статически, и падает, если бинарник подтянул
+системную копию (`tools/apus/check-links.sh`).
 
 Docker-стенд (тот же `apus build`, linux/arm64):
 

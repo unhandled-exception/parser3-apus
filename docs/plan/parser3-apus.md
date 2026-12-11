@@ -113,7 +113,7 @@
 
 ## Хранение метаданных и upstream-патч
 
-- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `LICENSE.md`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`.
+- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `LICENSE.md`, `apus`, `lib_src/`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`. Каталоги `lib/`, `build/`, `bin/` — локальные артефакты сборки (gitignore).
 - `parser3/` содержит только файлы, попадающие в патч для `artlebedev/parser3`.
 - `UPSTREAM_PATCH.md` — правило «всё вне `parser3/` исключается»; экспорт: `git format-patch --relative=parser3 parser3-base..upstream-proposal`.
 - Тикеты и спеки — GitHub Issues; обсуждение — в PR.
@@ -251,7 +251,7 @@
 | T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate |
 | T20 | `feature/<iid>-genpassword` | `genpassword[]`/`genpassword(len)`, unit/golden, docs |
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, Python↔Go interop и фикстуры для T17 |
-| T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `BUILDALL_OPTIONS`, cmake, re-baseline |
+| T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `APUS_BUILD_OPTIONS`, cmake, re-baseline |
 | T23 | `feature/<iid>-docs-aes` | AES/GCM/CBC, поля P3C, пробелы после `;` у простых параметров, CLI-примеры |
 | T24 | `feature/<iid>-apus-rename` | Apus: repo/папка, `apus-crypto`, C++/файлы/`pa_apus_crypto`, golden `apus-NNN`, версия `-apus-`, Docker/Go, build-time copyright/author |
 | T25 | `feature/<iid>-macos-timeout` | macOS `response-timeout`: dispatch timer + `pthread_kill(SIGVTALRM)` |

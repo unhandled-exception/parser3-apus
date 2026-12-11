@@ -8,10 +8,9 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 IMAGE=${IMAGE:-parser3-apus-build}
 PLATFORM=${PLATFORM:-linux/arm64}
 WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
-# Production profile by default; set to empty for a debug build.
-DEFAULT_APUS_BUILD_OPTIONS="--strip --with-amqp --with-redis"
-APUS_BUILD_OPTIONS=${APUS_BUILD_OPTIONS-"$DEFAULT_APUS_BUILD_OPTIONS"}
-export APUS_BUILD_OPTIONS
+# The profile default lives in `apus build`; forward the override only when set
+# (an empty value still means a debug build).
+[ "${APUS_BUILD_OPTIONS+set}" = set ] && export APUS_BUILD_OPTIONS
 # Optional local mirrors; official defaults are used by CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
 APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}

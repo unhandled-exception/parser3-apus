@@ -13,9 +13,15 @@ CONFIGURE_AC="$ROOT/parser3/configure.ac"
 apus_version() {
 	base=$(sed -n 's/^AC_INIT(parser,[[:space:]]*\([^)]*\)).*/\1/p' "$CONFIGURE_AC" | head -n 1)
 	[ -n "$base" ] || { echo "apus: cannot read the Parser version from parser3/configure.ac" >&2; exit 1; }
-	fork=$(tr -d '\r\n' < "$VERSION_FILE")
-	[ -n "$fork" ] || { echo "apus: VERSION is empty" >&2; exit 1; }
-	printf '%s-apus-%s' "$base" "$fork"
+	if [ "${PARSER_VERSION_FORK-1}" = 1 ]; then
+		fork=$(tr -d '\r\n' < "$VERSION_FILE")
+		[ -n "$fork" ] || { echo "apus: VERSION is empty" >&2; exit 1; }
+		# An explicit suffix (even empty) overrides the fork default.
+		suffix=${PARSER_VERSION_SUFFIX-"-apus-$fork"}
+	else
+		suffix=${PARSER_VERSION_SUFFIX-}
+	fi
+	printf '%s%s' "$base" "$suffix"
 }
 
 usage() {

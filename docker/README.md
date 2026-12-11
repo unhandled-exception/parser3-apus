@@ -14,7 +14,7 @@
 
 - `/src` — рабочее дерево, смонтировано **read-only**; `/work` — volume.
 - В `/work` копируются `apus`, `docker`, `lib_src`, `parser3`, `tools`,
-  `.clang-tidy` и (если есть) `unit`.
+  `.clang-tidy`, `VERSION` и (если есть) `unit`.
 - Библиотеки кэшируются между прогонами в `/work/lib`; `parser3/`, `build/`,
   `bin/` и `home/` пересобираются каждый раз.
 - Сеть при сборке не нужна: источники библиотек лежат в `lib_src/` и
@@ -24,7 +24,7 @@
 
 | Переменная | Default | Назначение |
 |---|---|---|
-| `APUS_BUILD_OPTIONS` | `--strip --with-amqp --with-redis` | опции `apus build`; пустое значение — debug-сборка (size gate ждёт baseline с тем же `build:`) |
+| `APUS_BUILD_OPTIONS` | default из `apus build` (`--strip --with-amqp --with-redis`) | опции `apus build`; пустое значение — debug-сборка (size gate ждёт baseline с тем же `build:`) |
 | `BASE_IMAGE` | `debian:bookworm-slim` | базовый образ (можно зеркало Docker Hub) |
 | `APT_MIRROR` | `http://deb.debian.org` | зеркало apt: схема+хост, без пути и завершающего `/` |
 | `PARSER_VERSION_FORK` | `0` в Docker/CI | `1` включает apus-версию (`-apus-$(cat VERSION)`) и fork-автора/copyright; в нативной сборке (`./apus build`) default — `1` |
