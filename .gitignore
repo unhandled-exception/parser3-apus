@@ -6,8 +6,8 @@ ref/go/bin/
 parser3/tests/outputs/*.processed
 unit/build/
 unit/build-sanitize/
-unit/test_apus_crypto
-unit/test_vectors
+unit/test_*
+!unit/test_*.C
 
 # Scratch files written by parser3/tests runs (upstream tests, not fixtures)
 /parser3/tests/155.cfg

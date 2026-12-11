@@ -24,6 +24,25 @@ jobs:
       - name: Build and test linux/amd64
         run: PLATFORM=linux/amd64 LINT_APUS=1 ./docker/build.sh
 
+  # Fast feedback for the standalone unit tier: no Parser build, no Docker.
+  unit-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - cc: gcc
+            cxx: g++
+          - cc: clang
+            cxx: clang++
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests (${{ matrix.cc }})
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: ./apus test unit
+
   # Full Parser3 Windows build still uses legacy VS2008 .vcproj files and
   # external win32 dependencies not kept in this repo. These jobs validate the
   # new crypto core with MSVC and MinGW/MSYS2.

@@ -19,14 +19,16 @@ CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto"
 CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
-unit/test_vectors.C"
+unit/test_vectors.C
+unit/test_framework.C"
 
 # clang-tidy needs a full compile command; the Parser class adapter needs the
 # generated Parser3 headers, so it is linted inside the Docker build with
 # LINT_APUS=1 (see docker/run-in-container.sh) rather than here.
 TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
-unit/test_vectors.C"
+unit/test_vectors.C
+unit/test_framework.C"
 
 echo "--- cppcheck ---"
 # Intentional word splitting: paths and flags are plain words.
