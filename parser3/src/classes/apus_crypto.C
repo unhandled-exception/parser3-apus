@@ -36,8 +36,8 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 
 // constants
 
-static const char INVALID_OPTION[] = "apus/crypto: called with invalid option";
-static const char ONLY_BASE64_FORMAT[] = "apus/crypto: only base64 format is supported";
+const char* const INVALID_OPTION = "apus/crypto: called with invalid option";
+const char* const ONLY_BASE64_FORMAT = "apus/crypto: only base64 format is supported";
 
 // helpers
 
