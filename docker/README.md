@@ -73,18 +73,18 @@ BASE_IMAGE=<registry>/library/debian:bookworm-slim ./docker/build.sh
 
 ## Версия
 
-`VERSION` в корне содержит fork-версию (`dev` до первого релиза), база
+`VERSION` в корне содержит fork-версию (`0.1.0`), база
 берётся из `parser3/configure.ac`. Версия собирается только из файлов, без
 `git describe`, поэтому архив без `.git` даёт ту же строку.
 
 - Docker/CI и baseline: `PARSER_VERSION_FORK=0` → upstream-версия `3.5.2b`.
 - Нативно: `./apus build` по умолчанию `PARSER_VERSION_FORK=1` →
-  `3.5.2b-apus-dev`.
+  `3.5.2b-apus-0.1.0`.
 - Контейнер с fork-версией:
 
 ```sh
 PARSER_VERSION_FORK=1 ./docker/build.sh
-# $env:PARSER_VERSION -> 3.5.2b-apus-dev (compiled on ...)
+# $env:PARSER_VERSION -> 3.5.2b-apus-0.1.0 (compiled on ...)
 ```
 
 Явно заданный `PARSER_VERSION_SUFFIX` (включая пустой) отменяет
@@ -94,7 +94,7 @@ PARSER_VERSION_FORK=1 ./docker/build.sh
 Патч применяется только в одноразовой копии (`build/parser3` или
 контейнерная копия); исходники в git не меняются. `PARSER_AUTHOR_SUFFIX=`
 или `PARSER_COPYRIGHT_LINE=` отключают соответствующую строку.
-Релиз: `VERSION` = `0.1.0`, `CHANGELOG.md` — `[0.1.0] - YYYY-MM-DD`.
+Порядок выпуска релиза — `docs/agents/release.md`.
 
 ## Reference implementations
 

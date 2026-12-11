@@ -1,9 +1,12 @@
 # Changelog
 
 Все заметные изменения форка `parser3-apus`. Формат — Keep a Changelog,
-версии — SemVer.
+версии — SemVer. Релизы — source-only: тег в git и страница GitHub Release без
+бинарных артефактов (ADR 0012, `docs/agents/release.md`).
 
 ## [Не выпущено]
+
+## [0.1.0] - 2026-12-11
 
 ### Добавлено
 
@@ -13,7 +16,7 @@
   secret/HKDF и дефолтам Argon2id.
 - Production profile: `apus build --strip --with-amqp --with-redis`
   (задаётся явно; в CI — через `env:` в workflow).
-- Локальная fork-версия: `3.5.2b-apus-dev` при `PARSER_VERSION_FORK=1`.
+- Локальная fork-версия: `3.5.2b-apus-0.1.0` при `PARSER_VERSION_FORK=1`.
 - Python/Go reference implementations AES-пути и независимые JSON-фикстуры.
 - AES-GCM 128/192/256: `^apus/crypto:aes-encrypt` / `^apus/crypto:aes-decrypt`, P3C,
   HKDF-SHA256, charset, taint и golden-тесты.
@@ -32,12 +35,6 @@
   миграции данных `cbc-no-iv`/pgcrypto на нативное шифрование (сразу помечен
   устаревшим, см. «Устарело»); не входит в upstream-патч.
 
-### Устарело
-
-- `apus/legacy:pg-aes-encrypt`/`pg-aes-decrypt` — временный мост, удаляется
-  после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
-  `apus/crypto:aes-encrypt`.
-
 ### Изменено
 
 - Проект переименован в **Apus**; репозиторий — `parser3-apus`.
@@ -47,7 +44,7 @@
 - Ошибки `apus/crypto` унифицированы: адаптер добавляет префикс `apus/crypto: `
   к своим сообщениям и к ошибкам ядра; мёртвые arity-проверки убраны.
 - Golden-тесты форка переименованы в `apus-NNN-crypto-*.html`.
-- `PARSER_VERSION_FORK=1` даёт `3.5.2b-apus-dev` и добавляет fork-copyright
+- `PARSER_VERSION_FORK=1` даёт `3.5.2b-apus-0.1.0` и добавляет fork-copyright
   и автора в `-h` через build-time патч одноразовой копии.
 - Сборка переведена на `apus build`: `BUILDALL_OPTIONS` заменена на
   `APUS_BUILD_OPTIONS`, Docker/CI собирают тем же скриптом, `tools/build-native.sh`
@@ -59,4 +56,11 @@
 - Каждый PR обязан проходить `code-review` до LGTM.
 - Заголовок каждого коммита заканчивается на `(#<number>)`.
 
-[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/master...devel
+### Устарело
+
+- `apus/legacy:pg-aes-encrypt`/`pg-aes-decrypt` — временный мост, удаляется
+  после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
+  `apus/crypto:aes-encrypt`.
+
+[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.0...devel
+[0.1.0]: https://github.com/unhandled-exception/parser3-apus/compare/parser3-base...v0.1.0

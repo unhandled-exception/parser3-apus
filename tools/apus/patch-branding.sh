@@ -9,7 +9,7 @@
 # Usage: patch-branding.sh <parser3-tree>
 #
 # Environment (all optional):
-#   PARSER_VERSION_SUFFIX   appended to the upstream version, e.g. -apus-dev
+#   PARSER_VERSION_SUFFIX   appended to the upstream version, e.g. -apus-0.1.0
 #   PARSER_AUTHOR_SUFFIX    appended to the release "Authors:" line in -h
 #   PARSER_COPYRIGHT_LINE   extra copyright line printed after the upstream one
 #
