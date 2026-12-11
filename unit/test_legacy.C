@@ -1,7 +1,6 @@
 #include "pa_apus_crypto.h"
 
 #include <cstdio>
-#include <cstring>
 #include <string>
 
 #include "test.h"
