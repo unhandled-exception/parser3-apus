@@ -18,7 +18,10 @@ mkdir -p /work/home
 # Add VERSION: apus build needs it for the fork version (PARSER_VERSION_FORK=1).
 set -- apus docker lib_src parser3 tools .clang-tidy VERSION
 [ -d /src/unit ] && set -- "$@" unit
-tar -C /src -cf - "$@" | tar -C /work --no-same-owner -xf -
+# Stage the archive: a failing pipeline would otherwise be invisible in POSIX sh.
+tar -C /src -cf /work/copy.tar "$@" || { echo "cannot archive /src" >&2; exit 1; }
+tar -C /work --no-same-owner -xf /work/copy.tar || { echo "cannot unpack into /work" >&2; exit 1; }
+rm -f /work/copy.tar
 # Do not reuse outputs generated on the host (different OS/compiler).
 find /work/parser3/tests/outputs -type f -name '*.processed' -delete 2>/dev/null || true
 
