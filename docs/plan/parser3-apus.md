@@ -128,7 +128,7 @@
 - Docker/CI (`.github/`, `docker/`) — в патч не входят.
 - `master` остаётся pristine upstream; на коммите переезда в `devel` стоит тег `parser3-base`; `upstream-proposal` строится от него.
 - Синхронизация upstream: `git fetch upstream && git -c merge.directoryRenames=true merge upstream/master` в `devel`. Новые и изменённые upstream-файлы попадают в `parser3/`; rename/delete и коллизии дают явные конфликты. Скрипт — `tools/sync-upstream.sh` (T18).
-- Golden-тесты Apus: `parser3/tests/apus-NNN-<класс>-<описание>.html`, результаты `results/apus-*.processed`; нумерация с `001`, номера только возрастают. Upstream-тесты `???.html` не трогаем.
+- Golden-тесты Apus: `parser3/tests/apus-NNN-<класс>-<описание>.html`, результаты `results/apus-*.processed`; нумерация с `001`, номера только возрастают. Номер выдаётся **в момент реализации** — следующий свободный; в тикетах заранее не резервируется. Upstream-тесты `???.html` не трогаем.
 
 ## Авторство
 
@@ -249,7 +249,7 @@
 | T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
 | T30 | `feature/<iid>-lint` | `tools/lint-apus.sh`, cppcheck + clang-tidy + ASan/UBSan, job `lint`; апстрим и `cifra` не линтуются |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md`; **on hold** — по особому распоряжению (T11 закрыт) |
-| T8 | backlog | ГОСТ 34.12-2015 / 34.13-2015, отдельный бэкенд; после T19 |
+| T8 | `feature/<iid>-gost` | `apus/gost`: Кузнечик-MGM (RFC 9058) + Streebog-digest, `algo=3`, вендоринг `kuznechik`/`streebog`, свой MGM; отдельное решение, от T19 не зависит |
 | T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus/jwt` |
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `apus/jwt` |
 | T11 | `feature/<iid>-windows-ci` | Windows CI для crypto core: MSVC + MSYS2, MSVC-патчи `cifra` |
@@ -277,8 +277,11 @@
 | T44 | `feature/<iid>-pg-aes` | временные `apus/legacy:pg-aes-encrypt`/`pg-aes-decrypt` для миграции с `cbc-no-iv`/pgcrypto; byte-faithful, исключается из upstream-патча |
 | T45 | `feature/<iid>-adr-algo-registry` | ADR 0010: magic = формат, version = раскладка, стабильный реестр `algo`; глоссарий cipher/mode/algorithm id |
 | T46 | `feature/<iid>-plan-sync` | синхронизация плана с состоянием тикетов: T7 on hold, T8 после T19, нумерация T38/T44/T45 |
+| T47 | `feature/<iid>-lint-tests` | lint-списки: новые unit-тесты и все адаптеры `apus_*.C` |
+| T48 | `feature/<iid>-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` |
+| T49 | `feature/<iid>-adr-mgm` | ADR 0010 → Кузнечик-MGM, правило нумерации golden |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — по-прежнему заблокирован T19 (#19)** и в порядок не входит, пока T19 не сделан. T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — при старте миграции. T46 — эта синхронизация плана.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — независимое решение, от T19 не зависит** (связь снята). T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — при старте миграции. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) → T48 (`p3c-info`); T47 (lint) и T44 — независимо.
 
 ## Релизы
 
