@@ -42,6 +42,9 @@ unit/test_apus_crypto_policy.C
 unit/test_timer.C"
 
 echo "--- cppcheck ---"
+for file in $CPPCHECK_FILES $CPPCHECK_C_FILES; do
+	echo "  $file"
+done
 # Intentional word splitting: paths and flags are plain words.
 $CPPCHECK --quiet --language=c++ --std=c++03 \
 	--enable=warning,performance,portability \
@@ -62,6 +65,7 @@ fi
 
 echo "--- clang-tidy ---"
 for file in $TIDY_FILES; do
+	echo "  $file"
 	$CLANG_TIDY --quiet "$file" -- -std=c++03 $TIDY_INCLUDES
 done
 
