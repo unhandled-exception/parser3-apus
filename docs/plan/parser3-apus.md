@@ -276,7 +276,7 @@
 | T43 | `feature/<iid>-coverage` | `make -C unit coverage`, `apus test coverage`, gcov/llvm-cov |
 | T44 | `feature/<iid>-pg-aes` | временные `apus/legacy:pg-aes-encrypt`/`pg-aes-decrypt` для миграции с `cbc-no-iv`/pgcrypto; byte-faithful, исключается из upstream-патча |
 | T45 | `feature/<iid>-adr-algo-registry` | ADR 0010: magic = формат, version = раскладка, стабильный реестр `algo`; глоссарий cipher/mode/algorithm id |
-| T46 | `feature/<iid>-plan-sync` | синхронизация плана с состоянием тикетов: T7 on hold, T8 после T19, нумерация T38/T44/T45 |
+| T46 | `feature/<iid>-plan-sync` | синхронизация плана с состоянием тикетов: T7 on hold, нумерация T38/T44/T45 |
 | T47 | `feature/<iid>-lint-tests` | lint-списки: новые unit-тесты и все адаптеры `apus_*.C` |
 | T48 | `feature/<iid>-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` |
 | T49 | `feature/<iid>-adr-mgm` | ADR 0010 → Кузнечик-MGM, правило нумерации golden |
