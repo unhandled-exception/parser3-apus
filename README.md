@@ -91,7 +91,7 @@ unit/           C/C++ unit-тесты и shell-тесты harness
 ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
 .github/        GitHub Actions и PR-шаблон
-VERSION         fork-версия (0.1.1)
+VERSION         fork-версия (0.2.0-dev)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
 LICENSE.md      GPLv2 для нашего слоя
@@ -141,7 +141,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию даёт
 `PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI наоборот: по умолчанию
 upstream-версия, fork-версия включается `PARSER_VERSION_FORK=1 ./docker/build.sh`
-(`3.5.2b-apus-0.1.1`).
+(`3.5.2b-apus-0.2.0-dev`).
 
 Локальные зеркала apt/Docker Hub — опционально, см. `docker/README.md`.
 CI использует официальные дефолты.
@@ -254,7 +254,7 @@ production profile — `./apus build --strip --with-amqp --with-redis`.
 поэтому архив без `.git` даёт то же значение:
 
 ```sh
-./apus version   # apus 3.5.2b-apus-0.1.1
+./apus version   # apus 3.5.2b-apus-0.2.0-dev
 ```
 
 - Тег `v<версия>` ставится на merge-коммит релизного PR, в котором
