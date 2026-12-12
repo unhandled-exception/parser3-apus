@@ -45,6 +45,7 @@ func TestArgon2Errors(t *testing.T) {
 		"$argon2id$v=18$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw",
 		"$argon2id$v=19$m=8192,t=2,p=1",
 		"$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$AAECAwQFBgc",
+		"$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU$",
 	}
 	for _, template := range bad {
 		if _, err := Argon2IDCrypt([]byte("x"), template, nil); err == nil {

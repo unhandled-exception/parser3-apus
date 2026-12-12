@@ -1,9 +1,11 @@
 import base64
+import json
+import os
 import unittest
 
 from apus.crypto import (
     Crypto, P3CError, aes_cbc_decrypt, aes_cbc_encrypt,
-    aes_gcm_decrypt, aes_gcm_encrypt, hkdf_sha256,
+    aes_gcm_decrypt, aes_gcm_encrypt, decode_token, encode_token, hkdf_sha256,
 )
 import cli
 
@@ -26,12 +28,10 @@ class CryptoTest(unittest.TestCase):
         )
 
     def _raw(self, token):
-        compact = "".join(token.split()).translate(str.maketrans("-_", "+/"))
-        compact += "=" * (-len(compact) % 4)
-        return bytearray(base64.b64decode(compact))
+        return bytearray(decode_token(token))
 
     def _token(self, raw):
-        return base64.urlsafe_b64encode(bytes(raw)).decode("ascii").rstrip("=")
+        return encode_token(bytes(raw))
 
     def test_hkdf_rfc5869_case1(self):
         # RFC 5869, пример A.1
@@ -203,9 +203,6 @@ class CryptoTest(unittest.TestCase):
             self.assertRegex(key, r"^[A-Za-z0-9_-]+$")
 
     def test_committed_fixtures_match(self):
-        import json
-        import os
-
         path = os.path.join(os.path.dirname(__file__), "..", "fixtures", "vectors.json")
         with open(path, encoding="utf-8") as handle:
             committed = json.load(handle)
@@ -244,9 +241,6 @@ class CryptoTest(unittest.TestCase):
         self.assertFalse(self.crypto.argon2id_verify(b"wrong password", phc))
 
     def test_argon2id_committed_fixtures(self):
-        import json
-        import os
-
         path = os.path.join(os.path.dirname(__file__), "..", "fixtures", "argon2.json")
         with open(path, encoding="utf-8") as handle:
             cases = json.load(handle)
@@ -264,6 +258,11 @@ class CryptoTest(unittest.TestCase):
             self.crypto.argon2id_crypt(b"x", "$argon2id$v=18$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw")
         with self.assertRaises(P3CError):
             self.crypto.argon2id_crypt(b"x", "$argon2id$v=19$m=8192,t=2,p=1")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", (
+                "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$"
+                "gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU$"
+            ))
 
 
 if __name__ == "__main__":

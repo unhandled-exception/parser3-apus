@@ -113,13 +113,21 @@ def _build_header(
     )
 
 
-def _decode_base64(token: str) -> bytes:
+_ASCII_SPACES = " \t\r\n"
+
+
+def encode_token(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def decode_token(token: str) -> bytes:
     """Both alphabets, ASCII whitespace and optional padding are accepted.
 
     The kernel decoder ignores the unused low bits of the last character, so
     the reference does too; the tag authenticates the bytes, not the spelling.
     """
-    compact = "".join(token.split()).translate(str.maketrans("-_", "+/"))
+    compact = "".join(ch for ch in token if ch not in _ASCII_SPACES)
+    compact = compact.translate(str.maketrans("-_", "+/"))
     if len(compact) % 4 == 1:
         raise P3CError("unexpected end of base64")
     compact += "=" * (-len(compact) % 4)
@@ -127,6 +135,10 @@ def _decode_base64(token: str) -> bytes:
         return base64.b64decode(compact, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise P3CError("invalid base64") from exc
+
+
+def _decode_base64(token: str) -> bytes:
+    return decode_token(token)
 
 
 def encrypt(
@@ -181,7 +193,7 @@ def encrypt(
         tag = hmac.new(mac_key, header + body, hashlib.sha256).digest()
 
     envelope = header + tag + body
-    return base64.urlsafe_b64encode(envelope).decode("ascii").rstrip("=")
+    return encode_token(envelope)
 
 
 def _read(data: bytes, pos: int, size: int, what: str) -> tuple[bytes, int]:
@@ -340,7 +352,6 @@ def aes_cbc_decrypt(key: bytes, iv: bytes, body: bytes) -> bytes:
     return decryptor.update(body) + decryptor.finalize()
 
 
-
 # --- Argon2id (PHC string) -------------------------------------------------
 
 ARGON2_DEFAULT_M = 65536
@@ -403,19 +414,23 @@ def _parse_argon2(template: str | None) -> dict:
         raise P3CError("argon2id version must be 19")
     for key in ("m", "t", "p"):
         value = match.group(key)
-        if len(value) > 1 and value[0] == "0":
+        if len(value) > 10 or (len(value) > 1 and value[0] == "0"):
             raise P3CError("invalid argon2id hash string")
-        request[key] = int(value)
+        try:
+            request[key] = int(value)
+        except ValueError as exc:
+            raise P3CError("invalid argon2id hash string") from exc
     salt = match.group("salt")
     digest = match.group("hash")
+    if text.endswith("$") and digest:
+        raise P3CError("invalid argon2id hash string")
     if salt:
         request["salt"] = _phc_b64(salt)
-        request["salt_len"] = len(request["salt"])
         if not ARGON2_MIN_SALT_LEN <= len(request["salt"]) <= ARGON2_MAX_SALT_LEN:
             raise P3CError("argon2id parameters are out of range")
     if digest:
-        request["hash"] = _phc_b64(digest)
-        request["hash_len"] = len(request["hash"])
+        decoded = _phc_b64(digest)
+        request["hash_len"] = len(decoded)
         if not ARGON2_MIN_HASH_LEN <= request["hash_len"] <= ARGON2_MAX_HASH_LEN:
             raise P3CError("argon2id parameters are out of range")
     if not (
@@ -479,7 +494,7 @@ class Crypto:
         if bits not in (128, 192, 256):
             raise P3CError("bits must be 128, 192 or 256")
         raw = os.urandom(bits // 8)
-        return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+        return encode_token(raw)
 
     def parse_envelope(self, token: str) -> Envelope:
         raw = _decode_base64(token)
@@ -491,7 +506,7 @@ class Crypto:
         return _build_header(algo, bits, dtype, charset, iv, tag_len)
 
     def build_envelope(self, header: bytes, tag: bytes, body: bytes) -> str:
-        return base64.urlsafe_b64encode(header + tag + body).decode("ascii").rstrip("=")
+        return encode_token(header + tag + body)
 
     def derive_key(self, secret: bytes, salt: bytes, info: bytes, length: int) -> bytes:
         return hkdf_sha256(secret, salt, info, length)

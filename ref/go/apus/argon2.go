@@ -117,6 +117,9 @@ func parseArgon2Template(template string) (*argon2Request, error) {
 	if request.p, err = canonicalUint(match[4]); err != nil {
 		return nil, err
 	}
+	if strings.HasSuffix(text, "$") && match[6] != "" {
+		return nil, errArgon2Format
+	}
 	if match[5] != "" {
 		salt, err := phcBase64(match[5])
 		if err != nil {

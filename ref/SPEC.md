@@ -34,10 +34,11 @@ not part of `header`.
 
 The whole envelope (`header | tag | body`) is emitted as base64url
 (`A-Za-z0-9-_`) without padding, so a token is safe in URLs, cookies and JSON.
-Callers that need the standard alphabet can ask for it; decoders accept both
-alphabets, ASCII whitespace, and optional padding. The unused low bits of the
-last character are ignored, matching the Parser3 kernel: the tag authenticates
-the decoded bytes, not their spelling.
+(Parser3 additionally offers the standard alphabet with padding through
+`$.format[base64]`; the references always emit base64url.) Decoders accept both
+alphabets, whitespace (`SP`, `HT`, `CR`, `LF` only), and optional padding. The
+unused low bits of the last character are ignored, matching the Parser3 kernel:
+the tag authenticates the decoded bytes, not their spelling.
 
 ## Validation
 
@@ -78,6 +79,9 @@ recomputes the string and compares it with the stored one in constant time.
   `p` 1..8, salt 8..64 bytes, hash 16..64 bytes (decoded lengths).
 - PHC fields use standard base64 without padding and must be canonical;
   decimal parameters have no leading zeros; a full PHC does not end with `$`.
+- `argon2id_crypt` takes an optional third `salt` argument in Go (and a
+  keyword-only `salt` in Python); it is only used when the template has no
+  salt and exists for deterministic fixtures.
 - Only `argon2id` and `v=19` are accepted.
 
 `p` may be computed sequentially by an implementation; the resulting hash is
@@ -129,8 +133,9 @@ interpretation.
 
 ## CLI
 
-Both reference implementations expose `encrypt`, `decrypt` and `fixtures`
-subcommands. `--iv` is test-only; without it the IV is random. `--source-charset`
+Both reference implementations expose `encrypt`, `decrypt`, `argon2` and
+`fixtures` subcommands. `argon2 --password P --template T` prints the PHC
+string. `--iv` is test-only; without it the IV is random. `--source-charset`
 describes input text/secret, `--charset` the payload charset. `--dtype` is
 `string`, `text` or `binary`.
 

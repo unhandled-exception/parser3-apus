@@ -19,6 +19,8 @@ from apus.crypto import (
     Crypto,
     P3CError,
     charset_codec,
+    decode_token,
+    encode_token,
 )
 
 crypto = Crypto()
@@ -37,16 +39,6 @@ def _write_output(path: str, data: bytes) -> None:
     else:
         with open(path, "wb") as handle:
             handle.write(data)
-
-
-def _decode_token(token: str) -> bytes:
-    compact = "".join(token.split()).translate(str.maketrans("-_", "+/"))
-    compact += "=" * (-len(compact) % 4)
-    return base64.b64decode(compact)
-
-
-def _encode_token(raw: bytes) -> str:
-    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
 
 
 def _parse_iv(value: str | None) -> bytes | None:
@@ -156,20 +148,20 @@ def fixtures() -> list[dict]:
         ("neg-bad-taglen", 23, 15),
     ]
     for name, offset, value in mutations:
-        raw = bytearray(_decode_token(base))
+        raw = bytearray(decode_token(base))
         raw[offset] = value
-        negative(name, _encode_token(bytes(raw)))
+        negative(name, encode_token(bytes(raw)))
 
-    raw = bytearray(_decode_token(base))
+    raw = bytearray(decode_token(base))
     raw[24] ^= 1  # первый байт tag
-    negative("neg-tampered-tag", _encode_token(bytes(raw)))
+    negative("neg-tampered-tag", encode_token(bytes(raw)))
 
-    raw = bytearray(_decode_token(base_cbc))
+    raw = bytearray(decode_token(base_cbc))
     raw[-1] ^= 1
-    negative("neg-tampered-cbc", _encode_token(bytes(raw)))
+    negative("neg-tampered-cbc", encode_token(bytes(raw)))
 
-    negative("neg-truncated", _encode_token(_decode_token(base)[:-1]))
-    negative("neg-extra-byte", _encode_token(_decode_token(base) + b"\x00"))
+    negative("neg-truncated", encode_token(decode_token(base)[:-1]))
+    negative("neg-extra-byte", encode_token(decode_token(base) + b"\x00"))
     negative("neg-invalid-base64", "!!!")
     return cases
 
