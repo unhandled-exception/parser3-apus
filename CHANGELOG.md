@@ -6,6 +6,27 @@
 
 ## [Не выпущено]
 
+### Изменено
+
+- Синхронизация с upstream `master` (`06a4d5ab..7097665d`, 35 коммитов):
+  сортировка строк в UTF-8 с «нестандартными» кириллическими буквами на
+  своих местах (bug #49), `^hash.delete` с несколькими ключами,
+  `$.separator`/`$.encloser` у `^table.append`/`^table.insert`,
+  `^string.match` с replacement, RFC 2047 и IDNA в `^mail:send`,
+  `file::exec` под Windows через UTF-16 (bug #1323), `-l` в `^file:list`,
+  WebSocket (RFC 6455); добавлены upstream-тесты 476–482.
+- `pa_sha2` больше не содержит fork-правки: strict aliasing в `Final`/`Last`
+  исправлен upstream (`7db25fb8`, bug #1243). Юниты `test_sha2*` — обычный
+  и unrolled transform — остаются как регрессия на вендоренный upstream-код:
+  своего теста к фиксу upstream не добавил.
+
+### Удалено
+
+- `upstream-patches/`: патч strict aliasing для `artlebedev/parser3`
+  неактуален после upstream-фикса и никогда не отправлялся.
+- Golden `apus-005-sha256`: end-to-end sha256/HMAC/sha512 покрыт
+  upstream-тестом `141`, границы padding и unrolled transform — юнитами.
+
 ## [0.1.1] - 2026-12-11
 
 ### Добавлено

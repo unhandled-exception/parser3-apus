@@ -32,6 +32,8 @@ ifneq (,$(filter Darwin Linux,$(UNAME_S)))
 SIMPLE_CXX_TESTS += test_timer
 endif
 CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS)
+# test_sha2* guard the vendored upstream pa_sha2 in both transform paths:
+# upstream added no test for its strict-aliasing fix (bug #1243).
 C_TESTS := test_sha2 test_sha2_unrolled
 TESTS := $(CXX_TESTS) $(C_TESTS)
 
