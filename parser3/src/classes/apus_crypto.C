@@ -5,7 +5,7 @@
 	Authors: Oleg Volchkov <oleg@volchkov.net>
 */
 
-#include "apus_crypto.h"
+#include "pa_vapus_crypto.h"
 
 #include <string.h>
 
@@ -23,7 +23,18 @@ using pa_apus_crypto::ScopedWipe;
 using pa_apus_crypto::ScopedWipeBytes;
 using pa_apus_crypto::wipe;
 
-volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_APUS_CRYPTO_H;
+volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_PA_VAPUS_CRYPTO_H;
+
+// class
+
+class MApusCrypto: public Methoded {
+public:
+	MApusCrypto();
+
+public: // Methoded
+	/// only ^apus/crypto:aes-* calls; no apus/crypto::create or object instances
+	bool used_directly() { return false; }
+};
 
 // global variables
 

@@ -6,6 +6,8 @@
 
 `parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, C++ unit tests and fixtures, and reference implementations.
 
+Fork classes follow the upstream layout: `parser3/src/classes/<name>.C` holds the `M` class, its handlers and `DECLARE_CLASS_VAR`; `parser3/src/types/pa_v<name>.h` declares the `V` class and `extern Methoded* <name>_class`. `classes/` carries no per-class headers.
+
 ### Upstream sync
 
 Use `tools/sync-upstream.sh`: it fetches upstream and stages a merge into `devel` with `merge.directoryRenames=true`. The script never commits or pushes; resolve rename/delete conflicts manually. See `README.md`.

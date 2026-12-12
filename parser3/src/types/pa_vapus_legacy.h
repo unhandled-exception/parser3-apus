@@ -1,27 +1,16 @@
 /** @file
-	Parser: @b apus/legacy parser class (temporary migration bridge).
+	Parser: @b apus/legacy parser class decls.
 
 	Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)
 	Authors: Oleg Volchkov <oleg@volchkov.net>
 */
 
-#ifndef PA_APUS_LEGACY_CLASS_H
-#define PA_APUS_LEGACY_CLASS_H
+#ifndef PA_VAPUS_LEGACY_H
+#define PA_VAPUS_LEGACY_H
 
-#define IDENT_APUS_LEGACY_H "$Id$"
+#define IDENT_PA_VAPUS_LEGACY_H "$Id$"
 
 #include "classes.h"
-
-class MLegacy: public Methoded {
-public:
-	MLegacy();
-
-public: // Methoded
-	/// only ^apus/legacy:pg-aes-* calls; no object instances
-	bool used_directly() { return false; }
-};
-
-// global variables
 
 extern Methoded* apus_legacy_class;
 

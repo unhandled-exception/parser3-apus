@@ -9,7 +9,7 @@
 	Authors: Oleg Volchkov <oleg@volchkov.net>
 */
 
-#include "apus_legacy.h"
+#include "pa_vapus_legacy.h"
 
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
@@ -18,7 +18,18 @@
 
 using pa_apus_crypto::ScopedWipe;
 
-volatile const char * IDENT_APUS_LEGACY_C="$Id$" IDENT_APUS_LEGACY_H;
+volatile const char * IDENT_APUS_LEGACY_C="$Id$" IDENT_PA_VAPUS_LEGACY_H;
+
+// class
+
+class MLegacy: public Methoded {
+public:
+	MLegacy();
+
+public: // Methoded
+	/// only ^apus/legacy:pg-aes-* calls; no object instances
+	bool used_directly() { return false; }
+};
 
 // global variables
 

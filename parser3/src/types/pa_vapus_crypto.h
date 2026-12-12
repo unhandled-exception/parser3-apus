@@ -1,27 +1,16 @@
 /** @file
-	Parser: @b apus/crypto parser class.
+	Parser: @b apus/crypto parser class decls.
 
 	Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)
 	Authors: Oleg Volchkov <oleg@volchkov.net>
 */
 
-#ifndef PA_APUS_CRYPTO_CLASS_H
-#define PA_APUS_CRYPTO_CLASS_H
+#ifndef PA_VAPUS_CRYPTO_H
+#define PA_VAPUS_CRYPTO_H
 
-#define IDENT_APUS_CRYPTO_H "$Id$"
+#define IDENT_PA_VAPUS_CRYPTO_H "$Id$"
 
 #include "classes.h"
-
-class MApusCrypto: public Methoded {
-public:
-	MApusCrypto();
-
-public: // Methoded
-	/// only ^apus/crypto:aes-* calls; no apus/crypto::create or object instances
-	bool used_directly() { return false; }
-};
-
-// global variables
 
 extern Methoded* apus_crypto_class;
 
