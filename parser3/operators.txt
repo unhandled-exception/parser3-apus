@@ -838,11 +838,10 @@ apus/crypto
             parameters + salt   -> those parameters and salt, hash 32
             full PHC            -> parameters, salt and hash length from the string, hash recomputed
         compare the returned string with the stored one; the class does not compare by itself
-        generation m 16384..2097152 KiB, validation of a full PHC m <= 262144 KiB;
         t 1..10, p 1..8, salt 8..64, hash 16..64 (decoded lengths)
         built with ARGON2_NO_THREADS: p is honoured but computed sequentially
         other algorithms or v != 19 -> apus/crypto: only argon2id is supported / version must be 19
-        bad parameters -> apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64
+        bad parameters -> apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
     P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
         header is magic..taglen; GCM uses it as AAD, CBC HMAC covers header|ciphertext

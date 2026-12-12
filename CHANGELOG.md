@@ -11,7 +11,9 @@
 - `^apus/crypto:argon2id-crypt` — хеширование и проверка паролей Argon2id через
   PHC-строку (`#19`): дефолты `m=65536`, `t=3`, `p=4`, `v=19`, случайная соль 16,
   валидация параметров и лимиты, unit-вектор RFC 9106 и golden
-  `apus-009-crypto-argon2id`. Vendored reference Argon2 `20190702` (CC0/Apache-2.0),
+  `apus-009-crypto-argon2id`. Дефолт — SECOND RECOMMENDED RFC 9106 (64 МиБ, `t=3`,
+  `p=4`), FIRST RECOMMENDED (2 ГиБ, `t=1`) задаётся PHC-шаблоном; валидация
+  допускает `m` до 2 ГиБ. Vendored reference Argon2 `20190702` (CC0/Apache-2.0),
   сборка без потоков (`ARGON2_NO_THREADS`): `p` считается последовательно.
 
 ### Изменено

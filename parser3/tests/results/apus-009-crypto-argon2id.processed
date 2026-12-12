@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 3097
+Content-Length: 2816
 
 Default template (absent)
 Shape: ok
@@ -38,22 +38,22 @@ Source: argon2id-crypt,
 Comment: apus/crypto: argon2id template must be a $argon2id$ PHC string
 Memory too small: Exception type: parser.runtime,
 Source: argon2id-crypt,
-Comment: apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
 Memory too large: Exception type: parser.runtime,
 Source: argon2id-crypt,
-Comment: apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64
-Validation cap: Exception type: parser.runtime,
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+Over memory cap: Exception type: parser.runtime,
 Source: argon2id-crypt,
-Comment: apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
 Zero iterations: Exception type: parser.runtime,
 Source: argon2id-crypt,
-Comment: apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
 Nine lanes: Exception type: parser.runtime,
 Source: argon2id-crypt,
-Comment: apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
 Short salt: Exception type: parser.runtime,
 Source: argon2id-crypt,
-Comment: apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
 Bad base64: Exception type: parser.runtime,
 Source: argon2id-crypt,
 Comment: apus/crypto: argon2id template must be a $argon2id$ PHC string

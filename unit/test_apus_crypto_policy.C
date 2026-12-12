@@ -139,17 +139,16 @@ int main() {
 		"\t$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "  ",
 		req), (int)ARGON2_OK);
 
-	// Generation allows up to ARGON2_MAX_M; validation of a full PHC is
-	// capped at ARGON2_MAX_VALIDATE_M so a hostile string cannot exhaust memory.
+	// Both RFC 9106 profiles are accepted, generation and validation alike:
+	// m=2^16/t=3 (default) and m=2^21/t=1 (FIRST RECOMMENDED).
 	CHECK_EQ((int)parse_argon2_template(
-		"$argon2id$v=19$m=262144,t=3,p=4$" + salt16, req), (int)ARGON2_OK);
-	CHECK_EQ((int)parse_argon2_template(
-		"$argon2id$v=19$m=262144,t=3,p=4$" + salt16 + "$" + hash32, req),
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32, req),
 		(int)ARGON2_OK);
 	CHECK_EQ((int)parse_argon2_template(
-		"$argon2id$v=19$m=262145,t=3,p=4$" + salt16, req), (int)ARGON2_OK);
+		"$argon2id$v=19$m=2097152,t=1,p=4$" + salt16 + "$" + hash32, req),
+		(int)ARGON2_OK);
 	CHECK_EQ((int)parse_argon2_template(
-		"$argon2id$v=19$m=262145,t=3,p=4$" + salt16 + "$" + hash32, req),
+		"$argon2id$v=19$m=2097153,t=1,p=4$" + salt16 + "$" + hash32, req),
 		(int)ARGON2_BAD_PARAMS);
 
 	CHECK_EQ((int)parse_argon2_template(

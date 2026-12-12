@@ -141,7 +141,6 @@ enum {
 	ARGON2_SALT_LEN = 16,
 	ARGON2_MIN_M = 16384,
 	ARGON2_MAX_M = 2097152,
-	ARGON2_MAX_VALIDATE_M = 262144,
 	ARGON2_MIN_T = 1,
 	ARGON2_MAX_T = 10,
 	ARGON2_MIN_P = 1,
@@ -416,9 +415,8 @@ inline Argon2_status parse_argon2_template(const std::string &raw,
 		request.hash_len = stored.size();
 	}
 
-	unsigned max_m = has_hash ? ARGON2_MAX_VALIDATE_M : ARGON2_MAX_M;
 	bool memory_ok = request.m >= (unsigned)ARGON2_MIN_M
-		&& request.m <= max_m;
+		&& request.m <= (unsigned)ARGON2_MAX_M;
 	bool time_ok = request.t >= (unsigned)ARGON2_MIN_T
 		&& request.t <= (unsigned)ARGON2_MAX_T;
 	bool lanes_ok = request.p >= (unsigned)ARGON2_MIN_P
@@ -456,7 +454,7 @@ inline const char *argon2_status_message(Argon2_status status) {
 		// The adapter formats this one with ARGON2_VERSION.
 		return "apus/crypto: argon2id version is not supported";
 	case ARGON2_BAD_PARAMS:
-		return "apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64";
+		return "apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64";
 	case ARGON2_BAD_FORMAT:
 	default:
 		return "apus/crypto: argon2id template must be a $argon2id$ PHC string";

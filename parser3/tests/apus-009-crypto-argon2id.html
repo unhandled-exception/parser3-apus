@@ -42,7 +42,7 @@ Old version: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=18^#24m
 Not a PHC: ^try-catch{^apus/crypto:argon2id-crypt[$t;bcrypt]}
 Memory too small: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=8192,t=1,p=1^#24]}
 Memory too large: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=2097153,t=1,p=1^#24]}
-Validation cap: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=262145,t=1,p=1^#24$salt^#24$hash32]}
+Over memory cap: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=2097153,t=1,p=1^#24$salt^#24$hash32]}
 Zero iterations: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=0,p=1^#24]}
 Nine lanes: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=9^#24]}
 Short salt: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBg]}
