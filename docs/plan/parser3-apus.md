@@ -43,7 +43,7 @@
 - Кодировки: `$.charset` только у `aes-encrypt`; encrypt `source`→T (default UTF-8), decrypt T→`source`. `String`/`VFile-text` транскодируются, `VFile-binary` — нет. `$.charset` + binary → ошибка; неизвестная кодировка → исключение. Непереводимые символы кодируются нативно, как в `Charset::transcode`: `&#N;` для BMP и `%XX` на каждый байт UTF-8 вне BMP; адаптер их не нормализует.
 - GCM: nonce 12, tag 16.
 - CBC: IV 16, PKCS#7, HMAC-SHA256 (32), encrypt-then-MAC; HMAC проверяется до decrypt/padding.
-- Taint: `aes-encrypt` возвращает base64 как `String::L_TAINTED`; `aes-decrypt` возвращает `String` с `L_TAINTED` или `VFile` с `set_binary(true, ...)` / `set(true, ...)`, как `^string:base64`.
+- Taint: `aes-encrypt` возвращает токен (base64url или base64) как `String::L_TAINTED`; `aes-decrypt` возвращает `String` с `L_TAINTED` или `VFile` с `set_binary(true, ...)` / `set(true, ...)`, как `^string:base64`.
 - IV/nonce всегда генерируется `random_secure()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
 - `aes-genkey[]` → 256 бит; `(128|192|256)` → 22/32/43 символа base64url `[A-Za-z0-9_-]`. Генерируются `bits/8` случайных байт и кодируются без padding; результат — clean-строка.
 - Base64: по умолчанию `base64url` без padding (алфавит `-_`), `$.format[base64]` — стандартный алфавит `+/` с padding; на чтении принимаются оба алфавита, padding и whitespace.
