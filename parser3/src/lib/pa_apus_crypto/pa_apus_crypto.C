@@ -67,15 +67,6 @@ static bool pkcs7_unpad(std::string &data) {
 	return true;
 }
 
-/** Validate a raw AES key length (16, 24 or 32 bytes). */
-static void check_raw_key_len(size_t key_len) {
-	if(key_len != AES_BITS_128 / BITS_PER_BYTE
-		&& key_len != AES_BITS_192 / BITS_PER_BYTE
-		&& key_len != AES_BITS_256 / BITS_PER_BYTE)
-		fail(Error::BAD_KEY_LEN,
-			"key must be 16, 24 or 32 bytes, got %u", (unsigned)key_len);
-}
-
 static void append_be16(std::string &out, unsigned value) {
 	out.push_back((char)((value >> 8) & 0xff));
 	out.push_back((char)(value & 0xff));
@@ -525,60 +516,6 @@ Opened open(const std::string &envelope,
 	Opened result;
 	open_into(envelope, secret, secret_len, result);
 	return result;
-}
-
-std::string cbc_no_iv_encrypt(const unsigned char *key, size_t key_len,
-		const unsigned char *plaintext, size_t plaintext_len) {
-	check_raw_key_len(key_len);
-	if(!key || (!plaintext && plaintext_len))
-		fail(Error::BAD_INPUT, "null buffer with non-zero length");
-
-	std::string padded = pkcs7_pad(plaintext, plaintext_len);
-	ScopedWipe padded_guard(padded);
-	std::string ciphertext(padded.size(), '\0');
-	unsigned char iv[CBC_IV_LEN];
-	memset(iv, 0, sizeof(iv));
-
-	cf_aes_context aes;
-	cf_aes_init(&aes, (const uint8_t *)key, key_len);
-	cf_cbc cbc;
-	cf_cbc_init(&cbc, &cf_aes, &aes, iv);
-	cf_cbc_encrypt(&cbc, (const uint8_t *)padded.data(),
-		(uint8_t *)&ciphertext[0], padded.size() / CBC_IV_LEN);
-	cf_aes_finish(&aes);
-
-	return ciphertext;
-}
-
-std::string cbc_no_iv_decrypt(const unsigned char *key, size_t key_len,
-		const unsigned char *ciphertext, size_t ciphertext_len) {
-	check_raw_key_len(key_len);
-	if(ciphertext_len == 0 || ciphertext_len % CBC_IV_LEN != 0)
-		fail(Error::BAD_INPUT,
-			"ciphertext length must be a non-zero multiple of %u, got %u",
-			(unsigned)CBC_IV_LEN, (unsigned)ciphertext_len);
-	if(!key || !ciphertext)
-		fail(Error::BAD_INPUT, "null buffer with non-zero length");
-
-	std::string plaintext(ciphertext_len, '\0');
-	unsigned char iv[CBC_IV_LEN];
-	memset(iv, 0, sizeof(iv));
-
-	cf_aes_context aes;
-	cf_aes_init(&aes, (const uint8_t *)key, key_len);
-	cf_cbc cbc;
-	cf_cbc_init(&cbc, &cf_aes, &aes, iv);
-	cf_cbc_decrypt(&cbc, (const uint8_t *)ciphertext,
-		(uint8_t *)&plaintext[0], plaintext.size() / CBC_IV_LEN);
-	cf_aes_finish(&aes);
-
-	if(!pkcs7_unpad(plaintext)) {
-		wipe(plaintext);
-		fail(Error::BAD_PADDING, "bad padding");
-	}
-	// The success value is returned to the caller, so it cannot be guarded:
-	// NRVO may place the return object in this local.
-	return plaintext;
 }
 
 } // namespace pa_apus_crypto

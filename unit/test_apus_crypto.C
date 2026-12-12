@@ -820,28 +820,6 @@ static std::string seal_error_text(const Input &input, const std::string &plaint
 	return std::string();
 }
 
-static std::string cbc_encrypt_error_text(const std::string &key,
-		const std::string &plaintext) {
-	try {
-		cbc_no_iv_encrypt((const unsigned char *)key.data(), key.size(),
-			(const unsigned char *)plaintext.data(), plaintext.size());
-	} catch(const Error &error) {
-		return error.message;
-	}
-	return std::string();
-}
-
-static std::string cbc_decrypt_error_text(const std::string &key,
-		const std::string &ciphertext) {
-	try {
-		cbc_no_iv_decrypt((const unsigned char *)key.data(), key.size(),
-			(const unsigned char *)ciphertext.data(), ciphertext.size());
-	} catch(const Error &error) {
-		return error.message;
-	}
-	return std::string();
-}
-
 static bool free_of(const std::string &text, const std::string &needle) {
 	return needle.empty() || text.find(needle) == std::string::npos;
 }
@@ -920,19 +898,6 @@ static void test_errors_carry_no_data() {
 	bad = input(ALGO_GCM, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_BINARY);
 	check_message_is_data_free(seal_error_text(bad, plaintext, secret), secret,
 		plaintext, "binary with charset");
-
-	check_message_is_data_free(cbc_encrypt_error_text("short", plaintext),
-		"short", plaintext, "legacy key length");
-	check_message_is_data_free(cbc_decrypt_error_text(
-		"short", "0123456789abcdef"), "short", plaintext,
-		"legacy decrypt key length", "0123456789abcdef");
-	check_message_is_data_free(cbc_decrypt_error_text(
-		"0123456789abcdef", "not-a-block"), "0123456789abcdef", plaintext,
-		"legacy ciphertext length");
-	std::string bad_padding(16, '\0');
-	check_message_is_data_free(
-		cbc_decrypt_error_text("0123456789abcdef", bad_padding),
-		"0123456789abcdef", plaintext, "legacy bad padding", bad_padding);
 
 	bool threw = false;
 	try {

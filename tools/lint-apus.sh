@@ -24,18 +24,16 @@ CPPCHECK_C_INCLUDES="$CORE_INCLUDES -Iparser3/src/lib/md5"
 TIDY_INCLUDES="$CORE_INCLUDES -Iparser3/src/include"
 # types/ is absent on purpose, same reason as src/include: with -Iparser3/src/types
 # cppcheck parses upstream type headers (pa_junction.h, pa_vhash.h,
-# pa_vmethod_frame.h) and fails on their warnings. The fork's own type headers,
-# pa_vapus_crypto.h and pa_vapus_legacy.h, are analysed by clang-tidy in the
-# Docker build (LINT_APUS=1), which has the generated Parser3 headers.
+# pa_vmethod_frame.h) and fails on their warnings. The fork's own type header,
+# pa_vapus_crypto.h, is analysed by clang-tidy in the Docker build
+# (LINT_APUS=1), which has the generated Parser3 headers.
 
 # cppcheck needs one standard per language: C++ (adapter, core, C++ tests)
 # and C (SHA-2 test) are checked separately.
 CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
-parser3/src/classes/apus_legacy.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
-unit/test_legacy.C
 unit/test_framework.C
 unit/test_apus_crypto_policy.C
 unit/test_argon2.C
@@ -49,7 +47,6 @@ CPPCHECK_C_FILES="unit/test_sha2.c"
 TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
-unit/test_legacy.C
 unit/test_framework.C
 unit/test_apus_crypto_policy.C
 unit/test_argon2.C

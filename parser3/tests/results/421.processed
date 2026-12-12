@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 11911
+Content-Length: 11626
 
 1. nonexistent method exception check for all classes
 Class MAIN methoded ^MAIN:bad[] Exception type: parser.runtime,
@@ -20,12 +20,6 @@ Comment: apus/crypto method not found
 Exception type: parser.runtime,
 Source: bad,
 Comment: apus/crypto method not found
-Class apus/legacy methoded ^apus/legacy:bad[] Exception type: parser.runtime,
-Source: bad,
-Comment: apus/legacy method not found
-Exception type: parser.runtime,
-Source: bad,
-Comment: apus/legacy method not found
 Class array methoded ^array:bad[] Exception type: parser.runtime,
 Source: bad,
 Comment: array method not found
@@ -235,10 +229,6 @@ $amqp:bad no exception
 no exception
 Class apus/crypto
 $apus/crypto:bad /crypto:bad
-no exception
-no exception
-Class apus/legacy
-$apus/legacy:bad /legacy:bad
 no exception
 no exception
 Class array

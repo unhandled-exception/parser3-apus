@@ -44,10 +44,6 @@ _Avoid_: режим шифрования (двусмысленно)
 Стабильный номер полного набора (**cipher** + **mode** и отдельный MAC, если он не встроен в mode), записанный в **P3C envelope**; номера не переиспользуются.
 _Avoid_: algo (как имя **cipher**), suite
 
-**legacy ciphertext**:
-Шифртекст старого формата (`aes-tool` cbc-no-iv / `pgcrypto encrypt()`): AES-CBC с нулевым IV, PKCS#7, padded base64 без конверта.
-_Avoid_: старый P3C, pgcrypto-конверт
-
 **raw key**:
 Литеральные байты AES-ключа длиной 16/24/32, которые не выводятся из **secret** через HKDF.
 _Avoid_: secret, пароль
