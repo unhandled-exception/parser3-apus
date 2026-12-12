@@ -22,18 +22,18 @@ volatile const char * IDENT_APUS_LEGACY_C="$Id$" IDENT_PA_VAPUS_LEGACY_H;
 
 // class
 
-class MLegacy: public Methoded {
+class MApusLegacy: public Methoded {
 public:
-	MLegacy();
+	MApusLegacy();
 
 public: // Methoded
 	/// only ^apus/legacy:pg-aes-* calls; no object instances
 	bool used_directly() { return false; }
 };
 
-// global variables
+// global variable
 
-DECLARE_CLASS_VAR(apus_legacy, new MLegacy);
+DECLARE_CLASS_VAR(apus_legacy, new MApusLegacy);
 
 // helpers
 
@@ -132,7 +132,7 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 
 // constructor
 
-MLegacy::MLegacy(): Methoded("apus/legacy") {
+MApusLegacy::MApusLegacy(): Methoded("apus/legacy") {
 	add_native_method("pg-aes-encrypt", Method::CT_STATIC, _pg_aes_encrypt, 2, 2);
 	add_native_method("pg-aes-decrypt", Method::CT_STATIC, _pg_aes_decrypt, 2, 2);
 }

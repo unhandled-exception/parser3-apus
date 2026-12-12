@@ -6,7 +6,7 @@
 
 `parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, C++ unit tests and fixtures, and reference implementations.
 
-Fork classes follow the upstream layout: `parser3/src/classes/<name>.C` holds the `M` class, its handlers and `DECLARE_CLASS_VAR`; `parser3/src/types/pa_v<name>.h` declares the `V` class and `extern Methoded* <name>_class`. `classes/` carries no per-class headers.
+Fork classes follow the upstream layout: `parser3/src/classes/<name>.C` holds the `M` class, its handlers and `DECLARE_CLASS_VAR`; `parser3/src/types/pa_v<name>.h` declares the `V` class and `extern Methoded* <name>_class`. `classes/` carries no M/V class headers; shared class-free headers such as `apus_crypto_policy.h` stay there.
 
 ### Upstream sync
 

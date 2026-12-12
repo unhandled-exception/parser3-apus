@@ -22,6 +22,11 @@ CPPCHECK_C_INCLUDES="$CORE_INCLUDES -Iparser3/src/lib/md5"
 # so it needs src/include; cppcheck must not get it: without the include path
 # its missingInclude noise stays suppressed and upstream headers are not analysed.
 TIDY_INCLUDES="$CORE_INCLUDES -Iparser3/src/include"
+# types/ is absent on purpose, same reason as src/include: with -Iparser3/src/types
+# cppcheck parses upstream type headers (pa_junction.h, pa_vhash.h,
+# pa_vmethod_frame.h) and fails on their warnings. The fork's own type headers,
+# pa_vapus_crypto.h and pa_vapus_legacy.h, are analysed by clang-tidy in the
+# Docker build (LINT_APUS=1), which has the generated Parser3 headers.
 
 # cppcheck needs one standard per language: C++ (adapter, core, C++ tests)
 # and C (SHA-2 test) are checked separately.

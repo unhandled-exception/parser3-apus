@@ -1,3 +1,10 @@
+2026-12-12  Oleg Volchkov
+
+	* src/classes/apus_crypto.C, src/types/pa_vapus_crypto.h,
+	  src/classes/apus_legacy.C, src/types/pa_vapus_legacy.h,
+	  src/main/pa_request.C: user-facing V classes moved to types/,
+	  M classes declared in their .C files
+
 2026-12-11  Oleg Volchkov
 
 	* src/classes/apus_crypto.C, src/classes/apus_crypto.h,

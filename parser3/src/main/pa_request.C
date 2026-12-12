@@ -238,7 +238,7 @@ Request::Request(SAPI_Info& asapi_info, Request_info& arequest_info, String::Lan
 	// apus-crypto class
 	put_class(new VApusCrypto);
 	// apus/legacy class (temporary migration bridge)
-	put_class(new VLegacy);
+	put_class(new VApusLegacy);
 	// math class
 	put_class(new VMath);
 	// memory class

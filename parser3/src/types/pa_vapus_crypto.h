@@ -1,5 +1,5 @@
 /** @file
-	Parser: @b apus/crypto parser class decls.
+	Parser: @b apus/crypto parser class decl.
 
 	Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)
 	Authors: Oleg Volchkov <oleg@volchkov.net>

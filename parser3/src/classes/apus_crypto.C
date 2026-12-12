@@ -25,6 +25,11 @@ using pa_apus_crypto::wipe;
 
 volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_PA_VAPUS_CRYPTO_H;
 
+// defines
+
+#define DEFAULT_AES_BITS pa_apus_crypto::AES_BITS_256
+#define DEFAULT_PASSWORD_LENGTH 20
+
 // class
 
 class MApusCrypto: public Methoded {
@@ -36,14 +41,9 @@ public: // Methoded
 	bool used_directly() { return false; }
 };
 
-// global variables
+// global variable
 
 DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
-
-// defines
-
-#define DEFAULT_AES_BITS pa_apus_crypto::AES_BITS_256
-#define DEFAULT_PASSWORD_LENGTH 20
 
 // helpers
 

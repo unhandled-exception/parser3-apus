@@ -34,7 +34,7 @@ Only files under `parser3/`, for example:
 
 - `parser3/src/lib/cifra/` — vendored cifra (CC0) plus `PATCHES.md`
 - `parser3/src/lib/pa_apus_crypto/`
-- `parser3/src/classes/apus_crypto.C`, `parser3/src/types/pa_vapus_crypto.h`
+- `parser3/src/classes/apus_crypto.C`, `parser3/src/types/pa_vapus_crypto.h`, `parser3/src/types/Makefile.am`
 - `parser3/src/classes/classes.C`, `parser3/src/classes/Makefile.am`, `parser3/src/classes/classes.vcproj`
 - `parser3/src/include/pa_random.h`, `parser3/src/main/pa_random.C`
 - `parser3/src/lib/Makefile.am`
@@ -55,7 +55,7 @@ even though it lives under `parser3/`:
 
 - `parser3/src/classes/apus_legacy.C`, `parser3/src/types/pa_vapus_legacy.h`
 - the `ADD_CLASS_VAR(apus_legacy)` line in `parser3/src/classes/classes.C`
-- the `put_class(new VLegacy)` line and `#include "pa_vapus_legacy.h"` in
+- the `put_class(new VApusLegacy)` line and `#include "pa_vapus_legacy.h"` in
   `parser3/src/main/pa_request.C`
 - `apus_legacy` entries in `parser3/src/classes/Makefile.am`/`Makefile.in`,
   `parser3/src/types/Makefile.am`/`Makefile.in`
@@ -80,7 +80,7 @@ fork_lines=$(git diff parser3-base..upstream-proposal -- \
 	parser3/src/classes/Makefile.am parser3/src/classes/Makefile.in \
 	parser3/src/types/Makefile.am parser3/src/types/Makefile.in \
 	parser3/tests/results/323.processed parser3/tests/results/421.processed \
-	| grep -E '^\+.*(apus_legacy|VLegacy|apus/legacy)' || true)
+	| grep -E '^\+.*(apus_legacy|VApusLegacy|apus/legacy)' || true)
 blocked_doc=0
 if [ "${ALLOW_CRYPTO_DOC:-0}" != 1 ] \
 	&& printf '%s\n' "$changes" | grep -qx 'parser3/docs/crypto.md'; then
