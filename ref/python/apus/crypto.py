@@ -410,7 +410,7 @@ def _parse_argon2(template: str | None) -> dict:
         raise P3CError("only argon2id is supported")
     match = _ARGON2_RE.match(text)
     if not match:
-        if text.startswith("$argon2id$"):
+        if text.startswith("$argon2id$v="):
             raise P3CError("invalid argon2id hash string")
         raise P3CError("only argon2id is supported")
     if match.group("v") != "19":
