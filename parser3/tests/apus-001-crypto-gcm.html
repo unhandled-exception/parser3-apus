@@ -17,7 +17,7 @@ Two encryptions: ^if($token eq $token2){same}{different}
 $empty[^apus/crypto:aes-encrypt[;$secret]]
 Empty: [^apus/crypto:aes-decrypt[$empty;$secret]]
 $o[^apus/crypto:aes-encrypt[hello P3C;$secret;$.mode[gcm] $.bits[128] $.format[base64]]]
-Explicit options: standard=[^if(^o.match[^^[A-Za-z0-9+/]+=*\z][]){ok}{bad}] no_dash=[^if(^o.match[[-]][]){bad}{ok}] no_underscore=[^if(^o.match[[_]][]){bad}{ok}] ^apus/crypto:aes-decrypt[$o;$secret;$.format[base64]]
+Explicit options: standard=[^if(^o.match[^^[A-Za-z0-9+/]+=*\z][]){ok}{bad}] no_dash=[^if(^o.match[[-]][]){bad}{ok}] no_underscore=[^if(^o.match[[_]][]){bad}{ok}] has_pad=[^if(^o.match[=][]){ok}{bad}] ^apus/crypto:aes-decrypt[$o;$secret;$.format[base64]]
 
 Taint
 $html[^apus/crypto:aes-encrypt[<b>bold</b>;$secret]]

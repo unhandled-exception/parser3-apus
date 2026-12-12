@@ -50,6 +50,35 @@ int main() {
 
 	CHECK_STREQ(INVALID_OPTION, "apus/crypto: called with invalid option");
 	CHECK_STREQ(BAD_FORMAT, "apus/crypto: only base64 or base64url format is supported");
+	CHECK_STREQ(BAD_MODE, "apus/crypto: mode must be gcm or cbc");
+	CHECK_STREQ(BAD_BITS, "apus/crypto: bits must be 128, 192 or 256");
+	CHECK_STREQ(BAD_LENGTH, "apus/crypto: length must be 8..256");
+	CHECK_STREQ(CHARSET_WITH_BINARY, "apus/crypto: charset is not applicable to binary data");
+
+	int value = 0;
+	CHECK(parse_int("128", value));
+	CHECK_EQ(value, 128);
+	CHECK(parse_int("-1", value));
+	CHECK_EQ(value, -1);
+	CHECK(parse_int("0", value));
+	CHECK_EQ(value, 0);
+	CHECK(parse_int("000128", value));
+	CHECK_EQ(value, 128);
+	CHECK(parse_int("2000000", value));
+	CHECK_EQ(value, 2000000);
+	CHECK(parse_int("2147483647", value));
+	CHECK_EQ(value, 2147483647);
+	CHECK(parse_int("-2147483648", value));
+	CHECK_EQ(value, INT_MIN);
+	CHECK(!parse_int("-2147483649", value));
+	CHECK(!parse_int("", value));
+	CHECK(!parse_int("-", value));
+	CHECK(!parse_int("+128", value));
+	CHECK(!parse_int(" 128", value));
+	CHECK(!parse_int("128 ", value));
+	CHECK(!parse_int("128.5", value));
+	CHECK(!parse_int("12a", value));
+	CHECK(!parse_int("2147483648", value));
 	CHECK_EQ((int)classify_format("base64"), (int)FORMAT_BASE64);
 	CHECK_EQ((int)classify_format("base64url"), (int)FORMAT_BASE64URL);
 	CHECK_EQ((int)classify_format("hex"), (int)FORMAT_UNKNOWN);

@@ -128,7 +128,7 @@ AES — симметричный блочный шифр: он шифрует д
 
 - `$.format` не `base64url`/`base64` — `apus/crypto: only base64 or base64url format is supported`;
 - неизвестная опция — `apus/crypto: called with invalid option`;
-- битый base64 — `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope` или `Unexpected end of chars in apus/crypto envelope`;
+- битый base64 — `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope`, `Unexpected '=' on position N is detected in apus/crypto envelope` или `Unexpected end of chars in apus/crypto envelope`;
 - пустой конверт — `apus/crypto: P3C envelope is empty`;
 - структурно битый конверт — `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes`;
 - NUL в расшифрованном String — `apus/crypto: decoded string contains \x00`;
@@ -379,7 +379,8 @@ CBC. Общая длина конверта: `header + taglen + body`.
   до расшифровки и снятия padding.
 - Наружу конверт отдаётся по умолчанию в base64url без padding; `$.format[base64]`
   даёт стандартный алфавит с padding. При декодировании допускаются оба
-  алфавита, whitespace и padding, но не посторонние символы.
+  алфавита (в том числе смешанные), whitespace и padding, но не посторонние
+  символы.
 - Структурные ошибки полей сообщаются конкретно; подмена `body`/`tag`,
   структурно валидная подмена `header` или неверный secret дают обезличенное
   `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`.

@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 4705
+Content-Length: 4718
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -11,7 +11,7 @@ Default encoding: url=[ok] no_pad=[ok] no_plus=[ok] no_slash=[ok]
 String: hello P3C
 Two encryptions: different
 Empty: []
-Explicit options: standard=[ok] no_dash=[ok] no_underscore=[ok] hello P3C
+Explicit options: standard=[ok] no_dash=[ok] no_underscore=[ok] has_pad=[ok] hello P3C
 Taint
 Escaped: &lt;b&gt;bold&lt;/b&gt;
 Charsets
