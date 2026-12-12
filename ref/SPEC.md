@@ -32,11 +32,13 @@ not part of `header`.
 - CBC: `HMAC-SHA256(header | ciphertext)`; `tag` is the 32-byte HMAC; body is
   ciphertext with PKCS#7 padding.
 
-The whole envelope (`header | tag | body`) is encoded with standard base64
-(`A-Za-z0-9+/`), padded with `=`, no line breaks. Decoders ignore ASCII
-whitespace and reject other non-alphabet characters. Base64 must be canonical:
-padding bits are zero and required padding is present; non-canonical encodings
-are rejected.
+The whole envelope (`header | tag | body`) is emitted as base64url
+(`A-Za-z0-9-_`) without padding, so a token is safe in URLs, cookies and JSON.
+(Parser3 additionally offers the standard alphabet with padding through
+`$.format[base64]`; the references always emit base64url.) Decoders accept both
+alphabets, whitespace (`SP`, `HT`, `CR`, `LF` only), and optional padding. The
+unused low bits of the last character are ignored, matching the Parser3 kernel:
+the tag authenticates the decoded bytes, not their spelling.
 
 ## Validation
 
@@ -57,6 +59,35 @@ Reject when any of these holds:
 - invalid base64.
 
 Authentication failures are reported as a single generic error.
+
+## Argon2id password hashing
+
+`argon2id_crypt(password, template=None)` returns a PHC string
+`$argon2id$v=19$m=M,t=T,p=P$<salt>$<hash>`. `argon2id_verify(password, phc)`
+recomputes the string and compares it with the stored one in constant time.
+
+- No template or `$argon2id$`: defaults `m=65536` KiB (64 MiB), `t=3`, `p=4`,
+  hash 32 bytes, random salt 16 bytes.
+- Partial template: the given parameters and/or salt; a missing salt is random
+  (16 bytes), a salt without a hash means hash length 32.
+- Full PHC: parameters, salt and hash length come from the string; the hash is
+  recomputed and the same full string is returned. Comparison is the caller's
+  job.
+- The template is trimmed at the edges (SP, HT, CR, LF only); the password is
+  not trimmed, an empty password is an error, and passwords must be valid
+  UTF-8 bytes (Parser3 also rejects bytes its source charset cannot map).
+- Limits: `m` 16384..2097152 KiB for generation and validation, `t` 1..10,
+  `p` 1..8, salt 8..64 bytes, hash 16..64 bytes (decoded lengths).
+- PHC fields use standard base64 without padding and must be canonical;
+  decimal parameters have no leading zeros; a full PHC does not end with `$`.
+- `argon2id_crypt` takes a third `salt` argument in Go (pass `nil` to
+  generate; Python exposes it as keyword-only `salt`); it is only used when
+  the template has no salt and exists for deterministic fixtures.
+- Only `argon2id` and `v=19` are accepted.
+
+`p` may be computed sequentially by an implementation; the resulting hash is
+identical to a parallel one. Shared fixtures live in `ref/fixtures/argon2.json`
+(OWASP 19 MiB/2/1 and RFC 9106 SECOND 64 MiB/3/4).
 
 ## Secret and keys
 
@@ -103,8 +134,9 @@ interpretation.
 
 ## CLI
 
-Both reference implementations expose `encrypt`, `decrypt` and `fixtures`
-subcommands. `--iv` is test-only; without it the IV is random. `--source-charset`
+Both reference implementations expose `encrypt`, `decrypt`, `argon2` and
+`fixtures` subcommands. `argon2 --password P --template T` prints the PHC
+string. `--iv` is test-only; without it the IV is random. `--source-charset`
 describes input text/secret, `--charset` the payload charset. `--dtype` is
 `string`, `text` or `binary`.
 

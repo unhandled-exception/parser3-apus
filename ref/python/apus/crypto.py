@@ -12,12 +12,14 @@ import binascii
 import hashlib
 import hmac
 import os
+import re
 import struct
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 MAGIC = b"P3C"
@@ -111,15 +113,32 @@ def _build_header(
     )
 
 
-def _decode_base64(token: str) -> bytes:
-    compact = "".join(token.split())
+_ASCII_SPACES = " \t\r\n"
+
+
+def encode_token(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def decode_token(token: str) -> bytes:
+    """Both alphabets, ASCII whitespace and optional padding are accepted.
+
+    The kernel decoder ignores the unused low bits of the last character, so
+    the reference does too; the tag authenticates the bytes, not the spelling.
+    """
+    compact = "".join(ch for ch in token if ch not in _ASCII_SPACES)
+    compact = compact.translate(str.maketrans("-_", "+/"))
+    if len(compact) % 4 == 1:
+        raise P3CError("unexpected end of base64")
+    compact += "=" * (-len(compact) % 4)
     try:
-        raw = base64.b64decode(compact, validate=True)
+        return base64.b64decode(compact, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise P3CError("invalid base64") from exc
-    if base64.b64encode(raw).decode("ascii") != compact:
-        raise P3CError("non-canonical base64")
-    return raw
+
+
+def _decode_base64(token: str) -> bytes:
+    return decode_token(token)
 
 
 def encrypt(
@@ -174,7 +193,7 @@ def encrypt(
         tag = hmac.new(mac_key, header + body, hashlib.sha256).digest()
 
     envelope = header + tag + body
-    return base64.b64encode(envelope).decode("ascii")
+    return encode_token(envelope)
 
 
 def _read(data: bytes, pos: int, size: int, what: str) -> tuple[bytes, int]:
@@ -333,6 +352,135 @@ def aes_cbc_decrypt(key: bytes, iv: bytes, body: bytes) -> bytes:
     return decryptor.update(body) + decryptor.finalize()
 
 
+# --- Argon2id (PHC string) -------------------------------------------------
+
+ARGON2_DEFAULT_M = 65536
+ARGON2_DEFAULT_T = 3
+ARGON2_DEFAULT_P = 4
+ARGON2_DEFAULT_HASH_LEN = 32
+ARGON2_SALT_LEN = 16
+ARGON2_MIN_M = 16384
+ARGON2_MAX_M = 2097152
+ARGON2_MIN_T, ARGON2_MAX_T = 1, 10
+ARGON2_MIN_P, ARGON2_MAX_P = 1, 8
+ARGON2_MIN_SALT_LEN, ARGON2_MAX_SALT_LEN = 8, 64
+ARGON2_MIN_HASH_LEN, ARGON2_MAX_HASH_LEN = 16, 64
+
+_ARGON2_RE = re.compile(
+    r"^\$argon2id\$v=(?P<v>[0-9]+)\$m=(?P<m>[0-9]+),t=(?P<t>[0-9]+),p=(?P<p>[0-9]+)"
+    r"(?:\$(?P<salt>[A-Za-z0-9+/]+))?(?:\$(?P<hash>[A-Za-z0-9+/]+))?\$?$"
+)
+
+
+def _phc_b64(text: str) -> bytes:
+    if not text or "=" in text:
+        raise P3CError("invalid base64 in PHC string")
+    try:
+        raw = base64.b64decode(text + "=" * (-len(text) % 4), validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise P3CError("invalid base64 in PHC string") from exc
+    if base64.b64encode(raw).decode("ascii").rstrip("=") != text:
+        raise P3CError("invalid base64 in PHC string")
+    return raw
+
+
+def _phc_encode(m: int, t: int, p: int, salt: bytes, digest: bytes) -> str:
+    def enc(value: bytes) -> str:
+        return base64.b64encode(value).decode("ascii").rstrip("=")
+
+    return f"$argon2id$v=19$m={m},t={t},p={p}${enc(salt)}${enc(digest)}"
+
+
+def _trim_ascii(text: str) -> str:
+    return text.strip(" \t\r\n")
+
+
+def _parse_argon2(template: str | None) -> dict:
+    request = {
+        "m": ARGON2_DEFAULT_M,
+        "t": ARGON2_DEFAULT_T,
+        "p": ARGON2_DEFAULT_P,
+        "salt": None,
+        "hash_len": ARGON2_DEFAULT_HASH_LEN,
+    }
+    text = _trim_ascii(template or "")
+    if text in ("", "$argon2id$"):
+        return request
+    if not text.startswith("$argon2id$"):
+        raise P3CError("only argon2id is supported")
+    match = _ARGON2_RE.match(text)
+    if not match:
+        if text.startswith("$argon2id$v="):
+            raise P3CError("invalid argon2id hash string")
+        raise P3CError("only argon2id is supported")
+    if match.group("v") != "19":
+        raise P3CError("argon2id version must be 19")
+    for key in ("m", "t", "p"):
+        value = match.group(key)
+        if len(value) > 10 or (len(value) > 1 and value[0] == "0"):
+            raise P3CError("invalid argon2id hash string")
+        try:
+            request[key] = int(value)
+        except ValueError as exc:
+            raise P3CError("invalid argon2id hash string") from exc
+    salt = match.group("salt")
+    digest = match.group("hash")
+    if text.endswith("$") and digest:
+        raise P3CError("invalid argon2id hash string")
+    if salt:
+        request["salt"] = _phc_b64(salt)
+        if not ARGON2_MIN_SALT_LEN <= len(request["salt"]) <= ARGON2_MAX_SALT_LEN:
+            raise P3CError("argon2id parameters are out of range")
+    if digest:
+        decoded = _phc_b64(digest)
+        request["hash_len"] = len(decoded)
+        if not ARGON2_MIN_HASH_LEN <= request["hash_len"] <= ARGON2_MAX_HASH_LEN:
+            raise P3CError("argon2id parameters are out of range")
+    if not (
+        ARGON2_MIN_M <= request["m"] <= ARGON2_MAX_M
+        and ARGON2_MIN_T <= request["t"] <= ARGON2_MAX_T
+        and ARGON2_MIN_P <= request["p"] <= ARGON2_MAX_P
+    ):
+        raise P3CError("argon2id parameters are out of range")
+    return request
+
+
+def argon2id_crypt(password: bytes, template: str | None = None, *,
+                   salt: bytes | None = None) -> str:
+    """Hash or re-hash an Argon2id password, returning the full PHC string."""
+    if not password:
+        raise P3CError("password must not be empty")
+    try:
+        password.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise P3CError("password is not valid UTF-8") from exc
+    request = _parse_argon2(template)
+    salt = request["salt"] if request["salt"] is not None else salt
+    if salt is None:
+        salt = os.urandom(ARGON2_SALT_LEN)
+    if not ARGON2_MIN_SALT_LEN <= len(salt) <= ARGON2_MAX_SALT_LEN:
+        raise P3CError("argon2id parameters are out of range")
+    kdf = Argon2id(
+        salt=salt,
+        length=request["hash_len"],
+        iterations=request["t"],
+        lanes=request["p"],
+        memory_cost=request["m"],
+    )
+    digest = kdf.derive(password)
+    return _phc_encode(request["m"], request["t"], request["p"], salt, digest)
+
+
+def argon2id_verify(password: bytes, phc: str) -> bool:
+    """Recompute the PHC string and compare it with the stored one."""
+    stored = _trim_ascii(phc or "")
+    try:
+        recomputed = argon2id_crypt(password, stored)
+    except P3CError:
+        return False
+    return hmac.compare_digest(recomputed, stored)
+
+
 class Crypto:
     """P3C-реализация в стиле Parser для Python.
 
@@ -353,7 +501,7 @@ class Crypto:
         if bits not in (128, 192, 256):
             raise P3CError("bits must be 128, 192 or 256")
         raw = os.urandom(bits // 8)
-        return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+        return encode_token(raw)
 
     def parse_envelope(self, token: str) -> Envelope:
         raw = _decode_base64(token)
@@ -365,10 +513,17 @@ class Crypto:
         return _build_header(algo, bits, dtype, charset, iv, tag_len)
 
     def build_envelope(self, header: bytes, tag: bytes, body: bytes) -> str:
-        return base64.b64encode(header + tag + body).decode("ascii")
+        return encode_token(header + tag + body)
 
     def derive_key(self, secret: bytes, salt: bytes, info: bytes, length: int) -> bytes:
         return hkdf_sha256(secret, salt, info, length)
+
+    def argon2id_crypt(self, password: bytes, template: str | None = None,
+                       *, salt: bytes | None = None) -> str:
+        return argon2id_crypt(password, template, salt=salt)
+
+    def argon2id_verify(self, password: bytes, phc: str) -> bool:
+        return argon2id_verify(password, phc)
 
 
 crypto = Crypto()

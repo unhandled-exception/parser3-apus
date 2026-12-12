@@ -21,9 +21,18 @@ def c_string(value: str) -> str:
     return f'"{escaped}"'
 
 
+def decode_token(token: str) -> bytes:
+    """Envelope tokens are base64url without padding; be lenient like Parser3."""
+    compact = "".join(ch for ch in token if ch not in " \t\r\n")
+    compact = compact.translate(str.maketrans("-_", "+/"))
+    if len(compact) % 4 == 1:
+        raise ValueError("unexpected end of base64")
+    return base64.b64decode(compact + "=" * (-len(compact) % 4), validate=True)
+
+
 def envelope_raw(case: dict) -> bytes | None:
     try:
-        return base64.b64decode(case["token"], validate=True)
+        return decode_token(case["token"])
     except (ValueError, TypeError):
         if case.get("error"):
             return None

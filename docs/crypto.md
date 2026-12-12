@@ -1,11 +1,12 @@
-# Класс `apus/crypto`: AES-GCM, AES-CBC и генерация секретов
+# Класс `apus/crypto`: AES-GCM, AES-CBC, генерация секретов и Argon2id
 
 `apus/crypto` — статический класс Parser3 для аутентифицированного шифрования.
 Динамически инстанцировать его нельзя: `^apus/crypto::create[]` и `^apus/crypto:create[]`
 завершаются ошибкой, как у `math`.
 
 Поддерживаются AES-GCM и AES-CBC с обязательной аутентификацией
-(encrypt-then-MAC), а также генерация текстовых секретов `aes-genkey`.
+(encrypt-then-MAC), генерация текстовых секретов `aes-genkey`/`genpassword`
+и хеширование паролей Argon2id (`argon2id-crypt`).
 
 ## Что такое AES и какие режимы поддерживаются
 
@@ -54,25 +55,18 @@ AES — симметричный блочный шифр: он шифрует д
 Для новых данных рекомендуется GCM; CBC поддержан для случаев, где нужен
 именно CBC + HMAC.
 
-## API
+## Методы
 
-```
+### `aes-encrypt`
+
+```parser3
+^apus/crypto:aes-encrypt[data;secret]
 ^apus/crypto:aes-encrypt[data;secret;
     $.mode[gcm|cbc]
     $.bits(128|192|256)
-    $.format[base64]
+    $.format[base64url|base64]
     $.charset[...]
 ]
-
-^apus/crypto:aes-decrypt[data;secret;
-    $.format[base64]
-]
-
-^apus/crypto:aes-genkey[]
-^apus/crypto:aes-genkey(128|192|256)
-
-^apus/crypto:genpassword[]
-^apus/crypto:genpassword(length)
 ```
 
 - `data` — строка или файл. Строка и текстовый файл шифруются как текст,
@@ -80,64 +74,179 @@ AES — симметричный блочный шифр: он шифрует д
 - `secret` — непустая строка. Она нормализуется из `source` в UTF-8, а ключ
   выводится через HKDF-SHA256.
 - `$.mode` — `gcm` (по умолчанию) или `cbc`; см. раздел о режимах выше.
-- `$.bits` — размер ключа AES: `128`, `192` или `256`; по умолчанию `256`. Блок AES всегда 128 бит.
-- `$.format` — только `base64`; это же значение по умолчанию.
+- `$.bits` — размер ключа AES: `128`, `192` или `256`; по умолчанию `256`.
+  Блок AES всегда 128 бит.
+- `$.format` — `base64url` (по умолчанию) или `base64`. `base64url` — алфавит
+  `A-Za-z0-9-_` без padding, токен безопасен в URL, cookie и JSON; `base64` —
+  стандартный алфавит `+/` с padding, для обмена с внешними системами.
 - `$.charset` — кодировка открытого текста внутри конверта, по умолчанию
   UTF-8. Для binary-данных параметр запрещён. Непереводимые символы
   кодируются нативно, как в `Charset::transcode`: `&#N;` для BMP и `%XX`
   на каждый байт UTF-8 вне BMP. Строка с `\x00` не шифруется как String:
-  сохраните такие данные в бинарный файл. При расшифровке `String` с `\x00`
-  также отклоняется; для таких данных используйте binary-контейнер.
-- IV генерируется `random_secure()` и хранится в конверте: 12 байт для GCM,
-  16 для CBC. Параметра `$.iv` нет. Пользовательского `$.aad` тоже нет:
+  сохраните такие данные в бинарный файл.
+- IV/nonce генерируется `random_secure()` и хранится в конверте: 12 байт для
+  GCM, 16 для CBC. Параметра `$.iv` нет. Пользовательского `$.aad` тоже нет:
   AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
 - CBC: PKCS#7 padding; HMAC-SHA256 (tag 32) по `header | ciphertext`,
   проверяется **до** расшифровки и распаковки padding; сравнение за
   постоянное время.
-- `aes-decrypt` берёт режим, длину ключа, IV, tag и charset из конверта; `$.mode` у него нет.
+- Возвращает tainted токен P3C-конверта в выбранной кодировке.
+
+Ошибки:
+
+- неизвестный `$.mode` — `apus/crypto: mode must be gcm or cbc`;
+- `$.format` не `base64url`/`base64` — `apus/crypto: only base64 or base64url format is supported`;
+- нечисловой `$.bits` или вне диапазона `int` — `apus/crypto: bits must be 128, 192 or 256`;
+- числовой `$.bits` не 128/192/256 — `apus/crypto: invalid P3C key size N; expected 128, 192 or 256`;
+- `data` не строка/файл — `apus/crypto: data must be string or file`;
+- NUL в String — `apus/crypto: string contains \x00...` (сохраните данные в бинарный файл);
+- пустой `secret` — `apus/crypto: secret must not be empty`;
+- неизвестный `$.charset` — `unknown charset` без имени charset в `Source`;
+- неизвестная опция — `apus/crypto: called with invalid option`;
+- `$.charset` вместе с binary — `apus/crypto: charset is not applicable to binary data`.
+
+### `aes-decrypt`
+
+```parser3
+^apus/crypto:aes-decrypt[data;secret]
+^apus/crypto:aes-decrypt[data;secret;$.format[base64url|base64]]
+```
+
+- `data` — токен P3C-конверта от `aes-encrypt`.
+- `secret` — тот же непустой `secret`, что при шифровании.
+- `$.format` — `base64url` (по умолчанию) или `base64`; значение проверяется,
+  но на чтении принимаются оба алфавита и padding, поэтому старые токены и
+  копипаст из хранилища работают без флагов.
+- Режим, длина ключа, IV, tag и charset берутся из конверта; `$.mode` у метода
+  нет. Подмена служебных байтов распознаётся до аутентификации, подмена
+  `body`/`tag` или неверный `secret` дают обезличенную ошибку.
+- Возвращает tainted `String` или `VFile` того же типа, что шифровали. При
+  расшифровке `String` с `\x00` отклоняется; для таких данных используйте
+  binary-контейнер.
+
+Ошибки:
+
+- `$.format` не `base64url`/`base64` — `apus/crypto: only base64 or base64url format is supported`;
+- неизвестная опция — `apus/crypto: called with invalid option`;
+- битый base64 — `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope`, `Unexpected '=' on position N is detected in apus/crypto envelope` или `Unexpected end of chars in apus/crypto envelope`;
+- пустой конверт — `apus/crypto: P3C envelope is empty`;
+- структурно битый конверт — `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes`;
+- NUL в расшифрованном String — `apus/crypto: decoded string contains \x00`;
+- неверный `secret` или подмена `header`/`body`/`tag` — `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`.
+
+### `aes-genkey`
+
+```parser3
+^apus/crypto:aes-genkey[]
+^apus/crypto:aes-genkey(bits)
+```
+
+- `bits` — `128`, `192` или `256`; по умолчанию `256`.
+- Возвращает clean-секрет из `bits/8` случайных байт в base64url без padding:
+  128 бит — 22 символа, 192 — 32, 256 — 43.
+- Секрет можно вставлять в `.p`/`auto.p`: алфавит `[A-Za-z0-9_-]`, без
+  пробелов и спецсимволов Parser.
+
+Ошибки:
+
+- `bits` не `128`/`192`/`256`, нечисловой или вне диапазона `int` —
+  `apus/crypto: bits must be 128, 192 or 256`.
+
+### `genpassword`
+
+```parser3
+^apus/crypto:genpassword[]
+^apus/crypto:genpassword(length)
+```
+
+- `length` — 8..256; по умолчанию 20.
+- Алфавит — `A-Z`, `a-z`, `0-9` и `!@#$%^*()-_=+[]{}:;,.?`; пробел, кавычки,
+  backslash, `<`, `>` и `&` исключены.
+- Гарантируется минимум один символ каждого класса — заглавная, строчная,
+  цифра, спецсимвол; первый символ — всегда буква, чтобы пароль не выглядел
+  как опция командной строки. Остальные позиции выбираются равномерно по
+  всему алфавиту, затем хвост перемешивается, а первый символ остаётся
+  буквой; выбор — с отбраковкой, без modulo bias, источник — `random_secure()`.
+- `genpassword` не заменяет `aes-genkey`: там base64url-секрет для AES, здесь
+  человекочитаемый пароль.
+- Возвращает clean-строку.
+
+Ошибки:
+
+- `length` вне 8..256, нечисловая или вне диапазона `int` —
+  `apus/crypto: length must be 8..256`.
+
+### `argon2id-crypt`
+
+```parser3
+^apus/crypto:argon2id-crypt[password]
+^apus/crypto:argon2id-crypt[password;$argon2id$]
+^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=...,t=...,p=...$]
+^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=...,t=...,p=...$<salt>]
+^apus/crypto:argon2id-crypt[password;<полная хеш-строка>]
+```
+
+Хеширование и проверка паролей в стиле `math:crypt`. Второй аргумент —
+хеш-строка Argon2id; метод возвращает её же в полном виде, а сравнение с
+сохранённой делает вызывающий код. Хеш-строка самодостаточна: несёт версию,
+параметры, соль и хеш — `$argon2id$v=19$m=...,t=...,p=...$<соль>$<хеш>`.
+Стандартная форма такой строки известна как PHC (Password Hashing Competition);
+её понимают другие реализации Argon2id, например PHP `password_verify`.
+
+- Нет второго аргумента или он равен `$argon2id$` — дефолтные параметры и
+  случайная соль.
+- Неполная строка с параметрами без соли — заданные параметры и случайная соль.
+- Неполная строка с солью без хеша — заданные параметры и соль, хеш 32 байта.
+- Полная хеш-строка — параметры, соль и длина хеша берутся из строки, хеш
+  пересчитывается, возвращается полная строка.
+- Дефолт: `m=65536` КиБ (64 МиБ), `t=3`, `p=4`, хеш 32, соль 16, `v=19`.
+  Это SECOND RECOMMENDED из RFC 9106; FIRST RECOMMENDED (`m=2` ГиБ, `t=1`,
+  `p=4`) задаётся неполной хеш-строкой.
+- `m` 16 МиБ..2 ГиБ и при генерации, и при валидации; `t` 1..10, `p` 1..8,
+  соль 8..64, хеш 16..64.
+- Неполная и полная строка тримятся по краям; пароль — нет, пробелы в нём значимы.
+- Пароль нормализуется из `source` в UTF-8; пустой пароль — ошибка.
+- Выход — clean-строка. Другие алгоритмы (`argon2i`, `argon2d`, `$2y$`) и
+  `v != 19` отвергаются.
+- Библиотека собрана с `ARGON2_NO_THREADS`: `p` учитывается, но обходы
+  считаются последовательно. Результат совпадает с многопоточным Argon2id,
+  платой за переносимость является время.
+
+Рекомендованные профили: соль 128 бит и тег 256 бит во всех строках; дефолт —
+первая строка.
+
+| Хеш-строка (второй аргумент) | Расшифровка параметров | Источник рекомендации | Описание |
+|---|---|---|---|
+| `$argon2id$v=19$m=65536,t=3,p=4$` | 64 МиБ памяти, 3 итерации, 4 потока | [RFC 9106 §4](https://www.rfc-editor.org/rfc/rfc9106.html#section-4), SECOND RECOMMENDED — **дефолт класса** | Разумный выбор по умолчанию для обычного сервера: одна проверка пароля стоит ~64 МиБ и три прохода по памяти, что укладывается в доли секунды. Менять параметры без причины не нужно: они записаны в самой хеш-строке, поэтому старые записи продолжают проверяться со своими значениями даже после смены дефолта. |
+| `$argon2id$v=19$m=2097152,t=1,p=4$` | 2 ГиБ памяти, 1 итерация, 4 потока | [RFC 9106 §4](https://www.rfc-editor.org/rfc/rfc9106.html#section-4), FIRST RECOMMENDED | Максимальная стоимость подбора для атакующего за счёт памяти: один вызов резервирует 2 ГиБ, поэтому подходит только выделенному серверу аутентификации с контролем одновременных проверок. Итерация одна — защита держится на объёме памяти, а не на числе проходов. |
+| `$argon2id$v=19$m=47104,t=1,p=1$` | 46 МиБ памяти, 1 итерация, 1 поток | [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id) | Экономный по CPU вариант: одна итерация и 46 МиБ. `p=1` совпадает с нашей последовательной сборкой (`ARGON2_NO_THREADS`), поэтому нет ложного ожидания ускорения от потоков. Удобен при высоком потоке логинов и ограниченном CPU. |
+| `$argon2id$v=19$m=19456,t=2,p=1$` | 19 МиБ памяти, 2 итерации, 1 поток | [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id), минимальная конфигурация | Минимум, который OWASP называет рекомендуемым: 19 МиБ и две итерации. Для контейнеров, маломощных инстансов и случаев, когда память важнее числа итераций. Ниже этого порога конфигурации в документированный набор не включаем. |
+
+Во всех строках соль и хеш не указаны: соль генерируется случайной (16 байт),
+хеш — 32 байта. Нижняя граница `m` (16 МиБ) не мешает ни одному профилю;
+OWASP-конфигурации 12/9/7 МиБ ниже своего же минимума и не документируются.
+
+Проверка полной хеш-строки с `m=2` ГиБ требует столько же памяти у процесса:
+валидация допускает оба RFC-профиля, поэтому не проверяйте произвольные
+хеш-строки из недоверенных источников без ограничения частоты запросов.
+
+Ошибки:
+
+- неверная хеш-строка — `apus/crypto: argon2id hash string must start with $argon2id$`;
+- не `argon2id` — `apus/crypto: only argon2id is supported`;
+- `v != 19` — `apus/crypto: argon2id version must be 19`;
+- параметры вне лимитов — `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64`;
+- пустой пароль — `apus/crypto: password must not be empty`;
+- пароль не UTF-8 при UTF-8 `source` — `apus/crypto: password is not valid UTF-8`;
+- символ пароля не переводится в UTF-8 — `apus/crypto: password cannot be converted from the source charset to UTF-8`.
+
+## Общие правила ошибок
 
 Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`unknown charset`, `base64.format`) сохраняют тип и базовый текст; `base64.format` дополняется контекстом (`in apus/crypto envelope`), `unknown charset` отдаётся без имени charset в `Source`. Числовые опции с нечисловым значением отвергаются статическим сообщением класса — `number.format` для `$.bits` и длин больше не используется.
-
-| Ситуация | Сообщение |
-|---|---|
-| неизвестный `$.mode` | `apus/crypto: mode must be gcm or cbc` |
-| `$.format` не `base64` | `apus/crypto: only base64 format is supported` |
-| числовой `$.bits` не 128/192/256 (в диапазоне `int`) | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` |
-| нечисловой `$.bits` или вне диапазона `int` | `apus/crypto: bits must be 128, 192 or 256` |
-| неверный или нечисловой `aes-genkey(bits)` | `apus/crypto: bits must be 128, 192 or 256` |
-| неверная или нечисловая длина `genpassword` | `apus/crypto: length must be 8..256` |
-| `data` не строка/файл | `apus/crypto: data must be string or file` |
-| NUL в String | `apus/crypto: string contains \x00...` / `apus/crypto: decoded string contains \x00` |
-| пустой `secret` | `apus/crypto: secret must not be empty` |
-| неизвестный `$.charset` | `unknown charset` (без имени charset в `Source`) |
-| неизвестная опция | `apus/crypto: called with invalid option` |
-| `$.charset` + binary | `apus/crypto: charset is not applicable to binary data` |
-| битый base64 | `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope` |
-| пустой конверт | `apus/crypto: P3C envelope is empty` |
-| структурно битый конверт | `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes` |
-| неверный secret/tamper | `apus/crypto: P3C authentication failed: wrong secret or tampered envelope` |
 
 ### Данные в сообщениях об ошибках
 
 Сообщения `apus/crypto` и `apus/legacy` не содержат `secret`, открытый текст и шифротекст/конверт: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки отвергаются статическим сообщением, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Строковые значения числовых опций и аргументов (`$.bits`, длина `aes-genkey`/`genpassword`) разбираются строго: только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергаются. Числовые значения Parser3 приводятся к десятичной строке, поэтому hex-литерал `0x80` — это 128, а `128.5` отвергается. Инвариант закреплён golden `apus-008-crypto-error-privacy` и юнитом `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
-
-`aes-genkey` возвращает clean-секрет из `bits/8` случайных байт в base64url
-без padding: 128 бит — 22 символа, 192 — 32, 256 — 43. Параметр по умолчанию —
-256 бит. Секрет можно вставлять в `.p`/`auto.p`: алфавит `[A-Za-z0-9_-]`, без
-пробелов и спецсимволов Parser.
-
-`genpassword` возвращает clean-пароль: по умолчанию 20 символов, допустимо
-8..256. Алфавит — `A-Z`, `a-z`, `0-9` и `!@#$%^*()-_=+[]{}:;,.?`; пробел,
-кавычки, backslash, `<`, `>` и `&` исключены. Гарантируется минимум один
-символ каждого класса — заглавная, строчная, цифра, спецсимвол; первый
-символ — всегда буква, чтобы пароль не выглядел как опция командной строки.
-Остальные позиции выбираются равномерно по всему алфавиту, затем хвост
-перемешивается, а первый символ остаётся буквой; выбор — с отбраковкой, без
-modulo bias, источник — `random_secure()`. `genpassword` не заменяет
-`aes-genkey`: там base64url-секрет для AES, здесь человекочитаемый пароль.
-
-Результат `aes-decrypt` помечен как tainted: строка экранируется в HTML-выводе,
-а файл нельзя считать доверенным.
 
 ## Примеры
 
@@ -153,6 +262,14 @@ $cbc[^apus/crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
 
 $password[^apus/crypto:genpassword[]]
 $long[^apus/crypto:genpassword(32)]
+```
+
+Пароль и его хеш-строка; сравнение делает вызывающий код:
+
+```parser3
+$password[^apus/crypto:genpassword[]]
+$phc[^apus/crypto:argon2id-crypt[$password]]
+^if(^apus/crypto:argon2id-crypt[$password;$phc] eq $phc){ok}{wrong password}
 ```
 
 Два вызова `aes-encrypt` для одного текста дают разные конверты, потому что
@@ -217,12 +334,12 @@ charset — с указанием причины.
   затираются best-effort (`ScopedWipe`, ADR 0013), но копии в GC/фреймворке,
   core dumps и swap не гарантируются.
 - Пользовательского AAD нет: AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
-- `$.format` — только `base64`; `base64url` появится позже без изменения
-  конверта.
+- `$.format` — `base64url` (по умолчанию) или `base64`; другие значения
+  отвергаются. На чтении принимаются оба алфавита и padding.
 - Класс не заменяет JWT/JWE/GOST и не является аудированным криптографическим
   модулем.
-- `aes-encrypt` возвращает tainted base64; `aes-decrypt` — tainted String или
-  VFile.
+- `aes-encrypt` возвращает tainted токен (base64url или base64); `aes-decrypt` —
+  tainted String или VFile.
 
 ## Формат P3C
 
@@ -260,8 +377,10 @@ CBC. Общая длина конверта: `header + taglen + body`.
 - GCM: AAD — `header`; tag 16 байт.
 - CBC: HMAC-SHA256 по `header | ciphertext`; tag 32 байта; HMAC проверяется
   до расшифровки и снятия padding.
-- Наружу конверт отдаётся в base64: стандартный алфавит, padding, без wrap;
-  при декодировании допускается whitespace, но не посторонние символы.
+- Наружу конверт отдаётся по умолчанию в base64url без padding; `$.format[base64]`
+  даёт стандартный алфавит с padding. При декодировании допускаются оба
+  алфавита (в том числе смешанные), whitespace и padding, но не посторонние
+  символы.
 - Структурные ошибки полей сообщаются конкретно; подмена `body`/`tag`,
   структурно валидная подмена `header` или неверный secret дают обезличенное
   `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`.
@@ -299,11 +418,11 @@ plaintext.
 Миграция на P3C:
 
 ```
-; старые данные были байтами source charset (например, windows-1251)
+# старые данные были байтами source charset (например, windows-1251)
 $plain[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
 $token[^apus/crypto:aes-encrypt[$plain;$secret;$.charset[windows-1251]]]
 
-; старые данные были UTF-8 байтами, source тоже UTF-8
+# старые данные были UTF-8 байтами, source тоже UTF-8
 $text[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
 $token[^apus/crypto:aes-encrypt[$text;$secret]]
 ```

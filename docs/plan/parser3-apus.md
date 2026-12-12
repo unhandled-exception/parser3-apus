@@ -9,7 +9,7 @@
 - конверт P3C — внутренний формат для at-rest шифрования (БД, диск, Parser3↔Parser3), без JSON-обвязки;
 - бэкенд — вендорная `cifra` (CC0) в `parser3/src/lib/cifra`;
 - ГОСТ (`gost-encrypt`/`gost-decrypt`) — отдельный бэклог-тикет, не входит в v1.
-- Пароли: `genpassword` — v1.1 (T20, сделано); `argon2id-crypt` (T19) — вне очереди, сейчас не планируется. Код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
+- Пароли: `genpassword` — v1.1 (T20, сделано); `argon2id-crypt` (T19, #19) — сделано, вендоренный Argon2id. Код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
 
 ## Дизайн v1
 
@@ -20,12 +20,12 @@
 ^apus/crypto:aes-encrypt[data;secret;
     $.mode[gcm|cbc]                 default gcm
     $.bits(128|192|256)             default 256
-    $.format[base64]                default base64, единственное значение
+    $.format[base64url|base64]      default base64url без padding
     $.charset[...]                  кодировка плейнтекста в конверте, default UTF-8
 ]
 
 ^apus/crypto:aes-decrypt[data;secret;
-    $.format[base64]
+    $.format[base64url|base64]
 ]
 ```
 
@@ -43,19 +43,19 @@
 - Кодировки: `$.charset` только у `aes-encrypt`; encrypt `source`→T (default UTF-8), decrypt T→`source`. `String`/`VFile-text` транскодируются, `VFile-binary` — нет. `$.charset` + binary → ошибка; неизвестная кодировка → исключение. Непереводимые символы кодируются нативно, как в `Charset::transcode`: `&#N;` для BMP и `%XX` на каждый байт UTF-8 вне BMP; адаптер их не нормализует.
 - GCM: nonce 12, tag 16.
 - CBC: IV 16, PKCS#7, HMAC-SHA256 (32), encrypt-then-MAC; HMAC проверяется до decrypt/padding.
-- Taint: `aes-encrypt` возвращает base64 как `String::L_TAINTED`; `aes-decrypt` возвращает `String` с `L_TAINTED` или `VFile` с `set_binary(true, ...)` / `set(true, ...)`, как `^string:base64`.
+- Taint: `aes-encrypt` возвращает токен (base64url или base64) как `String::L_TAINTED`; `aes-decrypt` возвращает `String` с `L_TAINTED` или `VFile` с `set_binary(true, ...)` / `set(true, ...)`, как `^string:base64`.
 - IV/nonce всегда генерируется `random_secure()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
 - `aes-genkey[]` → 256 бит; `(128|192|256)` → 22/32/43 символа base64url `[A-Za-z0-9_-]`. Генерируются `bits/8` случайных байт и кодируются без padding; результат — clean-строка.
-- Base64: стандартный алфавит `+/`, padding, без wrap; decode strict, whitespace допускается. `$.format` расширяем: позже возможен `base64url`, сейчас только `base64`.
+- Base64: по умолчанию `base64url` без padding (алфавит `-_`), `$.format[base64]` — стандартный алфавит `+/` с padding; на чтении принимаются оба алфавита, padding и whitespace.
 - Ошибки — исключения Parser3. Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error` (enum + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
 - Публичной функции `validate` нет: строгий `parse_envelope()` вызывается внутри `aes-decrypt`; невалидный конверт → исключение.
 - Размер: v1 in-memory; своего лимита нет, полагаемся на `$LIMITS`/веб-сервер; ограничение документируется.
 
-## Пароли: genpassword (T20, v1.1) и argon2id-crypt (T19, вне очереди)
+## Пароли: genpassword (T20, v1.1) и argon2id-crypt (T19, v1.1)
 
-`genpassword` — v1.1 и уже сделан; `argon2id-crypt` (T19) запаркован: дизайн ниже
-остаётся справочным, срок реализации не назначен. Код и документация живут в
-`parser3/`, состав патч-серии решается в T7.
+`genpassword` — v1.1 и уже сделан; `argon2id-crypt` (T19, #19) — реализован:
+вендоренный reference Argon2 без потоков, дизайн ниже описывает поведение. Код и
+документация живут в `parser3/`, состав патч-серии решается в T7.
 
 ### `^apus/crypto:argon2id-crypt`
 
@@ -64,15 +64,15 @@
 ^apus/crypto:argon2id-crypt[text;$argon2id$]
 ^apus/crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$]
 ^apus/crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$<salt>]
-^apus/crypto:argon2id-crypt[text;<полный PHC с $salt$hash>]
+^apus/crypto:argon2id-crypt[text;<полная хеш-строка с $salt$hash>]
 ```
 
-- PHC-шаблон задаёт параметры и/или password salt; полный PHC — валидация (пересчёт и возврат строки). Другие алгоритмы и `v != 19` — ошибка.
+- Неполная хеш-строка задаёт параметры и/или password salt; полная — валидация (пересчёт и возврат строки). Другие алгоритмы и `v != 19` — ошибка.
 - PHC-аргумент триммится; пароль не триммится. Пароль нормализуется `source`→UTF-8; пустой — ошибка.
 - Дефолт: `m=65536 KiB` (64 MiB), `t=3`, `p=4`, hash 32, password salt 16, `v=19`.
-- Генерация `m`: 16 MiB..2 GiB; валидация `m` ≤256 MiB; `t` 1..10; `p` 1..8; password salt 8..64; hash при валидации 16..64.
+- `m` 16 MiB..2 GiB и при генерации, и при валидации (оба профиля RFC 9106, дефолт — SECOND RECOMMENDED); `t` 1..10; `p` 1..8; password salt 8..64; hash при валидации 16..64.
 - Vendor reference Argon2 (CC0/Apache-2.0), `ARGON2_NO_THREADS`; выход clean, сравнение делает caller.
-- T19: измерить размер; при необходимости временно поднять `SIZE_DELTA_LIMIT` и обновить baseline после merge.
+- T19: измерен размер (linux/amd64 delta 102560 Б); `SIZE_DELTA_LIMIT` временно поднят до 131072, после merge — переснять baseline и вернуть 102400.
 
 ### `^apus/crypto:genpassword`
 
@@ -90,7 +90,7 @@
 - `ref/SPEC.md` — байтовый контракт P3C, HKDF, base64, charset, dtype.
 - `ref/python/` — `argparse` + `cryptography`, pinned `requirements.txt`, venv внутри Docker.
 - `ref/go/` — Go 1.27.5, `flag`, `go.mod`/`go.sum`, `go mod vendor`.
-- Только `aes-encrypt`/`aes-decrypt`; Argon2 и `genpassword` — позже (T19/T20).
+- В v1 только `aes-encrypt`/`aes-decrypt`; Argon2id и `genpassword` добавлены в v1.1 (T19/T20).
 - Детерминированные фикстуры через `--iv`; positives и negatives (header/tag/длины/base64). T21 проверяет Python↔Go, interop с Parser — в T17, после появления `^apus/crypto`.
 - Языковые unit-тесты: Go `go test ./...`, Python `python -m unittest`; отдельный CI job `reference`.
 - `docker/ref.Dockerfile` (multi-stage Go 1.27.5 + Python 3.15 slim) и `docker/run-ref.sh`; основной образ Parser не меняется.
@@ -113,7 +113,7 @@
 - Arity-ошибки framework (`native method of '<class>' accepts ...`, `Source: <method>`) не оборачиваем и не дублируем ручными проверками `params.count() < min`: границы задаёт `add_native_method`.
 - Тексты подробные: где есть значение и ожидаемый диапазон, указываем их. Общую константу `CALLED_WITH_INVALID_OPTION` в своём классе заменяем локальной prefixed-версией.
 - Политика распространяется на все будущие `apus/<class>`; короткая версия — в `AGENTS.md`, решение — в ADR 0008.
-- Линтеры — только по файлам, перечисленным в `tools/lint-apus.sh` (ядро, unit), плюс адаптер в Docker с `LINT_APUS=1`; апстрим и vendored `cifra` не анализируем.
+- Линтеры — только по файлам, перечисленным в `tools/lint-apus.sh` (ядро, unit), плюс адаптер в Docker с `LINT_APUS=1`; апстрим и vendored `cifra`/`argon2` не анализируем.
 - Зависимости — перед добавлением или обновлением проверять актуальные стабильные версии (GitHub Actions, Go, Python/PyPI, Docker-образы) и брать самую свежую; версии фиксировать в репозитории.
 - `cifra` — C99, а не C++03. Вендорим в `parser3/src/lib/cifra` с минимальными патчами для MSVC (designated initializers в `aes.c`/`sha256.c`, при необходимости — объявления переменных в `for`); все патчи фиксируем в `parser3/src/lib/cifra/PATCHES.md`.
 
@@ -262,7 +262,7 @@
 | T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD, secret/HKDF и Argon2id defaults, синхронизация плана |
 | T17 | `feature/<iid>-test-fixtures` | генератор и интеграция векторов T21 в `unit/vectors`; golden `apus-*` — в T3/T4/T5 |
 | T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `apus/` в тестах |
-| T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate; вне очереди |
+| T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (хеш-строка/валидация), unit RFC 9106 + golden, docs, size-gate |
 | T20 | `feature/<iid>-genpassword` | `genpassword[]`/`genpassword(len)`, unit/golden, docs |
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, Python↔Go interop и фикстуры для T17 |
 | T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `APUS_BUILD_OPTIONS`, cmake, re-baseline |
@@ -289,7 +289,7 @@
 | T53 | `feature/<iid>-release-0.1.1` | патч-релиз `0.1.1`: `VERSION`, CHANGELOG (T51, T52, #109, #111), README, план, тег `v0.1.1` без артефактов |
 | T55 | `feature/<iid>-apus-class-layout` | раскладка классов апстрима: `V` и `extern Methoded*` — в `types/pa_v<name>.h`, `M` — в `classes/<name>.C`; удалены `classes/apus_*.h`; lint/`AGENTS.md`/`UPSTREAM_PATCH.md` |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done.
 
 ## Релизы
 
@@ -301,7 +301,7 @@
   T52 (гигиена секретов), починка `apus build` (#109) и правило AGENTS.md
   (#111); source-only,
   annotated-тег `v0.1.1` на merge-коммите в `devel`.
-- `0.2.0` — следующий: T48 (`p3c-info`); дальше T8/T19 — по отдельным решениям.
+- `0.2.0` — следующий: T48 (`p3c-info`) и T19 (Argon2id, #19); дальше T8 — по отдельному решению.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
   (`0.2.0-dev`), чтобы `devel` не совпадал с тегом; `master` остаётся
   upstream-базой.
@@ -345,7 +345,7 @@ P3C и JWT не дублируют друг друга:
 - HKDF info включает `<bits>`: `P3C-AES-GCM-<bits>-v1`, `P3C-AES-CBC-ENC-<bits>-v1`, `P3C-AES-CBC-MAC-<bits>-v1`; HKDF salt = IV/nonce.
 - Конверт: `version=1`; `algo` 1 GCM/2 CBC; `kdf` 1 HKDF-SHA256; `keybits` 2 байта BE; `dtype` 1 String/2 VFile-text/3 VFile-binary; `charsetlen` 1 байт (0 = UTF-8, для binary 0); `ivlen`/`taglen` по 1 байту; `header = magic..taglen`.
 - `$.charset` только у `aes-encrypt`; default UTF-8; явный `utf-8` канонизируется в 0; decrypt читает из конверта; binary+charset — ошибка; неизвестная кодировка — исключение; непереводимые символы — нативное `Charset::transcode` (`&#N;`/`%XX`).
-- Base64: стандартный алфавит, padding, без wrap; strict decode с допуском whitespace. Сейчас только `$.format[base64]`; `base64url` — позже, без изменения конверта.
+- Base64: `base64url` без padding по умолчанию, `base64` с padding по опции; на чтении оба алфавита, padding и whitespace.
 - Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`; адаптер переводит в Parser `Exception`. Auth failure — обезличенный `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
 - Сборка: `libcifra.la` и `libpa_apus_crypto.la` в `parser3/src/lib`; unit-тесты компилируют те же исходники напрямую.
 - v1 in-memory; своего лимита размера нет, полагаемся на `$LIMITS`/веб-сервер.

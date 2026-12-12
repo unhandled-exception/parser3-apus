@@ -9,7 +9,7 @@
     "secret": "test-secret",
     "iv": "000102030405060708090a0b",
     "plaintext_b64": "aGVsbG8gUDND",
-    "token": "UDNDAQEBAIABAAwAAQIDBAUGBwgJCgsQr+pyy/250e0YgW/aPBzoMNhkcyEOYvAlPg=="
+    "token": "UDNDAQEBAIABAAwAAQIDBAUGBwgJCgsQr-pyy_250e0YgW_aPBzoMNhkcyEOYvAlPg"
   },
   {
     "name": "gcm-192-string",
@@ -21,7 +21,7 @@
     "secret": "test-secret",
     "iv": "000102030405060708090a0b",
     "plaintext_b64": "aGVsbG8gUDND",
-    "token": "UDNDAQEBAMABAAwAAQIDBAUGBwgJCgsQmlQqsJxpAWRsjgG9f+0cpD3BiVEomPgU1A=="
+    "token": "UDNDAQEBAMABAAwAAQIDBAUGBwgJCgsQmlQqsJxpAWRsjgG9f-0cpD3BiVEomPgU1A"
   },
   {
     "name": "gcm-256-string",
@@ -33,7 +33,7 @@
     "secret": "test-secret",
     "iv": "000102030405060708090a0b",
     "plaintext_b64": "aGVsbG8gUDND",
-    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w=="
+    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w"
   },
   {
     "name": "cbc-128-string",
@@ -45,7 +45,7 @@
     "secret": "test-secret",
     "iv": "000102030405060708090a0b0c0d0e0f",
     "plaintext_b64": "aGVsbG8gUDND",
-    "token": "UDNDAQIBAIABABAAAQIDBAUGBwgJCgsMDQ4PIJhA4ZhV4k2PpLPEOThfcRTXR6zJHmnotWSVyablz5TlIvGuev0F90DDONYgwRNOIg=="
+    "token": "UDNDAQIBAIABABAAAQIDBAUGBwgJCgsMDQ4PIJhA4ZhV4k2PpLPEOThfcRTXR6zJHmnotWSVyablz5TlIvGuev0F90DDONYgwRNOIg"
   },
   {
     "name": "cbc-192-string",
@@ -57,7 +57,7 @@
     "secret": "test-secret",
     "iv": "000102030405060708090a0b0c0d0e0f",
     "plaintext_b64": "aGVsbG8gUDND",
-    "token": "UDNDAQIBAMABABAAAQIDBAUGBwgJCgsMDQ4PICzdRyaYJJg5VaZp+vxbGFsPAmN6Q+FhEHds3AL64NdCD2+BKFLESkpLs1zjFH4zLg=="
+    "token": "UDNDAQIBAMABABAAAQIDBAUGBwgJCgsMDQ4PICzdRyaYJJg5VaZp-vxbGFsPAmN6Q-FhEHds3AL64NdCD2-BKFLESkpLs1zjFH4zLg"
   },
   {
     "name": "cbc-256-string",
@@ -69,7 +69,7 @@
     "secret": "test-secret",
     "iv": "000102030405060708090a0b0c0d0e0f",
     "plaintext_b64": "aGVsbG8gUDND",
-    "token": "UDNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L/CVF2V2zT1NuIlD7Q=="
+    "token": "UDNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L_CVF2V2zT1NuIlD7Q"
   },
   {
     "name": "gcm-256-text-1251",
@@ -81,7 +81,7 @@
     "secret": "test-secret",
     "iv": "101112131415161718191a1b",
     "plaintext_b64": "0J/RgNC40LLQtdGC",
-    "token": "UDNDAQEBAQACDFdJTkRPV1MtMTI1MQwQERITFBUWFxgZGhsQBoZ1gWzz8EPFsr4e6k4b+6qhvOgp7A=="
+    "token": "UDNDAQEBAQACDFdJTkRPV1MtMTI1MQwQERITFBUWFxgZGhsQBoZ1gWzz8EPFsr4e6k4b-6qhvOgp7A"
   },
   {
     "name": "cbc-256-text-1251",
@@ -93,7 +93,7 @@
     "secret": "test-secret",
     "iv": "101112131415161718191a1b1c1d1e1f",
     "plaintext_b64": "0J/RgNC40LLQtdGC",
-    "token": "UDNDAQIBAQACDFdJTkRPV1MtMTI1MRAQERITFBUWFxgZGhscHR4fIDRvW2OIW/A6j2HPmEB8trROV0WAh5KCqLPqvpmDXJI776Xjh3jO6Ysg2/etVvF6GQ=="
+    "token": "UDNDAQIBAQACDFdJTkRPV1MtMTI1MRAQERITFBUWFxgZGhscHR4fIDRvW2OIW_A6j2HPmEB8trROV0WAh5KCqLPqvpmDXJI776Xjh3jO6Ysg2_etVvF6GQ"
   },
   {
     "name": "cbc-256-binary",
@@ -105,7 +105,7 @@
     "secret": "test-secret",
     "iv": "202122232425262728292a2b2c2d2e2f",
     "plaintext_b64": "AAEC/w==",
-    "token": "UDNDAQIBAQADABAgISIjJCUmJygpKissLS4vIJdOD6QmMdqxfk6ZdcTxy0ooql0RyXWUYvmwbvLs/0+BCUveC7YblG84BXp023X0+w=="
+    "token": "UDNDAQIBAQADABAgISIjJCUmJygpKissLS4vIJdOD6QmMdqxfk6ZdcTxy0ooql0RyXWUYvmwbvLs_0-BCUveC7YblG84BXp023X0-w"
   },
   {
     "name": "neg-bad-magic",
@@ -113,7 +113,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "WDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "WDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -122,7 +122,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAgEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "UDNDAgEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -131,7 +131,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQMBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "UDNDAQMBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -140,7 +140,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQECAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "UDNDAQECAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -149,7 +149,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQEBAAABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "UDNDAQEBAAABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -158,7 +158,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQEBAQAJAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "UDNDAQEBAQAJAAwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -167,7 +167,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQEBAQABAQwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "UDNDAQEBAQABAQwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -176,7 +176,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQEBAQABAA0AAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "UDNDAQEBAQABAA0AAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -185,7 +185,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsPJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsPJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -194,7 +194,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJjY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==",
+    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJjY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9w",
     "error": true
   },
   {
@@ -203,7 +203,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L/CVF2V2zT1NuIlD7A==",
+    "token": "UDNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L_CVF2V2zT1NuIlD7A",
     "error": true
   },
   {
@@ -212,7 +212,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY",
+    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY",
     "error": true
   },
   {
@@ -221,7 +221,7 @@
     "source_charset": "UTF-8",
     "dtype": "string",
     "secret": "test-secret",
-    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9wA=",
+    "token": "UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI-ixEfbwIdZr7SIvSh5cYvdY9wA",
     "error": true
   },
   {

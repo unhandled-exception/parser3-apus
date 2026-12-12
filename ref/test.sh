@@ -98,6 +98,17 @@ for case in negatives:
         ])
         assert result.returncode != 0, f"negative fixture accepted: {name} by {cli[0]}"
 
+# Argon2id: Python, Go and the committed fixture must agree on the PHC string.
+argon2 = load("/src/ref/fixtures/argon2.json")
+for case in argon2:
+    args = ["argon2", "--password", case["password"], "--template", case["template"]]
+    py = run([python] + py_cli + args)
+    go = run(go_cli + args)
+    assert py.returncode == 0, (case["name"], py.stderr)
+    assert go.returncode == 0, (case["name"], go.stderr)
+    assert py.stdout.strip().decode() == case["phc"], f"python argon2 mismatch: {case['name']}"
+    assert go.stdout.strip().decode() == case["phc"], f"go argon2 mismatch: {case['name']}"
+
 # Полный диапазон charset (0x20..0xFF) для поддерживаемых однобайтовых кодировок.
 full_range = bytes(range(0x20, 0x100))
 charset_ranges = ("WINDOWS-1251", "KOI8-R", "CP866", "X-MAC-CYRILLIC")

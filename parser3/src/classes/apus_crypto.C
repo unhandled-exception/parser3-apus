@@ -12,11 +12,12 @@
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
 #include "pa_vfile.h"
-#include "pa_base64.h"
 #include "pa_charset.h"
 #include "pa_charsets.h"
+#include "pa_base64.h"
 #include "pa_random.h"
 #include "pa_apus_crypto.h"
+#include "argon2.h"
 #include "apus_crypto_policy.h"
 
 using pa_apus_crypto::ScopedWipe;
@@ -37,7 +38,7 @@ public:
 	MApusCrypto();
 
 public: // Methoded
-	/// only ^apus/crypto:aes-* calls; no apus/crypto::create or object instances
+	/// only ^apus/crypto:* calls; no apus/crypto::create or object instances
 	bool used_directly() { return false; }
 };
 
@@ -157,8 +158,12 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 				break;
 			case apus_crypto_policy::OPTION_FORMAT: {
 				const String& format = value.as_string();
-				if(!apus_crypto_policy::is_base64(std::string(format.cstr(), format.length())))
-					throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::ONLY_BASE64);
+				std::string format_text(format.cstr(), format.length());
+				options.format =
+					apus_crypto_policy::classify_format(format_text);
+				if(options.format == apus_crypto_policy::FORMAT_UNKNOWN)
+					throw Exception(PARSER_RUNTIME, 0,
+						apus_crypto_policy::BAD_FORMAT);
 				break;
 			}
 			case apus_crypto_policy::OPTION_CHARSET:
@@ -202,9 +207,13 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			plaintext.size(),
 			(const unsigned char *)key.data(), key.size());
 
-		Base64Options options(false);
+		Base64Options base64_options(false);
+		if(options.format == apus_crypto_policy::FORMAT_BASE64URL) {
+			base64_options.pad = false;
+			base64_options.set_url_safe_abc();
+		}
 		const char *encoded = pa_base64_encode(
-			envelope.data(), envelope.size(), options);
+			envelope.data(), envelope.size(), base64_options);
 		r.write(*new String(encoded, String::L_TAINTED));
 	} catch(const pa_apus_crypto::Error &error) {
 		apus_crypto_fail(error);
@@ -300,8 +309,13 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 			switch(apus_crypto_policy::classify_option(key_text)) {
 			case apus_crypto_policy::OPTION_FORMAT: {
 				const String& format = r.process(*i.value()).as_string();
-				if(!apus_crypto_policy::is_base64(std::string(format.cstr(), format.length())))
-					throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::ONLY_BASE64);
+				// Both alphabets are accepted on read; the option only
+				// rejects unknown values.
+				if(apus_crypto_policy::classify_format(
+						std::string(format.cstr(), format.length()))
+						== apus_crypto_policy::FORMAT_UNKNOWN)
+					throw Exception(PARSER_RUNTIME, 0,
+						apus_crypto_policy::BAD_FORMAT);
 				break;
 			}
 			default:
@@ -312,14 +326,16 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 
 	String::Body token_body = encoded.cstr_to_string_body_untaint(
 		String::L_AS_IS, r.connection(false), &r.charsets);
-	Base64Options options;
-	options.strict = true;
+	std::string token = apus_crypto_policy::prepare_envelope_token(
+		std::string(token_body.cstr(), token_body.length()));
+	Base64Options base64_options;
+	base64_options.strict = true;
 	char *decoded = 0;
 	size_t decoded_size = 0;
 
 	ALTER_EXCEPTION_COMMENT(
 		decoded_size = pa_base64_decode(
-			token_body.cstr(), token_body.length(), decoded, options),
+			token.data(), token.size(), decoded, base64_options),
 		" in apus/crypto envelope");
 
 	if(!decoded || !decoded_size)
@@ -371,6 +387,99 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	}
 }
 
+
+static void argon2_status_fail(apus_crypto_policy::Argon2_status status) {
+	if(status == apus_crypto_policy::ARGON2_BAD_VERSION)
+		throw Exception(PARSER_RUNTIME, 0,
+			"apus/crypto: argon2id version must be %u",
+			(unsigned)apus_crypto_policy::ARGON2_VERSION);
+	throw Exception(PARSER_RUNTIME, 0,
+		apus_crypto_policy::argon2_status_message(status));
+}
+
+/// Password bytes that the source charset maps to UTF-8 byte for byte.
+/// Unmappable bytes would be replaced with '?', so two different passwords
+/// would hash the same; reject them instead. For a UTF-8 source the bytes
+/// are checked directly, because transcoding is an identity there.
+static std::string password_utf8_strict(const String &value, Request& r) {
+	String::Body body = value.cstr_to_string_body_untaint(
+		String::L_AS_IS, r.connection(false), &r.charsets);
+	std::string raw(body.cstr(), body.length());
+	ScopedWipe raw_guard(raw);
+	Charset& source = r.charsets.source();
+	std::string utf8 = transcode_bytes(raw, source, pa_UTF8_charset);
+	if(source.isUTF8()) {
+		if(!apus_crypto_policy::valid_utf8(utf8)) {
+			wipe(utf8);
+			throw Exception(PARSER_RUNTIME, 0,
+				"apus/crypto: password is not valid UTF-8");
+		}
+		return utf8;
+	}
+	std::string back = transcode_bytes(utf8, pa_UTF8_charset, source);
+	ScopedWipe back_guard(back);
+	if(back != raw) {
+		wipe(utf8);
+		throw Exception(PARSER_RUNTIME, 0,
+			"apus/crypto: password cannot be converted from the source "
+			"charset to UTF-8");
+	}
+	return utf8;
+}
+
+/// Hash string as UTF-8: it is ASCII, but travels in the source charset like
+/// every other Parser3 string.
+static std::string hash_string_utf8(const String &text, Request& r) {
+	String::Body body = text.cstr_to_string_body_untaint(
+		String::L_AS_IS, r.connection(false), &r.charsets);
+	std::string raw(body.cstr(), body.length());
+	return transcode_bytes(raw, r.charsets.source(), pa_UTF8_charset);
+}
+
+static void _argon2id_crypt(Request& r, MethodParams& params) {
+	const String& password_string =
+		params.as_string(0, PARAMETER_MUST_BE_STRING);
+	std::string password = password_utf8_strict(password_string, r);
+	ScopedWipe password_guard(password);
+	if(password.empty())
+		throw Exception(PARSER_RUNTIME, 0,
+			apus_crypto_policy::ARGON2_EMPTY_PASSWORD);
+
+	apus_crypto_policy::Argon2_request request;
+	if(params.count() > 1) {
+		apus_crypto_policy::Argon2_status status =
+			apus_crypto_policy::parse_argon2_hash_string(
+				hash_string_utf8(params.as_string(1, PARAMETER_MUST_BE_STRING), r),
+				request);
+		if(status != apus_crypto_policy::ARGON2_OK)
+			argon2_status_fail(status);
+	}
+
+	std::string salt;
+	salt.swap(request.salt);
+	if(!request.has_salt) {
+		// A call without a salt always means a fresh ARGON2_SALT_LEN salt.
+		unsigned char generated_salt[apus_crypto_policy::ARGON2_SALT_LEN];
+		random_secure(generated_salt, apus_crypto_policy::ARGON2_SALT_LEN);
+		salt.assign((const char *)generated_salt,
+			apus_crypto_policy::ARGON2_SALT_LEN);
+	}
+
+	std::string hash((size_t)request.hash_len, '\0');
+	int result = argon2id_hash_raw(request.t, request.m, request.p,
+		&password[0], password.size(),
+		&salt[0], salt.size(),
+		&hash[0], hash.size());
+	if(result != ARGON2_OK)
+		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s",
+			argon2_error_message(result));
+
+	std::string hash_string = apus_crypto_policy::argon2_hash_string_encode(
+		request, salt, hash);
+	r.write(*new String(pa_strdup(hash_string.data(), hash_string.size()),
+		String::L_CLEAN));
+}
+
 // constructor
 
 MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
@@ -378,4 +487,5 @@ MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("aes-decrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
 	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);
 	add_native_method("genpassword", Method::CT_STATIC, _genpassword, 0, 1);
+	add_native_method("argon2id-crypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
 }

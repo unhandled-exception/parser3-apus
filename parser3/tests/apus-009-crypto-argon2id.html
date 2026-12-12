@@ -1,0 +1,70 @@
+@main[]
+$t[correct horse battery staple]
+$empty[]
+$salt[AAECAwQFBgcICQoLDA0ODw]
+$hash32[AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]
+$owasp19[^#24argon2id^#24v=19^#24m=19456,t=2,p=1^#24]
+
+Default template (absent)
+$phc[^apus/crypto:argon2id-crypt[$t]]
+Shape: ^if(^phc.match[argon2id\x24v=19\x24m=65536,t=3,p=4\x24[A-Za-z0-9+/]{22}\x24[A-Za-z0-9+/]{43}\z]){ok}{bad}
+Round-trip: ^if(^apus/crypto:argon2id-crypt[$t;$phc] eq $phc){ok}{bad}
+Wrong password: ^if(^apus/crypto:argon2id-crypt[$t!;$phc] eq $phc){same}{different}
+Random salt: ^if(^apus/crypto:argon2id-crypt[$t] eq $phc){same}{different}
+$mask[^reflection:tainting[$phc]]
+Clean: ^if(^mask.match[^^0+\z][]){clean}{tainted}
+
+Bare ^#24argon2id^#24 template
+$bare[^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24]]
+Bare params: ^if(^bare.match[argon2id\x24v=19\x24m=65536,t=3,p=4\x24]){ok}{bad}
+Bare random salt: ^if($bare eq $phc){same}{different}
+
+Template with parameters, no salt
+$params[^apus/crypto:argon2id-crypt[$t;$owasp19]]
+Params shape: ^if(^params.match[argon2id\x24v=19\x24m=19456,t=2,p=1\x24[A-Za-z0-9+/]{22}\x24[A-Za-z0-9+/]{43}\z]){ok}{bad}
+Params random salt: ^if($params eq ^apus/crypto:argon2id-crypt[$t;$owasp19]){same}{different}
+
+OWASP 46 MiB (t=1, p=1)
+$owasp46[^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=47104,t=1,p=1^#24$salt]]
+OWASP 46 shape: ^if(^owasp46.match[argon2id\x24v=19\x24m=47104,t=1,p=1\x24$salt\x24[A-Za-z0-9+/]{43}\z]){ok}{bad}
+OWASP 46 verify: ^if(^apus/crypto:argon2id-crypt[$t;$owasp46] eq $owasp46){ok}{bad}
+
+OWASP 19 MiB (t=2, p=1), deterministic salt
+$with_salt[^apus/crypto:argon2id-crypt[$t;${owasp19}$salt]]
+Salt kept: ^if(^with_salt.match[\x24$salt\x24]){ok}{bad}
+Deterministic: ^if(^apus/crypto:argon2id-crypt[$t;${owasp19}$salt] eq $with_salt){ok}{bad}
+Verify: ^if(^apus/crypto:argon2id-crypt[$t;$with_salt] eq $with_salt){ok}{bad}
+Trimmed template: ^if(^apus/crypto:argon2id-crypt[$t;  $with_salt  ] eq $with_salt){ok}{bad}
+Password spaces: ^if(^apus/crypto:argon2id-crypt[ $t;${owasp19}$salt] eq ^apus/crypto:argon2id-crypt[$t;${owasp19}$salt]){same}{different}
+Password not trimmed: ^if(^apus/crypto:argon2id-crypt[$t ;${owasp19}$salt] eq ^apus/crypto:argon2id-crypt[$t;${owasp19}$salt]){same}{different}
+
+Reference fixtures (shared with ref/fixtures/argon2.json and the Go/Python refs)
+$ref19[^#24argon2id^#24v=19^#24m=19456,t=2,p=1^#24AAECAwQFBgcICQoLDA0ODw^#24gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU]
+Ref OWASP 19 MiB: ^if(^apus/crypto:argon2id-crypt[$t;$ref19] eq $ref19){ok}{bad}
+$ref64[^#24argon2id^#24v=19^#24m=65536,t=3,p=4^#24AAECAwQFBgcICQoLDA0ODw^#24hTsnKkTbFCHAKWJmmlXrCZTzyrOF7RxMeSU+7hm6tJ4]
+Ref RFC SECOND 64 MiB: ^if(^apus/crypto:argon2id-crypt[$t;$ref64] eq $ref64){ok}{bad}
+
+Errors
+Empty password: ^try-catch{^apus/crypto:argon2id-crypt[$empty]}
+Argon2i: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2i^#24v=19^#24m=16384,t=1,p=1^#24]}
+Argon2d: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2d^#24v=19^#24m=16384,t=1,p=1^#24]}
+Old version: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=18^#24m=16384,t=1,p=1^#24]}
+Not a hash string: ^try-catch{^apus/crypto:argon2id-crypt[$t;bcrypt]}
+Memory too small: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=8192,t=1,p=1^#24]}
+Memory too large: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=2097153,t=1,p=1^#24]}
+Over memory cap: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=2097153,t=1,p=1^#24$salt^#24$hash32]}
+Zero iterations: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=0,p=1^#24]}
+Nine lanes: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=9^#24]}
+Short salt: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBg]}
+Bad base64: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBgcICQoLDA0OD!]}
+Non-UTF-8 password: ^try-catch{^apus/crypto:argon2id-crypt[x^#E9y]}
+Param order: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24t=1,m=16384,p=1^#24]}
+
+Charset windows-1251
+^from-1251[]
+$ru[^#CF#F0#E8#E2#E5#F2]
+$cp[^apus/crypto:argon2id-crypt[$ru;${owasp19}$salt]]
+$cp2[^apus/crypto:argon2id-crypt[$ru;$cp]]
+CP1251 password: ^if(^cp.match[argon2id\x24]){ok}{bad}
+CP1251 round-trip: ^if($cp2 eq $cp){ok}{bad}
+CP1251 unmappable: ^try-catch{^apus/crypto:argon2id-crypt[^#98]}

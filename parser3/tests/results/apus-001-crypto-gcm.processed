@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 4579
+Content-Length: 4718
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -7,10 +7,11 @@ GCM-192: hello P3C
 GCM-256: hello P3C
 GCM-1251: size=[12] text=[Привет]
 Round trip
+Default encoding: url=[ok] no_pad=[ok] no_plus=[ok] no_slash=[ok]
 String: hello P3C
 Two encryptions: different
 Empty: []
-Explicit options: hello P3C
+Explicit options: standard=[ok] no_dash=[ok] no_underscore=[ok] has_pad=[ok] hello P3C
 Taint
 Escaped: &lt;b&gt;bold&lt;/b&gt;
 Charsets
@@ -69,7 +70,7 @@ Source: aes-decrypt,
 Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
 Base64: Exception type: base64.format,
 Source: aes-decrypt,
-Comment: Invalid base64 char on position 3 is detected in apus/crypto envelope
+Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
 Empty envelope: Exception type: parser.runtime,
 Source: aes-decrypt,
 Comment: apus/crypto: P3C envelope is empty
@@ -111,7 +112,7 @@ Source: aes-encrypt,
 Comment: apus/crypto: called with invalid option
 Format: Exception type: parser.runtime,
 Source: aes-encrypt,
-Comment: apus/crypto: only base64 format is supported
+Comment: apus/crypto: only base64 or base64url format is supported
 Constructor: Exception type: parser.runtime,
 Source: create,
 Comment: apus/crypto constructor not found

@@ -1,9 +1,10 @@
-import base64
+import json
+import os
 import unittest
 
 from apus.crypto import (
     Crypto, P3CError, aes_cbc_decrypt, aes_cbc_encrypt,
-    aes_gcm_decrypt, aes_gcm_encrypt, hkdf_sha256,
+    aes_gcm_decrypt, aes_gcm_encrypt, decode_token, encode_token, hkdf_sha256,
 )
 import cli
 
@@ -26,10 +27,10 @@ class CryptoTest(unittest.TestCase):
         )
 
     def _raw(self, token):
-        return bytearray(base64.b64decode(token))
+        return bytearray(decode_token(token))
 
     def _token(self, raw):
-        return base64.b64encode(bytes(raw)).decode("ascii")
+        return encode_token(bytes(raw))
 
     def test_hkdf_rfc5869_case1(self):
         # RFC 5869, пример A.1
@@ -201,9 +202,6 @@ class CryptoTest(unittest.TestCase):
             self.assertRegex(key, r"^[A-Za-z0-9_-]+$")
 
     def test_committed_fixtures_match(self):
-        import json
-        import os
-
         path = os.path.join(os.path.dirname(__file__), "..", "fixtures", "vectors.json")
         with open(path, encoding="utf-8") as handle:
             committed = json.load(handle)
@@ -219,15 +217,55 @@ class CryptoTest(unittest.TestCase):
         with self.assertRaises(P3CError):
             self.crypto.aes_decrypt("!!!", self.secret)
 
-    def test_noncanonical_base64(self):
+    def test_noncanonical_base64_is_accepted(self):
         token = self._encrypt(b"x")
         alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
         compact = token.rstrip("=")
         index = alphabet.index(compact[-1])
-        broken = compact[:-1] + alphabet[index + 1] + "="
-        self.assertEqual(base64.b64decode(broken), base64.b64decode(token))
+        broken = compact[:-1] + alphabet[index + 1]
+        plain, _ = self.crypto.aes_decrypt(broken, self.secret)
+        self.assertEqual(plain, b"x")
+
+    def test_argon2id_fixture(self):
+        template = (
+            "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw"
+        )
+        expected = (
+            "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$"
+            "gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU"
+        )
+        phc = self.crypto.argon2id_crypt(b"correct horse battery staple", template)
+        self.assertEqual(phc, expected)
+        self.assertTrue(self.crypto.argon2id_verify(b"correct horse battery staple", phc))
+        self.assertFalse(self.crypto.argon2id_verify(b"wrong password", phc))
+
+    def test_argon2id_committed_fixtures(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "fixtures", "argon2.json")
+        with open(path, encoding="utf-8") as handle:
+            cases = json.load(handle)
+        for case in cases:
+            phc = self.crypto.argon2id_crypt(case["password"].encode("utf-8"), case["template"])
+            self.assertEqual(phc, case["phc"], case["name"])
+            self.assertTrue(self.crypto.argon2id_verify(case["password"].encode("utf-8"), phc))
+
+    def test_argon2id_errors(self):
         with self.assertRaises(P3CError):
-            self.crypto.aes_decrypt(broken, self.secret)
+            self.crypto.argon2id_crypt(b"")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", "$argon2i$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", "$argon2id$v=18$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", "$argon2id$v=19$m=8192,t=2,p=1")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", (
+                "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$"
+                "gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU$"
+            ))
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"\xff")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", "\u00a0$argon2id$v=19$m=19456,t=2,p=1")
 
 
 if __name__ == "__main__":

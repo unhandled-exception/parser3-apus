@@ -3,11 +3,17 @@ setlocal
 if not exist build mkdir build
 
 set CIFRA_OBJ=build\aes.obj build\blockwise.obj build\chash.obj build\gcm.obj build\gf128.obj build\hmac.obj build\modes.obj build\sha256.obj
-set INCLUDES=/Iparser3\src\lib\cifra /Iparser3\src\lib\pa_apus_crypto /Iparser3\src\include /Iparser3\src\lib\md5 /Iparser3\src\classes /Iunit
+set ARGON2_OBJ=build\argon2.obj build\blake2b.obj build\core.obj build\encoding.obj build\ref.obj build\thread.obj
+set INCLUDES=/Iparser3\src\lib\cifra /Iparser3\src\lib\pa_apus_crypto /Iparser3\src\lib\argon2 /Iparser3\src\include /Iparser3\src\lib\md5 /Iparser3\src\classes /Iunit
 
 cl /nologo /c /TC /O2 /W3 %INCLUDES% /Fo:build\ ^
  parser3\src\lib\cifra\aes.c parser3\src\lib\cifra\blockwise.c parser3\src\lib\cifra\chash.c parser3\src\lib\cifra\gcm.c ^
  parser3\src\lib\cifra\gf128.c parser3\src\lib\cifra\hmac.c parser3\src\lib\cifra\modes.c parser3\src\lib\cifra\sha256.c
+if errorlevel 1 exit /b 1
+
+cl /nologo /c /TC /O2 /W3 /DARGON2_NO_THREADS %INCLUDES% /Fo:build\ ^
+ parser3\src\lib\argon2\argon2.c parser3\src\lib\argon2\blake2b.c parser3\src\lib\argon2\core.c ^
+ parser3\src\lib\argon2\encoding.c parser3\src\lib\argon2\ref.c parser3\src\lib\argon2\thread.c
 if errorlevel 1 exit /b 1
 
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\pa_apus_crypto.obj parser3\src\lib\pa_apus_crypto\pa_apus_crypto.C
@@ -45,6 +51,13 @@ if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_apus_crypto_policy.exe build\test_apus_crypto_policy.obj
 if errorlevel 1 exit /b 1
 build\test_apus_crypto_policy.exe
+if errorlevel 1 exit /b 1
+
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_argon2.obj unit\test_argon2.C
+if errorlevel 1 exit /b 1
+link /nologo /OUT:build\test_argon2.exe build\test_argon2.obj %ARGON2_OBJ%
+if errorlevel 1 exit /b 1
+build\test_argon2.exe
 if errorlevel 1 exit /b 1
 
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_wipe.obj unit\test_wipe.C

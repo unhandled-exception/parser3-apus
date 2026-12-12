@@ -51,6 +51,8 @@ func main() {
 		runEncrypt(os.Args[2:])
 	case "decrypt":
 		runDecrypt(os.Args[2:])
+	case "argon2":
+		runArgon2(os.Args[2:])
 	case "fixtures":
 		runFixtures(os.Args[2:])
 	default:
@@ -129,6 +131,18 @@ func runDecrypt(args []string) {
 	}
 }
 
+func runArgon2(args []string) {
+	fs := flag.NewFlagSet("argon2", flag.ExitOnError)
+	password := fs.String("password", "", "password")
+	template := fs.String("template", "", "PHC template")
+	_ = fs.Parse(args)
+	phc, err := apus.Argon2IDCrypt([]byte(*password), *template, nil)
+	if err != nil {
+		fail(err.Error())
+	}
+	fmt.Println(phc)
+}
+
 func runFixtures(args []string) {
 	fs := flag.NewFlagSet("fixtures", flag.ExitOnError)
 	output := fs.String("out", "-", "output JSON")
@@ -180,11 +194,11 @@ func runFixtures(args []string) {
 			break
 		}
 	}
-	baseRaw, _ := base64.StdEncoding.DecodeString(baseToken)
+	baseRaw, _ := apus.DecodeToken(baseToken)
 	mutate := func(name string, offset int, value byte) {
 		raw := append([]byte{}, baseRaw...)
 		raw[offset] = value
-		addNegative(name, base64.StdEncoding.EncodeToString(raw))
+		addNegative(name, base64.RawURLEncoding.EncodeToString(raw))
 	}
 	mutate("neg-bad-magic", 0, 'X')
 	mutate("neg-bad-version", 3, 2)
@@ -198,7 +212,7 @@ func runFixtures(args []string) {
 
 	tamperedTag := append([]byte{}, baseRaw...)
 	tamperedTag[24] ^= 1
-	addNegative("neg-tampered-tag", base64.StdEncoding.EncodeToString(tamperedTag))
+	addNegative("neg-tampered-tag", base64.RawURLEncoding.EncodeToString(tamperedTag))
 
 	cbcToken := ""
 	for _, item := range cases {
@@ -207,12 +221,12 @@ func runFixtures(args []string) {
 			break
 		}
 	}
-	cbcRaw, _ := base64.StdEncoding.DecodeString(cbcToken)
+	cbcRaw, _ := apus.DecodeToken(cbcToken)
 	cbcRaw[len(cbcRaw)-1] ^= 1
-	addNegative("neg-tampered-cbc", base64.StdEncoding.EncodeToString(cbcRaw))
+	addNegative("neg-tampered-cbc", base64.RawURLEncoding.EncodeToString(cbcRaw))
 
-	addNegative("neg-truncated", base64.StdEncoding.EncodeToString(baseRaw[:len(baseRaw)-1]))
-	addNegative("neg-extra-byte", base64.StdEncoding.EncodeToString(append(append([]byte{}, baseRaw...), 0)))
+	addNegative("neg-truncated", base64.RawURLEncoding.EncodeToString(baseRaw[:len(baseRaw)-1]))
+	addNegative("neg-extra-byte", base64.RawURLEncoding.EncodeToString(append(append([]byte{}, baseRaw...), 0)))
 	addNegative("neg-invalid-base64", "!!!")
 
 	out, err := json.MarshalIndent(cases, "", "  ")

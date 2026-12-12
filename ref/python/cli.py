@@ -19,6 +19,8 @@ from apus.crypto import (
     Crypto,
     P3CError,
     charset_codec,
+    decode_token,
+    encode_token,
 )
 
 crypto = Crypto()
@@ -146,20 +148,20 @@ def fixtures() -> list[dict]:
         ("neg-bad-taglen", 23, 15),
     ]
     for name, offset, value in mutations:
-        raw = bytearray(base64.b64decode(base))
+        raw = bytearray(decode_token(base))
         raw[offset] = value
-        negative(name, base64.b64encode(bytes(raw)).decode("ascii"))
+        negative(name, encode_token(bytes(raw)))
 
-    raw = bytearray(base64.b64decode(base))
+    raw = bytearray(decode_token(base))
     raw[24] ^= 1  # первый байт tag
-    negative("neg-tampered-tag", base64.b64encode(bytes(raw)).decode("ascii"))
+    negative("neg-tampered-tag", encode_token(bytes(raw)))
 
-    raw = bytearray(base64.b64decode(base_cbc))
+    raw = bytearray(decode_token(base_cbc))
     raw[-1] ^= 1
-    negative("neg-tampered-cbc", base64.b64encode(bytes(raw)).decode("ascii"))
+    negative("neg-tampered-cbc", encode_token(bytes(raw)))
 
-    negative("neg-truncated", base64.b64encode(base64.b64decode(base)[:-1]).decode("ascii"))
-    negative("neg-extra-byte", base64.b64encode(base64.b64decode(base) + b"\x00").decode("ascii"))
+    negative("neg-truncated", encode_token(decode_token(base)[:-1]))
+    negative("neg-extra-byte", encode_token(decode_token(base) + b"\x00"))
     negative("neg-invalid-base64", "!!!")
     return cases
 
@@ -184,6 +186,10 @@ def main(argv: list[str] | None = None) -> int:
     dec.add_argument("--source-charset", default="UTF-8")
     dec.add_argument("--in", dest="input", default="-")
     dec.add_argument("--out", dest="output", default="-")
+
+    arg = sub.add_parser("argon2")
+    arg.add_argument("--password", required=True)
+    arg.add_argument("--template", default="")
 
     fix = sub.add_parser("fixtures")
     fix.add_argument("--out", required=True)
@@ -213,6 +219,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.source_charset,
             )
             _write_output(args.output, data)
+        elif args.command == "argon2":
+            print(crypto.argon2id_crypt(args.password.encode("utf-8"), args.template))
         else:
             cases = fixtures()
             with open(args.out, "w", encoding="utf-8") as handle:

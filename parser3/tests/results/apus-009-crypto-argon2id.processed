@@ -1,0 +1,77 @@
+Content-Type: text/html
+Content-Length: 3034
+
+Default template (absent)
+Shape: ok
+Round-trip: ok
+Wrong password: different
+Random salt: different
+Clean: clean
+Bare $argon2id$ template
+Bare params: ok
+Bare random salt: different
+Template with parameters, no salt
+Params shape: ok
+Params random salt: different
+OWASP 46 MiB (t=1, p=1)
+OWASP 46 shape: ok
+OWASP 46 verify: ok
+OWASP 19 MiB (t=2, p=1), deterministic salt
+Salt kept: ok
+Deterministic: ok
+Verify: ok
+Trimmed template: ok
+Password spaces: different
+Password not trimmed: different
+Reference fixtures (shared with ref/fixtures/argon2.json and the Go/Python refs)
+Ref OWASP 19 MiB: ok
+Ref RFC SECOND 64 MiB: ok
+Errors
+Empty password: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: password must not be empty
+Argon2i: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: only argon2id is supported
+Argon2d: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: only argon2id is supported
+Old version: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id version must be 19
+Not a hash string: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Memory too small: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+Memory too large: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+Over memory cap: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+Zero iterations: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+Nine lanes: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+Short salt: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+Bad base64: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Non-UTF-8 password: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: password is not valid UTF-8
+Param order: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Charset windows-1251
+CP1251 password: ok
+CP1251 round-trip: ok
+CP1251 unmappable: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: password cannot be converted from the source charset to UTF-8

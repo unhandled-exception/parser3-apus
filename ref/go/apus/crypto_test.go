@@ -26,9 +26,9 @@ func mustEncrypt(t *testing.T, data []byte, opts options) string {
 	return token
 }
 
-func decodeToken(t *testing.T, token string) []byte {
+func mustDecode(t *testing.T, token string) []byte {
 	t.Helper()
-	raw, err := base64.StdEncoding.DecodeString(token)
+	raw, err := decodeToken(token)
 	if err != nil {
 		t.Fatalf("decode token: %v", err)
 	}
@@ -94,9 +94,9 @@ func TestEmptySecret(t *testing.T) {
 
 func TestTamper(t *testing.T) {
 	opts := options{mode: "gcm", bits: 256, charset: "UTF-8", sourceCharset: "UTF-8", dtype: "string", iv: fixedIV("gcm")}
-	raw := decodeToken(t, mustEncrypt(t, []byte("hello"), opts))
+	raw := mustDecode(t, mustEncrypt(t, []byte("hello"), opts))
 	raw[len(raw)-1] ^= 0x01
-	token := base64.StdEncoding.EncodeToString(raw)
+	token := base64.RawURLEncoding.EncodeToString(raw)
 	if _, _, err := decrypt(token, []byte("test-secret"), "UTF-8"); err == nil {
 		t.Fatal("tampered token accepted")
 	}
@@ -104,7 +104,7 @@ func TestTamper(t *testing.T) {
 
 func TestHeaderValidation(t *testing.T) {
 	opts := options{mode: "gcm", bits: 256, charset: "UTF-8", sourceCharset: "UTF-8", dtype: "string", iv: fixedIV("gcm")}
-	raw := decodeToken(t, mustEncrypt(t, []byte("hello"), opts))
+	raw := mustDecode(t, mustEncrypt(t, []byte("hello"), opts))
 	mutations := map[string][2]int{
 		"magic":      {0, 'X'},
 		"version":    {3, 2},
@@ -119,12 +119,12 @@ func TestHeaderValidation(t *testing.T) {
 	for name, mutation := range mutations {
 		broken := append([]byte{}, raw...)
 		broken[mutation[0]] = byte(mutation[1])
-		token := base64.StdEncoding.EncodeToString(broken)
+		token := base64.RawURLEncoding.EncodeToString(broken)
 		if _, _, err := decrypt(token, []byte("test-secret"), "UTF-8"); err == nil {
 			t.Fatalf("mutation %s accepted", name)
 		}
 	}
-	truncated := base64.StdEncoding.EncodeToString(raw[:len(raw)-1])
+	truncated := base64.RawURLEncoding.EncodeToString(raw[:len(raw)-1])
 	if _, _, err := decrypt(truncated, []byte("test-secret"), "UTF-8"); err == nil {
 		t.Fatal("truncated token accepted")
 	}
@@ -191,15 +191,16 @@ func TestInvalidBase64(t *testing.T) {
 	}
 }
 
-func TestNonCanonicalBase64(t *testing.T) {
+func TestNonCanonicalBase64IsAccepted(t *testing.T) {
 	opts := options{mode: "gcm", bits: 256, charset: "UTF-8", sourceCharset: "UTF-8", dtype: "string", iv: fixedIV("gcm")}
 	token := mustEncrypt(t, []byte("x"), opts)
 	alphabet := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 	compact := strings.TrimRight(token, "=")
 	index := strings.IndexByte(alphabet, compact[len(compact)-1])
 	broken := compact[:len(compact)-1] + string(alphabet[index+1]) + "="
-	if _, _, err := decrypt(broken, []byte("test-secret"), "UTF-8"); err == nil {
-		t.Fatal("non-canonical base64 accepted")
+	plain, _, err := decrypt(broken, []byte("test-secret"), "UTF-8")
+	if err != nil || string(plain) != "x" {
+		t.Fatalf("non-canonical base64 rejected: %v %q", err, plain)
 	}
 }
 
