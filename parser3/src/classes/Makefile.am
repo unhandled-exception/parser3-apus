@@ -2,7 +2,7 @@ AM_CPPFLAGS = -I../types -I../sql -I../lib/gd -I../lib/sdbm/pa-include -Igd $(IN
 
 CLASSES_SOURCE_FILES = amqp.C array.C bool.C apus_crypto.C apus_legacy.C curl.C date.C double.C file.C form.C hash.C hashfile.C image.C inet.C int.C json.C mail.C math.C memcached.C memory.C op.C redis.C reflection.C regex.C response.C string.C table.C void.C websocket.C xnode.C xdoc.C
 
-noinst_HEADERS = classes.h apus_crypto.h apus_crypto_policy.h apus_legacy.h xnode.h
+noinst_HEADERS = classes.h apus_crypto_policy.h xnode.h
 noinst_LTLIBRARIES = libclasses.la
 libclasses_la_SOURCES = $(CLASSES_SOURCE_FILES) classes.C
 EXTRA_DIST = classes.vcproj

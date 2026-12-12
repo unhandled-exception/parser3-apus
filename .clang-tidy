@@ -19,6 +19,6 @@ Checks: >
   readability-inconsistent-declaration-parameter-name,
   readability-container-size-empty,
 WarningsAsErrors: 'bugprone-*,performance-*'
-HeaderFilterRegex: '(parser3/src/(classes/apus_crypto|lib/pa_apus_crypto)|unit)'
+HeaderFilterRegex: '(parser3/src/(classes/apus_crypto|lib/pa_apus_crypto|types/pa_vapus)|unit)'
 FormatStyle: none
 ...

@@ -9,7 +9,7 @@
 	Authors: Oleg Volchkov <oleg@volchkov.net>
 */
 
-#include "apus_legacy.h"
+#include "pa_vapus_legacy.h"
 
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
@@ -18,11 +18,22 @@
 
 using pa_apus_crypto::ScopedWipe;
 
-volatile const char * IDENT_APUS_LEGACY_C="$Id$" IDENT_APUS_LEGACY_H;
+volatile const char * IDENT_APUS_LEGACY_C="$Id$" IDENT_PA_VAPUS_LEGACY_H;
 
-// global variables
+// class
 
-DECLARE_CLASS_VAR(apus_legacy, new MLegacy);
+class MApusLegacy: public Methoded {
+public:
+	MApusLegacy();
+
+public: // Methoded
+	/// only ^apus/legacy:pg-aes-* calls; no object instances
+	bool used_directly() { return false; }
+};
+
+// global variable
+
+DECLARE_CLASS_VAR(apus_legacy, new MApusLegacy);
 
 // helpers
 
@@ -121,7 +132,7 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 
 // constructor
 
-MLegacy::MLegacy(): Methoded("apus/legacy") {
+MApusLegacy::MApusLegacy(): Methoded("apus/legacy") {
 	add_native_method("pg-aes-encrypt", Method::CT_STATIC, _pg_aes_encrypt, 2, 2);
 	add_native_method("pg-aes-decrypt", Method::CT_STATIC, _pg_aes_decrypt, 2, 2);
 }
