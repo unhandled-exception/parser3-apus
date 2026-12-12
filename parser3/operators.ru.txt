@@ -818,8 +818,8 @@ apus/crypto
         String с \x00 отклоняется; такие данные шифруйте как бинарный файл
     ^apus/crypto:aes-decrypt[data;secret[;опции]]
         расшифровывает токен P3C-конверта, возвращает tainted String, текстовый или бинарный файл
-        $.format[base64url|base64] по умолчанию base64url (без padding, безопасен в URL/JSON);
-        base64 — стандартный алфавит с padding
+        $.format[base64url|base64] проверяет значение опции; на чтении принимаются
+        оба алфавита и padding
         режим, размер ключа, IV, tag и charset читаются из конверта
         на чтении допускаются оба алфавита, whitespace и padding; другие символы — нет
         String с \x00 отклоняется; используйте бинарный конверт
@@ -851,7 +851,8 @@ apus/crypto
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
         header — magic..taglen; GCM использует его как AAD, CBC HMAC покрывает header|ciphertext
         GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
-        base64 — стандартный алфавит, padding, без переносов строк
+        токен конверта по умолчанию base64url без padding, по запросу base64 с padding;
+        чтение принимает оба алфавита
         неверный secret или подмена -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope;
         битый base64 -> base64.format с позицией, в комментарии указан конверт apus/crypto;
         структурные ошибки (magic/version/algo/kdf/keybits/dtype/длины) содержат значение и ожидаемый диапазон, где применимо

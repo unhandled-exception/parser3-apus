@@ -334,12 +334,12 @@ charset — с указанием причины.
   затираются best-effort (`ScopedWipe`, ADR 0013), но копии в GC/фреймворке,
   core dumps и swap не гарантируются.
 - Пользовательского AAD нет: AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
-- `$.format` — только `base64`; `base64url` появится позже без изменения
-  конверта.
+- `$.format` — `base64url` (по умолчанию) или `base64`; другие значения
+  отвергаются. На чтении принимаются оба алфавита и padding.
 - Класс не заменяет JWT/JWE/GOST и не является аудированным криптографическим
   модулем.
-- `aes-encrypt` возвращает tainted base64; `aes-decrypt` — tainted String или
-  VFile.
+- `aes-encrypt` возвращает tainted токен (base64url или base64); `aes-decrypt` —
+  tainted String или VFile.
 
 ## Формат P3C
 

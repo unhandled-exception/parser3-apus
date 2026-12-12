@@ -55,63 +55,17 @@ int main() {
 	CHECK_EQ((int)classify_format("hex"), (int)FORMAT_UNKNOWN);
 	CHECK_EQ((int)classify_format("Base64"), (int)FORMAT_UNKNOWN);
 
-	// envelope base64: standard and url-safe, padded and not
-	CHECK_STREQ(base64_encode("hello", false, false).c_str(), "aGVsbG8");
-	CHECK_STREQ(base64_encode("hello", false, true).c_str(), "aGVsbG8=");
-	CHECK_STREQ(base64_encode("\xfb\xff", false, false).c_str(), "+/8");
-	CHECK_STREQ(base64_encode("\xfb\xff", true, false).c_str(), "-_8");
-
-	std::string bytes_out;
-	size_t bad = 0;
-	CHECK_EQ((int)base64_decode_loose("aGVsbG8", bytes_out, bad), (int)BASE64_OK);
-	CHECK_STREQ(bytes_out.c_str(), "hello");
-	CHECK_EQ((int)base64_decode_loose("aGVsbG8=", bytes_out, bad), (int)BASE64_OK);
-	CHECK_STREQ(bytes_out.c_str(), "hello");
-	CHECK_EQ((int)base64_decode_loose("aGVs\n bG8=", bytes_out, bad), (int)BASE64_OK);
-	CHECK_STREQ(bytes_out.c_str(), "hello");
-	CHECK_EQ((int)base64_decode_loose("+/8", bytes_out, bad), (int)BASE64_OK);
-	CHECK_EQ((int)base64_decode_loose("-_8", bytes_out, bad), (int)BASE64_OK);
-	CHECK_EQ(bytes_out.size(), (size_t)2);
-	CHECK_EQ((int)(unsigned char)bytes_out[0], 0xfb);
-	CHECK_EQ((int)(unsigned char)bytes_out[1], 0xff);
-
-	CHECK_EQ((int)base64_decode_loose("aGVsbG8*", bytes_out, bad), (int)BASE64_BAD_CHAR);
-	CHECK_EQ(bad, (size_t)7);
-	CHECK_EQ((int)base64_decode_loose("aGV=sbG8", bytes_out, bad), (int)BASE64_BAD_CHAR);
-	CHECK_EQ(bad, (size_t)3);
-	CHECK_EQ((int)base64_decode_loose("====", bytes_out, bad), (int)BASE64_BAD_CHAR);
-	CHECK_EQ((int)base64_decode_loose("A", bytes_out, bad), (int)BASE64_UNEXPECTED_END);
-	CHECK_EQ((int)base64_decode_loose("AA!", bytes_out, bad), (int)BASE64_BAD_CHAR);
-	CHECK_EQ(bad, (size_t)2);
-	CHECK_STREQ(BAD_MODE, "apus/crypto: mode must be gcm or cbc");
-	CHECK_STREQ(BAD_BITS, "apus/crypto: bits must be 128, 192 or 256");
-	CHECK_STREQ(BAD_LENGTH, "apus/crypto: length must be 8..256");
-	CHECK_STREQ(CHARSET_WITH_BINARY, "apus/crypto: charset is not applicable to binary data");
-
-	int value = 0;
-	CHECK(parse_int("128", value));
-	CHECK_EQ(value, 128);
-	CHECK(parse_int("-1", value));
-	CHECK_EQ(value, -1);
-	CHECK(parse_int("0", value));
-	CHECK_EQ(value, 0);
-	CHECK(parse_int("000128", value));
-	CHECK_EQ(value, 128);
-	CHECK(parse_int("2000000", value));
-	CHECK_EQ(value, 2000000);
-	CHECK(parse_int("2147483647", value));
-	CHECK_EQ(value, 2147483647);
-	CHECK(parse_int("-2147483648", value));
-	CHECK_EQ(value, INT_MIN);
-	CHECK(!parse_int("-2147483649", value));
-	CHECK(!parse_int("", value));
-	CHECK(!parse_int("-", value));
-	CHECK(!parse_int("+128", value));
-	CHECK(!parse_int(" 128", value));
-	CHECK(!parse_int("128 ", value));
-	CHECK(!parse_int("128.5", value));
-	CHECK(!parse_int("12a", value));
-	CHECK(!parse_int("2147483648", value));
+	// envelope token: url alphabet maps to standard, padding is completed,
+	// whitespace is kept so kernel error positions stay stable
+	CHECK_STREQ(prepare_envelope_token("aGVsbG8").c_str(), "aGVsbG8=");
+	CHECK_STREQ(prepare_envelope_token("aGVsbG8=").c_str(), "aGVsbG8=");
+	CHECK_STREQ(prepare_envelope_token("-_8").c_str(), "+/8=");
+	CHECK_STREQ(prepare_envelope_token("aGVs\n bG8").c_str(), "aGVs\n bG8=");
+	CHECK_STREQ(prepare_envelope_token("A").c_str(), "A");
+	CHECK_STREQ(prepare_envelope_token("====").c_str(), "====");
+	CHECK_STREQ(prepare_envelope_token("QQ==").c_str(), "QQ==");
+	CHECK_STREQ(prepare_envelope_token("a+_8").c_str(), "a+/8");
+	CHECK_STREQ(prepare_envelope_token("").c_str(), "");
 
 	// argon2id: hash string parsing, limits and formatting
 

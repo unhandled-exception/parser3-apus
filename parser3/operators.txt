@@ -818,8 +818,8 @@ apus/crypto
         String with \x00 is rejected; encrypt such data as a binary file
     ^apus/crypto:aes-decrypt[data;secret[;options]]
         decrypts a P3C envelope token, returns tainted String, text file or binary file
-        $.format[base64url|base64] default base64url (no padding, URL/JSON safe);
-        base64 emits the standard alphabet with padding
+        $.format[base64url|base64] validates the option; both alphabets and padding
+        are accepted on read
         mode, key size, IV, tag and charset are read from envelope
         both alphabets, whitespace and padding are accepted on read; other characters are not
         String with \x00 is rejected; use a binary envelope

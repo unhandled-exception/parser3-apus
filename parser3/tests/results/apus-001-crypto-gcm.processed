@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 4646
+Content-Length: 4705
 
 Known GCM envelopes (independent fixtures)
 GCM-128: hello P3C
@@ -7,11 +7,11 @@ GCM-192: hello P3C
 GCM-256: hello P3C
 GCM-1251: size=[12] text=[Привет]
 Round trip
-Default encoding: url=[ok] no_pad=[ok]
+Default encoding: url=[ok] no_pad=[ok] no_plus=[ok] no_slash=[ok]
 String: hello P3C
 Two encryptions: different
 Empty: []
-Explicit options: standard=[ok] hello P3C
+Explicit options: standard=[ok] no_dash=[ok] no_underscore=[ok] hello P3C
 Taint
 Escaped: &lt;b&gt;bold&lt;/b&gt;
 Charsets

@@ -14,6 +14,7 @@
 #include "pa_vfile.h"
 #include "pa_charset.h"
 #include "pa_charsets.h"
+#include "pa_base64.h"
 #include "pa_random.h"
 #include "pa_apus_crypto.h"
 #include "argon2.h"
@@ -158,19 +159,11 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			case apus_crypto_policy::OPTION_FORMAT: {
 				const String& format = value.as_string();
 				std::string format_text(format.cstr(), format.length());
-				switch(apus_crypto_policy::classify_format(format_text)) {
-				case apus_crypto_policy::FORMAT_BASE64:
-					options.url_safe = false;
-					options.pad = true;
-					break;
-				case apus_crypto_policy::FORMAT_BASE64URL:
-					options.url_safe = true;
-					options.pad = false;
-					break;
-				default:
+				options.format =
+					apus_crypto_policy::classify_format(format_text);
+				if(options.format == apus_crypto_policy::FORMAT_UNKNOWN)
 					throw Exception(PARSER_RUNTIME, 0,
 						apus_crypto_policy::BAD_FORMAT);
-				}
 				break;
 			}
 			case apus_crypto_policy::OPTION_CHARSET:
@@ -214,10 +207,14 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			plaintext.size(),
 			(const unsigned char *)key.data(), key.size());
 
-		std::string encoded = apus_crypto_policy::base64_encode(
-			envelope, options.url_safe, options.pad);
-		r.write(*new String(pa_strdup(encoded.data(), encoded.size()),
-			String::L_TAINTED));
+		Base64Options base64_options(false);
+		if(options.format == apus_crypto_policy::FORMAT_BASE64URL) {
+			base64_options.pad = false;
+			base64_options.set_url_safe_abc();
+		}
+		const char *encoded = pa_base64_encode(
+			envelope.data(), envelope.size(), base64_options);
+		r.write(*new String(encoded, String::L_TAINTED));
 	} catch(const pa_apus_crypto::Error &error) {
 		apus_crypto_fail(error);
 	}
@@ -329,20 +326,19 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 
 	String::Body token_body = encoded.cstr_to_string_body_untaint(
 		String::L_AS_IS, r.connection(false), &r.charsets);
-	std::string token(token_body.cstr(), token_body.length());
-	std::string decoded;
-	size_t bad_position = 0;
-	apus_crypto_policy::Base64_status status =
-		apus_crypto_policy::base64_decode_loose(token, decoded, bad_position);
-	if(status == apus_crypto_policy::BASE64_BAD_CHAR)
-		throw Exception(BASE64_FORMAT, 0,
-			"Invalid base64 char on position %d is detected in apus/crypto envelope",
-			(int)bad_position);
-	if(status == apus_crypto_policy::BASE64_UNEXPECTED_END)
-		throw Exception(BASE64_FORMAT, 0,
-			"Unexpected end of chars in apus/crypto envelope");
+	std::string token = apus_crypto_policy::prepare_envelope_token(
+		std::string(token_body.cstr(), token_body.length()));
+	Base64Options base64_options;
+	base64_options.strict = true;
+	char *decoded = 0;
+	size_t decoded_size = 0;
 
-	if(decoded.empty())
+	ALTER_EXCEPTION_COMMENT(
+		decoded_size = pa_base64_decode(
+			token.data(), token.size(), decoded, base64_options),
+		" in apus/crypto envelope");
+
+	if(!decoded || !decoded_size)
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus/crypto: P3C envelope is empty");
 
@@ -351,7 +347,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	pa_apus_crypto::Opened opened;
 	try {
 		pa_apus_crypto::open_into(
-			decoded,
+			std::string(decoded, decoded_size),
 			(const unsigned char *)key.data(), key.size(), opened);
 	} catch(const pa_apus_crypto::Error &error) {
 		apus_crypto_fail(error);
