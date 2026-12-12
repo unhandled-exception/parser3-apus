@@ -57,9 +57,8 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 - Входные значения вызывающего и возвращённые результаты (plaintext/файл,
   ciphertext, пароль, ключ) не затираются — ими владеет вызывающий.
 - Правило обязательно для всех C++ fork-классов: `apus/crypto`,
-  `apus/legacy` (до удаления), будущих `apus/jwt`, `apus/gost` и новых
-  шифров/режимов. Новый алгоритм обязан провести классификацию и покрыть
-  secret-буферы guard'ами.
+  будущих `apus/jwt`, `apus/gost` и новых шифров/режимов. Новый алгоритм
+  обязан провести классификацию и покрыть secret-буферы guard'ами.
 - Upstream `parser3/` не трогаем. `ref/` (Python/Go) вне гарантии памяти
   (managed/immutable bytes), но связан правилом T51 «данные не в ошибках».
 - Vendored `cifra` не патчим.
@@ -73,8 +72,7 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 - Return-by-value: локальные значения `hkdf_sha256`, `hmac_sha256`,
   `genpassword`, возвраты `secret_utf8`/`transcode_bytes` и временный
   `Opened` от `open()` — затирается только владелец; адаптер использует
-  `open_into()`, чтобы не создавать временный `Opened`, а `cbc_no_iv_decrypt`
-  отдаёт plaintext в guard через swap.
+  `open_into()`, чтобы не создавать временный `Opened`.
 - Vendored cifra: `cf_sha256`, часть `cf_hmac_finish`, `cf_cbc` previous
   block; `cf_aes_finish`/`cf_hmac_finish` зачищают key schedule и HMAC state
   через `mem_clean`.
@@ -99,7 +97,7 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 - Затираются: `padded` в `seal()`, ключи на error-путях `open()`, plaintext
   после `open()` и на ранних throw адаптеров, промежуточная строка
   `secret_utf8()`, стековый ключ `aes-genkey`, `password` и
-  `RandomStream::buffer`, ключи/plaintext legacy.
+  `RandomStream::buffer`.
 - `open_into()` отдаёт plaintext через swap: без временного `Opened` в
   адаптере.
 - Поведение и тексты ошибок не меняются; golden стабильны.

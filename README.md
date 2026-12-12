@@ -51,7 +51,6 @@ upstream `master` на момент синхронизации и не меня�
   нативная сборка вручную; Windows — только unit-тесты crypto core
   (`unit/build-msvc.cmd`), полная сборка — T28.
 - `0.1.1` не включает upstream-патч (T7): он остаётся отдельной задачей.
-- `apus/legacy` устарел и удаляется после миграции данных.
 
 ## Что сделано
 
@@ -62,7 +61,8 @@ upstream `master` на момент синхронизации и не меня�
 - Production profile `--strip --with-amqp --with-redis` и fork-версионирование.
 - Документация: `GLOSSARY.md`, ADR, план, PR-шаблон, обязательный code-review.
 - Upstream-код вынесен в `parser3/`; тег `parser3-base` — база для патча.
-- Класс `apus/crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы.
+- Класс `apus/crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы;
+  документация — [`docs/crypto.md`](docs/crypto.md).
 
 ## Дизайн-решения
 
@@ -200,9 +200,9 @@ repo-local `merge.directoryRenames=true` и выполняет
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, миграция legacy, релизы).
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, релизы).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
-- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey и временному мосту `apus/legacy`.
+- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 
 ## CI

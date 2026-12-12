@@ -1,13 +1,16 @@
 2026-12-12  Oleg Volchkov
 
-	* src/classes/apus_crypto.C, src/classes/apus_legacy.C,
-	  src/classes/Makefile.am, src/classes/Makefile.in: M classes
-	  declared in their own .C files; classes/apus_crypto.h and
-	  classes/apus_legacy.h removed
+	* src/classes/*, src/types/*, src/main/pa_request.C: temporary pg-aes
+	  migration bridge removed
 
-	* src/types/pa_vapus_crypto.h, src/types/pa_vapus_legacy.h,
-	  src/types/Makefile.am, src/types/Makefile.in: user-facing V
-	  classes moved to types/
+2026-12-12  Oleg Volchkov
+
+	* src/classes/apus_crypto.C, src/classes/Makefile.am,
+	  src/classes/Makefile.in: M classes declared in their own .C files;
+	  classes/apus_crypto.h removed
+
+	* src/types/pa_vapus_crypto.h, src/types/Makefile.am,
+	  src/types/Makefile.in: user-facing V classes moved to types/
 
 	* src/main/pa_request.C: includes and class names follow the move
 

@@ -39,7 +39,6 @@ Methoded_array::Methoded_array() {
 	ADD_CLASS_VAR(array)
 	ADD_CLASS_VAR(bool)
 	ADD_CLASS_VAR(apus_crypto)
-	ADD_CLASS_VAR(apus_legacy)
 	ADD_CLASS_VAR(curl)
 	ADD_CLASS_VAR(date)
 	ADD_CLASS_VAR(double)

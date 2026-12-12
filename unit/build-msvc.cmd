@@ -32,13 +32,6 @@ if errorlevel 1 exit /b 1
 build\test_vectors.exe
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_legacy.obj unit\test_legacy.C
-if errorlevel 1 exit /b 1
-link /nologo /OUT:build\test_legacy.exe build\pa_apus_crypto.obj build\test_legacy.obj %CIFRA_OBJ%
-if errorlevel 1 exit /b 1
-build\test_legacy.exe
-if errorlevel 1 exit /b 1
-
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_framework.obj unit\test_framework.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_framework.exe build\test_framework.obj

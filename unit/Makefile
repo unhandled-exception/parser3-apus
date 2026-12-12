@@ -30,7 +30,7 @@ CORE_OBJ := $(BUILD)/pa_apus_crypto.o
 
 # Add new binaries here. CORE_TESTS link cifra + pa_apus_crypto; simple C++
 # tests link only their own object; C tests (T39) go to C_TESTS.
-CORE_TESTS := test_apus_crypto test_vectors test_legacy
+CORE_TESTS := test_apus_crypto test_vectors
 SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_wipe
 ARGON2_TESTS := test_argon2
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
