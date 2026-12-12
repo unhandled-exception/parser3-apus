@@ -90,6 +90,19 @@ AES — симметричный блочный шифр: он шифрует д
   постоянное время.
 - Возвращает tainted base64 P3C-конверта.
 
+Ошибки:
+
+- неизвестный `$.mode` — `apus/crypto: mode must be gcm or cbc`;
+- `$.format` не `base64` — `apus/crypto: only base64 format is supported`;
+- нечисловой `$.bits` или вне диапазона `int` — `apus/crypto: bits must be 128, 192 or 256`;
+- числовой `$.bits` не 128/192/256 — `apus/crypto: invalid P3C key size N; expected 128, 192 or 256`;
+- `data` не строка/файл — `apus/crypto: data must be string or file`;
+- NUL в String — `apus/crypto: string contains \x00...` (сохраните данные в бинарный файл);
+- пустой `secret` — `apus/crypto: secret must not be empty`;
+- неизвестный `$.charset` — `unknown charset` без имени charset в `Source`;
+- неизвестная опция — `apus/crypto: called with invalid option`;
+- `$.charset` вместе с binary — `apus/crypto: charset is not applicable to binary data`.
+
 ### `aes-decrypt`
 
 ```parser3
@@ -107,6 +120,16 @@ AES — симметричный блочный шифр: он шифрует д
   расшифровке `String` с `\x00` отклоняется; для таких данных используйте
   binary-контейнер.
 
+Ошибки:
+
+- `$.format` не `base64` — `apus/crypto: only base64 format is supported`;
+- неизвестная опция — `apus/crypto: called with invalid option`;
+- битый base64 — `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope`;
+- пустой конверт — `apus/crypto: P3C envelope is empty`;
+- структурно битый конверт — `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes`;
+- NUL в расшифрованном String — `apus/crypto: decoded string contains \x00`;
+- неверный `secret` или подмена `header`/`body`/`tag` — `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`.
+
 ### `aes-genkey`
 
 ```parser3
@@ -119,6 +142,11 @@ AES — симметричный блочный шифр: он шифрует д
   128 бит — 22 символа, 192 — 32, 256 — 43.
 - Секрет можно вставлять в `.p`/`auto.p`: алфавит `[A-Za-z0-9_-]`, без
   пробелов и спецсимволов Parser.
+
+Ошибки:
+
+- `bits` не `128`/`192`/`256`, нечисловой или вне диапазона `int` —
+  `apus/crypto: bits must be 128, 192 or 256`.
 
 ### `genpassword`
 
@@ -138,6 +166,11 @@ AES — симметричный блочный шифр: он шифрует д
 - `genpassword` не заменяет `aes-genkey`: там base64url-секрет для AES, здесь
   человекочитаемый пароль.
 - Возвращает clean-строку.
+
+Ошибки:
+
+- `length` вне 8..256, нечисловая или вне диапазона `int` —
+  `apus/crypto: length must be 8..256`.
 
 ### `argon2id-crypt`
 
@@ -192,35 +225,19 @@ AES — симметричный блочный шифр: он шифрует д
 валидация допускает оба профиля, поэтому не проверяйте произвольные PHC
 из недоверенных источников без ограничения частоты запросов.
 
-## Ошибки
+Ошибки:
+
+- неверный PHC-шаблон — `apus/crypto: argon2id template must be a $argon2id$ PHC string`;
+- не `argon2id` — `apus/crypto: only argon2id is supported`;
+- `v != 19` — `apus/crypto: argon2id version must be 19`;
+- параметры вне лимитов — `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64`;
+- пустой пароль — `apus/crypto: password must not be empty`;
+- пароль не UTF-8 при UTF-8 `source` — `apus/crypto: password is not valid UTF-8`;
+- символ пароля не переводится в UTF-8 — `apus/crypto: password cannot be converted from the source charset to UTF-8`.
+
+## Общие правила ошибок
 
 Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`unknown charset`, `base64.format`) сохраняют тип и базовый текст; `base64.format` дополняется контекстом (`in apus/crypto envelope`), `unknown charset` отдаётся без имени charset в `Source`. Числовые опции с нечисловым значением отвергаются статическим сообщением класса — `number.format` для `$.bits` и длин больше не используется.
-
-| Ситуация | Сообщение |
-|---|---|
-| неизвестный `$.mode` | `apus/crypto: mode must be gcm or cbc` |
-| `$.format` не `base64` | `apus/crypto: only base64 format is supported` |
-| числовой `$.bits` не 128/192/256 (в диапазоне `int`) | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` |
-| нечисловой `$.bits` или вне диапазона `int` | `apus/crypto: bits must be 128, 192 or 256` |
-| неверный или нечисловой `aes-genkey(bits)` | `apus/crypto: bits must be 128, 192 or 256` |
-| неверная или нечисловая длина `genpassword` | `apus/crypto: length must be 8..256` |
-| `data` не строка/файл | `apus/crypto: data must be string or file` |
-| NUL в String | `apus/crypto: string contains \x00...` / `apus/crypto: decoded string contains \x00` |
-| пустой `secret` | `apus/crypto: secret must not be empty` |
-| неизвестный `$.charset` | `unknown charset` (без имени charset в `Source`) |
-| неизвестная опция | `apus/crypto: called with invalid option` |
-| `$.charset` + binary | `apus/crypto: charset is not applicable to binary data` |
-| битый base64 | `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope` |
-| пустой конверт | `apus/crypto: P3C envelope is empty` |
-| структурно битый конверт | `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes` |
-| неверный secret/tamper | `apus/crypto: P3C authentication failed: wrong secret or tampered envelope` |
-| неверный PHC-шаблон | `apus/crypto: argon2id template must be a $argon2id$ PHC string` |
-| не argon2id | `apus/crypto: only argon2id is supported` |
-| `v != 19` | `apus/crypto: argon2id version must be 19` |
-| параметры вне лимитов | `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64` |
-| пустой пароль | `apus/crypto: password must not be empty` |
-| пароль не UTF-8 при UTF-8 `source` | `apus/crypto: password is not valid UTF-8` |
-| символ пароля не переводится в UTF-8 | `apus/crypto: password cannot be converted from the source charset to UTF-8` |
 
 ### Данные в сообщениях об ошибках
 
