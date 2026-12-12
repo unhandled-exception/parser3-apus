@@ -22,7 +22,7 @@
 namespace apus_crypto_policy {
 
 const char *const INVALID_OPTION = "apus/crypto: called with invalid option";
-const char *const ONLY_BASE64 = "apus/crypto: only base64 format is supported";
+const char *const BAD_FORMAT = "apus/crypto: only base64 or base64url format is supported";
 const char *const BAD_MODE = "apus/crypto: mode must be gcm or cbc";
 const char *const BAD_BITS = "apus/crypto: bits must be 128, 192 or 256";
 const char *const BAD_LENGTH = "apus/crypto: length must be 8..256";
@@ -53,12 +53,17 @@ struct Encrypt_options {
 	int bits;
 	size_t iv_len;
 	bool charset_explicit;
+	/// base64url without padding is the default envelope representation.
+	bool url_safe;
+	bool pad;
 
 	Encrypt_options():
 		algo(pa_apus_crypto::ALGO_GCM),
 		bits(pa_apus_crypto::AES_BITS_256),
 		iv_len(pa_apus_crypto::GCM_IV_LEN),
-		charset_explicit(false) {
+		charset_explicit(false),
+		url_safe(true),
+		pad(false) {
 	}
 };
 
@@ -76,8 +81,18 @@ inline bool apply_mode(const std::string &value, Encrypt_options &options) {
 	return false;
 }
 
-inline bool is_base64(const std::string &value) {
-	return value == "base64";
+enum Format {
+	FORMAT_UNKNOWN,
+	FORMAT_BASE64,
+	FORMAT_BASE64URL
+};
+
+inline Format classify_format(const std::string &value) {
+	if(value == "base64")
+		return FORMAT_BASE64;
+	if(value == "base64url")
+		return FORMAT_BASE64URL;
+	return FORMAT_UNKNOWN;
 }
 
 inline bool valid_bits(int bits) {
@@ -176,6 +191,125 @@ struct Argon2_request {
 	}
 };
 
+/// Standard (RFC 4648) and url-safe base64 alphabets for the envelope.
+inline int base64_value_loose(char c) {
+	if(c >= 'A' && c <= 'Z')
+		return c - 'A';
+	if(c >= 'a' && c <= 'z')
+		return c - 'a' + 26;
+	if(c >= '0' && c <= '9')
+		return c - '0' + 52;
+	if(c == '+' || c == '-')
+		return 62;
+	if(c == '/' || c == '_')
+		return 63;
+	return -1;
+}
+
+inline bool base64_is_space(char c) {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+}
+
+enum Base64_status {
+	BASE64_OK = 0,
+	BASE64_BAD_CHAR,
+	BASE64_UNEXPECTED_END
+};
+
+/// Encode bytes as base64: url_safe chooses the alphabet, pad appends '='.
+inline std::string base64_encode(const std::string &data, bool url_safe, bool pad) {
+	static const char standard_alphabet[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	static const char url_alphabet[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+	const char *alphabet = url_safe ? url_alphabet : standard_alphabet;
+	std::string out;
+	out.reserve((data.size() + 2) / 3 * 4);
+	size_t i = 0;
+	while(i + 2 < data.size()) {
+		uint32_t triple = ((uint32_t)(unsigned char)data[i] << 16)
+			| ((uint32_t)(unsigned char)data[i + 1] << 8)
+			| (uint32_t)(unsigned char)data[i + 2];
+		out += alphabet[(triple >> 18) & 0x3f];
+		out += alphabet[(triple >> 12) & 0x3f];
+		out += alphabet[(triple >> 6) & 0x3f];
+		out += alphabet[triple & 0x3f];
+		i += 3;
+	}
+	size_t rest = data.size() - i;
+	if(rest) {
+		uint32_t triple = (uint32_t)(unsigned char)data[i] << 16;
+		if(rest == 2)
+			triple |= (uint32_t)(unsigned char)data[i + 1] << 8;
+		out += alphabet[(triple >> 18) & 0x3f];
+		out += alphabet[(triple >> 12) & 0x3f];
+		if(rest == 2)
+			out += alphabet[(triple >> 6) & 0x3f];
+	}
+	if(pad)
+		while(out.size() % 4)
+			out += '=';
+	return out;
+}
+
+/// Decode a P3C envelope: both alphabets, whitespace anywhere, optional
+/// trailing padding. bad_position is the 0-based offset for BAD_CHAR (or the
+/// text length for UNEXPECTED_END), matching Parser3's base64.format wording.
+inline Base64_status base64_decode_loose(const std::string &text,
+		std::string &out, size_t &bad_position) {
+	out.clear();
+	out.reserve(text.size() / 4 * 3 + 2);
+	uint32_t buffer = 0;
+	int bits = 0;
+	size_t data_chars = 0;
+	size_t padding = 0;
+	size_t first_padding = std::string::npos;
+	for(size_t i = 0; i < text.size(); i++) {
+		char c = text[i];
+		if(base64_is_space(c))
+			continue;
+		if(c == '=') {
+			if(first_padding == std::string::npos)
+				first_padding = i;
+			padding++;
+			if(padding > 2) {
+				bad_position = i;
+				return BASE64_BAD_CHAR;
+			}
+			continue;
+		}
+		if(padding) {
+			bad_position = first_padding;
+			return BASE64_BAD_CHAR;
+		}
+		int value = base64_value_loose(c);
+		if(value < 0) {
+			bad_position = i;
+			return BASE64_BAD_CHAR;
+		}
+		data_chars++;
+		buffer = (buffer << 6) | (uint32_t)value;
+		bits += 6;
+		if(bits >= 8) {
+			bits -= 8;
+			out += (char)((buffer >> bits) & 0xff);
+		}
+	}
+	if(data_chars % 4 == 1) {
+		bad_position = text.size();
+		return BASE64_UNEXPECTED_END;
+	}
+	if(padding && (data_chars + padding) % 4 != 0) {
+		bad_position = first_padding;
+		return BASE64_BAD_CHAR;
+	}
+	if(bits > 0 && (buffer & ((1u << bits) - 1)) != 0) {
+		bad_position = text.size();
+		return BASE64_BAD_CHAR;
+	}
+	return BASE64_OK;
+}
+
 /// Strict base64 for hash string fields: standard alphabet, no padding.
 inline int argon2_base64_value(char c) {
 	if(c >= 'A' && c <= 'Z')
@@ -218,32 +352,7 @@ inline bool argon2_base64_decode(const std::string &text, std::string &out) {
 }
 
 inline std::string argon2_base64_encode(const std::string &data) {
-	static const char alphabet[] =
-		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	std::string out;
-	out.reserve((data.size() + 2) / 3 * 4);
-	size_t i = 0;
-	while(i + 2 < data.size()) {
-		uint32_t triple = ((uint32_t)(unsigned char)data[i] << 16)
-			| ((uint32_t)(unsigned char)data[i + 1] << 8)
-			| (uint32_t)(unsigned char)data[i + 2];
-		out += alphabet[(triple >> 18) & 0x3f];
-		out += alphabet[(triple >> 12) & 0x3f];
-		out += alphabet[(triple >> 6) & 0x3f];
-		out += alphabet[triple & 0x3f];
-		i += 3;
-	}
-	size_t rest = data.size() - i;
-	if(rest) {
-		uint32_t triple = (uint32_t)(unsigned char)data[i] << 16;
-		if(rest == 2)
-			triple |= (uint32_t)(unsigned char)data[i + 1] << 8;
-		out += alphabet[(triple >> 18) & 0x3f];
-		out += alphabet[(triple >> 12) & 0x3f];
-		if(rest == 2)
-			out += alphabet[(triple >> 6) & 0x3f];
-	}
-	return out;
+	return base64_encode(data, false, false);
 }
 
 /// Strict UTF-8 check for passwords: overlong forms, surrogates, values

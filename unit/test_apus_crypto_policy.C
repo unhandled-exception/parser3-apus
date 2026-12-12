@@ -27,9 +27,6 @@ int main() {
 	CHECK_EQ(options.iv_len, (size_t)pa_apus_crypto::GCM_IV_LEN);
 	CHECK(!apply_mode("ctr", options));
 
-	CHECK(is_base64("base64"));
-	CHECK(!is_base64("hex"));
-	CHECK(!is_base64("Base64"));
 
 	CHECK(valid_bits(128));
 	CHECK(valid_bits(192));
@@ -52,7 +49,40 @@ int main() {
 	CHECK(!rejects_nul(pa_apus_crypto::DTYPE_TEXT, std::string("a\0b", 3)));
 
 	CHECK_STREQ(INVALID_OPTION, "apus/crypto: called with invalid option");
-	CHECK_STREQ(ONLY_BASE64, "apus/crypto: only base64 format is supported");
+	CHECK_STREQ(BAD_FORMAT, "apus/crypto: only base64 or base64url format is supported");
+	CHECK_EQ((int)classify_format("base64"), (int)FORMAT_BASE64);
+	CHECK_EQ((int)classify_format("base64url"), (int)FORMAT_BASE64URL);
+	CHECK_EQ((int)classify_format("hex"), (int)FORMAT_UNKNOWN);
+	CHECK_EQ((int)classify_format("Base64"), (int)FORMAT_UNKNOWN);
+
+	// envelope base64: standard and url-safe, padded and not
+	CHECK_STREQ(base64_encode("hello", false, false).c_str(), "aGVsbG8");
+	CHECK_STREQ(base64_encode("hello", false, true).c_str(), "aGVsbG8=");
+	CHECK_STREQ(base64_encode("\xfb\xff", false, false).c_str(), "+/8");
+	CHECK_STREQ(base64_encode("\xfb\xff", true, false).c_str(), "-_8");
+
+	std::string bytes_out;
+	size_t bad = 0;
+	CHECK_EQ((int)base64_decode_loose("aGVsbG8", bytes_out, bad), (int)BASE64_OK);
+	CHECK_STREQ(bytes_out.c_str(), "hello");
+	CHECK_EQ((int)base64_decode_loose("aGVsbG8=", bytes_out, bad), (int)BASE64_OK);
+	CHECK_STREQ(bytes_out.c_str(), "hello");
+	CHECK_EQ((int)base64_decode_loose("aGVs\n bG8=", bytes_out, bad), (int)BASE64_OK);
+	CHECK_STREQ(bytes_out.c_str(), "hello");
+	CHECK_EQ((int)base64_decode_loose("+/8", bytes_out, bad), (int)BASE64_OK);
+	CHECK_EQ((int)base64_decode_loose("-_8", bytes_out, bad), (int)BASE64_OK);
+	CHECK_EQ(bytes_out.size(), (size_t)2);
+	CHECK_EQ((int)(unsigned char)bytes_out[0], 0xfb);
+	CHECK_EQ((int)(unsigned char)bytes_out[1], 0xff);
+
+	CHECK_EQ((int)base64_decode_loose("aGVsbG8*", bytes_out, bad), (int)BASE64_BAD_CHAR);
+	CHECK_EQ(bad, (size_t)7);
+	CHECK_EQ((int)base64_decode_loose("aGV=sbG8", bytes_out, bad), (int)BASE64_BAD_CHAR);
+	CHECK_EQ(bad, (size_t)3);
+	CHECK_EQ((int)base64_decode_loose("====", bytes_out, bad), (int)BASE64_BAD_CHAR);
+	CHECK_EQ((int)base64_decode_loose("A", bytes_out, bad), (int)BASE64_UNEXPECTED_END);
+	CHECK_EQ((int)base64_decode_loose("AA!", bytes_out, bad), (int)BASE64_BAD_CHAR);
+	CHECK_EQ(bad, (size_t)2);
 	CHECK_STREQ(BAD_MODE, "apus/crypto: mode must be gcm or cbc");
 	CHECK_STREQ(BAD_BITS, "apus/crypto: bits must be 128, 192 or 256");
 	CHECK_STREQ(BAD_LENGTH, "apus/crypto: length must be 8..256");

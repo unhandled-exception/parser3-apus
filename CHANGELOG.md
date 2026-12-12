@@ -18,6 +18,11 @@
 
 ### Изменено
 
+- `apus/crypto:aes-encrypt`/`aes-decrypt`: P3C-конверт по умолчанию кодируется
+  в `base64url` без padding; стандартный `base64` с padding доступен опцией
+  `$.format[base64]`. Чтение принимает оба алфавита и padding, `apus/legacy`
+  не меняется.
+
 - Синхронизация с upstream [master@7097665d](https://github.com/artlebedev/parser3/commit/7097665df22c9f35d0e953496a4a8cacd648e395)
   (35 коммитов с `06a4d5ab`, tip от 2026-12-10, `v3.5.1-475-g7097665d`):
   сортировка строк в UTF-8 с «нестандартными» кириллическими буквами на

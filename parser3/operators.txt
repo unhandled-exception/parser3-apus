@@ -807,19 +807,21 @@ amqp
 apus/crypto
     static Apus class for AES-GCM/CBC and P3C envelopes; cannot be instantiated
     ^apus/crypto:aes-encrypt[data;secret[;options]]
-        encrypts string, text file or binary file, returns tainted base64
+        encrypts string, text file or binary file, returns tainted base64url
         secret is normalized from source charset to UTF-8 before HKDF-SHA256
         $.mode[gcm|cbc] default gcm
         $.bits(128|192|256) AES key size, default 256
-        $.format[base64] default and only supported format
+        $.format[base64url|base64] default base64url (no padding, URL/JSON safe);
+        base64 emits the standard alphabet with padding
         $.charset[charset] payload charset, default UTF-8; not allowed for binary
         AES key is derived from secret by HKDF-SHA256; IV/nonce is random and stored in envelope
         String with \x00 is rejected; encrypt such data as a binary file
     ^apus/crypto:aes-decrypt[data;secret[;options]]
-        decrypts base64 P3C envelope, returns tainted String, text file or binary file
-        $.format[base64] default and only supported format
+        decrypts a P3C envelope token, returns tainted String, text file or binary file
+        $.format[base64url|base64] default base64url (no padding, URL/JSON safe);
+        base64 emits the standard alphabet with padding
         mode, key size, IV, tag and charset are read from envelope
-        base64 whitespace around/inside the token is allowed; other characters are not
+        both alphabets, whitespace and padding are accepted on read; other characters are not
         String with \x00 is rejected; use a binary envelope
     ^apus/crypto:aes-genkey[[bits]]
         returns clean base64url secret: 22 chars for 128, 32 for 192, 43 for 256
@@ -849,7 +851,8 @@ apus/crypto
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
         header is magic..taglen; GCM uses it as AAD, CBC HMAC covers header|ciphertext
         GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
-        base64 uses the standard alphabet, padding and no line wrapping
+        the envelope token is base64url without padding by default, base64 with padding on request;
+        reading accepts both alphabets
         wrong secret or tamper -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope;
         invalid base64 -> base64.format with the offending position, comment mentions the apus/crypto envelope;
         structural errors (magic/version/algo/kdf/keybits/dtype/lengths) include the value and expected range where applicable

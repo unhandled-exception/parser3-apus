@@ -64,7 +64,7 @@ AES — симметричный блочный шифр: он шифрует д
 ^apus/crypto:aes-encrypt[data;secret;
     $.mode[gcm|cbc]
     $.bits(128|192|256)
-    $.format[base64]
+    $.format[base64url|base64]
     $.charset[...]
 ]
 ```
@@ -76,7 +76,9 @@ AES — симметричный блочный шифр: он шифрует д
 - `$.mode` — `gcm` (по умолчанию) или `cbc`; см. раздел о режимах выше.
 - `$.bits` — размер ключа AES: `128`, `192` или `256`; по умолчанию `256`.
   Блок AES всегда 128 бит.
-- `$.format` — только `base64`; это же значение по умолчанию.
+- `$.format` — `base64url` (по умолчанию) или `base64`. `base64url` — алфавит
+  `A-Za-z0-9-_` без padding, токен безопасен в URL, cookie и JSON; `base64` —
+  стандартный алфавит `+/` с padding, для обмена с внешними системами.
 - `$.charset` — кодировка открытого текста внутри конверта, по умолчанию
   UTF-8. Для binary-данных параметр запрещён. Непереводимые символы
   кодируются нативно, как в `Charset::transcode`: `&#N;` для BMP и `%XX`
@@ -88,12 +90,12 @@ AES — симметричный блочный шифр: он шифрует д
 - CBC: PKCS#7 padding; HMAC-SHA256 (tag 32) по `header | ciphertext`,
   проверяется **до** расшифровки и распаковки padding; сравнение за
   постоянное время.
-- Возвращает tainted base64 P3C-конверта.
+- Возвращает tainted токен P3C-конверта в выбранной кодировке.
 
 Ошибки:
 
 - неизвестный `$.mode` — `apus/crypto: mode must be gcm or cbc`;
-- `$.format` не `base64` — `apus/crypto: only base64 format is supported`;
+- `$.format` не `base64url`/`base64` — `apus/crypto: only base64 or base64url format is supported`;
 - нечисловой `$.bits` или вне диапазона `int` — `apus/crypto: bits must be 128, 192 or 256`;
 - числовой `$.bits` не 128/192/256 — `apus/crypto: invalid P3C key size N; expected 128, 192 or 256`;
 - `data` не строка/файл — `apus/crypto: data must be string or file`;
@@ -107,12 +109,14 @@ AES — симметричный блочный шифр: он шифрует д
 
 ```parser3
 ^apus/crypto:aes-decrypt[data;secret]
-^apus/crypto:aes-decrypt[data;secret;$.format[base64]]
+^apus/crypto:aes-decrypt[data;secret;$.format[base64url|base64]]
 ```
 
-- `data` — base64 P3C-конверт, полученный от `aes-encrypt`.
+- `data` — токен P3C-конверта от `aes-encrypt`.
 - `secret` — тот же непустой `secret`, что при шифровании.
-- `$.format` — только `base64`; это же значение по умолчанию.
+- `$.format` — `base64url` (по умолчанию) или `base64`; значение проверяется,
+  но на чтении принимаются оба алфавита и padding, поэтому старые токены и
+  копипаст из хранилища работают без флагов.
 - Режим, длина ключа, IV, tag и charset берутся из конверта; `$.mode` у метода
   нет. Подмена служебных байтов распознаётся до аутентификации, подмена
   `body`/`tag` или неверный `secret` дают обезличенную ошибку.
@@ -122,9 +126,9 @@ AES — симметричный блочный шифр: он шифрует д
 
 Ошибки:
 
-- `$.format` не `base64` — `apus/crypto: only base64 format is supported`;
+- `$.format` не `base64url`/`base64` — `apus/crypto: only base64 or base64url format is supported`;
 - неизвестная опция — `apus/crypto: called with invalid option`;
-- битый base64 — `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope`;
+- битый base64 — `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope` или `Unexpected end of chars in apus/crypto envelope`;
 - пустой конверт — `apus/crypto: P3C envelope is empty`;
 - структурно битый конверт — `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes`;
 - NUL в расшифрованном String — `apus/crypto: decoded string contains \x00`;
@@ -373,8 +377,9 @@ CBC. Общая длина конверта: `header + taglen + body`.
 - GCM: AAD — `header`; tag 16 байт.
 - CBC: HMAC-SHA256 по `header | ciphertext`; tag 32 байта; HMAC проверяется
   до расшифровки и снятия padding.
-- Наружу конверт отдаётся в base64: стандартный алфавит, padding, без wrap;
-  при декодировании допускается whitespace, но не посторонние символы.
+- Наружу конверт отдаётся по умолчанию в base64url без padding; `$.format[base64]`
+  даёт стандартный алфавит с padding. При декодировании допускаются оба
+  алфавита, whitespace и padding, но не посторонние символы.
 - Структурные ошибки полей сообщаются конкретно; подмена `body`/`tag`,
   структурно валидная подмена `header` или неверный secret дают обезличенное
   `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`.
