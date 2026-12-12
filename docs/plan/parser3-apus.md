@@ -278,7 +278,7 @@
 | T41 | `feature/<iid>-crypto-policy` | `apus_crypto_policy.h`, адаптер на policy, юнит |
 | T43 | `feature/<iid>-coverage` | `make -C unit coverage`, `apus test coverage`, gcov/llvm-cov |
 | T45 | `feature/<iid>-adr-algo-registry` | ADR 0010: magic = формат, version = раскладка, стабильный реестр `algo`; глоссарий cipher/mode/algorithm id |
-| T46 | `feature/<iid>-plan-sync` | синхронизация плана с состоянием тикетов: T7 on hold, нумерация T38/T44/T45 |
+| T46 | `feature/<iid>-plan-sync` | синхронизация плана с состоянием тикетов: T7 on hold, нумерация T38/T45 |
 | T47 | `feature/<iid>-lint-tests` | lint-списки: новые unit-тесты и все адаптеры `apus_*.C` |
 | T48 | `feature/<iid>-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` |
 | T49 | `feature/<iid>-adr-mgm` | ADR 0010 → Кузнечик-MGM, правило нумерации golden |
@@ -287,7 +287,7 @@
 | T52 | `feature/<iid>-secret-hygiene` | `ScopedWipe`/`ScopedWipeBytes` в `pa_apus_crypto.h`; затирание ключей/plaintext на всех выходах; ADR 0013, AGENTS, ADR 0010, глоссарий, unit `test_wipe` |
 | T53 | `feature/<iid>-release-0.1.1` | патч-релиз `0.1.1`: `VERSION`, CHANGELOG (T51, T52, #109, #111), README, план, тег `v0.1.1` без артефактов |
 | T55 | `feature/<iid>-apus-class-layout` | раскладка классов апстрима: `V` и `extern Methoded*` — в `types/pa_v<name>.h`, `M` — в `classes/<name>.C`; удалены `classes/apus_*.h`; lint/`AGENTS.md`/`UPSTREAM_PATCH.md` |
-| T56 | `feature/<iid>-remove-legacy` | удаление временного моста `pg-aes-encrypt`/`pg-aes-decrypt`: класс, golden, хелперы `cbc-no-iv`, ADR 0011, docs, lint |
+| T56 | `feature/<iid>-remove-legacy` | удаление временного моста `pg-aes-encrypt`/`pg-aes-decrypt`: класс, golden, хелперы `cbc-no-iv`, ADR моста, docs, lint |
 
 Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done.
 

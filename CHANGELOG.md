@@ -35,9 +35,10 @@
 
 ### Удалено
 
-- Временный мост `pg-aes-encrypt`/`pg-aes-decrypt`, его golden `apus-007` и
-  хелперы ядра `cbc-no-iv`: миграция завершена, следов класса в репозитории
-  не осталось. Старые конверты по-прежнему читаются сборками 0.1.x.
+- Временный класс `apus/legacy` (`pg-aes-encrypt`/`pg-aes-decrypt`), его
+  golden `apus-007` и хелперы ядра `cbc-no-iv`: миграция завершена, следов
+  класса в репозитории не осталось. Старые конверты по-прежнему читаются
+  сборками 0.1.x.
 - `upstream-patches/`: патч strict aliasing для `artlebedev/parser3`
   неактуален после upstream-фикса и никогда не отправлялся.
 - Golden `apus-005-sha256`: end-to-end sha256/HMAC/sha512 уже покрыт
@@ -96,7 +97,7 @@
   `lib_src/` с `SHA256SUMS`, библиотеки в `lib/`, Parser3 в одноразовой копии
   `build/parser3/`, результат в `bin/`; сеть не нужна.
 - `apus` — диспетчер команд форка (`build`, `version`), точка расширения.
-- Временный класс с методами `pg-aes-encrypt`/`pg-aes-decrypt` для
+- Временный класс `apus/legacy` с `pg-aes-encrypt`/`pg-aes-decrypt` для
   миграции данных `cbc-no-iv`/pgcrypto на нативное шифрование (сразу помечен
   устаревшим, см. «Устарело»); не входит в upstream-патч.
 
@@ -123,8 +124,8 @@
 
 ### Устарело
 
-- `pg-aes-encrypt`/`pg-aes-decrypt` — временный мост, удаляется после
-  миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
+- `apus/legacy:pg-aes-encrypt`/`pg-aes-decrypt` — временный мост, удаляется
+  после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
 [Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.1...devel

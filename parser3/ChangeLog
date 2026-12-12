@@ -1,10 +1,5 @@
 2026-12-12  Oleg Volchkov
 
-	* src/classes/*, src/types/*, src/main/pa_request.C: temporary pg-aes
-	  migration bridge removed
-
-2026-12-12  Oleg Volchkov
-
 	* src/classes/apus_crypto.C, src/classes/Makefile.am,
 	  src/classes/Makefile.in: M classes declared in their own .C files;
 	  classes/apus_crypto.h removed
