@@ -40,6 +40,12 @@ func TestArgon2Errors(t *testing.T) {
 	if _, err := Argon2IDCrypt(nil, "", nil); err == nil {
 		t.Fatal("empty password accepted")
 	}
+	if _, err := Argon2IDCrypt([]byte{0xff}, "", nil); err == nil {
+		t.Fatal("invalid UTF-8 password accepted")
+	}
+	if _, err := Argon2IDCrypt([]byte("x"), "\u00a0$argon2id$v=19$m=19456,t=2,p=1", nil); err == nil {
+		t.Fatal("NBSP-padded template accepted")
+	}
 	bad := []string{
 		"$argon2i$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw",
 		"$argon2id$v=18$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw",

@@ -263,6 +263,10 @@ class CryptoTest(unittest.TestCase):
                 "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$"
                 "gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU$"
             ))
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"\xff")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", "\u00a0$argon2id$v=19$m=19456,t=2,p=1")
 
 
 if __name__ == "__main__":

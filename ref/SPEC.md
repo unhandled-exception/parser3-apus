@@ -73,8 +73,9 @@ recomputes the string and compares it with the stored one in constant time.
 - Full PHC: parameters, salt and hash length come from the string; the hash is
   recomputed and the same full string is returned. Comparison is the caller's
   job.
-- The template is trimmed at the edges; the password is not trimmed and an
-  empty password is an error. Passwords are UTF-8 bytes.
+- The template is trimmed at the edges (SP, HT, CR, LF only); the password is
+  not trimmed, an empty password is an error, and passwords must be valid
+  UTF-8 bytes (Parser3 also rejects bytes its source charset cannot map).
 - Limits: `m` 16384..2097152 KiB for generation and validation, `t` 1..10,
   `p` 1..8, salt 8..64 bytes, hash 16..64 bytes (decoded lengths).
 - PHC fields use standard base64 without padding and must be canonical;

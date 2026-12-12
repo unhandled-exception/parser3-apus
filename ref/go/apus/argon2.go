@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -38,6 +39,7 @@ var (
 	errArgon2Format   = errors.New("invalid argon2id hash string")
 	errArgon2Range    = errors.New("argon2id parameters are out of range")
 	errArgon2Password = errors.New("password must not be empty")
+	errArgon2PasswordUTF8 = errors.New("password is not valid UTF-8")
 	errArgon2Base64   = errors.New("invalid base64 in PHC string")
 )
 
@@ -85,12 +87,16 @@ func canonicalUint(text string) (uint32, error) {
 	return uint32(value), nil
 }
 
+func trimASCII(text string) string {
+	return strings.Trim(text, " \t\r\n")
+}
+
 func parseArgon2Template(template string) (*argon2Request, error) {
 	request := &argon2Request{
 		m: Argon2DefaultM, t: Argon2DefaultT, p: Argon2DefaultP,
 		hashLen: Argon2DefaultHashLen,
 	}
-	text := strings.TrimSpace(template)
+	text := trimASCII(template)
 	if text == "" || text == "$argon2id$" {
 		return request, nil
 	}
@@ -155,6 +161,9 @@ func Argon2IDCrypt(password []byte, template string, salt []byte) (string, error
 	if len(password) == 0 {
 		return "", errArgon2Password
 	}
+	if !utf8.Valid(password) {
+		return "", errArgon2PasswordUTF8
+	}
 	request, err := parseArgon2Template(template)
 	if err != nil {
 		return "", err
@@ -177,7 +186,7 @@ func Argon2IDCrypt(password []byte, template string, salt []byte) (string, error
 
 // Argon2IDVerify recomputes the PHC string and compares it in constant time.
 func Argon2IDVerify(password []byte, phc string) bool {
-	stored := strings.TrimSpace(phc)
+	stored := trimASCII(phc)
 	recomputed, err := Argon2IDCrypt(password, stored, nil)
 	if err != nil {
 		return false

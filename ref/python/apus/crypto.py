@@ -391,6 +391,10 @@ def _phc_encode(m: int, t: int, p: int, salt: bytes, digest: bytes) -> str:
     return f"$argon2id$v=19$m={m},t={t},p={p}${enc(salt)}${enc(digest)}"
 
 
+def _trim_ascii(text: str) -> str:
+    return text.strip(" \t\r\n")
+
+
 def _parse_argon2(template: str | None) -> dict:
     request = {
         "m": ARGON2_DEFAULT_M,
@@ -400,7 +404,7 @@ def _parse_argon2(template: str | None) -> dict:
         "hash": None,
         "hash_len": ARGON2_DEFAULT_HASH_LEN,
     }
-    text = (template or "").strip()
+    text = _trim_ascii(template or "")
     if text in ("", "$argon2id$"):
         return request
     if not text.startswith("$argon2id$"):
@@ -447,6 +451,10 @@ def argon2id_crypt(password: bytes, template: str | None = None, *,
     """Hash or re-hash an Argon2id password, returning the full PHC string."""
     if not password:
         raise P3CError("password must not be empty")
+    try:
+        password.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise P3CError("password is not valid UTF-8") from exc
     request = _parse_argon2(template)
     salt = request["salt"] if request["salt"] is not None else salt
     if salt is None:
@@ -466,7 +474,7 @@ def argon2id_crypt(password: bytes, template: str | None = None, *,
 
 def argon2id_verify(password: bytes, phc: str) -> bool:
     """Recompute the PHC string and compare it with the stored one."""
-    stored = (phc or "").strip()
+    stored = _trim_ascii(phc or "")
     try:
         recomputed = argon2id_crypt(password, stored)
     except P3CError:
