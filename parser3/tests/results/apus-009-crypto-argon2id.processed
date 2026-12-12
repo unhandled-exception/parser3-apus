@@ -1,0 +1,62 @@
+Content-Type: text/html
+Content-Length: 2155
+
+Default template (absent)
+Shape: ok
+Round-trip: ok
+Wrong password: different
+Random salt: different
+Clean: clean
+Bare $argon2id$ template
+Bare params: ok
+Bare random salt: different
+Template with parameters, no salt
+Params shape: ok
+Params random salt: different
+Template with salt
+Salt kept: ok
+Deterministic: ok
+Verify: ok
+Trimmed template: ok
+Password spaces: different
+Password not trimmed: different
+Errors
+Empty password: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: password must not be empty
+Argon2i: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: only argon2id is supported
+Argon2d: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: only argon2id is supported
+Old version: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id version must be 19
+Not a PHC: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id template must be a $argon2id$ PHC string
+Memory too small: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of the allowed range
+Memory too large: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of the allowed range
+Validation cap: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of the allowed range
+Zero iterations: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of the allowed range
+Nine lanes: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of the allowed range
+Short salt: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id parameters are out of the allowed range
+Bad base64: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id template must be a $argon2id$ PHC string
+Param order: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: argon2id template must be a $argon2id$ PHC string

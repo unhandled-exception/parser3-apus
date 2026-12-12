@@ -83,5 +83,144 @@ int main() {
 	CHECK(!parse_int("12a", value));
 	CHECK(!parse_int("2147483648", value));
 
+	// argon2id: PHC template parsing, limits and formatting
+
+	const std::string salt16 = "AAECAwQFBgcICQoLDA0ODw";
+	const std::string hash32 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+
+	Argon2_request req;
+
+	CHECK_EQ((int)parse_argon2_template("", req), (int)ARGON2_OK);
+	CHECK_EQ(req.m, (unsigned)ARGON2_DEFAULT_M);
+	CHECK_EQ(req.t, (unsigned)ARGON2_DEFAULT_T);
+	CHECK_EQ(req.p, (unsigned)ARGON2_DEFAULT_P);
+	CHECK_EQ(req.salt_len, (size_t)ARGON2_SALT_LEN);
+	CHECK_EQ(req.hash_len, (size_t)ARGON2_DEFAULT_HASH_LEN);
+	CHECK(!req.has_salt);
+	CHECK(!req.verify);
+
+	CHECK_EQ((int)parse_argon2_template("  $argon2id$ \n", req), (int)ARGON2_OK);
+	CHECK_EQ(req.m, (unsigned)ARGON2_DEFAULT_M);
+	CHECK(!req.has_salt);
+	CHECK(!req.verify);
+
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4", req), (int)ARGON2_OK);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$", req), (int)ARGON2_OK);
+	CHECK(!req.has_salt);
+	CHECK_EQ(req.m, (unsigned)65536);
+	CHECK_EQ(req.t, (unsigned)3);
+	CHECK_EQ(req.p, (unsigned)4);
+	CHECK(!req.has_salt);
+	CHECK(!req.verify);
+
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=131072,t=2,p=2$" + salt16, req), (int)ARGON2_OK);
+	CHECK_EQ(req.m, (unsigned)131072);
+	CHECK_EQ(req.t, (unsigned)2);
+	CHECK_EQ(req.p, (unsigned)2);
+	CHECK(req.has_salt);
+	CHECK(!req.verify);
+	CHECK_EQ(req.salt_len, (size_t)16);
+	CHECK_EQ(req.hash_len, (size_t)ARGON2_DEFAULT_HASH_LEN);
+	CHECK_EQ((int)(unsigned char)req.salt[0], 0);
+	CHECK_EQ((int)(unsigned char)req.salt[1], 1);
+	CHECK_EQ((int)(unsigned char)req.salt[15], 15);
+
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32, req),
+		(int)ARGON2_OK);
+	CHECK(req.has_salt);
+	CHECK(req.verify);
+	CHECK_EQ(req.hash_len, (size_t)32);
+	CHECK_EQ((int)(unsigned char)req.hash[0], 0);
+	CHECK_EQ((int)(unsigned char)req.hash[31], 31);
+
+	CHECK_EQ((int)parse_argon2_template(
+		"\t$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "  ",
+		req), (int)ARGON2_OK);
+
+	// Generation allows up to ARGON2_MAX_M; validation of a full PHC is
+	// capped at ARGON2_MAX_VALIDATE_M so a hostile string cannot exhaust memory.
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=262144,t=3,p=4$" + salt16, req), (int)ARGON2_OK);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=262144,t=3,p=4$" + salt16 + "$" + hash32, req),
+		(int)ARGON2_OK);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=262145,t=3,p=4$" + salt16, req), (int)ARGON2_OK);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=262145,t=3,p=4$" + salt16 + "$" + hash32, req),
+		(int)ARGON2_BAD_PARAMS);
+
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=16383,t=3,p=4", req), (int)ARGON2_BAD_PARAMS);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=2097153,t=3,p=4", req), (int)ARGON2_BAD_PARAMS);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=0,p=4", req), (int)ARGON2_BAD_PARAMS);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=11,p=4", req), (int)ARGON2_BAD_PARAMS);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=0", req), (int)ARGON2_BAD_PARAMS);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=9", req), (int)ARGON2_BAD_PARAMS);
+
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2i$v=19$m=65536,t=3,p=4$" + salt16, req),
+		(int)ARGON2_BAD_ALGORITHM);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2d$v=19$m=65536,t=3,p=4$" + salt16, req),
+		(int)ARGON2_BAD_ALGORITHM);
+	CHECK_EQ((int)parse_argon2_template("$2y$10$abcdefghijklmnopqrstuv", req),
+		(int)ARGON2_BAD_ALGORITHM);
+	CHECK_EQ((int)parse_argon2_template("argon2id", req), (int)ARGON2_BAD_FORMAT);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=18$m=65536,t=3,p=4", req), (int)ARGON2_BAD_VERSION);
+	CHECK_EQ((int)parse_argon2_template("$argon2id$m=65536,t=3,p=4", req),
+		(int)ARGON2_BAD_FORMAT);
+
+	// salt/hash decoded lengths
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBg", req), (int)ARGON2_BAD_PARAMS);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + std::string(
+			"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0A"),
+		req), (int)ARGON2_BAD_PARAMS);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$AAECAwQFBgcICQoLDA0O",
+		req), (int)ARGON2_BAD_PARAMS);
+
+	// base64: strict, no padding, no foreign characters
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0ODw=", req),
+		(int)ARGON2_BAD_FORMAT);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0OD!", req),
+		(int)ARGON2_BAD_FORMAT);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$A", req), (int)ARGON2_BAD_FORMAT);
+
+	// structure
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$t=3,m=65536,p=4$" + salt16, req), (int)ARGON2_BAD_FORMAT);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4,k=1$" + salt16, req), (int)ARGON2_BAD_FORMAT);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$extra",
+		req), (int)ARGON2_BAD_FORMAT);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$$" + hash32, req), (int)ARGON2_BAD_FORMAT);
+
+	// formatting
+	Argon2_request out;
+	out.m = 65536;
+	out.t = 3;
+	out.p = 4;
+	CHECK_STREQ(argon2_phc_encode(out, std::string(16, '\x02'),
+		std::string(32, '\x03')).c_str(),
+		"$argon2id$v=19$m=65536,t=3,p=4$AgICAgICAgICAgICAgICAg$AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM");
+
 	TEST_DONE("apus/crypto policy");
 }

@@ -9,10 +9,11 @@ CIFRA_DIR := $(PARSER)/src/lib/cifra
 CRYPTO_DIR := $(PARSER)/src/lib/pa_apus_crypto
 MD5_DIR := $(PARSER)/src/lib/md5
 POLICY_DIR := $(PARSER)/src/classes
+ARGON2_DIR := $(PARSER)/src/lib/argon2
 
 # -Werror applies to our C++ sources only; vendored cifra keeps its own C flags.
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra -I$(CIFRA_DIR)
-CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -I$(CIFRA_DIR) -I$(CRYPTO_DIR) -I$(POLICY_DIR)
+CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -I$(CIFRA_DIR) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
 SHA2_CFLAGS := $(CFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include -I$(MD5_DIR)
 CONFIG_CXXFLAGS := $(CXXFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include
 # Upstream pa_os.C is not ours to keep -Werror-clean.
@@ -20,18 +21,24 @@ PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-in
 
 CIFRA_SRC := $(wildcard $(CIFRA_DIR)/*.c)
 CIFRA_OBJ := $(patsubst $(CIFRA_DIR)/%.c,$(BUILD)/cifra_%.o,$(CIFRA_SRC))
+
+# Argon2 reference implementation, portable path only, without pthreads.
+ARGON2_CFLAGS := $(CFLAGS) -DARGON2_NO_THREADS -I$(ARGON2_DIR)
+ARGON2_SRC := $(wildcard $(ARGON2_DIR)/*.c)
+ARGON2_OBJ := $(patsubst $(ARGON2_DIR)/%.c,$(BUILD)/argon2_%.o,$(ARGON2_SRC))
 CORE_OBJ := $(BUILD)/pa_apus_crypto.o
 
 # Add new binaries here. CORE_TESTS link cifra + pa_apus_crypto; simple C++
 # tests link only their own object; C tests (T39) go to C_TESTS.
 CORE_TESTS := test_apus_crypto test_vectors test_legacy
 SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_wipe
+ARGON2_TESTS := test_argon2
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))
 SIMPLE_CXX_TESTS += test_timer
 endif
-CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS)
+CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS) $(ARGON2_TESTS)
 # test_sha2* pin both transform paths of the vendored upstream pa_sha2:
 # an aliasing or word-load regression in either path shows up here.
 C_TESTS := test_sha2 test_sha2_unrolled
@@ -91,6 +98,9 @@ $(addprefix $(BIN_DIR)/,$(CORE_TESTS)): $(BIN_DIR)/%: $(CIFRA_OBJ) $(CORE_OBJ) $
 $(addprefix $(BIN_DIR)/,$(SIMPLE_CXX_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
+$(addprefix $(BIN_DIR)/,$(ARGON2_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o $(ARGON2_OBJ) | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) -o $@ $^
+
 $(addprefix $(BIN_DIR)/,$(C_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
@@ -119,11 +129,17 @@ $(BUILD)/test_timer.o: test_timer.C test.h $(PARSER)/src/include/pa_os.h | $(BUI
 $(BUILD)/test_apus_crypto_policy.o: test_apus_crypto_policy.C test.h $(POLICY_DIR)/apus_crypto_policy.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
+$(BUILD)/test_argon2.o: test_argon2.C test.h $(ARGON2_DIR)/argon2.h $(POLICY_DIR)/apus_crypto_policy.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
 $(BUILD)/test_wipe.o: test_wipe.C test.h $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/cifra_%.o: $(CIFRA_DIR)/%.c | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD)/argon2_%.o: $(ARGON2_DIR)/%.c | $(BUILD)
+	$(CC) $(ARGON2_CFLAGS) -c -o $@ $<
 
 $(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto.C

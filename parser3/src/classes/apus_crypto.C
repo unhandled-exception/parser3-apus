@@ -17,6 +17,7 @@
 #include "pa_charsets.h"
 #include "pa_random.h"
 #include "pa_apus_crypto.h"
+#include "argon2.h"
 #include "apus_crypto_policy.h"
 
 using pa_apus_crypto::ScopedWipe;
@@ -37,7 +38,7 @@ public:
 	MApusCrypto();
 
 public: // Methoded
-	/// only ^apus/crypto:aes-* calls; no apus/crypto::create or object instances
+	/// only ^apus/crypto:* calls; no apus/crypto::create or object instances
 	bool used_directly() { return false; }
 };
 
@@ -371,6 +372,60 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	}
 }
 
+
+static void argon2_status_fail(apus_crypto_policy::Argon2_status status) {
+	throw Exception(PARSER_RUNTIME, 0,
+		apus_crypto_policy::argon2_status_message(status));
+}
+
+/// PHC text as UTF-8: the template is ASCII, but it travels in the source
+/// charset like every other Parser3 string.
+static std::string phc_utf8(const String &text, Request& r) {
+	String::Body body = text.cstr_to_string_body_untaint(
+		String::L_AS_IS, r.connection(false), &r.charsets);
+	std::string raw(body.cstr(), body.length());
+	return transcode_bytes(raw, r.charsets.source(), pa_UTF8_charset);
+}
+
+static void _argon2id_crypt(Request& r, MethodParams& params) {
+	const String& password_string =
+		params.as_string(0, PARAMETER_MUST_BE_STRING);
+	std::string password = secret_utf8(password_string, r);
+	ScopedWipe password_guard(password);
+	if(password.empty())
+		throw Exception(PARSER_RUNTIME, 0,
+			apus_crypto_policy::ARGON2_EMPTY_PASSWORD);
+
+	apus_crypto_policy::Argon2_request request;
+	if(params.count() > 1) {
+		apus_crypto_policy::Argon2_status status =
+			apus_crypto_policy::parse_argon2_template(
+				phc_utf8(params.as_string(1, PARAMETER_MUST_BE_STRING), r),
+				request);
+		if(status != apus_crypto_policy::ARGON2_OK)
+			argon2_status_fail(status);
+	}
+
+	std::string salt = request.salt;
+	unsigned char generated_salt[apus_crypto_policy::ARGON2_MAX_SALT_LEN];
+	if(!request.has_salt) {
+		random_secure(generated_salt, request.salt_len);
+		salt.assign((const char *)generated_salt, request.salt_len);
+	}
+
+	std::string hash((size_t)request.hash_len, '\0');
+	int result = argon2id_hash_raw(request.t, request.m, request.p,
+		password.data(), password.size(),
+		salt.data(), salt.size(),
+		&hash[0], hash.size());
+	if(result != ARGON2_OK)
+		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s",
+			argon2_error_message(result));
+
+	std::string phc = apus_crypto_policy::argon2_phc_encode(request, salt, hash);
+	r.write(*new String(pa_strdup(phc.data(), phc.size()), String::L_CLEAN));
+}
+
 // constructor
 
 MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
@@ -378,4 +433,5 @@ MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("aes-decrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
 	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);
 	add_native_method("genpassword", Method::CT_STATIC, _genpassword, 0, 1);
+	add_native_method("argon2id-crypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
 }

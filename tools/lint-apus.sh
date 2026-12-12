@@ -14,7 +14,7 @@ cd "$ROOT"
 CPPCHECK=${CPPCHECK:-cppcheck}
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 
-CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto -Iparser3/src/classes"
+CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto -Iparser3/src/lib/argon2 -Iparser3/src/classes"
 # md5 is C-only: needed to resolve pa_sha2.h in test_sha2.c and must not leak
 # into TIDY_INCLUDES.
 CPPCHECK_C_INCLUDES="$CORE_INCLUDES -Iparser3/src/lib/md5"
@@ -38,6 +38,7 @@ unit/test_vectors.C
 unit/test_legacy.C
 unit/test_framework.C
 unit/test_apus_crypto_policy.C
+unit/test_argon2.C
 unit/test_wipe.C
 unit/test_timer.C"
 CPPCHECK_C_FILES="unit/test_sha2.c"
@@ -51,6 +52,7 @@ unit/test_vectors.C
 unit/test_legacy.C
 unit/test_framework.C
 unit/test_apus_crypto_policy.C
+unit/test_argon2.C
 unit/test_wipe.C
 unit/test_timer.C"
 

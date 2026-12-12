@@ -1,4 +1,4 @@
-# Класс `apus/crypto`: AES-GCM, AES-CBC и генерация секретов
+# Класс `apus/crypto`: AES-GCM, AES-CBC, генерация секретов и Argon2id
 
 `apus/crypto` — статический класс Parser3 для аутентифицированного шифрования.
 Динамически инстанцировать его нельзя: `^apus/crypto::create[]` и `^apus/crypto:create[]`
@@ -73,6 +73,12 @@ AES — симметричный блочный шифр: он шифрует д
 
 ^apus/crypto:genpassword[]
 ^apus/crypto:genpassword(length)
+
+^apus/crypto:argon2id-crypt[password]
+^apus/crypto:argon2id-crypt[password;$argon2id$]
+^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=...,t=...,p=...$]
+^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=...,t=...,p=...$<salt>]
+^apus/crypto:argon2id-crypt[password;<полный PHC>]
 ```
 
 - `data` — строка или файл. Строка и текстовый файл шифруются как текст,
@@ -116,6 +122,33 @@ AES — симметричный блочный шифр: он шифрует д
 | пустой конверт | `apus/crypto: P3C envelope is empty` |
 | структурно битый конверт | `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes` |
 | неверный secret/tamper | `apus/crypto: P3C authentication failed: wrong secret or tampered envelope` |
+| неверный PHC-шаблон | `apus/crypto: argon2id template must be a $argon2id$ PHC string` |
+| не argon2id | `apus/crypto: only argon2id is supported` |
+| `v != 19` | `apus/crypto: argon2id version must be 19` |
+| параметры вне лимитов | `apus/crypto: argon2id parameters are out of the allowed range` |
+| пустой пароль | `apus/crypto: password must not be empty` |
+
+### `argon2id-crypt`: пароли Argon2id
+
+Хеширование и проверка паролей в стиле `math:crypt`; второй аргумент — PHC-строка,
+она же результат. Класс не сравнивает строки сам: вызывающий код сравнивает
+возвращённый PHC с сохранённым.
+
+- Нет PHC или `$argon2id$` — дефолтные параметры и случайная соль.
+- PHC с параметрами без соли — заданные параметры и случайная соль.
+- PHC с солью без хеша — заданные параметры и соль, хеш 32 байта.
+- Полный PHC — параметры, соль и длина хеша берутся из строки, хеш
+  пересчитывается, возвращается полная строка.
+- Дефолт: `m=65536` КиБ (64 МиБ), `t=3`, `p=4`, хеш 32, соль 16, `v=19`.
+  Генерация `m` 16 МиБ..2 ГиБ; валидация полного PHC `m` не больше 256 МиБ;
+  `t` 1..10, `p` 1..8, соль 8..64, хеш 16..64.
+- Шаблон тримится по краям, пароль — нет; пробелы в пароле значимы.
+- Пароль нормализуется из `source` в UTF-8; пустой пароль — ошибка.
+- Выход — clean-строка. Другие алгоритмы (`argon2i`, `argon2d`, `$2y$`) и
+  `v != 19` отвергаются.
+- Библиотека собрана с `ARGON2_NO_THREADS`: `p` учитывается, но обходы
+  считаются последовательно. Результат совпадает с многопоточным Argon2id,
+  платой за переносимость является время.
 
 ### Данные в сообщениях об ошибках
 

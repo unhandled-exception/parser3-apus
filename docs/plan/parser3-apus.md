@@ -9,7 +9,7 @@
 - конверт P3C — внутренний формат для at-rest шифрования (БД, диск, Parser3↔Parser3), без JSON-обвязки;
 - бэкенд — вендорная `cifra` (CC0) в `parser3/src/lib/cifra`;
 - ГОСТ (`gost-encrypt`/`gost-decrypt`) — отдельный бэклог-тикет, не входит в v1.
-- Пароли: `genpassword` — v1.1 (T20, сделано); `argon2id-crypt` (T19) — вне очереди, сейчас не планируется. Код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
+- Пароли: `genpassword` — v1.1 (T20, сделано); `argon2id-crypt` (T19, #19) — сделано, вендоренный Argon2id. Код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
 
 ## Дизайн v1
 
@@ -51,11 +51,11 @@
 - Публичной функции `validate` нет: строгий `parse_envelope()` вызывается внутри `aes-decrypt`; невалидный конверт → исключение.
 - Размер: v1 in-memory; своего лимита нет, полагаемся на `$LIMITS`/веб-сервер; ограничение документируется.
 
-## Пароли: genpassword (T20, v1.1) и argon2id-crypt (T19, вне очереди)
+## Пароли: genpassword (T20, v1.1) и argon2id-crypt (T19, v1.1)
 
-`genpassword` — v1.1 и уже сделан; `argon2id-crypt` (T19) запаркован: дизайн ниже
-остаётся справочным, срок реализации не назначен. Код и документация живут в
-`parser3/`, состав патч-серии решается в T7.
+`genpassword` — v1.1 и уже сделан; `argon2id-crypt` (T19, #19) — реализован:
+вендоренный reference Argon2 без потоков, дизайн ниже описывает поведение. Код и
+документация живут в `parser3/`, состав патч-серии решается в T7.
 
 ### `^apus/crypto:argon2id-crypt`
 
@@ -90,7 +90,7 @@
 - `ref/SPEC.md` — байтовый контракт P3C, HKDF, base64, charset, dtype.
 - `ref/python/` — `argparse` + `cryptography`, pinned `requirements.txt`, venv внутри Docker.
 - `ref/go/` — Go 1.27.5, `flag`, `go.mod`/`go.sum`, `go mod vendor`.
-- Только `aes-encrypt`/`aes-decrypt`; Argon2 и `genpassword` — позже (T19/T20).
+- В v1 только `aes-encrypt`/`aes-decrypt`; Argon2id и `genpassword` добавлены в v1.1 (T19/T20).
 - Детерминированные фикстуры через `--iv`; positives и negatives (header/tag/длины/base64). T21 проверяет Python↔Go, interop с Parser — в T17, после появления `^apus/crypto`.
 - Языковые unit-тесты: Go `go test ./...`, Python `python -m unittest`; отдельный CI job `reference`.
 - `docker/ref.Dockerfile` (multi-stage Go 1.27.5 + Python 3.15 slim) и `docker/run-ref.sh`; основной образ Parser не меняется.
@@ -262,7 +262,7 @@
 | T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD, secret/HKDF и Argon2id defaults, синхронизация плана |
 | T17 | `feature/<iid>-test-fixtures` | генератор и интеграция векторов T21 в `unit/vectors`; golden `apus-*` — в T3/T4/T5 |
 | T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `apus/` в тестах |
-| T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate; вне очереди |
+| T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate |
 | T20 | `feature/<iid>-genpassword` | `genpassword[]`/`genpassword(len)`, unit/golden, docs |
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, Python↔Go interop и фикстуры для T17 |
 | T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `APUS_BUILD_OPTIONS`, cmake, re-baseline |
@@ -289,7 +289,7 @@
 | T53 | `feature/<iid>-release-0.1.1` | патч-релиз `0.1.1`: `VERSION`, CHANGELOG (T51, T52, #109, #111), README, план, тег `v0.1.1` без артефактов |
 | T55 | `feature/<iid>-apus-class-layout` | раскладка классов апстрима: `V` и `extern Methoded*` — в `types/pa_v<name>.h`, `M` — в `classes/<name>.C`; удалены `classes/apus_*.h`; lint/`AGENTS.md`/`UPSTREAM_PATCH.md` |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done.
 
 ## Релизы
 
@@ -301,7 +301,7 @@
   T52 (гигиена секретов), починка `apus build` (#109) и правило AGENTS.md
   (#111); source-only,
   annotated-тег `v0.1.1` на merge-коммите в `devel`.
-- `0.2.0` — следующий: T48 (`p3c-info`); дальше T8/T19 — по отдельным решениям.
+- `0.2.0` — следующий: T48 (`p3c-info`) и T19 (Argon2id, #19); дальше T8 — по отдельному решению.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
   (`0.2.0-dev`), чтобы `devel` не совпадал с тегом; `master` остаётся
   upstream-базой.

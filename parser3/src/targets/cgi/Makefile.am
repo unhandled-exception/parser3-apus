@@ -2,7 +2,7 @@
 PA_LIBS = ../../main/.libs/libmain.a ../../classes/.libs/libclasses.a ../../types/.libs/libtypes.a ../../main/.libs/libmain.a \
 	  ../../lib/gd/libgd.la ../../lib/cord/libcord.la ../../lib/md5/libmd5.la ../../lib/sdbm/libsdbm.la \
 	  ../../lib/pcre/libpcre_internal.la ../../lib/smtp/libsmtp.la ../../lib/json/libjson.la \
-	  ../../lib/punycode/libpunycode.la ../../lib/pa_apus_crypto/libpa_apus_crypto.la ../../lib/cifra/libcifra.la ../../lib/memcached/libmemcached.la
+	  ../../lib/punycode/libpunycode.la ../../lib/pa_apus_crypto/libpa_apus_crypto.la ../../lib/cifra/libcifra.la ../../lib/argon2/libargon2.la ../../lib/memcached/libmemcached.la
 
 AM_CPPFLAGS = -I../../classes -I../../types @PCRE_INCLUDES@ @XML_INCLUDES@
 

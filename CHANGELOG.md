@@ -6,6 +6,14 @@
 
 ## [Не выпущено]
 
+### Добавлено
+
+- `^apus/crypto:argon2id-crypt` — хеширование и проверка паролей Argon2id через
+  PHC-строку (`#19`): дефолты `m=65536`, `t=3`, `p=4`, `v=19`, случайная соль 16,
+  валидация параметров и лимиты, unit-вектор RFC 9106 и golden
+  `apus-009-crypto-argon2id`. Vendored reference Argon2 `20190702` (CC0/Apache-2.0),
+  сборка без потоков (`ARGON2_NO_THREADS`): `p` считается последовательно.
+
 ### Изменено
 
 - Синхронизация с upstream [master@7097665d](https://github.com/artlebedev/parser3/commit/7097665df22c9f35d0e953496a4a8cacd648e395)

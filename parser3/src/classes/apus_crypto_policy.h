@@ -12,6 +12,7 @@
 #define PA_APUS_CRYPTO_POLICY_H
 
 #include <limits.h>
+#include <stdio.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string>
@@ -124,6 +125,279 @@ inline bool charset_allowed(bool is_text, bool charset_explicit) {
 inline bool rejects_nul(int dtype, const std::string &data) {
 	return dtype == pa_apus_crypto::DTYPE_STRING
 		&& data.find('\0') != std::string::npos;
+}
+
+// argon2id: PHC template parsing and formatting
+
+const char *const ARGON2_EMPTY_PASSWORD =
+	"apus/crypto: password must not be empty";
+
+enum {
+	ARGON2_VERSION = 19,
+	ARGON2_DEFAULT_M = 65536,
+	ARGON2_DEFAULT_T = 3,
+	ARGON2_DEFAULT_P = 4,
+	ARGON2_DEFAULT_HASH_LEN = 32,
+	ARGON2_SALT_LEN = 16,
+	ARGON2_MIN_M = 16384,
+	ARGON2_MAX_M = 2097152,
+	ARGON2_MAX_VALIDATE_M = 262144,
+	ARGON2_MIN_T = 1,
+	ARGON2_MAX_T = 10,
+	ARGON2_MIN_P = 1,
+	ARGON2_MAX_P = 8,
+	ARGON2_MIN_SALT_LEN = 8,
+	ARGON2_MAX_SALT_LEN = 64,
+	ARGON2_MIN_HASH_LEN = 16,
+	ARGON2_MAX_HASH_LEN = 64
+};
+
+enum Argon2_status {
+	ARGON2_OK = 0,
+	ARGON2_BAD_FORMAT,
+	ARGON2_BAD_ALGORITHM,
+	ARGON2_BAD_VERSION,
+	ARGON2_BAD_PARAMS
+};
+
+/// What the adapter must compute for one argon2id-crypt call.
+struct Argon2_request {
+	unsigned m;      ///< memory in KiB
+	unsigned t;      ///< iterations
+	unsigned p;      ///< lanes, computed sequentially
+	size_t salt_len;
+	size_t hash_len;
+	bool has_salt;   ///< false: generate a random salt of salt_len
+	bool verify;     ///< true: a full PHC, the hash must be recomputed
+	std::string salt;
+	std::string hash;
+
+	Argon2_request():
+		m(ARGON2_DEFAULT_M), t(ARGON2_DEFAULT_T), p(ARGON2_DEFAULT_P),
+		salt_len(ARGON2_SALT_LEN), hash_len(ARGON2_DEFAULT_HASH_LEN),
+		has_salt(false), verify(false) {
+	}
+};
+
+/// Strict base64 for PHC fields: standard alphabet, no padding.
+inline int phc_base64_value(char c) {
+	if(c >= 'A' && c <= 'Z')
+		return c - 'A';
+	if(c >= 'a' && c <= 'z')
+		return c - 'a' + 26;
+	if(c >= '0' && c <= '9')
+		return c - '0' + 52;
+	if(c == '+')
+		return 62;
+	if(c == '/')
+		return 63;
+	return -1;
+}
+
+inline bool phc_base64_decode(const std::string &text, std::string &out) {
+	if(text.empty() || text.size() % 4 == 1)
+		return false;
+	out.clear();
+	out.reserve(text.size() / 4 * 3 + 2);
+	uint32_t buffer = 0;
+	int bits = 0;
+	for(size_t i = 0; i < text.size(); i++) {
+		int value = phc_base64_value(text[i]);
+		if(value < 0)
+			return false;
+		buffer = (buffer << 6) | (uint32_t)value;
+		bits += 6;
+		if(bits >= 8) {
+			bits -= 8;
+			out += (char)((buffer >> bits) & 0xff);
+		}
+	}
+	return true;
+}
+
+inline std::string phc_base64_encode(const std::string &data) {
+	static const char alphabet[] =
+		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	std::string out;
+	out.reserve((data.size() + 2) / 3 * 4);
+	size_t i = 0;
+	while(i + 2 < data.size()) {
+		uint32_t triple = ((uint32_t)(unsigned char)data[i] << 16)
+			| ((uint32_t)(unsigned char)data[i + 1] << 8)
+			| (uint32_t)(unsigned char)data[i + 2];
+		out += alphabet[(triple >> 18) & 0x3f];
+		out += alphabet[(triple >> 12) & 0x3f];
+		out += alphabet[(triple >> 6) & 0x3f];
+		out += alphabet[triple & 0x3f];
+		i += 3;
+	}
+	size_t rest = data.size() - i;
+	if(rest) {
+		uint32_t triple = (uint32_t)(unsigned char)data[i] << 16;
+		if(rest == 2)
+			triple |= (uint32_t)(unsigned char)data[i + 1] << 8;
+		out += alphabet[(triple >> 18) & 0x3f];
+		out += alphabet[(triple >> 12) & 0x3f];
+		if(rest == 2)
+			out += alphabet[(triple >> 6) & 0x3f];
+	}
+	return out;
+}
+
+/// Trim ASCII whitespace at both ends; the password is never trimmed.
+inline std::string trim_edges(const std::string &text) {
+	size_t begin = 0;
+	while(begin < text.size()
+			&& (text[begin] == ' ' || text[begin] == '\t'
+				|| text[begin] == '\r' || text[begin] == '\n'))
+		begin++;
+	size_t end = text.size();
+	while(end > begin
+			&& (text[end - 1] == ' ' || text[end - 1] == '\t'
+				|| text[end - 1] == '\r' || text[end - 1] == '\n'))
+		end--;
+	return text.substr(begin, end - begin);
+}
+
+/// Strict unsigned decimal: digits only, no sign, no overflow.
+inline bool parse_uint(const std::string &text, unsigned &value) {
+	if(text.empty() || text.size() > 10)
+		return false;
+	uint64_t result = 0;
+	for(size_t i = 0; i < text.size(); i++) {
+		if(text[i] < '0' || text[i] > '9')
+			return false;
+		result = result * 10 + (uint64_t)(text[i] - '0');
+		if(result > 0xffffffffu)
+			return false;
+	}
+	value = (unsigned)result;
+	return true;
+}
+
+inline bool parse_argon2_params(const std::string &text, Argon2_request &request) {
+	// exactly "m=...,t=...,p=..."
+	if(text.compare(0, 2, "m=") != 0)
+		return false;
+	size_t comma_t = text.find(",t=");
+	if(comma_t == std::string::npos)
+		return false;
+	size_t comma_p = text.find(",p=", comma_t + 3);
+	if(comma_p == std::string::npos)
+		return false;
+	if(text.find(',', comma_p + 3) != std::string::npos)
+		return false;
+	unsigned m = 0, t = 0, p = 0;
+	if(!parse_uint(text.substr(2, comma_t - 2), m))
+		return false;
+	if(!parse_uint(text.substr(comma_t + 3, comma_p - comma_t - 3), t))
+		return false;
+	if(!parse_uint(text.substr(comma_p + 3), p))
+		return false;
+	request.m = m;
+	request.t = t;
+	request.p = p;
+	return true;
+}
+
+/// Parse the optional PHC argument of argon2id-crypt. An empty string or a
+/// bare "$argon2id$" means "defaults with a random salt".
+inline Argon2_status parse_argon2_template(const std::string &raw,
+		Argon2_request &request) {
+	request = Argon2_request();
+	std::string text = trim_edges(raw);
+	if(text.empty() || text == "$argon2id$")
+		return ARGON2_OK;
+	if(text[0] != '$')
+		return ARGON2_BAD_FORMAT;
+	if(text.compare(0, 10, "$argon2id$") != 0)
+		return ARGON2_BAD_ALGORITHM;
+
+	// fields: "argon2id", "v=19", "m=...,t=...,p=...", optional salt, optional hash
+	std::string parts[6];
+	size_t count = 0;
+	size_t start = 1;
+	for(size_t i = 1; i <= text.size(); i++) {
+		if(i == text.size() || text[i] == '$') {
+			if(count == 6)
+				return ARGON2_BAD_FORMAT;
+			parts[count++].assign(text, start, i - start);
+			start = i + 1;
+		}
+	}
+	// A template may end with '$' to mark where the salt goes
+	// ("...p=4$"), so a trailing empty field is not a field.
+	if(count > 1 && parts[count - 1].empty())
+		count--;
+	if(count > 5)
+		return ARGON2_BAD_FORMAT;
+	if(count < 2 || parts[0] != "argon2id")
+		return ARGON2_BAD_ALGORITHM;
+	if(count < 3)
+		return ARGON2_BAD_FORMAT;
+	if(parts[1] != "v=19")
+		return parts[1].compare(0, 2, "v=") == 0
+			? ARGON2_BAD_VERSION : ARGON2_BAD_FORMAT;
+	if(!parse_argon2_params(parts[2], request))
+		return ARGON2_BAD_FORMAT;
+
+	bool has_hash = count == 5;
+	if(count >= 4) {
+		request.has_salt = true;
+		if(!phc_base64_decode(parts[3], request.salt))
+			return ARGON2_BAD_FORMAT;
+		request.salt_len = request.salt.size();
+	}
+	if(has_hash) {
+		request.verify = true;
+		if(!phc_base64_decode(parts[4], request.hash))
+			return ARGON2_BAD_FORMAT;
+		request.hash_len = request.hash.size();
+	}
+
+	unsigned max_m = has_hash ? ARGON2_MAX_VALIDATE_M : ARGON2_MAX_M;
+	bool memory_ok = request.m >= (unsigned)ARGON2_MIN_M
+		&& request.m <= max_m;
+	bool time_ok = request.t >= (unsigned)ARGON2_MIN_T
+		&& request.t <= (unsigned)ARGON2_MAX_T;
+	bool lanes_ok = request.p >= (unsigned)ARGON2_MIN_P
+		&& request.p <= (unsigned)ARGON2_MAX_P;
+	if(!memory_ok || !time_ok || !lanes_ok)
+		return ARGON2_BAD_PARAMS;
+	bool salt_ok = request.salt_len >= (size_t)ARGON2_MIN_SALT_LEN
+		&& request.salt_len <= (size_t)ARGON2_MAX_SALT_LEN;
+	if(request.has_salt && !salt_ok)
+		return ARGON2_BAD_PARAMS;
+	bool hash_ok = request.hash_len >= (size_t)ARGON2_MIN_HASH_LEN
+		&& request.hash_len <= (size_t)ARGON2_MAX_HASH_LEN;
+	if(has_hash && !hash_ok)
+		return ARGON2_BAD_PARAMS;
+	return ARGON2_OK;
+}
+
+/// Full PHC for a computed salt and hash, in the canonical field order.
+inline std::string argon2_phc_encode(const Argon2_request &request,
+		const std::string &salt, const std::string &hash) {
+	char header[64];
+	snprintf(header, sizeof(header), "$argon2id$v=19$m=%u,t=%u,p=%u",
+		request.m, request.t, request.p);
+	return std::string(header) + "$" + phc_base64_encode(salt)
+		+ "$" + phc_base64_encode(hash);
+}
+
+/// Class-prefixed text for a rejected template (ADR 0008).
+inline const char *argon2_status_message(Argon2_status status) {
+	switch(status) {
+	case ARGON2_BAD_ALGORITHM:
+		return "apus/crypto: only argon2id is supported";
+	case ARGON2_BAD_VERSION:
+		return "apus/crypto: argon2id version must be 19";
+	case ARGON2_BAD_PARAMS:
+		return "apus/crypto: argon2id parameters are out of the allowed range";
+	case ARGON2_BAD_FORMAT:
+	default:
+		return "apus/crypto: argon2id template must be a $argon2id$ PHC string";
+	}
 }
 
 } // namespace apus_crypto_policy
