@@ -24,11 +24,12 @@ upstream_url() {
 }
 
 print_upstream_block() {
-	tip=$1
-	base=$2
-	echo "--- upstream block: paste into the merge commit body and CHANGELOG ---" >&2
-	printf 'Upstream: %s..%s\n' \
-		"$(git rev-parse --short=8 "$base")" "$(git rev-parse --short=8 "$tip")"
+	base=$1
+	tip=$2
+	echo "--- upstream block: paste into the merge commit body and CHANGELOG ---"
+	printf 'Upstream: %s..%s (%s commits)\n' \
+		"$(git rev-parse --short=8 "$base")" "$(git rev-parse --short=8 "$tip")" \
+		"$(git rev-list --count "$base..$tip")"
 	printf '  base  %s  %s\n' \
 		"$(git rev-parse --short=8 "$base")" "$(git log -1 --format=%aI "$base")"
 	printf '  tip   %s  %s  %s\n' \
@@ -57,7 +58,12 @@ BASE=$(git merge-base HEAD "$TIP")
 merge_status=0
 git merge --no-ff --no-commit "$REMOTE/$BRANCH" || merge_status=$?
 
-print_upstream_block "$TIP" "$BASE"
+if [ "$merge_status" = 0 ] && ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+	echo "Already up to date; nothing staged."
+	exit 0
+fi
+
+print_upstream_block "$BASE" "$TIP"
 
 if [ "$merge_status" != 0 ]; then
 	echo "ERROR: merge conflicts; resolve them, then commit and push manually" >&2
@@ -65,9 +71,5 @@ if [ "$merge_status" != 0 ]; then
 	exit 1
 fi
 
-if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
-	echo "Merge is staged but not committed."
-	echo "Review, commit, run tests, and push manually."
-else
-	echo "Already up to date; nothing staged."
-fi
+echo "Merge is staged but not committed."
+echo "Review, commit, run tests, and push manually."

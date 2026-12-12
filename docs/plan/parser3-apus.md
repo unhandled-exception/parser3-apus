@@ -197,7 +197,7 @@
 
 - `tools/sync-upstream.sh` делает fetch + `merge.directoryRenames=true`, оставляет merge незакоммиченным; push/commit вручную.
 - Синхронизация идёт merge-коммитом в `feature/<iid>-sync-upstream` + PR; squash и rebase запрещены — они теряют upstream-ancestry, и следующая синхронизация даёт конфликты во всём дереве.
-- В теле merge-коммита — блок `Upstream:`: `base..tip` с датами, `git describe` и ссылкой на tip. Блок печатает `tools/sync-upstream.sh`; ссылка, дата и `describe` дублируются в `CHANGELOG` (`[Не выпущено]`).
+- В теле merge-коммита — блок `Upstream:`: `base..tip`, число коммитов, даты, `git describe` и ссылка на tip. Блок печатает `tools/sync-upstream.sh`; ссылка, дата и `describe` дублируются в `CHANGELOG` (`[Не выпущено]`).
 - Локальные правки upstream-файлов при синхронизации сводятся к нулю: если upstream исправил то же место, fork-версия отбрасывается (пример — `pa_sha2`, T12).
 - Golden-тесты Apus — `parser3/tests/apus-NNN-<класс>-<описание>.html`, результаты `results/apus-*.processed`; номера с `001`, только возрастают. Имена не должны заканчиваться на `-curl`/`-sql`, чтобы не попасть в другие targets.
 - `parser3/tests/Makefile` включает `apus-*.html`; `docker/check-tests.sh` проверяет оба glob.
