@@ -13,18 +13,28 @@
 #include "pa_exception.h"
 #include "pa_common.h"
 
-volatile const char * IDENT_PA_EXEC_C="$Id: pa_exec.C,v 1.108 2026/10/28 20:22:22 moko Exp $" IDENT_PA_EXEC_H;
+volatile const char * IDENT_PA_EXEC_C="$Id: pa_exec.C,v 1.117 2026/12/10 21:18:57 moko Exp $" IDENT_PA_EXEC_H;
 
 THREAD_LOCAL int pa_exec_active_pid=0;
 
 #ifdef _MSC_VER
 
 #include <windows.h>
+#include "pa_request.h"
+#include "pa_convert_utf.h"
+
+const UTF16* pa_utf16_encode(const char* in, Charset& source_charset);
+
+// a new string converted from the source charset, a byte which is not UTF-8 becomes '?'
+static wchar_t* to_wide(const char* str) {
+	Charset& source=pa_thread_request().charsets.source();
+	return (wchar_t*)pa_utf16_encode(source.isUTF8() ? fixUTF8(str) : str, source);
+}
 
 /// this func from http://www.ccas.ru/~posp/popov/spawn.htm
-static DWORD CreateHiddenConsoleProcess(LPCTSTR szCmdLine,
+static DWORD CreateHiddenConsoleProcess(wchar_t *szCmdLine,
 					LPCTSTR szScriptFileSpec,
-					char *szEnv,
+					wchar_t *szEnv,
 					PROCESS_INFORMATION* ppi, 
 					LPHANDLE phInWrite,
 					LPHANDLE phOutRead,
@@ -32,7 +42,7 @@ static DWORD CreateHiddenConsoleProcess(LPCTSTR szCmdLine,
 {
 	DWORD result=0;
 	BOOL fCreated;
-	STARTUPINFO si;
+	STARTUPINFOW si;
 	SECURITY_ATTRIBUTES sa={0};
 	HANDLE hInRead;
 	HANDLE hOutWrite;
@@ -82,18 +92,17 @@ static DWORD CreateHiddenConsoleProcess(LPCTSTR szCmdLine,
 	// calculating script's directory
 	char dir[MAX_STRING];
 	pa_strncpy(dir, szScriptFileSpec, MAX_STRING);
-	lsplit(dir,' '); // trim arguments
 	rsplit(dir,"/\\"); // trim filename
 	
 	// Create a child process (suspended)
-	fCreated=CreateProcess(NULL,
-		(LPTSTR)szCmdLine,
+	fCreated=CreateProcessW(NULL,
+		szCmdLine,
 		NULL,
 		NULL,
 		TRUE,
-		CREATE_NO_WINDOW,
+		CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
 		szEnv,
-		dir,
+		to_wide(dir),
 		&si,
 		ppi);
 	if(!fCreated)
@@ -167,38 +176,133 @@ static void read_pipe(File_read_result& result, HANDLE hOutRead) {
 	}
 }
 
-static const char* arg_quote(const char *arg) {
-	size_t length = strlen(arg);
-	if (length >= 1 && arg[0] == '-')
-		return arg; // avoid options qouting
-	if (length >= 2 && arg[0] == '"' && arg[length - 1] == '"')
-		return arg; // allready qouted
+// nothing to split or interpret for cmd.exe or the program
+static bool arg_safe(const char *arg) {
+	if(!*arg)
+		return false; // empty argument should be passed as ""
+	for(const char *p=arg; *p; p++)
+		if(!((*p>='a' && *p<='z') || (*p>='A' && *p<='Z') || (*p>='0' && *p<='9') || strchr("-_./\\:@+", *p)))
+			return false;
+	return true;
+}
 
-	size_t extra_length = 2; // opening and closing quotes
+static bool arg_quoted(const char *arg) {
+	size_t length=strlen(arg);
+	return length>=2 && arg[0]=='"' && arg[length-1]=='"' && !memchr(arg+1, '"', length-2);
+}
+
+// an option without chars for cmd.exe to interpret and with paired quotes, without \" [CRT treats it as an escaped quote, cmd.exe as a quote]
+static bool arg_safe_option(const char *arg) {
+	if(arg[0]!='-' || strpbrk(arg, "&|<>^()%!") || strstr(arg, "\\\""))
+		return false;
+	bool quoted=false;
+	for(const char *p=arg; *p; p++)
+		if(*p=='"'){
+			if(quoted && p[1]=='"')
+				return false; // "" inside quotes is a quote for ucrt, but closes the quotes for msvcrt.dll and CommandLineToArgvW
+			quoted=!quoted;
+		}
+	return !quoted;
+}
+
+// cmd.exe expands %var% in .bat and .cmd arguments even in quotes, thus '%' becomes "%%cd:~,%",
+// where "%cd:~,%" is expanded to nothing [an empty substring of the current directory] and %var% is never formed
+static const char* bat_escape(const char *arg) {
+	size_t count=0;
+	for(const char *p=arg; *p; p++)
+		if(*p=='%')
+			count++;
+	if(!count)
+		return arg;
+
+	char *result=(char *)pa_malloc(strlen(arg) + count*7 + 1);
+	char *dest=result;
+	for(const char *p=arg; *p; p++)
+		if(*p=='%'){
+			memcpy(dest, "%%cd:~,%", 8);
+			dest+=8;
+		} else
+			*dest++=*p;
+	*dest='\0';
+	return result;
+}
+
+static const char* arg_quote(const char *arg, bool bat) {
+	if (bat)
+		arg = bat_escape(arg);
+	if (arg_safe(arg))
+		return arg; // cmd.exe takes everything after /c verbatim, thus quoted "/c" leaves a stray quote
+
+	if (arg_safe_option(arg))
+		return arg; // safe options are not quoted as before bug #1239 fixed
+	if (arg_quoted(arg))
+		arg = pa_strdup(arg + 1, strlen(arg) - 2); // quoted by the user, as was required before bug #1239 fixed, but without quotes inside, is quoted again to double a trailing backslash
+
+	// " is doubled for cmd.exe, as it does not know \" and thus never leaves the quoted string,
+	// and is escaped as \" for other programs, as only ucrt reads "" inside quotes as a quote;
+	// backslashes before " and before the closing quote are doubled, as CRT treats \" as an escaped quote
+	size_t length = 0;
+	size_t backslashes = 0;
 	for(const char *src = arg; *src; src++){
+		length++;
+		if(*src == '\\'){
+			backslashes++;
+			continue;
+		}
 		if(*src == '"')
-			extra_length++;
+			length += backslashes + 1;
+		backslashes = 0;
 	}
+	length += backslashes + 2; // opening and closing quotes
 
-	char *result = (char *)pa_malloc(length + extra_length + 1);
+	char *result = (char *)pa_malloc(length + 1);
 	char *dest = result;
 
 	*dest++ = '"';
 
-	for(const char *src=arg; *src;){
-		char c = *src++;
-		if(c == '"')
-			*dest++ = '"';
+	backslashes = 0;
+	for(const char *src = arg; *src; src++){
+		char c = *src;
+		if(c == '\\'){
+			backslashes++;
+		} else {
+			if(c == '"'){
+				for(; backslashes; backslashes--)
+					*dest++ = '\\';
+				*dest++ = bat ? '"' : '\\';
+			}
+			backslashes = 0;
+		}
 		*dest++ = c;
 	}
+	for(; backslashes; backslashes--)
+		*dest++ = '\\';
 
 	*dest++ = '"';
 	*dest = '\0';
 	return result;
 }
 
+// file names are '/' separated internally, but cmd.exe fails on C:/Windows/System32/cmd.exe
+static const char* exe_quote(const char* file_spec_cstr) {
+	char* result=pa_strdup(file_spec_cstr);
+	for(char* p=result; *p; p++)
+		if(*p=='/')
+			*p='\\';
+	if(arg_safe(result))
+		return result;
+	String string("\"");
+	string << result << "\"";
+	return string.cstr();
+}
+
 static const char* buildCommand(const char* file_spec_cstr, const ArrayString& argv) {
-	const char* result=file_spec_cstr;
+	const char* exe=exe_quote(file_spec_cstr);
+	const char* result=exe;
+	const char* name=strrpbrk(file_spec_cstr, "/\\");
+	name=name ? name+1 : file_spec_cstr;
+	const char* ext=strrchr(name, '.');
+	bool bat=!strcasecmp(name, "cmd.exe") || !strcasecmp(name, "cmd") || (ext && (!strcasecmp(ext, ".bat") || !strcasecmp(ext, ".cmd"))); // cmd.exe [CreateProcess adds .exe] or run by cmd.exe
 	if(FILE *f=pa_fopen(file_spec_cstr, "r")) {
 		try {
 		char buf[MAX_STRING];
@@ -211,8 +315,9 @@ static const char* buildCommand(const char* file_spec_cstr, const ArrayString& a
 					begin++;
 				if(const char *end=strchr(begin, '\n')) {
 					String string(pa_strdup(begin, end-begin));
-					string << " " << file_spec_cstr;
+					string << " " << exe;
 					result=string.cstr();
+					bat=false; // run by the interpreter
 				}
 			}
 		}
@@ -227,7 +332,7 @@ static const char* buildCommand(const char* file_spec_cstr, const ArrayString& a
 		String string(result);
 		for(size_t i=0; i<argv.count(); i++) {
 			string << " ";
-			string << arg_quote(argv[i]->cstr());
+			string << arg_quote(argv[i]->cstr(), bat);
 		}
 		result=string.cstr();
 	}
@@ -403,8 +508,8 @@ static void read_pipe(File_read_result& result, int file){
 #ifndef DOXYGEN
 struct Append_env_pair_info {
 #ifdef _MSC_VER
-	String::Body& body;
-	Append_env_pair_info(String::Body& abody): body(abody) {}
+	wchar_t **env_ref;
+	size_t length; // of all the pairs with their zeros
 #else
 	char **env_ref;
 #endif
@@ -413,13 +518,14 @@ struct Append_env_pair_info {
 
 static void append_env_pair(HashStringString::key_type key, HashStringString::value_type value,
 		Append_env_pair_info *info) {
-#ifdef _MSC_VER
-	info->body << key << "=" << value;
-	info->body.append_know_length("\1", 1); // placeholder for of zero byte
-#else
 	String::Body body;
 	body << key << "=" << value.cstr();
 
+#ifdef _MSC_VER
+	wchar_t *pair=to_wide(body.cstr());
+	info->length+=wcslen(pair)+1;
+	*(info->env_ref++)=pair;
+#else
 	*(info->env_ref++)=body.cstrm();
 #endif
 }
@@ -436,19 +542,28 @@ PA_exec_result pa_exec(bool forced_allow, const String& file_spec, const HashStr
 
 	PROCESS_INFORMATION pi;	
 	HANDLE hInWrite, hOutRead, hErrRead;
+
+	// file name, argv and env are in the source charset [not transcoded to $.charset under Windows]
 	const char* script_spec_cstr=file_spec.taint_cstr(String::L_FILE_SPEC);
-	const char* cmd=buildCommand(script_spec_cstr, argv);
-	char* env_cstr=0;
+	wchar_t* cmd=to_wide(buildCommand(script_spec_cstr, argv));
+	wchar_t* env_block=0;
 	if(env) {
-		String::Body body;
-		Append_env_pair_info info(body);
-		env->for_each<Append_env_pair_info*>(append_env_pair, &info);
-		env_cstr=info.body.cstrm();
-		for(char* replacer=env_cstr; *replacer; replacer++)
-			if(*replacer=='\1')
-				*replacer=0;
+		wchar_t **pairs=new(PointerGC) wchar_t *[env->count()+1/*0*/];
+		Append_env_pair_info info={pairs, 0};
+		env->for_each(append_env_pair, &info);
+		*info.env_ref=0;
+
+		// unicode environment block: zero terminated "name=value" pairs and the terminating zero
+		env_block=(wchar_t*)pa_malloc_atomic((info.length+2)*sizeof(wchar_t));
+		wchar_t *dest=env_block;
+		for(wchar_t **pair=pairs; *pair; pair++){
+			size_t pair_length=wcslen(*pair)+1; // with its zero
+			memcpy(dest, *pair, pair_length*sizeof(wchar_t));
+			dest+=pair_length;
+		}
+		dest[0]=dest[1]=0; // the terminating zero, an empty block needs two
 	}
-	if(DWORD error=CreateHiddenConsoleProcess(cmd, script_spec_cstr, env_cstr, &pi, &hInWrite, &hOutRead, &hErrRead)) {
+	if(DWORD error=CreateHiddenConsoleProcess(cmd, script_spec_cstr, env_block, &pi, &hInWrite, &hOutRead, &hErrRead)) {
 		char szErrorDesc[MAX_STRING];
 		const char* param="the file you tried to run";
 		size_t error_size=FormatMessage(
@@ -501,7 +616,7 @@ PA_exec_result pa_exec(bool forced_allow, const String& file_spec, const HashStr
 
 	char **env_cstrs;
 	if(env) {
-		env_cstrs=new(PointerFreeGC) char *[env->count()+1/*0*/];
+		env_cstrs=new(PointerGC) char *[env->count()+1/*0*/];
 		Append_env_pair_info info={env_cstrs}; 
 		env->for_each(append_env_pair, &info);
 		*info.env_ref=0;

@@ -1,0 +1,30 @@
+@main[]
+file::exec arguments quoting under Windows, under Unix cmd.exe results are printed and .bat is emulated (related to bug #1322):
+
+$dir[481_dir]
+
+1. ^os{^show[^file::exec[$env:COMSPEC;;/c;echo;ok1]]}{=ok1= status=0}
+2. ^os{^show[^file::exec[$env:COMSPEC;;/d;/c;echo ok2]]}{=ok2= status=0}
+3. ^show[^file::exec[$dir/echo1^os[-windows.bat;.sh];;safe-1.2:x/y\z@a+b_c]]
+4. ^show[^file::exec[$dir/echo1^os[-windows.bat;.sh];;a&echo PASSED]]
+5. ^show[^file::exec[$dir/echo1^os[-windows.bat;.sh];;-x|echo PASSED]]
+6. ^show[^file::exec[$dir/echo1^os[-windows.bat;.sh];;a b^;c,d=e]]
+7. ^check[^file::exec[$dir/echo1^os[-windows.bat;.sh];;"a" & echo PASSED "b"]]
+8. ^show[^file::exec[$dir/echo1^os[-windows.bat;.sh];;%PATH%]]
+9. ^show[^file::exec[$dir/echo1^os[-windows.bat;.sh];;%CMDCMDLINE:~-1%&echo PASSED]]
+10. ^check[^file::exec[$dir/echo1^os[-windows.bat;.sh];;-x";a&echo PASSED]]
+11. ^check[^file::exec[$dir/echo1^os[-windows.bat;.sh];;-o "a b" -y;a&echo PASSED]]
+12. ^os{^show[^file::exec[$dir/echo1-windows.bat;;-o "a b" -y]]}{="-o"= status=0}
+13. ^os{^show[^file::exec[$dir/echo1-windows.bat;;"x\"]]}{="x\\"= status=0}
+14. ^os{^show[^file::exec[$dir/echo1-windows.bat;;-o "x\"]]}{="-o ""x\\"""= status=0}
+15. ^os{^check[^file::exec[$env:COMSPEC;;/c;echo;%CMDCMDLINE:~-1%&echo PASSED]]}{=not passed= status=0}
+16. ^os{^show[^file::exec[$env:COMSPEC;;/c;echo;%PATH:~0,3%]]}{="%PATH:~0,3%"= status=0}
+17. ^os{^show[^file::exec[$dir/echo1-windows.bat;;-o ""]]}{="-o"= status=0}
+18. ^os{^show[^file::exec[$dir/echo1-windows.bat;;-a"b""c d"]]}{="-a""b""""c d"""= status=0}
+19. ^os{^check[^file::exec[^env:COMSPEC.match[\.exe^$][i]{};;/c;echo;%CMDCMDLINE:~-1%&echo PASSED]]}{=not passed= status=0}
+
+@show[f]
+=^f.text.trim[]= status=$f.status
+
+@check[f]
+=^if(^f.text.match[^^PASSED][m]){passed}{not passed}= status=$f.status

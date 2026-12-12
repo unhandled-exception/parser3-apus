@@ -119,7 +119,7 @@
 
 ## Хранение метаданных и upstream-патч
 
-- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `LICENSE.md`, `apus`, `lib_src/`, `upstream-patches/`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`. Каталоги `lib/`, `build/`, `bin/` — локальные артефакты сборки (gitignore).
+- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `LICENSE.md`, `apus`, `lib_src/`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`. Каталоги `lib/`, `build/`, `bin/` — локальные артефакты сборки (gitignore).
 - `parser3/` содержит файлы, попадающие в патч для `artlebedev/parser3`; исключение — fork-only мост `apus/legacy` (ADR 0011), он в патч не входит.
 - `UPSTREAM_PATCH.md` — правило «всё вне `parser3/` исключается»; экспорт: `git format-patch --relative=parser3 parser3-base..upstream-proposal`.
 - Тикеты и спеки — GitHub Issues; обсуждение — в PR.
@@ -196,6 +196,9 @@
 ## Upstream sync (T18)
 
 - `tools/sync-upstream.sh` делает fetch + `merge.directoryRenames=true`, оставляет merge незакоммиченным; push/commit вручную.
+- Синхронизация идёт merge-коммитом в `feature/<iid>-sync-upstream` + PR; squash и rebase запрещены — они теряют upstream-ancestry, и следующая синхронизация даёт конфликты во всём дереве.
+- В теле merge-коммита — блок `Upstream:`: `base..tip`, число коммитов, даты, `git describe` и ссылка на tip. Блок печатает `tools/sync-upstream.sh`; ссылка, дата и `describe` дублируются в `CHANGELOG` (`[Не выпущено]`).
+- Локальные правки upstream-файлов при синхронизации сводятся к нулю: если upstream исправил то же место, fork-версия отбрасывается (пример — `pa_sha2`, T12).
 - Golden-тесты Apus — `parser3/tests/apus-NNN-<класс>-<описание>.html`, результаты `results/apus-*.processed`; номера с `001`, только возрастают. Имена не должны заканчиваться на `-curl`/`-sql`, чтобы не попасть в другие targets.
 - `parser3/tests/Makefile` включает `apus-*.html`; `docker/check-tests.sh` проверяет оба glob.
 
@@ -222,7 +225,7 @@
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`dtype`/`charsetlen`/`charset`/`ivlen`/`taglen`, binary+charset, гигантские длины, мусорный base64, лишние байты.
 - Контроль размера: дельта к baseline ≤100 KB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt` или `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
 - Baseline upstream в Docker: 8 известных падений для `aarch64` (`docker/known-failures-aarch64.txt`) и 4 для нативного `x86_64` (`docker/known-failures-x86_64.txt`); CI падает только на новых. `docker/known-failures-emulated.txt` добавляет падения только локального amd64 под qemu/Rosetta (сеть Docker Desktop, crash `448`).
-- `pa_sha2` SHA-256 сломан на `-O2` (strict aliasing) — отдельный тикет T12.
+- `pa_sha2` strict aliasing (T12) исправлен в upstream-коммите `7db25fb8` (bug #1243): fork-фикс и golden `apus-005-sha256` удалены при синхронизации T54; SHA-2 покрыт upstream-тестом `141` и юнитами `test_sha2*`.
 
 ## Definition of Done
 
@@ -253,7 +256,7 @@
 | T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus/jwt` |
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `apus/jwt` |
 | T11 | `feature/<iid>-windows-ci` | Windows CI для crypto core: MSVC + MSYS2, MSVC-патчи `cifra` |
-| T12 | backlog | fix `pa_sha2`: SHA-256 miscompiled at `-O2` (strict aliasing) |
+| T12 | — | `pa_sha2`: strict aliasing (bug #1243) исправлен в upstream `7db25fb8`; локальный фикс и golden сняты при синхронизации T54 |
 | T14 | local/backlog | проверить нативную сборку Parser3/crypto на macOS arm64 (`cd parser3 && ./buildall`, `make tests`) |
 | T15 | `feature/<iid>-restructure` | перенос upstream-кода в `parser3/`, тег `parser3-base`, README, обвязка |
 | T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD, secret/HKDF и Argon2id defaults, синхронизация плана |
@@ -285,7 +288,7 @@
 | T52 | `feature/<iid>-secret-hygiene` | `ScopedWipe`/`ScopedWipeBytes` в `pa_apus_crypto.h`; затирание ключей/plaintext на всех выходах; ADR 0013, AGENTS, ADR 0010, глоссарий, unit `test_wipe` |
 | T53 | `feature/<iid>-release-0.1.1` | патч-релиз `0.1.1`: `VERSION`, CHANGELOG (T51, T52, #109, #111), README, план, тег `v0.1.1` без артефактов |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T48 (`p3c-info`) — следующий.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); **T19 — вне очереди, сейчас не планируется**; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий.
 
 ## Релизы
 

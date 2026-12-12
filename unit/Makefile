@@ -32,6 +32,8 @@ ifneq (,$(filter Darwin Linux,$(UNAME_S)))
 SIMPLE_CXX_TESTS += test_timer
 endif
 CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS)
+# test_sha2* pin both transform paths of the vendored upstream pa_sha2:
+# an aliasing or word-load regression in either path shows up here.
 C_TESTS := test_sha2 test_sha2_unrolled
 TESTS := $(CXX_TESTS) $(C_TESTS)
 

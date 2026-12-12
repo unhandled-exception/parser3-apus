@@ -6,6 +6,26 @@
 
 ## [Не выпущено]
 
+### Изменено
+
+- Синхронизация с upstream [master@7097665d](https://github.com/artlebedev/parser3/commit/7097665df22c9f35d0e953496a4a8cacd648e395)
+  (35 коммитов с `06a4d5ab`, tip от 2026-12-10, `v3.5.1-475-g7097665d`):
+  сортировка строк в UTF-8 с «нестандартными» кириллическими буквами на
+  своих местах (bug #49), `^hash.delete` с несколькими ключами,
+  `$.separator`/`$.encloser` у `^table.append`/`^table.insert`,
+  `^string.match` с replacement, RFC 2047 и IDNA в `^mail:send`,
+  `file::exec` под Windows через UTF-16 (bug #1323); добавлены
+  upstream-тесты 476 и 479–482.
+- `pa_sha2` больше не содержит fork-правки: strict aliasing в `Final`/`Last`
+  исправлен в upstream (`#1243`).
+
+### Удалено
+
+- `upstream-patches/`: патч strict aliasing для `artlebedev/parser3`
+  неактуален после upstream-фикса и никогда не отправлялся.
+- Golden `apus-005-sha256`: end-to-end sha256/HMAC/sha512 уже покрыт
+  upstream-тестом `141`.
+
 ## [0.1.1] - 2026-12-11
 
 ### Добавлено
