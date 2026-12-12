@@ -172,10 +172,10 @@ AES — симметричный блочный шифр: он шифрует д
 Обе рекомендации вторым параметром метода, буквальными строками:
 
 ```parser3
-; SECOND RECOMMENDED (дефолт): 64 МиБ, t=3, p=4 — ту же форму можно не писать
+# SECOND RECOMMENDED (дефолт): 64 МиБ, t=3, p=4 — ту же форму можно не писать
 ^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=65536,t=3,p=4$]
 
-; FIRST RECOMMENDED: 2 ГиБ, t=1, p=4 — 2 ГиБ памяти на каждый вызов
+# FIRST RECOMMENDED: 2 ГиБ, t=1, p=4 — 2 ГиБ памяти на каждый вызов
 ^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=2097152,t=1,p=4$]
 ```
 
@@ -385,11 +385,11 @@ plaintext.
 Миграция на P3C:
 
 ```
-; старые данные были байтами source charset (например, windows-1251)
+# старые данные были байтами source charset (например, windows-1251)
 $plain[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
 $token[^apus/crypto:aes-encrypt[$plain;$secret;$.charset[windows-1251]]]
 
-; старые данные были UTF-8 байтами, source тоже UTF-8
+# старые данные были UTF-8 байтами, source тоже UTF-8
 $text[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
 $token[^apus/crypto:aes-encrypt[$text;$secret]]
 ```
