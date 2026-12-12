@@ -8,7 +8,8 @@
 
 ### Изменено
 
-- Синхронизация с upstream `master` (`06a4d5ab..7097665d`, 35 коммитов):
+- Синхронизация с upstream [master@7097665d](https://github.com/artlebedev/parser3/commit/7097665df22c9f35d0e953496a4a8cacd648e395)
+  (35 коммитов с `06a4d5ab`, tip от 2026-12-10, `v3.5.1-475-g7097665d`):
   сортировка строк в UTF-8 с «нестандартными» кириллическими буквами на
   своих местах (bug #49), `^hash.delete` с несколькими ключами,
   `$.separator`/`$.encloser` у `^table.append`/`^table.insert`,

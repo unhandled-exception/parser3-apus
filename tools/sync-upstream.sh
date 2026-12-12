@@ -1,12 +1,41 @@
 #!/bin/sh
 # Fetch upstream and stage a directory-rename-aware merge into devel.
 # Does not commit or push: review the result and finish the merge manually.
+# Prints an "Upstream:" block (base..tip, dates, describe, commit URL) to
+# paste into the merge commit body and the CHANGELOG.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 REMOTE=${UPSTREAM_REMOTE:-upstream}
 BRANCH=${UPSTREAM_BRANCH:-master}
 TARGET=${SYNC_TARGET:-devel}
+
+upstream_url() {
+	url=$(git config --get "remote.$REMOTE.url" 2>/dev/null || true)
+	if [ -z "$url" ]; then
+		echo "https://github.com/artlebedev/parser3"
+		return
+	fi
+	case $url in
+		git@github.com:*) url="https://github.com/${url#git@github.com:}" ;;
+		ssh://git@github.com/*) url="https://github.com/${url#ssh://git@github.com/}" ;;
+	esac
+	echo "${url%.git}"
+}
+
+print_upstream_block() {
+	tip=$1
+	base=$2
+	echo "--- upstream block: paste into the merge commit body and CHANGELOG ---" >&2
+	printf 'Upstream: %s..%s\n' \
+		"$(git rev-parse --short=8 "$base")" "$(git rev-parse --short=8 "$tip")"
+	printf '  base  %s  %s\n' \
+		"$(git rev-parse --short=8 "$base")" "$(git log -1 --format=%aI "$base")"
+	printf '  tip   %s  %s  %s\n' \
+		"$(git rev-parse --short=8 "$tip")" "$(git log -1 --format=%aI "$tip")" \
+		"$(git describe --tags --always "$tip" 2>/dev/null || echo "$tip")"
+	printf '  %s/commit/%s\n' "$(upstream_url)" "$tip"
+}
 
 cd "$ROOT"
 
@@ -23,7 +52,14 @@ git checkout "$TARGET"
 
 echo "--- merge $REMOTE/$BRANCH (directory rename aware, no commit) ---"
 git config merge.directoryRenames true
-if ! git merge --no-ff --no-commit "$REMOTE/$BRANCH"; then
+TIP=$(git rev-parse "$REMOTE/$BRANCH")
+BASE=$(git merge-base HEAD "$TIP")
+merge_status=0
+git merge --no-ff --no-commit "$REMOTE/$BRANCH" || merge_status=$?
+
+print_upstream_block "$TIP" "$BASE"
+
+if [ "$merge_status" != 0 ]; then
 	echo "ERROR: merge conflicts; resolve them, then commit and push manually" >&2
 	echo "Hint: git status; git merge --abort to cancel" >&2
 	exit 1
