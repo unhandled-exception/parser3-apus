@@ -1,9 +1,11 @@
 2026-12-12  Oleg Volchkov
 
-	* src/classes/apus_crypto.C, src/types/pa_vapus_crypto.h,
-	  src/classes/apus_legacy.C, src/types/pa_vapus_legacy.h,
-	  src/main/pa_request.C: user-facing V classes moved to types/,
-	  M classes declared in their .C files
+	* src/classes/apus_crypto.C, src/classes/apus_legacy.C,
+	  src/classes/Makefile.am, src/classes/Makefile.in: M classes
+	  declared in their own .C files, classes/apus_*.h headers removed
+	* src/types/pa_vapus_crypto.h, src/types/pa_vapus_legacy.h,
+	  src/types/Makefile.am, src/types/Makefile.in: user-facing V classes
+	* src/main/pa_request.C: includes and class names follow the move
 
 2026-12-11  Oleg Volchkov
 
