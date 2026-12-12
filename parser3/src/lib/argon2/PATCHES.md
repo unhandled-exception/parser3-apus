@@ -13,6 +13,7 @@ single flat directory matches how `cifra` is vendored next door.
 
 Only the library is vendored: `opt.c` and its SIMD headers
 (`blamka-round-opt.h`) are omitted because the build uses the portable
-`ref.c` path; the CLI/bench/KAT tools, specs, man pages and the VS project
-files are not part of the fork either. Everything else is upstream as
-published.
+`ref.c` path; the CLI/bench/KAT tools, specs, man pages, the VS project
+files, `CHANGELOG.md`, `libargon2.pc.in` and `latex/` are not part of the
+fork either. Apart from that, and this fork-authored `README.md`, every
+vendored file is byte-identical to upstream `20190702`.
