@@ -104,7 +104,6 @@ int main() {
 	const std::string salt64 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw";
 	const std::string salt65 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0A";
 	const std::string hash16 = "AAECAwQFBgcICQoLDA0ODw";
-	const std::string hash64 = salt64;
 
 	Argon2_request req;
 
@@ -244,7 +243,7 @@ int main() {
 		(int)ARGON2_OK);
 	CHECK_EQ(req.hash_len, (size_t)16);
 	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash64, req),
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + salt64, req),
 		(int)ARGON2_OK);
 	CHECK_EQ(req.hash_len, (size_t)64);
 	// exactly 65 decoded bytes in both fields: one above the limit

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "owasp-19m-t2-p1",
+    "password": "correct horse battery staple",
+    "template": "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw",
+    "phc": "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU"
+  },
+  {
+    "name": "rfc-second-64m-t3-p4",
+    "password": "correct horse battery staple",
+    "template": "$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0ODw",
+    "phc": "$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0ODw$hTsnKkTbFCHAKWJmmlXrCZTzyrOF7RxMeSU+7hm6tJ4"
+  }
+]

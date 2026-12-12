@@ -9,6 +9,13 @@ The `src/blake2/` subdirectory was flattened into this directory, so the
 `#include "<name>.h"`. The build does not use automake `subdir-objects`, and a
 single flat directory matches how `cifra` is vendored next door.
 
+## Integer constant macros
+
+`UINT32_C()` / `UINT64_C()` were replaced with explicit `(uint32_t)` /
+`(uint64_t)` casts throughout `argon2.h`. MinGW g++ in C++03 mode does not
+declare those macros, and the public header is included from C++ (the Parser
+class and the unit test). The expanded values are identical.
+
 ## Omitted upstream files
 
 Only the library is vendored: `opt.c` and its SIMD headers

@@ -72,7 +72,7 @@
 - Дефолт: `m=65536 KiB` (64 MiB), `t=3`, `p=4`, hash 32, password salt 16, `v=19`.
 - `m` 16 MiB..2 GiB и при генерации, и при валидации (оба профиля RFC 9106, дефолт — SECOND RECOMMENDED); `t` 1..10; `p` 1..8; password salt 8..64; hash при валидации 16..64.
 - Vendor reference Argon2 (CC0/Apache-2.0), `ARGON2_NO_THREADS`; выход clean, сравнение делает caller.
-- T19: измерить размер; при необходимости временно поднять `SIZE_DELTA_LIMIT` и обновить baseline после merge.
+- T19: измерен размер (linux/amd64 delta 102560 Б); `SIZE_DELTA_LIMIT` временно поднят до 131072, после merge — переснять baseline и вернуть 102400.
 
 ### `^apus/crypto:genpassword`
 

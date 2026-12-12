@@ -26,10 +26,12 @@ class CryptoTest(unittest.TestCase):
         )
 
     def _raw(self, token):
-        return bytearray(base64.b64decode(token))
+        compact = "".join(token.split()).translate(str.maketrans("-_", "+/"))
+        compact += "=" * (-len(compact) % 4)
+        return bytearray(base64.b64decode(compact))
 
     def _token(self, raw):
-        return base64.b64encode(bytes(raw)).decode("ascii")
+        return base64.urlsafe_b64encode(bytes(raw)).decode("ascii").rstrip("=")
 
     def test_hkdf_rfc5869_case1(self):
         # RFC 5869, пример A.1
@@ -219,15 +221,49 @@ class CryptoTest(unittest.TestCase):
         with self.assertRaises(P3CError):
             self.crypto.aes_decrypt("!!!", self.secret)
 
-    def test_noncanonical_base64(self):
+    def test_noncanonical_base64_is_accepted(self):
         token = self._encrypt(b"x")
         alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
         compact = token.rstrip("=")
         index = alphabet.index(compact[-1])
-        broken = compact[:-1] + alphabet[index + 1] + "="
-        self.assertEqual(base64.b64decode(broken), base64.b64decode(token))
+        broken = compact[:-1] + alphabet[index + 1]
+        plain, _ = self.crypto.aes_decrypt(broken, self.secret)
+        self.assertEqual(plain, b"x")
+
+    def test_argon2id_fixture(self):
+        template = (
+            "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw"
+        )
+        expected = (
+            "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$"
+            "gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU"
+        )
+        phc = self.crypto.argon2id_crypt(b"correct horse battery staple", template)
+        self.assertEqual(phc, expected)
+        self.assertTrue(self.crypto.argon2id_verify(b"correct horse battery staple", phc))
+        self.assertFalse(self.crypto.argon2id_verify(b"wrong password", phc))
+
+    def test_argon2id_committed_fixtures(self):
+        import json
+        import os
+
+        path = os.path.join(os.path.dirname(__file__), "..", "fixtures", "argon2.json")
+        with open(path, encoding="utf-8") as handle:
+            cases = json.load(handle)
+        for case in cases:
+            phc = self.crypto.argon2id_crypt(case["password"].encode("utf-8"), case["template"])
+            self.assertEqual(phc, case["phc"], case["name"])
+            self.assertTrue(self.crypto.argon2id_verify(case["password"].encode("utf-8"), phc))
+
+    def test_argon2id_errors(self):
         with self.assertRaises(P3CError):
-            self.crypto.aes_decrypt(broken, self.secret)
+            self.crypto.argon2id_crypt(b"")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", "$argon2i$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", "$argon2id$v=18$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw")
+        with self.assertRaises(P3CError):
+            self.crypto.argon2id_crypt(b"x", "$argon2id$v=19$m=8192,t=2,p=1")
 
 
 if __name__ == "__main__":

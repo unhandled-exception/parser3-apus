@@ -38,6 +38,12 @@ Trimmed template: ^if(^apus/crypto:argon2id-crypt[$t;  $with_salt  ] eq $with_sa
 Password spaces: ^if(^apus/crypto:argon2id-crypt[ $t;${owasp19}$salt] eq ^apus/crypto:argon2id-crypt[$t;${owasp19}$salt]){same}{different}
 Password not trimmed: ^if(^apus/crypto:argon2id-crypt[$t ;${owasp19}$salt] eq ^apus/crypto:argon2id-crypt[$t;${owasp19}$salt]){same}{different}
 
+Reference fixtures (shared with ref/fixtures/argon2.json and the Go/Python refs)
+$ref19[^#24argon2id^#24v=19^#24m=19456,t=2,p=1^#24AAECAwQFBgcICQoLDA0ODw^#24gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU]
+Ref OWASP 19 MiB: ^if(^apus/crypto:argon2id-crypt[$t;$ref19] eq $ref19){ok}{bad}
+$ref64[^#24argon2id^#24v=19^#24m=65536,t=3,p=4^#24AAECAwQFBgcICQoLDA0ODw^#24hTsnKkTbFCHAKWJmmlXrCZTzyrOF7RxMeSU+7hm6tJ4]
+Ref RFC SECOND 64 MiB: ^if(^apus/crypto:argon2id-crypt[$t;$ref64] eq $ref64){ok}{bad}
+
 Errors
 Empty password: ^try-catch{^apus/crypto:argon2id-crypt[$empty]}
 Argon2i: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2i^#24v=19^#24m=16384,t=1,p=1^#24]}

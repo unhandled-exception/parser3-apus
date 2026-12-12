@@ -12,8 +12,12 @@ known-answer fixtures.
 - AES-GCM 128/192/256 и AES-CBC 128/192/256 (NIST KAT);
 - HKDF-SHA256 (RFC 5869);
 - P3C envelope: заголовок, tag, body, известные конверты;
-- round-trip, tamper, charset, dtype, base64;
+- round-trip, tamper, charset, dtype, base64 (base64url по умолчанию, на
+  чтении оба алфавита, whitespace и padding);
 - `aes_genkey` (длина/алфавит);
+- Argon2id: PHC-строка, дефолты/лимиты, проверка пароля; общие векторы в
+  `fixtures/argon2.json` (OWASP 19 МиБ/2/1 и RFC SECOND 64 МиБ/3/4) сверяются
+  между Python, Go и golden `apus-009` Parser3;
 - Python↔Go interop и JSON fixtures.
 
 ## Python

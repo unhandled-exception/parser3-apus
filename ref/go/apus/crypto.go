@@ -274,7 +274,7 @@ func encrypt(data, secret []byte, opts options) (string, error) {
 		tag = mac.Sum(nil)
 	}
 	envelope := append(append(append([]byte{}, header...), tag...), body...)
-	return base64.StdEncoding.EncodeToString(envelope), nil
+	return base64.RawURLEncoding.EncodeToString(envelope), nil
 }
 
 func parseHeader(data []byte) (*parsedHeader, error) {
@@ -389,12 +389,36 @@ func parseHeader(data []byte) (*parsedHeader, error) {
 	return header, nil
 }
 
+// DecodeToken decodes an envelope token with the reference's loose rules.
+func DecodeToken(token string) ([]byte, error) {
+	return decodeToken(token)
+}
+
+// decodeToken accepts both alphabets, ASCII whitespace and optional padding.
+// Trailing bits of the last character are ignored, as the Parser kernel does.
+func decodeToken(token string) ([]byte, error) {
+	compact := strings.Map(func(r rune) rune {
+		switch r {
+		case '-':
+			return '+'
+		case '_':
+			return '/'
+		case ' ', '\t', '\r', '\n':
+			return -1
+		}
+		return r
+	}, token)
+	if len(compact)%4 == 1 {
+		return nil, errors.New("invalid base64")
+	}
+	return base64.StdEncoding.DecodeString(compact + strings.Repeat("=", (4-len(compact)%4)%4))
+}
+
 func decrypt(token string, secret []byte, sourceCharset string) ([]byte, string, error) {
 	if len(secret) == 0 {
 		return nil, "", errors.New("secret must not be empty")
 	}
-	compact := strings.Join(strings.Fields(token), "")
-	data, err := base64.StdEncoding.Strict().DecodeString(compact)
+	data, err := decodeToken(token)
 	if err != nil {
 		return nil, "", errors.New("invalid base64")
 	}
@@ -524,7 +548,7 @@ func AESGenKey(bits int) (string, error) {
 
 // ParseEnvelope разбирает base64 P3C-токен без расшифровки.
 func ParseEnvelope(token string) (*Envelope, error) {
-	raw, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(token), ""))
+	raw, err := decodeToken(token)
 	if err != nil {
 		return nil, errors.New("invalid base64")
 	}
@@ -541,7 +565,7 @@ func ParseEnvelope(token string) (*Envelope, error) {
 
 // BuildEnvelope склеивает header, tag и body и кодирует в base64.
 func BuildEnvelope(header, tag, body []byte) string {
-	return base64.StdEncoding.EncodeToString(append(append(append([]byte{}, header...), tag...), body...))
+	return base64.RawURLEncoding.EncodeToString(append(append(append([]byte{}, header...), tag...), body...))
 }
 
 // gcmEncrypt — низкоуровневый AES-GCM для NIST KAT.
