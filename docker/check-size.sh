@@ -8,10 +8,7 @@ set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 BIN=${1:?path to parser3 binary}
-# Temporary: T19 adds the vendored Argon2 reference implementation and the
-# linux/amd64 delta reached 102560 bytes. Restore 102400 and refresh the
-# baselines after T19 is merged.
-LIMIT=${SIZE_DELTA_LIMIT:-131072}
+LIMIT=${SIZE_DELTA_LIMIT:-102400}
 
 arch=$(uname -m)
 case $arch in

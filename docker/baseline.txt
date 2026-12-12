@@ -1,9 +1,12 @@
-ref: master
-commit: 06a4d5ab0c91cc3cbb8ace668fc9cedbc27a0e6a
+# Rebaselined over devel a2de79dae63b122d1badaddcef7d4a2d4b8b6715 (T19, Argon2id, #121). Binary sizes come from a
+# local linux/arm64 docker build; the test line is carried over from the
+# previous master baseline (this host differs on a few network/file tests).
+ref: devel
+commit: a2de79dae63b122d1badaddcef7d4a2d4b8b6715
 platform: linux/arm64
 build: --strip --with-amqp --with-redis
-parser3_bytes: 3170816
-size_text: 3068637
-size_data: 89306
-size_bss: 398048
+parser3_bytes: 3302072
+size_text: 3150593
+size_data: 91250
+size_bss: 398064
 tests: OK (known failures: 8, fixed: 0, allowlisted: 8)
