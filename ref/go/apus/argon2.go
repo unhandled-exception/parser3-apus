@@ -34,13 +34,13 @@ const (
 )
 
 var (
-	errArgon2Algo     = errors.New("only argon2id is supported")
-	errArgon2Version  = errors.New("argon2id version must be 19")
-	errArgon2Format   = errors.New("invalid argon2id hash string")
-	errArgon2Range    = errors.New("argon2id parameters are out of range")
-	errArgon2Password = errors.New("password must not be empty")
+	errArgon2Algo         = errors.New("only argon2id is supported")
+	errArgon2Version      = errors.New("argon2id version must be 19")
+	errArgon2Format       = errors.New("invalid argon2id hash string")
+	errArgon2Range        = errors.New("argon2id parameters are out of range")
+	errArgon2Password     = errors.New("password must not be empty")
 	errArgon2PasswordUTF8 = errors.New("password is not valid UTF-8")
-	errArgon2Base64   = errors.New("invalid base64 in PHC string")
+	errArgon2Base64       = errors.New("invalid base64 in PHC string")
 )
 
 var argon2TemplateRE = regexp.MustCompile(

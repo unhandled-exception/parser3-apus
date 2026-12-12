@@ -80,9 +80,9 @@ recomputes the string and compares it with the stored one in constant time.
   `p` 1..8, salt 8..64 bytes, hash 16..64 bytes (decoded lengths).
 - PHC fields use standard base64 without padding and must be canonical;
   decimal parameters have no leading zeros; a full PHC does not end with `$`.
-- `argon2id_crypt` takes an optional third `salt` argument in Go (and a
-  keyword-only `salt` in Python); it is only used when the template has no
-  salt and exists for deterministic fixtures.
+- `argon2id_crypt` takes a third `salt` argument in Go (pass `nil` to
+  generate; Python exposes it as keyword-only `salt`); it is only used when
+  the template has no salt and exists for deterministic fixtures.
 - Only `argon2id` and `v=19` are accepted.
 
 `p` may be computed sequentially by an implementation; the resulting hash is
