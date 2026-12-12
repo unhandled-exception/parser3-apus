@@ -64,10 +64,10 @@
 ^apus/crypto:argon2id-crypt[text;$argon2id$]
 ^apus/crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$]
 ^apus/crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$<salt>]
-^apus/crypto:argon2id-crypt[text;<полный PHC с $salt$hash>]
+^apus/crypto:argon2id-crypt[text;<полная хеш-строка с $salt$hash>]
 ```
 
-- PHC-шаблон задаёт параметры и/или password salt; полный PHC — валидация (пересчёт и возврат строки). Другие алгоритмы и `v != 19` — ошибка.
+- Неполная хеш-строка задаёт параметры и/или password salt; полная — валидация (пересчёт и возврат строки). Другие алгоритмы и `v != 19` — ошибка.
 - PHC-аргумент триммится; пароль не триммится. Пароль нормализуется `source`→UTF-8; пустой — ошибка.
 - Дефолт: `m=65536 KiB` (64 MiB), `t=3`, `p=4`, hash 32, password salt 16, `v=19`.
 - `m` 16 MiB..2 GiB и при генерации, и при валидации (оба профиля RFC 9106, дефолт — SECOND RECOMMENDED); `t` 1..10; `p` 1..8; password salt 8..64; hash при валидации 16..64.
@@ -262,7 +262,7 @@
 | T16 | `feature/<iid>-domain-docs` | `GLOSSARY.md`, ADR на P3C charset, отказ от AAD, secret/HKDF и Argon2id defaults, синхронизация плана |
 | T17 | `feature/<iid>-test-fixtures` | генератор и интеграция векторов T21 в `unit/vectors`; golden `apus-*` — в T3/T4/T5 |
 | T18 | `feature/<iid>-upstream-sync` | `tools/sync-upstream.sh`, синхронизация через `merge.directoryRenames`, namespace `apus/` в тестах |
-| T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (PHC-шаблон/валидация), unit RFC 9106 + golden, docs, size-gate |
+| T19 | `feature/<iid>-argon2id` | vendored Argon2id, `argon2id-crypt` (хеш-строка/валидация), unit RFC 9106 + golden, docs, size-gate |
 | T20 | `feature/<iid>-genpassword` | `genpassword[]`/`genpassword(len)`, unit/golden, docs |
 | T21 | `feature/<iid>-reference-impl` | Python+Go reference implementations AES-пути, `ref/SPEC.md`, Docker, Python↔Go interop и фикстуры для T17 |
 | T22 | `feature/<iid>-prod-profile` | production profile `--strip --with-amqp --with-redis`, `APUS_BUILD_OPTIONS`, cmake, re-baseline |

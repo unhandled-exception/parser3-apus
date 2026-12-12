@@ -830,15 +830,18 @@ apus/crypto
         at least one upper, lower, digit and symbol; first char is always a letter
         generated from random_secure(); not a replacement for aes-genkey
     ^apus/crypto:argon2id-crypt[password[$phc]]
-        returns clean PHC string: $argon2id$v=19$m=..,t=..,p=..$salt$hash
+        returns clean Argon2id hash string: $argon2id$v=19$m=..,t=..,p=..$salt$hash
         password is normalized from source charset to UTF-8 but never trimmed; empty is an error
-        the optional PHC template is trimmed at the edges and selects the mode:
+        the optional hash string is trimmed at the edges and selects the mode:
             absent or $argon2id$ -> defaults m=65536,t=3,p=4, hash 32, random salt 16
             parameters only     -> those parameters, hash 32, random salt 16
             parameters + salt   -> those parameters and salt, hash 32
-            full PHC            -> parameters, salt and hash length from the string, hash recomputed
+            full hash string    -> parameters, salt and hash length from the string, hash recomputed
         compare the returned string with the stored one; the class does not compare by itself
         t 1..10, p 1..8, salt 8..64, hash 16..64 (decoded lengths)
+        m 16384..2097152 KiB for generation and validation; recommended profiles:
+        RFC 9106 SECOND (64 MiB, t=3, p=4, default) and FIRST (2 GiB, t=1, p=4);
+        OWASP 46 MiB/t=1/p=1 and 19 MiB/t=2/p=1
         built with ARGON2_NO_THREADS: p is honoured but computed sequentially
         other algorithms or v != 19 -> apus/crypto: only argon2id is supported / version must be 19
         bad parameters -> apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64

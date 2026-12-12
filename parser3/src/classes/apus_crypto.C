@@ -412,9 +412,9 @@ static std::string password_utf8_strict(const String &value, Request& r) {
 	return utf8;
 }
 
-/// PHC text as UTF-8: the template is ASCII, but it travels in the source
-/// charset like every other Parser3 string.
-static std::string phc_utf8(const String &text, Request& r) {
+/// Hash string as UTF-8: it is ASCII, but travels in the source charset like
+/// every other Parser3 string.
+static std::string hash_string_utf8(const String &text, Request& r) {
 	String::Body body = text.cstr_to_string_body_untaint(
 		String::L_AS_IS, r.connection(false), &r.charsets);
 	std::string raw(body.cstr(), body.length());
@@ -433,8 +433,8 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 	apus_crypto_policy::Argon2_request request;
 	if(params.count() > 1) {
 		apus_crypto_policy::Argon2_status status =
-			apus_crypto_policy::parse_argon2_template(
-				phc_utf8(params.as_string(1, PARAMETER_MUST_BE_STRING), r),
+			apus_crypto_policy::parse_argon2_hash_string(
+				hash_string_utf8(params.as_string(1, PARAMETER_MUST_BE_STRING), r),
 				request);
 		if(status != apus_crypto_policy::ARGON2_OK)
 			argon2_status_fail(status);
@@ -443,7 +443,7 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 	std::string salt;
 	salt.swap(request.salt);
 	if(!request.has_salt) {
-		// A template without a salt always means a fresh ARGON2_SALT_LEN salt.
+		// A call without a salt always means a fresh ARGON2_SALT_LEN salt.
 		unsigned char generated_salt[apus_crypto_policy::ARGON2_SALT_LEN];
 		random_secure(generated_salt, apus_crypto_policy::ARGON2_SALT_LEN);
 		salt.assign((const char *)generated_salt,
@@ -459,8 +459,10 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s",
 			argon2_error_message(result));
 
-	std::string phc = apus_crypto_policy::argon2_phc_encode(request, salt, hash);
-	r.write(*new String(pa_strdup(phc.data(), phc.size()), String::L_CLEAN));
+	std::string hash_string = apus_crypto_policy::argon2_hash_string_encode(
+		request, salt, hash);
+	r.write(*new String(pa_strdup(hash_string.data(), hash_string.size()),
+		String::L_CLEAN));
 }
 
 // constructor

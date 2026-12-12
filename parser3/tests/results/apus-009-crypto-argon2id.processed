@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2816
+Content-Length: 2912
 
 Default template (absent)
 Shape: ok
@@ -13,7 +13,10 @@ Bare random salt: different
 Template with parameters, no salt
 Params shape: ok
 Params random salt: different
-Template with salt
+OWASP 46 MiB (t=1, p=1)
+OWASP 46 shape: ok
+OWASP 46 verify: ok
+OWASP 19 MiB (t=2, p=1), deterministic salt
 Salt kept: ok
 Deterministic: ok
 Verify: ok
@@ -33,7 +36,7 @@ Comment: apus/crypto: only argon2id is supported
 Old version: Exception type: parser.runtime,
 Source: argon2id-crypt,
 Comment: apus/crypto: argon2id version must be 19
-Not a PHC: Exception type: parser.runtime,
+Not a hash string: Exception type: parser.runtime,
 Source: argon2id-crypt,
 Comment: apus/crypto: argon2id template must be a $argon2id$ PHC string
 Memory too small: Exception type: parser.runtime,

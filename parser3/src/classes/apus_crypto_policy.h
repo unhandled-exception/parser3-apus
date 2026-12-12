@@ -127,7 +127,7 @@ inline bool rejects_nul(int dtype, const std::string &data) {
 		&& data.find('\0') != std::string::npos;
 }
 
-// argon2id: PHC template parsing and formatting
+// argon2id: hash string parsing and formatting
 
 const char *const ARGON2_EMPTY_PASSWORD =
 	"apus/crypto: password must not be empty";
@@ -176,8 +176,8 @@ struct Argon2_request {
 	}
 };
 
-/// Strict base64 for PHC fields: standard alphabet, no padding.
-inline int phc_base64_value(char c) {
+/// Strict base64 for hash string fields: standard alphabet, no padding.
+inline int argon2_base64_value(char c) {
 	if(c >= 'A' && c <= 'Z')
 		return c - 'A';
 	if(c >= 'a' && c <= 'z')
@@ -191,7 +191,7 @@ inline int phc_base64_value(char c) {
 	return -1;
 }
 
-inline bool phc_base64_decode(const std::string &text, std::string &out) {
+inline bool argon2_base64_decode(const std::string &text, std::string &out) {
 	if(text.empty() || text.size() % 4 == 1)
 		return false;
 	out.clear();
@@ -199,7 +199,7 @@ inline bool phc_base64_decode(const std::string &text, std::string &out) {
 	uint32_t buffer = 0;
 	int bits = 0;
 	for(size_t i = 0; i < text.size(); i++) {
-		int value = phc_base64_value(text[i]);
+		int value = argon2_base64_value(text[i]);
 		if(value < 0)
 			return false;
 		buffer = (buffer << 6) | (uint32_t)value;
@@ -217,7 +217,7 @@ inline bool phc_base64_decode(const std::string &text, std::string &out) {
 	return true;
 }
 
-inline std::string phc_base64_encode(const std::string &data) {
+inline std::string argon2_base64_encode(const std::string &data) {
 	static const char alphabet[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	std::string out;
@@ -312,7 +312,7 @@ inline bool parse_uint(const std::string &text, unsigned &value) {
 	if(text.empty() || text.size() > 10)
 		return false;
 	// Canonical decimal only: leading zeros would re-encode differently and
-	// break "a full PHC returns the same string".
+	// break "a full hash string returns the same string".
 	if(text.size() > 1 && text[0] == '0')
 		return false;
 	uint64_t result = 0;
@@ -352,9 +352,9 @@ inline bool parse_argon2_params(const std::string &text, Argon2_request &request
 	return true;
 }
 
-/// Parse the optional PHC argument of argon2id-crypt. An empty string or a
+/// Parse the optional hash string argument of argon2id-crypt. An empty string or a
 /// bare "$argon2id$" means "defaults with a random salt".
-inline Argon2_status parse_argon2_template(const std::string &raw,
+inline Argon2_status parse_argon2_hash_string(const std::string &raw,
 		Argon2_request &request) {
 	request = Argon2_request();
 	std::string text = trim_edges(raw);
@@ -377,10 +377,10 @@ inline Argon2_status parse_argon2_template(const std::string &raw,
 			start = i + 1;
 		}
 	}
-	// A template may end with '$' to mark where the salt goes
+	// A partial string may end with '$' to mark where the salt goes
 	// ("...p=4$"), so a trailing empty field is not a field.
 	if(count > 1 && parts[count - 1].empty()) {
-		// A template may end with '$' where the salt goes; a full PHC
+		// A partial string may end with '$' where the salt goes; a full hash string
 		// (five fields) must not.
 		if(count - 1 >= 5)
 			return ARGON2_BAD_FORMAT;
@@ -404,13 +404,13 @@ inline Argon2_status parse_argon2_template(const std::string &raw,
 	bool has_hash = count == 5;
 	if(count >= 4) {
 		request.has_salt = true;
-		if(!phc_base64_decode(parts[3], request.salt))
+		if(!argon2_base64_decode(parts[3], request.salt))
 			return ARGON2_BAD_FORMAT;
 		request.salt_len = request.salt.size();
 	}
 	if(has_hash) {
 		std::string stored;
-		if(!phc_base64_decode(parts[4], stored))
+		if(!argon2_base64_decode(parts[4], stored))
 			return ARGON2_BAD_FORMAT;
 		request.hash_len = stored.size();
 	}
@@ -434,18 +434,18 @@ inline Argon2_status parse_argon2_template(const std::string &raw,
 	return ARGON2_OK;
 }
 
-/// Full PHC for a computed salt and hash, in the canonical field order.
-inline std::string argon2_phc_encode(const Argon2_request &request,
+/// Full hash string for a computed salt and hash, in the canonical order.
+inline std::string argon2_hash_string_encode(const Argon2_request &request,
 		const std::string &salt, const std::string &hash) {
 	char header[64];
 	snprintf(header, sizeof(header),
 		"$argon2id$v=%u$m=%u,t=%u,p=%u", (unsigned)ARGON2_VERSION,
 		request.m, request.t, request.p);
-	return std::string(header) + "$" + phc_base64_encode(salt)
-		+ "$" + phc_base64_encode(hash);
+	return std::string(header) + "$" + argon2_base64_encode(salt)
+		+ "$" + argon2_base64_encode(hash);
 }
 
-/// Class-prefixed text for a rejected template (ADR 0008).
+/// Class-prefixed text for a rejected hash string (ADR 0008).
 inline const char *argon2_status_message(Argon2_status status) {
 	switch(status) {
 	case ARGON2_BAD_ALGORITHM:
@@ -457,7 +457,7 @@ inline const char *argon2_status_message(Argon2_status status) {
 		return "apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64";
 	case ARGON2_BAD_FORMAT:
 	default:
-		return "apus/crypto: argon2id template must be a $argon2id$ PHC string";
+		return "apus/crypto: argon2id hash string must start with $argon2id$";
 	}
 }
 
