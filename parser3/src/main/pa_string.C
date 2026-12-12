@@ -12,7 +12,7 @@
 #include "pa_charset.h"
 #include "pa_vregex.h"
 
-volatile const char * IDENT_PA_STRING_C="$Id: pa_string.C,v 1.290 2026/11/03 14:16:14 moko Exp $" IDENT_PA_STRING_H;
+volatile const char * IDENT_PA_STRING_C="$Id: pa_string.C,v 1.292 2026/12/10 21:18:57 moko Exp $" IDENT_PA_STRING_H;
 
 const String String::Empty;
 
@@ -803,7 +803,8 @@ String::Cm String::serialize(size_t prolog_length) const {
 
 	String::Cm result(new(PointerFreeGC) char[buf_length], buf_length);
 
-	// 1: prolog
+	// 1: prolog, filled by the caller, zeroed for the struct padding
+	memset(result.str, 0, prolog_length);
 	char *cur=result.str+prolog_length;
 	// 2: chars.count [WARNING: not cast, addresses must be %4=0 on sparc]
 	memcpy(cur, &body_length, sizeof(body_length));  cur+=sizeof(body_length);
@@ -836,10 +837,10 @@ bool String::deserialize(size_t prolog_size, void *buf, size_t buf_size) {
 	memcpy(&body_length, cur, sizeof(body_length));  cur+=sizeof(body_length);
 	in_buf-=sizeof(body_length);
 
-	if(in_buf<body_length+1) // letters+terminator don't fit?
+	if(in_buf<=body_length) // letters+terminator don't fit? [not body_length+1, it can overflow]
 		return false;
 	// 4: zero terminator
-	if(cur[body_length] != 0) // in place?
+	if(memchr(cur, 0, body_length+1) != cur+body_length) // in place and not in letters?
 		return false;
 	// 3: letters
 	body=String::Body(String::C(cur, body_length));
@@ -870,7 +871,7 @@ bool String::deserialize(size_t prolog_size, void *buf, size_t buf_size) {
 			memcpy(&fragment_length, cur, sizeof(fragment_length));  cur+=sizeof(fragment_length);
 
 			size_t combined_length=total_length+fragment_length;
-			if(combined_length>body_length)
+			if(!fragment_length || fragment_length>body_length-total_length /* the sum can overflow */ || !lang /* CORD_chars(0) is shorter */)
 				return false; // file curruption
 			// uchar needed to prevent propagating 0x80 bit to upper bytes
 			langs.append(total_length, (String::Language)(uchar)lang, fragment_length);
@@ -880,7 +881,8 @@ bool String::deserialize(size_t prolog_size, void *buf, size_t buf_size) {
 
 		if(total_length!=body_length) // length(all language fragments) vs length(letters)
 			return false;
-	}
+	} else if(body_length) // letters without languages
+		return false;
 	if(in_buf!=0) // some strange extra bytes
 		return false;
 

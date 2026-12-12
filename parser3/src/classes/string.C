@@ -22,7 +22,7 @@
 #include "pa_vregex.h"
 #include "pa_charsets.h"
 
-volatile const char * IDENT_STRING_C="$Id: string.C,v 1.270 2026/11/26 21:25:03 moko Exp $";
+volatile const char * IDENT_STRING_C="$Id: string.C,v 1.272 2026/12/10 22:16:17 moko Exp $";
 
 // class
 
@@ -410,9 +410,12 @@ static void _match(Request& r, MethodParams& params) {
 	size_t params_count=params.count();
 
 	Value& regexp=params.as_no_junction(0, "regexp must not be code");
-	Value* options=(params_count>1)?&params.as_no_junction(1, OPTIONS_MUST_NOT_BE_CODE):0;
-
 	VRegex* vregex=dynamic_cast<VRegex*>(&regexp);
+
+	// regex-object has its own options, thus ^string.match[$regex]{replacement} and ^string.match[$regex]{replacement}{default} are allowed
+	size_t replacement_index=(vregex && params_count>1 && params_count<=3 && params[1].get_junction()) ? 1 : 2;
+
+	Value* options=(params_count>1 && replacement_index==2) ? &params.as_no_junction(1, OPTIONS_MUST_NOT_BE_CODE) : 0;
 	VRegexCleaner vrcleaner;
 
 	if(vregex){
@@ -427,7 +430,7 @@ static void _match(Request& r, MethodParams& params) {
 	const String& src=GET_SELF(r, VString).string();
 	int matches_count=0;
 
-	if(params_count<3) { // search
+	if(params_count<=replacement_index) { // search
 		Table* table=src.match(vregex, search_action, 0, matches_count);
 
 		if(table){
@@ -441,7 +444,7 @@ static void _match(Request& r, MethodParams& params) {
 		Value* replacement_code=0;
 		bool is_junction=false;
 
-		Value* replacement=&params[2];
+		Value* replacement=&params[replacement_index];
 		if(replacement->get_junction()){
 			replacement_code=replacement;
 			is_junction=true;
@@ -451,7 +454,7 @@ static void _match(Request& r, MethodParams& params) {
 		} else if(!replacement->is_void())
 			throw Exception(PARSER_RUNTIME, 0, "replacement option should be junction or string");
 
-		Value* default_code=(params_count==4) ? &params.as_junction(3, "default value must be code") : 0;
+		Value* default_code=(params_count==replacement_index+2) ? &params.as_junction(replacement_index+1, "default value must be code") : 0;
 
 		String result;
 		VTable* vtable=new VTable;
