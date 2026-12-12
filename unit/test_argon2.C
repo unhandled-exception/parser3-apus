@@ -99,7 +99,7 @@ static void parse_then_recompute() {
 	CHECK_EQ((int)apus_crypto_policy::parse_argon2_template(template_phc, request),
 		(int)apus_crypto_policy::ARGON2_OK);
 	CHECK(request.has_salt);
-	CHECK(!request.verify);
+	CHECK(request.hash.empty());
 	CHECK_EQ(request.salt_len, (size_t)16);
 	CHECK_EQ(request.hash_len, (size_t)32);
 
@@ -112,7 +112,7 @@ static void parse_then_recompute() {
 	Argon2_request check;
 	CHECK_EQ((int)apus_crypto_policy::parse_argon2_template(phc, check),
 		(int)apus_crypto_policy::ARGON2_OK);
-	CHECK(check.verify);
+	CHECK_EQ(check.hash.size(), (size_t)32);
 	CHECK_EQ(check.m, request.m);
 	CHECK_EQ(check.t, request.t);
 	CHECK_EQ(check.p, request.p);

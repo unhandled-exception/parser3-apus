@@ -374,8 +374,37 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 
 
 static void argon2_status_fail(apus_crypto_policy::Argon2_status status) {
+	if(status == apus_crypto_policy::ARGON2_BAD_VERSION)
+		throw Exception(PARSER_RUNTIME, 0,
+			"apus/crypto: argon2id version must be %u",
+			(unsigned)apus_crypto_policy::ARGON2_VERSION);
 	throw Exception(PARSER_RUNTIME, 0,
 		apus_crypto_policy::argon2_status_message(status));
+}
+
+/// Password bytes that the source charset maps to UTF-8 byte for byte.
+/// Unmappable bytes would be replaced with '?', so two different passwords
+/// would hash the same; reject them instead. For a UTF-8 source the bytes
+/// are checked directly, because transcoding is an identity there.
+static std::string password_utf8_strict(const String &value, Request& r) {
+	String::Body body = value.cstr_to_string_body_untaint(
+		String::L_AS_IS, r.connection(false), &r.charsets);
+	std::string raw(body.cstr(), body.length());
+	ScopedWipe raw_guard(raw);
+	Charset& source = r.charsets.source();
+	std::string utf8 = transcode_bytes(raw, source, pa_UTF8_charset);
+	if(source.isUTF8()) {
+		if(!apus_crypto_policy::valid_utf8(utf8))
+			throw Exception(PARSER_RUNTIME, 0,
+				"apus/crypto: password is not valid UTF-8");
+		return utf8;
+	}
+	std::string back = transcode_bytes(utf8, pa_UTF8_charset, source);
+	if(back != raw)
+		throw Exception(PARSER_RUNTIME, 0,
+			"apus/crypto: password cannot be converted from the source "
+			"charset to UTF-8");
+	return utf8;
 }
 
 /// PHC text as UTF-8: the template is ASCII, but it travels in the source
@@ -390,7 +419,7 @@ static std::string phc_utf8(const String &text, Request& r) {
 static void _argon2id_crypt(Request& r, MethodParams& params) {
 	const String& password_string =
 		params.as_string(0, PARAMETER_MUST_BE_STRING);
-	std::string password = secret_utf8(password_string, r);
+	std::string password = password_utf8_strict(password_string, r);
 	ScopedWipe password_guard(password);
 	if(password.empty())
 		throw Exception(PARSER_RUNTIME, 0,
@@ -407,16 +436,18 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 	}
 
 	std::string salt = request.salt;
-	unsigned char generated_salt[apus_crypto_policy::ARGON2_MAX_SALT_LEN];
 	if(!request.has_salt) {
-		random_secure(generated_salt, request.salt_len);
-		salt.assign((const char *)generated_salt, request.salt_len);
+		// A template without a salt always means a fresh ARGON2_SALT_LEN salt.
+		unsigned char generated_salt[apus_crypto_policy::ARGON2_SALT_LEN];
+		random_secure(generated_salt, apus_crypto_policy::ARGON2_SALT_LEN);
+		salt.assign((const char *)generated_salt,
+			apus_crypto_policy::ARGON2_SALT_LEN);
 	}
 
 	std::string hash((size_t)request.hash_len, '\0');
 	int result = argon2id_hash_raw(request.t, request.m, request.p,
-		password.data(), password.size(),
-		salt.data(), salt.size(),
+		&password[0], password.size(),
+		&salt[0], salt.size(),
 		&hash[0], hash.size());
 	if(result != ARGON2_OK)
 		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s",

@@ -113,7 +113,7 @@
 - Arity-ошибки framework (`native method of '<class>' accepts ...`, `Source: <method>`) не оборачиваем и не дублируем ручными проверками `params.count() < min`: границы задаёт `add_native_method`.
 - Тексты подробные: где есть значение и ожидаемый диапазон, указываем их. Общую константу `CALLED_WITH_INVALID_OPTION` в своём классе заменяем локальной prefixed-версией.
 - Политика распространяется на все будущие `apus/<class>`; короткая версия — в `AGENTS.md`, решение — в ADR 0008.
-- Линтеры — только по файлам, перечисленным в `tools/lint-apus.sh` (ядро, unit), плюс адаптер в Docker с `LINT_APUS=1`; апстрим и vendored `cifra` не анализируем.
+- Линтеры — только по файлам, перечисленным в `tools/lint-apus.sh` (ядро, unit), плюс адаптер в Docker с `LINT_APUS=1`; апстрим и vendored `cifra`/`argon2` не анализируем.
 - Зависимости — перед добавлением или обновлением проверять актуальные стабильные версии (GitHub Actions, Go, Python/PyPI, Docker-образы) и брать самую свежую; версии фиксировать в репозитории.
 - `cifra` — C99, а не C++03. Вендорим в `parser3/src/lib/cifra` с минимальными патчами для MSVC (designated initializers в `aes.c`/`sha256.c`, при необходимости — объявления переменных в `for`); все патчи фиксируем в `parser3/src/lib/cifra/PATCHES.md`.
 

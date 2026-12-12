@@ -167,15 +167,14 @@ struct Argon2_request {
 	unsigned p;      ///< lanes, computed sequentially
 	size_t salt_len;
 	size_t hash_len;
-	bool has_salt;   ///< false: generate a random salt of salt_len
-	bool verify;     ///< true: a full PHC, the hash must be recomputed
+	bool has_salt;   ///< false: generate ARGON2_SALT_LEN random bytes
 	std::string salt;
-	std::string hash;
+	std::string hash; ///< non-empty only for a full PHC
 
 	Argon2_request():
 		m(ARGON2_DEFAULT_M), t(ARGON2_DEFAULT_T), p(ARGON2_DEFAULT_P),
 		salt_len(ARGON2_SALT_LEN), hash_len(ARGON2_DEFAULT_HASH_LEN),
-		has_salt(false), verify(false) {
+		has_salt(false) {
 	}
 };
 
@@ -212,6 +211,11 @@ inline bool phc_base64_decode(const std::string &text, std::string &out) {
 			out += (char)((buffer >> bits) & 0xff);
 		}
 	}
+	// Reject non-canonical encodings: the unused low bits of the last
+	// character must be zero, otherwise the decoded field would re-encode
+	// to a different string than the one the caller supplied.
+	if(bits > 0 && (buffer & ((1u << bits) - 1)) != 0)
+		return false;
 	return true;
 }
 
@@ -242,6 +246,52 @@ inline std::string phc_base64_encode(const std::string &data) {
 			out += alphabet[(triple >> 6) & 0x3f];
 	}
 	return out;
+}
+
+/// Strict UTF-8 check for passwords: overlong forms, surrogates, values
+/// above U+10FFFF, stray continuation bytes and truncated sequences are
+/// rejected. A password is never silently replaced with '?'.
+inline bool valid_utf8(const std::string &text) {
+	size_t i = 0;
+	while(i < text.size()) {
+		unsigned char c = (unsigned char)text[i];
+		if(c < 0x80) {
+			i++;
+			continue;
+		}
+		size_t extra;
+		uint32_t code;
+		if((c & 0xe0) == 0xc0) {
+			extra = 1;
+			code = c & 0x1f;
+		} else if((c & 0xf0) == 0xe0) {
+			extra = 2;
+			code = c & 0x0f;
+		} else if((c & 0xf8) == 0xf0) {
+			extra = 3;
+			code = c & 0x07;
+		} else {
+			return false;
+		}
+		if(i + extra >= text.size())
+			return false;
+		for(size_t j = 1; j <= extra; j++) {
+			unsigned char next = (unsigned char)text[i + j];
+			if((next & 0xc0) != 0x80)
+				return false;
+			code = (code << 6) | (next & 0x3f);
+		}
+		if(extra == 1 && code < 0x80)
+			return false;
+		if(extra == 2 && code < 0x800)
+			return false;
+		if(extra == 3 && code < 0x10000)
+			return false;
+		if(code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
+			return false;
+		i += extra + 1;
+	}
+	return true;
 }
 
 /// Trim ASCII whitespace at both ends; the password is never trimmed.
@@ -327,15 +377,23 @@ inline Argon2_status parse_argon2_template(const std::string &raw,
 	}
 	// A template may end with '$' to mark where the salt goes
 	// ("...p=4$"), so a trailing empty field is not a field.
-	if(count > 1 && parts[count - 1].empty())
+	if(count > 1 && parts[count - 1].empty()) {
+		// A template may end with '$' where the salt goes; a full PHC
+		// (five fields) must not.
+		if(count - 1 >= 5)
+			return ARGON2_BAD_FORMAT;
 		count--;
+	}
 	if(count > 5)
 		return ARGON2_BAD_FORMAT;
 	if(count < 2 || parts[0] != "argon2id")
 		return ARGON2_BAD_ALGORITHM;
 	if(count < 3)
 		return ARGON2_BAD_FORMAT;
-	if(parts[1] != "v=19")
+	char version_field[16];
+	snprintf(version_field, sizeof(version_field), "v=%u",
+		(unsigned)ARGON2_VERSION);
+	if(parts[1] != version_field)
 		return parts[1].compare(0, 2, "v=") == 0
 			? ARGON2_BAD_VERSION : ARGON2_BAD_FORMAT;
 	if(!parse_argon2_params(parts[2], request))
@@ -349,7 +407,6 @@ inline Argon2_status parse_argon2_template(const std::string &raw,
 		request.salt_len = request.salt.size();
 	}
 	if(has_hash) {
-		request.verify = true;
 		if(!phc_base64_decode(parts[4], request.hash))
 			return ARGON2_BAD_FORMAT;
 		request.hash_len = request.hash.size();
@@ -379,7 +436,8 @@ inline Argon2_status parse_argon2_template(const std::string &raw,
 inline std::string argon2_phc_encode(const Argon2_request &request,
 		const std::string &salt, const std::string &hash) {
 	char header[64];
-	snprintf(header, sizeof(header), "$argon2id$v=19$m=%u,t=%u,p=%u",
+	snprintf(header, sizeof(header),
+		"$argon2id$v=%u$m=%u,t=%u,p=%u", (unsigned)ARGON2_VERSION,
 		request.m, request.t, request.p);
 	return std::string(header) + "$" + phc_base64_encode(salt)
 		+ "$" + phc_base64_encode(hash);
@@ -393,7 +451,7 @@ inline const char *argon2_status_message(Argon2_status status) {
 	case ARGON2_BAD_VERSION:
 		return "apus/crypto: argon2id version must be 19";
 	case ARGON2_BAD_PARAMS:
-		return "apus/crypto: argon2id parameters are out of the allowed range";
+		return "apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64";
 	case ARGON2_BAD_FORMAT:
 	default:
 		return "apus/crypto: argon2id template must be a $argon2id$ PHC string";

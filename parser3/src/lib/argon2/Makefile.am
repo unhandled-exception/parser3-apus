@@ -16,7 +16,6 @@ noinst_HEADERS = \
 	argon2.h \
 	blake2-impl.h \
 	blake2.h \
-	blamka-round-opt.h \
 	blamka-round-ref.h \
 	core.h \
 	encoding.h \

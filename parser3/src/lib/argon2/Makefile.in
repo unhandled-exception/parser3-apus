@@ -133,10 +133,9 @@ am__v_at_1 =
 DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)/src/include
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
-am__depfiles_remade = ./$(DEPDIR)/aes.Plo ./$(DEPDIR)/blockwise.Plo \
-	./$(DEPDIR)/chash.Plo ./$(DEPDIR)/gcm.Plo \
-	./$(DEPDIR)/gf128.Plo ./$(DEPDIR)/hmac.Plo \
-	./$(DEPDIR)/modes.Plo ./$(DEPDIR)/sha256.Plo
+am__depfiles_remade = ./$(DEPDIR)/argon2.Plo ./$(DEPDIR)/blake2b.Plo \
+	./$(DEPDIR)/core.Plo ./$(DEPDIR)/encoding.Plo \
+	./$(DEPDIR)/ref.Plo ./$(DEPDIR)/thread.Plo
 am__mv = mv -f
 COMPILE = $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) \
 	$(CPPFLAGS) $(AM_CFLAGS) $(CFLAGS)
@@ -181,7 +180,7 @@ am__define_uniq_tagged_files = \
   unique=`for i in $$list; do \
     if test -f "$$i"; then echo $$i; else echo $(srcdir)/$$i; fi; \
   done | $(am__uniquify_input)`
-am__DIST_COMMON = $(srcdir)/Makefile.in $(top_srcdir)/depcomp COPYING \
+am__DIST_COMMON = $(srcdir)/Makefile.in $(top_srcdir)/depcomp \
 	README.md
 DISTFILES = $(DIST_COMMON) $(DIST_SOURCES) $(TEXINFOS) $(EXTRA_DIST)
 ACLOCAL = @ACLOCAL@
@@ -364,7 +363,6 @@ noinst_HEADERS = \
 	argon2.h \
 	blake2-impl.h \
 	blake2.h \
-	blamka-round-opt.h \
 	blamka-round-ref.h \
 	core.h \
 	encoding.h \
@@ -423,14 +421,6 @@ mostlyclean-compile:
 distclean-compile:
 	-rm -f *.tab.c
 
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/aes.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/blockwise.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/chash.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/gcm.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/gf128.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/hmac.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/modes.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/sha256.Plo@am__quote@ # am--include-marker
 
 $(am__depfiles_remade):
 	@$(MKDIR_P) $(@D)
@@ -581,6 +571,12 @@ distclean-generic:
 	-test . = "$(srcdir)" || $(am__rm_f) $(CONFIG_CLEAN_VPATH_FILES)
 
 maintainer-clean-generic:
+	-rm -f ./$(DEPDIR)/argon2.Plo
+	-rm -f ./$(DEPDIR)/blake2b.Plo
+	-rm -f ./$(DEPDIR)/core.Plo
+	-rm -f ./$(DEPDIR)/encoding.Plo
+	-rm -f ./$(DEPDIR)/ref.Plo
+	-rm -f ./$(DEPDIR)/thread.Plo
 	@echo "This command is intended for maintainers to use"
 	@echo "it deletes files that may require special tools to rebuild."
 clean: clean-am
@@ -589,14 +585,6 @@ clean-am: clean-generic clean-libtool clean-noinstLTLIBRARIES \
 	mostlyclean-am
 
 distclean: distclean-am
-	-rm -f ./$(DEPDIR)/aes.Plo
-	-rm -f ./$(DEPDIR)/blockwise.Plo
-	-rm -f ./$(DEPDIR)/chash.Plo
-	-rm -f ./$(DEPDIR)/gcm.Plo
-	-rm -f ./$(DEPDIR)/gf128.Plo
-	-rm -f ./$(DEPDIR)/hmac.Plo
-	-rm -f ./$(DEPDIR)/modes.Plo
-	-rm -f ./$(DEPDIR)/sha256.Plo
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
 	distclean-tags
@@ -642,14 +630,12 @@ install-ps-am:
 installcheck-am:
 
 maintainer-clean: maintainer-clean-am
-	-rm -f ./$(DEPDIR)/aes.Plo
-	-rm -f ./$(DEPDIR)/blockwise.Plo
-	-rm -f ./$(DEPDIR)/chash.Plo
-	-rm -f ./$(DEPDIR)/gcm.Plo
-	-rm -f ./$(DEPDIR)/gf128.Plo
-	-rm -f ./$(DEPDIR)/hmac.Plo
-	-rm -f ./$(DEPDIR)/modes.Plo
-	-rm -f ./$(DEPDIR)/sha256.Plo
+	-rm -f ./$(DEPDIR)/argon2.Plo
+	-rm -f ./$(DEPDIR)/blake2b.Plo
+	-rm -f ./$(DEPDIR)/core.Plo
+	-rm -f ./$(DEPDIR)/encoding.Plo
+	-rm -f ./$(DEPDIR)/ref.Plo
+	-rm -f ./$(DEPDIR)/thread.Plo
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
 
@@ -687,6 +673,12 @@ uninstall-am:
 .PRECIOUS: Makefile
 
 
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/argon2.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/blake2b.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/core.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/encoding.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/ref.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/thread.Plo@am__quote@ # am--include-marker
 # Tell versions [3.59,3.63) of GNU make to not export all variables.
 # Otherwise a system limit (for SysV at least) may be exceeded.
 .NOEXPORT:

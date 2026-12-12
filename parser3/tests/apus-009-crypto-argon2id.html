@@ -47,4 +47,5 @@ Zero iterations: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^
 Nine lanes: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=9^#24]}
 Short salt: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBg]}
 Bad base64: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBgcICQoLDA0OD!]}
+Non-UTF-8 password: ^try-catch{^apus/crypto:argon2id-crypt[x^#E9y]}
 Param order: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24t=1,m=16384,p=1^#24]}

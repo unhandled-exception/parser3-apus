@@ -97,12 +97,12 @@ int main() {
 	CHECK_EQ(req.salt_len, (size_t)ARGON2_SALT_LEN);
 	CHECK_EQ(req.hash_len, (size_t)ARGON2_DEFAULT_HASH_LEN);
 	CHECK(!req.has_salt);
-	CHECK(!req.verify);
+	CHECK(req.hash.empty());
 
 	CHECK_EQ((int)parse_argon2_template("  $argon2id$ \n", req), (int)ARGON2_OK);
 	CHECK_EQ(req.m, (unsigned)ARGON2_DEFAULT_M);
 	CHECK(!req.has_salt);
-	CHECK(!req.verify);
+	CHECK(req.hash.empty());
 
 	CHECK_EQ((int)parse_argon2_template(
 		"$argon2id$v=19$m=65536,t=3,p=4", req), (int)ARGON2_OK);
@@ -113,7 +113,7 @@ int main() {
 	CHECK_EQ(req.t, (unsigned)3);
 	CHECK_EQ(req.p, (unsigned)4);
 	CHECK(!req.has_salt);
-	CHECK(!req.verify);
+	CHECK(req.hash.empty());
 
 	CHECK_EQ((int)parse_argon2_template(
 		"$argon2id$v=19$m=131072,t=2,p=2$" + salt16, req), (int)ARGON2_OK);
@@ -121,7 +121,7 @@ int main() {
 	CHECK_EQ(req.t, (unsigned)2);
 	CHECK_EQ(req.p, (unsigned)2);
 	CHECK(req.has_salt);
-	CHECK(!req.verify);
+	CHECK(req.hash.empty());
 	CHECK_EQ(req.salt_len, (size_t)16);
 	CHECK_EQ(req.hash_len, (size_t)ARGON2_DEFAULT_HASH_LEN);
 	CHECK_EQ((int)(unsigned char)req.salt[0], 0);
@@ -132,7 +132,7 @@ int main() {
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32, req),
 		(int)ARGON2_OK);
 	CHECK(req.has_salt);
-	CHECK(req.verify);
+	CHECK_EQ(req.hash.size(), (size_t)32);
 	CHECK_EQ(req.hash_len, (size_t)32);
 	CHECK_EQ((int)(unsigned char)req.hash[0], 0);
 	CHECK_EQ((int)(unsigned char)req.hash[31], 31);
@@ -221,6 +221,52 @@ int main() {
 	CHECK_STREQ(argon2_phc_encode(out, std::string(16, '\x02'),
 		std::string(32, '\x03')).c_str(),
 		"$argon2id$v=19$m=65536,t=3,p=4$AgICAgICAgICAgICAgICAg$AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM");
+
+	// decoded length boundaries and canonical base64
+	const std::string salt8 = "AAECAwQFBgc";
+	const std::string salt64 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw";
+	const std::string hash16 = "AAECAwQFBgcICQoLDA0ODw";
+	const std::string hash64 = salt64;
+
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt8, req), (int)ARGON2_OK);
+	CHECK_EQ(req.salt_len, (size_t)8);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt64, req), (int)ARGON2_OK);
+	CHECK_EQ(req.salt_len, (size_t)64);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash16, req),
+		(int)ARGON2_OK);
+	CHECK_EQ(req.hash_len, (size_t)16);
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash64, req),
+		(int)ARGON2_OK);
+	CHECK_EQ(req.hash_len, (size_t)64);
+	// 65 bytes of hash: 87 base64 chars
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + salt64 + "AA",
+		req), (int)ARGON2_BAD_PARAMS);
+
+	// non-canonical base64: same decoded salt, but the unused low bits of the
+	// last character are set, so re-encoding would produce a different string
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0ODx", req),
+		(int)ARGON2_BAD_FORMAT);
+
+	// a full PHC must not end with '$'
+	CHECK_EQ((int)parse_argon2_template(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$", req),
+		(int)ARGON2_BAD_FORMAT);
+
+	// strict UTF-8 for passwords
+	CHECK(valid_utf8("password"));
+	CHECK(valid_utf8(std::string("\xd0\xbf\xd0\xb0\xd1\x80\xd0\xbe\xd0\xbb\xd1\x8c")));
+	CHECK(valid_utf8(std::string("\xf0\x9f\x98\x80")));
+	CHECK(!valid_utf8(std::string("\xc0\xaf")));           // overlong '/'
+	CHECK(!valid_utf8(std::string("\x80")));                 // stray continuation
+	CHECK(!valid_utf8(std::string("\xe2\x82")));            // truncated
+	CHECK(!valid_utf8(std::string("\xed\xa0\x80")));       // surrogate
+	CHECK(!valid_utf8(std::string("\xf4\x90\x80\x80")));  // above U+10FFFF
 
 	TEST_DONE("apus/crypto policy");
 }

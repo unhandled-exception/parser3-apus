@@ -842,7 +842,7 @@ apus/crypto
         t 1..10, p 1..8, соль 8..64, хеш 16..64 (декодированные длины)
         собрано с ARGON2_NO_THREADS: p учитывается, но считается последовательно
         другие алгоритмы или v != 19 -> apus/crypto: only argon2id is supported / version must be 19
-        неверные параметры -> apus/crypto: argon2id parameters are out of the allowed range
+        неверные параметры -> apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64
     P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
         header — magic..taglen; GCM использует его как AAD, CBC HMAC покрывает header|ciphertext

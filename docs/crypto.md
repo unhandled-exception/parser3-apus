@@ -125,7 +125,7 @@ AES — симметричный блочный шифр: он шифрует д
 | неверный PHC-шаблон | `apus/crypto: argon2id template must be a $argon2id$ PHC string` |
 | не argon2id | `apus/crypto: only argon2id is supported` |
 | `v != 19` | `apus/crypto: argon2id version must be 19` |
-| параметры вне лимитов | `apus/crypto: argon2id parameters are out of the allowed range` |
+| параметры вне лимитов | `apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64` |
 | пустой пароль | `apus/crypto: password must not be empty` |
 
 ### `argon2id-crypt`: пароли Argon2id
