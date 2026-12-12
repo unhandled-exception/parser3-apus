@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2626
+Content-Length: 2627
 
 Known CBC envelopes (independent fixtures)
 CBC-128: hello P3C
@@ -53,7 +53,7 @@ Source: aes-decrypt,
 Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
 Base64: Exception type: base64.format,
 Source: aes-decrypt,
-Comment: Invalid base64 char on position 3 is detected in apus/crypto envelope
+Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
 Bits: Exception type: parser.runtime,
 Source: aes-encrypt,
 Comment: apus/crypto: invalid P3C key size 512; expected 128, 192 or 256
