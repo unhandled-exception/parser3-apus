@@ -63,6 +63,15 @@ static void rfc9106_vector() {
 	CHECK(memcmp(out, expected, sizeof(expected)) == 0);
 }
 
+/// Decode the hash field of a PHC string; the request keeps only its length.
+static std::string phc_hash_field(const std::string &phc) {
+	size_t pos = phc.rfind('$');
+	std::string field = phc.substr(pos + 1);
+	std::string hash;
+	CHECK(apus_crypto_policy::phc_base64_decode(field, hash));
+	return hash;
+}
+
 static std::string hash_with(const std::string &password,
 		const Argon2_request &request, const std::string &salt) {
 	std::string hash((size_t)request.hash_len, '\0');
@@ -99,7 +108,6 @@ static void parse_then_recompute() {
 	CHECK_EQ((int)apus_crypto_policy::parse_argon2_template(template_phc, request),
 		(int)apus_crypto_policy::ARGON2_OK);
 	CHECK(request.has_salt);
-	CHECK(request.hash.empty());
 	CHECK_EQ(request.salt_len, (size_t)16);
 	CHECK_EQ(request.hash_len, (size_t)32);
 
@@ -112,7 +120,7 @@ static void parse_then_recompute() {
 	Argon2_request check;
 	CHECK_EQ((int)apus_crypto_policy::parse_argon2_template(phc, check),
 		(int)apus_crypto_policy::ARGON2_OK);
-	CHECK_EQ(check.hash.size(), (size_t)32);
+	CHECK_EQ(check.hash_len, (size_t)32);
 	CHECK_EQ(check.m, request.m);
 	CHECK_EQ(check.t, request.t);
 	CHECK_EQ(check.p, request.p);
@@ -120,11 +128,11 @@ static void parse_then_recompute() {
 	CHECK_EQ(check.hash_len, (size_t)32);
 
 	std::string again = hash_with("correct horse", check, check.salt);
-	CHECK(again == check.hash);
+	CHECK(again == phc_hash_field(phc));
 	CHECK(apus_crypto_policy::argon2_phc_encode(check, check.salt, again) == phc);
 
 	std::string wrong = hash_with("wrong horse", check, check.salt);
-	CHECK(wrong != check.hash);
+	CHECK(wrong != phc_hash_field(phc));
 }
 
 static void empty_password_is_allowed_by_the_core() {

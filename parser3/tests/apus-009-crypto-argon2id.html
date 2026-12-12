@@ -49,3 +49,12 @@ Short salt: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=
 Bad base64: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBgcICQoLDA0OD!]}
 Non-UTF-8 password: ^try-catch{^apus/crypto:argon2id-crypt[x^#E9y]}
 Param order: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24t=1,m=16384,p=1^#24]}
+
+Charset windows-1251
+^from-1251[]
+$ru[^#CF#F0#E8#E2#E5#F2]
+$cp[^apus/crypto:argon2id-crypt[$ru;${small}$salt]]
+$cp2[^apus/crypto:argon2id-crypt[$ru;$cp]]
+CP1251 password: ^if(^cp.match[argon2id\x24]){ok}{bad}
+CP1251 round-trip: ^if($cp2 eq $cp){ok}{bad}
+CP1251 unmappable: ^try-catch{^apus/crypto:argon2id-crypt[^#98]}

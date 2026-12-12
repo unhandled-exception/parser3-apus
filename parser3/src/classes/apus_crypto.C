@@ -394,16 +394,21 @@ static std::string password_utf8_strict(const String &value, Request& r) {
 	Charset& source = r.charsets.source();
 	std::string utf8 = transcode_bytes(raw, source, pa_UTF8_charset);
 	if(source.isUTF8()) {
-		if(!apus_crypto_policy::valid_utf8(utf8))
+		if(!apus_crypto_policy::valid_utf8(utf8)) {
+			wipe(utf8);
 			throw Exception(PARSER_RUNTIME, 0,
 				"apus/crypto: password is not valid UTF-8");
+		}
 		return utf8;
 	}
 	std::string back = transcode_bytes(utf8, pa_UTF8_charset, source);
-	if(back != raw)
+	ScopedWipe back_guard(back);
+	if(back != raw) {
+		wipe(utf8);
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus/crypto: password cannot be converted from the source "
 			"charset to UTF-8");
+	}
 	return utf8;
 }
 
@@ -435,7 +440,8 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 			argon2_status_fail(status);
 	}
 
-	std::string salt = request.salt;
+	std::string salt;
+	salt.swap(request.salt);
 	if(!request.has_salt) {
 		// A template without a salt always means a fresh ARGON2_SALT_LEN salt.
 		unsigned char generated_salt[apus_crypto_policy::ARGON2_SALT_LEN];

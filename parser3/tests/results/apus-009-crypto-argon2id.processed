@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2875
+Content-Length: 3097
 
 Default template (absent)
 Shape: ok
@@ -63,3 +63,9 @@ Comment: apus/crypto: password is not valid UTF-8
 Param order: Exception type: parser.runtime,
 Source: argon2id-crypt,
 Comment: apus/crypto: argon2id template must be a $argon2id$ PHC string
+Charset windows-1251
+CP1251 password: ok
+CP1251 round-trip: ok
+CP1251 unmappable: Exception type: parser.runtime,
+Source: argon2id-crypt,
+Comment: apus/crypto: password cannot be converted from the source charset to UTF-8

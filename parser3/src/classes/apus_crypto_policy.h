@@ -169,7 +169,6 @@ struct Argon2_request {
 	size_t hash_len;
 	bool has_salt;   ///< false: generate ARGON2_SALT_LEN random bytes
 	std::string salt;
-	std::string hash; ///< non-empty only for a full PHC
 
 	Argon2_request():
 		m(ARGON2_DEFAULT_M), t(ARGON2_DEFAULT_T), p(ARGON2_DEFAULT_P),
@@ -313,6 +312,10 @@ inline std::string trim_edges(const std::string &text) {
 inline bool parse_uint(const std::string &text, unsigned &value) {
 	if(text.empty() || text.size() > 10)
 		return false;
+	// Canonical decimal only: leading zeros would re-encode differently and
+	// break "a full PHC returns the same string".
+	if(text.size() > 1 && text[0] == '0')
+		return false;
 	uint64_t result = 0;
 	for(size_t i = 0; i < text.size(); i++) {
 		if(text[i] < '0' || text[i] > '9')
@@ -407,9 +410,10 @@ inline Argon2_status parse_argon2_template(const std::string &raw,
 		request.salt_len = request.salt.size();
 	}
 	if(has_hash) {
-		if(!phc_base64_decode(parts[4], request.hash))
+		std::string stored;
+		if(!phc_base64_decode(parts[4], stored))
 			return ARGON2_BAD_FORMAT;
-		request.hash_len = request.hash.size();
+		request.hash_len = stored.size();
 	}
 
 	unsigned max_m = has_hash ? ARGON2_MAX_VALIDATE_M : ARGON2_MAX_M;
@@ -449,7 +453,8 @@ inline const char *argon2_status_message(Argon2_status status) {
 	case ARGON2_BAD_ALGORITHM:
 		return "apus/crypto: only argon2id is supported";
 	case ARGON2_BAD_VERSION:
-		return "apus/crypto: argon2id version must be 19";
+		// The adapter formats this one with ARGON2_VERSION.
+		return "apus/crypto: argon2id version is not supported";
 	case ARGON2_BAD_PARAMS:
 		return "apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64";
 	case ARGON2_BAD_FORMAT:

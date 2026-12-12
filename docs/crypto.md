@@ -5,7 +5,8 @@
 завершаются ошибкой, как у `math`.
 
 Поддерживаются AES-GCM и AES-CBC с обязательной аутентификацией
-(encrypt-then-MAC), а также генерация текстовых секретов `aes-genkey`.
+(encrypt-then-MAC), генерация текстовых секретов `aes-genkey`/`genpassword`
+и хеширование паролей Argon2id (`argon2id-crypt`).
 
 ## Что такое AES и какие режимы поддерживаются
 
@@ -127,6 +128,8 @@ AES — симметричный блочный шифр: он шифрует д
 | `v != 19` | `apus/crypto: argon2id version must be 19` |
 | параметры вне лимитов | `apus/crypto: argon2id parameters are out of range: m 16384..262144 KiB on validation, 16384..2097152 KiB on generation; t 1..10; p 1..8; salt 8..64; hash 16..64` |
 | пустой пароль | `apus/crypto: password must not be empty` |
+| пароль не UTF-8 при UTF-8 `source` | `apus/crypto: password is not valid UTF-8` |
+| символ пароля не переводится в UTF-8 | `apus/crypto: password cannot be converted from the source charset to UTF-8` |
 
 ### `argon2id-crypt`: пароли Argon2id
 
