@@ -140,6 +140,15 @@ AES — симметричный блочный шифр: он шифрует д
 - Возвращает clean-строку.
 
 ### `argon2id-crypt`
+
+```parser3
+^apus/crypto:argon2id-crypt[password]
+^apus/crypto:argon2id-crypt[password;$argon2id$]
+^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=...,t=...,p=...$]
+^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=...,t=...,p=...$<salt>]
+^apus/crypto:argon2id-crypt[password;<полный PHC>]
+```
+
 Хеширование и проверка паролей в стиле `math:crypt`; второй аргумент — PHC-строка,
 она же результат. Класс не сравнивает строки сам: вызывающий код сравнивает
 возвращённый PHC с сохранённым.
