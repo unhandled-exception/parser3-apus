@@ -24,14 +24,10 @@
 #endif
 #endif
 
-#if defined(_WIN32)
-#include <windows.h>
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
 #include <sys/sysctl.h>
-#include <time.h>
-#else
-#include <time.h>
 #endif
+#include <time.h>
 
 using namespace pa_apus_crypto;
 
@@ -143,6 +139,26 @@ static Options default_options() {
 	return options;
 }
 
+static bool take_value(int argc, char **argv, int &index,
+		const char *name, const char *&value) {
+	const char *arg = argv[index];
+	size_t len = strlen(name);
+	if(strncmp(arg, name, len) != 0)
+		return false;
+	if(arg[len] == '=') {
+		value = arg + len + 1;
+		return true;
+	}
+	if(arg[len] != '\0')
+		return false;
+	if(index + 1 >= argc) {
+		fprintf(stderr, "bench: %s requires a value\n", name);
+		exit(2);
+	}
+	value = argv[++index];
+	return true;
+}
+
 static void parse_args(int argc, char **argv, Options &options) {
 	for(int i = 1; i < argc; i++) {
 		const char *arg = argv[i];
@@ -150,47 +166,20 @@ static void parse_args(int argc, char **argv, Options &options) {
 		if(strcmp(arg, "--help") == 0 || strcmp(arg, "-h") == 0) {
 			usage(argv[0]);
 			exit(0);
-		}
-		if(strcmp(arg, "--sizes") == 0) {
-			if(++i >= argc)
-				die("--sizes requires a value");
-			value = argv[i];
+		} else if(take_value(argc, argv, i, "--sizes", value)) {
 			if(!parse_size_list(value, options.sizes))
 				die("invalid --sizes value");
-		} else if(strncmp(arg, "--sizes=", 8) == 0) {
-			if(!parse_size_list(arg + 8, options.sizes))
-				die("invalid --sizes value");
-		} else if(strcmp(arg, "--iterations") == 0) {
-			if(++i >= argc)
-				die("--iterations requires a value");
-			value = argv[i];
+		} else if(take_value(argc, argv, i, "--iterations", value)) {
 			if(strcmp(value, "auto") == 0) {
 				options.iterations = 0;
 			} else if(!parse_unsigned(value, options.iterations, false)) {
 				die("--iterations must be a positive integer or auto");
 			}
-		} else if(strncmp(arg, "--iterations=", 13) == 0) {
-			value = arg + 13;
-			if(strcmp(value, "auto") == 0) {
-				options.iterations = 0;
-			} else if(!parse_unsigned(value, options.iterations, false)) {
-				die("--iterations must be a positive integer or auto");
-			}
-		} else if(strcmp(arg, "--repeats") == 0) {
-			if(++i >= argc)
-				die("--repeats requires a value");
-			if(!parse_unsigned(argv[i], options.repeats, false))
+		} else if(take_value(argc, argv, i, "--repeats", value)) {
+			if(!parse_unsigned(value, options.repeats, false))
 				die("--repeats must be a positive integer");
-		} else if(strncmp(arg, "--repeats=", 10) == 0) {
-			if(!parse_unsigned(arg + 10, options.repeats, false))
-				die("--repeats must be a positive integer");
-		} else if(strcmp(arg, "--warmup") == 0) {
-			if(++i >= argc)
-				die("--warmup requires a value");
-			if(!parse_unsigned(argv[i], options.warmup, true))
-				die("--warmup must be a non-negative integer");
-		} else if(strncmp(arg, "--warmup=", 9) == 0) {
-			if(!parse_unsigned(arg + 9, options.warmup, true))
+		} else if(take_value(argc, argv, i, "--warmup", value)) {
+			if(!parse_unsigned(value, options.warmup, true))
 				die("--warmup must be a non-negative integer");
 		} else {
 			fprintf(stderr, "bench: unknown option: %s\n", arg);
@@ -201,17 +190,7 @@ static void parse_args(int argc, char **argv, Options &options) {
 }
 
 static double now_seconds() {
-#if defined(_WIN32)
-	LARGE_INTEGER frequency, counter;
-	if(!QueryPerformanceFrequency(&frequency) || !QueryPerformanceCounter(&counter))
-		return 0.0;
-	return (double)counter.QuadPart / (double)frequency.QuadPart;
-#else
-	struct timespec ts;
-	if(clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
-		return 0.0;
-	return (double)ts.tv_sec + (double)ts.tv_nsec / 1000000000.0;
-#endif
+	return (double)clock() / (double)CLOCKS_PER_SEC;
 }
 
 static std::string arch_name() {
@@ -267,16 +246,11 @@ static std::string cpu_name() {
 	return arch_name();
 }
 
-#define APUS_BENCH_STRINGIFY_IMPL(value) #value
-#define APUS_BENCH_STRINGIFY(value) APUS_BENCH_STRINGIFY_IMPL(value)
-
 static const char *compiler_name() {
 #if defined(__clang__)
 	return "clang " __clang_version__;
 #elif defined(__GNUC__)
 	return "gcc " __VERSION__;
-#elif defined(_MSC_VER)
-	return "msvc " APUS_BENCH_STRINGIFY(_MSC_FULL_VER);
 #else
 	return "unknown";
 #endif

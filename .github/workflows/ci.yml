@@ -36,7 +36,13 @@ jobs:
         run: PLATFORM=linux/amd64 LINT_APUS=1 ./docker/build.sh
       - name: Crypto benchmark (informational)
         continue-on-error: true
-        run: ./tools/bench-crypto.sh --repeats 2 --warmup 1
+        run: |
+          docker run --rm --platform linux/amd64 -v "$PWD:/src:ro" parser3-apus-build sh -eu -c '
+            mkdir -p /tmp/work
+            cp -a /src/unit /src/tools /src/parser3 /tmp/work/
+            cd /tmp/work
+            ./tools/bench-crypto.sh --repeats 2 --warmup 1
+          '
 
   # Fast feedback for the standalone unit tier: no Parser build, no Docker.
   unit-linux:

@@ -39,16 +39,24 @@ for arg in "$@"; do
 done
 
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/apus-bench.XXXXXX") || exit 1
-trap 'rm -rf "$TMP_ROOT"' 0 1 2 3 15
+cleanup() {
+	rm -rf "$TMP_ROOT" unit/build-bench-cifra unit/build-bench-openssl
+}
+trap cleanup 0 1 2 3 15
 
 openssl_available() {
 	probe_cflags=
 	probe_ldflags=-lcrypto
 	if [ -n "${OPENSSL_DIR:-}" ]; then
 		probe_cflags="-I$OPENSSL_DIR/include"
-		probe_ldflags="-L${OPENSSL_LIBDIR:-$OPENSSL_DIR/lib} -lcrypto"
 	elif command -v pkg-config >/dev/null 2>&1; then
 		probe_cflags=$(pkg-config --cflags openssl 2>/dev/null || true)
+	fi
+	if [ -n "${OPENSSL_LIBDIR:-}" ]; then
+		probe_ldflags="-L$OPENSSL_LIBDIR -lcrypto"
+	elif [ -n "${OPENSSL_DIR:-}" ]; then
+		probe_ldflags="-L$OPENSSL_DIR/lib -lcrypto"
+	elif command -v pkg-config >/dev/null 2>&1; then
 		probe_ldflags="$(pkg-config --libs-only-L openssl 2>/dev/null || true) -lcrypto"
 	fi
 	cat > "$TMP_ROOT/openssl_probe.c" <<'EOF'
@@ -78,16 +86,15 @@ run_backend() {
 	build_log="$TMP_ROOT/build-$backend.log"
 	output_file="$TMP_ROOT/$backend.out"
 	error_file="$TMP_ROOT/$backend.err"
+	make_openssl=
 	if [ "$backend" = openssl ]; then
-		if ! make -C unit bench-build OPENSSL=1 BUILD="$build_dir" >"$build_log" 2>&1; then
-			cat "$build_log" >&2
-			return 1
-		fi
-	else
-		if ! make -C unit bench-build BUILD="$build_dir" >"$build_log" 2>&1; then
-			cat "$build_log" >&2
-			return 1
-		fi
+		make_openssl=OPENSSL=1
+	fi
+	# Intentional word splitting: make_openssl is empty or the literal OPENSSL=1.
+	# shellcheck disable=SC2086
+	if ! make -C unit bench-build $make_openssl BUILD="$build_dir" >"$build_log" 2>&1; then
+		cat "$build_log" >&2
+		return 1
 	fi
 	bench_bin="$ROOT/unit/$build_dir/bin/bench_apus_crypto"
 	[ -x "$bench_bin" ] || bench_bin="$bench_bin.exe"
@@ -104,7 +111,10 @@ meta() {
 }
 
 row_filter() {
-	awk -F, '$1 == "gcm-seal" || $1 == "gcm-open" || $1 == "cbc-seal" || $1 == "cbc-open" || $1 == "legacy-encrypt" || $1 == "legacy-decrypt" { print }' "$1"
+	awk -F, '
+		$1 == "operation" { rows = 1; next }
+		rows && NF == 6 { print }
+	' "$1"
 }
 
 openssl_ok=1
