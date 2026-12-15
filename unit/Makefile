@@ -86,7 +86,7 @@ TESTS := $(CXX_TESTS) $(C_TESTS)
 # Test binaries live under $(BUILD)/bin so the source tree stays clean and each
 # variant (build, build-sanitize, build-coverage) keeps its own binaries.
 BIN_DIR := $(BUILD)/bin
-BIN_TESTS := $(addprefix $(BIN_DIR)/,$(TESTS))
+BIN_TESTS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(TESTS)))
 CORE_BINARIES := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(CORE_TESTS)))
 
 ifeq ($(OPENSSL),1)
@@ -105,7 +105,7 @@ all: $(BIN_TESTS)
 test: $(BIN_TESTS) $(OPENSSL_CHECK)
 	@failed=0; for test in $(TESTS); do \
 		echo "... $$test"; \
-		status=0; $(BIN_DIR)/$$test || status=$$?; \
+		status=0; $(BIN_DIR)/$$test$(EXEEXT) || status=$$?; \
 		if [ $$status -eq 77 ]; then \
 			echo "SKIP: $$test"; \
 		elif [ $$status -ne 0 ]; then \
@@ -138,10 +138,10 @@ $(BUILD):
 $(BIN_DIR):
 	mkdir -p $@
 
-$(addprefix $(BIN_DIR)/,$(CORE_TESTS)): $(BIN_DIR)/%: $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
+$(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(CORE_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(CORE_LIBS)
 
-check-no-cifra: $(addprefix $(BIN_DIR)/,$(CORE_TESTS))
+check-no-cifra: $(CORE_BINARIES)
 	@if ! command -v nm >/dev/null 2>&1; then \
 		echo "check-no-cifra: nm is required for OPENSSL=1" >&2; \
 		exit 1; \
@@ -159,18 +159,18 @@ check-no-cifra: $(addprefix $(BIN_DIR)/,$(CORE_TESTS))
 	@rm -f $(BUILD)/nm.txt
 	@echo "check-no-cifra: no cifra symbols in OpenSSL unit binaries"
 
-$(addprefix $(BIN_DIR)/,$(SIMPLE_CXX_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
+$(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(SIMPLE_CXX_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
-$(addprefix $(BIN_DIR)/,$(ARGON2_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o $(ARGON2_OBJ) | $(BIN_DIR)
+$(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(ARGON2_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(BUILD)/%.o $(ARGON2_OBJ) | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
-$(addprefix $(BIN_DIR)/,$(C_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
+$(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(C_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(BUILD)/%.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-$(BIN_DIR)/test_sha2: $(BUILD)/pa_sha2.o
-$(BIN_DIR)/test_sha2_unrolled: $(BUILD)/pa_sha2_uni.o
-$(BIN_DIR)/test_timer: $(BUILD)/pa_os.o
+$(BIN_DIR)/test_sha2$(EXEEXT): $(BUILD)/pa_sha2.o
+$(BIN_DIR)/test_sha2_unrolled$(EXEEXT): $(BUILD)/pa_sha2_uni.o
+$(BIN_DIR)/test_timer$(EXEEXT): $(BUILD)/pa_os.o
 
 $(BUILD)/pa_sha2.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
 	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
