@@ -459,6 +459,74 @@ AC_ARG_WITH(redis,[  --with-redis=DIR        DIR is the directory where
 AC_SUBST(REDIS_INCLUDES)
 AC_SUBST(REDIS_LIBS)
 
+
+dnl Optional system OpenSSL crypto backend (mutually exclusive with cifra)
+OPENSSL_INCLUDES=""
+OPENSSL_LIBS=""
+CRYPTO_BACKEND_SUBDIR="cifra"
+CRYPTO_BACKEND_SOURCE="pa_apus_crypto_cifra.C"
+CRYPTO_BACKEND_OBJECT="pa_apus_crypto_cifra.lo"
+CRYPTO_BACKEND_CPPFLAGS="-I../cifra"
+CRYPTO_BACKEND_CIFRA_LA="../../lib/cifra/libcifra.la"
+
+AC_ARG_WITH(system-openssl,[  --with-system-openssl  use system OpenSSL >= 3.0 as crypto backend],[
+    if test "$withval" = "no"; then
+        :
+    else
+        if test "$withval" != "yes"; then
+            AC_MSG_ERROR([--with-system-openssl does not take a value])
+        fi
+        if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists openssl; then
+            OPENSSL_INCLUDES=`pkg-config --cflags openssl`
+            OPENSSL_LIBS="`pkg-config --libs-only-L openssl` -lcrypto"
+        else
+            OPENSSL_INCLUDES=""
+            OPENSSL_LIBS="-lcrypto"
+        fi
+        AC_MSG_CHECKING([for OpenSSL >= 3.0])
+        SAVE_LIBS=$LIBS
+        SAVE_CPPFLAGS=$CPPFLAGS
+        LIBS="$OPENSSL_LIBS $LIBS"
+        CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
+        PA_TRY_LINK([
+#include <openssl/evp.h>
+#include <openssl/kdf.h>
+#include <openssl/opensslv.h>
+#if OPENSSL_VERSION_NUMBER < 0x30000000L
+#error OpenSSL 3.0 or newer is required
+#endif
+        ],[
+EVP_CIPHER *c = EVP_CIPHER_fetch(0, "AES-256-GCM", 0);
+EVP_KDF *k = EVP_KDF_fetch(0, "HKDF", 0);
+EVP_MAC *m = EVP_MAC_fetch(0, "HMAC", 0);
+(void)c;
+(void)k;
+(void)m;
+        ], [
+            AC_MSG_RESULT(yes)
+            CRYPTO_BACKEND_SUBDIR=""
+            CRYPTO_BACKEND_SOURCE="pa_apus_crypto_openssl.C"
+            CRYPTO_BACKEND_OBJECT="pa_apus_crypto_openssl.lo"
+            CRYPTO_BACKEND_CPPFLAGS="$OPENSSL_INCLUDES"
+            CRYPTO_BACKEND_CIFRA_LA=""
+            AC_DEFINE(WITH_OPENSSL,,use system OpenSSL crypto backend)
+        ], [
+            AC_MSG_RESULT(no)
+            AC_MSG_ERROR([--with-system-openssl requires OpenSSL >= 3.0 headers and libcrypto (install libssl-dev or remove the flag)])
+        ])
+        LIBS=$SAVE_LIBS
+        CPPFLAGS=$SAVE_CPPFLAGS
+    fi
+])
+
+AC_SUBST(OPENSSL_INCLUDES)
+AC_SUBST(OPENSSL_LIBS)
+AC_SUBST(CRYPTO_BACKEND_SUBDIR)
+AC_SUBST(CRYPTO_BACKEND_SOURCE)
+AC_SUBST(CRYPTO_BACKEND_OBJECT)
+AC_SUBST(CRYPTO_BACKEND_CPPFLAGS)
+AC_SUBST(CRYPTO_BACKEND_CIFRA_LA)
+
 dnl Sendmail argument
 AC_ARG_WITH(sendmail,[  \"--with-sendmail=COMMAND\" forces this command to send mail.
                           example: \"--with-sendmail=/usr/sbin/sendmail -t\"

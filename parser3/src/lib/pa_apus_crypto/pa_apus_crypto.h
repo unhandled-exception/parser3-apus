@@ -104,7 +104,8 @@ public:
 		EMPTY_SECRET,
 		BAD_INPUT,
 		BAD_KEY_LEN,
-		BAD_PADDING
+		BAD_PADDING,
+		BACKEND_FAILED
 	};
 
 	Error(Code acode = OK, const char *amessage = 0)

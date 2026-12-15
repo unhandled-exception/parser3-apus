@@ -1,10 +1,12 @@
 #include "pa_apus_crypto.h"
+#ifndef WITH_OPENSSL
 extern "C" {
 #include "aes.h"
 #include "modes.h"
 #include "sha2.h"
 #include "hmac.h"
 }
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -193,6 +195,7 @@ static void test_header_and_charset() {
 		Error::BAD_CHARSET, "open rejects binary with charset");
 }
 
+#ifndef WITH_OPENSSL
 static void test_nist_gcm() {
 	const unsigned char key[32] = {0};
 	const unsigned char nonce[12] = {0};
@@ -340,6 +343,7 @@ static std::string cbc_body_with_bad_padding(const std::string &base,
 	cf_aes_finish(&aes);
 	return std::string((const char *)cipher, sizeof(cipher));
 }
+#endif
 
 static int base64url_value(char c) {
 	if(c >= 'A' && c <= 'Z') return c - 'A';
@@ -434,6 +438,7 @@ static void test_cbc_etm() {
 	expect_error(changed, secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "CBC tag tamper");
 
+#ifndef WITH_OPENSSL
 	std::string bad_body = cbc_body_with_bad_padding(token, secret,
 		sizeof(secret) - 1);
 	std::string forged = cbc_rebuild_tag(token, bad_body, secret,
@@ -445,6 +450,7 @@ static void test_cbc_etm() {
 		sizeof(secret) - 1);
 	expect_error(forged, secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "CBC body not block aligned");
+#endif
 
 	Input text = input(ALGO_CBC, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_TEXT);
 	std::string text_token = seal(text, (const unsigned char *)"hello", 5,
@@ -971,8 +977,10 @@ int main() {
 	test_roundtrip();
 	test_empty_and_padding();
 	test_header_and_charset();
+#ifndef WITH_OPENSSL
 	test_nist_gcm();
 	test_nist_cbc();
+#endif
 	test_base64url();
 	test_cbc_etm();
 	test_known_envelopes();

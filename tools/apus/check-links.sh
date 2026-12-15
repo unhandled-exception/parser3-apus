@@ -7,7 +7,8 @@
 # Usage: check-links.sh <binary> <pattern> [pattern ...]
 # Patterns are basic regular expressions matched case-insensitively against
 # `otool -L` / `ldd` output; escape dots (`libgc\.`) so that similar system
-# libraries (libgcc_s) do not match.
+# libraries (libgcc_s) do not match. Prefix a pattern with `+` to require a
+# dynamic link (for example `+libcrypto`) instead of forbidding one.
 set -eu
 
 bin=${1:?path to parser3 binary}
@@ -28,10 +29,21 @@ fi
 
 bad=0
 for pattern in "$@"; do
-	if printf '%s\n' "$links" | grep -qi -- "$pattern"; then
-		printf 'check-links: %s links %s dynamically\n' "$bin" "$pattern" >&2
-		bad=1
-	fi
+	case "$pattern" in
+		+*)
+			required=${pattern#+}
+			if ! printf '%s\n' "$links" | grep -qi -- "$required"; then
+				printf 'check-links: %s does not link %s dynamically\n' "$bin" "$required" >&2
+				bad=1
+			fi
+			;;
+		*)
+			if printf '%s\n' "$links" | grep -qi -- "$pattern"; then
+				printf 'check-links: %s links %s dynamically\n' "$bin" "$pattern" >&2
+				bad=1
+			fi
+			;;
+	esac
 done
-[ "$bad" = 0 ] || { echo "check-links: FAILED (bundled libraries must be static)" >&2; exit 1; }
-echo "--- links: bundled libraries are static ---"
+[ "$bad" = 0 ] || { echo "check-links: FAILED (link contract violated)" >&2; exit 1; }
+echo "--- links: checked ---"

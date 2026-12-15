@@ -11,22 +11,32 @@ MD5_DIR := $(PARSER)/src/lib/md5
 POLICY_DIR := $(PARSER)/src/classes
 ARGON2_DIR := $(PARSER)/src/lib/argon2
 
+# OPENSSL=1 selects the system OpenSSL >= 3.0 crypto backend and excludes cifra.
 # -Werror applies to our C++ sources only; vendored cifra keeps its own C flags.
+ifeq ($(OPENSSL),1)
+OPENSSL_CFLAGS := $(shell pkg-config --cflags openssl 2>/dev/null)
+OPENSSL_LIBS := $(shell pkg-config --libs-only-L openssl 2>/dev/null) -lcrypto
+CFLAGS := -std=gnu99 -O2 -Wall -Wextra
+CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
+CIFRA_OBJ :=
+CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_openssl.o
+CORE_LIBS := $(OPENSSL_LIBS)
+else
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra -I$(CIFRA_DIR)
 CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -I$(CIFRA_DIR) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
+CIFRA_OBJ := $(patsubst $(CIFRA_DIR)/%.c,$(BUILD)/cifra_%.o,$(wildcard $(CIFRA_DIR)/*.c))
+CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_cifra.o
+CORE_LIBS :=
+endif
 SHA2_CFLAGS := $(CFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include -I$(MD5_DIR)
 CONFIG_CXXFLAGS := $(CXXFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include
 # Upstream pa_os.C is not ours to keep -Werror-clean.
 PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-initializers
 
-CIFRA_SRC := $(wildcard $(CIFRA_DIR)/*.c)
-CIFRA_OBJ := $(patsubst $(CIFRA_DIR)/%.c,$(BUILD)/cifra_%.o,$(CIFRA_SRC))
-
 # Argon2 reference implementation, portable path only, without pthreads.
 ARGON2_CFLAGS := $(CFLAGS) -DARGON2_NO_THREADS -I$(ARGON2_DIR)
 ARGON2_SRC := $(wildcard $(ARGON2_DIR)/*.c)
 ARGON2_OBJ := $(patsubst $(ARGON2_DIR)/%.c,$(BUILD)/argon2_%.o,$(ARGON2_SRC))
-CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_cifra.o
 
 # Add new binaries here. CORE_TESTS link cifra + pa_apus_crypto; simple C++
 # tests link only their own object; C tests (T39) go to C_TESTS.
@@ -93,7 +103,7 @@ $(BIN_DIR):
 	mkdir -p $@
 
 $(addprefix $(BIN_DIR)/,$(CORE_TESTS)): $(BIN_DIR)/%: $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $@ $^
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(CORE_LIBS)
 
 $(addprefix $(BIN_DIR)/,$(SIMPLE_CXX_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
@@ -146,6 +156,9 @@ $(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C $(CRYPTO_DIR)/pa_apus_
 
 $(BUILD)/pa_apus_crypto_cifra.o: $(CRYPTO_DIR)/pa_apus_crypto_cifra.C $(CRYPTO_DIR)/pa_apus_crypto_backend.h $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto_cifra.C
+
+$(BUILD)/pa_apus_crypto_openssl.o: $(CRYPTO_DIR)/pa_apus_crypto_openssl.C $(CRYPTO_DIR)/pa_apus_crypto_backend.h $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto_openssl.C
 
 $(BUILD)/%.o: %.C | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<

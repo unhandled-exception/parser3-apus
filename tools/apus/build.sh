@@ -30,6 +30,7 @@ build_pcre=pcre2
 build_mail=
 build_amqp=
 build_redis=
+build_openssl=
 build_strip=
 do_clean=
 do_rebuild=
@@ -59,11 +60,15 @@ buildall-compatible options:
   --with-system-amqp            link against the system rabbitmq-c
   --with-redis                  build bundled hiredis
   --with-system-redis           link against the system hiredis
+  --with-system-openssl         use system OpenSSL >= 3.0 as crypto backend
+                                (instead of bundled cifra)
   --strip                       strip the installed binary
   --help                        show this help
 
 Not supported (deliberate deviation from buildall):
   --with-apache                 the Apache module is not built
+  --with-openssl                vendored OpenSSL is not supported; use
+                                --with-system-openssl
   --direct-download             sources are vendored in lib_src/
 
 Apus options:
@@ -120,6 +125,13 @@ while [ $# -gt 0 ]; do
 		--with-system-amqp) build_amqp=system ;;
 		--with-redis) build_redis=bundled ;;
 		--with-system-redis) build_redis=system ;;
+		--with-system-openssl) build_openssl=system ;;
+		--with-openssl|--with-openssl=*)
+			die "--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl"
+			;;
+		--with-system-openssl=*)
+			die "--with-system-openssl does not take a value"
+			;;
 		--strip) build_strip=1 ;;
 		--clean) do_clean=1 ;;
 		--rebuild) do_clean=1; do_rebuild=1 ;;
@@ -211,6 +223,7 @@ canonical_flags() {
 		bundled) flags="$flags --with-redis" ;;
 		system) flags="$flags --with-system-redis" ;;
 	esac
+	[ "$build_openssl" = system ] && flags="$flags --with-system-openssl"
 	printf '%s' "${flags# }"
 }
 
@@ -511,6 +524,7 @@ build_parser() (
 		bundled) set -- "$@" --with-redis="$LIB/redis" ;;
 		system) set -- "$@" --with-redis ;;
 	esac
+	[ "$build_openssl" = system ] && set -- "$@" --with-system-openssl
 
 	# Pass-through options are split on whitespace, as buildall does.
 	set -f
@@ -568,6 +582,7 @@ build_parser() (
 	[ "$build_mail" = bundled ] && set -- "$@" 'libgmime-' 'libglib-2\.0\.'
 	[ "$build_amqp" = bundled ] && set -- "$@" 'librabbitmq\.'
 	[ "$build_redis" = bundled ] && set -- "$@" 'libhiredis\.'
+	[ "$build_openssl" = system ] && set -- "$@" '+libcrypto'
 	sh "$ROOT/tools/apus/check-links.sh" "$@"
 )
 

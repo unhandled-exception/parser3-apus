@@ -1,7 +1,7 @@
 PA_LIBS = ../../classes/libclasses.la ../../types/libtypes.la ../../main/libmain.la ../../lib/gd/libgd.la \
 	  ../../lib/cord/libcord.la ../../lib/md5/libmd5.la ../../lib/sdbm/libsdbm.la ../../lib/smtp/libsmtp.la \
 	  ../../lib/pcre/libpcre_internal.la ../../lib/json/libjson.la  ../../lib/memcached/libmemcached.la \
-	  ../../lib/punycode/libpunycode.la ../../lib/pa_apus_crypto/libpa_apus_crypto.la ../../lib/cifra/libcifra.la ../../lib/argon2/libargon2.la
+	  ../../lib/punycode/libpunycode.la ../../lib/pa_apus_crypto/libpa_apus_crypto.la @CRYPTO_BACKEND_CIFRA_LA@ ../../lib/argon2/libargon2.la
 
 AM_CPPFLAGS = $(APACHE_INC) -I./ -I../../classes -I../../types @XML_INCLUDES@
 
@@ -17,4 +17,4 @@ mod_parser3_la_DEPENDENCIES = Makefile $(PA_LIBS)
 mod_parser3_la_LDFLAGS = -module -avoid-version
 mod_parser3_la_CFLAGS = $(APACHE_CFLAGS)
 
-mod_parser3_la_LIBADD = $(PA_LIBS) @GC_LIBS@ @PCRE_LIBS@ @XML_LIBS@ @MIME_LIBS@ @AMQP_LIBS@ @REDIS_LIBS@ $(LIBLTDL)
+mod_parser3_la_LIBADD = $(PA_LIBS) @GC_LIBS@ @PCRE_LIBS@ @XML_LIBS@ @MIME_LIBS@ @AMQP_LIBS@ @REDIS_LIBS@ $(LIBLTDL) @OPENSSL_LIBS@
