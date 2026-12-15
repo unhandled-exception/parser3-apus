@@ -200,7 +200,7 @@ void gcm_encrypt(const unsigned char *key, size_t key_len,
 	int final_len = 0;
 	unsigned char *out = ciphertext ? ciphertext + written : &empty_sink;
 	if(!EVP_EncryptFinal_ex(ctx.get(), out, &final_len)
-			|| (size_t)(written + final_len) != plaintext_len)
+			|| (size_t)written + (size_t)final_len != plaintext_len)
 		backend_fail(CIPHER_FAILED);
 	if(!EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_GET_TAG, (int)tag_len, tag))
 		backend_fail(CIPHER_FAILED);
@@ -245,7 +245,7 @@ bool gcm_decrypt(const unsigned char *key, size_t key_len,
 		clear_errors();
 		return false;
 	}
-	if((size_t)(written + final_len) != ciphertext_len) {
+	if((size_t)written + (size_t)final_len != ciphertext_len) {
 		clear_errors();
 		return false;
 	}
@@ -274,7 +274,7 @@ void cbc_encrypt(const unsigned char *key, size_t key_len,
 	unsigned char empty_sink = 0;
 	unsigned char *out = ciphertext ? ciphertext + written : &empty_sink;
 	if(!EVP_EncryptFinal_ex(ctx.get(), out, &final_len)
-			|| (size_t)(written + final_len) != size)
+			|| (size_t)written + (size_t)final_len != size)
 		backend_fail(CIPHER_FAILED);
 }
 
@@ -300,7 +300,7 @@ void cbc_decrypt(const unsigned char *key, size_t key_len,
 	unsigned char empty_sink = 0;
 	unsigned char *out = plaintext ? plaintext + written : &empty_sink;
 	if(!EVP_DecryptFinal_ex(ctx.get(), out, &final_len)
-			|| (size_t)(written + final_len) != size)
+			|| (size_t)written + (size_t)final_len != size)
 		backend_fail(CIPHER_FAILED);
 }
 
