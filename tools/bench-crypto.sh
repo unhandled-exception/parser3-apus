@@ -42,7 +42,7 @@ TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/apus-bench.XXXXXX") || exit 1
 cleanup() {
 	rm -rf "$TMP_ROOT" unit/build-bench-cifra unit/build-bench-openssl
 }
-trap cleanup 0 1 2 3 15
+trap cleanup 0
 
 openssl_available() {
 	probe_cflags=
