@@ -63,7 +63,8 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 - Upstream `parser3/` не трогаем. `ref/` (Python/Go) вне гарантии памяти
   (managed/immutable bytes), но связан правилом T51 «данные не в ошибках».
 - Vendored `cifra` не патчим.
-- Для OpenSSL crypto backend (ADR 0014) действует та же best-effort модель:
+- Для **crypto backend** «системный OpenSSL» (ADR 0014) действует та же
+  best-effort модель:
   секреты, производные ключи и plaintext, которыми владеет Apus, остаются под
   `ScopedWipe`/`ScopedWipeBytes`; контексты OpenSSL (`EVP_CIPHER_CTX`,
   `EVP_KDF_CTX`, `EVP_MAC_CTX`, `EVP_MD_CTX`) освобождаются/сбрасываются на
@@ -85,11 +86,11 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 - Vendored cifra (только в `cifra`-сборке): `cf_sha256`, часть
   `cf_hmac_finish`, `cf_cbc` previous block; `cf_aes_finish`/`cf_hmac_finish`
   зачищают key schedule и HMAC state через `mem_clean`.
-- OpenSSL backend (только в OpenSSL-сборке): внутренние копии ключей и
-  состояния в контекстах OpenSSL и провайдеров, их кэши и временные буферы
-  Apus не контролирует и не гарантирует их затирание; освобождение/сброс
-  контекстов выполняется на всех путях, явные cleansing-средства OpenSSL
-  используются как best-effort.
+- **crypto backend** «системный OpenSSL» (только в OpenSSL-сборке):
+  внутренние копии ключей и состояния в контекстах OpenSSL и провайдеров, их
+  кэши и временные буферы Apus не контролирует и не гарантирует их затирание;
+  освобождение/сброс контекстов выполняется на всех путях, явные
+  cleansing-средства OpenSSL используются как best-effort.
 - Core dumps, swap, `abort()`/`std::terminate` (деструкторы не выполняются).
 - Входной secret и возвращённые результаты.
 

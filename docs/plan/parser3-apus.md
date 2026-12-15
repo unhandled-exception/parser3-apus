@@ -190,7 +190,7 @@
 - `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
 - Fork-версия: `VERSION` + `CHANGELOG.md`, база — `parser3/configure.ac`, без `git describe`. Нативно `PARSER_VERSION_FORK=1` по умолчанию (`-apus-$(cat VERSION)`), в Docker/CI — `0` (upstream-версия); патч `configure`/`configure.ac` только в одноразовой копии.
-- OpenSSL crypto backend (ADR 0014) — opt-in `--with-system-openssl`: именованный **production profile** (`--strip --with-amqp --with-redis`) не меняется, боевая сборка добавляет флаг явно; для OpenSSL-профиля отдельный CI-прогон и отдельный size-baseline с тем же лимитом, `cifra`-baseline не ослабляется.
+- **crypto backend** «системный OpenSSL» (ADR 0014) — opt-in `--with-system-openssl`: именованный **production profile** (`--strip --with-amqp --with-redis`) не меняется, боевая сборка добавляет флаг явно; для OpenSSL-сборки отдельный CI-прогон и отдельный size-baseline с тем же лимитом, `cifra`-baseline не ослабляется.
 - Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline и проверяет совпадение `build:` с каноническими флагами `apus build --print-config`.
 - Локально и в CI используется один и тот же профиль и один и тот же скрипт.
 
@@ -295,7 +295,7 @@
 | T60 | `feature/<iid>-release-0.2.0` | релиз `0.2.0`: `VERSION`, CHANGELOG, README (статус, «Релизы», авторы), docker/README, план, тег `v0.2.0` без артефактов |
 | T62 | `feature/<iid>-adr-crypto-backend` | ADR 0014 «Системный OpenSSL как опциональный crypto backend»: два взаимоисключающих backend'а (`cifra` / системный OpenSSL), opt-in `--with-system-openssl`, полный отказ от `cifra` в OpenSSL-сборке, версия/токен `openssl`, size-baseline, Windows-контракт, критерий успеха; правки ADR 0006/0013/0009, термин **crypto backend** в глоссарии (#138) |
 | T63 | `feature/<iid>-crypto-backend-seam` | выделить шов crypto backend и `cifra`-реализацию в `pa_apus_crypto` без изменения поведения/API/ошибок/wipe; обновить сборки unit/MSVC/Mingw/lint (#139) |
-| T64 | `feature/<iid>-system-openssl` | OpenSSL crypto backend (AES-GCM/CBC/legacy, HKDF, HMAC, SHA-256 через EVP/fetch, ≥3.0), `--with-system-openssl` в `configure` и `apus build`, `WITH_OPENSSL`, исключение `cifra` из OpenSSL-сборки, токен `openssl` в версии, backend-agnostic unit-тесты (#140) |
+| T64 | `feature/<iid>-system-openssl` | **crypto backend** «системный OpenSSL» (AES-GCM/CBC/legacy, HKDF, HMAC, SHA-256 через EVP/fetch, ≥3.0), `--with-system-openssl` в `configure` и `apus build`, `WITH_OPENSSL`, исключение `cifra` из OpenSSL-сборки, токен `openssl` в версии, backend-agnostic unit-тесты (#140) |
 | T65 | `feature/<iid>-system-openssl-ci` | Linux CI/Docker: `libssl-dev`, отдельный OpenSSL-прогон полной сборки/тестов, проверка версии и динамической `libcrypto`, отдельный size-baseline (+100 KiB), lint; `cifra`-прогон и baseline сохраняются (#141) |
 | T66 | `feature/<iid>-windows-openssl` | Windows opt-in OpenSSL для MSVC/MinGW: `OPENSSL=1`/`WITH_OPENSSL=1`, `OPENSSL_DIR` (headers + import lib), `libcrypto-<major>-x64.dll` рядом с `.exe`/в `PATH`, без `LoadLibrary`/fallback; CI MSYS2-пакет и vcpkg; `cifra` остаётся дефолтом (#142) |
 | T67 | `feature/<iid>-system-openssl-docs` | пользовательская документация: README, `docs/crypto.md`, `docker/README.md`, Windows-инструкция `OPENSSL_DIR`/DLL, CHANGELOG, синхронизация плана тикетов T62–T69 (#143) |
