@@ -224,7 +224,7 @@
 - Решение по уровням и `apus test` — ADR `0009-apus-test-tiers.md`.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`dtype`/`charsetlen`/`charset`/`ivlen`/`taglen`, binary+charset, гигантские длины, мусорный base64, лишние байты.
 - Контроль размера: дельта к baseline ≤100 KB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt` или `docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
-- Baseline upstream в Docker: 8 известных падений для `aarch64` (`docker/known-failures-aarch64.txt`) и 4 для нативного `x86_64` (`docker/known-failures-x86_64.txt`); CI падает только на новых. `docker/known-failures-emulated.txt` добавляет падения только локального amd64 под qemu/Rosetta (сеть Docker Desktop, crash `448`).
+- Baseline upstream в Docker: 9 известных падений для `aarch64` (`docker/known-failures-aarch64.txt`) и 5 для нативного `x86_64` (`docker/known-failures-x86_64.txt`); CI падает только на новых. `docker/known-failures-emulated.txt` добавляет падения только локального amd64 под qemu/Rosetta (сеть Docker Desktop, crash `448`).
 - `pa_sha2` strict aliasing (T12) исправлен в upstream-коммите `7db25fb8` (bug #1243): fork-фикс и golden `apus-005-sha256` удалены при синхронизации T54; SHA-2 покрыт upstream-тестом `141` и юнитами `test_sha2*`.
 
 ## Definition of Done
