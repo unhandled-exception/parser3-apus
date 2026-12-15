@@ -20,7 +20,8 @@
 - Публичные классы, добавленные форком, получают префикс `apus-`: `apus-crypto`, будущие `apus-jwt` и т.п. *(заменено: см. ADR 0007)*
 - Бинарник и install-dir остаются `parser3` / `parser3install`: Apus — дистрибутив Parser3, а не новый runtime.
 - Wire-формат `P3C`, HKDF info strings и существующие конверты не меняются.
-- Версия fork-сборки: `3.5.2b-apus-<VERSION>`.
+- Версия fork-сборки: `<base>-apus-<VERSION>`, где `<base>` — версия upstream
+  из `parser3/configure.ac`.
 - Golden-тесты форка: `apus-NNN-<класс>-<описание>.html`; upstream `???.html` не трогаем.
 - В документации: «Apus — форк Parser3»; upstream-термины не переименовываем.
 
