@@ -1,3 +1,10 @@
+2026-12-15  Oleg Volchkov
+
+	* src/classes/classes.C, src/main/pa_request.C,
+	  src/lib/pa_apus_crypto/pa_apus_crypto.C,
+	  src/lib/pa_apus_crypto/pa_apus_crypto.h: raw cbc-no-iv helpers
+	  restored for the temporary migration bridge
+
 2026-12-12  Oleg Volchkov
 
 	* src/classes/apus_crypto.C, src/classes/Makefile.am,
