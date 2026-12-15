@@ -30,8 +30,8 @@
     `bin/parser3`; остаётся основным уровнем для классов;
   - **reference** — Python/Go-реализации и interop.
 - С появлением crypto backend (ADR 0014) core unit-тесты делятся на
-  backend-agnostic и `cifra`-специфичные; OpenSSL-вариант собирается opt-in
-  (`OPENSSL=1`) и не содержит `cifra`-объектов и символов.
+  backend-agnostic и `cifra`-специфичные; OpenSSL-вариант собирается отдельно,
+  opt-in, и не содержит `cifra`-объектов и символов.
 - Весь тестовый код живёт **вне `parser3/`**; в upstream-патч он не входит.
 - `unit/test.h` — минимальный C++03-фреймворк (`CHECK`, `CHECK_EQ`,
   `CHECK_STREQ`, `EXPECT_THROW`, `TEST_DONE`, `TEST_SKIP`) без внешних

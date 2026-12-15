@@ -190,7 +190,7 @@
 - `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
 - Fork-версия: `VERSION` + `CHANGELOG.md`, база — `parser3/configure.ac`, без `git describe`. Нативно `PARSER_VERSION_FORK=1` по умолчанию (`-apus-$(cat VERSION)`), в Docker/CI — `0` (upstream-версия); патч `configure`/`configure.ac` только в одноразовой копии.
-- OpenSSL crypto backend (ADR 0014) — opt-in `--with-system-openssl`, не входит в production profile по умолчанию; для него отдельный CI-прогон и отдельный size-baseline с тем же лимитом, `cifra`-baseline не ослабляется.
+- OpenSSL crypto backend (ADR 0014) — opt-in `--with-system-openssl`: именованный **production profile** (`--strip --with-amqp --with-redis`) не меняется, боевая сборка добавляет флаг явно; для OpenSSL-профиля отдельный CI-прогон и отдельный size-baseline с тем же лимитом, `cifra`-baseline не ослабляется.
 - Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline и проверяет совпадение `build:` с каноническими флагами `apus build --print-config`.
 - Локально и в CI используется один и тот же профиль и один и тот же скрипт.
 

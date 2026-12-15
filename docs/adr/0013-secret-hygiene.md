@@ -67,7 +67,9 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
   секреты, производные ключи и plaintext, которыми владеет Apus, остаются под
   `ScopedWipe`/`ScopedWipeBytes`; контексты OpenSSL (`EVP_CIPHER_CTX`,
   `EVP_KDF_CTX`, `EVP_MAC_CTX`, `EVP_MD_CTX`) освобождаются/сбрасываются на
-  всех путях; сообщения ошибок не содержат OpenSSL error stack и данных.
+  всех путях; явное затирание внутренних копий средствами OpenSSL — где
+  доступно, но не гарантия Apus; сообщения ошибок не содержат OpenSSL error
+  stack и данных.
 
 ## Остаточные риски
 
@@ -85,8 +87,9 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
   зачищают key schedule и HMAC state через `mem_clean`.
 - OpenSSL backend (только в OpenSSL-сборке): внутренние копии ключей и
   состояния в контекстах OpenSSL и провайдеров, их кэши и временные буферы
-  затираются средствами самого OpenSSL при освобождении/сбросе контекстов;
-  Apus не контролирует внутренние аллокации OpenSSL вне наших guard'ов.
+  Apus не контролирует и не гарантирует их затирание; освобождение/сброс
+  контекстов выполняется на всех путях, явные cleansing-средства OpenSSL
+  используются как best-effort.
 - Core dumps, swap, `abort()`/`std::terminate` (деструкторы не выполняются).
 - Входной secret и возвращённые результаты.
 

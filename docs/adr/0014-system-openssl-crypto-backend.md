@@ -49,29 +49,23 @@ Windows-бинарников OpenSSL проект официально не пу
 - Версия: при `WITH_OPENSSL` в `pa_version.h`/`PARSER_VERSION_WITH_FEATURES`
   добавляется токен ` openssl` (по образцу `amqp`/`redis`); в `cifra`-сборке
   строка версии не меняется.
-- Production profile (`--strip --with-amqp --with-redis`) не меняется:
-  `--with-system-openssl` добавляется в боевую команду сборки и отдельный
-  CI-прогон; `cifra`-прогон остаётся. `docker/Dockerfile` для OpenSSL-прогона
-  ставит `libssl-dev`.
+- Определение **production profile** (`--strip --with-amqp --with-redis`) не
+  меняется. Боевая сборка явно добавляет к нему `--with-system-openssl`;
+  в CI для неё отдельный прогон, основной `cifra`-прогон остаётся.
 - Size-gate: для профиля `--with-system-openssl` вводится отдельный baseline с
   тем же лимитом +100 KiB; `cifra`-baseline не ослабляется.
-- Windows: официальных бинарников OpenSSL нет, есть исходники и сторонние
-  сборки. В этой серии Windows unit-сборки MSVC/MinGW получают opt-in режим
-  (`OPENSSL=1`/`WITH_OPENSSL=1`, `OPENSSL_DIR` с headers и import library);
-  `WITH_OPENSSL` включает токен `openssl`; в рантайме требуется
-  `libcrypto-<major>-x64.dll` рядом с `.exe`/в `PATH`, мажорная версия DLL
-  должна совпадать с headers. Только обычная динамическая линковка с import
-  library, без `LoadLibrary`/`GetProcAddress` и без fallback на `cifra`;
-  отсутствие DLL — ошибка загрузчика ОС. CI использует MSYS2-пакет для MinGW и
-  vcpkg для MSVC; сторонние installer'ы (например, Shining Light Productions)
-  в CI не используются. `cifra` остаётся дефолтом Windows до отдельного
-  решения об удалении. Полная Windows-сборка Parser3 (T28) переиспользует эту
-  конфигурацию.
+- Windows: opt-in OpenSSL-режим unit-сборок MSVC/MinGW использует
+  `OPENSSL_DIR` (headers + import library) и динамическую зависимость от
+  `libcrypto-<major>-x64.dll` рядом с `.exe`/в `PATH`; мажорная версия DLL
+  должна совпадать с headers. Только обычная линковка с import library, без
+  `LoadLibrary`/`GetProcAddress` и без fallback на `cifra`; отсутствие DLL —
+  ошибка загрузчика ОС. `cifra` остаётся дефолтом Windows до отдельного
+  решения об удалении.
 - Критерий успеха эксперимента: зелёные unit/KAT/golden в обоих режимах,
   байт-в-байт совпадение с эталоном; бенчмарк ядра `cifra` vs OpenSSL на
-  матрице GCM/CBC/legacy × 128/256 бит × граничные размеры (0/1/15/16/17/63 B)
-  и 64 B/1 KiB/16 KiB/1 MiB × seal/open, медианы `ns/op` и `MB/s`; паритет с
-  Go/Postgres на прод-нагрузке. Бенчмарк не является блокирующим CI-гейтом.
+  согласованной матрице нагрузок (GCM/CBC/legacy, ключи 128/256, граничные и
+  типовые размеры; детали — T68) и паритет с Go/Postgres на прод-нагрузке.
+  Бенчмарк не является блокирующим CI-гейтом.
 - Удаление `cifra` целиком — отдельное решение/ADR после успешной проверки
   OpenSSL в проде (T69), не часть текущего цикла. Тогда OpenSSL станет
   обязательным/единственным backend'ом, в том числе на Windows, и способ
@@ -104,16 +98,14 @@ Windows-бинарников OpenSSL проект официально не пу
 
 ## Последствия
 
-- Сборка с `--with-system-openssl` требует `libssl-dev`/headers при сборке и
-  совместимый `libcrypto` в рантайме; сборка без флага остаётся герметичной и
-  самодостаточной (`cifra`).
-- `README`/`docs/crypto.md`/`docker/README.md` описывают флаг, требования,
-  версию `openssl`, Windows `OPENSSL_DIR`/DLL и отсутствие fallback.
+- Сборка с `--with-system-openssl` требует системных headers/library при
+  сборке и совместимый `libcrypto` в рантайме; сборка без флага остаётся
+  герметичной и самодостаточной (`cifra`).
+- Документация (T67) описывает флаг, требования, версию `openssl`,
+  Windows-контракт (`OPENSSL_DIR`/DLL) и отсутствие fallback.
 - CI получает отдельный OpenSSL-прогон и baseline; основной `cifra`-прогон и
   его baseline сохраняются.
 - В OpenSSL-сборке версия содержит токен `openssl`; в `cifra`-сборке строка
   версии прежняя.
 - Появляется бенчмарк `cifra` vs OpenSSL; решение об удалении `cifra`
   принимается отдельно после прод-валидации.
-- ADR 0006 дополнен opt-in исключением для системного OpenSSL; ADR 0013 —
-  гигиеной контекстов OpenSSL.
