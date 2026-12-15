@@ -76,12 +76,12 @@ void gcm_encrypt(const unsigned char *key, size_t key_len,
 		unsigned char *ciphertext, unsigned char *tag, size_t tag_len) {
 	cf_aes_context aes;
 	cf_aes_init(&aes, (const uint8_t *)key, key_len);
-	unsigned char dummy = 0;
+	unsigned char empty_sink = 0;
 	cf_gcm_encrypt(&cf_aes, &aes,
 		plaintext ? plaintext : (const unsigned char *)"", plaintext_len,
 		(const uint8_t *)aad, aad_len,
 		nonce, nonce_len,
-		ciphertext ? ciphertext : &dummy, tag, tag_len);
+		ciphertext ? ciphertext : &empty_sink, tag, tag_len);
 	cf_aes_finish(&aes);
 }
 
@@ -93,13 +93,13 @@ bool gcm_decrypt(const unsigned char *key, size_t key_len,
 		unsigned char *plaintext) {
 	cf_aes_context aes;
 	cf_aes_init(&aes, (const uint8_t *)key, key_len);
-	unsigned char dummy = 0;
+	unsigned char empty_sink = 0;
 	int result = cf_gcm_decrypt(&cf_aes, &aes,
 		ciphertext ? ciphertext : (const unsigned char *)"", ciphertext_len,
 		(const uint8_t *)aad, aad_len,
 		nonce, nonce_len,
 		(const uint8_t *)tag, tag_len,
-		plaintext ? plaintext : &dummy);
+		plaintext ? plaintext : &empty_sink);
 	cf_aes_finish(&aes);
 	return result == 0;
 }
