@@ -13,6 +13,8 @@ endif
 
 CC ?= cc
 CXX ?= c++
+TARGET_TRIPLET := $(shell $(CXX) -dumpmachine 2>/dev/null)
+EXEEXT := $(if $(findstring mingw,$(TARGET_TRIPLET)),.exe)
 
 CIFRA_DIR := $(PARSER)/src/lib/cifra
 CRYPTO_DIR := $(PARSER)/src/lib/pa_apus_crypto
@@ -85,6 +87,7 @@ TESTS := $(CXX_TESTS) $(C_TESTS)
 # variant (build, build-sanitize, build-coverage) keeps its own binaries.
 BIN_DIR := $(BUILD)/bin
 BIN_TESTS := $(addprefix $(BIN_DIR)/,$(TESTS))
+CORE_BINARIES := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(CORE_TESTS)))
 
 ifeq ($(OPENSSL),1)
 OPENSSL_CHECK := check-no-cifra
@@ -143,7 +146,7 @@ check-no-cifra: $(addprefix $(BIN_DIR)/,$(CORE_TESTS))
 		echo "check-no-cifra: nm is required for OPENSSL=1" >&2; \
 		exit 1; \
 	fi
-	@if ! nm $(addprefix $(BIN_DIR)/,$(CORE_TESTS)) > $(BUILD)/nm.txt 2>&1; then \
+	@if ! nm $(CORE_BINARIES) > $(BUILD)/nm.txt 2>&1; then \
 		cat $(BUILD)/nm.txt >&2; \
 		rm -f $(BUILD)/nm.txt; \
 		exit 1; \
