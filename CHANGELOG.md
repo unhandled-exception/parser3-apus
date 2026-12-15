@@ -23,6 +23,11 @@
 
 ### Изменено
 
+- Ветка `devel` переименована в `apus-dev`; `apus-dev` и `master` защищены
+  на GitHub (только PR, запрет force-push и удаления, обязательные job'ы CI).
+  Любые изменения репозитория — только через PR из `feature/<iid>-<slug>`,
+  синхронизация upstream тоже идёт через PR; скрипт `tools/sync-upstream.sh`
+  отказывается работать в `apus-dev`/`master` (`#125`).
 - `apus/crypto:aes-encrypt`/`aes-decrypt`: P3C-конверт по умолчанию кодируется
   в `base64url` без padding; стандартный `base64` с padding доступен опцией
   `$.format[base64]`. Чтение принимает оба алфавита и padding.
@@ -129,6 +134,6 @@
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
-[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.1...devel
+[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.1...apus-dev
 [0.1.1]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/unhandled-exception/parser3-apus/compare/parser3-base...v0.1.0

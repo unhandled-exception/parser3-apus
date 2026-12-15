@@ -1,6 +1,9 @@
 #!/bin/sh
-# Fetch upstream and stage a directory-rename-aware merge into devel.
-# Does not commit or push: review the result and finish the merge manually.
+# Fetch upstream and stage a directory-rename-aware merge into the current
+# feature/<iid>-<slug> branch. Refuses to merge directly into the integration
+# branch (apus-dev) or master: create a feature branch from apus-dev first and
+# open a PR into apus-dev. Does not commit or push: review the result, commit,
+# push the feature branch and open the PR manually.
 # Prints an "Upstream:" block (base..tip, dates, describe, commit URL) to
 # paste into the merge commit body and the CHANGELOG.
 set -eu
@@ -8,7 +11,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 REMOTE=${UPSTREAM_REMOTE:-upstream}
 BRANCH=${UPSTREAM_BRANCH:-master}
-TARGET=${SYNC_TARGET:-devel}
+TARGET=${SYNC_TARGET:-apus-dev}
 
 upstream_url() {
 	url=$(git config --get "remote.$REMOTE.url" 2>/dev/null || true)
@@ -45,13 +48,28 @@ if [ -n "$(git status --porcelain)" ]; then
 	exit 1
 fi
 
+CURRENT=$(git symbolic-ref --quiet --short HEAD || true)
+if [ -z "$CURRENT" ]; then
+	echo "ERROR: detached HEAD; checkout a feature/<iid>-<slug> branch created from $TARGET" >&2
+	exit 1
+fi
+
+case "$CURRENT" in
+	"$TARGET"|master)
+		echo "ERROR: refusing to merge upstream directly into $CURRENT; create a feature branch from $TARGET first (e.g. git switch -c feature/<iid>-upstream-sync $TARGET)" >&2
+		exit 1
+		;;
+	feature/*) ;;
+	*)
+		echo "ERROR: upstream sync must run on a feature/<iid>-<slug> branch created from $TARGET (current: $CURRENT)" >&2
+		exit 1
+		;;
+esac
+
 echo "--- fetch $REMOTE ---"
 git fetch "$REMOTE"
 
-echo "--- checkout $TARGET ---"
-git checkout "$TARGET"
-
-echo "--- merge $REMOTE/$BRANCH (directory rename aware, no commit) ---"
+echo "--- merge $REMOTE/$BRANCH into $CURRENT (directory rename aware, no commit) ---"
 git config merge.directoryRenames true
 TIP=$(git rev-parse "$REMOTE/$BRANCH")
 BASE=$(git merge-base HEAD "$TIP")
@@ -66,10 +84,10 @@ fi
 print_upstream_block "$BASE" "$TIP"
 
 if [ "$merge_status" != 0 ]; then
-	echo "ERROR: merge conflicts; resolve them, then commit and push manually" >&2
+	echo "ERROR: merge conflicts; resolve them, then commit, push the feature branch and open a PR into $TARGET" >&2
 	echo "Hint: git status; git merge --abort to cancel" >&2
 	exit 1
 fi
 
 echo "Merge is staged but not committed."
-echo "Review, commit, run tests, and push manually."
+echo "Review, commit, run tests, push the feature branch and open a PR into $TARGET."

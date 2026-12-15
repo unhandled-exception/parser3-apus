@@ -1,7 +1,7 @@
-# Rebaselined over devel a2de79dae63b122d1badaddcef7d4a2d4b8b6715 (T19, Argon2id, #121). The 100 KB budget now
+# Rebaselined over apus-dev a2de79dae63b122d1badaddcef7d4a2d4b8b6715 (T19, Argon2id, #121). The 100 KB budget now
 # applies to changes after this point; sizes come from the CI run on the merge
 # commit (linux/amd64, --strip --with-amqp --with-redis).
-ref: devel
+ref: apus-dev
 commit: a2de79dae63b122d1badaddcef7d4a2d4b8b6715
 platform: linux/amd64
 build: --strip --with-amqp --with-redis

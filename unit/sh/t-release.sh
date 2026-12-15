@@ -29,7 +29,7 @@ if [ "$released" -eq 1 ]; then
 		fail "CHANGELOG: no dated [$version] section"
 	grep -q "^\[$escaped\]: http" CHANGELOG.md ||
 		fail "CHANGELOG: no [$version] compare link"
-	grep -q "^\[Не выпущено\]: .*v$escaped\.\.\.devel\$" CHANGELOG.md ||
+	grep -q "^\[Не выпущено\]: .*v$escaped\.\.\.apus-dev\$" CHANGELOG.md ||
 		fail "CHANGELOG: [Не выпущено] compare link does not start at v$version"
 	grep -q -- "--branch v$version" README.md ||
 		fail "README: no v$version checkout instructions"

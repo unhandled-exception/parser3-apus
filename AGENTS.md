@@ -10,7 +10,7 @@ Fork classes follow the upstream layout: `parser3/src/classes/<name>.C` holds th
 
 ### Upstream sync
 
-Use `tools/sync-upstream.sh`: it fetches upstream and stages a merge into `devel` with `merge.directoryRenames=true`. The script never commits or pushes; resolve rename/delete conflicts manually. See `README.md`.
+Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `apus-dev`: it fetches upstream and stages a merge into the current branch with `merge.directoryRenames=true`. The script refuses to run on `apus-dev`, `master` and non-feature branches; it never commits or pushes. Resolve rename/delete conflicts, then commit, push and open a PR into `apus-dev`. See `README.md`.
 
 ### Issue tracker
 
@@ -39,7 +39,9 @@ expected output instead of executing them.
 
 ### Pull requests
 
-Every PR must run the `code-review` skill against `devel` (Standards + Spec) and reach LGTM, and the repository owner (the `unhandled-exception` account) must approve it before merge. The owner may waive only their own approval, in writing on the PR. Re-run code-review after every round of fixes. The code-review requirement has no exceptions.
+All repository file changes — code, tests, docs, CI, infrastructure and release bump PRs — reach `apus-dev` only through a PR from a `feature/<iid>-<slug>` branch created from up-to-date `apus-dev`. Direct pushes to `apus-dev` and `master` are forbidden, with no exceptions for small changes or for the owner; `master` never receives fork commits. Upstream sync also goes through a PR, no exception.
+
+`apus-dev` and `master` are protected on GitHub: changes only via PR, force-push and deletion forbidden, and all jobs in `.github/workflows/ci.yml` are required checks. GitHub does not require approvals (the owner is the only reviewer); approval and `code-review` remain process requirements. Every PR must run the `code-review` skill against `apus-dev` (Standards + Spec) and reach LGTM, and the repository owner (the `unhandled-exception` account) must approve it before merge. The owner may waive only their own approval, in writing on the PR. Re-run code-review after every round of fixes. The code-review requirement has no exceptions.
 
 ### Error texts
 
