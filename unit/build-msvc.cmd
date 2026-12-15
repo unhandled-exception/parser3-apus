@@ -4,6 +4,7 @@ if not exist build mkdir build
 
 set CIFRA_OBJ=build\aes.obj build\blockwise.obj build\chash.obj build\gcm.obj build\gf128.obj build\hmac.obj build\modes.obj build\sha256.obj
 set ARGON2_OBJ=build\argon2.obj build\blake2b.obj build\core.obj build\encoding.obj build\ref.obj build\thread.obj
+set CRYPTO_OBJ=build\pa_apus_crypto.obj build\pa_apus_crypto_cifra.obj
 set INCLUDES=/Iparser3\src\lib\cifra /Iparser3\src\lib\pa_apus_crypto /Iparser3\src\lib\argon2 /Iparser3\src\include /Iparser3\src\lib\md5 /Iparser3\src\classes /Iunit
 
 cl /nologo /c /TC /O2 /W3 %INCLUDES% /Fo:build\ ^
@@ -18,23 +19,25 @@ if errorlevel 1 exit /b 1
 
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\pa_apus_crypto.obj parser3\src\lib\pa_apus_crypto\pa_apus_crypto.C
 if errorlevel 1 exit /b 1
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\pa_apus_crypto_cifra.obj parser3\src\lib\pa_apus_crypto\pa_apus_crypto_cifra.C
+if errorlevel 1 exit /b 1
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_apus_crypto.obj unit\test_apus_crypto.C
 if errorlevel 1 exit /b 1
-link /nologo /OUT:build\test_apus_crypto.exe build\pa_apus_crypto.obj build\test_apus_crypto.obj %CIFRA_OBJ%
+link /nologo /OUT:build\test_apus_crypto.exe %CRYPTO_OBJ% build\test_apus_crypto.obj %CIFRA_OBJ%
 if errorlevel 1 exit /b 1
 build\test_apus_crypto.exe
 if errorlevel 1 exit /b 1
 
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_vectors.obj unit\test_vectors.C
 if errorlevel 1 exit /b 1
-link /nologo /OUT:build\test_vectors.exe build\pa_apus_crypto.obj build\test_vectors.obj %CIFRA_OBJ%
+link /nologo /OUT:build\test_vectors.exe %CRYPTO_OBJ% build\test_vectors.obj %CIFRA_OBJ%
 if errorlevel 1 exit /b 1
 build\test_vectors.exe
 if errorlevel 1 exit /b 1
 
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% /Fo:build\test_legacy.obj unit\test_legacy.C
 if errorlevel 1 exit /b 1
-link /nologo /OUT:build\test_legacy.exe build\pa_apus_crypto.obj build\test_legacy.obj %CIFRA_OBJ%
+link /nologo /OUT:build\test_legacy.exe %CRYPTO_OBJ% build\test_legacy.obj %CIFRA_OBJ%
 if errorlevel 1 exit /b 1
 build\test_legacy.exe
 if errorlevel 1 exit /b 1
