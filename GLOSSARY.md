@@ -52,6 +52,12 @@ _Avoid_: старый P3C, pgcrypto-конверт
 Литеральные байты AES-ключа длиной 16/24/32, которые не выводятся из **secret** через HKDF.
 _Avoid_: secret, пароль
 
+## Реализация криптографии
+
+**crypto backend**:
+Реализация криптографических примитивов (**cipher**/**mode**, HKDF-SHA256, HMAC-SHA256, SHA-256) за интерфейсом `pa_apus_crypto`: `cifra` (по умолчанию) или системный OpenSSL (opt-in `--with-system-openssl`). Backend'ы взаимоисключающие: в OpenSSL-сборке `cifra` не используется.
+_Avoid_: AES backend, crypto provider, crypto engine, реализация шифрования
+
 ## Текст и кодировки
 
 **payload charset**:
