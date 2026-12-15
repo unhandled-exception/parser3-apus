@@ -6,6 +6,26 @@
 
 ## [Не выпущено]
 
+### Добавлено
+
+- Opt-in crypto backend `--with-system-openssl` (ADR 0014): ядро
+  `pa_apus_crypto` может собираться с системным OpenSSL ≥ 3.0 вместо vendored
+  `cifra`; в OpenSSL-сборке `cifra` не компилируется и не линкуется,
+  AES-GCM/CBC/legacy, HKDF-SHA256, HMAC-SHA256 и SHA-256 идут через
+  EVP/fetch API, бинарник динамически зависит от `libcrypto`, а в строке
+  версии появляется токен `openssl`. По умолчанию backend остаётся `cifra`;
+  удаление `cifra` — отдельное будущее решение. Для OpenSSL-профиля добавлены
+  отдельный Linux CI-прогон и size-baseline (`#140`, `#141`).
+- Opt-in OpenSSL для Windows unit-сборок MSVC и MinGW/MSYS2 (`#142`):
+  `OPENSSL=1`/`WITH_OPENSSL=1` (или аргумент `openssl` у
+  `unit\build-msvc.cmd`), `OPENSSL_DIR` с headers и import library,
+  динамическая зависимость от `libcrypto-<major>-x64.dll` рядом с `.exe`/в
+  `PATH`; без `LoadLibrary`/`GetProcAddress` и fallback на `cifra`. `cifra`
+  остаётся режимом по умолчанию.
+- Документация по crypto backend: сборка с `--with-system-openssl`,
+  ограничения OpenSSL-режима, Windows-инструкция `OPENSSL_DIR`/DLL и
+  синхронизация плана (`#143`).
+
 ## [0.2.0] - 2026-12-15
 
 ### Добавлено

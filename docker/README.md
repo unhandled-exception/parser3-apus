@@ -20,7 +20,8 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis --with-system-openssl' ./do
 Образ ставит `libssl-dev`. В CI набор задан в `.github/workflows/ci.yml`
 (`env:` на job `linux-amd64` и отдельном `linux-amd64-openssl`); OpenSSL-прогон
 проверяет токен `openssl` в версии, динамическую линковку `libcrypto` и гоняет
-unit-тесты с `OPENSSL=1`.
+unit-тесты с `OPENSSL=1`. Подробнее о backend'ах и Windows-контракте —
+[`docs/crypto.md`](../docs/crypto.md).
 
 ## Что происходит в контейнере
 
@@ -146,4 +147,5 @@ Baseline пишется без fork-версии (`PARSER_VERSION_FORK=0`).
 `check-size.sh` выбирает baseline по совпадению `platform:` и `build:` с
 `apus build --print-config`; если для платформы есть baseline только другого
 профиля — падает с требованием пересобрать baseline. Лимит для обоих
-профилей — `SIZE_DELTA_LIMIT=102400`; пустой профиль пропускает size gate.
+профилей — `SIZE_DELTA_LIMIT=102400`; `cifra`-baseline остаётся прежним и не
+ослабляется. Пустой профиль пропускает size gate.

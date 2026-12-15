@@ -49,9 +49,10 @@ AES-GCM, AES-CBC, `aes-genkey`, `genpassword` и `argon2id-crypt` работаю
 
 - Публикуются только исходники по тегу: бинарников нет, установка — сборка из
   checkout тега (см. «Релизы»).
-- Платформы: Linux — CI `linux/amd64` и Docker-стенд `linux/arm64`; macOS —
-  нативная сборка вручную; Windows — только unit-тесты crypto core
-  (`unit/build-msvc.cmd`), полная сборка — T28.
+- Платформы: Linux — CI `linux/amd64` (cifra и OpenSSL) и Docker-стенд
+  `linux/arm64`; macOS — нативная сборка вручную; Windows — только unit-тесты
+  crypto core (`unit/build-msvc.cmd`, cifra и opt-in OpenSSL), полная сборка —
+  T28.
 - `0.2.0` не включает upstream-патч (T7): он остаётся отдельной задачей.
 - `apus/legacy` устарел и удаляется только по явному решению владельца после
   миграции данных.
@@ -67,6 +68,9 @@ AES-GCM, AES-CBC, `aes-genkey`, `genpassword` и `argon2id-crypt` работаю
 - Upstream-код вынесен в `parser3/`; тег `parser3-base` — база для патча.
 - Класс `apus/crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы;
   документация — [`docs/crypto.md`](docs/crypto.md).
+- Crypto backend: по умолчанию герметичная vendored `cifra`; opt-in
+  `--with-system-openssl` собирает ядро через системный OpenSSL ≥ 3.0
+  (динамическая `libcrypto`), `cifra` в этом режиме не используется.
 
 ## Дизайн-решения
 
@@ -136,8 +140,26 @@ git branch -u origin/apus-dev apus-dev
 ./apus build --help   # все ключи, паритет с parser3/buildall
 ```
 
+Сборка с системным OpenSSL (opt-in, OpenSSL ≥ 3.0; на Debian/Ubuntu нужен
+`libssl-dev`; `pkg-config` используется для поиска flags, если установлен):
+
+```sh
+./apus build --strip --with-amqp --with-redis --with-system-openssl
+```
+
+Production profile (`--strip --with-amqp --with-redis`) при этом не меняется:
+`--with-system-openssl` добавляется явно. По умолчанию используется вендорная
+`cifra` — герметичная сборка из `lib_src/`. В OpenSSL-режиме `cifra` не
+компилируется и не линкуется, бинарник динамически зависит от системной
+`libcrypto` (на Windows — от `libcrypto-<major>-x64.dll`), а в строке версии
+появляется токен `openssl`. Флаг `--with-openssl` не поддерживается. Удаление
+`cifra` — отдельное будущее решение (T69), не часть этого режима. Подробности —
+[`docs/crypto.md`](docs/crypto.md) и
+[ADR 0014](docs/adr/0014-system-openssl-crypto-backend.md).
+
 В CI тот же набор задан явно в `.github/workflows/ci.yml` через
-`APUS_BUILD_OPTIONS`.
+`APUS_BUILD_OPTIONS`; для OpenSSL-профиля добавлен отдельный job
+`linux-amd64-openssl`.
 
 Источники bundled-библиотек лежат в `lib_src/` и проверяются по
 `lib_src/SHA256SUMS`: сеть при сборке не нужна. Библиотеки собираются в
@@ -147,9 +169,10 @@ git branch -u origin/apus-dev apus-dev
 
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`,
 `--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты)
-работают как раньше; остальные опции уходят в `configure`. `--with-apache` и
-`--direct-download` намеренно не поддерживаются — см.
-`docs/adr/0006-hermetic-apus-build.md`.
+работают как раньше; остальные опции уходят в `configure`. Дополнительно
+`apus build` поддерживает `--with-system-openssl` (см. выше); `--with-openssl`
+отвергается. `--with-apache` и `--direct-download` намеренно не поддерживаются —
+см. `docs/adr/0006-hermetic-apus-build.md`.
 
 Для AMQP нужен `cmake`; для ручного запуска скопируйте `bin/auto.p.dist` в
 `bin/auto.p` или передайте свой `-f config`.
@@ -236,22 +259,23 @@ upstream-файлы попадают в `parser3/`, конфликты rename/de
 - `GLOSSARY.md` — доменные термины.
 - `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, миграция legacy, релизы).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
-- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey и временному мосту `apus/legacy`.
+- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, crypto backend (`cifra`/OpenSSL, Windows) и временному мосту `apus/legacy`.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 
 ## CI
 
 GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`,
-`linux/amd64` Docker, `reference`, `lint` (cppcheck, clang-tidy и ASan/UBSan
-для Apus-кода) и Windows `windows-msvc` / `windows-msys2` для crypto
-unit-тестов. Полная сборка Parser3 под Windows (legacy `.vcproj` и
-win32-зависимости) — отдельный тикет T28.
+`linux/amd64` и `linux-amd64-openssl` Docker, `reference`, `lint` (cppcheck,
+clang-tidy и ASan/UBSan для Apus-кода) и Windows `windows-msvc` /
+`windows-msys2` для crypto unit-тестов (cifra и opt-in OpenSSL). Полная
+сборка Parser3 под Windows (legacy `.vcproj` и win32-зависимости) — отдельный
+тикет T28.
 Локально основной цикл — `linux/arm64` в Docker.
 
 ## Лицензии
 
 - `parser3/` — GPLv2, см. `parser3/COPYING`.
-- Vendored `cifra` (когда появится) — CC0.
+- Vendored `cifra` — CC0; в OpenSSL-сборке не используется.
 - Bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `glib`, `gmime`,
   `rabbitmq-c`, `hiredis` лежат в `lib_src/` исходниками под своими
   лицензиями (см. `lib_src/README.md`); бинарных артефактов в репозитории нет.

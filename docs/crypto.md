@@ -8,6 +8,111 @@
 (encrypt-then-MAC), генерация текстовых секретов `aes-genkey`/`genpassword`
 и хеширование паролей Argon2id (`argon2id-crypt`).
 
+## Crypto backend
+
+Ядро `pa_apus_crypto` работает через один из двух взаимоисключающих
+**crypto backend** (см.
+[ADR 0014](adr/0014-system-openssl-crypto-backend.md)):
+
+| Backend | Как выбрать | Примитивы | Внешняя зависимость |
+|---|---|---|---|
+| `cifra` (по умолчанию) | без флага | vendored `cifra` в `parser3/src/lib/cifra` | нет, сборка герметична (ADR 0006) |
+| системный OpenSSL | `--with-system-openssl` | OpenSSL ≥ 3.0 через EVP/fetch API | headers и динамическая `libcrypto` |
+
+### `cifra` (по умолчанию)
+
+Без специального флага собирается герметичный backend `cifra`: исходники
+лежат в `parser3/src/lib/cifra`, сеть и системные crypto-библиотеки при
+сборке не нужны. Это режим по умолчанию на всех платформах, включая Windows.
+
+### Системный OpenSSL (`--with-system-openssl`)
+
+```sh
+./apus build --strip --with-amqp --with-redis --with-system-openssl
+```
+
+- Opt-in включается флагом `--with-system-openssl`; production profile
+  (`--strip --with-amqp --with-redis`) при этом не меняется — флаг
+  добавляется к нему явно. Флаг `--with-openssl` не поддерживается и явно
+  отвергается: вендоринга OpenSSL нет.
+- Нужны headers и `libcrypto` OpenSSL **≥ 3.0**; на Debian/Ubuntu это пакет
+  `libssl-dev` (`pkg-config` используется для поиска flags, если установлен;
+  иначе применяется `-lcrypto`). Если OpenSSL слишком старый или отсутствует,
+  `configure` завершается ошибкой — тихого отката на `cifra` нет.
+- В OpenSSL-режиме `cifra` не компилируется и не линкуется вообще:
+  AES-GCM, AES-CBC и legacy `cbc-no-iv`, HKDF-SHA256, HMAC-SHA256 и SHA-256
+  реализованы через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`,
+  `EVP_KDF_fetch`, `EVP_MAC_fetch`, `EVP_MD_fetch`, `NULL` propq). Политика
+  провайдеров и `openssl.cnf` определяются OpenSSL; FIPS-специфичного кода
+  нет.
+- Ошибка OpenSSL/fetch в собранной с флагом программе — ошибка `apus/crypto`
+  со статическим текстом (ADR 0008), без OpenSSL error stack и без
+  runtime-fallback на `cifra`.
+- Wire-формат P3C и legacy `cbc-no-iv`, KAT/golden, тексты ошибок, taint и
+  контракт затирания секретов (ADR 0013) одинаковы для обоих backend'ов.
+- В OpenSSL-сборке в версии появляется токен `openssl` (`bin/parser3 -h`,
+  `$env:PARSER_VERSION`); в `cifra`-сборке строка версии не меняется.
+- Удаление `cifra` не входит в этот режим: это отдельное будущее решение
+  (T69) после бенчмарка и подтверждения OpenSSL в проде.
+
+### Windows (unit-сборки)
+
+Полная сборка Parser3 под Windows в этот режим пока не входит (T28):
+OpenSSL-режим поддержан в unit-сборках crypto core. `cifra` остаётся режимом
+по умолчанию.
+
+Официальных Windows-бинарников OpenSSL проект не публикует — есть только
+исходники. Нужны headers, import library (`libcrypto.lib` или `crypto.lib`) и
+`libcrypto-<major>-x64.dll` от OpenSSL ≥ 3.0 для x64, собранные совместимым
+компилятором/CRT. Варианты поставки: vcpkg (`openssl:x64-windows`), MSYS2
+(`mingw-w64-x86_64-openssl`) или сторонние сборки OpenSSL (например,
+Shining Light Productions — локальный вариант; в CI используются vcpkg и
+MSYS2, сторонние установщики не используются).
+
+MSVC (`unit\build-msvc.cmd`):
+
+```bat
+set "OPENSSL_DIR=C:\path\to\openssl"
+unit\build-msvc.cmd openssl
+```
+
+Режим также включается аргументом `OPENSSL=1`/`WITH_OPENSSL=1` или
+переменными окружения `OPENSSL=1`/`WITH_OPENSSL=1`. `OPENSSL_DIR` — каталог
+с `include\openssl\...` и `lib\libcrypto.lib` (или `lib\crypto.lib`);
+DLL `libcrypto-<major>-x64.dll` ищется в `bin\`, иначе должна быть в `PATH`.
+Скрипт проверяет заголовки OpenSSL ≥ 3.0, импорт-библиотеку и мажорную
+версию DLL, копирует DLL в каталог тестовых `.exe` (если она в
+`OPENSSL_DIR\bin`), а при отсутствии чего-либо падает с явной ошибкой.
+
+MinGW/MSYS2 (`unit/Makefile`):
+
+```sh
+make -C unit test OPENSSL=1 CC=gcc CXX=g++
+# или
+make -C unit test WITH_OPENSSL=1 CC=gcc CXX=g++
+```
+
+Для пакета MSYS2 `mingw-w64-x86_64-openssl` достаточно первой команды:
+headers и import library находятся в toolchain, DLL — в `/mingw64/bin` (в
+`PATH`). Если OpenSSL установлен отдельно, задайте `OPENSSL_DIR` — каталог с
+`include/` и `lib/` (в MSYS2 используйте POSIX-пути, например `/c/...`);
+`OPENSSL_LIBDIR` переопределяет каталог import library, если он не `lib/`.
+
+В обоих Windows-режимах:
+
+- линковка обычная динамическая через import library; `LoadLibrary`/
+  `GetProcAddress` не используются, fallback на `cifra` нет;
+- `libcrypto-<major>-x64.dll` должна быть рядом с тестовым `.exe` или в
+  `PATH`; её отсутствие — ошибка загрузчика ОС;
+- мажорная версия DLL должна совпадать с headers (для OpenSSL 3 —
+  `libcrypto-3-x64.dll`); unit-тест сверяет runtime major с compile-time
+  `OPENSSL_VERSION_MAJOR`;
+- `WITH_OPENSSL` добавляет токен `openssl` в версию, как и на Unix.
+
+Подробности решений — в [ADR 0014](adr/0014-system-openssl-crypto-backend.md),
+[ADR 0006](adr/0006-hermetic-apus-build.md) (герметичная сборка) и
+[ADR 0013](adr/0013-secret-hygiene.md) (гигиена секретов).
+
 ## Что такое AES и какие режимы поддерживаются
 
 AES — симметричный блочный шифр: он шифрует данные блоками по 128 бит
