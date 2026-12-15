@@ -37,6 +37,7 @@ unit-тесты с `OPENSSL=1`.
 | Переменная | Default | Назначение |
 |---|---|---|
 | `APUS_BUILD_OPTIONS` | нет (обязателен для осмысленного baseline) | опции `apus build`; пустое значение — минимальная сборка (size gate ждёт baseline с тем же `build:`) |
+| `SKIP_SIZE_GATE` | unset | `1` отключает size gate в контейнере; выставляется `baseline.sh` на время записи baseline |
 | `BASE_IMAGE` | `debian:bookworm-slim` | базовый образ (можно зеркало Docker Hub) |
 | `APT_MIRROR` | `http://deb.debian.org` | зеркало apt: схема+хост, без пути и завершающего `/` |
 | `PARSER_VERSION_FORK` | `0` в Docker/CI | `1` включает apus-версию (`-apus-$(cat VERSION)`) и fork-автора/copyright; в нативной сборке (`./apus build`) default — `1` |
