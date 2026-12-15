@@ -27,7 +27,8 @@ Apus собирается герметичным `apus build` из вендор�
 - Тег `vX.Y.Z` ставится, когда `VERSION` = `X.Y.Z`; сразу после тега `VERSION`
   поднимается до следующей `-dev`-версии (`0.2.0-dev`) отдельным PR, поэтому
   `apus-dev` после релиза не совпадает с тегом по строке версии.
-- Строка версии — `3.5.2b-apus-X.Y.Z` (ADR 0005), собирается из `VERSION` и
+- Строка версии — `<base>-apus-X.Y.Z` (ADR 0005), где `<base>` — версия
+  upstream из `parser3/configure.ac`; собирается из `VERSION` и
   `parser3/configure.ac`, никогда из git.
 - GitHub Release: заголовок `Apus X.Y.Z`, тело — секция CHANGELOG плюс блок
   «Установка» (sources only), без assets и **без** флага pre-release (0.x уже означает

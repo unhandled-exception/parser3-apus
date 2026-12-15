@@ -291,8 +291,9 @@
 | T56 | `feature/<iid>-remove-legacy` | удаление временного моста `pg-aes-encrypt`/`pg-aes-decrypt`: класс, golden, хелперы `cbc-no-iv`, ADR моста, docs, lint |
 | T57 | `feature/<iid>-restore-legacy` | восстановление временного моста `apus/legacy` без изменения контракта (#123): класс, golden `apus-007`, хелперы `cbc-no-iv`, ADR 0011, docs, lint |
 | T58 | `feature/<iid>-sync-upstream` | синхронизация с upstream `master` (`50711a52`, 102 коммита, `3.5.2rc`): merge-коммит с `Upstream:`-блоком, конфликт `parser3/ChangeLog` по правилу T54, новые тесты 483–489 и httpd 045–055, актуальные примеры версии в README/docker README |
+| T60 | `feature/<iid>-release-0.2.0` | релиз `0.2.0`: `VERSION`, CHANGELOG, README (статус, «Релизы», авторы), docker/README, план, тег `v0.2.0` без артефактов |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — в работе.
 
 ## Релизы
 
@@ -304,9 +305,14 @@
   T52 (гигиена секретов), починка `apus build` (#109) и правило AGENTS.md
   (#111); source-only,
   annotated-тег `v0.1.1` на merge-коммите в `devel`.
-- `0.2.0` — следующий: T48 (`p3c-info`) и T19 (Argon2id, #19); дальше T8 — по отдельному решению.
+- `0.2.0` — релиз (T60) от 2026-12-15: Argon2id (T19, #19), восстановленный
+  `apus/legacy` (#123), `base64url` по умолчанию, синхронизация с upstream
+  `50711a52` (`3.5.2rc`, #129), переименование ветки и обязательные PR
+  (#125), рецепты релиза в README (#131); source-only, annotated-тег `v0.2.0`
+  на merge-коммите в `apus-dev`.
+- `0.3.0` — следующий: T48 (`p3c-info`); дальше T8 — по отдельному решению.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
-  (`0.2.0-dev`), чтобы `devel` не совпадал с тегом; `master` остаётся
+  (`0.3.0-dev`), чтобы `apus-dev` не совпадал с тегом; `master` остаётся
   upstream-базой.
 - Площадка — GitHub Releases: notes = секция CHANGELOG + блок «Установка», assets
   нет, pre-release не ставится. Процедура — `docs/agents/release.md`.

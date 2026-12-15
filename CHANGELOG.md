@@ -6,6 +6,8 @@
 
 ## [Не выпущено]
 
+## [0.2.0] - 2026-12-15
+
 ### Добавлено
 
 - `^apus/crypto:argon2id-crypt` — хеширование и проверка паролей Argon2id через
@@ -147,6 +149,7 @@
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
-[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.1...apus-dev
+[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.2.0...apus-dev
+[0.2.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/unhandled-exception/parser3-apus/compare/parser3-base...v0.1.0
