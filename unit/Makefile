@@ -25,12 +25,14 @@ OPENSSL_LIBS := $(shell pkg-config --libs-only-L openssl 2>/dev/null) -lcrypto
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra
 CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
 CIFRA_OBJ :=
+CIFRA_TESTS :=
 CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_openssl.o
 CORE_LIBS := $(OPENSSL_LIBS)
 else
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra -I$(CIFRA_DIR)
 CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -I$(CIFRA_DIR) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
 CIFRA_OBJ := $(patsubst $(CIFRA_DIR)/%.c,$(BUILD)/cifra_%.o,$(wildcard $(CIFRA_DIR)/*.c))
+CIFRA_TESTS := test_cifra_primitives
 CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_cifra.o
 CORE_LIBS :=
 endif
@@ -47,7 +49,7 @@ ARGON2_OBJ := $(patsubst $(ARGON2_DIR)/%.c,$(BUILD)/argon2_%.o,$(ARGON2_SRC))
 # Add new binaries here. CORE_TESTS link pa_apus_crypto with its selected
 # backend (cifra or OpenSSL); simple C++ tests link only their own object;
 # C tests (T39) go to C_TESTS.
-CORE_TESTS := test_apus_crypto test_vectors test_legacy
+CORE_TESTS := test_apus_crypto test_vectors test_legacy $(CIFRA_TESTS)
 SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_wipe
 ARGON2_TESTS := test_argon2
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)

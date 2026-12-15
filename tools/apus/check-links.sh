@@ -15,20 +15,34 @@ bin=${1:?path to parser3 binary}
 [ -f "$bin" ] || { echo "check-links: $bin does not exist" >&2; exit 2; }
 shift
 
+required_seen=0
+for pattern in "$@"; do
+	case "$pattern" in
+		+*) required_seen=1 ;;
+	esac
+done
+
 if command -v otool >/dev/null 2>&1; then
 	links=$(otool -L "$bin")
 elif command -v ldd >/dev/null 2>&1; then
 	if ! links=$(ldd "$bin" 2>/dev/null); then
+		if [ "$required_seen" = 1 ]; then
+			echo "check-links: ldd failed for $bin; required dynamic link check impossible" >&2
+			exit 1
+		fi
 		echo "check-links: ldd failed for $bin, skipping link check" >&2
 		exit 0
 	fi
 else
+	if [ "$required_seen" = 1 ]; then
+		echo "check-links: neither otool nor ldd is available; required dynamic link check impossible" >&2
+		exit 1
+	fi
 	echo "check-links: neither otool nor ldd is available, skipping" >&2
 	exit 0
 fi
 
 bad=0
-required_seen=0
 for pattern in "$@"; do
 	case "$pattern" in
 		+*)

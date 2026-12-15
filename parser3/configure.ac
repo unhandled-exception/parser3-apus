@@ -462,9 +462,7 @@ AC_SUBST(REDIS_LIBS)
 
 dnl Vendored OpenSSL is not supported; only the system OpenSSL backend is opt-in.
 AC_ARG_WITH(openssl,[  --with-openssl         not supported; use --with-system-openssl],[
-    if test "$withval" != "no"; then
-        AC_MSG_ERROR([--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl])
-    fi
+    AC_MSG_ERROR([--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl])
 ])
 
 dnl Optional system OpenSSL crypto backend (mutually exclusive with cifra)

@@ -7275,9 +7275,7 @@ fi
 if test ${with_openssl+y}
 then :
   withval=$with_openssl;
-    if test "$withval" != "no"; then
-        as_fn_error $? "--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl" "$LINENO" 5
-    fi
+    as_fn_error $? "--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl" "$LINENO" 5
 fi
 
 # Optional system OpenSSL crypto backend (mutually exclusive with cifra)

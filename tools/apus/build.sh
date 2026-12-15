@@ -559,8 +559,10 @@ build_parser() (
 
 	if [ "$build_openssl" = system ]; then
 		command -v nm >/dev/null 2>&1 || die "--with-system-openssl symbol check requires nm"
-		nm "$stage_bin/parser3" > "$BUILD/nm-symbols.txt" 2>&1 \
-			|| die "nm failed on $stage_bin/parser3"
+		if ! nm "$stage_bin/parser3" > "$BUILD/nm-symbols.txt" 2>&1; then
+			rm -f "$BUILD/nm-symbols.txt"
+			die "nm failed on $stage_bin/parser3"
+		fi
 		if grep -q -i -E '[[:space:]]_*(cf_|.*cifra)' "$BUILD/nm-symbols.txt"; then
 			rm -f "$BUILD/nm-symbols.txt"
 			die "OpenSSL build contains cifra symbols"
