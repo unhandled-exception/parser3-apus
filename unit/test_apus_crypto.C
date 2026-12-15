@@ -833,6 +833,9 @@ static void test_errors_carry_no_data() {
 int main() {
 	check(OPENSSL_version_major() == (unsigned)OPENSSL_VERSION_MAJOR,
 		"OpenSSL runtime major matches headers");
+	const char *version = openssl_version();
+	check(version && strncmp(version, "OpenSSL ", 8) == 0
+		&& strlen(version) > 8, "OpenSSL runtime version string");
 	test_hkdf_rfc5869();
 	test_roundtrip();
 	test_empty_and_padding();

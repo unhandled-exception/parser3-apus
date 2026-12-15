@@ -831,6 +831,9 @@ apus/crypto
         алфавит: A-Z a-z 0-9 и !@#$%^*()-_=+[]{}:;,.?
         минимум одна заглавная, строчная, цифра и спецсимвол; первый символ — буква
         источник — random_secure(); не заменяет aes-genkey
+    ^apus/crypto:openssl-version[]
+        возвращает tainted runtime-версию OpenSSL (OpenSSL_version), например OpenSSL 3.0.2 15 Mar 2022
+        без compile-time строки, путей сборки, платформы, CPU и списков провайдеров/алгоритмов
     ^apus/crypto:argon2id-crypt[пароль[$phc]]
         возвращает clean-хеш-строку Argon2id: $argon2id$v=19$m=..,t=..,p=..$соль$хеш
         пароль нормализуется из source в UTF-8, но не тримится; пустой — ошибка

@@ -1,12 +1,13 @@
-# Класс `apus/crypto`: AES-GCM, AES-CBC, генерация секретов и Argon2id
+# Класс `apus/crypto`: AES-GCM, AES-CBC, генерация секретов, OpenSSL и Argon2id
 
 `apus/crypto` — статический класс Parser3 для аутентифицированного шифрования.
 Динамически инстанцировать его нельзя: `^apus/crypto::create[]` и `^apus/crypto:create[]`
 завершаются ошибкой, как у `math`.
 
 Поддерживаются AES-GCM и AES-CBC с обязательной аутентификацией
-(encrypt-then-MAC), генерация текстовых секретов `aes-genkey`/`genpassword`
-и хеширование паролей Argon2id (`argon2id-crypt`).
+(encrypt-then-MAC), генерация текстовых секретов `aes-genkey`/`genpassword`,
+хеширование паролей Argon2id (`argon2id-crypt`) и версия OpenSSL
+(`openssl-version`).
 
 ## OpenSSL
 
@@ -269,6 +270,27 @@ AES — симметричный блочный шифр: он шифрует д
 
 - `length` вне 8..256, нечисловая или вне диапазона `int` —
   `apus/crypto: length must be 8..256`.
+
+### `openssl-version`
+
+```parser3
+^apus/crypto:openssl-version[]
+```
+
+- Без аргументов, статический метод.
+- Возвращает tainted `String` с runtime-версией OpenSSL из
+  `OpenSSL_version(OPENSSL_VERSION)`, например `OpenSSL 3.0.2 15 Mar 2022`
+  (как `^curl:version[]`).
+- В строку не входят compile-time версия, пути сборки, платформа, CPU, флаги
+  компилятора и списки провайдеров/алгоритмов.
+- Ошибок нет.
+
+Пример:
+
+```parser3
+$v[^apus/crypto:openssl-version[]]
+$v
+```
 
 ### `argon2id-crypt`
 
