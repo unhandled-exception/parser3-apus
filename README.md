@@ -243,6 +243,9 @@ upstream-файлы попадают в `parser3/`, конфликты rename/de
   запускает clang-tidy по `apus_crypto.C` после сборки (нужен compile DB);
   в CI это делает job `linux/amd64`.
 - Crypto golden: `parser3/tests/apus-NNN-crypto-*.html`.
+- Бенчмарк crypto backend: `./tools/bench-crypto.sh` собирает и сравнивает
+  `cifra` и OpenSSL (информационно, без порогов); методика и эталон —
+  [`docs/crypto-bench.md`](docs/crypto-bench.md).
 - Контроль размера: дельта к baseline ≤100 KiB; baseline выбирается по
   платформе и профилю сборки, у OpenSSL-профиля свой baseline
   (`docker/baseline*-openssl.txt`).
@@ -254,6 +257,7 @@ upstream-файлы попадают в `parser3/`, конфликты rename/de
 - `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, миграция legacy, релизы).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, crypto backend (`cifra`/OpenSSL, Windows) и временному мосту `apus/legacy`.
+- `docs/crypto-bench.md` — методика и эталонный прогон бенчмарка `cifra` vs OpenSSL.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 
 ## CI

@@ -53,6 +53,7 @@ unit/test_apus_crypto_policy.C
 unit/test_argon2.C
 unit/test_wipe.C
 unit/test_version.C
+unit/bench_apus_crypto.C
 unit/test_timer.C"
 CPPCHECK_C_FILES="unit/test_sha2.c"
 
@@ -71,6 +72,7 @@ unit/test_apus_crypto_policy.C
 unit/test_argon2.C
 unit/test_wipe.C
 unit/test_version.C
+unit/bench_apus_crypto.C
 unit/test_timer.C"
 OPENSSL_TIDY_FILE=parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
 if [ "$OPENSSL_LINT" != 1 ]; then

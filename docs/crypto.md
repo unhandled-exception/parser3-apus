@@ -111,7 +111,9 @@ headers и import library находятся в toolchain, DLL — в `/mingw64/
 
 Подробности решений — в [ADR 0014](adr/0014-system-openssl-crypto-backend.md),
 [ADR 0006](adr/0006-hermetic-apus-build.md) (герметичная сборка) и
-[ADR 0013](adr/0013-secret-hygiene.md) (гигиена секретов).
+[ADR 0013](adr/0013-secret-hygiene.md) (гигиена секретов). Сравнительный
+бенчмарк backend'ов и эталонный прогон — в
+[`docs/crypto-bench.md`](crypto-bench.md).
 
 ## Что такое AES и какие режимы поддерживаются
 

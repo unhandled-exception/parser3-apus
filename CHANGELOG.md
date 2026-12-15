@@ -26,6 +26,10 @@
 - Документация по crypto backend: сборка с `--with-system-openssl`,
   ограничения OpenSSL-режима, Windows-инструкция `OPENSSL_DIR`/DLL и
   синхронизация плана (`#143`).
+- Бенчмарк ядра `pa_apus_crypto` (`unit/bench_apus_crypto.C`,
+  `tools/bench-crypto.sh`): сравнение `cifra` и OpenSSL на GCM/CBC/legacy,
+  ключах 128/256 и матрице размеров, `ns/op`/`MB/s` и скорость OpenSSL/cifra;
+  методика и эталонный прогон — в `docs/crypto-bench.md` (`#144`).
 
 ## [0.2.0] - 2026-12-15
 
