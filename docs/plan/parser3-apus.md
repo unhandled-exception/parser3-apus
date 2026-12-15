@@ -207,7 +207,7 @@
 
 - Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` по умолчанию использует `--platform linux/arm64`, переопределяется через `PLATFORM`.
 - Основной цикл: сначала всё проверяем локально на `linux/arm64`; GitHub — только после локальной зелёной сборки.
-- GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`, `linux/amd64` и `linux/amd64-openssl` (нативный runner), Windows (`windows-msvc`/`windows-msys2`, T11, cifra и opt-in OpenSSL). QEMU/arm64 в CI не используем.
+- GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`, `linux-amd64` и `linux-amd64-openssl` (нативный runner), Windows (`windows-msvc`/`windows-msys2`, T11, cifra и opt-in OpenSSL). QEMU/arm64 в CI не используем.
 - GitHub Actions workflow — `.github/workflows/ci.yml`; в `upstream-proposal` не включается.
 - Reference implementations (T21): отдельный `docker/ref.Dockerfile` + `docker/run-ref.sh`, Parser-образ не меняется; CI job собирает и гоняет Python/Go/interop на linux/amd64.
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.

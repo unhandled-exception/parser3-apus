@@ -18,8 +18,8 @@ upstream `master` на момент синхронизации и не меня�
 ## Совместимость
 
 - Существующие публичные классы Parser3 сохраняют API. Поведение не меняется,
-  кроме добавленной поддержки macOS `response-timeout` и появления нового
-  класса в `$CLASSES`/reflection.
+  кроме добавленной поддержки macOS `response-timeout` и появления новых
+  классов в `$CLASSES`/reflection.
 - Новые классы Apus живут в namespace `apus/`: `apus/crypto`, временный
   `apus/legacy`, будущие `apus/jwt` и другие.
 - Wire-формат P3C и HKDF info strings стабильны; уже созданные конверты
@@ -36,14 +36,12 @@ Apus добавляет новые публичные классы в namespace 
 классы Parser3 не меняются:
 
 - [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, P3C-конверт, HKDF-SHA256,
-  `aes-genkey`, `genpassword`, `argon2id-crypt`. Документация —
-  [`docs/crypto.md`](docs/crypto.md).
+  `aes-genkey`, `genpassword`, `argon2id-crypt`.
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pg-aes-encrypt`/`pg-aes-decrypt` для миграции старых данных; будет удалён.
 
 Остальные изменения — инфраструктурные: сборка `apus build`, Docker/CI,
-baseline и контроль размера; в upstream-коде — регистрация классов,
-`random_secure` и macOS `response-timeout`.
+baseline и контроль размера.
 
 ## Статус
 
@@ -57,8 +55,8 @@ AES-GCM, AES-CBC, `aes-genkey`, `genpassword` и `argon2id-crypt` работаю
   checkout тега (см. «Релизы»).
 - Платформы: Linux — CI `linux/amd64` (cifra и OpenSSL) и Docker-стенд
   `linux/arm64`; macOS — нативная сборка вручную; Windows — только unit-тесты
-  crypto core (`unit/build-msvc.cmd`, cifra и opt-in OpenSSL), полная сборка —
-  T28.
+  crypto core (`unit/build-msvc.cmd` / `unit/Makefile`, cifra и opt-in
+  OpenSSL), полная сборка — T28.
 - `0.2.0` не включает upstream-патч (T7): он остаётся отдельной задачей.
 - `apus/legacy` устарел и удаляется только по явному решению владельца после
   миграции данных.
@@ -191,6 +189,9 @@ CI использует официальные дефолты.
 
 ## Синхронизация upstream
 
+`master` — pristine upstream; тег `parser3-base` — база для будущего
+upstream-патча (в него попадает только `parser3/`).
+
 Синхронизация идёт через PR из отдельной feature-ветки от `apus-dev`:
 
 ```sh
@@ -242,7 +243,9 @@ upstream-файлы попадают в `parser3/`, конфликты rename/de
   запускает clang-tidy по `apus_crypto.C` после сборки (нужен compile DB);
   в CI это делает job `linux/amd64`.
 - Crypto golden: `parser3/tests/apus-NNN-crypto-*.html`.
-- Контроль размера: дельта к `docker/baseline-<arch>.txt` ≤100 KB.
+- Контроль размера: дельта к baseline ≤100 KiB; baseline выбирается по
+  платформе и профилю сборки, у OpenSSL-профиля свой baseline
+  (`docker/baseline*-openssl.txt`).
 
 ## Документация
 
