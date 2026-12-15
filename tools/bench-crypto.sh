@@ -44,6 +44,22 @@ cleanup() {
 }
 trap cleanup 0
 
+find_crypto_lib() {
+	libdir=$1
+	for candidate in \
+		"$libdir/libcrypto.so" \
+		"$libdir/libcrypto.dylib" \
+		"$libdir/libcrypto.a" \
+		"$libdir/libcrypto.dll.a" \
+		"$libdir/libcrypto.tbd" \
+		"$libdir/libcrypto.so".*; do
+		[ -f "$candidate" ] || continue
+		printf '%s\n' "$candidate"
+		return 0
+	done
+	return 1
+}
+
 openssl_available() {
 	probe_cflags=
 	probe_ldflags=-lcrypto
@@ -54,11 +70,9 @@ openssl_available() {
 		probe_cflags=$(pkg-config --cflags openssl 2>/dev/null || true)
 	fi
 	if [ -n "${OPENSSL_LIBDIR:-}" ]; then
-		[ -d "$OPENSSL_LIBDIR" ] || return 1
-		probe_ldflags="-L$OPENSSL_LIBDIR -lcrypto"
+		probe_ldflags=$(find_crypto_lib "$OPENSSL_LIBDIR") || return 1
 	elif [ -n "${OPENSSL_DIR:-}" ]; then
-		[ -d "$OPENSSL_DIR/lib" ] || return 1
-		probe_ldflags="-L$OPENSSL_DIR/lib -lcrypto"
+		probe_ldflags=$(find_crypto_lib "$OPENSSL_DIR/lib") || return 1
 	elif command -v pkg-config >/dev/null 2>&1; then
 		probe_ldflags="$(pkg-config --libs-only-L openssl 2>/dev/null || true) -lcrypto"
 	fi
