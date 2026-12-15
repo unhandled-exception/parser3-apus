@@ -149,9 +149,9 @@ git branch -u origin/apus-dev apus-dev
 
 Production profile (`--strip --with-amqp --with-redis`) при этом не меняется:
 `--with-system-openssl` добавляется явно. По умолчанию используется вендорная
-`cifra` — герметичная сборка из `lib_src/`. В OpenSSL-режиме `cifra` не
+`cifra` — герметичная сборка из `parser3/src/lib/cifra`. В OpenSSL-режиме `cifra` не
 компилируется и не линкуется, бинарник динамически зависит от системной
-`libcrypto` (на Windows — от `libcrypto-<major>-x64.dll`), а в строке версии
+`libcrypto` (в Windows unit-сборках — от `libcrypto-<major>-x64.dll`), а в строке версии
 появляется токен `openssl`. Флаг `--with-openssl` не поддерживается. Удаление
 `cifra` — отдельное будущее решение (T69), не часть этого режима. Подробности —
 [`docs/crypto.md`](docs/crypto.md) и

@@ -191,7 +191,7 @@
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
 - Fork-версия: `VERSION` + `CHANGELOG.md`, база — `parser3/configure.ac`, без `git describe`. Нативно `PARSER_VERSION_FORK=1` по умолчанию (`-apus-$(cat VERSION)`), в Docker/CI — `0` (upstream-версия); патч `configure`/`configure.ac` только в одноразовой копии.
 - **crypto backend** «системный OpenSSL» (ADR 0014) — opt-in `--with-system-openssl`: именованный **production profile** (`--strip --with-amqp --with-redis`) не меняется, боевая сборка добавляет флаг явно (`./apus build --strip --with-amqp --with-redis --with-system-openssl`); для OpenSSL-сборки отдельный CI-прогон и отдельный size-baseline с тем же лимитом, `cifra`-baseline не ослабляется.
-- Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KB от stripped-baseline и проверяет совпадение `build:` с каноническими флагами `apus build --print-config`; baseline выбирается по платформе и профилю (`baseline*.txt`), для OpenSSL-профиля — свой файл с тем же лимитом.
+- Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KiB от stripped-baseline и проверяет совпадение `build:` с каноническими флагами `apus build --print-config`; baseline выбирается по платформе и профилю (`baseline*.txt`), для OpenSSL-профиля — свой файл с тем же лимитом.
 - Локально и в CI используется один и тот же профиль и один и тот же скрипт.
 
 ## Upstream sync (T18)
@@ -224,7 +224,7 @@
 - Coverage — не CI-гейт; `make -C unit coverage` или `./apus test coverage [unit|adapter|all]`, отчёты в `unit/build-coverage/` (и `build/parser3/src/classes` для адаптера); цифры зависят от компилятора/платформы.
 - Решение по уровням и `apus test` — ADR `0009-apus-test-tiers.md`.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`dtype`/`charsetlen`/`charset`/`ivlen`/`taglen`, binary+charset, гигантские длины, мусорный base64, лишние байты.
-- Контроль размера: дельта к baseline ≤100 KB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt`, `docker/baseline.txt` или отдельный OpenSSL-baseline (`docker/baseline-x86_64-openssl.txt`, `docker/baseline-openssl.txt`); замер `size`/`ls -l` до и после, цифры в PR.
+- Контроль размера: дельта к baseline ≤100 KiB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt`, `docker/baseline.txt` или отдельный OpenSSL-baseline (`docker/baseline-x86_64-openssl.txt`, `docker/baseline-openssl.txt`); замер `size`/`ls -l` до и после, цифры в PR.
 - Baseline upstream в Docker: 9 известных падений для `aarch64` (`docker/known-failures-aarch64.txt`) и 5 для нативного `x86_64` (`docker/known-failures-x86_64.txt`); CI падает только на новых. `docker/known-failures-emulated.txt` добавляет падения только локального amd64 под qemu/Rosetta (сеть Docker Desktop, crash `448`).
 - `pa_sha2` strict aliasing (T12) исправлен в upstream-коммите `7db25fb8` (bug #1243): fork-фикс и golden `apus-005-sha256` удалены при синхронизации T54; SHA-2 покрыт upstream-тестом `141` и юнитами `test_sha2*`.
 

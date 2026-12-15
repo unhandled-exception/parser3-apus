@@ -14,8 +14,8 @@
   AES-GCM/CBC/legacy, HKDF-SHA256, HMAC-SHA256 и SHA-256 идут через
   EVP/fetch API, бинарник динамически зависит от `libcrypto`, а в строке
   версии появляется токен `openssl`. По умолчанию backend остаётся `cifra`;
-  удаление `cifra` — отдельное будущее решение. Для OpenSSL-профиля добавлены
-  отдельный Linux CI-прогон и size-baseline (`#140`, `#141`).
+  удаление `cifra` — отдельное будущее решение (`#140`). Для OpenSSL-профиля
+  добавлены отдельный Linux CI-прогон и size-baseline (`#141`).
 - Opt-in OpenSSL для Windows unit-сборок MSVC и MinGW/MSYS2 (`#142`):
   `OPENSSL=1`/`WITH_OPENSSL=1` (или аргумент `openssl` у
   `unit\build-msvc.cmd`), `OPENSSL_DIR` с headers и import library,

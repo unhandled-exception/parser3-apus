@@ -65,9 +65,9 @@ OpenSSL-режим поддержан в unit-сборках crypto core. `cifra
 исходники. Нужны headers, import library (`libcrypto.lib` или `crypto.lib`) и
 `libcrypto-<major>-x64.dll` от OpenSSL ≥ 3.0 для x64, собранные совместимым
 компилятором/CRT. Варианты поставки: vcpkg (`openssl:x64-windows`), MSYS2
-(`mingw-w64-x86_64-openssl`) или сторонние сборки OpenSSL (например,
-Shining Light Productions — локальный вариант; в CI используются vcpkg и
-MSYS2, сторонние установщики не используются).
+(`mingw-w64-x86_64-openssl`) или сторонние сборки OpenSSL (локально
+допустимы, если выполнены требования к версии и x64; в CI используются только
+vcpkg и MSYS2).
 
 MSVC (`unit\build-msvc.cmd`):
 
@@ -77,12 +77,12 @@ unit\build-msvc.cmd openssl
 ```
 
 Режим также включается аргументом `OPENSSL=1`/`WITH_OPENSSL=1` или
-переменными окружения `OPENSSL=1`/`WITH_OPENSSL=1`. `OPENSSL_DIR` — каталог
+переменными окружения (`set OPENSSL=1` или `set WITH_OPENSSL=1`). `OPENSSL_DIR` — каталог
 с `include\openssl\...` и `lib\libcrypto.lib` (или `lib\crypto.lib`);
 DLL `libcrypto-<major>-x64.dll` ищется в `bin\`, иначе должна быть в `PATH`.
-Скрипт проверяет заголовки OpenSSL ≥ 3.0, импорт-библиотеку и мажорную
-версию DLL, копирует DLL в каталог тестовых `.exe` (если она в
-`OPENSSL_DIR\bin`), а при отсутствии чего-либо падает с явной ошибкой.
+Скрипт проверяет заголовки OpenSSL ≥ 3.0, импорт-библиотеку и имя DLL по
+мажорной версии заголовков, копирует DLL в каталог тестовых `.exe` (если она
+в `OPENSSL_DIR\bin`), а при отсутствии чего-либо падает с явной ошибкой.
 
 MinGW/MSYS2 (`unit/Makefile`):
 
