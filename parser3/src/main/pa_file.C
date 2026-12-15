@@ -17,7 +17,7 @@
 #include <direct.h>
 #endif
 
-volatile const char * IDENT_PA_FILE_C="$Id: pa_file.C,v 1.19 2026/12/10 21:18:57 moko Exp $" IDENT_PA_FILE_H;
+volatile const char * IDENT_PA_FILE_C="$Id: pa_file.C,v 1.22 2026/12/14 01:06:31 moko Exp $" IDENT_PA_FILE_H;
 
 // a tainted path scheme (file://, http:// or parser://) would be accepted
 //#define IGNORE_FILE_PREFIX_LANGUAGES
@@ -199,7 +199,8 @@ struct File_read_action_info {
 
 static void file_read_action(struct stat& finfo, int f, const String& file_spec, void *context) {
 	File_read_action_info& info = *static_cast<File_read_action_info *>(context);
-	size_t to_read_size = check_file_size(info.limit && info.limit < (size_t)finfo.st_size ? info.limit : (size_t)finfo.st_size, &file_spec);
+	uint64_t rest = info.offset < (uint64_t)finfo.st_size ? finfo.st_size - info.offset : 0;
+	size_t to_read_size = check_file_size(info.limit && info.limit < rest ? info.limit : rest, &file_spec);
 	if(to_read_size) {
 		if(info.offset)
 			 pa_lseek(f, info.offset, SEEK_SET); // seek never fails as POSIX allows the file offset to be set beyond the EOF
@@ -230,7 +231,7 @@ File_read_result file_read_binary(const String& file_spec, bool fail_on_read_pro
 File_read_result file_read(Request_charsets& charsets, const String& file_spec,
 			bool as_text, HashStringValue *options,
 			bool fail_on_read_problem,
-			size_t offset = 0, size_t limit = 0, bool transcode_text_result = true) {
+			uint64_t offset = 0, size_t limit = 0, bool transcode_text_result = true) {
 	File_read_result result = {false, 0, 0, 0};
 	if(options){
 		int valid_options = pa_get_valid_file_options_count(*options);
@@ -273,12 +274,12 @@ File_read_result file_load(Request& r, const String& file_spec,
 			bool fail_on_read_problem,
 			bool transcode_text_result) {
 
-	size_t offset = 0;
+	uint64_t offset = 0;
 	size_t limit = 0;
 
 	if(options){
 		if(Value *voffset = (Value *)options->get(sql_offset_name))
-			offset = r.process(*voffset).as_int();
+			offset = r.process(*voffset).as_wint(); // beyond 2 GiB
 		if(Value *vlimit = (Value *)options->get(sql_limit_name))
 			limit = r.process(*vlimit).as_int();
 		// no check on options count here
@@ -427,6 +428,7 @@ bool file_write_action_under_lock(const String& file_spec, const char* action_na
 struct File_write_action_info {
 	const char* str;
 	size_t length;
+	size_t empty_file_bom_length; // skipped if the file is not empty
 };
 #endif
 
@@ -442,6 +444,11 @@ static void file_write_action(int f, void *context) {
 
 	const char* data=info.str;
 	size_t left=info.length;
+
+	if(info.empty_file_bom_length && pa_lseek(f, 0, SEEK_END)>0){ // file is not empty
+		data+=info.empty_file_bom_length;
+		left-=info.empty_file_bom_length;
+	}
 
 	while(left) {
 		size_t portion=min(left, (size_t)FILE_WRITE_CHUNK_SIZE);
@@ -464,10 +471,14 @@ void file_write(
 				bool do_append,
 				Charset* asked_charset) {
 
+	size_t empty_file_bom_length=0;
+
 	if(as_text && asked_charset){
 		String::C body=String::C(data, size);
 		if(asked_charset==&pa_UTF16_charset){
-			body=Charsets::encodeUTF16(Charset::transcode(body, charsets.source(), pa_UTF8_charset), !do_append /* the signature at the beginning only */);
+			body=Charsets::encodeUTF16(Charset::transcode(body, charsets.source(), pa_UTF8_charset), true /* with BOM */);
+			if(do_append)
+				empty_file_bom_length=2; // skipped if the file is not empty
 			as_text=false; // under Windows text mode would add \r
 		} else
 			body=Charset::transcode(body, charsets.source(), *asked_charset);
@@ -475,7 +486,7 @@ void file_write(
 		size=body.length;
 	};
 
-	File_write_action_info info={data, size};
+	File_write_action_info info={data, size, empty_file_bom_length};
 
 	file_write_action_under_lock(
 		file_spec,

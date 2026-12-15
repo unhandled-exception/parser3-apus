@@ -57,7 +57,7 @@
 12. void: OK ""
 13. bool: OK OK 1 0
 14. date: parser.runtime: is 'date', it has no string representation
-15. code: parser.runtime: is 'junction', it has no string representation
+15. code: OK
 16. nested array: parser.runtime: redis command argument can not be a nested array or a hash
 17. hash in array: parser.runtime: redis command argument can not be a nested array or a hash
 18. hset hash: 3
@@ -102,6 +102,11 @@
 5. kill: 1
 6. killed: redis: get failed: Server closed the connection
 7. no auto_reconnect: redis: connection is broken (auto_reconnect is not enabled): Server closed the connection
+
+8. select: OK OK
+9. kill: 1
+10. killed: redis: get failed: Server closed the connection
+11. reconnected to the selected db: in db 3
 === 005.html
 
 

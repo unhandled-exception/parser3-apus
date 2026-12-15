@@ -26,7 +26,7 @@
 #include "pa_array.h"
 #include "pa_varray.h"
 
-volatile const char * IDENT_TABLE_C="$Id: table.C,v 1.386 2026/11/29 13:29:18 moko Exp $";
+volatile const char * IDENT_TABLE_C="$Id: table.C,v 1.390 2026/12/14 05:44:52 moko Exp $";
 
 // class
 
@@ -641,7 +641,9 @@ static void _save(Request& r, MethodParams& params) {
 	const String& file_name=params.as_file_name(param_index++);
 	String file_spec=r.full_disk_path(file_name);
 
-	if(do_append && file_exist(file_spec))
+	uint64_t size;
+	time_t atime, mtime, ctime;
+	if(do_append && file_stat(file_spec, size, atime, mtime, ctime, false) && size) // an empty file gets the column names too
 		output_column_names=false;
 
 	TableControlChars control_chars;
@@ -818,9 +820,9 @@ struct Row_info {
 };
 #endif
 static void table_row_to_hash(Table::element_type row, Row_info *info) {
+	info->table->set_current(info->row++); // change context row, before rows without key are ignored
 	const String* key;
 	if(info->key_code) {
-		info->table->set_current(info->row++); // change context row
 		Value& sv_processed=info->r->process(*info->key_code);
 		key=&sv_processed.as_string();
 	} else {
@@ -880,8 +882,6 @@ static void table_row_to_hash(Table::element_type row, Row_info *info) {
 			break;
 		}
 		case C_CODE: {
-			if(!info->key_code)
-				info->table->set_current(info->row++); // change context row
 			exist=info->hash->put_dont_replace(*key, &info->r->process(*info->value_code));
 			break;
 		}
@@ -1306,6 +1306,8 @@ inline Table::element_type row_from_string(Request& r, MethodParams& params){
 		char *data=sdata.base;
 		while( lsplit_sresult sr=lsplit(&data, separator, encloser, sdata) )
 			*row+=sr.piece;
+		if(row->count() && row->get(row->count()-1)->is_empty()) // the last empty cell is not added, as split does
+			row->remove(row->count()-1);
 	} else
 		string.split(*row, 0, separator, String::L_AS_IS);
 
@@ -1316,33 +1318,44 @@ static void _append(Request& r, MethodParams& params) {
 	VTable vtable=GET_SELF(r, VTable);
 	Table& table=vtable.table();
 
+	if(table.count() >= pa_array_limit) // before the row is added
+		throw Exception(PARSER_RUNTIME, 0, "table size (%d) exceeds limit $MAIN:LIMITS.max_array_size (%d)", table.count()+1, pa_array_limit);
+
 	HashStringValue* hash=params[0].get_hash();
 	if(hash){
 		Temp_current tc(table);
 		table+=new ArrayString();
 		table.set_current(table.count()-1);
-		hash->for_each<VTable*>(update_cell, &vtable);
+		try {
+			hash->for_each<VTable*>(update_cell, &vtable);
+		} catch(...) {
+			table.remove_current(); // no partially filled row
+			throw;
+		}
 	} else {
 		table+=row_from_string(r, params);
 	}
-
-	if(table.count() > pa_array_limit)
-		throw Exception(PARSER_RUNTIME, 0, "table size (%d) exceeds limit $MAIN:LIMITS.max_array_size (%d)", table.count(), pa_array_limit);
 }
 
 static void _insert(Request& r, MethodParams& params) {
 	VTable vtable=GET_SELF(r, VTable);
 	Table& table=vtable.table();
+
+	if(table.count() >= pa_array_limit) // before the row is added
+		throw Exception(PARSER_RUNTIME, 0, "table size (%d) exceeds limit $MAIN:LIMITS.max_array_size (%d)", table.count()+1, pa_array_limit);
+
 	HashStringValue* hash=params[0].get_hash();
 	if(hash){
 		table.insert(table.current(), new ArrayString());
-		hash->for_each<VTable*>(update_cell, &vtable);
+		try {
+			hash->for_each<VTable*>(update_cell, &vtable);
+		} catch(...) {
+			table.remove_current(); // no partially filled row
+			throw;
+		}
 	} else {
 		table.insert(table.current(), row_from_string(r, params));
 	}
-
-	if(table.count() > pa_array_limit)
-		throw Exception(PARSER_RUNTIME, 0, "table size (%d) exceeds limit $MAIN:LIMITS.max_array_size (%d)", table.count(), pa_array_limit);
 }
 
 static void _delete(Request& r, MethodParams&) {
@@ -1360,9 +1373,17 @@ static void join_named_row(Table& src, Table* dest) {
 	}
 	*dest+=dest_row;
 }
-static void join_nameless_row(Table& src, Table* dest) {
-	*dest+=src[src.current()];
+
+static Table::element_type copy_row(Table::element_type src_row) { // not shared with the source table
+	Table::element_type row(new ArrayString(src_row->count()));
+	row->append(*src_row);
+	return row;
 }
+
+static void join_nameless_row(Table& src, Table* dest) {
+	*dest+=copy_row(src[src.current()]);
+}
+
 static void _join(Request& r, MethodParams& params) {
 	if(Table* src=params.as_table(0, "source")){
 		Table::Action_options o=get_action_options(r, params, 1, *src);
@@ -1591,7 +1612,7 @@ static void _select(Request& r, MethodParams& params) {
 					break;
 
 				if(condition && ++appended > (size_t)offset && source_table.valid(row)) // ...condition is true, adding to the result
-					result_table+=source_table[row];
+					result_table+=copy_row(source_table[row]);
 				if(row==0) break;
 			}
 		} else {
@@ -1604,7 +1625,7 @@ static void _select(Request& r, MethodParams& params) {
 					break;
 
 				if(condition && ++appended > (size_t)offset && source_table.valid(row)) // ...condition is true, adding to the result
-					result_table+=source_table[row];
+					result_table+=copy_row(source_table[row]);
 			}
 		}
 	}
@@ -1625,7 +1646,9 @@ static void _rename(Request& r, MethodParams& params) {
 		names=params.as_hash(0);
 
 	Table& table=GET_SELF(r, VTable).table();
-	if(Table::columns_type columns=table.columns()) {
+	if(Table::columns_type source_columns=table.columns()) {
+		Table::columns_type columns=new ArrayString(source_columns->count()); // a copy, to avoid sharing with other tables and templates
+		columns->append(*source_columns);
 		if(names){
 			for(size_t i=0; i<columns->count(); i++) {
 				const String *column = columns->get(i);
@@ -1643,7 +1666,7 @@ static void _rename(Request& r, MethodParams& params) {
 					columns->put(i, name_to);
 			}
 		}
-		table.column_names_init();
+		table.set_columns(columns);
 	} else
 		throw Exception(PARSER_RUNTIME, 0, "columns renaming is not supported for nameless tables");
 }

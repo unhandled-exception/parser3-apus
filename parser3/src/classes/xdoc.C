@@ -28,7 +28,7 @@
 #include "xnode.h"
 #include "pa_charsets.h"
 
-volatile const char * IDENT_XDOC_C="$Id: xdoc.C,v 1.208 2026/09/29 02:56:52 moko Exp $";
+volatile const char * IDENT_XDOC_C="$Id: xdoc.C,v 1.211 2026/12/14 18:24:07 moko Exp $";
 
 // defines
 
@@ -209,7 +209,7 @@ static void _createElementNS(Request& r, MethodParams& params) {
 		xmlNs& ns=pa_xmlMapNs(xmldoc, namespaceURI, prefix);
 		node=xmlNewDocNode(&xmldoc, &ns, localName, NULL);
 	} else
-		node=xmlNewDocNode(&xmldoc, NULL, qualifiedName/*unqualified, actually*/, NULL);
+		node=xmlNewDocNode(&xmldoc, *namespaceURI ? &pa_xmlMapNs(xmldoc, namespaceURI, 0) : NULL, qualifiedName/*unqualified, actually*/, NULL); // default namespace
 	writeNode(r, vdoc, node);
 }
 
@@ -402,8 +402,11 @@ static void _load(Request& r, MethodParams& params) {
 	const char* uri_cstr;
 	if(uri->pos("://")==STRING_NOT_FOUND) // disk path
 		uri_cstr=r.full_disk_path(*uri).taint_cstr(String::L_FILE_SPEC);
-	else // xxx:// 
+	else { // xxx://
+		if(uint scheme=path_scheme(*uri))
+			check_path_scheme(scheme, *uri, PA_ALLOW_ALL);
 		uri_cstr=uri->taint_cstr(String::L_AS_IS); // leave as-is for xmlParseFile to handle
+	}
 
 	/// @todo!! add SAFE MODE!!
 	xmlDoc* xmldoc=xmlReadFile(uri_cstr, NULL, XML_PARSE_OPTIONS);
@@ -510,11 +513,7 @@ static void _file(Request& r, MethodParams& params) {
 	String::C buf=xdoc2buf(r, vdoc, oo, 0/*file_name. not to file, to memory*/);
 
 	VFile& vfile=*new VFile;
-	VHash& vhcontent_type=*new VHash;
-	vhcontent_type.hash().put(value_name, new VString(*oo.mediaType));
-	vhcontent_type.hash().put("charset", new VString(*oo.encoding));
-
-	vfile.set_binary(false/*not tainted*/, buf.str?buf.str:""/*to distinguish from stat-ed file*/, buf.length, oo.filename, &vhcontent_type);
+	vfile.set_binary(false/*not tainted*/, buf.str?buf.str:""/*to distinguish from stat-ed file*/, buf.length, oo.filename, new VString(*oo.mediaType), 0, &pa_charsets.get(*oo.encoding));
 
 	// write out result
 	r.write(vfile);

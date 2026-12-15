@@ -15,7 +15,7 @@
 #include "pa_vbool.h"
 #include "pa_os.h"
 
-volatile const char * IDENT_AMQP_C="$Id: amqp.C,v 1.31 2026/10/16 18:59:50 moko Exp $" IDENT_PA_VAMQP_H;
+volatile const char * IDENT_AMQP_C="$Id: amqp.C,v 1.37 2026/12/14 02:27:24 moko Exp $" IDENT_PA_VAMQP_H;
 
 class MAmqp: public Methoded {
 public: // VStateless_class
@@ -84,6 +84,23 @@ public:
 	~Temp_amqp_connection() { if(fconnection) amqp_destroy_connection(fconnection); }
 	amqp_connection_state_t release() { amqp_connection_state_t result=fconnection; fconnection=0; return result; }
 };
+
+// destroys the received message when the callback or its conversion throws as well
+class Temp_amqp_envelope {
+	amqp_envelope_t& fenvelope;
+public:
+	Temp_amqp_envelope(amqp_envelope_t& aenvelope): fenvelope(aenvelope) {}
+	~Temp_amqp_envelope() { amqp_destroy_envelope(&fenvelope); }
+};
+
+static void amqp_restore_qos(VAmqp& self, bool checked) {
+	if(!self.fprefetch_count)
+		return;
+	amqp_basic_qos(self.fconnection, self.fchannel, 0, self.fprefetch_count, 0);
+	amqp_rpc_reply_t res = amqp_get_rpc_reply(self.fconnection);
+	if(checked)
+		check(self, res, "qos ");
+}
 
 static void amqp_connect(VAmqp& self, Request& r, HashStringValue* options) {
 	const char* host_c = "localhost";
@@ -203,6 +220,7 @@ static void amqp_connect(VAmqp& self, Request& r, HashStringValue* options) {
 	self.fchannel = channel;
 	self.fstate = VAmqp::ALIVE;
 	self.freconnect_interval = reconnect_interval_sec;
+	amqp_restore_qos(self, true);
 }
 
 // Repairs a channel-level error cheaply: reopen on the same connection. Only valid when the server has already
@@ -216,6 +234,7 @@ static void amqp_repair_channel(VAmqp& self) {
 	check(self, amqp_get_rpc_reply(self.fconnection), "channel repair ");
 	self.fchannel = channel;
 	self.fstate = VAmqp::ALIVE;
+	amqp_restore_qos(self, true);
 }
 
 // voluntarily closes and reopens an otherwise-healthy channel
@@ -223,6 +242,7 @@ static void amqp_reset_channel(VAmqp& self) {
 	amqp_channel_close(self.fconnection, self.fchannel, AMQP_REPLY_SUCCESS);
 	amqp_channel_open(self.fconnection, self.fchannel);
 	amqp_get_rpc_reply(self.fconnection);
+	amqp_restore_qos(self, false); // called from a destructor, errors are found by the next call
 }
 
 void VAmqp::ensure_connected() {
@@ -250,6 +270,7 @@ static void _create(Request& r, MethodParams& params) {
 
 #ifdef WITH_AMQP
 	self.fcreate_options = params.count()>0 ? params.as_hash(0) : 0;
+	self.fprefetch_count = 0; // a new connection, ^qos of the previous one is not kept
 	amqp_connect(self, r, self.fcreate_options);
 #else
 	(void)params; (void)self;
@@ -259,7 +280,7 @@ static void _create(Request& r, MethodParams& params) {
 
 #ifdef WITH_AMQP
 
-#define AMQP_STRING(s,l) new String(String::C(pa_strdup((const char*)(s), (l)), (l)))
+#define AMQP_STRING(s,l) new String(String::C(pa_strdup((const char*)(s), (l)), (l)), String::L_TAINTED)
 #define AMQP_VSTRING(s,l) new VString(*AMQP_STRING(s,l))
 
 // broker-defined arguments/headers (x-message-ttl, x-dead-letter-exchange, ...)
@@ -282,10 +303,12 @@ static amqp_table_t amqp_build_arguments_table(Request& r, HashStringValue* argu
 		} else if(value.is_bool()){
 			entries[i].value.kind = AMQP_FIELD_KIND_BOOLEAN;
 			entries[i].value.value.boolean = value.as_bool();
+		} else if(dynamic_cast<VHash*>(&value) || dynamic_cast<VArray*>(&value)){ // nested tables are not supported
+			throw Exception(PARSER_RUNTIME, new String(it.key(), String::L_TAINTED), "can not be a hash or an array");
 		} else {
 			double d = value.as_double();
 			double rounded = round(d);
-			if(ulp_eq_double(d, rounded)){
+			if(ulp_eq_double(d, rounded) && rounded >= -9223372036854775808.0 && rounded < 9223372036854775808.0){ // -2^63 <= i64 < 2^63, others and nan are f64
 				entries[i].value.kind = AMQP_FIELD_KIND_I64;
 				entries[i].value.value.i64 = (int64_t)rounded;
 			} else {
@@ -304,6 +327,19 @@ static amqp_table_t amqp_build_arguments_table(Request& r, HashStringValue* argu
 // reverse of amqp_build_arguments_table - decodes a broker-provided field table (e.g. message headers) back into a hash.
 static VHash* amqp_table_to_hash(amqp_table_t& table);
 
+// beyond the precise int range is string
+static Value* amqp_int64(int64_t value) {
+	if(value>=PA_WINT_MIN && value<=PA_WINT_MAX)
+		return new VInt(value);
+	return new VString(*new String(pa_itoa(value)));
+}
+
+static Value* amqp_uint64(uint64_t value) {
+	if(value<=(uint64_t)PA_WINT_MAX)
+		return new VInt((pa_wint)value);
+	return new VString(*new String(pa_uitoa(value)));
+}
+
 static Value* amqp_field_to_value(amqp_field_value_t& f) {
 	switch(f.kind){
 		case AMQP_FIELD_KIND_UTF8:
@@ -317,9 +353,9 @@ static Value* amqp_field_to_value(amqp_field_value_t& f) {
 		case AMQP_FIELD_KIND_U16: return new VInt((pa_wint)f.value.u16);
 		case AMQP_FIELD_KIND_I32: return new VInt((pa_wint)f.value.i32);
 		case AMQP_FIELD_KIND_U32: return new VInt((pa_wint)f.value.u32);
-		case AMQP_FIELD_KIND_I64: return new VInt((pa_wint)f.value.i64);
-		case AMQP_FIELD_KIND_U64: return new VInt((pa_wint)f.value.u64);
-		case AMQP_FIELD_KIND_TIMESTAMP: return new VInt((pa_wint)f.value.u64);
+		case AMQP_FIELD_KIND_I64: return amqp_int64(f.value.i64);
+		case AMQP_FIELD_KIND_U64: return amqp_uint64(f.value.u64);
+		case AMQP_FIELD_KIND_TIMESTAMP: return amqp_uint64(f.value.u64);
 		case AMQP_FIELD_KIND_F32: return new VDouble((double)f.value.f32);
 		case AMQP_FIELD_KIND_F64: return new VDouble(f.value.f64);
 		case AMQP_FIELD_KIND_DECIMAL: {
@@ -454,20 +490,20 @@ static void _release(Request& r, MethodParams&) {
 }
 
 // to allow both [] and () call syntax
-static uint64_t as_delivery_tag(MethodParams& params, int index=0) {
-	const String &tag_s=params.as_string(index, "delivery tag must not be code");
+static uint64_t as_delivery_tag(Request& r, MethodParams& params, int index=0) {
+	const String &tag_s=r.process(params[index]).as_string();
 	return pa_atoul(tag_s.cstr());
 }
 
 static void _ack(Request& r, MethodParams& params) {
 	VAmqp& self=GET_SELF(r, VAmqp);
-	int ret = amqp_basic_ack(self.connection(), self.channel(), as_delivery_tag(params), 0);
+	int ret = amqp_basic_ack(self.connection(), self.channel(), as_delivery_tag(r, params), 0);
 	status_check(self, ret, "ack ");
 }
 
 static void _nack(Request& r, MethodParams& params) {
 	VAmqp& self=GET_SELF(r, VAmqp);
-	uint64_t tag=as_delivery_tag(params);
+	uint64_t tag=as_delivery_tag(r, params);
 	bool requeue=false;
 	if(params.count()>1){
 		if(HashStringValue* options=params.as_hash(1)){
@@ -499,11 +535,12 @@ static void _qos(Request& r, MethodParams& params) {
 	}
 	amqp_basic_qos(self.connection(), self.channel(), 0, prefetch_count, 0);
 	check(self, amqp_get_rpc_reply(self.connection()), "qos ");
+	self.fprefetch_count=prefetch_count;
 }
 
 static void _reject(Request& r, MethodParams& params) {
 	VAmqp& self=GET_SELF(r, VAmqp);
-	uint64_t tag=as_delivery_tag(params);
+	uint64_t tag=as_delivery_tag(r, params);
 	bool requeue=true; // by default return to queue
 	if(params.count()>1){
 		if(HashStringValue* options = params.as_hash(1)){
@@ -836,6 +873,8 @@ static void _consume(Request& r, MethodParams& params) {
 			Value* value=i.value();
 			if(key=="callback"){
 				callback=value->get_junction();
+				if(!callback || !callback->method || !callback->method->params_names || callback->method->params_count != 1)
+					throw Exception(PARSER_RUNTIME, 0, "$.callback must be parser method with 1 parameter");
 			} else if(key=="queue"){
 				queue_c=value->as_string().cstr();
 			} else if(key=="consumer_tag"){
@@ -885,13 +924,13 @@ static void _consume(Request& r, MethodParams& params) {
 			// timeout is the max idle gap between messages, re-armed on every wait
 			amqp_rpc_reply_t res = amqp_consume_message_checked(self.connection(), self.channel(), &envelope, amqp_wait_tv(tv, timeout));
 			if(res.reply_type == AMQP_RESPONSE_NORMAL){
+				Temp_amqp_envelope temp_envelope(envelope);
 				VHash *vh=amqp_message_hash(envelope);
 				Value *params_cb[]={vh};
 				METHOD_FRAME_ACTION(*callback->method, r.method_frame, callback->self, {
 					frame.store_params(params_cb, 1);
 					r.call(frame);
 				});
-				amqp_destroy_envelope(&envelope);
 			} else if(res.reply_type == AMQP_RESPONSE_LIBRARY_EXCEPTION && res.library_error == AMQP_STATUS_TIMEOUT) {
 				break; // idle too long - stop cleanly
 			} else {
@@ -910,8 +949,8 @@ static void _consume(Request& r, MethodParams& params) {
 			// the rest is drained with a non-blocking poll until nothing more is ready
 			amqp_rpc_reply_t res = amqp_consume_message_checked(self.connection(), self.channel(), &envelope, amqp_wait_tv(tv, received==0 ? timeout : 0));
 			if(res.reply_type == AMQP_RESPONSE_NORMAL){
+				Temp_amqp_envelope temp_envelope(envelope);
 				result_array+=amqp_message_hash(envelope);
-				amqp_destroy_envelope(&envelope);
 			} else if(res.reply_type == AMQP_RESPONSE_LIBRARY_EXCEPTION && res.library_error == AMQP_STATUS_TIMEOUT) {
 				break; // nothing (more) ready - return what we have
 			} else {

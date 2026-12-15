@@ -18,7 +18,7 @@
 #include "pa_vbool.h"
 #include "pa_vmethod_frame.h"
 
-volatile const char * IDENT_HASH_C="$Id: hash.C,v 1.176 2026/12/10 22:03:35 moko Exp $";
+volatile const char * IDENT_HASH_C="$Id: hash.C,v 1.178 2026/12/13 15:46:04 moko Exp $";
 
 // class
 
@@ -57,6 +57,7 @@ public:
 		columns(new ArrayString),
 		one_bool_column(false),
 		value_type(avalue_type),
+		columns_count(0),
 		empty(0) {
 	}
 
@@ -66,6 +67,7 @@ public:
 				// another query in multi_statements mode
 				columns=new ArrayString;
 				columns_count=0;
+				one_bool_column=false;
 			}
 			*columns+=new String(str, String::L_TAINTED /* no length as 0x00 can be inside */);
 			return false;
@@ -844,7 +846,7 @@ MHash::MHash(): Methoded("hash")
 	// ^a.intersects[b] = bool
 	add_native_method("intersects", Method::CT_DYNAMIC, _intersects, 1, 1);
 
-	// ^a.delete[key]
+	// ^a.delete[key[;key...]]
 	add_native_method("delete", Method::CT_DYNAMIC, _delete, 0, 10000);
 
 	// ^a.contains[key]
