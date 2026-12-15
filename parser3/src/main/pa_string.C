@@ -12,7 +12,7 @@
 #include "pa_charset.h"
 #include "pa_vregex.h"
 
-volatile const char * IDENT_PA_STRING_C="$Id: pa_string.C,v 1.292 2026/12/10 21:18:57 moko Exp $" IDENT_PA_STRING_H;
+volatile const char * IDENT_PA_STRING_C="$Id: pa_string.C,v 1.295 2026/12/14 01:46:44 moko Exp $" IDENT_PA_STRING_H;
 
 const String String::Empty;
 
@@ -450,20 +450,19 @@ const String& String::right(Charset& charset, size_t n) const {
 	if(charset.isUTF8()){
 		const XMLByte* src_begin=(const XMLByte*)cstr();
 		const XMLByte* src_end=src_begin+self_length;
-		const XMLByte* ptr=src_end;
 
-		// step back by n characters: continuation bytes (80-BF) belong to the leading byte before them,
-		// but only if it expects exactly that many, otherwise the byte is a character of its own (as length() counts it);
-		// the only exception is the last character cut off by the end of the string, length() counts it as a whole
-		while(n-- && ptr>src_begin) {
-			const XMLByte* lead=ptr-1;
-			while(lead>src_begin && (*lead & 0xC0)==0x80 && ptr-lead<6) // 6 bytes is the longest character
-				lead--;
-			size_t expected=lengthUTF8Char(*lead);
-			size_t present=ptr-lead;
-			ptr=(expected==present || (expected>present && ptr==src_end)) ? lead : ptr-1;
+		// counting forward as length() and mid() do, but from a point before the last n characters (6 bytes at most each),
+		// which is a character boundary for sure: none of the 5 bytes before it can start a character crossing it
+		const XMLByte* sync=n < self_length/6 ? src_end-n*6 : src_begin;
+		for(; sync>src_begin; sync--) {
+			const XMLByte* b=sync-src_begin>5 ? sync-5 : src_begin;
+			while(b<sync && b+lengthUTF8Char(*b)<=sync)
+				b++;
+			if(b==sync)
+				break;
 		}
-		from=ptr-src_begin;
+		size_t count=lengthUTF8(sync, src_end);
+		from=(sync-src_begin)+(count>n ? getUTF8BytePos(sync, src_end, count-n) : 0);
 	} else
 		from=self_length>n ? self_length-n : 0;
 
@@ -581,21 +580,15 @@ Table* String::match(VRegex* vregex, Row_action row_action, void *info, int& mat
 	int prestart=0;
 	int poststart=0;
 	int postfinish=length();
-	int action_was_executed=-1;
+	bool notempty_atstart=false; // after a match: not an empty one at its end, but a longer one there is found
 	while(true) {
-		int exec_result=vregex->exec(subject, subject_length, ovector, ovector_size, prestart);
+		int exec_result=vregex->exec(subject, subject_length, ovector, ovector_size, prestart, notempty_atstart);
 
 		if(exec_result<0) // only PCRE_ERROR_NOMATCH might be here, other negative results cause an exception
 			break;
 
 		int prefinish=ovector[0];
 		poststart=ovector[1];
-
-		if (prestart==poststart && action_was_executed==1){
-			prestart++;
-			action_was_executed=0;
-			continue;
-		}
 
 		ArrayString* row=new ArrayString(3);
 		if(need_pre_post_match) {
@@ -614,13 +607,13 @@ Table* String::match(VRegex* vregex, Row_action row_action, void *info, int& mat
 		}
 		
 		matches_count++;
-		row_action(table, row, prestart - !action_was_executed, prefinish, poststart, postfinish, info);
+		row_action(table, row, prestart, prefinish, poststart, postfinish, info);
 
-		if(!global || (size_t)poststart>=subject_length) // last step, avoid prestart++ after last char
+		if(!global || (size_t)poststart>=subject_length) // last step
 			break;
 
 		prestart=poststart;
-		action_was_executed=1;
+		notempty_atstart=true;
 	}
 
 	row_action(table, 0/*last time, no raw*/, 0, 0, poststart, postfinish, info);

@@ -8,7 +8,7 @@
 #ifndef PA_VREGEX_H
 #define PA_VREGEX_H
 
-#define IDENT_PA_VREGEX_H "$Id: pa_vregex.h,v 1.20 2026/10/22 19:34:39 moko Exp $"
+#define IDENT_PA_VREGEX_H "$Id: pa_vregex.h,v 1.22 2026/12/14 01:46:44 moko Exp $"
 
 // include
 
@@ -120,7 +120,7 @@ public: // usage
 
 	void study();
 
-	int exec(const char* string, size_t string_len, int* ovector, int ovector_size, int prestart=0);
+	int exec(const char* string, size_t string_len, int* ovector, int ovector_size, int prestart=0, bool notempty_atstart=false);
 
 	// size_t info();
 

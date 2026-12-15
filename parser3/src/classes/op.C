@@ -23,7 +23,7 @@
 #include "syslog.h"
 #endif
 
-volatile const char * IDENT_OP_C="$Id: op.C,v 1.292 2026/11/25 22:11:08 moko Exp $";
+volatile const char * IDENT_OP_C="$Id: op.C,v 1.295 2026/12/14 13:36:29 moko Exp $";
 
 // defines
 
@@ -308,8 +308,8 @@ static void _for(Request& r, MethodParams& params) {
 	InCycle temp(r);
 
 	const String& var_name=params.as_string(0, "var name must be string");
-	int from=params.as_int(1, "from must be int", r);
-	int to=params.as_int(2, "to must be int", r);
+	pa_wint from=params.as_wint(1, "from must be int", r);
+	pa_wint to=params.as_wint(2, "to must be int", r);
 	Value& body_code=params.as_junction(3, "body must be code");
 	Value* delim_maybe_code=params.count()>4?&params[4]:0;
 
@@ -323,7 +323,7 @@ static void _for(Request& r, MethodParams& params) {
 	if(delim_maybe_code){ // delimiter set 
 		bool need_delim=false;
 
-		for(int i=from; i<=to; i++) {
+		for(pa_wint i=from; i<=to; i++) {
 			vint->set_int(i);
 
 			Value& sv_processed=r.process(body_code);
@@ -342,7 +342,7 @@ static void _for(Request& r, MethodParams& params) {
 				break;
 		}
 	} else {
-		for(int i=from; i<=to; i++) {
+		for(pa_wint i=from; i<=to; i++) {
 			vint->set_int(i);
  
 			r.process_write(body_code);
@@ -487,18 +487,21 @@ struct Try_catch_result {
 	Try_catch_result(): exception_should_be_handled(0) {}
 };
 
-/// Auto-object used for temporary changing Request::skip.
+/// Temporary changing Request::skip, restore() is not called after an exception: it cancels the pending break/continue/return
 class Temp_skip {
 	Request& frequest;
 	Request::Skip saved_skip;
+	VMethodFrame* saved_return_method_frame;
 public:
-	Temp_skip(Request& arequest) : frequest(arequest), saved_skip(arequest.get_skip()) {
+	Temp_skip(Request& arequest) : frequest(arequest), saved_skip(arequest.get_skip()), saved_return_method_frame(arequest.freturn_method_frame) {
 		arequest.set_skip(Request::SKIP_NOTHING);
 	}
-	~Temp_skip() {
+	void restore() {
 		// the interruption is not restored: if it is not set now, it is already thrown
-		if(frequest.get_skip() == Request::SKIP_NOTHING && saved_skip != Request::SKIP_INTERRUPTED)
+		if(frequest.get_skip() == Request::SKIP_NOTHING && saved_skip != Request::SKIP_INTERRUPTED) {
+			frequest.freturn_method_frame=saved_return_method_frame;
 			frequest.set_skip(saved_skip);
+		}
 	}
 };
 #endif
@@ -538,6 +541,7 @@ static Try_catch_result try_catch(Request& r, Value& body_code(Request&, I), I i
 				Temp_value_element temp(r, *catch_code->get_junction()->method_frame, exception_var_name, &details);
 				Temp_skip temp_skip(r);
 				result.processed_code=r.process(*catch_code);
+				temp_skip.restore();
 			}
 
 			Value* vhandled=details.handled();
@@ -645,8 +649,8 @@ static void cache_process(Cache_action_info& info) {
 static void locked_cache_put_action(int f, void *context) {
 	Cache_action_info& info=*static_cast<Cache_action_info *>(context);
 
-	// expiration time not spoiled by ^cache(0) or something?
-	if(info.scope->expires > time(0)) {
+	// expiration time not spoiled by ^cache(0) or something? no break/continue/return: the cached copy can't repeat them
+	if(info.scope->expires > time(0) && !info.r->get_skip()) {
 		// string -serialize> buffer
 		String::Cm serialized=info.processed_code->serialize(sizeof(Data_string_serialized_prolog));
 		Data_string_serialized_prolog& prolog=*reinterpret_cast<Data_string_serialized_prolog *>(serialized.str);
@@ -906,6 +910,7 @@ static void _try_operator(Request& r, MethodParams& params) {
 	if(finally_code){
 		Temp_skip temp(r);
 		Value& finally_result=r.process(*finally_code);
+		temp.restore();
 
 		// no exception in try/catch or finally, writing processed body_code or catch_code
 		r.write(result.processed_code);

@@ -10,7 +10,7 @@
 #include "pa_string.h"
 #include "pa_exception.h"
 
-volatile const char * IDENT_PA_INT_C="$Id: pa_int.C,v 1.11 2026/10/18 21:05:35 moko Exp $" IDENT_PA_INT_H;
+volatile const char * IDENT_PA_INT_C="$Id: pa_int.C,v 1.13 2026/12/13 21:56:25 moko Exp $" IDENT_PA_INT_H;
 
 #ifdef PA_WIDE_INT
 int check4int(pa_wint avalue){
@@ -19,26 +19,6 @@ int check4int(pa_wint avalue){
 	return (int)avalue;
 }
 #endif
-
-char* pa_itoa(int i){ // custom to support INT_MIN
-	const int base=10;
-	char buf[MAX_NUMBER + 1];
-	char* pos=buf + MAX_NUMBER;
-	*pos='\0';
-
-	bool negative=i < 0;
-	unsigned int n= i < 0 ? 0u-(unsigned int)i : (unsigned int)i;
-
-	do {
-		*(--pos)=(char)(n % base) + '0';
-		n/=base;
-	} while (n > 0);
-
-	if (negative) {
-		*(--pos) = '-';
-	}
-	return pa_strdup(pos, buf + MAX_NUMBER - pos);
-}
 
 // pa_atoui is based on Manuel Novoa III _strto_l for uClibc
 
@@ -201,24 +181,19 @@ double pa_atod(const char* str, const String* problem_source /* never null */) {
 	if(str[0]=='-') {
 		negative=true;
 		str++;
-		if(!*str || isspace(*str))
+		if(!*str || isspace(*str) || *str=='-' || *str=='+') // strtod would take the second sign
 			throw Exception("number.format", problem_source, "invalid number (double)");
 	} else if(str[0]=='+') {
 		str++;
-		if(!*str || isspace(*str))
+		if(!*str || isspace(*str) || *str=='-' || *str=='+')
 			throw Exception("number.format", problem_source, "invalid number (double)");
 	}
 
 	double result;
-	if(str[0]=='0') {
-		if(str[1]=='x' || str[1]=='X') {
-			// 0xABC
-			result=(double)pa_atoul(str, 0, problem_source);
-			return negative ? -result : result;
-		} else {
-			 // skip leading 0000, to disable octal interpretation
-			do str++; while(*str=='0');
-		}
+	if(str[0]=='0' && (str[1]=='x' || str[1]=='X')) {
+		// 0xABC
+		result=(double)pa_atoul(str, 0, problem_source);
+		return negative ? -result : result;
 	}
 
 	char *error_pos;

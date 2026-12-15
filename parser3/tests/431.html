@@ -2,6 +2,9 @@
 
 0.1 ^try-catch{ ^array::copy[ $.5[v5] $.-7[v7] ] }
 0.2 ^try-catch{ ^array::copy[ $.5[v5] $.12x5[v7] ] }
+0.3 $a[v0;v1] ^try-catch{ ^a.add[ $.5[v5] $.bad[v7] ] } ^a.count[] ^a.sort[;v]{$v} ^json:string[$a; $.array[object] ]
+0.4 $a[^array::create[]] ^try-catch{ ^a.append{v0}{^a.count[]v1}{^throw[bug;append;error]} } ^a.count[] ^a.sort[;v]{$v} ^json:string[$a; $.array[object] ]
+0.5 $a[^array::create[]] ^a.append{v0}{$a.5[v5]v6} ^a.count[] ^json:string[$a; $.array[object] ]
 
 join
 
@@ -28,6 +31,9 @@ $c[^array::copy[$a]]
 2.7 $c.10[value] $c.6[data6] ^c.remove(10) ^json:string[$c; $.array[array] ] ^c.count[all]
 2.8 $a[v0;v1;v2;v3] ^a.delete(1+1) ^a.delete[3] ^json:string[$a; $.array[array] ]
 2.9 $a[v0;v1;v2;v3;v4] ^a.delete(1+1) ^a.delete[3] ^json:string[$a; $.array[array] ]
+2.10 $a[v0;v1;v2] ^a.pop[] $a.4[v4] ^json:string[$a; $.array[object] ]
+2.11 $a[v0;v1;v2] ^a.remove(0) $a.4[v4] ^json:string[$a; $.array[object] ]
+2.12 $a[v0;v1;v2] ^a.delete(1) ^a.compact[] $a.4[v4] ^json:string[$a; $.array[object] ]
 
 key
 
@@ -55,6 +61,8 @@ key
      ^b.compact[] ^b.count[] ^json:string[$b; $.array[object] ]
      ^c.compact[undef] ^c.count[] ^json:string[$c; $.array[object] ]
      ^try-catch{ ^b.compact[bug] }
+
+3.11 $a[^array::copy[ $.1[v1] $.2[v2] ]] $r[^a.reverse[]] ^r.count[all] ^r.pop[]
 
 @test-join[options]
 $b[0;1]

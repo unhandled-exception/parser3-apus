@@ -21,7 +21,7 @@
 #include "pa_uue.h"
 #include "pa_threads.h"
 
-volatile const char * IDENT_PA_VMAIL_C="$Id: pa_vmail.C,v 1.153 2026/12/10 15:36:25 moko Exp $" IDENT_PA_VMAIL_H;
+volatile const char * IDENT_PA_VMAIL_C="$Id: pa_vmail.C,v 1.160 2026/12/14 04:42:23 moko Exp $" IDENT_PA_VMAIL_H;
 
 #ifdef WITH_MAILRECEIVE
 extern "C" {
@@ -79,6 +79,12 @@ VMail::VMail(): VStateless_class(mail_class) {}
 #ifdef WITH_MAILRECEIVE
 
 #define EXCEPTION_VALUE "x-exception"
+
+#if GMIME_MAJOR_VERSION > 2
+#define GMIME3_TRANSCODE(value) transcode(value)
+#else
+#define GMIME3_TRANSCODE(value) (value)
+#endif
 
 static THREAD_LOCAL Charset* source_charset;
 
@@ -141,7 +147,7 @@ static void MimeHeaderField2received(const char* name, const char* value, gpoint
 
 	if(name && value){
 		name = capitalize(pa_strdup(name));
-		VString *svalue = new VString(pa_strdup(value));
+		VString *svalue = new VString(pa_strdup(GMIME3_TRANSCODE(value)));
 
 		info->hash->put(name, svalue);
 
@@ -242,7 +248,7 @@ static void MimePart2body(GMimeObject *parent, GMimeObject *part, gpointer data)
 			partType=P_MESSAGE;
 		} else {
 			const char *disposition=g_mime_object_get_disposition(part);
-			if(!disposition || strcmp(disposition, GMIME_DISPOSITION_ATTACHMENT)){
+			if(!disposition || strcasecmp(disposition, GMIME_DISPOSITION_ATTACHMENT)){
 				if(g_mime_content_type_is_type(type, "text", "plain"))
 					partType=P_TEXT;
 				else if(g_mime_content_type_is_type(type, "text", "html"))
@@ -290,7 +296,7 @@ static void MimePart2body(GMimeObject *parent, GMimeObject *part, gpointer data)
 		} else {
 			GMimePart *gpart = (GMimePart *)part;
 
-			putReceived(partHash, "description", g_mime_part_get_content_description(gpart));
+			putReceived(partHash, "description", GMIME3_TRANSCODE(g_mime_part_get_content_description(gpart)));
 			putReceived(partHash, "content-id", g_mime_part_get_content_id(gpart));
 			putReceived(partHash, "content-md5", g_mime_part_get_content_md5(gpart));
 			putReceived(partHash, "content-location", g_mime_part_get_content_location(gpart));
@@ -312,11 +318,12 @@ static void MimePart2body(GMimeObject *parent, GMimeObject *part, gpointer data)
 					putReceived(partHash, VALUE_NAME, vfile);
 				} else {
 					// P_TEXT, P_HTML
+					add_filter(gstream, g_mime_filter_crlf_new(false, false));
 					if(Value *charset=vcontent_type->hash().get("Charset"))
 						add_filter(gstream, g_mime_filter_charset_new(charset->get_string()->cstr(), source_charset->NAME_CSTR()));
 					
 					char *content=readStream(gstream, length);
-					putReceived(partHash, VALUE_NAME,new VString(*new String(content)));
+					putReceived(partHash, VALUE_NAME, new VString(content)); // tainted, as headers
 				}
 			}
 		}
@@ -391,11 +398,7 @@ static void gmime_init() {
 /// the message of the stream into the hash, the same for the incoming one and the one in memory. The reference to the @a source stays with the caller
 static void parse_stream(Request& r, GMimeStream *source, HashStringValue& received) {
 	source_charset=&r.charsets.source();
-	// create stream with CRLF filter
-	GMimeStream *stream = g_mime_stream_filter_new(source);
-	Temp_gobject_ref stream_ref(stream);
-	add_filter(stream, g_mime_filter_crlf_new(false, false));
-	GMimeParser *parser = g_mime_parser_new_with_stream(stream);
+	GMimeParser *parser = g_mime_parser_new_with_stream(source);
 	Temp_gobject_ref parser_ref(parser);
 	try {
 		// parse the message
@@ -586,12 +589,19 @@ static const char *mail_mailbox(char *item, Charset& charset, String* envelope) 
 	}
 
 	const char *comment=0;
-	char *paren=mail_find(after_address, "(");
-	if(*paren) {
-		*skip_enclosed(paren)=0;
-		*paren=0; // ends the address without angle brackets
-		comment=mail_display_text(paren+1, charset);
+	for(char *paren; *(paren=mail_find(after_address, "("));) {
+		char *close=skip_enclosed(paren);
+		char *rest= *close ? close+1 : close;
+		if(!rest[strspn(rest, " \t\r\n")]) { // the last one is kept as the comment
+			*close=0;
+			*paren=0; // ends the address without angle brackets
+			comment=mail_display_text(paren+1, charset);
+			break;
+		}
+		memmove(paren, rest, strlen(rest)+1); // others are cut out
 	}
+	if(name && after_address[strspn(after_address, " \t\r\n")])
+		throw Exception("email.format", new String(after_address, String::L_TAINTED), "text after <address>, missing comma?");
 
 	const char *email=extractEmail(address, charset);
 	if(envelope) {
@@ -703,7 +713,8 @@ struct Store_message_element_info {
 	bool mime_version_specified;
 	Array<Value*>* parts[P_TYPES_COUNT];
 	int parts_count;
-	bool backward_compatibility;
+	Value* body; // of the old form, becomes the text part
+	bool content_type_deferred; // not written as a header, the caller uses it
 	Value* content_type;
 	bool had_content_disposition;
 
@@ -714,7 +725,7 @@ struct Store_message_element_info {
 		extract_to(aextract_to), to(ato),
 		mime_version_specified(false),
 		parts_count(0),
-		backward_compatibility(false), content_type(0),
+		body(0), content_type_deferred(false), content_type(0),
 		had_content_disposition(false)
 	{
 		for(int pt=0; pt<P_TYPES_COUNT; pt++)
@@ -725,6 +736,9 @@ struct Store_message_element_info {
 
 static void store_message_element(HashStringValue::key_type raw_element_name, HashStringValue::value_type element_value, Store_message_element_info *info) {
 	const String& low_element_name=String(raw_element_name, String::L_TAINTED).change_case(info->charsets.source(), String::CC_LOWER);
+
+	if(info->body && raw_element_name=="body")
+		return; // becomes the text part
 
 	// exclude internals
 	if(low_element_name==MAIL_OPTIONS_NAME
@@ -763,7 +777,7 @@ static void store_message_element(HashStringValue::key_type raw_element_name, Ha
 	// has content type?
 	if(low_element_name==CONTENT_TYPE_NAME) {
 		info->content_type=element_value;
-		if(info->backward_compatibility)
+		if(info->content_type_deferred)
 			return;
 	}
 
@@ -789,7 +803,7 @@ static void store_message_element(HashStringValue::key_type raw_element_name, Ha
 				info->to=new String;
 			envelope=info->to;
 		}
-		mail_line=mail_address_list(mail, info->charsets.mail(), column, envelope);
+		mail_line=mail_address_list(String::C(source_line_cstr, source_line.length()), info->charsets.source(), column, envelope); // before transcoding: its &#NNN; would be split at ;
 		if(info->extract_to && is_bcc) // blinding it
 			return;
 	} else
@@ -812,6 +826,7 @@ static const String& file_value_to_string(Request& r, Value* send_value) {
 
 	HashStringValue *send_hash=send_value->get_hash();
 	if(send_hash && !dynamic_cast<VFile*>(send_value)) { // hash
+		info.content_type_deferred=true; // written below, with the file name
 		send_hash->for_each<Store_message_element_info*>(store_message_element, &info);
 
 		// $.value
@@ -843,10 +858,13 @@ static const String& file_value_to_string(Request& r, Value* send_value) {
 		quoted_file_name_cstr=pa_mail_header_encode(String::C(file_name_cstr, strlen(file_name_cstr)), r.charsets.mail(), 0, MAIL_HEADER_WHOLE /* in quotes, not folded */);
 	}
 
-	// Content-Type: application/octet-stream
+	// Content-Type: application/octet-stream, or $.content-type
+	const String* content_type=info.content_type ? &attributed_meaning_to_string(*info.content_type, String::L_AS_IS) : 0;
+	if(!content_type || content_type->is_empty())
+		content_type=&r.mime_type_of(file_name_cstr);
 	result
 		<< HTTP_CONTENT_TYPE_CAPITALIZED ": "
-		<< r.mime_type_of(file_name_cstr)
+		<< content_type->cstr()
 		<< "; name=\""
 		<< quoted_file_name_cstr
 		<< "\"\n";
@@ -886,8 +904,8 @@ static const String& text_value_to_string(Request& r, PartType pt, Value* send_v
 	Value* content_transfer_encoding=0;
 	if(HashStringValue* send_hash=send_value->get_hash()) {
 		// $.USER-HEADERS
-		info.content_type=0;
-		info.backward_compatibility=false; // reset
+		info.body=0; // reset
+		info.content_type_deferred=false;
 		send_hash->for_each<Store_message_element_info*>(store_message_element, &info);
 		// $.value
 		text_value=send_hash->get(value_name);
@@ -962,8 +980,8 @@ const String& VMail::message_hash_to_string(Request& r, HashStringValue* message
 
 		Value* body=message_hash->get("body");
 		if(body) {
-			message_hash->remove(String::Body("body"));
-			info.backward_compatibility=true;
+			info.body=body; // skipped in store_message_element, the hash is not changed
+			info.content_type_deferred=true; // goes to the text part
 		}
 		message_hash->for_each<Store_message_element_info*>(store_message_element, &info);
 
@@ -1027,6 +1045,8 @@ const String& VMail::message_hash_to_string(Request& r, HashStringValue* message
 					result << "\n\n--ALT" << boundary << "\n"; // intermediate boundary
 				else if(boundary)
 					result << "\n\n--" << boundary << "\n";  // intermediate boundary
+				if(boundary)
+					info.content_type=0; // not inherited from the message or the previous part
 				result << text_value_to_string(r, pt, info.parts[pt]->get(0), info);
 			}
 		}

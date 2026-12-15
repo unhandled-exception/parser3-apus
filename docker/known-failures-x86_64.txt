@@ -8,5 +8,6 @@
 # 305 and 389 pass here (network available); 448 passes natively.
 022 vcs: golden expects a CVS directory
 216 vcs: golden expects a CVS directory
+379 network: live www.parser.ru test server response differs from golden
 419 http: Last-Modified is checkout time
 461 fs: directory stat row differs

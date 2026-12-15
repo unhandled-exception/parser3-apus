@@ -39,7 +39,7 @@
 #include "pa_varray.h"
 #include "pa_code_cache.h"
 
-volatile const char * IDENT_PA_REQUEST_C="$Id: pa_request.C,v 1.475 2026/11/21 23:38:25 moko Exp $" IDENT_PA_REQUEST_H IDENT_PA_REQUEST_CHARSETS_H IDENT_PA_REQUEST_INFO_H IDENT_PA_VCONSOLE_H;
+volatile const char * IDENT_PA_REQUEST_C="$Id: pa_request.C,v 1.482 2026/12/14 18:24:07 moko Exp $" IDENT_PA_REQUEST_H IDENT_PA_REQUEST_CHARSETS_H IDENT_PA_REQUEST_INFO_H IDENT_PA_VCONSOLE_H;
 
 // consts
 
@@ -287,7 +287,8 @@ VStateless_class& Request::get_class_ref(const String& name){
 bool Request::add_class(const char* atype, VStateless_class *aclass){
 	if(!classes().put_dont_replace(String::Body(atype), aclass))
 		return true;
-	if(!allow_class_replace && strcmp(atype, VARRAY_TYPE))
+	// the classes added later than the users' classes of the same name could be written
+	if(!allow_class_replace && strcmp(atype, VARRAY_TYPE) && strcmp(atype, "redis") && strcmp(atype, "amqp") && strcmp(atype, "websocket"))
 		return false;
 	classes().remove(String::Body(atype));
 	classes().put(atype, aclass);
@@ -302,7 +303,7 @@ static void load_charset(HashStringValue::key_type akey, HashStringValue::value_
 #define CONF_OPTION(config, name, code, exception_name)		\
 	if(config)						\
 		if(Value* option=config->get_element(name)) {	\
-			if(option->is_evaluated_expr()) {	\
+			if(option->is_evaluated_expr() || (option->is_string() && !option->get_string()->is_empty())) {	\
 				code;				\
 			} else					\
 				throw Exception(PARSER_RUNTIME, 0, "$MAIN:" exception_name, name.cstr()); \
@@ -508,8 +509,8 @@ Table &Request::Exception_trace::table(Request &r, const String* problem_source,
 			Operation::Origin origin=trace.origin();
 			if(origin.file_no) {
 				*row+=new String(r.file_list[origin.file_no], String::L_TAINTED); // 'file' column
-				*row+=new String(pa_uitoa(1+origin.line), String::L_CLEAN); // 'lineno' column
-				*row+=new String(pa_uitoa(1+origin.col), String::L_CLEAN); // 'colno' column
+				*row+=new String(pa_itoa(1+origin.line), String::L_CLEAN); // 'lineno' column
+				*row+=new String(pa_itoa(1+origin.col), String::L_CLEAN); // 'colno' column
 			}
 			stack_trace+=row;
 		}
@@ -723,7 +724,6 @@ void Request::use_file(const String& afile_name, const String* use_filespec/*abs
 		// prevent multiple scan CLASS_PATH for searching one file
 		if(searched_along_class_path.get(file_name))
 			return;
-		searched_along_class_path.put(file_name, true);
 		if(Value* element=main_class.get_element(class_path_name)) {
 			if(element->is_string()) {
 				filespec=file_exist(full_disk_path(element->as_string()), file_name); // found at class_path?
@@ -739,6 +739,7 @@ void Request::use_file(const String& afile_name, const String* use_filespec/*abs
 				throw Exception(PARSER_RUNTIME, &file_name, "not found along $MAIN:" CLASS_PATH_NAME);
 		} else 
 			throw Exception(PARSER_RUNTIME, &file_name, "usage failed - no $MAIN:" CLASS_PATH_NAME " were specified");
+		searched_along_class_path.put(file_name, true); // only when found, a failed search can be retried
 	}
 
 	use_file_directly(*filespec, true, with_auto_p);
@@ -879,9 +880,9 @@ static void add_header_attribute(HashStringValue::key_type name, HashStringValue
 }
 
 static void output_sole_piece(Request& r, bool header_only, VFile& body_file, Value* body_file_content_type) {
-	// transcode text body when "text/*" or simple result
+	// transcode simple result or text mode body in the source charset, binary is sent as is
 	String::C output(body_file.value_ptr(), body_file.value_size());
-	if(!body_file_content_type/*vstring.as_vfile*/ || body_file_content_type->as_string().pos("text/")==0)
+	if(!body_file_content_type/*vstring.as_vfile*/ || (body_file.is_text_mode() && !body_file.charset()))
 		output=Charset::transcode(output, r.charsets.source(), r.charsets.client());
 
 	// prepare header: Content-Length
@@ -1062,7 +1063,7 @@ void Request::output_result(VFile* body_file, bool header_only, bool as_attachme
 	}
 
 	// _file_ content-type might be specified
-	Value* body_file_content_type = body_file->fields().get(content_type_name);
+	Value* body_file_content_type = body_file->output_content_type(charsets.client());
 	if(!body_file_content_type){
 		const String* scontent_name = sname && !sname->is_empty() ? sname : sfile;
 		if(scontent_name)
@@ -1110,9 +1111,14 @@ void Request::output_result(VFile* body_file, bool header_only, bool as_attachme
 void Request::start(VResponse::Started mode) {
 	// the headers: cookies and $response:fields, without Content-Length
 	// prepare before response.started is set: after that an exception is not reported to the client
-	cookie.output_result(sapi_info);
-	Add_header_attribute_info info(*this);
-	response.fields().for_each<Add_header_attribute_info*>(add_header_attribute, &info);
+	try {
+		cookie.output_result(sapi_info);
+		Add_header_attribute_info info(*this);
+		response.fields().for_each<Add_header_attribute_info*>(add_header_attribute, &info);
+	} catch(...) {
+		SAPI::clear_headers(sapi_info); // the exception can be caught and start called again
+		throw;
+	}
 	response.started=mode;
 	SAPI::send_headers(sapi_info);
 }
@@ -1124,7 +1130,7 @@ void Request::stream(Value& part) {
 	// convert before response.started is set: after that an exception is not reported to the client
 	VFile* file=dynamic_cast<VFile*>(&part);
 	String::C output=file ? String::C(file->value_ptr(), file->value_size()) : String::C(part.get_string()->cstr_to_string_body_untaint(response.lang, 0, &charsets));
-	if(!file || file->is_text_mode())
+	if(!file || (file->is_text_mode() && !file->charset()))
 		output=Charset::transcode(output, charsets.source(), charsets.client());
 
 	if(!response.started) {
@@ -1216,7 +1222,7 @@ Value* VException::get_element(const String& name) {
 		if(SYMBOLS_EQ(name,TYPE_SYMBOL))
 			return fexception.type(true) ? new VString(*new String(fexception.type())) : 0;
 		if(SYMBOLS_EQ(name,SOURCE_SYMBOL))
-			return problem_source ? new VString(*problem_source) : 0;
+			return problem_source ? new VString(*new String(*problem_source, String::L_TAINTED)) : 0;
 		if(SYMBOLS_EQ(name,COMMENT_SYMBOL))
 			return fexception.comment(true) ? new VString(fexception.comment()) : 0;
 		if(SYMBOLS_EQ(name,FILE_SYMBOL))
@@ -1248,7 +1254,7 @@ HashStringValue& VException::hash() {
 	if(const char* type=fexception.type(true))
 		result.put(Symbols::TYPE_SYMBOL, new VString(*new String(type)));
 	if(problem_source)
-		result.put(Symbols::SOURCE_SYMBOL, new VString(*problem_source));
+		result.put(Symbols::SOURCE_SYMBOL, new VString(*new String(*problem_source, String::L_TAINTED)));
 	if(origin.file_no) {
 		result.put(Symbols::FILE_SYMBOL, new VString(ffile));
 		result.put(Symbols::LINENO_SYMBOL, new VInt(1+origin.line));

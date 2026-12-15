@@ -25,7 +25,7 @@
 #include "pa_vregex.h"
 #include "pa_version.h"
 
-volatile const char * IDENT_FILE_C="$Id: file.C,v 1.311 2026/12/10 20:20:59 moko Exp $";
+volatile const char * IDENT_FILE_C="$Id: file.C,v 1.318 2026/12/14 20:43:15 moko Exp $";
 
 // defines
 
@@ -226,23 +226,38 @@ static void _move(Request& r, MethodParams& params) {
 		keep_empty_dirs);
 }
 
-static void copy_process_source(struct stat&, int from_file, const String&, void *context) {
-	int& to_file=*static_cast<int *>(context);
+static void copy_process_target(int to_file, void *context) {
+	int from_file=*static_cast<int *>(context);
 
 	int nCount=0;
 	do {
 		unsigned char buffer[FILE_BUFFER_SIZE];
 		nCount = file_block_read(from_file, buffer, sizeof(buffer));
-		int written=write(to_file, buffer, nCount); 
-		if( written < 0 )
-			throw Exception("file.write", 0, "write failed: %s (%d)", strerror(errno), errno);
-		
+		const unsigned char* data=buffer;
+		size_t left=nCount;
+		while(left) { // write() may write less, the rest is written again
+			ssize_t written=write(to_file, data, left);
+			if(written<0)
+				throw Exception("file.write", 0, "error writing %s bytes: %s (%d)", pa_uitoa(left), strerror(errno), errno);
+			if(written==0)
+				throw Exception("file.write", 0, "error writing %s bytes: zero bytes written", pa_uitoa(left));
+			data+=written;
+			left-=written;
+		}
 	} while(nCount > 0);
 }
 
-static void copy_open_target(int f, void *from_spec) {
-	String& file_spec=*static_cast<String *>(from_spec);
-	file_read_action_under_lock(file_spec, "copy", copy_process_source, &f);
+#ifndef DOXYGEN
+struct Copy_target_info {
+	const String* to_spec;
+	bool append;
+};
+#endif
+
+// the source is opened first: a missing one leaves the target untouched
+static void copy_open_target(struct stat&, int from_file, const String&, void *context) {
+	Copy_target_info& info=*static_cast<Copy_target_info *>(context);
+	file_write_action_under_lock(*info.to_spec, "copy", copy_process_target, &from_file, false /*as text*/, info.append);
 }
 
 static void _copy(Request& r, MethodParams& params) {
@@ -263,14 +278,9 @@ static void _copy(Request& r, MethodParams& params) {
 
 	String from_spec = r.full_disk_path(vfrom_file_name.as_string());
 	const String& to_spec = r.full_disk_path(vto_file_name.as_string());
-	
-	file_write_action_under_lock(
-			to_spec,
-			"copy",
-			copy_open_target,
-			&from_spec,
-			false /*as text*/,
-			append);
+
+	Copy_target_info info={&to_spec, append};
+	file_read_action_under_lock(from_spec, "copy", copy_open_target, &info);
 }
 
 static void _load_pass_param(
@@ -399,8 +409,11 @@ static void _create(Request& r, MethodParams& params) {
 		VFile& fcontent=*vcontent.as_vfile(); // can't be null
 		if(mode){
 			self.set(fcontent, &is_text, file_name, vcontent_type, &r);
-			if(is_text && !fcontent.is_text_mode())
-				from_charset=self.detect_binary_charset(from_charset);
+			if(is_text && !fcontent.is_text_mode()){
+				if(!from_charset && vcontent_type) // the charset of the explicit content-type, else of the copied file
+					from_charset=detect_charset(vcontent_type->string().cstr());
+				from_charset=self.detect_binary_charset(from_charset, fcontent.fields().get(content_type_name));
+			}
 		} else {
 			self.set(fcontent, 0, file_name, vcontent_type, &r);
 			is_text=fcontent.is_text_mode();
@@ -409,7 +422,7 @@ static void _create(Request& r, MethodParams& params) {
 
 	if(to_charset || from_charset)
 		if(is_text)
-			self.transcode(from_charset ? *from_charset : r.charsets.source(), to_charset ? *to_charset : r.charsets.source());
+			self.transcode(from_charset, to_charset ? *to_charset : r.charsets.source());
 		else
 			throw Exception(PARSER_RUNTIME, 0, "charset options cannot be used with binary content");
 }
@@ -530,13 +543,13 @@ static void _exec_cgi(Request& r, MethodParams& params, bool cgi) {
 	ECSTR(QUERY_STRING, r.request_info.query_string);
 	ECSTR(REQUEST_URI, r.request_info.uri);
 	ECSTR(CONTENT_TYPE, r.request_info.content_type);
-	ECSTR(CONTENT_LENGTH, pa_uitoa(r.request_info.content_length));
 	// SCRIPT_*
 	env.put("SCRIPT_NAME", script_name);
 
 	// environment & stdin from param
 	bool in_is_text_mode=true;
 	String::C in;
+	Charset *in_charset=0; // of a text file in stdin, 0 if the source one
 	Charset *charset=0; // default script works raw_in 'source' charset = no transcoding needed
 	if(param_index < params.count()) {
 		if(HashStringValue* user_env=params.as_hash(param_index++, "env")) {
@@ -561,6 +574,7 @@ static void _exec_cgi(Request& r, MethodParams& params, bool cgi) {
 					if(VFile* vfile=dynamic_cast<VFile *>(info.vstdin)){
 						in = String::C((const char* )vfile->value_ptr(), vfile->value_size());
 						in_is_text_mode = vfile->is_text_mode();
+						in_charset = vfile->charset();
 					} else
 						throw Exception(PARSER_RUNTIME, 0, STDIN_EXEC_PARAM_NAME " parameter must be string or file");
 			}
@@ -611,9 +625,10 @@ static void _exec_cgi(Request& r, MethodParams& params, bool cgi) {
 		Charset::transcode(env, r.charsets.source(), *charset);
 		Charset::transcode(argv, r.charsets.source(), *charset);
 #endif
-		if(in_is_text_mode)
-			in=Charset::transcode(in, r.charsets.source(), *charset);
 	}
+	if(in_is_text_mode && (charset || in_charset)) // the text of a file can be not in the source charset
+		in=Charset::transcode(in, in_charset ? *in_charset : r.charsets.source(), charset ? *charset : r.charsets.source());
+	ECSTR(CONTENT_LENGTH, pa_uitoa(in.length)); // of $.stdin, the request body is not passed
 	// @todo 
 	// ifdef WIN32 do  OEM->ANSI transcode on some(.cmd?) programs to 
 	// match silent conversion in OS
@@ -704,7 +719,7 @@ static void _exec_cgi(Request& r, MethodParams& params, bool cgi) {
 			info.fields=&self.fields();
 			rows.for_each(pass_cgi_header_attribute, &info);
 			if(info.content_type)
-				self.fields().put(content_type_name, info.content_type);
+				self.set_content_type(info.content_type);
 		}
 	} else { // ^file::exec
 		// $body
@@ -797,9 +812,9 @@ static void _list(Request& r, MethodParams& params) {
 			*row+=new String(ffblk.is_symlink() ? "1" : "0", String::L_CLEAN);
 			if(stat) {
 				*row+=VDouble(ffblk.size()).get_string();
-				*row+=new String(pa_uitoa(ffblk.c_timestamp()), String::L_CLEAN);
-				*row+=new String(pa_uitoa(ffblk.m_timestamp()), String::L_CLEAN);
-				*row+=new String(pa_uitoa(ffblk.a_timestamp()), String::L_CLEAN);
+				*row+=new String(pa_itoa(ffblk.c_timestamp()), String::L_CLEAN);
+				*row+=new String(pa_itoa(ffblk.m_timestamp()), String::L_CLEAN);
+				*row+=new String(pa_itoa(ffblk.a_timestamp()), String::L_CLEAN);
 			}
 			table+=row;
 		}
@@ -837,7 +852,9 @@ static void _lock(Request& r, MethodParams& params) {
 			file_spec,
 			"lock",
 			lock_execute_body,
-			&info);
+			&info,
+			false /*as text*/,
+			true /*append: nothing is written, the file is not truncated*/);
 }
 
 static size_t afterlastslash(const String& str) {
@@ -864,6 +881,9 @@ static const String* web_path(Request& r, const String& file_spec, bool fail_on_
 	size_t document_root_length=strlen(document_root);
 
 	const String& result=disk_path->mid(document_root_length, disk_path->length());
+
+	if(result.is_empty() && !path_cmp(disk_path->cstr(), document_root, document_root_length)) // the document root itself, even without trailing /
+		return new String("/");
 
 	// checking the result is inside document root;
 	// first checking the segment boundary: /root must not match /root-but-longer

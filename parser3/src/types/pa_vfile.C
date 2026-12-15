@@ -14,7 +14,7 @@
 #include "pa_charsets.h"
 #include "pa_request.h"
 
-volatile const char * IDENT_PA_VFILE_C="$Id: pa_vfile.C,v 1.86 2026/04/25 13:38:46 moko Exp $" IDENT_PA_VFILE_H;
+volatile const char * IDENT_PA_VFILE_C="$Id: pa_vfile.C,v 1.90 2026/12/14 20:52:26 moko Exp $" IDENT_PA_VFILE_H;
 
 // externs
 
@@ -63,6 +63,7 @@ void VFile::set_all(bool atainted, bool ais_text_mode, const char* avalue_ptr, s
 
 	ftext_tainted=atainted;
 	fis_text_content=ais_text_mode;
+	fcharset=0;
 
 	ffields.clear();
 
@@ -79,8 +80,9 @@ void VFile::set(bool atainted, bool ais_text_mode, char* avalue_ptr, size_t aval
 	set_content_type(acontent_type, afile_name, r);
 }
 
-void VFile::set_binary(bool atainted, const char* avalue_ptr, size_t avalue_size, const String* afile_name, Value* acontent_type, Request* r) {
+void VFile::set_binary(bool atainted, const char* avalue_ptr, size_t avalue_size, const String* afile_name, Value* acontent_type, Request* r, Charset* acharset) {
 	set_all(atainted, false, avalue_ptr, avalue_size, afile_name);
+	fcharset=acharset;
 	set_content_type(acontent_type, afile_name, r);
 }
 
@@ -102,20 +104,27 @@ void VFile::set(VFile& avfile, bool *ais_text_mode, const String* afile_name, Va
 
 	if(ais_text_mode)
 		set_mode(*ais_text_mode);
+	fcharset=avfile.fcharset;
 
 	if(afile_name)
 		set_name(afile_name);
 
 	if(acontent_type || afile_name || ( ais_text_mode && content_type_is_default(ffields.get(content_type_name)) ))
 		set_content_type(acontent_type, afile_name, r);
+	else if(Value* content_type=ffields.get(content_type_name))
+		set_content_type(content_type); // the copied one
 }
 
 const char* VFile::text_cstr() {
 	const char* p=value_ptr();
-	if(fis_text_content)
-		return p;
-
 	size_t size=fvalue_size;
+	if(fis_text_mode && fcharset){
+		String::C text=Charset::transcode(String::C(p, size), *fcharset, pa_thread_request().charsets.source());
+		if(fis_text_content)
+			return text.str;
+		p=text.str; size=text.length; // binary content, line breaks are fixed below
+	} else if(fis_text_content)
+		return p;
 
 	if(const char *premature_zero_pos=(const char *)memchr(p, 0, size))
 		size=premature_zero_pos-p;
@@ -150,6 +159,31 @@ void VFile::set_name(const String* afile_name){
 	ffields.put(name_name, new VString(*new String(lfile_name, String::L_FILE_SPEC)));
 }
 
+// the position of the charset parameter with its leading ';', or 0
+static const char* charset_parameter(const char* content_type) {
+	for(const char* p=content_type; (p=strchr(p, ';')); p++) {
+		const char* name=p+1;
+		while(*name==' ' || *name=='\t')
+			name++;
+		if(!pa_strncasecmp(name, "charset="))
+			return p;
+	}
+	return 0;
+}
+
+static Value* without_charset(Value* vcontent_type) {
+	const String* content_type=vcontent_type->get_string();
+	const char* ct=content_type ? content_type->cstr() : 0;
+	const char* charset=ct ? charset_parameter(ct) : 0;
+	if(!charset)
+		return vcontent_type;
+	String& result=*new String;
+	result << content_type->mid(0, charset-ct);
+	if(const char* next=strchr(charset+1, ';'))
+		result << content_type->mid(next-ct, content_type->length());
+	return new VString(result);
+}
+
 void VFile::set_content_type(Value* acontent_type, const String* afile_name, Request* r){
 	if(!acontent_type && afile_name && r)
 		acontent_type=new VString(r->mime_type_of(afile_name));
@@ -157,28 +191,43 @@ void VFile::set_content_type(Value* acontent_type, const String* afile_name, Req
 	if(!acontent_type)
 		acontent_type=new VString(fis_text_mode ? content_type_text : content_type_binary);
 
-	ffields.put(content_type_name, acontent_type);
+	// the charset of the bytes is known, it is added on output
+	ffields.put(content_type_name, fis_text_mode || fcharset ? without_charset(acontent_type) : acontent_type);
 }
 
-Charset* VFile::detect_binary_charset(Charset *charset){
+Value* VFile::output_content_type(Charset& text_charset) {
+	Value* vcontent_type=ffields.get(content_type_name);
+	const String* content_type=vcontent_type ? vcontent_type->get_string() : 0;
+	if((!fis_text_mode && !fcharset) || !content_type || pa_strncasecmp(content_type->cstr(), "text/"))
+		return vcontent_type;
+	String& result=*new String;
+	result << *content_type << "; charset=" << (fcharset ? fcharset : &text_charset)->NAME_CSTR();
+	return new VString(result);
+}
+
+Charset* VFile::detect_binary_charset(Charset *charset, Value* content_type){
+	if(!charset && content_type)
+		if(const String *ct=content_type->get_string())
+			charset=detect_charset(ct->cstr());
 	if(!charset)
-		if(Value* content_type=ffields.get(content_type_name))
-			if(const String *ct=content_type->get_string())
-				charset=detect_charset(ct->cstr());
+		charset=fcharset;
 	return pa_charsets.checkBOM((char*&)fvalue_ptr, fvalue_size, charset); // checkBOM can alter ptr, but not the content
 }
 
-void VFile::transcode(Charset& from_charset, Charset& to_charset){
-	String::C result=Charset::transcode(String::C(fvalue_ptr, fvalue_size), from_charset, to_charset);
+void VFile::transcode(Charset* from_charset, Charset& to_charset){
+	Charset& source_charset=pa_thread_request().charsets.source();
+	String::C result=Charset::transcode(String::C(fvalue_ptr, fvalue_size), from_charset ? *from_charset : fcharset ? *fcharset : source_charset, to_charset);
 	fvalue_ptr=result.str;
 	fvalue_size=result.length;
 	ffields.put(size_name, new VInt(fvalue_size));
+	fcharset=&to_charset == &source_charset ? 0 : &to_charset;
 }
 
 void VFile::save(Request_charsets& charsets, const String& file_spec, bool is_text, bool do_append, Charset* asked_charset) {
-	if(fvalue_ptr)
-		file_write(charsets, file_spec, fvalue_ptr, fvalue_size, is_text, do_append, asked_charset);
-	else
+	if(fvalue_ptr) {
+		Request_charsets bytes_charsets(fcharset ? *fcharset : charsets.source(), charsets.client(), charsets.mail()); // text mode bytes can be not in the source charset
+		file_write(bytes_charsets, file_spec, fvalue_ptr, fvalue_size, is_text, do_append, asked_charset);
+	} else
 		throw Exception(PARSER_RUNTIME, &file_spec, "saving stat-ed file");
 }
 
@@ -204,6 +253,12 @@ Value* VFile::get_element(const String& aname) {
 	// $field
 	if(result=ffields.get(aname))
 		return result;
+
+	// $charset - of the bytes if known, text ones without it are in the source charset
+	if(aname == CHARSET_NAME) {
+		Charset* charset=fis_text_mode && !fcharset ? &pa_thread_request().charsets.source() : fcharset;
+		return charset ? new VString(charset->NAME()) : 0;
+	}
 
 	// $text - if not cached
 	if(aname == text_name && fvalue_ptr && fvalue_size) {
