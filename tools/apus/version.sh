@@ -4,7 +4,7 @@
 # files only — never from git — so a source archive builds with the same string
 # as a checkout.
 
-# Upstream Parser3 version, e.g. 3.5.2b.
+# Upstream Parser3 version, e.g. 3.5.2rc.
 apus_upstream_version() {
 	sed -n 's/^AC_INIT(parser,[[:space:]]*\([^)]*\)).*/\1/p' "$ROOT/parser3/configure.ac" | head -n 1
 }

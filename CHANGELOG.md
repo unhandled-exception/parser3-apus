@@ -23,6 +23,19 @@
 
 ### Изменено
 
+- Синхронизация с upstream [master@50711a52](https://github.com/artlebedev/parser3/commit/50711a52f16e18f004746b53bd334635a8031a24)
+  (102 коммита с `7097665d`, tip от 2026-12-14, `v3.5.1-577-g50711a52`,
+  версия upstream `3.5.2b` → `3.5.2rc`): `-d` задаёт document root
+  (feature #1324); `file::create`/`file::load`/`file::copy` и charset
+  бинарного/текстового содержимого (feature #1325, #935, #1299), `file::exec/cgi`
+  передаёт `CONTENT_LENGTH`; mail/`^mail:send` (content-type частей, RFC 2047,
+  комментарии в адресах), `^curl:load`/`^curl` (httppost, resolve, утечки),
+  AMQP/Redis (переподключение, типы, taint); `^string`/`^string:js-escape`/
+  `json` корректно работают с символами после U+FFFF; wide int для `^for` и
+  битовых операций; исправления `^table`, массивов, `^regex`, `^xdoc`,
+  `^cache`, `try/finally`, `^use` и преобразований строк в числа; добавлены
+  upstream-тесты 483–489 и httpd 045–055. Актуальные примеры версии в
+  `README.md` и `docker/README.md` обновлены до `3.5.2rc`.
 - Ветка `devel` переименована в `apus-dev`; `apus-dev` и `master` защищены
   на GitHub (только PR, запрет force-push и удаления, обязательные job'ы CI).
   Любые изменения репозитория — только через PR из `feature/<iid>-<slug>`,

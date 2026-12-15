@@ -169,7 +169,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию даёт
 `PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI наоборот: по умолчанию
 upstream-версия, fork-версия включается `PARSER_VERSION_FORK=1 ./docker/build.sh`
-(`3.5.2b-apus-0.2.0-dev`).
+(`3.5.2rc-apus-0.2.0-dev`).
 
 Локальные зеркала apt/Docker Hub — опционально, см. `docker/README.md`.
 CI использует официальные дефолты.
@@ -287,7 +287,7 @@ production profile — `./apus build --strip --with-amqp --with-redis`.
 поэтому архив без `.git` даёт то же значение:
 
 ```sh
-./apus version   # apus 3.5.2b-apus-0.2.0-dev
+./apus version   # apus 3.5.2rc-apus-0.2.0-dev
 ```
 
 - Тег `v<версия>` ставится на merge-коммит релизного PR, в котором

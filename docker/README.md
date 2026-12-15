@@ -77,14 +77,14 @@ BASE_IMAGE=<registry>/library/debian:bookworm-slim ./docker/build.sh
 берётся из `parser3/configure.ac`. Версия собирается только из файлов, без
 `git describe`, поэтому архив без `.git` даёт ту же строку.
 
-- Docker/CI и baseline: `PARSER_VERSION_FORK=0` → upstream-версия `3.5.2b`.
+- Docker/CI и baseline: `PARSER_VERSION_FORK=0` → upstream-версия `3.5.2rc`.
 - Нативно: `./apus build` по умолчанию `PARSER_VERSION_FORK=1` →
-  `3.5.2b-apus-0.2.0-dev`.
+  `3.5.2rc-apus-0.2.0-dev`.
 - Контейнер с fork-версией:
 
 ```sh
 PARSER_VERSION_FORK=1 ./docker/build.sh
-# $env:PARSER_VERSION -> 3.5.2b-apus-0.2.0-dev (compiled on ...)
+# $env:PARSER_VERSION -> 3.5.2rc-apus-0.2.0-dev (compiled on ...)
 ```
 
 Явно заданный `PARSER_VERSION_SUFFIX` (включая пустой) отменяет
