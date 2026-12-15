@@ -14,7 +14,8 @@ GitHub Release без assets. Правила и обоснование — ADR 0
   `[Не выпущено]`; ссылки на сравнение — от предыдущего тега
   (`[X.Y.Z] = v<предыдущая>...vX.Y.Z`; для первого релиза —
   `parser3-base...vX.Y.Z`), `[Не выпущено] = vX.Y.Z...apus-dev`;
-- `README.md`: статус, раздел «Релизы» с `--branch vX.Y.Z`, версионирование;
+- `README.md`: статус, раздел «Релизы» с `--branch vX.Y.Z` и
+  `git checkout vX.Y.Z`, версионирование;
 - `docs/plan/parser3-apus.md`: строка тикета, порядок, блок «Релизы».
 
 Проверки до merge: `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`
@@ -66,7 +67,7 @@ Assets не прикладывать, флаг pre-release не ставить.
 на `apus-dev` совпадает с выпущенным тегом. После merge bump-PR — пометить строку
 релиза в `docs/plan` как `done` и закрыть issue релиза. В этом же PR обновить
 примеры, показывающие текущую версию `apus-dev` (`README.md`, `docker/README.md`);
-релизные примеры с `--branch vX.Y.Z` не трогать.
+релизные примеры с тегом (`--branch vX.Y.Z`, `git checkout vX.Y.Z`) не трогать.
 
 ## 5. Проверка тега
 

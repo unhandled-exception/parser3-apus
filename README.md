@@ -260,25 +260,44 @@ win32-зависимости) — отдельный тикет T28.
 ## Релизы
 
 Релизы Apus — source-only: бинарников, архивов и установщиков нет. Текущий
-релиз — `v0.1.1`:
+релиз — `v0.1.1`.
+
+### Checkout релиза по HTTPS
 
 ```sh
 git clone --branch v0.1.1 https://github.com/unhandled-exception/parser3-apus.git
 cd parser3-apus
-./apus build
-./apus version   # apus 3.5.2b-apus-0.1.1
 ```
+
+### Checkout на сервер по SSH
+
+Клонируется весь репозиторий; для релиза переключаемся на тег:
+
+```sh
+git clone git@github.com:unhandled-exception/parser3-apus.git
+cd parser3-apus
+git checkout v0.1.1
+```
+
+### Переключение на релизный тег
 
 В уже склонированном репозитории:
 
 ```sh
 git fetch --tags
 git checkout v0.1.1
-./apus build
 ```
 
-Профиль сборки выбирается как обычно: без флагов — минимальная сборка,
-production profile — `./apus build --strip --with-amqp --with-redis`.
+### Локальная сборка релиза
+
+Production profile (Redis и AMQP; для AMQP нужен `cmake`):
+
+```sh
+./apus build --strip --with-amqp --with-redis
+./apus version   # apus 3.5.2b-apus-0.1.1
+```
+
+Без флагов — минимальная сборка: `./apus build`.
 
 ## Версионирование
 
