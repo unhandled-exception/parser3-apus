@@ -48,13 +48,16 @@ openssl_available() {
 	probe_cflags=
 	probe_ldflags=-lcrypto
 	if [ -n "${OPENSSL_DIR:-}" ]; then
+		[ -f "$OPENSSL_DIR/include/openssl/evp.h" ] || return 1
 		probe_cflags="-I$OPENSSL_DIR/include"
 	elif command -v pkg-config >/dev/null 2>&1; then
 		probe_cflags=$(pkg-config --cflags openssl 2>/dev/null || true)
 	fi
 	if [ -n "${OPENSSL_LIBDIR:-}" ]; then
+		[ -d "$OPENSSL_LIBDIR" ] || return 1
 		probe_ldflags="-L$OPENSSL_LIBDIR -lcrypto"
 	elif [ -n "${OPENSSL_DIR:-}" ]; then
+		[ -d "$OPENSSL_DIR/lib" ] || return 1
 		probe_ldflags="-L$OPENSSL_DIR/lib -lcrypto"
 	elif command -v pkg-config >/dev/null 2>&1; then
 		probe_ldflags="$(pkg-config --libs-only-L openssl 2>/dev/null || true) -lcrypto"
