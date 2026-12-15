@@ -550,8 +550,9 @@ std::string cbc_no_iv_encrypt(const unsigned char *key, size_t key_len,
 	return ciphertext;
 }
 
-std::string cbc_no_iv_decrypt(const unsigned char *key, size_t key_len,
-		const unsigned char *ciphertext, size_t ciphertext_len) {
+static void cbc_no_iv_decrypt_into(const unsigned char *key, size_t key_len,
+		const unsigned char *ciphertext, size_t ciphertext_len,
+		std::string &result) {
 	check_raw_key_len(key_len);
 	if(ciphertext_len == 0 || ciphertext_len % CBC_IV_LEN != 0)
 		fail(Error::BAD_INPUT,
@@ -561,6 +562,7 @@ std::string cbc_no_iv_decrypt(const unsigned char *key, size_t key_len,
 		fail(Error::BAD_INPUT, "null buffer with non-zero length");
 
 	std::string plaintext(ciphertext_len, '\0');
+	ScopedWipe plaintext_guard(plaintext);
 	unsigned char iv[CBC_IV_LEN];
 	memset(iv, 0, sizeof(iv));
 
@@ -572,12 +574,15 @@ std::string cbc_no_iv_decrypt(const unsigned char *key, size_t key_len,
 		(uint8_t *)&plaintext[0], plaintext.size() / CBC_IV_LEN);
 	cf_aes_finish(&aes);
 
-	if(!pkcs7_unpad(plaintext)) {
-		wipe(plaintext);
+	if(!pkcs7_unpad(plaintext))
 		fail(Error::BAD_PADDING, "bad padding");
-	}
-	// The success value is returned to the caller, so it cannot be guarded:
-	// NRVO may place the return object in this local.
+	result.swap(plaintext);
+}
+
+std::string cbc_no_iv_decrypt(const unsigned char *key, size_t key_len,
+		const unsigned char *ciphertext, size_t ciphertext_len) {
+	std::string plaintext;
+	cbc_no_iv_decrypt_into(key, key_len, ciphertext, ciphertext_len, plaintext);
 	return plaintext;
 }
 

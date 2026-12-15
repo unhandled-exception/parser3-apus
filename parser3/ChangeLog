@@ -1,14 +1,9 @@
 2026-12-15  Oleg Volchkov
 
-	* src/classes/apus_legacy.C, src/types/pa_vapus_legacy.h,
-	  src/classes/classes.C, src/main/pa_request.C,
-	  src/classes/Makefile.am, src/classes/Makefile.in,
-	  src/types/Makefile.am, src/types/Makefile.in,
+	* src/classes/classes.C, src/main/pa_request.C,
 	  src/lib/pa_apus_crypto/pa_apus_crypto.C,
-	  src/lib/pa_apus_crypto/pa_apus_crypto.h,
-	  tests/apus-007-legacy-pg-aes.html, tests/results/323.processed,
-	  tests/results/421.processed: temporary pg-aes migration bridge
-	  restored
+	  src/lib/pa_apus_crypto/pa_apus_crypto.h: raw cbc-no-iv helpers
+	  restored for the temporary migration bridge
 
 2026-12-12  Oleg Volchkov
 
