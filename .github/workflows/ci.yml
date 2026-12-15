@@ -85,13 +85,12 @@ jobs:
           $vcpkgRoot = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { 'C:\vcpkg' }
           New-Item -ItemType Directory -Force C:\vcpkg-cache | Out-Null
           & "$vcpkgRoot\vcpkg.exe" install openssl:x64-windows --clean-after-build
+          "OPENSSL_DIR=$vcpkgRoot\installed\x64-windows" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Build and run crypto unit tests (cifra)
         shell: cmd
         run: unit\build-msvc.cmd
       - name: Build and run crypto unit tests (OpenSSL)
         shell: cmd
-        env:
-          OPENSSL_DIR: C:\vcpkg\installed\x64-windows
         run: |
           if exist build rmdir /s /q build
           unit\build-msvc.cmd openssl
