@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include <openssl/core_names.h>
+#include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
@@ -305,4 +306,9 @@ void cbc_decrypt(const unsigned char *key, size_t key_len,
 }
 
 } // namespace openssl
+
+const char *openssl_version() {
+	return ::OpenSSL_version(OPENSSL_VERSION);
+}
+
 } // namespace pa_apus_crypto

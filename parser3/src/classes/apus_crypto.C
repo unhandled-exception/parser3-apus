@@ -12,6 +12,7 @@
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
 #include "pa_vfile.h"
+#include "pa_vstring.h"
 #include "pa_charset.h"
 #include "pa_charsets.h"
 #include "pa_base64.h"
@@ -480,6 +481,10 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 		String::L_CLEAN));
 }
 
+static void _openssl_version(Request& r, MethodParams&) {
+	r.write(*new VString(pa_apus_crypto::openssl_version()));
+}
+
 // constructor
 
 MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
@@ -488,4 +493,5 @@ MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);
 	add_native_method("genpassword", Method::CT_STATIC, _genpassword, 0, 1);
 	add_native_method("argon2id-crypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
+	add_native_method("openssl-version", Method::CT_STATIC, _openssl_version, 0, 0);
 }

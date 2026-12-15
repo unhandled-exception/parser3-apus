@@ -6,6 +6,12 @@
 
 ## [Не выпущено]
 
+### Добавлено
+
+- `^apus/crypto:openssl-version[]` — tainted runtime-строка версии OpenSSL
+  (`OpenSSL_version(OPENSSL_VERSION)`) без compile-time строки, путей сборки и
+  данных о платформе (#156).
+
 ### Изменено
 
 - OpenSSL ≥ 3.0 стал обязательной системной зависимостью сборки и рантайма

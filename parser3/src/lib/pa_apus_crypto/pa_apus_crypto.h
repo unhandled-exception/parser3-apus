@@ -156,6 +156,9 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 	const unsigned char *salt, size_t salt_len,
 	const unsigned char *info, size_t info_len, size_t output_len);
 
+/** Runtime OpenSSL version string, e.g. "OpenSSL 3.0.2 15 Mar 2022". */
+const char *openssl_version();
+
 /** Encode bytes as base64url without padding. */
 std::string base64url_encode(const unsigned char *data, size_t size);
 
