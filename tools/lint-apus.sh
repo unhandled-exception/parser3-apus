@@ -15,8 +15,12 @@ CPPCHECK=${CPPCHECK:-cppcheck}
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 
 OPENSSL_INCLUDES=
+OPENSSL_LINT=0
 if command -v pkg-config >/dev/null 2>&1; then
 	OPENSSL_INCLUDES=$(pkg-config --cflags openssl 2>/dev/null || true)
+fi
+if printf '#include <openssl/evp.h>\n' | ${CC:-cc} -E -x c - $OPENSSL_INCLUDES >/dev/null 2>&1; then
+	OPENSSL_LINT=1
 fi
 CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto -Iparser3/src/lib/argon2 -Iparser3/src/classes"
 # md5 is C-only: needed to resolve pa_sha2.h in test_sha2.c and must not leak
@@ -39,7 +43,6 @@ CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
 parser3/src/classes/apus_legacy.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto_cifra.C
-parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_legacy.C
@@ -55,7 +58,6 @@ CPPCHECK_C_FILES="unit/test_sha2.c"
 # LINT_APUS=1 (see docker/run-in-container.sh) rather than here.
 TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto_cifra.C
-parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_legacy.C
@@ -64,6 +66,12 @@ unit/test_apus_crypto_policy.C
 unit/test_argon2.C
 unit/test_wipe.C
 unit/test_timer.C"
+if [ "$OPENSSL_LINT" = 1 ]; then
+	CPPCHECK_FILES="$CPPCHECK_FILES
+parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C"
+	TIDY_FILES="$TIDY_FILES
+parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C"
+fi
 
 echo "--- cppcheck ---"
 for file in $CPPCHECK_FILES $CPPCHECK_C_FILES; do

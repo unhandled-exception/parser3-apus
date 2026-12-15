@@ -712,17 +712,14 @@ COMPILE_APACHE_MODULE_TRUE
 APACHE_CFLAGS
 APACHE_INC
 APACHE
+WITH_OPENSSL_FALSE
+WITH_OPENSSL_TRUE
 REDIS_LIBS
 REDIS_INCLUDES
 AMQP_LIBS
 AMQP_INCLUDES
 OPENSSL_LIBS
 OPENSSL_INCLUDES
-CRYPTO_BACKEND_SUBDIR
-CRYPTO_BACKEND_SOURCE
-CRYPTO_BACKEND_OBJECT
-CRYPTO_BACKEND_CPPFLAGS
-CRYPTO_BACKEND_CIFRA_LA
 MIME_LIBS
 MIME_INCLUDES
 XML_LIBS
@@ -7274,11 +7271,7 @@ fi
 # Optional system OpenSSL crypto backend (mutually exclusive with cifra)
 OPENSSL_INCLUDES=""
 OPENSSL_LIBS=""
-CRYPTO_BACKEND_SUBDIR="cifra"
-CRYPTO_BACKEND_SOURCE="pa_apus_crypto_cifra.C"
-CRYPTO_BACKEND_OBJECT="pa_apus_crypto_cifra.lo"
-CRYPTO_BACKEND_CPPFLAGS="-I../cifra"
-CRYPTO_BACKEND_CIFRA_LA="../../lib/cifra/libcifra.la"
+OPENSSL_CRYPTO=no
 
 # Check whether --with-system-openssl was given.
 if test ${with_system_openssl+y}
@@ -7317,9 +7310,11 @@ main (void)
 EVP_CIPHER *c = EVP_CIPHER_fetch(0, "AES-256-GCM", 0);
 EVP_KDF *k = EVP_KDF_fetch(0, "HKDF", 0);
 EVP_MAC *m = EVP_MAC_fetch(0, "HMAC", 0);
+EVP_MD *d = EVP_MD_fetch(0, "SHA256", 0);
 (void)c;
 (void)k;
 (void)m;
+(void)d;
   ;
   return 0;
 }
@@ -7328,11 +7323,7 @@ if ac_fn_c_try_link "$LINENO"
 then :
   { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf "%s\n" "yes" >&6; }
-            CRYPTO_BACKEND_SUBDIR=""
-            CRYPTO_BACKEND_SOURCE="pa_apus_crypto_openssl.C"
-            CRYPTO_BACKEND_OBJECT="pa_apus_crypto_openssl.lo"
-            CRYPTO_BACKEND_CPPFLAGS="$OPENSSL_INCLUDES"
-            CRYPTO_BACKEND_CIFRA_LA=""
+            OPENSSL_CRYPTO=yes
             printf "%s\n" "#define WITH_OPENSSL /**/" >>confdefs.h
 else case e in #(
   e) { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
@@ -7346,6 +7337,14 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
         LIBS=$SAVE_LIBS
         CPPFLAGS=$SAVE_CPPFLAGS
     fi
+fi
+
+if test "x$OPENSSL_CRYPTO" = "xyes"; then
+  WITH_OPENSSL_TRUE=
+  WITH_OPENSSL_FALSE='#'
+else
+  WITH_OPENSSL_TRUE='#'
+  WITH_OPENSSL_FALSE=
 fi
 
 

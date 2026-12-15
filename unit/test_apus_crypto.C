@@ -36,6 +36,16 @@ static std::string hex_string(const std::string &value) {
 	return result;
 }
 
+static std::string from_hex(const char *value) {
+	std::string result;
+	for(size_t i = 0; value[i] && value[i + 1]; i += 2) {
+		unsigned byte = 0;
+		sscanf(value + i, "%2x", &byte);
+		result.push_back((char)byte);
+	}
+	return result;
+}
+
 static Input input(int algo, int bits, const unsigned char *iv, size_t iv_len,
 		const char *charset = "", int dtype = DTYPE_STRING) {
 	Input result;
@@ -307,42 +317,6 @@ static void test_nist_cbc() {
 	}
 }
 
-static std::string cbc_rebuild_tag(const std::string &base,
-		const std::string &body, const unsigned char *secret, size_t secret_len) {
-	const size_t header_len = 28;
-	std::string header = base.substr(0, header_len);
-	std::string iv = base.substr(11, 16);
-	std::string info = "P3C-AES-CBC-MAC-256-v1";
-	std::string mac_key = hkdf_sha256(secret, secret_len,
-		(const unsigned char *)iv.data(), iv.size(),
-		(const unsigned char *)info.data(), info.size(), 32);
-	cf_hmac_ctx context;
-	cf_hmac_init(&context, &cf_sha256,
-		(const uint8_t *)mac_key.data(), mac_key.size());
-	cf_hmac_update(&context, (const uint8_t *)header.data(), header.size());
-	cf_hmac_update(&context, (const uint8_t *)body.data(), body.size());
-	unsigned char tag[32];
-	cf_hmac_finish(&context, tag);
-	return header + std::string((const char *)tag, sizeof(tag)) + body;
-}
-
-static std::string cbc_body_with_bad_padding(const std::string &base,
-		const unsigned char *secret, size_t secret_len) {
-	std::string iv = base.substr(11, 16);
-	std::string info = "P3C-AES-CBC-ENC-256-v1";
-	std::string enc_key = hkdf_sha256(secret, secret_len,
-		(const unsigned char *)iv.data(), iv.size(),
-		(const unsigned char *)info.data(), info.size(), 32);
-	unsigned char plain[16] = {'b', 'a', 'd'};
-	unsigned char cipher[16];
-	cf_aes_context aes;
-	cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
-	cf_cbc cbc;
-	cf_cbc_init(&cbc, &cf_aes, &aes, (const uint8_t *)iv.data());
-	cf_cbc_encrypt(&cbc, plain, cipher, 1);
-	cf_aes_finish(&aes);
-	return std::string((const char *)cipher, sizeof(cipher));
-}
 #endif
 
 static int base64url_value(char c) {
@@ -438,19 +412,21 @@ static void test_cbc_etm() {
 	expect_error(changed, secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "CBC tag tamper");
 
-#ifndef WITH_OPENSSL
-	std::string bad_body = cbc_body_with_bad_padding(token, secret,
-		sizeof(secret) - 1);
-	std::string forged = cbc_rebuild_tag(token, bad_body, secret,
-		sizeof(secret) - 1);
-	expect_error(forged, secret, sizeof(secret) - 1,
+	// Valid HMAC over a 16-byte block whose PKCS#7 padding is invalid.
+	std::string forged_bad_padding = from_hex(
+		"5033430102010100010010404142434445464748494a4b4c4d4e4f"
+		"2057ba1faf64fc5cd8b6171fd96a12e5cf7743320e251a71d76874f630aed5773"
+		"43f47ca50ca6177a465215e4264cdaf76");
+	expect_error(forged_bad_padding, secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "CBC bad padding after valid HMAC");
 
-	forged = cbc_rebuild_tag(token, std::string(15, 'x'), secret,
-		sizeof(secret) - 1);
-	expect_error(forged, secret, sizeof(secret) - 1,
+	// Valid HMAC over a 15-byte body (not block aligned).
+	std::string forged_unaligned = from_hex(
+		"5033430102010100010010404142434445464748494a4b4c4d4e4f"
+		"20199d22275f6e05469cb392df4ac23de5836ddf91638e772879ff9aeab2972100"
+		"787878787878787878787878787878");
+	expect_error(forged_unaligned, secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "CBC body not block aligned");
-#endif
 
 	Input text = input(ALGO_CBC, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_TEXT);
 	std::string text_token = seal(text, (const unsigned char *)"hello", 5,

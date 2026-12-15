@@ -388,10 +388,14 @@ target_alias = @target_alias@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
-PA_LIBS = ../../classes/libclasses.la ../../types/libtypes.la ../../main/libmain.la ../../lib/gd/libgd.la \
-	  ../../lib/cord/libcord.la ../../lib/md5/libmd5.la ../../lib/sdbm/libsdbm.la ../../lib/smtp/libsmtp.la \
-	  ../../lib/pcre/libpcre_internal.la ../../lib/json/libjson.la  ../../lib/memcached/libmemcached.la \
-	  ../../lib/punycode/libpunycode.la ../../lib/pa_apus_crypto/libpa_apus_crypto.la @CRYPTO_BACKEND_CIFRA_LA@ ../../lib/argon2/libargon2.la
+@WITH_OPENSSL_FALSE@PA_LIBS = ../../classes/libclasses.la ../../types/libtypes.la ../../main/libmain.la ../../lib/gd/libgd.la \
+@WITH_OPENSSL_FALSE@	  ../../lib/cord/libcord.la ../../lib/md5/libmd5.la ../../lib/sdbm/libsdbm.la ../../lib/smtp/libsmtp.la \
+@WITH_OPENSSL_FALSE@	  ../../lib/pcre/libpcre_internal.la ../../lib/json/libjson.la  ../../lib/memcached/libmemcached.la \
+@WITH_OPENSSL_FALSE@	  ../../lib/punycode/libpunycode.la ../../lib/pa_apus_crypto/libpa_apus_crypto.la ../../lib/cifra/libcifra.la ../../lib/argon2/libargon2.la
+@WITH_OPENSSL_TRUE@PA_LIBS = ../../classes/libclasses.la ../../types/libtypes.la ../../main/libmain.la ../../lib/gd/libgd.la \
+@WITH_OPENSSL_TRUE@	  ../../lib/cord/libcord.la ../../lib/md5/libmd5.la ../../lib/sdbm/libsdbm.la ../../lib/smtp/libsmtp.la \
+@WITH_OPENSSL_TRUE@	  ../../lib/pcre/libpcre_internal.la ../../lib/json/libjson.la  ../../lib/memcached/libmemcached.la \
+@WITH_OPENSSL_TRUE@	  ../../lib/punycode/libpunycode.la ../../lib/pa_apus_crypto/libpa_apus_crypto.la ../../lib/argon2/libargon2.la
 
 AM_CPPFLAGS = $(APACHE_INC) -I./ -I../../classes -I../../types @XML_INCLUDES@
 

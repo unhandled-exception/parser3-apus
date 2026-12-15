@@ -36,71 +36,25 @@ void backend_fail(const char *message) {
 	throw Error(Error::BACKEND_FAILED, message);
 }
 
-class CipherHandle {
+template <typename T, void (*Release)(T *)>
+class OpenSslHandle {
 public:
-	explicit CipherHandle(EVP_CIPHER *acipher): handle(acipher) {}
-	~CipherHandle() { if(handle) EVP_CIPHER_free(handle); }
-	EVP_CIPHER *get() const { return handle; }
+	explicit OpenSslHandle(T *avalue): value(avalue) {}
+	~OpenSslHandle() { if(value) Release(value); }
+	T *get() const { return value; }
 private:
-	CipherHandle(const CipherHandle &);
-	CipherHandle &operator=(const CipherHandle &);
-	EVP_CIPHER *handle;
+	OpenSslHandle(const OpenSslHandle &);
+	OpenSslHandle &operator=(const OpenSslHandle &);
+	T *value;
 };
 
-class CipherContext {
-public:
-	explicit CipherContext(EVP_CIPHER_CTX *acontext): context(acontext) {}
-	~CipherContext() { if(context) EVP_CIPHER_CTX_free(context); }
-	EVP_CIPHER_CTX *get() const { return context; }
-private:
-	CipherContext(const CipherContext &);
-	CipherContext &operator=(const CipherContext &);
-	EVP_CIPHER_CTX *context;
-};
-
-class MacHandle {
-public:
-	explicit MacHandle(EVP_MAC *ahandle): handle(ahandle) {}
-	~MacHandle() { if(handle) EVP_MAC_free(handle); }
-	EVP_MAC *get() const { return handle; }
-private:
-	MacHandle(const MacHandle &);
-	MacHandle &operator=(const MacHandle &);
-	EVP_MAC *handle;
-};
-
-class MacContext {
-public:
-	explicit MacContext(EVP_MAC_CTX *acontext): context(acontext) {}
-	~MacContext() { if(context) EVP_MAC_CTX_free(context); }
-	EVP_MAC_CTX *get() const { return context; }
-private:
-	MacContext(const MacContext &);
-	MacContext &operator=(const MacContext &);
-	EVP_MAC_CTX *context;
-};
-
-class KdfHandle {
-public:
-	explicit KdfHandle(EVP_KDF *ahandle): handle(ahandle) {}
-	~KdfHandle() { if(handle) EVP_KDF_free(handle); }
-	EVP_KDF *get() const { return handle; }
-private:
-	KdfHandle(const KdfHandle &);
-	KdfHandle &operator=(const KdfHandle &);
-	EVP_KDF *handle;
-};
-
-class KdfContext {
-public:
-	explicit KdfContext(EVP_KDF_CTX *acontext): context(acontext) {}
-	~KdfContext() { if(context) EVP_KDF_CTX_free(context); }
-	EVP_KDF_CTX *get() const { return context; }
-private:
-	KdfContext(const KdfContext &);
-	KdfContext &operator=(const KdfContext &);
-	EVP_KDF_CTX *context;
-};
+typedef OpenSslHandle<EVP_CIPHER, EVP_CIPHER_free> CipherHandle;
+typedef OpenSslHandle<EVP_CIPHER_CTX, EVP_CIPHER_CTX_free> CipherContext;
+typedef OpenSslHandle<EVP_MAC, EVP_MAC_free> MacHandle;
+typedef OpenSslHandle<EVP_MAC_CTX, EVP_MAC_CTX_free> MacContext;
+typedef OpenSslHandle<EVP_KDF, EVP_KDF_free> KdfHandle;
+typedef OpenSslHandle<EVP_KDF_CTX, EVP_KDF_CTX_free> KdfContext;
+typedef OpenSslHandle<EVP_MD, EVP_MD_free> MdHandle;
 
 const char *aes_cipher_name(size_t key_len, bool gcm) {
 	switch(key_len) {
@@ -129,6 +83,9 @@ std::string hmac_sha256(const unsigned char *key, size_t key_len,
 	if((!key && key_len) || (!data && data_len))
 		backend_fail(MAC_FAILED);
 
+	MdHandle digest(EVP_MD_fetch(0, "SHA256", 0));
+	if(!digest.get())
+		backend_fail(MAC_FAILED);
 	MacHandle mac(EVP_MAC_fetch(0, "HMAC", 0));
 	if(!mac.get())
 		backend_fail(MAC_FAILED);
@@ -170,6 +127,9 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 		salt_len = sizeof(zero_salt);
 	}
 
+	MdHandle digest(EVP_MD_fetch(0, "SHA256", 0));
+	if(!digest.get())
+		backend_fail(KDF_FAILED);
 	KdfHandle kdf(EVP_KDF_fetch(0, "HKDF", 0));
 	if(!kdf.get())
 		backend_fail(KDF_FAILED);

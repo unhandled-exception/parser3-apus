@@ -584,6 +584,16 @@ build_parser() (
 	[ "$build_redis" = bundled ] && set -- "$@" 'libhiredis\.'
 	[ "$build_openssl" = system ] && set -- "$@" '+libcrypto'
 	sh "$ROOT/tools/apus/check-links.sh" "$@"
+
+	if [ "$build_openssl" = system ]; then
+		if command -v nm >/dev/null 2>&1; then
+			if nm "$stage_bin/parser3" 2>/dev/null | grep -q -E '[[:space:]]_*cf_'; then
+				die "OpenSSL build contains cifra symbols (cf_*)"
+			fi
+		else
+			echo "warning: nm not found; skipping cifra symbol check" >&2
+		fi
+	fi
 )
 
 ################################### Main ####################################

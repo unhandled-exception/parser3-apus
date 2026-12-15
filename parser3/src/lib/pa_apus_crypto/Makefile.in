@@ -110,9 +110,14 @@ CONFIG_HEADER = $(top_builddir)/src/include/pa_config_auto.h
 CONFIG_CLEAN_FILES =
 CONFIG_CLEAN_VPATH_FILES =
 LTLIBRARIES = $(noinst_LTLIBRARIES)
-libpa_apus_crypto_la_LIBADD = @OPENSSL_LIBS@
-am_libpa_apus_crypto_la_OBJECTS = pa_apus_crypto.lo \
-	@CRYPTO_BACKEND_OBJECT@
+libpa_apus_crypto_la_LIBADD =
+libpa_apus_crypto_la_DEPENDENCIES =
+am__libpa_apus_crypto_la_SOURCES_DIST = pa_apus_crypto.C \
+	pa_apus_crypto_cifra.C pa_apus_crypto_openssl.C
+@WITH_OPENSSL_FALSE@am_libpa_apus_crypto_la_OBJECTS = pa_apus_crypto.lo \
+@WITH_OPENSSL_FALSE@	pa_apus_crypto_cifra.lo
+@WITH_OPENSSL_TRUE@am_libpa_apus_crypto_la_OBJECTS = pa_apus_crypto.lo \
+@WITH_OPENSSL_TRUE@	pa_apus_crypto_openssl.lo
 libpa_apus_crypto_la_OBJECTS = $(am_libpa_apus_crypto_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -156,7 +161,7 @@ am__v_CXXLD_ = $(am__v_CXXLD_@AM_DEFAULT_V@)
 am__v_CXXLD_0 = @echo "  CXXLD   " $@;
 am__v_CXXLD_1 = 
 SOURCES = $(libpa_apus_crypto_la_SOURCES)
-DIST_SOURCES = $(libpa_apus_crypto_la_SOURCES)
+DIST_SOURCES = $(am__libpa_apus_crypto_la_SOURCES_DIST)
 am__can_run_installinfo = \
   case $$AM_UPDATE_INFO_DIR in \
     n|no|NO) false;; \
@@ -345,10 +350,12 @@ top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 noinst_LTLIBRARIES = libpa_apus_crypto.la
-libpa_apus_crypto_la_SOURCES = pa_apus_crypto.C @CRYPTO_BACKEND_SOURCE@
-libpa_apus_crypto_la_LIBADD = @OPENSSL_LIBS@
 noinst_HEADERS = pa_apus_crypto.h pa_apus_crypto_backend.h
-AM_CPPFLAGS = @CRYPTO_BACKEND_CPPFLAGS@
+@WITH_OPENSSL_FALSE@libpa_apus_crypto_la_SOURCES = pa_apus_crypto.C pa_apus_crypto_cifra.C
+@WITH_OPENSSL_TRUE@libpa_apus_crypto_la_SOURCES = pa_apus_crypto.C pa_apus_crypto_openssl.C
+@WITH_OPENSSL_TRUE@libpa_apus_crypto_la_LIBADD = @OPENSSL_LIBS@
+@WITH_OPENSSL_FALSE@AM_CPPFLAGS = -I../cifra
+@WITH_OPENSSL_TRUE@AM_CPPFLAGS = @OPENSSL_INCLUDES@
 all: all-am
 
 .SUFFIXES:
