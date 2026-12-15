@@ -20,8 +20,8 @@ upstream `master` на момент синхронизации и не меня�
 - Существующие публичные классы Parser3 сохраняют API. Поведение не меняется,
   кроме добавленной поддержки macOS `response-timeout` и появления нового
   класса в `$CLASSES`/reflection.
-- Новые классы Apus живут в namespace `apus/`: `apus/crypto`, будущие
-  `apus/jwt` и другие.
+- Новые классы Apus живут в namespace `apus/`: `apus/crypto`, временный
+  `apus/legacy`, будущие `apus/jwt` и другие.
 - Wire-формат P3C и HKDF info strings стабильны; уже созданные конверты
   читаются новыми версиями.
 - Изменения в upstream-коде — только инфраструктурные и платформенные:
@@ -30,14 +30,20 @@ upstream `master` на момент синхронизации и не меня�
 - Синхронизация с upstream — через `tools/sync-upstream.sh`, без переписывания
   upstream-классов.
 
-## Что Apus меняет в Parser3
+## Новые классы
 
-- добавляет класс `apus/crypto` (AES-GCM/CBC, `aes-genkey`);
-- добавляет namespace `apus/` для будущих классов;
-- добавляет P3C как внутренний at-rest формат;
-- точечно трогает core: регистрация класса, Makefile/configure,
-  добавление `random_secure`, macOS timer;
-- не меняет API существующих публичных классов.
+Apus добавляет новые публичные классы в namespace `apus/`; существующие
+классы Parser3 не меняются:
+
+- [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, P3C-конверт, HKDF-SHA256,
+  `aes-genkey`, `genpassword`, `argon2id-crypt`. Документация —
+  [`docs/crypto.md`](docs/crypto.md).
+- [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
+  `pg-aes-encrypt`/`pg-aes-decrypt` для миграции старых данных; будет удалён.
+
+Остальные изменения — инфраструктурные: сборка `apus build`, Docker/CI,
+baseline и контроль размера; в upstream-коде — регистрация классов,
+`random_secure` и macOS `response-timeout`.
 
 ## Статус
 
@@ -56,21 +62,6 @@ AES-GCM, AES-CBC, `aes-genkey`, `genpassword` и `argon2id-crypt` работаю
 - `0.2.0` не включает upstream-патч (T7): он остаётся отдельной задачей.
 - `apus/legacy` устарел и удаляется только по явному решению владельца после
   миграции данных.
-
-## Что сделано
-
-- Инфраструктура: Docker-стенд `linux/arm64`, GitHub Actions `linux/amd64`,
-  baseline, known-failures, контроль размера.
-- Герметичная сборка `apus build`: вендорные источники в `lib_src/`,
-  библиотеки в `lib/`, результат в `bin/`; `parser3/` остаётся чистым.
-- Production profile `--strip --with-amqp --with-redis` и fork-версионирование.
-- Документация: `GLOSSARY.md`, ADR, план, PR-шаблон, обязательный PR и code-review.
-- Upstream-код вынесен в `parser3/`; тег `parser3-base` — база для патча.
-- Класс `apus/crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы;
-  документация — [`docs/crypto.md`](docs/crypto.md).
-- Crypto backend: по умолчанию герметичная vendored `cifra`; opt-in
-  `--with-system-openssl` собирает ядро через системный OpenSSL ≥ 3.0
-  (динамическая `libcrypto`), `cifra` в этом режиме не используется.
 
 ## Дизайн-решения
 
