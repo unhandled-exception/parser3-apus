@@ -2,6 +2,9 @@ ROOT := ..
 PARSER := $(ROOT)/parser3
 
 OPENSSL ?=
+ifeq ($(WITH_OPENSSL),1)
+OPENSSL := 1
+endif
 ifeq ($(OPENSSL),1)
 BUILD ?= build-openssl
 else
@@ -10,6 +13,8 @@ endif
 
 CC ?= cc
 CXX ?= c++
+TARGET_TRIPLET := $(shell $(CXX) -dumpmachine 2>/dev/null)
+EXEEXT := $(if $(findstring mingw,$(TARGET_TRIPLET)),.exe)
 
 CIFRA_DIR := $(PARSER)/src/lib/cifra
 CRYPTO_DIR := $(PARSER)/src/lib/pa_apus_crypto
@@ -20,8 +25,23 @@ ARGON2_DIR := $(PARSER)/src/lib/argon2
 # OPENSSL=1 selects the system OpenSSL >= 3.0 crypto backend and excludes cifra.
 # -Werror applies to our C++ sources only; vendored cifra keeps its own C flags.
 ifeq ($(OPENSSL),1)
+# OPENSSL_DIR holds include/ and lib/; OPENSSL_LIBDIR overrides lib/.
+ifneq ($(strip $(OPENSSL_DIR)),)
+OPENSSL_CFLAGS := -I$(OPENSSL_DIR)/include
+OPENSSL_LIBDIR ?= $(OPENSSL_DIR)/lib
+else
 OPENSSL_CFLAGS := $(shell pkg-config --cflags openssl 2>/dev/null)
+endif
+ifneq ($(strip $(OPENSSL_LIBDIR)),)
+OPENSSL_LIBS := -L$(OPENSSL_LIBDIR) -lcrypto
+else
 OPENSSL_LIBS := $(shell pkg-config --libs-only-L openssl 2>/dev/null) -lcrypto
+endif
+# Match the >= 3.0 gate in configure, build-msvc.cmd and tools/lint-apus.sh.
+OPENSSL_VERSION_OK := $(shell printf '\043include <openssl/opensslv.h>\n\043if OPENSSL_VERSION_NUMBER < 0x30000000L\n\043error OpenSSL 3.0 required\n\043endif\n' | $(CC) -E -x c - $(OPENSSL_CFLAGS) >/dev/null 2>&1 && echo yes)
+ifneq ($(OPENSSL_VERSION_OK),yes)
+$(error OpenSSL 3.0 or newer is required for OPENSSL=1)
+endif
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra
 CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
 CIFRA_OBJ :=
@@ -50,7 +70,7 @@ ARGON2_OBJ := $(patsubst $(ARGON2_DIR)/%.c,$(BUILD)/argon2_%.o,$(ARGON2_SRC))
 # backend (cifra or OpenSSL); simple C++ tests link only their own object;
 # C tests (T39) go to C_TESTS.
 CORE_TESTS := test_apus_crypto test_vectors test_legacy $(CIFRA_TESTS)
-SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_wipe
+SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_wipe test_version
 ARGON2_TESTS := test_argon2
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
@@ -66,7 +86,8 @@ TESTS := $(CXX_TESTS) $(C_TESTS)
 # Test binaries live under $(BUILD)/bin so the source tree stays clean and each
 # variant (build, build-sanitize, build-coverage) keeps its own binaries.
 BIN_DIR := $(BUILD)/bin
-BIN_TESTS := $(addprefix $(BIN_DIR)/,$(TESTS))
+BIN_TESTS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(TESTS)))
+CORE_BINARIES := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(CORE_TESTS)))
 
 ifeq ($(OPENSSL),1)
 OPENSSL_CHECK := check-no-cifra
@@ -84,7 +105,7 @@ all: $(BIN_TESTS)
 test: $(BIN_TESTS) $(OPENSSL_CHECK)
 	@failed=0; for test in $(TESTS); do \
 		echo "... $$test"; \
-		status=0; $(BIN_DIR)/$$test || status=$$?; \
+		status=0; $(BIN_DIR)/$$test$(EXEEXT) || status=$$?; \
 		if [ $$status -eq 77 ]; then \
 			echo "SKIP: $$test"; \
 		elif [ $$status -ne 0 ]; then \
@@ -117,15 +138,15 @@ $(BUILD):
 $(BIN_DIR):
 	mkdir -p $@
 
-$(addprefix $(BIN_DIR)/,$(CORE_TESTS)): $(BIN_DIR)/%: $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
+$(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(CORE_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(CORE_LIBS)
 
-check-no-cifra: $(addprefix $(BIN_DIR)/,$(CORE_TESTS))
+check-no-cifra: $(CORE_BINARIES)
 	@if ! command -v nm >/dev/null 2>&1; then \
 		echo "check-no-cifra: nm is required for OPENSSL=1" >&2; \
 		exit 1; \
 	fi
-	@if ! nm $(addprefix $(BIN_DIR)/,$(CORE_TESTS)) > $(BUILD)/nm.txt 2>&1; then \
+	@if ! nm $(CORE_BINARIES) > $(BUILD)/nm.txt 2>&1; then \
 		cat $(BUILD)/nm.txt >&2; \
 		rm -f $(BUILD)/nm.txt; \
 		exit 1; \
@@ -138,18 +159,18 @@ check-no-cifra: $(addprefix $(BIN_DIR)/,$(CORE_TESTS))
 	@rm -f $(BUILD)/nm.txt
 	@echo "check-no-cifra: no cifra symbols in OpenSSL unit binaries"
 
-$(addprefix $(BIN_DIR)/,$(SIMPLE_CXX_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
+$(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(SIMPLE_CXX_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
-$(addprefix $(BIN_DIR)/,$(ARGON2_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o $(ARGON2_OBJ) | $(BIN_DIR)
+$(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(ARGON2_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(BUILD)/%.o $(ARGON2_OBJ) | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
-$(addprefix $(BIN_DIR)/,$(C_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
+$(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(C_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(BUILD)/%.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
-$(BIN_DIR)/test_sha2: $(BUILD)/pa_sha2.o
-$(BIN_DIR)/test_sha2_unrolled: $(BUILD)/pa_sha2_uni.o
-$(BIN_DIR)/test_timer: $(BUILD)/pa_os.o
+$(BIN_DIR)/test_sha2$(EXEEXT): $(BUILD)/pa_sha2.o
+$(BIN_DIR)/test_sha2_unrolled$(EXEEXT): $(BUILD)/pa_sha2_uni.o
+$(BIN_DIR)/test_timer$(EXEEXT): $(BUILD)/pa_os.o
 
 $(BUILD)/pa_sha2.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
 	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
@@ -177,6 +198,9 @@ $(BUILD)/test_argon2.o: test_argon2.C test.h $(ARGON2_DIR)/argon2.h $(POLICY_DIR
 
 $(BUILD)/test_wipe.o: test_wipe.C test.h $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/test_version.o: test_version.C test.h $(PARSER)/src/include/pa_version.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
 
 $(BUILD)/cifra_%.o: $(CIFRA_DIR)/%.c | $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<
