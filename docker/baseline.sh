@@ -1,10 +1,11 @@
 #!/bin/sh
-# Build a clean ref (default: master) with the Docker harness and record the
-# baseline binary size and known-failure count in docker/baseline.txt.
+# Build a clean ref with the Docker harness and record baseline binary size and
+# known-failure count in BASELINE_FILE. Defaults: REF=master for cifra and
+# REF=apus-dev for --with-system-openssl; BASELINE_FILE is profile-specific
+# (docker/baseline.txt vs docker/baseline-x86_64-openssl.txt / baseline-openssl.txt).
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-REF=${REF:-master}
 PLATFORM=${PLATFORM:-linux/arm64}
 IMAGE=${IMAGE:-parser3-apus-build}
 WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
@@ -15,7 +16,20 @@ WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
 	exit 1
 }
 export APUS_BUILD_OPTIONS
-# Optional local mirrors; official defaults are used by CI.
+is_openssl=0
+case " $APUS_BUILD_OPTIONS " in
+	*" --with-system-openssl "*) is_openssl=1 ;;
+esac
+# master has no system OpenSSL backend, so its profile baseline must come from
+# the fork line; cifra baselines keep measuring pristine upstream master.
+if [ -z "${REF-}" ]; then
+	if [ "$is_openssl" = 1 ]; then
+		REF=apus-dev
+	else
+		REF=master
+	fi
+fi
+# Optional local mirrors; official defaults are used in CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
 APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
 # The baseline records the upstream version: no fork suffix, no fork branding.
@@ -24,10 +38,25 @@ APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
 PARSER_VERSION_FORK=0
 PARSER_VERSION_SUFFIX=
 export PARSER_VERSION_FORK PARSER_VERSION_SUFFIX
-BASELINE_FILE=${BASELINE_FILE:-$ROOT/docker/baseline.txt}
+default_baseline=$ROOT/docker/baseline.txt
+if [ "$is_openssl" = 1 ]; then
+	case $PLATFORM in
+		linux/amd64) default_baseline=$ROOT/docker/baseline-x86_64-openssl.txt ;;
+		linux/arm64) default_baseline=$ROOT/docker/baseline-openssl.txt ;;
+		*)
+			echo "baseline: unsupported OpenSSL baseline platform: $PLATFORM" >&2
+			exit 1
+			;;
+	esac
+fi
+BASELINE_FILE=${BASELINE_FILE:-$default_baseline}
+# Generating a baseline must not compare against the baseline it is replacing.
+SKIP_SIZE_GATE=1
+export SKIP_SIZE_GATE
 
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+tmp_baseline=
+trap 'rm -rf "$TMP"; [ -z "$tmp_baseline" ] || rm -f "$tmp_baseline"' EXIT
 
 # Clean source export. The harness lives on the feature branch, not on master,
 # so copy it in after the export. Master has the upstream tree at the root;
@@ -69,13 +98,16 @@ if ! config=$(cd "$TMP" && ./apus build --print-config); then
 fi
 build_flags=$(printf '%s\n' "$config" | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
 
+tmp_baseline="${BASELINE_FILE}.tmp.$$"
 {
 	echo "ref: $REF"
 	echo "commit: $(git -C "$ROOT" rev-parse "$REF")"
 	echo "platform: $PLATFORM"
 	echo "build: $build_flags"
 	echo "$metrics"
-} > "$BASELINE_FILE"
+} > "$tmp_baseline"
+mv "$tmp_baseline" "$BASELINE_FILE"
+tmp_baseline=
 
 echo "--- baseline ---"
 cat "$BASELINE_FILE"

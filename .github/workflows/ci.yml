@@ -24,6 +24,17 @@ jobs:
       - name: Build and test linux/amd64
         run: PLATFORM=linux/amd64 LINT_APUS=1 ./docker/build.sh
 
+  linux-amd64-openssl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Same production profile plus the system OpenSSL crypto backend.
+      APUS_BUILD_OPTIONS: --strip --with-amqp --with-redis --with-system-openssl
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and test linux/amd64 with system OpenSSL
+        run: PLATFORM=linux/amd64 LINT_APUS=1 ./docker/build.sh
+
   # Fast feedback for the standalone unit tier: no Parser build, no Docker.
   unit-linux:
     runs-on: ubuntu-latest
@@ -93,7 +104,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install linters
-        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
+        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy libssl-dev
       - name: Lint Apus C++
         run: ./tools/lint-apus.sh
       - name: Sanitizers (unit)
