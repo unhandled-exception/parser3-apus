@@ -14,7 +14,8 @@ GitHub Release без assets. Правила и обоснование — ADR 0
   `[Не выпущено]`; ссылки на сравнение — от предыдущего тега
   (`[X.Y.Z] = v<предыдущая>...vX.Y.Z`; для первого релиза —
   `parser3-base...vX.Y.Z`), `[Не выпущено] = vX.Y.Z...apus-dev`;
-- `README.md`: статус, раздел «Релизы» с `--branch vX.Y.Z`, версионирование;
+- `README.md`: статус, раздел «Релизы» с `--branch vX.Y.Z` и
+  `git checkout vX.Y.Z`, версионирование;
 - `docs/plan/parser3-apus.md`: строка тикета, порядок, блок «Релизы».
 
 Проверки до merge: `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`
