@@ -26,7 +26,7 @@ CIFRA_OBJ := $(patsubst $(CIFRA_DIR)/%.c,$(BUILD)/cifra_%.o,$(CIFRA_SRC))
 ARGON2_CFLAGS := $(CFLAGS) -DARGON2_NO_THREADS -I$(ARGON2_DIR)
 ARGON2_SRC := $(wildcard $(ARGON2_DIR)/*.c)
 ARGON2_OBJ := $(patsubst $(ARGON2_DIR)/%.c,$(BUILD)/argon2_%.o,$(ARGON2_SRC))
-CORE_OBJ := $(BUILD)/pa_apus_crypto.o
+CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_cifra.o
 
 # Add new binaries here. CORE_TESTS link cifra + pa_apus_crypto; simple C++
 # tests link only their own object; C tests (T39) go to C_TESTS.
@@ -141,8 +141,11 @@ $(BUILD)/cifra_%.o: $(CIFRA_DIR)/%.c | $(BUILD)
 $(BUILD)/argon2_%.o: $(ARGON2_DIR)/%.c | $(BUILD)
 	$(CC) $(ARGON2_CFLAGS) -c -o $@ $<
 
-$(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C | $(BUILD)
+$(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C $(CRYPTO_DIR)/pa_apus_crypto_backend.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto.C
+
+$(BUILD)/pa_apus_crypto_cifra.o: $(CRYPTO_DIR)/pa_apus_crypto_cifra.C $(CRYPTO_DIR)/pa_apus_crypto_backend.h $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto_cifra.C
 
 $(BUILD)/%.o: %.C | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<

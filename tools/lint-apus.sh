@@ -33,6 +33,7 @@ TIDY_INCLUDES="$CORE_INCLUDES -Iparser3/src/include"
 CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
 parser3/src/classes/apus_legacy.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
+parser3/src/lib/pa_apus_crypto/pa_apus_crypto_cifra.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_legacy.C
@@ -47,6 +48,7 @@ CPPCHECK_C_FILES="unit/test_sha2.c"
 # generated Parser3 headers, so it is linted inside the Docker build with
 # LINT_APUS=1 (see docker/run-in-container.sh) rather than here.
 TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
+parser3/src/lib/pa_apus_crypto/pa_apus_crypto_cifra.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_legacy.C

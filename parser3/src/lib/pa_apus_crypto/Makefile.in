@@ -111,7 +111,8 @@ CONFIG_CLEAN_FILES =
 CONFIG_CLEAN_VPATH_FILES =
 LTLIBRARIES = $(noinst_LTLIBRARIES)
 libpa_apus_crypto_la_LIBADD =
-am_libpa_apus_crypto_la_OBJECTS = pa_apus_crypto.lo
+am_libpa_apus_crypto_la_OBJECTS = pa_apus_crypto.lo \
+	pa_apus_crypto_cifra.lo
 libpa_apus_crypto_la_OBJECTS = $(am_libpa_apus_crypto_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -132,7 +133,8 @@ am__v_at_1 =
 DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)/src/include
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
-am__depfiles_remade = ./$(DEPDIR)/pa_apus_crypto.Plo
+am__depfiles_remade = ./$(DEPDIR)/pa_apus_crypto.Plo \
+	./$(DEPDIR)/pa_apus_crypto_cifra.Plo
 am__mv = mv -f
 CXXCOMPILE = $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) \
 	$(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS)
@@ -342,8 +344,8 @@ top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 noinst_LTLIBRARIES = libpa_apus_crypto.la
-libpa_apus_crypto_la_SOURCES = pa_apus_crypto.C
-noinst_HEADERS = pa_apus_crypto.h
+libpa_apus_crypto_la_SOURCES = pa_apus_crypto.C pa_apus_crypto_cifra.C
+noinst_HEADERS = pa_apus_crypto.h pa_apus_crypto_backend.h
 AM_CPPFLAGS = -I../cifra
 all: all-am
 
@@ -398,6 +400,7 @@ distclean-compile:
 	-rm -f *.tab.c
 
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pa_apus_crypto.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pa_apus_crypto_cifra.Plo@am__quote@ # am--include-marker
 
 $(am__depfiles_remade):
 	@$(MKDIR_P) $(@D)
@@ -557,6 +560,7 @@ clean-am: clean-generic clean-libtool clean-noinstLTLIBRARIES \
 
 distclean: distclean-am
 	-rm -f ./$(DEPDIR)/pa_apus_crypto.Plo
+	-rm -f ./$(DEPDIR)/pa_apus_crypto_cifra.Plo
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
 	distclean-tags
@@ -603,6 +607,7 @@ installcheck-am:
 
 maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/pa_apus_crypto.Plo
+	-rm -f ./$(DEPDIR)/pa_apus_crypto_cifra.Plo
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
 
