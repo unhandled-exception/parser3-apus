@@ -35,6 +35,11 @@ OPENSSL_LIBS := -L$(OPENSSL_LIBDIR) -lcrypto
 else
 OPENSSL_LIBS := $(shell pkg-config --libs-only-L openssl 2>/dev/null) -lcrypto
 endif
+# Match the >= 3.0 gate in configure, build-msvc.cmd and tools/lint-apus.sh.
+OPENSSL_VERSION_OK := $(shell printf '\043include <openssl/opensslv.h>\n\043if OPENSSL_VERSION_NUMBER < 0x30000000L\n\043error OpenSSL 3.0 required\n\043endif\n' | $(CC) -E -x c - $(OPENSSL_CFLAGS) >/dev/null 2>&1 && echo yes)
+ifneq ($(OPENSSL_VERSION_OK),yes)
+$(error OpenSSL 3.0 or newer is required for OPENSSL=1)
+endif
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra
 CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
 CIFRA_OBJ :=

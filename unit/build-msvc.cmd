@@ -5,16 +5,22 @@ setlocal EnableExtensions
 if not exist build mkdir build
 
 set "OPENSSL_MODE=0"
-if /I "%~1"=="openssl" set "OPENSSL_MODE=1"
-if /I "%~1"=="OPENSSL=1" set "OPENSSL_MODE=1"
-if /I "%~1"=="WITH_OPENSSL=1" set "OPENSSL_MODE=1"
 if "%OPENSSL%"=="1" set "OPENSSL_MODE=1"
 if "%WITH_OPENSSL%"=="1" set "OPENSSL_MODE=1"
+if not "%~2"=="" (
+	echo build-msvc: unexpected argument "%~2" 1>&2
+	exit /b 1
+)
 if "%~1"=="" goto args_done
-if "%OPENSSL_MODE%"=="0" (
+set "ARG_OPENSSL=0"
+if /I "%~1"=="openssl" set "ARG_OPENSSL=1"
+if /I "%~1"=="OPENSSL=1" set "ARG_OPENSSL=1"
+if /I "%~1"=="WITH_OPENSSL=1" set "ARG_OPENSSL=1"
+if "%ARG_OPENSSL%"=="0" (
 	echo build-msvc: unknown option "%~1"; use openssl, OPENSSL=1, or WITH_OPENSSL=1 1>&2
 	exit /b 1
 )
+set "OPENSSL_MODE=1"
 :args_done
 
 set "INCLUDES=/Iparser3\src\lib\pa_apus_crypto /Iparser3\src\lib\argon2 /Iparser3\src\include /Iparser3\src\lib\md5 /Iparser3\src\classes /Iunit"
@@ -51,11 +57,11 @@ if not defined OPENSSL_LIB (
 )
 
 > build\openssl_version_probe.c echo #include "openssl/opensslv.h"
->> build\openssl_version_probe.c echo #ifndef OPENSSL_VERSION_MAJOR
+>> build\openssl_version_probe.c echo #if OPENSSL_VERSION_NUMBER ^< 0x30000000L
 >> build\openssl_version_probe.c echo #error OpenSSL 3.0 or newer is required
 >> build\openssl_version_probe.c echo #endif
 >> build\openssl_version_probe.c echo APUS_OPENSSL_MAJOR=OPENSSL_VERSION_MAJOR
-rem OpenSSL 3.0 introduced OPENSSL_VERSION_MAJOR; keep in sync with lint-apus.sh.
+rem Keep the >= 3.0 gate in sync with Makefile and tools/lint-apus.sh.
 cl /nologo /EP /I"%OPENSSL_DIR%\include" build\openssl_version_probe.c > build\openssl_version_probe.txt
 if not errorlevel 1 goto version_probe_ok
 del /q build\openssl_version_probe.c build\openssl_version_probe.txt
