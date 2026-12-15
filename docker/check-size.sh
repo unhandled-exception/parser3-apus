@@ -1,9 +1,12 @@
 #!/bin/sh
 # Enforce the plan's binary-size budget: current parser3 must stay within
-# SIZE_DELTA_LIMIT bytes of the recorded baseline for this platform.
+# SIZE_DELTA_LIMIT bytes of the recorded baseline for this platform and build
+# profile.
 #
-# Baseline lookup: docker/baseline-<arch>.txt, else docker/baseline.txt when its
-# `platform:` field matches this platform. No matching baseline -> skip.
+# Baseline lookup: docker/baseline*.txt files whose `platform:` and `build:`
+# match the current platform and `apus build --print-config`. No platform
+# baseline -> skip; a platform baseline for another profile -> fail with the
+# profile mismatch (rebuild baseline for the profile).
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
@@ -17,28 +20,6 @@ case $arch in
 	*) platform=linux/$arch ;;
 esac
 
-baseline=
-for candidate in "$HERE/baseline-$arch.txt" "$HERE/baseline.txt"; do
-	if [ -f "$candidate" ] && grep -q "^platform: $platform\$" "$candidate"; then
-		baseline="$candidate"
-		break
-	fi
-done
-if [ -z "$baseline" ]; then
-	echo "size: no baseline for $platform ($arch), skipping"
-	exit 0
-fi
-
-current=$(stat -c %s "$BIN")
-reference=$(awk '$1 == "parser3_bytes:" { print $2 }' "$baseline")
-if [ -z "$reference" ]; then
-	echo "size: no parser3_bytes in $baseline" >&2
-	exit 1
-fi
-
-# A baseline built with different build options is not comparable. The
-# canonical flag list comes from `apus build`, so flag order does not matter.
-reference_build=$(awk 'sub(/^build:[ \t]*/, "") { print; exit }' "$baseline")
 if ! config=$("$HERE/../apus" build --print-config); then
 	echo "size: cannot query apus build --print-config" >&2
 	exit 1
@@ -48,9 +29,34 @@ if [ -z "$current_build" ]; then
 	echo "size: no build profile, skipping size gate"
 	exit 0
 fi
-if [ -n "$reference_build" ] && [ "$reference_build" != "$current_build" ]; then
+
+baseline=
+first_platform_baseline=
+for candidate in "$HERE"/baseline*.txt; do
+	[ -f "$candidate" ] || continue
+	grep -q "^platform: $platform\$" "$candidate" || continue
+	[ -n "$first_platform_baseline" ] || first_platform_baseline=$candidate
+	reference_build=$(awk 'sub(/^build:[ \t]*/, "") { print; exit }' "$candidate")
+	if [ "$reference_build" = "$current_build" ]; then
+		baseline=$candidate
+		break
+	fi
+done
+if [ -z "$baseline" ]; then
+	if [ -z "$first_platform_baseline" ]; then
+		echo "size: no baseline for $platform ($arch), skipping"
+		exit 0
+	fi
+	reference_build=$(awk 'sub(/^build:[ \t]*/, "") { print; exit }' "$first_platform_baseline")
 	echo "size: baseline build [$reference_build] != current build [$current_build]" >&2
 	echo "size: rebuild baseline for this profile" >&2
+	exit 1
+fi
+
+current=$(stat -c %s "$BIN")
+reference=$(awk '$1 == "parser3_bytes:" { print $2 }' "$baseline")
+if [ -z "$reference" ]; then
+	echo "size: no parser3_bytes in $baseline" >&2
 	exit 1
 fi
 

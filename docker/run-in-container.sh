@@ -38,6 +38,20 @@ echo "--- binary ---"
 ls -l "$BIN"
 size "$BIN" || true
 
+case " $flags " in
+	*" --with-system-openssl "*)
+		if ! "$BIN" -h 2>&1 | grep -q ' openssl'; then
+			echo "openssl profile: version output has no 'openssl' feature token" >&2
+			exit 1
+		fi
+		if ! ldd "$BIN" | grep -q 'libcrypto'; then
+			echo "openssl profile: $BIN does not link libcrypto dynamically" >&2
+			exit 1
+		fi
+		echo "--- openssl profile checks: version token and libcrypto OK ---"
+		;;
+esac
+
 echo "--- summary ---"
 stat -c 'parser3_bytes: %s' "$BIN"
 size "$BIN" | awk 'NR==2 { print "size_text: "$1; print "size_data: "$2; print "size_bss: "$3 }'
@@ -45,11 +59,18 @@ size "$BIN" | awk 'NR==2 { print "size_text: "$1; print "size_data: "$2; print "
 if [ -d /work/unit ]; then
 	echo "--- unit tests ---"
 	make -C /work/unit clean >/dev/null 2>&1 || true
-	make -C /work/unit test
+	unit_target=test
+	case " $flags " in
+		*" --with-system-openssl "*) unit_target="test OPENSSL=1" ;;
+	esac
+	# Intentional word splitting: the OpenSSL variant adds OPENSSL=1.
+	make -C /work/unit $unit_target
 fi
 
-echo "--- size gate ---"
-/work/docker/check-size.sh "$BIN"
+if [ "${SKIP_SIZE_GATE:-}" != 1 ]; then
+	echo "--- size gate ---"
+	/work/docker/check-size.sh "$BIN"
+fi
 
 echo "--- tests ---"
 cd /work/parser3/tests

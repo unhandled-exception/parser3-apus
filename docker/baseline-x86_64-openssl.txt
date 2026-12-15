@@ -1,0 +1,9 @@
+ref: apus-dev
+commit: ca5a73a76fb23cab0e4904d5f1acfd9aca90ee60
+platform: linux/amd64
+build: --strip --with-amqp --with-redis --with-system-openssl
+parser3_bytes: 3412776
+size_text: 3311939
+size_data: 88018
+size_bss: 399736
+tests: OK (known failures: 8, fixed: 0, allowlisted: 8)
