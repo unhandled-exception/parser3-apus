@@ -31,7 +31,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 # Clean source export. The harness lives on the feature branch, not on master,
 # so copy it in after the export. Master has the upstream tree at the root;
-# devel (after T15) has it under parser3/. Normalize both to parser3/.
+# apus-dev (after T15) has it under parser3/. Normalize both to parser3/.
 mkdir -p "$TMP"
 if git -C "$ROOT" cat-file -e "$REF:parser3" 2>/dev/null; then
 	git -C "$ROOT" archive "$REF" | tar -C "$TMP" -xf -

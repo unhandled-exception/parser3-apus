@@ -1,7 +1,7 @@
-# Rebaselined over devel a2de79dae63b122d1badaddcef7d4a2d4b8b6715 (T19, Argon2id, #121). Binary sizes come from a
+# Rebaselined over apus-dev a2de79dae63b122d1badaddcef7d4a2d4b8b6715 (T19, Argon2id, #121). Binary sizes come from a
 # local linux/arm64 docker build; the test line is carried over from the
 # previous master baseline (this host differs on a few network/file tests).
-ref: devel
+ref: apus-dev
 commit: a2de79dae63b122d1badaddcef7d4a2d4b8b6715
 platform: linux/arm64
 build: --strip --with-amqp --with-redis

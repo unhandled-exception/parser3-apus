@@ -61,7 +61,7 @@ upstream `master` на момент синхронизации и не меня�
 - Герметичная сборка `apus build`: вендорные источники в `lib_src/`,
   библиотеки в `lib/`, результат в `bin/`; `parser3/` остаётся чистым.
 - Production profile `--strip --with-amqp --with-redis` и fork-версионирование.
-- Документация: `GLOSSARY.md`, ADR, план, PR-шаблон, обязательный code-review.
+- Документация: `GLOSSARY.md`, ADR, план, PR-шаблон, обязательный PR и code-review.
 - Upstream-код вынесен в `parser3/`; тег `parser3-base` — база для патча.
 - Класс `apus/crypto`: AES-GCM, AES-CBC и `aes-genkey` с P3C/HKDF готовы;
   документация — [`docs/crypto.md`](docs/crypto.md).
@@ -97,6 +97,31 @@ VERSION         fork-версия (0.2.0-dev)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
 LICENSE.md      GPLv2 для нашего слоя
+```
+
+## Ветки и PR
+
+Интеграционная ветка форка — `apus-dev` (default-ветка GitHub); `master` —
+pristine-база upstream, коммиты форка туда не попадают. Любое изменение
+файлов репозитория — кода, тестов, документации, CI, инфраструктуры и
+релизных bump-PR — идёт только через PR из ветки `feature/<iid>-<slug>`,
+созданной от актуальной `apus-dev`; прямых push в `apus-dev` и `master` нет,
+исключений для «мелочей» и для владельца нет. Синхронизация upstream тоже
+идёт через PR, без исключения.
+
+На GitHub обе ветки, `apus-dev` и `master`, защищены: изменения только через
+PR, force-push и удаление запрещены, все job'ы из
+`.github/workflows/ci.yml` обязательны. Обязательный approve в GitHub не
+включён — владелец единственный ревьюер; approval и `code-review` остаются
+процессными требованиями из `AGENTS.md`.
+
+Ветка `devel` переименована в `apus-dev` (#125), алиаса `devel` нет. В старом
+клоне переключите локальную ветку и tracking:
+
+```sh
+git fetch --prune
+git branch -m devel apus-dev
+git branch -u origin/apus-dev apus-dev
 ```
 
 ## Сборка
@@ -150,19 +175,24 @@ CI использует официальные дефолты.
 
 ## Синхронизация upstream
 
+Синхронизация идёт через PR из отдельной feature-ветки от `apus-dev`:
+
 ```sh
+git switch -c feature/<iid>-upstream-sync apus-dev
 tools/sync-upstream.sh
 ```
 
 Требует чистое рабочее дерево. Делает `git fetch upstream`, выставляет
 repo-local `merge.directoryRenames=true` и выполняет
-`git merge --no-ff --no-commit upstream/master` в `devel`: upstream-файлы
-попадают в `parser3/`, конфликты rename/delete остаются явными. Скрипт
-**не** коммитит и не пушит — результат нужно проверить, закоммитить и
-запушить вручную.
+`git merge --no-ff --no-commit upstream/master` в текущую feature-ветку:
+upstream-файлы попадают в `parser3/`, конфликты rename/delete остаются явными.
+Скрипт отказывается работать в `apus-dev`, `master` и не-feature-ветках.
+Скрипт **не** коммитит и не пушит — результат нужно проверить, закоммитить,
+запушить feature-ветку и открыть PR в `apus-dev`.
 
 Переменные: `UPSTREAM_REMOTE` (default `upstream`), `UPSTREAM_BRANCH`
-(default `master`), `SYNC_TARGET` (default `devel`).
+(default `master`), `SYNC_TARGET` (default `apus-dev` — интеграционная ветка,
+в которую прямой merge запрещён).
 
 ## Тесты
 
@@ -262,7 +292,7 @@ production profile — `./apus build --strip --with-amqp --with-redis`.
 - Тег `v<версия>` ставится на merge-коммит релизного PR, в котором
   `VERSION = <версия>`; `master` — upstream-база, fork-коммиты туда не идут.
 - Сразу после тега `VERSION` поднимается до следующей `-dev`-версии
-  (например, `0.2.0-dev`), чтобы `devel` не выдавал себя за выпущенный релиз.
+  (например, `0.2.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
 - 0.x: совместимость не гарантируется, ломающие изменения возможны в minor.
 - Правила — `docs/adr/0012-apus-releases.md`, чек-лист выпуска —
   `docs/agents/release.md`.

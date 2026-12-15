@@ -3,10 +3,10 @@ name: ci
 on:
   push:
     branches:
-      - devel
+      - apus-dev
   pull_request:
     branches:
-      - devel
+      - apus-dev
 
 concurrency:
   group: ci-${{ github.ref }}
