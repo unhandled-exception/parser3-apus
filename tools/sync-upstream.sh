@@ -11,7 +11,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 REMOTE=${UPSTREAM_REMOTE:-upstream}
 BRANCH=${UPSTREAM_BRANCH:-master}
-TARGET=${SYNC_TARGET:-apus-dev}
+INTEGRATION_BRANCH=${SYNC_TARGET:-apus-dev}
 
 upstream_url() {
 	url=$(git config --get "remote.$REMOTE.url" 2>/dev/null || true)
@@ -50,18 +50,18 @@ fi
 
 CURRENT=$(git symbolic-ref --quiet --short HEAD || true)
 if [ -z "$CURRENT" ]; then
-	echo "ERROR: detached HEAD; checkout a feature/<iid>-<slug> branch created from $TARGET" >&2
+	echo "ERROR: detached HEAD; checkout a feature/<iid>-<slug> branch created from $INTEGRATION_BRANCH" >&2
 	exit 1
 fi
 
 case "$CURRENT" in
-	"$TARGET"|master)
-		echo "ERROR: refusing to merge upstream directly into $CURRENT; create a feature branch from $TARGET first (e.g. git switch -c feature/<iid>-upstream-sync $TARGET)" >&2
+	apus-dev|master)
+		echo "ERROR: refusing to merge upstream directly into $CURRENT; create a feature/<iid>-<slug> branch from $INTEGRATION_BRANCH first (e.g. git switch -c feature/<iid>-upstream-sync $INTEGRATION_BRANCH)" >&2
 		exit 1
 		;;
 	feature/*) ;;
 	*)
-		echo "ERROR: upstream sync must run on a feature/<iid>-<slug> branch created from $TARGET (current: $CURRENT)" >&2
+		echo "ERROR: upstream sync must run on a feature/<iid>-<slug> branch created from $INTEGRATION_BRANCH (current: $CURRENT)" >&2
 		exit 1
 		;;
 esac
@@ -84,10 +84,10 @@ fi
 print_upstream_block "$BASE" "$TIP"
 
 if [ "$merge_status" != 0 ]; then
-	echo "ERROR: merge conflicts; resolve them, then commit, push the feature branch and open a PR into $TARGET" >&2
+	echo "ERROR: merge conflicts; resolve them, then commit, push the feature branch and open a PR into $INTEGRATION_BRANCH" >&2
 	echo "Hint: git status; git merge --abort to cancel" >&2
 	exit 1
 fi
 
 echo "Merge is staged but not committed."
-echo "Review, commit, run tests, push the feature branch and open a PR into $TARGET."
+echo "Review, commit, run tests, push the feature branch and open a PR into $INTEGRATION_BRANCH."

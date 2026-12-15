@@ -122,7 +122,6 @@ PR, force-push и удаление запрещены, все job'ы из
 git fetch --prune
 git branch -m devel apus-dev
 git branch -u origin/apus-dev apus-dev
-git remote set-head origin -a
 ```
 
 ## Сборка

@@ -30,12 +30,15 @@ git -C "$repo" branch -f master apus-dev
 assert_exit 1 "$repo/tools/sync-upstream.sh"
 assert_contains "$LAST_OUTPUT" "refusing to merge upstream directly into apus-dev" "apus-dev refusal"
 
+assert_exit 1 env SYNC_TARGET=feature/override "$repo/tools/sync-upstream.sh"
+assert_contains "$LAST_OUTPUT" "refusing to merge upstream directly into apus-dev" "SYNC_TARGET override refusal"
+
 git -C "$repo" checkout -q master
 assert_exit 1 "$repo/tools/sync-upstream.sh"
 assert_contains "$LAST_OUTPUT" "refusing to merge upstream directly into master" "master refusal"
 
 # Only feature/<iid>-<slug> branches may stage the merge.
-git -C "$repo" checkout -q -b devel apus-dev
+git -C "$repo" checkout -q -b topic apus-dev
 assert_exit 1 "$repo/tools/sync-upstream.sh"
 assert_contains "$LAST_OUTPUT" "must run on a feature/<iid>-<slug> branch" "non-feature refusal"
 
