@@ -104,7 +104,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install linters
-        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
+        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy libssl-dev
       - name: Lint Apus C++
         run: ./tools/lint-apus.sh
       - name: Sanitizers (unit)
