@@ -43,6 +43,7 @@ CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
 parser3/src/classes/apus_legacy.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto_cifra.C
+parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_legacy.C
@@ -58,6 +59,7 @@ CPPCHECK_C_FILES="unit/test_sha2.c"
 # LINT_APUS=1 (see docker/run-in-container.sh) rather than here.
 TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto_cifra.C
+parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_legacy.C
@@ -66,11 +68,9 @@ unit/test_apus_crypto_policy.C
 unit/test_argon2.C
 unit/test_wipe.C
 unit/test_timer.C"
-if [ "$OPENSSL_LINT" = 1 ]; then
-	CPPCHECK_FILES="$CPPCHECK_FILES
-parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C"
-	TIDY_FILES="$TIDY_FILES
-parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C"
+if [ "$OPENSSL_LINT" != 1 ]; then
+	echo "lint: OpenSSL >= 3.0 headers are required to lint pa_apus_crypto_openssl.C" >&2
+	exit 1
 fi
 
 echo "--- cppcheck ---"

@@ -123,10 +123,17 @@ check-no-cifra: $(addprefix $(BIN_DIR)/,$(CORE_TESTS))
 		echo "check-no-cifra: nm is required for OPENSSL=1" >&2; \
 		exit 1; \
 	fi
-	@if nm $(addprefix $(BIN_DIR)/,$(CORE_TESTS)) | grep -q -i -E '[[:space:]]_*(cf_|.*cifra)'; then \
-		echo "check-no-cifra: cifra symbols found in OpenSSL unit binaries" >&2; \
+	@if ! nm $(addprefix $(BIN_DIR)/,$(CORE_TESTS)) > $(BUILD)/nm.txt 2>&1; then \
+		cat $(BUILD)/nm.txt >&2; \
+		rm -f $(BUILD)/nm.txt; \
 		exit 1; \
 	fi
+	@if grep -q -i -E '[[:space:]]_*(cf_|.*cifra)' $(BUILD)/nm.txt; then \
+		echo "check-no-cifra: cifra symbols found in OpenSSL unit binaries" >&2; \
+		rm -f $(BUILD)/nm.txt; \
+		exit 1; \
+	fi
+	@rm -f $(BUILD)/nm.txt
 	@echo "check-no-cifra: no cifra symbols in OpenSSL unit binaries"
 
 $(addprefix $(BIN_DIR)/,$(SIMPLE_CXX_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)

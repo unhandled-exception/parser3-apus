@@ -853,6 +853,7 @@ with_xml
 with_mailreceive
 with_amqp
 with_redis
+with_openssl
 with_system_openssl
 with_sendmail
 with_apache
@@ -1562,6 +1563,7 @@ Optional Packages:
                           RabbitMQ C library (librabbitmq) is installed
   --with-redis=DIR        DIR is the directory where
                           Redis C library (hiredis) is installed
+  --with-openssl          not supported; use --with-system-openssl
   --with-system-openssl   use system OpenSSL >= 3.0 as crypto backend
   \"--with-sendmail=COMMAND\" forces this command to send mail.
                           example: \"--with-sendmail=/usr/sbin/sendmail -t\"
@@ -7267,6 +7269,16 @@ fi
 
 
 
+
+# Vendored OpenSSL is not supported; only the system OpenSSL backend is opt-in.
+# Check whether --with-openssl was given.
+if test ${with_openssl+y}
+then :
+  withval=$with_openssl;
+    if test "$withval" != "no"; then
+        as_fn_error $? "--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl" "$LINENO" 5
+    fi
+fi
 
 # Optional system OpenSSL crypto backend (mutually exclusive with cifra)
 OPENSSL_INCLUDES=""
