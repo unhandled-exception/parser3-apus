@@ -42,7 +42,11 @@ default_baseline=$ROOT/docker/baseline.txt
 if [ "$is_openssl" = 1 ]; then
 	case $PLATFORM in
 		linux/amd64) default_baseline=$ROOT/docker/baseline-x86_64-openssl.txt ;;
-		*) default_baseline=$ROOT/docker/baseline-openssl.txt ;;
+		linux/arm64) default_baseline=$ROOT/docker/baseline-openssl.txt ;;
+		*)
+			echo "baseline: unsupported OpenSSL baseline platform: $PLATFORM" >&2
+			exit 1
+			;;
 	esac
 fi
 BASELINE_FILE=${BASELINE_FILE:-$default_baseline}
@@ -51,7 +55,8 @@ SKIP_SIZE_GATE=1
 export SKIP_SIZE_GATE
 
 TMP=$(mktemp -d)
-trap 'rm -rf "$TMP"' EXIT
+tmp_baseline=
+trap 'rm -rf "$TMP"; [ -z "$tmp_baseline" ] || rm -f "$tmp_baseline"' EXIT
 
 # Clean source export. The harness lives on the feature branch, not on master,
 # so copy it in after the export. Master has the upstream tree at the root;
@@ -93,13 +98,16 @@ if ! config=$(cd "$TMP" && ./apus build --print-config); then
 fi
 build_flags=$(printf '%s\n' "$config" | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
 
+tmp_baseline="${BASELINE_FILE}.tmp.$$"
 {
 	echo "ref: $REF"
 	echo "commit: $(git -C "$ROOT" rev-parse "$REF")"
 	echo "platform: $PLATFORM"
 	echo "build: $build_flags"
 	echo "$metrics"
-} > "$BASELINE_FILE"
+} > "$tmp_baseline"
+mv "$tmp_baseline" "$BASELINE_FILE"
+tmp_baseline=
 
 echo "--- baseline ---"
 cat "$BASELINE_FILE"
