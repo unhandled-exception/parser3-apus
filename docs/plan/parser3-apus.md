@@ -7,7 +7,7 @@
 - `^apus/crypto:aes-encrypt` / `^apus/crypto:aes-decrypt` — AES-128/192/256, режимы `gcm` и `cbc`;
 - `^apus/crypto:aes-genkey[bits]` — base64url-секрет для кода/конфига;
 - конверт P3C — внутренний формат для at-rest шифрования (БД, диск, Parser3↔Parser3), без JSON-обвязки;
-- crypto backend — вендорная `cifra` (CC0) в `parser3/src/lib/cifra` по умолчанию; opt-in системный OpenSSL ≥ 3.0 (`--with-system-openssl`, ADR 0014);
+- криптография — системный OpenSSL ≥ 3.0 обязателен (ADR 0015); Argon2id остаётся vendored;
 - ГОСТ (`gost-encrypt`/`gost-decrypt`) — отдельный бэклог-тикет, не входит в v1.
 - Пароли: `genpassword` — v1.1 (T20, сделано); `argon2id-crypt` (T19, #19) — сделано, вендоренный Argon2id. Код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
 
@@ -113,9 +113,8 @@
 - Arity-ошибки framework (`native method of '<class>' accepts ...`, `Source: <method>`) не оборачиваем и не дублируем ручными проверками `params.count() < min`: границы задаёт `add_native_method`.
 - Тексты подробные: где есть значение и ожидаемый диапазон, указываем их. Общую константу `CALLED_WITH_INVALID_OPTION` в своём классе заменяем локальной prefixed-версией.
 - Политика распространяется на все будущие `apus/<class>`; короткая версия — в `AGENTS.md`, решение — в ADR 0008.
-- Линтеры — только по файлам, перечисленным в `tools/lint-apus.sh` (ядро, unit), плюс адаптер в Docker с `LINT_APUS=1`; апстрим и vendored `cifra`/`argon2` не анализируем.
+- Линтеры — только по файлам, перечисленным в `tools/lint-apus.sh` (ядро, unit), плюс адаптер в Docker с `LINT_APUS=1`; апстрим и vendored `argon2` не анализируем.
 - Зависимости — перед добавлением или обновлением проверять актуальные стабильные версии (GitHub Actions, Go, Python/PyPI, Docker-образы) и брать самую свежую; версии фиксировать в репозитории.
-- `cifra` — C99, а не C++03. Вендорим в `parser3/src/lib/cifra` с минимальными патчами для MSVC (designated initializers в `aes.c`/`sha256.c`, при необходимости — объявления переменных в `for`); все патчи фиксируем в `parser3/src/lib/cifra/PATCHES.md`.
 
 ## Хранение метаданных и upstream-патч
 
@@ -190,8 +189,8 @@
 - `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
 - Fork-версия: `VERSION` + `CHANGELOG.md`, база — `parser3/configure.ac`, без `git describe`. Нативно `PARSER_VERSION_FORK=1` по умолчанию (`-apus-$(cat VERSION)`), в Docker/CI — `0` (upstream-версия); патч `configure`/`configure.ac` только в одноразовой копии.
-- **crypto backend** «системный OpenSSL» (ADR 0014) — opt-in `--with-system-openssl`: именованный **production profile** (`--strip --with-amqp --with-redis`) не меняется, боевая сборка добавляет флаг явно (`./apus build --strip --with-amqp --with-redis --with-system-openssl`); для OpenSSL-сборки отдельный CI-прогон и отдельный size-baseline с тем же лимитом, `cifra`-baseline не ослабляется.
-- Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KiB от stripped-baseline и проверяет совпадение `build:` с каноническими флагами `apus build --print-config`; baseline выбирается по платформе и профилю (`baseline*.txt`), для OpenSSL-профиля — свой файл с тем же лимитом.
+- Системный OpenSSL ≥ 3.0 обязателен (ADR 0015): **production profile** (`--strip --with-amqp --with-redis`) не меняется и crypto-флага не требует; старые `--with-system-openssl`/`--with-openssl` удалены и отвергаются. CI — один прогон `linux-amd64`, baseline — один набор `docker/baseline*.txt`.
+- Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KiB от stripped-baseline и проверяет совпадение `build:` с каноническими флагами `apus build --print-config`; baseline один набор (`docker/baseline.txt` для arm64, `docker/baseline-x86_64.txt` для amd64).
 - Локально и в CI используется один и тот же профиль и один и тот же скрипт.
 
 ## Upstream sync (T18)
@@ -207,16 +206,16 @@
 
 - Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` по умолчанию использует `--platform linux/arm64`, переопределяется через `PLATFORM`.
 - Основной цикл: сначала всё проверяем локально на `linux/arm64`; GitHub — только после локальной зелёной сборки.
-- GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`, `linux-amd64` и `linux-amd64-openssl` (нативный runner), Windows (`windows-msvc`/`windows-msys2`, T11, cifra и opt-in OpenSSL). QEMU/arm64 в CI не используем.
+- GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`, `linux-amd64` (OpenSSL-only, production profile), Windows (`windows-msvc`/`windows-msys2`, T11, OpenSSL обязателен). QEMU/arm64 в CI не используем.
 - GitHub Actions workflow — `.github/workflows/ci.yml`; в `upstream-proposal` не включается.
 - Reference implementations (T21): отдельный `docker/ref.Dockerfile` + `docker/run-ref.sh`, Parser-образ не меняется; CI job собирает и гоняет Python/Go/interop на linux/amd64.
 - Windows-сборка: проверить `parser3.sln` через MSVC/msbuild; если старые vcproj не собираются — fallback на MSYS2/MinGW.
-- Сборка: `./apus build` из корня — bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `rabbitmq-c`, `hiredis` из `lib_src/` (T36); системные dev-пакеты не используются (исключение — явный opt-in `--with-system-openssl`: системный OpenSSL ≥ 3.0, ADR 0014).
+- Сборка: `./apus build` из корня — bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `rabbitmq-c`, `hiredis` из `lib_src/` (T36); системный OpenSSL ≥ 3.0 обязателен (ADR 0015), остальные системные dev-пакеты не используются.
 - Тесты запускаются установленным `./bin/parser3` (в контейнере — `/work/bin/parser3`).
 - Копия исходников в контейнер распаковывается с `--no-same-owner`: Parser3 safe mode не читает конфиг, принадлежащий чужому пользователю (на GitHub runner исходники uid 1001, контейнер — root).
 - Тесты: `./apus test [unit|sh|golden|ref|lint|sanitize|all]`, default `unit sh` (без Docker). `golden` собирает `bin/parser3`, если его нет, затем запускает `make -C parser3/tests -s -k tests PARSER_EXECUTABLE="$PWD/bin/parser3"` и `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки). `all` = `unit sh golden ref lint sanitize`; `ref` требует Docker. `check-tests.sh` проверяет `results/???.processed` и `results/apus-*.processed`; `*-curl`/`*-sql` не трогает. Тест, неприменимый на платформе, печатает `SKIP` и завершается кодом 77.
 - Уровни тестов:
-  - **Core unit** в корневом `unit/`: `pa_apus_crypto`, `cifra`, P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; `unit/test.h` — мини-фреймворк C++03 без внешних зависимостей; `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг для юнитов, которым нужен `pa_config_includes.h` (MSVC использует `pa_config_fixed.h`).
+  - **Core unit** в корневом `unit/`: `pa_apus_crypto` (OpenSSL), P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; `unit/test.h` — мини-фреймворк C++03 без внешних зависимостей; `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг для юнитов, которым нужен `pa_config_includes.h` (MSVC использует `pa_config_fixed.h`).
   - **Adapter policy unit** (T41): чистая логика адаптера, вынесенная из `apus_crypto.C`.
   - **Harness sh** (T40): `unit/sh/`, POSIX sh.
   - **Golden** в `parser3/tests`: публичный `^apus/crypto`, known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, кодировки, `aes-genkey`.
@@ -224,7 +223,7 @@
 - Coverage — не CI-гейт; `make -C unit coverage` или `./apus test coverage [unit|adapter|all]`, отчёты в `unit/build-coverage/` (и `build/parser3/src/classes` для адаптера); цифры зависят от компилятора/платформы.
 - Решение по уровням и `apus test` — ADR `0009-apus-test-tiers.md`.
 - Тесты на битые конверты: обрезанный, неверный `magic`/`version`, неизвестный `algo`/`kdf`, некорректные `keybits`/`dtype`/`charsetlen`/`charset`/`ivlen`/`taglen`, binary+charset, гигантские длины, мусорный base64, лишние байты.
-- Контроль размера: дельта к baseline ≤100 KiB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-<arch>.txt`, `docker/baseline.txt` или отдельный OpenSSL-baseline (`docker/baseline-x86_64-openssl.txt`, `docker/baseline-openssl.txt`); замер `size`/`ls -l` до и после, цифры в PR.
+- Контроль размера: дельта к baseline ≤100 KiB, проверяется `docker/check-size.sh` (порог `SIZE_DELTA_LIMIT`); baseline в `docker/baseline-x86_64.txt`/`docker/baseline.txt`; замер `size`/`ls -l` до и после, цифры в PR.
 - Baseline upstream в Docker: 9 известных падений для `aarch64` (`docker/known-failures-aarch64.txt`) и 5 для нативного `x86_64` (`docker/known-failures-x86_64.txt`); CI падает только на новых. `docker/known-failures-emulated.txt` добавляет падения только локального amd64 под qemu/Rosetta (сеть Docker Desktop, crash `448`).
 - `pa_sha2` strict aliasing (T12) исправлен в upstream-коммите `7db25fb8` (bug #1243): fork-фикс и golden `apus-005-sha256` удалены при синхронизации T54; SHA-2 покрыт upstream-тестом `141` и юнитами `test_sha2*`.
 
@@ -300,10 +299,12 @@
 | T66 | `feature/<iid>-windows-openssl` | Windows opt-in OpenSSL для MSVC/MinGW: `OPENSSL=1`/`WITH_OPENSSL=1`, `OPENSSL_DIR` (headers + import lib), `libcrypto-<major>-x64.dll` рядом с `.exe`/в `PATH`, без `LoadLibrary`/fallback; CI MSYS2-пакет и vcpkg; `cifra` остаётся дефолтом (#142) |
 | T67 | `feature/<iid>-system-openssl-docs` | пользовательская документация: README, `docs/crypto.md`, `docker/README.md`, Windows-инструкция `OPENSSL_DIR`/DLL, CHANGELOG, синхронизация плана тикетов T62–T69 (#143) |
 | T68 | `feature/<iid>-crypto-bench` | бенчмарк ядра `pa_apus_crypto`: `unit/bench_apus_crypto.C` + `tools/bench-crypto.sh`, сравнение `cifra` vs OpenSSL на матрице GCM/CBC/legacy × 128/256 × размеры, `ns/op`/`MB/s`, без blocking-порогов (#144) |
-| T69 | backlog | удалить `cifra` после подтверждения OpenSSL в проде: отдельное решение/ADR после T68 и прод-валидации; не начинать сейчас (#145) |
+| T69 | `feature/145-remove-cifra` | OpenSSL ≥ 3.0 обязателен: удалить `cifra` и шов backend, флаги выбора, `OPENSSL=1`/`openssl`; один Linux CI и baseline, Windows unit с OpenSSL, OpenSSL-only бенчмарк, ADR 0015, глоссарий, docs (#145) |
 | T70 | `feature/<iid>-release-0.3.0` | релиз `0.3.0`: `VERSION`, CHANGELOG, README (статус, «Релизы»), docker/README, план, тег `v0.3.0` без артефактов (#153) |
+| T71 | backlog | `apus/crypto:openssl-version` — tainted runtime-строка OpenSSL (`OpenSSL_version(OPENSSL_VERSION)`),docs/golden-тест без привязки к версии хоста (#156) |
+| T72 | backlog | заменить в apus-коде `random_secure` на OpenSSL RAND, `equal_constant_time` на `CRYPTO_memcmp`, `wipe`/`wipe_bytes` на `OPENSSL_cleanse`; убрать зависимость от `pa_random` (#157) |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — backlog, отдельным решением после T68 и прод-подтверждения; T70 (#153) — done (релиз `0.3.0`).
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — в работе (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) / T72 (#157) — backlog после T69.
 
 ## Релизы
 
@@ -325,8 +326,9 @@
   Linux/Docker CI и отдельный baseline, Windows unit-сборки, документация и
   бенчмарк `cifra` vs OpenSSL; `cifra` остаётся backend'ом по умолчанию;
   source-only, annotated-тег `v0.3.0` на merge-коммите в `apus-dev`.
-- `0.4.0` — следующий: T48 (`p3c-info`) и T69 (удаление `cifra`, по
-  отдельному решению); T8 — по отдельному решению.
+- `0.4.0` — следующий: T48 (`p3c-info`), T69 (OpenSSL обязателен, `cifra`
+  удалена), T71 (`openssl-version`) и T72 (OpenSSL RAND/memcmp/cleanse); T8 —
+  по отдельному решению.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
   (`0.4.0-dev`), чтобы `apus-dev` не совпадал с тегом; `master` остаётся
   upstream-базой.
@@ -372,6 +374,6 @@ P3C и JWT не дублируют друг друга:
 - `$.charset` только у `aes-encrypt`; default UTF-8; явный `utf-8` канонизируется в 0; decrypt читает из конверта; binary+charset — ошибка; неизвестная кодировка — исключение; непереводимые символы — нативное `Charset::transcode` (`&#N;`/`%XX`).
 - Base64: `base64url` без padding по умолчанию, `base64` с padding по опции; на чтении оба алфавита, padding и whitespace.
 - Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`; адаптер переводит в Parser `Exception`. Auth failure — обезличенный `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
-- Сборка: `libcifra.la` и `libpa_apus_crypto.la` в `parser3/src/lib`; unit-тесты компилируют те же исходники напрямую.
+- Сборка: `libpa_apus_crypto.la` в `parser3/src/lib` и системный OpenSSL ≥ 3.0; unit-тесты компилируют те же исходники напрямую.
 - v1 in-memory; своего лимита размера нет, полагаемся на `$LIMITS`/веб-сервер.
 - Golden-тесты charset: UTF-8 тест-файл, 1251-байты через `^string:base64[...]` и `^from-1251[]`; плюс known-envelope fixture 1251, расшифрованный в UTF-8.

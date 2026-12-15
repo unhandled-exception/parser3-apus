@@ -712,8 +712,6 @@ COMPILE_APACHE_MODULE_TRUE
 APACHE_CFLAGS
 APACHE_INC
 APACHE
-WITH_OPENSSL_FALSE
-WITH_OPENSSL_TRUE
 REDIS_LIBS
 REDIS_INCLUDES
 AMQP_LIBS
@@ -1563,8 +1561,6 @@ Optional Packages:
                           RabbitMQ C library (librabbitmq) is installed
   --with-redis=DIR        DIR is the directory where
                           Redis C library (hiredis) is installed
-  --with-openssl          not supported; use --with-system-openssl
-  --with-system-openssl   use system OpenSSL >= 3.0 as crypto backend
   \"--with-sendmail=COMMAND\" forces this command to send mail.
                           example: \"--with-sendmail=/usr/sbin/sendmail -t\"
                           (makes parser ignore user-defined sendmail commands)
@@ -7270,42 +7266,36 @@ fi
 
 
 
-# Vendored OpenSSL is not supported; only the system OpenSSL backend is opt-in.
+# System OpenSSL >= 3.0 is mandatory as the sole crypto backend.
 # Check whether --with-openssl was given.
 if test ${with_openssl+y}
 then :
   withval=$with_openssl;
-    as_fn_error $? "--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl" "$LINENO" 5
+    as_fn_error $? "--with-openssl is no longer supported: OpenSSL >= 3.0 is always required; remove the flag" "$LINENO" 5
 fi
-
-# Optional system OpenSSL crypto backend (mutually exclusive with cifra)
-OPENSSL_INCLUDES=""
-OPENSSL_LIBS=""
-OPENSSL_CRYPTO=no
 
 # Check whether --with-system-openssl was given.
 if test ${with_system_openssl+y}
 then :
   withval=$with_system_openssl;
-    if test "$withval" = "no"; then
-        :
-    else
-        if test "$withval" != "yes"; then
-            as_fn_error $? "--with-system-openssl does not take a value" "$LINENO" 5
-        fi
-        if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists openssl; then
-            OPENSSL_INCLUDES=`pkg-config --cflags openssl`
-            OPENSSL_LIBS="`pkg-config --libs-only-L openssl` -lcrypto"
-        else
-            OPENSSL_INCLUDES=""
-            OPENSSL_LIBS="-lcrypto"
-        fi
-        { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for OpenSSL >= 3.0" >&5
+    as_fn_error $? "--with-system-openssl is no longer supported: OpenSSL >= 3.0 is always required; remove the flag" "$LINENO" 5
+fi
+
+OPENSSL_INCLUDES=""
+OPENSSL_LIBS=""
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists openssl; then
+    OPENSSL_INCLUDES=`pkg-config --cflags openssl`
+    OPENSSL_LIBS="`pkg-config --libs-only-L openssl` -lcrypto"
+else
+    OPENSSL_INCLUDES=""
+    OPENSSL_LIBS="-lcrypto"
+fi
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for OpenSSL >= 3.0" >&5
 printf %s "checking for OpenSSL >= 3.0... " >&6; }
-        SAVE_LIBS=$LIBS
-        SAVE_CPPFLAGS=$CPPFLAGS
-        LIBS="$OPENSSL_LIBS $LIBS"
-        CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
+SAVE_LIBS=$LIBS
+SAVE_CPPFLAGS=$CPPFLAGS
+LIBS="$OPENSSL_LIBS $LIBS"
+CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 #include <openssl/core_names.h>
@@ -7336,33 +7326,19 @@ if ac_fn_c_try_link "$LINENO"
 then :
   { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf "%s\n" "yes" >&6; }
-            OPENSSL_CRYPTO=yes
             printf "%s\n" "#define WITH_OPENSSL /**/" >>confdefs.h
+
 else case e in #(
   e) { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
 printf "%s\n" "no" >&6; }
-            as_fn_error $? "--with-system-openssl requires OpenSSL >= 3.0 headers and libcrypto (install libssl-dev or remove the flag)" "$LINENO" 5
+            as_fn_error $? "OpenSSL >= 3.0 headers and libcrypto are required (install libssl-dev)" "$LINENO" 5
    ;;
 esac
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam \
     conftest$ac_exeext conftest.$ac_ext
-        LIBS=$SAVE_LIBS
-        CPPFLAGS=$SAVE_CPPFLAGS
-    fi
-fi
-
-if test "x$OPENSSL_CRYPTO" = "xyes"; then
-  WITH_OPENSSL_TRUE=
-  WITH_OPENSSL_FALSE='#'
-else
-  WITH_OPENSSL_TRUE='#'
-  WITH_OPENSSL_FALSE=
-fi
-
-
-
-
+LIBS=$SAVE_LIBS
+CPPFLAGS=$SAVE_CPPFLAGS
 
 
 # Check whether --with-sendmail was given.
@@ -23127,7 +23103,7 @@ fi
 ac_config_headers="$ac_config_headers src/include/pa_config_auto.h"
 
 
-ac_config_files="$ac_config_files Makefile src/Makefile src/types/Makefile src/classes/Makefile src/include/Makefile src/main/Makefile src/sql/Makefile src/lib/Makefile src/lib/gd/Makefile src/lib/smtp/Makefile src/lib/gc/Makefile src/lib/gc/include/Makefile src/lib/pcre/Makefile src/lib/cord/Makefile src/lib/cord/include/Makefile src/lib/cord/include/private/Makefile src/lib/md5/Makefile src/lib/sdbm/Makefile src/lib/sdbm/pa-include/Makefile src/lib/cifra/Makefile src/lib/pa_apus_crypto/Makefile src/lib/argon2/Makefile src/lib/json/Makefile src/lib/curl/Makefile src/lib/punycode/Makefile src/lib/memcached/Makefile src/targets/Makefile src/targets/cgi/Makefile src/targets/apache/Makefile src/targets/isapi/Makefile etc/Makefile etc/parser3.charsets/Makefile etc/auto.p"
+ac_config_files="$ac_config_files Makefile src/Makefile src/types/Makefile src/classes/Makefile src/include/Makefile src/main/Makefile src/sql/Makefile src/lib/Makefile src/lib/gd/Makefile src/lib/smtp/Makefile src/lib/gc/Makefile src/lib/gc/include/Makefile src/lib/pcre/Makefile src/lib/cord/Makefile src/lib/cord/include/Makefile src/lib/cord/include/private/Makefile src/lib/md5/Makefile src/lib/sdbm/Makefile src/lib/sdbm/pa-include/Makefile src/lib/pa_apus_crypto/Makefile src/lib/argon2/Makefile src/lib/json/Makefile src/lib/curl/Makefile src/lib/punycode/Makefile src/lib/memcached/Makefile src/targets/Makefile src/targets/cgi/Makefile src/targets/apache/Makefile src/targets/isapi/Makefile etc/Makefile etc/parser3.charsets/Makefile etc/auto.p"
 
 cat >confcache <<\_ACEOF
 # This file is a shell script that caches the results of configure
@@ -24315,7 +24291,6 @@ do
     "src/lib/md5/Makefile") CONFIG_FILES="$CONFIG_FILES src/lib/md5/Makefile" ;;
     "src/lib/sdbm/Makefile") CONFIG_FILES="$CONFIG_FILES src/lib/sdbm/Makefile" ;;
     "src/lib/sdbm/pa-include/Makefile") CONFIG_FILES="$CONFIG_FILES src/lib/sdbm/pa-include/Makefile" ;;
-    "src/lib/cifra/Makefile") CONFIG_FILES="$CONFIG_FILES src/lib/cifra/Makefile" ;;
     "src/lib/pa_apus_crypto/Makefile") CONFIG_FILES="$CONFIG_FILES src/lib/pa_apus_crypto/Makefile" ;;
     "src/lib/argon2/Makefile") CONFIG_FILES="$CONFIG_FILES src/lib/argon2/Makefile" ;;
     "src/lib/json/Makefile") CONFIG_FILES="$CONFIG_FILES src/lib/json/Makefile" ;;

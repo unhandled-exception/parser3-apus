@@ -7,8 +7,8 @@ ENV DEBIAN_FRONTEND=noninteractive
 ARG APT_MIRROR=http://deb.debian.org
 
 # apus build compiles the vendored sources from lib_src/ (no network);
-# cmake is needed for rabbitmq-c (AMQP); libssl-dev provides headers/libcrypto
-# for opt-in --with-system-openssl; clang-tidy and bear are used by the
+# cmake is needed for rabbitmq-c (AMQP); libssl-dev provides the required
+# OpenSSL >= 3.0 headers/libcrypto; clang-tidy and bear are used by the
 # optional LINT_APUS=1 adapter lint step.
 RUN APT_MIRROR=${APT_MIRROR%/}; \
 	[ -n "$APT_MIRROR" ] || { echo "APT_MIRROR is empty" >&2; exit 1; }; \

@@ -6,6 +6,30 @@
 
 ## [Не выпущено]
 
+### Изменено
+
+- OpenSSL ≥ 3.0 стал обязательной системной зависимостью сборки и рантайма
+  (ADR 0015, `#145`): `configure`/`apus build` всегда проверяют headers и
+  `libcrypto`, флаги `--with-system-openssl`/`--with-openssl` удалены и
+  отвергаются с подсказкой, production profile crypto-флага не требует. Токен
+  `openssl` в версии теперь присутствует всегда. Linux CI сведён к одному job
+  `linux-amd64`, baseline — к одному набору `docker/baseline*.txt`, Windows
+  unit-сборки всегда используют OpenSSL (`OPENSSL_DIR`/DLL, без переключателей
+  `OPENSSL=1`/`openssl`).
+- Argon2id остаётся vendored reference Argon2 без потоков: Argon2 KDF есть
+  только в OpenSSL ≥ 3.2, а на серверах ещё Ubuntu 22.04 с OpenSSL 3.0.2.
+- `docs/crypto-bench.md` сохраняет сравнительную таблицу `cifra` vs OpenSSL
+  как исторический замер (именно она мотивировала полный переход); запускаемый
+  бенчмарк (`unit/bench_apus_crypto.C`, `tools/bench-crypto.sh`,
+  `docker/run-bench.sh`) переведён на OpenSSL-only.
+
+### Удалено
+
+- Vendored `cifra`, обёртка `pa_apus_crypto_cifra.C`, тест
+  `test_cifra_primitives.C`, шов `pa_apus_crypto_backend.h`/`namespace backend`
+  и все ссылки на них в autotools, Makefile, CI, baseline и документации.
+
+
 ## [0.3.0] - 2026-12-15
 
 ### Добавлено

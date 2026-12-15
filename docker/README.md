@@ -8,20 +8,16 @@
 APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 ```
 
-OpenSSL-профиль (`cifra` не используется, линкуется системный `libcrypto`):
-
-```
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis --with-system-openssl' ./docker/build.sh
-```
+OpenSSL ≥ 3.0 обязателен (ADR 0015): образ ставит `libssl-dev`, сборка без
+него падает, а тесты проверяют токен `openssl` в версии и динамическую
+линковку `libcrypto`. Crypto-флага у `apus build` больше нет.
 
 `docker/build.sh` по умолчанию использует `linux/arm64`; без
 `APUS_BUILD_OPTIONS` он предупреждает и собирает минимальный бинарник.
 Для amd64: `PLATFORM=linux/amd64 APUS_BUILD_OPTIONS='...' ./docker/build.sh`.
-Образ ставит `libssl-dev`. В CI набор задан в `.github/workflows/ci.yml`
-(`env:` на job `linux-amd64` и отдельном `linux-amd64-openssl`); OpenSSL-прогон
-проверяет токен `openssl` в версии, динамическую линковку `libcrypto` и гоняет
-unit-тесты с `OPENSSL=1`. Подробнее о backend'ах и Windows-контракте —
-[`docs/crypto.md`](../docs/crypto.md).
+В CI набор задан в `.github/workflows/ci.yml` (`env:` на job `linux-amd64`);
+там же информационно запускается OpenSSL-only бенчмарк. Подробнее об OpenSSL и
+Windows-контракте — [`docs/crypto.md`](../docs/crypto.md).
 
 ## Что происходит в контейнере
 
@@ -49,8 +45,8 @@ unit-тесты с `OPENSSL=1`. Подробнее о backend'ах и Windows-к
 | `PLATFORM` | `linux/arm64` | платформа Docker |
 | `IMAGE` | `parser3-apus-build` | имя образа |
 | `WORK_VOLUME` | `parser3-apus-work` | volume с `/work`; включает кэш `/work/lib` |
-| `REF` | `master` для `cifra`, `apus-dev` для `--with-system-openssl` | git-ref исходников для `baseline.sh` |
-| `BASELINE_FILE` | `docker/baseline.txt` для `cifra`; `docker/baseline-x86_64-openssl.txt` / `docker/baseline-openssl.txt` для OpenSSL | файл baseline для `baseline.sh` |
+| `REF` | `apus-dev` | git-ref исходников для `baseline.sh` |
+| `BASELINE_FILE` | `docker/baseline-x86_64.txt` для amd64, `docker/baseline.txt` для arm64 | файл baseline для `baseline.sh` |
 
 `BUILDALL_OPTIONS` больше не поддерживается: имя переменной сменилось на
 `APUS_BUILD_OPTIONS` вместе с переходом на `apus build` (T36).
@@ -124,28 +120,19 @@ PARSER_VERSION_FORK=1 ./docker/build.sh
 APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
 PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt \
 	APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
-
-PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64-openssl.txt \
-	APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis --with-system-openssl' \
-	./docker/baseline.sh
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis --with-system-openssl' \
-	BASELINE_FILE=docker/baseline-openssl.txt ./docker/baseline.sh
 ```
 
 `APUS_BUILD_OPTIONS` обязателен: baseline без явного профиля не имеет смысла.
 В CI он задан в `.github/workflows/baseline.yml` (`env:` на job).
 
-Baseline собирает **исходники** `REF` (default `master`), а харнесс
+Baseline собирает **исходники** `REF` (default `apus-dev`), а харнесс
 (`apus`, `tools`, `lib_src`, `docker`) берёт из рабочего дерева — иначе
-сравнение шло бы с самим собой, а на `master` этих файлов нет. Для
-OpenSSL-профиля `REF` по умолчанию `apus-dev`: в `master` нет системного
-OpenSSL backend'а. `BASELINE_FILE` по умолчанию: `docker/baseline.txt` для
-`cifra` и `docker/baseline-x86_64-openssl.txt` / `docker/baseline-openssl.txt`
-для OpenSSL на amd64/arm64. На время записи baseline'а size gate пропускается.
-Baseline пишется без fork-версии (`PARSER_VERSION_FORK=0`).
+сравнение шло бы с самим собой. `BASELINE_FILE` по умолчанию:
+`docker/baseline-x86_64.txt` для amd64 и `docker/baseline.txt` для arm64. На
+время записи baseline'а size gate пропускается. Baseline пишется без
+fork-версии (`PARSER_VERSION_FORK=0`).
 
 `check-size.sh` выбирает baseline по совпадению `platform:` и `build:` с
 `apus build --print-config`; если для платформы есть baseline только другого
-профиля — падает с требованием пересобрать baseline. Лимит для обоих
-профилей — `SIZE_DELTA_LIMIT=102400`; `cifra`-baseline остаётся прежним и не
-ослабляется. Пустой профиль пропускает size gate.
+профиля — падает с требованием пересобрать baseline. Лимит —
+`SIZE_DELTA_LIMIT=102400`. Пустой профиль пропускает size gate.

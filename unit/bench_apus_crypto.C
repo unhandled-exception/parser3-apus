@@ -16,13 +16,8 @@
 #include <string>
 #include <vector>
 
-#ifdef WITH_OPENSSL
 #include <openssl/crypto.h>
 #include <openssl/opensslv.h>
-#if OPENSSL_VERSION_NUMBER < 0x30000000L
-#error OpenSSL 3.0 or newer is required
-#endif
-#endif
 
 #if defined(__APPLE__)
 #include <sys/sysctl.h>
@@ -475,12 +470,7 @@ int main(int argc, char **argv) {
 		cbc_iv[i] = (unsigned char)(0x30 + i);
 
 	printf("# apus crypto benchmark\n");
-#ifdef WITH_OPENSSL
-	printf("backend: openssl\n");
 	printf("openssl: %s\n", OpenSSL_version(OPENSSL_VERSION));
-#else
-	printf("backend: cifra\n");
-#endif
 	printf("cpu: %s\n", cpu_name().c_str());
 	printf("arch: %s\n", arch_name().c_str());
 	printf("compiler: %s\n", compiler_name());

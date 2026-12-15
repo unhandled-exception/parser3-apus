@@ -1,11 +1,12 @@
 #!/bin/sh
-# apus build — hermetic build of Parser3/Apus.
+# apus build — build Parser3/Apus from vendored sources.
 #
 # Replaces parser3/buildall for the Apus tree: bundled libraries are unpacked
 # from lib_src/ (verified against SHA256SUMS), built into lib/<name>/, and
 # Parser3 itself is configured and built in an incremental copy under
 # build/parser3/, so the tracked parser3/ tree stays pristine. The binary,
 # the charsets and the auto.p sample are installed into <prefix>/bin.
+# System OpenSSL >= 3.0 headers and libcrypto are required (libssl-dev).
 #
 # Parity: the buildall flags are accepted with the same meaning. Deliberate
 # deviations — no Apache module, no downloads at build time, no
@@ -30,7 +31,6 @@ build_pcre=pcre2
 build_mail=
 build_amqp=
 build_redis=
-build_openssl=
 build_strip=
 do_clean=
 do_rebuild=
@@ -50,6 +50,7 @@ Usage: apus build [options] [configure options ...]
 
 Sources: lib_src/ (vendored, checksummed). Output: ./bin/parser3,
 ./bin/charsets, ./bin/auto.p.dist. Libraries are built into ./lib/<name>.
+Requires system OpenSSL >= 3.0 headers and libcrypto (libssl-dev).
 
 buildall-compatible options:
   --without-xml                 do not build/link bundled libxml2+libxslt
@@ -60,16 +61,14 @@ buildall-compatible options:
   --with-system-amqp            link against the system rabbitmq-c
   --with-redis                  build bundled hiredis
   --with-system-redis           link against the system hiredis
-  --with-system-openssl         use system OpenSSL >= 3.0 as crypto backend
-                                (instead of bundled cifra)
   --strip                       strip the installed binary
   --help                        show this help
 
 Not supported (deliberate deviation from buildall):
   --with-apache                 the Apache module is not built
-  --with-openssl                vendored OpenSSL is not supported; use
-                                --with-system-openssl
   --direct-download             sources are vendored in lib_src/
+  --with-openssl, --with-system-openssl
+                                removed: OpenSSL >= 3.0 is always required
 
 Apus options:
   -j, --jobs N                  parallel build jobs for bundled libraries
@@ -125,12 +124,8 @@ while [ $# -gt 0 ]; do
 		--with-system-amqp) build_amqp=system ;;
 		--with-redis) build_redis=bundled ;;
 		--with-system-redis) build_redis=system ;;
-		--with-system-openssl) build_openssl=system ;;
-		--with-openssl|--with-openssl=*)
-			die "--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl"
-			;;
-		--with-system-openssl=*)
-			die "--with-system-openssl does not take a value"
+		--with-openssl|--with-openssl=*|--with-system-openssl|--with-system-openssl=*)
+			die "$arg is no longer supported: system OpenSSL >= 3.0 is always required; remove the flag"
 			;;
 		--strip) build_strip=1 ;;
 		--clean) do_clean=1 ;;
@@ -223,7 +218,6 @@ canonical_flags() {
 		bundled) flags="$flags --with-redis" ;;
 		system) flags="$flags --with-system-redis" ;;
 	esac
-	[ "$build_openssl" = system ] && flags="$flags --with-system-openssl"
 	printf '%s' "${flags# }"
 }
 
@@ -524,7 +518,6 @@ build_parser() (
 		bundled) set -- "$@" --with-redis="$LIB/redis" ;;
 		system) set -- "$@" --with-redis ;;
 	esac
-	[ "$build_openssl" = system ] && set -- "$@" --with-system-openssl
 
 	# Pass-through options are split on whitespace, as buildall does.
 	set -f
@@ -557,19 +550,6 @@ build_parser() (
 	stage_bin="$BUILD/stage$PREFIX/bin"
 	[ -x "$stage_bin/parser3" ] || die "parser3 was not installed into $stage_bin"
 
-	if [ "$build_openssl" = system ]; then
-		command -v nm >/dev/null 2>&1 || die "--with-system-openssl symbol check requires nm"
-		if ! nm "$stage_bin/parser3" > "$BUILD/nm-symbols.txt" 2>&1; then
-			rm -f "$BUILD/nm-symbols.txt"
-			die "nm failed on $stage_bin/parser3"
-		fi
-		if grep -q -i -E '[[:space:]]_*(cf_|.*cifra)' "$BUILD/nm-symbols.txt"; then
-			rm -f "$BUILD/nm-symbols.txt"
-			die "OpenSSL build contains cifra symbols"
-		fi
-		rm -f "$BUILD/nm-symbols.txt"
-	fi
-
 	if [ -n "$build_strip" ]; then
 		echo "--- stripping parser3 ---"
 		strip "$stage_bin/parser3"
@@ -595,7 +575,7 @@ build_parser() (
 	[ "$build_mail" = bundled ] && set -- "$@" 'libgmime-' 'libglib-2\.0\.'
 	[ "$build_amqp" = bundled ] && set -- "$@" 'librabbitmq\.'
 	[ "$build_redis" = bundled ] && set -- "$@" 'libhiredis\.'
-	[ "$build_openssl" = system ] && set -- "$@" '+libcrypto'
+	set -- "$@" '+libcrypto'
 	sh "$ROOT/tools/apus/check-links.sh" "$@"
 )
 

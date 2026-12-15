@@ -1,5 +1,5 @@
 ---
-# Static analysis for Apus C++ only. Upstream parser3 code and vendored cifra
+# Static analysis for Apus C++ only. Upstream parser3 code and vendored argon2
 # are out of scope; tools/lint-apus.sh passes an explicit file list.
 #
 # Parser3 is C++03 and intentionally uses brace-less single statements, so the

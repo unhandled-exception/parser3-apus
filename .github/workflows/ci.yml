@@ -23,17 +23,6 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build and test linux/amd64
         run: PLATFORM=linux/amd64 LINT_APUS=1 ./docker/build.sh
-
-  linux-amd64-openssl:
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      # Same production profile plus the system OpenSSL crypto backend.
-      APUS_BUILD_OPTIONS: --strip --with-amqp --with-redis --with-system-openssl
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build and test linux/amd64 with system OpenSSL
-        run: PLATFORM=linux/amd64 LINT_APUS=1 ./docker/build.sh
       - name: Crypto benchmark (informational)
         continue-on-error: true
         run: PLATFORM=linux/amd64 ./docker/run-bench.sh --repeats 2 --warmup 1
@@ -51,6 +40,8 @@ jobs:
             cxx: clang++
     steps:
       - uses: actions/checkout@v7
+      - name: Install OpenSSL headers
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - name: Unit tests (${{ matrix.cc }})
         env:
           CC: ${{ matrix.cc }}
@@ -63,6 +54,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - name: Install OpenSSL headers
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - name: Harness shell tests
         run: ./apus test sh
 
@@ -89,14 +82,9 @@ jobs:
           New-Item -ItemType Directory -Force C:\vcpkg-cache | Out-Null
           & "$vcpkgRoot\vcpkg.exe" install openssl:x64-windows --clean-after-build
           "OPENSSL_DIR=$vcpkgRoot\installed\x64-windows" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Build and run crypto unit tests (cifra)
-        shell: cmd
-        run: unit\build-msvc.cmd
       - name: Build and run crypto unit tests (OpenSSL)
         shell: cmd
-        run: |
-          if exist build rmdir /s /q build
-          unit\build-msvc.cmd openssl
+        run: unit\build-msvc.cmd
 
   windows-msys2:
     runs-on: windows-latest
@@ -108,12 +96,9 @@ jobs:
           msystem: MINGW64
           update: true
           install: mingw-w64-x86_64-gcc make mingw-w64-x86_64-openssl
-      - name: Build and run crypto unit tests (cifra)
-        shell: msys2 {0}
-        run: make -C unit test CC=gcc CXX=g++
       - name: Build and run crypto unit tests (OpenSSL)
         shell: msys2 {0}
-        run: make -C unit test OPENSSL=1 CC=gcc CXX=g++
+        run: make -C unit test CC=gcc CXX=g++
 
   reference:
     runs-on: ubuntu-latest

@@ -110,14 +110,12 @@ CONFIG_HEADER = $(top_builddir)/src/include/pa_config_auto.h
 CONFIG_CLEAN_FILES =
 CONFIG_CLEAN_VPATH_FILES =
 LTLIBRARIES = $(noinst_LTLIBRARIES)
-libpa_apus_crypto_la_LIBADD =
+libpa_apus_crypto_la_LIBADD = @OPENSSL_LIBS@
 libpa_apus_crypto_la_DEPENDENCIES =
 am__libpa_apus_crypto_la_SOURCES_DIST = pa_apus_crypto.C \
-	pa_apus_crypto_cifra.C pa_apus_crypto_openssl.C
-@WITH_OPENSSL_FALSE@am_libpa_apus_crypto_la_OBJECTS = pa_apus_crypto.lo \
-@WITH_OPENSSL_FALSE@	pa_apus_crypto_cifra.lo
-@WITH_OPENSSL_TRUE@am_libpa_apus_crypto_la_OBJECTS = pa_apus_crypto.lo \
-@WITH_OPENSSL_TRUE@	pa_apus_crypto_openssl.lo
+	pa_apus_crypto_openssl.C
+am_libpa_apus_crypto_la_OBJECTS = pa_apus_crypto.lo \
+	pa_apus_crypto_openssl.lo
 libpa_apus_crypto_la_OBJECTS = $(am_libpa_apus_crypto_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
 am__v_lt_ = $(am__v_lt_@AM_DEFAULT_V@)
@@ -139,7 +137,6 @@ DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir)/src/include
 depcomp = $(SHELL) $(top_srcdir)/depcomp
 am__maybe_remake_depfiles = depfiles
 am__depfiles_remade = ./$(DEPDIR)/pa_apus_crypto.Plo \
-	./$(DEPDIR)/pa_apus_crypto_cifra.Plo \
 	./$(DEPDIR)/pa_apus_crypto_openssl.Plo
 am__mv = mv -f
 CXXCOMPILE = $(CXX) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) \
@@ -350,12 +347,9 @@ top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
 noinst_LTLIBRARIES = libpa_apus_crypto.la
-noinst_HEADERS = pa_apus_crypto.h pa_apus_crypto_backend.h
-@WITH_OPENSSL_FALSE@libpa_apus_crypto_la_SOURCES = pa_apus_crypto.C pa_apus_crypto_cifra.C
-@WITH_OPENSSL_TRUE@libpa_apus_crypto_la_SOURCES = pa_apus_crypto.C pa_apus_crypto_openssl.C
-@WITH_OPENSSL_TRUE@libpa_apus_crypto_la_LIBADD = @OPENSSL_LIBS@
-@WITH_OPENSSL_FALSE@AM_CPPFLAGS = -I../cifra
-@WITH_OPENSSL_TRUE@AM_CPPFLAGS = @OPENSSL_INCLUDES@
+noinst_HEADERS = pa_apus_crypto.h pa_apus_crypto_openssl.h
+libpa_apus_crypto_la_SOURCES = pa_apus_crypto.C pa_apus_crypto_openssl.C
+AM_CPPFLAGS = @OPENSSL_INCLUDES@
 all: all-am
 
 .SUFFIXES:
@@ -409,7 +403,6 @@ distclean-compile:
 	-rm -f *.tab.c
 
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pa_apus_crypto.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pa_apus_crypto_cifra.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/pa_apus_crypto_openssl.Plo@am__quote@ # am--include-marker
 
 $(am__depfiles_remade):
@@ -570,7 +563,6 @@ clean-am: clean-generic clean-libtool clean-noinstLTLIBRARIES \
 
 distclean: distclean-am
 	-rm -f ./$(DEPDIR)/pa_apus_crypto.Plo
-	-rm -f ./$(DEPDIR)/pa_apus_crypto_cifra.Plo
 	-rm -f ./$(DEPDIR)/pa_apus_crypto_openssl.Plo
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
@@ -618,7 +610,6 @@ installcheck-am:
 
 maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/pa_apus_crypto.Plo
-	-rm -f ./$(DEPDIR)/pa_apus_crypto_cifra.Plo
 	-rm -f ./$(DEPDIR)/pa_apus_crypto_openssl.Plo
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
