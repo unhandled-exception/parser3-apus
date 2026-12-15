@@ -1,6 +1,12 @@
 ROOT := ..
 PARSER := $(ROOT)/parser3
+
+OPENSSL ?=
+ifeq ($(OPENSSL),1)
+BUILD ?= build-openssl
+else
 BUILD ?= build
+endif
 
 CC ?= cc
 CXX ?= c++
@@ -38,8 +44,9 @@ ARGON2_CFLAGS := $(CFLAGS) -DARGON2_NO_THREADS -I$(ARGON2_DIR)
 ARGON2_SRC := $(wildcard $(ARGON2_DIR)/*.c)
 ARGON2_OBJ := $(patsubst $(ARGON2_DIR)/%.c,$(BUILD)/argon2_%.o,$(ARGON2_SRC))
 
-# Add new binaries here. CORE_TESTS link cifra + pa_apus_crypto; simple C++
-# tests link only their own object; C tests (T39) go to C_TESTS.
+# Add new binaries here. CORE_TESTS link pa_apus_crypto with its selected
+# backend (cifra or OpenSSL); simple C++ tests link only their own object;
+# C tests (T39) go to C_TESTS.
 CORE_TESTS := test_apus_crypto test_vectors test_legacy
 SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_wipe
 ARGON2_TESTS := test_argon2
@@ -59,14 +66,20 @@ TESTS := $(CXX_TESTS) $(C_TESTS)
 BIN_DIR := $(BUILD)/bin
 BIN_TESTS := $(addprefix $(BIN_DIR)/,$(TESTS))
 
-.PHONY: all test check-sanitize coverage coverage-build clean
+ifeq ($(OPENSSL),1)
+OPENSSL_CHECK := check-no-cifra
+else
+OPENSSL_CHECK :=
+endif
+
+.PHONY: all test check-sanitize check-no-cifra coverage coverage-build clean
 
 COVERAGE_DIR ?= build-coverage
 COVERAGE_FLAGS ?= --coverage
 
 all: $(BIN_TESTS)
 
-test: $(BIN_TESTS)
+test: $(BIN_TESTS) $(OPENSSL_CHECK)
 	@failed=0; for test in $(TESTS); do \
 		echo "... $$test"; \
 		status=0; $(BIN_DIR)/$$test || status=$$?; \
@@ -104,6 +117,17 @@ $(BIN_DIR):
 
 $(addprefix $(BIN_DIR)/,$(CORE_TESTS)): $(BIN_DIR)/%: $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(CORE_LIBS)
+
+check-no-cifra: $(addprefix $(BIN_DIR)/,$(CORE_TESTS))
+	@if ! command -v nm >/dev/null 2>&1; then \
+		echo "check-no-cifra: nm is required for OPENSSL=1" >&2; \
+		exit 1; \
+	fi
+	@if nm $(addprefix $(BIN_DIR)/,$(CORE_TESTS)) | grep -q -i -E '[[:space:]]_*(cf_|.*cifra)'; then \
+		echo "check-no-cifra: cifra symbols found in OpenSSL unit binaries" >&2; \
+		exit 1; \
+	fi
+	@echo "check-no-cifra: no cifra symbols in OpenSSL unit binaries"
 
 $(addprefix $(BIN_DIR)/,$(SIMPLE_CXX_TESTS)): $(BIN_DIR)/%: $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
@@ -171,4 +195,4 @@ $(BUILD)/test_vectors.o: test_vectors.C vectors.h | $(BUILD)
 
 # $(TESTS) clears bare test binaries left by builds before #73.
 clean:
-	rm -rf $(BUILD) build-sanitize $(COVERAGE_DIR) $(TESTS)
+	rm -rf $(BUILD) build build-openssl build-sanitize $(COVERAGE_DIR) $(TESTS)

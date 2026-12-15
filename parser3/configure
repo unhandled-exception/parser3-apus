@@ -7298,8 +7298,11 @@ printf %s "checking for OpenSSL >= 3.0... " >&6; }
         CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
+#include <openssl/core_names.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
+#include <openssl/params.h>
 #include <openssl/opensslv.h>
 #if OPENSSL_VERSION_NUMBER < 0x30000000L
 #error OpenSSL 3.0 or newer is required

@@ -93,9 +93,12 @@ std::string hmac_sha256(const unsigned char *key, size_t key_len,
 	if(!ctx.get())
 		backend_fail(MAC_FAILED);
 
+	const char *digest_name = EVP_MD_get0_name(digest.get());
+	if(!digest_name)
+		backend_fail(MAC_FAILED);
 	OSSL_PARAM params[2];
 	params[0] = OSSL_PARAM_construct_utf8_string(
-		OSSL_MAC_PARAM_DIGEST, (char *)"SHA256", 0);
+		OSSL_MAC_PARAM_DIGEST, const_cast<char *>(digest_name), 0);
 	params[1] = OSSL_PARAM_construct_end();
 	if(!EVP_MAC_init(ctx.get(), key ? key : (const unsigned char *)"",
 			key_len, params))
@@ -137,10 +140,13 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 	if(!ctx.get())
 		backend_fail(KDF_FAILED);
 
+	const char *digest_name = EVP_MD_get0_name(digest.get());
+	if(!digest_name)
+		backend_fail(KDF_FAILED);
 	OSSL_PARAM params[5];
 	size_t param_count = 0;
 	params[param_count++] = OSSL_PARAM_construct_utf8_string(
-		OSSL_KDF_PARAM_DIGEST, (char *)"SHA256", 0);
+		OSSL_KDF_PARAM_DIGEST, const_cast<char *>(digest_name), 0);
 	params[param_count++] = OSSL_PARAM_construct_octet_string(
 		OSSL_KDF_PARAM_KEY,
 		const_cast<unsigned char *>(secret ? secret : (const unsigned char *)""),
@@ -249,7 +255,7 @@ bool gcm_decrypt(const unsigned char *key, size_t key_len,
 void cbc_encrypt(const unsigned char *key, size_t key_len,
 		const unsigned char *iv, const unsigned char *plaintext,
 		unsigned char *ciphertext, size_t size) {
-	if(size % 16 != 0 || size > (size_t)INT_MAX || !iv
+	if(size % CBC_IV_LEN != 0 || size > (size_t)INT_MAX || !iv
 			|| (size && (!plaintext || !ciphertext)))
 		backend_fail(CIPHER_FAILED);
 
@@ -275,7 +281,7 @@ void cbc_encrypt(const unsigned char *key, size_t key_len,
 void cbc_decrypt(const unsigned char *key, size_t key_len,
 		const unsigned char *iv, const unsigned char *ciphertext,
 		unsigned char *plaintext, size_t size) {
-	if(size % 16 != 0 || size > (size_t)INT_MAX || !iv
+	if(size % CBC_IV_LEN != 0 || size > (size_t)INT_MAX || !iv
 			|| (size && (!ciphertext || !plaintext)))
 		backend_fail(CIPHER_FAILED);
 

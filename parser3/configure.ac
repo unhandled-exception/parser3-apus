@@ -485,8 +485,11 @@ AC_ARG_WITH(system-openssl,[  --with-system-openssl  use system OpenSSL >= 3.0 a
         LIBS="$OPENSSL_LIBS $LIBS"
         CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
         PA_TRY_LINK([
+#include <openssl/core_names.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
+#include <openssl/params.h>
 #include <openssl/opensslv.h>
 #if OPENSSL_VERSION_NUMBER < 0x30000000L
 #error OpenSSL 3.0 or newer is required

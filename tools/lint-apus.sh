@@ -19,7 +19,7 @@ OPENSSL_LINT=0
 if command -v pkg-config >/dev/null 2>&1; then
 	OPENSSL_INCLUDES=$(pkg-config --cflags openssl 2>/dev/null || true)
 fi
-if printf '#include <openssl/evp.h>\n' | ${CC:-cc} -E -x c - $OPENSSL_INCLUDES >/dev/null 2>&1; then
+if printf '#include <openssl/evp.h>\n#include <openssl/opensslv.h>\n#if OPENSSL_VERSION_NUMBER < 0x30000000L\n#error OpenSSL 3.0 required\n#endif\n' | ${CC:-cc} -E -x c - $OPENSSL_INCLUDES >/dev/null 2>&1; then
 	OPENSSL_LINT=1
 fi
 CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto -Iparser3/src/lib/argon2 -Iparser3/src/classes"
