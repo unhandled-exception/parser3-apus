@@ -31,9 +31,9 @@ if [ "$released" -eq 1 ]; then
 		fail "CHANGELOG: no [$version] compare link"
 	grep -q "^\[Не выпущено\]: .*v$escaped\.\.\.apus-dev\$" CHANGELOG.md ||
 		fail "CHANGELOG: [Не выпущено] compare link does not start at v$version"
-	grep -q -- "--branch v$version" README.md ||
+	grep -Fq -- "--branch v$version" README.md ||
 		fail "README: no --branch v$version clone instructions"
-	grep -q -- "git checkout v$version" README.md ||
+	grep -Fq -- "git checkout v$version" README.md ||
 		fail "README: no v$version checkout instructions"
 fi
 
