@@ -712,10 +712,14 @@ COMPILE_APACHE_MODULE_TRUE
 APACHE_CFLAGS
 APACHE_INC
 APACHE
+WITH_OPENSSL_FALSE
+WITH_OPENSSL_TRUE
 REDIS_LIBS
 REDIS_INCLUDES
 AMQP_LIBS
 AMQP_INCLUDES
+OPENSSL_LIBS
+OPENSSL_INCLUDES
 MIME_LIBS
 MIME_INCLUDES
 XML_LIBS
@@ -849,6 +853,8 @@ with_xml
 with_mailreceive
 with_amqp
 with_redis
+with_openssl
+with_system_openssl
 with_sendmail
 with_apache
 enable_pic
@@ -1557,6 +1563,8 @@ Optional Packages:
                           RabbitMQ C library (librabbitmq) is installed
   --with-redis=DIR        DIR is the directory where
                           Redis C library (hiredis) is installed
+  --with-openssl          not supported; use --with-system-openssl
+  --with-system-openssl   use system OpenSSL >= 3.0 as crypto backend
   \"--with-sendmail=COMMAND\" forces this command to send mail.
                           example: \"--with-sendmail=/usr/sbin/sendmail -t\"
                           (makes parser ignore user-defined sendmail commands)
@@ -7255,6 +7263,101 @@ rm -f core conftest.err conftest.$ac_objext conftest.beam \
 printf "%s\n" "#define WITH_REDIS /**/" >>confdefs.h
 
 
+fi
+
+
+
+
+
+
+# Vendored OpenSSL is not supported; only the system OpenSSL backend is opt-in.
+# Check whether --with-openssl was given.
+if test ${with_openssl+y}
+then :
+  withval=$with_openssl;
+    as_fn_error $? "--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl" "$LINENO" 5
+fi
+
+# Optional system OpenSSL crypto backend (mutually exclusive with cifra)
+OPENSSL_INCLUDES=""
+OPENSSL_LIBS=""
+OPENSSL_CRYPTO=no
+
+# Check whether --with-system-openssl was given.
+if test ${with_system_openssl+y}
+then :
+  withval=$with_system_openssl;
+    if test "$withval" = "no"; then
+        :
+    else
+        if test "$withval" != "yes"; then
+            as_fn_error $? "--with-system-openssl does not take a value" "$LINENO" 5
+        fi
+        if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists openssl; then
+            OPENSSL_INCLUDES=`pkg-config --cflags openssl`
+            OPENSSL_LIBS="`pkg-config --libs-only-L openssl` -lcrypto"
+        else
+            OPENSSL_INCLUDES=""
+            OPENSSL_LIBS="-lcrypto"
+        fi
+        { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for OpenSSL >= 3.0" >&5
+printf %s "checking for OpenSSL >= 3.0... " >&6; }
+        SAVE_LIBS=$LIBS
+        SAVE_CPPFLAGS=$CPPFLAGS
+        LIBS="$OPENSSL_LIBS $LIBS"
+        CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+#include <openssl/core_names.h>
+#include <openssl/err.h>
+#include <openssl/evp.h>
+#include <openssl/kdf.h>
+#include <openssl/params.h>
+#include <openssl/opensslv.h>
+#if OPENSSL_VERSION_NUMBER < 0x30000000L
+#error OpenSSL 3.0 or newer is required
+#endif
+int
+main (void)
+{
+EVP_CIPHER *c = EVP_CIPHER_fetch(0, "AES-256-GCM", 0);
+EVP_KDF *k = EVP_KDF_fetch(0, "HKDF", 0);
+EVP_MAC *m = EVP_MAC_fetch(0, "HMAC", 0);
+EVP_MD *d = EVP_MD_fetch(0, "SHA256", 0);
+(void)c;
+(void)k;
+(void)m;
+(void)d;
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"
+then :
+  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+            OPENSSL_CRYPTO=yes
+            printf "%s\n" "#define WITH_OPENSSL /**/" >>confdefs.h
+else case e in #(
+  e) { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+            as_fn_error $? "--with-system-openssl requires OpenSSL >= 3.0 headers and libcrypto (install libssl-dev or remove the flag)" "$LINENO" 5
+   ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam \
+    conftest$ac_exeext conftest.$ac_ext
+        LIBS=$SAVE_LIBS
+        CPPFLAGS=$SAVE_CPPFLAGS
+    fi
+fi
+
+if test "x$OPENSSL_CRYPTO" = "xyes"; then
+  WITH_OPENSSL_TRUE=
+  WITH_OPENSSL_FALSE='#'
+else
+  WITH_OPENSSL_TRUE='#'
+  WITH_OPENSSL_FALSE=
 fi
 
 

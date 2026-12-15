@@ -1,10 +1,4 @@
 #include "pa_apus_crypto.h"
-extern "C" {
-#include "aes.h"
-#include "modes.h"
-#include "sha2.h"
-#include "hmac.h"
-}
 
 #include <stdio.h>
 #include <string.h>
@@ -30,6 +24,16 @@ static std::string hex_string(const std::string &value) {
 	for(size_t i = 0; i < value.size(); i++) {
 		snprintf(hex, sizeof(hex), "%02x", (unsigned char)value[i]);
 		result += hex;
+	}
+	return result;
+}
+
+static std::string from_hex(const char *value) {
+	std::string result;
+	for(size_t i = 0; value[i] && value[i + 1]; i += 2) {
+		unsigned byte = 0;
+		sscanf(value + i, "%2x", &byte);
+		result.push_back((char)byte);
 	}
 	return result;
 }
@@ -193,153 +197,6 @@ static void test_header_and_charset() {
 		Error::BAD_CHARSET, "open rejects binary with charset");
 }
 
-static void test_nist_gcm() {
-	const unsigned char key[32] = {0};
-	const unsigned char nonce[12] = {0};
-	const unsigned char plain[16] = {0};
-	struct GcmVector {
-		int bits;
-		size_t length;
-		const char *cipher;
-		const char *tag;
-	};
-	const GcmVector vectors[] = {
-		{128, 0, "", "58e2fccefa7e3061367f1d57a4e7455a"},
-		{128, 16, "0388dace60b6a392f328c2b971b2fe78",
-			"ab6e47d42cec13bdf53a67b21257bddf"},
-		{192, 0, "", "cd33b28ac773f74ba00ed1f312572435"},
-		{192, 16, "98e7247c07f0fe411c267e4384b0f600",
-			"2ff58d80033927ab8ef4d4587514f0fb"},
-		{256, 0, "", "530f8afbc74536b9a963b4f1c4cb738b"},
-		{256, 16, "cea7403d4d606b6e074ec5d3baf39d18",
-			"d0d1c8a799996bf0265b98b5d48ab919"}
-	};
-	for(size_t i = 0; i < sizeof(vectors) / sizeof(vectors[0]); i++) {
-		const GcmVector &vector = vectors[i];
-		cf_aes_context context;
-		cf_aes_init(&context, key, vector.bits / 8);
-		unsigned char cipher[16];
-		unsigned char tag[16];
-		cf_gcm_encrypt(&cf_aes, &context, plain, vector.length,
-			0, 0, nonce, sizeof(nonce),
-			cipher, tag, sizeof(tag));
-		check(hex_string(std::string((const char *)cipher, vector.length)) ==
-			vector.cipher, "NIST GCM ciphertext");
-		check(hex_string(std::string((const char *)tag, sizeof(tag))) ==
-			vector.tag, "NIST GCM tag");
-
-		unsigned char decrypted[16];
-		check(cf_gcm_decrypt(&cf_aes, &context, cipher, vector.length,
-			0, 0, nonce, sizeof(nonce), tag, sizeof(tag),
-			decrypted) == 0, "NIST GCM decrypt");
-		check(memcmp(decrypted, plain, vector.length) == 0,
-			"NIST GCM plaintext");
-		cf_aes_finish(&context);
-	}
-}
-
-static void test_nist_cbc() {
-	const unsigned char iv[16] = {
-		0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
-		0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f
-	};
-	const unsigned char plain[64] = {
-		0x6b, 0xc1, 0xbe, 0xe2, 0x2e, 0x40, 0x9f, 0x96,
-		0xe9, 0x3d, 0x7e, 0x11, 0x73, 0x93, 0x17, 0x2a,
-		0xae, 0x2d, 0x8a, 0x57, 0x1e, 0x03, 0xac, 0x9c,
-		0x9e, 0xb7, 0x6f, 0xac, 0x45, 0xaf, 0x8e, 0x51,
-		0x30, 0xc8, 0x1c, 0x46, 0xa3, 0x5c, 0xe4, 0x11,
-		0xe5, 0xfb, 0xc1, 0x19, 0x1a, 0x0a, 0x52, 0xef,
-		0xf6, 0x9f, 0x24, 0x45, 0xdf, 0x4f, 0x9b, 0x17,
-		0xad, 0x2b, 0x41, 0x7b, 0xe6, 0x6c, 0x37, 0x10
-	};
-	struct CbcVector {
-		int bits;
-		const char *key;
-		const char *cipher;
-	};
-	const CbcVector vectors[] = {
-		{128, "2b7e151628aed2a6abf7158809cf4f3c",
-			"7649abac8119b246cee98e9b12e9197d"
-			"5086cb9b507219ee95db113a917678b2"
-			"73bed6b8e3c1743b7116e69e22229516"
-			"3ff1caa1681fac09120eca307586e1a7"},
-		{192, "8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b",
-			"4f021db243bc633d7178183a9fa071e8"
-			"b4d9ada9ad7dedf4e5e738763f69145a"
-			"571b242012fb7ae07fa9baac3df102e0"
-			"08b0e27988598881d920a9e64f5615cd"},
-		{256, "603deb1015ca71be2b73aef0857d7781"
-			"1f352c073b6108d72d9810a30914dff4",
-			"f58c4c04d6e5f1ba779eabfb5f7bfbd6"
-			"9cfc4e967edb808d679f777bc6702c7d"
-			"39f23369a9d9bacfa530e26304231461"
-			"b2eb05e2c39be9fcda6c19078c6a9d1b"}
-	};
-	for(size_t i = 0; i < sizeof(vectors) / sizeof(vectors[0]); i++) {
-		const CbcVector &vector = vectors[i];
-		unsigned char key[32] = {0};
-		for(size_t j = 0; j < (size_t)(vector.bits / 8); j++) {
-			unsigned int byte = 0;
-			if(sscanf(vector.key + 2 * j, "%2x", &byte) != 1) {
-				check(false, "NIST CBC key parse");
-				break;
-			}
-			key[j] = (unsigned char)byte;
-		}
-		cf_aes_context aes;
-		cf_aes_init(&aes, key, vector.bits / 8);
-		cf_cbc cbc;
-		unsigned char cipher[64];
-		unsigned char decrypted[64];
-		cf_cbc_init(&cbc, &cf_aes, &aes, iv);
-		cf_cbc_encrypt(&cbc, plain, cipher, sizeof(plain) / 16);
-		check(hex_string(std::string((const char *)cipher, sizeof(cipher))) ==
-			vector.cipher, "NIST CBC ciphertext");
-		cf_cbc_init(&cbc, &cf_aes, &aes, iv);
-		cf_cbc_decrypt(&cbc, cipher, decrypted, sizeof(cipher) / 16);
-		check(memcmp(decrypted, plain, sizeof(plain)) == 0,
-			"NIST CBC plaintext");
-		cf_aes_finish(&aes);
-	}
-}
-
-static std::string cbc_rebuild_tag(const std::string &base,
-		const std::string &body, const unsigned char *secret, size_t secret_len) {
-	const size_t header_len = 28;
-	std::string header = base.substr(0, header_len);
-	std::string iv = base.substr(11, 16);
-	std::string info = "P3C-AES-CBC-MAC-256-v1";
-	std::string mac_key = hkdf_sha256(secret, secret_len,
-		(const unsigned char *)iv.data(), iv.size(),
-		(const unsigned char *)info.data(), info.size(), 32);
-	cf_hmac_ctx context;
-	cf_hmac_init(&context, &cf_sha256,
-		(const uint8_t *)mac_key.data(), mac_key.size());
-	cf_hmac_update(&context, (const uint8_t *)header.data(), header.size());
-	cf_hmac_update(&context, (const uint8_t *)body.data(), body.size());
-	unsigned char tag[32];
-	cf_hmac_finish(&context, tag);
-	return header + std::string((const char *)tag, sizeof(tag)) + body;
-}
-
-static std::string cbc_body_with_bad_padding(const std::string &base,
-		const unsigned char *secret, size_t secret_len) {
-	std::string iv = base.substr(11, 16);
-	std::string info = "P3C-AES-CBC-ENC-256-v1";
-	std::string enc_key = hkdf_sha256(secret, secret_len,
-		(const unsigned char *)iv.data(), iv.size(),
-		(const unsigned char *)info.data(), info.size(), 32);
-	unsigned char plain[16] = {'b', 'a', 'd'};
-	unsigned char cipher[16];
-	cf_aes_context aes;
-	cf_aes_init(&aes, (const uint8_t *)enc_key.data(), enc_key.size());
-	cf_cbc cbc;
-	cf_cbc_init(&cbc, &cf_aes, &aes, (const uint8_t *)iv.data());
-	cf_cbc_encrypt(&cbc, plain, cipher, 1);
-	cf_aes_finish(&aes);
-	return std::string((const char *)cipher, sizeof(cipher));
-}
 
 static int base64url_value(char c) {
 	if(c >= 'A' && c <= 'Z') return c - 'A';
@@ -434,16 +291,20 @@ static void test_cbc_etm() {
 	expect_error(changed, secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "CBC tag tamper");
 
-	std::string bad_body = cbc_body_with_bad_padding(token, secret,
-		sizeof(secret) - 1);
-	std::string forged = cbc_rebuild_tag(token, bad_body, secret,
-		sizeof(secret) - 1);
-	expect_error(forged, secret, sizeof(secret) - 1,
+	// Valid HMAC over a 16-byte block whose PKCS#7 padding is invalid.
+	std::string forged_bad_padding = from_hex(
+		"5033430102010100010010404142434445464748494a4b4c4d4e4f"
+		"2057ba1faf64fc5cd8b6171fd96a12e5cf7743320e251a71d76874f630aed5773"
+		"43f47ca50ca6177a465215e4264cdaf76");
+	expect_error(forged_bad_padding, secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "CBC bad padding after valid HMAC");
 
-	forged = cbc_rebuild_tag(token, std::string(15, 'x'), secret,
-		sizeof(secret) - 1);
-	expect_error(forged, secret, sizeof(secret) - 1,
+	// Valid HMAC over a 15-byte body (not block aligned).
+	std::string forged_unaligned = from_hex(
+		"5033430102010100010010404142434445464748494a4b4c4d4e4f"
+		"20199d22275f6e05469cb392df4ac23de5836ddf91638e772879ff9aeab2972100"
+		"787878787878787878787878787878");
+	expect_error(forged_unaligned, secret, sizeof(secret) - 1,
 		Error::AUTH_FAILED, "CBC body not block aligned");
 
 	Input text = input(ALGO_CBC, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_TEXT);
@@ -971,8 +832,6 @@ int main() {
 	test_roundtrip();
 	test_empty_and_padding();
 	test_header_and_charset();
-	test_nist_gcm();
-	test_nist_cbc();
 	test_base64url();
 	test_cbc_etm();
 	test_known_envelopes();

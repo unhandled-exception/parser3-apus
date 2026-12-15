@@ -412,6 +412,9 @@
 /* has \$mail:received */
 #undef WITH_MAILRECEIVE
 
+/* use system OpenSSL crypto backend */
+#undef WITH_OPENSSL
+
 /* has redis */
 #undef WITH_REDIS
 
