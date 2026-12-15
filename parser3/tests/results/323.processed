@@ -1,9 +1,10 @@
 Content-Type: text/html
-Content-Length: 1047
+Content-Length: 1083
 
 MAIN methoded MAIN ()
 amqp methoded amqp ()
 apus/crypto methoded apus/crypto ()
+apus/legacy methoded apus/legacy ()
 array methoded array ()
 bool methoded bool ()
 console console ()
