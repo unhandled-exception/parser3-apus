@@ -6,7 +6,7 @@
 
 ## Контекст
 
-До T38 корневой `unit/` покрывал только `pa_apus_crypto` и `cifra`: тесты
+До T38 корневой `unit/` покрывал только `pa_apus_crypto` и вендорную криптобиблиотеку: тесты
 собирались напрямую из исходников, без полной сборки Parser. Публичный
 адаптер `apus_crypto.C` проверялся только golden-тестами через `bin/parser3`.
 Новые тикеты добавляют юниты для SHA-2, macOS-таймера, policy-модуля
@@ -20,7 +20,7 @@
 ## Решение
 
 - Уровни тестов:
-  - **core unit** — C/C++-тесты чистых библиотек (`pa_apus_crypto`, `cifra`,
+  - **core unit** — C/C++-тесты чистых библиотек (`pa_apus_crypto`,
     будущие core-модули) в корневом `unit/`, без полной сборки Parser;
   - **Adapter policy unit** (T41): чистая логика адаптера в
     `apus_crypto_policy.h` — ключи опций, `mode`/`format`, `bits`/`length`,
@@ -29,9 +29,8 @@
   - **golden** — публичное поведение Parser через `parser3/tests` и
     `bin/parser3`; остаётся основным уровнем для классов;
   - **reference** — Python/Go-реализации и interop.
-- С появлением crypto backend (ADR 0014) core unit-тесты делятся на
-  backend-agnostic и `cifra`-специфичные; OpenSSL-вариант собирается отдельно,
-  opt-in, и не содержит `cifra`-объектов и символов.
+- После T69 (ADR 0015) crypto core собирается только с системным OpenSSL ≥ 3.0;
+  unit-тесты не содержат ветвей старой вендорной реализации.
 - Весь тестовый код живёт **вне `parser3/`**; в upstream-патч он не входит.
 - `unit/test.h` — минимальный C++03-фреймворк (`CHECK`, `CHECK_EQ`,
   `CHECK_STREQ`, `EXPECT_THROW`, `TEST_DONE`, `TEST_SKIP`) без внешних

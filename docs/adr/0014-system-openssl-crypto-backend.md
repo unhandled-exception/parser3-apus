@@ -1,6 +1,6 @@
 # Системный OpenSSL как опциональный crypto backend
 
-**Статус:** accepted
+**Статус:** superseded (заменён [ADR 0015](0015-openssl-sole-crypto.md))
 
 **Дата:** 2026-12-15
 

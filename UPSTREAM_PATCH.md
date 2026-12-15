@@ -32,7 +32,6 @@ Everything outside `parser3/`, including:
 
 Only files under `parser3/`, for example:
 
-- `parser3/src/lib/cifra/` — vendored cifra (CC0) plus `PATCHES.md`
 - `parser3/src/lib/pa_apus_crypto/`
 - `parser3/src/classes/apus_crypto.C`, `parser3/src/types/pa_vapus_crypto.h`, `parser3/src/types/Makefile.am`
 - `parser3/src/classes/classes.C`, `parser3/src/classes/Makefile.am`, `parser3/src/classes/classes.vcproj`

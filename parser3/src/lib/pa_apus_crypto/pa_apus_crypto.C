@@ -6,7 +6,7 @@
 */
 
 #include "pa_apus_crypto.h"
-#include "pa_apus_crypto_backend.h"
+#include "pa_apus_crypto_openssl.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -119,7 +119,7 @@ static bool equal_constant_time(const unsigned char *a, const unsigned char *b, 
 static std::string envelope_hmac_sha256(const std::string &key,
 		const std::string &header, const std::string &body) {
 	std::string signed_data = header + body;
-	return backend::hmac_sha256((const unsigned char *)key.data(), key.size(),
+	return openssl::hmac_sha256((const unsigned char *)key.data(), key.size(),
 		(const unsigned char *)signed_data.data(), signed_data.size());
 }
 
@@ -143,7 +143,7 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 	if(output_len == 0)
 		return std::string();
 
-	return backend::hkdf_sha256(secret, secret_len, salt, salt_len,
+	return openssl::hkdf_sha256(secret, secret_len, salt, salt_len,
 		info, info_len, output_len);
 }
 
@@ -326,7 +326,7 @@ std::string seal(const Input &input,
 		body.resize(plaintext_len);
 		unsigned char dummy = 0;
 		unsigned char tag_bytes[GCM_TAG_LEN];
-		backend::gcm_encrypt((const unsigned char *)enc_key.data(), enc_key.size(),
+		openssl::gcm_encrypt((const unsigned char *)enc_key.data(), enc_key.size(),
 			plaintext ? plaintext : (const unsigned char *)"", plaintext_len,
 			(const unsigned char *)header.data(), header.size(),
 			input.iv, input.iv_len,
@@ -338,7 +338,7 @@ std::string seal(const Input &input,
 		ScopedWipe padded_guard(padded);
 
 		body.resize(padded.size());
-		backend::cbc_encrypt((const unsigned char *)enc_key.data(), enc_key.size(),
+		openssl::cbc_encrypt((const unsigned char *)enc_key.data(), enc_key.size(),
 			input.iv, (const unsigned char *)padded.data(),
 			(unsigned char *)&body[0], padded.size());
 
@@ -421,7 +421,7 @@ void open_into(const std::string &envelope,
 	if(algo == ALGO_GCM) {
 		plaintext.resize(body.size());
 		unsigned char dummy = 0;
-		bool ok = backend::gcm_decrypt(
+		bool ok = openssl::gcm_decrypt(
 			(const unsigned char *)enc_key.data(), enc_key.size(),
 			body.empty() ? &dummy : (const unsigned char *)body.data(), body.size(),
 			(const unsigned char *)header.data(), header.size(),
@@ -445,7 +445,7 @@ void open_into(const std::string &envelope,
 		if(body.empty() || body.size() % CBC_IV_LEN != 0)
 			fail(Error::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 		plaintext.resize(body.size());
-		backend::cbc_decrypt((const unsigned char *)enc_key.data(), enc_key.size(),
+		openssl::cbc_decrypt((const unsigned char *)enc_key.data(), enc_key.size(),
 			iv_bytes, (const unsigned char *)body.data(),
 			(unsigned char *)&plaintext[0], body.size());
 
@@ -477,7 +477,7 @@ std::string cbc_no_iv_encrypt(const unsigned char *key, size_t key_len,
 	unsigned char iv[CBC_IV_LEN];
 	memset(iv, 0, sizeof(iv));
 
-	backend::cbc_encrypt(key, key_len, iv,
+	openssl::cbc_encrypt(key, key_len, iv,
 		(const unsigned char *)padded.data(),
 		(unsigned char *)&ciphertext[0], padded.size());
 
@@ -500,7 +500,7 @@ static void cbc_no_iv_decrypt_into(const unsigned char *key, size_t key_len,
 	unsigned char iv[CBC_IV_LEN];
 	memset(iv, 0, sizeof(iv));
 
-	backend::cbc_decrypt(key, key_len, iv, ciphertext,
+	openssl::cbc_decrypt(key, key_len, iv, ciphertext,
 		(unsigned char *)&plaintext[0], plaintext.size());
 
 	if(!pkcs7_unpad(plaintext))

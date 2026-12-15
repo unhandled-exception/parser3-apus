@@ -1,10 +1,17 @@
-# Бенчмарк crypto backend: `cifra` vs OpenSSL
+# Бенчмарк `cifra` vs OpenSSL (исторический замер)
 
-Бенчмарк сравнивает публичное ядро `pa_apus_crypto` в двух режимах
-([ADR 0014](adr/0014-system-openssl-crypto-backend.md)):
+> **Исторический результат (T69).** Это сравнение `cifra` и OpenSSL показало
+> существенное преимущество OpenSSL и стало причиной полного перехода Apus
+> на OpenSSL: `cifra` удалена, OpenSSL обязателен ([ADR 0015](adr/0015-openssl-sole-crypto.md)).
+> Таблица ниже — архивный замер того времени; после удаления `cifra` она не
+> воспроизводится. Запускаемая часть бенчмарка теперь OpenSSL-only.
 
-- `cifra` — backend по умолчанию (вендорная `cifra`);
-- OpenSSL — opt-in `--with-system-openssl` / `OPENSSL=1`.
+Исторически бенчмарк сравнивал публичное ядро `pa_apus_crypto` в двух
+режимах ([ADR 0014](adr/0014-system-openssl-crypto-backend.md)):
+
+- `cifra` — прежний вендорный backend;
+- OpenSSL — opt-in `--with-system-openssl`.
+
 
 Это информационный инструмент, не CI-гейт и не проверка производительности
 на конкретном железе: абсолютные числа зависят от CPU, компилятора, версии
@@ -32,8 +39,8 @@ OpenSSL и нагрузки на машину.
 - По умолчанию число итераций в одном замере подбирается автоматически под
   цель ~5 мс на замер (с ограничением сверху); его можно задать явно
   `--iterations N`.
-- В заголовке вывода печатаются backend, CPU/архитектура, компилятор и (для
-  OpenSSL) версия OpenSSL.
+- В заголовке вывода печатаются CPU/архитектура, компилятор и версия
+  OpenSSL.
 
 ## Запуск
 
@@ -41,7 +48,6 @@ OpenSSL и нагрузки на машину.
 
 ```sh
 make -C unit bench
-make -C unit bench OPENSSL=1
 ```
 
 Цель `bench` не входит в `test` и не запускается обязательными unit-тестами.
@@ -51,8 +57,8 @@ make -C unit bench OPENSSL=1
 make -C unit bench BENCH_ARGS='--sizes 0,64,1024 --repeats 3'
 ```
 
-Сравнительная таблица для обоих backend'ов и отдельные build-каталоги
-(`unit/build-bench-cifra`, `unit/build-bench-openssl`):
+Таблица запускаемого OpenSSL-only бенчмарка (build-каталог
+`unit/build-bench-openssl`):
 
 ```sh
 ./tools/bench-crypto.sh
@@ -62,15 +68,14 @@ make -C unit bench BENCH_ARGS='--sizes 0,64,1024 --repeats 3'
 
 Опции бенчмарка: `--sizes LIST` (байты через запятую), `--iterations N|auto`,
 `--repeats N`, `--warmup N`, `--help`. Скрипт `bench-crypto.sh` передаёт их
-обоим backend'ам. Если OpenSSL ≥ 3.0 недоступен (нет headers/library),
-скрипт явно сообщает об этом, пропускает OpenSSL-часть и печатает таблицу с
-`n/a` вместо его колонок. В CI OpenSSL-job запускает бенчмарк как
+OpenSSL-сборке. Если OpenSSL ≥ 3.0 недоступен (нет headers/library), скрипт
+явно завершается ошибкой. В CI job `linux-amd64` запускает бенчмарк как
 информационный шаг без порогов и без влияния на статус проверки; в контейнере
 его запускает `PLATFORM=linux/amd64 ./docker/run-bench.sh`.
 
-## Эталонный прогон
+## Эталонный прогон (исторический)
 
-Окружение: Apple M5 Ultra (`arm64`), clang 21.0.0
+Прогон выполнен до удаления `cifra`. Окружение: Apple M5 Ultra (`arm64`), clang 21.0.0
 (`clang-2100.4.1.1`), `cifra` vendored, OpenSSL 4.1.1 (1 Dec 2026).
 Команда: `./tools/bench-crypto.sh` (полная матрица размеров, `repeats=3`,
 `warmup=1`, `iterations=auto`). Ниже приведены размеры `1 KiB` и `1 MiB`;

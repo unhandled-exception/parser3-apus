@@ -4,13 +4,8 @@
 #include <string.h>
 #include <string>
 
-#ifdef WITH_OPENSSL
 #include <openssl/crypto.h>
 #include <openssl/opensslv.h>
-#if OPENSSL_VERSION_NUMBER < 0x30000000L
-#error OpenSSL 3.0 or newer is required
-#endif
-#endif
 
 using namespace pa_apus_crypto;
 
@@ -836,10 +831,8 @@ static void test_errors_carry_no_data() {
 }
 
 int main() {
-#ifdef WITH_OPENSSL
 	check(OPENSSL_version_major() == (unsigned)OPENSSL_VERSION_MAJOR,
 		"OpenSSL runtime major matches headers");
-#endif
 	test_hkdf_rfc5869();
 	test_roundtrip();
 	test_empty_and_padding();

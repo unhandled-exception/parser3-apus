@@ -1,8 +1,8 @@
 #!/bin/sh
 # Build a clean ref with the Docker harness and record baseline binary size and
-# known-failure count in BASELINE_FILE. Defaults: REF=master for cifra and
-# REF=apus-dev for --with-system-openssl; BASELINE_FILE is profile-specific
-# (docker/baseline.txt vs docker/baseline-x86_64-openssl.txt / baseline-openssl.txt).
+# known-failure count in BASELINE_FILE. Defaults: REF=apus-dev; BASELINE_FILE
+# is platform-specific (docker/baseline-x86_64.txt on amd64, docker/baseline.txt
+# on arm64).
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
@@ -16,18 +16,10 @@ WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
 	exit 1
 }
 export APUS_BUILD_OPTIONS
-is_openssl=0
-case " $APUS_BUILD_OPTIONS " in
-	*" --with-system-openssl "*) is_openssl=1 ;;
-esac
-# master has no system OpenSSL backend, so its profile baseline must come from
-# the fork line; cifra baselines keep measuring pristine upstream master.
+# OpenSSL is required since T69, so the profile baseline comes from apus-dev;
+# upstream master cannot build the fork's crypto classes with our harness.
 if [ -z "${REF-}" ]; then
-	if [ "$is_openssl" = 1 ]; then
-		REF=apus-dev
-	else
-		REF=master
-	fi
+	REF=apus-dev
 fi
 # Optional local mirrors; official defaults are used in CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
@@ -38,17 +30,14 @@ APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
 PARSER_VERSION_FORK=0
 PARSER_VERSION_SUFFIX=
 export PARSER_VERSION_FORK PARSER_VERSION_SUFFIX
-default_baseline=$ROOT/docker/baseline.txt
-if [ "$is_openssl" = 1 ]; then
-	case $PLATFORM in
-		linux/amd64) default_baseline=$ROOT/docker/baseline-x86_64-openssl.txt ;;
-		linux/arm64) default_baseline=$ROOT/docker/baseline-openssl.txt ;;
-		*)
-			echo "baseline: unsupported OpenSSL baseline platform: $PLATFORM" >&2
-			exit 1
-			;;
-	esac
-fi
+case $PLATFORM in
+	linux/amd64) default_baseline=$ROOT/docker/baseline-x86_64.txt ;;
+	linux/arm64) default_baseline=$ROOT/docker/baseline.txt ;;
+	*)
+		echo "baseline: unsupported platform: $PLATFORM" >&2
+		exit 1
+		;;
+esac
 BASELINE_FILE=${BASELINE_FILE:-$default_baseline}
 # Generating a baseline must not compare against the baseline it is replacing.
 SKIP_SIZE_GATE=1

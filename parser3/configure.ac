@@ -460,36 +460,30 @@ AC_SUBST(REDIS_INCLUDES)
 AC_SUBST(REDIS_LIBS)
 
 
-dnl Vendored OpenSSL is not supported; only the system OpenSSL backend is opt-in.
-AC_ARG_WITH(openssl,[  --with-openssl         not supported; use --with-system-openssl],[
-    AC_MSG_ERROR([--with-openssl is not supported: vendored OpenSSL is not provided, use --with-system-openssl])
+dnl System OpenSSL >= 3.0 is mandatory as the sole crypto backend.
+dnl Old explicit flags are parsed only to emit a clear error, not listed in --help.
+AC_ARG_WITH([openssl], [], [
+    AC_MSG_ERROR([--with-openssl is no longer supported: OpenSSL >= 3.0 is always required; remove the flag])
+])
+AC_ARG_WITH([system-openssl], [], [
+    AC_MSG_ERROR([--with-system-openssl is no longer supported: OpenSSL >= 3.0 is always required; remove the flag])
 ])
 
-dnl Optional system OpenSSL crypto backend (mutually exclusive with cifra)
 OPENSSL_INCLUDES=""
 OPENSSL_LIBS=""
-OPENSSL_CRYPTO=no
-
-AC_ARG_WITH(system-openssl,[  --with-system-openssl  use system OpenSSL >= 3.0 as crypto backend],[
-    if test "$withval" = "no"; then
-        :
-    else
-        if test "$withval" != "yes"; then
-            AC_MSG_ERROR([--with-system-openssl does not take a value])
-        fi
-        if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists openssl; then
-            OPENSSL_INCLUDES=`pkg-config --cflags openssl`
-            OPENSSL_LIBS="`pkg-config --libs-only-L openssl` -lcrypto"
-        else
-            OPENSSL_INCLUDES=""
-            OPENSSL_LIBS="-lcrypto"
-        fi
-        AC_MSG_CHECKING([for OpenSSL >= 3.0])
-        SAVE_LIBS=$LIBS
-        SAVE_CPPFLAGS=$CPPFLAGS
-        LIBS="$OPENSSL_LIBS $LIBS"
-        CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
-        PA_TRY_LINK([
+if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists openssl; then
+    OPENSSL_INCLUDES=`pkg-config --cflags openssl`
+    OPENSSL_LIBS="`pkg-config --libs-only-L openssl` -lcrypto"
+else
+    OPENSSL_INCLUDES=""
+    OPENSSL_LIBS="-lcrypto"
+fi
+AC_MSG_CHECKING([for OpenSSL >= 3.0])
+SAVE_LIBS=$LIBS
+SAVE_CPPFLAGS=$CPPFLAGS
+LIBS="$OPENSSL_LIBS $LIBS"
+CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
+PA_TRY_LINK([
 #include <openssl/core_names.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
@@ -510,20 +504,16 @@ EVP_MD *d = EVP_MD_fetch(0, "SHA256", 0);
 (void)d;
         ], [
             AC_MSG_RESULT(yes)
-            OPENSSL_CRYPTO=yes
-            AC_DEFINE(WITH_OPENSSL,,use system OpenSSL crypto backend)
+            AC_DEFINE(WITH_OPENSSL,,use system OpenSSL)
         ], [
             AC_MSG_RESULT(no)
-            AC_MSG_ERROR([--with-system-openssl requires OpenSSL >= 3.0 headers and libcrypto (install libssl-dev or remove the flag)])
+            AC_MSG_ERROR([OpenSSL >= 3.0 headers and libcrypto are required (install libssl-dev)])
         ])
-        LIBS=$SAVE_LIBS
-        CPPFLAGS=$SAVE_CPPFLAGS
-    fi
-])
+LIBS=$SAVE_LIBS
+CPPFLAGS=$SAVE_CPPFLAGS
 
 AC_SUBST(OPENSSL_INCLUDES)
 AC_SUBST(OPENSSL_LIBS)
-AM_CONDITIONAL([WITH_OPENSSL], [test "x$OPENSSL_CRYPTO" = "xyes"])
 
 dnl Sendmail argument
 AC_ARG_WITH(sendmail,[  \"--with-sendmail=COMMAND\" forces this command to send mail.
@@ -693,7 +683,6 @@ AC_CONFIG_FILES([
 	src/lib/md5/Makefile
 	src/lib/sdbm/Makefile
 	src/lib/sdbm/pa-include/Makefile
-	src/lib/cifra/Makefile
 	src/lib/pa_apus_crypto/Makefile
 	src/lib/argon2/Makefile
 	src/lib/json/Makefile

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Static analysis for Apus C++ only.
 #
-# Upstream parser3 sources and the vendored cifra/argon2 libraries are deliberately
+# Upstream parser3 sources and the vendored argon2 library are deliberately
 # out of scope. The lists below cover what this script can lint without a
 # compile DB; the Parser class adapter additionally runs in the Docker build
 # with LINT_APUS=1. Add an upstream file here only with an explicit decision
@@ -22,14 +22,14 @@ fi
 if printf '#include <openssl/core_names.h>\n#include <openssl/err.h>\n#include <openssl/evp.h>\n#include <openssl/kdf.h>\n#include <openssl/params.h>\n#include <openssl/opensslv.h>\n#if OPENSSL_VERSION_NUMBER < 0x30000000L\n#error OpenSSL 3.0 required\n#endif\n' | ${CC:-cc} -E -x c - $OPENSSL_INCLUDES >/dev/null 2>&1; then
 	OPENSSL_LINT=1
 fi
-CORE_INCLUDES="-Iparser3/src/lib/cifra -Iparser3/src/lib/pa_apus_crypto -Iparser3/src/lib/argon2 -Iparser3/src/classes"
+CORE_INCLUDES="-Iparser3/src/lib/pa_apus_crypto -Iparser3/src/lib/argon2 -Iparser3/src/classes"
 # md5 is C-only: needed to resolve pa_sha2.h in test_sha2.c and must not leak
 # into TIDY_INCLUDES.
 CPPCHECK_C_INCLUDES="$CORE_INCLUDES -Iparser3/src/lib/md5"
 # clang-tidy parses upstream headers (pa_os.h, pa_string.h) for the timer test,
-# so it needs src/include plus the OpenSSL headers for the backend; cppcheck
-# must not get it: without the include path its missingInclude noise stays
-# suppressed and upstream/OpenSSL headers are not analysed.
+# so it needs src/include plus the OpenSSL headers; cppcheck must not
+# get them: without the include path its missingInclude noise stays suppressed
+# and upstream/OpenSSL headers are not analysed.
 TIDY_INCLUDES="$CORE_INCLUDES $OPENSSL_INCLUDES -Iparser3/src/include"
 # types/ is absent on purpose, same reason as src/include: with -Iparser3/src/types
 # cppcheck parses upstream type headers (pa_junction.h, pa_vhash.h,
@@ -42,9 +42,7 @@ TIDY_INCLUDES="$CORE_INCLUDES $OPENSSL_INCLUDES -Iparser3/src/include"
 CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
 parser3/src/classes/apus_legacy.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
-parser3/src/lib/pa_apus_crypto/pa_apus_crypto_cifra.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
-unit/test_cifra_primitives.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_legacy.C
@@ -61,9 +59,7 @@ CPPCHECK_C_FILES="unit/test_sha2.c"
 # generated Parser3 headers, so it is linted inside the Docker build with
 # LINT_APUS=1 (see docker/run-in-container.sh) rather than here.
 TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
-parser3/src/lib/pa_apus_crypto/pa_apus_crypto_cifra.C
 parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
-unit/test_cifra_primitives.C
 unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_legacy.C
@@ -74,9 +70,9 @@ unit/test_wipe.C
 unit/test_version.C
 unit/bench_apus_crypto.C
 unit/test_timer.C"
-OPENSSL_TIDY_FILE=parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
 if [ "$OPENSSL_LINT" != 1 ]; then
-	echo "lint: OpenSSL >= 3.0 headers not found; clang-tidy skipped for $OPENSSL_TIDY_FILE" >&2
+	echo "lint: OpenSSL >= 3.0 headers not found" >&2
+	exit 1
 fi
 
 echo "--- cppcheck ---"
@@ -105,9 +101,6 @@ fi
 
 echo "--- clang-tidy ---"
 for file in $TIDY_FILES; do
-	if [ "$OPENSSL_LINT" != 1 ] && [ "$file" = "$OPENSSL_TIDY_FILE" ]; then
-		continue
-	fi
 	echo "  $file"
 	$CLANG_TIDY --quiet "$file" -- -std=c++03 $TIDY_INCLUDES
 done

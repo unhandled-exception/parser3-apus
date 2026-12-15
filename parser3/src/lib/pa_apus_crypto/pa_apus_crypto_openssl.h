@@ -1,22 +1,21 @@
 /** @file
-	Parser: private crypto backend seam for pa_apus_crypto.
+	Parser: OpenSSL primitives for pa_apus_crypto.
 
 	Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)
 	Authors: Oleg Volchkov <oleg@volchkov.net>
 */
 
-#ifndef PA_APUS_CRYPTO_BACKEND_H
-#define PA_APUS_CRYPTO_BACKEND_H
+#ifndef PA_APUS_CRYPTO_OPENSSL_H
+#define PA_APUS_CRYPTO_OPENSSL_H
 
 #include <stddef.h>
 #include <string>
 
 namespace pa_apus_crypto {
-namespace backend {
+namespace openssl {
 
-/** Backend contract: internal failures are reported by throwing
-	pa_apus_crypto::Error (declared in pa_apus_crypto.h) with a static message;
-	the cifra implementation currently has no failing internal paths. */
+/** Internal OpenSSL failures are reported by throwing pa_apus_crypto::Error
+	(declared in pa_apus_crypto.h) with a static message. */
 
 /** HKDF-SHA256 (RFC 5869). Inputs are validated by the public layer; salt
 	may be null/empty (treated as HashLen zero bytes), secret/info may be null
@@ -55,7 +54,7 @@ void cbc_decrypt(const unsigned char *key, size_t key_len,
 	const unsigned char *iv, const unsigned char *ciphertext,
 	unsigned char *plaintext, size_t size);
 
-} // namespace backend
+} // namespace openssl
 } // namespace pa_apus_crypto
 
 #endif
