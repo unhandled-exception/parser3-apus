@@ -34,6 +34,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build and test linux/amd64 with system OpenSSL
         run: PLATFORM=linux/amd64 LINT_APUS=1 ./docker/build.sh
+      - name: Crypto benchmark (informational)
+        continue-on-error: true
+        run: PLATFORM=linux/amd64 ./docker/run-bench.sh --repeats 2 --warmup 1
 
   # Fast feedback for the standalone unit tier: no Parser build, no Docker.
   unit-linux:

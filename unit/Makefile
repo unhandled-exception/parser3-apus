@@ -88,6 +88,8 @@ TESTS := $(CXX_TESTS) $(C_TESTS)
 BIN_DIR := $(BUILD)/bin
 BIN_TESTS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(TESTS)))
 CORE_BINARIES := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(CORE_TESTS)))
+BENCH_BIN := $(BIN_DIR)/bench_apus_crypto$(EXEEXT)
+BENCH_ARGS ?=
 
 ifeq ($(OPENSSL),1)
 OPENSSL_CHECK := check-no-cifra
@@ -95,7 +97,7 @@ else
 OPENSSL_CHECK :=
 endif
 
-.PHONY: all test check-sanitize check-no-cifra coverage coverage-build clean
+.PHONY: all test bench bench-build check-sanitize check-no-cifra coverage coverage-build clean
 
 COVERAGE_DIR ?= build-coverage
 COVERAGE_FLAGS ?= --coverage
@@ -132,6 +134,11 @@ coverage-build:
 coverage:
 	../tools/apus/coverage.sh unit
 
+bench-build: $(BENCH_BIN)
+
+bench: bench-build
+	$(BENCH_BIN) $(BENCH_ARGS)
+
 $(BUILD):
 	mkdir -p $(BUILD)
 
@@ -139,6 +146,9 @@ $(BIN_DIR):
 	mkdir -p $@
 
 $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(CORE_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(CORE_LIBS)
+
+$(BENCH_BIN): $(CIFRA_OBJ) $(CORE_OBJ) $(BUILD)/bench_apus_crypto.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(CORE_LIBS)
 
 check-no-cifra: $(CORE_BINARIES)
@@ -217,6 +227,9 @@ $(BUILD)/pa_apus_crypto_cifra.o: $(CRYPTO_DIR)/pa_apus_crypto_cifra.C $(CRYPTO_D
 $(BUILD)/pa_apus_crypto_openssl.o: $(CRYPTO_DIR)/pa_apus_crypto_openssl.C $(CRYPTO_DIR)/pa_apus_crypto_backend.h $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto_openssl.C
 
+$(BUILD)/bench_apus_crypto.o: bench_apus_crypto.C $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
+	$(CXX) $(CXXFLAGS) -c -o $@ bench_apus_crypto.C
+
 $(BUILD)/%.o: %.C | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
@@ -228,4 +241,4 @@ $(BUILD)/test_vectors.o: test_vectors.C vectors.h | $(BUILD)
 
 # $(TESTS) clears bare test binaries left by builds before #73.
 clean:
-	rm -rf $(BUILD) build build-openssl build-sanitize $(COVERAGE_DIR) $(TESTS)
+	rm -rf $(BUILD) build build-openssl build-sanitize build-bench-cifra build-bench-openssl $(COVERAGE_DIR) $(TESTS)
