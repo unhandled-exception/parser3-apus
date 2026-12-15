@@ -361,7 +361,7 @@ P3C и JWT не дублируют друг друга:
 - Taint: `aes-encrypt` и `aes-decrypt` помечают результат как `L_TAINTED`/`set_binary(true, ...)`, как `^string:base64`.
 - Q31: публичной функции `validate` нет. Строгий `parse_envelope()` внутри `aes-decrypt`; невалидный конверт → исключение. Тесты на битые конверты обязательны.
 - Q37: для будущего класса `apus/jwt` — вариант (d): `verify` отвечает только за криптографию, `validate` — за claims.
-- Q38: Windows/MSVC важен. Локально — Docker `linux/arm64`; Windows/MSVC и Linux x86_64 — GitHub Actions. `cifra` патчим под MSVC.
+- Q38: Windows/MSVC важен. Локально — Docker `linux/arm64`; Windows/MSVC и Linux x86_64 — GitHub Actions. Криптография — системный OpenSSL (T69).
 - Q39: основная площадка — GitHub, приватный репозиторий `parser3-apus` (`unhandled-exception/parser3-apus`); GitLab не используется.
 - Q40: Windows-сборка — MSVC/msbuild как основная, MSYS2/MinGW как fallback и дымовой тест.
 

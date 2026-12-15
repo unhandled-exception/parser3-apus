@@ -9,7 +9,7 @@
 ### Изменено
 
 - OpenSSL ≥ 3.0 стал обязательной системной зависимостью сборки и рантайма
-  (ADR 0015, `#145`): `configure`/`apus build` всегда проверяют headers и
+  (ADR 0015, #145): `configure`/`apus build` всегда проверяют headers и
   `libcrypto`, флаги `--with-system-openssl`/`--with-openssl` удалены и
   отвергаются с подсказкой, production profile crypto-флага не требует. Токен
   `openssl` в версии теперь присутствует всегда. Linux CI сведён к одному job
@@ -28,7 +28,6 @@
 - Vendored `cifra`, обёртка `pa_apus_crypto_cifra.C`, тест
   `test_cifra_primitives.C`, шов `pa_apus_crypto_backend.h`/`namespace backend`
   и все ссылки на них в autotools, Makefile, CI, baseline и документации.
-
 
 ## [0.3.0] - 2026-12-15
 

@@ -2,9 +2,6 @@ name: baseline
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - master
 
 jobs:
   linux-amd64-baseline:
@@ -13,11 +10,12 @@ jobs:
     env:
       # The production profile is explicit: apus build has no built-in default.
       APUS_BUILD_OPTIONS: --strip --with-amqp --with-redis
+      REF: apus-dev
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Build clean master and record baseline
+      - name: Build apus-dev and record baseline
         run: PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt ./docker/baseline.sh
       - uses: actions/upload-artifact@v7
         with:

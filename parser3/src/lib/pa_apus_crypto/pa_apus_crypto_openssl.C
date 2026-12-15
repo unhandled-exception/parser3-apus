@@ -33,7 +33,7 @@ void clear_errors() {
 
 void openssl_fail(const char *message) {
 	clear_errors();
-	throw Error(Error::CRYPTO_FAILED, message);
+	throw Error(Error::BACKEND_FAILED, message);
 }
 
 template <typename T, void (*Release)(T *)>

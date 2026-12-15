@@ -15,17 +15,11 @@ assert_eq "$LAST_OUTPUT" "build: " "empty profile"
 assert_exit 0 env APUS_BUILD_OPTIONS=--strip "$ROOT/apus" build --print-config
 assert_eq "$LAST_OUTPUT" "build: --strip" "explicit profile"
 
-assert_exit 1 "$ROOT/apus" build --with-system-openssl --print-config
-assert_contains "$LAST_OUTPUT" "OpenSSL >= 3.0 is always required" "system openssl flag rejected"
-
-assert_exit 1 "$ROOT/apus" build --with-system-openssl=/tmp --print-config
-assert_contains "$LAST_OUTPUT" "OpenSSL >= 3.0 is always required" "system openssl value rejected"
-
-assert_exit 1 "$ROOT/apus" build --with-openssl --print-config
-assert_contains "$LAST_OUTPUT" "OpenSSL >= 3.0 is always required" "openssl flag rejected"
-
-assert_exit 1 "$ROOT/apus" build --with-openssl=/tmp --print-config
-assert_contains "$LAST_OUTPUT" "OpenSSL >= 3.0 is always required" "openssl dir rejected"
+for flag in --with-system-openssl --with-system-openssl=/tmp \
+	--with-openssl --with-openssl=/tmp; do
+	assert_exit 1 "$ROOT/apus" build "$flag" --print-config
+	assert_contains "$LAST_OUTPUT" "OpenSSL >= 3.0 is always required" "$flag rejected"
+done
 
 assert_exit 0 "$ROOT/apus" build --no-such-flag --print-config
 assert_eq "$LAST_OUTPUT" "build: " "unknown flags are passed through"

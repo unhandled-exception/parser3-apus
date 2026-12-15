@@ -105,7 +105,7 @@ public:
 		BAD_INPUT,
 		BAD_KEY_LEN,
 		BAD_PADDING,
-		CRYPTO_FAILED
+		BACKEND_FAILED
 	};
 
 	Error(Code acode = OK, const char *amessage = 0)
