@@ -9,6 +9,7 @@
 216 vcs: golden expects a CVS directory
 305 network: no DNS/IPv6 in container
 373 pcre2: replacement behavior differs
+379 network: live www.parser.ru test server response differs from golden
 389 network: no DNS/IPv6 in container
 419 http: Last-Modified is checkout time
 461 fs: directory stat row differs
