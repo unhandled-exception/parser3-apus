@@ -47,7 +47,7 @@
 - IV/nonce всегда генерируется OpenSSL `RAND_bytes()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
 - `aes-genkey[]` → 256 бит; `(128|192|256)` → 22/32/43 символа base64url `[A-Za-z0-9_-]`. Генерируются `bits/8` случайных байт и кодируются без padding; результат — clean-строка.
 - Base64: по умолчанию `base64url` без padding (алфавит `-_`), `$.format[base64]` — стандартный алфавит `+/` с padding; на чтении принимаются оба алфавита, padding и whitespace.
-- Ошибки — исключения Parser3. Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error` (enum + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
+- Ошибки — исключения Parser3. Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error` (`Error::Code`/`enum class` + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
 - Публичной функции `validate` нет: строгий `parse_envelope()` вызывается внутри `aes-decrypt`; невалидный конверт → исключение.
 - Размер: v1 in-memory; своего лимита нет, полагаемся на `$LIMITS`/веб-сервер; ограничение документируется.
 
@@ -99,7 +99,7 @@
 ## Стандарт и стиль кода
 
 - Целевой стандарт — **C++17** для всего дерева Parser3 и Apus. Явные флаги `c++17` — в `unit/Makefile`, `tools/lint-apus.sh`, `unit/build-msvc.cmd` (`/std:c++17`) и harness-сборке (`apus`/Docker); апстримные `configure`/`Makefile` не правим.
-- Использовать идиоматичный C++17: `nullptr`, `noexcept`, `constexpr`, range-for, `std::array`/`std::string_view`/`std::optional` там, где безопасно; `using` вместо `typedef`; `#define` только для include guards/условной компиляции. Анонимный `enum` как мешок констант не используем: `inline constexpr` для размеров/лимитов и `enum class` (`AlgoId`, `Dtype`, `Error::Code`) для закрытых наборов. Архитектуру/GC Parser3 и поведение не меняем. Макрос `override` из `pa_memory.h` не трогаем: в fork-owned `.C` после include апстрим-заголовков локальный `#undef override` и реальное ключевое слово там, где безопасно.
+- Использовать идиоматичный C++17: `nullptr`, `noexcept`, `constexpr`, range-for, `std::array`/`std::string_view`/`std::optional` там, где безопасно; `using` вместо `typedef`; `#define` в Apus-коде только для include guards/условной компиляции и обязательного `IDENT_...`, апстримные макросы (`ALTER_EXCEPTION_COMMENT`, `override`) не трогаем. Анонимный `enum` как мешок констант не используем: `inline constexpr` для размеров/лимитов и `enum class` (`AlgoId`, `Dtype`, `Error::Code`) для закрытых наборов. Архитектуру/GC Parser3 и поведение не меняем. Макрос `override` из `pa_memory.h` не трогаем: в fork-owned `.C` после include апстрим-заголовков локальный `#undef override` и реальное ключевое слово там, где безопасно.
 - Отступы — табы; стиль и длина строк — как в соседних `src/classes/*.C`.
 - Имена: `MApusCrypto` для Methoded-класса, `V...` для value-классов, поля с префиксом `f`, статические обработчики `_name`.
 - Шапка файла: `/** @file ... Copyright ... Authors ... */`, `#define IDENT_...`, `volatile const char * IDENT_...`.
@@ -281,7 +281,7 @@
 | T45 | `feature/<iid>-adr-algo-registry` | ADR 0010: magic = формат, version = раскладка, стабильный реестр `algo`; глоссарий cipher/mode/algorithm id |
 | T46 | `feature/<iid>-plan-sync` | синхронизация плана с состоянием тикетов: T7 on hold, нумерация T38/T44/T45 |
 | T47 | `feature/<iid>-lint-tests` | lint-списки: новые unit-тесты и все адаптеры `apus_*.C` |
-| T48 | `feature/<iid>-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` (#84) |
+| T48 | `feature/84-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` (#84) |
 | T49 | `feature/<iid>-adr-mgm` | ADR 0010 → Кузнечик-MGM, правило нумерации golden |
 | T50 | `feature/<iid>-release-0.1.0` | релиз `0.1.0`: `VERSION`, CHANGELOG, README («Релизы», статус), ADR 0012, `docs/agents/release.md`, тег `v0.1.0` без артефактов |
 | T51 | `feature/<iid>-crypto-error-privacy` | ошибки `apus/crypto` без данных: `parse_int` для `$.bits`/длин, `unknown charset` без source, golden `apus-008`, unit no-data, ADR 0008 |
