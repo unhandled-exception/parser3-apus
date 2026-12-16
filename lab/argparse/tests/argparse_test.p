@@ -542,6 +542,18 @@ prog: error: argument --num: invalid int value: '1__0'
   ^self.assertEq[$lResult.0.file;file]
   ^self.assertEq[^self.joinArray[$lResult.1;,];-x]
 
+
+@testExplicitDestAndMetavar[]
+  ^self.parser.addArgument[--dry-run;$.dest[custom] $.metavar[DRY] $.help[run without writing]]
+  $lNamespace[^self.parser.parseArgs[^array::create[--dry-run;yes]]]
+  ^self.assertEq[$lNamespace.custom;yes]
+  ^self.assertFalse(^lNamespace.contains[dry_run])
+  ^self.assertEq[^self.parser.formatHelp[];usage: prog [--dry-run DRY]
+
+options:
+  --dry-run DRY  run without writing
+]
+
 @CLASS
 apusArgparseTestHelper
 
