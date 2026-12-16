@@ -16,7 +16,7 @@ bin/parser3 lab/argparse/demo.p -v --count 3 file.txt
 bin/parser3 lab/argparse/demo.p --bogus file.txt
 ```
 
-Демо ловит `apusArgparse.exit`, печатает `$exception.comment` и выставляет
+Демо ловит `apus.argparse.exit`, печатает `$exception.comment` и выставляет
 `$response:status[$exception.source]` (в CLI Parser3 статус `< 100` становится
 кодом выхода). Отдельного stderr в Parser3 нет: и help, и ошибки идут в stdout.
 
@@ -119,8 +119,8 @@ $parser[^apusArgparse::create[$.prog[tool] $.description[My tool] $.epilog[See d
 | `append` | массив: каждое использование добавляет значение | void |
 | `appendConst` | массив: добавляет `const` | void |
 | `count` | число использований опции (`-vvv` → `3`) | void |
-| `help` | не попадает в Namespace; бросает `apusArgparse.exit` (статус 0) с help | — |
-| `version` | не попадает в Namespace; бросает `apusArgparse.exit` (статус 0) с версией | — |
+| `help` | не попадает в Namespace; бросает `apus.argparse.exit` (статус 0) с help | — |
+| `version` | не попадает в Namespace; бросает `apus.argparse.exit` (статус 0) с версией | — |
 
 #### nargs
 
@@ -151,7 +151,7 @@ locals
 @parse[aValue]
   $lPort(^aValue.int(0))
   ^if($lPort < 1 || $lPort > 65535){
-    ^throw[apusArgparse.argumentTypeError;port must be 1..65535]
+    ^throw[apus.argparse.argumentTypeError;port must be 1..65535]
   }
   $result($lPort)
 ```
@@ -162,7 +162,7 @@ $lParsePort[$lPortParser.parse]
 ^parser.addArgument[--port;$.type[$lParsePort] $.default[8080] $.help[listen port]]
 ```
 
-Исключение `apusArgparse.argumentTypeError` (сообщение в `.source` или
+Исключение `apus.argparse.argumentTypeError` (сообщение в `.source` или
 `.comment`) превращается в ошибку разбора; остальные исключения пробрасываются
 как есть.
 
@@ -190,7 +190,7 @@ $lExtras[$lKnown.1]                            # массив лишних ар�
   - поле с именем родного метода хеша (`count`, `keys`, `foreach`, ...)
     читается динамически: `$ns.[count]` (или задайте `$.dest`);
   - `parseKnownArgs` возвращает `[namespace; extras]`.
-- `parseArgs` при лишних аргументах бросает `apusArgparse.exit` со статусом 2
+- `parseArgs` при лишних аргументах бросает `apus.argparse.exit` со статусом 2
   (`unrecognized arguments: ...`).
 
 Поддерживаемый синтаксис: `--opt=value`, `--opt value`, короткие кластеры
@@ -209,10 +209,10 @@ $lExtras[$lKnown.1]                            # массив лишних ар�
 
 `parseArgs`/`parseKnownArgs` ничего не печатают и не завершают процесс.
 `--help`, `--version`, `error[]` и `exit[]` бросают единое исключение
-`apusArgparse.exit`:
+`apus.argparse.exit`:
 
 ```
-^throw[apusArgparse.exit;<status>;<text>]
+^throw[apus.argparse.exit;<status>;<text>]
 ```
 
 - `.source` — статус (`0` для help/version, `2` для ошибки разбора);
@@ -230,7 +230,7 @@ $lExtras[$lKnown.1]                            # массив лишних ар�
 ^try{
   $lNamespace[^parser.parseArgs[]]
 }{
-  ^if($exception.type eq "apusArgparse.exit"){
+  ^if($exception.type eq "apus.argparse.exit"){
     $exception.handled(true)
     $lComment[^exception.comment.trim[end]]
     $console:line[$lComment]
@@ -296,7 +296,7 @@ $.action[storeTrue] $.addHelp[...] ...]`.
   Python-кортеж.
 - `parseArgs`/`parseKnownArgs` не печатают и не завершают процесс;
   `printHelp`/`printUsage` возвращают строку. `stderr` в P3 нет.
-- Ошибки/help/version — через `apusArgparse.exit` (см. выше), а не через
+- Ошибки/help/version — через `apus.argparse.exit` (см. выше), а не через
   `SystemExit`; `error[]`/`exit[]` — публичные методы с той же семантикой
   исключения.
 - Тексты ошибок Python-совместимые, без префикса `apus/<class>: ` —

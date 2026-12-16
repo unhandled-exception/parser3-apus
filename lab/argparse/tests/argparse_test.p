@@ -25,7 +25,7 @@ locals
   $result[$lResult]
 
 @parseExit[aArgs]
-## Запускает parseArgs и ловит apusArgparse.exit: возвращает type/source/comment или parsed.
+## Запускает parseArgs и ловит apus.argparse.exit: возвращает type/source/comment или parsed.
   $lResult[^hash::create[]]
   $lResult.type[$void]
   $lResult.source[$void]
@@ -242,7 +242,7 @@ locals
 
   $lResult[^self.parseExit[^A[a;b]]]
 
-  ^self.assertEq[$lResult.type;apusArgparse.exit]
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
   ^self.assertEq[$lResult.source;2]
   ^self.assertEq[$lResult.comment;usage: prog -n NUM src dst
 prog: error: the following arguments are required: -n/--num
@@ -254,7 +254,7 @@ prog: error: the following arguments are required: -n/--num
 
   $lResult[^self.parseExit[^A[--color;yelow]]]
 
-  ^self.assertEq[$lResult.type;apusArgparse.exit]
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
   ^self.assertEq[$lResult.source;2]
   ^self.assertEq[$lResult.comment;usage: prog [--color {red,green,blue}]
 prog: error: argument --color: invalid choice: 'yelow' (choose from 'red', 'green', 'blue')
@@ -342,13 +342,13 @@ My epilog.
 ]
 
 @testHelpAndVersionActions[]
-## --help и --version бросают apusArgparse.exit со статусом 0 и золотым текстом.
+## --help и --version бросают apus.argparse.exit со статусом 0 и золотым текстом.
   $self.parser[^apusArgparse::create[$.prog[prog]]]
   ^self.parser.addArgument[--version;$.action[version] $.version[%(prog)s 1.0]]
 
   $lHelpResult[^self.parseExit[^A[--help]]]
 
-  ^self.assertEq[$lHelpResult.type;apusArgparse.exit]
+  ^self.assertEq[$lHelpResult.type;apus.argparse.exit]
   ^self.assertEq[$lHelpResult.source;0]
   ^self.assertEq[$lHelpResult.comment;usage: prog [-h] [--version]
 
@@ -359,7 +359,7 @@ options:
 
   $lVersionResult[^self.parseExit[^A[--version]]]
 
-  ^self.assertEq[$lVersionResult.type;apusArgparse.exit]
+  ^self.assertEq[$lVersionResult.type;apus.argparse.exit]
   ^self.assertEq[$lVersionResult.source;0]
   ^self.assertEq[$lVersionResult.comment;prog 1.0
 ]
@@ -375,7 +375,7 @@ options:
 
   $lResult[^self.parseExit[^A[--fo]]]
 
-  ^self.assertEq[$lResult.type;apusArgparse.exit]
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
   ^self.assertEq[$lResult.source;2]
   ^self.assertEq[$lResult.comment;usage: prog [--foo FOO] [--force]
 prog: error: ambiguous option: --fo could match --foo, --force
@@ -388,7 +388,7 @@ prog: error: ambiguous option: --fo could match --foo, --force
 
   $lResult[^self.parseExit[^A[--verb]]]
 
-  ^self.assertEq[$lResult.type;apusArgparse.exit]
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
   ^self.assertEq[$lResult.comment;usage: prog [--verbose]
 prog: error: unrecognized arguments: --verb
 ]
@@ -468,7 +468,7 @@ prog: error: unrecognized arguments: -x
 ]
 
 @testPrintErrorExitMethods[]
-## printHelp/printUsage возвращают те же строки; error[] и exit[] бросают apusArgparse.exit.
+## printHelp/printUsage возвращают те же строки; error[] и exit[] бросают apus.argparse.exit.
   ^self.parser.addArgument[-v;$.action[storeTrue]]
 
   ^self.assertEq[^self.parser.printUsage[];usage: prog [-v]
@@ -490,7 +490,7 @@ options:
     $lError.comment[$exception.comment]
   }
 
-  ^self.assertEq[$lError.type;apusArgparse.exit]
+  ^self.assertEq[$lError.type;apus.argparse.exit]
   ^self.assertEq[$lError.source;2]
   ^self.assertEq[$lError.comment;usage: prog [-v]
 prog: error: boom
@@ -507,7 +507,7 @@ prog: error: boom
     $lExit.comment[$exception.comment]
   }
 
-  ^self.assertEq[$lExit.type;apusArgparse.exit]
+  ^self.assertEq[$lExit.type;apus.argparse.exit]
   ^self.assertEq[$lExit.source;3]
   ^self.assertEq[$lExit.comment;bye]
 
@@ -548,7 +548,7 @@ prog: error: boom
     $lResult.comment[$exception.comment]
   }
 
-  ^self.assertEq[$lResult.type;apusArgparse.exit]
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
   ^self.assertEq[$lResult.comment;usage: prog [--bad BAD]
 prog: error: argument --bad: custom bad
 ]
@@ -657,7 +657,7 @@ options:
 
   $lResult[^self.parseExit[^A[--items;a;--;b]]]
 
-  ^self.assertEq[$lResult.type;apusArgparse.exit]
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
   ^self.assertEq[$lResult.source;2]
   ^self.assertEq[$lResult.comment;usage: prog [--items ITEMS [ITEMS ...]]
 prog: error: unrecognized arguments: -- b
@@ -690,7 +690,7 @@ epi prog
 
   $lResult[^self.parseExit[^A[--num;1__0]]]
 
-  ^self.assertEq[$lResult.type;apusArgparse.exit]
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
   ^self.assertEq[$lResult.comment;usage: prog [--num NUM] [--ratio RATIO]
 prog: error: argument --num: invalid int value: '1__0'
 ]
@@ -757,7 +757,7 @@ locals
   $result($lValue + 1)
 
 @reject[aValue]
-  ^throw[apusArgparse.argumentTypeError;custom bad]
+  ^throw[apus.argparse.argumentTypeError;custom bad]
 
 @explode[aValue]
   ^throw[boom;bad value]

@@ -21,7 +21,7 @@
 # 2. Позиционные аргументы матчатся с backtracking (как конкатенация regex
 #    nargs-шаблонов в Python), опции разбираются с учётом '=', коротких
 #    кластеров и сокращений (allowAbbrev).
-# 3. Действия применяются к Namespace-хешу; ошибки бросают apusArgparse.exit.
+# 3. Действия применяются к Namespace-хешу; ошибки бросают apus.argparse.exit.
 
 @CLASS
 apusArgparse
@@ -609,12 +609,12 @@ locals
   $result[^self.formatHelp[]]
 
 @error[aMessage]
-## Бросает apusArgparse.exit со статусом 2, usage и сообщением об ошибке.
+## Бросает apus.argparse.exit со статусом 2, usage и сообщением об ошибке.
   $lText[^self.formatUsage[]$self.prog: error: ${aMessage}^#0A]
-  ^throw[apusArgparse.exit;2;$lText]
+  ^throw[apus.argparse.exit;2;$lText]
 
 @exit[aStatus;aMessage]
-## Бросает apusArgparse.exit: source=статус (0 по умолчанию), comment=текст.
+## Бросает apus.argparse.exit: source=статус (0 по умолчанию), comment=текст.
   $lStatus(0)
 
   ^if(def $aStatus){
@@ -627,7 +627,7 @@ locals
     $lMessage[$aMessage]
   }
 
-  ^throw[apusArgparse.exit;$lStatus;$lMessage]
+  ^throw[apus.argparse.exit;$lStatus;$lMessage]
 
 @_stripPrefix[aValue]
 ## Срезает все ведущие '-' (аналог lstrip(prefix_chars) в Python).
@@ -1545,7 +1545,7 @@ locals
     ^try{
       $lValue[^lType[$aRaw]]
     }{
-      ^if($exception.type eq "apusArgparse.argumentTypeError"){
+      ^if($exception.type eq "apus.argparse.argumentTypeError"){
         $exception.handled(true)
         $lMessage[$exception.source]
 

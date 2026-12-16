@@ -9,7 +9,7 @@ argparse.p
   ^try{
     $lNamespace[^lParser.parseArgs[]]
   }{
-    ^if($exception.type eq "apusArgparse.exit"){
+    ^if($exception.type eq "apus.argparse.exit"){
       $exception.handled(true)
       $lComment[^exception.comment.trim[end]]
       $console:line[$lComment]
