@@ -400,6 +400,64 @@ static void expect_error(const std::string &token, const unsigned char *secret,
 	check(threw, message);
 }
 
+static void test_parse_header() {
+	std::string gcm = from_hex(
+		"503343010101010001000c000102030405060708090a0b10"
+		"27363436248723e8b111f6f021d66bed222f4a1e5c62f758f7");
+	Header gcm_header = parse_header(gcm);
+	check(gcm_header.version == 1, "header GCM version");
+	check(gcm_header.algo_id == 1, "header GCM algo id");
+	check(gcm_header.kdf_id == 1, "header GCM kdf id");
+	check(gcm_header.bits == 256, "header GCM bits");
+	check(gcm_header.dtype == Dtype::String, "header GCM dtype");
+	check(gcm_header.charset.empty(), "header GCM charset");
+	check(gcm_header.iv_len == 12 && gcm_header.iv.size() == 12,
+		"header GCM iv");
+	check(gcm_header.tag_len == 16 && gcm_header.tag.size() == 16,
+		"header GCM tag");
+	check(gcm_header.header_len == 24, "header GCM length");
+	check(gcm_header.body_len == 9, "header GCM body length");
+
+	std::string cbc = from_hex(
+		"5033430102010100010010000102030405060708090a0b0c0d0e0f"
+		"202d02d2bdda0e21037a20d980da5b5a11e8ecda48676a57ceee"
+		"a5c8ac6c65368ed15d3d2ff095176576cd3d4db88943ed");
+	Header cbc_header = parse_header(cbc);
+	check(cbc_header.algo_id == 2, "header CBC algo id");
+	check(cbc_header.iv_len == 16, "header CBC iv length");
+	check(cbc_header.tag_len == 32, "header CBC tag length");
+	check(cbc_header.header_len == 28, "header CBC length");
+	check(cbc_header.body_len == 16, "header CBC body length");
+
+	// Future Kuznyechik-MGM header: algo=3, 16-byte IV, 16-byte tag.
+	std::string kuz = from_hex(
+		"5033430103010100010010000102030405060708090a0b0c0d0e0f"
+		"10101112131415161718191a1b1c1d1e1f616263");
+	Header kuz_header = parse_header(kuz);
+	check(kuz_header.algo_id == 3, "header Kuznyechik algo id");
+	check(kuz_header.iv_len == 16 && kuz_header.tag_len == 16,
+		"header Kuznyechik lengths");
+	check(kuz_header.header_len == 28 && kuz_header.body_len == 3,
+		"header Kuznyechik geometry");
+
+	// Unknown algo and KDF stay inspectable.
+	std::string unknown = from_hex(
+		"50334301090701000100020a0b020c0d0102");
+	Header unknown_header = parse_header(unknown);
+	check(unknown_header.algo_id == 9 && unknown_header.kdf_id == 7,
+		"header unknown ids");
+	check(unknown_header.iv_len == 2 && unknown_header.tag_len == 2
+		&& unknown_header.body_len == 2, "header unknown lengths");
+
+	bool threw = false;
+	try {
+		parse_header("P3C");
+	} catch(const Error &error) {
+		threw = error.code == Error::Code::TRUNCATED;
+	}
+	check(threw, "parse_header rejects truncated header");
+}
+
 static void test_validation() {
 	const unsigned char iv[12] = {
 		0x30, 0x31, 0x32, 0x33, 0x34, 0x35,
@@ -890,6 +948,7 @@ int main() {
 	test_base64url();
 	test_cbc_etm();
 	test_known_envelopes();
+	test_parse_header();
 	test_validation();
 	test_error_messages();
 	test_errors_carry_no_data();

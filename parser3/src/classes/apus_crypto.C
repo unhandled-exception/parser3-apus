@@ -15,6 +15,7 @@
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
 #include "pa_vfile.h"
+#include "pa_vhash.h"
 #include "pa_vstring.h"
 #include "pa_charset.h"
 #include "pa_charsets.h"
@@ -83,6 +84,37 @@ static std::string transcode_bytes(const std::string &data,
 	String::C result = Charset::transcode(
 		String::C(data.data(), data.size()), source, dest);
 	return std::string(result.str, result.length);
+}
+
+static std::string get_token(Value& value, Request& r) {
+	if(const String* string = value.get_string()) {
+		String::Body body = string->cstr_to_string_body_untaint(
+			String::L_AS_IS, r.connection(false), &r.charsets);
+		return std::string(body.cstr(), body.length());
+	}
+	VFile *file = value.as_vfile();
+	if(!file)
+		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: token must be string or file");
+	return std::string(file->value_ptr(), file->value_size());
+}
+
+/// Decode a base64url/base64 envelope token with the shared P3C error context.
+static std::string decode_envelope_token(const std::string &raw) {
+	std::string token = apus_crypto_policy::prepare_envelope_token(raw);
+	Base64Options base64_options;
+	base64_options.strict = true;
+	char *decoded = nullptr;
+	std::size_t decoded_size = 0;
+
+	ALTER_EXCEPTION_COMMENT(
+		decoded_size = pa_base64_decode(
+			token.data(), token.size(), decoded, base64_options),
+		" in apus/crypto envelope");
+
+	if(!decoded || !decoded_size)
+		throw Exception(PARSER_RUNTIME, 0,
+			"apus/crypto: P3C envelope is empty");
+	return std::string(decoded, decoded_size);
 }
 
 static std::string secret_utf8(const String &secret, Request& r) {
@@ -340,28 +372,14 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 
 	String::Body token_body = encoded.cstr_to_string_body_untaint(
 		String::L_AS_IS, r.connection(false), &r.charsets);
-	std::string token = apus_crypto_policy::prepare_envelope_token(
-		std::string_view(token_body.cstr(), token_body.length()));
-	Base64Options base64_options;
-	base64_options.strict = true;
-	char *decoded = nullptr;
-	std::size_t decoded_size = 0;
-
-	ALTER_EXCEPTION_COMMENT(
-		decoded_size = pa_base64_decode(
-			token.data(), token.size(), decoded, base64_options),
-		" in apus/crypto envelope");
-
-	if(!decoded || !decoded_size)
-		throw Exception(PARSER_RUNTIME, 0,
-			"apus/crypto: P3C envelope is empty");
+	std::string envelope = decode_envelope_token(
+		std::string(token_body.cstr(), token_body.length()));
 
 	std::string key = secret_utf8(secret, r);
 	ScopedWipe key_guard(key);
 	pa_apus_crypto::Opened opened;
 	try {
-		pa_apus_crypto::open_into(
-			std::string(decoded, decoded_size),
+		pa_apus_crypto::open_into(envelope,
 			(const unsigned char *)key.data(), key.size(), opened);
 	} catch(const Error &error) {
 		apus_crypto_fail(error);
@@ -401,6 +419,51 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	}
 }
 
+
+static void _p3c_info(Request& r, MethodParams& params) {
+	std::string envelope = decode_envelope_token(get_token(params[0], r));
+	pa_apus_crypto::Header header;
+	try {
+		header = pa_apus_crypto::parse_header(envelope);
+	} catch(const Error &error) {
+		apus_crypto_fail(error);
+	}
+
+	VHash& result = *new VHash;
+	HashStringValue& hash = result.hash();
+	HASH_PUT_CSTR(hash, "version",
+		new VInt(static_cast<pa_wint>(header.version)));
+	HASH_PUT_CSTR(hash, "algo",
+		new VString(apus_crypto_policy::p3c_algo_name(header.algo_id),
+			String::L_TAINTED));
+	HASH_PUT_CSTR(hash, "algo_id",
+		new VInt(static_cast<pa_wint>(header.algo_id)));
+	HASH_PUT_CSTR(hash, "mode",
+		new VString(apus_crypto_policy::p3c_mode_name(header.algo_id),
+			String::L_TAINTED));
+	HASH_PUT_CSTR(hash, "kdf",
+		new VString(apus_crypto_policy::p3c_kdf_name(header.kdf_id),
+			String::L_TAINTED));
+	HASH_PUT_CSTR(hash, "kdf_id",
+		new VInt(static_cast<pa_wint>(header.kdf_id)));
+	HASH_PUT_CSTR(hash, "bits",
+		new VInt(static_cast<pa_wint>(header.bits)));
+	HASH_PUT_CSTR(hash, "dtype",
+		new VString(apus_crypto_policy::p3c_dtype_name(header.dtype),
+			String::L_TAINTED));
+	HASH_PUT_CSTR(hash, "charset",
+		new VString(header.charset.c_str(), String::L_TAINTED));
+	HASH_PUT_CSTR(hash, "ivlen",
+		new VInt(static_cast<pa_wint>(header.iv_len)));
+	HASH_PUT_CSTR(hash, "taglen",
+		new VInt(static_cast<pa_wint>(header.tag_len)));
+	HASH_PUT_CSTR(hash, "bodylen",
+		new VInt(static_cast<pa_wint>(header.body_len)));
+	HASH_PUT_CSTR(hash, "decrypt_method",
+		new VString(apus_crypto_policy::p3c_decrypt_method(
+			header.algo_id, header.kdf_id), String::L_TAINTED));
+	r.write(result);
+}
 
 [[noreturn]] static void argon2_status_fail(
 		apus_crypto_policy::Argon2_status status) {
@@ -516,4 +579,5 @@ MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("genpassword", Method::CT_STATIC, _genpassword, 0, 1);
 	add_native_method("argon2id-crypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
 	add_native_method("openssl-version", Method::CT_STATIC, _openssl_version, 0, 0);
+	add_native_method("p3c-info", Method::CT_STATIC, _p3c_info, 1, 1);
 }

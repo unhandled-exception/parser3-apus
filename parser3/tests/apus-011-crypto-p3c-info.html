@@ -1,0 +1,72 @@
+@main[]
+$gtoken[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]
+$ctoken[UDNDAQIBAQABABAAAQIDBAUGBwgJCgsMDQ4PIC0C0r3aDiEDeiDZgNpbWhHo7NpIZ2pXzu6lyKxsZTaO0V09L/CVF2V2zT1NuIlD7Q==]
+$wtoken[UDNDAQEBAQACDFdJTkRPV1MtMTI1MQwQERITFBUWFxgZGhsQBoZ1gWzz8EPFsr4e6k4b+6qhvOgp7A==]
+$ktoken[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PEBAREhMUFRYXGBkaGxwdHh9hYmM=]
+$utoken[UDNDAQkHAQABAAIKCwIMDQEC]
+$empty[]
+
+Known GCM
+$g[^apus/crypto:p3c-info[$gtoken]]
+gcm: version=[$g.version] algo=[$g.algo] algo_id=[$g.algo_id] mode=[$g.mode] kdf=[$g.kdf] kdf_id=[$g.kdf_id] bits=[$g.bits] dtype=[$g.dtype] charset=[$g.charset] ivlen=[$g.ivlen] taglen=[$g.taglen] bodylen=[$g.bodylen] decrypt_method=[$g.decrypt_method]
+
+Known CBC
+$c[^apus/crypto:p3c-info[$ctoken]]
+cbc: version=[$c.version] algo=[$c.algo] algo_id=[$c.algo_id] mode=[$c.mode] kdf=[$c.kdf] kdf_id=[$c.kdf_id] bits=[$c.bits] dtype=[$c.dtype] charset=[$c.charset] ivlen=[$c.ivlen] taglen=[$c.taglen] bodylen=[$c.bodylen] decrypt_method=[$c.decrypt_method]
+
+Known GCM text with charset
+$w[^apus/crypto:p3c-info[$wtoken]]
+charset: algo=[$w.algo] kdf=[$w.kdf] bits=[$w.bits] dtype=[$w.dtype] charset=[$w.charset] ivlen=[$w.ivlen] taglen=[$w.taglen] bodylen=[$w.bodylen] decrypt_method=[$w.decrypt_method]
+
+Future Kuznyechik-MGM
+$k[^apus/crypto:p3c-info[$ktoken]]
+kuz: version=[$k.version] algo=[$k.algo] algo_id=[$k.algo_id] mode=[$k.mode] kdf=[$k.kdf] kdf_id=[$k.kdf_id] bits=[$k.bits] dtype=[$k.dtype] charset=[$k.charset] ivlen=[$k.ivlen] taglen=[$k.taglen] bodylen=[$k.bodylen] decrypt_method=[$k.decrypt_method]
+
+Unknown algo and KDF
+$u[^apus/crypto:p3c-info[$utoken]]
+unknown: version=[$u.version] algo=[$u.algo] algo_id=[$u.algo_id] mode=[$u.mode] kdf=[$u.kdf] kdf_id=[$u.kdf_id] bits=[$u.bits] dtype=[$u.dtype] charset=[$u.charset] ivlen=[$u.ivlen] taglen=[$u.taglen] bodylen=[$u.bodylen] decrypt_method=[$u.decrypt_method]
+
+File token
+$file[^file::create[$gtoken;$.mode[text]]]
+$fi[^apus/crypto:p3c-info[$file]]
+file: version=[$fi.version] algo=[$fi.algo] algo_id=[$fi.algo_id] mode=[$fi.mode] kdf=[$fi.kdf] kdf_id=[$fi.kdf_id] bits=[$fi.bits] dtype=[$fi.dtype] charset=[$fi.charset] ivlen=[$fi.ivlen] taglen=[$fi.taglen] bodylen=[$fi.bodylen] decrypt_method=[$fi.decrypt_method]
+
+Taint
+$m[^reflection:tainting[$w.algo]]
+algo: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$w.mode]]
+mode: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$w.kdf]]
+kdf: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$w.dtype]]
+dtype: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$w.charset]]
+charset: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$w.decrypt_method]]
+decrypt_method: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.version]]
+version: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.algo_id]]
+algo_id: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.kdf_id]]
+kdf_id: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.bits]]
+bits: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.ivlen]]
+ivlen: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.taglen]]
+taglen: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.bodylen]]
+bodylen: ^if(^m.match[^^0+\z][]){clean}{tainted}
+
+Errors
+Base64: ^try-catch{^apus/crypto:p3c-info[not-base64!]}
+Empty: ^try-catch{^apus/crypto:p3c-info[$empty]}
+Truncated: ^try-catch{^apus/crypto:p3c-info[UDNDAQEBAQABAA==]}
+Magic: ^try-catch{^apus/crypto:p3c-info[UTNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+Version: ^try-catch{^apus/crypto:p3c-info[UDNDAgEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+Charset length: ^try-catch{^apus/crypto:p3c-info[UDNDAQEBAQAB/wwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+IV length: ^try-catch{^apus/crypto:p3c-info[UDNDAQEBAQABAAAAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+Tag length: ^try-catch{^apus/crypto:p3c-info[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsAJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+No args: ^try-catch{^apus/crypto:p3c-info[]}
+Two args: ^try-catch{^apus/crypto:p3c-info[$gtoken;x]}

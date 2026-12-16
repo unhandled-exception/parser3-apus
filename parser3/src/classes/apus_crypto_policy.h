@@ -141,6 +141,66 @@ inline bool rejects_nul(pa_apus_crypto::Dtype dtype,
 		&& data.find('\0') != std::string_view::npos;
 }
 
+// p3c-info metadata names from ADR 0010
+
+inline constexpr const char *p3c_algo_name(unsigned algo_id) noexcept {
+	switch(algo_id) {
+	case 1:
+		return "GCM";
+	case 2:
+		return "CBC";
+	case 3:
+		return "KUZNYECHIK-MGM";
+	default:
+		return "unknown";
+	}
+}
+
+inline constexpr const char *p3c_mode_name(unsigned algo_id) noexcept {
+	switch(algo_id) {
+	case 1:
+		return "GCM";
+	case 2:
+		return "CBC";
+	case 3:
+		return "MGM";
+	default:
+		return "unknown";
+	}
+}
+
+inline constexpr const char *p3c_kdf_name(unsigned kdf_id) noexcept {
+	return kdf_id == 1 ? "HKDF-SHA256" : "unknown";
+}
+
+inline constexpr const char *p3c_dtype_name(
+		pa_apus_crypto::Dtype dtype) noexcept {
+	switch(dtype) {
+	case pa_apus_crypto::Dtype::String:
+		return "string";
+	case pa_apus_crypto::Dtype::Text:
+		return "text";
+	case pa_apus_crypto::Dtype::Binary:
+		return "binary";
+	}
+	return "unknown";
+}
+
+inline constexpr const char *p3c_decrypt_method(unsigned algo_id,
+		unsigned kdf_id) noexcept {
+	if(kdf_id != 1)
+		return "none";
+	switch(algo_id) {
+	case 1:
+	case 2:
+		return "aes-decrypt";
+	case 3:
+		return "kuz-decrypt";
+	default:
+		return "none";
+	}
+}
+
 // argon2id: hash string parsing and formatting
 
 inline constexpr const char *const ARGON2_EMPTY_PASSWORD =

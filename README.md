@@ -36,7 +36,7 @@ Apus добавляет новые публичные классы в namespace 
 классы Parser3 не меняются:
 
 - [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, P3C-конверт, HKDF-SHA256,
-  `aes-genkey`, `genpassword`, `argon2id-crypt`, `openssl-version`.
+  `aes-genkey`, `genpassword`, `argon2id-crypt`, `openssl-version`, `p3c-info`.
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pg-aes-encrypt`/`pg-aes-decrypt` для миграции старых данных; будет удалён.
 
@@ -46,8 +46,8 @@ baseline и контроль размера.
 ## Статус
 
 **Apus 0.3.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`;
-AES-GCM, AES-CBC, `aes-genkey`, `genpassword`, `argon2id-crypt` и
-`openssl-version` работают, временный `apus/legacy` восстановлен для миграции
+AES-GCM, AES-CBC, `aes-genkey`, `genpassword`, `argon2id-crypt`,
+`openssl-version` и `p3c-info` работают, временный `apus/legacy` восстановлен для миграции
 старых данных. Криптография
 работает через обязательный системный OpenSSL ≥ 3.0 (ADR 0015); Argon2id
 остаётся vendored. Формат конверта P3C проверяется независимыми

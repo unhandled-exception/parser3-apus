@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace pa_apus_crypto {
 
@@ -157,6 +158,23 @@ struct Opened {
 	std::string plaintext;
 };
 
+/** Parsed P3C header plus the envelope slices needed by open() and p3c-info.
+	Unknown algorithm/KDF ids are preserved; open() rejects unsupported ones. */
+struct Header {
+	unsigned version = 1;
+	unsigned algo_id = 0;
+	unsigned kdf_id = 0;
+	int bits = 0;
+	Dtype dtype = Dtype::String;
+	std::string charset;
+	std::string iv;
+	std::string tag;
+	unsigned iv_len = 0;
+	unsigned tag_len = 0;
+	std::size_t header_len = 0;
+	std::size_t body_len = 0;
+};
+
 /** HKDF-SHA256 with an explicit info byte string. */
 std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 	const unsigned char *salt, std::size_t salt_len,
@@ -183,6 +201,11 @@ std::string genpassword(std::size_t length, RandomBytes fill, void *context);
 std::string seal(const Input &input,
 	const unsigned char *plaintext, std::size_t plaintext_len,
 	const unsigned char *secret, std::size_t secret_len);
+
+/** Parse the P3C header and tag boundaries without a secret. Unknown algorithm
+	and KDF ids are kept in the result; malformed magic/version/keybits/dtype/
+	charset/lengths and truncation throw Error. */
+Header parse_header(std::string_view envelope);
 
 /** Parse, authenticate and decrypt a P3C envelope. Throws Error. */
 Opened open(const std::string &envelope,
