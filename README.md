@@ -109,6 +109,7 @@ docker/         сборка и тесты в Docker, baseline, known-failures
 unit/           C/C++ unit-тесты и shell-тесты harness
 ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
+vscode.ext/     монорепозиторий расширения Parser3 APUS для VS Code и LSP-сервера
 .github/        GitHub Actions и PR-шаблон
 VERSION         fork-версия (0.5.0-dev)
 CHANGELOG.md    история изменений форка
@@ -127,9 +128,9 @@ pristine-база upstream, коммиты форка туда не попада
 идёт через PR, без исключения.
 
 На GitHub обе ветки, `apus-dev` и `master`, защищены: изменения только через
-PR, force-push и удаление запрещены, все job'ы из
-`.github/workflows/ci.yml` обязательны. Обязательный approve в GitHub не
-включён — владелец единственный ревьюер; approval и `code-review` остаются
+PR, force-push и удаление запрещены, единственный required status check —
+агрегатор `ci` из `.github/workflows/ci.yml`. Обязательный approve в GitHub
+не включён — владелец единственный ревьюер; approval и `code-review` остаются
 процессными требованиями из `AGENTS.md`.
 
 Ветка `devel` переименована в `apus-dev` (#125), алиаса `devel` нет. В старом
@@ -264,6 +265,27 @@ upstream-файлы попадают в `parser3/`, конфликты rename/de
 - Контроль размера: дельта к baseline ≤100 KiB; один набор baseline
   (`docker/baseline.txt` / `docker/baseline-x86_64.txt`) для OpenSSL-профиля.
 
+### Расширение VS Code (`vscode.ext/`)
+
+`parser3-apus-code` (ID `unhandled-exception.parser3-apus-code`) и переносимый
+LSP-сервер `parser3-apus-lsp` живут в изолированном TypeScript-монорепозитории
+`vscode.ext/` — вне `parser3/`, поэтому не попадают в upstream-патч и не
+запускают C++-сборку. Подробности установки, возможностей и каталога SQL — в
+[`vscode.ext/packages/extension/README.md`](vscode.ext/packages/extension/README.md)
+и [`vscode.ext/README.md`](vscode.ext/README.md).
+
+```sh
+cd vscode.ext
+npm ci
+npm run check             # tsc + Vitest + catalog drift-check
+npm run test:integration  # Docker + xvfb + pinned VS Code
+npm run test:all          # check + integration + VSIX/tgz packaging
+```
+
+Полный локальный прогон перед PR: `./apus test all` (если затронуты
+`core`/`catalog`) и `cd vscode.ext && npm run test:all`. Селектор
+`./apus test vscode` не добавляется.
+
 ## Документация
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
@@ -273,15 +295,23 @@ upstream-файлы попадают в `parser3/`, конфликты rename/de
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL (стал причиной перехода на OpenSSL) и методика OpenSSL-only бенчмарка.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
+- `vscode.ext/README.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
 
 ## CI
 
-GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`,
-`linux/amd64` Docker, `reference`, `lint` (cppcheck, clang-tidy и ASan/UBSan
-для Apus-кода) и Windows `windows-msvc` / `windows-msys2` для crypto
-unit-тестов (OpenSSL обязателен). Полная сборка Parser3 под Windows (legacy
-`.vcproj` и win32-зависимости) — отдельный тикет T28.
-Локально основной цикл — `linux/arm64` в Docker.
+GitHub Actions: `changes` вычисляет области `core`/`vscode`/`catalog` через
+`git diff --name-only` (изменения `.github/workflows/**` включают все области;
+docs-only не запускает тяжёлые job'ы). Core-job'ы — `unit-linux` (gcc + clang,
+без Docker), `harness-sh`, `linux/amd64` Docker, `reference`, `lint`
+(cppcheck, clang-tidy и ASan/UBSan для Apus-кода) и Windows `windows-msvc` /
+`windows-msys2` для crypto unit-тестов (OpenSSL обязателен) — идут только при
+изменениях `core`. Для `vscode` запускаются `vscode-check` (`npm run check`) и
+`vscode-integration` (Docker + `xvfb` + pinned VS Code); для `catalog` —
+`catalog-drift`. Единственный required status check — всегда запускаемый
+агрегатор `ci`: он падает при failed/cancelled job и считает skipped
+успешным. Полная сборка Parser3 под Windows (legacy `.vcproj` и
+win32-зависимости) — отдельный тикет T28. Локально основной цикл —
+`linux/arm64` в Docker.
 
 ## Лицензии
 

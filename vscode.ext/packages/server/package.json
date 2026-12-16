@@ -1,0 +1,35 @@
+{
+  "name": "parser3-apus-lsp",
+  "version": "0.1.0",
+  "description": "Portable Parser3 APUS language server (stdio)",
+  "license": "GPL-2.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/unhandled-exception/parser3-apus.git",
+    "directory": "vscode.ext/packages/server"
+  },
+  "bin": {
+    "parser3-apus-lsp": "dist/parser3-apus-lsp.js"
+  },
+  "main": "dist/parser3-apus-lsp.js",
+  "files": [
+    "dist/parser3-apus-lsp.js",
+    "dist/builtin.json",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.js"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@parser3-apus/catalog": "0.1.0",
+    "@parser3-apus/parser": "0.1.0",
+    "vscode-languageserver": "^9.0.1",
+    "vscode-languageserver-textdocument": "^1.0.12"
+  }
+}

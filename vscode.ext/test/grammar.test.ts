@@ -1,0 +1,162 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import * as oniguruma from 'vscode-oniguruma';
+import * as textmate from 'vscode-textmate';
+
+const root = path.resolve(__dirname, '..');
+const grammarPath = path.join(root, 'packages', 'extension', 'syntaxes', 'parser3.json');
+const fixtures = path.join(root, 'fixtures', 'highlight');
+
+interface Token {
+  text: string;
+  scopes: string[];
+}
+
+let grammar: textmate.IGrammar;
+
+beforeAll(async () => {
+  const wasmBin = fs.readFileSync(
+    path.join(root, 'node_modules', 'vscode-oniguruma', 'release', 'onig.wasm'),
+  ).buffer;
+  await oniguruma.loadWASM(wasmBin);
+  const raw = JSON.parse(fs.readFileSync(grammarPath, 'utf8'));
+  const registry = new textmate.Registry({
+    onigLib: Promise.resolve({
+      createOnigScanner: (sources) => new oniguruma.OnigScanner(sources),
+      createOnigString: (str) => new oniguruma.OnigString(str),
+    }),
+    loadGrammar: async (scopeName) => {
+      if (scopeName === 'source.parser3') return textmate.parseRawGrammar(JSON.stringify(raw), grammarPath);
+      return null;
+    },
+  });
+  grammar = (await registry.loadGrammar('source.parser3'))!;
+});
+
+function tokenizeLines(text: string): Token[][] {
+  const result: Token[][] = [];
+  let state = textmate.INITIAL;
+  for (const line of text.split(/\r?\n/)) {
+    const lineTokens = grammar.tokenizeLine(line, state);
+    const tokens: Token[] = [];
+    for (const token of lineTokens.tokens) {
+      const scopes = token.scopes.slice();
+      const textSlice = line.slice(token.startIndex, token.endIndex);
+      // vscode-textmate may emit adjacent tokens with the same scopes; merge.
+      const prev = tokens[tokens.length - 1];
+      if (prev && prev.scopes.join(' ') === scopes.join(' ')) {
+        prev.text += textSlice;
+      } else {
+        tokens.push({ text: textSlice, scopes });
+      }
+    }
+    result.push(tokens);
+    state = lineTokens.ruleStack;
+  }
+  return result;
+}
+
+function scopesOf(lines: Token[][], needle: string): string[] {
+  const candidates = needle.startsWith('@') ? [needle, needle.slice(1)] : [needle];
+  for (const tokens of lines) {
+    for (const token of tokens) {
+      if (candidates.some((c) => token.text.includes(c))) return token.scopes;
+    }
+  }
+  throw new Error(`token not found: ${needle}`);
+}
+
+function hasScope(scopes: string[], fragment: string): boolean {
+  return scopes.some((s) => s.includes(fragment));
+}
+
+function findLine(lines: Token[][], needle: string): Token[] {
+  const found = lines.find((tokens) => tokens.map((t) => t.text).join('').includes(needle));
+  if (!found) throw new Error(`line not found: ${needle}`);
+  return found;
+}
+
+describe('TextMate grammar', () => {
+  it('highlights Parser3 syntax across files', () => {
+    const text = fs.readFileSync(path.join(fixtures, 'syntax.p'), 'utf8');
+    const lines = tokenizeLines(text);
+
+    expect(hasScope(scopesOf(lines, '# column one comment'), 'comment.line')).toBe(true);
+    // Indented # is literal text, not a comment.
+    expect(hasScope(scopesOf(lines, '# indented hash is text'), 'comment.line')).toBe(false);
+    expect(hasScope(scopesOf(lines, '@USE'), 'keyword.control.directive')).toBe(true);
+    expect(hasScope(scopesOf(lines, '/lib/base.p'), 'string.unquoted.path')).toBe(true);
+    expect(hasScope(scopesOf(lines, '@CLASS'), 'keyword.control.directive')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'apus/example'), 'entity.name.type.class')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'partial'), 'keyword.other.option')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'Parent'), 'entity.name.type.class')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'oneOf'), 'entity.name.function')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'list'), 'variable.parameter')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'trailing comment'), 'comment.line.trailing')).toBe(true);
+
+    // Parser3 inside HTML attributes, comments, script and style.
+    const classLine = lines.find((tokens) => tokens.some((t) => t.text === '$className'))!;
+    const classAttr = classLine.filter((t) => t.text.includes('$className'));
+    expect(classAttr.length).toBeGreaterThan(0);
+    expect(hasScope(classAttr[0].scopes, 'variable.other.parser3')).toBe(true);
+    expect(
+      classLine.some((t) => t.text.includes('js') && hasScope(t.scopes, 'meta.function-call')),
+    ).toBe(true);
+    expect(hasScope(scopesOf(lines, '$x'), 'variable.other.parser3')).toBe(true);
+    expect(hasScope(classLine.find((t) => t.text === '$className')!.scopes, 'string.quoted.double.html')).toBe(true);
+    // HTML comment with Parser3
+    const commentLine = findLine(lines, 'comment $x');
+    expect(hasScope(commentLine.flatMap((t) => t.scopes), 'comment.block.html')).toBe(true);
+    expect(hasScope(commentLine.flatMap((t) => t.scopes), 'variable.other.parser3')).toBe(true);
+    // Script and style embedded scopes
+    const scriptLine = findLine(lines, 'var x');
+    expect(hasScope(scriptLine.flatMap((t) => t.scopes), 'source.js')).toBe(true);
+    expect(hasScope(scriptLine.flatMap((t) => t.scopes), 'meta.function-call')).toBe(true);
+    const styleLine = findLine(lines, 'color:');
+    expect(hasScope(styleLine.flatMap((t) => t.scopes), 'source.css')).toBe(true);
+    expect(hasScope(styleLine.flatMap((t) => t.scopes), 'variable.other.parser3')).toBe(true);
+
+    // Calls: apus namespace, constructor, variable inc/dec/++/--
+    expect(hasScope(scopesOf(lines, 'apus/crypto'), 'entity.name.type.class')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'aes-encrypt'), 'entity.name.function')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'table'), 'entity.name.type.class')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'sql'), 'entity.name.function.constructor')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'var.inc'), 'entity.name.function')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'var.++'), 'entity.name.function')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'var.--'), 'entity.name.function')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'var.inc'), 'meta.function-call')).toBe(true);
+
+    // Variables and constructor assignment; $a(...) is not a function call.
+    expect(hasScope(scopesOf(lines, 'foo-bar'), 'variable.other.parser3')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'hash.[$key].x'), 'variable.other.parser3')).toBe(true);
+    const assignLine = findLine(lines, 'lActionIndex + 1');
+    expect(assignLine.some((t) => hasScope(t.scopes, 'meta.expression'))).toBe(true);
+
+    // Literal brackets in text do not become Parser3 constructs.
+    const literalLine = findLine(lines, 'literal ()');
+    for (const token of literalLine) {
+      expect(hasScope(token.scopes, 'meta.expression')).toBe(false);
+      expect(hasScope(token.scopes, 'meta.code')).toBe(false);
+      expect(hasScope(token.scopes, 'meta.string')).toBe(false);
+      expect(hasScope(token.scopes, 'meta.function-call')).toBe(false);
+    }
+  });
+
+  it('styles ^rem as a comment including nested braces and ^} escapes', () => {
+    const text = fs.readFileSync(path.join(fixtures, 'rem.p'), 'utf8');
+    const lines = tokenizeLines(text);
+    const firstLine = lines[0].filter((t) => t.text.trim().length > 0);
+    expect(firstLine.every((t) => hasScope(t.scopes, 'comment.block.parser3'))).toBe(true);
+    const nested = lines[1].filter((t) => t.text.trim().length > 0);
+    expect(nested.some((t) => hasScope(t.scopes, 'comment.block.parser3'))).toBe(true);
+    expect(nested.every((t) => hasScope(t.scopes, 'comment.block.parser3'))).toBe(true);
+    expect(nested.map((t) => t.text).join('')).toContain('nested { braces } and ^} escape');
+  });
+
+  it('does not include catalog/SQL logic in the TextMate grammar', () => {
+    const raw = fs.readFileSync(grammarPath, 'utf8');
+    expect(raw.toLowerCase()).not.toContain('parser3.builtin.sql');
+    expect(raw.toLowerCase()).not.toContain('aes-encrypt');
+  });
+});

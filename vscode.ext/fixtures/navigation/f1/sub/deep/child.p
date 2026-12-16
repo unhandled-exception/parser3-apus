@@ -1,0 +1,4 @@
+@CLASS
+Child
+@show[]
+child

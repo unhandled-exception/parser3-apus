@@ -1,0 +1,22 @@
+#!/usr/bin/env node
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+
+const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const pkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'extension', 'package.json'), 'utf8'));
+const outDir = path.join(extRoot, 'dist-artifacts');
+fs.mkdirSync(outDir, { recursive: true });
+const outFile = path.join(outDir, `${pkg.name}-${pkg.version}.vsix`);
+const vsce = path.join(extRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'vsce.cmd' : 'vsce');
+const result = spawnSync(
+  vsce,
+  ['package', '--no-dependencies', '--out', outFile],
+  { cwd: path.join(extRoot, 'packages', 'extension'), stdio: 'inherit' },
+);
+if (result.error) {
+  console.error(result.error);
+  process.exit(1);
+}
+if (result.status !== 0) process.exit(result.status ?? 1);
+console.log(outFile);

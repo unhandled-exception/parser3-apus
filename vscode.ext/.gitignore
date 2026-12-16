@@ -1,0 +1,10 @@
+node_modules/
+packages/*/dist/
+fixtures/**/dist/
+*.vsix
+*.tgz
+.vscode-test/
+coverage/
+dist-artifacts/
+
+*.tsbuildinfo

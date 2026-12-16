@@ -1,0 +1,3 @@
+@auto[filespec]
+@m[]
+sub

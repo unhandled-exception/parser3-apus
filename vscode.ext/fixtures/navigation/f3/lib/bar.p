@@ -1,0 +1,4 @@
+@CLASS
+Bar
+@show[]
+bar

@@ -1,0 +1,17 @@
+@CLASS
+Types
+@test[]
+$aOptions[^hash::create[$aOptions]]
+^if(^aOptions.contains[prog]){
+  ^aOptions.delete[]
+}
+$t[^table::create{col
+v}]
+^t.count[]
+$u(1)
+^u.inc[]
+$s[string]
+^s.length[]
+$x(1)
+$x(1.5)
+^x.mul[2]

@@ -1,0 +1,109 @@
+export type CallSyntax = 'static' | 'dynamic' | 'any';
+export type SqlDialect = 'any' | 'mysql' | 'postgres' | 'sqlite' | 'ansi' | 'oracle' | 'mssql';
+export type Origin = 'builtin' | 'apus' | 'user' | 'project';
+
+export interface MethodDefinition {
+  name: string;
+  callSyntax: CallSyntax;
+  arity?: { min: number; max: number };
+  aliasOf?: string;
+  flags?: string[];
+}
+
+export interface ClassDefinition {
+  id: string;
+  name: string;
+  base?: string;
+  methods: MethodDefinition[];
+  disabled?: boolean;
+}
+
+export interface CallReceiver {
+  kind: 'class' | 'object' | 'any';
+  classes?: string[];
+  identifiers?: string[];
+  pattern?: string;
+  excludePattern?: string;
+}
+
+export interface CallSqlMatch {
+  kind: 'call';
+  receiver: CallReceiver;
+  methods: string[];
+  callSyntax?: Array<'static' | 'constructor' | 'method' | 'main'>;
+  body: {
+    argumentIndex: number;
+    syntax: 'code-block' | 'string' | 'either';
+  };
+}
+
+export interface OptionSqlMatch {
+  kind: 'option';
+  callMethods: string[];
+  optionKeys: string[];
+  valueSyntax: Array<'code-block' | 'string'>;
+  nested?: boolean;
+}
+
+export interface SqlRule {
+  id: string;
+  label?: string;
+  disabled?: boolean;
+  files?: string[];
+  match: CallSqlMatch | OptionSqlMatch;
+  sql: {
+    mode: 'statement' | 'expression';
+    fragment?: string;
+    dialect?: SqlDialect;
+    interpolation: 'parser3';
+    multiStatement?: boolean;
+  };
+  confidence?: 'exact' | 'convention';
+}
+
+export interface SqlSettings {
+  defaultDialect: SqlDialect;
+  heuristic: { enabled: boolean };
+  include: string[];
+  exclude: string[];
+}
+
+export interface ProjectSettings {
+  documentRoot?: string;
+  classPathRoots?: string[];
+  include: string[];
+  exclude: string[];
+}
+
+/** Authoring layer shape (no origin/layer fields). */
+export interface CatalogLayer {
+  schemaVersion: 1;
+  classes?: Array<Omit<ClassDefinition, 'id'> & { id: string }>;
+  sqlRules?: SqlRule[];
+  settings?: {
+    sql?: Partial<SqlSettings>;
+  };
+  project?: Partial<ProjectSettings>;
+}
+
+export interface NormalizedClass extends ClassDefinition {
+  origin: Origin;
+}
+
+export interface NormalizedSqlRule extends SqlRule {
+  origin: Origin;
+}
+
+export interface NormalizedSnapshot {
+  schemaVersion: 1;
+  classes: NormalizedClass[];
+  classById: ReadonlyMap<string, NormalizedClass>;
+  classByName: ReadonlyMap<string, NormalizedClass>;
+  sqlRules: NormalizedSqlRule[];
+  sqlRuleById: ReadonlyMap<string, NormalizedSqlRule>;
+  settings: {
+    sql: SqlSettings;
+  };
+  project: ProjectSettings;
+  warnings: string[];
+}
