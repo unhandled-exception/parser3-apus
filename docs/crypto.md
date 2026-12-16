@@ -356,8 +356,9 @@ $v
 - обрезка заголовка/tag — `apus/crypto: truncated P3C envelope: ...`;
 - неверные `magic`/`version`/`keybits`/`dtype`/`charset` — структурные ошибки
   ядра с префиксом `apus/crypto:`;
-- неверные длины IV/tag для `algo=1/2` — `apus/crypto: invalid P3C IV length ...`
-  / `apus/crypto: invalid P3C tag length ...`.
+- неверные длины IV/tag для `algo=1/2/3` — `apus/crypto: invalid P3C IV length ...`
+  / `apus/crypto: invalid P3C tag length ...` (для `algo=3` ожидается 16/16);
+- неверный `bits` для `algo=3` — `apus/crypto: invalid P3C key size N; expected 256 for KUZNYECHIK-MGM`.
 
 Пример:
 

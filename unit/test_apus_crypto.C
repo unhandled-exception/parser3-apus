@@ -411,8 +411,8 @@ static void test_parse_header() {
 	check(gcm_header.bits == 256, "header GCM bits");
 	check(gcm_header.dtype == Dtype::String, "header GCM dtype");
 	check(gcm_header.charset.empty(), "header GCM charset");
-	check(gcm_header.iv.size() == 12, "header GCM iv");
-	check(gcm_header.tag.size() == 16, "header GCM tag");
+	check(gcm_header.iv.size() == GCM_NONCE_BYTES, "header GCM iv");
+	check(gcm_header.tag.size() == GCM_TAG_BYTES, "header GCM tag");
 	check(gcm_header.header_len == 24, "header GCM length");
 	check(gcm_header.body_len == 9, "header GCM body length");
 
@@ -422,8 +422,9 @@ static void test_parse_header() {
 		"a5c8ac6c65368ed15d3d2ff095176576cd3d4db88943ed");
 	Header cbc_header = parse_header(cbc);
 	check(cbc_header.algo_id == AlgoId::AesCbcHmacSha256, "header CBC algo id");
-	check(cbc_header.iv.size() == 16, "header CBC iv length");
-	check(cbc_header.tag.size() == 32, "header CBC tag length");
+	check(cbc_header.iv.size() == CBC_IV_BYTES, "header CBC iv length");
+	check(cbc_header.tag.size() == CBC_HMAC_SHA256_TAG_BYTES,
+		"header CBC tag length");
 	check(cbc_header.header_len == 28, "header CBC length");
 	check(cbc_header.body_len == 16, "header CBC body length");
 
@@ -434,7 +435,8 @@ static void test_parse_header() {
 	Header kuz_header = parse_header(kuz);
 	check(kuz_header.algo_id == AlgoId::KuznyechikMgm,
 		"header Kuznyechik algo id");
-	check(kuz_header.iv.size() == 16 && kuz_header.tag.size() == 16,
+	check(kuz_header.iv.size() == MGM_IV_BYTES
+		&& kuz_header.tag.size() == MGM_TAG_BYTES,
 		"header Kuznyechik lengths");
 	check(kuz_header.header_len == 28 && kuz_header.body_len == 3,
 		"header Kuznyechik geometry");
