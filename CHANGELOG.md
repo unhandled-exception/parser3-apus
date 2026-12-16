@@ -6,6 +6,8 @@
 
 ## [Не выпущено]
 
+## [0.4.0] - 2026-12-16
+
 ### Добавлено
 
 - `lab/argparse`: класс `apusArgparse` — экспериментальный порт публичного
@@ -245,7 +247,8 @@
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
-[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.3.0...apus-dev
+[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.4.0...apus-dev
+[0.4.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/unhandled-exception/parser3-apus/compare/v0.1.0...v0.1.1
