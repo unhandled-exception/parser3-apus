@@ -16,9 +16,9 @@ locals
 @joinArray[aArray;aSeparator]
 ## Склеивает элементы массива через разделитель (для проверки массивов в assertEq).
   $lResult[]
-  ^aArray.foreach[;lValue]{
+  ^aArray.foreach[;v]{
     ^if($lResult ne ""){$lResult[${lResult}${aSeparator}]}
-    $lResult[${lResult}${lValue}]
+    $lResult[${lResult}${v}]
   }
   $result[$lResult]
 

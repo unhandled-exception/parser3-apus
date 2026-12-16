@@ -118,24 +118,24 @@ locals
       $lDest[$lOptions.dest]
     }{
       $lPriority(0)
-      ^lOptionStrings.foreach[;lOption]{
-        $lOptionLength(^lOption.length[])
+      ^lOptionStrings.foreach[;v]{
+        $lOptionLength(^v.length[])
 
         ^if($lOptionLength <= 2){
           ^if($lPriority < 1){
-            $lDest[^self._stripPrefix[$lOption]]
+            $lDest[^self._stripPrefix[$v]]
             $lPriority(1)
           }
         }{
-          $lSecondChar[^lOption.mid(1;1)]
+          $lSecondChar[^v.mid(1;1)]
 
           ^if($lSecondChar ne "-"){
             ^if($lPriority < 2){
-              $lDest[^self._stripPrefix[$lOption]]
+              $lDest[^self._stripPrefix[$v]]
               $lPriority(2)
             }
           }{
-            $lDest[^self._stripPrefix[$lOption]]
+            $lDest[^self._stripPrefix[$v]]
             $lPriority(3)
           }
         }
@@ -292,8 +292,8 @@ locals
   ^self._actionCount.inc[]
 
   ^if(!$lIsPositional){
-    ^lOptionStrings.foreach[;lOption]{
-      $self._optionActions.[$lOption][$lActionIndex]
+    ^lOptionStrings.foreach[;v]{
+      $self._optionActions.[$v][$lActionIndex]
     }
   }
 
@@ -499,8 +499,8 @@ locals
     ^lActionIndex.inc[]
   }
 
-  ^lParts.foreach[;lPart]{
-    $lUsageLine[${lUsageLine} ${lPart}]
+  ^lParts.foreach[;v]{
+    $lUsageLine[${lUsageLine} ${v}]
   }
 
   $result[${lUsageLine}^#0A]
@@ -534,16 +534,16 @@ ${lDescription}^#0A]
   }
 
   $lMaxLength(0)
-  ^lPositionals.foreach[;lAction]{
-    $lInvocation[^self._formatActionInvocation[$lAction]]
+  ^lPositionals.foreach[;v]{
+    $lInvocation[^self._formatActionInvocation[$v]]
     $lLength(^lInvocation.length[])
     ^lLength.inc(2)
 
     ^if($lLength > $lMaxLength){$lMaxLength($lLength)}
   }
 
-  ^lOptionals.foreach[;lAction]{
-    $lInvocation[^self._formatActionInvocation[$lAction]]
+  ^lOptionals.foreach[;v]{
+    $lInvocation[^self._formatActionInvocation[$v]]
     $lLength(^lInvocation.length[])
     ^lLength.inc(2)
 
@@ -557,8 +557,8 @@ ${lDescription}^#0A]
   ^if($lPositionals){
     $lHelp[${lHelp}
 positional arguments:^#0A]
-    ^lPositionals.foreach[;lAction]{
-      $lItem[^self._formatActionHelp[$lAction;$lHelpPosition]]
+    ^lPositionals.foreach[;v]{
+      $lItem[^self._formatActionHelp[$v;$lHelpPosition]]
       $lHelp[${lHelp}${lItem}]
     }
   }
@@ -566,8 +566,8 @@ positional arguments:^#0A]
   ^if($lOptionals){
     $lHelp[${lHelp}
 options:^#0A]
-    ^lOptionals.foreach[;lAction]{
-      $lItem[^self._formatActionHelp[$lAction;$lHelpPosition]]
+    ^lOptionals.foreach[;v]{
+      $lItem[^self._formatActionHelp[$v;$lHelpPosition]]
       $lHelp[${lHelp}${lItem}]
     }
   }
@@ -626,8 +626,8 @@ ${lEpilog}^#0A]
 ## aSkipZero=true — ключ 0 (имя программы в $request:argv) пропускается.
   $lResult[^A[]]
   $lMax(0)
-  ^aHash.foreach[lKey;]{
-    $lKeyInt(^lKey.int[])
+  ^aHash.foreach[k;]{
+    $lKeyInt(^k.int[])
 
     ^if($lKeyInt > $lMax){$lMax($lKeyInt)}
   }
@@ -645,9 +645,9 @@ ${lEpilog}^#0A]
 @_joinStrings[aItems;aSeparator]
 ## Склеивает элементы массива через aSeparator.
   $lResult[]
-  ^aItems.foreach[;lItem]{
+  ^aItems.foreach[;v]{
     ^if($lResult ne ""){$lResult[${lResult}${aSeparator}]}
-    $lResult[${lResult}${lItem}]
+    $lResult[${lResult}${v}]
   }
 
   $result[$lResult]
@@ -825,8 +825,8 @@ ${lEpilog}^#0A]
 @_hasNegativeNumberOptionals[]
 ## Есть ли среди опций опции, похожие на отрицательные числа (тогда "-5" — опция).
   $lFound(false)
-  ^self._optionActions.foreach[lOption;]{
-    ^if(^self._isNegativeNumber[$lOption]){
+  ^self._optionActions.foreach[k;]{
+    ^if(^self._isNegativeNumber[$k]){
       $lFound(true)
       ^break[]
     }
@@ -923,9 +923,9 @@ ${lEpilog}^#0A]
   ^if($lTwoDashes){
     ^if($self._allowAbbrev){
       $lPrefixLength(^lPrefix.length[])
-      ^self._optionActions.foreach[lOption;lActionIndex]{
-        ^if(^lOption.length[] >= $lPrefixLength && ^lOption.left($lPrefixLength) eq $lPrefix){
-          ^lResult.append[^self._makeTuple[$lActionIndex;$lOption;$lSep;$lExplicit]]
+      ^self._optionActions.foreach[k;v]{
+        ^if(^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
+          ^lResult.append[^self._makeTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
     }
@@ -933,12 +933,12 @@ ${lEpilog}^#0A]
     $lShortPrefix[^aArg.left(2)]
     $lShortExplicit[^aArg.mid(2)]
     $lPrefixLength(^lPrefix.length[])
-    ^self._optionActions.foreach[lOption;lActionIndex]{
-      ^if($lOption eq $lShortPrefix){
-        ^lResult.append[^self._makeTuple[$lActionIndex;$lOption;;$lShortExplicit]]
+    ^self._optionActions.foreach[k;v]{
+      ^if($k eq $lShortPrefix){
+        ^lResult.append[^self._makeTuple[$v;$k;;$lShortExplicit]]
       }{
-        ^if($self._allowAbbrev && ^lOption.length[] >= $lPrefixLength && ^lOption.left($lPrefixLength) eq $lPrefix){
-          ^lResult.append[^self._makeTuple[$lActionIndex;$lOption;$lSep;$lExplicit]]
+        ^if($self._allowAbbrev && ^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
+          ^lResult.append[^self._makeTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
     }
@@ -1276,9 +1276,9 @@ ${lEpilog}^#0A]
   $lActionIndex[$aPositionals.[$aIndex]]
   $lAction[$self._actions.[$lActionIndex]]
   $lPossible[^self._possiblePositionalCounts[$lAction;$aPattern;$aPos]]
-  ^lPossible.foreach[;lPossibleCount]{
-    ^aCounts.append[$lPossibleCount]
-    $lNextPos($aPos + $lPossibleCount)
+  ^lPossible.foreach[;v]{
+    ^aCounts.append[$v]
+    $lNextPos($aPos + $v)
     $lChild[^self._matchPositionalsRec[$aPositionals]($aIndex + 1)($aCount)[$aPattern]($lNextPos)[$aCounts]]
 
     ^if($lChild.ok){
@@ -1395,8 +1395,8 @@ ${lEpilog}^#0A]
 
   ^if($lTuples > 1){
     $lMatchItems[^A[]]
-    ^lTuples.foreach[;lTuple]{
-      ^lMatchItems.append[$lTuple.optionString]
+    ^lTuples.foreach[;v]{
+      ^lMatchItems.append[$v.optionString]
     }
 
     $lMatches[^self._joinStrings[$lMatchItems][, ]]
@@ -1505,9 +1505,9 @@ ${lEpilog}^#0A]
     }
   }
 
-  ^lActionTuples.foreach[;lActionTuple]{
-    $lAction[$self._actions.[$lActionTuple.actionIndex]]
-    ^self._takeAction[$lActionTuple.actionIndex;$lAction;$lActionTuple.args;$lActionTuple.optionString;$aNamespace;$aSeen]
+  ^lActionTuples.foreach[;v]{
+    $lAction[$self._actions.[$v.actionIndex]]
+    ^self._takeAction[$v.actionIndex;$lAction;$v.args;$v.optionString;$aNamespace;$aSeen]
   }
 
   $result($lStop)
@@ -1660,8 +1660,8 @@ ${lEpilog}^#0A]
   }
 
   $lMatch(false)
-  ^lChoices.foreach[;lChoice]{
-    $lEqual[^self._valuesEqual[$lChoice;$aValue]]
+  ^lChoices.foreach[;v]{
+    $lEqual[^self._valuesEqual[$v;$aValue]]
 
     ^if($lEqual){
       $lMatch(true)
@@ -1675,8 +1675,8 @@ ${lEpilog}^#0A]
   }
 
   $lChoiceItems[^A[]]
-  ^lChoices.foreach[;lChoice]{
-    $lChoiceString[^self._valueToString[$lChoice]]
+  ^lChoices.foreach[;v]{
+    $lChoiceString[^self._valueToString[$v]]
     ^lChoiceItems.append['${lChoiceString}']
   }
 
@@ -1724,8 +1724,8 @@ ${lEpilog}^#0A]
   }
 
   $lValues[^A[]]
-  ^aArgStrings.foreach[;lArgString]{
-    $lValue[^self._getValue[$aAction;$lArgString]]
+  ^aArgStrings.foreach[;v]{
+    $lValue[^self._getValue[$aAction;$v]]
     ^lValues.append[$lValue]
 
     ^if($lNargs ne "remainder"){
@@ -1833,19 +1833,19 @@ ${lEpilog}^#0A]
   $lLines[^A[]]
   $lCurrent[]
   $lWords[^self._splitWords[$aText]]
-  ^lWords.foreach[;lWord]{
-    $lWordLength(^lWord.length[])
+  ^lWords.foreach[;v]{
+    $lWordLength(^v.length[])
 
     ^if($lCurrent eq ""){
-      $lCurrent[$lWord]
+      $lCurrent[$v]
     }{
       $lCurrentLength(^lCurrent.length[])
 
       ^if($lCurrentLength + 1 + $lWordLength > $aWidth){
         ^lLines.append[$lCurrent]
-        $lCurrent[$lWord]
+        $lCurrent[$v]
       }{
-        $lCurrent[${lCurrent} ${lWord}]
+        $lCurrent[${lCurrent} ${v}]
       }
     }
   }
@@ -1859,12 +1859,12 @@ ${lEpilog}^#0A]
   }
 
   $lOutput[]
-  ^lLines.foreach[;lLine]{
+  ^lLines.foreach[;v]{
     ^if($lOutput ne ""){
       $lOutput[${lOutput}^#0A]
     }
 
-    $lOutput[${lOutput}${lLine}]
+    $lOutput[${lOutput}${v}]
   }
 
   $result[$lOutput]
@@ -1906,8 +1906,8 @@ ${lEpilog}^#0A]
 
   ^if($aAction.choices){
     $lNames[]
-    ^aAction.choices.foreach[;lChoice]{
-      $lChoiceString[^self._valueToString[$lChoice]]
+    ^aAction.choices.foreach[;v]{
+      $lChoiceString[^self._valueToString[$v]]
 
       ^if($lNames ne ""){$lNames[${lNames},]}
       $lNames[${lNames}${lChoiceString}]
@@ -2013,16 +2013,16 @@ ${lEpilog}^#0A]
   $lHelpLines[^self._splitHelpLines[$lHelpText]($lHelpWidth)]
   $lResultOut[$lHeader]
   $lLineIndex(0)
-  ^lHelpLines.foreach[;lLine]{
+  ^lHelpLines.foreach[;v]{
     ^if($lLineIndex == 0 && $lFirstIndent > 0){
       $lSpaces2[^self._spaces($lFirstIndent)]
-      $lResultOut[${lResultOut}${lSpaces2}${lLine}^#0A]
+      $lResultOut[${lResultOut}${lSpaces2}${v}^#0A]
     }{
       ^if($lLineIndex == 0){
-        $lResultOut[${lResultOut}${lLine}^#0A]
+        $lResultOut[${lResultOut}${v}^#0A]
       }{
         $lSpaces2[^self._spaces($aHelpPosition)]
-        $lResultOut[${lResultOut}${lSpaces2}${lLine}^#0A]
+        $lResultOut[${lResultOut}${lSpaces2}${v}^#0A]
       }
     }
 
