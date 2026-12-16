@@ -1904,7 +1904,7 @@ ${lEpilog}^#0A]
     ^return[]
   }
 
-  ^if(def $aAction.choices){
+  ^if($aAction.choices){
     $lNames[]
     ^aAction.choices.foreach[;lChoice]{
       $lChoiceString[^self._valueToString[$lChoice]]

@@ -102,6 +102,10 @@ $self._addHelp(!^aOptions.contains[addHelp] || $aOptions.addHelp)
 $self._allowAbbrev(!^aOptions.contains[allowAbbrev] || $aOptions.allowAbbrev)
 ```
 
+Для коллекций проверку пустоты лучше писать через саму коллекцию, а не `def`:
+`^if($collection)` / `^if(!$collection)`. `def` оставляйте для строк и
+смешанных случаев вроде «значение есть и оно не пустое».
+
 Для флага «ключ присутствует = включено» достаточно одного `contains`:
 
 ```parser3
