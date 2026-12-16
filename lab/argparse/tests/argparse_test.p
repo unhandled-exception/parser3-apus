@@ -45,7 +45,7 @@ locals
 ## storeTrue: с флагом поле true, без флага — false.
   ^self.parser.addArgument[--verbose;$.action[storeTrue]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--verbose]]]
+  $lNamespace[^self.parser.parseArgs[^A[--verbose]]]
 
   ^self.assertTrue($lNamespace.verbose)
 
@@ -54,12 +54,12 @@ locals
   ^self.parser.addArgument[--foo]
   ^self.parser.addArgument[file]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[bar]]]
+  $lNamespace[^self.parser.parseArgs[^A[bar]]]
 
   ^self.assertTrue($lNamespace.foo is void)
   ^self.assertEq[$lNamespace.file;bar]
 
-  $lNamespace2[^self.parser.parseArgs[^array::create[--foo;x;bar]]]
+  $lNamespace2[^self.parser.parseArgs[^A[--foo;x;bar]]]
 
   ^self.assertEq[$lNamespace2.foo;x]
   ^self.assertEq[$lNamespace2.file;bar]
@@ -70,13 +70,13 @@ locals
   ^self.parser.addArgument[--ratio;$.type[double]]
   ^self.parser.addArgument[--name]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--ratio;2.5;--name;bob]]]
+  $lNamespace[^self.parser.parseArgs[^A[--ratio;2.5;--name;bob]]]
 
   ^self.assertNumEq[$lNamespace.num;42]
   ^self.assertNumEq[$lNamespace.ratio;2.5]
   ^self.assertEq[$lNamespace.name;bob]
 
-  $lNamespace2[^self.parser.parseArgs[^array::create[--num;7;--ratio;1.25]]]
+  $lNamespace2[^self.parser.parseArgs[^A[--num;7;--ratio;1.25]]]
 
   ^self.assertNumEq[$lNamespace2.num;7]
   ^self.assertNumEq[$lNamespace2.ratio;1.25]
@@ -88,14 +88,14 @@ locals
   ^self.parser.addArgument[-n;$.type[int]]
   ^self.parser.addArgument[--long]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[-vb;--long=value;-n5]]]
+  $lNamespace[^self.parser.parseArgs[^A[-vb;--long=value;-n5]]]
 
   ^self.assertTrue($lNamespace.verbose)
   ^self.assertTrue($lNamespace.b)
   ^self.assertNumEq[$lNamespace.n;5]
   ^self.assertEq[$lNamespace.long;value]
 
-  $lNamespace2[^self.parser.parseArgs[^array::create[--verbose;--long;other;-n;9]]]
+  $lNamespace2[^self.parser.parseArgs[^A[--verbose;--long;other;-n;9]]]
 
   ^self.assertTrue($lNamespace2.verbose)
   ^self.assertEq[$lNamespace2.long;other]
@@ -106,7 +106,7 @@ locals
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   ^self.parser.addArgument[file]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[-v;--;-x]]]
+  $lNamespace[^self.parser.parseArgs[^A[-v;--;-x]]]
 
   ^self.assertTrue($lNamespace.v)
   ^self.assertEq[$lNamespace.file;-x]
@@ -119,7 +119,7 @@ locals
   ^self.parser.addArgument[--mode;$.action[storeConst] $.const[m]]
   ^self.parser.addArgument[--no;$.action[storeFalse]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[]]]
+  $lNamespace[^self.parser.parseArgs[^A[]]]
 
   ^self.assertTrue($lNamespace.v is void)
   ^self.assertTrue($lNamespace.tag is void)
@@ -127,7 +127,7 @@ locals
   ^self.assertTrue($lNamespace.mode is void)
   ^self.assertTrue($lNamespace.no)
 
-  $lNamespace2[^self.parser.parseArgs[^array::create[-vvv;--tag;a;--tag;b;--const;--const;--mode;--no]]]
+  $lNamespace2[^self.parser.parseArgs[^A[-vvv;--tag;a;--tag;b;--const;--const;--mode;--no]]]
 
   ^self.assertNumEq[$lNamespace2.v;3]
   ^self.assertEq[^self.joinArray[$lNamespace2.tag;,];a,b]
@@ -137,23 +137,23 @@ locals
 
 @testNargs[]
 ## nargs +, 2, ? и remainder вместе с choices, const и default.
-  ^self.parser.addArgument[--items;$.nargs[+] $.choices[^array::create[a;b;c]]]
+  ^self.parser.addArgument[--items;$.nargs[+] $.choices[^A[a;b;c]]]
   ^self.parser.addArgument[--pair;$.nargs(2) $.type[int]]
   ^self.parser.addArgument[--maybe;$.nargs[?] $.const[C] $.default[D]]
   ^self.parser.addArgument[--rest;$.nargs[remainder]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--items;a;b;--pair;1;2;--maybe;--rest;--x;y;--items;a]]]
+  $lNamespace[^self.parser.parseArgs[^A[--items;a;b;--pair;1;2;--maybe;--rest;--x;y;--items;a]]]
 
   ^self.assertEq[^self.joinArray[$lNamespace.items;,];a,b]
   ^self.assertEq[^self.joinArray[$lNamespace.pair;,];1,2]
   ^self.assertEq[$lNamespace.maybe;C]
   ^self.assertEq[^self.joinArray[$lNamespace.rest;,];--x,y,--items,a]
 
-  $lNamespace2[^self.parser.parseArgs[^array::create[--maybe;x]]]
+  $lNamespace2[^self.parser.parseArgs[^A[--maybe;x]]]
 
   ^self.assertEq[$lNamespace2.maybe;x]
 
-  $lNamespace3[^self.parser.parseArgs[^array::create[]]]
+  $lNamespace3[^self.parser.parseArgs[^A[]]]
 
   ^self.assertEq[$lNamespace3.maybe;D]
 
@@ -161,11 +161,11 @@ locals
 ## Позиционный nargs *: собирает значения, пустой default — пустой массив.
   ^self.parser.addArgument[files;$.nargs[*]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[a;b;c]]]
+  $lNamespace[^self.parser.parseArgs[^A[a;b;c]]]
 
   ^self.assertEq[^self.joinArray[$lNamespace.files;,];a,b,c]
 
-  $lNamespace2[^self.parser.parseArgs[^array::create[]]]
+  $lNamespace2[^self.parser.parseArgs[^A[]]]
 
   ^self.assertTrue($lNamespace2.files is array)
 
@@ -173,7 +173,7 @@ locals
 
   ^self.assertNumEq[$lFilesCount;0]
 
-  $lNamespace3[^self.parser.parseArgs[^array::create[]]]
+  $lNamespace3[^self.parser.parseArgs[^A[]]]
 
   ^self.assertTrue($lNamespace3.files is array)
 
@@ -181,7 +181,7 @@ locals
 ## parseKnownArgs возвращает массив [namespace; extras] с неизвестными аргументами.
   ^self.parser.addArgument[-v;$.action[storeTrue]]
 
-  $lResult[^self.parser.parseKnownArgs[^array::create[-v;--unknown;x]]]
+  $lResult[^self.parser.parseKnownArgs[^A[-v;--unknown;x]]]
 
   ^self.assertTrue($lResult is array)
   ^self.assertTrue($lResult.0.v)
@@ -192,7 +192,7 @@ locals
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   ^self.parser.addArgument[file]
   ^self.parser.addArgument[--count;$.type[int] $.default[1]]
-  $lArray[^array::create[-v;x]]
+  $lArray[^A[-v;x]]
 
   $lParsedArray[^self.parser.parseArgs[$lArray]]
 
@@ -217,7 +217,7 @@ locals
 
   $lEmptyParser[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
   ^lEmptyParser.addArgument[--flag;$.action[storeTrue]]
-  $lEmpty[^array::create[]]
+  $lEmpty[^A[]]
 
   $lNamespaceEmpty[^lEmptyParser.parseArgs[$lEmpty]]
 
@@ -238,7 +238,7 @@ locals
   ^self.parser.addArgument[src]
   ^self.parser.addArgument[dst]
 
-  $lResult[^self.parseExit[^array::create[a;b]]]
+  $lResult[^self.parseExit[^A[a;b]]]
 
   ^self.assertEq[$lResult.type;apusArgparse.exit]
   ^self.assertEq[$lResult.source;2]
@@ -248,9 +248,9 @@ prog: error: the following arguments are required: -n/--num
 
 @testChoicesError[]
 ## Золотая ошибка choices: invalid choice со списком допустимых значений.
-  ^self.parser.addArgument[--color;$.choices[^array::create[red;green;blue]]]
+  ^self.parser.addArgument[--color;$.choices[^A[red;green;blue]]]
 
-  $lResult[^self.parseExit[^array::create[--color;yelow]]]
+  $lResult[^self.parseExit[^A[--color;yelow]]]
 
   ^self.assertEq[$lResult.type;apusArgparse.exit]
   ^self.assertEq[$lResult.source;2]
@@ -262,7 +262,7 @@ prog: error: argument --color: invalid choice: 'yelow' (choose from 'red', 'gree
 ## Золотая ошибка type=int: invalid int value.
   ^self.parser.addArgument[-n;--num;$.type[int] $.required(true)]
 
-  $lResult[^self.parseExit[^array::create[-n;x]]]
+  $lResult[^self.parseExit[^A[-n;x]]]
 
   ^self.assertEq[$lResult.comment;usage: prog -n NUM
 prog: error: argument -n/--num: invalid int value: 'x'
@@ -272,7 +272,7 @@ prog: error: argument -n/--num: invalid int value: 'x'
 ## Золотая ошибка лишнего аргумента: unrecognized arguments.
   ^self.parser.addArgument[-n;--num;$.type[int] $.required(true)]
 
-  $lResult[^self.parseExit[^array::create[-n;1;--bogus]]]
+  $lResult[^self.parseExit[^A[-n;1;--bogus]]]
 
   ^self.assertEq[$lResult.comment;usage: prog -n NUM
 prog: error: unrecognized arguments: --bogus
@@ -282,7 +282,7 @@ prog: error: unrecognized arguments: --bogus
 ## Золотая ошибка опции без значения: expected one argument.
   ^self.parser.addArgument[-n;--num;$.type[int] $.required(true)]
 
-  $lResult[^self.parseExit[^array::create[-n]]]
+  $lResult[^self.parseExit[^A[-n]]]
 
   ^self.assertEq[$lResult.comment;usage: prog -n NUM
 prog: error: argument -n/--num: expected one argument
@@ -293,13 +293,13 @@ prog: error: argument -n/--num: expected one argument
   ^self.parser.addArgument[--items;$.nargs[+]]
   ^self.parser.addArgument[--pair;$.nargs(2)]
 
-  $lResult[^self.parseExit[^array::create[--items]]]
+  $lResult[^self.parseExit[^A[--items]]]
 
   ^self.assertEq[$lResult.comment;usage: prog [--items ITEMS [ITEMS ...]] [--pair PAIR PAIR]
 prog: error: argument --items: expected at least one argument
 ]
 
-  $lResult2[^self.parseExit[^array::create[--pair;1]]]
+  $lResult2[^self.parseExit[^A[--pair;1]]]
 
   ^self.assertEq[$lResult2.comment;usage: prog [--items ITEMS [ITEMS ...]] [--pair PAIR PAIR]
 prog: error: argument --pair: expected 2 arguments
@@ -344,7 +344,7 @@ My epilog.
   $self.parser[^apusArgparse::create[$.prog[prog]]]
   ^self.parser.addArgument[--version;$.action[version] $.version[%(prog)s 1.0]]
 
-  $lHelpResult[^self.parseExit[^array::create[--help]]]
+  $lHelpResult[^self.parseExit[^A[--help]]]
 
   ^self.assertEq[$lHelpResult.type;apusArgparse.exit]
   ^self.assertEq[$lHelpResult.source;0]
@@ -355,7 +355,7 @@ options:
   --version   show program's version number and exit
 ]
 
-  $lVersionResult[^self.parseExit[^array::create[--version]]]
+  $lVersionResult[^self.parseExit[^A[--version]]]
 
   ^self.assertEq[$lVersionResult.type;apusArgparse.exit]
   ^self.assertEq[$lVersionResult.source;0]
@@ -367,11 +367,11 @@ options:
   ^self.parser.addArgument[--foo]
   ^self.parser.addArgument[--force;$.action[storeTrue]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--for]]]
+  $lNamespace[^self.parser.parseArgs[^A[--for]]]
 
   ^self.assertTrue($lNamespace.force)
 
-  $lResult[^self.parseExit[^array::create[--fo]]]
+  $lResult[^self.parseExit[^A[--fo]]]
 
   ^self.assertEq[$lResult.type;apusArgparse.exit]
   ^self.assertEq[$lResult.source;2]
@@ -384,7 +384,7 @@ prog: error: ambiguous option: --fo could match --foo, --force
   $self.parser[^apusArgparse::create[$.prog[prog] $.addHelp(false) $.allowAbbrev(false)]]
   ^self.parser.addArgument[--verbose;$.action[storeTrue]]
 
-  $lResult[^self.parseExit[^array::create[--verb]]]
+  $lResult[^self.parseExit[^A[--verb]]]
 
   ^self.assertEq[$lResult.type;apusArgparse.exit]
   ^self.assertEq[$lResult.comment;usage: prog [--verbose]
@@ -396,19 +396,19 @@ prog: error: unrecognized arguments: --verb
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   ^self.parser.addArgument[--verbose;$.action[storeTrue]]
 
-  $lResult[^self.parseExit[^array::create[-v=x]]]
+  $lResult[^self.parseExit[^A[-v=x]]]
 
   ^self.assertEq[$lResult.comment;usage: prog [-v] [--verbose]
 prog: error: argument -v: ignored explicit argument 'x'
 ]
 
-  $lResult2[^self.parseExit[^array::create[--verbose=x]]]
+  $lResult2[^self.parseExit[^A[--verbose=x]]]
 
   ^self.assertEq[$lResult2.comment;usage: prog [-v] [--verbose]
 prog: error: argument --verbose: ignored explicit argument 'x'
 ]
 
-  $lResult3[^self.parseExit[^array::create[-vx]]]
+  $lResult3[^self.parseExit[^A[-vx]]]
 
   ^self.assertEq[$lResult3.comment;usage: prog [-v] [--verbose]
 prog: error: unrecognized arguments: -x
@@ -418,7 +418,7 @@ prog: error: unrecognized arguments: -x
 ## Отрицательное число -5 не считается опцией и идёт позиционному type=int.
   ^self.parser.addArgument[n;$.type[int]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[-5]]]
+  $lNamespace[^self.parser.parseArgs[^A[-5]]]
 
   ^self.assertNumEq[$lNamespace.n;-5]
 
@@ -427,11 +427,11 @@ prog: error: unrecognized arguments: -x
   $lParser[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
   ^lParser.addArgument[opt;$.nargs[?] $.default[fallback]]
 
-  $lNamespace[^lParser.parseArgs[^array::create[]]]
+  $lNamespace[^lParser.parseArgs[^A[]]]
 
   ^self.assertEq[$lNamespace.opt;fallback]
 
-  $lNamespace2[^lParser.parseArgs[^array::create[value]]]
+  $lNamespace2[^lParser.parseArgs[^A[value]]]
 
   ^self.assertEq[$lNamespace2.opt;value]
 
@@ -439,7 +439,7 @@ prog: error: unrecognized arguments: -x
   ^lParser2.addArgument[one]
   ^lParser2.addArgument[rest;$.nargs[+]]
 
-  $lNamespace3[^lParser2.parseArgs[^array::create[a;b;c]]]
+  $lNamespace3[^lParser2.parseArgs[^A[a;b;c]]]
 
   ^self.assertEq[$lNamespace3.one;a]
   ^self.assertEq[^self.joinArray[$lNamespace3.rest;,];b,c]
@@ -447,7 +447,7 @@ prog: error: unrecognized arguments: -x
   $lParser3[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
   ^lParser3.addArgument[pair;$.nargs(2) $.type[int]]
 
-  $lNamespace4[^lParser3.parseArgs[^array::create[1;2]]]
+  $lNamespace4[^lParser3.parseArgs[^A[1;2]]]
 
   ^self.assertEq[^self.joinArray[$lNamespace4.pair;,];1,2]
 
@@ -529,7 +529,7 @@ prog: error: boom
   $lFn[$lHelper.parsePort]
   ^self.parser.addArgument[--port;$.type[$lFn]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--port;8080]]]
+  $lNamespace[^self.parser.parseArgs[^A[--port;8080]]]
 
   ^self.assertNumEq[$lNamespace.port;8081]
 
@@ -539,7 +539,7 @@ prog: error: boom
   $lResult[^hash::create[]]
 
   ^try{
-    ^lParser2.parseArgs[^array::create[--bad;x]]
+    ^lParser2.parseArgs[^A[--bad;x]]
   }{
     $exception.handled(true)
     $lResult.type[$exception.type]
@@ -579,9 +579,9 @@ positional arguments:
 
 @testIntegerChoices[]
 ## choices с type=int: значение 2 входит в choices [1; 2].
-  ^self.parser.addArgument[--color;$.type[int] $.choices[^array::create[1;2]]]
+  ^self.parser.addArgument[--color;$.type[int] $.choices[^A[1;2]]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--color;2]]]
+  $lNamespace[^self.parser.parseArgs[^A[--color;2]]]
 
   ^self.assertNumEq[$lNamespace.color;2]
 
@@ -589,7 +589,7 @@ positional arguments:
 ## Синтаксис addArgument с несколькими хешами опций через ";".
   ^self.parser.addArgument[-v;--verbose;$.action[storeTrue];$.help[verbose output]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[-v]]]
+  $lNamespace[^self.parser.parseArgs[^A[-v]]]
 
   ^self.assertTrue($lNamespace.verbose)
   ^self.assertEq[^self.parser.formatHelp[];usage: prog [-v]
@@ -602,12 +602,12 @@ options:
 ## nargs * у опции: без значений пустой массив, со значениями — массив значений.
   ^self.parser.addArgument[--tag;$.nargs[*]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--tag]]]
+  $lNamespace[^self.parser.parseArgs[^A[--tag]]]
 
   ^self.assertTrue($lNamespace.tag is array)
   ^self.assertNumEq[^lNamespace.tag.count[];0]
 
-  $lNamespace2[^self.parser.parseArgs[^array::create[--tag;a;b]]]
+  $lNamespace2[^self.parser.parseArgs[^A[--tag;a;b]]]
 
   ^self.assertEq[^self.joinArray[$lNamespace2.tag;,];a,b]
 
@@ -615,11 +615,11 @@ options:
 ## nargs ?: явное --maybe=value и default при отсутствии опции.
   ^self.parser.addArgument[--maybe;$.nargs[?] $.const[C] $.default[D]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--maybe=value]]]
+  $lNamespace[^self.parser.parseArgs[^A[--maybe=value]]]
 
   ^self.assertEq[$lNamespace.maybe;value]
 
-  $lNamespace2[^self.parser.parseArgs[^array::create[]]]
+  $lNamespace2[^self.parser.parseArgs[^A[]]]
 
   ^self.assertEq[$lNamespace2.maybe;D]
 
@@ -631,7 +631,7 @@ options:
   $lType[]
 
   ^try{
-    ^self.parser.parseArgs[^array::create[--boom;x]]
+    ^self.parser.parseArgs[^A[--boom;x]]
   }{
     $exception.handled(true)
     $lType[$exception.type]
@@ -644,7 +644,7 @@ options:
   ^self.parser.addArgument[--dry-run]
   ^self.parser.addArgument[--rest;$.nargs[...]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--dry-run;x;--rest;a;--foo]]]
+  $lNamespace[^self.parser.parseArgs[^A[--dry-run;x;--rest;a;--foo]]]
 
   ^self.assertEq[$lNamespace.dry_run;x]
   ^self.assertEq[^self.joinArray[$lNamespace.rest;,];a,--foo]
@@ -653,7 +653,7 @@ options:
 ## "--" после опции с nargs + не попадает в значения: остаток уходит в unrecognized arguments.
   ^self.parser.addArgument[--items;$.nargs[+]]
 
-  $lResult[^self.parseExit[^array::create[--items;a;--;b]]]
+  $lResult[^self.parseExit[^A[--items;a;--;b]]]
 
   ^self.assertEq[$lResult.type;apusArgparse.exit]
   ^self.assertEq[$lResult.source;2]
@@ -681,12 +681,12 @@ epi prog
   ^self.parser.addArgument[--num;$.type[int]]
   ^self.parser.addArgument[--ratio;$.type[double]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--num;1_000;--ratio;1_000.5_0]]]
+  $lNamespace[^self.parser.parseArgs[^A[--num;1_000;--ratio;1_000.5_0]]]
 
   ^self.assertNumEq[$lNamespace.num;1000]
   ^self.assertNumEq[$lNamespace.ratio;1000.5]
 
-  $lResult[^self.parseExit[^array::create[--num;1__0]]]
+  $lResult[^self.parseExit[^A[--num;1__0]]]
 
   ^self.assertEq[$lResult.type;apusArgparse.exit]
   ^self.assertEq[$lResult.comment;usage: prog [--num NUM] [--ratio RATIO]
@@ -699,7 +699,7 @@ prog: error: argument --num: invalid int value: '1__0'
   ^lParser.addArgument[a;$.nargs[?]]
   ^lParser.addArgument[b]
 
-  $lNamespace[^lParser.parseArgs[^array::create[x]]]
+  $lNamespace[^lParser.parseArgs[^A[x]]]
 
   ^self.assertTrue($lNamespace.a is void)
   ^self.assertEq[$lNamespace.b;x]
@@ -708,7 +708,7 @@ prog: error: argument --num: invalid int value: '1__0'
   ^lParser2.addArgument[a;$.nargs[*]]
   ^lParser2.addArgument[b]
 
-  $lNamespace2[^lParser2.parseArgs[^array::create[x]]]
+  $lNamespace2[^lParser2.parseArgs[^A[x]]]
 
   ^self.assertTrue($lNamespace2.a is array)
 
@@ -722,7 +722,7 @@ prog: error: argument --num: invalid int value: '1__0'
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   ^self.parser.addArgument[file;$.nargs[?]]
 
-  $lResult[^self.parser.parseKnownArgs[^array::create[-vx;file]]]
+  $lResult[^self.parser.parseKnownArgs[^A[-vx;file]]]
 
   ^self.assertTrue($lResult.0.v)
   ^self.assertEq[$lResult.0.file;file]
@@ -732,7 +732,7 @@ prog: error: argument --num: invalid int value: '1__0'
 ## Явные dest и metavar перекрывают значения по умолчанию в Namespace и help.
   ^self.parser.addArgument[--dry-run;$.dest[custom] $.metavar[DRY] $.help[run without writing]]
 
-  $lNamespace[^self.parser.parseArgs[^array::create[--dry-run;yes]]]
+  $lNamespace[^self.parser.parseArgs[^A[--dry-run;yes]]]
 
   ^self.assertEq[$lNamespace.custom;yes]
   ^self.assertFalse(^lNamespace.contains[dry_run])

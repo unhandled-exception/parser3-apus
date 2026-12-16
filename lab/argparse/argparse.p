@@ -81,7 +81,7 @@ locals
     }
   }
 
-  $lNames[^array::create[]]
+  $lNames[^A[]]
 
   ^for[i](0;$lNameEnd){
     ^lNames.append[$aArgs.[$i]]
@@ -107,7 +107,7 @@ locals
 
 # dest: имя позиционного аргумента или первый длинный option-string (--x > -x)
   $lDest[$void]
-  $lOptionStrings[^array::create[]]
+  $lOptionStrings[^A[]]
 
   ^if($lIsPositional){
     $lDest[^if(^lOptions.contains[dest]){$lOptions.dest}{$lNames.0}]
@@ -352,7 +352,7 @@ locals
     ^lIndex.inc[]
   }
 
-  $lPositionals[^array::create[]]
+  $lPositionals[^A[]]
   $lActionIndex(0)
 
   ^while($lActionIndex < $self._actionCount){
@@ -366,7 +366,7 @@ locals
   }
 
 # шаг 2: идём по шаблону, чередуя позиционные и опции как CPython
-  $lExtras[^array::create[]]
+  $lExtras[^A[]]
   $lSeen[^hash::create[]]
   $lStart(0)
 
@@ -404,7 +404,7 @@ locals
   }
 
 # шаг 3: проверяем обязательные действия
-  $lRequiredNames[^array::create[]]
+  $lRequiredNames[^A[]]
   $lActionIndex(0)
 
   ^while($lActionIndex < $self._actionCount){
@@ -447,7 +447,7 @@ locals
     ^lActionIndex.inc[]
   }
 
-  $lResultArray[^array::create[$lNamespace;$lExtras]]
+  $lResultArray[^A[$lNamespace;$lExtras]]
   $result[$lResultArray]
 
 @formatUsage[]
@@ -463,7 +463,7 @@ locals
   }
 
   $lUsageLine[${lUsageLine}$self.prog]
-  $lParts[^array::create[]]
+  $lParts[^A[]]
   $lActionIndex(0)
 
   ^while($lActionIndex < $self._actionCount){
@@ -519,8 +519,8 @@ locals
 ${lDescription}^#0A]
   }
 
-  $lPositionals[^array::create[]]
-  $lOptionals[^array::create[]]
+  $lPositionals[^A[]]
+  $lOptionals[^A[]]
   $lActionIndex(0)
 
   ^while($lActionIndex < $self._actionCount){
@@ -626,7 +626,7 @@ ${lEpilog}^#0A]
 @_hashToArray[aHash;aSkipZero]
 ## Превращает хеш с числовыми ключами в массив по возрастанию ключей.
 ## aSkipZero=true — ключ 0 (имя программы в $request:argv) пропускается.
-  $lResult[^array::create[]]
+  $lResult[^A[]]
   $lMax(0)
   ^aHash.foreach[lKey;]{
     $lKeyInt(^lKey.int[])
@@ -713,7 +713,7 @@ ${lEpilog}^#0A]
 
 @_normalizeCollection[aValue]
 ## Копирует массив или числовой хеш (choices) в обычный массив.
-  $lResult[^array::create[]]
+  $lResult[^A[]]
 
   ^if($aValue is array){
     $lResult[^array::copy[$aValue]]
@@ -727,7 +727,7 @@ ${lEpilog}^#0A]
 
 @_normalizeArgs[aArgs]
 ## Приводит аргументы к массиву строк: массив, числовой хеш или $request:argv без [0].
-  $lResult[^array::create[]]
+  $lResult[^A[]]
 
   ^if($aArgs is array){
     $lResult[^array::copy[$aArgs]]
@@ -854,7 +854,7 @@ ${lEpilog}^#0A]
 
   ^if(^self._optionActions.contains[$aArg]){
     $lTuple[^self._makeTuple[$self._optionActions.[$aArg];$aArg;$void;$void]]
-    $result[$.isOption(true) $.tuples[^array::create[$lTuple]]]
+    $result[$.isOption(true) $.tuples[^A[$lTuple]]]
     ^return[]
   }
 
@@ -871,7 +871,7 @@ ${lEpilog}^#0A]
     ^if(^self._optionActions.contains[$lPrefix]){
       $lExplicit[^aArg.mid($lEqPos + 1)]
       $lTuple[^self._makeTuple[$self._optionActions.[$lPrefix];$lPrefix;=;$lExplicit]]
-      $result[$.isOption(true) $.tuples[^array::create[$lTuple]]]
+      $result[$.isOption(true) $.tuples[^A[$lTuple]]]
       ^return[]
     }
   }
@@ -899,7 +899,7 @@ ${lEpilog}^#0A]
 
   $lUnknownAction(-1)
   $lTuple[^self._makeTuple[$lUnknownAction;$aArg;$void;$void]]
-  $result[$.isOption(true) $.tuples[^array::create[$lTuple]]]
+  $result[$.isOption(true) $.tuples[^A[$lTuple]]]
 
 @_makeTuple[aActionIndex;aOptionString;aSep;aExplicit]
 ## Кандидат разбора опции: номер действия, option-string, разделитель и явное значение.
@@ -912,7 +912,7 @@ ${lEpilog}^#0A]
 
 @_getOptionTuples[aArg]
 ## Ищет варианты опции для --long (с allowAbbrev) и коротких кластеров.
-  $lResult[^array::create[]]
+  $lResult[^A[]]
   $lArgLeftTwo[^aArg.left(2)]
   $lTwoDashes(false)
 
@@ -1174,7 +1174,7 @@ ${lEpilog}^#0A]
 
 @_sliceArray[aArray;aStart;aCount]
 ## Копия среза массива: aCount элементов начиная с aStart.
-  $lResult[^array::create[]]
+  $lResult[^A[]]
   $lIndex(0)
 
   ^while($lIndex < $aCount){
@@ -1241,7 +1241,7 @@ ${lEpilog}^#0A]
 @_possiblePositionalCounts[aAction;aPattern;aPos]
 ## Возвращает возможные длины среза для позиционного действия от большего к меньшему
 ## (по одному символу A на аргумент, '-' — маркер "--").
-  $lResult[^array::create[]]
+  $lResult[^A[]]
   $lLength(^aPattern.length[])
   $lMax($lLength - $aPos)
 
@@ -1298,7 +1298,7 @@ ${lEpilog}^#0A]
   $lTryCount($aCount)
 
   ^while($lTryCount > 0){
-    $lCounts[^array::create[]]
+    $lCounts[^A[]]
     $lMatch[^self._matchPositionalsRec[$aPositionals](0)($lTryCount)[$aPattern](0)[$lCounts]]
 
     ^if($lMatch.ok){
@@ -1333,7 +1333,7 @@ ${lEpilog}^#0A]
   }
 
   $lSelectedPattern[^aPattern.mid($aStart)]
-  $lCounts[^array::create[]]
+  $lCounts[^A[]]
   $lFound(false)
   $lTryCount($aPositionals)
 
@@ -1396,7 +1396,7 @@ ${lEpilog}^#0A]
   $lTuples[$aOptionTuples.[$aStartIndex]]
 
   ^if($lTuples > 1){
-    $lMatchItems[^array::create[]]
+    $lMatchItems[^A[]]
     ^lTuples.foreach[;lTuple]{
       ^lMatchItems.append[$lTuple.optionString]
     }
@@ -1411,7 +1411,7 @@ ${lEpilog}^#0A]
   $lOptionString[$lTuple.optionString]
   $lSep[$lTuple.sep]
   $lExplicit[$lTuple.explicit]
-  $lActionTuples[^array::create[]]
+  $lActionTuples[^A[]]
   $lStop($aStartIndex + 1)
   $lSinglePattern[A]
   $lLoop(true)
@@ -1453,7 +1453,7 @@ ${lEpilog}^#0A]
         }
 
 #       короткий кластер -abc: символы без аргументов режем по одной опции
-        ^lActionTuples.append[$.actionIndex[$lActionIndex] $.args[^array::create[]] $.optionString[$lOptionString]]
+        ^lActionTuples.append[$.actionIndex[$lActionIndex] $.args[^A[]] $.optionString[$lOptionString]]
         $lChar[^lOptionString.left(1)]
         $lNewOptionString[${lChar}${lExplicitFirst}]
 
@@ -1482,7 +1482,7 @@ ${lEpilog}^#0A]
       }{
         ^if($lArgCount == 1){
           $lStop($aStartIndex + 1)
-          $lActionArgs[^array::create[$lExplicit]]
+          $lActionArgs[^A[$lExplicit]]
           ^lActionTuples.append[$.actionIndex[$lActionIndex] $.args[$lActionArgs] $.optionString[$lOptionString]]
           $lLoop(false)
         }{
@@ -1678,7 +1678,7 @@ ${lEpilog}^#0A]
     ^return[]
   }
 
-  $lChoiceItems[^array::create[]]
+  $lChoiceItems[^A[]]
   ^lChoices.foreach[;lChoice]{
     $lChoiceString[^self._valueToString[$lChoice]]
     ^lChoiceItems.append['${lChoiceString}']
@@ -1713,7 +1713,7 @@ ${lEpilog}^#0A]
     $lValue[$aAction.default]
 
     ^if($lValue is void){
-      $lValue[^array::create[]]
+      $lValue[^A[]]
     }
 
     $result[$lValue]
@@ -1727,7 +1727,7 @@ ${lEpilog}^#0A]
     ^return[]
   }
 
-  $lValues[^array::create[]]
+  $lValues[^A[]]
   ^aArgStrings.foreach[;lArgString]{
     $lValue[^self._getValue[$aAction;$lArgString]]
     ^lValues.append[$lValue]
@@ -1785,7 +1785,7 @@ ${lEpilog}^#0A]
       $lCurrent[$aNamespace.[$lDest]]
     }
 
-    $lItems[^array::create[]]
+    $lItems[^A[]]
 
     ^if($lCurrent is array){
       $lItems[^array::copy[$lCurrent]]
@@ -1834,7 +1834,7 @@ ${lEpilog}^#0A]
 
 @_wrapText[aText;aWidth]
 ## Жадный перенос слов по ширине aWidth, возвращает строку с \n.
-  $lLines[^array::create[]]
+  $lLines[^A[]]
   $lCurrent[]
   $lWords[^self._splitWords[$aText]]
   ^lWords.foreach[;lWord]{
@@ -1875,7 +1875,7 @@ ${lEpilog}^#0A]
 
 @_splitWords[aText]
 ## Разбивает текст по пробельным символам на массив слов.
-  $lWords[^array::create[]]
+  $lWords[^A[]]
   $lCurrent[]
   $lLength(^aText.length[])
   $lIndex(0)
@@ -2038,7 +2038,7 @@ ${lEpilog}^#0A]
 @_splitHelpLines[aText;aWidth]
 ## Переносит help-текст по ширине и возвращает массив строк.
   $lWrapped[^self._wrapText[$aText;$aWidth]]
-  $lLines[^array::create[]]
+  $lLines[^A[]]
   $lCurrent[]
   $lLength(^lWrapped.length[])
   $lIndex(0)

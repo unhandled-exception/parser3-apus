@@ -101,7 +101,7 @@ $parser[^apusArgparse::create[$.prog[tool] $.description[My tool] $.epilog[See d
 | `const` | любое значение | константа для `storeConst`, `appendConst`, `?`, `storeTrue`/`storeFalse` |
 | `default` | любое значение | значение в Namespace, если аргумент не задан; строка приводится к `type` |
 | `type` | `str` (по умолчанию), `int`, `double` или method-junction | преобразование сырой строки |
-| `choices` | массив значений (`^array::create[a;b]`) | допустимые значения после `type` |
+| `choices` | массив значений (`^A[a;b]`) | допустимые значения после `type` |
 | `required` | bool | обязательность опции (позиционные обязательны, кроме `?`/`*`) |
 | `help` | string | описание в секции help; поддерживается `%(prog)s` |
 | `metavar` | string | подпись значения в usage/help (по умолчанию `DEST` у опций, `dest` у позиционных и `{a,b}` при `choices`) |
@@ -170,10 +170,10 @@ $lParsePort[$lPortParser.parse]
 
 ```
 $ns[^parser.parseArgs[]]                       # из $request:argv без [0]
-$ns[^parser.parseArgs[^array::create[-v;file.txt]]]
+$ns[^parser.parseArgs[^A[-v;file.txt]]]
 $ns[^parser.parseArgs[$lHash]]                 # хеш с числовыми ключами
 $ns[^parser.parseArgs[$lArgs;$lExistingNs]]    # заполнить существующий хеш
-$lKnown[^parser.parseKnownArgs[^array::create[-v;--unknown]]]
+$lKnown[^parser.parseKnownArgs[^A[-v;--unknown]]]
 $lNs[$lKnown.0]
 $lExtras[$lKnown.1]                            # массив лишних аргументов
 ```
