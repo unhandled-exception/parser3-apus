@@ -98,8 +98,8 @@
 
 ## Стандарт и стиль кода
 
-- Целевой стандарт — **C++03/98**, как во всём Parser3. Явный `-std=` в проекте не задаётся; используется дефолт компилятора.
-- Не использовать C++11+ конструкции: `auto`, `nullptr`, range-for, lambdas, `std::unique_ptr`, `constexpr`, `static_assert`, `enum class`. В проекте `override` — это макрос из `pa_memory.h`, а не ключевое слово.
+- Целевой стандарт — **C++17** для всего дерева Parser3 и Apus. Явные флаги `c++17` — в `unit/Makefile`, `tools/lint-apus.sh`, `unit/build-msvc.cmd` (`/std:c++17`) и harness-сборке (`apus`/Docker); апстримные `configure`/`Makefile` не правим.
+- Использовать идиоматичный C++17: `nullptr`, `noexcept`, `constexpr`, range-for, `std::array`/`std::string_view`/`std::optional` там, где безопасно; `using` вместо `typedef`; `#define` только для include guards/условной компиляции. Анонимный `enum` как мешок констант не используем: `inline constexpr` для размеров/лимитов и `enum class` (`AlgoId`, `Dtype`, `Error::Code`) для закрытых наборов. Архитектуру/GC Parser3 и поведение не меняем. Макрос `override` из `pa_memory.h` не трогаем: в fork-owned `.C` после include апстрим-заголовков локальный `#undef override` и реальное ключевое слово там, где безопасно.
 - Отступы — табы; стиль и длина строк — как в соседних `src/classes/*.C`.
 - Имена: `MApusCrypto` для Methoded-класса, `V...` для value-классов, поля с префиксом `f`, статические обработчики `_name`.
 - Шапка файла: `/** @file ... Copyright ... Authors ... */`, `#define IDENT_...`, `volatile const char * IDENT_...`.
@@ -107,7 +107,7 @@
 - Регистрация: `DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);`, `ADD_CLASS_VAR(apus_crypto)` в `classes.C`, `add_native_method(...)`.
 - Ошибки — `throw Exception(...)` в адаптере; ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`. Память — GC Parser3; временные буферы секретов затираются best-effort (`ScopedWipe`/`ScopedWipeBytes`, ADR 0013).
 - Разбор аргументов метода (`MethodParams`) — по месту у вызова, как в соседних `src/classes/*.C`; в отдельный хелпер выносятся только доменные конверсии (`get_data`, `get_dtype`) и общие шаги. Чистые правила адаптера (ключи опций, `mode`/`format`, `bits`/`length`, charset+binary, NUL) — в `apus_crypto_policy.h` с юнитами; Parser-коэрции и `Request` остаются в адаптере.
-- Константы протокола и общих лимитов (размеры ключей, IV, тегов, границы длин) — `enum` в `pa_apus_crypto.h`; дефолты адаптера — локальные `#define`. Магические числа в новом коде не оставляем.
+- Константы протокола и общих лимитов (размеры ключей, IV, тегов, границы длин) — `inline constexpr` с единицами в именах и группировкой по сущности в `pa_apus_crypto.h`; дефолты адаптера — `constexpr`/`inline constexpr`. Магические числа в новом коде не оставляем.
 - Публичный класс — `apus/<class>`. Все комментарии ошибок, которые класс выдаёт (включая переведённые ошибки ядра), начинаются с `apus/<class>: `; сырые `Error.message` ядра префикса не содержат — его добавляет адаптер.
 - Тип и source исключения не меняем. Ошибки Parser3 (`number.format`, `unknown charset`, `base64.format`) сохраняют тип и текст; `base64.format` остаётся `base64.format` с позицией и дополняется контекстом (`ALTER_EXCEPTION_COMMENT`), а не переписывается.
 - Arity-ошибки framework (`native method of '<class>' accepts ...`, `Source: <method>`) не оборачиваем и не дублируем ручными проверками `params.count() < min`: границы задаёт `add_native_method`.
@@ -215,7 +215,7 @@
 - Копия исходников в контейнер распаковывается с `--no-same-owner`: Parser3 safe mode не читает конфиг, принадлежащий чужому пользователю (на GitHub runner исходники uid 1001, контейнер — root).
 - Тесты: `./apus test [unit|sh|golden|ref|lint|sanitize|all]`, default `unit sh` (без Docker). `golden` собирает `bin/parser3`, если его нет, затем запускает `make -C parser3/tests -s -k tests PARSER_EXECUTABLE="$PWD/bin/parser3"` и `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки). `all` = `unit sh golden ref lint sanitize`; `ref` требует Docker. `check-tests.sh` проверяет `results/???.processed` и `results/apus-*.processed`; `*-curl`/`*-sql` не трогает. Тест, неприменимый на платформе, печатает `SKIP` и завершается кодом 77.
 - Уровни тестов:
-  - **Core unit** в корневом `unit/`: `pa_apus_crypto` (OpenSSL), P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; `unit/test.h` — мини-фреймворк C++03 без внешних зависимостей; `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг для юнитов, которым нужен `pa_config_includes.h` (MSVC использует `pa_config_fixed.h`).
+  - **Core unit** в корневом `unit/`: `pa_apus_crypto` (OpenSSL), P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; `unit/test.h` — мини-фреймворк C++17 без внешних зависимостей; `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг для юнитов, которым нужен `pa_config_includes.h` (MSVC использует `pa_config_fixed.h`).
   - **Adapter policy unit** (T41): чистая логика адаптера, вынесенная из `apus_crypto.C`.
   - **Harness sh** (T40): `unit/sh/`, POSIX sh.
   - **Golden** в `parser3/tests`: публичный `^apus/crypto`, known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, кодировки, `aes-genkey`.
@@ -281,7 +281,7 @@
 | T45 | `feature/<iid>-adr-algo-registry` | ADR 0010: magic = формат, version = раскладка, стабильный реестр `algo`; глоссарий cipher/mode/algorithm id |
 | T46 | `feature/<iid>-plan-sync` | синхронизация плана с состоянием тикетов: T7 on hold, нумерация T38/T44/T45 |
 | T47 | `feature/<iid>-lint-tests` | lint-списки: новые unit-тесты и все адаптеры `apus_*.C` |
-| T48 | `feature/<iid>-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` |
+| T48 | `feature/<iid>-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` (#84) |
 | T49 | `feature/<iid>-adr-mgm` | ADR 0010 → Кузнечик-MGM, правило нумерации golden |
 | T50 | `feature/<iid>-release-0.1.0` | релиз `0.1.0`: `VERSION`, CHANGELOG, README («Релизы», статус), ADR 0012, `docs/agents/release.md`, тег `v0.1.0` без артефактов |
 | T51 | `feature/<iid>-crypto-error-privacy` | ошибки `apus/crypto` без данных: `parse_int` для `$.bits`/длин, `unknown charset` без source, golden `apus-008`, unit no-data, ADR 0008 |
