@@ -7,12 +7,11 @@ argparse.p
 ## Разбирает аргументы демо-парсера и печатает Namespace или текст ошибки.
   $result[]
 
-  $lOptions[
+  $lParser[^apusArgparse::create[
     $.prog[apus-argparse-demo]
     $.description[Demo of the Parser3 argparse experiment.]
     $.epilog[Try: demo.p -v --count 3 file.txt]
-  ]
-  $lParser[^apusArgparse::create[$lOptions]]
+  ]]
 
   ^lParser.addArgument[-v;--verbose;
     $.action[storeTrue]
