@@ -163,10 +163,10 @@ AES — симметричный блочный шифр: он шифрует д
 ```parser3
 ^apus/crypto:aes-encrypt[data;secret]
 ^apus/crypto:aes-encrypt[data;secret;
-    $.mode[gcm|cbc]
-    $.bits(128|192|256)
-    $.format[base64url|base64]
-    $.charset[...]
+  $.mode[gcm|cbc]
+  $.bits(128|192|256)
+  $.format[base64url|base64]
+  $.charset[...]
 ]
 ```
 
@@ -369,6 +369,7 @@ $v
 $secret[test-secret]
 $token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
 $info[^apus/crypto:p3c-info[$token]]
+
 $info.algo
 $info.algo_id
 $info.decrypt_method
@@ -469,7 +470,12 @@ $long[^apus/crypto:genpassword(32)]
 ```parser3
 $password[^apus/crypto:genpassword[]]
 $phc[^apus/crypto:argon2id-crypt[$password]]
-^if(^apus/crypto:argon2id-crypt[$password;$phc] eq $phc){ok}{wrong password}
+
+^if(^apus/crypto:argon2id-crypt[$password;$phc] eq $phc){
+  ok
+}{
+  wrong password
+}
 ```
 
 Два вызова `aes-encrypt` для одного текста дают разные конверты, потому что
@@ -479,7 +485,12 @@ IV каждый раз новый:
 $secret[test-secret]
 $a[^apus/crypto:aes-encrypt[hello P3C;$secret]]
 $b[^apus/crypto:aes-encrypt[hello P3C;$secret]]
-^if($a eq $b){same}{different}
+
+^if($a eq $b){
+  same
+}{
+  different
+}
 ```
 
 Явная кодировка и текстовый файл:
@@ -510,10 +521,34 @@ $decrypted.size
 ```parser3
 $secret[test-secret]
 $token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
-^try{^apus/crypto:aes-decrypt[$token;wrong-secret]}{$exception.handled(true)$exception.comment}
-^try{^apus/crypto:aes-encrypt[x;$secret;$.bits[512]]}{$exception.handled(true)$exception.comment}
-^try{^apus/crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]}{$exception.handled(true)$exception.comment}
-^try{^apus/crypto::create[]}{$exception.handled(true)$exception.comment}
+
+^try{
+  ^apus/crypto:aes-decrypt[$token;wrong-secret]
+}{
+  $exception.handled(true)
+  $exception.comment
+}
+
+^try{
+  ^apus/crypto:aes-encrypt[x;$secret;$.bits[512]]
+}{
+  $exception.handled(true)
+  $exception.comment
+}
+
+^try{
+  ^apus/crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]
+}{
+  $exception.handled(true)
+  $exception.comment
+}
+
+^try{
+  ^apus/crypto::create[]
+}{
+  $exception.handled(true)
+  $exception.comment
+}
 ```
 
 Неверный secret, подмена ciphertext/tag или структурно валидная подмена
@@ -603,7 +638,7 @@ plaintext.
 (`encrypt(..., 'aes-cbc/pad:pkcs')`). Методы временные: после миграции класс
 удаляется.
 
-```
+```parser3
 ^apus/legacy:pg-aes-encrypt[data;key]
 ^apus/legacy:pg-aes-decrypt[data;key]
 ```
@@ -621,7 +656,7 @@ plaintext.
 
 Миграция на P3C:
 
-```
+```parser3
 # старые данные были байтами source charset (например, windows-1251)
 $plain[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
 $token[^apus/crypto:aes-encrypt[$plain;$secret;$.charset[windows-1251]]]

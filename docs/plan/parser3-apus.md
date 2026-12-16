@@ -13,19 +13,21 @@
 
 ## Дизайн v1
 
-```
-^apus/crypto:aes-genkey[]                   default 256 бит
-^apus/crypto:aes-genkey(128|192|256)        22/32/43 символа base64url
+```parser3
+# default 256 бит
+^apus/crypto:aes-genkey[]
+# 22/32/43 символа base64url
+^apus/crypto:aes-genkey(128|192|256)
 
 ^apus/crypto:aes-encrypt[data;secret;
-    $.mode[gcm|cbc]                 default gcm
-    $.bits(128|192|256)             default 256
-    $.format[base64url|base64]      default base64url без padding
-    $.charset[...]                  кодировка плейнтекста в конверте, default UTF-8
+  $.mode[gcm|cbc]
+  $.bits(128|192|256)
+  $.format[base64url|base64]
+  $.charset[...]
 ]
 
 ^apus/crypto:aes-decrypt[data;secret;
-    $.format[base64url|base64]
+  $.format[base64url|base64]
 ]
 ```
 
@@ -59,7 +61,7 @@
 
 ### `^apus/crypto:argon2id-crypt`
 
-```
+```parser3
 ^apus/crypto:argon2id-crypt[text]
 ^apus/crypto:argon2id-crypt[text;$argon2id$]
 ^apus/crypto:argon2id-crypt[text;$argon2id$v=19$m=...,t=...,p=...$]
@@ -76,9 +78,11 @@
 
 ### `^apus/crypto:genpassword`
 
-```
-^apus/crypto:genpassword[]      ; default 20
-^apus/crypto:genpassword(len)   ; 8..256
+```parser3
+# default 20
+^apus/crypto:genpassword[]
+# 8..256
+^apus/crypto:genpassword(len)
 ```
 
 - Алфавит `A-Z a-z 0-9` + `!@#$%^*()-_=+[]{}:;,.?`; минимум по одному символу каждого класса; первый символ — буква; CSPRNG; результат clean.
