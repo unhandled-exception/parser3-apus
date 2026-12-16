@@ -31,12 +31,12 @@ locals
 
 @create[aOptions]
 ## Создаёт парсер: prog, usage, description, epilog, addHelp, allowAbbrev.
+  $aOptions[^hash::create[$aOptions]]
+
   $self._actions[^hash::create[]]
   $self._optionActions[^hash::create[]]
   $self._actionCount(0)
   $self._width(78)
-
-  $aOptions[^hash::create[$aOptions]]
 
   $self.prog[]
 
