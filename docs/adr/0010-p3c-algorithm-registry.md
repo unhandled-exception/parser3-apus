@@ -4,6 +4,8 @@
 
 **Дата:** 2026-12-11
 
+**Изменено 2026-12-16:** имена значений `p3c-info` (`algo`, `mode`, `kdf`) приведены к строчным, чтобы их можно было передавать в опции методов шифрования; см. таблицу инспектора.
+
 **Изменено 2026-12-11:** `algo=3` переназначен под **KUZNYECHIK-MGM**;
 Магма, CTR+CMAC и `algo=4` убраны из планов. Кода, конвертов и тестов с
 `algo=3/4` не существует, поэтому переназначение безопасно (см. T8, T49).
@@ -88,10 +90,10 @@
 
 | Поле | Значения |
 |---|---|
-| `algo` | `GCM`, `CBC`, `KUZNYECHIK-MGM`, `unknown` |
+| `algo` | `gcm`, `cbc`, `kuznyechik-mgm`, `unknown` |
 | `algo_id` | `1`, `2`, `3`, `N` |
-| `mode` | `GCM`, `CBC`, `MGM`, `unknown` |
-| `kdf` | `HKDF-SHA256`, `unknown` |
+| `mode` | `gcm`, `cbc`, `mgm`, `unknown` |
+| `kdf` | `hkdf-sha256`, `unknown` |
 | `kdf_id` | `1`, `N` |
 | `decrypt_method` | `aes-decrypt` (1, 2), `kuz-decrypt` (3), `none` |
 

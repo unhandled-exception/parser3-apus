@@ -59,6 +59,14 @@ taglen: ^if(^m.match[^^0+\z][]){clean}{tainted}
 $m[^reflection:tainting[$g.bodylen]]
 bodylen: ^if(^m.match[^^0+\z][]){clean}{tainted}
 
+Round-trip with info values
+$re[^apus/crypto:aes-encrypt[hello P3C;test-secret;$.mode[$c.mode] $.bits[$c.bits]]]
+reencrypted: ^apus/crypto:aes-decrypt[$re;test-secret]
+$re_charset[^apus/crypto:aes-encrypt[hello P3C;test-secret;$.mode[$w.mode] $.bits[$w.bits] $.charset[$w.charset]]]
+reencrypted charset: ^apus/crypto:aes-decrypt[$re_charset;test-secret]
+$re_utf8[^apus/crypto:aes-encrypt[hello P3C;test-secret;$.mode[$g.mode] $.bits[$g.bits] $.charset[$g.charset]]]
+reencrypted empty charset: ^apus/crypto:aes-decrypt[$re_utf8;test-secret]
+
 Errors
 Base64: ^try-catch{^apus/crypto:p3c-info[not-base64!]}
 Empty: ^try-catch{^apus/crypto:p3c-info[$empty]}

@@ -55,19 +55,19 @@ int main() {
 	CHECK_STREQ(BAD_LENGTH, "apus/crypto: length must be 8..256");
 	CHECK_STREQ(CHARSET_WITH_BINARY, "apus/crypto: charset is not applicable to binary data");
 
-	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::AesGcm), "GCM");
-	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::AesCbcHmacSha256), "CBC");
+	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::AesGcm), "gcm");
+	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::AesCbcHmacSha256), "cbc");
 	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::KuznyechikMgm),
-		"KUZNYECHIK-MGM");
+		"kuznyechik-mgm");
 	CHECK_STREQ(p3c_algo_name(static_cast<pa_apus_crypto::AlgoId>(9)),
 		"unknown");
-	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::AesGcm), "GCM");
-	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::AesCbcHmacSha256), "CBC");
-	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::KuznyechikMgm), "MGM");
+	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::AesGcm), "gcm");
+	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::AesCbcHmacSha256), "cbc");
+	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::KuznyechikMgm), "mgm");
 	CHECK_STREQ(p3c_mode_name(static_cast<pa_apus_crypto::AlgoId>(9)),
 		"unknown");
 	CHECK_STREQ(p3c_kdf_name(pa_apus_crypto::KdfId::HkdfSha256),
-		"HKDF-SHA256");
+		"hkdf-sha256");
 	CHECK_STREQ(p3c_kdf_name(static_cast<pa_apus_crypto::KdfId>(7)),
 		"unknown");
 	CHECK_STREQ(p3c_dtype_name(pa_apus_crypto::Dtype::String), "string");

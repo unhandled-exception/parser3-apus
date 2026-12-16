@@ -203,10 +203,14 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 						apus_crypto_policy::BAD_FORMAT);
 				break;
 			}
-			case apus_crypto_policy::Option::Charset:
+			case apus_crypto_policy::Option::Charset: {
 				options.charset_explicit = true;
-				payload_charset = &resolve_charset_no_source(value.as_string());
+				const String& charset_value = value.as_string();
+				payload_charset = charset_value.is_empty()
+					? &pa_UTF8_charset
+					: &resolve_charset_no_source(charset_value);
 				break;
+			}
 			default:
 				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
 			}
@@ -450,7 +454,8 @@ static void _p3c_info(Request& r, MethodParams& params) {
 		new VString(apus_crypto_policy::p3c_dtype_name(header.dtype),
 			String::L_TAINTED));
 	HASH_PUT_CSTR(hash, "charset",
-		new VString(header.charset.c_str(), String::L_TAINTED));
+		new VString(*new String(pa_strdup(header.charset.data(),
+			header.charset.size()), String::L_TAINTED)));
 	HASH_PUT_CSTR(hash, "ivlen",
 		new VInt(static_cast<pa_wint>(header.iv.size())));
 	HASH_PUT_CSTR(hash, "taglen",

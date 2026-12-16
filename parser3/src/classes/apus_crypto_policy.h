@@ -153,11 +153,11 @@ inline constexpr Algo_metadata p3c_algo_metadata(
 		pa_apus_crypto::AlgoId algo_id) noexcept {
 	switch(algo_id) {
 	case pa_apus_crypto::AlgoId::AesGcm:
-		return { "GCM", "GCM", "aes-decrypt" };
+		return { "gcm", "gcm", "aes-decrypt" };
 	case pa_apus_crypto::AlgoId::AesCbcHmacSha256:
-		return { "CBC", "CBC", "aes-decrypt" };
+		return { "cbc", "cbc", "aes-decrypt" };
 	case pa_apus_crypto::AlgoId::KuznyechikMgm:
-		return { "KUZNYECHIK-MGM", "MGM", "kuz-decrypt" };
+		return { "kuznyechik-mgm", "mgm", "kuz-decrypt" };
 	default:
 		return { "unknown", "unknown", "none" };
 	}
@@ -176,7 +176,7 @@ inline constexpr const char *p3c_mode_name(
 inline constexpr const char *p3c_kdf_name(
 		pa_apus_crypto::KdfId kdf_id) noexcept {
 	return kdf_id == pa_apus_crypto::KdfId::HkdfSha256
-		? "HKDF-SHA256" : "unknown";
+		? "hkdf-sha256" : "unknown";
 }
 
 inline constexpr const char *p3c_dtype_name(

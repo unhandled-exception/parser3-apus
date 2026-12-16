@@ -181,7 +181,7 @@ AES — симметричный блочный шифр: он шифрует д
   `A-Za-z0-9-_` без padding, токен безопасен в URL, cookie и JSON; `base64` —
   стандартный алфавит `+/` с padding, для обмена с внешними системами.
 - `$.charset` — кодировка открытого текста внутри конверта, по умолчанию
-  UTF-8. Для binary-данных параметр запрещён. Непереводимые символы
+  UTF-8; явное пустое значение также означает UTF-8. Для binary-данных параметр запрещён. Непереводимые символы
   кодируются нативно, как в `Charset::transcode`: `&#N;` для BMP и `%XX`
   на каждый байт UTF-8 вне BMP. Строка с `\x00` не шифруется как String:
   сохраните такие данные в бинарный файл.
@@ -322,10 +322,10 @@ $v
 | Поле | Значение |
 |---|---|
 | `version` | `1` |
-| `algo` | `GCM`, `CBC`, `KUZNYECHIK-MGM` или `unknown` |
+| `algo` | `gcm`, `cbc`, `kuznyechik-mgm` или `unknown` |
 | `algo_id` | `1`, `2`, `3` или `N` из заголовка |
-| `mode` | `GCM`, `CBC`, `MGM` или `unknown` |
-| `kdf` | `HKDF-SHA256` или `unknown` |
+| `mode` | `gcm`, `cbc`, `mgm` или `unknown` |
+| `kdf` | `hkdf-sha256` или `unknown` |
 | `kdf_id` | `1` или `N` из заголовка |
 | `bits` | `128`, `192` или `256` |
 | `dtype` | `string`, `text` или `binary` |
@@ -343,6 +343,9 @@ $v
   `decrypt_method` — `none`.
 - Для `algo=3` (будущий `apus/gost`, Kuznyechik-MGM) возвращается
   `decrypt_method=kuz-decrypt`; для `algo=1/2` — `aes-decrypt`.
+- Строчные значения `mode`/`bits`/`charset` можно передавать обратно в
+  `aes-encrypt`: `$.mode[$info.mode]`, `$.bits[$info.bits]`,
+  `$.charset[$info.charset]` (пустой `charset` означает UTF-8).
 - `token` — base64url/base64 `String` или `VFile` (текстовый или бинарный).
   Принимаются оба алфавита, padding и whitespace.
 - Тело конверта не расшифровывается и секрет не нужен.

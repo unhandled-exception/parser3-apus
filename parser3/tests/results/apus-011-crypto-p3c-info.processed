@@ -1,18 +1,18 @@
 Content-Type: text/html
-Content-Length: 2638
+Content-Length: 2757
 
 Known GCM
-gcm: version=[1] algo=[GCM] algo_id=[1] mode=[GCM] kdf=[HKDF-SHA256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decrypt_method=[aes-decrypt]
+gcm: version=[1] algo=[gcm] algo_id=[1] mode=[gcm] kdf=[hkdf-sha256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decrypt_method=[aes-decrypt]
 Known CBC
-cbc: version=[1] algo=[CBC] algo_id=[2] mode=[CBC] kdf=[HKDF-SHA256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[32] bodylen=[16] decrypt_method=[aes-decrypt]
+cbc: version=[1] algo=[cbc] algo_id=[2] mode=[cbc] kdf=[hkdf-sha256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[32] bodylen=[16] decrypt_method=[aes-decrypt]
 Known GCM text with charset
-charset: algo=[GCM] kdf=[HKDF-SHA256] bits=[256] dtype=[text] charset=[WINDOWS-1251] ivlen=[12] taglen=[16] bodylen=[6] decrypt_method=[aes-decrypt]
+charset: algo=[gcm] kdf=[hkdf-sha256] bits=[256] dtype=[text] charset=[WINDOWS-1251] ivlen=[12] taglen=[16] bodylen=[6] decrypt_method=[aes-decrypt]
 Future Kuznyechik-MGM
-kuz: version=[1] algo=[KUZNYECHIK-MGM] algo_id=[3] mode=[MGM] kdf=[HKDF-SHA256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[16] bodylen=[3] decrypt_method=[kuz-decrypt]
+kuz: version=[1] algo=[kuznyechik-mgm] algo_id=[3] mode=[mgm] kdf=[hkdf-sha256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[16] bodylen=[3] decrypt_method=[kuz-decrypt]
 Unknown algo and KDF
 unknown: version=[1] algo=[unknown] algo_id=[9] mode=[unknown] kdf=[unknown] kdf_id=[7] bits=[256] dtype=[string] charset=[] ivlen=[2] taglen=[2] bodylen=[2] decrypt_method=[none]
 File token
-file: version=[1] algo=[GCM] algo_id=[1] mode=[GCM] kdf=[HKDF-SHA256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decrypt_method=[aes-decrypt]
+file: version=[1] algo=[gcm] algo_id=[1] mode=[gcm] kdf=[hkdf-sha256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decrypt_method=[aes-decrypt]
 Taint
 algo: tainted
 mode: tainted
@@ -27,6 +27,10 @@ bits: clean
 ivlen: clean
 taglen: clean
 bodylen: clean
+Round-trip with info values
+reencrypted: hello P3C
+reencrypted charset: hello P3C
+reencrypted empty charset: hello P3C
 Errors
 Base64: Exception type: base64.format,
 Source: p3c-info,

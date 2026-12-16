@@ -838,7 +838,7 @@ apus/crypto
         inspects a base64 P3C token string or file without a secret or decryption
         returns a hash: version, algo, algo_id, mode, kdf, kdf_id, bits, dtype, charset,
         ivlen, taglen, bodylen, decrypt_method
-        algo: GCM|CBC|KUZNYECHIK-MGM|unknown; mode: GCM|CBC|MGM|unknown; kdf: HKDF-SHA256|unknown
+        algo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown
         decrypt_method: aes-decrypt (1,2), kuz-decrypt (3), none; unknown algo/kdf are allowed
         metadata is unauthenticated until decrypt with a secret; string fields are tainted, numbers are clean
     ^apus/crypto:argon2id-crypt[password[$phc]]
