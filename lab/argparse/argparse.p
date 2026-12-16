@@ -958,15 +958,14 @@ locals
     ^case[+]{
       ^return[expected at least one argument]
     }
-    ^case[DEFAULT]{
-      $lN(^lNargs.int(0))
-      ^if($lN == 1){
-        ^return[expected 1 argument]
-      }
-
-      $result[expected $lN arguments]
-    }
   }
+
+  $lN(^lNargs.int(0))
+  ^if($lN == 1){
+    ^return[expected 1 argument]
+  }
+
+  $result[expected $lN arguments]
 
 @_actionName[aAction]
 ## Имя действия для сообщений: option-strings через '/', metavar или dest.
@@ -1020,22 +1019,21 @@ locals
 
   ^switch[$lNargs]{
     ^case[default]{
-      $result($lA == 1)
+      ^return($lA == 1)
     }
     ^case[?]{
-      $result($lA <= 1)
+      ^return($lA <= 1)
     }
     ^case[*]{
-      $result(true)
+      ^return(true)
     }
     ^case[+]{
-      $result($lA >= 1)
-    }
-    ^case[DEFAULT]{
-      $lN(^lNargs.int(0))
-      $result($lA == $lN)
+      ^return($lA >= 1)
     }
   }
+
+  $lN(^lNargs.int(0))
+  $result($lA == $lN)
 
 @_possiblePositionalCounts[aAction;aPattern;aPos]
 ## Возвращает возможные длины среза для позиционного действия от большего к меньшему
@@ -1659,11 +1657,10 @@ locals
     ^case[remainder]{
       ^return[...]
     }
-    ^case[DEFAULT]{
-      $lN(^lNargs.int(0))
-      $result[^for[i](0;$lN - 1){$lMetavar}[ ]]
-    }
   }
+
+  $lN(^lNargs.int(0))
+  $result[^for[i](0;$lN - 1){$lMetavar}[ ]]
 
 @_formatActionInvocation[aAction]
 ## Заголовок действия в help: опции через ", " и аргументы; для позиционного — metavar.
