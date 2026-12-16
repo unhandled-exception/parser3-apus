@@ -22,9 +22,10 @@ upstream `master` на момент синхронизации и не меня�
   классов в `$CLASSES`/reflection.
 - Новые встроенные классы Apus живут в namespace `apus/`: `apus/crypto`,
   временный `apus/legacy`, будущие `apus/jwt` и другие.
-- Помимо встроенных классов `apus/*`, в репозитории есть экспериментальный
-  класс на Parser3 `apusArgparse`; он не входит в бинарник и подключается
-  через `@USE`.
+- Помимо встроенных классов `apus/*`, в `lab/` есть экспериментальные классы
+  на Parser3 — сейчас `apusArgparse`; они не входят в бинарник, подключаются
+  через `@USE` и не следуют namespace `apus/` (исключение для лаборатории,
+  ADR 0007).
 - Wire-формат P3C и HKDF info strings стабильны; уже созданные конверты
   читаются новыми версиями.
 - Изменения в upstream-коде — только инфраструктурные и платформенные:
@@ -47,13 +48,16 @@ Apus добавляет новые публичные классы; сущест
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pg-aes-encrypt`/`pg-aes-decrypt` для миграции старых данных; будет удалён.
 
-### Классы на Parser3
+### Лабораторные классы на Parser3
+
+Экспериментальные классы на Parser3 лежат в `lab/`, не входят в бинарник и
+подключаются через `@USE`:
 
 - [`apusArgparse`](lab/argparse/README.md) — экспериментальный порт
   публичного интерфейса Python `argparse` на чистом Parser3 (без C++):
   объявление позиционных и опциональных аргументов, `parseArgs`/
-  `parseKnownArgs`, help/usage и `apus.argparse.exit`. Не входит в бинарник:
-  скрипт лежит в `lab/argparse/argparse.p` и подключается через `@USE`.
+  `parseKnownArgs`, help/usage и `apus.argparse.exit`. Скрипт —
+  `lab/argparse/argparse.p`.
 
 Остальные изменения — инфраструктурные: сборка `apus build`, Docker/CI,
 baseline и контроль размера.
