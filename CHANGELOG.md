@@ -39,8 +39,8 @@
   bug #49); content-type по имени URL игнорирует query, пустой/NULL
   content-type берётся по имени; `file::sql` для пустого/NULL значения даёт
   пустой файл; `double:inc`/`dec`/`mul`/`div` при переполнении бросают
-  `number.format`; добавлены upstream-тесты 097, 223, 223-curl, 275, 276, 383,
-  388-sql, 476, 489 и httpd 056 (#192).
+  `number.format`; обновлены upstream-тесты 097, 223, 223-curl, 275, 276, 383,
+  388-sql, 476, 489 и добавлен httpd 056 (#192).
 - Весь fork-owned C++ переведён на C++17 (#161): явные флаги `c++17` в
   `unit/Makefile`, `tools/lint-apus.sh`, `unit/build-msvc.cmd` и `apus build`;
   `inline constexpr` вместо анонимного `enum`, `enum class` для `AlgoId`,
