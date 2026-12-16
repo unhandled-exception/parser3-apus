@@ -675,10 +675,6 @@ locals
 ## Приводит значение опции к bool: bool, "true"/"false"/"0"/число, void -> aDefault.
   $result($aDefault)
 
-  ^if($aValue is void){
-    ^return[]
-  }
-
   ^if($aValue is bool){
     $result($aValue)
     ^return[]
@@ -689,7 +685,9 @@ locals
     ^return[]
   }
 
-  $result($aValue)
+  ^if($aValue is int || $aValue is double){
+    $result($aValue)
+  }
 
 @_normalizeCollection[aValue]
 ## Копирует массив или числовой хеш (choices) в обычный массив.
