@@ -373,7 +373,7 @@ P3C и JWT не дублируют друг друга:
 - `secret` нормализуется из `source` в UTF-8 перед HKDF; пустой secret — ошибка.
 - HKDF info включает `<bits>`: `P3C-AES-GCM-<bits>-v1`, `P3C-AES-CBC-ENC-<bits>-v1`, `P3C-AES-CBC-MAC-<bits>-v1`; HKDF salt = IV/nonce.
 - Конверт: `version=1`; `algo` 1 GCM/2 CBC; `kdf` 1 HKDF-SHA256; `keybits` 2 байта BE; `dtype` 1 String/2 VFile-text/3 VFile-binary; `charsetlen` 1 байт (0 = UTF-8, для binary 0); `ivlen`/`taglen` по 1 байту; `header = magic..taglen`.
-- `$.charset` только у `aes-encrypt`; default UTF-8; явный `utf-8` канонизируется в 0; decrypt читает из конверта; binary+charset — ошибка; неизвестная кодировка — исключение; непереводимые символы — нативное `Charset::transcode` (`&#N;`/`%XX`).
+- `$.charset` только у `aes-encrypt`; default UTF-8; явный `utf-8` или пустое значение канонизируется в 0 (допустимо и для binary); decrypt читает из конверта; binary+непустой charset — ошибка; неизвестная кодировка — исключение; непереводимые символы — нативное `Charset::transcode` (`&#N;`/`%XX`).
 - Base64: `base64url` без padding по умолчанию, `base64` с padding по опции; на чтении оба алфавита, padding и whitespace.
 - Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`; адаптер переводит в Parser `Exception`. Auth failure — обезличенный `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
 - Сборка: `libpa_apus_crypto.la` в `parser3/src/lib` и системный OpenSSL ≥ 3.0; unit-тесты компилируют те же исходники напрямую.

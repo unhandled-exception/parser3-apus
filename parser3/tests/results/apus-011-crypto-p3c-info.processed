@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2757
+Content-Length: 2787
 
 Known GCM
 gcm: version=[1] algo=[gcm] algo_id=[1] mode=[gcm] kdf=[hkdf-sha256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decrypt_method=[aes-decrypt]
@@ -31,6 +31,7 @@ Round-trip with info values
 reencrypted: hello P3C
 reencrypted charset: hello P3C
 reencrypted empty charset: hello P3C
+reencrypted binary: size=[12]
 Errors
 Base64: Exception type: base64.format,
 Source: p3c-info,

@@ -204,11 +204,14 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 				break;
 			}
 			case apus_crypto_policy::Option::Charset: {
-				options.charset_explicit = true;
 				const String& charset_value = value.as_string();
-				payload_charset = charset_value.is_empty()
-					? &pa_UTF8_charset
-					: &resolve_charset_no_source(charset_value);
+				if(charset_value.is_empty()) {
+					options.charset_explicit = false;
+					payload_charset = &pa_UTF8_charset;
+				} else {
+					options.charset_explicit = true;
+					payload_charset = &resolve_charset_no_source(charset_value);
+				}
 				break;
 			}
 			default:
