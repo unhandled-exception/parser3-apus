@@ -504,8 +504,7 @@ locals
 
 @error[aMessage]
 ## Бросает apus.argparse.exit со статусом 2, usage и сообщением об ошибке.
-  $lText[^self.formatUsage[]$self.prog: error: $aMessage^#0A]
-  ^throw[apus.argparse.exit;2;$lText]
+  ^throw[apus.argparse.exit;2;^self.formatUsage[]$self.prog: error: $aMessage^#0A]
 
 @exit[aStatus;aMessage]
 ## Бросает apus.argparse.exit: source=статус (0 по умолчанию), comment=текст.
