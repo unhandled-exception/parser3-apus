@@ -1,3 +1,6 @@
+# lab/argparse: экспериментальный порт публичного интерфейса Python argparse на Parser3.
+# Эталон поведения и текстов — Python 3.15.3. См. lab/argparse/README.md.
+
 @CLASS
 apusArgparse
 
@@ -5,6 +8,7 @@ apusArgparse
 locals
 
 @create[aOptions]
+## Создаёт парсер: prog, usage, description, epilog, addHelp, allowAbbrev, version.
   $self._actions[^hash::create[]]
   $self._optionActions[^hash::create[]]
   $self._actionCount(0)
@@ -34,6 +38,7 @@ locals
   }
 
 @addArgument[*aArgs]
+## Добавляет аргумент: имена/флаги, затем один или несколько хешей опций.
   $lArgCount(^aArgs.count[])
   ^if($lArgCount == 0){
     $result[]
@@ -205,7 +210,7 @@ locals
     }
   }
   ^if(^lOptions.contains[required]){
-    $lRequired[^self._toBool[$lOptions.required](false)]
+    $lRequired[^self._parseBoolOption[$lOptions.required](false)]
   }
 
   $lAction[
@@ -239,20 +244,18 @@ locals
   $result[]
 
 @parseArgs[aArgs;aNamespace]
+## Разбирает аргументы и возвращает Namespace (хеш); лишние аргументы — ошибка.
   $lNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
   $lParsed[^self.parseKnownArgs[$aArgs;$lNamespace]]
   $lExtras[$lParsed.1]
   ^if(^lExtras.count[] > 0){
-    $lJoined[]
-    ^lExtras.foreach[;lExtra]{
-      ^if($lJoined ne ""){$lJoined[${lJoined} ]}
-      $lJoined[${lJoined}${lExtra}]
-    }
+    $lJoined[^self._joinStrings[$lExtras][ ]]
     ^self.error[unrecognized arguments: ${lJoined}]
   }
   $result[$lParsed.0]
 
 @parseKnownArgs[aArgs;aNamespace]
+## Разбирает известные аргументы; возвращает [namespace; extras].
   $lNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
   ^self._setDefaults[$lNamespace]
 
@@ -338,11 +341,7 @@ locals
     $lActionIndex($lActionIndex + 1)
   }
   ^if(^lRequiredNames.count[] > 0){
-    $lRequiredList[]
-    ^lRequiredNames.foreach[;lRequiredName]{
-      ^if($lRequiredList ne ""){$lRequiredList[${lRequiredList}, ]}
-      $lRequiredList[${lRequiredList}${lRequiredName}]
-    }
+    $lRequiredList[^self._joinStrings[$lRequiredNames][, ]]
     ^self.error[the following arguments are required: ${lRequiredList}]
   }
 
@@ -368,6 +367,7 @@ locals
   $result[$lResultArray]
 
 @formatUsage[]
+## Возвращает строку usage в формате Python argparse.
   $lUsageLine[usage: ]
   ^if(!($self.usage is void)){
     $lUsageText[$self.usage]
@@ -410,6 +410,7 @@ locals
   $result[${lUsageLine}^#0A]
 
 @formatHelp[]
+## Возвращает строку help в формате Python argparse.
   $lUsage[^self.formatUsage[]]
   $lHelp[$lUsage]
   ^if(!($self.description is void) && $self.description ne ""){
@@ -471,17 +472,21 @@ ${lEpilog}^#0A]
   $result[$lHelp]
 
 @printUsage[]
+## Библиотечный вариант print_usage: возвращает строку, не печатает.
   $result[^self.formatUsage[]]
 
 @printHelp[]
+## Библиотечный вариант print_help: возвращает строку, не печатает.
   $result[^self.formatHelp[]]
 
 @error[aMessage]
+## Бросает apusArgparse.exit со статусом 2, usage и сообщением об ошибке.
   $lUsage[^self.formatUsage[]]
   $lText[${lUsage}$self.prog: error: ${aMessage}^#0A]
   ^throw[apusArgparse.exit;2;$lText]
 
 @exit[aStatus;aMessage]
+## Бросает apusArgparse.exit: source=статус (0 по умолчанию), comment=текст.
   $lStatus(0)
   ^if(!($aStatus is void)){
     $lStatus($aStatus)
@@ -500,7 +505,51 @@ ${lEpilog}^#0A]
   }
   $result[$lValue]
 
-@_toBool[aValue;aDefault]
+@_hashToArray[aHash;aSkipZero]
+  $lResult[^array::create[]]
+  $lMax(0)
+  ^aHash.foreach[lKey;]{
+    $lKeyInt(^lKey.int[])
+    ^if($lKeyInt > $lMax){$lMax($lKeyInt)}
+  }
+  ^for[i](0;$lMax){
+    $lKeyString[$i]
+    ^if((!$aSkipZero || $i != 0) && ^aHash.contains[$lKeyString]){
+      ^lResult.append[$aHash.[$lKeyString]]
+    }
+  }
+  $result[$lResult]
+
+@_joinStrings[aItems;aSeparator]
+  $lResult[]
+  ^aItems.foreach[;lItem]{
+    ^if($lResult ne ""){$lResult[${lResult}${aSeparator}]}
+    $lResult[${lResult}${lItem}]
+  }
+  $result[$lResult]
+
+@_spaces[aCount]
+  $lResult[]
+  $lIndex(0)
+  ^while($lIndex < $aCount){
+    $lResult[${lResult} ]
+    $lIndex($lIndex + 1)
+  }
+  $result[$lResult]
+
+@_splitEquals[aArg]
+  $lPrefix[$aArg]
+  $lSep[$void]
+  $lExplicit[$void]
+  $lEqPos[^aArg.pos[=]]
+  ^if($lEqPos >= 0){
+    $lPrefix[^aArg.left($lEqPos)]
+    $lSep[=]
+    $lExplicit[^aArg.mid($lEqPos + 1)]
+  }
+  $result[$.prefix[$lPrefix] $.sep[$lSep] $.explicit[$lExplicit]]
+
+@_parseBoolOption[aValue;aDefault]
   $lResult($aDefault)
   ^if($aValue is void){
     $result($lResult)
@@ -530,17 +579,7 @@ ${lEpilog}^#0A]
     $lResult[^array::copy[$aValue]]
   }{
     ^if($aValue is hash){
-      $lMax(0)
-      ^aValue.foreach[lKey;]{
-        $lKeyInt(^lKey.int[])
-        ^if($lKeyInt > $lMax){$lMax($lKeyInt)}
-      }
-      ^for[i](0;$lMax){
-        $lKeyString[$i]
-        ^if(^aValue.contains[$lKeyString]){
-          ^lResult.append[$aValue.[$lKeyString]]
-        }
-      }
+      $lResult[^self._hashToArray[$aValue](false)]
     }
   }
   $result[$lResult]
@@ -553,33 +592,12 @@ ${lEpilog}^#0A]
     ^return[]
   }
   ^if($aArgs is hash){
-    $lMax(0)
-    ^aArgs.foreach[lKey;]{
-      $lKeyInt(^lKey.int[])
-      ^if($lKeyInt > $lMax){$lMax($lKeyInt)}
-    }
-    ^for[i](0;$lMax){
-      $lKeyString[$i]
-      ^if($i != 0 && ^aArgs.contains[$lKeyString]){
-        ^lResult.append[$aArgs.[$lKeyString]]
-      }
-    }
-    $result[$lResult]
+    $result[^self._hashToArray[$aArgs](true)]
     ^return[]
   }
   $lArgv[$request:argv]
   ^if($lArgv is hash){
-    $lMax(0)
-    ^lArgv.foreach[lKey;]{
-      $lKeyInt(^lKey.int[])
-      ^if($lKeyInt > $lMax){$lMax($lKeyInt)}
-    }
-    ^for[i](0;$lMax){
-      $lKeyString[$i]
-      ^if($i != 0 && ^lArgv.contains[$lKeyString]){
-        ^lResult.append[$lArgv.[$lKeyString]]
-      }
-    }
+    $lResult[^self._hashToArray[$lArgv](true)]
   }
   $result[$lResult]
 
@@ -712,16 +730,11 @@ ${lEpilog}^#0A]
   $lArgLeftTwo[^aArg.left(2)]
   $lTwoDashes(false)
   ^if($lArgLeftTwo eq "--"){$lTwoDashes(true)}
-  $lEqPos[^aArg.pos[=]]
+  $lParts[^self._splitEquals[$aArg]]
+  $lPrefix[$lParts.prefix]
+  $lSep[$lParts.sep]
+  $lExplicit[$lParts.explicit]
   ^if($lTwoDashes){
-    $lPrefix[$aArg]
-    $lSep[$void]
-    $lExplicit[$void]
-    ^if($lEqPos >= 0){
-      $lPrefix[^aArg.left($lEqPos)]
-      $lSep[=]
-      $lExplicit[^aArg.mid($lEqPos + 1)]
-    }
     ^if($self._allowAbbrev){
       $lPrefixLength(^lPrefix.length[])
       ^self._optionActions.foreach[lOption;lActionIndex]{
@@ -731,14 +744,6 @@ ${lEpilog}^#0A]
       }
     }
   }{
-    $lPrefix[$aArg]
-    $lSep[$void]
-    $lExplicit[$void]
-    ^if($lEqPos >= 0){
-      $lPrefix[^aArg.left($lEqPos)]
-      $lSep[=]
-      $lExplicit[^aArg.mid($lEqPos + 1)]
-    }
     $lShortPrefix[^aArg.left(2)]
     $lShortExplicit[^aArg.mid(2)]
     $lPrefixLength(^lPrefix.length[])
@@ -897,12 +902,7 @@ ${lEpilog}^#0A]
 
 @_actionName[aAction]
   ^if(^aAction.optionStrings.count[] > 0){
-    $lName[]
-    ^aAction.optionStrings.foreach[;lOption]{
-      ^if($lName ne ""){$lName[${lName}/]}
-      $lName[${lName}${lOption}]
-    }
-    $result[$lName]
+    $result[^self._joinStrings[$aAction.optionStrings][/]]
     ^return[]
   }
   ^if(!($aAction.metavar is void)){
@@ -1017,11 +1017,11 @@ ${lEpilog}^#0A]
   $lTuples[$aOptionTuples.[$aStartIndex]]
   $lTupleCount(^lTuples.count[])
   ^if($lTupleCount > 1){
-    $lMatches[]
+    $lMatchItems[^array::create[]]
     ^lTuples.foreach[;lTuple]{
-      ^if($lMatches ne ""){$lMatches[${lMatches}, ]}
-      $lMatches[${lMatches}${lTuple.optionString}]
+      ^lMatchItems.append[$lTuple.optionString]
     }
+    $lMatches[^self._joinStrings[$lMatchItems][, ]]
     $lArg[$aArgs.[$aStartIndex]]
     ^self.error[ambiguous option: ${lArg} could match ${lMatches}]
   }
@@ -1238,12 +1238,12 @@ ${lEpilog}^#0A]
     $result[]
     ^return[]
   }
-  $lChoicesList[]
+  $lChoiceItems[^array::create[]]
   ^lChoices.foreach[;lChoice]{
-    ^if($lChoicesList ne ""){$lChoicesList[${lChoicesList}, ]}
     $lChoiceString[^self._valueToString[$lChoice]]
-    $lChoicesList[${lChoicesList}'${lChoiceString}']
+    ^lChoiceItems.append['${lChoiceString}']
   }
+  $lChoicesList[^self._joinStrings[$lChoiceItems][, ]]
   $lValueString[^self._valueToString[$aValue]]
   ^self._failAction[$aAction;invalid choice: '${lValueString}' (choose from ${lChoicesList})]
 
@@ -1468,11 +1468,7 @@ ${lEpilog}^#0A]
     $result[^self._metavar[$aAction;$aAction.dest]]
     ^return[]
   }
-  $lInvocation[]
-  ^aAction.optionStrings.foreach[;lOption]{
-    ^if($lInvocation ne ""){$lInvocation[${lInvocation}, ]}
-    $lInvocation[${lInvocation}${lOption}]
-  }
+  $lInvocation[^self._joinStrings[$aAction.optionStrings][, ]]
   ^if($aAction.nargs ne "0"){
     $lArgs[^self._formatArgs[$aAction;^aAction.dest.upper[]]]
     $lInvocation[${lInvocation} ${lArgs}]
@@ -1494,12 +1490,7 @@ ${lEpilog}^#0A]
   $lFirstIndent(0)
   ^if($lInvocationLength <= $lActionWidth){
     $lPadding($lActionWidth - $lInvocationLength + 2)
-    $lSpaces[]
-    $lPadIndex(0)
-    ^while($lPadIndex < $lPadding){
-      $lSpaces[${lSpaces} ]
-      $lPadIndex($lPadIndex + 1)
-    }
+    $lSpaces[^self._spaces($lPadding)]
     $lHeader[  ${lInvocation}${lSpaces}]
   }{
     $lHeader[  ${lInvocation}^#0A]
@@ -1510,23 +1501,13 @@ ${lEpilog}^#0A]
   $lLineIndex(0)
   ^lHelpLines.foreach[;lLine]{
     ^if($lLineIndex == 0 && $lFirstIndent > 0){
-      $lSpaces2[]
-      $lPadIndex(0)
-      ^while($lPadIndex < $lFirstIndent){
-        $lSpaces2[${lSpaces2} ]
-        $lPadIndex($lPadIndex + 1)
-      }
+      $lSpaces2[^self._spaces($lFirstIndent)]
       $lResultOut[${lResultOut}${lSpaces2}${lLine}^#0A]
     }{
       ^if($lLineIndex == 0){
         $lResultOut[${lResultOut}${lLine}^#0A]
       }{
-        $lSpaces2[]
-        $lPadIndex(0)
-        ^while($lPadIndex < $aHelpPosition){
-          $lSpaces2[${lSpaces2} ]
-          $lPadIndex($lPadIndex + 1)
-        }
+        $lSpaces2[^self._spaces($aHelpPosition)]
         $lResultOut[${lResultOut}${lSpaces2}${lLine}^#0A]
       }
     }
