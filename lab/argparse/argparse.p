@@ -150,7 +150,7 @@ locals
         $lNargs[remainder]
       }
     }{
-      $lNargs[${lRawNargs}]
+      $lNargs[$lRawNargs]
     }
   }
 
@@ -240,7 +240,7 @@ locals
       }
     }
     ^case[DEFAULT]{
-      ^self.error[unknown action: ${lActionName}]
+      ^self.error[unknown action: $lActionName]
     }
   }
 
@@ -298,7 +298,7 @@ locals
   $lExtras[$lParsed.1]
   ^if($lExtras){
     $lJoined[^self._joinStrings[$lExtras][ ]]
-    ^self.error[unrecognized arguments: ${lJoined}]
+    ^self.error[unrecognized arguments: $lJoined]
   }
 
   $result[$lParsed.0]
@@ -397,7 +397,7 @@ locals
 
   ^if($lRequiredNames){
     $lRequiredList[^self._joinStrings[$lRequiredNames][, ]]
-    ^self.error[the following arguments are required: ${lRequiredList}]
+    ^self.error[the following arguments are required: $lRequiredList]
   }
 
 # шаг 4: строковые default невстреченных действий приводим к их type
@@ -423,7 +423,7 @@ locals
   ^if(def $self.usage){
     $lUsageText[$self.usage]
     $lUsageText[^lUsageText.replace[%(prog)s;$self.prog]]
-    ^return[${result}${lUsageText}^#0A]
+    ^return[${result}$lUsageText^#0A]
   }
 
   $result[${result}$self.prog]
@@ -435,11 +435,11 @@ locals
       $lPart[$lOption]
 
       ^if($v.nargs ne "0"){
-        $lPart[${lOption} ^self._formatArgs[$v;^v.dest.upper[]]]
+        $lPart[$lOption ^self._formatArgs[$v;^v.dest.upper[]]]
       }
 
       ^if(!$v.required){
-        $lPart[[${lPart}]]
+        $lPart[[$lPart]]
       }
 
       ^lParts.append[$lPart]
@@ -453,10 +453,10 @@ locals
   }
 
   ^if($lParts){
-    $result[${result} ^lParts.foreach[;v]{$v}[ ]]
+    $result[$result ^lParts.foreach[;v]{$v}[ ]]
   }
 
-  $result[${result}^#0A]
+  $result[$result^#0A]
 
 @formatHelp[]
 ## Возвращает строку help в формате Python argparse.
@@ -464,7 +464,7 @@ locals
 
   ^if(def $self.description){
     $lDescription[^self._fillText[^self._expandProgText[$self.description]]]
-    $result[${result}^#0A${lDescription}^#0A]
+    $result[$result^#0A$lDescription^#0A]
   }
 
   $lPositionals[^A[]]
@@ -505,17 +505,17 @@ locals
 
   ^if($lPositionals){
     $lItems[^lPositionals.foreach[;v]{^self._formatActionHelp[$v;$lHelpPosition]}]
-    $result[${result}^#0Apositional arguments:^#0A${lItems}]
+    $result[$result^#0Apositional arguments:^#0A$lItems]
   }
 
   ^if($lOptionals){
     $lItems[^lOptionals.foreach[;v]{^self._formatActionHelp[$v;$lHelpPosition]}]
-    $result[${result}^#0Aoptions:^#0A${lItems}]
+    $result[$result^#0Aoptions:^#0A$lItems]
   }
 
   ^if(def $self.epilog){
     $lEpilog[^self._fillText[^self._expandProgText[$self.epilog]]]
-    $result[${result}^#0A${lEpilog}^#0A]
+    $result[$result^#0A$lEpilog^#0A]
   }
 
 @printUsage[]
@@ -528,7 +528,7 @@ locals
 
 @error[aMessage]
 ## Бросает apus.argparse.exit со статусом 2, usage и сообщением об ошибке.
-  $lText[^self.formatUsage[]$self.prog: error: ${aMessage}^#0A]
+  $lText[^self.formatUsage[]$self.prog: error: $aMessage^#0A]
   ^throw[apus.argparse.exit;2;$lText]
 
 @exit[aStatus;aMessage]
@@ -1014,7 +1014,7 @@ locals
     ^return[expected 1 argument]
   }
 
-  ^return[expected ${lN} arguments]
+  ^return[expected $lN arguments]
 
 @_actionName[aAction]
 ## Имя действия для сообщений: option-strings через '/', metavar или dest.
@@ -1032,12 +1032,12 @@ locals
 @_failAction[aAction;aMessage]
 ## Ошибка разбора аргумента: "argument <имя>: <текст>" через error[].
   $lName[^self._actionName[$aAction]]
-  $lText[argument ${lName}: ${aMessage}]
+  $lText[argument ${lName}: $aMessage]
   ^self.error[$lText]
 
 @_ignoredExplicit[aAction;aExplicit]
 ## Ошибка Python "ignored explicit argument '...'".
-  ^self._failAction[$aAction;ignored explicit argument '${aExplicit}']
+  ^self._failAction[$aAction;ignored explicit argument '$aExplicit']
 
 @_removeAt[aArray;aIndex]
 ## Удаляет элемент массива по индексу (индекс приводится к int для P3.remove).
@@ -1244,7 +1244,7 @@ locals
 
       $lMatches[^self._joinStrings[$lMatchItems][, ]]
       $lArg[$aArgs.[$aStartIndex]]
-      ^self.error[ambiguous option: ${lArg} could match ${lMatches}]
+      ^self.error[ambiguous option: $lArg could match $lMatches]
     }
 
     $lTuple[$lTuples.0]
@@ -1302,7 +1302,7 @@ locals
           $.optionString[$lOptionString]
         ]
         $lChar[^lOptionString.left(1)]
-        $lNewOptionString[${lChar}${lExplicitFirst}]
+        $lNewOptionString[${lChar}$lExplicitFirst]
         ^if(^self._optionActions.contains[$lNewOptionString]){
           $lActionIndex[$self._optionActions.[$lNewOptionString]]
           $lAction[$self._actions.[$lActionIndex]]
@@ -1319,7 +1319,7 @@ locals
             }
           }
         }{
-          $lRest[${lChar}${lExplicit}]
+          $lRest[${lChar}$lExplicit]
           ^aExtras.append[$lRest]
           $lStop($aStartIndex + 1)
           $lLoop(false)
@@ -1411,7 +1411,7 @@ locals
       ^return($lValue)
     }
 
-    ^self._failAction[$aAction;invalid int value: '${aRaw}']
+    ^self._failAction[$aAction;invalid int value: '$aRaw']
   }
 
   ^if($lType eq "double"){
@@ -1436,10 +1436,10 @@ locals
       ^return($lValue)
     }
 
-    ^self._failAction[$aAction;invalid double value: '${aRaw}']
+    ^self._failAction[$aAction;invalid double value: '$aRaw']
   }
 
-  ^self._failAction[$aAction;unknown type: ${lType}]
+  ^self._failAction[$aAction;unknown type: $lType]
 
 @_valueToString[aValue]
 ## Строковое представление значения для сообщений (None/True/False и скаляры).
@@ -1455,7 +1455,7 @@ locals
     ^return[False]
   }
 
-  ^return[${aValue}]
+  ^return[$aValue]
 
 @_valuesEqual[aFirst;aSecond]
 ## Сравнение значений с учётом типа (void/bool/string/числа) для choices.
@@ -1498,12 +1498,12 @@ locals
   $lChoiceItems[^A[]]
   ^lChoices.foreach[;v]{
     $lChoiceString[^self._valueToString[$v]]
-    ^lChoiceItems.append['${lChoiceString}']
+    ^lChoiceItems.append['$lChoiceString']
   }
 
   $lChoicesList[^self._joinStrings[$lChoiceItems][, ]]
   $lValueString[^self._valueToString[$aValue]]
-  ^self._failAction[$aAction;invalid choice: '${lValueString}' (choose from ${lChoicesList})]
+  ^self._failAction[$aAction;invalid choice: '$lValueString' (choose from $lChoicesList)]
 
 @_getValues[aAction;aArgStrings]
 ## Преобразует сырые строки действия в значение(я) с учётом nargs, const, default и choices.
@@ -1571,7 +1571,7 @@ locals
     }
 
     $lVersionText[^lVersionText.replace[%(prog)s;$self.prog]]
-    $lMessage[${lVersionText}^#0A]
+    $lMessage[$lVersionText^#0A]
     ^self.exit[0;$lMessage]
   }
 
@@ -1651,7 +1651,7 @@ locals
         ^lLines.append[$lCurrent]
         $lCurrent[$v]
       }{
-        $lCurrent[${lCurrent} ${v}]
+        $lCurrent[$lCurrent $v]
       }
     }
   }
@@ -1680,7 +1680,7 @@ locals
         $lCurrent[]
       }
     }{
-      $lCurrent[${lCurrent}${lChar}]
+      $lCurrent[${lCurrent}$lChar]
     }
 
     ^lIndex.inc[]
@@ -1701,7 +1701,7 @@ locals
 
   ^if($aAction.choices){
     $lNames[^aAction.choices.foreach[;v]{^self._valueToString[$v]}[,]]
-    ^return[{${lNames}}]
+    ^return[{$lNames}]
   }
 
   ^return[$aDefault]
@@ -1721,15 +1721,15 @@ locals
   }
 
   ^if($lNargs eq "?"){
-    ^return[[${lMetavar}]]
+    ^return[[$lMetavar]]
   }
 
   ^if($lNargs eq "*"){
-    ^return[[${lMetavar} ...]]
+    ^return[[$lMetavar ...]]
   }
 
   ^if($lNargs eq "+"){
-    ^return[${lMetavar} [${lMetavar} ...]]
+    ^return[$lMetavar [$lMetavar ...]]
   }
 
   ^if($lNargs eq "remainder"){
@@ -1750,7 +1750,7 @@ locals
 
   ^if($aAction.nargs ne "0"){
     $lArgs[^self._formatArgs[$aAction;^aAction.dest.upper[]]]
-    $lInvocation[${lInvocation} ${lArgs}]
+    $lInvocation[$lInvocation $lArgs]
   }
 
   ^return[$lInvocation]
@@ -1764,10 +1764,10 @@ locals
   ^if($lHelpWidth < 11){
     $lHelpWidth(11)
   }
-  $lHeader[  ${lInvocation}]
+  $lHeader[  $lInvocation]
   $lHelpText[$aAction.help]
   ^if(!def $lHelpText){
-    ^return[${lHeader}^#0A]
+    ^return[$lHeader^#0A]
   }
 
   $lHelpText[^self._expandProgText[$lHelpText]]
@@ -1777,9 +1777,9 @@ locals
   ^if($lInvocationLength <= $lActionWidth){
     $lPadding($lActionWidth - $lInvocationLength + 2)
     $lSpaces[^self._spaces($lPadding)]
-    $lHeader[  ${lInvocation}${lSpaces}]
+    $lHeader[  ${lInvocation}$lSpaces]
   }{
-    $lHeader[  ${lInvocation}^#0A]
+    $lHeader[  $lInvocation^#0A]
     $lFirstIndent($aHelpPosition)
   }
 
@@ -1788,19 +1788,19 @@ locals
   ^lHelpLines.foreach[i;v]{
     ^if($i == 0 && $lFirstIndent > 0){
       $lSpaces2[^self._spaces($lFirstIndent)]
-      ^lOut.append[${lSpaces2}${v}]
+      ^lOut.append[${lSpaces2}$v]
     }{
       ^if($i == 0){
         ^lOut.append[$v]
       }{
         $lSpaces2[^self._spaces($aHelpPosition)]
-        ^lOut.append[${lSpaces2}${v}]
+        ^lOut.append[${lSpaces2}$v]
       }
     }
   }
 
   $lLinesText[^lOut.foreach[;v]{$v}[^#0A]]
-  ^return[${lHeader}${lLinesText}^#0A]
+  ^return[${lHeader}$lLinesText^#0A]
 
 
 @_splitHelpLines[aText;aWidth]
@@ -1816,7 +1816,7 @@ locals
       ^lLines.append[$lCurrent]
       $lCurrent[]
     }{
-      $lCurrent[${lCurrent}${lChar}]
+      $lCurrent[${lCurrent}$lChar]
     }
 
     ^lIndex.inc[]

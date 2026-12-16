@@ -504,7 +504,7 @@ prog: error: boom
   $lParser[^apusArgparse::create[$.addHelp(false)]]
   ^lParser.addArgument[--flag;$.action[storeTrue]]
   $lProg[^file:basename[$request:argv.0]]
-  $lExpected[usage: ${lProg} [--flag]
+  $lExpected[usage: $lProg [--flag]
 ]
 
   ^self.assertEq[^lParser.formatUsage[];$lExpected]
