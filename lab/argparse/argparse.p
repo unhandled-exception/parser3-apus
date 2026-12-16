@@ -67,7 +67,7 @@ locals
     ^return[]
   }
 
-#  все завершающие хеши-аргументы считаются опциями (их поля объединяются)
+# все завершающие хеши-аргументы считаются опциями (их поля объединяются)
   $lOptions[^hash::create[]]
   $lNameEnd($lArgCount - 1)
   ^while($lNameEnd >= 0){
@@ -101,7 +101,7 @@ locals
     $lActionName[$lOptions.action]
   }
 
-#  dest: имя позиционного аргумента или первый длинный option-string (--x > -x)
+# dest: имя позиционного аргумента или первый длинный option-string (--x > -x)
   $lDest[$void]
   $lOptionStrings[^array::create[]]
   ^if($lIsPositional){
@@ -139,7 +139,7 @@ locals
     }
   }
 
-#  nargs нормализуем к строке: default, 0, число, ?, *, +, remainder
+# nargs нормализуем к строке: default, 0, число, ?, *, +, remainder
   $lNargs[default]
   ^if(^lOptions.contains[nargs]){
     $lRawNargs[$lOptions.nargs]
@@ -176,7 +176,7 @@ locals
     $lHelp[$lOptions.help]
   }
 
-#  предустановки действий: nargs, const, default, подавление default
+# предустановки действий: nargs, const, default, подавление default
   ^switch[$lActionName]{
     ^case[store]{
       ^if(^lOptions.contains[const]){$lConst[$lOptions.const]}
@@ -227,7 +227,7 @@ locals
     $lDefault[$lOptions.default]
   }
 
-#  позиционные обязательны, кроме nargs ? и *; required из опций главнее
+# позиционные обязательны, кроме nargs ? и *; required из опций главнее
   ^if($lIsPositional){
     $lRequired(true)
     ^if($lNargs eq "*" || $lNargs eq "?"){
@@ -279,13 +279,13 @@ locals
 @parseKnownArgs[aArgs;aNamespace]
 ## Разбирает известные аргументы; возвращает [namespace; extras].
   $lNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
-#  шаг 0: defaults всех действий, у которых нет defaultSuppress
+# шаг 0: defaults всех действий, у которых нет defaultSuppress
   ^self._setDefaults[$lNamespace]
 
   $lArgs[^self._normalizeArgs[$aArgs]]
   $lArgCount(^lArgs.count[])
 
-#  шаг 1: классифицируем аргументы и строим шаблон A/O/-
+# шаг 1: классифицируем аргументы и строим шаблон A/O/-
   $lOptionTuples[^hash::create[]]
   $lPattern[]
   $lMaxOption(-1)
@@ -323,7 +323,7 @@ locals
     $lActionIndex($lActionIndex + 1)
   }
 
-#  шаг 2: идём по шаблону, чередуя позиционные и опции как CPython
+# шаг 2: идём по шаблону, чередуя позиционные и опции как CPython
   $lExtras[^array::create[]]
   $lSeen[^hash::create[]]
   $lStart(0)
@@ -354,7 +354,7 @@ locals
     $lStop($lStop + 1)
   }
 
-#  шаг 3: проверяем обязательные действия
+# шаг 3: проверяем обязательные действия
   $lRequiredNames[^array::create[]]
   $lActionIndex(0)
   ^while($lActionIndex < $self._actionCount){
@@ -371,7 +371,7 @@ locals
     ^self.error[the following arguments are required: ${lRequiredList}]
   }
 
-#  шаг 4: строковые default невстреченных действий приводим к их type
+# шаг 4: строковые default невстреченных действий приводим к их type
   $lActionIndex(0)
   ^while($lActionIndex < $self._actionCount){
     ^if(!^lSeen.contains[$lActionIndex]){
@@ -1123,7 +1123,7 @@ ${lEpilog}^#0A]
   ^while($lTryCount > 0){
     $lMatch[^self._matchActionsPartial[$aPositionals;$lSelectedPattern]($lTryCount)]
     ^if($lMatch.ok){
-#      хвостовые нулевые срезы уже сняты в _matchActionsPartial, как в CPython
+#     хвостовые нулевые срезы уже сняты в _matchActionsPartial, как в CPython
       $lCounts[^array::copy[$lMatch.counts]]
       $lFound(true)
       ^break[]
@@ -1193,7 +1193,7 @@ ${lEpilog}^#0A]
     }
     $lAction[$self._actions.[$lActionIndex]]
     ^if(!($lExplicit is void)){
-#      --opt=val или -n5: проверяем, сколько аргументов ждёт действие
+#     --opt=val или -n5: проверяем, сколько аргументов ждёт действие
       $lRes[^self._consumeNargs[$lAction;$lSinglePattern](0)(true)]
       ^if(!$lRes.ok){
         $lErrMessage[^self._nargsErrorMessage[$lAction]]
@@ -1211,7 +1211,7 @@ ${lEpilog}^#0A]
         ^if($lBadSeparator){
           ^self._ignoredExplicit[$lAction;$lExplicit]
         }
-#        короткий кластер -abc: символы без аргументов режем по одной опции
+#       короткий кластер -abc: символы без аргументов режем по одной опции
         ^lActionTuples.append[$.actionIndex[$lActionIndex] $.args[^array::create[]] $.optionString[$lOptionString]]
         $lChar[^lOptionString.left(1)]
         $lNewOptionString[${lChar}${lExplicitFirst}]
@@ -1247,7 +1247,7 @@ ${lEpilog}^#0A]
         }
       }
     }{
-#      без явного значения берём следующие аргументы по шаблону
+#     без явного значения берём следующие аргументы по шаблону
       $lArgsStart($aStartIndex + 1)
       $lSelectedPattern[^aPattern.mid($lArgsStart)]
       $lRes[^self._consumeNargs[$lAction;$lSelectedPattern](0)(true)]
@@ -1471,7 +1471,7 @@ ${lEpilog}^#0A]
     $lMessage[${lVersionText}^#0A]
     ^self.exit[0;$lMessage]
   }
-#  help/version печатают в Python и завершают процесс; здесь — exit-исключение
+# help/version печатают в Python и завершают процесс; здесь — exit-исключение
   $lDest[$aAction.dest]
   ^if($lActionName eq "store"){
     $aNamespace.[$lDest][$lValues]
