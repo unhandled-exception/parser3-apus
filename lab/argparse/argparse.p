@@ -527,16 +527,13 @@ locals
 
   $result[^result.array[values]]
 
-
 @_joinStrings[aItems;aSeparator]
 ## Склеивает элементы массива через aSeparator.
   $result[^aItems.foreach[;v]{$v}[$aSeparator]]
 
-
 @_spaces[aCount]
 ## Возвращает строку из aCount пробелов.
   $result[^for[i](0;$aCount - 1){ }]
-
 
 @_splitEquals[aArg]
 ## Делит строку опции по первому '=' на prefix, sep ('=' или void) и explicit.
@@ -574,7 +571,6 @@ locals
     ^return[^self._hashToArray[$aValue](false)]
   }
 
-
 @_normalizeArgs[aArgs]
 ## Приводит аргументы к массиву строк: массив, числовой хеш или $request:argv без [0].
   $result[^A[]]
@@ -591,7 +587,6 @@ locals
   ^if($lArgv is hash){
     ^return[^self._hashToArray[$lArgv](true)]
   }
-
 
 @_setDefaults[aNamespace]
 ## Заполняет Namespace значениями default для действий без defaultSuppress.
@@ -786,7 +781,6 @@ locals
     $lSingle[$result.0]
     $result[$lSingle]
   }
-
 
 @_consumeNargs[aAction;aPattern;aPos;aIsOption]
 ## Сколько символов шаблона съедает действие с позиции aPos при своём nargs.
@@ -1062,7 +1056,6 @@ locals
       ^result.append[$lCount]
     }
   }
-
 
 @_matchPositionalsRec[aPositionals;aIndex;aCount;aPattern;aPos;aCounts]
 ## Backtracking-матчинг последовательности позиционных действий.
@@ -1735,7 +1728,6 @@ locals
 
   $lLinesText[^lOut.foreach[;v]{$v}[^#0A]]
   ^return[${lHeader}$lLinesText^#0A]
-
 
 @_splitHelpLines[aText;aWidth]
 ## Переносит help-текст по ширине и возвращает массив строк.
