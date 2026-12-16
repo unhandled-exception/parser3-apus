@@ -537,8 +537,7 @@ locals
   ^if(def $self.description){
     $lDescriptionText[^self._expandProgText[$self.description]]
     $lDescription[^self._fillText[$lDescriptionText]]
-    $lHelp[${lHelp}
-${lDescription}^#0A]
+    $lHelp[${lHelp}^#0A${lDescription}^#0A]
   }
 
   $lPositionals[^A[]]
@@ -585,8 +584,7 @@ ${lDescription}^#0A]
   }
 
   ^if($lPositionals){
-    $lHelp[${lHelp}
-positional arguments:^#0A]
+    $lHelp[${lHelp}^#0Apositional arguments:^#0A]
     ^lPositionals.foreach[;v]{
       $lItem[^self._formatActionHelp[$v;$lHelpPosition]]
       $lHelp[${lHelp}${lItem}]
@@ -594,8 +592,7 @@ positional arguments:^#0A]
   }
 
   ^if($lOptionals){
-    $lHelp[${lHelp}
-options:^#0A]
+    $lHelp[${lHelp}^#0Aoptions:^#0A]
     ^lOptionals.foreach[;v]{
       $lItem[^self._formatActionHelp[$v;$lHelpPosition]]
       $lHelp[${lHelp}${lItem}]
@@ -605,8 +602,7 @@ options:^#0A]
   ^if(def $self.epilog){
     $lEpilogText[^self._expandProgText[$self.epilog]]
     $lEpilog[^self._fillText[$lEpilogText]]
-    $lHelp[${lHelp}
-${lEpilog}^#0A]
+    $lHelp[${lHelp}^#0A${lEpilog}^#0A]
   }
 
   $result[$lHelp]
