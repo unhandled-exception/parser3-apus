@@ -65,11 +65,20 @@
 ## Присваивание — не вызов
 
 ```parser3
-$a[value]            # квадратные скобки: значение как есть
-$a(выражение)        # круглые скобки: as_expr_result()
-$self.field(expr)    # присваивание полю, не вызов метода
-^obj.method[arg]     # вызов метода
-^var.inc[]           # вызов метода на значении переменной
+# квадратные скобки: значение как есть
+$a[value]
+
+# круглые скобки: as_expr_result()
+$a(выражение)
+
+# присваивание полю, не вызов метода
+$self.field(expr)
+
+# вызов метода
+^obj.method[arg]
+
+# вызов метода на значении переменной
+^var.inc[]
 ```
 
 `$var(...)` / `$self.field(...)` — это `construct_round` (присваивание), а не
@@ -91,9 +100,12 @@ $self.field(expr)    # присваивание полю, не вызов мет
 
 ```parser3
 $t[^A[1;2;3]]
-$a($t)        # $a = 3 (длина массива, as_expr_result для массива)
-^a.inc[]      # 4
-^a.inc(2)     # 6
+# $a = 3 (длина массива, as_expr_result для массива)
+$a($t)
+# 4
+^a.inc[]
+# 6
+^a.inc(2)
 ```
 
 Длину коллекции можно получить и так: `$lCount($aArgs)` вместо
@@ -104,7 +116,8 @@ $a($t)        # $a = 3 (длина массива, as_expr_result для мас�
 `(...)`, а не `[...]`:
 
 ```parser3
-$lStop(^self._consumePositionals[...])   # int
+# int
+$lStop(^self._consumePositionals[...])
 # $lStop[...] сохранит результат вызова как строку, и ^lStop.inc[] не сработает
 ```
 
@@ -122,8 +135,10 @@ $lStop(^self._consumePositionals[...])   # int
   строку/код. Для числового аргумента используйте `(...)`:
 
 ```parser3
-^lLength.inc(2)      # правильно
-^lLength.inc[2]      # ошибка: param must be double (parameter #1)
+# правильно
+^lLength.inc(2)
+# ошибка: param must be double (parameter #1)
+^lLength.inc[2]
 ```
 
 - `^if(cond)(then)(else)` — условное выражение. Результат можно присвоить
@@ -155,14 +170,17 @@ $self.flag(^aOptions.contains[flag])
 Вместо ручного перебора ключей с числовыми индексами:
 
 ```parser3
-$result[^hash::create[$aHash]]   # sort меняет хеш, нужна копия
-^result.sort[k;](^k.int[])       # ключи как числа
+# sort меняет хеш, нужна копия
+$result[^hash::create[$aHash]]
+# ключи как числа
+^result.sort[k;](^k.int[])
 
 ^if($aSkipZero){
   $result[^result.select[k;]($k != 0)]
 }
 
-$result[^result.array[values]]   # значения в порядке ключей
+# значения в порядке ключей
+$result[^result.array[values]]
 ```
 
 Помните: `hash.sort` сортирует хеш на месте, поэтому исходный `aHash`
@@ -195,11 +213,16 @@ $result[^result.array[values]]   # значения в порядке ключе
 В циклах принято использовать короткие имена:
 
 ```parser3
-^lItems.foreach[;v]{ ... }       # массив, только значение
-^lItems.foreach[i;v]{ ... }      # массив, индекс и значение
-^lHash.foreach[k;v]{ ... }       # хеш, ключ и значение
-^lHash.foreach[k;]{ ... }        # хеш, только ключи
-$result[^lItems.foreach[;v]{$v}[, ]]  # склеить через разделитель
+# массив, только значение
+^lItems.foreach[;v]{ ... }
+# массив, индекс и значение
+^lItems.foreach[i;v]{ ... }
+# хеш, ключ и значение
+^lHash.foreach[k;v]{ ... }
+# хеш, только ключи
+^lHash.foreach[k;]{ ... }
+# склеить через разделитель
+$result[^lItems.foreach[;v]{$v}[, ]]
 ```
 
 Третий параметр `foreach`/`for` — не просто синтаксический сахар: встроенное
@@ -215,9 +238,12 @@ $result[^lItems.foreach[;v]{$v}[, ]]  # склеить через раздели
 
 ```parser3
 $lIndex(0)
-^lIndex.inc[]        # $lIndex($lIndex + 1)
-^lIndex.dec[]        # $lIndex($lIndex - 1)
-^lIndex.inc(2)       # $lIndex($lIndex + 2)
+# $lIndex($lIndex + 1)
+^lIndex.inc[]
+# $lIndex($lIndex - 1)
+^lIndex.dec[]
+# $lIndex($lIndex + 2)
+^lIndex.inc(2)
 ```
 
 `inc`/`dec` — методы встроенного класса `int`; у них есть `++`/`--`, которые
@@ -231,14 +257,26 @@ $lIndex(0)
 а в числовом — свою длину. Поэтому `.count[]` обычно не нужен:
 
 ```parser3
-^if($lExtras){ ... }
-^if(!$lNames){ ... }
-^while($lMatchCounts && $lMatchCounts.[$lLastIndex] == 0){ ... }
+^if($lExtras){
+  ...
+}
+^if(!$lNames){
+  ...
+}
+^while($lMatchCounts && $lMatchCounts.[$lLastIndex] == 0){
+  ...
+}
 
-$lCount($aArgs)            # длина массива
-$lNameEnd($aArgs - 1)      # длина минус 1
-^while($lIndex < $lArgs){ ... }
-^if($lTuples > 1){ ... }
+# длина массива
+$lCount($aArgs)
+# длина минус 1
+$lNameEnd($aArgs - 1)
+^while($lIndex < $lArgs){
+  ...
+}
+^if($lTuples > 1){
+  ...
+}
 ```
 
 Не заменяйте `$flag(^a.count[] > 0)` на `$flag($a)`: в присваивании без
@@ -256,9 +294,17 @@ $lNameEnd($aArgs - 1)      # длина минус 1
 Поэтому проверки «значение есть / не пустое» пишутся коротко:
 
 ```parser3
-^if(def $self.description){ ... }   # не void и не ""
-^if(!def $lHelpText){ ... }          # void или ""; !def — отрицание def
-^if(def $lDefault && $lDefault is string && ...){ ... }
+# не void и не ""
+^if(def $self.description){
+  ...
+}
+# void или ""; !def — отрицание def
+^if(!def $lHelpText){
+  ...
+}
+^if(def $lDefault && $lDefault is string && ...){
+  ...
+}
 ```
 
 Явный `is void` оставляют только там, где важно отличать именно void от
@@ -313,7 +359,9 @@ Parser3 пытается преобразовать строку в число/b
 падает с `invalid number (double)`. Проверяйте `is void`, `eq ""` или `def`:
 
 ```parser3
-^if($self.prog is void){ ... }
+^if($self.prog is void){
+  ...
+}
 ```
 
 ## Пользовательские классы: свойства и `@GET`
@@ -340,9 +388,15 @@ $private_email[$value]
 ```parser3
 @GET[sMode]
 ^switch[$sMode]{
-  ^case[expression;double;int]{$result($self.value)}
-  ^case[bool]{$result($self.value != 0)}
-  ^case[def]{$result(true)}
+  ^case[expression;double;int]{
+    $result($self.value)
+  }
+  ^case[bool]{
+    $result($self.value != 0)
+  }
+  ^case[def]{
+    $result(true)
+  }
 }
 ```
 
@@ -360,7 +414,10 @@ $private_email[$value]
 
 ```parser3
 ^apus/crypto:aes-genkey[]
-^apus/crypto:aes-encrypt[$data;$secret;$.mode[cbc] $.bits(256)]
+^apus/crypto:aes-encrypt[$data;$secret;
+  $.mode[cbc]
+  $.bits(256)
+]
 ```
 
 ## Частые ошибки

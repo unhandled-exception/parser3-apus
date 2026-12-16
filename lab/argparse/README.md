@@ -39,7 +39,13 @@ argparse.p
 
 ```
 $parser[^apusArgparse::create[]]
-$parser[^apusArgparse::create[$.prog[tool] $.description[My tool] $.epilog[See docs]]]
+
+$lOptions[
+  $.prog[tool]
+  $.description[My tool]
+  $.epilog[See docs]
+]
+$parser[^apusArgparse::create[$lOptions]]
 ```
 
 | Опция | Тип | По умолчанию | Смысл |
@@ -60,36 +66,67 @@ $parser[^apusArgparse::create[$.prog[tool] $.description[My tool] $.epilog[See d
 ```
 
 Строковые значения можно не брать в кавычки, пробелы после `;` не нужны.
-Позиционные имена/флаги идут первыми, затем один или несколько
-завершающих хешей-опций (их поля объединяются — расширение для синтаксиса
-примера через `;`). Эквивалентные записи:
+Позиционные имена/флаги идут первыми, затем хеш-опций; если завершающих
+хешей несколько, их поля объединяются. Пример:
 
 ```
-^parser.addArgument[-v;--verbose;$.action[storeTrue];$.help[verbose output]]
-^parser.addArgument[-v;--verbose;$.action[storeTrue] $.help[verbose output]]
+^parser.addArgument[-v;--verbose;
+  $.action[storeTrue]
+  $.help[verbose output]
+]
 ```
 
 Примеры объявлений:
 
 ```
 # флаг
-^parser.addArgument[-v;--verbose;$.action[storeTrue] $.help[verbose output]]
+^parser.addArgument[-v;--verbose;
+  $.action[storeTrue]
+  $.help[verbose output]
+]
 
 # опция со значением, типом и значением по умолчанию
-^parser.addArgument[-c;--count;$.type[int] $.default[1] $.metavar[COUNT] $.help[number of retries]]
+^parser.addArgument[-c;--count;
+  $.type[int]
+  $.default[1]
+  $.metavar[COUNT]
+  $.help[number of retries]
+]
 
 # повторяемая опция (append), счётчик (count), константы
-^parser.addArgument[--tag;$.action[append] $.help[tag to add]]
-^parser.addArgument[-q;$.action[count] $.help[increase verbosity]]
-^parser.addArgument[--mode;$.action[storeConst] $.const[fast] $.help[run mode]]
-^parser.addArgument[--pin;$.action[appendConst] $.const[X] $.help[add X]]
-^parser.addArgument[--quiet;$.action[storeFalse] $.help[be quiet]]
+^parser.addArgument[--tag;
+  $.action[append]
+  $.help[tag to add]
+]
+^parser.addArgument[-q;
+  $.action[count]
+  $.help[increase verbosity]
+]
+^parser.addArgument[--mode;
+  $.action[storeConst]
+  $.const[fast]
+  $.help[run mode]
+]
+^parser.addArgument[--pin;
+  $.action[appendConst]
+  $.const[X]
+  $.help[add X]
+]
+^parser.addArgument[--quiet;
+  $.action[storeFalse]
+  $.help[be quiet]
+]
 
 # позиционный обязательный аргумент
-^parser.addArgument[file;$.help[input file]]
+^parser.addArgument[file;
+  $.help[input file]
+]
 
 # позиционный список
-^parser.addArgument[files;$.nargs[*] $.help[input files]]
+^parser.addArgument[files;
+  $.nargs[*]
+  $.help[input files]
+]
 ```
 
 #### Опции addArgument
@@ -150,17 +187,25 @@ locals
 @create[]
 
 @parse[aValue]
+## Проверяет порт и возвращает его числом.
+  $result[]
   $lPort(^aValue.int(0))
   ^if($lPort < 1 || $lPort > 65535){
     ^throw[apus.argparse.argumentTypeError;port must be 1..65535]
   }
+
   $result($lPort)
 ```
 
 ```
 $lPortParser[^PortParser::create[]]
 $lParsePort[$lPortParser.parse]
-^parser.addArgument[--port;$.type[$lParsePort] $.default[8080] $.help[listen port]]
+
+^parser.addArgument[--port;
+  $.type[$lParsePort]
+  $.default[8080]
+  $.help[listen port]
+]
 ```
 
 Исключение `apus.argparse.argumentTypeError` (сообщение в `.source` или
@@ -170,13 +215,18 @@ $lParsePort[$lPortParser.parse]
 ### Разбор аргументов
 
 ```
-$ns[^parser.parseArgs[]]                       # из $request:argv без [0]
+# из $request:argv без [0]
+$ns[^parser.parseArgs[]]
 $ns[^parser.parseArgs[^A[-v;file.txt]]]
-$ns[^parser.parseArgs[$lHash]]                 # хеш с числовыми ключами
-$ns[^parser.parseArgs[$lArgs;$lExistingNs]]    # заполнить существующий хеш
+# хеш с числовыми ключами
+$ns[^parser.parseArgs[$lHash]]
+# заполнить существующий хеш
+$ns[^parser.parseArgs[$lArgs;$lExistingNs]]
+
 $lKnown[^parser.parseKnownArgs[^A[-v;--unknown]]]
 $lNs[$lKnown.0]
-$lExtras[$lKnown.1]                            # массив лишних аргументов
+# массив лишних аргументов
+$lExtras[$lKnown.1]
 ```
 
 - `aArgs` — массив строк или хеш с числовыми ключами. Ключи сортируются по
@@ -202,10 +252,14 @@ $lExtras[$lKnown.1]                            # массив лишних ар�
 ### Форматирование, вывод и ошибки
 
 ```
-^parser.formatUsage[]   # строка "usage: ...\n"
-^parser.formatHelp[]    # строка help целиком
-^parser.printUsage[]    # то же, что formatUsage (библиотечный режим — не печатает)
-^parser.printHelp[]     # то же, что formatHelp
+# строка "usage: ...\n"
+^parser.formatUsage[]
+# строка help целиком
+^parser.formatHelp[]
+# то же, что formatUsage (библиотечный режим — не печатает)
+^parser.printUsage[]
+# то же, что formatHelp
+^parser.printHelp[]
 ```
 
 `parseArgs`/`parseKnownArgs` ничего не печатают и не завершают процесс.
@@ -220,9 +274,12 @@ $lExtras[$lKnown.1]                            # массив лишних ар�
 - `.comment` — полный текст, который вывел бы Python.
 
 ```
-^parser.error[boom]         # бросает exit(2, usage + "prog: error: boom\n")
-^parser.exit[0;help text]   # бросает exit(0) с текстом
-^parser.exit[]              # бросает exit(0) с пустым текстом
+# бросает exit(2, usage + "prog: error: boom\n")
+^parser.error[boom]
+# бросает exit(0) с текстом
+^parser.exit[0;help text]
+# бросает exit(0) с пустым текстом
+^parser.exit[]
 ```
 
 Типичная обработка в CLI-скрипте (как в `demo.p`):
@@ -233,11 +290,10 @@ $lExtras[$lKnown.1]                            # массив лишних ар�
 }{
   ^if($exception.type eq "apus.argparse.exit"){
     $exception.handled(true)
-    $lComment[^exception.comment.trim[end]]
-    $console:line[$lComment]
     $response:status[$exception.source]
-    ^return[]
+    ^return[$exception.comment]
   }
+
   $exception.handled(true)
   ^throw[$exception]
 }
