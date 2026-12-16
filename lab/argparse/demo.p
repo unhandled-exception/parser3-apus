@@ -40,5 +40,4 @@ argparse.p
     ^throw[$exception]
   }
 
-  $lNumRetries[$lNamespace.[count]]
-  $result[file=$lNamespace.file^#0Averbose=^if($lNamespace.verbose){true}{false}^#0Acount=$lNumRetries^#0A]
+  $result[file=$lNamespace.file^#0Averbose=^if($lNamespace.verbose){true}{false}^#0Acount=$lNamespace.[count]^#0A]
