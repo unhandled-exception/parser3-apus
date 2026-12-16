@@ -141,6 +141,65 @@ inline bool rejects_nul(pa_apus_crypto::Dtype dtype,
 		&& data.find('\0') != std::string_view::npos;
 }
 
+// p3c-info metadata names from ADR 0010
+
+struct Algo_metadata {
+	const char *algo;
+	const char *mode;
+	const char *decrypt_method;
+};
+
+inline constexpr Algo_metadata p3c_algo_metadata(
+		pa_apus_crypto::AlgoId algo_id) noexcept {
+	switch(algo_id) {
+	case pa_apus_crypto::AlgoId::AesGcm:
+		return { "gcm", "gcm", "aes-decrypt" };
+	case pa_apus_crypto::AlgoId::AesCbcHmacSha256:
+		return { "cbc", "cbc", "aes-decrypt" };
+	case pa_apus_crypto::AlgoId::KuznyechikMgm:
+		return { "kuznyechik-mgm", "mgm", "kuz-decrypt" };
+	default:
+		return { "unknown", "unknown", "none" };
+	}
+}
+
+inline constexpr const char *p3c_algo_name(
+		pa_apus_crypto::AlgoId algo_id) noexcept {
+	return p3c_algo_metadata(algo_id).algo;
+}
+
+inline constexpr const char *p3c_mode_name(
+		pa_apus_crypto::AlgoId algo_id) noexcept {
+	return p3c_algo_metadata(algo_id).mode;
+}
+
+inline constexpr const char *p3c_kdf_name(
+		pa_apus_crypto::KdfId kdf_id) noexcept {
+	return kdf_id == pa_apus_crypto::KdfId::HkdfSha256
+		? "hkdf-sha256" : "unknown";
+}
+
+inline constexpr const char *p3c_dtype_name(
+		pa_apus_crypto::Dtype dtype) noexcept {
+	switch(dtype) {
+	case pa_apus_crypto::Dtype::String:
+		return "string";
+	case pa_apus_crypto::Dtype::Text:
+		return "text";
+	case pa_apus_crypto::Dtype::Binary:
+		return "binary";
+	}
+	return "unknown";
+}
+
+inline constexpr const char *p3c_decrypt_method(
+		pa_apus_crypto::AlgoId algo_id,
+		pa_apus_crypto::KdfId kdf_id) noexcept {
+	if(kdf_id != pa_apus_crypto::KdfId::HkdfSha256)
+		return "none";
+	return p3c_algo_metadata(algo_id).decrypt_method;
+}
+
 // argon2id: hash string parsing and formatting
 
 inline constexpr const char *const ARGON2_EMPTY_PASSWORD =

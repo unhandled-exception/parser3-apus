@@ -1,6 +1,13 @@
 2026-12-16  Oleg Volchkov
 
 	* src/classes/apus_crypto.C, src/classes/apus_crypto_policy.h,
+	  src/lib/pa_apus_crypto/pa_apus_crypto.C,
+	  src/lib/pa_apus_crypto/pa_apus_crypto.h: ^apus/crypto:p3c-info
+	  inspects P3C metadata without a secret; shared parse_header()
+
+2026-12-16  Oleg Volchkov
+
+	* src/classes/apus_crypto.C, src/classes/apus_crypto_policy.h,
 	  src/classes/apus_legacy.C,
 	  src/lib/pa_apus_crypto/pa_apus_crypto.C,
 	  src/lib/pa_apus_crypto/pa_apus_crypto.h,

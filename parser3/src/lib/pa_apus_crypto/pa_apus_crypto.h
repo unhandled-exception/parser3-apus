@@ -11,10 +11,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace pa_apus_crypto {
 
 /** Wire-format sizes and shared limits for the core and the Parser class. */
+inline constexpr std::uint8_t P3C_VERSION = 1;
 inline constexpr int AES_BITS_128 = 128;
 inline constexpr int AES_BITS_192 = 192;
 inline constexpr int AES_BITS_256 = 256;
@@ -26,6 +28,8 @@ inline constexpr std::size_t MAX_AES_KEY_BYTES =
 	static_cast<std::size_t>(AES_BITS_256) / BITS_PER_BYTE;
 inline constexpr std::size_t GCM_TAG_BYTES = 16;
 inline constexpr std::size_t CBC_HMAC_SHA256_TAG_BYTES = 32;
+inline constexpr std::size_t MGM_IV_BYTES = 16;
+inline constexpr std::size_t MGM_TAG_BYTES = 16;
 inline constexpr std::size_t MAX_CHARSET_NAME_BYTES = 63;
 inline constexpr std::size_t SHA256_BYTES = 32;
 inline constexpr unsigned GENPASSWORD_MIN_CHARS = 8;
@@ -129,7 +133,16 @@ public:
 /** Full algorithm suites from the P3C registry (ADR 0010). */
 enum class AlgoId : std::uint8_t {
 	AesGcm = 1,
-	AesCbcHmacSha256 = 2
+	AesCbcHmacSha256 = 2,
+	KuznyechikMgm = 3
+};
+
+inline constexpr bool is_aes_algo(AlgoId algo) noexcept {
+	return algo == AlgoId::AesGcm || algo == AlgoId::AesCbcHmacSha256;
+}
+
+enum class KdfId : std::uint8_t {
+	HkdfSha256 = 1
 };
 
 enum class Dtype : std::uint8_t {
@@ -155,6 +168,21 @@ struct Opened {
 	Dtype dtype = Dtype::String;
 	std::string charset;
 	std::string plaintext;
+};
+
+/** Parsed P3C header plus the envelope slices needed by open() and p3c-info.
+	Unknown algorithm/KDF ids are preserved; open() rejects unsupported ones. */
+struct Header {
+	unsigned version = P3C_VERSION;
+	AlgoId algo_id = AlgoId::AesGcm;
+	KdfId kdf_id = KdfId::HkdfSha256;
+	int bits = 0;
+	Dtype dtype = Dtype::String;
+	std::string charset;
+	std::string iv;
+	std::string tag;
+	std::size_t header_len = 0;
+	std::size_t body_len = 0;
 };
 
 /** HKDF-SHA256 with an explicit info byte string. */
@@ -183,6 +211,11 @@ std::string genpassword(std::size_t length, RandomBytes fill, void *context);
 std::string seal(const Input &input,
 	const unsigned char *plaintext, std::size_t plaintext_len,
 	const unsigned char *secret, std::size_t secret_len);
+
+/** Parse the P3C header and tag boundaries without a secret. Unknown algorithm
+	and KDF ids are kept in the result; malformed magic/version/keybits/dtype/
+	charset/lengths and truncation throw Error. */
+Header parse_header(std::string_view envelope);
 
 /** Parse, authenticate and decrypt a P3C envelope. Throws Error. */
 Opened open(const std::string &envelope,

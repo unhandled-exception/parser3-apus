@@ -834,6 +834,13 @@ apus/crypto
     ^apus/crypto:openssl-version[]
         возвращает tainted runtime-версию OpenSSL (OpenSSL_version), например OpenSSL 3.0.2 15 Mar 2022
         без compile-time строки, путей сборки, платформы, CPU и списков провайдеров/алгоритмов
+    ^apus/crypto:p3c-info[токен]
+        читает метаданные base64-токена P3C (строка или файл) без секрета и расшифровки
+        возвращает hash: version, algo, algo_id, mode, kdf, kdf_id, bits, dtype, charset,
+        ivlen, taglen, bodylen, decrypt_method
+        algo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown
+        decrypt_method: aes-decrypt (1,2), kuz-decrypt (3), none; неизвестные algo/kdf допустимы
+        метаданные неаутентифицированы до decrypt с секретом; строковые поля tainted, числовые clean
     ^apus/crypto:argon2id-crypt[пароль[$phc]]
         возвращает clean-хеш-строку Argon2id: $argon2id$v=19$m=..,t=..,p=..$соль$хеш
         пароль нормализуется из source в UTF-8, но не тримится; пустой — ошибка

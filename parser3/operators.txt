@@ -834,6 +834,13 @@ apus/crypto
     ^apus/crypto:openssl-version[]
         returns the tainted runtime OpenSSL version (OpenSSL_version), e.g. OpenSSL 3.0.2 15 Mar 2022
         excludes compile-time string, build paths, platform, CPU and provider/algorithm lists
+    ^apus/crypto:p3c-info[token]
+        inspects a base64 P3C token string or file without a secret or decryption
+        returns a hash: version, algo, algo_id, mode, kdf, kdf_id, bits, dtype, charset,
+        ivlen, taglen, bodylen, decrypt_method
+        algo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown
+        decrypt_method: aes-decrypt (1,2), kuz-decrypt (3), none; unknown algo/kdf are allowed
+        metadata is unauthenticated until decrypt with a secret; string fields are tainted, numbers are clean
     ^apus/crypto:argon2id-crypt[password[$phc]]
         returns clean Argon2id hash string: $argon2id$v=19$m=..,t=..,p=..$salt$hash
         password is normalized from source charset to UTF-8 but never trimmed; empty is an error

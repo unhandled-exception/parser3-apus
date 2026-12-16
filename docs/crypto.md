@@ -6,8 +6,8 @@
 
 Поддерживаются AES-GCM и AES-CBC с обязательной аутентификацией
 (encrypt-then-MAC), генерация текстовых секретов `aes-genkey`/`genpassword`,
-хеширование паролей Argon2id (`argon2id-crypt`) и версия OpenSSL
-(`openssl-version`).
+хеширование паролей Argon2id (`argon2id-crypt`), версия OpenSSL
+(`openssl-version`) и инспектор метаданных P3C (`p3c-info`).
 
 ## OpenSSL
 
@@ -181,7 +181,7 @@ AES — симметричный блочный шифр: он шифрует д
   `A-Za-z0-9-_` без padding, токен безопасен в URL, cookie и JSON; `base64` —
   стандартный алфавит `+/` с padding, для обмена с внешними системами.
 - `$.charset` — кодировка открытого текста внутри конверта, по умолчанию
-  UTF-8. Для binary-данных параметр запрещён. Непереводимые символы
+  UTF-8; явное пустое значение также означает UTF-8 и допускается для binary-данных. Непустой `$.charset` для binary-данных запрещён. Непереводимые символы
   кодируются нативно, как в `Charset::transcode`: `&#N;` для BMP и `%XX`
   на каждый байт UTF-8 вне BMP. Строка с `\x00` не шифруется как String:
   сохраните такие данные в бинарный файл.
@@ -300,6 +300,79 @@ AES — симметричный блочный шифр: он шифрует д
 ```parser3
 $v[^apus/crypto:openssl-version[]]
 $v
+```
+
+### `p3c-info`
+
+```parser3
+^apus/crypto:p3c-info[token]
+```
+
+Инспектор заголовка P3C-конверта: по base64-токену (строке или файлу) сообщает,
+что внутри и каким методом расшифровывать, не требуя секрета и не расшифровывая
+тело.
+
+**Метаданные неаутентифицированы, пока не выполнен decrypt с секретом
+(`aes-decrypt` или `kuz-decrypt`):** заголовок P3C лежит открыто и может быть
+подменён. Используйте `p3c-info` только для отладки и маршрутизации, а для
+проверки подлинности — соответствующий decrypt с секретом.
+
+Возвращает hash:
+
+| Поле | Значение |
+|---|---|
+| `version` | `1` |
+| `algo` | `gcm`, `cbc`, `kuznyechik-mgm` или `unknown` |
+| `algo_id` | `1`, `2`, `3` или `N` из заголовка |
+| `mode` | `gcm`, `cbc`, `mgm` или `unknown` |
+| `kdf` | `hkdf-sha256` или `unknown` |
+| `kdf_id` | `1` или `N` из заголовка |
+| `bits` | `128`, `192` или `256` |
+| `dtype` | `string`, `text` или `binary` |
+| `charset` | имя charset из конверта или пустая строка |
+| `ivlen` | длина IV/nonce в байтах |
+| `taglen` | длина tag в байтах |
+| `bodylen` | длина тела конверта в байтах |
+| `decrypt_method` | `aes-decrypt`, `kuz-decrypt` или `none` |
+
+- Строковые поля (`algo`, `mode`, `kdf`, `dtype`, `charset`, `decrypt_method`)
+  помечены как `L_TAINTED`, потому что пришли из недоверенного токена; числовые
+  поля — clean.
+- Неизвестные `algo`/`kdf` не являются ошибкой: `algo`/`mode`/`kdf` получают
+  значение `unknown`, `algo_id`/`kdf_id` — фактический номер из заголовка,
+  `decrypt_method` — `none`.
+- Для `algo=3` (будущий `apus/gost`, Kuznyechik-MGM) возвращается
+  `decrypt_method=kuz-decrypt`; для `algo=1/2` — `aes-decrypt`.
+- Строчные значения `mode`/`bits`/`charset` можно передавать обратно в
+  `aes-encrypt`: `$.mode[$info.mode]`, `$.bits[$info.bits]`,
+  `$.charset[$info.charset]` (пустой `charset` означает UTF-8).
+- `token` — base64url/base64 `String` или `VFile` (текстовый или бинарный).
+  Принимаются оба алфавита, padding и whitespace.
+- Тело конверта не расшифровывается и секрет не нужен.
+- Документация ADR 0010: `decrypt_method` — только подсказка; подлинность
+  заголовка подтверждает лишь успешный decrypt.
+
+Ошибки:
+
+- битый base64 — `base64.format` с контекстом `in apus/crypto envelope`;
+- пустой токен — `apus/crypto: P3C envelope is empty`;
+- обрезка заголовка/tag — `apus/crypto: truncated P3C envelope: ...`;
+- неверные `magic`/`version`/`keybits`/`dtype`/`charset` — структурные ошибки
+  ядра с префиксом `apus/crypto:`;
+- неверные длины IV/tag для `algo=1/2/3` — `apus/crypto: invalid P3C IV length ...`
+  / `apus/crypto: invalid P3C tag length ...` (для `algo=3` ожидается 16/16);
+- неверный `bits` для `algo=3` — `apus/crypto: invalid P3C key size N; expected 256 for KUZNYECHIK-MGM`.
+
+Пример:
+
+```parser3
+$secret[test-secret]
+$token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
+$info[^apus/crypto:p3c-info[$token]]
+$info.algo
+$info.algo_id
+$info.decrypt_method
+$info.bodylen
 ```
 
 ### `argon2id-crypt`
@@ -492,6 +565,10 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 | `taglen` | 1 | `16` GCM, `32` CBC | Длина тега аутентификации; должна соответствовать `algo` (`16` для GCM, `32` для CBC), иначе `invalid P3C tag length N; expected 16 for GCM or 32 for CBC`. |
 | `tag` | `taglen` | байты | GCM: AES-GCM tag. CBC: HMAC-SHA256 по `header \| ciphertext`. |
 | `body` | остаток | байты | Шифртекст. GCM: произвольная длина, включая 0. CBC: PKCS#7-padded ciphertext, длина кратна 16 и не равна 0. |
+
+Прочитать заголовок без секрета и расшифровки позволяет
+`^apus/crypto:p3c-info[token]` (см. раздел метода): метаданные
+неаутентифицированы до успешного decrypt.
 
 `header` — это `magic..taglen` включительно; `tag` и `body` в заголовок не
 входят. Длина заголовка: `24 + charsetlen` для GCM и `28 + charsetlen` для

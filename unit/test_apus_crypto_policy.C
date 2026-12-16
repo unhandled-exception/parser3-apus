@@ -55,6 +55,36 @@ int main() {
 	CHECK_STREQ(BAD_LENGTH, "apus/crypto: length must be 8..256");
 	CHECK_STREQ(CHARSET_WITH_BINARY, "apus/crypto: charset is not applicable to binary data");
 
+	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::AesGcm), "gcm");
+	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::AesCbcHmacSha256), "cbc");
+	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::KuznyechikMgm),
+		"kuznyechik-mgm");
+	CHECK_STREQ(p3c_algo_name(static_cast<pa_apus_crypto::AlgoId>(9)),
+		"unknown");
+	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::AesGcm), "gcm");
+	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::AesCbcHmacSha256), "cbc");
+	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::KuznyechikMgm), "mgm");
+	CHECK_STREQ(p3c_mode_name(static_cast<pa_apus_crypto::AlgoId>(9)),
+		"unknown");
+	CHECK_STREQ(p3c_kdf_name(pa_apus_crypto::KdfId::HkdfSha256),
+		"hkdf-sha256");
+	CHECK_STREQ(p3c_kdf_name(static_cast<pa_apus_crypto::KdfId>(7)),
+		"unknown");
+	CHECK_STREQ(p3c_dtype_name(pa_apus_crypto::Dtype::String), "string");
+	CHECK_STREQ(p3c_dtype_name(pa_apus_crypto::Dtype::Text), "text");
+	CHECK_STREQ(p3c_dtype_name(pa_apus_crypto::Dtype::Binary), "binary");
+	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::AesGcm,
+		pa_apus_crypto::KdfId::HkdfSha256), "aes-decrypt");
+	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::AesCbcHmacSha256,
+		pa_apus_crypto::KdfId::HkdfSha256), "aes-decrypt");
+	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::KuznyechikMgm,
+		pa_apus_crypto::KdfId::HkdfSha256), "kuz-decrypt");
+	CHECK_STREQ(p3c_decrypt_method(
+		static_cast<pa_apus_crypto::AlgoId>(9),
+		pa_apus_crypto::KdfId::HkdfSha256), "none");
+	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::AesGcm,
+		static_cast<pa_apus_crypto::KdfId>(7)), "none");
+
 	int value = 0;
 	CHECK(parse_int("128", value));
 	CHECK_EQ(value, 128);

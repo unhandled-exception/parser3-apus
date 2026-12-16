@@ -8,6 +8,12 @@
 
 ### Добавлено
 
+- `^apus/crypto:p3c-info[token]` — инспектор метаданных P3C-конверта без
+  секрета и расшифровки: hash с `version`, `algo`/`algo_id`, `mode`, `kdf`/
+  `kdf_id`, `bits`, `dtype`, `charset`, `ivlen`, `taglen`, `bodylen`,
+  `decrypt_method`; неизвестные `algo`/`kdf` возвращаются как `unknown`, для
+  будущего `algo=3` — `kuz-decrypt`; строковые поля tainted, числовые clean
+  (#84). Метаданные неаутентифицированы до decrypt.
 - `^apus/crypto:openssl-version[]` — tainted runtime-строка версии OpenSSL
   (`OpenSSL_version(OPENSSL_VERSION)`) без compile-time строки, путей сборки и
   данных о платформе (#156).
