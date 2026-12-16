@@ -1,0 +1,146 @@
+{
+  "name": "parser3-apus-code",
+  "displayName": "Parser3 APUS",
+  "description": "Parser3 APUS language support: TextMate highlighting, comment-aware indentation, LSP navigation, semantic tokens and SQL contexts",
+  "publisher": "unhandled-exception",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/unhandled-exception/parser3-apus.git",
+    "directory": "vscode.ext/packages/extension"
+  },
+  "version": "0.1.0",
+  "license": "GPL-2.0-or-later",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:parser3"
+  ],
+  "main": "./dist/extension.js",
+  "files": [
+    "dist",
+    "syntaxes",
+    "language-configuration.json",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE.md"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "parser3",
+        "aliases": [
+          "Parser3",
+          "parser3"
+        ],
+        "extensions": [
+          ".p",
+          ".pt"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "parser3",
+        "scopeName": "source.parser3",
+        "path": "./syntaxes/parser3.json",
+        "embeddedLanguages": {
+          "source.js": "javascript",
+          "source.css": "css",
+          "text.html.basic": "html"
+        }
+      }
+    ],
+    "commands": [
+      {
+        "command": "parser3-apus.restartServer",
+        "title": "Restart Language Server",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.validateCatalog",
+        "title": "Validate Catalog",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.indentCommentAware",
+        "title": "Indent Line (Parser3 comment-aware)",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.outdentCommentAware",
+        "title": "Outdent Line (Parser3 comment-aware)",
+        "category": "Parser3 APUS"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "parser3-apus.indentCommentAware",
+        "key": "cmd+]",
+        "mac": "cmd+]",
+        "when": "editorTextFocus && isMac && editorLangId == parser3 && config.parser3-apus.indent.commentAware"
+      },
+      {
+        "command": "parser3-apus.outdentCommentAware",
+        "key": "cmd+[",
+        "mac": "cmd+[",
+        "when": "editorTextFocus && isMac && editorLangId == parser3 && config.parser3-apus.indent.commentAware"
+      },
+      {
+        "command": "parser3-apus.indentCommentAware",
+        "key": "ctrl+]",
+        "when": "editorTextFocus && !isMac && editorLangId == parser3 && config.parser3-apus.indent.commentAware"
+      },
+      {
+        "command": "parser3-apus.outdentCommentAware",
+        "key": "ctrl+[",
+        "when": "editorTextFocus && !isMac && editorLangId == parser3 && config.parser3-apus.indent.commentAware"
+      }
+    ],
+    "configuration": {
+      "title": "Parser3 APUS",
+      "properties": {
+        "parser3-apus.server.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Start the Parser3 APUS language server for Parser3 documents."
+        },
+        "parser3-apus.server.path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "Path to a standalone parser3-apus-lsp executable. When null, the bundled server is run with VS Code's built-in Node."
+        },
+        "parser3-apus.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Trace LSP communication with the Parser3 APUS server."
+        },
+        "parser3-apus.indent.commentAware": {
+          "type": "boolean",
+          "default": true,
+          "description": "Adjust indentation after '# ' for comment lines when indenting/outdenting Parser3 files."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "package": "node scripts/package.js"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

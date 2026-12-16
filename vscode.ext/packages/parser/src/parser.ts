@@ -1,0 +1,1872 @@
+import {
+  CallArgument,
+  CallSite,
+  ClassDeclaration,
+  ClassReference,
+  CstChild,
+  CstNode,
+  IncludeCall,
+  IncludeDirective,
+  MethodDeclaration,
+  MethodParameterDeclaration,
+  OptionEntry,
+  ParseOptions,
+  ParseResult,
+  ParserError,
+  Range,
+  Symbols,
+  Token,
+  TokenKind,
+  UseCall,
+  VariableOccurrence,
+} from './types';
+
+const ESCAPABLE = new Set(['^', '$', ';', '@', '(', ')', '[', ']', '{', '}', '"', ':', '#']);
+
+const WORD_OPERATORS = new Set([
+  'true',
+  'false',
+  'def',
+  'in',
+  'is',
+  'lt',
+  'gt',
+  'le',
+  'ge',
+  'eq',
+  'ne',
+  '-f',
+  '-d',
+  '-l',
+]);
+
+const DIRECTIVES = new Set(['CLASS', 'USE', 'BASE', 'OPTIONS']);
+
+interface TemplateState {
+  comment: boolean;
+  script: boolean;
+  style: boolean;
+  tag: boolean;
+  /** We are reading the tag name (e.g. `<div`). */
+  tagName: boolean;
+  /** After the current tag closes, switch into script/style mode. */
+  enterAfterTag: 'script' | 'style' | null;
+  /** A closing tag is being read for script/style. */
+  closing: 'script' | 'style' | null;
+}
+
+function emptyTemplateState(): TemplateState {
+  return {
+    comment: false,
+    script: false,
+    style: false,
+    tag: false,
+    tagName: false,
+    enterAfterTag: null,
+    closing: null,
+  };
+}
+
+function isIdentStart(ch: string | undefined): boolean {
+  return !!ch && (/[A-Za-z_\u0080-\uFFFF]/.test(ch) || ch === '\\');
+}
+
+function isIdentChar(ch: string | undefined): boolean {
+  return !!ch && /[A-Za-z0-9_\u0080-\uFFFF-]/.test(ch);
+}
+
+function isExpressionIdentChar(ch: string | undefined): boolean {
+  return !!ch && /[A-Za-z0-9_\u0080-\uFFFF]/.test(ch);
+}
+
+function isWordBoundary(ch: string | undefined): boolean {
+  return !ch || !/[A-Za-z0-9_\u0080-\uFFFF-]/.test(ch);
+}
+
+/**
+ * Hand-written streaming Parser3 parser with a lossless CST, error recovery
+ * and a lightweight symbol/reference layer. It has no catalog, SQL or fs
+ * dependencies.
+ */
+export class Parser {
+  readonly text: string;
+  private readonly n: number;
+  readonly tokens: Token[] = [];
+  readonly errors: ParserError[] = [];
+  private readonly stack: CstNode[] = [];
+  private root!: CstNode;
+  private template: TemplateState = emptyTemplateState();
+  private readonly symbols: Symbols = {
+    classes: [],
+    classReferences: [],
+    methods: [],
+    calls: [],
+    useDirectives: [],
+    useCalls: [],
+    includeCalls: [],
+    variables: [],
+  };
+  private currentClass = 'MAIN';
+  private currentClassDecl: ClassDeclaration | undefined;
+  private currentMethod: MethodDeclaration | undefined;
+  private hasExplicitMethods = false;
+
+  constructor(text: string, _options?: ParseOptions) {
+    // Normalize nothing: offsets are original UTF-16 offsets.
+    this.text = text;
+    this.n = text.length;
+  }
+
+  parse(): ParseResult {
+    this.root = { type: 'Document', start: 0, end: this.n, children: [] };
+    this.stack.length = 0;
+    this.stack.push(this.root);
+    while (this.pos < this.n) {
+      if (this.isColumn1(this.pos) && this.text[this.pos] === '@') {
+        this.closeCurrentMethod(this.pos);
+        this.parseAtDirectiveOrMethod();
+        continue;
+      }
+      const before = this.pos;
+      this.parseTextRegion(undefined, 'text');
+      if (this.pos === before) {
+        // Safety: always consume a character on unexpected input.
+        this.emit('text', this.pos, this.pos + 1);
+      }
+    }
+    this.closeCurrentMethod(this.n);
+    this.root.end = this.n;
+    const methods = this.symbols.methods;
+    const enclosingMethod = (offset: number): MethodDeclaration | undefined => {
+      for (let i = methods.length - 1; i >= 0; i--) {
+        const m = methods[i];
+        if (m.range.start <= offset && offset <= m.range.end) return m;
+      }
+      return undefined;
+    };
+    return {
+      text: this.text,
+      root: this.root,
+      tokens: this.tokens,
+      errors: this.errors,
+      symbols: this.symbols,
+      hasExplicitMethods: this.hasExplicitMethods,
+      enclosingMethod,
+    };
+  }
+
+  private pos = 0;
+
+  private isColumn1(offset: number): boolean {
+    return offset === 0 || this.text[offset - 1] === '\n';
+  }
+
+  private currentContainer(): CstNode {
+    return this.stack[this.stack.length - 1];
+  }
+
+  private emit(kind: TokenKind, start: number, end: number, role?: string): Token {
+    if (end <= start) {
+      throw new Error(`Empty token ${kind} at ${start}`);
+    }
+    const token: Token = {
+      kind,
+      start,
+      end,
+      text: this.text.slice(start, end),
+      ...(role ? { role } : {}),
+    };
+    this.tokens.push(token);
+    this.currentContainer().children.push({ token });
+    return token;
+  }
+
+  private openNode(type: string, start: number, rawName?: string): CstNode {
+    const node: CstNode = {
+      type,
+      start,
+      end: start,
+      children: [],
+      ...(rawName !== undefined ? { rawName } : {}),
+    };
+    this.currentContainer().children.push({ node });
+    this.stack.push(node);
+    return node;
+  }
+
+  private closeNode(node: CstNode, end: number): CstNode {
+    node.end = end;
+    if (this.stack[this.stack.length - 1] === node) this.stack.pop();
+    else {
+      // Recover the stack to the nearest occurrence of this node.
+      const index = this.stack.lastIndexOf(node);
+      if (index >= 0) this.stack.length = index;
+    }
+    return node;
+  }
+
+  private error(code: string, message: string, start: number, end: number): ParserError {
+    const err: ParserError = { code, message, start, end: Math.max(start, end) };
+    this.errors.push(err);
+    return err;
+  }
+
+  private flushTemplateSegment(start: number, end: number): void {
+    if (end <= start) return;
+    let i = start;
+    let runStart = start;
+    let runKind = this.templateKind();
+    const updateRun = (at: number): void => {
+      // At position `at` (the current index after consuming a character), the
+      // classification may have changed for characters starting at at+1.
+      const nextKind = this.templateKind();
+      if (nextKind !== runKind) {
+        if (at + 1 > runStart) this.emit(runKind, runStart, at + 1);
+        runStart = at + 1;
+        runKind = nextKind;
+      }
+    };
+
+    while (i < end) {
+      const ch = this.text[i];
+      if (this.template.comment) {
+        if (ch === '-' && this.text.startsWith('-->', i) && i + 3 <= end) {
+          i += 3;
+          this.template.comment = false;
+          updateRun(i - 1);
+          continue;
+        }
+        i++;
+        continue;
+      }
+      if (this.template.script || this.template.style) {
+        const which = this.template.script ? 'script' : 'style';
+        if (ch === '<' && this.text.slice(i, i + 2 + which.length).toLowerCase() === `</${which}`) {
+          if (i > runStart) this.emit(runKind, runStart, i);
+          let j = i + 2 + which.length;
+          while (j < end && this.text[j] !== '>') j++;
+          if (j < end) j++;
+          this.emit('html-tag', i, j);
+          this.template.script = false;
+          this.template.style = false;
+          this.template.tag = false;
+          this.template.tagName = false;
+          this.template.closing = null;
+          i = j;
+          runStart = i;
+          runKind = this.templateKind();
+          continue;
+        }
+        i++;
+        continue;
+      }
+      if (this.template.tag) {
+        if (this.template.tagName) {
+          if (ch === '>' || ch === '/' || /\s/.test(ch)) this.template.tagName = false;
+        }
+        if (ch === '>') {
+          this.template.tag = false;
+          this.template.tagName = false;
+          if (this.template.enterAfterTag) {
+            if (this.template.enterAfterTag === 'script') this.template.script = true;
+            else this.template.style = true;
+            this.template.enterAfterTag = null;
+          }
+          this.template.closing = null;
+          i++;
+          updateRun(i - 1);
+          continue;
+        }
+        i++;
+        continue;
+      }
+      if (ch === '<') {
+        const rest = this.text.slice(i, end);
+        if (rest.startsWith('<!--')) {
+          if (i > runStart) this.emit(runKind, runStart, i);
+          this.template.comment = true;
+          const commentStart = i;
+          i += 4;
+          runStart = commentStart;
+          runKind = 'html-comment';
+          continue;
+        }
+        const scriptMatch = /^<script(?=[\s/>])/i.test(rest);
+        const styleMatch = /^<style(?=[\s/>])/i.test(rest);
+        if (scriptMatch || styleMatch) {
+          this.template.tag = true;
+          this.template.tagName = true;
+          this.template.enterAfterTag = scriptMatch ? 'script' : 'style';
+          i++;
+          updateRun(i - 1);
+          continue;
+        }
+        if (i + 1 < end && /[A-Za-z!?/]/.test(this.text[i + 1])) {
+          this.template.tag = true;
+          this.template.tagName = true;
+          i++;
+          updateRun(i - 1);
+          continue;
+        }
+      }
+      i++;
+    }
+    if (runStart < end) this.emit(runKind, runStart, end);
+  }
+
+  private templateKind(): TokenKind {
+    if (this.template.comment) return 'html-comment';
+    if (this.template.script) return 'html-script';
+    if (this.template.style) return 'html-style';
+    if (this.template.tag) return this.template.tagName ? 'html-tag' : 'html-attr';
+    return 'text';
+  }
+
+  private emitLiteralSegment(start: number, end: number, templateAware: boolean): void {
+    if (end <= start) return;
+    if (!templateAware) {
+      this.emit('text', start, end);
+      return;
+    }
+    this.flushTemplateSegment(start, end);
+  }
+
+  private parseTextRegion(
+    stopChar: ']' | '}' | undefined,
+    env: 'text' | 'square' | 'curly',
+  ): boolean {
+    let segmentStart = this.pos;
+    let stopped = false;
+    let squareBraceDepth = 0;
+    while (this.pos < this.n) {
+      const ch = this.text[this.pos];
+      if (stopChar && ch === stopChar) {
+        this.emitLiteralSegment(segmentStart, this.pos, env === 'text');
+        segmentStart = this.pos;
+        stopped = true;
+        break;
+      }
+      if (env === 'square' && ch === '{') {
+        squareBraceDepth++;
+        this.pos++;
+        continue;
+      }
+      if (env === 'square' && ch === '}') {
+        if (squareBraceDepth > 0) {
+          squareBraceDepth--;
+          this.pos++;
+          continue;
+        }
+        // An unmatched `}` is ordinary text in a square string literal when
+        // the square group closes soon after (e.g. `$text[hello }]`). If no
+        // `]` follows, this is likely an unclosed group inside an enclosing
+        // curly block: stop so the outer block can recover.
+        let lookahead = this.pos + 1;
+        while (lookahead < this.n && /\s/.test(this.text[lookahead])) lookahead++;
+        if (this.text[lookahead] === ']') {
+          this.pos++;
+          continue;
+        }
+        this.emitLiteralSegment(segmentStart, this.pos, false);
+        segmentStart = this.pos;
+        stopped = false;
+        break;
+      }
+      if (this.isColumn1(this.pos) && ch === '@' && env !== 'text') {
+        this.emitLiteralSegment(segmentStart, this.pos, false);
+        segmentStart = this.pos;
+        this.error(
+          'bad-method-decl-start',
+          '@ in column 1 inside a group is not allowed; recovering at directive/header boundary',
+          this.pos,
+          this.pos + 1,
+        );
+        return false;
+      }
+      if (this.isColumn1(this.pos) && ch === '@') {
+        this.emitLiteralSegment(segmentStart, this.pos, true);
+        segmentStart = this.pos;
+        stopped = true;
+        break;
+      }
+      if (this.isColumn1(this.pos) && ch === '#') {
+        this.emitLiteralSegment(segmentStart, this.pos, env === 'text');
+        this.consumeLineComment();
+        segmentStart = this.pos;
+        continue;
+      }
+      if (ch === '$') {
+        this.emitLiteralSegment(segmentStart, this.pos, env === 'text');
+        this.parseDollar(env === 'curly' || env === 'square' ? 'code' : 'text');
+        segmentStart = this.pos;
+        continue;
+      }
+      if (ch === '^') {
+        this.emitLiteralSegment(segmentStart, this.pos, env === 'text');
+        this.parseCaret(env === 'curly' || env === 'square' ? 'code' : 'text');
+        segmentStart = this.pos;
+        continue;
+      }
+      if (env === 'curly' && ch === '{') {
+        this.emitLiteralSegment(segmentStart, this.pos, false);
+        this.parseBracedLiteral();
+        segmentStart = this.pos;
+        continue;
+      }
+      this.pos++;
+    }
+    if (segmentStart < this.pos) {
+      this.emitLiteralSegment(segmentStart, this.pos, env === 'text');
+    }
+    return stopped;
+  }
+
+  private parseBracedLiteral(): void {
+    const start = this.pos;
+    const node = this.openNode('CodeBlock', start);
+    this.emit('punctuation', this.pos, this.pos + 1);
+    this.pos++;
+    this.parseTextRegion('}', 'curly');
+    if (this.text[this.pos] === '}') {
+      this.emit('punctuation', this.pos, this.pos + 1);
+      this.pos++;
+    } else {
+      this.error('unterminated-block', 'unterminated { block', start, this.pos);
+    }
+    this.closeNode(node, this.pos);
+  }
+
+  private consumeLineComment(): void {
+    const start = this.pos;
+    while (this.pos < this.n && this.text[this.pos] !== '\n') this.pos++;
+    if (this.pos < this.n) this.pos++; // Parser3 line comments include the newline.
+    this.emit('comment', start, this.pos, 'line');
+  }
+
+  private consumeExpressionComment(): void {
+    const start = this.pos;
+    let depth = 1;
+    while (this.pos < this.n) {
+      const ch = this.text[this.pos];
+      if (ch === '\n') break;
+      if (ch === '(') {
+        depth++;
+        this.pos++;
+        continue;
+      }
+      if (ch === ')') {
+        depth--;
+        if (depth === 0) break;
+        this.pos++;
+        continue;
+      }
+      this.pos++;
+    }
+    if (this.pos > start) this.emit('comment', start, this.pos, 'expression');
+    else this.emit('comment', start, start + 1, 'expression');
+  }
+
+  private parseExpressionRegion(stopChar: string): boolean {
+    const before = this.pos;
+    while (this.pos < this.n) {
+      const ch = this.text[this.pos];
+      if (ch === stopChar) return true;
+      if (stopChar === ')' && ch === '}') {
+        // Mismatched closing brace: let the enclosing block recover.
+        return false;
+      }
+      if (this.isColumn1(this.pos) && ch === '@' && stopChar !== undefined) {
+        this.error(
+          'bad-method-decl-start',
+          '@ in column 1 inside an expression; recovering at directive/header boundary',
+          this.pos,
+          this.pos + 1,
+        );
+        return false;
+      }
+      if (this.isColumn1(this.pos) && ch === '#') {
+        this.consumeLineComment();
+        continue;
+      }
+      if (ch === '#') {
+        this.consumeExpressionComment();
+        continue;
+      }
+      if (/\s/.test(ch)) {
+        const start = this.pos;
+        while (this.pos < this.n && /\s/.test(this.text[this.pos])) {
+          if (stopChar && this.text[this.pos] === stopChar) break;
+          if (this.isColumn1(this.pos) && this.text[this.pos] === '@') break;
+          this.pos++;
+        }
+        if (this.pos > start) this.emitWhitespaceOrNewlines(start, this.pos);
+        continue;
+      }
+      if (ch === '$') {
+        this.parseDollar('expression');
+        continue;
+      }
+      if (ch === '^') {
+        this.parseCaret('expression');
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        this.parseQuotedString(ch);
+        continue;
+      }
+      if (ch === '(') {
+        const group = this.openNode('ExpressionGroup', this.pos);
+        this.emit('punctuation', this.pos, this.pos + 1);
+        this.pos++;
+        this.parseExpressionRegion(')');
+        if (this.text[this.pos] === ')') {
+          this.emit('punctuation', this.pos, this.pos + 1);
+          this.pos++;
+        } else {
+          this.error('unterminated-expression', 'unterminated ( expression', group.start, this.pos);
+        }
+        this.closeNode(group, this.pos);
+        continue;
+      }
+      if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(this.text[this.pos + 1] ?? ''))) {
+        this.parseNumber();
+        continue;
+      }
+      if (/[A-Za-z_\u0080-\uFFFF]/.test(ch) || ch === '-') {
+        const start = this.pos;
+        let end = this.pos;
+        while (end < this.n && /[A-Za-z0-9_\u0080-\uFFFF-]/.test(this.text[end])) end++;
+        const word = this.text.slice(start, end);
+        if (WORD_OPERATORS.has(word)) {
+          this.emit('keyword', start, end);
+          this.pos = end;
+          continue;
+        }
+        if (word === '-f' || word === '-d' || word === '-l') {
+          this.emit('keyword', start, end);
+          this.pos = end;
+          continue;
+        }
+        // Bare string in expressions: treat as text.
+        this.emit('text', start, end);
+        this.pos = end;
+        continue;
+      }
+      const multi = [
+        '!||',
+        '!|',
+        '&&',
+        '||',
+        '<=',
+        '>=',
+        '==',
+        '!=',
+        '<<',
+        '>>',
+        '++',
+        '--',
+      ].find((op) => this.text.startsWith(op, this.pos));
+      if (multi) {
+        this.emit('operator', this.pos, this.pos + multi.length);
+        this.pos += multi.length;
+        continue;
+      }
+      if ('+-*/\\%<>=!&|~'.includes(ch)) {
+        this.emit('operator', this.pos, this.pos + 1);
+        this.pos++;
+        continue;
+      }
+      if (',;:[]{}'.includes(ch)) {
+        this.emit('punctuation', this.pos, this.pos + 1);
+        this.pos++;
+        continue;
+      }
+      // Any other bare character in expressions is literal text.
+      this.emit('text', this.pos, this.pos + 1);
+      this.pos++;
+    }
+    if (this.pos === before && this.pos < this.n) this.pos++;
+    return false;
+  }
+
+  private emitWhitespaceOrNewlines(start: number, end: number): void {
+    let i = start;
+    while (i < end) {
+      if (this.text[i] === '\n') {
+        this.emit('newline', i, i + 1);
+        i++;
+      } else if (this.text[i] === '\r') {
+        const next = i + 1 < end && this.text[i + 1] === '\n' ? i + 2 : i + 1;
+        this.emit('newline', i, next);
+        i = next;
+      } else {
+        let j = i;
+        while (j < end && this.text[j] !== '\n' && this.text[j] !== '\r') j++;
+        if (j > i) this.emit('whitespace', i, j);
+        i = j;
+      }
+    }
+  }
+
+  private parseNumber(): void {
+    const start = this.pos;
+    if (this.text.startsWith('0x', start) || this.text.startsWith('0X', start)) {
+      this.pos += 2;
+      while (this.pos < this.n && /[0-9A-Fa-f]/.test(this.text[this.pos])) this.pos++;
+      this.emit('number', start, this.pos);
+      return;
+    }
+    while (this.pos < this.n && /[0-9]/.test(this.text[this.pos])) this.pos++;
+    if (this.text[this.pos] === '.' && /[0-9]/.test(this.text[this.pos + 1] ?? '')) {
+      this.pos++;
+      while (this.pos < this.n && /[0-9]/.test(this.text[this.pos])) this.pos++;
+    }
+    if (
+      this.text[this.pos] === 'e' ||
+      this.text[this.pos] === 'E'
+    ) {
+      const save = this.pos;
+      this.pos++;
+      if (this.text[this.pos] === '+' || this.text[this.pos] === '-') this.pos++;
+      if (/[0-9]/.test(this.text[this.pos] ?? '')) {
+        while (this.pos < this.n && /[0-9]/.test(this.text[this.pos])) this.pos++;
+      } else {
+        this.pos = save;
+      }
+    }
+    this.emit('number', start, this.pos);
+  }
+
+  private parseQuotedString(quote: string): void {
+    const start = this.pos;
+    const node = this.openNode('StringLiteral', start);
+    this.emit('string', start, start + 1, 'quote');
+    this.pos++;
+    while (this.pos < this.n) {
+      const ch = this.text[this.pos];
+      if (ch === '^') {
+        this.parseCaret('expression');
+        continue;
+      }
+      if (ch === '$') {
+        this.parseDollar('expression');
+        continue;
+      }
+      if (ch === quote) {
+        this.emit('string', this.pos, this.pos + 1, 'quote');
+        this.pos++;
+        this.closeNode(node, this.pos);
+        return;
+      }
+      // Accumulate string characters, splitting interpolation tokens.
+      const segStart = this.pos;
+      while (this.pos < this.n) {
+        const c = this.text[this.pos];
+        if (c === quote || c === '$' || c === '^') break;
+        this.pos++;
+      }
+      if (this.pos > segStart) this.emit('string', segStart, this.pos, 'content');
+      if (this.pos === segStart) this.pos++;
+    }
+    this.error('unterminated-string', `unterminated ${quote} string`, start, this.pos);
+    this.closeNode(node, this.pos);
+  }
+
+  private parseDollar(env: 'text' | 'code' | 'expression'): void {
+    const start = this.pos;
+    const node = this.openNode('VariableExpression', start);
+    this.emit('punctuation', this.pos, this.pos + 1, '$');
+    this.pos++;
+    let rawName = '';
+    let nameRange: Range | undefined;
+    const propertyChain: string[] = [];
+    const isExpr = env === 'expression';
+
+    if (this.pos < this.n && this.text[this.pos] === '{') {
+      this.emit('punctuation', this.pos, this.pos + 1);
+      this.pos++;
+      const nameStart = this.pos;
+      while (this.pos < this.n && this.text[this.pos] !== '}') this.pos++;
+      const nameEnd = this.pos;
+      if (nameEnd > nameStart) {
+        rawName = this.text.slice(nameStart, nameEnd);
+        nameRange = { start: nameStart, end: nameEnd };
+        this.emit('variable', nameStart, nameEnd);
+      }
+      if (this.text[this.pos] === '}') {
+        this.emit('punctuation', this.pos, this.pos + 1);
+        this.pos++;
+      } else {
+        this.error('unterminated-variable', 'unterminated ${...} variable name', start, this.pos);
+      }
+    } else if (this.pos < this.n && (this.text[this.pos] === '[' || this.text[this.pos] === '(')) {
+      // Dynamic variable name `$[expr]` / `$(expr)`.
+      const open = this.text[this.pos];
+      this.parseConstructGroup(open as '(' | '[' | '{');
+    } else {
+      const nameStart = this.pos;
+      if (this.text[this.pos] === '.') {
+        // `$.field` is shorthand for `$self.field`; no literal base name.
+        rawName = 'self';
+        nameRange = { start: this.pos, end: this.pos };
+      } else {
+        while (this.pos < this.n) {
+          const ch = this.text[this.pos];
+          if (isExpr) {
+            if (!isExpressionIdentChar(ch) && ch !== '_') break;
+          } else if (!isIdentChar(ch)) break;
+          if (ch === '\\') break;
+          this.pos++;
+        }
+        rawName = this.text.slice(nameStart, this.pos);
+        if (this.pos > nameStart) {
+          nameRange = { start: nameStart, end: this.pos };
+          this.emit('variable', nameStart, this.pos);
+        }
+      }
+    }
+
+    // Read chained path components: .field, .[$key], .($expr), .$var, :scope
+    while (this.pos < this.n) {
+      const ch = this.text[this.pos];
+      if (ch === '.') {
+        const dotPos = this.pos;
+        this.pos++;
+        if (this.pos >= this.n) {
+          this.emit('punctuation', dotPos, this.pos, '.');
+          break;
+        }
+        const next = this.text[this.pos];
+        if (next === '[' || next === '(') {
+          this.emit('punctuation', dotPos, dotPos + 1, '.');
+          this.parseConstructGroup(next as '(' | '[' | '{');
+          continue;
+        }
+        if (next === '$') {
+          this.emit('punctuation', dotPos, dotPos + 1, '.');
+          this.parseDollar(env);
+          continue;
+        }
+        if (isIdentChar(next) || isExpressionIdentChar(next)) {
+          this.emit('punctuation', dotPos, dotPos + 1, '.');
+          const fieldStart = this.pos;
+          while (this.pos < this.n) {
+            const c = this.text[this.pos];
+            if (isExpr ? !isExpressionIdentChar(c) : !isIdentChar(c)) break;
+            this.pos++;
+          }
+          if (this.pos > fieldStart) {
+            const fieldName = this.text.slice(fieldStart, this.pos);
+            propertyChain.push(fieldName);
+            this.emit('property', fieldStart, this.pos);
+            continue;
+          }
+          continue;
+        }
+        this.emit('punctuation', dotPos, dotPos + 1, '.');
+        continue;
+      }
+      if (ch === ':' && (isIdentChar(this.text[this.pos + 1]) || this.text[this.pos + 1] === '$')) {
+        const colonPos = this.pos;
+        this.pos++;
+        this.emit('punctuation', colonPos, colonPos + 1, ':');
+        if (this.text[this.pos] === '$') {
+          this.parseDollar(env);
+        } else {
+          const fieldStart = this.pos;
+          while (this.pos < this.n && isIdentChar(this.text[this.pos])) this.pos++;
+          const fieldName = this.text.slice(fieldStart, this.pos);
+          propertyChain.push(fieldName);
+          this.emit('property', fieldStart, this.pos);
+        }
+        continue;
+      }
+      break;
+    }
+
+    // A construct directly after the variable means put/assignment.
+    let isPut = false;
+    let putKind: 'round' | 'square' | 'curly' | undefined;
+    const ch = this.text[this.pos];
+    if (ch === '(' || ch === '[' || ch === '{') {
+      isPut = true;
+      node.type = 'PutExpression';
+      putKind = ch === '(' ? 'round' : ch === '[' ? 'square' : 'curly';
+      this.parseConstructGroup(ch);
+    }
+    const end = this.pos;
+    node.end = end;
+    if (rawName || propertyChain.length > 0) {
+      node.rawName = rawName || 'self';
+      node.detail = {
+        rawName: rawName || 'self',
+        propertyChain,
+        isPut,
+        putKind,
+        env,
+      };
+      const occurrenceRange: Range = { start, end: node.end };
+      const occNameRange: Range = nameRange ?? { start, end: start + 1 };
+      const occ: VariableOccurrence = {
+        name: rawName || 'self',
+        rawName: rawName || 'self',
+        range: occurrenceRange,
+        nameRange: occNameRange,
+        kind: isPut ? 'write' : 'read',
+        propertyChain,
+        node,
+      };
+      this.symbols.variables.push(occ);
+    }
+    this.closeNode(node, end);
+  }
+
+  private parseConstructGroup(openChar: '(' | '[' | '{'): CstNode {
+    const start = this.pos;
+    const type =
+      openChar === '('
+        ? 'RoundConstructor'
+        : openChar === '['
+          ? 'SquareConstructor'
+          : 'CurlyConstructor';
+    const node = this.openNode(type, start);
+    this.emit('punctuation', this.pos, this.pos + 1);
+    this.pos++;
+    if (openChar === '(') {
+      this.parseExpressionRegion(')');
+    } else if (openChar === '[') {
+      this.parseTextRegion(']', 'square');
+    } else {
+      this.parseTextRegion('}', 'curly');
+    }
+    const close = openChar === '(' ? ')' : openChar === '[' ? ']' : '}';
+    if (this.text[this.pos] === close) {
+      this.emit('punctuation', this.pos, this.pos + 1);
+      this.pos++;
+    } else {
+      this.error('unterminated-group', `unterminated ${openChar} group`, start, this.pos);
+    }
+    this.closeNode(node, this.pos);
+    return node;
+  }
+
+  private parseCaret(env: 'text' | 'code' | 'expression'): void {
+    const start = this.pos;
+    // Escapes first: ^^, ^$, ^;, ^{, ^}, ^#HH, ...
+    const next = this.text[this.pos + 1];
+    if (next !== undefined && ESCAPABLE.has(next)) {
+      let end = this.pos + 2;
+      if (next === '#') {
+        // ^#HH hex escape (two hex digits) or literal ^#.
+        if (/^[0-9A-Fa-f]{2}$/.test(this.text.slice(this.pos + 2, this.pos + 4))) {
+          end = this.pos + 4;
+        }
+      }
+      this.emit('escape', start, end, 'escape');
+      this.pos = end;
+      return;
+    }
+    if (next === undefined) {
+      this.emit('escape', start, start + 1, 'escape');
+      this.pos++;
+      return;
+    }
+
+    const node = this.openNode('CallExpression', start);
+    this.emit('punctuation', start, start + 1, '^');
+    this.pos++;
+
+    interface Part {
+      kind: 'segment' | 'sep';
+      text: string;
+      start: number;
+      end: number;
+    }
+    const parts: Part[] = [];
+    const readSegment = (): Part | undefined => {
+      const segStart = this.pos;
+      if (this.text[this.pos] === '$') {
+        const s = this.pos;
+        this.pos++;
+        while (this.pos < this.n && isIdentChar(this.text[this.pos])) this.pos++;
+        return { kind: 'segment', text: this.text.slice(s, this.pos), start: s, end: this.pos };
+      }
+      while (this.pos < this.n) {
+        const c = this.text[this.pos];
+        if ('[{(.:^$]}) \t\r\n;,>"\''.includes(c) || c === ']' || c === '}' || c === ')' || c === ';') break;
+        this.pos++;
+      }
+      if (this.pos === segStart) return undefined;
+      return {
+        kind: 'segment',
+        text: this.text.slice(segStart, this.pos),
+        start: segStart,
+        end: this.pos,
+      };
+    };
+
+    let guard = 0;
+    while (this.pos < this.n && guard++ < 100) {
+      if (this.text[this.pos] === ':') {
+        const s = this.pos;
+        if (this.text[this.pos + 1] === ':') this.pos += 2;
+        else this.pos += 1;
+        parts.push({
+          kind: 'sep',
+          text: this.text.slice(s, this.pos),
+          start: s,
+          end: this.pos,
+        });
+        if (this.text[this.pos] === '$') {
+          // Dynamic method segment.
+          const segStart = this.pos;
+          this.pos++;
+          while (this.pos < this.n && isIdentChar(this.text[this.pos])) this.pos++;
+          parts.push({
+            kind: 'segment',
+            text: this.text.slice(segStart, this.pos),
+            start: segStart,
+            end: this.pos,
+          });
+          continue;
+        }
+        const seg = readSegment();
+        if (seg) parts.push(seg);
+        else break;
+        continue;
+      }
+      if (this.text[this.pos] === '.' && parts.length > 0) {
+        const s = this.pos;
+        this.pos++;
+        parts.push({ kind: 'sep', text: '.', start: s, end: s + 1 });
+        if (this.text[this.pos] === '$') {
+          const segStart = this.pos;
+          this.pos++;
+          while (this.pos < this.n && isIdentChar(this.text[this.pos])) this.pos++;
+          parts.push({
+            kind: 'segment',
+            text: this.text.slice(segStart, this.pos),
+            start: segStart,
+            end: this.pos,
+          });
+          continue;
+        }
+        if (this.text[this.pos] === '[' || this.text[this.pos] === '(') {
+          // Dynamic path component; consume as raw dynamic segment.
+          const open = this.text[this.pos];
+          const bracketStart = this.pos;
+          const segStart = bracketStart;
+          let depth = 0;
+          while (this.pos < this.n) {
+            const c = this.text[this.pos];
+            if (c === open) depth++;
+            else if ((open === '[' && c === ']') || (open === '(' && c === ')')) {
+              depth--;
+              if (depth === 0) {
+                this.pos++;
+                break;
+              }
+            } else if (c === '\n') {
+              break;
+            }
+            this.pos++;
+          }
+          parts.push({
+            kind: 'segment',
+            text: this.text.slice(segStart, this.pos),
+            start: segStart,
+            end: this.pos,
+          });
+          continue;
+        }
+        const seg = readSegment();
+        if (seg) parts.push(seg);
+        else break;
+        continue;
+      }
+      const seg = readSegment();
+      if (!seg) break;
+      parts.push(seg);
+    }
+
+    if (parts.length === 0) {
+      // Standalone caret that is not an escape or a named call.
+      this.error('invalid-call', 'expected a method name after ^', start, this.pos);
+      this.closeNode(node, this.pos);
+      return;
+    }
+
+    // Determine structure of the call head.
+    const colonIndex = parts.findIndex((p) => p.kind === 'sep' && (p.text === ':' || p.text === '::'));
+    let callSyntax: CallSite['callSyntax'];
+    let receiverKind: CallSite['receiverKind'];
+    let separator: CallSite['separator'];
+    let className: string | undefined;
+    let classRange: Range | undefined;
+    let receiverName: string | undefined;
+    let receiverRange: Range | undefined;
+    let receiverSegments: string[] | undefined;
+    let methodPart: Part;
+    let receiverParts: Part[] = [];
+
+    if (colonIndex >= 0) {
+      const sep = parts[colonIndex];
+      separator = sep.text === '::' ? '::' : ':';
+      callSyntax = separator === '::' ? 'constructor' : 'static';
+      receiverKind = 'class';
+      receiverParts = parts.slice(0, colonIndex).filter((p) => p.kind === 'segment');
+      const clsStart = receiverParts[0]?.start ?? start + 1;
+      const clsEnd = receiverParts[receiverParts.length - 1]?.end ?? clsStart;
+      className = receiverParts.map((p) => p.text).join('.');
+      classRange = { start: clsStart, end: clsEnd };
+      receiverName = className;
+      receiverRange = classRange;
+      receiverSegments = receiverParts.map((p) => p.text);
+      methodPart =
+        parts.slice(colonIndex + 1).find((p) => p.kind === 'segment') ?? {
+          kind: 'segment',
+          text: '',
+          start: sep.end,
+          end: sep.end,
+        };
+    } else if (parts.some((p) => p.kind === 'sep' && p.text === '.')) {
+      const lastSep = parts.map((p) => p.kind === 'sep' && p.text === '.').lastIndexOf(true);
+      const before = parts.slice(0, lastSep).filter((p) => p.kind === 'segment');
+      const after = parts.slice(lastSep + 1).find((p) => p.kind === 'segment');
+      methodPart = after ?? {
+        kind: 'segment',
+        text: '',
+        start: parts[lastSep].end,
+        end: parts[lastSep].end,
+      };
+      separator = '.';
+      callSyntax = 'method';
+      receiverParts = before;
+      receiverSegments = before.map((p) => p.text);
+      receiverName = receiverSegments.join('.');
+      if (before.length > 0) {
+        receiverRange = {
+          start: before[0].start,
+          end: before[before.length - 1].end,
+        };
+      }
+      receiverKind = receiverSegments.length === 1 ? 'variable' : 'object';
+    } else {
+      methodPart = parts[0];
+      callSyntax = 'main';
+      receiverKind = 'main';
+      className = 'MAIN';
+      receiverName = 'MAIN';
+    }
+
+    // Emit head tokens in source order without overlap.
+    const headParts = parts.slice();
+    // If class colon has no receiver segment (malformed), emit opaque head.
+    let emittedUntil = start + 1;
+    for (const part of headParts) {
+      if (part.start < emittedUntil) continue;
+      // Fill any gap (e.g. dynamic chars) as receiver/method punctuation.
+      if (part.start > emittedUntil) {
+        this.emit('call-receiver', emittedUntil, part.start, 'call-head-gap');
+      }
+      if (part.kind === 'sep') {
+        this.emit('call-separator', part.start, part.end);
+      } else {
+        const isMethod = part.start === methodPart.start && part.end === methodPart.end;
+        const isReceiver =
+          !!receiverRange && part.start >= receiverRange.start && part.end <= receiverRange.end;
+        if (isMethod) {
+          this.emit(
+            'call-method',
+            part.start,
+            part.end,
+            callSyntax === 'constructor'
+              ? 'constructor'
+              : callSyntax === 'static'
+                ? 'static'
+                : callSyntax === 'method'
+                  ? 'method'
+                  : 'main',
+          );
+        } else if (isReceiver) {
+          this.emit('call-receiver', part.start, part.end, receiverKind);
+        } else {
+          this.emit('call-receiver', part.start, part.end, 'call-head');
+        }
+      }
+      emittedUntil = part.end;
+    }
+    if (emittedUntil < this.pos) {
+      // Anything between head and arguments.
+      this.emit('call-receiver', emittedUntil, this.pos, 'call-head-gap');
+    }
+
+    const methodName = methodPart.text;
+    const methodRange: Range = { start: methodPart.start, end: methodPart.end };
+
+    // Arguments.
+    const args: CallArgument[] = [];
+    while (this.pos < this.n) {
+      const c = this.text[this.pos];
+      if (c === '(' || c === '[' || c === '{') {
+        args.push(this.parseArgumentGroup(c));
+        continue;
+      }
+      break;
+    }
+    const end = this.pos;
+    node.end = end;
+    node.rawName = methodName;
+    node.detail = {
+      methodName,
+      className,
+      receiverName,
+      receiverSegments,
+      receiverKind,
+      callSyntax,
+      argumentCount: args.length,
+    };
+
+    const call: CallSite = {
+      methodName,
+      methodRange,
+      className,
+      classRange,
+      receiverName,
+      receiverRange,
+      receiverSegments,
+      receiverKind,
+      separator,
+      callSyntax,
+      range: { start, end },
+      arguments: args,
+      isRem: receiverKind === 'main' && methodName === 'rem',
+      node,
+      enclosingMethod: this.currentMethod,
+    };
+    this.symbols.calls.push(call);
+
+    if (className && classRange) {
+      const ref: ClassReference = {
+        name: className,
+        rawName: className,
+        range: classRange,
+        nameRange: classRange,
+        kind: 'call',
+        node,
+        callSite: call,
+      };
+      this.symbols.classReferences.push(ref);
+    }
+
+    if (receiverKind === 'main' && methodName === 'use') {
+      this.recordUseCall(call);
+    }
+    if (methodName === 'include') {
+      this.recordIncludeCall(call);
+    }
+    // `^rem{...}` call list entry: mark body argument index 0. Always parsed
+    // recursively above, so errors inside rem are preserved.
+    this.closeNode(node, end);
+  }
+
+  private parseArgumentGroup(openChar: string): CallArgument {
+    const start = this.pos;
+    const syntax: CallArgument['syntax'] =
+      openChar === '(' ? 'round' : openChar === '[' ? 'square' : 'curly';
+    const node = this.openNode('ArgumentGroup', start);
+    node.detail = { syntax };
+    this.emit('punctuation', this.pos, this.pos + 1);
+    this.pos++;
+    const contentStart = this.pos;
+    if (syntax === 'round') this.parseExpressionRegion(')');
+    else if (syntax === 'square') this.parseTextRegion(']', 'square');
+    else this.parseTextRegion('}', 'curly');
+    const contentEnd = this.pos;
+    const closeChar = syntax === 'round' ? ')' : syntax === 'square' ? ']' : '}';
+    if (this.text[this.pos] === closeChar) {
+      this.emit('punctuation', this.pos, this.pos + 1);
+      this.pos++;
+    } else {
+      this.error('unterminated-group', `unterminated ${openChar} argument`, start, this.pos);
+    }
+    this.closeNode(node, this.pos);
+    const range: Range = { start, end: this.pos };
+    const contentRange: Range = { start: contentStart, end: contentEnd };
+    const arg: CallArgument = {
+      syntax,
+      range,
+      contentRange,
+      node,
+    };
+    // Literal string extraction for square/curly arguments.
+    if (syntax === 'square' || syntax === 'curly') {
+      const literal = this.extractLiteralContent(contentRange);
+      arg.isLiteral = literal !== undefined;
+      if (literal !== undefined) arg.literalText = literal;
+    }
+    if (syntax === 'square') {
+      arg.optionEntries = this.collectOptionEntries(node);
+    }
+    return arg;
+  }
+
+  private extractLiteralContent(range: Range): string | undefined {
+    const inside = this.tokens.filter((t) => t.start >= range.start && t.end <= range.end);
+    if (inside.length === 0) return '';
+    for (const t of inside) {
+      if (t.kind === 'variable' || t.kind === 'property' || t.kind === 'call-method' ||
+          t.kind === 'call-receiver' || t.kind === 'call-separator' || t.kind === 'escape' ||
+          t.kind === 'punctuation') {
+        return undefined;
+      }
+      if (t.kind === 'comment') return undefined;
+    }
+    return this.text.slice(range.start, range.end);
+  }
+
+  private collectOptionEntries(node: CstNode): OptionEntry[] {
+    const entries: OptionEntry[] = [];
+    const visit = (n: CstNode): void => {
+      if (n.type === 'PutExpression' && n.detail) {
+        const chain = (n.detail.propertyChain as string[] | undefined) ?? [];
+        if (chain.length > 0) {
+          const construct = n.children
+            .map((c) => c.node)
+            .find(
+              (c): c is CstNode =>
+                !!c &&
+                (c.type === 'RoundConstructor' ||
+                  c.type === 'SquareConstructor' ||
+                  c.type === 'CurlyConstructor'),
+            );
+          if (construct) {
+            const key = chain[0];
+            const keyToken = this.tokens.find(
+              (t) =>
+                t.kind === 'property' &&
+                t.text === key &&
+                t.start >= n.start &&
+                t.end <= n.end,
+            );
+            const keyRange: Range = keyToken
+              ? { start: keyToken.start, end: keyToken.end }
+              : { start: n.start, end: n.start };
+            const valueSyntax: OptionEntry['valueSyntax'] =
+              construct.type === 'RoundConstructor'
+                ? 'round'
+                : construct.type === 'SquareConstructor'
+                  ? 'square'
+                  : 'curly';
+            const contentRange: Range = { start: construct.start + 1, end: Math.max(construct.start + 1, construct.end - 1) };
+            const literal = valueSyntax === 'round' ? undefined : this.extractLiteralContent(contentRange);
+            const nestedEntries = valueSyntax === 'square' ? this.collectOptionEntries(construct) : [];
+            entries.push({
+              key,
+              keyRange,
+              valueSyntax,
+              valueRange: { start: construct.start, end: construct.end },
+              valueContentRange: contentRange,
+              valueNode: construct,
+              ...(literal !== undefined ? { stringValue: literal } : {}),
+              isLiteral: literal !== undefined,
+              ...(nestedEntries.length > 0 ? { entries: nestedEntries } : {}),
+            });
+            return;
+          }
+        }
+      }
+      for (const child of n.children) {
+        if (child.node && child.node !== n) visit(child.node);
+      }
+    };
+    visit(node);
+    return entries;
+  }
+
+  private recordUseCall(call: CallSite): void {
+    const first = call.arguments[0];
+    let literal = false;
+    let path: string | undefined;
+    let pathRange: Range | undefined;
+    let originLiteral = true;
+    let originPath: string | undefined;
+    let originRange: Range | undefined;
+    if (first) {
+      const slice = this.text.slice(first.contentRange.start, first.contentRange.end);
+      // First parameter ends at top-level semicolon inside the group.
+      const semi = this.findTopLevelSemicolon(first.contentRange.start, first.contentRange.end);
+      const segEnd = semi >= 0 ? semi : first.contentRange.end;
+      const segRange = { start: first.contentRange.start, end: segEnd };
+      const inside = this.tokens.filter((t) => t.start >= segRange.start && t.end <= segRange.end);
+      const hasDynamic = inside.some(
+        (t) =>
+          t.kind === 'variable' ||
+          t.kind === 'property' ||
+          t.kind === 'call-method' ||
+          t.kind === 'call-receiver' ||
+          t.kind === 'call-separator' ||
+          t.kind === 'escape' ||
+          t.kind === 'comment',
+      );
+      if (!hasDynamic) {
+        literal = true;
+        pathRange = segRange;
+        path = slice.slice(0, segEnd - first.contentRange.start);
+        if (path !== path.trim()) {
+          // Preserve exact string; ^use resolves the literal value as written.
+        }
+      }
+      // Find $.origin[...] option entry among option entries and other args.
+      for (const arg of call.arguments) {
+        for (const entry of arg.optionEntries ?? []) {
+          if (entry.key === 'origin') {
+            if (entry.isLiteral && entry.stringValue !== undefined) {
+              originLiteral = true;
+              originPath = entry.stringValue;
+              originRange = entry.valueContentRange;
+            } else {
+              originLiteral = false;
+              originPath = undefined;
+            }
+          }
+        }
+      }
+    }
+    const conditional = this.isInsideConditional(call.range.start);
+    const use: UseCall = {
+      literal,
+      ...(path !== undefined ? { path } : {}),
+      ...(pathRange ? { pathRange } : {}),
+      originLiteral,
+      ...(originPath !== undefined ? { originPath } : {}),
+      ...(originRange ? { originRange } : {}),
+      conditional,
+      callSite: call,
+    };
+    this.symbols.useCalls.push(use);
+  }
+
+  private recordIncludeCall(call: CallSite): void {
+    const first = call.arguments[0];
+    let literal = false;
+    let path: string | undefined;
+    let pathRange: Range | undefined;
+    if (first) {
+      const semi = this.findTopLevelSemicolon(first.contentRange.start, first.contentRange.end);
+      const segRange = {
+        start: first.contentRange.start,
+        end: semi >= 0 ? semi : first.contentRange.end,
+      };
+      const inside = this.tokens.filter((t) => t.start >= segRange.start && t.end <= segRange.end);
+      const hasDynamic = inside.some(
+        (t) =>
+          t.kind === 'variable' ||
+          t.kind === 'property' ||
+          t.kind === 'call-method' ||
+          t.kind === 'call-receiver' ||
+          t.kind === 'call-separator' ||
+          t.kind === 'escape' ||
+          t.kind === 'comment',
+      );
+      if (!hasDynamic) {
+        literal = true;
+        pathRange = segRange;
+        path = this.text.slice(segRange.start, segRange.end);
+      }
+    }
+    const include: IncludeCall = {
+      literal,
+      ...(path !== undefined ? { path } : {}),
+      ...(pathRange ? { pathRange } : {}),
+      callSite: call,
+    };
+    this.symbols.includeCalls.push(include);
+  }
+
+  private findTopLevelSemicolon(start: number, end: number): number {
+    let depth = 0;
+    let quote: string | undefined;
+    for (let i = start; i < end; i++) {
+      const ch = this.text[i];
+      if (ch === '^' && i + 1 < end) {
+        i++;
+        continue;
+      }
+      if (quote) {
+        if (ch === quote) quote = undefined;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        continue;
+      }
+      if (ch === '(' || ch === '[' || ch === '{') depth++;
+      else if (ch === ')' || ch === ']' || ch === '}') depth--;
+      else if (ch === ';' && depth === 0) return i;
+    }
+    return -1;
+  }
+
+  private isInsideConditional(offset: number): boolean {
+    for (let i = this.symbols.calls.length - 1; i >= 0; i--) {
+      const c = this.symbols.calls[i];
+      if (c.range.start > offset || c.range.end < offset) continue;
+      if (
+        c.receiverKind === 'main' &&
+        ['if', 'for', 'foreach', 'while', 'switch', 'case', 'try'].includes(c.methodName)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private parseAtDirectiveOrMethod(): void {
+    const start = this.pos;
+    // Read the token after '@' without consuming yet.
+    let wordEnd = start + 1;
+    while (wordEnd < this.n && /[A-Za-z0-9_]/.test(this.text[wordEnd])) wordEnd++;
+    const word = this.text.slice(start + 1, wordEnd);
+    const after = this.text[wordEnd];
+    const isDirective =
+      DIRECTIVES.has(word) &&
+      (after === undefined || after === '\n' || after === '\r' || after === ' ' || after === '\t');
+    if (isDirective) {
+      this.parseDirective(word);
+    } else {
+      this.parseMethodDeclaration();
+    }
+  }
+
+  private parseDirective(keyword: string): void {
+    const start = this.pos;
+    const node = this.openNode('Directive', start, keyword);
+    node.detail = { keyword };
+    this.emit('directive', start, start + 1 + keyword.length, keyword);
+    this.pos = start + 1 + keyword.length;
+
+    const values: Array<{ text: string; range: Range; tokenKind: TokenKind }> = [];
+    // Consume the rest of the keyword line and all subsequent lines until the
+    // next line starting with '@' in column 1 (or EOF). This mirrors the
+    // control_method grammar: values are one per line, comments/blank lines
+    // are part of the directive block.
+    const consumeLineRemainder = (): void => {
+      const lineStart = this.pos;
+      while (this.pos < this.n && this.text[this.pos] !== '\n') this.pos++;
+      let lineEnd = this.pos;
+      if (lineEnd > lineStart && this.text[lineEnd - 1] === '\r') lineEnd--;
+      let trimmedEnd = lineEnd;
+      while (
+        trimmedEnd > lineStart &&
+        (this.text[trimmedEnd - 1] === ' ' || this.text[trimmedEnd - 1] === '\t')
+      ) {
+        trimmedEnd--;
+      }
+      let valueStart = lineStart;
+      while (
+        valueStart < trimmedEnd &&
+        (this.text[valueStart] === ' ' || this.text[valueStart] === '\t')
+      ) {
+        valueStart++;
+      }
+      if (valueStart > lineStart) {
+        this.emit('whitespace', lineStart, valueStart);
+      }
+      if (trimmedEnd > valueStart) {
+        // Tolerate inline values (`@USE path`) as a single value line as well
+        // as the canonical newline-delimited form.
+        this.emit('directive-value', valueStart, trimmedEnd, keyword);
+        values.push({
+          text: this.text.slice(valueStart, trimmedEnd),
+          range: { start: valueStart, end: trimmedEnd },
+          tokenKind: 'directive-value',
+        });
+      }
+      if (lineEnd > trimmedEnd) this.emit('whitespace', trimmedEnd, lineEnd);
+      if (this.pos < this.n && this.text[this.pos] === '\n') {
+        this.emit('newline', this.pos, this.pos + 1);
+        this.pos++;
+      }
+    };
+    consumeLineRemainder();
+
+    while (this.pos < this.n) {
+      if (this.isColumn1(this.pos) && this.text[this.pos] === '@') break;
+      const lineStart = this.pos;
+      if (this.isColumn1(this.pos) && this.text[this.pos] === '#') {
+        this.consumeLineComment();
+        continue;
+      }
+      while (this.pos < this.n && this.text[this.pos] !== '\n') this.pos++;
+      let lineEnd = this.pos;
+      if (lineEnd > lineStart && this.text[lineEnd - 1] === '\r') lineEnd--;
+      // Trim trailing spaces/tabs (Parser3 trims end only).
+      let trimmedEnd = lineEnd;
+      while (trimmedEnd > lineStart && (this.text[trimmedEnd - 1] === ' ' || this.text[trimmedEnd - 1] === '\t')) {
+        trimmedEnd--;
+      }
+      // Emit lossless tokens: leading whitespace, value token, trailing whitespace.
+      let vStart = lineStart;
+      // Parser3 trims only trailing whitespace from directive values; leading
+      // whitespace is preserved in the value text (emit it as a whitespace
+      // token while keeping the value range faithful for navigation).
+      let valueTokenStart = lineStart;
+      if (trimmedEnd > vStart) {
+        const raw = this.text.slice(vStart, trimmedEnd);
+        if (raw.trim().length > 0) {
+          let firstNonWs = vStart;
+          while (
+            firstNonWs < trimmedEnd &&
+            (this.text[firstNonWs] === ' ' || this.text[firstNonWs] === '\t')
+          ) {
+            firstNonWs++;
+          }
+          if (firstNonWs > vStart) {
+            this.emit('whitespace', vStart, firstNonWs);
+            valueTokenStart = firstNonWs;
+          }
+          this.emit('directive-value', valueTokenStart, trimmedEnd, keyword);
+          values.push({
+            text: raw,
+            range: { start: valueTokenStart, end: trimmedEnd },
+            tokenKind: 'directive-value',
+          });
+        } else if (trimmedEnd > vStart) {
+          this.emit('whitespace', vStart, trimmedEnd);
+        }
+        vStart = trimmedEnd;
+      }
+      if (lineEnd > vStart) this.emit('whitespace', vStart, lineEnd);
+      if (this.text[this.pos] === '\r') {
+        // already handled as part of line if \r not followed by \n; keep simple
+      }
+      if (this.pos < this.n && this.text[this.pos] === '\n') {
+        this.emit('newline', this.pos, this.pos + 1);
+        this.pos++;
+      }
+    }
+    const end = this.pos;
+    node.end = end;
+    this.closeNode(node, end);
+
+    if (keyword === 'CLASS') {
+      if (values.length === 1) {
+        const name = values[0].text.trimEnd().trimStart();
+        const decl: ClassDeclaration = {
+          name,
+          range: { start, end },
+          nameRange: values[0].range,
+          options: [],
+          optionRanges: [],
+          isPartial: false,
+          node,
+        };
+        this.symbols.classes.push(decl);
+        this.currentClassDecl = decl;
+        this.currentClass = name;
+      } else if (values.length !== 1) {
+        this.error(
+          'invalid-class-directive',
+          '@CLASS must contain exactly one line with a class name',
+          start,
+          end,
+        );
+        if (values.length > 0) {
+          const name = values[0].text.trim();
+          const decl: ClassDeclaration = {
+            name,
+            range: { start, end },
+            nameRange: values[0].range,
+            options: [],
+            optionRanges: [],
+            isPartial: false,
+            node,
+          };
+          this.symbols.classes.push(decl);
+          this.currentClassDecl = decl;
+          this.currentClass = name;
+        }
+      }
+    } else if (keyword === 'BASE') {
+      if (values.length === 1) {
+        const name = values[0].text.trim();
+        if (this.currentClassDecl) {
+          this.currentClassDecl.baseName = name;
+          this.currentClassDecl.baseRange = values[0].range;
+        }
+        const ref: ClassReference = {
+          name,
+          rawName: name,
+          range: values[0].range,
+          nameRange: values[0].range,
+          kind: 'base',
+          node,
+        };
+        this.symbols.classReferences.push(ref);
+      } else if (values.length !== 1) {
+        this.error('invalid-base-directive', '@BASE must contain a sole class name', start, end);
+      }
+    } else if (keyword === 'OPTIONS') {
+      if (this.currentClassDecl) {
+        for (const v of values) {
+          const option = v.text.trim();
+          this.currentClassDecl.options.push(option);
+          this.currentClassDecl.optionRanges.push(v.range);
+          if (option === 'partial') this.currentClassDecl.isPartial = true;
+        }
+        if (this.currentClassDecl.options.includes('partial')) {
+          // partial is valid only immediately after @CLASS; approximate by
+          // checking that no method was declared in the current class yet.
+          const hasMethodInClass = this.symbols.methods.some(
+            (m) => m.className === this.currentClass,
+          );
+          if (hasMethodInClass) {
+            this.error(
+              'invalid-partial-option',
+              "'partial' option should be used straight after @CLASS",
+              start,
+              end,
+            );
+          }
+        }
+        for (const opt of this.currentClassDecl.options) {
+          if (!['partial', 'locals', 'static', 'dynamic'].includes(opt)) {
+            this.error(
+              'invalid-option',
+              `'${opt}' invalid option. valid options are 'partial', 'locals', 'static' and 'dynamic'`,
+              start,
+              end,
+            );
+          }
+        }
+      } else {
+        this.error('invalid-option', '@OPTIONS without @CLASS', start, end);
+      }
+    } else if (keyword === 'USE') {
+      for (const v of values) {
+        const raw = v.text;
+        // Paths are trimmed only on the right in Parser3; keep leading spaces.
+        const path = raw.replace(/[ \t]+$/, '');
+        const directive: IncludeDirective = {
+          path,
+          rawPath: raw,
+          pathRange: v.range,
+          range: { start, end },
+          node,
+        };
+        this.symbols.useDirectives.push(directive);
+      }
+    }
+  }
+
+  private parseMethodDeclaration(): void {
+    const start = this.pos;
+    const node = this.openNode('MethodDeclaration', start);
+    this.emit('punctuation', this.pos, this.pos + 1, '@');
+    this.pos++;
+    const nameStart = this.pos;
+    while (
+      this.pos < this.n &&
+      this.text[this.pos] !== '[' &&
+      this.text[this.pos] !== '\n' &&
+      this.text[this.pos] !== '\r'
+    ) {
+      this.pos++;
+    }
+    let nameEnd = this.pos;
+    while (nameEnd > nameStart && (this.text[nameEnd - 1] === ' ' || this.text[nameEnd - 1] === '\t')) {
+      nameEnd--;
+    }
+    let rawName = this.text.slice(nameStart, this.pos);
+    let nameRangeStart = nameStart;
+    let isStatic = false;
+    if (rawName.startsWith('static:')) {
+      isStatic = true;
+      // Split tokens: method-decl-prefix for 'static:' and method-decl-name.
+      const prefixEnd = nameStart + 'static:'.length;
+      this.emit('method-decl-prefix', nameStart, prefixEnd, 'static');
+      nameRangeStart = prefixEnd;
+      rawName = rawName.slice('static:'.length);
+    }
+    if (
+      !isStatic &&
+      this.currentClassDecl?.options.includes('static') &&
+      !this.currentClassDecl.options.includes('dynamic')
+    ) {
+      isStatic = true;
+    }
+    const trimmedName = this.text.slice(nameRangeStart, nameEnd);
+    if (nameEnd > nameRangeStart) {
+      this.emit('method-decl-name', nameRangeStart, nameEnd, isStatic ? 'static' : 'dynamic');
+    }
+    if (nameEnd < this.pos) {
+      this.emit('whitespace', nameEnd, this.pos);
+    }
+    if (this.text[this.pos] === '[') {
+      // Parameters.
+    } else {
+      this.error(
+        'missing-params',
+        `method @${trimmedName} must have a [params] list`,
+        start,
+        this.pos,
+      );
+    }
+    const parameters: MethodParameterDeclaration[] = [];
+    const locals: MethodParameterDeclaration[] = [];
+    let parametersRange: Range | undefined;
+    let localsRange: Range | undefined;
+    const parseBracketList = (
+      tokenKind: 'parameter' | 'local',
+      out: MethodParameterDeclaration[],
+    ): Range => {
+      const listStart = this.pos;
+      const listNode = this.openNode(
+        tokenKind === 'parameter' ? 'ParameterList' : 'LocalList',
+        listStart,
+      );
+      this.emit('punctuation', this.pos, this.pos + 1);
+      this.pos++;
+      const contentStart = this.pos;
+      let atSegmentStart = true;
+      while (this.pos < this.n) {
+        const ch = this.text[this.pos];
+        if (ch === ']' || ch === '\n' || ch === '\r') break;
+        if (ch === ';') {
+          this.emit('punctuation', this.pos, this.pos + 1);
+          this.pos++;
+          atSegmentStart = true;
+          continue;
+        }
+        if (/\s/.test(ch)) {
+          const wsStart = this.pos;
+          while (this.pos < this.n && /\s/.test(this.text[this.pos]) && this.text[this.pos] !== '\n') this.pos++;
+          this.emit('whitespace', wsStart, this.pos);
+          continue;
+        }
+        if (atSegmentStart) {
+          const segStart = this.pos;
+          while (
+            this.pos < this.n &&
+            this.text[this.pos] !== ';' &&
+            this.text[this.pos] !== ']' &&
+            this.text[this.pos] !== '\n' &&
+            !/\s/.test(this.text[this.pos])
+          ) {
+            this.pos++;
+          }
+          const segEnd = this.pos;
+          const raw = this.text.slice(segStart, segEnd);
+          const kind: MethodParameterDeclaration['kind'] = raw.startsWith('*')
+            ? 'variadic'
+            : raw.startsWith('.')
+              ? 'named'
+              : 'normal';
+          const name = raw.startsWith('*') || raw.startsWith('.') ? raw.slice(1) : raw;
+          this.emit(tokenKind, segStart, segEnd, kind);
+          out.push({
+            name,
+            raw,
+            kind,
+            range: { start: segStart, end: segEnd },
+            nameRange: { start: segStart + (kind === 'normal' ? 0 : 1), end: segEnd },
+            declaration: listNode,
+          });
+          atSegmentStart = false;
+          continue;
+        }
+        // Stray character within a segment (shouldn't happen as loop above
+        // consumes the whole segment, but keep lossless).
+        this.emit(tokenKind, this.pos, this.pos + 1);
+        this.pos++;
+      }
+      const contentEnd = this.pos;
+      if (this.text[this.pos] === ']') {
+        this.emit('punctuation', this.pos, this.pos + 1);
+        this.pos++;
+      } else {
+        this.error('unterminated-params', 'unterminated method parameter list', listStart, this.pos);
+      }
+      this.closeNode(listNode, this.pos);
+      return { start: contentStart, end: contentEnd };
+    };
+
+    if (this.text[this.pos] === '[') {
+      parametersRange = parseBracketList('parameter', parameters);
+      if (this.text[this.pos] === '[') {
+        localsRange = parseBracketList('local', locals);
+      }
+    }
+    // Rest of header line is a comment (maybe including whitespace).
+    let headerCommentRange: Range | undefined;
+    const commentStart = this.pos;
+    while (this.pos < this.n && this.text[this.pos] !== '\n' && this.text[this.pos] !== '\r') {
+      this.pos++;
+    }
+    let commentEnd = this.pos;
+    if (commentEnd > commentStart) {
+      // Trim nothing: the grammar treats the whole STRING remainder as comment.
+      // Preserve leading spaces as part of comment for exact lossless ranges.
+      this.emit('comment', commentStart, commentEnd, 'header');
+      headerCommentRange = { start: commentStart, end: commentEnd };
+    }
+    const end = this.pos;
+    node.end = end;
+    node.rawName = trimmedName;
+    node.detail = { className: this.currentClass, isStatic };
+    this.closeNode(node, end);
+
+    const method: MethodDeclaration = {
+      name: trimmedName,
+      rawName: trimmedName,
+      className: this.currentClass,
+      isStatic,
+      nameRange: { start: nameRangeStart, end: nameEnd },
+      range: { start, end: this.n },
+      parameters,
+      locals,
+      ...(parametersRange ? { parametersRange } : {}),
+      ...(localsRange ? { localsRange } : {}),
+      ...(headerCommentRange ? { headerCommentRange } : {}),
+      implicitMain: false,
+    };
+    this.symbols.methods.push(method);
+    this.hasExplicitMethods = true;
+    this.currentMethod = method;
+    // Re-open the method CST node as the current container for the body.
+    // We kept it closed above for the header; create a container node that
+    // spans the body by reopening the same node on the stack.
+    this.stack.push(node);
+    node.end = this.n;
+    // Find node in current container's children: it is already there.
+    // The body tokens will be appended to this node until the next top-level
+    // directive/method or EOF.
+    // Note: we closed the node above only to set header end; push it back.
+    // node was popped, so stack currently points to parent.
+    // Re-opening it works because closeNode popped it.
+    // Keep node.type intact.
+    // (see closeCurrentMethod for final end update)
+    // Reset stack might contain node already? No, closeNode popped it.
+    // Body container:
+    if (this.stack[this.stack.length - 1] !== node) this.stack.push(node);
+  }
+
+  private closeCurrentMethod(end: number): void {
+    if (!this.currentMethod) return;
+    this.currentMethod.range.end = end;
+    // The method node is the top container unless we're unwinding groups.
+    for (let i = this.stack.length - 1; i > 0; i--) {
+      if (this.stack[i].type === 'MethodDeclaration' && this.stack[i].start === this.currentMethod.range.start) {
+        this.stack[i].end = end;
+        this.stack.length = i;
+        break;
+      }
+    }
+    this.currentMethod = undefined;
+  }
+}
+
+export function parse(text: string, options?: ParseOptions): ParseResult {
+  return new Parser(text, options).parse();
+}

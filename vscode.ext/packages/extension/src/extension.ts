@@ -1,0 +1,324 @@
+import * as cp from 'child_process';
+import * as path from 'path';
+import * as vscode from 'vscode';
+import {
+  LanguageClient,
+  LanguageClientOptions,
+  ServerOptions,
+} from 'vscode-languageclient/node';
+import { applyCommentAwareIndent, IndentMode } from './indent';
+
+let client: LanguageClient | undefined;
+let output: vscode.OutputChannel;
+let extensionContext: vscode.ExtensionContext;
+const outputLog: string[] = [];
+const legacyWarnings: string[] = [];
+
+export interface Parser3ApusExtensionApi {
+  getOutputText(): string;
+  getLegacyWarnings(): string[];
+}
+
+function getConfig(uri?: vscode.Uri): vscode.WorkspaceConfiguration {
+  return vscode.workspace.getConfiguration('parser3-apus', uri);
+}
+
+function serverConfig(): { enabled: boolean; serverPath: string | null } {
+  const config = getConfig();
+  return {
+    enabled: config.get<boolean>('server.enabled', true),
+    serverPath: config.get<string | null>('server.path', null),
+  };
+}
+
+function bundledServerPath(): string {
+  return extensionContext.asAbsolutePath(path.join('dist', 'server.js'));
+}
+
+function languageClientOptions(): LanguageClientOptions {
+  return {
+    documentSelector: [
+      { scheme: 'file', language: 'parser3' },
+      { scheme: 'untitled', language: 'parser3' },
+    ],
+    outputChannel: output,
+    traceOutputChannel: output,
+  };
+}
+
+function serverInvocation(args: string[]): {
+  command: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  label: string;
+} {
+  const config = serverConfig();
+  if (config.serverPath && config.serverPath.trim()) {
+    const serverPath = config.serverPath.trim();
+    return { command: serverPath, args, env: process.env, label: serverPath };
+  }
+  const bundled = bundledServerPath();
+  return {
+    command: process.execPath,
+    args: [bundled, ...args],
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    label: bundled,
+  };
+}
+
+async function startClient(): Promise<void> {
+  if (client) return;
+  const config = serverConfig();
+  if (!config.enabled) {
+    output.appendLine('[info] Parser3 APUS language server is disabled (parser3-apus.server.enabled = false)');
+    return;
+  }
+  const invocation = serverInvocation(['--stdio']);
+  const serverOptions: ServerOptions = {
+    command: invocation.command,
+    args: invocation.args,
+    options: { env: invocation.env },
+  };
+  const languageClient = new LanguageClient(
+    'parser3-apus',
+    'Parser3 APUS',
+    serverOptions,
+    languageClientOptions(),
+  );
+  try {
+    await languageClient.start();
+    client = languageClient;
+    output.appendLine(`[info] language server started (${invocation.label})`);
+  } catch (err) {
+    output.appendLine(`[error] failed to start language server: ${(err as Error).message}`);
+    void vscode.window.showErrorMessage(
+      `Parser3 APUS: failed to start language server: ${(err as Error).message}`,
+    );
+    client = undefined;
+  }
+}
+
+async function stopClient(): Promise<void> {
+  if (!client) return;
+  const current = client;
+  client = undefined;
+  try {
+    await current.stop();
+  } catch (err) {
+    output.appendLine(`[warn] error stopping language server: ${(err as Error).message}`);
+  }
+}
+
+async function restartClient(): Promise<void> {
+  await stopClient();
+  await startClient();
+}
+
+function validateCatalog(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    if (folders.length === 0) {
+      output.appendLine('Parser3 APUS: Validate Catalog: no workspace folder');
+      void vscode.window.showInformationMessage('Parser3 APUS: no workspace folder to validate.');
+      resolve(true);
+      return;
+    }
+    let remaining = folders.length;
+    let allOk = true;
+    for (const folder of folders) {
+      output.appendLine(`> Validate Catalog: ${folder.uri.fsPath}`);
+      const invocation = serverInvocation([
+        'validate-catalog',
+        '--workspace',
+        folder.uri.fsPath,
+      ]);
+      let stdout = '';
+      let stderr = '';
+      let child: cp.ChildProcess;
+      try {
+        child = cp.spawn(invocation.command, invocation.args, {
+          env: invocation.env,
+          cwd: folder.uri.fsPath,
+        });
+      } catch (err) {
+        allOk = false;
+        output.appendLine(`[error] ${(err as Error).message}`);
+        remaining--;
+        if (remaining === 0) finish();
+        continue;
+      }
+      child.stdout?.on('data', (data) => {
+        const text = String(data);
+        stdout += text;
+        output.append(text);
+      });
+      child.stderr?.on('data', (data) => {
+        const text = String(data);
+        stderr += text;
+        output.append(text);
+      });
+      child.on('error', (err) => {
+        allOk = false;
+        output.appendLine(`[error] ${err.message}`);
+      });
+      child.on('close', (code) => {
+        if (code !== 0) allOk = false;
+        if (stderr && !stdout) output.appendLine(stderr);
+        remaining--;
+        if (remaining === 0) finish();
+      });
+    }
+    function finish(): void {
+      if (allOk) {
+        output.appendLine('Parser3 APUS: catalog validation passed.');
+        void vscode.window.showInformationMessage('Parser3 APUS: catalog validation passed.');
+      } else {
+        output.appendLine('Parser3 APUS: catalog validation failed.');
+        void vscode.window.showErrorMessage('Parser3 APUS: catalog validation failed. See Output.');
+      }
+      resolve(allOk);
+    }
+  });
+}
+
+async function runCommentAwareIndent(mode: IndentMode): Promise<void> {
+  const standardCommand =
+    mode === 'indent' ? 'editor.action.indentLines' : 'editor.action.outdentLines';
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'parser3') {
+    await vscode.commands.executeCommand(standardCommand);
+    return;
+  }
+  const config = getConfig(editor.document.uri);
+  if (!config.get<boolean>('indent.commentAware', true)) {
+    await vscode.commands.executeCommand(standardCommand);
+    return;
+  }
+  const selections = editor.selections;
+  if (
+    selections.length === 0 ||
+    (selections.length === 1 && selections[0].start.line === selections[0].end.line)
+  ) {
+    await vscode.commands.executeCommand(standardCommand);
+    return;
+  }
+  const lineNumbers = new Set<number>();
+  for (const sel of selections) {
+    let endLine = sel.end.line;
+    if (sel.end.character === 0 && endLine > sel.start.line) endLine--;
+    for (let line = sel.start.line; line <= endLine; line++) lineNumbers.add(line);
+  }
+  if (lineNumbers.size === 0) {
+    await vscode.commands.executeCommand(standardCommand);
+    return;
+  }
+  const sortedLines = [...lineNumbers].sort((a, b) => a - b);
+  const document = editor.document;
+  const oldTexts = sortedLines.map((line) => document.lineAt(line).text);
+  const tabSize = Number(editor.options.tabSize ?? 4);
+  const insertSpaces = editor.options.insertSpaces !== false;
+  const newTexts = applyCommentAwareIndent(oldTexts, mode, tabSize, insertSpaces);
+  const edit = new vscode.WorkspaceEdit();
+  let changed = false;
+  for (let i = 0; i < sortedLines.length; i++) {
+    if (newTexts[i] === oldTexts[i]) continue;
+    changed = true;
+    const line = sortedLines[i];
+    const lineRange = document.lineAt(line).range;
+    edit.replace(
+      document.uri,
+      new vscode.Range(lineRange.start, lineRange.end),
+      newTexts[i],
+    );
+  }
+  if (changed) {
+    await vscode.workspace.applyEdit(edit);
+  }
+}
+
+export async function activate(context: vscode.ExtensionContext): Promise<Parser3ApusExtensionApi> {
+  extensionContext = context;
+  output = vscode.window.createOutputChannel('Parser3 APUS');
+  const originalAppend = output.append.bind(output);
+  const originalAppendLine = output.appendLine.bind(output);
+  (output as unknown as { append: (value: string) => void }).append = (value: string) => {
+    outputLog.push(value);
+    originalAppend(value);
+  };
+  (output as unknown as { appendLine: (value: string) => void }).appendLine = (value: string) => {
+    outputLog.push(value + '\n');
+    originalAppendLine(value);
+  };
+  context.subscriptions.push(output);
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('parser3-apus.restartServer', async () => {
+      output.appendLine('[info] restarting language server');
+      await restartClient();
+    }),
+    vscode.commands.registerCommand('parser3-apus.validateCatalog', async () => {
+      await validateCatalog();
+    }),
+    vscode.commands.registerCommand('parser3-apus.indentCommentAware', async () => {
+      await runCommentAwareIndent('indent');
+    }),
+    vscode.commands.registerCommand('parser3-apus.outdentCommentAware', async () => {
+      await runCommentAwareIndent('outdent');
+    }),
+  );
+
+  // Warn once about the legacy extension; never auto-remove or depend on it.
+  const warnedKey = 'parser3-apus.warnedLegacyExtension';
+  try {
+    const legacy = vscode.extensions.getExtension('unhandled-exception.parser3-code');
+    if (legacy && !context.globalState.get<boolean>(warnedKey)) {
+      await context.globalState.update(warnedKey, true);
+      const warningMessage =
+        'Parser3 APUS: the legacy extension "parser3-code" is installed. Please uninstall it to avoid duplicate language features.';
+      legacyWarnings.push(warningMessage);
+      output.appendLine(`[warn] ${warningMessage}`);
+      void vscode.window
+        .showWarningMessage(warningMessage, 'Open Extensions')
+        .then((choice) => {
+          if (choice === 'Open Extensions') {
+            void vscode.commands.executeCommand(
+              'workbench.extensions.search',
+              '@installed unhandled-exception.parser3-code',
+            );
+          }
+        });
+    }
+  } catch (err) {
+    output.appendLine(`[warn] legacy extension check failed: ${(err as Error).message}`);
+  }
+
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration(async (event) => {
+      if (
+        event.affectsConfiguration('parser3-apus.server.enabled') ||
+        event.affectsConfiguration('parser3-apus.server.path') ||
+        event.affectsConfiguration('parser3-apus.trace.server')
+      ) {
+        await restartClient();
+      }
+    }),
+    vscode.workspace.onDidOpenTextDocument(async (doc) => {
+      if (doc.languageId === 'parser3') {
+        await startClient();
+      }
+    }),
+  );
+
+  const hasParser3Doc = vscode.workspace.textDocuments.some((d) => d.languageId === 'parser3');
+  if (hasParser3Doc) {
+    await startClient();
+  }
+  return {
+    getOutputText: () => outputLog.join(''),
+    getLegacyWarnings: () => [...legacyWarnings],
+  };
+}
+
+export async function deactivate(): Promise<void> {
+  await stopClient();
+}

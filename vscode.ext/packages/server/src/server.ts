@@ -1,0 +1,299 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { fileURLToPath } from 'url';
+import {
+  DidChangeTextDocumentParams,
+  DidChangeWorkspaceFoldersParams,
+  InitializeParams,
+  InitializeResult,
+  ProposedFeatures,
+  createConnection,
+} from 'vscode-languageserver/node';
+import { TextDocument } from 'vscode-languageserver-textdocument';
+import { CatalogManager } from '@parser3-apus/catalog';
+import { DocumentManager } from './documents';
+import { getDefinition, getReferences } from './navigation';
+import { WorkspaceManager } from './project';
+import { computeSemanticTokens, semanticTokensLegend } from './semantic';
+import { packageVersion } from './version';
+
+export interface ServerOptions {
+  debounceMs?: number;
+  watch?: boolean;
+}
+
+function uriToWorkspacePath(uri: string): string | undefined {
+  try {
+    if (!uri.startsWith('file://')) return undefined;
+    return fileURLToPath(uri);
+  } catch {
+    return undefined;
+  }
+}
+
+function rootPathsFromInitialize(params: InitializeParams): string[] {
+  const roots: string[] = [];
+  if (params.workspaceFolders && params.workspaceFolders.length > 0) {
+    for (const folder of params.workspaceFolders) {
+      const folderPath = uriToWorkspacePath(folder.uri);
+      if (folderPath) roots.push(folderPath);
+    }
+  } else if (params.rootUri) {
+    const rootPath = uriToWorkspacePath(params.rootUri);
+    if (rootPath) roots.push(rootPath);
+  } else if (params.rootPath) {
+    roots.push(params.rootPath);
+  }
+  return roots;
+}
+
+export async function startServer(options: ServerOptions = {}): Promise<void> {
+  const connection = createConnection(ProposedFeatures.all);
+  let catalogManager: CatalogManager | undefined;
+  let workspace: WorkspaceManager | undefined;
+  let roots: string[] = [];
+  const fileWatchers: fs.FSWatcher[] = [];
+  const output = (level: 'info' | 'warn' | 'error', message: string): void => {
+    const text = `[${level}] ${message}`;
+    if (level === 'warn') connection.console.warn(text);
+    else if (level === 'error') connection.console.error(text);
+    else connection.console.info(text);
+  };
+
+  const refreshSemanticTokens = (): void => {
+    try {
+      connection.languages.semanticTokens.refresh?.();
+    } catch {
+      // Client may not support refresh.
+    }
+  };
+
+  const rebuildWorkspace = (): void => {
+    if (!catalogManager) return;
+    const manager = catalogManager;
+    if (!workspace) {
+      workspace = new WorkspaceManager(roots, manager.getSnapshot());
+    } else {
+      workspace.setRoots(roots);
+    }
+    workspace.updateSnapshots((root) => manager.getSnapshotForRoot(root));
+  };
+
+  const documents = new DocumentManager((uri, text, parsed) => {
+    if (workspace) workspace.updateOpenDocument(uri, text, parsed);
+  }, options.debounceMs ?? 40);
+
+  let workspaceWatcherTimer: NodeJS.Timeout | undefined;
+  let installFileWatchers = (): void => {};
+  const scheduleWorkspaceReload = (): void => {
+    if (workspaceWatcherTimer) clearTimeout(workspaceWatcherTimer);
+    workspaceWatcherTimer = setTimeout(() => {
+      workspaceWatcherTimer = undefined;
+      try {
+        workspace?.reload();
+        installFileWatchers();
+        refreshSemanticTokens();
+      } catch (err) {
+        output('warn', `workspace reload failed: ${(err as Error).message}`);
+      }
+    }, 100);
+    if (typeof workspaceWatcherTimer.unref === 'function') workspaceWatcherTimer.unref();
+  };
+
+  installFileWatchers = (): void => {
+    for (const watcher of fileWatchers) {
+      try {
+        watcher.close();
+      } catch {
+        // ignore
+      }
+    }
+    fileWatchers.length = 0;
+    if (!workspace) return;
+    for (const root of roots) {
+      try {
+        const watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
+          const name = filename?.toString() ?? '';
+          if (name && !/\.(p|pt|html|htm)$/i.test(name)) return;
+          scheduleWorkspaceReload();
+        });
+        watcher.on('error', () => {
+          // ignore watch errors
+        });
+        fileWatchers.push(watcher);
+      } catch {
+        // recursive watch may not be supported on some platforms.
+      }
+    }
+    // Watch reachable external files (e.g. CLASS_PATH targets outside the
+    // workspace and explicitly referenced .html files) and their deletions.
+    const isInsideRoot = (filePath: string): boolean =>
+      roots.some((root) => {
+        const rel = path.relative(root, filePath);
+        return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+      });
+    const externalDirs = new Map<string, Set<string>>();
+    for (const project of workspace.getProjects()) {
+      for (const file of project.getFiles()) {
+        if (!file.external || isInsideRoot(file.path)) continue;
+        const dir = path.dirname(file.path);
+        const names = externalDirs.get(dir) ?? new Set<string>();
+        names.add(path.basename(file.path));
+        externalDirs.set(dir, names);
+      }
+    }
+    for (const [dir, names] of externalDirs) {
+      try {
+        const watcher = fs.watch(dir, (_event, filename) => {
+          if (filename && !names.has(filename.toString())) return;
+          scheduleWorkspaceReload();
+        });
+        watcher.on('error', () => {
+          // ignore watch errors (external directory may disappear)
+        });
+        fileWatchers.push(watcher);
+      } catch {
+        // ignore directories that are not watchable
+      }
+    }
+  };
+
+  connection.onInitialize((params: InitializeParams): InitializeResult => {
+    roots = rootPathsFromInitialize(params);
+    const watch = options.watch !== false;
+    catalogManager = new CatalogManager({
+      projectRoots: roots,
+      watch,
+      debounceMs: 80,
+    });
+    if (catalogManager.getErrors().length > 0) {
+      for (const err of catalogManager.getErrors()) {
+        output('warn', `${err.file}${err.pointer}: ${err.message}`);
+      }
+    }
+    rebuildWorkspace();
+    catalogManager.subscribe((_snapshot, errors) => {
+      if (workspace) {
+        const manager = catalogManager!;
+        workspace.updateSnapshots((root) => manager.getSnapshotForRoot(root));
+      }
+      if (watch) installFileWatchers();
+      if (errors.length > 0) {
+        for (const err of errors) output('warn', `${err.file}${err.pointer}: ${err.message}`);
+      } else {
+        output('info', 'catalog reloaded');
+      }
+      refreshSemanticTokens();
+    });
+    if (watch) installFileWatchers();
+    return {
+      capabilities: {
+        textDocumentSync: {
+          openClose: true,
+          change: 2, // incremental
+          save: { includeText: false },
+        },
+        definitionProvider: true,
+        referencesProvider: true,
+        semanticTokensProvider: {
+          legend: semanticTokensLegend,
+          full: true,
+        },
+        workspace: {
+          workspaceFolders: {
+            supported: true,
+            changeNotifications: true,
+          },
+        },
+      },
+      serverInfo: {
+        name: 'parser3-apus-lsp',
+        version: packageVersion(),
+      },
+    };
+  });
+
+  connection.onInitialized(() => {
+    output('info', 'Parser3 APUS language server initialized');
+  });
+
+  connection.onShutdown(() => {
+    documents.dispose();
+    catalogManager?.dispose();
+    for (const watcher of fileWatchers) {
+      try {
+        watcher.close();
+      } catch {
+        // ignore
+      }
+    }
+  });
+
+  connection.onNotification(
+    'workspace/didChangeWorkspaceFolders',
+    (params: DidChangeWorkspaceFoldersParams) => {
+      const added = params.event.added.map((f) => uriToWorkspacePath(f.uri) ?? '');
+      const removed = new Set(
+        params.event.removed.map((f) => uriToWorkspacePath(f.uri) ?? ''),
+      );
+      roots = roots.filter((r) => !removed.has(r)).concat(added.filter(Boolean));
+      catalogManager?.setProjectRoots(roots);
+      rebuildWorkspace();
+      if (options.watch !== false) installFileWatchers();
+      refreshSemanticTokens();
+    },
+  );
+
+  connection.onDidOpenTextDocument((params) => {
+    const doc = params.textDocument;
+    documents.open(doc.uri, doc.text, doc.version);
+  });
+
+  connection.onDidChangeTextDocument((params: DidChangeTextDocumentParams) => {
+    documents.change(
+      params.textDocument.uri,
+      params.contentChanges,
+      params.textDocument.version,
+    );
+  });
+
+  connection.onDidCloseTextDocument((params) => {
+    const uri = params.textDocument.uri;
+    documents.close(uri);
+    workspace?.closeDocument(uri);
+  });
+
+  connection.onDefinition((params) => {
+    if (!workspace) return [];
+    documents.ensureParsed(params.textDocument.uri);
+    return getDefinition(workspace, params.textDocument.uri, params.position);
+  });
+
+  connection.onReferences((params) => {
+    if (!workspace) return [];
+    documents.ensureParsed(params.textDocument.uri);
+    return getReferences(
+      workspace,
+      params.textDocument.uri,
+      params.position,
+      params.context.includeDeclaration,
+    );
+  });
+
+  connection.languages.semanticTokens.on((params) => {
+    if (!workspace) return { data: [] };
+    documents.ensureParsed(params.textDocument.uri);
+    const { file, project } = workspace.locate(params.textDocument.uri);
+    if (!file || !project) return { data: [] };
+    return {
+      data: computeSemanticTokens(file, project, project.getSnapshot()),
+    };
+  });
+
+  connection.onExecuteCommand(() => {
+    // Extension commands run in the client; nothing to execute server-side.
+    return null;
+  });
+
+  await connection.listen();
+}

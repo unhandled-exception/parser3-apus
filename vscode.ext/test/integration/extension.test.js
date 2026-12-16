@@ -1,0 +1,374 @@
+const assert = require('assert');
+const cp = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vscode = require('vscode');
+
+const extensionRoot = path.resolve(__dirname, '..', '..', 'packages', 'extension');
+const workspaceFixture = path.resolve(__dirname, '..', '..', 'fixtures', 'integration-workspace');
+
+
+async function openParser3(content, name = 'test.p') {
+  const dir = vscode.Uri.file(path.join(os.tmpdir(), `p3-integration-${Date.now()}-${Math.random().toString(36).slice(2)}`));
+  await vscode.workspace.fs.createDirectory(dir);
+  const uri = vscode.Uri.joinPath(dir, name);
+  await vscode.workspace.fs.writeFile(uri, Buffer.from(content, 'utf8'));
+  const doc = await vscode.workspace.openTextDocument(uri);
+  const editor = await vscode.window.showTextDocument(doc);
+  return { editor, doc, uri };
+}
+
+async function waitFor(predicate, timeout = 8000) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    if (await predicate()) return true;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return false;
+}
+
+suite('Parser3 APUS extension integration', function () {
+  this.timeout(30000);
+
+  test('warns once about legacy parser3-code without removing it', async function () {
+    const legacy = vscode.extensions.getExtension('unhandled-exception.parser3-code');
+    assert.ok(legacy, 'fake legacy parser3-code extension fixture is installed');
+    const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
+    assert.ok(ext, 'new extension is installed');
+    const api = await ext.activate();
+    const warned = await waitFor(
+      () => api.getLegacyWarnings().some((w) => w.includes('parser3-code')),
+      3000,
+    );
+    assert.ok(warned, 'one-time warning about legacy extension is shown');
+    assert.ok(
+      api.getOutputText().includes('legacy extension "parser3-code"'),
+      'warning is also written to the Parser3 APUS output channel',
+    );
+    await openParser3('@main[]\n$v[1]\n', 'another.p');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.strictEqual(
+      api.getLegacyWarnings().filter((w) => w.includes('parser3-code')).length,
+      1,
+      'warning is shown only once',
+    );
+    assert.ok(
+      vscode.extensions.getExtension('unhandled-exception.parser3-code'),
+      'legacy extension is not auto-removed',
+    );
+  });
+
+  test('contributes language parser3 for .p/.pt and not .html', async function () {
+    const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
+    assert.strictEqual(pkg.publisher, 'unhandled-exception');
+    assert.strictEqual(pkg.name, 'parser3-apus-code');
+    assert.deepStrictEqual(pkg.activationEvents, ['onLanguage:parser3']);
+    const lang = pkg.contributes.languages[0];
+    assert.strictEqual(lang.id, 'parser3');
+    assert.deepStrictEqual(lang.extensions, ['.p', '.pt']);
+    assert.ok(!lang.extensions.includes('.html'));
+    const { doc } = await openParser3('@main[]\n');
+    assert.strictEqual(doc.languageId, 'parser3');
+  });
+
+  test('Toggle Line Comment uses # in column 1 with noIndent and no blockComment', async function () {
+    const { editor, doc } = await openParser3(
+      [
+        '    $a[1]',
+        '\t$b[2]',
+        '',
+        '<div>$x</div>',
+        '<script>var x = 1;</script>',
+        '<style>.a { color: red; }</style>',
+      ].join('\n'),
+    );
+    const lastLine = doc.lineCount - 1;
+    const lastLineLength = doc.lineAt(lastLine).text.length;
+    const original = doc.getText();
+    editor.selection = new vscode.Selection(0, 0, lastLine, lastLineLength);
+    await vscode.commands.executeCommand('editor.action.commentLine');
+    await waitFor(() => doc.getText().startsWith('#'), 3000);
+    const lines = doc.getText().split('\n');
+    lines.forEach((line, index) => {
+      if (index === 2) {
+        assert.strictEqual(line, '');
+      } else {
+        assert.ok(line.startsWith('#'), `expected column-1 comment: ${JSON.stringify(line)}`);
+      }
+    });
+    // Toggle back removes all comments.
+    editor.selection = new vscode.Selection(0, 0, lastLine, lastLineLength);
+    await vscode.commands.executeCommand('editor.action.commentLine');
+    await waitFor(() => doc.getText().startsWith('    $a[1]'), 3000);
+    const restored = doc.getText().split('\n');
+    assert.strictEqual(restored[0], '    $a[1]');
+    assert.strictEqual(restored[1], '\t$b[2]');
+    assert.strictEqual(restored[2], '');
+
+    // Indented # is not a comment and Toggle Line Comment still uses column 1.
+    const second = await openParser3('  $x[1]\n');
+    second.editor.selection = new vscode.Selection(0, 0, 0, 0);
+    await vscode.commands.executeCommand('editor.action.commentLine');
+    await waitFor(() => second.doc.getText().startsWith('#'), 3000);
+    assert.strictEqual(second.doc.getText(), '#   $x[1]\n');
+  });
+
+  test('comment-aware commands delegate for non-Parser3 and keybindings are parser3-only', async function () {
+    const plain = await openParser3('#   $a[1]\n  normal\n', 'notes.txt');
+    plain.editor.options.insertSpaces = true;
+    plain.editor.options.tabSize = 2;
+    plain.editor.selection = new vscode.Selection(0, 0, 1, 8);
+    await vscode.commands.executeCommand('parser3-apus.indentCommentAware');
+    await waitFor(() => plain.doc.getText().startsWith('  '), 3000);
+    assert.ok(
+      plain.doc.getText().split('\n')[0].startsWith('  #'),
+      'non-Parser3 falls back to standard indentation',
+    );
+    const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
+    for (const binding of pkg.contributes.keybindings) {
+      assert.ok(binding.when.includes('editorLangId == parser3'));
+      assert.ok(binding.key === 'cmd+]' || binding.key === 'cmd+[' || binding.key === 'ctrl+]' || binding.key === 'ctrl+[');
+      if (binding.key.startsWith('cmd+')) {
+        assert.ok(binding.when.includes('isMac'));
+      } else {
+        assert.ok(binding.when.includes('!isMac'));
+      }
+    }
+    const pt = await openParser3('@main[]\n$value[1]\n', 'sample.pt');
+    assert.strictEqual(pt.doc.languageId, 'parser3');
+  });
+
+  test('editor keyboard shortcuts resolve Ctrl+]/Ctrl+[ only in parser3 files', async function () {
+    const probe = cp.spawnSync('which', ['xdotool']);
+    assert.strictEqual(probe.status, 0, 'xdotool is available in the integration image');
+    const findWindow = () => {
+      const result = cp.spawnSync('xdotool', ['search', '--onlyvisible', '--name', 'Visual Studio Code']);
+      const ids = result.stdout.toString().trim().split('\n').filter(Boolean);
+      assert.ok(ids.length > 0, 'VS Code window found by xdotool');
+      return ids[ids.length - 1];
+    };
+    const sendKey = (windowId, key) => {
+      cp.spawnSync('xdotool', ['windowfocus', '--sync', windowId]);
+      cp.spawnSync('xdotool', ['key', '--clearmodifiers', key]);
+    };
+
+    const { editor, doc } = await openParser3('# $a[1]\n#   $b[2]\n', 'keys.pt');
+    editor.options.insertSpaces = true;
+    editor.options.tabSize = 2;
+    editor.selection = new vscode.Selection(0, 0, 1, 10);
+    await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+    await new Promise((r) => setTimeout(r, 250));
+    let win = findWindow();
+    sendKey(win, 'ctrl+bracketright');
+    const indented = await waitFor(() => doc.getText().split('\n')[0] === '#   $a[1]', 3000);
+    assert.ok(indented, `Ctrl+] comment-aware indent failed: ${JSON.stringify(doc.getText())}`);
+    sendKey(win, 'ctrl+bracketleft');
+    const outdented = await waitFor(() => doc.getText().split('\n')[0] === '# $a[1]', 3000);
+    assert.ok(outdented, `Ctrl+[ comment-aware outdent failed: ${JSON.stringify(doc.getText())}`);
+
+    const plain = await openParser3('# $a[1]\n', 'keys.txt');
+    plain.editor.options.insertSpaces = true;
+    plain.editor.options.tabSize = 2;
+    plain.editor.selection = new vscode.Selection(0, 0, 0, 8);
+    await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+    await new Promise((r) => setTimeout(r, 250));
+    win = findWindow();
+    sendKey(win, 'ctrl+bracketright');
+    const standard = await waitFor(() => plain.doc.getText().startsWith('  #'), 3000);
+    assert.ok(standard, `Ctrl+] non-Parser3 standard indent failed: ${JSON.stringify(plain.doc.getText())}`);
+  });
+
+  test('Toggle Block Comment is a no-op for parser3', async function () {
+    const { editor, doc } = await openParser3('@main[]\n$value[1]\n');
+    const before = doc.getText();
+    editor.selection = new vscode.Selection(0, 0, 1, 0);
+    await vscode.commands.executeCommand('editor.action.blockComment');
+    assert.strictEqual(doc.getText(), before);
+  });
+
+  test('comment-aware indent/outdent keeps # in column 1 and respects setting', async function () {
+    const { editor, doc } = await openParser3(
+      ['# $a[1]', '#   $b[2]', '  normal', 'plain'].join('\n'),
+    );
+    editor.options.insertSpaces = true;
+    editor.options.tabSize = 2;
+    editor.selection = new vscode.Selection(0, 0, 3, 5);
+    await vscode.commands.executeCommand('parser3-apus.indentCommentAware');
+    assert.strictEqual(
+      doc.getText(),
+      ['#   $a[1]', '#     $b[2]', '    normal', '  plain'].join('\n'),
+    );
+    editor.selection = new vscode.Selection(0, 0, 3, 5);
+    await vscode.commands.executeCommand('parser3-apus.outdentCommentAware');
+    assert.strictEqual(
+      doc.getText(),
+      ['# $a[1]', '#   $b[2]', '  normal', 'plain'].join('\n'),
+    );
+
+    await vscode.workspace
+      .getConfiguration('parser3-apus')
+      .update('indent.commentAware', false, vscode.ConfigurationTarget.Global);
+    try {
+      const second = await openParser3('#   $x[1]\n  normal\n');
+      second.editor.options.insertSpaces = true;
+      second.editor.options.tabSize = 2;
+      second.editor.selection = new vscode.Selection(0, 0, 1, 0);
+      await vscode.commands.executeCommand('parser3-apus.indentCommentAware');
+      assert.ok(second.doc.getText().split('\n')[0].startsWith('  # '));
+    } finally {
+      await vscode.workspace
+        .getConfiguration('parser3-apus')
+        .update('indent.commentAware', undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+
+  test('language server provides definition, references and semantic tokens (including ^rem)', async function () {
+    const wsUri = vscode.Uri.file(workspaceFixture);
+    const main = await vscode.workspace.openTextDocument(path.join(workspaceFixture, 'main.p'));
+    await vscode.window.showTextDocument(main);
+    const libPath = fs.realpathSync(path.join(workspaceFixture, 'lib.p'));
+    const libUri = vscode.Uri.file(libPath).toString();
+
+    // The fixture folder is opened as the test workspace folder.
+    assert.ok(
+      vscode.workspace.workspaceFolders?.some((f) => f.uri.toString() === wsUri.toString()),
+      'fixture workspace folder is open',
+    );
+    await new Promise((r) => setTimeout(r, 800));
+
+    const defs = await waitFor(async () => {
+      const result = await vscode.commands.executeCommand(
+        'vscode.executeDefinitionProvider',
+        main.uri,
+        new vscode.Position(3, 2),
+      );
+      return Array.isArray(result) && result.some((loc) => loc.uri.toString() === libUri);
+    });
+    assert.ok(defs, 'definition from ^Lib:run resolved to lib.p');
+
+    const refs = await vscode.commands.executeCommand(
+      'vscode.executeReferenceProvider',
+      main.uri,
+      new vscode.Position(3, 6),
+    );
+    assert.ok(Array.isArray(refs) && refs.length > 0, 'references for ^Lib:run resolved');
+    assert.ok(refs.some((loc) => loc.uri.toString() === libUri));
+
+    const legend = await vscode.commands.executeCommand(
+      'vscode.provideDocumentSemanticTokensLegend',
+      main.uri,
+    );
+    assert.ok(legend && legend.tokenTypes.includes('comment'));
+    const tokens = await vscode.commands.executeCommand(
+      'vscode.provideDocumentSemanticTokens',
+      main.uri,
+    );
+    const tokenData = tokens && tokens.data ? Array.from(tokens.data) : Array.isArray(tokens) ? tokens : [];
+    assert.ok(tokenData.length > 0, `semantic tokens: ${JSON.stringify(tokens)}`);
+    const commentType = legend.tokenTypes.indexOf('comment');
+    const lines = main.getText().split('\n');
+    const remLine = lines.findIndex((line) => line.startsWith('^rem{'));
+    assert.ok(remLine >= 0);
+    let currentLine = 0;
+    let currentChar = 0;
+    let remComment = false;
+    for (let i = 0; i < tokenData.length; i += 5) {
+      const deltaLine = tokenData[i];
+      const deltaStart = tokenData[i + 1];
+      const length = tokenData[i + 2];
+      const typeIndex = tokenData[i + 3];
+      currentLine += deltaLine;
+      currentChar = deltaLine === 0 ? currentChar + deltaStart : deltaStart;
+      if (
+        currentLine === remLine &&
+        currentChar === 0 &&
+        typeIndex === commentType &&
+        length === lines[remLine].length
+      ) {
+        remComment = true;
+      }
+    }
+    assert.ok(remComment, '^rem line is styled as a full-line comment semantic token');
+  });
+
+  test('a broken server.path does not crash the extension and can be recovered', async function () {
+    try {
+      await vscode.workspace
+        .getConfiguration('parser3-apus')
+        .update('server.path', '/nonexistent/parser3-apus-lsp', vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+      const { doc } = await openParser3('@main[]\n$value[1]\n');
+      assert.strictEqual(doc.languageId, 'parser3');
+      const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
+      assert.ok(ext && ext.isActive);
+    } finally {
+      await vscode.workspace
+        .getConfiguration('parser3-apus')
+        .update('server.path', undefined, vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+    }
+  });
+
+  test('commands restartServer/validateCatalog work and server.enabled=false is respected', async function () {
+    await vscode.commands.executeCommand('parser3-apus.restartServer');
+    const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
+    const api = await ext.activate();
+    let offset = api.getOutputText().length;
+    await vscode.commands.executeCommand('parser3-apus.validateCatalog');
+    const successOk = await waitFor(
+      () => api.getOutputText().slice(offset).includes('catalog validation passed'),
+      3000,
+    );
+    assert.ok(successOk, 'validate output captured in Parser3 APUS channel');
+    assert.ok(api.getOutputText().slice(offset).includes('Validate Catalog:'));
+    assert.ok(api.getOutputText().slice(offset).includes('Catalog OK'));
+
+    const badDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-bad-catalog-'));
+    fs.mkdirSync(path.join(badDir, '.parser3-apus'), { recursive: true });
+    fs.writeFileSync(
+      path.join(badDir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        classes: [{ id: 'x', name: 'X', methods: [], extraField: true }],
+      }),
+    );
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    vscode.workspace.updateWorkspaceFolders(folders.length, 0, {
+      uri: vscode.Uri.file(badDir),
+      name: 'bad-catalog',
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    try {
+      offset = api.getOutputText().length;
+      await vscode.commands.executeCommand('parser3-apus.validateCatalog');
+      const failedOk = await waitFor(
+        () => api.getOutputText().slice(offset).includes('catalog validation failed'),
+        3000,
+      );
+      assert.ok(failedOk, 'failure path captured in output');
+      assert.ok(api.getOutputText().slice(offset).includes('/classes/0/extraField'));
+    } finally {
+      const current = vscode.workspace.workspaceFolders ?? [];
+      const index = current.findIndex((f) => f.uri.fsPath === badDir);
+      if (index >= 0) vscode.workspace.updateWorkspaceFolders(index, 1);
+    }
+    const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
+    assert.ok(pkg.contributes.commands.some((c) => c.command === 'parser3-apus.restartServer'));
+    assert.ok(pkg.contributes.commands.some((c) => c.command === 'parser3-apus.validateCatalog'));
+    await vscode.workspace
+      .getConfiguration('parser3-apus')
+      .update('server.enabled', false, vscode.ConfigurationTarget.Global);
+    try {
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+      // Basic syntax still works without the server.
+      const { doc } = await openParser3('@main[]\n');
+      assert.strictEqual(doc.languageId, 'parser3');
+    } finally {
+      await vscode.workspace
+        .getConfiguration('parser3-apus')
+        .update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+    }
+  });
+});

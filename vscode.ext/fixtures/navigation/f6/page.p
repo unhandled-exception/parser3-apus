@@ -1,0 +1,9 @@
+@USE
+lib/dyn.p
+@main[]
+^use[lib/literal.p]
+$name[lib/dynamic.p]
+^use[$name]
+^if(1){^use[lib/conditional.p]}
+^include[lib/inc.p]
+^use[files/$list.name]

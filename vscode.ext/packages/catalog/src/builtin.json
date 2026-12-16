@@ -1,0 +1,3579 @@
+{
+  "schemaVersion": 1,
+  "classes": [
+    {
+      "id": "class.MAIN",
+      "name": "MAIN",
+      "methods": [
+        {
+          "name": "A",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 10000
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "apply-taint",
+          "callSyntax": "any",
+          "arity": {
+            "min": 1,
+            "max": 2
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "bpt",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "break",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 1
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "cache",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 4
+          }
+        },
+        {
+          "name": "case",
+          "callSyntax": "any",
+          "arity": {
+            "min": 2,
+            "max": 10000
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "connect",
+          "callSyntax": "any",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "continue",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 1
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "eval",
+          "callSyntax": "any",
+          "arity": {
+            "min": 1,
+            "max": 2
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "for",
+          "callSyntax": "any",
+          "arity": {
+            "min": 4,
+            "max": 5
+          }
+        },
+        {
+          "name": "if",
+          "callSyntax": "any",
+          "arity": {
+            "min": 2,
+            "max": 10000
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "process",
+          "callSyntax": "any",
+          "arity": {
+            "min": 1,
+            "max": 3
+          }
+        },
+        {
+          "name": "rem",
+          "callSyntax": "any",
+          "arity": {
+            "min": 1,
+            "max": 10000
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "return",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "sleep",
+          "callSyntax": "any",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "switch",
+          "callSyntax": "any",
+          "arity": {
+            "min": 2,
+            "max": 2
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "syslog",
+          "callSyntax": "any",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "taint",
+          "callSyntax": "any",
+          "arity": {
+            "min": 1,
+            "max": 2
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "throw",
+          "callSyntax": "any",
+          "arity": {
+            "min": 1,
+            "max": 3
+          }
+        },
+        {
+          "name": "try",
+          "callSyntax": "any",
+          "arity": {
+            "min": 2,
+            "max": 3
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "untaint",
+          "callSyntax": "any",
+          "arity": {
+            "min": 1,
+            "max": 2
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        },
+        {
+          "name": "use",
+          "callSyntax": "any",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "while",
+          "callSyntax": "any",
+          "arity": {
+            "min": 2,
+            "max": 3
+          },
+          "flags": [
+            "withoutFrame"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class.amqp",
+      "name": "amqp",
+      "methods": [
+        {
+          "name": "ack",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "bind",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "consume",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "create",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "declare",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "delete",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "info",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "nack",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "publish",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "purge",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "qos",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "reject",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "release",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "stop_consume",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "unbind",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.apus/crypto",
+      "name": "apus/crypto",
+      "methods": [
+        {
+          "name": "aes-decrypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "aes-encrypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "aes-genkey",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "argon2id-crypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "genpassword",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "openssl-version",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "p3c-info",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.apus/legacy",
+      "name": "apus/legacy",
+      "methods": [
+        {
+          "name": "pg-aes-decrypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "pg-aes-encrypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.array",
+      "name": "array",
+      "methods": [
+        {
+          "name": "_at",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "_count",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "_keys",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "add",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "append",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 10000
+          }
+        },
+        {
+          "name": "at",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "compact",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "contains",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "copy",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "count",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "create",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 10000
+          }
+        },
+        {
+          "name": "delete",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "for",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "foreach",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "insert",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 10000
+          }
+        },
+        {
+          "name": "join",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "keys",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "left",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "mid",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "pop",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "push",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 10000
+          }
+        },
+        {
+          "name": "remove",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "reverse",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "right",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "select",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "set",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "sort",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "sql",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.bool",
+      "name": "bool",
+      "methods": [
+        {
+          "name": "bool",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "double",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "int",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.curl",
+      "name": "curl",
+      "methods": [
+        {
+          "name": "info",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "load",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "options",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "session",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "version",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.date",
+      "name": "date",
+      "methods": [
+        {
+          "name": "bool",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "calendar",
+          "callSyntax": "static",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "create",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 7
+          }
+        },
+        {
+          "name": "double",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "gmt-string",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "int",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "iso-string",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "last-day",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 2
+          }
+        },
+        {
+          "name": "now",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "roll",
+          "callSyntax": "any",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "set",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 7
+          }
+        },
+        {
+          "name": "sql-string",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "today",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "unix-timestamp",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.double",
+      "name": "double",
+      "methods": [
+        {
+          "name": "++",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "--",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "bool",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "dec",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "div",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "double",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "format",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "inc",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "int",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "mod",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "mul",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "sql",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.file",
+      "name": "file",
+      "methods": [
+        {
+          "name": "base64",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 4
+          }
+        },
+        {
+          "name": "basename",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "cgi",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 53
+          }
+        },
+        {
+          "name": "copy",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "crc32",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "create",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 4
+          }
+        },
+        {
+          "name": "delete",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "dirname",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "diskpath",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "exec",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 53
+          }
+        },
+        {
+          "name": "find",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "fullpath",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "justext",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "justname",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "list",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "load",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 4
+          }
+        },
+        {
+          "name": "lock",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "md5",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "move",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "rmdir",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "save",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "sql",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "sql-string",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "stat",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.form",
+      "name": "form",
+      "methods": []
+    },
+    {
+      "id": "class.hash",
+      "name": "hash",
+      "methods": [
+        {
+          "name": "_at",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "_count",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "_keys",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "add",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "array",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "at",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "contain",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "contains",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "count",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "create",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "delete",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 10000
+          }
+        },
+        {
+          "name": "foreach",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "intersection",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "intersects",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "keys",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "rename",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "reverse",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "select",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "set",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "sort",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "sql",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "sub",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "union",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.hashfile",
+      "name": "hashfile",
+      "methods": [
+        {
+          "name": "cleanup",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "clear",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "defecate",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "delete",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 10000
+          }
+        },
+        {
+          "name": "foreach",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "hash",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "open",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "release",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.image",
+      "name": "image",
+      "methods": [
+        {
+          "name": "arc",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 7,
+            "max": 7
+          }
+        },
+        {
+          "name": "bar",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 5,
+            "max": 5
+          }
+        },
+        {
+          "name": "circle",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 4,
+            "max": 4
+          }
+        },
+        {
+          "name": "copy",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 7,
+            "max": 10
+          }
+        },
+        {
+          "name": "create",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "fill",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 3
+          }
+        },
+        {
+          "name": "font",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 4
+          }
+        },
+        {
+          "name": "gif",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "html",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "length",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "line",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 5,
+            "max": 5
+          }
+        },
+        {
+          "name": "load",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "measure",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "pixel",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "polybar",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "polygon",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "polyline",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "rectangle",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 5,
+            "max": 5
+          }
+        },
+        {
+          "name": "replace",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "sector",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 7,
+            "max": 7
+          }
+        },
+        {
+          "name": "text",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.inet",
+      "name": "inet",
+      "methods": [
+        {
+          "name": "aton",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "hostname",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "ip2name",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "name2ip",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "ntoa",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.int",
+      "name": "int",
+      "methods": [
+        {
+          "name": "++",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "--",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "bool",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "dec",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "div",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "double",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "format",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "inc",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "int",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "mod",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "mul",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "sql",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.json",
+      "name": "json",
+      "methods": [
+        {
+          "name": "parse",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "string",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.mail",
+      "name": "mail",
+      "methods": [
+        {
+          "name": "parse",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "send",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.math",
+      "name": "math",
+      "methods": [
+        {
+          "name": "abs",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "acos",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "asin",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "atan",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "atan2",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "ceiling",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "convert",
+          "callSyntax": "static",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "cos",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "crc32",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "crypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "degrees",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "digest",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "eq",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "exp",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "floor",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "frac",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "log",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "log10",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "max",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 10000
+          }
+        },
+        {
+          "name": "md5",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "min",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 10000
+          }
+        },
+        {
+          "name": "pow",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "radians",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "random",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "round",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "sha1",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "sign",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "sin",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "sqrt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "tan",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "trunc",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "uid64",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "uuid",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "uuid7",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "xxhash",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.memcached",
+      "name": "memcached",
+      "methods": [
+        {
+          "name": "add",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "clear",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "delete",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "mget",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1000
+          }
+        },
+        {
+          "name": "open",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "release",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.memory",
+      "name": "memory",
+      "methods": [
+        {
+          "name": "auto-compact",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "compact",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.redis",
+      "name": "redis",
+      "methods": [
+        {
+          "name": "call",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 10000
+          }
+        },
+        {
+          "name": "f-call",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 10000
+          }
+        },
+        {
+          "name": "open",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "release",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.reflection",
+      "name": "reflection",
+      "methods": [
+        {
+          "name": "base",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "base_name",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "class",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "class_alias",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "class_by_name",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "class_name",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "classes",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "copy",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "create",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 10002
+          }
+        },
+        {
+          "name": "def",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "delete",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "dynamical",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "field",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "fields",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "fields_reference",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "filename",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "is",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "method",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 3
+          }
+        },
+        {
+          "name": "method_info",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "methods",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "mixin",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "override",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "stack",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "tainting",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "uid",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "used",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.regex",
+      "name": "regex",
+      "methods": [
+        {
+          "name": "create",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "size",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "study_size",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.response",
+      "name": "response",
+      "methods": [
+        {
+          "name": "clear",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "stream",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.string",
+      "name": "string",
+      "methods": [
+        {
+          "name": "base64",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 2
+          }
+        },
+        {
+          "name": "bool",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "contains",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "double",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "format",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "idna",
+          "callSyntax": "any",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "int",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "js-escape",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "js-unescape",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "left",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "length",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "lower",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "lpos",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "lsplit",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "match",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 4
+          }
+        },
+        {
+          "name": "mid",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "normalize",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "pos",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "replace",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "right",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "rpos",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "rsplit",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "save",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "split",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 3
+          }
+        },
+        {
+          "name": "sql",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "trim",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 2
+          }
+        },
+        {
+          "name": "unescape",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          }
+        },
+        {
+          "name": "upper",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.table",
+      "name": "table",
+      "methods": [
+        {
+          "name": "append",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "array",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "cells",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "columns",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "count",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "create",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 3
+          }
+        },
+        {
+          "name": "csv-string",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 2
+          }
+        },
+        {
+          "name": "delete",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "flip",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "foreach",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 4
+          }
+        },
+        {
+          "name": "hash",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 3
+          }
+        },
+        {
+          "name": "insert",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "join",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "line",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "load",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 3
+          }
+        },
+        {
+          "name": "locate",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 3
+          }
+        },
+        {
+          "name": "menu",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "offset",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 2
+          }
+        },
+        {
+          "name": "rename",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "save",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 3
+          }
+        },
+        {
+          "name": "select",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "set",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 3
+          },
+          "aliasOf": "create"
+        },
+        {
+          "name": "sort",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "sql",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.void",
+      "name": "void",
+      "base": "string",
+      "methods": [
+        {
+          "name": "sql",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.websocket",
+      "name": "websocket",
+      "methods": [
+        {
+          "name": "accept",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "close",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 2
+          }
+        },
+        {
+          "name": "ping",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "receive",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "send",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.xdoc",
+      "name": "xdoc",
+      "base": "xnode",
+      "methods": [
+        {
+          "name": "create",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "createAttribute",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "createAttributeNS",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "createCDATASection",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "createComment",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "createDocumentFragment",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "createElement",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "createElementNS",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "createEntityReference",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "createProcessingInstruction",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "createTextNode",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "file",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "getElementById",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "importNode",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "load",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "save",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        },
+        {
+          "name": "set",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "string",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 1
+          }
+        },
+        {
+          "name": "transform",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "class.xnode",
+      "name": "xnode",
+      "methods": [
+        {
+          "name": "appendChild",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "cloneNode",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "getAttribute",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "getAttributeNS",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "getAttributeNode",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "getAttributeNodeNS",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "getElementsByTagName",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "getElementsByTagNameNS",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "hasAttribute",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "hasAttributeNS",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "hasAttributes",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "hasChildNodes",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "insertBefore",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "normalize",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 0,
+            "max": 0
+          }
+        },
+        {
+          "name": "removeAttribute",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "removeAttributeNS",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "removeAttributeNode",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "removeChild",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "replaceChild",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "select",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "selectBool",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "selectNumber",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "selectSingle",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "selectString",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "setAttribute",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "setAttributeNS",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 3,
+            "max": 3
+          }
+        },
+        {
+          "name": "setAttributeNode",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        {
+          "name": "setAttributeNodeNS",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          }
+        }
+      ]
+    }
+  ],
+  "sqlRules": [
+    {
+      "id": "parser3.builtin.sql",
+      "label": "Parser3 built-in sql methods",
+      "match": {
+        "kind": "call",
+        "receiver": {
+          "kind": "class",
+          "classes": [
+            "void",
+            "int",
+            "double",
+            "string",
+            "hash",
+            "array",
+            "table",
+            "file"
+          ]
+        },
+        "methods": [
+          "sql"
+        ],
+        "callSyntax": [
+          "static",
+          "constructor"
+        ],
+        "body": {
+          "argumentIndex": 0,
+          "syntax": "code-block"
+        }
+      },
+      "sql": {
+        "mode": "statement",
+        "interpolation": "parser3",
+        "multiStatement": true
+      },
+      "confidence": "exact"
+    },
+    {
+      "id": "parser-ru.sql-library",
+      "label": "parser.ru/lib/sql object methods",
+      "match": {
+        "kind": "call",
+        "receiver": {
+          "kind": "any"
+        },
+        "methods": [
+          "void",
+          "int",
+          "double",
+          "string",
+          "table",
+          "hash",
+          "file"
+        ],
+        "callSyntax": [
+          "method"
+        ],
+        "body": {
+          "argumentIndex": 0,
+          "syntax": "code-block"
+        }
+      },
+      "sql": {
+        "mode": "statement",
+        "interpolation": "parser3",
+        "multiStatement": true
+      },
+      "confidence": "convention"
+    },
+    {
+      "id": "parser-ru.sql-library-legacy",
+      "label": "parser.ru/lib/sql legacy .sql[type]{...}",
+      "match": {
+        "kind": "call",
+        "receiver": {
+          "kind": "any"
+        },
+        "methods": [
+          "sql"
+        ],
+        "callSyntax": [
+          "method"
+        ],
+        "body": {
+          "argumentIndex": 1,
+          "syntax": "code-block"
+        }
+      },
+      "sql": {
+        "mode": "statement",
+        "interpolation": "parser3"
+      },
+      "confidence": "convention"
+    },
+    {
+      "id": "pf2.sql-connection",
+      "label": "PF2 SQL connection methods",
+      "match": {
+        "kind": "call",
+        "receiver": {
+          "kind": "any"
+        },
+        "methods": [
+          "void",
+          "int",
+          "double",
+          "string",
+          "table",
+          "hash",
+          "array",
+          "file"
+        ],
+        "callSyntax": [
+          "method"
+        ],
+        "body": {
+          "argumentIndex": 0,
+          "syntax": "code-block"
+        }
+      },
+      "sql": {
+        "mode": "statement",
+        "interpolation": "parser3",
+        "multiStatement": true
+      },
+      "confidence": "convention"
+    },
+    {
+      "id": "pf2.sql-orm-options",
+      "label": "PF2 ORM hash option SQL fragments",
+      "match": {
+        "kind": "option",
+        "callMethods": [
+          "all",
+          "one",
+          "select",
+          "aggregate",
+          "count",
+          "union",
+          "modifyAll",
+          "deleteAll"
+        ],
+        "optionKeys": [
+          "where",
+          "having",
+          "window",
+          "orderBy",
+          "groupBy",
+          "selectFields",
+          "join"
+        ],
+        "valueSyntax": [
+          "code-block"
+        ]
+      },
+      "sql": {
+        "mode": "expression",
+        "interpolation": "parser3",
+        "fragment": "where"
+      },
+      "confidence": "convention"
+    },
+    {
+      "id": "pf2.sql-orm-options-string",
+      "label": "PF2 ORM string SQL fragments",
+      "match": {
+        "kind": "option",
+        "callMethods": [
+          "all",
+          "one",
+          "select",
+          "aggregate",
+          "count",
+          "union",
+          "modifyAll",
+          "deleteAll"
+        ],
+        "optionKeys": [
+          "tail",
+          "selectOptions"
+        ],
+        "valueSyntax": [
+          "string"
+        ]
+      },
+      "sql": {
+        "mode": "expression",
+        "interpolation": "parser3",
+        "fragment": "tail"
+      },
+      "confidence": "convention"
+    },
+    {
+      "id": "pf2.sql-orm-options-field-expression",
+      "label": "PF2 ORM field expressions",
+      "match": {
+        "kind": "option",
+        "callMethods": [
+          "addField",
+          "addFields"
+        ],
+        "optionKeys": [
+          "expression",
+          "fieldExpression"
+        ],
+        "valueSyntax": [
+          "code-block",
+          "string"
+        ],
+        "nested": true
+      },
+      "sql": {
+        "mode": "expression",
+        "interpolation": "parser3",
+        "fragment": "field-expression"
+      },
+      "confidence": "convention"
+    }
+  ],
+  "settings": {
+    "sql": {
+      "defaultDialect": "any",
+      "heuristic": {
+        "enabled": true
+      },
+      "include": [],
+      "exclude": []
+    }
+  },
+  "project": {
+    "classPathRoots": [],
+    "include": [],
+    "exclude": []
+  }
+}

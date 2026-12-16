@@ -1,0 +1,55 @@
+import * as path from 'path';
+
+export function globToRegExp(glob: string): RegExp {
+  let pattern = '';
+  let i = 0;
+  while (i < glob.length) {
+    const ch = glob[i];
+    if (ch === '*') {
+      if (glob[i + 1] === '*') {
+        i += 2;
+        if (glob[i] === '/') {
+          i++;
+          pattern += '(?:.*/)?';
+        } else {
+          pattern += '.*';
+        }
+        continue;
+      }
+      pattern += '[^/]*';
+      i++;
+      continue;
+    }
+    if (ch === '?') {
+      pattern += '[^/]';
+      i++;
+      continue;
+    }
+    pattern += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    i++;
+  }
+  return new RegExp(`^${pattern}$`);
+}
+
+export function matchesGlob(filePath: string, glob: string, baseDir?: string): boolean {
+  const normalized = filePath.split(path.sep).join('/');
+  const rel = baseDir ? path.relative(baseDir, filePath).split(path.sep).join('/') : normalized;
+  const re = globToRegExp(glob.replace(/\\/g, '/'));
+  if (re.test(normalized) || re.test(rel)) return true;
+  if (!glob.includes('/') && re.test(path.posix.basename(normalized))) return true;
+  return false;
+}
+
+export function matchesAnyGlob(filePath: string, globs: string[] | undefined, baseDir?: string): boolean {
+  if (!globs || globs.length === 0) return false;
+  return globs.some((g) => matchesGlob(filePath, g, baseDir));
+}
+
+export function compareLocations(
+  a: { uri: string; range: { start: { line: number; character: number } } },
+  b: { uri: string; range: { start: { line: number; character: number } } },
+): number {
+  if (a.uri !== b.uri) return a.uri < b.uri ? -1 : 1;
+  if (a.range.start.line !== b.range.start.line) return a.range.start.line - b.range.start.line;
+  return a.range.start.character - b.range.start.character;
+}

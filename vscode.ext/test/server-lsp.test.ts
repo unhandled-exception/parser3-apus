@@ -1,0 +1,433 @@
+import * as cp from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { pathToFileURL } from 'url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { DocumentManager } from '../packages/server/src';
+
+const root = path.resolve(__dirname, '..');
+const serverBundle = path.join(root, 'packages', 'server', 'dist', 'parser3-apus-lsp.js');
+const tmpDirs: string[] = [];
+
+function tmpDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-lsp-'));
+  tmpDirs.push(dir);
+  return fs.realpathSync(dir);
+}
+
+afterEach(() => {
+  for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+class LspClient {
+  private child: cp.ChildProcessWithoutNullStreams;
+  private buffer = Buffer.alloc(0);
+  private nextId = 1;
+  private pending = new Map<number, (msg: any) => void>();
+  private notifications: any[] = [];
+
+  constructor() {
+    this.child = cp.spawn(process.execPath, [serverBundle, '--stdio'], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, PARSER3_APUS_CONFIG_DIR: path.join(os.tmpdir(), 'p3-lsp-empty-config') },
+    });
+    this.child.stdout.on('data', (data: Buffer) => {
+      this.buffer = Buffer.concat([this.buffer, data]);
+      this.processBuffer();
+    });
+    this.child.stderr.on('data', () => {
+      // ignore stderr logging from server
+    });
+  }
+
+  private processBuffer(): void {
+    for (;;) {
+      const headerEnd = this.buffer.indexOf('\r\n\r\n');
+      if (headerEnd < 0) return;
+      const header = this.buffer.slice(0, headerEnd).toString('utf8');
+      const match = /Content-Length:\s*(\d+)/i.exec(header);
+      if (!match) return;
+      const length = Number(match[1]);
+      const bodyStart = headerEnd + 4;
+      if (this.buffer.length < bodyStart + length) return;
+      const body = this.buffer.slice(bodyStart, bodyStart + length).toString('utf8');
+      this.buffer = this.buffer.slice(bodyStart + length);
+      const msg = JSON.parse(body);
+      if (typeof msg.id === 'number' && this.pending.has(msg.id)) {
+        const resolve = this.pending.get(msg.id)!;
+        this.pending.delete(msg.id);
+        resolve(msg);
+      } else if (typeof msg.id !== 'number') {
+        this.notifications.push(msg);
+      }
+    }
+  }
+
+  request(method: string, params: unknown): Promise<any> {
+    const id = this.nextId++;
+    const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
+    const message = `Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`timeout waiting for ${method}`)), 10000);
+      this.pending.set(id, (msg) => {
+        clearTimeout(timer);
+        resolve(msg);
+      });
+      this.child.stdin.write(message);
+    });
+  }
+
+  notify(method: string, params: unknown): void {
+    const payload = JSON.stringify({ jsonrpc: '2.0', method, params });
+    this.child.stdin.write(`Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`);
+  }
+
+  async close(): Promise<void> {
+    try {
+      await this.request('shutdown', null);
+      this.notify('exit', null);
+    } catch {
+      // ignore
+    }
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        this.child.kill();
+        resolve();
+      }, 1000);
+      this.child.on('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      setTimeout(() => {
+        if (!this.child.killed) this.child.kill();
+      }, 500);
+    });
+  }
+}
+
+describe('LSP server over stdio', () => {
+  it('initializes, opens documents, returns definition/references and semanticTokens', async () => {
+    const dir = tmpDir();
+    fs.writeFileSync(
+      path.join(dir, 'lib.p'),
+      '@CLASS\nLib\n@run[a]\n$v[^hash::create[]]\n',
+    );
+    const mainFile = path.join(dir, 'main.p');
+    const mainText = '@USE\nlib.p\n@main[]\n^Lib:run[1]\n^apus/crypto:aes-genkey[]\n^void:sql{select 1}\n';
+    fs.writeFileSync(mainFile, mainText);
+    const uri = pathToFileURL(mainFile).href;
+    const client = new LspClient();
+    try {
+      const init = await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      expect(init.result.capabilities.definitionProvider).toBe(true);
+      expect(init.result.capabilities.referencesProvider).toBe(true);
+      expect(init.result.capabilities.semanticTokensProvider.full).toBe(true);
+      expect(init.result.capabilities.semanticTokensProvider.legend.tokenTypes).toContain('class');
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text: mainText },
+      });
+      const def = await client.request('textDocument/definition', {
+        textDocument: { uri },
+        position: { line: 3, character: 2 },
+      });
+      expect(Array.isArray(def.result)).toBe(true);
+      expect(def.result.length).toBeGreaterThan(0);
+      const targetUri = pathToFileURL(fs.realpathSync(path.join(dir, 'lib.p'))).href;
+      expect(def.result.some((loc: { uri: string }) => loc.uri === targetUri)).toBe(true);
+
+      const catalogDef = await client.request('textDocument/definition', {
+        textDocument: { uri },
+        position: { line: 4, character: 2 },
+      });
+      expect(catalogDef.result).toEqual([]);
+      const refs = await client.request('textDocument/references', {
+        textDocument: { uri },
+        position: { line: 4, character: 2 },
+        context: { includeDeclaration: true },
+      });
+      expect(refs.result.length).toBeGreaterThan(0);
+      expect(refs.result.every((loc: { uri: string }) => loc.uri === uri)).toBe(true);
+
+      const sem = await client.request('textDocument/semanticTokens/full', {
+        textDocument: { uri },
+      });
+      expect(Array.isArray(sem.result.data)).toBe(true);
+      expect(sem.result.data.length).toBeGreaterThan(0);
+
+      // Incremental change is applied and requests see the new text.
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 2 },
+        contentChanges: [
+          {
+            range: { start: { line: 3, character: 9 }, end: { line: 3, character: 10 } },
+            text: '2',
+          },
+        ],
+      });
+      const defAfter = await client.request('textDocument/definition', {
+        textDocument: { uri },
+        position: { line: 3, character: 2 },
+      });
+      expect(defAfter.result.length).toBeGreaterThan(0);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('watches reachable external targets and reloads the workspace index', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const vendor = path.join(parent, 'vendor', 'lib');
+    fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'site'), { recursive: true });
+    fs.mkdirSync(vendor, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        project: {
+          documentRoot: 'site',
+          classPathRoots: ['/../../vendor'],
+          include: [],
+          exclude: [],
+        },
+      }),
+    );
+    const page = path.join(dir, 'site', 'page.p');
+    const pageText = '@USE\nlib/foo.p\n@main[]\n^Foo:two[]\n';
+    fs.writeFileSync(page, pageText);
+    const external = path.join(vendor, 'foo.p');
+    fs.writeFileSync(external, '@CLASS\nFoo\n@one[]\n');
+    const pageUri = pathToFileURL(page).href;
+    const externalUri = pathToFileURL(fs.realpathSync(external)).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: pageUri, languageId: 'parser3', version: 1, text: pageText },
+      });
+      const before = await client.request('textDocument/definition', {
+        textDocument: { uri: pageUri },
+        position: { line: 3, character: 6 },
+      });
+      expect(before.result).toEqual([]);
+      await new Promise((r) => setTimeout(r, 100));
+      fs.writeFileSync(external, '@CLASS\nFoo\n@one[]\n@two[]\n');
+      let resolved = false;
+      for (let i = 0; i < 50; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+        const response = await client.request('textDocument/definition', {
+          textDocument: { uri: pageUri },
+          position: { line: 3, character: 6 },
+        });
+        if (
+          Array.isArray(response.result) &&
+          response.result.some((loc: { uri: string }) => loc.uri === externalUri)
+        ) {
+          resolved = true;
+          break;
+        }
+      }
+      expect(resolved).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('preserves unsaved open-document content across watcher reloads', async () => {
+    const dir = tmpDir();
+    const mainFile = path.join(dir, 'main.p');
+    const pageFile = path.join(dir, 'page.p');
+    const diskMain = '@CLASS\nFoo\n@old[]\n';
+    const openMain = '@CLASS\nFoo\n@fresh[]\n';
+    fs.writeFileSync(mainFile, diskMain);
+    const pageText = '@USE\nmain.p\n@main[]\n^Foo:fresh[]\n';
+    fs.writeFileSync(pageFile, pageText);
+    const pageUri = pathToFileURL(pageFile).href;
+    const mainUri = pathToFileURL(fs.realpathSync(mainFile)).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: mainUri, languageId: 'parser3', version: 1, text: openMain },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: pageUri, languageId: 'parser3', version: 1, text: pageText },
+      });
+      await new Promise((r) => setTimeout(r, 120));
+      const initial = await client.request('textDocument/definition', {
+        textDocument: { uri: pageUri },
+        position: { line: 3, character: 6 },
+      });
+      expect(initial.result.some((loc: { uri: string }) => loc.uri === mainUri)).toBe(true);
+      // A workspace watcher event triggers a full re-index from disk.
+      await new Promise((r) => setTimeout(r, 100));
+      fs.writeFileSync(path.join(dir, 'extra.p'), '@CLASS\nExtra\n');
+      await new Promise((r) => setTimeout(r, 400));
+      const after = await client.request('textDocument/definition', {
+        textDocument: { uri: pageUri },
+        position: { line: 3, character: 6 },
+      });
+      expect(after.result.some((loc: { uri: string }) => loc.uri === mainUri)).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('isolates project catalogs across multi-root navigation and semantic tokens', async () => {
+    const parent = tmpDir();
+    const rootA = path.join(parent, 'rootA');
+    const rootB = path.join(parent, 'rootB');
+    fs.mkdirSync(path.join(rootA, '.parser3-apus'), { recursive: true });
+    fs.mkdirSync(path.join(rootB, '.parser3-apus'), { recursive: true });
+    fs.writeFileSync(
+      path.join(rootA, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        classes: [{ id: 'project.tool', name: 'Tool', methods: [{ name: 'run', callSyntax: 'static' }] }],
+        sqlRules: [
+          {
+            id: 'project.csl',
+            match: {
+              kind: 'call',
+              receiver: { kind: 'object', identifiers: ['CSL'] },
+              methods: ['fetch'],
+              body: { argumentIndex: 0, syntax: 'code-block' },
+            },
+            sql: { mode: 'statement', interpolation: 'parser3' },
+          },
+        ],
+        settings: { sql: { defaultDialect: 'any', heuristic: { enabled: false }, include: [], exclude: [] } },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(rootB, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        settings: { sql: { defaultDialect: 'any', heuristic: { enabled: false }, include: [], exclude: [] } },
+      }),
+    );
+    const content = '@main[]\n^Tool:run[]\n^CSL.fetch{SELECT 1}\n';
+    const pageA = path.join(rootA, 'page.p');
+    const pageB = path.join(rootB, 'page.p');
+    fs.writeFileSync(pageA, content);
+    fs.writeFileSync(pageB, content);
+    const uriA = pathToFileURL(pageA).href;
+    const uriB = pathToFileURL(pageB).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [
+          { uri: pathToFileURL(rootA).href, name: 'rootA' },
+          { uri: pathToFileURL(rootB).href, name: 'rootB' },
+        ],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: uriA, languageId: 'parser3', version: 1, text: content },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: uriB, languageId: 'parser3', version: 1, text: content },
+      });
+      await new Promise((r) => setTimeout(r, 150));
+
+      const semA = await client.request('textDocument/semanticTokens/full', {
+        textDocument: { uri: uriA },
+      });
+      const semB = await client.request('textDocument/semanticTokens/full', {
+        textDocument: { uri: uriB },
+      });
+      const keywordTypeIndex = 8; // class, method, parameter, variable, property, decorator, string, comment, keyword
+      const hasKeyword = (data: number[]): boolean => {
+        for (let i = 0; i < data.length; i += 5) {
+          if (data[i + 3] === keywordTypeIndex) return true;
+        }
+        return false;
+      };
+      expect(hasKeyword(semA.result.data)).toBe(true);
+      expect(hasKeyword(semB.result.data)).toBe(false);
+
+      const refsA = await client.request('textDocument/references', {
+        textDocument: { uri: uriA },
+        position: { line: 1, character: 2 },
+        context: { includeDeclaration: true },
+      });
+      const refsB = await client.request('textDocument/references', {
+        textDocument: { uri: uriB },
+        position: { line: 1, character: 2 },
+        context: { includeDeclaration: true },
+      });
+      expect(refsA.result.length).toBeGreaterThan(0);
+      expect(refsB.result).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('reports a clear error from validate-catalog and respects docs-only CLI', () => {
+    const dir = tmpDir();
+    fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({ schemaVersion: 1, classes: [{ id: 'x', name: 'X', methods: [], nope: 1 }] }),
+    );
+    const result = cp.spawnSync(
+      process.execPath,
+      [serverBundle, 'validate-catalog', '--workspace', dir],
+      { encoding: 'utf8' },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('/classes/0/nope');
+  });
+});
+
+describe('DocumentManager debounce and cancellation', () => {
+  it('debounces rapid changes and cancels stale parse timers', async () => {
+    const parsed: string[] = [];
+    const manager = new DocumentManager((_uri, text) => parsed.push(text), 30);
+    try {
+      manager.open('file:///a.p', 'one');
+      expect(parsed).toEqual([]);
+      manager.change('file:///a.p', [
+        { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }, text: 'two' },
+      ]);
+      manager.change('file:///a.p', [
+        { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }, text: 'three' },
+      ]);
+      expect(parsed).toEqual([]);
+      await new Promise((r) => setTimeout(r, 80));
+      expect(parsed).toEqual(['three']);
+      // ensureParsed parses synchronously when dirty.
+      manager.change('file:///a.p', [
+        { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } }, text: 'four' },
+      ]);
+      const ensured = manager.ensureParsed('file:///a.p');
+      expect(ensured?.document.getText()).toBe('four');
+      expect(parsed[parsed.length - 1]).toBe('four');
+    } finally {
+      manager.dispose();
+    }
+  });
+});

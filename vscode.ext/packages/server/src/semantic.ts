@@ -1,0 +1,437 @@
+import {
+  CallSite,
+  OptionEntry,
+  ParseResult,
+  Range,
+  Token,
+  offsetToPosition,
+} from '@parser3-apus/parser';
+import { NormalizedSnapshot, SqlDialect } from '@parser3-apus/catalog';
+import { IndexedFile, ProjectIndex } from './project';
+import { buildProjection, lexSqlProjection, matchHeuristicSql } from './sql';
+import { matchesAnyGlob } from './util';
+
+export const SEMANTIC_TOKEN_TYPES = [
+  'class',
+  'method',
+  'parameter',
+  'variable',
+  'property',
+  'decorator',
+  'string',
+  'comment',
+  'keyword',
+  'number',
+  'operator',
+] as const;
+
+export const SEMANTIC_TOKEN_MODIFIERS = [
+  'declaration',
+  'static',
+  'defaultLibrary',
+  'modification',
+] as const;
+
+export const semanticTokensLegend = {
+  tokenTypes: [...SEMANTIC_TOKEN_TYPES],
+  tokenModifiers: [...SEMANTIC_TOKEN_MODIFIERS],
+};
+
+type SemanticType = (typeof SEMANTIC_TOKEN_TYPES)[number];
+type SemanticModifier = (typeof SEMANTIC_TOKEN_MODIFIERS)[number];
+
+interface RawSemanticToken {
+  start: number;
+  end: number;
+  type: SemanticType;
+  modifiers: SemanticModifier[];
+  priority: number;
+}
+
+function modifierMask(modifiers: SemanticModifier[]): number {
+  let mask = 0;
+  for (const m of modifiers) {
+    const idx = SEMANTIC_TOKEN_MODIFIERS.indexOf(m);
+    if (idx >= 0) mask |= 1 << idx;
+  }
+  return mask;
+}
+
+interface SqlRegion {
+  start: number;
+  end: number;
+  dialect: SqlDialect;
+  mode: 'statement' | 'expression';
+  originPriority: number;
+  specificity: number;
+  confidencePriority: number;
+  source: string;
+}
+
+function layerPriority(origin: string): number {
+  if (origin === 'project') return 3;
+  if (origin === 'user') return 2;
+  return 1;
+}
+
+function receiverSpecificity(receiver: { kind: string }): number {
+  if (receiver.kind === 'class' || receiver.kind === 'object') return 2;
+  return 1;
+}
+
+function chooseRegion(existing: SqlRegion | undefined, candidate: SqlRegion): SqlRegion {
+  if (!existing) return candidate;
+  if (candidate.originPriority !== existing.originPriority) {
+    return candidate.originPriority > existing.originPriority ? candidate : existing;
+  }
+  if (candidate.specificity !== existing.specificity) {
+    return candidate.specificity > existing.specificity ? candidate : existing;
+  }
+  if (candidate.confidencePriority !== existing.confidencePriority) {
+    return candidate.confidencePriority > existing.confidencePriority ? candidate : existing;
+  }
+  return existing;
+}
+
+export function computeSemanticTokens(
+  file: IndexedFile,
+  project: ProjectIndex,
+  snapshot: NormalizedSnapshot,
+): number[] {
+  const tokens: RawSemanticToken[] = [];
+  const text = file.text;
+  const parse = file.parse;
+
+  const add = (
+    range: Range,
+    type: SemanticType,
+    modifiers: SemanticModifier[] = [],
+    priority = 10,
+  ): void => {
+    if (range.end <= range.start) return;
+    tokens.push({
+      start: range.start,
+      end: range.end,
+      type,
+      modifiers,
+      priority,
+    });
+  };
+
+  // Writes for modification modifier.
+  const writeRanges = new Set<string>();
+  for (const occ of parse.symbols.variables) {
+    if (occ.kind === 'write' && occ.nameRange.end > occ.nameRange.start) {
+      writeRanges.add(`${occ.nameRange.start}:${occ.nameRange.end}`);
+    }
+  }
+
+  // Parser token based categories.
+  for (const token of parse.tokens) {
+    if (token.kind === 'variable') {
+      const mods: SemanticModifier[] = [];
+      if (writeRanges.has(`${token.start}:${token.end}`)) mods.push('modification');
+      add(token, 'variable', mods, 10);
+    } else if (token.kind === 'property') {
+      add(token, 'property', [], 10);
+    } else if (token.kind === 'parameter') {
+      add(token, 'parameter', ['declaration'], 10);
+    } else if (token.kind === 'local') {
+      add(token, 'variable', ['declaration'], 10);
+    } else if (token.kind === 'directive') {
+      add(token, 'decorator', [], 10);
+    }
+  }
+
+  // Declarations.
+  for (const decl of parse.symbols.classes) {
+    const range = trimRange(text, decl.nameRange);
+    add(range, 'class', ['declaration'], 10);
+  }
+  for (const method of parse.symbols.methods) {
+    const mods: SemanticModifier[] = ['declaration'];
+    if (method.isStatic) mods.push('static');
+    add(method.nameRange, 'method', mods, 10);
+  }
+
+  // Directives paths and base class references.
+  for (const directive of parse.symbols.useDirectives) {
+    add(directive.pathRange, 'string', [], 10);
+  }
+  for (const useCall of parse.symbols.useCalls) {
+    if (useCall.pathRange) add(useCall.pathRange, 'string', [], 10);
+  }
+  for (const ref of parse.symbols.classReferences) {
+    if (ref.kind !== 'base') continue;
+    const mods: SemanticModifier[] = [];
+    const cat = snapshot.classByName.get(ref.name);
+    if (cat && (cat.origin === 'builtin' || cat.origin === 'apus')) mods.push('defaultLibrary');
+    const range = trimRange(text, ref.nameRange);
+    add(range, 'class', mods, 10);
+  }
+
+  // Calls.
+  for (const call of parse.symbols.calls) {
+    if (call.isRem) {
+      add(call.range, 'comment', [], 100);
+      continue;
+    }
+    const resolved = project.resolveCall(file, call);
+    if (call.classRange) {
+      const mods: SemanticModifier[] = [];
+      const catClass = call.className ? snapshot.classByName.get(call.className) : undefined;
+      const defaultLibrary = !!catClass && (catClass.origin === 'builtin' || catClass.origin === 'apus');
+      if (defaultLibrary) mods.push('defaultLibrary');
+      if (call.callSyntax === 'static') mods.push('static');
+      add(call.classRange, 'class', mods, 10);
+    } else if (call.receiverRange) {
+      // Dotted / variable receiver chain: first segment variable, rest property.
+      const receiverTokens = parse.tokens.filter(
+        (t) =>
+          t.kind === 'call-receiver' &&
+          t.start >= call.receiverRange!.start &&
+          t.end <= call.receiverRange!.end,
+      );
+      receiverTokens.forEach((t, index) => {
+        add(
+          { start: t.start, end: t.end },
+          index === 0 ? 'variable' : 'property',
+          [],
+          10,
+        );
+      });
+    }
+    const methodMods: SemanticModifier[] = [];
+    if (resolved.catalogDefaultLibrary) methodMods.push('defaultLibrary');
+    else if (call.callSyntax === 'main') {
+      const cat = snapshot.classByName.get('MAIN');
+      if (cat && cat.methods.some((m) => m.name === call.methodName)) {
+        methodMods.push('defaultLibrary');
+      }
+    }
+    if (call.callSyntax === 'static') methodMods.push('static');
+    add(call.methodRange, 'method', methodMods, 10);
+  }
+
+  // SQL regions (catalog rules then heuristic fallback).
+  const sqlSettings = snapshot.settings.sql;
+  const sqlAllowed = (): boolean => {
+    if (sqlSettings.exclude.length > 0 && matchesAnyGlob(file.path, sqlSettings.exclude, project.root)) {
+      return false;
+    }
+    if (
+      sqlSettings.include.length > 0 &&
+      !matchesAnyGlob(file.path, sqlSettings.include, project.root)
+    ) {
+      return false;
+    }
+    return true;
+  };
+  if (sqlAllowed()) {
+    const regions = new Map<string, SqlRegion>();
+    const defaultDialect = sqlSettings.defaultDialect ?? 'any';
+    const addRegion = (start: number, end: number, region: SqlRegion): void => {
+      if (end <= start) return;
+      const key = `${start}:${end}`;
+      regions.set(key, chooseRegion(regions.get(key), region));
+    };
+    const catalogMatchedBodyRanges = new Set<string>();
+    const activeRules = snapshot.sqlRules.filter((r) => r.disabled !== true);
+    for (const rule of activeRules) {
+      if (rule.files && rule.files.length > 0) {
+        if (!matchesAnyGlob(file.path, rule.files, project.root)) continue;
+      }
+      if (rule.match.kind === 'call') {
+        const match = rule.match;
+        for (const call of parse.symbols.calls) {
+          if (!match.methods.includes(call.methodName)) continue;
+          if (match.callSyntax && !match.callSyntax.includes(call.callSyntax)) continue;
+          // Receiver matching.
+          const rec = match.receiver;
+          const receiverMatches = (() => {
+            if (call.receiverKind === 'main' || !call.receiverName) return false;
+            if (rec.kind === 'class') {
+              if (call.receiverKind !== 'class' || !call.className) return false;
+              if (rec.classes && !rec.classes.includes(call.className)) return false;
+            } else if (rec.kind === 'object') {
+              if (call.receiverKind !== 'object' && call.receiverKind !== 'variable') {
+                return false;
+              }
+            }
+            const receiverName = call.receiverName;
+            if (rec.identifiers && rec.identifiers.length > 0) {
+              const chain = (call.receiverSegments ?? receiverName.split('.')).join('.');
+              const matchesIdentifier =
+                rec.identifiers.includes(receiverName) ||
+                rec.identifiers.includes(chain) ||
+                rec.identifiers.join('.') === chain;
+              if (!matchesIdentifier) return false;
+            }
+            if (rec.pattern) {
+              try {
+                if (!new RegExp(rec.pattern).test(receiverName)) return false;
+              } catch {
+                return false;
+              }
+            }
+            if (rec.excludePattern) {
+              try {
+                if (new RegExp(rec.excludePattern).test(receiverName)) return false;
+              } catch {
+                // invalid patterns are rejected by validation
+              }
+            }
+            return true;
+          })();
+          if (!receiverMatches) continue;
+          const arg = call.arguments[match.body.argumentIndex];
+          if (!arg) continue;
+          if (match.body.syntax === 'code-block' && arg.syntax !== 'curly') continue;
+          if (
+            match.body.syntax === 'string' &&
+            !(arg.syntax === 'square' || arg.syntax === 'round')
+          ) {
+            continue;
+          }
+          if (match.body.syntax === 'either' && !['curly', 'square', 'round'].includes(arg.syntax)) {
+            continue;
+          }
+          catalogMatchedBodyRanges.add(`${arg.contentRange.start}:${arg.contentRange.end}`);
+          addRegion(arg.contentRange.start, arg.contentRange.end, {
+            start: arg.contentRange.start,
+            end: arg.contentRange.end,
+            dialect: rule.sql.dialect ?? defaultDialect,
+            mode: rule.sql.mode,
+            originPriority: layerPriority(rule.origin),
+            specificity: receiverSpecificity(rec),
+            confidencePriority: rule.confidence === 'exact' ? 2 : 1,
+            source: rule.id,
+          });
+        }
+      } else {
+        const match = rule.match;
+        for (const call of parse.symbols.calls) {
+          if (!match.callMethods.includes(call.methodName)) continue;
+          for (const arg of call.arguments) {
+            const roots = arg.optionEntries ?? [];
+            const visit = (entry: OptionEntry, depth: number): void => {
+              if (match.optionKeys.includes(entry.key)) {
+                const valueKind = entry.valueSyntax === 'curly' ? 'code-block' : 'string';
+                if (match.valueSyntax.includes(valueKind)) {
+                  addRegion(entry.valueContentRange.start, entry.valueContentRange.end, {
+                    start: entry.valueContentRange.start,
+                    end: entry.valueContentRange.end,
+                    dialect: rule.sql.dialect ?? defaultDialect,
+                    mode: rule.sql.mode,
+                    originPriority: layerPriority(rule.origin),
+                    specificity: 2,
+                    confidencePriority: rule.confidence === 'exact' ? 2 : 1,
+                    source: rule.id,
+                  });
+                }
+              }
+              if (match.nested && entry.entries) {
+                for (const child of entry.entries) visit(child, depth + 1);
+              }
+            };
+            for (const entry of roots) visit(entry, 0);
+          }
+        }
+      }
+    }
+    // Heuristic fallback.
+    if (sqlSettings.heuristic.enabled) {
+      for (const call of parse.symbols.calls) {
+        const heuristic = matchHeuristicSql(call, parse);
+        if (!heuristic) continue;
+        const arg = call.arguments[heuristic.argumentIndex];
+        if (!arg) continue;
+        const key = `${arg.contentRange.start}:${arg.contentRange.end}`;
+        if (catalogMatchedBodyRanges.has(key) || regions.has(key)) continue;
+        addRegion(arg.contentRange.start, arg.contentRange.end, {
+          start: arg.contentRange.start,
+          end: arg.contentRange.end,
+          dialect: defaultDialect,
+          mode: heuristic.mode,
+          originPriority: 0,
+          specificity: 0,
+          confidencePriority: 0,
+          source: 'heuristic',
+        });
+      }
+    }
+    for (const region of regions.values()) {
+      const projection = buildProjection(parse, region.start, region.end);
+      const sqlTokens = lexSqlProjection(projection, region.dialect);
+      for (const t of sqlTokens) {
+        if (t.end <= t.start) continue;
+        add(
+          { start: t.start, end: t.end },
+          t.type as SemanticType,
+          [],
+          50,
+        );
+      }
+    }
+  }
+
+  // Resolve overlaps by priority (rem > SQL > general).
+  tokens.sort((a, b) => {
+    if (a.start !== b.start) return a.start - b.start;
+    if (a.priority !== b.priority) return b.priority - a.priority;
+    return b.end - a.end;
+  });
+  const selected: RawSemanticToken[] = [];
+  for (const token of tokens) {
+    const last = selected[selected.length - 1];
+    if (last && token.start < last.end) {
+      if (token.priority > last.priority) {
+        selected[selected.length - 1] = token;
+      }
+      continue;
+    }
+    selected.push(token);
+  }
+  selected.sort((a, b) => a.start - b.start);
+
+  // Encode as LSP semantic tokens (split across lines).
+  const data: number[] = [];
+  let prevLine = 0;
+  let prevChar = 0;
+  for (const token of selected) {
+    // Split a token at newlines so each segment stays on one line.
+    let segStart = token.start;
+    while (segStart < token.end) {
+      let segEnd = segStart;
+      while (segEnd < token.end && text[segEnd] !== '\n' && text[segEnd] !== '\r') {
+        segEnd++;
+      }
+      if (segEnd > segStart) {
+        const pos = offsetToPosition(text, segStart);
+        const length = segEnd - segStart;
+        const deltaLine = pos.line - prevLine;
+        const deltaStart = deltaLine === 0 ? pos.character - prevChar : pos.character;
+        const typeIndex = SEMANTIC_TOKEN_TYPES.indexOf(token.type);
+        const mods = modifierMask(token.modifiers);
+        if (typeIndex >= 0 && length > 0) {
+          data.push(deltaLine, deltaStart, length, typeIndex, mods);
+          prevLine = pos.line;
+          prevChar = pos.character;
+        }
+      }
+      if (segEnd >= token.end) break;
+      // Skip newline (\r\n as one or \n).
+      if (text[segEnd] === '\r' && text[segEnd + 1] === '\n') segStart = segEnd + 2;
+      else segStart = segEnd + 1;
+    }
+  }
+  return data;
+}
+
+function trimRange(text: string, range: Range): Range {
+  let start = range.start;
+  let end = range.end;
+  while (start < end && /\s/.test(text[start])) start++;
+  while (end > start && /\s/.test(text[end - 1])) end--;
+  return { start, end };
+}

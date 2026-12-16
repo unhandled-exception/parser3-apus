@@ -1,0 +1,209 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { describe, expect, it } from 'vitest';
+import { parse, tokenAt } from '@parser3-apus/parser';
+
+const fixtures = path.resolve(__dirname, '..', 'fixtures', 'parser');
+const read = (name: string): string => fs.readFileSync(path.join(fixtures, name), 'utf8');
+
+function assertLossless(text: string, result: ReturnType<typeof parse>): void {
+  let pos = 0;
+  for (const token of result.tokens) {
+    expect(token.start).toBe(pos);
+    expect(token.end).toBeGreaterThan(token.start);
+    expect(token.text).toBe(text.slice(token.start, token.end));
+    pos = token.end;
+  }
+  expect(pos).toBe(text.length);
+  expect(result.root.start).toBe(0);
+  expect(result.root.end).toBe(text.length);
+}
+
+describe('parser', () => {
+  it('is lossless on every parser fixture', () => {
+    for (const name of fs.readdirSync(fixtures)) {
+      const text = read(name);
+      const result = parse(text);
+      assertLossless(text, result);
+    }
+  });
+
+  it('parses directives, classes, methods, parameters and locals', () => {
+    const text = read('directives.p');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    expect(result.symbols.classes.map((c) => c.name)).toEqual(['First', 'Second']);
+    expect(result.symbols.classes[0].options).toEqual(['static', 'locals']);
+    expect(result.symbols.classes[1].baseName).toBe('First');
+    expect(result.symbols.useDirectives.map((u) => u.path)).toEqual([
+      '/lib/base.p',
+      'relative/child.p',
+    ]);
+    const foo = result.symbols.methods.find((m) => m.name === 'foo')!;
+    expect(foo.className).toBe('First');
+    expect(foo.isStatic).toBe(true);
+    expect(foo.parameters.map((p) => [p.name, p.kind])).toEqual([
+      ['a', 'normal'],
+      ['rest', 'variadic'],
+      ['named', 'named'],
+    ]);
+    expect(foo.locals.map((p) => p.name)).toEqual(['locals', 'result']);
+    expect(foo.headerCommentRange).toBeDefined();
+    expect(text.slice(foo.headerCommentRange!.start, foo.headerCommentRange!.end)).toContain(
+      'comment without hash',
+    );
+    const bar = result.symbols.methods.find((m) => m.name === 'bar')!;
+    expect(bar.className).toBe('Second');
+    expect(bar.isStatic).toBe(false);
+    expect(text.slice(bar.headerCommentRange!.start, bar.headerCommentRange!.end)).toContain(
+      'comment with tab',
+    );
+  });
+
+  it('distinguishes put $var(...) from call ^var.method and handles ++/--/apus calls', () => {
+    const text = read('basic.p');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    const calls = result.symbols.calls;
+    expect(calls.map((c) => c.methodName)).toContain('aes-encrypt');
+    const aes = calls.find((c) => c.methodName === 'aes-encrypt')!;
+    expect(aes.className).toBe('apus/crypto');
+    expect(aes.callSyntax).toBe('static');
+    expect(aes.classRange).toBeDefined();
+    expect(aes.methodRange).toBeDefined();
+    const constructor = calls.find((c) => c.methodName === 'create' && c.className === 'hash')!;
+    expect(constructor.callSyntax).toBe('constructor');
+    const inc = calls.find((c) => c.methodName === 'inc')!;
+    expect(inc.callSyntax).toBe('method');
+    expect(inc.receiverName).toBe('i');
+    expect(calls.some((c) => c.methodName === '++')).toBe(true);
+    expect(calls.some((c) => c.methodName === '--')).toBe(true);
+    // $lActionIndex($lActionIndex + 1) is a put, not a call.
+    expect(calls.some((c) => c.receiverName === 'lActionIndex')).toBe(false);
+    const variables = result.symbols.variables.filter((v) => v.name === 'lActionIndex');
+    expect(variables.some((v) => v.kind === 'write')).toBe(true);
+    expect(variables.some((v) => v.kind === 'read')).toBe(true);
+    const hasCallNode = (node: import('@parser3-apus/parser').CstNode): boolean =>
+      node.children.some((c) => c.node && (c.node.type === 'CallExpression' || hasCallNode(c.node)));
+    expect(hasCallNode(result.root)).toBe(true);
+    void tokenAt(result, text.indexOf('^if') + 1);
+  });
+
+  it('supports vars, dynamic paths and escape syntax', () => {
+    const text = read('basic.p');
+    const result = parse(text);
+    const vars = result.symbols.variables.map((v) => v.name);
+    expect(vars).toContain('foo-bar');
+    expect(vars).toContain('hash');
+    expect(vars).toContain('key');
+    expect(vars).toContain('request');
+    expect(vars).toContain('CLASS');
+    const escapes = result.tokens.filter((t) => t.kind === 'escape');
+    expect(escapes.length).toBeGreaterThan(0);
+    expect(result.tokens.some((t) => t.kind === 'variable' && t.text === 'foo-bar')).toBe(true);
+  });
+
+  it('handles column-1 comments, expression comments and indented # as text', () => {
+    const text = read('comments.p');
+    const result = parse(text);
+    const comments = result.tokens.filter((t) => t.kind === 'comment');
+    expect(comments.some((c) => c.text.startsWith('# column 1 comment'))).toBe(true);
+    // Indented hash lines are not comments.
+    expect(comments.some((c) => c.text.includes('indented hash'))).toBe(false);
+    expect(comments.some((c) => c.text.includes('tab-prefixed'))).toBe(false);
+    const exprComment = comments.find((c) => c.role === 'expression');
+    expect(exprComment).toBeDefined();
+    expect(exprComment!.text).toContain('comment (nested) continues to end of line');
+    expect(comments.some((c) => c.role === 'header')).toBe(false);
+  });
+
+  it('parses ^rem as MAIN:rem call and still parses/validates its body', () => {
+    const text = read('comments.p');
+    const result = parse(text);
+    const remCalls = result.symbols.calls.filter((c) => c.isRem);
+    expect(remCalls.length).toBeGreaterThanOrEqual(4);
+    expect(remCalls[0].receiverKind).toBe('main');
+    expect(remCalls[0].methodName).toBe('rem');
+    expect(remCalls[0].arguments[0].syntax).toBe('curly');
+    // Invalid code inside the last ^rem is reported by the parser.
+    expect(result.errors.length).toBeGreaterThan(0);
+    expect(result.errors.some((e) => e.code === 'unterminated-group')).toBe(true);
+    // Nested braces and ^} escape inside rem are kept in the call range.
+    expect(
+      remCalls.some((c) => text.slice(c.range.start, c.range.end).includes('^}')),
+    ).toBe(true);
+  });
+
+  it('keeps } as ordinary text inside square brackets (JSON arguments)', () => {
+    const text = '@main[]\n^json:parse[{"a":1}]\n$data[{"a":1}]\n';
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const call = result.symbols.calls.find((c) => c.methodName === 'parse')!;
+    expect(call.className).toBe('json');
+    expect(text.slice(call.arguments[0].contentRange.start, call.arguments[0].contentRange.end)).toBe(
+      '{"a":1}',
+    );
+    const data = result.symbols.variables.find((v) => v.name === 'data')!;
+    expect(data.kind).toBe('write');
+    expect(data.node.end).toBe(text.indexOf('\n', text.indexOf('$data')));
+  });
+
+  it('treats HTML as transparent literal text with Parser3 insertions', () => {
+    const text = read('html.p');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    expect(result.tokens.some((t) => t.kind === 'html-comment')).toBe(true);
+    expect(result.tokens.some((t) => t.kind === 'html-tag')).toBe(true);
+    expect(result.tokens.some((t) => t.kind === 'html-script')).toBe(true);
+    expect(result.tokens.some((t) => t.kind === 'html-style')).toBe(true);
+    const calls = result.symbols.calls.map((c) => c.methodName);
+    expect(calls).toContain('string');
+    expect(calls).toContain('js');
+    expect(calls).toContain('if');
+    const vars = result.symbols.variables.map((v) => v.name);
+    expect(vars).toContain('className');
+    expect(vars).toContain('x');
+    expect(vars).toContain('c');
+  });
+
+  it('does not let a malformed ^rem swallow following code', () => {
+    const text = '^rem{ invalid $x[ and ^unclosed }\n^Foo:bar[]\n';
+    const result = parse(text);
+    const rem = result.symbols.calls.find((c) => c.isRem)!;
+    expect(text.slice(rem.range.start, rem.range.end)).toBe('^rem{ invalid $x[ and ^unclosed }');
+    const fooCall = result.symbols.calls.find((c) => c.methodName === 'bar');
+    expect(fooCall).toBeDefined();
+    expect(fooCall!.className).toBe('Foo');
+    expect(result.errors.length).toBeGreaterThan(0);
+  });
+
+  it('recovers after errors at directive/header boundaries', () => {
+    const text = read('errors.p');
+    const result = parse(text);
+    expect(result.errors.length).toBeGreaterThan(0);
+    expect(result.symbols.methods.map((m) => m.name)).toEqual(['first', 'second', 'third']);
+    expect(result.symbols.calls.map((c) => c.methodName)).toContain('ok');
+    assertLossless(text, result);
+  });
+
+  it('extracts ^use / ^include literal paths and dynamic markers', () => {
+    const text = read('calls.p');
+    const result = parse(text);
+    // The directive-style multi-line path inside a method body is literal text,
+    // there is no @USE directive because it is not a directive.
+    const uses = result.symbols.useCalls;
+    expect(uses.map((u) => u.path)).toEqual([
+      undefined,
+      'lib/literal.p',
+      'lib/literal.p',
+      undefined,
+    ]);
+    expect(uses[2].originPath).toBe('/other/mod.p');
+    expect(uses[0].literal).toBe(false);
+    expect(uses[1].literal).toBe(true);
+    const include = result.symbols.includeCalls[0];
+    expect(include.literal).toBe(true);
+    expect(include.path).toBe('lib/inc.p');
+  });
+});
