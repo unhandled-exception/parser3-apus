@@ -211,6 +211,40 @@ Parser3 пытается преобразовать строку в число/b
 ^if($self.prog is void){ ... }
 ```
 
+## Пользовательские классы: свойства и `@GET`
+
+Свойства задаются методами `@GET_имя[]` и `@SET_имя[value]`:
+
+```parser3
+@GET_age[]
+$result(...)
+
+@SET_email[value]
+$private_email[$value]
+```
+
+Тогда `$person.age` вызывает `@GET_age[]`, а `$person.email[...]` —
+`@SET_email[...]`. `@GET_DEFAULT[name]` / `@SET_DEFAULT[name;value]`
+обрабатывают несуществующие поля.
+
+Особое свойство `@GET[]` (или `@GET[тип_обращения]`) позволяет
+пользовательскому классу вести себя как значение в определённых контекстах:
+скалярном, выражении, `bool`, `double`/`int`, `hash`, `table`, `file`, `def`.
+Параметр получает тип обращения. Так можно имитировать числовое значение:
+
+```parser3
+@GET[sMode]
+^switch[$sMode]{
+  ^case[expression;double;int]{$result($self.value)}
+  ^case[bool]{$result($self.value != 0)}
+  ^case[def]{$result(true)}
+}
+```
+
+Обычное присваивание `$a[$b]` метод `@GET[]` не вызывает. Подробности —
+`parser3/src/types/pa_vobject.C`, `pa_vclass.C` и документация
+`common/constructions/common/properties.md`.
+
 ## Встроенные классы
 
 - `int`: `inc`, `dec`, `++`, `--`, `mul`, `div`, `mod` и преобразования.
