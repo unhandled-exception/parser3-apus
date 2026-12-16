@@ -8,6 +8,16 @@
 
 ### Добавлено
 
+- `lab/argparse`: класс `apusArgparse` — экспериментальный порт публичного
+  интерфейса Python `argparse` на чистом Parser3 (без C++): `create`,
+  `addArgument`, `parseArgs`/`parseKnownArgs`, `formatHelp`/`formatUsage`,
+  `printHelp`/`printUsage`, `error`, `exit`; действия `store*`/`append*`/
+  `count`/`help`/`version`, `nargs`, типы `str`/`int`/`double` и
+  method-junction, `--opt=value`, короткие кластеры и сокращения; ошибки,
+  help и version — через `apus.argparse.exit`. В бинарник не входит,
+  подключается через `@USE` из `lab/argparse/argparse.p`; Python-тексты
+  ошибок без префикса ADR 0008 — осознанное отклонение для лаборатории
+  (#173).
 - `^apus/crypto:p3c-info[token]` — инспектор метаданных P3C-конверта без
   секрета и расшифровки: hash с `version`, `algo`/`algo_id`, `mode`, `kdf`/
   `kdf_id`, `bits`, `dtype`, `charset`, `ivlen`, `taglen`, `bodylen`,
