@@ -38,7 +38,7 @@ locals
 
   $self.prog[$aOptions.prog]
 
-  ^if($self.prog is void){
+  ^if(!def $self.prog){
     ^if(def $request:argv.0){
       $lDefaultProg[^file:basename[$request:argv.0]]
       $self.prog[$lDefaultProg]
@@ -234,14 +234,14 @@ locals
       $lNargs[0]
       $lDefaultSuppress(true)
 
-      ^if($lHelp is void){$lHelp[show this help message and exit]}
+      ^if(!def $lHelp){$lHelp[show this help message and exit]}
     }
 
     ^case[version]{
       $lNargs[0]
       $lDefaultSuppress(true)
 
-      ^if($lHelp is void){$lHelp[show program's version number and exit]}
+      ^if(!def $lHelp){$lHelp[show program's version number and exit]}
 
       ^if(^lOptions.contains[version]){
         $lVersion[$lOptions.version]
@@ -432,14 +432,12 @@ locals
       $lAction[$self._actions.[$lActionIndex]]
       $lDefault[$lAction.default]
 
-      ^if(!($lDefault is void)){
-        ^if($lDefault is string && ^lNamespace.contains[$lAction.dest]){
-          $lNamespaceValue[$lNamespace.[$lAction.dest]]
+      ^if(def $lDefault && $lDefault is string && ^lNamespace.contains[$lAction.dest]){
+        $lNamespaceValue[$lNamespace.[$lAction.dest]]
 
-          ^if($lNamespaceValue eq $lDefault){
-            $lConverted[^self._getValue[$lAction;$lDefault]]
-            $lNamespace.[$lAction.dest][$lConverted]
-          }
+        ^if($lNamespaceValue eq $lDefault){
+          $lConverted[^self._getValue[$lAction;$lDefault]]
+          $lNamespace.[$lAction.dest][$lConverted]
         }
       }
     }
@@ -454,7 +452,7 @@ locals
 ## Возвращает строку usage в формате Python argparse.
   $lUsageLine[usage: ]
 
-  ^if(!($self.usage is void)){
+  ^if(def $self.usage){
     $lUsageText[$self.usage]
     $lUsageText[^lUsageText.replace[%(prog)s;$self.prog]]
     $lUsageLine[${lUsageLine}${lUsageText}]
@@ -512,7 +510,7 @@ locals
   $lUsage[^self.formatUsage[]]
   $lHelp[$lUsage]
 
-  ^if(!($self.description is void) && $self.description ne ""){
+  ^if(def $self.description){
     $lDescriptionText[^self._expandProgText[$self.description]]
     $lDescription[^self._fillText[$lDescriptionText]]
     $lHelp[${lHelp}
@@ -574,7 +572,7 @@ options:^#0A]
     }
   }
 
-  ^if(!($self.epilog is void) && $self.epilog ne ""){
+  ^if(def $self.epilog){
     $lEpilogText[^self._expandProgText[$self.epilog]]
     $lEpilog[^self._fillText[$lEpilogText]]
     $lHelp[${lHelp}
@@ -601,13 +599,13 @@ ${lEpilog}^#0A]
 ## Бросает apusArgparse.exit: source=статус (0 по умолчанию), comment=текст.
   $lStatus(0)
 
-  ^if(!($aStatus is void)){
+  ^if(def $aStatus){
     $lStatus($aStatus)
   }
 
   $lMessage[]
 
-  ^if(!($aMessage is void)){
+  ^if(def $aMessage){
     $lMessage[$aMessage]
   }
 
@@ -1149,7 +1147,7 @@ ${lEpilog}^#0A]
     ^return[]
   }
 
-  ^if(!($aAction.metavar is void)){
+  ^if(def $aAction.metavar){
     $result[$aAction.metavar]
     ^return[]
   }
@@ -1442,9 +1440,7 @@ ${lEpilog}^#0A]
         $lExplicitFirst[^lExplicit.left(1)]
         $lBadSeparator(false)
 
-        ^if(!($lSep is void)){
-          ^if($lSep ne ""){$lBadSeparator(true)}
-        }
+        ^if(def $lSep){$lBadSeparator(true)}
 
         ^if($lExplicitFirst eq "-"){$lBadSeparator(true)}
 
@@ -1531,7 +1527,7 @@ ${lEpilog}^#0A]
         $exception.handled(true)
         $lMessage[$exception.source]
 
-        ^if($lMessage is void){
+        ^if(!def $lMessage){
           $lMessage[$exception.comment]
         }
 
@@ -1754,7 +1750,7 @@ ${lEpilog}^#0A]
   ^if($lActionName eq "version"){
     $lVersionText[$aAction.version]
 
-    ^if($lVersionText is void){
+    ^if(!def $lVersionText){
       $lVersionText[]
     }
 
@@ -1808,7 +1804,7 @@ ${lEpilog}^#0A]
     ^if(^aNamespace.contains[$lDest]){
       $lCurrentValue[$aNamespace.[$lDest]]
 
-      ^if(!($lCurrentValue is void)){
+      ^if(def $lCurrentValue){
         $lCurrent($lCurrentValue)
       }
     }
@@ -1903,12 +1899,12 @@ ${lEpilog}^#0A]
 
 @_metavar[aAction;aDefault]
 ## Metavar действия: явный, {choices} или значение по умолчанию (DEST/имя).
-  ^if(!($aAction.metavar is void)){
+  ^if(def $aAction.metavar){
     $result[$aAction.metavar]
     ^return[]
   }
 
-  ^if(!($aAction.choices is void) && $aAction.choices){
+  ^if(def $aAction.choices){
     $lNames[]
     ^aAction.choices.foreach[;lChoice]{
       $lChoiceString[^self._valueToString[$lChoice]]
@@ -1996,7 +1992,7 @@ ${lEpilog}^#0A]
   $lHeader[  ${lInvocation}]
   $lHelpText[$aAction.help]
 
-  ^if($lHelpText is void || $lHelpText eq ""){
+  ^if(!def $lHelpText){
     $result[${lHeader}^#0A]
     ^return[]
   }
