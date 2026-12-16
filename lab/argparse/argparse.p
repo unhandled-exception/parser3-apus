@@ -937,24 +937,108 @@ ${lEpilog}^#0A]
   }
   $result[$lResult]
 
-@_matchActionsPartial[aPositionals;aPattern;aCount]
-  $lCounts[^array::create[]]
-  $lPos(0)
+@_matchesPositionalSlice[aAction;aPattern;aPos;aCount]
+  $lNargs[$aAction.nargs]
+  ^if($lNargs eq "remainder"){
+    $result(true)
+    ^return[]
+  }
+  $lSlice[^aPattern.mid($aPos;$aCount)]
+  $lA(0)
   $lIndex(0)
-  ^while($lIndex < $aCount){
-    $lActionIndex[$aPositionals.[$lIndex]]
-    $lAction[$self._actions.[$lActionIndex]]
-    $lRes[^self._consumeNargs[$lAction;$aPattern]($lPos)(false)]
-    ^if($lRes.ok){
-      ^lCounts.append[$lRes.n]
-      $lPos($lPos + $lRes.n)
-      $lIndex($lIndex + 1)
+  $lLength(^lSlice.length[])
+  ^while($lIndex < $lLength){
+    $lChar[^lSlice.mid($lIndex;1)]
+    ^if($lChar eq "A"){
+      $lA($lA + 1)
     }{
-      $result[$.ok(false)]
+      ^if($lChar ne "-"){
+        $result(false)
+        ^return[]
+      }
+    }
+    $lIndex($lIndex + 1)
+  }
+  ^if($lNargs eq "default"){
+    ^if($lA == 1){$result(true)}{$result(false)}
+    ^return[]
+  }
+  ^if($lNargs eq "?"){
+    ^if($lA <= 1){$result(true)}{$result(false)}
+    ^return[]
+  }
+  ^if($lNargs eq "*"){
+    $result(true)
+    ^return[]
+  }
+  ^if($lNargs eq "+"){
+    ^if($lA >= 1){$result(true)}{$result(false)}
+    ^return[]
+  }
+  $lN(^lNargs.int(0))
+  ^if($lA == $lN){$result(true)}{$result(false)}
+
+@_possiblePositionalCounts[aAction;aPattern;aPos]
+  $lResult[^array::create[]]
+  $lLength(^aPattern.length[])
+  $lMax($lLength - $aPos)
+  ^if($aAction.nargs ne "remainder"){
+    $lScan($aPos)
+    ^while($lScan < $lLength && ^self._charAt[$aPattern;$lScan] ne "O"){
+      $lScan($lScan + 1)
+    }
+    $lMax($lScan - $aPos)
+  }
+  $lCount($lMax)
+  ^while($lCount >= 0){
+    ^if(^self._matchesPositionalSlice[$aAction;$aPattern;$aPos]($lCount)){
+      ^lResult.append[$lCount]
+    }
+    $lCount($lCount - 1)
+  }
+  $result[$lResult]
+
+@_matchPositionalsRec[aPositionals;aIndex;aCount;aPattern;aPos;aCounts]
+  ^if($aIndex >= $aCount){
+    $result[$.ok(true) $.counts[$aCounts] $.end($aPos)]
+    ^return[]
+  }
+  $lActionIndex[$aPositionals.[$aIndex]]
+  $lAction[$self._actions.[$lActionIndex]]
+  $lPossible[^self._possiblePositionalCounts[$lAction;$aPattern;$aPos]]
+  ^lPossible.foreach[;lPossibleCount]{
+    ^aCounts.append[$lPossibleCount]
+    $lNextPos($aPos + $lPossibleCount)
+    $lChild[^self._matchPositionalsRec[$aPositionals]($aIndex + 1)($aCount)[$aPattern]($lNextPos)[$aCounts]]
+    ^if($lChild.ok){
+      $result[$lChild]
       ^return[]
     }
+    $lDropped[^aCounts.pop[]]
   }
-  $result[$.ok(true) $.counts[$lCounts] $.end($lPos)]
+  $result[$.ok(false)]
+
+@_matchActionsPartial[aPositionals;aPattern;aCount]
+  $lTryCount($aCount)
+  ^while($lTryCount > 0){
+    $lCounts[^array::create[]]
+    $lMatch[^self._matchPositionalsRec[$aPositionals](0)($lTryCount)[$aPattern](0)[$lCounts]]
+    ^if($lMatch.ok){
+      $lMatchCounts[$lMatch.counts]
+      $lEnd($lMatch.end)
+      ^if($lEnd < ^aPattern.length[] && ^self._charAt[$aPattern;$lEnd] eq "O"){
+        $lLastIndex(^lMatchCounts.count[] - 1)
+        ^while(^lMatchCounts.count[] > 0 && $lMatchCounts.[$lLastIndex] == 0){
+          ^self._removeAt[$lMatchCounts;$lLastIndex]
+          $lLastIndex($lLastIndex - 1)
+        }
+      }
+      $result[$.ok(true) $.counts[$lMatchCounts] $.end($lEnd)]
+      ^return[]
+    }
+    $lTryCount($lTryCount - 1)
+  }
+  $result[$.ok(false)]
 
 @_consumePositionals[aStart;aArgs;aPattern;aPositionals;aNamespace;aSeen]
   $lPositionalsCount(^aPositionals.count[])

@@ -517,6 +517,31 @@ epi prog
 prog: error: argument --num: invalid int value: '1__0'
 ]
 
+
+@testOptionalPositionalBeforeRequired[]
+  $lParser[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
+  ^lParser.addArgument[a;$.nargs[?]]
+  ^lParser.addArgument[b]
+  $lNamespace[^lParser.parseArgs[^array::create[x]]]
+  ^self.assertTrue($lNamespace.a is void)
+  ^self.assertEq[$lNamespace.b;x]
+  $lParser2[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
+  ^lParser2.addArgument[a;$.nargs[*]]
+  ^lParser2.addArgument[b]
+  $lNamespace2[^lParser2.parseArgs[^array::create[x]]]
+  ^self.assertTrue($lNamespace2.a is array)
+  $lCount(^lNamespace2.a.count[])
+  ^self.assertNumEq[$lCount;0]
+  ^self.assertEq[$lNamespace2.b;x]
+
+@testUnknownClusterWithKnownOption[]
+  ^self.parser.addArgument[-v;$.action[storeTrue]]
+  ^self.parser.addArgument[file;$.nargs[?]]
+  $lResult[^self.parser.parseKnownArgs[^array::create[-vx;file]]]
+  ^self.assertTrue($lResult.0.v)
+  ^self.assertEq[$lResult.0.file;file]
+  ^self.assertEq[^self.joinArray[$lResult.1;,];-x]
+
 @CLASS
 apusArgparseTestHelper
 
