@@ -133,7 +133,8 @@ $parser[^apusArgparse::create[$.prog[tool] $.description[My tool] $.epilog[See d
 
 ### Типы и свой type
 
-Встроенные типы: `str` (по умолчанию), `int`, `double` (аналог Python `float`).
+Встроенные типы: `str` (по умолчанию), `int`, `double` (аналог Python `float`;
+текст ошибки — `invalid float value`, как у Python).
 Литералы проверяются по правилам Python: допускаются знак, пробелы по краям и
 подчёркивания между цифрами (`1_000`, `1_000.5_0`). Ошибка:
 `invalid int value: 'x'`.
@@ -298,7 +299,9 @@ $.action[storeTrue] $.addHelp[...] ...]`.
   `printHelp`/`printUsage` возвращают строку. `stderr` в P3 нет.
 - Ошибки/help/version — через `apus.argparse.exit` (см. выше), а не через
   `SystemExit`; `error[]`/`exit[]` — публичные методы с той же семантикой
-  исключения.
+  исключения. В первоначальном описании тикета типы назывались
+  `apusArgparse.exit` / `apusArgparse.argumentTypeError`; по ходу работы они
+  переименованы в `apus.argparse.*`.
 - Тексты ошибок Python-совместимые, без префикса `apus/<class>: ` —
   осознанное отклонение от ADR-0008 для лаборатории.
 - Формат help/usage совпадает с Python 3.15.3 на характерных случаях

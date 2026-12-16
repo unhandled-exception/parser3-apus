@@ -729,6 +729,15 @@ options:
   --dry-run DRY  run without writing
 ]
 
+
+@testInvalidDoubleError[]
+  ^self.parser.addArgument[--ratio;$.type[double]]
+  $lResult[^self.parseExit[^array::create[--ratio;x]]]
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
+  ^self.assertEq[$lResult.comment;usage: prog [--ratio RATIO]
+prog: error: argument --ratio: invalid float value: 'x'
+]
+
 @CLASS
 apusArgparseTestHelper
 

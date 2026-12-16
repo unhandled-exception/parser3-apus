@@ -34,10 +34,14 @@ locals
   $self._optionActions[^hash::create[]]
   $self._width(78)
 
-  $self.prog[$aOptions.prog]
-  ^if(!def $self.prog && def $request:argv.0){
-    $lDefaultProg[^file:basename[$request:argv.0]]
-    $self.prog[$lDefaultProg]
+  $self.prog[]
+  ^if(def $aOptions && ^aOptions.contains[prog]){
+    $self.prog[$aOptions.prog]
+  }{
+    ^if(def $request:argv.0){
+      $lDefaultProg[^file:basename[$request:argv.0]]
+      $self.prog[$lDefaultProg]
+    }
   }
 
   $self.usage[$aOptions.usage]
@@ -1362,7 +1366,7 @@ locals
       ^return($lValue)
     }
 
-    ^self._failAction[$aAction;invalid double value: '$aRaw']
+    ^self._failAction[$aAction;invalid float value: '$aRaw']
   }
 
   ^self._failAction[$aAction;unknown type: $lType]
