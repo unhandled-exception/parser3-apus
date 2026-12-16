@@ -17,8 +17,6 @@
 namespace pa_apus_crypto {
 
 constexpr std::array<unsigned char, 3> MAGIC = { 'P', '3', 'C' };
-constexpr std::uint8_t VERSION = 1;
-constexpr std::uint8_t KDF_HKDF_SHA256 = 1;
 constexpr char BINARY_CHARSET_MESSAGE[] =
 	"binary payload must not carry a charset";
 constexpr char INVALID_CHARSET_MESSAGE[] = "invalid P3C charset name";
@@ -282,9 +280,9 @@ static std::string build_header(const Input &input, std::size_t tag_len) {
 
 	std::string header;
 	header.append((const char *)MAGIC.data(), MAGIC.size());
-	header.push_back(static_cast<char>(VERSION));
+	header.push_back(static_cast<char>(P3C_VERSION));
 	header.push_back(static_cast<char>(input.algo));
-	header.push_back(static_cast<char>(KDF_HKDF_SHA256));
+	header.push_back(static_cast<char>(KdfId::HkdfSha256));
 	append_be16(header, static_cast<unsigned>(input.bits));
 	header.push_back(static_cast<char>(input.dtype));
 	header.push_back((char)charset_len);
@@ -347,20 +345,68 @@ std::string seal(const Input &input,
 	return envelope;
 }
 
-Header parse_header(std::string_view envelope) {
-	Header parsed;
+namespace {
+
+struct Header_prefix {
+	unsigned version = 0;
+	AlgoId algo_id = AlgoId::AesGcm;
+	KdfId kdf_id = KdfId::HkdfSha256;
 	std::size_t pos = 0;
-	std::string magic = take_bytes(envelope, pos, MAGIC.size());
+};
+
+Header_prefix read_header_prefix(std::string_view envelope) {
+	Header_prefix prefix;
+	std::string magic = take_bytes(envelope, prefix.pos, MAGIC.size());
 	if(memcmp(magic.data(), MAGIC.data(), MAGIC.size()) != 0)
 		fail(Error::Code::BAD_MAGIC, "bad P3C magic");
-	parsed.version = take_byte(envelope, pos);
-	if(parsed.version != VERSION)
+	prefix.version = take_byte(envelope, prefix.pos);
+	if(prefix.version != P3C_VERSION)
 		fail(Error::Code::BAD_VERSION, "unsupported P3C version %u; expected %u",
-			parsed.version, (unsigned)VERSION);
-	parsed.algo_id = take_byte(envelope, pos);
-	parsed.kdf_id = take_byte(envelope, pos);
+			prefix.version, (unsigned)P3C_VERSION);
+	prefix.algo_id = static_cast<AlgoId>(take_byte(envelope, prefix.pos));
+	prefix.kdf_id = static_cast<KdfId>(take_byte(envelope, prefix.pos));
+	return prefix;
+}
+
+struct Algo_layout {
+	std::size_t iv_bytes;
+	std::size_t tag_bytes;
+};
+
+const Algo_layout *algo_layout(AlgoId algo) noexcept {
+	static constexpr Algo_layout gcm = { GCM_NONCE_BYTES, GCM_TAG_BYTES };
+	static constexpr Algo_layout cbc = {
+		CBC_IV_BYTES, CBC_HMAC_SHA256_TAG_BYTES
+	};
+	static constexpr Algo_layout mgm = { 16, 16 };
+	switch(algo) {
+	case AlgoId::AesGcm:
+		return &gcm;
+	case AlgoId::AesCbcHmacSha256:
+		return &cbc;
+	case AlgoId::KuznyechikMgm:
+		return &mgm;
+	default:
+		return nullptr;
+	}
+}
+
+} // namespace
+
+Header parse_header(std::string_view envelope) {
+	Header parsed;
+	Header_prefix prefix = read_header_prefix(envelope);
+	std::size_t pos = prefix.pos;
+	parsed.version = prefix.version;
+	parsed.algo_id = prefix.algo_id;
+	parsed.kdf_id = prefix.kdf_id;
 	std::string keybits = take_bytes(envelope, pos, 2);
 	parsed.bits = static_cast<int>(read_be16(keybits, 0));
+	if(parsed.algo_id == AlgoId::KuznyechikMgm
+			&& parsed.bits != AES_BITS_256)
+		fail(Error::Code::BAD_KEYBITS,
+			"invalid P3C key size %d; expected 256 for KUZNYECHIK-MGM",
+			parsed.bits);
 	if(!is_aes_bits(parsed.bits))
 		fail(Error::Code::BAD_KEYBITS,
 			"invalid P3C key size %d; expected 128, 192 or 256", parsed.bits);
@@ -380,33 +426,30 @@ Header parse_header(std::string_view envelope) {
 		fail(Error::Code::BAD_CHARSET, INVALID_CHARSET_MESSAGE);
 	if(parsed.charset == "UTF-8")
 		fail(Error::Code::BAD_CHARSET, "non-canonical UTF-8 charset name");
-	parsed.iv_len = take_byte(envelope, pos);
-	// The AES suites are the only ones whose header lengths are validated
-	// here; unknown algorithms and the future Kuznyechik-MGM stay inspectable.
-	if(parsed.algo_id == static_cast<unsigned>(AlgoId::AesGcm)
-			|| parsed.algo_id == static_cast<unsigned>(AlgoId::AesCbcHmacSha256)) {
-		std::size_t expected_iv = parsed.algo_id
-			== static_cast<unsigned>(AlgoId::AesGcm)
-			? GCM_NONCE_BYTES : CBC_IV_BYTES;
-		if(parsed.iv_len != expected_iv)
+	unsigned iv_len = take_byte(envelope, pos);
+	const Algo_layout *layout = algo_layout(parsed.algo_id);
+	if(layout && iv_len != layout->iv_bytes) {
+		if(is_aes_algo(parsed.algo_id))
 			fail(Error::Code::BAD_IV,
 				"invalid P3C IV length %u; expected %u for GCM or %u for CBC",
-				parsed.iv_len, GCM_NONCE_BYTES, CBC_IV_BYTES);
+				iv_len, GCM_NONCE_BYTES, CBC_IV_BYTES);
+		fail(Error::Code::BAD_IV,
+			"invalid P3C IV length %u; expected %zu for KUZNYECHIK-MGM",
+			iv_len, layout->iv_bytes);
 	}
-	parsed.iv = take_bytes(envelope, pos, parsed.iv_len);
-	parsed.tag_len = take_byte(envelope, pos);
-	if(parsed.algo_id == static_cast<unsigned>(AlgoId::AesGcm)
-			|| parsed.algo_id == static_cast<unsigned>(AlgoId::AesCbcHmacSha256)) {
-		std::size_t expected_tag = parsed.algo_id
-			== static_cast<unsigned>(AlgoId::AesGcm)
-			? GCM_TAG_BYTES : CBC_HMAC_SHA256_TAG_BYTES;
-		if(parsed.tag_len != expected_tag)
+	parsed.iv = take_bytes(envelope, pos, iv_len);
+	unsigned tag_len = take_byte(envelope, pos);
+	if(layout && tag_len != layout->tag_bytes) {
+		if(is_aes_algo(parsed.algo_id))
 			fail(Error::Code::BAD_TAG,
 				"invalid P3C tag length %u; expected %zu for GCM or %zu for CBC",
-				parsed.tag_len, GCM_TAG_BYTES, CBC_HMAC_SHA256_TAG_BYTES);
+				tag_len, GCM_TAG_BYTES, CBC_HMAC_SHA256_TAG_BYTES);
+		fail(Error::Code::BAD_TAG,
+			"invalid P3C tag length %u; expected %zu for KUZNYECHIK-MGM",
+			tag_len, layout->tag_bytes);
 	}
 	parsed.header_len = pos;
-	parsed.tag = take_bytes(envelope, pos, parsed.tag_len);
+	parsed.tag = take_bytes(envelope, pos, tag_len);
 	parsed.body_len = envelope.size() - pos;
 	return parsed;
 }
@@ -416,17 +459,19 @@ void open_into(const std::string &envelope,
 	if(!secret || secret_len == 0)
 		fail(Error::Code::EMPTY_SECRET, "secret must not be empty");
 
-	Header header = parse_header(envelope);
-	if(header.algo_id != static_cast<unsigned>(AlgoId::AesGcm)
-			&& header.algo_id != static_cast<unsigned>(AlgoId::AesCbcHmacSha256))
+	Header_prefix prefix = read_header_prefix(envelope);
+	if(!is_aes_algo(prefix.algo_id))
 		fail(Error::Code::BAD_ALGO, "unknown P3C algorithm %u",
-			header.algo_id);
-	if(header.kdf_id != KDF_HKDF_SHA256)
-		fail(Error::Code::BAD_KDF, "unknown P3C KDF %u", header.kdf_id);
-	AlgoId algo = static_cast<AlgoId>(header.algo_id);
+			static_cast<unsigned>(prefix.algo_id));
+	if(prefix.kdf_id != KdfId::HkdfSha256)
+		fail(Error::Code::BAD_KDF, "unknown P3C KDF %u",
+			static_cast<unsigned>(prefix.kdf_id));
+	Header header = parse_header(envelope);
+	AlgoId algo = header.algo_id;
 	int bits = header.bits;
 	std::string header_bytes(envelope, 0, header.header_len);
-	const std::size_t body_offset = header.header_len + header.tag_len;
+	const std::size_t body_offset =
+		header.header_len + header.tag.size();
 	std::string body(envelope, body_offset, header.body_len);
 	const unsigned char *iv_bytes =
 		reinterpret_cast<const unsigned char *>(header.iv.data());

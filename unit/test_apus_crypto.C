@@ -406,15 +406,13 @@ static void test_parse_header() {
 		"27363436248723e8b111f6f021d66bed222f4a1e5c62f758f7");
 	Header gcm_header = parse_header(gcm);
 	check(gcm_header.version == 1, "header GCM version");
-	check(gcm_header.algo_id == 1, "header GCM algo id");
-	check(gcm_header.kdf_id == 1, "header GCM kdf id");
+	check(gcm_header.algo_id == AlgoId::AesGcm, "header GCM algo id");
+	check(gcm_header.kdf_id == KdfId::HkdfSha256, "header GCM kdf id");
 	check(gcm_header.bits == 256, "header GCM bits");
 	check(gcm_header.dtype == Dtype::String, "header GCM dtype");
 	check(gcm_header.charset.empty(), "header GCM charset");
-	check(gcm_header.iv_len == 12 && gcm_header.iv.size() == 12,
-		"header GCM iv");
-	check(gcm_header.tag_len == 16 && gcm_header.tag.size() == 16,
-		"header GCM tag");
+	check(gcm_header.iv.size() == 12, "header GCM iv");
+	check(gcm_header.tag.size() == 16, "header GCM tag");
 	check(gcm_header.header_len == 24, "header GCM length");
 	check(gcm_header.body_len == 9, "header GCM body length");
 
@@ -423,9 +421,9 @@ static void test_parse_header() {
 		"202d02d2bdda0e21037a20d980da5b5a11e8ecda48676a57ceee"
 		"a5c8ac6c65368ed15d3d2ff095176576cd3d4db88943ed");
 	Header cbc_header = parse_header(cbc);
-	check(cbc_header.algo_id == 2, "header CBC algo id");
-	check(cbc_header.iv_len == 16, "header CBC iv length");
-	check(cbc_header.tag_len == 32, "header CBC tag length");
+	check(cbc_header.algo_id == AlgoId::AesCbcHmacSha256, "header CBC algo id");
+	check(cbc_header.iv.size() == 16, "header CBC iv length");
+	check(cbc_header.tag.size() == 32, "header CBC tag length");
 	check(cbc_header.header_len == 28, "header CBC length");
 	check(cbc_header.body_len == 16, "header CBC body length");
 
@@ -434,8 +432,9 @@ static void test_parse_header() {
 		"5033430103010100010010000102030405060708090a0b0c0d0e0f"
 		"10101112131415161718191a1b1c1d1e1f616263");
 	Header kuz_header = parse_header(kuz);
-	check(kuz_header.algo_id == 3, "header Kuznyechik algo id");
-	check(kuz_header.iv_len == 16 && kuz_header.tag_len == 16,
+	check(kuz_header.algo_id == AlgoId::KuznyechikMgm,
+		"header Kuznyechik algo id");
+	check(kuz_header.iv.size() == 16 && kuz_header.tag.size() == 16,
 		"header Kuznyechik lengths");
 	check(kuz_header.header_len == 28 && kuz_header.body_len == 3,
 		"header Kuznyechik geometry");
@@ -444,9 +443,10 @@ static void test_parse_header() {
 	std::string unknown = from_hex(
 		"50334301090701000100020a0b020c0d0102");
 	Header unknown_header = parse_header(unknown);
-	check(unknown_header.algo_id == 9 && unknown_header.kdf_id == 7,
+	check(static_cast<unsigned>(unknown_header.algo_id) == 9
+		&& static_cast<unsigned>(unknown_header.kdf_id) == 7,
 		"header unknown ids");
-	check(unknown_header.iv_len == 2 && unknown_header.tag_len == 2
+	check(unknown_header.iv.size() == 2 && unknown_header.tag.size() == 2
 		&& unknown_header.body_len == 2, "header unknown lengths");
 
 	bool threw = false;
@@ -456,6 +456,54 @@ static void test_parse_header() {
 		threw = error.code == Error::Code::TRUNCATED;
 	}
 	check(threw, "parse_header rejects truncated header");
+
+	std::string bad_kuz_iv = kuz;
+	bad_kuz_iv[10] = 0;
+	Error::Code code = Error::Code::OK;
+	try {
+		parse_header(bad_kuz_iv);
+	} catch(const Error &error) {
+		code = error.code;
+	}
+	check(code == Error::Code::BAD_IV,
+		"parse_header rejects bad Kuznyechik IV length");
+
+	std::string bad_kuz_tag = kuz;
+	bad_kuz_tag[27] = 0;
+	code = Error::Code::OK;
+	try {
+		parse_header(bad_kuz_tag);
+	} catch(const Error &error) {
+		code = error.code;
+	}
+	check(code == Error::Code::BAD_TAG,
+		"parse_header rejects bad Kuznyechik tag length");
+
+	std::string bad_kuz_bits = kuz;
+	bad_kuz_bits[6] = 0;
+	bad_kuz_bits[7] = static_cast<char>(128);
+	code = Error::Code::OK;
+	try {
+		parse_header(bad_kuz_bits);
+	} catch(const Error &error) {
+		code = error.code;
+	}
+	check(code == Error::Code::BAD_KEYBITS,
+		"parse_header rejects bad Kuznyechik key size");
+
+	// open() keeps its historical error precedence: algo/kdf errors win over
+	// later structural errors.
+	std::string bad_kdf = gcm;
+	bad_kdf[5] = 7;
+	bad_kdf[10] = 0;
+	code = Error::Code::OK;
+	try {
+		open(bad_kdf, (const unsigned char *)"x", 1);
+	} catch(const Error &error) {
+		code = error.code;
+	}
+	check(code == Error::Code::BAD_KDF,
+		"open reports unknown KDF before invalid IV length");
 }
 
 static void test_validation() {

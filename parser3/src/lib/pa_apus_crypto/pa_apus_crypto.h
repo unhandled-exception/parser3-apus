@@ -16,6 +16,7 @@
 namespace pa_apus_crypto {
 
 /** Wire-format sizes and shared limits for the core and the Parser class. */
+inline constexpr std::uint8_t P3C_VERSION = 1;
 inline constexpr int AES_BITS_128 = 128;
 inline constexpr int AES_BITS_192 = 192;
 inline constexpr int AES_BITS_256 = 256;
@@ -130,7 +131,16 @@ public:
 /** Full algorithm suites from the P3C registry (ADR 0010). */
 enum class AlgoId : std::uint8_t {
 	AesGcm = 1,
-	AesCbcHmacSha256 = 2
+	AesCbcHmacSha256 = 2,
+	KuznyechikMgm = 3
+};
+
+inline constexpr bool is_aes_algo(AlgoId algo) noexcept {
+	return algo == AlgoId::AesGcm || algo == AlgoId::AesCbcHmacSha256;
+}
+
+enum class KdfId : std::uint8_t {
+	HkdfSha256 = 1
 };
 
 enum class Dtype : std::uint8_t {
@@ -161,16 +171,14 @@ struct Opened {
 /** Parsed P3C header plus the envelope slices needed by open() and p3c-info.
 	Unknown algorithm/KDF ids are preserved; open() rejects unsupported ones. */
 struct Header {
-	unsigned version = 1;
-	unsigned algo_id = 0;
-	unsigned kdf_id = 0;
+	unsigned version = P3C_VERSION;
+	AlgoId algo_id = AlgoId::AesGcm;
+	KdfId kdf_id = KdfId::HkdfSha256;
 	int bits = 0;
 	Dtype dtype = Dtype::String;
 	std::string charset;
 	std::string iv;
 	std::string tag;
-	unsigned iv_len = 0;
-	unsigned tag_len = 0;
 	std::size_t header_len = 0;
 	std::size_t body_len = 0;
 };

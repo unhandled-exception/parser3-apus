@@ -56,7 +56,8 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 
 // helpers
 
-static std::string get_data(Value& value, Request& r) {
+static std::string get_bytes_value(Value& value, Request& r,
+		const char *what) {
 	if(const String* string = value.get_string()) {
 		String::Body body = string->cstr_to_string_body_untaint(
 			String::L_AS_IS, r.connection(false), &r.charsets);
@@ -64,8 +65,13 @@ static std::string get_data(Value& value, Request& r) {
 	}
 	VFile *file = value.as_vfile();
 	if(!file)
-		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: data must be string or file");
+		throw Exception(PARSER_RUNTIME, 0,
+			"apus/crypto: %s must be string or file", what);
 	return std::string(file->value_ptr(), file->value_size());
+}
+
+static std::string get_data(Value& value, Request& r) {
+	return get_bytes_value(value, r, "data");
 }
 
 static Dtype get_dtype(Value& value) {
@@ -87,15 +93,7 @@ static std::string transcode_bytes(const std::string &data,
 }
 
 static std::string get_token(Value& value, Request& r) {
-	if(const String* string = value.get_string()) {
-		String::Body body = string->cstr_to_string_body_untaint(
-			String::L_AS_IS, r.connection(false), &r.charsets);
-		return std::string(body.cstr(), body.length());
-	}
-	VFile *file = value.as_vfile();
-	if(!file)
-		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: token must be string or file");
-	return std::string(file->value_ptr(), file->value_size());
+	return get_bytes_value(value, r, "token");
 }
 
 /// Decode a base64url/base64 envelope token with the shared P3C error context.
@@ -454,9 +452,9 @@ static void _p3c_info(Request& r, MethodParams& params) {
 	HASH_PUT_CSTR(hash, "charset",
 		new VString(header.charset.c_str(), String::L_TAINTED));
 	HASH_PUT_CSTR(hash, "ivlen",
-		new VInt(static_cast<pa_wint>(header.iv_len)));
+		new VInt(static_cast<pa_wint>(header.iv.size())));
 	HASH_PUT_CSTR(hash, "taglen",
-		new VInt(static_cast<pa_wint>(header.tag_len)));
+		new VInt(static_cast<pa_wint>(header.tag.size())));
 	HASH_PUT_CSTR(hash, "bodylen",
 		new VInt(static_cast<pa_wint>(header.body_len)));
 	HASH_PUT_CSTR(hash, "decrypt_method",

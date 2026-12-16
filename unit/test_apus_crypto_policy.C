@@ -55,24 +55,35 @@ int main() {
 	CHECK_STREQ(BAD_LENGTH, "apus/crypto: length must be 8..256");
 	CHECK_STREQ(CHARSET_WITH_BINARY, "apus/crypto: charset is not applicable to binary data");
 
-	CHECK_STREQ(p3c_algo_name(1), "GCM");
-	CHECK_STREQ(p3c_algo_name(2), "CBC");
-	CHECK_STREQ(p3c_algo_name(3), "KUZNYECHIK-MGM");
-	CHECK_STREQ(p3c_algo_name(9), "unknown");
-	CHECK_STREQ(p3c_mode_name(1), "GCM");
-	CHECK_STREQ(p3c_mode_name(2), "CBC");
-	CHECK_STREQ(p3c_mode_name(3), "MGM");
-	CHECK_STREQ(p3c_mode_name(9), "unknown");
-	CHECK_STREQ(p3c_kdf_name(1), "HKDF-SHA256");
-	CHECK_STREQ(p3c_kdf_name(7), "unknown");
+	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::AesGcm), "GCM");
+	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::AesCbcHmacSha256), "CBC");
+	CHECK_STREQ(p3c_algo_name(pa_apus_crypto::AlgoId::KuznyechikMgm),
+		"KUZNYECHIK-MGM");
+	CHECK_STREQ(p3c_algo_name(static_cast<pa_apus_crypto::AlgoId>(9)),
+		"unknown");
+	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::AesGcm), "GCM");
+	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::AesCbcHmacSha256), "CBC");
+	CHECK_STREQ(p3c_mode_name(pa_apus_crypto::AlgoId::KuznyechikMgm), "MGM");
+	CHECK_STREQ(p3c_mode_name(static_cast<pa_apus_crypto::AlgoId>(9)),
+		"unknown");
+	CHECK_STREQ(p3c_kdf_name(pa_apus_crypto::KdfId::HkdfSha256),
+		"HKDF-SHA256");
+	CHECK_STREQ(p3c_kdf_name(static_cast<pa_apus_crypto::KdfId>(7)),
+		"unknown");
 	CHECK_STREQ(p3c_dtype_name(pa_apus_crypto::Dtype::String), "string");
 	CHECK_STREQ(p3c_dtype_name(pa_apus_crypto::Dtype::Text), "text");
 	CHECK_STREQ(p3c_dtype_name(pa_apus_crypto::Dtype::Binary), "binary");
-	CHECK_STREQ(p3c_decrypt_method(1, 1), "aes-decrypt");
-	CHECK_STREQ(p3c_decrypt_method(2, 1), "aes-decrypt");
-	CHECK_STREQ(p3c_decrypt_method(3, 1), "kuz-decrypt");
-	CHECK_STREQ(p3c_decrypt_method(9, 1), "none");
-	CHECK_STREQ(p3c_decrypt_method(1, 7), "none");
+	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::AesGcm,
+		pa_apus_crypto::KdfId::HkdfSha256), "aes-decrypt");
+	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::AesCbcHmacSha256,
+		pa_apus_crypto::KdfId::HkdfSha256), "aes-decrypt");
+	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::KuznyechikMgm,
+		pa_apus_crypto::KdfId::HkdfSha256), "kuz-decrypt");
+	CHECK_STREQ(p3c_decrypt_method(
+		static_cast<pa_apus_crypto::AlgoId>(9),
+		pa_apus_crypto::KdfId::HkdfSha256), "none");
+	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::AesGcm,
+		static_cast<pa_apus_crypto::KdfId>(7)), "none");
 
 	int value = 0;
 	CHECK(parse_int("128", value));
