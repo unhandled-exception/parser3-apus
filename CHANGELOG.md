@@ -27,6 +27,20 @@
 
 ### Изменено
 
+- Синхронизация с upstream [master@008356c3](https://github.com/artlebedev/parser3/commit/008356c3540278654190989e58988ed13496cf6c)
+  (10 коммитов с `50711a52`, tip от 2026-12-15, `v3.5.1-587-g008356c3`,
+  версия upstream остаётся `3.5.2rc`): `^reflection` удаляет статическое поле
+  и из производных классов; void-аргументы в `*args` в stack; `file::load`
+  понимает URL с query сразу после хоста, а безымянный файл в multipart
+  `$.form` отправляется как `filename="noname.dat"`; неизвестный charset у
+  `$form` из POST игнорируется как отсутствующий, у `file::load`/`curl:load`
+  — игнорируется с сохранением заголовка; сравнения строк `lt`/`gt`/`le`/`ge`
+  используют порядок сортировки (кириллица на своих местах, related to
+  bug #49); content-type по имени URL игнорирует query, пустой/NULL
+  content-type берётся по имени; `file::sql` для пустого/NULL значения даёт
+  пустой файл; `double:inc`/`dec`/`mul`/`div` при переполнении бросают
+  `number.format`; обновлены upstream-тесты 097, 223, 223-curl, 275, 276, 383,
+  388-sql, 476, 489 и добавлен httpd 056 (#192).
 - Весь fork-owned C++ переведён на C++17 (#161): явные флаги `c++17` в
   `unit/Makefile`, `tools/lint-apus.sh`, `unit/build-msvc.cmd` и `apus build`;
   `inline constexpr` вместо анонимного `enum`, `enum class` для `AlgoId`,
