@@ -85,13 +85,11 @@ locals
 
   $lFirstName[$lNames.0]
   $lIsPositional(false)
-
   ^if(^lFirstName.left(1) ne "-"){
     $lIsPositional(true)
   }
 
   $lActionName[store]
-
   ^if(^lOptions.contains[action]){
     $lActionName[$lOptions.action]
   }
@@ -99,7 +97,6 @@ locals
 # dest: имя позиционного аргумента или первый длинный option-string (--x > -x)
   $lDest[$void]
   $lOptionStrings[^A[]]
-
   ^if($lIsPositional){
     $lDest[^if(^lOptions.contains[dest]){$lOptions.dest}{$lNames.0}]
   }{
@@ -140,7 +137,6 @@ locals
 
 # nargs нормализуем к строке: default, 0, число, ?, *, +, remainder
   $lNargs[default]
-
   ^if(^lOptions.contains[nargs]){
     $lRawNargs[$lOptions.nargs]
     ^if($lRawNargs is string){
@@ -250,7 +246,6 @@ locals
 # позиционные обязательны, кроме nargs ? и *; required из опций главнее
   ^if($lIsPositional){
     $lRequired(true)
-
     ^if($lNargs eq "*" || $lNargs eq "?"){
       $lRequired(false)
     }
@@ -431,7 +426,6 @@ locals
     ^if(!$v.isPositional){
       $lOption[$v.optionStrings.0]
       $lPart[$lOption]
-
       ^if($v.nargs ne "0"){
         $lPart[$lOption ^self._formatArgs[$v;^v.dest.upper[]]]
       }
@@ -459,7 +453,6 @@ locals
 @formatHelp[]
 ## Возвращает строку help в формате Python argparse.
   $result[^self.formatUsage[]]
-
   ^if(def $self.description){
     $lDescription[^self._fillText[^self._expandProgText[$self.description]]]
     $result[$result^#0A$lDescription^#0A]
@@ -532,13 +525,11 @@ locals
 @exit[aStatus;aMessage]
 ## Бросает apus.argparse.exit: source=статус (0 по умолчанию), comment=текст.
   $lStatus(0)
-
   ^if(def $aStatus){
     $lStatus($aStatus)
   }
 
   $lMessage[]
-
   ^if(def $aMessage){
     $lMessage[$aMessage]
   }
@@ -593,7 +584,6 @@ locals
 @_parseBoolOption[aValue;aDefault]
 ## Приводит значение опции к bool: bool, "true"/"false"/"0"/число, void -> aDefault.
   $result[^aValue.bool($aDefault)]
-
   ^if($aValue is string){
     $result(!($aValue eq "false" || $aValue eq "0" || $aValue eq ""))
   }
@@ -773,7 +763,6 @@ locals
   $result[^A[]]
   $lArgLeftTwo[^aArg.left(2)]
   $lTwoDashes(false)
-
   ^if($lArgLeftTwo eq "--"){
     $lTwoDashes(true)
   }
@@ -1089,7 +1078,6 @@ locals
   $result[^A[]]
   $lLength(^aPattern.length[])
   $lMax($lLength - $aPos)
-
   ^if($aAction.nargs ne "remainder"){
     $lNextO[^aPattern.pos[O]($aPos)]
     ^if($lNextO >= 0){
@@ -1258,7 +1246,6 @@ locals
     }
 
     $lAction[$self._actions.[$lActionIndex]]
-
     ^if(!($lExplicit is void)){
 
 #     --opt=val или -n5: проверяем, сколько аргументов ждёт действие
@@ -1273,7 +1260,6 @@ locals
       ^if($lArgCount == 0 && $lOptionSecondChar ne "-" && $lExplicit ne ""){
         $lExplicitFirst[^lExplicit.left(1)]
         $lBadSeparator(false)
-
         ^if(def $lSep){
           $lBadSeparator(true)
         }
@@ -1416,7 +1402,6 @@ locals
 
     $lLower[^lTrimmed.lower[]]
     $lUnsigned[$lLower]
-
     ^if(^lUnsigned.left(1) eq "+" || ^lUnsigned.left(1) eq "-"){
       $lUnsigned[^lUnsigned.mid(1)]
     }
@@ -1501,7 +1486,6 @@ locals
   $lNargs[$aAction.nargs]
   ^if(!$aArgStrings && $lNargs eq "?"){
     $lValue[$void]
-
     ^if($aAction.optionStrings){
       $lValue[$aAction.const]
     }{
@@ -1580,13 +1564,11 @@ locals
 
   ^if($lActionName eq "append" || $lActionName eq "appendConst"){
     $lCurrent[$void]
-
     ^if(^aNamespace.contains[$lDest]){
       $lCurrent[$aNamespace.[$lDest]]
     }
 
     $lItems[^A[]]
-
     ^if($lCurrent is array){
       $lItems[^array::copy[$lCurrent]]
     }
@@ -1603,7 +1585,6 @@ locals
 
   ^if($lActionName eq "count"){
     $lCurrent(0)
-
     ^if(^aNamespace.contains[$lDest]){
       $lCurrentValue[$aNamespace.[$lDest]]
       ^if(def $lCurrentValue){
@@ -1737,7 +1718,6 @@ locals
   }
 
   $lInvocation[^self._joinStrings[$aAction.optionStrings][, ]]
-
   ^if($aAction.nargs ne "0"){
     $lArgs[^self._formatArgs[$aAction;^aAction.dest.upper[]]]
     $lInvocation[$lInvocation $lArgs]
@@ -1763,7 +1743,6 @@ locals
   $lHelpText[^self._expandProgText[$lHelpText]]
   $lInvocationLength(^lInvocation.length[])
   $lFirstIndent(0)
-
   ^if($lInvocationLength <= $lActionWidth){
     $lPadding($lActionWidth - $lInvocationLength + 2)
     $lSpaces[^self._spaces($lPadding)]
