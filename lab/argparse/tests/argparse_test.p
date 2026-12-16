@@ -15,14 +15,7 @@ locals
 
 @joinArray[aArray;aSeparator]
 ## Склеивает элементы массива через разделитель (для проверки массивов в assertEq).
-  $lResult[]
-  ^aArray.foreach[;v]{
-    ^if($lResult ne ""){
-      $lResult[${lResult}${aSeparator}]
-    }
-    $lResult[${lResult}${v}]
-  }
-  $result[$lResult]
+  $result[^aArray.foreach[;v]{$v}[$aSeparator]]
 
 @parseExit[aArgs]
 ## Запускает parseArgs и ловит apus.argparse.exit: возвращает type/source/comment или parsed.

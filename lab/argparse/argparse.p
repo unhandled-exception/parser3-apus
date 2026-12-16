@@ -652,13 +652,7 @@ locals
 
 @_joinStrings[aItems;aSeparator]
 ## Склеивает элементы массива через aSeparator.
-  $result[]
-  ^aItems.foreach[;v]{
-    ^if($result ne ""){
-      $result[${result}${aSeparator}]
-    }
-    $result[${result}${v}]
-  }
+  $result[^aItems.foreach[;v]{$v}[$aSeparator]]
 
 
 @_spaces[aCount]
