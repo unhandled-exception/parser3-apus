@@ -451,6 +451,13 @@ static void test_parse_header() {
 	check(unknown_header.iv.size() == 2 && unknown_header.tag.size() == 2
 		&& unknown_header.body_len == 2, "header unknown lengths");
 
+	std::string unknown_bits = unknown;
+	unknown_bits[6] = 2;
+	unknown_bits[7] = 0; // 512 bits stays inspectable for an unknown algo
+	Header unknown_bits_header = parse_header(unknown_bits);
+	check(unknown_bits_header.bits == 512,
+		"header unknown algo keeps arbitrary bits");
+
 	bool threw = false;
 	try {
 		parse_header("P3C");

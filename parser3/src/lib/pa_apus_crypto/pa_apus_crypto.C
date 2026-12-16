@@ -402,12 +402,12 @@ Header parse_header(std::string_view envelope) {
 	parsed.kdf_id = prefix.kdf_id;
 	std::string keybits = take_bytes(envelope, pos, 2);
 	parsed.bits = static_cast<int>(read_be16(keybits, 0));
-	if(parsed.algo_id == AlgoId::KuznyechikMgm
-			&& parsed.bits != AES_BITS_256)
-		fail(Error::Code::BAD_KEYBITS,
-			"invalid P3C key size %d; expected 256 for KUZNYECHIK-MGM",
-			parsed.bits);
-	if(!is_aes_bits(parsed.bits))
+	if(parsed.algo_id == AlgoId::KuznyechikMgm) {
+		if(parsed.bits != AES_BITS_256)
+			fail(Error::Code::BAD_KEYBITS,
+				"invalid P3C key size %d; expected 256 for KUZNYECHIK-MGM",
+				parsed.bits);
+	} else if(is_aes_algo(parsed.algo_id) && !is_aes_bits(parsed.bits))
 		fail(Error::Code::BAD_KEYBITS,
 			"invalid P3C key size %d; expected 128, 192 or 256", parsed.bits);
 	unsigned char dtype_byte = take_byte(envelope, pos);
