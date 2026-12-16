@@ -246,7 +246,6 @@ locals
 
 # позиционные обязательны, кроме nargs ? и *; required из опций главнее
   $lRequired($lIsPositional && !($lNargs eq "*" || $lNargs eq "?"))
-
   ^if(^lOptions.contains[required]){
     $lRequired[^self._parseBoolOption[$lOptions.required](false)]
   }
@@ -1222,7 +1221,6 @@ locals
       ^if($lArgCount == 0 && $lOptionSecondChar ne "-" && $lExplicit ne ""){
         $lExplicitFirst[^lExplicit.left(1)]
         $lBadSeparator(def $lSep || $lExplicitFirst eq "-")
-
         ^if($lBadSeparator){
           ^self._ignoredExplicit[$lAction;$lExplicit]
         }
@@ -1334,7 +1332,6 @@ locals
 
   ^if($lType eq "int"){
     $lTrimmed[^aRaw.trim[both]]
-
     ^if(^lTrimmed.match[$self._intRegex] > 0){
       $lEmpty[]
       $lClean[^lTrimmed.replace[_;$lEmpty]]
@@ -1347,7 +1344,6 @@ locals
 
   ^if($lType eq "double"){
     $lTrimmed[^aRaw.trim[both]]
-
     ^if(^lTrimmed.match[$self._doubleRegex] > 0){
       $lEmpty[]
       $lClean[^lTrimmed.replace[_;$lEmpty]]
@@ -1374,15 +1370,16 @@ locals
 @_valueToString[aValue]
 ## Строковое представление значения для сообщений (None/True/False и скаляры).
   $result[]
-  ^if($aValue is void){
-    ^return[None]
-  }
-
-  ^if($aValue is bool){
-    ^if($aValue){
-      ^return[True]
+  ^switch(true){
+    ^case($aValue is void){
+      ^return[None]
     }
-    ^return[False]
+    ^case($aValue is bool){
+      ^if($aValue){
+        ^return[True]
+      }
+      ^return[False]
+    }
   }
 
   $result[$aValue]
@@ -1390,16 +1387,16 @@ locals
 @_valuesEqual[aFirst;aSecond]
 ## Сравнение значений с учётом типа (void/bool/string/числа) для choices.
   $result[]
-  ^if($aFirst is void || $aSecond is void){
-    ^return($aFirst is void && $aSecond is void)
-  }
-
-  ^if($aFirst is bool || $aSecond is bool){
-    ^return($aFirst is bool && $aSecond is bool && ($aFirst && $aSecond || !$aFirst && !$aSecond))
-  }
-
-  ^if($aFirst is string || $aSecond is string){
-    ^return($aFirst is string && $aSecond is string && $aFirst eq $aSecond)
+  ^switch(true){
+    ^case($aFirst is void || $aSecond is void){
+      ^return($aFirst is void && $aSecond is void)
+    }
+    ^case($aFirst is bool || $aSecond is bool){
+      ^return($aFirst is bool && $aSecond is bool && ($aFirst && $aSecond || !$aFirst && !$aSecond))
+    }
+    ^case($aFirst is string || $aSecond is string){
+      ^return($aFirst is string && $aSecond is string && $aFirst eq $aSecond)
+    }
   }
 
   $result($aFirst == $aSecond)
