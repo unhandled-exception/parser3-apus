@@ -622,7 +622,11 @@ locals
     $lExplicit[^aArg.mid($lEqPos + 1)]
   }
 
-  $result[$.prefix[$lPrefix] $.sep[$lSep] $.explicit[$lExplicit]]
+  $result[
+    $.prefix[$lPrefix]
+    $.sep[$lSep]
+    $.explicit[$lExplicit]
+  ]
 
 @_parseBoolOption[aValue;aDefault]
 ## Приводит значение опции к bool: bool, "true"/"false"/"0"/число, void -> aDefault.
@@ -790,7 +794,10 @@ locals
   $lTuples[^self._getOptionTuples[$aArg]]
 
   ^if($lTuples){
-    $result[$.isOption(true) $.tuples[$lTuples]]
+    $result[
+      $.isOption(true)
+      $.tuples[$lTuples]
+    ]
     ^return[]
   }
 
@@ -875,14 +882,20 @@ locals
 ## Возвращает $.ok и $.n; порядок символов соответствует regex-шаблонам CPython.
 ## Для опций допустимы только A/O, для позиционных — с учётом маркера "--" ("-").
   $lNargs[$aAction.nargs]
-  $lFail[$.ok(false) $.n(0)]
+  $lFail[
+    $.ok(false)
+    $.n(0)
+  ]
 
   ^if($lNargs eq "default"){
     $lChar[^self._charAt[$aPattern;$aPos]]
 
     ^if($aIsOption){
       ^if($lChar eq "A"){
-        $result[$.ok(true) $.n(1)]
+        $result[
+          $.ok(true)
+          $.n(1)
+        ]
       }{
         $result[$lFail]
       }
@@ -905,7 +918,10 @@ locals
         ^lPos.inc[]
       }
 
-      $result[$.ok(true) $.n($lPos - $aPos)]
+      $result[
+        $.ok(true)
+        $.n($lPos - $aPos)
+      ]
     }{
       $result[$lFail]
     }
@@ -916,9 +932,15 @@ locals
   ^if($lNargs eq "?"){
     ^if($aIsOption){
       ^if(^self._charAt[$aPattern;$aPos] eq "A"){
-        $result[$.ok(true) $.n(1)]
+        $result[
+          $.ok(true)
+          $.n(1)
+        ]
       }{
-        $result[$.ok(true) $.n(0)]
+        $result[
+          $.ok(true)
+          $.n(0)
+        ]
       }
 
       ^return[]
@@ -938,7 +960,10 @@ locals
       ^lPos.inc[]
     }
 
-    $result[$.ok(true) $.n($lPos - $aPos)]
+    $result[
+      $.ok(true)
+      $.n($lPos - $aPos)
+    ]
     ^return[]
   }
 
@@ -955,7 +980,10 @@ locals
       }
     }
 
-    $result[$.ok(true) $.n($lPos - $aPos)]
+    $result[
+      $.ok(true)
+      $.n($lPos - $aPos)
+    ]
     ^return[]
   }
 
@@ -979,7 +1007,10 @@ locals
     }
 
     ^if($lMatched > 0){
-      $result[$.ok(true) $.n($lPos - $aPos)]
+      $result[
+        $.ok(true)
+        $.n($lPos - $aPos)
+      ]
     }{
       $result[$lFail]
     }
@@ -989,7 +1020,10 @@ locals
 
   ^if($lNargs eq "remainder"){
     $lLength(^aPattern.length[])
-    $result[$.ok(true) $.n($lLength - $aPos)]
+    $result[
+      $.ok(true)
+      $.n($lLength - $aPos)
+    ]
     ^return[]
   }
 
@@ -1006,7 +1040,10 @@ locals
       }
     }
 
-    $result[$.ok(true) $.n($lN)]
+    $result[
+      $.ok(true)
+      $.n($lN)
+    ]
     ^return[]
   }
 
@@ -1029,7 +1066,10 @@ locals
     ^lPos.inc[]
   }
 
-  $result[$.ok(true) $.n($lPos - $aPos)]
+  $result[
+    $.ok(true)
+    $.n($lPos - $aPos)
+  ]
 
 @_nargsErrorMessage[aAction]
 ## Текст ошибки Python для неподходящего числа аргументов действия.
@@ -1164,7 +1204,11 @@ locals
 ## Backtracking-матчинг последовательности позиционных действий.
 ## Перебирает возможные длины срезов жадно (как regex CPython), откатываясь при неудаче.
   ^if($aIndex >= $aCount){
-    $result[$.ok(true) $.counts[$aCounts] $.end($aPos)]
+    $result[
+      $.ok(true)
+      $.counts[$aCounts]
+      $.end($aPos)
+    ]
     ^return[]
   }
 
@@ -1207,7 +1251,11 @@ locals
         }
       }
 
-      $result[$.ok(true) $.counts[$lMatchCounts] $.end($lEnd)]
+      $result[
+        $.ok(true)
+        $.counts[$lMatchCounts]
+        $.end($lEnd)
+      ]
       ^return[]
     }
 
@@ -1346,7 +1394,11 @@ locals
         }
 
 #       короткий кластер -abc: символы без аргументов режем по одной опции
-        ^lActionTuples.append[$.actionIndex[$lActionIndex] $.args[^A[]] $.optionString[$lOptionString]]
+        ^lActionTuples.append[
+          $.actionIndex[$lActionIndex]
+          $.args[^A[]]
+          $.optionString[$lOptionString]
+        ]
         $lChar[^lOptionString.left(1)]
         $lNewOptionString[${lChar}${lExplicitFirst}]
 
@@ -1376,7 +1428,11 @@ locals
         ^if($lArgCount == 1){
           $lStop($aStartIndex + 1)
           $lActionArgs[^A[$lExplicit]]
-          ^lActionTuples.append[$.actionIndex[$lActionIndex] $.args[$lActionArgs] $.optionString[$lOptionString]]
+          ^lActionTuples.append[
+            $.actionIndex[$lActionIndex]
+            $.args[$lActionArgs]
+            $.optionString[$lOptionString]
+          ]
           $lLoop(false)
         }{
           ^self._ignoredExplicit[$lAction;$lExplicit]
@@ -1393,7 +1449,11 @@ locals
         $lArgCount($lRes.n)
         $lActionArgs[^aArgs.mid($lArgsStart;$lArgCount)]
         $lStop($lArgsStart + $lArgCount)
-        ^lActionTuples.append[$.actionIndex[$lActionIndex] $.args[$lActionArgs] $.optionString[$lOptionString]]
+        ^lActionTuples.append[
+          $.actionIndex[$lActionIndex]
+          $.args[$lActionArgs]
+          $.optionString[$lOptionString]
+        ]
         $lLoop(false)
       }{
         $lErrMessage[^self._nargsErrorMessage[$lAction]]
