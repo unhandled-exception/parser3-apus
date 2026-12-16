@@ -68,7 +68,7 @@ locals
 
 # все завершающие хеши-аргументы считаются опциями (их поля объединяются)
   $lOptions[^hash::create[]]
-  $lNameEnd(^aArgs.count[] - 1)
+  $lNameEnd($aArgs - 1)
 
   ^while($lNameEnd >= 0){
     $lTrailingArg[$aArgs.[$lNameEnd]]
@@ -320,8 +320,6 @@ locals
   ^self._setDefaults[$lNamespace]
 
   $lArgs[^self._normalizeArgs[$aArgs]]
-  $lArgCount(^lArgs.count[])
-
 # шаг 1: классифицируем аргументы и строим шаблон A/O/-
   $lOptionTuples[^hash::create[]]
   $lPattern[]
@@ -329,7 +327,7 @@ locals
   $lAfterDashes(false)
   $lIndex(0)
 
-  ^while($lIndex < $lArgCount){
+  ^while($lIndex < $lArgs){
     $lArg[$lArgs.[$lIndex]]
 
     ^if($lAfterDashes){
@@ -389,7 +387,7 @@ locals
     }
 
     ^if(!^lOptionTuples.contains[$lStart]){
-      ^while($lStart < $lNext && $lStart < $lArgCount){
+      ^while($lStart < $lNext && $lStart < $lArgs){
         ^lExtras.append[$lArgs.[$lStart]]
         ^lStart.inc[]
       }
@@ -400,7 +398,7 @@ locals
 
   $lStop(^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$lNamespace;$lSeen])
 
-  ^while($lStop < $lArgCount){
+  ^while($lStop < $lArgs){
     ^lExtras.append[$lArgs.[$lStop]]
     ^lStop.inc[]
   }
@@ -1308,7 +1306,7 @@ ${lEpilog}^#0A]
       $lEnd($lMatch.end)
 
       ^if($lEnd < ^aPattern.length[] && ^self._charAt[$aPattern;$lEnd] eq "O"){
-        $lLastIndex(^lMatchCounts.count[] - 1)
+        $lLastIndex($lMatchCounts - 1)
 
         ^while($lMatchCounts && $lMatchCounts.[$lLastIndex] == 0){
           ^self._removeAt[$lMatchCounts;$lLastIndex]
@@ -1329,9 +1327,7 @@ ${lEpilog}^#0A]
 ## Съедает столько позиционных аргументов, сколько матчится с начала aStart.
 ## Снимает "--" из значений, применяет действия и удаляет разобранные позиционные из aPositionals.
 ## Возвращает новую позицию в aArgs.
-  $lPositionalsCount(^aPositionals.count[])
-
-  ^if($lPositionalsCount == 0){
+  ^if(!$aPositionals){
     $result($aStart)
     ^return[]
   }
@@ -1339,7 +1335,7 @@ ${lEpilog}^#0A]
   $lSelectedPattern[^aPattern.mid($aStart)]
   $lCounts[^array::create[]]
   $lFound(false)
-  $lTryCount($lPositionalsCount)
+  $lTryCount($aPositionals)
 
   ^while($lTryCount > 0){
     $lMatch[^self._matchActionsPartial[$aPositionals;$lSelectedPattern]($lTryCount)]
@@ -1357,10 +1353,9 @@ ${lEpilog}^#0A]
 
   ^if($lFound){
     $lPos($aStart)
-    $lMatchedCount(^lCounts.count[])
     $lIndex(0)
 
-    ^while($lIndex < $lMatchedCount){
+    ^while($lIndex < $lCounts){
       $lActionIndex[$aPositionals.0]
       $lAction[$self._actions.[$lActionIndex]]
       $lArgCount($lCounts.[$lIndex])
@@ -1370,7 +1365,7 @@ ${lEpilog}^#0A]
         $lDashSearch(0)
         $lDashFound(false)
 
-        ^while($lDashSearch < ^lActionArgs.count[]){
+        ^while($lDashSearch < $lActionArgs){
           $lPossibleDash[$lActionArgs.[$lDashSearch]]
 
           ^if($lPossibleDash eq "--"){
@@ -1399,9 +1394,8 @@ ${lEpilog}^#0A]
 ## Разбирает одну опцию на позиции aStartIndex: --opt=value, -n5, короткие кластеры,
 ## неизвестные опции (в aExtras) и аргументы действия. Возвращает новую позицию.
   $lTuples[$aOptionTuples.[$aStartIndex]]
-  $lTupleCount(^lTuples.count[])
 
-  ^if($lTupleCount > 1){
+  ^if($lTuples > 1){
     $lMatchItems[^array::create[]]
     ^lTuples.foreach[;lTuple]{
       ^lMatchItems.append[$lTuple.optionString]
@@ -1697,13 +1691,11 @@ ${lEpilog}^#0A]
 @_getValues[aAction;aArgStrings]
 ## Преобразует сырые строки действия в значение(я) с учётом nargs, const, default и choices.
   $lNargs[$aAction.nargs]
-  $lCount(^aArgStrings.count[])
-  $lIsOptional(^aAction.optionStrings.count[] > 0)
 
-  ^if($lCount == 0 && $lNargs eq "?"){
+  ^if(!$aArgStrings && $lNargs eq "?"){
     $lValue[$void]
 
-    ^if($lIsOptional){
+    ^if($aAction.optionStrings){
       $lValue[$aAction.const]
     }{
       $lValue[$aAction.default]
@@ -1717,7 +1709,7 @@ ${lEpilog}^#0A]
     ^return[]
   }
 
-  ^if($lCount == 0 && $lNargs eq "*" && !$lIsOptional){
+  ^if(!$aArgStrings && $lNargs eq "*" && !$aAction.optionStrings){
     $lValue[$aAction.default]
 
     ^if($lValue is void){
@@ -1728,7 +1720,7 @@ ${lEpilog}^#0A]
     ^return[]
   }
 
-  ^if($lCount == 1 && ($lNargs eq "default" || $lNargs eq "?")){
+  ^if($aArgStrings == 1 && ($lNargs eq "default" || $lNargs eq "?")){
     $lValue[^self._getValue[$aAction;$aArgStrings.0]]
     ^self._checkValue[$aAction;$lValue]
     $result[$lValue]
