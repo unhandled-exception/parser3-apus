@@ -578,7 +578,7 @@ ${lDescription}^#0A]
     }
   }
 
-  $lHelpPosition(^eval($lMaxLength + 2))
+  $lHelpPosition($lMaxLength + 2)
 
   ^if($lHelpPosition > 24){
     $lHelpPosition(24)
