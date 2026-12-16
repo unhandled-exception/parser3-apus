@@ -673,20 +673,10 @@ locals
 
 @_parseBoolOption[aValue;aDefault]
 ## Приводит значение опции к bool: bool, "true"/"false"/"0"/число, void -> aDefault.
-  $result($aDefault)
-
-  ^if($aValue is bool){
-    $result($aValue)
-    ^return[]
-  }
+  $result[^aValue.bool($aDefault)]
 
   ^if($aValue is string){
     $result(!($aValue eq "false" || $aValue eq "0" || $aValue eq ""))
-    ^return[]
-  }
-
-  ^if($aValue is int || $aValue is double){
-    $result($aValue)
   }
 
 @_normalizeCollection[aValue]
