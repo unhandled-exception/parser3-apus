@@ -47,8 +47,8 @@ ARGON2_OBJ := $(patsubst $(ARGON2_DIR)/%.c,$(BUILD)/argon2_%.o,$(ARGON2_SRC))
 
 # Add new binaries here. CORE_TESTS link pa_apus_crypto with OpenSSL;
 # simple C++ tests link only their own object; C tests (T39) go to C_TESTS.
-CORE_TESTS := test_apus_crypto test_vectors test_legacy
-SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_wipe test_version
+CORE_TESTS := test_apus_crypto test_vectors test_legacy test_wipe
+SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_version
 ARGON2_TESTS := test_argon2
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.

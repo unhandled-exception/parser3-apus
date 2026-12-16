@@ -38,6 +38,12 @@
   нет.
 - Ошибка OpenSSL/fetch — ошибка `apus/crypto` со статическим текстом
   (ADR 0008), без OpenSSL error stack.
+- Случайность идёт только через OpenSSL RAND: `RAND_priv_bytes` для ключей
+  `aes-genkey`, паролей `genpassword` и солей `argon2id-crypt`, `RAND_bytes`
+  для IV/nonce `aes-encrypt`. Ошибка RAND —
+  `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
+- CBC HMAC-тег сравнивается через `CRYPTO_memcmp`; `wipe`/`wipe_bytes`
+  зачищают память через `OPENSSL_cleanse` (ADR 0013).
 - Wire-формат P3C и legacy `cbc-no-iv`, KAT/golden, тексты ошибок, taint и
   контракт затирания секретов (ADR 0013) не изменились.
 - В строке версии всегда есть токен `openssl` (`bin/parser3 -h`,
@@ -134,7 +140,7 @@ AES — симметричный блочный шифр: он шифрует д
 
 В обоих режимах:
 
-- IV/nonce генерируется `random_secure()` и хранится в P3C-конверте;
+- IV/nonce генерируется OpenSSL `RAND_bytes()` и хранится в P3C-конверте;
   параметра `$.iv` нет.
 - Из текстового `secret` ключи выводятся HKDF-SHA256; сам `secret`
   не является AES-ключом.
@@ -179,7 +185,7 @@ AES — симметричный блочный шифр: он шифрует д
   кодируются нативно, как в `Charset::transcode`: `&#N;` для BMP и `%XX`
   на каждый байт UTF-8 вне BMP. Строка с `\x00` не шифруется как String:
   сохраните такие данные в бинарный файл.
-- IV/nonce генерируется `random_secure()` и хранится в конверте: 12 байт для
+- IV/nonce генерируется OpenSSL `RAND_bytes()` и хранится в конверте: 12 байт для
   GCM, 16 для CBC. Параметра `$.iv` нет. Пользовательского `$.aad` тоже нет:
   AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
 - CBC: PKCS#7 padding; HMAC-SHA256 (tag 32) по `header | ciphertext`,
@@ -198,7 +204,8 @@ AES — симметричный блочный шифр: он шифрует д
 - пустой `secret` — `apus/crypto: secret must not be empty`;
 - неизвестный `$.charset` — `unknown charset` без имени charset в `Source`;
 - неизвестная опция — `apus/crypto: called with invalid option`;
-- `$.charset` вместе с binary — `apus/crypto: charset is not applicable to binary data`.
+- `$.charset` вместе с binary — `apus/crypto: charset is not applicable to binary data`;
+- ошибка OpenSSL RAND — `apus/crypto: OpenSSL random generation failed`.
 
 ### `aes-decrypt`
 
@@ -245,7 +252,8 @@ AES — симметричный блочный шифр: он шифрует д
 Ошибки:
 
 - `bits` не `128`/`192`/`256`, нечисловой или вне диапазона `int` —
-  `apus/crypto: bits must be 128, 192 or 256`.
+  `apus/crypto: bits must be 128, 192 or 256`;
+- ошибка OpenSSL RAND — `apus/crypto: OpenSSL random generation failed`.
 
 ### `genpassword`
 
@@ -261,7 +269,8 @@ AES — симметричный блочный шифр: он шифрует д
   цифра, спецсимвол; первый символ — всегда буква, чтобы пароль не выглядел
   как опция командной строки. Остальные позиции выбираются равномерно по
   всему алфавиту, затем хвост перемешивается, а первый символ остаётся
-  буквой; выбор — с отбраковкой, без modulo bias, источник — `random_secure()`.
+  буквой; выбор — с отбраковкой, без modulo bias, источник — OpenSSL
+  `RAND_priv_bytes()`.
 - `genpassword` не заменяет `aes-genkey`: там base64url-секрет для AES, здесь
   человекочитаемый пароль.
 - Возвращает clean-строку.
@@ -269,7 +278,8 @@ AES — симметричный блочный шифр: он шифрует д
 Ошибки:
 
 - `length` вне 8..256, нечисловая или вне диапазона `int` —
-  `apus/crypto: length must be 8..256`.
+  `apus/crypto: length must be 8..256`;
+- ошибка OpenSSL RAND — `apus/crypto: OpenSSL random generation failed`.
 
 ### `openssl-version`
 
@@ -354,7 +364,8 @@ OWASP-конфигурации 12/9/7 МиБ ниже своего же мини
 - параметры вне лимитов — `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64`;
 - пустой пароль — `apus/crypto: password must not be empty`;
 - пароль не UTF-8 при UTF-8 `source` — `apus/crypto: password is not valid UTF-8`;
-- символ пароля не переводится в UTF-8 — `apus/crypto: password cannot be converted from the source charset to UTF-8`.
+- символ пароля не переводится в UTF-8 — `apus/crypto: password cannot be converted from the source charset to UTF-8`;
+- ошибка OpenSSL RAND при генерации соли — `apus/crypto: OpenSSL random generation failed`.
 
 ## Общие правила ошибок
 
@@ -477,7 +488,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 | `charsetlen` | 1 | `0..63` | Длина имени charset. `0` означает UTF-8/default и обязателен для binary. |
 | `charset` | `charsetlen` | `[A-Z0-9-]`, canonical | Кодировка открытого текста внутри конверта. Явный `UTF-8` канонизируется в `charsetlen=0`; для binary непустой charset запрещён. |
 | `ivlen` | 1 | `12` GCM, `16` CBC | Длина IV/nonce. Должна соответствовать `algo`. |
-| `iv` | `ivlen` | случайные байты | Генерируется `random_secure()`; используется как nonce GCM или IV CBC и как salt для HKDF. |
+| `iv` | `ivlen` | случайные байты | Генерируется OpenSSL `RAND_bytes()`; используется как nonce GCM или IV CBC и как salt для HKDF. |
 | `taglen` | 1 | `16` GCM, `32` CBC | Длина тега аутентификации; должна соответствовать `algo` (`16` для GCM, `32` для CBC), иначе `invalid P3C tag length N; expected 16 for GCM or 32 for CBC`. |
 | `tag` | `taglen` | байты | GCM: AES-GCM tag. CBC: HMAC-SHA256 по `header \| ciphertext`. |
 | `body` | остаток | байты | Шифртекст. GCM: произвольная длина, включая 0. CBC: PKCS#7-padded ciphertext, длина кратна 16 и не равна 0. |

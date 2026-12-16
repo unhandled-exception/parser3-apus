@@ -11,6 +11,8 @@
 #include <stddef.h>
 #include <string>
 
+#include <openssl/crypto.h>
+
 namespace pa_apus_crypto {
 
 /** Wire-format sizes and shared limits for the core and the Parser class. */
@@ -42,19 +44,15 @@ inline bool is_password_length(int length) {
 	std::string reallocations, SSO storage of other objects, framework/GC
 	copies are out of reach; see ADR 0013. */
 inline void wipe(std::string &value) {
-	if(!value.empty()) {
-		volatile char *data = &value[0];
-		for(size_t i = 0; i < value.size(); i++)
-			data[i] = 0;
-	}
+	if(!value.empty())
+		OPENSSL_cleanse(&value[0], value.size());
 	value.clear();
 }
 
 /** Best-effort zeroing of a fixed-size byte buffer. */
 inline void wipe_bytes(unsigned char *data, size_t size) {
-	volatile unsigned char *p = data;
-	for(size_t i = 0; i < size; i++)
-		p[i] = 0;
+	if(size)
+		OPENSSL_cleanse(data, size);
 }
 
 /** Wipe a string buffer when the guard leaves scope. */

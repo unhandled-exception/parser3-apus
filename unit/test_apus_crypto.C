@@ -593,6 +593,10 @@ static bool is_password_char(char c) {
 	return c != 0 && strchr(allowed, c) != 0;
 }
 
+static void genpassword_failing_fill(unsigned char *, size_t, void *) {
+	throw 42;
+}
+
 // deterministic LCG state for the genpassword tests
 static void genpassword_random_fill(unsigned char *buffer, size_t size,
 		void *context) {
@@ -661,6 +665,14 @@ static void test_genpassword() {
 		threw = error.code == Error::BAD_INPUT;
 	}
 	check(threw, "genpassword rejects null random source");
+
+	threw = false;
+	try {
+		genpassword(20, genpassword_failing_fill, 0);
+	} catch(int value) {
+		threw = value == 42;
+	}
+	check(threw, "genpassword propagates random source failure");
 }
 
 static std::string open_error_text(const std::string &token,

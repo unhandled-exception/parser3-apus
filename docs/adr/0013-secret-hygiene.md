@@ -43,8 +43,9 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 - Best-effort: временные буферы, которыми владеет код Apus, затираются на
   **любом** выходе (`return`, `throw`, `fail()`) через `ScopedWipe`/
   `ScopedWipeBytes` из `pa_apus_crypto.h`.
-- `wipe()`/`wipe_bytes()` пишут через `volatile`, чтобы компилятор не выбросил
-  зануление; `wipe()` дополнительно очищает `std::string`.
+- `wipe()`/`wipe_bytes()` зачищают буфер через `OPENSSL_cleanse()`, чтобы
+  компилятор не выбросил зануление; `wipe()` дополнительно очищает
+  `std::string`.
 - Классификация буферов:
   - **secret**: входной secret/raw key, производные ключи (PRK, `enc_key`,
     `mac_key`), открытый текст и padded plaintext, пароли, base64
