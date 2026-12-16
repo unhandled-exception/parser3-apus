@@ -96,7 +96,7 @@ locals
   }
 
 # dest: имя позиционного аргумента или первый длинный option-string (--x > -x)
-  $lDest[$void]
+  $lDest[]
   $lOptionStrings[^A[]]
   ^if($lIsPositional){
     $lDest[^if(^lOptions.contains[dest]){$lOptions.dest}{$lNames.0}]
@@ -150,15 +150,15 @@ locals
     }
   }
 
-  $lConst[$void]
-  $lDefault[$void]
+  $lConst[]
+  $lDefault[]
   $lDefaultSuppress(false)
   $lRequired(false)
-  $lHelp[$void]
-  $lMetavar[$void]
-  $lChoices[$void]
+  $lHelp[]
+  $lMetavar[]
+  $lChoices[]
   $lType[str]
-  $lVersion[$void]
+  $lVersion[]
 
   ^if(^lOptions.contains[type]){
     $lType[$lOptions.type]
@@ -538,10 +538,10 @@ locals
   $result[^for[i](0;$aCount - 1){ }]
 
 @_splitEquals[aArg]
-## Делит строку опции по первому '=' на prefix, sep ('=' или void) и explicit.
+## Делит строку опции по первому '=' на prefix, sep ('none', '=' или '') и explicit.
   $lPrefix[$aArg]
-  $lSep[$void]
-  $lExplicit[$void]
+  $lSep[none]
+  $lExplicit[]
   $lEqPos[^aArg.pos[=]]
   ^if($lEqPos >= 0){
     $lPrefix[^aArg.left($lEqPos)]
@@ -556,7 +556,7 @@ locals
   ]
 
 @_parseBoolOption[aValue;aDefault]
-## Приводит значение опции к bool: bool, "true"/"false"/"0"/число, void -> aDefault.
+## Приводит значение опции к bool: bool, "true"/"false"/"0"/число; отсутствующее -> aDefault.
   $result[^aValue.bool($aDefault)]
   ^if($aValue is string){
     $result(!($aValue eq "false" || $aValue eq "0" || $aValue eq ""))
@@ -672,8 +672,8 @@ locals
       $.tuples[
         $.action[$self._optionActions.[$aArg]]
         $.optionString[$aArg]
-        $.sep[$void]
-        $.explicit[$void]
+        $.sep[none]
+        $.explicit[]
       ]
     ]
   }
@@ -723,8 +723,8 @@ locals
     $.tuples[
       $.action(-1)
       $.optionString[$aArg]
-      $.sep[$void]
-      $.explicit[$void]
+      $.sep[none]
+      $.explicit[]
     ]
   ]
 
@@ -1165,7 +1165,7 @@ locals
         }
       }
 
-      ^self._takeAction[$lActionIndex;$lAction;$lActionArgs;$void;$aNamespace;$aSeen]
+      ^self._takeAction[$lActionIndex;$lAction;$lActionArgs;[];$aNamespace;$aSeen]
       ^lPos.inc($lArgCount)
       ^self._removeAt[$aPositionals](0)
     }
@@ -1207,7 +1207,7 @@ locals
     }
 
     $lAction[$self._actions.[$lActionIndex]]
-    ^if(!($lExplicit is void)){
+    ^if($lSep ne "none"){
 
 #     --opt=val или -n5: проверяем, сколько аргументов ждёт действие
       $lRes[^self._consumeNargs[$lAction;$lSinglePattern](0)(true)]
@@ -1220,7 +1220,7 @@ locals
       $lOptionSecondChar[^lOptionString.mid(1;1)]
       ^if($lArgCount == 0 && $lOptionSecondChar ne "-" && $lExplicit ne ""){
         $lExplicitFirst[^lExplicit.left(1)]
-        $lBadSeparator(def $lSep || $lExplicitFirst eq "-")
+        $lBadSeparator($lSep eq "=" || $lExplicitFirst eq "-")
         ^if($lBadSeparator){
           ^self._ignoredExplicit[$lAction;$lExplicit]
         }
@@ -1238,8 +1238,8 @@ locals
           $lAction[$self._actions.[$lActionIndex]]
           $lExplicit[^lExplicit.mid(1)]
           ^if($lExplicit eq ""){
-            $lSep[$void]
-            $lExplicit[$void]
+            $lSep[none]
+            $lExplicit[]
           }{
             ^if(^lExplicit.left(1) eq "="){
               $lSep[=]
@@ -1304,7 +1304,7 @@ locals
   $result[]
   $lType[$aAction.type]
   ^if($lType is junction){
-    $lValue[$void]
+    $lValue[]
 
     ^try{
       $lValue[^lType[$aRaw]]
@@ -1368,12 +1368,9 @@ locals
   ^self._failAction[$aAction;unknown type: $lType]
 
 @_valueToString[aValue]
-## Строковое представление значения для сообщений (None/True/False и скаляры).
+## Строковое представление значения для сообщений (True/False и скаляры).
   $result[]
   ^switch(true){
-    ^case($aValue is void){
-      ^return[None]
-    }
     ^case($aValue is bool){
       ^if($aValue){
         ^return[True]
@@ -1385,12 +1382,9 @@ locals
   $result[$aValue]
 
 @_valuesEqual[aFirst;aSecond]
-## Сравнение значений с учётом типа (void/bool/string/числа) для choices.
+## Сравнение значений с учётом типа (bool/string/числа) для choices.
   $result[]
   ^switch(true){
-    ^case($aFirst is void || $aSecond is void){
-      ^return($aFirst is void && $aSecond is void)
-    }
     ^case($aFirst is bool || $aSecond is bool){
       ^return($aFirst is bool && $aSecond is bool && ($aFirst && $aSecond || !$aFirst && !$aSecond))
     }
@@ -1405,7 +1399,7 @@ locals
 ## Проверяет значение по choices и бросает Python-совместимую ошибку invalid choice.
   $result[]
   $lChoices[$aAction.choices]
-  ^if($lChoices is void){
+  ^if(!($lChoices is array)){
     ^return[]
   }
 
@@ -1437,14 +1431,14 @@ locals
   $result[]
   $lNargs[$aAction.nargs]
   ^if(!$aArgStrings && $lNargs eq "?"){
-    $lValue[$void]
+    $lValue[]
     ^if($aAction.optionStrings){
       $lValue[$aAction.const]
     }{
       $lValue[$aAction.default]
     }
 
-    ^if($lValue is string){
+    ^if(def $lValue && $lValue is string){
       $lValue[^self._getValue[$aAction;$lValue]]
     }
 
@@ -1453,7 +1447,7 @@ locals
 
   ^if(!$aArgStrings && $lNargs eq "*" && !$aAction.optionStrings){
     $lValue[$aAction.default]
-    ^if($lValue is void){
+    ^if(!def $lValue){
       $lValue[^A[]]
     }
 
@@ -1492,10 +1486,6 @@ locals
 
   ^if($lActionName eq "version"){
     $lVersionText[$aAction.version]
-    ^if(!def $lVersionText){
-      $lVersionText[]
-    }
-
     $lVersionText[^lVersionText.replace[%(prog)s;$self.prog]]
     $lMessage[$lVersionText^#0A]
     ^self.exit[0;$lMessage]
@@ -1515,7 +1505,7 @@ locals
   }
 
   ^if($lActionName eq "append" || $lActionName eq "appendConst"){
-    $lCurrent[$void]
+    $lCurrent[]
     ^if(^aNamespace.contains[$lDest]){
       $lCurrent[$aNamespace.[$lDest]]
     }
@@ -1622,7 +1612,7 @@ locals
     ^return[$aAction.metavar]
   }
 
-  ^if($aAction.choices){
+  ^if($aAction.choices is array){
     $lNames[^aAction.choices.foreach[;v]{^self._valueToString[$v]}[,]]
     ^return[{$lNames}]
   }

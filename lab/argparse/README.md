@@ -45,9 +45,9 @@ $parser[^apusArgparse::create[$.prog[tool] $.description[My tool] $.epilog[See d
 | Опция | Тип | По умолчанию | Смысл |
 |---|---|---|---|
 | `prog` | string | `^file:basename[$request:argv.0]`, иначе пусто | имя программы в usage/help/error |
-| `usage` | string | void (строится по действиям) | явная строка usage; `%(prog)s` подставляется |
-| `description` | string | void | текст после usage в help |
-| `epilog` | string | void | текст в конце help |
+| `usage` | string | `""` (строится по действиям) | явная строка usage; `%(prog)s` подставляется |
+| `description` | string | `""` | текст после usage в help |
+| `epilog` | string | `""` | текст в конце help |
 | `addHelp` | bool | `true` | автоматически добавить `-h`/`--help` |
 | `allowAbbrev` | bool | `true` | разрешать однозначные сокращения длинных опций |
 
@@ -101,7 +101,7 @@ $parser[^apusArgparse::create[$.prog[tool] $.description[My tool] $.epilog[See d
 | `const` | любое значение | константа для `storeConst`, `appendConst`, `?`, `storeTrue`/`storeFalse` |
 | `default` | любое значение | значение в Namespace, если аргумент не задан; строка приводится к `type` |
 | `type` | `str` (по умолчанию), `int`, `double` или method-junction | преобразование сырой строки |
-| `choices` | массив значений (`^A[a;b]`) | допустимые значения после `type` |
+| `choices` | массив значений (`^A[a;b]`) | допустимые значения после `type`; отсутствие опции = пустая строка, явный `^A[]` запрещает все значения |
 | `required` | bool | обязательность опции (позиционные обязательны, кроме `?`/`*`) |
 | `help` | string | описание в секции help; поддерживается `%(prog)s` |
 | `metavar` | string | подпись значения в usage/help (по умолчанию `DEST` у опций, `dest` у позиционных и `{a,b}` при `choices`) |
@@ -112,13 +112,13 @@ $parser[^apusArgparse::create[$.prog[tool] $.description[My tool] $.epilog[See d
 
 | Действие | Значение в Namespace | default без явного `default` |
 |---|---|---|
-| `store` | переданное значение (или массив при `nargs`) | void |
-| `storeConst` | `const` | void |
+| `store` | переданное значение (или массив при `nargs`) | `""` |
+| `storeConst` | `const` | `""` |
 | `storeTrue` | `true` | `false` |
 | `storeFalse` | `false` | `true` |
-| `append` | массив: каждое использование добавляет значение | void |
-| `appendConst` | массив: добавляет `const` | void |
-| `count` | число использований опции (`-vvv` → `3`) | void |
+| `append` | массив: каждое использование добавляет значение | `""` |
+| `appendConst` | массив: добавляет `const` | `""` |
+| `count` | число использований опции (`-vvv` → `3`) | `""` |
 | `help` | не попадает в Namespace; бросает `apus.argparse.exit` (статус 0) с help | — |
 | `version` | не попадает в Namespace; бросает `apus.argparse.exit` (статус 0) с версией | — |
 
@@ -186,8 +186,8 @@ $lExtras[$lKnown.1]                            # массив лишних ар�
 - Второй необязательный параметр `aNamespace` — существующий хеш; он
   заполняется и возвращается.
 - `Namespace` — обычный Parser3-хеш:
-  - Python `None` → `$void`, `True`/`False` → `bool`, `float` → `double`,
-    списки → `array`;
+  - Python `None` → пустая строка `""`, `True`/`False` → `bool`, `float` → `double`,
+    списки → `array`; `$void` в `argparse.p` не используется;
   - поле с именем родного метода хеша (`count`, `keys`, `foreach`, ...)
     читается динамически: `$ns.[count]` (или задайте `$.dest`);
   - `parseKnownArgs` возвращает `[namespace; extras]`.

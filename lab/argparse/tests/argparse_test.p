@@ -20,9 +20,9 @@ locals
 @parseExit[aArgs]
 ## Запускает parseArgs и ловит apus.argparse.exit: возвращает type/source/comment или parsed.
   $result[^hash::create[]]
-  $result.type[$void]
-  $result.source[$void]
-  $result.comment[$void]
+  $result.type[]
+  $result.source[]
+  $result.comment[]
 
   ^try{
     $lParsed[^self.parser.parseArgs[$aArgs]]
@@ -42,14 +42,14 @@ locals
 
   ^self.assertTrue($lNamespace.verbose)
 
-@testStorePositionalAndVoidDefault[]
-## store-опция без значения даёт void; позиционный аргумент получает своё значение.
+@testStorePositionalAndEmptyDefault[]
+## store-опция без значения даёт пустую строку; позиционный аргумент получает своё значение.
   ^self.parser.addArgument[--foo]
   ^self.parser.addArgument[file]
 
   $lNamespace[^self.parser.parseArgs[^A[bar]]]
 
-  ^self.assertTrue($lNamespace.foo is void)
+  ^self.assertNotDef[$lNamespace.foo]
   ^self.assertEq[$lNamespace.file;bar]
 
   $lNamespace2[^self.parser.parseArgs[^A[--foo;x;bar]]]
@@ -114,10 +114,10 @@ locals
 
   $lNamespace[^self.parser.parseArgs[^A[]]]
 
-  ^self.assertTrue($lNamespace.v is void)
-  ^self.assertTrue($lNamespace.tag is void)
-  ^self.assertTrue($lNamespace.const is void)
-  ^self.assertTrue($lNamespace.mode is void)
+  ^self.assertNotDef[$lNamespace.v]
+  ^self.assertNotDef[$lNamespace.tag]
+  ^self.assertNotDef[$lNamespace.const]
+  ^self.assertNotDef[$lNamespace.mode]
   ^self.assertTrue($lNamespace.no)
 
   $lNamespace2[^self.parser.parseArgs[^A[-vvv;--tag;a;--tag;b;--const;--const;--mode;--no]]]
@@ -691,7 +691,7 @@ prog: error: argument --num: invalid int value: '1__0'
 
   $lNamespace[^lParser.parseArgs[^A[x]]]
 
-  ^self.assertTrue($lNamespace.a is void)
+  ^self.assertNotDef[$lNamespace.a]
   ^self.assertEq[$lNamespace.b;x]
 
   $lParser2[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
@@ -736,6 +736,18 @@ options:
   ^self.assertEq[$lResult.type;apus.argparse.exit]
   ^self.assertEq[$lResult.comment;usage: prog [--ratio RATIO]
 prog: error: argument --ratio: invalid float value: 'x'
+]
+
+
+@testEmptyChoicesAndExplicitEmptyValue[]
+  ^self.parser.addArgument[--name]
+  ^self.parser.addArgument[--color;$.choices[^A[]]]
+  $lNamespace[^self.parser.parseArgs[^A[--name=]]]
+  ^self.assertTrue($lNamespace.name eq "")
+  $lResult[^self.parseExit[^A[--color;red]]]
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
+  ^self.assertEq[$lResult.comment;usage: prog [--name NAME] [--color {}]
+prog: error: argument --color: invalid choice: 'red' (choose from )
 ]
 
 @CLASS
