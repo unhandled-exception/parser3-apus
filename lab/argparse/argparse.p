@@ -1178,21 +1178,17 @@ locals
   $result[]
   $lTuples[$aOptionTuples.[$aStartIndex]]
   ^if($lTuples is array){
-    ^if($lTuples > 1){
-      $lMatchItems[^A[]]
-      ^lTuples.foreach[;v]{
-        ^lMatchItems.append[$v.optionString]
-      }
-
-      $lMatches[^self._joinStrings[$lMatchItems][, ]]
-      $lArg[$aArgs.[$aStartIndex]]
-      ^self.error[ambiguous option: $lArg could match $lMatches]
+    $lMatchItems[^A[]]
+    ^lTuples.foreach[;v]{
+      ^lMatchItems.append[$v.optionString]
     }
 
-    $lTuple[$lTuples.0]
-  }{
-    $lTuple[$lTuples]
+    $lMatches[^self._joinStrings[$lMatchItems][, ]]
+    $lArg[$aArgs.[$aStartIndex]]
+    ^self.error[ambiguous option: $lArg could match $lMatches]
   }
+
+  $lTuple[$lTuples]
   $lActionIndex[$lTuple.action]
   $lOptionString[$lTuple.optionString]
   $lSep[$lTuple.sep]
