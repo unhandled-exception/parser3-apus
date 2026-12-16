@@ -509,14 +509,7 @@ locals
 
 @exit[aStatus;aMessage]
 ## Бросает apus.argparse.exit: source=статус (0 по умолчанию), comment=текст.
-  $aStatus(^aStatus.int(0))
-
-  $lMessage[]
-  ^if(def $aMessage){
-    $lMessage[$aMessage]
-  }
-
-  ^throw[apus.argparse.exit;$aStatus;$lMessage]
+  ^throw[apus.argparse.exit;^aStatus.int(0);$aMessage]
 
 @_stripPrefix[aValue]
 ## Срезает все ведущие '-' (аналог lstrip(prefix_chars) в Python).
