@@ -33,7 +33,7 @@ using pa_apus_crypto::wipe;
 
 volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_PA_VAPUS_CRYPTO_H;
 
-// constants
+// defines
 
 constexpr int DEFAULT_AES_BITS = pa_apus_crypto::AES_BITS_256;
 constexpr std::size_t DEFAULT_PASSWORD_LENGTH = 20;

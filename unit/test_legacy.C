@@ -70,7 +70,7 @@ std::string unhex(const char *text) {
 std::string hex(const std::string &value) {
 	std::string result;
 	char buffer[3];
-	for(size_t i = 0; i < value.size(); i++) {
+	for(std::size_t i = 0; i < value.size(); i++) {
 		std::snprintf(buffer, sizeof(buffer), "%02x", (unsigned char)value[i]);
 		result += buffer;
 	}

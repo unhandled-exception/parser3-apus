@@ -23,15 +23,15 @@
 
 namespace apus_crypto_policy {
 
-inline constexpr const char *INVALID_OPTION =
+inline constexpr const char *const INVALID_OPTION =
 	"apus/crypto: called with invalid option";
-inline constexpr const char *BAD_FORMAT =
+inline constexpr const char *const BAD_FORMAT =
 	"apus/crypto: only base64 or base64url format is supported";
-inline constexpr const char *BAD_MODE = "apus/crypto: mode must be gcm or cbc";
-inline constexpr const char *BAD_BITS =
+inline constexpr const char *const BAD_MODE = "apus/crypto: mode must be gcm or cbc";
+inline constexpr const char *const BAD_BITS =
 	"apus/crypto: bits must be 128, 192 or 256";
-inline constexpr const char *BAD_LENGTH = "apus/crypto: length must be 8..256";
-inline constexpr const char *CHARSET_WITH_BINARY =
+inline constexpr const char *const BAD_LENGTH = "apus/crypto: length must be 8..256";
+inline constexpr const char *const CHARSET_WITH_BINARY =
 	"apus/crypto: charset is not applicable to binary data";
 
 enum class Option {
@@ -114,7 +114,9 @@ inline bool parse_int(std::string_view text, int &value) noexcept {
 		if(i == text.size())
 			return false;
 	}
-	const std::int64_t limit = negative ? static_cast<std::int64_t>(INT_MAX) + 1 : static_cast<std::int64_t>(INT_MAX);
+	const std::int64_t limit = negative
+		? static_cast<std::int64_t>(INT_MAX) + 1
+		: static_cast<std::int64_t>(INT_MAX);
 	std::int64_t result = 0;
 	for(; i < text.size(); i++) {
 		char c = text[i];
@@ -141,7 +143,7 @@ inline bool rejects_nul(pa_apus_crypto::Dtype dtype,
 
 // argon2id: hash string parsing and formatting
 
-inline constexpr const char *ARGON2_EMPTY_PASSWORD =
+inline constexpr const char *const ARGON2_EMPTY_PASSWORD =
 	"apus/crypto: password must not be empty";
 
 inline constexpr unsigned ARGON2_VERSION = 19;

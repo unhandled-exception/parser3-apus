@@ -20,12 +20,12 @@ static void check(bool condition, const char *message) {
 }
 
 static void expect_error(const std::string &token, const unsigned char *secret,
-	size_t secret_len, Error::Code code, const char *message);
+	std::size_t secret_len, Error::Code code, const char *message);
 
 static std::string hex_string(const std::string &value) {
 	std::string result;
 	char hex[3];
-	for(size_t i = 0; i < value.size(); i++) {
+	for(std::size_t i = 0; i < value.size(); i++) {
 		snprintf(hex, sizeof(hex), "%02x", (unsigned char)value[i]);
 		result += hex;
 	}
@@ -34,7 +34,7 @@ static std::string hex_string(const std::string &value) {
 
 static std::string from_hex(const char *value) {
 	std::string result;
-	for(size_t i = 0; value[i] && value[i + 1]; i += 2) {
+	for(std::size_t i = 0; value[i] && value[i + 1]; i += 2) {
 		unsigned byte = 0;
 		sscanf(value + i, "%2x", &byte);
 		result.push_back((char)byte);
@@ -42,7 +42,7 @@ static std::string from_hex(const char *value) {
 	return result;
 }
 
-static Input input(AlgoId algo, int bits, const unsigned char *iv, size_t iv_len,
+static Input input(AlgoId algo, int bits, const unsigned char *iv, std::size_t iv_len,
 		const char *charset = "", Dtype dtype = Dtype::String) {
 	Input result;
 	result.algo = algo;
@@ -75,7 +75,7 @@ static void test_hkdf_rfc5869() {
 	}
 	{
 		unsigned char ikm[80], salt[80], info[80];
-		for(size_t i = 0; i < 80; i++) {
+		for(std::size_t i = 0; i < 80; i++) {
 			ikm[i] = (unsigned char)i;
 			salt[i] = (unsigned char)(0x60 + i);
 			info[i] = (unsigned char)(0xb0 + i);
@@ -147,7 +147,7 @@ static void test_empty_and_padding() {
 	Opened gcm_opened = open(gcm_token, secret, sizeof(secret) - 1);
 	check(gcm_opened.plaintext.empty(), "GCM empty plaintext");
 	const char *lengths[] = { "", "a", "0123456789abcdef", "0123456789abcdefg" };
-	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+	for(std::size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
 		Input cbc = input(AlgoId::AesCbcHmacSha256, 256, iv, sizeof(iv));
 		std::string token = seal(cbc, (const unsigned char *)lengths[i],
 			strlen(lengths[i]), secret, sizeof(secret) - 1);
@@ -215,7 +215,7 @@ static std::string base64url_decode(const std::string &value) {
 	std::string result;
 	unsigned buffer = 0;
 	int bits = 0;
-	for(size_t i = 0; i < value.size(); i++) {
+	for(std::size_t i = 0; i < value.size(); i++) {
 		int digit = base64url_value(value[i]);
 		if(digit < 0)
 			return std::string();
@@ -230,16 +230,16 @@ static std::string base64url_decode(const std::string &value) {
 }
 
 static void test_base64url() {
-	const size_t lengths[] = {16, 24, 32};
-	const size_t encoded_lengths[] = {22, 32, 43};
-	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+	constexpr std::size_t lengths[] = {16, 24, 32};
+	constexpr std::size_t encoded_lengths[] = {22, 32, 43};
+	for(std::size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
 		unsigned char data[32] = {0};
-		for(size_t j = 0; j < lengths[i]; j++)
+		for(std::size_t j = 0; j < lengths[i]; j++)
 			data[j] = (unsigned char)(j * 7 + 1);
 		std::string encoded = base64url_encode(data, lengths[i]);
 		check(encoded.size() == encoded_lengths[i], "base64url length");
 		bool alphabet_ok = true;
-		for(size_t j = 0; j < encoded.size(); j++)
+		for(std::size_t j = 0; j < encoded.size(); j++)
 			if(base64url_value(encoded[j]) < 0)
 				alphabet_ok = false;
 		check(alphabet_ok, "base64url alphabet");
@@ -383,7 +383,7 @@ static void test_known_envelopes() {
 }
 
 static void expect_error(const std::string &token, const unsigned char *secret,
-		size_t secret_len, Error::Code code, const char *message) {
+		std::size_t secret_len, Error::Code code, const char *message) {
 	bool threw = false;
 	try {
 		open(token, secret, secret_len);
@@ -482,7 +482,7 @@ static void test_validation() {
 }
 
 static bool message_contains(Error::Code expected, const std::string &token,
-		const unsigned char *secret, size_t secret_len, const char *needle,
+		const unsigned char *secret, std::size_t secret_len, const char *needle,
 		const char *message) {
 	try {
 		open(token, secret, secret_len);
@@ -588,7 +588,7 @@ static bool is_letter(char c) {
 }
 
 static bool is_password_char(char c) {
-	static const char allowed[] =
+	static constexpr char allowed[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 		"!@#$%^*()-_=+[]{}:;,.?";
 	return c != 0 && strchr(allowed, c) != 0;
@@ -596,21 +596,21 @@ static bool is_password_char(char c) {
 
 struct RandomSourceFailure {};
 
-static void genpassword_failing_fill(unsigned char *, size_t, void *) {
+static void genpassword_failing_fill(unsigned char *, std::size_t, void *) {
 	throw RandomSourceFailure();
 }
 
 // deterministic LCG state for the genpassword tests
-static void genpassword_random_fill(unsigned char *buffer, size_t size,
+static void genpassword_random_fill(unsigned char *buffer, std::size_t size,
 		void *context) {
 	unsigned *state = (unsigned *)context;
-	for(size_t i = 0; i < size; i++) {
+	for(std::size_t i = 0; i < size; i++) {
 		*state = *state * 1664525u + 1013904223u;
 		buffer[i] = (unsigned char)(*state >> 24);
 	}
 }
 
-using RandomFiller = void (*)(unsigned char *, size_t);
+using RandomFiller = void (*)(unsigned char *, std::size_t);
 
 static void check_random_failure(RandomFiller filler, const char *label) {
 	ERR_raise(ERR_LIB_USER, 1);
@@ -639,9 +639,9 @@ static void test_openssl_wrappers() {
 }
 
 static void test_genpassword() {
-	const size_t lengths[] = { 8, 20, 256 };
-	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
-		size_t length = lengths[i];
+	constexpr std::size_t lengths[] = { 8, 20, 256 };
+	for(std::size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+		std::size_t length = lengths[i];
 		unsigned state = (unsigned)(length * 17 + 1);
 		std::string password = genpassword(length, genpassword_random_fill,
 			&state);
@@ -651,7 +651,7 @@ static void test_genpassword() {
 
 		bool has_upper = false, has_lower = false, has_digit = false;
 		bool has_symbol = false, alphabet_ok = true;
-		for(size_t j = 0; j < password.size(); j++) {
+		for(std::size_t j = 0; j < password.size(); j++) {
 			char c = password[j];
 			if(!is_password_char(c))
 				alphabet_ok = false;
@@ -877,7 +877,7 @@ int main() {
 	check(OPENSSL_version_major() == (unsigned)OPENSSL_VERSION_MAJOR,
 		"OpenSSL runtime major matches headers");
 	const char version_prefix[] = "OpenSSL ";
-	const size_t version_prefix_len = sizeof(version_prefix) - 1;
+	const std::size_t version_prefix_len = sizeof(version_prefix) - 1;
 	const char *version = openssl_version();
 	check(version && strncmp(version, version_prefix, version_prefix_len) == 0
 		&& strlen(version) > version_prefix_len,

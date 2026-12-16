@@ -22,7 +22,6 @@
 
 namespace pa_apus_crypto {
 
-using std::size_t;
 
 namespace openssl {
 
@@ -61,7 +60,7 @@ using KdfHandle = OpenSslHandle<EVP_KDF, EVP_KDF_free>;
 using KdfContext = OpenSslHandle<EVP_KDF_CTX, EVP_KDF_CTX_free>;
 using MdHandle = OpenSslHandle<EVP_MD, EVP_MD_free>;
 
-const char *aes_cipher_name(size_t key_len, bool gcm) noexcept {
+const char *aes_cipher_name(std::size_t key_len, bool gcm) noexcept {
 	switch(key_len) {
 	case 16:
 		return gcm ? "AES-128-GCM" : "AES-128-CBC";
@@ -74,7 +73,7 @@ const char *aes_cipher_name(size_t key_len, bool gcm) noexcept {
 	}
 }
 
-EVP_CIPHER *fetch_aes_cipher(size_t key_len, bool gcm) noexcept {
+EVP_CIPHER *fetch_aes_cipher(std::size_t key_len, bool gcm) noexcept {
 	const char *name = aes_cipher_name(key_len, gcm);
 	if(!name)
 		return nullptr;
@@ -83,12 +82,12 @@ EVP_CIPHER *fetch_aes_cipher(size_t key_len, bool gcm) noexcept {
 
 } // namespace
 
-bool constant_time_equal(const void *a, const void *b, size_t size) noexcept {
+bool constant_time_equal(const void *a, const void *b, std::size_t size) noexcept {
 	return CRYPTO_memcmp(a, b, size) == 0;
 }
 
-std::string hmac_sha256(const unsigned char *key, size_t key_len,
-		const unsigned char *data, size_t data_len) {
+std::string hmac_sha256(const unsigned char *key, std::size_t key_len,
+		const unsigned char *data, std::size_t data_len) {
 	if((!key && key_len) || (!data && data_len))
 		openssl_fail(MAC_FAILED);
 
@@ -117,16 +116,16 @@ std::string hmac_sha256(const unsigned char *key, size_t key_len,
 
 	std::array<unsigned char, SHA256_BYTES> out{};
 	ScopedWipeBytes out_guard(out.data(), out.size());
-	size_t out_len = 0;
+	std::size_t out_len = 0;
 	if(!EVP_MAC_final(ctx.get(), out.data(), &out_len, out.size())
 			|| out_len != SHA256_BYTES)
 		openssl_fail(MAC_FAILED);
 	return std::string((const char *)out.data(), out_len);
 }
 
-std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
-		const unsigned char *salt, size_t salt_len,
-		const unsigned char *info, size_t info_len, size_t output_len) {
+std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
+		const unsigned char *salt, std::size_t salt_len,
+		const unsigned char *info, std::size_t info_len, std::size_t output_len) {
 	if((!secret && secret_len) || (!salt && salt_len) || (!info && info_len))
 		openssl_fail(KDF_FAILED);
 	if(output_len == 0)
@@ -152,7 +151,7 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 	if(!digest_name)
 		openssl_fail(KDF_FAILED);
 	std::array<OSSL_PARAM, 5> params{};
-	size_t param_count = 0;
+	std::size_t param_count = 0;
 	params[param_count++] = OSSL_PARAM_construct_utf8_string(
 		OSSL_KDF_PARAM_DIGEST, const_cast<char *>(digest_name), 0);
 	params[param_count++] = OSSL_PARAM_construct_octet_string(
@@ -176,13 +175,13 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 	return result;
 }
 
-void gcm_encrypt(const unsigned char *key, size_t key_len,
-		const unsigned char *plaintext, size_t plaintext_len,
-		const unsigned char *aad, size_t aad_len,
-		const unsigned char *nonce, size_t nonce_len,
-		unsigned char *ciphertext, unsigned char *tag, size_t tag_len) {
-	if(plaintext_len > (size_t)INT_MAX || aad_len > (size_t)INT_MAX
-			|| nonce_len > (size_t)INT_MAX || tag_len > (size_t)INT_MAX
+void gcm_encrypt(const unsigned char *key, std::size_t key_len,
+		const unsigned char *plaintext, std::size_t plaintext_len,
+		const unsigned char *aad, std::size_t aad_len,
+		const unsigned char *nonce, std::size_t nonce_len,
+		unsigned char *ciphertext, unsigned char *tag, std::size_t tag_len) {
+	if(plaintext_len > (std::size_t)INT_MAX || aad_len > (std::size_t)INT_MAX
+			|| nonce_len > (std::size_t)INT_MAX || tag_len > (std::size_t)INT_MAX
 			|| (plaintext_len && !plaintext) || (aad_len && !aad)
 			|| !nonce || (plaintext_len && !ciphertext) || !tag)
 		openssl_fail(CIPHER_FAILED);
@@ -208,20 +207,20 @@ void gcm_encrypt(const unsigned char *key, size_t key_len,
 	int final_len = 0;
 	unsigned char *out = ciphertext ? ciphertext + written : &empty_sink;
 	if(!EVP_EncryptFinal_ex(ctx.get(), out, &final_len)
-			|| (size_t)written + (size_t)final_len != plaintext_len)
+			|| (std::size_t)written + (std::size_t)final_len != plaintext_len)
 		openssl_fail(CIPHER_FAILED);
 	if(!EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_GET_TAG, (int)tag_len, tag))
 		openssl_fail(CIPHER_FAILED);
 }
 
-bool gcm_decrypt(const unsigned char *key, size_t key_len,
-		const unsigned char *ciphertext, size_t ciphertext_len,
-		const unsigned char *aad, size_t aad_len,
-		const unsigned char *nonce, size_t nonce_len,
-		const unsigned char *tag, size_t tag_len,
+bool gcm_decrypt(const unsigned char *key, std::size_t key_len,
+		const unsigned char *ciphertext, std::size_t ciphertext_len,
+		const unsigned char *aad, std::size_t aad_len,
+		const unsigned char *nonce, std::size_t nonce_len,
+		const unsigned char *tag, std::size_t tag_len,
 		unsigned char *plaintext) {
-	if(ciphertext_len > (size_t)INT_MAX || aad_len > (size_t)INT_MAX
-			|| nonce_len > (size_t)INT_MAX || tag_len > (size_t)INT_MAX
+	if(ciphertext_len > (std::size_t)INT_MAX || aad_len > (std::size_t)INT_MAX
+			|| nonce_len > (std::size_t)INT_MAX || tag_len > (std::size_t)INT_MAX
 			|| (ciphertext_len && !ciphertext) || (aad_len && !aad)
 			|| !nonce || !tag || (ciphertext_len && !plaintext))
 		openssl_fail(CIPHER_FAILED);
@@ -253,17 +252,17 @@ bool gcm_decrypt(const unsigned char *key, size_t key_len,
 		clear_errors();
 		return false;
 	}
-	if((size_t)written + (size_t)final_len != ciphertext_len) {
+	if((std::size_t)written + (std::size_t)final_len != ciphertext_len) {
 		clear_errors();
 		return false;
 	}
 	return true;
 }
 
-void cbc_encrypt(const unsigned char *key, size_t key_len,
+void cbc_encrypt(const unsigned char *key, std::size_t key_len,
 		const unsigned char *iv, const unsigned char *plaintext,
-		unsigned char *ciphertext, size_t size) {
-	if(size % CBC_IV_BYTES != 0 || size > (size_t)INT_MAX || !iv
+		unsigned char *ciphertext, std::size_t size) {
+	if(size % CBC_IV_BYTES != 0 || size > (std::size_t)INT_MAX || !iv
 			|| (size && (!plaintext || !ciphertext)))
 		openssl_fail(CIPHER_FAILED);
 
@@ -282,14 +281,14 @@ void cbc_encrypt(const unsigned char *key, size_t key_len,
 	unsigned char empty_sink = 0;
 	unsigned char *out = ciphertext ? ciphertext + written : &empty_sink;
 	if(!EVP_EncryptFinal_ex(ctx.get(), out, &final_len)
-			|| (size_t)written + (size_t)final_len != size)
+			|| (std::size_t)written + (std::size_t)final_len != size)
 		openssl_fail(CIPHER_FAILED);
 }
 
-void cbc_decrypt(const unsigned char *key, size_t key_len,
+void cbc_decrypt(const unsigned char *key, std::size_t key_len,
 		const unsigned char *iv, const unsigned char *ciphertext,
-		unsigned char *plaintext, size_t size) {
-	if(size % CBC_IV_BYTES != 0 || size > (size_t)INT_MAX || !iv
+		unsigned char *plaintext, std::size_t size) {
+	if(size % CBC_IV_BYTES != 0 || size > (std::size_t)INT_MAX || !iv
 			|| (size && (!ciphertext || !plaintext)))
 		openssl_fail(CIPHER_FAILED);
 
@@ -308,7 +307,7 @@ void cbc_decrypt(const unsigned char *key, size_t key_len,
 	unsigned char empty_sink = 0;
 	unsigned char *out = plaintext ? plaintext + written : &empty_sink;
 	if(!EVP_DecryptFinal_ex(ctx.get(), out, &final_len)
-			|| (size_t)written + (size_t)final_len != size)
+			|| (std::size_t)written + (std::size_t)final_len != size)
 		openssl_fail(CIPHER_FAILED);
 }
 
@@ -324,8 +323,8 @@ using RandFunction = int (*)(unsigned char *, int);
 	throw Error(Error::Code::BACKEND_FAILED, RANDOM_FAILED);
 }
 
-void fill_random(unsigned char *buffer, size_t size, RandFunction function) {
-	if(size > static_cast<size_t>(INT_MAX) || (size && !buffer))
+void fill_random(unsigned char *buffer, std::size_t size, RandFunction function) {
+	if(size > static_cast<std::size_t>(INT_MAX) || (size && !buffer))
 		fail_random();
 	if(function(buffer, static_cast<int>(size)) != 1)
 		fail_random();
@@ -333,15 +332,15 @@ void fill_random(unsigned char *buffer, size_t size, RandFunction function) {
 
 } // namespace
 
-void random_bytes(unsigned char *buffer, size_t size) {
+void random_bytes(unsigned char *buffer, std::size_t size) {
 	fill_random(buffer, size, RAND_bytes);
 }
 
-void random_private_bytes(unsigned char *buffer, size_t size) {
+void random_private_bytes(unsigned char *buffer, std::size_t size) {
 	fill_random(buffer, size, RAND_priv_bytes);
 }
 
-void cleanse_bytes(void *data, size_t size) noexcept {
+void cleanse_bytes(void *data, std::size_t size) noexcept {
 	if(size)
 		OPENSSL_cleanse(data, size);
 }

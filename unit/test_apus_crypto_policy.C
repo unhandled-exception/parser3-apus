@@ -111,8 +111,8 @@ int main() {
 	CHECK_EQ(req.m, (unsigned)ARGON2_DEFAULT_M_KIB);
 	CHECK_EQ(req.t, (unsigned)ARGON2_DEFAULT_T);
 	CHECK_EQ(req.p, (unsigned)ARGON2_DEFAULT_P);
-	CHECK_EQ(req.salt_len, (size_t)ARGON2_SALT_BYTES);
-	CHECK_EQ(req.hash_len, (size_t)ARGON2_DEFAULT_HASH_BYTES);
+	CHECK_EQ(req.salt_len, static_cast<std::size_t>(ARGON2_SALT_BYTES));
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(ARGON2_DEFAULT_HASH_BYTES));
 	CHECK(!req.has_salt);
 
 	CHECK_EQ(parse_argon2_hash_string("  $argon2id$ \n", req), Argon2_status::Ok);
@@ -135,17 +135,17 @@ int main() {
 	CHECK_EQ(req.t, (unsigned)2);
 	CHECK_EQ(req.p, (unsigned)2);
 	CHECK(req.has_salt);
-	CHECK_EQ(req.salt_len, (size_t)16);
-	CHECK_EQ(req.hash_len, (size_t)ARGON2_DEFAULT_HASH_BYTES);
-	CHECK_EQ((int)(unsigned char)req.salt[0], 0);
-	CHECK_EQ((int)(unsigned char)req.salt[1], 1);
-	CHECK_EQ((int)(unsigned char)req.salt[15], 15);
+	CHECK_EQ(req.salt_len, static_cast<std::size_t>(16));
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(ARGON2_DEFAULT_HASH_BYTES));
+	CHECK_EQ(static_cast<int>(static_cast<unsigned char>(req.salt[0])), 0);
+	CHECK_EQ(static_cast<int>(static_cast<unsigned char>(req.salt[1])), 1);
+	CHECK_EQ(static_cast<int>(static_cast<unsigned char>(req.salt[15])), 15);
 
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32, req),
 		Argon2_status::Ok);
 	CHECK(req.has_salt);
-	CHECK_EQ(req.hash_len, (size_t)32);
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(32));
 
 	CHECK_EQ(parse_argon2_hash_string(
 		"\t$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "  ",
@@ -234,18 +234,18 @@ int main() {
 
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt8, req), Argon2_status::Ok);
-	CHECK_EQ(req.salt_len, (size_t)8);
+	CHECK_EQ(req.salt_len, static_cast<std::size_t>(8));
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt64, req), Argon2_status::Ok);
-	CHECK_EQ(req.salt_len, (size_t)64);
+	CHECK_EQ(req.salt_len, static_cast<std::size_t>(64));
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash16, req),
 		Argon2_status::Ok);
-	CHECK_EQ(req.hash_len, (size_t)16);
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(16));
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + salt64, req),
 		Argon2_status::Ok);
-	CHECK_EQ(req.hash_len, (size_t)64);
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(64));
 	// exactly 65 decoded bytes in both fields: one above the limit
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + salt65, req),

@@ -16,7 +16,6 @@
 
 namespace pa_apus_crypto {
 
-using std::size_t;
 
 constexpr std::array<unsigned char, 3> MAGIC = { 'P', '3', 'C' };
 constexpr std::uint8_t VERSION = 1;
@@ -35,8 +34,8 @@ constexpr char INVALID_CHARSET_MESSAGE[] = "invalid P3C charset name";
 }
 
 /** PKCS#7 pad to CBC_IV_BYTES. */
-static std::string pkcs7_pad(const unsigned char *data, size_t size) {
-	size_t pad = CBC_IV_BYTES - (size % CBC_IV_BYTES);
+static std::string pkcs7_pad(const unsigned char *data, std::size_t size) {
+	std::size_t pad = CBC_IV_BYTES - (size % CBC_IV_BYTES);
 	std::string padded;
 	if(size)
 		padded.append((const char *)data, size);
@@ -48,10 +47,10 @@ static std::string pkcs7_pad(const unsigned char *data, size_t size) {
 static bool pkcs7_unpad(std::string &data) {
 	if(data.empty() || data.size() % CBC_IV_BYTES != 0)
 		return false;
-	size_t pad = (unsigned char)data[data.size() - 1];
+	std::size_t pad = (unsigned char)data[data.size() - 1];
 	if(pad < 1 || pad > CBC_IV_BYTES || pad > data.size())
 		return false;
-	for(size_t i = 0; i < pad; i++) {
+	for(std::size_t i = 0; i < pad; i++) {
 		if((unsigned char)data[data.size() - 1 - i] != pad)
 			return false;
 	}
@@ -60,7 +59,7 @@ static bool pkcs7_unpad(std::string &data) {
 }
 
 /** Validate a raw AES key length (16, 24 or 32 bytes). */
-static void check_raw_key_len(size_t key_len) {
+static void check_raw_key_len(std::size_t key_len) {
 	if(key_len != AES_BITS_128 / BITS_PER_BYTE
 		&& key_len != AES_BITS_192 / BITS_PER_BYTE
 		&& key_len != AES_BITS_256 / BITS_PER_BYTE)
@@ -73,20 +72,20 @@ static void append_be16(std::string &out, unsigned value) {
 	out.push_back((char)(value & 0xff));
 }
 
-static unsigned read_be16(const std::string &data, size_t offset) {
+static unsigned read_be16(const std::string &data, std::size_t offset) {
 	return ((unsigned)(unsigned char)data[offset] << 8)
 		| (unsigned)(unsigned char)data[offset + 1];
 }
 
-static unsigned char take_byte(const std::string &data, size_t &pos) {
+static unsigned char take_byte(const std::string &data, std::size_t &pos) {
 	if(pos >= data.size())
 		fail(Error::Code::TRUNCATED, "truncated P3C envelope: need 1 more byte");
 	return (unsigned char)data[pos++];
 }
 
-static std::string take_bytes(const std::string &data, size_t &pos, size_t count) {
+static std::string take_bytes(const std::string &data, std::size_t &pos, std::size_t count) {
 	if(count > data.size() - pos) {
-		size_t missing = count - (data.size() - pos);
+		std::size_t missing = count - (data.size() - pos);
 		fail(Error::Code::TRUNCATED, "truncated P3C envelope: need %u more byte%s",
 			(unsigned)missing, missing == 1 ? "" : "s");
 	}
@@ -124,9 +123,9 @@ std::string key_info(AlgoId algo, int bits, const char *purpose) {
 	return std::string(buffer);
 }
 
-std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
-		const unsigned char *salt, size_t salt_len,
-		const unsigned char *info, size_t info_len, size_t output_len) {
+std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
+		const unsigned char *salt, std::size_t salt_len,
+		const unsigned char *info, std::size_t info_len, std::size_t output_len) {
 	if((!secret && secret_len) || (!salt && salt_len) || (!info && info_len))
 		fail(Error::Code::BAD_INPUT, "null buffer with non-zero length");
 	if(output_len > 255 * SHA256_BYTES)
@@ -138,14 +137,14 @@ std::string hkdf_sha256(const unsigned char *secret, size_t secret_len,
 		info, info_len, output_len);
 }
 
-std::string base64url_encode(const unsigned char *data, size_t size) {
+std::string base64url_encode(const unsigned char *data, std::size_t size) {
 	if(!data && size)
 		fail(Error::Code::BAD_INPUT, "null buffer with non-zero length");
 	static const char alphabet[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 	std::string result;
 	result.reserve((size * 4 + 2) / 3);
-	size_t i = 0;
+	std::size_t i = 0;
 	while(i + 3 <= size) {
 		unsigned value = ((unsigned)data[i] << 16) |
 			((unsigned)data[i + 1] << 8) | data[i + 2];
@@ -234,7 +233,7 @@ std::string genpassword(std::size_t length, RandomBytes fill, void *context) {
 
 	// Guarantee one upper, one lower, one digit and one symbol; the remaining
 	// positions are uniform. Position 0 is never shuffled.
-	size_t pos = 1;
+	std::size_t pos = 1;
 	result[pos++] = alphabet[UPPER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
 	result[pos++] = alphabet[LOWER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
 	result[pos++] = alphabet[DIGIT + random_index_below((unsigned)DIGIT_CLASS_LEN, random)];
@@ -243,8 +242,8 @@ std::string genpassword(std::size_t length, RandomBytes fill, void *context) {
 	while(pos < length)
 		result[pos++] = alphabet[random_index_below((unsigned)ALPHABET_LEN, random)];
 
-	for(size_t i = length - 1; i > 1; i--) {
-		size_t j = 1 + random_index_below((unsigned)i, random);
+	for(std::size_t i = length - 1; i > 1; i--) {
+		std::size_t j = 1 + random_index_below((unsigned)i, random);
 		char tmp = result[i];
 		result[i] = result[j];
 		result[j] = tmp;
@@ -254,7 +253,7 @@ std::string genpassword(std::size_t length, RandomBytes fill, void *context) {
 	return result;
 }
 
-static std::string build_header(const Input &input, size_t tag_len) {
+static std::string build_header(const Input &input, std::size_t tag_len) {
 	if(input.algo != AlgoId::AesGcm && input.algo != AlgoId::AesCbcHmacSha256)
 		fail(Error::Code::BAD_ALGO, "unknown P3C algorithm %d",
 			static_cast<int>(input.algo));
@@ -267,7 +266,7 @@ static std::string build_header(const Input &input, size_t tag_len) {
 			static_cast<int>(input.dtype));
 
 	const char *charset = input.charset ? input.charset : "";
-	size_t charset_len = strlen(charset);
+	std::size_t charset_len = strlen(charset);
 	if(charset_len == 5 && strcmp(charset, "UTF-8") == 0)
 		charset_len = 0;
 	if(input.dtype == Dtype::Binary && charset_len != 0)
@@ -275,7 +274,7 @@ static std::string build_header(const Input &input, size_t tag_len) {
 	if(charset_len != 0 && !valid_charset_name(std::string(charset, charset_len)))
 		fail(Error::Code::BAD_CHARSET, INVALID_CHARSET_MESSAGE);
 
-	size_t iv_len = input.algo == AlgoId::AesGcm ? GCM_NONCE_BYTES : CBC_IV_BYTES;
+	std::size_t iv_len = input.algo == AlgoId::AesGcm ? GCM_NONCE_BYTES : CBC_IV_BYTES;
 	if(!input.iv || input.iv_len != iv_len)
 		fail(Error::Code::BAD_IV,
 			"invalid P3C IV length %u; expected %u for GCM or %u for CBC",
@@ -297,15 +296,15 @@ static std::string build_header(const Input &input, size_t tag_len) {
 }
 
 std::string seal(const Input &input,
-		const unsigned char *plaintext, size_t plaintext_len,
-		const unsigned char *secret, size_t secret_len) {
+		const unsigned char *plaintext, std::size_t plaintext_len,
+		const unsigned char *secret, std::size_t secret_len) {
 	if(!secret || secret_len == 0)
 		fail(Error::Code::EMPTY_SECRET, "secret must not be empty");
 	if(!plaintext && plaintext_len)
 		fail(Error::Code::BAD_INPUT, "null plaintext with non-zero length");
 
 	bool gcm = input.algo == AlgoId::AesGcm;
-	size_t tag_len = gcm ? GCM_TAG_BYTES : CBC_HMAC_SHA256_TAG_BYTES;
+	std::size_t tag_len = gcm ? GCM_TAG_BYTES : CBC_HMAC_SHA256_TAG_BYTES;
 	std::string header = build_header(input, tag_len);
 	const char *info = gcm ? "GCM" : "ENC";
 	std::string key_info_value = key_info(input.algo, input.bits, info);
@@ -349,11 +348,11 @@ std::string seal(const Input &input,
 }
 
 void open_into(const std::string &envelope,
-		const unsigned char *secret, size_t secret_len, Opened &result) {
+		const unsigned char *secret, std::size_t secret_len, Opened &result) {
 	if(!secret || secret_len == 0)
 		fail(Error::Code::EMPTY_SECRET, "secret must not be empty");
 
-	size_t pos = 0;
+	std::size_t pos = 0;
 	std::string magic = take_bytes(envelope, pos, MAGIC.size());
 	if(memcmp(magic.data(), MAGIC.data(), MAGIC.size()) != 0)
 		fail(Error::Code::BAD_MAGIC, "bad P3C magic");
@@ -391,14 +390,14 @@ void open_into(const std::string &envelope,
 	if(charset == "UTF-8")
 		fail(Error::Code::BAD_CHARSET, "non-canonical UTF-8 charset name");
 	unsigned char iv_len = take_byte(envelope, pos);
-	size_t expected_iv = algo == AlgoId::AesGcm ? GCM_NONCE_BYTES : CBC_IV_BYTES;
+	std::size_t expected_iv = algo == AlgoId::AesGcm ? GCM_NONCE_BYTES : CBC_IV_BYTES;
 	if(iv_len != expected_iv)
 		fail(Error::Code::BAD_IV,
 			"invalid P3C IV length %u; expected %u for GCM or %u for CBC",
 			(unsigned)iv_len, GCM_NONCE_BYTES, CBC_IV_BYTES);
 	std::string iv = take_bytes(envelope, pos, iv_len);
 	unsigned char tag_len = take_byte(envelope, pos);
-	size_t expected_tag = algo == AlgoId::AesGcm
+	std::size_t expected_tag = algo == AlgoId::AesGcm
 		? GCM_TAG_BYTES : CBC_HMAC_SHA256_TAG_BYTES;
 	if(tag_len != expected_tag)
 		fail(Error::Code::BAD_TAG,
@@ -459,14 +458,14 @@ void open_into(const std::string &envelope,
 }
 
 Opened open(const std::string &envelope,
-		const unsigned char *secret, size_t secret_len) {
+		const unsigned char *secret, std::size_t secret_len) {
 	Opened result;
 	open_into(envelope, secret, secret_len, result);
 	return result;
 }
 
-std::string cbc_no_iv_encrypt(const unsigned char *key, size_t key_len,
-		const unsigned char *plaintext, size_t plaintext_len) {
+std::string cbc_no_iv_encrypt(const unsigned char *key, std::size_t key_len,
+		const unsigned char *plaintext, std::size_t plaintext_len) {
 	check_raw_key_len(key_len);
 	if(!key || (!plaintext && plaintext_len))
 		fail(Error::Code::BAD_INPUT, "null buffer with non-zero length");
@@ -484,8 +483,8 @@ std::string cbc_no_iv_encrypt(const unsigned char *key, size_t key_len,
 	return ciphertext;
 }
 
-static void cbc_no_iv_decrypt_into(const unsigned char *key, size_t key_len,
-		const unsigned char *ciphertext, size_t ciphertext_len,
+static void cbc_no_iv_decrypt_into(const unsigned char *key, std::size_t key_len,
+		const unsigned char *ciphertext, std::size_t ciphertext_len,
 		std::string &result) {
 	check_raw_key_len(key_len);
 	if(ciphertext_len == 0 || ciphertext_len % CBC_IV_BYTES != 0)
@@ -508,8 +507,8 @@ static void cbc_no_iv_decrypt_into(const unsigned char *key, size_t key_len,
 	result.swap(plaintext);
 }
 
-std::string cbc_no_iv_decrypt(const unsigned char *key, size_t key_len,
-		const unsigned char *ciphertext, size_t ciphertext_len) {
+std::string cbc_no_iv_decrypt(const unsigned char *key, std::size_t key_len,
+		const unsigned char *ciphertext, std::size_t ciphertext_len) {
 	std::string plaintext;
 	cbc_no_iv_decrypt_into(key, key_len, ciphertext, ciphertext_len, plaintext);
 	return plaintext;

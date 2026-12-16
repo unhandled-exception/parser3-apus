@@ -41,19 +41,19 @@ constexpr unsigned long MAX_AUTO_ITERATIONS = 1000000;
 static volatile unsigned long g_sink = 0;
 
 struct Options {
-	std::vector<size_t> sizes;
+	std::vector<std::size_t> sizes;
 	unsigned long iterations = 0; // 0 means auto
 	unsigned long repeats = DEFAULT_REPEATS;
 	unsigned long warmup = DEFAULT_WARMUP;
 };
 
 struct BenchCase {
-	size_t size;
+	std::size_t size;
 	const unsigned char *plaintext;
 	const unsigned char *secret;
-	size_t secret_len;
+	std::size_t secret_len;
 	const unsigned char *raw_key;
-	size_t raw_key_len;
+	std::size_t raw_key_len;
 	const std::string *envelope;
 	const std::string *ciphertext;
 };
@@ -74,14 +74,14 @@ static void usage(const char *program) {
 	printf("  --help             show this help\n");
 }
 
-static bool parse_size_list(const char *text, std::vector<size_t> &result) {
+static bool parse_size_list(const char *text, std::vector<std::size_t> &result) {
 	if(!text || !*text)
 		return false;
-	std::vector<size_t> sizes;
+	std::vector<std::size_t> sizes;
 	const char *p = text;
 	for(;;) {
 		const char *comma = strchr(p, ',');
-		size_t len = comma ? static_cast<std::size_t>(comma - p) : strlen(p);
+		std::size_t len = comma ? static_cast<std::size_t>(comma - p) : strlen(p);
 		while(len > 0 && (*p == ' ' || *p == '\t')) {
 			p++;
 			len--;
@@ -134,7 +134,7 @@ static Options default_options() {
 static bool take_value(int argc, char **argv, int &index,
 		const char *name, const char *&value) {
 	const char *arg = argv[index];
-	size_t len = strlen(name);
+	std::size_t len = strlen(name);
 	if(strncmp(arg, name, len) != 0)
 		return false;
 	if(arg[len] == '=') {
@@ -216,7 +216,7 @@ static std::string cpu_name() {
 					while(end > start && (end[-1] == '\n' || end[-1] == '\r'
 							|| end[-1] == ' ' || end[-1] == '\t'))
 						end--;
-					std::string result(start, (size_t)(end - start));
+					std::string result(start, (std::size_t)(end - start));
 					fclose(file);
 					if(!result.empty())
 						return result;
@@ -228,7 +228,7 @@ static std::string cpu_name() {
 	}
 #elif defined(__APPLE__)
 	char buffer[256];
-	size_t length = sizeof(buffer);
+	std::size_t length = sizeof(buffer);
 	if(sysctlbyname("machdep.cpu.brand_string", buffer, &length, 0, 0) == 0
 			&& length > 0) {
 		buffer[length - 1 < sizeof(buffer) ? length - 1 : sizeof(buffer) - 1] = '\0';
@@ -248,7 +248,7 @@ static const char *compiler_name() {
 #endif
 }
 
-static std::string sizes_text(const std::vector<size_t> &sizes) {
+static std::string sizes_text(const std::vector<std::size_t> &sizes) {
 	std::string result;
 	char buffer[32];
 	for(std::size_t i = 0; i < sizes.size(); i++) {
@@ -271,7 +271,7 @@ static void consume(const std::string &value, unsigned long &checksum) {
 	checksum += (unsigned long)(value.size() & 0xff);
 }
 
-static Input make_input(AlgoId algo, int bits, const unsigned char *iv, size_t iv_len) {
+static Input make_input(AlgoId algo, int bits, const unsigned char *iv, std::size_t iv_len) {
 	Input input;
 	input.algo = algo;
 	input.bits = bits;
@@ -318,7 +318,7 @@ struct LegacyDecryptOp {
 
 static double median(std::vector<double> &values) {
 	std::sort(values.begin(), values.end());
-	size_t count = values.size();
+	std::size_t count = values.size();
 	if(count % 2 == 1)
 		return values[count / 2];
 	return (values[count / 2 - 1] + values[count / 2]) / 2.0;
@@ -395,7 +395,7 @@ static void benchmark_case(const Options &options,
 		const std::vector<unsigned char> &plaintext,
 		const std::string &secret, const unsigned char *raw_key,
 		const unsigned char *gcm_iv, const unsigned char *cbc_iv,
-		size_t size, int bits) {
+		std::size_t size, int bits) {
 	const unsigned char *plain = size ? plaintext.data() : nullptr;
 	BenchCase bench_case;
 	bench_case.size = size;
@@ -446,23 +446,23 @@ int main(int argc, char **argv) {
 	Options options = default_options();
 	parse_args(argc, argv, options);
 
-	size_t max_size = 0;
+	std::size_t max_size = 0;
 	for(std::size_t size : options.sizes)
 		max_size = std::max(max_size, size);
 	std::vector<unsigned char> plaintext(max_size ? max_size : 1);
-	for(size_t i = 0; i < max_size; i++)
+	for(std::size_t i = 0; i < max_size; i++)
 		plaintext[i] = (unsigned char)((i * 37 + 11) & 0xff);
 
 	const char secret_text[] = "apus-benchmark-fixed-secret";
 	std::string secret(secret_text, sizeof(secret_text) - 1);
 	unsigned char raw_key[32];
-	for(size_t i = 0; i < sizeof(raw_key); i++)
+	for(std::size_t i = 0; i < sizeof(raw_key); i++)
 		raw_key[i] = (unsigned char)(0xa5 ^ (i * 17));
 	unsigned char gcm_iv[GCM_NONCE_BYTES];
-	for(size_t i = 0; i < sizeof(gcm_iv); i++)
+	for(std::size_t i = 0; i < sizeof(gcm_iv); i++)
 		gcm_iv[i] = (unsigned char)(0x10 + i);
 	unsigned char cbc_iv[CBC_IV_BYTES];
-	for(size_t i = 0; i < sizeof(cbc_iv); i++)
+	for(std::size_t i = 0; i < sizeof(cbc_iv); i++)
 		cbc_iv[i] = (unsigned char)(0x30 + i);
 
 	printf("# apus crypto benchmark\n");

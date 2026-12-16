@@ -11,7 +11,7 @@ static int failures = 0;
 
 static std::string from_hex(const char *value) {
 	std::string result;
-	for(size_t i = 0; value[i] && value[i + 1]; i += 2) {
+	for(std::size_t i = 0; value[i] && value[i + 1]; i += 2) {
 		unsigned byte = 0;
 		std::sscanf(value + i, "%2x", &byte);
 		result.push_back((char)byte);
@@ -28,7 +28,7 @@ static Dtype dtype_id(const char *name) {
 }
 
 int main() {
-	size_t positives = 0, negatives = 0, skipped = 0;
+	std::size_t positives = 0, negatives = 0, skipped = 0;
 	for(const UnitFixture &fixture : UNIT_FIXTURES) {
 		if(!fixture.envelope_hex[0]) {
 			if(std::strcmp(fixture.name, "neg-invalid-base64") != 0) {
