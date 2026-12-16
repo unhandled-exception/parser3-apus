@@ -7,7 +7,6 @@
 
 #include "pa_vapus_crypto.h"
 
-#include <limits.h>
 #include <string.h>
 
 #include "pa_vmethod_frame.h"
@@ -128,21 +127,22 @@ enum RandomDomain {
 };
 
 /// Fill a buffer from OpenSSL RAND. RANDOM_PRIVATE selects RAND_priv_bytes for
-/// secrets and RANDOM_PUBLIC selects RAND_bytes for public IV/nonce. The error
-/// is static and never includes the OpenSSL error stack.
+/// secrets and RANDOM_PUBLIC selects RAND_bytes for public IV/nonce. Core
+/// errors get the class prefix through apus_crypto_fail.
 static void random_fill(unsigned char *buffer, size_t size,
 		RandomDomain domain) {
-	bool ok = false;
-	if(size <= (size_t)INT_MAX)
-		ok = domain == RANDOM_PRIVATE
-			? pa_apus_crypto::openssl::random_private_bytes(buffer, size)
-			: pa_apus_crypto::openssl::random_bytes(buffer, size);
-	if(!ok)
-		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::RANDOM_FAILED);
+	try {
+		if(domain == RANDOM_PRIVATE)
+			pa_apus_crypto::random_private_bytes(buffer, size);
+		else
+			pa_apus_crypto::random_bytes(buffer, size);
+	} catch(const pa_apus_crypto::Error &error) {
+		apus_crypto_fail(error);
+	}
 }
 
 static void random_private_fill(unsigned char *buffer, size_t size, void *) {
-	random_fill(buffer, size, RANDOM_PRIVATE);
+	pa_apus_crypto::random_private_bytes(buffer, size);
 }
 
 // methods

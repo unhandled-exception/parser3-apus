@@ -1,7 +1,6 @@
 2026-12-16  Oleg Volchkov
 
 	* src/classes/apus_crypto.C, src/classes/apus_crypto_policy.h,
-	  src/classes/Makefile.am, src/classes/Makefile.in,
 	  src/lib/pa_apus_crypto/pa_apus_crypto.C,
 	  src/lib/pa_apus_crypto/pa_apus_crypto.h,
 	  src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C,

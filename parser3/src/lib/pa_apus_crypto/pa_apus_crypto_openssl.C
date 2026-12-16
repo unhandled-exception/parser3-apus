@@ -28,6 +28,7 @@ static const size_t SHA256_LEN = 32;
 static const char CIPHER_FAILED[] = "OpenSSL cipher operation failed";
 static const char MAC_FAILED[] = "OpenSSL HMAC-SHA256 operation failed";
 static const char KDF_FAILED[] = "OpenSSL HKDF-SHA256 operation failed";
+static const char RANDOM_FAILED[] = "OpenSSL random generation failed";
 
 void clear_errors() {
 	ERR_clear_error();
@@ -78,30 +79,29 @@ EVP_CIPHER *fetch_aes_cipher(size_t key_len, bool gcm) {
 	return EVP_CIPHER_fetch(0, name, 0);
 }
 
-} // namespace
+enum RandomSource {
+	RANDOM_PUBLIC,
+	RANDOM_PRIVATE
+};
 
-bool random_bytes(unsigned char *buffer, size_t size) {
-	if(size > (size_t)INT_MAX || (size && !buffer)) {
-		clear_errors();
-		return false;
-	}
-	if(RAND_bytes(buffer, (int)size) != 1) {
-		clear_errors();
-		return false;
-	}
-	return true;
+void random_fill(unsigned char *buffer, size_t size, RandomSource source) {
+	if(size > (size_t)INT_MAX || (size && !buffer))
+		openssl_fail(RANDOM_FAILED);
+	int ok = source == RANDOM_PRIVATE
+		? RAND_priv_bytes(buffer, (int)size)
+		: RAND_bytes(buffer, (int)size);
+	if(ok != 1)
+		openssl_fail(RANDOM_FAILED);
 }
 
-bool random_private_bytes(unsigned char *buffer, size_t size) {
-	if(size > (size_t)INT_MAX || (size && !buffer)) {
-		clear_errors();
-		return false;
-	}
-	if(RAND_priv_bytes(buffer, (int)size) != 1) {
-		clear_errors();
-		return false;
-	}
-	return true;
+} // namespace
+
+void random_bytes(unsigned char *buffer, size_t size) {
+	random_fill(buffer, size, RANDOM_PUBLIC);
+}
+
+void random_private_bytes(unsigned char *buffer, size_t size) {
+	random_fill(buffer, size, RANDOM_PRIVATE);
 }
 
 bool constant_time_equal(const void *a, const void *b, size_t size) {

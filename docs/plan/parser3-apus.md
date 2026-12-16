@@ -44,7 +44,7 @@
 - GCM: nonce 12, tag 16.
 - CBC: IV 16, PKCS#7, HMAC-SHA256 (32), encrypt-then-MAC; HMAC проверяется до decrypt/padding.
 - Taint: `aes-encrypt` возвращает токен (base64url или base64) как `String::L_TAINTED`; `aes-decrypt` возвращает `String` с `L_TAINTED` или `VFile` с `set_binary(true, ...)` / `set(true, ...)`, как `^string:base64`.
-- IV/nonce всегда генерируется `random_secure()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
+- IV/nonce всегда генерируется OpenSSL `RAND_bytes()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
 - `aes-genkey[]` → 256 бит; `(128|192|256)` → 22/32/43 символа base64url `[A-Za-z0-9_-]`. Генерируются `bits/8` случайных байт и кодируются без padding; результат — clean-строка.
 - Base64: по умолчанию `base64url` без padding (алфавит `-_`), `$.format[base64]` — стандартный алфавит `+/` с padding; на чтении принимаются оба алфавита, padding и whitespace.
 - Ошибки — исключения Parser3. Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error` (enum + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
@@ -229,7 +229,7 @@
 
 ## Definition of Done
 
-- Код соответствует согласованному дизайну (P3C, HKDF, `random_secure`).
+- Код соответствует согласованному дизайну (P3C, HKDF, OpenSSL RAND).
 - Добавлены unit- и golden-тесты, включая негативные сценарии.
 - Обновлена root-документация: `docs/crypto.md` (если тикет затрагивает публичное поведение); upstream `parser3/operators.*` — в тикете, добавляющем публичный метод (T26 — базовая документация `apus/crypto`).
 - Все примеры из документации прогнаны через `parser3` и проверены по ожидаемому выводу.

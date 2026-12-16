@@ -11,8 +11,6 @@
 #include <stddef.h>
 #include <string>
 
-#include "pa_apus_crypto_openssl.h"
-
 namespace pa_apus_crypto {
 
 /** Wire-format sizes and shared limits for the core and the Parser class. */
@@ -43,15 +41,23 @@ inline bool is_password_length(int length) {
 /** Best-effort zeroing of an owned buffer. Copies made by earlier
 	std::string reallocations, SSO storage of other objects, framework/GC
 	copies are out of reach; see ADR 0013. */
+/** Best-effort zeroing of a fixed-size byte buffer. */
+void cleanse_bytes(void *data, size_t size);
+
+/** Fill a buffer from OpenSSL RAND_bytes (public IV/nonce) or RAND_priv_bytes
+	(secrets, passwords, salts). Clears the OpenSSL error queue and throws
+	Error with a static message on failure. */
+void random_bytes(unsigned char *buffer, size_t size);
+void random_private_bytes(unsigned char *buffer, size_t size);
+
 inline void wipe(std::string &value) {
 	if(!value.empty())
-		openssl::cleanse(&value[0], value.size());
+		cleanse_bytes(&value[0], value.size());
 	value.clear();
 }
 
-/** Best-effort zeroing of a fixed-size byte buffer. */
 inline void wipe_bytes(unsigned char *data, size_t size) {
-	openssl::cleanse(data, size);
+	cleanse_bytes(data, size);
 }
 
 /** Wipe a string buffer when the guard leaves scope. */

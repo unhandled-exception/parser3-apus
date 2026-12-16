@@ -1,10 +1,12 @@
 #include "pa_apus_crypto.h"
+#include "pa_apus_crypto_openssl.h"
 
 #include <stdio.h>
 #include <string.h>
 #include <string>
 
 #include <openssl/crypto.h>
+#include <openssl/err.h>
 #include <openssl/opensslv.h>
 
 using namespace pa_apus_crypto;
@@ -609,6 +611,41 @@ static void genpassword_random_fill(unsigned char *buffer, size_t size,
 	}
 }
 
+static void check_random_failure(bool private_bytes, const char *label) {
+	ERR_raise(ERR_LIB_USER, 1);
+	check(ERR_peek_error() != 0, "test prepares a non-empty error queue");
+	bool caught = false;
+	try {
+		if(private_bytes)
+			random_private_bytes(0, 1);
+		else
+			random_bytes(0, 1);
+	} catch(const Error &error) {
+		caught = error.code == Error::BACKEND_FAILED
+			&& error.message == "OpenSSL random generation failed";
+	}
+	check(caught, label);
+	check(ERR_peek_error() == 0,
+		"random failure clears the OpenSSL error queue");
+}
+
+static void test_openssl_wrappers() {
+	check_random_failure(false, "random_bytes rejects null buffer");
+	check_random_failure(true, "random_private_bytes rejects null buffer");
+
+	unsigned char a[4] = { 1, 2, 3, 4 };
+	unsigned char b[4] = { 1, 2, 3, 4 };
+	unsigned char c[4] = { 1, 2, 3, 5 };
+	check(openssl::constant_time_equal(a, b, sizeof(a)),
+		"constant_time_equal accepts equal buffers");
+	check(!openssl::constant_time_equal(a, c, sizeof(a)),
+		"constant_time_equal rejects different buffers");
+
+	cleanse_bytes(a, sizeof(a));
+	check(a[0] == 0 && a[1] == 0 && a[2] == 0 && a[3] == 0,
+		"cleanse zeroes the buffer");
+}
+
 static void test_genpassword() {
 	const size_t lengths[] = { 8, 20, 256 };
 	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
@@ -863,6 +900,7 @@ int main() {
 	test_validation();
 	test_error_messages();
 	test_errors_carry_no_data();
+	test_openssl_wrappers();
 	test_genpassword();
 	if(failures) {
 		fprintf(stderr, "%d test(s) failed\n", failures);

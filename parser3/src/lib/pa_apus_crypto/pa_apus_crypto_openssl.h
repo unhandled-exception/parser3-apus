@@ -17,10 +17,10 @@ namespace openssl {
 /** Internal OpenSSL failures are reported by throwing pa_apus_crypto::Error
 	(declared in pa_apus_crypto.h) with a static message. */
 
-/** RAND_bytes/RAND_priv_bytes wrappers. Return false and clear the OpenSSL
-	error queue when OpenSSL rejects the request. */
-bool random_bytes(unsigned char *buffer, size_t size);
-bool random_private_bytes(unsigned char *buffer, size_t size);
+/** RAND_bytes/RAND_priv_bytes wrappers. Clear the OpenSSL error queue and
+	throw Error with a static message on failure. */
+void random_bytes(unsigned char *buffer, size_t size);
+void random_private_bytes(unsigned char *buffer, size_t size);
 
 /** Constant-time comparison via CRYPTO_memcmp. */
 bool constant_time_equal(const void *a, const void *b, size_t size);

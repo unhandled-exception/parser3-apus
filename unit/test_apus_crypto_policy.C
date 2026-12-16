@@ -54,7 +54,6 @@ int main() {
 	CHECK_STREQ(BAD_BITS, "apus/crypto: bits must be 128, 192 or 256");
 	CHECK_STREQ(BAD_LENGTH, "apus/crypto: length must be 8..256");
 	CHECK_STREQ(CHARSET_WITH_BINARY, "apus/crypto: charset is not applicable to binary data");
-	CHECK_STREQ(RANDOM_FAILED, "apus/crypto: OpenSSL random generation failed");
 
 	int value = 0;
 	CHECK(parse_int("128", value));

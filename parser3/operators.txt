@@ -830,7 +830,7 @@ apus/crypto
         returns clean password: 20 chars by default, 8..256 allowed
         alphabet: A-Z a-z 0-9 and !@#$%^*()-_=+[]{}:;,.?
         at least one upper, lower, digit and symbol; first char is always a letter
-        generated from random_secure(); not a replacement for aes-genkey
+        generated from OpenSSL RAND (RAND_priv_bytes()); not a replacement for aes-genkey
     ^apus/crypto:openssl-version[]
         returns the tainted runtime OpenSSL version (OpenSSL_version), e.g. OpenSSL 3.0.2 15 Mar 2022
         excludes compile-time string, build paths, platform, CPU and provider/algorithm lists

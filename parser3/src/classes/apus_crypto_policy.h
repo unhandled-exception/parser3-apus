@@ -27,7 +27,6 @@ const char *const BAD_MODE = "apus/crypto: mode must be gcm or cbc";
 const char *const BAD_BITS = "apus/crypto: bits must be 128, 192 or 256";
 const char *const BAD_LENGTH = "apus/crypto: length must be 8..256";
 const char *const CHARSET_WITH_BINARY = "apus/crypto: charset is not applicable to binary data";
-const char *const RANDOM_FAILED = "apus/crypto: OpenSSL random generation failed";
 
 enum Option {
 	OPTION_UNKNOWN,

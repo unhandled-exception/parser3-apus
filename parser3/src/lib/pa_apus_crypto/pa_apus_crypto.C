@@ -36,6 +36,18 @@ static void fail(Error::Code code, const char *format, ...) {
 	throw Error(code, buffer);
 }
 
+void random_bytes(unsigned char *buffer, size_t size) {
+	openssl::random_bytes(buffer, size);
+}
+
+void random_private_bytes(unsigned char *buffer, size_t size) {
+	openssl::random_private_bytes(buffer, size);
+}
+
+void cleanse_bytes(void *data, size_t size) {
+	openssl::cleanse(data, size);
+}
+
 /** PKCS#7 pad to CBC_IV_LEN. */
 static std::string pkcs7_pad(const unsigned char *data, size_t size) {
 	size_t pad = CBC_IV_LEN - (size % CBC_IV_LEN);
