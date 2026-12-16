@@ -36,7 +36,7 @@ volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_PA_VAPUS_CRYPTO_H;
 // defines
 
 constexpr int DEFAULT_AES_BITS = pa_apus_crypto::AES_BITS_256;
-constexpr std::size_t DEFAULT_PASSWORD_CHARS = 20;
+constexpr int DEFAULT_PASSWORD_CHARS = 20;
 
 // class
 
@@ -272,7 +272,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 
 static void _genpassword(Request& r, MethodParams& params) {
 	const char *const message = apus_crypto_policy::BAD_LENGTH;
-	std::size_t length = DEFAULT_PASSWORD_CHARS;
+	int length = DEFAULT_PASSWORD_CHARS;
 
 	if(params.count() > 0) {
 		if(params[0].is("double")) {
@@ -283,27 +283,26 @@ static void _genpassword(Request& r, MethodParams& params) {
 					|| !apus_crypto_policy::valid_length(
 						static_cast<std::size_t>(value)))
 				throw Exception(PARSER_RUNTIME, 0, message);
-			length = static_cast<std::size_t>(value);
+			length = static_cast<int>(value);
 		} else {
 			const String *text = params[0].get_string();
 			if(text) {
 				if(!text->is_empty())
-					length = static_cast<std::size_t>(
-						parse_int_or_fail(*text, message));
+					length = parse_int_or_fail(*text, message);
 			} else if(params[0].is("int"))
-				length = static_cast<std::size_t>(
-					params.as_int(0, message, r));
+				length = params.as_int(0, message, r);
 			else
 				throw Exception(PARSER_RUNTIME, 0, message);
 		}
 	}
 
-	if(!apus_crypto_policy::valid_length(length))
+	if(length < 0 || !apus_crypto_policy::valid_length(
+			static_cast<std::size_t>(length)))
 		throw Exception(PARSER_RUNTIME, 0, message);
 
 	try {
 		std::string password = pa_apus_crypto::genpassword(
-			length, random_private_fill, nullptr);
+			static_cast<std::size_t>(length), random_private_fill, nullptr);
 		ScopedWipe password_guard(password);
 		r.write(*new String(pa_strdup(password.data(), password.size()),
 			String::L_CLEAN));

@@ -34,7 +34,7 @@ inline constexpr const char *const BAD_LENGTH = "apus/crypto: length must be 8..
 inline constexpr const char *const CHARSET_WITH_BINARY =
 	"apus/crypto: charset is not applicable to binary data";
 
-enum class Option {
+enum class Option : std::uint8_t {
 	Unknown,
 	Mode,
 	Bits,
@@ -54,7 +54,7 @@ inline Option classify_option(std::string_view key) noexcept {
 	return Option::Unknown;
 }
 
-enum class Format {
+enum class Format : std::uint8_t {
 	Unknown,
 	Base64,
 	Base64Url
@@ -163,7 +163,7 @@ inline constexpr std::size_t ARGON2_MAX_SALT_BYTES = 64;
 inline constexpr std::size_t ARGON2_MIN_HASH_BYTES = 16;
 inline constexpr std::size_t ARGON2_MAX_HASH_BYTES = 64;
 
-enum class Argon2_status {
+enum class Argon2_status : std::uint8_t {
 	Ok = 0,
 	BadFormat,
 	BadAlgorithm,
