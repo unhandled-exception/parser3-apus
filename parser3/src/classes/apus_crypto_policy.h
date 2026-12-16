@@ -11,93 +11,91 @@
 #ifndef PA_APUS_CRYPTO_POLICY_H
 #define PA_APUS_CRYPTO_POLICY_H
 
-#include <limits.h>
-#include <stdio.h>
-#include <stddef.h>
-#include <stdint.h>
+#include <array>
+#include <climits>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <string>
+#include <string_view>
 
 #include "pa_apus_crypto.h"
 
 namespace apus_crypto_policy {
 
-const char *const INVALID_OPTION = "apus/crypto: called with invalid option";
-const char *const BAD_FORMAT = "apus/crypto: only base64 or base64url format is supported";
-const char *const BAD_MODE = "apus/crypto: mode must be gcm or cbc";
-const char *const BAD_BITS = "apus/crypto: bits must be 128, 192 or 256";
-const char *const BAD_LENGTH = "apus/crypto: length must be 8..256";
-const char *const CHARSET_WITH_BINARY = "apus/crypto: charset is not applicable to binary data";
+inline constexpr const char *INVALID_OPTION =
+	"apus/crypto: called with invalid option";
+inline constexpr const char *BAD_FORMAT =
+	"apus/crypto: only base64 or base64url format is supported";
+inline constexpr const char *BAD_MODE = "apus/crypto: mode must be gcm or cbc";
+inline constexpr const char *BAD_BITS =
+	"apus/crypto: bits must be 128, 192 or 256";
+inline constexpr const char *BAD_LENGTH = "apus/crypto: length must be 8..256";
+inline constexpr const char *CHARSET_WITH_BINARY =
+	"apus/crypto: charset is not applicable to binary data";
 
-enum Option {
-	OPTION_UNKNOWN,
-	OPTION_MODE,
-	OPTION_BITS,
-	OPTION_FORMAT,
-	OPTION_CHARSET
+enum class Option {
+	Unknown,
+	Mode,
+	Bits,
+	Format,
+	Charset
 };
 
-inline Option classify_option(const std::string &key) {
+inline Option classify_option(std::string_view key) noexcept {
 	if(key == "mode")
-		return OPTION_MODE;
+		return Option::Mode;
 	if(key == "bits")
-		return OPTION_BITS;
+		return Option::Bits;
 	if(key == "format")
-		return OPTION_FORMAT;
+		return Option::Format;
 	if(key == "charset")
-		return OPTION_CHARSET;
-	return OPTION_UNKNOWN;
+		return Option::Charset;
+	return Option::Unknown;
 }
 
-enum Format {
-	FORMAT_UNKNOWN,
-	FORMAT_BASE64,
-	FORMAT_BASE64URL
+enum class Format {
+	Unknown,
+	Base64,
+	Base64Url
 };
 
-inline Format classify_format(const std::string &value) {
+inline Format classify_format(std::string_view value) noexcept {
 	if(value == "base64")
-		return FORMAT_BASE64;
+		return Format::Base64;
 	if(value == "base64url")
-		return FORMAT_BASE64URL;
-	return FORMAT_UNKNOWN;
+		return Format::Base64Url;
+	return Format::Unknown;
 }
 
 struct Encrypt_options {
-	int algo;
-	int bits;
-	size_t iv_len;
-	bool charset_explicit;
+	pa_apus_crypto::AlgoId algo = pa_apus_crypto::AlgoId::AesGcm;
+	int bits = pa_apus_crypto::AES_BITS_256;
+	std::size_t iv_len = pa_apus_crypto::GCM_NONCE_BYTES;
+	bool charset_explicit = false;
 	/// base64url without padding is the default envelope representation.
-	int format;
-
-	Encrypt_options():
-		algo(pa_apus_crypto::ALGO_GCM),
-		bits(pa_apus_crypto::AES_BITS_256),
-		iv_len(pa_apus_crypto::GCM_IV_LEN),
-		charset_explicit(false),
-		format(FORMAT_BASE64URL) {
-	}
+	Format format = Format::Base64Url;
 };
 
-inline bool apply_mode(const std::string &value, Encrypt_options &options) {
+inline bool apply_mode(std::string_view value, Encrypt_options &options) noexcept {
 	if(value == "gcm") {
-		options.algo = pa_apus_crypto::ALGO_GCM;
-		options.iv_len = pa_apus_crypto::GCM_IV_LEN;
+		options.algo = pa_apus_crypto::AlgoId::AesGcm;
+		options.iv_len = pa_apus_crypto::GCM_NONCE_BYTES;
 		return true;
 	}
 	if(value == "cbc") {
-		options.algo = pa_apus_crypto::ALGO_CBC;
-		options.iv_len = pa_apus_crypto::CBC_IV_LEN;
+		options.algo = pa_apus_crypto::AlgoId::AesCbcHmacSha256;
+		options.iv_len = pa_apus_crypto::CBC_IV_BYTES;
 		return true;
 	}
 	return false;
 }
 
-inline bool valid_bits(int bits) {
+inline bool valid_bits(int bits) noexcept {
 	return pa_apus_crypto::is_aes_bits(bits);
 }
 
-inline bool valid_length(int length) {
+inline bool valid_length(std::size_t length) noexcept {
 	return pa_apus_crypto::is_password_length(length);
 }
 
@@ -105,10 +103,10 @@ inline bool valid_length(int length) {
 /// whitespace or '+'. On failure (including int overflow) returns false and
 /// leaves value intact; the caller reports a static message, so the rejected
 /// text never reaches an exception source.
-inline bool parse_int(const std::string &text, int &value) {
+inline bool parse_int(std::string_view text, int &value) noexcept {
 	if(text.empty())
 		return false;
-	size_t i = 0;
+	std::size_t i = 0;
 	bool negative = false;
 	if(text[0] == '-') {
 		negative = true;
@@ -116,8 +114,8 @@ inline bool parse_int(const std::string &text, int &value) {
 		if(i == text.size())
 			return false;
 	}
-	const int64_t limit = negative ? (int64_t)INT_MAX + 1 : (int64_t)INT_MAX;
-	int64_t result = 0;
+	const std::int64_t limit = negative ? static_cast<std::int64_t>(INT_MAX) + 1 : static_cast<std::int64_t>(INT_MAX);
+	std::int64_t result = 0;
 	for(; i < text.size(); i++) {
 		char c = text[i];
 		if(c < '0' || c > '9')
@@ -127,80 +125,73 @@ inline bool parse_int(const std::string &text, int &value) {
 			return false;
 		result = result * 10 + digit;
 	}
-	value = (int)(negative ? -result : result);
+	value = static_cast<int>(negative ? -result : result);
 	return true;
 }
 
-inline bool charset_allowed(bool is_text, bool charset_explicit) {
+inline bool charset_allowed(bool is_text, bool charset_explicit) noexcept {
 	return is_text || !charset_explicit;
 }
 
-inline bool rejects_nul(int dtype, const std::string &data) {
-	return dtype == pa_apus_crypto::DTYPE_STRING
-		&& data.find('\0') != std::string::npos;
+inline bool rejects_nul(pa_apus_crypto::Dtype dtype,
+		std::string_view data) noexcept {
+	return dtype == pa_apus_crypto::Dtype::String
+		&& data.find('\0') != std::string_view::npos;
 }
 
 // argon2id: hash string parsing and formatting
 
-const char *const ARGON2_EMPTY_PASSWORD =
+inline constexpr const char *ARGON2_EMPTY_PASSWORD =
 	"apus/crypto: password must not be empty";
 
-enum {
-	ARGON2_VERSION = 19,
-	ARGON2_DEFAULT_M = 65536,
-	ARGON2_DEFAULT_T = 3,
-	ARGON2_DEFAULT_P = 4,
-	ARGON2_DEFAULT_HASH_LEN = 32,
-	ARGON2_SALT_LEN = 16,
-	ARGON2_MIN_M = 16384,
-	ARGON2_MAX_M = 2097152,
-	ARGON2_MIN_T = 1,
-	ARGON2_MAX_T = 10,
-	ARGON2_MIN_P = 1,
-	ARGON2_MAX_P = 8,
-	ARGON2_MIN_SALT_LEN = 8,
-	ARGON2_MAX_SALT_LEN = 64,
-	ARGON2_MIN_HASH_LEN = 16,
-	ARGON2_MAX_HASH_LEN = 64
-};
+inline constexpr unsigned ARGON2_VERSION = 19;
+inline constexpr unsigned ARGON2_DEFAULT_M_KIB = 65536;
+inline constexpr unsigned ARGON2_DEFAULT_T = 3;
+inline constexpr unsigned ARGON2_DEFAULT_P = 4;
+inline constexpr std::size_t ARGON2_DEFAULT_HASH_BYTES = 32;
+inline constexpr std::size_t ARGON2_SALT_BYTES = 16;
+inline constexpr unsigned ARGON2_MIN_M_KIB = 16384;
+inline constexpr unsigned ARGON2_MAX_M_KIB = 2097152;
+inline constexpr unsigned ARGON2_MIN_T = 1;
+inline constexpr unsigned ARGON2_MAX_T = 10;
+inline constexpr unsigned ARGON2_MIN_P = 1;
+inline constexpr unsigned ARGON2_MAX_P = 8;
+inline constexpr std::size_t ARGON2_MIN_SALT_BYTES = 8;
+inline constexpr std::size_t ARGON2_MAX_SALT_BYTES = 64;
+inline constexpr std::size_t ARGON2_MIN_HASH_BYTES = 16;
+inline constexpr std::size_t ARGON2_MAX_HASH_BYTES = 64;
 
-enum Argon2_status {
-	ARGON2_OK = 0,
-	ARGON2_BAD_FORMAT,
-	ARGON2_BAD_ALGORITHM,
-	ARGON2_BAD_VERSION,
-	ARGON2_BAD_PARAMS
+enum class Argon2_status {
+	Ok = 0,
+	BadFormat,
+	BadAlgorithm,
+	BadVersion,
+	BadParams
 };
 
 /// What the adapter must compute for one argon2id-crypt call.
 struct Argon2_request {
-	unsigned m;      ///< memory in KiB
-	unsigned t;      ///< iterations
-	unsigned p;      ///< lanes, computed sequentially
-	size_t salt_len;
-	size_t hash_len;
-	bool has_salt;   ///< false: generate ARGON2_SALT_LEN random bytes
+	unsigned m = ARGON2_DEFAULT_M_KIB;  ///< memory in KiB
+	unsigned t = ARGON2_DEFAULT_T;      ///< iterations
+	unsigned p = ARGON2_DEFAULT_P;      ///< lanes, computed sequentially
+	std::size_t salt_len = ARGON2_SALT_BYTES;
+	std::size_t hash_len = ARGON2_DEFAULT_HASH_BYTES;
+	bool has_salt = false;  ///< false: generate ARGON2_SALT_BYTES bytes
 	std::string salt;
-
-	Argon2_request():
-		m(ARGON2_DEFAULT_M), t(ARGON2_DEFAULT_T), p(ARGON2_DEFAULT_P),
-		salt_len(ARGON2_SALT_LEN), hash_len(ARGON2_DEFAULT_HASH_LEN),
-		has_salt(false) {
-	}
 };
 
-inline bool base64_is_space(char c) {
+inline constexpr bool base64_is_space(char c) noexcept {
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
 /// Prepare a P3C envelope token for the kernel decoder: map both alphabets
 /// to the standard one, and complete missing padding. Mapping is 1:1 and the
 /// kernel reports positions against this string, so no earlier offset moves.
-inline std::string prepare_envelope_token(const std::string &text) {
-	std::string out = text;
-	size_t data_chars = 0;
+inline std::string prepare_envelope_token(std::string_view text) {
+	std::string out(text);
+	std::size_t data_chars = 0;
 	bool padded = false;
-	for(size_t i = 0; i < out.size(); i++) {
+	for(std::size_t i = 0; i < out.size(); i++) {
 		char c = out[i];
 		if(c == '-') {
 			out[i] = '+';
@@ -215,7 +206,7 @@ inline std::string prepare_envelope_token(const std::string &text) {
 	}
 	if(padded)
 		return out;
-	size_t remainder = data_chars % 4;
+	std::size_t remainder = data_chars % 4;
 	if(remainder == 2)
 		out += "==";
 	else if(remainder == 3)
@@ -224,7 +215,7 @@ inline std::string prepare_envelope_token(const std::string &text) {
 }
 
 /// Strict base64 for hash string fields: standard alphabet, no padding.
-inline int argon2_base64_value(char c) {
+inline int argon2_base64_value(char c) noexcept {
 	if(c >= 'A' && c <= 'Z')
 		return c - 'A';
 	if(c >= 'a' && c <= 'z')
@@ -238,18 +229,18 @@ inline int argon2_base64_value(char c) {
 	return -1;
 }
 
-inline bool argon2_base64_decode(const std::string &text, std::string &out) {
+inline bool argon2_base64_decode(std::string_view text, std::string &out) {
 	if(text.empty() || text.size() % 4 == 1)
 		return false;
 	out.clear();
 	out.reserve(text.size() / 4 * 3 + 2);
-	uint32_t buffer = 0;
+	std::uint32_t buffer = 0;
 	int bits = 0;
-	for(size_t i = 0; i < text.size(); i++) {
+	for(std::size_t i = 0; i < text.size(); i++) {
 		int value = argon2_base64_value(text[i]);
 		if(value < 0)
 			return false;
-		buffer = (buffer << 6) | (uint32_t)value;
+		buffer = (buffer << 6) | static_cast<std::uint32_t>(value);
 		bits += 6;
 		if(bits >= 8) {
 			bits -= 8;
@@ -264,16 +255,16 @@ inline bool argon2_base64_decode(const std::string &text, std::string &out) {
 	return true;
 }
 
-inline std::string argon2_base64_encode(const std::string &data) {
-	static const char alphabet[] =
+inline std::string argon2_base64_encode(std::string_view data) {
+	static constexpr char alphabet[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 	std::string out;
 	out.reserve((data.size() + 2) / 3 * 4);
-	size_t i = 0;
+	std::size_t i = 0;
 	while(i + 2 < data.size()) {
-		uint32_t triple = ((uint32_t)(unsigned char)data[i] << 16)
-			| ((uint32_t)(unsigned char)data[i + 1] << 8)
-			| (uint32_t)(unsigned char)data[i + 2];
+		std::uint32_t triple = (static_cast<std::uint32_t>(static_cast<unsigned char>(data[i])) << 16)
+			| (static_cast<std::uint32_t>(static_cast<unsigned char>(data[i + 1])) << 8)
+			| static_cast<std::uint32_t>(static_cast<unsigned char>(data[i + 2]));
 		out += alphabet[(triple >> 18) & 0x3f];
 		out += alphabet[(triple >> 12) & 0x3f];
 		out += alphabet[(triple >> 6) & 0x3f];
@@ -282,9 +273,9 @@ inline std::string argon2_base64_encode(const std::string &data) {
 	}
 	size_t rest = data.size() - i;
 	if(rest) {
-		uint32_t triple = (uint32_t)(unsigned char)data[i] << 16;
+		std::uint32_t triple = static_cast<std::uint32_t>(static_cast<unsigned char>(data[i])) << 16;
 		if(rest == 2)
-			triple |= (uint32_t)(unsigned char)data[i + 1] << 8;
+			triple |= static_cast<std::uint32_t>(static_cast<unsigned char>(data[i + 1])) << 8;
 		out += alphabet[(triple >> 18) & 0x3f];
 		out += alphabet[(triple >> 12) & 0x3f];
 		if(rest == 2)
@@ -296,8 +287,8 @@ inline std::string argon2_base64_encode(const std::string &data) {
 /// Strict UTF-8 check for passwords: overlong forms, surrogates, values
 /// above U+10FFFF, stray continuation bytes and truncated sequences are
 /// rejected. A password is never silently replaced with '?'.
-inline bool valid_utf8(const std::string &text) {
-	size_t i = 0;
+inline bool valid_utf8(std::string_view text) noexcept {
+	std::size_t i = 0;
 	while(i < text.size()) {
 		unsigned char c = (unsigned char)text[i];
 		if(c < 0x80) {
@@ -305,7 +296,7 @@ inline bool valid_utf8(const std::string &text) {
 			continue;
 		}
 		size_t extra;
-		uint32_t code;
+		std::uint32_t code;
 		if((c & 0xe0) == 0xc0) {
 			extra = 1;
 			code = c & 0x1f;
@@ -340,41 +331,41 @@ inline bool valid_utf8(const std::string &text) {
 }
 
 /// Trim ASCII whitespace at both ends; the password is never trimmed.
-inline std::string trim_edges(const std::string &text) {
-	size_t begin = 0;
+inline std::string trim_edges(std::string_view text) {
+	std::size_t begin = 0;
 	while(begin < text.size()
 			&& (text[begin] == ' ' || text[begin] == '\t'
 				|| text[begin] == '\r' || text[begin] == '\n'))
 		begin++;
-	size_t end = text.size();
+	std::size_t end = text.size();
 	while(end > begin
 			&& (text[end - 1] == ' ' || text[end - 1] == '\t'
 				|| text[end - 1] == '\r' || text[end - 1] == '\n'))
 		end--;
-	return text.substr(begin, end - begin);
+	return std::string(text.substr(begin, end - begin));
 }
 
 /// Strict unsigned decimal: digits only, no sign, no overflow.
-inline bool parse_uint(const std::string &text, unsigned &value) {
+inline bool parse_uint(std::string_view text, unsigned &value) noexcept {
 	if(text.empty() || text.size() > 10)
 		return false;
 	// Canonical decimal only: leading zeros would re-encode differently and
 	// break "a full hash string returns the same string".
 	if(text.size() > 1 && text[0] == '0')
 		return false;
-	uint64_t result = 0;
-	for(size_t i = 0; i < text.size(); i++) {
+	std::int64_t result = 0;
+	for(std::size_t i = 0; i < text.size(); i++) {
 		if(text[i] < '0' || text[i] > '9')
 			return false;
-		result = result * 10 + (uint64_t)(text[i] - '0');
+		result = result * 10 + static_cast<std::int64_t>(text[i] - '0');
 		if(result > 0xffffffffu)
 			return false;
 	}
-	value = (unsigned)result;
+	value = static_cast<unsigned>(result);
 	return true;
 }
 
-inline bool parse_argon2_params(const std::string &text, Argon2_request &request) {
+inline bool parse_argon2_params(std::string_view text, Argon2_request &request) {
 	// exactly "m=...,t=...,p=..."
 	if(text.compare(0, 2, "m=") != 0)
 		return false;
@@ -401,25 +392,25 @@ inline bool parse_argon2_params(const std::string &text, Argon2_request &request
 
 /// Parse the optional hash string argument of argon2id-crypt. An empty string or a
 /// bare "$argon2id$" means "defaults with a random salt".
-inline Argon2_status parse_argon2_hash_string(const std::string &raw,
+inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 		Argon2_request &request) {
 	request = Argon2_request();
 	std::string text = trim_edges(raw);
 	if(text.empty() || text == "$argon2id$")
-		return ARGON2_OK;
+		return Argon2_status::Ok;
 	if(text[0] != '$')
-		return ARGON2_BAD_FORMAT;
+		return Argon2_status::BadFormat;
 	if(text.compare(0, 10, "$argon2id$") != 0)
-		return ARGON2_BAD_ALGORITHM;
+		return Argon2_status::BadAlgorithm;
 
 	// fields: "argon2id", "v=19", "m=...,t=...,p=...", optional salt, optional hash
-	std::string parts[6];
-	size_t count = 0;
-	size_t start = 1;
-	for(size_t i = 1; i <= text.size(); i++) {
+	std::array<std::string, 6> parts;
+	std::size_t count = 0;
+	std::size_t start = 1;
+	for(std::size_t i = 1; i <= text.size(); i++) {
 		if(i == text.size() || text[i] == '$') {
-			if(count == 6)
-				return ARGON2_BAD_FORMAT;
+			if(count == parts.size())
+				return Argon2_status::BadFormat;
 			parts[count++].assign(text, start, i - start);
 			start = i + 1;
 		}
@@ -430,79 +421,83 @@ inline Argon2_status parse_argon2_hash_string(const std::string &raw,
 		// A partial string may end with '$' where the salt goes; a full hash string
 		// (five fields) must not.
 		if(count - 1 >= 5)
-			return ARGON2_BAD_FORMAT;
+			return Argon2_status::BadFormat;
 		count--;
 	}
 	if(count > 5)
-		return ARGON2_BAD_FORMAT;
+		return Argon2_status::BadFormat;
 	if(count < 2 || parts[0] != "argon2id")
-		return ARGON2_BAD_ALGORITHM;
+		return Argon2_status::BadAlgorithm;
 	if(count < 3)
-		return ARGON2_BAD_FORMAT;
+		return Argon2_status::BadFormat;
 	char version_field[16];
 	snprintf(version_field, sizeof(version_field), "v=%u",
-		(unsigned)ARGON2_VERSION);
+		ARGON2_VERSION);
 	if(parts[1] != version_field)
 		return parts[1].compare(0, 2, "v=") == 0
-			? ARGON2_BAD_VERSION : ARGON2_BAD_FORMAT;
+			? Argon2_status::BadVersion : Argon2_status::BadFormat;
 	if(!parse_argon2_params(parts[2], request))
-		return ARGON2_BAD_FORMAT;
+		return Argon2_status::BadFormat;
 
 	bool has_hash = count == 5;
 	if(count >= 4) {
 		request.has_salt = true;
 		if(!argon2_base64_decode(parts[3], request.salt))
-			return ARGON2_BAD_FORMAT;
+			return Argon2_status::BadFormat;
 		request.salt_len = request.salt.size();
 	}
 	if(has_hash) {
 		std::string stored;
 		if(!argon2_base64_decode(parts[4], stored))
-			return ARGON2_BAD_FORMAT;
+			return Argon2_status::BadFormat;
 		request.hash_len = stored.size();
 	}
 
-	bool memory_ok = request.m >= (unsigned)ARGON2_MIN_M
-		&& request.m <= (unsigned)ARGON2_MAX_M;
-	bool time_ok = request.t >= (unsigned)ARGON2_MIN_T
-		&& request.t <= (unsigned)ARGON2_MAX_T;
-	bool lanes_ok = request.p >= (unsigned)ARGON2_MIN_P
-		&& request.p <= (unsigned)ARGON2_MAX_P;
+	bool memory_ok = request.m >= ARGON2_MIN_M_KIB
+		&& request.m <= ARGON2_MAX_M_KIB;
+	bool time_ok = request.t >= ARGON2_MIN_T
+		&& request.t <= ARGON2_MAX_T;
+	bool lanes_ok = request.p >= ARGON2_MIN_P
+		&& request.p <= ARGON2_MAX_P;
 	if(!memory_ok || !time_ok || !lanes_ok)
-		return ARGON2_BAD_PARAMS;
-	bool salt_ok = request.salt_len >= (size_t)ARGON2_MIN_SALT_LEN
-		&& request.salt_len <= (size_t)ARGON2_MAX_SALT_LEN;
+		return Argon2_status::BadParams;
+	bool salt_ok = request.salt_len >= ARGON2_MIN_SALT_BYTES
+		&& request.salt_len <= ARGON2_MAX_SALT_BYTES;
 	if(request.has_salt && !salt_ok)
-		return ARGON2_BAD_PARAMS;
-	bool hash_ok = request.hash_len >= (size_t)ARGON2_MIN_HASH_LEN
-		&& request.hash_len <= (size_t)ARGON2_MAX_HASH_LEN;
+		return Argon2_status::BadParams;
+	bool hash_ok = request.hash_len >= ARGON2_MIN_HASH_BYTES
+		&& request.hash_len <= ARGON2_MAX_HASH_BYTES;
 	if(has_hash && !hash_ok)
-		return ARGON2_BAD_PARAMS;
-	return ARGON2_OK;
+		return Argon2_status::BadParams;
+	return Argon2_status::Ok;
 }
 
 /// Full hash string for a computed salt and hash, in the canonical order.
 inline std::string argon2_hash_string_encode(const Argon2_request &request,
-		const std::string &salt, const std::string &hash) {
+		std::string_view salt, std::string_view hash) {
 	char header[64];
 	snprintf(header, sizeof(header),
-		"$argon2id$v=%u$m=%u,t=%u,p=%u", (unsigned)ARGON2_VERSION,
+		"$argon2id$v=%u$m=%u,t=%u,p=%u", ARGON2_VERSION,
 		request.m, request.t, request.p);
-	return std::string(header) + "$" + argon2_base64_encode(salt)
-		+ "$" + argon2_base64_encode(hash);
+	std::string result(header);
+	result += "$";
+	result += argon2_base64_encode(salt);
+	result += "$";
+	result += argon2_base64_encode(hash);
+	return result;
 }
 
 /// Class-prefixed text for a rejected hash string (ADR 0008).
-inline const char *argon2_status_message(Argon2_status status) {
+inline const char *argon2_status_message(Argon2_status status) noexcept {
 	switch(status) {
-	case ARGON2_BAD_ALGORITHM:
+	case Argon2_status::BadAlgorithm:
 		return "apus/crypto: only argon2id is supported";
-	case ARGON2_BAD_VERSION:
+	case Argon2_status::BadVersion:
 		// The adapter formats this one with ARGON2_VERSION.
 		return "apus/crypto: argon2id version is not supported";
-	case ARGON2_BAD_PARAMS:
+	case Argon2_status::BadParams:
 		return "apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64";
-	case ARGON2_BAD_FORMAT:
+	case Argon2_status::BadFormat:
 	default:
 		return "apus/crypto: argon2id hash string must start with $argon2id$";
 	}
