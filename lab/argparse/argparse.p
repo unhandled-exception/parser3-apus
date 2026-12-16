@@ -742,13 +742,7 @@ locals
 
 @_isAllDigits[aString]
 ## true, если строка непустая и состоит только из цифр [0-9].
-  $lMatched(^aString.match[$self._digitsRegex])
-
-  ^if($lMatched > 0){
-    $result(true)
-  }{
-    $result(false)
-  }
+  $result(^aString.match[$self._digitsRegex] > 0)
 
 @_isNegativeNumber[aArg]
 ## Проверяет, похож ли аргумент на отрицательное число (Python regex ^-\d+$|^-\d*\.\d+$).
@@ -1170,20 +1164,12 @@ locals
   }
 
   ^if($lNargs eq "default"){
-    ^if($lA == 1){
-      $result(true)
-    }{
-      $result(false)
-    }
+    $result($lA == 1)
     ^return[]
   }
 
   ^if($lNargs eq "?"){
-    ^if($lA <= 1){
-      $result(true)
-    }{
-      $result(false)
-    }
+    $result($lA <= 1)
     ^return[]
   }
 
@@ -1193,21 +1179,12 @@ locals
   }
 
   ^if($lNargs eq "+"){
-    ^if($lA >= 1){
-      $result(true)
-    }{
-      $result(false)
-    }
+    $result($lA >= 1)
     ^return[]
   }
 
   $lN(^lNargs.int(0))
-
-  ^if($lA == $lN){
-    $result(true)
-  }{
-    $result(false)
-  }
+  $result($lA == $lN)
 
 @_possiblePositionalCounts[aAction;aPattern;aPos]
 ## Возвращает возможные длины среза для позиционного действия от большего к меньшему
@@ -1587,48 +1564,21 @@ locals
 @_valuesEqual[aFirst;aSecond]
 ## Сравнение значений с учётом типа (void/bool/string/числа) для choices.
   ^if($aFirst is void || $aSecond is void){
-    ^if($aFirst is void && $aSecond is void){
-      $result(true)
-    }{
-      $result(false)
-    }
-
+    $result($aFirst is void && $aSecond is void)
     ^return[]
   }
 
   ^if($aFirst is bool || $aSecond is bool){
-    ^if($aFirst is bool && $aSecond is bool){
-      ^if($aFirst && $aSecond || !$aFirst && !$aSecond){
-        $result(true)
-      }{
-        $result(false)
-      }
-    }{
-      $result(false)
-    }
-
+    $result($aFirst is bool && $aSecond is bool && ($aFirst && $aSecond || !$aFirst && !$aSecond))
     ^return[]
   }
 
   ^if($aFirst is string || $aSecond is string){
-    ^if($aFirst is string && $aSecond is string){
-      ^if($aFirst eq $aSecond){
-        $result(true)
-      }{
-        $result(false)
-      }
-    }{
-      $result(false)
-    }
-
+    $result($aFirst is string && $aSecond is string && $aFirst eq $aSecond)
     ^return[]
   }
 
-  ^if($aFirst == $aSecond){
-    $result(true)
-  }{
-    $result(false)
-  }
+  $result($aFirst == $aSecond)
 
 @_checkValue[aAction;aValue]
 ## Проверяет значение по choices и бросает Python-совместимую ошибку invalid choice.

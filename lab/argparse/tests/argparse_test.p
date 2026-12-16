@@ -19,22 +19,20 @@ locals
 
 @parseExit[aArgs]
 ## Запускает parseArgs и ловит apus.argparse.exit: возвращает type/source/comment или parsed.
-  $lResult[^hash::create[]]
-  $lResult.type[$void]
-  $lResult.source[$void]
-  $lResult.comment[$void]
+  $result[^hash::create[]]
+  $result.type[$void]
+  $result.source[$void]
+  $result.comment[$void]
 
   ^try{
     $lParsed[^self.parser.parseArgs[$aArgs]]
-    $lResult.parsed[$lParsed]
+    $result.parsed[$lParsed]
   }{
     $exception.handled(true)
-    $lResult.type[$exception.type]
-    $lResult.source[$exception.source]
-    $lResult.comment[$exception.comment]
+    $result.type[$exception.type]
+    $result.source[$exception.source]
+    $result.comment[$exception.comment]
   }
-
-  $result[$lResult]
 
 @testStoreTrue[]
 ## storeTrue: с флагом поле true, без флага — false.
@@ -163,10 +161,7 @@ locals
   $lNamespace2[^self.parser.parseArgs[^A[]]]
 
   ^self.assertTrue($lNamespace2.files is array)
-
-  $lFilesCount(^lNamespace2.files.count[])
-
-  ^self.assertNumEq[$lFilesCount;0]
+  ^self.assertTrue(!$lNamespace2.files)
 
   $lNamespace3[^self.parser.parseArgs[^A[]]]
 
@@ -600,7 +595,7 @@ options:
   $lNamespace[^self.parser.parseArgs[^A[--tag]]]
 
   ^self.assertTrue($lNamespace.tag is array)
-  ^self.assertNumEq[^lNamespace.tag.count[];0]
+  ^self.assertTrue(!$lNamespace.tag)
 
   $lNamespace2[^self.parser.parseArgs[^A[--tag;a;b]]]
 
@@ -706,10 +701,7 @@ prog: error: argument --num: invalid int value: '1__0'
   $lNamespace2[^lParser2.parseArgs[^A[x]]]
 
   ^self.assertTrue($lNamespace2.a is array)
-
-  $lCount(^lNamespace2.a.count[])
-
-  ^self.assertNumEq[$lCount;0]
+  ^self.assertTrue(!$lNamespace2.a)
   ^self.assertEq[$lNamespace2.b;x]
 
 @testUnknownClusterWithKnownOption[]
