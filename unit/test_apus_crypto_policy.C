@@ -17,14 +17,14 @@ int main() {
 	Encrypt_options options;
 	CHECK_EQ(options.algo, pa_apus_crypto::AlgoId::AesGcm);
 	CHECK_EQ(options.bits, pa_apus_crypto::AES_BITS_256);
-	CHECK_EQ(options.iv_len, (std::size_t)pa_apus_crypto::GCM_NONCE_BYTES);
+	CHECK_EQ(options.iv_len, static_cast<std::size_t>(pa_apus_crypto::GCM_NONCE_BYTES));
 
 	CHECK(apply_mode("cbc", options));
 	CHECK_EQ(options.algo, pa_apus_crypto::AlgoId::AesCbcHmacSha256);
-	CHECK_EQ(options.iv_len, (std::size_t)pa_apus_crypto::CBC_IV_BYTES);
+	CHECK_EQ(options.iv_len, static_cast<std::size_t>(pa_apus_crypto::CBC_IV_BYTES));
 	CHECK(apply_mode("gcm", options));
 	CHECK_EQ(options.algo, pa_apus_crypto::AlgoId::AesGcm);
-	CHECK_EQ(options.iv_len, (std::size_t)pa_apus_crypto::GCM_NONCE_BYTES);
+	CHECK_EQ(options.iv_len, static_cast<std::size_t>(pa_apus_crypto::GCM_NONCE_BYTES));
 	CHECK(!apply_mode("ctr", options));
 
 

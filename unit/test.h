@@ -58,7 +58,7 @@ inline std::string to_text(char *value) {
 	return value ? value : "(null)";
 }
 
-template<size_t N>
+template<std::size_t N>
 inline std::string to_text(const char (&value)[N]) {
 	return std::string(value);
 }

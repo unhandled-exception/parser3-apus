@@ -300,7 +300,7 @@ inline bool valid_utf8(std::string_view text) noexcept {
 			i++;
 			continue;
 		}
-		size_t extra;
+		std::size_t extra;
 		std::uint32_t code;
 		if((c & 0xe0) == 0xc0) {
 			extra = 1;
@@ -316,7 +316,7 @@ inline bool valid_utf8(std::string_view text) noexcept {
 		}
 		if(i + extra >= text.size())
 			return false;
-		for(size_t j = 1; j <= extra; j++) {
+		for(std::size_t j = 1; j <= extra; j++) {
 			unsigned char next = (unsigned char)text[i + j];
 			if((next & 0xc0) != 0x80)
 				return false;
@@ -374,10 +374,10 @@ inline bool parse_argon2_params(std::string_view text, Argon2_request &request) 
 	// exactly "m=...,t=...,p=..."
 	if(text.compare(0, 2, "m=") != 0)
 		return false;
-	size_t comma_t = text.find(",t=");
+	std::size_t comma_t = text.find(",t=");
 	if(comma_t == std::string::npos)
 		return false;
-	size_t comma_p = text.find(",p=", comma_t + 3);
+	std::size_t comma_p = text.find(",p=", comma_t + 3);
 	if(comma_p == std::string::npos)
 		return false;
 	if(text.find(',', comma_p + 3) != std::string::npos)

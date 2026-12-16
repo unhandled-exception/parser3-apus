@@ -1,7 +1,8 @@
 #include "pa_apus_crypto.h"
 
-#include <stdio.h>
-#include <string.h>
+#include <cstddef>
+#include <cstdio>
+#include <cstring>
 #include <string>
 
 #include <openssl/crypto.h>
@@ -14,7 +15,7 @@ static int failures = 0;
 
 static void check(bool condition, const char *message) {
 	if(!condition) {
-		fprintf(stderr, "FAIL: %s\n", message);
+		std::fprintf(stderr, "FAIL: %s\n", message);
 		failures++;
 	}
 }
@@ -26,7 +27,7 @@ static std::string hex_string(const std::string &value) {
 	std::string result;
 	char hex[3];
 	for(std::size_t i = 0; i < value.size(); i++) {
-		snprintf(hex, sizeof(hex), "%02x", (unsigned char)value[i]);
+		std::snprintf(hex, sizeof(hex), "%02x", (unsigned char)value[i]);
 		result += hex;
 	}
 	return result;
@@ -36,7 +37,7 @@ static std::string from_hex(const char *value) {
 	std::string result;
 	for(std::size_t i = 0; value[i] && value[i + 1]; i += 2) {
 		unsigned byte = 0;
-		sscanf(value + i, "%2x", &byte);
+		std::sscanf(value + i, "%2x", &byte);
 		result.push_back((char)byte);
 	}
 	return result;
@@ -57,7 +58,7 @@ static Input input(AlgoId algo, int bits, const unsigned char *iv, std::size_t i
 static void test_hkdf_rfc5869() {
 	{
 		unsigned char ikm[22];
-		memset(ikm, 0x0b, sizeof(ikm));
+		std::memset(ikm, 0x0b, sizeof(ikm));
 		const unsigned char salt[] = {
 			0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
 			0x08, 0x09, 0x0a, 0x0b, 0x0c
@@ -93,7 +94,7 @@ static void test_hkdf_rfc5869() {
 	}
 	{
 		unsigned char ikm[22];
-		memset(ikm, 0x0b, sizeof(ikm));
+		std::memset(ikm, 0x0b, sizeof(ikm));
 		std::string actual = hex_string(hkdf_sha256(ikm, sizeof(ikm),
 			nullptr, 0, nullptr, 0, 42));
 		const char *expected =
@@ -118,7 +119,7 @@ static void test_roundtrip() {
 	for(int bits = 128; bits <= 256; bits += 64) {
 		Input gcm = input(AlgoId::AesGcm, bits, gcm_iv, sizeof(gcm_iv));
 		std::string token = seal(gcm, (const unsigned char *)plaintext,
-			strlen(plaintext), secret, sizeof(secret) - 1);
+			std::strlen(plaintext), secret, sizeof(secret) - 1);
 		Opened opened = open(token, secret, sizeof(secret) - 1);
 		check(opened.plaintext == plaintext, "GCM roundtrip");
 		check(opened.dtype == Dtype::String, "GCM dtype");
@@ -126,7 +127,7 @@ static void test_roundtrip() {
 
 		Input cbc = input(AlgoId::AesCbcHmacSha256, bits, cbc_iv, sizeof(cbc_iv));
 		token = seal(cbc, (const unsigned char *)plaintext,
-			strlen(plaintext), secret, sizeof(secret) - 1);
+			std::strlen(plaintext), secret, sizeof(secret) - 1);
 		opened = open(token, secret, sizeof(secret) - 1);
 		check(opened.plaintext == plaintext, "CBC roundtrip");
 	}
@@ -150,7 +151,7 @@ static void test_empty_and_padding() {
 	for(std::size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
 		Input cbc = input(AlgoId::AesCbcHmacSha256, 256, iv, sizeof(iv));
 		std::string token = seal(cbc, (const unsigned char *)lengths[i],
-			strlen(lengths[i]), secret, sizeof(secret) - 1);
+			std::strlen(lengths[i]), secret, sizeof(secret) - 1);
 		Opened opened = open(token, secret, sizeof(secret) - 1);
 		check(opened.plaintext == lengths[i], "CBC padding boundary");
 	}
@@ -356,7 +357,7 @@ static void test_known_envelopes() {
 
 	Input gcm = input(AlgoId::AesGcm, 256, gcm_iv, sizeof(gcm_iv));
 	std::string gcm_token = seal(gcm, (const unsigned char *)plaintext,
-		strlen(plaintext), secret, sizeof(secret) - 1);
+		std::strlen(plaintext), secret, sizeof(secret) - 1);
 	const char *gcm_expected =
 		"503343010101010001000c000102030405060708090a0b"
 		"1027363436248723e8b111f6f021d66bed222f4a1e5c62f758f7";
@@ -364,7 +365,7 @@ static void test_known_envelopes() {
 
 	Input cbc = input(AlgoId::AesCbcHmacSha256, 256, cbc_iv, sizeof(cbc_iv));
 	std::string cbc_token = seal(cbc, (const unsigned char *)plaintext,
-		strlen(plaintext), secret, sizeof(secret) - 1);
+		std::strlen(plaintext), secret, sizeof(secret) - 1);
 	const char *cbc_expected =
 		"5033430102010100010010000102030405060708090a0b0c0d0e0f"
 		"202d02d2bdda0e21037a20d980da5b5a11e8ecda48676a57ceee"
@@ -390,7 +391,7 @@ static void expect_error(const std::string &token, const unsigned char *secret,
 	} catch(const Error &error) {
 		threw = true;
 		if(code != Error::Code::OK && error.code != code) {
-			fprintf(stderr, "FAIL: %s (code %d, expected %d)\n",
+			std::fprintf(stderr, "FAIL: %s (code %d, expected %d)\n",
 				message, static_cast<int>(error.code), static_cast<int>(code));
 			failures++;
 			return;
@@ -488,18 +489,18 @@ static bool message_contains(Error::Code expected, const std::string &token,
 		open(token, secret, secret_len);
 	} catch(const Error &error) {
 		if(error.code != expected) {
-			fprintf(stderr, "FAIL: %s: wrong code %d\n", message,
+			std::fprintf(stderr, "FAIL: %s: wrong code %d\n", message,
 				static_cast<int>(error.code));
 			return false;
 		}
 		if(error.message.find(needle) == std::string::npos) {
-			fprintf(stderr, "FAIL: %s: '%s' does not contain '%s'\n",
+			std::fprintf(stderr, "FAIL: %s: '%s' does not contain '%s'\n",
 				message, error.message.c_str(), needle);
 			return false;
 		}
 		return true;
 	}
-	fprintf(stderr, "FAIL: %s: did not throw\n", message);
+	std::fprintf(stderr, "FAIL: %s: did not throw\n", message);
 	return false;
 }
 
@@ -591,7 +592,7 @@ static bool is_password_char(char c) {
 	static constexpr char allowed[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 		"!@#$%^*()-_=+[]{}:;,.?";
-	return c != 0 && strchr(allowed, c) != 0;
+	return c != 0 && std::strchr(allowed, c) != 0;
 }
 
 struct RandomSourceFailure {};
@@ -879,8 +880,8 @@ int main() {
 	const char version_prefix[] = "OpenSSL ";
 	const std::size_t version_prefix_len = sizeof(version_prefix) - 1;
 	const char *version = openssl_version();
-	check(version && strncmp(version, version_prefix, version_prefix_len) == 0
-		&& strlen(version) > version_prefix_len,
+	check(version && std::strncmp(version, version_prefix, version_prefix_len) == 0
+		&& std::strlen(version) > version_prefix_len,
 		"OpenSSL runtime version string");
 	test_hkdf_rfc5869();
 	test_roundtrip();
@@ -895,7 +896,7 @@ int main() {
 	test_openssl_wrappers();
 	test_genpassword();
 	if(failures) {
-		fprintf(stderr, "%d test(s) failed\n", failures);
+		std::fprintf(stderr, "%d test(s) failed\n", failures);
 		return 1;
 	}
 	printf("apus/crypto unit tests: OK\n");

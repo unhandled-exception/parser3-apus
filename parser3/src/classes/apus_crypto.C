@@ -36,7 +36,7 @@ volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_PA_VAPUS_CRYPTO_H;
 // defines
 
 constexpr int DEFAULT_AES_BITS = pa_apus_crypto::AES_BITS_256;
-constexpr std::size_t DEFAULT_PASSWORD_LENGTH = 20;
+constexpr std::size_t DEFAULT_PASSWORD_CHARS = 20;
 
 // class
 
@@ -128,7 +128,7 @@ static void apus_crypto_fail(const Error &error) {
 	throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s", error.message.c_str());
 }
 
-static void random_private_fill(unsigned char *buffer, size_t size, void *) {
+static void random_private_fill(unsigned char *buffer, std::size_t size, void *) {
 	pa_apus_crypto::random_private_bytes(buffer, size);
 }
 
@@ -272,7 +272,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 
 static void _genpassword(Request& r, MethodParams& params) {
 	const char *const message = apus_crypto_policy::BAD_LENGTH;
-	std::size_t length = DEFAULT_PASSWORD_LENGTH;
+	std::size_t length = DEFAULT_PASSWORD_CHARS;
 
 	if(params.count() > 0) {
 		if(params[0].is("double")) {

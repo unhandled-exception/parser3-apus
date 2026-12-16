@@ -16,7 +16,6 @@
 
 namespace pa_apus_crypto {
 
-
 constexpr std::array<unsigned char, 3> MAGIC = { 'P', '3', 'C' };
 constexpr std::uint8_t VERSION = 1;
 constexpr std::uint8_t KDF_HKDF_SHA256 = 1;
@@ -165,7 +164,7 @@ std::string base64url_encode(const unsigned char *data, std::size_t size) {
 	return result;
 }
 
-constexpr std::size_t RANDOM_STREAM_SIZE = 64;
+constexpr std::size_t RANDOM_STREAM_BYTES = 64;
 constexpr unsigned BYTE_VALUES = 256;
 
 /** Buffered view of a random byte source: one callback call per 64 bytes. */
@@ -176,8 +175,8 @@ public:
 	~RandomStream() { wipe_bytes(buffer.data(), buffer.size()); }
 
 	unsigned char next() {
-		if(pos == RANDOM_STREAM_SIZE) {
-			fill(buffer.data(), RANDOM_STREAM_SIZE, context);
+		if(pos == RANDOM_STREAM_BYTES) {
+			fill(buffer.data(), RANDOM_STREAM_BYTES, context);
 			pos = 0;
 		}
 		return buffer[pos++];
@@ -186,8 +185,8 @@ public:
 private:
 	RandomBytes fill;
 	void *context;
-	std::array<unsigned char, RANDOM_STREAM_SIZE> buffer{};
-	std::size_t pos = RANDOM_STREAM_SIZE;
+	std::array<unsigned char, RANDOM_STREAM_BYTES> buffer{};
+	std::size_t pos = RANDOM_STREAM_BYTES;
 };
 
 /** Uniform index in [0, bound) from the CSPRNG; bound must be 1..256. */
