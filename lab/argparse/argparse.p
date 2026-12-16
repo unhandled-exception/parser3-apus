@@ -35,7 +35,6 @@ locals
   $self._width(78)
 
   $self.prog[$aOptions.prog]
-
   ^if(!def $self.prog && def $request:argv.0){
     $lDefaultProg[^file:basename[$request:argv.0]]
     $self.prog[$lDefaultProg]
@@ -65,10 +64,8 @@ locals
 # все завершающие хеши-аргументы считаются опциями (их поля объединяются)
   $lOptions[^hash::create[]]
   $lNameEnd($aArgs - 1)
-
   ^while($lNameEnd >= 0){
     $lTrailingArg[$aArgs.[$lNameEnd]]
-
     ^if($lTrailingArg is hash){
       ^lOptions.add[$lTrailingArg]
       ^lNameEnd.dec[]
@@ -120,7 +117,6 @@ locals
       $lPriority(0)
       ^lOptionStrings.foreach[;v]{
         $lOptionLength(^v.length[])
-
         ^if($lOptionLength <= 2){
           ^if($lPriority < 1){
             $lDest[^self._stripPrefix[$v]]
@@ -128,7 +124,6 @@ locals
           }
         }{
           $lSecondChar[^v.mid(1;1)]
-
           ^if($lSecondChar ne "-"){
             ^if($lPriority < 2){
               $lDest[^self._stripPrefix[$v]]
@@ -154,10 +149,8 @@ locals
 
   ^if(^lOptions.contains[nargs]){
     $lRawNargs[$lOptions.nargs]
-
     ^if($lRawNargs is string){
       $lNargs[$lRawNargs]
-
       ^if($lNargs eq "..."){
         $lNargs[remainder]
       }
@@ -319,7 +312,6 @@ locals
   }
   $lParsed[^self.parseKnownArgs[$aArgs;$lNamespace]]
   $lExtras[$lParsed.1]
-
   ^if($lExtras){
     $lJoined[^self._joinStrings[$lExtras][ ]]
     ^self.error[unrecognized arguments: ${lJoined}]
@@ -378,10 +370,8 @@ locals
   $lExtras[^A[]]
   $lSeen[^hash::create[]]
   $lStart(0)
-
   ^while($lStart <= $lMaxOption){
     $lNext($lStart)
-
     ^while($lNext <= $lMaxOption && !^lOptionTuples.contains[$lNext]){
       ^lNext.inc[]
     }
@@ -389,7 +379,6 @@ locals
     ^if($lStart != $lNext){
       $lOldStart($lStart)
       $lStart[^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$lNamespace;$lSeen]]
-
       ^if($lStart > $lOldStart){
         ^continue[]
       }
@@ -407,7 +396,6 @@ locals
   }
 
   $lStop(^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$lNamespace;$lSeen])
-
   ^if($lStop < $lArgs){
     $lSlice[^lArgs.mid($lStop;$lArgs - $lStop)]
     ^lSlice.foreach[;v]{
@@ -432,10 +420,8 @@ locals
   ^self._actions.foreach[k;v]{
     ^if(!^lSeen.contains[$k]){
       $lDefault[$v.default]
-
       ^if(def $lDefault && $lDefault is string && ^lNamespace.contains[$v.dest]){
         $lNamespaceValue[$lNamespace.[$v.dest]]
-
         ^if($lNamespaceValue eq $lDefault){
           $lConverted[^self._getValue[$v;$lDefault]]
           $lNamespace.[$v.dest][$lConverted]
@@ -533,7 +519,6 @@ locals
   }
 
   $lHelpPosition($lMaxLength + 2)
-
   ^if($lHelpPosition > 24){
     $lHelpPosition(24)
   }
@@ -615,7 +600,6 @@ locals
   $lSep[$void]
   $lExplicit[$void]
   $lEqPos[^aArg.pos[=]]
-
   ^if($lEqPos >= 0){
     $lPrefix[^aArg.left($lEqPos)]
     $lSep[=]
@@ -664,7 +648,6 @@ locals
   }
 
   $lArgv[$request:argv]
-
   ^if($lArgv is hash){
     $result[^self._hashToArray[$lArgv](true)]
   }
@@ -701,7 +684,6 @@ locals
   }
 
   $lRest[^aArg.mid(1)]
-
   ^if(^self._isAllDigits[$lRest]){
     $result(true)
     ^return[]
@@ -709,7 +691,6 @@ locals
 
   $lDotChar[.]
   $lDot[^lRest.pos[$lDotChar]]
-
   ^if($lDot < 0){
     $result(false)
     ^return[]
@@ -742,7 +723,7 @@ locals
 
 @_parseOptional[aArg]
 ## Классифицирует аргумент: позиционный/значение или опция.
-## Возвращает $.isOption и $.tuples (массив кандидатов; action=-1 — неизвестная опция).
+## Возвращает $.isOption и $.tuples (хеш кандидата или массив при неоднозначности; action=-1 — неизвестная опция).
 ## Учитывает точное совпадение, '=', allowAbbrev, короткие кластеры, отрицательные числа и пробелы.
   $result[$.isOption(false)]
 
@@ -757,13 +738,12 @@ locals
   ^if(^self._optionActions.contains[$aArg]){
     $result[
       $.isOption(true)
-      $.tuples[^A[]]
-    ]
-    ^result.tuples.append[
-      $.action[$self._optionActions.[$aArg]]
-      $.optionString[$aArg]
-      $.sep[$void]
-      $.explicit[$void]
+      $.tuples[
+        $.action[$self._optionActions.[$aArg]]
+        $.optionString[$aArg]
+        $.sep[$void]
+        $.explicit[$void]
+      ]
     ]
     ^return[]
   }
@@ -773,28 +753,24 @@ locals
   }
 
   $lEqPos[^aArg.pos[=]]
-
   ^if($lEqPos >= 0){
     $lPrefix[^aArg.left($lEqPos)]
-
     ^if(^self._optionActions.contains[$lPrefix]){
       $lExplicit[^aArg.mid($lEqPos + 1)]
       $result[
         $.isOption(true)
-        $.tuples[^A[]]
-      ]
-      ^result.tuples.append[
-        $.action[$self._optionActions.[$lPrefix]]
-        $.optionString[$lPrefix]
-        $.sep[=]
-        $.explicit[$lExplicit]
+        $.tuples[
+          $.action[$self._optionActions.[$lPrefix]]
+          $.optionString[$lPrefix]
+          $.sep[=]
+          $.explicit[$lExplicit]
+        ]
       ]
       ^return[]
     }
   }
 
   $lTuples[^self._getOptionTuples[$aArg]]
-
   ^if($lTuples){
     $result[
       $.isOption(true)
@@ -805,7 +781,6 @@ locals
 
   ^if(^self._isNegativeNumber[$aArg]){
     $lHasNegative[^self._hasNegativeNumberOptionals[]]
-
     ^if(!$lHasNegative){
       ^return[]
     }
@@ -817,17 +792,17 @@ locals
 
   $result[
     $.isOption(true)
-    $.tuples[^A[]]
-  ]
-  ^result.tuples.append[
-    $.action(-1)
-    $.optionString[$aArg]
-    $.sep[$void]
-    $.explicit[$void]
+    $.tuples[
+      $.action(-1)
+      $.optionString[$aArg]
+      $.sep[$void]
+      $.explicit[$void]
+    ]
   ]
 
 @_getOptionTuples[aArg]
 ## Ищет варианты опции для --long (с allowAbbrev) и коротких кластеров.
+## Возвращает хеш одного кандидата, массив кандидатов или пустой массив.
   $result[^A[]]
   $lArgLeftTwo[^aArg.left(2)]
   $lTwoDashes(false)
@@ -878,6 +853,11 @@ locals
       }
     }
   }
+  $lCount($result)
+  ^if($lCount == 1){
+    $lSingle[$result.0]
+    $result[$lSingle]
+  }
 
 
 @_consumeNargs[aAction;aPattern;aPos;aIsOption]
@@ -907,13 +887,11 @@ locals
     }
 
     $lPos($aPos)
-
     ^while(^self._charAt[$aPattern;$lPos] eq "-"){
       ^lPos.inc[]
     }
 
     $lChar[^self._charAt[$aPattern;$lPos]]
-
     ^if($lChar eq "A"){
       ^lPos.inc[]
 
@@ -950,7 +928,6 @@ locals
     }
 
     $lPos($aPos)
-
     ^while(^self._charAt[$aPattern;$lPos] eq "-"){
       ^lPos.inc[]
     }
@@ -1036,7 +1013,6 @@ locals
     ^for[i](0;$lN - 1){
       $lCharPos($aPos + $i)
       $lChar[^self._charAt[$aPattern;$lCharPos]]
-
       ^if($lChar ne "A" && $lChar ne "O"){
         $result[$lFail]
         ^return[]
@@ -1077,7 +1053,6 @@ locals
 @_nargsErrorMessage[aAction]
 ## Текст ошибки Python для неподходящего числа аргументов действия.
   $lNargs[$aAction.nargs]
-
   ^if($lNargs eq "default"){
     $result[expected one argument]
     ^return[]
@@ -1094,7 +1069,6 @@ locals
   }
 
   $lN(^lNargs.int(0))
-
   ^if($lN == 1){
     $result[expected 1 argument]
   }{
@@ -1133,7 +1107,6 @@ locals
 @_matchesPositionalSlice[aAction;aPattern;aPos;aCount]
 ## Проверяет, что срез шаблона длины aCount матчится nargs-шаблоном позиционного действия.
   $lNargs[$aAction.nargs]
-
   ^if($lNargs eq "remainder"){
     $result(true)
     ^return[]
@@ -1145,7 +1118,6 @@ locals
 
   ^for[i](0;$lLength - 1){
     $lChar[^lSlice.mid($i;1)]
-
     ^if($lChar eq "A"){
       ^lA.inc[]
     }{
@@ -1188,7 +1160,6 @@ locals
 
   ^if($aAction.nargs ne "remainder"){
     $lNextO[^aPattern.pos[O]($aPos)]
-
     ^if($lNextO >= 0){
       $lMax($lNextO - $aPos)
     }
@@ -1196,7 +1167,6 @@ locals
 
   ^for[i](0;$lMax){
     $lCount($lMax - $i)
-
     ^if(^self._matchesPositionalSlice[$aAction;$aPattern;$aPos]($lCount)){
       ^result.append[$lCount]
     }
@@ -1236,7 +1206,6 @@ locals
 @_matchActionsPartial[aPositionals;aPattern;aCount]
 ## Пробует сматчить префикс из aCount позиционных действий; возвращает $.ok, $.counts, $.end.
   $lTryCount($aCount)
-
   ^while($lTryCount > 0){
     $lCounts[^A[]]
     $lMatch[^self._matchPositionalsRec[$aPositionals](0)($lTryCount)[$aPattern](0)[$lCounts]]
@@ -1244,10 +1213,8 @@ locals
     ^if($lMatch.ok){
       $lMatchCounts[$lMatch.counts]
       $lEnd($lMatch.end)
-
       ^if($lEnd < ^aPattern.length[] && ^self._charAt[$aPattern;$lEnd] eq "O"){
         $lLastIndex($lMatchCounts - 1)
-
         ^while($lMatchCounts && $lMatchCounts.[$lLastIndex] == 0){
           ^self._removeAt[$lMatchCounts;$lLastIndex]
           ^lLastIndex.dec[]
@@ -1280,7 +1247,6 @@ locals
   $lCounts[^A[]]
   $lFound(false)
   $lTryCount($aPositionals)
-
   ^while($lTryCount > 0){
     $lMatch[^self._matchActionsPartial[$aPositionals;$lSelectedPattern]($lTryCount)]
 
@@ -1310,7 +1276,6 @@ locals
 
         ^while($lDashSearch < $lActionArgs){
           $lPossibleDash[$lActionArgs.[$lDashSearch]]
-
           ^if($lPossibleDash eq "--"){
             ^self._removeAt[$lActionArgs;$lDashSearch]
             $lDashFound(true)
@@ -1336,19 +1301,22 @@ locals
 ## Разбирает одну опцию на позиции aStartIndex: --opt=value, -n5, короткие кластеры,
 ## неизвестные опции (в aExtras) и аргументы действия. Возвращает новую позицию.
   $lTuples[$aOptionTuples.[$aStartIndex]]
+  ^if($lTuples is array){
+    ^if($lTuples > 1){
+      $lMatchItems[^A[]]
+      ^lTuples.foreach[;v]{
+        ^lMatchItems.append[$v.optionString]
+      }
 
-  ^if($lTuples > 1){
-    $lMatchItems[^A[]]
-    ^lTuples.foreach[;v]{
-      ^lMatchItems.append[$v.optionString]
+      $lMatches[^self._joinStrings[$lMatchItems][, ]]
+      $lArg[$aArgs.[$aStartIndex]]
+      ^self.error[ambiguous option: ${lArg} could match ${lMatches}]
     }
 
-    $lMatches[^self._joinStrings[$lMatchItems][, ]]
-    $lArg[$aArgs.[$aStartIndex]]
-    ^self.error[ambiguous option: ${lArg} could match ${lMatches}]
+    $lTuple[$lTuples.0]
+  }{
+    $lTuple[$lTuples]
   }
-
-  $lTuple[$lTuples.0]
   $lActionIndex[$lTuple.action]
   $lOptionString[$lTuple.optionString]
   $lSep[$lTuple.sep]
@@ -1357,7 +1325,6 @@ locals
   $lStop($aStartIndex + 1)
   $lSinglePattern[A]
   $lLoop(true)
-
   ^while($lLoop){
     ^if($lActionIndex == -1){
       ^aExtras.append[$aArgs.[$aStartIndex]]
@@ -1379,7 +1346,6 @@ locals
 
       $lArgCount($lRes.n)
       $lOptionSecondChar[^lOptionString.mid(1;1)]
-
       ^if($lArgCount == 0 && $lOptionSecondChar ne "-" && $lExplicit ne ""){
         $lExplicitFirst[^lExplicit.left(1)]
         $lBadSeparator(false)
@@ -1404,12 +1370,10 @@ locals
         ]
         $lChar[^lOptionString.left(1)]
         $lNewOptionString[${lChar}${lExplicitFirst}]
-
         ^if(^self._optionActions.contains[$lNewOptionString]){
           $lActionIndex[$self._optionActions.[$lNewOptionString]]
           $lAction[$self._actions.[$lActionIndex]]
           $lExplicit[^lExplicit.mid(1)]
-
           ^if($lExplicit eq ""){
             $lSep[$void]
             $lExplicit[$void]
@@ -1476,7 +1440,6 @@ locals
 ## Приводит сырую строку к типу действия: str, int (с '_' как в Python), double,
 ## либо вызывает method-junction кастомного type. Ошибки — через _failAction.
   $lType[$aAction.type]
-
   ^if($lType is junction){
     $lValue[$void]
 
@@ -1486,7 +1449,6 @@ locals
       ^if($exception.type eq "apus.argparse.argumentTypeError"){
         $exception.handled(true)
         $lMessage[$exception.source]
-
         ^if(!def $lMessage){
           $lMessage[$exception.comment]
         }
@@ -1590,7 +1552,6 @@ locals
 @_checkValue[aAction;aValue]
 ## Проверяет значение по choices и бросает Python-совместимую ошибку invalid choice.
   $lChoices[$aAction.choices]
-
   ^if($lChoices is void){
     $result[]
     ^return[]
@@ -1599,7 +1560,6 @@ locals
   $lMatch(false)
   ^lChoices.foreach[;v]{
     $lEqual[^self._valuesEqual[$v;$aValue]]
-
     ^if($lEqual){
       $lMatch(true)
       ^break[]
@@ -1624,7 +1584,6 @@ locals
 @_getValues[aAction;aArgStrings]
 ## Преобразует сырые строки действия в значение(я) с учётом nargs, const, default и choices.
   $lNargs[$aAction.nargs]
-
   ^if(!$aArgStrings && $lNargs eq "?"){
     $lValue[$void]
 
@@ -1644,7 +1603,6 @@ locals
 
   ^if(!$aArgStrings && $lNargs eq "*" && !$aAction.optionStrings){
     $lValue[$aAction.default]
-
     ^if($lValue is void){
       $lValue[^A[]]
     }
@@ -1678,7 +1636,6 @@ locals
   $aSeen.[$aActionIndex](true)
   $lValues[^self._getValues[$aAction;$aArgStrings]]
   $lActionName[$aAction.action]
-
   ^if($lActionName eq "help"){
     $lHelpText[^self.formatHelp[]]
     ^self.exit[0;$lHelpText]
@@ -1686,7 +1643,6 @@ locals
 
   ^if($lActionName eq "version"){
     $lVersionText[$aAction.version]
-
     ^if(!def $lVersionText){
       $lVersionText[]
     }
@@ -1740,7 +1696,6 @@ locals
 
     ^if(^aNamespace.contains[$lDest]){
       $lCurrentValue[$aNamespace.[$lDest]]
-
       ^if(def $lCurrentValue){
         $lCurrent($lCurrentValue)
       }
@@ -1773,7 +1728,6 @@ locals
       $lCurrent[$v]
     }{
       $lCurrentLength(^lCurrent.length[])
-
       ^if($lCurrentLength + 1 + $lWordLength > $aWidth){
         ^lLines.append[$lCurrent]
         $lCurrent[$v]
@@ -1799,10 +1753,8 @@ locals
   $lCurrent[]
   $lLength(^aText.length[])
   $lIndex(0)
-
   ^while($lIndex < $lLength){
     $lChar[^aText.mid($lIndex;1)]
-
     ^if($lChar eq " " || $lChar eq "^#09" || $lChar eq "^#0A" || $lChar eq "^#0D"){
       ^if($lCurrent ne ""){
         ^lWords.append[$lCurrent]
@@ -1895,13 +1847,11 @@ locals
   $lInvocation[^self._formatActionInvocation[$aAction]]
   $lActionWidth($aHelpPosition - 4)
   $lHelpWidth($self._width - $aHelpPosition)
-
   ^if($lHelpWidth < 11){
     $lHelpWidth(11)
   }
   $lHeader[  ${lInvocation}]
   $lHelpText[$aAction.help]
-
   ^if(!def $lHelpText){
     $result[${lHeader}^#0A]
     ^return[]
@@ -1947,10 +1897,8 @@ locals
   $lCurrent[]
   $lLength(^lWrapped.length[])
   $lIndex(0)
-
   ^while($lIndex < $lLength){
     $lChar[^lWrapped.mid($lIndex;1)]
-
     ^if($lChar eq "^#0A"){
       ^lLines.append[$lCurrent]
       $lCurrent[]
