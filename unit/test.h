@@ -66,10 +66,15 @@ inline std::string to_text(const char (&value)[N]) {
 template<typename T>
 inline std::string to_text(const T &value) {
 	std::ostringstream stream;
-	if constexpr(std::is_enum_v<T>)
-		stream << static_cast<std::underlying_type_t<T>>(value);
-	else
+	if constexpr(std::is_enum_v<T>) {
+		using Underlying = std::underlying_type_t<T>;
+		if constexpr(std::is_signed_v<Underlying>)
+			stream << static_cast<long long>(value);
+		else
+			stream << static_cast<unsigned long long>(value);
+	} else {
 		stream << value;
+	}
 	return stream.str();
 }
 

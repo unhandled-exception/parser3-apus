@@ -32,12 +32,12 @@ inline constexpr unsigned GENPASSWORD_MIN_CHARS = 8;
 inline constexpr unsigned GENPASSWORD_MAX_CHARS = 256;
 
 /** True for the AES key sizes accepted by the core. */
-inline constexpr bool is_aes_bits(int bits) noexcept {
+constexpr bool is_aes_bits(int bits) noexcept {
 	return bits == AES_BITS_128 || bits == AES_BITS_192 || bits == AES_BITS_256;
 }
 
 /** True for the password lengths accepted by genpassword(). */
-inline constexpr bool is_password_length(std::size_t length) noexcept {
+constexpr bool is_password_length(std::size_t length) noexcept {
 	return length >= GENPASSWORD_MIN_CHARS
 		&& length <= GENPASSWORD_MAX_CHARS;
 }

@@ -483,7 +483,7 @@ branding_env() {
 build_parser() (
 	set -eu
 	# Build the whole Parser3 tree as C++17, appending to caller flags.
-	CXXFLAGS="${CXXFLAGS:--g -O2} -std=c++17"
+	CXXFLAGS="${CXXFLAGS:--g -O2} -std=c++17 -Wno-narrowing"
 	export CXXFLAGS
 	copy_parser3
 	branding_env

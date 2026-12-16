@@ -182,7 +182,7 @@ struct Argon2_request {
 	std::string salt;
 };
 
-inline constexpr bool base64_is_space(char c) noexcept {
+constexpr bool base64_is_space(char c) noexcept {
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
