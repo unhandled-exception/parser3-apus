@@ -610,15 +610,14 @@ static void genpassword_random_fill(unsigned char *buffer, size_t size,
 	}
 }
 
-static void check_random_failure(bool private_bytes, const char *label) {
+typedef void (*RandomFiller)(unsigned char *, size_t);
+
+static void check_random_failure(RandomFiller filler, const char *label) {
 	ERR_raise(ERR_LIB_USER, 1);
 	check(ERR_peek_error() != 0, "test prepares a non-empty error queue");
 	bool caught = false;
 	try {
-		if(private_bytes)
-			random_private_bytes(0, 1);
-		else
-			random_bytes(0, 1);
+		filler(0, 1);
 	} catch(const Error &error) {
 		caught = error.code == Error::BACKEND_FAILED
 			&& error.message == "OpenSSL random generation failed";
@@ -629,8 +628,9 @@ static void check_random_failure(bool private_bytes, const char *label) {
 }
 
 static void test_openssl_wrappers() {
-	check_random_failure(false, "random_bytes rejects null buffer");
-	check_random_failure(true, "random_private_bytes rejects null buffer");
+	check_random_failure(random_bytes, "random_bytes rejects null buffer");
+	check_random_failure(random_private_bytes,
+		"random_private_bytes rejects null buffer");
 
 	unsigned char a[4] = { 1, 2, 3, 4 };
 	cleanse_bytes(a, sizeof(a));

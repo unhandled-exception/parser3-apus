@@ -19,7 +19,8 @@
   `CRYPTO_memcmp` для проверки CBC HMAC, `OPENSSL_cleanse` для
   `wipe`/`wipe_bytes`; `apus_crypto.C` больше не включает `pa_random.h`.
   Ошибка RAND — статическая `apus/crypto: OpenSSL random generation failed`
-  без OpenSSL error stack. Wire-формат, тексты ошибок и golden не изменились.
+  без OpenSSL error stack. Wire-формат, существующие тексты ошибок и golden
+  не изменились.
 - OpenSSL ≥ 3.0 стал обязательной системной зависимостью сборки и рантайма
   (ADR 0015, #145): `configure`/`apus build` всегда проверяют headers и
   `libcrypto`, флаги `--with-system-openssl`/`--with-openssl` удалены и

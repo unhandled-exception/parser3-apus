@@ -121,23 +121,8 @@ static void apus_crypto_fail(const pa_apus_crypto::Error &error) {
 	throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s", error.message.c_str());
 }
 
-enum RandomDomain {
-	RANDOM_PUBLIC,
-	RANDOM_PRIVATE
-};
-
-/// Fill a buffer from OpenSSL RAND. RANDOM_PRIVATE selects RAND_priv_bytes for
-/// secrets and RANDOM_PUBLIC selects RAND_bytes for public IV/nonce.
-static void random_fill(unsigned char *buffer, size_t size,
-		RandomDomain domain) {
-	if(domain == RANDOM_PRIVATE)
-		pa_apus_crypto::random_private_bytes(buffer, size);
-	else
-		pa_apus_crypto::random_bytes(buffer, size);
-}
-
 static void random_private_fill(unsigned char *buffer, size_t size, void *) {
-	random_fill(buffer, size, RANDOM_PRIVATE);
+	pa_apus_crypto::random_private_bytes(buffer, size);
 }
 
 // methods
@@ -216,7 +201,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	std::string key = secret_utf8(secret, r);
 	ScopedWipe key_guard(key);
 	try {
-		random_fill(iv, options.iv_len, RANDOM_PUBLIC);
+		pa_apus_crypto::random_bytes(iv, options.iv_len);
 		std::string envelope = pa_apus_crypto::seal(input,
 			(const unsigned char *)(plaintext.empty() ? "" : plaintext.data()),
 			plaintext.size(),
@@ -267,7 +252,7 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 	unsigned char key[pa_apus_crypto::MAX_AES_KEY_LEN];
 	ScopedWipeBytes key_guard(key, sizeof(key));
 	try {
-		random_fill(key, key_len, RANDOM_PRIVATE);
+		pa_apus_crypto::random_private_bytes(key, key_len);
 		std::string encoded = pa_apus_crypto::base64url_encode(key, key_len);
 		ScopedWipe encoded_guard(encoded);
 		r.write(*new String(pa_strdup(encoded.data(), encoded.size()),
@@ -482,8 +467,8 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 		ScopedWipeBytes generated_salt_guard(generated_salt,
 			sizeof(generated_salt));
 		try {
-			random_fill(generated_salt, apus_crypto_policy::ARGON2_SALT_LEN,
-				RANDOM_PRIVATE);
+			pa_apus_crypto::random_private_bytes(generated_salt,
+				apus_crypto_policy::ARGON2_SALT_LEN);
 		} catch(const pa_apus_crypto::Error &error) {
 			apus_crypto_fail(error);
 		}
