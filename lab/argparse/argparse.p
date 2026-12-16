@@ -574,18 +574,16 @@ locals
 ## Приводит аргументы к массиву строк: массив, числовой хеш или $request:argv без [0].
   $result[^A[]]
 
-  ^if($aArgs is array){
-    ^return[^array::copy[$aArgs]]
+  ^switch(true){
+    ^case($aArgs is array){
+      ^return[^array::copy[$aArgs]]
+    }
+    ^case($aArgs is hash){
+      ^return[^self._hashToArray[$aArgs](true)]
+    }
   }
 
-  ^if($aArgs is hash){
-    ^return[^self._hashToArray[$aArgs](true)]
-  }
-
-  $lArgv[$request:argv]
-  ^if($lArgv is hash){
-    ^return[^self._hashToArray[$lArgv](true)]
-  }
+  $result[^self._hashToArray[$request:argv](true)]
 
 @_setDefaults[aNamespace]
 ## Заполняет Namespace значениями default для действий без defaultSuppress.
