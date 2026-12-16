@@ -102,11 +102,7 @@ locals
   $lOptionStrings[^A[]]
 
   ^if($lIsPositional){
-    ^if(^lOptions.contains[dest]){
-      $lDest[$lOptions.dest]
-    }{
-      $lDest[$lNames.0]
-    }
+    $lDest[^if(^lOptions.contains[dest]){$lOptions.dest}{$lNames.0}]
   }{
     $lOptionStrings[^array::copy[$lNames]]
 
