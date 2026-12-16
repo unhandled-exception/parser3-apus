@@ -32,7 +32,7 @@ ifneq ($(OPENSSL_VERSION_OK),yes)
 $(error OpenSSL 3.0 or newer is required)
 endif
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra
-CXXFLAGS := -std=c++03 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
+CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
 CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_openssl.o
 CORE_LIBS := $(OPENSSL_LIBS)
 SHA2_CFLAGS := $(CFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include -I$(MD5_DIR)

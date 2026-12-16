@@ -1,5 +1,17 @@
 2026-12-16  Oleg Volchkov
 
+	* src/classes/apus_crypto.C, src/classes/apus_crypto_policy.h,
+	  src/classes/apus_legacy.C,
+	  src/lib/pa_apus_crypto/pa_apus_crypto.C,
+	  src/lib/pa_apus_crypto/pa_apus_crypto.h,
+	  src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C,
+	  src/lib/pa_apus_crypto/pa_apus_crypto_openssl.h: fork-owned C++
+	  moved to C++17: inline constexpr limits, enum class AlgoId/Dtype/
+	  Error::Code and policy enums, typed Input/Opened, using/nullptr/
+	  noexcept/std::array/std::string_view; no behavior or wire changes
+
+2026-12-16  Oleg Volchkov
+
 	* src/classes/apus_crypto.C,
 	  src/lib/pa_apus_crypto/pa_apus_crypto.C,
 	  src/lib/pa_apus_crypto/pa_apus_crypto.h,

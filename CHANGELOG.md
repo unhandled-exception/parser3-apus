@@ -14,6 +14,12 @@
 
 ### Изменено
 
+- Весь fork-owned C++ переведён на C++17 (#161): явные флаги `c++17` в
+  `unit/Makefile`, `tools/lint-apus.sh`, `unit/build-msvc.cmd` и `apus build`;
+  `inline constexpr` вместо анонимного `enum`, `enum class` для `AlgoId`,
+  `Dtype`, `Error::Code` и политики, типизированные `Input`/`Opened`, `using`,
+  `nullptr`, `noexcept`, `std::array`/`std::string_view`; поведение, формат P3C,
+  тексты ошибок и golden не изменились.
 - Apus-код переведён на примитивы OpenSSL (#157): `RAND_priv_bytes` для
   AES-ключей, паролей и солей Argon2id, `RAND_bytes` для IV/nonce,
   `CRYPTO_memcmp` для проверки CBC HMAC, `OPENSSL_cleanse` для
