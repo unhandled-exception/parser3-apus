@@ -160,7 +160,7 @@ $lNameEnd($aArgs - 1)      # длина минус 1
 
 ```parser3
 ^if(def $self.description){ ... }   # не void и не ""
-^if(!def $lHelpText){ ... }          # void или ""
+^if(!def $lHelpText){ ... }          # void или ""; !def — отрицание def
 ^if(def $lDefault && $lDefault is string && ...){ ... }
 ```
 
