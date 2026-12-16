@@ -1,5 +1,27 @@
 # lab/argparse: экспериментальный порт публичного интерфейса Python argparse на Parser3.
 # Эталон поведения и текстов — Python 3.15.3. См. lab/argparse/README.md.
+#
+# Устройство класса apusArgparse:
+# - _actions: упорядоченный хеш номер -> хеш действия.
+# - _optionActions: хеш option-string -> номер действия (для точного поиска опций).
+# - _actionCount: следующий номер действия.
+# - _width: ширина форматирования help (78 = 80 - 2, как у Python в не-терминале).
+#
+# Поля хеша действия:
+#   optionStrings — массив строк-опций (пустой у позиционного аргумента);
+#   dest — имя поля в Namespace; action — токен действия (store, storeConst,
+#   storeTrue, storeFalse, append, appendConst, count, help, version);
+#   nargs — "default" (ровно один), "0", число, "?", "*", "+", "remainder";
+#   const/default/defaultSuppress/type/choices/required/help/metavar/version/isPositional.
+#
+# Алгоритм разбора (порт CPython _parse_known_args):
+# 1. Строится шаблон aPattern — по символу на входной аргумент:
+#    "A" — значение/позиционный, "O" — опция (известная или неизвестная),
+#    "-" — разделитель "--" (дальше все аргументы получают "A").
+# 2. Позиционные аргументы матчатся с backtracking (как конкатенация regex
+#    nargs-шаблонов в Python), опции разбираются с учётом '=', коротких
+#    кластеров и сокращений (allowAbbrev).
+# 3. Действия применяются к Namespace-хешу; ошибки бросают apusArgparse.exit.
 
 @CLASS
 apusArgparse
@@ -12,6 +34,7 @@ locals
   $self._actions[^hash::create[]]
   $self._optionActions[^hash::create[]]
   $self._actionCount(0)
+  $self._width(78)
 
   $self.prog[]
   ^if($aOptions is hash && ^aOptions.contains[prog]){
@@ -44,6 +67,7 @@ locals
     ^return[]
   }
 
+  # все завершающие хеши-аргументы считаются опциями (их поля объединяются)
   $lOptions[^hash::create[]]
   $lNameEnd($lArgCount - 1)
   ^while($lNameEnd >= 0){
@@ -77,6 +101,7 @@ locals
     $lActionName[$lOptions.action]
   }
 
+  # dest: имя позиционного аргумента или первый длинный option-string (--x > -x)
   $lDest[$void]
   $lOptionStrings[^array::create[]]
   ^if($lIsPositional){
@@ -114,6 +139,7 @@ locals
     }
   }
 
+  # nargs нормализуем к строке: default, 0, число, ?, *, +, remainder
   $lNargs[default]
   ^if(^lOptions.contains[nargs]){
     $lRawNargs[$lOptions.nargs]
@@ -150,6 +176,7 @@ locals
     $lHelp[$lOptions.help]
   }
 
+  # предустановки действий: nargs, const, default, подавление default
   ^switch[$lActionName]{
     ^case[store]{
       ^if(^lOptions.contains[const]){$lConst[$lOptions.const]}
@@ -200,6 +227,7 @@ locals
     $lDefault[$lOptions.default]
   }
 
+  # позиционные обязательны, кроме nargs ? и *; required из опций главнее
   ^if($lIsPositional){
     $lRequired(true)
     ^if($lNargs eq "*" || $lNargs eq "?"){
@@ -251,11 +279,13 @@ locals
 @parseKnownArgs[aArgs;aNamespace]
 ## Разбирает известные аргументы; возвращает [namespace; extras].
   $lNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
+  # шаг 0: defaults всех действий, у которых нет defaultSuppress
   ^self._setDefaults[$lNamespace]
 
   $lArgs[^self._normalizeArgs[$aArgs]]
   $lArgCount(^lArgs.count[])
 
+  # шаг 1: классифицируем аргументы и строим шаблон A/O/-
   $lOptionTuples[^hash::create[]]
   $lPattern[]
   $lMaxOption(-1)
@@ -293,6 +323,7 @@ locals
     $lActionIndex($lActionIndex + 1)
   }
 
+  # шаг 2: идём по шаблону, чередуя позиционные и опции как CPython
   $lExtras[^array::create[]]
   $lSeen[^hash::create[]]
   $lStart(0)
@@ -323,6 +354,7 @@ locals
     $lStop($lStop + 1)
   }
 
+  # шаг 3: проверяем обязательные действия
   $lRequiredNames[^array::create[]]
   $lActionIndex(0)
   ^while($lActionIndex < $self._actionCount){
@@ -339,6 +371,7 @@ locals
     ^self.error[the following arguments are required: ${lRequiredList}]
   }
 
+  # шаг 4: строковые default невстреченных действий приводим к их type
   $lActionIndex(0)
   ^while($lActionIndex < $self._actionCount){
     ^if(!^lSeen.contains[$lActionIndex]){
@@ -495,6 +528,7 @@ ${lEpilog}^#0A]
 
 
 @_stripPrefix[aValue]
+## Срезает все ведущие '-' (аналог lstrip(prefix_chars) в Python).
   $lValue[$aValue]
   ^while(^lValue.left(1) eq "-"){
     $lValue[^lValue.mid(1)]
@@ -502,6 +536,8 @@ ${lEpilog}^#0A]
   $result[$lValue]
 
 @_hashToArray[aHash;aSkipZero]
+## Превращает хеш с числовыми ключами в массив по возрастанию ключей.
+## aSkipZero=true — ключ 0 (имя программы в $request:argv) пропускается.
   $lResult[^array::create[]]
   $lMax(0)
   ^aHash.foreach[lKey;]{
@@ -517,6 +553,7 @@ ${lEpilog}^#0A]
   $result[$lResult]
 
 @_joinStrings[aItems;aSeparator]
+## Склеивает элементы массива через aSeparator.
   $lResult[]
   ^aItems.foreach[;lItem]{
     ^if($lResult ne ""){$lResult[${lResult}${aSeparator}]}
@@ -525,6 +562,7 @@ ${lEpilog}^#0A]
   $result[$lResult]
 
 @_spaces[aCount]
+## Возвращает строку из aCount пробелов.
   $lResult[]
   $lIndex(0)
   ^while($lIndex < $aCount){
@@ -534,6 +572,7 @@ ${lEpilog}^#0A]
   $result[$lResult]
 
 @_splitEquals[aArg]
+## Делит строку опции по первому '=' на prefix, sep ('=' или void) и explicit.
   $lPrefix[$aArg]
   $lSep[$void]
   $lExplicit[$void]
@@ -546,6 +585,7 @@ ${lEpilog}^#0A]
   $result[$.prefix[$lPrefix] $.sep[$lSep] $.explicit[$lExplicit]]
 
 @_parseBoolOption[aValue;aDefault]
+## Приводит значение опции к bool: bool, "true"/"false"/"0"/число, void -> aDefault.
   $lResult($aDefault)
   ^if($aValue is void){
     $result($lResult)
@@ -570,6 +610,7 @@ ${lEpilog}^#0A]
   }
 
 @_normalizeCollection[aValue]
+## Копирует массив или числовой хеш (choices) в обычный массив.
   $lResult[^array::create[]]
   ^if($aValue is array){
     $lResult[^array::copy[$aValue]]
@@ -581,6 +622,7 @@ ${lEpilog}^#0A]
   $result[$lResult]
 
 @_normalizeArgs[aArgs]
+## Приводит аргументы к массиву строк: массив, числовой хеш или $request:argv без [0].
   $lResult[^array::create[]]
   ^if($aArgs is array){
     $lResult[^array::copy[$aArgs]]
@@ -598,6 +640,7 @@ ${lEpilog}^#0A]
   $result[$lResult]
 
 @_setDefaults[aNamespace]
+## Заполняет Namespace значениями default для действий без defaultSuppress.
   $lActionIndex(0)
   ^while($lActionIndex < $self._actionCount){
     $lAction[$self._actions.[$lActionIndex]]
@@ -611,6 +654,7 @@ ${lEpilog}^#0A]
   $result[]
 
 @_charAt[aString;aPos]
+## Символ строки по позиции; за пределами строки — пустая строка.
   $lLength(^aString.length[])
   ^if($aPos < 0 || $aPos >= $lLength){
     $result[]
@@ -619,6 +663,7 @@ ${lEpilog}^#0A]
   $result[^aString.mid($aPos;1)]
 
 @_isAllDigits[aString]
+## true, если строка непустая и состоит только из цифр [0-9].
   $lMatched(^aString.match[$self._digitsRegex])
   ^if($lMatched > 0){
     $result(true)
@@ -627,6 +672,7 @@ ${lEpilog}^#0A]
   }
 
 @_isNegativeNumber[aArg]
+## Проверяет, похож ли аргумент на отрицательное число (Python regex ^-\d+$|^-\d*\.\d+$).
   ^if(^aArg.left(1) ne "-"){
     $result(false)
     ^return[]
@@ -655,6 +701,7 @@ ${lEpilog}^#0A]
   $result(true)
 
 @_hasNegativeNumberOptionals[]
+## Есть ли среди опций опции, похожие на отрицательные числа (тогда "-5" — опция).
   $lFound(false)
   ^self._optionActions.foreach[lOption;]{
     ^if(^self._isNegativeNumber[$lOption]){
@@ -665,6 +712,9 @@ ${lEpilog}^#0A]
   $result($lFound)
 
 @_parseOptional[aArg]
+## Классифицирует аргумент: позиционный/значение или опция.
+## Возвращает $.isOption и $.tuples (массив кандидатов; action=-1 — неизвестная опция).
+## Учитывает точное совпадение, '=', allowAbbrev, короткие кластеры, отрицательные числа и пробелы.
   $lResult[$.isOption(false)]
   ^if($aArg eq ""){
     $result[$lResult]
@@ -714,6 +764,7 @@ ${lEpilog}^#0A]
   $result[$.isOption(true) $.tuples[^array::create[$lTuple]]]
 
 @_makeTuple[aActionIndex;aOptionString;aSep;aExplicit]
+## Кандидат разбора опции: номер действия, option-string, разделитель и явное значение.
   $result[
     $.action[$aActionIndex]
     $.optionString[$aOptionString]
@@ -722,6 +773,7 @@ ${lEpilog}^#0A]
   ]
 
 @_getOptionTuples[aArg]
+## Ищет варианты опции для --long (с allowAbbrev) и коротких кластеров.
   $lResult[^array::create[]]
   $lArgLeftTwo[^aArg.left(2)]
   $lTwoDashes(false)
@@ -756,6 +808,9 @@ ${lEpilog}^#0A]
   $result[$lResult]
 
 @_consumeNargs[aAction;aPattern;aPos;aIsOption]
+## Сколько символов шаблона съедает действие с позиции aPos при своём nargs.
+## Возвращает $.ok и $.n; порядок символов соответствует regex-шаблонам CPython.
+## Для опций допустимы только A/O, для позиционных — с учётом маркера "--" ("-").
   $lNargs[$aAction.nargs]
   $lFail[$.ok(false) $.n(0)]
   ^if($lNargs eq "default"){
@@ -883,6 +938,7 @@ ${lEpilog}^#0A]
   $result[$.ok(true) $.n($lPos - $aPos)]
 
 @_nargsErrorMessage[aAction]
+## Текст ошибки Python для неподходящего числа аргументов действия.
   $lNargs[$aAction.nargs]
   ^if($lNargs eq "default"){
     $result[expected one argument]
@@ -904,6 +960,7 @@ ${lEpilog}^#0A]
   }
 
 @_actionName[aAction]
+## Имя действия для сообщений: option-strings через '/', metavar или dest.
   ^if(^aAction.optionStrings.count[] > 0){
     $result[^self._joinStrings[$aAction.optionStrings][/]]
     ^return[]
@@ -915,19 +972,23 @@ ${lEpilog}^#0A]
   $result[$aAction.dest]
 
 @_failAction[aAction;aMessage]
+## Ошибка разбора аргумента: "argument <имя>: <текст>" через error[].
   $lName[^self._actionName[$aAction]]
   $lText[argument ${lName}: ${aMessage}]
   ^self.error[$lText]
 
 @_ignoredExplicit[aAction;aExplicit]
+## Ошибка Python "ignored explicit argument '...'".
   ^self._failAction[$aAction;ignored explicit argument '${aExplicit}']
 
 @_removeAt[aArray;aIndex]
+## Удаляет элемент массива по индексу (индекс приводится к int для P3.remove).
   $lIndex(^aIndex.int[])
   ^aArray.remove($lIndex)
   $result[]
 
 @_sliceArray[aArray;aStart;aCount]
+## Копия среза массива: aCount элементов начиная с aStart.
   $lResult[^array::create[]]
   $lIndex(0)
   ^while($lIndex < $aCount){
@@ -938,6 +999,7 @@ ${lEpilog}^#0A]
   $result[$lResult]
 
 @_matchesPositionalSlice[aAction;aPattern;aPos;aCount]
+## Проверяет, что срез шаблона длины aCount матчится nargs-шаблоном позиционного действия.
   $lNargs[$aAction.nargs]
   ^if($lNargs eq "remainder"){
     $result(true)
@@ -979,6 +1041,8 @@ ${lEpilog}^#0A]
   ^if($lA == $lN){$result(true)}{$result(false)}
 
 @_possiblePositionalCounts[aAction;aPattern;aPos]
+## Возвращает возможные длины среза для позиционного действия от большего к меньшему
+## (по одному символу A на аргумент, '-' — маркер "--").
   $lResult[^array::create[]]
   $lLength(^aPattern.length[])
   $lMax($lLength - $aPos)
@@ -999,6 +1063,8 @@ ${lEpilog}^#0A]
   $result[$lResult]
 
 @_matchPositionalsRec[aPositionals;aIndex;aCount;aPattern;aPos;aCounts]
+## Backtracking-матчинг последовательности позиционных действий.
+## Перебирает возможные длины срезов жадно (как regex CPython), откатываясь при неудаче.
   ^if($aIndex >= $aCount){
     $result[$.ok(true) $.counts[$aCounts] $.end($aPos)]
     ^return[]
@@ -1019,6 +1085,7 @@ ${lEpilog}^#0A]
   $result[$.ok(false)]
 
 @_matchActionsPartial[aPositionals;aPattern;aCount]
+## Пробует сматчить префикс из aCount позиционных действий; возвращает $.ok, $.counts, $.end.
   $lTryCount($aCount)
   ^while($lTryCount > 0){
     $lCounts[^array::create[]]
@@ -1041,6 +1108,9 @@ ${lEpilog}^#0A]
   $result[$.ok(false)]
 
 @_consumePositionals[aStart;aArgs;aPattern;aPositionals;aNamespace;aSeen]
+## Съедает столько позиционных аргументов, сколько матчится с начала aStart.
+## Снимает "--" из значений, применяет действия и удаляет разобранные позиционные из aPositionals.
+## Возвращает новую позицию в aArgs.
   $lPositionalsCount(^aPositionals.count[])
   ^if($lPositionalsCount == 0){
     $result($aStart)
@@ -1053,16 +1123,8 @@ ${lEpilog}^#0A]
   ^while($lTryCount > 0){
     $lMatch[^self._matchActionsPartial[$aPositionals;$lSelectedPattern]($lTryCount)]
     ^if($lMatch.ok){
+      # хвостовые нулевые срезы уже сняты в _matchActionsPartial, как в CPython
       $lCounts[^array::copy[$lMatch.counts]]
-      $lEnd($lMatch.end)
-      ^if($lEnd < ^lSelectedPattern.length[] && ^self._charAt[$lSelectedPattern;$lEnd] eq "O"){
-        $lCountsCount(^lCounts.count[])
-        $lLastIndex($lCountsCount - 1)
-        ^while(^lCounts.count[] > 0 && $lCounts.[$lLastIndex] == 0){
-          ^self._removeAt[$lCounts;$lLastIndex]
-          $lLastIndex($lLastIndex - 1)
-        }
-      }
       $lFound(true)
       ^break[]
     }
@@ -1101,6 +1163,8 @@ ${lEpilog}^#0A]
   $result($aStart)
 
 @_consumeOptional[aStartIndex;aArgs;aPattern;aOptionTuples;aNamespace;aSeen;aExtras]
+## Разбирает одну опцию на позиции aStartIndex: --opt=value, -n5, короткие кластеры,
+## неизвестные опции (в aExtras) и аргументы действия. Возвращает новую позицию.
   $lTuples[$aOptionTuples.[$aStartIndex]]
   $lTupleCount(^lTuples.count[])
   ^if($lTupleCount > 1){
@@ -1129,6 +1193,7 @@ ${lEpilog}^#0A]
     }
     $lAction[$self._actions.[$lActionIndex]]
     ^if(!($lExplicit is void)){
+      # --opt=val или -n5: проверяем, сколько аргументов ждёт действие
       $lRes[^self._consumeNargs[$lAction;$lSinglePattern](0)(true)]
       ^if(!$lRes.ok){
         $lErrMessage[^self._nargsErrorMessage[$lAction]]
@@ -1146,6 +1211,7 @@ ${lEpilog}^#0A]
         ^if($lBadSeparator){
           ^self._ignoredExplicit[$lAction;$lExplicit]
         }
+        # короткий кластер -abc: символы без аргументов режем по одной опции
         ^lActionTuples.append[$.actionIndex[$lActionIndex] $.args[^array::create[]] $.optionString[$lOptionString]]
         $lChar[^lOptionString.left(1)]
         $lNewOptionString[${lChar}${lExplicitFirst}]
@@ -1181,6 +1247,7 @@ ${lEpilog}^#0A]
         }
       }
     }{
+      # без явного значения берём следующие аргументы по шаблону
       $lArgsStart($aStartIndex + 1)
       $lSelectedPattern[^aPattern.mid($lArgsStart)]
       $lRes[^self._consumeNargs[$lAction;$lSelectedPattern](0)(true)]
@@ -1203,6 +1270,8 @@ ${lEpilog}^#0A]
   $result($lStop)
 
 @_getValue[aAction;aRaw]
+## Приводит сырую строку к типу действия: str, int (с '_' как в Python), double,
+## либо вызывает method-junction кастомного type. Ошибки — через _failAction.
   $lType[$aAction.type]
   ^if($lType is junction){
     $lValue[$void]
@@ -1262,6 +1331,7 @@ ${lEpilog}^#0A]
   ^self._failAction[$aAction;unknown type: ${lType}]
 
 @_valueToString[aValue]
+## Строковое представление значения для сообщений (None/True/False и скаляры).
   ^if($aValue is void){
     $result[None]
     ^return[]
@@ -1273,6 +1343,7 @@ ${lEpilog}^#0A]
   $result[${aValue}]
 
 @_valuesEqual[aFirst;aSecond]
+## Сравнение значений с учётом типа (void/bool/string/числа) для choices.
   ^if($aFirst is void || $aSecond is void){
     ^if($aFirst is void && $aSecond is void){
       $result(true)
@@ -1312,6 +1383,7 @@ ${lEpilog}^#0A]
   }
 
 @_checkValue[aAction;aValue]
+## Проверяет значение по choices и бросает Python-совместимую ошибку invalid choice.
   $lChoices[$aAction.choices]
   ^if($lChoices is void){
     $result[]
@@ -1339,6 +1411,7 @@ ${lEpilog}^#0A]
   ^self._failAction[$aAction;invalid choice: '${lValueString}' (choose from ${lChoicesList})]
 
 @_getValues[aAction;aArgStrings]
+## Преобразует сырые строки действия в значение(я) с учётом nargs, const, default и choices.
   $lNargs[$aAction.nargs]
   $lCount(^aArgStrings.count[])
   $lIsOptional(^aAction.optionStrings.count[] > 0)
@@ -1380,6 +1453,8 @@ ${lEpilog}^#0A]
   $result[$lValues]
 
 @_takeAction[aActionIndex;aAction;aArgStrings;aOptionString;aNamespace;aSeen]
+## Применяет действие к Namespace: store/storeConst/storeTrue/storeFalse/append/
+## appendConst/count/help/version; отмечает действие в aSeen.
   $aSeen.[$aActionIndex](true)
   $lValues[^self._getValues[$aAction;$aArgStrings]]
   $lActionName[$aAction.action]
@@ -1396,6 +1471,7 @@ ${lEpilog}^#0A]
     $lMessage[${lVersionText}^#0A]
     ^self.exit[0;$lMessage]
   }
+  # help/version печатают в Python и завершают процесс; здесь — exit-исключение
   $lDest[$aAction.dest]
   ^if($lActionName eq "store"){
     $aNamespace.[$lDest][$lValues]
@@ -1440,17 +1516,20 @@ ${lEpilog}^#0A]
   }
 
 @_expandProgText[aText]
+## Подставляет %(prog)s в текст description/epilog/help (как Python).
   $lText[$aText]
   $lText[^lText.replace[%(prog)s;$self.prog]]
   $result[$lText]
 
 @_fillText[aText]
+## Сворачивает пробелы и переносит текст по ширине _width (description/epilog).
   $lCollapsed[^aText.trim[both]]
-  $lWidth(78)
+  $lWidth($self._width)
   $lResult[^self._wrapText[$lCollapsed;$lWidth]]
   $result[$lResult]
 
 @_wrapText[aText;aWidth]
+## Жадный перенос слов по ширине aWidth, возвращает строку с \n.
   $lLines[^array::create[]]
   $lCurrent[]
   $lWords[^self._splitWords[$aText]]
@@ -1484,6 +1563,7 @@ ${lEpilog}^#0A]
   $result[$lOutput]
 
 @_splitWords[aText]
+## Разбивает текст по пробельным символам на массив слов.
   $lWords[^array::create[]]
   $lCurrent[]
   $lLength(^aText.length[])
@@ -1506,6 +1586,7 @@ ${lEpilog}^#0A]
   $result[$lWords]
 
 @_metavar[aAction;aDefault]
+## Metavar действия: явный, {choices} или значение по умолчанию (DEST/имя).
   ^if(!($aAction.metavar is void)){
     $result[$aAction.metavar]
     ^return[]
@@ -1523,6 +1604,7 @@ ${lEpilog}^#0A]
   $result[$aDefault]
 
 @_formatArgs[aAction;aDefaultMetavar]
+## Форматирует аргументы действия для usage/help по nargs (как Python _format_args).
   $lNargs[$aAction.nargs]
   $lMetavar[^self._metavar[$aAction;$aDefaultMetavar]]
   ^if($lNargs eq "default"){
@@ -1560,6 +1642,7 @@ ${lEpilog}^#0A]
   $result[$lResult]
 
 @_formatActionInvocation[aAction]
+## Заголовок действия в help: опции через ", " и аргументы; для позиционного — metavar.
   ^if($aAction.isPositional){
     $result[^self._metavar[$aAction;$aAction.dest]]
     ^return[]
@@ -1572,9 +1655,10 @@ ${lEpilog}^#0A]
   $result[$lInvocation]
 
 @_formatActionHelp[aAction;aHelpPosition]
+## Строка действия в секции help с выравниванием колонки help и переносом текста.
   $lInvocation[^self._formatActionInvocation[$aAction]]
   $lActionWidth($aHelpPosition - 4)
-  $lHelpWidth(78 - $aHelpPosition)
+  $lHelpWidth($self._width - $aHelpPosition)
   ^if($lHelpWidth < 11){$lHelpWidth(11)}
   $lHeader[  ${lInvocation}]
   $lHelpText[$aAction.help]
@@ -1613,6 +1697,7 @@ ${lEpilog}^#0A]
   $result[$lResultOut]
 
 @_splitHelpLines[aText;aWidth]
+## Переносит help-текст по ширине и возвращает массив строк.
   $lWrapped[^self._wrapText[$aText;$aWidth]]
   $lLines[^array::create[]]
   $lCurrent[]

@@ -26,6 +26,222 @@ bin/parser3 lab/argparse/demo.p --bogus file.txt
 bin/parser3 lab/argparse/run_tests.p
 ```
 
+## Публичный интерфейс
+
+Файл `argparse.p` подключается как обычный Parser3-класс (скрипт лежит рядом):
+
+```
+@USE
+argparse.p
+```
+
+### create — создание парсера
+
+```
+$parser[^apusArgparse::create[]]
+$parser[^apusArgparse::create[$.prog[tool] $.description[My tool] $.epilog[See docs]]]
+```
+
+| Опция | Тип | По умолчанию | Смысл |
+|---|---|---|---|
+| `prog` | string | `^file:basename[$request:argv.0]`, иначе пусто | имя программы в usage/help/error |
+| `usage` | string | void (строится по действиям) | явная строка usage; `%(prog)s` подставляется |
+| `description` | string | void | текст после usage в help |
+| `epilog` | string | void | текст в конце help |
+| `addHelp` | bool | `true` | автоматически добавить `-h`/`--help` |
+| `allowAbbrev` | bool | `true` | разрешать однозначные сокращения длинных опций |
+
+Булевы опции передаются в скобках-выражениях: `$.addHelp(false)`.
+
+### addArgument — объявление аргумента
+
+```
+^parser.addArgument[имена/флаги; хеш-опций; ...]
+```
+
+Строковые значения можно не брать в кавычки, пробелы после `;` не нужны.
+Позиционные имена/флаги идут первыми, затем один или несколько
+завершающих хешей-опций (их поля объединяются — расширение для синтаксиса
+примера через `;`). Эквивалентные записи:
+
+```
+^parser.addArgument[-v;--verbose;$.action[storeTrue];$.help[verbose output]]
+^parser.addArgument[-v;--verbose;$.action[storeTrue] $.help[verbose output]]
+```
+
+Примеры объявлений:
+
+```
+# флаг
+^parser.addArgument[-v;--verbose;$.action[storeTrue] $.help[verbose output]]
+
+# опция со значением, типом и значением по умолчанию
+^parser.addArgument[-c;--count;$.type[int] $.default[1] $.metavar[COUNT] $.help[number of retries]]
+
+# повторяемая опция (append), счётчик (count), константы
+^parser.addArgument[--tag;$.action[append] $.help[tag to add]]
+^parser.addArgument[-q;$.action[count] $.help[increase verbosity]]
+^parser.addArgument[--mode;$.action[storeConst] $.const[fast] $.help[run mode]]
+^parser.addArgument[--pin;$.action[appendConst] $.const[X] $.help[add X]]
+^parser.addArgument[--quiet;$.action[storeFalse] $.help[be quiet]]
+
+# позиционный обязательный аргумент
+^parser.addArgument[file;$.help[input file]]
+
+# позиционный список
+^parser.addArgument[files;$.nargs[*] $.help[input files]]
+```
+
+#### Опции addArgument
+
+| Опция | Значения | Смысл |
+|---|---|---|
+| `action` | `store` (по умолчанию), `storeConst`, `storeTrue`, `storeFalse`, `append`, `appendConst`, `count`, `help`, `version` | действие над Namespace |
+| `nargs` | не задан (ровно 1), число, `?`, `*`, `+`, `remainder` (или `...`) | сколько значений берёт действие |
+| `const` | любое значение | константа для `storeConst`, `appendConst`, `?`, `storeTrue`/`storeFalse` |
+| `default` | любое значение | значение в Namespace, если аргумент не задан; строка приводится к `type` |
+| `type` | `str` (по умолчанию), `int`, `double` или method-junction | преобразование сырой строки |
+| `choices` | массив значений (`^array::create[a;b]`) | допустимые значения после `type` |
+| `required` | bool | обязательность опции (позиционные обязательны, кроме `?`/`*`) |
+| `help` | string | описание в секции help; поддерживается `%(prog)s` |
+| `metavar` | string | подпись значения в usage/help (по умолчанию `DEST` у опций, `dest` у позиционных и `{a,b}` при `choices`) |
+| `dest` | string | имя поля в Namespace; по умолчанию Python-правило: `--dry-run` → `dry_run` |
+| `version` | string | текст для `action[version]`; `%(prog)s` подставляется |
+
+#### Действия
+
+| Действие | Значение в Namespace | default без явного `default` |
+|---|---|---|
+| `store` | переданное значение (или массив при `nargs`) | void |
+| `storeConst` | `const` | void |
+| `storeTrue` | `true` | `false` |
+| `storeFalse` | `false` | `true` |
+| `append` | массив: каждое использование добавляет значение | void |
+| `appendConst` | массив: добавляет `const` | void |
+| `count` | число использований опции (`-vvv` → `3`) | void |
+| `help` | не попадает в Namespace; бросает `apusArgparse.exit` (статус 0) с help | — |
+| `version` | не попадает в Namespace; бросает `apusArgparse.exit` (статус 0) с версией | — |
+
+#### nargs
+
+- не задан — ровно один аргумент (строка/тип);
+- число N — ровно N аргументов (массив значений);
+- `?` — ноль или один; для опции при отсутствии значения берётся `const`, для позиционного — `default`;
+- `*` — ноль или больше (массив);
+- `+` — один или больше (массив);
+- `remainder` (или литерал `...`) — все оставшиеся аргументы без разбора опций (массив).
+
+### Типы и свой type
+
+Встроенные типы: `str` (по умолчанию), `int`, `double` (аналог Python `float`).
+Литералы проверяются по правилам Python: допускаются знак, пробелы по краям и
+подчёркивания между цифрами (`1_000`, `1_000.5_0`). Ошибка:
+`invalid int value: 'x'`.
+
+Свой тип — method-junction объекта, принимающий сырую строку:
+
+```
+@CLASS PortParser
+
+@OPTIONS
+locals
+
+@create[]
+
+@parse[aValue]
+  $lPort(^aValue.int(0))
+  ^if($lPort < 1 || $lPort > 65535){
+    ^throw[apusArgparse.argumentTypeError;port must be 1..65535]
+  }
+  $result($lPort)
+```
+
+```
+$lPortParser[^PortParser::create[]]
+$lParsePort[$lPortParser.parse]
+^parser.addArgument[--port;$.type[$lParsePort] $.default[8080] $.help[listen port]]
+```
+
+Исключение `apusArgparse.argumentTypeError` (сообщение в `.source` или
+`.comment`) превращается в ошибку разбора; остальные исключения пробрасываются
+как есть.
+
+### Разбор аргументов
+
+```
+$ns[^parser.parseArgs[]]                       # из $request:argv без [0]
+$ns[^parser.parseArgs[^array::create[-v;file.txt]]]
+$ns[^parser.parseArgs[$lHash]]                 # хеш с числовыми ключами
+$ns[^parser.parseArgs[$lArgs;$lExistingNs]]    # заполнить существующий хеш
+$lKnown[^parser.parseKnownArgs[^array::create[-v;--unknown]]]
+$lNs[$lKnown.0]
+$lExtras[$lKnown.1]                            # массив лишних аргументов
+```
+
+- `aArgs` — массив строк или хеш с числовыми ключами. Ключи сортируются по
+  возрастанию; ключ `0` считается именем программы и пропускается. Если
+  параметр не передан — берётся `$request:argv` без `[0]`. Явный пустой
+  массив/хеш означает «аргументов нет».
+- Второй необязательный параметр `aNamespace` — существующий хеш; он
+  заполняется и возвращается.
+- `Namespace` — обычный Parser3-хеш:
+  - Python `None` → `$void`, `True`/`False` → `bool`, `float` → `double`,
+    списки → `array`;
+  - поле с именем родного метода хеша (`count`, `keys`, `foreach`, ...)
+    читается динамически: `$ns.[count]` (или задайте `$.dest`);
+  - `parseKnownArgs` возвращает `[namespace; extras]`.
+- `parseArgs` при лишних аргументах бросает `apusArgparse.exit` со статусом 2
+  (`unrecognized arguments: ...`).
+
+Поддерживаемый синтаксис: `--opt=value`, `--opt value`, короткие кластеры
+`-abc`, `-n5`, `-n=5`, `--` (всё после — позиционные), уникальные сокращения
+длинных опций (`--verb` → `--verbose`) при `allowAbbrev`, отрицательные числа
+`-5` как позиционные значения (если нет опций, похожих на отрицательные числа).
+
+### Форматирование, вывод и ошибки
+
+```
+^parser.formatUsage[]   # строка "usage: ...\n"
+^parser.formatHelp[]    # строка help целиком
+^parser.printUsage[]    # то же, что formatUsage (библиотечный режим — не печатает)
+^parser.printHelp[]     # то же, что formatHelp
+```
+
+`parseArgs`/`parseKnownArgs` ничего не печатают и не завершают процесс.
+`--help`, `--version`, `error[]` и `exit[]` бросают единое исключение
+`apusArgparse.exit`:
+
+```
+^throw[apusArgparse.exit;<status>;<text>]
+```
+
+- `.source` — статус (`0` для help/version, `2` для ошибки разбора);
+- `.comment` — полный текст, который вывел бы Python.
+
+```
+^parser.error[boom]         # бросает exit(2, usage + "prog: error: boom\n")
+^parser.exit[0;help text]   # бросает exit(0) с текстом
+^parser.exit[]              # бросает exit(0) с пустым текстом
+```
+
+Типичная обработка в CLI-скрипте (как в `demo.p`):
+
+```
+^try{
+  $lNamespace[^parser.parseArgs[]]
+}{
+  ^if($exception.type eq "apusArgparse.exit"){
+    $exception.handled(true)
+    $lComment[^exception.comment.trim[end]]
+    $console:line[$lComment]
+    $response:status[$exception.source]
+    ^return[]
+  }
+  $exception.handled(true)
+  ^throw[$exception]
+}
+```
+
 ## Итерация 1
 
 - `^apusArgparse::create[]` / `^apusArgparse::create[$.prog[...]; ...]` — опции
@@ -67,40 +283,18 @@ $.action[storeTrue] $.addHelp[...] ...]`.
 Тесты: классы `TestApusArgparse...`, методы `@test...`; они используют
 вендоренный ниже фреймворк и зашитые золотые строки Python 3.15.3.
 
-## API и отличия от Python
+## Отличия от Python
 
-- `addArgument` принимает позиционные имена/флаги и один или несколько
-  завершающих хешей-опций (их поля объединяются; это расширение относительно
-  одного `kwargs`-хеша в Python — нужно для синтаксиса примера через `;`):
-
-  ```
-  ^parser.addArgument[-v;--verbose;$.action[storeTrue];$.help[verbose output]]
-  ```
-
-  Строковые значения в P3 можно не брать в кавычки, пробелы после `;` не нужны.
-- `Namespace` — обычный Parser3-хеш; Python `None` отображается в `$void`,
-  `True`/`False` — в `bool`, `float` — в `double`, списки — в `array`.
-  Как у любого P3-хеша, поле с именем родного метода (`count`, `keys`,
-  `foreach`, ...) читается динамически: `$ns.[count]` (или задайте `$.dest`).
-- `parseKnownArgs` возвращает массив `[namespace; extras]`.
-- `aArgs` в `parseArgs`/`parseKnownArgs`: массив строк или хеш с числовыми
-  ключами (ключи сортируются по возрастанию, ключ `0` считается именем
-  программы и пропускается). Если `aArgs` не передан — берётся
-  `$request:argv` без `[0]`; явный пустой массив/хеш означает «аргументов нет».
-  Второй параметр — необязательный существующий namespace-хеш, который
-  заполняется и возвращается.
-- `dest` по умолчанию — Python-правило: `--dry-run` → `dry_run`.
-- `prog` по умолчанию — `^file:basename[$request:argv.0]`, иначе пусто.
-- `parseArgs`/`parseKnownArgs` ничего не печатают и не завершают процесс;
-  `printHelp`/`printUsage` возвращают строку (как `format*`).
-- Ошибки, `--help` и `--version` бросают единое исключение
-  `^throw[apusArgparse.exit;<status>;<text>]`: `.source` — статус (`0` для
-  help/version, `2` для ошибки разбора), `.comment` — полный текст, который
-  вывел бы Python. `error[message]` и `exit[status;message]` бросают его же.
-- Кастомный `type` — method-junction (`$obj.parsePort`): вызывается с сырой
-  строкой; исключение `apusArgparse.argumentTypeError` (сообщение в `.source`
-  или `.comment`) превращается в ошибку разбора, остальные исключения
-  пробрасываются как есть.
+- `addArgument` принимает один или несколько завершающих хешей-опций (поля
+  объединяются) — расширение относительно одного `kwargs`-хеша в Python, нужно
+  для синтаксиса примера через `;`.
+- `Namespace` — P3-хеш (см. выше); `parseKnownArgs` возвращает массив, а не
+  Python-кортеж.
+- `parseArgs`/`parseKnownArgs` не печатают и не завершают процесс;
+  `printHelp`/`printUsage` возвращают строку. `stderr` в P3 нет.
+- Ошибки/help/version — через `apusArgparse.exit` (см. выше), а не через
+  `SystemExit`; `error[]`/`exit[]` — публичные методы с той же семантикой
+  исключения.
 - Тексты ошибок Python-совместимые, без префикса `apus/<class>: ` —
   осознанное отклонение от ADR-0008 для лаборатории.
 - Формат help/usage совпадает с Python 3.15.3 на характерных случаях
@@ -108,7 +302,9 @@ $.action[storeTrue] $.addHelp[...] ...]`.
   usage-строки, difflib-подсказки `suggest_on_error` в `invalid choice` и цвета
   пока не реализованы. В description/epilog/help подставляется только
   `%(prog)s`; остальные `%(поле)s` action пока не раскрываются.
-  `conflict_handler=resolve`, `fromfilePrefixChars`, `prefixChars`,
+- Конфликты повторно объявленных option-string в i1 не проверяются
+  (`conflictHandler=resolve` — в роадмапе i5).
+- `conflict_handler=resolve`, `fromfilePrefixChars`, `prefixChars`,
   `parseIntermixedArgs`, subparsers и группы — в роадмапе.
 
 ## Тестовый каркас
