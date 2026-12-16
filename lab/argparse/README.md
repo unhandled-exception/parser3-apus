@@ -40,12 +40,11 @@ argparse.p
 ```
 $parser[^apusArgparse::create[]]
 
-$lOptions[
+$parser[^apusArgparse::create[
   $.prog[tool]
   $.description[My tool]
   $.epilog[See docs]
-]
-$parser[^apusArgparse::create[$lOptions]]
+]]
 ```
 
 | Опция | Тип | По умолчанию | Смысл |
