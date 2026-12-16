@@ -14,6 +14,7 @@ locals
   $self.parser[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
 
 @joinArray[aArray;aSeparator]
+## Склеивает элементы массива через разделитель (для проверки массивов в assertEq).
   $lResult[]
   ^aArray.foreach[;lValue]{
     ^if($lResult ne ""){$lResult[${lResult}${aSeparator}]}
@@ -22,6 +23,7 @@ locals
   $result[$lResult]
 
 @parseExit[aArgs]
+## Запускает parseArgs и ловит apusArgparse.exit: возвращает type/source/comment или parsed.
   $lResult[^hash::create[]]
   $lResult.type[$void]
   $lResult.source[$void]
@@ -38,11 +40,13 @@ locals
   $result[$lResult]
 
 @testStoreTrue[]
+## storeTrue: с флагом поле true, без флага — false.
   ^self.parser.addArgument[--verbose;$.action[storeTrue]]
   $lNamespace[^self.parser.parseArgs[^array::create[--verbose]]]
   ^self.assertTrue($lNamespace.verbose)
 
 @testStorePositionalAndVoidDefault[]
+## store-опция без значения даёт void; позиционный аргумент получает своё значение.
   ^self.parser.addArgument[--foo]
   ^self.parser.addArgument[file]
   $lNamespace[^self.parser.parseArgs[^array::create[bar]]]
@@ -53,6 +57,7 @@ locals
   ^self.assertEq[$lNamespace2.file;bar]
 
 @testTypesAndDefaultConversion[]
+## type int/double/str и приведение строкового default к type.
   ^self.parser.addArgument[--num;$.type[int] $.default[42]]
   ^self.parser.addArgument[--ratio;$.type[double]]
   ^self.parser.addArgument[--name]
@@ -65,6 +70,7 @@ locals
   ^self.assertNumEq[$lNamespace2.ratio;1.25]
 
 @testOptionFormsAndClusters[]
+## Формы --long=value, --long value, -n5 и короткий кластер -vb.
   ^self.parser.addArgument[-v;--verbose;$.action[storeTrue]]
   ^self.parser.addArgument[-b;$.action[storeTrue]]
   ^self.parser.addArgument[-n;$.type[int]]
@@ -80,6 +86,7 @@ locals
   ^self.assertNumEq[$lNamespace2.n;9]
 
 @testDoubleDashPositional[]
+## Всё после "--" считается позиционным значением, даже если похоже на опцию.
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   ^self.parser.addArgument[file]
   $lNamespace[^self.parser.parseArgs[^array::create[-v;--;-x]]]
@@ -87,6 +94,7 @@ locals
   ^self.assertEq[$lNamespace.file;-x]
 
 @testActions[]
+## Действия count, append, appendConst, storeConst, storeFalse и их default.
   ^self.parser.addArgument[-v;$.action[count]]
   ^self.parser.addArgument[--tag;$.action[append]]
   ^self.parser.addArgument[--const;$.action[appendConst] $.const[X]]
@@ -106,6 +114,7 @@ locals
   ^self.assertFalse($lNamespace2.no)
 
 @testNargs[]
+## nargs +, 2, ? и remainder вместе с choices, const и default.
   ^self.parser.addArgument[--items;$.nargs[+] $.choices[^array::create[a;b;c]]]
   ^self.parser.addArgument[--pair;$.nargs(2) $.type[int]]
   ^self.parser.addArgument[--maybe;$.nargs[?] $.const[C] $.default[D]]
@@ -121,6 +130,7 @@ locals
   ^self.assertEq[$lNamespace3.maybe;D]
 
 @testPositionalNargs[]
+## Позиционный nargs *: собирает значения, пустой default — пустой массив.
   ^self.parser.addArgument[files;$.nargs[*]]
   $lNamespace[^self.parser.parseArgs[^array::create[a;b;c]]]
   ^self.assertEq[^self.joinArray[$lNamespace.files;,];a,b,c]
@@ -132,6 +142,7 @@ locals
   ^self.assertTrue($lNamespace3.files is array)
 
 @testParseKnownArgsExtras[]
+## parseKnownArgs возвращает массив [namespace; extras] с неизвестными аргументами.
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   $lResult[^self.parser.parseKnownArgs[^array::create[-v;--unknown;x]]]
   ^self.assertTrue($lResult is array)
@@ -139,6 +150,7 @@ locals
   ^self.assertEq[^self.joinArray[$lResult.1;,];--unknown,x]
 
 @testArgsInputForms[]
+## Входные формы parseArgs: массив, числовой хеш (ключ 0 пропускается), пустой массив, существующий namespace.
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   ^self.parser.addArgument[file]
   ^self.parser.addArgument[--count;$.type[int] $.default[1]]
@@ -169,6 +181,7 @@ locals
   ^self.assertEq[$lExisting.file;x]
 
 @testRequiredError[]
+## Золотая ошибка обязательной опции: the following arguments are required: -n/--num.
   ^self.parser.addArgument[-n;--num;$.type[int] $.required(true)]
   ^self.parser.addArgument[src]
   ^self.parser.addArgument[dst]
@@ -180,6 +193,7 @@ prog: error: the following arguments are required: -n/--num
 ]
 
 @testChoicesError[]
+## Золотая ошибка choices: invalid choice со списком допустимых значений.
   ^self.parser.addArgument[--color;$.choices[^array::create[red;green;blue]]]
   $lResult[^self.parseExit[^array::create[--color;yelow]]]
   ^self.assertEq[$lResult.type;apusArgparse.exit]
@@ -189,6 +203,7 @@ prog: error: argument --color: invalid choice: 'yelow' (choose from 'red', 'gree
 ]
 
 @testInvalidIntError[]
+## Золотая ошибка type=int: invalid int value.
   ^self.parser.addArgument[-n;--num;$.type[int] $.required(true)]
   $lResult[^self.parseExit[^array::create[-n;x]]]
   ^self.assertEq[$lResult.comment;usage: prog -n NUM
@@ -196,6 +211,7 @@ prog: error: argument -n/--num: invalid int value: 'x'
 ]
 
 @testUnrecognizedError[]
+## Золотая ошибка лишнего аргумента: unrecognized arguments.
   ^self.parser.addArgument[-n;--num;$.type[int] $.required(true)]
   $lResult[^self.parseExit[^array::create[-n;1;--bogus]]]
   ^self.assertEq[$lResult.comment;usage: prog -n NUM
@@ -203,6 +219,7 @@ prog: error: unrecognized arguments: --bogus
 ]
 
 @testMissingValueError[]
+## Золотая ошибка опции без значения: expected one argument.
   ^self.parser.addArgument[-n;--num;$.type[int] $.required(true)]
   $lResult[^self.parseExit[^array::create[-n]]]
   ^self.assertEq[$lResult.comment;usage: prog -n NUM
@@ -210,6 +227,7 @@ prog: error: argument -n/--num: expected one argument
 ]
 
 @testNargsErrors[]
+## Золотые ошибки нехватки аргументов: expected at least one argument и expected 2 arguments.
   ^self.parser.addArgument[--items;$.nargs[+]]
   ^self.parser.addArgument[--pair;$.nargs(2)]
   $lResult[^self.parseExit[^array::create[--items]]]
@@ -222,6 +240,7 @@ prog: error: argument --pair: expected 2 arguments
 ]
 
 @testFormatUsageAndHelp[]
+## Золотые строки formatUsage и formatHelp с позиционным аргументом и опциями.
   ^self.parser.addArgument[-v;--verbose;$.action[storeTrue] $.help[verbose output]]
   ^self.parser.addArgument[--count;$.type[int] $.default[1] $.help[count it]]
   ^self.parser.addArgument[file;$.help[input file]]
@@ -238,6 +257,7 @@ options:
 ]
 
 @testFormatHelpWithDescription[]
+## Золотой help с description, epilog и опцией --foo FOO.
   $lParser[^apusArgparse::create[$.prog[prog] $.description[My description.] $.epilog[My epilog.]]]
   ^lParser.addArgument[--foo;$.metavar[FOO] $.help[foo help]]
   ^self.assertEq[^lParser.formatHelp[];usage: prog [-h] [--foo FOO]
@@ -252,6 +272,7 @@ My epilog.
 ]
 
 @testHelpAndVersionActions[]
+## --help и --version бросают apusArgparse.exit со статусом 0 и золотым текстом.
   $self.parser[^apusArgparse::create[$.prog[prog]]]
   ^self.parser.addArgument[--version;$.action[version] $.version[%(prog)s 1.0]]
   $lHelpResult[^self.parseExit[^array::create[--help]]]
@@ -270,6 +291,7 @@ options:
 ]
 
 @testAbbreviationsAndErrors[]
+## Сокращение --for до --force и золотая ошибка ambiguous option для --fo.
   ^self.parser.addArgument[--foo]
   ^self.parser.addArgument[--force;$.action[storeTrue]]
   $lNamespace[^self.parser.parseArgs[^array::create[--for]]]
@@ -282,6 +304,7 @@ prog: error: ambiguous option: --fo could match --foo, --force
 ]
 
 @testAllowAbbrevFalse[]
+## При allowAbbrev=false сокращение --verb считается неизвестным аргументом.
   $self.parser[^apusArgparse::create[$.prog[prog] $.addHelp(false) $.allowAbbrev(false)]]
   ^self.parser.addArgument[--verbose;$.action[storeTrue]]
   $lResult[^self.parseExit[^array::create[--verb]]]
@@ -291,6 +314,7 @@ prog: error: unrecognized arguments: --verb
 ]
 
 @testIgnoredExplicitAndUnknownCluster[]
+## Явное значение у флага даёт ignored explicit argument; неизвестный -x в кластере -vx уходит в extras.
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   ^self.parser.addArgument[--verbose;$.action[storeTrue]]
   $lResult[^self.parseExit[^array::create[-v=x]]]
@@ -307,11 +331,13 @@ prog: error: unrecognized arguments: -x
 ]
 
 @testNegativeNumberPositional[]
+## Отрицательное число -5 не считается опцией и идёт позиционному type=int.
   ^self.parser.addArgument[n;$.type[int]]
   $lNamespace[^self.parser.parseArgs[^array::create[-5]]]
   ^self.assertNumEq[$lNamespace.n;-5]
 
 @testPositionalNargsForms[]
+## Позиционные nargs ? с default, + после обязательного и фиксированный nargs 2.
   $lParser[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
   ^lParser.addArgument[opt;$.nargs[?] $.default[fallback]]
   $lNamespace[^lParser.parseArgs[^array::create[]]]
@@ -330,6 +356,7 @@ prog: error: unrecognized arguments: -x
   ^self.assertEq[^self.joinArray[$lNamespace4.pair;,];1,2]
 
 @testEmptyParserAndCustomUsage[]
+## Парсер без аргументов: usage/help из одного prog; явная опция usage.
   $self.parser[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
   ^self.assertEq[^self.parser.formatUsage[];usage: prog
 ]
@@ -340,6 +367,7 @@ prog: error: unrecognized arguments: -x
 ]
 
 @testPrintErrorExitMethods[]
+## printHelp/printUsage возвращают те же строки; error[] и exit[] бросают apusArgparse.exit.
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   ^self.assertEq[^self.parser.printUsage[];usage: prog [-v]
 ]
@@ -376,6 +404,7 @@ prog: error: boom
   ^self.assertEq[$lExit.comment;bye]
 
 @testDefaultProgAndArgsFromRequest[]
+## prog по умолчанию — basename $request:argv.0; parseArgs[] берёт аргументы из $request:argv без [0].
   $lParser[^apusArgparse::create[$.addHelp(false)]]
   ^lParser.addArgument[--flag;$.action[storeTrue]]
   $lProg[^file:basename[$request:argv.0]]
@@ -386,6 +415,7 @@ prog: error: boom
   ^self.assertFalse($lNamespace.flag)
 
 @testCustomType[]
+## Свой type-junction возвращает значение; ArgumentTypeError становится ошибкой разбора.
   $lHelper[^apusArgparseTestHelper::create[]]
   $lFn[$lHelper.parsePort]
   ^self.parser.addArgument[--port;$.type[$lFn]]
@@ -408,6 +438,7 @@ prog: error: argument --bad: custom bad
 ]
 
 @testLongHelpWrapping[]
+## Длинный help переносится по ширине 78 с выравниванием колонки.
   ^self.parser.addArgument[--foo;$.help[this is a long help text that should wrap around the limit of the help formatter because it is definitely longer than eighty characters in total]]
   ^self.assertEq[^self.parser.formatHelp[];usage: prog [--foo FOO]
 
@@ -418,6 +449,7 @@ options:
 ]
 
 @testPositionalNargsHelp[]
+## Золотой help для позиционных nargs ?, + и фиксированного N.
   ^self.parser.addArgument[a;$.nargs[?] $.help[optional file]]
   ^self.parser.addArgument[b;$.nargs[+] $.help[many]]
   ^self.parser.addArgument[c;$.nargs(2) $.help[two]]
@@ -430,12 +462,14 @@ positional arguments:
 ]
 
 @testIntegerChoices[]
+## choices с type=int: значение 2 входит в choices [1; 2].
   ^self.parser.addArgument[--color;$.type[int] $.choices[^array::create[1;2]]]
   $lNamespace[^self.parser.parseArgs[^array::create[--color;2]]]
   ^self.assertNumEq[$lNamespace.color;2]
 
 
 @testAddArgumentTicketSyntax[]
+## Синтаксис addArgument с несколькими хешами опций через ";".
   ^self.parser.addArgument[-v;--verbose;$.action[storeTrue];$.help[verbose output]]
   $lNamespace[^self.parser.parseArgs[^array::create[-v]]]
   ^self.assertTrue($lNamespace.verbose)
@@ -446,6 +480,7 @@ options:
 ]
 
 @testOptionStarNargs[]
+## nargs * у опции: без значений пустой массив, со значениями — массив значений.
   ^self.parser.addArgument[--tag;$.nargs[*]]
   $lNamespace[^self.parser.parseArgs[^array::create[--tag]]]
   ^self.assertTrue($lNamespace.tag is array)
@@ -454,6 +489,7 @@ options:
   ^self.assertEq[^self.joinArray[$lNamespace2.tag;,];a,b]
 
 @testNargsQuestionExplicit[]
+## nargs ?: явное --maybe=value и default при отсутствии опции.
   ^self.parser.addArgument[--maybe;$.nargs[?] $.const[C] $.default[D]]
   $lNamespace[^self.parser.parseArgs[^array::create[--maybe=value]]]
   ^self.assertEq[$lNamespace.maybe;value]
@@ -462,6 +498,7 @@ options:
 
 
 @testCustomTypeOtherExceptionPropagates[]
+## Не-ArgumentTypeError исключение своего type пробрасывается без подмены на exit.
   $lHelper[^apusArgparseTestHelper::create[]]
   $lFn[$lHelper.explode]
   ^self.parser.addArgument[--boom;$.type[$lFn]]
@@ -476,6 +513,7 @@ options:
 
 
 @testDestRuleAndLiteralRemainder[]
+## dest-правило --dry-run -> dry_run; литерал nargs[...] равен remainder.
   ^self.parser.addArgument[--dry-run]
   ^self.parser.addArgument[--rest;$.nargs[...]]
   $lNamespace[^self.parser.parseArgs[^array::create[--dry-run;x;--rest;a;--foo]]]
@@ -483,6 +521,7 @@ options:
   ^self.assertEq[^self.joinArray[$lNamespace.rest;,];a,--foo]
 
 @testDoubleDashAfterOptionNargs[]
+## "--" после опции с nargs + не попадает в значения: остаток уходит в unrecognized arguments.
   ^self.parser.addArgument[--items;$.nargs[+]]
   $lResult[^self.parseExit[^array::create[--items;a;--;b]]]
   ^self.assertEq[$lResult.type;apusArgparse.exit]
@@ -493,6 +532,7 @@ prog: error: unrecognized arguments: -- b
 
 
 @testProgExpansionInTexts[]
+## Подстановка %(prog)s в description, epilog и help действия.
   $lParser[^apusArgparse::create[$.prog[prog] $.addHelp(false) $.description[desc %(prog)s] $.epilog[epi %(prog)s]]]
   ^lParser.addArgument[--foo;$.help[help for %(prog)s]]
   ^self.assertEq[^lParser.formatHelp[];usage: prog [--foo FOO]
@@ -506,6 +546,7 @@ epi prog
 ]
 
 @testNumericUnderscores[]
+## int/double с подчёркиваниями как в Python и ошибка invalid int value для 1__0.
   ^self.parser.addArgument[--num;$.type[int]]
   ^self.parser.addArgument[--ratio;$.type[double]]
   $lNamespace[^self.parser.parseArgs[^array::create[--num;1_000;--ratio;1_000.5_0]]]
@@ -519,6 +560,7 @@ prog: error: argument --num: invalid int value: '1__0'
 
 
 @testOptionalPositionalBeforeRequired[]
+## Backtracking позиционных: a?/a* перед обязательным b отдают значение b.
   $lParser[^apusArgparse::create[$.prog[prog] $.addHelp(false)]]
   ^lParser.addArgument[a;$.nargs[?]]
   ^lParser.addArgument[b]
@@ -535,6 +577,7 @@ prog: error: argument --num: invalid int value: '1__0'
   ^self.assertEq[$lNamespace2.b;x]
 
 @testUnknownClusterWithKnownOption[]
+## Кластер -vx: известный -v применяется, неизвестный -x попадает в extras.
   ^self.parser.addArgument[-v;$.action[storeTrue]]
   ^self.parser.addArgument[file;$.nargs[?]]
   $lResult[^self.parser.parseKnownArgs[^array::create[-vx;file]]]
@@ -544,6 +587,7 @@ prog: error: argument --num: invalid int value: '1__0'
 
 
 @testExplicitDestAndMetavar[]
+## Явные dest и metavar перекрывают значения по умолчанию в Namespace и help.
   ^self.parser.addArgument[--dry-run;$.dest[custom] $.metavar[DRY] $.help[run without writing]]
   $lNamespace[^self.parser.parseArgs[^array::create[--dry-run;yes]]]
   ^self.assertEq[$lNamespace.custom;yes]
