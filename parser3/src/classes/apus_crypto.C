@@ -134,6 +134,7 @@ static void random_fill(unsigned char *buffer, size_t size, bool private_bytes) 
 		ok = private_bytes ? RAND_priv_bytes(buffer, (int)size)
 			: RAND_bytes(buffer, (int)size);
 	if(ok != 1) {
+		// Drop error-queue entries from the failed call; the message stays static.
 		ERR_clear_error();
 		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::RANDOM_FAILED);
 	}
@@ -478,6 +479,8 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 	if(!request.has_salt) {
 		// A call without a salt always means a fresh ARGON2_SALT_LEN salt.
 		unsigned char generated_salt[apus_crypto_policy::ARGON2_SALT_LEN];
+		ScopedWipeBytes generated_salt_guard(generated_salt,
+			sizeof(generated_salt));
 		random_fill(generated_salt, apus_crypto_policy::ARGON2_SALT_LEN, true);
 		salt.assign((const char *)generated_salt,
 			apus_crypto_policy::ARGON2_SALT_LEN);

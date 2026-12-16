@@ -229,33 +229,31 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 
 	RandomStream random(random_bytes, context);
 	std::string result(length, ' ');
-	try {
-		// The first character is always a letter, so the password does not look
-		// like a command-line option. Letters start the alphabet: A-Z, a-z.
-		result[0] = alphabet[random_index_below((unsigned)LETTERS, random)];
+	ScopedWipe result_guard(result);
 
-		// Guarantee one upper, one lower, one digit and one symbol; the remaining
-		// positions are uniform. Position 0 is never shuffled.
-		size_t pos = 1;
-		result[pos++] = alphabet[UPPER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
-		result[pos++] = alphabet[LOWER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
-		result[pos++] = alphabet[DIGIT + random_index_below((unsigned)DIGIT_CLASS_LEN, random)];
-		result[pos++] = alphabet[SYMBOL + random_index_below((unsigned)SYMBOL_CLASS_LEN, random)];
+	// The first character is always a letter, so the password does not look
+	// like a command-line option. Letters start the alphabet: A-Z, a-z.
+	result[0] = alphabet[random_index_below((unsigned)LETTERS, random)];
 
-		while(pos < length)
-			result[pos++] = alphabet[random_index_below((unsigned)ALPHABET_LEN, random)];
+	// Guarantee one upper, one lower, one digit and one symbol; the remaining
+	// positions are uniform. Position 0 is never shuffled.
+	size_t pos = 1;
+	result[pos++] = alphabet[UPPER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
+	result[pos++] = alphabet[LOWER + random_index_below((unsigned)LETTER_CLASS_LEN, random)];
+	result[pos++] = alphabet[DIGIT + random_index_below((unsigned)DIGIT_CLASS_LEN, random)];
+	result[pos++] = alphabet[SYMBOL + random_index_below((unsigned)SYMBOL_CLASS_LEN, random)];
 
-		for(size_t i = length - 1; i > 1; i--) {
-			size_t j = 1 + random_index_below((unsigned)i, random);
-			char tmp = result[i];
-			result[i] = result[j];
-			result[j] = tmp;
-		}
-	} catch(...) {
-		wipe(result);
-		throw;
+	while(pos < length)
+		result[pos++] = alphabet[random_index_below((unsigned)ALPHABET_LEN, random)];
+
+	for(size_t i = length - 1; i > 1; i--) {
+		size_t j = 1 + random_index_below((unsigned)i, random);
+		char tmp = result[i];
+		result[i] = result[j];
+		result[j] = tmp;
 	}
 
+	result_guard.dismiss();
 	return result;
 }
 

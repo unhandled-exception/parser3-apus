@@ -75,6 +75,19 @@ if [ "$OPENSSL_LINT" != 1 ]; then
 	exit 1
 fi
 
+echo "--- apus crypto source rules ---"
+# Apus crypto code must take randomness and cleansing from OpenSSL, not from
+# upstream pa_random; keep the two patterns out of the fork-owned sources.
+if grep -nE '#include[[:space:]]*"pa_random\.h"|random_secure[[:space:]]*\(' \
+	parser3/src/classes/apus_*.C parser3/src/classes/apus_*.h \
+	parser3/src/lib/pa_apus_crypto/pa_apus_crypto.h \
+	parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C \
+	parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.h \
+	parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C; then
+	echo "lint: apus crypto code must use OpenSSL, not pa_random/random_secure" >&2
+	exit 1
+fi
+
 echo "--- cppcheck ---"
 for file in $CPPCHECK_FILES $CPPCHECK_C_FILES; do
 	echo "  $file"

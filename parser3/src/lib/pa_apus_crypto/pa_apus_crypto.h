@@ -58,12 +58,16 @@ inline void wipe_bytes(unsigned char *data, size_t size) {
 /** Wipe a string buffer when the guard leaves scope. */
 class ScopedWipe {
 public:
-	explicit ScopedWipe(std::string &buffer): fbuffer(buffer) {}
-	~ScopedWipe() { wipe(fbuffer); }
+	explicit ScopedWipe(std::string &buffer)
+		: fbuffer(buffer), fwipe_on_exit(true) {}
+	~ScopedWipe() { if(fwipe_on_exit) wipe(fbuffer); }
+	/** Return ownership of the buffer to the caller (normal successful exit). */
+	void dismiss() { fwipe_on_exit = false; }
 private:
 	ScopedWipe(const ScopedWipe &);
 	ScopedWipe &operator=(const ScopedWipe &);
 	std::string &fbuffer;
+	bool fwipe_on_exit;
 };
 
 /** Wipe a fixed-size byte buffer when the guard leaves scope. */
