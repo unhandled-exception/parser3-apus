@@ -378,7 +378,7 @@ const Algo_layout *algo_layout(AlgoId algo) noexcept {
 	static constexpr Algo_layout cbc = {
 		CBC_IV_BYTES, CBC_HMAC_SHA256_TAG_BYTES
 	};
-	static constexpr Algo_layout mgm = { 16, 16 };
+	static constexpr Algo_layout mgm = { MGM_IV_BYTES, MGM_TAG_BYTES };
 	switch(algo) {
 	case AlgoId::AesGcm:
 		return &gcm;

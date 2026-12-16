@@ -28,6 +28,8 @@ inline constexpr std::size_t MAX_AES_KEY_BYTES =
 	static_cast<std::size_t>(AES_BITS_256) / BITS_PER_BYTE;
 inline constexpr std::size_t GCM_TAG_BYTES = 16;
 inline constexpr std::size_t CBC_HMAC_SHA256_TAG_BYTES = 32;
+inline constexpr std::size_t MGM_IV_BYTES = 16;
+inline constexpr std::size_t MGM_TAG_BYTES = 16;
 inline constexpr std::size_t MAX_CHARSET_NAME_BYTES = 63;
 inline constexpr std::size_t SHA256_BYTES = 32;
 inline constexpr unsigned GENPASSWORD_MIN_CHARS = 8;
