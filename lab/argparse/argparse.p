@@ -469,22 +469,20 @@ locals
     ^lActionIndex.inc[]
   }
 
-  $lResultArray[^A[$lNamespace;$lExtras]]
-  $result[$lResultArray]
+  $result[^A[$lNamespace;$lExtras]]
 
 @formatUsage[]
 ## Возвращает строку usage в формате Python argparse.
-  $lUsageLine[usage: ]
+  $result[usage: ]
 
   ^if(def $self.usage){
     $lUsageText[$self.usage]
     $lUsageText[^lUsageText.replace[%(prog)s;$self.prog]]
-    $lUsageLine[${lUsageLine}${lUsageText}]
-    $result[${lUsageLine}^#0A]
+    $result[${result}${lUsageText}^#0A]
     ^return[]
   }
 
-  $lUsageLine[${lUsageLine}$self.prog]
+  $result[${result}$self.prog]
   $lParts[^A[]]
   $lActionIndex(0)
 
@@ -524,20 +522,18 @@ locals
   }
 
   ^lParts.foreach[;v]{
-    $lUsageLine[${lUsageLine} ${v}]
+    $result[${result} ${v}]
   }
 
-  $result[${lUsageLine}^#0A]
+  $result[${result}^#0A]
 
 @formatHelp[]
 ## Возвращает строку help в формате Python argparse.
-  $lUsage[^self.formatUsage[]]
-  $lHelp[$lUsage]
+  $result[^self.formatUsage[]]
 
   ^if(def $self.description){
-    $lDescriptionText[^self._expandProgText[$self.description]]
-    $lDescription[^self._fillText[$lDescriptionText]]
-    $lHelp[${lHelp}^#0A${lDescription}^#0A]
+    $lDescription[^self._fillText[^self._expandProgText[$self.description]]]
+    $result[${result}^#0A${lDescription}^#0A]
   }
 
   $lPositionals[^A[]]
@@ -584,28 +580,25 @@ locals
   }
 
   ^if($lPositionals){
-    $lHelp[${lHelp}^#0Apositional arguments:^#0A]
+    $result[${result}^#0Apositional arguments:^#0A]
     ^lPositionals.foreach[;v]{
       $lItem[^self._formatActionHelp[$v;$lHelpPosition]]
-      $lHelp[${lHelp}${lItem}]
+      $result[${result}${lItem}]
     }
   }
 
   ^if($lOptionals){
-    $lHelp[${lHelp}^#0Aoptions:^#0A]
+    $result[${result}^#0Aoptions:^#0A]
     ^lOptionals.foreach[;v]{
       $lItem[^self._formatActionHelp[$v;$lHelpPosition]]
-      $lHelp[${lHelp}${lItem}]
+      $result[${result}${lItem}]
     }
   }
 
   ^if(def $self.epilog){
-    $lEpilogText[^self._expandProgText[$self.epilog]]
-    $lEpilog[^self._fillText[$lEpilogText]]
-    $lHelp[${lHelp}^#0A${lEpilog}^#0A]
+    $lEpilog[^self._fillText[^self._expandProgText[$self.epilog]]]
+    $result[${result}^#0A${lEpilog}^#0A]
   }
-
-  $result[$lHelp]
 
 @printUsage[]
 ## Библиотечный вариант print_usage: возвращает строку, не печатает.
@@ -617,8 +610,7 @@ locals
 
 @error[aMessage]
 ## Бросает apusArgparse.exit со статусом 2, usage и сообщением об ошибке.
-  $lUsage[^self.formatUsage[]]
-  $lText[${lUsage}$self.prog: error: ${aMessage}^#0A]
+  $lText[^self.formatUsage[]$self.prog: error: ${aMessage}^#0A]
   ^throw[apusArgparse.exit;2;$lText]
 
 @exit[aStatus;aMessage]
@@ -639,18 +631,16 @@ locals
 
 @_stripPrefix[aValue]
 ## Срезает все ведущие '-' (аналог lstrip(prefix_chars) в Python).
-  $lValue[$aValue]
+  $result[$aValue]
 
-  ^while(^lValue.left(1) eq "-"){
-    $lValue[^lValue.mid(1)]
+  ^while(^result.left(1) eq "-"){
+    $result[^result.mid(1)]
   }
-
-  $result[$lValue]
 
 @_hashToArray[aHash;aSkipZero]
 ## Превращает хеш с числовыми ключами в массив по возрастанию ключей.
 ## aSkipZero=true — ключ 0 (имя программы в $request:argv) пропускается.
-  $lResult[^A[]]
+  $result[^A[]]
   $lMax(0)
   ^aHash.foreach[k;]{
     $lKeyInt(^k.int[])
@@ -664,35 +654,32 @@ locals
     $lKeyString[$i]
 
     ^if((!$aSkipZero || $i != 0) && ^aHash.contains[$lKeyString]){
-      ^lResult.append[$aHash.[$lKeyString]]
+      ^result.append[$aHash.[$lKeyString]]
     }
   }
 
-  $result[$lResult]
 
 @_joinStrings[aItems;aSeparator]
 ## Склеивает элементы массива через aSeparator.
-  $lResult[]
+  $result[]
   ^aItems.foreach[;v]{
-    ^if($lResult ne ""){
-      $lResult[${lResult}${aSeparator}]
+    ^if($result ne ""){
+      $result[${result}${aSeparator}]
     }
-    $lResult[${lResult}${v}]
+    $result[${result}${v}]
   }
 
-  $result[$lResult]
 
 @_spaces[aCount]
 ## Возвращает строку из aCount пробелов.
-  $lResult[]
+  $result[]
   $lIndex(0)
 
   ^while($lIndex < $aCount){
-    $lResult[${lResult} ]
+    $result[${result} ]
     ^lIndex.inc[]
   }
 
-  $result[$lResult]
 
 @_splitEquals[aArg]
 ## Делит строку опции по первому '=' на prefix, sep ('=' или void) и explicit.
@@ -711,10 +698,9 @@ locals
 
 @_parseBoolOption[aValue;aDefault]
 ## Приводит значение опции к bool: bool, "true"/"false"/"0"/число, void -> aDefault.
-  $lResult($aDefault)
+  $result($aDefault)
 
   ^if($aValue is void){
-    $result($lResult)
     ^return[]
   }
 
@@ -741,25 +727,23 @@ locals
 
 @_normalizeCollection[aValue]
 ## Копирует массив или числовой хеш (choices) в обычный массив.
-  $lResult[^A[]]
+  $result[^A[]]
 
   ^if($aValue is array){
-    $lResult[^array::copy[$aValue]]
+    $result[^array::copy[$aValue]]
   }{
     ^if($aValue is hash){
-      $lResult[^self._hashToArray[$aValue](false)]
+      $result[^self._hashToArray[$aValue](false)]
     }
   }
 
-  $result[$lResult]
 
 @_normalizeArgs[aArgs]
 ## Приводит аргументы к массиву строк: массив, числовой хеш или $request:argv без [0].
-  $lResult[^A[]]
+  $result[^A[]]
 
   ^if($aArgs is array){
-    $lResult[^array::copy[$aArgs]]
-    $result[$lResult]
+    $result[^array::copy[$aArgs]]
     ^return[]
   }
 
@@ -771,10 +755,9 @@ locals
   $lArgv[$request:argv]
 
   ^if($lArgv is hash){
-    $lResult[^self._hashToArray[$lArgv](true)]
+    $result[^self._hashToArray[$lArgv](true)]
   }
 
-  $result[$lResult]
 
 @_setDefaults[aNamespace]
 ## Заполняет Namespace значениями default для действий без defaultSuppress.
@@ -796,9 +779,7 @@ locals
 
 @_charAt[aString;aPos]
 ## Символ строки по позиции; за пределами строки — пустая строка.
-  $lLength(^aString.length[])
-
-  ^if($aPos < 0 || $aPos >= $lLength){
+  ^if($aPos < 0 || $aPos >= ^aString.length[]){
     $result[]
     ^return[]
   }
@@ -854,29 +835,25 @@ locals
 
 @_hasNegativeNumberOptionals[]
 ## Есть ли среди опций опции, похожие на отрицательные числа (тогда "-5" — опция).
-  $lFound(false)
+  $result(false)
   ^self._optionActions.foreach[k;]{
     ^if(^self._isNegativeNumber[$k]){
-      $lFound(true)
+      $result(true)
       ^break[]
     }
   }
-
-  $result($lFound)
 
 @_parseOptional[aArg]
 ## Классифицирует аргумент: позиционный/значение или опция.
 ## Возвращает $.isOption и $.tuples (массив кандидатов; action=-1 — неизвестная опция).
 ## Учитывает точное совпадение, '=', allowAbbrev, короткие кластеры, отрицательные числа и пробелы.
-  $lResult[$.isOption(false)]
+  $result[$.isOption(false)]
 
   ^if($aArg eq ""){
-    $result[$lResult]
     ^return[]
   }
 
   ^if(^aArg.left(1) ne "-"){
-    $result[$lResult]
     ^return[]
   }
 
@@ -887,7 +864,6 @@ locals
   }
 
   ^if(^aArg.length[] == 1){
-    $result[$lResult]
     ^return[]
   }
 
@@ -915,13 +891,11 @@ locals
     $lHasNegative[^self._hasNegativeNumberOptionals[]]
 
     ^if(!$lHasNegative){
-      $result[$lResult]
       ^return[]
     }
   }
 
   ^if(^aArg.pos[ ] >= 0){
-    $result[$lResult]
     ^return[]
   }
 
@@ -940,7 +914,7 @@ locals
 
 @_getOptionTuples[aArg]
 ## Ищет варианты опции для --long (с allowAbbrev) и коротких кластеров.
-  $lResult[^A[]]
+  $result[^A[]]
   $lArgLeftTwo[^aArg.left(2)]
   $lTwoDashes(false)
 
@@ -957,7 +931,7 @@ locals
       $lPrefixLength(^lPrefix.length[])
       ^self._optionActions.foreach[k;v]{
         ^if(^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
-          ^lResult.append[^self._makeTuple[$v;$k;$lSep;$lExplicit]]
+          ^result.append[^self._makeTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
     }
@@ -967,16 +941,15 @@ locals
     $lPrefixLength(^lPrefix.length[])
     ^self._optionActions.foreach[k;v]{
       ^if($k eq $lShortPrefix){
-        ^lResult.append[^self._makeTuple[$v;$k;;$lShortExplicit]]
+        ^result.append[^self._makeTuple[$v;$k;;$lShortExplicit]]
       }{
         ^if($self._allowAbbrev && ^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
-          ^lResult.append[^self._makeTuple[$v;$k;$lSep;$lExplicit]]
+          ^result.append[^self._makeTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
     }
   }
 
-  $result[$lResult]
 
 @_consumeNargs[aAction;aPattern;aPos;aIsOption]
 ## Сколько символов шаблона съедает действие с позиции aPos при своём nargs.
@@ -1198,22 +1171,20 @@ locals
 
 @_removeAt[aArray;aIndex]
 ## Удаляет элемент массива по индексу (индекс приводится к int для P3.remove).
-  $lIndex(^aIndex.int[])
-  ^aArray.remove($lIndex)
+  ^aArray.remove(^aIndex.int[])
   $result[]
 
 @_sliceArray[aArray;aStart;aCount]
 ## Копия среза массива: aCount элементов начиная с aStart.
-  $lResult[^A[]]
+  $result[^A[]]
   $lIndex(0)
 
   ^while($lIndex < $aCount){
     $lSourceIndex($aStart + $lIndex)
-    ^lResult.append[$aArray.[$lSourceIndex]]
+    ^result.append[$aArray.[$lSourceIndex]]
     ^lIndex.inc[]
   }
 
-  $result[$lResult]
 
 @_matchesPositionalSlice[aAction;aPattern;aPos;aCount]
 ## Проверяет, что срез шаблона длины aCount матчится nargs-шаблоном позиционного действия.
@@ -1287,7 +1258,7 @@ locals
 @_possiblePositionalCounts[aAction;aPattern;aPos]
 ## Возвращает возможные длины среза для позиционного действия от большего к меньшему
 ## (по одному символу A на аргумент, '-' — маркер "--").
-  $lResult[^A[]]
+  $result[^A[]]
   $lLength(^aPattern.length[])
   $lMax($lLength - $aPos)
 
@@ -1305,13 +1276,12 @@ locals
 
   ^while($lCount >= 0){
     ^if(^self._matchesPositionalSlice[$aAction;$aPattern;$aPos]($lCount)){
-      ^lResult.append[$lCount]
+      ^result.append[$lCount]
     }
 
     ^lCount.dec[]
   }
 
-  $result[$lResult]
 
 @_matchPositionalsRec[aPositionals;aIndex;aCount;aPattern;aPos;aCounts]
 ## Backtracking-матчинг последовательности позиционных действий.
@@ -1873,16 +1843,12 @@ locals
 
 @_expandProgText[aText]
 ## Подставляет %(prog)s в текст description/epilog/help (как Python).
-  $lText[$aText]
-  $lText[^lText.replace[%(prog)s;$self.prog]]
-  $result[$lText]
+  $result[$aText]
+  $result[^result.replace[%(prog)s;$self.prog]]
 
 @_fillText[aText]
 ## Сворачивает пробелы и переносит текст по ширине _width (description/epilog).
-  $lCollapsed[^aText.trim[both]]
-  $lWidth($self._width)
-  $lResult[^self._wrapText[$lCollapsed;$lWidth]]
-  $result[$lResult]
+  $result[^self._wrapText[^aText.trim[both];$self._width]]
 
 @_wrapText[aText;aWidth]
 ## Жадный перенос слов по ширине aWidth, возвращает строку с \n.
@@ -2013,18 +1979,17 @@ locals
   }
 
   $lN(^lNargs.int(0))
-  $lResult[]
+  $result[]
   $lIndex(0)
 
   ^while($lIndex < $lN){
     ^if($lIndex > 0){
-      $lResult[${lResult} ]
+      $result[${result} ]
     }
-    $lResult[${lResult}${lMetavar}]
+    $result[${result}${lMetavar}]
     ^lIndex.inc[]
   }
 
-  $result[$lResult]
 
 @_formatActionInvocation[aAction]
 ## Заголовок действия в help: опции через ", " и аргументы; для позиционного — metavar.
@@ -2073,25 +2038,24 @@ locals
   }
 
   $lHelpLines[^self._splitHelpLines[$lHelpText]($lHelpWidth)]
-  $lResultOut[$lHeader]
+  $result[$lHeader]
   $lLineIndex(0)
   ^lHelpLines.foreach[;v]{
     ^if($lLineIndex == 0 && $lFirstIndent > 0){
       $lSpaces2[^self._spaces($lFirstIndent)]
-      $lResultOut[${lResultOut}${lSpaces2}${v}^#0A]
+      $result[${result}${lSpaces2}${v}^#0A]
     }{
       ^if($lLineIndex == 0){
-        $lResultOut[${lResultOut}${v}^#0A]
+        $result[${result}${v}^#0A]
       }{
         $lSpaces2[^self._spaces($aHelpPosition)]
-        $lResultOut[${lResultOut}${lSpaces2}${v}^#0A]
+        $result[${result}${lSpaces2}${v}^#0A]
       }
     }
 
     ^lLineIndex.inc[]
   }
 
-  $result[$lResultOut]
 
 @_splitHelpLines[aText;aWidth]
 ## Переносит help-текст по ширине и возвращает массив строк.
