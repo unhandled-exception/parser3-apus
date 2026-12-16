@@ -562,12 +562,13 @@ locals
 @_normalizeCollection[aValue]
 ## Копирует массив или числовой хеш (choices) в обычный массив.
   $result[^A[]]
-  ^if($aValue is array){
-    ^return[^array::copy[$aValue]]
-  }
-
-  ^if($aValue is hash){
-    ^return[^self._hashToArray[$aValue](false)]
+  ^switch(true){
+    ^case($aValue is array){
+      ^return[^array::copy[$aValue]]
+    }
+    ^case($aValue is hash){
+      ^return[^self._hashToArray[$aValue](false)]
+    }
   }
 
 @_normalizeArgs[aArgs]
