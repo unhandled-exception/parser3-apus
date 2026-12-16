@@ -40,10 +40,5 @@ argparse.p
     ^throw[$exception]
   }
 
-  $lVerbose[false]
-  ^if($lNamespace.verbose){
-    $lVerbose[true]
-  }
-
   $lNumRetries[$lNamespace.[count]]
-  $result[file=$lNamespace.file^#0Averbose=$lVerbose^#0Acount=$lNumRetries^#0A]
+  $result[file=$lNamespace.file^#0Averbose=^if($lNamespace.verbose){true}{false}^#0Acount=$lNumRetries^#0A]
