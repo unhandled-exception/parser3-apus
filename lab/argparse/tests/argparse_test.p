@@ -729,7 +729,6 @@ options:
   --dry-run DRY  run without writing
 ]
 
-
 @testInvalidDoubleError[]
   ^self.parser.addArgument[--ratio;$.type[double]]
   $lResult[^self.parseExit[^array::create[--ratio;x]]]
@@ -737,7 +736,6 @@ options:
   ^self.assertEq[$lResult.comment;usage: prog [--ratio RATIO]
 prog: error: argument --ratio: invalid float value: 'x'
 ]
-
 
 @testEmptyChoicesAndExplicitEmptyValue[]
   ^self.parser.addArgument[--name]

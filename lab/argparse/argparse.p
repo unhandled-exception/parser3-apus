@@ -55,7 +55,9 @@ locals
   $self._doubleRegex[^regex::create[^^[+-]?(?:(?:[0-9](?:_?[0-9])*)(?:\.(?:[0-9](?:_?[0-9])*)?)?|\.(?:[0-9](?:_?[0-9])*))(?:[eE][+-]?(?:[0-9](?:_?[0-9])*))?^$][n]]
 
   ^if($self._addHelp){
-    ^self.addArgument[-h;--help;$.action[help]]
+    ^self.addArgument[-h;--help;
+      $.action[help]
+    ]
   }
 
 @addArgument[*aArgs]
