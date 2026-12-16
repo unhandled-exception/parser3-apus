@@ -61,16 +61,14 @@ locals
 
 @addArgument[*aArgs]
 ## Добавляет аргумент: имена/флаги, затем один или несколько хешей опций.
-  $lArgCount(^aArgs.count[])
-
-  ^if($lArgCount == 0){
+  ^if(!$aArgs){
     $result[]
     ^return[]
   }
 
 # все завершающие хеши-аргументы считаются опциями (их поля объединяются)
   $lOptions[^hash::create[]]
-  $lNameEnd($lArgCount - 1)
+  $lNameEnd(^aArgs.count[] - 1)
 
   ^while($lNameEnd >= 0){
     $lTrailingArg[$aArgs.[$lNameEnd]]
@@ -83,11 +81,9 @@ locals
     }
   }
 
-  $lNamesCount($lNameEnd + 1)
-
   $lNames[^array::create[]]
 
-  ^for[i](0;$lNamesCount - 1){
+  ^for[i](0;$lNameEnd){
     ^lNames.append[$aArgs.[$i]]
   }
 
