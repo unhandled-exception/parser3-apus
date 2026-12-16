@@ -276,6 +276,7 @@ locals
 @parseArgs[aArgs;aNamespace]
 ## Разбирает аргументы и возвращает Namespace (хеш); лишние аргументы — ошибка.
   $aNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
+
   $lParsed[^self.parseKnownArgs[$aArgs;$aNamespace]]
   $lExtras[$lParsed.1]
   ^if($lExtras){
