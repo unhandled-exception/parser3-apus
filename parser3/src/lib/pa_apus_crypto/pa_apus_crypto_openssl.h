@@ -17,16 +17,8 @@ namespace openssl {
 /** Internal OpenSSL failures are reported by throwing pa_apus_crypto::Error
 	(declared in pa_apus_crypto.h) with a static message. */
 
-/** RAND_bytes/RAND_priv_bytes wrappers. Clear the OpenSSL error queue and
-	throw Error with a static message on failure. */
-void random_bytes(unsigned char *buffer, size_t size);
-void random_private_bytes(unsigned char *buffer, size_t size);
-
 /** Constant-time comparison via CRYPTO_memcmp. */
 bool constant_time_equal(const void *a, const void *b, size_t size);
-
-/** Best-effort zeroing via OPENSSL_cleanse. */
-void cleanse(void *data, size_t size);
 
 /** HKDF-SHA256 (RFC 5869). Inputs are validated by the public layer; salt
 	may be null/empty (treated as HashLen zero bytes), secret/info may be null

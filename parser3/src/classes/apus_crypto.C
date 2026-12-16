@@ -127,22 +127,17 @@ enum RandomDomain {
 };
 
 /// Fill a buffer from OpenSSL RAND. RANDOM_PRIVATE selects RAND_priv_bytes for
-/// secrets and RANDOM_PUBLIC selects RAND_bytes for public IV/nonce. Core
-/// errors get the class prefix through apus_crypto_fail.
+/// secrets and RANDOM_PUBLIC selects RAND_bytes for public IV/nonce.
 static void random_fill(unsigned char *buffer, size_t size,
 		RandomDomain domain) {
-	try {
-		if(domain == RANDOM_PRIVATE)
-			pa_apus_crypto::random_private_bytes(buffer, size);
-		else
-			pa_apus_crypto::random_bytes(buffer, size);
-	} catch(const pa_apus_crypto::Error &error) {
-		apus_crypto_fail(error);
-	}
+	if(domain == RANDOM_PRIVATE)
+		pa_apus_crypto::random_private_bytes(buffer, size);
+	else
+		pa_apus_crypto::random_bytes(buffer, size);
 }
 
 static void random_private_fill(unsigned char *buffer, size_t size, void *) {
-	pa_apus_crypto::random_private_bytes(buffer, size);
+	random_fill(buffer, size, RANDOM_PRIVATE);
 }
 
 // methods
@@ -209,7 +204,6 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 			"apus/crypto: string contains \\x00; save to a binary file first");
 
 	unsigned char iv[pa_apus_crypto::MAX_IV_LEN];
-	random_fill(iv, options.iv_len, RANDOM_PUBLIC);
 
 	pa_apus_crypto::Input input;
 	input.algo = options.algo;
@@ -222,6 +216,7 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	std::string key = secret_utf8(secret, r);
 	ScopedWipe key_guard(key);
 	try {
+		random_fill(iv, options.iv_len, RANDOM_PUBLIC);
 		std::string envelope = pa_apus_crypto::seal(input,
 			(const unsigned char *)(plaintext.empty() ? "" : plaintext.data()),
 			plaintext.size(),
@@ -271,11 +266,15 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 	size_t key_len = bits / pa_apus_crypto::BITS_PER_BYTE;
 	unsigned char key[pa_apus_crypto::MAX_AES_KEY_LEN];
 	ScopedWipeBytes key_guard(key, sizeof(key));
-	random_fill(key, key_len, RANDOM_PRIVATE);
-	std::string encoded = pa_apus_crypto::base64url_encode(key, key_len);
-	ScopedWipe encoded_guard(encoded);
-	r.write(*new String(pa_strdup(encoded.data(), encoded.size()),
-		String::L_CLEAN));
+	try {
+		random_fill(key, key_len, RANDOM_PRIVATE);
+		std::string encoded = pa_apus_crypto::base64url_encode(key, key_len);
+		ScopedWipe encoded_guard(encoded);
+		r.write(*new String(pa_strdup(encoded.data(), encoded.size()),
+			String::L_CLEAN));
+	} catch(const pa_apus_crypto::Error &error) {
+		apus_crypto_fail(error);
+	}
 }
 
 static void _genpassword(Request& r, MethodParams& params) {
@@ -482,8 +481,12 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 		unsigned char generated_salt[apus_crypto_policy::ARGON2_SALT_LEN];
 		ScopedWipeBytes generated_salt_guard(generated_salt,
 			sizeof(generated_salt));
-		random_fill(generated_salt, apus_crypto_policy::ARGON2_SALT_LEN,
-			RANDOM_PRIVATE);
+		try {
+			random_fill(generated_salt, apus_crypto_policy::ARGON2_SALT_LEN,
+				RANDOM_PRIVATE);
+		} catch(const pa_apus_crypto::Error &error) {
+			apus_crypto_fail(error);
+		}
 		salt.assign((const char *)generated_salt,
 			apus_crypto_policy::ARGON2_SALT_LEN);
 	}

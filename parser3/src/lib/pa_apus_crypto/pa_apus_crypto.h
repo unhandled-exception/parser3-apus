@@ -38,9 +38,6 @@ inline bool is_password_length(int length) {
 		&& length <= GENPASSWORD_MAX_LENGTH;
 }
 
-/** Best-effort zeroing of an owned buffer. Copies made by earlier
-	std::string reallocations, SSO storage of other objects, framework/GC
-	copies are out of reach; see ADR 0013. */
 /** Best-effort zeroing of a fixed-size byte buffer. */
 void cleanse_bytes(void *data, size_t size);
 
@@ -50,6 +47,9 @@ void cleanse_bytes(void *data, size_t size);
 void random_bytes(unsigned char *buffer, size_t size);
 void random_private_bytes(unsigned char *buffer, size_t size);
 
+/** Best-effort zeroing of an owned buffer. Copies made by earlier
+	std::string reallocations, SSO storage of other objects, framework/GC
+	copies are out of reach; see ADR 0013. */
 inline void wipe(std::string &value) {
 	if(!value.empty())
 		cleanse_bytes(&value[0], value.size());

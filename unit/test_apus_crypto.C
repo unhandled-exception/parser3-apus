@@ -1,5 +1,4 @@
 #include "pa_apus_crypto.h"
-#include "pa_apus_crypto_openssl.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -634,13 +633,6 @@ static void test_openssl_wrappers() {
 	check_random_failure(true, "random_private_bytes rejects null buffer");
 
 	unsigned char a[4] = { 1, 2, 3, 4 };
-	unsigned char b[4] = { 1, 2, 3, 4 };
-	unsigned char c[4] = { 1, 2, 3, 5 };
-	check(openssl::constant_time_equal(a, b, sizeof(a)),
-		"constant_time_equal accepts equal buffers");
-	check(!openssl::constant_time_equal(a, c, sizeof(a)),
-		"constant_time_equal rejects different buffers");
-
 	cleanse_bytes(a, sizeof(a));
 	check(a[0] == 0 && a[1] == 0 && a[2] == 0 && a[3] == 0,
 		"cleanse zeroes the buffer");

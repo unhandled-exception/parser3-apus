@@ -28,7 +28,6 @@ static const size_t SHA256_LEN = 32;
 static const char CIPHER_FAILED[] = "OpenSSL cipher operation failed";
 static const char MAC_FAILED[] = "OpenSSL HMAC-SHA256 operation failed";
 static const char KDF_FAILED[] = "OpenSSL HKDF-SHA256 operation failed";
-static const char RANDOM_FAILED[] = "OpenSSL random generation failed";
 
 void clear_errors() {
 	ERR_clear_error();
@@ -79,38 +78,10 @@ EVP_CIPHER *fetch_aes_cipher(size_t key_len, bool gcm) {
 	return EVP_CIPHER_fetch(0, name, 0);
 }
 
-enum RandomSource {
-	RANDOM_PUBLIC,
-	RANDOM_PRIVATE
-};
-
-void random_fill(unsigned char *buffer, size_t size, RandomSource source) {
-	if(size > (size_t)INT_MAX || (size && !buffer))
-		openssl_fail(RANDOM_FAILED);
-	int ok = source == RANDOM_PRIVATE
-		? RAND_priv_bytes(buffer, (int)size)
-		: RAND_bytes(buffer, (int)size);
-	if(ok != 1)
-		openssl_fail(RANDOM_FAILED);
-}
-
 } // namespace
-
-void random_bytes(unsigned char *buffer, size_t size) {
-	random_fill(buffer, size, RANDOM_PUBLIC);
-}
-
-void random_private_bytes(unsigned char *buffer, size_t size) {
-	random_fill(buffer, size, RANDOM_PRIVATE);
-}
 
 bool constant_time_equal(const void *a, const void *b, size_t size) {
 	return CRYPTO_memcmp(a, b, size) == 0;
-}
-
-void cleanse(void *data, size_t size) {
-	if(size)
-		OPENSSL_cleanse(data, size);
 }
 
 std::string hmac_sha256(const unsigned char *key, size_t key_len,
@@ -340,6 +311,37 @@ void cbc_decrypt(const unsigned char *key, size_t key_len,
 }
 
 } // namespace openssl
+
+namespace {
+
+const char RANDOM_FAILED[] = "OpenSSL random generation failed";
+typedef int (*RandFunction)(unsigned char *, int);
+
+void fill_random(unsigned char *buffer, size_t size, RandFunction function) {
+	if(size > (size_t)INT_MAX || (size && !buffer)) {
+		ERR_clear_error();
+		throw Error(Error::BACKEND_FAILED, RANDOM_FAILED);
+	}
+	if(function(buffer, (int)size) != 1) {
+		ERR_clear_error();
+		throw Error(Error::BACKEND_FAILED, RANDOM_FAILED);
+	}
+}
+
+} // namespace
+
+void random_bytes(unsigned char *buffer, size_t size) {
+	fill_random(buffer, size, RAND_bytes);
+}
+
+void random_private_bytes(unsigned char *buffer, size_t size) {
+	fill_random(buffer, size, RAND_priv_bytes);
+}
+
+void cleanse_bytes(void *data, size_t size) {
+	if(size)
+		OPENSSL_cleanse(data, size);
+}
 
 const char *openssl_version() {
 	return ::OpenSSL_version(OPENSSL_VERSION);
