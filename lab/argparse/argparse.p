@@ -187,7 +187,6 @@ locals
         $lConst[$lOptions.const]
       }
     }
-
     ^case[storeConst]{
       $lNargs[0]
 
@@ -195,25 +194,21 @@ locals
         $lConst[$lOptions.const]
       }
     }
-
     ^case[storeTrue]{
       $lNargs[0]
       $lConst(true)
       $lDefault(false)
     }
-
     ^case[storeFalse]{
       $lNargs[0]
       $lConst(false)
       $lDefault(true)
     }
-
     ^case[append]{
       ^if(^lOptions.contains[const]){
         $lConst[$lOptions.const]
       }
     }
-
     ^case[appendConst]{
       $lNargs[0]
 
@@ -221,11 +216,9 @@ locals
         $lConst[$lOptions.const]
       }
     }
-
     ^case[count]{
       $lNargs[0]
     }
-
     ^case[help]{
       $lNargs[0]
       $lDefaultSuppress(true)
@@ -234,7 +227,6 @@ locals
         $lHelp[show this help message and exit]
       }
     }
-
     ^case[version]{
       $lNargs[0]
       $lDefaultSuppress(true)
@@ -247,7 +239,6 @@ locals
         $lVersion[$lOptions.version]
       }
     }
-
     ^case[DEFAULT]{
       ^self.error[unknown action: ${lActionName}]
     }
