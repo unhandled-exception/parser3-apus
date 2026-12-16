@@ -17,7 +17,9 @@ locals
 ## Склеивает элементы массива через разделитель (для проверки массивов в assertEq).
   $lResult[]
   ^aArray.foreach[;v]{
-    ^if($lResult ne ""){$lResult[${lResult}${aSeparator}]}
+    ^if($lResult ne ""){
+      $lResult[${lResult}${aSeparator}]
+    }
     $lResult[${lResult}${v}]
   }
   $result[$lResult]

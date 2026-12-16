@@ -110,7 +110,11 @@ locals
   $lOptionStrings[^A[]]
 
   ^if($lIsPositional){
-    $lDest[^if(^lOptions.contains[dest]){$lOptions.dest}{$lNames.0}]
+    ^if(^lOptions.contains[dest]){
+      $lDest[$lOptions.dest]
+    }{
+      $lDest[$lNames.0]
+    }
   }{
     $lOptionStrings[^array::copy[$lNames]]
 
@@ -195,13 +199,17 @@ locals
 # предустановки действий: nargs, const, default, подавление default
   ^switch[$lActionName]{
     ^case[store]{
-      ^if(^lOptions.contains[const]){$lConst[$lOptions.const]}
+      ^if(^lOptions.contains[const]){
+        $lConst[$lOptions.const]
+      }
     }
 
     ^case[storeConst]{
       $lNargs[0]
 
-      ^if(^lOptions.contains[const]){$lConst[$lOptions.const]}
+      ^if(^lOptions.contains[const]){
+        $lConst[$lOptions.const]
+      }
     }
 
     ^case[storeTrue]{
@@ -217,13 +225,17 @@ locals
     }
 
     ^case[append]{
-      ^if(^lOptions.contains[const]){$lConst[$lOptions.const]}
+      ^if(^lOptions.contains[const]){
+        $lConst[$lOptions.const]
+      }
     }
 
     ^case[appendConst]{
       $lNargs[0]
 
-      ^if(^lOptions.contains[const]){$lConst[$lOptions.const]}
+      ^if(^lOptions.contains[const]){
+        $lConst[$lOptions.const]
+      }
     }
 
     ^case[count]{
@@ -234,14 +246,18 @@ locals
       $lNargs[0]
       $lDefaultSuppress(true)
 
-      ^if(!def $lHelp){$lHelp[show this help message and exit]}
+      ^if(!def $lHelp){
+        $lHelp[show this help message and exit]
+      }
     }
 
     ^case[version]{
       $lNargs[0]
       $lDefaultSuppress(true)
 
-      ^if(!def $lHelp){$lHelp[show program's version number and exit]}
+      ^if(!def $lHelp){
+        $lHelp[show program's version number and exit]
+      }
 
       ^if(^lOptions.contains[version]){
         $lVersion[$lOptions.version]
@@ -301,7 +317,11 @@ locals
 
 @parseArgs[aArgs;aNamespace]
 ## Разбирает аргументы и возвращает Namespace (хеш); лишние аргументы — ошибка.
-  $lNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
+  ^if($aNamespace is hash){
+    $lNamespace[$aNamespace]
+  }{
+    $lNamespace[^hash::create[]]
+  }
   $lParsed[^self.parseKnownArgs[$aArgs;$lNamespace]]
   $lExtras[$lParsed.1]
 
@@ -314,7 +334,11 @@ locals
 
 @parseKnownArgs[aArgs;aNamespace]
 ## Разбирает известные аргументы; возвращает [namespace; extras].
-  $lNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
+  ^if($aNamespace is hash){
+    $lNamespace[$aNamespace]
+  }{
+    $lNamespace[^hash::create[]]
+  }
 
 # шаг 0: defaults всех действий, у которых нет defaultSuppress
   ^self._setDefaults[$lNamespace]
@@ -539,7 +563,9 @@ ${lDescription}^#0A]
     $lLength(^lInvocation.length[])
     ^lLength.inc(2)
 
-    ^if($lLength > $lMaxLength){$lMaxLength($lLength)}
+    ^if($lLength > $lMaxLength){
+      $lMaxLength($lLength)
+    }
   }
 
   ^lOptionals.foreach[;v]{
@@ -547,12 +573,16 @@ ${lDescription}^#0A]
     $lLength(^lInvocation.length[])
     ^lLength.inc(2)
 
-    ^if($lLength > $lMaxLength){$lMaxLength($lLength)}
+    ^if($lLength > $lMaxLength){
+      $lMaxLength($lLength)
+    }
   }
 
   $lHelpPosition(^eval($lMaxLength + 2))
 
-  ^if($lHelpPosition > 24){$lHelpPosition(24)}
+  ^if($lHelpPosition > 24){
+    $lHelpPosition(24)
+  }
 
   ^if($lPositionals){
     $lHelp[${lHelp}
@@ -629,7 +659,9 @@ ${lEpilog}^#0A]
   ^aHash.foreach[k;]{
     $lKeyInt(^k.int[])
 
-    ^if($lKeyInt > $lMax){$lMax($lKeyInt)}
+    ^if($lKeyInt > $lMax){
+      $lMax($lKeyInt)
+    }
   }
 
   ^for[i](0;$lMax){
@@ -646,7 +678,9 @@ ${lEpilog}^#0A]
 ## Склеивает элементы массива через aSeparator.
   $lResult[]
   ^aItems.foreach[;v]{
-    ^if($lResult ne ""){$lResult[${lResult}${aSeparator}]}
+    ^if($lResult ne ""){
+      $lResult[${lResult}${aSeparator}]
+    }
     $lResult[${lResult}${v}]
   }
 
@@ -914,7 +948,9 @@ ${lEpilog}^#0A]
   $lArgLeftTwo[^aArg.left(2)]
   $lTwoDashes(false)
 
-  ^if($lArgLeftTwo eq "--"){$lTwoDashes(true)}
+  ^if($lArgLeftTwo eq "--"){
+    $lTwoDashes(true)
+  }
   $lParts[^self._splitEquals[$aArg]]
   $lPrefix[$lParts.prefix]
   $lSep[$lParts.sep]
@@ -1213,12 +1249,20 @@ ${lEpilog}^#0A]
   }
 
   ^if($lNargs eq "default"){
-    ^if($lA == 1){$result(true)}{$result(false)}
+    ^if($lA == 1){
+      $result(true)
+    }{
+      $result(false)
+    }
     ^return[]
   }
 
   ^if($lNargs eq "?"){
-    ^if($lA <= 1){$result(true)}{$result(false)}
+    ^if($lA <= 1){
+      $result(true)
+    }{
+      $result(false)
+    }
     ^return[]
   }
 
@@ -1228,13 +1272,21 @@ ${lEpilog}^#0A]
   }
 
   ^if($lNargs eq "+"){
-    ^if($lA >= 1){$result(true)}{$result(false)}
+    ^if($lA >= 1){
+      $result(true)
+    }{
+      $result(false)
+    }
     ^return[]
   }
 
   $lN(^lNargs.int(0))
 
-  ^if($lA == $lN){$result(true)}{$result(false)}
+  ^if($lA == $lN){
+    $result(true)
+  }{
+    $result(false)
+  }
 
 @_possiblePositionalCounts[aAction;aPattern;aPos]
 ## Возвращает возможные длины среза для позиционного действия от большего к меньшему
@@ -1440,9 +1492,13 @@ ${lEpilog}^#0A]
         $lExplicitFirst[^lExplicit.left(1)]
         $lBadSeparator(false)
 
-        ^if(def $lSep){$lBadSeparator(true)}
+        ^if(def $lSep){
+          $lBadSeparator(true)
+        }
 
-        ^if($lExplicitFirst eq "-"){$lBadSeparator(true)}
+        ^if($lExplicitFirst eq "-"){
+          $lBadSeparator(true)
+        }
 
         ^if($lBadSeparator){
           ^self._ignoredExplicit[$lAction;$lExplicit]
@@ -1598,7 +1654,11 @@ ${lEpilog}^#0A]
   }
 
   ^if($aValue is bool){
-    ^if($aValue){$result[True]}{$result[False]}
+    ^if($aValue){
+      $result[True]
+    }{
+      $result[False]
+    }
     ^return[]
   }
 
@@ -1909,7 +1969,9 @@ ${lEpilog}^#0A]
     ^aAction.choices.foreach[;v]{
       $lChoiceString[^self._valueToString[$v]]
 
-      ^if($lNames ne ""){$lNames[${lNames},]}
+      ^if($lNames ne ""){
+        $lNames[${lNames},]
+      }
       $lNames[${lNames}${lChoiceString}]
     }
 
@@ -1959,7 +2021,9 @@ ${lEpilog}^#0A]
   $lIndex(0)
 
   ^while($lIndex < $lN){
-    ^if($lIndex > 0){$lResult[${lResult} ]}
+    ^if($lIndex > 0){
+      $lResult[${lResult} ]
+    }
     $lResult[${lResult}${lMetavar}]
     ^lIndex.inc[]
   }
@@ -1988,7 +2052,9 @@ ${lEpilog}^#0A]
   $lActionWidth($aHelpPosition - 4)
   $lHelpWidth($self._width - $aHelpPosition)
 
-  ^if($lHelpWidth < 11){$lHelpWidth(11)}
+  ^if($lHelpWidth < 11){
+    $lHelpWidth(11)
+  }
   $lHeader[  ${lInvocation}]
   $lHelpText[$aAction.help]
 
