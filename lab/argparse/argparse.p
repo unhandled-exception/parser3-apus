@@ -4,7 +4,6 @@
 # Устройство класса apusArgparse:
 # - _actions: упорядоченный хеш номер -> хеш действия.
 # - _optionActions: хеш option-string -> номер действия (для точного поиска опций).
-# - _actionCount: следующий номер действия.
 # - _width: ширина форматирования help (78 = 80 - 2, как у Python в не-терминале).
 #
 # Поля хеша действия:
@@ -33,16 +32,13 @@ locals
 ## Создаёт парсер: prog, usage, description, epilog, addHelp, allowAbbrev.
   $self._actions[^hash::create[]]
   $self._optionActions[^hash::create[]]
-  $self._actionCount(0)
   $self._width(78)
 
   $self.prog[$aOptions.prog]
 
-  ^if(!def $self.prog){
-    ^if(def $request:argv.0){
-      $lDefaultProg[^file:basename[$request:argv.0]]
-      $self.prog[$lDefaultProg]
-    }
+  ^if(!def $self.prog && def $request:argv.0){
+    $lDefaultProg[^file:basename[$request:argv.0]]
+    $self.prog[$lDefaultProg]
   }
 
   $self.usage[$aOptions.usage]
@@ -303,9 +299,8 @@ locals
     $.isPositional[$lIsPositional]
   ]
 
-  $lActionIndex($self._actionCount)
+  $lActionIndex($self._actions)
   $self._actions.[$lActionIndex][$lAction]
-  ^self._actionCount.inc[]
 
   ^if(!$lIsPositional){
     ^lOptionStrings.foreach[;v]{
@@ -349,45 +344,34 @@ locals
   $lPatternParts[^A[]]
   $lMaxOption(-1)
   $lAfterDashes(false)
-  $lIndex(0)
 
-  ^while($lIndex < $lArgs){
-    $lArg[$lArgs.[$lIndex]]
-
+  ^lArgs.foreach[i;v]{
     ^if($lAfterDashes){
       ^lPatternParts.append[A]
     }{
-      ^if($lArg eq "--"){
+      ^if($v eq "--"){
         ^lPatternParts.append[-]
         $lAfterDashes(true)
       }{
-        $lParsed[^self._parseOptional[$lArg]]
+        $lParsed[^self._parseOptional[$v]]
 
         ^if($lParsed.isOption){
-          $lOptionTuples.[$lIndex][$lParsed.tuples]
+          $lOptionTuples.[$i][$lParsed.tuples]
           ^lPatternParts.append[O]
-          $lMaxOption($lIndex)
+          $lMaxOption($i)
         }{
           ^lPatternParts.append[A]
         }
       }
     }
-
-    ^lIndex.inc[]
   }
 
   $lPattern[^lPatternParts.foreach[;v]{$v}[]]
   $lPositionals[^A[]]
-  $lActionIndex(0)
-
-  ^while($lActionIndex < $self._actionCount){
-    $lAction[$self._actions.[$lActionIndex]]
-
-    ^if(!$lAction.optionStrings){
-      ^lPositionals.append[$lActionIndex]
+  ^self._actions.foreach[k;v]{
+    ^if(!$v.optionStrings){
+      ^lPositionals.append[$k]
     }
-
-    ^lActionIndex.inc[]
   }
 
 # шаг 2: идём по шаблону, чередуя позиционные и опции как CPython
@@ -411,11 +395,12 @@ locals
       }
     }
 
-    ^if(!^lOptionTuples.contains[$lStart]){
-      ^while($lStart < $lNext && $lStart < $lArgs){
-        ^lExtras.append[$lArgs.[$lStart]]
-        ^lStart.inc[]
+    ^if(!^lOptionTuples.contains[$lStart] && $lStart < $lNext){
+      $lSlice[^lArgs.mid($lStart;$lNext - $lStart)]
+      ^lSlice.foreach[;v]{
+        ^lExtras.append[$v]
       }
+      $lStart($lNext)
     }
 
     $lStart[^self._consumeOptional[$lStart;$lArgs;$lPattern;$lOptionTuples;$lNamespace;$lSeen;$lExtras]]
@@ -423,25 +408,19 @@ locals
 
   $lStop(^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$lNamespace;$lSeen])
 
-  ^while($lStop < $lArgs){
-    ^lExtras.append[$lArgs.[$lStop]]
-    ^lStop.inc[]
+  ^if($lStop < $lArgs){
+    $lSlice[^lArgs.mid($lStop;$lArgs - $lStop)]
+    ^lSlice.foreach[;v]{
+      ^lExtras.append[$v]
+    }
   }
 
 # шаг 3: проверяем обязательные действия
   $lRequiredNames[^A[]]
-  $lActionIndex(0)
-
-  ^while($lActionIndex < $self._actionCount){
-    ^if(!^lSeen.contains[$lActionIndex]){
-      $lAction[$self._actions.[$lActionIndex]]
-
-      ^if($lAction.required){
-        ^lRequiredNames.append[^self._actionName[$lAction]]
-      }
+  ^self._actions.foreach[k;v]{
+    ^if(!^lSeen.contains[$k] && $v.required){
+      ^lRequiredNames.append[^self._actionName[$v]]
     }
-
-    ^lActionIndex.inc[]
   }
 
   ^if($lRequiredNames){
@@ -450,24 +429,19 @@ locals
   }
 
 # шаг 4: строковые default невстреченных действий приводим к их type
-  $lActionIndex(0)
+  ^self._actions.foreach[k;v]{
+    ^if(!^lSeen.contains[$k]){
+      $lDefault[$v.default]
 
-  ^while($lActionIndex < $self._actionCount){
-    ^if(!^lSeen.contains[$lActionIndex]){
-      $lAction[$self._actions.[$lActionIndex]]
-      $lDefault[$lAction.default]
-
-      ^if(def $lDefault && $lDefault is string && ^lNamespace.contains[$lAction.dest]){
-        $lNamespaceValue[$lNamespace.[$lAction.dest]]
+      ^if(def $lDefault && $lDefault is string && ^lNamespace.contains[$v.dest]){
+        $lNamespaceValue[$lNamespace.[$v.dest]]
 
         ^if($lNamespaceValue eq $lDefault){
-          $lConverted[^self._getValue[$lAction;$lDefault]]
-          $lNamespace.[$lAction.dest][$lConverted]
+          $lConverted[^self._getValue[$v;$lDefault]]
+          $lNamespace.[$v.dest][$lConverted]
         }
       }
     }
-
-    ^lActionIndex.inc[]
   }
 
   $result[^A[$lNamespace;$lExtras]]
@@ -485,41 +459,30 @@ locals
 
   $result[${result}$self.prog]
   $lParts[^A[]]
-  $lActionIndex(0)
 
-  ^while($lActionIndex < $self._actionCount){
-    $lAction[$self._actions.[$lActionIndex]]
-
-    ^if(!$lAction.isPositional){
-      $lOption[$lAction.optionStrings.0]
+  ^self._actions.foreach[;v]{
+    ^if(!$v.isPositional){
+      $lOption[$v.optionStrings.0]
       $lPart[$lOption]
 
-      ^if($lAction.nargs ne "0"){
-        $lArgString[^self._formatArgs[$lAction;^lAction.dest.upper[]]]
+      ^if($v.nargs ne "0"){
+        $lArgString[^self._formatArgs[$v;^v.dest.upper[]]]
         $lPart[${lOption} ${lArgString}]
       }
 
-      ^if(!$lAction.required){
+      ^if(!$v.required){
         $lPart[[${lPart}]]
       }
 
       ^lParts.append[$lPart]
     }
-
-    ^lActionIndex.inc[]
   }
 
-  $lActionIndex(0)
-
-  ^while($lActionIndex < $self._actionCount){
-    $lAction[$self._actions.[$lActionIndex]]
-
-    ^if($lAction.isPositional){
-      $lArgString[^self._formatArgs[$lAction;$lAction.dest]]
+  ^self._actions.foreach[;v]{
+    ^if($v.isPositional){
+      $lArgString[^self._formatArgs[$v;$v.dest]]
       ^lParts.append[$lArgString]
     }
-
-    ^lActionIndex.inc[]
   }
 
   ^if($lParts){
@@ -540,18 +503,12 @@ locals
 
   $lPositionals[^A[]]
   $lOptionals[^A[]]
-  $lActionIndex(0)
-
-  ^while($lActionIndex < $self._actionCount){
-    $lAction[$self._actions.[$lActionIndex]]
-
-    ^if($lAction.isPositional){
-      ^lPositionals.append[$lAction]
+  ^self._actions.foreach[;v]{
+    ^if($v.isPositional){
+      ^lPositionals.append[$v]
     }{
-      ^lOptionals.append[$lAction]
+      ^lOptionals.append[$v]
     }
-
-    ^lActionIndex.inc[]
   }
 
   $lMaxLength(0)
@@ -627,11 +584,7 @@ locals
 
 @_stripPrefix[aValue]
 ## Срезает все ведущие '-' (аналог lstrip(prefix_chars) в Python).
-  $result[$aValue]
-
-  ^while(^result.left(1) eq "-"){
-    $result[^result.mid(1)]
-  }
+  $result[^aValue.trim[left;-]]
 
 @_hashToArray[aHash;aSkipZero]
 ## Превращает хеш с числовыми ключами в массив по возрастанию ключей.
@@ -715,18 +668,10 @@ locals
 
 @_setDefaults[aNamespace]
 ## Заполняет Namespace значениями default для действий без defaultSuppress.
-  $lActionIndex(0)
-
-  ^while($lActionIndex < $self._actionCount){
-    $lAction[$self._actions.[$lActionIndex]]
-
-    ^if(!$lAction.defaultSuppress){
-      ^if(!^aNamespace.contains[$lAction.dest]){
-        $aNamespace.[$lAction.dest][$lAction.default]
-      }
+  ^self._actions.foreach[;v]{
+    ^if(!$v.defaultSuppress && !^aNamespace.contains[$v.dest]){
+      $aNamespace.[$v.dest][$v.default]
     }
-
-    ^lActionIndex.inc[]
   }
 
   $result[]
@@ -1025,18 +970,14 @@ locals
   $lN(^lNargs.int(0))
 
   ^if($aIsOption){
-    $lIndex(0)
-
-    ^while($lIndex < $lN){
-      $lCharPos($aPos + $lIndex)
+    ^for[i](0;$lN - 1){
+      $lCharPos($aPos + $i)
       $lChar[^self._charAt[$aPattern;$lCharPos]]
 
       ^if($lChar ne "A" && $lChar ne "O"){
         $result[$lFail]
         ^return[]
       }
-
-      ^lIndex.inc[]
     }
 
     $result[$.ok(true) $.n($lN)]
@@ -1044,9 +985,8 @@ locals
   }
 
   $lPos($aPos)
-  $lIndex(0)
 
-  ^while($lIndex < $lN){
+  ^for[i](0;$lN - 1){
     ^while(^self._charAt[$aPattern;$lPos] eq "-"){
       ^lPos.inc[]
     }
@@ -1057,7 +997,6 @@ locals
     }
 
     ^lPos.inc[]
-    ^lIndex.inc[]
   }
 
   ^while(^self._charAt[$aPattern;$lPos] eq "-"){
@@ -1122,18 +1061,6 @@ locals
   ^aArray.remove(^aIndex.int[])
   $result[]
 
-@_sliceArray[aArray;aStart;aCount]
-## Копия среза массива: aCount элементов начиная с aStart.
-  $result[^A[]]
-  $lIndex(0)
-
-  ^while($lIndex < $aCount){
-    $lSourceIndex($aStart + $lIndex)
-    ^result.append[$aArray.[$lSourceIndex]]
-    ^lIndex.inc[]
-  }
-
-
 @_matchesPositionalSlice[aAction;aPattern;aPos;aCount]
 ## Проверяет, что срез шаблона длины aCount матчится nargs-шаблоном позиционного действия.
   $lNargs[$aAction.nargs]
@@ -1145,11 +1072,10 @@ locals
 
   $lSlice[^aPattern.mid($aPos;$aCount)]
   $lA(0)
-  $lIndex(0)
   $lLength(^lSlice.length[])
 
-  ^while($lIndex < $lLength){
-    $lChar[^lSlice.mid($lIndex;1)]
+  ^for[i](0;$lLength - 1){
+    $lChar[^lSlice.mid($i;1)]
 
     ^if($lChar eq "A"){
       ^lA.inc[]
@@ -1159,8 +1085,6 @@ locals
         ^return[]
       }
     }
-
-    ^lIndex.inc[]
   }
 
   ^if($lNargs eq "default"){
@@ -1194,23 +1118,19 @@ locals
   $lMax($lLength - $aPos)
 
   ^if($aAction.nargs ne "remainder"){
-    $lScan($aPos)
+    $lNextO[^aPattern.pos[O]($aPos)]
 
-    ^while($lScan < $lLength && ^self._charAt[$aPattern;$lScan] ne "O"){
-      ^lScan.inc[]
+    ^if($lNextO >= 0){
+      $lMax($lNextO - $aPos)
     }
-
-    $lMax($lScan - $aPos)
   }
 
-  $lCount($lMax)
+  ^for[i](0;$lMax){
+    $lCount($lMax - $i)
 
-  ^while($lCount >= 0){
     ^if(^self._matchesPositionalSlice[$aAction;$aPattern;$aPos]($lCount)){
       ^result.append[$lCount]
     }
-
-    ^lCount.dec[]
   }
 
 
@@ -1300,13 +1220,12 @@ locals
 
   ^if($lFound){
     $lPos($aStart)
-    $lIndex(0)
 
-    ^while($lIndex < $lCounts){
+    ^lCounts.foreach[;v]{
       $lActionIndex[$aPositionals.0]
       $lAction[$self._actions.[$lActionIndex]]
-      $lArgCount($lCounts.[$lIndex])
-      $lActionArgs[^self._sliceArray[$aArgs;$lPos]($lArgCount)]
+      $lArgCount($v)
+      $lActionArgs[^aArgs.mid($lPos;$lArgCount)]
 
       ^if($lAction.nargs ne "remainder"){
         $lDashSearch(0)
@@ -1328,7 +1247,6 @@ locals
       ^self._takeAction[$lActionIndex;$lAction;$lActionArgs;$void;$aNamespace;$aSeen]
       ^lPos.inc($lArgCount)
       ^self._removeAt[$aPositionals](0)
-      ^lIndex.inc[]
     }
 
     $result($lPos)
@@ -1447,7 +1365,7 @@ locals
 
       ^if($lRes.ok){
         $lArgCount($lRes.n)
-        $lActionArgs[^self._sliceArray[$aArgs;$lArgsStart]($lArgCount)]
+        $lActionArgs[^aArgs.mid($lArgsStart;$lArgCount)]
         $lStop($lArgsStart + $lArgCount)
         ^lActionTuples.append[$.actionIndex[$lActionIndex] $.args[$lActionArgs] $.optionString[$lOptionString]]
         $lLoop(false)
