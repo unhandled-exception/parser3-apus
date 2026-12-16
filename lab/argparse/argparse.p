@@ -757,12 +757,13 @@ locals
   ^if(^self._optionActions.contains[$aArg]){
     $result[
       $.isOption(true)
-      $.tuples[^A[
-        $.action[$self._optionActions.[$aArg]]
-        $.optionString[$aArg]
-        $.sep[$void]
-        $.explicit[$void]
-      ]]
+      $.tuples[^A[]]
+    ]
+    ^result.tuples.append[
+      $.action[$self._optionActions.[$aArg]]
+      $.optionString[$aArg]
+      $.sep[$void]
+      $.explicit[$void]
     ]
     ^return[]
   }
@@ -780,12 +781,13 @@ locals
       $lExplicit[^aArg.mid($lEqPos + 1)]
       $result[
         $.isOption(true)
-        $.tuples[^A[
-          $.action[$self._optionActions.[$lPrefix]]
-          $.optionString[$lPrefix]
-          $.sep[=]
-          $.explicit[$lExplicit]
-        ]]
+        $.tuples[^A[]]
+      ]
+      ^result.tuples.append[
+        $.action[$self._optionActions.[$lPrefix]]
+        $.optionString[$lPrefix]
+        $.sep[=]
+        $.explicit[$lExplicit]
       ]
       ^return[]
     }
@@ -815,12 +817,13 @@ locals
 
   $result[
     $.isOption(true)
-    $.tuples[^A[
-      $.action(-1)
-      $.optionString[$aArg]
-      $.sep[$void]
-      $.explicit[$void]
-    ]]
+    $.tuples[^A[]]
+  ]
+  ^result.tuples.append[
+    $.action(-1)
+    $.optionString[$aArg]
+    $.sep[$void]
+    $.explicit[$void]
   ]
 
 @_getOptionTuples[aArg]
