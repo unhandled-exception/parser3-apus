@@ -602,7 +602,7 @@ locals
     ^return[]
   }
 
-  ^return[^aString.mid($aPos;1)]
+  $result[^aString.mid($aPos;1)]
 
 @_isAllDigits[aString]
 ## true, если строка непустая и состоит только из цифр [0-9].
@@ -637,7 +637,7 @@ locals
     ^return(false)
   }
 
-  ^return(true)
+  $result(true)
 
 @_hasNegativeNumberOptionals[]
 ## Есть ли среди опций опции, похожие на отрицательные числа (тогда "-5" — опция).
@@ -939,7 +939,7 @@ locals
     ^lPos.inc[]
   }
 
-  ^return[
+  $result[
     $.ok(true)
     $.n($lPos - $aPos)
   ]
@@ -965,7 +965,7 @@ locals
     ^return[expected 1 argument]
   }
 
-  ^return[expected $lN arguments]
+  $result[expected $lN arguments]
 
 @_actionName[aAction]
 ## Имя действия для сообщений: option-strings через '/', metavar или dest.
@@ -978,7 +978,7 @@ locals
     ^return[$aAction.metavar]
   }
 
-  ^return[$aAction.dest]
+  $result[$aAction.dest]
 
 @_failAction[aAction;aMessage]
 ## Ошибка разбора аргумента: "argument <имя>: <текст>" через error[].
@@ -1034,7 +1034,7 @@ locals
   }
 
   $lN(^lNargs.int(0))
-  ^return($lA == $lN)
+  $result($lA == $lN)
 
 @_possiblePositionalCounts[aAction;aPattern;aPos]
 ## Возвращает возможные длины среза для позиционного действия от большего к меньшему
@@ -1081,7 +1081,7 @@ locals
     $lDropped[^aCounts.pop[]]
   }
 
-  ^return[$.ok(false)]
+  $result[$.ok(false)]
 
 @_matchActionsPartial[aPositionals;aPattern;aCount]
 ## Пробует сматчить префикс из aCount позиционных действий; возвращает $.ok, $.counts, $.end.
@@ -1111,7 +1111,7 @@ locals
     ^lTryCount.dec[]
   }
 
-  ^return[$.ok(false)]
+  $result[$.ok(false)]
 
 @_consumePositionals[aStart;aArgs;aPattern;aPositionals;aNamespace;aSeen]
 ## Съедает столько позиционных аргументов, сколько матчится с начала aStart.
@@ -1171,7 +1171,7 @@ locals
     ^return($lPos)
   }
 
-  ^return($aStart)
+  $result($aStart)
 
 @_consumeOptional[aStartIndex;aArgs;aPattern;aOptionTuples;aNamespace;aSeen;aExtras]
 ## Разбирает одну опцию на позиции aStartIndex: --opt=value, -n5, короткие кластеры,
@@ -1299,7 +1299,7 @@ locals
     ^self._takeAction[$v.actionIndex;$lAction;$v.args;$v.optionString;$aNamespace;$aSeen]
   }
 
-  ^return($lStop)
+  $result($lStop)
 
 @_getValue[aAction;aRaw]
 ## Приводит сырую строку к типу действия: str, int (с '_' как в Python), double,
@@ -1386,7 +1386,7 @@ locals
     ^return[False]
   }
 
-  ^return[$aValue]
+  $result[$aValue]
 
 @_valuesEqual[aFirst;aSecond]
 ## Сравнение значений с учётом типа (void/bool/string/числа) для choices.
@@ -1403,7 +1403,7 @@ locals
     ^return($aFirst is string && $aSecond is string && $aFirst eq $aSecond)
   }
 
-  ^return($aFirst == $aSecond)
+  $result($aFirst == $aSecond)
 
 @_checkValue[aAction;aValue]
 ## Проверяет значение по choices и бросает Python-совместимую ошибку invalid choice.
@@ -1480,7 +1480,7 @@ locals
     }
   }
 
-  ^return[$lValues]
+  $result[$lValues]
 
 @_takeAction[aActionIndex;aAction;aArgStrings;aOptionString;aNamespace;aSeen]
 ## Применяет действие к Namespace: store/storeConst/storeTrue/storeFalse/append/
@@ -1631,7 +1631,7 @@ locals
     ^return[{$lNames}]
   }
 
-  ^return[$aDefault]
+  $result[$aDefault]
 
 @_formatArgs[aAction;aDefaultMetavar]
 ## Форматирует аргументы действия для usage/help по nargs (как Python _format_args).
@@ -1664,7 +1664,7 @@ locals
   }
 
   $lN(^lNargs.int(0))
-  ^return[^for[i](0;$lN - 1){$lMetavar}[ ]]
+  $result[^for[i](0;$lN - 1){$lMetavar}[ ]]
 
 @_formatActionInvocation[aAction]
 ## Заголовок действия в help: опции через ", " и аргументы; для позиционного — metavar.
@@ -1679,7 +1679,7 @@ locals
     $lInvocation[$lInvocation $lArgs]
   }
 
-  ^return[$lInvocation]
+  $result[$lInvocation]
 
 @_formatActionHelp[aAction;aHelpPosition]
 ## Строка действия в секции help с выравниванием колонки help и переносом текста.
@@ -1725,7 +1725,7 @@ locals
   }
 
   $lLinesText[^lOut.foreach[;v]{$v}[^#0A]]
-  ^return[${lHeader}$lLinesText^#0A]
+  $result[${lHeader}$lLinesText^#0A]
 
 @_splitHelpLines[aText;aWidth]
 ## Переносит help-текст по ширине и возвращает массив строк.
