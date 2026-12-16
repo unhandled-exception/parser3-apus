@@ -606,7 +606,7 @@ locals
 
 @_isAllDigits[aString]
 ## true, если строка непустая и состоит только из цифр [0-9].
-  $result(^aString.match[$self._digitsRegex] > 0)
+  $result(^aString.match[$self._digitsRegex])
 
 @_isNegativeNumber[aArg]
 ## Проверяет, похож ли аргумент на отрицательное число (Python regex ^-\d+$|^-\d*\.\d+$).
