@@ -47,7 +47,7 @@
 - IV/nonce всегда генерируется OpenSSL `RAND_bytes()`; параметра `$.iv` нет, decrypt берёт IV из конверта.
 - `aes-genkey[]` → 256 бит; `(128|192|256)` → 22/32/43 символа base64url `[A-Za-z0-9_-]`. Генерируются `bits/8` случайных байт и кодируются без padding; результат — clean-строка.
 - Base64: по умолчанию `base64url` без padding (алфавит `-_`), `$.format[base64]` — стандартный алфавит `+/` с padding; на чтении принимаются оба алфавита, padding и whitespace.
-- Ошибки — исключения Parser3. Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error` (enum + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
+- Ошибки — исключения Parser3. Ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error` (`Error::Code`/`enum class` + сообщение), адаптер переводит в `Exception`. Неверный secret/tamper → `P3C authentication failed: wrong secret or tampered envelope`; структурные ошибки — конкретные.
 - Публичной функции `validate` нет: строгий `parse_envelope()` вызывается внутри `aes-decrypt`; невалидный конверт → исключение.
 - Размер: v1 in-memory; своего лимита нет, полагаемся на `$LIMITS`/веб-сервер; ограничение документируется.
 
@@ -98,8 +98,8 @@
 
 ## Стандарт и стиль кода
 
-- Целевой стандарт — **C++03/98**, как во всём Parser3. Явный `-std=` в проекте не задаётся; используется дефолт компилятора.
-- Не использовать C++11+ конструкции: `auto`, `nullptr`, range-for, lambdas, `std::unique_ptr`, `constexpr`, `static_assert`, `enum class`. В проекте `override` — это макрос из `pa_memory.h`, а не ключевое слово.
+- Целевой стандарт — **C++17** для всего дерева Parser3 и Apus (T73). T73 задаёт явные флаги `c++17` в `unit/Makefile`, `tools/lint-apus.sh`, `unit/build-msvc.cmd` (`/std:c++17`) и harness-сборке (`apus`/Docker); до T73 действуют текущие флаги, апстримные `configure`/`Makefile` не правим.
+- Использовать идиоматичный C++17: `nullptr`, `noexcept`, `constexpr`, range-for, `std::array`/`std::string_view`/`std::optional` там, где безопасно; `using` вместо `typedef`; `#define` в Apus-коде только для include guards/условной компиляции и обязательного `IDENT_...`, апстримные макросы (`ALTER_EXCEPTION_COMMENT`, `override`) не меняем. Анонимный `enum` как мешок констант не используем: `inline constexpr` для размеров/лимитов и `enum class` (`AlgoId`, `Dtype`, `Error::Code`) для закрытых наборов; поля `Input`/`Opened` и ошибки ядра типизируются этими enum вместо сырых `int`. Архитектуру/GC Parser3 и поведение не меняем. Макрос `override` из `pa_memory.h` не правим: в fork-owned `.C` после include апстрим-заголовков локальный `#undef override` и реальное ключевое слово там, где безопасно.
 - Отступы — табы; стиль и длина строк — как в соседних `src/classes/*.C`.
 - Имена: `MApusCrypto` для Methoded-класса, `V...` для value-классов, поля с префиксом `f`, статические обработчики `_name`.
 - Шапка файла: `/** @file ... Copyright ... Authors ... */`, `#define IDENT_...`, `volatile const char * IDENT_...`.
@@ -107,7 +107,7 @@
 - Регистрация: `DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);`, `ADD_CLASS_VAR(apus_crypto)` в `classes.C`, `add_native_method(...)`.
 - Ошибки — `throw Exception(...)` в адаптере; ядро `pa_apus_crypto` кидает `pa_apus_crypto::Error`. Память — GC Parser3; временные буферы секретов затираются best-effort (`ScopedWipe`/`ScopedWipeBytes`, ADR 0013).
 - Разбор аргументов метода (`MethodParams`) — по месту у вызова, как в соседних `src/classes/*.C`; в отдельный хелпер выносятся только доменные конверсии (`get_data`, `get_dtype`) и общие шаги. Чистые правила адаптера (ключи опций, `mode`/`format`, `bits`/`length`, charset+binary, NUL) — в `apus_crypto_policy.h` с юнитами; Parser-коэрции и `Request` остаются в адаптере.
-- Константы протокола и общих лимитов (размеры ключей, IV, тегов, границы длин) — `enum` в `pa_apus_crypto.h`; дефолты адаптера — локальные `#define`. Магические числа в новом коде не оставляем.
+- Константы протокола и общих лимитов (размеры ключей, IV, тегов, границы длин) — `inline constexpr` с единицами в именах и группировкой по сущности в `pa_apus_crypto.h`; дефолты адаптера — `constexpr`/`inline constexpr`. Магические числа в новом коде не оставляем.
 - Публичный класс — `apus/<class>`. Все комментарии ошибок, которые класс выдаёт (включая переведённые ошибки ядра), начинаются с `apus/<class>: `; сырые `Error.message` ядра префикса не содержат — его добавляет адаптер.
 - Тип и source исключения не меняем. Ошибки Parser3 (`number.format`, `unknown charset`, `base64.format`) сохраняют тип и текст; `base64.format` остаётся `base64.format` с позицией и дополняется контекстом (`ALTER_EXCEPTION_COMMENT`), а не переписывается.
 - Arity-ошибки framework (`native method of '<class>' accepts ...`, `Source: <method>`) не оборачиваем и не дублируем ручными проверками `params.count() < min`: границы задаёт `add_native_method`.
@@ -215,7 +215,7 @@
 - Копия исходников в контейнер распаковывается с `--no-same-owner`: Parser3 safe mode не читает конфиг, принадлежащий чужому пользователю (на GitHub runner исходники uid 1001, контейнер — root).
 - Тесты: `./apus test [unit|sh|golden|ref|lint|sanitize|all]`, default `unit sh` (без Docker). `golden` собирает `bin/parser3`, если его нет, затем запускает `make -C parser3/tests -s -k tests PARSER_EXECUTABLE="$PWD/bin/parser3"` и `docker/check-tests.sh` (строгая проверка; upstream-`make tests` игнорирует diff-ошибки). `all` = `unit sh golden ref lint sanitize`; `ref` требует Docker. `check-tests.sh` проверяет `results/???.processed` и `results/apus-*.processed`; `*-curl`/`*-sql` не трогает. Тест, неприменимый на платформе, печатает `SKIP` и завершается кодом 77.
 - Уровни тестов:
-  - **Core unit** в корневом `unit/`: `pa_apus_crypto` (OpenSSL), P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; `unit/test.h` — мини-фреймворк C++03 без внешних зависимостей; `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг для юнитов, которым нужен `pa_config_includes.h` (MSVC использует `pa_config_fixed.h`).
+  - **Core unit** в корневом `unit/`: `pa_apus_crypto` (OpenSSL), P3C/HKDF/KAT; собираются напрямую, без полной сборки Parser; `unit/test.h` — мини-фреймворк C++17 без внешних зависимостей; `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг для юнитов, которым нужен `pa_config_includes.h` (MSVC использует `pa_config_fixed.h`).
   - **Adapter policy unit** (T41): чистая логика адаптера, вынесенная из `apus_crypto.C`.
   - **Harness sh** (T40): `unit/sh/`, POSIX sh.
   - **Golden** в `parser3/tests`: публичный `^apus/crypto`, known-envelope fixtures (независимая генерация), round-trip, уникальность конвертов, tamper, кодировки, `aes-genkey`.
@@ -281,7 +281,7 @@
 | T45 | `feature/<iid>-adr-algo-registry` | ADR 0010: magic = формат, version = раскладка, стабильный реестр `algo`; глоссарий cipher/mode/algorithm id |
 | T46 | `feature/<iid>-plan-sync` | синхронизация плана с состоянием тикетов: T7 on hold, нумерация T38/T44/T45 |
 | T47 | `feature/<iid>-lint-tests` | lint-списки: новые unit-тесты и все адаптеры `apus_*.C` |
-| T48 | `feature/<iid>-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` |
+| T48 | `feature/84-p3c-info` | `apus/crypto:p3c-info` — метаданные конверта без секрета; `parse_header()` из `open()` (#84) |
 | T49 | `feature/<iid>-adr-mgm` | ADR 0010 → Кузнечик-MGM, правило нумерации golden |
 | T50 | `feature/<iid>-release-0.1.0` | релиз `0.1.0`: `VERSION`, CHANGELOG, README («Релизы», статус), ADR 0012, `docs/agents/release.md`, тег `v0.1.0` без артефактов |
 | T51 | `feature/<iid>-crypto-error-privacy` | ошибки `apus/crypto` без данных: `parse_int` для `$.bits`/длин, `unknown charset` без source, golden `apus-008`, unit no-data, ADR 0008 |
@@ -301,10 +301,11 @@
 | T68 | `feature/<iid>-crypto-bench` | бенчмарк ядра `pa_apus_crypto`: `unit/bench_apus_crypto.C` + `tools/bench-crypto.sh`, сравнение `cifra` vs OpenSSL на матрице GCM/CBC/legacy × 128/256 × размеры, `ns/op`/`MB/s`, без blocking-порогов (#144) |
 | T69 | `feature/145-remove-cifra` | OpenSSL ≥ 3.0 обязателен: удалить `cifra` и шов backend, флаги выбора, `OPENSSL=1`/`openssl`; один Linux CI и baseline, Windows unit с OpenSSL, OpenSSL-only бенчмарк, ADR 0015, глоссарий, docs (#145) |
 | T70 | `feature/<iid>-release-0.3.0` | релиз `0.3.0`: `VERSION`, CHANGELOG, README (статус, «Релизы»), docker/README, план, тег `v0.3.0` без артефактов (#153) |
-| T71 | backlog | `apus/crypto:openssl-version` — tainted runtime-строка OpenSSL (`OpenSSL_version(OPENSSL_VERSION)`),docs/golden-тест без привязки к версии хоста (#156) |
+| T71 | `feature/156-openssl-version` | `apus/crypto:openssl-version` — tainted runtime-строка OpenSSL (`OpenSSL_version(OPENSSL_VERSION)`),docs/golden-тест без привязки к версии хоста (#156) |
 | T72 | `feature/157-openssl-primitives` | заменить в apus-коде `random_secure` на OpenSSL RAND, `equal_constant_time` на `CRYPTO_memcmp`, `wipe`/`wipe_bytes` на `OPENSSL_cleanse`; убрать зависимость от `pa_random` (#157) |
+| T73 | `feature/161-cpp17` | весь fork-owned C++ на C++17: `inline constexpr`/`enum class` вместо анонимных enum, typed core API (`AlgoId`, `Dtype`, `Error::Code` в `Input`/`Opened`/`Error`), явные флаги `c++17` в Makefile/lint/MSVC/harness; без изменения поведения, конверта P3C, ошибок и golden (#161) |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T48 (`p3c-info`) — следующий; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — в работе (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) — backlog после T69; T72 (#157) — done (OpenSSL RAND/memcmp/cleanse).
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T73 (C++17) — следующий; T48 (`p3c-info`) — после T73; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — done (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) — done (`openssl-version`); T72 (#157) — done (OpenSSL RAND/memcmp/cleanse); T73 (#161) — следующий (C++17).
 
 ## Релизы
 
@@ -326,9 +327,10 @@
   Linux/Docker CI и отдельный baseline, Windows unit-сборки, документация и
   бенчмарк `cifra` vs OpenSSL; `cifra` остаётся backend'ом по умолчанию;
   source-only, annotated-тег `v0.3.0` на merge-коммите в `apus-dev`.
-- `0.4.0` — следующий: T48 (`p3c-info`), T69 (OpenSSL обязателен, `cifra`
-  удалена), T71 (`openssl-version`) и T72 (OpenSSL RAND/memcmp/cleanse); T8 —
-  по отдельному решению.
+- `0.4.0` — следующий: порядок — T73 (весь fork-owned C++ на C++17), затем
+  T48 (`p3c-info`). Влито: T69 (OpenSSL обязателен, `cifra` удалена), T71
+  (`openssl-version`), T72 (OpenSSL RAND/memcmp/cleanse). T8 — по отдельному
+  решению.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
   (`0.4.0-dev`), чтобы `apus-dev` не совпадал с тегом; `master` остаётся
   upstream-базой.
