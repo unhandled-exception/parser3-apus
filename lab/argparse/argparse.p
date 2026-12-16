@@ -31,29 +31,25 @@ locals
 
 @create[aOptions]
 ## Создаёт парсер: prog, usage, description, epilog, addHelp, allowAbbrev.
-  $aOptions[^hash::create[$aOptions]]
-
   $self._actions[^hash::create[]]
   $self._optionActions[^hash::create[]]
   $self._actionCount(0)
   $self._width(78)
 
-  $self.prog[]
+  $self.prog[$aOptions.prog]
 
-  ^if(^aOptions.contains[prog]){
-    $self.prog[$aOptions.prog]
-  }{
+  ^if($self.prog is void){
     ^if(def $request:argv.0){
       $lDefaultProg[^file:basename[$request:argv.0]]
       $self.prog[$lDefaultProg]
     }
   }
 
-  $self.usage[^if(^aOptions.contains[usage]){$aOptions.usage}{$void}]
-  $self.description[^if(^aOptions.contains[description]){$aOptions.description}{$void}]
-  $self.epilog[^if(^aOptions.contains[epilog]){$aOptions.epilog}{$void}]
-  $self._addHelp(!^aOptions.contains[addHelp] || $aOptions.addHelp)
-  $self._allowAbbrev(!^aOptions.contains[allowAbbrev] || $aOptions.allowAbbrev)
+  $self.usage[$aOptions.usage]
+  $self.description[$aOptions.description]
+  $self.epilog[$aOptions.epilog]
+  $self._addHelp(^aOptions.addHelp.bool(true))
+  $self._allowAbbrev(^aOptions.allowAbbrev.bool(true))
 
   $self._digitsRegex[^regex::create[^^[0-9]+^$][n]]
   $self._intRegex[^regex::create[^^[+-]?[0-9]+(?:_[0-9]+)*^$][n]]
