@@ -275,12 +275,8 @@ locals
 
 @parseArgs[aArgs;aNamespace]
 ## Разбирает аргументы и возвращает Namespace (хеш); лишние аргументы — ошибка.
-  ^if($aNamespace is hash){
-    $lNamespace[$aNamespace]
-  }{
-    $lNamespace[^hash::create[]]
-  }
-  $lParsed[^self.parseKnownArgs[$aArgs;$lNamespace]]
+  $aNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
+  $lParsed[^self.parseKnownArgs[$aArgs;$aNamespace]]
   $lExtras[$lParsed.1]
   ^if($lExtras){
     $lJoined[^self._joinStrings[$lExtras][ ]]
@@ -291,14 +287,10 @@ locals
 
 @parseKnownArgs[aArgs;aNamespace]
 ## Разбирает известные аргументы; возвращает [namespace; extras].
-  ^if($aNamespace is hash){
-    $lNamespace[$aNamespace]
-  }{
-    $lNamespace[^hash::create[]]
-  }
+  $aNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
 
 # шаг 0: defaults всех действий, у которых нет defaultSuppress
-  ^self._setDefaults[$lNamespace]
+  ^self._setDefaults[$aNamespace]
 
   $lArgs[^self._normalizeArgs[$aArgs]]
 # шаг 1: классифицируем аргументы и строим шаблон A/O/-
@@ -347,7 +339,7 @@ locals
 
     ^if($lStart != $lNext){
       $lOldStart($lStart)
-      $lStart[^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$lNamespace;$lSeen]]
+      $lStart[^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$aNamespace;$lSeen]]
       ^if($lStart > $lOldStart){
         ^continue[]
       }
@@ -361,10 +353,10 @@ locals
       $lStart($lNext)
     }
 
-    $lStart[^self._consumeOptional[$lStart;$lArgs;$lPattern;$lOptionTuples;$lNamespace;$lSeen;$lExtras]]
+    $lStart[^self._consumeOptional[$lStart;$lArgs;$lPattern;$lOptionTuples;$aNamespace;$lSeen;$lExtras]]
   }
 
-  $lStop(^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$lNamespace;$lSeen])
+  $lStop(^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$aNamespace;$lSeen])
   ^if($lStop < $lArgs){
     $lSlice[^lArgs.mid($lStop;$lArgs - $lStop)]
     ^lSlice.foreach[;v]{
@@ -389,17 +381,17 @@ locals
   ^self._actions.foreach[k;v]{
     ^if(!^lSeen.contains[$k]){
       $lDefault[$v.default]
-      ^if(def $lDefault && $lDefault is string && ^lNamespace.contains[$v.dest]){
-        $lNamespaceValue[$lNamespace.[$v.dest]]
-        ^if($lNamespaceValue eq $lDefault){
+      ^if(def $lDefault && $lDefault is string && ^aNamespace.contains[$v.dest]){
+        $lValue[$aNamespace.[$v.dest]]
+        ^if($lValue eq $lDefault){
           $lConverted[^self._getValue[$v;$lDefault]]
-          $lNamespace.[$v.dest][$lConverted]
+          $aNamespace.[$v.dest][$lConverted]
         }
       }
     }
   }
 
-  $result[^A[$lNamespace;$lExtras]]
+  $result[^A[$aNamespace;$lExtras]]
 
 @formatUsage[]
 ## Возвращает строку usage в формате Python argparse.
