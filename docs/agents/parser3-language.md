@@ -8,6 +8,15 @@
 `parser3/src/classes/*.C` и тестов `parser3/tests/`. Позже на основе этого
 документа будет собран скилл для агента.
 
+Полезные источники:
+
+- исходники и golden-тесты: `parser3/src/`, `parser3/tests/`;
+- markdown-документация языка:
+  https://github.com/Spearance/Parser-3-Documentation
+  (`common/constructions/common/variables.md`,
+  `common/constructions/common/parameters.md` и др.);
+- официальная документация: https://www.parser.ru/docs/lang/.
+
 ## Главное
 
 - Parser3 — контекстно-зависимый лексер со стеком состояний. HTML не является
