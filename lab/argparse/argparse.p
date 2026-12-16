@@ -751,7 +751,12 @@ locals
   }
 
   ^if(^self._optionActions.contains[$aArg]){
-    $lTuple[^self._makeTuple[$self._optionActions.[$aArg];$aArg;$void;$void]]
+    $lTuple[
+      $.action[$self._optionActions.[$aArg]]
+      $.optionString[$aArg]
+      $.sep[$void]
+      $.explicit[$void]
+    ]
     $result[$.isOption(true) $.tuples[^A[$lTuple]]]
     ^return[]
   }
@@ -767,7 +772,12 @@ locals
 
     ^if(^self._optionActions.contains[$lPrefix]){
       $lExplicit[^aArg.mid($lEqPos + 1)]
-      $lTuple[^self._makeTuple[$self._optionActions.[$lPrefix];$lPrefix;=;$lExplicit]]
+      $lTuple[
+        $.action[$self._optionActions.[$lPrefix]]
+        $.optionString[$lPrefix]
+        $.sep[=]
+        $.explicit[$lExplicit]
+      ]
       $result[$.isOption(true) $.tuples[^A[$lTuple]]]
       ^return[]
     }
@@ -793,17 +803,13 @@ locals
   }
 
   $lUnknownAction(-1)
-  $lTuple[^self._makeTuple[$lUnknownAction;$aArg;$void;$void]]
-  $result[$.isOption(true) $.tuples[^A[$lTuple]]]
-
-@_makeTuple[aActionIndex;aOptionString;aSep;aExplicit]
-## Кандидат разбора опции: номер действия, option-string, разделитель и явное значение.
-  $result[
-    $.action[$aActionIndex]
-    $.optionString[$aOptionString]
-    $.sep[$aSep]
-    $.explicit[$aExplicit]
+  $lTuple[
+    $.action[$lUnknownAction]
+    $.optionString[$aArg]
+    $.sep[$void]
+    $.explicit[$void]
   ]
+  $result[$.isOption(true) $.tuples[^A[$lTuple]]]
 
 @_getOptionTuples[aArg]
 ## Ищет варианты опции для --long (с allowAbbrev) и коротких кластеров.
@@ -824,7 +830,13 @@ locals
       $lPrefixLength(^lPrefix.length[])
       ^self._optionActions.foreach[k;v]{
         ^if(^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
-          ^result.append[^self._makeTuple[$v;$k;$lSep;$lExplicit]]
+          $lTuple[
+            $.action[$v]
+            $.optionString[$k]
+            $.sep[$lSep]
+            $.explicit[$lExplicit]
+          ]
+          ^result.append[$lTuple]
         }
       }
     }
@@ -834,10 +846,22 @@ locals
     $lPrefixLength(^lPrefix.length[])
     ^self._optionActions.foreach[k;v]{
       ^if($k eq $lShortPrefix){
-        ^result.append[^self._makeTuple[$v;$k;;$lShortExplicit]]
+        $lTuple[
+          $.action[$v]
+          $.optionString[$k]
+          $.sep[]
+          $.explicit[$lShortExplicit]
+        ]
+        ^result.append[$lTuple]
       }{
         ^if($self._allowAbbrev && ^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
-          ^result.append[^self._makeTuple[$v;$k;$lSep;$lExplicit]]
+          $lTuple[
+            $.action[$v]
+            $.optionString[$k]
+            $.sep[$lSep]
+            $.explicit[$lExplicit]
+          ]
+          ^result.append[$lTuple]
         }
       }
     }
