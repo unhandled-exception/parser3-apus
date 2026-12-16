@@ -52,8 +52,8 @@ locals
   $self.usage[^if(^aOptions.contains[usage]){$aOptions.usage}{$void}]
   $self.description[^if(^aOptions.contains[description]){$aOptions.description}{$void}]
   $self.epilog[^if(^aOptions.contains[epilog]){$aOptions.epilog}{$void}]
-  $self._addHelp(^if(^aOptions.contains[addHelp])($aOptions.addHelp)(true))
-  $self._allowAbbrev(^if(^aOptions.contains[allowAbbrev])($aOptions.allowAbbrev)(true))
+  $self._addHelp(!^aOptions.contains[addHelp] || $aOptions.addHelp)
+  $self._allowAbbrev(!^aOptions.contains[allowAbbrev] || $aOptions.allowAbbrev)
 
   $self._digitsRegex[^regex::create[^^[0-9]+^$][n]]
   $self._intRegex[^regex::create[^^[+-]?[0-9]+(?:_[0-9]+)*^$][n]]

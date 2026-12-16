@@ -89,14 +89,22 @@ $lStop(^self._consumePositionals[...])   # int
 ```
 
 - `^if(cond)(then)(else)` — условное выражение. Результат можно присвоить
-  через `(...)`:
+  через `(...)`. Логическое выражение тоже можно писать прямо в скобках:
 
 ```parser3
-$self._addHelp(^if(^aOptions.contains[addHelp])($aOptions.addHelp)(true))
+$self._addHelp(!^aOptions.contains[addHelp] || $aOptions.addHelp)
+$self._allowAbbrev(!^aOptions.contains[allowAbbrev] || $aOptions.allowAbbrev)
 ```
 
-Если значение по умолчанию — `false`, а важна явная передача `false`, не
-заменяйте условие на один `contains`: он проверяет только наличие ключа.
+Для флага «ключ присутствует = включено» достаточно одного `contains`:
+
+```parser3
+$self.flag(^aOptions.contains[flag])
+```
+
+Но если значение по умолчанию `true` и важна явная передача `false`,
+замена на один `contains` потеряет `false`: `contains` проверяет только
+наличие ключа.
 
 ## Полезные идиомы
 
