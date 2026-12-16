@@ -77,8 +77,8 @@ fi
 
 echo "--- apus crypto source rules ---"
 # Apus crypto code must take randomness and cleansing from OpenSSL, not from
-# upstream pa_random; keep the two patterns out of the fork-owned sources.
-if grep -nE '#include[[:space:]]*"pa_random\.h"|random_secure[[:space:]]*\(' \
+# upstream pa_random; keep those names out of the fork-owned sources.
+if grep -nE 'pa_random|random_secure' \
 	parser3/src/classes/apus_*.C parser3/src/classes/apus_*.h \
 	parser3/src/lib/pa_apus_crypto/pa_apus_crypto.h \
 	parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C \

@@ -3,7 +3,9 @@
 	* src/classes/apus_crypto.C, src/classes/apus_crypto_policy.h,
 	  src/classes/Makefile.am, src/classes/Makefile.in,
 	  src/lib/pa_apus_crypto/pa_apus_crypto.C,
-	  src/lib/pa_apus_crypto/pa_apus_crypto.h: OpenSSL RAND for
+	  src/lib/pa_apus_crypto/pa_apus_crypto.h,
+	  src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C,
+	  src/lib/pa_apus_crypto/pa_apus_crypto_openssl.h: OpenSSL RAND for
 	  randomness, CRYPTO_memcmp for CBC HMAC, OPENSSL_cleanse for
 	  wipe/wipe_bytes; apus_crypto.C no longer includes pa_random.h
 

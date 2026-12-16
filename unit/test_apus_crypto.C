@@ -593,8 +593,10 @@ static bool is_password_char(char c) {
 	return c != 0 && strchr(allowed, c) != 0;
 }
 
+struct RandomSourceFailure {};
+
 static void genpassword_failing_fill(unsigned char *, size_t, void *) {
-	throw 42;
+	throw RandomSourceFailure();
 }
 
 // deterministic LCG state for the genpassword tests
@@ -669,8 +671,8 @@ static void test_genpassword() {
 	threw = false;
 	try {
 		genpassword(20, genpassword_failing_fill, 0);
-	} catch(int value) {
-		threw = value == 42;
+	} catch(const RandomSourceFailure &) {
+		threw = true;
 	}
 	check(threw, "genpassword propagates random source failure");
 }

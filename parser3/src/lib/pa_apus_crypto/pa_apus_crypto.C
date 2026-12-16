@@ -433,7 +433,8 @@ void open_into(const std::string &envelope,
 		ScopedWipe mac_key_guard(mac_key);
 		std::string mac = envelope_hmac_sha256(mac_key, header, body);
 		if(tag.size() != mac.size()
-				|| CRYPTO_memcmp(tag.data(), mac.data(), mac.size()) != 0)
+				|| !openssl::constant_time_equal(tag.data(), mac.data(),
+					mac.size()))
 			fail(Error::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 
 		if(body.empty() || body.size() % CBC_IV_LEN != 0)

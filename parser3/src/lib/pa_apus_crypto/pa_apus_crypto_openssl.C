@@ -17,6 +17,7 @@
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
 #include <openssl/params.h>
+#include <openssl/rand.h>
 
 namespace pa_apus_crypto {
 namespace openssl {
@@ -78,6 +79,39 @@ EVP_CIPHER *fetch_aes_cipher(size_t key_len, bool gcm) {
 }
 
 } // namespace
+
+bool random_bytes(unsigned char *buffer, size_t size) {
+	if(size > (size_t)INT_MAX || (size && !buffer)) {
+		clear_errors();
+		return false;
+	}
+	if(RAND_bytes(buffer, (int)size) != 1) {
+		clear_errors();
+		return false;
+	}
+	return true;
+}
+
+bool random_private_bytes(unsigned char *buffer, size_t size) {
+	if(size > (size_t)INT_MAX || (size && !buffer)) {
+		clear_errors();
+		return false;
+	}
+	if(RAND_priv_bytes(buffer, (int)size) != 1) {
+		clear_errors();
+		return false;
+	}
+	return true;
+}
+
+bool constant_time_equal(const void *a, const void *b, size_t size) {
+	return CRYPTO_memcmp(a, b, size) == 0;
+}
+
+void cleanse(void *data, size_t size) {
+	if(size)
+		OPENSSL_cleanse(data, size);
+}
 
 std::string hmac_sha256(const unsigned char *key, size_t key_len,
 		const unsigned char *data, size_t data_len) {

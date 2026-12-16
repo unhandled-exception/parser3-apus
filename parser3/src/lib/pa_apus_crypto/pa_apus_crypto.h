@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <string>
 
-#include <openssl/crypto.h>
+#include "pa_apus_crypto_openssl.h"
 
 namespace pa_apus_crypto {
 
@@ -45,14 +45,13 @@ inline bool is_password_length(int length) {
 	copies are out of reach; see ADR 0013. */
 inline void wipe(std::string &value) {
 	if(!value.empty())
-		OPENSSL_cleanse(&value[0], value.size());
+		openssl::cleanse(&value[0], value.size());
 	value.clear();
 }
 
 /** Best-effort zeroing of a fixed-size byte buffer. */
 inline void wipe_bytes(unsigned char *data, size_t size) {
-	if(size)
-		OPENSSL_cleanse(data, size);
+	openssl::cleanse(data, size);
 }
 
 /** Wipe a string buffer when the guard leaves scope. */
