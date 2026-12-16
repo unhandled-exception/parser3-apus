@@ -25,7 +25,7 @@
 #include "pa_vregex.h"
 #include "pa_version.h"
 
-volatile const char * IDENT_FILE_C="$Id: file.C,v 1.318 2026/12/14 20:43:15 moko Exp $";
+volatile const char * IDENT_FILE_C="$Id: file.C,v 1.320 2026/12/14 22:23:06 moko Exp $";
 
 // defines
 
@@ -1072,14 +1072,14 @@ public:
 		try {
 			switch(got_cells++) {
 				case 0:
-					value=String::C(str, length); 
+					value=String::C(str ? str : "" /*empty or NULL is an empty file, not no result*/, length);
 					break;
 				case 1:
 					if(!user_file_name) // user not specified?
 						user_file_name=new String(str, String::L_TAINTED);
 					break;
 				case 2:
-					if(!user_content_type) // user not specified?
+					if(!user_content_type && str) // user not specified? NULL or empty is no type
 						user_content_type=new String(str, String::L_TAINTED);
 					break;
 				default:
