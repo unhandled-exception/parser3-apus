@@ -453,8 +453,7 @@ locals
   }
 
   ^if($lParts){
-    $lPartsText[^lParts.foreach[;v]{$v}[ ]]
-    $result[${result} ${lPartsText}]
+    $result[${result} ^lParts.foreach[;v]{$v}[ ]]
   }
 
   $result[${result}^#0A]
