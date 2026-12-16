@@ -22,7 +22,6 @@
 
 namespace pa_apus_crypto {
 
-
 namespace openssl {
 
 namespace {

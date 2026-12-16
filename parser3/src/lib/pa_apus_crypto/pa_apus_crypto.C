@@ -318,14 +318,14 @@ std::string seal(const Input &input,
 	if(gcm) {
 		body.resize(plaintext_len);
 		unsigned char dummy = 0;
-		unsigned char tag_bytes[GCM_TAG_BYTES];
+		std::array<unsigned char, GCM_TAG_BYTES> tag_bytes{};
 		openssl::gcm_encrypt((const unsigned char *)enc_key.data(), enc_key.size(),
 			plaintext ? plaintext : (const unsigned char *)"", plaintext_len,
 			(const unsigned char *)header.data(), header.size(),
 			input.iv, input.iv_len,
-			body.empty() ? &dummy : (unsigned char *)&body[0],
-			tag_bytes, sizeof(tag_bytes));
-		tag.assign((const char *)tag_bytes, sizeof(tag_bytes));
+			body.empty() ? &dummy : (unsigned char *)body.data(),
+			tag_bytes.data(), tag_bytes.size());
+		tag.assign((const char *)tag_bytes.data(), tag_bytes.size());
 	} else {
 		std::string padded = pkcs7_pad(plaintext, plaintext_len);
 		ScopedWipe padded_guard(padded);

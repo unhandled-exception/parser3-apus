@@ -260,24 +260,27 @@ inline bool argon2_base64_decode(std::string_view text, std::string &out) {
 inline std::string argon2_base64_encode(std::string_view data) {
 	static constexpr char alphabet[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	auto byte_value = [](char c) noexcept {
+		return static_cast<std::uint32_t>(static_cast<unsigned char>(c));
+	};
 	std::string out;
 	out.reserve((data.size() + 2) / 3 * 4);
 	std::size_t i = 0;
 	while(i + 2 < data.size()) {
-		std::uint32_t triple = (static_cast<std::uint32_t>(static_cast<unsigned char>(data[i])) << 16)
-			| (static_cast<std::uint32_t>(static_cast<unsigned char>(data[i + 1])) << 8)
-			| static_cast<std::uint32_t>(static_cast<unsigned char>(data[i + 2]));
+		std::uint32_t triple = (byte_value(data[i]) << 16)
+			| (byte_value(data[i + 1]) << 8)
+			| byte_value(data[i + 2]);
 		out += alphabet[(triple >> 18) & 0x3f];
 		out += alphabet[(triple >> 12) & 0x3f];
 		out += alphabet[(triple >> 6) & 0x3f];
 		out += alphabet[triple & 0x3f];
 		i += 3;
 	}
-	size_t rest = data.size() - i;
+	std::size_t rest = data.size() - i;
 	if(rest) {
-		std::uint32_t triple = static_cast<std::uint32_t>(static_cast<unsigned char>(data[i])) << 16;
+		std::uint32_t triple = byte_value(data[i]) << 16;
 		if(rest == 2)
-			triple |= static_cast<std::uint32_t>(static_cast<unsigned char>(data[i + 1])) << 8;
+			triple |= byte_value(data[i + 1]) << 8;
 		out += alphabet[(triple >> 18) & 0x3f];
 		out += alphabet[(triple >> 12) & 0x3f];
 		if(rest == 2)
@@ -355,11 +358,11 @@ inline bool parse_uint(std::string_view text, unsigned &value) noexcept {
 	// break "a full hash string returns the same string".
 	if(text.size() > 1 && text[0] == '0')
 		return false;
-	std::int64_t result = 0;
+	std::uint64_t result = 0;
 	for(std::size_t i = 0; i < text.size(); i++) {
 		if(text[i] < '0' || text[i] > '9')
 			return false;
-		result = result * 10 + static_cast<std::int64_t>(text[i] - '0');
+		result = result * 10 + static_cast<std::uint64_t>(text[i] - '0');
 		if(result > 0xffffffffu)
 			return false;
 	}
@@ -432,10 +435,10 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 		return Argon2_status::BadAlgorithm;
 	if(count < 3)
 		return Argon2_status::BadFormat;
-	char version_field[16];
-	snprintf(version_field, sizeof(version_field), "v=%u",
+	std::array<char, 16> version_field{};
+	snprintf(version_field.data(), version_field.size(), "v=%u",
 		ARGON2_VERSION);
-	if(parts[1] != version_field)
+	if(parts[1] != version_field.data())
 		return parts[1].compare(0, 2, "v=") == 0
 			? Argon2_status::BadVersion : Argon2_status::BadFormat;
 	if(!parse_argon2_params(parts[2], request))
@@ -477,11 +480,11 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 /// Full hash string for a computed salt and hash, in the canonical order.
 inline std::string argon2_hash_string_encode(const Argon2_request &request,
 		std::string_view salt, std::string_view hash) {
-	char header[64];
-	snprintf(header, sizeof(header),
+	std::array<char, 64> header{};
+	snprintf(header.data(), header.size(),
 		"$argon2id$v=%u$m=%u,t=%u,p=%u", ARGON2_VERSION,
 		request.m, request.t, request.p);
-	std::string result(header);
+	std::string result(header.data());
 	result += "$";
 	result += argon2_base64_encode(salt);
 	result += "$";

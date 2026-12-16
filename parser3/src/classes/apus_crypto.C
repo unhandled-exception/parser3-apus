@@ -403,7 +403,8 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 }
 
 
-static void argon2_status_fail(apus_crypto_policy::Argon2_status status) {
+[[noreturn]] static void argon2_status_fail(
+		apus_crypto_policy::Argon2_status status) {
 	if(status == apus_crypto_policy::Argon2_status::BadVersion)
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus/crypto: argon2id version must be %u",
