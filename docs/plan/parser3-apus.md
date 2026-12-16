@@ -309,8 +309,9 @@
 | T72 | `feature/157-openssl-primitives` | заменить в apus-коде `random_secure` на OpenSSL RAND, `equal_constant_time` на `CRYPTO_memcmp`, `wipe`/`wipe_bytes` на `OPENSSL_cleanse`; убрать зависимость от `pa_random` (#157) |
 | T73 | `feature/161-cpp17` | весь fork-owned C++ на C++17: `inline constexpr`/`enum class` вместо анонимных enum, typed core API (`AlgoId`, `Dtype`, `Error::Code` в `Input`/`Opened`/`Error`), явные флаги `c++17` в Makefile/lint/MSVC/harness; без изменения поведения, конверта P3C, ошибок и golden (#161) |
 | T74 | `feature/192-sync-upstream` | синхронизация с upstream `master` (`008356c3`, 10 коммитов с `50711a52`, `v3.5.1-587-g008356c3`, версия upstream остаётся `3.5.2rc`): merge-коммит с `Upstream:`-блоком без конфликтов, httpd/056 перенесён в `parser3/tests/httpd/`, обновлены upstream-тесты 097, 223, 223-curl, 275, 276, 383, 388-sql, 476, 489, CHANGELOG и план (#192) |
+| T75 | `feature/194-release-0.4.0` | релиз `0.4.0`: `VERSION`, CHANGELOG, README (статус, «Релизы»), docker/README, план, тег `v0.4.0` без артефактов (#194) |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T73 (C++17) — done; T48 (`p3c-info`) — done; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — done (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) — done (`openssl-version`); T72 (#157) — done (OpenSSL RAND/memcmp/cleanse); T73 (#161) — done (C++17); T48 (#84) — done (`p3c-info`); T74 (#192, синхронизация с upstream `master`) — done.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** T28 — backlog. v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T73 (C++17) — done; T48 (`p3c-info`) — done; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — done (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) — done (`openssl-version`); T72 (#157) — done (OpenSSL RAND/memcmp/cleanse); T73 (#161) — done (C++17); T48 (#84) — done (`p3c-info`); T74 (#192, синхронизация с upstream `master`) — done; T75 (#194, релиз `0.4.0`) — done.
 
 ## Релизы
 
@@ -332,13 +333,16 @@
   Linux/Docker CI и отдельный baseline, Windows unit-сборки, документация и
   бенчмарк `cifra` vs OpenSSL; `cifra` остаётся backend'ом по умолчанию;
   source-only, annotated-тег `v0.3.0` на merge-коммите в `apus-dev`.
-- `0.4.0` — следующий: T48 (`p3c-info`) готов. Влито: T69 (OpenSSL
-  обязателен, `cifra` удалена), T71 (`openssl-version`), T72 (OpenSSL
-  RAND/memcmp/cleanse), T73 (весь fork-owned C++ на C++17), T74
-  (синхронизация с upstream `008356c3`, 10 коммитов, база остаётся `3.5.2rc`,
-  #192). T8 — по отдельному решению.
+- `0.4.0` — релиз (T75) от 2026-12-16: OpenSSL ≥ 3.0 обязателен, `cifra`
+  удалена (T69, #145); `openssl-version` (T71, #156); OpenSSL
+  RAND/memcmp/cleanse (T72, #157); весь fork-owned C++ на C++17 (T73, #161);
+  `p3c-info` (T48, #84); экспериментальный класс на Parser3 `apusArgparse`
+  (#173); синхронизация с upstream `008356c3` (10 коммитов, база остаётся
+  `3.5.2rc`, #192); source-only, annotated-тег `v0.4.0` на merge-коммите в
+  `apus-dev`.
+- `0.5.0` — следующий; T8 — по отдельному решению.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
-  (`0.4.0-dev`), чтобы `apus-dev` не совпадал с тегом; `master` остаётся
+  (`0.5.0-dev`), чтобы `apus-dev` не совпадал с тегом; `master` остаётся
   upstream-базой.
 - Площадка — GitHub Releases: notes = секция CHANGELOG + блок «Установка», assets
   нет, pre-release не ставится. Процедура — `docs/agents/release.md`.

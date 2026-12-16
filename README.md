@@ -64,13 +64,14 @@ baseline и контроль размера.
 
 ## Статус
 
-**Apus 0.3.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`;
+**Apus 0.4.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`;
 AES-GCM, AES-CBC, `aes-genkey`, `genpassword`, `argon2id-crypt`,
-`openssl-version` и `p3c-info` работают, временный `apus/legacy` восстановлен для миграции
-старых данных. Криптография
-работает через обязательный системный OpenSSL ≥ 3.0 (ADR 0015); Argon2id
-остаётся vendored. Формат конверта P3C проверяется независимыми
-реализациями на Python/Go. Код не аудирован, в production не использовать.
+`openssl-version` и `p3c-info` работают, временный `apus/legacy` восстановлен
+для миграции старых данных. Криптография работает через обязательный системный
+OpenSSL ≥ 3.0 (ADR 0015); Argon2id остаётся vendored. Экспериментальный класс
+на Parser3 `apusArgparse` (`lab/argparse/`) — порт публичного интерфейса Python
+`argparse`. Формат конверта P3C проверяется независимыми реализациями на
+Python/Go. Код не аудирован, в production не использовать.
 
 - Публикуются только исходники по тегу: бинарников нет, установка — сборка из
   checkout тега (см. «Релизы»).
@@ -78,7 +79,7 @@ AES-GCM, AES-CBC, `aes-genkey`, `genpassword`, `argon2id-crypt`,
   нативная сборка вручную; Windows — только unit-тесты crypto core
   (`unit/build-msvc.cmd` / `unit/Makefile`, OpenSSL обязателен), полная
   сборка — T28.
-- `0.3.0` не включает upstream-патч (T7): он остаётся отдельной задачей.
+- `0.4.0` не включает upstream-патч (T7): он остаётся отдельной задачей.
 - `apus/legacy` устарел и удаляется только по явному решению владельца после
   миграции данных.
 
@@ -109,7 +110,7 @@ unit/           C/C++ unit-тесты и shell-тесты harness
 ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
 .github/        GitHub Actions и PR-шаблон
-VERSION         fork-версия (0.4.0-dev)
+VERSION         fork-версия (0.4.0)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
 LICENSE.md      GPLv2 для нашего слоя
@@ -195,7 +196,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию даёт
 `PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI наоборот: по умолчанию
 upstream-версия, fork-версия включается `PARSER_VERSION_FORK=1 ./docker/build.sh`
-(`3.5.2rc-apus-0.4.0-dev`).
+(`3.5.2rc-apus-0.4.0`).
 
 Локальные зеркала apt/Docker Hub — опционально, см. `docker/README.md`.
 CI использует официальные дефолты.
@@ -294,12 +295,12 @@ unit-тестов (OpenSSL обязателен). Полная сборка Pars
 ## Релизы
 
 Релизы Apus — source-only: бинарников, архивов и установщиков нет. Текущий
-релиз — `v0.3.0`.
+релиз — `v0.4.0`.
 
 ### Checkout релиза по HTTPS
 
 ```sh
-git clone --branch v0.3.0 https://github.com/unhandled-exception/parser3-apus.git
+git clone --branch v0.4.0 https://github.com/unhandled-exception/parser3-apus.git
 cd parser3-apus
 ```
 
@@ -310,7 +311,7 @@ cd parser3-apus
 ```sh
 git clone git@github.com:unhandled-exception/parser3-apus.git
 cd parser3-apus
-git checkout v0.3.0
+git checkout v0.4.0
 ```
 
 ### Переключение на релизный тег
@@ -319,7 +320,7 @@ git checkout v0.3.0
 
 ```sh
 git fetch --tags
-git checkout v0.3.0
+git checkout v0.4.0
 ```
 
 ### Локальная сборка релиза
@@ -328,7 +329,7 @@ Production profile (Redis и AMQP; для AMQP нужен `cmake`):
 
 ```sh
 ./apus build --strip --with-amqp --with-redis
-./apus version   # apus 3.5.2rc-apus-0.3.0
+./apus version   # apus 3.5.2rc-apus-0.4.0
 ```
 
 Без флагов — минимальная сборка: `./apus build`.
@@ -340,13 +341,13 @@ Production profile (Redis и AMQP; для AMQP нужен `cmake`):
 поэтому архив без `.git` даёт то же значение:
 
 ```sh
-./apus version   # apus 3.5.2rc-apus-0.4.0-dev
+./apus version   # apus 3.5.2rc-apus-0.4.0
 ```
 
 - Тег `v<версия>` ставится на merge-коммит релизного PR, в котором
   `VERSION = <версия>`; `master` — upstream-база, fork-коммиты туда не идут.
 - Сразу после тега `VERSION` поднимается до следующей `-dev`-версии
-  (например, `0.4.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
+  (например, `0.5.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
 - 0.x: совместимость не гарантируется, ломающие изменения возможны в minor.
 - Правила — `docs/adr/0012-apus-releases.md`, чек-лист выпуска —
   `docs/agents/release.md`.
