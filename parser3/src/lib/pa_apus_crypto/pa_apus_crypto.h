@@ -38,34 +38,41 @@ inline bool is_password_length(int length) {
 		&& length <= GENPASSWORD_MAX_LENGTH;
 }
 
+/** Best-effort zeroing of a fixed-size byte buffer. */
+void cleanse_bytes(void *data, size_t size);
+
+/** Fill a buffer from OpenSSL RAND_bytes (public IV/nonce) or RAND_priv_bytes
+	(secrets, passwords, salts). Clears the OpenSSL error queue and throws
+	Error with a static message on failure. */
+void random_bytes(unsigned char *buffer, size_t size);
+void random_private_bytes(unsigned char *buffer, size_t size);
+
 /** Best-effort zeroing of an owned buffer. Copies made by earlier
 	std::string reallocations, SSO storage of other objects, framework/GC
 	copies are out of reach; see ADR 0013. */
 inline void wipe(std::string &value) {
-	if(!value.empty()) {
-		volatile char *data = &value[0];
-		for(size_t i = 0; i < value.size(); i++)
-			data[i] = 0;
-	}
+	if(!value.empty())
+		cleanse_bytes(&value[0], value.size());
 	value.clear();
 }
 
-/** Best-effort zeroing of a fixed-size byte buffer. */
 inline void wipe_bytes(unsigned char *data, size_t size) {
-	volatile unsigned char *p = data;
-	for(size_t i = 0; i < size; i++)
-		p[i] = 0;
+	cleanse_bytes(data, size);
 }
 
 /** Wipe a string buffer when the guard leaves scope. */
 class ScopedWipe {
 public:
-	explicit ScopedWipe(std::string &buffer): fbuffer(buffer) {}
-	~ScopedWipe() { wipe(fbuffer); }
+	explicit ScopedWipe(std::string &buffer)
+		: fbuffer(buffer), fwipe_on_exit(true) {}
+	~ScopedWipe() { if(fwipe_on_exit) wipe(fbuffer); }
+	/** Return ownership of the buffer to the caller (normal successful exit). */
+	void dismiss() { fwipe_on_exit = false; }
 private:
 	ScopedWipe(const ScopedWipe &);
 	ScopedWipe &operator=(const ScopedWipe &);
 	std::string &fbuffer;
+	bool fwipe_on_exit;
 };
 
 /** Wipe a fixed-size byte buffer when the guard leaves scope. */

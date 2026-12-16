@@ -5,6 +5,7 @@
 #include <string>
 
 #include <openssl/crypto.h>
+#include <openssl/err.h>
 #include <openssl/opensslv.h>
 
 using namespace pa_apus_crypto;
@@ -593,6 +594,12 @@ static bool is_password_char(char c) {
 	return c != 0 && strchr(allowed, c) != 0;
 }
 
+struct RandomSourceFailure {};
+
+static void genpassword_failing_fill(unsigned char *, size_t, void *) {
+	throw RandomSourceFailure();
+}
+
 // deterministic LCG state for the genpassword tests
 static void genpassword_random_fill(unsigned char *buffer, size_t size,
 		void *context) {
@@ -601,6 +608,34 @@ static void genpassword_random_fill(unsigned char *buffer, size_t size,
 		*state = *state * 1664525u + 1013904223u;
 		buffer[i] = (unsigned char)(*state >> 24);
 	}
+}
+
+typedef void (*RandomFiller)(unsigned char *, size_t);
+
+static void check_random_failure(RandomFiller filler, const char *label) {
+	ERR_raise(ERR_LIB_USER, 1);
+	check(ERR_peek_error() != 0, "test prepares a non-empty error queue");
+	bool caught = false;
+	try {
+		filler(0, 1);
+	} catch(const Error &error) {
+		caught = error.code == Error::BACKEND_FAILED
+			&& error.message == "OpenSSL random generation failed";
+	}
+	check(caught, label);
+	check(ERR_peek_error() == 0,
+		"random failure clears the OpenSSL error queue");
+}
+
+static void test_openssl_wrappers() {
+	check_random_failure(random_bytes, "random_bytes rejects null buffer");
+	check_random_failure(random_private_bytes,
+		"random_private_bytes rejects null buffer");
+
+	unsigned char a[4] = { 1, 2, 3, 4 };
+	cleanse_bytes(a, sizeof(a));
+	check(a[0] == 0 && a[1] == 0 && a[2] == 0 && a[3] == 0,
+		"cleanse zeroes the buffer");
 }
 
 static void test_genpassword() {
@@ -661,6 +696,14 @@ static void test_genpassword() {
 		threw = error.code == Error::BAD_INPUT;
 	}
 	check(threw, "genpassword rejects null random source");
+
+	threw = false;
+	try {
+		genpassword(20, genpassword_failing_fill, 0);
+	} catch(const RandomSourceFailure &) {
+		threw = true;
+	}
+	check(threw, "genpassword propagates random source failure");
 }
 
 static std::string open_error_text(const std::string &token,
@@ -849,6 +892,7 @@ int main() {
 	test_validation();
 	test_error_messages();
 	test_errors_carry_no_data();
+	test_openssl_wrappers();
 	test_genpassword();
 	if(failures) {
 		fprintf(stderr, "%d test(s) failed\n", failures);

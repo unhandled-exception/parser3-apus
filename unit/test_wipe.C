@@ -41,6 +41,17 @@ int main() {
 		std::string value("secret-value");
 		const size_t size = value.size();
 		const char *data = value.data();
+		{
+			ScopedWipe guard(value);
+			guard.dismiss();
+		}
+		CHECK(value == "secret-value");
+		CHECK(!zeroed(data, size));
+	}
+	{
+		std::string value("secret-value");
+		const size_t size = value.size();
+		const char *data = value.data();
 		bool caught = false;
 		try {
 			ScopedWipe guard(value);

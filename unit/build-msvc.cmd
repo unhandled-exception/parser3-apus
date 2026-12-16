@@ -132,7 +132,9 @@ if errorlevel 1 exit /b 1
 
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_wipe.obj unit\test_wipe.C
 if errorlevel 1 exit /b 1
-link /nologo /OUT:build\test_wipe.exe build\test_wipe.obj
+link /nologo /OUT:build\test_wipe.exe %CRYPTO_OBJ% build\test_wipe.obj %OPENSSL_LINK%
+if errorlevel 1 exit /b 1
+call :check_openssl_binary build\test_wipe.exe
 if errorlevel 1 exit /b 1
 build\test_wipe.exe
 if errorlevel 1 exit /b 1

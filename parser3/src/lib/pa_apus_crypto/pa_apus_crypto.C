@@ -108,13 +108,6 @@ static bool valid_charset_name(const std::string &name) {
 	return true;
 }
 
-static bool equal_constant_time(const unsigned char *a, const unsigned char *b, size_t size) {
-	unsigned char diff = 0;
-	for(size_t i = 0; i < size; i++)
-		diff |= (unsigned char)(a[i] ^ b[i]);
-	return diff == 0;
-}
-
 /** CBC EtM tag: HMAC-SHA256 over header || body. */
 static std::string envelope_hmac_sha256(const std::string &key,
 		const std::string &header, const std::string &body) {
@@ -236,6 +229,7 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 
 	RandomStream random(random_bytes, context);
 	std::string result(length, ' ');
+	ScopedWipe result_guard(result);
 
 	// The first character is always a letter, so the password does not look
 	// like a command-line option. Letters start the alphabet: A-Z, a-z.
@@ -259,6 +253,7 @@ std::string genpassword(size_t length, RandomBytes random_bytes, void *context) 
 		result[j] = tmp;
 	}
 
+	result_guard.dismiss();
 	return result;
 }
 
@@ -438,8 +433,8 @@ void open_into(const std::string &envelope,
 		ScopedWipe mac_key_guard(mac_key);
 		std::string mac = envelope_hmac_sha256(mac_key, header, body);
 		if(tag.size() != mac.size()
-				|| !equal_constant_time((const unsigned char *)tag.data(),
-					(const unsigned char *)mac.data(), mac.size()))
+				|| !openssl::constant_time_equal(tag.data(), mac.data(),
+					mac.size()))
 			fail(Error::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 
 		if(body.empty() || body.size() % CBC_IV_LEN != 0)

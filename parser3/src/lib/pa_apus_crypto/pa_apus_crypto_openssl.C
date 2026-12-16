@@ -17,6 +17,7 @@
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
 #include <openssl/params.h>
+#include <openssl/rand.h>
 
 namespace pa_apus_crypto {
 namespace openssl {
@@ -78,6 +79,10 @@ EVP_CIPHER *fetch_aes_cipher(size_t key_len, bool gcm) {
 }
 
 } // namespace
+
+bool constant_time_equal(const void *a, const void *b, size_t size) {
+	return CRYPTO_memcmp(a, b, size) == 0;
+}
 
 std::string hmac_sha256(const unsigned char *key, size_t key_len,
 		const unsigned char *data, size_t data_len) {
@@ -306,6 +311,37 @@ void cbc_decrypt(const unsigned char *key, size_t key_len,
 }
 
 } // namespace openssl
+
+namespace {
+
+const char RANDOM_FAILED[] = "OpenSSL random generation failed";
+typedef int (*RandFunction)(unsigned char *, int);
+
+void fill_random(unsigned char *buffer, size_t size, RandFunction function) {
+	if(size > (size_t)INT_MAX || (size && !buffer)) {
+		ERR_clear_error();
+		throw Error(Error::BACKEND_FAILED, RANDOM_FAILED);
+	}
+	if(function(buffer, (int)size) != 1) {
+		ERR_clear_error();
+		throw Error(Error::BACKEND_FAILED, RANDOM_FAILED);
+	}
+}
+
+} // namespace
+
+void random_bytes(unsigned char *buffer, size_t size) {
+	fill_random(buffer, size, RAND_bytes);
+}
+
+void random_private_bytes(unsigned char *buffer, size_t size) {
+	fill_random(buffer, size, RAND_priv_bytes);
+}
+
+void cleanse_bytes(void *data, size_t size) {
+	if(size)
+		OPENSSL_cleanse(data, size);
+}
 
 const char *openssl_version() {
 	return ::OpenSSL_version(OPENSSL_VERSION);

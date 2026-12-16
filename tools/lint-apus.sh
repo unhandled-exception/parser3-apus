@@ -39,11 +39,11 @@ TIDY_INCLUDES="$CORE_INCLUDES $OPENSSL_INCLUDES -Iparser3/src/include"
 
 # cppcheck needs one standard per language: C++ (adapter, core, C++ tests)
 # and C (SHA-2 test) are checked separately.
-CPPCHECK_FILES="parser3/src/classes/apus_crypto.C
-parser3/src/classes/apus_legacy.C
-parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
-parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
-unit/test_apus_crypto.C
+APUS_CLASS_SOURCES="parser3/src/classes/apus_crypto.C
+parser3/src/classes/apus_legacy.C"
+CORE_LIB_SOURCES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
+parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C"
+TEST_SOURCES="unit/test_apus_crypto.C
 unit/test_vectors.C
 unit/test_legacy.C
 unit/test_framework.C
@@ -53,25 +53,30 @@ unit/test_wipe.C
 unit/test_version.C
 unit/bench_apus_crypto.C
 unit/test_timer.C"
+CPPCHECK_FILES="$APUS_CLASS_SOURCES
+$CORE_LIB_SOURCES
+$TEST_SOURCES"
 CPPCHECK_C_FILES="unit/test_sha2.c"
 
 # clang-tidy needs a full compile command; the Parser class adapter needs the
 # generated Parser3 headers, so it is linted inside the Docker build with
 # LINT_APUS=1 (see docker/run-in-container.sh) rather than here.
-TIDY_FILES="parser3/src/lib/pa_apus_crypto/pa_apus_crypto.C
-parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C
-unit/test_apus_crypto.C
-unit/test_vectors.C
-unit/test_legacy.C
-unit/test_framework.C
-unit/test_apus_crypto_policy.C
-unit/test_argon2.C
-unit/test_wipe.C
-unit/test_version.C
-unit/bench_apus_crypto.C
-unit/test_timer.C"
+TIDY_FILES="$CORE_LIB_SOURCES
+$TEST_SOURCES"
 if [ "$OPENSSL_LINT" != 1 ]; then
 	echo "lint: OpenSSL >= 3.0 headers not found" >&2
+	exit 1
+fi
+
+echo "--- apus crypto source rules ---"
+# Apus crypto code must take randomness and cleansing from OpenSSL, not from
+# upstream pa_random; keep those names out of the fork-owned sources.
+if grep -nE '#include[[:space:]]*"pa_random\.h"|random_secure[[:space:]]*\(' \
+	$APUS_CLASS_SOURCES parser3/src/classes/apus_*.h \
+	$CORE_LIB_SOURCES \
+	parser3/src/lib/pa_apus_crypto/pa_apus_crypto.h \
+	parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.h; then
+	echo "lint: apus crypto code must use OpenSSL, not pa_random/random_secure" >&2
 	exit 1
 fi
 

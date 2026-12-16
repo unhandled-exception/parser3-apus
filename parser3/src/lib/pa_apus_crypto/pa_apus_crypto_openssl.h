@@ -17,6 +17,9 @@ namespace openssl {
 /** Internal OpenSSL failures are reported by throwing pa_apus_crypto::Error
 	(declared in pa_apus_crypto.h) with a static message. */
 
+/** Constant-time comparison via CRYPTO_memcmp. */
+bool constant_time_equal(const void *a, const void *b, size_t size);
+
 /** HKDF-SHA256 (RFC 5869). Inputs are validated by the public layer; salt
 	may be null/empty (treated as HashLen zero bytes), secret/info may be null
 	with zero length. output_len must be 1..255*32. */

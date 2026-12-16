@@ -43,8 +43,9 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
 - Best-effort: временные буферы, которыми владеет код Apus, затираются на
   **любом** выходе (`return`, `throw`, `fail()`) через `ScopedWipe`/
   `ScopedWipeBytes` из `pa_apus_crypto.h`.
-- `wipe()`/`wipe_bytes()` пишут через `volatile`, чтобы компилятор не выбросил
-  зануление; `wipe()` дополнительно очищает `std::string`.
+- `wipe()`/`wipe_bytes()` зачищают буфер через `OPENSSL_cleanse()`, чтобы
+  компилятор не выбросил зануление; `wipe()` дополнительно очищает
+  `std::string`.
 - Классификация буферов:
   - **secret**: входной secret/raw key, производные ключи (PRK, `enc_key`,
     `mac_key`), открытый текст и padded plaintext, пароли, base64
@@ -107,7 +108,12 @@ Parser3 использует process-global Boehm GC: `pa_strdup`, тела `Str
   `RandomStream::buffer`, ключи/plaintext legacy.
 - `open_into()` отдаёт plaintext через swap: без временного `Opened` в
   адаптере.
+- `ScopedWipe::dismiss()` снимает guard на успешном возврате `genpassword`,
+  чтобы вернуть результат владельцу; при исключении в источнике случайности
+  частично собранный пароль затирается.
 - Поведение и тексты ошибок не меняются; golden стабильны.
 - Новые алгоритмы (включая Кузнечик-MGM) следуют правилу; требование добавлено
   в ADR 0010.
-- Правило проверяется на code review; автоматического линтера нет.
+- Полнота правила проверяется на code review; автоматического линтера нет.
+  `tools/lint-apus.sh` дополнительно запрещает `pa_random`/`random_secure` в
+  apus-коде: случайность идёт только через OpenSSL RAND.
