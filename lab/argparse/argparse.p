@@ -948,24 +948,25 @@ locals
 ## Текст ошибки Python для неподходящего числа аргументов действия.
   $result[]
   $lNargs[$aAction.nargs]
-  ^if($lNargs eq "default"){
-    ^return[expected one argument]
-  }
+  ^switch[$lNargs]{
+    ^case[default]{
+      ^return[expected one argument]
+    }
+    ^case[?]{
+      ^return[expected at most one argument]
+    }
+    ^case[+]{
+      ^return[expected at least one argument]
+    }
+    ^case[DEFAULT]{
+      $lN(^lNargs.int(0))
+      ^if($lN == 1){
+        ^return[expected 1 argument]
+      }
 
-  ^if($lNargs eq "?"){
-    ^return[expected at most one argument]
+      $result[expected $lN arguments]
+    }
   }
-
-  ^if($lNargs eq "+"){
-    ^return[expected at least one argument]
-  }
-
-  $lN(^lNargs.int(0))
-  ^if($lN == 1){
-    ^return[expected 1 argument]
-  }
-
-  $result[expected $lN arguments]
 
 @_actionName[aAction]
 ## Имя действия для сообщений: option-strings через '/', metavar или dest.
@@ -1017,24 +1018,24 @@ locals
     }
   }
 
-  ^if($lNargs eq "default"){
-    ^return($lA == 1)
+  ^switch[$lNargs]{
+    ^case[default]{
+      $result($lA == 1)
+    }
+    ^case[?]{
+      $result($lA <= 1)
+    }
+    ^case[*]{
+      $result(true)
+    }
+    ^case[+]{
+      $result($lA >= 1)
+    }
+    ^case[DEFAULT]{
+      $lN(^lNargs.int(0))
+      $result($lA == $lN)
+    }
   }
-
-  ^if($lNargs eq "?"){
-    ^return($lA <= 1)
-  }
-
-  ^if($lNargs eq "*"){
-    ^return(true)
-  }
-
-  ^if($lNargs eq "+"){
-    ^return($lA >= 1)
-  }
-
-  $lN(^lNargs.int(0))
-  $result($lA == $lN)
 
 @_possiblePositionalCounts[aAction;aPattern;aPos]
 ## Возвращает возможные длины среза для позиционного действия от большего к меньшему
@@ -1639,32 +1640,30 @@ locals
   $lNargs[$aAction.nargs]
   $lMetavar[^self._metavar[$aAction;$aDefaultMetavar]]
 
-  ^if($lNargs eq "default"){
-    ^return[$lMetavar]
+  ^switch[$lNargs]{
+    ^case[default]{
+      ^return[$lMetavar]
+    }
+    ^case[0]{
+      ^return[]
+    }
+    ^case[?]{
+      ^return[[$lMetavar]]
+    }
+    ^case[*]{
+      ^return[[$lMetavar ...]]
+    }
+    ^case[+]{
+      ^return[$lMetavar [$lMetavar ...]]
+    }
+    ^case[remainder]{
+      ^return[...]
+    }
+    ^case[DEFAULT]{
+      $lN(^lNargs.int(0))
+      $result[^for[i](0;$lN - 1){$lMetavar}[ ]]
+    }
   }
-
-  ^if($lNargs eq "0"){
-    ^return[]
-  }
-
-  ^if($lNargs eq "?"){
-    ^return[[$lMetavar]]
-  }
-
-  ^if($lNargs eq "*"){
-    ^return[[$lMetavar ...]]
-  }
-
-  ^if($lNargs eq "+"){
-    ^return[$lMetavar [$lMetavar ...]]
-  }
-
-  ^if($lNargs eq "remainder"){
-    ^return[...]
-  }
-
-  $lN(^lNargs.int(0))
-  $result[^for[i](0;$lN - 1){$lMetavar}[ ]]
 
 @_formatActionInvocation[aAction]
 ## Заголовок действия в help: опции через ", " и аргументы; для позиционного — metavar.
