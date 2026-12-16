@@ -70,7 +70,7 @@ std::string unhex(const char *text) {
 std::string hex(const std::string &value) {
 	std::string result;
 	char buffer[3];
-	for(size_t i = 0; i < value.size(); i++) {
+	for(std::size_t i = 0; i < value.size(); i++) {
 		std::snprintf(buffer, sizeof(buffer), "%02x", (unsigned char)value[i]);
 		result += buffer;
 	}
@@ -97,7 +97,7 @@ Error::Code error_code(const std::string &key, const std::string &data,
 	} catch(const Error &error) {
 		return error.code;
 	}
-	return Error::OK;
+	return Error::Code::OK;
 }
 
 } // namespace
@@ -124,15 +124,15 @@ int main() {
 	CHECK_EQ(decrypt(key, encrypt(key, "")), std::string());
 
 	// Key sizes.
-	CHECK_EQ(error_code("0123456789abcde", plain, false), Error::BAD_KEY_LEN);
-	CHECK_EQ(error_code("0123456789abcdefg", plain, false), Error::BAD_KEY_LEN);
-	CHECK_EQ(error_code("", plain, false), Error::BAD_KEY_LEN);
-	CHECK_EQ(error_code("0123456789abcde", cipher, true), Error::BAD_KEY_LEN);
+	CHECK_EQ(error_code("0123456789abcde", plain, false), Error::Code::BAD_KEY_LEN);
+	CHECK_EQ(error_code("0123456789abcdefg", plain, false), Error::Code::BAD_KEY_LEN);
+	CHECK_EQ(error_code("", plain, false), Error::Code::BAD_KEY_LEN);
+	CHECK_EQ(error_code("0123456789abcde", cipher, true), Error::Code::BAD_KEY_LEN);
 
 	// Ciphertext shape.
-	CHECK_EQ(error_code(key, "", true), Error::BAD_INPUT);
-	CHECK_EQ(error_code(key, cipher.substr(0, 15), true), Error::BAD_INPUT);
-	CHECK_EQ(error_code(key, cipher + "x", true), Error::BAD_INPUT);
+	CHECK_EQ(error_code(key, "", true), Error::Code::BAD_INPUT);
+	CHECK_EQ(error_code(key, cipher.substr(0, 15), true), Error::Code::BAD_INPUT);
+	CHECK_EQ(error_code(key, cipher + "x", true), Error::Code::BAD_INPUT);
 
 	// Corrupting the last byte breaks PKCS#7 for most values; count them so the
 	// check is deterministic and does not depend on a lucky 1/256.
@@ -140,7 +140,7 @@ int main() {
 	std::string corrupted = cipher;
 	for(int byte = 0; byte < 256; byte++) {
 		corrupted[corrupted.size() - 1] = (char)byte;
-		if(error_code(key, corrupted, true) == Error::BAD_PADDING)
+		if(error_code(key, corrupted, true) == Error::Code::BAD_PADDING)
 			bad_padding++;
 	}
 	CHECK(bad_padding > 200);

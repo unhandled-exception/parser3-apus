@@ -11,11 +11,16 @@
 
 #include "pa_vapus_legacy.h"
 
+#include <cstddef>
+
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
 #include "pa_base64.h"
 #include "pa_apus_crypto.h"
 
+#undef override
+
+using pa_apus_crypto::Error;
 using pa_apus_crypto::ScopedWipe;
 
 volatile const char * IDENT_APUS_LEGACY_C="$Id$" IDENT_PA_VAPUS_LEGACY_H;
@@ -28,7 +33,7 @@ public:
 
 public: // Methoded
 	/// only ^apus/legacy:pg-aes-* calls; no object instances
-	bool used_directly() { return false; }
+	bool used_directly() override { return false; }
 };
 
 // global variable
@@ -45,14 +50,14 @@ static std::string get_bytes(const String &value, Request& r) {
 	return std::string(body.cstr(), body.length());
 }
 
-static void legacy_fail(const pa_apus_crypto::Error &error) {
+static void legacy_fail(const Error &error) {
 	throw Exception(PARSER_RUNTIME, 0, "apus/legacy: %s", error.message.c_str());
 }
 
-static const char BAD_PADDING_MESSAGE[] =
+constexpr char BAD_PADDING_MESSAGE[] =
 	"apus/legacy: pg-aes-decrypt failed: bad padding (wrong key or corrupted data)";
 
-static void legacy_padding_fail() {
+[[noreturn]] static void legacy_padding_fail() {
 	throw Exception(PARSER_RUNTIME, 0, BAD_PADDING_MESSAGE);
 }
 
@@ -82,7 +87,7 @@ static void _pg_aes_encrypt(Request& r, MethodParams& params) {
 			ciphertext.data(), ciphertext.size(), options);
 
 		r.write(*new String(encoded, String::L_TAINTED));
-	} catch(const pa_apus_crypto::Error &error) {
+	} catch(const Error &error) {
 		legacy_fail(error);
 	}
 }
@@ -96,8 +101,8 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 
 	Base64Options options;
 	options.strict = true;
-	char *decoded = 0;
-	size_t decoded_size = 0;
+	char *decoded = nullptr;
+	std::size_t decoded_size = 0;
 	ALTER_EXCEPTION_COMMENT(
 		decoded_size = pa_base64_decode(
 			token_body.cstr(), token_body.length(), decoded, options),
@@ -116,8 +121,8 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 			(const unsigned char *)key.data(), key.size(),
 			(const unsigned char *)decoded, decoded_size);
 		plaintext.swap(decrypted);
-	} catch(const pa_apus_crypto::Error &error) {
-		if(error.code == pa_apus_crypto::Error::BAD_PADDING)
+	} catch(const Error &error) {
+		if(error.code == Error::Code::BAD_PADDING)
 			legacy_padding_fail();
 		legacy_fail(error);
 	}

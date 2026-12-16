@@ -482,6 +482,9 @@ branding_env() {
 
 build_parser() (
 	set -eu
+	# Build the whole Parser3 tree as C++17, appending to caller flags.
+	CXXFLAGS="${CXXFLAGS:--g -O2} -std=c++17 -Wno-narrowing"
+	export CXXFLAGS
 	copy_parser3
 	branding_env
 	sh "$ROOT/tools/apus/patch-branding.sh" "$BUILD/parser3"
@@ -527,6 +530,7 @@ build_parser() (
 	set +f
 
 	printf '%s\n' "flags: $(canonical_flags)" \
+		"cxxflags:$CXXFLAGS" \
 		"branding:${PARSER_VERSION_SUFFIX}|${PARSER_AUTHOR_SUFFIX}|${PARSER_COPYRIGHT_LINE}" "$@" \
 		> "$BUILD/config-flags.new"
 	cd "$BUILD/parser3"

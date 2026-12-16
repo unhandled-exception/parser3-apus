@@ -2,7 +2,7 @@
 #ifndef PA_UNIT_VECTORS_H
 #define PA_UNIT_VECTORS_H
 
-#include <stddef.h>
+#include <cstddef>
 
 struct UnitFixture {
 	const char *name;
@@ -18,7 +18,7 @@ struct UnitFixture {
 	bool error;
 };
 
-static const UnitFixture UNIT_FIXTURES[] = {
+inline constexpr UnitFixture UNIT_FIXTURES[] = {
 	{ "gcm-128-string", "gcm", 128, "UTF-8", "UTF-8", "string", "test-secret", "000102030405060708090a0b", "503343010101008001000c000102030405060708090a0b10afea72cbfdb9d1ed18816fda3c1ce830d86473210e62f0253e", "68656c6c6f20503343", false },
 	{ "gcm-192-string", "gcm", 192, "UTF-8", "UTF-8", "string", "test-secret", "000102030405060708090a0b", "50334301010100c001000c000102030405060708090a0b109a542ab09c6901646c8e01bd7fed1ca43dc189512898f814d4", "68656c6c6f20503343", false },
 	{ "gcm-256-string", "gcm", 256, "UTF-8", "UTF-8", "string", "test-secret", "000102030405060708090a0b", "503343010101010001000c000102030405060708090a0b1027363436248723e8b111f6f021d66bed222f4a1e5c62f758f7", "68656c6c6f20503343", false },
@@ -44,6 +44,6 @@ static const UnitFixture UNIT_FIXTURES[] = {
 	{ "neg-invalid-base64", "gcm", 0, "UTF-8", "UTF-8", "string", "test-secret", "", "", "", true },
 };
 
-static const size_t UNIT_FIXTURE_COUNT = sizeof(UNIT_FIXTURES) / sizeof(UNIT_FIXTURES[0]);
+inline constexpr std::size_t UNIT_FIXTURE_COUNT = sizeof(UNIT_FIXTURES) / sizeof(UNIT_FIXTURES[0]);
 
 #endif

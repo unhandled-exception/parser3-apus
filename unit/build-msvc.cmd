@@ -69,7 +69,7 @@ if "%OPENSSL_DLL_FOUND%"=="0" (
 )
 
 set "CRYPTO_OBJ=build\pa_apus_crypto.obj build\pa_apus_crypto_openssl.obj"
-set "OPENSSL_CL_FLAGS=/DWITH_OPENSSL /I"%OPENSSL_DIR%\include""
+set "OPENSSL_CL_FLAGS=/DWITH_OPENSSL /std:c++17 /I"%OPENSSL_DIR%\include""
 set "OPENSSL_LINK="%OPENSSL_LIB%""
 
 cl /nologo /c /TC /O2 /W3 /DARGON2_NO_THREADS %INCLUDES% /Fo:build\ ^

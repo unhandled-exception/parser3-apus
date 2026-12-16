@@ -1,7 +1,8 @@
 #include "pa_apus_crypto.h"
 
-#include <stdio.h>
-#include <string.h>
+#include <cstddef>
+#include <cstdio>
+#include <cstring>
 #include <string>
 
 #include <openssl/crypto.h>
@@ -14,19 +15,19 @@ static int failures = 0;
 
 static void check(bool condition, const char *message) {
 	if(!condition) {
-		fprintf(stderr, "FAIL: %s\n", message);
+		std::fprintf(stderr, "FAIL: %s\n", message);
 		failures++;
 	}
 }
 
 static void expect_error(const std::string &token, const unsigned char *secret,
-	size_t secret_len, Error::Code code, const char *message);
+	std::size_t secret_len, Error::Code code, const char *message);
 
 static std::string hex_string(const std::string &value) {
 	std::string result;
 	char hex[3];
-	for(size_t i = 0; i < value.size(); i++) {
-		snprintf(hex, sizeof(hex), "%02x", (unsigned char)value[i]);
+	for(std::size_t i = 0; i < value.size(); i++) {
+		std::snprintf(hex, sizeof(hex), "%02x", (unsigned char)value[i]);
 		result += hex;
 	}
 	return result;
@@ -34,16 +35,16 @@ static std::string hex_string(const std::string &value) {
 
 static std::string from_hex(const char *value) {
 	std::string result;
-	for(size_t i = 0; value[i] && value[i + 1]; i += 2) {
+	for(std::size_t i = 0; value[i] && value[i + 1]; i += 2) {
 		unsigned byte = 0;
-		sscanf(value + i, "%2x", &byte);
+		std::sscanf(value + i, "%2x", &byte);
 		result.push_back((char)byte);
 	}
 	return result;
 }
 
-static Input input(int algo, int bits, const unsigned char *iv, size_t iv_len,
-		const char *charset = "", int dtype = DTYPE_STRING) {
+static Input input(AlgoId algo, int bits, const unsigned char *iv, std::size_t iv_len,
+		const char *charset = "", Dtype dtype = Dtype::String) {
 	Input result;
 	result.algo = algo;
 	result.bits = bits;
@@ -57,7 +58,7 @@ static Input input(int algo, int bits, const unsigned char *iv, size_t iv_len,
 static void test_hkdf_rfc5869() {
 	{
 		unsigned char ikm[22];
-		memset(ikm, 0x0b, sizeof(ikm));
+		std::memset(ikm, 0x0b, sizeof(ikm));
 		const unsigned char salt[] = {
 			0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
 			0x08, 0x09, 0x0a, 0x0b, 0x0c
@@ -75,7 +76,7 @@ static void test_hkdf_rfc5869() {
 	}
 	{
 		unsigned char ikm[80], salt[80], info[80];
-		for(size_t i = 0; i < 80; i++) {
+		for(std::size_t i = 0; i < 80; i++) {
 			ikm[i] = (unsigned char)i;
 			salt[i] = (unsigned char)(0x60 + i);
 			info[i] = (unsigned char)(0xb0 + i);
@@ -93,9 +94,9 @@ static void test_hkdf_rfc5869() {
 	}
 	{
 		unsigned char ikm[22];
-		memset(ikm, 0x0b, sizeof(ikm));
+		std::memset(ikm, 0x0b, sizeof(ikm));
 		std::string actual = hex_string(hkdf_sha256(ikm, sizeof(ikm),
-			0, 0, 0, 0, 42));
+			nullptr, 0, nullptr, 0, 42));
 		const char *expected =
 			"8da4e775a563c18f715f802a063c5a31"
 			"b8a11f5c5ee1879ec3454e5f3c738d2d"
@@ -116,17 +117,17 @@ static void test_roundtrip() {
 	const char *plaintext = "hello P3C";
 
 	for(int bits = 128; bits <= 256; bits += 64) {
-		Input gcm = input(ALGO_GCM, bits, gcm_iv, sizeof(gcm_iv));
+		Input gcm = input(AlgoId::AesGcm, bits, gcm_iv, sizeof(gcm_iv));
 		std::string token = seal(gcm, (const unsigned char *)plaintext,
-			strlen(plaintext), secret, sizeof(secret) - 1);
+			std::strlen(plaintext), secret, sizeof(secret) - 1);
 		Opened opened = open(token, secret, sizeof(secret) - 1);
 		check(opened.plaintext == plaintext, "GCM roundtrip");
-		check(opened.dtype == DTYPE_STRING, "GCM dtype");
+		check(opened.dtype == Dtype::String, "GCM dtype");
 		check(opened.charset.empty(), "GCM charset");
 
-		Input cbc = input(ALGO_CBC, bits, cbc_iv, sizeof(cbc_iv));
+		Input cbc = input(AlgoId::AesCbcHmacSha256, bits, cbc_iv, sizeof(cbc_iv));
 		token = seal(cbc, (const unsigned char *)plaintext,
-			strlen(plaintext), secret, sizeof(secret) - 1);
+			std::strlen(plaintext), secret, sizeof(secret) - 1);
 		opened = open(token, secret, sizeof(secret) - 1);
 		check(opened.plaintext == plaintext, "CBC roundtrip");
 	}
@@ -142,15 +143,15 @@ static void test_empty_and_padding() {
 		0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
 		0x16, 0x17, 0x18, 0x19, 0x1a, 0x1b
 	};
-	Input gcm = input(ALGO_GCM, 256, gcm_iv, sizeof(gcm_iv));
-	std::string gcm_token = seal(gcm, 0, 0, secret, sizeof(secret) - 1);
+	Input gcm = input(AlgoId::AesGcm, 256, gcm_iv, sizeof(gcm_iv));
+	std::string gcm_token = seal(gcm, nullptr, 0, secret, sizeof(secret) - 1);
 	Opened gcm_opened = open(gcm_token, secret, sizeof(secret) - 1);
 	check(gcm_opened.plaintext.empty(), "GCM empty plaintext");
 	const char *lengths[] = { "", "a", "0123456789abcdef", "0123456789abcdefg" };
-	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
-		Input cbc = input(ALGO_CBC, 256, iv, sizeof(iv));
+	for(std::size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+		Input cbc = input(AlgoId::AesCbcHmacSha256, 256, iv, sizeof(iv));
 		std::string token = seal(cbc, (const unsigned char *)lengths[i],
-			strlen(lengths[i]), secret, sizeof(secret) - 1);
+			std::strlen(lengths[i]), secret, sizeof(secret) - 1);
 		Opened opened = open(token, secret, sizeof(secret) - 1);
 		check(opened.plaintext == lengths[i], "CBC padding boundary");
 	}
@@ -162,23 +163,23 @@ static void test_header_and_charset() {
 		0x26, 0x27, 0x28, 0x29, 0x2a, 0x2b
 	};
 	const unsigned char secret[] = "test-secret";
-	Input text = input(ALGO_GCM, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_TEXT);
+	Input text = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "WINDOWS-1251", Dtype::Text);
 	std::string token = seal(text, (const unsigned char *)"hello", 5,
 		secret, sizeof(secret) - 1);
 	Opened opened = open(token, secret, sizeof(secret) - 1);
 	check(opened.charset == "WINDOWS-1251", "text charset");
-	check(opened.dtype == DTYPE_TEXT, "text dtype");
+	check(opened.dtype == Dtype::Text, "text dtype");
 	expect_error(token.substr(0, 10), secret, sizeof(secret) - 1,
-		Error::TRUNCATED, "truncated charset");
+		Error::Code::TRUNCATED, "truncated charset");
 
-	Input utf8 = input(ALGO_GCM, 256, iv, sizeof(iv), "UTF-8", DTYPE_STRING);
+	Input utf8 = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "UTF-8", Dtype::String);
 	token = seal(utf8, (const unsigned char *)"hello", 5,
 		secret, sizeof(secret) - 1);
 	check((unsigned char)token[9] == 0, "UTF-8 canonical charsetlen");
 	opened = open(token, secret, sizeof(secret) - 1);
 	check(opened.charset.empty(), "UTF-8 canonical charset");
 
-	Input binary = input(ALGO_GCM, 256, iv, sizeof(iv), "", DTYPE_BINARY);
+	Input binary = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "", Dtype::Binary);
 	token = seal(binary, (const unsigned char *)"\x00\x01\xff", 3,
 		secret, sizeof(secret) - 1);
 	opened = open(token, secret, sizeof(secret) - 1);
@@ -187,18 +188,18 @@ static void test_header_and_charset() {
 
 	bool threw = false;
 	try {
-		Input bad = input(ALGO_GCM, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_BINARY);
+		Input bad = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "WINDOWS-1251", Dtype::Binary);
 		seal(bad, (const unsigned char *)"x", 1, secret, sizeof(secret) - 1);
 	} catch(const Error &) {
 		threw = true;
 	}
 	check(threw, "binary rejects charset");
-	Input binary_token = input(ALGO_GCM, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_TEXT);
+	Input binary_token = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "WINDOWS-1251", Dtype::Text);
 	std::string text_token = seal(binary_token, (const unsigned char *)"x", 1,
 		secret, sizeof(secret) - 1);
-	text_token[8] = (char)DTYPE_BINARY;
+	text_token[8] = static_cast<char>(Dtype::Binary);
 	expect_error(text_token, secret, sizeof(secret) - 1,
-		Error::BAD_CHARSET, "open rejects binary with charset");
+		Error::Code::BAD_CHARSET, "open rejects binary with charset");
 }
 
 
@@ -215,7 +216,7 @@ static std::string base64url_decode(const std::string &value) {
 	std::string result;
 	unsigned buffer = 0;
 	int bits = 0;
-	for(size_t i = 0; i < value.size(); i++) {
+	for(std::size_t i = 0; i < value.size(); i++) {
 		int digit = base64url_value(value[i]);
 		if(digit < 0)
 			return std::string();
@@ -230,16 +231,16 @@ static std::string base64url_decode(const std::string &value) {
 }
 
 static void test_base64url() {
-	const size_t lengths[] = {16, 24, 32};
-	const size_t encoded_lengths[] = {22, 32, 43};
-	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+	constexpr std::size_t lengths[] = {16, 24, 32};
+	constexpr std::size_t encoded_lengths[] = {22, 32, 43};
+	for(std::size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
 		unsigned char data[32] = {0};
-		for(size_t j = 0; j < lengths[i]; j++)
+		for(std::size_t j = 0; j < lengths[i]; j++)
 			data[j] = (unsigned char)(j * 7 + 1);
 		std::string encoded = base64url_encode(data, lengths[i]);
 		check(encoded.size() == encoded_lengths[i], "base64url length");
 		bool alphabet_ok = true;
-		for(size_t j = 0; j < encoded.size(); j++)
+		for(std::size_t j = 0; j < encoded.size(); j++)
 			if(base64url_value(encoded[j]) < 0)
 				alphabet_ok = false;
 		check(alphabet_ok, "base64url alphabet");
@@ -274,26 +275,26 @@ static void test_cbc_etm() {
 		0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f
 	};
 	const unsigned char secret[] = "test-secret";
-	Input cbc = input(ALGO_CBC, 256, iv, sizeof(iv));
+	Input cbc = input(AlgoId::AesCbcHmacSha256, 256, iv, sizeof(iv));
 	std::string token = seal(cbc, (const unsigned char *)"hello", 5,
 		secret, sizeof(secret) - 1);
 	check(open(token, secret, sizeof(secret) - 1).plaintext == "hello",
 		"CBC roundtrip");
 
 	std::string changed = token;
-	changed[8] = (char)DTYPE_TEXT;
+	changed[8] = static_cast<char>(Dtype::Text);
 	expect_error(changed, secret, sizeof(secret) - 1,
-		Error::AUTH_FAILED, "CBC header tamper");
+		Error::Code::AUTH_FAILED, "CBC header tamper");
 
 	changed = token;
 	changed[60] ^= 1;
 	expect_error(changed, secret, sizeof(secret) - 1,
-		Error::AUTH_FAILED, "CBC ciphertext tamper");
+		Error::Code::AUTH_FAILED, "CBC ciphertext tamper");
 
 	changed = token;
 	changed[28] ^= 1;
 	expect_error(changed, secret, sizeof(secret) - 1,
-		Error::AUTH_FAILED, "CBC tag tamper");
+		Error::Code::AUTH_FAILED, "CBC tag tamper");
 
 	// Valid HMAC over a 16-byte block whose PKCS#7 padding is invalid.
 	std::string forged_bad_padding = from_hex(
@@ -301,7 +302,7 @@ static void test_cbc_etm() {
 		"2057ba1faf64fc5cd8b6171fd96a12e5cf7743320e251a71d76874f630aed5773"
 		"43f47ca50ca6177a465215e4264cdaf76");
 	expect_error(forged_bad_padding, secret, sizeof(secret) - 1,
-		Error::AUTH_FAILED, "CBC bad padding after valid HMAC");
+		Error::Code::AUTH_FAILED, "CBC bad padding after valid HMAC");
 
 	// Valid HMAC over a 15-byte body (not block aligned).
 	std::string forged_unaligned = from_hex(
@@ -309,37 +310,37 @@ static void test_cbc_etm() {
 		"20199d22275f6e05469cb392df4ac23de5836ddf91638e772879ff9aeab2972100"
 		"787878787878787878787878787878");
 	expect_error(forged_unaligned, secret, sizeof(secret) - 1,
-		Error::AUTH_FAILED, "CBC body not block aligned");
+		Error::Code::AUTH_FAILED, "CBC body not block aligned");
 
-	Input text = input(ALGO_CBC, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_TEXT);
+	Input text = input(AlgoId::AesCbcHmacSha256, 256, iv, sizeof(iv), "WINDOWS-1251", Dtype::Text);
 	std::string text_token = seal(text, (const unsigned char *)"hello", 5,
 		secret, sizeof(secret) - 1);
 	Opened opened = open(text_token, secret, sizeof(secret) - 1);
 	check(opened.charset == "WINDOWS-1251", "CBC text charset");
-	check(opened.dtype == DTYPE_TEXT, "CBC text dtype");
+	check(opened.dtype == Dtype::Text, "CBC text dtype");
 
 	changed = token;
 	changed[9] = (char)0xff;
 	expect_error(changed, secret, sizeof(secret) - 1,
-		Error::BAD_CHARSET, "CBC charset too long");
+		Error::Code::BAD_CHARSET, "CBC charset too long");
 
 	changed = token;
 	changed[10] = 0;
 	expect_error(changed, secret, sizeof(secret) - 1,
-		Error::BAD_IV, "CBC iv length");
+		Error::Code::BAD_IV, "CBC iv length");
 
 	changed = token;
 	changed[27] = 0;
 	expect_error(changed, secret, sizeof(secret) - 1,
-		Error::BAD_TAG, "CBC tag length");
+		Error::Code::BAD_TAG, "CBC tag length");
 
 	changed = token;
 	changed[8] = 4;
 	expect_error(changed, secret, sizeof(secret) - 1,
-		Error::BAD_DTYPE, "CBC dtype");
+		Error::Code::BAD_DTYPE, "CBC dtype");
 
 	expect_error(token.substr(0, 10), secret, sizeof(secret) - 1,
-		Error::TRUNCATED, "CBC truncated header");
+		Error::Code::TRUNCATED, "CBC truncated header");
 }
 
 static void test_known_envelopes() {
@@ -354,17 +355,17 @@ static void test_known_envelopes() {
 	const unsigned char secret[] = "test-secret";
 	const char *plaintext = "hello P3C";
 
-	Input gcm = input(ALGO_GCM, 256, gcm_iv, sizeof(gcm_iv));
+	Input gcm = input(AlgoId::AesGcm, 256, gcm_iv, sizeof(gcm_iv));
 	std::string gcm_token = seal(gcm, (const unsigned char *)plaintext,
-		strlen(plaintext), secret, sizeof(secret) - 1);
+		std::strlen(plaintext), secret, sizeof(secret) - 1);
 	const char *gcm_expected =
 		"503343010101010001000c000102030405060708090a0b"
 		"1027363436248723e8b111f6f021d66bed222f4a1e5c62f758f7";
 	check(hex_string(gcm_token) == gcm_expected, "P3C GCM known envelope");
 
-	Input cbc = input(ALGO_CBC, 256, cbc_iv, sizeof(cbc_iv));
+	Input cbc = input(AlgoId::AesCbcHmacSha256, 256, cbc_iv, sizeof(cbc_iv));
 	std::string cbc_token = seal(cbc, (const unsigned char *)plaintext,
-		strlen(plaintext), secret, sizeof(secret) - 1);
+		std::strlen(plaintext), secret, sizeof(secret) - 1);
 	const char *cbc_expected =
 		"5033430102010100010010000102030405060708090a0b0c0d0e0f"
 		"202d02d2bdda0e21037a20d980da5b5a11e8ecda48676a57ceee"
@@ -372,26 +373,26 @@ static void test_known_envelopes() {
 	check(hex_string(cbc_token) == cbc_expected, "P3C CBC known envelope");
 
 	std::string changed = gcm_token;
-	changed[8] = (char)DTYPE_TEXT; // header is authenticated
+	changed[8] = static_cast<char>(Dtype::Text); // header is authenticated
 	expect_error(changed, secret, sizeof(secret) - 1,
-		Error::AUTH_FAILED, "GCM header binding");
+		Error::Code::AUTH_FAILED, "GCM header binding");
 
 	changed = cbc_token;
 	changed[28] ^= 1; // first HMAC byte
 	expect_error(changed, secret, sizeof(secret) - 1,
-		Error::AUTH_FAILED, "CBC tag tamper");
+		Error::Code::AUTH_FAILED, "CBC tag tamper");
 }
 
 static void expect_error(const std::string &token, const unsigned char *secret,
-		size_t secret_len, Error::Code code, const char *message) {
+		std::size_t secret_len, Error::Code code, const char *message) {
 	bool threw = false;
 	try {
 		open(token, secret, secret_len);
 	} catch(const Error &error) {
 		threw = true;
-		if(code != Error::OK && error.code != code) {
-			fprintf(stderr, "FAIL: %s (code %d, expected %d)\n",
-				message, (int)error.code, (int)code);
+		if(code != Error::Code::OK && error.code != code) {
+			std::fprintf(stderr, "FAIL: %s (code %d, expected %d)\n",
+				message, static_cast<int>(error.code), static_cast<int>(code));
 			failures++;
 			return;
 		}
@@ -405,51 +406,51 @@ static void test_validation() {
 		0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b
 	};
 	const unsigned char secret[] = "test-secret";
-	Input gcm = input(ALGO_GCM, 256, iv, sizeof(iv));
+	Input gcm = input(AlgoId::AesGcm, 256, iv, sizeof(iv));
 	std::string token = seal(gcm, (const unsigned char *)"x", 1,
 		secret, sizeof(secret) - 1);
 
 	std::string broken = token;
 	broken[0] = 'X';
-	expect_error(broken, secret, sizeof(secret) - 1, Error::BAD_MAGIC, "bad magic");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_MAGIC, "bad magic");
 	broken = token;
 	broken[3] = 2;
-	expect_error(broken, secret, sizeof(secret) - 1, Error::BAD_VERSION, "bad version");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_VERSION, "bad version");
 	broken = token;
 	broken[4] = 3;
-	expect_error(broken, secret, sizeof(secret) - 1, Error::BAD_ALGO, "bad algo");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_ALGO, "bad algo");
 	broken = token;
 	broken[5] = 2;
-	expect_error(broken, secret, sizeof(secret) - 1, Error::BAD_KDF, "bad kdf");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_KDF, "bad kdf");
 	broken = token;
 	broken[6] = 0;
 	broken[7] = 0;
-	expect_error(broken, secret, sizeof(secret) - 1, Error::BAD_KEYBITS, "bad keybits");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_KEYBITS, "bad keybits");
 	broken = token;
 	broken[8] = 9;
-	expect_error(broken, secret, sizeof(secret) - 1, Error::BAD_DTYPE, "bad dtype");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_DTYPE, "bad dtype");
 	broken = token;
 	broken[9] = 1;
-	expect_error(broken, secret, sizeof(secret) - 1, Error::BAD_CHARSET, "bad charset len");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_CHARSET, "bad charset len");
 	broken = token;
 	broken[10] = 13;
-	expect_error(broken, secret, sizeof(secret) - 1, Error::BAD_IV, "bad iv len");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_IV, "bad iv len");
 	broken = token;
 	broken[23] = 15;
-	expect_error(broken, secret, sizeof(secret) - 1, Error::BAD_TAG, "bad tag len");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_TAG, "bad tag len");
 	broken = token;
 	broken[broken.size() - 1] ^= 1;
-	expect_error(broken, secret, sizeof(secret) - 1, Error::AUTH_FAILED, "tampered body");
+	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::AUTH_FAILED, "tampered body");
 	expect_error(token.substr(0, 10), secret, sizeof(secret) - 1,
-		Error::TRUNCATED, "truncated header");
+		Error::Code::TRUNCATED, "truncated header");
 	expect_error(token.substr(0, token.size() - 1), secret, sizeof(secret) - 1,
-		Error::AUTH_FAILED, "truncated body");
+		Error::Code::AUTH_FAILED, "truncated body");
 	expect_error(token + "x", secret, sizeof(secret) - 1,
-		Error::AUTH_FAILED, "extra body bytes");
+		Error::Code::AUTH_FAILED, "extra body bytes");
 
 	bool threw = false;
 	try {
-		Input bad = input(ALGO_GCM, 100, iv, sizeof(iv));
+		Input bad = input(AlgoId::AesGcm, 100, iv, sizeof(iv));
 		seal(bad, (const unsigned char *)"x", 1, secret, sizeof(secret) - 1);
 	} catch(const Error &error) {
 		threw = error.message.find("key size 100") != std::string::npos;
@@ -458,7 +459,7 @@ static void test_validation() {
 
 	threw = false;
 	try {
-		seal(gcm, (const unsigned char *)"x", 1, 0, 0);
+		seal(gcm, (const unsigned char *)"x", 1, nullptr, 0);
 	} catch(const Error &) {
 		threw = true;
 	}
@@ -466,40 +467,40 @@ static void test_validation() {
 
 	threw = false;
 	try {
-		hkdf_sha256(0, 1, 0, 0, 0, 0, 32);
+		hkdf_sha256(nullptr, 1, nullptr, 0, nullptr, 0, 32);
 	} catch(const Error &error) {
-		threw = error.code == Error::BAD_INPUT;
+		threw = error.code == Error::Code::BAD_INPUT;
 	}
 	check(threw, "HKDF null input rejected");
 
 	threw = false;
 	try {
-		seal(gcm, 0, 1, secret, sizeof(secret) - 1);
+		seal(gcm, nullptr, 1, secret, sizeof(secret) - 1);
 	} catch(const Error &error) {
-		threw = error.code == Error::BAD_INPUT;
+		threw = error.code == Error::Code::BAD_INPUT;
 	}
 	check(threw, "null plaintext rejected");
 }
 
 static bool message_contains(Error::Code expected, const std::string &token,
-		const unsigned char *secret, size_t secret_len, const char *needle,
+		const unsigned char *secret, std::size_t secret_len, const char *needle,
 		const char *message) {
 	try {
 		open(token, secret, secret_len);
 	} catch(const Error &error) {
 		if(error.code != expected) {
-			fprintf(stderr, "FAIL: %s: wrong code %d\n", message,
-				(int)error.code);
+			std::fprintf(stderr, "FAIL: %s: wrong code %d\n", message,
+				static_cast<int>(error.code));
 			return false;
 		}
 		if(error.message.find(needle) == std::string::npos) {
-			fprintf(stderr, "FAIL: %s: '%s' does not contain '%s'\n",
+			std::fprintf(stderr, "FAIL: %s: '%s' does not contain '%s'\n",
 				message, error.message.c_str(), needle);
 			return false;
 		}
 		return true;
 	}
-	fprintf(stderr, "FAIL: %s: did not throw\n", message);
+	std::fprintf(stderr, "FAIL: %s: did not throw\n", message);
 	return false;
 }
 
@@ -509,64 +510,64 @@ static void test_error_messages() {
 		0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b
 	};
 	const unsigned char secret[] = "test-secret";
-	Input gcm = input(ALGO_GCM, 256, iv, sizeof(iv));
+	Input gcm = input(AlgoId::AesGcm, 256, iv, sizeof(iv));
 	std::string token = seal(gcm, (const unsigned char *)"x", 1,
 		secret, sizeof(secret) - 1);
 
 	std::string broken = token;
 	broken[3] = 2;
-	check(message_contains(Error::BAD_VERSION, broken, secret,
+	check(message_contains(Error::Code::BAD_VERSION, broken, secret,
 		sizeof(secret) - 1, "version 2; expected 1", "version message"),
 		"version message");
 
 	broken = token;
 	broken[4] = 3;
-	check(message_contains(Error::BAD_ALGO, broken, secret,
+	check(message_contains(Error::Code::BAD_ALGO, broken, secret,
 		sizeof(secret) - 1, "algorithm 3", "algo message"),
 		"algo message");
 
 	broken = token;
 	broken[5] = 2;
-	check(message_contains(Error::BAD_KDF, broken, secret,
+	check(message_contains(Error::Code::BAD_KDF, broken, secret,
 		sizeof(secret) - 1, "KDF 2", "kdf message"),
 		"kdf message");
 
 	broken = token;
 	broken[6] = 0;
 	broken[7] = 0;
-	check(message_contains(Error::BAD_KEYBITS, broken, secret,
+	check(message_contains(Error::Code::BAD_KEYBITS, broken, secret,
 		sizeof(secret) - 1, "key size 0; expected 128, 192 or 256",
 		"keybits message"), "keybits message");
 
 	broken = token;
 	broken[8] = 9;
-	check(message_contains(Error::BAD_DTYPE, broken, secret,
+	check(message_contains(Error::Code::BAD_DTYPE, broken, secret,
 		sizeof(secret) - 1, "data type 9", "dtype message"),
 		"dtype message");
 
 	broken = token;
 	broken[10] = 13;
-	check(message_contains(Error::BAD_IV, broken, secret,
+	check(message_contains(Error::Code::BAD_IV, broken, secret,
 		sizeof(secret) - 1, "IV length 13; expected 12 for GCM or 16 for CBC",
 		"iv message"), "iv message");
 
 	broken = token;
 	broken[23] = 15;
-	check(message_contains(Error::BAD_TAG, broken, secret,
+	check(message_contains(Error::Code::BAD_TAG, broken, secret,
 		sizeof(secret) - 1, "tag length 15; expected 16 for GCM or 32 for CBC",
 		"tag message"), "tag message");
 
-	check(message_contains(Error::TRUNCATED, token.substr(0, 10), secret,
+	check(message_contains(Error::Code::TRUNCATED, token.substr(0, 10), secret,
 		sizeof(secret) - 1, "truncated P3C envelope", "truncated message"),
 		"truncated message");
 
-	check(message_contains(Error::TRUNCATED, "P3C", secret,
+	check(message_contains(Error::Code::TRUNCATED, "P3C", secret,
 		sizeof(secret) - 1, "need 1 more byte", "truncated byte message"),
 		"truncated byte message");
 
 	broken = token;
 	broken[broken.size() - 1] ^= 1;
-	check(message_contains(Error::AUTH_FAILED, broken, secret,
+	check(message_contains(Error::Code::AUTH_FAILED, broken, secret,
 		sizeof(secret) - 1, AUTH_FAILED_MESSAGE, "auth message"),
 		"auth message");
 }
@@ -588,38 +589,38 @@ static bool is_letter(char c) {
 }
 
 static bool is_password_char(char c) {
-	static const char allowed[] =
+	static constexpr char allowed[] =
 		"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 		"!@#$%^*()-_=+[]{}:;,.?";
-	return c != 0 && strchr(allowed, c) != 0;
+	return c != 0 && std::strchr(allowed, c) != 0;
 }
 
 struct RandomSourceFailure {};
 
-static void genpassword_failing_fill(unsigned char *, size_t, void *) {
+static void genpassword_failing_fill(unsigned char *, std::size_t, void *) {
 	throw RandomSourceFailure();
 }
 
 // deterministic LCG state for the genpassword tests
-static void genpassword_random_fill(unsigned char *buffer, size_t size,
+static void genpassword_random_fill(unsigned char *buffer, std::size_t size,
 		void *context) {
 	unsigned *state = (unsigned *)context;
-	for(size_t i = 0; i < size; i++) {
+	for(std::size_t i = 0; i < size; i++) {
 		*state = *state * 1664525u + 1013904223u;
 		buffer[i] = (unsigned char)(*state >> 24);
 	}
 }
 
-typedef void (*RandomFiller)(unsigned char *, size_t);
+using RandomFiller = void (*)(unsigned char *, std::size_t);
 
 static void check_random_failure(RandomFiller filler, const char *label) {
 	ERR_raise(ERR_LIB_USER, 1);
 	check(ERR_peek_error() != 0, "test prepares a non-empty error queue");
 	bool caught = false;
 	try {
-		filler(0, 1);
+		filler(nullptr, 1);
 	} catch(const Error &error) {
-		caught = error.code == Error::BACKEND_FAILED
+		caught = error.code == Error::Code::BACKEND_FAILED
 			&& error.message == "OpenSSL random generation failed";
 	}
 	check(caught, label);
@@ -639,9 +640,9 @@ static void test_openssl_wrappers() {
 }
 
 static void test_genpassword() {
-	const size_t lengths[] = { 8, 20, 256 };
-	for(size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
-		size_t length = lengths[i];
+	constexpr std::size_t lengths[] = { 8, 20, 256 };
+	for(std::size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+		std::size_t length = lengths[i];
 		unsigned state = (unsigned)(length * 17 + 1);
 		std::string password = genpassword(length, genpassword_random_fill,
 			&state);
@@ -651,7 +652,7 @@ static void test_genpassword() {
 
 		bool has_upper = false, has_lower = false, has_digit = false;
 		bool has_symbol = false, alphabet_ok = true;
-		for(size_t j = 0; j < password.size(); j++) {
+		for(std::size_t j = 0; j < password.size(); j++) {
 			char c = password[j];
 			if(!is_password_char(c))
 				alphabet_ok = false;
@@ -677,7 +678,7 @@ static void test_genpassword() {
 	try {
 		genpassword(7, genpassword_random_fill, &state1);
 	} catch(const Error &error) {
-		threw = error.code == Error::BAD_INPUT;
+		threw = error.code == Error::Code::BAD_INPUT;
 	}
 	check(threw, "genpassword rejects too short length");
 
@@ -685,15 +686,15 @@ static void test_genpassword() {
 	try {
 		genpassword(257, genpassword_random_fill, &state1);
 	} catch(const Error &error) {
-		threw = error.code == Error::BAD_INPUT;
+		threw = error.code == Error::Code::BAD_INPUT;
 	}
 	check(threw, "genpassword rejects too long length");
 
 	threw = false;
 	try {
-		genpassword(20, 0, 0);
+		genpassword(20, nullptr, nullptr);
 	} catch(const Error &error) {
-		threw = error.code == Error::BAD_INPUT;
+		threw = error.code == Error::Code::BAD_INPUT;
 	}
 	check(threw, "genpassword rejects null random source");
 
@@ -778,10 +779,10 @@ static void test_errors_carry_no_data() {
 		0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f
 	};
 
-	Input gcm = input(ALGO_GCM, 256, iv, sizeof(iv));
+	Input gcm = input(AlgoId::AesGcm, 256, iv, sizeof(iv));
 	std::string token = seal(gcm, (const unsigned char *)plaintext.data(),
 		plaintext.size(), (const unsigned char *)secret.data(), secret.size());
-	Input cbc = input(ALGO_CBC, 256, cbc_iv, sizeof(cbc_iv));
+	Input cbc = input(AlgoId::AesCbcHmacSha256, 256, cbc_iv, sizeof(cbc_iv));
 	std::string cbc_token = seal(cbc, (const unsigned char *)plaintext.data(),
 		plaintext.size(), (const unsigned char *)secret.data(), secret.size());
 
@@ -818,13 +819,13 @@ static void test_errors_carry_no_data() {
 
 	check_message_is_data_free(seal_error_text(gcm, plaintext, ""), secret,
 		plaintext, "empty secret");
-	Input bad = input(ALGO_GCM, 100, iv, sizeof(iv));
+	Input bad = input(AlgoId::AesGcm, 100, iv, sizeof(iv));
 	check_message_is_data_free(seal_error_text(bad, plaintext, secret), secret,
 		plaintext, "bad key size");
-	bad = input(ALGO_GCM, 256, iv, 5);
+	bad = input(AlgoId::AesGcm, 256, iv, 5);
 	check_message_is_data_free(seal_error_text(bad, plaintext, secret), secret,
 		plaintext, "bad IV length");
-	bad = input(ALGO_GCM, 256, iv, sizeof(iv), "WINDOWS-1251", DTYPE_BINARY);
+	bad = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "WINDOWS-1251", Dtype::Binary);
 	check_message_is_data_free(seal_error_text(bad, plaintext, secret), secret,
 		plaintext, "binary with charset");
 
@@ -854,7 +855,7 @@ static void test_errors_carry_no_data() {
 	threw = false;
 	try {
 		hkdf_sha256((const unsigned char *)secret.data(), secret.size(),
-			0, 0, 0, 0, 255 * 32 + 1); // beyond the HKDF block limit
+			nullptr, 0, nullptr, 0, 255 * 32 + 1); // beyond the HKDF block limit
 	} catch(const Error &error) {
 		threw = true;
 		check_message_is_data_free(error.message, secret, plaintext,
@@ -864,7 +865,7 @@ static void test_errors_carry_no_data() {
 
 	threw = false;
 	try {
-		hkdf_sha256(0, secret.size(), 0, 0, 0, 0, 32);
+		hkdf_sha256(nullptr, secret.size(), nullptr, 0, nullptr, 0, 32);
 	} catch(const Error &error) {
 		threw = true;
 		check_message_is_data_free(error.message, secret, plaintext,
@@ -877,10 +878,10 @@ int main() {
 	check(OPENSSL_version_major() == (unsigned)OPENSSL_VERSION_MAJOR,
 		"OpenSSL runtime major matches headers");
 	const char version_prefix[] = "OpenSSL ";
-	const size_t version_prefix_len = sizeof(version_prefix) - 1;
+	const std::size_t version_prefix_len = sizeof(version_prefix) - 1;
 	const char *version = openssl_version();
-	check(version && strncmp(version, version_prefix, version_prefix_len) == 0
-		&& strlen(version) > version_prefix_len,
+	check(version && std::strncmp(version, version_prefix, version_prefix_len) == 0
+		&& std::strlen(version) > version_prefix_len,
 		"OpenSSL runtime version string");
 	test_hkdf_rfc5869();
 	test_roundtrip();
@@ -895,7 +896,7 @@ int main() {
 	test_openssl_wrappers();
 	test_genpassword();
 	if(failures) {
-		fprintf(stderr, "%d test(s) failed\n", failures);
+		std::fprintf(stderr, "%d test(s) failed\n", failures);
 		return 1;
 	}
 	printf("apus/crypto unit tests: OK\n");

@@ -78,7 +78,7 @@ def main() -> None:
         "#ifndef PA_UNIT_VECTORS_H",
         "#define PA_UNIT_VECTORS_H",
         "",
-        "#include <stddef.h>",
+        "#include <cstddef>",
         "",
         "struct UnitFixture {",
         "\tconst char *name;",
@@ -94,7 +94,7 @@ def main() -> None:
         "\tbool error;",
         "};",
         "",
-        "static const UnitFixture UNIT_FIXTURES[] = {",
+        "inline constexpr UnitFixture UNIT_FIXTURES[] = {",
     ]
     for case in cases:
         raw = envelope_raw(case)
@@ -118,7 +118,7 @@ def main() -> None:
     lines += [
         "};",
         "",
-        "static const size_t UNIT_FIXTURE_COUNT = sizeof(UNIT_FIXTURES) / sizeof(UNIT_FIXTURES[0]);",
+        "inline constexpr std::size_t UNIT_FIXTURE_COUNT = sizeof(UNIT_FIXTURES) / sizeof(UNIT_FIXTURES[0]);",
         "",
         "#endif",
         "",

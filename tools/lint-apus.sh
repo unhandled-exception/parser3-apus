@@ -85,7 +85,7 @@ for file in $CPPCHECK_FILES $CPPCHECK_C_FILES; do
 	echo "  $file"
 done
 # Intentional word splitting: paths and flags are plain words.
-$CPPCHECK --quiet --language=c++ --std=c++03 \
+$CPPCHECK --quiet --language=c++ --std=c++17 \
 	--enable=warning,performance,portability \
 	--suppress=missingIncludeSystem \
 	--inline-suppr \
@@ -107,7 +107,7 @@ fi
 echo "--- clang-tidy ---"
 for file in $TIDY_FILES; do
 	echo "  $file"
-	$CLANG_TIDY --quiet "$file" -- -std=c++03 $TIDY_INCLUDES
+	$CLANG_TIDY --quiet "$file" -- -std=c++17 $TIDY_INCLUDES
 done
 
 echo "lint: OK"

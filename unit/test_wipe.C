@@ -1,6 +1,7 @@
 #include "pa_apus_crypto.h"
 
-#include <stddef.h>
+#include <array>
+#include <cstddef>
 #include <string>
 
 #include "test.h"
@@ -9,9 +10,10 @@ using namespace pa_apus_crypto;
 
 namespace {
 
-bool zeroed(const char *data, size_t size) {
-	for(size_t i = 0; i < size; i++)
-		if(data[i] != 0)
+bool zeroed(const void *data, std::size_t size) {
+	const auto *bytes = static_cast<const unsigned char *>(data);
+	for(std::size_t i = 0; i < size; i++)
+		if(bytes[i] != 0)
 			return false;
 	return true;
 }
@@ -21,7 +23,7 @@ bool zeroed(const char *data, size_t size) {
 int main() {
 	{
 		std::string value("secret-value");
-		const size_t size = value.size();
+		const std::size_t size = value.size();
 		const char *data = value.data();
 		wipe(value);
 		CHECK(value.empty());
@@ -29,7 +31,7 @@ int main() {
 	}
 	{
 		std::string value("secret-value");
-		const size_t size = value.size();
+		const std::size_t size = value.size();
 		const char *data = value.data();
 		{
 			ScopedWipe guard(value);
@@ -39,7 +41,7 @@ int main() {
 	}
 	{
 		std::string value("secret-value");
-		const size_t size = value.size();
+		const std::size_t size = value.size();
 		const char *data = value.data();
 		{
 			ScopedWipe guard(value);
@@ -50,7 +52,7 @@ int main() {
 	}
 	{
 		std::string value("secret-value");
-		const size_t size = value.size();
+		const std::size_t size = value.size();
 		const char *data = value.data();
 		bool caught = false;
 		try {
@@ -64,7 +66,7 @@ int main() {
 	}
 	{
 		std::string value(64, 's'); // heap buffer, not SSO
-		const size_t size = value.size();
+		const std::size_t size = value.size();
 		const char *data = value.data();
 		wipe(value);
 		CHECK(value.empty());
@@ -72,7 +74,7 @@ int main() {
 	}
 	{
 		std::string value(64, 's'); // heap buffer, not SSO
-		const size_t size = value.size();
+		const std::size_t size = value.size();
 		const char *data = value.data();
 		{
 			ScopedWipe guard(value);
@@ -81,28 +83,28 @@ int main() {
 		CHECK(zeroed(data, size));
 	}
 	{
-		unsigned char bytes[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
-		wipe_bytes(bytes, sizeof(bytes));
-		CHECK(zeroed((const char *)bytes, sizeof(bytes)));
+		std::array<unsigned char, 8> bytes = { 1, 2, 3, 4, 5, 6, 7, 8 };
+		wipe_bytes(bytes.data(), bytes.size());
+		CHECK(zeroed(bytes.data(), bytes.size()));
 	}
 	{
-		unsigned char bytes[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+		std::array<unsigned char, 8> bytes = { 1, 2, 3, 4, 5, 6, 7, 8 };
 		{
-			ScopedWipeBytes guard(bytes, sizeof(bytes));
+			ScopedWipeBytes guard(bytes.data(), bytes.size());
 		}
-		CHECK(zeroed((const char *)bytes, sizeof(bytes)));
+		CHECK(zeroed(bytes.data(), bytes.size()));
 	}
 	{
-		unsigned char bytes[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+		std::array<unsigned char, 8> bytes = { 1, 2, 3, 4, 5, 6, 7, 8 };
 		bool caught = false;
 		try {
-			ScopedWipeBytes guard(bytes, sizeof(bytes));
+			ScopedWipeBytes guard(bytes.data(), bytes.size());
 			throw 1;
 		} catch(int) {
 			caught = true;
 		}
 		CHECK(caught);
-		CHECK(zeroed((const char *)bytes, sizeof(bytes)));
+		CHECK(zeroed(bytes.data(), bytes.size()));
 	}
 
 	TEST_DONE("wipe");

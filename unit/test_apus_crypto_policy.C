@@ -7,24 +7,24 @@
 using namespace apus_crypto_policy;
 
 int main() {
-	CHECK_EQ(classify_option("mode"), OPTION_MODE);
-	CHECK_EQ(classify_option("bits"), OPTION_BITS);
-	CHECK_EQ(classify_option("format"), OPTION_FORMAT);
-	CHECK_EQ(classify_option("charset"), OPTION_CHARSET);
-	CHECK_EQ(classify_option("Mode"), OPTION_UNKNOWN);
-	CHECK_EQ(classify_option("aad"), OPTION_UNKNOWN);
+	CHECK_EQ(classify_option("mode"), Option::Mode);
+	CHECK_EQ(classify_option("bits"), Option::Bits);
+	CHECK_EQ(classify_option("format"), Option::Format);
+	CHECK_EQ(classify_option("charset"), Option::Charset);
+	CHECK_EQ(classify_option("Mode"), Option::Unknown);
+	CHECK_EQ(classify_option("aad"), Option::Unknown);
 
 	Encrypt_options options;
-	CHECK_EQ(options.algo, (int)pa_apus_crypto::ALGO_GCM);
-	CHECK_EQ(options.bits, (int)pa_apus_crypto::AES_BITS_256);
-	CHECK_EQ(options.iv_len, (size_t)pa_apus_crypto::GCM_IV_LEN);
+	CHECK_EQ(options.algo, pa_apus_crypto::AlgoId::AesGcm);
+	CHECK_EQ(options.bits, pa_apus_crypto::AES_BITS_256);
+	CHECK_EQ(options.iv_len, static_cast<std::size_t>(pa_apus_crypto::GCM_NONCE_BYTES));
 
 	CHECK(apply_mode("cbc", options));
-	CHECK_EQ(options.algo, (int)pa_apus_crypto::ALGO_CBC);
-	CHECK_EQ(options.iv_len, (size_t)pa_apus_crypto::CBC_IV_LEN);
+	CHECK_EQ(options.algo, pa_apus_crypto::AlgoId::AesCbcHmacSha256);
+	CHECK_EQ(options.iv_len, static_cast<std::size_t>(pa_apus_crypto::CBC_IV_BYTES));
 	CHECK(apply_mode("gcm", options));
-	CHECK_EQ(options.algo, (int)pa_apus_crypto::ALGO_GCM);
-	CHECK_EQ(options.iv_len, (size_t)pa_apus_crypto::GCM_IV_LEN);
+	CHECK_EQ(options.algo, pa_apus_crypto::AlgoId::AesGcm);
+	CHECK_EQ(options.iv_len, static_cast<std::size_t>(pa_apus_crypto::GCM_NONCE_BYTES));
 	CHECK(!apply_mode("ctr", options));
 
 
@@ -43,10 +43,10 @@ int main() {
 	CHECK(charset_allowed(false, false));
 	CHECK(!charset_allowed(false, true));
 
-	CHECK(rejects_nul(pa_apus_crypto::DTYPE_STRING, std::string("a\0b", 3)));
-	CHECK(!rejects_nul(pa_apus_crypto::DTYPE_STRING, std::string("ab")));
-	CHECK(!rejects_nul(pa_apus_crypto::DTYPE_BINARY, std::string("a\0b", 3)));
-	CHECK(!rejects_nul(pa_apus_crypto::DTYPE_TEXT, std::string("a\0b", 3)));
+	CHECK(rejects_nul(pa_apus_crypto::Dtype::String, std::string("a\0b", 3)));
+	CHECK(!rejects_nul(pa_apus_crypto::Dtype::String, std::string("ab")));
+	CHECK(!rejects_nul(pa_apus_crypto::Dtype::Binary, std::string("a\0b", 3)));
+	CHECK(!rejects_nul(pa_apus_crypto::Dtype::Text, std::string("a\0b", 3)));
 
 	CHECK_STREQ(INVALID_OPTION, "apus/crypto: called with invalid option");
 	CHECK_STREQ(BAD_FORMAT, "apus/crypto: only base64 or base64url format is supported");
@@ -79,10 +79,10 @@ int main() {
 	CHECK(!parse_int("128.5", value));
 	CHECK(!parse_int("12a", value));
 	CHECK(!parse_int("2147483648", value));
-	CHECK_EQ((int)classify_format("base64"), (int)FORMAT_BASE64);
-	CHECK_EQ((int)classify_format("base64url"), (int)FORMAT_BASE64URL);
-	CHECK_EQ((int)classify_format("hex"), (int)FORMAT_UNKNOWN);
-	CHECK_EQ((int)classify_format("Base64"), (int)FORMAT_UNKNOWN);
+	CHECK_EQ(classify_format("base64"), Format::Base64);
+	CHECK_EQ(classify_format("base64url"), Format::Base64Url);
+	CHECK_EQ(classify_format("hex"), Format::Unknown);
+	CHECK_EQ(classify_format("Base64"), Format::Unknown);
 
 	// envelope token: url alphabet maps to standard, padding is completed,
 	// whitespace is kept so kernel error positions stay stable
@@ -107,119 +107,119 @@ int main() {
 
 	Argon2_request req;
 
-	CHECK_EQ((int)parse_argon2_hash_string("", req), (int)ARGON2_OK);
-	CHECK_EQ(req.m, (unsigned)ARGON2_DEFAULT_M);
+	CHECK_EQ(parse_argon2_hash_string("", req), Argon2_status::Ok);
+	CHECK_EQ(req.m, (unsigned)ARGON2_DEFAULT_M_KIB);
 	CHECK_EQ(req.t, (unsigned)ARGON2_DEFAULT_T);
 	CHECK_EQ(req.p, (unsigned)ARGON2_DEFAULT_P);
-	CHECK_EQ(req.salt_len, (size_t)ARGON2_SALT_LEN);
-	CHECK_EQ(req.hash_len, (size_t)ARGON2_DEFAULT_HASH_LEN);
+	CHECK_EQ(req.salt_len, static_cast<std::size_t>(ARGON2_SALT_BYTES));
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(ARGON2_DEFAULT_HASH_BYTES));
 	CHECK(!req.has_salt);
 
-	CHECK_EQ((int)parse_argon2_hash_string("  $argon2id$ \n", req), (int)ARGON2_OK);
-	CHECK_EQ(req.m, (unsigned)ARGON2_DEFAULT_M);
+	CHECK_EQ(parse_argon2_hash_string("  $argon2id$ \n", req), Argon2_status::Ok);
+	CHECK_EQ(req.m, (unsigned)ARGON2_DEFAULT_M_KIB);
 	CHECK(!req.has_salt);
 
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4", req), (int)ARGON2_OK);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4$", req), (int)ARGON2_OK);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4", req), Argon2_status::Ok);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$", req), Argon2_status::Ok);
 	CHECK(!req.has_salt);
 	CHECK_EQ(req.m, (unsigned)65536);
 	CHECK_EQ(req.t, (unsigned)3);
 	CHECK_EQ(req.p, (unsigned)4);
 	CHECK(!req.has_salt);
 
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=131072,t=2,p=2$" + salt16, req), (int)ARGON2_OK);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=131072,t=2,p=2$" + salt16, req), Argon2_status::Ok);
 	CHECK_EQ(req.m, (unsigned)131072);
 	CHECK_EQ(req.t, (unsigned)2);
 	CHECK_EQ(req.p, (unsigned)2);
 	CHECK(req.has_salt);
-	CHECK_EQ(req.salt_len, (size_t)16);
-	CHECK_EQ(req.hash_len, (size_t)ARGON2_DEFAULT_HASH_LEN);
-	CHECK_EQ((int)(unsigned char)req.salt[0], 0);
-	CHECK_EQ((int)(unsigned char)req.salt[1], 1);
-	CHECK_EQ((int)(unsigned char)req.salt[15], 15);
+	CHECK_EQ(req.salt_len, static_cast<std::size_t>(16));
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(ARGON2_DEFAULT_HASH_BYTES));
+	CHECK_EQ(static_cast<int>(static_cast<unsigned char>(req.salt[0])), 0);
+	CHECK_EQ(static_cast<int>(static_cast<unsigned char>(req.salt[1])), 1);
+	CHECK_EQ(static_cast<int>(static_cast<unsigned char>(req.salt[15])), 15);
 
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32, req),
-		(int)ARGON2_OK);
+		Argon2_status::Ok);
 	CHECK(req.has_salt);
-	CHECK_EQ(req.hash_len, (size_t)32);
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(32));
 
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
 		"\t$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "  ",
-		req), (int)ARGON2_OK);
+		req), Argon2_status::Ok);
 
 	// Both RFC 9106 profiles are accepted, generation and validation alike:
 	// m=2^16/t=3 (default) and m=2^21/t=1 (FIRST RECOMMENDED).
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32, req),
-		(int)ARGON2_OK);
-	CHECK_EQ((int)parse_argon2_hash_string(
+		Argon2_status::Ok);
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=2097152,t=1,p=4$" + salt16 + "$" + hash32, req),
-		(int)ARGON2_OK);
-	CHECK_EQ((int)parse_argon2_hash_string(
+		Argon2_status::Ok);
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=2097153,t=1,p=4$" + salt16 + "$" + hash32, req),
-		(int)ARGON2_BAD_PARAMS);
+		Argon2_status::BadParams);
 
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=16383,t=3,p=4", req), (int)ARGON2_BAD_PARAMS);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=2097153,t=3,p=4", req), (int)ARGON2_BAD_PARAMS);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=0,p=4", req), (int)ARGON2_BAD_PARAMS);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=11,p=4", req), (int)ARGON2_BAD_PARAMS);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=0", req), (int)ARGON2_BAD_PARAMS);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=9", req), (int)ARGON2_BAD_PARAMS);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=16383,t=3,p=4", req), Argon2_status::BadParams);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=2097153,t=3,p=4", req), Argon2_status::BadParams);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=0,p=4", req), Argon2_status::BadParams);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=11,p=4", req), Argon2_status::BadParams);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=0", req), Argon2_status::BadParams);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=9", req), Argon2_status::BadParams);
 
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2i$v=19$m=65536,t=3,p=4$" + salt16, req),
-		(int)ARGON2_BAD_ALGORITHM);
-	CHECK_EQ((int)parse_argon2_hash_string(
+		Argon2_status::BadAlgorithm);
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2d$v=19$m=65536,t=3,p=4$" + salt16, req),
-		(int)ARGON2_BAD_ALGORITHM);
-	CHECK_EQ((int)parse_argon2_hash_string("$2y$10$abcdefghijklmnopqrstuv", req),
-		(int)ARGON2_BAD_ALGORITHM);
-	CHECK_EQ((int)parse_argon2_hash_string("argon2id", req), (int)ARGON2_BAD_FORMAT);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=18$m=65536,t=3,p=4", req), (int)ARGON2_BAD_VERSION);
-	CHECK_EQ((int)parse_argon2_hash_string("$argon2id$m=65536,t=3,p=4", req),
-		(int)ARGON2_BAD_FORMAT);
+		Argon2_status::BadAlgorithm);
+	CHECK_EQ(parse_argon2_hash_string("$2y$10$abcdefghijklmnopqrstuv", req),
+		Argon2_status::BadAlgorithm);
+	CHECK_EQ(parse_argon2_hash_string("argon2id", req), Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=18$m=65536,t=3,p=4", req), Argon2_status::BadVersion);
+	CHECK_EQ(parse_argon2_hash_string("$argon2id$m=65536,t=3,p=4", req),
+		Argon2_status::BadFormat);
 
 	// salt/hash decoded lengths
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBg", req), (int)ARGON2_BAD_PARAMS);
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBg", req), Argon2_status::BadParams);
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt65, req),
-		(int)ARGON2_BAD_PARAMS);
-	CHECK_EQ((int)parse_argon2_hash_string(
+		Argon2_status::BadParams);
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$AAECAwQFBgcICQoLDA0O",
-		req), (int)ARGON2_BAD_PARAMS);
+		req), Argon2_status::BadParams);
 
 	// base64: strict, no padding, no foreign characters
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0ODw=", req),
-		(int)ARGON2_BAD_FORMAT);
-	CHECK_EQ((int)parse_argon2_hash_string(
+		Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0OD!", req),
-		(int)ARGON2_BAD_FORMAT);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4$A", req), (int)ARGON2_BAD_FORMAT);
+		Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$A", req), Argon2_status::BadFormat);
 
 	// structure
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$t=3,m=65536,p=4$" + salt16, req), (int)ARGON2_BAD_FORMAT);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4,k=1$" + salt16, req), (int)ARGON2_BAD_FORMAT);
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$t=3,m=65536,p=4$" + salt16, req), Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4,k=1$" + salt16, req), Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$extra",
-		req), (int)ARGON2_BAD_FORMAT);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4$$" + hash32, req), (int)ARGON2_BAD_FORMAT);
+		req), Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$$" + hash32, req), Argon2_status::BadFormat);
 
 	// formatting
 	Argon2_request out;
@@ -232,43 +232,43 @@ int main() {
 
 	// decoded length boundaries and canonical base64
 
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4$" + salt8, req), (int)ARGON2_OK);
-	CHECK_EQ(req.salt_len, (size_t)8);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4$" + salt64, req), (int)ARGON2_OK);
-	CHECK_EQ(req.salt_len, (size_t)64);
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt8, req), Argon2_status::Ok);
+	CHECK_EQ(req.salt_len, static_cast<std::size_t>(8));
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt64, req), Argon2_status::Ok);
+	CHECK_EQ(req.salt_len, static_cast<std::size_t>(64));
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash16, req),
-		(int)ARGON2_OK);
-	CHECK_EQ(req.hash_len, (size_t)16);
-	CHECK_EQ((int)parse_argon2_hash_string(
+		Argon2_status::Ok);
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(16));
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + salt64, req),
-		(int)ARGON2_OK);
-	CHECK_EQ(req.hash_len, (size_t)64);
+		Argon2_status::Ok);
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(64));
 	// exactly 65 decoded bytes in both fields: one above the limit
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + salt65, req),
-		(int)ARGON2_BAD_PARAMS);
+		Argon2_status::BadParams);
 
 	// non-canonical base64: same decoded salt, but the unused low bits of the
 	// last character are set, so re-encoding would produce a different string
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0ODx", req),
-		(int)ARGON2_BAD_FORMAT);
+		Argon2_status::BadFormat);
 
 	// canonical decimal only: padded numbers would re-encode differently
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=065536,t=3,p=4", req), (int)ARGON2_BAD_FORMAT);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=03,p=4", req), (int)ARGON2_BAD_FORMAT);
-	CHECK_EQ((int)parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=04", req), (int)ARGON2_BAD_FORMAT);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=065536,t=3,p=4", req), Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=03,p=4", req), Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=04", req), Argon2_status::BadFormat);
 
 	// a full hash string must not end with '$'
-	CHECK_EQ((int)parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$", req),
-		(int)ARGON2_BAD_FORMAT);
+		Argon2_status::BadFormat);
 
 	// strict UTF-8 for passwords
 	CHECK(valid_utf8("password"));

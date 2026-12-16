@@ -2,7 +2,7 @@
 # Static analysis for Apus C++ only. Upstream parser3 code and vendored argon2
 # are out of scope; tools/lint-apus.sh passes an explicit file list.
 #
-# Parser3 is C++03 and intentionally uses brace-less single statements, so the
+# Parser3 and Apus are built as C++17 and intentionally use brace-less single statements, so the
 # readability checks that enforce a different brace/style model are disabled.
 # readability-magic-numbers is disabled too: the core is byte-oriented (shifts,
 # masks, byte counts) and naming every constant would hurt more than help.
