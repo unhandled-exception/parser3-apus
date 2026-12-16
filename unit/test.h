@@ -1,5 +1,5 @@
 /** @file
-	Minimal C++03 helpers for Apus unit tests.
+	Minimal C++17 helpers for Apus unit tests.
 
 	Usage:
 		#include "test.h"
@@ -23,6 +23,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <type_traits>
 
 namespace apus_test {
 
@@ -65,7 +66,10 @@ inline std::string to_text(const char (&value)[N]) {
 template<typename T>
 inline std::string to_text(const T &value) {
 	std::ostringstream stream;
-	stream << value;
+	if constexpr(std::is_enum_v<T>)
+		stream << static_cast<std::underlying_type_t<T>>(value);
+	else
+		stream << value;
 	return stream.str();
 }
 

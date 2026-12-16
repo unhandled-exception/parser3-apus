@@ -7,12 +7,15 @@
 
 #include "pa_apus_crypto.h"
 
-#include <errno.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include <cerrno>
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -22,29 +25,26 @@
 #if defined(__APPLE__)
 #include <sys/sysctl.h>
 #endif
-#include <time.h>
 
 using namespace pa_apus_crypto;
 
 namespace {
 
-static const size_t DEFAULT_SIZES[] = {
+constexpr std::array<std::size_t, 10> DEFAULT_SIZES = {
 	0, 1, 15, 16, 17, 63, 64, 1024, 16384, 1048576
 };
-static const size_t DEFAULT_SIZE_COUNT =
-	sizeof(DEFAULT_SIZES) / sizeof(DEFAULT_SIZES[0]);
-static const unsigned long DEFAULT_REPEATS = 3;
-static const unsigned long DEFAULT_WARMUP = 1;
-static const double TARGET_SAMPLE_SECONDS = 0.005;
-static const unsigned long MAX_AUTO_ITERATIONS = 1000000;
+constexpr unsigned long DEFAULT_REPEATS = 3;
+constexpr unsigned long DEFAULT_WARMUP = 1;
+constexpr double TARGET_SAMPLE_SECONDS = 0.005;
+constexpr unsigned long MAX_AUTO_ITERATIONS = 1000000;
 
 static volatile unsigned long g_sink = 0;
 
 struct Options {
 	std::vector<size_t> sizes;
-	unsigned long iterations; // 0 means auto
-	unsigned long repeats;
-	unsigned long warmup;
+	unsigned long iterations = 0; // 0 means auto
+	unsigned long repeats = DEFAULT_REPEATS;
+	unsigned long warmup = DEFAULT_WARMUP;
 };
 
 struct BenchCase {
@@ -81,7 +81,7 @@ static bool parse_size_list(const char *text, std::vector<size_t> &result) {
 	const char *p = text;
 	for(;;) {
 		const char *comma = strchr(p, ',');
-		size_t len = comma ? (size_t)(comma - p) : strlen(p);
+		size_t len = comma ? static_cast<std::size_t>(comma - p) : strlen(p);
 		while(len > 0 && (*p == ' ' || *p == '\t')) {
 			p++;
 			len--;
@@ -96,11 +96,11 @@ static bool parse_size_list(const char *text, std::vector<size_t> &result) {
 		if(token[0] == '-')
 			return false;
 		errno = 0;
-		char *end = 0;
+		char *end = nullptr;
 		unsigned long value = strtoul(token, &end, 10);
 		if(errno != 0 || end == token || *end != '\0')
 			return false;
-		sizes.push_back((size_t)value);
+		sizes.push_back(static_cast<std::size_t>(value));
 		if(!comma)
 			break;
 		p = comma + 1;
@@ -115,7 +115,7 @@ static bool parse_unsigned(const char *text, unsigned long &result, bool allow_z
 	if(!text || !*text || text[0] == '-')
 		return false;
 	errno = 0;
-	char *end = 0;
+	char *end = nullptr;
 	unsigned long value = strtoul(text, &end, 10);
 	if(errno != 0 || end == text || *end != '\0')
 		return false;
@@ -127,10 +127,7 @@ static bool parse_unsigned(const char *text, unsigned long &result, bool allow_z
 
 static Options default_options() {
 	Options options;
-	options.sizes.assign(DEFAULT_SIZES, DEFAULT_SIZES + DEFAULT_SIZE_COUNT);
-	options.iterations = 0;
-	options.repeats = DEFAULT_REPEATS;
-	options.warmup = DEFAULT_WARMUP;
+	options.sizes.assign(DEFAULT_SIZES.begin(), DEFAULT_SIZES.end());
 	return options;
 }
 
@@ -157,7 +154,7 @@ static bool take_value(int argc, char **argv, int &index,
 static void parse_args(int argc, char **argv, Options &options) {
 	for(int i = 1; i < argc; i++) {
 		const char *arg = argv[i];
-		const char *value = 0;
+		const char *value = nullptr;
 		if(strcmp(arg, "--help") == 0 || strcmp(arg, "-h") == 0) {
 			usage(argv[0]);
 			exit(0);
@@ -254,10 +251,11 @@ static const char *compiler_name() {
 static std::string sizes_text(const std::vector<size_t> &sizes) {
 	std::string result;
 	char buffer[32];
-	for(size_t i = 0; i < sizes.size(); i++) {
+	for(std::size_t i = 0; i < sizes.size(); i++) {
 		if(i)
 			result += ',';
-		snprintf(buffer, sizeof(buffer), "%lu", (unsigned long)sizes[i]);
+		snprintf(buffer, sizeof(buffer), "%lu",
+			static_cast<unsigned long>(sizes[i]));
 		result += buffer;
 	}
 	return result;
@@ -273,7 +271,7 @@ static void consume(const std::string &value, unsigned long &checksum) {
 	checksum += (unsigned long)(value.size() & 0xff);
 }
 
-static Input make_input(int algo, int bits, const unsigned char *iv, size_t iv_len) {
+static Input make_input(AlgoId algo, int bits, const unsigned char *iv, size_t iv_len) {
 	Input input;
 	input.algo = algo;
 	input.bits = bits;
@@ -366,7 +364,7 @@ static void measure_row(const char *operation, int bits,
 	}
 
 	std::vector<double> samples;
-	samples.reserve((size_t)options.repeats);
+	samples.reserve(static_cast<std::size_t>(options.repeats));
 	for(unsigned long repeat = 0; repeat < options.repeats; repeat++) {
 		unsigned long checksum = 0;
 		double started = now_seconds();
@@ -377,7 +375,7 @@ static void measure_row(const char *operation, int bits,
 		if(elapsed <= 0.0) {
 			fprintf(stderr,
 				"bench: sample too short for %s at %lu bytes; increase --iterations\n",
-				operation, (unsigned long)bench_case.size);
+				operation, static_cast<unsigned long>(bench_case.size));
 			exit(1);
 		}
 		samples.push_back(elapsed * 1000000000.0 / (double)iterations);
@@ -390,7 +388,7 @@ static void measure_row(const char *operation, int bits,
 		? (double)bench_case.size * 1000.0 / ns_per_op
 		: 0.0;
 	printf("%s,%d,%lu,%lu,%.2f,%.2f\n", operation, bits,
-		(unsigned long)bench_case.size, iterations, ns_per_op, mb_per_sec);
+		static_cast<unsigned long>(bench_case.size), iterations, ns_per_op, mb_per_sec);
 }
 
 static void benchmark_case(const Options &options,
@@ -398,19 +396,19 @@ static void benchmark_case(const Options &options,
 		const std::string &secret, const unsigned char *raw_key,
 		const unsigned char *gcm_iv, const unsigned char *cbc_iv,
 		size_t size, int bits) {
-	const unsigned char *plain = size ? &plaintext[0] : 0;
+	const unsigned char *plain = size ? plaintext.data() : nullptr;
 	BenchCase bench_case;
 	bench_case.size = size;
 	bench_case.plaintext = plain;
 	bench_case.secret = (const unsigned char *)secret.data();
 	bench_case.secret_len = secret.size();
 	bench_case.raw_key = raw_key;
-	bench_case.raw_key_len = (size_t)bits / 8;
-	bench_case.envelope = 0;
-	bench_case.ciphertext = 0;
+	bench_case.raw_key_len = static_cast<std::size_t>(bits) / 8;
+	bench_case.envelope = nullptr;
+	bench_case.ciphertext = nullptr;
 
-	Input gcm_input = make_input(ALGO_GCM, bits, gcm_iv, GCM_IV_LEN);
-	Input cbc_input = make_input(ALGO_CBC, bits, cbc_iv, CBC_IV_LEN);
+	Input gcm_input = make_input(AlgoId::AesGcm, bits, gcm_iv, GCM_NONCE_BYTES);
+	Input cbc_input = make_input(AlgoId::AesCbcHmacSha256, bits, cbc_iv, CBC_IV_BYTES);
 	std::string gcm_envelope = seal(gcm_input, plain, size,
 		bench_case.secret, bench_case.secret_len);
 	std::string cbc_envelope = seal(cbc_input, plain, size,
@@ -428,13 +426,13 @@ static void benchmark_case(const Options &options,
 
 	bench_case.envelope = &gcm_envelope;
 	measure_row("gcm-open", bits, bench_case, open_op, options);
-	bench_case.envelope = 0;
+	bench_case.envelope = nullptr;
 
 	measure_row("cbc-seal", bits, bench_case, cbc_seal, options);
 
 	bench_case.envelope = &cbc_envelope;
 	measure_row("cbc-open", bits, bench_case, open_op, options);
-	bench_case.envelope = 0;
+	bench_case.envelope = nullptr;
 
 	measure_row("legacy-encrypt", bits, bench_case, legacy_encrypt_op, options);
 
@@ -449,10 +447,8 @@ int main(int argc, char **argv) {
 	parse_args(argc, argv, options);
 
 	size_t max_size = 0;
-	for(size_t i = 0; i < options.sizes.size(); i++) {
-		if(options.sizes[i] > max_size)
-			max_size = options.sizes[i];
-	}
+	for(std::size_t size : options.sizes)
+		max_size = std::max(max_size, size);
 	std::vector<unsigned char> plaintext(max_size ? max_size : 1);
 	for(size_t i = 0; i < max_size; i++)
 		plaintext[i] = (unsigned char)((i * 37 + 11) & 0xff);
@@ -462,10 +458,10 @@ int main(int argc, char **argv) {
 	unsigned char raw_key[32];
 	for(size_t i = 0; i < sizeof(raw_key); i++)
 		raw_key[i] = (unsigned char)(0xa5 ^ (i * 17));
-	unsigned char gcm_iv[GCM_IV_LEN];
+	unsigned char gcm_iv[GCM_NONCE_BYTES];
 	for(size_t i = 0; i < sizeof(gcm_iv); i++)
 		gcm_iv[i] = (unsigned char)(0x10 + i);
-	unsigned char cbc_iv[CBC_IV_LEN];
+	unsigned char cbc_iv[CBC_IV_BYTES];
 	for(size_t i = 0; i < sizeof(cbc_iv); i++)
 		cbc_iv[i] = (unsigned char)(0x30 + i);
 
@@ -484,10 +480,10 @@ int main(int argc, char **argv) {
 	printf("---\n");
 	printf("operation,key_bits,size_bytes,iterations,median_ns_per_op,mb_per_sec\n");
 
-	for(size_t i = 0; i < options.sizes.size(); i++) {
+	for(std::size_t size : options.sizes) {
 		for(int bits = 128; bits <= 256; bits += 128) {
 			benchmark_case(options, plaintext, secret, raw_key,
-				gcm_iv, cbc_iv, options.sizes[i], bits);
+				gcm_iv, cbc_iv, size, bits);
 		}
 	}
 	return 0;

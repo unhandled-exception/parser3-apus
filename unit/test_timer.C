@@ -1,10 +1,10 @@
-#include <signal.h>
-#include <time.h>
+#include <csignal>
+#include <ctime>
 
 #include "pa_os.h"
 #include "test.h"
 
-static volatile sig_atomic_t fired = 0;
+static volatile std::sig_atomic_t fired = 0;
 
 static void handler(int) {
 	fired++;
