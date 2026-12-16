@@ -29,8 +29,8 @@ locals
   $self._allowAbbrev[^if($aOptions is hash && ^aOptions.contains[allowAbbrev])($aOptions.allowAbbrev)(true)]
 
   $self._digitsRegex[^regex::create[^^[0-9]+^$][n]]
-  $self._intRegex[^regex::create[^^[+-]?[0-9]+^$][n]]
-  $self._doubleRegex[^regex::create[^^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?^$][n]]
+  $self._intRegex[^regex::create[^^[+-]?[0-9]+(?:_[0-9]+)*^$][n]]
+  $self._doubleRegex[^regex::create[^^[+-]?(?:(?:[0-9](?:_?[0-9])*)(?:\.(?:[0-9](?:_?[0-9])*)?)?|\.(?:[0-9](?:_?[0-9])*))(?:[eE][+-]?(?:[0-9](?:_?[0-9])*))?^$][n]]
 
   ^if($self._addHelp){
     ^self.addArgument[-h;--help;$.action[help]]
@@ -408,7 +408,8 @@ locals
   $lUsage[^self.formatUsage[]]
   $lHelp[$lUsage]
   ^if(!($self.description is void) && $self.description ne ""){
-    $lDescription[^self._fillText[$self.description]]
+    $lDescriptionText[^self._expandProgText[$self.description]]
+    $lDescription[^self._fillText[$lDescriptionText]]
     $lHelp[${lHelp}
 ${lDescription}^#0A]
   }
@@ -459,7 +460,8 @@ options:^#0A]
     }
   }
   ^if(!($self.epilog is void) && $self.epilog ne ""){
-    $lEpilog[^self._fillText[$self.epilog]]
+    $lEpilogText[^self._expandProgText[$self.epilog]]
+    $lEpilog[^self._fillText[$lEpilogText]]
     $lHelp[${lHelp}
 ${lEpilog}^#0A]
   }
@@ -1144,7 +1146,9 @@ ${lEpilog}^#0A]
   ^if($lType eq "int"){
     $lTrimmed[^aRaw.trim[both]]
     ^if(^lTrimmed.match[$self._intRegex] > 0){
-      $lValue(^lTrimmed.int(0))
+      $lEmpty[]
+      $lClean[^lTrimmed.replace[_;$lEmpty]]
+      $lValue(^lClean.int(0))
       $result($lValue)
       ^return[]
     }
@@ -1153,7 +1157,9 @@ ${lEpilog}^#0A]
   ^if($lType eq "double"){
     $lTrimmed[^aRaw.trim[both]]
     ^if(^lTrimmed.match[$self._doubleRegex] > 0){
-      $lValue(^lTrimmed.double(0))
+      $lEmpty[]
+      $lClean[^lTrimmed.replace[_;$lEmpty]]
+      $lValue(^lClean.double(0))
       $result($lValue)
       ^return[]
     }
@@ -1349,6 +1355,11 @@ ${lEpilog}^#0A]
     ^return[]
   }
 
+@_expandProgText[aText]
+  $lText[$aText]
+  $lText[^lText.replace[%(prog)s;$self.prog]]
+  $result[$lText]
+
 @_fillText[aText]
   $lCollapsed[^aText.trim[both]]
   $lWidth(78)
@@ -1487,6 +1498,7 @@ ${lEpilog}^#0A]
     $result[${lHeader}^#0A]
     ^return[]
   }
+  $lHelpText[^self._expandProgText[$lHelpText]]
   $lInvocationLength(^lInvocation.length[])
   $lFirstIndent(0)
   ^if($lInvocationLength <= $lActionWidth){

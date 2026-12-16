@@ -491,6 +491,32 @@ options:
 prog: error: unrecognized arguments: -- b
 ]
 
+
+@testProgExpansionInTexts[]
+  $lParser[^apusArgparse::create[$.prog[prog] $.addHelp(false) $.description[desc %(prog)s] $.epilog[epi %(prog)s]]]
+  ^lParser.addArgument[--foo;$.help[help for %(prog)s]]
+  ^self.assertEq[^lParser.formatHelp[];usage: prog [--foo FOO]
+
+desc prog
+
+options:
+  --foo FOO  help for prog
+
+epi prog
+]
+
+@testNumericUnderscores[]
+  ^self.parser.addArgument[--num;$.type[int]]
+  ^self.parser.addArgument[--ratio;$.type[double]]
+  $lNamespace[^self.parser.parseArgs[^array::create[--num;1_000;--ratio;1_000.5_0]]]
+  ^self.assertNumEq[$lNamespace.num;1000]
+  ^self.assertNumEq[$lNamespace.ratio;1000.5]
+  $lResult[^self.parseExit[^array::create[--num;1__0]]]
+  ^self.assertEq[$lResult.type;apusArgparse.exit]
+  ^self.assertEq[$lResult.comment;usage: prog [--num NUM] [--ratio RATIO]
+prog: error: argument --num: invalid int value: '1__0'
+]
+
 @CLASS
 apusArgparseTestHelper
 

@@ -49,8 +49,7 @@ bin/parser3 lab/argparse/run_tests.p
 - **i3**: `apusArgparseSubparsers`, `addSubparsers`, `addParser`, `aliases`,
   `dest`, `required`.
 - **i4**: побайтовая точность help/usage (включая перенос длинной usage-строки),
-  formatter-классы, `exitOnError`, `ArgumentError`, `ArgumentTypeError`,
-  difflib-подсказки `suggest_on_error`.
+  formatter-классы, `exitOnError`, `ArgumentError`, `ArgumentTypeError`.
 - **i5**: `fromfilePrefixChars`, `prefixChars`, `parseIntermixedArgs`,
   кастомные Action-классы, `BooleanOptionalAction`, `FileType`,
   `conflictHandler=resolve`.
@@ -58,7 +57,8 @@ bin/parser3 lab/argparse/run_tests.p
 ## Стиль и имена
 
 Стиль pf2: 2 пробела, `@OPTIONS locals`, доки `##`, параметры `aX`, локальные
-`lX`, приватные методы/поля `_camelCase`.
+`lX` (для простых переборов допустимы однобуквенные `i`, `k`; где у класса
+есть `foreach`, предпочитаем его), приватные методы/поля `_camelCase`.
 
 Классы: `apusArgparse` и будущие вспомогательные с префиксом `apusArgparse`.
 Методы, ключи хешей-опций и значения токенов — camelCase: `addArgument[...
@@ -104,9 +104,11 @@ $.action[storeTrue] $.addHelp[...] ...]`.
   осознанное отклонение от ADR-0008 для лаборатории.
 - Формат help/usage совпадает с Python 3.15.3 на характерных случаях
   (см. золотые тесты), но не гарантирует побайтовую точность: перенос длинной
-  usage-строки, difflib-подсказки в `invalid choice` и цвета пока не
-  реализованы. `conflict_handler=resolve`, `fromfilePrefixChars`,
-  `prefixChars`, `parseIntermixedArgs`, subparsers и группы — в роадмапе.
+  usage-строки, difflib-подсказки `suggest_on_error` в `invalid choice` и цвета
+  пока не реализованы. В description/epilog/help подставляется только
+  `%(prog)s`; остальные `%(поле)s` action пока не раскрываются.
+  `conflict_handler=resolve`, `fromfilePrefixChars`, `prefixChars`,
+  `parseIntermixedArgs`, subparsers и группы — в роадмапе.
 
 ## Тестовый каркас
 
