@@ -640,23 +640,14 @@ locals
 @_hashToArray[aHash;aSkipZero]
 ## Превращает хеш с числовыми ключами в массив по возрастанию ключей.
 ## aSkipZero=true — ключ 0 (имя программы в $request:argv) пропускается.
-  $result[^A[]]
-  $lMax(0)
-  ^aHash.foreach[k;]{
-    $lKeyInt(^k.int[])
+  $result[^hash::create[$aHash]]
+  ^result.sort[k;](^k.int[])
 
-    ^if($lKeyInt > $lMax){
-      $lMax($lKeyInt)
-    }
+  ^if($aSkipZero){
+    $result[^result.select[k;]($k != 0)]
   }
 
-  ^for[i](0;$lMax){
-    $lKeyString[$i]
-
-    ^if((!$aSkipZero || $i != 0) && ^aHash.contains[$lKeyString]){
-      ^result.append[$aHash.[$lKeyString]]
-    }
-  }
+  $result[^result.array[values]]
 
 
 @_joinStrings[aItems;aSeparator]

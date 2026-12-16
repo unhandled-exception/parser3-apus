@@ -128,6 +128,24 @@ $self.flag(^aOptions.contains[flag])
 
 ## Полезные идиомы
 
+### Хеш в отсортированный массив значений
+
+Вместо ручного перебора ключей с числовыми индексами:
+
+```parser3
+$result[^hash::create[$aHash]]   # sort меняет хеш, нужна копия
+^result.sort[k;](^k.int[])       # ключи как числа
+
+^if($aSkipZero){
+  $result[^result.select[k;]($k != 0)]
+}
+
+$result[^result.array[values]]   # значения в порядке ключей
+```
+
+Помните: `hash.sort` сортирует хеш на месте, поэтому исходный `aHash`
+копируют через `hash::create`.
+
 ### `$result` и передача значений
 
 - В методах не заводите `$lResult`/`$lHelp` ради финального `$result[$lResult]`:
