@@ -29,7 +29,7 @@ bin/parser3 lab/argparse/run_tests.p
 ## Итерация 1
 
 - `^apusArgparse::create[]` / `^apusArgparse::create[$.prog[...]; ...]` — опции
-  `prog`, `usage`, `description`, `epilog`, `addHelp`, `allowAbbrev`, `version`.
+  `prog`, `usage`, `description`, `epilog`, `addHelp`, `allowAbbrev`.
 - `addArgument` для позиционных и опциональных аргументов; действия `store`,
   `storeConst`, `storeTrue`, `storeFalse`, `append`, `appendConst`, `count`,
   `help`, `version`.

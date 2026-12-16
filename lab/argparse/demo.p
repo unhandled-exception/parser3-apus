@@ -9,12 +9,16 @@ argparse.p
   ^try{
     $lNamespace[^lParser.parseArgs[]]
   }{
+    ^if($exception.type eq "apusArgparse.exit"){
+      $exception.handled(true)
+      $lComment[^exception.comment.trim[end]]
+      $console:line[$lComment]
+      $response:status[$exception.source]
+      $result[]
+      ^return[]
+    }
     $exception.handled(true)
-    $lComment[^exception.comment.trim[end]]
-    $console:line[$lComment]
-    $response:status[$exception.source]
-    $result[]
-    ^return[]
+    ^throw[$exception]
   }
   $console:line[file=$lNamespace.file]
   ^if($lNamespace.verbose){

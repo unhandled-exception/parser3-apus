@@ -386,7 +386,7 @@ prog: error: boom
   ^self.assertFalse($lNamespace.flag)
 
 @testCustomType[]
-  $lHelper[^ApusArgparseTestHelper::create[]]
+  $lHelper[^apusArgparseTestHelper::create[]]
   $lFn[$lHelper.parsePort]
   ^self.parser.addArgument[--port;$.type[$lFn]]
   $lNamespace[^self.parser.parseArgs[^array::create[--port;8080]]]
@@ -462,7 +462,7 @@ options:
 
 
 @testCustomTypeOtherExceptionPropagates[]
-  $lHelper[^ApusArgparseTestHelper::create[]]
+  $lHelper[^apusArgparseTestHelper::create[]]
   $lFn[$lHelper.explode]
   ^self.parser.addArgument[--boom;$.type[$lFn]]
   $lType[]
@@ -474,8 +474,25 @@ options:
   }
   ^self.assertEq[$lType;boom]
 
+
+@testDestRuleAndLiteralRemainder[]
+  ^self.parser.addArgument[--dry-run]
+  ^self.parser.addArgument[--rest;$.nargs[...]]
+  $lNamespace[^self.parser.parseArgs[^array::create[--dry-run;x;--rest;a;--foo]]]
+  ^self.assertEq[$lNamespace.dry_run;x]
+  ^self.assertEq[^self.joinArray[$lNamespace.rest;,];a,--foo]
+
+@testDoubleDashAfterOptionNargs[]
+  ^self.parser.addArgument[--items;$.nargs[+]]
+  $lResult[^self.parseExit[^array::create[--items;a;--;b]]]
+  ^self.assertEq[$lResult.type;apusArgparse.exit]
+  ^self.assertEq[$lResult.source;2]
+  ^self.assertEq[$lResult.comment;usage: prog [--items ITEMS [ITEMS ...]]
+prog: error: unrecognized arguments: -- b
+]
+
 @CLASS
-ApusArgparseTestHelper
+apusArgparseTestHelper
 
 @OPTIONS
 locals

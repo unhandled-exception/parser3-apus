@@ -8,7 +8,7 @@ apusArgparse
 locals
 
 @create[aOptions]
-## Создаёт парсер: prog, usage, description, epilog, addHelp, allowAbbrev, version.
+## Создаёт парсер: prog, usage, description, epilog, addHelp, allowAbbrev.
   $self._actions[^hash::create[]]
   $self._optionActions[^hash::create[]]
   $self._actionCount(0)
@@ -25,7 +25,6 @@ locals
   $self.usage[^if($aOptions is hash && ^aOptions.contains[usage]){$aOptions.usage}{$void}]
   $self.description[^if($aOptions is hash && ^aOptions.contains[description]){$aOptions.description}{$void}]
   $self.epilog[^if($aOptions is hash && ^aOptions.contains[epilog]){$aOptions.epilog}{$void}]
-  $self.version[^if($aOptions is hash && ^aOptions.contains[version]){$aOptions.version}{$void}]
   $self._addHelp[^if($aOptions is hash && ^aOptions.contains[addHelp])($aOptions.addHelp)(true)]
   $self._allowAbbrev[^if($aOptions is hash && ^aOptions.contains[allowAbbrev])($aOptions.allowAbbrev)(true)]
 
@@ -190,12 +189,10 @@ locals
       ^if($lHelp is void){$lHelp[show program's version number and exit]}
       ^if(^lOptions.contains[version]){
         $lVersion[$lOptions.version]
-      }{
-        $lVersion[$self.version]
       }
     }
     ^case[DEFAULT]{
-      ^throw[apusArgparse.valueError;unknown action: ${lActionName}]
+      ^self.error[unknown action: ${lActionName}]
     }
   }
 
@@ -235,9 +232,6 @@ locals
   ^self._actionCount.inc[]
   ^if(!$lIsPositional){
     ^lOptionStrings.foreach[;lOption]{
-      ^if(^self._optionActions.contains[$lOption]){
-        ^throw[apusArgparse.argumentError;conflicting option string: ${lOption}]
-      }
       $self._optionActions.[$lOption][$lActionIndex]
     }
   }
@@ -827,11 +821,18 @@ ${lEpilog}^#0A]
   ^if($lNargs eq "+"){
     $lPos($aPos)
     $lMatched(0)
-    ^while(^self._charAt[$aPattern;$lPos] eq "A" || ^self._charAt[$aPattern;$lPos] eq "-"){
-      ^if(^self._charAt[$aPattern;$lPos] eq "A"){
+    ^if($aIsOption){
+      ^while(^self._charAt[$aPattern;$lPos] eq "A"){
         $lMatched($lMatched + 1)
+        $lPos($lPos + 1)
       }
-      $lPos($lPos + 1)
+    }{
+      ^while(^self._charAt[$aPattern;$lPos] eq "A" || ^self._charAt[$aPattern;$lPos] eq "-"){
+        ^if(^self._charAt[$aPattern;$lPos] eq "A"){
+          $lMatched($lMatched + 1)
+        }
+        $lPos($lPos + 1)
+      }
     }
     ^if($lMatched > 0){
       $result[$.ok(true) $.n($lPos - $aPos)]
@@ -1168,7 +1169,7 @@ ${lEpilog}^#0A]
     }
     ^self._failAction[$aAction;invalid double value: '${aRaw}']
   }
-  ^throw[apusArgparse.typeError;unknown type: ${lType}]
+  ^self._failAction[$aAction;unknown type: ${lType}]
 
 @_valueToString[aValue]
   ^if($aValue is void){
