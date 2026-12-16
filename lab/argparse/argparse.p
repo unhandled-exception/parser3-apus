@@ -346,7 +346,7 @@ locals
   $lArgs[^self._normalizeArgs[$aArgs]]
 # шаг 1: классифицируем аргументы и строим шаблон A/O/-
   $lOptionTuples[^hash::create[]]
-  $lPattern[]
+  $lPatternParts[^A[]]
   $lMaxOption(-1)
   $lAfterDashes(false)
   $lIndex(0)
@@ -355,20 +355,20 @@ locals
     $lArg[$lArgs.[$lIndex]]
 
     ^if($lAfterDashes){
-      $lPattern[${lPattern}A]
+      ^lPatternParts.append[A]
     }{
       ^if($lArg eq "--"){
-        $lPattern[${lPattern}-]
+        ^lPatternParts.append[-]
         $lAfterDashes(true)
       }{
         $lParsed[^self._parseOptional[$lArg]]
 
         ^if($lParsed.isOption){
           $lOptionTuples.[$lIndex][$lParsed.tuples]
-          $lPattern[${lPattern}O]
+          ^lPatternParts.append[O]
           $lMaxOption($lIndex)
         }{
-          $lPattern[${lPattern}A]
+          ^lPatternParts.append[A]
         }
       }
     }
@@ -376,6 +376,7 @@ locals
     ^lIndex.inc[]
   }
 
+  $lPattern[^lPatternParts.foreach[;v]{$v}[]]
   $lPositionals[^A[]]
   $lActionIndex(0)
 
@@ -521,8 +522,9 @@ locals
     ^lActionIndex.inc[]
   }
 
-  ^lParts.foreach[;v]{
-    $result[${result} ${v}]
+  ^if($lParts){
+    $lPartsText[^lParts.foreach[;v]{$v}[ ]]
+    $result[${result} ${lPartsText}]
   }
 
   $result[${result}^#0A]
@@ -580,19 +582,13 @@ locals
   }
 
   ^if($lPositionals){
-    $result[${result}^#0Apositional arguments:^#0A]
-    ^lPositionals.foreach[;v]{
-      $lItem[^self._formatActionHelp[$v;$lHelpPosition]]
-      $result[${result}${lItem}]
-    }
+    $lItems[^lPositionals.foreach[;v]{^self._formatActionHelp[$v;$lHelpPosition]}]
+    $result[${result}^#0Apositional arguments:^#0A${lItems}]
   }
 
   ^if($lOptionals){
-    $result[${result}^#0Aoptions:^#0A]
-    ^lOptionals.foreach[;v]{
-      $lItem[^self._formatActionHelp[$v;$lHelpPosition]]
-      $result[${result}${lItem}]
-    }
+    $lItems[^lOptionals.foreach[;v]{^self._formatActionHelp[$v;$lHelpPosition]}]
+    $result[${result}^#0Aoptions:^#0A${lItems}]
   }
 
   ^if(def $self.epilog){
@@ -657,13 +653,7 @@ locals
 
 @_spaces[aCount]
 ## Возвращает строку из aCount пробелов.
-  $result[]
-  $lIndex(0)
-
-  ^while($lIndex < $aCount){
-    $result[${result} ]
-    ^lIndex.inc[]
-  }
+  $result[^for[i](0;$aCount - 1){ }]
 
 
 @_splitEquals[aArg]
@@ -1865,16 +1855,7 @@ locals
     ^lLines.append[]
   }
 
-  $lOutput[]
-  ^lLines.foreach[;v]{
-    ^if($lOutput ne ""){
-      $lOutput[${lOutput}^#0A]
-    }
-
-    $lOutput[${lOutput}${v}]
-  }
-
-  $result[$lOutput]
+  $result[^lLines.foreach[;v]{$v}[^#0A]]
 
 @_splitWords[aText]
 ## Разбивает текст по пробельным символам на массив слов.
@@ -1912,16 +1893,7 @@ locals
   }
 
   ^if($aAction.choices){
-    $lNames[]
-    ^aAction.choices.foreach[;v]{
-      $lChoiceString[^self._valueToString[$v]]
-
-      ^if($lNames ne ""){
-        $lNames[${lNames},]
-      }
-      $lNames[${lNames}${lChoiceString}]
-    }
-
+    $lNames[^aAction.choices.foreach[;v]{^self._valueToString[$v]}[,]]
     $result[{${lNames}}]
     ^return[]
   }
@@ -1964,17 +1936,7 @@ locals
   }
 
   $lN(^lNargs.int(0))
-  $result[]
-  $lIndex(0)
-
-  ^while($lIndex < $lN){
-    ^if($lIndex > 0){
-      $result[${result} ]
-    }
-    $result[${result}${lMetavar}]
-    ^lIndex.inc[]
-  }
-
+  $result[^for[i](0;$lN - 1){$lMetavar}[ ]]
 
 @_formatActionInvocation[aAction]
 ## Заголовок действия в help: опции через ", " и аргументы; для позиционного — metavar.
@@ -2023,23 +1985,23 @@ locals
   }
 
   $lHelpLines[^self._splitHelpLines[$lHelpText]($lHelpWidth)]
-  $result[$lHeader]
-  $lLineIndex(0)
-  ^lHelpLines.foreach[;v]{
-    ^if($lLineIndex == 0 && $lFirstIndent > 0){
+  $lOut[^A[]]
+  ^lHelpLines.foreach[i;v]{
+    ^if($i == 0 && $lFirstIndent > 0){
       $lSpaces2[^self._spaces($lFirstIndent)]
-      $result[${result}${lSpaces2}${v}^#0A]
+      ^lOut.append[${lSpaces2}${v}]
     }{
-      ^if($lLineIndex == 0){
-        $result[${result}${v}^#0A]
+      ^if($i == 0){
+        ^lOut.append[$v]
       }{
         $lSpaces2[^self._spaces($aHelpPosition)]
-        $result[${result}${lSpaces2}${v}^#0A]
+        ^lOut.append[${lSpaces2}${v}]
       }
     }
-
-    ^lLineIndex.inc[]
   }
+
+  $lLinesText[^lOut.foreach[;v]{$v}[^#0A]]
+  $result[${lHeader}${lLinesText}^#0A]
 
 
 @_splitHelpLines[aText;aWidth]
