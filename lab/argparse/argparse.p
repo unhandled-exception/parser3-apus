@@ -685,20 +685,11 @@ locals
   }
 
   ^if($aValue is string){
-    ^if($aValue eq "false" || $aValue eq "0" || $aValue eq ""){
-      $result(false)
-    }{
-      $result(true)
-    }
-
+    $result(!($aValue eq "false" || $aValue eq "0" || $aValue eq ""))
     ^return[]
   }
 
-  ^if($aValue == 0){
-    $result(false)
-  }{
-    $result(true)
-  }
+  $result($aValue)
 
 @_normalizeCollection[aValue]
 ## Копирует массив или числовой хеш (choices) в обычный массив.
