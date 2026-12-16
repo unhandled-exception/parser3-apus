@@ -435,8 +435,7 @@ locals
       $lPart[$lOption]
 
       ^if($v.nargs ne "0"){
-        $lArgString[^self._formatArgs[$v;^v.dest.upper[]]]
-        $lPart[${lOption} ${lArgString}]
+        $lPart[${lOption} ^self._formatArgs[$v;^v.dest.upper[]]]
       }
 
       ^if(!$v.required){
@@ -449,8 +448,7 @@ locals
 
   ^self._actions.foreach[;v]{
     ^if($v.isPositional){
-      $lArgString[^self._formatArgs[$v;$v.dest]]
-      ^lParts.append[$lArgString]
+      ^lParts.append[^self._formatArgs[$v;$v.dest]]
     }
   }
 
