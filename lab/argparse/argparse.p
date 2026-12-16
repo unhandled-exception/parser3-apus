@@ -75,7 +75,6 @@ locals
   }
 
   $lNames[^A[]]
-
   ^for[i](0;$lNameEnd){
     ^lNames.append[$aArgs.[$i]]
   }
@@ -330,7 +329,6 @@ locals
         $lAfterDashes(true)
       }{
         $lParsed[^self._parseOptional[$v]]
-
         ^if($lParsed.isOption){
           $lOptionTuples.[$i][$lParsed.tuples]
           ^lPatternParts.append[O]
@@ -1055,7 +1053,6 @@ locals
   $lSlice[^aPattern.mid($aPos;$aCount)]
   $lA(0)
   $lLength(^lSlice.length[])
-
   ^for[i](0;$lLength - 1){
     $lChar[^lSlice.mid($i;1)]
     ^if($lChar eq "A"){
@@ -1099,7 +1096,6 @@ locals
       $lMax($lNextO - $aPos)
     }
   }
-
   ^for[i](0;$lMax){
     $lCount($lMax - $i)
     ^if(^self._matchesPositionalSlice[$aAction;$aPattern;$aPos]($lCount)){
@@ -1127,7 +1123,6 @@ locals
     ^aCounts.append[$v]
     $lNextPos($aPos + $v)
     $lChild[^self._matchPositionalsRec[$aPositionals]($aIndex + 1)($aCount)[$aPattern]($lNextPos)[$aCounts]]
-
     ^if($lChild.ok){
       ^return[$lChild]
     }
@@ -1144,7 +1139,6 @@ locals
   ^while($lTryCount > 0){
     $lCounts[^A[]]
     $lMatch[^self._matchPositionalsRec[$aPositionals](0)($lTryCount)[$aPattern](0)[$lCounts]]
-
     ^if($lMatch.ok){
       $lMatchCounts[$lMatch.counts]
       $lEnd($lMatch.end)
@@ -1183,7 +1177,6 @@ locals
   $lTryCount($aPositionals)
   ^while($lTryCount > 0){
     $lMatch[^self._matchActionsPartial[$aPositionals;$lSelectedPattern]($lTryCount)]
-
     ^if($lMatch.ok){
 
 #     хвостовые нулевые срезы уже сняты в _matchActionsPartial, как в CPython
@@ -1207,7 +1200,6 @@ locals
       ^if($lAction.nargs ne "remainder"){
         $lDashSearch(0)
         $lDashFound(false)
-
         ^while($lDashSearch < $lActionArgs){
           $lPossibleDash[$lActionArgs.[$lDashSearch]]
           ^if($lPossibleDash eq "--"){
@@ -1271,7 +1263,6 @@ locals
 
 #     --opt=val или -n5: проверяем, сколько аргументов ждёт действие
       $lRes[^self._consumeNargs[$lAction;$lSinglePattern](0)(true)]
-
       ^if(!$lRes.ok){
         $lErrMessage[^self._nargsErrorMessage[$lAction]]
         ^self._failAction[$lAction;$lErrMessage]
@@ -1344,7 +1335,6 @@ locals
       $lArgsStart($aStartIndex + 1)
       $lSelectedPattern[^aPattern.mid($lArgsStart)]
       $lRes[^self._consumeNargs[$lAction;$lSelectedPattern](0)(true)]
-
       ^if($lRes.ok){
         $lArgCount($lRes.n)
         $lActionArgs[^aArgs.mid($lArgsStart;$lArgCount)]
