@@ -1,31 +1,49 @@
+# Демо экспериментального argparse на Parser3.
+
 @USE
 argparse.p
 
 @main[]
-  $lParser[^apusArgparse::create[$.prog[apus-argparse-demo] $.description[Demo of the Parser3 argparse experiment.] $.epilog[Try: demo.p -v --count 3 file.txt]]]
-  ^lParser.addArgument[-v;--verbose;$.action[storeTrue] $.help[enable verbose output]]
-  ^lParser.addArgument[-c;--count;$.type[int] $.default[1] $.help[number of retries]]
-  ^lParser.addArgument[file;$.help[input file]]
+## Разбирает аргументы демо-парсера и печатает Namespace или текст ошибки.
+  $result[]
+
+  $lOptions[
+    $.prog[apus-argparse-demo]
+    $.description[Demo of the Parser3 argparse experiment.]
+    $.epilog[Try: demo.p -v --count 3 file.txt]
+  ]
+  $lParser[^apusArgparse::create[$lOptions]]
+
+  ^lParser.addArgument[-v;--verbose;
+    $.action[storeTrue]
+    $.help[enable verbose output]
+  ]
+  ^lParser.addArgument[-c;--count;
+    $.type[int]
+    $.default[1]
+    $.help[number of retries]
+  ]
+  ^lParser.addArgument[file;
+    $.help[input file]
+  ]
+
   ^try{
     $lNamespace[^lParser.parseArgs[]]
   }{
     ^if($exception.type eq "apus.argparse.exit"){
       $exception.handled(true)
-      $lComment[^exception.comment.trim[end]]
-      $console:line[$lComment]
       $response:status[$exception.source]
-      $result[]
-      ^return[]
+      ^return[$exception.comment]
     }
+
     $exception.handled(true)
     ^throw[$exception]
   }
-  $console:line[file=$lNamespace.file]
+
+  $lVerbose[false]
   ^if($lNamespace.verbose){
-    $console:line[verbose=true]
-  }{
-    $console:line[verbose=false]
+    $lVerbose[true]
   }
+
   $lNumRetries[$lNamespace.[count]]
-  $console:line[count=$lNumRetries]
-  $result[]
+  $result[file=$lNamespace.file^#0Averbose=$lVerbose^#0Acount=$lNumRetries^#0A]
