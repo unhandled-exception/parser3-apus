@@ -84,10 +84,7 @@ locals
   }
 
   $lFirstName[$lNames.0]
-  $lIsPositional(false)
-  ^if(^lFirstName.left(1) ne "-"){
-    $lIsPositional(true)
-  }
+  $lIsPositional(^lFirstName.left(1) ne "-")
 
   $lActionName[store]
   ^if(^lOptions.contains[action]){
@@ -244,12 +241,7 @@ locals
   }
 
 # позиционные обязательны, кроме nargs ? и *; required из опций главнее
-  ^if($lIsPositional){
-    $lRequired(true)
-    ^if($lNargs eq "*" || $lNargs eq "?"){
-      $lRequired(false)
-    }
-  }
+  $lRequired($lIsPositional && !($lNargs eq "*" || $lNargs eq "?"))
 
   ^if(^lOptions.contains[required]){
     $lRequired[^self._parseBoolOption[$lOptions.required](false)]
@@ -762,10 +754,7 @@ locals
 ## Возвращает хеш одного кандидата, массив кандидатов или пустой массив.
   $result[^A[]]
   $lArgLeftTwo[^aArg.left(2)]
-  $lTwoDashes(false)
-  ^if($lArgLeftTwo eq "--"){
-    $lTwoDashes(true)
-  }
+  $lTwoDashes($lArgLeftTwo eq "--")
   $lParts[^self._splitEquals[$aArg]]
   $lPrefix[$lParts.prefix]
   $lSep[$lParts.sep]
@@ -1259,14 +1248,7 @@ locals
       $lOptionSecondChar[^lOptionString.mid(1;1)]
       ^if($lArgCount == 0 && $lOptionSecondChar ne "-" && $lExplicit ne ""){
         $lExplicitFirst[^lExplicit.left(1)]
-        $lBadSeparator(false)
-        ^if(def $lSep){
-          $lBadSeparator(true)
-        }
-
-        ^if($lExplicitFirst eq "-"){
-          $lBadSeparator(true)
-        }
+        $lBadSeparator(def $lSep || $lExplicitFirst eq "-")
 
         ^if($lBadSeparator){
           ^self._ignoredExplicit[$lAction;$lExplicit]
