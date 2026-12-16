@@ -36,9 +36,11 @@ locals
   $self._actionCount(0)
   $self._width(78)
 
+  $aOptions[^hash::create[$aOptions]]
+
   $self.prog[]
 
-  ^if($aOptions is hash && ^aOptions.contains[prog]){
+  ^if(^aOptions.contains[prog]){
     $self.prog[$aOptions.prog]
   }{
     ^if(def $request:argv.0){
@@ -47,11 +49,11 @@ locals
     }
   }
 
-  $self.usage[^if($aOptions is hash && ^aOptions.contains[usage]){$aOptions.usage}{$void}]
-  $self.description[^if($aOptions is hash && ^aOptions.contains[description]){$aOptions.description}{$void}]
-  $self.epilog[^if($aOptions is hash && ^aOptions.contains[epilog]){$aOptions.epilog}{$void}]
-  $self._addHelp[^if($aOptions is hash && ^aOptions.contains[addHelp])($aOptions.addHelp)(true)]
-  $self._allowAbbrev[^if($aOptions is hash && ^aOptions.contains[allowAbbrev])($aOptions.allowAbbrev)(true)]
+  $self.usage[^if(^aOptions.contains[usage]){$aOptions.usage}{$void}]
+  $self.description[^if(^aOptions.contains[description]){$aOptions.description}{$void}]
+  $self.epilog[^if(^aOptions.contains[epilog]){$aOptions.epilog}{$void}]
+  $self._addHelp(^if(^aOptions.contains[addHelp])($aOptions.addHelp)(true))
+  $self._allowAbbrev(^if(^aOptions.contains[allowAbbrev])($aOptions.allowAbbrev)(true))
 
   $self._digitsRegex[^regex::create[^^[0-9]+^$][n]]
   $self._intRegex[^regex::create[^^[+-]?[0-9]+(?:_[0-9]+)*^$][n]]
@@ -79,7 +81,7 @@ locals
 
     ^if($lTrailingArg is hash){
       ^lOptions.add[$lTrailingArg]
-      $lNameEnd($lNameEnd - 1)
+      ^lNameEnd.dec[]
     }{
       ^break[]
     }
@@ -93,7 +95,7 @@ locals
     ^lNames.append[$aArgs.[$i]]
   }
 
-  ^if(^lNames.count[] == 0){
+  ^if(!$lNames){
     $result[]
     ^return[]
   }
@@ -311,7 +313,7 @@ locals
   $lParsed[^self.parseKnownArgs[$aArgs;$lNamespace]]
   $lExtras[$lParsed.1]
 
-  ^if(^lExtras.count[] > 0){
+  ^if($lExtras){
     $lJoined[^self._joinStrings[$lExtras][ ]]
     ^self.error[unrecognized arguments: ${lJoined}]
   }
@@ -357,7 +359,7 @@ locals
       }
     }
 
-    $lIndex($lIndex + 1)
+    ^lIndex.inc[]
   }
 
   $lPositionals[^array::create[]]
@@ -366,11 +368,11 @@ locals
   ^while($lActionIndex < $self._actionCount){
     $lAction[$self._actions.[$lActionIndex]]
 
-    ^if(^lAction.optionStrings.count[] == 0){
+    ^if(!$lAction.optionStrings){
       ^lPositionals.append[$lActionIndex]
     }
 
-    $lActionIndex($lActionIndex + 1)
+    ^lActionIndex.inc[]
   }
 
 # шаг 2: идём по шаблону, чередуя позиционные и опции как CPython
@@ -382,7 +384,7 @@ locals
     $lNext($lStart)
 
     ^while($lNext <= $lMaxOption && !^lOptionTuples.contains[$lNext]){
-      $lNext($lNext + 1)
+      ^lNext.inc[]
     }
 
     ^if($lStart != $lNext){
@@ -397,18 +399,18 @@ locals
     ^if(!^lOptionTuples.contains[$lStart]){
       ^while($lStart < $lNext && $lStart < $lArgCount){
         ^lExtras.append[$lArgs.[$lStart]]
-        $lStart($lStart + 1)
+        ^lStart.inc[]
       }
     }
 
     $lStart[^self._consumeOptional[$lStart;$lArgs;$lPattern;$lOptionTuples;$lNamespace;$lSeen;$lExtras]]
   }
 
-  $lStop[^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$lNamespace;$lSeen]]
+  $lStop(^self._consumePositionals[$lStart;$lArgs;$lPattern;$lPositionals;$lNamespace;$lSeen])
 
   ^while($lStop < $lArgCount){
     ^lExtras.append[$lArgs.[$lStop]]
-    $lStop($lStop + 1)
+    ^lStop.inc[]
   }
 
 # шаг 3: проверяем обязательные действия
@@ -424,10 +426,10 @@ locals
       }
     }
 
-    $lActionIndex($lActionIndex + 1)
+    ^lActionIndex.inc[]
   }
 
-  ^if(^lRequiredNames.count[] > 0){
+  ^if($lRequiredNames){
     $lRequiredList[^self._joinStrings[$lRequiredNames][, ]]
     ^self.error[the following arguments are required: ${lRequiredList}]
   }
@@ -452,7 +454,7 @@ locals
       }
     }
 
-    $lActionIndex($lActionIndex + 1)
+    ^lActionIndex.inc[]
   }
 
   $lResultArray[^array::create[$lNamespace;$lExtras]]
@@ -493,7 +495,7 @@ locals
       ^lParts.append[$lPart]
     }
 
-    $lActionIndex($lActionIndex + 1)
+    ^lActionIndex.inc[]
   }
 
   $lActionIndex(0)
@@ -506,7 +508,7 @@ locals
       ^lParts.append[$lArgString]
     }
 
-    $lActionIndex($lActionIndex + 1)
+    ^lActionIndex.inc[]
   }
 
   ^lParts.foreach[;lPart]{
@@ -540,14 +542,14 @@ ${lDescription}^#0A]
       ^lOptionals.append[$lAction]
     }
 
-    $lActionIndex($lActionIndex + 1)
+    ^lActionIndex.inc[]
   }
 
   $lMaxLength(0)
   ^lPositionals.foreach[;lAction]{
     $lInvocation[^self._formatActionInvocation[$lAction]]
     $lLength(^lInvocation.length[])
-    $lLength($lLength + 2)
+    ^lLength.inc(2)
 
     ^if($lLength > $lMaxLength){$lMaxLength($lLength)}
   }
@@ -555,7 +557,7 @@ ${lDescription}^#0A]
   ^lOptionals.foreach[;lAction]{
     $lInvocation[^self._formatActionInvocation[$lAction]]
     $lLength(^lInvocation.length[])
-    $lLength($lLength + 2)
+    ^lLength.inc(2)
 
     ^if($lLength > $lMaxLength){$lMaxLength($lLength)}
   }
@@ -564,7 +566,7 @@ ${lDescription}^#0A]
 
   ^if($lHelpPosition > 24){$lHelpPosition(24)}
 
-  ^if(^lPositionals.count[] > 0){
+  ^if($lPositionals){
     $lHelp[${lHelp}
 positional arguments:^#0A]
     ^lPositionals.foreach[;lAction]{
@@ -573,7 +575,7 @@ positional arguments:^#0A]
     }
   }
 
-  ^if(^lOptionals.count[] > 0){
+  ^if($lOptionals){
     $lHelp[${lHelp}
 options:^#0A]
     ^lOptionals.foreach[;lAction]{
@@ -669,7 +671,7 @@ ${lEpilog}^#0A]
 
   ^while($lIndex < $aCount){
     $lResult[${lResult} ]
-    $lIndex($lIndex + 1)
+    ^lIndex.inc[]
   }
 
   $result[$lResult]
@@ -769,7 +771,7 @@ ${lEpilog}^#0A]
       }
     }
 
-    $lActionIndex($lActionIndex + 1)
+    ^lActionIndex.inc[]
   }
 
   $result[]
@@ -886,7 +888,7 @@ ${lEpilog}^#0A]
 
   $lTuples[^self._getOptionTuples[$aArg]]
 
-  ^if(^lTuples.count[] > 0){
+  ^if($lTuples){
     $result[$.isOption(true) $.tuples[$lTuples]]
     ^return[]
   }
@@ -979,16 +981,16 @@ ${lEpilog}^#0A]
     $lPos($aPos)
 
     ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-      $lPos($lPos + 1)
+      ^lPos.inc[]
     }
 
     $lChar[^self._charAt[$aPattern;$lPos]]
 
     ^if($lChar eq "A"){
-      $lPos($lPos + 1)
+      ^lPos.inc[]
 
       ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-        $lPos($lPos + 1)
+        ^lPos.inc[]
       }
 
       $result[$.ok(true) $.n($lPos - $aPos)]
@@ -1013,15 +1015,15 @@ ${lEpilog}^#0A]
     $lPos($aPos)
 
     ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-      $lPos($lPos + 1)
+      ^lPos.inc[]
     }
 
     ^if(^self._charAt[$aPattern;$lPos] eq "A"){
-      $lPos($lPos + 1)
+      ^lPos.inc[]
     }
 
     ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-      $lPos($lPos + 1)
+      ^lPos.inc[]
     }
 
     $result[$.ok(true) $.n($lPos - $aPos)]
@@ -1033,11 +1035,11 @@ ${lEpilog}^#0A]
 
     ^if($aIsOption){
       ^while(^self._charAt[$aPattern;$lPos] eq "A"){
-        $lPos($lPos + 1)
+        ^lPos.inc[]
       }
     }{
       ^while(^self._charAt[$aPattern;$lPos] eq "A" || ^self._charAt[$aPattern;$lPos] eq "-"){
-        $lPos($lPos + 1)
+        ^lPos.inc[]
       }
     }
 
@@ -1051,16 +1053,16 @@ ${lEpilog}^#0A]
 
     ^if($aIsOption){
       ^while(^self._charAt[$aPattern;$lPos] eq "A"){
-        $lMatched($lMatched + 1)
-        $lPos($lPos + 1)
+        ^lMatched.inc[]
+        ^lPos.inc[]
       }
     }{
       ^while(^self._charAt[$aPattern;$lPos] eq "A" || ^self._charAt[$aPattern;$lPos] eq "-"){
         ^if(^self._charAt[$aPattern;$lPos] eq "A"){
-          $lMatched($lMatched + 1)
+          ^lMatched.inc[]
         }
 
-        $lPos($lPos + 1)
+        ^lPos.inc[]
       }
     }
 
@@ -1093,7 +1095,7 @@ ${lEpilog}^#0A]
         ^return[]
       }
 
-      $lIndex($lIndex + 1)
+      ^lIndex.inc[]
     }
 
     $result[$.ok(true) $.n($lN)]
@@ -1105,7 +1107,7 @@ ${lEpilog}^#0A]
 
   ^while($lIndex < $lN){
     ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-      $lPos($lPos + 1)
+      ^lPos.inc[]
     }
 
     ^if(^self._charAt[$aPattern;$lPos] ne "A"){
@@ -1113,12 +1115,12 @@ ${lEpilog}^#0A]
       ^return[]
     }
 
-    $lPos($lPos + 1)
-    $lIndex($lIndex + 1)
+    ^lPos.inc[]
+    ^lIndex.inc[]
   }
 
   ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-    $lPos($lPos + 1)
+    ^lPos.inc[]
   }
 
   $result[$.ok(true) $.n($lPos - $aPos)]
@@ -1152,7 +1154,7 @@ ${lEpilog}^#0A]
 
 @_actionName[aAction]
 ## Имя действия для сообщений: option-strings через '/', metavar или dest.
-  ^if(^aAction.optionStrings.count[] > 0){
+  ^if($aAction.optionStrings){
     $result[^self._joinStrings[$aAction.optionStrings][/]]
     ^return[]
   }
@@ -1188,7 +1190,7 @@ ${lEpilog}^#0A]
   ^while($lIndex < $aCount){
     $lSourceIndex($aStart + $lIndex)
     ^lResult.append[$aArray.[$lSourceIndex]]
-    $lIndex($lIndex + 1)
+    ^lIndex.inc[]
   }
 
   $result[$lResult]
@@ -1211,7 +1213,7 @@ ${lEpilog}^#0A]
     $lChar[^lSlice.mid($lIndex;1)]
 
     ^if($lChar eq "A"){
-      $lA($lA + 1)
+      ^lA.inc[]
     }{
       ^if($lChar ne "-"){
         $result(false)
@@ -1219,7 +1221,7 @@ ${lEpilog}^#0A]
       }
     }
 
-    $lIndex($lIndex + 1)
+    ^lIndex.inc[]
   }
 
   ^if($lNargs eq "default"){
@@ -1257,7 +1259,7 @@ ${lEpilog}^#0A]
     $lScan($aPos)
 
     ^while($lScan < $lLength && ^self._charAt[$aPattern;$lScan] ne "O"){
-      $lScan($lScan + 1)
+      ^lScan.inc[]
     }
 
     $lMax($lScan - $aPos)
@@ -1270,7 +1272,7 @@ ${lEpilog}^#0A]
       ^lResult.append[$lCount]
     }
 
-    $lCount($lCount - 1)
+    ^lCount.dec[]
   }
 
   $result[$lResult]
@@ -1316,9 +1318,9 @@ ${lEpilog}^#0A]
       ^if($lEnd < ^aPattern.length[] && ^self._charAt[$aPattern;$lEnd] eq "O"){
         $lLastIndex(^lMatchCounts.count[] - 1)
 
-        ^while(^lMatchCounts.count[] > 0 && $lMatchCounts.[$lLastIndex] == 0){
+        ^while($lMatchCounts && $lMatchCounts.[$lLastIndex] == 0){
           ^self._removeAt[$lMatchCounts;$lLastIndex]
-          $lLastIndex($lLastIndex - 1)
+          ^lLastIndex.dec[]
         }
       }
 
@@ -1326,7 +1328,7 @@ ${lEpilog}^#0A]
       ^return[]
     }
 
-    $lTryCount($lTryCount - 1)
+    ^lTryCount.dec[]
   }
 
   $result[$.ok(false)]
@@ -1358,7 +1360,7 @@ ${lEpilog}^#0A]
       ^break[]
     }
 
-    $lTryCount($lTryCount - 1)
+    ^lTryCount.dec[]
   }
 
   ^if($lFound){
@@ -1385,14 +1387,14 @@ ${lEpilog}^#0A]
             ^break[]
           }
 
-          $lDashSearch($lDashSearch + 1)
+          ^lDashSearch.inc[]
         }
       }
 
       ^self._takeAction[$lActionIndex;$lAction;$lActionArgs;$void;$aNamespace;$aSeen]
-      $lPos($lPos + $lArgCount)
+      ^lPos.inc($lArgCount)
       ^self._removeAt[$aPositionals](0)
-      $lIndex($lIndex + 1)
+      ^lIndex.inc[]
     }
 
     $result($lPos)
@@ -1872,7 +1874,7 @@ ${lEpilog}^#0A]
     ^lLines.append[$lCurrent]
   }
 
-  ^if(^lLines.count[] == 0){
+  ^if(!$lLines){
     ^lLines.append[]
   }
 
@@ -1906,7 +1908,7 @@ ${lEpilog}^#0A]
       $lCurrent[${lCurrent}${lChar}]
     }
 
-    $lIndex($lIndex + 1)
+    ^lIndex.inc[]
   }
 
   ^if($lCurrent ne ""){
@@ -1922,7 +1924,7 @@ ${lEpilog}^#0A]
     ^return[]
   }
 
-  ^if(!($aAction.choices is void) && ^aAction.choices.count[] > 0){
+  ^if(!($aAction.choices is void) && $aAction.choices){
     $lNames[]
     ^aAction.choices.foreach[;lChoice]{
       $lChoiceString[^self._valueToString[$lChoice]]
@@ -1979,7 +1981,7 @@ ${lEpilog}^#0A]
   ^while($lIndex < $lN){
     ^if($lIndex > 0){$lResult[${lResult} ]}
     $lResult[${lResult}${lMetavar}]
-    $lIndex($lIndex + 1)
+    ^lIndex.inc[]
   }
 
   $result[$lResult]
@@ -2044,7 +2046,7 @@ ${lEpilog}^#0A]
       }
     }
 
-    $lLineIndex($lLineIndex + 1)
+    ^lLineIndex.inc[]
   }
 
   $result[$lResultOut]
@@ -2067,7 +2069,7 @@ ${lEpilog}^#0A]
       $lCurrent[${lCurrent}${lChar}]
     }
 
-    $lIndex($lIndex + 1)
+    ^lIndex.inc[]
   }
 
   ^lLines.append[$lCurrent]
