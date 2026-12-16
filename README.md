@@ -8,8 +8,8 @@ AES-128/192/256 (GCM/CBC), P3C-конверт, HKDF-SHA256, генерация �
 Upstream — [репозиторий Parser3 на GitHub](https://github.com/artlebedev/parser3).
 Apus развивается как совместимый форк: основан на актуальных head-версиях
 upstream `master` на момент синхронизации и не меняет API существующих
-классов Parser3. Новые публичные классы живут в namespace `apus/`, чтобы не
-пересекаться с upstream.
+классов Parser3. Новые встроенные публичные классы живут в namespace `apus/`,
+чтобы не пересекаться с upstream.
 
 Код Parser3 лежит в `parser3/`; всё остальное в корне — наш слой: сборка,
 документация, тесты и reference implementations. В патч для
@@ -20,8 +20,12 @@ upstream `master` на момент синхронизации и не меня�
 - Существующие публичные классы Parser3 сохраняют API. Поведение не меняется,
   кроме добавленной поддержки macOS `response-timeout` и появления новых
   классов в `$CLASSES`/reflection.
-- Новые классы Apus живут в namespace `apus/`: `apus/crypto`, временный
-  `apus/legacy`, будущие `apus/jwt` и другие.
+- Новые встроенные классы Apus живут в namespace `apus/`: `apus/crypto`,
+  временный `apus/legacy`, будущие `apus/jwt` и другие.
+- Помимо встроенных классов `apus/*`, в `lab/` есть экспериментальные классы
+  на Parser3 — сейчас `apusArgparse`; они не входят в бинарник, подключаются
+  через `@USE` и не следуют namespace `apus/` (исключение для лаборатории,
+  ADR 0007).
 - Wire-формат P3C и HKDF info strings стабильны; уже созданные конверты
   читаются новыми версиями.
 - Изменения в upstream-коде — только инфраструктурные и платформенные:
@@ -32,13 +36,28 @@ upstream `master` на момент синхронизации и не меня�
 
 ## Новые классы
 
-Apus добавляет новые публичные классы в namespace `apus/`; существующие
-классы Parser3 не меняются:
+Apus добавляет новые публичные классы; существующие классы Parser3 не
+меняются.
+
+### Встроенные классы `apus/*`
+
+Встроенные в бинарник классы живут в namespace `apus/`:
 
 - [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, P3C-конверт, HKDF-SHA256,
   `aes-genkey`, `genpassword`, `argon2id-crypt`, `openssl-version`, `p3c-info`.
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pg-aes-encrypt`/`pg-aes-decrypt` для миграции старых данных; будет удалён.
+
+### Экспериментальные классы на Parser3
+
+Экспериментальные классы на Parser3 лежат в `lab/`, не входят в бинарник и
+подключаются через `@USE`:
+
+- [`apusArgparse`](lab/argparse/README.md) — экспериментальный порт
+  публичного интерфейса Python `argparse` на чистом Parser3 (без C++):
+  объявление позиционных и опциональных аргументов, `parseArgs`/
+  `parseKnownArgs`, help/usage и `apus.argparse.exit`. Скрипт —
+  `lab/argparse/argparse.p`.
 
 Остальные изменения — инфраструктурные: сборка `apus build`, Docker/CI,
 baseline и контроль размера.
