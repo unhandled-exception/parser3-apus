@@ -1,0 +1,104 @@
+# lab/net — apusNet: regexp-разбор URL на Parser3
+
+Исследовательский эксперимент: класс `apusNet` разбирает URL на чистом
+Parser3 без внешних зависимостей. Regexp-подход сохранён, но разбор строже и
+полнее, чем у `pfString:parseURL`; legacy-полей (`netloc`, `options`,
+`nameless`) нет.
+
+Класс живёт в `net.p`, статический (`@OPTIONS locals static`), подключается
+через `@USE` и не входит в бинарник. `lab/*` — вне namespace `apus/` и вне
+политики префикса ошибок `apus/<class>: `.
+
+## Запуск тестов
+
+```
+bin/parser3 lab/run_tests.p -v 'TestApusNet'
+```
+
+Тесты лежат в `tests/net_test.p` и покрывают функциональные и security-кейсы
+(см. ниже).
+
+## Публичный интерфейс
+
+```
+@USE
+lab/net/net.p
+
+$url[^apusNet:parseURL[$aURL;$aOptions]]
+```
+
+`^apusNet:parseURL[$aURL;$aOptions]` возвращает хеш или `[]` для
+пустого/void/невалидного URL (исключений не бросает).
+
+| Поле | Смысл |
+|---|---|
+| `scheme` | схема в нижнем регистре |
+| `user`, `password` | из userinfo; пусто, если не заданы |
+| `host` | домен/IPv4 или IPv6 в квадратных скобках; для relative/opaque пусто |
+| `port` | строка, валидированная `1..65535`; иначе пусто |
+| `path`, `query`, `fragment` | сырые компоненты без ведущих `?`/`#` |
+| `url` | исходный URL |
+| `params` | таблица с колонками `name;value;hasEquals` |
+| `kind` | `authority` \| `relative` \| `opaque` |
+
+### Опции
+
+| Опция | По умолчанию | Смысл |
+|---|---|---|
+| `decode` | `false` | декодировать `%XX` и `+` в `params.name`/`params.value`; `query` остаётся сырым; taint сохраняется |
+
+## Примеры
+
+```
+$r[^apusNet:parseURL[https://user:pass@example.com:8080/a/b?x=1&flag#frag]]
+# kind=authority, scheme=https, user=user, password=pass,
+# host=example.com, port=8080, path=/a/b, query=x=1&flag, fragment=frag
+# params: x=1 (hasEquals=true), flag= (hasEquals=false)
+
+$r[^apusNet:parseURL[//host/path]]
+# kind=authority, scheme=, host=host, path=/path
+
+$r[^apusNet:parseURL[mailto:user@example.com]]
+# kind=opaque, scheme=mailto, host=, port=, path=user@example.com
+
+$r[^apusNet:parseURL[/path?a=1#h]]
+# kind=relative, path=/path, query=a=1, fragment=h
+
+$r[^apusNet:parseURL[example.com:8080/path]]
+# kind=authority, scheme=, host=example.com, port=8080, path=/path
+
+$r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(true)]]
+# params.name=em, params.value=user+tag@example.com
+```
+
+## Поведение
+
+- `scheme://...` и protocol-relative `//host/...` — `kind=authority`.
+- `scheme:rest` без `//` (`mailto:`, `tel:`, `urn:`) — `kind=opaque`,
+  `host`/`port` пустые, остальное разбирается в `path`/`query`/`fragment`.
+- `/path`, `foo/bar`, `?q=1`, `#hash` — `kind=relative`.
+- Schemeless `example.com:8080/path`: если после `:` идут цифры — эвристика
+  host:port (`kind=authority`), иначе `scheme:rest` (`kind=opaque`).
+- `params`: одна строка на параметр в порядке появления; дубликаты имён
+  сохраняются; разделители `&` и `;`; пустые куски пропускаются; `?flag` →
+  `hasEquals=false`, `?flag=` → `hasEquals=true`.
+- Хеш `__urlRegexes` создаётся в `@auto[]`, а regexp компилируются лениво в
+  `parseURL` и кешируются в нём (ключи `authority`/`relative`/`opaque`);
+  повторные вызовы не компилируют regex заново.
+
+## Ошибки и ограничения
+
+- Пустой/void/невалидный URL (пробелы/control chars, битый authority,
+  несколько `@`, backslash в authority) даёт `[]`, а не исключение.
+- Порт вне `1..65535` даёт пустой `port` при разобранном authority.
+- `^apusNet:parseURL` не является заменой канонизации host для CSRF,
+  allowlist и SSRF-проверок: host/scheme для security-решений нужно
+  нормализовать и проверять отдельно.
+- Результаты остаются tainted, если tainted исходный `$aURL`; декодирование
+  taint не снимает и не использует `^taint[as-is]`/`untaint`.
+
+## Лицензии
+
+`lab/net` распространяется под MIT (см. [`../LICENSE.md`](../LICENSE.md));
+сторонние компоненты и атрибуция — в
+[`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).

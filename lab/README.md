@@ -16,6 +16,11 @@ lab/
 │   ├── THIRD_PARTY_NOTICES.md
 │   └── tests/
 │       └── argparse_test.p
+├── net/                   # apusNet — regexp-разбор URL
+│   ├── net.p
+│   ├── README.md
+│   └── tests/
+│       └── net_test.p
 ├── vendor/pf2/            # вендоренный тестовый фреймворк pf2 (MIT)
 │   ├── unittest.p
 │   ├── LICENSE.md
@@ -47,9 +52,8 @@ bin/parser3 lab/run_tests.p -r=12345
 - `[test_regex]` — позиционный фильтр по имени `path@Class.method`
   (регистронезависимый regexp).
 
-Модульные README лежат рядом с модулями: сейчас это
-[`argparse/README.md`](argparse/README.md); README будущего модуля `net/` —
-`net/README.md` (`#255`).
+Модульные README лежат рядом с модулями: [`argparse/README.md`](argparse/README.md)
+и [`net/README.md`](net/README.md).
 
 ## Тестовый каркас
 
