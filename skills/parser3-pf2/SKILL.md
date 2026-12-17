@@ -277,7 +277,7 @@ locals
 $result[^self.aggregate[
   $self.type as type;
   min($self.period) as from;
-  max($self.period) as to;
+  max($self.period) as to
 ][
   ^hash::create[$aOptions]
   $.asTable(true)
