@@ -152,7 +152,7 @@
     "calls": {
       "patterns": [
         {
-          "begin": "\\^(?:if|for|while|switch|case|continue|break|return)\\b",
+          "begin": "\\^(?:if|for|while|switch|case|continue|break|return)(?![A-Za-z0-9_\\u0080-\\uFFFF/$+*?<>!.-])",
           "beginCaptures": {
             "0": { "name": "keyword.control.flow.parser3" }
           },
@@ -162,7 +162,7 @@
           ]
         },
         {
-          "begin": "\\^(?:eval|process)\\b",
+          "begin": "\\^(?:eval|process)(?![A-Za-z0-9_\\u0080-\\uFFFF/$+*?<>!.-])",
           "beginCaptures": {
             "0": { "name": "keyword.parser3" }
           },
@@ -175,7 +175,7 @@
           "begin": "\\^((?:[A-Za-z0-9_\\u0080-\\uFFFF/$+*?<>!-]+(?:/[A-Za-z0-9_\\u0080-\\uFFFF/+*?<>!-]+)*))(::)([A-Za-z0-9_\\u0080-\\uFFFF/$+*?<>!-]+)",
           "beginCaptures": {
             "0": {
-              "name": "meta.function-call.constructor.parser3 entity.name.function.constructor.parser3 entity.name.function.parser3"
+              "name": "meta.function-call.parser3 entity.name.function.parser3"
             }
           },
           "end": "(?![\\[({\\])}])",

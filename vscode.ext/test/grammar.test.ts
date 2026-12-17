@@ -121,7 +121,8 @@ describe('TextMate grammar', () => {
     expect(hasScope(scopesOf(lines, 'apus/crypto'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'aes-encrypt'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'table'), 'entity.name.function')).toBe(true);
-    expect(hasScope(scopesOf(lines, 'sql'), 'entity.name.function.constructor')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'sql'), 'entity.name.function')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'sql'), 'entity.name.function.constructor')).toBe(false);
     expect(hasScope(scopesOf(lines, 'var.inc'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'var.++'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'var.--'), 'entity.name.function')).toBe(true);
@@ -167,6 +168,7 @@ describe('TextMate grammar', () => {
       '^return[]',
       '^eval($a)',
       '^process($a)',
+      '^if-foo[]',
     ].join('\n');
     const lines = tokenizeLines(text);
 
@@ -227,6 +229,11 @@ describe('TextMate grammar', () => {
       const line = lines.find((tokens) => tokens.map((t) => t.text).join('').startsWith(`^${keyword}`))!;
       expect(hasScope(line[0].scopes, 'keyword.parser3')).toBe(true);
     }
+    const keywordLikeCall = lines.find(
+      (tokens) => tokens.map((t) => t.text).join('') === '^if-foo[]',
+    )!;
+    expect(hasScope(keywordLikeCall[0].scopes, 'entity.name.function')).toBe(true);
+    expect(hasScope(keywordLikeCall[0].scopes, 'keyword')).toBe(false);
   });
 
   it('styles ^rem as a comment including nested braces and ^} escapes', () => {
