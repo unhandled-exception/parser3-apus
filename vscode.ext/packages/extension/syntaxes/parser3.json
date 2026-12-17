@@ -967,8 +967,91 @@
       ]
     },
     "variables": {
+      "patterns": [
+        {
+          "include": "#hash-key-variable"
+        },
+        {
+          "include": "#variable"
+        }
+      ]
+    },
+    "hash-key-variable": {
       "name": "variable.other.parser3",
-      "match": "\\$(?:\\{[^}\\n]*\\}|\\[[^\\]\\n]*\\]|\\([^)\\n]*\\)|\\.\\[[^\\]\\n]*\\]|\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(?:(?:\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*"
+      "match": "\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(?:(?:\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*"
+    },
+    "variable": {
+      "begin": "\\$(?:\\{[^}\\n]*\\}|\\[[^\\]\\n]*\\]|\\([^)\\n]*\\)|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)",
+      "beginCaptures": {
+        "0": {
+          "name": "variable.other.parser3"
+        }
+      },
+      "end": "(?![.:])",
+      "patterns": [
+        {
+          "name": "variable.other.parser3",
+          "match": "\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*(?::[A-Za-z_][A-Za-z0-9_-]*)*"
+        },
+        {
+          "name": "variable.other.parser3",
+          "match": ":[A-Za-z_][A-Za-z0-9_-]*"
+        },
+        {
+          "include": "#variable-dynamic-bracket"
+        },
+        {
+          "include": "#variable-dynamic-round"
+        },
+        {
+          "name": "variable.other.parser3",
+          "match": "\\."
+        }
+      ]
+    },
+    "variable-dynamic-bracket": {
+      "begin": "(\\.)(\\[)",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.parser3"
+        },
+        "2": {
+          "name": "punctuation.section.square.begin.parser3"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.square.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#parser3"
+        }
+      ]
+    },
+    "variable-dynamic-round": {
+      "begin": "(\\.)(\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.parser3"
+        },
+        "2": {
+          "name": "punctuation.section.expression.begin.parser3"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.expression.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
+        }
+      ]
     },
     "html-comment": {
       "name": "comment.block.html",
