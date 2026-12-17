@@ -152,7 +152,7 @@
     "calls": {
       "patterns": [
         {
-          "begin": "\\^(?:if|for|foreach|while|switch|case|continue|break|return)\\b",
+          "begin": "\\^(?:if|for|while|switch|case|continue|break|return)\\b",
           "beginCaptures": {
             "0": { "name": "keyword.control.flow.parser3" }
           },
@@ -162,7 +162,7 @@
           ]
         },
         {
-          "begin": "\\^(?:eval|process|sleep|cache|connect|taint|throw|try|untaint|use|apply-taint)\\b",
+          "begin": "\\^(?:eval|process)\\b",
           "beginCaptures": {
             "0": { "name": "keyword.parser3" }
           },

@@ -169,6 +169,10 @@ describe('TextMate grammar', () => {
       expect(line.map((t) => t.text)).toEqual([directive]);
       expect(line.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
     }
+    expect(hasScope(scopesOf(lines, 'lib/x.p'), 'string.unquoted.path')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'partial'), 'keyword.other.option')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'MyClass'), 'entity.name.type.class')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'Parent'), 'entity.name.type.class')).toBe(true);
 
     const staticMethod = findLine(lines, '@static:foo');
     const staticHead = [];
@@ -237,12 +241,13 @@ describe('TextMate grammar', () => {
       };
     };
     const scopes = pkg.contributes.semanticTokenScopes?.find((s) => s.language === 'parser3')?.scopes;
-    expect(scopes).toMatchObject({
+    expect(scopes).toEqual({
       class: ['entity.name.type.class.parser3'],
       method: ['entity.name.function.parser3'],
-      decorator: ['keyword.control.directive.parser3'],
-      keyword: ['keyword.control.flow.parser3'],
+      parameter: ['variable.parameter.parser3'],
       variable: ['variable.other.parser3'],
+      property: ['variable.other.parser3'],
+      decorator: ['keyword.control.directive.parser3'],
     });
   });
 

@@ -30,12 +30,15 @@ standalone `parser3-apus-lsp` tarball from the release.
   comment lines, while normal lines use standard indentation. Disable it with
   `parser3-apus.indent.commentAware` (default `true`); `Tab`/`Shift+Tab` are not
   overridden.
-- LSP semantic tokens (standard LSP types only, no custom theme): catalog
-  classes/methods (`class`/`method`, `declaration`, `static`, `defaultLibrary`),
+- LSP semantic tokens (standard LSP types only, no custom theme): classes and
+  methods (`class`/`method`, `declaration`, `static`, `defaultLibrary`),
   parameters, variables, properties, directives `@CLASS`/`@USE`/`@BASE`/
-  `@OPTIONS`, path strings for `@USE`/`^use`, and SQL context tokens
-  (`keyword`, `string`, `number`, `comment`, `operator`). Lexemes already
-  colored by basic highlighting (ordinary comments, strings, numbers,
+  `@OPTIONS`, whole call heads as one `method` token (including `^`, receiver,
+  `::` and method), control and builtin calls `^if`/`^eval` as `keyword`, path
+  strings for `@USE`/`^use`, and SQL context tokens (`keyword`, `string`,
+  `number`, `comment`, `operator`). Semantic token scopes are mapped to the
+  basic highlighting palette for themes without semantic token colors. Lexemes
+  already colored by basic highlighting (ordinary comments, strings, numbers,
   operators) are not duplicated.
 - Navigation v1: definition/references for classes (`^Class:…`, `@BASE`),
   methods (`^Class:method`, `^Class::method`, `^var.method` with limited local
@@ -142,12 +145,15 @@ scope `source.parser3`). Это самостоятельное расширен�
   настройкой `parser3-apus.indent.commentAware` (по умолчанию `true`);
   `Tab`/`Shift+Tab` не переопределяются.
 - Семантические токены LSP (только стандартные типы LSP, своей темы нет):
-  каталожные классы и методы (`class`/`method`, `declaration`, `static`,
+  классы и методы (`class`/`method`, `declaration`, `static`,
   `defaultLibrary`), параметры, переменные, свойства, директивы
-  `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`, строки путей `@USE`/`^use` и токены
+  `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`, заголовок вызова целиком одним токеном
+  `method` (включая `^`, получателя, `::` и метод), управляющие и встроенные
+  вызовы `^if`/`^eval` как `keyword`, строки путей `@USE`/`^use` и токены
   SQL-контекстов (`keyword`, `string`, `number`, `comment`, `operator`).
-  Лексемы, уже окрашенные базовой подсветкой (обычные комментарии, строки,
-  числа, операторы), не дублируются.
+  Scope семантических токенов замаплены на палитру базовой подсветки для тем
+  без semantic token colors. Лексемы, уже окрашенные базовой подсветкой
+  (обычные комментарии, строки, числа, операторы), не дублируются.
 - Навигация v1: definition/references для классов (`^Class:…`, `@BASE`),
   методов (`^Class:method`, `^Class::method`, `^var.method` с ограниченным
   локальным трекингом типов), литеральных путей `@USE`/`^use` и `^include`

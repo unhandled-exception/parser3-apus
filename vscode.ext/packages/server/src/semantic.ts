@@ -40,10 +40,10 @@ export const semanticTokensLegend = {
 type SemanticType = (typeof SEMANTIC_TOKEN_TYPES)[number];
 type SemanticModifier = (typeof SEMANTIC_TOKEN_MODIFIERS)[number];
 
+// Должен совпадать с keyword-правилами syntaxes/parser3.json.
 const KEYWORD_CALLS = new Set([
   'if',
   'for',
-  'foreach',
   'while',
   'switch',
   'case',
@@ -52,15 +52,6 @@ const KEYWORD_CALLS = new Set([
   'return',
   'eval',
   'process',
-  'sleep',
-  'cache',
-  'connect',
-  'taint',
-  'throw',
-  'try',
-  'untaint',
-  'use',
-  'apply-taint',
 ]);
 
 interface RawSemanticToken {
@@ -172,9 +163,10 @@ export function computeSemanticTokens(
     add(range, 'class', ['declaration'], 10);
   }
   for (const method of parse.symbols.methods) {
+    if (method.implicitMain || method.nameRange.end <= method.nameRange.start) continue;
     const mods: SemanticModifier[] = ['declaration'];
     if (method.isStatic) mods.push('static');
-    add(method.nameRange, 'method', mods, 10);
+    add({ start: method.range.start, end: method.nameRange.end }, 'method', mods, 10);
   }
 
   // Пути директив и ссылки на базовые классы.
@@ -200,7 +192,7 @@ export function computeSemanticTokens(
       continue;
     }
     const head = { start: call.range.start, end: call.methodRange.end };
-    if (KEYWORD_CALLS.has(call.methodName)) {
+    if (call.receiverKind === 'main' && KEYWORD_CALLS.has(call.methodName)) {
       add(head, 'keyword', [], 10);
       continue;
     }

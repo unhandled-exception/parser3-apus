@@ -11,5 +11,8 @@
   workspace, инкрементальной синхронизации документов, навигации
   definition/references, семантических токенов, runtime каталога и
   SQL-контекстов.
+- Монолитные semantic-токены: заголовок вызова `^...` одним `method`,
+  управляющие и встроенные вызовы `^if`/`^eval` как `keyword`, объявление
+  метода `@method` одним токеном.
 - CLI-команды `--stdio`, `--version` и `validate-catalog [--workspace <dir>]`.
 - Единый self-contained esbuild-бандл и встроенный ассет builtin-каталога.

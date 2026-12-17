@@ -135,7 +135,7 @@ describe('semantic tokens', () => {
     expect(find('decorator', '@OPTIONS')).toBeDefined();
     expect(find('string', 'lib/x.p')).toBeDefined();
     expect(find('class', 'MyClass', ['declaration'])).toBeDefined();
-    expect(find('method', 'foo', ['declaration', 'static'])).toBeDefined();
+    expect(find('method', '@static:foo', ['declaration', 'static'])).toBeDefined();
     expect(find('parameter', 'a', ['declaration'])).toBeDefined();
     expect(find('parameter', '*rest', ['declaration'])).toBeDefined();
     expect(find('variable', 'locals', ['declaration'])).toBeDefined();
@@ -166,6 +166,9 @@ describe('semantic tokens', () => {
       '^if($v){x}',
       '^eval($v)',
       '^switch($v){^case[x]}',
+      '^MyClass:if[]',
+      '^obj.process[]',
+      '@/balances/{year}[a]',
     ].join('\n');
     const { dir, ws } = setupProject({ 'main.p': code });
     const tokens = tokensFor(ws, path.join(dir, 'main.p'));
@@ -195,6 +198,16 @@ describe('semantic tokens', () => {
       ['keyword', '^switch'],
       ['variable', 'v'],
       ['keyword', '^case'],
+    ]);
+    expect(lineTokens(8).map((t) => [t.type, t.text, t.modifiers])).toEqual([
+      ['method', '^MyClass:if', ['static']],
+    ]);
+    expect(lineTokens(9).map((t) => [t.type, t.text, t.modifiers])).toEqual([
+      ['method', '^obj.process', []],
+    ]);
+    expect(lineTokens(10).map((t) => [t.type, t.text])).toEqual([
+      ['method', '@/balances/{year}'],
+      ['parameter', 'a'],
     ]);
   });
 

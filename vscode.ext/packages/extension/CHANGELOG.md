@@ -14,6 +14,9 @@
   true }`, без `blockComment`.
 - Команды comment-aware indent/outdent с настройкой
   `parser3-apus.indent.commentAware`.
+- Монолитная подсветка конструкций Parser3: директивы и сложные имена методов
+  одним цветом, вызовы целиком одним цветом, `^if`/`^eval` как keyword,
+  нейтральные скобки параметров и маппинг semantic token scopes под темы.
 - Встроенный переносимый языковой сервер (`parser3-apus-lsp`) с definition,
   references, семантическими токенами, слоями каталога/SQL, командами
   `Restart Language Server` и `Validate Catalog`.
