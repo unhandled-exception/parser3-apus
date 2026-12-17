@@ -49,7 +49,7 @@ Issues live on GitHub at `unhandled-exception/parser3-apus`, managed via `gh`. S
 
 ### Triage labels
 
-Default canonical vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+Default canonical vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`; `on-hold` marks a paused ticket that must not be worked on until the label is removed. See `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
