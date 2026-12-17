@@ -8,10 +8,8 @@
 ### Добавлено
 
 - Первое расширение `parser3-apus-code` (`unhandled-exception.parser3-apus-code`)
-  как самостоятельное расширение для Parser3 в VS Code; при установленном
-  `parser3-code` показывается однократное предупреждение о возможном
-  дублировании возможностей.
-- Язык `parser3` для `.p`/`.pt`, TextMate-грамматика со встраиванием
+  как самостоятельное расширение для Parser3 в VS Code.
+- Язык `parser3` для `.p`/`.pt`, грамматика подсветки со встраиванием
   HTML/CSS/JS и вставками Parser3, `lineComment: { "comment": "#", "noIndent":
   true }`, без `blockComment`.
 - Команды comment-aware indent/outdent с настройкой

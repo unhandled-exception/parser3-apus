@@ -1,8 +1,7 @@
 # Parser3 APUS for VS Code
 
 Extension ID: `unhandled-exception.parser3-apus-code` (language id `parser3`,
-scope `source.parser3`). It is an independent Parser3 extension for VS Code and
-can be installed alongside `parser3-code`.
+scope `source.parser3`). It is an independent Parser3 extension for VS Code.
 
 ## Installing
 
@@ -15,19 +14,10 @@ The bundled language server runs inside VS Code's built-in Node
 required. For another editor or a system installation, publish/use the
 standalone `parser3-apus-lsp` tarball from the release.
 
-### Coexistence with `parser3-code`
-
-Both extensions are independent and may be installed together, but they share
-language id `parser3` and scope `source.parser3`, so enabling both can
-duplicate language features. If `parser3-code` is installed, Parser3 APUS
-shows a one-time, non-blocking warning with a button to open the Extensions
-view; it never removes it automatically and does not depend on it. To avoid
-duplicate features, it is recommended to keep only one of them enabled.
-
 ## Features
 
 - Language `parser3` for `.p` and `.pt` (`.html` is not captured by default).
-- TextMate highlighting for Parser3 plus embedded HTML/CSS/JS, with Parser3
+- Syntax highlighting for Parser3 and embedded HTML/CSS/JS, with Parser3
   insertions highlighted in tags, attributes, HTML comments, `<script>` and
   `<style>` — works without the language server and without the catalog/SQL.
 - Standard VS Code line comments using `lineComment: { "comment": "#",
@@ -44,9 +34,9 @@ duplicate features, it is recommended to keep only one of them enabled.
   classes/methods (`class`/`method`, `declaration`, `static`, `defaultLibrary`),
   parameters, variables, properties, directives `@CLASS`/`@USE`/`@BASE`/
   `@OPTIONS`, path strings for `@USE`/`^use`, and SQL context tokens
-  (`keyword`, `string`, `number`, `comment`, `operator`). Base lexemes already
-  colored by TextMate (ordinary comments, strings, numbers, operators) are not
-  duplicated.
+  (`keyword`, `string`, `number`, `comment`, `operator`). Lexemes already
+  colored by basic highlighting (ordinary comments, strings, numbers,
+  operators) are not duplicated.
 - Navigation v1: definition/references for classes (`^Class:…`, `@BASE`),
   methods (`^Class:method`, `^Class::method`, `^var.method` with limited local
   type tracking), `@USE`/`^use` literal paths and `^include` (ordinary call to a
@@ -98,8 +88,8 @@ reloads without reparsing CST.
   diagnostics.
 - Multi-root workspace: each folder is a separate project, one server per
   window.
-- TextMate does not know the catalog or SQL; semantic tokens require the
-  language server.
+- Basic highlighting does not know the catalog or SQL; semantic tokens require
+  the language server.
 
 ## Building, packaging and releasing
 
@@ -120,8 +110,7 @@ never commit tokens or credentials.
 # Parser3 APUS для VS Code
 
 ID расширения: `unhandled-exception.parser3-apus-code` (language id `parser3`,
-scope `source.parser3`). Это самостоятельное расширение для Parser3 в VS Code;
-его можно устанавливать вместе с `parser3-code`.
+scope `source.parser3`). Это самостоятельное расширение для Parser3 в VS Code.
 
 ## Установка
 
@@ -135,20 +124,10 @@ scope `source.parser3`). Это самостоятельное расширен�
 требуется. Для другого редактора или системной установки используйте
 отдельный тарбол `parser3-apus-lsp` из релиза.
 
-### Сосуществование с `parser3-code`
-
-Оба расширения самостоятельны и могут быть установлены одновременно, но они
-используют общий language id `parser3` и scope `source.parser3`, поэтому
-включение обоих может дублировать возможности языка. Если `parser3-code`
-установлен, Parser3 APUS однократно показывает неблокирующее предупреждение с
-кнопкой открытия списка расширений; он не удаляет его автоматически и не
-зависит от него. Чтобы избежать дублирования возможностей, рекомендуется
-оставить включённым только одно из расширений.
-
 ## Возможности
 
 - Язык `parser3` для `.p` и `.pt` (`.html` по умолчанию не захватывается).
-- Подсветка TextMate для Parser3 и встроенных HTML/CSS/JS: вставки Parser3
+- Подсветка синтаксиса для Parser3 и встроенных HTML/CSS/JS: вставки Parser3
   подсвечиваются в тегах, атрибутах, HTML-комментариях, `<script>` и
   `<style>` — работает без языкового сервера и без каталога/SQL.
 - Штатное строчное комментирование VS Code с `lineComment: { "comment": "#",
@@ -167,7 +146,7 @@ scope `source.parser3`). Это самостоятельное расширен�
   `defaultLibrary`), параметры, переменные, свойства, директивы
   `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`, строки путей `@USE`/`^use` и токены
   SQL-контекстов (`keyword`, `string`, `number`, `comment`, `operator`).
-  Базовые лексемы, которые уже красит TextMate (обычные комментарии, строки,
+  Лексемы, уже окрашенные базовой подсветкой (обычные комментарии, строки,
   числа, операторы), не дублируются.
 - Навигация v1: definition/references для классов (`^Class:…`, `@BASE`),
   методов (`^Class:method`, `^Class::method`, `^var.method` с ограниченным
@@ -219,8 +198,8 @@ SQL-настройки и данные каталога не хранятся в
   `^CLASS_PATH.append` не разрешаются и не дают ложных переходов или
   диагностик.
 - Multi-root workspace: каждая папка — отдельный проект, один сервер на окно.
-- TextMate не знает каталог и SQL; семантические токены требуют языковой
-  сервер.
+- Базовая подсветка не знает каталог и SQL; семантические токены требуют
+  языковой сервер.
 
 ## Сборка, упаковка и релиз
 

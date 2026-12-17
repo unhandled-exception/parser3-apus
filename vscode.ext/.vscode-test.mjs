@@ -34,7 +34,7 @@ const config = vsixMode
       extensionDevelopmentPath: path.resolve('packages/extension'),
       launchArgs: [
         '--extensions-dir',
-        path.resolve('fixtures/extensions'),
+        path.resolve('.vscode-test', 'extensions'),
         '--no-sandbox',
         '--disable-gpu',
         '--disable-dev-shm-usage',
