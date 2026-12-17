@@ -987,7 +987,7 @@
           "name": "variable.other.parser3"
         }
       },
-      "end": "(?![.:])",
+      "end": "(?![.:(])",
       "patterns": [
         {
           "name": "variable.other.parser3",
@@ -1006,6 +1006,29 @@
         {
           "name": "variable.other.parser3",
           "match": "\\."
+        },
+        {
+          "include": "#variable-call"
+        }
+      ]
+    },
+    "variable-call": {
+      "name": "meta.expression.parser3",
+      "begin": "\\(",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.expression.begin.parser3"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.expression.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
         }
       ]
     },

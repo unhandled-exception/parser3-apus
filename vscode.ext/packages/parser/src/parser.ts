@@ -546,17 +546,32 @@ export class Parser {
         this.parseNumber();
         continue;
       }
-      if (/[A-Za-z_\u0080-\uFFFF]/.test(ch) || ch === '-') {
+      if (ch === '-') {
+        if (this.text.startsWith('--', this.pos)) {
+          this.emit('operator', this.pos, this.pos + 2);
+          this.pos += 2;
+          continue;
+        }
+        const fileTest = ['-f', '-d', '-l'].find(
+          (operator) =>
+            this.text.startsWith(operator, this.pos) &&
+            isWordBoundary(this.text[this.pos + operator.length]),
+        );
+        if (fileTest) {
+          this.emit('keyword', this.pos, this.pos + fileTest.length);
+          this.pos += fileTest.length;
+          continue;
+        }
+        this.emit('operator', this.pos, this.pos + 1);
+        this.pos++;
+        continue;
+      }
+      if (/[A-Za-z_\u0080-\uFFFF]/.test(ch)) {
         const start = this.pos;
         let end = this.pos;
         while (end < this.n && /[A-Za-z0-9_\u0080-\uFFFF-]/.test(this.text[end])) end++;
         const word = this.text.slice(start, end);
         if (WORD_OPERATORS.has(word)) {
-          this.emit('keyword', start, end);
-          this.pos = end;
-          continue;
-        }
-        if (word === '-f' || word === '-d' || word === '-l') {
           this.emit('keyword', start, end);
           this.pos = end;
           continue;
