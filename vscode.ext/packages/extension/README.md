@@ -46,12 +46,15 @@ standalone `parser3-apus-lsp` tarball from the release.
   project `@include`). Builtin/`apus/*`/catalog symbols have no definition;
   references find workspace usages.
 - SQL contexts from the catalog: builtin `parser3.builtin.sql`,
-  `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`, plus
-  optional custom `user`/`project` layers and a conservative heuristic enabled
-  by default (disable in the catalog with `settings.sql.heuristic.enabled:
-  false`). Nested Parser3 expressions inside SQL bodies keep their Parser3
-  tokens; branches of nested `^if`/`^for`/`^switch` are Parser3 holes and are
-  not SQL-tokenized in v1; PL/SQL and T-SQL are not parsed.
+  `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
+  `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context` and
+  `parser3.apply-taint-sql`, plus optional custom `user`/`project` layers and
+  a conservative heuristic enabled by default (disable in the catalog with
+  `settings.sql.heuristic.enabled: false`). Nested Parser3 expressions inside
+  SQL bodies keep their Parser3 tokens; SQL-emitting branches of
+  `^if`/`^ifdef`/`^switch`/`^case`/`^foreach`/`^for` are tokenized as SQL with
+  holes between branches, while other nested calls remain Parser3 holes;
+  PL/SQL and T-SQL are not parsed.
 
 ## Settings
 
@@ -160,12 +163,15 @@ scope `source.parser3`). Это самостоятельное расширен�
   (обычный вызов проектного `@include`). У встроенных/`apus/*`/каталожных
   символов definition пустой; references ищет использования в workspace.
 - SQL-контексты из каталога: встроенные `parser3.builtin.sql`,
-  `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`, а
-  также опциональные слои `user`/`project` и осторожная эвристика, включённая
-  по умолчанию (отключается в каталоге через `settings.sql.heuristic.enabled:
-  false`). Вложенные выражения Parser3 внутри SQL-тел сохраняют свои токены
-  Parser3; ветви вложенных `^if`/`^for`/`^switch` являются Parser3-дырами и в
-  v1 не размечаются как SQL; PL/SQL и T-SQL не разбираются.
+  `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
+  `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context` и
+  `parser3.apply-taint-sql`, а также опциональные слои `user`/`project` и
+  осторожная эвристика, включённая по умолчанию (отключается в каталоге через
+  `settings.sql.heuristic.enabled: false`). Вложенные выражения Parser3
+  внутри SQL-тел сохраняют свои токены Parser3; SQL-выделяющие ветви
+  `^if`/`^ifdef`/`^switch`/`^case`/`^foreach`/`^for` размечаются как SQL с
+  дырами-разделителями между ветвями, остальные вложенные вызовы остаются
+  Parser3-дырами; PL/SQL и T-SQL не разбираются.
 
 ## Настройки
 

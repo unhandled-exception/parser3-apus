@@ -3,6 +3,16 @@
 Все заметные изменения расширения Parser3 APUS для VS Code. Версии идут
 синхронно с `parser3-apus-lsp` по линии тегов `code-vX.Y.Z`.
 
+## [Unreleased]
+
+### Добавлено
+
+- SQL-контексты для квадратных скобок PF2 ORM (`where`, `join`, `orderBy`,
+  `groupBy`, `window`, `selectFields`), `aggregate`/`aggregateSQL`/`select`,
+  `asContext[where|update|group|select]`, `^apply-taint[sql][...]` и
+  SQL-ветвей `^if`/`^ifdef`/`^switch`/`^case`/`^foreach`/`^for`; в каталог
+  добавлены MAIN-правила и literal/`requireSqlLike` guard-и.
+
 ## [0.1.0] - 2026-12-16
 
 ### Добавлено

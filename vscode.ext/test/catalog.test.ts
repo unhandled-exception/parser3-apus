@@ -62,6 +62,11 @@ describe('catalog schema and validation', () => {
         'parser-ru.sql-library',
         'pf2.sql-connection',
         'pf2.sql-orm-options',
+        'pf2.sql-orm-options-string',
+        'pf2.sql-orm-aggregate',
+        'pf2.sql-orm-select',
+        'pf2.sql-as-context',
+        'parser3.apply-taint-sql',
       ]),
     );
     expect(builtin.settings.sql).toMatchObject({
@@ -142,6 +147,125 @@ describe('catalog schema and validation', () => {
       },
     );
     expect(enabledRule.ok).toBe(false);
+  });
+
+  it('supports main receivers, argument literal guards and SQL-like body guards', () => {
+    const valid = validateLayer({
+      schemaVersion: 1,
+      sqlRules: [
+        {
+          id: 'r.main',
+          match: {
+            kind: 'call',
+            receiver: { kind: 'main' },
+            methods: ['apply-taint'],
+            callSyntax: ['main'],
+            body: {
+              argumentIndex: 1,
+              syntax: 'string',
+              guard: { argumentIndex: 0, values: ['sql'] },
+            },
+          },
+          sql: { mode: 'statement', interpolation: 'parser3' },
+        },
+        {
+          id: 'r.select',
+          match: {
+            kind: 'call',
+            receiver: { kind: 'any' },
+            methods: ['select'],
+            body: { argumentIndex: 0, syntax: 'string', requireSqlLike: true },
+          },
+          sql: { mode: 'expression', interpolation: 'parser3' },
+        },
+      ],
+    });
+    expect(valid.ok).toBe(true);
+
+    const emptyGuard = validateLayer({
+      schemaVersion: 1,
+      sqlRules: [
+        {
+          id: 'r.bad',
+          match: {
+            kind: 'call',
+            receiver: { kind: 'main' },
+            methods: ['apply-taint'],
+            body: {
+              argumentIndex: 0,
+              syntax: 'string',
+              guard: { argumentIndex: 0, values: [] },
+            },
+          },
+          sql: { mode: 'statement', interpolation: 'parser3' },
+        },
+      ],
+    });
+    expect(emptyGuard.ok).toBe(false);
+    expect(emptyGuard.errors[0].pointer).toContain('/match/body/guard/values');
+
+    const unknownGuardField = validateLayer({
+      schemaVersion: 1,
+      sqlRules: [
+        {
+          id: 'r.bad-extra',
+          match: {
+            kind: 'call',
+            receiver: { kind: 'any' },
+            methods: ['x'],
+            body: {
+              argumentIndex: 0,
+              syntax: 'code-block',
+              guard: { argumentIndex: 0, values: ['x'], extra: true },
+            },
+          },
+          sql: { mode: 'statement', interpolation: 'parser3' },
+        },
+      ],
+    });
+    expect(unknownGuardField.ok).toBe(false);
+    expect(unknownGuardField.errors[0].pointer).toContain('/match/body/guard');
+  });
+
+  it('builtin presets include square PF2 ORM options and guarded apply-taint/asContext rules', () => {
+    const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
+    const byId = new Map<string, any>(builtin.sqlRules.map((r: any) => [r.id, r]));
+    expect(byId.get('pf2.sql-orm-options').match.valueSyntax).toEqual([
+      'code-block',
+      'string',
+    ]);
+    expect(byId.get('pf2.sql-orm-options').match.callMethods).toEqual(
+      expect.arrayContaining(['aggregateSQL', 'allSQL']),
+    );
+    expect(byId.get('pf2.sql-orm-aggregate').match).toMatchObject({
+      kind: 'call',
+      methods: ['aggregate', 'aggregateSQL'],
+      body: { argumentIndex: 0, syntax: 'string' },
+    });
+    expect(byId.get('pf2.sql-orm-select').match).toMatchObject({
+      kind: 'call',
+      methods: ['select'],
+      body: { argumentIndex: 0, syntax: 'string', requireSqlLike: true },
+    });
+    expect(byId.get('pf2.sql-as-context').match).toMatchObject({
+      kind: 'call',
+      methods: ['asContext'],
+      body: {
+        argumentIndex: 1,
+        syntax: 'code-block',
+        guard: { argumentIndex: 0, values: ['where', 'update', 'group', 'select'] },
+      },
+    });
+    expect(byId.get('parser3.apply-taint-sql').match).toMatchObject({
+      kind: 'call',
+      receiver: { kind: 'main' },
+      methods: ['apply-taint'],
+      body: {
+        argumentIndex: 1,
+        syntax: 'string',
+        guard: { argumentIndex: 0, values: ['sql'] },
+      },
+    });
   });
 });
 

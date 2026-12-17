@@ -1,4 +1,4 @@
-import { CstNode, CallSite, ParseResult } from '@parser3-apus/parser';
+import { CstNode, CallSite, ParseResult, Token } from '@parser3-apus/parser';
 import { SqlDialect } from '@parser3-apus/catalog';
 
 export interface ProjectionUnit {
@@ -84,10 +84,23 @@ function decodeEscape(text: string): string {
   return text.length >= 2 ? text[1] : '';
 }
 
+const SQL_BRANCH_CALLS = new Set(['if', 'ifdef', 'switch', 'case', 'foreach', 'for']);
+
+function isSqlBranchCall(node: CstNode): boolean {
+  if (node.type !== 'CallExpression' || !node.rawName || !SQL_BRANCH_CALLS.has(node.rawName)) {
+    return false;
+  }
+  const receiverKind = (node.detail as { receiverKind?: string } | undefined)?.receiverKind;
+  if (receiverKind === 'main') return true;
+  // Коллекции PF2 генерируют SQL-фрагменты через ^list.foreach[...]{...}.
+  return node.rawName === 'foreach' || node.rawName === 'for';
+}
+
 /**
  * Строит литеральную SQL-проекцию региона исходника. Вызовы и переменные
  * Parser3 становятся дырами; экранирования Parser3 раскрываются в символы,
- * сохраняющие исходный диапазон.
+ * сохраняющие исходный диапазон. Ветви SQL-выделяющих управляющих вызовов
+ * разбираются как SQL с дырами-разделителями между ветвями.
  */
 export function buildProjection(
   parseResult: ParseResult,
@@ -99,11 +112,52 @@ export function buildProjection(
     if (units.length > 0 && units[units.length - 1].hole) return;
     units.push({ ch: ' ', hole: true });
   };
+  const visitToken = (token: Token): void => {
+    if (token.end <= start || token.start >= end) return;
+    if (token.kind === 'comment') {
+      addHole();
+      return;
+    }
+    if (token.kind === 'escape') {
+      const decoded = decodeEscape(token.text);
+      for (const ch of decoded) {
+        units.push({ ch, srcStart: token.start, srcEnd: token.end });
+      }
+      return;
+    }
+    const from = Math.max(token.start, start);
+    const to = Math.min(token.end, end);
+    for (let i = from; i < to; i++) {
+      units.push({
+        ch: parseResult.text[i],
+        srcStart: i,
+        srcEnd: i + 1,
+      });
+    }
+  };
   const visit = (node: CstNode): void => {
     if (node.end <= start || node.start >= end) return;
+    const fullInside = node.start >= start && node.end <= end;
+    if (fullInside && isSqlBranchCall(node)) {
+      addHole();
+      for (const child of node.children) {
+        if (
+          child.node &&
+          child.node.type === 'ArgumentGroup' &&
+          (child.node.detail as { syntax?: string } | undefined)?.syntax === 'curly'
+        ) {
+          addHole();
+          for (const inner of child.node.children) {
+            if (inner.node) visit(inner.node);
+            else if (inner.token && inner.token.kind !== 'punctuation') visitToken(inner.token);
+          }
+          addHole();
+        }
+      }
+      return;
+    }
     if (
-      node.start >= start &&
-      node.end <= end &&
+      fullInside &&
       (node.type === 'CallExpression' ||
         node.type === 'VariableExpression' ||
         node.type === 'PutExpression')
@@ -115,28 +169,7 @@ export function buildProjection(
       if (child.node) {
         visit(child.node);
       } else if (child.token) {
-        const token = child.token;
-        if (token.end <= start || token.start >= end) continue;
-        if (token.kind === 'comment') {
-          addHole();
-          continue;
-        }
-        if (token.kind === 'escape') {
-          const decoded = decodeEscape(token.text);
-          for (const ch of decoded) {
-            units.push({ ch, srcStart: token.start, srcEnd: token.end });
-          }
-          continue;
-        }
-        const from = Math.max(token.start, start);
-        const to = Math.min(token.end, end);
-        for (let i = from; i < to; i++) {
-          units.push({
-            ch: parseResult.text[i],
-            srcStart: i,
-            srcEnd: i + 1,
-          });
-        }
+        visitToken(child.token);
       }
     }
   };
@@ -149,6 +182,46 @@ export function buildProjection(
     }
   }
   return { units, firstHole };
+}
+
+function projectionText(projection: Projection): string {
+  let text = '';
+  for (const unit of projection.units) {
+    text += unit.hole ? ' ' : unit.ch;
+  }
+  return text;
+}
+
+/**
+ * Отличает SQL select-list от фильтра массива/таблицы у перегруженного
+ * Parser3-метода select (^list.select[k;v](условие)).
+ */
+export function looksLikeSqlSelectList(projection: Projection): boolean {
+  const text = projectionText(projection).trim();
+  if (!text) return false;
+  return /(?:_fields\s*\(|_groups\s*\(|\bas\b|\b(?:case|when|then|else|end|distinct|select|from|where|count|sum|min|max|avg|coalesce|nullif|cast|extract|row_number|string_agg|any_value|array_agg|jsonb?|to_char|lower|upper|round|length|date_trunc|filter|over)\b|\)|\*)/i.test(
+    text,
+  );
+}
+
+const SQL_OPTION_KEYS = new Set([
+  'where',
+  'having',
+  'window',
+  'orderBy',
+  'groupBy',
+  'selectFields',
+  'join',
+  'tail',
+  'selectOptions',
+  'expression',
+  'fieldExpression',
+]);
+
+export function callHasSqlOptionEntries(call: CallSite): boolean {
+  return call.arguments.some((arg) =>
+    (arg.optionEntries ?? []).some((entry) => SQL_OPTION_KEYS.has(entry.key)),
+  );
 }
 
 export function lexSqlProjection(projection: Projection, dialect: SqlDialect | undefined): SqlToken[] {

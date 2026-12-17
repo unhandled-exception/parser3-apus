@@ -19,11 +19,16 @@ export interface ClassDefinition {
 }
 
 export interface CallReceiver {
-  kind: 'class' | 'object' | 'any';
+  kind: 'class' | 'object' | 'any' | 'main';
   classes?: string[];
   identifiers?: string[];
   pattern?: string;
   excludePattern?: string;
+}
+
+export interface CallBodyGuard {
+  argumentIndex: number;
+  values: string[];
 }
 
 export interface CallSqlMatch {
@@ -34,6 +39,8 @@ export interface CallSqlMatch {
   body: {
     argumentIndex: number;
     syntax: 'code-block' | 'string' | 'either';
+    guard?: CallBodyGuard;
+    requireSqlLike?: boolean;
   };
 }
 
