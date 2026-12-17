@@ -25,6 +25,8 @@
 
 ### Исправлено
 
+- Один `LanguageClient` на окно: устранена гонка запуска при одновременном открытии
+  нескольких Parser3-документов и дублирование секций Outline в multi-root workspace.
 - Базовая и semantic-подсветка hash-ключей `$.name`/`$.accountID.field`/`$.[$key]`
   целиком, включая префикс `$.`.
 - Comment-aware indent/outdent сохраняет `##`/`###` doc-комментарии, не

@@ -334,11 +334,18 @@ suite('Parser3 APUS extension integration', function () {
       }),
     );
     const folders = vscode.workspace.workspaceFolders ?? [];
+    const folderOffset = api.getOutputText().length;
     vscode.workspace.updateWorkspaceFolders(folders.length, 0, {
       uri: vscode.Uri.file(badDir),
       name: 'bad-catalog',
     });
     await new Promise((r) => setTimeout(r, 300));
+    const folderDelta = api.getOutputText().slice(folderOffset);
+    assert.strictEqual(
+      (folderDelta.match(/\[info\] language server started/g) ?? []).length,
+      0,
+      `workspace folder change must not restart the server:\n${folderDelta}`,
+    );
     try {
       offset = api.getOutputText().length;
       await vscode.commands.executeCommand('parser3-apus.validateCatalog');
@@ -368,6 +375,78 @@ suite('Parser3 APUS extension integration', function () {
       await vscode.workspace
         .getConfiguration('parser3-apus')
         .update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+    }
+  });
+  test('concurrent document opens and server.path changes start one language server', async function () {
+    const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
+    assert.ok(ext);
+    const api = await ext.activate();
+    const config = vscode.workspace.getConfiguration('parser3-apus');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-race-'));
+    const bundledServer = path.join(ext.extensionPath, 'dist', 'server.js');
+    const marker = path.join(dir, 'server-started.marker');
+    const wrapper = path.join(dir, 'slow-server.sh');
+    const shellQuote = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
+    fs.writeFileSync(
+      wrapper,
+      `#!/bin/sh\n: > ${shellQuote(marker)}\nsleep 0.5\nexec node ${shellQuote(bundledServer)} "$@"\n`,
+      { mode: 0o755 },
+    );
+    fs.chmodSync(wrapper, 0o755);
+    const uris = [];
+    for (let index = 0; index < 4; index++) {
+      const uri = vscode.Uri.file(path.join(dir, `race-${index}.p`));
+      fs.writeFileSync(uri.fsPath, `@main[]\n$value[${index}]\n`, 'utf8');
+      uris.push(uri);
+    }
+    const startCount = (text) => (text.match(/\[info\] language server started/g) ?? []).length;
+
+    try {
+      await config.update('server.path', undefined, vscode.ConfigurationTarget.Global);
+      await config.update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+
+      const pathOffset = api.getOutputText().length;
+      await config.update('server.path', wrapper, vscode.ConfigurationTarget.Global);
+      const pathStarted = await waitFor(
+        () => api.getOutputText().slice(pathOffset).includes('[info] language server started'),
+        5000,
+      );
+      assert.ok(pathStarted, 'changing server.path restarts the server');
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      assert.strictEqual(
+        startCount(api.getOutputText().slice(pathOffset)),
+        1,
+        `server.path change must restart once:\n${api.getOutputText().slice(pathOffset)}`,
+      );
+
+      if (fs.existsSync(marker)) fs.unlinkSync(marker);
+      const raceOffset = api.getOutputText().length;
+      const restarting = vscode.commands.executeCommand('parser3-apus.restartServer');
+      const markerSeen = await waitFor(() => fs.existsSync(marker), 5000);
+      assert.ok(markerSeen, 'slow server started during restart');
+      const opens = uris.map(async (uri) => {
+        const doc = await vscode.workspace.openTextDocument(uri);
+        await vscode.window.showTextDocument(doc);
+      });
+      await Promise.all([restarting, ...opens]);
+      const started = await waitFor(
+        () => api.getOutputText().slice(raceOffset).includes('[info] language server started'),
+        5000,
+      );
+      assert.ok(started, 'language server started after restart');
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      const raceDelta = api.getOutputText().slice(raceOffset);
+      assert.strictEqual(
+        startCount(raceDelta),
+        1,
+        `expected one language server start, got:\n${raceDelta}`,
+      );
+
+    } finally {
+      await config.update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      await config.update('server.path', undefined, vscode.ConfigurationTarget.Global);
       await vscode.commands.executeCommand('parser3-apus.restartServer');
     }
   });
