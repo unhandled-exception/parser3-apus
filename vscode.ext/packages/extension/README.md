@@ -45,8 +45,12 @@ standalone `parser3-apus-lsp` tarball from the release.
 - Navigation v1: definition/references for classes (`^Class:…`, `@BASE`),
   methods (`^Class:method`, `^Class::method`, `^var.method` with limited local
   type tracking), `@USE`/`^use` literal paths and `^include` (ordinary call to a
-  project `@include`). Builtin/`apus/*`/catalog symbols have no definition;
-  references find workspace usages.
+  project `@include`). PF2 `pfChainMixin`/`pfModelChainMixin` lazy module chains
+  (`^core.module.submodule.method[...]` and
+  `^self.assignModule[name;classDef]`) resolve statically, including definitions
+  on lazy module properties; dynamic `^process`/`^eval` code is not resolved.
+  Builtin/`apus/*`/catalog symbols have no definition; references find workspace
+  usages.
 - SQL contexts from the catalog: builtin `parser3.builtin.sql`,
   `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
   `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context` and
@@ -164,8 +168,13 @@ scope `source.parser3`). Это самостоятельное расширен�
 - Навигация v1: definition/references для классов (`^Class:…`, `@BASE`),
   методов (`^Class:method`, `^Class::method`, `^var.method` с ограниченным
   локальным трекингом типов), литеральных путей `@USE`/`^use` и `^include`
-  (обычный вызов проектного `@include`). У встроенных/`apus/*`/каталожных
-  символов definition пустой; references ищет использования в workspace.
+  (обычный вызов проектного `@include`). Ленивые цепочки PF2
+  `pfChainMixin`/`pfModelChainMixin`
+  (`^core.module.submodule.method[...]` и
+  `^self.assignModule[name;classDef]`) разрешаются статически, включая
+  definition на свойствах-модулях; динамический код `^process`/`^eval` не
+  разрешается. У встроенных/`apus/*`/каталожных символов definition пустой;
+  references ищет использования в workspace.
 - SQL-контексты из каталога: встроенные `parser3.builtin.sql`,
   `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
   `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context` и
