@@ -2,6 +2,8 @@
   ^core.accounts.attrs.fetch[1]
   ^core.ext.run[]
   ^host.sub.work[]
+  ^host.exported.work[]
+  ^modelHost.sub.work[]
   ^legacy.sub.work[]
   ^host.virtualObject.work[]
   $plain[^Plain::create[]]

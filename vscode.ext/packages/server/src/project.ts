@@ -201,7 +201,10 @@ export class ProjectIndex {
   private baseByClass = new Map<string, string[]>();
   private chainClasses = new Set<string>();
   private modulesByClass = new Map<string, Map<string, ChainModuleBinding>>();
-  private exportedFieldsByClass = new Map<string, Set<string>>();
+  private exportedFieldsByClass = new Map<
+    string,
+    Map<string, { file: IndexedFile; range: Range }>
+  >();
   private variableClassTypes = new Map<string, Set<string>>();
   private documentRoot: string;
   private classPath: string[];
@@ -693,19 +696,25 @@ export class ProjectIndex {
     };
   }
 
-  private extractExportedFields(file: IndexedFile, call: CallSite): string[] {
-    const names = new Set<string>();
+  private extractExportedFields(
+    file: IndexedFile,
+    call: CallSite,
+  ): Array<{ name: string; range: Range }> {
+    const fields = new Map<string, Range>();
     for (const arg of call.arguments) {
       const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
       const exportIndex = text.indexOf('exportFields');
       if (exportIndex < 0) continue;
       const regex = /\$\.([A-Za-z_][A-Za-z0-9_-]*)\s*\[/g;
       let match: RegExpExecArray | null;
-      while ((match = regex.exec(text.slice(exportIndex))) !== null) {
-        if (match[1] !== 'exportFields') names.add(match[1]);
+      const slice = text.slice(exportIndex);
+      while ((match = regex.exec(slice)) !== null) {
+        if (match[1] === 'exportFields') continue;
+        const start = arg.contentRange.start + exportIndex + match.index;
+        fields.set(match[1], { start, end: start + 2 + match[1].length });
       }
     }
-    return [...names];
+    return [...fields.entries()].map(([name, range]) => ({ name, range }));
   }
 
   private rebuildChainMetadata(sortedFiles: IndexedFile[]): void {
@@ -751,10 +760,14 @@ export class ProjectIndex {
           if (exported.length > 0) {
             let fields = this.exportedFieldsByClass.get(owner);
             if (!fields) {
-              fields = new Set<string>();
+              fields = new Map();
               this.exportedFieldsByClass.set(owner, fields);
             }
-            for (const field of exported) fields.add(field);
+            for (const field of exported) {
+              if (!fields.has(field.name)) {
+                fields.set(field.name, { file, range: field.range });
+              }
+            }
           }
         }
         if (call.methodName === 'assignModule') {
@@ -791,17 +804,25 @@ export class ProjectIndex {
     }
   }
 
-  getExportedFields(className: string): string[] {
-    const fields = new Set<string>();
+  private collectExportedFieldBindings(
+    className: string,
+  ): Map<string, { file: IndexedFile; range: Range }> {
+    const fields = new Map<string, { file: IndexedFile; range: Range }>();
     const visited = new Set<string>();
     const visit = (cls: string): void => {
       if (visited.has(cls)) return;
       visited.add(cls);
-      for (const field of this.exportedFieldsByClass.get(cls) ?? []) fields.add(field);
+      for (const [name, binding] of this.exportedFieldsByClass.get(cls) ?? []) {
+        if (!fields.has(name)) fields.set(name, binding);
+      }
       for (const base of this.baseByClass.get(cls) ?? []) visit(base);
     };
     visit(className);
-    return [...fields].sort();
+    return fields;
+  }
+
+  getExportedFields(className: string): string[] {
+    return [...this.collectExportedFieldBindings(className).keys()].sort();
   }
 
   private findChainModuleBinding(
@@ -930,6 +951,37 @@ export class ProjectIndex {
       }
     }
     return declarations;
+  }
+
+  resolveChainExportedField(
+    file: IndexedFile,
+    call: CallSite,
+    segmentIndex: number,
+  ): Array<{ file: IndexedFile; range: Range }> {
+    if (
+      !call.receiverSegments ||
+      segmentIndex < 1 ||
+      segmentIndex >= call.receiverSegments.length
+    ) {
+      return [];
+    }
+    const parentClasses = this.resolveChainClasses(
+      file,
+      call,
+      call.receiverSegments.slice(1, segmentIndex),
+    );
+    const fieldName = call.receiverSegments[segmentIndex];
+    const locations: Array<{ file: IndexedFile; range: Range }> = [];
+    const seen = new Set<string>();
+    for (const parent of parentClasses) {
+      const binding = this.collectExportedFieldBindings(parent).get(fieldName);
+      if (!binding) continue;
+      const key = `${binding.file.path}|${binding.range.start}|${binding.range.end}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      locations.push(binding);
+    }
+    return locations;
   }
 
   updateOpenDocument(uri: string, text: string, parsed: ParseResult): void {

@@ -470,6 +470,27 @@ describe('navigation', () => {
     expect(extDefs).toHaveLength(1);
     expect(extDefs[0].uri).toBe(uriOf(path.join(dir, 'lib', 'ext_file.p')));
 
+    const modelHostDefs = def(
+      ws,
+      page,
+      'modelHost.sub.work',
+      0,
+      'modelHost.sub.'.length + 1,
+    );
+    expect(modelHostDefs).toHaveLength(1);
+    expect(modelHostDefs[0].uri).toBe(uriOf(sub));
+
+    const exportedDefs = def(
+      ws,
+      page,
+      'host.exported',
+      0,
+      'host.'.length + 1,
+    );
+    expect(exportedDefs).toHaveLength(1);
+    expect(exportedDefs[0].uri).toBe(uriOf(path.join(dir, 'host.p')));
+    expect(exportedDefs[0].range.start.line).toBe(3);
+
     const getterDefs = def(
       ws,
       page,
@@ -494,7 +515,8 @@ describe('navigation', () => {
       expect.arrayContaining([uriOf(page), uriOf(path.join(dir, 'accounts.p'))]),
     );
 
-    expect(ws.getProjects()[0].getExportedFields('Host')).toEqual(['token']);
+    expect(ws.getProjects()[0].getExportedFields('Host')).toEqual(['exported']);
+    expect(ws.getProjects()[0].getExportedFields('ModelHost')).toEqual(['tenant']);
     expect(def(ws, page, 'plain.accounts.run', 0, 'plain.accounts.'.length + 1)).toEqual([]);
   });
 

@@ -150,6 +150,15 @@ export function getDefinition(
         locations.push(locationAt(getter.file, getter.method.nameRange));
       }
     }
+    if (locations.length === 0) {
+      for (const field of project.resolveChainExportedField(
+        file,
+        symbol.call,
+        symbol.segment,
+      )) {
+        locations.push(locationAt(field.file, field.range));
+      }
+    }
     return dedupeLocations(locations);
   }
   return [];

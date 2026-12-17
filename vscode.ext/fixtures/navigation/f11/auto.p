@@ -1,2 +1,2 @@
 @auto[]
-$CLASS_PATH[/lib]
+^use[config/classpath.p]
