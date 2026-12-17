@@ -73,21 +73,33 @@ for (const required of [
     process.exit(1);
   }
 }
-const licenseEntries = [
-  ['VSIX extension/LICENSE.md', runCapture('unzip', ['-p', path.join(outDir, vsix), 'extension/LICENSE.md'])],
-  ['VSIX extension/THIRD_PARTY_NOTICES.md', runCapture('unzip', ['-p', path.join(outDir, vsix), 'extension/THIRD_PARTY_NOTICES.md'])],
-  ['server package/LICENSE.md', runCapture('tar', ['-xOzf', path.join(outDir, tgz), 'package/LICENSE.md'])],
-  ['server package/THIRD_PARTY_NOTICES.md', runCapture('tar', ['-xOzf', path.join(outDir, tgz), 'package/THIRD_PARTY_NOTICES.md'])],
+const packagedTextFiles = [
+  {
+    label: 'VSIX extension/LICENSE.md',
+    content: runCapture('unzip', ['-p', path.join(outDir, vsix), 'extension/LICENSE.md']),
+  },
+  {
+    label: 'VSIX extension/THIRD_PARTY_NOTICES.md',
+    content: runCapture('unzip', ['-p', path.join(outDir, vsix), 'extension/THIRD_PARTY_NOTICES.md']),
+  },
+  {
+    label: 'server package/LICENSE.md',
+    content: runCapture('tar', ['-xOzf', path.join(outDir, tgz), 'package/LICENSE.md']),
+  },
+  {
+    label: 'server package/THIRD_PARTY_NOTICES.md',
+    content: runCapture('tar', ['-xOzf', path.join(outDir, tgz), 'package/THIRD_PARTY_NOTICES.md']),
+  },
 ];
-for (const [entry, content] of licenseEntries) {
+for (const { label, content } of packagedTextFiles) {
   if (content.includes('GNU GENERAL PUBLIC LICENSE')) {
-    console.error(`${entry} still contains GPL text`);
+    console.error(`${label} still contains GPL text`);
     process.exit(1);
   }
-}
-if (!licenseEntries[0][1].includes('MIT License') || !licenseEntries[2][1].includes('MIT License')) {
-  console.error('packaged LICENSE.md is not MIT');
-  process.exit(1);
+  if (label.endsWith('LICENSE.md') && !content.includes('MIT License')) {
+    console.error(`${label} is not MIT`);
+    process.exit(1);
+  }
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'server', 'package.json'), 'utf8'));
 const extPkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'extension', 'package.json'), 'utf8'));

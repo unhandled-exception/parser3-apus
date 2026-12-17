@@ -25,7 +25,7 @@ npm и Docker для интеграционных тестов.
 cd vscode.ext
 npm ci
 npm run build
-npm run check             # tsc + Vitest unit/fixture/grammar + catalog drift-check
+npm run check             # tsc + Vitest unit/fixture/grammar + catalog и third-party notices drift-check
 npm run test:integration  # Docker + xvfb + закреплённый VS Code
 npm run test:all          # check + integration + упаковка и smoke-проверка VSIX/tgz
 ```
