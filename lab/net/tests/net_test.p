@@ -200,6 +200,10 @@ locals
   ^self.assertInvalid[https://a@b@c/]
   ^self.assertInvalid[https://evil.com\@trusted.com/]
 
+  $lEncodedAt[^apusNet:parseURL[https://evil.com%40trusted.com/]]
+  ^self.assertEq[$lEncodedAt.kind;authority]
+  ^self.assertEq[$lEncodedAt.host;evil.com%40trusted.com]
+
 @testControlCharsWhitespaceAndEmpty[]
 ## Пустой, void и невалидный URL (пробелы, control chars, битый authority) дают [].
   ^self.assertInvalid[]
@@ -207,8 +211,25 @@ locals
   ^self.assertInvalid[https://exa mple.com/]
   ^self.assertInvalid[https://example.com/a b]
   ^self.assertInvalid[https://example.com/a^#01b]
+  ^self.assertInvalid[https://exa^#01mple.com/]
+  ^self.assertInvalid[https://user^#01:pass@example.com/]
   ^self.assertInvalid[//]
   ^self.assertInvalid[https://]
+  ^self.assertInvalid[https://[123]/]
+
+@testLongUrl[]
+## Длинный URL разбирается линейно и без потери компонентов.
+  $lPath[]
+  ^for[i](1;2000){
+    $lPath[${lPath}a]
+  }
+
+  $lResult[^apusNet:parseURL[https://example.com/${lPath}?q=1]]
+
+  ^self.assertEq[$lResult.kind;authority]
+  ^self.assertEq[$lResult.host;example.com]
+  ^self.assertEq[$lResult.query;q=1]
+  ^self.assertNumEq[^lResult.path.length[];2001]
 
 @testEmptyHostAndMalformedAuthority[]
 ## Authority без host и лишние '@' не разбираются как host.

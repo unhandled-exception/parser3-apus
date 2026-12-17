@@ -27,7 +27,7 @@ static
 
 # ленивая инициализация regexp: компилируем только отсутствующий ключ
   ^if(!^self.__urlRegexes.contains[authority]){
-    $self.__urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\]*)@)?(\[[0-9A-Fa-f:.]+\]|[^^/?#@\s\\:]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
+    $self.__urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
   }
   ^if(!^self.__urlRegexes.contains[relative]){
     $self.__urlRegexes.relative[^regex::create[^^([^^?#\s\x00-\x1f\x7f]*)(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][x]]
@@ -35,10 +35,6 @@ static
   ^if(!^self.__urlRegexes.contains[opaque]){
     $self.__urlRegexes.opaque[^regex::create[^^([A-Za-z][A-Za-z0-9+.-]*):(.*)^$][s]]
   }
-
-  $lAuthorityRe[$self.__urlRegexes.authority]
-  $lRelativeRe[$self.__urlRegexes.relative]
-  $lOpaqueRe[$self.__urlRegexes.opaque]
 
   $lWorkURL[$aURL]
   $lKind[]
@@ -51,7 +47,7 @@ static
   $lQuery[]
   $lFragment[]
 
-  $lMatched[^lWorkURL.match[$lAuthorityRe]]
+  $lMatched[^lWorkURL.match[$self.__urlRegexes.authority]]
 
 # schemeless host:port — эвристика, если после : идут цифры
   ^if(!$lMatched){
@@ -76,7 +72,7 @@ static
 
       ^if($lDigits ne ""){
         $lCandidate[//$aURL]
-        $lCandidateMatch[^lCandidate.match[$lAuthorityRe]]
+        $lCandidateMatch[^lCandidate.match[$self.__urlRegexes.authority]]
         ^if($lCandidateMatch){
           $lMatched[$lCandidateMatch]
           $lWorkURL[$lCandidate]
@@ -126,14 +122,14 @@ static
       ^return[]
     }
 
-    $lOpaqueMatch[^aURL.match[$lOpaqueRe]]
+    $lOpaqueMatch[^aURL.match[$self.__urlRegexes.opaque]]
     ^if($lOpaqueMatch){
       $lRest[$lOpaqueMatch.2]
       ^if(^lRest.left(2) eq "//"){
         ^return[]
       }
 
-      $lParts[^lRest.match[$lRelativeRe]]
+      $lParts[^lRest.match[$self.__urlRegexes.relative]]
       ^if(!$lParts){
         ^return[]
       }
@@ -144,7 +140,7 @@ static
       $lQuery[^if(def $lParts.2){$lParts.2}]
       $lFragment[^if(def $lParts.3){$lParts.3}]
     }{
-      $lRelativeMatch[^aURL.match[$lRelativeRe]]
+      $lRelativeMatch[^aURL.match[$self.__urlRegexes.relative]]
       ^if(!$lRelativeMatch){
         ^return[]
       }
