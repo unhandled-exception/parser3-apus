@@ -249,7 +249,7 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 
 - `^string:unescape[uri|js;$s;$.charset[...]]`:
   - `uri` — разбор form-urlencoded: `%XX`, `+` → пробел, `%uXXXX`,
-    перекодирование client → source charset;
+    перекодирование client (или `$.charset`) → source charset;
   - `js-unescape` / режим `js` — JS-экранирование, `+` не трогает;
   - битый `%` отбрасывается, а не остаётся литералом (`%Z` → `Z`, висящий `%`
     исчезает);
