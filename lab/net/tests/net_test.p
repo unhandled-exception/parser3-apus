@@ -41,6 +41,9 @@ locals
 @assertCases[aCases]
 ## Прогоняет валидные кейсы parseURL с одним assertHashEquals на кейс; при падении добавляет имя кейса.
   ^aCases.foreach[;c]{
+    ^if(!($c is hash) || !def $c.name || $c.name eq ""){
+      ^continue[]
+    }
     $lActual[^apusNet:parseURL[$c.url][$c.options]]
     ^try{
       ^self.assertHashEquals[$lActual;$c.expected]
@@ -56,6 +59,9 @@ locals
 @assertInvalidCases[aCases]
 ## Прогоняет невалидные кейсы parseURL; при падении добавляет имя кейса.
   ^aCases.foreach[;c]{
+    ^if(!($c is hash) || !def $c.name || $c.name eq ""){
+      ^continue[]
+    }
     $lResult[^apusNet:parseURL[$c.url]]
     ^if(def $lResult){
       ^self.fail["case: $c.name"^;Invalid URL returned result]
@@ -338,57 +344,32 @@ locals
 @testInvalidCases[]
 ## Невалидные IP-литералы, битый authority, '@'/backslash и control chars дают [].
   $lCases[^A[
-    $.name[IPv4 octet over 255] $.url[http://999.1.1.1/]
-  ][
-    $.name[IPv4 3 octets] $.url[http://1.2.3/]
-  ][
-    $.name[IPv4 5 octets] $.url[http://1.2.3.4.5/]
-  ][
-    $.name[IPv4 leading zero] $.url[http://01.2.3.4/]
-  ][
-    $.name[IPv6 only colons] $.url[https://[::::]/]
-  ][
-    $.name[IPv6 bad hex] $.url[https://[gg::1]/]
-  ][
-    $.name[IPv6 one group] $.url[https://[123]/]
-  ][
-    $.name[IPv6 triple colon] $.url[https://[2001:db8:::1]/]
-  ][
-    $.name[IPv6 7 groups] $.url[https://[1:2:3:4:5:6:7]/]
-  ][
-    $.name[IPv6 9 groups] $.url[https://[1:2:3:4:5:6:7:8:9]/]
-  ][
-    $.name[IPv6 two double colons] $.url[https://[1::2::3]/]
-  ][
-    $.name[IPv6 bad IPv4 tail] $.url[https://[::ffff:999.0.0.1]/]
-  ][
-    $.name[IPv6 unbracketed] $.url[http://::1/]
-  ][
-    $.name[unclosed IPv6 bracket] $.url[https://^[2001:db8::1/]
-  ][
-    $.name[authority no host] $.url[https:///path]
-  ][
-    $.name[authority empty userinfo host] $.url[https://@/path]
-  ][
-    $.name[non-numeric port] $.url[https://host:port/path]
-  ][
-    $.name[multiple at] $.url[https://a@b@c/]
-  ][
-    $.name[backslash in authority] $.url[https://evil.com\@trusted.com/]
-  ][
-    $.name[space in host] $.url[https://exa mple.com/]
-  ][
-    $.name[space in path] $.url[https://example.com/a b]
-  ][
-    $.name[control in path] $.url[https://example.com/a^#01b]
-  ][
-    $.name[control in host] $.url[https://exa^#01mple.com/]
-  ][
-    $.name[control in userinfo] $.url[https://user^#01:pass@example.com/]
-  ][
-    $.name[empty protocol-relative] $.url[//]
-  ][
-    $.name[empty authority] $.url[https://]
+    $.name[IPv4 octet over 255] $.url[http://999.1.1.1/];
+    $.name[IPv4 3 octets] $.url[http://1.2.3/];
+    $.name[IPv4 5 octets] $.url[http://1.2.3.4.5/];
+    $.name[IPv4 leading zero] $.url[http://01.2.3.4/];
+    $.name[IPv6 only colons] $.url[https://[::::]/];
+    $.name[IPv6 bad hex] $.url[https://[gg::1]/];
+    $.name[IPv6 one group] $.url[https://[123]/];
+    $.name[IPv6 triple colon] $.url[https://[2001:db8:::1]/];
+    $.name[IPv6 7 groups] $.url[https://[1:2:3:4:5:6:7]/];
+    $.name[IPv6 9 groups] $.url[https://[1:2:3:4:5:6:7:8:9]/];
+    $.name[IPv6 two double colons] $.url[https://[1::2::3]/];
+    $.name[IPv6 bad IPv4 tail] $.url[https://[::ffff:999.0.0.1]/];
+    $.name[IPv6 unbracketed] $.url[http://::1/];
+    $.name[unclosed IPv6 bracket] $.url[https://^[2001:db8::1/];
+    $.name[authority no host] $.url[https:///path];
+    $.name[authority empty userinfo host] $.url[https://@/path];
+    $.name[non-numeric port] $.url[https://host:port/path];
+    $.name[multiple at] $.url[https://a@b@c/];
+    $.name[backslash in authority] $.url[https://evil.com\@trusted.com/];
+    $.name[space in host] $.url[https://exa mple.com/];
+    $.name[space in path] $.url[https://example.com/a b];
+    $.name[control in path] $.url[https://example.com/a^#01b];
+    $.name[control in host] $.url[https://exa^#01mple.com/];
+    $.name[control in userinfo] $.url[https://user^#01:pass@example.com/];
+    $.name[empty protocol-relative] $.url[//];
+    $.name[empty authority] $.url[https://];
   ]]
 
   ^self.assertInvalidCases[$lCases]
@@ -397,9 +378,8 @@ locals
 ## Пустой и void вход дают [].
   $lEmpty[^taint[as-is][]]
   $lCases[^A[
-    $.name[void] $.url[]
-  ][
-    $.name[empty string] $.url[$lEmpty]
+    $.name[void] $.url[];
+    $.name[empty string] $.url[$lEmpty];
   ]]
   ^self.assertInvalidCases[$lCases]
 
