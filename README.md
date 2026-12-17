@@ -59,6 +59,9 @@ Apus добавляет новые публичные классы; сущест
   `parseKnownArgs`, help/usage и `apus.argparse.exit`. Скрипт —
   `lab/argparse/argparse.p`.
 
+Структура `lab/`, общий тестовый каркас и команда запуска тестов —
+[`lab/README.md`](lab/README.md).
+
 Остальные изменения — инфраструктурные: сборка `apus build`, Docker/CI,
 baseline и контроль размера.
 
@@ -343,7 +346,7 @@ win32-зависимости) — отдельный тикет T28. Локал�
   лицензиями (см. `lib_src/README.md`); бинарных артефактов в репозитории нет.
 - `lab/` — MIT, см. `lab/LICENSE.md`; MIT распространяется на все версии,
   включая прошлые. Сторонние компоненты и атрибуция — в
-  `lab/argparse/THIRD_PARTY_NOTICES.md`.
+  `lab/THIRD_PARTY_NOTICES.md` и `lab/argparse/THIRD_PARTY_NOTICES.md`.
 - `vscode.ext/` — MIT, см. `vscode.ext/LICENSE.md`; MIT распространяется на
   все версии, включая ранее опубликованные `0.1.0`/`code-v0.1.0`. Уведомления
   о зависимостях, упакованных в расширение и сервер, —

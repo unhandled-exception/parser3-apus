@@ -509,9 +509,15 @@ prog: error: boom
 
   ^self.assertEq[^lParser.formatUsage[];$lExpected]
 
-  $lNamespace[^lParser.parseArgs[]]
-
-  ^self.assertFalse($lNamespace.flag)
+  ^if(^request:argv.count[] > 1){
+#   Раннер передаёт свои аргументы; parseArgs[] обязан увидеть их в $request:argv.
+    $lExit[^self.parseExit[$void]]
+    ^self.assertEq[$lExit.type;apus.argparse.exit]
+    ^self.assertEq[$lExit.source;2]
+  }{
+    $lNamespace[^lParser.parseArgs[]]
+    ^self.assertFalse($lNamespace.flag)
+  }
 
 @testCustomType[]
 ## Свой type-junction возвращает значение; ArgumentTypeError становится ошибкой разбора.
