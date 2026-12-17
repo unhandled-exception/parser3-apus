@@ -1,0 +1,4 @@
+@CLASS
+Plain
+@run[]
+  $result[]

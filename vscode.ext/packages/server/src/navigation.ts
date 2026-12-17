@@ -25,6 +25,7 @@ type SymbolAt =
   | { kind: 'class'; name: string; decl?: boolean }
   | { kind: 'method-call'; call: CallSite }
   | { kind: 'method-decl'; method: MethodDeclaration }
+  | { kind: 'chain-property'; call: CallSite; segment: number }
   | { kind: 'use-path'; range: Range; edgeTarget?: string }
   | { kind: 'none' };
 
@@ -71,6 +72,16 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
     }
     if (callHit.part === 'method') {
       return { kind: 'method-call', call: callHit.call };
+    }
+    if (callHit.part === 'receiver') {
+      const segment = project.findChainSegmentAt(file, callHit.call, offset);
+      if (
+        segment !== undefined &&
+        callHit.call.receiverSegments &&
+        callHit.call.receiverSegments.length >= 2
+      ) {
+        return { kind: 'chain-property', call: callHit.call, segment };
+      }
     }
   }
   return { kind: 'none' };
@@ -120,6 +131,35 @@ export function getDefinition(
     }
     // У каталожных/глобальных символов пустой definition.
     return [];
+  }
+  if (symbol.kind === 'chain-property') {
+    const targets = project.resolveChainPropertyTargets(file, symbol.call, symbol.segment);
+    const locations: TextRangeLocation[] = [];
+    for (const target of targets) {
+      locations.push(locationAt(target.binding.file, target.binding.range));
+      for (const decl of project.findClassDeclarations(target.className)) {
+        locations.push(locationAt(decl.file, decl.decl.nameRange));
+      }
+    }
+    if (locations.length === 0) {
+      for (const getter of project.resolveChainPropertyGetters(
+        file,
+        symbol.call,
+        symbol.segment,
+      )) {
+        locations.push(locationAt(getter.file, getter.method.nameRange));
+      }
+    }
+    if (locations.length === 0) {
+      for (const field of project.resolveChainExportedField(
+        file,
+        symbol.call,
+        symbol.segment,
+      )) {
+        locations.push(locationAt(field.file, field.range));
+      }
+    }
+    return dedupeLocations(locations);
   }
   return [];
 }
@@ -189,6 +229,36 @@ export function getReferences(
     }
     // Если позиция на части класса, classifyOffset вернул бы class.
     return [];
+  }
+  if (symbol.kind === 'chain-property') {
+    const targets = project.resolveChainPropertyTargets(file, symbol.call, symbol.segment);
+    if (targets.length === 0) return [];
+    const targetClasses = new Set(targets.map((target) => target.className));
+    const locations: TextRangeLocation[] = [];
+    if (includeDeclaration) {
+      for (const target of targets) {
+        locations.push(locationAt(target.binding.file, target.binding.range));
+      }
+    }
+    for (const { file: candidateFile, call } of project.getAllCalls()) {
+      if (!call.receiverSegments || call.receiverSegments.length < 2) continue;
+      for (let i = 1; i < call.receiverSegments.length; i++) {
+        const resolved = project.resolveChainPropertyTargets(candidateFile, call, i);
+        if (!resolved.some((target) => targetClasses.has(target.className))) continue;
+        const segment = call.receiverSegments[i];
+        let cursor = call.receiverRange?.start ?? 0;
+        for (let j = 0; j <= i; j++) {
+          const start = candidateFile.text.indexOf(call.receiverSegments[j], cursor);
+          if (start < 0) break;
+          const end = start + call.receiverSegments[j].length;
+          if (j === i) {
+            locations.push(locationAt(candidateFile, { start, end }));
+          }
+          cursor = end;
+        }
+      }
+    }
+    return dedupeLocations(locations);
   }
   return [];
 }

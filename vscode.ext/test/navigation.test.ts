@@ -440,6 +440,86 @@ describe('navigation', () => {
     expect(project.getEdges().some((e) => e.targetPath === fs.realpathSync(target))).toBe(true);
   });
 
+  it('F11: resolves PF2 pfChainMixin/pfModelChainMixin modules and lazy module properties', () => {
+    const { dir, cfg } = setup('f11');
+    const ws = openWorkspace(dir, cfg);
+    const page = path.join(dir, 'page.p');
+    const attrs = path.join(dir, 'attrs.p');
+    const sub = path.join(dir, 'sub.p');
+
+    const fetchDefs = def(ws, page, 'fetch', 0, 1);
+    expect(fetchDefs).toHaveLength(1);
+    expect(fetchDefs[0].uri).toBe(uriOf(attrs));
+    expect(fetchDefs[0].range.start.line).toBe(2);
+
+    const attrsDefs = def(ws, page, 'core.accounts.attrs', 0, 'core.accounts.'.length + 1);
+    expect(attrsDefs.map((d) => d.uri)).toEqual(
+      expect.arrayContaining([uriOf(attrs), uriOf(path.join(dir, 'accounts.p'))]),
+    );
+    expect(attrsDefs.find((d) => d.uri === uriOf(attrs))?.range.start.line).toBe(1);
+
+    const workDefs = def(ws, page, 'host.sub.work', 0, 'host.sub.'.length + 1);
+    expect(workDefs).toHaveLength(1);
+    expect(workDefs[0].uri).toBe(uriOf(sub));
+
+    const legacyDefs = def(ws, page, 'legacy.sub.work', 0, 'legacy.sub.'.length + 1);
+    expect(legacyDefs).toHaveLength(1);
+    expect(legacyDefs[0].uri).toBe(uriOf(sub));
+
+    const extDefs = def(ws, page, 'core.ext.run', 0, 'core.ext.'.length + 1);
+    expect(extDefs).toHaveLength(1);
+    expect(extDefs[0].uri).toBe(uriOf(path.join(dir, 'lib', 'ext_file.p')));
+
+    const modelHostDefs = def(
+      ws,
+      page,
+      'modelHost.sub.work',
+      0,
+      'modelHost.sub.'.length + 1,
+    );
+    expect(modelHostDefs).toHaveLength(1);
+    expect(modelHostDefs[0].uri).toBe(uriOf(sub));
+
+    const exportedDefs = def(
+      ws,
+      page,
+      'host.exported',
+      0,
+      'host.'.length + 1,
+    );
+    expect(exportedDefs).toHaveLength(1);
+    expect(exportedDefs[0].uri).toBe(uriOf(path.join(dir, 'host.p')));
+    expect(exportedDefs[0].range.start.line).toBe(3);
+
+    const getterDefs = def(
+      ws,
+      page,
+      'host.virtualObject',
+      0,
+      'host.'.length + 1,
+    );
+    expect(getterDefs).toHaveLength(1);
+    expect(getterDefs[0].uri).toBe(uriOf(path.join(dir, 'host.p')));
+    expect(getterDefs[0].range.start.line).toBe(6);
+
+    const subDefs = def(ws, page, 'host.sub', 0, 'host.'.length + 1);
+    expect(subDefs.map((d) => d.uri)).toEqual(
+      expect.arrayContaining([uriOf(sub), uriOf(path.join(dir, 'host.p'))]),
+    );
+
+    const refsFetch = refs(ws, attrs, 'fetch', 0, 1);
+    expect(refsFetch.map((r) => r.uri)).toEqual(expect.arrayContaining([uriOf(attrs), uriOf(page)]));
+
+    const refsAttrs = refs(ws, page, 'core.accounts.attrs', 0, 'core.accounts.'.length + 1);
+    expect(refsAttrs.map((r) => r.uri)).toEqual(
+      expect.arrayContaining([uriOf(page), uriOf(path.join(dir, 'accounts.p'))]),
+    );
+
+    expect(ws.getProjects()[0].getExportedFields('Host')).toEqual(['exported']);
+    expect(ws.getProjects()[0].getExportedFields('ModelHost')).toEqual(['tenant']);
+    expect(def(ws, page, 'plain.accounts.run', 0, 'plain.accounts.'.length + 1)).toEqual([]);
+  });
+
   it('returns empty answers for dynamic calls, ^process/^eval and never navigates variables', () => {
     const dir = tmpDir();
     const cfg = tmpDir();
