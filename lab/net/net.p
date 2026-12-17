@@ -16,8 +16,6 @@ static
 ## aOptions.decode(false) — декодировать %XX и + в params.name/params.value.
 ## Regexp компилируются лениво при первом обращении и кешируются в $self._urlRegexes.
 ## Возвращает хеш: scheme, user, password, host, port, path, query, fragment, url, params, kind.
-# Fail-closed контракт: пустой или нестроковый вход — это не ошибка вызывающего,
-# а пустой результат; decode фиксируем заранее, потому что он влияет только на params.
   $result[]
 
   ^if(!($aURL is string) || $aURL eq ""){
@@ -27,8 +25,6 @@ static
   $aOptions[^hash::create[$aOptions]]
   $lDecode(^aOptions.decode.bool(false))
 
-# authority, relative и opaque имеют разные наборы компонентов, поэтому разбираются
-# тремя отдельными шаблонами; кеш не даёт компилировать их на каждом вызове.
   ^if(!^self._urlRegexes.contains[authority]){
     $self._urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
   }
@@ -39,8 +35,6 @@ static
     $self._urlRegexes.opaque[^regex::create[^^([A-Za-z][A-Za-z0-9+.-]*):(.*)^$][s]]
   }
 
-# Все поля задаём сразу, чтобы отсутствующие компоненты были пустыми строками, а не
-# void: вызывающий код всегда получает ответ одной формы.
   $lWorkURL[$aURL]
   $result[
     $.scheme[]
@@ -56,12 +50,8 @@ static
     $.kind[]
   ]
 
-# Вид URL определяет, какие компоненты вообще существуют: host и port есть только
-# у authority, а opaque и relative раскладываются по остатку строки.
   $lMatched[^lWorkURL.match[$self._urlRegexes.authority]]
 
-#   В example.com:8080/path двоеточие похоже и на схему, и на порт: цифры после
-#   ':' трактуем как host:port, иначе — как opaque-схему scheme:rest.
   ^if(!$lMatched){
     $lColon[^aURL.pos[:]]
     ^if($lColon > 0){
@@ -92,9 +82,6 @@ static
   }
 
   ^if($lMatched){
-#   Authority разбираем от userinfo до fragment одним шаблоном; подозрительные
-#   символы (пробелы, control chars, лишние '@', backslash) — невалидный URL,
-#   чтобы host нельзя было подменить через userinfo или query.
     $result.kind[authority]
 
     ^if(def $lMatched.1){
@@ -131,8 +118,6 @@ static
       $result.fragment[$lMatched.7]
     }
   }{
-#   У opaque схема отделяется от остатка, у relative схемы нет; path/query/fragment
-#   в обоих случаях режутся одинаково. Не подошло ни под один вид — невалидный URL.
     ^if(^aURL.left(2) eq "//"){
       ^return[$void]
     }
@@ -167,9 +152,6 @@ static
     }
   }
 
-# Query разбираем отдельно от основного шаблона: важны порядок, дубликаты имён и
-# различие flag/flag=. decode(true) применяется только к name/value, query остаётся
-# сырым, чтобы его можно было проверить отдельно.
   $result.params[^table::create{name^#09value^#09hasEquals}]
   ^if($result.query ne ""){
     $lRest[$result.query]
