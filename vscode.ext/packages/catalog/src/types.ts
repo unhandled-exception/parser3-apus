@@ -56,6 +56,7 @@ export interface MethodBodySqlMatch {
   kind: 'method-body';
   methods?: string[];
   namePattern?: string;
+  resultVariables?: string[];
 }
 
 export interface SqlRule {

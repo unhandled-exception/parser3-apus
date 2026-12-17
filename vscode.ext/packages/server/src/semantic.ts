@@ -87,7 +87,7 @@ interface SqlRegion {
   specificity: number;
   confidencePriority: number;
   source: string;
-  includeResultStrings?: boolean;
+  resultVariables?: string[];
 }
 
 function layerPriority(origin: string): number {
@@ -284,7 +284,7 @@ export function computeSemanticTokens(
             specificity: 2,
             confidencePriority: rule.confidence === 'exact' ? 2 : 1,
             source: rule.id,
-            includeResultStrings: true,
+            ...(match.resultVariables ? { resultVariables: match.resultVariables } : {}),
           });
         }
         continue;
@@ -432,7 +432,7 @@ export function computeSemanticTokens(
     }
     for (const region of regions.values()) {
       const projection = buildProjection(parse, region.start, region.end, {
-        includeResultStrings: region.includeResultStrings,
+        resultVariables: region.resultVariables,
       });
       const sqlTokens = lexSqlProjection(projection, region.dialect);
       for (const t of sqlTokens) {

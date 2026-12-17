@@ -3694,7 +3694,11 @@
       "label": "PF2 model SQL fragment methods",
       "match": {
         "kind": "method-body",
-        "namePattern": "^(?:_all[A-Z][A-Za-z0-9_]*|join[A-Z][A-Za-z0-9_]*Model|_selectExpression|insertStatement|updateStatement)$"
+        "namePattern": "^(?:_all[A-Z][A-Za-z0-9_]*|join[A-Z][A-Za-z0-9_]*Model|_selectExpression|insertStatement|updateStatement)$",
+        "resultVariables": [
+          "result",
+          "lQuery"
+        ]
       },
       "sql": {
         "mode": "expression",

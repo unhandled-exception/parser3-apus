@@ -96,16 +96,17 @@ function isSqlBranchCall(node: CstNode): boolean {
   return allowAnyReceiver || receiverKind === 'main';
 }
 
+export interface BuildProjectionOptions {
+  /** Имена переменных, строковые значения которых проецируются как SQL. */
+  resultVariables?: readonly string[];
+}
+
 /**
  * Строит литеральную SQL-проекцию региона исходника. Вызовы и переменные
  * Parser3 становятся дырами; экранирования Parser3 раскрываются в символы,
  * сохраняющие исходный диапазон. Ветви SQL-выделяющих управляющих вызовов
  * разбираются как SQL с дырами-разделителями между ветвями.
  */
-export interface BuildProjectionOptions {
-  includeResultStrings?: boolean;
-}
-
 export function buildProjection(
   parseResult: ParseResult,
   start: number,
@@ -164,8 +165,8 @@ export function buildProjection(
     if (fullInside && node.type === 'PutExpression') {
       const detail = node.detail as { putKind?: string } | undefined;
       if (
-        options.includeResultStrings &&
-        (node.rawName === 'result' || node.rawName === 'lQuery') &&
+        node.rawName &&
+        options.resultVariables?.includes(node.rawName) &&
         detail?.putKind === 'square'
       ) {
         const square = node.children

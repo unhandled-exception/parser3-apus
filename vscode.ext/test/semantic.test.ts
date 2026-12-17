@@ -504,7 +504,7 @@ describe('SQL in PF2 method bodies', () => {
         sqlRules: [
           {
             id: 'project.method-body',
-            match: { kind: 'method-body', methods: ['helper'] },
+            match: { kind: 'method-body', methods: ['helper'], resultVariables: ['result'] },
             sql: { mode: 'expression', interpolation: 'parser3' },
           },
         ],

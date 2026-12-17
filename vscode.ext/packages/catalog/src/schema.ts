@@ -146,6 +146,7 @@ export const catalogSchema = {
                   kind: { const: 'method-body' },
                   methods: stringArray,
                   namePattern: { type: 'string' },
+                  resultVariables: stringArray,
                 },
               },
             ],

@@ -512,6 +512,7 @@ export const SQL_PRESETS: SqlRule[] = [
       kind: 'method-body',
       namePattern:
         '^(?:_all[A-Z][A-Za-z0-9_]*|join[A-Z][A-Za-z0-9_]*Model|_selectExpression|insertStatement|updateStatement)$',
+      resultVariables: ['result', 'lQuery'],
     },
     sql: { mode: 'expression', interpolation: 'parser3', fragment: 'expression' },
     confidence: 'convention',

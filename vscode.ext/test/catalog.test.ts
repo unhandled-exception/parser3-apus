@@ -323,6 +323,7 @@ describe('catalog schema and validation', () => {
     expect(pattern.test('_selectExpression')).toBe(true);
     expect(pattern.test('updateStatement')).toBe(true);
     expect(pattern.test('create')).toBe(false);
+    expect(methodBodies.resultVariables).toEqual(['result', 'lQuery']);
   });
 });
 
@@ -514,7 +515,11 @@ describe('catalog merging', () => {
             },
             {
               id: 'r.method-body',
-              match: { kind: 'method-body', methods: ['_allJoin'] },
+              match: {
+                kind: 'method-body',
+                methods: ['_allJoin'],
+                resultVariables: ['result'],
+              },
               sql: { mode: 'expression', interpolation: 'parser3' },
             },
           ],
@@ -536,7 +541,9 @@ describe('catalog merging', () => {
     expect(methodBodyRule.match.kind).toBe('method-body');
     if (methodBodyRule.match.kind !== 'method-body') throw new Error('unexpected match kind');
     expect(methodBodyRule.match.methods).toEqual(['_allJoin']);
+    expect(methodBodyRule.match.resultVariables).toEqual(['result']);
     expect(Object.isFrozen(methodBodyRule.match.methods)).toBe(true);
+    expect(Object.isFrozen(methodBodyRule.match.resultVariables)).toBe(true);
   });
 
   it('rejects invalid overlay layer as a whole and keeps the last valid snapshot', async () => {
