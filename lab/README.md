@@ -36,7 +36,7 @@ lab/
 
 ```
 bin/parser3 lab/run_tests.p -v
-bin/parser3 lab/run_tests.p -v 'TestApusNet'
+bin/parser3 lab/run_tests.p -v 'TestApusArgparse'
 bin/parser3 lab/run_tests.p -l
 bin/parser3 lab/run_tests.p -r=12345
 ```
@@ -47,7 +47,9 @@ bin/parser3 lab/run_tests.p -r=12345
 - `[test_regex]` — позиционный фильтр по имени `path@Class.method`
   (регистронезависимый regexp).
 
-Модульные README: [`argparse/README.md`](argparse/README.md).
+Модульные README лежат рядом с модулями: сейчас это
+[`argparse/README.md`](argparse/README.md); README будущего модуля `net/` —
+`net/README.md` (`#255`).
 
 ## Тестовый каркас
 

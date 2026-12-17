@@ -511,22 +511,13 @@ prog: error: boom
 
   ^if(^request:argv.count[] > 1){
 #   Раннер передаёт свои аргументы; parseArgs[] обязан увидеть их в $request:argv.
-    $lExit[^hash::create[]]
-    ^try{
-      ^lParser.parseArgs[]
-    }{
-      $exception.handled(true)
-      $lExit.type[$exception.type]
-      $lExit.source[$exception.source]
-    }
+    $lExit[^self.parseExit[$void]]
     ^self.assertEq[$lExit.type;apus.argparse.exit]
     ^self.assertEq[$lExit.source;2]
-    ^return[]
+  }{
+    $lNamespace[^lParser.parseArgs[]]
+    ^self.assertFalse($lNamespace.flag)
   }
-
-  $lNamespace[^lParser.parseArgs[]]
-
-  ^self.assertFalse($lNamespace.flag)
 
 @testCustomType[]
 ## Свой type-junction возвращает значение; ArgumentTypeError становится ошибкой разбора.
