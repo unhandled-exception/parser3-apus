@@ -1636,7 +1636,14 @@ export class Parser {
           this.currentClassDecl.options.push(option);
           this.currentClassDecl.optionRanges.push(v.range);
           if (option === 'partial') this.currentClassDecl.isPartial = true;
-          if (option === 'locals') this.currentClassDecl.allVarsLocal = true;
+          if (option === 'locals') {
+            this.currentClassDecl.allVarsLocal = true;
+            for (const method of this.symbols.methods) {
+              if (method.className === this.currentClass && !method.implicitMain) {
+                method.allVarsLocal = true;
+              }
+            }
+          }
         }
         if (this.currentClassDecl.options.includes('partial')) {
           // partial допустим только сразу после @CLASS; приближённо проверяем,

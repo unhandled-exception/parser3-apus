@@ -533,7 +533,7 @@ describe('LSP server over stdio', () => {
       '$result[4]',
       '@CLASS',
       'Marker',
-      '@m[a][locals;result;lone]',
+      '@m[a;a][locals;result;lone;lone]',
       '$body[1]',
       '',
     ].join('\n');

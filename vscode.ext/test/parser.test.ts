@@ -73,12 +73,19 @@ describe('parser', () => {
       'locals',
       '@all[a][named]',
       '@marker[a][locals;result;named]',
+      '@CLASS',
+      'Late',
+      '@pre[]',
+      '@OPTIONS',
+      'locals',
+      '@post[]',
     ].join('\n');
     const result = parse(text);
     expect(result.errors).toEqual([]);
     expect(result.symbols.classes.map((c) => [c.name, c.allVarsLocal])).toEqual([
       ['Plain', false],
       ['Local', true],
+      ['Late', true],
     ]);
     const plain = result.symbols.methods.find((m) => m.name === 'plain')!;
     expect(plain.allVarsLocal).toBe(false);
@@ -92,6 +99,9 @@ describe('parser', () => {
     expect(marker.allVarsLocal).toBe(true);
     expect(marker.explicitResult).toBe(true);
     expect(marker.locals.map((l) => l.name)).toEqual(['named']);
+    for (const name of ['pre', 'post']) {
+      expect(result.symbols.methods.find((m) => m.name === name)!.allVarsLocal).toBe(true);
+    }
   });
 
   it('creates an implicit main method for files without directives or explicit methods', () => {

@@ -85,6 +85,7 @@ export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentS
     const localNames = new Set<string>();
 
     for (const parameter of method.parameters) {
+      if (localNames.has(parameter.name)) continue;
       entries.push({
         start: parameter.range.start,
         symbol: variableSymbol(
@@ -98,6 +99,7 @@ export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentS
       localNames.add(parameter.name);
     }
     for (const local of method.locals) {
+      if (localNames.has(local.name)) continue;
       entries.push({
         start: local.range.start,
         symbol: variableSymbol(text, local.name, 'local', local.range, local.nameRange),
