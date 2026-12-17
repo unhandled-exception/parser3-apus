@@ -140,6 +140,16 @@ PR, force-push и удаление запрещены, единственный 
 не включён — владелец единственный ревьюер; approval и `code-review` остаются
 процессными требованиями из `AGENTS.md`.
 
+После merge PR ветка удаляется сразу: remote удаляется автоматически
+(`delete_branch_on_merge`), локально — `tools/cleanup-branches.sh`. По
+умолчанию скрипт показывает кандидатов (dry-run), `--apply` удаляет локальные
+`feature/*` и `research/*`, влитые в `apus-dev`/`master` по ancestry или
+patch-id (squash-merge). Скрипт не трогает `apus-dev`, `master`, текущую ветку
+и ветки в других worktree, в сеть не ходит; после удаления remote-веток
+очистите tracking-ссылки через `git fetch --prune origin`. Ветки `research/*`
+удаляются после merge отчёта в docs-PR или закрытия тикета как ненужного;
+ветки с идущей работой не удаляются.
+
 Ветка `devel` переименована в `apus-dev` (#125), алиаса `devel` нет. В старом
 клоне переключите локальную ветку и tracking:
 
