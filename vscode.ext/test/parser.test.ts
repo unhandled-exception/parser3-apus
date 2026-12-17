@@ -126,7 +126,13 @@ describe('parser', () => {
     const explicit = parse('@main[]\n$y[1]\n');
     expect(explicit.symbols.methods.map((m) => [m.name, m.implicitMain])).toEqual([['main', false]]);
     const withDirective = parse('@CLASS\nFoo\n');
-    expect(withDirective.symbols.methods).toEqual([]);
+    expect(withDirective.symbols.methods).toHaveLength(1);
+    expect(withDirective.symbols.methods[0]).toMatchObject({
+      name: 'main',
+      className: 'MAIN',
+      implicitMain: true,
+      range: { start: 0, end: '@CLASS\nFoo\n'.length },
+    });
   });
 
   it('distinguishes put $var(...) from call ^var.method and handles ++/--/apus calls', () => {

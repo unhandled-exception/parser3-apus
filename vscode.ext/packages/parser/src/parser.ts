@@ -109,7 +109,6 @@ export class Parser {
   private currentClassDecl: ClassDeclaration | undefined;
   private currentMethod: MethodDeclaration | undefined;
   private hasExplicitMethods = false;
-  private hasDirective = false;
 
   constructor(text: string, _options?: ParseOptions) {
     // Ничего не нормализуем: смещения — исходные UTF-16 смещения.
@@ -136,7 +135,7 @@ export class Parser {
     }
     this.closeCurrentMethod(this.n);
     this.root.end = this.n;
-    if (!this.hasExplicitMethods && !this.hasDirective) {
+    if (!this.hasExplicitMethods) {
       this.symbols.methods.push({
         name: 'main',
         rawName: 'main',
@@ -1459,7 +1458,6 @@ export class Parser {
   }
 
   private parseDirective(keyword: string): void {
-    this.hasDirective = true;
     const start = this.pos;
     const node = this.openNode('Directive', start, keyword);
     node.detail = { keyword };
