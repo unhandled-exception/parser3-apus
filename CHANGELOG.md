@@ -21,6 +21,11 @@
   `lab/argparse/run_tests.p` заменён общим раннером `lab/run_tests.p` с `-v`,
   `-l`, `-r[=seed]` и фильтром по имени теста; добавлены `lab/README.md` и
   `lab/THIRD_PARTY_NOTICES.md`, обновлены атрибуция и `docs/adr/0016` (#260).
+- `lab/net`: класс `apusNet` с ленивым regexp-разбором URL
+  `^apusNet:parseURL[$aURL;$aOptions]` (scheme, userinfo, host, port,
+  path/query/fragment, params, kind, `$.decode(true)`), тесты
+  `TestApusNet` и README; экспериментальный класс вне namespace `apus/`
+  (#255).
 
 ## [0.4.0] - 2026-12-16
 
