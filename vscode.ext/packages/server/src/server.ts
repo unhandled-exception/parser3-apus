@@ -10,8 +10,10 @@ import {
   createConnection,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
+import { CallSite } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
+import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getDocumentSymbols } from './outline';
 import { WorkspaceManager } from './project';
@@ -196,6 +198,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         },
         definitionProvider: true,
         referencesProvider: true,
+        documentHighlightProvider: true,
         documentSymbolProvider: true,
         semanticTokensProvider: {
           legend: semanticTokensLegend,
@@ -279,6 +282,22 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       params.textDocument.uri,
       params.position,
       params.context.includeDeclaration,
+    );
+  });
+
+  connection.onDocumentHighlight((params) => {
+    const state = documents.ensureParsed(params.textDocument.uri);
+    if (!state) return null;
+    const located = workspace?.locate(params.textDocument.uri);
+    const file = located?.file;
+    const project = located?.project;
+    const resolveCall =
+      file && project ? (call: CallSite) => project.resolveCall(file, call) : undefined;
+    return getDocumentHighlights(
+      state.parsed,
+      state.document.getText(),
+      params.position,
+      resolveCall,
     );
   });
 

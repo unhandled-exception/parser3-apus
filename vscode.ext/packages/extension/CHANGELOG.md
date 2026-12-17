@@ -7,6 +7,8 @@
 
 ### Добавлено
 
+- Scope-aware document highlight для переменных, locals/параметров, полей
+  классов, hash-ключей `$.field` и методов Parser3 с учётом `resolveCall`.
 - Скиллы `parser3-apus` и `parser3-pf2` поставляются в VSIX через
   `contributes.chatSkills` (доступны в VS Code 1.109+).
 - Базовая подсветка регулярных выражений в аргументах `^regex::create`,

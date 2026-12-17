@@ -128,6 +128,7 @@ describe('LSP server over stdio', () => {
       });
       expect(init.result.capabilities.definitionProvider).toBe(true);
       expect(init.result.capabilities.referencesProvider).toBe(true);
+      expect(init.result.capabilities.documentHighlightProvider).toBe(true);
       expect(init.result.capabilities.semanticTokensProvider.full).toBe(true);
       expect(init.result.capabilities.semanticTokensProvider.legend.tokenTypes).toContain('class');
       client.notify('initialized', {});
@@ -155,6 +156,16 @@ describe('LSP server over stdio', () => {
       });
       expect(refs.result.length).toBeGreaterThan(0);
       expect(refs.result.every((loc: { uri: string }) => loc.uri === uri)).toBe(true);
+
+      const highlights = await client.request('textDocument/documentHighlight', {
+        textDocument: { uri },
+        position: { line: 3, character: 6 },
+      });
+      expect(highlights.result).toHaveLength(1);
+      expect(highlights.result[0].range).toEqual({
+        start: { line: 3, character: 5 },
+        end: { line: 3, character: 8 },
+      });
 
       const sem = await client.request('textDocument/semanticTokens/full', {
         textDocument: { uri },

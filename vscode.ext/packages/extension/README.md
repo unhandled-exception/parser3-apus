@@ -65,7 +65,9 @@ standalone `parser3-apus-lsp` tarball from the release.
   on lazy module properties, literal `exportFields` and explicit `@GET_*`;
   dynamic `^process`/`^eval` code and generated `@GET_*` without literal
   `assignModule` are not resolved. Builtin/`apus/*`/catalog symbols have no
-  definition; references find workspace usages.
+  definition; references find workspace usages. Scope-aware document highlights
+  group variables/locals by method, fields by class, hash-key options by
+  enclosing construction, and methods by resolved class or receiver.
 - SQL contexts from the catalog: builtin `parser3.builtin.sql`,
   `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
   `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context`,
@@ -243,6 +245,9 @@ scope `source.parser3`). Это самостоятельное расширен�
   динамический код `^process`/`^eval` и сгенерированные `@GET_*` без
   литерального `assignModule` не разрешаются. У встроенных/`apus/*`/каталожных
   символов definition пустой; references ищет использования в workspace.
+  Scope-aware document highlight группирует переменные/locals по методу, поля по
+  классу, hash-ключи опций по объемлющей конструкции, а методы — по resolved
+  классу или получателю.
 - SQL-контексты из каталога: встроенные `parser3.builtin.sql`,
   `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
   `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context`,
