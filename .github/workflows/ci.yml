@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       core: ${{ steps.filter.outputs.core }}
+      harness: ${{ steps.filter.outputs.harness }}
+      lint: ${{ steps.filter.outputs.lint }}
       vscode: ${{ steps.filter.outputs.vscode }}
       catalog: ${{ steps.filter.outputs.catalog }}
     steps:
@@ -42,6 +44,8 @@ jobs:
             fi
           fi
           core=false
+          harness=false
+          lint=false
           vscode=false
           catalog=false
           while IFS= read -r file; do
@@ -49,8 +53,19 @@ jobs:
             case "$file" in
               .github/workflows/*)
                 core=true
+                harness=true
+                lint=true
                 vscode=true
                 catalog=true
+                ;;
+              tools/apus/*)
+                core=true
+                ;;
+              tools/lint-apus.sh)
+                lint=true
+                ;;
+              unit/sh/*|tools/*.sh)
+                harness=true
                 ;;
               parser3/*|unit/*|tools/*|ref/*|lib_src/*|docker/*|apus|VERSION)
                 core=true
@@ -66,9 +81,11 @@ jobs:
             esac
           done <<< "$files"
           echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "harness=$harness" >> "$GITHUB_OUTPUT"
+          echo "lint=$lint" >> "$GITHUB_OUTPUT"
           echo "vscode=$vscode" >> "$GITHUB_OUTPUT"
           echo "catalog=$catalog" >> "$GITHUB_OUTPUT"
-          echo "core=$core vscode=$vscode catalog=$catalog"
+          echo "core=$core harness=$harness lint=$lint vscode=$vscode catalog=$catalog"
 
   linux-amd64:
     needs: changes
@@ -112,7 +129,7 @@ jobs:
   # Shell tests for the harness: no Parser build, no Docker.
   harness-sh:
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.harness == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -179,7 +196,7 @@ jobs:
 
   lint:
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.lint == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -189,6 +206,7 @@ jobs:
       - name: Lint Apus C++
         run: ./tools/lint-apus.sh
       - name: Sanitizers (unit)
+        if: needs.changes.outputs.core == 'true'
         run: make -C unit check-sanitize
 
   vscode-check:
