@@ -1333,7 +1333,7 @@ locals
 
   $result($lStop)
 
-@_getValue[aAction;aRaw] -> [any]
+@_getValue[aAction;aRaw] -> [string|int|double|bool|array|hash]
 ## Приводит сырую строку к типу действия: str, int (с '_' как в Python), double,
 ## либо вызывает method-junction кастомного type. Ошибки — через _failAction.
   $result[]
@@ -1458,7 +1458,7 @@ locals
   $lValueString[^self._valueToString[$aValue]]
   ^self._failAction[$aAction;invalid choice: '$lValueString' (choose from $lChoicesList)]
 
-@_getValues[aAction;aArgStrings] -> [any|array]
+@_getValues[aAction;aArgStrings] -> [string|int|double|bool|array|hash]
 ## Преобразует сырые строки действия в значение(я) с учётом nargs, const, default и choices.
   $result[]
   $lNargs[$aAction.nargs]
