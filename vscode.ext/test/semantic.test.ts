@@ -141,12 +141,10 @@ describe('semantic tokens', () => {
     expect(find('variable', 'locals', ['declaration'])).toBeDefined();
     expect(find('variable', 'v', ['modification'])).toBeDefined();
     expect(find('property', 'field')).toBeDefined();
-    expect(find('class', 'hash', ['defaultLibrary'])).toBeDefined();
-    expect(find('method', 'create', ['defaultLibrary'])).toBeDefined();
-    expect(find('class', 'MyClass', ['static'])).toBeDefined();
-    expect(find('method', 'aes-genkey', ['static', 'defaultLibrary'])).toBeDefined();
-    expect(find('class', 'apus/crypto', ['static', 'defaultLibrary'])).toBeDefined();
-    expect(find('method', 'if', ['defaultLibrary'])).toBeDefined();
+    expect(find('method', '^hash::create', ['defaultLibrary'])).toBeDefined();
+    expect(find('method', '^MyClass:foo', ['static'])).toBeDefined();
+    expect(find('method', '^apus/crypto:aes-genkey', ['static', 'defaultLibrary'])).toBeDefined();
+    expect(find('keyword', '^if')).toBeDefined();
     // Обычные комментарии и базовые лексемы обрабатывает TextMate, их не дублируем.
     expect(tokens.some((t) => t.type === 'comment' && t.text.includes('plain comment'))).toBe(false);
     // ^rem покрывает точный диапазон вызова comment-токеном без внутренних токенов.
@@ -156,6 +154,48 @@ describe('semantic tokens', () => {
     const lineTokens = tokens.filter((t) => t.line === remToken!.line);
     expect(lineTokens).toHaveLength(1);
     expect(lineTokens[0].type).toBe('comment');
+  });
+
+  it('emits monochromatic call heads and keyword flow calls', () => {
+    const code = [
+      '@main[]',
+      '^MyClass:foo[1]',
+      '^hash::create[]',
+      '^apus/crypto:aes-genkey[]',
+      '^self.cleanMethodArgument[]',
+      '^if($v){x}',
+      '^eval($v)',
+      '^switch($v){^case[x]}',
+    ].join('\n');
+    const { dir, ws } = setupProject({ 'main.p': code });
+    const tokens = tokensFor(ws, path.join(dir, 'main.p'));
+
+    const lineTokens = (line: number) => tokens.filter((t) => t.line === line);
+    expect(lineTokens(1).map((t) => [t.type, t.text, t.modifiers])).toEqual([
+      ['method', '^MyClass:foo', ['static']],
+    ]);
+    expect(lineTokens(2).map((t) => [t.type, t.text, t.modifiers])).toEqual([
+      ['method', '^hash::create', ['defaultLibrary']],
+    ]);
+    expect(lineTokens(3).map((t) => [t.type, t.text, t.modifiers])).toEqual([
+      ['method', '^apus/crypto:aes-genkey', ['static', 'defaultLibrary']],
+    ]);
+    expect(lineTokens(4).map((t) => [t.type, t.text, t.modifiers])).toEqual([
+      ['method', '^self.cleanMethodArgument', []],
+    ]);
+    expect(lineTokens(5).map((t) => [t.type, t.text])).toEqual([
+      ['keyword', '^if'],
+      ['variable', 'v'],
+    ]);
+    expect(lineTokens(6).map((t) => [t.type, t.text])).toEqual([
+      ['keyword', '^eval'],
+      ['variable', 'v'],
+    ]);
+    expect(lineTokens(7).map((t) => [t.type, t.text])).toEqual([
+      ['keyword', '^switch'],
+      ['variable', 'v'],
+      ['keyword', '^case'],
+    ]);
   });
 
   it('styles multi-line ^rem entirely as comment, including nested braces, ^} and invalid code', () => {
@@ -170,8 +210,7 @@ describe('semantic tokens', () => {
       if (line.startsWith('^rem{')) {
         expect(lineTokens.every((t) => t.type === 'comment'), `line ${index}`).toBe(true);
       } else {
-        expect(lineTokens.some((t) => t.type === 'method' && t.text === 'ok')).toBe(true);
-        expect(lineTokens.some((t) => t.type === 'class' && t.text === 'CodeAfterRem')).toBe(true);
+        expect(lineTokens.some((t) => t.type === 'method' && t.text === '^CodeAfterRem:ok')).toBe(true);
         expect(lineTokens.some((t) => t.type === 'comment')).toBe(false);
       }
     });
@@ -294,13 +333,10 @@ describe('semantic tokens', () => {
       },
     );
     const tokens = tokensFor(ws, path.join(dir, 'main.p'));
-    const classTokens = tokens.filter((t) => t.type === 'class' && t.text === 'MyTool');
-    expect(classTokens.length).toBe(2);
-    expect(classTokens.every((t) => !t.modifiers.includes('defaultLibrary'))).toBe(true);
     const methodTokens = tokens.filter(
-      (t) => t.type === 'method' && ['ping', 'create'].includes(t.text),
+      (t) => t.type === 'method' && ['^MyTool:ping', '^MyTool::create'].includes(t.text),
     );
-    expect(methodTokens.map((t) => t.text)).toEqual(['ping', 'create']);
+    expect(methodTokens.map((t) => t.text)).toEqual(['^MyTool:ping', '^MyTool::create']);
     expect(methodTokens.every((t) => !t.modifiers.includes('defaultLibrary'))).toBe(true);
   });
 
@@ -394,12 +430,14 @@ describe('SQL semantic tokens fixtures', () => {
       const filePath = path.join(dir, `c${String(i).padStart(2, '0')}.p`);
       const tokens = tokensFor(ws, filePath);
       const sqlTypes = new Set(['keyword', 'string', 'number', 'comment', 'operator']);
+      const sqlTokens = tokens.filter(
+        (t) => sqlTypes.has(t.type) && !(t.type === 'keyword' && t.text.startsWith('^')),
+      );
       if (!c.sql) {
-        const sqlTokens = tokens.filter((t) => sqlTypes.has(t.type));
         expect(sqlTokens, `${c.id}: unexpected SQL tokens ${JSON.stringify(sqlTokens)}`).toEqual([]);
         return;
       }
-      const keywords = tokens
+      const keywords = sqlTokens
         .filter((t) => t.type === 'keyword')
         .map((t) => t.text.toLowerCase());
       for (const kw of c.keywords ?? []) {
