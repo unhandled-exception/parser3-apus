@@ -40,9 +40,6 @@ npx skills add unhandled-exception/parser3-apus --skill parser3-apus -g -a openc
 npx skills add unhandled-exception/parser3-apus --skill parser3-pf2 -g -a opencode
 ```
 
-Скиллы также могут поставляться внутри VS Code-расширения (`chatSkills`), но
-это отдельный канал распространения; исходники скиллов остаются здесь.
-
 ## Режим «только ванильный Parser3»
 
 `parser3-apus` по умолчанию включает раздел `Apus-расширения` (классы

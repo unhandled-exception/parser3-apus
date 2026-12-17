@@ -13,7 +13,8 @@ Product/technology names, identifiers, CLI/command/setting names,
 paths, package metadata/UI strings, error/log messages, generated catalog data
 and agent meta docs (`AGENTS.md`, `docs/agents/domain.md`,
 `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`) remain in
-English; `LICENSE.md` stays English.
+English; `LICENSE.md` stays English. Agent skills under `skills/` are written
+in Russian (`name` identifiers stay Latin).
 
 ### Parser3 skills
 

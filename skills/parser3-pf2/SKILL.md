@@ -67,7 +67,8 @@ $aOptions[^hash::create[$aOptions]]
 
 - `##` — doc-комментарии. В классе они идут сразу после `@CLASS` и имени
   класса (до `@OPTIONS`/`@BASE`); в методе — сразу после строки сигнатуры, с
-  первого столбца:
+  первого столбца. Шапка файла (имя библиотеки/модуля) и внутренние
+  комментарии в коде пишутся одиночным `#`.
 
 Пример-шаблон:
 
@@ -83,9 +84,9 @@ locals
 @BASE
 pfClass
 
-@load[aOptions;aSQLOptions] -> [$.id $.title] <example.not.found>
+@load[aUserID;aOptions] -> [$.id $.title] <example.not.found>
 ## Загружает запись по условиям выборки.
-## aOptions.id[int] — идентификатор записи.
+## aUserID[int] — идентификатор записи.
 ## aOptions.withDetails(false) — догрузить детали.
 ## aOptions.orderBy[asc|desc] — направление сортировки.
 ## aOptions.where{SQL} — дополнительное условие.
@@ -141,7 +142,8 @@ pfClass
   их ещё нет; `pfHashMixin` добавляет `contains`/`foreach` для полей объекта.
 - `pfChainMixin` / `pfModelChainMixin` дают ленивые цепочки модулей:
   `^self.assignModule[name;path/to/package.p@ClassName::constructor;args]`.
-  Свойство `$self.name` генерируется через `@GET_<name>[]`; `^use[$package]`,
+  Свойство `$self.name` генерируется как `@GET_<name>[]` через
+  `^process[$this]{@GET_${aName}[] ...}`; `^use[$package]`,
   `^reflection:create[className;constructor;args]` и создание объекта
   происходят только при первом обращении к свойству. Повторная привязка имени
   или отсутствующий модуль бросают `model.chain.module.*`.
