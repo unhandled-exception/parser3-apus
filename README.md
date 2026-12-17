@@ -281,7 +281,7 @@ upstream-файлы попадают в `parser3/`, конфликты rename/d
   `apus/crypto` (информационно, без порогов). Исторический сравнительный замер
   `cifra` vs OpenSSL и методика описаны в
   [`docs/crypto-bench.md`](docs/crypto-bench.md).
-- Контроль размера: дельта к baseline ≤100 KiB. Для OpenSSL-профиля один
+- Контроль размера: дельта к baseline ≤100 KiB. Для OpenSSL-профиля один
   набор baseline (`docker/baseline.txt` / `docker/baseline-x86_64.txt`).
 
 ### Расширение VS Code (`vscode.ext/`)
