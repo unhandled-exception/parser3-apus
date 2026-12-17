@@ -37,7 +37,7 @@ class LspClient {
       this.processBuffer();
     });
     this.child.stderr.on('data', () => {
-      // ignore stderr logging from server
+      // игнорируем stderr-логи сервера
     });
   }
 
@@ -88,7 +88,7 @@ class LspClient {
       await this.request('shutdown', null);
       this.notify('exit', null);
     } catch {
-      // ignore
+      // игнорируем
     }
     await new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
@@ -161,7 +161,7 @@ describe('LSP server over stdio', () => {
       expect(Array.isArray(sem.result.data)).toBe(true);
       expect(sem.result.data.length).toBeGreaterThan(0);
 
-      // Incremental change is applied and requests see the new text.
+      // Инкрементальное изменение применяется, и запросы видят новый текст.
       client.notify('textDocument/didChange', {
         textDocument: { uri, version: 2 },
         contentChanges: [
@@ -279,7 +279,7 @@ describe('LSP server over stdio', () => {
         position: { line: 3, character: 6 },
       });
       expect(initial.result.some((loc: { uri: string }) => loc.uri === mainUri)).toBe(true);
-      // A workspace watcher event triggers a full re-index from disk.
+      // Событие watcher'а workspace запускает полную переиндексацию с диска.
       await new Promise((r) => setTimeout(r, 100));
       fs.writeFileSync(path.join(dir, 'extra.p'), '@CLASS\nExtra\n');
       await new Promise((r) => setTimeout(r, 400));
@@ -359,7 +359,7 @@ describe('LSP server over stdio', () => {
       const semB = await client.request('textDocument/semanticTokens/full', {
         textDocument: { uri: uriB },
       });
-      const keywordTypeIndex = 8; // class, method, parameter, variable, property, decorator, string, comment, keyword
+      const keywordTypeIndex = 8; // типы: class, method, parameter, variable, property, decorator, string, comment, keyword
       const hasKeyword = (data: number[]): boolean => {
         for (let i = 0; i < data.length; i += 5) {
           if (data[i + 3] === keywordTypeIndex) return true;
@@ -419,7 +419,7 @@ describe('DocumentManager debounce and cancellation', () => {
       expect(parsed).toEqual([]);
       await new Promise((r) => setTimeout(r, 80));
       expect(parsed).toEqual(['three']);
-      // ensureParsed parses synchronously when dirty.
+      // ensureParsed разбирает синхронно, если документ dirty.
       manager.change('file:///a.p', [
         { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 5 } }, text: 'four' },
       ]);

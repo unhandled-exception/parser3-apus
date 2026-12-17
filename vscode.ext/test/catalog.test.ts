@@ -228,12 +228,12 @@ describe('catalog merging', () => {
         },
       },
     ]);
-    // A disabled class record acts as a tombstone and is removed from active lookups.
+    // Запись класса с disabled действует как tombstone и убирается из активных поисков.
     expect(snapshot.classByName.get('apus/crypto')).toBeUndefined();
     expect(snapshot.classById.get('class.apus/crypto')).toMatchObject({ disabled: true, origin: 'user' });
     const hash = snapshot.classByName.get('hash')!;
     expect(hash.origin).toBe('user');
-    // Replacement is complete, not a deep merge.
+    // Замена полная, без глубокого слияния.
     expect(hash.methods.map((m) => m.name)).toEqual(['my']);
     expect(snapshot.sqlRuleById.get('parser3.builtin.sql')!.origin).toBe('builtin');
     expect(snapshot.sqlRuleById.get('pf2.sql-connection')).toMatchObject({ disabled: true, origin: 'user' });
@@ -291,7 +291,7 @@ describe('catalog merging', () => {
       },
     ]);
     expect(snapshot.sqlRuleById.get('preset.base')?.disabled).toBe(true);
-    // Distinct ids are never mutated by disabling another id.
+    // Отдельные id никогда не меняются при отключении другого id.
     expect(snapshot.sqlRuleById.get('preset.base-aux')?.disabled).toBeUndefined();
     expect(snapshot.sqlRuleById.get('preset.keep')?.disabled).toBe(true);
     expect(snapshot.sqlRuleById.get('preset.keep-aux')?.disabled).toBe(false);

@@ -36,16 +36,16 @@ export interface Range {
 export interface Token extends Range {
   kind: TokenKind;
   text: string;
-  /** Extra semantic information attached by the parser. */
+  /** Дополнительная семантическая информация от парсера. */
   role?: string;
 }
 
 export interface CstNode extends Range {
   type: string;
   children: CstChild[];
-  /** Raw name for declarations/calls/includes. */
+  /** Сырое имя для объявлений/вызовов/включений. */
   rawName?: string;
-  /** Additional node details (separator, argument groups, etc.). */
+  /** Дополнительные детали узла (разделитель, группы аргументов и т.п.). */
   detail?: Record<string, unknown>;
 }
 
@@ -94,7 +94,7 @@ export interface MethodDeclaration {
   parametersRange?: Range;
   localsRange?: Range;
   headerCommentRange?: Range;
-  /** True for the implicit top-level main method of a file without @methods. */
+  /** Истина для неявного top-level main-метода файла без @methods. */
   implicitMain: boolean;
 }
 
@@ -111,15 +111,15 @@ export interface ClassReference {
 export interface CallArgument {
   syntax: 'round' | 'square' | 'curly';
   range: Range;
-  /** Inner content range (without delimiters). */
+  /** Диапазон внутреннего содержимого (без разделителей). */
   contentRange: Range;
   node: CstNode;
-  /** For square/curly arguments: parsed expression/variable/string/literal contents. */
+  /** Для квадратных/фигурных аргументов: разобранное содержимое выражения/переменной/строки/литерала. */
   literalText?: string;
   isLiteral?: boolean;
-  /** Hash/option entries discovered inside square option groups. */
+  /** Записи хеша/опций, найденные внутри квадратных групп опций. */
   optionEntries?: OptionEntry[];
-  /** First argument literal string (without interpolation) for ^use. */
+  /** Строковый литерал первого аргумента (без интерполяции) для ^use. */
   stringValue?: string;
 }
 
@@ -150,7 +150,7 @@ export interface CallSite {
   arguments: CallArgument[];
   isRem: boolean;
   node: CstNode;
-  /** Method declaration that lexically contains this call (for ^use origin). */
+  /** Объявление метода, лексически содержащее этот вызов (для origin в ^use). */
   enclosingMethod?: MethodDeclaration;
 }
 
@@ -207,13 +207,13 @@ export interface ParseResult {
   tokens: Token[];
   errors: ParserError[];
   symbols: Symbols;
-  /** Whether the document has an explicit @method declaration. */
+  /** Есть ли в документе явное объявление @method. */
   hasExplicitMethods: boolean;
-  /** Method body containing an offset, if any. */
+  /** Тело метода, содержащее смещение, если оно есть. */
   enclosingMethod(offset: number): MethodDeclaration | undefined;
 }
 
 export interface ParseOptions {
-  /** File name/URI is not used by the parser; kept as an opaque hint for future reuse. */
+  /** Имя файла/URI не используется парсером; хранится как непрозрачная подсказка для будущего переиспользования. */
   file?: string;
 }

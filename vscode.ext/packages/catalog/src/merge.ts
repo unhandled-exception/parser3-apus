@@ -105,8 +105,8 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
     if (a.name !== b.name) return a.name < b.name ? -1 : 1;
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
-  // Records are addressed by their stable id: disabling one id is a tombstone
-  // for that record only and never mutates any other rule id.
+  // Записи адресуются стабильным id: disabled одного id — tombstone только для
+  // этой записи и никогда не меняет другой id правила.
   for (const [id, rule] of ruleMap) ruleMap.set(id, freezeRule(rule));
   const sqlRules = [...ruleMap.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 

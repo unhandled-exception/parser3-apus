@@ -91,7 +91,7 @@ export class DocumentManager {
     this.onParsed(state.uri, text, parsed);
   }
 
-  /** Return the current parse, parsing synchronously if the debounce is pending. */
+  /** Вернуть текущий разбор, синхронно разобрав, если дебаунс ещё ожидает. */
   ensureParsed(uri: string): { document: TextDocument; parsed: ParseResult } | undefined {
     const state = this.docs.get(uri);
     if (!state) return undefined;
@@ -105,7 +105,7 @@ export class DocumentManager {
     return { document: state.document, parsed: state.parsed! };
   }
 
-  /** Wait for the debounce timer to flush (used by tests). */
+  /** Дождаться срабатывания таймера дебаунса (используется в тестах). */
   waitForScheduled(uri: string): Promise<void> {
     const state = this.docs.get(uri);
     if (!state || !state.timer) return Promise.resolve();

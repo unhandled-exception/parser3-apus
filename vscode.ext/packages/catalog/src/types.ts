@@ -75,7 +75,7 @@ export interface ProjectSettings {
   exclude: string[];
 }
 
-/** Authoring layer shape (no origin/layer fields). */
+/** Форма авторского слоя (без полей origin/layer). */
 export interface CatalogLayer {
   schemaVersion: 1;
   classes?: Array<Omit<ClassDefinition, 'id'> & { id: string }>;

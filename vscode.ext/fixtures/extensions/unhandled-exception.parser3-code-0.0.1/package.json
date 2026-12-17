@@ -1,10 +1,10 @@
 {
   "name": "parser3-code",
-  "displayName": "Parser3 (legacy test fixture)",
+  "displayName": "Parser3 test fixture",
   "publisher": "unhandled-exception",
   "version": "0.0.1",
   "engines": {
     "vscode": "^1.90.0"
   },
-  "description": "Minimal legacy parser3-code extension fixture for the one-time warning integration test."
+  "description": "Minimal parser3-code extension fixture for the coexistence warning integration test."
 }

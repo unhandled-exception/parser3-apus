@@ -97,7 +97,7 @@ export function loadCatalog(options: CatalogLoadOptions = {}): CatalogLoadResult
     readOverlay(path.join(root, '.parser3-apus', 'catalog.json'), 'project');
   }
   if (!layers.some((l) => l.origin === 'builtin')) {
-    // Return an empty snapshot so callers can still run and report errors.
+    // Возвращаем пустой снимок, чтобы вызывающий код мог работать и сообщать об ошибках.
     const empty: CatalogLayer = { schemaVersion: 1, classes: [], sqlRules: [] };
     layers.push({ origin: 'builtin', layer: empty });
   }
@@ -202,7 +202,7 @@ export class CatalogManager {
     return this.snapshot;
   }
 
-  /** Catalog snapshot for a single workspace project (builtin + user + that project). */
+  /** Снимок каталога для одного проекта workspace (builtin + user + этот project). */
   getSnapshotForRoot(root: string): NormalizedSnapshot {
     return this.snapshotsByRoot.get(rootKey(root)) ?? this.snapshot;
   }
@@ -239,14 +239,14 @@ export class CatalogManager {
     } else if (!this.snapshot) {
       this.snapshot = result.snapshot;
     }
-    // If errors exist and we already have a valid snapshot, keep the previous
-    // valid snapshot (last valid snapshot semantics). Valid roots still get
-    // their updated per-project snapshots from computePerRootSnapshots().
+    // При ошибках и наличии валидного снимка сохраняем предыдущий валидный
+    // снимок (семантика последнего валидного снимка). Валидные корни всё равно
+    // получают обновлённые проектные снимки из computePerRootSnapshots().
     for (const listener of this.listeners) {
       try {
         listener(this.snapshot, this.currentErrors);
       } catch {
-        // Listeners must not break catalog reload.
+        // Подписчики не должны ломать перезагрузку каталога.
       }
     }
     return this.snapshot;
@@ -264,7 +264,7 @@ export class CatalogManager {
       try {
         watcher.close();
       } catch {
-        // ignore
+        // игнорируем
       }
     }
     this.watchers = [];
@@ -290,16 +290,16 @@ export class CatalogManager {
         this.scheduleReload();
       });
       watcher.on('error', () => {
-        // Watcher errors (e.g. directory removed) should not crash the server.
+        // Ошибки watcher'а (например, удалённый каталог) не должны ронять сервер.
         try {
           watcher.close();
         } catch {
-          // ignore
+          // игнорируем
         }
       });
       this.watchers.push(watcher);
     } catch {
-      // Ignore directories that vanish or are not watchable.
+      // Игнорируем каталоги, которые исчезли или недоступны для наблюдения.
     }
   }
 
@@ -310,7 +310,7 @@ export class CatalogManager {
       this.watchDirectory(dir, base);
       return;
     }
-    // Watch the nearest existing ancestor to catch creation of the directory.
+    // Наблюдаем за ближайшим существующим предком, чтобы поймать создание каталога.
     let ancestor = path.dirname(dir);
     while (ancestor && ancestor !== path.dirname(ancestor) && !fs.existsSync(ancestor)) {
       ancestor = path.dirname(ancestor);

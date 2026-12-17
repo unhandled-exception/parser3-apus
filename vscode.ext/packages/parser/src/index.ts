@@ -36,7 +36,7 @@ export function flattenTokens(result: ParseResult) {
 }
 
 export function tokenAt(result: ParseResult, offset: number) {
-  // Tokens are sorted by offset; binary search.
+  // Токены отсортированы по смещению; бинарный поиск.
   let lo = 0;
   let hi = result.tokens.length - 1;
   while (lo <= hi) {

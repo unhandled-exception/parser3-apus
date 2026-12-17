@@ -147,9 +147,9 @@ describe('semantic tokens', () => {
     expect(find('method', 'aes-genkey', ['static', 'defaultLibrary'])).toBeDefined();
     expect(find('class', 'apus/crypto', ['static', 'defaultLibrary'])).toBeDefined();
     expect(find('method', 'if', ['defaultLibrary'])).toBeDefined();
-    // Ordinary comments and base lexemes are handled by TextMate and not duplicated.
+    // Обычные комментарии и базовые лексемы обрабатывает TextMate, их не дублируем.
     expect(tokens.some((t) => t.type === 'comment' && t.text.includes('plain comment'))).toBe(false);
-    // ^rem covers the exact call range with a comment token and no inner tokens.
+    // ^rem покрывает точный диапазон вызова comment-токеном без внутренних токенов.
     const remToken = tokens.find((t) => t.type === 'comment' && t.text.startsWith('^rem{'));
     expect(remToken).toBeDefined();
     expect(remToken!.text).toBe('^rem{ nested { $x ^if(1){} } }');
@@ -180,7 +180,7 @@ describe('semantic tokens', () => {
     const { dir, ws } = setupProject({ 'comments.p': code });
     const tokens = tokensFor(ws, path.join(dir, 'comments.p'));
     const remStartLine = code.split('\n').findIndex((l) => l.includes('^rem{'));
-    // The first rem spans multiple lines; every token on those lines is comment.
+    // Первый rem занимает несколько строк; все токены на них — comment.
     const remLines = code.split('\n');
     let inRem = false;
     for (let line = 0; line < remLines.length; line++) {
@@ -191,12 +191,12 @@ describe('semantic tokens', () => {
         expect(lineTokens.every((t) => t.type === 'comment')).toBe(true);
       }
       if (inRem && lineTokens.some((t) => t.text.endsWith('}'))) {
-        // may be nested; only exit on the line that closes the rem call
+        // могут быть вложенные; выходим только на строке, закрывающей вызов rem
         const rem = tokens.find((t) => t.type === 'comment' && t.line === line && t.text.endsWith('}'));
         if (rem && remStartLine >= 0 && line >= 15 && line <= 18) inRem = false;
       }
     }
-    // Line of the single-line invalid ^rem is fully comment-styled.
+    // Строка однострочного невалидного ^rem целиком стилизована как comment.
     const invalidLine = remLines.findIndex((l) => l.includes('invalid $x'));
     const invalidTokens = tokens.filter((t) => t.line === invalidLine);
     expect(invalidTokens.length).toBeGreaterThan(0);
@@ -251,7 +251,7 @@ describe('semantic tokens', () => {
         .getProjects()[0]
         .getFile(path.join(dir, 'lib', 'util.p'))!;
       expect(utilAfter.parse).toBe(utilParseBefore);
-      // Changing project.include/exclude re-indexes the file set without reparsing.
+      // Смена project.include/exclude переиндексирует набор файлов без переразбора.
       fs.writeFileSync(
         userFile,
         JSON.stringify({
@@ -312,7 +312,7 @@ describe('semantic tokens', () => {
     const name = tokens.find((t) => t.type === 'variable' && t.text === 'name');
     expect(name).toBeDefined();
     expect(name!.line).toBe(1);
-    // "😀 " is 3 UTF-16 code units, "$" is 1 => name starts at 4.
+    // "😀 " — 3 UTF-16 единицы, "$" — 1 => имя начинается с позиции 4.
     expect(name!.character).toBe(4);
     expect(code.split('\n')[1].slice(name!.character, name!.character + name!.length)).toBe('name');
     const empty = setupProject({ 'plain.txt': 'just text' });
@@ -586,7 +586,7 @@ describe('SQL semantic tokens fixtures', () => {
     expect(snapshot.sqlRuleById.get('pf2.sql-orm-options-string')?.disabled).toBeUndefined();
     const tokens = tokensFor(ws, path.join(dir, 'main.p'));
     const keywords = tokens.filter((t) => t.type === 'keyword').map((t) => t.text.toLowerCase());
-    // Legacy id is independent and stays active; disabled base ORM rule is inactive.
+    // Отдельный id остаётся активным; отключённое базовое ORM-правило неактивно.
     expect(keywords).toContain('select');
     expect(keywords).not.toContain('asc');
   });

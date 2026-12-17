@@ -43,7 +43,7 @@ function tokenizeLines(text: string): Token[][] {
     for (const token of lineTokens.tokens) {
       const scopes = token.scopes.slice();
       const textSlice = line.slice(token.startIndex, token.endIndex);
-      // vscode-textmate may emit adjacent tokens with the same scopes; merge.
+      // vscode-textmate может выдавать соседние токены с одинаковыми scopes; объединяем.
       const prev = tokens[tokens.length - 1];
       if (prev && prev.scopes.join(' ') === scopes.join(' ')) {
         prev.text += textSlice;
@@ -83,7 +83,7 @@ describe('TextMate grammar', () => {
     const lines = tokenizeLines(text);
 
     expect(hasScope(scopesOf(lines, '# column one comment'), 'comment.line')).toBe(true);
-    // Indented # is literal text, not a comment.
+    // # с отступом — литеральный текст, а не комментарий.
     expect(hasScope(scopesOf(lines, '# indented hash is text'), 'comment.line')).toBe(false);
     expect(hasScope(scopesOf(lines, '@USE'), 'keyword.control.directive')).toBe(true);
     expect(hasScope(scopesOf(lines, '/lib/base.p'), 'string.unquoted.path')).toBe(true);
@@ -95,7 +95,7 @@ describe('TextMate grammar', () => {
     expect(hasScope(scopesOf(lines, 'list'), 'variable.parameter')).toBe(true);
     expect(hasScope(scopesOf(lines, 'trailing comment'), 'comment.line.trailing')).toBe(true);
 
-    // Parser3 inside HTML attributes, comments, script and style.
+    // Parser3 внутри HTML-атрибутов, комментариев, script и style.
     const classLine = lines.find((tokens) => tokens.some((t) => t.text === '$className'))!;
     const classAttr = classLine.filter((t) => t.text.includes('$className'));
     expect(classAttr.length).toBeGreaterThan(0);
@@ -105,11 +105,11 @@ describe('TextMate grammar', () => {
     ).toBe(true);
     expect(hasScope(scopesOf(lines, '$x'), 'variable.other.parser3')).toBe(true);
     expect(hasScope(classLine.find((t) => t.text === '$className')!.scopes, 'string.quoted.double.html')).toBe(true);
-    // HTML comment with Parser3
+    // HTML-комментарий с Parser3
     const commentLine = findLine(lines, 'comment $x');
     expect(hasScope(commentLine.flatMap((t) => t.scopes), 'comment.block.html')).toBe(true);
     expect(hasScope(commentLine.flatMap((t) => t.scopes), 'variable.other.parser3')).toBe(true);
-    // Script and style embedded scopes
+    // Встроенные scopes script и style
     const scriptLine = findLine(lines, 'var x');
     expect(hasScope(scriptLine.flatMap((t) => t.scopes), 'source.js')).toBe(true);
     expect(hasScope(scriptLine.flatMap((t) => t.scopes), 'meta.function-call')).toBe(true);
@@ -117,7 +117,7 @@ describe('TextMate grammar', () => {
     expect(hasScope(styleLine.flatMap((t) => t.scopes), 'source.css')).toBe(true);
     expect(hasScope(styleLine.flatMap((t) => t.scopes), 'variable.other.parser3')).toBe(true);
 
-    // Calls: apus namespace, constructor, variable inc/dec/++/--
+    // Вызовы: namespace apus, конструктор, переменные inc/dec/++/--
     expect(hasScope(scopesOf(lines, 'apus/crypto'), 'entity.name.type.class')).toBe(true);
     expect(hasScope(scopesOf(lines, 'aes-encrypt'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'table'), 'entity.name.type.class')).toBe(true);
@@ -127,13 +127,13 @@ describe('TextMate grammar', () => {
     expect(hasScope(scopesOf(lines, 'var.--'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'var.inc'), 'meta.function-call')).toBe(true);
 
-    // Variables and constructor assignment; $a(...) is not a function call.
+    // Переменные и присваивание конструктором; $a(...) — не вызов функции.
     expect(hasScope(scopesOf(lines, 'foo-bar'), 'variable.other.parser3')).toBe(true);
     expect(hasScope(scopesOf(lines, 'hash.[$key].x'), 'variable.other.parser3')).toBe(true);
     const assignLine = findLine(lines, 'lActionIndex + 1');
     expect(assignLine.some((t) => hasScope(t.scopes, 'meta.expression'))).toBe(true);
 
-    // Literal brackets in text do not become Parser3 constructs.
+    // Литеральные скобки в тексте не становятся конструкциями Parser3.
     const literalLine = findLine(lines, 'literal ()');
     for (const token of literalLine) {
       expect(hasScope(token.scopes, 'meta.expression')).toBe(false);

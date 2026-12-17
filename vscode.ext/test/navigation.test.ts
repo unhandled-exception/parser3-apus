@@ -100,7 +100,7 @@ describe('navigation', () => {
     expect(classDef.map((d) => d.uri)).toEqual(
       expect.arrayContaining([uriOf(cp2foo), uriOf(path.join(dir, 'cp1', 'foo.p'))]),
     );
-    // Swapping the CLASS_PATH rows changes the resolution order.
+    // Перестановка строк CLASS_PATH меняет порядок разрешения.
     const auto = path.join(dir, 'auto.p');
     fs.writeFileSync(
       auto,
@@ -201,7 +201,7 @@ describe('navigation', () => {
     const includeDef = def(ws, page, 'include', 0, 1);
     expect(includeDef.length).toBeGreaterThan(0);
     expect(includeDef[0].uri).toBe(uriOf(helper));
-    // ^include path itself is not a file jump by default.
+    // Сам путь ^include по умолчанию не является переходом к файлу.
     expect(def(ws, page, 'lib/inc.p', 0, 1)).toEqual([]);
   });
 
@@ -305,7 +305,7 @@ describe('navigation', () => {
     expect(ws.getProjects()[0].getEdges()).toEqual([]);
     const page = path.join(dir, 'page.p');
     expect(def(ws, page, 'target.p', 0, 1)).toEqual([]);
-    // The call still navigates to the user-defined @use method declaration.
+    // Вызов по-прежнему ведёт к объявлению пользовательского метода @use.
     expect(def(ws, page, '^use', 0, 1)[0].uri).toBe(uriOf(path.join(dir, 'auto.p')));
   });
 
@@ -467,7 +467,7 @@ describe('navigation', () => {
     expect(refs(ws, page, '$v', 0, 0)).toEqual([]);
     expect(def(ws, page, 'missing', 0, 1)).toEqual([]);
     expect(refs(ws, page, 'unknown', 0, 1)).toEqual([]);
-    // Inner calls of ^process / ^eval are dynamic code: no jumps or refs.
+    // Внутренние вызовы ^process / ^eval — динамический код: без переходов и ссылок.
     const yCalls = ws
       .findFileByUri(uriOf(page))!
       .parse.symbols.calls.filter((c) => c.methodName === 'y');

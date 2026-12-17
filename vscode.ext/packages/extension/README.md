@@ -1,7 +1,8 @@
 # Parser3 APUS for VS Code
 
 Extension ID: `unhandled-exception.parser3-apus-code` (language id `parser3`,
-scope `source.parser3`). It replaces the legacy `parser3-code` extension.
+scope `source.parser3`). It is an independent Parser3 extension for VS Code and
+can be installed alongside `parser3-code`.
 
 ## Installing
 
@@ -14,12 +15,14 @@ The bundled language server runs inside VS Code's built-in Node
 required. For another editor or a system installation, publish/use the
 standalone `parser3-apus-lsp` tarball from the release.
 
-### Migrating from `parser3-code`
+### Coexistence with `parser3-code`
 
-There is no automatic migration. Please **uninstall `parser3-code`** to avoid
-duplicate language features. The new extension shows a one-time, non-blocking
-warning when it detects the old extension, with a button to open the Extensions
-view; it never removes it automatically and does not depend on it.
+Both extensions are independent and may be installed together, but they share
+language id `parser3` and scope `source.parser3`, so enabling both can
+duplicate language features. If `parser3-code` is installed, Parser3 APUS
+shows a one-time, non-blocking warning with a button to open the Extensions
+view; it never removes it automatically and does not depend on it. To avoid
+duplicate features, it is recommended to keep only one of them enabled.
 
 ## Features
 
@@ -100,14 +103,135 @@ reloads without reparsing CST.
 
 ## Building, packaging and releasing
 
-See `../../../README.md` for local commands. Versions of the extension and server
-move in lockstep on the independent `code-vX.Y.Z` SemVer line (starting at
-`0.1.0`; Apus core `vX.Y.Z` releases remain source-only). Pushing a `code-vX.Y.Z`
-tag runs the release workflow which builds the `.vsix` (`@vscode/vsce`) and
-`parser3-apus-lsp-X.Y.Z.tgz` (`npm pack`) and attaches them to the GitHub
-Release. Release notes live in `CHANGELOG.md`.
+See the [monorepo README](../../../README.md) for local commands. Versions of the extension and
+server move in lockstep on the independent `code-vX.Y.Z` SemVer line (starting
+at `0.1.0`; Apus core `vX.Y.Z` releases remain source-only). Pushing a
+`code-vX.Y.Z` tag runs the release workflow which builds the `.vsix`
+(`@vscode/vsce`) and `parser3-apus-lsp-X.Y.Z.tgz` (`npm pack`) and attaches
+them to the GitHub Release. Release notes live in `CHANGELOG.md`.
 
 Marketplace/Open VSX/npm publication is not automated in v1. For manual
 publication, log in to the respective registry and publish the built artifacts
 manually (`vsce publish --packagePath …` / `npm publish parser3-apus-lsp-*.tgz`);
 never commit tokens or credentials.
+
+---
+
+# Parser3 APUS для VS Code
+
+ID расширения: `unhandled-exception.parser3-apus-code` (language id `parser3`,
+scope `source.parser3`). Это самостоятельное расширение для Parser3 в VS Code;
+его можно устанавливать вместе с `parser3-code`.
+
+## Установка
+
+Установите `.vsix` из GitHub Release (`code-vX.Y.Z`) через **Extensions →
+… → Install from VSIX…**. Расширение активируется только при открытии
+документа Parser3 (`onLanguage:parser3`) и запускает один языковой сервер на
+окно.
+
+Встроенный языковой сервер работает во встроенном Node VS Code
+(`process.execPath` с `ELECTRON_RUN_AS_NODE=1`), поэтому системный Node.js не
+требуется. Для другого редактора или системной установки используйте
+отдельный тарбол `parser3-apus-lsp` из релиза.
+
+### Сосуществование с `parser3-code`
+
+Оба расширения самостоятельны и могут быть установлены одновременно, но они
+используют общий language id `parser3` и scope `source.parser3`, поэтому
+включение обоих может дублировать возможности языка. Если `parser3-code`
+установлен, Parser3 APUS однократно показывает неблокирующее предупреждение с
+кнопкой открытия списка расширений; он не удаляет его автоматически и не
+зависит от него. Чтобы избежать дублирования возможностей, рекомендуется
+оставить включённым только одно из расширений.
+
+## Возможности
+
+- Язык `parser3` для `.p` и `.pt` (`.html` по умолчанию не захватывается).
+- Подсветка TextMate для Parser3 и встроенных HTML/CSS/JS: вставки Parser3
+  подсвечиваются в тегах, атрибутах, HTML-комментариях, `<script>` и
+  `<style>` — работает без языкового сервера и без каталога/SQL.
+- Штатное строчное комментирование VS Code с `lineComment: { "comment": "#",
+  "noIndent": true }`; `blockComment` не объявляется. Toggle Line Comment
+  ставит `#` в колонку 0 на каждой выбранной строке; блоки комментируются
+  построчно. Inline-комментарии `#` ставятся вручную. `^rem{...}` — вызов
+  `MAIN:rem`: его тело по-прежнему разбирается и валидируется, но
+  семантически стилизуется как `comment`.
+- Comment-aware отступы: `Cmd+]`/`Cmd+[` (macOS) и `Ctrl+]`/`Ctrl+[`
+  (Windows/Linux) сохраняют `#` в колонке 0 и меняют отступ после `# ` в
+  строках-комментариях, обычные строки сдвигаются штатно. Отключается
+  настройкой `parser3-apus.indent.commentAware` (по умолчанию `true`);
+  `Tab`/`Shift+Tab` не переопределяются.
+- Семантические токены LSP (только стандартные типы LSP, своей темы нет):
+  каталожные классы и методы (`class`/`method`, `declaration`, `static`,
+  `defaultLibrary`), параметры, переменные, свойства, директивы
+  `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`, строки путей `@USE`/`^use` и токены
+  SQL-контекстов (`keyword`, `string`, `number`, `comment`, `operator`).
+  Базовые лексемы, которые уже красит TextMate (обычные комментарии, строки,
+  числа, операторы), не дублируются.
+- Навигация v1: definition/references для классов (`^Class:…`, `@BASE`),
+  методов (`^Class:method`, `^Class::method`, `^var.method` с ограниченным
+  локальным трекингом типов), литеральных путей `@USE`/`^use` и `^include`
+  (обычный вызов проектного `@include`). У встроенных/`apus/*`/каталожных
+  символов definition пустой; references ищет использования в workspace.
+- SQL-контексты из каталога: встроенные `parser3.builtin.sql`,
+  `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`, а
+  также опциональные слои `user`/`project` и осторожная эвристика, включённая
+  по умолчанию (отключается в каталоге через `settings.sql.heuristic.enabled:
+  false`). Вложенные выражения Parser3 внутри SQL-тел сохраняют свои токены
+  Parser3; ветви вложенных `^if`/`^for`/`^switch` являются Parser3-дырами и в
+  v1 не размечаются как SQL; PL/SQL и T-SQL не разбираются.
+
+## Настройки
+
+| Настройка | По умолчанию | Описание |
+|---|---|---|
+| `parser3-apus.server.enabled` | `true` | Запускать языковой сервер. При `false` базовая подсветка и комментирование продолжают работать. |
+| `parser3-apus.server.path` | `null` | Путь к отдельному исполняемому `parser3-apus-lsp`; если не задан, встроенный сервер запускается через встроенный Node VS Code. |
+| `parser3-apus.trace.server` | `off` | Уровень трассировки LSP: `off`, `messages`, `verbose`. |
+| `parser3-apus.indent.commentAware` | `true` | Включить comment-aware indent/outdent. |
+
+SQL-настройки и данные каталога не хранятся в настройках VS Code. Они лежат в
+переносимых файлах каталога:
+
+- пользовательский слой: `<config dir>/parser3-apus/catalog.json` (Windows:
+  `%APPDATA%\parser3-apus\catalog.json`, Unix: `~/.config/parser3-apus/catalog.json`,
+  переопределение через `PARSER3_APUS_CONFIG_DIR`);
+- проектный слой: `<workspace folder>/.parser3-apus/catalog.json`.
+
+Секции каталога: `classes`, `sqlRules`, `settings.sql` (`defaultDialect`,
+`heuristic.enabled`, `include`, `exclude`) и `project` (`documentRoot`,
+`classPathRoots`, `include`, `exclude`). Невалидные слои отклоняются целиком с
+ошибками файла и JSON Pointer; сервер сохраняет последний валидный снимок и
+перезагружает каталог без переразбора CST.
+
+## Команды и вывод
+
+- **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
+- **Parser3 APUS: Validate Catalog** (`parser3-apus.validateCatalog`)
+- Output-канал: **Parser3 APUS**.
+
+## Ограничения
+
+- В v1 нет навигации по переменным, hover, автодополнения и диагностик
+  неразрешённых ссылок.
+- Динамические пути/имена/получатели, код `^process`/`^eval` и рантайм-мутации
+  `^CLASS_PATH.append` не разрешаются и не дают ложных переходов или
+  диагностик.
+- Multi-root workspace: каждая папка — отдельный проект, один сервер на окно.
+- TextMate не знает каталог и SQL; семантические токены требуют языковой
+  сервер.
+
+## Сборка, упаковка и релиз
+
+Локальные команды — в [README монорепозитория](../../../README.md). Версии расширения и сервера
+двигаются синхронно по независимой SemVer-линии `code-vX.Y.Z` (старт с
+`0.1.0`; релизы ядра Apus `vX.Y.Z` остаются source-only). Пуш тега
+`code-vX.Y.Z` запускает release-workflow, который собирает `.vsix`
+(`@vscode/vsce`) и `parser3-apus-lsp-X.Y.Z.tgz` (`npm pack`) и прикладывает их
+к GitHub Release. Release notes ведутся в `CHANGELOG.md`.
+
+Публикация в Marketplace/Open VSX/npm в v1 не автоматизирована. Для ручной
+публикации войдите в соответствующий реестр и опубликуйте собранные артефакты
+вручную (`vsce publish --packagePath …` / `npm publish parser3-apus-lsp-*.tgz`);
+никогда не коммитьте токены и учётные данные.

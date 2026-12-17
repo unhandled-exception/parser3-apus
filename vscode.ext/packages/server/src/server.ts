@@ -64,7 +64,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     try {
       connection.languages.semanticTokens.refresh?.();
     } catch {
-      // Client may not support refresh.
+      // Клиент может не поддерживать refresh.
     }
   };
 
@@ -105,7 +105,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       try {
         watcher.close();
       } catch {
-        // ignore
+        // игнорируем
       }
     }
     fileWatchers.length = 0;
@@ -118,15 +118,15 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           scheduleWorkspaceReload();
         });
         watcher.on('error', () => {
-          // ignore watch errors
+          // игнорируем ошибки наблюдения
         });
         fileWatchers.push(watcher);
       } catch {
-        // recursive watch may not be supported on some platforms.
+        // рекурсивное наблюдение может не поддерживаться на некоторых платформах.
       }
     }
-    // Watch reachable external files (e.g. CLASS_PATH targets outside the
-    // workspace and explicitly referenced .html files) and their deletions.
+    // Наблюдаем за достижимыми внешними файлами (например, целями CLASS_PATH
+    // вне workspace и явно указанными .html) и их удалением.
     const isInsideRoot = (filePath: string): boolean =>
       roots.some((root) => {
         const rel = path.relative(root, filePath);
@@ -149,11 +149,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           scheduleWorkspaceReload();
         });
         watcher.on('error', () => {
-          // ignore watch errors (external directory may disappear)
+          // игнорируем ошибки наблюдения (внешний каталог может исчезнуть)
         });
         fileWatchers.push(watcher);
       } catch {
-        // ignore directories that are not watchable
+        // игнорируем недоступные для наблюдения каталоги
       }
     }
   };
@@ -190,7 +190,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       capabilities: {
         textDocumentSync: {
           openClose: true,
-          change: 2, // incremental
+          change: 2, // инкрементально
           save: { includeText: false },
         },
         definitionProvider: true,
@@ -224,7 +224,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       try {
         watcher.close();
       } catch {
-        // ignore
+        // игнорируем
       }
     }
   });
@@ -291,7 +291,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onExecuteCommand(() => {
-    // Extension commands run in the client; nothing to execute server-side.
+    // Команды расширения выполняются в клиенте; на сервере выполнять нечего.
     return null;
   });
 

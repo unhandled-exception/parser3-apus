@@ -3,16 +3,16 @@ import { SqlDialect } from '@parser3-apus/catalog';
 
 export interface ProjectionUnit {
   ch: string;
-  /** Source offset of the character (for escapes, start of the escape). */
+  /** Исходное смещение символа (для экранирования — начало экранирования). */
   srcStart?: number;
   srcEnd?: number;
-  /** Hole or skipped Parser3 comment; breaks SQL tokens/words. */
+  /** Дыра или пропущенный комментарий Parser3; разрывает SQL-токены/слова. */
   hole?: boolean;
 }
 
 export interface Projection {
   units: ProjectionUnit[];
-  /** Offset (in units) of the first hole; units.length if no hole. */
+  /** Смещение (в units) первой дыры; units.length, если дыры нет. */
   firstHole: number;
 }
 
@@ -85,9 +85,9 @@ function decodeEscape(text: string): string {
 }
 
 /**
- * Build the literal SQL projection for a region of the source. Parser3 calls
- * and variables become holes; Parser3 escapes are decoded into characters that
- * keep their original source span.
+ * Строит литеральную SQL-проекцию региона исходника. Вызовы и переменные
+ * Parser3 становятся дырами; экранирования Parser3 раскрываются в символы,
+ * сохраняющие исходный диапазон.
  */
 export function buildProjection(
   parseResult: ParseResult,
@@ -156,8 +156,8 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
   const keywords = keywordsForDialect(dialect);
   const tokens: SqlToken[] = [];
   const push = (type: SqlTokenType, from: number, to: number): void => {
-    // Split tokens across Parser3 holes so nested Parser3 expressions keep
-    // their own tokens and every range maps to original source coordinates.
+    // Делим токены по дырам Parser3, чтобы вложенные выражения Parser3 сохраняли
+    // свои токены, а каждый диапазон отображался в исходные координаты.
     let runStart = -1;
     let runEnd = -1;
     const flush = (): void => {
@@ -177,7 +177,7 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
         runStart = u.srcStart;
         runEnd = u.srcEnd;
       } else if (u.srcStart === runEnd || u.srcStart <= runEnd) {
-        // Escapes map multiple virtual chars to one original span.
+        // Экранирования отображают несколько виртуальных символов в один исходный диапазон.
         runEnd = Math.max(runEnd, u.srcEnd);
       } else {
         flush();
@@ -201,7 +201,7 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
       i++;
       continue;
     }
-    // -- line comment
+    // -- строчный комментарий
     if (u.ch === '-' && chAt(i + 1) === '-' && !holeAt(i + 1)) {
       const from = i;
       i += 2;
@@ -216,7 +216,7 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
       push('comment', from, i);
       continue;
     }
-    // /* block comment */
+    // /* блочный комментарий */
     if (u.ch === '/' && chAt(i + 1) === '*' && !holeAt(i + 1)) {
       const from = i;
       i += 2;
@@ -256,7 +256,7 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
       push('string', from, i);
       continue;
     }
-    // Double quoted / backtick / MSSQL bracket quoted identifiers: no token.
+    // Идентификаторы в двойных/обратных кавычках и скобках MSSQL: без токена.
     if (u.ch === '"' || u.ch === '`') {
       const quote = u.ch;
       i++;
@@ -350,8 +350,8 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
       i++;
       continue;
     }
-    // Any other character (e.g. non-ASCII identifier char) is an identifier
-    // character without a token.
+    // Любой другой символ (например, не-ASCII символ идентификатора) — символ
+    // идентификатора без токена.
     i++;
   }
   return tokens;
@@ -434,7 +434,7 @@ export interface HeuristicMatch {
 }
 
 export function matchHeuristicSql(call: CallSite, parseResult: ParseResult): HeuristicMatch | undefined {
-  // Only calls with a receiver (dot / :: / :) — never MAIN operators.
+  // Только вызовы с получателем (точка / :: / :) — никогда не операторы MAIN.
   if (call.receiverKind === 'main') return undefined;
   const methodLower = call.methodName.toLowerCase();
   if (HEURISTIC_EXCLUDED_METHODS.has(methodLower)) return undefined;
@@ -451,7 +451,7 @@ export function matchHeuristicSql(call: CallSite, parseResult: ParseResult): Heu
   if (['create', 'append', 'push', 'insert'].includes(methodLower) && call.callSyntax === 'constructor') {
     return undefined;
   }
-  // Only a call whose body (argument 0) is a code-block.
+  // Только вызов, тело которого (аргумент 0) — code-блок.
   const argIndex = call.arguments[0]?.syntax === 'curly' ? 0 : -1;
   if (argIndex < 0) return undefined;
   const arg = call.arguments[argIndex];

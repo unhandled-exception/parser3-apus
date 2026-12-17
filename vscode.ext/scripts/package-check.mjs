@@ -75,7 +75,7 @@ if (pkg.version !== extPkg.version) {
   console.error('server and extension versions are not in lockstep');
   process.exit(1);
 }
-// Standalone tgz smoke test: unpack and run --version and validate-catalog.
+// Smoke-проверка отдельного tgz: распаковка и запуск --version и validate-catalog.
 const smokeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-pack-'));
 run('tar', ['-xzf', path.join(outDir, tgz), '-C', smokeDir]);
 const serverBin = path.join(smokeDir, 'package', 'dist', 'parser3-apus-lsp.js');
@@ -84,7 +84,7 @@ if (version.trim() !== pkg.version) {
   console.error(`unexpected standalone server version: ${version}`);
   process.exit(1);
 }
-// Verify the tarball installs as a standalone package without private deps.
+// Проверяем, что тарбол ставится как отдельный пакет без приватных зависимостей.
 const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-pack-install-'));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 runCapture(npm, ['install', '--prefix', installDir, '--no-package-lock', '--no-audit', '--no-fund', '--ignore-scripts', path.join(outDir, tgz)]);

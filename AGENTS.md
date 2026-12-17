@@ -2,6 +2,19 @@
 
 ## Agent skills
 
+### Documentation language
+
+User-facing repository documentation (`README.md`, `CHANGELOG.md`, package
+READMEs/CHANGELOGs, user docs and ADRs) and code comments/JSDoc are written in
+Russian. The VS Code extension README
+(`vscode.ext/packages/extension/README.md`) is a bilingual hybrid: a complete
+English block followed by a complete Russian block separated by `---` (like
+`code-p3`). Product/technology names, identifiers, CLI/command/setting names,
+paths, package metadata/UI strings, error/log messages, generated catalog data
+and agent meta docs (`AGENTS.md`, `docs/agents/domain.md`,
+`docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`) remain in
+English; `LICENSE.md` stays English.
+
 ### Repository layout
 
 `parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, C++ unit tests and fixtures, and reference implementations.

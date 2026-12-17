@@ -78,7 +78,7 @@ describe('parser', () => {
     expect(inc.receiverName).toBe('i');
     expect(calls.some((c) => c.methodName === '++')).toBe(true);
     expect(calls.some((c) => c.methodName === '--')).toBe(true);
-    // $lActionIndex($lActionIndex + 1) is a put, not a call.
+    // $lActionIndex($lActionIndex + 1) — put, а не вызов.
     expect(calls.some((c) => c.receiverName === 'lActionIndex')).toBe(false);
     const variables = result.symbols.variables.filter((v) => v.name === 'lActionIndex');
     expect(variables.some((v) => v.kind === 'write')).toBe(true);
@@ -108,7 +108,7 @@ describe('parser', () => {
     const result = parse(text);
     const comments = result.tokens.filter((t) => t.kind === 'comment');
     expect(comments.some((c) => c.text.startsWith('# column 1 comment'))).toBe(true);
-    // Indented hash lines are not comments.
+    // Строки с # после отступа не являются комментариями.
     expect(comments.some((c) => c.text.includes('indented hash'))).toBe(false);
     expect(comments.some((c) => c.text.includes('tab-prefixed'))).toBe(false);
     const exprComment = comments.find((c) => c.role === 'expression');
@@ -125,10 +125,10 @@ describe('parser', () => {
     expect(remCalls[0].receiverKind).toBe('main');
     expect(remCalls[0].methodName).toBe('rem');
     expect(remCalls[0].arguments[0].syntax).toBe('curly');
-    // Invalid code inside the last ^rem is reported by the parser.
+    // Невалидный код внутри последнего ^rem фиксируется парсером.
     expect(result.errors.length).toBeGreaterThan(0);
     expect(result.errors.some((e) => e.code === 'unterminated-group')).toBe(true);
-    // Nested braces and ^} escape inside rem are kept in the call range.
+    // Вложенные скобки и экранирование ^} внутри rem входят в диапазон вызова.
     expect(
       remCalls.some((c) => text.slice(c.range.start, c.range.end).includes('^}')),
     ).toBe(true);
@@ -190,8 +190,8 @@ describe('parser', () => {
   it('extracts ^use / ^include literal paths and dynamic markers', () => {
     const text = read('calls.p');
     const result = parse(text);
-    // The directive-style multi-line path inside a method body is literal text,
-    // there is no @USE directive because it is not a directive.
+    // Многострочный путь директивы внутри тела метода — литеральный текст;
+    // директивы @USE здесь нет, потому что это не директива.
     const uses = result.symbols.useCalls;
     expect(uses.map((u) => u.path)).toEqual([
       undefined,

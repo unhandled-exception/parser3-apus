@@ -124,20 +124,20 @@ function expandMacros(source: string, macros: Map<string, MacroDef>): string {
       const args = splitTopLevelCommas(argText).map((s) => s.trim());
       if (args.length !== macro.params.length) return whole;
       let body = macro.body;
-      // Token paste first: `##param` -> args[param].
+      // Сначала склейка токенов: `##param` -> args[param].
       macro.params.forEach((p, idx) => {
         const arg = args[idx];
         const esc = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         body = body.replace(new RegExp(`##\\s*${esc}\\b`, 'g'), arg);
         body = body.replace(new RegExp(`\\b${esc}\\s*##`, 'g'), arg);
       });
-      // Stringification.
+      // Стрингификация.
       macro.params.forEach((p, idx) => {
         const arg = args[idx];
         const esc = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         body = body.replace(new RegExp(`#\\s*${esc}\\b`, 'g'), JSON.stringify(arg));
       });
-      // Plain substitution.
+      // Обычная подстановка.
       macro.params.forEach((p, idx) => {
         const arg = args[idx];
         const esc = p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -209,18 +209,18 @@ function findBalanced(source: string, openIndex: number, open = '{', close = '}'
 
 function evalStringExpr(expr: string, macros: Map<string, string>): string {
   let text = expr.trim();
-  // Resolve identifiers into string macro values.
+  // Подставляем строковые значения макросов вместо идентификаторов.
   text = text.replace(/\b([A-Za-z_]\w*)\b/g, (m, id: string) => {
     if (macros.has(id)) return macros.get(id)!;
     if (id === 'std' || id === 'string') return m;
     return m;
   });
-  // Ternary like aname?aname:"xnode": take the last string literal.
+  // Тернарный оператор вроде aname?aname:"xnode": берём последний строковый литерал.
   const literals = [...text.matchAll(/"((?:\\.|[^"\\])*)"/g)].map((m) =>
     m[1].replace(/\\(.)/g, '$1'),
   );
   if (literals.length > 0) return literals.join('');
-  // Character literal e.g. '\n' not expected for class/method names.
+  // Символьные литералы вроде '\n' для имён классов/методов не ожидаются.
   const ident = /^[A-Za-z_]\w*$/.exec(text);
   if (ident && macros.has(ident[0])) return macros.get(ident[0])!;
   return text.replace(/^"+|"+$/g, '');
@@ -463,7 +463,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
     sourceByFile.set(file, { raw, stripped, defs });
   }
 
-  // First pass: DECLARE_CLASS_VAR and constructor registrations.
+  // Первый проход: DECLARE_CLASS_VAR и регистрации конструкторов.
   const rawClasses: RawClass[] = [];
   const varToCpp = new Map<string, string>();
   const varToFile = new Map<string, string>();
@@ -554,7 +554,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
       if (parenClose < 0) return -1;
       return source.indexOf('{', parenClose);
     };
-    // Out-of-line constructors (Methoded/VClass and subclass constructors).
+    // Внеклассовые конструкторы (Methoded/VClass и конструкторы наследников).
     const ctorRegex = /(\w+)::(\w+)\s*\([^)]*\)\s*:\s*([A-Za-z_]\w*)\s*\(/g;
     for (const m of source.matchAll(ctorRegex)) {
       const cppClass = m[1];
@@ -579,7 +579,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
         rawClasses.push(raw);
       }
     }
-    // Inline constructors declared in the class body, e.g.
+    // Inline-конструкторы, объявленные в теле класса, например
     // `MForm(): Methoded("form") {}`.
     const inlineCtorRegex = /(^|[^:])\b([A-Za-z_]\w*)\s*\(\s*\)\s*:\s*(Methoded|VClass)\s*\(/gm;
     for (const m of source.matchAll(inlineCtorRegex)) {
@@ -601,14 +601,14 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
     }
   }
 
-  // Resolve class names.
+  // Разрешаем имена классов.
   const resolveClassName = (rc: RawClass): string => {
     let name = '';
     if (rc.varName === 'MAIN') name = 'MAIN';
     else if (rc.methodedExpr) {
       const expr = rc.methodedExpr;
       if (expr.includes('?')) {
-        // Conditional constructor argument (e.g. xnode): use last string literal.
+        // Условный аргумент конструктора (например, xnode): берём последний строковый литерал.
         name = evalStringExpr(expr, globalStringMacros);
       } else if (/^[A-Za-z_]\w*$/.test(expr) && globalStringMacros.has(expr)) {
         name = evalStringExpr(globalStringMacros.get(expr)!, globalStringMacros);
@@ -636,7 +636,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
   const records: Array<{ name: string; rc: RawClass }> = [];
   for (const rc of rawClasses) {
     if (!rc.varName) {
-      // Try to find the declaration variable by cpp class.
+      // Пробуем найти переменную объявления по C++-классу.
       for (const [v, cpp] of varToCpp) {
         if (cpp === rc.cppName) {
           rc.varName = v;
@@ -670,7 +670,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
       };
       methods.push(def);
     }
-    // Deduplicate by method name (prefer first registration).
+    // Убираем дубли по имени метода (предпочитаем первую регистрацию).
     const seen = new Set<string>();
     methods = methods.filter((m) => {
       if (seen.has(m.name)) return false;
@@ -679,7 +679,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
     });
     methods.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
-    // Base resolution.
+    // Разрешение базового класса.
     let base: string | undefined;
     if (rc.baseVar) {
       const stripped = rc.baseVar.replace(/_class$/, '');
@@ -687,7 +687,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
     }
     const existing = classMap.get(name);
     if (existing) {
-      // Merge methods if a class has several constructors (rare).
+      // Объединяем методы, если у класса несколько конструкторов (редко).
       const byName = new Map(existing.methods.map((m) => [m.name, m]));
       for (const m of methods) if (!byName.has(m.name)) existing.methods.push(m);
       existing.methods.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -701,7 +701,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
     }
   }
 
-  // Apply explicit aliases with target validation.
+  // Применяем явные алиасы с проверкой цели.
   for (const [className, aliases] of Object.entries(EXPLICIT_ALIASES)) {
     const cls = classMap.get(className);
     if (!cls) throw new Error(`alias source class not found: ${className}`);

@@ -1,46 +1,48 @@
 # parser3-apus-lsp
 
-Portable Parser3 APUS language server over stdio. It has no dependency on the
-VS Code API or on a system VS Code installation.
+Переносимый языковой сервер Parser3 APUS по stdio. Не зависит от API VS Code
+и от системной установки VS Code.
 
-## Requirements
+## Требования
 
-Node.js active LTS (>= 20; see `engines` in `package.json`).
+Node.js активной LTS-линии (>= 20; см. `engines` в `package.json`).
 
-## Usage
+## Использование
 
 ```sh
-parser3-apus-lsp                 # same as --stdio
-parser3-apus-lsp --stdio         # LSP over stdio
-parser3-apus-lsp --version       # print package version
+parser3-apus-lsp                 # то же, что --stdio
+parser3-apus-lsp --stdio         # LSP по stdio
+parser3-apus-lsp --version       # версия пакета
 parser3-apus-lsp validate-catalog [--workspace <dir>]
 ```
 
-`validate-catalog` prints a text report (errors include the file and JSON
-Pointer) and exits non-zero when a layer is invalid. The bundled catalog asset,
-`@parser3-apus/parser` and `@parser3-apus/catalog` are compiled into a single
-self-contained JS bundle in `dist/parser3-apus-lsp.js`; builtin catalog data is
-in `dist/builtin.json`.
+`validate-catalog` печатает текстовый отчёт (ошибки содержат файл и JSON
+Pointer) и завершается с ненулевым кодом при невалидном слое. Встроенный ассет
+каталога, `@parser3-apus/parser` и `@parser3-apus/catalog` собраны в единый
+self-contained JS-бандл `dist/parser3-apus-lsp.js`; данные builtin-каталога
+лежат в `dist/builtin.json`.
 
-Capabilities: incremental document sync, definition, references and
-`semanticTokens/full` with the standard LSP legend. Multi-root workspaces are
-supported (`workspaceFolders` and `didChangeWorkspaceFolders`); every workspace
-folder is an independent project.
+Возможности: инкрементальная синхронизация документов, definition, references
+и `semanticTokens/full` со стандартной легендой LSP. Поддерживается multi-root
+workspace (`workspaceFolders` и `didChangeWorkspaceFolders`); каждая папка
+workspace — независимый проект.
 
-## Catalog files
+## Файлы каталога
 
-- user layer: `<config dir>/parser3-apus/catalog.json` (Windows
-  `%APPDATA%\parser3-apus\catalog.json`, Unix `~/.config/parser3-apus/catalog.json`,
-  override with `PARSER3_APUS_CONFIG_DIR`);
-- project layer: `<workspace>/.parser3-apus/catalog.json`.
+- пользовательский слой: `<config dir>/parser3-apus/catalog.json` (Windows
+  `%APPDATA%\parser3-apus\catalog.json`, Unix
+  `~/.config/parser3-apus/catalog.json`, переопределение через
+  `PARSER3_APUS_CONFIG_DIR`);
+- проектный слой: `<workspace>/.parser3-apus/catalog.json`.
 
-Layers merge as `builtin < user < project`. Invalid layers are rejected with
-file + JSON Pointer diagnostics; the server keeps the last valid snapshot and
-reloads on file changes without reparsing CST.
+Слои сливаются в порядке `builtin < user < project`. Невалидные слои
+отклоняются с диагностикой файла и JSON Pointer; сервер сохраняет последний
+валидный снимок и перезагружается по изменениям файлов без переразбора CST.
 
-## Packaging and release
+## Упаковка и релиз
 
-`npm pack` produces `parser3-apus-lsp-X.Y.Z.tgz` with the bundle and `bin`
-entry `parser3-apus-lsp`. Versioning is lockstep with the VS Code extension on
-the independent `code-vX.Y.Z` line. Releases are GitHub Releases only in v1;
-manual npm publication can be done later with `npm publish parser3-apus-lsp-X.Y.Z.tgz`.
+`npm pack` создаёт `parser3-apus-lsp-X.Y.Z.tgz` с бандлом и `bin`-записью
+`parser3-apus-lsp`. Версии идут синхронно с расширением VS Code по независимой
+линии `code-vX.Y.Z`. В v1 релизы публикуются только как GitHub Releases;
+ручная публикация в npm возможна позже командой
+`npm publish parser3-apus-lsp-X.Y.Z.tgz`.

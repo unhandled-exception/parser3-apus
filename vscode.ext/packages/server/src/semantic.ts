@@ -118,7 +118,7 @@ export function computeSemanticTokens(
     });
   };
 
-  // Writes for modification modifier.
+  // Записи для модификатора modification.
   const writeRanges = new Set<string>();
   for (const occ of parse.symbols.variables) {
     if (occ.kind === 'write' && occ.nameRange.end > occ.nameRange.start) {
@@ -126,7 +126,7 @@ export function computeSemanticTokens(
     }
   }
 
-  // Parser token based categories.
+  // Категории по токенам парсера.
   for (const token of parse.tokens) {
     if (token.kind === 'variable') {
       const mods: SemanticModifier[] = [];
@@ -143,7 +143,7 @@ export function computeSemanticTokens(
     }
   }
 
-  // Declarations.
+  // Объявления.
   for (const decl of parse.symbols.classes) {
     const range = trimRange(text, decl.nameRange);
     add(range, 'class', ['declaration'], 10);
@@ -154,7 +154,7 @@ export function computeSemanticTokens(
     add(method.nameRange, 'method', mods, 10);
   }
 
-  // Directives paths and base class references.
+  // Пути директив и ссылки на базовые классы.
   for (const directive of parse.symbols.useDirectives) {
     add(directive.pathRange, 'string', [], 10);
   }
@@ -170,7 +170,7 @@ export function computeSemanticTokens(
     add(range, 'class', mods, 10);
   }
 
-  // Calls.
+  // Вызовы.
   for (const call of parse.symbols.calls) {
     if (call.isRem) {
       add(call.range, 'comment', [], 100);
@@ -185,7 +185,7 @@ export function computeSemanticTokens(
       if (call.callSyntax === 'static') mods.push('static');
       add(call.classRange, 'class', mods, 10);
     } else if (call.receiverRange) {
-      // Dotted / variable receiver chain: first segment variable, rest property.
+      // Цепочка получателя через точки/переменную: первый сегмент — переменная, остальные — свойства.
       const receiverTokens = parse.tokens.filter(
         (t) =>
           t.kind === 'call-receiver' &&
@@ -213,7 +213,7 @@ export function computeSemanticTokens(
     add(call.methodRange, 'method', methodMods, 10);
   }
 
-  // SQL regions (catalog rules then heuristic fallback).
+  // SQL-регионы (сначала правила каталога, затем эвристический fallback).
   const sqlSettings = snapshot.settings.sql;
   const sqlAllowed = (): boolean => {
     if (sqlSettings.exclude.length > 0 && matchesAnyGlob(file.path, sqlSettings.exclude, project.root)) {
@@ -246,7 +246,7 @@ export function computeSemanticTokens(
         for (const call of parse.symbols.calls) {
           if (!match.methods.includes(call.methodName)) continue;
           if (match.callSyntax && !match.callSyntax.includes(call.callSyntax)) continue;
-          // Receiver matching.
+          // Сопоставление получателя.
           const rec = match.receiver;
           const receiverMatches = (() => {
             if (call.receiverKind === 'main' || !call.receiverName) return false;
@@ -278,7 +278,7 @@ export function computeSemanticTokens(
               try {
                 if (new RegExp(rec.excludePattern).test(receiverName)) return false;
               } catch {
-                // invalid patterns are rejected by validation
+                // невалидные шаблоны отклоняются валидацией
               }
             }
             return true;
@@ -339,7 +339,7 @@ export function computeSemanticTokens(
         }
       }
     }
-    // Heuristic fallback.
+    // Эвристический fallback.
     if (sqlSettings.heuristic.enabled) {
       for (const call of parse.symbols.calls) {
         const heuristic = matchHeuristicSql(call, parse);
@@ -375,7 +375,7 @@ export function computeSemanticTokens(
     }
   }
 
-  // Resolve overlaps by priority (rem > SQL > general).
+  // Разрешаем перекрытия по приоритету (rem > SQL > общие).
   tokens.sort((a, b) => {
     if (a.start !== b.start) return a.start - b.start;
     if (a.priority !== b.priority) return b.priority - a.priority;
@@ -394,12 +394,12 @@ export function computeSemanticTokens(
   }
   selected.sort((a, b) => a.start - b.start);
 
-  // Encode as LSP semantic tokens (split across lines).
+  // Кодируем как LSP semantic tokens (с разбиением по строкам).
   const data: number[] = [];
   let prevLine = 0;
   let prevChar = 0;
   for (const token of selected) {
-    // Split a token at newlines so each segment stays on one line.
+    // Делим токен по переводам строк, чтобы каждый сегмент оставался на одной строке.
     let segStart = token.start;
     while (segStart < token.end) {
       let segEnd = segStart;
@@ -420,7 +420,7 @@ export function computeSemanticTokens(
         }
       }
       if (segEnd >= token.end) break;
-      // Skip newline (\r\n as one or \n).
+      // Пропускаем перевод строки (\r\n как один или \n).
       if (text[segEnd] === '\r' && text[segEnd + 1] === '\n') segStart = segEnd + 2;
       else segStart = segEnd + 1;
     }
