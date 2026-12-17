@@ -16,7 +16,7 @@ static
 ## aOptions.decode(false) — декодировать %XX и + в params.name/params.value.
 ## Regexp компилируются лениво при первом обращении и кешируются в $self._urlRegexes.
 ## Возвращает хеш: scheme, user, password, host, port, path, query, fragment, url, params, kind.
-# 1. Проверка входа, опции и инициализация результата
+# 1. Валидация входа: пустой/нестроковый URL не разбираем, decode фиксируем до params.
   $result[]
 
   ^if(!($aURL is string) || $aURL eq ""){
@@ -26,7 +26,7 @@ static
   $aOptions[^hash::create[$aOptions]]
   $lDecode(^aOptions.decode.bool(false))
 
-# 2. Ленивая компиляция regexp и кеширование в _urlRegexes
+# 2. Подготовка шаблонов трёх видов URL: authority, relative, opaque.
   ^if(!^self._urlRegexes.contains[authority]){
     $self._urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
   }
@@ -37,7 +37,7 @@ static
     $self._urlRegexes.opaque[^regex::create[^^([A-Za-z][A-Za-z0-9+.-]*):(.*)^$][s]]
   }
 
-# 3. Подготовка рабочего URL и результата по умолчанию
+# 3. Форма результата по умолчанию: все компоненты пустые, url — исходный.
   $lWorkURL[$aURL]
   $result[
     $.scheme[]
@@ -53,10 +53,11 @@ static
     $.kind[]
   ]
 
-# 4. Классификация URL: authority, opaque или relative
+# 4. Определяем вид URL: authority, opaque или relative.
   $lMatched[^lWorkURL.match[$self._urlRegexes.authority]]
 
-# schemeless host:port — эвристика, если после : идут цифры
+#   Schemeless host:port: если после ':' идут цифры — считаем host:port,
+#   иначе это opaque-схема вида scheme:rest.
   ^if(!$lMatched){
     $lColon[^aURL.pos[:]]
     ^if($lColon > 0){
@@ -87,7 +88,9 @@ static
   }
 
   ^if($lMatched){
-#   Разбор authority: userinfo, host, port, path/query/fragment
+#   Authority: userinfo user:password, host/IPv6, port 1..65535, сырые
+#   path/query/fragment. Подозрительные символы (пробелы, control chars,
+#   несколько '@', backslash) — невалидный URL.
     $result.kind[authority]
 
     ^if(def $lMatched.1){
@@ -124,7 +127,8 @@ static
       $result.fragment[$lMatched.7]
     }
   }{
-#   Разбор opaque и relative
+#   Opaque/relative: у opaque отрезаем схему, остаток делим на path/query/
+#   fragment; у relative делим сам URL. Не подошло ни под один вид — [].
     ^if(^aURL.left(2) eq "//"){
       ^return[$void]
     }
@@ -159,7 +163,8 @@ static
     }
   }
 
-# 5. Разбор query на таблицу params и декодирование
+# 5. Query params: порядок, дубликаты имён, разделители '&' и ';', флаги
+#    без '='; decode(true) применяется только к name/value, query остаётся сырым.
   $result.params[^table::create{name^#09value^#09hasEquals}]
   ^if($result.query ne ""){
     $lRest[$result.query]
