@@ -32,9 +32,9 @@ locals
 @paramValue[aTable;aName]
 ## Значение первого параметра с именем aName.
   $result[]
-  ^aTable.menu{
-    ^if($aTable.name eq $aName && $result eq ""){
-      $result[$aTable.value]
+  ^aTable.foreach[;row]{
+    ^if($row.name eq $aName && $result eq ""){
+      $result[$row.value]
     }
   }
 
