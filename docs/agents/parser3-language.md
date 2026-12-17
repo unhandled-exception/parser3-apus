@@ -457,5 +457,5 @@ $private_email[$value]
 
 - `^var.++[]` / `^var.--[]` на переменных и возвращаемое значение.
 - `is`/`def` и преобразования типов в `if` и присваиваниях.
-- `@USE` и `^use`/`^include` — см. `research/includes-project`.
-- SQL-контексты и code-junction — см. `research/sql-contexts`.
+- `@USE` и `^use`/`^include` — см. `docs/research/includes-project.md`.
+- SQL-контексты и code-junction — см. `docs/research/sql-contexts.md`.
