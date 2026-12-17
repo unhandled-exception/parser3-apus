@@ -14,6 +14,16 @@ try {
   console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
 }
+const build = spawnSync(
+  process.execPath,
+  [path.join(extRoot, 'packages', 'extension', 'scripts', 'build.js')],
+  { cwd: extRoot, stdio: 'inherit' },
+);
+if (build.error) {
+  console.error(build.error);
+  process.exit(1);
+}
+if (build.status !== 0) process.exit(build.status ?? 1);
 const outFile = path.join(outDir, `${pkg.name}-${pkg.version}.vsix`);
 const vsce = path.join(extRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'vsce.cmd' : 'vsce');
 const result = spawnSync(

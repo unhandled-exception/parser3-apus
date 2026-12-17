@@ -40,6 +40,12 @@ async function main() {
     throw new Error('catalog builtin.json is missing; run npm run catalog:generate');
   }
   fs.copyFileSync(builtinSrc, path.join(outdir, 'builtin.json'));
+  for (const name of ['parser3-apus', 'parser3-pf2']) {
+    const skillSrc = path.join(root, '..', 'skills', name, 'SKILL.md');
+    const skillDest = path.join(outdir, 'skills', name, 'SKILL.md');
+    fs.mkdirSync(path.dirname(skillDest), { recursive: true });
+    fs.copyFileSync(skillSrc, skillDest);
+  }
   if (pkg.version !== serverPkg.version) {
     console.warn(`version mismatch: extension ${pkg.version} vs server ${serverPkg.version}`);
   }
