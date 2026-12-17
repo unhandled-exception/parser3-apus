@@ -21,6 +21,10 @@ English; `LICENSE.md` stays English.
 
 Fork classes follow the upstream layout: `parser3/src/classes/<name>.C` holds the `M` class, its handlers and `DECLARE_CLASS_VAR`; `parser3/src/types/pa_v<name>.h` declares the `V` class and `extern Methoded* <name>_class`. `classes/` carries no fork M/V class headers (upstream owns `xnode.h` there); shared class-free headers such as `apus_crypto_policy.h` stay.
 
+### VS Code extension
+
+The VS Code extension (`vscode.ext/`) must account for both Apus and PF2: PF2 is the primary working Parser3 library, so editor features are designed against its real patterns and semantics, not only against `apus/*`. This includes PF2 SQL/ORM contexts (square-bracket `where/join/orderBy/groupBy/...` options, `aggregate`/`select` bodies, `^apply-taint[sql][...]`, SQL in model methods and strings) and PF2 runtime semantics such as `pfChainMixin`/`pfModelChainMixin` lazy module chains. Follow-ups: #231 (SQL in PF2 method bodies and strings), #232 (`pfChainMixin`/`pfModelChainMixin` semantics in LSP).
+
 ### Upstream sync
 
 Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `apus-dev`: it fetches upstream and stages a merge into the current branch with `merge.directoryRenames=true`. The script refuses to run on `apus-dev`, `master` and non-feature branches; it never commits or pushes. Resolve rename/delete conflicts, then commit, push and open a PR into `apus-dev`. See `README.md`.
