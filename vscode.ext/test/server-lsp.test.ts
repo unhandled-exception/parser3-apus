@@ -457,7 +457,17 @@ describe('LSP server over stdio', () => {
       });
       const names = (symbols: any[]): string[] =>
         symbols.flatMap((symbol) => [symbol.name, ...names(symbol.children ?? [])]);
-      expect(names(classSymbols.result)).toEqual(['Foo', 'one', 'two']);
+      expect(names(classSymbols.result)).toEqual([
+        'Foo',
+        'one',
+        'a',
+        'x',
+        'y',
+        'v',
+        'two',
+        'b',
+        'w',
+      ]);
 
       client.notify('textDocument/didOpen', {
         textDocument: { uri: plainUri, languageId: 'parser3', version: 1, text: plainText },
@@ -488,6 +498,177 @@ describe('LSP server over stdio', () => {
         textDocument: { uri: plainUri },
       });
       expect(renamedSymbols.result[0].name).toBe('renamed');
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('shows class properties, method variables, locals modes and implicit main in document symbols', async () => {
+    const dir = tmpDir();
+    const plainFile = path.join(dir, 'plain.p');
+    const plainText = [
+      '@CLASS',
+      'Plain',
+      '@run[a][b]',
+      '$self.prop[1]',
+      '$plain[2]',
+      '$b[3]',
+      '$l[4]',
+      '$result[5]',
+      '@other[]',
+      '$self.other[6]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(plainFile, plainText);
+    const localFile = path.join(dir, 'local.p');
+    const localText = [
+      '@CLASS',
+      'Local',
+      '@OPTIONS',
+      'locals',
+      '@all[a][named]',
+      '$self.field[1]',
+      '$plain[2]',
+      '$named[3]',
+      '$result[4]',
+      '@CLASS',
+      'Marker',
+      '@m[a;a][locals;result;lone;lone]',
+      '$body[1]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(localFile, localText);
+    const scriptFile = path.join(dir, 'script.p');
+    const scriptText = ['$top[1]', '$self.field[2]', '$result[3]', ''].join('\n');
+    fs.writeFileSync(scriptFile, scriptText);
+    const onlyClassFile = path.join(dir, 'only-class.p');
+    const onlyClassText = '@CLASS\nOnlyClass\n';
+    fs.writeFileSync(onlyClassFile, onlyClassText);
+    const mainMethodsFile = path.join(dir, 'main-methods.p');
+    const mainMethodsText = '@one[]\n$x[1]\n@two[]\n$x[2]\n';
+    fs.writeFileSync(mainMethodsFile, mainMethodsText);
+    const plainUri = pathToFileURL(plainFile).href;
+    const localUri = pathToFileURL(localFile).href;
+    const scriptUri = pathToFileURL(scriptFile).href;
+    const onlyClassUri = pathToFileURL(onlyClassFile).href;
+    const mainMethodsUri = pathToFileURL(mainMethodsFile).href;
+    const client = new LspClient();
+    const summarize = (symbol: any): any => ({
+      name: symbol.name,
+      kind: symbol.kind,
+      detail: symbol.detail,
+      start: symbol.range.start,
+      selection: symbol.selectionRange,
+      children: (symbol.children ?? []).map(summarize),
+    });
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      for (const [uri, text] of [
+        [plainUri, plainText],
+        [localUri, localText],
+        [scriptUri, scriptText],
+        [onlyClassUri, onlyClassText],
+        [mainMethodsUri, mainMethodsText],
+      ]) {
+        client.notify('textDocument/didOpen', {
+          textDocument: { uri, languageId: 'parser3', version: 1, text },
+        });
+      }
+
+      const plain = (await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: plainUri },
+      })).result;
+      expect(plain).toHaveLength(1);
+      expect(plain[0]).toMatchObject({ name: 'Plain', kind: SymbolKind.Class });
+      expect(plain[0].children.map((s: any) => [s.name, s.kind, s.detail])).toEqual([
+        ['run', SymbolKind.Method, undefined],
+        ['prop', SymbolKind.Property, 'property'],
+        ['plain', SymbolKind.Property, 'property'],
+        ['l', SymbolKind.Property, 'property'],
+        ['other', SymbolKind.Method, undefined],
+        ['other', SymbolKind.Property, 'property'],
+      ]);
+      const run = plain[0].children[0];
+      expect(run.children.map((s: any) => [s.name, s.kind, s.detail])).toEqual([
+        ['a', SymbolKind.Variable, 'parameter'],
+        ['b', SymbolKind.Variable, 'local'],
+        ['result', SymbolKind.Variable, 'result'],
+      ]);
+      expect(run.children[0].selectionRange).toEqual({
+        start: { line: 2, character: 5 },
+        end: { line: 2, character: 6 },
+      });
+      expect(run.children[2].selectionRange).toEqual({
+        start: { line: 7, character: 1 },
+        end: { line: 7, character: 7 },
+      });
+
+      const local = (await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: localUri },
+      })).result;
+      expect(local.map((s: any) => s.name)).toEqual(['Local', 'Marker']);
+      expect(local[0].children.map((s: any) => [s.name, s.kind, s.detail])).toEqual([
+        ['all', SymbolKind.Method, undefined],
+        ['field', SymbolKind.Property, 'property'],
+      ]);
+      expect(local[0].children[0].children.map((s: any) => [s.name, s.detail])).toEqual([
+        ['a', 'parameter'],
+        ['named', 'local'],
+        ['plain', 'variable'],
+        ['result', 'result'],
+      ]);
+      expect(local[1].children).toHaveLength(1);
+      expect(local[1].children[0].name).toBe('m');
+      expect(local[1].children[0].children.map((s: any) => [s.name, s.detail])).toEqual([
+        ['a', 'parameter'],
+        ['result', 'result'],
+        ['lone', 'local'],
+        ['body', 'variable'],
+      ]);
+      expect(
+        local[1].children[0].children.find((s: any) => s.name === 'result').selectionRange.start.line,
+      ).toBe(11);
+      expect(local[1].children[0].children.find((s: any) => s.name === 'body').selectionRange).toEqual({
+        start: { line: 12, character: 1 },
+        end: { line: 12, character: 5 },
+      });
+
+      const script = (await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: scriptUri },
+      })).result;
+      expect(script).toHaveLength(1);
+      expect(summarize(script[0])).toMatchObject({
+        name: 'main',
+        kind: SymbolKind.Method,
+        children: [
+          { name: 'top', kind: SymbolKind.Property, detail: 'property' },
+          { name: 'field', kind: SymbolKind.Property, detail: 'property' },
+          { name: 'result', kind: SymbolKind.Variable, detail: 'result' },
+        ],
+      });
+
+      const onlyClass = (await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: onlyClassUri },
+      })).result;
+      expect(onlyClass.map((s: any) => s.name)).toEqual(['OnlyClass', 'main']);
+      expect(onlyClass[0].kind).toBe(SymbolKind.Class);
+      expect(onlyClass[0].children).toEqual([]);
+      expect(onlyClass[1].kind).toBe(SymbolKind.Method);
+
+      const mainMethods = (await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: mainMethodsUri },
+      })).result;
+      expect(mainMethods.map((s: any) => s.name)).toEqual(['one', 'two']);
+      expect(mainMethods.map((s: any) => s.children.map((c: any) => [c.name, c.detail]))).toEqual([
+        [['x', 'property']],
+        [['x', 'property']],
+      ]);
     } finally {
       await client.close();
     }

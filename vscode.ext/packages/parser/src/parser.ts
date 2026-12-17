@@ -135,6 +135,21 @@ export class Parser {
     }
     this.closeCurrentMethod(this.n);
     this.root.end = this.n;
+    if (!this.hasExplicitMethods) {
+      this.symbols.methods.push({
+        name: 'main',
+        rawName: 'main',
+        className: 'MAIN',
+        isStatic: false,
+        nameRange: { start: 0, end: 0 },
+        range: { start: 0, end: this.n },
+        parameters: [],
+        locals: [],
+        allVarsLocal: false,
+        explicitResult: false,
+        implicitMain: true,
+      });
+    }
     const methods = this.symbols.methods;
     const enclosingMethod = (offset: number): MethodDeclaration | undefined => {
       for (let i = methods.length - 1; i >= 0; i--) {
@@ -679,6 +694,7 @@ export class Parser {
     let rawName = '';
     let nameRange: Range | undefined;
     const propertyChain: string[] = [];
+    const propertyNameRanges: Range[] = [];
     const isExpr = env === 'expression';
 
     if (this.pos < this.n && this.text[this.pos] === '{') {
@@ -757,6 +773,7 @@ export class Parser {
           if (this.pos > fieldStart) {
             const fieldName = this.text.slice(fieldStart, this.pos);
             propertyChain.push(fieldName);
+            propertyNameRanges.push({ start: fieldStart, end: this.pos });
             this.emit('property', fieldStart, this.pos);
             continue;
           }
@@ -776,6 +793,7 @@ export class Parser {
           while (this.pos < this.n && isIdentChar(this.text[this.pos])) this.pos++;
           const fieldName = this.text.slice(fieldStart, this.pos);
           propertyChain.push(fieldName);
+          propertyNameRanges.push({ start: fieldStart, end: this.pos });
           this.emit('property', fieldStart, this.pos);
         }
         continue;
@@ -813,6 +831,7 @@ export class Parser {
         nameRange: occNameRange,
         kind: isPut ? 'write' : 'read',
         propertyChain,
+        propertyNameRanges,
         node,
       };
       this.symbols.variables.push(occ);
@@ -1558,6 +1577,7 @@ export class Parser {
           nameRange: values[0].range,
           options: [],
           optionRanges: [],
+          allVarsLocal: false,
           isPartial: false,
           node,
         };
@@ -1579,6 +1599,7 @@ export class Parser {
             nameRange: values[0].range,
             options: [],
             optionRanges: [],
+            allVarsLocal: false,
             isPartial: false,
             node,
           };
@@ -1613,6 +1634,14 @@ export class Parser {
           this.currentClassDecl.options.push(option);
           this.currentClassDecl.optionRanges.push(v.range);
           if (option === 'partial') this.currentClassDecl.isPartial = true;
+          if (option === 'locals') {
+            this.currentClassDecl.allVarsLocal = true;
+            for (const method of this.symbols.methods) {
+              if (method.className === this.currentClass && !method.implicitMain) {
+                method.allVarsLocal = true;
+              }
+            }
+          }
         }
         if (this.currentClassDecl.options.includes('partial')) {
           // partial допустим только сразу после @CLASS; приближённо проверяем,
@@ -1714,6 +1743,9 @@ export class Parser {
     }
     const parameters: MethodParameterDeclaration[] = [];
     const locals: MethodParameterDeclaration[] = [];
+    let allVarsLocal = this.currentClassDecl?.allVarsLocal ?? false;
+    let explicitResult = false;
+    let explicitResultRange: Range | undefined;
     let parametersRange: Range | undefined;
     let localsRange: Range | undefined;
     const parseBracketList = (
@@ -1764,14 +1796,22 @@ export class Parser {
               : 'normal';
           const name = raw.startsWith('*') || raw.startsWith('.') ? raw.slice(1) : raw;
           this.emit(tokenKind, segStart, segEnd, kind);
-          out.push({
-            name,
-            raw,
-            kind,
-            range: { start: segStart, end: segEnd },
-            nameRange: { start: segStart + (kind === 'normal' ? 0 : 1), end: segEnd },
-            declaration: listNode,
-          });
+          const nameRange = { start: segStart + (kind === 'normal' ? 0 : 1), end: segEnd };
+          if (tokenKind === 'local' && name === 'locals') {
+            allVarsLocal = true;
+          } else if (tokenKind === 'local' && name === 'result') {
+            explicitResult = true;
+            explicitResultRange = nameRange;
+          } else {
+            out.push({
+              name,
+              raw,
+              kind,
+              range: { start: segStart, end: segEnd },
+              nameRange,
+              declaration: listNode,
+            });
+          }
           atSegmentStart = false;
           continue;
         }
@@ -1825,6 +1865,9 @@ export class Parser {
       range: { start, end: this.n },
       parameters,
       locals,
+      allVarsLocal,
+      explicitResult,
+      ...(explicitResultRange ? { explicitResultRange } : {}),
       ...(parametersRange ? { parametersRange } : {}),
       ...(localsRange ? { localsRange } : {}),
       ...(headerCommentRange ? { headerCommentRange } : {}),
