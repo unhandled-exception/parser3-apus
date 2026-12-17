@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { SymbolKind } from 'vscode-languageserver/node';
 import { DocumentManager } from '../packages/server/src';
 
 const root = path.resolve(__dirname, '..');
@@ -398,7 +399,7 @@ describe('LSP server over stdio', () => {
       'Bar',
       '@OPTIONS',
       'locals',
-      '@one[a]',
+      '@one[a][x;y]',
       '$v[1]',
       '@static:two[b]',
       '$w[2]',
@@ -429,7 +430,7 @@ describe('LSP server over stdio', () => {
       expect(classSymbols.result).toHaveLength(1);
       const classSymbol = classSymbols.result[0];
       expect(classSymbol.name).toBe('Foo');
-      expect(classSymbol.kind).toBe(5);
+      expect(classSymbol.kind).toBe(SymbolKind.Class);
       expect(classSymbol.selectionRange).toEqual({
         start: { line: 3, character: 0 },
         end: { line: 3, character: 3 },
@@ -439,7 +440,7 @@ describe('LSP server over stdio', () => {
       expect(classSymbol.children).toHaveLength(2);
       expect(classSymbol.children[0]).toMatchObject({
         name: 'one',
-        kind: 6,
+        kind: SymbolKind.Method,
         selectionRange: {
           start: { line: 8, character: 1 },
           end: { line: 8, character: 4 },
@@ -447,17 +448,16 @@ describe('LSP server over stdio', () => {
       });
       expect(classSymbol.children[1]).toMatchObject({
         name: 'two',
-        kind: 6,
+        kind: SymbolKind.Method,
         detail: 'static',
         selectionRange: {
           start: { line: 10, character: 8 },
           end: { line: 10, character: 11 },
         },
       });
-      const serialized = JSON.stringify(classSymbols.result);
-      expect(serialized).not.toContain('Bar');
-      expect(serialized).not.toContain('locals');
-      expect(serialized).not.toContain('lib.p');
+      const names = (symbols: any[]): string[] =>
+        symbols.flatMap((symbol) => [symbol.name, ...names(symbol.children ?? [])]);
+      expect(names(classSymbols.result)).toEqual(['Foo', 'one', 'two']);
 
       client.notify('textDocument/didOpen', {
         textDocument: { uri: plainUri, languageId: 'parser3', version: 1, text: plainText },
@@ -468,7 +468,7 @@ describe('LSP server over stdio', () => {
       expect(plainSymbols.result).toHaveLength(1);
       expect(plainSymbols.result[0]).toMatchObject({
         name: 'main',
-        kind: 6,
+        kind: SymbolKind.Method,
         selectionRange: {
           start: { line: 0, character: 1 },
           end: { line: 0, character: 5 },

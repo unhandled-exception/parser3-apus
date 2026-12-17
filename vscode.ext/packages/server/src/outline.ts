@@ -1,11 +1,11 @@
 import { offsetToPosition, ParseResult, Range } from '@parser3-apus/parser';
-import { DocumentSymbol, SymbolKind } from 'vscode-languageserver/node';
+import { DocumentSymbol, Range as LspRange, SymbolKind } from 'vscode-languageserver/node';
 
-function lspRange(text: string, range: Range): DocumentSymbol['range'] {
-  return {
-    start: offsetToPosition(text, range.start),
-    end: offsetToPosition(text, range.end),
-  };
+function lspRange(text: string, range: Range): LspRange {
+  return LspRange.create(
+    offsetToPosition(text, range.start),
+    offsetToPosition(text, range.end),
+  );
 }
 
 export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentSymbol[] {
@@ -18,7 +18,7 @@ export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentS
     decl,
     start: decl.range.start,
     end: index + 1 < classes.length ? classes[index + 1].range.start : Number.POSITIVE_INFINITY,
-    childEnd: decl.range.end,
+    rangeEnd: decl.range.end,
     children: [] as DocumentSymbol[],
   }));
 
@@ -34,7 +34,7 @@ export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentS
     const owner = groups.find((group) => method.range.start >= group.start && method.range.start < group.end);
     if (owner) {
       owner.children.push(symbol);
-      owner.childEnd = Math.max(owner.childEnd, method.range.end);
+      owner.rangeEnd = Math.max(owner.rangeEnd, method.range.end);
     } else {
       topLevel.push({ start: method.range.start, symbol });
     }
@@ -45,7 +45,7 @@ export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentS
     symbol: {
       name: group.decl.name,
       kind: SymbolKind.Class,
-      range: lspRange(text, { start: group.decl.range.start, end: group.childEnd }),
+      range: lspRange(text, { start: group.decl.range.start, end: group.rangeEnd }),
       selectionRange: lspRange(text, group.decl.nameRange),
       children: group.children,
     },
