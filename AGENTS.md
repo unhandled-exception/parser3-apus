@@ -15,6 +15,19 @@ and agent meta docs (`AGENTS.md`, `docs/agents/domain.md`,
 `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`) remain in
 English; `LICENSE.md` stays English.
 
+### Parser3 skills
+
+When writing, reviewing or debugging Parser3 code, use the project skills:
+`skills/parser3-apus/SKILL.md` for Parser3 language rules and
+`skills/parser3-pf2/SKILL.md` for PF2-specific conventions (including when the
+code touches PF2 models, controllers, templates or SQL). If the user asks for
+vanilla (upstream) Parser3, apply the opt-out mechanism described in the skills
+and ignore the `Apus-расширения` section.
+
+When changing `apus/*` or Parser3 behavior/semantics documented by a skill,
+update the affected `SKILL.md`, bump its `metadata.version` and add an entry to
+its `CHANGELOG.md` in the same PR. Details are in `skills/README.md`.
+
 ### Repository layout
 
 `parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, C++ unit tests and fixtures, and reference implementations.
