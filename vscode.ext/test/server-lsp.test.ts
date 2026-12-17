@@ -541,9 +541,17 @@ describe('LSP server over stdio', () => {
     const scriptFile = path.join(dir, 'script.p');
     const scriptText = ['$top[1]', '$self.field[2]', '$result[3]', ''].join('\n');
     fs.writeFileSync(scriptFile, scriptText);
+    const onlyClassFile = path.join(dir, 'only-class.p');
+    const onlyClassText = '@CLASS\nOnlyClass\n';
+    fs.writeFileSync(onlyClassFile, onlyClassText);
+    const mainMethodsFile = path.join(dir, 'main-methods.p');
+    const mainMethodsText = '@one[]\n$x[1]\n@two[]\n$x[2]\n';
+    fs.writeFileSync(mainMethodsFile, mainMethodsText);
     const plainUri = pathToFileURL(plainFile).href;
     const localUri = pathToFileURL(localFile).href;
     const scriptUri = pathToFileURL(scriptFile).href;
+    const onlyClassUri = pathToFileURL(onlyClassFile).href;
+    const mainMethodsUri = pathToFileURL(mainMethodsFile).href;
     const client = new LspClient();
     const summarize = (symbol: any): any => ({
       name: symbol.name,
@@ -565,6 +573,8 @@ describe('LSP server over stdio', () => {
         [plainUri, plainText],
         [localUri, localText],
         [scriptUri, scriptText],
+        [onlyClassUri, onlyClassText],
+        [mainMethodsUri, mainMethodsText],
       ]) {
         client.notify('textDocument/didOpen', {
           textDocument: { uri, languageId: 'parser3', version: 1, text },
@@ -642,6 +652,23 @@ describe('LSP server over stdio', () => {
           { name: 'result', kind: SymbolKind.Variable, detail: 'result' },
         ],
       });
+
+      const onlyClass = (await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: onlyClassUri },
+      })).result;
+      expect(onlyClass.map((s: any) => s.name)).toEqual(['OnlyClass', 'main']);
+      expect(onlyClass[0].kind).toBe(SymbolKind.Class);
+      expect(onlyClass[0].children).toEqual([]);
+      expect(onlyClass[1].kind).toBe(SymbolKind.Method);
+
+      const mainMethods = (await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: mainMethodsUri },
+      })).result;
+      expect(mainMethods.map((s: any) => s.name)).toEqual(['one', 'two']);
+      expect(mainMethods.map((s: any) => s.children.map((c: any) => [c.name, c.detail]))).toEqual([
+        [['x', 'property']],
+        [['x', 'property']],
+      ]);
     } finally {
       await client.close();
     }

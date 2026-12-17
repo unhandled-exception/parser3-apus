@@ -61,7 +61,6 @@ export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentS
     properties: new Map<string, Entry>(),
   }));
 
-  const mainProperties = new Map<string, Entry>();
   const topLevel: Entry[] = [];
 
   const addProperty = (
@@ -121,9 +120,12 @@ export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentS
       });
     }
 
-    const owner = groups.find(
-      (group) => method.range.start >= group.start && method.range.start < group.end,
-    );
+    const owner = method.implicitMain
+      ? undefined
+      : groups.find(
+          (group) => method.range.start >= group.start && method.range.start < group.end,
+        );
+    const methodProperties = new Map<string, Entry>();
 
     for (const occurrence of parsed.symbols.variables) {
       if (occurrence.kind !== 'write') continue;
@@ -155,7 +157,7 @@ export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentS
         if (owner) {
           addProperty(owner.properties, name, occurrence.range, nameRange);
         } else {
-          addProperty(mainProperties, name, occurrence.range, nameRange, entries);
+          addProperty(methodProperties, name, occurrence.range, nameRange, entries);
         }
         continue;
       }
@@ -179,7 +181,7 @@ export function getDocumentSymbols(parsed: ParseResult, text: string): DocumentS
       } else if (owner) {
         addProperty(owner.properties, name, occurrence.range, occurrence.nameRange);
       } else {
-        addProperty(mainProperties, name, occurrence.range, occurrence.nameRange, entries);
+        addProperty(methodProperties, name, occurrence.range, occurrence.nameRange, entries);
       }
     }
 
