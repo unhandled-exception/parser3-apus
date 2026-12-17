@@ -42,9 +42,16 @@ If `/tmp/ru-text` already exists, reuse the clone and run
 does not vendor the skill.
 
 Verified commit: `5b9fb435921d30e21adb5adb7103dcf64584b59c` (2026-12-09, v2.10).
-To update, check out a newer commit in the clone, copy the three skill
-directories again and verify that OpenCode sees `ru-text`, `ru-check` and
-`ru-score`.
+To update, fetch the clone, check out a newer commit, copy the skill directories
+and verify that OpenCode sees `ru-text`, `ru-check` and `ru-score`:
+
+```sh
+git -C /tmp/ru-text fetch origin
+git -C /tmp/ru-text checkout <commit>
+cp -R /tmp/ru-text/skills/ru-text ~/.agents/skills/
+cp -R /tmp/ru-text/skills/ru-check ~/.agents/skills/
+cp -R /tmp/ru-text/skills/ru-score ~/.agents/skills/
+```
 
 ## Bilingual documents
 
