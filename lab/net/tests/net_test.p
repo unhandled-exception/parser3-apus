@@ -35,20 +35,29 @@ locals
   ^self.assertNotDef[$lResult]
 
 @testAuthorityFull[]
-## Полный URL authority: userinfo, host, port, path, query, fragment и params.
+## Полный URL authority: все компоненты и params проверяются одним сравнением хеша.
   $lResult[^apusNet:parseURL[https://user:pass@example.com:8080/a/b?x=1&flag&z=2#frag]]
 
-  ^self.assertEq[$lResult.kind;authority]
-  ^self.assertEq[$lResult.scheme;https]
-  ^self.assertEq[$lResult.user;user]
-  ^self.assertEq[$lResult.password;pass]
-  ^self.assertEq[$lResult.host;example.com]
-  ^self.assertEq[$lResult.port;8080]
-  ^self.assertEq[$lResult.path;/a/b]
-  ^self.assertEq[$lResult.query;x=1&flag&z=2]
-  ^self.assertEq[$lResult.fragment;frag]
-  ^self.assertEq[$lResult.url;https://user:pass@example.com:8080/a/b?x=1&flag&z=2#frag]
-  ^self.assertEq[^self.joinParams[$lResult.params];x=1/true^;flag=/false^;z=2/true]
+  $lExpectedParams[^table::create{name^#09value^#09hasEquals
+x^#091^#09true
+flag^#09^#09false
+z^#092^#09true
+}]
+  $lExpected[
+    $.kind[authority]
+    $.scheme[https]
+    $.user[user]
+    $.password[pass]
+    $.host[example.com]
+    $.port[8080]
+    $.path[/a/b]
+    $.query[x=1&flag&z=2]
+    $.fragment[frag]
+    $.url[https://user:pass@example.com:8080/a/b?x=1&flag&z=2#frag]
+    $.params[$lExpectedParams]
+  ]
+
+  ^self.assertHashEquals[$lResult;$lExpected]
 
 @testProtocolRelativeAndNoUserinfo[]
 ## Protocol-relative URL и authority без userinfo/port/path.
