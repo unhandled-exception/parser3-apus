@@ -18,6 +18,25 @@ Infer the repo from `git remote -v`; `gh` does this automatically when run insid
 
 File issues only into `unhandled-exception/parser3-apus`.
 
+## Area labels
+
+Every issue carries at least one `area:*` label describing its primary area. Add it when creating the issue; use two labels only when a ticket genuinely spans both areas (e.g. packaging skills into the VS Code extension).
+
+| Label | Scope |
+|---|---|
+| `area:vscode` | `vscode.ext/`: VS Code extension, LSP, parser, catalog and highlighting |
+| `area:skills` | `skills/parser3-apus`, `skills/parser3-pf2` and `skills/README.md` |
+| `area:lab` | `lab/`: argparse, net and the shared test harness |
+| `area:apus` | `apus/*` and fork-owned C++/Parser3 classes: `apus/cli`, `apus/gost`, crypto, JWS/JWT |
+| `area:infra` | CI, `tools/`, releases, upstream sync and repository docs/agent conventions |
+
+Area labels are independent of triage roles (`needs-triage`, `ready-for-agent`, …) and of `on-hold`:
+
+```sh
+gh issue list --label area:apus --label on-hold
+gh issue list --label area:lab --label ready-for-agent
+```
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.**
