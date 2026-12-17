@@ -138,6 +138,16 @@ export const catalogSchema = {
                   nested: { type: 'boolean' },
                 },
               },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['kind'],
+                properties: {
+                  kind: { const: 'method-body' },
+                  methods: stringArray,
+                  namePattern: { type: 'string' },
+                },
+              },
             ],
           },
           sql: {

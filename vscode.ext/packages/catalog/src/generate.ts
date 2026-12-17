@@ -505,6 +505,17 @@ export const SQL_PRESETS: SqlRule[] = [
     sql: { mode: 'expression', interpolation: 'parser3', fragment: 'field-expression' },
     confidence: 'convention',
   },
+  {
+    id: 'pf2.sql-method-bodies',
+    label: 'PF2 model SQL fragment methods',
+    match: {
+      kind: 'method-body',
+      namePattern:
+        '^(?:_all[A-Z][A-Za-z0-9_]*|join[A-Z][A-Za-z0-9_]*Model|_selectExpression|insertStatement|updateStatement)$',
+    },
+    sql: { mode: 'expression', interpolation: 'parser3', fragment: 'expression' },
+    confidence: 'convention',
+  },
 ];
 
 const EXPLICIT_ALIASES: Record<string, Record<string, string>> = {

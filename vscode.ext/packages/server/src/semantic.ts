@@ -87,6 +87,7 @@ interface SqlRegion {
   specificity: number;
   confidencePriority: number;
   source: string;
+  includeResultStrings?: boolean;
 }
 
 function layerPriority(origin: string): number {
@@ -257,6 +258,37 @@ export function computeSemanticTokens(
       }
     }
     for (const rule of activeRules) {
+      if (rule.match.kind === 'method-body') {
+        const match = rule.match;
+        let pattern: RegExp | undefined;
+        if (match.namePattern) {
+          try {
+            pattern = new RegExp(match.namePattern);
+          } catch {
+            continue;
+          }
+        }
+        for (const method of parse.symbols.methods) {
+          if (match.methods && !match.methods.includes(method.name)) continue;
+          if (pattern && !pattern.test(method.name)) continue;
+          const lineEnd = text.indexOf('\n', method.range.start);
+          const bodyStart =
+            lineEnd >= 0 && lineEnd < method.range.end ? lineEnd + 1 : method.range.end;
+          if (bodyStart >= method.range.end) continue;
+          addRegion(bodyStart, method.range.end, {
+            start: bodyStart,
+            end: method.range.end,
+            dialect: rule.sql.dialect ?? defaultDialect,
+            mode: rule.sql.mode,
+            originPriority: layerPriority(rule.origin),
+            specificity: 2,
+            confidencePriority: rule.confidence === 'exact' ? 2 : 1,
+            source: rule.id,
+            includeResultStrings: true,
+          });
+        }
+        continue;
+      }
       if (rule.match.kind === 'call') {
         const match = rule.match;
         for (const call of parse.symbols.calls) {
@@ -399,7 +431,9 @@ export function computeSemanticTokens(
       }
     }
     for (const region of regions.values()) {
-      const projection = buildProjection(parse, region.start, region.end);
+      const projection = buildProjection(parse, region.start, region.end, {
+        includeResultStrings: region.includeResultStrings,
+      });
       const sqlTokens = lexSqlProjection(projection, region.dialect);
       for (const t of sqlTokens) {
         if (t.end <= t.start) continue;

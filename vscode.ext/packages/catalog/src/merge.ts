@@ -39,10 +39,12 @@ function freezeRule(rule: NormalizedSqlRule): NormalizedSqlRule {
       Object.freeze(rule.match.body.guard);
     }
     Object.freeze(rule.match.body);
-  } else {
+  } else if (rule.match.kind === 'option') {
     Object.freeze(rule.match.callMethods);
     Object.freeze(rule.match.optionKeys);
     Object.freeze(rule.match.valueSyntax);
+  } else {
+    Object.freeze(rule.match.methods);
   }
   Object.freeze(rule.match);
   return Object.freeze(rule);

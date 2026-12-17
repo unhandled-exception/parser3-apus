@@ -52,12 +52,18 @@ export interface OptionSqlMatch {
   nested?: boolean;
 }
 
+export interface MethodBodySqlMatch {
+  kind: 'method-body';
+  methods?: string[];
+  namePattern?: string;
+}
+
 export interface SqlRule {
   id: string;
   label?: string;
   disabled?: boolean;
   files?: string[];
-  match: CallSqlMatch | OptionSqlMatch;
+  match: CallSqlMatch | OptionSqlMatch | MethodBodySqlMatch;
   sql: {
     mode: 'statement' | 'expression';
     fragment?: string;

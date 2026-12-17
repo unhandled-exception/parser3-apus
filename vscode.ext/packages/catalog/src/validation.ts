@@ -101,6 +101,26 @@ export function validateLayer(
           }
         }
       }
+    } else if (rule.match.kind === 'method-body') {
+      const { methods, namePattern } = rule.match;
+      if ((!methods || methods.length === 0) && !namePattern) {
+        errors.push({
+          file,
+          pointer: `/sqlRules/${i}/match`,
+          message: 'method-body rule requires methods or namePattern',
+        });
+      }
+      if (namePattern !== undefined) {
+        try {
+          new RegExp(namePattern);
+        } catch (err) {
+          errors.push({
+            file,
+            pointer: `/sqlRules/${i}/match/namePattern`,
+            message: `invalid regex: ${(err as Error).message}`,
+          });
+        }
+      }
     }
   }
   if (errors.length > 0) return { ok: false, errors };
