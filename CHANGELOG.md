@@ -16,6 +16,11 @@
   Добавлены `THIRD_PARTY_NOTICES.md` для упакованных зависимостей
   `vscode.ext` (генерация `notices:generate` и drift-check `notices:drift` в
   `npm run check`) и атрибуция CPython/PSF и pf2 в `lab/argparse` (#215).
+- `lab/*`: вендоренный тестовый каркас pf2 перенесён в общий
+  `lab/vendor/pf2/`, самотест — в `lab/vendor/pf2/tests/`, модульный
+  `lab/argparse/run_tests.p` заменён общим раннером `lab/run_tests.p` с `-v`,
+  `-l`, `-r[=seed]` и фильтром по имени теста; добавлены `lab/README.md` и
+  `lab/THIRD_PARTY_NOTICES.md`, обновлены атрибуция и `docs/adr/0016` (#260).
 
 ## [0.4.0] - 2026-12-16
 

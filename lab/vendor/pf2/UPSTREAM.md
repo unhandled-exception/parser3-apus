@@ -7,6 +7,9 @@
 - Files:
   - `unittest.p` — verbatim copy of `lib/tests/unittest.p`
   - `LICENSE.md` — verbatim copy of the repository licence
+  - `tests/unittest_test.p` — adapted copy of `ut/tests/ut_test_case_test.p`
+    without the `@USE` header (the shared runner loads the framework before
+    test files)
 
 `unittest.p` does not depend on any pf2 class and may be used for testing
 arbitrary Parser3 code. Any local modification must be recorded as a unified

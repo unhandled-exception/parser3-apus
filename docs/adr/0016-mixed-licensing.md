@@ -68,3 +68,11 @@ LSP-сервера и расширения VS Code) не входят в бин�
 - Расширение и отдельный сервер упаковываются с MIT-`LICENSE.md` и
   `THIRD_PARTY_NOTICES.md`; `package:check` проверяет их наличие и отсутствие
   GPL-текста в пакетах.
+
+## Дополнение от 2026-12-17
+
+Вендоренный `pf2/unittest.p` и его атрибуция перенесены из
+`lab/argparse/vendor/pf2/` в общий каталог `lab/vendor/pf2/`, а уведомления о
+сторонних компонентах лаборатории собраны в `lab/THIRD_PARTY_NOTICES.md`
+(в `lab/argparse/THIRD_PARTY_NOTICES.md` осталась атрибуция CPython/PSF).
+Границы лицензий и правила MIT для `lab/**` не изменились.

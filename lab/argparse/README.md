@@ -20,10 +20,10 @@ bin/parser3 lab/argparse/demo.p --bogus file.txt
 `$response:status[$exception.source]` (в CLI Parser3 статус `< 100` становится
 кодом выхода). Отдельного stderr в Parser3 нет: и help, и ошибки идут в stdout.
 
-Тесты:
+Тесты (общий раннер `lab/*`, см. [`../README.md`](../README.md)):
 
 ```
-bin/parser3 lab/argparse/run_tests.p
+bin/parser3 lab/run_tests.p -v 'TestApusArgparse'
 ```
 
 ## Публичный интерфейс
@@ -372,19 +372,12 @@ $.action[storeTrue] $.addHelp[...] ...]`.
 ## Лицензии
 
 `lab/argparse` распространяется под MIT (см. `../LICENSE.md`); атрибуция
-CPython/PSF и вендоренного pf2 — в `THIRD_PARTY_NOTICES.md`.
+CPython/PSF — в `THIRD_PARTY_NOTICES.md`, pf2 — в
+[`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
 ## Тестовый каркас
 
-`vendor/pf2/unittest.p` — дословная копия `lib/tests/unittest.p` из
-https://github.com/unhandled-exception/pf2 (ветка `master`, commit
-`5176964ac16a8cdf013926ff50b72fcd184d5253`, дата снятия 2026-12-16).
-`unittest.p` распространяется под MIT, © 2016 Олег Волчков, Алексей Марьин;
-полный текст — в `vendor/pf2/LICENSE.md`, подробности — в
-`vendor/pf2/UPSTREAM.md`. Правки к `unittest.p`, если появятся, фиксируются
-unified diff в `vendor/pf2/unittest.p.diff` и в `UPSTREAM.md`.
-
-`tests/unittest_test.p` — самотест фреймворка из `ut/tests/ut_test_case_test.p`;
-адаптация только одна: убрана шапка `@USE pf2/lib/tests/unittest.p`, потому что
-`run_tests.p` уже загрузил вендоренный фреймворк до загрузки тестовых файлов.
-Тестовые файлы в `tests/` также не содержат `@USE` на фреймворк.
+Модуль использует общий тестовый каркас и раннер `lab/*`: `vendor/pf2` и
+`run_tests.p` вынесены в корень `lab/` и описаны в
+[`../README.md`](../README.md). В `tests/` остались только тесты
+`apusArgparse`; они не содержат `@USE` на фреймворк — его загружает раннер.
