@@ -7,6 +7,10 @@
 
 ### Добавлено
 
+- Базовая подсветка регулярных выражений в аргументах `^regex::create`,
+  `.match`, `^file:list`/`^file::list` (включая `$.filter`): якоря, классы,
+  группы, квантификаторы, обратные ссылки и escape-последовательности;
+  Parser3-экранирования и интерполяция не ломают границы аргументов.
 - SQL-контексты для квадратных скобок PF2 ORM (`where`, `join`, `orderBy`,
   `groupBy`, `window`, `selectFields`), `aggregate`/`aggregateSQL`/`select`,
   `asContext[where|update|group|select]`, `^apply-taint[sql][...]` и
