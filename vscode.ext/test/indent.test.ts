@@ -38,6 +38,48 @@ describe('comment-aware indentation', () => {
     expect(applyCommentAwareIndent(['#'], 'outdent', 4, false)).toEqual(['#']);
   });
 
+  it('preserves ## doc-comment markers and adjusts indentation after them', () => {
+    expect(
+      applyCommentAwareIndent(
+        ['## text', '### heading', '##', '##   ', '##text', '##\ttext'],
+        'indent',
+        2,
+        true,
+      ),
+    ).toEqual([
+      '##   text',
+      '###   heading',
+      '##',
+      '##   ',
+      '##  text',
+      '##  \ttext',
+    ]);
+    expect(
+      applyCommentAwareIndent(
+        ['##   text', '###  heading', '##\ttext', '## text'],
+        'outdent',
+        2,
+        true,
+      ),
+    ).toEqual(['## text', '### heading', '##text', '## text']);
+    expect(
+      applyCommentAwareIndent(['## text', '##'], 'indent', 4, false),
+    ).toEqual(['## \ttext', '##']);
+  });
+
+  it('leaves decorative comment rules and #@ directives untouched', () => {
+    const opaque = [
+      '#------------------------------------------------------------------',
+      '#====   ',
+      '#----\t',
+      '#####',
+      '#@import ./people_mode.pt',
+      '#@base /_base.pt',
+    ];
+    expect(applyCommentAwareIndent(opaque, 'indent', 2, true)).toEqual(opaque);
+    expect(applyCommentAwareIndent(opaque, 'outdent', 2, true)).toEqual(opaque);
+  });
+
   it('declares noIndent lineComment, no blockComment and no insertSpace override', () => {
     const config = JSON.parse(
       fs.readFileSync(path.join(root, 'packages', 'extension', 'language-configuration.json'), 'utf8'),

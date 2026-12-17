@@ -193,10 +193,7 @@ async function runCommentAwareIndent(mode: IndentMode): Promise<void> {
     return;
   }
   const selections = editor.selections;
-  if (
-    selections.length === 0 ||
-    (selections.length === 1 && selections[0].start.line === selections[0].end.line)
-  ) {
+  if (selections.length === 0) {
     await vscode.commands.executeCommand(standardCommand);
     return;
   }
