@@ -3599,7 +3599,10 @@
       "match": {
         "kind": "call",
         "receiver": {
-          "kind": "any"
+          "kind": "object",
+          "identifiers": [
+            "self"
+          ]
         },
         "methods": [
           "asContext"

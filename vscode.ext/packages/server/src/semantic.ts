@@ -11,6 +11,7 @@ import { IndexedFile, ProjectIndex } from './project';
 import {
   buildProjection,
   callHasSqlOptionEntries,
+  isHashSqlOptionEntry,
   lexSqlProjection,
   looksLikeSqlSelectList,
   matchHeuristicSql,
@@ -352,10 +353,7 @@ export function computeSemanticTokens(
           for (const arg of call.arguments) {
             const roots = arg.optionEntries ?? [];
             const visit = (entry: OptionEntry, depth: number): void => {
-              const isHashForm =
-                entry.valueSyntax === 'square' &&
-                (entry.entries?.length ?? 0) > 0;
-              if (match.optionKeys.includes(entry.key) && !isHashForm) {
+              if (match.optionKeys.includes(entry.key) && !isHashSqlOptionEntry(entry)) {
                 const valueKind = entry.valueSyntax === 'curly' ? 'code-block' : 'string';
                 if (match.valueSyntax.includes(valueKind)) {
                   addRegion(entry.valueContentRange.start, entry.valueContentRange.end, {

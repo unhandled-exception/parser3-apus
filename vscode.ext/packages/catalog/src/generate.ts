@@ -463,7 +463,7 @@ export const SQL_PRESETS: SqlRule[] = [
     label: 'PF2 asContext SQL fragments',
     match: {
       kind: 'call',
-      receiver: { kind: 'any' },
+      receiver: { kind: 'object', identifiers: ['self'] },
       methods: ['asContext'],
       callSyntax: ['method'],
       body: {

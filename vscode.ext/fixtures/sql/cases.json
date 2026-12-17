@@ -59,6 +59,7 @@
   { "id": "sql-pf2-as-context-select", "code": "^self.asContext[select]{ DISTINCT $self.id }", "sql": true, "keywords": ["distinct"] },
   { "id": "sql-pf2-as-context-group", "code": "^self.asContext[group]{ DISTINCT $ct.id }", "sql": true, "keywords": ["distinct"] },
   { "id": "sql-pf2-as-context-other-not-sql", "code": "^self.asContext[other]{ SELECT 1 }", "sql": false },
+  { "id": "sql-pf2-as-context-other-receiver-not-sql", "code": "^other.asContext[where]{ SELECT 1 }", "sql": false },
   { "id": "sql-pf2-all-sql-option-square", "code": "^ct.allSQL[$.where[$x = 1]]", "sql": true, "keywords": [], "tokens": [{ "type": "operator", "text": "=" }] },
   { "id": "sql-pf2-orm-branch-in-option", "code": "^ct.all[$.where[$a = 1 ^if($b){AND c = 2}]]", "sql": true, "keywords": ["and"] },
   { "id": "sql-apply-taint-sql", "code": "^apply-taint[sql][SELECT id FROM users WHERE active = 1]", "sql": true, "keywords": ["select", "from", "where"] },

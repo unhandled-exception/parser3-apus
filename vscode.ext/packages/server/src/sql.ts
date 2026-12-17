@@ -1,4 +1,4 @@
-import { CstNode, CallSite, ParseResult, Token } from '@parser3-apus/parser';
+import { CstNode, CallSite, OptionEntry, ParseResult, Token } from '@parser3-apus/parser';
 import { SqlDialect } from '@parser3-apus/catalog';
 
 export interface ProjectionUnit {
@@ -204,15 +204,17 @@ export function looksLikeSqlSelectList(projection: Projection): boolean {
   );
 }
 
+export function isHashSqlOptionEntry(entry: OptionEntry): boolean {
+  return entry.valueSyntax === 'square' && (entry.entries?.length ?? 0) > 0;
+}
+
 export function callHasSqlOptionEntries(
   call: CallSite,
   optionKeys: ReadonlySet<string>,
 ): boolean {
   return call.arguments.some((arg) =>
     (arg.optionEntries ?? []).some(
-      (entry) =>
-        optionKeys.has(entry.key) &&
-        !(entry.valueSyntax === 'square' && (entry.entries?.length ?? 0) > 0),
+      (entry) => optionKeys.has(entry.key) && !isHashSqlOptionEntry(entry),
     ),
   );
 }

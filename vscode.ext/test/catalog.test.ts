@@ -249,6 +249,7 @@ describe('catalog schema and validation', () => {
     });
     expect(byId.get('pf2.sql-as-context').match).toMatchObject({
       kind: 'call',
+      receiver: { kind: 'object', identifiers: ['self'] },
       methods: ['asContext'],
       body: {
         argumentIndex: 1,
@@ -422,6 +423,54 @@ describe('catalog merging', () => {
     expect(snapshot.sqlRuleById.get('preset.keep-aux')?.origin).toBe('project');
     expect(snapshot.sqlRuleById.get('project.foo')?.disabled).toBe(true);
     expect(snapshot.sqlRuleById.get('project.foo-extra')?.disabled).toBeUndefined();
+  });
+
+  it('preserves and freezes call guards and requireSqlLike during merge', () => {
+    const snapshot = mergeLayers([
+      {
+        origin: 'builtin',
+        layer: {
+          schemaVersion: 1,
+          sqlRules: [
+            {
+              id: 'r.guard',
+              match: {
+                kind: 'call',
+                receiver: { kind: 'main' },
+                methods: ['apply-taint'],
+                body: {
+                  argumentIndex: 1,
+                  syntax: 'square',
+                  guard: { argumentIndex: 0, values: ['sql'] },
+                },
+              },
+              sql: { mode: 'statement', interpolation: 'parser3' },
+            },
+            {
+              id: 'r.select',
+              match: {
+                kind: 'call',
+                receiver: { kind: 'any' },
+                methods: ['select'],
+                body: { argumentIndex: 0, syntax: 'square', requireSqlLike: true },
+              },
+              sql: { mode: 'expression', interpolation: 'parser3' },
+            },
+          ],
+        },
+      },
+    ]);
+    const guardRule = snapshot.sqlRuleById.get('r.guard')!;
+    expect(guardRule.match.kind).toBe('call');
+    if (guardRule.match.kind !== 'call') throw new Error('unexpected match kind');
+    expect(guardRule.match.body.guard?.values).toEqual(['sql']);
+    expect(Object.isFrozen(guardRule.match.body.guard)).toBe(true);
+    expect(Object.isFrozen(guardRule.match.body.guard?.values)).toBe(true);
+    expect(guardRule.match.body.syntax).toBe('square');
+    const selectRule = snapshot.sqlRuleById.get('r.select')!;
+    expect(selectRule.match.kind).toBe('call');
+    if (selectRule.match.kind !== 'call') throw new Error('unexpected match kind');
+    expect(selectRule.match.body.requireSqlLike).toBe(true);
   });
 
   it('rejects invalid overlay layer as a whole and keeps the last valid snapshot', async () => {
