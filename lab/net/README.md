@@ -94,7 +94,7 @@ $r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(
   `host:port`).
 - `kind` — ровно одно из `authority`, `relative`, `opaque`.
 - `host` и `port` непусты только у `authority`; у `relative`/`opaque` они пусты.
-- IP-литералы валидируются fail-closed: IPv4 — 4 октета `0..255` без ведущих нулей; IPv6 — compressed/full/IPv4-mapped формы, не больше одного `::`, 1–8 групп hex, IPv4-хвост только последним.
+- IP-литералы валидируются fail-closed: IPv4 — 4 октета `0..255` без ведущих нулей; IPv6 — compressed/full/IPv4-mapped формы, не больше одного `::`, 1–8 групп hex, IPv4-хвост только последним.
 - `user`/`password` заполняются только из userinfo `authority`; без `:` в
   userinfo `password` пуст.
 - `port` — либо пустая строка, либо каноническая строка числа `1..65535`.
