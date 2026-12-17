@@ -19,7 +19,7 @@ static
   $result[]
 
   ^if(!($aURL is string) || $aURL eq ""){
-    ^return[]
+    ^return[$void]
   }
 
   $aOptions[^hash::create[$aOptions]]
@@ -37,15 +37,19 @@ static
   }
 
   $lWorkURL[$aURL]
-  $lKind[]
-  $lScheme[]
-  $lUser[]
-  $lPassword[]
-  $lHost[]
-  $lPort[]
-  $lPath[]
-  $lQuery[]
-  $lFragment[]
+  $result[
+    $.scheme[]
+    $.user[]
+    $.password[]
+    $.host[]
+    $.port[]
+    $.path[]
+    $.query[]
+    $.fragment[]
+    $.url[$aURL]
+    $.params[]
+    $.kind[]
+  ]
 
   $lMatched[^lWorkURL.match[$self.__urlRegexes.authority]]
 
@@ -82,79 +86,79 @@ static
   }
 
   ^if($lMatched){
-    $lKind[authority]
+    $result.kind[authority]
 
     ^if(def $lMatched.1){
-      $lScheme[^lMatched.1.lower[]]
+      $result.scheme[^lMatched.1.lower[]]
     }
 
     ^if(def $lMatched.2 && $lMatched.2 ne ""){
       $lColonPos[^lMatched.2.pos[:]]
       ^if($lColonPos >= 0){
-        $lUser[^lMatched.2.left($lColonPos)]
-        $lPassword[^lMatched.2.mid($lColonPos + 1)]
+        $result.user[^lMatched.2.left($lColonPos)]
+        $result.password[^lMatched.2.mid($lColonPos + 1)]
       }{
-        $lUser[$lMatched.2]
-        $lPassword[]
+        $result.user[$lMatched.2]
+        $result.password[]
       }
     }
 
-    $lHost[$lMatched.3]
+    $result.host[$lMatched.3]
 
     ^if(def $lMatched.4 && $lMatched.4 ne ""){
-      $lPortValue(^lMatched.4.int(0))
-      ^if($lPortValue >= 1 && $lPortValue <= 65535){
-        $lPort[$lPortValue]
+      $result.portValue(^lMatched.4.int(0))
+      ^if($result.portValue >= 1 && $result.portValue <= 65535){
+        $result.port[$result.portValue]
       }
     }
 
     ^if(def $lMatched.5){
-      $lPath[$lMatched.5]
+      $result.path[$lMatched.5]
     }
     ^if(def $lMatched.6){
-      $lQuery[$lMatched.6]
+      $result.query[$lMatched.6]
     }
     ^if(def $lMatched.7){
-      $lFragment[$lMatched.7]
+      $result.fragment[$lMatched.7]
     }
   }{
     ^if(^aURL.left(2) eq "//"){
-      ^return[]
+      ^return[$void]
     }
 
     $lOpaqueMatch[^aURL.match[$self.__urlRegexes.opaque]]
     ^if($lOpaqueMatch){
       $lRest[$lOpaqueMatch.2]
       ^if(^lRest.left(2) eq "//"){
-        ^return[]
+        ^return[$void]
       }
 
       $lParts[^lRest.match[$self.__urlRegexes.relative]]
       ^if(!$lParts){
-        ^return[]
+        ^return[$void]
       }
 
-      $lKind[opaque]
-      $lScheme[^lOpaqueMatch.1.lower[]]
-      $lPath[^if(def $lParts.1){$lParts.1}]
-      $lQuery[^if(def $lParts.2){$lParts.2}]
-      $lFragment[^if(def $lParts.3){$lParts.3}]
+      $result.kind[opaque]
+      $result.scheme[^lOpaqueMatch.1.lower[]]
+      $result.path[^if(def $lParts.1){$lParts.1}]
+      $result.query[^if(def $lParts.2){$lParts.2}]
+      $result.fragment[^if(def $lParts.3){$lParts.3}]
     }{
       $lRelativeMatch[^aURL.match[$self.__urlRegexes.relative]]
       ^if(!$lRelativeMatch){
-        ^return[]
+        ^return[$void]
       }
 
-      $lKind[relative]
-      $lPath[^if(def $lRelativeMatch.1){$lRelativeMatch.1}]
-      $lQuery[^if(def $lRelativeMatch.2){$lRelativeMatch.2}]
-      $lFragment[^if(def $lRelativeMatch.3){$lRelativeMatch.3}]
+      $result.kind[relative]
+      $result.path[^if(def $lRelativeMatch.1){$lRelativeMatch.1}]
+      $result.query[^if(def $lRelativeMatch.2){$lRelativeMatch.2}]
+      $result.fragment[^if(def $lRelativeMatch.3){$lRelativeMatch.3}]
     }
   }
 
-  $lParams[^table::create{name^#09value^#09hasEquals}]
-  ^if($lQuery ne ""){
-    $lRest[$lQuery]
+  $result.params[^table::create{name^#09value^#09hasEquals}]
+  ^if($result.query ne ""){
+    $lRest[$result.query]
     ^while($lRest ne ""){
       $lSepAmp[^lRest.pos[&]]
       $lSepSemi[^lRest.pos[^;]]
@@ -196,23 +200,9 @@ static
       }
 
       ^if($lHasEquals){
-        ^lParams.append{$lName^#09$lValue^#09true}
+        ^result.params.append{$lName^#09$lValue^#09true}
       }{
-        ^lParams.append{$lName^#09$lValue^#09false}
+        ^result.params.append{$lName^#09$lValue^#09false}
       }
     }
   }
-
-  $result[
-    $.scheme[$lScheme]
-    $.user[$lUser]
-    $.password[$lPassword]
-    $.host[$lHost]
-    $.port[$lPort]
-    $.path[$lPath]
-    $.query[$lQuery]
-    $.fragment[$lFragment]
-    $.url[$aURL]
-    $.params[$lParams]
-    $.kind[$lKind]
-  ]
