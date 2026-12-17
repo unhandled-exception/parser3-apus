@@ -90,8 +90,9 @@ $r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(
 
 - Успешный результат — хеш фиксированной формы (11 полей); невалидный, пустой или
   void-вход даёт `[]`, исключений метод не бросает.
-- `url` всегда равен исходному `$aURL`; `scheme` — в нижнем регистре и пуст
-  только у `relative`.
+- `url` всегда равен исходному `$aURL`; `scheme` — в нижнем регистре; пуст у
+  `relative` и у `authority` без явной схемы (protocol-relative или schemeless
+  `host:port`).
 - `kind` — ровно одно из `authority`, `relative`, `opaque`.
 - `host` и `port` непусты только у `authority`; у `relative`/`opaque` они пусты.
 - `user`/`password` заполняются только из userinfo `authority`; без `:` в
