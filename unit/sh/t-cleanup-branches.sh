@@ -20,6 +20,10 @@ chmod +x "$repo/tools/cleanup-branches.sh"
 git -C "$repo" add tools/cleanup-branches.sh
 git -C "$repo" commit -q -m "add cleanup script"
 
+# The current branch is created before later merges, so ancestry-merged
+# branches are not ancestors of HEAD.
+git -C "$repo" checkout -q -b feature/current apus-dev
+
 commit_on() {
 	# $1 = branch, $2 = file, $3 = message
 	git -C "$repo" checkout -q -b "$1" apus-dev
@@ -32,6 +36,12 @@ commit_on() {
 commit_on feature/ancestry ancestry.txt "add ancestry"
 git -C "$repo" checkout -q apus-dev
 git -C "$repo" merge -q --no-ff feature/ancestry -m "merge ancestry"
+
+# Merged only into master (not into apus-dev).
+commit_on feature/master-merged master-merged.txt "add master merged"
+git -C "$repo" checkout -q master
+git -C "$repo" merge -q --no-ff feature/master-merged -m "merge master merged"
+git -C "$repo" checkout -q apus-dev
 
 # Squash-merged single commit.
 commit_on feature/squash-single squash-single.txt "add squash single"
@@ -57,6 +67,18 @@ commit_on research/merged research-merged.txt "add research merged"
 git -C "$repo" checkout -q apus-dev
 git -C "$repo" merge -q --no-ff research/merged -m "merge research merged"
 
+# Merged only into origin/apus-dev (local apus-dev stays behind).
+commit_on feature/origin-merged origin-merged.txt "add origin merged"
+git -C "$repo" checkout -q -b temp-origin apus-dev
+git -C "$repo" merge -q --no-ff feature/origin-merged -m "merge origin merged"
+git -C "$repo" update-ref refs/remotes/origin/apus-dev HEAD
+git -C "$repo" checkout -q apus-dev
+git -C "$repo" branch -D temp-origin >/dev/null
+
+# A stale merged remote-tracking ref and a configured origin remote.
+git -C "$repo" remote add origin https://example.invalid/parser3-apus.git
+git -C "$repo" update-ref refs/remotes/origin/feature/stale "$(git -C "$repo" rev-parse feature/ancestry)"
+
 # Unmerged feature and research branches.
 commit_on feature/unmerged unmerged.txt "add unmerged"
 commit_on research/unmerged research-unmerged.txt "add research unmerged"
@@ -67,8 +89,7 @@ git -C "$repo" checkout -q apus-dev
 git -C "$repo" merge -q --no-ff feature/in-worktree -m "merge in worktree"
 git -C "$repo" worktree add -q "$worktree" feature/in-worktree
 
-# Current branch is merged by ancestry but must still be skipped.
-git -C "$repo" checkout -q -b feature/current apus-dev
+git -C "$repo" checkout -q feature/current
 
 assert_branch_exists() {
 	git -C "$repo" show-ref --verify --quiet "refs/heads/$1" ||
@@ -90,19 +111,25 @@ assert_contains "$LAST_OUTPUT" "unknown argument: --bogus" "unknown argument"
 # Dry-run lists candidates and changes nothing.
 assert_exit 0 "$repo/tools/cleanup-branches.sh"
 assert_contains "$LAST_OUTPUT" "would delete feature/ancestry (ancestry:apus-dev)" "ancestry candidate"
+assert_contains "$LAST_OUTPUT" "would delete feature/master-merged (ancestry:master)" "master base candidate"
 assert_contains "$LAST_OUTPUT" "would delete feature/squash-single (patch-id:apus-dev)" "squash single candidate"
 assert_contains "$LAST_OUTPUT" "would delete feature/squash-multi (patch-id:apus-dev)" "squash multi candidate"
 assert_contains "$LAST_OUTPUT" "would delete research/merged (ancestry:apus-dev)" "research candidate"
+assert_contains "$LAST_OUTPUT" "would delete feature/origin-merged (ancestry:origin/apus-dev)" "origin base candidate"
 assert_contains "$LAST_OUTPUT" "skip feature/current: current branch" "current branch skip"
 assert_contains "$LAST_OUTPUT" "skip feature/in-worktree: checked out in a worktree" "worktree branch skip"
-assert_contains "$LAST_OUTPUT" "Dry-run: 4 candidate(s). Re-run with --apply to delete them." "dry-run summary"
+assert_contains "$LAST_OUTPUT" "remote-tracking origin/feature/stale is merged" "stale remote hint"
+assert_contains "$LAST_OUTPUT" "git fetch --prune origin" "prune hint"
+assert_contains "$LAST_OUTPUT" "Dry-run: 6 candidate(s). Re-run with --apply to delete them." "dry-run summary"
 case "$LAST_OUTPUT" in
 	*feature/unmerged*|*research/unmerged*) fail "unmerged branches must not be listed" ;;
 esac
 assert_branch_exists feature/ancestry
+assert_branch_exists feature/master-merged
 assert_branch_exists feature/squash-single
 assert_branch_exists feature/squash-multi
 assert_branch_exists research/merged
+assert_branch_exists feature/origin-merged
 assert_branch_exists feature/unmerged
 assert_branch_exists research/unmerged
 assert_branch_exists feature/current
@@ -111,17 +138,21 @@ assert_branch_exists feature/in-worktree
 # Apply deletes provably merged branches, keeps protected and unmerged ones.
 assert_exit 0 "$repo/tools/cleanup-branches.sh" --apply
 assert_contains "$LAST_OUTPUT" "deleted feature/ancestry (ancestry:apus-dev)" "ancestry deleted"
+assert_contains "$LAST_OUTPUT" "deleted feature/master-merged (ancestry:master)" "master base deleted"
 assert_contains "$LAST_OUTPUT" "deleted feature/squash-single (patch-id:apus-dev)" "squash single deleted"
 assert_contains "$LAST_OUTPUT" "deleted feature/squash-multi (patch-id:apus-dev)" "squash multi deleted"
 assert_contains "$LAST_OUTPUT" "deleted research/merged (ancestry:apus-dev)" "research deleted"
+assert_contains "$LAST_OUTPUT" "deleted feature/origin-merged (ancestry:origin/apus-dev)" "origin base deleted"
 assert_contains "$LAST_OUTPUT" "skip feature/current: current branch" "current branch still skipped"
 assert_contains "$LAST_OUTPUT" "skip feature/in-worktree: checked out in a worktree" "worktree branch still skipped"
-assert_contains "$LAST_OUTPUT" "Deleted 4 branch(es)." "apply summary"
+assert_contains "$LAST_OUTPUT" "Deleted 6 branch(es)." "apply summary"
 
 assert_branch_missing feature/ancestry
+assert_branch_missing feature/master-merged
 assert_branch_missing feature/squash-single
 assert_branch_missing feature/squash-multi
 assert_branch_missing research/merged
+assert_branch_missing feature/origin-merged
 assert_branch_exists feature/unmerged
 assert_branch_exists research/unmerged
 assert_branch_exists feature/current

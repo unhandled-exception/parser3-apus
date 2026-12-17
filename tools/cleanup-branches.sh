@@ -1,9 +1,8 @@
 #!/bin/sh
-# Delete local feature/* and research/* branches whose result is already merged
-# into apus-dev or master, including squash-merged branches detected by
-# patch-id. Dry-run by default; pass --apply to delete candidates. Never
-# touches apus-dev, master, the current branch, branches checked out in other
-# worktrees or the remote.
+# Удаляет локальные ветки feature/* и research/*, результат которых уже влит
+# в apus-dev или master, включая squash-merge, распознанный по patch-id.
+# По умолчанию dry-run; удаление — --apply. Никогда не трогает apus-dev,
+# master, текущую ветку, ветки в других worktree и remote.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
@@ -69,7 +68,7 @@ CURRENT=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
 WORKTREE_BRANCHES=$(git worktree list --porcelain | sed -n 's#^branch refs/heads/##p')
 
 branch_patch_id() {
-	# $1 = base ref, $2 = branch ref
+	# $1 — базовый ref, $2 — ветка
 	_merge_base=$(git merge-base "$1" "$2" 2>/dev/null || true)
 	[ -n "$_merge_base" ] || return 1
 	_patch_id=$(git diff "$_merge_base" "$2" | git patch-id --stable 2>/dev/null | awk 'NR == 1 { print $1 }')
@@ -82,7 +81,7 @@ commit_patch_id() {
 }
 
 squash_merged_into() {
-	# $1 = base ref, $2 = branch ref, $3 = branch patch-id
+	# $1 — базовый ref, $2 — ветка, $3 — patch-id ветки
 	_merge_base=$(git merge-base "$1" "$2" 2>/dev/null || true)
 	[ -n "$_merge_base" ] || return 1
 	for _commit in $(git log --no-merges --format=%H "$_merge_base..$1"); do
@@ -97,7 +96,7 @@ squash_merged_into() {
 MERGED_BY=
 
 check_merged() {
-	# Sets MERGED_BY to ancestry:<base> or patch-id:<base> when $1 is merged.
+	# При влитости $1 выставляет MERGED_BY в ancestry:<base> или patch-id:<base>.
 	_ref=$1
 	MERGED_BY=
 	for _base in $BASE_REFS; do
@@ -121,6 +120,7 @@ check_merged() {
 
 FAILED=0
 CANDIDATES=0
+DELETED=0
 
 for branch in $(git for-each-ref --format='%(refname:short)' refs/heads | sort); do
 	case "$branch" in
@@ -155,15 +155,22 @@ for branch in $(git for-each-ref --format='%(refname:short)' refs/heads | sort);
 
 	case "$reason" in
 		ancestry:*)
-			if git branch -d "$branch" >/dev/null 2>&1; then
-				echo "deleted $branch ($reason)"
-			else
-				echo "ERROR: git branch -d failed for $branch (merged only into a ref other than HEAD/upstream?)" >&2
-				FAILED=1
+			# `git branch -d` проверяет только HEAD/upstream, а не базу, по
+			# которой доказан merge; после проверки ancestry откатываемся на -D,
+			# если ветка влита в master или origin/*.
+			if ! git branch -d "$branch" >/dev/null 2>&1; then
+				if ! git branch -D "$branch" >/dev/null 2>&1; then
+					echo "ERROR: git branch -D failed for $branch" >&2
+					FAILED=1
+					continue
+				fi
 			fi
+			DELETED=$((DELETED + 1))
+			echo "deleted $branch ($reason)"
 			;;
 		patch-id:*)
 			if git branch -D "$branch" >/dev/null 2>&1; then
+				DELETED=$((DELETED + 1))
 				echo "deleted $branch ($reason)"
 			else
 				echo "ERROR: git branch -D failed for $branch" >&2
@@ -180,7 +187,7 @@ if [ "$APPLY" -eq 0 ]; then
 		echo "Dry-run: $CANDIDATES candidate(s). Re-run with --apply to delete them."
 	fi
 else
-	echo "Deleted $CANDIDATES branch(es)."
+	echo "Deleted $DELETED branch(es)."
 fi
 
 if git remote get-url origin >/dev/null 2>&1; then
@@ -190,7 +197,7 @@ if git remote get-url origin >/dev/null 2>&1; then
 			*) continue ;;
 		esac
 		if check_merged "$ref"; then
-			echo "remote-tracking $ref is merged ($MERGED_BY); clear it with: git fetch --prune origin"
+			echo "remote-tracking $ref is merged ($MERGED_BY)"
 		fi
 	done
 	echo "Hint: git fetch --prune origin clears stale remote-tracking branches."

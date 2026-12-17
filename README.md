@@ -105,7 +105,7 @@ Python/Go. Код не аудирован, в production не использов
 ```
 parser3/        upstream Parser3 (единственное, что уходит в upstream-патч)
 apus            входная точка: `apus build`, `apus test`, `apus --version`
-tools/          генерация тест-векторов, линтер, синхронизация upstream
+tools/          генерация тест-векторов, линтер, синхронизация upstream, чистка веток
 tools/apus/     команды `apus build`/`apus test` и их помощники
 lib_src/        вендорные архивы библиотек + SHA256SUMS (в git)
 lib/            собранные библиотеки (gitignore)
