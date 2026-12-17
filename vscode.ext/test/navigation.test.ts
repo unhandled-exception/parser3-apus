@@ -458,9 +458,28 @@ describe('navigation', () => {
     );
     expect(attrsDefs.find((d) => d.uri === uriOf(attrs))?.range.start.line).toBe(1);
 
-    const workDefs = def(ws, page, 'work', 0, 1);
+    const workDefs = def(ws, page, 'host.sub.work', 0, 'host.sub.'.length + 1);
     expect(workDefs).toHaveLength(1);
     expect(workDefs[0].uri).toBe(uriOf(sub));
+
+    const legacyDefs = def(ws, page, 'legacy.sub.work', 0, 'legacy.sub.'.length + 1);
+    expect(legacyDefs).toHaveLength(1);
+    expect(legacyDefs[0].uri).toBe(uriOf(sub));
+
+    const extDefs = def(ws, page, 'core.ext.run', 0, 'core.ext.'.length + 1);
+    expect(extDefs).toHaveLength(1);
+    expect(extDefs[0].uri).toBe(uriOf(path.join(dir, 'lib', 'ext_file.p')));
+
+    const getterDefs = def(
+      ws,
+      page,
+      'host.virtualObject',
+      0,
+      'host.'.length + 1,
+    );
+    expect(getterDefs).toHaveLength(1);
+    expect(getterDefs[0].uri).toBe(uriOf(path.join(dir, 'host.p')));
+    expect(getterDefs[0].range.start.line).toBe(6);
 
     const subDefs = def(ws, page, 'host.sub', 0, 'host.'.length + 1);
     expect(subDefs.map((d) => d.uri)).toEqual(
@@ -475,6 +494,7 @@ describe('navigation', () => {
       expect.arrayContaining([uriOf(page), uriOf(path.join(dir, 'accounts.p'))]),
     );
 
+    expect(ws.getProjects()[0].getExportedFields('Host')).toEqual(['token']);
     expect(def(ws, page, 'plain.accounts.run', 0, 'plain.accounts.'.length + 1)).toEqual([]);
   });
 

@@ -201,6 +201,7 @@ export class ProjectIndex {
   private baseByClass = new Map<string, string[]>();
   private chainClasses = new Set<string>();
   private modulesByClass = new Map<string, Map<string, ChainModuleBinding>>();
+  private exportedFieldsByClass = new Map<string, Set<string>>();
   private variableClassTypes = new Map<string, Set<string>>();
   private documentRoot: string;
   private classPath: string[];
@@ -692,9 +693,25 @@ export class ProjectIndex {
     };
   }
 
+  private extractExportedFields(file: IndexedFile, call: CallSite): string[] {
+    const names = new Set<string>();
+    for (const arg of call.arguments) {
+      const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
+      const exportIndex = text.indexOf('exportFields');
+      if (exportIndex < 0) continue;
+      const regex = /\$\.([A-Za-z_][A-Za-z0-9_-]*)\s*\[/g;
+      let match: RegExpExecArray | null;
+      while ((match = regex.exec(text.slice(exportIndex))) !== null) {
+        if (match[1] !== 'exportFields') names.add(match[1]);
+      }
+    }
+    return [...names];
+  }
+
   private rebuildChainMetadata(sortedFiles: IndexedFile[]): void {
     this.chainClasses.clear();
     this.modulesByClass.clear();
+    this.exportedFieldsByClass.clear();
     this.variableClassTypes.clear();
     const primitiveTypes = new Set([
       'hash',
@@ -730,6 +747,15 @@ export class ProjectIndex {
           call.methodName === 'mixin'
         ) {
           this.chainClasses.add(owner);
+          const exported = this.extractExportedFields(file, call);
+          if (exported.length > 0) {
+            let fields = this.exportedFieldsByClass.get(owner);
+            if (!fields) {
+              fields = new Set<string>();
+              this.exportedFieldsByClass.set(owner, fields);
+            }
+            for (const field of exported) fields.add(field);
+          }
         }
         if (call.methodName === 'assignModule') {
           this.chainClasses.add(owner);
@@ -763,6 +789,19 @@ export class ProjectIndex {
         }
       }
     }
+  }
+
+  getExportedFields(className: string): string[] {
+    const fields = new Set<string>();
+    const visited = new Set<string>();
+    const visit = (cls: string): void => {
+      if (visited.has(cls)) return;
+      visited.add(cls);
+      for (const field of this.exportedFieldsByClass.get(cls) ?? []) fields.add(field);
+      for (const base of this.baseByClass.get(cls) ?? []) visit(base);
+    };
+    visit(className);
+    return [...fields].sort();
   }
 
   private findChainModuleBinding(
@@ -860,6 +899,37 @@ export class ProjectIndex {
       targets.push({ className: binding.className, binding });
     }
     return targets;
+  }
+
+  resolveChainPropertyGetters(
+    file: IndexedFile,
+    call: CallSite,
+    segmentIndex: number,
+  ): ProjectMethodDeclaration[] {
+    if (
+      !call.receiverSegments ||
+      segmentIndex < 1 ||
+      segmentIndex >= call.receiverSegments.length
+    ) {
+      return [];
+    }
+    const parentClasses = this.resolveChainClasses(
+      file,
+      call,
+      call.receiverSegments.slice(1, segmentIndex),
+    );
+    const getterName = `GET_${call.receiverSegments[segmentIndex]}`;
+    const declarations: ProjectMethodDeclaration[] = [];
+    const seen = new Set<string>();
+    for (const parent of parentClasses) {
+      for (const declaration of this.findMethodDeclarations(parent, getterName)) {
+        const key = `${declaration.file.path}|${declaration.method.nameRange.start}|${declaration.method.nameRange.end}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        declarations.push(declaration);
+      }
+    }
+    return declarations;
   }
 
   updateOpenDocument(uri: string, text: string, parsed: ParseResult): void {

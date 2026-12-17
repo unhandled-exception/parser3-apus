@@ -1,5 +1,8 @@
 @main[]
   ^core.accounts.attrs.fetch[1]
+  ^core.ext.run[]
   ^host.sub.work[]
+  ^legacy.sub.work[]
+  ^host.virtualObject.work[]
   $plain[^Plain::create[]]
   ^plain.accounts.run[]

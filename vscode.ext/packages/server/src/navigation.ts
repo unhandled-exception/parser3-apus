@@ -141,6 +141,15 @@ export function getDefinition(
         locations.push(locationAt(decl.file, decl.decl.nameRange));
       }
     }
+    if (locations.length === 0) {
+      for (const getter of project.resolveChainPropertyGetters(
+        file,
+        symbol.call,
+        symbol.segment,
+      )) {
+        locations.push(locationAt(getter.file, getter.method.nameRange));
+      }
+    }
     return dedupeLocations(locations);
   }
   return [];
