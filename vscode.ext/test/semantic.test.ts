@@ -156,6 +156,36 @@ describe('semantic tokens', () => {
     expect(lineTokens[0].type).toBe('comment');
   });
 
+  it('groups $. hash keys into single property tokens without changing $self fields', () => {
+    const code = [
+      '@main[]',
+      '$.accountID[1]',
+      '$.accountID.field',
+      '$.[$key]',
+      '$.[$key].field',
+      '$self.field',
+    ].join('\n');
+    const { dir, ws } = setupProject({ 'main.p': code });
+    const tokens = tokensFor(ws, path.join(dir, 'main.p'));
+    const lineTokens = (line: number) => tokens.filter((t) => t.line === line);
+    expect(lineTokens(1).map((t) => [t.type, t.text])).toEqual([
+      ['property', '$.accountID'],
+    ]);
+    expect(lineTokens(2).map((t) => [t.type, t.text])).toEqual([
+      ['property', '$.accountID.field'],
+    ]);
+    expect(lineTokens(3).map((t) => [t.type, t.text])).toEqual([
+      ['property', '$.[$key]'],
+    ]);
+    expect(lineTokens(4).map((t) => [t.type, t.text])).toEqual([
+      ['property', '$.[$key].field'],
+    ]);
+    expect(lineTokens(5).map((t) => [t.type, t.text])).toEqual([
+      ['variable', 'self'],
+      ['property', 'field'],
+    ]);
+  });
+
   it('emits monochromatic call heads and keyword flow calls', () => {
     const code = [
       '@main[]',

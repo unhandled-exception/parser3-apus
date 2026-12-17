@@ -148,7 +148,66 @@ export function computeSemanticTokens(
   }
 
   // Категории по токенам парсера.
-  for (const token of parse.tokens) {
+  const parseTokens = parse.tokens;
+  const adjacent = (a: Token, b: Token): boolean => a.end === b.start;
+  const hashKeyEnd = (index: number): { end: number; consumed: number } | undefined => {
+    if (
+      parseTokens[index]?.kind !== 'punctuation' ||
+      parseTokens[index].text !== '$' ||
+      parseTokens[index + 1]?.kind !== 'punctuation' ||
+      parseTokens[index + 1].text !== '.' ||
+      !adjacent(parseTokens[index], parseTokens[index + 1])
+    ) {
+      return undefined;
+    }
+    const afterDot = parseTokens[index + 2];
+    if (!afterDot || !adjacent(parseTokens[index + 1], afterDot)) return undefined;
+    let lastIndex: number;
+    if (afterDot.kind === 'property') {
+      lastIndex = index + 2;
+    } else if (afterDot.kind === 'punctuation' && afterDot.text === '[') {
+      let depth = 0;
+      let closeIndex = -1;
+      for (let j = index + 2; j < parseTokens.length; j++) {
+        const token = parseTokens[j];
+        if (token.kind !== 'punctuation') continue;
+        if (token.text === '[') depth++;
+        else if (token.text === ']') {
+          depth--;
+          if (depth === 0) {
+            closeIndex = j;
+            break;
+          }
+        }
+      }
+      if (closeIndex < 0) return undefined;
+      lastIndex = closeIndex;
+    } else {
+      return undefined;
+    }
+    while (
+      parseTokens[lastIndex + 1]?.kind === 'punctuation' &&
+      parseTokens[lastIndex + 1].text === '.' &&
+      adjacent(parseTokens[lastIndex], parseTokens[lastIndex + 1]) &&
+      parseTokens[lastIndex + 2]?.kind === 'property' &&
+      adjacent(parseTokens[lastIndex + 1], parseTokens[lastIndex + 2])
+    ) {
+      lastIndex += 2;
+    }
+    return {
+      end: parseTokens[lastIndex].end,
+      consumed: lastIndex - index + 1,
+    };
+  };
+
+  for (let i = 0; i < parseTokens.length; i++) {
+    const token = parseTokens[i];
+    const hashKey = hashKeyEnd(i);
+    if (hashKey) {
+      add({ start: token.start, end: hashKey.end }, 'property', [], 10);
+      i += hashKey.consumed - 1;
+      continue;
+    }
     if (token.kind === 'variable') {
       const mods: SemanticModifier[] = [];
       if (writeRanges.has(`${token.start}:${token.end}`)) mods.push('modification');

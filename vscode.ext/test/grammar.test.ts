@@ -78,6 +78,22 @@ function findLine(lines: Token[][], needle: string): Token[] {
 }
 
 describe('TextMate grammar', () => {
+  it('highlights $. hash keys together with the $ prefix', () => {
+    const lines = tokenizeLines(
+      ['$.accountID', '$.accountID.field', '$.[$key]', '$.[$key].field'].join('\n'),
+    );
+    for (const expected of ['$.accountID', '$.accountID.field', '$.[$key]', '$.[$key].field']) {
+      const line = findLine(lines, expected);
+      expect(line.map((t) => t.text).join('')).toBe(expected);
+      for (const token of line) {
+        expect(
+          hasScope(token.scopes, 'variable.other.parser3'),
+          `${expected}: ${JSON.stringify(token)}`,
+        ).toBe(true);
+      }
+    }
+  });
+
   it('highlights Parser3 syntax across files', () => {
     const text = fs.readFileSync(path.join(fixtures, 'syntax.p'), 'utf8');
     const lines = tokenizeLines(text);
