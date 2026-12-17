@@ -52,6 +52,7 @@
   { "id": "sql-pf2-orm-select-filter-star-not-sql", "code": "^a.select[k;*]($v)", "sql": false },
   { "id": "sql-pf2-orm-select-filter-count-not-sql", "code": "^a.select[count;]($v)", "sql": false },
   { "id": "sql-pf2-orm-select-filter-round-not-sql", "code": "^a.select[k;round]($v)", "sql": false },
+  { "id": "sql-pf2-orm-select-filter-hash-option-not-sql", "code": "^a.select[k;]($v)[$.orderBy[$.field[desc]]]", "sql": false },
   { "id": "sql-pf2-orm-aggregate-round-not-sql", "code": "^ct.aggregate(select)", "sql": false },
   { "id": "sql-pf2-as-context-where", "code": "^self.asContext[where]{ $a = $b AND $c = 1 }", "sql": true, "keywords": ["and"], "tokens": [{ "type": "operator", "text": "=" }] },
   { "id": "sql-pf2-as-context-update", "code": "^self.asContext[update]{ SET x = 1 }", "sql": true, "keywords": ["set"] },

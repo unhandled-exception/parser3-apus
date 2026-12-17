@@ -209,7 +209,11 @@ export function callHasSqlOptionEntries(
   optionKeys: ReadonlySet<string>,
 ): boolean {
   return call.arguments.some((arg) =>
-    (arg.optionEntries ?? []).some((entry) => optionKeys.has(entry.key)),
+    (arg.optionEntries ?? []).some(
+      (entry) =>
+        optionKeys.has(entry.key) &&
+        !(entry.valueSyntax === 'square' && (entry.entries?.length ?? 0) > 0),
+    ),
   );
 }
 
