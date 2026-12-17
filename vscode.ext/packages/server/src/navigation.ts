@@ -136,13 +136,9 @@ export function getDefinition(
     const targets = project.resolveChainPropertyTargets(file, symbol.call, symbol.segment);
     const locations: TextRangeLocation[] = [];
     for (const target of targets) {
-      const decls = project.findClassDeclarations(target.className);
-      if (decls.length > 0) {
-        for (const decl of decls) {
-          locations.push(locationAt(decl.file, decl.decl.nameRange));
-        }
-      } else {
-        locations.push(locationAt(target.binding.file, target.binding.range));
+      locations.push(locationAt(target.binding.file, target.binding.range));
+      for (const decl of project.findClassDeclarations(target.className)) {
+        locations.push(locationAt(decl.file, decl.decl.nameRange));
       }
     }
     return dedupeLocations(locations);
@@ -221,6 +217,11 @@ export function getReferences(
     if (targets.length === 0) return [];
     const targetClasses = new Set(targets.map((target) => target.className));
     const locations: TextRangeLocation[] = [];
+    if (includeDeclaration) {
+      for (const target of targets) {
+        locations.push(locationAt(target.binding.file, target.binding.range));
+      }
+    }
     for (const { file: candidateFile, call } of project.getAllCalls()) {
       if (!call.receiverSegments || call.receiverSegments.length < 2) continue;
       for (let i = 1; i < call.receiverSegments.length; i++) {
@@ -232,7 +233,7 @@ export function getReferences(
           const start = candidateFile.text.indexOf(call.receiverSegments[j], cursor);
           if (start < 0) break;
           const end = start + call.receiverSegments[j].length;
-          if (j === i && call.receiverSegments[j] === segment) {
+          if (j === i) {
             locations.push(locationAt(candidateFile, { start, end }));
           }
           cursor = end;

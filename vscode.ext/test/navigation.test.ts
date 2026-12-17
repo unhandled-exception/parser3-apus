@@ -453,20 +453,29 @@ describe('navigation', () => {
     expect(fetchDefs[0].range.start.line).toBe(2);
 
     const attrsDefs = def(ws, page, 'core.accounts.attrs', 0, 'core.accounts.'.length + 1);
-    expect(attrsDefs).toHaveLength(1);
-    expect(attrsDefs[0].uri).toBe(uriOf(attrs));
-    expect(attrsDefs[0].range.start.line).toBe(1);
+    expect(attrsDefs.map((d) => d.uri)).toEqual(
+      expect.arrayContaining([uriOf(attrs), uriOf(path.join(dir, 'accounts.p'))]),
+    );
+    expect(attrsDefs.find((d) => d.uri === uriOf(attrs))?.range.start.line).toBe(1);
 
     const workDefs = def(ws, page, 'work', 0, 1);
     expect(workDefs).toHaveLength(1);
     expect(workDefs[0].uri).toBe(uriOf(sub));
 
     const subDefs = def(ws, page, 'host.sub', 0, 'host.'.length + 1);
-    expect(subDefs).toHaveLength(1);
-    expect(subDefs[0].uri).toBe(uriOf(sub));
+    expect(subDefs.map((d) => d.uri)).toEqual(
+      expect.arrayContaining([uriOf(sub), uriOf(path.join(dir, 'host.p'))]),
+    );
 
     const refsFetch = refs(ws, attrs, 'fetch', 0, 1);
     expect(refsFetch.map((r) => r.uri)).toEqual(expect.arrayContaining([uriOf(attrs), uriOf(page)]));
+
+    const refsAttrs = refs(ws, page, 'core.accounts.attrs', 0, 'core.accounts.'.length + 1);
+    expect(refsAttrs.map((r) => r.uri)).toEqual(
+      expect.arrayContaining([uriOf(page), uriOf(path.join(dir, 'accounts.p'))]),
+    );
+
+    expect(def(ws, page, 'plain.accounts.run', 0, 'plain.accounts.'.length + 1)).toEqual([]);
   });
 
   it('returns empty answers for dynamic calls, ^process/^eval and never navigates variables', () => {

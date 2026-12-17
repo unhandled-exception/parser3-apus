@@ -5,7 +5,7 @@ pfModelModule
 
 @create[aOptions]
   ^BASE:create[$aOptions]
-  ^self.assignModule[accounts;accounts.p@Accounts]
+  ^self.assignModule[accounts;accounts.p;$.unused[1]]
   ^self.assignModule[utils;Utils]
 
 @ping[]

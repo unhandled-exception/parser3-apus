@@ -628,7 +628,7 @@ export class ProjectIndex {
     return parts;
   }
 
-  private parseModuleClassName(raw: string): string | undefined {
+  private parseModuleClassName(raw: string, sourceFile: IndexedFile): string | undefined {
     let value = raw.trim();
     if (!value) return undefined;
     const colon = value.indexOf(':');
@@ -639,6 +639,12 @@ export class ProjectIndex {
       return className || undefined;
     }
     if (value.includes('/') || value.includes('\\') || /\.p$/i.test(value)) {
+      const resolved = this.resolveIncludePath(sourceFile.path, value);
+      if (resolved) {
+        const targetFile = this.files.get(resolved);
+        const declared = targetFile?.parse.symbols.classes[0]?.name;
+        if (declared) return declared;
+      }
       return path.basename(value.replace(/\\/g, '/')).replace(/\.p$/i, '') || undefined;
     }
     return value;
@@ -667,14 +673,22 @@ export class ProjectIndex {
     const classDef = parts[1]?.trim();
     if (!name || !classDef || name.includes('$') || name.includes('^')) return undefined;
     if (classDef.includes('$') || classDef.includes('^')) return undefined;
-    const className = this.parseModuleClassName(classDef);
+    const className = this.parseModuleClassName(classDef, file);
     if (!className) return undefined;
     const arg = call.arguments[0];
+    const firstText = argumentText(0) ?? '';
+    const localStart = firstText.indexOf(name);
+    const range = arg
+      ? {
+          start: arg.contentRange.start + Math.max(0, localStart),
+          end: arg.contentRange.start + Math.max(0, localStart) + name.length,
+        }
+      : call.methodRange;
     return {
       name,
       className,
       file,
-      range: arg ? arg.contentRange : call.range,
+      range,
     };
   }
 
@@ -696,6 +710,8 @@ export class ProjectIndex {
     for (const file of sortedFiles) {
       for (const occurrence of file.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
+        const owner = file.parse.enclosingMethod(occurrence.range.start);
+        if (owner && owner.className !== 'MAIN') continue;
         const inferred = this.inferPutType(file, occurrence.node);
         if (!inferred || primitiveTypes.has(inferred)) continue;
         let types = this.variableClassTypes.get(occurrence.name);
@@ -715,11 +731,7 @@ export class ProjectIndex {
         ) {
           this.chainClasses.add(owner);
         }
-        if (
-          call.methodName === 'assignModule' &&
-          call.receiverSegments?.length === 1 &&
-          call.receiverSegments[0] === 'self'
-        ) {
+        if (call.methodName === 'assignModule') {
           this.chainClasses.add(owner);
           const binding = this.parseAssignModuleCall(file, call);
           if (binding) {
@@ -736,6 +748,7 @@ export class ProjectIndex {
     const knownBases = new Set([
       'pfModelModule',
       'pfModelTable',
+      'pfSQLTable',
       'pfChainMixin',
       'pfModelChainMixin',
     ]);
@@ -760,6 +773,7 @@ export class ProjectIndex {
     const visit = (cls: string): ChainModuleBinding | undefined => {
       if (visited.has(cls)) return undefined;
       visited.add(cls);
+      if (!this.chainClasses.has(cls)) return undefined;
       const found = this.modulesByClass.get(cls)?.get(moduleName);
       if (found) return found;
       for (const base of this.baseByClass.get(cls) ?? []) {
