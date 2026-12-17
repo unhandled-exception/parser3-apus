@@ -16,6 +16,11 @@ lab/
 │   ├── THIRD_PARTY_NOTICES.md
 │   └── tests/
 │       └── argparse_test.p
+├── net/                   # apusNet — regexp-разбор URL
+│   ├── net.p
+│   ├── README.md
+│   └── tests/
+│       └── net_test.p
 ├── vendor/pf2/            # вендоренный тестовый фреймворк pf2 (MIT)
 │   ├── unittest.p
 │   ├── LICENSE.md
@@ -47,9 +52,29 @@ bin/parser3 lab/run_tests.p -r=12345
 - `[test_regex]` — позиционный фильтр по имени `path@Class.method`
   (регистронезависимый regexp).
 
-Модульные README лежат рядом с модулями: сейчас это
-[`argparse/README.md`](argparse/README.md); README будущего модуля `net/` —
-`net/README.md` (`#255`).
+Модульные README лежат рядом с модулями: [`argparse/README.md`](argparse/README.md)
+и [`net/README.md`](net/README.md).
+
+### Табличные тесты
+
+Однотипные кейсы (разные входы и ожидаемые результаты) можно описывать
+data-driven: массив хешей-кейсов `$.name` + входные данные + `$.expected` (или
+`$.options`), а прогонять helper-методом теста (`@assertCases` /
+`@assertInvalidCases` в `lab/net/tests/net_test.p`). При падении helper
+добавляет в ошибку имя кейса.
+
+- Для кейсов используется массив хешей, а не `table`: в ячейку таблицы нельзя
+  положить ожидаемый хеш или вложенную таблицу `params`. Массив хешей удобно
+  задавать через `;`: `^A[$.name[первый] $.url[a]; $.name[второй] $.url[b];]`;
+  лишний пустой элемент после последней `;` helper-методы пропускают.
+- Ожидаемую таблицу удобно собирать из заголовка `^table::create{...}` и строк
+  `append[$.name[...] $.value[...] $.hasEquals[...]]` — поля хеша
+  раскладываются по колонкам таблицы.
+- Особые проверки (taint, побочные эффекты, динамические данные) остаются
+  отдельными `@test...` методами.
+- Если нужны отдельные строки отчёта на каждый кейс, можно расширить
+  вендоренный `pfTestCase` (`subTest`/`addSubTest`) с фиксацией diff в
+  `vendor/pf2/UPSTREAM.md`; по умолчанию это не требуется.
 
 ## Тестовый каркас
 
