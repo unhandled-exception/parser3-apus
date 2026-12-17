@@ -71,6 +71,17 @@ standalone `parser3-apus-lsp` tarball from the release.
 | `parser3-apus.trace.server` | `off` | LSP trace level: `off`, `messages`, `verbose`. |
 | `parser3-apus.indent.commentAware` | `true` | Toggle comment-aware indent/outdent. |
 
+Semantic tokens require `editor.semanticHighlighting.enabled` to be active. Its
+default `configuredByTheme` value follows the active theme; older `.tmTheme`
+themes (for example, Tomorrow Night Eighties) do not enable semantic
+highlighting, so set the option explicitly for Parser3:
+
+```json
+"[parser3]": {
+  "editor.semanticHighlighting.enabled": true
+}
+```
+
 SQL settings and catalog data are not stored in VS Code settings. They live in
 the portable catalog files:
 
@@ -216,6 +227,18 @@ scope `source.parser3`). Это самостоятельное расширен�
 | `parser3-apus.server.path` | `null` | Путь к отдельному исполняемому `parser3-apus-lsp`; если не задан, встроенный сервер запускается через встроенный Node VS Code. |
 | `parser3-apus.trace.server` | `off` | Уровень трассировки LSP: `off`, `messages`, `verbose`. |
 | `parser3-apus.indent.commentAware` | `true` | Включить comment-aware indent/outdent. |
+
+Семантические токены требуют включённой настройки
+`editor.semanticHighlighting.enabled`. Её значение по умолчанию
+`configuredByTheme` следует активной теме; старые темы `.tmTheme` (например,
+Tomorrow Night Eighties) не включают semantic highlighting, поэтому задайте
+опцию явно для Parser3:
+
+```json
+"[parser3]": {
+  "editor.semanticHighlighting.enabled": true
+}
+```
 
 SQL-настройки и данные каталога не хранятся в настройках VS Code. Они лежат в
 переносимых файлах каталога:
