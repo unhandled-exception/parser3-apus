@@ -105,7 +105,7 @@ Python/Go. Код не аудирован, в production не использов
 ```
 parser3/        upstream Parser3 (единственное, что уходит в upstream-патч)
 apus            входная точка: `apus build`, `apus test`, `apus --version`
-tools/          генерация тест-векторов, линтер, синхронизация upstream
+tools/          генерация тест-векторов, линтер, синхронизация upstream, чистка веток
 tools/apus/     команды `apus build`/`apus test` и их помощники
 lib_src/        вендорные архивы библиотек + SHA256SUMS (в git)
 lib/            собранные библиотеки (gitignore)
@@ -139,6 +139,16 @@ PR, force-push и удаление запрещены, единственный 
 агрегатор `ci` из `.github/workflows/ci.yml`. Обязательный approve в GitHub
 не включён — владелец единственный ревьюер; approval и `code-review` остаются
 процессными требованиями из `AGENTS.md`.
+
+После merge PR ветка удаляется сразу: remote удаляется автоматически
+(`delete_branch_on_merge`), локально — `tools/cleanup-branches.sh`. По
+умолчанию скрипт показывает кандидатов (dry-run), `--apply` удаляет локальные
+`feature/*` и `research/*`, влитые в `apus-dev`/`master` по ancestry или
+patch-id (squash-merge). Скрипт не трогает `apus-dev`, `master`, текущую ветку
+и ветки в других worktree, в сеть не ходит; после удаления remote-веток
+очистите tracking-ссылки через `git fetch --prune origin`. Ветки `research/*`
+удаляются после merge отчёта в docs-PR или закрытия тикета как ненужного;
+ветки с идущей работой не удаляются.
 
 Ветка `devel` переименована в `apus-dev` (#125), алиаса `devel` нет. В старом
 клоне переключите локальную ветку и tracking:
