@@ -754,6 +754,14 @@ prog: error: argument --ratio: invalid float value: 'x'
 prog: error: argument --color: invalid choice: 'red' (choose from )
 ]
 
+@testCreateWithoutOptions[]
+## create[] без опций: prog из $request:argv.0, -h/--help добавляется по умолчанию.
+  $lParser[^apusArgparse::create[]]
+  $lUsage[^lParser.formatUsage[]]
+
+  ^self.assertEq[$lParser.prog;^file:basename[$request:argv.0]]
+  ^self.assertTrue(^lUsage.match[-h])
+
 @testParseArgsMutatesNamespace[]
 ## parseArgs дополняет переданный Namespace и возвращает его же.
   ^self.parser.addArgument[--name]

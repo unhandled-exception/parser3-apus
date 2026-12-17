@@ -33,9 +33,9 @@ locals
 @create[aOptions]
 ## Создаёт парсер аргументов командной строки.
 ## aOptions.prog[string] — имя программы; по умолчанию basename из $request:argv.0.
-## aOptions.usage[string] — явная строка usage; пусто — строится автоматически.
-## aOptions.description[string] — текст после usage в help.
-## aOptions.epilog[string] — текст в конце help.
+## aOptions.usage("") — явная строка usage; пусто — строится автоматически.
+## aOptions.description("") — текст после usage в help.
+## aOptions.epilog("") — текст в конце help.
 ## aOptions.addHelp(true) — автоматически добавить -h/--help.
 ## aOptions.allowAbbrev(true) — разрешать однозначные сокращения длинных опций.
   $aOptions[^hash::create[$aOptions]]
@@ -69,7 +69,7 @@ locals
     ]
   }
 
-@addArgument[*aArgs]
+@addArgument[*aArgs] -> []
 ## Добавляет аргумент: имена/флаги, затем один или несколько хешей опций.
 ## aArgs[array] — имена/флаги первыми, затем один или несколько хешей опций; хеши объединяются.
 ## aArgs.action[store|storeConst|storeTrue|storeFalse|append|appendConst|count|help|version] — действие над Namespace; по умолчанию store.
@@ -78,7 +78,7 @@ locals
 ## aArgs.default[...] — значение в Namespace, если аргумент не задан; строка приводится к type.
 ## aArgs.type[str|int|double|method-junction] — преобразование сырой строки; по умолчанию str.
 ## aArgs.choices[array] — допустимые значения после type; ^A[] запрещает все значения.
-## aArgs.required(true|false) — обязательность опции.
+## aArgs.required(false) — обязательность опции.
 ## aArgs.help[string] — описание в секции help; %(prog)s подставляется.
 ## aArgs.metavar[string] — подпись значения в usage/help.
 ## aArgs.dest[string] — имя поля в Namespace; по умолчанию правило Python (--dry-run → dry_run).
@@ -322,6 +322,7 @@ locals
 ## aArgs[array|hash] — аргументы; если не массив/хеш — $request:argv без имени программы.
 ## aNamespace[hash] — предзаполненный Namespace; мутирует переданный хеш, иначе создаёт новый.
 ## Возвращает массив [namespace; extras]: $.0 — хеш Namespace, $.1 — массив лишних аргументов.
+## В отличие от parseArgs, лишние аргументы возвращаются в extras, а не бросают ошибку.
   $aNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
 
 # шаг 0: defaults всех действий, у которых нет defaultSuppress
@@ -429,7 +430,7 @@ locals
   $result[^A[$aNamespace;$lExtras]]
 
 @formatUsage[] -> [string]
-## Возвращает строку usage в формате Python argparse.
+## Возвращает строку usage в формате Python argparse; ничего не печатает.
   $result[usage: ]
 
   ^if(def $self.usage){
@@ -470,7 +471,7 @@ locals
   $result[$result^#0A]
 
 @formatHelp[] -> [string]
-## Возвращает строку help в формате Python argparse.
+## Возвращает строку help в формате Python argparse; ничего не печатает.
   $result[^self.formatUsage[]]
   ^if(def $self.description){
     $lDescription[^self._fillText[^self._expandProgText[$self.description]]]
@@ -981,7 +982,7 @@ locals
     $.n($lPos - $aPos)
   ]
 
-@_nargsErrorMessage[aAction]
+@_nargsErrorMessage[aAction] -> [string]
 ## Текст ошибки Python для неподходящего числа аргументов действия.
   $result[]
   $lNargs[$aAction.nargs]
@@ -1004,7 +1005,7 @@ locals
 
   $result[expected $lN arguments]
 
-@_actionName[aAction]
+@_actionName[aAction] -> [string]
 ## Имя действия для сообщений: option-strings через '/', metavar или dest.
   $result[]
   ^if($aAction.optionStrings){
@@ -1017,13 +1018,13 @@ locals
 
   $result[$aAction.dest]
 
-@_failAction[aAction;aMessage]
+@_failAction[aAction;aMessage] -> [] <apus.argparse.exit>
 ## Ошибка разбора аргумента: "argument <имя>: <текст>" через error[].
   $lName[^self._actionName[$aAction]]
   $lText[argument ${lName}: $aMessage]
   ^self.error[$lText]
 
-@_ignoredExplicit[aAction;aExplicit]
+@_ignoredExplicit[aAction;aExplicit] -> [] <apus.argparse.exit>
 ## Ошибка Python "ignored explicit argument '...'".
   ^self._failAction[$aAction;ignored explicit argument '$aExplicit']
 
@@ -1332,7 +1333,7 @@ locals
 
   $result($lStop)
 
-@_getValue[aAction;aRaw]
+@_getValue[aAction;aRaw] -> [any]
 ## Приводит сырую строку к типу действия: str, int (с '_' как в Python), double,
 ## либо вызывает method-junction кастомного type. Ошибки — через _failAction.
   $result[]
@@ -1457,7 +1458,7 @@ locals
   $lValueString[^self._valueToString[$aValue]]
   ^self._failAction[$aAction;invalid choice: '$lValueString' (choose from $lChoicesList)]
 
-@_getValues[aAction;aArgStrings]
+@_getValues[aAction;aArgStrings] -> [any|array]
 ## Преобразует сырые строки действия в значение(я) с учётом nargs, const, default и choices.
   $result[]
   $lNargs[$aAction.nargs]
@@ -1570,16 +1571,16 @@ locals
     ^return[]
   }
 
-@_expandProgText[aText]
+@_expandProgText[aText] -> [string]
 ## Подставляет %(prog)s в текст description/epilog/help (как Python).
   $result[$aText]
   $result[^result.replace[%(prog)s;$self.prog]]
 
-@_fillText[aText]
+@_fillText[aText] -> [string]
 ## Сворачивает пробелы и переносит текст по ширине _width (description/epilog).
   $result[^self._wrapText[^aText.trim[both];$self._width]]
 
-@_wrapText[aText;aWidth]
+@_wrapText[aText;aWidth] -> [string]
 ## Жадный перенос слов по ширине aWidth, возвращает строку с \n.
   $lLines[^A[]]
   $lCurrent[]
@@ -1610,7 +1611,7 @@ locals
 
   $result[^lLines.foreach[;v]{$v}[^#0A]]
 
-@_splitWords[aText]
+@_splitWords[aText] -> [array]
 ## Разбивает текст по пробельным символам на массив слов.
   $lWords[^A[]]
   $lCurrent[]
@@ -1636,7 +1637,7 @@ locals
 
   $result[$lWords]
 
-@_metavar[aAction;aDefault]
+@_metavar[aAction;aDefault] -> [string]
 ## Metavar действия: явный, {choices} или значение по умолчанию (DEST/имя).
   $result[]
   ^if(def $aAction.metavar){
@@ -1650,7 +1651,7 @@ locals
 
   $result[$aDefault]
 
-@_formatArgs[aAction;aDefaultMetavar]
+@_formatArgs[aAction;aDefaultMetavar] -> [string]
 ## Форматирует аргументы действия для usage/help по nargs (как Python _format_args).
   $result[]
   $lNargs[$aAction.nargs]
@@ -1680,7 +1681,7 @@ locals
   $lN(^lNargs.int(0))
   $result[^for[i](0;$lN - 1){$lMetavar}[ ]]
 
-@_formatActionInvocation[aAction]
+@_formatActionInvocation[aAction] -> [string]
 ## Заголовок действия в help: опции через ", " и аргументы; для позиционного — metavar.
   $result[]
   ^if($aAction.isPositional){
@@ -1695,7 +1696,7 @@ locals
 
   $result[$lInvocation]
 
-@_formatActionHelp[aAction;aHelpPosition]
+@_formatActionHelp[aAction;aHelpPosition] -> [string]
 ## Строка действия в секции help с выравниванием колонки help и переносом текста.
   $result[]
   $lInvocation[^self._formatActionInvocation[$aAction]]
@@ -1741,7 +1742,7 @@ locals
   $lLinesText[^lOut.foreach[;v]{$v}[^#0A]]
   $result[${lHeader}$lLinesText^#0A]
 
-@_splitHelpLines[aText;aWidth]
+@_splitHelpLines[aText;aWidth] -> [array]
 ## Переносит help-текст по ширине и возвращает массив строк.
   $lWrapped[^self._wrapText[$aText;$aWidth]]
   $lLines[^A[]]
