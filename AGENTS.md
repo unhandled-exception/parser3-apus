@@ -45,7 +45,7 @@ Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `ap
 
 ### Issue tracker
 
-Issues live on GitHub at `unhandled-exception/parser3-apus`, managed via `gh`. See `docs/agents/issue-tracker.md`.
+Issues live on GitHub at `unhandled-exception/parser3-apus`, managed via `gh`. Every issue carries an `area:*` label (`area:vscode`, `area:skills`, `area:lab`, `area:apus`, `area:infra`). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
