@@ -1,24 +1,24 @@
 # Скиллы для агентов
 
-В репозитории лежат два переносимых скилла для агентов, работающих с Parser3:
+В репозитории два переносимых скилла для агентов, работающих с Parser3:
 
-- [`skills/parser3-apus/SKILL.md`](./parser3-apus/SKILL.md) — язык Parser3:
+- [`skills/parser3-apus/SKILL.md`](./parser3-apus/SKILL.md) — язык Parser3:
   экранирование, выражения, динамические имена, `$caller`, `locals`, `@auto`,
   `^process`, кодовые блоки, исключения, taint, reflection, `^use` и
-  шпаргалка встроенных классов. В конце — отключаемый раздел
-  `Apus-расширения` про классы `apus/*` и особенности форка.
-- [`skills/parser3-pf2/SKILL.md`](./parser3-pf2/SKILL.md) — специфика PF2:
+  шпаргалка встроенных классов. В конце — отключаемый раздел
+  `Apus-расширения` про классы `apus/*` и особенности форка.
+- [`skills/parser3-pf2/SKILL.md`](./parser3-pf2/SKILL.md) — специфика PF2:
   соглашения классов, `cleanMethodArgument` как устаревший антипаттерн,
-  `pfClass`-хелперы, миксины и ленивые модули, ORM
+  `pfClass`-хелперы, миксины и ленивые модули, ORM
   (`pfSQLTable`/`pfModelTable`), SQL через `pfSQLConnection`, контроллеры,
-  роутер, middleware, шаблоны `.pt` и документация `##`.
+  роутер, middleware, шаблоны `.pt` и документация `##`.
 
-Базовые правила языка живут в `parser3-apus`; `parser3-pf2` ссылается на них и
+Базовые правила языка живут в `parser3-apus`; `parser3-pf2` ссылается на них и
 не повторяет.
 
 ## Установка через `npx skills`
 
-Установить оба скилла глобально для OpenCode:
+Оба скилла ставятся глобально для OpenCode одной командой:
 
 ```bash
 npx skills add unhandled-exception/parser3-apus \
@@ -26,14 +26,14 @@ npx skills add unhandled-exception/parser3-apus \
   -g -a opencode
 ```
 
-Посмотреть, какие скиллы найдены в репозитории или локальной папке:
+Посмотреть, какие скиллы найдены в репозитории или локальной папке:
 
 ```bash
 npx skills add unhandled-exception/parser3-apus --list
 npx skills add ./skills --list
 ```
 
-Установить один скилл:
+Один скилл ставится так:
 
 ```bash
 npx skills add unhandled-exception/parser3-apus --skill parser3-apus -g -a opencode
@@ -43,16 +43,16 @@ npx skills add unhandled-exception/parser3-apus --skill parser3-pf2 -g -a openco
 ## Режим «только ванильный Parser3»
 
 `parser3-apus` по умолчанию включает раздел `Apus-расширения` (классы
-`apus/*`, префикс ошибок `apus/<class>: `, secret hygiene, `lab/*`). Если
-нужен только upstream (ванильный) Parser3, пользователь говорит
-«**только ванильный Parser3**» (или «без Apus», `upstream only`) — агент
-игнорирует этот раздел в рамках сессии и не предлагает `apus/*`. При явном
-вопросе про `apus/*` раздел снова активен.
+`apus/*`, префикс ошибок `apus/<class>: `, secret hygiene, `lab/*`). Для
+ванильного (upstream) Parser3 пользователь говорит «**только ванильный
+Parser3**» (или «без Apus», `upstream only`). Агент игнорирует этот раздел в
+рамках сессии и не предлагает `apus/*`. При явном вопросе про `apus/*` раздел
+снова активен.
 
 ## Источники истины
 
-Скиллы не ссылаются на локальные checkout'ы и исходники репозитория; источник
-истины — глобальные материалы:
+Скиллы не ссылаются на локальные checkout'ы и исходники репозитория. Источник
+истины — глобальные материалы:
 
 - документация Parser3: https://www.parser.ru/docs/ и
   https://www.parser.ru/docs/lang/ ;
@@ -62,20 +62,20 @@ npx skills add unhandled-exception/parser3-apus --skill parser3-pf2 -g -a openco
 - PF2: https://github.com/unhandled-exception/pf2 ;
 - Apus: https://github.com/unhandled-exception/parser3-apus .
 
-Если сигнатура метода или класса незнакома, агент сверяется с этими
-источниками и не выдумывает вызовы.
+Если сигнатура метода или класса незнакома, агент сверяется с этими
+источниками и не выдумывает вызовы.
 
 ## Версионирование
 
-У каждого скилла есть `metadata.version` во frontmatter и `CHANGELOG.md` рядом
-с `SKILL.md`:
+У каждого скилла есть `metadata.version` во frontmatter и `CHANGELOG.md` рядом
+с `SKILL.md`:
 
-- **patch** — уточнения формулировок, примеры, исправление опечаток;
-- **minor** — новые правила, идиомы или разделы, не ломающие старые
+- **patch** — уточнения формулировок, примеры, исправление опечаток;
+- **minor** — новые правила, идиомы или разделы, не ломающие старые
   рекомендации;
-- **major** — несовместимая смена рекомендаций или удаление раздела.
+- **major** — несовместимая смена рекомендаций или удаление раздела.
 
-При изменениях в `apus/*` или в поведении/семантике Parser3, описанных в
-скиллах, обновляй соответствующий `SKILL.md`, поднимай `metadata.version` и
-добавляй запись в `CHANGELOG.md` в том же PR. Внешняя версия скиллов следует
-из git-истории репозитория.
+Когда меняется `apus/*` или поведение/семантика Parser3, описанные в скиллах,
+обнови соответствующий `SKILL.md`, подними `metadata.version` и добавь запись
+в `CHANGELOG.md` в том же PR. Внешняя версия скиллов следует из git-истории
+репозитория.

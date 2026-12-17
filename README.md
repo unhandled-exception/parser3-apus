@@ -1,104 +1,104 @@
 # Apus
 
-**Apus** — экспериментальный форк [Parser3](https://www.parser.ru/), расширяет
-стандартную библиотеку языка новыми классами.
-Первый класс — `apus/crypto`:
-AES-128/192/256 (GCM/CBC), P3C-конверт, HKDF-SHA256, генерация секретов и паролей.
+**Apus** — экспериментальный форк [Parser3](https://www.parser.ru/). Apus
+расширяет стандартную библиотеку языка новыми классами.
+Первый класс — `apus/crypto`:
+AES-128/192/256 (GCM/CBC), конверт P3C, HKDF-SHA256, генерация секретов и паролей.
 
-Upstream — [репозиторий Parser3 на GitHub](https://github.com/artlebedev/parser3).
+Upstream — [репозиторий Parser3 на GitHub](https://github.com/artlebedev/parser3).
 Apus развивается как совместимый форк: основан на актуальных head-версиях
-upstream `master` на момент синхронизации и не меняет API существующих
-классов Parser3. Новые встроенные публичные классы живут в namespace `apus/`,
-чтобы не пересекаться с upstream.
+upstream `master` на момент синхронизации и не меняет API существующих
+классов Parser3. Новые встроенные публичные классы живут в namespace `apus/`,
+чтобы не пересекаться с upstream.
 
-Код Parser3 лежит в `parser3/`; всё остальное в корне — наш слой: сборка,
-документация, тесты и reference implementations. В патч для
+Код Parser3 лежит в `parser3/`. Всё остальное в корне — наш слой: сборка,
+документация, тесты и reference implementations. В патч для
 `artlebedev/parser3` попадает только `parser3/`.
 
 ## Совместимость
 
-- Существующие публичные классы Parser3 сохраняют API. Поведение не меняется,
-  кроме добавленной поддержки macOS `response-timeout` и появления новых
-  классов в `$CLASSES`/reflection.
-- Новые встроенные классы Apus живут в namespace `apus/`: `apus/crypto`,
-  временный `apus/legacy`, будущие `apus/jwt` и другие.
-- Помимо встроенных классов `apus/*`, в `lab/` есть экспериментальные классы
-  на Parser3 — сейчас `apusArgparse`; они не входят в бинарник, подключаются
-  через `@USE` и не следуют namespace `apus/` (исключение для лаборатории,
-  ADR 0007).
-- Wire-формат P3C и HKDF info strings стабильны; уже созданные конверты
-  читаются новыми версиями.
-- Изменения в upstream-коде — только инфраструктурные и платформенные:
+- Существующие публичные классы Parser3 сохраняют API. Поведение меняется
+  только в двух местах: добавлена поддержка macOS `response-timeout`, а новые
+  классы появились в `$CLASSES`/reflection.
+- Новые встроенные классы Apus живут в namespace `apus/`: `apus/crypto`,
+  временный `apus/legacy`, будущие `apus/jwt` и другие.
+- Помимо встроенных классов `apus/*`, в `lab/` есть экспериментальные классы
+  на Parser3 — сейчас `apusArgparse`. Классы из `lab/` не входят в бинарник,
+  подключаются через `@USE` и не следуют namespace `apus/` (исключение для
+  лаборатории, ADR 0007).
+- Wire-формат P3C и HKDF info strings стабильны — новые версии читают уже
+  созданные конверты.
+- В upstream-коде меняется только инфраструктура и платформенная поддержка:
   регистрация класса, сборка, добавление `random_secure`, macOS
   `response-timeout`.
-- Синхронизация с upstream — через `tools/sync-upstream.sh`, без переписывания
-  upstream-классов.
+- Upstream синхронизируется через `tools/sync-upstream.sh`; upstream-классы не
+  переписываются.
 
 ## Новые классы
 
-Apus добавляет новые публичные классы; существующие классы Parser3 не
-меняются.
+Apus добавляет новые публичные классы и не меняет существующие классы Parser3.
 
 ### Встроенные классы `apus/*`
 
-Встроенные в бинарник классы живут в namespace `apus/`:
+Классы, встроенные в бинарник, живут в namespace `apus/`:
 
-- [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, P3C-конверт, HKDF-SHA256,
+- [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, конверт P3C, HKDF-SHA256,
   `aes-genkey`, `genpassword`, `argon2id-crypt`, `openssl-version`, `p3c-info`.
-- [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
+- [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pg-aes-encrypt`/`pg-aes-decrypt` для миграции старых данных; будет удалён.
 
 ### Экспериментальные классы на Parser3
 
-Экспериментальные классы на Parser3 лежат в `lab/`, не входят в бинарник и
+Экспериментальные классы на Parser3 лежат в `lab/`, не входят в бинарник и
 подключаются через `@USE`:
 
-- [`apusArgparse`](lab/argparse/README.md) — экспериментальный порт
-  публичного интерфейса Python `argparse` на чистом Parser3 (без C++):
-  объявление позиционных и опциональных аргументов, `parseArgs`/
-  `parseKnownArgs`, help/usage и `apus.argparse.exit`. Скрипт —
+- [`apusArgparse`](lab/argparse/README.md) — экспериментальный порт
+  публичного интерфейса Python `argparse` на чистом Parser3 (без C++).
+  Объявляет позиционные и опциональные аргументы, поддерживает `parseArgs`/
+  `parseKnownArgs`, help/usage и `apus.argparse.exit`. Скрипт —
   `lab/argparse/argparse.p`.
-- [`apusNet`](lab/net/README.md) — экспериментальный regexp-разбор URL на
-  Parser3: `parseURL` возвращает схему, userinfo, host, порт, path/query/
-  fragment, params и kind. Скрипт — `lab/net/net.p`.
+- [`apusNet`](lab/net/README.md) — экспериментальный regexp-разбор URL на
+  Parser3. `parseURL` возвращает схему, userinfo, host, порт, path/query/
+  fragment, params и kind. Скрипт — `lab/net/net.p`.
 
-Структура `lab/`, общий тестовый каркас и команда запуска тестов —
+Структуру `lab/`, общий тестовый каркас и команду запуска тестов описывает
 [`lab/README.md`](lab/README.md).
 
-Остальные изменения — инфраструктурные: сборка `apus build`, Docker/CI,
-baseline и контроль размера.
+Остальные изменения касаются инфраструктуры: сборка `apus build`, Docker/CI,
+baseline и контроль размера.
 
 ## Статус
 
-**Apus 0.4.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`;
+**Apus 0.4.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`.
 AES-GCM, AES-CBC, `aes-genkey`, `genpassword`, `argon2id-crypt`,
-`openssl-version` и `p3c-info` работают, временный `apus/legacy` восстановлен
-для миграции старых данных. Криптография работает через обязательный системный
-OpenSSL ≥ 3.0 (ADR 0015); Argon2id остаётся vendored. Экспериментальный класс
-на Parser3 `apusArgparse` (`lab/argparse/`) — порт публичного интерфейса Python
-`argparse`. Формат конверта P3C проверяется независимыми реализациями на
-Python/Go. Код не аудирован, в production не использовать.
+`openssl-version` и `p3c-info` работают; временный `apus/legacy` восстановлен
+для миграции старых данных. Криптография опирается на обязательный системный
+OpenSSL ≥ 3.0 (ADR 0015), Argon2id остаётся vendored. Экспериментальный класс
+на Parser3 `apusArgparse` (`lab/argparse/`) — порт публичного интерфейса Python
+`argparse`. Формат конверта P3C проверяют независимые реализации на
+Python/Go. Код не аудирован: в production не использовать.
 
-- Публикуются только исходники по тегу: бинарников нет, установка — сборка из
-  checkout тега (см. «Релизы»).
-- Платформы: Linux — CI `linux/amd64` и Docker-стенд `linux/arm64`; macOS —
-  нативная сборка вручную; Windows — только unit-тесты crypto core
+- Релиз по тегу содержит только исходники: бинарников нет, установка — сборка
+  из checkout тега (см. «Релизы»).
+- Платформы: Linux — CI `linux/amd64` и Docker-стенд `linux/arm64`; macOS —
+  нативная сборка вручную; Windows — только unit-тесты crypto core
   (`unit/build-msvc.cmd` / `unit/Makefile`, OpenSSL обязателен), полная
-  сборка — T28.
-- `0.4.0` не включает upstream-патч (T7): он остаётся отдельной задачей.
-- `apus/legacy` устарел и удаляется только по явному решению владельца после
+  сборка — задача T28.
+- `0.4.0` не включает upstream-патч (T7) — он остаётся отдельной задачей.
+- Устаревший `apus/legacy` удаляется только по явному решению владельца после
   миграции данных.
 
 ## Дизайн-решения
 
-- P3C — самодостаточный конверт: алгоритм, ключевые параметры, IV, tag,
-  dtype и payload charset; снаружи base64.
-- `secret` — текст, ключи выводятся HKDF-SHA256; IV/nonce всегда случайный
-  и хранится в конверте.
-- Пользовательского AAD нет: AAD — служебный заголовок; ciphertext и tag также аутентифицируются.
-- Кодировка открытого текста хранится в конверте (default UTF-8).
-- Расшифрованный текст помечается tainted, как `^string:base64`.
-- Подробности и альтернативы — в `docs/plan` и `docs/adr/`.
+- P3C — самодостаточный конверт. Он хранит алгоритм, ключевые параметры, IV,
+  tag, dtype и payload charset; снаружи — base64.
+- `secret` — текст, из которого HKDF-SHA256 выводит ключи; IV/nonce всегда
+  случайный и хранится в конверте.
+- Пользовательского AAD нет. AAD — служебный заголовок; ciphertext и tag тоже
+  аутентифицируются.
+- Конверт хранит кодировку открытого текста (default UTF-8).
+- Расшифрованный текст получает метку tainted, как и `^string:base64`.
+- Подробности и альтернативы описаны в `docs/plan` и `docs/adr/`.
 
 ## Раскладка
 
@@ -124,34 +124,34 @@ GLOSSARY.md     доменные термины
 LICENSE.md      GPLv2 для корневого слоя (исключения — lab/ и vscode.ext/ под MIT)
 ```
 
-## Ветки и PR
+## Ветки и PR
 
-Интеграционная ветка форка — `apus-dev` (default-ветка GitHub); `master` —
-pristine-база upstream, коммиты форка туда не попадают. Любое изменение
-файлов репозитория — кода, тестов, документации, CI, инфраструктуры и
-релизных bump-PR — идёт только через PR из ветки `feature/<iid>-<slug>`,
-созданной от актуальной `apus-dev`; прямых push в `apus-dev` и `master` нет,
-исключений для «мелочей» и для владельца нет. Синхронизация upstream тоже
-идёт через PR, без исключения.
+Интеграционная ветка форка — `apus-dev`, default-ветка GitHub. `master` —
+pristine-база upstream: коммиты форка туда не попадают. Любое изменение
+файлов репозитория (кода, тестов, документации, CI, инфраструктуры и
+релизных bump-PR) идёт только через PR из ветки `feature/<iid>-<slug>`,
+созданной от актуальной `apus-dev`. Прямых push в `apus-dev` и `master` нет,
+исключений для «мелочей» и для владельца тоже нет. Синхронизация upstream идёт
+через PR без исключений.
 
-На GitHub обе ветки, `apus-dev` и `master`, защищены: изменения только через
-PR, force-push и удаление запрещены, единственный required status check —
-агрегатор `ci` из `.github/workflows/ci.yml`. Обязательный approve в GitHub
-не включён — владелец единственный ревьюер; approval и `code-review` остаются
-процессными требованиями из `AGENTS.md`.
+На GitHub защищены обе ветки — `apus-dev` и `master`: изменения идут только
+через PR, force-push и удаление запрещены. Единственный required status check —
+агрегатор `ci` из `.github/workflows/ci.yml`. Обязательный approve в GitHub
+не включён: владелец — единственный ревьюер, а approval и `code-review`
+остаются процессными требованиями из `AGENTS.md`.
 
-После merge PR ветка удаляется сразу: remote удаляется автоматически
-(`delete_branch_on_merge`), локально — `tools/cleanup-branches.sh`. По
+После merge PR ветка удаляется сразу: remote-ветка удаляется автоматически
+(`delete_branch_on_merge`), локально — `tools/cleanup-branches.sh`. По
 умолчанию скрипт показывает кандидатов (dry-run), `--apply` удаляет локальные
-`feature/*` и `research/*`, влитые в `apus-dev`/`master` по ancestry или
+`feature/*` и `research/*`, влитые в `apus-dev`/`master` по ancestry или
 patch-id (squash-merge). Скрипт не трогает `apus-dev`, `master`, текущую ветку
-и ветки в других worktree, в сеть не ходит; после удаления remote-веток
+и ветки в других worktree, а в сеть не ходит. После удаления remote-веток
 очистите tracking-ссылки через `git fetch --prune origin`. Ветки `research/*`
-удаляются после merge отчёта в docs-PR или закрытия тикета как ненужного;
-ветки с идущей работой не удаляются.
+удаляются после merge отчёта в docs-PR или закрытия тикета как ненужного;
+ветки с идущей работой не удаляются.
 
-Ветка `devel` переименована в `apus-dev` (#125), алиаса `devel` нет. В старом
-клоне переключите локальную ветку и tracking:
+Ветка `devel` переименована в `apus-dev` (#125), алиаса `devel` нет. В старом
+клоне переключите локальную ветку и tracking:
 
 ```sh
 git fetch --prune
@@ -161,68 +161,69 @@ git branch -u origin/apus-dev apus-dev
 
 ## Сборка
 
-Профиля по умолчанию нет: `./apus build` без флагов — обычная несжатая сборка
-без AMQP, Redis и mail. Production profile (как на проде) задаётся явно:
+Профиля по умолчанию нет: `./apus build` без флагов делает обычную несжатую
+сборку без AMQP, Redis и mail. Production profile (как на проде) задают явно:
 
 ```sh
 ./apus build --strip --with-amqp --with-redis
 ./apus build --help   # все ключи, паритет с parser3/buildall
 ```
 
-Для сборки нужен системный OpenSSL ≥ 3.0: headers и `libcrypto` (на
-Debian/Ubuntu пакет `libssl-dev`; `pkg-config` используется для поиска flags,
-если установлен). Это единственная криптобиблиотека Apus (ADR 0015); прежние
-флаги `--with-system-openssl` и `--with-openssl` удалены и отвергаются.
-Бинарник динамически зависит от `libcrypto` (в Windows unit-сборках — от
-`libcrypto-<major>-x64.dll`), а в строке версии всегда есть токен `openssl`.
-Argon2id остаётся vendored reference Argon2. Подробности —
+Для сборки нужен системный OpenSSL ≥ 3.0: headers и `libcrypto` (на
+Debian/Ubuntu — пакет `libssl-dev`). `pkg-config`, если установлен, ищет flags.
+OpenSSL — единственная криптобиблиотека Apus (ADR 0015); прежние флаги
+`--with-system-openssl` и `--with-openssl` удалены и отвергаются. Бинарник
+динамически зависит от `libcrypto` (в Windows unit-сборках — от
+`libcrypto-<major>-x64.dll`), а токен `openssl` всегда есть в строке версии.
+Argon2id остаётся vendored reference Argon2. Подробности — в
 [`docs/crypto.md`](docs/crypto.md) и
 [ADR 0015](docs/adr/0015-openssl-sole-crypto.md).
 
-В CI тот же набор задан явно в `.github/workflows/ci.yml` через
-`APUS_BUILD_OPTIONS`; Linux-прогон один — `linux-amd64`.
+В CI тот же набор задан явно в `.github/workflows/ci.yml` через
+`APUS_BUILD_OPTIONS`; Linux-прогон один — `linux-amd64`.
 
-Источники bundled-библиотек лежат в `lib_src/` и проверяются по
-`lib_src/SHA256SUMS`: сеть при сборке не нужна. Библиотеки собираются в
-`lib/<name>/`, Parser3 — в копии `build/parser3/`, которая обновляется
-инкрементально, поэтому `parser3/` остаётся чистым. Результат — `bin/parser3`,
-`bin/charsets/` и `bin/auto.p.dist`.
+Исходники bundled-библиотек лежат в `lib_src/`, их проверяют по
+`lib_src/SHA256SUMS`; сеть при сборке не нужна. Библиотеки собираются в
+`lib/<name>/`, Parser3 — в копии `build/parser3/`, которая обновляется
+инкрементально, поэтому `parser3/` остаётся чистым. Результат сборки —
+`bin/parser3`, `bin/charsets/` и `bin/auto.p.dist`.
 
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`,
-`--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты)
-работают как раньше; остальные опции уходят в `configure`.
-`--with-system-openssl`/`--with-openssl` удалены: OpenSSL обязателен всегда.
-`--with-apache` и `--direct-download` намеренно не поддерживаются — см.
+`--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты)
+работают как раньше, остальные опции уходят в `configure`. Ключи
+`--with-system-openssl` и `--with-openssl` удалены: OpenSSL обязателен всегда.
+`--with-apache` и `--direct-download` намеренно не поддерживаются — см.
 `docs/adr/0006-hermetic-apus-build.md`.
 
-Для AMQP нужен `cmake`; для ручного запуска скопируйте `bin/auto.p.dist` в
+AMQP требует `cmake`. Для ручного запуска скопируйте `bin/auto.p.dist` в
 `bin/auto.p` или передайте свой `-f config`.
 
 После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в
-системе), что bundled-библиотеки слинкованы статически, и падает, если бинарник
-подтянул системную копию (`tools/apus/check-links.sh`).
+системе), что bundled-библиотеки слинкованы статически. Если бинарник
+подтянул системную копию, сборка падает (`tools/apus/check-links.sh`).
 
-Docker-стенд (тот же `apus build`, linux/arm64); профиль тоже задаётся явно:
+Docker-стенд запускает тот же `apus build` под linux/arm64; профиль тоже
+задают явно:
 
 ```sh
 APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 ```
 
-Параллельность: `--jobs N` применяется к bundled-библиотекам (включая
-`rabbitmq-c` через `cmake --parallel`); сам Parser3 собирается последовательно.
+`--jobs N` работает для bundled-библиотек (включая `rabbitmq-c` через
+`cmake --parallel`); сам Parser3 собирается последовательно.
 
-Нативная сборка по умолчанию брендирована как Apus; upstream-версию даёт
-`PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI наоборот: по умолчанию
-upstream-версия, fork-версия включается `PARSER_VERSION_FORK=1 ./docker/build.sh`
-(`3.5.2rc-apus-0.5.0-dev`).
+Нативная сборка по умолчанию брендирована как Apus; upstream-версию собирает
+`PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI всё наоборот: по умолчанию
+собирается upstream-версия, fork-версию включает
+`PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.5.0-dev`).
 
-Локальные зеркала apt/Docker Hub — опционально, см. `docker/README.md`.
-CI использует официальные дефолты.
+Локальные зеркала apt/Docker Hub подключаются опционально, см.
+`docker/README.md`. CI использует официальные дефолты.
 
 ## Синхронизация upstream
 
-`master` — pristine upstream; тег `parser3-base` — база для будущего
-upstream-патча (в него попадает только `parser3/`).
+`master` — pristine upstream. Тег `parser3-base` служит базой для будущего
+upstream-патча (в него попадает только `parser3/`).
 
 Синхронизация идёт через PR из отдельной feature-ветки от `apus-dev`:
 
@@ -231,17 +232,17 @@ git switch -c feature/<iid>-upstream-sync apus-dev
 tools/sync-upstream.sh
 ```
 
-Требует чистое рабочее дерево. Делает `git fetch upstream`, выставляет
-repo-local `merge.directoryRenames=true` и выполняет
-`git merge --no-ff --no-commit upstream/master` в текущую feature-ветку:
-upstream-файлы попадают в `parser3/`, конфликты rename/delete остаются явными.
-Скрипт отказывается работать в `apus-dev`, `master` и не-feature-ветках.
-Скрипт **не** коммитит и не пушит — результат нужно проверить, закоммитить,
-запушить feature-ветку и открыть PR в `apus-dev`.
+Скрипт требует чистое рабочее дерево, делает `git fetch upstream`, выставляет
+repo-local `merge.directoryRenames=true` и выполняет
+`git merge --no-ff --no-commit upstream/master` в текущую feature-ветку:
+upstream-файлы попадают в `parser3/`, конфликты rename/delete остаются явными.
+Скрипт отказывается работать в `apus-dev`, `master` и не-feature-ветках.
+Скрипт **не** коммитит и не пушит: результат проверьте, закоммитьте,
+запушьте feature-ветку и откройте PR в `apus-dev`.
 
-Переменные: `UPSTREAM_REMOTE` (default `upstream`), `UPSTREAM_BRANCH`
-(default `master`), `SYNC_TARGET` (default `apus-dev` — интеграционная ветка,
-в которую прямой merge запрещён).
+Скрипт читает переменные: `UPSTREAM_REMOTE` (default `upstream`),
+`UPSTREAM_BRANCH` (default `master`) и `SYNC_TARGET` (default `apus-dev` —
+интеграционная ветка, куда прямой merge запрещён).
 
 ## Тесты
 
@@ -260,36 +261,37 @@ upstream-файлы попадают в `parser3/`, конфликты rename/de
 ./docker/baseline.sh       # baseline на apus-dev
 ```
 
-- Golden-тесты Parser3 — в `parser3/tests`; известные падения окружения
-  перечислены в `docker/known-failures-*.txt`.
+- Golden-тесты Parser3 лежат в `parser3/tests`; известные падения окружения
+  перечислены в `docker/known-failures-*.txt`.
 - C/C++ unit-тесты (`unit/`) собираются напрямую, без полной сборки Parser:
-  `unit/test.h` — мини-фреймворк, `unit/config/pa_config_auto.h` — тестовый
-  POSIX-конфиг. Локально — `make -C unit test` и
-  `make -C unit check-sanitize` (ASan+UBSan); `./apus test unit` — то же
-  через общий диспетчер. Python/Go reference implementations проверяются
-  отдельным CI job `reference`.
-- Coverage-отчёты: `unit/build-coverage/gcov.txt` и `*.gcov`; для адаптера —
-  `build/parser3/src/classes/apus_crypto.C.gcov`. Цифры зависят от компилятора
-  и платформы, сравнивать их между собой нельзя. `--html` требует `gcovr`.
-- `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` дополнительно
-  запускает clang-tidy по `apus_crypto.C` после сборки (нужен compile DB);
-  в CI это делает job `linux/amd64`.
+  `unit/test.h` — мини-фреймворк, `unit/config/pa_config_auto.h` — тестовый
+  POSIX-конфиг. Локально запускайте `make -C unit test` и
+  `make -C unit check-sanitize` (ASan+UBSan); `./apus test unit` делает то же
+  через общий диспетчер. Python/Go reference implementations проверяет
+  отдельный CI job `reference`.
+- Coverage-отчёты: `unit/build-coverage/gcov.txt` и `*.gcov`; для адаптера —
+  `build/parser3/src/classes/apus_crypto.C.gcov`. Цифры покрытия зависят от
+  компилятора и платформы, сравнивать их между собой нельзя. Для отчёта
+  `--html` нужен `gcovr`.
+- Команда `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` после сборки
+  дополнительно запускает clang-tidy по `apus_crypto.C` (нужен compile DB);
+  в CI то же делает job `linux/amd64`.
 - Crypto golden: `parser3/tests/apus-NNN-crypto-*.html`.
-- Бенчмарк `apus/crypto`: `./tools/bench-crypto.sh` собирает и запускает
-  OpenSSL-only бенчмарк (информационно, без порогов); исторический
-  сравнительный замер `cifra` vs OpenSSL и методика — в
+- `./tools/bench-crypto.sh` собирает и запускает OpenSSL-only бенчмарк
+  `apus/crypto` (информационно, без порогов). Исторический сравнительный замер
+  `cifra` vs OpenSSL и методика описаны в
   [`docs/crypto-bench.md`](docs/crypto-bench.md).
-- Контроль размера: дельта к baseline ≤100 KiB; один набор baseline
-  (`docker/baseline.txt` / `docker/baseline-x86_64.txt`) для OpenSSL-профиля.
+- Контроль размера: дельта к baseline ≤100 KiB. Для OpenSSL-профиля один
+  набор baseline (`docker/baseline.txt` / `docker/baseline-x86_64.txt`).
 
 ### Расширение VS Code (`vscode.ext/`)
 
-`parser3-apus-code` (ID `unhandled-exception.parser3-apus-code`) и переносимый
-LSP-сервер `parser3-apus-lsp` живут в изолированном TypeScript-монорепозитории
-`vscode.ext/` — вне `parser3/`, поэтому не попадают в upstream-патч и не
-запускают C++-сборку. Подробности установки, возможностей и каталога SQL — в
-[`vscode.ext/packages/extension/README.md`](vscode.ext/packages/extension/README.md)
-и [`vscode.ext/README.md`](vscode.ext/README.md).
+`parser3-apus-code` (ID `unhandled-exception.parser3-apus-code`) и переносимый
+LSP-сервер `parser3-apus-lsp` живут в изолированном TypeScript-монорепозитории
+`vscode.ext/` вне `parser3/`. Поэтому `vscode.ext/` не попадает в
+upstream-патч и не запускает C++-сборку. Установку, возможности и каталог SQL
+описывают [`vscode.ext/packages/extension/README.md`](vscode.ext/packages/extension/README.md)
+и [`vscode.ext/README.md`](vscode.ext/README.md).
 
 ```sh
 cd vscode.ext
@@ -299,23 +301,23 @@ npm run test:integration  # Docker + xvfb + pinned VS Code
 npm run test:all          # check + integration + VSIX/tgz packaging
 ```
 
-Полный локальный прогон перед PR: `./apus test all` (если затронуты
-`core`/`catalog`) и `cd vscode.ext && npm run test:all`. Селектор
+Перед PR выполните полный локальный прогон: `./apus test all` (если затронуты
+`core`/`catalog`) и `cd vscode.ext && npm run test:all`. Селектор
 `./apus test vscode` не добавляется.
 
 ## Скиллы для агентов
 
 В репозитории есть устанавливаемые скиллы для агентов:
 
-- [`skills/parser3-apus/SKILL.md`](skills/parser3-apus/SKILL.md) — язык
-  Parser3 и отключаемый раздел `Apus-расширения` (`apus/*`, ошибки,
+- [`skills/parser3-apus/SKILL.md`](skills/parser3-apus/SKILL.md) — язык
+  Parser3 и отключаемый раздел `Apus-расширения` (`apus/*`, ошибки,
   secret hygiene, `lab/*`);
-- [`skills/parser3-pf2/SKILL.md`](skills/parser3-pf2/SKILL.md) — специфика PF2:
-  соглашения классов, миксины и ленивые модули, ORM, SQL, контроллеры,
-  шаблоны и документация `##`.
+- [`skills/parser3-pf2/SKILL.md`](skills/parser3-pf2/SKILL.md) — специфика PF2:
+  соглашения классов, миксины и ленивые модули, ORM, SQL, контроллеры,
+  шаблоны и документация `##`.
 
-Каталог, правила версионирования и режим «только ванильный Parser3» описаны в
-[`skills/README.md`](skills/README.md). Установка обоих скиллов через
+Каталог, правила версионирования и режим «только ванильный Parser3» описаны в
+[`skills/README.md`](skills/README.md). Оба скилла устанавливаются через
 `npx skills`:
 
 ```bash
@@ -326,53 +328,54 @@ npx skills add unhandled-exception/parser3-apus \
 
 ## Документация
 
-- `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
-- `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы).
-- `docs/agents/release.md` — чек-лист выпуска релиза.
-- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
-- `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL (стал причиной перехода на OpenSSL) и методика OpenSSL-only бенчмарка.
-- `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
-- `vscode.ext/README.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
+- `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
+- `GLOSSARY.md` — доменные термины.
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы).
+- `docs/agents/release.md` — чек-лист выпуска релиза.
+- `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика и правило двуязычных документов.
+- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
+- `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
+- `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
+- `vscode.ext/README.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
 
 ## CI
 
 GitHub Actions: `changes` вычисляет области `core`/`vscode`/`catalog` через
-`git diff --name-only` (изменения `.github/workflows/**` включают все области;
-docs-only не запускает тяжёлые job'ы). Core-job'ы — `unit-linux` (gcc + clang,
-без Docker), `harness-sh`, `linux/amd64` Docker, `reference`, `lint`
-(cppcheck, clang-tidy и ASan/UBSan для Apus-кода) и Windows `windows-msvc` /
-`windows-msys2` для crypto unit-тестов (OpenSSL обязателен) — идут только при
-изменениях `core`. Для `vscode` запускаются `vscode-check` (`npm run check`) и
-`vscode-integration` (Docker + `xvfb` + pinned VS Code); для `catalog` —
-`catalog-drift`. Единственный required status check — всегда запускаемый
-агрегатор `ci`: он падает при failed/cancelled job и считает skipped
+`git diff --name-only`. Изменения `.github/workflows/**` включают все области,
+docs-only не запускает тяжёлые job'ы. Core-job'ы идут только при изменениях
+`core`: `unit-linux` (gcc + clang, без Docker), `harness-sh`, `linux/amd64`
+Docker, `reference`, `lint` (cppcheck, clang-tidy и ASan/UBSan для Apus-кода),
+Windows `windows-msvc` / `windows-msys2` для crypto unit-тестов (OpenSSL
+обязателен). Для `vscode` запускаются `vscode-check` (`npm run check`) и
+`vscode-integration` (Docker + `xvfb` + pinned VS Code), для `catalog` —
+`catalog-drift`. Единственный required status check — всегда запускаемый
+агрегатор `ci`: он падает при failed/cancelled job и считает skipped
 успешным. Полная сборка Parser3 под Windows (legacy `.vcproj` и
-win32-зависимости) — отдельный тикет T28. Локально основной цикл —
-`linux/arm64` в Docker.
+win32-зависимости) — отдельный тикет T28. Локально основной цикл —
+`linux/arm64` в Docker.
 
 ## Лицензии
 
-- `parser3/` — GPLv2, см. `parser3/COPYING`.
-- Bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `glib`, `gmime`,
-  `rabbitmq-c`, `hiredis` лежат в `lib_src/` исходниками под своими
-  лицензиями (см. `lib_src/README.md`); бинарных артефактов в репозитории нет.
-- `lab/` — MIT, см. `lab/LICENSE.md`; MIT распространяется на все версии,
-  включая прошлые. Сторонние компоненты и атрибуция — в
-  `lab/THIRD_PARTY_NOTICES.md` и `lab/argparse/THIRD_PARTY_NOTICES.md`.
-- `vscode.ext/` — MIT, см. `vscode.ext/LICENSE.md`; MIT распространяется на
-  все версии, включая ранее опубликованные `0.1.0`/`code-v0.1.0`. Уведомления
-  о зависимостях, упакованных в расширение и сервер, —
-  `THIRD_PARTY_NOTICES.md` в `packages/extension` и `packages/server`.
-- Остальные наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) —
-  GPLv2, совместимо с Parser3; полный текст — корневой `LICENSE.md`.
-  Ранее проставленный GPL в `lab/` и `vscode.ext/` был ошибкой и исправлен
-  на MIT (ADR 0016).
+- `parser3/` — GPLv2, см. `parser3/COPYING`.
+- Bundled-библиотеки `gc`, `pcre2`, `libxml2`, `libxslt`, `glib`, `gmime`,
+  `rabbitmq-c`, `hiredis` лежат в `lib_src/` исходниками под своими
+  лицензиями (см. `lib_src/README.md`); бинарных артефактов в репозитории нет.
+- `lab/` — MIT, см. `lab/LICENSE.md`; лицензия распространяется на все версии,
+  включая прошлые. Сторонние компоненты и атрибуцию перечисляют
+  `lab/THIRD_PARTY_NOTICES.md` и `lab/argparse/THIRD_PARTY_NOTICES.md`.
+- `vscode.ext/` — MIT, см. `vscode.ext/LICENSE.md`; лицензия распространяется
+  на все версии, включая ранее опубликованные `0.1.0`/`code-v0.1.0`.
+  Уведомления о зависимостях, упакованных в расширение и сервер, лежат в
+  `THIRD_PARTY_NOTICES.md` в `packages/extension` и `packages/server`.
+- Остальные наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) —
+  GPLv2, совместимо с Parser3; полный текст лежит в корневом `LICENSE.md`.
+  GPL, ранее проставленный в `lab/` и `vscode.ext/`, был ошибкой; его
+  исправили на MIT (ADR 0016).
 
 ## Релизы
 
-Релизы Apus — source-only: бинарников, архивов и установщиков нет. Текущий
-релиз — `v0.4.0`.
+Релизы Apus выходят только в исходниках (source-only): бинарников, архивов и
+установщиков нет. Текущий релиз — `v0.4.0`.
 
 ### Checkout релиза по HTTPS
 
@@ -383,7 +386,7 @@ cd parser3-apus
 
 ### Checkout на сервер по SSH
 
-Клонируется весь репозиторий; для релиза переключаемся на тег:
+Клонируйте весь репозиторий и переключитесь на тег релиза:
 
 ```sh
 git clone git@github.com:unhandled-exception/parser3-apus.git
@@ -402,31 +405,32 @@ git checkout v0.4.0
 
 ### Локальная сборка релиза
 
-Production profile (Redis и AMQP; для AMQP нужен `cmake`):
+Production profile (Redis и AMQP; для AMQP нужен `cmake`):
 
 ```sh
 ./apus build --strip --with-amqp --with-redis
 ./apus version   # apus 3.5.2rc-apus-0.4.0
 ```
 
-Без флагов — минимальная сборка: `./apus build`.
+Без флагов получается минимальная сборка: `./apus build`.
 
 ## Версионирование
 
-Версия форка — SemVer в файле `VERSION`, тег релиза — `v<версия>`. Строка
-версии собирается из `VERSION` и `parser3/configure.ac` и никогда из git,
+Версия форка хранится в `VERSION` в формате SemVer, тег релиза — `v<версия>`.
+Строка версии собирается из `VERSION` и `parser3/configure.ac`, но не из git,
 поэтому архив без `.git` даёт то же значение:
 
 ```sh
 ./apus version   # apus 3.5.2rc-apus-0.5.0-dev
 ```
 
-- Тег `v<версия>` ставится на merge-коммит релизного PR, в котором
-  `VERSION = <версия>`; `master` — upstream-база, fork-коммиты туда не идут.
-- Сразу после тега `VERSION` поднимается до следующей `-dev`-версии
+- Тег `v<версия>` ставят на merge-коммит релизного PR с `VERSION = <версия>`.
+  `master` — upstream-база, fork-коммиты туда не идут.
+- Сразу после тега `VERSION` поднимают до следующей `-dev`-версии
   (например, `0.5.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
-- 0.x: совместимость не гарантируется, ломающие изменения возможны в minor.
-- Правила — `docs/adr/0012-apus-releases.md`, чек-лист выпуска —
+- В версиях 0.x совместимость не гарантируется: ломающие изменения возможны в
+  minor.
+- Правила описаны в `docs/adr/0012-apus-releases.md`, чек-лист выпуска — в
   `docs/agents/release.md`.
 
 ## Авторы
@@ -440,9 +444,9 @@ Apus:
 
 - Олег Волчков <https://unhandled-exception.ru>
 
-Отдельные компоненты и исторические атрибуции:
+Отдельные компоненты и исторические атрибуции:
 
-- Michael Zucchi <notzed@ximian.com> — base64
-- Spencer W. Thomas — GIF
+- Michael Zucchi <notzed@ximian.com> — base64
+- Spencer W. Thomas — GIF
 
-Полный список — в заголовках `Authors:` в исходниках `parser3/`.
+Полный список лежит в заголовках `Authors:` в исходниках `parser3/`.

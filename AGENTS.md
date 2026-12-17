@@ -12,9 +12,13 @@ English block followed by a complete Russian block separated by `---`.
 Product/technology names, identifiers, CLI/command/setting names,
 paths, package metadata/UI strings, error/log messages, generated catalog data
 and agent meta docs (`AGENTS.md`, `docs/agents/domain.md`,
-`docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`) remain in
-English; `LICENSE.md` stays English. Agent skills under `skills/` are written
-in Russian (`name` identifiers stay Latin).
+`docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`,
+`docs/agents/docs-style.md`) remain in English; `LICENSE.md` stays English.
+Agent skills under `skills/` are written in Russian (`name` identifiers stay
+Latin).
+
+Documentation prose is written and edited with the `ru-text` skill (Russian
+proofreading and typography) and follows `docs/agents/docs-style.md`.
 
 ### Parser3 skills
 

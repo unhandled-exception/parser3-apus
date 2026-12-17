@@ -1,11 +1,11 @@
 # Upstream patch: what to exclude
 
 This repository keeps internal docs, reference implementations, Docker/CI
-infrastructure, and test tooling next to the Parser3 source. They must **not**
-appear in the patch proposed to `artlebedev/parser3`.
+infrastructure, and test tooling next to the Parser3 source. These files must
+**not** appear in the patch proposed to `artlebedev/parser3`.
 
-After T15, the upstream source lives in `parser3/`. Everything outside
-`parser3/` is our layer and is excluded from the patch.
+Upstream source lives in `parser3/`. Everything outside `parser3/` is our layer
+and stays out of the patch.
 
 ## Excluded from the upstream patch
 
@@ -20,10 +20,10 @@ Everything outside `parser3/`, including:
 | `LICENSE.md` | GPLv2 text for our layer |
 | `README.md` | Fork-facing README |
 | `UPSTREAM_PATCH.md` | This document |
-| `docs/` | Internal plans, ADRs, user docs (for now) |
+| `docs/` | Internal plans, ADRs and user docs (for now) |
 | `docker/` | Local build/test harness and reference Docker image |
 | `unit/` | C++ unit tests |
-| `tools/` | Fixture generation/integration scripts |
+| `tools/` | Fixture generation and integration scripts |
 | `ref/` | Python/Go reference implementations |
 | `.github/` | GitHub Actions CI and PR template |
 | `CLAUDE.md` | Agent instructions, if created |
@@ -49,8 +49,8 @@ Argon2 (`parser3/src/lib/argon2/`, T19) is v1.1 and is not part of the v1 patch.
 
 ### Fork-only files inside `parser3/`
 
-`apus/legacy` (T44) is a temporary migration bridge and is **not** included,
-even though it lives under `parser3/`:
+`apus/legacy` (T44) is a temporary migration bridge and is **not** included, even
+though it lives under `parser3/`:
 
 - `parser3/src/classes/apus_legacy.C`, `parser3/src/types/pa_vapus_legacy.h`
 - the `ADD_CLASS_VAR(apus_legacy)` line in `parser3/src/classes/classes.C`
@@ -67,8 +67,9 @@ even though it lives under `parser3/`:
 ## Check before export
 
 `upstream-proposal` must start from the `parser3-base` tag and contain only
-crypto commits. This check must fail if any path outside `parser3/` is present,
-or if `parser3/docs/crypto.md` was moved in before it is ready:
+crypto commits. This check must fail if the range has any path outside
+`parser3/`, or if `parser3/docs/crypto.md` appears before it is ready to
+propose:
 
 ```sh
 changes=$(git diff --name-only parser3-base..upstream-proposal)
@@ -92,8 +93,8 @@ if [ -n "$bad" ] || [ "$blocked_doc" = 1 ] || [ -n "$fork_only" ] \
 fi
 ```
 
-Set `ALLOW_CRYPTO_DOC=1` only when `docs/crypto.md` is ready to be proposed
-upstream and has been moved into `parser3/docs/`.
+Set `ALLOW_CRYPTO_DOC=1` only when `docs/crypto.md` is ready to propose upstream
+and already lives in `parser3/docs/`.
 
 ## Export
 
