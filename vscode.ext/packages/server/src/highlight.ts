@@ -103,6 +103,22 @@ function classNameAt(parsed: ParseResult, offset: number): string {
 }
 
 function buildMethodInfos(parsed: ParseResult, text: string): Map<string, MethodInfo> {
+  const writesByMethod = new Map<string, Set<string>>();
+  for (const occurrence of parsed.symbols.variables) {
+    if (occurrence.kind !== 'write') continue;
+    if (occurrence.propertyChain.length > 0 || occurrence.name === 'self') continue;
+    if (isHashKeyOccurrence(occurrence, text)) continue;
+    const method = parsed.enclosingMethod(occurrence.range.start);
+    if (!method) continue;
+    const key = methodKey(method);
+    let names = writesByMethod.get(key);
+    if (!names) {
+      names = new Set<string>();
+      writesByMethod.set(key, names);
+    }
+    names.add(occurrence.name);
+  }
+
   const infos = new Map<string, MethodInfo>();
   for (const method of parsed.symbols.methods) {
     const info: MethodInfo = {
@@ -124,13 +140,7 @@ function buildMethodInfos(parsed: ParseResult, text: string): Map<string, Method
       info.declarations.push({ name: 'result', range: method.explicitResultRange });
     }
     if (method.allVarsLocal) {
-      for (const occurrence of parsed.symbols.variables) {
-        if (occurrence.kind !== 'write') continue;
-        if (occurrence.propertyChain.length > 0 || occurrence.name === 'self') continue;
-        if (isHashKeyOccurrence(occurrence, text)) continue;
-        if (parsed.enclosingMethod(occurrence.range.start) !== method) continue;
-        info.localNames.add(occurrence.name);
-      }
+      for (const name of writesByMethod.get(info.key) ?? []) info.localNames.add(name);
     }
     infos.set(info.key, info);
   }

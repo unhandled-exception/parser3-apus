@@ -142,7 +142,13 @@ describe('scope-aware document highlights', () => {
       { line: 3, text: 'field', kind: DocumentHighlightKind.Write },
       { line: 3, text: 'field', kind: DocumentHighlightKind.Write },
     ]);
+    expect(actualHighlights(lines, 4, '$.field')).toEqual([
+      { line: 4, text: 'field', kind: DocumentHighlightKind.Write },
+    ]);
     expect(actualHighlights(lines, 5, '$.field').map((h) => h.line)).toEqual([5, 5]);
+    expect(actualHighlights(lines, 6, '$.field')).toEqual([
+      { line: 6, text: 'field', kind: DocumentHighlightKind.Write },
+    ]);
     expect(actualHighlights(lines, 7, '$self.field').map((h) => [h.line, h.text])).toEqual([
       [7, 'field'],
       [8, 'field'],
