@@ -13,6 +13,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
 import { getDefinition, getReferences } from './navigation';
+import { getDocumentSymbols } from './outline';
 import { WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
@@ -195,6 +196,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         },
         definitionProvider: true,
         referencesProvider: true,
+        documentSymbolProvider: true,
         semanticTokensProvider: {
           legend: semanticTokensLegend,
           full: true,
@@ -278,6 +280,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       params.position,
       params.context.includeDeclaration,
     );
+  });
+
+  connection.onDocumentSymbol((params) => {
+    const state = documents.ensureParsed(params.textDocument.uri);
+    if (!state) return [];
+    return getDocumentSymbols(state.parsed, state.document.getText());
   });
 
   connection.languages.semanticTokens.on((params) => {

@@ -386,6 +386,113 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('provides document symbols for classes and methods and updates them on change', async () => {
+    const dir = tmpDir();
+    const classFile = path.join(dir, 'class.p');
+    const classText = [
+      '@USE',
+      'lib.p',
+      '@CLASS',
+      'Foo',
+      '@BASE',
+      'Bar',
+      '@OPTIONS',
+      'locals',
+      '@one[a]',
+      '$v[1]',
+      '@static:two[b]',
+      '$w[2]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(classFile, classText);
+    const classUri = pathToFileURL(classFile).href;
+    const plainFile = path.join(dir, 'plain.p');
+    const plainText = '@main[]\n$v[1]\n';
+    fs.writeFileSync(plainFile, plainText);
+    const plainUri = pathToFileURL(plainFile).href;
+    const client = new LspClient();
+    try {
+      const init = await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      expect(init.result.capabilities.documentSymbolProvider).toBe(true);
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: classUri, languageId: 'parser3', version: 1, text: classText },
+      });
+      const classSymbols = await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: classUri },
+      });
+      expect(classSymbols.result).toHaveLength(1);
+      const classSymbol = classSymbols.result[0];
+      expect(classSymbol.name).toBe('Foo');
+      expect(classSymbol.kind).toBe(5);
+      expect(classSymbol.selectionRange).toEqual({
+        start: { line: 3, character: 0 },
+        end: { line: 3, character: 3 },
+      });
+      expect(classSymbol.range.start).toEqual({ line: 2, character: 0 });
+      expect(classSymbol.range.end.line).toBeGreaterThanOrEqual(11);
+      expect(classSymbol.children).toHaveLength(2);
+      expect(classSymbol.children[0]).toMatchObject({
+        name: 'one',
+        kind: 6,
+        selectionRange: {
+          start: { line: 8, character: 1 },
+          end: { line: 8, character: 4 },
+        },
+      });
+      expect(classSymbol.children[1]).toMatchObject({
+        name: 'two',
+        kind: 6,
+        detail: 'static',
+        selectionRange: {
+          start: { line: 10, character: 8 },
+          end: { line: 10, character: 11 },
+        },
+      });
+      const serialized = JSON.stringify(classSymbols.result);
+      expect(serialized).not.toContain('Bar');
+      expect(serialized).not.toContain('locals');
+      expect(serialized).not.toContain('lib.p');
+
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: plainUri, languageId: 'parser3', version: 1, text: plainText },
+      });
+      const plainSymbols = await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: plainUri },
+      });
+      expect(plainSymbols.result).toHaveLength(1);
+      expect(plainSymbols.result[0]).toMatchObject({
+        name: 'main',
+        kind: 6,
+        selectionRange: {
+          start: { line: 0, character: 1 },
+          end: { line: 0, character: 5 },
+        },
+      });
+
+      client.notify('textDocument/didChange', {
+        textDocument: { uri: plainUri, version: 2 },
+        contentChanges: [
+          {
+            range: { start: { line: 0, character: 1 }, end: { line: 0, character: 5 } },
+            text: 'renamed',
+          },
+        ],
+      });
+      const renamedSymbols = await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: plainUri },
+      });
+      expect(renamedSymbols.result[0].name).toBe('renamed');
+    } finally {
+      await client.close();
+    }
+  });
+
   it('reports a clear error from validate-catalog and respects docs-only CLI', () => {
     const dir = tmpDir();
     fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
