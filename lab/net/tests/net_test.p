@@ -22,11 +22,44 @@ locals
     $.query[]
     $.fragment[]
     $.url[$aURL]
-    $.params[^table::create{name^#09value^#09hasEquals}]
+    $.params[^self.params[]]
     $.kind[$aKind]
   ]
   ^if(def $aOverrides){
     ^result.add[$aOverrides]
+  }
+
+@params[aRows]
+## Ожидаемая таблица params: заголовок и строки-хеши name/value/hasEquals.
+  $result[^table::create{name^#09value^#09hasEquals}]
+  ^if(def $aRows){
+    ^aRows.foreach[;row]{
+      ^result.append[$row]
+    }
+  }
+
+@assertCases[aCases]
+## Прогоняет валидные кейсы parseURL с одним assertHashEquals на кейс; при падении добавляет имя кейса.
+  ^aCases.foreach[;c]{
+    $lActual[^apusNet:parseURL[$c.url][$c.options]]
+    ^try{
+      ^self.assertHashEquals[$lActual;$c.expected]
+    }{
+      $exception.handled(true)
+      ^if($exception.type eq "pf.test.failure"){
+        ^self.fail["case: $c.name"^;$exception.source]
+      }
+      ^throw[$exception]
+    }
+  }
+
+@assertInvalidCases[aCases]
+## Прогоняет невалидные кейсы parseURL; при падении добавляет имя кейса.
+  ^aCases.foreach[;c]{
+    $lResult[^apusNet:parseURL[$c.url]]
+    ^if(def $lResult){
+      ^self.fail["case: $c.name"^;Invalid URL returned result]
+    }
   }
 
 @paramValue[aTable;aName]
@@ -38,22 +71,11 @@ locals
     }
   }
 
-@assertInvalid[aURL]
-## Проверяет, что невалидный URL даёт пустой результат.
-  $lResult[^apusNet:parseURL[$aURL]]
-  ^self.assertNotDef[$lResult]
+@testAuthorityCases[]
+## Authority-URL: полный URL, схемы, userinfo, порты, IPv4/IPv6 и IDN.
+  $lCases[^A[]]
 
-@testAuthorityFull[]
-## Полный URL authority: все компоненты и params проверяются одним сравнением хеша.
-  $lResult[^apusNet:parseURL[https://user:pass@example.com:8080/a/b?x=1&flag&z=2#frag]]
-
-  $lExpectedParams[^table::create{name^#09value^#09hasEquals
-x^#091^#09true
-flag^#09^#09false
-z^#092^#09true
-}]
-  $lExpected[
-    $.kind[authority]
+  $lExpected[^self.expected[https://user:pass@example.com:8080/a/b?x=1&flag&z=2#frag;authority;
     $.scheme[https]
     $.user[user]
     $.password[pass]
@@ -62,290 +84,297 @@ z^#092^#09true
     $.path[/a/b]
     $.query[x=1&flag&z=2]
     $.fragment[frag]
-    $.url[https://user:pass@example.com:8080/a/b?x=1&flag&z=2#frag]
-    $.params[$lExpectedParams]
-  ]
+    $.params[^self.params[^A[
+      $.name[x] $.value[1] $.hasEquals[true];
+      $.name[flag] $.value[] $.hasEquals[false];
+      $.name[z] $.value[2] $.hasEquals[true]
+    ]]]
+  ]]
+  ^lCases.append[$.name[full authority] $.url[https://user:pass@example.com:8080/a/b?x=1&flag&z=2#frag]$.expected[$lExpected]]
 
-  ^self.assertHashEquals[$lResult;$lExpected]
-
-@testProtocolRelativeAndNoUserinfo[]
-## Protocol-relative URL и authority без userinfo/port/path.
-  $lResult[^apusNet:parseURL[//host/path]]
   $lExpected[^self.expected[//host/path;authority;
     $.host[host]
     $.path[/path]
   ]]
-  ^self.assertHashEquals[$lResult;$lExpected]
+  ^lCases.append[$.name[protocol-relative] $.url[//host/path]$.expected[$lExpected]]
 
-  $lResult2[^apusNet:parseURL[https://example.com]]
-  $lExpected2[^self.expected[https://example.com;authority;
+  $lExpected[^self.expected[https://example.com;authority;
     $.scheme[https]
     $.host[example.com]
   ]]
-  ^self.assertHashEquals[$lResult2;$lExpected2]
+  ^lCases.append[$.name[authority minimal] $.url[https://example.com]$.expected[$lExpected]]
 
-@testOpaqueSchemes[]
-## Opaque URL (mailto/tel/urn): host и port пустые, остальное в path/query/fragment.
-  $lMail[^apusNet:parseURL[mailto:user@example.com]]
-  $lExpectedMail[^self.expected[mailto:user@example.com;opaque;
-    $.scheme[mailto]
-    $.path[user@example.com]
-  ]]
-  ^self.assertHashEquals[$lMail;$lExpectedMail]
-
-  $lTel[^apusNet:parseURL[tel:+123456]]
-  $lExpectedTel[^self.expected[tel:+123456;opaque;
-    $.scheme[tel]
-    $.path[+123456]
-  ]]
-  ^self.assertHashEquals[$lTel;$lExpectedTel]
-
-  $lUrn[^apusNet:parseURL[urn:isbn:0451450523?x=1#part]]
-  $lUrnParams[^table::create{name^#09value^#09hasEquals
-x^#091^#09true
-}]
-  $lExpectedUrn[^self.expected[urn:isbn:0451450523?x=1#part;opaque;
-    $.scheme[urn]
-    $.path[isbn:0451450523]
-    $.query[x=1]
-    $.fragment[part]
-    $.params[$lUrnParams]
-  ]]
-  ^self.assertHashEquals[$lUrn;$lExpectedUrn]
-
-@testRelativeForms[]
-## Relative URL: путь, запрос, фрагмент и их комбинации.
-  $lPath[^apusNet:parseURL[/path?a=1#h]]
-  $lPathParams[^table::create{name^#09value^#09hasEquals
-a^#091^#09true
-}]
-  $lExpectedPath[^self.expected[/path?a=1#h;relative;
-    $.path[/path]
-    $.query[a=1]
-    $.fragment[h]
-    $.params[$lPathParams]
-  ]]
-  ^self.assertHashEquals[$lPath;$lExpectedPath]
-
-  $lBare[^apusNet:parseURL[foo/bar]]
-  $lExpectedBare[^self.expected[foo/bar;relative;
-    $.path[foo/bar]
-  ]]
-  ^self.assertHashEquals[$lBare;$lExpectedBare]
-
-  $lQuery[^apusNet:parseURL[?a=1&a=2]]
-  $lQueryParams[^table::create{name^#09value^#09hasEquals
-a^#091^#09true
-a^#092^#09true
-}]
-  $lExpectedQuery[^self.expected[?a=1&a=2;relative;
-    $.query[a=1&a=2]
-    $.params[$lQueryParams]
-  ]]
-  ^self.assertHashEquals[$lQuery;$lExpectedQuery]
-
-  $lHash[^apusNet:parseURL[#hash]]
-  $lExpectedHash[^self.expected[#hash;relative;
-    $.fragment[hash]
-  ]]
-  ^self.assertHashEquals[$lHash;$lExpectedHash]
-
-@testSchemelessHostPortHeuristic[]
-## Schemeless example.com:8080/path — host:port, если после : цифры; иначе схема.
-  $lHostPort[^apusNet:parseURL[example.com:8080/path?q=1]]
-  $lHostPortParams[^table::create{name^#09value^#09hasEquals
-q^#091^#09true
-}]
-  $lExpectedHostPort[^self.expected[example.com:8080/path?q=1;authority;
+  $lExpected[^self.expected[example.com:8080/path?q=1;authority;
     $.host[example.com]
     $.port[8080]
     $.path[/path]
     $.query[q=1]
-    $.params[$lHostPortParams]
+    $.params[^self.params[^A[$.name[q] $.value[1] $.hasEquals[true]]]]
   ]]
-  ^self.assertHashEquals[$lHostPort;$lExpectedHostPort]
+  ^lCases.append[$.name[schemeless host:port] $.url[example.com:8080/path?q=1]$.expected[$lExpected]]
 
-  $lOpaque[^apusNet:parseURL[example.com:abc/path]]
-  $lExpectedOpaque[^self.expected[example.com:abc/path;opaque;
-    $.scheme[example.com]
-    $.path[abc/path]
-  ]]
-  ^self.assertHashEquals[$lOpaque;$lExpectedOpaque]
-
-@testPortValidation[]
-## Port валидируется как 1..65535, иначе пусто.
-  $lValid[^apusNet:parseURL[https://example.com:65535/]]
-  $lExpectedValid[^self.expected[https://example.com:65535/;authority;
-    $.scheme[https]
-    $.host[example.com]
-    $.port[65535]
-    $.path[/]
-  ]]
-  ^self.assertHashEquals[$lValid;$lExpectedValid]
-
-  $lMaxInvalid[^apusNet:parseURL[https://example.com:65536/]]
-  $lExpectedMaxInvalid[^self.expected[https://example.com:65536/;authority;
-    $.scheme[https]
-    $.host[example.com]
-    $.path[/]
-  ]]
-  ^self.assertHashEquals[$lMaxInvalid;$lExpectedMaxInvalid]
-
-  $lZero[^apusNet:parseURL[https://example.com:0/]]
-  $lExpectedZero[^self.expected[https://example.com:0/;authority;
-    $.scheme[https]
-    $.host[example.com]
-    $.path[/]
-  ]]
-  ^self.assertHashEquals[$lZero;$lExpectedZero]
-
-  $lBig[^apusNet:parseURL[https://example.com:99999/]]
-  $lExpectedBig[^self.expected[https://example.com:99999/;authority;
-    $.scheme[https]
-    $.host[example.com]
-    $.path[/]
-  ]]
-  ^self.assertHashEquals[$lBig;$lExpectedBig]
-
-@testIPv6AndIDN[]
-## IPv6 в квадратных скобках и IDN-хост.
-  $lIPv6[^apusNet:parseURL[https://[::1]:8080/a]]
-  $lExpectedIPv6[^self.expected[https://[::1]:8080/a;authority;
-    $.scheme[https]
-    $.host[[::1]]
-    $.port[8080]
-    $.path[/a]
-  ]]
-  ^self.assertHashEquals[$lIPv6;$lExpectedIPv6]
-
-  $lIDN[^apusNet:parseURL[https://пример.рф/путь?q=1]]
-  $lIDNParams[^table::create{name^#09value^#09hasEquals
-q^#091^#09true
-}]
-  $lExpectedIDN[^self.expected[https://пример.рф/путь?q=1;authority;
-    $.scheme[https]
-    $.host[пример.рф]
-    $.path[/путь]
-    $.query[q=1]
-    $.params[$lIDNParams]
-  ]]
-  ^self.assertHashEquals[$lIDN;$lExpectedIDN]
-
-@testIPv4Addresses[]
-## IPv4-литералы в host: loopback и полный адрес с портом.
-  $lLoopback[^apusNet:parseURL[http://127.0.0.1/]]
-  $lExpectedLoopback[^self.expected[http://127.0.0.1/;authority;
+  $lExpected[^self.expected[http://127.0.0.1/;authority;
     $.scheme[http]
     $.host[127.0.0.1]
     $.path[/]
   ]]
-  ^self.assertHashEquals[$lLoopback;$lExpectedLoopback]
+  ^lCases.append[$.name[IPv4 loopback] $.url[http://127.0.0.1/]$.expected[$lExpected]]
 
-  $lPrivate[^apusNet:parseURL[https://192.168.0.1:8443/path]]
-  $lExpectedPrivate[^self.expected[https://192.168.0.1:8443/path;authority;
+  $lExpected[^self.expected[https://192.168.0.1:8443/path;authority;
     $.scheme[https]
     $.host[192.168.0.1]
     $.port[8443]
     $.path[/path]
   ]]
-  ^self.assertHashEquals[$lPrivate;$lExpectedPrivate]
+  ^lCases.append[$.name[IPv4 private] $.url[https://192.168.0.1:8443/path]$.expected[$lExpected]]
 
-@testIPv6Addresses[]
-## Разные формы IPv6 в квадратных скобках: compressed, полный длинный, uppercase, IPv4-хвост.
-  $lFull[^apusNet:parseURL[https://[2001:0db8:85a3:0000:0000:8a2e:0370:7334]/path?q=1]]
-  $lFullParams[^table::create{name^#09value^#09hasEquals
-q^#091^#09true
-}]
-  $lExpectedFull[^self.expected[https://[2001:0db8:85a3:0000:0000:8a2e:0370:7334]/path?q=1;authority;
+  $lExpected[^self.expected[https://[::1]:8080/a;authority;
+    $.scheme[https]
+    $.host[[::1]]
+    $.port[8080]
+    $.path[/a]
+  ]]
+  ^lCases.append[$.name[IPv6 loopback] $.url[https://[::1]:8080/a]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[https://пример.рф/путь?q=1;authority;
+    $.scheme[https]
+    $.host[пример.рф]
+    $.path[/путь]
+    $.query[q=1]
+    $.params[^self.params[^A[$.name[q] $.value[1] $.hasEquals[true]]]]
+  ]]
+  ^lCases.append[$.name[IDN host] $.url[https://пример.рф/путь?q=1]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[https://[2001:0db8:85a3:0000:0000:8a2e:0370:7334]/path?q=1;authority;
     $.scheme[https]
     $.host[[2001:0db8:85a3:0000:0000:8a2e:0370:7334]]
     $.path[/path]
     $.query[q=1]
-    $.params[$lFullParams]
+    $.params[^self.params[^A[$.name[q] $.value[1] $.hasEquals[true]]]]
   ]]
-  ^self.assertHashEquals[$lFull;$lExpectedFull]
+  ^lCases.append[$.name[IPv6 full] $.url[https://[2001:0db8:85a3:0000:0000:8a2e:0370:7334]/path?q=1]$.expected[$lExpected]]
 
-  $lUpper[^apusNet:parseURL[https://[2001:DB8::1]/]]
-  $lExpectedUpper[^self.expected[https://[2001:DB8::1]/;authority;
+  $lExpected[^self.expected[https://[2001:DB8::1]/;authority;
     $.scheme[https]
     $.host[[2001:DB8::1]]
     $.path[/]
   ]]
-  ^self.assertHashEquals[$lUpper;$lExpectedUpper]
+  ^lCases.append[$.name[IPv6 uppercase] $.url[https://[2001:DB8::1]/]$.expected[$lExpected]]
 
-  $lMapped[^apusNet:parseURL[https://[::ffff:192.0.2.128]/]]
-  $lExpectedMapped[^self.expected[https://[::ffff:192.0.2.128]/;authority;
+  $lExpected[^self.expected[https://[::ffff:192.0.2.128]/;authority;
     $.scheme[https]
     $.host[[::ffff:192.0.2.128]]
     $.path[/]
   ]]
-  ^self.assertHashEquals[$lMapped;$lExpectedMapped]
+  ^lCases.append[$.name[IPv6 IPv4-mapped] $.url[https://[::ffff:192.0.2.128]/]$.expected[$lExpected]]
 
-  $lLinkLocal[^apusNet:parseURL[https://[fe80::1]/]]
-  $lExpectedLinkLocal[^self.expected[https://[fe80::1]/;authority;
+  $lExpected[^self.expected[https://[fe80::1]/;authority;
     $.scheme[https]
     $.host[[fe80::1]]
     $.path[/]
   ]]
-  ^self.assertHashEquals[$lLinkLocal;$lExpectedLinkLocal]
+  ^lCases.append[$.name[IPv6 link-local] $.url[https://[fe80::1]/]$.expected[$lExpected]]
 
-  $lUnspecified[^apusNet:parseURL[https://[::]/]]
-  $lExpectedUnspecified[^self.expected[https://[::]/;authority;
+  $lExpected[^self.expected[https://[::]/;authority;
     $.scheme[https]
     $.host[[::]]
     $.path[/]
   ]]
-  ^self.assertHashEquals[$lUnspecified;$lExpectedUnspecified]
+  ^lCases.append[$.name[IPv6 unspecified] $.url[https://[::]/]$.expected[$lExpected]]
 
-@testInvalidIPAddresses[]
-## Некорректные IPv4/IPv6-литералы отклоняются fail-closed.
-  ^self.assertInvalid[http://999.1.1.1/]
-  ^self.assertInvalid[http://1.2.3/]
-  ^self.assertInvalid[http://1.2.3.4.5/]
-  ^self.assertInvalid[http://01.2.3.4/]
-  ^self.assertInvalid[https://[::::]/]
-  ^self.assertInvalid[https://[gg::1]/]
-  ^self.assertInvalid[https://[2001:db8:::1]/]
-  ^self.assertInvalid[https://^[2001:db8::1/]
-  ^self.assertInvalid[https://[1:2:3:4:5:6:7]/]
-  ^self.assertInvalid[https://[1:2:3:4:5:6:7:8:9]/]
-  ^self.assertInvalid[https://[1::2::3]/]
-  ^self.assertInvalid[https://[::ffff:999.0.0.1]/]
-  ^self.assertInvalid[http://::1/]
+  $lExpected[^self.expected[https://example.com:65535/;authority;
+    $.scheme[https]
+    $.host[example.com]
+    $.port[65535]
+    $.path[/]
+  ]]
+  ^lCases.append[$.name[port max] $.url[https://example.com:65535/]$.expected[$lExpected]]
 
-@testParamsFlagsAndEmpty[]
-## Query params: флаги, пустые значения, дубликаты, разделитель ';' и пустые куски.
-  $lResult[^apusNet:parseURL[/p?flag&&a=1^;b=2&flag=^;=x&a=3]]
-  $lParams[^table::create{name^#09value^#09hasEquals
-flag^#09^#09false
-a^#091^#09true
-b^#092^#09true
-flag^#09^#09true
-^#09x^#09true
-a^#093^#09true
-}]
+  $lExpected[^self.expected[https://example.com:65536/;authority;
+    $.scheme[https]
+    $.host[example.com]
+    $.path[/]
+  ]]
+  ^lCases.append[$.name[port overflow] $.url[https://example.com:65536/]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[https://example.com:0/;authority;
+    $.scheme[https]
+    $.host[example.com]
+    $.path[/]
+  ]]
+  ^lCases.append[$.name[port zero] $.url[https://example.com:0/]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[https://example.com:99999/;authority;
+    $.scheme[https]
+    $.host[example.com]
+    $.path[/]
+  ]]
+  ^lCases.append[$.name[port too big] $.url[https://example.com:99999/]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[https://trusted.com@evil.com/;authority;
+    $.scheme[https]
+    $.user[trusted.com]
+    $.host[evil.com]
+    $.path[/]
+  ]]
+  ^lCases.append[$.name[userinfo does not change host] $.url[https://trusted.com@evil.com/]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[https://evil.com/?email=a@trusted.com;authority;
+    $.scheme[https]
+    $.host[evil.com]
+    $.path[/]
+    $.query[email=a@trusted.com]
+    $.params[^self.params[^A[$.name[email] $.value[a@trusted.com] $.hasEquals[true]]]]
+  ]]
+  ^lCases.append[$.name[at in query] $.url[https://evil.com/?email=a@trusted.com]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[https://evil.com%40trusted.com/;authority;
+    $.scheme[https]
+    $.host[evil.com%40trusted.com]
+    $.path[/]
+  ]]
+  ^lCases.append[$.name[encoded at in host] $.url[https://evil.com%40trusted.com/]$.expected[$lExpected]]
+
+  ^self.assertCases[$lCases]
+
+@testOpaqueCases[]
+## Opaque URL (mailto/tel/urn/без цифр после :) не имеют host/port.
+  $lCases[^A[]]
+
+  $lExpected[^self.expected[mailto:user@example.com;opaque;
+    $.scheme[mailto]
+    $.path[user@example.com]
+  ]]
+  ^lCases.append[$.name[mailto] $.url[mailto:user@example.com]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[tel:+123456;opaque;
+    $.scheme[tel]
+    $.path[+123456]
+  ]]
+  ^lCases.append[$.name[tel] $.url[tel:+123456]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[urn:isbn:0451450523?x=1#part;opaque;
+    $.scheme[urn]
+    $.path[isbn:0451450523]
+    $.query[x=1]
+    $.fragment[part]
+    $.params[^self.params[^A[$.name[x] $.value[1] $.hasEquals[true]]]]
+  ]]
+  ^lCases.append[$.name[urn with query] $.url[urn:isbn:0451450523?x=1#part]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[example.com:abc/path;opaque;
+    $.scheme[example.com]
+    $.path[abc/path]
+  ]]
+  ^lCases.append[$.name[schemeless non-digits is scheme] $.url[example.com:abc/path]$.expected[$lExpected]]
+
+  ^self.assertCases[$lCases]
+
+@testRelativeCases[]
+## Relative URL: путь, запрос, фрагмент и их комбинации.
+  $lCases[^A[]]
+
+  $lExpected[^self.expected[/path?a=1#h;relative;
+    $.path[/path]
+    $.query[a=1]
+    $.fragment[h]
+    $.params[^self.params[^A[$.name[a] $.value[1] $.hasEquals[true]]]]
+  ]]
+  ^lCases.append[$.name[path query fragment] $.url[/path?a=1#h]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[foo/bar;relative;
+    $.path[foo/bar]
+  ]]
+  ^lCases.append[$.name[bare path] $.url[foo/bar]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[?a=1&a=2;relative;
+    $.query[a=1&a=2]
+    $.params[^self.params[^A[
+      $.name[a] $.value[1] $.hasEquals[true];
+      $.name[a] $.value[2] $.hasEquals[true]
+    ]]]
+  ]]
+  ^lCases.append[$.name[duplicate params] $.url[?a=1&a=2]$.expected[$lExpected]]
+
+  $lExpected[^self.expected[#hash;relative;
+    $.fragment[hash]
+  ]]
+  ^lCases.append[$.name[fragment only] $.url[#hash]$.expected[$lExpected]]
+
+  ^self.assertCases[$lCases]
+
+@testParamsAndDecodeCases[]
+## Query params: флаги, пустые значения, разделитель ';', пустые куски и decode(true).
+  $lCases[^A[]]
+
   $lExpected[^self.expected[/p?flag&&a=1^;b=2&flag=^;=x&a=3;relative;
     $.path[/p]
     $.query[flag&&a=1^;b=2&flag=^;=x&a=3]
-    $.params[$lParams]
+    $.params[^self.params[^A[
+      $.name[flag] $.value[] $.hasEquals[false];
+      $.name[a] $.value[1] $.hasEquals[true];
+      $.name[b] $.value[2] $.hasEquals[true];
+      $.name[flag] $.value[] $.hasEquals[true];
+      $.name[] $.value[x] $.hasEquals[true];
+      $.name[a] $.value[3] $.hasEquals[true]
+    ]]]
   ]]
-  ^self.assertHashEquals[$lResult;$lExpected]
+  ^lCases.append[$.name[flags empty duplicates] $.url[/p?flag&&a=1^;b=2&flag=^;=x&a=3]$.expected[$lExpected]]
 
-@testDecode[]
-## decode(true) декодирует %XX и + только в name/value параметров.
-  $lResult[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com&q=a+b][$.decode(true)]]
-  $lParams[^table::create{name^#09value^#09hasEquals
-em^#09user+tag@example.com^#09true
-q^#09a b^#09true
-}]
   $lExpected[^self.expected[https://example.com/?em=user%2Btag%40example.com&q=a+b;authority;
     $.scheme[https]
     $.host[example.com]
     $.path[/]
     $.query[em=user%2Btag%40example.com&q=a+b]
-    $.params[$lParams]
+    $.params[^self.params[^A[
+      $.name[em] $.value[user+tag@example.com] $.hasEquals[true];
+      $.name[q] $.value[a b] $.hasEquals[true]
+    ]]]
   ]]
-  ^self.assertHashEquals[$lResult;$lExpected]
+  ^lCases.append[$.name[decode true] $.url[https://example.com/?em=user%2Btag%40example.com&q=a+b]$.options[$.decode(true)]$.expected[$lExpected]]
+
+  ^self.assertCases[$lCases]
+
+@testInvalidCases[]
+## Невалидные IP-литералы, битый authority, '@'/backslash и control chars дают [].
+  $lCases[^A[]]
+
+  ^lCases.append[$.name[IPv4 octet over 255] $.url[http://999.1.1.1/]]
+  ^lCases.append[$.name[IPv4 3 octets] $.url[http://1.2.3/]]
+  ^lCases.append[$.name[IPv4 5 octets] $.url[http://1.2.3.4.5/]]
+  ^lCases.append[$.name[IPv4 leading zero] $.url[http://01.2.3.4/]]
+  ^lCases.append[$.name[IPv6 only colons] $.url[https://[::::]/]]
+  ^lCases.append[$.name[IPv6 bad hex] $.url[https://[gg::1]/]]
+  ^lCases.append[$.name[IPv6 one group] $.url[https://[123]/]]
+  ^lCases.append[$.name[IPv6 triple colon] $.url[https://[2001:db8:::1]/]]
+  ^lCases.append[$.name[IPv6 7 groups] $.url[https://[1:2:3:4:5:6:7]/]]
+  ^lCases.append[$.name[IPv6 9 groups] $.url[https://[1:2:3:4:5:6:7:8:9]/]]
+  ^lCases.append[$.name[IPv6 two double colons] $.url[https://[1::2::3]/]]
+  ^lCases.append[$.name[IPv6 bad IPv4 tail] $.url[https://[::ffff:999.0.0.1]/]]
+  ^lCases.append[$.name[IPv6 unbracketed] $.url[http://::1/]]
+  ^lCases.append[$.name[unclosed IPv6 bracket] $.url[https://^[2001:db8::1/]]
+  ^lCases.append[$.name[authority no host] $.url[https:///path]]
+  ^lCases.append[$.name[authority empty userinfo host] $.url[https://@/path]]
+  ^lCases.append[$.name[non-numeric port] $.url[https://host:port/path]]
+  ^lCases.append[$.name[multiple at] $.url[https://a@b@c/]]
+  ^lCases.append[$.name[backslash in authority] $.url[https://evil.com\@trusted.com/]]
+  ^lCases.append[$.name[space in host] $.url[https://exa mple.com/]]
+  ^lCases.append[$.name[space in path] $.url[https://example.com/a b]]
+  ^lCases.append[$.name[control in path] $.url[https://example.com/a^#01b]]
+  ^lCases.append[$.name[control in host] $.url[https://exa^#01mple.com/]]
+  ^lCases.append[$.name[control in userinfo] $.url[https://user^#01:pass@example.com/]]
+  ^lCases.append[$.name[empty protocol-relative] $.url[//]]
+  ^lCases.append[$.name[empty authority] $.url[https://]]
+
+  ^self.assertInvalidCases[$lCases]
+
+@testEmptyAndVoidInput[]
+## Пустой и void вход дают [].
+  $lEmpty[^taint[as-is][]]
+  $lCases[^A[]]
+  ^lCases.append[$.name[void] $.url[]]
+  ^lCases.append[$.name[empty string] $.url[$lEmpty]]
+  ^self.assertInvalidCases[$lCases]
 
 @testTaintPreserved[]
 ## Taint исходного URL сохраняется в компонентах и params; decode не снимает taint.
@@ -361,55 +390,6 @@ q^#09a b^#09true
   ^self.assertEq[$lDecodedValue;<b>]
   ^self.assertEq[$lDecodedApplied;&lt^;b&gt^;]
 
-@testAtInQueryAndHostSecurity[]
-## @ в query не меняет host; несколько @ и backslash дают невалидный URL.
-  $lResult[^apusNet:parseURL[https://evil.com/?email=a@trusted.com]]
-  $lParams[^table::create{name^#09value^#09hasEquals
-email^#09a@trusted.com^#09true
-}]
-  $lExpected[^self.expected[https://evil.com/?email=a@trusted.com;authority;
-    $.scheme[https]
-    $.host[evil.com]
-    $.path[/]
-    $.query[email=a@trusted.com]
-    $.params[$lParams]
-  ]]
-  ^self.assertHashEquals[$lResult;$lExpected]
-
-  $lUserHost[^apusNet:parseURL[https://trusted.com@evil.com/]]
-  $lExpectedUserHost[^self.expected[https://trusted.com@evil.com/;authority;
-    $.scheme[https]
-    $.user[trusted.com]
-    $.host[evil.com]
-    $.path[/]
-  ]]
-  ^self.assertHashEquals[$lUserHost;$lExpectedUserHost]
-
-  ^self.assertInvalid[https://a@b@c/]
-  ^self.assertInvalid[https://evil.com\@trusted.com/]
-
-  $lEncodedAt[^apusNet:parseURL[https://evil.com%40trusted.com/]]
-  $lExpectedEncodedAt[^self.expected[https://evil.com%40trusted.com/;authority;
-    $.scheme[https]
-    $.host[evil.com%40trusted.com]
-    $.path[/]
-  ]]
-  ^self.assertHashEquals[$lEncodedAt;$lExpectedEncodedAt]
-
-@testControlCharsWhitespaceAndEmpty[]
-## Пустой, void и невалидный URL (пробелы, control chars, битый authority) дают [].
-  ^self.assertInvalid[]
-  $lEmpty[^taint[as-is][]]
-  ^self.assertInvalid[$lEmpty]
-  ^self.assertInvalid[https://exa mple.com/]
-  ^self.assertInvalid[https://example.com/a b]
-  ^self.assertInvalid[https://example.com/a^#01b]
-  ^self.assertInvalid[https://exa^#01mple.com/]
-  ^self.assertInvalid[https://user^#01:pass@example.com/]
-  ^self.assertInvalid[//]
-  ^self.assertInvalid[https://]
-  ^self.assertInvalid[https://[123]/]
-
 @testLongUrl[]
 ## Длинный URL разбирается линейно и без потери компонентов.
   $lPath[]
@@ -418,9 +398,7 @@ email^#09a@trusted.com^#09true
   }
 
   $lResult[^apusNet:parseURL[https://example.com/${lPath}?q=1]]
-  $lLongParams[^table::create{name^#09value^#09hasEquals
-q^#091^#09true
-}]
+  $lLongParams[^self.params[^A[$.name[q] $.value[1] $.hasEquals[true]]]]
   $lExpected[^self.expected[https://example.com/${lPath}?q=1;authority;
     $.scheme[https]
     $.host[example.com]
@@ -429,9 +407,3 @@ q^#091^#09true
     $.params[$lLongParams]
   ]]
   ^self.assertHashEquals[$lResult;$lExpected]
-
-@testEmptyHostAndMalformedAuthority[]
-## Authority без host и лишние '@' не разбираются как host.
-  ^self.assertInvalid[https:///path]
-  ^self.assertInvalid[https://@/path]
-  ^self.assertInvalid[https://host:port/path]

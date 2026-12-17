@@ -411,9 +411,9 @@ static
 
 #     Сохраняем имя, значение и признак наличия '=' в порядке появления.
       ^if($lHasEquals){
-        ^result.params.append{$lName^#09$lValue^#09true}
+        ^result.params.append[$.name[$lName] $.value[$lValue] $.hasEquals[true]]
       }{
-        ^result.params.append{$lName^#09$lValue^#09false}
+        ^result.params.append[$.name[$lName] $.value[$lValue] $.hasEquals[false]]
       }
     }
   }
