@@ -22,8 +22,8 @@ Pointer) и завершается с ненулевым кодом при не�
 self-contained JS-бандл `dist/parser3-apus-lsp.js`; данные builtin-каталога
 лежат в `dist/builtin.json`.
 
-Возможности: инкрементальная синхронизация документов, definition, references
-и `semanticTokens/full` со стандартной легендой LSP. Поддерживается multi-root
+Возможности: инкрементальная синхронизация документов, definition, references,
+`documentHighlight` и `semanticTokens/full` со стандартной легендой LSP. Поддерживается multi-root
 workspace (`workspaceFolders` и `didChangeWorkspaceFolders`); каждая папка
 workspace — независимый проект.
 
