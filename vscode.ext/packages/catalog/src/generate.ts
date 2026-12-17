@@ -339,6 +339,19 @@ function readVersion(root: string): { parser3Version: string; apusVersion: strin
   return { parser3Version, apusVersion };
 }
 
+const PF2_ORM_CALL_METHODS = [
+  'all',
+  'one',
+  'select',
+  'aggregate',
+  'aggregateSQL',
+  'allSQL',
+  'count',
+  'union',
+  'modifyAll',
+  'deleteAll',
+];
+
 export const SQL_PRESETS: SqlRule[] = [
   {
     id: 'parser3.builtin.sql',
@@ -400,18 +413,7 @@ export const SQL_PRESETS: SqlRule[] = [
     label: 'PF2 ORM hash option SQL fragments',
     match: {
       kind: 'option',
-      callMethods: [
-        'all',
-        'one',
-        'select',
-        'aggregate',
-        'aggregateSQL',
-        'allSQL',
-        'count',
-        'union',
-        'modifyAll',
-        'deleteAll',
-      ],
+      callMethods: PF2_ORM_CALL_METHODS,
       optionKeys: ['where', 'having', 'window', 'orderBy', 'groupBy', 'selectFields', 'join'],
       valueSyntax: ['code-block', 'string'],
     },
@@ -423,18 +425,7 @@ export const SQL_PRESETS: SqlRule[] = [
     label: 'PF2 ORM string SQL fragments',
     match: {
       kind: 'option',
-      callMethods: [
-        'all',
-        'one',
-        'select',
-        'aggregate',
-        'aggregateSQL',
-        'allSQL',
-        'count',
-        'union',
-        'modifyAll',
-        'deleteAll',
-      ],
+      callMethods: PF2_ORM_CALL_METHODS,
       optionKeys: ['tail', 'selectOptions'],
       valueSyntax: ['string'],
     },

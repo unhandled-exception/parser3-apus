@@ -85,15 +85,19 @@ function decodeEscape(text: string): string {
 }
 
 const SQL_BRANCH_CALLS = new Set(['if', 'ifdef', 'switch', 'case', 'foreach', 'for']);
+// Коллекции PF2 генерируют SQL-фрагменты через ^list.foreach[...]{...}.
+const ANY_RECEIVER_SQL_BRANCH_CALLS = new Set(['foreach', 'for']);
 
 function isSqlBranchCall(node: CstNode): boolean {
-  if (node.type !== 'CallExpression' || !node.rawName || !SQL_BRANCH_CALLS.has(node.rawName)) {
+  if (node.type !== 'CallExpression' || !node.rawName) return false;
+  if (
+    !SQL_BRANCH_CALLS.has(node.rawName) &&
+    !ANY_RECEIVER_SQL_BRANCH_CALLS.has(node.rawName)
+  ) {
     return false;
   }
   const receiverKind = (node.detail as { receiverKind?: string } | undefined)?.receiverKind;
-  if (receiverKind === 'main') return true;
-  // Коллекции PF2 генерируют SQL-фрагменты через ^list.foreach[...]{...}.
-  return node.rawName === 'foreach' || node.rawName === 'for';
+  return receiverKind === 'main' || ANY_RECEIVER_SQL_BRANCH_CALLS.has(node.rawName);
 }
 
 /**
@@ -204,23 +208,12 @@ export function looksLikeSqlSelectList(projection: Projection): boolean {
   );
 }
 
-const SQL_OPTION_KEYS = new Set([
-  'where',
-  'having',
-  'window',
-  'orderBy',
-  'groupBy',
-  'selectFields',
-  'join',
-  'tail',
-  'selectOptions',
-  'expression',
-  'fieldExpression',
-]);
-
-export function callHasSqlOptionEntries(call: CallSite): boolean {
+export function callHasSqlOptionEntries(
+  call: CallSite,
+  optionKeys: ReadonlySet<string>,
+): boolean {
   return call.arguments.some((arg) =>
-    (arg.optionEntries ?? []).some((entry) => SQL_OPTION_KEYS.has(entry.key)),
+    (arg.optionEntries ?? []).some((entry) => optionKeys.has(entry.key)),
   );
 }
 

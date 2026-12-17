@@ -239,6 +239,11 @@ export function computeSemanticTokens(
       regions.set(key, chooseRegion(regions.get(key), region));
     };
     const catalogMatchedBodyRanges = new Set<string>();
+    const sqlOptionKeys = new Set<string>();
+    for (const rule of snapshot.sqlRules) {
+      if (rule.match.kind !== 'option') continue;
+      for (const key of rule.match.optionKeys) sqlOptionKeys.add(key);
+    }
     const activeRules = snapshot.sqlRules.filter((r) => r.disabled !== true);
     for (const rule of activeRules) {
       if (rule.files && rule.files.length > 0) {
@@ -313,7 +318,7 @@ export function computeSemanticTokens(
           }
           if (match.body.requireSqlLike) {
             const bodyProjection = buildProjection(parse, arg.contentRange.start, arg.contentRange.end);
-            if (!looksLikeSqlSelectList(bodyProjection) && !callHasSqlOptionEntries(call)) {
+            if (!looksLikeSqlSelectList(bodyProjection) && !callHasSqlOptionEntries(call, sqlOptionKeys)) {
               continue;
             }
           }
