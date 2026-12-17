@@ -477,6 +477,119 @@ describe('semantic tokens', () => {
   });
 });
 
+describe('SQL in PF2 method bodies', () => {
+  it('tokenizes SQL in _all* hooks and join helpers, not in regular methods', () => {
+    const code = [
+      '@CLASS',
+      'Model',
+      '',
+      '@joinHousesModel[aOptions]',
+      '## aOptions.skipZones(false)',
+      '  LEFT JOIN $core.houses.TE on ($self.houseID = $core.houses.houseID)',
+      '  ^if(!^aOptions.skipZones.bool(false)){',
+      '    LEFT JOIN $core.houses.zones.TE on ($self.houseID = $core.houses.zones.houseID)',
+      '  }',
+      '',
+      '@_allJoin[aOptions]',
+      '  ^if(!^aOptions.skipJoin.bool(false)){',
+      '    LEFT JOIN $core.tags.TE on ($self.tagID = $core.tags.tagID)',
+      '  }',
+      '  ^return[]',
+      '  ^self.joinHousesModel[]',
+      '',
+      '@renderList[]',
+      '  Join us and select a dish',
+      '',
+      '@renderResult[]',
+      '  $result[',
+      '    select id from users',
+      '  ]',
+      '',
+    ].join('\n');
+    const { dir, ws } = setupProject({ 'model.p': code });
+    const tokens = tokensFor(ws, path.join(dir, 'model.p'));
+    const lines = code.split('\n');
+    const lineOf = (needle: string) => lines.findIndex((line) => line.includes(needle));
+    const sqlKeywordsOnLine = (line: number) =>
+      tokens
+        .filter((t) => t.line === line && t.type === 'keyword' && !t.text.startsWith('^'))
+        .map((t) => t.text.toLowerCase());
+    expect(sqlKeywordsOnLine(lineOf('houses.TE on'))).toEqual(
+      expect.arrayContaining(['left', 'join', 'on']),
+    );
+    expect(sqlKeywordsOnLine(lineOf('zones.TE on'))).toEqual(
+      expect.arrayContaining(['left', 'join', 'on']),
+    );
+    expect(sqlKeywordsOnLine(lineOf('tags.TE on'))).toEqual(
+      expect.arrayContaining(['left', 'join', 'on']),
+    );
+    expect(sqlKeywordsOnLine(lineOf('^return[]'))).toEqual([]);
+    expect(sqlKeywordsOnLine(lineOf('Join us and select'))).toEqual([]);
+    expect(sqlKeywordsOnLine(lineOf('select id from users'))).toEqual([]);
+  });
+
+  it('projects SQL strings inside $result[...] and $lQuery[...] in method bodies', () => {
+    const code = [
+      '@_selectExpression[aOptions]',
+      '  $result[',
+      '    SELECT $self.id',
+      '      FROM users',
+      '     WHERE active = 1',
+      '  ]',
+      '',
+      '@updateStatement[aTableName]',
+      '  $lQuery[',
+      '    UPDATE users',
+      '       SET active = 0',
+      '     WHERE id = 1',
+      '  ]',
+      '',
+    ].join('\n');
+    const { dir, ws } = setupProject({ 'builder.p': code });
+    const tokens = tokensFor(ws, path.join(dir, 'builder.p'));
+    const lines = code.split('\n');
+    const keywordsOn = (needle: string) => {
+      const line = lines.findIndex((textLine) => textLine.includes(needle));
+      return tokens
+        .filter((t) => t.line === line && t.type === 'keyword')
+        .map((t) => t.text.toLowerCase());
+    };
+    expect(keywordsOn('SELECT $self.id')).toEqual(expect.arrayContaining(['select']));
+    expect(keywordsOn('FROM users')).toEqual(expect.arrayContaining(['from']));
+    expect(keywordsOn('UPDATE users')).toEqual(expect.arrayContaining(['update']));
+    expect(keywordsOn('SET active')).toEqual(expect.arrayContaining(['set']));
+    expect(keywordsOn('WHERE id = 1')).toEqual(expect.arrayContaining(['where']));
+  });
+
+  it('supports files-scoped custom method-body rules from the catalog', () => {
+    const code = '@helper[]\n  $result[\n    select id from users where active = 1\n  ]\n';
+    const { dir, ws } = setupProject(
+      { 'helper.p': code, 'other.p': code },
+      {
+        schemaVersion: 1,
+        sqlRules: [
+          {
+            id: 'project.method-body',
+            files: ['helper.p'],
+            match: { kind: 'method-body', methods: ['helper'], resultVariables: ['result'] },
+            sql: { mode: 'expression', interpolation: 'parser3' },
+          },
+        ],
+        settings: { sql: { defaultDialect: 'any', heuristic: { enabled: false } } },
+      },
+    );
+    const helperTokens = tokensFor(ws, path.join(dir, 'helper.p'));
+    const helperKeywords = helperTokens
+      .filter((t) => t.line >= 1 && t.line <= 3 && t.type === 'keyword')
+      .map((t) => t.text.toLowerCase());
+    expect(helperKeywords).toEqual(expect.arrayContaining(['select', 'from', 'where']));
+    const otherTokens = tokensFor(ws, path.join(dir, 'other.p'));
+    expect(
+      otherTokens.some((t) => ['select', 'from', 'where'].includes(t.text.toLowerCase())),
+    ).toBe(false);
+  });
+});
+
 describe('SQL semantic tokens fixtures', () => {
   const cases = JSON.parse(
     fs.readFileSync(path.join(root, 'fixtures', 'sql', 'cases.json'), 'utf8'),

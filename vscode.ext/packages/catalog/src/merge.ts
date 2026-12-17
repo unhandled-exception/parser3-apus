@@ -28,21 +28,28 @@ function freezeClass(cls: NormalizedClass): NormalizedClass {
 function freezeRule(rule: NormalizedSqlRule): NormalizedSqlRule {
   if (rule.files) Object.freeze(rule.files);
   Object.freeze(rule.sql);
-  if (rule.match.kind === 'call') {
-    Object.freeze(rule.match.receiver.classes);
-    Object.freeze(rule.match.receiver.identifiers);
-    Object.freeze(rule.match.receiver);
-    Object.freeze(rule.match.methods);
-    Object.freeze(rule.match.callSyntax);
-    if (rule.match.body.guard) {
-      Object.freeze(rule.match.body.guard.values);
-      Object.freeze(rule.match.body.guard);
-    }
-    Object.freeze(rule.match.body);
-  } else {
-    Object.freeze(rule.match.callMethods);
-    Object.freeze(rule.match.optionKeys);
-    Object.freeze(rule.match.valueSyntax);
+  switch (rule.match.kind) {
+    case 'call':
+      Object.freeze(rule.match.receiver.classes);
+      Object.freeze(rule.match.receiver.identifiers);
+      Object.freeze(rule.match.receiver);
+      Object.freeze(rule.match.methods);
+      Object.freeze(rule.match.callSyntax);
+      if (rule.match.body.guard) {
+        Object.freeze(rule.match.body.guard.values);
+        Object.freeze(rule.match.body.guard);
+      }
+      Object.freeze(rule.match.body);
+      break;
+    case 'option':
+      Object.freeze(rule.match.callMethods);
+      Object.freeze(rule.match.optionKeys);
+      Object.freeze(rule.match.valueSyntax);
+      break;
+    case 'method-body':
+      Object.freeze(rule.match.methods);
+      Object.freeze(rule.match.resultVariables);
+      break;
   }
   Object.freeze(rule.match);
   return Object.freeze(rule);

@@ -49,10 +49,14 @@ standalone `parser3-apus-lsp` tarball from the release.
   references find workspace usages.
 - SQL contexts from the catalog: builtin `parser3.builtin.sql`,
   `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
-  `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context` and
-  `parser3.apply-taint-sql`, plus optional custom `user`/`project` layers and
-  a conservative heuristic enabled by default (disable in the catalog with
-  `settings.sql.heuristic.enabled: false`). Nested Parser3 expressions inside
+  `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context`,
+  `parser3.apply-taint-sql` and `pf2.sql-method-bodies`, plus optional custom
+  `user`/`project` layers and a conservative heuristic enabled by default
+  (disable in the catalog with `settings.sql.heuristic.enabled: false`).
+  Model method bodies matched by `method-body` rules (PF2 `_all*`/`join*Model`
+  and builder methods, or project catalog rules) are treated as SQL fragments,
+  including literal SQL inside `$result[...]`/`$lQuery[...]`; custom wrappers
+  can be added with project catalog rules. Nested Parser3 expressions inside
   SQL bodies keep their Parser3 tokens; SQL-emitting branches of
   `^if`/`^ifdef`/`^switch`/`^case`/`^foreach`/`^for` are tokenized as SQL with
   holes between branches, while other nested calls remain Parser3 holes;
@@ -91,6 +95,29 @@ Catalog sections: `classes`, `sqlRules`, `settings.sql` (`defaultDialect`,
 `classPathRoots`, `include`, `exclude`). Invalid layers are rejected whole with
 file + JSON Pointer errors; the server keeps the last valid snapshot and
 reloads without reparsing CST.
+
+Project `sqlRules` support three match kinds: `call`, `option` and
+`method-body`. A `method-body` rule accepts `methods`, `namePattern` and
+optional `resultVariables` (`$result[...]`/`$lQuery[...]` projection). For
+example, a custom SQL fragment helper or wrapper can be described in
+`.parser3-apus/catalog.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "sqlRules": [
+    {
+      "id": "project.sql-fragment",
+      "match": {
+        "kind": "method-body",
+        "methods": ["joinHousesModel"],
+        "resultVariables": ["result"]
+      },
+      "sql": { "mode": "expression", "interpolation": "parser3" }
+    }
+  ]
+}
+```
 
 ## Commands and output
 
@@ -179,14 +206,18 @@ scope `source.parser3`). Это самостоятельное расширен�
   символов definition пустой; references ищет использования в workspace.
 - SQL-контексты из каталога: встроенные `parser3.builtin.sql`,
   `parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
-  `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context` и
-  `parser3.apply-taint-sql`, а также опциональные слои `user`/`project` и
-  осторожная эвристика, включённая по умолчанию (отключается в каталоге через
-  `settings.sql.heuristic.enabled: false`). Вложенные выражения Parser3
-  внутри SQL-тел сохраняют свои токены Parser3; SQL-выделяющие ветви
-  `^if`/`^ifdef`/`^switch`/`^case`/`^foreach`/`^for` размечаются как SQL с
-  дырами-разделителями между ветвями, остальные вложенные вызовы остаются
-  Parser3-дырами; PL/SQL и T-SQL не разбираются.
+  `pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context`,
+  `parser3.apply-taint-sql` и `pf2.sql-method-bodies`, а также опциональные
+  слои `user`/`project` и осторожная эвристика, включённая по умолчанию
+  (отключается в каталоге через `settings.sql.heuristic.enabled: false`).
+  Тела методов, сопоставленные `method-body`-правилами (PF2 `_all*`/`join*Model`
+  и builder-методы, либо проектные правила каталога), считаются
+  SQL-фрагментами, включая литеральный SQL внутри `$result[...]`/`$lQuery[...]`;
+  кастомные обёртки добавляются проектными правилами каталога. Вложенные
+  выражения Parser3 внутри SQL-тел сохраняют свои токены Parser3;
+  SQL-выделяющие ветви `^if`/`^ifdef`/`^switch`/`^case`/`^foreach`/`^for`
+  размечаются как SQL с дырами-разделителями между ветвями, остальные
+  вложенные вызовы остаются Parser3-дырами; PL/SQL и T-SQL не разбираются.
 
 ## Настройки
 
@@ -222,6 +253,29 @@ SQL-настройки и данные каталога не хранятся в
 `classPathRoots`, `include`, `exclude`). Невалидные слои отклоняются целиком с
 ошибками файла и JSON Pointer; сервер сохраняет последний валидный снимок и
 перезагружает каталог без переразбора CST.
+
+Проектные `sqlRules` поддерживают три вида правил: `call`, `option` и
+`method-body`. Правило `method-body` принимает `methods`, `namePattern` и
+необязательный `resultVariables` (проекция `$result[...]`/`$lQuery[...]`).
+Например, кастомный SQL-хелпер или обёртку можно описать в
+`.parser3-apus/catalog.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "sqlRules": [
+    {
+      "id": "project.sql-fragment",
+      "match": {
+        "kind": "method-body",
+        "methods": ["joinHousesModel"],
+        "resultVariables": ["result"]
+      },
+      "sql": { "mode": "expression", "interpolation": "parser3" }
+    }
+  ]
+}
+```
 
 ## Команды и вывод
 

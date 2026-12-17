@@ -12,6 +12,9 @@
   `asContext[where|update|group|select]`, `^apply-taint[sql][...]` и
   SQL-ветвей `^if`/`^ifdef`/`^switch`/`^case`/`^foreach`/`^for`; в каталог
   добавлены MAIN-правила и literal/`requireSqlLike` guard-и.
+- SQL в телах методов PF2: правила `method-body`, встроенный пресет
+  `pf2.sql-method-bodies` (`_all*`, `join*Model`, builder-методы), проектные
+  правила каталога и литеральные SQL-строки в `$result[...]`/`$lQuery[...]`.
 
 ### Исправлено
 
