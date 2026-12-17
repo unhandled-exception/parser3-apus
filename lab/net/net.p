@@ -8,13 +8,13 @@ locals
 static
 
 @auto[]
-  $self.__urlRegexes[^hash::create[]]
+  $self._urlRegexes[^hash::create[]]
 
 @parseURL[aURL;aOptions] -> [hash]
 ## Разбирает URL и возвращает хеш компонентов; пустой/невалидный вход — [].
 ## aURL — разбираемый URL.
 ## aOptions.decode(false) — декодировать %XX и + в params.name/params.value.
-## Regexp компилируются лениво при первом обращении и кешируются в $self.__urlRegexes.
+## Regexp компилируются лениво при первом обращении и кешируются в $self._urlRegexes.
 ## Возвращает хеш: scheme, user, password, host, port, path, query, fragment, url, params, kind.
   $result[]
 
@@ -25,17 +25,18 @@ static
   $aOptions[^hash::create[$aOptions]]
   $lDecode(^aOptions.decode.bool(false))
 
-# ленивая инициализация regexp: компилируем только отсутствующий ключ
-  ^if(!^self.__urlRegexes.contains[authority]){
-    $self.__urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
+# 2. Ленивая компиляция regexp и кеширование в _urlRegexes
+  ^if(!^self._urlRegexes.contains[authority]){
+    $self._urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
   }
-  ^if(!^self.__urlRegexes.contains[relative]){
-    $self.__urlRegexes.relative[^regex::create[^^([^^?#\s\x00-\x1f\x7f]*)(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][x]]
+  ^if(!^self._urlRegexes.contains[relative]){
+    $self._urlRegexes.relative[^regex::create[^^([^^?#\s\x00-\x1f\x7f]*)(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][x]]
   }
-  ^if(!^self.__urlRegexes.contains[opaque]){
-    $self.__urlRegexes.opaque[^regex::create[^^([A-Za-z][A-Za-z0-9+.-]*):(.*)^$][s]]
+  ^if(!^self._urlRegexes.contains[opaque]){
+    $self._urlRegexes.opaque[^regex::create[^^([A-Za-z][A-Za-z0-9+.-]*):(.*)^$][s]]
   }
 
+# 3. Подготовка рабочего URL и результата по умолчанию
   $lWorkURL[$aURL]
   $result[
     $.scheme[]
@@ -51,7 +52,8 @@ static
     $.kind[]
   ]
 
-  $lMatched[^lWorkURL.match[$self.__urlRegexes.authority]]
+# 4. Классификация URL: authority, opaque или relative
+  $lMatched[^lWorkURL.match[$self._urlRegexes.authority]]
 
 # schemeless host:port — эвристика, если после : идут цифры
   ^if(!$lMatched){
@@ -59,7 +61,6 @@ static
     ^if($lColon > 0){
       $lAfter[^aURL.mid($lColon + 1)]
       $lDigits[]
-      $lRest[]
       $lDigitMap[0123456789]
       $lIndex(0)
       $lLength(^lAfter.length[])
@@ -70,13 +71,12 @@ static
           ^lIndex.inc[]
           ^continue[]
         }
-        $lRest[^lAfter.mid($lIndex)]
         ^break[]
       }
 
       ^if($lDigits ne ""){
         $lCandidate[//$aURL]
-        $lCandidateMatch[^lCandidate.match[$self.__urlRegexes.authority]]
+        $lCandidateMatch[^lCandidate.match[$self._urlRegexes.authority]]
         ^if($lCandidateMatch){
           $lMatched[$lCandidateMatch]
           $lWorkURL[$lCandidate]
@@ -86,6 +86,7 @@ static
   }
 
   ^if($lMatched){
+#   Разбор authority: userinfo, host, port, path/query/fragment
     $result.kind[authority]
 
     ^if(def $lMatched.1){
@@ -106,9 +107,9 @@ static
     $result.host[$lMatched.3]
 
     ^if(def $lMatched.4 && $lMatched.4 ne ""){
-      $result.portValue(^lMatched.4.int(0))
-      ^if($result.portValue >= 1 && $result.portValue <= 65535){
-        $result.port[$result.portValue]
+      $lPortValue(^lMatched.4.int(0))
+      ^if($lPortValue >= 1 && $lPortValue <= 65535){
+        $result.port[${lPortValue}]
       }
     }
 
@@ -122,18 +123,19 @@ static
       $result.fragment[$lMatched.7]
     }
   }{
+#   Разбор opaque и relative
     ^if(^aURL.left(2) eq "//"){
       ^return[$void]
     }
 
-    $lOpaqueMatch[^aURL.match[$self.__urlRegexes.opaque]]
+    $lOpaqueMatch[^aURL.match[$self._urlRegexes.opaque]]
     ^if($lOpaqueMatch){
       $lRest[$lOpaqueMatch.2]
       ^if(^lRest.left(2) eq "//"){
         ^return[$void]
       }
 
-      $lParts[^lRest.match[$self.__urlRegexes.relative]]
+      $lParts[^lRest.match[$self._urlRegexes.relative]]
       ^if(!$lParts){
         ^return[$void]
       }
@@ -144,7 +146,7 @@ static
       $result.query[^if(def $lParts.2){$lParts.2}]
       $result.fragment[^if(def $lParts.3){$lParts.3}]
     }{
-      $lRelativeMatch[^aURL.match[$self.__urlRegexes.relative]]
+      $lRelativeMatch[^aURL.match[$self._urlRegexes.relative]]
       ^if(!$lRelativeMatch){
         ^return[$void]
       }
@@ -156,6 +158,7 @@ static
     }
   }
 
+# 5. Разбор query на таблицу params и декодирование
   $result.params[^table::create{name^#09value^#09hasEquals}]
   ^if($result.query ne ""){
     $lRest[$result.query]

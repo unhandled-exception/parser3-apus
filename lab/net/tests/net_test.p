@@ -207,7 +207,8 @@ locals
 @testControlCharsWhitespaceAndEmpty[]
 ## Пустой, void и невалидный URL (пробелы, control chars, битый authority) дают [].
   ^self.assertInvalid[]
-  ^self.assertInvalid[]
+  $lEmpty[^taint[as-is][]]
+  ^self.assertInvalid[$lEmpty]
   ^self.assertInvalid[https://exa mple.com/]
   ^self.assertInvalid[https://example.com/a b]
   ^self.assertInvalid[https://example.com/a^#01b]

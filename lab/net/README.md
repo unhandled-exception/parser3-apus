@@ -82,7 +82,7 @@ $r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(
 - `params`: одна строка на параметр в порядке появления; дубликаты имён
   сохраняются; разделители `&` и `;`; пустые куски пропускаются; `?flag` →
   `hasEquals=false`, `?flag=` → `hasEquals=true`.
-- Хеш `__urlRegexes` создаётся в `@auto[]`, а regexp компилируются лениво в
+- Хеш `_urlRegexes` создаётся в `@auto[]`, а regexp компилируются лениво в
   `parseURL` и кешируются в нём (ключи `authority`/`relative`/`opaque`);
   повторные вызовы не компилируют regex заново.
 
