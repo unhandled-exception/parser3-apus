@@ -310,7 +310,75 @@ suite('Parser3 APUS extension integration', function () {
     }
   });
 
-  test('concurrent document opens start one language server and folder changes do not restart it', async function () {
+  test('commands restartServer/validateCatalog work and server.enabled=false is respected', async function () {
+    await vscode.commands.executeCommand('parser3-apus.restartServer');
+    const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
+    const api = await ext.activate();
+    let offset = api.getOutputText().length;
+    await vscode.commands.executeCommand('parser3-apus.validateCatalog');
+    const successOk = await waitFor(
+      () => api.getOutputText().slice(offset).includes('catalog validation passed'),
+      3000,
+    );
+    assert.ok(successOk, 'validate output captured in Parser3 APUS channel');
+    assert.ok(api.getOutputText().slice(offset).includes('Validate Catalog:'));
+    assert.ok(api.getOutputText().slice(offset).includes('Catalog OK'));
+
+    const badDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-bad-catalog-'));
+    fs.mkdirSync(path.join(badDir, '.parser3-apus'), { recursive: true });
+    fs.writeFileSync(
+      path.join(badDir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        classes: [{ id: 'x', name: 'X', methods: [], extraField: true }],
+      }),
+    );
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    const folderOffset = api.getOutputText().length;
+    vscode.workspace.updateWorkspaceFolders(folders.length, 0, {
+      uri: vscode.Uri.file(badDir),
+      name: 'bad-catalog',
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    const folderDelta = api.getOutputText().slice(folderOffset);
+    assert.strictEqual(
+      (folderDelta.match(/\[info\] language server started/g) ?? []).length,
+      0,
+      `workspace folder change must not restart the server:\n${folderDelta}`,
+    );
+    try {
+      offset = api.getOutputText().length;
+      await vscode.commands.executeCommand('parser3-apus.validateCatalog');
+      const failedOk = await waitFor(
+        () => api.getOutputText().slice(offset).includes('catalog validation failed'),
+        3000,
+      );
+      assert.ok(failedOk, 'failure path captured in output');
+      assert.ok(api.getOutputText().slice(offset).includes('/classes/0/extraField'));
+    } finally {
+      const current = vscode.workspace.workspaceFolders ?? [];
+      const index = current.findIndex((f) => f.uri.fsPath === badDir);
+      if (index >= 0) vscode.workspace.updateWorkspaceFolders(index, 1);
+    }
+    const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
+    assert.ok(pkg.contributes.commands.some((c) => c.command === 'parser3-apus.restartServer'));
+    assert.ok(pkg.contributes.commands.some((c) => c.command === 'parser3-apus.validateCatalog'));
+    await vscode.workspace
+      .getConfiguration('parser3-apus')
+      .update('server.enabled', false, vscode.ConfigurationTarget.Global);
+    try {
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+      // Базовая подсветка/язык продолжают работать без сервера.
+      const { doc } = await openParser3('@main[]\n');
+      assert.strictEqual(doc.languageId, 'parser3');
+    } finally {
+      await vscode.workspace
+        .getConfiguration('parser3-apus')
+        .update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+    }
+  });
+  test('concurrent document opens and server.path changes start one language server', async function () {
     const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
     assert.ok(ext);
     const api = await ext.activate();
@@ -376,92 +444,9 @@ suite('Parser3 APUS extension integration', function () {
         `expected one language server start, got:\n${raceDelta}`,
       );
 
-      const extraDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-extra-folder-'));
-      const beforeFolders = api.getOutputText().length;
-      const folders = vscode.workspace.workspaceFolders ?? [];
-      const adding = vscode.workspace.updateWorkspaceFolders(folders.length, 0, {
-        uri: vscode.Uri.file(extraDir),
-        name: 'extra-folder',
-      });
-      if (adding) await adding;
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      const folderDelta = api.getOutputText().slice(beforeFolders);
-      assert.strictEqual(
-        startCount(folderDelta),
-        0,
-        `workspace folder change must not restart the server:\n${folderDelta}`,
-      );
-      const current = vscode.workspace.workspaceFolders ?? [];
-      const index = current.findIndex((folder) => folder.uri.fsPath === extraDir);
-      if (index >= 0) {
-        const removing = vscode.workspace.updateWorkspaceFolders(index, 1);
-        if (removing) await removing;
-      }
     } finally {
       await config.update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
       await config.update('server.path', undefined, vscode.ConfigurationTarget.Global);
-      await vscode.commands.executeCommand('parser3-apus.restartServer');
-    }
-  });
-
-  test('commands restartServer/validateCatalog work and server.enabled=false is respected', async function () {
-    await vscode.commands.executeCommand('parser3-apus.restartServer');
-    const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
-    const api = await ext.activate();
-    let offset = api.getOutputText().length;
-    await vscode.commands.executeCommand('parser3-apus.validateCatalog');
-    const successOk = await waitFor(
-      () => api.getOutputText().slice(offset).includes('catalog validation passed'),
-      3000,
-    );
-    assert.ok(successOk, 'validate output captured in Parser3 APUS channel');
-    assert.ok(api.getOutputText().slice(offset).includes('Validate Catalog:'));
-    assert.ok(api.getOutputText().slice(offset).includes('Catalog OK'));
-
-    const badDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-bad-catalog-'));
-    fs.mkdirSync(path.join(badDir, '.parser3-apus'), { recursive: true });
-    fs.writeFileSync(
-      path.join(badDir, '.parser3-apus', 'catalog.json'),
-      JSON.stringify({
-        schemaVersion: 1,
-        classes: [{ id: 'x', name: 'X', methods: [], extraField: true }],
-      }),
-    );
-    const folders = vscode.workspace.workspaceFolders ?? [];
-    vscode.workspace.updateWorkspaceFolders(folders.length, 0, {
-      uri: vscode.Uri.file(badDir),
-      name: 'bad-catalog',
-    });
-    await new Promise((r) => setTimeout(r, 300));
-    try {
-      offset = api.getOutputText().length;
-      await vscode.commands.executeCommand('parser3-apus.validateCatalog');
-      const failedOk = await waitFor(
-        () => api.getOutputText().slice(offset).includes('catalog validation failed'),
-        3000,
-      );
-      assert.ok(failedOk, 'failure path captured in output');
-      assert.ok(api.getOutputText().slice(offset).includes('/classes/0/extraField'));
-    } finally {
-      const current = vscode.workspace.workspaceFolders ?? [];
-      const index = current.findIndex((f) => f.uri.fsPath === badDir);
-      if (index >= 0) vscode.workspace.updateWorkspaceFolders(index, 1);
-    }
-    const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
-    assert.ok(pkg.contributes.commands.some((c) => c.command === 'parser3-apus.restartServer'));
-    assert.ok(pkg.contributes.commands.some((c) => c.command === 'parser3-apus.validateCatalog'));
-    await vscode.workspace
-      .getConfiguration('parser3-apus')
-      .update('server.enabled', false, vscode.ConfigurationTarget.Global);
-    try {
-      await vscode.commands.executeCommand('parser3-apus.restartServer');
-      // Базовая подсветка/язык продолжают работать без сервера.
-      const { doc } = await openParser3('@main[]\n');
-      assert.strictEqual(doc.languageId, 'parser3');
-    } finally {
-      await vscode.workspace
-        .getConfiguration('parser3-apus')
-        .update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
       await vscode.commands.executeCommand('parser3-apus.restartServer');
     }
   });
