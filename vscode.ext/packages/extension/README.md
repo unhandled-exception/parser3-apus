@@ -26,8 +26,10 @@ standalone `parser3-apus-lsp` tarball from the release.
   it. Anchors `^^`/`^$`, character classes, groups/lookarounds, quantifiers,
   backreferences and escapes receive regexp scopes; Parser3 escapes `^;`,
   `^(`, `^[`, `^#HH` and `$var`/`^call` interpolation do not break argument
-  boundaries. Ordinary strings, paths, `taint[regex]` and non-regexp arguments
-  keep normal highlighting.
+  boundaries. Multiline regexp arguments are supported, including regexp
+  fragments inside `^if` (and other flow call) `{...}` branches with Parser3
+  interpolation preserved. Ordinary strings, paths, `taint[regex]` and
+  non-regexp arguments keep normal highlighting.
 - Standard VS Code line comments using `lineComment: { "comment": "#",
   "noIndent": true }`; `blockComment` is not declared. Toggle Line Comment puts
   `#` in column 1 on every selected line; blocks are commented line by line.
@@ -195,7 +197,9 @@ scope `source.parser3`). Это самостоятельное расширен�
   него. Якоря `^^`/`^$`, классы символов, группы/lookaround, квантификаторы,
   обратные ссылки и escape-последовательности получают regexp-scope-ы;
   Parser3-экранирования `^;`, `^(`, `^[`, `^#HH` и интерполяция `$var`/`^call`
-  не ломают границы аргументов. Обычные строки, пути, `taint[regex]` и
+  не ломают границы аргументов. Поддерживаются многострочные regexp-аргументы,
+  включая regexp-фрагменты внутри веток `^if` (и других flow-вызовов) `{...}`
+  с сохранением Parser3-интерполяции. Обычные строки, пути, `taint[regex]` и
   не-regexp аргументы сохраняют обычную подсветку.
 - Штатное строчное комментирование VS Code с `lineComment: { "comment": "#",
   "noIndent": true }`; `blockComment` не объявляется. Toggle Line Comment

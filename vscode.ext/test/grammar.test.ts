@@ -593,11 +593,118 @@ describe('TextMate grammar', () => {
     expect(hasScope(tokenExact(line, 'jpe').scopes, 'meta.group.regexp')).toBe(true);
   });
 
-  it('does not leak state after unclosed regexp groups or classes', () => {
+  it('highlights multiline regexp arguments with flow branches', () => {
+    const source = [
+      '$lMatches[^aURL.match[',
+      '    ^^',
+      '    (?:([a-zA-Z0-9]+?):(?://)?)?   # 1 - protocol',
+      '    ^if(!^aOptions.skipAuth.bool(false)){',
+      '        (?:(\\S+?)(?::(\\S+?))?@)?   # 2 - user, 3 - password',
+      '    }{',
+      '        ()()',
+      '    }',
+      '    (?:([a-z0-9-\\.]*?@[a-z0-9-9])) # 4 - host',
+      '    ^$',
+      '][xi]]',
+      '@CLASS',
+      'After',
+    ].join('\n');
+    const lines = tokenizeLines(source);
+
+    const anchorLine = getLine(lines, '    ^^');
+    expect(hasScope(tokenExact(anchorLine, '^^').scopes, 'keyword.control.anchor.regexp')).toBe(true);
+    expect(hasScope(tokenExact(anchorLine, '^^').scopes, 'string.regexp.parser3')).toBe(true);
+
+    const protocolLine = getLine(
+      lines,
+      '    (?:([a-zA-Z0-9]+?):(?://)?)?   # 1 - protocol',
+    );
+    expect(lineHasScope(protocolLine, 'string.regexp.parser3')).toBe(true);
+    expect(lineHasScope(protocolLine, 'meta.group.regexp')).toBe(true);
+    expect(lineHasScope(protocolLine, 'punctuation.definition.group.no-capture.regexp')).toBe(true);
+    expect(lineHasScope(protocolLine, 'keyword.operator.quantifier.regexp')).toBe(true);
+
+    const ifLine = getLine(lines, '    ^if(!^aOptions.skipAuth.bool(false)){');
+    expect(hasScope(tokenExact(ifLine, '^if').scopes, 'keyword.control.flow.parser3')).toBe(true);
+    expect(lineHasScope(ifLine, 'entity.name.function.parser3')).toBe(true);
+
+    const branchLine = getLine(
+      lines,
+      '        (?:(\\S+?)(?::(\\S+?))?@)?   # 2 - user, 3 - password',
+    );
+    expect(lineHasScope(branchLine, 'string.regexp.parser3')).toBe(true);
+    expect(lineHasScope(branchLine, 'meta.group.regexp')).toBe(true);
+    expect(lineHasScope(branchLine, 'constant.character')).toBe(true);
+    expect(lineHasScope(branchLine, 'keyword.operator.quantifier.regexp')).toBe(true);
+
+    const elseLine = getLine(lines, '        ()()');
+    expect(lineHasScope(elseLine, 'meta.group.regexp')).toBe(true);
+    expect(lineHasScope(elseLine, 'punctuation.definition.group.regexp')).toBe(true);
+
+    const hostLine = getLine(
+      lines,
+      '    (?:([a-z0-9-\\.]*?@[a-z0-9-9])) # 4 - host',
+    );
+    expect(lineHasScope(hostLine, 'constant.other.character-class.set.regexp')).toBe(true);
+    expect(lineHasScope(hostLine, 'constant.other.character-class.range.regexp')).toBe(true);
+    expect(lineHasScope(hostLine, 'keyword.operator.quantifier.regexp')).toBe(true);
+
+    const closeLine = getLine(lines, '][xi]]');
+    expect(hasScope(tokenExact(closeLine, 'xi').scopes, 'string.regexp.parser3')).toBe(false);
+
+    const directive = getLine(lines, '@CLASS');
+    expect(directive.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
+    expect(lineHasScope(directive, 'string.regexp.parser3')).toBe(false);
+    expect(lineHasScope(getLine(lines, 'After'), 'string.regexp.parser3')).toBe(false);
+  });
+
+  it('highlights multiline regexp groups and character classes', () => {
+    const source = [
+      '^string.match[',
+      '  (foo',
+      '   |bar)?',
+      '  [a-z\\d',
+      '   ^;]+',
+      '][g]',
+      '@CLASS',
+      'After',
+    ].join('\n');
+    const lines = tokenizeLines(source);
+
+    const groupStart = getLine(lines, '  (foo');
+    expect(lineHasScope(groupStart, 'string.regexp.parser3')).toBe(true);
+    expect(lineHasScope(groupStart, 'meta.group.regexp')).toBe(true);
+
+    const groupMiddle = getLine(lines, '   |bar)?');
+    expect(hasScope(tokenExact(groupMiddle, '|').scopes, 'keyword.operator.or.regexp')).toBe(true);
+    expect(lineHasScope(groupMiddle, 'meta.group.regexp')).toBe(true);
+    expect(lineHasScope(groupMiddle, 'keyword.operator.quantifier.regexp')).toBe(true);
+
+    const classStart = getLine(lines, '  [a-z\\d');
+    expect(lineHasScope(classStart, 'constant.other.character-class.set.regexp')).toBe(true);
+    expect(lineHasScope(classStart, 'constant.other.character-class.range.regexp')).toBe(true);
+    expect(hasScope(tokenExact(classStart, '\\d').scopes, 'constant.character')).toBe(true);
+
+    const classEnd = getLine(lines, '   ^;]+');
+    expect(hasScope(tokenExact(classEnd, '^;').scopes, 'constant.character.escape.parser3')).toBe(true);
+    expect(lineHasScope(classEnd, 'constant.other.character-class.set.regexp')).toBe(true);
+    expect(lineHasScope(classEnd, 'keyword.operator.quantifier.regexp')).toBe(true);
+
+    const closeLine = getLine(lines, '][g]');
+    expect(hasScope(tokenExact(closeLine, 'g').scopes, 'string.regexp.parser3')).toBe(false);
+
+    const directive = getLine(lines, '@CLASS');
+    expect(directive.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
+    expect(lineHasScope(directive, 'string.regexp.parser3')).toBe(false);
+    expect(lineHasScope(getLine(lines, 'After'), 'string.regexp.parser3')).toBe(false);
+  });
+
+  it('does not leak state after unclosed regexp groups', () => {
     const source = [
       String.raw`^string.match[^(a]`,
       String.raw`^string.match[(a]`,
       String.raw`^string.match[[a]`,
+      '  b]',
       '@CLASS',
       'After',
     ].join('\n');
@@ -612,6 +719,11 @@ describe('TextMate grammar', () => {
       expect(last.text).toBe(']');
       expect(hasScope(last.scopes, 'punctuation.section.square.end.parser3')).toBe(true);
     }
+    const continuedLine = getLine(lines, '  b]');
+    const continuedLast = continuedLine[continuedLine.length - 1];
+    expect(continuedLast.text).toBe(']');
+    expect(hasScope(continuedLast.scopes, 'punctuation.section.square.end.parser3')).toBe(true);
+    expect(lineHasScope(continuedLine, 'string.regexp.parser3')).toBe(true);
     const directive = getLine(lines, '@CLASS');
     expect(directive.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
     expect(lineHasScope(directive, 'string.regexp.parser3')).toBe(false);
