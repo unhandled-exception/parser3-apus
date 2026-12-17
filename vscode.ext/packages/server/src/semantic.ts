@@ -163,6 +163,7 @@ export function computeSemanticTokens(
     add(range, 'class', ['declaration'], 10);
   }
   for (const method of parse.symbols.methods) {
+    // У неявного main нет реального имени в тексте — пустой диапазон не отдаём.
     if (method.implicitMain || method.nameRange.end <= method.nameRange.start) continue;
     const mods: SemanticModifier[] = ['declaration'];
     if (method.isStatic) mods.push('static');

@@ -78,6 +78,23 @@
           ],
           "decorator": [
             "keyword.control.directive.parser3"
+          ],
+          "string": [
+            "string"
+          ],
+          "comment": [
+            "comment"
+          ],
+          "keyword": [
+            "keyword.control.flow.parser3",
+            "keyword.parser3",
+            "keyword"
+          ],
+          "number": [
+            "constant.numeric"
+          ],
+          "operator": [
+            "keyword.operator"
           ]
         }
       }

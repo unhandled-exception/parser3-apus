@@ -160,7 +160,13 @@ describe('TextMate grammar', () => {
       '^self.cleanMethodArgument[]',
       '^var.inc[]',
       '^if($a){x}',
+      '^for($a){x}',
+      '^while($a){x}',
+      '^continue[]',
+      '^break[]',
+      '^return[]',
       '^eval($a)',
+      '^process($a)',
     ].join('\n');
     const lines = tokenizeLines(text);
 
@@ -213,8 +219,14 @@ describe('TextMate grammar', () => {
     const ifLine = findLine(lines, '^if($a)');
     expect(hasScope(ifLine.find((t) => t.text === '^if')!.scopes, 'keyword.control.flow')).toBe(true);
     expect(hasScope(ifLine.flatMap((t) => t.scopes), 'variable.other.parser3')).toBe(true);
-    const evalLine = findLine(lines, '^eval($a)');
-    expect(hasScope(evalLine.find((t) => t.text === '^eval')!.scopes, 'keyword.parser3')).toBe(true);
+    for (const keyword of ['for', 'while', 'continue', 'break', 'return']) {
+      const line = lines.find((tokens) => tokens.map((t) => t.text).join('').startsWith(`^${keyword}`))!;
+      expect(hasScope(line[0].scopes, 'keyword.control.flow')).toBe(true);
+    }
+    for (const keyword of ['eval', 'process']) {
+      const line = lines.find((tokens) => tokens.map((t) => t.text).join('').startsWith(`^${keyword}`))!;
+      expect(hasScope(line[0].scopes, 'keyword.parser3')).toBe(true);
+    }
   });
 
   it('styles ^rem as a comment including nested braces and ^} escapes', () => {
@@ -248,6 +260,11 @@ describe('TextMate grammar', () => {
       variable: ['variable.other.parser3'],
       property: ['variable.other.parser3'],
       decorator: ['keyword.control.directive.parser3'],
+      string: ['string'],
+      comment: ['comment'],
+      keyword: ['keyword.control.flow.parser3', 'keyword.parser3', 'keyword'],
+      number: ['constant.numeric'],
+      operator: ['keyword.operator'],
     });
   });
 

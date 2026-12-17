@@ -168,7 +168,13 @@ describe('semantic tokens', () => {
       '^switch($v){^case[x]}',
       '^MyClass:if[]',
       '^obj.process[]',
-      '@/balances/{year}[a]',
+      '@/balances/debts/accounts/month/{year}-{month}<post> ~ debts-accounts-month[a]',
+      '^for($v){x}',
+      '^while($v){x}',
+      '^continue[]',
+      '^break[]',
+      '^return[]',
+      '^process($v)',
     ].join('\n');
     const { dir, ws } = setupProject({ 'main.p': code });
     const tokens = tokensFor(ws, path.join(dir, 'main.p'));
@@ -206,8 +212,24 @@ describe('semantic tokens', () => {
       ['method', '^obj.process', []],
     ]);
     expect(lineTokens(10).map((t) => [t.type, t.text])).toEqual([
-      ['method', '@/balances/{year}'],
+      ['method', '@/balances/debts/accounts/month/{year}-{month}<post> ~ debts-accounts-month'],
       ['parameter', 'a'],
+    ]);
+    expect(
+      tokens
+        .filter((t) => t.type === 'keyword' && t.text.startsWith('^'))
+        .map((t) => t.text),
+    ).toEqual([
+      '^if',
+      '^eval',
+      '^switch',
+      '^case',
+      '^for',
+      '^while',
+      '^continue',
+      '^break',
+      '^return',
+      '^process',
     ]);
   });
 
