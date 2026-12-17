@@ -47,7 +47,9 @@ describe('parser', () => {
       ['rest', 'variadic'],
       ['named', 'named'],
     ]);
-    expect(foo.locals.map((p) => p.name)).toEqual(['locals', 'result']);
+    expect(foo.locals).toEqual([]);
+    expect(foo.allVarsLocal).toBe(true);
+    expect(foo.explicitResult).toBe(true);
     expect(foo.headerCommentRange).toBeDefined();
     expect(text.slice(foo.headerCommentRange!.start, foo.headerCommentRange!.end)).toContain(
       'comment without hash',
@@ -58,6 +60,63 @@ describe('parser', () => {
     expect(text.slice(bar.headerCommentRange!.start, bar.headerCommentRange!.end)).toContain(
       'comment with tab',
     );
+  });
+
+  it('models locals markers, explicit result and class-level locals', () => {
+    const text = [
+      '@CLASS',
+      'Plain',
+      '@plain[a][lone]',
+      '@CLASS',
+      'Local',
+      '@OPTIONS',
+      'locals',
+      '@all[a][named]',
+      '@marker[a][locals;result;named]',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    expect(result.symbols.classes.map((c) => [c.name, c.allVarsLocal])).toEqual([
+      ['Plain', false],
+      ['Local', true],
+    ]);
+    const plain = result.symbols.methods.find((m) => m.name === 'plain')!;
+    expect(plain.allVarsLocal).toBe(false);
+    expect(plain.explicitResult).toBe(false);
+    expect(plain.locals.map((l) => l.name)).toEqual(['lone']);
+    const all = result.symbols.methods.find((m) => m.name === 'all')!;
+    expect(all.allVarsLocal).toBe(true);
+    expect(all.explicitResult).toBe(false);
+    expect(all.locals.map((l) => l.name)).toEqual(['named']);
+    const marker = result.symbols.methods.find((m) => m.name === 'marker')!;
+    expect(marker.allVarsLocal).toBe(true);
+    expect(marker.explicitResult).toBe(true);
+    expect(marker.locals.map((l) => l.name)).toEqual(['named']);
+  });
+
+  it('creates an implicit main method for files without directives or explicit methods', () => {
+    const text = '<div>$x[1]</div>\n';
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    expect(result.hasExplicitMethods).toBe(false);
+    expect(result.symbols.methods).toHaveLength(1);
+    const main = result.symbols.methods[0];
+    expect(main).toMatchObject({
+      name: 'main',
+      className: 'MAIN',
+      implicitMain: true,
+      isStatic: false,
+      allVarsLocal: false,
+      explicitResult: false,
+      range: { start: 0, end: text.length },
+    });
+    expect(main.parameters).toEqual([]);
+    expect(main.locals).toEqual([]);
+
+    const explicit = parse('@main[]\n$y[1]\n');
+    expect(explicit.symbols.methods.map((m) => [m.name, m.implicitMain])).toEqual([['main', false]]);
+    const withDirective = parse('@CLASS\nFoo\n');
+    expect(withDirective.symbols.methods).toEqual([]);
   });
 
   it('distinguishes put $var(...) from call ^var.method and handles ++/--/apus calls', () => {

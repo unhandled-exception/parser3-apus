@@ -67,6 +67,7 @@ export interface ClassDeclaration {
   nameRange: Range;
   options: string[];
   optionRanges: Range[];
+  allVarsLocal: boolean;
   baseName?: string;
   baseRange?: Range;
   isPartial: boolean;
@@ -91,6 +92,9 @@ export interface MethodDeclaration {
   range: Range;
   parameters: MethodParameterDeclaration[];
   locals: MethodParameterDeclaration[];
+  allVarsLocal: boolean;
+  explicitResult: boolean;
+  explicitResultRange?: Range;
   parametersRange?: Range;
   localsRange?: Range;
   headerCommentRange?: Range;
@@ -187,6 +191,7 @@ export interface VariableOccurrence {
   nameRange: Range;
   kind: 'read' | 'write' | 'field';
   propertyChain: string[];
+  propertyNameRanges: Range[];
   node: CstNode;
 }
 
