@@ -7,7 +7,7 @@ description: >
   отключаемый раздел про расширения Apus (apus/*); для работы только с
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Parser3: правила для агента
@@ -94,6 +94,12 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   `^switch[$x.CLASS_NAME]` — диспетчеризация по типу.
 - `^break[cond]` / `^continue[cond]` — условные формы; без аргумента —
   безусловные.
+- `foreach` у коллекций: `table.foreach[rownum;row]{...}`, `array.foreach[index;value]{...}`,
+  `hash.foreach[key;value]{...}`. Имена переменных произвольные (`k;v` у `hash` —
+  просто историческая привычка); ненужную часть опускай (`.foreach[;row]`,
+  `.foreach[n;]`) — пустое имя не создаёт переменную. Для обхода строк таблицы
+  предпочитай `foreach` вместо `menu`: тело с `$row.field` переносится на
+  `hash`/`array` без переписывания.
 - В методах используй ранние `^return[...]` вместо вложенных `if/else`;
   финальный результат оставляй в `$result[...]` или `$result(...)`, не пиши
   `^return` в конце метода, если не нужен ранний выход. Если метод возвращает
@@ -257,8 +263,8 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   `.count[]`. `hash.sort` мутирует хеш — сначала копия, если исходник нужен.
 - Таблицы: `^table::create{col1^#09col2^#0Aval1^#09val2}` (ячейки через TAB,
   строки через LF), `^table::create[nameless]{...}` — одна колонка,
-  `.menu{...}[sep]`, `.foreach[row]{...}[sep]`, `.count[]`, `.columns[]`,
-  `.append{...}`, `.select(...)`.
+  `.foreach[rowNum;row]{...}[sep]`, `.menu{...}[sep]`, `.count[]`,
+  `.columns[]`, `.append{...}`, `.select(...)`.
 - Дата: `^date::create[...]` (строка даты, timestamp или `y;m;d;...`),
   `^date::now[]`, `^date::today[]`, `.sql-string[]`, `.iso-string[]`,
   `.unix-timestamp[]`, `.roll[...]`.
