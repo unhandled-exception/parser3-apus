@@ -74,6 +74,8 @@ All repository file changes — code, tests, docs, CI, infrastructure and releas
 
 `apus-dev` and `master` are protected on GitHub: changes only via PR, force-push and deletion forbidden, and the always-running `ci` aggregator in `.github/workflows/ci.yml` is the single required status check (it fails on failed/cancelled jobs and treats skipped path-filtered jobs as success). GitHub does not require approvals (the owner is the only reviewer); approval and `code-review` remain process requirements. Every PR must run the `code-review` skill against `apus-dev` (Standards + Spec) automatically when the PR is opened — without waiting for a separate owner command — and reach LGTM, and the repository owner (the `unhandled-exception` account) must approve it before merge. The owner may waive only their own approval, in writing on the PR. Re-run code-review automatically after every round of fixes. The code-review requirement has no exceptions.
 
+When reporting a PR or issue to the owner, always include its full clickable URL — `https://github.com/unhandled-exception/parser3-apus/pull/<n>` or `https://github.com/unhandled-exception/parser3-apus/issues/<n>` — not just `#<n>`. To open one locally, `gh pr view <n> --web` or `gh issue view <n> --web`.
+
 ### Error texts
 
 - Public fork classes are named `apus/<class>` (`apus/crypto`, `apus/jwt`, …).
