@@ -34,7 +34,7 @@ $url[^apusNet:parseURL[$aURL;$aOptions]]
 |---|---|
 | `scheme` | схема в нижнем регистре |
 | `user`, `password` | из userinfo; пусто, если не заданы |
-| `host` | домен/IPv4 или IPv6 в квадратных скобках; для relative/opaque пусто |
+| `host` | домен, валидный IPv4 или IPv6 в квадратных скобках (zone id не поддерживается); для relative/opaque пусто |
 | `port` | строка, валидированная `1..65535`; иначе пусто |
 | `path`, `query`, `fragment` | сырые компоненты без ведущих `?`/`#` |
 | `url` | исходный URL |
@@ -95,6 +95,7 @@ $r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(
   `host:port`).
 - `kind` — ровно одно из `authority`, `relative`, `opaque`.
 - `host` и `port` непусты только у `authority`; у `relative`/`opaque` они пусты.
+- IP-литералы валидируются fail-closed: IPv4 — 4 октета `0..255` без ведущих нулей; IPv6 — compressed/full/IPv4-mapped формы, не больше одного `::`, 1–8 групп hex, IPv4-хвост только последним.
 - `user`/`password` заполняются только из userinfo `authority`; без `:` в
   userinfo `password` пуст.
 - `port` — либо пустая строка, либо каноническая строка числа `1..65535`.
@@ -114,6 +115,7 @@ $r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(
 - Пустой/void/невалидный URL (пробелы/control chars, битый authority,
   несколько `@`, backslash в authority) даёт `[]`, а не исключение.
 - Порт вне `1..65535` даёт пустой `port` при разобранном authority.
+- Некорректные IP-литералы (`999.1.1.1`, `[::::]`, `[gg::1]`, `[123]`) дают `[]`.
 - `^apusNet:parseURL` не является заменой канонизации host для CSRF,
   allowlist и SSRF-проверок: host/scheme для security-решений нужно
   нормализовать и проверять отдельно.

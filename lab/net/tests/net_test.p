@@ -231,6 +231,88 @@ q^#091^#09true
   ]]
   ^self.assertHashEquals[$lIDN;$lExpectedIDN]
 
+@testIPv4Addresses[]
+## IPv4-литералы в host: loopback и полный адрес с портом.
+  $lLoopback[^apusNet:parseURL[http://127.0.0.1/]]
+  $lExpectedLoopback[^self.expected[http://127.0.0.1/;authority;
+    $.scheme[http]
+    $.host[127.0.0.1]
+    $.path[/]
+  ]]
+  ^self.assertHashEquals[$lLoopback;$lExpectedLoopback]
+
+  $lPrivate[^apusNet:parseURL[https://192.168.0.1:8443/path]]
+  $lExpectedPrivate[^self.expected[https://192.168.0.1:8443/path;authority;
+    $.scheme[https]
+    $.host[192.168.0.1]
+    $.port[8443]
+    $.path[/path]
+  ]]
+  ^self.assertHashEquals[$lPrivate;$lExpectedPrivate]
+
+@testIPv6Addresses[]
+## Разные формы IPv6 в квадратных скобках: compressed, полный длинный, uppercase, IPv4-хвост.
+  $lFull[^apusNet:parseURL[https://[2001:0db8:85a3:0000:0000:8a2e:0370:7334]/path?q=1]]
+  $lFullParams[^table::create{name^#09value^#09hasEquals
+q^#091^#09true
+}]
+  $lExpectedFull[^self.expected[https://[2001:0db8:85a3:0000:0000:8a2e:0370:7334]/path?q=1;authority;
+    $.scheme[https]
+    $.host[[2001:0db8:85a3:0000:0000:8a2e:0370:7334]]
+    $.path[/path]
+    $.query[q=1]
+    $.params[$lFullParams]
+  ]]
+  ^self.assertHashEquals[$lFull;$lExpectedFull]
+
+  $lUpper[^apusNet:parseURL[https://[2001:DB8::1]/]]
+  $lExpectedUpper[^self.expected[https://[2001:DB8::1]/;authority;
+    $.scheme[https]
+    $.host[[2001:DB8::1]]
+    $.path[/]
+  ]]
+  ^self.assertHashEquals[$lUpper;$lExpectedUpper]
+
+  $lMapped[^apusNet:parseURL[https://[::ffff:192.0.2.128]/]]
+  $lExpectedMapped[^self.expected[https://[::ffff:192.0.2.128]/;authority;
+    $.scheme[https]
+    $.host[[::ffff:192.0.2.128]]
+    $.path[/]
+  ]]
+  ^self.assertHashEquals[$lMapped;$lExpectedMapped]
+
+  $lLinkLocal[^apusNet:parseURL[https://[fe80::1]/]]
+  $lExpectedLinkLocal[^self.expected[https://[fe80::1]/;authority;
+    $.scheme[https]
+    $.host[[fe80::1]]
+    $.path[/]
+  ]]
+  ^self.assertHashEquals[$lLinkLocal;$lExpectedLinkLocal]
+
+  $lUnspecified[^apusNet:parseURL[https://[::]/]]
+  $lExpectedUnspecified[^self.expected[https://[::]/;authority;
+    $.scheme[https]
+    $.host[[::]]
+    $.path[/]
+  ]]
+  ^self.assertHashEquals[$lUnspecified;$lExpectedUnspecified]
+
+@testInvalidIPAddresses[]
+## Некорректные IPv4/IPv6-литералы отклоняются fail-closed.
+  ^self.assertInvalid[http://999.1.1.1/]
+  ^self.assertInvalid[http://1.2.3/]
+  ^self.assertInvalid[http://1.2.3.4.5/]
+  ^self.assertInvalid[http://01.2.3.4/]
+  ^self.assertInvalid[https://[::::]/]
+  ^self.assertInvalid[https://[gg::1]/]
+  ^self.assertInvalid[https://[2001:db8:::1]/]
+  ^self.assertInvalid[https://^[2001:db8::1/]
+  ^self.assertInvalid[https://[1:2:3:4:5:6:7]/]
+  ^self.assertInvalid[https://[1:2:3:4:5:6:7:8:9]/]
+  ^self.assertInvalid[https://[1::2::3]/]
+  ^self.assertInvalid[https://[::ffff:999.0.0.1]/]
+  ^self.assertInvalid[http://::1/]
+
 @testParamsFlagsAndEmpty[]
 ## Query params: флаги, пустые значения, дубликаты, разделитель ';' и пустые куски.
   $lResult[^apusNet:parseURL[/p?flag&&a=1^;b=2&flag=^;=x&a=3]]

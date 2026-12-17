@@ -17,6 +17,7 @@ static
 ## Regexp компилируются лениво при первом обращении и кешируются в $self._urlRegexes.
 ## Возвращает хеш: scheme, user, password, host, port, path, query, fragment, url, params, kind.
 ## Инварианты: url — исходный вход; scheme в lower-case, пуст у relative и authority без явной схемы;
+## host — домен или валидный IP-литерал (IPv4/IPv6 без zone id), иначе [];
 ## host/port непусты только у authority;
 ## port — каноническая строка 1..65535 или пусто; path/query/fragment сырые без ведущих ?/#;
 ## params строится по query в порядке появления; невалидный вход — [] без исключений.
@@ -28,6 +29,8 @@ static
 
   $aOptions[^hash::create[$aOptions]]
   $lDecode(^aOptions.decode.bool(false))
+  $lDigitMap[0123456789]
+  $lHexMap[0123456789abcdefABCDEF]
 
   ^if(!^self._urlRegexes.contains[authority]){
     $self._urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
@@ -65,7 +68,6 @@ static
     ^if($lColon > 0){
       $lAfter[^aURL.mid($lColon + 1)]
       $lDigits[]
-      $lDigitMap[0123456789]
       $lIndex(0)
       $lLength(^lAfter.length[])
       ^while($lIndex < $lLength){
@@ -110,7 +112,199 @@ static
     }
 
 #   Host — часть authority до порта и пути; IPv6 уже вместе с квадратными скобками.
-    $result.host[$lMatched.3]
+    $lHostText[$lMatched.3]
+    $lHostValid(true)
+
+    ^if(^lHostText.left(1) eq "["){
+      $lHostLength(^lHostText.length[])
+      $lIPv6[^lHostText.mid(1;$lHostLength - 2)]
+      $lIPv6Length(^lIPv6.length[])
+      ^if($lIPv6Length eq 0){
+        $lHostValid(false)
+      }
+      ^if($lHostValid){
+        $lDoublePos[^lIPv6.pos[::]]
+        $lHasDouble(false)
+        $lLeft[$lIPv6]
+        $lRight[]
+        ^if($lDoublePos >= 0){
+          $lHasDouble(true)
+          $lLeft[^lIPv6.left($lDoublePos)]
+          $lRight[^lIPv6.mid($lDoublePos + 2)]
+          ^if(^lRight.pos[::] >= 0){
+            $lHostValid(false)
+          }
+          ^if($lLeft ne "" && (^lLeft.left(1) eq ":" || ^lLeft.right(1) eq ":")){
+            $lHostValid(false)
+          }
+          ^if($lRight ne "" && (^lRight.left(1) eq ":" || ^lRight.right(1) eq ":")){
+            $lHostValid(false)
+          }
+        }
+
+        $lParts[^A[]]
+        ^if($lLeft ne ""){
+          ^lParts.append[$lLeft]
+        }
+        ^if($lHasDouble && $lRight ne ""){
+          ^lParts.append[$lRight]
+        }
+        $lGroups[^A[]]
+        ^lParts.foreach[;part]{
+          $lPartLen(^part.length[])
+          $lStart(0)
+          ^while($lStart <= $lPartLen){
+            $lNext[^part.pos[:]($lStart)]
+            ^if($lNext < 0){
+              $lNext($lPartLen)
+            }
+            ^lGroups.append[^part.mid($lStart;$lNext - $lStart)]
+            ^if($lNext >= $lPartLen){
+              ^break[]
+            }
+            $lStart($lNext + 1)
+          }
+        }
+
+        $lGroupCount(0)
+        ^if($lHostValid){
+          ^lGroups.foreach[gi;grp]{
+            ^if(!$lHostValid){
+              ^break[]
+            }
+            ^if($grp eq ""){
+              $lHostValid(false)
+              ^break[]
+            }
+            ^if(^grp.pos[.] >= 0){
+              ^if($gi ne ^lGroups.count[] - 1){
+                $lHostValid(false)
+                ^break[]
+              }
+              $lOctets(0)
+              $lGrpStart(0)
+              $lGrpLen(^grp.length[])
+              ^while($lGrpStart <= $lGrpLen){
+                $lGrpDot[^grp.pos[.]($lGrpStart)]
+                ^if($lGrpDot < 0){
+                  $lGrpDot($lGrpLen)
+                }
+                $lGrpOct[^grp.mid($lGrpStart;$lGrpDot - $lGrpStart)]
+                ^if($lGrpOct eq "" || ^lGrpOct.length[] > 3 || (^lGrpOct.length[] > 1 && ^lGrpOct.left(1) eq "0")){
+                  $lHostValid(false)
+                  ^break[]
+                }
+                $lOctCheck(true)
+                $lScanOct(0)
+                ^while($lScanOct < ^lGrpOct.length[]){
+                  ^if(^lDigitMap.pos[^lGrpOct.mid($lScanOct;1)] < 0){
+                    $lOctCheck(false)
+                    ^break[]
+                  }
+                  ^lScanOct.inc[]
+                }
+                $lOctVal(^lGrpOct.int(-1))
+                ^if(!$lOctCheck || $lOctVal < 0 || $lOctVal > 255){
+                  $lHostValid(false)
+                  ^break[]
+                }
+                ^lOctets.inc[]
+                ^if($lGrpDot >= $lGrpLen){
+                  ^break[]
+                }
+                $lGrpStart($lGrpDot + 1)
+              }
+              ^if($lOctets != 4){
+                $lHostValid(false)
+              }
+              $lGroupCount($lGroupCount + 2)
+            }{
+              $lGrpLen(^grp.length[])
+              ^if($lGrpLen < 1 || $lGrpLen > 4){
+                $lHostValid(false)
+                ^break[]
+              }
+              $lScanGrp(0)
+              ^while($lScanGrp < $lGrpLen){
+                ^if(^lHexMap.pos[^grp.mid($lScanGrp;1)] < 0){
+                  $lHostValid(false)
+                  ^break[]
+                }
+                ^lScanGrp.inc[]
+              }
+              ^if(!$lHostValid){
+                ^break[]
+              }
+              $lGroupCount($lGroupCount + 1)
+            }
+          }
+        }
+        ^if($lHostValid){
+          ^if($lHasDouble){
+            ^if($lGroupCount > 7){
+              $lHostValid(false)
+            }
+          }{
+            ^if($lGroupCount != 8){
+              $lHostValid(false)
+            }
+          }
+        }
+      }
+    }{
+      $lDigitsDots(true)
+      $lScanHost(0)
+      ^while($lScanHost < ^lHostText.length[]){
+        $lHostChar[^lHostText.mid($lScanHost;1)]
+        ^if(^lDigitMap.pos[$lHostChar] < 0 && $lHostChar ne "."){
+          $lDigitsDots(false)
+          ^break[]
+        }
+        ^lScanHost.inc[]
+      }
+      ^if($lDigitsDots){
+        $lOctets(0)
+        $lHostStart(0)
+        $lHostLen2(^lHostText.length[])
+        ^while($lHostStart <= $lHostLen2){
+          $lHostDot[^lHostText.pos[.]($lHostStart)]
+          ^if($lHostDot < 0){
+            $lHostDot($lHostLen2)
+          }
+          $lHostOct[^lHostText.mid($lHostStart;$lHostDot - $lHostStart)]
+          ^if($lHostOct eq "" || ^lHostOct.length[] > 3 || (^lHostOct.length[] > 1 && ^lHostOct.left(1) eq "0")){
+            $lHostValid(false)
+            ^break[]
+          }
+          $lOctCheck(true)
+          $lScanOct(0)
+          ^while($lScanOct < ^lHostOct.length[]){
+            ^if(^lDigitMap.pos[^lHostOct.mid($lScanOct;1)] < 0){
+              $lOctCheck(false)
+              ^break[]
+            }
+            ^lScanOct.inc[]
+          }
+          $lOctVal(^lHostOct.int(-1))
+          ^if(!$lOctCheck || $lOctVal < 0 || $lOctVal > 255){
+            $lHostValid(false)
+            ^break[]
+          }
+          ^lOctets.inc[]
+          ^if($lHostDot >= $lHostLen2){
+            ^break[]
+          }
+          $lHostStart($lHostDot + 1)
+        }
+        ^if($lOctets != 4){
+          $lHostValid(false)
+        }
+      }
+    }
+    ^if(!$lHostValid){
+      ^return[$void]
+    }
+    $result.host[$lHostText]
 
 #   Порт берём только из диапазона 1..65535; невалидный порт оставляем пустым.
     ^if(def $lMatched.4 && $lMatched.4 ne ""){
