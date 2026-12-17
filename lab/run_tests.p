@@ -11,6 +11,8 @@ vendor/pf2/unittest.p
   $lProgram._loader[^labTestsLoader::create[]]
   ^lProgram.main[]
 
+#--------------------------------------------------------------------------------------------------
+
 @CLASS
 labTestsLoader
 
