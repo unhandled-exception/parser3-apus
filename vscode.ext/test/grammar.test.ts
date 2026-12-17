@@ -402,6 +402,8 @@ describe('TextMate grammar', () => {
       String.raw`^string.match[^[a^]b^]]`,
       String.raw`^string.match[a^{2,3^}]`,
       String.raw`^string.split[^regex::create[\s*,\s*;g];;v]`,
+      String.raw`^file:list[.; $.stat(true) $.filter[.*] $.no-such-options[] ]`,
+      String.raw`^file:list[.; $.filter[ $.hash[] ] ]`,
       '@CLASS',
       'EscapedOnly',
     ].join('\n');
@@ -437,9 +439,10 @@ describe('TextMate grammar', () => {
     }
 
     const escapedGroup = getLine(lines, String.raw`^string.match[a^(b^)c]`);
-    expect(hasScope(tokenExact(escapedGroup, '^(').scopes, 'punctuation.definition.group')).toBe(true);
-    expect(hasScope(tokenExact(escapedGroup, 'b').scopes, 'meta.group.regexp')).toBe(true);
-    expect(hasScope(tokenExact(escapedGroup, '^)').scopes, 'punctuation.definition.group')).toBe(true);
+    expect(hasScope(tokenExact(escapedGroup, '^(').scopes, 'constant.character.escape.parser3')).toBe(true);
+    expect(hasScope(tokenExact(escapedGroup, '^(').scopes, 'punctuation.definition.group')).toBe(false);
+    expect(hasScope(tokenExact(escapedGroup, 'b').scopes, 'string.regexp.parser3')).toBe(true);
+    expect(hasScope(tokenExact(escapedGroup, '^)').scopes, 'constant.character.escape.parser3')).toBe(true);
 
     const interpolation = getLine(
       lines,
@@ -451,20 +454,24 @@ describe('TextMate grammar', () => {
     expect(hasScope(tokenExact(interpolation, '+').scopes, 'keyword.operator.quantifier.regexp')).toBe(true);
 
     const escapedClass = getLine(lines, String.raw`^string.match[^[a^]b^]]`);
-    expect(lineHasScope(escapedClass, 'constant.other.character-class.set.regexp')).toBe(true);
-    expect(
-      escapedClass.some(
-        (token) => token.text === '^]' && hasScope(token.scopes, 'punctuation.definition.character-class'),
-      ),
-    ).toBe(true);
-    expect(
-      escapedClass.some(
-        (token) => token.text === '^]' && token.scopes.some((s) => s.includes('escape')),
-      ),
-    ).toBe(true);
+    expect(lineHasScope(escapedClass, 'constant.other.character-class.set.regexp')).toBe(false);
+    for (const escape of ['^[', '^]']) {
+      expect(
+        escapedClass.some(
+          (token) => token.text.includes(escape) && token.scopes.some((s) => s.includes('escape')),
+        ),
+      ).toBe(true);
+    }
 
     const escapedQuantifier = getLine(lines, String.raw`^string.match[a^{2,3^}]`);
-    expect(lineHasScope(escapedQuantifier, 'keyword.operator.quantifier.regexp')).toBe(true);
+    expect(lineHasScope(escapedQuantifier, 'keyword.operator.quantifier.regexp')).toBe(false);
+    for (const escape of ['^{', '^}']) {
+      expect(
+        escapedQuantifier.some(
+          (token) => token.text.includes(escape) && token.scopes.some((s) => s.includes('escape')),
+        ),
+      ).toBe(true);
+    }
 
     const nested = getLine(lines, String.raw`^string.split[^regex::create[\s*,\s*;g];;v]`);
     expect(hasScope(tokenExact(nested, '\\s').scopes, 'constant.character')).toBe(true);
@@ -475,6 +482,21 @@ describe('TextMate grammar', () => {
         (token) => token.text.includes('v') && !hasScope(token.scopes, 'string.regexp.parser3'),
       ),
     ).toBe(true);
+
+    for (const complexList of [
+      String.raw`^file:list[.; $.stat(true) $.filter[.*] $.no-such-options[] ]`,
+      String.raw`^file:list[.; $.filter[ $.hash[] ] ]`,
+    ]) {
+      const line = getLine(lines, complexList);
+      const last = line[line.length - 1];
+      expect(last.text).toBe(']');
+      expect(hasScope(last.scopes, 'punctuation.section.square.end.parser3')).toBe(true);
+    }
+    const complexFilterLine = getLine(
+      lines,
+      String.raw`^file:list[.; $.stat(true) $.filter[.*] $.no-such-options[] ]`,
+    );
+    expect(hasScope(tokenExact(complexFilterLine, '*').scopes, 'keyword.operator.quantifier.regexp')).toBe(true);
 
     const nextLine = getLine(lines, '@CLASS');
     expect(nextLine.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
@@ -557,6 +579,43 @@ describe('TextMate grammar', () => {
       expect(lineHasScope(getLine(lines, ordinary), 'string.regexp.parser3')).toBe(false);
     }
     expect(lineHasScope(getLine(lines, '@CLASS'), 'keyword.control.directive')).toBe(true);
+  });
+
+
+  it('highlights inline-flag, atomic and comment regexp groups', () => {
+    const lineText = String.raw`^string.match[(?i:jpe?g)(?>x)(?#note)(?i)]`;
+    const line = getLine(tokenizeLines(lineText), lineText);
+
+    expect(lineHasScope(line, 'meta.group.regexp')).toBe(true);
+    expect(lineHasScope(line, 'punctuation.definition.group.no-capture.regexp')).toBe(true);
+    expect(lineHasScope(line, 'comment.block.regexp')).toBe(true);
+    expect(lineHasScope(line, 'keyword.operator.quantifier.regexp')).toBe(true);
+    expect(hasScope(tokenExact(line, 'jpe').scopes, 'meta.group.regexp')).toBe(true);
+  });
+
+  it('does not leak state after unclosed regexp groups or classes', () => {
+    const source = [
+      String.raw`^string.match[^(a]`,
+      String.raw`^string.match[(a]`,
+      String.raw`^string.match[[a]`,
+      '@CLASS',
+      'After',
+    ].join('\n');
+    const lines = tokenizeLines(source);
+
+    for (const lineText of [
+      String.raw`^string.match[^(a]`,
+      String.raw`^string.match[(a]`,
+    ]) {
+      const line = getLine(lines, lineText);
+      const last = line[line.length - 1];
+      expect(last.text).toBe(']');
+      expect(hasScope(last.scopes, 'punctuation.section.square.end.parser3')).toBe(true);
+    }
+    const directive = getLine(lines, '@CLASS');
+    expect(directive.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
+    expect(lineHasScope(directive, 'string.regexp.parser3')).toBe(false);
+    expect(lineHasScope(getLine(lines, 'After'), 'string.regexp.parser3')).toBe(false);
   });
 
   it('maps semantic token scopes to the target palette and disables bracket colorization', () => {
