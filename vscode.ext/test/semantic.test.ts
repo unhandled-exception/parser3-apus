@@ -164,6 +164,7 @@ describe('semantic tokens', () => {
       '$.[$key]',
       '$.[$key].field',
       '$self.field',
+      '$m.debtPeriod',
     ].join('\n');
     const { dir, ws } = setupProject({ 'main.p': code });
     const tokens = tokensFor(ws, path.join(dir, 'main.p'));
@@ -183,6 +184,10 @@ describe('semantic tokens', () => {
     expect(lineTokens(5).map((t) => [t.type, t.text])).toEqual([
       ['variable', 'self'],
       ['property', 'field'],
+    ]);
+    expect(lineTokens(6).map((t) => [t.type, t.text])).toEqual([
+      ['variable', 'm'],
+      ['property', 'debtPeriod'],
     ]);
   });
 

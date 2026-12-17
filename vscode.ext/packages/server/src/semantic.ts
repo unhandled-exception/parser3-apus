@@ -170,6 +170,7 @@ export function computeSemanticTokens(
       let closeIndex = -1;
       for (let j = index + 2; j < parseTokens.length; j++) {
         const token = parseTokens[j];
+        if (token.kind === 'newline') break;
         if (token.kind !== 'punctuation') continue;
         if (token.text === '[') depth++;
         else if (token.text === ']') {
