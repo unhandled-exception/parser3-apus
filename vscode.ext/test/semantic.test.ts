@@ -191,6 +191,24 @@ describe('semantic tokens', () => {
     ]);
   });
 
+
+  it('keeps ^eval and $j semantic tokens inside dynamic variable segments', () => {
+    const code = [
+      '@main[]',
+      '$delete($current_row.[^eval($j - 1)] + 1)',
+    ].join('\n');
+    const { dir, ws } = setupProject({ 'main.p': code });
+    const tokens = tokensFor(ws, path.join(dir, 'main.p'));
+    expect(tokens).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ line: 1, type: 'keyword', text: '^eval' }),
+        expect.objectContaining({ line: 1, type: 'variable', text: 'j' }),
+        expect.objectContaining({ line: 1, type: 'variable', text: 'current_row' }),
+      ]),
+    );
+    expect(tokens.some((t) => t.line === 1 && t.text.includes('current_row.['))).toBe(false);
+  });
+
   it('emits monochromatic call heads and keyword flow calls', () => {
     const code = [
       '@main[]',
@@ -840,22 +858,5 @@ describe('SQL semantic tokens fixtures', () => {
     const tokens = tokensFor(ws, path.join(dir, 'main.p'));
     const line1 = tokens.filter((t) => t.line === 1 && t.type === 'keyword');
     expect(line1).toEqual([]);
-  });
-
-  it('keeps ^eval and $j semantic tokens inside dynamic variable segments', () => {
-    const code = [
-      '@main[]',
-      '$delete($current_row.[^eval($j - 1)] + 1)',
-    ].join('\n');
-    const { dir, ws } = setupProject({ 'main.p': code });
-    const tokens = tokensFor(ws, path.join(dir, 'main.p'));
-    expect(tokens).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ line: 1, type: 'keyword', text: '^eval' }),
-        expect.objectContaining({ line: 1, type: 'variable', text: 'j' }),
-        expect.objectContaining({ line: 1, type: 'variable', text: 'current_row' }),
-      ]),
-    );
-    expect(tokens.some((t) => t.line === 1 && t.text.includes('current_row.['))).toBe(false);
   });
 });
