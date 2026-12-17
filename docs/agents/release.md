@@ -4,6 +4,11 @@
 GitHub Release без assets. Правила и обоснование — ADR 0012. Merge, тег и
 публикация Release выполняются **только по явной команде владельца**.
 
+CHANGELOG и release notes ведутся на русском (как и пользовательская
+документация проекта; см. раздел «Documentation language» в `AGENTS.md`).
+Гибридный English/Russian README расширения `vscode.ext` — единственное
+исключение для Marketplace-фасада.
+
 ## 1. Релизный PR
 
 Ветка `feature/<iid>-release-<X.Y.Z>` от `apus-dev`, в ней только релизная

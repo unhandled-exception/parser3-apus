@@ -30,7 +30,7 @@ type SymbolAt =
 
 function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number): SymbolAt {
   const symbols = file.parse.symbols;
-  // @USE paths
+  // Пути @USE
   for (const directive of symbols.useDirectives) {
     if (offset >= directive.pathRange.start && offset <= directive.pathRange.end) {
       return { kind: 'use-path', range: directive.pathRange };
@@ -45,25 +45,25 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
       return { kind: 'use-path', range: useCall.pathRange };
     }
   }
-  // Class declarations
+  // Объявления классов
   for (const decl of symbols.classes) {
     if (offset >= decl.nameRange.start && offset <= decl.nameRange.end) {
       return { kind: 'class', name: decl.name, decl: true };
     }
   }
-  // @BASE references
+  // Ссылки @BASE
   for (const ref of symbols.classReferences) {
     if (ref.kind === 'base' && offset >= ref.nameRange.start && offset <= ref.nameRange.end) {
       return { kind: 'class', name: ref.name };
     }
   }
-  // Method declarations
+  // Объявления методов
   for (const method of symbols.methods) {
     if (offset >= method.nameRange.start && offset <= method.nameRange.end) {
       return { kind: 'method-decl', method };
     }
   }
-  // Calls
+  // Вызовы
   const callHit = project.findCallAt(file, offset);
   if (callHit) {
     if (callHit.part === 'class' && callHit.call.className) {
@@ -118,7 +118,7 @@ export function getDefinition(
     if (resolved.projectDeclarations.length > 0) {
       return dedupeLocations(projectMethodsToLocations(resolved.projectDeclarations));
     }
-    // Catalog/global symbols have empty definition.
+    // У каталожных/глобальных символов пустой definition.
     return [];
   }
   return [];
@@ -187,7 +187,7 @@ export function getReferences(
         resolved.catalogMethod,
       );
     }
-    // If position is on class part, classifyOffset would have returned class.
+    // Если позиция на части класса, classifyOffset вернул бы class.
     return [];
   }
   return [];

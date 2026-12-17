@@ -47,11 +47,11 @@ interface TemplateState {
   script: boolean;
   style: boolean;
   tag: boolean;
-  /** We are reading the tag name (e.g. `<div`). */
+  /** Сейчас читается имя тега (например, `<div`). */
   tagName: boolean;
-  /** After the current tag closes, switch into script/style mode. */
+  /** После закрытия текущего тега переключиться в режим script/style. */
   enterAfterTag: 'script' | 'style' | null;
-  /** A closing tag is being read for script/style. */
+  /** Читается закрывающий тег для script/style. */
   closing: 'script' | 'style' | null;
 }
 
@@ -84,9 +84,8 @@ function isWordBoundary(ch: string | undefined): boolean {
 }
 
 /**
- * Hand-written streaming Parser3 parser with a lossless CST, error recovery
- * and a lightweight symbol/reference layer. It has no catalog, SQL or fs
- * dependencies.
+ * Рукописный потоковый парсер Parser3 с lossless CST, восстановлением после
+ * ошибок и лёгким слоем символов/ссылок. Не зависит от каталога, SQL или fs.
  */
 export class Parser {
   readonly text: string;
@@ -112,7 +111,7 @@ export class Parser {
   private hasExplicitMethods = false;
 
   constructor(text: string, _options?: ParseOptions) {
-    // Normalize nothing: offsets are original UTF-16 offsets.
+    // Ничего не нормализуем: смещения — исходные UTF-16 смещения.
     this.text = text;
     this.n = text.length;
   }
@@ -130,7 +129,7 @@ export class Parser {
       const before = this.pos;
       this.parseTextRegion(undefined, 'text');
       if (this.pos === before) {
-        // Safety: always consume a character on unexpected input.
+        // Страховка: на неожиданном вводе всегда потребляем символ.
         this.emit('text', this.pos, this.pos + 1);
       }
     }
@@ -198,7 +197,7 @@ export class Parser {
     node.end = end;
     if (this.stack[this.stack.length - 1] === node) this.stack.pop();
     else {
-      // Recover the stack to the nearest occurrence of this node.
+      // Восстанавливаем стек до ближайшего вхождения этого узла.
       const index = this.stack.lastIndexOf(node);
       if (index >= 0) this.stack.length = index;
     }
@@ -217,8 +216,8 @@ export class Parser {
     let runStart = start;
     let runKind = this.templateKind();
     const updateRun = (at: number): void => {
-      // At position `at` (the current index after consuming a character), the
-      // classification may have changed for characters starting at at+1.
+      // В позиции `at` (текущий индекс после потребления символа) классификация
+      // могла измениться для символов, начинающихся с at+1.
       const nextKind = this.templateKind();
       if (nextKind !== runKind) {
         if (at + 1 > runStart) this.emit(runKind, runStart, at + 1);
@@ -357,10 +356,10 @@ export class Parser {
           this.pos++;
           continue;
         }
-        // An unmatched `}` is ordinary text in a square string literal when
-        // the square group closes soon after (e.g. `$text[hello }]`). If no
-        // `]` follows, this is likely an unclosed group inside an enclosing
-        // curly block: stop so the outer block can recover.
+        // Непарная `}` — обычный текст в квадратном строковом литерале, если
+        // квадратная группа скоро закрывается (например, `$text[hello }]`). Если
+        // `]` не следует, это, вероятно, незакрытая группа внутри внешнего
+        // фигурного блока: останавливаемся, чтобы внешний блок восстановился.
         let lookahead = this.pos + 1;
         while (lookahead < this.n && /\s/.test(this.text[lookahead])) lookahead++;
         if (this.text[lookahead] === ']') {
@@ -439,7 +438,7 @@ export class Parser {
   private consumeLineComment(): void {
     const start = this.pos;
     while (this.pos < this.n && this.text[this.pos] !== '\n') this.pos++;
-    if (this.pos < this.n) this.pos++; // Parser3 line comments include the newline.
+    if (this.pos < this.n) this.pos++; // Строчный комментарий Parser3 включает перевод строки.
     this.emit('comment', start, this.pos, 'line');
   }
 
@@ -472,7 +471,7 @@ export class Parser {
       const ch = this.text[this.pos];
       if (ch === stopChar) return true;
       if (stopChar === ')' && ch === '}') {
-        // Mismatched closing brace: let the enclosing block recover.
+        // Несовпадающая закрывающая скобка: даём внешнему блоку восстановиться.
         return false;
       }
       if (this.isColumn1(this.pos) && ch === '@' && stopChar !== undefined) {
@@ -547,7 +546,7 @@ export class Parser {
           this.pos = end;
           continue;
         }
-        // Bare string in expressions: treat as text.
+        // Голая строка в выражениях: считаем текстом.
         this.emit('text', start, end);
         this.pos = end;
         continue;
@@ -581,7 +580,7 @@ export class Parser {
         this.pos++;
         continue;
       }
-      // Any other bare character in expressions is literal text.
+      // Любой другой голый символ в выражении — литеральный текст.
       this.emit('text', this.pos, this.pos + 1);
       this.pos++;
     }
@@ -658,7 +657,7 @@ export class Parser {
         this.closeNode(node, this.pos);
         return;
       }
-      // Accumulate string characters, splitting interpolation tokens.
+      // Накапливаем символы строки, разделяя токены интерполяции.
       const segStart = this.pos;
       while (this.pos < this.n) {
         const c = this.text[this.pos];
@@ -700,13 +699,13 @@ export class Parser {
         this.error('unterminated-variable', 'unterminated ${...} variable name', start, this.pos);
       }
     } else if (this.pos < this.n && (this.text[this.pos] === '[' || this.text[this.pos] === '(')) {
-      // Dynamic variable name `$[expr]` / `$(expr)`.
+      // Динамическое имя переменной `$[expr]` / `$(expr)`.
       const open = this.text[this.pos];
       this.parseConstructGroup(open as '(' | '[' | '{');
     } else {
       const nameStart = this.pos;
       if (this.text[this.pos] === '.') {
-        // `$.field` is shorthand for `$self.field`; no literal base name.
+        // `$.field` — сокращение для `$self.field`; литерального базового имени нет.
         rawName = 'self';
         nameRange = { start: this.pos, end: this.pos };
       } else {
@@ -726,7 +725,7 @@ export class Parser {
       }
     }
 
-    // Read chained path components: .field, .[$key], .($expr), .$var, :scope
+    // Читаем цепочку компонентов пути: .field, .[$key], .($expr), .$var, :scope
     while (this.pos < this.n) {
       const ch = this.text[this.pos];
       if (ch === '.') {
@@ -784,7 +783,7 @@ export class Parser {
       break;
     }
 
-    // A construct directly after the variable means put/assignment.
+    // Конструкция сразу после переменной означает put/присваивание.
     let isPut = false;
     let putKind: 'round' | 'square' | 'curly' | undefined;
     const ch = this.text[this.pos];
@@ -852,12 +851,12 @@ export class Parser {
 
   private parseCaret(env: 'text' | 'code' | 'expression'): void {
     const start = this.pos;
-    // Escapes first: ^^, ^$, ^;, ^{, ^}, ^#HH, ...
+    // Сначала экранирования: ^^, ^$, ^;, ^{, ^}, ^#HH, ...
     const next = this.text[this.pos + 1];
     if (next !== undefined && ESCAPABLE.has(next)) {
       let end = this.pos + 2;
       if (next === '#') {
-        // ^#HH hex escape (two hex digits) or literal ^#.
+        // ^#HH — hex-экранирование (две hex-цифры) или литеральный ^#.
         if (/^[0-9A-Fa-f]{2}$/.test(this.text.slice(this.pos + 2, this.pos + 4))) {
           end = this.pos + 4;
         }
@@ -918,7 +917,7 @@ export class Parser {
           end: this.pos,
         });
         if (this.text[this.pos] === '$') {
-          // Dynamic method segment.
+          // Динамический сегмент метода.
           const segStart = this.pos;
           this.pos++;
           while (this.pos < this.n && isIdentChar(this.text[this.pos])) this.pos++;
@@ -952,7 +951,7 @@ export class Parser {
           continue;
         }
         if (this.text[this.pos] === '[' || this.text[this.pos] === '(') {
-          // Dynamic path component; consume as raw dynamic segment.
+          // Динамический компонент пути; потребляем как сырой динамический сегмент.
           const open = this.text[this.pos];
           const bracketStart = this.pos;
           const segStart = bracketStart;
@@ -990,13 +989,13 @@ export class Parser {
     }
 
     if (parts.length === 0) {
-      // Standalone caret that is not an escape or a named call.
+      // Одиночный caret, который не является экранированием или именованным вызовом.
       this.error('invalid-call', 'expected a method name after ^', start, this.pos);
       this.closeNode(node, this.pos);
       return;
     }
 
-    // Determine structure of the call head.
+    // Определяем структуру головы вызова.
     const colonIndex = parts.findIndex((p) => p.kind === 'sep' && (p.text === ':' || p.text === '::'));
     let callSyntax: CallSite['callSyntax'];
     let receiverKind: CallSite['receiverKind'];
@@ -1059,13 +1058,13 @@ export class Parser {
       receiverName = 'MAIN';
     }
 
-    // Emit head tokens in source order without overlap.
+    // Выдаём токены головы в исходном порядке без перекрытий.
     const headParts = parts.slice();
-    // If class colon has no receiver segment (malformed), emit opaque head.
+    // Если у класса после двоеточия нет сегмента получателя (ошибка), выдаём непрозрачную голову.
     let emittedUntil = start + 1;
     for (const part of headParts) {
       if (part.start < emittedUntil) continue;
-      // Fill any gap (e.g. dynamic chars) as receiver/method punctuation.
+      // Заполняем разрыв (например, динамические символы) пунктуацией получателя/метода.
       if (part.start > emittedUntil) {
         this.emit('call-receiver', emittedUntil, part.start, 'call-head-gap');
       }
@@ -1097,14 +1096,14 @@ export class Parser {
       emittedUntil = part.end;
     }
     if (emittedUntil < this.pos) {
-      // Anything between head and arguments.
+      // Всё между головой и аргументами.
       this.emit('call-receiver', emittedUntil, this.pos, 'call-head-gap');
     }
 
     const methodName = methodPart.text;
     const methodRange: Range = { start: methodPart.start, end: methodPart.end };
 
-    // Arguments.
+    // Аргументы.
     const args: CallArgument[] = [];
     while (this.pos < this.n) {
       const c = this.text[this.pos];
@@ -1165,8 +1164,8 @@ export class Parser {
     if (methodName === 'include') {
       this.recordIncludeCall(call);
     }
-    // `^rem{...}` call list entry: mark body argument index 0. Always parsed
-    // recursively above, so errors inside rem are preserved.
+    // Запись вызова `^rem{...}`: тело — аргумент с индексом 0. Оно всегда
+    // разбирается рекурсивно выше, поэтому ошибки внутри rem сохраняются.
     this.closeNode(node, end);
   }
 
@@ -1199,7 +1198,7 @@ export class Parser {
       contentRange,
       node,
     };
-    // Literal string extraction for square/curly arguments.
+    // Извлечение строкового литерала для квадратных/фигурных аргументов.
     if (syntax === 'square' || syntax === 'curly') {
       const literal = this.extractLiteralContent(contentRange);
       arg.isLiteral = literal !== undefined;
@@ -1294,7 +1293,7 @@ export class Parser {
     let originRange: Range | undefined;
     if (first) {
       const slice = this.text.slice(first.contentRange.start, first.contentRange.end);
-      // First parameter ends at top-level semicolon inside the group.
+      // Первый параметр заканчивается на semicolon верхнего уровня внутри группы.
       const semi = this.findTopLevelSemicolon(first.contentRange.start, first.contentRange.end);
       const segEnd = semi >= 0 ? semi : first.contentRange.end;
       const segRange = { start: first.contentRange.start, end: segEnd };
@@ -1314,10 +1313,10 @@ export class Parser {
         pathRange = segRange;
         path = slice.slice(0, segEnd - first.contentRange.start);
         if (path !== path.trim()) {
-          // Preserve exact string; ^use resolves the literal value as written.
+          // Сохраняем строку как есть; ^use разрешает литеральное значение как написано.
         }
       }
-      // Find $.origin[...] option entry among option entries and other args.
+      // Ищем запись опции $.origin[...] среди записей опций и других аргументов.
       for (const arg of call.arguments) {
         for (const entry of arg.optionEntries ?? []) {
           if (entry.key === 'origin') {
@@ -1424,7 +1423,7 @@ export class Parser {
 
   private parseAtDirectiveOrMethod(): void {
     const start = this.pos;
-    // Read the token after '@' without consuming yet.
+    // Читаем слово после '@', пока не потребляя.
     let wordEnd = start + 1;
     while (wordEnd < this.n && /[A-Za-z0-9_]/.test(this.text[wordEnd])) wordEnd++;
     const word = this.text.slice(start + 1, wordEnd);
@@ -1447,10 +1446,10 @@ export class Parser {
     this.pos = start + 1 + keyword.length;
 
     const values: Array<{ text: string; range: Range; tokenKind: TokenKind }> = [];
-    // Consume the rest of the keyword line and all subsequent lines until the
-    // next line starting with '@' in column 1 (or EOF). This mirrors the
-    // control_method grammar: values are one per line, comments/blank lines
-    // are part of the directive block.
+    // Потребляем остаток строки ключевого слова и все последующие строки до
+    // следующей строки с '@' в колонке 0 (или EOF). Это повторяет грамматику
+    // control_method: значения по одному на строку, комментарии/пустые строки
+    // входят в блок директивы.
     const consumeLineRemainder = (): void => {
       const lineStart = this.pos;
       while (this.pos < this.n && this.text[this.pos] !== '\n') this.pos++;
@@ -1474,8 +1473,8 @@ export class Parser {
         this.emit('whitespace', lineStart, valueStart);
       }
       if (trimmedEnd > valueStart) {
-        // Tolerate inline values (`@USE path`) as a single value line as well
-        // as the canonical newline-delimited form.
+        // Допускаем inline-значения (`@USE path`) как одну строку значения,
+        // а также каноническую форму со значениями на следующих строках.
         this.emit('directive-value', valueStart, trimmedEnd, keyword);
         values.push({
           text: this.text.slice(valueStart, trimmedEnd),
@@ -1501,16 +1500,16 @@ export class Parser {
       while (this.pos < this.n && this.text[this.pos] !== '\n') this.pos++;
       let lineEnd = this.pos;
       if (lineEnd > lineStart && this.text[lineEnd - 1] === '\r') lineEnd--;
-      // Trim trailing spaces/tabs (Parser3 trims end only).
+      // Обрезаем хвостовые пробелы/табы (Parser3 обрезает только конец).
       let trimmedEnd = lineEnd;
       while (trimmedEnd > lineStart && (this.text[trimmedEnd - 1] === ' ' || this.text[trimmedEnd - 1] === '\t')) {
         trimmedEnd--;
       }
-      // Emit lossless tokens: leading whitespace, value token, trailing whitespace.
+      // Выдаём lossless-токены: ведущие пробелы, токен значения, хвостовые пробелы.
       let vStart = lineStart;
-      // Parser3 trims only trailing whitespace from directive values; leading
-      // whitespace is preserved in the value text (emit it as a whitespace
-      // token while keeping the value range faithful for navigation).
+      // Parser3 обрезает в значениях директив только хвостовые пробелы; ведущие
+      // пробелы сохраняются в тексте значения (выдаём их как whitespace-токен,
+      // сохраняя диапазон значения точным для навигации).
       let valueTokenStart = lineStart;
       if (trimmedEnd > vStart) {
         const raw = this.text.slice(vStart, trimmedEnd);
@@ -1539,7 +1538,7 @@ export class Parser {
       }
       if (lineEnd > vStart) this.emit('whitespace', vStart, lineEnd);
       if (this.text[this.pos] === '\r') {
-        // already handled as part of line if \r not followed by \n; keep simple
+        // уже учтено как часть строки, если \r не перед \n; оставляем просто
       }
       if (this.pos < this.n && this.text[this.pos] === '\n') {
         this.emit('newline', this.pos, this.pos + 1);
@@ -1616,8 +1615,8 @@ export class Parser {
           if (option === 'partial') this.currentClassDecl.isPartial = true;
         }
         if (this.currentClassDecl.options.includes('partial')) {
-          // partial is valid only immediately after @CLASS; approximate by
-          // checking that no method was declared in the current class yet.
+          // partial допустим только сразу после @CLASS; приближённо проверяем,
+          // что в текущем классе ещё не объявлено методов.
           const hasMethodInClass = this.symbols.methods.some(
             (m) => m.className === this.currentClass,
           );
@@ -1646,7 +1645,7 @@ export class Parser {
     } else if (keyword === 'USE') {
       for (const v of values) {
         const raw = v.text;
-        // Paths are trimmed only on the right in Parser3; keep leading spaces.
+        // В Parser3 пути обрезаются только справа; ведущие пробелы сохраняем.
         const path = raw.replace(/[ \t]+$/, '');
         const directive: IncludeDirective = {
           path,
@@ -1683,7 +1682,7 @@ export class Parser {
     let isStatic = false;
     if (rawName.startsWith('static:')) {
       isStatic = true;
-      // Split tokens: method-decl-prefix for 'static:' and method-decl-name.
+      // Разделяем токены: method-decl-prefix для 'static:' и method-decl-name.
       const prefixEnd = nameStart + 'static:'.length;
       this.emit('method-decl-prefix', nameStart, prefixEnd, 'static');
       nameRangeStart = prefixEnd;
@@ -1704,7 +1703,7 @@ export class Parser {
       this.emit('whitespace', nameEnd, this.pos);
     }
     if (this.text[this.pos] === '[') {
-      // Parameters.
+      // Параметры.
     } else {
       this.error(
         'missing-params',
@@ -1776,8 +1775,8 @@ export class Parser {
           atSegmentStart = false;
           continue;
         }
-        // Stray character within a segment (shouldn't happen as loop above
-        // consumes the whole segment, but keep lossless).
+        // Лишний символ внутри сегмента (не должен возникать, так как цикл выше
+        // потребляет весь сегмент, но сохраняем lossless).
         this.emit(tokenKind, this.pos, this.pos + 1);
         this.pos++;
       }
@@ -1798,7 +1797,7 @@ export class Parser {
         localsRange = parseBracketList('local', locals);
       }
     }
-    // Rest of header line is a comment (maybe including whitespace).
+    // Остаток строки заголовка — комментарий (возможно, с пробелами).
     let headerCommentRange: Range | undefined;
     const commentStart = this.pos;
     while (this.pos < this.n && this.text[this.pos] !== '\n' && this.text[this.pos] !== '\r') {
@@ -1806,8 +1805,8 @@ export class Parser {
     }
     let commentEnd = this.pos;
     if (commentEnd > commentStart) {
-      // Trim nothing: the grammar treats the whole STRING remainder as comment.
-      // Preserve leading spaces as part of comment for exact lossless ranges.
+      // Ничего не обрезаем: грамматика считает весь остаток STRING комментарием.
+      // Сохраняем ведущие пробелы как часть комментария для точных lossless-диапазонов.
       this.emit('comment', commentStart, commentEnd, 'header');
       headerCommentRange = { start: commentStart, end: commentEnd };
     }
@@ -1834,28 +1833,29 @@ export class Parser {
     this.symbols.methods.push(method);
     this.hasExplicitMethods = true;
     this.currentMethod = method;
-    // Re-open the method CST node as the current container for the body.
-    // We kept it closed above for the header; create a container node that
-    // spans the body by reopening the same node on the stack.
+    // Снова открываем CST-узел метода как текущий контейнер для тела.
+    // Выше мы закрыли его для заголовка; создаём контейнер, охватывающий
+    // тело, повторно открывая тот же узел в стеке.
     this.stack.push(node);
     node.end = this.n;
-    // Find node in current container's children: it is already there.
-    // The body tokens will be appended to this node until the next top-level
-    // directive/method or EOF.
-    // Note: we closed the node above only to set header end; push it back.
-    // node was popped, so stack currently points to parent.
-    // Re-opening it works because closeNode popped it.
-    // Keep node.type intact.
-    // (see closeCurrentMethod for final end update)
-    // Reset stack might contain node already? No, closeNode popped it.
-    // Body container:
+    // Узел уже есть среди детей текущего контейнера.
+    // Токены тела будут добавляться в этот узел до следующей top-level
+    // директивы/метода или EOF.
+    // Примечание: выше узел закрывался только чтобы выставить конец заголовка;
+    // возвращаем его в стек.
+    // Узел был извлечён из стека, поэтому стек сейчас указывает на родителя.
+    // Повторное открытие работает, потому что closeNode его извлёк.
+    // Тип node.type сохраняем.
+    // (см. closeCurrentMethod для финального обновления конца)
+    // В стеке уже может быть этот узел? Нет, closeNode его извлёк.
+    // Контейнер тела:
     if (this.stack[this.stack.length - 1] !== node) this.stack.push(node);
   }
 
   private closeCurrentMethod(end: number): void {
     if (!this.currentMethod) return;
     this.currentMethod.range.end = end;
-    // The method node is the top container unless we're unwinding groups.
+    // Узел метода — верхний контейнер, если мы не раскручиваем группы.
     for (let i = this.stack.length - 1; i > 0; i--) {
       if (this.stack[i].type === 'MethodDeclaration' && this.stack[i].start === this.currentMethod.range.start) {
         this.stack[i].end = end;

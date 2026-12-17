@@ -4,7 +4,7 @@ import { generateBuiltinMeta, generateBuiltinSource } from './generate';
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..', '..');
 const srcDir = path.join(__dirname, '..', 'src');
-// When executed from src via ts-node/tsx would differ; we are executed from dist.
+// При запуске из src через ts-node/tsx путь отличался бы; мы запускаемся из dist.
 fs.mkdirSync(srcDir, { recursive: true });
 fs.writeFileSync(path.join(srcDir, 'builtin.json'), generateBuiltinSource(repoRoot), 'utf8');
 fs.writeFileSync(path.join(srcDir, 'builtin-meta.json'), generateBuiltinMeta(repoRoot), 'utf8');

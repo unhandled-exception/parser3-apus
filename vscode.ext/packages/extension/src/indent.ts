@@ -15,9 +15,9 @@ function adjustNormal(rest: string, mode: IndentMode, tabSize: number, insertSpa
 }
 
 /**
- * Transform selected line texts for comment-aware indent/outdent.
- * Lines whose first character is '#' keep '#' in column 1; only indentation
- * after '# ' (or after '#' when there is no space) changes.
+ * Преобразует тексты выбранных строк для comment-aware indent/outdent.
+ * Строки, начинающиеся с '#', сохраняют '#' в колонке 0; меняется только
+ * отступ после '# ' (или после '#', если пробела нет).
  */
 export function applyCommentAwareIndent(
   lines: string[],

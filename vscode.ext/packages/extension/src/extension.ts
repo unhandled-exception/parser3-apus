@@ -267,14 +267,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
     }),
   );
 
-  // Warn once about the legacy extension; never auto-remove or depend on it.
+  // Однократно предупреждаем о сосуществовании с parser3-code; не удаляем и не зависим от него.
   const warnedKey = 'parser3-apus.warnedLegacyExtension';
   try {
     const legacy = vscode.extensions.getExtension('unhandled-exception.parser3-code');
     if (legacy && !context.globalState.get<boolean>(warnedKey)) {
       await context.globalState.update(warnedKey, true);
       const warningMessage =
-        'Parser3 APUS: the legacy extension "parser3-code" is installed. Please uninstall it to avoid duplicate language features.';
+        'Parser3 APUS: the extension "parser3-code" is also installed. Both extensions use the parser3 language id and may duplicate language features; consider keeping only one enabled.';
       legacyWarnings.push(warningMessage);
       output.appendLine(`[warn] ${warningMessage}`);
       void vscode.window
@@ -289,7 +289,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
         });
     }
   } catch (err) {
-    output.appendLine(`[warn] legacy extension check failed: ${(err as Error).message}`);
+    output.appendLine(`[warn] parser3-code check failed: ${(err as Error).message}`);
   }
 
   context.subscriptions.push(

@@ -1,65 +1,78 @@
-# parser3-apus-code monorepo
+# Монорепозиторий parser3-apus-code
 
-Isolated TypeScript monorepo for the Parser3 APUS editor tooling. It lives in
-`vscode.ext/` outside the upstream `parser3/` tree, so changes here never touch
-the upstream patch and never trigger C++ builds.
+Изолированный TypeScript-монорепозиторий редакторского инструментария Parser3
+APUS. Он живёт в `vscode.ext/` вне дерева upstream `parser3/`, поэтому
+изменения здесь не затрагивают upstream-патч и не запускают сборку C++.
 
-## Packages
+## Пакеты
 
-| Package | Name | Purpose |
+| Пакет | Имя | Назначение |
 |---|---|---|
-| `packages/parser` | `@parser3-apus/parser` (private) | Hand-written streaming Parser3 lexer/parser with lossless CST, error recovery and a symbol/reference layer. |
-| `packages/catalog` | `@parser3-apus/catalog` (private) | Versioned catalog schema v1, deterministic builtin generator, layer merging, validation and catalog watcher. |
-| `packages/server` | `parser3-apus-lsp` | Portable stdio language server: navigation, semantic tokens, SQL contexts and `validate-catalog` CLI. |
-| `packages/extension` | `parser3-apus-code` (`unhandled-exception.parser3-apus-code`) | VS Code extension: language contribution, TextMate grammar, language configuration, comment-aware indentation and LSP client. |
+| `packages/parser` | `@parser3-apus/parser` (private) | Рукописный потоковый лексер/парсер Parser3 с lossless CST, восстановлением после ошибок и слоем символов/ссылок. |
+| `packages/catalog` | `@parser3-apus/catalog` (private) | JSON Schema каталога v1, детерминированный генератор builtin, слияние слоёв, валидация и watcher каталога. |
+| `packages/server` | `parser3-apus-lsp` | Переносимый языковой сервер по stdio: навигация, семантические токены, SQL-контексты и CLI `validate-catalog`. |
+| `packages/extension` | `parser3-apus-code` (`unhandled-exception.parser3-apus-code`) | Расширение VS Code: вклад языка, TextMate-грамматика, language configuration, comment-aware отступы и LSP-клиент. |
 
-## Local development
+## Локальная разработка
 
-Requirements: Node.js active LTS (>= 20, development uses Node 22/26), npm and
-Docker for integration tests.
+Требования: Node.js активной LTS-линии (>= 20, разработка идёт на Node 22/26),
+npm и Docker для интеграционных тестов.
 
 ```sh
 cd vscode.ext
 npm ci
 npm run build
 npm run check             # tsc + Vitest unit/fixture/grammar + catalog drift-check
-npm run test:integration  # Docker + xvfb + pinned VS Code integration tests
-npm run test:all          # check + integration + VSIX/tgz packaging and smoke checks
+npm run test:integration  # Docker + xvfb + закреплённый VS Code
+npm run test:all          # check + integration + упаковка и smoke-проверка VSIX/tgz
 ```
 
-A full local run for changes touching `core`/`catalog` is:
+Полный локальный прогон для изменений, затрагивающих `core`/`catalog`:
 
 ```sh
 ./apus test all
 cd vscode.ext && npm run test:all
 ```
 
-The `./apus test` selector stays core-oriented; there is no `vscode` selector.
+Селектор `./apus test` остаётся ориентированным на core; отдельного селектора
+`vscode` нет.
 
-Individual scripts:
+Отдельные скрипты:
 
-- `npm run catalog:generate` — regenerate `packages/catalog/src/builtin.json`
-  from `../parser3/src/classes/*.C` (and `op.C` for `MAIN`).
-- `npm run catalog:drift` — fail if the committed builtin snapshot differs from
-  the C++ registrations.
-- `npm run catalog:validate -- --workspace <dir>` — validate user/project
-  catalog layers.
-- `npm run package:vsix` / `npm run package:server` — build `.vsix` and the
-  standalone server `.tgz` into `dist-artifacts/`.
+- `npm run catalog:generate` — перегенерировать
+  `packages/catalog/src/builtin.json` из `../parser3/src/classes/*.C` (и
+  `op.C` для `MAIN`).
+- `npm run catalog:drift` — упасть, если закоммиченный builtin-снимок
+  расходится с регистрациями в C++.
+- `npm run catalog:validate -- --workspace <dir>` — проверить
+  пользовательский/проектные слои каталога.
+- `npm run package:vsix` / `npm run package:server` — собрать `.vsix` и `.tgz`
+  отдельного сервера в `dist-artifacts/`.
 
-## Fixtures
+## Фикстуры
 
-Shared fixture corpus used by parser, TextMate and semantic tests:
-`fixtures/parser/**`, `fixtures/sql/**` (30+ SQL context cases), `fixtures/navigation/**`
-(includes-project F1–F10 and type tracking), `fixtures/highlight/**` and
-`fixtures/integration-workspace/**`.
+Общий корпус фикстур для parser-, TextMate- и semantic-тестов:
+`fixtures/parser/**`, `fixtures/sql/**` (30+ SQL-контекстных случаев),
+`fixtures/navigation/**` (F1–F10 из includes-project и трекинг типов),
+`fixtures/highlight/**` и `fixtures/integration-workspace/**`.
+
+## Язык документации
+
+Пользовательская документация репозитория и комментарии/JSDoc в коде ведутся
+на русском. Исключения: `packages/extension/README.md` — гибридный (полный
+English-блок, разделитель `---`, полный Russian-блок) как фасад для
+Marketplace; имена/идентификаторы, настройки/команды, `package.json`
+metadata/UI strings, error/log-сообщения, сгенерированный каталог и
+мета-документы агентов (`AGENTS.md`, часть `docs/agents/*`) остаются на
+английском; `LICENSE.md` — на английском. Полное правило — в
+[`AGENTS.md`](../AGENTS.md).
 
 ## CI
 
-`.github/workflows/ci.yml` has a lightweight `changes` job that computes the
-`core`, `vscode` and `catalog` areas with `git diff --name-only`; workflow
-changes enable all areas. Core jobs run only for `core`; `vscode-check` and
-`vscode-integration` for `vscode`; `catalog-drift` for `catalog`. The always
-running `ci` aggregator is the single required status check: it fails on any
-failed/cancelled job and treats skipped jobs as success (including docs-only
-changes).
+В `.github/workflows/ci.yml` есть лёгкий job `changes`, вычисляющий области
+`core`, `vscode` и `catalog` через `git diff --name-only`; изменения workflow
+включают все области. Core-job'ы запускаются только при `core`; `vscode-check`
+и `vscode-integration` — при `vscode`; `catalog-drift` — при `catalog`.
+Всегда запускаемый агрегатор `ci` — единственный required status check: он
+падает при failed/cancelled job и считает skipped успешным (включая
+docs-only изменения).

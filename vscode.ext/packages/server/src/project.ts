@@ -94,9 +94,9 @@ export function locationAt(file: IndexedFile, range: Range): TextRangeLocation {
 
 export function extractClassPathLiterals(text: string): string[] {
   const results: string[] = [];
-  // Only scan @auto/@conf bodies? Static extraction from whole auto.p is fine:
-  // literal $CLASS_PATH assignments are unambiguous; computed ones ($ inside)
-  // are ignored.
+  // Сканировать только тела @auto/@conf? Статическое извлечение из всего auto.p
+  // подходит: литеральные присваивания $CLASS_PATH однозначны; вычисляемые
+  // (с $ внутри) игнорируются.
   let index = 0;
   while (true) {
     const pos = text.indexOf('$CLASS_PATH', index);
@@ -105,7 +105,7 @@ export function extractClassPathLiterals(text: string): string[] {
     let i = index;
     while (i < text.length && /\s/.test(text[i])) i++;
     if (text[i] !== '[') continue;
-    // Find matching ] respecting brackets and quotes.
+    // Ищем парную ], учитывая скобки и кавычки.
     const open = i;
     let depth = 0;
     let j = open;
@@ -124,7 +124,7 @@ export function extractClassPathLiterals(text: string): string[] {
     if (j >= text.length) continue;
     const content = text.slice(open + 1, j);
     if (content.includes('append') || /\[[^\]]*\$/.test(content)) continue;
-    // Table form: ^table::create{...}
+    // Табличная форма: ^table::create{...}
     const tableMatch = /\^table::create\s*(?:\[[^\]]*\])?\s*\{/.exec(content);
     if (tableMatch) {
       const braceOpen = content.indexOf('{', tableMatch.index);
@@ -146,7 +146,7 @@ export function extractClassPathLiterals(text: string): string[] {
       for (let li = 0; li < lines.length; li++) {
         const line = lines[li];
         if (li === 0) {
-          // Header row of table::create (e.g. "path")
+          // Строка заголовка table::create (например, "path")
           const firstCell = line.split(/[\t ]/)[0]?.trim() ?? '';
           if (firstCell === 'path' || firstCell === 'class_path' || firstCell === 'column') continue;
         }
@@ -156,7 +156,7 @@ export function extractClassPathLiterals(text: string): string[] {
       }
       continue;
     }
-    // String form: $CLASS_PATH[/lib] or $CLASS_PATH[lib]
+    // Строковая форма: $CLASS_PATH[/lib] или $CLASS_PATH[lib]
     const trimmed = content.trim();
     if (trimmed && !trimmed.includes('$') && !trimmed.includes('^') && !/[{}]/.test(trimmed)) {
       results.push(trimmed);
@@ -214,10 +214,10 @@ export class ProjectIndex {
 
   updateSnapshot(snapshot: NormalizedSnapshot): void {
     this.snapshot = snapshot;
-    // Catalog changes do not reparse CST: initialize() reuses parse results
-    // from the cache for unchanged file text, including when project indexing
-    // settings change the document root or CLASS_PATH. SQL/class-only catalog
-    // reloads do not touch disk or parse auto.p/config files at all.
+    // Изменения каталога не переразбирают CST: initialize() переиспользует
+    // результаты разбора из кеша для неизменённого текста файлов, включая
+    // смену document root или CLASS_PATH в project-настройках. Перезагрузка
+    // только SQL/классов каталога вообще не читает диск и не парсит auto.p/config.
     const newDocRoot = path.resolve(this.root, snapshot.project.documentRoot ?? '.');
     const newConfigKey = this.projectConfigKey(snapshot, newDocRoot);
     if (!this.initialized || newConfigKey !== this.indexConfigKey) {
@@ -267,7 +267,7 @@ export class ProjectIndex {
       if (this.overlays.has(canonicalPath(file))) continue;
       this.loadFile(file, false);
     }
-    // Re-apply unsaved open-document overlays without touching the disk copy.
+    // Повторно применяем unsaved-оверлеи открытых документов, не трогая копию на диске.
     for (const [filePath, overlay] of this.overlays) {
       const existing = this.files.get(filePath);
       const file: IndexedFile = existing ?? {
@@ -283,9 +283,9 @@ export class ProjectIndex {
       this.files.set(filePath, file);
       this.parseCache.set(filePath, { text: overlay.text, parse: overlay.parse });
     }
-    // Detect custom MAIN:use/@autouse overrides before resolving includes.
+    // Определяем пользовательские перехваты MAIN:use/@autouse до разрешения включений.
     this.hasCustomUse = this.computeCustomUse();
-    // Resolve includes iteratively until no new reachable file appears.
+    // Разрешаем включения итеративно, пока не появятся новые достижимые файлы.
     let iterations = 0;
     while (iterations++ < 20) {
       const filesBefore = this.files.size;
@@ -294,7 +294,7 @@ export class ProjectIndex {
       }
       if (this.files.size === filesBefore) break;
     }
-    // Deduplicate edges by sourceRange+kind+target.
+    // Дедуплицируем рёбра по sourceRange+kind+target.
     const seenEdges = new Set<string>();
     this.edges = this.edges.filter((e) => {
       const key = `${e.fromPath}|${e.kind}|${e.sourceRange.start}|${e.sourceRange.end}|${e.targetPath}`;
@@ -323,9 +323,9 @@ export class ProjectIndex {
   }
 
   private collectClassPathEntries(documentRoot: string): string[] {
-    // Collect auto.p chain files (root first, deeper auto.p later) and follow
-    // literal @USE/^use includes from auto.p to config files that may carry
-    // $CLASS_PATH literals in @conf/@auto.
+    // Собираем файлы цепочки auto.p (сначала корень, затем более глубокие auto.p)
+    // и идём по литеральным включениям @USE/^use из auto.p к config-файлам,
+    // которые могут содержать литералы $CLASS_PATH в @conf/@auto.
     const autoFiles = new Set<string>();
     const walkAuto = (dir: string): void => {
       let entries: fs.Dirent[];
@@ -379,7 +379,7 @@ export class ProjectIndex {
       }
       this.classPathSourcePaths.add(canonical);
       extracted.push(...extractClassPathLiterals(text));
-      // Follow static includes from auto.p/config files to config files.
+      // Идём по статическим включениям из auto.p/config-файлов к config-файлам.
       const follow = (rawPath: string): void => {
         const normalized = rawPath.replace(/\\/g, '/');
         let candidate: string | undefined;
@@ -435,7 +435,7 @@ export class ProjectIndex {
   ): string | undefined {
     if (!rawPath) return undefined;
     let p = rawPath.replace(/\\/g, '/');
-    // URI schemes
+    // URI-схемы
     const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//.exec(p);
     if (scheme) {
       const name = scheme[1].toLowerCase();
@@ -508,8 +508,8 @@ export class ProjectIndex {
         let originFile = file.path;
         if (useCall.originPath !== undefined) {
           const resolvedOrigin = this.resolveIncludePath(file.path, useCall.originPath);
-          // $.origin may point to a file that doesn't exist yet; resolve it
-          // lexically if possible.
+          // $.origin может указывать на ещё не существующий файл; по возможности
+          // разрешаем лексически.
           if (resolvedOrigin) originFile = resolvedOrigin;
           else {
             let op = useCall.originPath.replace(/\\/g, '/');
@@ -598,8 +598,8 @@ export class ProjectIndex {
     this.parseCache.set(filePath, { text, parse: parsed });
     this.overlays.set(filePath, { uri: file.uri, text, parse: parsed });
     this.files.set(filePath, file);
-    // If an open auto.p/config source changes CLASS_PATH, refresh the index
-    // (parse cache and overlays make this cheap and keep unsaved text).
+    // Если открытый auto.p/config меняет CLASS_PATH, обновляем индекс
+    // (parse cache и оверлеи делают это дешёвым и сохраняют unsaved-текст).
     if (
       this.classPathSourcePaths.has(filePath) ||
       path.basename(filePath).toLowerCase() === 'auto.p'
@@ -610,8 +610,8 @@ export class ProjectIndex {
         return;
       }
     }
-    // Update symbols and edges for the changed file without full re-scan, and
-    // recompute custom @use/@autouse suppression for open-document edits.
+    // Обновляем символы и рёбра изменённого файла без полного пересканирования и
+    // пересчитываем подавление пользовательских @use/@autouse при правке документа.
     const previousCustomUse = this.hasCustomUse;
     this.hasCustomUse = this.computeCustomUse();
     if (this.hasCustomUse) {
@@ -636,7 +636,7 @@ export class ProjectIndex {
   removeOpenDocumentOverride(uri: string): void {
     const filePath = canonicalUriPath(uri);
     if (filePath) this.overlays.delete(filePath);
-    // Keep indexed content in sync with disk on close.
+    // Синхронизируем индексированное содержимое с диском при закрытии.
     this.initialize();
   }
 
@@ -731,8 +731,8 @@ export class ProjectIndex {
       const inferred = this.inferPutType(file, occ.node);
       if (inferred) types.add(inferred);
       else {
-        // Unknown assignment conflicts with known type? Track unknown as a
-        // separate marker so mixed assignments become ambiguous.
+        // Неизвестное присваивание конфликтует с известным типом? Помечаем
+        // unknown отдельным маркером, чтобы смешанные присваивания стали неоднозначными.
         types.add('<unknown>');
       }
     }
@@ -754,7 +754,7 @@ export class ProjectIndex {
             n.type === 'CurlyConstructor'),
       );
     if (!construct) return undefined;
-    // Constructor call inside the construct: ^hash::create[...] / ^Class::create[...]
+    // Вызов конструктора внутри конструкции: ^hash::create[...] / ^Class::create[...]
     const calls = file.parse.symbols.calls.filter(
       (c) =>
         c.callSyntax === 'constructor' &&
@@ -771,9 +771,9 @@ export class ProjectIndex {
     const content = file.text.slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1));
     const trimmed = content.trim();
     if (!trimmed) return undefined;
-    // Has interpolation/call inside: not a literal.
+    // Внутри есть интерполяция/вызов: не литерал.
     if (/(^|[^\\])\$/.test(trimmed) || trimmed.includes('^')) {
-      // A simple quoted string literal may contain interpolation; skip.
+      // Простой строковый литерал в кавычках может содержать интерполяцию; пропускаем.
       return undefined;
     }
     if (/^-?(?:\d+|0[xX][0-9A-Fa-f]+)$/.test(trimmed)) return 'int';
@@ -788,11 +788,11 @@ export class ProjectIndex {
       }
       return undefined;
     }
-    // Square/curly literal text is a string.
+    // Литеральный текст в квадратных/фигурных скобках — строка.
     return 'string';
   }
 
-  /** True when the offset is inside dynamic code passed to ^process or ^eval. */
+  /** Истина, если смещение внутри динамического кода, переданного в ^process или ^eval. */
   isDynamicOffset(file: IndexedFile, offset: number): boolean {
     for (const call of file.parse.symbols.calls) {
       if (
@@ -835,7 +835,7 @@ export class ProjectIndex {
         return result;
       }
       if (this.findClassDeclarations(className).length > 0) {
-        // Project class exists, method not found; maybe base is catalog.
+        // Проектный класс есть, метод не найден; возможно, базовый класс из каталога.
         let baseName: string | undefined;
         const visited = new Set<string>([className]);
         let current: string | undefined = className;
@@ -862,7 +862,7 @@ export class ProjectIndex {
         result.projectDeclarations = this.findIncludeDeclarations();
         return result;
       }
-      // Look in enclosing class and MAIN.
+      // Ищем в объемлющем классе и MAIN.
       const enclosing = call.enclosingMethod;
       const candidateClasses = new Set<string>();
       if (enclosing) candidateClasses.add(enclosing.className);
@@ -878,7 +878,7 @@ export class ProjectIndex {
       return { projectDeclarations: [], ...catalogLookup('MAIN', call.methodName) };
     }
 
-    // Receiver method call: ^var.method[...] / ^obj.method[...].
+    // Вызов метода на получателе: ^var.method[...] / ^obj.method[...].
     if (call.receiverSegments && call.receiverSegments.length === 1) {
       const receiver = call.receiverSegments[0];
       if (!receiver.startsWith('$')) {
@@ -896,7 +896,7 @@ export class ProjectIndex {
         }
       }
     }
-    // Special builtin increment/decrement on variables without inference.
+    // Особый случай встроенных inc/dec на переменных без вывода типа.
     if (
       call.receiverKind === 'variable' &&
       ['inc', 'dec', '++', '--'].includes(call.methodName)
@@ -912,7 +912,7 @@ export class ProjectIndex {
     return result;
   }
 
-  /** Resolve asset/class/method position for definition/references. */
+  /** Разрешить позицию asset/класса/метода для definition/references. */
   findCallAt(file: IndexedFile, offset: number): { call: CallSite; part: 'class' | 'method' | 'receiver' } | undefined {
     for (const call of file.parse.symbols.calls) {
       if (offset < call.range.start || offset > call.range.end) continue;
@@ -989,7 +989,7 @@ export class WorkspaceManager {
   }
 
   setRoots(roots: string[]): void {
-    // Preserve existing project instances where roots still match.
+    // Сохраняем существующие экземпляры проектов, если корни совпадают.
     const existing = new Map(this.projects.map((p) => [p.root, p]));
     const next: ProjectIndex[] = [];
     for (const root of roots) {
@@ -1014,7 +1014,7 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
-  /** Re-index workspace files from disk (file watcher events). */
+  /** Переиндексировать файлы workspace с диска (события file watcher). */
   reload(): void {
     for (const project of this.projects) project.initialize();
     this.refreshAllFiles();
@@ -1056,10 +1056,10 @@ export class WorkspaceManager {
   updateOpenDocument(uri: string, text: string, parsed: ParseResult): void {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
-    // Update in the owning project, or add to the best matching project.
+    // Обновляем в проекте-владельце или добавляем в наиболее подходящий проект.
     let project = this.findProjectForPath(filePath);
     if (!project) {
-      // External open document: assign to first project.
+      // Внешний открытый документ: относим к первому проекту.
       project = this.projects[0];
     }
     if (!project) return;
@@ -1086,7 +1086,7 @@ export class WorkspaceManager {
     return this.findFileByUri(uri);
   }
 
-  /** Resolve a file URI to its text and project. */
+  /** Разрешить file URI в его текст и проект. */
   locate(uri: string): { file?: IndexedFile; project?: ProjectIndex } {
     const file = this.findFileByUri(uri);
     if (!file) {

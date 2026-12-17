@@ -31,9 +31,9 @@ async function waitFor(predicate, timeout = 8000) {
 suite('Parser3 APUS extension integration', function () {
   this.timeout(30000);
 
-  test('warns once about legacy parser3-code without removing it', async function () {
+  test('warns once when parser3-code extension is also installed without removing it', async function () {
     const legacy = vscode.extensions.getExtension('unhandled-exception.parser3-code');
-    assert.ok(legacy, 'fake legacy parser3-code extension fixture is installed');
+    assert.ok(legacy, 'parser3-code extension fixture is installed');
     const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
     assert.ok(ext, 'new extension is installed');
     const api = await ext.activate();
@@ -41,9 +41,9 @@ suite('Parser3 APUS extension integration', function () {
       () => api.getLegacyWarnings().some((w) => w.includes('parser3-code')),
       3000,
     );
-    assert.ok(warned, 'one-time warning about legacy extension is shown');
+    assert.ok(warned, 'one-time coexistence warning for parser3-code is shown');
     assert.ok(
-      api.getOutputText().includes('legacy extension "parser3-code"'),
+      api.getOutputText().includes('extension "parser3-code" is also installed'),
       'warning is also written to the Parser3 APUS output channel',
     );
     await openParser3('@main[]\n$v[1]\n', 'another.p');
@@ -55,7 +55,7 @@ suite('Parser3 APUS extension integration', function () {
     );
     assert.ok(
       vscode.extensions.getExtension('unhandled-exception.parser3-code'),
-      'legacy extension is not auto-removed',
+      'parser3-code extension is not auto-removed',
     );
   });
 
@@ -97,7 +97,7 @@ suite('Parser3 APUS extension integration', function () {
         assert.ok(line.startsWith('#'), `expected column-1 comment: ${JSON.stringify(line)}`);
       }
     });
-    // Toggle back removes all comments.
+    // Повторное переключение снимает все комментарии.
     editor.selection = new vscode.Selection(0, 0, lastLine, lastLineLength);
     await vscode.commands.executeCommand('editor.action.commentLine');
     await waitFor(() => doc.getText().startsWith('    $a[1]'), 3000);
@@ -106,7 +106,7 @@ suite('Parser3 APUS extension integration', function () {
     assert.strictEqual(restored[1], '\t$b[2]');
     assert.strictEqual(restored[2], '');
 
-    // Indented # is not a comment and Toggle Line Comment still uses column 1.
+    // # с отступом не комментарий, а Toggle Line Comment всё равно ставит # в колонку 0.
     const second = await openParser3('  $x[1]\n');
     second.editor.selection = new vscode.Selection(0, 0, 0, 0);
     await vscode.commands.executeCommand('editor.action.commentLine');
@@ -230,7 +230,7 @@ suite('Parser3 APUS extension integration', function () {
     const libPath = fs.realpathSync(path.join(workspaceFixture, 'lib.p'));
     const libUri = vscode.Uri.file(libPath).toString();
 
-    // The fixture folder is opened as the test workspace folder.
+    // Папка фикстур открыта как workspace-папка теста.
     assert.ok(
       vscode.workspace.workspaceFolders?.some((f) => f.uri.toString() === wsUri.toString()),
       'fixture workspace folder is open',
@@ -361,7 +361,7 @@ suite('Parser3 APUS extension integration', function () {
       .update('server.enabled', false, vscode.ConfigurationTarget.Global);
     try {
       await vscode.commands.executeCommand('parser3-apus.restartServer');
-      // Basic syntax still works without the server.
+      // Базовая подсветка/язык продолжают работать без сервера.
       const { doc } = await openParser3('@main[]\n');
       assert.strictEqual(doc.languageId, 'parser3');
     } finally {
