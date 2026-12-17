@@ -236,6 +236,50 @@ describe('TextMate grammar', () => {
     expect(hasScope(keywordLikeCall[0].scopes, 'keyword')).toBe(false);
   });
 
+  it('recognizes Parser3 escapes before calls in every context', () => {
+    const text = [
+      '^A.filespec.match[^"^(?:^taint[regex][$request:document-root])(.+?)(?:/common.p^$)]{^$MAIN:[__PF_ROOT__][$match.1]}',
+      '@CLASS',
+      'pfClass',
+      '@OPTIONS',
+      'locals',
+      '@auto[]',
+    ].join('\n');
+    const lines = tokenizeLines(text);
+    const regexLine = lines[0];
+    expect(
+      regexLine.some((t) => t.text === '^$' && hasScope(t.scopes, 'constant.character.escape')),
+    ).toBe(true);
+    expect(
+      regexLine.some((t) => t.text === '^$' && hasScope(t.scopes, 'meta.function-call')),
+    ).toBe(false);
+
+    const classLine = lines.find((tokens) => tokens.map((t) => t.text).join('') === '@CLASS')!;
+    expect(classLine.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
+    expect(hasScope(scopesOf(lines, 'pfClass'), 'entity.name.type.class')).toBe(true);
+    const optionsLine = lines.find((tokens) => tokens.map((t) => t.text).join('') === '@OPTIONS')!;
+    expect(optionsLine.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
+    expect(hasScope(scopesOf(lines, 'locals'), 'keyword.other.option')).toBe(true);
+    expect(hasScope(scopesOf(lines, '@auto'), 'entity.name.function')).toBe(true);
+
+    const nestedCall = tokenizeLines('$result[^array::copy[$aValues]]\n@CLASS\n');
+    const afterNested = nestedCall.find((tokens) => tokens.map((t) => t.text).join('') === '@CLASS')!;
+    expect(afterNested.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
+
+    const contexts = [
+      '<div data-x="^$">',
+      '<!-- ^$ -->',
+      '<script>var x = ^$;</script>',
+      '<style>.a { color: ^$; }</style>',
+      '^if(^$){x}',
+    ].join('\n');
+    for (const line of tokenizeLines(contexts)) {
+      expect(
+        line.some((t) => t.text === '^$' && hasScope(t.scopes, 'constant.character.escape')),
+      ).toBe(true);
+    }
+  });
+
   it('styles ^rem as a comment including nested braces and ^} escapes', () => {
     const text = fs.readFileSync(path.join(fixtures, 'rem.p'), 'utf8');
     const lines = tokenizeLines(text);

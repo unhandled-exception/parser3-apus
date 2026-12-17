@@ -11,8 +11,8 @@
     { "include": "#method-declaration" },
     { "include": "#rem" },
     { "include": "#line-comment" },
-    { "include": "#calls" },
     { "include": "#escapes" },
+    { "include": "#calls" },
     { "include": "#constructors" },
     { "include": "#variables" }
   ],
@@ -156,7 +156,7 @@
           "beginCaptures": {
             "0": { "name": "keyword.control.flow.parser3" }
           },
-          "end": "(?![\\[({\\])}])",
+          "end": "(?![\\[({])",
           "patterns": [
             { "include": "#call-arguments" }
           ]
@@ -166,7 +166,7 @@
           "beginCaptures": {
             "0": { "name": "keyword.parser3" }
           },
-          "end": "(?![\\[({\\])}])",
+          "end": "(?![\\[({])",
           "patterns": [
             { "include": "#call-arguments" }
           ]
@@ -178,7 +178,7 @@
               "name": "meta.function-call.parser3 entity.name.function.parser3"
             }
           },
-          "end": "(?![\\[({\\])}])",
+          "end": "(?![\\[({])",
           "patterns": [
             { "include": "#call-arguments" }
           ]
@@ -190,7 +190,7 @@
               "name": "meta.function-call.parser3 entity.name.function.parser3"
             }
           },
-          "end": "(?![\\[({\\])}])",
+          "end": "(?![\\[({])",
           "patterns": [
             { "include": "#call-arguments" }
           ]
@@ -254,8 +254,8 @@
     "expression": {
       "patterns": [
         { "include": "#expression-comment" },
-        { "include": "#calls" },
         { "include": "#escapes" },
+        { "include": "#calls" },
         { "include": "#constructors" },
         { "include": "#variables" },
         {
@@ -370,8 +370,8 @@
       "end": "-->",
       "endCaptures": { "0": { "name": "punctuation.definition.comment.html" } },
       "patterns": [
-        { "include": "#calls" },
         { "include": "#escapes" },
+        { "include": "#calls" },
         { "include": "#constructors" },
         { "include": "#variables" }
       ]
@@ -398,8 +398,8 @@
           "begin": "\"",
           "end": "\"",
           "patterns": [
-            { "include": "#calls" },
             { "include": "#escapes" },
+            { "include": "#calls" },
             { "include": "#constructors" },
             { "include": "#variables" }
           ]
@@ -409,14 +409,14 @@
           "begin": "'",
           "end": "'",
           "patterns": [
-            { "include": "#calls" },
             { "include": "#escapes" },
+            { "include": "#calls" },
             { "include": "#constructors" },
             { "include": "#variables" }
           ]
         },
-        { "include": "#calls" },
         { "include": "#escapes" },
+        { "include": "#calls" },
         { "include": "#constructors" },
         { "include": "#variables" }
       ]
@@ -440,8 +440,8 @@
       "patterns": [
         { "include": "#line-comment" },
         { "include": "#js" },
-        { "include": "#calls" },
         { "include": "#escapes" },
+        { "include": "#calls" },
         { "include": "#constructors" },
         { "include": "#variables" }
       ]
@@ -451,8 +451,8 @@
       "begin": "(<)(script)(?=[\\s>])",
       "end": ">",
       "patterns": [
-        { "include": "#calls" },
         { "include": "#escapes" },
+        { "include": "#calls" },
         { "include": "#constructors" },
         { "include": "#variables" }
       ]
@@ -476,8 +476,8 @@
       "patterns": [
         { "include": "#line-comment" },
         { "include": "#css" },
-        { "include": "#calls" },
         { "include": "#escapes" },
+        { "include": "#calls" },
         { "include": "#constructors" },
         { "include": "#variables" }
       ]
@@ -505,8 +505,8 @@
     },
     "parser3-basic": {
       "patterns": [
-        { "include": "#calls" },
         { "include": "#escapes" },
+        { "include": "#calls" },
         { "include": "#constructors" },
         { "include": "#variables" }
       ]
@@ -519,8 +519,8 @@
         { "include": "#html-tag" },
         { "include": "#rem" },
         { "include": "#line-comment" },
-        { "include": "#calls" },
         { "include": "#escapes" },
+        { "include": "#calls" },
         { "include": "#constructors" },
         { "include": "#variables" }
       ]
