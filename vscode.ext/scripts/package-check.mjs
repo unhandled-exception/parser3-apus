@@ -52,6 +52,8 @@ for (const required of [
   'extension/syntaxes/parser3.json',
   'extension/language-configuration.json',
   'extension/package.json',
+  'extension/LICENSE.md',
+  'extension/THIRD_PARTY_NOTICES.md',
 ]) {
   if (!vsixList.includes(required)) {
     console.error(`VSIX is missing ${required}`);
@@ -63,16 +65,38 @@ for (const required of [
   'package/dist/parser3-apus-lsp.js',
   'package/dist/builtin.json',
   'package/package.json',
+  'package/LICENSE.md',
+  'package/THIRD_PARTY_NOTICES.md',
 ]) {
   if (!tgzList.includes(required)) {
     console.error(`server tgz is missing ${required}`);
     process.exit(1);
   }
 }
+const licenseEntries = [
+  ['VSIX extension/LICENSE.md', runCapture('unzip', ['-p', path.join(outDir, vsix), 'extension/LICENSE.md'])],
+  ['VSIX extension/THIRD_PARTY_NOTICES.md', runCapture('unzip', ['-p', path.join(outDir, vsix), 'extension/THIRD_PARTY_NOTICES.md'])],
+  ['server package/LICENSE.md', runCapture('tar', ['-xOzf', path.join(outDir, tgz), 'package/LICENSE.md'])],
+  ['server package/THIRD_PARTY_NOTICES.md', runCapture('tar', ['-xOzf', path.join(outDir, tgz), 'package/THIRD_PARTY_NOTICES.md'])],
+];
+for (const [entry, content] of licenseEntries) {
+  if (content.includes('GNU GENERAL PUBLIC LICENSE')) {
+    console.error(`${entry} still contains GPL text`);
+    process.exit(1);
+  }
+}
+if (!licenseEntries[0][1].includes('MIT License') || !licenseEntries[2][1].includes('MIT License')) {
+  console.error('packaged LICENSE.md is not MIT');
+  process.exit(1);
+}
 const pkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'server', 'package.json'), 'utf8'));
 const extPkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'extension', 'package.json'), 'utf8'));
 if (pkg.version !== extPkg.version) {
   console.error('server and extension versions are not in lockstep');
+  process.exit(1);
+}
+if (pkg.license !== 'MIT' || extPkg.license !== 'MIT') {
+  console.error('server and extension package.json must declare the MIT license');
   process.exit(1);
 }
 // Smoke-проверка отдельного tgz: распаковка и запуск --version и validate-catalog.

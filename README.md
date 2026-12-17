@@ -109,12 +109,13 @@ docker/         сборка и тесты в Docker, baseline, known-failures
 unit/           C/C++ unit-тесты и shell-тесты harness
 ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
-vscode.ext/     монорепозиторий расширения Parser3 APUS для VS Code и LSP-сервера
+lab/            экспериментальные классы на Parser3 (MIT)
+vscode.ext/     монорепозиторий расширения Parser3 APUS для VS Code и LSP-сервера (MIT)
 .github/        GitHub Actions и PR-шаблон
 VERSION         fork-версия (0.5.0-dev)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
-LICENSE.md      GPLv2 для нашего слоя
+LICENSE.md      GPLv2 для корневого слоя (исключения — lab/ и vscode.ext/ под MIT)
 ```
 
 ## Ветки и PR
@@ -319,8 +320,17 @@ win32-зависимости) — отдельный тикет T28. Локал�
 - Bundled `gc`, `pcre2`, `libxml2`, `libxslt`, `glib`, `gmime`,
   `rabbitmq-c`, `hiredis` лежат в `lib_src/` исходниками под своими
   лицензиями (см. `lib_src/README.md`); бинарных артефактов в репозитории нет.
-- Наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) — GPLv2,
-  совместимо с Parser3; полный текст — корневой `LICENSE.md`.
+- `lab/` — MIT, см. `lab/LICENSE.md`; MIT распространяется на все версии,
+  включая прошлые. Сторонние компоненты и атрибуция — в
+  `lab/argparse/THIRD_PARTY_NOTICES.md`.
+- `vscode.ext/` — MIT, см. `vscode.ext/LICENSE.md`; MIT распространяется на
+  все версии, включая ранее опубликованные `0.1.0`/`code-v0.1.0`. Уведомления
+  о зависимостях, упакованных в расширение и сервер, —
+  `THIRD_PARTY_NOTICES.md` в `packages/extension` и `packages/server`.
+- Остальные наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) —
+  GPLv2, совместимо с Parser3; полный текст — корневой `LICENSE.md`.
+  Ранее проставленный GPL в `lab/` и `vscode.ext/` был ошибкой и исправлен
+  на MIT (ADR 0016).
 
 ## Релизы
 

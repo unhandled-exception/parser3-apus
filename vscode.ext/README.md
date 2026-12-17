@@ -3,6 +3,9 @@
 Изолированный TypeScript-монорепозиторий редакторского инструментария Parser3
 APUS. Он живёт в `vscode.ext/` вне дерева upstream `parser3/`, поэтому
 изменения здесь не затрагивают upstream-патч и не запускают сборку C++.
+Лицензия — MIT (`LICENSE.md`); уведомления о сторонних зависимостях
+генерируются скриптом `npm run notices:generate` в `THIRD_PARTY_NOTICES.md`
+пакетов `extension` и `server`, проверка дрейфа — `npm run notices:drift`.
 
 ## Пакеты
 
