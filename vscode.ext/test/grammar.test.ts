@@ -71,6 +71,24 @@ function hasScope(scopes: string[], fragment: string): boolean {
   return scopes.some((s) => s.includes(fragment));
 }
 
+function getLine(lines: Token[][], text: string): Token[] {
+  const found = lines.find((tokens) => tokens.map((t) => t.text).join('') === text);
+  if (!found) throw new Error(`line not found: ${text}`);
+  return found;
+}
+
+function tokenExact(line: Token[], text: string): Token {
+  const found = line.find((token) => token.text === text);
+  if (!found) {
+    throw new Error(`token not found: ${text} in ${line.map((token) => token.text).join('')}`);
+  }
+  return found;
+}
+
+function lineHasScope(line: Token[], fragment: string): boolean {
+  return line.some((token) => hasScope(token.scopes, fragment));
+}
+
 function findLine(lines: Token[][], needle: string): Token[] {
   const found = lines.find((tokens) => tokens.map((t) => t.text).join('').includes(needle));
   if (!found) throw new Error(`line not found: ${needle}`);
@@ -307,6 +325,238 @@ describe('TextMate grammar', () => {
     expect(nested.some((t) => hasScope(t.scopes, 'comment.block.parser3'))).toBe(true);
     expect(nested.every((t) => hasScope(t.scopes, 'comment.block.parser3'))).toBe(true);
     expect(nested.map((t) => t.text).join('')).toContain('nested { braces } and ^} escape');
+  });
+
+
+  it('highlights regexp arguments only in known call contexts', () => {
+    const source = [
+      String.raw`^regex::create[^^[a-z]+^$][gi]`,
+      String.raw`^string.match[^^(foo|bar)\d+^$][g]{$0}`,
+      String.raw`^file:list[./;.*\.p]`,
+      String.raw`^file::list[./][$.filter[^^[a-z0-9]+^$]]`,
+      String.raw`^file:list[./][.*\.p]`,
+      String.raw`^file::list[./;$.filter[def]]`,
+      String.raw`^string.match[^regex::create[x][gi]]`,
+      String.raw`^plain[pattern]`,
+      String.raw`^taint[regex][$x]`,
+      String.raw`$s[pattern]`,
+    ].join('\n');
+    const lines = tokenizeLines(source);
+
+    const createLine = getLine(lines, String.raw`^regex::create[^^[a-z]+^$][gi]`);
+    expect(hasScope(tokenExact(createLine, '^^').scopes, 'keyword.control.anchor.regexp')).toBe(true);
+    expect(hasScope(tokenExact(createLine, '^$').scopes, 'keyword.control.anchor.regexp')).toBe(true);
+    expect(lineHasScope(createLine, 'string.regexp.parser3')).toBe(true);
+    expect(lineHasScope(createLine, 'constant.other.character-class.set.regexp')).toBe(true);
+    expect(lineHasScope(createLine, 'constant.other.character-class.range.regexp')).toBe(true);
+    expect(hasScope(tokenExact(createLine, '+').scopes, 'keyword.operator.quantifier.regexp')).toBe(true);
+    expect(hasScope(tokenExact(createLine, 'gi').scopes, 'string.regexp.parser3')).toBe(false);
+
+    const matchLine = getLine(lines, String.raw`^string.match[^^(foo|bar)\d+^$][g]{$0}`);
+    expect(hasScope(tokenExact(matchLine, '^^').scopes, 'keyword.control.anchor.regexp')).toBe(true);
+    expect(hasScope(tokenExact(matchLine, '^$').scopes, 'keyword.control.anchor.regexp')).toBe(true);
+    expect(hasScope(tokenExact(matchLine, '|').scopes, 'keyword.operator.or.regexp')).toBe(true);
+    expect(hasScope(tokenExact(matchLine, '+').scopes, 'keyword.operator.quantifier.regexp')).toBe(true);
+    expect(hasScope(tokenExact(matchLine, '\\d').scopes, 'constant.character')).toBe(true);
+    expect(hasScope(tokenExact(matchLine, 'foo').scopes, 'meta.group.regexp')).toBe(true);
+    expect(hasScope(tokenExact(matchLine, 'g').scopes, 'string.regexp.parser3')).toBe(false);
+
+    const listLine = getLine(lines, String.raw`^file:list[./;.*\.p]`);
+    expect(hasScope(tokenExact(listLine, './').scopes, 'string.regexp.parser3')).toBe(false);
+    expect(hasScope(tokenExact(listLine, '*').scopes, 'keyword.operator.quantifier.regexp')).toBe(true);
+    expect(hasScope(tokenExact(listLine, '\\.').scopes, 'constant.character')).toBe(true);
+
+    const filterLine = getLine(lines, String.raw`^file::list[./][$.filter[^^[a-z0-9]+^$]]`);
+    expect(hasScope(tokenExact(filterLine, './').scopes, 'string.regexp.parser3')).toBe(false);
+    expect(hasScope(tokenExact(filterLine, '$.filter').scopes, 'variable.other.parser3')).toBe(true);
+    expect(lineHasScope(filterLine, 'constant.other.character-class.range.regexp')).toBe(true);
+    expect(hasScope(tokenExact(filterLine, '+').scopes, 'keyword.operator.quantifier.regexp')).toBe(true);
+    expect(lineHasScope(filterLine, 'keyword.control.anchor.regexp')).toBe(true);
+
+    const secondListLine = getLine(lines, String.raw`^file:list[./][.*\.p]`);
+    expect(hasScope(tokenExact(secondListLine, './').scopes, 'string.regexp.parser3')).toBe(false);
+    expect(hasScope(tokenExact(secondListLine, '*').scopes, 'keyword.operator.quantifier.regexp')).toBe(true);
+
+    const semicolonFilterLine = getLine(lines, String.raw`^file::list[./;$.filter[def]]`);
+    expect(hasScope(tokenExact(semicolonFilterLine, './').scopes, 'string.regexp.parser3')).toBe(false);
+    expect(hasScope(tokenExact(semicolonFilterLine, 'def').scopes, 'string.regexp.parser3')).toBe(true);
+
+    const nestedMatchLine = getLine(lines, String.raw`^string.match[^regex::create[x][gi]]`);
+    expect(hasScope(tokenExact(nestedMatchLine, 'x').scopes, 'string.regexp.parser3')).toBe(true);
+
+    for (const ordinary of [String.raw`^plain[pattern]`, String.raw`^taint[regex][$x]`, String.raw`$s[pattern]`]) {
+      const line = getLine(lines, ordinary);
+      expect(lineHasScope(line, 'string.regexp.parser3')).toBe(false);
+    }
+  });
+
+  it('handles Parser3 escaping and boundaries inside regexp arguments', () => {
+    const source = [
+      String.raw`^string.match[^^\pL+^$][g]`,
+      String.raw`^string.match[[^^\pL]+]`,
+      String.raw`^string.match[[^$a]+]`,
+      String.raw`^string.match[a^;b;gi]`,
+      String.raw`^string.match[^@^"^:^#41]`,
+      String.raw`^string.match[a^(b^)c]`,
+      String.raw`^string.match[^^($prefix|^lower.mid($i;1))+^$]`,
+      String.raw`^string.match[^[a^]b^]]`,
+      String.raw`^string.match[a^{2,3^}]`,
+      String.raw`^string.split[^regex::create[\s*,\s*;g];;v]`,
+      '@CLASS',
+      'EscapedOnly',
+    ].join('\n');
+    const lines = tokenizeLines(source);
+
+    const pLine = getLine(lines, String.raw`^string.match[^^\pL+^$][g]`);
+    expect(hasScope(tokenExact(pLine, '\\pL').scopes, 'constant.character')).toBe(true);
+    expect(hasScope(tokenExact(pLine, '^$').scopes, 'keyword.control.anchor.regexp')).toBe(true);
+    expect(hasScope(tokenExact(pLine, 'g').scopes, 'string.regexp.parser3')).toBe(false);
+
+    const negatedClass = getLine(lines, String.raw`^string.match[[^^\pL]+]`);
+    const negation = tokenExact(negatedClass, '^^');
+    expect(hasScope(negation.scopes, 'keyword.operator.negation.regexp')).toBe(true);
+    expect(hasScope(negation.scopes, 'keyword.control.anchor.regexp')).toBe(false);
+    expect(hasScope(tokenExact(negatedClass, '\\pL').scopes, 'constant.other.character-class.set.regexp')).toBe(true);
+
+    const dollarClass = getLine(lines, String.raw`^string.match[[^$a]+]`);
+    expect(hasScope(tokenExact(dollarClass, '^$').scopes, 'keyword.control.anchor.regexp')).toBe(false);
+    expect(hasScope(tokenExact(dollarClass, '^$').scopes, 'string.regexp.parser3')).toBe(true);
+
+    const semicolon = getLine(lines, String.raw`^string.match[a^;b;gi]`);
+    expect(tokenExact(semicolon, '^;').scopes.some((s) => s.includes('escape'))).toBe(true);
+    expect(hasScope(tokenExact(semicolon, '^;').scopes, 'punctuation.separator.parameters')).toBe(false);
+    expect(hasScope(tokenExact(semicolon, 'gi').scopes, 'string.regexp.parser3')).toBe(false);
+
+    const escapes = getLine(lines, String.raw`^string.match[^@^"^:^#41]`);
+    for (const escape of ['^@', '^"', '^:', '^#41']) {
+      expect(
+        escapes.some(
+          (token) => token.text.includes(escape) && token.scopes.some((s) => s.includes('escape')),
+        ),
+      ).toBe(true);
+    }
+
+    const escapedGroup = getLine(lines, String.raw`^string.match[a^(b^)c]`);
+    expect(hasScope(tokenExact(escapedGroup, '^(').scopes, 'punctuation.definition.group')).toBe(true);
+    expect(hasScope(tokenExact(escapedGroup, 'b').scopes, 'meta.group.regexp')).toBe(true);
+    expect(hasScope(tokenExact(escapedGroup, '^)').scopes, 'punctuation.definition.group')).toBe(true);
+
+    const interpolation = getLine(
+      lines,
+      String.raw`^string.match[^^($prefix|^lower.mid($i;1))+^$]`,
+    );
+    expect(hasScope(tokenExact(interpolation, '$prefix').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(interpolation, '^lower.mid').scopes, 'entity.name.function')).toBe(true);
+    expect(hasScope(tokenExact(interpolation, '$i').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(interpolation, '+').scopes, 'keyword.operator.quantifier.regexp')).toBe(true);
+
+    const escapedClass = getLine(lines, String.raw`^string.match[^[a^]b^]]`);
+    expect(lineHasScope(escapedClass, 'constant.other.character-class.set.regexp')).toBe(true);
+    expect(
+      escapedClass.some(
+        (token) => token.text === '^]' && hasScope(token.scopes, 'punctuation.definition.character-class'),
+      ),
+    ).toBe(true);
+    expect(
+      escapedClass.some(
+        (token) => token.text === '^]' && token.scopes.some((s) => s.includes('escape')),
+      ),
+    ).toBe(true);
+
+    const escapedQuantifier = getLine(lines, String.raw`^string.match[a^{2,3^}]`);
+    expect(lineHasScope(escapedQuantifier, 'keyword.operator.quantifier.regexp')).toBe(true);
+
+    const nested = getLine(lines, String.raw`^string.split[^regex::create[\s*,\s*;g];;v]`);
+    expect(hasScope(tokenExact(nested, '\\s').scopes, 'constant.character')).toBe(true);
+    expect(hasScope(tokenExact(nested, '*').scopes, 'keyword.operator.quantifier.regexp')).toBe(true);
+    expect(hasScope(tokenExact(nested, 'g').scopes, 'string.regexp.parser3')).toBe(false);
+    expect(
+      nested.some(
+        (token) => token.text.includes('v') && !hasScope(token.scopes, 'string.regexp.parser3'),
+      ),
+    ).toBe(true);
+
+    const nextLine = getLine(lines, '@CLASS');
+    expect(nextLine.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
+    expect(lineHasScope(nextLine, 'string.regexp.parser3')).toBe(false);
+    const plainNext = getLine(lines, 'EscapedOnly');
+    expect(lineHasScope(plainNext, 'string.regexp.parser3')).toBe(false);
+  });
+
+  it('highlights regexp groups, assertions, escapes and backreferences', () => {
+    const lineText = String.raw`^string.match[(?=a)(?!b)(?<=c)(?<!d)(?:e|f)(?<name>[a-z]\p{Lu}\x41\u0041\d{2,3}?)\1\k<name>]`;
+    const lines = tokenizeLines(lineText);
+    const line = getLine(lines, lineText);
+
+    expect(lineHasScope(line, 'meta.group.assertion.regexp')).toBe(true);
+    expect(lineHasScope(line, 'meta.assertion.look-ahead.regexp')).toBe(true);
+    expect(lineHasScope(line, 'meta.assertion.negative-look-ahead.regexp')).toBe(true);
+    expect(lineHasScope(line, 'meta.assertion.look-behind.regexp')).toBe(true);
+    expect(lineHasScope(line, 'meta.assertion.negative-look-behind.regexp')).toBe(true);
+    expect(lineHasScope(line, 'meta.group.regexp')).toBe(true);
+    expect(lineHasScope(line, 'punctuation.definition.group.no-capture.regexp')).toBe(true);
+    expect(lineHasScope(line, 'variable.other.regexp')).toBe(true);
+    expect(lineHasScope(line, 'keyword.other.back-reference.regexp')).toBe(true);
+    expect(lineHasScope(line, 'keyword.operator.quantifier.regexp')).toBe(true);
+    expect(lineHasScope(line, 'constant.other.character-class.range.regexp')).toBe(true);
+    expect(lineHasScope(line, 'constant.character')).toBe(true);
+    expect(hasScope(tokenExact(line, '\\p{Lu}').scopes, 'constant.character')).toBe(true);
+    expect(
+      line.some(
+        (token) =>
+          token.text.includes('\\x41') &&
+          hasScope(token.scopes, 'constant.character.numeric.regexp'),
+      ),
+    ).toBe(true);
+    expect(
+      line.some(
+        (token) =>
+          token.text.includes('\\u0041') &&
+          hasScope(token.scopes, 'constant.character.numeric.regexp'),
+      ),
+    ).toBe(true);
+    expect(lineHasScope(line, 'keyword.control.anchor.regexp')).toBe(false);
+  });
+
+  it('keeps regexp highlighting isolated from ordinary strings, paths and following lines', () => {
+    const source = [
+      String.raw`^regex::create[[a-z]+][gi]`,
+      String.raw`^string.match[abc;g]`,
+      String.raw`^file:list[./regex][$.filter[def]]`,
+      String.raw`^string.upper[pattern]`,
+      String.raw`^apus/regex:create[pattern]`,
+      '$text[ordinary (text) with $var]',
+      '@USE',
+      '/lib/pattern.p',
+      '@CLASS',
+      'After',
+    ].join('\n');
+    const lines = tokenizeLines(source);
+
+    const pathLine = getLine(lines, '/lib/pattern.p');
+    expect(hasScope(tokenExact(pathLine, '/lib/pattern.p').scopes, 'string.unquoted.path')).toBe(true);
+    expect(lineHasScope(pathLine, 'string.regexp.parser3')).toBe(false);
+    const createLine = getLine(lines, String.raw`^regex::create[[a-z]+][gi]`);
+    expect(lineHasScope(createLine, 'constant.other.character-class.range.regexp')).toBe(true);
+    expect(hasScope(tokenExact(createLine, 'gi').scopes, 'string.regexp.parser3')).toBe(false);
+
+    const matchLine = getLine(lines, String.raw`^string.match[abc;g]`);
+    expect(hasScope(tokenExact(matchLine, 'abc').scopes, 'string.regexp.parser3')).toBe(true);
+    expect(hasScope(tokenExact(matchLine, 'g').scopes, 'string.regexp.parser3')).toBe(false);
+
+    const listLine = getLine(lines, String.raw`^file:list[./regex][$.filter[def]]`);
+    expect(hasScope(tokenExact(listLine, './regex').scopes, 'string.regexp.parser3')).toBe(false);
+    expect(hasScope(tokenExact(listLine, 'def').scopes, 'string.regexp.parser3')).toBe(true);
+
+    for (const ordinary of [
+      String.raw`^string.upper[pattern]`,
+      String.raw`^apus/regex:create[pattern]`,
+      '$text[ordinary (text) with $var]',
+      'After',
+    ]) {
+      expect(lineHasScope(getLine(lines, ordinary), 'string.regexp.parser3')).toBe(false);
+    }
+    expect(lineHasScope(getLine(lines, '@CLASS'), 'keyword.control.directive')).toBe(true);
   });
 
   it('maps semantic token scopes to the target palette and disables bracket colorization', () => {

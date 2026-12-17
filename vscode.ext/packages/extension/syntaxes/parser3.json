@@ -151,6 +151,7 @@
     },
     "calls": {
       "patterns": [
+        { "include": "#file-list-call" },
         {
           "begin": "\\^(?:if|for|while|switch|case|continue|break|return)(?![A-Za-z0-9_\\u0080-\\uFFFF/$+*?<>!.-])",
           "beginCaptures": {
@@ -199,6 +200,7 @@
     },
     "call-arguments": {
       "patterns": [
+        { "include": "#regex-first-argument" },
         {
           "name": "meta.expression.parser3",
           "begin": "\\(",
@@ -250,6 +252,455 @@
           ]
         }
       ]
+    },
+    "regex-first-argument": {
+      "name": "meta.parameter.string.parser3",
+      "begin": "(?<=\\.match|:match|\\^match|\\^regex::create)\\[",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.square.begin.parser3"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.square.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#regexp-body"
+        },
+        {
+          "include": "#regexp-options-tail"
+        }
+      ]
+    },
+    "regex-argument": {
+      "name": "meta.parameter.string.parser3",
+      "begin": "\\[",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.square.begin.parser3"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.square.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#regexp-body"
+        },
+        {
+          "include": "#regexp-options-tail"
+        }
+      ]
+    },
+    "regexp-body": {
+      "name": "string.regexp.parser3",
+      "begin": "(?=[^;\\]])",
+      "end": "(?=;|\\])",
+      "patterns": [
+        {
+          "include": "#regexp"
+        }
+      ]
+    },
+    "regexp-filter-body": {
+      "name": "string.regexp.parser3",
+      "begin": "(?=[^\\]])",
+      "end": "(?=\\])",
+      "patterns": [
+        {
+          "include": "#regexp"
+        }
+      ]
+    },
+    "regexp-options-tail": {
+      "begin": ";",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.separator.parameters.parser3"
+        }
+      },
+      "end": "(?=\\])",
+      "patterns": [
+        {
+          "include": "#parser3"
+        }
+      ]
+    },
+    "file-list-call": {
+      "begin": "\\^file(?:::|:)list(?![A-Za-z0-9_\\u0080-\\uFFFF/$+*?<>!.-])",
+      "beginCaptures": {
+        "0": {
+          "name": "meta.function-call.parser3 entity.name.function.parser3"
+        }
+      },
+      "end": "(?![\\[({])",
+      "patterns": [
+        {
+          "include": "#file-list-first-argument"
+        },
+        {
+          "include": "#file-list-options-argument"
+        },
+        {
+          "include": "#regex-argument"
+        },
+        {
+          "include": "#call-arguments"
+        }
+      ]
+    },
+    "file-list-first-argument": {
+      "name": "meta.parameter.string.parser3",
+      "begin": "(?:(?<=\\^file:list)|(?<=\\^file::list))\\[",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.square.begin.parser3"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.square.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#file-list-path-body"
+        },
+        {
+          "include": "#file-list-semicolon-param"
+        }
+      ]
+    },
+    "file-list-path-body": {
+      "name": "meta.parameter.string.parser3",
+      "begin": "(?=[^;\\]])",
+      "end": "(?=;|\\])",
+      "patterns": [
+        {
+          "include": "#parser3"
+        }
+      ]
+    },
+    "file-list-semicolon-param": {
+      "begin": ";",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.separator.parameters.parser3"
+        }
+      },
+      "end": "(?=\\])",
+      "patterns": [
+        {
+          "include": "#file-list-options-tail"
+        },
+        {
+          "include": "#file-list-regex-tail"
+        }
+      ]
+    },
+    "file-list-options-tail": {
+      "begin": "(?=\\s*\\$\\.)",
+      "end": "(?=\\])",
+      "patterns": [
+        {
+          "include": "#file-list-filter-option"
+        },
+        {
+          "include": "#parser3"
+        }
+      ]
+    },
+    "file-list-regex-tail": {
+      "name": "string.regexp.parser3",
+      "begin": "(?=[^\\]])",
+      "end": "(?=\\])",
+      "patterns": [
+        {
+          "include": "#regexp"
+        }
+      ]
+    },
+    "file-list-options-argument": {
+      "name": "meta.parameter.string.parser3",
+      "begin": "\\[(?=\\s*\\$\\.)",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.square.begin.parser3"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.square.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#file-list-filter-option"
+        },
+        {
+          "include": "#parser3"
+        }
+      ]
+    },
+    "file-list-filter-option": {
+      "begin": "(\\$\\.filter)(\\[)",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.parser3"
+        },
+        "2": {
+          "name": "punctuation.section.square.begin.parser3"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.square.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#regexp-filter-body"
+        }
+      ]
+    },
+    "regexp": {
+      "patterns": [
+        {
+          "include": "#regexp-anchor"
+        },
+        {
+          "include": "#regexp-group-assertion"
+        },
+        {
+          "include": "#regexp-group"
+        },
+        {
+          "include": "#regexp-character-class"
+        },
+        {
+          "include": "#regexp-backref"
+        },
+        {
+          "include": "#regexp-quantifier"
+        },
+        {
+          "include": "#regexp-or"
+        },
+        {
+          "include": "#regexp-character-escape"
+        },
+        {
+          "include": "#regexp-p3-escape"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#constructors"
+        },
+        {
+          "include": "#variables"
+        }
+      ]
+    },
+    "regexp-anchor": {
+      "name": "keyword.control.anchor.regexp",
+      "match": "\\^\\^|\\^\\$|\\\\[bBAzZ]"
+    },
+    "regexp-group-assertion": {
+      "name": "meta.group.assertion.regexp",
+      "begin": "((?:\\^)?\\()((\\?=)|(\\?!)|(\\?<=)|(\\?<!))",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.group.regexp"
+        },
+        "2": {
+          "name": "punctuation.definition.group.assertion.regexp"
+        },
+        "3": {
+          "name": "meta.assertion.look-ahead.regexp"
+        },
+        "4": {
+          "name": "meta.assertion.negative-look-ahead.regexp"
+        },
+        "5": {
+          "name": "meta.assertion.look-behind.regexp"
+        },
+        "6": {
+          "name": "meta.assertion.negative-look-behind.regexp"
+        }
+      },
+      "end": "((?:\\^)?\\))",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.group.regexp"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#regexp"
+        }
+      ]
+    },
+    "regexp-group": {
+      "name": "meta.group.regexp",
+      "begin": "((?:\\^)?\\()(?:(\\?:)|(?:\\?P?<([A-Za-z_$][\\w$]*)>))?",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.group.regexp"
+        },
+        "2": {
+          "name": "punctuation.definition.group.no-capture.regexp"
+        },
+        "3": {
+          "name": "variable.other.regexp"
+        }
+      },
+      "end": "((?:\\^)?\\))",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.group.regexp"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#regexp"
+        }
+      ]
+    },
+    "regexp-character-class": {
+      "name": "constant.other.character-class.set.regexp",
+      "begin": "((?:\\^)?\\[)(\\^\\^)?",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.character-class.regexp"
+        },
+        "2": {
+          "name": "keyword.operator.negation.regexp"
+        }
+      },
+      "end": "((?:\\^)?\\])",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.character-class.regexp"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#regexp-class"
+        }
+      ]
+    },
+    "regexp-class": {
+      "patterns": [
+        {
+          "include": "#regexp-class-posix"
+        },
+        {
+          "include": "#regexp-class-range"
+        },
+        {
+          "include": "#regexp-class-p3-literal"
+        },
+        {
+          "include": "#regexp-character-escape"
+        },
+        {
+          "include": "#regexp-p3-escape"
+        },
+        {
+          "include": "#calls"
+        },
+        {
+          "include": "#constructors"
+        },
+        {
+          "include": "#variables"
+        }
+      ]
+    },
+    "regexp-class-posix": {
+      "name": "constant.other.character-class.regexp",
+      "match": "\\[[:.=][^\\]]*[:.=]\\]"
+    },
+    "regexp-class-p3-literal": {
+      "name": "constant.other.character-class.regexp",
+      "match": "\\^\\^|\\^\\$"
+    },
+    "regexp-class-range": {
+      "name": "constant.other.character-class.range.regexp",
+      "match": "(?:\\\\.|[^\\\\\\]\\n])-(?:\\\\.|[^\\\\\\]\\n])"
+    },
+    "regexp-backref": {
+      "match": "\\\\(?:[1-9]\\d*|g[1-9]\\d*|k<([A-Za-z_$][\\w$]*)>|k\\{([A-Za-z_$][\\w$]*)\\}|g\\{([A-Za-z0-9_]+)\\})",
+      "captures": {
+        "0": {
+          "name": "keyword.other.back-reference.regexp"
+        },
+        "1": {
+          "name": "variable.other.regexp"
+        },
+        "2": {
+          "name": "variable.other.regexp"
+        },
+        "3": {
+          "name": "variable.other.regexp"
+        }
+      }
+    },
+    "regexp-quantifier": {
+      "name": "keyword.operator.quantifier.regexp",
+      "match": "(?:[?+*]|(?:\\^\\{|\\{)[0-9]+(?:,[0-9]*)?(?:\\^\\}|\\}))\\??"
+    },
+    "regexp-or": {
+      "name": "keyword.operator.or.regexp",
+      "match": "\\|"
+    },
+    "regexp-character-escape": {
+      "patterns": [
+        {
+          "name": "constant.character.class.regexp constant.other.character-class.regexp",
+          "match": "\\\\[pP](?:\\{[^}\\n]*\\}|[A-Za-z])"
+        },
+        {
+          "name": "constant.character.class.regexp constant.other.character-class.regexp",
+          "match": "\\\\[wWsSdD]"
+        },
+        {
+          "name": "constant.character.escape.regexp constant.other.character-class.regexp",
+          "match": "\\\\[trnvf]"
+        },
+        {
+          "name": "constant.character.numeric.regexp",
+          "match": "\\\\(?:[0-7]{3}|x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|x\\{[0-9A-Fa-f]+\\}|u\\{[0-9A-Fa-f]+\\})"
+        },
+        {
+          "name": "constant.character.control.regexp",
+          "match": "\\\\c[A-Z]"
+        },
+        {
+          "name": "constant.other.character-class.regexp",
+          "match": "\\."
+        },
+        {
+          "name": "constant.character.escape.regexp constant.character.escape.backslash.regexp",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "regexp-p3-escape": {
+      "name": "constant.character.escape.parser3",
+      "match": "\\^(?:#[0-9A-Fa-f]{2}|[;@()\\[\\]{}:\"#])"
     },
     "expression": {
       "patterns": [

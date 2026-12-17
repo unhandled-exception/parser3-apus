@@ -20,6 +20,14 @@ standalone `parser3-apus-lsp` tarball from the release.
 - Syntax highlighting for Parser3 and embedded HTML/CSS/JS, with Parser3
   insertions highlighted in tags, attributes, HTML comments, `<script>` and
   `<style>` — works without the language server and without the catalog/SQL.
+- Basic regexp highlighting in known Parser3 argument contexts, without LSP:
+  first argument of `^regex::create[...]` and `.match[...]` calls, second
+  argument of `^file:list[...]`/`^file::list[...]`, and `$.filter[...]` inside
+  it. Anchors `^^`/`^$`, character classes, groups/lookarounds, quantifiers,
+  backreferences and escapes receive regexp scopes; Parser3 escapes `^;`,
+  `^(`, `^[`, `^#HH` and `$var`/`^call` interpolation do not break argument
+  boundaries. Ordinary strings, paths, `taint[regex]` and non-regexp arguments
+  keep normal highlighting.
 - Standard VS Code line comments using `lineComment: { "comment": "#",
   "noIndent": true }`; `blockComment` is not declared. Toggle Line Comment puts
   `#` in column 1 on every selected line; blocks are commented line by line.
@@ -181,6 +189,14 @@ scope `source.parser3`). Это самостоятельное расширен�
 - Подсветка синтаксиса для Parser3 и встроенных HTML/CSS/JS: вставки Parser3
   подсвечиваются в тегах, атрибутах, HTML-комментариях, `<script>` и
   `<style>` — работает без языкового сервера и без каталога/SQL.
+- Базовая подсветка regexp в известных контекстах аргументов Parser3, без
+  LSP: первый аргумент вызовов `^regex::create[...]` и `.match[...]`, второй
+  аргумент `^file:list[...]`/`^file::list[...]`, а также `$.filter[...]` внутри
+  него. Якоря `^^`/`^$`, классы символов, группы/lookaround, квантификаторы,
+  обратные ссылки и escape-последовательности получают regexp-scope-ы;
+  Parser3-экранирования `^;`, `^(`, `^[`, `^#HH` и интерполяция `$var`/`^call`
+  не ломают границы аргументов. Обычные строки, пути, `taint[regex]` и
+  не-regexp аргументы сохраняют обычную подсветку.
 - Штатное строчное комментирование VS Code с `lineComment: { "comment": "#",
   "noIndent": true }`; `blockComment` не объявляется. Toggle Line Comment
   ставит `#` в колонку 0 на каждой выбранной строке; блоки комментируются
