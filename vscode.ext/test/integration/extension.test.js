@@ -195,6 +195,34 @@ suite('Parser3 APUS extension integration', function () {
     }
   });
 
+  test('comment-aware indent works on a single line/cursor and keeps special comments', async function () {
+    const { editor, doc } = await openParser3(
+      ['## text', '#@import ./people_mode.pt', '#-----', '# $a[1]'].join('\n'),
+      'single.pt',
+    );
+    editor.options.insertSpaces = true;
+    editor.options.tabSize = 2;
+    editor.selection = new vscode.Selection(0, 0, 0, 0);
+    await vscode.commands.executeCommand('parser3-apus.indentCommentAware');
+    assert.strictEqual(doc.lineAt(0).text, '##   text');
+
+    editor.selection = new vscode.Selection(1, 0, 1, 0);
+    await vscode.commands.executeCommand('parser3-apus.indentCommentAware');
+    assert.strictEqual(doc.lineAt(1).text, '#@import ./people_mode.pt');
+
+    editor.selection = new vscode.Selection(2, 0, 2, 0);
+    await vscode.commands.executeCommand('parser3-apus.indentCommentAware');
+    assert.strictEqual(doc.lineAt(2).text, '#-----');
+
+    editor.selection = new vscode.Selection(3, 0, 3, 0);
+    await vscode.commands.executeCommand('parser3-apus.indentCommentAware');
+    assert.strictEqual(doc.lineAt(3).text, '#   $a[1]');
+
+    editor.selection = new vscode.Selection(0, 0, 0, 0);
+    await vscode.commands.executeCommand('parser3-apus.outdentCommentAware');
+    assert.strictEqual(doc.lineAt(0).text, '## text');
+  });
+
   test('language server provides definition, references and semantic tokens (including ^rem)', async function () {
     const wsUri = vscode.Uri.file(workspaceFixture);
     const main = await vscode.workspace.openTextDocument(path.join(workspaceFixture, 'main.p'));
