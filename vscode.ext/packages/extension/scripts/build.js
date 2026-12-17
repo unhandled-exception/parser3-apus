@@ -9,6 +9,7 @@ const serverPkg = JSON.parse(
   fs.readFileSync(path.join(root, 'packages', 'server', 'package.json'), 'utf8'),
 );
 const outdir = path.join(pkgRoot, 'dist');
+fs.rmSync(outdir, { recursive: true, force: true });
 fs.mkdirSync(outdir, { recursive: true });
 
 async function main() {
