@@ -40,6 +40,20 @@ export const semanticTokensLegend = {
 type SemanticType = (typeof SEMANTIC_TOKEN_TYPES)[number];
 type SemanticModifier = (typeof SEMANTIC_TOKEN_MODIFIERS)[number];
 
+// Должен совпадать с keyword-правилами syntaxes/parser3.json.
+const KEYWORD_CALLS = new Set([
+  'if',
+  'for',
+  'while',
+  'switch',
+  'case',
+  'continue',
+  'break',
+  'return',
+  'eval',
+  'process',
+]);
+
 interface RawSemanticToken {
   start: number;
   end: number;
@@ -149,9 +163,11 @@ export function computeSemanticTokens(
     add(range, 'class', ['declaration'], 10);
   }
   for (const method of parse.symbols.methods) {
+    // У неявного main нет реального имени в тексте — пустой диапазон не отдаём.
+    if (method.implicitMain || method.nameRange.end <= method.nameRange.start) continue;
     const mods: SemanticModifier[] = ['declaration'];
     if (method.isStatic) mods.push('static');
-    add(method.nameRange, 'method', mods, 10);
+    add({ start: method.range.start, end: method.nameRange.end }, 'method', mods, 10);
   }
 
   // Пути директив и ссылки на базовые классы.
@@ -170,37 +186,18 @@ export function computeSemanticTokens(
     add(range, 'class', mods, 10);
   }
 
-  // Вызовы.
+  // Вызовы: весь заголовок вызова (^, получатель, разделитель, метод) одним токеном.
   for (const call of parse.symbols.calls) {
     if (call.isRem) {
       add(call.range, 'comment', [], 100);
       continue;
     }
-    const resolved = project.resolveCall(file, call);
-    if (call.classRange) {
-      const mods: SemanticModifier[] = [];
-      const catClass = call.className ? snapshot.classByName.get(call.className) : undefined;
-      const defaultLibrary = !!catClass && (catClass.origin === 'builtin' || catClass.origin === 'apus');
-      if (defaultLibrary) mods.push('defaultLibrary');
-      if (call.callSyntax === 'static') mods.push('static');
-      add(call.classRange, 'class', mods, 10);
-    } else if (call.receiverRange) {
-      // Цепочка получателя через точки/переменную: первый сегмент — переменная, остальные — свойства.
-      const receiverTokens = parse.tokens.filter(
-        (t) =>
-          t.kind === 'call-receiver' &&
-          t.start >= call.receiverRange!.start &&
-          t.end <= call.receiverRange!.end,
-      );
-      receiverTokens.forEach((t, index) => {
-        add(
-          { start: t.start, end: t.end },
-          index === 0 ? 'variable' : 'property',
-          [],
-          10,
-        );
-      });
+    const head = { start: call.range.start, end: call.methodRange.end };
+    if (call.receiverKind === 'main' && KEYWORD_CALLS.has(call.methodName)) {
+      add(head, 'keyword', [], 10);
+      continue;
     }
+    const resolved = project.resolveCall(file, call);
     const methodMods: SemanticModifier[] = [];
     if (resolved.catalogDefaultLibrary) methodMods.push('defaultLibrary');
     else if (call.callSyntax === 'main') {
@@ -210,7 +207,7 @@ export function computeSemanticTokens(
       }
     }
     if (call.callSyntax === 'static') methodMods.push('static');
-    add(call.methodRange, 'method', methodMods, 10);
+    add(head, 'method', methodMods, 10);
   }
 
   // SQL-регионы (сначала правила каталога, затем эвристический fallback).

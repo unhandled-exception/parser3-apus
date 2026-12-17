@@ -118,10 +118,11 @@ describe('TextMate grammar', () => {
     expect(hasScope(styleLine.flatMap((t) => t.scopes), 'variable.other.parser3')).toBe(true);
 
     // Вызовы: namespace apus, конструктор, переменные inc/dec/++/--
-    expect(hasScope(scopesOf(lines, 'apus/crypto'), 'entity.name.type.class')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'apus/crypto'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'aes-encrypt'), 'entity.name.function')).toBe(true);
-    expect(hasScope(scopesOf(lines, 'table'), 'entity.name.type.class')).toBe(true);
-    expect(hasScope(scopesOf(lines, 'sql'), 'entity.name.function.constructor')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'table'), 'entity.name.function')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'sql'), 'entity.name.function')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'sql'), 'entity.name.function.constructor')).toBe(false);
     expect(hasScope(scopesOf(lines, 'var.inc'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'var.++'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'var.--'), 'entity.name.function')).toBe(true);
@@ -143,6 +144,98 @@ describe('TextMate grammar', () => {
     }
   });
 
+  it('keeps Parser3 directives, method names and calls monochromatic', () => {
+    const text = [
+      '@USE',
+      'lib/x.p',
+      '@CLASS',
+      'MyClass',
+      '@OPTIONS',
+      'partial',
+      '@BASE',
+      'Parent',
+      '@static:foo[a][b] trailing comment',
+      '@/balances/debts/accounts/month/{year}-{month}<post> ~ debts-accounts-month[aRequest]',
+      '^apus/crypto:aes-encrypt[$data]',
+      '^table::sql{select 1}',
+      '^self.cleanMethodArgument[]',
+      '^var.inc[]',
+      '^if($a){x}',
+      '^for($a){x}',
+      '^while($a){x}',
+      '^continue[]',
+      '^break[]',
+      '^return[]',
+      '^eval($a)',
+      '^process($a)',
+      '^if-foo[]',
+    ].join('\n');
+    const lines = tokenizeLines(text);
+
+    for (const directive of ['@USE', '@CLASS', '@OPTIONS', '@BASE']) {
+      const line = lines.find((tokens) => tokens.map((t) => t.text).join('') === directive)!;
+      expect(line.map((t) => t.text)).toEqual([directive]);
+      expect(line.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
+    }
+    expect(hasScope(scopesOf(lines, 'lib/x.p'), 'string.unquoted.path')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'partial'), 'keyword.other.option')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'MyClass'), 'entity.name.type.class')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'Parent'), 'entity.name.type.class')).toBe(true);
+
+    const staticMethod = findLine(lines, '@static:foo');
+    const staticHead = [];
+    let acc = '';
+    for (const token of staticMethod) {
+      if (acc.length >= '@static:foo'.length) break;
+      staticHead.push(token);
+      acc += token.text;
+    }
+    expect(acc).toBe('@static:foo');
+    expect(staticHead.every((t) => hasScope(t.scopes, 'entity.name.function'))).toBe(true);
+    expect(staticMethod.some((t) => hasScope(t.scopes, 'punctuation.definition.method'))).toBe(false);
+
+    const complexMethod = findLine(lines, '{year}');
+    expect(complexMethod.some((t) => t.text.includes('{year}') && hasScope(t.scopes, 'entity.name.function'))).toBe(true);
+    expect(complexMethod.some((t) => hasScope(t.scopes, 'punctuation.definition.method'))).toBe(false);
+
+    for (const call of [
+      '^apus/crypto:aes-encrypt',
+      '^table::sql',
+      '^self.cleanMethodArgument',
+      '^var.inc',
+    ]) {
+      const line = lines.find((tokens) => tokens.map((t) => t.text).join('').startsWith(call))!;
+      const head: Token[] = [];
+      let headText = '';
+      for (const token of line) {
+        if (headText.length >= call.length) break;
+        head.push(token);
+        headText += token.text;
+      }
+      expect(headText).toBe(call);
+      expect(head.every((t) => hasScope(t.scopes, 'entity.name.function'))).toBe(true);
+      expect(head.some((t) => hasScope(t.scopes, 'entity.name.type.class'))).toBe(false);
+      expect(head.some((t) => hasScope(t.scopes, 'punctuation.separator.namespace'))).toBe(false);
+    }
+
+    const ifLine = findLine(lines, '^if($a)');
+    expect(hasScope(ifLine.find((t) => t.text === '^if')!.scopes, 'keyword.control.flow')).toBe(true);
+    expect(hasScope(ifLine.flatMap((t) => t.scopes), 'variable.other.parser3')).toBe(true);
+    for (const keyword of ['for', 'while', 'continue', 'break', 'return']) {
+      const line = lines.find((tokens) => tokens.map((t) => t.text).join('').startsWith(`^${keyword}`))!;
+      expect(hasScope(line[0].scopes, 'keyword.control.flow')).toBe(true);
+    }
+    for (const keyword of ['eval', 'process']) {
+      const line = lines.find((tokens) => tokens.map((t) => t.text).join('').startsWith(`^${keyword}`))!;
+      expect(hasScope(line[0].scopes, 'keyword.parser3')).toBe(true);
+    }
+    const keywordLikeCall = lines.find(
+      (tokens) => tokens.map((t) => t.text).join('') === '^if-foo[]',
+    )!;
+    expect(hasScope(keywordLikeCall[0].scopes, 'entity.name.function')).toBe(true);
+    expect(hasScope(keywordLikeCall[0].scopes, 'keyword')).toBe(false);
+  });
+
   it('styles ^rem as a comment including nested braces and ^} escapes', () => {
     const text = fs.readFileSync(path.join(fixtures, 'rem.p'), 'utf8');
     const lines = tokenizeLines(text);
@@ -152,6 +245,34 @@ describe('TextMate grammar', () => {
     expect(nested.some((t) => hasScope(t.scopes, 'comment.block.parser3'))).toBe(true);
     expect(nested.every((t) => hasScope(t.scopes, 'comment.block.parser3'))).toBe(true);
     expect(nested.map((t) => t.text).join('')).toContain('nested { braces } and ^} escape');
+  });
+
+  it('maps semantic token scopes to the target palette and disables bracket colorization', () => {
+    const languageConfig = JSON.parse(
+      fs.readFileSync(path.join(root, 'packages', 'extension', 'language-configuration.json'), 'utf8'),
+    ) as { colorizedBracketPairs?: unknown };
+    expect(languageConfig.colorizedBracketPairs).toEqual([]);
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(root, 'packages', 'extension', 'package.json'), 'utf8'),
+    ) as {
+      contributes: {
+        semanticTokenScopes?: Array<{ language: string; scopes: Record<string, string[]> }>;
+      };
+    };
+    const scopes = pkg.contributes.semanticTokenScopes?.find((s) => s.language === 'parser3')?.scopes;
+    expect(scopes).toEqual({
+      class: ['entity.name.type.class.parser3'],
+      method: ['entity.name.function.parser3'],
+      parameter: ['variable.parameter.parser3'],
+      variable: ['variable.other.parser3'],
+      property: ['variable.other.parser3'],
+      decorator: ['keyword.control.directive.parser3'],
+      string: ['string'],
+      comment: ['comment'],
+      keyword: ['keyword.control.flow.parser3', 'keyword.parser3', 'keyword'],
+      number: ['constant.numeric'],
+      operator: ['keyword.operator'],
+    });
   });
 
   it('does not include catalog/SQL logic in the TextMate grammar', () => {

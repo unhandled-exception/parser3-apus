@@ -57,6 +57,48 @@
         }
       }
     ],
+    "semanticTokenScopes": [
+      {
+        "language": "parser3",
+        "scopes": {
+          "class": [
+            "entity.name.type.class.parser3"
+          ],
+          "method": [
+            "entity.name.function.parser3"
+          ],
+          "parameter": [
+            "variable.parameter.parser3"
+          ],
+          "variable": [
+            "variable.other.parser3"
+          ],
+          "property": [
+            "variable.other.parser3"
+          ],
+          "decorator": [
+            "keyword.control.directive.parser3"
+          ],
+          "string": [
+            "string"
+          ],
+          "comment": [
+            "comment"
+          ],
+          "keyword": [
+            "keyword.control.flow.parser3",
+            "keyword.parser3",
+            "keyword"
+          ],
+          "number": [
+            "constant.numeric"
+          ],
+          "operator": [
+            "keyword.operator"
+          ]
+        }
+      }
+    ],
     "commands": [
       {
         "command": "parser3-apus.restartServer",
