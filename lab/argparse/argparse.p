@@ -33,9 +33,9 @@ locals
 @create[aOptions]
 ## Создаёт парсер аргументов командной строки.
 ## aOptions.prog[string] — имя программы; по умолчанию basename из $request:argv.0.
-## aOptions.usage("") — явная строка usage; пусто — строится автоматически.
-## aOptions.description("") — текст после usage в help.
-## aOptions.epilog("") — текст в конце help.
+## aOptions.usage[string] — явная строка usage; пусто — строится автоматически.
+## aOptions.description[string] — текст после usage в help.
+## aOptions.epilog[string] — текст в конце help.
 ## aOptions.addHelp(true) — автоматически добавить -h/--help.
 ## aOptions.allowAbbrev(true) — разрешать однозначные сокращения длинных опций.
   $aOptions[^hash::create[$aOptions]]
