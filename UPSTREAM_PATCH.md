@@ -1,8 +1,8 @@
 # Upstream patch: what to exclude
 
 This repository keeps internal docs, reference implementations, Docker/CI
-infrastructure, and test tooling next to the Parser3 source. None of these files
-belongs in the patch proposed to `artlebedev/parser3`.
+infrastructure, and test tooling next to the Parser3 source. These files must
+**not** appear in the patch proposed to `artlebedev/parser3`.
 
 Upstream source lives in `parser3/`. Everything outside `parser3/` is our layer
 and stays out of the patch.
@@ -66,9 +66,10 @@ though it lives under `parser3/`:
 
 ## Check before export
 
-`upstream-proposal` starts from the `parser3-base` tag and contains only crypto
-commits. The check fails when the range has any path outside `parser3/` or when
-`parser3/docs/crypto.md` appears before it is ready to propose:
+`upstream-proposal` must start from the `parser3-base` tag and contain only
+crypto commits. This check must fail if the range has any path outside
+`parser3/`, or if `parser3/docs/crypto.md` appears before it is ready to
+propose:
 
 ```sh
 changes=$(git diff --name-only parser3-base..upstream-proposal)

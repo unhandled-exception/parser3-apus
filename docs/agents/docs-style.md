@@ -8,12 +8,15 @@ prose in user-facing documents: root and package `README.md`, `CHANGELOG.md`,
 
 ## Scope
 
-- Apply the policy to new and edited text. Rewriting historical documents
-  requires a separate task.
+- Apply the policy to new and edited text and to the key user-facing documents
+  listed above.
+- Historical documents outside that list require a separate task; this policy
+  does not rewrite them.
 - Exceptions: `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, `GLOSSARY.md`, agent meta
   documents (`AGENTS.md`, `docs/agents/*`, except this file), Parser3 skills
   under `skills/parser3-*`, generated data, historical `docs/research/*`,
-  `docs/plan/*` and accepted ADRs.
+  `docs/plan/*` and accepted ADRs. CHANGELOG history is not rewritten; new
+  entries follow this policy.
 - Never rewrite code blocks, commands, link targets, file names, identifiers or
   quoted third-party text.
 
@@ -34,12 +37,14 @@ cp -R /tmp/ru-text/skills/ru-check ~/.agents/skills/
 cp -R /tmp/ru-text/skills/ru-score ~/.agents/skills/
 ```
 
-Alternative installation: `npx skills add talkstream/ru-text -g -a opencode`.
-The repository does not vendor the skill.
+If `/tmp/ru-text` already exists, reuse the clone and run
+`git -C /tmp/ru-text fetch origin` before checking out the commit. The repository
+does not vendor the skill.
 
 Verified commit: `5b9fb435921d30e21adb5adb7103dcf64584b59c` (2026-12-09, v2.10).
-To update, check out a newer commit, copy the three skill directories again and
-verify that OpenCode sees `ru-text`, `ru-check` and `ru-score`.
+To update, check out a newer commit in the clone, copy the three skill
+directories again and verify that OpenCode sees `ru-text`, `ru-check` and
+`ru-score`.
 
 ## Bilingual documents
 
@@ -79,8 +84,8 @@ typography; it has no Russian-original translation.
 - Quotes: «ёлочки», nested: „лапки“. Straight quotes only in code and commands.
 - Use an em dash `—` with a non-breaking space before it; use `–` in ranges
   (`10–15 дней`, `2020–2025`); a hyphen stays inside words.
-- Insert a non-breaking space after single-letter prepositions and conjunctions:
-  `в`, `к`, `с`, `о`, `у`, `и`, `а`, `я`.
+- Insert a non-breaking space after single-letter words `в`, `к`, `с`, `о`, `у`,
+  `и`, `а`, `я`.
 - Write `ё` consistently, use the ellipsis character `…`, put `№` instead of
   `No.` or `#`.
 - Tie a number to its unit with a non-breaking space (`5 кг`, `3 ч`); write

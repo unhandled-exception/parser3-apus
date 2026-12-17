@@ -3,7 +3,7 @@
 **Apus** — экспериментальный форк [Parser3](https://www.parser.ru/). Apus
 расширяет стандартную библиотеку языка новыми классами.
 Первый класс — `apus/crypto`:
-AES-128/192/256 (GCM/CBC), P3C-конверт, HKDF-SHA256, генерация секретов и паролей.
+AES-128/192/256 (GCM/CBC), конверт P3C, HKDF-SHA256, генерация секретов и паролей.
 
 Upstream — [репозиторий Parser3 на GitHub](https://github.com/artlebedev/parser3).
 Apus развивается как совместимый форк: основан на актуальных head-версиях
@@ -42,7 +42,7 @@ Apus добавляет новые публичные классы и не ме
 
 Классы, встроенные в бинарник, живут в namespace `apus/`:
 
-- [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, P3C-конверт, HKDF-SHA256,
+- [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, конверт P3C, HKDF-SHA256,
   `aes-genkey`, `genpassword`, `argon2id-crypt`, `openssl-version`, `p3c-info`.
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pg-aes-encrypt`/`pg-aes-decrypt` для миграции старых данных; будет удалён.
@@ -121,7 +121,7 @@ vscode.ext/     монорепозиторий расширения Parser3 APUS
 VERSION         fork-версия (0.5.0-dev)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
-LICENSE.md      GPLv2 для корневого слоя (исключения — lab/ и vscode.ext/ под MIT)
+LICENSE.md      GPLv2 для корневого слоя (исключения — lab/ и vscode.ext/ под MIT)
 ```
 
 ## Ветки и PR
@@ -331,9 +331,9 @@ npx skills add unhandled-exception/parser3-apus \
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
 - `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы).
-- `docs/agents/release.md` — чек-лист выпуска релиза.
-- `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика и правило двуязычных документов.
-- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
+- `docs/agents/release.md` — чек-лист выпуска релиза.
+- `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика и правило двуязычных документов.
+- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
 - `vscode.ext/README.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
