@@ -76,6 +76,10 @@ All repository file changes — code, tests, docs, CI, infrastructure and releas
 
 When mentioning a PR or issue in a reply to the owner, always include its full clickable URL — `https://github.com/unhandled-exception/parser3-apus/pull/<n>` or `https://github.com/unhandled-exception/parser3-apus/issues/<n>` — not just `#<n>` (the number may accompany the URL). To open one locally, `gh pr view <n> --web` or `gh issue view <n> --web`.
 
+### Branch cleanup
+
+Delete a branch (local and remote) as soon as its result is merged into `apus-dev` or `master`. Remote branches are removed by GitHub (`delete_branch_on_merge`); locally run `tools/cleanup-branches.sh` — dry-run by default, `--apply` deletes merged local `feature/*` and `research/*` branches (by ancestry or patch-id for squash-merges). The script never touches `apus-dev`, `master`, the current branch or branches checked out in other worktrees, and never changes the remote. Delete `research/*` branches after their report is merged via a docs PR or the ticket is closed as unneeded. Never delete a branch with work in progress. See `README.md`.
+
 ### Error texts
 
 - Public fork classes are named `apus/<class>` (`apus/crypto`, `apus/jwt`, …).
