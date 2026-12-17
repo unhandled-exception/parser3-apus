@@ -969,10 +969,36 @@
     "variables": {
       "patterns": [
         {
+          "include": "#hash-key-constructor"
+        },
+        {
           "include": "#hash-key-variable"
         },
         {
           "include": "#variable"
+        }
+      ]
+    },
+    "hash-key-constructor": {
+      "name": "meta.expression.parser3",
+      "begin": "(\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(?:(?:\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*)(\\()",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.parser3"
+        },
+        "2": {
+          "name": "punctuation.section.expression.begin.parser3"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.expression.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
         }
       ]
     },
@@ -987,7 +1013,7 @@
           "name": "variable.other.parser3"
         }
       },
-      "end": "(?![.:])",
+      "end": "(?![.:(])",
       "patterns": [
         {
           "name": "variable.other.parser3",
@@ -1006,6 +1032,29 @@
         {
           "name": "variable.other.parser3",
           "match": "\\."
+        },
+        {
+          "include": "#variable-call"
+        }
+      ]
+    },
+    "variable-call": {
+      "name": "meta.expression.parser3",
+      "begin": "\\(",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.expression.begin.parser3"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.expression.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#expression"
         }
       ]
     },

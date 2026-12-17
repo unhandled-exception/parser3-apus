@@ -822,6 +822,61 @@ describe('TextMate grammar', () => {
     expect(lineHasScope(getLine(lines, 'After'), 'variable.other.parser3')).toBe(false);
   });
 
+
+  it('highlights constructors and nested expressions after dynamic variable paths', () => {
+    const linesSource = [
+      '$current_row.[$j](^if($lTemp < $change){$lTemp}{$change})',
+      '$result(^math:abs($n - $m))',
+      '$self.a.b(^eval($x - 1))',
+      '$.accountID.field($x)',
+      '$.[$key](^if($x - 1))',
+      '@CLASS',
+      'After',
+    ];
+    const lines = tokenizeLines(linesSource.join('\n'));
+
+    const ifLine = getLine(
+      lines,
+      '$current_row.[$j](^if($lTemp < $change){$lTemp}{$change})',
+    );
+    const constructorOpen = tokenExact(ifLine, '(');
+    expect(hasScope(constructorOpen.scopes, 'meta.expression.parser3')).toBe(true);
+    expect(
+      hasScope(constructorOpen.scopes, 'punctuation.section.expression.begin.parser3'),
+    ).toBe(true);
+    expect(hasScope(tokenExact(ifLine, '^if').scopes, 'keyword.control.flow.parser3')).toBe(true);
+    expect(hasScope(tokenExact(ifLine, '<').scopes, 'keyword.operator.symbolic.parser3')).toBe(true);
+    expect(ifLine.some((t) => t.text === '$lTemp' && hasScope(t.scopes, 'variable.other.parser3'))).toBe(true);
+    expect(ifLine.some((t) => t.text === '$change' && hasScope(t.scopes, 'variable.other.parser3'))).toBe(true);
+
+    const resultLine = getLine(lines, '$result(^math:abs($n - $m))');
+    expect(hasScope(tokenExact(resultLine, '^math:abs').scopes, 'entity.name.function.parser3')).toBe(true);
+    expect(hasScope(tokenExact(resultLine, '$n').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(resultLine, '$m').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(resultLine, '-').scopes, 'keyword.operator.symbolic.parser3')).toBe(true);
+
+    const selfLine = getLine(lines, '$self.a.b(^eval($x - 1))');
+    expect(hasScope(tokenExact(selfLine, '(').scopes, 'meta.expression.parser3')).toBe(true);
+    expect(hasScope(tokenExact(selfLine, '^eval').scopes, 'keyword.parser3')).toBe(true);
+    expect(hasScope(tokenExact(selfLine, '$x').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(selfLine, '-').scopes, 'keyword.operator.symbolic.parser3')).toBe(true);
+    expect(hasScope(tokenExact(selfLine, '1').scopes, 'constant.numeric.parser3')).toBe(true);
+
+    const hashConstructorLine = getLine(lines, '$.accountID.field($x)');
+    expect(hasScope(tokenExact(hashConstructorLine, '(').scopes, 'meta.expression.parser3')).toBe(true);
+    expect(hasScope(tokenExact(hashConstructorLine, '$x').scopes, 'variable.other.parser3')).toBe(true);
+
+    const dynamicKeyLine = getLine(lines, '$.[$key](^if($x - 1))');
+    expect(hasScope(tokenExact(dynamicKeyLine, '(').scopes, 'meta.expression.parser3')).toBe(true);
+    expect(hasScope(tokenExact(dynamicKeyLine, '^if').scopes, 'keyword.control.flow.parser3')).toBe(true);
+    expect(hasScope(tokenExact(dynamicKeyLine, '$x').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(dynamicKeyLine, '-').scopes, 'keyword.operator.symbolic.parser3')).toBe(true);
+    expect(hasScope(tokenExact(dynamicKeyLine, '1').scopes, 'constant.numeric.parser3')).toBe(true);
+
+    expect(lineHasScope(getLine(lines, '@CLASS'), 'keyword.control.directive')).toBe(true);
+    expect(lineHasScope(getLine(lines, 'After'), 'variable.other.parser3')).toBe(false);
+  });
+
   it('maps semantic token scopes to the target palette and disables bracket colorization', () => {
     const languageConfig = JSON.parse(
       fs.readFileSync(path.join(root, 'packages', 'extension', 'language-configuration.json'), 'utf8'),

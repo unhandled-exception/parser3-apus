@@ -164,6 +164,56 @@ describe('parser', () => {
     void tokenAt(result, text.indexOf('^if') + 1);
   });
 
+  it('tokenizes minus as operator, negative numbers and file-test operators', () => {
+    const text = [
+      '@main[]',
+      '$a($j - 1)',
+      '$b($n - $m)',
+      '$c(-1)',
+      '$e(-f)',
+      '$f(-d)',
+      '$g(-l)',
+      '$h(foo-bar)',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    expect(result.tokens.filter((t) => t.text === '-')).toHaveLength(3);
+    expect(result.tokens.filter((t) => t.text === '-').every((t) => t.kind === 'operator')).toBe(true);
+    for (const op of ['-f', '-d', '-l']) {
+      expect(result.tokens.some((t) => t.text === op && t.kind === 'keyword')).toBe(true);
+    }
+    expect(result.tokens.some((t) => t.text === 'foo-bar' && t.kind === 'text')).toBe(true);
+    const negativeStart = text.indexOf('$c(-1)') + '$c('.length;
+    const minus = result.tokens.find((t) => t.start === negativeStart)!;
+    expect(minus).toMatchObject({ text: '-', kind: 'operator' });
+    const one = result.tokens.find((t) => t.start === negativeStart + 1)!;
+    expect(one).toMatchObject({ text: '1', kind: 'number' });
+  });
+
+  it('parses nested calls and expressions inside dynamic variable segments', () => {
+    const text = [
+      '@main[]',
+      '$current_row.[^eval($j - 1)](^if($lTemp < $change){$lTemp}{$change})',
+      '$array.($i - 1)',
+      '$value.(^eval($n - 1))',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    expect(result.symbols.calls.map((c) => c.methodName)).toEqual(
+      expect.arrayContaining(['eval', 'if']),
+    );
+    const evalCalls = result.symbols.calls.filter((c) => c.methodName === 'eval');
+    expect(evalCalls.map((c) => text.slice(c.range.start, c.range.end))).toEqual(
+      expect.arrayContaining(['^eval($j - 1)', '^eval($n - 1)']),
+    );
+    expect(result.tokens.filter((t) => t.text === '-')).toHaveLength(3);
+    expect(result.tokens.filter((t) => t.text === '-').every((t) => t.kind === 'operator')).toBe(true);
+    expect(result.symbols.variables.some((v) => v.name === 'j' && v.kind === 'read')).toBe(true);
+    expect(result.symbols.variables.some((v) => v.name === 'i' && v.kind === 'read')).toBe(true);
+    expect(result.symbols.variables.some((v) => v.name === 'n' && v.kind === 'read')).toBe(true);
+    expect(result.symbols.variables.some((v) => v.name === 'lTemp')).toBe(true);
+  });
+
   it('supports vars, dynamic paths and escape syntax', () => {
     const text = read('basic.p');
     const result = parse(text);
