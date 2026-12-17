@@ -287,7 +287,7 @@ npm run test:all          # check + integration + VSIX/tgz packaging
 `core`/`catalog`) и `cd vscode.ext && npm run test:all`. Селектор
 `./apus test vscode` не добавляется.
 
-## Agent skills
+## Скиллы для агентов
 
 В репозитории есть устанавливаемые скиллы для агентов:
 

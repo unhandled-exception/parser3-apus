@@ -261,8 +261,9 @@ $lRows[^model.all[
 - Действие контроллера возвращает строку/число/хеш (обёртка `pfResponse`),
   либо бросает HTTP-исключение:
   - `^self.abort(403)` → `http.403`;
-  - `^self.redirectTo[action]` / `^self.redirect[url;status]` → `http.302`;
-  - `^self.render[template.pt;context]` — отрендерить шаблон.
+  - `^self.redirectTo[action]` / `^self.redirect[url;status]` →
+    `http.<status>` (по умолчанию 302);
+  - `^render[template.pt;context]` / `^self.render[...]` — отрендерить шаблон.
 - `processException` ищет метод `catch<exception.type>` или `catch<*>` в
   контроллере: объявляй `@catch<http.404>[...]`, `@catch<csrf.*>[...]`,
   `@catch<*>[...]`; проверяй наличие динамического метода через
@@ -283,8 +284,10 @@ $lRows[^model.all[
 - директивы `#@base path.pt` (наследование шаблона) и `#@import path.pt`
   обрабатываются шаблонизатором; `^include[...]`/`^import[...]` вызывают
   другие шаблоны;
-- рендер из контроллера: `^self.render[path.pt;$.var[$value]]` или
-  `^template.render[...]`; контекст шаблона отдаётся через `@GET_DEFAULT`.
+- рендер из действия контроллера: `^render[path.pt;$.var[$value]]` (метод
+  `pfController.render`, вызывается также как
+  `^self.render[path.pt;$.var[$value]]`) или `^template.render[...]`; контекст
+  шаблона отдаётся через `@GET_DEFAULT`.
 - Внутри шаблона действуют обычные правила Parser3 и taint: пользовательские
   данные экранируются по языку вывода, явные `^taint[html][...]`/`^untaint[html]{...}`
   используй осознанно. Не вставляй сырой код/шаблон без доверия: текст
@@ -316,7 +319,7 @@ $lRows[^model.all[
 | `pfModelTable` / `pfSQLTable` | ORM-таблица | `addField(s)`, `fetch`, `all`, `one`, `new`, `modify`, `delete`, `aggregate`, `select` |
 | `pfSQLConnection` | SQL-подключение | `connect`, `transaction`, `hash`, `table`, `array`, `string`, `int`, `double`, `void`, `uncached`, `safeInsert` |
 | `pfController` / `pfRouter` | MVC/маршрутизация | `assignModule`, `dispatch`, `render`, `abort`, `redirectTo`, `router.assign/where` |
-| `pfTemplate` | рендер `.pt` | `render`, `getTemplate`, `__render__` |
+| `pfTemplate` / `pfTemplateParserWrapper` | рендер `.pt` | `render`, `getTemplate`; у wrapper — `__render__`, `__main__` |
 | `pfAssert` / `pfString` | утилиты (static) | `isTrue`/`fail`, `trim`, `parseClassDef`, `rsplit`, `numberDecline` |
 | `pfCache` | файловый кеш | `code`, `data`, `deleteKey` |
 | `pfSQLSecurityCrypt` | SQL-шифрование/подписи | `encrypt`, `decrypt`, `signString`, `makeToken`, `parseAndValidateToken` |

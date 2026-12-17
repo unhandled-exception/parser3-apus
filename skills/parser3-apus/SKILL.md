@@ -83,9 +83,11 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   `^return` в конце метода, если не нужен ранний выход.
 - `^eval(expr)` вычисляет выражение в `as_expr_result`; `^eval(expr)[%.2f]`
   форматирует число. Внутри `$x(expr)` лишний `^eval` не нужен.
-- `^string.match[regex][flags][options]{code}` кладёт в кадр вызывающего
-  таблицу `$match` (1-based: `$match.1`, `$match.2`); `g`, `i`, `m`, `n`, `x`
-  передаются флагами. Якоря в шаблоне — `^^` и `^$`.
+- `^string.match[pattern][options]{replacement}{notFound}` — поиск/замена по
+  regex; опции (`i`, `x`, `s`, `m`, `g`, `'`, `n`, `U`) передаются строкой во
+  втором параметре. В коде замены доступна таблица `$match` с захватами
+  (1-based: `$match.1`, `$match.2`). Без кода замены метод возвращает таблицу
+  совпадений (или число при `n`). Якоря в шаблоне — `^^` и `^$`.
 
 ## Динамические имена и вызовы
 
@@ -225,7 +227,7 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 
 - Строки: `.left(n)`, `.right(n)`, `.mid(pos;len)`, `.pos[substr]`,
   `.trim[both;chars]`, `.replace[from;to]`, `.split[,;flags]`,
-  `.match[regex][flags]{...}`, `.upper[]`, `.lower[]`, `.format[fmt]`,
+  `.match[pattern][options]{...}`, `.upper[]`, `.lower[]`, `.format[fmt]`,
   `.save[]`, `.base64[]`, `.bool(default)`, `.int(default)`, `.double(default)`.
 - Массивы: `^A[...]` / `^array::create[items...]`, `^array::copy[$a]`,
   `.append[...]`, `.add[$b]`, `.join[$b]`, `.insert(n)[...]`, `.remove(i)`,
@@ -239,10 +241,12 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   строки через LF), `^table::create[nameless]{...}` — одна колонка,
   `.menu{...}[sep]`, `.foreach[row]{...}[sep]`, `.count[]`, `.columns[]`,
   `.append{...}`, `.select(...)`.
-- Дата: `^date::create[]`, `^date::now[]`, `^date::today[]`,
-  `.sql-string[]`, `.iso-string[]`, `.unix-timestamp[]`, `.roll[...]`.
-- JSON: `^json:parse[$json]` (опции `indent`, `taint`, `object`, `array`),
-  `^json:string[$v]` (опции `indent`, `table`, `date`, `skip-unknown`).
+- Дата: `^date::create[...]` (строка даты, timestamp или `y;m;d;...`),
+  `^date::now[]`, `^date::today[]`, `.sql-string[]`, `.iso-string[]`,
+  `.unix-timestamp[]`, `.roll[...]`.
+- JSON: `^json:parse[$json]` (опции `depth`, `double`, `int`, `distinct`,
+  `taint`, `object`, `array`), `^json:string[$v]` (опции `indent`, `table`,
+  `date`, `skip-unknown`).
 - Файлы: `^file::load[text|binary;path]`, `^file::create[text|binary;path;data]`,
   `^file::stat[path]`, `^file:dirname[path]`, `^file:basename[path]`,
   `^file::exec[...]`, `.save[...]`, `.text`, `.size`, `.md5[]`.
