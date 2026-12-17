@@ -600,12 +600,16 @@ describe('TextMate grammar', () => {
       '    (?:([a-zA-Z0-9]+?):(?://)?)?   # 1 - protocol',
       '    ^if(!^aOptions.skipAuth.bool(false)){',
       '        (?:(\\S+?)(?::(\\S+?))?@)?   # 2 - user, 3 - password',
+      '        $prefix[$i]^lower.mid($i;1)',
       '    }{',
       '        ()()',
       '    }',
       '    (?:([a-z0-9-\\.]*?@[a-z0-9-9])) # 4 - host',
       '    ^$',
       '][xi]]',
+      '^taint[regex][$x]',
+      '^regex::create[abc]',
+      '$plain[abc]',
       '@CLASS',
       'After',
     ].join('\n');
@@ -637,6 +641,11 @@ describe('TextMate grammar', () => {
     expect(lineHasScope(branchLine, 'constant.character')).toBe(true);
     expect(lineHasScope(branchLine, 'keyword.operator.quantifier.regexp')).toBe(true);
 
+    const interpolationLine = getLine(lines, '        $prefix[$i]^lower.mid($i;1)');
+    expect(hasScope(tokenExact(interpolationLine, '$prefix').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(interpolationLine, '$i').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(interpolationLine, '^lower.mid').scopes, 'entity.name.function.parser3')).toBe(true);
+
     const elseLine = getLine(lines, '        ()()');
     expect(lineHasScope(elseLine, 'meta.group.regexp')).toBe(true);
     expect(lineHasScope(elseLine, 'punctuation.definition.group.regexp')).toBe(true);
@@ -651,6 +660,10 @@ describe('TextMate grammar', () => {
 
     const closeLine = getLine(lines, '][xi]]');
     expect(hasScope(tokenExact(closeLine, 'xi').scopes, 'string.regexp.parser3')).toBe(false);
+
+    expect(lineHasScope(getLine(lines, '^taint[regex][$x]'), 'string.regexp.parser3')).toBe(false);
+    expect(lineHasScope(getLine(lines, '^regex::create[abc]'), 'string.regexp.parser3')).toBe(true);
+    expect(lineHasScope(getLine(lines, '$plain[abc]'), 'string.regexp.parser3')).toBe(false);
 
     const directive = getLine(lines, '@CLASS');
     expect(directive.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
