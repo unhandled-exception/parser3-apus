@@ -121,7 +121,7 @@ vscode.ext/     монорепозиторий расширения Parser3 APUS
 VERSION         fork-версия (0.5.0-dev)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
-LICENSE.md      GPLv2 для корневого слоя (исключения — lab/ и vscode.ext/ под MIT)
+LICENSE.md      GPLv2 для корневого слоя (исключения — lab/ и vscode.ext/ под MIT)
 ```
 
 ## Ветки и PR

@@ -81,7 +81,8 @@ cd vscode.ext && npm run test:all
   агентов (`AGENTS.md`, часть `docs/agents/*`) остаются на английском;
 - `LICENSE.md` — на английском.
 
-Полное правило — в [`AGENTS.md`](../AGENTS.md).
+Полное правило — в [`AGENTS.md`](../AGENTS.md) и
+[`docs/agents/docs-style.md`](../docs/agents/docs-style.md).
 
 ## CI
 
