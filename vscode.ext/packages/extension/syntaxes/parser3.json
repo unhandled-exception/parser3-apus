@@ -261,9 +261,9 @@
           "name": "punctuation.section.square.begin.parser3"
         }
       },
-      "end": "(\\])|(?=$)",
+      "end": "\\]",
       "endCaptures": {
-        "1": {
+        "0": {
           "name": "punctuation.section.square.end.parser3"
         }
       },
@@ -284,9 +284,9 @@
           "name": "punctuation.section.square.begin.parser3"
         }
       },
-      "end": "(\\])|(?=$)",
+      "end": "\\]",
       "endCaptures": {
-        "1": {
+        "0": {
           "name": "punctuation.section.square.end.parser3"
         }
       },
@@ -302,7 +302,7 @@
     "regexp-body": {
       "name": "string.regexp.parser3",
       "begin": "(?=[^;\\]])",
-      "end": "(?=;|\\]|$)",
+      "end": "(?=;|\\])",
       "patterns": [
         {
           "include": "#regexp"
@@ -312,7 +312,7 @@
     "regexp-filter-body": {
       "name": "string.regexp.parser3",
       "begin": "(?=[^\\]])",
-      "end": "(?=\\]|$)",
+      "end": "(?=\\])",
       "patterns": [
         {
           "include": "#regexp"
@@ -326,7 +326,7 @@
           "name": "punctuation.separator.parameters.parser3"
         }
       },
-      "end": "(?=\\]|$)",
+      "end": "(?=\\])",
       "patterns": [
         {
           "include": "#parser3"
@@ -364,9 +364,9 @@
           "name": "punctuation.section.square.begin.parser3"
         }
       },
-      "end": "(\\])|(?=$)",
+      "end": "\\]",
       "endCaptures": {
-        "1": {
+        "0": {
           "name": "punctuation.section.square.end.parser3"
         }
       },
@@ -382,7 +382,7 @@
     "file-list-path-body": {
       "name": "meta.parameter.string.parser3",
       "begin": "(?=[^;\\]])",
-      "end": "(?=;|\\]|$)",
+      "end": "(?=;|\\])",
       "patterns": [
         {
           "include": "#parser3"
@@ -396,7 +396,7 @@
           "name": "punctuation.separator.parameters.parser3"
         }
       },
-      "end": "(?=\\]|$)",
+      "end": "(?=\\])",
       "patterns": [
         {
           "include": "#file-list-options-tail"
@@ -408,7 +408,7 @@
     },
     "file-list-options-tail": {
       "begin": "(?=\\s*\\$\\.)",
-      "end": "(?=\\]|$)",
+      "end": "(?=\\])",
       "patterns": [
         {
           "include": "#file-list-filter-option"
@@ -424,7 +424,7 @@
     "file-list-regex-tail": {
       "name": "string.regexp.parser3",
       "begin": "(?=[^\\]])",
-      "end": "(?=\\]|$)",
+      "end": "(?=\\])",
       "patterns": [
         {
           "include": "#regexp"
@@ -439,9 +439,9 @@
           "name": "punctuation.section.square.begin.parser3"
         }
       },
-      "end": "(\\])|(?=$)",
+      "end": "\\]",
       "endCaptures": {
-        "1": {
+        "0": {
           "name": "punctuation.section.square.end.parser3"
         }
       },
@@ -467,9 +467,9 @@
           "name": "punctuation.section.square.begin.parser3"
         }
       },
-      "end": "(\\])|(?=$)",
+      "end": "\\]",
       "endCaptures": {
-        "1": {
+        "0": {
           "name": "punctuation.section.square.end.parser3"
         }
       },
@@ -509,9 +509,9 @@
           "name": "punctuation.section.square.begin.parser3"
         }
       },
-      "end": "(\\])|(?=$)",
+      "end": "\\]",
       "endCaptures": {
-        "1": {
+        "0": {
           "name": "punctuation.section.square.end.parser3"
         }
       },
@@ -521,6 +521,87 @@
         },
         {
           "include": "#parser3"
+        }
+      ]
+    },
+    "regexp-flow-call": {
+      "begin": "\\^(?:if|for|while|switch|case|continue|break|return)(?![A-Za-z0-9_\\u0080-\\uFFFF/$+*?<>!.-])",
+      "beginCaptures": {
+        "0": {
+          "name": "keyword.control.flow.parser3"
+        }
+      },
+      "end": "(?![\\[({])",
+      "patterns": [
+        {
+          "include": "#regexp-flow-arguments"
+        }
+      ]
+    },
+    "regexp-flow-arguments": {
+      "patterns": [
+        {
+          "name": "meta.expression.parser3",
+          "begin": "\\(",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.expression.begin.parser3"
+            }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.expression.end.parser3"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#expression"
+            }
+          ]
+        },
+        {
+          "name": "meta.parameter.string.parser3",
+          "begin": "\\[",
+          "beginCaptures": {
+            "0": {
+              "name": "punctuation.section.square.begin.parser3"
+            }
+          },
+          "end": "\\]",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.section.square.end.parser3"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#parser3"
+            }
+          ]
+        },
+        {
+          "include": "#regexp-flow-code"
+        }
+      ]
+    },
+    "regexp-flow-code": {
+      "name": "meta.code.parser3",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.curly.begin.parser3"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.curly.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#regexp"
         }
       ]
     },
@@ -563,6 +644,9 @@
           "include": "#hash-key-argument"
         },
         {
+          "include": "#regexp-flow-call"
+        },
+        {
           "include": "#calls"
         },
         {
@@ -600,7 +684,7 @@
           "name": "meta.assertion.negative-look-behind.regexp"
         }
       },
-      "end": "(\\))|(?=\\]|$)",
+      "end": "(\\))|(?=\\])",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.group.regexp"
@@ -635,7 +719,7 @@
           "name": "punctuation.definition.group.no-capture.regexp"
         }
       },
-      "end": "(\\))|(?=\\]|$)",
+      "end": "(\\))|(?=\\])",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.group.regexp"
@@ -658,7 +742,7 @@
           "name": "keyword.operator.negation.regexp"
         }
       },
-      "end": "(\\])|(?=\\]|$)",
+      "end": "(\\])",
       "endCaptures": {
         "1": {
           "name": "punctuation.definition.character-class.regexp"
