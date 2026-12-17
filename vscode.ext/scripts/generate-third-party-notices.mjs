@@ -52,8 +52,10 @@ const targets = [
 
 async function collectBundledDependencies(target) {
   const packages = new Map();
+  const seenDirs = new Set();
   for (const bundle of target.bundles) {
     const result = await esbuild.build({
+      absWorkingDir: extRoot,
       entryPoints: [path.join(extRoot, bundle.entry)],
       outfile: path.join(extRoot, bundle.outfile),
       bundle: true,
@@ -76,12 +78,17 @@ async function collectBundledDependencies(target) {
       const pkgName = segments[0].startsWith('@')
         ? `${segments[0]}/${segments[1]}`
         : segments[0];
-      if (packages.has(pkgName)) continue;
       const pkgDir = normalized.slice(0, markerIndex + marker.length) + pkgName;
-      packages.set(pkgName, readPackageInfo(pkgDir));
+      if (seenDirs.has(pkgDir)) continue;
+      seenDirs.add(pkgDir);
+      const info = readPackageInfo(pkgDir);
+      const key = `${info.name}@${info.version}`;
+      if (!packages.has(key)) packages.set(key, info);
     }
   }
-  return [...packages.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...packages.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version),
+  );
 }
 
 function readPackageInfo(pkgDir) {
