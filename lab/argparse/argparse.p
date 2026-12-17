@@ -317,12 +317,13 @@ locals
 
   $result[$lParsed.0]
 
-@parseKnownArgs[aArgs;aNamespace] -> [array]
+@parseKnownArgs[aArgs;aNamespace] -> [array] <apus.argparse.exit>
 ## Разбирает известные аргументы; возвращает [namespace; extras].
 ## aArgs[array|hash] — аргументы; если не массив/хеш — $request:argv без имени программы.
 ## aNamespace[hash] — предзаполненный Namespace; мутирует переданный хеш, иначе создаёт новый.
 ## Возвращает массив [namespace; extras]: $.0 — хеш Namespace, $.1 — массив лишних аргументов.
 ## В отличие от parseArgs, лишние аргументы возвращаются в extras, а не бросают ошибку.
+## Бросает <apus.argparse.exit> при ошибке разбора (кроме лишних аргументов).
   $aNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
 
 # шаг 0: defaults всех действий, у которых нет defaultSuppress

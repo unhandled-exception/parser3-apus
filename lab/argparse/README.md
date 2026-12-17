@@ -148,13 +148,13 @@ $parser[^apusArgparse::create[
 
 | Действие | Значение в Namespace | default без явного `default` |
 |---|---|---|
-| `store` | переданное значение (или массив при `nargs`) | `""` |
-| `storeConst` | `const` | `""` |
+| `store` | переданное значение (или массив при `nargs`) | пусто |
+| `storeConst` | `const` | пусто |
 | `storeTrue` | `true` | `false` |
 | `storeFalse` | `false` | `true` |
-| `append` | массив: каждое использование добавляет значение | `""` |
-| `appendConst` | массив: добавляет `const` | `""` |
-| `count` | число использований опции (`-vvv` → `3`) | `""` |
+| `append` | массив: каждое использование добавляет значение | пусто |
+| `appendConst` | массив: добавляет `const` | пусто |
+| `count` | число использований опции (`-vvv` → `3`) | пусто |
 | `help` | не попадает в Namespace; бросает `apus.argparse.exit` (статус 0) с help | — |
 | `version` | не попадает в Namespace; бросает `apus.argparse.exit` (статус 0) с версией | — |
 
