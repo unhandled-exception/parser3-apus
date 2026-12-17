@@ -58,6 +58,9 @@ Apus добавляет новые публичные классы; сущест
   объявление позиционных и опциональных аргументов, `parseArgs`/
   `parseKnownArgs`, help/usage и `apus.argparse.exit`. Скрипт —
   `lab/argparse/argparse.p`.
+- [`apusNet`](lab/net/README.md) — экспериментальный regexp-разбор URL на
+  Parser3: `parseURL` возвращает схему, userinfo, host, порт, path/query/
+  fragment, params и kind. Скрипт — `lab/net/net.p`.
 
 Структура `lab/`, общий тестовый каркас и команда запуска тестов —
 [`lab/README.md`](lab/README.md).
