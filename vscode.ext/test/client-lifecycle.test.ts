@@ -124,6 +124,31 @@ describe('client lifecycle', () => {
     expect(lifecycle.client).toBe(2);
   });
 
+  it('does not retry concurrent starts when the shared start fails', async () => {
+    const events: string[] = [];
+    const errors: unknown[] = [];
+    let next = 0;
+    const lifecycle = new ClientLifecycle({
+      create: () => ++next,
+      start: async (id) => {
+        events.push(`start:${id}`);
+        throw new Error('boom');
+      },
+      stop: async (id) => {
+        events.push(`stop:${id}`);
+      },
+      onStartError: (error) => {
+        errors.push(error);
+      },
+    });
+
+    await Promise.all([lifecycle.start(), lifecycle.start(), lifecycle.start()]);
+
+    expect(events).toEqual(['start:1', 'stop:1']);
+    expect(errors).toHaveLength(1);
+    expect(lifecycle.client).toBeUndefined();
+  });
+
   it('reports stop errors and allows a later start', async () => {
     const events: string[] = [];
     const errors: unknown[] = [];

@@ -9,6 +9,7 @@ export interface ClientLifecycleOptions<T> {
 
 export class ClientLifecycle<T> {
   private active: T | undefined;
+  private startPromise: Promise<void> | undefined;
   private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly options: ClientLifecycleOptions<T>) {}
@@ -18,7 +19,13 @@ export class ClientLifecycle<T> {
   }
 
   start(): Promise<void> {
-    return this.enqueue(() => this.startNow());
+    if (this.active) return Promise.resolve();
+    if (this.startPromise) return this.startPromise;
+    const promise = this.enqueue(() => this.startNow()).finally(() => {
+      if (this.startPromise === promise) this.startPromise = undefined;
+    });
+    this.startPromise = promise;
+    return promise;
   }
 
   stop(): Promise<void> {
