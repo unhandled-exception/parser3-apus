@@ -71,6 +71,7 @@ describe('comment-aware indentation', () => {
     const opaque = [
       '#------------------------------------------------------------------',
       '#====   ',
+      '#----\t',
       '#####',
       '#@import ./people_mode.pt',
       '#@base /_base.pt',

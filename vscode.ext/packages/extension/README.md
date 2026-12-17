@@ -26,8 +26,8 @@ standalone `parser3-apus-lsp` tarball from the release.
   Inline `#` comments are manual. `^rem{...}` is a call to `MAIN:rem`: its body
   is still parsed and validated, but semantically styled as `comment`.
 - Comment-aware indentation: `Cmd+]`/`Cmd+[` (macOS) and `Ctrl+]`/`Ctrl+[`
-  (Windows/Linux) keep `#` and `##` markers in column 1 and adjust indentation
-  after `# ` or `## ` on comment lines, while normal lines use standard
+  (Windows/Linux) keep `#`, `##`, and `###` markers in column 1 and adjust
+  indentation after `# ` or `## ` on comment lines, while normal lines use standard
   indentation. Works on a single line or cursor as well as on a block;
   `#@...` directives and decorative rules (`#---...`, `#####...`) are left
   untouched. Disable it with `parser3-apus.indent.commentAware` (default
@@ -142,8 +142,8 @@ scope `source.parser3`). Это самостоятельное расширен�
   `MAIN:rem`: его тело по-прежнему разбирается и валидируется, но
   семантически стилизуется как `comment`.
 - Comment-aware отступы: `Cmd+]`/`Cmd+[` (macOS) и `Ctrl+]`/`Ctrl+[`
-  (Windows/Linux) сохраняют маркеры `#` и `##` в колонке 0 и меняют отступ
-  после `# ` или `## ` в строках-комментариях, обычные строки сдвигаются
+  (Windows/Linux) сохраняют маркеры `#`, `##` и `###` в колонке 0 и меняют
+  отступ после `# ` или `## ` в строках-комментариях, обычные строки сдвигаются
   штатно. Работает и на одной строке/курсоре, и на блоке; директивы `#@...`
   и декоративные линейки (`#---...`, `#####...`) не изменяются. Отключается
   настройкой `parser3-apus.indent.commentAware` (по умолчанию `true`);

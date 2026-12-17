@@ -1,5 +1,6 @@
 export type IndentMode = 'indent' | 'outdent';
 
+// Декоративные линейки комментариев: # + 3+ одинаковых знака + хвостовые пробелы.
 const DECORATIVE_COMMENT = /^#[ \t]*([#\-=_*~+])\1{2,}[ \t]*$/;
 
 export function indentUnit(tabSize: number, insertSpaces: boolean): string {
