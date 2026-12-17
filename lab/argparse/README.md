@@ -50,9 +50,9 @@ $parser[^apusArgparse::create[
 | Опция | Тип | По умолчанию | Смысл |
 |---|---|---|---|
 | `prog` | string | `^file:basename[$request:argv.0]`, иначе пусто | имя программы в usage/help/error |
-| `usage` | string | `""` (строится по действиям) | явная строка usage; `%(prog)s` подставляется |
-| `description` | string | `""` | текст после usage в help |
-| `epilog` | string | `""` | текст в конце help |
+| `usage` | string | пусто (строится по действиям) | явная строка usage; `%(prog)s` подставляется |
+| `description` | string | пусто | текст после usage в help |
+| `epilog` | string | пусто | текст в конце help |
 | `addHelp` | bool | `true` | автоматически добавить `-h`/`--help` |
 | `allowAbbrev` | bool | `true` | разрешать однозначные сокращения длинных опций |
 
