@@ -262,10 +262,6 @@ describe('TextMate grammar', () => {
     expect(hasScope(scopesOf(lines, 'locals'), 'keyword.other.option')).toBe(true);
     expect(hasScope(scopesOf(lines, '@auto'), 'entity.name.function')).toBe(true);
 
-    const nestedCall = tokenizeLines('$result[^array::copy[$aValues]]\n@CLASS\n');
-    const afterNested = nestedCall.find((tokens) => tokens.map((t) => t.text).join('') === '@CLASS')!;
-    expect(afterNested.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
-
     const contexts = [
       '<div data-x="^$">',
       '<!-- ^$ -->',
@@ -278,6 +274,12 @@ describe('TextMate grammar', () => {
         line.some((t) => t.text === '^$' && hasScope(t.scopes, 'constant.character.escape')),
       ).toBe(true);
     }
+  });
+
+  it('closes calls before enclosing closing brackets', () => {
+    const nestedCall = tokenizeLines('$result[^array::copy[$aValues]]\n@CLASS\n');
+    const afterNested = nestedCall.find((tokens) => tokens.map((t) => t.text).join('') === '@CLASS')!;
+    expect(afterNested.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
   });
 
   it('styles ^rem as a comment including nested braces and ^} escapes', () => {
