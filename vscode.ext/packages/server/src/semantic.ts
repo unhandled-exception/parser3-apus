@@ -239,16 +239,23 @@ export function computeSemanticTokens(
       regions.set(key, chooseRegion(regions.get(key), region));
     };
     const catalogMatchedBodyRanges = new Set<string>();
-    const sqlOptionKeys = new Set<string>();
-    for (const rule of snapshot.sqlRules) {
-      if (rule.match.kind !== 'option') continue;
-      for (const key of rule.match.optionKeys) sqlOptionKeys.add(key);
-    }
-    const activeRules = snapshot.sqlRules.filter((r) => r.disabled !== true);
+    const activeRules = snapshot.sqlRules.filter((r) => {
+      if (r.disabled === true) return false;
+      return !(r.files && r.files.length > 0) || matchesAnyGlob(file.path, r.files, project.root);
+    });
+    const sqlOptionKeysByMethod = new Map<string, Set<string>>();
     for (const rule of activeRules) {
-      if (rule.files && rule.files.length > 0) {
-        if (!matchesAnyGlob(file.path, rule.files, project.root)) continue;
+      if (rule.match.kind !== 'option') continue;
+      for (const method of rule.match.callMethods) {
+        let keys = sqlOptionKeysByMethod.get(method);
+        if (!keys) {
+          keys = new Set<string>();
+          sqlOptionKeysByMethod.set(method, keys);
+        }
+        for (const key of rule.match.optionKeys) keys.add(key);
       }
+    }
+    for (const rule of activeRules) {
       if (rule.match.kind === 'call') {
         const match = rule.match;
         for (const call of parse.symbols.calls) {
@@ -319,7 +326,10 @@ export function computeSemanticTokens(
           }
           if (match.body.requireSqlLike) {
             const bodyProjection = buildProjection(parse, arg.contentRange.start, arg.contentRange.end);
-            if (!looksLikeSqlSelectList(bodyProjection) && !callHasSqlOptionEntries(call, sqlOptionKeys)) {
+            if (
+              !looksLikeSqlSelectList(bodyProjection) &&
+              !callHasSqlOptionEntries(call, sqlOptionKeysByMethod.get(call.methodName) ?? new Set())
+            ) {
               continue;
             }
           }

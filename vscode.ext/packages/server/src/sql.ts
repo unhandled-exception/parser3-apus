@@ -90,14 +90,10 @@ const ANY_RECEIVER_SQL_BRANCH_CALLS = new Set(['foreach', 'for']);
 
 function isSqlBranchCall(node: CstNode): boolean {
   if (node.type !== 'CallExpression' || !node.rawName) return false;
-  if (
-    !MAIN_SQL_BRANCH_CALLS.has(node.rawName) &&
-    !ANY_RECEIVER_SQL_BRANCH_CALLS.has(node.rawName)
-  ) {
-    return false;
-  }
+  const allowAnyReceiver = ANY_RECEIVER_SQL_BRANCH_CALLS.has(node.rawName);
+  if (!allowAnyReceiver && !MAIN_SQL_BRANCH_CALLS.has(node.rawName)) return false;
   const receiverKind = (node.detail as { receiverKind?: string } | undefined)?.receiverKind;
-  return receiverKind === 'main' || ANY_RECEIVER_SQL_BRANCH_CALLS.has(node.rawName);
+  return allowAnyReceiver || receiverKind === 'main';
 }
 
 /**
@@ -203,7 +199,7 @@ function projectionText(projection: Projection): string {
 export function looksLikeSqlSelectList(projection: Projection): boolean {
   const text = projectionText(projection).trim();
   if (!text) return false;
-  return /(?:_fields\s*\(|_groups\s*\(|\bas\b|\b(?:case|when|then|else|end|distinct|select|from|where|count|sum|min|max|avg|coalesce|nullif|cast|extract|row_number|string_agg|any_value|array_agg|jsonb?|to_char|lower|upper|round|length|date_trunc|filter|over)\b)/i.test(
+  return /(?:_fields\s*\(|_groups\s*\(|\s+as\s+|\bcase\s+when\b|\bwhen\b[\s\S]*\bthen\b|(?:^|\s)distinct\s+|\(\s*select\b|(?:^|\s)(?:select|from|where)\s+|\b(?:count|sum|min|max|avg|coalesce|nullif|cast|extract|row_number|string_agg|any_value|array_agg|to_char|date_trunc|lower|upper|round|length|filter|over)\s*\()/i.test(
     text,
   );
 }
