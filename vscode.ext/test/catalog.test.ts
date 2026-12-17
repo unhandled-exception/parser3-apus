@@ -174,7 +174,7 @@ describe('catalog schema and validation', () => {
             kind: 'call',
             receiver: { kind: 'any' },
             methods: ['select'],
-            body: { argumentIndex: 0, syntax: 'string', requireSqlLike: true },
+            body: { argumentIndex: 0, syntax: 'square', requireSqlLike: true },
           },
           sql: { mode: 'expression', interpolation: 'parser3' },
         },
@@ -240,12 +240,12 @@ describe('catalog schema and validation', () => {
     expect(byId.get('pf2.sql-orm-aggregate').match).toMatchObject({
       kind: 'call',
       methods: ['aggregate', 'aggregateSQL'],
-      body: { argumentIndex: 0, syntax: 'string' },
+      body: { argumentIndex: 0, syntax: 'square' },
     });
     expect(byId.get('pf2.sql-orm-select').match).toMatchObject({
       kind: 'call',
       methods: ['select'],
-      body: { argumentIndex: 0, syntax: 'string', requireSqlLike: true },
+      body: { argumentIndex: 0, syntax: 'square', requireSqlLike: true },
     });
     expect(byId.get('pf2.sql-as-context').match).toMatchObject({
       kind: 'call',
@@ -262,7 +262,7 @@ describe('catalog schema and validation', () => {
       methods: ['apply-taint'],
       body: {
         argumentIndex: 1,
-        syntax: 'string',
+        syntax: 'square',
         guard: { argumentIndex: 0, values: ['sql'] },
       },
     });

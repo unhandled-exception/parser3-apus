@@ -84,14 +84,14 @@ function decodeEscape(text: string): string {
   return text.length >= 2 ? text[1] : '';
 }
 
-const SQL_BRANCH_CALLS = new Set(['if', 'ifdef', 'switch', 'case', 'foreach', 'for']);
+const MAIN_SQL_BRANCH_CALLS = new Set(['if', 'ifdef', 'switch', 'case']);
 // Коллекции PF2 генерируют SQL-фрагменты через ^list.foreach[...]{...}.
 const ANY_RECEIVER_SQL_BRANCH_CALLS = new Set(['foreach', 'for']);
 
 function isSqlBranchCall(node: CstNode): boolean {
   if (node.type !== 'CallExpression' || !node.rawName) return false;
   if (
-    !SQL_BRANCH_CALLS.has(node.rawName) &&
+    !MAIN_SQL_BRANCH_CALLS.has(node.rawName) &&
     !ANY_RECEIVER_SQL_BRANCH_CALLS.has(node.rawName)
   ) {
     return false;
@@ -203,7 +203,7 @@ function projectionText(projection: Projection): string {
 export function looksLikeSqlSelectList(projection: Projection): boolean {
   const text = projectionText(projection).trim();
   if (!text) return false;
-  return /(?:_fields\s*\(|_groups\s*\(|\bas\b|\b(?:case|when|then|else|end|distinct|select|from|where|count|sum|min|max|avg|coalesce|nullif|cast|extract|row_number|string_agg|any_value|array_agg|jsonb?|to_char|lower|upper|round|length|date_trunc|filter|over)\b|\)|\*)/i.test(
+  return /(?:_fields\s*\(|_groups\s*\(|\bas\b|\b(?:case|when|then|else|end|distinct|select|from|where|count|sum|min|max|avg|coalesce|nullif|cast|extract|row_number|string_agg|any_value|array_agg|jsonb?|to_char|lower|upper|round|length|date_trunc|filter|over)\b)/i.test(
     text,
   );
 }

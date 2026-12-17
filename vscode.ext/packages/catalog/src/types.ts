@@ -38,7 +38,7 @@ export interface CallSqlMatch {
   callSyntax?: Array<'static' | 'constructor' | 'method' | 'main'>;
   body: {
     argumentIndex: number;
-    syntax: 'code-block' | 'string' | 'either';
+    syntax: 'code-block' | 'string' | 'either' | 'square';
     guard?: CallBodyGuard;
     requireSqlLike?: boolean;
   };

@@ -296,6 +296,7 @@ export function computeSemanticTokens(
           const arg = call.arguments[match.body.argumentIndex];
           if (!arg) continue;
           if (match.body.syntax === 'code-block' && arg.syntax !== 'curly') continue;
+          if (match.body.syntax === 'square' && arg.syntax !== 'square') continue;
           if (
             match.body.syntax === 'string' &&
             !(arg.syntax === 'square' || arg.syntax === 'round')

@@ -3556,7 +3556,7 @@
         ],
         "body": {
           "argumentIndex": 0,
-          "syntax": "string"
+          "syntax": "square"
         }
       },
       "sql": {
@@ -3582,7 +3582,7 @@
         ],
         "body": {
           "argumentIndex": 0,
-          "syntax": "string",
+          "syntax": "square",
           "requireSqlLike": true
         }
       },
@@ -3644,7 +3644,7 @@
         ],
         "body": {
           "argumentIndex": 1,
-          "syntax": "string",
+          "syntax": "square",
           "guard": {
             "argumentIndex": 0,
             "values": [

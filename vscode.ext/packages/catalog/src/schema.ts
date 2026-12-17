@@ -104,7 +104,7 @@ export const catalogSchema = {
                     required: ['argumentIndex', 'syntax'],
                     properties: {
                       argumentIndex: { type: 'integer', minimum: 0 },
-                      syntax: { enum: ['code-block', 'string', 'either'] },
+                      syntax: { enum: ['code-block', 'string', 'either', 'square'] },
                       guard: {
                         type: 'object',
                         additionalProperties: false,
