@@ -25,17 +25,26 @@
 @CLASS
 apusArgparse
 
+## Порт публичного интерфейса Python argparse: разбор аргументов командной строки.
+
 @OPTIONS
 locals
 
 @create[aOptions]
-## Создаёт парсер: prog, usage, description, epilog, addHelp, allowAbbrev.
+## Создаёт парсер аргументов командной строки.
+## aOptions.prog[string] — имя программы; по умолчанию basename из $request:argv.0.
+## aOptions.usage[string] — явная строка usage; пусто — строится автоматически.
+## aOptions.description[string] — текст после usage в help.
+## aOptions.epilog[string] — текст в конце help.
+## aOptions.addHelp(true) — автоматически добавить -h/--help.
+## aOptions.allowAbbrev(true) — разрешать однозначные сокращения длинных опций.
+  $aOptions[^hash::create[$aOptions]]
   $self._actions[^hash::create[]]
   $self._optionActions[^hash::create[]]
   $self._width(78)
 
   $self.prog[]
-  ^if(def $aOptions && ^aOptions.contains[prog]){
+  ^if(^aOptions.contains[prog]){
     $self.prog[$aOptions.prog]
   }{
     ^if(def $request:argv.0){
@@ -62,6 +71,19 @@ locals
 
 @addArgument[*aArgs]
 ## Добавляет аргумент: имена/флаги, затем один или несколько хешей опций.
+## aArgs[array] — имена/флаги первыми, затем один или несколько хешей опций; хеши объединяются.
+## aArgs.action[store|storeConst|storeTrue|storeFalse|append|appendConst|count|help|version] — действие над Namespace; по умолчанию store.
+## aArgs.nargs[число|?|*|+|remainder|...] — сколько значений берёт действие; не задан — ровно один; remainder и ... эквивалентны.
+## aArgs.const[...] — константа для storeConst, appendConst, ?, storeTrue и storeFalse.
+## aArgs.default[...] — значение в Namespace, если аргумент не задан; строка приводится к type.
+## aArgs.type[str|int|double|method-junction] — преобразование сырой строки; по умолчанию str.
+## aArgs.choices[array] — допустимые значения после type; ^A[] запрещает все значения.
+## aArgs.required(true|false) — обязательность опции.
+## aArgs.help[string] — описание в секции help; %(prog)s подставляется.
+## aArgs.metavar[string] — подпись значения в usage/help.
+## aArgs.dest[string] — имя поля в Namespace; по умолчанию правило Python (--dry-run → dry_run).
+## aArgs.version[string] — текст для action[version]; %(prog)s подставляется.
+## Возвращает [].
   $result[]
   ^if(!$aArgs){
     ^return[]
@@ -278,8 +300,12 @@ locals
     }
   }
 
-@parseArgs[aArgs;aNamespace]
+@parseArgs[aArgs;aNamespace] -> [hash] <apus.argparse.exit>
 ## Разбирает аргументы и возвращает Namespace (хеш); лишние аргументы — ошибка.
+## aArgs[array|hash] — аргументы; если не массив/хеш — $request:argv без имени программы.
+## aNamespace[hash] — предзаполненный Namespace; мутирует переданный хеш, иначе создаёт новый.
+## Возвращает хеш Namespace.
+## Бросает <apus.argparse.exit> при ошибке разбора или лишних аргументах.
   $aNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
 
   $lParsed[^self.parseKnownArgs[$aArgs;$aNamespace]]
@@ -291,8 +317,11 @@ locals
 
   $result[$lParsed.0]
 
-@parseKnownArgs[aArgs;aNamespace]
+@parseKnownArgs[aArgs;aNamespace] -> [array]
 ## Разбирает известные аргументы; возвращает [namespace; extras].
+## aArgs[array|hash] — аргументы; если не массив/хеш — $request:argv без имени программы.
+## aNamespace[hash] — предзаполненный Namespace; мутирует переданный хеш, иначе создаёт новый.
+## Возвращает массив [namespace; extras]: $.0 — хеш Namespace, $.1 — массив лишних аргументов.
   $aNamespace[^if($aNamespace is hash){$aNamespace}{^hash::create[]}]
 
 # шаг 0: defaults всех действий, у которых нет defaultSuppress
@@ -399,7 +428,7 @@ locals
 
   $result[^A[$aNamespace;$lExtras]]
 
-@formatUsage[]
+@formatUsage[] -> [string]
 ## Возвращает строку usage в формате Python argparse.
   $result[usage: ]
 
@@ -440,7 +469,7 @@ locals
 
   $result[$result^#0A]
 
-@formatHelp[]
+@formatHelp[] -> [string]
 ## Возвращает строку help в формате Python argparse.
   $result[^self.formatUsage[]]
   ^if(def $self.description){
@@ -499,29 +528,32 @@ locals
     $result[$result^#0A$lEpilog^#0A]
   }
 
-@printUsage[]
+@printUsage[] -> [string]
 ## Библиотечный вариант print_usage: возвращает строку, не печатает.
   $result[^self.formatUsage[]]
 
-@printHelp[]
+@printHelp[] -> [string]
 ## Библиотечный вариант print_help: возвращает строку, не печатает.
   $result[^self.formatHelp[]]
 
-@error[aMessage]
+@error[aMessage] -> [] <apus.argparse.exit>
 ## Бросает apus.argparse.exit со статусом 2, usage и сообщением об ошибке.
+## aMessage[string] — текст ошибки после "{prog}: error: ".
   ^throw[apus.argparse.exit;2;^self.formatUsage[]$self.prog: error: $aMessage^#0A]
 
-@exit[aStatus;aMessage]
-## Бросает apus.argparse.exit: source=статус (0 по умолчанию), comment=текст.
+@exit[aStatus;aMessage] -> [] <apus.argparse.exit>
+## Бросает apus.argparse.exit.
+## aStatus(0) — статус, попадает в source исключения.
+## aMessage[string] — текст, попадает в comment исключения.
   ^throw[apus.argparse.exit;^aStatus.int(0);$aMessage]
 
-@_stripPrefix[aValue]
+@_stripPrefix[aValue] -> [string]
 ## Срезает все ведущие '-' (аналог lstrip(prefix_chars) в Python).
   $result[^aValue.trim[left;-]]
 
-@_hashToArray[aHash;aSkipZero]
+@_hashToArray[aHash;aSkipZero] -> [array]
 ## Превращает хеш с числовыми ключами в массив по возрастанию ключей.
-## aSkipZero=true — ключ 0 (имя программы в $request:argv) пропускается.
+## aSkipZero(true) — ключ 0 (имя программы в $request:argv) пропускается.
   $result[^hash::create[$aHash]]
   ^result.sort[k;](^k.int[])
 
@@ -531,15 +563,15 @@ locals
 
   $result[^result.array[values]]
 
-@_joinStrings[aItems;aSeparator]
+@_joinStrings[aItems;aSeparator] -> [string]
 ## Склеивает элементы массива через aSeparator.
   $result[^aItems.foreach[;v]{$v}[$aSeparator]]
 
-@_spaces[aCount]
+@_spaces[aCount] -> [string]
 ## Возвращает строку из aCount пробелов.
   $result[^for[i](0;$aCount - 1){ }]
 
-@_splitEquals[aArg]
+@_splitEquals[aArg] -> [$.prefix $.sep $.explicit]
 ## Делит строку опции по первому '=' на prefix, sep ('none', '=' или '') и explicit.
   $lPrefix[$aArg]
   $lSep[none]
@@ -557,14 +589,14 @@ locals
     $.explicit[$lExplicit]
   ]
 
-@_parseBoolOption[aValue;aDefault]
+@_parseBoolOption[aValue;aDefault] -> [bool]
 ## Приводит значение опции к bool: bool, "true"/"false"/"0"/число; отсутствующее -> aDefault.
   $result[^aValue.bool($aDefault)]
   ^if($aValue is string){
     $result(!($aValue eq "false" || $aValue eq "0" || $aValue eq ""))
   }
 
-@_normalizeCollection[aValue]
+@_normalizeCollection[aValue] -> [array]
 ## Копирует массив или числовой хеш (choices) в обычный массив.
   $result[^A[]]
   ^switch(true){
@@ -576,7 +608,7 @@ locals
     }
   }
 
-@_normalizeArgs[aArgs]
+@_normalizeArgs[aArgs] -> [array]
 ## Приводит аргументы к массиву строк: массив, числовой хеш или $request:argv без [0].
   $result[^A[]]
 
@@ -600,7 +632,7 @@ locals
     }
   }
 
-@_charAt[aString;aPos]
+@_charAt[aString;aPos] -> [string]
 ## Символ строки по позиции; за пределами строки — пустая строка.
   $result[]
   ^if($aPos < 0 || $aPos >= ^aString.length[]){
@@ -609,11 +641,11 @@ locals
 
   $result[^aString.mid($aPos;1)]
 
-@_isAllDigits[aString]
+@_isAllDigits[aString] -> [bool]
 ## true, если строка непустая и состоит только из цифр [0-9].
   $result(^aString.match[$self._digitsRegex])
 
-@_isNegativeNumber[aArg]
+@_isNegativeNumber[aArg] -> [bool]
 ## Проверяет, похож ли аргумент на отрицательное число (Python regex ^-\d+$|^-\d*\.\d+$).
   $result[]
   ^if(^aArg.left(1) ne "-"){
@@ -644,7 +676,7 @@ locals
 
   $result(true)
 
-@_hasNegativeNumberOptionals[]
+@_hasNegativeNumberOptionals[] -> [bool]
 ## Есть ли среди опций опции, похожие на отрицательные числа (тогда "-5" — опция).
   $result(false)
   ^self._optionActions.foreach[k;]{
@@ -654,7 +686,7 @@ locals
     }
   }
 
-@_parseOptional[aArg]
+@_parseOptional[aArg] -> [$.isOption $.tuples]
 ## Классифицирует аргумент: позиционный/значение или опция.
 ## Возвращает $.isOption и $.tuples (хеш кандидата или массив при неоднозначности; action=-1 — неизвестная опция).
 ## Учитывает точное совпадение, '=', allowAbbrev, короткие кластеры, отрицательные числа и пробелы.
@@ -730,7 +762,7 @@ locals
     ]
   ]
 
-@_getOptionTuples[aArg]
+@_getOptionTuples[aArg] -> [hash|array]
 ## Ищет варианты опции для --long (с allowAbbrev) и коротких кластеров.
 ## Возвращает хеш одного кандидата, массив кандидатов или пустой массив.
   $result[^A[]]
@@ -785,7 +817,7 @@ locals
     $result[$lSingle]
   }
 
-@_consumeNargs[aAction;aPattern;aPos;aIsOption]
+@_consumeNargs[aAction;aPattern;aPos;aIsOption] -> [$.ok $.n]
 ## Сколько символов шаблона съедает действие с позиции aPos при своём nargs.
 ## Возвращает $.ok и $.n; порядок символов соответствует regex-шаблонам CPython.
 ## Для опций допустимы только A/O, для позиционных — с учётом маркера "--" ("-").
@@ -1000,7 +1032,7 @@ locals
   ^aArray.remove(^aIndex.int[])
   $result[]
 
-@_matchesPositionalSlice[aAction;aPattern;aPos;aCount]
+@_matchesPositionalSlice[aAction;aPattern;aPos;aCount] -> [bool]
 ## Проверяет, что срез шаблона длины aCount матчится nargs-шаблоном позиционного действия.
   $result[]
   $lNargs[$aAction.nargs]
@@ -1040,7 +1072,7 @@ locals
   $lN(^lNargs.int(0))
   $result($lA == $lN)
 
-@_possiblePositionalCounts[aAction;aPattern;aPos]
+@_possiblePositionalCounts[aAction;aPattern;aPos] -> [array]
 ## Возвращает возможные длины среза для позиционного действия от большего к меньшему
 ## (по одному символу A на аргумент, '-' — маркер "--").
   $result[^A[]]
@@ -1059,7 +1091,7 @@ locals
     }
   }
 
-@_matchPositionalsRec[aPositionals;aIndex;aCount;aPattern;aPos;aCounts]
+@_matchPositionalsRec[aPositionals;aIndex;aCount;aPattern;aPos;aCounts] -> [$.ok $.counts $.end]
 ## Backtracking-матчинг последовательности позиционных действий.
 ## Перебирает возможные длины срезов жадно (как regex CPython), откатываясь при неудаче.
   $result[]
@@ -1087,7 +1119,7 @@ locals
 
   $result[$.ok(false)]
 
-@_matchActionsPartial[aPositionals;aPattern;aCount]
+@_matchActionsPartial[aPositionals;aPattern;aCount] -> [$.ok $.counts $.end]
 ## Пробует сматчить префикс из aCount позиционных действий; возвращает $.ok, $.counts, $.end.
   $result[]
   $lTryCount($aCount)
@@ -1117,7 +1149,7 @@ locals
 
   $result[$.ok(false)]
 
-@_consumePositionals[aStart;aArgs;aPattern;aPositionals;aNamespace;aSeen]
+@_consumePositionals[aStart;aArgs;aPattern;aPositionals;aNamespace;aSeen] -> [int]
 ## Съедает столько позиционных аргументов, сколько матчится с начала aStart.
 ## Снимает "--" из значений, применяет действия и удаляет разобранные позиционные из aPositionals.
 ## Возвращает новую позицию в aArgs.
@@ -1177,7 +1209,7 @@ locals
 
   $result($aStart)
 
-@_consumeOptional[aStartIndex;aArgs;aPattern;aOptionTuples;aNamespace;aSeen;aExtras]
+@_consumeOptional[aStartIndex;aArgs;aPattern;aOptionTuples;aNamespace;aSeen;aExtras] -> [int]
 ## Разбирает одну опцию на позиции aStartIndex: --opt=value, -n5, короткие кластеры,
 ## неизвестные опции (в aExtras) и аргументы действия. Возвращает новую позицию.
   $result[]
@@ -1320,9 +1352,6 @@ locals
 
         ^self._failAction[$aAction;$lMessage]
       }
-
-      $exception.handled(true)
-      ^throw[$exception]
     }
 
     ^return[$lValue]
@@ -1369,7 +1398,7 @@ locals
 
   ^self._failAction[$aAction;unknown type: $lType]
 
-@_valueToString[aValue]
+@_valueToString[aValue] -> [string]
 ## Строковое представление значения для сообщений (True/False и скаляры).
   $result[]
   ^switch(true){
@@ -1383,7 +1412,7 @@ locals
 
   $result[$aValue]
 
-@_valuesEqual[aFirst;aSecond]
+@_valuesEqual[aFirst;aSecond] -> [bool]
 ## Сравнение значений с учётом типа (bool/string/числа) для choices.
   $result[]
   ^switch(true){

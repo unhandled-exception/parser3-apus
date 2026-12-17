@@ -754,6 +754,17 @@ prog: error: argument --ratio: invalid float value: 'x'
 prog: error: argument --color: invalid choice: 'red' (choose from )
 ]
 
+@testParseArgsMutatesNamespace[]
+## parseArgs дополняет переданный Namespace и возвращает его же.
+  ^self.parser.addArgument[--name]
+
+  $lNamespace[$.preset[keep]]
+  $lResult[^self.parser.parseArgs[^A[--name;bob];$lNamespace]]
+
+  ^self.assertEq[$lResult.name;bob]
+  ^self.assertEq[$lResult.preset;keep]
+  ^self.assertEq[$lNamespace.name;bob]
+
 @CLASS
 apusArgparseTestHelper
 
