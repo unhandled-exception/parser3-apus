@@ -16,6 +16,8 @@ Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all o
 
 Infer the repo from `git remote -v`; `gh` does this automatically when run inside a clone.
 
+File issues only into `unhandled-exception/parser3-apus`.
+
 ## Area labels
 
 Every issue carries at least one `area:*` label describing its primary area. Add it when creating the issue; use two labels only when a ticket genuinely spans both areas (e.g. packaging skills into the VS Code extension).
@@ -34,8 +36,6 @@ Area labels are independent of triage roles (`needs-triage`, `ready-for-agent`, 
 gh issue list --label area:apus --label on-hold
 gh issue list --label area:lab --label ready-for-agent
 ```
-
-File issues only into `unhandled-exception/parser3-apus`.
 
 ## Pull requests as a triage surface
 
