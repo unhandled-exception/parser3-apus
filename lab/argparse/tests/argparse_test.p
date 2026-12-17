@@ -509,6 +509,21 @@ prog: error: boom
 
   ^self.assertEq[^lParser.formatUsage[];$lExpected]
 
+  ^if(^request:argv.count[] > 1){
+#   Раннер передаёт свои аргументы; parseArgs[] обязан увидеть их в $request:argv.
+    $lExit[^hash::create[]]
+    ^try{
+      ^lParser.parseArgs[]
+    }{
+      $exception.handled(true)
+      $lExit.type[$exception.type]
+      $lExit.source[$exception.source]
+    }
+    ^self.assertEq[$lExit.type;apus.argparse.exit]
+    ^self.assertEq[$lExit.source;2]
+    ^return[]
+  }
+
   $lNamespace[^lParser.parseArgs[]]
 
   ^self.assertFalse($lNamespace.flag)
