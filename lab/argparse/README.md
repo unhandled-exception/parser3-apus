@@ -369,14 +369,20 @@ $.action[storeTrue] $.addHelp[...] ...]`.
 - `conflict_handler=resolve`, `fromfilePrefixChars`, `prefixChars`,
   `parseIntermixedArgs`, subparsers и группы — в роадмапе.
 
+## Лицензии
+
+`lab/argparse` распространяется под MIT (см. `../LICENSE.md`); атрибуция
+CPython/PSF и вендоренного pf2 — в `THIRD_PARTY_NOTICES.md`.
+
 ## Тестовый каркас
 
 `vendor/pf2/unittest.p` — дословная копия `lib/tests/unittest.p` из
 https://github.com/unhandled-exception/pf2 (ветка `master`, commit
-`5176964ac16a8cdf013926ff50b72fcd184d5253`, дата снятия 2026-12-16),
-лицензия в `vendor/pf2/LICENSE.md`, подробности в `vendor/pf2/UPSTREAM.md`.
-Правки к `unittest.p`, если появятся, фиксируются unified diff в
-`vendor/pf2/unittest.p.diff` и в `UPSTREAM.md`.
+`5176964ac16a8cdf013926ff50b72fcd184d5253`, дата снятия 2026-12-16).
+`unittest.p` распространяется под MIT, © 2016 Олег Волчков, Алексей Марьин;
+полный текст — в `vendor/pf2/LICENSE.md`, подробности — в
+`vendor/pf2/UPSTREAM.md`. Правки к `unittest.p`, если появятся, фиксируются
+unified diff в `vendor/pf2/unittest.p.diff` и в `UPSTREAM.md`.
 
 `tests/unittest_test.p` — самотест фреймворка из `ut/tests/ut_test_case_test.p`;
 адаптация только одна: убрана шапка `@USE pf2/lib/tests/unittest.p`, потому что

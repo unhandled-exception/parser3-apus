@@ -2,6 +2,7 @@
   "name": "parser3-apus-vscode",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Parser3 APUS editor tooling monorepo",
   "workspaces": [
     "packages/*"
@@ -13,7 +14,9 @@
     "catalog:generate": "node packages/catalog/dist/generate-cli.js",
     "catalog:drift": "node packages/catalog/dist/drift-cli.js",
     "catalog:validate": "node packages/server/dist/parser3-apus-lsp.js validate-catalog",
-    "check": "npm run build && npm run typecheck && npm run test:unit && npm run catalog:drift",
+    "notices:generate": "node scripts/generate-third-party-notices.mjs",
+    "notices:drift": "node scripts/generate-third-party-notices.mjs --check",
+    "check": "npm run build && npm run typecheck && npm run test:unit && npm run catalog:drift && npm run notices:drift",
     "test:integration:local": "node scripts/run-integration.mjs",
     "test:integration": "node scripts/test-integration-docker.mjs",
     "test:all": "npm run check && npm run test:integration && npm run package:check",

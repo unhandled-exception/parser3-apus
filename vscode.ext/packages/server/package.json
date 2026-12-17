@@ -2,7 +2,7 @@
   "name": "parser3-apus-lsp",
   "version": "0.1.0",
   "description": "Portable Parser3 APUS language server (stdio)",
-  "license": "GPL-2.0-or-later",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/unhandled-exception/parser3-apus.git",
@@ -17,7 +17,8 @@
     "dist/builtin.json",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE.md"
+    "LICENSE.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "node": ">=20"

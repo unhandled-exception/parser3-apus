@@ -9,7 +9,7 @@
     "directory": "vscode.ext/packages/extension"
   },
   "version": "0.1.0",
-  "license": "GPL-2.0-or-later",
+  "license": "MIT",
   "private": true,
   "engines": {
     "vscode": "^1.90.0"
@@ -27,7 +27,8 @@
     "language-configuration.json",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE.md"
+    "LICENSE.md",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "contributes": {
     "languages": [

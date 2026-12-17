@@ -3,6 +3,9 @@
 Изолированный TypeScript-монорепозиторий редакторского инструментария Parser3
 APUS. Он живёт в `vscode.ext/` вне дерева upstream `parser3/`, поэтому
 изменения здесь не затрагивают upstream-патч и не запускают сборку C++.
+Лицензия — MIT (`LICENSE.md`); уведомления о сторонних зависимостях
+генерируются скриптом `npm run notices:generate` в `THIRD_PARTY_NOTICES.md`
+пакетов `extension` и `server`, проверка дрейфа — `npm run notices:drift`.
 
 ## Пакеты
 
@@ -22,7 +25,7 @@ npm и Docker для интеграционных тестов.
 cd vscode.ext
 npm ci
 npm run build
-npm run check             # tsc + Vitest unit/fixture/grammar + catalog drift-check
+npm run check             # tsc + Vitest unit/fixture/grammar + catalog и third-party notices drift-check
 npm run test:integration  # Docker + xvfb + закреплённый VS Code
 npm run test:all          # check + integration + упаковка и smoke-проверка VSIX/tgz
 ```
@@ -46,6 +49,10 @@ cd vscode.ext && npm run test:all
   расходится с регистрациями в C++.
 - `npm run catalog:validate -- --workspace <dir>` — проверить
   пользовательский/проектные слои каталога.
+- `npm run notices:generate` — перегенерировать `THIRD_PARTY_NOTICES.md` в
+  `packages/extension` и `packages/server` по фактическим esbuild-бандлам.
+- `npm run notices:drift` — упасть, если закоммиченные
+  `THIRD_PARTY_NOTICES.md` разошлись с бандлами.
 - `npm run package:vsix` / `npm run package:server` — собрать `.vsix` и `.tgz`
   отдельного сервера в `dist-artifacts/`.
 
