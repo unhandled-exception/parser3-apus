@@ -337,43 +337,70 @@ locals
 
 @testInvalidCases[]
 ## Невалидные IP-литералы, битый authority, '@'/backslash и control chars дают [].
-  $lCases[^A[]]
-
-  ^lCases.append[$.name[IPv4 octet over 255] $.url[http://999.1.1.1/]]
-  ^lCases.append[$.name[IPv4 3 octets] $.url[http://1.2.3/]]
-  ^lCases.append[$.name[IPv4 5 octets] $.url[http://1.2.3.4.5/]]
-  ^lCases.append[$.name[IPv4 leading zero] $.url[http://01.2.3.4/]]
-  ^lCases.append[$.name[IPv6 only colons] $.url[https://[::::]/]]
-  ^lCases.append[$.name[IPv6 bad hex] $.url[https://[gg::1]/]]
-  ^lCases.append[$.name[IPv6 one group] $.url[https://[123]/]]
-  ^lCases.append[$.name[IPv6 triple colon] $.url[https://[2001:db8:::1]/]]
-  ^lCases.append[$.name[IPv6 7 groups] $.url[https://[1:2:3:4:5:6:7]/]]
-  ^lCases.append[$.name[IPv6 9 groups] $.url[https://[1:2:3:4:5:6:7:8:9]/]]
-  ^lCases.append[$.name[IPv6 two double colons] $.url[https://[1::2::3]/]]
-  ^lCases.append[$.name[IPv6 bad IPv4 tail] $.url[https://[::ffff:999.0.0.1]/]]
-  ^lCases.append[$.name[IPv6 unbracketed] $.url[http://::1/]]
-  ^lCases.append[$.name[unclosed IPv6 bracket] $.url[https://^[2001:db8::1/]]
-  ^lCases.append[$.name[authority no host] $.url[https:///path]]
-  ^lCases.append[$.name[authority empty userinfo host] $.url[https://@/path]]
-  ^lCases.append[$.name[non-numeric port] $.url[https://host:port/path]]
-  ^lCases.append[$.name[multiple at] $.url[https://a@b@c/]]
-  ^lCases.append[$.name[backslash in authority] $.url[https://evil.com\@trusted.com/]]
-  ^lCases.append[$.name[space in host] $.url[https://exa mple.com/]]
-  ^lCases.append[$.name[space in path] $.url[https://example.com/a b]]
-  ^lCases.append[$.name[control in path] $.url[https://example.com/a^#01b]]
-  ^lCases.append[$.name[control in host] $.url[https://exa^#01mple.com/]]
-  ^lCases.append[$.name[control in userinfo] $.url[https://user^#01:pass@example.com/]]
-  ^lCases.append[$.name[empty protocol-relative] $.url[//]]
-  ^lCases.append[$.name[empty authority] $.url[https://]]
+  $lCases[^A[
+    $.name[IPv4 octet over 255] $.url[http://999.1.1.1/]
+  ][
+    $.name[IPv4 3 octets] $.url[http://1.2.3/]
+  ][
+    $.name[IPv4 5 octets] $.url[http://1.2.3.4.5/]
+  ][
+    $.name[IPv4 leading zero] $.url[http://01.2.3.4/]
+  ][
+    $.name[IPv6 only colons] $.url[https://[::::]/]
+  ][
+    $.name[IPv6 bad hex] $.url[https://[gg::1]/]
+  ][
+    $.name[IPv6 one group] $.url[https://[123]/]
+  ][
+    $.name[IPv6 triple colon] $.url[https://[2001:db8:::1]/]
+  ][
+    $.name[IPv6 7 groups] $.url[https://[1:2:3:4:5:6:7]/]
+  ][
+    $.name[IPv6 9 groups] $.url[https://[1:2:3:4:5:6:7:8:9]/]
+  ][
+    $.name[IPv6 two double colons] $.url[https://[1::2::3]/]
+  ][
+    $.name[IPv6 bad IPv4 tail] $.url[https://[::ffff:999.0.0.1]/]
+  ][
+    $.name[IPv6 unbracketed] $.url[http://::1/]
+  ][
+    $.name[unclosed IPv6 bracket] $.url[https://^[2001:db8::1/]
+  ][
+    $.name[authority no host] $.url[https:///path]
+  ][
+    $.name[authority empty userinfo host] $.url[https://@/path]
+  ][
+    $.name[non-numeric port] $.url[https://host:port/path]
+  ][
+    $.name[multiple at] $.url[https://a@b@c/]
+  ][
+    $.name[backslash in authority] $.url[https://evil.com\@trusted.com/]
+  ][
+    $.name[space in host] $.url[https://exa mple.com/]
+  ][
+    $.name[space in path] $.url[https://example.com/a b]
+  ][
+    $.name[control in path] $.url[https://example.com/a^#01b]
+  ][
+    $.name[control in host] $.url[https://exa^#01mple.com/]
+  ][
+    $.name[control in userinfo] $.url[https://user^#01:pass@example.com/]
+  ][
+    $.name[empty protocol-relative] $.url[//]
+  ][
+    $.name[empty authority] $.url[https://]
+  ]]
 
   ^self.assertInvalidCases[$lCases]
 
 @testEmptyAndVoidInput[]
 ## Пустой и void вход дают [].
   $lEmpty[^taint[as-is][]]
-  $lCases[^A[]]
-  ^lCases.append[$.name[void] $.url[]]
-  ^lCases.append[$.name[empty string] $.url[$lEmpty]]
+  $lCases[^A[
+    $.name[void] $.url[]
+  ][
+    $.name[empty string] $.url[$lEmpty]
+  ]]
   ^self.assertInvalidCases[$lCases]
 
 @testTaintPreserved[]
