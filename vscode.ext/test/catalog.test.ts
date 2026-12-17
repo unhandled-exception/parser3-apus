@@ -67,6 +67,7 @@ describe('catalog schema and validation', () => {
         'pf2.sql-orm-select',
         'pf2.sql-as-context',
         'parser3.apply-taint-sql',
+        'pf2.sql-method-bodies',
       ]),
     );
     expect(builtin.settings.sql).toMatchObject({
@@ -227,6 +228,52 @@ describe('catalog schema and validation', () => {
     expect(unknownGuardField.errors[0].pointer).toContain('/match/body/guard');
   });
 
+  it('supports method-body rules with methods/namePattern validation', () => {
+    const valid = validateLayer({
+      schemaVersion: 1,
+      sqlRules: [
+        {
+          id: 'mb.methods',
+          match: { kind: 'method-body', methods: ['_allJoin'] },
+          sql: { mode: 'expression', interpolation: 'parser3' },
+        },
+        {
+          id: 'mb.pattern',
+          match: { kind: 'method-body', namePattern: '^_all[A-Z]\\w*$' },
+          sql: { mode: 'expression', interpolation: 'parser3' },
+        },
+      ],
+    });
+    expect(valid.ok).toBe(true);
+
+    const missingMatcher = validateLayer({
+      schemaVersion: 1,
+      sqlRules: [
+        {
+          id: 'mb.empty',
+          match: { kind: 'method-body' },
+          sql: { mode: 'expression', interpolation: 'parser3' },
+        },
+      ],
+    });
+    expect(missingMatcher.ok).toBe(false);
+    expect(missingMatcher.errors[0].pointer).toBe('/sqlRules/0/match');
+
+    const badRegex = validateLayer({
+      schemaVersion: 1,
+      sqlRules: [
+        {
+          id: 'mb.bad-regex',
+          match: { kind: 'method-body', namePattern: '(' },
+          sql: { mode: 'expression', interpolation: 'parser3' },
+        },
+      ],
+    });
+    expect(badRegex.ok).toBe(false);
+    expect(badRegex.errors[0].pointer).toBe('/sqlRules/0/match/namePattern');
+    expect(badRegex.errors[0].message).toContain('invalid regex');
+  });
+
   it('builtin presets include square PF2 ORM options and guarded apply-taint/asContext rules', () => {
     const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
     const byId = new Map<string, any>(builtin.sqlRules.map((r: any) => [r.id, r]));
@@ -267,6 +314,16 @@ describe('catalog schema and validation', () => {
         guard: { argumentIndex: 0, values: ['sql'] },
       },
     });
+    const methodBodies = byId.get('pf2.sql-method-bodies').match;
+    expect(methodBodies.kind).toBe('method-body');
+    const pattern = new RegExp(methodBodies.namePattern);
+    expect(pattern.test('_allJoin')).toBe(true);
+    expect(pattern.test('_allWhere')).toBe(true);
+    expect(pattern.test('joinHousesModel')).toBe(true);
+    expect(pattern.test('_selectExpression')).toBe(true);
+    expect(pattern.test('updateStatement')).toBe(true);
+    expect(pattern.test('create')).toBe(false);
+    expect(methodBodies.resultVariables).toEqual(['result', 'lQuery']);
   });
 });
 
@@ -456,6 +513,15 @@ describe('catalog merging', () => {
               },
               sql: { mode: 'expression', interpolation: 'parser3' },
             },
+            {
+              id: 'r.method-body',
+              match: {
+                kind: 'method-body',
+                methods: ['_allJoin'],
+                resultVariables: ['result'],
+              },
+              sql: { mode: 'expression', interpolation: 'parser3' },
+            },
           ],
         },
       },
@@ -471,6 +537,13 @@ describe('catalog merging', () => {
     expect(selectRule.match.kind).toBe('call');
     if (selectRule.match.kind !== 'call') throw new Error('unexpected match kind');
     expect(selectRule.match.body.requireSqlLike).toBe(true);
+    const methodBodyRule = snapshot.sqlRuleById.get('r.method-body')!;
+    expect(methodBodyRule.match.kind).toBe('method-body');
+    if (methodBodyRule.match.kind !== 'method-body') throw new Error('unexpected match kind');
+    expect(methodBodyRule.match.methods).toEqual(['_allJoin']);
+    expect(methodBodyRule.match.resultVariables).toEqual(['result']);
+    expect(Object.isFrozen(methodBodyRule.match.methods)).toBe(true);
+    expect(Object.isFrozen(methodBodyRule.match.resultVariables)).toBe(true);
   });
 
   it('rejects invalid overlay layer as a whole and keeps the last valid snapshot', async () => {

@@ -96,6 +96,11 @@ function isSqlBranchCall(node: CstNode): boolean {
   return allowAnyReceiver || receiverKind === 'main';
 }
 
+export interface BuildProjectionOptions {
+  /** Имена переменных, строковые значения которых проецируются как SQL. */
+  resultVariables?: readonly string[];
+}
+
 /**
  * Строит литеральную SQL-проекцию региона исходника. Вызовы и переменные
  * Parser3 становятся дырами; экранирования Parser3 раскрываются в символы,
@@ -106,6 +111,7 @@ export function buildProjection(
   parseResult: ParseResult,
   start: number,
   end: number,
+  options: BuildProjectionOptions = {},
 ): Projection {
   const units: ProjectionUnit[] = [];
   const addHole = () => {
@@ -156,11 +162,32 @@ export function buildProjection(
       }
       return;
     }
+    if (fullInside && node.type === 'PutExpression') {
+      const detail = node.detail as { putKind?: string } | undefined;
+      if (
+        node.rawName &&
+        options.resultVariables?.includes(node.rawName) &&
+        detail?.putKind === 'square'
+      ) {
+        const square = node.children
+          .map((child) => child.node)
+          .find((child): child is CstNode => child?.type === 'SquareConstructor');
+        if (square) {
+          addHole();
+          for (const inner of square.children) {
+            if (inner.node) visit(inner.node);
+            else if (inner.token && inner.token.kind !== 'punctuation') visitToken(inner.token);
+          }
+          addHole();
+          return;
+        }
+      }
+      addHole();
+      return;
+    }
     if (
       fullInside &&
-      (node.type === 'CallExpression' ||
-        node.type === 'VariableExpression' ||
-        node.type === 'PutExpression')
+      (node.type === 'CallExpression' || node.type === 'VariableExpression')
     ) {
       addHole();
       return;

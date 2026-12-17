@@ -15,9 +15,14 @@
 - Статическая навигация по ленивым цепочкам PF2 `pfChainMixin`/`pfModelChainMixin`:
   `^self.assignModule[name;classDef]`, `^core.module.submodule.method[...]` и
   definition на свойствах-модулях.
+- SQL в телах методов PF2: правила `method-body`, встроенный пресет
+  `pf2.sql-method-bodies` (`_all*`, `join*Model`, builder-методы), проектные
+  правила каталога и литеральные SQL-строки в `$result[...]`/`$lQuery[...]`.
 
 ### Исправлено
 
+- Базовая и semantic-подсветка hash-ключей `$.name`/`$.accountID.field`/`$.[$key]`
+  целиком, включая префикс `$.`.
 - Comment-aware indent/outdent сохраняет `##`/`###` doc-комментарии, не
   трогает `#@import`/`#@base` и декоративные линейки `#---...`/`#####...`,
   и работает на одной строке/курсоре.

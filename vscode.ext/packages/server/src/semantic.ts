@@ -87,6 +87,7 @@ interface SqlRegion {
   specificity: number;
   confidencePriority: number;
   source: string;
+  resultVariables?: string[];
 }
 
 function layerPriority(origin: string): number {
@@ -102,16 +103,22 @@ function receiverSpecificity(receiver: { kind: string }): number {
 
 function chooseRegion(existing: SqlRegion | undefined, candidate: SqlRegion): SqlRegion {
   if (!existing) return candidate;
+  let chosen: SqlRegion;
   if (candidate.originPriority !== existing.originPriority) {
-    return candidate.originPriority > existing.originPriority ? candidate : existing;
+    chosen = candidate.originPriority > existing.originPriority ? candidate : existing;
+  } else if (candidate.specificity !== existing.specificity) {
+    chosen = candidate.specificity > existing.specificity ? candidate : existing;
+  } else if (candidate.confidencePriority !== existing.confidencePriority) {
+    chosen = candidate.confidencePriority > existing.confidencePriority ? candidate : existing;
+  } else {
+    chosen = existing;
   }
-  if (candidate.specificity !== existing.specificity) {
-    return candidate.specificity > existing.specificity ? candidate : existing;
-  }
-  if (candidate.confidencePriority !== existing.confidencePriority) {
-    return candidate.confidencePriority > existing.confidencePriority ? candidate : existing;
-  }
-  return existing;
+  const variables = new Set([
+    ...(existing.resultVariables ?? []),
+    ...(candidate.resultVariables ?? []),
+  ]);
+  if (variables.size === 0) return chosen;
+  return { ...chosen, resultVariables: [...variables] };
 }
 
 export function computeSemanticTokens(
@@ -148,7 +155,67 @@ export function computeSemanticTokens(
   }
 
   // Категории по токенам парсера.
-  for (const token of parse.tokens) {
+  const parseTokens = parse.tokens;
+  const adjacent = (a: Token, b: Token): boolean => a.end === b.start;
+  const hashKeyEnd = (index: number): { end: number; consumed: number } | undefined => {
+    if (
+      parseTokens[index]?.kind !== 'punctuation' ||
+      parseTokens[index].text !== '$' ||
+      parseTokens[index + 1]?.kind !== 'punctuation' ||
+      parseTokens[index + 1].text !== '.' ||
+      !adjacent(parseTokens[index], parseTokens[index + 1])
+    ) {
+      return undefined;
+    }
+    const afterDot = parseTokens[index + 2];
+    if (!afterDot || !adjacent(parseTokens[index + 1], afterDot)) return undefined;
+    let lastIndex: number;
+    if (afterDot.kind === 'property') {
+      lastIndex = index + 2;
+    } else if (afterDot.kind === 'punctuation' && afterDot.text === '[') {
+      let depth = 0;
+      let closeIndex = -1;
+      for (let j = index + 2; j < parseTokens.length; j++) {
+        const token = parseTokens[j];
+        if (token.kind === 'newline') break;
+        if (token.kind !== 'punctuation') continue;
+        if (token.text === '[') depth++;
+        else if (token.text === ']') {
+          depth--;
+          if (depth === 0) {
+            closeIndex = j;
+            break;
+          }
+        }
+      }
+      if (closeIndex < 0) return undefined;
+      lastIndex = closeIndex;
+    } else {
+      return undefined;
+    }
+    while (
+      parseTokens[lastIndex + 1]?.kind === 'punctuation' &&
+      parseTokens[lastIndex + 1].text === '.' &&
+      adjacent(parseTokens[lastIndex], parseTokens[lastIndex + 1]) &&
+      parseTokens[lastIndex + 2]?.kind === 'property' &&
+      adjacent(parseTokens[lastIndex + 1], parseTokens[lastIndex + 2])
+    ) {
+      lastIndex += 2;
+    }
+    return {
+      end: parseTokens[lastIndex].end,
+      consumed: lastIndex - index + 1,
+    };
+  };
+
+  for (let i = 0; i < parseTokens.length; i++) {
+    const token = parseTokens[i];
+    const hashKey = hashKeyEnd(i);
+    if (hashKey) {
+      add({ start: token.start, end: hashKey.end }, 'property', [], 10);
+      i += hashKey.consumed - 1;
+      continue;
+    }
     if (token.kind === 'variable') {
       const mods: SemanticModifier[] = [];
       if (writeRanges.has(`${token.start}:${token.end}`)) mods.push('modification');
@@ -257,6 +324,37 @@ export function computeSemanticTokens(
       }
     }
     for (const rule of activeRules) {
+      if (rule.match.kind === 'method-body') {
+        const match = rule.match;
+        let pattern: RegExp | undefined;
+        if (match.namePattern) {
+          try {
+            pattern = new RegExp(match.namePattern);
+          } catch {
+            continue;
+          }
+        }
+        for (const method of parse.symbols.methods) {
+          if (match.methods && !match.methods.includes(method.name)) continue;
+          if (pattern && !pattern.test(method.name)) continue;
+          const lineEnd = text.indexOf('\n', method.range.start);
+          const bodyStart =
+            lineEnd >= 0 && lineEnd < method.range.end ? lineEnd + 1 : method.range.end;
+          if (bodyStart >= method.range.end) continue;
+          addRegion(bodyStart, method.range.end, {
+            start: bodyStart,
+            end: method.range.end,
+            dialect: rule.sql.dialect ?? defaultDialect,
+            mode: rule.sql.mode,
+            originPriority: layerPriority(rule.origin),
+            specificity: 2,
+            confidencePriority: rule.confidence === 'exact' ? 2 : 1,
+            source: rule.id,
+            ...(match.resultVariables ? { resultVariables: match.resultVariables } : {}),
+          });
+        }
+        continue;
+      }
       if (rule.match.kind === 'call') {
         const match = rule.match;
         for (const call of parse.symbols.calls) {
@@ -399,7 +497,9 @@ export function computeSemanticTokens(
       }
     }
     for (const region of regions.values()) {
-      const projection = buildProjection(parse, region.start, region.end);
+      const projection = buildProjection(parse, region.start, region.end, {
+        resultVariables: region.resultVariables,
+      });
       const sqlTokens = lexSqlProjection(projection, region.dialect);
       for (const t of sqlTokens) {
         if (t.end <= t.start) continue;
