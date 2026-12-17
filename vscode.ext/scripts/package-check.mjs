@@ -76,31 +76,55 @@ for (const required of [
 const packagedTextFiles = [
   {
     label: 'VSIX extension/LICENSE.md',
+    expectMit: true,
     content: runCapture('unzip', ['-p', path.join(outDir, vsix), 'extension/LICENSE.md']),
   },
   {
     label: 'VSIX extension/THIRD_PARTY_NOTICES.md',
+    expectMit: false,
     content: runCapture('unzip', ['-p', path.join(outDir, vsix), 'extension/THIRD_PARTY_NOTICES.md']),
   },
   {
     label: 'server package/LICENSE.md',
+    expectMit: true,
     content: runCapture('tar', ['-xOzf', path.join(outDir, tgz), 'package/LICENSE.md']),
   },
   {
     label: 'server package/THIRD_PARTY_NOTICES.md',
+    expectMit: false,
     content: runCapture('tar', ['-xOzf', path.join(outDir, tgz), 'package/THIRD_PARTY_NOTICES.md']),
   },
 ];
-for (const { label, content } of packagedTextFiles) {
-  if (content.includes('GNU GENERAL PUBLIC LICENSE')) {
-    console.error(`${label} still contains GPL text`);
-    process.exit(1);
-  }
-  if (label.endsWith('LICENSE.md') && !content.includes('MIT License')) {
+for (const { label, expectMit, content } of packagedTextFiles) {
+  if (expectMit && !content.includes('MIT License')) {
     console.error(`${label} is not MIT`);
     process.exit(1);
   }
 }
+function assertNoGplText(rootDir, labelPrefix) {
+  const stack = [''];
+  while (stack.length > 0) {
+    const relDir = stack.pop();
+    for (const entry of fs.readdirSync(path.join(rootDir, relDir), { withFileTypes: true })) {
+      const rel = path.join(relDir, entry.name);
+      if (entry.isDirectory()) {
+        stack.push(rel);
+        continue;
+      }
+      const content = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+      if (content.includes('GNU GENERAL PUBLIC LICENSE')) {
+        console.error(`${labelPrefix} ${rel.split(path.sep).join('/')} still contains GPL text`);
+        process.exit(1);
+      }
+    }
+  }
+}
+const vsixScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-vsix-scan-'));
+run('unzip', ['-q', path.join(outDir, vsix), '-d', vsixScanDir]);
+assertNoGplText(vsixScanDir, 'VSIX');
+const tgzScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-tgz-scan-'));
+run('tar', ['-xzf', path.join(outDir, tgz), '-C', tgzScanDir]);
+assertNoGplText(tgzScanDir, 'server package');
 const pkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'server', 'package.json'), 'utf8'));
 const extPkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'extension', 'package.json'), 'utf8'));
 if (pkg.version !== extPkg.version) {

@@ -49,6 +49,10 @@ cd vscode.ext && npm run test:all
   расходится с регистрациями в C++.
 - `npm run catalog:validate -- --workspace <dir>` — проверить
   пользовательский/проектные слои каталога.
+- `npm run notices:generate` — перегенерировать `THIRD_PARTY_NOTICES.md` в
+  `packages/extension` и `packages/server` по фактическим esbuild-бандлам.
+- `npm run notices:drift` — упасть, если закоммиченные
+  `THIRD_PARTY_NOTICES.md` разошлись с бандлами.
 - `npm run package:vsix` / `npm run package:server` — собрать `.vsix` и `.tgz`
   отдельного сервера в `dist-artifacts/`.
 

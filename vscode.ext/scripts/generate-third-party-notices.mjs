@@ -7,6 +7,13 @@ import esbuild from 'esbuild';
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const extRoot = path.resolve(scriptDir, '..');
 
+function packageVersion(packageDir) {
+  const packageJson = JSON.parse(
+    fs.readFileSync(path.join(extRoot, packageDir, 'package.json'), 'utf8'),
+  );
+  return packageJson.version;
+}
+
 const targets = [
   {
     pkg: 'packages/extension',
@@ -22,11 +29,7 @@ const targets = [
         entry: 'packages/server/src/cli.ts',
         outfile: 'packages/extension/dist/server.js',
         define: {
-          __PACKAGE_VERSION__: JSON.stringify(
-            JSON.parse(
-              fs.readFileSync(path.join(extRoot, 'packages', 'extension', 'package.json'), 'utf8'),
-            ).version,
-          ),
+          __PACKAGE_VERSION__: JSON.stringify(packageVersion('packages/extension')),
         },
       },
     ],
@@ -40,11 +43,7 @@ const targets = [
         entry: 'packages/server/src/cli.ts',
         outfile: 'packages/server/dist/parser3-apus-lsp.js',
         define: {
-          __PACKAGE_VERSION__: JSON.stringify(
-            JSON.parse(
-              fs.readFileSync(path.join(extRoot, 'packages', 'server', 'package.json'), 'utf8'),
-            ).version,
-          ),
+          __PACKAGE_VERSION__: JSON.stringify(packageVersion('packages/server')),
         },
       },
     ],
@@ -79,13 +78,13 @@ async function collectBundledDependencies(target) {
         : segments[0];
       if (packages.has(pkgName)) continue;
       const pkgDir = normalized.slice(0, markerIndex + marker.length) + pkgName;
-      packages.set(pkgName, readPackageInfo(pkgName, pkgDir));
+      packages.set(pkgName, readPackageInfo(pkgDir));
     }
   }
   return [...packages.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function readPackageInfo(name, pkgDir) {
+function readPackageInfo(pkgDir) {
   const pkgJsonPath = path.join(pkgDir, 'package.json');
   const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8'));
   const license = typeof pkgJson.license === 'string' ? pkgJson.license : 'UNKNOWN';
@@ -94,14 +93,14 @@ function readPackageInfo(name, pkgDir) {
     .filter((entry) => /^(licen[cs]e|copying)(\.(md|txt))?$/i.test(entry))
     .sort()[0];
   if (!licenseFile) {
-    throw new Error(`no license file found for bundled package ${name} in ${pkgDir}`);
+    throw new Error(`no license file found for bundled package ${pkgJson.name} in ${pkgDir}`);
   }
   const text = fs
     .readFileSync(path.join(pkgDir, licenseFile), 'utf8')
     .replace(/\r\n/g, '\n')
     .trim();
   return {
-    name: pkgJson.name ?? name,
+    name: pkgJson.name,
     version: pkgJson.version,
     license,
     text,
