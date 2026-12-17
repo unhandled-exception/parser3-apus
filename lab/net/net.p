@@ -12,8 +12,9 @@ static
 
 @parseURL[aURL;aOptions] -> [hash]
 ## Разбирает URL и возвращает хеш компонентов; пустой/невалидный вход — [].
-## aURL[string] — разбираемый URL.
+## aURL — разбираемый URL.
 ## aOptions.decode(false) — декодировать %XX и + в params.name/params.value.
+## Regexp компилируются лениво при первом обращении и кешируются в $self.__urlRegexes.
 ## Возвращает хеш: scheme, user, password, host, port, path, query, fragment, url, params, kind.
   $result[]
 
@@ -24,6 +25,7 @@ static
   $aOptions[^hash::create[$aOptions]]
   $lDecode(^aOptions.decode.bool(false))
 
+# ленивая инициализация regexp: компилируем только отсутствующий ключ
   ^if(!^self.__urlRegexes.contains[authority]){
     $self.__urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\]*)@)?(\[[0-9A-Fa-f:.]+\]|[^^/?#@\s\\:]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
   }
