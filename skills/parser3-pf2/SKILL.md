@@ -41,6 +41,9 @@ taint, locals, `$caller`, `^process`, `^try`/`^throw`, reflection и т.д.)
   `^BASE:create[$aOptions]` (или `^BASE:create[$aOptions.tableName;$aOptions]`).
 - `@static:method[...]` и классы с `@OPTIONS static` вызываются статически:
   `^pfAssert:isTrue[...]`, `^pfString:parseClassDef[...]`.
+- Если метод возвращает одно значение, задай дефолт в `$result[...]` и
+  переопредели его по условию (или используй ранний `^return[...]`), не
+  разветвляя финальный `$result` через `if/else`.
 
 ### Форматирование классов PF2
 
@@ -91,12 +94,11 @@ pfClass
 
 @getName[]
 ## Возвращает имя объекта.
+  $result[]
 # Комментарий внутри метода — с первой колонки.
   ^if(def $self.name){
 #   Комментарий внутри вложенного блока — `#` в первой колонке, текст на уровне блока.
     $result[$self.name]
-  }{
-    $result[]
   }
 ```
 
