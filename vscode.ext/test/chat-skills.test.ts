@@ -1,6 +1,7 @@
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 const extRoot = path.resolve(__dirname, '..');
 const repoRoot = path.resolve(extRoot, '..');
@@ -20,6 +21,17 @@ describe('chat skills packaging', () => {
       { path: './dist/skills/parser3-apus/SKILL.md' },
       { path: './dist/skills/parser3-pf2/SKILL.md' },
     ]);
+  });
+
+  beforeAll(() => {
+    const build = spawnSync(
+      process.execPath,
+      [path.join(extRoot, 'packages', 'extension', 'scripts', 'build.js')],
+      { cwd: extRoot, encoding: 'utf8' },
+    );
+    if (build.status !== 0) {
+      throw new Error(`extension build failed: ${build.stderr || build.stdout}`);
+    }
   });
 
   it('copies canonical skills into extension dist during build', () => {
