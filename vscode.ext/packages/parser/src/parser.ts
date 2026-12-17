@@ -35,10 +35,9 @@ const WORD_OPERATORS = new Set([
   'ge',
   'eq',
   'ne',
-  '-f',
-  '-d',
-  '-l',
 ]);
+
+const FILE_TEST_OPERATORS = ['-f', '-d', '-l'] as const;
 
 const DIRECTIVES = new Set(['CLASS', 'USE', 'BASE', 'OPTIONS']);
 
@@ -552,7 +551,7 @@ export class Parser {
           this.pos += 2;
           continue;
         }
-        const fileTest = ['-f', '-d', '-l'].find(
+        const fileTest = FILE_TEST_OPERATORS.find(
           (operator) =>
             this.text.startsWith(operator, this.pos) &&
             isWordBoundary(this.text[this.pos + operator.length]),
@@ -593,7 +592,6 @@ export class Parser {
         '<<',
         '>>',
         '++',
-        '--',
       ].find((op) => this.text.startsWith(op, this.pos));
       if (multi) {
         this.emit('operator', this.pos, this.pos + multi.length);

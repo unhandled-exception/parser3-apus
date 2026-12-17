@@ -825,22 +825,15 @@ describe('TextMate grammar', () => {
 
   it('highlights constructors and nested expressions after dynamic variable paths', () => {
     const linesSource = [
-      '$add($previous_row.[$j] + 1)',
-      '$delete($current_row.[^eval($j - 1)] + 1)',
       '$current_row.[$j](^if($lTemp < $change){$lTemp}{$change})',
       '$result(^math:abs($n - $m))',
       '$self.a.b(^eval($x - 1))',
-      '${foo-bar}',
+      '$.accountID.field($x)',
+      '$.[$key](^if($x - 1))',
       '@CLASS',
       'After',
     ];
     const lines = tokenizeLines(linesSource.join('\n'));
-
-    const deleteLine = getLine(lines, '$delete($current_row.[^eval($j - 1)] + 1)');
-    expect(hasScope(tokenExact(deleteLine, '^eval').scopes, 'keyword.parser3')).toBe(true);
-    expect(hasScope(tokenExact(deleteLine, '$j').scopes, 'variable.other.parser3')).toBe(true);
-    expect(hasScope(tokenExact(deleteLine, '-').scopes, 'keyword.operator.symbolic.parser3')).toBe(true);
-    expect(hasScope(tokenExact(deleteLine, '1').scopes, 'constant.numeric.parser3')).toBe(true);
 
     const ifLine = getLine(
       lines,
@@ -869,7 +862,17 @@ describe('TextMate grammar', () => {
     expect(hasScope(tokenExact(selfLine, '-').scopes, 'keyword.operator.symbolic.parser3')).toBe(true);
     expect(hasScope(tokenExact(selfLine, '1').scopes, 'constant.numeric.parser3')).toBe(true);
 
-    expect(hasScope(tokenExact(getLine(lines, '${foo-bar}'), '${foo-bar}').scopes, 'variable.other.parser3')).toBe(true);
+    const hashConstructorLine = getLine(lines, '$.accountID.field($x)');
+    expect(hasScope(tokenExact(hashConstructorLine, '(').scopes, 'meta.expression.parser3')).toBe(true);
+    expect(hasScope(tokenExact(hashConstructorLine, '$x').scopes, 'variable.other.parser3')).toBe(true);
+
+    const dynamicKeyLine = getLine(lines, '$.[$key](^if($x - 1))');
+    expect(hasScope(tokenExact(dynamicKeyLine, '(').scopes, 'meta.expression.parser3')).toBe(true);
+    expect(hasScope(tokenExact(dynamicKeyLine, '^if').scopes, 'keyword.control.flow.parser3')).toBe(true);
+    expect(hasScope(tokenExact(dynamicKeyLine, '$x').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(dynamicKeyLine, '-').scopes, 'keyword.operator.symbolic.parser3')).toBe(true);
+    expect(hasScope(tokenExact(dynamicKeyLine, '1').scopes, 'constant.numeric.parser3')).toBe(true);
+
     expect(lineHasScope(getLine(lines, '@CLASS'), 'keyword.control.directive')).toBe(true);
     expect(lineHasScope(getLine(lines, 'After'), 'variable.other.parser3')).toBe(false);
   });

@@ -164,8 +164,7 @@ describe('parser', () => {
     void tokenAt(result, text.indexOf('^if') + 1);
   });
 
-
-  it('tokenizes minus as operator, negative numbers and word operators', () => {
+  it('tokenizes minus as operator, negative numbers and file-test operators', () => {
     const text = [
       '@main[]',
       '$a($j - 1)',
@@ -195,20 +194,23 @@ describe('parser', () => {
     const text = [
       '@main[]',
       '$current_row.[^eval($j - 1)](^if($lTemp < $change){$lTemp}{$change})',
+      '$array.($i - 1)',
+      '$value.(^eval($n - 1))',
     ].join('\n');
     const result = parse(text);
     expect(result.errors).toEqual([]);
     expect(result.symbols.calls.map((c) => c.methodName)).toEqual(
       expect.arrayContaining(['eval', 'if']),
     );
-    const evalCall = result.symbols.calls.find((c) => c.methodName === 'eval')!;
-    expect(text.slice(evalCall.range.start, evalCall.range.end)).toBe('^eval($j - 1)');
-    expect(
-      result.tokens.find(
-        (t) => t.start > evalCall.range.start && t.end < evalCall.range.end && t.text === '-',
-      )?.kind,
-    ).toBe('operator');
+    const evalCalls = result.symbols.calls.filter((c) => c.methodName === 'eval');
+    expect(evalCalls.map((c) => text.slice(c.range.start, c.range.end))).toEqual(
+      expect.arrayContaining(['^eval($j - 1)', '^eval($n - 1)']),
+    );
+    expect(result.tokens.filter((t) => t.text === '-')).toHaveLength(3);
+    expect(result.tokens.filter((t) => t.text === '-').every((t) => t.kind === 'operator')).toBe(true);
     expect(result.symbols.variables.some((v) => v.name === 'j' && v.kind === 'read')).toBe(true);
+    expect(result.symbols.variables.some((v) => v.name === 'i' && v.kind === 'read')).toBe(true);
+    expect(result.symbols.variables.some((v) => v.name === 'n' && v.kind === 'read')).toBe(true);
     expect(result.symbols.variables.some((v) => v.name === 'lTemp')).toBe(true);
   });
 
