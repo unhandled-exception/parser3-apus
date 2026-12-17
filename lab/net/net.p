@@ -16,6 +16,7 @@ static
 ## aOptions.decode(false) — декодировать %XX и + в params.name/params.value.
 ## Regexp компилируются лениво при первом обращении и кешируются в $self._urlRegexes.
 ## Возвращает хеш: scheme, user, password, host, port, path, query, fragment, url, params, kind.
+# 1. Проверка входа, опции и инициализация результата
   $result[]
 
   ^if(!($aURL is string) || $aURL eq ""){
