@@ -280,8 +280,9 @@ texts, secret hygiene) — в глобальном
 - `apus/crypto`: `aes-genkey`, `aes-encrypt`, `aes-decrypt`, `argon2id-crypt`,
   `genpassword`, `openssl-version`, `p3c-info`. Пример:
   ```parser3
-  ^apus/crypto:aes-genkey[$.bits(256)]
-  ^apus/crypto:aes-encrypt[$data;$secret;$.mode[cbc]]
+  ^apus/crypto:aes-genkey[]
+  ^apus/crypto:aes-genkey(256)
+  ^apus/crypto:aes-encrypt[$data;$secret;$.mode[cbc] $.bits(256)]
   ```
 - `apus/legacy`: временный мост `pg-aes-encrypt` / `pg-aes-decrypt` для
   миграции старых данных.

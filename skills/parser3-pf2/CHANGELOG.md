@@ -1,4 +1,4 @@
-# Changelog — скилл parser3-pf2
+# История изменений — скилл parser3-pf2
 
 Формат версий — SemVer; правила обновления описаны в `skills/README.md`.
 

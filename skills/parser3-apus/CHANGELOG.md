@@ -1,4 +1,4 @@
-# Changelog — скилл parser3-apus
+# История изменений — скилл parser3-apus
 
 Формат версий — SemVer; правила обновления описаны в `skills/README.md`.
 
