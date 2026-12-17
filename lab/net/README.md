@@ -86,6 +86,28 @@ $r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(
   `parseURL` и кешируются в нём (ключи `authority`/`relative`/`opaque`);
   повторные вызовы не компилируют regex заново.
 
+## Инварианты результата
+
+- Успешный результат — хеш фиксированной формы (11 полей); невалидный, пустой или
+  void-вход даёт `[]`, исключений метод не бросает.
+- `url` всегда равен исходному `$aURL`; `scheme` — в нижнем регистре и пуст
+  только у `relative`.
+- `kind` — ровно одно из `authority`, `relative`, `opaque`.
+- `host` и `port` непусты только у `authority`; у `relative`/`opaque` они пусты.
+- `user`/`password` заполняются только из userinfo `authority`; без `:` в
+  userinfo `password` пуст.
+- `port` — либо пустая строка, либо каноническая строка числа `1..65535`.
+- `path`, `query`, `fragment` — сырые компоненты без ведущих `?`/`#`, без
+  пробелов и control chars.
+- `params` — таблица с колонками `name;value;hasEquals`; строки идут в порядке
+  появления, дубликаты имён сохраняются, пустые куски query пропускаются;
+  `hasEquals` — строка `true`/`false`.
+- `$.decode(true)` меняет только `params.name`/`params.value`, `query` остаётся
+  сырым; taint исходного URL сохраняется во всех строковых полях и ячейках
+  `params`.
+- После первого успешного вызова в `$self._urlRegexes` есть ключи
+  `authority`/`relative`/`opaque`; повторные вызовы не компилируют regex заново.
+
 ## Ошибки и ограничения
 
 - Пустой/void/невалидный URL (пробелы/control chars, битый authority,
