@@ -7,7 +7,7 @@ description: >
   middleware, шаблоны .pt, документация ##, taint. Базовые правила языка
   Parser3 — в скилле parser3-apus.
 metadata:
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # PF2: правила для агента
@@ -275,6 +275,24 @@ locals
 Методы выборки и изменения (`fetch`, `all`, `one`, `select`/`aggregate`,
 `new`, `modify`, `delete`, `modifyAll`, `deleteAll`, `count`) — см.
 `##`-комментарии класса.
+
+В `aggregate` SQL-поля/выражения идут отдельными аргументами через `;`, а
+последняя группа `[...]` — хеш опций. Опции часто передают копией с
+переопределением, не мутируя исходный хеш:
+
+```parser3
+$result[^self.aggregate[
+  $self.type as type;
+  min($self.period) as from;
+  max($self.period) as to
+][
+  ^hash::create[$aOptions]
+  $.asTable(true)
+  $.groupBy[
+    $.typeID[]
+  ]
+]]
+```
 
 Условия передаются полями хеша:
 
