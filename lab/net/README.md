@@ -1,12 +1,11 @@
-# lab/net — apusNet: regexp-разбор URL на Parser3
+# lab/net — apusNet: regexp-разбор URL на Parser3
 
-Исследовательский эксперимент: класс `apusNet` разбирает URL на чистом
-Parser3 без внешних зависимостей. Regexp-подход сохранён, но разбор строже и
-полнее, чем у `pfString:parseURL`; legacy-полей (`netloc`, `options`,
-`nameless`) нет.
+`apusNet` — исследовательский класс: он разбирает URL на чистом Parser3 без
+внешних зависимостей. Regexp-подход сохранён, но разбор строже и полнее, чем у
+`pfString:parseURL`: legacy-полей (`netloc`, `options`, `nameless`) нет.
 
-Класс живёт в `net.p`, статический (`@OPTIONS locals static`), подключается
-через `@USE` и не входит в бинарник. `lab/*` — вне namespace `apus/` и вне
+Класс лежит в `net.p`, статический (`@OPTIONS locals static`), подключается
+через `@USE` и в бинарник не входит. `lab/*` живёт вне namespace `apus/` и вне
 политики префикса ошибок `apus/<class>: `.
 
 ## Запуск тестов
@@ -15,7 +14,7 @@ Parser3 без внешних зависимостей. Regexp-подход со
 bin/parser3 lab/run_tests.p -v 'TestApusNet'
 ```
 
-Тесты лежат в `tests/net_test.p` и покрывают функциональные и security-кейсы
+Тесты лежат в `tests/net_test.p` и покрывают функциональные и security-кейсы
 (см. ниже).
 
 ## Публичный интерфейс
@@ -32,20 +31,20 @@ $url[^apusNet:parseURL[$aURL;$aOptions]]
 
 | Поле | Смысл |
 |---|---|
-| `scheme` | схема в нижнем регистре |
+| `scheme` | схема в нижнем регистре |
 | `user`, `password` | из userinfo; пусто, если не заданы |
-| `host` | домен, валидный IPv4 или IPv6 в квадратных скобках (zone id не поддерживается); для relative/opaque пусто |
+| `host` | домен, валидный IPv4 или IPv6 в квадратных скобках (zone id не поддерживается); для relative/opaque пусто |
 | `port` | строка, валидированная `1..65535`; иначе пусто |
 | `path`, `query`, `fragment` | сырые компоненты без ведущих `?`/`#` |
 | `url` | исходный URL |
-| `params` | таблица с колонками `name;value;hasEquals` |
+| `params` | таблица с колонками `name;value;hasEquals` |
 | `kind` | `authority` \| `relative` \| `opaque` |
 
 ### Опции
 
 | Опция | По умолчанию | Смысл |
 |---|---|---|
-| `decode` | `false` | декодировать `%XX` и `+` в `params.name`/`params.value`; `query` остаётся сырым; taint сохраняется |
+| `decode` | `false` | декодировать `%XX` и `+` в `params.name`/`params.value`; `query` остаётся сырым; taint сохраняется |
 
 ## Примеры
 
@@ -73,57 +72,57 @@ $r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(
 
 ## Поведение
 
-- `scheme://...` и protocol-relative `//host/...` — `kind=authority`.
-- `scheme:rest` без `//` (`mailto:`, `tel:`, `urn:`) — `kind=opaque`,
-  `host`/`port` пустые, остальное разбирается в `path`/`query`/`fragment`.
-- `/path`, `foo/bar`, `?q=1`, `#hash` — `kind=relative`.
-- Schemeless `example.com:8080/path`: если после `:` идут цифры — эвристика
+- `scheme://...` и protocol-relative `//host/...` — `kind=authority`.
+- `scheme:rest` без `//` (`mailto:`, `tel:`, `urn:`) — `kind=opaque`,
+  `host`/`port` пустые, остальное разбирается в `path`/`query`/`fragment`.
+- `/path`, `foo/bar`, `?q=1`, `#hash` — `kind=relative`.
+- Schemeless `example.com:8080/path`: если после `:` идут цифры — эвристика
   host:port (`kind=authority`), иначе `scheme:rest` (`kind=opaque`).
-- `params`: одна строка на параметр в порядке появления; дубликаты имён
-  сохраняются; разделители `&` и `;`; пустые куски пропускаются; `?flag` →
+- `params`: одна строка на параметр в порядке появления; дубликаты имён
+  сохраняются; разделители `&` и `;`; пустые куски пропускаются; `?flag` →
   `hasEquals=false`, `?flag=` → `hasEquals=true`.
-- Хеш `_urlRegexes` создаётся в `@auto[]`, а regexp компилируются лениво в
-  `parseURL` и кешируются в нём (ключи `authority`/`relative`/`opaque`);
+- Хеш `_urlRegexes` создаётся в `@auto[]`, а regexp компилируются лениво в
+  `parseURL` и кешируются в нём (ключи `authority`/`relative`/`opaque`);
   повторные вызовы не компилируют regex заново.
 
 ## Инварианты результата
 
-- Успешный результат — хеш фиксированной формы (11 полей); невалидный, пустой или
+- Успешный результат — хеш фиксированной формы (11 полей); невалидный, пустой или
   void-вход даёт `[]`, исключений метод не бросает.
-- `url` всегда равен исходному `$aURL`; `scheme` — в нижнем регистре; пуст у
-  `relative` и у `authority` без явной схемы (protocol-relative или schemeless
+- `url` всегда равен исходному `$aURL`; `scheme` — в нижнем регистре; пуст у
+  `relative` и у `authority` без явной схемы (protocol-relative или schemeless
   `host:port`).
-- `kind` — ровно одно из `authority`, `relative`, `opaque`.
-- `host` и `port` непусты только у `authority`; у `relative`/`opaque` они пусты.
-- IP-литералы валидируются fail-closed: IPv4 — 4 октета `0..255` без ведущих нулей; IPv6 — compressed/full/IPv4-mapped формы, не больше одного `::`, 1–8 групп hex, IPv4-хвост только последним.
+- `kind` — ровно одно из `authority`, `relative`, `opaque`.
+- `host` и `port` непусты только у `authority`; у `relative`/`opaque` они пусты.
+- IP-литералы валидируются fail-closed: IPv4 — 4 октета `0..255` без ведущих нулей; IPv6 — compressed/full/IPv4-mapped формы, не больше одного `::`, 1–8 групп hex, IPv4-хвост только последним.
 - `user`/`password` заполняются только из userinfo `authority`; без `:` в
   userinfo `password` пуст.
-- `port` — либо пустая строка, либо каноническая строка числа `1..65535`.
-- `path`, `query`, `fragment` — сырые компоненты без ведущих `?`/`#`, без
-  пробелов и control chars.
-- `params` — таблица с колонками `name;value;hasEquals`; строки идут в порядке
+- `port` — либо пустая строка, либо каноническая строка числа `1..65535`.
+- `path`, `query`, `fragment` — сырые компоненты без ведущих `?`/`#`, без
+  пробелов и control chars.
+- `params` — таблица с колонками `name;value;hasEquals`; строки идут в порядке
   появления, дубликаты имён сохраняются, пустые куски query пропускаются;
-  `hasEquals` — строка `true`/`false`.
+  `hasEquals` — строка `true`/`false`.
 - `$.decode(true)` меняет только `params.name`/`params.value`, `query` остаётся
-  сырым; taint исходного URL сохраняется во всех строковых полях и ячейках
+  сырым; taint исходного URL сохраняется во всех строковых полях и ячейках
   `params`.
-- После первого успешного вызова в `$self._urlRegexes` есть ключи
+- После первого успешного вызова в `$self._urlRegexes` есть ключи
   `authority`/`relative`/`opaque`; повторные вызовы не компилируют regex заново.
 
-## Ошибки и ограничения
+## Ошибки и ограничения
 
 - Пустой/void/невалидный URL (пробелы/control chars, битый authority,
-  несколько `@`, backslash в authority) даёт `[]`, а не исключение.
+  несколько `@`, backslash в authority) даёт `[]`, а не исключение.
 - Порт вне `1..65535` даёт пустой `port` при разобранном authority.
 - Некорректные IP-литералы (`999.1.1.1`, `[::::]`, `[gg::1]`, `[123]`) дают `[]`.
-- `^apusNet:parseURL` не является заменой канонизации host для CSRF,
-  allowlist и SSRF-проверок: host/scheme для security-решений нужно
-  нормализовать и проверять отдельно.
-- Результаты остаются tainted, если tainted исходный `$aURL`; декодирование
-  taint не снимает и не использует `^taint[as-is]`/`untaint`.
+- `^apusNet:parseURL` не заменяет канонизацию host для CSRF, allowlist и
+  SSRF-проверок. Для security-решений нормализуйте и проверяйте host/scheme
+  отдельно.
+- Если исходный `$aURL` помечен taint, результат тоже помечен taint.
+  Декодирование taint не снимает и не использует `^taint[as-is]`/`untaint`.
 
 ## Лицензии
 
 `lab/net` распространяется под MIT (см. [`../LICENSE.md`](../LICENSE.md));
-сторонние компоненты и атрибуция — в
+сторонние компоненты и атрибуция — в
 [`../THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).

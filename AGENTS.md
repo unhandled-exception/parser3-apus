@@ -16,6 +16,11 @@ and agent meta docs (`AGENTS.md`, `docs/agents/domain.md`,
 English; `LICENSE.md` stays English. Agent skills under `skills/` are written
 in Russian (`name` identifiers stay Latin).
 
+Documentation prose is written and edited with the `ru-text` skill (Russian
+proofreading and typography) and follows `docs/agents/docs-style.md`. In
+bilingual documents the Russian text is the source of truth and the English
+block is its translation.
+
 ### Parser3 skills
 
 When writing, reviewing or debugging Parser3 code, use the project skills:
