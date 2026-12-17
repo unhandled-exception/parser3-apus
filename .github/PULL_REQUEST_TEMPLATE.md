@@ -9,7 +9,7 @@
 - [ ] `code-review` выполнен (Standards + Spec); замечания исправлены; LGTM
 - [ ] Acceptance criteria из issue выполнены
 - [ ] Заголовки коммитов заканчиваются на `(#<number>)`
-- [ ] Документация соответствует `docs/agents/docs-style.md`
+- [ ] Документация соответствует docs/agents/docs-style.md
 - [ ] Размер бинарника измерен (если применимо)
 
 Closes #
