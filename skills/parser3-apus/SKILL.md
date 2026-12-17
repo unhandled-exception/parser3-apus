@@ -94,8 +94,9 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   `^switch[$x.CLASS_NAME]` — диспетчеризация по типу.
 - `^break[cond]` / `^continue[cond]` — условные формы; без аргумента —
   безусловные.
-- `foreach` у коллекций: `table.foreach[rownum;row]{...}`, `array.foreach[index;value]{...}`,
-  `hash.foreach[key;value]{...}`. Имена переменных произвольные (`k;v` у `hash` —
+- `foreach` у коллекций: `table.foreach[rownum;row]{...}[sep]`,
+  `array.foreach[index;value]{...}[sep]`, `hash.foreach[key;value]{...}[sep]`.
+  Имена переменных произвольные (`k;v` у `hash` —
   просто историческая привычка); ненужную часть опускай (`.foreach[;row]`,
   `.foreach[n;]`) — пустое имя не создаёт переменную. Для обхода строк таблицы
   предпочитай `foreach` вместо `menu`: тело с `$row.field` переносится на
