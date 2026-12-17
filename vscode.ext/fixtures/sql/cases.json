@@ -73,5 +73,6 @@
   { "id": "sql-apply-taint-round-not-sql", "code": "^apply-taint[sql](SELECT)", "sql": false },
   { "id": "sql-apply-taint-other-call-hole", "code": "^apply-taint[sql][SELECT x FROM t ^self.other{UPDATE y}]", "sql": true, "keywords": ["select", "from"], "forbidKeywords": ["update"] },
   { "id": "sql-branch-separator", "code": "^apply-taint[sql][SELECT x FROM t WHERE ^if($a){UP}{DATE}]", "sql": true, "keywords": ["select", "from", "where"], "forbidKeywords": ["update"] },
-  { "id": "sql-false-router-assign-where", "code": "^router.assign[$.where[(short|full)]]", "sql": false }
+  { "id": "sql-false-router-assign-where", "code": "^router.assign[$.where[(short|full)]]", "sql": false },
+  { "id": "sql-false-compile-pattern-where", "code": "^compilePattern[$.where[x]]", "sql": false }
 ]

@@ -103,16 +103,22 @@ function receiverSpecificity(receiver: { kind: string }): number {
 
 function chooseRegion(existing: SqlRegion | undefined, candidate: SqlRegion): SqlRegion {
   if (!existing) return candidate;
+  let chosen: SqlRegion;
   if (candidate.originPriority !== existing.originPriority) {
-    return candidate.originPriority > existing.originPriority ? candidate : existing;
+    chosen = candidate.originPriority > existing.originPriority ? candidate : existing;
+  } else if (candidate.specificity !== existing.specificity) {
+    chosen = candidate.specificity > existing.specificity ? candidate : existing;
+  } else if (candidate.confidencePriority !== existing.confidencePriority) {
+    chosen = candidate.confidencePriority > existing.confidencePriority ? candidate : existing;
+  } else {
+    chosen = existing;
   }
-  if (candidate.specificity !== existing.specificity) {
-    return candidate.specificity > existing.specificity ? candidate : existing;
-  }
-  if (candidate.confidencePriority !== existing.confidencePriority) {
-    return candidate.confidencePriority > existing.confidencePriority ? candidate : existing;
-  }
-  return existing;
+  const variables = new Set([
+    ...(existing.resultVariables ?? []),
+    ...(candidate.resultVariables ?? []),
+  ]);
+  if (variables.size === 0) return chosen;
+  return { ...chosen, resultVariables: [...variables] };
 }
 
 export function computeSemanticTokens(

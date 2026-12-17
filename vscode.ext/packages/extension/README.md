@@ -85,6 +85,29 @@ Catalog sections: `classes`, `sqlRules`, `settings.sql` (`defaultDialect`,
 file + JSON Pointer errors; the server keeps the last valid snapshot and
 reloads without reparsing CST.
 
+Project `sqlRules` support three match kinds: `call`, `option` and
+`method-body`. A `method-body` rule accepts `methods`, `namePattern` and
+optional `resultVariables` (`$result[...]`/`$lQuery[...]` projection). For
+example, a custom SQL fragment helper or wrapper can be described in
+`.parser3-apus/catalog.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "sqlRules": [
+    {
+      "id": "project.sql-fragment",
+      "match": {
+        "kind": "method-body",
+        "methods": ["joinHousesModel"],
+        "resultVariables": ["result"]
+      },
+      "sql": { "mode": "expression", "interpolation": "parser3" }
+    }
+  ]
+}
+```
+
 ## Commands and output
 
 - **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
@@ -207,6 +230,29 @@ SQL-настройки и данные каталога не хранятся в
 `classPathRoots`, `include`, `exclude`). Невалидные слои отклоняются целиком с
 ошибками файла и JSON Pointer; сервер сохраняет последний валидный снимок и
 перезагружает каталог без переразбора CST.
+
+Проектные `sqlRules` поддерживают три вида правил: `call`, `option` и
+`method-body`. Правило `method-body` принимает `methods`, `namePattern` и
+необязательный `resultVariables` (проекция `$result[...]`/`$lQuery[...]`).
+Например, кастомный SQL-хелпер или обёртку можно описать в
+`.parser3-apus/catalog.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "sqlRules": [
+    {
+      "id": "project.sql-fragment",
+      "match": {
+        "kind": "method-body",
+        "methods": ["joinHousesModel"],
+        "resultVariables": ["result"]
+      },
+      "sql": { "mode": "expression", "interpolation": "parser3" }
+    }
+  ]
+}
+```
 
 ## Команды и вывод
 
