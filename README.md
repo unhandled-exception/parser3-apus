@@ -287,6 +287,27 @@ npm run test:all          # check + integration + VSIX/tgz packaging
 `core`/`catalog`) и `cd vscode.ext && npm run test:all`. Селектор
 `./apus test vscode` не добавляется.
 
+## Скиллы для агентов
+
+В репозитории есть устанавливаемые скиллы для агентов:
+
+- [`skills/parser3-apus/SKILL.md`](skills/parser3-apus/SKILL.md) — язык
+  Parser3 и отключаемый раздел `Apus-расширения` (`apus/*`, ошибки,
+  secret hygiene, `lab/*`);
+- [`skills/parser3-pf2/SKILL.md`](skills/parser3-pf2/SKILL.md) — специфика PF2:
+  соглашения классов, миксины и ленивые модули, ORM, SQL, контроллеры,
+  шаблоны и документация `##`.
+
+Каталог, правила версионирования и режим «только ванильный Parser3» описаны в
+[`skills/README.md`](skills/README.md). Установка обоих скиллов через
+`npx skills`:
+
+```bash
+npx skills add unhandled-exception/parser3-apus \
+  --skill parser3-apus --skill parser3-pf2 \
+  -g -a opencode
+```
+
 ## Документация
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.

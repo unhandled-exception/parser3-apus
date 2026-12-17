@@ -1,0 +1,329 @@
+---
+name: parser3-pf2
+description: >
+  Использовать при написании, ревью и отладке кода на Parser3 с библиотекой
+  PF2: соглашения классов pf*, миксины и ленивые модули, ORM
+  (pfSQLTable/pfModelTable), SQL через pfSQLConnection, контроллеры, роутер,
+  middleware, шаблоны .pt, документация ##, taint. Базовые правила языка
+  Parser3 — в скилле parser3-apus.
+metadata:
+  version: "0.1.0"
+---
+
+# PF2: правила для агента
+
+Скилл описывает только специфику PF2; базовые правила Parser3 (экранирование,
+taint, locals, `$caller`, `^process`, `^try`/`^throw`, reflection и т.д.)
+смотри в скилле `parser3-apus`.
+
+Не выдумывай сигнатуры методов и классов: читай `##`-комментарии и сигнатуры в
+исходниках класса перед использованием. Источники истины:
+
+- [репозиторий PF2](https://github.com/unhandled-exception/pf2) — README,
+  `docs/`, исходники классов с комментариями;
+- [документация Parser3](https://www.parser.ru/docs/lang/) и
+  [адаптированная документация](https://github.com/Spearance/Parser-3-Documentation).
+
+## Соглашения PF2
+
+- `@OPTIONS locals` во всех классах библиотеки; поля объекта — через
+  `$self.field[...]`, локальные переменные — `$l...`; аргументы — `a...`.
+- Классы — camelCase с префиксом `pf`; файлы — snake_case; константы —
+  `UPPER_CASE`; приватные поля/методы/константы — `_name`; служебные для
+  метапрограммирования — `__name__`.
+- Обязательные параметры идут первыми, необязательные группируются в последний
+  хеш `aOptions`; если необязательный параметр один — он может быть первым.
+  Кодовые аргументы получают суффикс `Code` (`aCode`, `aElseCode`).
+- Два пробела, без табуляции; одна пустая строка между логическими блоками;
+  без концевых пробелов; файл заканчивается переводом строки.
+- Комментарии к коду — `#`; `##` — документация классов и методов (см. ниже);
+  `^rem{...}` — вызов метода, а не комментарий (содержимое всё равно
+  разбирается); только для временного комментирования блоков.
+- Конструктор `@create[aOptions]` вызывает базовый:
+  `^BASE:create[$aOptions]` (или `^BASE:create[$aOptions.tableName;$aOptions]`).
+- `@static:method[...]` и классы с `@OPTIONS static` вызываются статически:
+  `^pfAssert:isTrue[...]`, `^pfString:parseClassDef[...]`.
+
+### Опции без `cleanMethodArgument`
+
+`cleanMethodArgument` — устаревший приём старого кода; в новом коде не
+используй. Он опирается на `$caller`/`$$` и неявно переписывает аргументы
+вызывающего. Вместо него:
+
+- читай необязательные поля с дефолтом: `^aOptions.flag.bool(true)`,
+  `^aOptions.limit.int(0)`, `^aOptions.timeout.double(5.0)`;
+- если нужны методы хеша (`contains`, `foreach`, `add`), нормализуй опции в
+  начале метода:
+
+```parser3
+$aOptions[^hash::create[$aOptions]]
+^if(^aOptions.contains[flag]){ ... }
+```
+
+Отсутствующее поле хеша/`$aOptions[$void]` даёт void, поэтому `.bool(true)` и
+`^aOptions.flag.bool(true)` безопасны и читаются лучше, чем ручные проверки
+`contains` с `def`.
+
+## Документирование классов и методов
+
+- `##` — doc-комментарии. В классе они идут сразу после `@CLASS` и имени
+  класса (до `@OPTIONS`/`@BASE`); в методе — сразу после строки сигнатуры, с
+  первого столбца. Шапка файла (имя библиотеки/модуля) и внутренние
+  комментарии в коде пишутся одиночным `#`.
+
+Пример-шаблон:
+
+```parser3
+@CLASS
+pfExample
+
+## Загружает запись по условиям выборки.
+
+@OPTIONS
+locals
+
+@BASE
+pfClass
+
+@load[aUserID;aOptions] -> [$.id $.title] <example.not.found>
+## Загружает запись по условиям выборки.
+## aUserID[int] — идентификатор записи.
+## aOptions.withDetails(false) — догрузить детали.
+## aOptions.orderBy[asc|desc] — направление сортировки.
+## aOptions.where{SQL} — дополнительное условие.
+## Возвращает хеш записи или пустое значение.
+## Бросает <example.not.found>, если запись не найдена.
+  ...
+```
+
+- Описание параметра начинается с его имени. Необязательные параметры
+  описываются через точку от имени хеша: `aOptions.flag(false)`,
+  `aOptions.field[default]`, вложенные `aOptions.conf.secretKey`.
+- Дефолт пиши в скобках: `(false)`, `(true)`, `(100)`, `(5.0)`. Тип, варианты
+  и форму — в квадратных или угловых скобках: `[string]`, `[all|not_found]`,
+  `[$.name1[] $.name2[]]`, `[table<tagColumn>]`, `<hash>`.
+- Кодовые аргументы помечай фигурными скобками: `aOptions.beforeRetry{code}`.
+  Хеши данных описывай как `aData.field[...] — ...`. Вариадические `*aArgs`
+  описывай в тексте: что именно принимает набор.
+- Возврат и исключения: `-> [shape]` и `<exception.type>` /
+  `-> [] | throws: assert.fail` в строке сигнатуры. Формы результата:
+  `[string]`, `[hash]`, `[$.field[] $.other[]]`, `[response|null]`, `[]`.
+  Это соглашение, а не синтаксис Parser3: хвост после `[параметры]`
+  компилятор воспринимает как комментарий. Рекомендуй аннотации для новых и
+  изменяемых публичных методов, не требуя массово переписывать старый код.
+- Для приватных методов `-> [...]` полезен там, где результат — хеш с полями
+  (`-> [$.ok $.n]`), а не только в прозе.
+- Контракт и все опции публичного метода должны быть в `##` рядом с кодом;
+  README/docs — для обзора и примеров, чтобы таблицы опций не расходились с
+  реализацией. Примеры вызовов и формы результата (`## result[...]`) можно
+  писать прямо в `##`.
+
+## `pfClass` и базовые хелперы
+
+`pfClass` — базовый предок классов PF2; его методы доступны наследникам через
+`^self.method[...]` (или без `self`, если наследование очевидно):
+
+- `^self.ifdef[$value]{fallback}` — значение, если оно `def`, иначе ленивый
+  fallback (код вычисляется только при необходимости);
+- `^self.ifcontains[$hash;$key]{fallback}` — поле хеша или ленивый fallback;
+- `^self.assert($condition)[комментарий]` — проверка с исключением
+  `assert.fail`; также `^pfAssert:isTrue[...]`, `^pfAssert:isFalse[...]`,
+  `^pfAssert:fail[...]`;
+- `^self.unsafe{code}{catchCode}` — выполнить код, перехватив исключения;
+  `^self.alias[name;methodJunction]` и
+  `^self.defProperty[name;varName;type]` — метапрограммирование;
+- `^pfString:trim`, `^pfString:parseClassDef`, `^pfString:rsplit` и др. —
+  статические строковые утилиты. Перед использованием сверяйся с сигнатурой и
+  `##`-комментарием класса.
+
+## Миксины и ленивые модули
+
+- `pfMixin` подмешивает методы донора в объект через статический вызов
+  `^pfMixin:mixin[$self;...]` (в `@create`): методы копируются, если в объекте
+  их ещё нет; `pfHashMixin` добавляет `contains`/`foreach` для полей объекта.
+- `pfChainMixin` / `pfModelChainMixin` дают ленивые цепочки модулей:
+  `^self.assignModule[name;path/to/package.p@ClassName::constructor;args]`.
+  Свойство `$self.name` генерируется как `@GET_<name>[]` через
+  `^process[$this]{@GET_${aName}[] ...}`; `^use[$package]`,
+  `^reflection:create[className;constructor;args]` и создание объекта
+  происходят только при первом обращении к свойству. Повторная привязка имени
+  или отсутствующий модуль бросают `model.chain.module.*`.
+- Ссылка на класс разбирается `pfString:parseClassDef[$classDef]` в формат
+  `path/to/package.p@ClassName::constructor`; по умолчанию класс берётся из
+  имени файла, конструктор — `create`.
+- `^reflection:create` используется для создания объектов по строковому имени
+  класса/конструктора; сгенерированные `@GET_*` живут рядом с объектом.
+- Модели (`pfModelModule`, `pfModelTable`) наследуют цепочку через
+  `pfModelChainMixin`; корневая модель обычно `pfModelModule`, таблицы —
+  `pfModelTable` (наследник `pfSQLTable`). В `@create` модели вызывай
+  `^BASE:create[...]` и `^self.assignModule[...]` для соседних моделей.
+
+## ORM: `pfSQLTable` / `pfModelTable`
+
+Модель описывает программное представление таблицы, а не DDL. В конструкторе:
+
+```parser3
+@CLASS
+clients
+
+@BASE
+pfModelTable
+
+@OPTIONS
+locals
+
+@create[aOptions]
+  ^BASE:create[^hash::create[$aOptions]
+    $.tableName[clients]
+  ]
+
+  ^self.addFields[
+    $.clientID[$.dbField[client_id] $.plural[clients] $.primary(true) $.processor[uint]]
+    $.title[$.default[__ Новый клиент __]]
+    $.createdAt[$.dbField[created_at] $.processor[auto_now] $.skipOnUpdate(true)]
+  ]
+
+  ^self.addFields[
+    $.displayTitle[$.expression[$self.title || ' #' || $self.clientID] $.groups[reports]]
+  ]
+```
+
+Поля (`addFields`/`addField`): `dbField` (snake_case имя в БД), `processor`,
+`plural`, `default`, `format`, `expression`/`fieldExpression` (SQL-выражение;
+для `update` нужно учитывать наличие `dbField`), `groups`, `label`, `comment`,
+`widget`, `primary`, `sequence`, `skipOnInsert`/`skipOnUpdate`/`skipOnSelect`.
+Методы выборки и изменения (`fetch`, `all`, `one`, `select`/`aggregate`,
+`new`, `modify`, `delete`, `modifyAll`, `deleteAll`, `count`) — см.
+`##`-комментарии класса.
+
+Условия передаются полями хеша:
+
+```parser3
+$lRows[^model.all[
+  $.accountID[$id]
+  $.[createdAt >=][$fromDate]
+  $.[period range][$.from[date] $.to[date]]
+  $.[period !range][...]
+  $.[status in][^A[active;blocked]]
+  $.[status !in][...]
+  $.[isDeleted is][null]
+  $.[AND 1][
+    $.regionID[$regionID]
+    $.[houseID >][0]
+  ]
+  $.orderBy[$.createdAt[desc]]
+  $.groupBy[$.month[asc]]
+  $.limit(20)
+  $.offset(0)
+  $.asTable(true)
+  $.asHashOn[accountID]
+  $.selectFieldsGroups[services]
+]]
+```
+
+- Ключи-операторы: `$.[field <=][value]`, `range`/`!range`, `in`/`!in` (по
+  имени поля или `plural`), `is`, вложенные `OR`/`AND`/`NOT` через
+  `$.[AND 1][...]`. `where`/`having`/`window`/`join` принимают SQL-код или
+  выражение; `selectFields`/`selectFieldsGroups` управляют списком полей;
+  `orderBy`/`groupBy` — хеш `поле -> asc|desc` или SQL-выражение.
+- `$self.TE` — table expression (алиас таблицы для SQL), элементы полей —
+  `$self.fieldName`; используй их в `$.expression[...]` и сыром SQL.
+- Скоупы: `^addScope[name;$options]` добавляет набор условий, который затем
+  вызывается как `^model.name.all[...]`; default scope применяется к выборкам.
+  `asTable`, `asHashOn`, `asArray` меняют формат результата (по умолчанию —
+  хеш хешей по первичному ключу).
+- Сырой SQL в моделях и сервисах выполняй через `CSQL`:
+  `^CSQL.hash{select ... from $self.TE where account_id = '^taint[$id]'}`,
+  `^CSQL.void{...}`, `^CSQL.table{...}`, `^CSQL.array{...}`,
+  `^CSQL.string{...}`, `^CSQL.int{...}`, `^CSQL.double{...}`,
+  `^CSQL.transaction[READ ONLY]{...}` / `^CSQL.transaction{...}`,
+  `^CSQL.connect{...}`, `^CSQL.uncached{...}`.
+  Параметры в SQL подставляй только через `'^taint[$value]'`/`^taint[...]`;
+  для полностью собранного запроса — `^apply-taint[sql][$query]`.
+  Сырой SQL обходит процессоры/ORM-проверки: проверяй типы и не подставляй
+  пользовательский ввод без taint.
+- `pfSQLConnection` добавляет диалекты, кеш в памяти, лог запросов,
+  транзакции/savepoint и `safeInsert`; опции `$.force(true)`, `$.log[...]`,
+  `$.limit`, `$.offset` и т.п. смотри в классе.
+
+## Контроллеры, роутер, middleware, ответы, ошибки
+
+- Контроллер наследует `pfController`, инициализируется через
+  `@create[aOptions]` с `^BASE:create[$aOptions]`, подключает модули
+  `^self.assignModule[name;classDef;args]` и middleware
+  `^self.assignMiddleware[...]`; `mountTo`/`mountToWhere` задают точку
+  монтирования модуля.
+- Маршруты: `^router.assign[pattern;target;options]`, где target может быть
+  процессором `call::method`, `render::template`, `redirect::url` или
+  хешем `$.render[...]` / `$.call[...]` / `$.redirect[...]`; `$options.as`
+  задаёт внешний путь, `$.httpMethod[post]` — HTTP-метод. `^router.where[...]`
+  задаёт ограничения переменных (`:var`, `*trap`), `^router.defaults[...]` —
+  значения по умолчанию.
+- Действие контроллера возвращает строку/число/хеш (обёртка `pfResponse`),
+  либо бросает HTTP-исключение:
+  - `^self.abort(403)` → `http.403`;
+  - `^self.redirectTo[action]` / `^self.redirect[url;status]` →
+    `http.<status>` (по умолчанию 302);
+  - `^render[template.pt;context]` / `^self.render[...]` — отрендерить шаблон.
+- `processException` ищет метод `catch<exception.type>` или `catch<*>` в
+  контроллере: объявляй `@catch<http.404>[...]`, `@catch<csrf.*>[...]`,
+  `@catch<*>[...]`; проверяй наличие динамического метода через
+  `$self.[$name] is junction`.
+- Middleware реализует `processRequest`/`processResponse`; ответ можно
+  обработать хуком `response<type>` / `response<*>` (постобработка
+  `processResponse`). Полезно возвращать `pfResponse` с `type`, `body`,
+  `headers`, `status`.
+
+## Шаблоны `.pt`
+
+Шаблоны PF2 — не отдельный язык, а Parser-классы, которые компилируются через
+`^process` в наследников `pfTemplateParserWrapper`:
+
+- переменные контекста доступны через `@GET_DEFAULT[aVarName]` (значения
+  берутся из `context` шаблона и локального контекста `render`);
+- функции шаблона объявляются как методы `@__main__[...]`, `@__init__[...]`;
+- директивы `#@base path.pt` (наследование шаблона) и `#@import path.pt`
+  обрабатываются шаблонизатором; `^include[...]`/`^import[...]` вызывают
+  другие шаблоны;
+- рендер из действия контроллера: `^render[path.pt;$.var[$value]]` (метод
+  `pfController.render`, вызывается также как
+  `^self.render[path.pt;$.var[$value]]`) или `^template.render[...]`; контекст
+  шаблона отдаётся через `@GET_DEFAULT`.
+- Внутри шаблона действуют обычные правила Parser3 и taint: пользовательские
+  данные экранируются по языку вывода, явные `^taint[html][...]`/`^untaint[html]{...}`
+  используй осознанно. Не вставляй сырой код/шаблон без доверия: текст
+  шаблона компилируется через `^process`.
+
+## Как обычно строят приложение на PF2
+
+1. **Точка входа/модули**: корневой контроллер наследует `pfController`,
+   создаёт модули через `assignModule`, монтирует их по путям; общие настройки
+   и подключение к БД передаются в `aOptions`/`exportFields`.
+2. **Маршруты и действия**: действия контроллера возвращают ответ или бросают
+   `http.*`; обработчики `catch<...>` превращают ошибки в ответы; middleware
+   добавляет сессии/CSRF/логирование.
+3. **Модели**: `pfModelTable` с полями/процессорами/`expression`, условия через
+   хеши `$.[field op][value]`; сырой SQL — через `CSQL.*` и `^taint[...]`.
+4. **Шаблоны**: `.pt`-функции с `@__main__`, контекст из контроллера через
+   `render[;context]`; вёрстка использует taint-правила Parser3.
+5. **Ошибки**: доменные типы исключений (`user.not.found`,
+   `model.chain.module.not.found`, `http.404`, `csrf.*`), проброс через
+   `^throw[type;source;comment]`, перехват `@catch<...>` в контроллерах.
+
+## Шпаргалка ключевых классов
+
+| Класс | Назначение | Ключевые методы/поля |
+|---|---|---|
+| `pfClass` | базовый класс | `ifdef`, `ifcontains`, `assert`, `unsafe`, `alias`, `defProperty` |
+| `pfMixin` / `pfHashMixin` | подмешивание методов/хеш-интерфейса | `mixin`, `contains`, `foreach` |
+| `pfChainMixin` | ленивые модули | `assignModule`, `getModule`, `modules` |
+| `pfModelTable` / `pfSQLTable` | ORM-таблица | `addField(s)`, `fetch`, `all`, `one`, `new`, `modify`, `delete`, `aggregate`, `select` |
+| `pfSQLConnection` | SQL-подключение | `connect`, `transaction`, `hash`, `table`, `array`, `string`, `int`, `double`, `void`, `uncached`, `safeInsert` |
+| `pfController` / `pfRouter` | MVC/маршрутизация | `assignModule`, `dispatch`, `render`, `abort`, `redirectTo`, `router.assign/where` |
+| `pfTemplate` / `pfTemplateParserWrapper` | рендер `.pt` | `render`, `getTemplate`; у wrapper — `__render__`, `__main__` |
+| `pfAssert` / `pfString` | утилиты (static) | `isTrue`/`fail`, `trim`, `parseClassDef`, `rsplit`, `numberDecline` |
+| `pfCache` | файловый кеш | `code`, `data`, `deleteKey` |
+| `pfSQLSecurityCrypt` | SQL-шифрование/подписи | `encrypt`, `decrypt`, `signString`, `makeToken`, `parseAndValidateToken` |
+
+Подробности и точные сигнатуры — в `##`-комментариях соответствующих классов
+на [GitHub PF2](https://github.com/unhandled-exception/pf2).
