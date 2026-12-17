@@ -310,6 +310,76 @@ suite('Parser3 APUS extension integration', function () {
     }
   });
 
+  test('concurrent document opens start one language server and folder changes do not restart it', async function () {
+    const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
+    assert.ok(ext);
+    const api = await ext.activate();
+    const config = vscode.workspace.getConfiguration('parser3-apus');
+    try {
+      await config.update('server.enabled', false, vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+
+      const dir = vscode.Uri.file(
+        path.join(os.tmpdir(), `p3-race-${Date.now()}-${Math.random().toString(36).slice(2)}`),
+      );
+      await vscode.workspace.fs.createDirectory(dir);
+      const uris = [];
+      for (let index = 0; index < 4; index++) {
+        const uri = vscode.Uri.joinPath(dir, `race-${index}.p`);
+        await vscode.workspace.fs.writeFile(uri, Buffer.from(`@main[]\n$value[${index}]\n`, 'utf8'));
+        uris.push(uri);
+      }
+
+      const offset = api.getOutputText().length;
+      const enabling = config.update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      const opens = uris.map(async (uri) => {
+        const doc = await vscode.workspace.openTextDocument(uri);
+        await vscode.window.showTextDocument(doc);
+      });
+      await Promise.all([enabling, ...opens]);
+
+      const started = await waitFor(
+        () => api.getOutputText().slice(offset).includes('[info] language server started'),
+        5000,
+      );
+      assert.ok(started, 'language server started after enabling');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const delta = api.getOutputText().slice(offset);
+      assert.strictEqual(
+        (delta.match(/\[info\] language server started/g) ?? []).length,
+        1,
+        `expected one language server start, got:\n${delta}`,
+      );
+
+      const extraDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-extra-folder-'));
+      const beforeFolders = api.getOutputText().length;
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      const adding = vscode.workspace.updateWorkspaceFolders(folders.length, 0, {
+        uri: vscode.Uri.file(extraDir),
+        name: 'extra-folder',
+      });
+      if (adding) await adding;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const folderDelta = api.getOutputText().slice(beforeFolders);
+      assert.strictEqual(
+        (folderDelta.match(/\[info\] language server started/g) ?? []).length,
+        0,
+        `workspace folder change must not restart the server:\n${folderDelta}`,
+      );
+      const current = vscode.workspace.workspaceFolders ?? [];
+      const index = current.findIndex((folder) => folder.uri.fsPath === extraDir);
+      if (index >= 0) {
+        const removing = vscode.workspace.updateWorkspaceFolders(index, 1);
+        if (removing) await removing;
+      }
+    } finally {
+      await vscode.workspace
+        .getConfiguration('parser3-apus')
+        .update('server.enabled', undefined, vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('parser3-apus.restartServer');
+    }
+  });
+
   test('commands restartServer/validateCatalog work and server.enabled=false is respected', async function () {
     await vscode.commands.executeCommand('parser3-apus.restartServer');
     const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
@@ -351,7 +421,10 @@ suite('Parser3 APUS extension integration', function () {
     } finally {
       const current = vscode.workspace.workspaceFolders ?? [];
       const index = current.findIndex((f) => f.uri.fsPath === badDir);
-      if (index >= 0) vscode.workspace.updateWorkspaceFolders(index, 1);
+      if (index >= 0) {
+        const removing = vscode.workspace.updateWorkspaceFolders(index, 1);
+        if (removing) await removing;
+      }
     }
     const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
     assert.ok(pkg.contributes.commands.some((c) => c.command === 'parser3-apus.restartServer'));

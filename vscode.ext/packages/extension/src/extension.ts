@@ -6,9 +6,15 @@ import {
   LanguageClientOptions,
   ServerOptions,
 } from 'vscode-languageclient/node';
+import { ClientLifecycle } from './clientLifecycle';
 import { applyCommentAwareIndent, IndentMode } from './indent';
 
-let client: LanguageClient | undefined;
+interface ActiveClient {
+  client: LanguageClient;
+  label: string;
+}
+
+let lifecycle: ClientLifecycle<ActiveClient> | undefined;
 let output: vscode.OutputChannel;
 let extensionContext: vscode.ExtensionContext;
 const outputLog: string[] = [];
@@ -64,52 +70,69 @@ function serverInvocation(args: string[]): {
   };
 }
 
+function createClientLifecycle(): ClientLifecycle<ActiveClient> {
+  return new ClientLifecycle<ActiveClient>({
+    create: () => {
+      const invocation = serverInvocation(['--stdio']);
+      const serverOptions: ServerOptions = {
+        command: invocation.command,
+        args: invocation.args,
+        options: { env: invocation.env },
+      };
+      return {
+        client: new LanguageClient(
+          'parser3-apus',
+          'Parser3 APUS',
+          serverOptions,
+          languageClientOptions(),
+        ),
+        label: invocation.label,
+      };
+    },
+    start: async ({ client }) => {
+      await client.start();
+    },
+    stop: async ({ client }) => {
+      await client.stop();
+    },
+    onStarted: ({ label }) => {
+      output.appendLine(`[info] language server started (${label})`);
+    },
+    onStartError: (err) => {
+      output.appendLine(`[error] failed to start language server: ${(err as Error).message}`);
+      void vscode.window.showErrorMessage(
+        `Parser3 APUS: failed to start language server: ${(err as Error).message}`,
+      );
+    },
+    onStopError: (err) => {
+      output.appendLine(`[warn] error stopping language server: ${(err as Error).message}`);
+    },
+  });
+}
+
 async function startClient(): Promise<void> {
-  if (client) return;
   const config = serverConfig();
   if (!config.enabled) {
     output.appendLine('[info] Parser3 APUS language server is disabled (parser3-apus.server.enabled = false)');
     return;
   }
-  const invocation = serverInvocation(['--stdio']);
-  const serverOptions: ServerOptions = {
-    command: invocation.command,
-    args: invocation.args,
-    options: { env: invocation.env },
-  };
-  const languageClient = new LanguageClient(
-    'parser3-apus',
-    'Parser3 APUS',
-    serverOptions,
-    languageClientOptions(),
-  );
-  try {
-    await languageClient.start();
-    client = languageClient;
-    output.appendLine(`[info] language server started (${invocation.label})`);
-  } catch (err) {
-    output.appendLine(`[error] failed to start language server: ${(err as Error).message}`);
-    void vscode.window.showErrorMessage(
-      `Parser3 APUS: failed to start language server: ${(err as Error).message}`,
-    );
-    client = undefined;
-  }
+  if (!lifecycle) return;
+  await lifecycle.start();
 }
 
 async function stopClient(): Promise<void> {
-  if (!client) return;
-  const current = client;
-  client = undefined;
-  try {
-    await current.stop();
-  } catch (err) {
-    output.appendLine(`[warn] error stopping language server: ${(err as Error).message}`);
-  }
+  await lifecycle?.stop();
 }
 
 async function restartClient(): Promise<void> {
-  await stopClient();
-  await startClient();
+  if (!lifecycle) return;
+  const config = serverConfig();
+  if (!config.enabled) {
+    await lifecycle.stop();
+    output.appendLine('[info] Parser3 APUS language server is disabled (parser3-apus.server.enabled = false)');
+    return;
+  }
+  await lifecycle.restart();
 }
 
 function validateCatalog(): Promise<boolean> {
@@ -245,6 +268,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
     originalAppendLine(value);
   };
   context.subscriptions.push(output);
+  lifecycle = createClientLifecycle();
 
   context.subscriptions.push(
     vscode.commands.registerCommand('parser3-apus.restartServer', async () => {
