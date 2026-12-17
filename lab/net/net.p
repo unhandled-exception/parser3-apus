@@ -16,7 +16,7 @@ static
 ## aOptions.decode(false) — декодировать %XX и + в params.name/params.value.
 ## Regexp компилируются лениво при первом обращении и кешируются в $self._urlRegexes.
 ## Возвращает хеш: scheme, user, password, host, port, path, query, fragment, url, params, kind.
-# 1. Валидация входа: пустой/нестроковый URL не разбираем, decode фиксируем до params.
+# Валидация входа: пустой/нестроковый URL не разбираем, decode фиксируем до params.
   $result[]
 
   ^if(!($aURL is string) || $aURL eq ""){
@@ -26,7 +26,7 @@ static
   $aOptions[^hash::create[$aOptions]]
   $lDecode(^aOptions.decode.bool(false))
 
-# 2. Подготовка шаблонов трёх видов URL: authority, relative, opaque.
+# Подготовка шаблонов трёх видов URL: authority, relative, opaque.
   ^if(!^self._urlRegexes.contains[authority]){
     $self._urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
   }
@@ -37,7 +37,7 @@ static
     $self._urlRegexes.opaque[^regex::create[^^([A-Za-z][A-Za-z0-9+.-]*):(.*)^$][s]]
   }
 
-# 3. Форма результата по умолчанию: все компоненты пустые, url — исходный.
+# Форма результата по умолчанию: все компоненты пустые, url — исходный.
   $lWorkURL[$aURL]
   $result[
     $.scheme[]
@@ -53,7 +53,7 @@ static
     $.kind[]
   ]
 
-# 4. Определяем вид URL: authority, opaque или relative.
+# Определяем вид URL: authority, opaque или relative.
   $lMatched[^lWorkURL.match[$self._urlRegexes.authority]]
 
 #   Schemeless host:port: если после ':' идут цифры — считаем host:port,
@@ -163,8 +163,8 @@ static
     }
   }
 
-# 5. Query params: порядок, дубликаты имён, разделители '&' и ';', флаги
-#    без '='; decode(true) применяется только к name/value, query остаётся сырым.
+# Query params: порядок, дубликаты имён, разделители '&' и ';', флаги
+# без '='; decode(true) применяется только к name/value, query остаётся сырым.
   $result.params[^table::create{name^#09value^#09hasEquals}]
   ^if($result.query ne ""){
     $lRest[$result.query]
