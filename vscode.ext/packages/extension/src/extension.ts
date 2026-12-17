@@ -12,11 +12,9 @@ let client: LanguageClient | undefined;
 let output: vscode.OutputChannel;
 let extensionContext: vscode.ExtensionContext;
 const outputLog: string[] = [];
-const legacyWarnings: string[] = [];
 
 export interface Parser3ApusExtensionApi {
   getOutputText(): string;
-  getLegacyWarnings(): string[];
 }
 
 function getConfig(uri?: vscode.Uri): vscode.WorkspaceConfiguration {
@@ -267,31 +265,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
     }),
   );
 
-  // Однократно предупреждаем о сосуществовании с parser3-code; не удаляем и не зависим от него.
-  const warnedKey = 'parser3-apus.warnedLegacyExtension';
-  try {
-    const legacy = vscode.extensions.getExtension('unhandled-exception.parser3-code');
-    if (legacy && !context.globalState.get<boolean>(warnedKey)) {
-      await context.globalState.update(warnedKey, true);
-      const warningMessage =
-        'Parser3 APUS: the extension "parser3-code" is also installed. Both extensions use the parser3 language id and may duplicate language features; consider keeping only one enabled.';
-      legacyWarnings.push(warningMessage);
-      output.appendLine(`[warn] ${warningMessage}`);
-      void vscode.window
-        .showWarningMessage(warningMessage, 'Open Extensions')
-        .then((choice) => {
-          if (choice === 'Open Extensions') {
-            void vscode.commands.executeCommand(
-              'workbench.extensions.search',
-              '@installed unhandled-exception.parser3-code',
-            );
-          }
-        });
-    }
-  } catch (err) {
-    output.appendLine(`[warn] parser3-code check failed: ${(err as Error).message}`);
-  }
-
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (
@@ -315,7 +288,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
   }
   return {
     getOutputText: () => outputLog.join(''),
-    getLegacyWarnings: () => [...legacyWarnings],
   };
 }
 

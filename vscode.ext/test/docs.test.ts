@@ -29,7 +29,7 @@ describe('documentation policy', () => {
         .map((line) => /^(#{1,6})\s+/.exec(line)?.[1].length ?? 0)
         .filter((level) => level > 0);
     expect(headingLevels(english)).toEqual(headingLevels(russian));
-    expect(headingLevels(english).length).toBeGreaterThanOrEqual(8);
+    expect(headingLevels(english).length).toBeGreaterThanOrEqual(7);
 
     const settings = (block: string): string[] =>
       uniqueSorted(block.match(/parser3-apus\.[A-Za-z0-9_.-]+/g) ?? []);
@@ -56,7 +56,6 @@ describe('documentation policy', () => {
     expect(inlineCodeTokens(english)).toEqual(
       expect.arrayContaining([
         'unhandled-exception.parser3-apus-code',
-        'parser3-code',
         'parser3-apus-lsp',
         'PARSER3_APUS_CONFIG_DIR',
         'code-vX.Y.Z',
@@ -76,18 +75,22 @@ describe('documentation policy', () => {
     expect(/[А-Яа-яЁё]/.test(russian)).toBe(true);
   });
 
-  it('states the documentation language policy and the parser3-code coexistence wording', () => {
+  it('states the documentation language policy and keeps user docs free of highlighting engine names', () => {
     const agents = fs.readFileSync(path.join(root, '..', 'AGENTS.md'), 'utf8');
     expect(agents).toContain('### Documentation language');
     const readme = fs.readFileSync(extensionReadme, 'utf8');
-    expect(readme).toContain('Coexistence with `parser3-code`');
-    expect(readme).toContain('Сосуществование с `parser3-code`');
-    expect(readme.toLowerCase()).not.toContain('replaces the legacy');
-    expect(readme.toLowerCase()).not.toContain('migrating from');
     const changelog = fs.readFileSync(
       path.join(root, 'packages', 'extension', 'CHANGELOG.md'),
       'utf8',
     );
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(root, 'packages', 'extension', 'package.json'), 'utf8'),
+    ) as { description: string };
+    for (const text of [readme, changelog, pkg.description]) {
+      expect(text).not.toContain('TextMate');
+    }
+    expect(readme.toLowerCase()).not.toContain('replaces the legacy');
+    expect(readme.toLowerCase()).not.toContain('migrating from');
     expect(changelog.toLowerCase()).not.toContain('replacing the legacy');
     expect(changelog).toContain('### Добавлено');
   });

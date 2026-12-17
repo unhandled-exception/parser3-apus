@@ -31,34 +31,6 @@ async function waitFor(predicate, timeout = 8000) {
 suite('Parser3 APUS extension integration', function () {
   this.timeout(30000);
 
-  test('warns once when parser3-code extension is also installed without removing it', async function () {
-    const legacy = vscode.extensions.getExtension('unhandled-exception.parser3-code');
-    assert.ok(legacy, 'parser3-code extension fixture is installed');
-    const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
-    assert.ok(ext, 'new extension is installed');
-    const api = await ext.activate();
-    const warned = await waitFor(
-      () => api.getLegacyWarnings().some((w) => w.includes('parser3-code')),
-      3000,
-    );
-    assert.ok(warned, 'one-time coexistence warning for parser3-code is shown');
-    assert.ok(
-      api.getOutputText().includes('extension "parser3-code" is also installed'),
-      'warning is also written to the Parser3 APUS output channel',
-    );
-    await openParser3('@main[]\n$v[1]\n', 'another.p');
-    await new Promise((r) => setTimeout(r, 100));
-    assert.strictEqual(
-      api.getLegacyWarnings().filter((w) => w.includes('parser3-code')).length,
-      1,
-      'warning is shown only once',
-    );
-    assert.ok(
-      vscode.extensions.getExtension('unhandled-exception.parser3-code'),
-      'parser3-code extension is not auto-removed',
-    );
-  });
-
   test('contributes language parser3 for .p/.pt and not .html', async function () {
     const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
     assert.strictEqual(pkg.publisher, 'unhandled-exception');

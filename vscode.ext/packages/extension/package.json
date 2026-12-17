@@ -1,7 +1,7 @@
 {
   "name": "parser3-apus-code",
   "displayName": "Parser3 APUS",
-  "description": "Parser3 APUS language support: TextMate highlighting, comment-aware indentation, LSP navigation, semantic tokens and SQL contexts",
+  "description": "Parser3 APUS language support: syntax highlighting, comment-aware indentation, LSP navigation, semantic tokens and SQL contexts",
   "publisher": "unhandled-exception",
   "repository": {
     "type": "git",
