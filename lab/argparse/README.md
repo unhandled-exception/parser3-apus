@@ -50,9 +50,9 @@ $parser[^apusArgparse::create[
 | Опция | Тип | По умолчанию | Смысл |
 |---|---|---|---|
 | `prog` | string | `^file:basename[$request:argv.0]`, иначе пусто | имя программы в usage/help/error |
-| `usage` | string | `""` (строится по действиям) | явная строка usage; `%(prog)s` подставляется |
-| `description` | string | `""` | текст после usage в help |
-| `epilog` | string | `""` | текст в конце help |
+| `usage` | string | пусто (строится по действиям) | явная строка usage; `%(prog)s` подставляется |
+| `description` | string | пусто | текст после usage в help |
+| `epilog` | string | пусто | текст в конце help |
 | `addHelp` | bool | `true` | автоматически добавить `-h`/`--help` |
 | `allowAbbrev` | bool | `true` | разрешать однозначные сокращения длинных опций |
 
@@ -148,13 +148,13 @@ $parser[^apusArgparse::create[
 
 | Действие | Значение в Namespace | default без явного `default` |
 |---|---|---|
-| `store` | переданное значение (или массив при `nargs`) | `""` |
-| `storeConst` | `const` | `""` |
+| `store` | переданное значение (или массив при `nargs`) | пусто |
+| `storeConst` | `const` | пусто |
 | `storeTrue` | `true` | `false` |
 | `storeFalse` | `false` | `true` |
-| `append` | массив: каждое использование добавляет значение | `""` |
-| `appendConst` | массив: добавляет `const` | `""` |
-| `count` | число использований опции (`-vvv` → `3`) | `""` |
+| `append` | массив: каждое использование добавляет значение | пусто |
+| `appendConst` | массив: добавляет `const` | пусто |
+| `count` | число использований опции (`-vvv` → `3`) | пусто |
 | `help` | не попадает в Namespace; бросает `apus.argparse.exit` (статус 0) с help | — |
 | `version` | не попадает в Namespace; бросает `apus.argparse.exit` (статус 0) с версией | — |
 
