@@ -440,6 +440,35 @@ describe('navigation', () => {
     expect(project.getEdges().some((e) => e.targetPath === fs.realpathSync(target))).toBe(true);
   });
 
+  it('F11: resolves PF2 pfChainMixin/pfModelChainMixin modules and lazy module properties', () => {
+    const { dir, cfg } = setup('f11');
+    const ws = openWorkspace(dir, cfg);
+    const page = path.join(dir, 'page.p');
+    const attrs = path.join(dir, 'attrs.p');
+    const sub = path.join(dir, 'sub.p');
+
+    const fetchDefs = def(ws, page, 'fetch', 0, 1);
+    expect(fetchDefs).toHaveLength(1);
+    expect(fetchDefs[0].uri).toBe(uriOf(attrs));
+    expect(fetchDefs[0].range.start.line).toBe(2);
+
+    const attrsDefs = def(ws, page, 'core.accounts.attrs', 0, 'core.accounts.'.length + 1);
+    expect(attrsDefs).toHaveLength(1);
+    expect(attrsDefs[0].uri).toBe(uriOf(attrs));
+    expect(attrsDefs[0].range.start.line).toBe(1);
+
+    const workDefs = def(ws, page, 'work', 0, 1);
+    expect(workDefs).toHaveLength(1);
+    expect(workDefs[0].uri).toBe(uriOf(sub));
+
+    const subDefs = def(ws, page, 'host.sub', 0, 'host.'.length + 1);
+    expect(subDefs).toHaveLength(1);
+    expect(subDefs[0].uri).toBe(uriOf(sub));
+
+    const refsFetch = refs(ws, attrs, 'fetch', 0, 1);
+    expect(refsFetch.map((r) => r.uri)).toEqual(expect.arrayContaining([uriOf(attrs), uriOf(page)]));
+  });
+
   it('returns empty answers for dynamic calls, ^process/^eval and never navigates variables', () => {
     const dir = tmpDir();
     const cfg = tmpDir();

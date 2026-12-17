@@ -1,0 +1,5 @@
+@main[]
+  $core[^Core::create[]]
+  $host[^Host::create[]]
+  ^core.accounts.attrs.fetch[1]
+  ^host.sub.work[]
