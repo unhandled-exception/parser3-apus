@@ -34,6 +34,10 @@ function freezeRule(rule: NormalizedSqlRule): NormalizedSqlRule {
     Object.freeze(rule.match.receiver);
     Object.freeze(rule.match.methods);
     Object.freeze(rule.match.callSyntax);
+    if (rule.match.body.guard) {
+      Object.freeze(rule.match.body.guard.values);
+      Object.freeze(rule.match.body.guard);
+    }
     Object.freeze(rule.match.body);
   } else {
     Object.freeze(rule.match.callMethods);

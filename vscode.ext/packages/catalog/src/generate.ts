@@ -339,6 +339,19 @@ function readVersion(root: string): { parser3Version: string; apusVersion: strin
   return { parser3Version, apusVersion };
 }
 
+const PF2_ORM_CALL_METHODS = [
+  'all',
+  'one',
+  'select',
+  'aggregate',
+  'aggregateSQL',
+  'allSQL',
+  'count',
+  'union',
+  'modifyAll',
+  'deleteAll',
+];
+
 export const SQL_PRESETS: SqlRule[] = [
   {
     id: 'parser3.builtin.sql',
@@ -400,9 +413,9 @@ export const SQL_PRESETS: SqlRule[] = [
     label: 'PF2 ORM hash option SQL fragments',
     match: {
       kind: 'option',
-      callMethods: ['all', 'one', 'select', 'aggregate', 'count', 'union', 'modifyAll', 'deleteAll'],
+      callMethods: PF2_ORM_CALL_METHODS,
       optionKeys: ['where', 'having', 'window', 'orderBy', 'groupBy', 'selectFields', 'join'],
-      valueSyntax: ['code-block'],
+      valueSyntax: ['code-block', 'string'],
     },
     sql: { mode: 'expression', interpolation: 'parser3', fragment: 'where' },
     confidence: 'convention',
@@ -412,12 +425,72 @@ export const SQL_PRESETS: SqlRule[] = [
     label: 'PF2 ORM string SQL fragments',
     match: {
       kind: 'option',
-      callMethods: ['all', 'one', 'select', 'aggregate', 'count', 'union', 'modifyAll', 'deleteAll'],
+      callMethods: PF2_ORM_CALL_METHODS,
       optionKeys: ['tail', 'selectOptions'],
       valueSyntax: ['string'],
     },
     sql: { mode: 'expression', interpolation: 'parser3', fragment: 'tail' },
     confidence: 'convention',
+  },
+  {
+    id: 'pf2.sql-orm-aggregate',
+    label: 'PF2 ORM aggregate/aggregateSQL select-list',
+    match: {
+      kind: 'call',
+      receiver: { kind: 'any' },
+      methods: ['aggregate', 'aggregateSQL'],
+      callSyntax: ['method'],
+      body: { argumentIndex: 0, syntax: 'square' },
+    },
+    sql: { mode: 'expression', interpolation: 'parser3', fragment: 'select-fields' },
+    confidence: 'convention',
+  },
+  {
+    id: 'pf2.sql-orm-select',
+    label: 'PF2 ORM select alias select-list',
+    match: {
+      kind: 'call',
+      receiver: { kind: 'any' },
+      methods: ['select'],
+      callSyntax: ['method'],
+      body: { argumentIndex: 0, syntax: 'square', requireSqlLike: true },
+    },
+    sql: { mode: 'expression', interpolation: 'parser3', fragment: 'select-fields' },
+    confidence: 'convention',
+  },
+  {
+    id: 'pf2.sql-as-context',
+    label: 'PF2 asContext SQL fragments',
+    match: {
+      kind: 'call',
+      receiver: { kind: 'object', identifiers: ['self'] },
+      methods: ['asContext'],
+      callSyntax: ['method'],
+      body: {
+        argumentIndex: 1,
+        syntax: 'code-block',
+        guard: { argumentIndex: 0, values: ['where', 'update', 'group', 'select'] },
+      },
+    },
+    sql: { mode: 'expression', interpolation: 'parser3', fragment: 'expression' },
+    confidence: 'convention',
+  },
+  {
+    id: 'parser3.apply-taint-sql',
+    label: 'Parser3 ^apply-taint[sql][...] SQL body',
+    match: {
+      kind: 'call',
+      receiver: { kind: 'main' },
+      methods: ['apply-taint'],
+      callSyntax: ['main'],
+      body: {
+        argumentIndex: 1,
+        syntax: 'square',
+        guard: { argumentIndex: 0, values: ['sql'] },
+      },
+    },
+    sql: { mode: 'statement', interpolation: 'parser3', multiStatement: true },
+    confidence: 'exact',
   },
   {
     id: 'pf2.sql-orm-options-field-expression',

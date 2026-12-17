@@ -8,7 +8,14 @@ import {
 } from '@parser3-apus/parser';
 import { NormalizedSnapshot, SqlDialect } from '@parser3-apus/catalog';
 import { IndexedFile, ProjectIndex } from './project';
-import { buildProjection, lexSqlProjection, matchHeuristicSql } from './sql';
+import {
+  buildProjection,
+  callHasSqlOptionEntries,
+  isHashSqlOptionEntry,
+  lexSqlProjection,
+  looksLikeSqlSelectList,
+  matchHeuristicSql,
+} from './sql';
 import { matchesAnyGlob } from './util';
 
 export const SEMANTIC_TOKEN_TYPES = [
@@ -89,7 +96,7 @@ function layerPriority(origin: string): number {
 }
 
 function receiverSpecificity(receiver: { kind: string }): number {
-  if (receiver.kind === 'class' || receiver.kind === 'object') return 2;
+  if (receiver.kind === 'class' || receiver.kind === 'object' || receiver.kind === 'main') return 2;
   return 1;
 }
 
@@ -233,11 +240,23 @@ export function computeSemanticTokens(
       regions.set(key, chooseRegion(regions.get(key), region));
     };
     const catalogMatchedBodyRanges = new Set<string>();
-    const activeRules = snapshot.sqlRules.filter((r) => r.disabled !== true);
+    const activeRules = snapshot.sqlRules.filter((r) => {
+      if (r.disabled === true) return false;
+      return !(r.files && r.files.length > 0) || matchesAnyGlob(file.path, r.files, project.root);
+    });
+    const sqlOptionKeysByMethod = new Map<string, Set<string>>();
     for (const rule of activeRules) {
-      if (rule.files && rule.files.length > 0) {
-        if (!matchesAnyGlob(file.path, rule.files, project.root)) continue;
+      if (rule.match.kind !== 'option') continue;
+      for (const method of rule.match.callMethods) {
+        let keys = sqlOptionKeysByMethod.get(method);
+        if (!keys) {
+          keys = new Set<string>();
+          sqlOptionKeysByMethod.set(method, keys);
+        }
+        for (const key of rule.match.optionKeys) keys.add(key);
       }
+    }
+    for (const rule of activeRules) {
       if (rule.match.kind === 'call') {
         const match = rule.match;
         for (const call of parse.symbols.calls) {
@@ -246,6 +265,7 @@ export function computeSemanticTokens(
           // Сопоставление получателя.
           const rec = match.receiver;
           const receiverMatches = (() => {
+            if (rec.kind === 'main') return call.receiverKind === 'main';
             if (call.receiverKind === 'main' || !call.receiverName) return false;
             if (rec.kind === 'class') {
               if (call.receiverKind !== 'class' || !call.className) return false;
@@ -284,6 +304,7 @@ export function computeSemanticTokens(
           const arg = call.arguments[match.body.argumentIndex];
           if (!arg) continue;
           if (match.body.syntax === 'code-block' && arg.syntax !== 'curly') continue;
+          if (match.body.syntax === 'square' && arg.syntax !== 'square') continue;
           if (
             match.body.syntax === 'string' &&
             !(arg.syntax === 'square' || arg.syntax === 'round')
@@ -292,6 +313,26 @@ export function computeSemanticTokens(
           }
           if (match.body.syntax === 'either' && !['curly', 'square', 'round'].includes(arg.syntax)) {
             continue;
+          }
+          if (match.body.guard) {
+            const guardArg = call.arguments[match.body.guard.argumentIndex];
+            if (
+              !guardArg ||
+              !guardArg.isLiteral ||
+              guardArg.literalText === undefined ||
+              !match.body.guard.values.includes(guardArg.literalText.trim())
+            ) {
+              continue;
+            }
+          }
+          if (match.body.requireSqlLike) {
+            const bodyProjection = buildProjection(parse, arg.contentRange.start, arg.contentRange.end);
+            if (
+              !looksLikeSqlSelectList(bodyProjection) &&
+              !callHasSqlOptionEntries(call, sqlOptionKeysByMethod.get(call.methodName) ?? new Set())
+            ) {
+              continue;
+            }
           }
           catalogMatchedBodyRanges.add(`${arg.contentRange.start}:${arg.contentRange.end}`);
           addRegion(arg.contentRange.start, arg.contentRange.end, {
@@ -312,7 +353,7 @@ export function computeSemanticTokens(
           for (const arg of call.arguments) {
             const roots = arg.optionEntries ?? [];
             const visit = (entry: OptionEntry, depth: number): void => {
-              if (match.optionKeys.includes(entry.key)) {
+              if (match.optionKeys.includes(entry.key) && !isHashSqlOptionEntry(entry)) {
                 const valueKind = entry.valueSyntax === 'curly' ? 'code-block' : 'string';
                 if (match.valueSyntax.includes(valueKind)) {
                   addRegion(entry.valueContentRange.start, entry.valueContentRange.end, {

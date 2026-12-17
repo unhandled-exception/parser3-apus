@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### Добавлено
+
+- SQL-контексты для квадратных скобок PF2 ORM (`where`, `join`, `orderBy`,
+  `groupBy`, `window`, `selectFields`), `aggregate`/`aggregateSQL`/`select`,
+  `asContext[where|update|group|select]`, `^apply-taint[sql][...]` и
+  SQL-ветвей `^if`/`^ifdef`/`^switch`/`^case`/`^foreach`/`^for`; в каталог
+  добавлены MAIN-правила и literal/`requireSqlLike` guard-и.
+
 ### Исправлено
 
 - Comment-aware indent/outdent сохраняет `##`/`###` doc-комментарии, не

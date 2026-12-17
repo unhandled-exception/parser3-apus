@@ -86,7 +86,7 @@ export const catalogSchema = {
                     additionalProperties: false,
                     required: ['kind'],
                     properties: {
-                      kind: { enum: ['class', 'object', 'any'] },
+                      kind: { enum: ['class', 'object', 'any', 'main'] },
                       classes: stringArray,
                       identifiers: stringArray,
                       pattern: { type: 'string' },
@@ -104,7 +104,21 @@ export const catalogSchema = {
                     required: ['argumentIndex', 'syntax'],
                     properties: {
                       argumentIndex: { type: 'integer', minimum: 0 },
-                      syntax: { enum: ['code-block', 'string', 'either'] },
+                      syntax: { enum: ['code-block', 'string', 'either', 'square'] },
+                      guard: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: ['argumentIndex', 'values'],
+                        properties: {
+                          argumentIndex: { type: 'integer', minimum: 0 },
+                          values: {
+                            type: 'array',
+                            items: { type: 'string', minLength: 1 },
+                            minItems: 1,
+                          },
+                        },
+                      },
+                      requireSqlLike: { type: 'boolean' },
                     },
                   },
                 },
