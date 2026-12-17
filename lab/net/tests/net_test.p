@@ -201,9 +201,9 @@ locals
       $.path[/]
     ]];
   ]]
-  ]]
 
   ^self.assertCases[$lCases]
+
 @testOpaqueCases[]
 ## Opaque URL (mailto/tel/urn/без цифр после :) не имеют host/port.
   $lCases[^A[
@@ -227,9 +227,9 @@ locals
       $.path[abc/path]
     ]];
   ]]
-  ]]
 
   ^self.assertCases[$lCases]
+
 @testRelativeCases[]
 ## Relative URL: путь, запрос, фрагмент и их комбинации.
   $lCases[^A[
@@ -253,9 +253,9 @@ locals
       $.fragment[hash]
     ]];
   ]]
-  ]]
 
   ^self.assertCases[$lCases]
+
 @testParamsAndDecodeCases[]
 ## Query params: флаги, пустые значения, разделитель ';', пустые куски и decode(true).
   $lCases[^A[
@@ -271,7 +271,7 @@ locals
         $.name[a] $.value[3] $.hasEquals[true]
       ]]]
     ]];
-    $.name[decode true] $.url[https://example.com/?em=user%2Btag%40example.com&q=a+b]$.options[$.decode(true)] $.expected[^self.expected[https://example.com/?em=user%2Btag%40example.com&q=a+b;authority;
+    $.name[decode true] $.url[https://example.com/?em=user%2Btag%40example.com&q=a+b] $.options[$.decode(true)] $.expected[^self.expected[https://example.com/?em=user%2Btag%40example.com&q=a+b;authority;
       $.scheme[https]
       $.host[example.com]
       $.path[/]
@@ -282,9 +282,9 @@ locals
       ]]]
     ]];
   ]]
-  ]]
 
   ^self.assertCases[$lCases]
+
 @testInvalidCases[]
 ## Невалидные IP-литералы, битый authority, '@'/backslash и control chars дают [].
   $lCases[^A[
@@ -315,7 +315,6 @@ locals
     $.name[empty protocol-relative] $.url[//];
     $.name[empty authority] $.url[https://];
   ]]
-  ]]
 
   ^self.assertInvalidCases[$lCases]
 
@@ -325,7 +324,6 @@ locals
   $lCases[^A[
     $.name[void] $.url[];
     $.name[empty string] $.url[$lEmpty];
-  ]]
   ]]
   ^self.assertInvalidCases[$lCases]
 
