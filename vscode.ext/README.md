@@ -25,7 +25,7 @@ npm и Docker для интеграционных тестов.
 cd vscode.ext
 npm ci
 npm run build
-npm run check             # tsc + Vitest unit/fixture/grammar + catalog и third-party notices drift-check
+npm run check             # build + typecheck + verify bundle + Vitest + catalog и third-party notices drift-check
 npm run test:integration  # Docker + xvfb + закреплённый VS Code
 npm run test:all          # check + integration + упаковка и smoke-проверка VSIX/tgz
 ```
@@ -53,6 +53,9 @@ cd vscode.ext && npm run test:all
   `packages/extension` и `packages/server` по фактическим esbuild-бандлам.
 - `npm run notices:drift` — упасть, если закоммиченные
   `THIRD_PARTY_NOTICES.md` разошлись с бандлами.
+- `npm run verify:bundle` — проверить, что `packages/extension/dist/extension.js`
+  остаётся самодостаточным esbuild-бандлом после typecheck (запускается в
+  `check` и перед упаковкой VSIX).
 - `npm run package:vsix` / `npm run package:server` — собрать `.vsix` и `.tgz`
   отдельного сервера в `dist-artifacts/`.
 

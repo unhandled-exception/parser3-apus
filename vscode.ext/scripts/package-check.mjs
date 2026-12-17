@@ -3,6 +3,7 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { verifyExtensionBundle } from './verify-extension-bundle.mjs';
 
 const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const outDir = path.join(extRoot, 'dist-artifacts');
@@ -110,6 +111,7 @@ function assertNoGplText(rootDir, labelPrefix) {
 }
 const vsixScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-vsix-scan-'));
 run('unzip', ['-q', path.join(outDir, vsix), '-d', vsixScanDir]);
+verifyExtensionBundle(path.join(vsixScanDir, 'extension', 'dist', 'extension.js'));
 assertNoGplText(vsixScanDir, 'VSIX');
 fs.rmSync(vsixScanDir, { recursive: true, force: true });
 const tgzScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-tgz-scan-'));
