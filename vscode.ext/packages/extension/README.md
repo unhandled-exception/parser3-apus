@@ -30,6 +30,10 @@ standalone `parser3-apus-lsp` tarball from the release.
   fragments inside `^if` (and other flow call) `{...}` branches with Parser3
   interpolation preserved. Ordinary strings, paths, `taint[regex]` and
   non-regexp arguments keep normal highlighting.
+- Installed extension ships both agent skills `parser3-apus` and `parser3-pf2`
+  through `contributes.chatSkills` in VS Code 1.109+ (Agent Skills). Canonical
+  sources and `npx skills` instructions for other agents live in
+  [skills/README.md](../../../skills/README.md).
 - Standard VS Code line comments using `lineComment: { "comment": "#",
   "noIndent": true }`; `blockComment` is not declared. Toggle Line Comment puts
   `#` in column 1 on every selected line; blocks are commented line by line.
@@ -201,6 +205,10 @@ scope `source.parser3`). Это самостоятельное расширен�
   включая regexp-фрагменты внутри веток `^if` (и других flow-вызовов) `{...}`
   с сохранением Parser3-интерполяции. Обычные строки, пути, `taint[regex]` и
   не-regexp аргументы сохраняют обычную подсветку.
+- Установленное расширение поставляет оба агентских скилла `parser3-apus` и
+  `parser3-pf2` через `contributes.chatSkills` в VS Code 1.109+ (Agent Skills).
+  Канонические исходники и инструкции `npx skills` для других агентов — в
+  [skills/README.md](../../../skills/README.md).
 - Штатное строчное комментирование VS Code с `lineComment: { "comment": "#",
   "noIndent": true }`; `blockComment` не объявляется. Toggle Line Comment
   ставит `#` в колонку 0 на каждой выбранной строке; блоки комментируются

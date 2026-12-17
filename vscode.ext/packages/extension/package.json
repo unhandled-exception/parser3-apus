@@ -31,6 +31,10 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "contributes": {
+    "chatSkills": [
+      { "path": "./dist/skills/parser3-apus/SKILL.md" },
+      { "path": "./dist/skills/parser3-pf2/SKILL.md" }
+    ],
     "languages": [
       {
         "id": "parser3",

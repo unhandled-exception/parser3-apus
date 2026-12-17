@@ -112,6 +112,37 @@ function assertNoGplText(rootDir, labelPrefix) {
 const vsixScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-vsix-scan-'));
 run('unzip', ['-q', path.join(outDir, vsix), '-d', vsixScanDir]);
 verifyExtensionBundle(path.join(vsixScanDir, 'extension', 'dist', 'extension.js'));
+const packagedExtensionRoot = path.join(vsixScanDir, 'extension');
+const packagedExtPkg = JSON.parse(
+  fs.readFileSync(path.join(packagedExtensionRoot, 'package.json'), 'utf8'),
+);
+const packagedChatSkills = packagedExtPkg.contributes?.chatSkills;
+const expectedSkills = ['parser3-apus', 'parser3-pf2'];
+if (!Array.isArray(packagedChatSkills) || packagedChatSkills.length !== expectedSkills.length) {
+  console.error(`VSIX chatSkills must contain ${expectedSkills.length} entries`);
+  process.exit(1);
+}
+for (const name of expectedSkills) {
+  const expectedPath = `./dist/skills/${name}/SKILL.md`;
+  if (!packagedChatSkills.some((entry) => entry && entry.path === expectedPath)) {
+    console.error(`VSIX package.json chatSkills is missing ${expectedPath}`);
+    process.exit(1);
+  }
+  const packagedFile = path.join(packagedExtensionRoot, expectedPath.replace(/^\.\//, ''));
+  const sourceFile = path.join(extRoot, '..', 'skills', name, 'SKILL.md');
+  if (!fs.existsSync(packagedFile)) {
+    console.error(`VSIX is missing ${expectedPath}`);
+    process.exit(1);
+  }
+  if (!fs.existsSync(sourceFile)) {
+    console.error(`canonical skill is missing: ${sourceFile}`);
+    process.exit(1);
+  }
+  if (fs.readFileSync(packagedFile, 'utf8') !== fs.readFileSync(sourceFile, 'utf8')) {
+    console.error(`VSIX skill ${expectedPath} does not match canonical ${sourceFile}`);
+    process.exit(1);
+  }
+}
 assertNoGplText(vsixScanDir, 'VSIX');
 fs.rmSync(vsixScanDir, { recursive: true, force: true });
 const tgzScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-tgz-scan-'));
