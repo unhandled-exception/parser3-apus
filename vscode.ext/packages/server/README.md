@@ -25,7 +25,7 @@ builtin-каталога лежат в `dist/builtin.json`.
 Сервер поддерживает инкрементальную синхронизацию документов, definition,
 references, `documentHighlight`, `documentLink`, `workspace/symbol` и
 `semanticTokens/full` со стандартной легендой LSP. Multi-root workspace
-(`workspaceFolders` и `didChangeWorkspaceFolders`) тоже поддерживается: каждая
+(`workspaceFolders` и `didChangeWorkspaceFolders`) тоже поддерживается: каждая
 папка workspace — независимый проект.
 
 ## Файлы каталога
