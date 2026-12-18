@@ -85,6 +85,8 @@ Node.js. For another editor or a system installation, use the standalone
   statically known property chains (`^Class::create[...]`,
   `^hash::create[...]`, hash literals and field assignments such as
   `$aOptions.core.tables.services_accounts`) resolve field and hash-key steps;
+  model aliases through variables (`$cb[$core.accounts.charges.balances]`) and
+  method receivers that are fields (`^CSQL.int`) follow the same static types;
   explicit `@GET_*`/`@SET_*` properties (`$self.TE`, `$TE`) resolve
   getters/setters with references across the class hierarchy; literal
   `^self.addFields[...]`/`^self.addField[...]` entries define ORM fields
@@ -295,7 +297,10 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `assignModule`; статически известные цепочки свойств (`^Class::create[...]`,
   `^hash::create[...]`, литералы хешей и присваивания полям вроде
   `$aOptions.core.tables.services_accounts`) раскручивают поля и hash-ключи
-  по шагам; явные свойства `@GET_*`/`@SET_*` (`$self.TE`, `$TE`) ведут
+  по шагам; алиасы моделей через переменные
+  (`$cb[$core.accounts.charges.balances]`) и получатели-поля в вызовах
+  (`^CSQL.int`) используют те же статические типы; явные свойства
+  `@GET_*`/`@SET_*` (`$self.TE`, `$TE`) ведут
   к getter/setter, а references находят использования в иерархии классов;
   литеральные записи `^self.addFields[...]`/`^self.addField[...]` задают
   ORM-поля (включая обращения внутри SQL-блоков `{...}`). Динамический код

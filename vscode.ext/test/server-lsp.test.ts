@@ -288,8 +288,30 @@ describe('LSP server over stdio', () => {
   it('resolves PF2 core/property chains and GET_/addFields over multi-root LSP', async () => {
     const dir20 = tmpDir();
     const dir21 = tmpDir();
+    const dir22 = tmpDir();
+    const dir23 = tmpDir();
     fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f20'), dir20, { recursive: true });
     fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f21'), dir21, { recursive: true });
+    fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f22'), dir22, { recursive: true });
+    fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f23'), dir23, { recursive: true });
+    const exempts23 = path.join(dir23, 'models', 'profile', 'exempts.p');
+    const exempts23Text = fs.readFileSync(exempts23, 'utf8');
+    const exempts23Uri = pathToFileURL(exempts23).href;
+    const connection23Uri = pathToFileURL(
+      fs.realpathSync(path.join(dir23, 'models', 'sql', 'connection.p')),
+    ).href;
+    const docs22 = path.join(dir22, 'models', 'profile', 'docs.p');
+    const docs22Text = fs.readFileSync(docs22, 'utf8');
+    const docs22Uri = pathToFileURL(docs22).href;
+    const bills22Uri = pathToFileURL(
+      fs.realpathSync(path.join(dir22, 'models', 'profile', 'bills.p')),
+    ).href;
+    const accounts22Uri = pathToFileURL(
+      fs.realpathSync(path.join(dir22, 'models', 'profile', 'accounts.p')),
+    ).href;
+    const structs22Uri = pathToFileURL(
+      fs.realpathSync(path.join(dir22, 'models', 'profile', 'structs.p')),
+    ).href;
     const accounts20 = path.join(dir20, 'models', 'profile', 'accounts.p');
     const accounts20Text = fs.readFileSync(accounts20, 'utf8');
     const accounts20Uri = pathToFileURL(accounts20).href;
@@ -330,6 +352,8 @@ describe('LSP server over stdio', () => {
         workspaceFolders: [
           { uri: pathToFileURL(dir20).href, name: 'f20' },
           { uri: pathToFileURL(dir21).href, name: 'f21' },
+          { uri: pathToFileURL(dir22).href, name: 'f22' },
+          { uri: pathToFileURL(dir23).href, name: 'f23' },
         ],
       });
       client.notify('initialized', {});
@@ -338,6 +362,12 @@ describe('LSP server over stdio', () => {
       });
       client.notify('textDocument/didOpen', {
         textDocument: { uri: accounts21Uri, languageId: 'parser3', version: 1, text: accounts21Text },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: docs22Uri, languageId: 'parser3', version: 1, text: docs22Text },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: exempts23Uri, languageId: 'parser3', version: 1, text: exempts23Text },
       });
 
       const tablesDef = await client.request('textDocument/definition', {
@@ -393,6 +423,59 @@ describe('LSP server over stdio', () => {
       expect(keyUsages.result.map((loc: { range: { start: { line: number } } }) => loc.range.start.line)).toEqual([
         20, 28,
       ]);
+
+      const aliasTeDef = await client.request('textDocument/definition', {
+        textDocument: { uri: docs22Uri },
+        position: positionOf(docs22Text, '$cb.TE', '$cb.'.length),
+      });
+      expect(aliasTeDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+      ])).toEqual([[structs22Uri, 3]]);
+      const aliasFieldDef = await client.request('textDocument/definition', {
+        textDocument: { uri: docs22Uri },
+        position: positionOf(docs22Text, '$cb.accountID', '$cb.'.length),
+      });
+      expect(aliasFieldDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+      ])).toEqual([[bills22Uri, 21]]);
+      const aliasClassDef = await client.request('textDocument/definition', {
+        textDocument: { uri: docs22Uri },
+        position: positionOf(docs22Text, 'select $cb.period', 'select $'.length),
+      });
+      expect(aliasClassDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+      ])).toEqual([[bills22Uri, 12]]);
+      const moduleFieldDef = await client.request('textDocument/definition', {
+        textDocument: { uri: docs22Uri },
+        position: positionOf(docs22Text, '$b[$core.accounts.balances]', '$b[$core.accounts.'.length),
+      });
+      expect(moduleFieldDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+      ])).toEqual([
+        [accounts22Uri, 9],
+        [bills22Uri, 12],
+      ]);
+
+      const csqlDef = await client.request('textDocument/definition', {
+        textDocument: { uri: exempts23Uri },
+        position: positionOf(exempts23Text, '^CSQL.int', 1),
+      });
+      expect(csqlDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+      ])).toEqual([[connection23Uri, 1]]);
+      const intDef = await client.request('textDocument/definition', {
+        textDocument: { uri: exempts23Uri },
+        position: positionOf(exempts23Text, '^CSQL.int', '^CSQL.'.length),
+      });
+      expect(intDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+      ])).toEqual([[connection23Uri, 3]]);
     } finally {
       await client.close();
     }

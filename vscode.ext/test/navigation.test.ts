@@ -1182,6 +1182,171 @@ describe('navigation', () => {
     expect(customKeyDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(accounts), 22]]);
   });
 
+  it('F22: resolves model aliases through variables and orders module definitions', () => {
+    const { dir, cfg } = setup('f22');
+    const ws = openWorkspace(dir, cfg);
+    const docs = path.join(dir, 'models', 'profile', 'docs.p');
+    const bills = path.join(dir, 'models', 'profile', 'bills.p');
+    const accounts = path.join(dir, 'models', 'profile', 'accounts.p');
+    const structs = path.join(dir, 'models', 'profile', 'structs.p');
+
+    const periodDef = def(
+      ws,
+      docs,
+      'select $cb.period',
+      0,
+      'select $cb.'.length,
+    );
+    expect(periodDef.map((d) => [d.uri, d.range.start.line, d.range.start.character])).toEqual([
+      [uriOf(bills), 23, 6],
+    ]);
+
+    const accountDef = def(ws, docs, '$cb.accountID, $cb.balanceIn', 0, '$cb.'.length);
+    expect(accountDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(bills), 21]]);
+
+    const balanceDef = def(ws, docs, '$cb.balanceIn, $cb.TE', 0, '$cb.'.length);
+    expect(balanceDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(bills), 22]]);
+
+    const teSqlDef = def(ws, docs, 'from $cb.TE', 0, 'from $cb.'.length);
+    expect(teSqlDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(structs), 3]]);
+
+    const tePlainDef = def(ws, docs, '$plainTE[$cb.TE]', 0, '$plainTE[$cb.'.length);
+    expect(tePlainDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(structs), 3]]);
+
+    const chainedAliasDef = def(
+      ws,
+      docs,
+      '$plainName[$x.accountID]',
+      0,
+      '$plainName[$x.'.length,
+    );
+    expect(chainedAliasDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(bills), 21],
+    ]);
+
+    const aliasClassDef = def(ws, docs, 'select $cb.period', 0, 'select $'.length);
+    expect(aliasClassDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(bills), 12],
+    ]);
+
+    const aliasDeclarationClassDef = def(
+      ws,
+      docs,
+      '$cb[$core.accounts.charges.balances]',
+      0,
+      1,
+    );
+    expect(aliasDeclarationClassDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(bills), 12],
+    ]);
+
+    const balancesModuleDef = def(
+      ws,
+      docs,
+      '$b[$core.accounts.balances]',
+      0,
+      '$b[$core.accounts.'.length,
+    );
+    expect(balancesModuleDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(accounts), 9],
+      [uriOf(bills), 12],
+    ]);
+
+    const chargesModuleDef = def(
+      ws,
+      docs,
+      '$cb[$core.accounts.charges.balances]',
+      0,
+      '$cb[$core.accounts.'.length,
+    );
+    expect(chargesModuleDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(accounts), 10],
+      [uriOf(bills), 3],
+    ]);
+
+    const nestedBalancesDef = def(
+      ws,
+      docs,
+      '$cb[$core.accounts.charges.balances]',
+      0,
+      '$cb[$core.accounts.charges.'.length,
+    );
+    expect(nestedBalancesDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(bills), 9],
+      [uriOf(bills), 12],
+    ]);
+
+    const keyUsages = def(ws, bills, '$.accountID[$.dbField', 0, '$.'.length + 1);
+    expect(keyUsages.map((d) => [d.uri, d.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(docs), 14],
+        [uriOf(docs), 16],
+        [uriOf(docs), 19],
+      ]),
+    );
+
+    const aliasFieldRefs = refs(ws, docs, '$cb.accountID, $cb.balanceIn', 0, '$cb.'.length);
+    expect(aliasFieldRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(bills), 21],
+        [uriOf(docs), 14],
+        [uriOf(docs), 16],
+        [uriOf(docs), 19],
+      ]),
+    );
+
+    const getterRefs = getReferences(ws, uriOf(structs), posOf(structs, '@GET_TE[]', 0, 2), true);
+    expect(getterRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(structs), 3],
+        [uriOf(docs), 14],
+        [uriOf(docs), 15],
+        [uriOf(docs), 18],
+      ]),
+    );
+
+    expect(def(ws, docs, '$unknown.accountID', 0, '$unknown.'.length)).toEqual([]);
+    expect(def(ws, docs, '$same.accountID', 0, '$same.'.length)).toEqual([]);
+  });
+
+  it('F23: resolves bare field receivers such as CSQL and methods like int', () => {
+    const { dir, cfg } = setup('f23');
+    const ws = openWorkspace(dir, cfg);
+    const exempts = path.join(dir, 'models', 'profile', 'exempts.p');
+    const connection = path.join(dir, 'models', 'sql', 'connection.p');
+
+    const receiverDef = def(ws, exempts, '^CSQL.int', 0, 1);
+    expect(receiverDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(connection), 1],
+    ]);
+
+    const intDef = def(ws, exempts, '^CSQL.int', 0, '^CSQL.'.length);
+    expect(intDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(connection), 3],
+    ]);
+
+    const selfReceiverDef = def(ws, exempts, '^self.CSQL.int', 0, '^self.'.length);
+    expect(selfReceiverDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(connection), 1],
+    ]);
+
+    const selfIntDef = def(ws, exempts, '^self.CSQL.int', 0, '^self.CSQL.'.length);
+    expect(selfIntDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(connection), 3],
+    ]);
+
+    const intRefs = getReferences(ws, uriOf(connection), posOf(connection, '@int[aQuery', 0, 1), true);
+    expect(intRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(connection), 3],
+        [uriOf(exempts), 12],
+        [uriOf(exempts), 17],
+      ]),
+    );
+
+    expect(def(ws, exempts, '^unknown.int', 0, '^unknown.'.length)).toEqual([]);
+  });
+
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {
     const dir = tmpDir();
     const cfg = tmpDir();

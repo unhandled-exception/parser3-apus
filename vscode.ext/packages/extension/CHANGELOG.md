@@ -12,9 +12,12 @@
   модули поддерживают definition и references; поле `core` моделей ведёт
   к `pfModelChainMixin`, а корневая модель определяется по графу
   `assignModule`; статические цепочки свойств и hash-ключей вроде
-  `$aOptions.core.tables.services_accounts`; явные свойства `@GET_*`/`@SET_*`
-  с references по иерархии классов; ORM-поля из `addFields`/`addField` (в коде
-  и SQL-блоках `{...}`).
+  `$aOptions.core.tables.services_accounts`; алиасы моделей через переменные
+  (`$b[$core.accounts.balances]`, `$cb[$core.accounts.charges.balances]`)
+  раскрываются в модель, включая поля и свойства через алиас; получатели-поля
+  вроде `^CSQL.int` ведут к классу и методу (`pfSQLConnection:int`); явные
+  свойства `@GET_*`/`@SET_*` с references по иерархии классов; ORM-поля
+  из `addFields`/`addField` (в коде и SQL-блоках `{...}`).
 - Навигация по коду: definition и references для переменных и полей класса
   (параметры, `[locals;...]`, `result`, `@OPTIONS locals`, `$self.field` и
   `$field` с учётом `@BASE`; переход по получателю `^var.method[]` работает как
