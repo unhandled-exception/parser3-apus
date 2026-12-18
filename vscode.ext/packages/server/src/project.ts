@@ -1257,7 +1257,17 @@ export class ProjectIndex {
   }
 
   getModuleClassDeclarations(binding: ChainModuleBinding): ProjectClassDeclaration[] {
-    const targetPath = binding.classDef?.targetPath;
+    const classDef = binding.classDef;
+    if (classDef?.path) {
+      const targetFile = classDef.targetPath
+        ? this.files.get(classDef.targetPath)
+        : undefined;
+      if (!targetFile) return [];
+      return targetFile.parse.symbols.classes
+        .filter((decl) => decl.name === binding.className)
+        .map((decl) => ({ file: targetFile, decl }));
+    }
+    const targetPath = classDef?.targetPath;
     if (targetPath) {
       const targetFile = this.files.get(targetPath);
       if (targetFile) {
@@ -1869,9 +1879,6 @@ export class ProjectIndex {
     }
     const primitive = this.inferPutType(file, putNode);
     if (!primitive) return [];
-    if (['hash', 'table', 'array'].includes(primitive)) {
-      return [{ kind: 'primitive', name: primitive }];
-    }
     return [{ kind: 'primitive', name: primitive }];
   }
 

@@ -285,6 +285,119 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('resolves PF2 core/property chains and GET_/addFields over multi-root LSP', async () => {
+    const dir20 = tmpDir();
+    const dir21 = tmpDir();
+    fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f20'), dir20, { recursive: true });
+    fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f21'), dir21, { recursive: true });
+    const accounts20 = path.join(dir20, 'models', 'profile', 'accounts.p');
+    const accounts20Text = fs.readFileSync(accounts20, 'utf8');
+    const accounts20Uri = pathToFileURL(accounts20).href;
+    const core20Uri = pathToFileURL(fs.realpathSync(path.join(dir20, 'models', 'profile', 'core.p'))).href;
+    const structs20Uri = pathToFileURL(
+      fs.realpathSync(path.join(dir20, 'models', 'profile', 'structs.p')),
+    ).href;
+    const accounts21 = path.join(dir21, 'models', 'profile', 'accounts.p');
+    const accounts21Text = fs.readFileSync(accounts21, 'utf8');
+    const accounts21Uri = pathToFileURL(accounts21).href;
+    const structs21Uri = pathToFileURL(
+      fs.realpathSync(path.join(dir21, 'models', 'profile', 'structs.p')),
+    ).href;
+    const positionOf = (text: string, needle: string, delta = 0) => {
+      const index = text.indexOf(needle) + delta;
+      const before = text.slice(0, index).split('\n');
+      return { line: before.length - 1, character: before[before.length - 1]!.length };
+    };
+    const chainNeedle = '$aOptions.core.tables.services_accounts';
+    const teLine = accounts21Text.split('\n').findIndex((line) => line.trim() === '$self.TE');
+    const teChar = accounts21Text.split('\n')[teLine]!.indexOf('TE') + 1;
+    const outdatedLine = accounts21Text
+      .split('\n')
+      .findIndex((line) => line.trim() === '$self.isOutdated');
+    const outdatedChar =
+      accounts21Text.split('\n')[outdatedLine]!.indexOf('isOutdated') + 1;
+    const keyLine = accounts21Text
+      .split('\n')
+      .findIndex((line) => line.includes('$.isOutdated[$.dbField'));
+    const keyChar = accounts21Text.split('\n')[keyLine]!.indexOf('isOutdated');
+
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [
+          { uri: pathToFileURL(dir20).href, name: 'f20' },
+          { uri: pathToFileURL(dir21).href, name: 'f21' },
+        ],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: accounts20Uri, languageId: 'parser3', version: 1, text: accounts20Text },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: accounts21Uri, languageId: 'parser3', version: 1, text: accounts21Text },
+      });
+
+      const tablesDef = await client.request('textDocument/definition', {
+        textDocument: { uri: accounts20Uri },
+        position: positionOf(accounts20Text, chainNeedle, '$aOptions.core.'.length),
+      });
+      expect(tablesDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+      ])).toEqual([[core20Uri, 14]]);
+      const keyDef = await client.request('textDocument/definition', {
+        textDocument: { uri: accounts20Uri },
+        position: positionOf(accounts20Text, chainNeedle, '$aOptions.core.tables.'.length),
+      });
+      expect(keyDef.result.map((loc: { uri: string; range: { start: { line: number; character: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+        loc.range.start.character,
+      ])).toEqual([[core20Uri, 15, 6]]);
+      const coreDef = await client.request('textDocument/definition', {
+        textDocument: { uri: accounts20Uri },
+        position: positionOf(accounts20Text, chainNeedle, '$aOptions.'.length),
+      });
+      expect(coreDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+      ])).toEqual([
+        [structs20Uri, 10],
+        [structs20Uri, 13],
+      ]);
+
+      const teDef = await client.request('textDocument/definition', {
+        textDocument: { uri: accounts21Uri },
+        position: { line: teLine, character: teChar },
+      });
+      expect(teDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+      ])).toEqual([[structs21Uri, 3]]);
+      const fieldDef = await client.request('textDocument/definition', {
+        textDocument: { uri: accounts21Uri },
+        position: { line: outdatedLine, character: outdatedChar },
+      });
+      expect(fieldDef.result.map((loc: { uri: string; range: { start: { line: number; character: number } } }) => [
+        loc.uri,
+        loc.range.start.line,
+        loc.range.start.character,
+      ])).toEqual([[accounts21Uri, 12, 6]]);
+      const keyUsages = await client.request('textDocument/definition', {
+        textDocument: { uri: accounts21Uri },
+        position: { line: keyLine, character: keyChar },
+      });
+      expect(keyUsages.result.map((loc: { range: { start: { line: number } } }) => loc.range.start.line)).toEqual([
+        20, 28,
+      ]);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('watches reachable external targets and reloads the workspace index', async () => {
     const parent = tmpDir();
     const dir = path.join(parent, 'project');

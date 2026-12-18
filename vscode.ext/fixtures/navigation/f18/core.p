@@ -16,3 +16,5 @@ pfModelTable
   $other[$self.mc.name]
   ^self.pathOnly.ping[]
   ^self.classOnly.ping[]
+  ^self.assignModule[missing;models/profile/man_comps.p@WrongClassName]
+  ^self.assignModule[ghost;nofile/missing.p@aqlProfileCoreManComps]

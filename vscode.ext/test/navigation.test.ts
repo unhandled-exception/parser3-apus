@@ -937,6 +937,24 @@ describe('navigation', () => {
       expect.arrayContaining([8, 14, 15]),
     );
 
+    const wrongClass = def(
+      ws,
+      core,
+      'man_comps.p@WrongClassName',
+      0,
+      'man_comps.p@'.length + 1,
+    );
+    expect(wrongClass).toEqual([]);
+    const wrongPathClass = def(
+      ws,
+      core,
+      'nofile/missing.p@aqlProfileCoreManComps',
+      0,
+      'nofile/missing.p@'.length + 1,
+    );
+    expect(wrongPathClass).toEqual([]);
+    expect(def(ws, core, 'nofile/missing.p@', 0, 1)).toEqual([]);
+
     const text = fs.readFileSync(core, 'utf8');
     const classDefText = 'models/profile/man_comps.p@aqlProfileCoreManComps';
     const start = text.indexOf(classDefText);
