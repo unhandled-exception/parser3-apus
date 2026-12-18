@@ -104,6 +104,15 @@ Node.js. For another editor or a system installation, use the standalone
   Scope-aware document highlights group variables and locals by method, fields
   by class, hash-key options by enclosing construction, and methods by resolved
   class or receiver.
+- Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
+  callback variables, model aliases, class fields and ORM keys,
+  `@GET_*`/`@SET_*` properties, `assignModule` module properties, methods
+  together with overrides and statically resolved calls, and classes (`@CLASS`,
+  references and `classDef`, including path-only `classDef` gaining `@NewName`);
+  invalid names and scope conflicts are rejected with a Russian message. Cursor
+  quick fixes create missing `@GET_*`/`@SET_*` methods for property accesses and
+  add `@USE` for a unique project class file not reachable from the current
+  file.
 - The extension takes SQL contexts from the catalog. The catalog includes the
   builtin contexts `parser3.builtin.sql`, `parser-ru.sql-library`,
   `pf2.sql-connection`, `pf2.sql-orm-options`, `pf2.sql-orm-aggregate`,
@@ -323,6 +332,15 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   document highlight группирует переменные и locals по методу, поля по классу,
   hash-ключи опций по объёмлющей конструкции, а методы — по resolved классу
   или получателю.
+- Редактирование и быстрые исправления: Rename (`F2`) переименовывает локальные
+  переменные, параметры, callback-переменные `foreach`, алиасы моделей, поля
+  классов и ORM-ключи, свойства `@GET_*`/`@SET_*`, модульные свойства
+  `assignModule`, методы вместе с override и статически разрешёнными вызовами,
+  а также классы (`@CLASS`, ссылки и `classDef`, включая path-only `classDef`
+  с добавлением `@NewName`); недопустимые имена и конфликты в области видимости
+  отклоняются с сообщением на русском. Quick Fix по курсору создаёт недостающие
+  методы `@GET_*`/`@SET_*` для обращений к свойствам и добавляет `@USE` для
+  уникального файла класса проекта, недостижимого из текущего файла.
 - SQL-контексты расширение берёт из каталога. Каталог содержит встроенные
   контексты `parser3.builtin.sql`, `parser-ru.sql-library`,
   `pf2.sql-connection`, `pf2.sql-orm-options`, `pf2.sql-orm-aggregate`,

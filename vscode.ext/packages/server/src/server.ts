@@ -2,11 +2,14 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import {
+  CodeActionKind,
   DidChangeTextDocumentParams,
   DidChangeWorkspaceFoldersParams,
+  ErrorCodes,
   InitializeParams,
   InitializeResult,
   ProposedFeatures,
+  ResponseError,
   createConnection,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
@@ -17,6 +20,8 @@ import { getDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getHover } from './hover';
+import { getPrepareRename, getRenameEdits } from './rename';
+import { getCodeActions } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import { WorkspaceManager } from './project';
@@ -203,6 +208,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         referencesProvider: true,
         documentHighlightProvider: true,
         hoverProvider: true,
+        renameProvider: { prepareProvider: true },
+        codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
         documentLinkProvider: { resolveProvider: false },
         documentSymbolProvider: true,
         workspaceSymbolProvider: true,
@@ -295,6 +302,37 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!workspace) return null;
     documents.ensureParsed(params.textDocument.uri);
     return getHover(workspace, params.textDocument.uri, params.position);
+  });
+
+  connection.onPrepareRename((params) => {
+    if (!workspace) return null;
+    documents.ensureParsed(params.textDocument.uri);
+    return getPrepareRename(workspace, params.textDocument.uri, params.position);
+  });
+
+  connection.onRenameRequest((params) => {
+    if (!workspace) return null;
+    documents.ensureParsed(params.textDocument.uri);
+    const result = getRenameEdits(
+      workspace,
+      params.textDocument.uri,
+      params.position,
+      params.newName,
+    );
+    if ('error' in result) {
+      throw new ResponseError(ErrorCodes.InvalidParams, result.error);
+    }
+    return result.edit;
+  });
+
+  connection.onCodeAction((params) => {
+    if (!workspace) return [];
+    documents.ensureParsed(params.textDocument.uri);
+    return getCodeActions(
+      workspace,
+      params.textDocument.uri,
+      params.range.start,
+    );
   });
 
   connection.onDocumentHighlight((params) => {

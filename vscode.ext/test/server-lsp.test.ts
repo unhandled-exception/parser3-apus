@@ -130,6 +130,8 @@ describe('LSP server over stdio', () => {
       expect(init.result.capabilities.referencesProvider).toBe(true);
       expect(init.result.capabilities.documentHighlightProvider).toBe(true);
       expect(init.result.capabilities.hoverProvider).toBe(true);
+      expect(init.result.capabilities.renameProvider).toEqual({ prepareProvider: true });
+      expect(init.result.capabilities.codeActionProvider).toBeTruthy();
       expect(init.result.capabilities.documentLinkProvider).toBeTruthy();
       expect(init.result.capabilities.workspaceSymbolProvider).toBe(true);
       expect(init.result.capabilities.semanticTokensProvider.full).toBe(true);
@@ -511,6 +513,99 @@ describe('LSP server over stdio', () => {
       });
       expect(methodHover.result.contents.value).toContain('Документированный метод');
       expect(methodHover.result.contents.value).toContain('@documented[aParam]');
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('provides prepareRename, rename and quick-fix code actions over LSP', async () => {
+    const dir = tmpDir();
+    fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f25'), dir, { recursive: true });
+    const baseFile = path.join(dir, 'models', 'profile', 'base.p');
+    const childFile = path.join(dir, 'models', 'profile', 'child.p');
+    const useUserFile = path.join(dir, 'use_user.p');
+    const baseText = fs.readFileSync(baseFile, 'utf8');
+    const childText = fs.readFileSync(childFile, 'utf8');
+    const useUserText = fs.readFileSync(useUserFile, 'utf8');
+    const baseUri = pathToFileURL(baseFile).href;
+    const childUri = pathToFileURL(childFile).href;
+    const useUserUri = pathToFileURL(useUserFile).href;
+    const positionOf = (text: string, needle: string, delta = 0) => {
+      const index = text.indexOf(needle) + delta;
+      const before = text.slice(0, index).split('\n');
+      return { line: before.length - 1, character: before[before.length - 1]!.length };
+    };
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      for (const [uri, text] of [
+        [baseUri, baseText],
+        [childUri, childText],
+        [useUserUri, useUserText],
+      ] as const) {
+        client.notify('textDocument/didOpen', {
+          textDocument: { uri, languageId: 'parser3', version: 1, text },
+        });
+      }
+
+      const prepared = await client.request('textDocument/prepareRename', {
+        textDocument: { uri: baseUri },
+        position: positionOf(baseText, '$localVar', 1),
+      });
+      expect(prepared.result.placeholder).toBe('localVar');
+
+      const renamed = await client.request('textDocument/rename', {
+        textDocument: { uri: baseUri },
+        position: positionOf(baseText, '$oldParam', 1),
+        newName: 'freshParam',
+      });
+      expect(renamed.result.changes[baseUri].length).toBeGreaterThanOrEqual(2);
+      expect(
+        renamed.result.changes[baseUri].some(
+          (edit: { newText: string }) => edit.newText === 'freshParam',
+        ),
+      ).toBe(true);
+
+      const conflict = await client.request('textDocument/rename', {
+        textDocument: { uri: baseUri },
+        position: positionOf(baseText, '$localVar', 1),
+        newName: 'oldParam',
+      });
+      expect(conflict.error.message).toContain('Имя уже занято');
+
+      const getActions = await client.request('textDocument/codeAction', {
+        textDocument: { uri: childUri },
+        range: {
+          start: positionOf(childText, '$self.missingProp', '$self.'.length),
+          end: positionOf(childText, '$self.missingProp', '$self.'.length),
+        },
+        context: { diagnostics: [] },
+      });
+      const getAction = getActions.result.find(
+        (action: { title: string }) => action.title === 'Создать @GET_missingProp[]',
+      );
+      expect(getAction).toBeDefined();
+      expect(getAction.edit.changes[childUri][0].newText).toContain('@GET_missingProp[]');
+
+      const useActions = await client.request('textDocument/codeAction', {
+        textDocument: { uri: useUserUri },
+        range: {
+          start: positionOf(useUserText, '^ChildModel:work', 1),
+          end: positionOf(useUserText, '^ChildModel:work', 1),
+        },
+        context: { diagnostics: [] },
+      });
+      expect(
+        useActions.result.some((action: { title: string }) =>
+          action.title.startsWith('Добавить @USE (models/profile/child.p)'),
+        ),
+      ).toBe(true);
     } finally {
       await client.close();
     }

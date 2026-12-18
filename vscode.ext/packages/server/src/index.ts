@@ -5,6 +5,8 @@ export * from './project';
 export * from './navigation';
 export * from './hover';
 export * from './foreach';
+export * from './rename';
+export * from './code-actions';
 export * from './workspace-symbols';
 export * from './document-links';
 export * from './highlight';
