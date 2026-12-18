@@ -137,14 +137,22 @@ function describeCatalogMethod(
   project: ProjectIndex,
   className: string,
   methodName: string,
+  callSyntax?: string,
 ): Hover | undefined {
   const found = findCatalogMethod(project.getSnapshot(), className, methodName);
   if (!found) return undefined;
   const cls = found.cls;
   const method = found.method;
-  const sep = method.callSyntax === 'static' ? ':' : '.';
+  const kind =
+    callSyntax === 'constructor'
+      ? 'constructor'
+      : callSyntax === 'static' || method.callSyntax === 'static'
+        ? 'static'
+        : 'dynamic';
+  const sep = kind === 'constructor' ? '::' : kind === 'static' ? ':' : '.';
   const meta = [
     `Класс: ${cls.name}`,
+    `Вид: ${kind}`,
     ...(method.arity
       ? [`Аргументы: ${method.arity.min}–${method.arity.max}`]
       : []),
@@ -365,7 +373,12 @@ function describeCall(
     return describeMethodDeclaration(project, declaration.file, declaration.method);
   }
   if (resolved.catalogClass && resolved.catalogMethod) {
-    return describeCatalogMethod(project, resolved.catalogClass, resolved.catalogMethod);
+    return describeCatalogMethod(
+      project,
+      resolved.catalogClass,
+      resolved.catalogMethod,
+      call.callSyntax,
+    );
   }
   return undefined;
 }
@@ -509,7 +522,14 @@ export function getHover(
           return describeMethodDeclaration(project, declaration.file, declaration.method);
         }
         if (resolved.catalogClass && resolved.catalogMethod) {
-          return describeCatalogMethod(project, resolved.catalogClass, resolved.catalogMethod) ?? null;
+          return (
+            describeCatalogMethod(
+              project,
+              resolved.catalogClass,
+              resolved.catalogMethod,
+              ref.callSite.callSyntax,
+            ) ?? null
+          );
         }
       }
       return describeClass(project, ref.name) ?? null;

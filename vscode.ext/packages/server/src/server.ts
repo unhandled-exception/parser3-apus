@@ -305,11 +305,16 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const project = located?.project;
     const resolveCall =
       file && project ? (call: CallSite) => project.resolveCall(file, call) : undefined;
+    const foreachScopes =
+      file && project
+        ? project.getForeachBindings(file).map((binding) => binding.scope)
+        : undefined;
     return getDocumentHighlights(
       state.parsed,
       state.document.getText(),
       params.position,
       resolveCall,
+      foreachScopes,
     );
   });
 

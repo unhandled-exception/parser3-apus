@@ -93,14 +93,14 @@ Node.js. For another editor or a system installation, use the standalone
   (including accesses inside SQL `{...}` blocks); hash `foreach` callbacks
   (`^hash.foreach[k;v]{...}`) type `$v` from all hash values and resolve
   `$v.field` across them, with `$k`/`$v` scoped to the callback body. Hover
-  shows the signature or type, leading `##` lines and method-header comments,
-  and the owner or catalog origin for classes, methods, variables, fields,
-  properties, modules, hash keys and foreach variables. The extension does not resolve
-  dynamic `^process`/`^eval` code, generated `@GET_*` without a literal
-  `assignModule`, dynamic names (`$[expr]`), types from arbitrary expressions or
-  method return values, or global variables such as `$request:uri`. Builtin,
-  `apus/*` and catalog symbols have no definition; references find workspace
-  usages.
+  shows the signature or type, leading `##` lines and the trailing
+  method-header comment, and the owner or catalog origin for classes, methods,
+  variables, fields, properties, modules, hash keys and foreach variables. The
+  extension does not resolve dynamic `^process`/`^eval` code, generated `@GET_*`
+  without a literal `assignModule`, dynamic names (`$[expr]`), types from
+  arbitrary expressions or method return values, or global variables such as
+  `$request:uri`. Builtin, `apus/*` and catalog symbols have no definition;
+  references find workspace usages.
   Scope-aware document highlights group variables and locals by method, fields
   by class, hash-key options by enclosing construction, and methods by resolved
   class or receiver.

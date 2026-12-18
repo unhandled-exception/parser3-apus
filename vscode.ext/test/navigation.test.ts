@@ -1457,7 +1457,26 @@ describe('navigation', () => {
 
     const catalogHover = hoverText(ws, file, 'aes-genkey', 0, 1)!;
     expect(catalogHover).toContain('apus/crypto:aes-genkey');
+    expect(catalogHover).toContain('Вид: static');
     expect(catalogHover).toContain('Происхождение: каталог (apus)');
+
+    const constructorHover = hoverText(ws, file, '^hash::create', 0, '^hash::'.length)!;
+    expect(constructorHover).toContain('hash::create');
+    expect(constructorHover).toContain('Вид: constructor');
+    expect(constructorHover).toContain('Происхождение: каталог (builtin)');
+
+    const hashKeyDeclHover = hoverText(ws, file, '$.post[hvs]', 0, '$.'.length)!;
+    expect(hashKeyDeclHover).toContain('$.post');
+    expect(hashKeyDeclHover).toContain('Тип: string');
+
+    const hashRunFieldHover = hoverText(ws, file, '$v.x', 0, '$v.'.length)!;
+    expect(hashRunFieldHover).toContain('$.x');
+    expect(hashRunFieldHover).toContain('Тип: int');
+
+    expect(hoverText(ws, file, '$v.field', 0, '$v.'.length)).toBeUndefined();
+    expect(hoverText(ws, file, '$v.field', 0, 1)).toBeUndefined();
+    expect(def(ws, file, '$v.col', 0, '$v.'.length)).toEqual([]);
+    expect(hoverText(ws, file, '$v.col', 0, '$v.'.length)).toBeUndefined();
   });
 
   it('F24b: hover показывает алиасы, свойства, ORM-поля и CSQL', () => {

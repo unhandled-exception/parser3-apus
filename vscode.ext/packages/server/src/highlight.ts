@@ -20,6 +20,7 @@ import {
   methodKey,
 } from './variables';
 import {
+  ForeachScope,
   collectForeachScopes,
   findForeachVariableAt,
   foreachScopeVariable,
@@ -103,8 +104,9 @@ function addVariableEntries(
   containers: ContainerRange[],
   methodInfos: Map<string, MethodVariableInfo>,
   entries: HighlightEntry[],
+  foreachScopesInput?: ForeachScope[],
 ): void {
-  const foreachScopes = collectForeachScopes(parsed, text);
+  const foreachScopes = foreachScopesInput ?? collectForeachScopes(parsed, text);
   for (const info of methodInfos.values()) {
     for (const declaration of info.declarations) {
       entries.push({
@@ -331,13 +333,21 @@ export function getDocumentHighlights(
   text: string,
   position: { line: number; character: number },
   resolveCall?: CallResolver,
+  foreachScopes?: ForeachScope[],
 ): DocumentHighlight[] | null {
   const offset = positionToOffset(text, position);
   const methodInfos = buildMethodInfos(parsed, text);
   const containers: ContainerRange[] = [];
   collectContainers(parsed.root, containers);
   const entries: HighlightEntry[] = [];
-  addVariableEntries(parsed, text, containers, methodInfos, entries);
+  addVariableEntries(
+    parsed,
+    text,
+    containers,
+    methodInfos,
+    entries,
+    foreachScopes,
+  );
   addMethodEntries(parsed, resolveCall, methodInfos, entries);
 
   const hit = entries.find((entry) =>

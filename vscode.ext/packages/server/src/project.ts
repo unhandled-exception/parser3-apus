@@ -1040,22 +1040,6 @@ export class ProjectIndex {
         }
       }
     }
-    for (const file of sortedFiles) {
-      for (const occurrence of file.parse.symbols.variables) {
-        if (!occurrence.node) continue;
-        const entries = this.extractHashEntriesFromPutNode(file, occurrence.node, false);
-        this.addHashKeyDeclarations(entries);
-      }
-      for (const call of file.parse.symbols.calls) {
-        if (
-          call.callSyntax === 'constructor' &&
-          call.className === 'hash' &&
-          call.methodName === 'create'
-        ) {
-          this.addHashKeyDeclarations(this.hashEntriesFromCall(file, call));
-        }
-      }
-    }
     const knownBases = new Set([
       'pfModelModule',
       'pfModelTable',
@@ -1182,17 +1166,34 @@ export class ProjectIndex {
     }
     this.aliasInferenceStack.clear();
     for (const file of sortedFiles) {
+      for (const occurrence of file.parse.symbols.variables) {
+        if (!occurrence.node) continue;
+        const entries = this.extractHashEntriesFromPutNode(file, occurrence.node);
+        this.addHashKeyDeclarations(entries);
+      }
+      for (const call of file.parse.symbols.calls) {
+        if (
+          call.callSyntax === 'constructor' &&
+          call.className === 'hash' &&
+          call.methodName === 'create'
+        ) {
+          this.addHashKeyDeclarations(this.hashEntriesFromCall(file, call));
+        }
+      }
+    }
+    for (const file of sortedFiles) {
       const scopes = collectForeachScopes(file.parse, file.text);
       if (scopes.length === 0) continue;
       const bindings: ForeachBindingInfo[] = [];
       for (const scope of scopes) {
         const receiverTypes = this.resolveForeachReceiverTypes(file, scope.call);
+        if (!receiverTypes.some((type) => type.kind === 'hash')) continue;
         bindings.push({
           scope,
           valueTypes: this.collectForeachValueTypes(receiverTypes),
         });
       }
-      this.foreachBindingsByFile.set(file.path, bindings);
+      if (bindings.length > 0) this.foreachBindingsByFile.set(file.path, bindings);
     }
   }
 
@@ -1865,6 +1866,27 @@ export class ProjectIndex {
     return entries;
   }
 
+  private inferLiteralValueType(
+    text: string,
+    syntax: 'round' | 'square' | 'curly',
+  ): string | undefined {
+    const trimmed = text.trim();
+    if (!trimmed) return undefined;
+    if (trimmed === 'true' || trimmed === 'false') return 'bool';
+    if (/^-?(?:\d+|0[xX][0-9A-Fa-f]+)$/.test(trimmed)) return 'int';
+    if (/^-?\d+\.\d+(?:[eE][+-]?\d+)?$/.test(trimmed)) return 'double';
+    if (syntax === 'round') {
+      if (
+        (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+        (trimmed.startsWith("'") && trimmed.endsWith("'"))
+      ) {
+        return 'string';
+      }
+      return undefined;
+    }
+    return 'string';
+  }
+
   private optionEntryValueTypes(file: IndexedFile, entry: OptionEntry): StaticValue[] {
     if (entry.entries && entry.entries.length > 0) {
       return [
@@ -1875,7 +1897,8 @@ export class ProjectIndex {
       ];
     }
     if (entry.stringValue !== undefined) {
-      return [{ kind: 'primitive', name: 'string' }];
+      const literalType = this.inferLiteralValueType(entry.stringValue, entry.valueSyntax);
+      return literalType ? [{ kind: 'primitive', name: literalType }] : [];
     }
     const valueNode = entry.valueNode;
     const calls = file.parse.symbols.calls.filter(

@@ -54,3 +54,10 @@ locals
   ^u.foreach[k;v]{
     $v.field
   }
+
+@tableRun[]
+  $t[^table::create{col
+1}]
+  ^t.foreach[k;v]{
+    $v.col
+  }
