@@ -1,0 +1,83 @@
+#@base /_html.pt
+#@import /_blocks/nav.pt
+
+@body[]
+  ^header[]
+  <div class="container flex-grow-1">
+    <h1 class="h2 mb-4">^taint[html][$title]</h1>
+    <form method="post" action="^taint[html][$formAction]" class="row g-3">
+      <div class="col-md-6">
+        <label class="form-label" for="post-slug">Slug</label>
+        <input type="text" name="slug" id="post-slug" class="form-control ^if(def $errors.slug){is-invalid}" value="^if(def $formData.slug){^taint[html][$formData.slug]}">
+        ^if(def $errors.slug){
+          <div class="invalid-feedback">^taint[html][$errors.slug]</div>
+        }
+      </div>
+      <div class="col-md-6">
+        <label class="form-label" for="post-author">Автор</label>
+        <select name="authorID" id="post-author" class="form-select ^if(def $errors.authorID){is-invalid}">
+          ^if($authors){
+            ^authors.foreach[;lAuthor]{
+              <option value="^taint[html][$lAuthor.id]" ^if(def $formData.authorID && $formData.authorID eq $lAuthor.id){selected}>^taint[html][$lAuthor.name]</option>
+            }
+          }
+        </select>
+        ^if(def $errors.authorID){
+          <div class="invalid-feedback">^taint[html][$errors.authorID]</div>
+        }
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="post-title">Заголовок</label>
+        <input type="text" name="title" id="post-title" class="form-control ^if(def $errors.title){is-invalid}" value="^if(def $formData.title){^taint[html][$formData.title]}">
+        ^if(def $errors.title){
+          <div class="invalid-feedback">^taint[html][$errors.title]</div>
+        }
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="post-excerpt">Анонс</label>
+        <textarea name="excerpt" id="post-excerpt" rows="2" class="form-control">^if(def $formData.excerpt){^taint[html][$formData.excerpt]}</textarea>
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="post-body">Текст публикации</label>
+        <textarea name="body" id="post-body" rows="10" class="form-control ^if(def $errors.body){is-invalid}">^if(def $formData.body){^taint[html][$formData.body]}</textarea>
+        ^if(def $errors.body){
+          <div class="invalid-feedback">^taint[html][$errors.body]</div>
+        }
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="post-status">Статус</label>
+        <select name="status" id="post-status" class="form-select ^if(def $errors.status){is-invalid}">
+          <option value="draft" ^if(!def $formData.status || $formData.status eq "draft"){selected}>Черновик</option>
+          <option value="published" ^if(def $formData.status && $formData.status eq "published"){selected}>Опубликована</option>
+        </select>
+        ^if(def $errors.status){
+          <div class="invalid-feedback">^taint[html][$errors.status]</div>
+        }
+      </div>
+      <div class="col-md-4">
+        <label class="form-label" for="post-published">Дата публикации</label>
+        <input type="text" name="publishedAt" id="post-published" class="form-control ^if(def $errors.publishedAt){is-invalid}" placeholder="2025-05-20 10:00:00" value="^if(def $formData.publishedAt){^taint[html][$formData.publishedAt]}">
+        ^if(def $errors.publishedAt){
+          <div class="invalid-feedback">^taint[html][$errors.publishedAt]</div>
+        }
+      </div>
+      <div class="col-12">
+        <label class="form-label d-block">Теги</label>
+        <div class="d-flex flex-wrap gap-3">
+          ^if($tags){
+            ^tags.foreach[;lTag]{
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" name="tag_^taint[html][$lTag.id]" id="tag-^taint[html][$lTag.id]" value="1" ^if(^selectedTags.contains[$lTag.id]){checked}>
+                <label class="form-check-label" for="tag-^taint[html][$lTag.id]">^taint[html][$lTag.name]</label>
+              </div>
+            }
+          }
+        </div>
+      </div>
+      <div class="col-12">
+        <button type="submit" class="btn btn-primary">^taint[html][$submitTitle]</button>
+        <a href="/admin/posts" class="btn btn-outline-secondary">Отмена</a>
+      </div>
+    </form>
+  </div>
+  ^footer[]

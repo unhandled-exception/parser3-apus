@@ -1,0 +1,8 @@
+.post-body,
+.comment-body {
+  white-space: pre-line;
+}
+
+.footer {
+  font-size: 0.9rem;
+}

@@ -1,0 +1,11 @@
+#@base /_html.pt
+#@import /_blocks/nav.pt
+
+@body[]
+  ^header[]
+  <div class="container flex-grow-1">
+    <h1 class="display-5">404</h1>
+    <p class="lead">Страница не найдена.</p>
+    <p><a class="btn btn-primary" href="/">На главную</a></p>
+  </div>
+  ^footer[]

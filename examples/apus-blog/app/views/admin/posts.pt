@@ -1,0 +1,56 @@
+#@base /_html.pt
+#@import /_blocks/nav.pt
+
+@body[]
+  ^header[]
+  <div class="container flex-grow-1">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h2 mb-0">Публикации</h1>
+      <a class="btn btn-primary" href="/admin/posts/new">Новая публикация</a>
+    </div>
+    ^if($posts){
+      <div class="table-responsive">
+        <table class="table table-striped align-middle">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Публикация</th>
+              <th>Автор</th>
+              <th>Статус</th>
+              <th>Опубликована</th>
+              <th>Действия</th>
+            </tr>
+          </thead>
+          <tbody>
+            ^posts.foreach[;lPost]{
+              <tr data-post-id="^taint[html][$lPost.id]" data-slug="^taint[html][$lPost.slug]">
+                <td>^taint[html][$lPost.id]</td>
+                <td>
+                  <a href="/posts/^taint[html][$lPost.slug]">^taint[html][$lPost.title]</a>
+                  <div class="text-muted small">^taint[html][$lPost.slug]</div>
+                </td>
+                <td>^taint[html][$lPost.authorName]</td>
+                <td>
+                  ^if($lPost.status eq "published"){
+                    <span class="badge text-bg-success">Опубликована</span>
+                  }{
+                    <span class="badge text-bg-secondary">Черновик</span>
+                  }
+                </td>
+                <td>^if(def $lPost.publishedAt){^taint[html][$lPost.publishedAt]}{—}</td>
+                <td class="text-nowrap">
+                  <a class="btn btn-sm btn-outline-primary" href="/admin/posts/^taint[html][$lPost.id]/edit">Редактировать</a>
+                  <form method="post" action="/admin/posts/^taint[html][$lPost.id]/delete" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Удалить</button>
+                  </form>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }{
+      <p class="text-muted">Публикаций пока нет.</p>
+    }
+  </div>
+  ^footer[]
