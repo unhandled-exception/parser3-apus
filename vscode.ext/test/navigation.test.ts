@@ -9,6 +9,7 @@ import { SymbolKind } from 'vscode-languageserver/node';
 import {
   WorkspaceManager,
   getDefinition,
+  getDocumentLinks,
   getReferences,
   getWorkspaceSymbols,
 } from '../packages/server/src';
@@ -799,6 +800,49 @@ describe('navigation', () => {
     expect(edges.some((e) => e.targetPath === fs.realpathSync(structs))).toBe(true);
     expect(edges.some((e) => e.targetPath === fs.realpathSync(user))).toBe(true);
     expect(edges.some((e) => e.rawPath === 'common/util.p')).toBe(false);
+  });
+
+  it('F16: returns document links covering the whole literal @USE/^use path', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, 'vendor', 'pf2', 'lib', 'sql', 'models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'vendor', 'lib', 'models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'a', 'common'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'b', 'common'), { recursive: true });
+    const structs = path.join(dir, 'vendor', 'pf2', 'lib', 'sql', 'models', 'structs.p');
+    const user = path.join(dir, 'vendor', 'lib', 'models', 'user.p');
+    fs.writeFileSync(structs, '@CLASS\nStruct\n');
+    fs.writeFileSync(user, '@CLASS\nUser\n');
+    fs.writeFileSync(path.join(dir, 'a', 'common', 'util.p'), '@CLASS\nUtilA\n');
+    fs.writeFileSync(path.join(dir, 'b', 'common', 'util.p'), '@CLASS\nUtilB\n');
+    const page = path.join(dir, 'page.p');
+    const usePath = 'pf2/lib/sql/models/structs.p';
+    const callPath = 'lib/models/user.p';
+    fs.writeFileSync(
+      page,
+      [
+        '@USE',
+        usePath,
+        '@USE',
+        'common/util.p',
+        '@main[]',
+        `^use[${callPath}]`,
+      ].join('\n') + '\n',
+    );
+    const ws = openWorkspace(dir, cfg);
+    const file = ws.findFileByUri(uriOf(page))!;
+    const links = getDocumentLinks(file, ws.getProjects()[0]);
+    expect(links).toHaveLength(2);
+    const useLink = links.find((link) => link.target === uriOf(structs))!;
+    expect(useLink.range).toEqual({
+      start: { line: 1, character: 0 },
+      end: { line: 1, character: usePath.length },
+    });
+    const callLink = links.find((link) => link.target === uriOf(user))!;
+    expect(callLink.range).toEqual({
+      start: { line: 5, character: 5 },
+      end: { line: 5, character: 5 + callPath.length },
+    });
   });
 
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {

@@ -71,8 +71,9 @@ Node.js. For another editor or a system installation, use the standalone
   `$self.field`, `$field`, including inherited fields along `@BASE`; the
   receiver in `^var.method` navigates as `$var`), literal `@USE`/`^use` paths
   (resolved relative to the including file, project roots/`classPath`, or a
-  unique path suffix in the workspace; ambiguous suffixes show a chooser) and
-  `^include` (an ordinary call to a project `@include`). For a variable
+  unique path suffix in the workspace; ambiguous suffixes show a chooser; the
+  whole literal path is a document link) and `^include` (an ordinary call to a
+  project `@include`). For a variable
   without an explicit declaration, definition lists every assignment; a
   variable or field without assignments has no definition. Workspace symbol
   search (`Cmd+T`/`Ctrl+T`) finds classes, methods and class fields; local
@@ -271,8 +272,8 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `@BASE`; получатель в `^var.method` переходит как `$var`), литеральных путей
   `@USE`/`^use` (ищутся относительно включающего файла, корней проекта/`classPath`
   или по уникальному суффиксу пути в workspace; при нескольких совпадениях
-  показывается список выбора) и `^include` (обычный вызов проектного
-  `@include`). Для
+  показывается список выбора; весь литеральный путь работает как ссылка
+  документа) и `^include` (обычный вызов проектного `@include`). Для
   переменной без явного объявления definition показывает все присваивания;
   если присваиваний нет, definition пустой. Поиск символов по проекту
   (`Cmd+T`/`Ctrl+T`) находит классы, методы и поля классов; локальные

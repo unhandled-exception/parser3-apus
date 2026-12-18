@@ -129,6 +129,7 @@ describe('LSP server over stdio', () => {
       expect(init.result.capabilities.definitionProvider).toBe(true);
       expect(init.result.capabilities.referencesProvider).toBe(true);
       expect(init.result.capabilities.documentHighlightProvider).toBe(true);
+      expect(init.result.capabilities.documentLinkProvider).toBeTruthy();
       expect(init.result.capabilities.workspaceSymbolProvider).toBe(true);
       expect(init.result.capabilities.semanticTokensProvider.full).toBe(true);
       expect(init.result.capabilities.semanticTokensProvider.legend.tokenTypes).toContain('class');
@@ -157,6 +158,21 @@ describe('LSP server over stdio', () => {
       });
       expect(refs.result.length).toBeGreaterThan(0);
       expect(refs.result.every((loc: { uri: string }) => loc.uri === uri)).toBe(true);
+
+      const documentLinks = await client.request('textDocument/documentLink', {
+        textDocument: { uri },
+      });
+      expect(documentLinks.result).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            target: targetUri,
+            range: {
+              start: { line: 1, character: 0 },
+              end: { line: 1, character: 5 },
+            },
+          }),
+        ]),
+      );
 
       const targetUriForSymbols = pathToFileURL(fs.realpathSync(path.join(dir, 'lib.p'))).href;
       const workspaceSymbols = await client.request('workspace/symbol', { query: 'run' });
