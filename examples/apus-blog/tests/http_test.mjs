@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 const baseUrl = process.env.BASE_URL;
 if (!baseUrl) {
@@ -53,22 +54,33 @@ test('главная страница отдаёт опубликованные 
   assert.match(html, /href="\/\?page=2"/);
   assert.match(html, /href="\/\?tag=parser3"/);
 
+  const cssPath = 'app/public/assets/bootstrap/css/bootstrap.min.css';
   const css = await get('/assets/bootstrap/css/bootstrap.min.css');
   assert.equal(css.status, 200);
   assert.match(css.headers.get('content-type') || '', /text\/css/);
   const cssText = await text(css);
   assert.match(cssText, /Bootstrap/);
   assert.match(cssText, /5\.3\.3/);
+  assert.match(cssText, /@charset "UTF-8";/);
+  assert.match(cssText, /--bs-blue:#0d6efd/);
+  assert.match(cssText, /\.row>\*/);
+  assert.doesNotMatch(cssText, /&quot;|&gt;|&lt;|&amp;/);
+  assert.equal(Buffer.byteLength(cssText), fs.statSync(cssPath).size, 'CSS должен отдаваться без экранирования');
 
+  const jsPath = 'app/public/assets/bootstrap/js/bootstrap.bundle.min.js';
   const js = await get('/assets/bootstrap/js/bootstrap.bundle.min.js');
   assert.equal(js.status, 200);
   assert.match(js.headers.get('content-type') || '', /javascript/);
   const jsText = await text(js);
   assert.match(jsText, /Bootstrap/);
+  assert.doesNotMatch(jsText, /&quot;|&gt;|&lt;|&amp;/);
+  assert.equal(Buffer.byteLength(jsText), fs.statSync(jsPath).size, 'JS должен отдаваться без экранирования');
 
   const appCss = await get('/assets/app.css');
   assert.equal(appCss.status, 200);
-  assert.match(await text(appCss), /\.post-body/);
+  const appCssText = await text(appCss);
+  assert.match(appCssText, /\.post-body/);
+  assert.match(appCssText, /\.footer\s*\{/);
 });
 
 test('пагинация опубликованных публикаций', async () => {

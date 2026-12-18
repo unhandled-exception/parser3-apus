@@ -65,6 +65,22 @@ $response:content-type[
 </body>
 </html>
 
+@GET_MIME-TYPES[]
+$result[^table::create{ext	mime-type
+css	text/css
+js	application/javascript
+json	application/json
+txt	text/plain
+svg	image/svg+xml
+png	image/png
+jpg	image/jpeg
+jpeg	image/jpeg
+gif	image/gif
+ico	image/x-icon
+woff	application/font-woff
+woff2	font/woff2
+}]
+
 @CLASS
 httpd
 
@@ -92,8 +108,7 @@ partial
         $.charset[$response:charset]
       ]
     }
-    $lAsset[^file::load[text;$lPath]]
-    $response:body[$lAsset.text]
+    $response:body[$.file[$lPath] $.name[]]
     ^return[]
   }
 
