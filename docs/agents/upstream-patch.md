@@ -7,6 +7,43 @@ infrastructure, and test tooling next to the Parser3 source. These files must
 Upstream source lives in `parser3/`. Everything outside `parser3/` is our layer
 and stays out of the patch.
 
+## Standalone upstream patches
+
+Small, independent fixes that are not part of the Apus patch live in
+`upstream-patches/`. They are prepared directly against pristine
+`artlebedev/parser3` `master` and submitted upstream separately.
+
+- Each patch is a standalone `git format-patch` file with paths relative to the
+  Parser3 root (`src/...`); it contains no Apus paths, fork code, docs or
+  infrastructure.
+- Each patch has two synced descriptions, Markdown and Textile; see
+  **Patch descriptions** below.
+- `upstream-patches/README.md` is an index with links only: one entry per
+  patch links the `.patch` file and both descriptions.
+- Add or remove a patch, both descriptions and the README links in the same
+  feature PR; keep `.md` and `.textile` in sync; verify with `git am` that the
+  patch applies to a clean upstream `master`, then build and run upstream
+  tests.
+- `upstream-patches/` never belongs to the Apus upstream patch: only `parser3/`
+  paths go into it.
+
+### Patch descriptions
+
+Each standalone patch has two descriptions with the same facts and wording:
+
+- `upstream-patches/<NNNN-slug>.md` — Markdown for the repository and code
+  review.
+- `upstream-patches/<NNNN-slug>.textile` — Textile markup for pasting into the
+  upstream Redmine issue. Use Redmine Textile syntax: headings `h1.`/`h2.`,
+  lists `*`, inline code `@...@` and code blocks
+  `<pre><code>...</code></pre>`; do not leave Markdown syntax there.
+
+Both descriptions cover the problem, changes, what stays unchanged, tests,
+verification commands and results, and the application command. Update them
+together with the patch and README links, and keep `.md` and `.textile` in
+sync. Write only about Parser3 upstream: do not mention Apus, fork code or
+Apus-specific formats.
+
 ## Excluded from the upstream patch
 
 Everything outside `parser3/`, including:
@@ -19,12 +56,13 @@ Everything outside `parser3/`, including:
 | `CHANGELOG.md` | Fork changelog |
 | `LICENSE.md` | GPLv2 text for our layer |
 | `README.md` | Fork-facing README |
-| `UPSTREAM_PATCH.md` | This document |
+| `docs/agents/upstream-patch.md` | This document |
 | `docs/` | Internal plans, ADRs and user docs (for now) |
 | `docker/` | Local build/test harness and reference Docker image |
 | `unit/` | C++ unit tests |
 | `tools/` | Fixture generation and integration scripts |
 | `ref/` | Python/Go reference implementations |
+| `upstream-patches/` | Standalone patches proposed to upstream separately |
 | `.github/` | GitHub Actions CI and PR template |
 | `CLAUDE.md` | Agent instructions, if created |
 

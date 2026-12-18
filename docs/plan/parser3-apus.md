@@ -122,9 +122,10 @@
 
 ## Хранение метаданных и upstream-патч
 
-- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `UPSTREAM_PATCH.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `LICENSE.md`, `apus`, `lib_src/`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `.github/`. Каталоги `lib/`, `build/`, `bin/` — локальные артефакты сборки (gitignore).
+- После T15 upstream-код живёт в `parser3/`; в корне — `README.md`, `AGENTS.md`, `GLOSSARY.md`, `VERSION`, `CHANGELOG.md`, `LICENSE.md`, `apus`, `lib_src/`, `docs/`, `docker/`, `unit/`, `tools/`, `ref/`, `upstream-patches/`, `.github/`. Каталоги `lib/`, `build/`, `bin/` — локальные артефакты сборки (gitignore).
 - `parser3/` содержит файлы, попадающие в патч для `artlebedev/parser3`; исключение — fork-only мост `apus/legacy` (ADR 0011), он в патч не входит.
-- `UPSTREAM_PATCH.md` — правило «всё вне `parser3/` исключается»; экспорт: `git format-patch --relative=parser3 parser3-base..upstream-proposal`.
+- `docs/agents/upstream-patch.md` — правило «всё вне `parser3/` исключается»; экспорт Apus-патча: `git format-patch --relative=parser3 parser3-base..upstream-proposal`.
+- `upstream-patches/` — самостоятельные патчи для `artlebedev/parser3`, не входящие в Apus-патч. Каждый патч лежит отдельным файлом `NNNN-<slug>.patch` с путями относительно корня Parser3; рядом лежат два синхронных описания (проблема, изменения, что не меняется, тесты, проверка, применение): `NNNN-<slug>.md` для репозитория и `NNNN-<slug>.textile` для Redmine. `upstream-patches/README.md` служит указателем только со ссылками на патч и оба описания. Добавление или удаление патча идёт через feature-PR, который в том же PR обновляет оба описания, указатель и `docs/plan/parser3-apus.md`; формат и проверка — в `docs/agents/upstream-patch.md`.
 - Тикеты и спеки — GitHub Issues; обсуждение — в PR.
 - Пользовательская документация: `parser3/operators.txt`, `parser3/operators.ru.txt` входят в патч; `docs/crypto.md` пока в корне и в патч не входит, перенос в `parser3/docs/` — когда будет готово к апстриму.
 - `unit/` (C++ unit-тесты), `tools/` (генератор/интеграция фикстур) и `ref/` (Python/Go reference implementations) в патч не входят.
@@ -255,7 +256,7 @@
 | T28 | backlog | полная сборка Parser3 под Windows (legacy `.vcproj`, win32 deps, `run_tests.cmd`) |
 | T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
 | T30 | `feature/<iid>-lint` | `tools/lint-apus.sh`, cppcheck + clang-tidy + ASan/UBSan, job `lint`; апстрим и `cifra` не линтуются |
-| T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `UPSTREAM_PATCH.md`; **on hold** — по особому распоряжению (T11 закрыт) |
+| T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `docs/agents/upstream-patch.md`; **on hold** — по особому распоряжению (T11 закрыт) |
 | T8 | `feature/<iid>-gost` | `apus/gost`: Кузнечик-MGM (RFC 9058) + Streebog-digest, `algo=3`, вендоринг `kuznechik`/`streebog`, свой MGM; отдельное решение, от T19 не зависит; вне очереди (запаркован) |
 | T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus/jwt` |
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `apus/jwt` |
@@ -291,7 +292,7 @@
 | T51 | `feature/<iid>-crypto-error-privacy` | ошибки `apus/crypto` без данных: `parse_int` для `$.bits`/длин, `unknown charset` без source, golden `apus-008`, unit no-data, ADR 0008 |
 | T52 | `feature/<iid>-secret-hygiene` | `ScopedWipe`/`ScopedWipeBytes` в `pa_apus_crypto.h`; затирание ключей/plaintext на всех выходах; ADR 0013, AGENTS, ADR 0010, глоссарий, unit `test_wipe` |
 | T53 | `feature/<iid>-release-0.1.1` | патч-релиз `0.1.1`: `VERSION`, CHANGELOG (T51, T52, #109, #111), README, план, тег `v0.1.1` без артефактов |
-| T55 | `feature/<iid>-apus-class-layout` | раскладка классов апстрима: `V` и `extern Methoded*` — в `types/pa_v<name>.h`, `M` — в `classes/<name>.C`; удалены `classes/apus_*.h`; lint/`AGENTS.md`/`UPSTREAM_PATCH.md` |
+| T55 | `feature/<iid>-apus-class-layout` | раскладка классов апстрима: `V` и `extern Methoded*` — в `types/pa_v<name>.h`, `M` — в `classes/<name>.C`; удалены `classes/apus_*.h`; lint/`AGENTS.md`/`docs/agents/upstream-patch.md` |
 | T56 | `feature/<iid>-remove-legacy` | удаление временного моста `pg-aes-encrypt`/`pg-aes-decrypt`: класс, golden, хелперы `cbc-no-iv`, ADR моста, docs, lint |
 | T57 | `feature/<iid>-restore-legacy` | восстановление временного моста `apus/legacy` без изменения контракта (#123): класс, golden `apus-007`, хелперы `cbc-no-iv`, ADR 0011, docs, lint |
 | T58 | `feature/<iid>-sync-upstream` | синхронизация с upstream `master` (`50711a52`, 102 коммита, `3.5.2rc`): merge-коммит с `Upstream:`-блоком, конфликт `parser3/ChangeLog` по правилу T54, новые тесты 483–489 и httpd 045–055, актуальные примеры версии в README/docker README |
