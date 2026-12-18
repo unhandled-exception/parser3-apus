@@ -324,17 +324,20 @@ npm run test:all          # check + integration + VSIX/tgz packaging
 
 ```bash
 npx skills add unhandled-exception/parser3-apus \
-  --skill parser3-apus --skill parser3-pf2 \
+  --skill '*' \
   -g -a opencode
 ```
 
-Для другого агента замените `opencode` в `-a` на его идентификатор.
+Для другого агента замените `opencode` в `-a` на его идентификатор. Для
+Claude Code и Codex в репозитории есть плагин-манифесты
+`.claude-plugin/plugin.json` и `.claude-plugin/marketplace.json`, которые
+ставят оба скилла вместе.
 
 ## Документация
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы).
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы, версионирование расширения и скиллов).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
 - `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
