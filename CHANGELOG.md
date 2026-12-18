@@ -6,6 +6,19 @@
 
 ## [Не выпущено]
 
+### Добавлено
+
+- `upstream-patches/`: восстановлена папка самостоятельных патчей для
+  `artlebedev/parser3`; добавлен `0001-macos-response-timeout.patch` —
+  поддержка `$response:timeout` (`response-timeout`) на macOS через
+  `dispatch_source_t` и `pthread_kill(SIGVTALRM)`. Патч затрагивает три файла
+  под `src/`, совместим с C++03, описан в
+  `upstream-patches/0001-macos-response-timeout.md` и
+  `upstream-patches/0001-macos-response-timeout.textile` для Redmine (ссылки в
+  `upstream-patches/README.md`); процесс зафиксирован в
+  `docs/agents/upstream-patch.md`, `AGENTS.md`, `README.md` и
+  `docs/plan/parser3-apus.md` (#290).
+
 ### Изменено
 
 - Синхронизация с upstream [master@3e6cc8ef](https://github.com/artlebedev/parser3/commit/3e6cc8efe15c141a5b6919dd7ca531aa0b7d18f5)

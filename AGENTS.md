@@ -12,10 +12,10 @@ English block followed by a complete Russian block separated by `---`.
 Product/technology names, identifiers, CLI/command/setting names,
 paths, package metadata/UI strings, error/log messages, generated catalog data
 and agent meta docs (`AGENTS.md`, `docs/agents/domain.md`,
-`docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`) remain in
-English; `LICENSE.md` stays English. The editorial policy
-`docs/agents/docs-style.md` is written in Russian. Agent skills under
-`skills/` are written in Russian (`name` identifiers stay Latin).
+`docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`,
+`docs/agents/upstream-patch.md`) remain in English; `LICENSE.md` stays English.
+The editorial policy `docs/agents/docs-style.md` is written in Russian. Agent
+skills under `skills/` are written in Russian (`name` identifiers stay Latin).
 
 Documentation prose is written and edited with the `ru-text` skill (Russian
 proofreading and typography) and follows `docs/agents/docs-style.md`. Text
@@ -45,6 +45,8 @@ under `[Unreleased]` in `skills/CHANGELOG.md` in the same PR. Do not bump
 ### Repository layout
 
 `parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, C++ unit tests and fixtures, and reference implementations.
+
+Standalone upstream patches live in `upstream-patches/`; each patch has two synced descriptions: `upstream-patches/<NNNN-slug>.md` and `upstream-patches/<NNNN-slug>.textile` for Redmine, both linked from `upstream-patches/README.md`, which is an index with links only. They target pristine upstream `master`, are not part of the Apus patch, and each change adds or removes the patch file, both descriptions and the README links together. See `docs/agents/upstream-patch.md`.
 
 Fork classes follow the upstream layout: `parser3/src/classes/<name>.C` holds the `M` class, its handlers and `DECLARE_CLASS_VAR`; `parser3/src/types/pa_v<name>.h` declares the `V` class and `extern Methoded* <name>_class`. `classes/` carries no fork M/V class headers (upstream owns `xnode.h` there); shared class-free headers such as `apus_crypto_policy.h` stay.
 

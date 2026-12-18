@@ -115,6 +115,7 @@ docker/         сборка и тесты в Docker, baseline, known-failures
 unit/           C/C++ unit-тесты и shell-тесты harness
 ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
+upstream-patches/ самостоятельные патчи для artlebedev/parser3
 lab/            экспериментальные классы на Parser3 (MIT)
 vscode.ext/     монорепозиторий расширения Parser3 APUS для VS Code и LSP-сервера (MIT)
 skills/         скиллы агентов parser3-apus и parser3-pf2 (MIT)
@@ -343,7 +344,8 @@ Claude Code и Codex в репозитории есть плагин-мани�
 - `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
-- `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.
+- `docs/agents/upstream-patch.md` — что исключается из Apus-патча, как его собрать и как оформить самостоятельный патч для апстрима.
+- `upstream-patches/README.md` — указатель самостоятельных патчей для `artlebedev/parser3`; описание каждого патча лежит рядом в `upstream-patches/<name>.md` и `upstream-patches/<name>.textile` для Redmine.
 - `vscode.ext/README.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
 
 ## CI
