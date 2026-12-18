@@ -167,6 +167,10 @@ interface CreateFieldOptionBinding {
   optionKey: string;
 }
 
+type OptionTypeMap = Map<string, StaticValue[] | null>;
+type ConstructorArgOptions = Map<number, OptionTypeMap | null>;
+type PendingFieldTypeMap = Map<string, Map<string, StaticValue[] | null>>;
+
 function emptySegmentResolution(): ChainSegmentResolution {
   return {
     core: false,
@@ -964,8 +968,7 @@ export class ProjectIndex {
     this.aliasInferenceStack.clear();
     this.createFieldBindingsByMethod.clear();
     this.constructorOptionFieldTypes.clear();
-    this.methodReturnTypesCache.clear();
-    this.methodReturnInferenceStack.clear();
+    this.resetMethodReturnCache();
     this.ormFields = [];
     this.hashKeyDeclarationsByFile.clear();
     this.variableClassTypes.clear();
@@ -1203,9 +1206,8 @@ export class ProjectIndex {
       }
     }
     for (let pass = 0; pass < MAX_CONSTRUCTOR_OPTION_PASSES; pass++) {
-      this.methodReturnTypesCache.clear();
-      this.methodReturnInferenceStack.clear();
-      const pending = new Map<string, Map<string, StaticValue[]>>();
+      this.resetMethodReturnCache();
+      const pending: PendingFieldTypeMap = new Map();
       for (const file of sortedFiles) {
         for (const call of file.parse.symbols.calls) {
           if (
@@ -1239,8 +1241,7 @@ export class ProjectIndex {
       }
     }
     this.constructorOptionFieldTypes.clear();
-    this.methodReturnTypesCache.clear();
-    this.methodReturnInferenceStack.clear();
+    this.resetMethodReturnCache();
     this.aliasInferenceStack.clear();
     for (const file of sortedFiles) {
       for (const occurrence of file.parse.symbols.variables) {
@@ -2180,14 +2181,32 @@ export class ProjectIndex {
     return [{ kind: 'class', className: cls }];
   }
 
+  private innerRange(file: IndexedFile, node: { start: number; end: number }): Range | undefined {
+    return this.trimmedRange(
+      node.start + 1,
+      file.text.slice(node.start + 1, Math.max(node.start + 1, node.end - 1)),
+    );
+  }
+
+  private optionEntriesInRange(call: CallSite, range: Range): OptionEntry[] {
+    const result: OptionEntry[] = [];
+    for (const arg of call.arguments) {
+      for (const entry of arg.optionEntries ?? []) {
+        if (entry.keyRange.start >= range.start && entry.keyRange.end <= range.end) {
+          result.push(entry);
+        }
+      }
+    }
+    return result;
+  }
+
   private findMethodCallExpression(
     file: IndexedFile,
     node: CstNode,
   ): CallSite | undefined {
-    const trimmed = file.text
-      .slice(node.start + 1, Math.max(node.start + 1, node.end - 1))
-      .trim();
-    if (!trimmed) return undefined;
+    const range = this.innerRange(file, node);
+    if (!range) return undefined;
+    const trimmed = file.text.slice(range.start, range.end);
     return file.parse.symbols.calls.find(
       (call) =>
         call.callSyntax !== 'constructor' &&
@@ -2205,6 +2224,11 @@ export class ProjectIndex {
       (candidate) =>
         candidate.range.start === range.start && candidate.range.end === range.end,
     );
+  }
+
+  private resetMethodReturnCache(): void {
+    this.methodReturnTypesCache.clear();
+    this.methodReturnInferenceStack.clear();
   }
 
   private isInsideControlFlow(
@@ -2267,12 +2291,7 @@ export class ProjectIndex {
                 child.type === 'SquareConstructor' ||
                 child.type === 'CurlyConstructor'),
           );
-        const trimmed = construct
-          ? file.text
-              .slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1))
-              .trim()
-          : '';
-        if (!trimmed) continue;
+        if (!construct || !this.innerRange(file, construct)) continue;
         const types = this.inferStaticTypesOfPut(file, occurrence.node);
         if (types.length === 0) {
           unknownReturn = true;
@@ -2366,7 +2385,7 @@ export class ProjectIndex {
       const aliasNode = this.aliasExpressionNode(occurrence.node);
       if (!aliasNode) continue;
       const valueOccurrence = this.variableOccurrenceForNode(file, aliasNode);
-      if (!valueOccurrence || valueOccurrence.propertyChain.length === 0) continue;
+      if (!valueOccurrence || valueOccurrence.propertyChain.length !== 1) continue;
       const paramIndex = method.parameters.findIndex(
         (parameter) => parameter.name === valueOccurrence.rawName,
       );
@@ -2403,68 +2422,78 @@ export class ProjectIndex {
     return ranges;
   }
 
-  private mergeStaticTypes(
-    target: Map<string, StaticValue[]>,
+  private mergeOptionTypes(
+    target: OptionTypeMap,
     key: string,
-    types: StaticValue[],
+    types: StaticValue[] | null,
   ): void {
-    if (types.length === 0) return;
-    const existing = target.get(key) ?? [];
-    target.set(key, this.dedupeStaticValues([...existing, ...types]));
+    if (types === null || types.length === 0) {
+      target.set(key, null);
+      return;
+    }
+    const existing = target.get(key);
+    if (existing === null) return;
+    target.set(key, this.dedupeStaticValues([...(existing ?? []), ...types]));
   }
 
   private callArgumentOptionTypes(
     file: IndexedFile,
     call: CallSite,
     range: Range,
-  ): Map<string, StaticValue[]> {
-    const result = new Map<string, StaticValue[]>();
-    for (const arg of call.arguments) {
-      for (const entry of arg.optionEntries ?? []) {
-        if (entry.keyRange.start < range.start || entry.keyRange.end > range.end) continue;
-        this.mergeStaticTypes(
-          result,
-          entry.key,
-          this.optionEntryValueTypes(file, entry),
-        );
-      }
+  ): OptionTypeMap | null {
+    const result: OptionTypeMap = new Map();
+    const entries = this.optionEntriesInRange(call, range);
+    for (const entry of entries) {
+      const types = this.optionEntryValueTypes(file, entry);
+      this.mergeOptionTypes(result, entry.key, types.length > 0 ? types : null);
     }
     if (result.size > 0) return result;
     const occurrence = this.variableOccurrenceAtRange(file, range);
-    if (!occurrence) return result;
-    for (const value of this.inferVariableExpressionStaticTypes(file, occurrence)) {
+    if (!occurrence) return null;
+    const types = this.inferVariableExpressionStaticTypes(file, occurrence);
+    let hasHash = false;
+    for (const value of types) {
       if (value.kind !== 'hash') continue;
+      hasHash = true;
       for (const entry of value.entries ?? []) {
-        this.mergeStaticTypes(result, entry.name, entry.valueTypes ?? []);
+        const entryTypes = entry.valueTypes ?? [];
+        this.mergeOptionTypes(result, entry.name, entryTypes.length > 0 ? entryTypes : null);
       }
     }
-    return result;
+    return hasHash ? result : null;
   }
 
   private addPendingFieldTypes(
-    target: Map<string, Map<string, StaticValue[]>>,
+    target: PendingFieldTypeMap,
     className: string,
     fieldName: string,
-    types: StaticValue[],
+    types: StaticValue[] | null,
   ): void {
-    if (types.length === 0) return;
     let byField = target.get(className);
     if (!byField) {
       byField = new Map();
       target.set(className, byField);
     }
-    this.mergeStaticTypes(byField, fieldName, types);
+    if (types === null || types.length === 0) {
+      byField.set(fieldName, null);
+      return;
+    }
+    const existing = byField.get(fieldName);
+    if (existing === null) return;
+    byField.set(fieldName, this.dedupeStaticValues([...(existing ?? []), ...types]));
   }
 
   private finalizeConstructorOptionFieldTypes(
-    pending: Map<string, Map<string, StaticValue[]>>,
+    pending: PendingFieldTypeMap,
   ): Map<string, Map<string, StaticValue[]>> {
     const result = new Map<string, Map<string, StaticValue[]>>();
     for (const [className, fields] of pending) {
       const finalized = new Map<string, StaticValue[]>();
       for (const [fieldName, types] of fields) {
+        if (types === null) continue;
         const unique = this.dedupeStaticValues(types);
-        // Конфликт типов из разных вызовов конструктора: тип поля не выводим.
+        // Неизвестность или конфликт типов из разных вызовов конструктора:
+        // тип поля не выводим.
         if (unique.length === 1) finalized.set(fieldName, unique);
       }
       if (finalized.size > 0) result.set(className, finalized);
@@ -2494,21 +2523,21 @@ export class ProjectIndex {
   private collectConstructorOptionFieldTypes(
     file: IndexedFile,
     call: CallSite,
-    target: Map<string, Map<string, StaticValue[]>>,
+    target: PendingFieldTypeMap,
   ): void {
     const className = call.className;
     if (!className) return;
-    const argTypesByParam = new Map<number, Map<string, StaticValue[]>>();
+    const argTypesByParam: ConstructorArgOptions = new Map();
     const ranges = this.collectCallArgumentRanges(file, call);
     ranges.forEach((range, index) => {
-      const options = this.callArgumentOptionTypes(file, call, range);
-      if (options.size > 0) argTypesByParam.set(index, options);
+      argTypesByParam.set(index, this.callArgumentOptionTypes(file, call, range));
     });
     if (argTypesByParam.size === 0) return;
     for (const declaration of this.findMethodDeclarations(className, 'create')) {
       this.processCreateMethodFieldOptions(
         declaration,
         argTypesByParam,
+        ranges.length,
         new Set<string>(),
         target,
       );
@@ -2519,11 +2548,7 @@ export class ProjectIndex {
     file: IndexedFile,
     entry: OptionEntry,
   ): { paramName: string; optionKey?: string } | undefined {
-    const node = entry.valueNode;
-    const range = this.trimmedRange(
-      node.start + 1,
-      file.text.slice(node.start + 1, Math.max(node.start + 1, node.end - 1)),
-    );
+    const range = this.innerRange(file, entry.valueNode);
     if (!range) return undefined;
     const occurrence = this.variableOccurrenceAtRange(file, range);
     if (!occurrence) return undefined;
@@ -2540,42 +2565,43 @@ export class ProjectIndex {
     baseCall: CallSite,
     range: Range,
     method: MethodDeclaration,
-    argTypesByParam: Map<number, Map<string, StaticValue[]>>,
-  ): Map<string, StaticValue[]> {
-    const result = new Map<string, StaticValue[]>();
+    argTypesByParam: ConstructorArgOptions,
+  ): OptionTypeMap | null {
+    const result: OptionTypeMap = new Map();
     const paramIndexByName = new Map(
       method.parameters.map((parameter, index) => [parameter.name, index]),
     );
+    let recognized = false;
     const forwardParam = (paramIndex: number): void => {
       const current = argTypesByParam.get(paramIndex);
-      if (!current) return;
+      if (current === undefined) return;
+      recognized = true;
+      if (current === null) return;
       for (const [optionKey, types] of current) {
-        this.mergeStaticTypes(result, optionKey, types);
+        this.mergeOptionTypes(result, optionKey, types);
       }
     };
-    for (const arg of baseCall.arguments) {
-      for (const entry of arg.optionEntries ?? []) {
-        if (entry.keyRange.start < range.start || entry.keyRange.end > range.end) continue;
-        const paramRef = this.optionEntryParameterReference(file, entry);
-        if (paramRef) {
-          if (paramRef.optionKey) {
-            const paramIndex = paramIndexByName.get(paramRef.paramName);
-            if (paramIndex === undefined) continue;
-            const types = argTypesByParam.get(paramIndex)?.get(paramRef.optionKey);
-            if (types) this.mergeStaticTypes(result, entry.key, types);
-          }
-          continue;
+    for (const entry of this.optionEntriesInRange(baseCall, range)) {
+      recognized = true;
+      const paramRef = this.optionEntryParameterReference(file, entry);
+      const paramIndex = paramRef ? paramIndexByName.get(paramRef.paramName) : undefined;
+      if (paramRef && paramIndex !== undefined) {
+        if (paramRef.optionKey) {
+          const current = argTypesByParam.get(paramIndex);
+          const types = current ? current.get(paramRef.optionKey) : null;
+          this.mergeOptionTypes(result, entry.key, types ?? null);
+        } else {
+          this.mergeOptionTypes(result, entry.key, null);
         }
-        this.mergeStaticTypes(result, entry.key, this.optionEntryValueTypes(file, entry));
+        continue;
       }
+      const types = this.optionEntryValueTypes(file, entry);
+      this.mergeOptionTypes(result, entry.key, types.length > 0 ? types : null);
     }
     const wholeVar = this.variableOccurrenceAtRange(file, range);
     if (wholeVar && wholeVar.propertyChain.length === 0) {
       const paramIndex = paramIndexByName.get(wholeVar.rawName);
-      if (paramIndex !== undefined) {
-        forwardParam(paramIndex);
-        return result;
-      }
+      if (paramIndex !== undefined) forwardParam(paramIndex);
     }
     const hashCreate = file.parse.symbols.calls.find(
       (candidate) =>
@@ -2601,14 +2627,27 @@ export class ProjectIndex {
         }
       }
     }
-    return result;
+    return recognized ? result : null;
+  }
+
+  private bindingOptionTypes(
+    binding: CreateFieldOptionBinding,
+    argTypesByParam: ConstructorArgOptions,
+    argCount: number,
+  ): StaticValue[] | null {
+    if (binding.paramIndex >= argCount) return null;
+    const options = argTypesByParam.get(binding.paramIndex);
+    if (!options) return null;
+    if (!options.has(binding.optionKey)) return null;
+    return options.get(binding.optionKey) ?? null;
   }
 
   private processCreateMethodFieldOptions(
     declaration: ProjectMethodDeclaration,
-    argTypesByParam: Map<number, Map<string, StaticValue[]>>,
+    argTypesByParam: ConstructorArgOptions,
+    argCount: number,
     visited: Set<string>,
-    target: Map<string, Map<string, StaticValue[]>>,
+    target: PendingFieldTypeMap,
   ): void {
     const key = this.methodDeclarationKey(declaration);
     if (visited.has(key)) return;
@@ -2616,9 +2655,12 @@ export class ProjectIndex {
     const file = declaration.file;
     const method = declaration.method;
     for (const binding of this.createFieldBindings(declaration)) {
-      const types = argTypesByParam.get(binding.paramIndex)?.get(binding.optionKey) ?? [];
-      if (types.length === 0) continue;
-      this.addPendingFieldTypes(target, method.className, binding.fieldName, types);
+      this.addPendingFieldTypes(
+        target,
+        method.className,
+        binding.fieldName,
+        this.bindingOptionTypes(binding, argTypesByParam, argCount),
+      );
     }
     for (const call of file.parse.symbols.calls) {
       if (
@@ -2630,24 +2672,26 @@ export class ProjectIndex {
       ) {
         continue;
       }
-      const baseArgTypes = new Map<number, Map<string, StaticValue[]>>();
+      const baseArgTypes: ConstructorArgOptions = new Map();
       const baseRanges = this.collectCallArgumentRanges(file, call);
       baseRanges.forEach((range, index) => {
-        const options = this.forwardedBaseArgumentOptions(
-          file,
-          call,
-          range,
-          method,
-          argTypesByParam,
+        baseArgTypes.set(
+          index,
+          this.forwardedBaseArgumentOptions(
+            file,
+            call,
+            range,
+            method,
+            argTypesByParam,
+          ),
         );
-        if (options.size > 0) baseArgTypes.set(index, options);
       });
-      if (baseArgTypes.size === 0) continue;
       for (const base of this.getClassBases(method.className)) {
         for (const baseDeclaration of this.findMethodDeclarations(base, 'create')) {
           this.processCreateMethodFieldOptions(
             baseDeclaration,
             baseArgTypes,
+            baseRanges.length,
             visited,
             target,
           );

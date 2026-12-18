@@ -8,6 +8,7 @@ controllers/hash_manager.p
 controllers/conflict_manager.p
 controllers/named_manager.p
 controllers/alias_manager.p
+controllers/mixed_manager.p
 
 @create_blog[][locals]
   $result[^Blog::create[
@@ -91,3 +92,12 @@ controllers/alias_manager.p
 @create_conditional[][locals]
   $lBlog[^make_conditional[]]
   $result[^BadManager::create[$.blog[$lBlog]]]
+
+@create_mixed[][locals]
+  $lBlog[^Blog::create[]]
+  $lUnknown[]
+  $lOne[^MixedManager::create[$.blog[$lBlog]]]
+  $lTwo[^MixedManager::create[$.blog[$lUnknown]]]
+
+@create_deep[][locals]
+  $result[^DeepManager::create[$.blog[$.extra[1]]]]
