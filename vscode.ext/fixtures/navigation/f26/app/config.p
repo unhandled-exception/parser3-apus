@@ -5,6 +5,9 @@ models/pair.p
 controllers/base.p
 controllers/blog.p
 controllers/hash_manager.p
+controllers/conflict_manager.p
+controllers/named_manager.p
+controllers/alias_manager.p
 
 @create_blog[][locals]
   $result[^Blog::create[
@@ -65,3 +68,26 @@ controllers/hash_manager.p
   $result[^BadManager::create[
     $.blog[$lBlog]
   ]]
+
+@create_conflict[][locals]
+  $lFirst[^ConflictManager::create[$.item[^First::create[]]]]
+  $lSecond[^ConflictManager::create[$.item[^Second::create[]]]]
+
+@create_named[][locals]
+  $result[^NamedManager::create[main; $.blog[^Blog::create[]]]]
+
+@create_alias[][locals]
+  $result[^AliasManager::create[$.blog[^Blog::create[]]]]
+
+@create_unknown_class[][locals]
+  $result[^BadManager::create[$.blog[^Unknown::create[]]]]
+
+@make_conditional[][locals]
+  $lBlog[^Blog::create[]]
+  ^if($env:FLAG){
+    ^return[$lBlog]
+  }
+
+@create_conditional[][locals]
+  $lBlog[^make_conditional[]]
+  $result[^BadManager::create[$.blog[$lBlog]]]

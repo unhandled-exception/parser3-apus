@@ -27,6 +27,30 @@ import {
 } from './foreach';
 import { compareLocations, matchesAnyGlob } from './util';
 
+// Конструкторские опции могут ссылаться на поля, выведенные на предыдущем
+// проходе, поэтому пересчитываем их несколько раз до стабилизации.
+const MAX_CONSTRUCTOR_OPTION_PASSES = 5;
+const PRIMITIVE_CONSTRUCTOR_CLASSES = new Set([
+  'table',
+  'array',
+  'string',
+  'int',
+  'double',
+  'bool',
+  'file',
+  'void',
+]);
+const CONTROL_FLOW_CALLS = new Set([
+  'if',
+  'ifdef',
+  'ifndef',
+  'foreach',
+  'for',
+  'while',
+  'switch',
+  'try',
+]);
+
 export interface TextRangeLocation {
   uri: string;
   range: {
@@ -297,6 +321,7 @@ export class ProjectIndex {
   private assignedPropertyTypes = new Map<string, StaticValue[]>();
   private aliasInferenceStack = new Set<string>();
   private createFieldBindingsByMethod = new Map<string, CreateFieldOptionBinding[]>();
+  private constructorOptionFieldTypes = new Map<string, Map<string, StaticValue[]>>();
   private methodReturnTypesCache = new Map<string, StaticValue[]>();
   private methodReturnInferenceStack = new Set<string>();
   private ormFields: OrmFieldDeclaration[] = [];
@@ -938,6 +963,7 @@ export class ProjectIndex {
     this.assignedPropertyTypes.clear();
     this.aliasInferenceStack.clear();
     this.createFieldBindingsByMethod.clear();
+    this.constructorOptionFieldTypes.clear();
     this.methodReturnTypesCache.clear();
     this.methodReturnInferenceStack.clear();
     this.ormFields = [];
@@ -1176,10 +1202,10 @@ export class ProjectIndex {
         );
       }
     }
-    for (let pass = 0; pass < 5; pass++) {
+    for (let pass = 0; pass < MAX_CONSTRUCTOR_OPTION_PASSES; pass++) {
       this.methodReturnTypesCache.clear();
       this.methodReturnInferenceStack.clear();
-      let changed = false;
+      const pending = new Map<string, Map<string, StaticValue[]>>();
       for (const file of sortedFiles) {
         for (const call of file.parse.symbols.calls) {
           if (
@@ -1191,11 +1217,28 @@ export class ProjectIndex {
             continue;
           }
           if (this.findClassDeclarations(call.className).length === 0) continue;
-          if (this.applyConstructorOptionFieldTypes(file, call)) changed = true;
+          this.collectConstructorOptionFieldTypes(file, call, pending);
         }
       }
+      const nextOptionFieldTypes = this.finalizeConstructorOptionFieldTypes(pending);
+      const changed = !this.sameFieldTypeMaps(
+        this.constructorOptionFieldTypes,
+        nextOptionFieldTypes,
+      );
+      this.constructorOptionFieldTypes = nextOptionFieldTypes;
       if (!changed) break;
     }
+    for (const [className, fields] of this.constructorOptionFieldTypes) {
+      let byField = this.fieldTypesByClass.get(className);
+      if (!byField) {
+        byField = new Map();
+        this.fieldTypesByClass.set(className, byField);
+      }
+      for (const [fieldName, types] of fields) {
+        if (!byField.has(fieldName)) byField.set(fieldName, types);
+      }
+    }
+    this.constructorOptionFieldTypes.clear();
     this.methodReturnTypesCache.clear();
     this.methodReturnInferenceStack.clear();
     this.aliasInferenceStack.clear();
@@ -1944,36 +1987,12 @@ export class ProjectIndex {
     );
     if (calls.length > 0) {
       const outer = calls.sort((a, b) => a.range.start - b.range.start)[0]!;
-      const cls = outer.className;
-      if (!cls) return [];
-      if (cls === 'hash') {
-        const entries = this.hashEntriesFromCall(file, outer);
-        return [{ kind: 'hash', ...(entries.length > 0 ? { entries } : {}) }];
-      }
-      if (
-        ['table', 'array', 'string', 'int', 'double', 'bool', 'file', 'void'].includes(
-          cls,
-        )
-      ) {
-        return [{ kind: 'primitive', name: cls }];
-      }
-      return [{ kind: 'class', className: cls }];
+      return this.constructorValueTypes(file, outer);
     }
-    const trimmedValue = file.text
-      .slice(valueNode.start + 1, Math.max(valueNode.start + 1, valueNode.end - 1))
-      .trim();
-    if (trimmedValue) {
-      const methodCall = file.parse.symbols.calls.find(
-        (call) =>
-          call.callSyntax !== 'constructor' &&
-          call.range.start >= valueNode.start &&
-          call.range.end <= valueNode.end &&
-          file.text.slice(call.range.start, call.range.end).trim() === trimmedValue,
-      );
-      if (methodCall) {
-        const types = this.inferCallReturnTypes(file, methodCall);
-        if (types.length > 0) return types;
-      }
+    const methodCall = this.findMethodCallExpression(file, valueNode);
+    if (methodCall) {
+      const types = this.inferCallReturnTypes(file, methodCall);
+      if (types.length > 0) return types;
     }
     const nodeChildren = valueNode.children
       .map((child) => child.node)
@@ -1984,7 +2003,7 @@ export class ProjectIndex {
           candidate.range.start === nodeChildren[0]!.start &&
           candidate.range.end === nodeChildren[0]!.end,
       );
-      if (occurrence) return this.inferTypesOfVariableExpression(file, occurrence);
+      if (occurrence) return this.inferVariableExpressionStaticTypes(file, occurrence);
     }
     return [];
   }
@@ -2123,20 +2142,7 @@ export class ProjectIndex {
     );
     if (calls.length > 0) {
       const outer = calls.sort((a, b) => a.range.start - b.range.start)[0]!;
-      const cls = outer.className;
-      if (!cls) return [];
-      if (cls === 'hash') {
-        const entries = this.hashEntriesFromCall(file, outer);
-        return [{ kind: 'hash', ...(entries.length > 0 ? { entries } : {}) }];
-      }
-      if (
-        ['table', 'array', 'string', 'int', 'double', 'bool', 'file', 'void'].includes(
-          cls,
-        )
-      ) {
-        return [{ kind: 'primitive', name: cls }];
-      }
-      return [{ kind: 'class', className: cls }];
+      return this.constructorValueTypes(file, outer);
     }
     const aliasNode = this.aliasExpressionNode(putNode);
     if (aliasNode) {
@@ -2145,43 +2151,80 @@ export class ProjectIndex {
         return this.inferTypesOfVariableExpression(file, expressionOccurrence);
       }
     }
-    const trimmedContent = file.text
-      .slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1))
-      .trim();
-    if (trimmedContent) {
-      const methodCall = file.parse.symbols.calls.find(
-        (call) =>
-          call.callSyntax !== 'constructor' &&
-          call.range.start >= construct.start &&
-          call.range.end <= construct.end &&
-          file.text.slice(call.range.start, call.range.end).trim() === trimmedContent,
-      );
-      if (methodCall) {
-        const types = this.inferCallReturnTypes(file, methodCall);
-        if (types.length > 0) return types;
-      }
+    const methodCall = this.findMethodCallExpression(file, construct);
+    if (methodCall) {
+      const types = this.inferCallReturnTypes(file, methodCall);
+      if (types.length > 0) return types;
     }
     const primitive = this.inferPutType(file, putNode);
     if (!primitive) return [];
     return [{ kind: 'primitive', name: primitive }];
   }
 
+  private constructorValueTypes(file: IndexedFile, call: CallSite): StaticValue[] {
+    const cls = call.className;
+    if (!cls) return [];
+    if (cls === 'hash') {
+      const entries = this.hashEntriesFromCall(file, call);
+      return [{ kind: 'hash', ...(entries.length > 0 ? { entries } : {}) }];
+    }
+    if (PRIMITIVE_CONSTRUCTOR_CLASSES.has(cls)) {
+      return [{ kind: 'primitive', name: cls }];
+    }
+    if (
+      this.findClassDeclarations(cls).length === 0 &&
+      !findCatalogMethod(this.getSnapshot(), cls, 'create')
+    ) {
+      return [];
+    }
+    return [{ kind: 'class', className: cls }];
+  }
+
+  private findMethodCallExpression(
+    file: IndexedFile,
+    node: CstNode,
+  ): CallSite | undefined {
+    const trimmed = file.text
+      .slice(node.start + 1, Math.max(node.start + 1, node.end - 1))
+      .trim();
+    if (!trimmed) return undefined;
+    return file.parse.symbols.calls.find(
+      (call) =>
+        call.callSyntax !== 'constructor' &&
+        call.range.start >= node.start &&
+        call.range.end <= node.end &&
+        file.text.slice(call.range.start, call.range.end).trim() === trimmed,
+    );
+  }
+
+  private variableOccurrenceAtRange(
+    file: IndexedFile,
+    range: Range,
+  ): VariableOccurrence | undefined {
+    return file.parse.symbols.variables.find(
+      (candidate) =>
+        candidate.range.start === range.start && candidate.range.end === range.end,
+    );
+  }
+
+  private isInsideControlFlow(
+    file: IndexedFile,
+    offset: number,
+    method: MethodDeclaration,
+  ): boolean {
+    return file.parse.symbols.calls.some(
+      (call) =>
+        call.range.start >= method.range.start &&
+        call.range.end <= method.range.end &&
+        CONTROL_FLOW_CALLS.has(call.methodName) &&
+        call.range.start < offset &&
+        offset < call.range.end,
+    );
+  }
+
   private inferCallReturnTypes(file: IndexedFile, call: CallSite): StaticValue[] {
     if (call.callSyntax === 'constructor' && call.methodName === 'create') {
-      const cls = call.className;
-      if (!cls) return [];
-      if (cls === 'hash') {
-        const entries = this.hashEntriesFromCall(file, call);
-        return [{ kind: 'hash', ...(entries.length > 0 ? { entries } : {}) }];
-      }
-      if (
-        ['table', 'array', 'string', 'int', 'double', 'bool', 'file', 'void'].includes(
-          cls,
-        )
-      ) {
-        return [{ kind: 'primitive', name: cls }];
-      }
-      return [{ kind: 'class', className: cls }];
+      return this.constructorValueTypes(file, call);
     }
     const resolution = this.resolveCall(file, call);
     if (resolution.projectDeclarations.length === 0) return [];
@@ -2203,24 +2246,47 @@ export class ProjectIndex {
       const file = declaration.file;
       const method = declaration.method;
       const values: StaticValue[] = [];
+      let unknownReturn = false;
       for (const occurrence of file.parse.symbols.variables) {
         if (
           occurrence.kind !== 'write' ||
           occurrence.rawName !== 'result' ||
           occurrence.propertyChain.length !== 0 ||
           occurrence.range.start < method.range.start ||
-          occurrence.range.end > method.range.end
+          occurrence.range.end > method.range.end ||
+          this.isInsideControlFlow(file, occurrence.range.start, method)
         ) {
           continue;
         }
-        values.push(...this.inferStaticTypesOfPut(file, occurrence.node));
+        const construct = occurrence.node.children
+          .map((child) => child.node)
+          .find(
+            (child): child is CstNode =>
+              !!child &&
+              (child.type === 'RoundConstructor' ||
+                child.type === 'SquareConstructor' ||
+                child.type === 'CurlyConstructor'),
+          );
+        const trimmed = construct
+          ? file.text
+              .slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1))
+              .trim()
+          : '';
+        if (!trimmed) continue;
+        const types = this.inferStaticTypesOfPut(file, occurrence.node);
+        if (types.length === 0) {
+          unknownReturn = true;
+          continue;
+        }
+        values.push(...types);
       }
       for (const call of file.parse.symbols.calls) {
         if (
           call.callSyntax !== 'main' ||
           call.methodName !== 'return' ||
           call.range.start < method.range.start ||
-          call.range.end > method.range.end
+          call.range.end > method.range.end ||
+          this.isInsideControlFlow(file, call.range.start, method)
         ) {
           continue;
         }
@@ -2231,10 +2297,15 @@ export class ProjectIndex {
           file.text.slice(arg.contentRange.start, arg.contentRange.end),
         );
         if (!range) continue;
-        values.push(...this.inferExpressionRangeTypes(file, range));
+        const types = this.inferExpressionRangeTypes(file, range);
+        if (types.length === 0) {
+          unknownReturn = true;
+          continue;
+        }
+        values.push(...types);
       }
       const unique = this.dedupeStaticValues(values);
-      const result = unique.length === 1 ? unique : [];
+      const result = !unknownReturn && unique.length === 1 ? unique : [];
       this.methodReturnTypesCache.set(key, result);
       return result;
     } finally {
@@ -2242,12 +2313,24 @@ export class ProjectIndex {
     }
   }
 
+  private inferVariableExpressionStaticTypes(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+  ): StaticValue[] {
+    if (occurrence.propertyChain.length > 0) {
+      return this.inferTypesOfVariableExpression(file, occurrence);
+    }
+    const method = file.parse.enclosingMethod(occurrence.range.start);
+    const name = occurrence.rawName || occurrence.name;
+    if (method && this.isLocalNameInMethod(file, method, name)) {
+      return this.inferLocalStaticTypes(file, name, occurrence.range.start, method);
+    }
+    return this.inferTypesOfVariableExpression(file, occurrence);
+  }
+
   private inferExpressionRangeTypes(file: IndexedFile, range: Range): StaticValue[] {
-    const occurrence = file.parse.symbols.variables.find(
-      (candidate) =>
-        candidate.range.start === range.start && candidate.range.end === range.end,
-    );
-    if (occurrence) return this.inferTypesOfVariableExpression(file, occurrence);
+    const occurrence = this.variableOccurrenceAtRange(file, range);
+    if (occurrence) return this.inferVariableExpressionStaticTypes(file, occurrence);
     const call = file.parse.symbols.calls.find(
       (candidate) =>
         candidate.range.start === range.start && candidate.range.end === range.end,
@@ -2347,12 +2430,9 @@ export class ProjectIndex {
       }
     }
     if (result.size > 0) return result;
-    const occurrence = file.parse.symbols.variables.find(
-      (candidate) =>
-        candidate.range.start === range.start && candidate.range.end === range.end,
-    );
+    const occurrence = this.variableOccurrenceAtRange(file, range);
     if (!occurrence) return result;
-    for (const value of this.inferTypesOfVariableExpression(file, occurrence)) {
+    for (const value of this.inferVariableExpressionStaticTypes(file, occurrence)) {
       if (value.kind !== 'hash') continue;
       for (const entry of value.entries ?? []) {
         this.mergeStaticTypes(result, entry.name, entry.valueTypes ?? []);
@@ -2361,71 +2441,184 @@ export class ProjectIndex {
     return result;
   }
 
-  private addClassFieldTypes(
+  private addPendingFieldTypes(
+    target: Map<string, Map<string, StaticValue[]>>,
     className: string,
     fieldName: string,
     types: StaticValue[],
-  ): boolean {
-    if (types.length === 0) return false;
-    let byField = this.fieldTypesByClass.get(className);
+  ): void {
+    if (types.length === 0) return;
+    let byField = target.get(className);
     if (!byField) {
       byField = new Map();
-      this.fieldTypesByClass.set(className, byField);
+      target.set(className, byField);
     }
-    const existing = byField.get(fieldName) ?? [];
-    const existingKeys = new Set(existing.map((value) => this.staticValueKey(value)));
-    const hasNew = types.some((value) => !existingKeys.has(this.staticValueKey(value)));
-    if (!hasNew) return false;
-    byField.set(fieldName, this.dedupeStaticValues([...existing, ...types]));
+    this.mergeStaticTypes(byField, fieldName, types);
+  }
+
+  private finalizeConstructorOptionFieldTypes(
+    pending: Map<string, Map<string, StaticValue[]>>,
+  ): Map<string, Map<string, StaticValue[]>> {
+    const result = new Map<string, Map<string, StaticValue[]>>();
+    for (const [className, fields] of pending) {
+      const finalized = new Map<string, StaticValue[]>();
+      for (const [fieldName, types] of fields) {
+        const unique = this.dedupeStaticValues(types);
+        // Конфликт типов из разных вызовов конструктора: тип поля не выводим.
+        if (unique.length === 1) finalized.set(fieldName, unique);
+      }
+      if (finalized.size > 0) result.set(className, finalized);
+    }
+    return result;
+  }
+
+  private sameFieldTypeMaps(
+    a: Map<string, Map<string, StaticValue[]>>,
+    b: Map<string, Map<string, StaticValue[]>>,
+  ): boolean {
+    if (a.size !== b.size) return false;
+    for (const [className, fieldsA] of a) {
+      const fieldsB = b.get(className);
+      if (!fieldsB || fieldsA.size !== fieldsB.size) return false;
+      for (const [fieldName, typesA] of fieldsA) {
+        const typesB = fieldsB.get(fieldName);
+        if (!typesB || typesA.length !== typesB.length) return false;
+        for (let i = 0; i < typesA.length; i++) {
+          if (this.staticValueKey(typesA[i]!) !== this.staticValueKey(typesB[i]!)) return false;
+        }
+      }
+    }
     return true;
   }
 
-  private applyConstructorOptionFieldTypes(
+  private collectConstructorOptionFieldTypes(
     file: IndexedFile,
     call: CallSite,
-  ): boolean {
+    target: Map<string, Map<string, StaticValue[]>>,
+  ): void {
     const className = call.className;
-    if (!className) return false;
+    if (!className) return;
     const argTypesByParam = new Map<number, Map<string, StaticValue[]>>();
     const ranges = this.collectCallArgumentRanges(file, call);
     ranges.forEach((range, index) => {
       const options = this.callArgumentOptionTypes(file, call, range);
       if (options.size > 0) argTypesByParam.set(index, options);
     });
-    if (argTypesByParam.size === 0) return false;
-    const declarations = this.findMethodDeclarations(className, 'create');
-    let changed = false;
-    for (const declaration of declarations) {
-      if (
-        this.processCreateMethodFieldOptions(
-          declaration,
-          argTypesByParam,
-          new Set<string>(),
-        )
-      ) {
-        changed = true;
+    if (argTypesByParam.size === 0) return;
+    for (const declaration of this.findMethodDeclarations(className, 'create')) {
+      this.processCreateMethodFieldOptions(
+        declaration,
+        argTypesByParam,
+        new Set<string>(),
+        target,
+      );
+    }
+  }
+
+  private optionEntryParameterReference(
+    file: IndexedFile,
+    entry: OptionEntry,
+  ): { paramName: string; optionKey?: string } | undefined {
+    const node = entry.valueNode;
+    const range = this.trimmedRange(
+      node.start + 1,
+      file.text.slice(node.start + 1, Math.max(node.start + 1, node.end - 1)),
+    );
+    if (!range) return undefined;
+    const occurrence = this.variableOccurrenceAtRange(file, range);
+    if (!occurrence) return undefined;
+    if (occurrence.propertyChain.length === 0) return { paramName: occurrence.rawName };
+    const optionKey = occurrence.propertyChain[0];
+    if (occurrence.propertyChain.length === 1 && optionKey) {
+      return { paramName: occurrence.rawName, optionKey };
+    }
+    return undefined;
+  }
+
+  private forwardedBaseArgumentOptions(
+    file: IndexedFile,
+    baseCall: CallSite,
+    range: Range,
+    method: MethodDeclaration,
+    argTypesByParam: Map<number, Map<string, StaticValue[]>>,
+  ): Map<string, StaticValue[]> {
+    const result = new Map<string, StaticValue[]>();
+    const paramIndexByName = new Map(
+      method.parameters.map((parameter, index) => [parameter.name, index]),
+    );
+    const forwardParam = (paramIndex: number): void => {
+      const current = argTypesByParam.get(paramIndex);
+      if (!current) return;
+      for (const [optionKey, types] of current) {
+        this.mergeStaticTypes(result, optionKey, types);
+      }
+    };
+    for (const arg of baseCall.arguments) {
+      for (const entry of arg.optionEntries ?? []) {
+        if (entry.keyRange.start < range.start || entry.keyRange.end > range.end) continue;
+        const paramRef = this.optionEntryParameterReference(file, entry);
+        if (paramRef) {
+          if (paramRef.optionKey) {
+            const paramIndex = paramIndexByName.get(paramRef.paramName);
+            if (paramIndex === undefined) continue;
+            const types = argTypesByParam.get(paramIndex)?.get(paramRef.optionKey);
+            if (types) this.mergeStaticTypes(result, entry.key, types);
+          }
+          continue;
+        }
+        this.mergeStaticTypes(result, entry.key, this.optionEntryValueTypes(file, entry));
       }
     }
-    return changed;
+    const wholeVar = this.variableOccurrenceAtRange(file, range);
+    if (wholeVar && wholeVar.propertyChain.length === 0) {
+      const paramIndex = paramIndexByName.get(wholeVar.rawName);
+      if (paramIndex !== undefined) {
+        forwardParam(paramIndex);
+        return result;
+      }
+    }
+    const hashCreate = file.parse.symbols.calls.find(
+      (candidate) =>
+        candidate.callSyntax === 'constructor' &&
+        candidate.className === 'hash' &&
+        candidate.methodName === 'create' &&
+        candidate.range.start >= range.start &&
+        candidate.range.end <= range.end,
+    );
+    if (hashCreate) {
+      const innerArg = hashCreate.arguments[0];
+      if (innerArg) {
+        const innerRange = this.trimmedRange(
+          innerArg.contentRange.start,
+          file.text.slice(innerArg.contentRange.start, innerArg.contentRange.end),
+        );
+        const innerVar = innerRange
+          ? this.variableOccurrenceAtRange(file, innerRange)
+          : undefined;
+        if (innerVar && innerVar.propertyChain.length === 0) {
+          const paramIndex = paramIndexByName.get(innerVar.rawName);
+          if (paramIndex !== undefined) forwardParam(paramIndex);
+        }
+      }
+    }
+    return result;
   }
 
   private processCreateMethodFieldOptions(
     declaration: ProjectMethodDeclaration,
     argTypesByParam: Map<number, Map<string, StaticValue[]>>,
     visited: Set<string>,
-  ): boolean {
+    target: Map<string, Map<string, StaticValue[]>>,
+  ): void {
     const key = this.methodDeclarationKey(declaration);
-    if (visited.has(key)) return false;
+    if (visited.has(key)) return;
     visited.add(key);
     const file = declaration.file;
     const method = declaration.method;
-    let changed = false;
     for (const binding of this.createFieldBindings(declaration)) {
       const types = argTypesByParam.get(binding.paramIndex)?.get(binding.optionKey) ?? [];
       if (types.length === 0) continue;
-      if (this.addClassFieldTypes(method.className, binding.fieldName, types)) {
-        changed = true;
-      }
+      this.addPendingFieldTypes(target, method.className, binding.fieldName, types);
     }
     for (const call of file.parse.symbols.calls) {
       if (
@@ -2440,51 +2633,28 @@ export class ProjectIndex {
       const baseArgTypes = new Map<number, Map<string, StaticValue[]>>();
       const baseRanges = this.collectCallArgumentRanges(file, call);
       baseRanges.forEach((range, index) => {
-        const options = this.callArgumentOptionTypes(file, call, range);
-        for (const occurrence of file.parse.symbols.variables) {
-          if (
-            occurrence.kind === 'write' ||
-            occurrence.range.start < range.start ||
-            occurrence.range.end > range.end
-          ) {
-            continue;
-          }
-          const paramIndex = method.parameters.findIndex(
-            (parameter) => parameter.name === occurrence.rawName,
-          );
-          if (paramIndex < 0) continue;
-          const current = argTypesByParam.get(paramIndex);
-          if (!current) continue;
-          if (occurrence.propertyChain.length === 0) {
-            for (const [optionKey, types] of current) {
-              this.mergeStaticTypes(options, optionKey, types);
-            }
-          } else {
-            const optionKey = occurrence.propertyChain[0];
-            if (!optionKey) continue;
-            const types = current.get(optionKey);
-            if (types) this.mergeStaticTypes(options, optionKey, types);
-          }
-        }
+        const options = this.forwardedBaseArgumentOptions(
+          file,
+          call,
+          range,
+          method,
+          argTypesByParam,
+        );
         if (options.size > 0) baseArgTypes.set(index, options);
       });
       if (baseArgTypes.size === 0) continue;
       for (const base of this.getClassBases(method.className)) {
         for (const baseDeclaration of this.findMethodDeclarations(base, 'create')) {
-          if (
-            this.processCreateMethodFieldOptions(
-              baseDeclaration,
-              baseArgTypes,
-              visited,
-            )
-          ) {
-            changed = true;
-          }
+          this.processCreateMethodFieldOptions(
+            baseDeclaration,
+            baseArgTypes,
+            visited,
+            target,
+          );
         }
       }
     }
     visited.delete(key);
-    return changed;
   }
 
   private inferLocalStaticTypes(
@@ -2585,6 +2755,8 @@ export class ProjectIndex {
       visited.add(cls);
       const direct = this.fieldTypesByClass.get(cls)?.get(fieldName);
       if (direct && direct.length > 0) return direct;
+      const fromOptions = this.constructorOptionFieldTypes.get(cls)?.get(fieldName);
+      if (fromOptions && fromOptions.length > 0) return fromOptions;
       for (const base of this.baseByClass.get(cls) ?? []) {
         const inherited = visit(base);
         if (inherited.length > 0) return inherited;

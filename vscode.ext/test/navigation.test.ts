@@ -1479,7 +1479,7 @@ describe('navigation', () => {
     expect(hoverText(ws, file, '$v.col', 0, '$v.'.length)).toBeUndefined();
   });
 
-  it('F26: выводит тип поля из опций конструктора', () => {
+  it('F26: выводит тип поля из опций конструктора (цепочка apus-blog)', () => {
     const { dir, cfg } = setup('f26');
     const ws = openWorkspace(dir, cfg);
     const controller = path.join(dir, 'controllers', 'blog.p');
@@ -1524,6 +1524,30 @@ describe('navigation', () => {
       ),
     ).toEqual([posOf(pair, '@ping', 1, 1).line]);
 
+    const namedController = path.join(dir, 'controllers', 'named_manager.p');
+    expect(
+      def(ws, namedController, '^self.blog.listPublished', 0, '^self.blog.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(blog), posOf(blog, '@listPublished', 0, 1).line]]);
+
+    const aliasController = path.join(dir, 'controllers', 'alias_manager.p');
+    expect(
+      def(ws, aliasController, '^self.item.listPublished', 0, '^self.item.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(blog), posOf(blog, '@listPublished', 0, 1).line]]);
+
+    const conflictController = path.join(dir, 'controllers', 'conflict_manager.p');
+    expect(
+      def(ws, conflictController, '^self.item.ping', 0, '^self.item.'.length),
+    ).toEqual([]);
+    expect(
+      hoverText(ws, conflictController, '^self.item', 0, '^self.'.length),
+    ).toBeUndefined();
+
     const config = path.join(dir, 'app', 'config.p');
     const returnDef = def(ws, config, '^lManager.list', 0, '^lManager.'.length);
     expect(returnDef.map((d) => [d.uri, d.range.start.line])).toEqual([
@@ -1531,6 +1555,9 @@ describe('navigation', () => {
     ]);
 
     expect(def(ws, controller, '^self.blog.ping', 0, '^self.blog.'.length)).toEqual([]);
+    expect(
+      hoverText(ws, controller, '^self.blog.ping', 0, '^self.'.length),
+    ).toBeUndefined();
   });
 
   it('F24b: hover показывает алиасы, свойства, ORM-поля и CSQL', () => {
