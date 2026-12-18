@@ -23,9 +23,10 @@ Pointer. При невалидном слое команда завершает�
 builtin-каталога лежат в `dist/builtin.json`.
 
 Сервер поддерживает инкрементальную синхронизацию документов, definition,
-references, `documentHighlight` и `semanticTokens/full` со стандартной легендой
-LSP. Multi-root workspace (`workspaceFolders` и `didChangeWorkspaceFolders`)
-тоже поддерживается: каждая папка workspace — независимый проект.
+references, `documentHighlight`, `workspace/symbol` и `semanticTokens/full` со
+стандартной легендой LSP. Multi-root workspace (`workspaceFolders` и
+`didChangeWorkspaceFolders`) тоже поддерживается: каждая папка workspace —
+независимый проект.
 
 ## Файлы каталога
 

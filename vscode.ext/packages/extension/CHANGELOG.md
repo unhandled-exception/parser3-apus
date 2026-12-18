@@ -7,6 +7,12 @@
 
 ### Добавлено
 
+- Навигация по коду: definition и references для переменных и полей класса
+  (параметры, `[locals;...]`, `result`, `@OPTIONS locals`, `$self.field` и
+  `$field` с учётом `@BASE`; переход по получателю `^var.method[]` работает как
+  по `$var`); `^self.method[]` и `^BASE:method[]`, унаследованные методы и
+  методы PF2-миксинов (`assignModule`); `workspace/symbol` для классов, методов
+  и полей классов.
 - Scope-aware document highlight для переменных, locals/параметров, полей
   классов, hash-ключей `$.field` и методов Parser3 с учётом `resolveCall`.
 - Скиллы `parser3-apus` и `parser3-pf2` поставляются в VSIX через

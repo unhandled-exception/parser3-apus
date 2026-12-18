@@ -15,6 +15,7 @@ import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
+import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import { WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
@@ -200,6 +201,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         referencesProvider: true,
         documentHighlightProvider: true,
         documentSymbolProvider: true,
+        workspaceSymbolProvider: true,
         semanticTokensProvider: {
           legend: semanticTokensLegend,
           full: true,
@@ -305,6 +307,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return [];
     return getDocumentSymbols(state.parsed, state.document.getText());
+  });
+
+  connection.onWorkspaceSymbol((params) => {
+    if (!workspace) return [];
+    return getWorkspaceSymbols(workspace, params.query ?? '');
   });
 
   connection.languages.semanticTokens.on((params) => {

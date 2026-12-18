@@ -7,6 +7,15 @@ import {
   locationAt,
 } from './project';
 import { compareLocations } from './util';
+import {
+  VariableIndex,
+  VariableTarget,
+  buildVariableIndex,
+  findVariableTargetAt,
+  mayHaveVariableAt,
+  variableDefinitionLocations,
+  variableReferenceLocations,
+} from './variables';
 
 function dedupeLocations(locations: TextRangeLocation[]): TextRangeLocation[] {
   const seen = new Set<string>();
@@ -87,6 +96,17 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
   return { kind: 'none' };
 }
 
+function variableTargetAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+): { index: VariableIndex; target: VariableTarget } | undefined {
+  if (!mayHaveVariableAt(file, offset)) return undefined;
+  const index = buildVariableIndex(project);
+  const target = findVariableTargetAt(index, file, offset);
+  return target ? { index, target } : undefined;
+}
+
 function projectMethodsToLocations(methods: Array<{ file: IndexedFile; method: MethodDeclaration }>): TextRangeLocation[] {
   return methods.map((m) => locationAt(m.file, m.method.nameRange));
 }
@@ -100,6 +120,10 @@ export function getDefinition(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
+  const variable = variableTargetAt(project, file, offset);
+  if (variable) {
+    return dedupeLocations(variableDefinitionLocations(variable.index, variable.target));
+  }
   const symbol = classifyOffset(project, file, offset);
   if (symbol.kind === 'none') return [];
   if (symbol.kind === 'use-path') {
@@ -174,6 +198,12 @@ export function getReferences(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
+  const variable = variableTargetAt(project, file, offset);
+  if (variable) {
+    return dedupeLocations(
+      variableReferenceLocations(variable.index, variable.target, includeDeclaration),
+    );
+  }
   const symbol = classifyOffset(project, file, offset);
   if (symbol.kind === 'none') return [];
 

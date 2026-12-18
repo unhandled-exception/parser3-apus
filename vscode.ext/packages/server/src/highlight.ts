@@ -1,7 +1,6 @@
 import {
   CallSite,
   CstNode,
-  MethodDeclaration,
   ParseResult,
   Range,
   offsetToPosition,
@@ -13,6 +12,13 @@ import {
   Range as LspRange,
 } from 'vscode-languageserver/node';
 import type { CallResolution } from './project';
+import {
+  MethodVariableInfo,
+  buildMethodInfos,
+  classNameAt,
+  isHashKeyOccurrence,
+  methodKey,
+} from './variables';
 
 export type CallResolver = (call: CallSite) => CallResolution;
 
@@ -29,23 +35,6 @@ interface HighlightEntry {
   range: Range;
   hitRanges: Range[];
   kind: DocumentHighlightKind;
-}
-
-interface DeclarationEntry {
-  name: string;
-  range: Range;
-}
-
-interface MethodInfo {
-  method: MethodDeclaration;
-  key: string;
-  className: string;
-  localNames: Set<string>;
-  declarations: DeclarationEntry[];
-}
-
-function methodKey(method: MethodDeclaration): string {
-  return `${method.range.start}:${method.range.end}:${method.className}:${method.name}`;
 }
 
 function methodPair(className: string, methodName: string): string {
@@ -81,84 +70,18 @@ function findContainer(containers: ContainerRange[], range: Range): ContainerRan
   return best;
 }
 
-function isHashKeyOccurrence(
-  occurrence: ParseResult['symbols']['variables'][number],
-  text: string,
-): boolean {
-  return (
-    occurrence.rawName === 'self' &&
-    occurrence.propertyChain.length > 0 &&
-    text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.'
-  );
-}
-
-function classNameAt(parsed: ParseResult, offset: number): string {
-  const method = parsed.enclosingMethod(offset);
-  if (method) return method.className;
-  let className = 'MAIN';
-  for (const decl of parsed.symbols.classes) {
-    if (decl.range.start <= offset) className = decl.name;
-  }
-  return className;
-}
-
-function buildMethodInfos(parsed: ParseResult, text: string): Map<string, MethodInfo> {
-  const writesByMethod = new Map<string, Set<string>>();
-  for (const occurrence of parsed.symbols.variables) {
-    if (occurrence.kind !== 'write') continue;
-    if (occurrence.propertyChain.length > 0 || occurrence.name === 'self') continue;
-    if (isHashKeyOccurrence(occurrence, text)) continue;
-    const method = parsed.enclosingMethod(occurrence.range.start);
-    if (!method) continue;
-    const key = methodKey(method);
-    let names = writesByMethod.get(key);
-    if (!names) {
-      names = new Set<string>();
-      writesByMethod.set(key, names);
-    }
-    names.add(occurrence.name);
-  }
-
-  const infos = new Map<string, MethodInfo>();
-  for (const method of parsed.symbols.methods) {
-    const info: MethodInfo = {
-      method,
-      key: methodKey(method),
-      className: method.className,
-      localNames: new Set<string>(['result']),
-      declarations: [],
-    };
-    for (const parameter of method.parameters) {
-      info.localNames.add(parameter.name);
-      info.declarations.push({ name: parameter.name, range: parameter.nameRange });
-    }
-    for (const local of method.locals) {
-      info.localNames.add(local.name);
-      info.declarations.push({ name: local.name, range: local.nameRange });
-    }
-    if (method.explicitResult && method.explicitResultRange) {
-      info.declarations.push({ name: 'result', range: method.explicitResultRange });
-    }
-    if (method.allVarsLocal) {
-      for (const name of writesByMethod.get(info.key) ?? []) info.localNames.add(name);
-    }
-    infos.set(info.key, info);
-  }
-  return infos;
-}
-
 function localInfoAt(
   parsed: ParseResult,
-  methodInfos: Map<string, MethodInfo>,
+  methodInfos: Map<string, MethodVariableInfo>,
   offset: number,
-): MethodInfo | undefined {
+): MethodVariableInfo | undefined {
   const method = parsed.enclosingMethod(offset);
   return method ? methodInfos.get(methodKey(method)) : undefined;
 }
 
 function variableScopeKey(
   parsed: ParseResult,
-  methodInfos: Map<string, MethodInfo>,
+  methodInfos: Map<string, MethodVariableInfo>,
   name: string,
   offset: number,
   text: string,
@@ -173,7 +96,7 @@ function addVariableEntries(
   parsed: ParseResult,
   text: string,
   containers: ContainerRange[],
-  methodInfos: Map<string, MethodInfo>,
+  methodInfos: Map<string, MethodVariableInfo>,
   entries: HighlightEntry[],
 ): void {
   for (const info of methodInfos.values()) {
@@ -261,7 +184,7 @@ function addVariableEntries(
 
 function unresolvedCallKey(
   parsed: ParseResult,
-  methodInfos: Map<string, MethodInfo>,
+  methodInfos: Map<string, MethodVariableInfo>,
   call: CallSite,
 ): string {
   const method = call.enclosingMethod ?? parsed.enclosingMethod(call.range.start);
@@ -290,7 +213,7 @@ function unresolvedCallKey(
 function addMethodEntries(
   parsed: ParseResult,
   resolveCall: CallResolver | undefined,
-  methodInfos: Map<string, MethodInfo>,
+  methodInfos: Map<string, MethodVariableInfo>,
   entries: HighlightEntry[],
 ): void {
   for (const method of parsed.symbols.methods) {
