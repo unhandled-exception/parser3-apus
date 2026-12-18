@@ -8,6 +8,11 @@
 
 ### Добавлено
 
+- `apus build --lto`: opt-in LTO только для C++-кода Parser3 (GCC, Clang,
+  Apple Clang); `apus build` проверяет компиляцию и линковку; флаг отражается
+  в `build:`/`--print-config`, `build/config-flags` и `build/receipt.txt`,
+  LTO-профиль без baseline не сравнивается с обычным в size gate; отчёт по
+  матрице `-O2`/`-O3` и LTO — в `docs/parser3-bench.md` (#345).
 - `tools/bench-parser3.sh` и фикстуры `bench/parser3/`: воспроизводимый
   бенчмарк Parser3 для сравнения вариантов сборки по времени
   компиляции/выполнения, CPU, wall-clock, RSS и размеру бинарника; в CI

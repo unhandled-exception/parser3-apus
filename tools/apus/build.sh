@@ -32,6 +32,7 @@ build_mail=
 build_amqp=
 build_redis=
 build_strip=
+build_lto=
 do_clean=
 do_rebuild=
 do_verify=
@@ -80,6 +81,9 @@ Apus options:
   --verify                      rebuild bundled libraries from scratch
                                 (checksums are always verified)
   --print-config                print the canonical "build:" line and exit
+  --lto                         enable LTO for the Parser3 C++ build only
+                                (GCC, Clang or Apple Clang; vendored
+                                libraries stay without LTO)
 
 Any other option is passed to parser3/configure (for example
 --disable-safe-mode). Options that apus build owns (--sysconfdir,
@@ -128,6 +132,7 @@ while [ $# -gt 0 ]; do
 			die "$arg is no longer supported: system OpenSSL >= 3.0 is always required; remove the flag"
 			;;
 		--strip) build_strip=1 ;;
+		--lto) build_lto=1 ;;
 		--clean) do_clean=1 ;;
 		--rebuild) do_clean=1; do_rebuild=1 ;;
 		--verify) do_verify=1 ;;
@@ -204,6 +209,7 @@ fi
 canonical_flags() {
 	flags=
 	[ -n "$build_strip" ] && flags="$flags --strip"
+	[ -n "$build_lto" ] && flags="$flags --lto"
 	[ "$build_xml" = no ] && flags="$flags --without-xml"
 	[ "$build_pcre" = pcre ] && flags="$flags --without-pcre2"
 	case "$build_mail" in
@@ -234,6 +240,64 @@ fi
 
 CANON=$(canonical_flags)
 echo "--- apus build: ${CANON:-no profile} ---"
+
+LTO_CXXFLAGS=
+LTO_LDFLAGS=
+
+resolve_lto_flags() {
+	[ -n "$build_lto" ] || return 0
+
+	lto_cxx=${CXX:-}
+	if [ -z "$lto_cxx" ]; then
+		for candidate in g++ c++ clang++; do
+			if command -v "$candidate" >/dev/null 2>&1; then
+				lto_cxx=$candidate
+				break
+			fi
+		done
+	fi
+	[ -n "$lto_cxx" ] || die "--lto: C++ compiler not found (set CXX); supported compilers: GCC and Clang"
+
+	set -f
+	# shellcheck disable=SC2086
+	lto_macros=$(printf '' | $lto_cxx -dM -E -x c++ - 2>/dev/null || true)
+	if printf '%s\n' "$lto_macros" | grep -q '^#define __clang__ '; then
+		LTO_CXXFLAGS="-flto"
+		LTO_LDFLAGS="-flto"
+	elif printf '%s\n' "$lto_macros" | grep -q '^#define __GNUC__ '; then
+		LTO_CXXFLAGS="-flto=auto -fno-fat-lto-objects"
+		LTO_LDFLAGS="-flto=auto"
+	else
+		set +f
+		die "--lto: C++ compiler '$lto_cxx' is not supported or not found; supported compilers: GCC and Clang"
+	fi
+	set +f
+
+	lto_probe_dir=$(mktemp -d "${TMPDIR:-/tmp}/apus-lto-probe.XXXXXX") || die "--lto: cannot create probe directory"
+	cat > "$lto_probe_dir/probe.C" <<'PROBE'
+#include <cstdio>
+int main() {
+	std::puts("ok");
+	return 0;
+}
+PROBE
+	set -f
+	# shellcheck disable=SC2086
+	if ! $lto_cxx $LTO_CXXFLAGS "$lto_probe_dir/probe.C" $LTO_LDFLAGS -o "$lto_probe_dir/probe" >"$lto_probe_dir/log" 2>&1; then
+		set +f
+		cat "$lto_probe_dir/log" >&2
+		rm -rf "$lto_probe_dir"
+		die "--lto: cannot compile and link with '$lto_cxx' ($LTO_CXXFLAGS / $LTO_LDFLAGS); check the LTO linker plugin or remove --lto"
+	fi
+	set +f
+	if ! "$lto_probe_dir/probe" >/dev/null 2>&1; then
+		rm -rf "$lto_probe_dir"
+		die "--lto: probe binary produced by '$lto_cxx' failed to run"
+	fi
+	rm -rf "$lto_probe_dir"
+}
+
+resolve_lto_flags
 
 ################################## Sources ##################################
 
@@ -484,6 +548,11 @@ build_parser() (
 	set -eu
 	# Build the whole Parser3 tree as C++17, appending to caller flags.
 	CXXFLAGS="${CXXFLAGS:--g -O2} -std=c++17 -Wno-narrowing"
+	if [ -n "$build_lto" ]; then
+		CXXFLAGS="$CXXFLAGS $LTO_CXXFLAGS"
+		LDFLAGS="${LDFLAGS:+$LDFLAGS }$LTO_LDFLAGS"
+		export LDFLAGS
+	fi
 	export CXXFLAGS
 	copy_parser3
 	branding_env
@@ -531,6 +600,8 @@ build_parser() (
 
 	printf '%s\n' "flags: $(canonical_flags)" \
 		"cxxflags:$CXXFLAGS" \
+		"cflags:${CFLAGS-}" \
+		"ldflags:${LDFLAGS-}" \
 		"branding:${PARSER_VERSION_SUFFIX}|${PARSER_AUTHOR_SUFFIX}|${PARSER_COPYRIGHT_LINE}" "$@" \
 		> "$BUILD/config-flags.new"
 	cd "$BUILD/parser3"
@@ -614,6 +685,9 @@ mkdir -p "$BUILD"
 {
 	echo "version: $(apus_upstream_version)$(apus_version_suffix)"
 	echo "build: $(canonical_flags)"
+	if [ -n "$build_lto" ]; then
+		echo "lto: $LTO_CXXFLAGS / $LTO_LDFLAGS"
+	fi
 	echo "jobs: $jobs"
 	echo "prefix: $PREFIX"
 	echo "uname: $(uname -a)"

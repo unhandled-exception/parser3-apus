@@ -104,7 +104,13 @@ jobs:
         run: PLATFORM=linux/amd64 ./docker/run-bench.sh --repeats 2 --warmup 1
       - name: Parser3 benchmark (informational)
         continue-on-error: true
-        run: PLATFORM=linux/amd64 ./docker/run-bench-parser3.sh --repeats 2 --warmup 1
+        run: >
+          PLATFORM=linux/amd64 ./docker/run-bench-parser3.sh
+          --variant "o2:-O2"
+          --variant "o2-lto:-O2;--lto"
+          --variant "o3:-O3"
+          --variant "o3-lto:-O3;--lto"
+          --repeats 2 --warmup 1
 
   # Fast feedback for the standalone unit tier: no Parser build, no Docker.
   unit-linux:

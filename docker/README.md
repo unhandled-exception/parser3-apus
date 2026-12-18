@@ -137,5 +137,7 @@ baseline пишется, size gate пропускается. Baseline пишет
 
 `check-size.sh` выбирает baseline по совпадению `platform:` и `build:` с
 `apus build --print-config`. Если для платформы есть baseline только другого
-профиля, скрипт падает с требованием пересобрать baseline. Лимит —
-`SIZE_DELTA_LIMIT=102400`. Пустой профиль пропускает size gate.
+профиля, скрипт падает с требованием пересобрать baseline. LTO-профиль без
+своего baseline пропускает size gate с предупреждением и не сравнивается с
+обычным baseline. Лимит — `SIZE_DELTA_LIMIT=102400`. Пустой профиль
+пропускает size gate.
