@@ -103,6 +103,11 @@ typography; it has no Russian-original translation.
   the text as is.
 - Prefer concrete names, numbers and examples over abstractions. Replace vague
   pointers («эти классы», «данный документ», "this file") with the actual name.
+- Avoid demonstrative pronouns `этот`, `эта`, `это`, `эти` when pointing to the
+  project, repository, document, section, file or command. Name the object
+  directly: `проект parser3-apus`, `репозиторий parser3-apus`,
+  `раздел «…»`, `файл …`. Keep the pronoun only when the nearest named
+  referent is unambiguous.
 - Prefer verbs and the active voice: «осуществляет доставку» → «доставляет»,
   "is validated by" → "the tool validates".
 - One thought per sentence. Split chains of clauses and long noun phrases.
@@ -144,6 +149,9 @@ Full catalogs live in `~/.agents/skills/ru-text/references/typography.md` and
 
 - [ ] Main point is in the first paragraph of the document and each section.
 - [ ] No vague pointers: every «этот», «данный», «эти» has a named referent.
+- [ ] No bare «этот»/«эта»/«это»/«эти»: the project, repository, file, section
+      or command is named directly; a pronoun stays only with an unambiguous
+      named referent.
 - [ ] No bureaucratese: «данный», «является», «осуществляется», «в целях».
 - [ ] Evaluations are backed by facts or removed; no invented facts.
 - [ ] Passive voice has a reason; otherwise the actor is named.
