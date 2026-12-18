@@ -7,6 +7,15 @@ import {
   locationAt,
 } from './project';
 import { compareLocations } from './util';
+import {
+  VariableIndex,
+  VariableTarget,
+  buildVariableIndex,
+  findVariableTargetAt,
+  mayHaveVariableAt,
+  variableDefinitionLocations,
+  variableReferenceLocations,
+} from './variables';
 
 function dedupeLocations(locations: TextRangeLocation[]): TextRangeLocation[] {
   const seen = new Set<string>();
@@ -23,10 +32,11 @@ function dedupeLocations(locations: TextRangeLocation[]): TextRangeLocation[] {
 
 type SymbolAt =
   | { kind: 'class'; name: string; decl?: boolean }
+  | { kind: 'base-class'; names: string[] }
   | { kind: 'method-call'; call: CallSite }
   | { kind: 'method-decl'; method: MethodDeclaration }
   | { kind: 'chain-property'; call: CallSite; segment: number }
-  | { kind: 'use-path'; range: Range; edgeTarget?: string }
+  | { kind: 'use-path'; range: Range; rawPath?: string; edgeTarget?: string }
   | { kind: 'none' };
 
 function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number): SymbolAt {
@@ -34,7 +44,7 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
   // Пути @USE
   for (const directive of symbols.useDirectives) {
     if (offset >= directive.pathRange.start && offset <= directive.pathRange.end) {
-      return { kind: 'use-path', range: directive.pathRange };
+      return { kind: 'use-path', range: directive.pathRange, rawPath: directive.path };
     }
   }
   for (const useCall of symbols.useCalls) {
@@ -43,7 +53,7 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
       offset >= useCall.pathRange.start &&
       offset <= useCall.pathRange.end
     ) {
-      return { kind: 'use-path', range: useCall.pathRange };
+      return { kind: 'use-path', range: useCall.pathRange, rawPath: useCall.path };
     }
   }
   // Объявления классов
@@ -68,6 +78,11 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
   const callHit = project.findCallAt(file, offset);
   if (callHit) {
     if (callHit.part === 'class' && callHit.call.className) {
+      if (callHit.call.className === 'BASE') {
+        const owner = callHit.call.enclosingMethod?.className;
+        const names = owner ? project.getClassBases(owner) : [];
+        return names.length > 0 ? { kind: 'base-class', names } : { kind: 'none' };
+      }
       return { kind: 'class', name: callHit.call.className };
     }
     if (callHit.part === 'method') {
@@ -87,6 +102,40 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
   return { kind: 'none' };
 }
 
+function variableTargetAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+): { index: VariableIndex; target: VariableTarget } | undefined {
+  if (!mayHaveVariableAt(file, offset)) return undefined;
+  const index = buildVariableIndex(project);
+  const target = findVariableTargetAt(index, file, offset);
+  return target ? { index, target } : undefined;
+}
+
+function classReferences(
+  project: ProjectIndex,
+  names: string[],
+  includeDeclaration: boolean,
+): TextRangeLocation[] {
+  const locations: TextRangeLocation[] = [];
+  for (const name of names) {
+    const projectDecls = project.findClassDeclarations(name);
+    const catalogClass = project.getSnapshot().classByName.get(name);
+    if (projectDecls.length === 0 && !catalogClass) continue;
+    if (includeDeclaration) {
+      for (const d of projectDecls) {
+        locations.push(locationAt(d.file, d.decl.nameRange));
+      }
+    }
+    for (const { file: refFile, ref } of project.getAllClassReferences(name)) {
+      if (project.isDynamicOffset(refFile, ref.nameRange.start)) continue;
+      locations.push(locationAt(refFile, ref.nameRange));
+    }
+  }
+  return dedupeLocations(locations);
+}
+
 function projectMethodsToLocations(methods: Array<{ file: IndexedFile; method: MethodDeclaration }>): TextRangeLocation[] {
   return methods.map((m) => locationAt(m.file, m.method.nameRange));
 }
@@ -100,13 +149,24 @@ export function getDefinition(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
+  const variable = variableTargetAt(project, file, offset);
+  if (variable) {
+    return dedupeLocations(variableDefinitionLocations(variable.index, variable.target));
+  }
   const symbol = classifyOffset(project, file, offset);
   if (symbol.kind === 'none') return [];
   if (symbol.kind === 'use-path') {
     const edge = project.findEdgeBySource(uri, symbol.range);
-    if (!edge) return [];
-    const target = project.getEdgeTargetLocation(edge);
-    return target ? [target] : [];
+    if (edge) {
+      const target = project.getEdgeTargetLocation(edge);
+      return target ? [target] : [];
+    }
+    if (!symbol.rawPath) return [];
+    const targets = project
+      .resolvePathCandidates(file.path, symbol.rawPath)
+      .map((targetPath) => project.getFile(targetPath))
+      .filter((target): target is IndexedFile => !!target);
+    return dedupeLocations(targets.map((target) => locationAt(target, { start: 0, end: 0 })));
   }
   if (symbol.kind === 'class') {
     const decls = project.findClassDeclarations(symbol.name);
@@ -116,6 +176,15 @@ export function getDefinition(
       );
     }
     return [];
+  }
+  if (symbol.kind === 'base-class') {
+    const locations: TextRangeLocation[] = [];
+    for (const name of symbol.names) {
+      for (const d of project.findClassDeclarations(name)) {
+        locations.push(locationAt(d.file, d.decl.nameRange));
+      }
+    }
+    return dedupeLocations(locations);
   }
   if (symbol.kind === 'method-decl') {
     const method = symbol.method;
@@ -174,6 +243,12 @@ export function getReferences(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
+  const variable = variableTargetAt(project, file, offset);
+  if (variable) {
+    return dedupeLocations(
+      variableReferenceLocations(variable.index, variable.target, includeDeclaration),
+    );
+  }
   const symbol = classifyOffset(project, file, offset);
   if (symbol.kind === 'none') return [];
 
@@ -191,21 +266,10 @@ export function getReferences(
   }
 
   if (symbol.kind === 'class') {
-    const name = symbol.name;
-    const projectDecls = project.findClassDeclarations(name);
-    const catalogClass = project.getSnapshot().classByName.get(name);
-    if (projectDecls.length === 0 && !catalogClass) return [];
-    const locations: TextRangeLocation[] = [];
-    if (includeDeclaration) {
-      for (const d of projectDecls) {
-        locations.push(locationAt(d.file, d.decl.nameRange));
-      }
-    }
-    for (const { file: refFile, ref } of project.getAllClassReferences(name)) {
-      if (project.isDynamicOffset(refFile, ref.nameRange.start)) continue;
-      locations.push(locationAt(refFile, ref.nameRange));
-    }
-    return dedupeLocations(locations);
+    return classReferences(project, [symbol.name], includeDeclaration);
+  }
+  if (symbol.kind === 'base-class') {
+    return classReferences(project, symbol.names, includeDeclaration);
   }
 
   if (symbol.kind === 'method-decl') {

@@ -200,6 +200,7 @@ export class ProjectIndex {
   private methodsByClass = new Map<string, Map<string, ProjectMethodDeclaration[]>>();
   private baseByClass = new Map<string, string[]>();
   private chainClasses = new Set<string>();
+  private mixinsByClass = new Map<string, Set<string>>();
   private modulesByClass = new Map<string, Map<string, ChainModuleBinding>>();
   private exportedFieldsByClass = new Map<
     string,
@@ -448,7 +449,7 @@ export class ProjectIndex {
     return file;
   }
 
-  private resolveIncludePath(
+  private resolveIncludePathDirect(
     originFile: string,
     rawPath: string,
   ): string | undefined {
@@ -485,6 +486,30 @@ export class ProjectIndex {
       if (fs.existsSync(candidate)) return canonicalPath(candidate);
     }
     return undefined;
+  }
+
+  private findFilesBySuffix(rawPath: string): string[] {
+    let p = rawPath.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/^\/+/, '');
+    p = path.posix.normalize(p);
+    if (!p || p === '.' || p.startsWith('..')) return [];
+    const suffix = `/${p}`;
+    return [...this.files.keys()]
+      .filter((filePath) => filePath.replace(/\\/g, '/').endsWith(suffix))
+      .sort();
+  }
+
+  resolvePathCandidates(originFile: string, rawPath: string): string[] {
+    if (this.hasCustomUse) return [];
+    const direct = this.resolveIncludePathDirect(originFile, rawPath);
+    if (direct) return [direct];
+    return this.findFilesBySuffix(rawPath);
+  }
+
+  private resolveIncludePath(originFile: string, rawPath: string): string | undefined {
+    const direct = this.resolveIncludePathDirect(originFile, rawPath);
+    if (direct) return direct;
+    const candidates = this.findFilesBySuffix(rawPath);
+    return candidates.length === 1 ? candidates[0] : undefined;
   }
 
   private resolveIncludesForFile(file: IndexedFile): void {
@@ -719,6 +744,7 @@ export class ProjectIndex {
 
   private rebuildChainMetadata(sortedFiles: IndexedFile[]): void {
     this.chainClasses.clear();
+    this.mixinsByClass.clear();
     this.modulesByClass.clear();
     this.exportedFieldsByClass.clear();
     this.variableClassTypes.clear();
@@ -756,6 +782,12 @@ export class ProjectIndex {
           call.methodName === 'mixin'
         ) {
           this.chainClasses.add(owner);
+          let mixins = this.mixinsByClass.get(owner);
+          if (!mixins) {
+            mixins = new Set<string>();
+            this.mixinsByClass.set(owner, mixins);
+          }
+          mixins.add(call.className!);
           const exported = this.extractExportedFields(file, call);
           if (exported.length > 0) {
             let fields = this.exportedFieldsByClass.get(owner);
@@ -1062,15 +1094,72 @@ export class ProjectIndex {
     return this.classDeclsByName.get(name) ?? [];
   }
 
+  getClassBases(className: string): string[] {
+    return this.baseByClass.get(className) ?? [];
+  }
+
+  getClassMixins(className: string): string[] {
+    const result: string[] = [];
+    for (const cls of [className, ...this.getClassAncestors(className)]) {
+      for (const mixin of this.mixinsByClass.get(cls) ?? []) {
+        if (!result.includes(mixin)) result.push(mixin);
+      }
+    }
+    return result;
+  }
+
+  getClassAncestors(className: string): string[] {
+    const result: string[] = [];
+    const visited = new Set<string>([className]);
+    let frontier = [className];
+    while (frontier.length > 0) {
+      const next: string[] = [];
+      for (const cls of frontier) {
+        for (const base of this.baseByClass.get(cls) ?? []) {
+          if (visited.has(base)) continue;
+          visited.add(base);
+          result.push(base);
+          next.push(base);
+        }
+      }
+      frontier = next;
+    }
+    return result;
+  }
+
+  private methodDeclarationKey(declaration: ProjectMethodDeclaration): string {
+    return `${declaration.file.path}|${declaration.method.nameRange.start}|${declaration.method.nameRange.end}`;
+  }
+
   findMethodDeclarations(className: string, methodName: string): ProjectMethodDeclaration[] {
-    const visited = new Set<string>();
-    let current: string | undefined = className;
-    while (current && !visited.has(current)) {
-      visited.add(current);
-      const found = this.methodsByClass.get(current)?.get(methodName);
-      if (found && found.length > 0) return found;
-      const bases: string[] = this.baseByClass.get(current) ?? [];
-      current = bases[0];
+    const direct = this.methodsByClass.get(className)?.get(methodName) ?? [];
+    if (direct.length > 0) return direct;
+    const visited = new Set<string>([className]);
+    let frontier = [className];
+    while (frontier.length > 0) {
+      const next: string[] = [];
+      const found: ProjectMethodDeclaration[] = [];
+      const seen = new Set<string>();
+      for (const cls of frontier) {
+        for (const base of this.baseByClass.get(cls) ?? []) {
+          if (visited.has(base)) continue;
+          visited.add(base);
+          const declarations = this.methodsByClass.get(base)?.get(methodName) ?? [];
+          if (declarations.length > 0) {
+            for (const declaration of declarations) {
+              const key = this.methodDeclarationKey(declaration);
+              if (!seen.has(key)) {
+                seen.add(key);
+                found.push(declaration);
+              }
+            }
+          } else {
+            next.push(base);
+          }
+        }
+      }
+      if (found.length > 0) return found;
+      frontier = next;
     }
     return [];
   }
@@ -1228,35 +1317,80 @@ export class ProjectIndex {
       };
     };
 
+    const dedupeDeclarations = (
+      declarations: ProjectMethodDeclaration[],
+    ): ProjectMethodDeclaration[] => {
+      const seen = new Set<string>();
+      const out: ProjectMethodDeclaration[] = [];
+      for (const declaration of declarations) {
+        const key = this.methodDeclarationKey(declaration);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(declaration);
+      }
+      return out;
+    };
+    const lookupMixinDeclarations = (
+      className: string,
+      methodName: string,
+    ): ProjectMethodDeclaration[] => {
+      const declarations: ProjectMethodDeclaration[] = [];
+      for (const mixin of this.getClassMixins(className)) {
+        declarations.push(...this.findMethodDeclarations(mixin, methodName));
+      }
+      return dedupeDeclarations(declarations);
+    };
+    const catalogFallbackForHierarchy = (
+      className: string,
+      methodName: string,
+    ): CallResolution | undefined => {
+      const visited = new Set<string>();
+      const queue = [className];
+      while (queue.length > 0) {
+        const cls = queue.shift()!;
+        if (visited.has(cls)) continue;
+        visited.add(cls);
+        if (this.findClassDeclarations(cls).length === 0) {
+          const cat = catalogLookup(cls, methodName);
+          if (cat.catalogClass) return { projectDeclarations: [], ...cat };
+          continue;
+        }
+        for (const base of this.baseByClass.get(cls) ?? []) queue.push(base);
+      }
+      return undefined;
+    };
+
     if (call.callSyntax === 'static' || call.callSyntax === 'constructor') {
       const className = call.className;
       if (!className) return result;
-      const projectDecls = this.findMethodDeclarations(className, call.methodName);
+      if (className === 'BASE') {
+        const owner = call.enclosingMethod?.className;
+        if (!owner) return result;
+        const bases = this.getClassBases(owner);
+        const declarations: ProjectMethodDeclaration[] = [];
+        for (const base of bases) {
+          declarations.push(...this.findMethodDeclarations(base, call.methodName));
+          declarations.push(...lookupMixinDeclarations(base, call.methodName));
+        }
+        if (declarations.length > 0) {
+          result.projectDeclarations = dedupeDeclarations(declarations);
+          return result;
+        }
+        for (const base of bases) {
+          const cat = catalogFallbackForHierarchy(base, call.methodName);
+          if (cat) return cat;
+        }
+        return result;
+      }
+      const projectDecls = dedupeDeclarations([
+        ...this.findMethodDeclarations(className, call.methodName),
+        ...lookupMixinDeclarations(className, call.methodName),
+      ]);
       if (projectDecls.length > 0) {
         result.projectDeclarations = projectDecls;
         return result;
       }
-      if (this.findClassDeclarations(className).length > 0) {
-        // Проектный класс есть, метод не найден; возможно, базовый класс из каталога.
-        let baseName: string | undefined;
-        const visited = new Set<string>([className]);
-        let current: string | undefined = className;
-        while (current && !visited.has(current)) {
-          visited.add(current);
-          const bases: string[] = this.baseByClass.get(current) ?? [];
-          current = bases[0];
-          if (current && this.findClassDeclarations(current).length === 0) {
-            baseName = current;
-            break;
-          }
-        }
-        if (baseName) {
-          const cat = catalogLookup(baseName, call.methodName);
-          if (cat.catalogClass) return { projectDeclarations: [], ...cat };
-        }
-        return result;
-      }
-      return { projectDeclarations: [], ...catalogLookup(className, call.methodName) };
+      return catalogFallbackForHierarchy(className, call.methodName) ?? result;
     }
 
     if (call.callSyntax === 'main') {
@@ -1307,6 +1441,22 @@ export class ProjectIndex {
     }
     if (call.receiverSegments && call.receiverSegments.length === 1) {
       const receiver = call.receiverSegments[0];
+      if (receiver === 'self' || receiver === '$self' || receiver === 'this' || receiver === '$this') {
+        const owner = call.enclosingMethod?.className;
+        if (owner) {
+          const declarations = dedupeDeclarations([
+            ...this.findMethodDeclarations(owner, call.methodName),
+            ...lookupMixinDeclarations(owner, call.methodName),
+          ]);
+          if (declarations.length > 0) {
+            result.projectDeclarations = declarations;
+            return result;
+          }
+          const cat = catalogFallbackForHierarchy(owner, call.methodName);
+          if (cat) return cat;
+        }
+        return result;
+      }
       if (!receiver.startsWith('$')) {
         const method = file.parse.enclosingMethod(call.range.start);
         const inferred = this.inferVariableType(file, receiver, call.range.start, method);

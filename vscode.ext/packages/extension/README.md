@@ -63,19 +63,31 @@ Node.js. For another editor or a system installation, use the standalone
   without semantic token colors. The extension does not duplicate lexemes that
   basic highlighting already colors (ordinary comments, strings, numbers,
   operators).
-- Navigation v1 supports definition and references for classes (`^Class:…`,
-  `@BASE`), methods (`^Class:method`, `^Class::method`, `^var.method` with
-  limited local type tracking), literal `@USE`/`^use` paths and `^include` (an
-  ordinary call to a project `@include`). PF2 `pfChainMixin`/`pfModelChainMixin`
+- Navigation supports definition and references for classes (`^Class:…`,
+  `@BASE`), methods (`^Class:method`, `^Class::method`, `^self.method`,
+  `^BASE:method`, `^var.method` with limited local type tracking, inherited
+  `@BASE` methods and PF2 mixins such as `assignModule`), variables and class
+  fields (parameters, `[locals;...]`, `result`, `@OPTIONS locals`,
+  `$self.field`, `$field`, including inherited fields along `@BASE`; the
+  receiver in `^var.method` navigates as `$var`), literal `@USE`/`^use` paths
+  (resolved relative to the including file, project roots/`classPath`, or a
+  unique path suffix in the workspace; ambiguous suffixes show a chooser; the
+  whole literal path is a document link) and `^include` (an ordinary call to a
+  project `@include`). For a variable without an explicit declaration,
+  definition lists every assignment; a variable or field without assignments
+  has no definition. Workspace symbol
+  search (`Cmd+T`/`Ctrl+T`) finds classes, methods and class fields; local
+  variables stay in the document outline. PF2 `pfChainMixin`/`pfModelChainMixin`
   lazy module chains (`^core.module.submodule.method[...]` and
   `^self.assignModule[name;classDef]`) resolve statically, including definitions
   on lazy module properties, literal `exportFields` and explicit `@GET_*`. The
-  extension does not resolve dynamic `^process`/`^eval` code or generated
-  `@GET_*` without a literal `assignModule`. Builtin, `apus/*` and catalog
-  symbols have no definition; references find workspace usages. Scope-aware
-  document highlights group variables and locals by method, fields by class,
-  hash-key options by enclosing construction, and methods by resolved class or
-  receiver.
+  extension does not resolve dynamic `^process`/`^eval` code, generated `@GET_*`
+  without a literal `assignModule`, dynamic names (`$[expr]`), hash keys
+  `$.name` or global variables such as `$request:uri`. Builtin, `apus/*` and
+  catalog symbols have no definition; references find workspace usages.
+  Scope-aware document highlights group variables and locals by method, fields
+  by class, hash-key options by enclosing construction, and methods by resolved
+  class or receiver.
 - The extension takes SQL contexts from the catalog. The catalog includes the
   builtin contexts `parser3.builtin.sql`, `parser-ru.sql-library`,
   `pf2.sql-connection`, `pf2.sql-orm-options`, `pf2.sql-orm-aggregate`,
@@ -157,8 +169,7 @@ example, describe a custom SQL helper or wrapper in
 
 ## Limitations
 
-- No variable navigation, hover, completion or unresolved-reference diagnostics
-  in v1.
+- No hover, completion or unresolved-reference diagnostics in v1.
 - The extension does not resolve dynamic paths, names or receivers,
   `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
   produces no false jumps or diagnostics for them.
@@ -252,21 +263,32 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   базовой подсветки для тем без semantic token colors. Расширение не дублирует
   лексемы, которые базовая подсветка уже окрашивает (обычные комментарии,
   строки, числа, операторы).
-- Навигация v1 поддерживает definition и references для классов (`^Class:…`,
-  `@BASE`), методов (`^Class:method`, `^Class::method`, `^var.method` с
-  ограниченным локальным трекингом типов), литеральных путей `@USE`/`^use` и
-  `^include` (обычный вызов проектного `@include`). Ленивые цепочки PF2
+- Навигация поддерживает definition и references для классов (`^Class:…`,
+  `@BASE`), методов (`^Class:method`, `^Class::method`, `^self.method`,
+  `^BASE:method`, `^var.method` с ограниченным локальным трекингом типов,
+  унаследованных методов `@BASE` и PF2-миксинов вроде `assignModule`),
+  переменных и полей классов (параметры, `[locals;...]`, `result`,
+  `@OPTIONS locals`, `$self.field`, `$field`, включая унаследованные поля по
+  `@BASE`; получатель в `^var.method` переходит как `$var`), литеральных путей
+  `@USE`/`^use` (ищутся относительно включающего файла, корней проекта/`classPath`
+  или по уникальному суффиксу пути в workspace; при нескольких совпадениях
+  показывается список выбора; весь литеральный путь работает как ссылка
+  документа) и `^include` (обычный вызов проектного `@include`). Для
+  переменной без явного объявления definition показывает все присваивания;
+  если присваиваний нет, definition пустой. Поиск символов по проекту
+  (`Cmd+T`/`Ctrl+T`) находит классы, методы и поля классов; локальные
+  переменные остаются в Outline файла. Ленивые цепочки PF2
   `pfChainMixin`/`pfModelChainMixin`
   (`^core.module.submodule.method[...]` и
   `^self.assignModule[name;classDef]`) расширение разрешает статически, включая
   definition на свойствах ленивых модулей, литеральные `exportFields` и явные
-  `@GET_*`.
-  Динамический код `^process`/`^eval` и сгенерированные `@GET_*` без
-  литерального `assignModule` оно не разрешает. У встроенных, `apus/*` и
-  каталожных символов definition пустой; references находят использования в
-  workspace. Scope-aware document highlight группирует переменные и locals по
-  методу, поля по классу, hash-ключи опций по объёмлющей конструкции, а методы —
-  по resolved классу или получателю.
+  `@GET_*`. Динамический код `^process`/`^eval`, сгенерированные `@GET_*` без
+  литерального `assignModule`, динамические имена (`$[expr]`), hash-ключи
+  `$.name` и глобальные переменные вроде `$request:uri` оно не разрешает.
+  У встроенных, `apus/*` и каталожных символов definition пустой; references
+  находят использования в workspace. Scope-aware document highlight группирует
+  переменные и locals по методу, поля по классу, hash-ключи опций по объёмлющей
+  конструкции, а методы — по resolved классу или получателю.
 - SQL-контексты расширение берёт из каталога. Каталог содержит встроенные
   контексты `parser3.builtin.sql`, `parser-ru.sql-library`,
   `pf2.sql-connection`, `pf2.sql-orm-options`, `pf2.sql-orm-aggregate`,
@@ -351,8 +373,7 @@ CST.
 
 ## Ограничения
 
-- В v1 нет навигации по переменным, hover, автодополнения и диагностик
-  неразрешённых ссылок.
+- В v1 нет hover, автодополнения и диагностик неразрешённых ссылок.
 - Расширение не разрешает динамические пути, имена и получатели, код
   `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
   них ложных переходов и диагностик.

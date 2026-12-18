@@ -5,10 +5,13 @@ import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { offsetToPosition, parse } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
+import { SymbolKind } from 'vscode-languageserver/node';
 import {
   WorkspaceManager,
   getDefinition,
+  getDocumentLinks,
   getReferences,
+  getWorkspaceSymbols,
 } from '../packages/server/src';
 
 const root = path.resolve(__dirname, '..');
@@ -197,7 +200,9 @@ describe('navigation', () => {
     expect(edges.some((e) => e.endsWith('dynamic.p'))).toBe(false);
     expect(def(ws, page, 'lib/literal.p', 0, 1)[0].uri).toBe(uriOf(lit));
     expect(def(ws, page, 'lib/conditional.p', 0, 1)[0].uri).toBe(uriOf(cond));
-    expect(def(ws, page, '$name', 0, 1)).toEqual([]);
+    const nameDef = def(ws, page, '$name', 0, 1);
+    expect(nameDef).toHaveLength(1);
+    expect(nameDef[0].range.start.line).toBe(4);
     const includeDef = def(ws, page, 'include', 0, 1);
     expect(includeDef.length).toBeGreaterThan(0);
     expect(includeDef[0].uri).toBe(uriOf(helper));
@@ -520,7 +525,360 @@ describe('navigation', () => {
     expect(def(ws, page, 'plain.accounts.run', 0, 'plain.accounts.'.length + 1)).toEqual([]);
   });
 
-  it('returns empty answers for dynamic calls, ^process/^eval and never navigates variables', () => {
+  it('F12: resolves ^self, ^BASE, inherited methods and PF2 mixins', () => {
+    const { dir, cfg } = setup('f12');
+    const ws = openWorkspace(dir, cfg);
+    const files = path.join(dir, 'files.p');
+    const model = path.join(dir, 'model.p');
+    const chain = path.join(dir, 'pf_chain.p');
+    const page = path.join(dir, 'page.p');
+
+    const baseCreate = def(ws, files, 'create', 1, 1);
+    expect(baseCreate).toHaveLength(1);
+    expect(baseCreate[0].uri).toBe(uriOf(model));
+    expect(baseCreate[0].range.start.line).toBe(3);
+
+    const baseClass = def(ws, files, 'BASE:create', 0, 1);
+    expect(baseClass.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(model), 1],
+    ]);
+    const baseClassRefs = refs(ws, files, 'BASE:create', 0, 1);
+    expect(baseClassRefs.map((r) => r.uri)).toEqual(
+      expect.arrayContaining([
+        uriOf(model),
+        uriOf(files),
+        uriOf(path.join(dir, 'child.p')),
+      ]),
+    );
+
+    const assignModule = def(ws, files, 'assignModule', 0, 1);
+    expect(assignModule).toHaveLength(1);
+    expect(assignModule[0].uri).toBe(uriOf(chain));
+    expect(assignModule[0].range.start.line).toBe(3);
+
+    const own = def(ws, files, 'own', 0, 1);
+    expect(own).toHaveLength(1);
+    expect(own[0].uri).toBe(uriOf(files));
+    expect(own[0].range.start.line).toBe(11);
+
+    const helper = def(ws, files, 'helper', 0, 1);
+    expect(helper).toHaveLength(1);
+    expect(helper[0].uri).toBe(uriOf(model));
+    expect(helper[0].range.start.line).toBe(7);
+
+    const childInherited = def(ws, page, 'helper', 0, 1);
+    expect(childInherited.map((d) => d.uri)).toEqual([uriOf(model)]);
+
+    const refsHelper = refs(ws, model, 'helper', 0, 1);
+    expect(refsHelper.map((r) => r.uri)).toEqual(
+      expect.arrayContaining([
+        uriOf(model),
+        uriOf(files),
+        uriOf(path.join(dir, 'child.p')),
+        uriOf(page),
+      ]),
+    );
+
+    const refsAssignModule = refs(ws, chain, 'assignModule', 0, 1);
+    expect(refsAssignModule.map((r) => r.uri)).toEqual(
+      expect.arrayContaining([uriOf(chain), uriOf(files)]),
+    );
+
+    const chainHost = path.join(dir, 'chain_host.p');
+    expect(def(ws, chainHost, 'modelOnly', 0, 1)).toEqual([]);
+  });
+
+  it('F13: navigates variables, fields, inheritance and receiver variables', () => {
+    const { dir, cfg } = setup('f13');
+    const ws = openWorkspace(dir, cfg);
+    const locals = path.join(dir, 'locals_main.p');
+    const base = path.join(dir, 'model_base.p');
+    const child = path.join(dir, 'model_child.p');
+    const other = path.join(dir, 'model_other.p');
+    const splitA = path.join(dir, 'split_a.p');
+    const splitB = path.join(dir, 'split_b.p');
+
+    const paramA = def(ws, locals, '$a', 0, 0);
+    expect(paramA).toHaveLength(1);
+    expect([paramA[0].uri, paramA[0].range.start.line]).toEqual([uriOf(locals), 3]);
+    expect(refs(ws, locals, '$a', 0, 0).map((r) => r.range.start.line)).toEqual([3, 4]);
+
+    const localC = def(ws, locals, '$c', 0, 0);
+    expect(localC).toHaveLength(1);
+    expect([localC[0].uri, localC[0].range.start.line]).toEqual([uriOf(locals), 3]);
+
+    const sumDef = def(ws, locals, '$sum', 0, 0);
+    expect(sumDef.map((r) => r.range.start.line)).toEqual([6, 7]);
+    expect(def(ws, locals, 'sum.inc', 0, 0).map((r) => r.range.start.line)).toEqual([6, 7]);
+    const sumRefs = refs(ws, locals, '$sum', 0, 0);
+    expect(sumRefs.map((r) => r.range.start.line)).toEqual([6, 7, 7, 8]);
+    expect(sumRefs.every((r) => r.uri === uriOf(locals))).toBe(true);
+
+    const plainSumDef = def(ws, locals, '$sum', 3, 0);
+    expect(plainSumDef).toHaveLength(1);
+    expect(plainSumDef[0].range.start.line).toBe(13);
+    expect(refs(ws, locals, '$sum', 3, 0).map((r) => r.range.start.line)).toEqual([13]);
+
+    const resultDef = def(ws, locals, '$result', 0, 0);
+    expect(resultDef.map((r) => r.range.start.line)).toEqual([4]);
+    expect(refs(ws, locals, '$result', 0, 0).map((r) => r.range.start.line)).toEqual([4, 5]);
+    expect(refs(ws, locals, '$result', 2, 0).map((r) => r.range.start.line)).toEqual([12]);
+
+    expect(def(ws, locals, 'field.run', 0, 0)).toEqual([]);
+    expect(refs(ws, locals, 'field.run', 0, 0).map((r) => r.range.start.line)).toEqual([9]);
+
+    const nameDef = def(ws, base, '$self.name', 1, '$self.'.length);
+    expect(nameDef.map((r) => r.uri)).toEqual([uriOf(base)]);
+    expect(nameDef.map((r) => r.range.start.line)).toEqual([4]);
+
+    const childNameDef = def(ws, child, '$self.name', 1, '$self.'.length);
+    expect(childNameDef.map((r) => [r.uri, r.range.start.line])).toEqual([
+      [uriOf(base), 4],
+      [uriOf(child), 7],
+    ]);
+    const childNameRefs = refs(ws, child, '$self.name', 1, '$self.'.length);
+    expect(childNameRefs.map((r) => [r.uri, r.range.start.line])).toEqual([
+      [uriOf(base), 4],
+      [uriOf(base), 8],
+      [uriOf(child), 7],
+      [uriOf(child), 11],
+    ]);
+
+    const baseFieldDef = def(ws, child, '$self.baseField', 0, '$self.'.length);
+    expect(baseFieldDef).toHaveLength(1);
+    expect([baseFieldDef[0].uri, baseFieldDef[0].range.start.line]).toEqual([uriOf(base), 5]);
+    expect(refs(ws, base, '$baseField', 0, 0).map((r) => r.uri)).toEqual([uriOf(base)]);
+    expect(refs(ws, child, '$self.baseField', 0, '$self.'.length).map((r) => r.uri)).toEqual(
+      expect.arrayContaining([uriOf(base), uriOf(child)]),
+    );
+
+    const childOnlyDef = def(ws, child, '$childOnly', 1, 0);
+    expect(childOnlyDef).toHaveLength(1);
+    expect([childOnlyDef[0].uri, childOnlyDef[0].range.start.line]).toEqual([uriOf(child), 8]);
+    const childOnlyRefs = refs(ws, child, '$childOnly', 1, 0);
+    expect(childOnlyRefs.map((r) => [r.uri, r.range.start.line])).toEqual([
+      [uriOf(child), 8],
+      [uriOf(child), 11],
+    ]);
+
+    const otherOnlyRefs = refs(ws, other, '$self.childOnly', 0, '$self.'.length);
+    expect(otherOnlyRefs.map((r) => r.uri)).toEqual([uriOf(other)]);
+
+    const splitDef = def(ws, splitB, '$self.value', 0, '$self.'.length);
+    expect(splitDef).toHaveLength(1);
+    expect([splitDef[0].uri, splitDef[0].range.start.line]).toEqual([uriOf(splitA), 6]);
+    const splitRefs = refs(ws, splitB, '$self.value', 0, '$self.'.length);
+    expect(splitRefs.map((r) => r.uri)).toEqual(expect.arrayContaining([uriOf(splitA), uriOf(splitB)]));
+    expect(splitRefs).toHaveLength(2);
+
+    const unrelated = path.join(dir, 'unrelated.p');
+    const unrelatedDef = def(ws, unrelated, '$shared', 0, 0);
+    expect(unrelatedDef).toHaveLength(1);
+    expect([unrelatedDef[0].uri, unrelatedDef[0].range.start.line]).toEqual([uriOf(unrelated), 4]);
+    expect(refs(ws, unrelated, '$shared', 0, 0).map((r) => r.uri)).toEqual([uriOf(unrelated)]);
+
+    const explicit = path.join(dir, 'explicit.p');
+    const explicitResultDef = def(ws, explicit, '$result', 0, 0);
+    expect([explicitResultDef[0].uri, explicitResultDef[0].range.start.line]).toEqual([
+      uriOf(explicit),
+      3,
+    ]);
+    expect(refs(ws, explicit, '$result', 0, 0).map((r) => r.range.start.line)).toEqual([3, 4]);
+    expect(def(ws, explicit, '$result', 1, 0).map((r) => r.range.start.line)).toEqual([8]);
+    expect(refs(ws, explicit, '$result', 1, 0).map((r) => r.range.start.line)).toEqual([8]);
+    expect(def(ws, explicit, '$result', 2, 0).map((r) => r.range.start.line)).toEqual([16]);
+
+    const createdDef = def(ws, explicit, '$created', 0, 0);
+    expect([createdDef[0].uri, createdDef[0].range.start.line]).toEqual([uriOf(explicit), 17]);
+    expect(refs(ws, explicit, '$created', 0, 0).map((r) => r.range.start.line)).toEqual([17, 18]);
+
+    const receiverDollar = path.join(dir, 'receiver_dollar.p');
+    expect(def(ws, receiverDollar, 'sum.dec', 0, 0).map((r) => r.range.start.line)).toEqual([4]);
+    expect(refs(ws, receiverDollar, '$sum', 0, 0).map((r) => r.range.start.line)).toEqual([4, 5]);
+  });
+
+  it('F14: returns project workspace symbols for classes, methods and class fields', () => {
+    const { dir, cfg } = setup('f13');
+    const ws = openWorkspace(dir, cfg);
+
+    const childOnly = getWorkspaceSymbols(ws, 'childOnly');
+    expect(
+      childOnly.map((s) => [s.name, s.kind, s.containerName, path.basename(new URL(s.location.uri).pathname)]),
+    ).toEqual([
+      ['childOnly', SymbolKind.Field, 'ChildModel', 'model_child.p'],
+      ['childOnly', SymbolKind.Field, 'OtherModel', 'model_other.p'],
+    ]);
+
+    const methods = getWorkspaceSymbols(ws, 'init');
+    expect(methods.map((s) => [s.kind, s.containerName])).toEqual(
+      expect.arrayContaining([
+        [SymbolKind.Method, 'BaseModel'],
+        [SymbolKind.Method, 'ChildModel'],
+        [SymbolKind.Method, 'OtherModel'],
+      ]),
+    );
+
+    const fields = getWorkspaceSymbols(ws, 'name');
+    expect(fields).toHaveLength(1);
+    expect(fields[0]).toMatchObject({
+      name: 'name',
+      kind: SymbolKind.Field,
+      containerName: 'BaseModel',
+    });
+
+    const childModelSymbols = getWorkspaceSymbols(ws, 'ChildModel');
+    expect(childModelSymbols).toEqual([
+      expect.objectContaining({ name: 'ChildModel', kind: SymbolKind.Class }),
+    ]);
+
+    const classes = getWorkspaceSymbols(ws, 'loc');
+    expect(classes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'Locals', kind: SymbolKind.Class }),
+      ]),
+    );
+
+    const sumSymbols = getWorkspaceSymbols(ws, 'sum');
+    expect(sumSymbols.map((s) => [s.name, s.kind, s.containerName])).toEqual([
+      ['sum', SymbolKind.Field, 'Locals'],
+      ['sum', SymbolKind.Field, 'DollarLocals'],
+    ]);
+
+    expect(getWorkspaceSymbols(ws, 'field').some((s) => s.name === 'field')).toBe(false);
+    expect(getWorkspaceSymbols(ws, 'scriptVar')).toEqual([]);
+    expect(getWorkspaceSymbols(ws, 'mainField')).toEqual([
+      expect.objectContaining({
+        name: 'mainField',
+        kind: SymbolKind.Field,
+        containerName: 'MainClass',
+      }),
+    ]);
+    expect(getWorkspaceSymbols(ws, '')).not.toEqual([]);
+  });
+
+  it('F15: resolves literal @USE/^use paths by project suffix when classPath is not configured', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, 'vendor', 'pf2', 'lib', 'sql', 'models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'vendor', 'lib', 'models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'a', 'common'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'b', 'common'), { recursive: true });
+    const structs = path.join(dir, 'vendor', 'pf2', 'lib', 'sql', 'models', 'structs.p');
+    const user = path.join(dir, 'vendor', 'lib', 'models', 'user.p');
+    const utilA = path.join(dir, 'a', 'common', 'util.p');
+    const utilB = path.join(dir, 'b', 'common', 'util.p');
+    fs.writeFileSync(structs, '@CLASS\nStruct\n');
+    fs.writeFileSync(user, '@CLASS\nUser\n');
+    fs.writeFileSync(utilA, '@CLASS\nUtilA\n');
+    fs.writeFileSync(utilB, '@CLASS\nUtilB\n');
+    const page = path.join(dir, 'page.p');
+    fs.writeFileSync(
+      page,
+      [
+        '@USE',
+        'pf2/lib/sql/models/structs.p',
+        '@USE',
+        'common/util.p',
+        '@main[]',
+        '^use[lib/models/user.p]',
+        '^use[missing/nope.p]',
+      ].join('\n') + '\n',
+    );
+    const ws = openWorkspace(dir, cfg);
+
+    expect(def(ws, page, 'pf2/lib/sql/models/structs.p', 0, 1).map((d) => d.uri)).toEqual([
+      uriOf(structs),
+    ]);
+    expect(def(ws, page, 'common/util.p', 0, 1).map((d) => d.uri)).toEqual([
+      uriOf(utilA),
+      uriOf(utilB),
+    ]);
+    expect(def(ws, page, 'lib/models/user.p', 0, 1).map((d) => d.uri)).toEqual([uriOf(user)]);
+    expect(def(ws, page, 'missing/nope.p', 0, 1)).toEqual([]);
+
+    const edges = ws.getProjects()[0].getEdges();
+    expect(edges.some((e) => e.targetPath === fs.realpathSync(structs))).toBe(true);
+    expect(edges.some((e) => e.targetPath === fs.realpathSync(user))).toBe(true);
+    expect(edges.some((e) => e.rawPath === 'common/util.p')).toBe(false);
+  });
+
+  it('F16: returns document links covering the whole literal @USE/^use path', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, 'vendor', 'pf2', 'lib', 'sql', 'models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'vendor', 'lib', 'models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'a', 'common'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'b', 'common'), { recursive: true });
+    const structs = path.join(dir, 'vendor', 'pf2', 'lib', 'sql', 'models', 'structs.p');
+    const user = path.join(dir, 'vendor', 'lib', 'models', 'user.p');
+    fs.writeFileSync(structs, '@CLASS\nStruct\n');
+    fs.writeFileSync(user, '@CLASS\nUser\n');
+    fs.writeFileSync(path.join(dir, 'a', 'common', 'util.p'), '@CLASS\nUtilA\n');
+    fs.writeFileSync(path.join(dir, 'b', 'common', 'util.p'), '@CLASS\nUtilB\n');
+    const page = path.join(dir, 'page.p');
+    const usePath = 'pf2/lib/sql/models/structs.p';
+    const callPath = 'lib/models/user.p';
+    fs.writeFileSync(
+      page,
+      [
+        '@USE',
+        usePath,
+        '@USE',
+        'common/util.p',
+        '@main[]',
+        `^use[${callPath}]`,
+      ].join('\n') + '\n',
+    );
+    const ws = openWorkspace(dir, cfg);
+    const file = ws.findFileByUri(uriOf(page))!;
+    const links = getDocumentLinks(file, ws.getProjects()[0]);
+    expect(links).toHaveLength(2);
+    const useLink = links.find((link) => link.target === uriOf(structs))!;
+    expect(useLink.range).toEqual({
+      start: { line: 1, character: 0 },
+      end: { line: 1, character: usePath.length },
+    });
+    const callLink = links.find((link) => link.target === uriOf(user))!;
+    expect(callLink.range).toEqual({
+      start: { line: 5, character: 5 },
+      end: { line: 5, character: 5 + callPath.length },
+    });
+  });
+
+  it('F17: document links skip dynamic, origin-expression and overridden includes', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.writeFileSync(path.join(dir, 'target.p'), '@CLASS\nTarget\n');
+    const page = path.join(dir, 'page.p');
+    fs.writeFileSync(
+      page,
+      [
+        '@main[]',
+        '$originPath[.]',
+        '^use[target.p]',
+        '^process{ ^use[target.p] }',
+        '^use[target.p; $.origin[$originPath]]',
+      ].join('\n') + '\n',
+    );
+    const ws = openWorkspace(dir, cfg);
+    const file = ws.findFileByUri(uriOf(page))!;
+    expect(getDocumentLinks(file, ws.getProjects()[0])).toHaveLength(1);
+
+    const overriddenDir = tmpDir();
+    const overriddenCfg = tmpDir();
+    fs.writeFileSync(path.join(overriddenDir, 'target.p'), '@CLASS\nTarget\n');
+    fs.writeFileSync(path.join(overriddenDir, 'auto.p'), '@use[filename]\n');
+    const overriddenPage = path.join(overriddenDir, 'page.p');
+    fs.writeFileSync(
+      overriddenPage,
+      '@USE\ntarget.p\n@main[]\n^use[target.p]\n',
+    );
+    const overriddenWs = openWorkspace(overriddenDir, overriddenCfg);
+    const overriddenFile = overriddenWs.findFileByUri(uriOf(overriddenPage))!;
+    expect(getDocumentLinks(overriddenFile, overriddenWs.getProjects()[0])).toEqual([]);
+  });
+
+  it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {
     const dir = tmpDir();
     const cfg = tmpDir();
     fs.writeFileSync(path.join(dir, 'target.p'), '@CLASS\nTarget\n');
@@ -543,8 +901,10 @@ describe('navigation', () => {
     const ws = openWorkspace(dir, cfg);
     const page = path.join(dir, 'page.p');
     expect(ws.getProjects()[0].getEdges().some((e) => e.targetPath.endsWith('target.p'))).toBe(false);
-    expect(def(ws, page, '$v', 0, 0)).toEqual([]);
-    expect(refs(ws, page, '$v', 0, 0)).toEqual([]);
+    const vDef = def(ws, page, '$v', 0, 0);
+    expect(vDef).toHaveLength(1);
+    expect(vDef[0].range.start.line).toBe(5);
+    expect(refs(ws, page, '$v', 0, 0).map((r) => r.range.start.line)).toEqual([5, 6]);
     expect(def(ws, page, 'missing', 0, 1)).toEqual([]);
     expect(refs(ws, page, 'unknown', 0, 1)).toEqual([]);
     // Внутренние вызовы ^process / ^eval — динамический код: без переходов и ссылок.

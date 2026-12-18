@@ -13,8 +13,10 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import { CallSite } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
+import { getDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
+import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import { WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
@@ -199,7 +201,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         definitionProvider: true,
         referencesProvider: true,
         documentHighlightProvider: true,
+        documentLinkProvider: { resolveProvider: false },
         documentSymbolProvider: true,
+        workspaceSymbolProvider: true,
         semanticTokensProvider: {
           legend: semanticTokensLegend,
           full: true,
@@ -301,10 +305,23 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
   });
 
+  connection.onDocumentLinks((params) => {
+    if (!workspace) return [];
+    documents.ensureParsed(params.textDocument.uri);
+    const { file, project } = workspace.locate(params.textDocument.uri);
+    if (!file || !project) return [];
+    return getDocumentLinks(file, project);
+  });
+
   connection.onDocumentSymbol((params) => {
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return [];
     return getDocumentSymbols(state.parsed, state.document.getText());
+  });
+
+  connection.onWorkspaceSymbol((params) => {
+    if (!workspace) return [];
+    return getWorkspaceSymbols(workspace, params.query ?? '');
   });
 
   connection.languages.semanticTokens.on((params) => {
