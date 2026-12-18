@@ -8,6 +8,7 @@ import {
 } from 'vscode-languageclient/node';
 import { ClientLifecycle } from './clientLifecycle';
 import { applyCommentAwareIndent, IndentMode } from './indent';
+import { registerDebugger } from './debug/register';
 
 interface ActiveClient {
   client: LanguageClient;
@@ -268,6 +269,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
     originalAppendLine(value);
   };
   context.subscriptions.push(output);
+  registerDebugger(context);
   lifecycle = createClientLifecycle();
 
   context.subscriptions.push(

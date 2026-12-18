@@ -35,7 +35,12 @@ suite('Parser3 APUS extension integration', function () {
     const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
     assert.strictEqual(pkg.publisher, 'unhandled-exception');
     assert.strictEqual(pkg.name, 'parser3-apus-code');
-    assert.deepStrictEqual(pkg.activationEvents, ['onLanguage:parser3']);
+    assert.deepStrictEqual(pkg.activationEvents, [
+      'onLanguage:parser3',
+      'onDebugInitialConfigurations',
+      'onDebugResolve:parser3-apus',
+    ]);
+    assert.ok(!pkg.activationEvents.includes('onDebug'));
     const lang = pkg.contributes.languages[0];
     assert.strictEqual(lang.id, 'parser3');
     assert.deepStrictEqual(lang.extensions, ['.p', '.pt']);

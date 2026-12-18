@@ -5,6 +5,29 @@
 
 ## [Unreleased]
 
+### Добавлено
+
+- Отладчик Parser3 (`parser3-apus`) для VS Code: inline DAP-адаптер
+  (`@vscode/debugadapter`) поверх внутреннего NDJSON-протокола движка по
+  loopback TCP; работает независимо от языкового сервера.
+- Конфигурации `launch` (режимы `console` и `httpd`, `program`,
+  `documentRoot`, `configFile`, `logFile`, `args`, `env`, `cwd`,
+  `stopOnEntry`, `httpdPort`, `httpdMode`, `runtime`) и `attach`
+  (`debugPort`, `debugToken`, `runtime`), подстановка `${workspaceFolder}`,
+  `${file}` и `${env:...}`, настройка `parser3-apus.debugger.path`.
+- Поиск исполняемого файла `parser3` (`runtime` → настройка →
+  `${workspaceFolder}/bin/parser3` → `PATH`) и preflight-проверка токена
+  `debugger` с ошибкой про `--without-debugger`; вывод процесса в Debug
+  Console для `launch`, остановка дочернего процесса при `Stop`/`Disconnect`
+  и `terminated` при завершении.
+- DAP-методы `initialize`, `launch`/`attach`, `setBreakpoints`,
+  `configurationDone`, `threads`, `stackTrace`, `scopes`, `variables`,
+  `continue`/`pause`/`next`/`stepIn`/`stepOut`, `disconnect` и события
+  `initialized`/`stopped`/`terminated`/`output`; вкладыши `launch.json`,
+  `contributes.breakpoints` и события активации отладчика.
+- Vitest-тесты разрешения конфигураций, поиска бинарника и preflight, а также
+  DAP-перевода адаптера с заглушкой движка.
+
 ## [0.2.0] - 2026-12-18
 
 ### Добавлено

@@ -1,7 +1,7 @@
 {
   "name": "parser3-apus-code",
   "displayName": "Parser3 APUS",
-  "description": "Parser3 APUS language support: syntax highlighting, comment-aware indentation, LSP navigation, semantic tokens and SQL contexts",
+  "description": "Parser3 APUS language support: syntax highlighting, comment-aware indentation, LSP navigation, semantic tokens, SQL contexts and debugger",
   "publisher": "unhandled-exception",
   "repository": {
     "type": "git",
@@ -18,7 +18,9 @@
     "Programming Languages"
   ],
   "activationEvents": [
-    "onLanguage:parser3"
+    "onLanguage:parser3",
+    "onDebugInitialConfigurations",
+    "onDebugResolve:parser3-apus"
   ],
   "main": "./dist/extension.js",
   "files": [
@@ -32,8 +34,12 @@
   ],
   "contributes": {
     "chatSkills": [
-      { "path": "./dist/skills/parser3-apus/SKILL.md" },
-      { "path": "./dist/skills/parser3-pf2/SKILL.md" }
+      {
+        "path": "./dist/skills/parser3-apus/SKILL.md"
+      },
+      {
+        "path": "./dist/skills/parser3-pf2/SKILL.md"
+      }
     ],
     "languages": [
       {
@@ -59,6 +65,216 @@
           "source.css": "css",
           "text.html.basic": "html"
         }
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "parser3"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "parser3-apus",
+        "label": "Parser3 APUS",
+        "languages": [
+          "parser3"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "console",
+                  "httpd"
+                ],
+                "default": "console",
+                "description": "Run Parser3 as a console script or as the built-in httpd server."
+              },
+              "program": {
+                "type": "string",
+                "default": "${file}",
+                "description": "Parser3 program to debug in console mode. Defaults to the active Parser3 file."
+              },
+              "documentRoot": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "Document root passed with -d. Defaults to the workspace folder or cwd."
+              },
+              "configFile": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "description": "Optional Parser3 configuration file passed with -f."
+              },
+              "logFile": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "description": "Optional Parser3 log file passed with -l."
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Console program arguments passed after program (not supported in httpd mode)."
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "default": {},
+                "description": "Additional environment variables merged with the parent environment."
+              },
+              "cwd": {
+                "type": "string",
+                "default": "${workspaceFolder}",
+                "description": "Working directory for the debugged process."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Pause on the first executable line of the target request."
+              },
+              "httpdPort": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535,
+                "description": "Loopback HTTP port for httpd mode (-p)."
+              },
+              "httpdMode": {
+                "type": "string",
+                "enum": [
+                  "sequential",
+                  "threaded"
+                ],
+                "description": "Override $MAIN:HTTPD.mode for httpd mode."
+              },
+              "runtime": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "description": "Path to a debugger-enabled parser3 executable."
+              }
+            }
+          },
+          "attach": {
+            "required": [
+              "debugPort",
+              "debugToken"
+            ],
+            "properties": {
+              "debugPort": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535,
+                "description": "Port of the running Parser3 debugger listener."
+              },
+              "debugToken": {
+                "type": "string",
+                "description": "Authentication token of the running Parser3 debugger session."
+              },
+              "runtime": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "default": null,
+                "description": "Optional path to the parser3 executable for preflight validation."
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "parser3-apus",
+            "request": "launch",
+            "name": "Parser3 APUS: Debug console",
+            "mode": "console",
+            "program": "${file}",
+            "documentRoot": "${workspaceFolder}",
+            "configFile": null,
+            "logFile": null,
+            "args": [],
+            "env": {},
+            "cwd": "${workspaceFolder}",
+            "stopOnEntry": false
+          },
+          {
+            "type": "parser3-apus",
+            "request": "launch",
+            "name": "Parser3 APUS: Debug httpd",
+            "mode": "httpd",
+            "httpdPort": 8080,
+            "httpdMode": "sequential",
+            "documentRoot": "${workspaceFolder}",
+            "configFile": "${workspaceFolder}/bin/auto.p",
+            "logFile": null,
+            "env": {},
+            "cwd": "${workspaceFolder}",
+            "stopOnEntry": false
+          },
+          {
+            "type": "parser3-apus",
+            "request": "attach",
+            "name": "Parser3 APUS: Attach httpd",
+            "debugPort": 9229,
+            "debugToken": "${env:APUS_DEBUG_TOKEN}",
+            "runtime": null
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Parser3 APUS: Debug console",
+            "description": "Launch a Parser3 program in console mode",
+            "body": {
+              "type": "parser3-apus",
+              "request": "launch",
+              "name": "Parser3 APUS: Debug console",
+              "mode": "console",
+              "program": "^\"${file}\"",
+              "documentRoot": "^\"${workspaceFolder}\"",
+              "args": [],
+              "cwd": "^\"${workspaceFolder}\"",
+              "stopOnEntry": false
+            }
+          },
+          {
+            "label": "Parser3 APUS: Debug httpd",
+            "description": "Launch the built-in Parser3 httpd server",
+            "body": {
+              "type": "parser3-apus",
+              "request": "launch",
+              "name": "Parser3 APUS: Debug httpd",
+              "mode": "httpd",
+              "httpdPort": 8080,
+              "documentRoot": "^\"${workspaceFolder}\"",
+              "configFile": "^\"${workspaceFolder}/bin/auto.p\"",
+              "cwd": "^\"${workspaceFolder}\"",
+              "stopOnEntry": false
+            }
+          },
+          {
+            "label": "Parser3 APUS: Attach httpd",
+            "description": "Attach to a running Parser3 debugger listener",
+            "body": {
+              "type": "parser3-apus",
+              "request": "attach",
+              "name": "Parser3 APUS: Attach httpd",
+              "debugPort": 9229,
+              "debugToken": "^\"${env:APUS_DEBUG_TOKEN}\""
+            }
+          }
+        ]
       }
     ],
     "semanticTokenScopes": [
@@ -179,6 +395,14 @@
           "type": "boolean",
           "default": true,
           "description": "Adjust indentation after '# ' for comment lines when indenting/outdenting Parser3 files."
+        },
+        "parser3-apus.debugger.path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "Path to a debugger-enabled parser3 executable. When null, the extension looks for <workspace>/bin/parser3 and parser3 in PATH."
         }
       }
     }
@@ -188,6 +412,8 @@
     "package": "node scripts/package.js"
   },
   "dependencies": {
+    "@vscode/debugadapter": "^1.68.0",
+    "@vscode/debugprotocol": "^1.68.0",
     "vscode-languageclient": "^9.0.1"
   }
 }

@@ -130,6 +130,73 @@ Node.js. For another editor or a system installation, use the standalone
   separating the branches, while other nested calls remain Parser3 holes. The
   extension does not parse PL/SQL or T-SQL.
 
+## Debugger
+
+The extension ships a `parser3-apus` debugger for `parser3` files. It works
+independently of the language server (with `parser3-apus.server.enabled` set to
+`false`), supports console scripts and the built-in `httpd` in `sequential` and
+`threaded` modes, and provides line breakpoints, `continue`/`pause`, stepping,
+call stack, `Locals`/`Self`/`Globals` scopes and read-only value inspection.
+Watch/evaluate, `setVariable`, conditional breakpoints and log points are not
+supported.
+
+A debugger-enabled `parser3` executable is found in this order: launch/attach
+`runtime`, the `parser3-apus.debugger.path` setting,
+`${workspaceFolder}/bin/parser3`, or `parser3` in `PATH`. Before launch the
+extension checks that the binary is executable and that its `parser3 -h` version
+line contains the `debugger` token; builds made with `--without-debugger` are
+rejected with a clear error. For `attach`, the handshake alone is enough unless
+`runtime` or the setting is explicitly configured.
+
+Example configurations:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "parser3-apus",
+      "request": "launch",
+      "name": "Parser3: console",
+      "mode": "console",
+      "program": "${file}",
+      "documentRoot": "${workspaceFolder}",
+      "args": [],
+      "env": {},
+      "cwd": "${workspaceFolder}",
+      "stopOnEntry": false
+    },
+    {
+      "type": "parser3-apus",
+      "request": "launch",
+      "name": "Parser3: httpd",
+      "mode": "httpd",
+      "httpdPort": 8080,
+      "httpdMode": "sequential",
+      "documentRoot": "${workspaceFolder}",
+      "configFile": "${workspaceFolder}/bin/auto.p"
+    },
+    {
+      "type": "parser3-apus",
+      "request": "attach",
+      "name": "Parser3: attach httpd",
+      "debugPort": 9229,
+      "debugToken": "${env:APUS_DEBUG_TOKEN}"
+    }
+  ]
+}
+```
+
+For `launch`, `program` defaults to the active `parser3` file in `console` mode,
+relative paths are resolved against `cwd`, and `documentRoot` defaults to
+`${workspaceFolder}` (or `cwd` outside a workspace). `args` is only used in
+`console` mode; a non-empty `args` list in `httpd` mode is an error. `httpdPort`
+is required in `httpd` mode (1..65535), and `httpdMode` optionally overrides
+`$MAIN:HTTPD.mode`. The adapter merges `env` with the parent environment and
+then adds its own debug variables, so they cannot be overridden from the launch
+configuration. Process stdout/stderr and template output go to the Debug
+Console; `attach` leaves output in the server terminal or log.
+
 ## Settings
 
 | Setting | Default | Description |
@@ -138,6 +205,7 @@ Node.js. For another editor or a system installation, use the standalone
 | `parser3-apus.server.path` | `null` | Path to a standalone `parser3-apus-lsp` executable; when unset, the server runs through Node.js built into VS Code. |
 | `parser3-apus.trace.server` | `off` | LSP trace level: `off`, `messages`, `verbose`. |
 | `parser3-apus.indent.commentAware` | `true` | Enable comment-aware indent/outdent. |
+| `parser3-apus.debugger.path` | `null` | Path to a debugger-enabled `parser3` executable; when unset, discovery checks `<workspace>/bin/parser3` and `PATH`. |
 
 To use semantic tokens, enable `editor.semanticHighlighting.enabled`. Its
 default value `configuredByTheme` follows the active theme; older `.tmTheme`
@@ -360,6 +428,70 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   вложенные вызовы оставляет Parser3-дырами. PL/SQL и T-SQL расширение не
   разбирает.
 
+## Отладчик
+
+Расширение предоставляет отладчик `parser3-apus` для файлов `parser3`. Он
+работает независимо от языкового сервера (при `parser3-apus.server.enabled` =
+`false`), поддерживает консольные скрипты и встроенный `httpd` в режимах
+`sequential` и `threaded`, а также построчные точки останова, `continue`/`pause`,
+шаги, стек вызовов, области `Locals`/`Self`/`Globals` и просмотр значений
+только для чтения. Watch/evaluate, `setVariable`, условные точки останова и log points не поддерживаются.
+
+Исполняемый файл `parser3` с отладчиком ищется в таком порядке: launch/attach
+`runtime`, настройка `parser3-apus.debugger.path`,
+`${workspaceFolder}/bin/parser3` или `parser3` в `PATH`. Перед launch
+расширение проверяет, что бинарник исполним, а строка версии из `parser3 -h`
+содержит токен `debugger`; сборки с `--without-debugger` отклоняются с понятной
+ошибкой. Для `attach` достаточно handshake, если `runtime` или настройка не
+заданы явно.
+
+Примеры конфигураций:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "parser3-apus",
+      "request": "launch",
+      "name": "Parser3: console",
+      "mode": "console",
+      "program": "${file}",
+      "documentRoot": "${workspaceFolder}",
+      "args": [],
+      "env": {},
+      "cwd": "${workspaceFolder}",
+      "stopOnEntry": false
+    },
+    {
+      "type": "parser3-apus",
+      "request": "launch",
+      "name": "Parser3: httpd",
+      "mode": "httpd",
+      "httpdPort": 8080,
+      "httpdMode": "sequential",
+      "documentRoot": "${workspaceFolder}",
+      "configFile": "${workspaceFolder}/bin/auto.p"
+    },
+    {
+      "type": "parser3-apus",
+      "request": "attach",
+      "name": "Parser3: attach httpd",
+      "debugPort": 9229,
+      "debugToken": "${env:APUS_DEBUG_TOKEN}"
+    }
+  ]
+}
+```
+
+Для `launch` значение `program` по умолчанию равно активному файлу `parser3` в режиме `console`, относительные пути считаются от `cwd`, а `documentRoot` по
+умолчанию равен `${workspaceFolder}` (или `cwd` вне workspace). `args`
+используется только в режиме `console`; непустой `args` в режиме `httpd` — это
+ошибка. В режиме `httpd` обязателен `httpdPort` (1..65535), а `httpdMode`
+необязательно переопределяет `$MAIN:HTTPD.mode`. Адаптер объединяет `env` с родительским окружением и затем добавляет собственные отладочные переменные,
+поэтому их нельзя переопределить из конфигурации запуска. stdout/stderr
+процесса и вывод шаблонов попадают в Debug Console; `attach` оставляет вывод в терминале или логе сервера.
+
 ## Настройки
 
 | Настройка | По умолчанию | Описание |
@@ -368,6 +500,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.server.path` | `null` | Путь к отдельному исполняемому файлу `parser3-apus-lsp`; если путь не задан, сервер запускается через Node.js, встроенный в VS Code. |
 | `parser3-apus.trace.server` | `off` | Уровень трассировки LSP: `off`, `messages`, `verbose`. |
 | `parser3-apus.indent.commentAware` | `true` | Включает comment-aware отступы (indent/outdent). |
+| `parser3-apus.debugger.path` | `null` | Путь к исполняемому файлу `parser3` с отладчиком; если не задан, поиск проверяет `<workspace>/bin/parser3` и `PATH`. |
 
 Чтобы семантические токены работали, включите настройку
 `editor.semanticHighlighting.enabled`. Значение по умолчанию
