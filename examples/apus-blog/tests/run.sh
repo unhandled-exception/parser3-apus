@@ -46,7 +46,7 @@ reset_schema
 PORT=$(node -e "const net=require('net');const s=net.createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close();});")
 
 echo "=== Запуск httpd на порту ${PORT} ==="
-./bin/parser3 -p "$PORT" -d app/public -f app/config/httpd.p > test-httpd.log 2>&1 &
+./bin/parser3 -p "$PORT" -d app/public -f app/config/auto.p > test-httpd.log 2>&1 &
 SERVER_PID=$!
 
 cleanup() {

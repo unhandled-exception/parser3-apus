@@ -1,6 +1,6 @@
 @conf[filespec]
 ## Конфигурация встроенного httpd Parser3 для apus-blog.
-## Запуск: bin/parser3 -p 8080 -d app/public -f app/config/httpd.p
+## Запуск: bin/parser3 -p 8080 -d app/public -f app/config/auto.p
 
 $request:charset[utf-8]
 $response:charset[utf-8]

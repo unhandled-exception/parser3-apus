@@ -69,14 +69,14 @@ stats: runtime up
 	@cd "$(APP)" && ./bin/parser3 app/console/manage.p stats
 
 run: runtime up
-	@cd "$(APP)" && ./bin/parser3 -p "$(PORT)" -d app/public -f app/config/httpd.p
+	@cd "$(APP)" && ./bin/parser3 -p "$(PORT)" -d app/public -f app/config/auto.p
 
 debug-server: runtime up
 	@cd "$(APP)" && \
 		PARSER3_DEBUG_PORT="$(DEBUG_PORT)" \
 		PARSER3_DEBUG_TOKEN="$${APUS_DEBUG_TOKEN:-$(APUS_DEBUG_TOKEN)}" \
 		PARSER3_DEBUG_WAIT=1 \
-		./bin/parser3 -p "$(PORT)" -d app/public -f app/config/httpd.p
+		./bin/parser3 -p "$(PORT)" -d app/public -f app/config/auto.p
 
 test: runtime up
 	@cd "$(APP)" && TEST_DB="$(TEST_DB)" sh tests/run.sh

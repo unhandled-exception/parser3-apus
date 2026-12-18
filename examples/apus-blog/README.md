@@ -79,7 +79,7 @@ bin/lib/system/libpq.so -> /opt/homebrew/opt/libpq/lib/libpq.5.dylib
 bin/lib/system/libpq.dylib -> /opt/homebrew/opt/libpq/lib/libpq.5.dylib
 ```
 
-Протокол `postgresql` зарегистрирован в `app/config/httpd.p` и
+Протокол `postgresql` зарегистрирован в `app/config/auto.p` и
 `app/console/manage.p` и использует стандартную строку подключения
 `postgresql://user:password@host:port/database`.
 
@@ -125,7 +125,7 @@ bin/lib/system/libpq.dylib -> /opt/homebrew/opt/libpq/lib/libpq.5.dylib
 Структура приложения:
 
 ```text
-app/config/httpd.p        конфигурация встроенного httpd Parser3 и раздача статики
+app/config/auto.p        конфигурация встроенного httpd Parser3 и раздача статики
 app/config/app_config.p   строка подключения, сборка Blog и контроллера
 app/models/               Author, Tag, Post, PostTag, Comment и корневая Blog
 app/controllers/blog.p    маршруты публичной части и админки
@@ -184,7 +184,7 @@ scripts/                  сборка драйвера, runtime и ожидан
 
 Все launch-конфигурации используют `runtime`:
 `${workspaceFolder}/bin/parser3`, `documentRoot`: `${workspaceFolder}/app/public`
-и `configFile`: `${workspaceFolder}/app/config/httpd.p`.
+и `configFile`: `${workspaceFolder}/app/config/auto.p`.
 
 Для сценария attach задайте одинаковый токен в окружении и для сервера, и для
 VS Code, например:
