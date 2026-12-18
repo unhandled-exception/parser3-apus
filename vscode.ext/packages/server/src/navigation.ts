@@ -1,4 +1,10 @@
-import { CallSite, MethodDeclaration, Range, positionToOffset } from '@parser3-apus/parser';
+import {
+  CallSite,
+  MethodDeclaration,
+  Range,
+  VariableOccurrence,
+  positionToOffset,
+} from '@parser3-apus/parser';
 import {
   IndexedFile,
   ProjectIndex,
@@ -11,6 +17,7 @@ import {
   VariableIndex,
   VariableTarget,
   buildVariableIndex,
+  classNameAt,
   findVariableTargetAt,
   mayHaveVariableAt,
   variableDefinitionLocations,
@@ -102,6 +109,181 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
   return { kind: 'none' };
 }
 
+function variablePropertyAt(
+  file: IndexedFile,
+  offset: number,
+): { occurrence: VariableOccurrence; index: number } | undefined {
+  for (const occurrence of file.parse.symbols.variables) {
+    for (let i = 0; i < occurrence.propertyNameRanges.length; i++) {
+      const range = occurrence.propertyNameRanges[i]!;
+      if (offset >= range.start && offset <= range.end) {
+        return { occurrence, index: i };
+      }
+    }
+  }
+  return undefined;
+}
+
+function moduleVariablePropertyAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+): { binding: ReturnType<ProjectIndex['findModuleBinding']>; range: Range } | undefined {
+  const hit = variablePropertyAt(file, offset);
+  if (!hit || hit.occurrence.rawName !== 'self' || hit.index !== 0) return undefined;
+  const name = hit.occurrence.propertyChain[0];
+  const range = hit.occurrence.propertyNameRanges[0];
+  if (!name || !range) return undefined;
+  const className = classNameAt(file.parse, hit.occurrence.range.start);
+  const binding = project.findModuleBinding(className, name);
+  return binding ? { binding, range } : undefined;
+}
+
+function modulePropertyLocations(
+  project: ProjectIndex,
+  binding: NonNullable<ReturnType<ProjectIndex['findModuleBinding']>>,
+): TextRangeLocation[] {
+  const locations = [locationAt(binding.file, binding.range)];
+  for (const decl of project.getModuleClassDeclarations(binding)) {
+    locations.push(locationAt(decl.file, decl.decl.nameRange));
+  }
+  return locations;
+}
+
+function coreDefinitionLocations(project: ProjectIndex): TextRangeLocation[] {
+  return project
+    .getCoreDefinitionLocations()
+    .map((entry) => locationAt(entry.file, entry.range));
+}
+
+function fieldTargetParts(target: VariableTarget): { className: string; name: string } | undefined {
+  if (target.kind !== 'field') return undefined;
+  const prefix = 'field:';
+  if (!target.key.startsWith(prefix)) return undefined;
+  const rest = target.key.slice(prefix.length);
+  const separator = rest.indexOf('|');
+  if (separator < 0) return undefined;
+  return { className: rest.slice(0, separator), name: rest.slice(separator + 1) };
+}
+
+function coreVariablePropertyAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+): boolean {
+  const hit = variablePropertyAt(file, offset);
+  if (!hit || hit.index !== 0) return false;
+  if (hit.occurrence.propertyChain[0] !== 'core') return false;
+  if (file.text.slice(hit.occurrence.range.start, hit.occurrence.range.start + 2) === '$.') {
+    return false;
+  }
+  const className = classNameAt(file.parse, hit.occurrence.range.start);
+  return project.isModelChainClass(className);
+}
+
+function isLocalVariableAt(file: IndexedFile, occurrence: VariableOccurrence): boolean {
+  const method = file.parse.enclosingMethod(occurrence.range.start);
+  if (!method) return false;
+  const name = occurrence.rawName || occurrence.name;
+  if (method.parameters.some((p) => p.name === name)) return true;
+  if (method.locals.some((local) => local.name === name)) return true;
+  if (method.allVarsLocal) {
+    return file.parse.symbols.variables.some(
+      (other) =>
+        other !== occurrence &&
+        other.kind === 'write' &&
+        other.rawName === name &&
+        other.propertyChain.length === 0 &&
+        other.range.start >= method.range.start &&
+        other.range.end <= method.range.end,
+    );
+  }
+  return false;
+}
+
+function callSegmentRangeAt(
+  file: IndexedFile,
+  call: CallSite,
+  index: number,
+): Range | undefined {
+  if (!call.receiverSegments || !call.receiverRange) return undefined;
+  const segment = call.receiverSegments[index];
+  if (!segment) return undefined;
+  let cursor = call.receiverRange.start;
+  for (let i = 0; i <= index; i++) {
+    const part = call.receiverSegments[i];
+    if (!part) return undefined;
+    const start = file.text.indexOf(part, cursor);
+    if (start < 0 || start >= call.receiverRange.end) return undefined;
+    const end = start + part.length;
+    if (i === index) return { start, end };
+    cursor = end;
+  }
+  return undefined;
+}
+
+function collectCoreReferences(
+  project: ProjectIndex,
+  includeDeclaration: boolean,
+): TextRangeLocation[] {
+  const locations: TextRangeLocation[] = [];
+  if (includeDeclaration) locations.push(...coreDefinitionLocations(project));
+  for (const file of project.getFiles()) {
+    for (const call of file.parse.symbols.calls) {
+      if (!call.receiverSegments || call.receiverSegments.length === 0) continue;
+      const first = call.receiverSegments[0];
+      const normalized = first?.startsWith('$') ? first.slice(1) : first;
+      if (normalized !== 'core') continue;
+      const owner = call.enclosingMethod?.className;
+      if (!owner || !project.isModelChainClass(owner)) continue;
+      if (project.isDynamicOffset(file, call.range.start)) continue;
+      const range = callSegmentRangeAt(file, call, 0);
+      if (range) locations.push(locationAt(file, range));
+    }
+    for (const occurrence of file.parse.symbols.variables) {
+      if (project.isDynamicOffset(file, occurrence.range.start)) continue;
+      const className = classNameAt(file.parse, occurrence.range.start);
+      if (!project.isModelChainClass(className)) continue;
+      if (occurrence.rawName === 'self') {
+        if (occurrence.propertyChain[0] !== 'core') continue;
+        if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
+          continue;
+        }
+        const range = occurrence.propertyNameRanges[0];
+        if (range) locations.push(locationAt(file, range));
+        continue;
+      }
+      if (occurrence.propertyChain[0] === 'core') {
+        const range = occurrence.propertyNameRanges[0];
+        if (range) locations.push(locationAt(file, range));
+        continue;
+      }
+      if (
+        occurrence.rawName === 'core' &&
+        occurrence.propertyChain.length === 0 &&
+        !isLocalVariableAt(file, occurrence)
+      ) {
+        locations.push(locationAt(file, occurrence.nameRange));
+      }
+    }
+  }
+  return dedupeLocations(locations);
+}
+
+function coreCallAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  call: CallSite,
+  segment: number,
+): boolean {
+  if (segment !== 0) return false;
+  const first = call.receiverSegments?.[0];
+  const normalized = first?.startsWith('$') ? first.slice(1) : first;
+  if (normalized !== 'core') return false;
+  const owner = call.enclosingMethod?.className;
+  return !!owner && project.isModelChainClass(owner);
+}
+
 function variableTargetAt(
   project: ProjectIndex,
   file: IndexedFile,
@@ -140,6 +322,269 @@ function projectMethodsToLocations(methods: Array<{ file: IndexedFile; method: M
   return methods.map((m) => locationAt(m.file, m.method.nameRange));
 }
 
+function resolutionHasTargets(
+  resolution: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
+): boolean {
+  return (
+    resolution.core ||
+    resolution.explicit ||
+    resolution.modules.length > 0 ||
+    resolution.getters.length > 0 ||
+    resolution.setters.length > 0 ||
+    resolution.exportedFields.length > 0 ||
+    resolution.fields.length > 0 ||
+    resolution.hashKeys.length > 0
+  );
+}
+
+function hashEntryResolution(
+  entry: NonNullable<ReturnType<ProjectIndex['findHashKeyDeclarationAt']>>,
+): ReturnType<ProjectIndex['resolveClassProperty']> {
+  return {
+    core: false,
+    modules: [],
+    getters: [],
+    setters: [],
+    exportedFields: [],
+    fields: [],
+    hashKeys: [entry],
+    explicit: false,
+    types: [],
+  };
+}
+
+function occurrenceRoleAt(file: IndexedFile, offset: number): 'read' | 'write' {
+  for (const occurrence of file.parse.symbols.variables) {
+    if (occurrence.kind !== 'write') continue;
+    if (offset >= occurrence.nameRange.start && offset <= occurrence.nameRange.end) {
+      return 'write';
+    }
+    for (const range of occurrence.propertyNameRanges) {
+      if (offset >= range.start && offset <= range.end) return 'write';
+    }
+  }
+  return 'read';
+}
+
+function explicitDefinitionLocations(
+  project: ProjectIndex,
+  resolution: ReturnType<ProjectIndex['resolveClassProperty']>,
+  role: 'read' | 'write',
+): TextRangeLocation[] {
+  const declarations = role === 'write' ? resolution.setters : resolution.getters;
+  return dedupeLocations(
+    declarations.map((declaration) =>
+      locationAt(declaration.file, declaration.method.nameRange),
+    ),
+  );
+}
+
+function moduleBindingId(binding: {
+  file: IndexedFile;
+  range: Range;
+}): string {
+  return `${binding.file.path}|${binding.range.start}|${binding.range.end}`;
+}
+
+function methodDeclId(declaration: { file: IndexedFile; method: MethodDeclaration }): string {
+  return `${declaration.file.path}|${declaration.method.nameRange.start}|${declaration.method.nameRange.end}`;
+}
+
+function fieldTargetsMatch(
+  project: ProjectIndex,
+  a: { className: string; fieldName: string },
+  b: { className: string; fieldName: string },
+): boolean {
+  if (a.fieldName !== b.fieldName) return false;
+  if (a.className === b.className) return true;
+  if (project.getClassAncestors(a.className).includes(b.className)) return true;
+  if (project.getClassAncestors(b.className).includes(a.className)) return true;
+  return false;
+}
+
+function resolutionDefinitionLocations(
+  project: ProjectIndex,
+  index: VariableIndex | undefined,
+  resolution: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
+): TextRangeLocation[] {
+  const locations: TextRangeLocation[] = [];
+  if (resolution.core) locations.push(...coreDefinitionLocations(project));
+  for (const module of resolution.modules) {
+    locations.push(locationAt(module.binding.file, module.binding.range));
+    for (const decl of project.getModuleClassDeclarations(module.binding)) {
+      locations.push(locationAt(decl.file, decl.decl.nameRange));
+    }
+  }
+  for (const getter of resolution.getters) {
+    locations.push(locationAt(getter.file, getter.method.nameRange));
+  }
+  for (const setter of resolution.setters) {
+    locations.push(locationAt(setter.file, setter.method.nameRange));
+  }
+  for (const field of resolution.exportedFields) {
+    locations.push(locationAt(field.file, field.range));
+  }
+  if (resolution.fields.length > 0) {
+    const variableIndex = index ?? buildVariableIndex(project);
+    for (const target of resolution.fields) {
+      locations.push(
+        ...variableDefinitionLocations(variableIndex, {
+          kind: 'field',
+          key: `field:${target.className}|${target.fieldName}`,
+        }),
+      );
+    }
+  }
+  for (const key of resolution.hashKeys) {
+    locations.push(locationAt(key.file, key.range));
+  }
+  return dedupeLocations(locations);
+}
+
+function resolutionMatches(
+  project: ProjectIndex,
+  clicked: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
+  candidate: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
+): boolean {
+  if (clicked.core && candidate.core) return true;
+  if (clicked.modules.length > 0) {
+    const ids = new Set(clicked.modules.map((module) => moduleBindingId(module.binding)));
+    if (candidate.modules.some((module) => ids.has(moduleBindingId(module.binding)))) return true;
+  }
+  if (clicked.fields.length > 0) {
+    if (
+      candidate.fields.some((candidateField) =>
+        clicked.fields.some((clickedField) => fieldTargetsMatch(project, clickedField, candidateField)),
+      )
+    ) {
+      return true;
+    }
+  }
+  if (clicked.hashKeys.length > 0) {
+    const ids = new Set(
+      clicked.hashKeys.map((entry) => `${entry.file.path}|${entry.range.start}|${entry.range.end}`),
+    );
+    if (
+      candidate.hashKeys.some((entry) =>
+        ids.has(`${entry.file.path}|${entry.range.start}|${entry.range.end}`),
+      )
+    ) {
+      return true;
+    }
+  }
+  if (clicked.getters.length > 0 || clicked.setters.length > 0) {
+    const ids = new Set([
+      ...clicked.getters.map((declaration) => methodDeclId(declaration)),
+      ...clicked.setters.map((declaration) => methodDeclId(declaration)),
+    ]);
+    if (
+      [...candidate.getters, ...candidate.setters].some((declaration) =>
+        ids.has(methodDeclId(declaration)),
+      )
+    ) {
+      return true;
+    }
+  }
+  if (clicked.exportedFields.length > 0) {
+    const ids = new Set(
+      clicked.exportedFields.map(
+        (field) => `${field.file.path}|${field.range.start}|${field.range.end}`,
+      ),
+    );
+    if (
+      candidate.exportedFields.some((field) =>
+        ids.has(`${field.file.path}|${field.range.start}|${field.range.end}`),
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function collectResolutionReferences(
+  project: ProjectIndex,
+  index: VariableIndex | undefined,
+  resolution: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
+  includeDeclaration: boolean,
+): TextRangeLocation[] {
+  const locations: TextRangeLocation[] = [];
+  if (includeDeclaration) {
+    if (resolution.core) locations.push(...coreDefinitionLocations(project));
+    for (const module of resolution.modules) {
+      locations.push(locationAt(module.binding.file, module.binding.range));
+    }
+    for (const getter of resolution.getters) {
+      locations.push(locationAt(getter.file, getter.method.nameRange));
+    }
+    for (const setter of resolution.setters) {
+      locations.push(locationAt(setter.file, setter.method.nameRange));
+    }
+    for (const field of resolution.exportedFields) {
+      locations.push(locationAt(field.file, field.range));
+    }
+    for (const key of resolution.hashKeys) {
+      locations.push(locationAt(key.file, key.range));
+    }
+  }
+  if (resolution.fields.length > 0) {
+    const variableIndex = index ?? buildVariableIndex(project);
+    for (const target of resolution.fields) {
+      locations.push(
+        ...variableReferenceLocations(
+          variableIndex,
+          { kind: 'field', key: `field:${target.className}|${target.fieldName}` },
+          includeDeclaration,
+        ),
+      );
+    }
+  }
+  for (const file of project.getFiles()) {
+    if (resolution.explicit && resolution.explicitName) {
+      const propName = resolution.explicitName;
+      for (const occurrence of file.parse.symbols.variables) {
+        if (occurrence.propertyChain.length !== 0) continue;
+        if (occurrence.rawName !== propName) continue;
+        if (project.isDynamicOffset(file, occurrence.range.start)) continue;
+        if (isLocalVariableAt(file, occurrence)) continue;
+        const candidateClass = classNameAt(file.parse, occurrence.range.start);
+        const candidate = project.resolveClassProperty(candidateClass, propName);
+        if (!candidate.explicit || !resolutionMatches(project, resolution, candidate)) {
+          continue;
+        }
+        locations.push(
+          locationAt(file, {
+            start: occurrence.range.start,
+            end: occurrence.nameRange.end,
+          }),
+        );
+      }
+    }
+    for (const occurrence of file.parse.symbols.variables) {
+      if (occurrence.propertyChain.length === 0) continue;
+      if (project.isDynamicOffset(file, occurrence.range.start)) continue;
+      for (let i = 0; i < occurrence.propertyChain.length; i++) {
+        const range = occurrence.propertyNameRanges[i];
+        if (!range) continue;
+        const candidate = project.resolveVariablePropertySegment(file, occurrence, i);
+        if (!resolutionMatches(project, resolution, candidate)) continue;
+        locations.push(locationAt(file, range));
+      }
+    }
+    for (const call of file.parse.symbols.calls) {
+      if (!call.receiverSegments || call.receiverSegments.length < 2) continue;
+      if (project.isDynamicOffset(file, call.range.start)) continue;
+      for (let i = 1; i < call.receiverSegments.length; i++) {
+        const candidate = project.resolveCallChainSegment(file, call, i);
+        if (!resolutionMatches(project, resolution, candidate)) continue;
+        const range = callSegmentRangeAt(file, call, i);
+        if (range) locations.push(locationAt(file, range));
+      }
+    }
+  }
+  return dedupeLocations(locations);
+}
+
 export function getDefinition(
   workspace: WorkspaceManager,
   uri: string,
@@ -149,9 +594,92 @@ export function getDefinition(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
-  const variable = variableTargetAt(project, file, offset);
-  if (variable) {
-    return dedupeLocations(variableDefinitionLocations(variable.index, variable.target));
+  const moduleDef = project.findModuleClassDefAt(file, offset);
+  if (moduleDef) {
+    if (moduleDef.part === 'path') {
+      const targetPath = moduleDef.binding.classDef?.targetPath;
+      const targetFile = targetPath ? project.getFile(targetPath) : undefined;
+      return targetFile ? [locationAt(targetFile, { start: 0, end: 0 })] : [];
+    }
+    return dedupeLocations(
+      project
+        .getModuleClassDeclarations(moduleDef.binding)
+        .map((d) => locationAt(d.file, d.decl.nameRange)),
+    );
+  }
+  const index = mayHaveVariableAt(file, offset) ? buildVariableIndex(project) : undefined;
+  const variableTarget = index ? findVariableTargetAt(index, file, offset) : undefined;
+  const ormDeclaration = project.findOrmFieldDeclarationAt(file, offset);
+  if (ormDeclaration) {
+    const variableIndex = index ?? buildVariableIndex(project);
+    return dedupeLocations(
+      variableReferenceLocations(
+        variableIndex,
+        {
+          kind: 'field',
+          key: `field:${ormDeclaration.className}|${ormDeclaration.name}`,
+        },
+        false,
+      ),
+    );
+  }
+  const hashDeclaration = project.findHashKeyDeclarationAt(file, offset);
+  if (hashDeclaration) {
+    const variableIndex = index ?? buildVariableIndex(project);
+    return dedupeLocations(
+      collectResolutionReferences(
+        project,
+        variableIndex,
+        hashEntryResolution(hashDeclaration),
+        false,
+      ),
+    );
+  }
+  if (variableTarget) {
+    const parts = fieldTargetParts(variableTarget);
+    if (parts?.name === 'core' && project.isModelChainClass(parts.className)) {
+      return dedupeLocations(coreDefinitionLocations(project));
+    }
+  }
+  if (coreVariablePropertyAt(project, file, offset)) {
+    return dedupeLocations(coreDefinitionLocations(project));
+  }
+  const moduleProperty = moduleVariablePropertyAt(project, file, offset);
+  if (moduleProperty?.binding) {
+    return dedupeLocations(modulePropertyLocations(project, moduleProperty.binding));
+  }
+  const propertyHit = variablePropertyAt(file, offset);
+  if (propertyHit) {
+    const resolution = project.resolveVariablePropertySegment(
+      file,
+      propertyHit.occurrence,
+      propertyHit.index,
+    );
+    if (resolution.explicit) {
+      const role =
+        propertyHit.occurrence.kind === 'write' &&
+        propertyHit.index === propertyHit.occurrence.propertyChain.length - 1
+          ? 'write'
+          : 'read';
+      return dedupeLocations(explicitDefinitionLocations(project, resolution, role));
+    }
+    if (resolutionHasTargets(resolution)) {
+      return dedupeLocations(resolutionDefinitionLocations(project, index, resolution));
+    }
+  }
+  if (variableTarget && index && variableTarget.kind === 'field') {
+    const parts = fieldTargetParts(variableTarget);
+    if (parts) {
+      const resolution = project.resolveClassProperty(parts.className, parts.name);
+      if (resolution.explicit) {
+        return dedupeLocations(
+          explicitDefinitionLocations(project, resolution, occurrenceRoleAt(file, offset)),
+        );
+      }
+    }
+  }
+  if (variableTarget && index) {
+    return dedupeLocations(variableDefinitionLocations(index, variableTarget));
   }
   const symbol = classifyOffset(project, file, offset);
   if (symbol.kind === 'none') return [];
@@ -202,11 +730,14 @@ export function getDefinition(
     return [];
   }
   if (symbol.kind === 'chain-property') {
+    if (coreCallAt(project, file, symbol.call, symbol.segment)) {
+      return dedupeLocations(coreDefinitionLocations(project));
+    }
     const targets = project.resolveChainPropertyTargets(file, symbol.call, symbol.segment);
     const locations: TextRangeLocation[] = [];
     for (const target of targets) {
       locations.push(locationAt(target.binding.file, target.binding.range));
-      for (const decl of project.findClassDeclarations(target.className)) {
+      for (const decl of project.getModuleClassDeclarations(target.binding)) {
         locations.push(locationAt(decl.file, decl.decl.nameRange));
       }
     }
@@ -243,10 +774,102 @@ export function getReferences(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
-  const variable = variableTargetAt(project, file, offset);
-  if (variable) {
+  const moduleDef = project.findModuleClassDefAt(file, offset);
+  if (moduleDef) return [];
+  const index = mayHaveVariableAt(file, offset) ? buildVariableIndex(project) : undefined;
+  const variableTarget = index ? findVariableTargetAt(index, file, offset) : undefined;
+  const ormDeclaration = project.findOrmFieldDeclarationAt(file, offset);
+  if (ormDeclaration) {
+    const variableIndex = index ?? buildVariableIndex(project);
     return dedupeLocations(
-      variableReferenceLocations(variable.index, variable.target, includeDeclaration),
+      variableReferenceLocations(
+        variableIndex,
+        {
+          kind: 'field',
+          key: `field:${ormDeclaration.className}|${ormDeclaration.name}`,
+        },
+        includeDeclaration,
+      ),
+    );
+  }
+  const hashDeclaration = project.findHashKeyDeclarationAt(file, offset);
+  if (hashDeclaration) {
+    const variableIndex = index ?? buildVariableIndex(project);
+    return dedupeLocations(
+      collectResolutionReferences(
+        project,
+        variableIndex,
+        hashEntryResolution(hashDeclaration),
+        includeDeclaration,
+      ),
+    );
+  }
+  if (variableTarget) {
+    const parts = fieldTargetParts(variableTarget);
+    if (parts?.name === 'core' && project.isModelChainClass(parts.className)) {
+      return collectCoreReferences(project, includeDeclaration);
+    }
+  }
+  if (coreVariablePropertyAt(project, file, offset)) {
+    return collectCoreReferences(project, includeDeclaration);
+  }
+  const moduleProperty = moduleVariablePropertyAt(project, file, offset);
+  if (moduleProperty?.binding) {
+    const target = moduleProperty.binding;
+    const locations: TextRangeLocation[] = [];
+    if (includeDeclaration) locations.push(locationAt(target.file, target.range));
+    for (const candidateFile of project.getFiles()) {
+      for (const occurrence of candidateFile.parse.symbols.variables) {
+        if (occurrence.rawName !== 'self' || occurrence.propertyChain.length === 0) continue;
+        const range = occurrence.propertyNameRanges[0];
+        const name = occurrence.propertyChain[0];
+        if (!range || !name) continue;
+        if (project.isDynamicOffset(candidateFile, range.start)) continue;
+        const className = classNameAt(candidateFile.parse, occurrence.range.start);
+        const binding = project.findModuleBinding(className, name);
+        if (binding === target) locations.push(locationAt(candidateFile, range));
+      }
+      for (const call of candidateFile.parse.symbols.calls) {
+        if (!call.receiverSegments || call.receiverSegments.length < 2) continue;
+        const resolved = project.resolveChainPropertyTargets(candidateFile, call, 1);
+        if (!resolved.some((entry) => entry.binding === target)) continue;
+        const range = call.receiverRange;
+        const segment = call.receiverSegments[1];
+        if (!range || !segment) continue;
+        const start = candidateFile.text.indexOf(segment, range.start);
+        if (start < 0) continue;
+        locations.push(locationAt(candidateFile, { start, end: start + segment.length }));
+      }
+    }
+    return dedupeLocations(locations);
+  }
+  const propertyHit = variablePropertyAt(file, offset);
+  if (propertyHit) {
+    const resolution = project.resolveVariablePropertySegment(
+      file,
+      propertyHit.occurrence,
+      propertyHit.index,
+    );
+    if (resolutionHasTargets(resolution)) {
+      return dedupeLocations(
+        collectResolutionReferences(project, index, resolution, includeDeclaration),
+      );
+    }
+  }
+  if (variableTarget && index && variableTarget.kind === 'field') {
+    const parts = fieldTargetParts(variableTarget);
+    if (parts) {
+      const resolution = project.resolveClassProperty(parts.className, parts.name);
+      if (resolution.explicit) {
+        return dedupeLocations(
+          collectResolutionReferences(project, index, resolution, includeDeclaration),
+        );
+      }
+    }
+  }
+  if (variableTarget && index) {
+    return dedupeLocations(
+      variableReferenceLocations(index, variableTarget, includeDeclaration),
     );
   }
   const symbol = classifyOffset(project, file, offset);
@@ -275,6 +898,26 @@ export function getReferences(
   if (symbol.kind === 'method-decl') {
     const method = symbol.method;
     const decls = project.findMethodDeclarations(method.className, method.name);
+    if (method.name.startsWith('GET_') || method.name.startsWith('SET_')) {
+      const propName = method.name.slice(4);
+      const resolution = project.resolveClassProperty(method.className, propName);
+      if (resolution.explicit) {
+        const variableIndex = index ?? buildVariableIndex(project);
+        return dedupeLocations([
+          ...referencesForProjectMethod(
+            project,
+            decls.length > 0 ? decls : [{ file, method }],
+            includeDeclaration,
+          ),
+          ...collectResolutionReferences(
+            project,
+            variableIndex,
+            resolution,
+            includeDeclaration,
+          ),
+        ]);
+      }
+    }
     return referencesForProjectMethod(project, decls.length > 0 ? decls : [{ file, method }], includeDeclaration);
   }
 
@@ -295,6 +938,9 @@ export function getReferences(
     return [];
   }
   if (symbol.kind === 'chain-property') {
+    if (coreCallAt(project, file, symbol.call, symbol.segment)) {
+      return dedupeLocations(collectCoreReferences(project, includeDeclaration));
+    }
     const targets = project.resolveChainPropertyTargets(file, symbol.call, symbol.segment);
     if (targets.length === 0) return [];
     const targetClasses = new Set(targets.map((target) => target.className));
@@ -319,6 +965,20 @@ export function getReferences(
             locations.push(locationAt(candidateFile, { start, end }));
           }
           cursor = end;
+        }
+      }
+    }
+    for (const candidateFile of project.getFiles()) {
+      for (const occurrence of candidateFile.parse.symbols.variables) {
+        if (occurrence.rawName !== 'self' || occurrence.propertyChain.length === 0) continue;
+        const range = occurrence.propertyNameRanges[0];
+        const name = occurrence.propertyChain[0];
+        if (!range || !name) continue;
+        if (project.isDynamicOffset(candidateFile, range.start)) continue;
+        const className = classNameAt(candidateFile.parse, occurrence.range.start);
+        const binding = project.findModuleBinding(className, name);
+        if (binding && targetClasses.has(binding.className)) {
+          locations.push(locationAt(candidateFile, range));
         }
       }
     }

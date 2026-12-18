@@ -229,6 +229,62 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('links assignModule classDef and resolves PF2 module navigation over LSP', async () => {
+    const dir = tmpDir();
+    fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f18'), dir, { recursive: true });
+    const coreFile = path.join(dir, 'core.p');
+    const coreText = fs.readFileSync(coreFile, 'utf8');
+    const coreUri = pathToFileURL(coreFile).href;
+    const manCompsUri = pathToFileURL(
+      fs.realpathSync(path.join(dir, 'models', 'profile', 'man_comps.p')),
+    ).href;
+    const lines = coreText.split('\n');
+    const runLine = lines.findIndex((line) => line.includes('^self.mc.get'));
+    const mcChar = lines[runLine]!.indexOf('mc') + 1;
+    const classDefText = 'models/profile/man_comps.p@aqlProfileCoreManComps';
+    const classDefStart = coreText.indexOf(classDefText);
+    const startLine = coreText.slice(0, classDefStart).split('\n').length - 1;
+    const startChar = classDefStart - coreText.lastIndexOf('\n', classDefStart - 1) - 1;
+
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: coreUri, languageId: 'parser3', version: 1, text: coreText },
+      });
+
+      const links = await client.request('textDocument/documentLink', {
+        textDocument: { uri: coreUri },
+      });
+      expect(links.result).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            target: manCompsUri,
+            range: {
+              start: { line: startLine, character: startChar },
+              end: { line: startLine, character: startChar + classDefText.length },
+            },
+          }),
+        ]),
+      );
+
+      const def = await client.request('textDocument/definition', {
+        textDocument: { uri: coreUri },
+        position: { line: runLine, character: mcChar },
+      });
+      expect(def.result.some((loc: { uri: string }) => loc.uri === manCompsUri)).toBe(true);
+      expect(def.result.some((loc: { uri: string }) => loc.uri === coreUri)).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('watches reachable external targets and reloads the workspace index', async () => {
     const parent = tmpDir();
     const dir = path.join(parent, 'project');

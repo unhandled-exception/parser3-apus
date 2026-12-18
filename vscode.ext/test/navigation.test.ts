@@ -878,6 +878,292 @@ describe('navigation', () => {
     expect(getDocumentLinks(overriddenFile, overriddenWs.getProjects()[0])).toEqual([]);
   });
 
+  it('F18: resolves assignModule classDef, module references and classDef document links', () => {
+    const { dir, cfg } = setup('f18');
+    const ws = openWorkspace(dir, cfg);
+    const core = path.join(dir, 'core.p');
+    const project = ws.getProjects()[0];
+
+    const manComps = path.join(dir, 'models', 'profile', 'man_comps.p');
+    const accounts = path.join(dir, 'models', 'profile', 'accounts.p');
+    const pathOnly = path.join(dir, 'models', 'profile', 'path_only.p');
+    const classOnly = path.join(dir, 'models', 'class_only.p');
+
+    const mcDefs = def(ws, core, '^self.mc.get', 0, '^self.'.length);
+    expect(mcDefs.map((d) => d.uri)).toEqual(
+      expect.arrayContaining([uriOf(core), uriOf(manComps)]),
+    );
+    expect(mcDefs.find((d) => d.uri === uriOf(core))?.range.start.line).toBe(8);
+    expect(mcDefs.find((d) => d.uri === uriOf(manComps))?.range.start.line).toBe(3);
+    expect(mcDefs.some((d) => d.uri === uriOf(path.join(dir, 'other', 'man_comps.p')))).toBe(false);
+
+    const selfMcDefs = def(ws, core, '$self.mc.name', 0, '$self.'.length);
+    expect(selfMcDefs.map((d) => d.uri)).toEqual(
+      expect.arrayContaining([uriOf(core), uriOf(manComps)]),
+    );
+
+    const pathDef = def(ws, core, 'models/profile/man_comps.p@', 0, 2);
+    expect(pathDef[0].uri).toBe(uriOf(manComps));
+
+    const classDef = def(
+      ws,
+      core,
+      'man_comps.p@aqlProfileCoreManComps',
+      0,
+      'man_comps.p@'.length + 1,
+    );
+    expect(classDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(manComps), 3]]);
+
+    const ctorDef = def(
+      ws,
+      core,
+      'accounts.p@aqlProfileCoreAccounts::create',
+      0,
+      'accounts.p@'.length + 1,
+    );
+    expect(ctorDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(accounts), 3]]);
+
+    const pathOnlyDef = def(ws, core, '^self.pathOnly.ping', 0, '^self.'.length);
+    expect(pathOnlyDef.map((d) => d.uri)).toEqual(
+      expect.arrayContaining([uriOf(core), uriOf(pathOnly)]),
+    );
+    const classOnlyDef = def(ws, core, '^self.classOnly.ping', 0, '^self.'.length);
+    expect(classOnlyDef.map((d) => d.uri)).toEqual(
+      expect.arrayContaining([uriOf(core), uriOf(classOnly)]),
+    );
+
+    const mcRefs = refs(ws, core, '^self.mc.get', 0, '^self.'.length);
+    expect(mcRefs.map((r) => r.range.start.line)).toEqual(
+      expect.arrayContaining([8, 14, 15]),
+    );
+
+    const text = fs.readFileSync(core, 'utf8');
+    const classDefText = 'models/profile/man_comps.p@aqlProfileCoreManComps';
+    const start = text.indexOf(classDefText);
+    const links = getDocumentLinks(ws.findFileByUri(uriOf(core))!, project);
+    const link = links.find((l) => l.target === uriOf(manComps));
+    expect(link).toBeDefined();
+    expect(link!.range).toEqual({
+      start: offsetToPosition(text, start),
+      end: offsetToPosition(text, start + classDefText.length),
+    });
+    expect(links.some((l) => l.target === uriOf(pathOnly))).toBe(true);
+    expect(links.some((l) => l.target === uriOf(classOnly))).toBe(true);
+  });
+
+  it('F19: resolves core via pfModelChainMixin and builds root models from assignModule', () => {
+    const { dir, cfg } = setup('f19');
+    const ws = openWorkspace(dir, cfg);
+    const accounts = path.join(dir, 'models', 'profile', 'accounts.p');
+    const structs = path.join(dir, 'models', 'profile', 'structs.p');
+    const manComps = path.join(dir, 'models', 'profile', 'man_comps.p');
+    const core = path.join(dir, 'models', 'profile', 'core.p');
+
+    const checkCoreDefs = (defs: ReturnType<typeof def>) => {
+      expect(defs.map((d) => [d.uri, d.range.start.line])).toEqual([
+        [uriOf(structs), 10],
+        [uriOf(structs), 13],
+      ]);
+    };
+
+    checkCoreDefs(def(ws, accounts, 'core.mc.get', 0, 1));
+    checkCoreDefs(def(ws, accounts, '$a[$core]', 0, 4));
+    checkCoreDefs(def(ws, accounts, '$b[$self.core]', 0, '$b[$self.'.length));
+    checkCoreDefs(def(ws, accounts, '$aOptions.core', 0, '$aOptions.'.length));
+    checkCoreDefs(def(ws, accounts, '$self.core.tables', 0, '$self.'.length));
+
+    const getDefs = def(ws, accounts, 'core.mc.get', 0, 'core.mc.'.length);
+    expect(getDefs.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(manComps), 7]]);
+
+    const coreRefs = refs(ws, accounts, 'core.mc.get', 0, 1);
+    expect(coreRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(structs), 10],
+        [uriOf(structs), 13],
+        [uriOf(accounts), 8],
+        [uriOf(accounts), 9],
+        [uriOf(accounts), 10],
+        [uriOf(accounts), 11],
+        [uriOf(accounts), 12],
+      ]),
+    );
+    expect(coreRefs.some((r) => r.uri === uriOf(path.join(dir, 'page.p')))).toBe(false);
+    expect(ws.getProjects()[0].getCoreRootClasses('aqlProfileCoreAccounts')).toEqual([
+      'aqlProfileCore',
+    ]);
+    expect(ws.getProjects()[0].findModuleBinding('aqlProfileCore', 'mc')).toBeDefined();
+    expect(core).toBeTruthy();
+  });
+
+  it('F20: resolves property chains, hash keys and static value types', () => {
+    const { dir, cfg } = setup('f20');
+    const ws = openWorkspace(dir, cfg);
+    const accounts = path.join(dir, 'models', 'profile', 'accounts.p');
+    const core = path.join(dir, 'models', 'profile', 'core.p');
+    const manComps = path.join(dir, 'models', 'profile', 'man_comps.p');
+    const structs = path.join(dir, 'models', 'profile', 'structs.p');
+
+    const chain = '$aOptions.core.tables.services_accounts';
+    const coreDefs = def(ws, accounts, chain, 0, '$aOptions.'.length);
+    expect(coreDefs.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(structs), 10],
+      [uriOf(structs), 13],
+    ]);
+
+    const tablesDefs = def(ws, accounts, chain, 0, '$aOptions.core.'.length);
+    expect(tablesDefs.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(core), 14]]);
+
+    const keyDefs = def(ws, accounts, chain, 0, '$aOptions.core.tables.'.length);
+    expect(keyDefs).toHaveLength(1);
+    expect(keyDefs[0].uri).toBe(uriOf(core));
+    expect(keyDefs[0].range.start).toEqual({ line: 15, character: 6 });
+
+    const tablesRefs = refs(ws, accounts, chain, 0, '$aOptions.core.'.length);
+    expect(tablesRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(accounts), 10],
+        [uriOf(core), 14],
+      ]),
+    );
+
+    const keyRefs = refs(ws, accounts, chain, 0, '$aOptions.core.tables.'.length);
+    expect(keyRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(accounts), 10],
+        [uriOf(core), 15],
+      ]),
+    );
+
+    expect(
+      def(ws, accounts, '$lName[$lObj.name]', 0, '$lName[$lObj.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(manComps), 8]]);
+    expect(
+      def(ws, accounts, '$lAlpha[$lHash.alpha]', 0, '$lAlpha[$lHash.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(accounts), 13]]);
+    expect(
+      def(ws, accounts, '$lGamma[$lLit.gamma]', 0, '$lGamma[$lLit.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(accounts), 15]]);
+    expect(
+      def(ws, accounts, '$lMode[$self.config.mode]', 0, '$lMode[$self.config.'.length).map(
+        (d) => [d.uri, d.range.start.line],
+      ),
+    ).toEqual([[uriOf(accounts), 17]]);
+    expect(
+      def(ws, accounts, '$lObjName[$self.obj.name]', 0, '$lObjName[$self.obj.'.length).map(
+        (d) => [d.uri, d.range.start.line],
+      ),
+    ).toEqual([[uriOf(manComps), 8]]);
+
+    const unknown = '$aOptions.unknown.deep';
+    expect(def(ws, accounts, unknown, 0, '$aOptions.'.length)).toEqual([]);
+    expect(def(ws, accounts, unknown, 0, '$aOptions.unknown.'.length)).toEqual([]);
+  });
+
+  it('F21: resolves GET_/SET_ properties and ORM addFields/addField definitions', () => {
+    const { dir, cfg } = setup('f21');
+    const ws = openWorkspace(dir, cfg);
+    const accounts = path.join(dir, 'models', 'profile', 'accounts.p');
+    const structs = path.join(dir, 'models', 'profile', 'structs.p');
+
+    const teRead = def(ws, accounts, '$self.TE', 0, '$self.'.length);
+    expect(teRead.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(structs), 3]]);
+
+    const teSql = def(ws, accounts, 'update $self.TE', 0, 'update $self.'.length);
+    expect(teSql.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(structs), 3]]);
+
+    const teWrite = def(ws, accounts, '$self.TE[1]', 0, '$self.'.length);
+    expect(teWrite.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(structs), 6]]);
+
+    const plainRead = def(ws, accounts, '$result[$TE]', 0, '$result[$'.length);
+    expect(plainRead.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(structs), 3]]);
+
+    const plainWrite = def(ws, accounts, '$TE[1]', 0, 1);
+    expect(plainWrite.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(structs), 6]]);
+
+    const teRefs = refs(ws, accounts, '$self.TE', 0, '$self.'.length);
+    expect(teRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(structs), 3],
+        [uriOf(structs), 6],
+        [uriOf(accounts), 18],
+        [uriOf(accounts), 23],
+        [uriOf(accounts), 27],
+        [uriOf(accounts), 34],
+        [uriOf(accounts), 42],
+        [uriOf(accounts), 50],
+        [uriOf(accounts), 53],
+      ]),
+    );
+
+    const getterRefs = getReferences(ws, uriOf(structs), posOf(structs, '@GET_TE[]', 0, 2), true);
+    expect(getterRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(structs), 3],
+        [uriOf(structs), 6],
+        [uriOf(accounts), 18],
+        [uriOf(accounts), 42],
+      ]),
+    );
+
+    const accountKeyDef = def(ws, accounts, '$self.accountID', 0, '$self.'.length);
+    expect(accountKeyDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(accounts), 11]]);
+    expect(accountKeyDef[0].range.start.character).toBe(6);
+
+    const isOutdatedRead = def(ws, accounts, '$self.isOutdated', 0, '$self.'.length);
+    expect(isOutdatedRead.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(accounts), 12]]);
+
+    const isOutdatedSql = def(ws, accounts, '$self.isOutdated', 1, '$self.'.length);
+    expect(isOutdatedSql.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(accounts), 12]]);
+
+    const forceSql = def(ws, accounts, '$self.forceClosedAt', 1, '$self.'.length);
+    expect(forceSql.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(accounts), 13]]);
+
+    const customDef = def(ws, accounts, '$self.customField', 0, '$self.'.length);
+    expect(customDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(accounts), 15]]);
+
+    const keyUsageDef = def(ws, accounts, '$.isOutdated[$.dbField', 0, '$.'.length + 1);
+    expect(keyUsageDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(accounts), 20],
+      [uriOf(accounts), 28],
+    ]);
+
+    const keyRefs = refs(ws, accounts, '$.isOutdated[$.dbField', 0, '$.'.length + 1);
+    expect(keyRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(accounts), 12],
+        [uriOf(accounts), 20],
+        [uriOf(accounts), 28],
+      ]),
+    );
+
+    const fieldRefs = refs(ws, accounts, '$self.isOutdated', 0, '$self.'.length);
+    expect(fieldRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(accounts), 12],
+        [uriOf(accounts), 20],
+        [uriOf(accounts), 28],
+      ]),
+    );
+
+    const customKeyDef = def(
+      ws,
+      accounts,
+      '^self.addField[customField;',
+      0,
+      '^self.addField['.length + 1,
+    );
+    expect(customKeyDef.map((d) => [d.uri, d.range.start.line])).toEqual([[uriOf(accounts), 22]]);
+  });
+
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {
     const dir = tmpDir();
     const cfg = tmpDir();

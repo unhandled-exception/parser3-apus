@@ -7,6 +7,14 @@
 
 ### Добавлено
 
+- Навигация по цепочкам PF2: литералы `classDef` в `assignModule` ведут к файлу
+  и классу и работают как ссылки документа (`documentLink` на весь литерал);
+  модули поддерживают definition и references; поле `core` моделей ведёт
+  к `pfModelChainMixin`, а корневая модель определяется по графу
+  `assignModule`; статические цепочки свойств и hash-ключей вроде
+  `$aOptions.core.tables.services_accounts`; явные свойства `@GET_*`/`@SET_*`
+  с references по иерархии классов; ORM-поля из `addFields`/`addField` (в коде
+  и SQL-блоках `{...}`).
 - Навигация по коду: definition и references для переменных и полей класса
   (параметры, `[locals;...]`, `result`, `@OPTIONS locals`, `$self.field` и
   `$field` с учётом `@BASE`; переход по получателю `^var.method[]` работает как

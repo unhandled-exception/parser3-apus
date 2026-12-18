@@ -77,14 +77,23 @@ Node.js. For another editor or a system installation, use the standalone
   definition lists every assignment; a variable or field without assignments
   has no definition. Workspace symbol
   search (`Cmd+T`/`Ctrl+T`) finds classes, methods and class fields; local
-  variables stay in the document outline. PF2 `pfChainMixin`/`pfModelChainMixin`
-  lazy module chains (`^core.module.submodule.method[...]` and
-  `^self.assignModule[name;classDef]`) resolve statically, including definitions
-  on lazy module properties, literal `exportFields` and explicit `@GET_*`. The
-  extension does not resolve dynamic `^process`/`^eval` code, generated `@GET_*`
-  without a literal `assignModule`, dynamic names (`$[expr]`), hash keys
-  `$.name` or global variables such as `$request:uri`. Builtin, `apus/*` and
-  catalog symbols have no definition; references find workspace usages.
+  variables stay in the document outline. PF2 model chains resolve statically:
+  `assignModule` `classDef` literals (`path@Class::constructor`, `path@Class`,
+  `Class`, `path`) navigate to the file and class and are document links; lazy
+  module properties support definition and references; model `core` links to
+  `pfModelChainMixin` and the root model derived from the `assignModule` graph;
+  statically known property chains (`^Class::create[...]`,
+  `^hash::create[...]`, hash literals and field assignments such as
+  `$aOptions.core.tables.services_accounts`) resolve field and hash-key steps;
+  explicit `@GET_*`/`@SET_*` properties (`$self.TE`, `$TE`) resolve
+  getters/setters with references across the class hierarchy; literal
+  `^self.addFields[...]`/`^self.addField[...]` entries define ORM fields
+  (including accesses inside SQL `{...}` blocks). The extension does not resolve
+  dynamic `^process`/`^eval` code, generated `@GET_*` without a literal
+  `assignModule`, dynamic names (`$[expr]`), types from arbitrary expressions or
+  method return values, or global variables such as `$request:uri`. Builtin,
+  `apus/*` and catalog symbols have no definition; references find workspace
+  usages.
   Scope-aware document highlights group variables and locals by method, fields
   by class, hash-key options by enclosing construction, and methods by resolved
   class or receiver.
@@ -277,16 +286,24 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   переменной без явного объявления definition показывает все присваивания;
   если присваиваний нет, definition пустой. Поиск символов по проекту
   (`Cmd+T`/`Ctrl+T`) находит классы, методы и поля классов; локальные
-  переменные остаются в Outline файла. Ленивые цепочки PF2
-  `pfChainMixin`/`pfModelChainMixin`
-  (`^core.module.submodule.method[...]` и
-  `^self.assignModule[name;classDef]`) расширение разрешает статически, включая
-  definition на свойствах ленивых модулей, литеральные `exportFields` и явные
-  `@GET_*`. Динамический код `^process`/`^eval`, сгенерированные `@GET_*` без
-  литерального `assignModule`, динамические имена (`$[expr]`), hash-ключи
-  `$.name` и глобальные переменные вроде `$request:uri` оно не разрешает.
-  У встроенных, `apus/*` и каталожных символов definition пустой; references
-  находят использования в workspace. Scope-aware document highlight группирует
+  переменные остаются в Outline файла. Ленивые цепочки моделей PF2
+  разрешаются статически: литералы `classDef` в `assignModule`
+  (`path@Class::constructor`, `path@Class`, `Class`, `path`) ведут к файлу
+  и классу и работают как ссылки документа; свойства ленивых модулей
+  поддерживают definition и references; поле `core` модели ведёт
+  к `pfModelChainMixin`, а корневая модель определяется по графу
+  `assignModule`; статически известные цепочки свойств (`^Class::create[...]`,
+  `^hash::create[...]`, литералы хешей и присваивания полям вроде
+  `$aOptions.core.tables.services_accounts`) раскручивают поля и hash-ключи
+  по шагам; явные свойства `@GET_*`/`@SET_*` (`$self.TE`, `$TE`) ведут
+  к getter/setter, а references находят использования в иерархии классов;
+  литеральные записи `^self.addFields[...]`/`^self.addField[...]` задают
+  ORM-поля (включая обращения внутри SQL-блоков `{...}`). Динамический код
+  `^process`/`^eval`, сгенерированные `@GET_*` без литерального `assignModule`,
+  динамические имена (`$[expr]`), типы из произвольных выражений и
+  возвращаемых значений методов, а также глобальные переменные вроде
+  `$request:uri` оно не разрешает. У встроенных, `apus/*` и каталожных символов
+  definition пустой; references находят использования в workspace. Scope-aware document highlight группирует
   переменные и locals по методу, поля по классу, hash-ключи опций по объёмлющей
   конструкции, а методы — по resolved классу или получателю.
 - SQL-контексты расширение берёт из каталога. Каталог содержит встроенные
