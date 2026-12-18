@@ -10,13 +10,27 @@ const write = process.argv.includes('--write');
 const check = process.argv.includes('--check') || !write;
 
 const pkgPath = path.join(repoRoot, 'skills', 'package.json');
-const version = JSON.parse(fs.readFileSync(pkgPath, 'utf8')).version;
+const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+const version = pkg.version;
+let failed = false;
 if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {
   console.error(`invalid skills/package.json version: ${version}`);
   process.exit(1);
 }
 
-let failed = false;
+if (pkg.license !== 'MIT') {
+  console.error(`skills/package.json: license must be MIT, got ${pkg.license}`);
+  failed = true;
+}
+if (!pkg.author || typeof pkg.author.name !== 'string' || pkg.author.name.trim() === '') {
+  console.error('skills/package.json: author.name is required');
+  failed = true;
+}
+const licenseFile = path.join(repoRoot, 'skills', 'LICENSE.md');
+if (!fs.existsSync(licenseFile) || !fs.readFileSync(licenseFile, 'utf8').includes('MIT License')) {
+  console.error('skills/LICENSE.md: MIT License text is missing');
+  failed = true;
+}
 
 function report(file, actual, expected) {
   if (actual === expected) return;
@@ -95,6 +109,10 @@ for (const target of jsonTargets) {
 const pluginPath = path.join(repoRoot, '.claude-plugin', 'plugin.json');
 const plugin = JSON.parse(fs.readFileSync(pluginPath, 'utf8'));
 const expectedSkills = ['./skills/parser3-apus', './skills/parser3-pf2'];
+if (plugin.license !== 'MIT') {
+  console.error(`.claude-plugin/plugin.json: license must be MIT, got ${plugin.license}`);
+  failed = true;
+}
 if (!Array.isArray(plugin.skills) || plugin.skills.length !== expectedSkills.length) {
   console.error('.claude-plugin/plugin.json: skills must list parser3-apus and parser3-pf2');
   failed = true;

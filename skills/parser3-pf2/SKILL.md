@@ -8,7 +8,7 @@ description: >
   Parser3 — в скилле parser3-apus.
 metadata:
   version: "0.7.0-dev"
-  updated: "2026-12-17"
+  updated: "2026-12-18"
 ---
 
 # PF2: правила для агента

@@ -51,7 +51,7 @@ npx skills add unhandled-exception/parser3-apus \
 
 Для Claude Code и Codex репозиторий также содержит плагин-манифесты
 `.claude-plugin/plugin.json` и `.claude-plugin/marketplace.json`: плагин
-`parser3-apus-skills` перечисляет оба скилла и ставит оба скилла вместе.
+`parser3-apus-skills` перечисляет оба скилла и ставит их вместе.
 
 Посмотреть, какие скиллы найдены в репозитории или локальной папке:
 
@@ -117,3 +117,7 @@ Parser3**» (или «без Apus», `upstream only`). Агент игнорир
 `node tools/skills-version.mjs --write` обновляет `SKILL.md` и манифесты
 плагина. Отдельный bump переводит линию на следующую `-dev`-версию.
 Git-теги скиллов не ставятся.
+
+## Лицензия
+
+Скиллы распространяются под MIT, см. `skills/LICENSE.md`.

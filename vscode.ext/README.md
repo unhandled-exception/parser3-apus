@@ -60,6 +60,8 @@ cd vscode.ext && npm run test:all
   `check` и перед упаковкой VSIX).
 - `npm run package:vsix` / `npm run package:server` — собрать `.vsix` и `.tgz`
   отдельного сервера в `dist-artifacts/`.
+- `npm run package:artifacts` — собрать оба артефакта с одной dev-версией за
+  один запуск (то же делает `package:check` перед проверками).
 
 ## Версии и локальная упаковка
 

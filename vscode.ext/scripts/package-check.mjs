@@ -43,14 +43,12 @@ run(node, [path.join(extRoot, 'scripts', 'package-server.mjs')], { env: buildEnv
 const files = fs.readdirSync(outDir);
 const expectedVsix = `parser3-apus-code-${version}.vsix`;
 const expectedTgz = `parser3-apus-lsp-${version}.tgz`;
-const vsix = expectedVsix;
-const tgz = expectedTgz;
-if (!files.includes(vsix) || !files.includes(tgz)) {
-  console.error(`expected ${vsix} and ${tgz} artifacts, got:`, files);
+if (!files.includes(expectedVsix) || !files.includes(expectedTgz)) {
+  console.error(`expected ${expectedVsix} and ${expectedTgz} artifacts, got:`, files);
   process.exit(1);
 }
 
-const vsixList = runCapture('unzip', ['-l', path.join(outDir, vsix)]);
+const vsixList = runCapture('unzip', ['-l', path.join(outDir, expectedVsix)]);
 for (const required of [
   'extension/dist/extension.js',
   'extension/dist/server.js',
@@ -66,7 +64,7 @@ for (const required of [
     process.exit(1);
   }
 }
-const tgzList = runCapture('tar', ['-tzf', path.join(outDir, tgz)]);
+const tgzList = runCapture('tar', ['-tzf', path.join(outDir, expectedTgz)]);
 for (const required of [
   'package/dist/parser3-apus-lsp.js',
   'package/dist/builtin.json',
@@ -82,11 +80,11 @@ for (const required of [
 const packagedLicenses = [
   {
     label: 'VSIX extension/LICENSE.md',
-    content: runCapture('unzip', ['-p', path.join(outDir, vsix), 'extension/LICENSE.md']),
+    content: runCapture('unzip', ['-p', path.join(outDir, expectedVsix), 'extension/LICENSE.md']),
   },
   {
     label: 'server package/LICENSE.md',
-    content: runCapture('tar', ['-xOzf', path.join(outDir, tgz), 'package/LICENSE.md']),
+    content: runCapture('tar', ['-xOzf', path.join(outDir, expectedTgz), 'package/LICENSE.md']),
   },
 ];
 for (const { label, content } of packagedLicenses) {
@@ -115,7 +113,7 @@ function assertNoGplText(rootDir, labelPrefix) {
   }
 }
 const vsixScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-vsix-scan-'));
-run('unzip', ['-q', path.join(outDir, vsix), '-d', vsixScanDir]);
+run('unzip', ['-q', path.join(outDir, expectedVsix), '-d', vsixScanDir]);
 verifyExtensionBundle(path.join(vsixScanDir, 'extension', 'dist', 'extension.js'));
 const packagedExtensionRoot = path.join(vsixScanDir, 'extension');
 const packagedExtPkg = JSON.parse(
@@ -155,7 +153,7 @@ for (const name of expectedSkills) {
 assertNoGplText(vsixScanDir, 'VSIX');
 fs.rmSync(vsixScanDir, { recursive: true, force: true });
 const tgzScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-tgz-scan-'));
-run('tar', ['-xzf', path.join(outDir, tgz), '-C', tgzScanDir]);
+run('tar', ['-xzf', path.join(outDir, expectedTgz), '-C', tgzScanDir]);
 assertNoGplText(tgzScanDir, 'server package');
 fs.rmSync(tgzScanDir, { recursive: true, force: true });
 const pkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'server', 'package.json'), 'utf8'));
@@ -170,7 +168,7 @@ if (pkg.license !== 'MIT' || extPkg.license !== 'MIT') {
 }
 // Smoke-проверка отдельного tgz: распаковка и запуск --version и validate-catalog.
 const smokeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-pack-'));
-run('tar', ['-xzf', path.join(outDir, tgz), '-C', smokeDir]);
+run('tar', ['-xzf', path.join(outDir, expectedTgz), '-C', smokeDir]);
 const packagedServerPkg = JSON.parse(
   fs.readFileSync(path.join(smokeDir, 'package', 'package.json'), 'utf8'),
 );
@@ -187,7 +185,7 @@ if (cliVersion !== version) {
 // Проверяем, что тарбол ставится как отдельный пакет без приватных зависимостей.
 const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-pack-install-'));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-runCapture(npm, ['install', '--prefix', installDir, '--no-package-lock', '--no-audit', '--no-fund', '--ignore-scripts', path.join(outDir, tgz)]);
+runCapture(npm, ['install', '--prefix', installDir, '--no-package-lock', '--no-audit', '--no-fund', '--ignore-scripts', path.join(outDir, expectedTgz)]);
 const installedBin = path.join(installDir, 'node_modules', 'parser3-apus-lsp', 'dist', 'parser3-apus-lsp.js');
 const installedVersion = runCapture(node, [installedBin, '--version']).trim();
 if (installedVersion !== version) {
@@ -204,4 +202,4 @@ if (!validate.includes('Catalog OK')) {
   console.error(validate);
   process.exit(1);
 }
-console.log(`packaging OK: ${vsix}, ${tgz}`);
+console.log(`packaging OK: ${expectedVsix}, ${expectedTgz}`);
