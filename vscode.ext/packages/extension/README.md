@@ -106,7 +106,8 @@ Node.js. For another editor or a system installation, use the standalone
   class or receiver.
 - Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
   callback variables, model aliases, class fields and ORM keys,
-  `@GET_*`/`@SET_*` properties, `assignModule` module properties, methods
+  `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
+  module properties, methods
   together with overrides and statically resolved calls, and classes (`@CLASS`,
   references and `classDef`, including path-only `classDef` gaining `@NewName`);
   invalid names and scope conflicts are rejected with a Russian message. Cursor

@@ -256,8 +256,9 @@ function classReferenceAt(
   }
   for (const binding of project.getModuleBindings()) {
     if (binding.file !== file || !binding.classDef) continue;
-    const range = binding.classDef.classNameRange;
-    if (range && offset >= range.start && offset <= range.end) {
+    const classDef = binding.classDef;
+    const range = classDef.classNameRange ?? classDef.range;
+    if (offset >= range.start && offset <= range.end) {
       return binding.className;
     }
   }
@@ -296,10 +297,8 @@ function useAction(
   className: string,
 ): CodeAction | undefined {
   const declarations = project.findClassDeclarations(className);
-  if (declarations.length === 0) return undefined;
-  const filePaths = new Set(declarations.map((declaration) => declaration.file.path));
-  if (filePaths.size !== 1) return undefined;
-  const targetPath = [...filePaths][0]!;
+  if (declarations.length !== 1) return undefined;
+  const targetPath = declarations[0]!.file.path;
   if (targetPath === file.path) return undefined;
   if (fileReaches(project, file.path, targetPath)) return undefined;
   const relative = path
@@ -315,8 +314,13 @@ function useAction(
       .sort((a, b) => a.pathRange.end - b.pathRange.end)
       .at(-1)!;
     const lineEnd = file.text.indexOf('\n', last.pathRange.end);
-    insertOffset = lineEnd < 0 ? file.text.length : lineEnd + 1;
-    newText = `@USE\n${relative}\n`;
+    if (lineEnd < 0) {
+      insertOffset = file.text.length;
+      newText = `\n@USE\n${relative}\n`;
+    } else {
+      insertOffset = lineEnd + 1;
+      newText = `@USE\n${relative}\n`;
+    }
   }
   const range = rangeToLsp(file, { start: insertOffset, end: insertOffset });
   return {

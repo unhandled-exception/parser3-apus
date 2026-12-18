@@ -418,9 +418,8 @@ function detectRename(
       const explicit = project.findExplicitProperty(method.className, propertyName);
       if (explicit) {
         const declaration = explicit.getters[0] ?? explicit.setters[0];
-        const prefixLength = method.name.startsWith('GET_') ? 4 : 4;
         const range = {
-          start: method.nameRange.start + prefixLength,
+          start: method.nameRange.start + 4,
           end: method.nameRange.end,
         };
         return {
@@ -1013,8 +1012,6 @@ function collectClassEdits(
     const classDef = binding.classDef;
     if (classDef.classNameRange) {
       add(binding.file, classDef.classNameRange);
-    } else if (classDef.path && classDef.pathRange && classDef.raw === classDef.path) {
-      add(binding.file, classDef.pathRange, `${classDef.path}@${newName}`);
     } else if (classDef.path && classDef.pathRange) {
       add(binding.file, classDef.pathRange, `${classDef.path}@${newName}`);
     }

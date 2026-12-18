@@ -320,5 +320,28 @@ describe('rename', () => {
 
     const declarationActions = actionsAt(ws, child, 'ChildModel', 0, 2);
     expect(declarationActions).toEqual([]);
+
+    const pathOnlyCore = path.join(dir, 'models', 'profile', 'core_path_only.p');
+    fs.writeFileSync(
+      pathOnlyCore,
+      '@CLASS\nCorePathOnly\n@BASE\npfModelTable\n@create[]\n  ^self.assignModule[x;models/profile/rename_me.p]\n',
+    );
+    const eofFile = path.join(dir, 'eof_user.p');
+    fs.writeFileSync(
+      eofFile,
+      '@CLASS\nEofUser\n@OPTIONS\nlocals\n@useIt[]\n  $result[^ChildModel:work[]]\n@USE\nmodels/profile/base.p',
+    );
+    const ws2 = openWorkspace(dir, cfg);
+    const pathOnlyActions = actionsAt(ws2, pathOnlyCore, 'rename_me.p', 0, 1);
+    expect(
+      pathOnlyActions.some((a) => a.title === 'Добавить @USE (rename_me.p)'),
+    ).toBe(true);
+    const eofActions = actionsAt(ws2, eofFile, '^ChildModel:work', 0, 1);
+    const eofUse = eofActions.find((a) =>
+      a.title.startsWith('Добавить @USE (models/profile/child.p)'),
+    );
+    expect(applyAction(ws2, eofUse).get(fs.realpathSync(eofFile))).toContain(
+      'models/profile/base.p\n@USE\nmodels/profile/child.p',
+    );
   });
 });
