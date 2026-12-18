@@ -25,7 +25,7 @@
 #include "pa_vregex.h"
 #include "pa_version.h"
 
-volatile const char * IDENT_FILE_C="$Id: file.C,v 1.320 2026/12/14 22:23:06 moko Exp $";
+volatile const char * IDENT_FILE_C="$Id: file.C,v 1.324 2026/12/17 15:29:22 moko Exp $";
 
 // defines
 
@@ -146,7 +146,7 @@ static void _save(Request& r, MethodParams& params) {
 				valid_options++;
 			}
 			if(Value* vappend=options->get(MODE_APPEND)){
-				do_append=vappend->as_bool();
+				do_append=r.process(*vappend).as_bool();
 				valid_options++;
 			}
 			if(valid_options != options->count())
@@ -422,7 +422,7 @@ static void _create(Request& r, MethodParams& params) {
 
 	if(to_charset || from_charset)
 		if(is_text)
-			self.transcode(from_charset, to_charset ? *to_charset : r.charsets.source());
+			self.transcode(from_charset, to_charset);
 		else
 			throw Exception(PARSER_RUNTIME, 0, "charset options cannot be used with binary content");
 }
@@ -506,6 +506,11 @@ static void pass_cgi_header_attribute(
 		if(key==HTTP_CONTENT_TYPE_UPPER)
 			info->content_type=value;
 	}
+}
+
+// the charset of the content-type, if the text is not transcoded
+static Charset* content_charset(bool raw_text, Value* content_type) {
+	return raw_text && content_type ? detect_charset(content_type->as_string().cstr(), false) : 0;
 }
 
 static void append_to_argv(Request& r, ArrayString& argv, const String* str){
@@ -644,6 +649,8 @@ static void _exec_cgi(Request& r, MethodParams& params, bool cgi) {
 		real_err=&Charset::transcode(*real_err, *charset, r.charsets.source());
 
 	if(file_out->length && is_text){
+		if(!cgi) // the BOM is skipped as on loading a text; not in cgi: it is after the header there, and the charset is to be set in the header
+			charset=pa_charsets.checkBOM(file_out->str, file_out->length, charset);
 		fix_line_breaks(file_out->str, file_out->length);
 		// treat output as string
 		String *real_out = new String(file_out->str);
@@ -719,7 +726,7 @@ static void _exec_cgi(Request& r, MethodParams& params, bool cgi) {
 			info.fields=&self.fields();
 			rows.for_each(pass_cgi_header_attribute, &info);
 			if(info.content_type)
-				self.set_content_type(info.content_type);
+				self.set_content_type_charset(info.content_type, content_charset(is_text && !charset, info.content_type));
 		}
 	} else { // ^file::exec
 		// $body
@@ -1198,7 +1205,10 @@ static void _base64(Request& r, MethodParams& params) {
 			char* decoded=0;
 			size_t length=pa_base64_decode(encoded, strlen(encoded), decoded, options);
 
-			self.set(true/*tainted*/, is_text, decoded, length, user_file_name, vcontent_type, &r);
+			Charset* charset=content_charset(is_text, vcontent_type);
+			if(is_text) // the BOM is skipped as on loading a text
+				charset=pa_charsets.checkBOM(decoded, length, charset);
+			self.set(true /*tainted*/, is_text, decoded, length, user_file_name, vcontent_type, &r, charset);
 		} else {
 			// encode: ^f.base64[options]
 			Base64Options options = base64_encode_options(r, params.count() > 0 ? params.as_hash(0) : NULL);

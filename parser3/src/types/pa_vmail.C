@@ -21,7 +21,7 @@
 #include "pa_uue.h"
 #include "pa_threads.h"
 
-volatile const char * IDENT_PA_VMAIL_C="$Id: pa_vmail.C,v 1.160 2026/12/14 04:42:23 moko Exp $" IDENT_PA_VMAIL_H;
+volatile const char * IDENT_PA_VMAIL_C="$Id: pa_vmail.C,v 1.164 2026/12/17 18:30:39 moko Exp $" IDENT_PA_VMAIL_H;
 
 #ifdef WITH_MAILRECEIVE
 extern "C" {
@@ -313,8 +313,15 @@ static void MimePart2body(GMimeObject *parent, GMimeObject *part, gpointer data)
 				if(partType==P_FILE) {
 					char *content=readStream(gstream, length);
 					const char* content_filename=transcode(g_mime_part_get_filename(gpart));
+					Value* vfile_content_type=content_filename ? new VString(info.r->mime_type_of(content_filename)) : 0;
+					// a text in a known charset, the bytes are as is
+					Value *vcharset=vcontent_type->hash().get("Charset");
+					Charset* charset=vcharset ? pa_charsets.get_if_exists(vcharset->as_string().cstr()) : 0;
 					VFile* vfile(new VFile);
-					vfile->set_binary(true/*tainted*/, content, length, new String(content_filename), content_filename ? new VString(info.r->mime_type_of(content_filename)) : 0);
+					if(charset)
+						vfile->set_binary_text(true /*tainted*/, content, length, new String(content_filename), vfile_content_type, *charset);
+					else
+						vfile->set_binary(true /*tainted*/, content, length, new String(content_filename), vfile_content_type);
 					putReceived(partHash, VALUE_NAME, vfile);
 				} else {
 					// P_TEXT, P_HTML
@@ -860,8 +867,13 @@ static const String& file_value_to_string(Request& r, Value* send_value) {
 
 	// Content-Type: application/octet-stream, or $.content-type
 	const String* content_type=info.content_type ? &attributed_meaning_to_string(*info.content_type, String::L_AS_IS) : 0;
-	if(!content_type || content_type->is_empty())
+	if(!content_type || content_type->is_empty()){
 		content_type=&r.mime_type_of(file_name_cstr);
+		// the charset of the bytes, as $f.charset
+		Charset* charset=vfile->is_text_mode() && !vfile->charset() ? &r.charsets.source() : vfile->charset();
+		if(charset && content_type->starts_with("text/"))
+			content_type=&(*new String << *content_type << "; charset=" << charset->NAME_CSTR());
+	}
 	result
 		<< HTTP_CONTENT_TYPE_CAPITALIZED ": "
 		<< content_type->cstr()
@@ -1063,7 +1075,9 @@ const String& VMail::message_hash_to_string(Request& r, HashStringValue* message
 			
 			const String* dummy_from;
 			String* dummy_to;
+			Charset& mail_charset=r.charsets.mail(); // a nested message sets its own
 			result << message_hash_to_string(r, messages.get(i)->get_hash(), dummy_from, false, dummy_to);
+			r.charsets.set_mail(mail_charset);
 		}
 	}
 	

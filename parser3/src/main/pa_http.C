@@ -18,7 +18,7 @@
 #include <netinet/tcp.h> // for TCP_NODELAY
 #endif
 
-volatile const char * IDENT_PA_HTTP_C="$Id: pa_http.C,v 1.154 2026/12/15 02:13:24 moko Exp $" IDENT_PA_HTTP_H; 
+volatile const char * IDENT_PA_HTTP_C="$Id: pa_http.C,v 1.157 2026/12/17 13:09:34 moko Exp $" IDENT_PA_HTTP_H; 
 
 // defines
 
@@ -756,7 +756,7 @@ File_read_http_result pa_internal_file_read_http(Request& r, const String& file_
 		} 
 		if(Value* vtimeout=options->get(HTTP_TIMEOUT_NAME)) {
 			valid_options++;
-			timeout_secs=vtimeout->as_int(); 
+			timeout_secs=r.process(*vtimeout).as_int(); 
 		} 
 		if(vheaders=options->get(HTTP_HEADERS_NAME)) {
 			valid_options++;
@@ -766,11 +766,11 @@ File_read_http_result pa_internal_file_read_http(Request& r, const String& file_
 		} 
 		if(Value* vany_status=options->get(HTTP_ANY_STATUS_NAME)) {
 			valid_options++;
-			fail_on_status_ne_200=!vany_status->as_bool(); 
+			fail_on_status_ne_200=!r.process(*vany_status).as_bool(); 
 		}
 		if(Value* vomit_post_charset=options->get(HTTP_OMIT_POST_CHARSET_NAME)){
 			valid_options++;
-			omit_post_charset=vomit_post_charset->as_bool();
+			omit_post_charset=r.process(*vomit_post_charset).as_bool();
 		}
 		if(Value* vcharset_name=options->get(PA_CHARSET_NAME)) {
 			asked_remote_charset=&pa_charsets.get(vcharset_name->as_string());
@@ -821,7 +821,7 @@ File_read_http_result pa_internal_file_read_http(Request& r, const String& file_
 		// influence URLencoding of tainted pieces to String::L_URI lang
 		Temp_client_charset temp(r.charsets, *asked_remote_charset);
 
-		const char* connect_string_cstr=connect_string.untaint_and_transcode_cstr(String::L_URI, &(r.charsets));
+		const char* connect_string_cstr=connect_string.cstr_to_string_body_untaint(String::L_URI, 0, &(r.charsets)).cstr(); // transcoded with the head
 
 		const char* current=connect_string_cstr;
 		if(strncmp(current, "http://", 7)!=0)
@@ -1352,15 +1352,15 @@ void HTTPD_Server::track_connection(int delta){
 }
 
 void HTTPD_Server::set_mode(const String &value){
-                if(value == "sequental") mode = SEQUENTIAL;
+                if(value == "sequential" || value == "sequental" /* old name */) mode = SEQUENTIAL;
 #ifdef HAVE_TLS
                 else if (value == "threaded") mode = MULTITHREADED;
 #endif
 #ifdef _MSC_VER
-		else throw Exception("httpd.mode", &value, "$MAIN:HTTPD.mode must be 'sequental' or 'threaded'");
+		else throw Exception("httpd.mode", &value, "$MAIN:HTTPD.mode must be 'sequential' or 'threaded'");
 #else
                 else if (value == "parallel") mode = PARALLEL;
-		else throw Exception("httpd.mode", &value, "$MAIN:HTTPD.mode must be 'sequental', 'parallel' or 'threaded'");
+		else throw Exception("httpd.mode", &value, "$MAIN:HTTPD.mode must be 'sequential', 'parallel' or 'threaded'");
 #endif
 }
 
