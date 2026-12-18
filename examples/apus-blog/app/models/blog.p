@@ -44,7 +44,7 @@ pfModelModule
   ^if($lLinks){
     ^lLinks.foreach[;lLink]{
       $lTag[^self.tags.get[$lLink.tagID]]
-      ^if(def $lTag.id){
+      ^if($lTag){
         ^result.append[$lTag]
       }
     }
@@ -94,7 +94,7 @@ pfModelModule
   $lConditions[$.status[published]]
   ^if(def $lTagSlug && $lTagSlug ne ""){
     $lTag[^self.tags.one[$.slug[$lTagSlug]]]
-    ^if(!def $lTag.id){
+    ^if(!$lTag){
       $result.empty(true)
       ^return[$result]
     }
@@ -192,7 +192,7 @@ pfModelModule
     ^return[$result]
   }
   $lPost[^self.posts.get[$aPostID]]
-  ^if(def $lPost.id){
+  ^if($lPost){
     $result[$lPost]
   }
 
@@ -223,7 +223,7 @@ pfModelModule
       $lErrors.slug[Slug может содержать только строчные латинские буквы, цифры и дефисы.]
     }{
       $lExistingSlug[^self.posts.one[$.slug[$lSlug]]]
-      ^if(def $lExistingSlug.id && $lExistingSlug.id ne $aPostID){
+      ^if($lExistingSlug && $lExistingSlug.id ne $aPostID){
         $lErrors.slug[Публикация с таким slug уже существует.]
       }
     }
@@ -241,7 +241,7 @@ pfModelModule
     $lErrors.authorID[Выберите автора публикации.]
   }{
     $lAuthor[^self.authors.one[$.id[$lAuthorID]]]
-    ^if(!def $lAuthor.id){
+    ^if(!$lAuthor){
       $lErrors.authorID[Выбранный автор не найден.]
     }
   }
@@ -298,7 +298,7 @@ pfModelModule
     ^lRawTagIDs.foreach[;lTagID]{
       ^if(^lTagID.match[^^\d+^$]){
         $lTag[^self.tags.one[$.id[$lTagID]]]
-        ^if(def $lTag.id){
+        ^if($lTag){
           $lSelected.[$lTag.id](true)
         }
       }
@@ -393,7 +393,7 @@ pfModelModule
   $lTagIDs[^hash::create[]]
   ^lTags.foreach[;lTag]{
     $lExisting[^self.tags.one[$.slug[$lTag.slug]]]
-    ^if(def $lExisting.id){
+    ^if($lExisting){
       $lID($lExisting.id)
     }{
       $lID(^self.tags.new[
@@ -410,7 +410,7 @@ pfModelModule
   ^lAuthors.append[$.name[Елена Козлова] $.email[elena@example.ru]]
   ^lAuthors.foreach[;lAuthor]{
     $lExisting[^self.authors.one[$.email[$lAuthor.email]]]
-    ^if(def $lExisting.id){
+    ^if($lExisting){
       $lID($lExisting.id)
     }{
       $lID(^self.authors.new[$lAuthor])
@@ -519,7 +519,7 @@ pfModelModule
   $lPostIDs[^hash::create[]]
   ^lPosts.foreach[;lSeedPost]{
     $lExisting[^self.posts.one[$.slug[$lSeedPost.slug]]]
-    ^if(def $lExisting.id){
+    ^if($lExisting){
       $lPostID($lExisting.id)
     }{
       $lPublishedAt[]
@@ -543,7 +543,7 @@ pfModelModule
     ^lSeedPost.tagSlugs.foreach[;lSlug]{
       $lTagID[$lTagIDs.[$lSlug]]
       $lLink[^self.postTags.one[$.postID[$lPostID] $.tagID[$lTagID]]]
-      ^if(!def $lLink.postID){
+      ^if(!$lLink){
         ^self.postTags.new[
           $.postID[$lPostID]
           $.tagID[$lTagID]

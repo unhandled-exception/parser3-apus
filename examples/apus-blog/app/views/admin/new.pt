@@ -4,8 +4,8 @@
 @body[]
   ^header[]
   <div class="container flex-grow-1">
-    <h1 class="h2 mb-4">^taint[html][$title]</h1>
-    <form method="post" action="^taint[html][$formAction]" class="row g-3">
+    <h1 class="h2 mb-4">Новая публикация</h1>
+    <form method="post" action="^linkTo[admin/posts]" class="row g-3">
       <div class="col-md-6">
         <label class="form-label" for="post-slug">Slug</label>
         <input type="text" name="slug" id="post-slug" class="form-control ^if(def $errors.slug){is-invalid}" value="^if(def $formData.slug){^taint[html][$formData.slug]}">
@@ -75,8 +75,8 @@
         </div>
       </div>
       <div class="col-12">
-        <button type="submit" class="btn btn-primary">^taint[html][$submitTitle]</button>
-        <a href="/admin/posts" class="btn btn-outline-secondary">Отмена</a>
+        <button type="submit" class="btn btn-primary">Создать публикацию</button>
+        <a href="^linkTo[admin/posts]" class="btn btn-outline-secondary">Отмена</a>
       </div>
     </form>
   </div>

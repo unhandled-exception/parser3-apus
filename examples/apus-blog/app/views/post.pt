@@ -4,7 +4,7 @@
 @body[]
   ^header[]
   <div class="container flex-grow-1">
-    <a href="/" class="btn btn-sm btn-outline-secondary mb-3">← Все публикации</a>
+    <a href="^linkTo[/]" class="btn btn-sm btn-outline-secondary mb-3">← Все публикации</a>
 
     <article class="mb-5">
       <h1 class="mb-2">^taint[html][$post.title]</h1>
@@ -14,7 +14,7 @@
       ^if($postTags){
         <div class="mb-3">
           ^postTags.foreach[;lTag]{
-            <a class="badge text-bg-light text-decoration-none me-1" href="/?tag=^taint[html][$lTag.slug]">^taint[html][$lTag.name]</a>
+            <a class="badge text-bg-light text-decoration-none me-1" href="^linkTo[/;$.tag[$lTag.slug]]">^taint[html][$lTag.name]</a>
           }
         </div>
       }
@@ -38,7 +38,7 @@
       }
 
       <h2 class="h4 mt-4 mb-3">Добавить комментарий</h2>
-      <form method="post" action="/posts/^taint[html][$post.slug]/comments">
+      <form method="post" action="^linkFor[post-comments;$post]">
         <div class="mb-3">
           <label class="form-label" for="comment-author">Имя</label>
           <input type="text" name="authorName" id="comment-author" class="form-control ^if(def $commentErrors.authorName){is-invalid}" value="^if(def $commentForm.authorName){^taint[html][$commentForm.authorName]}">

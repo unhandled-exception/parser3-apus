@@ -7,7 +7,7 @@
     <div class="row">
       <div class="col-lg-8">
         <h1 class="mb-4">Публикации</h1>
-        <form method="get" action="/" class="row g-2 mb-4">
+        <form method="get" action="^linkTo[/]" class="row g-2 mb-4">
           <div class="col">
             <input type="text" name="q" class="form-control" placeholder="Поиск по публикациям" value="^if(def $q){^taint[html][$q]}">
           </div>
@@ -19,7 +19,7 @@
           </div>
           ^if(def $q || def $activeTag){
             <div class="col-auto">
-              <a class="btn btn-outline-secondary" href="/">Сбросить</a>
+              <a class="btn btn-outline-secondary" href="^linkTo[/]">Сбросить</a>
             </div>
           }
         </form>
@@ -29,7 +29,7 @@
             <article class="card mb-4">
               <div class="card-body">
                 <h2 class="card-title h4">
-                  <a href="/posts/^taint[html][$lPost.slug]">^taint[html][$lPost.title]</a>
+                  <a href="^linkFor[post;$lPost]">^taint[html][$lPost.title]</a>
                 </h2>
                 <p class="text-muted small mb-2">
                   ^if(def $lPost.authorName){^taint[html][$lPost.authorName] · }^if(def $lPost.publishedAt){^taint[html][$lPost.publishedAt]}
@@ -38,11 +38,11 @@
                 ^if($lPost.tags){
                   <div class="mb-3">
                     ^lPost.tags.foreach[;lTag]{
-                      <a class="badge text-bg-light text-decoration-none me-1" href="/?tag=^taint[html][$lTag.slug]">^taint[html][$lTag.name]</a>
+                      <a class="badge text-bg-light text-decoration-none me-1" href="^linkTo[/;$.tag[$lTag.slug]]">^taint[html][$lTag.name]</a>
                     }
                   </div>
                 }
-                <a class="btn btn-sm btn-outline-primary" href="/posts/^taint[html][$lPost.slug]">Читать далее</a>
+                <a class="btn btn-sm btn-outline-primary" href="^linkFor[post;$lPost]">Читать далее</a>
               </div>
             </article>
           }
@@ -72,10 +72,10 @@
       <aside class="col-lg-4">
         <h2 class="h5">Теги</h2>
         <div class="d-flex flex-wrap gap-2">
-          <a class="badge text-bg-secondary text-decoration-none" href="/">Все</a>
+          <a class="badge text-bg-secondary text-decoration-none" href="^linkTo[/]">Все</a>
           ^if($tags){
             ^tags.foreach[;lTag]{
-              <a class="badge ^if(def $activeTag && $activeTag eq $lTag.slug){text-bg-primary}{text-bg-light} text-decoration-none" href="/?tag=^taint[html][$lTag.slug]">^taint[html][$lTag.name]</a>
+              <a class="badge ^if(def $activeTag && $activeTag eq $lTag.slug){text-bg-primary}{text-bg-light} text-decoration-none" href="^linkTo[/;$.tag[$lTag.slug]]">^taint[html][$lTag.name]</a>
             }
           }
         </div>
@@ -85,11 +85,11 @@
   ^footer[]
 
 @_pageUrl[aPage][locals]
-  $lUrl[/?page=$aPage]
-  ^if(def $activeTag){
-    $lUrl[${lUrl}&tag=^taint[uri][$activeTag]]
+  $lOptions[$.page($aPage)]
+  ^if(def $activeTag && $activeTag ne ""){
+    $lOptions.tag[$activeTag]
   }
-  ^if(def $q){
-    $lUrl[${lUrl}&q=^taint[uri][$q]]
+  ^if(def $q && $q ne ""){
+    $lOptions.q[$q]
   }
-  $result[$lUrl]
+  $result[^linkTo[/;$lOptions]]

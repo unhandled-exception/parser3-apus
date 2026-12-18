@@ -48,6 +48,6 @@ pfModelTable
     $lConditions[$.slug[$aSlug] $.status[published]]
   }
   $result[^self.one[$lConditions]]
-  ^if(!def $result.id){
+  ^if(!$result){
     $result[^hash::create[]]
   }

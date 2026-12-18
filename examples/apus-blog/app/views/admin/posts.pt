@@ -6,7 +6,7 @@
   <div class="container flex-grow-1">
     <div class="d-flex justify-content-between align-items-center mb-3">
       <h1 class="h2 mb-0">Публикации</h1>
-      <a class="btn btn-primary" href="/admin/posts/new">Новая публикация</a>
+      <a class="btn btn-primary" href="^linkTo[admin/posts/new]">Новая публикация</a>
     </div>
     ^if($posts){
       <div class="table-responsive">
@@ -26,7 +26,7 @@
               <tr data-post-id="^taint[html][$lPost.id]" data-slug="^taint[html][$lPost.slug]">
                 <td>^taint[html][$lPost.id]</td>
                 <td>
-                  <a href="/posts/^taint[html][$lPost.slug]">^taint[html][$lPost.title]</a>
+                  <a href="^linkFor[post;$lPost]">^taint[html][$lPost.title]</a>
                   <div class="text-muted small">^taint[html][$lPost.slug]</div>
                 </td>
                 <td>^taint[html][$lPost.authorName]</td>
@@ -39,8 +39,8 @@
                 </td>
                 <td>^if(def $lPost.publishedAt){^taint[html][$lPost.publishedAt]}{—}</td>
                 <td class="text-nowrap">
-                  <a class="btn btn-sm btn-outline-primary" href="/admin/posts/^taint[html][$lPost.id]/edit">Редактировать</a>
-                  <form method="post" action="/admin/posts/^taint[html][$lPost.id]/delete" class="d-inline">
+                  <a class="btn btn-sm btn-outline-primary" href="^linkFor[admin-post-edit;$lPost]">Редактировать</a>
+                  <form method="post" action="^linkFor[admin-post-delete;$lPost]" class="d-inline">
                     <button type="submit" class="btn btn-sm btn-outline-danger">Удалить</button>
                   </form>
                 </td>

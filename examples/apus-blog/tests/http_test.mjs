@@ -83,6 +83,33 @@ test('главная страница отдаёт опубликованные 
   assert.match(appCssText, /\.footer\s*\{/);
 });
 
+test('шаблоны и контроллер не содержат прямых внутренних URL', () => {
+  const files = [];
+  const collect = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) collect(full);
+      else if (/\.(p|pt)$/.test(entry.name)) files.push(full);
+    }
+  };
+  collect('app/views');
+  collect('app/controllers');
+
+  for (const file of files) {
+    const source = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(
+      source,
+      /(?:href|action)="\/(?!assets\/)/,
+      `${file}: прямая внутренняя ссылка должна заменяться на linkTo/linkFor`,
+    );
+    assert.doesNotMatch(
+      source,
+      /\^redirect\[/,
+      `${file}: редирект должен использовать redirectTo/redirectFor`,
+    );
+  }
+});
+
 test('пагинация опубликованных публикаций', async () => {
   const page1 = await get('/');
   const html1 = await text(page1);

@@ -9,6 +9,12 @@ $response:content-type[
   $.charset[$response:charset]
 ]
 
+# В dev-приложении перекомпилируем auto.p на каждый запрос, чтобы правки
+# подхватывались без перезапуска httpd.
+$HTTPD[
+  $.code-cache(false)
+]
+
 $CLASS_PATH[^table::create{path
 /..
 /../../vendor
