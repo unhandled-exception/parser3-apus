@@ -1,0 +1,18 @@
+@header[]
+  <nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+    <div class="container">
+      <a class="navbar-brand" href="/">Apus Blog</a>
+      <div class="navbar-nav">
+        <a class="nav-link" href="/">Публикации</a>
+        <a class="nav-link" href="/admin/posts">Админка</a>
+        <a class="nav-link" href="/admin/posts/new">Новая публикация</a>
+      </div>
+    </div>
+  </nav>
+
+@footer[]
+  <footer class="footer mt-auto py-3 bg-light border-top">
+    <div class="container text-muted small">
+      Тестовое приложение на Parser3/PF2 для ручной проверки отладчика VS Code.
+    </div>
+  </footer>

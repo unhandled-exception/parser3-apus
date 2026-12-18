@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:18
+    container_name: apus-blog-db
+    environment:
+      POSTGRES_DB: apus_blog
+      POSTGRES_USER: apus_blog
+      POSTGRES_PASSWORD: apus_blog
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - apus_blog_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apus_blog -d apus_blog"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  apus_blog_pgdata:

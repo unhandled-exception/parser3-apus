@@ -1,0 +1,79 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "parser3-apus",
+      "request": "launch",
+      "name": "Console: manage.p seed",
+      "mode": "console",
+      "program": "${workspaceFolder}/app/console/manage.p",
+      "args": ["seed"],
+      "cwd": "${workspaceFolder}",
+      "documentRoot": "${workspaceFolder}/app/public",
+      "configFile": "${workspaceFolder}/app/config/auto.p",
+      "logFile": "${workspaceFolder}/parser3.log",
+      "runtime": "${workspaceFolder}/bin/parser3",
+      "env": {
+        "APUS_BLOG_CONNECT": "postgresql://apus_blog:apus_blog@127.0.0.1:55432/apus_blog"
+      },
+      "stopOnEntry": false
+    },
+    {
+      "type": "parser3-apus",
+      "request": "launch",
+      "name": "Console: manage.p stats",
+      "mode": "console",
+      "program": "${workspaceFolder}/app/console/manage.p",
+      "args": ["stats"],
+      "cwd": "${workspaceFolder}",
+      "documentRoot": "${workspaceFolder}/app/public",
+      "configFile": "${workspaceFolder}/app/config/auto.p",
+      "logFile": "${workspaceFolder}/parser3.log",
+      "runtime": "${workspaceFolder}/bin/parser3",
+      "env": {
+        "APUS_BLOG_CONNECT": "postgresql://apus_blog:apus_blog@127.0.0.1:55432/apus_blog"
+      },
+      "stopOnEntry": false
+    },
+    {
+      "type": "parser3-apus",
+      "request": "launch",
+      "name": "HTTPD sequential (stop on entry)",
+      "mode": "httpd",
+      "httpdPort": 8080,
+      "httpdMode": "sequential",
+      "documentRoot": "${workspaceFolder}/app/public",
+      "configFile": "${workspaceFolder}/app/config/auto.p",
+      "cwd": "${workspaceFolder}",
+      "runtime": "${workspaceFolder}/bin/parser3",
+      "env": {
+        "APUS_BLOG_CONNECT": "postgresql://apus_blog:apus_blog@127.0.0.1:55432/apus_blog"
+      },
+      "stopOnEntry": true
+    },
+    {
+      "type": "parser3-apus",
+      "request": "launch",
+      "name": "HTTPD threaded",
+      "mode": "httpd",
+      "httpdPort": 8080,
+      "httpdMode": "threaded",
+      "documentRoot": "${workspaceFolder}/app/public",
+      "configFile": "${workspaceFolder}/app/config/auto.p",
+      "cwd": "${workspaceFolder}",
+      "runtime": "${workspaceFolder}/bin/parser3",
+      "env": {
+        "APUS_BLOG_CONNECT": "postgresql://apus_blog:apus_blog@127.0.0.1:55432/apus_blog"
+      },
+      "stopOnEntry": false
+    },
+    {
+      "type": "parser3-apus",
+      "request": "attach",
+      "name": "Attach to debug-server (9229)",
+      "debugPort": 9229,
+      "debugToken": "${env:APUS_DEBUG_TOKEN}",
+      "runtime": "${workspaceFolder}/bin/parser3"
+    }
+  ]
+}

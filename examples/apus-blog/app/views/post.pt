@@ -1,0 +1,60 @@
+#@base /_html.pt
+#@import /_blocks/nav.pt
+
+@body[]
+  ^header[]
+  <div class="container flex-grow-1">
+    <a href="/" class="btn btn-sm btn-outline-secondary mb-3">← Все публикации</a>
+
+    <article class="mb-5">
+      <h1 class="mb-2">^taint[html][$post.title]</h1>
+      <p class="text-muted">
+        ^if(def $post.authorName){^taint[html][$post.authorName] · }^if(def $post.publishedAt){^taint[html][$post.publishedAt]}
+      </p>
+      ^if($postTags){
+        <div class="mb-3">
+          ^postTags.foreach[;lTag]{
+            <a class="badge text-bg-light text-decoration-none me-1" href="/?tag=^taint[html][$lTag.slug]">^taint[html][$lTag.name]</a>
+          }
+        </div>
+      }
+      <div class="post-body">^taint[html][$post.body]</div>
+    </article>
+
+    <section id="comments" class="mb-5">
+      <h2 class="h4 mb-3">Комментарии</h2>
+      ^if($comments){
+        ^comments.foreach[;lComment]{
+          <div class="card mb-3">
+            <div class="card-body">
+              <h3 class="h6 mb-1">^taint[html][$lComment.authorName]</h3>
+              <p class="text-muted small mb-2">^taint[html][$lComment.createdAt]</p>
+              <p class="card-text comment-body">^taint[html][$lComment.body]</p>
+            </div>
+          </div>
+        }
+      }{
+        <p class="text-muted">Комментариев пока нет.</p>
+      }
+
+      <h2 class="h4 mt-4 mb-3">Добавить комментарий</h2>
+      <form method="post" action="/posts/^taint[html][$post.slug]/comments">
+        <div class="mb-3">
+          <label class="form-label" for="comment-author">Имя</label>
+          <input type="text" name="authorName" id="comment-author" class="form-control ^if(def $commentErrors.authorName){is-invalid}" value="^if(def $commentForm.authorName){^taint[html][$commentForm.authorName]}">
+          ^if(def $commentErrors.authorName){
+            <div class="invalid-feedback">^taint[html][$commentErrors.authorName]</div>
+          }
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="comment-body">Комментарий</label>
+          <textarea name="body" id="comment-body" rows="4" class="form-control ^if(def $commentErrors.body){is-invalid}">^if(def $commentForm.body){^taint[html][$commentForm.body]}</textarea>
+          ^if(def $commentErrors.body){
+            <div class="invalid-feedback">^taint[html][$commentErrors.body]</div>
+          }
+        </div>
+        <button type="submit" class="btn btn-primary">Отправить</button>
+      </form>
+    </section>
+  </div>
+  ^footer[]
