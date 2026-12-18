@@ -533,6 +533,7 @@ public:
 	int next_frame_id = 1;
 	int next_handle_id = 1;
 	std::unordered_map<VMethodFrame*, int> frame_last_lines;
+	std::unordered_map<VMethodFrame*, std::unordered_map<int, int>> frame_line_first_cols;
 
 	Debugger_thread(Request* r, int aid, const std::string& aname, Debugger_server* aserver):
 		request(r), id(aid), name(aname), server(aserver) {
@@ -652,9 +653,20 @@ void Debugger_thread::on_origin(uint file_no, uint line, uint col) {
 
 	bool line_changed = true;
 	{
+		auto& cols = frame_line_first_cols[frame];
+		auto col_it = cols.find(current_line);
+		if(col_it == cols.end()) {
+			cols[current_line] = current_col;
+		}
 		auto it = frame_last_lines.find(frame);
-		if(it != frame_last_lines.end() && it->second == current_line)
+		if(it != frame_last_lines.end() && it->second == current_line) {
 			line_changed = false;
+		} else if(col_it != cols.end() && col_it->second != current_col) {
+			// Re-entering a line from a multiline expression continuation is
+			// not a new pass over the statement (its first origin has a
+			// different column); loops re-enter at the statement column.
+			line_changed = false;
+		}
 		frame_last_lines[frame] = current_line;
 	}
 
@@ -670,6 +682,11 @@ void Debugger_thread::on_origin(uint file_no, uint line, uint col) {
 				VStateless_class* cls = frame->self().get_class();
 				if(cls && cls->type() && strcmp(cls->type(), "httpd") == 0)
 					skip = true;
+				if(frame->method.name) {
+					std::string mn = to_std(*frame->method.name);
+					if(mn == "auto" || mn == "conf" || mn == "use")
+						skip = true;
+				}
 			} catch(...) {}
 		}
 		if(!skip) {

@@ -238,6 +238,25 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis --without-debugger' ./docke
 Локальные зеркала apt/Docker Hub подключаются опционально, см.
 `docker/README.md`. CI использует официальные дефолты.
 
+## Отладчик
+
+В обычной сборке Parser3 есть встроенный отладчик для VS Code (интерфейс
+`parser3-apus`, ADR 0018). Он работает в консольном режиме и в режиме
+встроенного httpd, поддерживает `launch` и `attach`, точки останова, шаги,
+стек, области `Locals`/`Self`/`Globals` и просмотр значений только для
+чтения. Протокол движка — NDJSON на `127.0.0.1`; активация управляется
+переменными `PARSER3_DEBUG_PORT`, `PARSER3_DEBUG_TOKEN`,
+`PARSER3_DEBUG_WAIT` и необязательной `PARSER3_HTTPD_MODE`.
+
+Готовое тестовое приложение на PF2 с PostgreSQL в Docker, сидами, тестами и
+`launch.json` лежит в `examples/apus-blog/`; порядок запуска и отладки описан
+в его `README.md`. Быстрая проверка протокола на собранном `bin/parser3`:
+
+```sh
+cd vscode.ext
+PARSER3_DEBUGGER_RUNTIME="$PWD/../bin/parser3" npm run test:debugger-protocol
+```
+
 ## Синхронизация upstream
 
 `master` — pristine upstream. Тег `parser3-base` служит базой для будущего

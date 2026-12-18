@@ -19,12 +19,17 @@ fi
 	exit 1
 }
 
-cp -f "$ROOT/bin/parser3" "$BIN/parser3"
-chmod +x "$BIN/parser3"
+# Replace the executable atomically: overwriting a signed Mach-O in place can
+# make macOS kill the process with SIGKILL due to a stale code-signing cache.
+cp -f "$ROOT/bin/parser3" "$BIN/parser3.tmp"
+chmod +x "$BIN/parser3.tmp"
+mv -f "$BIN/parser3.tmp" "$BIN/parser3"
 
 if [ -d "$ROOT/bin/charsets" ]; then
+	rm -rf "$BIN/charsets.tmp"
+	cp -R "$ROOT/bin/charsets" "$BIN/charsets.tmp"
 	rm -rf "$BIN/charsets"
-	cp -R "$ROOT/bin/charsets" "$BIN/charsets"
+	mv "$BIN/charsets.tmp" "$BIN/charsets"
 else
 	echo "runtime: не найден $ROOT/bin/charsets; пересоберите Parser3 через ./apus build" >&2
 	exit 1

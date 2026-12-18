@@ -8,6 +8,20 @@
 
 ### Добавлено
 
+- Встроенный отладчик Parser3 для VS Code (v1): движок в `parser3/` с
+  loopback NDJSON-протоколом, токеном и сессией, точками останова, шагами,
+  паузой, стеком, областями `Locals`/`Self`/`Globals` и безопасным
+  read-only просмотром значений; режимы `console` и `httpd`
+  (`sequential`/`threaded`), `launch` и `attach`; флаги сборки
+  `--with-debugger`/`--without-debugger`, токен `debugger` в строке версии и
+  структурированная ошибка `debugger_not_built` в сборке без отладчика;
+  production profile — `--strip --with-amqp --with-redis --without-debugger`
+  (#323, #325, #326, #327, #329, #330). DAP-адаптер и конфигурация
+  расширения `parser3-apus` — в `vscode.ext/` (#330).
+- `examples/apus-blog/`: тестовое приложение-блог на PF2 (PostgreSQL в
+  Docker, драйвер `parser3postgresql`, ORM-модели, шаблоны, CRUD постов,
+  комментарии, сиды, `make`-цели запуска/тестов и `launch.json` для
+  отладчика) (#349).
 - `apus build --lto`: opt-in LTO только для C++-кода Parser3 (GCC, Clang,
   Apple Clang); `apus build` проверяет компиляцию и линковку; флаг отражается
   в `build:`/`--print-config`, `build/config-flags` и `build/receipt.txt`,
