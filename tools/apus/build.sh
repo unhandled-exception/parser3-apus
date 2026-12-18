@@ -31,6 +31,7 @@ build_pcre=pcre2
 build_mail=
 build_amqp=
 build_redis=
+build_debugger=yes
 build_strip=
 build_lto=
 do_clean=
@@ -62,6 +63,8 @@ buildall-compatible options:
   --with-system-amqp            link against the system rabbitmq-c
   --with-redis                  build bundled hiredis
   --with-system-redis           link against the system hiredis
+  --with-debugger               build built-in debugger support (default)
+  --without-debugger            build without built-in debugger support
   --strip                       strip the installed binary
   --help                        show this help
 
@@ -128,6 +131,11 @@ while [ $# -gt 0 ]; do
 		--with-system-amqp) build_amqp=system ;;
 		--with-redis) build_redis=bundled ;;
 		--with-system-redis) build_redis=system ;;
+		--with-debugger) build_debugger=yes ;;
+		--without-debugger) build_debugger=no ;;
+		--with-debugger=*|--without-debugger=*)
+			die "$arg does not accept a value; use --with-debugger or --without-debugger"
+			;;
 		--with-openssl|--with-openssl=*|--with-system-openssl|--with-system-openssl=*)
 			die "$arg is no longer supported: system OpenSSL >= 3.0 is always required; remove the flag"
 			;;
@@ -224,6 +232,7 @@ canonical_flags() {
 		bundled) flags="$flags --with-redis" ;;
 		system) flags="$flags --with-system-redis" ;;
 	esac
+	[ "$build_debugger" = no ] && flags="$flags --without-debugger"
 	printf '%s' "${flags# }"
 }
 
@@ -590,6 +599,7 @@ build_parser() (
 		bundled) set -- "$@" --with-redis="$LIB/redis" ;;
 		system) set -- "$@" --with-redis ;;
 	esac
+	[ "$build_debugger" = no ] && set -- "$@" --without-debugger
 
 	# Pass-through options are split on whitespace, as buildall does.
 	set -f
