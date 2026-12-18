@@ -9,7 +9,7 @@
 ### Изменено
 
 - Синхронизация с upstream [master@3e6cc8ef](https://github.com/artlebedev/parser3/commit/3e6cc8efe15c141a5b6919dd7ca531aa0b7d18f5)
-  (32 коммита с `008356c3`, tip от 2026-12-17, `v3.5.1-619-g3e6cc8ef`,
+  (32 коммита с `008356c3`, tip от 2026-12-17, `v3.5.1-619-g3e6cc8efe`,
   версия upstream остаётся `3.5.2rc`): charset/кодировки — `$form` получает
   тип загруженного файла по расширению; `file::create` помнит явный
   `$.charset`, даже совпадающий с исходным; `file::base64` и `file::cgi` без
@@ -19,7 +19,8 @@
   `response:stream` транскодирует текст с явным charset в `$response:charset`;
   `file::load`/`http` перекодируют non-ASCII URL один раз; `curl:load` берёт
   имя файла из исходного URL; вложения `mail:send` помечаются charset, а
-  вложенное письмо не меняет charset имён файлов внешнего; `taint mail-header`
+  вложенное письмо не меняет charset имён файлов внешнего письма;
+  `taint mail-header`
   метит encoded-words charset исходных байтов; `content-type:charset`
   заканчивается на пробеле или табе; опции-код вычисляются (`curl` charset —
   один раз); `json:string` файла использует пользовательские обработчики
