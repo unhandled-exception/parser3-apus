@@ -39,7 +39,7 @@ typedef void *pa_timer;
 
 /// calls the signal handler in the calling thread after secs seconds and then every interval seconds if it is not 0
 /// The handler interrupts the blocking calls (EINTR), it must be async-signal-safe, one handler is used by all timers
-/// needs PA_RESPONSE_TIMEOUT (Linux, FreeBSD), returns false elsewhere or on error
+/// needs PA_RESPONSE_TIMEOUT (Linux, FreeBSD, macOS), returns false elsewhere or on error
 bool pa_timer_start(pa_timer *timer, int secs, int interval, void (*handler)(int));
 void pa_timer_stop(pa_timer timer);
 
