@@ -12,22 +12,27 @@ English block followed by a complete Russian block separated by `---`.
 Product/technology names, identifiers, CLI/command/setting names,
 paths, package metadata/UI strings, error/log messages, generated catalog data
 and agent meta docs (`AGENTS.md`, `docs/agents/domain.md`,
-`docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`,
-`docs/agents/docs-style.md`) remain in English; `LICENSE.md` stays English.
-Agent skills under `skills/` are written in Russian (`name` identifiers stay
-Latin).
+`docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`) remain in
+English; `LICENSE.md` stays English. The editorial policy
+`docs/agents/docs-style.md` is written in Russian. Agent skills under
+`skills/` are written in Russian (`name` identifiers stay Latin).
 
 Documentation prose is written and edited with the `ru-text` skill (Russian
-proofreading and typography) and follows `docs/agents/docs-style.md`.
+proofreading and typography) and follows `docs/agents/docs-style.md`. Text
+review (`ru-text`/`ru-check`) is part of the Standards axis of `code-review`
+for every change: changed Russian prose, commit messages and PR title/body pass
+the full check described in `docs/agents/docs-style.md`.
 
 ### Parser3 skills
 
 When writing, reviewing or debugging Parser3 code, use the project skills:
 `skills/parser3-apus/SKILL.md` for Parser3 language rules and
 `skills/parser3-pf2/SKILL.md` for PF2-specific conventions (including when the
-code touches PF2 models, controllers, templates or SQL). If the user asks for
-vanilla (upstream) Parser3, apply the opt-out mechanism described in the skills
-and ignore the `Apus-расширения` section.
+code touches PF2 models, controllers, templates or SQL). OpenCode discovers
+them automatically as project skills through `.opencode/skills/` symlinks; see
+`skills/README.md`. If the user asks for vanilla (upstream) Parser3, apply the
+opt-out mechanism described in the skills and ignore the `Apus-расширения`
+section.
 
 When changing `apus/*` or Parser3 behavior/semantics documented by a skill,
 update the affected `SKILL.md`, bump its `metadata.version` and add an entry to
@@ -76,7 +81,7 @@ expected output instead of executing them.
 
 All repository file changes — code, tests, docs, CI, infrastructure and release bump PRs — reach `apus-dev` only through a PR from a `feature/<iid>-<slug>` branch created from up-to-date `apus-dev`. Direct pushes to `apus-dev` and `master` are forbidden, with no exceptions for small changes or for the owner; `master` never receives fork commits. Upstream sync also goes through a PR, no exception.
 
-`apus-dev` and `master` are protected on GitHub: changes only via PR, force-push and deletion forbidden, and the always-running `ci` aggregator in `.github/workflows/ci.yml` is the single required status check (it fails on failed/cancelled jobs and treats skipped path-filtered jobs as success). GitHub does not require approvals (the owner is the only reviewer); approval and `code-review` remain process requirements. Every PR must run the `code-review` skill against `apus-dev` (Standards + Spec) automatically when the PR is opened — without waiting for a separate owner command — and reach LGTM, and the repository owner (the `unhandled-exception` account) must approve it before merge. The owner may waive only their own approval, in writing on the PR. Re-run code-review automatically after every round of fixes. The code-review requirement has no exceptions.
+`apus-dev` and `master` are protected on GitHub: changes only via PR, force-push and deletion forbidden, and the always-running `ci` aggregator in `.github/workflows/ci.yml` is the single required status check (it fails on failed/cancelled jobs and treats skipped path-filtered jobs as success). GitHub does not require approvals (the owner is the only reviewer); approval and `code-review` remain process requirements. Every PR must run the `code-review` skill against `apus-dev` (Standards + Spec, including text review of changed prose, commit messages and PR title/body) automatically when the PR is opened — without waiting for a separate owner command — and reach LGTM, and the repository owner (the `unhandled-exception` account) must approve it before merge. The owner may waive only their own approval, in writing on the PR. Re-run code-review automatically after every round of fixes. The code-review requirement has no exceptions, including code-only PRs.
 
 When mentioning a PR or issue in a reply to the owner, always include its full clickable URL — `https://github.com/unhandled-exception/parser3-apus/pull/<n>` or `https://github.com/unhandled-exception/parser3-apus/issues/<n>` — not just `#<n>` (the number may accompany the URL). To open one locally, `gh pr view <n> --web` or `gh issue view <n> --web`.
 

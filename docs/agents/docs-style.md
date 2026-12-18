@@ -1,33 +1,19 @@
-# Documentation Style
+# Редакционная политика документации
 
-Editorial policy for repository documentation. It applies to Russian and English
-prose in user-facing documents: root and package `README.md`, `CHANGELOG.md`,
-`docs/crypto.md`, `docs/crypto-bench.md`, `skills/README.md`,
-`UPSTREAM_PATCH.md`, `docker/README.md`, `lab/**/README.md` and
-`vscode.ext/**/README.md`.
+Редакционная политика документации репозитория. Применяется к русской и английской прозе в пользовательских документах: корневых и пакетных `README.md`, `CHANGELOG.md`, `docs/crypto.md`, `docs/crypto-bench.md`, `skills/README.md`, `UPSTREAM_PATCH.md`, `docker/README.md`, `lab/**/README.md` и `vscode.ext/**/README.md`.
 
-## Scope
+## Область применения
 
-- Apply the policy to new and edited text and to the key user-facing documents
-  listed above.
-- Historical documents outside that list require a separate task; this policy
-  does not rewrite them.
-- Exceptions: `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, `GLOSSARY.md`, agent meta
-  documents (`AGENTS.md`, `docs/agents/*`, except this file), Parser3 skills
-  under `skills/parser3-*`, generated data, historical `docs/research/*`,
-  `docs/plan/*` and accepted ADRs. CHANGELOG history is not rewritten; new
-  entries follow this policy.
-- Never rewrite code blocks, commands, link targets, file names, identifiers or
-  quoted third-party text.
+- Применяйте политику к новым и изменённым текстам и к ключевым пользовательским документам из списка выше.
+- Исторические документы вне списка требуют отдельной задачи; политика не переписывает такие документы.
+- Исключения: `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, `GLOSSARY.md`, мета-документы агентов (`AGENTS.md`, `docs/agents/*`, кроме `docs/agents/docs-style.md`), скиллы Parser3 в `skills/parser3-*`, сгенерированные данные, исторические `docs/research/*`, `docs/plan/*` и принятые ADR. История `CHANGELOG.md` не переписывается; новые записи следуют политике.
+- Не переписывайте код-блоки, команды, адреса ссылок, имена файлов, идентификаторы и процитированные тексты третьих лиц.
 
-## Method and skill
+## Метод и скилл
 
-Russian prose is written and edited with the
-[`ru-text`](https://github.com/talkstream/ru-text) skill (MIT, v2.10). It checks
-typography, stop words, bureaucratese, passive voice and AI-text patterns.
+Русскую прозу пишут и редактируют с помощью скилла [`ru-text`](https://github.com/talkstream/ru-text) (MIT, v2.10). Скилл проверяет типографику, стоп-слова, канцелярит, пассивный залог и шаблоны AI-текста.
 
-Install or restore the skill globally into the shared `~/.agents/skills/`
-directory:
+Установите или восстановите скилл глобально в общий каталог `~/.agents/skills/`:
 
 ```sh
 git clone https://github.com/talkstream/ru-text /tmp/ru-text
@@ -37,13 +23,9 @@ cp -R /tmp/ru-text/skills/ru-check ~/.agents/skills/
 cp -R /tmp/ru-text/skills/ru-score ~/.agents/skills/
 ```
 
-If `/tmp/ru-text` already exists, reuse the clone and run
-`git -C /tmp/ru-text fetch origin` before checking out the commit. The repository
-does not vendor the skill.
+Если `/tmp/ru-text` уже существует, переиспользуйте клон и выполните `git -C /tmp/ru-text fetch origin` перед переключением на коммит. Репозиторий не вендорит скилл.
 
-Verified commit: `5b9fb435921d30e21adb5adb7103dcf64584b59c` (2026-12-09, v2.10).
-To update, fetch the clone, check out a newer commit, copy the skill directories
-and verify that OpenCode sees `ru-text`, `ru-check` and `ru-score`:
+Проверенный коммит: `5b9fb435921d30e21adb5adb7103dcf64584b59c` (2026-12-09, v2.10). Чтобы обновить скилл, получите изменения в клоне, переключитесь на более новый коммит, скопируйте каталоги скиллов и убедитесь, что OpenCode видит `ru-text`, `ru-check` и `ru-score`:
 
 ```sh
 git -C /tmp/ru-text fetch origin
@@ -53,81 +35,78 @@ cp -R /tmp/ru-text/skills/ru-check ~/.agents/skills/
 cp -R /tmp/ru-text/skills/ru-score ~/.agents/skills/
 ```
 
-## Bilingual documents
+## Проверка текстов в code-review
 
-The Russian text is the source of truth; the English block is its translation.
-Edit the Russian text first and then bring the English translation in sync.
-Do not edit the English block as independent prose. This rule covers
-`vscode.ext/packages/extension/README.md` and any future bilingual document.
+Проверка текстов входит в ось Standards скилла `code-review` для каждого изменения, включая PR без изменений документации. Проверяйте:
 
-Standalone English text follows the universal principles below and English
-typography; it has no Russian-original translation.
+- изменённую русскую прозу в diff: документацию, комментарии/JSDoc, скиллы и пользовательские тексты;
+- все сообщения коммитов в диапазоне проверки;
+- заголовок и описание PR, если PR существует.
 
-## Universal principles
+Не проверяйте неизменённые исторические тексты, код, команды, идентификаторы и ссылки. `ru-text` и `ru-check` сами не читают историю git, поэтому извлеките текст явно от той же базовой точки, которую использует `code-review`:
 
-- Write for a concrete reader and a useful action: what the reader must
-  understand, decide or do.
-- Clarity comes first; brevity serves clarity. A short unclear text loses to a
-  long clear one.
-- Put the main point first: in the document, each section and each paragraph.
-- Separate facts from evaluations. Replace an evaluation with a fact (a number,
-  condition or check) or delete it. Never invent a fact: ask the owner or leave
-  the text as is.
-- Prefer concrete names, numbers and examples over abstractions. Replace vague
-  pointers («эти классы», «данный документ», "this file") with the actual name.
-- Prefer verbs and the active voice: «осуществляет доставку» → «доставляет»,
-  "is validated by" → "the tool validates".
-- One thought per sentence. Split chains of clauses and long noun phrases.
-- Use `GLOSSARY.md` terms: **Apus**, **apus/**, **P3C envelope**, **P3C token**,
-  **secret**, **wipe** and others exactly as defined there. Do not add synonyms
-  the glossary avoids.
-- Preserve the author's voice, working jokes and deliberate wording. Do not
-  rewrite a good text just to change something.
-- A stop word is a signal, not a ban: keep a word if it carries meaning in this
-  sentence.
+```sh
+base=$(git merge-base apus-dev HEAD)
+git log --format='--- %h%n%B' "$base"..HEAD
+git diff --unified=3 "$base"...HEAD
+gh pr view <n> --json title,body
+```
 
-## Russian typography
+Берите из `git diff` только добавленные и изменённые фрагменты прозы и передавайте их в `ru-check` как явный вход. Нужна полная проверка, потому что проектный гейт называет `ru-text`; триажа недостаточно. `ru-check` работает только на чтение и возвращает замечания с заменами. Исправьте замечания, повторите проверку и включите результат в итог `code-review`. Даже если документация не менялась, проверяйте минимум сообщения коммитов и заголовок с описанием PR.
 
-- Quotes: «ёлочки», nested: „лапки“. Straight quotes only in code and commands.
-- Use an em dash `—` with a non-breaking space before it; use `–` in ranges
-  (`10–15 дней`, `2020–2025`); a hyphen stays inside words.
-- Insert a non-breaking space after single-letter words `в`, `к`, `с`, `о`, `у`,
-  `и`, `а`, `я`.
-- Write `ё` consistently, use the ellipsis character `…`, put `№` instead of
-  `No.` or `#`.
-- Tie a number to its unit with a non-breaking space (`5 кг`, `3 ч`); write
-  percent glued to the number (`100%`) in general prose.
-- No double spaces and no space before punctuation.
+## Двуязычные документы
 
-Full catalogs live in `~/.agents/skills/ru-text/references/typography.md` and
-`~/.agents/skills/ru-text/references/info-style.md`.
+Русский текст — источник истины; английский блок — перевод. Сначала редактируйте русский текст, затем синхронизируйте английский перевод. Не редактируйте английский блок как самостоятельную прозу. Правило распространяется на `vscode.ext/packages/extension/README.md` и любой будущий двуязычный документ.
 
-## English typography
+Самостоятельный английский текст следует общим принципам ниже и английской типографике; русского оригинала у него нет.
 
-- Use one consistent quote style in prose; straight quotes are fine in markdown
-  and code. Keep code examples as written.
-- Use an em dash `—` without surrounding spaces or spaced em dashes as the
-  document already does; be consistent within the document.
-- Write sentence case for headings unless the document already uses another
-  convention.
-- No double spaces.
+## Общие принципы
 
-## Before finishing
+- Пишите для конкретного читателя и полезного действия: что читатель должен понять, решить или сделать.
+- Ясность важнее краткости; краткость служит ясности. Короткий неясный текст проигрывает длинному ясному.
+- Главную мысль ставьте в начало: в документе, в каждом разделе и каждом абзаце.
+- Отделяйте факты от оценок. Заменяйте оценку фактом (числом, условием или проверкой) или удаляйте оценку. Не выдумывайте факты: спросите владельца или оставьте текст как есть.
+- Предпочитайте конкретные имена, числа и примеры абстракциям. Заменяйте размытые указатели («эти классы», «данный документ», «this file») фактическим названием.
+- Избегайте указательных местоимений `этот`, `эта`, `это`, `эти`, когда они указывают на проект, репозиторий, документ, раздел, файл или команду. Называйте объект напрямую: `проект parser3-apus`, `репозиторий parser3-apus`, `раздел «…»`, `файл …`. Оставляйте местоимение только тогда, когда из ближайшего контекста однозначно понятно, к чему оно относится.
+- Предпочитайте глаголы и активный залог: «осуществляет доставку» → «доставляет», «is validated by» → «the tool validates».
+- Одна мысль на предложение. Разбивайте цепочки придаточных и длинные именные группы.
+- Используйте термины из `GLOSSARY.md`: **Apus**, **apus/**, **P3C envelope**, **P3C token**, **secret**, **wipe** и другие точно так, как они определены. Не добавляйте синонимы, которых избегает глоссарий.
+- Сохраняйте авторский голос, рабочие шутки и нарочитые формулировки. Не переписывайте хороший текст только ради изменения.
+- Стоп-слово — сигнал, а не запрет: оставляйте слово, если оно несёт смысл в предложении.
 
-- [ ] Main point is in the first paragraph of the document and each section.
-- [ ] No vague pointers: every «этот», «данный», «эти» has a named referent.
-- [ ] No bureaucratese: «данный», «является», «осуществляется», «в целях».
-- [ ] Evaluations are backed by facts or removed; no invented facts.
-- [ ] Passive voice has a reason; otherwise the actor is named.
-- [ ] Terms match `GLOSSARY.md`.
-- [ ] Russian typography follows the rules above; English block is synced with
-      the Russian original.
-- [ ] Commands, links, file names, API names and code blocks are unchanged.
-- [ ] Facts, numbers and conditions are unchanged.
-- [ ] Author's voice and useful examples survive the edit.
-- [ ] No mass rewrite of historical documents or exceptions.
+## Русская типографика
 
-## Pull requests
+- Кавычки: первичные «ёлочки», вложенные „лапки“. Прямые кавычки только в коде и командах.
+- Тире в тексте — `—` с неразрывным пробелом перед ним; в диапазонах — `–` (`10–15 дней`, `2020–2025`); дефис остаётся внутри слов.
+- Ставьте неразрывный пробел после однобуквенных слов `в`, `к`, `с`, `о`, `у`, `и`, `а`, `я`.
+- Пишите `ё` последовательно, используйте символ многоточия `…`, ставьте `№` вместо `No.` или `#`.
+- Привязывайте число к единице измерения неразрывным пробелом (`5 кг`, `3 ч`); в общей прозе пишите процент слитно с числом (`100%`).
+- Без двойных пробелов и пробелов перед знаками препинания.
 
-Every PR checks that documentation follows this policy. The PR template carries
-the checkbox `Документация соответствует docs/agents/docs-style.md`.
+Полные каталоги лежат в `~/.agents/skills/ru-text/references/typography.md` и `~/.agents/skills/ru-text/references/info-style.md`.
+
+## Английская типографика
+
+- Используйте в прозе один последовательный стиль кавычек; прямые кавычки допустимы в Markdown и коде. Примеры кода оставляйте как есть.
+- Ставьте длинное тире `—` без окружающих пробелов или с пробелами, как уже принято в документе; соблюдайте единообразие по всему документу.
+- Заголовки пишите со строчной буквы, кроме первого слова, если в документе уже не принята другая конвенция.
+- Без двойных пробелов.
+
+## Перед завершением
+
+- [ ] Главная мысль стоит в первом абзаце документа и каждого раздела.
+- [ ] Нет размытых указателей: у каждого «этот», «данный», «эти» есть названный объект.
+- [ ] Нет голых «этот»/«эта»/«это»/«эти»: проект, репозиторий, файл, раздел или команда названы напрямую; местоимение остаётся только при однозначном объекте.
+- [ ] Нет канцелярита: «данный», «является», «осуществляется», «в целях».
+- [ ] Оценки подкреплены фактами или удалены; выдуманных фактов нет.
+- [ ] Пассивный залог оправдан; иначе назван исполнитель.
+- [ ] Термины совпадают с `GLOSSARY.md`.
+- [ ] Русская типографика соответствует правилам выше; английский блок синхронизирован с русским оригиналом.
+- [ ] Команды, ссылки, имена файлов, API-имена и код-блоки не изменены.
+- [ ] Факты, числа и условия не изменены.
+- [ ] Авторский голос и полезные примеры сохранены.
+- [ ] Не переписывайте массово исторические документы и исключения.
+
+## PR
+
+Каждый PR проверяет, что документация соответствует политике, а изменённые тексты проходят проверку текстов внутри `code-review`. В шаблоне PR предусмотрены чекбоксы для `code-review` и `Документация соответствует docs/agents/docs-style.md`.

@@ -316,9 +316,11 @@ npm run test:all          # check + integration + VSIX/tgz packaging
   соглашения классов, миксины и ленивые модули, ORM, SQL, контроллеры,
   шаблоны и документация `##`.
 
-Каталог, правила версионирования и режим «только ванильный Parser3» описаны в
-[`skills/README.md`](skills/README.md). Оба скилла устанавливаются через
-`npx skills`:
+Каталог, правила версионирования, подключение скиллов в проект parser3-apus
+и режим «только ванильный Parser3» описаны
+в [`skills/README.md`](skills/README.md). В проекте parser3-apus OpenCode находит
+оба скилла автоматически через `.opencode/skills/`. В других проектах скиллы
+ставятся глобально через `npx skills`:
 
 ```bash
 npx skills add unhandled-exception/parser3-apus \
@@ -326,13 +328,15 @@ npx skills add unhandled-exception/parser3-apus \
   -g -a opencode
 ```
 
+Для другого агента замените `opencode` в `-a` на его идентификатор.
+
 ## Документация
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
 - `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
-- `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика и правило двуязычных документов.
+- `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.

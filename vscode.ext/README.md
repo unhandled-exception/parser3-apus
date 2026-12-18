@@ -78,7 +78,8 @@ cd vscode.ext && npm run test:all
   истины, английский — его перевод;
 - имена и идентификаторы, настройки и команды, `package.json` metadata/UI
   strings, error/log-сообщения, сгенерированный каталог и мета-документы
-  агентов (`AGENTS.md`, часть `docs/agents/*`) остаются на английском;
+  агентов (`AGENTS.md`, `docs/agents/*`, кроме `docs-style.md`) остаются на
+  английском;
 - `LICENSE.md` — на английском.
 
 Полное правило — в [`AGENTS.md`](../AGENTS.md) и
