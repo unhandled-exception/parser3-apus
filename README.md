@@ -117,11 +117,12 @@ ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
 lab/            экспериментальные классы на Parser3 (MIT)
 vscode.ext/     монорепозиторий расширения Parser3 APUS для VS Code и LSP-сервера (MIT)
+skills/         скиллы агентов parser3-apus и parser3-pf2 (MIT)
 .github/        GitHub Actions и PR-шаблон
 VERSION         fork-версия (0.5.0-dev)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
-LICENSE.md      GPLv2 для корневого слоя (исключения — lab/ и vscode.ext/ под MIT)
+LICENSE.md      GPLv2 для корневого слоя (исключения — lab/, vscode.ext/ и skills/ под MIT)
 ```
 
 ## Ветки и PR

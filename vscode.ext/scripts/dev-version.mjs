@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Compute the effective build version for local extension/server packages.
-// A committed version ending in -dev becomes
-// <base>.YYYYMMDDHHMM.g<sha>[.dirty]; clean release versions stay unchanged.
+// Вычисляет эффективную версию сборки для локальных пакетов расширения и сервера.
+// Закоммиченная версия с суффиксом -dev превращается в
+// <base>.YYYYMMDDHHMM.g<sha>[.dirty]; чистая релизная версия не меняется.
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';

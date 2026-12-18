@@ -125,8 +125,10 @@ git push origin code-vX.Y.Z
 
 Отдельный PR на `apus-dev` переводит пять `package.json`, `package-lock.json`
 и зависимости `@parser3-apus/*` на следующую dev-базу (`0.2.0` →
-`0.3.0-dev`). Если `apus-dev` уже был на более высокой dev-линии и выпускается
-патч, линия не понижается (как в разделе 4 для ядра Apus).
+`0.3.0-dev`). В этом же PR обновить dev-базу в `vscode.ext/README.md` и обоих
+блоках `vscode.ext/packages/extension/README.md`. Если `apus-dev` уже был на
+более высокой dev-линии и выпускается патч, линия не понижается (как в разделе 4
+для ядра Apus).
 
 ## Скиллы (`parser3-apus`, `parser3-pf2`)
 
@@ -156,5 +158,6 @@ git push origin code-vX.Y.Z
 Отдельный PR на `apus-dev`: `skills/package.json` получает следующую
 `-dev`-версию (`0.7.0` → `0.8.0-dev`), затем
 `node tools/skills-version.mjs --write` синхронизирует `SKILL.md` и манифесты
-плагина. Git-теги скиллов не ставятся; релиз фиксируется версией в `SKILL.md`
+плагина; в `skills/README.md` обновляется строка с текущей dev-версией.
+Git-теги скиллов не ставятся; релиз фиксируется версией в `SKILL.md`
 и датой в `skills/CHANGELOG.md`.

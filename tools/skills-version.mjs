@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Sync or check the shared skills version across skills/package.json,
-// both SKILL.md frontmatter files and the Claude plugin manifests.
+// Синхронизирует или проверяет общую версию скиллов в skills/package.json,
+// обоих SKILL.md и манифестах плагина Claude.
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
