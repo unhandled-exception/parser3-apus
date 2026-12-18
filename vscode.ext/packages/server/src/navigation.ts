@@ -36,7 +36,7 @@ type SymbolAt =
   | { kind: 'method-call'; call: CallSite }
   | { kind: 'method-decl'; method: MethodDeclaration }
   | { kind: 'chain-property'; call: CallSite; segment: number }
-  | { kind: 'use-path'; range: Range; edgeTarget?: string }
+  | { kind: 'use-path'; range: Range; rawPath?: string; edgeTarget?: string }
   | { kind: 'none' };
 
 function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number): SymbolAt {
@@ -44,7 +44,7 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
   // Пути @USE
   for (const directive of symbols.useDirectives) {
     if (offset >= directive.pathRange.start && offset <= directive.pathRange.end) {
-      return { kind: 'use-path', range: directive.pathRange };
+      return { kind: 'use-path', range: directive.pathRange, rawPath: directive.path };
     }
   }
   for (const useCall of symbols.useCalls) {
@@ -53,7 +53,7 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
       offset >= useCall.pathRange.start &&
       offset <= useCall.pathRange.end
     ) {
-      return { kind: 'use-path', range: useCall.pathRange };
+      return { kind: 'use-path', range: useCall.pathRange, rawPath: useCall.path };
     }
   }
   // Объявления классов
@@ -157,9 +157,16 @@ export function getDefinition(
   if (symbol.kind === 'none') return [];
   if (symbol.kind === 'use-path') {
     const edge = project.findEdgeBySource(uri, symbol.range);
-    if (!edge) return [];
-    const target = project.getEdgeTargetLocation(edge);
-    return target ? [target] : [];
+    if (edge) {
+      const target = project.getEdgeTargetLocation(edge);
+      return target ? [target] : [];
+    }
+    if (!symbol.rawPath) return [];
+    const targets = project
+      .resolvePathCandidates(file.path, symbol.rawPath)
+      .map((targetPath) => project.getFile(targetPath))
+      .filter((target): target is IndexedFile => !!target);
+    return dedupeLocations(targets.map((target) => locationAt(target, { start: 0, end: 0 })));
   }
   if (symbol.kind === 'class') {
     const decls = project.findClassDeclarations(symbol.name);

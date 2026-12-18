@@ -755,6 +755,52 @@ describe('navigation', () => {
     expect(getWorkspaceSymbols(ws, '')).not.toEqual([]);
   });
 
+  it('F15: resolves literal @USE/^use paths by project suffix when classPath is not configured', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, 'vendor', 'pf2', 'lib', 'sql', 'models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'vendor', 'lib', 'models'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'a', 'common'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'b', 'common'), { recursive: true });
+    const structs = path.join(dir, 'vendor', 'pf2', 'lib', 'sql', 'models', 'structs.p');
+    const user = path.join(dir, 'vendor', 'lib', 'models', 'user.p');
+    const utilA = path.join(dir, 'a', 'common', 'util.p');
+    const utilB = path.join(dir, 'b', 'common', 'util.p');
+    fs.writeFileSync(structs, '@CLASS\nStruct\n');
+    fs.writeFileSync(user, '@CLASS\nUser\n');
+    fs.writeFileSync(utilA, '@CLASS\nUtilA\n');
+    fs.writeFileSync(utilB, '@CLASS\nUtilB\n');
+    const page = path.join(dir, 'page.p');
+    fs.writeFileSync(
+      page,
+      [
+        '@USE',
+        'pf2/lib/sql/models/structs.p',
+        '@USE',
+        'common/util.p',
+        '@main[]',
+        '^use[lib/models/user.p]',
+        '^use[missing/nope.p]',
+      ].join('\n') + '\n',
+    );
+    const ws = openWorkspace(dir, cfg);
+
+    expect(def(ws, page, 'pf2/lib/sql/models/structs.p', 0, 1).map((d) => d.uri)).toEqual([
+      uriOf(structs),
+    ]);
+    expect(def(ws, page, 'common/util.p', 0, 1).map((d) => d.uri)).toEqual([
+      uriOf(utilA),
+      uriOf(utilB),
+    ]);
+    expect(def(ws, page, 'lib/models/user.p', 0, 1).map((d) => d.uri)).toEqual([uriOf(user)]);
+    expect(def(ws, page, 'missing/nope.p', 0, 1)).toEqual([]);
+
+    const edges = ws.getProjects()[0].getEdges();
+    expect(edges.some((e) => e.targetPath === fs.realpathSync(structs))).toBe(true);
+    expect(edges.some((e) => e.targetPath === fs.realpathSync(user))).toBe(true);
+    expect(edges.some((e) => e.rawPath === 'common/util.p')).toBe(false);
+  });
+
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {
     const dir = tmpDir();
     const cfg = tmpDir();

@@ -449,7 +449,7 @@ export class ProjectIndex {
     return file;
   }
 
-  private resolveIncludePath(
+  private resolveIncludePathDirect(
     originFile: string,
     rawPath: string,
   ): string | undefined {
@@ -486,6 +486,30 @@ export class ProjectIndex {
       if (fs.existsSync(candidate)) return canonicalPath(candidate);
     }
     return undefined;
+  }
+
+  private findFilesBySuffix(rawPath: string): string[] {
+    let p = rawPath.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/^\/+/, '');
+    p = path.posix.normalize(p);
+    if (!p || p === '.' || p.startsWith('..')) return [];
+    const suffix = `/${p}`;
+    return [...this.files.keys()]
+      .filter((filePath) => filePath.replace(/\\/g, '/').endsWith(suffix))
+      .sort();
+  }
+
+  resolvePathCandidates(originFile: string, rawPath: string): string[] {
+    if (this.hasCustomUse) return [];
+    const direct = this.resolveIncludePathDirect(originFile, rawPath);
+    if (direct) return [direct];
+    return this.findFilesBySuffix(rawPath);
+  }
+
+  private resolveIncludePath(originFile: string, rawPath: string): string | undefined {
+    const direct = this.resolveIncludePathDirect(originFile, rawPath);
+    if (direct) return direct;
+    const candidates = this.findFilesBySuffix(rawPath);
+    return candidates.length === 1 ? candidates[0] : undefined;
   }
 
   private resolveIncludesForFile(file: IndexedFile): void {
