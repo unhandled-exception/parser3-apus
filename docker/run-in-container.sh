@@ -16,7 +16,7 @@ mkdir -p /work/home
 # Actions uses 1001) while the container runs as root; Parser3 safe mode
 # rejects config files owned by a foreign user.
 # Add VERSION: apus build needs it for the fork version (PARSER_VERSION_FORK=1).
-set -- apus docker lib_src parser3 tools .clang-tidy VERSION
+set -- apus bench docker lib_src parser3 tools .clang-tidy VERSION
 [ -d /src/unit ] && set -- "$@" unit
 # Stage the archive: a failing pipeline would otherwise be invisible in POSIX sh.
 tar -C /src -cf /work/copy.tar "$@" || { echo "cannot archive /src" >&2; exit 1; }

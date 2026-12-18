@@ -8,6 +8,11 @@
 
 ### Добавлено
 
+- `tools/bench-parser3.sh` и фикстуры `bench/parser3/`: воспроизводимый
+  бенчмарк Parser3 для сравнения вариантов сборки по времени
+  компиляции/выполнения, CPU, wall-clock, RSS и размеру бинарника; в CI
+  запускается информационно (`continue-on-error`), методика и базовый отчёт —
+  в `docs/parser3-bench.md` (#344).
 - `upstream-patches/`: восстановлена папка самостоятельных патчей для
   `artlebedev/parser3`; добавлен `0001-macos-response-timeout.patch` —
   поддержка `$response:timeout` (`response-timeout`) на macOS через
