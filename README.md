@@ -334,7 +334,7 @@ npx skills add unhandled-exception/parser3-apus \
 - `GLOSSARY.md` — доменные термины.
 - `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
-- `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика и правило двуязычных документов.
+- `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
 - `UPSTREAM_PATCH.md` — что исключается из патча и как его собрать.

@@ -53,6 +53,34 @@ cp -R /tmp/ru-text/skills/ru-check ~/.agents/skills/
 cp -R /tmp/ru-text/skills/ru-score ~/.agents/skills/
 ```
 
+## Text review in code-review
+
+Text review is part of the Standards axis of `code-review` for every change,
+including code-only PRs. Review:
+
+- changed Russian prose in the diff: documentation, comments/JSDoc, skills and
+  user-facing text;
+- all commit messages in the review range;
+- the PR title and body when a PR exists.
+
+Do not review unchanged historical text, code, commands, identifiers or links.
+`ru-text` and `ru-check` do not read git history themselves, so extract the
+text explicitly with the same base commit that `code-review` uses:
+
+```sh
+base=$(git merge-base apus-dev HEAD)
+git log --format='--- %h%n%B' "$base"..HEAD
+git diff --unified=3 "$base"...HEAD
+gh pr view <n> --json title,body
+```
+
+Take only added and changed prose hunks from `git diff` and pass them to
+`ru-check` as explicit input. The full check is required because the repository
+gate names `ru-text`; triage is not enough. `ru-check` is read-only and returns
+findings with replacements. Fix the findings, rerun the check and include its
+result in the `code-review` summary. Even when no documentation changes, check
+at least the commit messages and PR title/body.
+
 ## Bilingual documents
 
 The Russian text is the source of truth; the English block is its translation.
@@ -129,5 +157,6 @@ Full catalogs live in `~/.agents/skills/ru-text/references/typography.md` and
 
 ## Pull requests
 
-Every PR checks that documentation follows this policy. The PR template carries
-the checkbox `Документация соответствует docs/agents/docs-style.md`.
+Every PR checks that documentation follows this policy and that changed text
+passes the text review inside `code-review`. The PR template carries the
+checkboxes for `code-review` and `Документация соответствует docs/agents/docs-style.md`.
