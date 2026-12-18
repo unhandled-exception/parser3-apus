@@ -5,4 +5,4 @@ ConflictManager
   $self.item[$aOptions.item]
 
 @run[]
-  $lItem[^self.item.ping[]]
+  $lItem[^self.item.listPublished[]]

@@ -326,6 +326,8 @@ export class ProjectIndex {
   private aliasInferenceStack = new Set<string>();
   private createFieldBindingsByMethod = new Map<string, CreateFieldOptionBinding[]>();
   private constructorOptionFieldTypes = new Map<string, Map<string, StaticValue[]>>();
+  private constructorOptionUnknownFields = new Map<string, Set<string>>();
+  private constructorManagedFieldsByClass = new Map<string, Set<string>>();
   private methodReturnTypesCache = new Map<string, StaticValue[]>();
   private methodReturnInferenceStack = new Set<string>();
   private ormFields: OrmFieldDeclaration[] = [];
@@ -968,10 +970,26 @@ export class ProjectIndex {
     this.aliasInferenceStack.clear();
     this.createFieldBindingsByMethod.clear();
     this.constructorOptionFieldTypes.clear();
+    this.constructorOptionUnknownFields.clear();
+    this.constructorManagedFieldsByClass.clear();
     this.resetMethodReturnCache();
     this.ormFields = [];
     this.hashKeyDeclarationsByFile.clear();
     this.variableClassTypes.clear();
+    for (const [className, methods] of this.methodsByClass) {
+      for (const declaration of methods.get('create') ?? []) {
+        for (const occurrence of declaration.file.parse.symbols.variables) {
+          const write = this.parseConstructorOptionFieldWrite(declaration.file, occurrence);
+          if (!write) continue;
+          let fields = this.constructorManagedFieldsByClass.get(className);
+          if (!fields) {
+            fields = new Set();
+            this.constructorManagedFieldsByClass.set(className, fields);
+          }
+          fields.add(write.fieldName);
+        }
+      }
+    }
     const primitiveTypes = new Set([
       'hash',
       'table',
@@ -1175,6 +1193,7 @@ export class ProjectIndex {
         if (occurrence.kind !== 'write') continue;
         const className = this.classNameAtParse(file, occurrence.range.start);
         if (!className || className === 'MAIN') continue;
+        if (this.parseConstructorOptionFieldWrite(file, occurrence)) continue;
         let fieldName: string | undefined;
         if (['self', 'aThis', 'this'].includes(occurrence.rawName)) {
           if (occurrence.propertyChain.length === 0) continue;
@@ -1222,12 +1241,12 @@ export class ProjectIndex {
           this.collectConstructorOptionFieldTypes(file, call, pending);
         }
       }
-      const nextOptionFieldTypes = this.finalizeConstructorOptionFieldTypes(pending);
-      const changed = !this.sameFieldTypeMaps(
-        this.constructorOptionFieldTypes,
-        nextOptionFieldTypes,
-      );
-      this.constructorOptionFieldTypes = nextOptionFieldTypes;
+      const finalized = this.finalizeConstructorOptionFieldTypes(pending);
+      const changed =
+        !this.sameFieldTypeMaps(this.constructorOptionFieldTypes, finalized.types) ||
+        !this.sameFieldNameSets(this.constructorOptionUnknownFields, finalized.unknown);
+      this.constructorOptionFieldTypes = finalized.types;
+      this.constructorOptionUnknownFields = finalized.unknown;
       if (!changed) break;
     }
     for (const [className, fields] of this.constructorOptionFieldTypes) {
@@ -2358,6 +2377,39 @@ export class ProjectIndex {
     return [];
   }
 
+  private parseConstructorOptionFieldWrite(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+  ): { fieldName: string; paramName: string; optionKey?: string } | undefined {
+    if (
+      occurrence.kind !== 'write' ||
+      occurrence.propertyChain.length === 0 ||
+      !['self', 'aThis', 'this'].includes(occurrence.rawName)
+    ) {
+      return undefined;
+    }
+    if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
+      return undefined;
+    }
+    const method = file.parse.enclosingMethod(occurrence.range.start);
+    if (!method || method.name !== 'create') return undefined;
+    const fieldName = occurrence.propertyChain[0];
+    if (!fieldName) return undefined;
+    const aliasNode = this.aliasExpressionNode(occurrence.node);
+    if (!aliasNode) return undefined;
+    const valueOccurrence = this.variableOccurrenceForNode(file, aliasNode);
+    if (!valueOccurrence || valueOccurrence.propertyChain.length === 0) return undefined;
+    if (!method.parameters.some((parameter) => parameter.name === valueOccurrence.rawName)) {
+      return undefined;
+    }
+    const optionKey = valueOccurrence.propertyChain[0];
+    return {
+      fieldName,
+      paramName: valueOccurrence.rawName,
+      ...(valueOccurrence.propertyChain.length === 1 && optionKey ? { optionKey } : {}),
+    };
+  }
+
   private createFieldBindings(
     declaration: ProjectMethodDeclaration,
   ): CreateFieldOptionBinding[] {
@@ -2369,31 +2421,23 @@ export class ProjectIndex {
     const bindings: CreateFieldOptionBinding[] = [];
     for (const occurrence of file.parse.symbols.variables) {
       if (
-        occurrence.kind !== 'write' ||
         occurrence.range.start < method.range.start ||
         occurrence.range.end > method.range.end ||
-        this.isInsideControlFlow(file, occurrence.range.start, method) ||
-        !['self', 'aThis', 'this'].includes(occurrence.rawName) ||
-        occurrence.propertyChain.length === 0
+        this.isInsideControlFlow(file, occurrence.range.start, method)
       ) {
         continue;
       }
-      if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
-        continue;
-      }
-      const fieldName = occurrence.propertyChain[0];
-      if (!fieldName) continue;
-      const aliasNode = this.aliasExpressionNode(occurrence.node);
-      if (!aliasNode) continue;
-      const valueOccurrence = this.variableOccurrenceForNode(file, aliasNode);
-      if (!valueOccurrence || valueOccurrence.propertyChain.length !== 1) continue;
+      const write = this.parseConstructorOptionFieldWrite(file, occurrence);
+      if (!write?.optionKey) continue;
       const paramIndex = method.parameters.findIndex(
-        (parameter) => parameter.name === valueOccurrence.rawName,
+        (parameter) => parameter.name === write.paramName,
       );
       if (paramIndex < 0) continue;
-      const optionKey = valueOccurrence.propertyChain[0];
-      if (!optionKey) continue;
-      bindings.push({ fieldName, paramIndex, optionKey });
+      bindings.push({
+        fieldName: write.fieldName,
+        paramIndex,
+        optionKey: write.optionKey,
+      });
     }
     this.createFieldBindingsByMethod.set(key, bindings);
     return bindings;
@@ -2484,22 +2528,58 @@ export class ProjectIndex {
     byField.set(fieldName, this.dedupeStaticValues([...(existing ?? []), ...types]));
   }
 
-  private finalizeConstructorOptionFieldTypes(
-    pending: PendingFieldTypeMap,
-  ): Map<string, Map<string, StaticValue[]>> {
-    const result = new Map<string, Map<string, StaticValue[]>>();
+  private finalizeConstructorOptionFieldTypes(pending: PendingFieldTypeMap): {
+    types: Map<string, Map<string, StaticValue[]>>;
+    unknown: Map<string, Set<string>>;
+  } {
+    const types = new Map<string, Map<string, StaticValue[]>>();
+    const unknown = new Map<string, Set<string>>();
     for (const [className, fields] of pending) {
       const finalized = new Map<string, StaticValue[]>();
-      for (const [fieldName, types] of fields) {
-        if (types === null) continue;
-        const unique = this.dedupeStaticValues(types);
-        // Неизвестность или конфликт типов из разных вызовов конструктора:
-        // тип поля не выводим.
-        if (unique.length === 1) finalized.set(fieldName, unique);
+      const ambiguous = new Set<string>();
+      for (const [fieldName, fieldTypes] of fields) {
+        const unique =
+          fieldTypes === null
+            ? []
+            : this.dedupeStaticValues(fieldTypes);
+        if (unique.length === 1) {
+          finalized.set(fieldName, unique);
+        } else {
+          // Неизвестность или конфликт типов из разных вызовов
+          // конструктора: тип поля не выводим.
+          ambiguous.add(fieldName);
+        }
       }
-      if (finalized.size > 0) result.set(className, finalized);
+      if (finalized.size > 0) types.set(className, finalized);
+      if (ambiguous.size > 0) unknown.set(className, ambiguous);
     }
-    return result;
+    for (const [className, managed] of this.constructorManagedFieldsByClass) {
+      for (const fieldName of managed) {
+        if (types.get(className)?.has(fieldName)) continue;
+        let ambiguous = unknown.get(className);
+        if (!ambiguous) {
+          ambiguous = new Set();
+          unknown.set(className, ambiguous);
+        }
+        ambiguous.add(fieldName);
+      }
+    }
+    return { types, unknown };
+  }
+
+  private sameFieldNameSets(
+    a: Map<string, Set<string>>,
+    b: Map<string, Set<string>>,
+  ): boolean {
+    if (a.size !== b.size) return false;
+    for (const [className, fieldsA] of a) {
+      const fieldsB = b.get(className);
+      if (!fieldsB || fieldsA.size !== fieldsB.size) return false;
+      for (const field of fieldsA) {
+        if (!fieldsB.has(field)) return false;
+      }
+    }
+    return true;
   }
 
   private sameFieldTypeMaps(
@@ -2801,6 +2881,27 @@ export class ProjectIndex {
     return [...classes];
   }
 
+  private isConstructorOptionFieldUnknown(
+    className: string,
+    fieldName: string,
+  ): boolean {
+    const visited = new Set<string>();
+    const visit = (cls: string): boolean => {
+      if (visited.has(cls)) return false;
+      visited.add(cls);
+      if (this.constructorOptionUnknownFields.get(cls)?.has(fieldName)) return true;
+      for (const base of this.baseByClass.get(cls) ?? []) {
+        if (visit(base)) return true;
+      }
+      return false;
+    };
+    if (visit(className)) return true;
+    for (const mixin of this.getClassMixins(className)) {
+      if (visit(mixin)) return true;
+    }
+    return false;
+  }
+
   private findFieldStaticTypes(className: string, fieldName: string): StaticValue[] {
     const visited = new Set<string>();
     const visit = (cls: string): StaticValue[] => {
@@ -3081,6 +3182,7 @@ export class ProjectIndex {
         return resolution;
       }
     }
+    let blockedGlobalFallback = false;
     for (const value of types) {
       if (value.kind === 'class') {
         const binding = this.findChainModuleBinding(value.className, propName);
@@ -3105,7 +3207,11 @@ export class ProjectIndex {
         resolution.fields.push({ className: value.className, fieldName: propName });
         const fieldTypes = this.findFieldStaticTypes(value.className, propName);
         if (fieldTypes.length > 0) resolution.types.push(...fieldTypes);
-        else resolution.types.push(...this.assignedPropertyTypeFallback(propName));
+        else if (this.isConstructorOptionFieldUnknown(value.className, propName)) {
+          blockedGlobalFallback = true;
+        } else {
+          resolution.types.push(...this.assignedPropertyTypeFallback(propName));
+        }
       } else if (value.kind === 'hash') {
         for (const entry of value.entries ?? []) {
           if (entry.name !== propName) continue;
@@ -3114,7 +3220,7 @@ export class ProjectIndex {
         }
       }
     }
-    if (resolution.types.length === 0) {
+    if (resolution.types.length === 0 && !blockedGlobalFallback) {
       resolution.types.push(...this.assignedPropertyTypeFallback(propName));
     }
     resolution.types = this.dedupeStaticValues(resolution.types);

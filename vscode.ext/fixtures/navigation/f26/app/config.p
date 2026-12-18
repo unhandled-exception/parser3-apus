@@ -112,3 +112,7 @@ controllers/mixed_manager.p
   ^if($env:FLAG){
     $result[^IfCallManager::create[$.blog[^Blog::create[]]]]
   }
+
+@create_global_fallback[][locals]
+  $lHolder.item[^Blog::create[]]
+  $lHolder.blog[^Blog::create[]]

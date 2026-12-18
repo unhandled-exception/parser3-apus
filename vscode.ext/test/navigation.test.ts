@@ -1542,7 +1542,7 @@ describe('navigation', () => {
 
     const conflictController = path.join(dir, 'controllers', 'conflict_manager.p');
     expect(
-      def(ws, conflictController, '^self.item.ping', 0, '^self.item.'.length),
+      def(ws, conflictController, '^self.item.listPublished', 0, '^self.item.'.length),
     ).toEqual([]);
     expect(
       hoverText(ws, conflictController, '^self.item', 0, '^self.'.length),
