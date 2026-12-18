@@ -208,10 +208,10 @@ example, describe a custom SQL helper or wrapper in
 
 See the [monorepo README](../../../README.md) for local commands. Extension,
 server and private workspace packages move in lockstep on the independent
-`code-vX.Y.Z` SemVer line (next line `0.2.0`; Apus core `vX.Y.Z` releases remain
-source-only). On `apus-dev` the manifests carry the dev base `0.2.0-dev`; local
+`code-vX.Y.Z` SemVer line (next line `0.3.0`; Apus core `vX.Y.Z` releases remain
+source-only). On `apus-dev` the manifests carry the dev base `0.3.0-dev`; local
 `npm run package:vsix` and `npm run package:server` stamp the artifacts with
-`0.2.0-dev.YYYYMMDDHHMM.g<sha>[.dirty]` (UTC) without changing tracked files,
+`0.3.0-dev.YYYYMMDDHHMM.g<sha>[.dirty]` (UTC) without changing tracked files,
 while clean release versions stay as-is. A `code-vX.Y.Z` tag starts the release
 workflow, which builds the `.vsix` (`@vscode/vsce`) and
 `parser3-apus-lsp-X.Y.Z.tgz` (`npm pack`) and attaches both to the GitHub
@@ -439,10 +439,10 @@ CST.
 
 Локальные команды описаны в [README монорепозитория](../../../README.md). Версии
 расширения, сервера и приватных workspace-пакетов меняются синхронно по
-независимой SemVer-линии `code-vX.Y.Z` (следующая линия `0.2.0`; релизы ядра
+независимой SemVer-линии `code-vX.Y.Z` (следующая линия `0.3.0`; релизы ядра
 Apus `vX.Y.Z` остаются source-only). На `apus-dev` манифесты держат dev-базу
-`0.2.0-dev`; локальные `npm run package:vsix` и `npm run package:server`
-подставляют в артефакты версию `0.2.0-dev.YYYYMMDDHHMM.g<sha>[.dirty]` (UTC),
+`0.3.0-dev`; локальные `npm run package:vsix` и `npm run package:server`
+подставляют в артефакты версию `0.3.0-dev.YYYYMMDDHHMM.g<sha>[.dirty]` (UTC),
 не меняя отслеживаемые файлы, а чистая релизная версия остаётся как есть. Тег
 `code-vX.Y.Z` запускает release-workflow: он собирает `.vsix`
 (`@vscode/vsce`) и `parser3-apus-lsp-X.Y.Z.tgz` (`npm pack`) и прикладывает их
