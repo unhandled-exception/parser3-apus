@@ -107,8 +107,8 @@ Node.js. For another editor or a system installation, use the standalone
 - Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
   callback variables, model aliases, class fields and ORM keys,
   `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
-  module properties, methods
-  together with overrides and statically resolved calls, and classes (`@CLASS`,
+  module properties, methods together with overrides and statically resolved
+  calls, and classes (`@CLASS`,
   references and `classDef`, including path-only `classDef` gaining `@NewName`);
   invalid names and scope conflicts are rejected with a Russian message. Cursor
   quick fixes create missing `@GET_*`/`@SET_*` methods for property accesses and
@@ -335,8 +335,9 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   или получателю.
 - Редактирование и быстрые исправления: Rename (`F2`) переименовывает локальные
   переменные, параметры, callback-переменные `foreach`, алиасы моделей, поля
-  классов и ORM-ключи, свойства `@GET_*`/`@SET_*`, модульные свойства
-  `assignModule`, методы вместе с override и статически разрешёнными вызовами,
+  классов и ORM-ключи, свойства `@GET_*`/`@SET_*` (getter/setter и использования),
+  модульные свойства `assignModule`, методы вместе с override и статически
+  разрешёнными вызовами,
   а также классы (`@CLASS`, ссылки и `classDef`, включая path-only `classDef`
   с добавлением `@NewName`); недопустимые имена и конфликты в области видимости
   отклоняются с сообщением на русском. Quick Fix по курсору создаёт недостающие
