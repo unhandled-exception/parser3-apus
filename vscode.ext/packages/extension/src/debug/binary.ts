@@ -223,7 +223,7 @@ export function checkDebuggerSupport(
         reject(
           new RuntimeError(
             `Parser3 runtime "${command}" does not include debugger support ` +
-              '(built with --without-debugger); use a debugger-enabled build or set runtime/parser3-apus.debugger.path',
+              '(build with --with-debugger); set runtime/parser3-apus.debugger.path to a debugger-enabled build',
           ),
         );
         return;

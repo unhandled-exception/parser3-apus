@@ -2,7 +2,7 @@
 ref: apus-dev
 commit: 90f9eca16b082f8ef2c5fc0b4492a35348dfa531
 platform: linux/amd64
-build: --strip --with-amqp --with-redis --without-debugger
+build: --strip --with-amqp --with-redis
 parser3_bytes: 3412776
 size_text: 3311939
 size_data: 88018

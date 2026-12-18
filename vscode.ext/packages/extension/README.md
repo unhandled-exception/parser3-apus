@@ -144,9 +144,10 @@ A debugger-enabled `parser3` executable is found in this order: launch/attach
 `runtime`, the `parser3-apus.debugger.path` setting,
 `${workspaceFolder}/bin/parser3`, or `parser3` in `PATH`. Before launch the
 extension checks that the binary is executable and that its `parser3 -h` version
-line contains the `debugger` token; builds made with `--without-debugger` are
-rejected with a clear error. For `attach`, the handshake alone is enough unless
-`runtime` or the setting is explicitly configured.
+line contains the `debugger` token; builds without `--with-debugger` are
+rejected with a clear error explaining how to enable the debugger. For
+`attach`, the handshake alone is enough unless `runtime` or the setting is
+explicitly configured.
 
 Example configurations:
 
@@ -441,9 +442,9 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 `runtime`, настройка `parser3-apus.debugger.path`,
 `${workspaceFolder}/bin/parser3` или `parser3` в `PATH`. Перед launch
 расширение проверяет, что бинарник исполним, а строка версии из `parser3 -h`
-содержит токен `debugger`; сборки с `--without-debugger` отклоняются с понятной
-ошибкой. Для `attach` достаточно handshake, если `runtime` или настройка не
-заданы явно.
+содержит токен `debugger`; сборки без `--with-debugger` отклоняются с понятной
+ошибкой, подсказывающей, как включить отладчик. Для `attach` достаточно
+handshake, если `runtime` или настройка не заданы явно.
 
 Примеры конфигураций:
 

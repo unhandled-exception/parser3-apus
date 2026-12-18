@@ -20,10 +20,14 @@ Docker, ORM PF2, шаблоны `.pt`, формы, вывод пользоват
 - Homebrew `libpq` и `libtool` на macOS: драйвер собирается с заголовками
   `libpq` из `pg_config` (`/opt/homebrew/opt/libpq`) и линкуется с `libltdl`.
 
-Исходники Parser3 должны быть собраны в корне рабочего дерева (`bin/parser3`,
-`bin/charsets`). Если сборки нет, `make runtime` попробует выполнить
-`../../apus build` из корня рабочего дерева. Для сборки Parser3 нужны
-зависимости из корневого `README.md` (OpenSSL и т. п.).
+Исходники Parser3 должны быть собраны в корне рабочего дерева (`bin/parser3`,
+`bin/charsets`). Отладчик собирается только с явным `--with-debugger`.
+Если сборки нет, `make runtime` выполнит
+`../../apus build --with-debugger` из корня рабочего дерева; при ручной сборке
+используйте тот же флаг. Если `bin/parser3` уже существует, пересоберите его
+с `--with-debugger`, иначе `make debug-server` завершится ошибкой
+`debugger_not_built`. Для сборки Parser3 нужны зависимости из корневого
+`README.md` (OpenSSL и т. п.).
 
 ## Быстрый старт
 
@@ -168,6 +172,8 @@ scripts/                  сборка драйвера, runtime и ожидан
    ```sh
    make deps runtime up schema seed
    ```
+   `make runtime` собирает `bin/parser3` с отладчиком (`--with-debugger`);
+   готовый бинарник должен содержать токен `debugger` в выводе `bin/parser3 -h`.
 2. Соберите и установите расширение `parser3-apus-code` из корня репозитория
    `parser3-apus`:
    ```sh

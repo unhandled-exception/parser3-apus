@@ -188,13 +188,13 @@
 
 ## Production build profile (T22, T36)
 
-- Parser3 собирается `./apus build --strip --with-amqp --with-redis --without-debugger` из корня; это **production profile**. Встроенного профиля нет: без флагов сборка обычная (без strip/AMQP/Redis/mail), а CI задаёт набор явно через `env: APUS_BUILD_OPTIONS` в workflow. Ключи `buildall` сохраняют семантику, `--with-apache` и `--direct-download` не поддерживаются (T36).
+- Parser3 собирается `./apus build --strip --with-amqp --with-redis` из корня; это **production profile**. Встроенного профиля нет: без флагов сборка обычная (без strip/AMQP/Redis/mail), а CI задаёт набор явно через `env: APUS_BUILD_OPTIONS` в workflow. Ключи `buildall` сохраняют семантику, `--with-apache` и `--direct-download` не поддерживаются (T36).
 - `APUS_BUILD_OPTIONS` подставляется в начало командной строки и является единственным неявным источником флагов, который надо задать явно; без него и без аргументов сборка обычная. Аргументы после него переопределяют.
 - Источники библиотек вендорятся в `lib_src/` и проверяются по `lib_src/SHA256SUMS`; сеть при сборке не нужна. Библиотеки собираются в `lib/<name>/`, Parser3 — в копии `build/parser3/`, установка — в `bin/`.
 - `docker/Dockerfile` добавляет `cmake` для `rabbitmq-c`; SSL для AMQP/Redis не включается.
 - Локальные зеркала опциональны: `BASE_IMAGE` (Docker Hub) и `APT_MIRROR` (apt); дефолты официальные, CI их не меняет.
 - Fork-версия: `VERSION` + `CHANGELOG.md`, база — `parser3/configure.ac`, без `git describe`. Нативно `PARSER_VERSION_FORK=1` по умолчанию (`-apus-$(cat VERSION)`), в Docker/CI — `0` (upstream-версия); патч `configure`/`configure.ac` только в одноразовой копии.
-- Системный OpenSSL ≥ 3.0 обязателен (ADR 0015): **production profile** (`--strip --with-amqp --with-redis --without-debugger`) не меняется по crypto-части и crypto-флага не требует; старые `--with-system-openssl`/`--with-openssl` удалены и отвергаются. CI — один прогон `linux-amd64`, baseline — один набор `docker/baseline*.txt`.
+- Системный OpenSSL ≥ 3.0 обязателен (ADR 0015): **production profile** (`--strip --with-amqp --with-redis`) не меняется по crypto-части и crypto-флага не требует; старые `--with-system-openssl`/`--with-openssl` удалены и отвергаются. CI — один прогон `linux-amd64`, baseline — один набор `docker/baseline*.txt`.
 - Baseline и known-failures пересчитываются для production profile; size gate остаётся ≤100 KiB от stripped-baseline и проверяет совпадение `build:` с каноническими флагами `apus build --print-config`; baseline один набор (`docker/baseline.txt` для arm64, `docker/baseline-x86_64.txt` для amd64).
 - Локально и в CI используется один и тот же профиль и один и тот же скрипт.
 

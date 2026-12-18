@@ -12,12 +12,13 @@
   loopback NDJSON-протоколом, токеном и сессией, точками останова, шагами,
   паузой, стеком, областями `Locals`/`Self`/`Globals` и безопасным
   read-only просмотром значений; режимы `console` и `httpd`
-  (`sequential`/`threaded`), `launch` и `attach`; флаги сборки
-  `--with-debugger`/`--without-debugger`, токен `debugger` в строке версии и
-  структурированная ошибка `debugger_not_built` в сборке без отладчика;
-  production profile — `--strip --with-amqp --with-redis --without-debugger`
-  (#323, #325, #326, #327, #329, #330). DAP-адаптер и конфигурация
-  расширения `parser3-apus` — в `vscode.ext/` (#330).
+  (`sequential`/`threaded`), `launch` и `attach`; opt-in флаг сборки
+  `--with-debugger` (без него отладчик не собирается) и явный
+  `--without-debugger`, токен `debugger` в строке версии и структурированная
+  ошибка `debugger_not_built` в сборке без отладчика; production profile —
+  `--strip --with-amqp --with-redis`
+  (#323, #325, #326, #327, #329, #330). DAP-адаптер и конфигурация
+  расширения `parser3-apus` — в `vscode.ext/` (#330).
 - `examples/apus-blog/`: тестовое приложение-блог на PF2 (PostgreSQL в
   Docker, драйвер `parser3postgresql`, ORM-модели, шаблоны, CRUD постов,
   комментарии, сиды, `make`-цели запуска/тестов и `launch.json` для

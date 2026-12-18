@@ -124,10 +124,10 @@ AC_ARG_WITH(system-cfg, [  --with-system-cfg=FILE  to specify system-wide auto.p
 	AC_DEFINE_UNQUOTED(SYSTEM_CONFIG_FILE,"$withval",system-wide auto.p)
 )
 
-dnl Built-in debugger support (enabled by default)
-AC_ARG_WITH(debugger, [  --without-debugger      disable built-in Parser3 debugger support],
+dnl Built-in debugger support (opt-in)
+AC_ARG_WITH(debugger, [  --with-debugger         enable built-in Parser3 debugger support],
 	[with_debugger=$withval],
-	[with_debugger=yes]
+	[with_debugger=no]
 )
 case "$with_debugger" in
 	yes) AC_DEFINE(PA_WITH_DEBUGGER,,enable built-in Parser3 debugger support) ;;

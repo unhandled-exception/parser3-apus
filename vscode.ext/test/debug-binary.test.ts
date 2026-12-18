@@ -142,7 +142,7 @@ describe.skipIf(process.platform === 'win32')('debugger runtime discovery and pr
     writeStub(bad, NO_DEBUGGER_STUB);
     await expect(checkDebuggerSupport(good, { env: {}, timeoutMs: 3000 })).resolves.toBeUndefined();
     await expect(checkDebuggerSupport(bad, { env: {}, timeoutMs: 3000 })).rejects.toThrow(
-      /--without-debugger/,
+      /does not include debugger support \(build with --with-debugger\)/,
     );
     await expect(
       checkDebuggerSupport(path.join(root, 'missing'), { env: {}, timeoutMs: 3000 }),

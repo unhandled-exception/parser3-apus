@@ -31,7 +31,7 @@ build_pcre=pcre2
 build_mail=
 build_amqp=
 build_redis=
-build_debugger=yes
+build_debugger=no
 build_strip=
 build_lto=
 do_clean=
@@ -63,8 +63,8 @@ buildall-compatible options:
   --with-system-amqp            link against the system rabbitmq-c
   --with-redis                  build bundled hiredis
   --with-system-redis           link against the system hiredis
-  --with-debugger               build built-in debugger support (default)
-  --without-debugger            build without built-in debugger support
+  --with-debugger               build built-in debugger support (opt-in)
+  --without-debugger            build without built-in debugger support (default)
   --strip                       strip the installed binary
   --help                        show this help
 
@@ -99,7 +99,9 @@ Environment:
   APUS_BUILD_OPTIONS   prepended to the command line when set, so later
                        arguments win. There is no built-in default profile:
                        without flags (or with an empty value) the build is a
-                       plain, unstripped build with no AMQP/Redis/mail.
+                       plain, unstripped build with no AMQP/Redis/mail and
+                       without the built-in debugger (opt-in via
+                       --with-debugger).
   PARSER_VERSION_FORK  default 1: brand the build as Apus (VERSION + authors)
   PARSER_VERSION_SUFFIX, PARSER_AUTHOR_SUFFIX, PARSER_COPYRIGHT_LINE
                        explicit overrides, as in buildall-based builds
@@ -232,7 +234,7 @@ canonical_flags() {
 		bundled) flags="$flags --with-redis" ;;
 		system) flags="$flags --with-system-redis" ;;
 	esac
-	[ "$build_debugger" = no ] && flags="$flags --without-debugger"
+	[ "$build_debugger" = yes ] && flags="$flags --with-debugger"
 	printf '%s' "${flags# }"
 }
 
@@ -599,7 +601,7 @@ build_parser() (
 		bundled) set -- "$@" --with-redis="$LIB/redis" ;;
 		system) set -- "$@" --with-redis ;;
 	esac
-	[ "$build_debugger" = no ] && set -- "$@" --without-debugger
+	[ "$build_debugger" = yes ] && set -- "$@" --with-debugger
 
 	# Pass-through options are split on whitespace, as buildall does.
 	set -f

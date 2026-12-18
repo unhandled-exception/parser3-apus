@@ -1561,7 +1561,7 @@ Optional Packages:
                           RabbitMQ C library (librabbitmq) is installed
   --with-redis=DIR        DIR is the directory where
                           Redis C library (hiredis) is installed
-  --without-debugger      disable built-in Parser3 debugger support
+  --with-debugger         enable built-in Parser3 debugger support
   \"--with-sendmail=COMMAND\" forces this command to send mail.
                           example: \"--with-sendmail=/usr/sbin/sendmail -t\"
                           (makes parser ignore user-defined sendmail commands)
@@ -7267,13 +7267,13 @@ fi
 
 
 
-# Built-in debugger support (enabled by default)
+# Built-in debugger support (opt-in)
 # Check whether --with-debugger was given.
 if test ${with_debugger+y}
 then :
   withval=$with_debugger; with_debugger=$withval
 else $as_nop
-  with_debugger=yes
+  with_debugger=no
 fi
 case "$with_debugger" in
   yes) printf "%s\n" "#define PA_WITH_DEBUGGER /**/" >>confdefs.h ;;

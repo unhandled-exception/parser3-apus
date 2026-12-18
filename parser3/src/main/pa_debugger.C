@@ -2113,7 +2113,7 @@ void debugger_activate_from_env() {
 		return;
 #ifndef PA_WITH_DEBUGGER
 	(void)port_s; (void)token; (void)wait_s;
-	fprintf(stderr, "{\"error\":{\"code\":\"debugger_not_built\",\"message\":\"Parser3 was built without debugger support (--without-debugger)\"}}\n");
+	fprintf(stderr, "{\"error\":{\"code\":\"debugger_not_built\",\"message\":\"Parser3 was built without debugger support (build with --with-debugger)\"}}\n");
 	fflush(stderr);
 	exit(1);
 #else

@@ -5,7 +5,7 @@
 явно в CI и локально:
 
 ```
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis --without-debugger' ./docker/build.sh
+APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 ```
 
 Для сборки нужен системный OpenSSL ≥ 3.0 (ADR 0015): образ ставит
@@ -120,9 +120,9 @@ PARSER_VERSION_FORK=1 ./docker/build.sh
 ## baseline
 
 ```sh
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis --without-debugger' ./docker/baseline.sh
+APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
 PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt \
-	APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis --without-debugger' ./docker/baseline.sh
+	APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
 ```
 
 `APUS_BUILD_OPTIONS` обязателен: baseline без явного профиля не имеет смысла.

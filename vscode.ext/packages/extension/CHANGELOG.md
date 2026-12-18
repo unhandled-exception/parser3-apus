@@ -17,7 +17,7 @@
   `${file}` и `${env:...}`, настройка `parser3-apus.debugger.path`.
 - Поиск исполняемого файла `parser3` (`runtime` → настройка →
   `${workspaceFolder}/bin/parser3` → `PATH`) и preflight-проверка токена
-  `debugger` с ошибкой про `--without-debugger`; вывод процесса в Debug
+  `debugger` с ошибкой про `--with-debugger`; вывод процесса в Debug
   Console для `launch`, остановка дочернего процесса при `Stop`/`Disconnect`
   и `terminated` при завершении.
 - DAP-методы `initialize`, `launch`/`attach`, `setBreakpoints`,

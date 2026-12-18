@@ -10,8 +10,8 @@ BIN="$APP/bin"
 mkdir -p "$BIN/lib/system"
 
 if [ ! -x "$ROOT/bin/parser3" ]; then
-	echo "runtime: в $ROOT/bin/parser3 нет собранного Parser3; запускаю ./apus build..."
-	( cd "$ROOT" && ./apus build -j "${APUS_BUILD_JOBS:-4}" )
+	echo "runtime: в $ROOT/bin/parser3 нет собранного Parser3; запускаю ./apus build --with-debugger..."
+	( cd "$ROOT" && ./apus build --with-debugger -j "${APUS_BUILD_JOBS:-4}" )
 fi
 
 [ -x "$ROOT/bin/parser3" ] || {
@@ -31,7 +31,7 @@ if [ -d "$ROOT/bin/charsets" ]; then
 	rm -rf "$BIN/charsets"
 	mv "$BIN/charsets.tmp" "$BIN/charsets"
 else
-	echo "runtime: не найден $ROOT/bin/charsets; пересоберите Parser3 через ./apus build" >&2
+	echo "runtime: не найден $ROOT/bin/charsets; пересоберите Parser3 через ./apus build --with-debugger" >&2
 	exit 1
 fi
 
