@@ -12,6 +12,7 @@ import {
   ParseResult,
   Range,
   UseCall,
+  VariableOccurrence,
   offsetToPosition,
   parse,
 } from '@parser3-apus/parser';
@@ -62,16 +63,78 @@ export interface CallResolution {
   assumedInt?: boolean;
 }
 
+export interface ModuleClassDef {
+  raw: string;
+  range: Range;
+  path?: string;
+  pathRange?: Range;
+  className: string;
+  classNameRange?: Range;
+  constructor?: string;
+  targetPath?: string;
+}
+
 export interface ChainModuleBinding {
   name: string;
   className: string;
   file: IndexedFile;
   range: Range;
+  classDef?: ModuleClassDef;
 }
 
 export interface ChainPropertyTarget {
   className: string;
   binding: ChainModuleBinding;
+}
+
+export interface HashEntryInfo {
+  name: string;
+  file: IndexedFile;
+  range: Range;
+}
+
+export type StaticValue =
+  | { kind: 'class'; className: string }
+  | { kind: 'hash'; entries?: HashEntryInfo[] }
+  | { kind: 'primitive'; name: string };
+
+export interface ChainFieldTarget {
+  className: string;
+  fieldName: string;
+}
+
+export interface ChainSegmentResolution {
+  core: boolean;
+  modules: ChainPropertyTarget[];
+  getters: ProjectMethodDeclaration[];
+  setters: ProjectMethodDeclaration[];
+  exportedFields: Array<{ file: IndexedFile; range: Range }>;
+  fields: ChainFieldTarget[];
+  hashKeys: HashEntryInfo[];
+  explicit: boolean;
+  explicitName?: string;
+  types: StaticValue[];
+}
+
+export interface OrmFieldDeclaration {
+  file: IndexedFile;
+  className: string;
+  name: string;
+  range: Range;
+}
+
+function emptySegmentResolution(): ChainSegmentResolution {
+  return {
+    core: false,
+    modules: [],
+    getters: [],
+    setters: [],
+    exportedFields: [],
+    fields: [],
+    hashKeys: [],
+    explicit: false,
+    types: [],
+  };
 }
 
 export interface WorkspaceContext {
@@ -200,12 +263,20 @@ export class ProjectIndex {
   private methodsByClass = new Map<string, Map<string, ProjectMethodDeclaration[]>>();
   private baseByClass = new Map<string, string[]>();
   private chainClasses = new Set<string>();
+  private modelChainClasses = new Set<string>();
+  private coreDefinitions: Array<{ file: IndexedFile; range: Range }> = [];
+  private moduleParentsByClass = new Map<string, Set<string>>();
   private mixinsByClass = new Map<string, Set<string>>();
   private modulesByClass = new Map<string, Map<string, ChainModuleBinding>>();
   private exportedFieldsByClass = new Map<
     string,
     Map<string, { file: IndexedFile; range: Range }>
   >();
+  private fieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
+  private assignedPropertyTypes = new Map<string, StaticValue[]>();
+  private aliasInferenceStack = new Set<string>();
+  private ormFields: OrmFieldDeclaration[] = [];
+  private hashKeyDeclarationsByFile = new Map<string, HashEntryInfo[]>();
   private variableClassTypes = new Map<string, Set<string>>();
   private documentRoot: string;
   private classPath: string[];
@@ -627,8 +698,10 @@ export class ProjectIndex {
     this.rebuildChainMetadata(sortedFiles);
   }
 
-  private splitTopLevelSemicolon(text: string): string[] {
-    const parts: string[] = [];
+  private splitTopLevelSemicolon(
+    text: string,
+  ): Array<{ text: string; start: number; end: number }> {
+    const parts: Array<{ text: string; start: number; end: number }> = [];
     let start = 0;
     let depth = 0;
     let quote: string | undefined;
@@ -649,75 +722,161 @@ export class ProjectIndex {
       if (ch === '[' || ch === '(' || ch === '{') depth++;
       else if (ch === ']' || ch === ')' || ch === '}') depth = Math.max(0, depth - 1);
       else if (ch === ';' && depth === 0) {
-        parts.push(text.slice(start, i));
+        parts.push({ text: text.slice(start, i), start, end: i });
         start = i + 1;
       }
     }
-    parts.push(text.slice(start));
+    parts.push({ text: text.slice(start), start, end: text.length });
     return parts;
   }
 
-  private parseModuleClassName(raw: string, sourceFile: IndexedFile): string | undefined {
-    let value = raw.trim();
-    if (!value) return undefined;
-    const colon = value.indexOf(':');
-    if (colon >= 0) value = value.slice(0, colon).trim();
-    const at = value.indexOf('@');
-    if (at >= 0) {
-      const className = value.slice(at + 1).trim();
-      return className || undefined;
-    }
-    if (value.includes('/') || value.includes('\\') || /\.p$/i.test(value)) {
-      const resolved = this.resolveIncludePath(sourceFile.path, value);
-      if (resolved) {
-        const targetFile = this.files.get(resolved);
-        const declared = targetFile?.parse.symbols.classes[0]?.name;
-        if (declared) return declared;
+  private trimmedRange(baseOffset: number, rawText: string): Range | undefined {
+    const trimmed = rawText.trim();
+    if (!trimmed) return undefined;
+    const leading = rawText.length - rawText.trimStart().length;
+    return {
+      start: baseOffset + leading,
+      end: baseOffset + leading + trimmed.length,
+    };
+  }
+
+  private resolveClassDefPathCandidates(originFile: string, rawPath: string): string[] {
+    const direct = this.resolveIncludePathDirect(originFile, rawPath);
+    if (direct) return [direct];
+    return this.findFilesBySuffix(rawPath);
+  }
+
+  private parseModuleClassDef(
+    rawText: string,
+    baseOffset: number,
+    sourceFile: IndexedFile,
+  ): ModuleClassDef | undefined {
+    const trimmed = rawText.trim();
+    if (!trimmed) return undefined;
+    const range = this.trimmedRange(baseOffset, rawText);
+    if (!range) return undefined;
+    const match = /^([^@:]*)(?:@([^:]+))?(?::+(.+))?$/.exec(trimmed);
+    if (!match) return undefined;
+    const pathPart = match[1] ?? '';
+    const explicitClass = match[2];
+    const constructor = match[3];
+    const base = range.start;
+    let className = '';
+    let classNameRange: Range | undefined;
+    let modulePath: string | undefined;
+    let pathRange: Range | undefined;
+    if (explicitClass) {
+      className = explicitClass.trim();
+      const at = trimmed.indexOf('@');
+      if (at >= 0) {
+        classNameRange = {
+          start: base + at + 1,
+          end: base + at + 1 + explicitClass.length,
+        };
       }
-      return path.basename(value.replace(/\\/g, '/')).replace(/\.p$/i, '') || undefined;
+      if (pathPart) {
+        modulePath = pathPart;
+        pathRange = { start: base, end: base + pathPart.length };
+      }
+    } else if (
+      pathPart.includes('/') ||
+      pathPart.includes('\\') ||
+      /\.p$/i.test(pathPart)
+    ) {
+      modulePath = pathPart;
+      pathRange = { start: base, end: base + pathPart.length };
+      className = path.posix.basename(pathPart.replace(/\\/g, '/')).replace(/\.p$/i, '');
+    } else {
+      className = pathPart;
+      classNameRange = { start: base, end: base + pathPart.length };
     }
-    return value;
+    if (!className) return undefined;
+    let targetPath: string | undefined;
+    if (modulePath) {
+      const candidates = this.resolveClassDefPathCandidates(sourceFile.path, modulePath);
+      const files = candidates
+        .map((candidate) => this.files.get(candidate))
+        .filter((candidate): candidate is IndexedFile => !!candidate);
+      let targetFile: IndexedFile | undefined;
+      if (explicitClass) {
+        targetFile = files.find((candidate) =>
+          candidate.parse.symbols.classes.some((decl) => decl.name === className),
+        );
+        if (!targetFile && files.length === 1) targetFile = files[0];
+      } else {
+        targetFile =
+          files.find((candidate) =>
+            candidate.parse.symbols.classes.some((decl) => decl.name === className),
+          ) ?? files[0];
+        if (targetFile) {
+          const decls = targetFile.parse.symbols.classes;
+          const matched = decls.find((decl) => decl.name === className) ?? decls[0];
+          if (matched) className = matched.name;
+        }
+      }
+      if (targetFile) targetPath = targetFile.path;
+    } else {
+      const decls = this.classDeclsByName.get(className) ?? [];
+      const paths = new Set(decls.map((decl) => decl.file.path));
+      if (paths.size === 1) targetPath = [...paths][0];
+    }
+    return {
+      raw: trimmed,
+      range,
+      ...(modulePath ? { path: modulePath } : {}),
+      ...(pathRange ? { pathRange } : {}),
+      className,
+      ...(classNameRange ? { classNameRange } : {}),
+      ...(constructor ? { constructor } : {}),
+      ...(targetPath ? { targetPath } : {}),
+    };
   }
 
   private parseAssignModuleCall(
     file: IndexedFile,
     call: CallSite,
   ): ChainModuleBinding | undefined {
-    const argumentText = (index: number): string | undefined => {
-      const arg = call.arguments[index];
-      return arg ? file.text.slice(arg.contentRange.start, arg.contentRange.end) : undefined;
-    };
-    let parts: string[];
+    const arg0 = call.arguments[0];
+    if (!arg0) return undefined;
+    const firstText = file.text.slice(arg0.contentRange.start, arg0.contentRange.end);
+    let name = '';
+    let nameRange: Range | undefined;
+    let classDefRaw = '';
+    let classDefStart = arg0.contentRange.start;
     if (call.arguments.length >= 2) {
-      const first = argumentText(0);
-      const second = argumentText(1);
-      if (first === undefined || second === undefined) return undefined;
-      parts = [first, second];
+      const nameRangeCandidate = this.trimmedRange(arg0.contentRange.start, firstText);
+      if (!nameRangeCandidate) return undefined;
+      name = file.text.slice(nameRangeCandidate.start, nameRangeCandidate.end);
+      nameRange = nameRangeCandidate;
+      const arg1 = call.arguments[1];
+      classDefStart = arg1.contentRange.start;
+      classDefRaw = file.text.slice(arg1.contentRange.start, arg1.contentRange.end);
     } else {
-      const first = argumentText(0);
-      if (first === undefined) return undefined;
-      parts = this.splitTopLevelSemicolon(first);
+      const parts = this.splitTopLevelSemicolon(firstText);
+      if (parts.length < 2) return undefined;
+      const namePart = parts[0]!;
+      const classPart = parts[1]!;
+      const nameRangeCandidate = this.trimmedRange(
+        arg0.contentRange.start + namePart.start,
+        namePart.text,
+      );
+      if (!nameRangeCandidate) return undefined;
+      name = file.text.slice(nameRangeCandidate.start, nameRangeCandidate.end);
+      nameRange = nameRangeCandidate;
+      classDefStart = arg0.contentRange.start + classPart.start;
+      classDefRaw = classPart.text;
     }
-    const name = parts[0]?.trim();
-    const classDef = parts[1]?.trim();
-    if (!name || !classDef || name.includes('$') || name.includes('^')) return undefined;
-    if (classDef.includes('$') || classDef.includes('^')) return undefined;
-    const className = this.parseModuleClassName(classDef, file);
-    if (!className) return undefined;
-    const arg = call.arguments[0];
-    const firstText = argumentText(0) ?? '';
-    const localStart = firstText.indexOf(name);
-    const range = arg
-      ? {
-          start: arg.contentRange.start + Math.max(0, localStart),
-          end: arg.contentRange.start + Math.max(0, localStart) + name.length,
-        }
-      : call.methodRange;
+    if (!name || !classDefRaw.trim()) return undefined;
+    if (name.includes('$') || name.includes('^')) return undefined;
+    if (classDefRaw.includes('$') || classDefRaw.includes('^')) return undefined;
+    const classDef = this.parseModuleClassDef(classDefRaw, classDefStart, file);
+    if (!classDef) return undefined;
     return {
       name,
-      className,
+      className: classDef.className,
       file,
-      range,
+      range: nameRange ?? call.methodRange,
+      classDef,
     };
   }
 
@@ -744,9 +903,17 @@ export class ProjectIndex {
 
   private rebuildChainMetadata(sortedFiles: IndexedFile[]): void {
     this.chainClasses.clear();
+    this.modelChainClasses.clear();
+    this.coreDefinitions = [];
+    this.moduleParentsByClass.clear();
     this.mixinsByClass.clear();
     this.modulesByClass.clear();
     this.exportedFieldsByClass.clear();
+    this.fieldTypesByClass.clear();
+    this.assignedPropertyTypes.clear();
+    this.aliasInferenceStack.clear();
+    this.ormFields = [];
+    this.hashKeyDeclarationsByFile.clear();
     this.variableClassTypes.clear();
     const primitiveTypes = new Set([
       'hash',
@@ -782,6 +949,7 @@ export class ProjectIndex {
           call.methodName === 'mixin'
         ) {
           this.chainClasses.add(owner);
+          if (call.className === 'pfModelChainMixin') this.modelChainClasses.add(owner);
           let mixins = this.mixinsByClass.get(owner);
           if (!mixins) {
             mixins = new Set<string>();
@@ -814,6 +982,62 @@ export class ProjectIndex {
             if (!modules.has(binding.name)) modules.set(binding.name, binding);
           }
         }
+        if (call.methodName === 'addFields' && call.enclosingMethod?.className !== 'MAIN') {
+          const ownerClass = call.enclosingMethod?.className;
+          if (ownerClass) {
+            for (const arg of call.arguments) {
+              for (const entry of arg.optionEntries ?? []) {
+                if (!entry.key || entry.keyRange.start === entry.keyRange.end) continue;
+                this.addOrmFieldDeclaration({
+                  file,
+                  className: ownerClass,
+                  name: entry.key,
+                  range: entry.keyRange,
+                });
+              }
+            }
+          }
+        }
+        if (call.methodName === 'addField' && call.enclosingMethod?.className !== 'MAIN') {
+          const ownerClass = call.enclosingMethod?.className;
+          const arg = call.arguments[0];
+          if (ownerClass && arg) {
+            const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
+            const parts = this.splitTopLevelSemicolon(text);
+            const first = parts[0];
+            if (first) {
+              const base = arg.contentRange.start + first.start;
+              const range = this.trimmedRange(base, first.text);
+              if (range) {
+                const name = file.text.slice(range.start, range.end);
+                if (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(name)) {
+                  this.addOrmFieldDeclaration({
+                    file,
+                    className: ownerClass,
+                    name,
+                    range,
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    for (const file of sortedFiles) {
+      for (const occurrence of file.parse.symbols.variables) {
+        if (!occurrence.node) continue;
+        const entries = this.extractHashEntriesFromPutNode(file, occurrence.node);
+        this.addHashKeyDeclarations(entries);
+      }
+      for (const call of file.parse.symbols.calls) {
+        if (
+          call.callSyntax === 'constructor' &&
+          call.className === 'hash' &&
+          call.methodName === 'create'
+        ) {
+          this.addHashKeyDeclarations(this.hashEntriesFromCall(file, call));
+        }
       }
     }
     const knownBases = new Set([
@@ -823,17 +1047,149 @@ export class ProjectIndex {
       'pfChainMixin',
       'pfModelChainMixin',
     ]);
+    const knownModelChainBases = new Set([
+      'pfModelModule',
+      'pfModelTable',
+      'pfModelChainMixin',
+    ]);
     let changed = true;
     while (changed) {
       changed = false;
       for (const [className, bases] of this.baseByClass) {
-        if (this.chainClasses.has(className)) continue;
-        if (bases.some((base) => knownBases.has(base) || this.chainClasses.has(base))) {
+        if (
+          !this.chainClasses.has(className) &&
+          bases.some((base) => knownBases.has(base) || this.chainClasses.has(base))
+        ) {
           this.chainClasses.add(className);
+          changed = true;
+        }
+        if (
+          !this.modelChainClasses.has(className) &&
+          bases.some(
+            (base) => knownModelChainBases.has(base) || this.modelChainClasses.has(base),
+          )
+        ) {
+          this.modelChainClasses.add(className);
           changed = true;
         }
       }
     }
+    for (const [owner, modules] of this.modulesByClass) {
+      for (const binding of modules.values()) {
+        let parents = this.moduleParentsByClass.get(binding.className);
+        if (!parents) {
+          parents = new Set<string>();
+          this.moduleParentsByClass.set(binding.className, parents);
+        }
+        parents.add(owner);
+      }
+    }
+    for (const file of sortedFiles) {
+      for (const occurrence of file.parse.symbols.variables) {
+        if (occurrence.kind !== 'write') continue;
+        if (occurrence.propertyChain[0] !== 'core') continue;
+        if (!['self', 'aThis', 'this'].includes(occurrence.rawName)) continue;
+        const method = file.parse.enclosingMethod(occurrence.range.start);
+        if (method?.className !== 'pfModelChainMixin') continue;
+        const range = occurrence.propertyNameRanges[0];
+        if (!range) continue;
+        if (
+          this.coreDefinitions.some(
+            (entry) =>
+              entry.file === file &&
+              entry.range.start === range.start &&
+              entry.range.end === range.end,
+          )
+        ) {
+          continue;
+        }
+        this.coreDefinitions.push({ file, range });
+      }
+    }
+    this.coreDefinitions.sort((a, b) =>
+      compareLocations(locationAt(a.file, a.range), locationAt(b.file, b.range)),
+    );
+    for (let pass = 0; pass < 3; pass++) {
+      let changed = false;
+      for (const file of sortedFiles) {
+        for (const occurrence of file.parse.symbols.variables) {
+          if (occurrence.kind !== 'write' || occurrence.propertyChain.length === 0) {
+            continue;
+          }
+          if (occurrence.rawName === 'self') continue;
+          const propName = occurrence.propertyChain[occurrence.propertyChain.length - 1];
+          if (!propName) continue;
+          const types = this.inferStaticTypesOfPut(file, occurrence.node);
+          if (types.length === 0) continue;
+          const existing = this.assignedPropertyTypes.get(propName) ?? [];
+          const merged = this.dedupeStaticValues([...existing, ...types]);
+          if (merged.length !== existing.length) changed = true;
+          this.assignedPropertyTypes.set(propName, merged);
+        }
+      }
+      if (!changed) break;
+    }
+    for (const file of sortedFiles) {
+      for (const occurrence of file.parse.symbols.variables) {
+        if (occurrence.kind !== 'write') continue;
+        const className = this.classNameAtParse(file, occurrence.range.start);
+        if (!className || className === 'MAIN') continue;
+        let fieldName: string | undefined;
+        if (['self', 'aThis', 'this'].includes(occurrence.rawName)) {
+          if (occurrence.propertyChain.length === 0) continue;
+          if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
+            continue;
+          }
+          fieldName = occurrence.propertyChain[0];
+        } else {
+          if (occurrence.propertyChain.length !== 0) continue;
+          const method = file.parse.enclosingMethod(occurrence.range.start);
+          if (this.isLocalNameInMethod(file, method, occurrence.rawName || occurrence.name)) {
+            continue;
+          }
+          fieldName = occurrence.rawName || occurrence.name;
+        }
+        if (!fieldName) continue;
+        const types = this.inferStaticTypesOfPut(file, occurrence.node);
+        if (types.length === 0) continue;
+        let byField = this.fieldTypesByClass.get(className);
+        if (!byField) {
+          byField = new Map();
+          this.fieldTypesByClass.set(className, byField);
+        }
+        const existing = byField.get(fieldName) ?? [];
+        byField.set(
+          fieldName,
+          this.dedupeStaticValues([...existing, ...types]),
+        );
+      }
+    }
+    this.aliasInferenceStack.clear();
+  }
+
+  isModelChainClass(className: string): boolean {
+    return this.modelChainClasses.has(className);
+  }
+
+  getCoreDefinitionLocations(): Array<{ file: IndexedFile; range: Range }> {
+    return this.coreDefinitions;
+  }
+
+  getCoreRootClasses(className: string): string[] {
+    const roots = new Set<string>();
+    const visited = new Set<string>();
+    const visit = (cls: string): void => {
+      if (visited.has(cls)) return;
+      visited.add(cls);
+      const parents = this.moduleParentsByClass.get(cls);
+      if (!parents || parents.size === 0) {
+        roots.add(cls);
+        return;
+      }
+      for (const parent of parents) visit(parent);
+    };
+    visit(className);
+    return roots.size > 0 ? [...roots].sort() : [className];
   }
 
   private collectExportedFieldBindings(
@@ -855,6 +1211,134 @@ export class ProjectIndex {
 
   getExportedFields(className: string): string[] {
     return [...this.collectExportedFieldBindings(className).keys()].sort();
+  }
+
+  getModuleBindings(): ChainModuleBinding[] {
+    const out: ChainModuleBinding[] = [];
+    for (const modules of this.modulesByClass.values()) {
+      for (const binding of modules.values()) out.push(binding);
+    }
+    return out;
+  }
+
+  private addOrmFieldDeclaration(declaration: OrmFieldDeclaration): void {
+    const exists = this.ormFields.some(
+      (entry) =>
+        entry.file === declaration.file &&
+        entry.className === declaration.className &&
+        entry.name === declaration.name &&
+        entry.range.start === declaration.range.start &&
+        entry.range.end === declaration.range.end,
+    );
+    if (!exists) this.ormFields.push(declaration);
+  }
+
+  private addHashKeyDeclarations(entries: HashEntryInfo[]): void {
+    for (const entry of entries) {
+      let list = this.hashKeyDeclarationsByFile.get(entry.file.path);
+      if (!list) {
+        list = [];
+        this.hashKeyDeclarationsByFile.set(entry.file.path, list);
+      }
+      const exists = list.some(
+        (existing) =>
+          existing.name === entry.name &&
+          existing.range.start === entry.range.start &&
+          existing.range.end === entry.range.end,
+      );
+      if (!exists) list.push(entry);
+    }
+  }
+
+  getOrmFieldDeclarations(): OrmFieldDeclaration[] {
+    return this.ormFields;
+  }
+
+  findOrmFieldDeclarationAt(
+    file: IndexedFile,
+    offset: number,
+  ): OrmFieldDeclaration | undefined {
+    return this.ormFields.find(
+      (declaration) =>
+        declaration.file === file &&
+        offset >= declaration.range.start &&
+        offset <= declaration.range.end,
+    );
+  }
+
+  findHashKeyDeclarationAt(file: IndexedFile, offset: number): HashEntryInfo | undefined {
+    const entries = this.hashKeyDeclarationsByFile.get(file.path);
+    if (!entries) return undefined;
+    return entries.find((entry) => offset >= entry.range.start && offset <= entry.range.end);
+  }
+
+  resolveClassProperty(className: string, propName: string): ChainSegmentResolution {
+    return this.resolvePropertyOnTypes(
+      [{ kind: 'class', className }],
+      propName,
+      className,
+    );
+  }
+
+  findModuleBinding(
+    className: string,
+    moduleName: string,
+  ): ChainModuleBinding | undefined {
+    return this.findChainModuleBinding(className, moduleName);
+  }
+
+  getModuleClassDeclarations(binding: ChainModuleBinding): ProjectClassDeclaration[] {
+    const classDef = binding.classDef;
+    if (classDef?.path) {
+      const targetFile = classDef.targetPath
+        ? this.files.get(classDef.targetPath)
+        : undefined;
+      if (!targetFile) return [];
+      return targetFile.parse.symbols.classes
+        .filter((decl) => decl.name === binding.className)
+        .map((decl) => ({ file: targetFile, decl }));
+    }
+    const targetPath = classDef?.targetPath;
+    if (targetPath) {
+      const targetFile = this.files.get(targetPath);
+      if (targetFile) {
+        const inFile = targetFile.parse.symbols.classes
+          .filter((decl) => decl.name === binding.className)
+          .map((decl) => ({ file: targetFile, decl }));
+        if (inFile.length > 0) return inFile;
+      }
+    }
+    return this.findClassDeclarations(binding.className);
+  }
+
+  findModuleClassDefAt(
+    file: IndexedFile,
+    offset: number,
+  ): { binding: ChainModuleBinding; part: 'path' | 'class' | 'name' } | undefined {
+    for (const binding of this.getModuleBindings()) {
+      if (binding.file !== file) continue;
+      const classDef = binding.classDef;
+      if (classDef) {
+        if (
+          classDef.pathRange &&
+          offset >= classDef.pathRange.start &&
+          offset <= classDef.pathRange.end
+        ) {
+          return { binding, part: 'path' };
+        }
+        if (
+          classDef.classNameRange &&
+          offset >= classDef.classNameRange.start &&
+          offset <= classDef.classNameRange.end
+        ) {
+          return { binding, part: 'class' };
+        }
+      }
+      if (offset >= binding.range.start && offset <= binding.range.end) {
+        return { binding, part: 'name' };
+      }
+    }
+    return undefined;
   }
 
   private findChainModuleBinding(
@@ -881,11 +1365,19 @@ export class ProjectIndex {
     const segments = call.receiverSegments;
     if (!segments || segments.length === 0) return [];
     const first = segments[0];
+    if (!first) return [];
     const method = call.enclosingMethod;
-    if (first === 'self' || first === 'this') {
+    const normalized = first.startsWith('$') ? first.slice(1) : first;
+    if (normalized === 'self' || normalized === 'this') {
       return method ? [method.className] : [];
     }
-    const varName = first.startsWith('$') ? first.slice(1) : first;
+    if (normalized === 'core') {
+      const owner = method?.className;
+      if (owner && this.modelChainClasses.has(owner)) {
+        return this.getCoreRootClasses(owner);
+      }
+    }
+    const varName = normalized;
     const local = this.inferVariableType(file, varName, call.range.start, method);
     if (local) return [local];
     return [...(this.variableClassTypes.get(varName) ?? [])];
@@ -1283,6 +1775,561 @@ export class ProjectIndex {
     return 'string';
   }
 
+  private classNameAtParse(file: IndexedFile, offset: number): string {
+    const method = file.parse.enclosingMethod(offset);
+    if (method) return method.className;
+    let className = 'MAIN';
+    for (const decl of file.parse.symbols.classes) {
+      if (decl.range.start <= offset) className = decl.name;
+    }
+    return className;
+  }
+
+  private isLocalNameInMethod(
+    file: IndexedFile,
+    method: MethodDeclaration | undefined,
+    name: string,
+  ): boolean {
+    if (!method) return false;
+    if (method.parameters.some((parameter) => parameter.name === name)) return true;
+    if (method.locals.some((local) => local.name === name)) return true;
+    if (method.allVarsLocal) return true;
+    return false;
+  }
+
+  private staticValueKey(value: StaticValue): string {
+    if (value.kind === 'class') return `class:${value.className}`;
+    if (value.kind === 'primitive') return `primitive:${value.name}`;
+    return `hash:${value.entries ? value.entries.map((e) => `${e.file.path}:${e.range.start}:${e.range.end}`).join(',') : '?'}`;
+  }
+
+  private dedupeStaticValues(values: StaticValue[]): StaticValue[] {
+    const seen = new Set<string>();
+    const out: StaticValue[] = [];
+    for (const value of values) {
+      const key = this.staticValueKey(value);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(value);
+    }
+    return out;
+  }
+
+  private hashEntriesFromCall(file: IndexedFile, call: CallSite): HashEntryInfo[] {
+    const entries: HashEntryInfo[] = [];
+    const seen = new Set<string>();
+    for (const arg of call.arguments) {
+      for (const entry of arg.optionEntries ?? []) {
+        const key = `${entry.keyRange.start}:${entry.keyRange.end}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        entries.push({ name: entry.key, file, range: entry.keyRange });
+      }
+    }
+    return entries;
+  }
+
+  private extractHashEntriesFromPutNode(
+    file: IndexedFile,
+    node: CstNode,
+  ): HashEntryInfo[] {
+    const construct = node.children
+      .map((child) => child.node)
+      .find(
+        (child): child is CstNode =>
+          !!child &&
+          (child.type === 'SquareConstructor' || child.type === 'CurlyConstructor'),
+      );
+    if (!construct) return [];
+    const entries: HashEntryInfo[] = [];
+    const seen = new Set<string>();
+    for (const child of construct.children) {
+      const entryNode = child.node;
+      if (!entryNode || entryNode.type !== 'PutExpression' || !entryNode.detail) continue;
+      const chain = entryNode.detail.propertyChain as string[] | undefined;
+      if (!chain || chain.length === 0) continue;
+      const occurrence = file.parse.symbols.variables.find(
+        (occ) =>
+          occ.range.start === entryNode.start &&
+          occ.rawName === 'self' &&
+          occ.propertyChain.length > 0,
+      );
+      if (!occurrence) continue;
+      if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) !== '$.') {
+        continue;
+      }
+      const range = occurrence.propertyNameRanges[0];
+      const name = occurrence.propertyChain[0];
+      if (!range || !name) continue;
+      const key = `${name}:${range.start}:${range.end}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      entries.push({ name, file, range });
+    }
+    return entries;
+  }
+
+  private aliasExpressionNode(putNode: CstNode): CstNode | undefined {
+    const construct = putNode.children
+      .map((child) => child.node)
+      .find(
+        (child): child is CstNode =>
+          !!child &&
+          (child.type === 'RoundConstructor' ||
+            child.type === 'SquareConstructor' ||
+            child.type === 'CurlyConstructor'),
+      );
+    if (!construct) return undefined;
+    const nodeChildren = construct.children
+      .map((child) => child.node)
+      .filter((child): child is CstNode => !!child);
+    if (nodeChildren.length !== 1) return undefined;
+    const expression = nodeChildren[0]!;
+    return expression.type === 'VariableExpression' ? expression : undefined;
+  }
+
+  private variableOccurrenceForNode(
+    file: IndexedFile,
+    node: CstNode,
+  ): VariableOccurrence | undefined {
+    return file.parse.symbols.variables.find(
+      (occurrence) =>
+        occurrence.range.start === node.start && occurrence.range.end === node.end,
+    );
+  }
+
+  private inferTypesOfVariableExpression(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+  ): StaticValue[] {
+    const className = this.classNameAtParse(file, occurrence.range.start);
+    if (occurrence.propertyChain.length > 0) {
+      return this.resolveVariablePropertySegment(
+        file,
+        occurrence,
+        occurrence.propertyChain.length - 1,
+      ).types;
+    }
+    return this.resolveOccurrenceBaseTypes(file, occurrence, className);
+  }
+
+  private inferStaticTypesOfPut(file: IndexedFile, putNode: CstNode): StaticValue[] {
+    const construct = putNode.children
+      .map((child) => child.node)
+      .find(
+        (child): child is CstNode =>
+          !!child &&
+          (child.type === 'RoundConstructor' ||
+            child.type === 'SquareConstructor' ||
+            child.type === 'CurlyConstructor'),
+      );
+    if (!construct) return [];
+    const calls = file.parse.symbols.calls.filter(
+      (call) =>
+        call.callSyntax === 'constructor' &&
+        call.methodName === 'create' &&
+        call.range.start >= construct.start &&
+        call.range.end <= construct.end,
+    );
+    if (calls.length > 0) {
+      const outer = calls.sort((a, b) => a.range.start - b.range.start)[0]!;
+      const cls = outer.className;
+      if (!cls) return [];
+      if (cls === 'hash') {
+        const entries = this.hashEntriesFromCall(file, outer);
+        return [{ kind: 'hash', ...(entries.length > 0 ? { entries } : {}) }];
+      }
+      if (
+        ['table', 'array', 'string', 'int', 'double', 'bool', 'file', 'void'].includes(
+          cls,
+        )
+      ) {
+        return [{ kind: 'primitive', name: cls }];
+      }
+      return [{ kind: 'class', className: cls }];
+    }
+    if (construct.type === 'SquareConstructor' || construct.type === 'CurlyConstructor') {
+      const entries = this.extractHashEntriesFromPutNode(file, putNode);
+      if (entries.length > 0) return [{ kind: 'hash', entries }];
+    }
+    const aliasNode = this.aliasExpressionNode(putNode);
+    if (aliasNode) {
+      const expressionOccurrence = this.variableOccurrenceForNode(file, aliasNode);
+      if (expressionOccurrence) {
+        return this.inferTypesOfVariableExpression(file, expressionOccurrence);
+      }
+    }
+    const primitive = this.inferPutType(file, putNode);
+    if (!primitive) return [];
+    return [{ kind: 'primitive', name: primitive }];
+  }
+
+  private inferLocalStaticTypes(
+    file: IndexedFile,
+    varName: string,
+    beforeOffset: number,
+    method: MethodDeclaration | undefined,
+  ): StaticValue[] {
+    const values: StaticValue[] = [];
+    for (const occurrence of file.parse.symbols.variables) {
+      if (occurrence.rawName !== varName || occurrence.propertyChain.length !== 0) continue;
+      if (occurrence.kind !== 'write') continue;
+      if (occurrence.range.start >= beforeOffset) continue;
+      if (
+        method &&
+        (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end)
+      ) {
+        continue;
+      }
+      const key = `${file.path}|${occurrence.range.start}|${beforeOffset}`;
+      if (this.aliasInferenceStack.has(key)) continue;
+      this.aliasInferenceStack.add(key);
+      try {
+        values.push(...this.inferStaticTypesOfPut(file, occurrence.node));
+      } finally {
+        this.aliasInferenceStack.delete(key);
+      }
+    }
+    const unique = this.dedupeStaticValues(values);
+    return unique.length === 1 ? unique : [];
+  }
+
+  private isAliasWriteOccurrence(file: IndexedFile, occurrence: VariableOccurrence): boolean {
+    if (occurrence.kind !== 'write' || occurrence.propertyChain.length !== 0) return false;
+    const aliasNode = this.aliasExpressionNode(occurrence.node);
+    return !!aliasNode && !!this.variableOccurrenceForNode(file, aliasNode);
+  }
+
+  getAliasTargetClasses(file: IndexedFile, occurrence: VariableOccurrence): string[] {
+    const className = this.classNameAtParse(file, occurrence.range.start);
+    const name = occurrence.rawName || occurrence.name;
+    if (this.isAliasWriteOccurrence(file, occurrence)) {
+      const aliasNode = this.aliasExpressionNode(occurrence.node);
+      const expressionOccurrence = aliasNode
+        ? this.variableOccurrenceForNode(file, aliasNode)
+        : undefined;
+      if (expressionOccurrence) {
+        const classes = new Set<string>();
+        for (const value of this.inferTypesOfVariableExpression(file, expressionOccurrence)) {
+          if (value.kind === 'class') classes.add(value.className);
+        }
+        return [...classes];
+      }
+    }
+    const method = file.parse.enclosingMethod(occurrence.range.start);
+    let hasAliasWrite = false;
+    if (method && this.isLocalNameInMethod(file, method, name)) {
+      hasAliasWrite = file.parse.symbols.variables.some(
+        (candidate) =>
+          candidate.kind === 'write' &&
+          candidate.rawName === name &&
+          candidate.propertyChain.length === 0 &&
+          candidate.range.start < occurrence.range.start &&
+          candidate.range.start >= method.range.start &&
+          candidate.range.end <= method.range.end &&
+          this.isAliasWriteOccurrence(file, candidate),
+      );
+    } else if (className && className !== 'MAIN') {
+      hasAliasWrite = this.getFiles().some((candidateFile) =>
+        candidateFile.parse.symbols.variables.some(
+          (candidate) =>
+            candidate.kind === 'write' &&
+            candidate.rawName === name &&
+            candidate.propertyChain.length === 0 &&
+            this.classNameAtParse(candidateFile, candidate.range.start) === className &&
+            !this.isLocalNameInMethod(
+              candidateFile,
+              candidateFile.parse.enclosingMethod(candidate.range.start),
+              name,
+            ) &&
+            this.isAliasWriteOccurrence(candidateFile, candidate),
+        ),
+      );
+    }
+    if (!hasAliasWrite) return [];
+    const types = this.resolveOccurrenceBaseTypes(file, occurrence, className);
+    const classes = new Set<string>();
+    for (const value of types) {
+      if (value.kind === 'class') classes.add(value.className);
+    }
+    return [...classes];
+  }
+
+  private findFieldStaticTypes(className: string, fieldName: string): StaticValue[] {
+    const visited = new Set<string>();
+    const visit = (cls: string): StaticValue[] => {
+      if (visited.has(cls)) return [];
+      visited.add(cls);
+      const direct = this.fieldTypesByClass.get(cls)?.get(fieldName);
+      if (direct && direct.length > 0) return direct;
+      for (const base of this.baseByClass.get(cls) ?? []) {
+        const inherited = visit(base);
+        if (inherited.length > 0) return inherited;
+      }
+      return [];
+    };
+    const fromHierarchy = visit(className);
+    if (fromHierarchy.length > 0) return fromHierarchy;
+    for (const mixin of this.getClassMixins(className)) {
+      const fromMixin = visit(mixin);
+      if (fromMixin.length > 0) return fromMixin;
+    }
+    return [];
+  }
+
+  private assignedPropertyTypeFallback(propName: string): StaticValue[] {
+    const values = this.assignedPropertyTypes.get(propName);
+    if (!values || values.length === 0) return [];
+    const unique = this.dedupeStaticValues(values);
+    return unique.length === 1 ? unique : [];
+  }
+
+  getCallReceiverClasses(file: IndexedFile, call: CallSite): string[] {
+    const classes = new Set<string>();
+    for (const value of this.resolveCallBaseTypes(file, call)) {
+      if (value.kind === 'class') classes.add(value.className);
+    }
+    return [...classes];
+  }
+
+  findExplicitProperty(
+    className: string,
+    propName: string,
+  ): { getters: ProjectMethodDeclaration[]; setters: ProjectMethodDeclaration[] } | undefined {
+    const getterName = `GET_${propName}`;
+    const setterName = `SET_${propName}`;
+    const classChain = [className, ...this.getClassAncestors(className)];
+    const mixins = this.getClassMixins(className);
+    const dedupe = (declarations: ProjectMethodDeclaration[]): ProjectMethodDeclaration[] => {
+      const seen = new Set<string>();
+      const out: ProjectMethodDeclaration[] = [];
+      for (const declaration of declarations) {
+        const key = this.methodDeclarationKey(declaration);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(declaration);
+      }
+      return out;
+    };
+    const find = (methodName: string): ProjectMethodDeclaration[] => {
+      for (const cls of classChain) {
+        const direct = this.methodsByClass.get(cls)?.get(methodName);
+        if (direct && direct.length > 0) return dedupe(direct);
+      }
+      for (const mixin of mixins) {
+        const direct = this.methodsByClass.get(mixin)?.get(methodName);
+        if (direct && direct.length > 0) return dedupe(direct);
+      }
+      return [];
+    };
+    const getters = find(getterName);
+    const setters = find(setterName);
+    if (getters.length === 0 && setters.length === 0) return undefined;
+    return { getters, setters };
+  }
+
+  private resolveOccurrenceBaseTypes(
+    file: IndexedFile,
+    occurrence: { rawName: string; name: string; range: Range },
+    className: string,
+  ): StaticValue[] {
+    if (occurrence.rawName === 'self') {
+      return className ? [{ kind: 'class', className }] : [];
+    }
+    const name = occurrence.rawName || occurrence.name;
+    const method = file.parse.enclosingMethod(occurrence.range.start);
+    if (name === 'core' && this.modelChainClasses.has(className)) {
+      return this.getCoreRootClasses(className).map((root) => ({
+        kind: 'class' as const,
+        className: root,
+      }));
+    }
+    if (method && this.isLocalNameInMethod(file, method, name)) {
+      const local = this.inferLocalStaticTypes(file, name, occurrence.range.start, method);
+      if (local.length > 0) return local;
+    }
+    if (className && className !== 'MAIN') {
+      const fieldTypes = this.findFieldStaticTypes(className, name);
+      if (fieldTypes.length > 0) return fieldTypes;
+    }
+    if (method) {
+      const local = this.inferLocalStaticTypes(file, name, occurrence.range.start, method);
+      if (local.length > 0) return local;
+    }
+    const globals = this.variableClassTypes.get(name);
+    if (globals) {
+      return [...globals].map((cls) => ({ kind: 'class' as const, className: cls }));
+    }
+    return [];
+  }
+
+  private resolveCallBaseTypes(file: IndexedFile, call: CallSite): StaticValue[] {
+    const first = call.receiverSegments?.[0];
+    if (!first) return [];
+    const normalized = first.startsWith('$') ? first.slice(1) : first;
+    const owner =
+      call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
+    if (normalized === 'self' || normalized === 'this') {
+      return owner ? [{ kind: 'class', className: owner }] : [];
+    }
+    if (normalized === 'core' && owner && this.modelChainClasses.has(owner)) {
+      return this.getCoreRootClasses(owner).map((root) => ({
+        kind: 'class' as const,
+        className: root,
+      }));
+    }
+    const method = call.enclosingMethod;
+    if (method && this.isLocalNameInMethod(file, method, normalized)) {
+      const local = this.inferLocalStaticTypes(file, normalized, call.range.start, method);
+      if (local.length > 0) return local;
+    }
+    if (owner && owner !== 'MAIN') {
+      const fieldTypes = this.findFieldStaticTypes(owner, normalized);
+      if (fieldTypes.length > 0) return fieldTypes;
+    }
+    if (method) {
+      const local = this.inferLocalStaticTypes(file, normalized, call.range.start, method);
+      if (local.length > 0) return local;
+    }
+    const globals = this.variableClassTypes.get(normalized);
+    if (globals) {
+      return [...globals].map((cls) => ({ kind: 'class' as const, className: cls }));
+    }
+    return [];
+  }
+
+  private resolvePropertyOnTypes(
+    types: StaticValue[],
+    propName: string,
+    contextClassName: string,
+  ): ChainSegmentResolution {
+    const resolution = emptySegmentResolution();
+    const classTypes = types.filter(
+      (value): value is { kind: 'class'; className: string } => value.kind === 'class',
+    );
+    if (propName === 'core') {
+      const eligible =
+        classTypes.length > 0
+          ? classTypes.filter((value) => this.modelChainClasses.has(value.className))
+          : contextClassName && this.modelChainClasses.has(contextClassName)
+            ? [{ kind: 'class' as const, className: contextClassName }]
+            : [];
+      if (eligible.length > 0) {
+        const roots = new Set<string>();
+        for (const value of eligible) {
+          for (const root of this.getCoreRootClasses(value.className)) roots.add(root);
+        }
+        resolution.core = true;
+        resolution.types = [...roots].map((root) => ({
+          kind: 'class' as const,
+          className: root,
+        }));
+        return resolution;
+      }
+    }
+    for (const value of types) {
+      if (value.kind === 'class') {
+        const binding = this.findChainModuleBinding(value.className, propName);
+        if (binding) {
+          resolution.modules.push({ className: binding.className, binding });
+          resolution.types.push({ kind: 'class', className: binding.className });
+          continue;
+        }
+        const explicit = this.findExplicitProperty(value.className, propName);
+        if (explicit) {
+          resolution.explicit = true;
+          resolution.explicitName = propName;
+          resolution.getters.push(...explicit.getters);
+          resolution.setters.push(...explicit.setters);
+          continue;
+        }
+        const exported = this.collectExportedFieldBindings(value.className).get(propName);
+        if (exported) {
+          resolution.exportedFields.push(exported);
+          continue;
+        }
+        resolution.fields.push({ className: value.className, fieldName: propName });
+        const fieldTypes = this.findFieldStaticTypes(value.className, propName);
+        if (fieldTypes.length > 0) resolution.types.push(...fieldTypes);
+        else resolution.types.push(...this.assignedPropertyTypeFallback(propName));
+      } else if (value.kind === 'hash') {
+        for (const entry of value.entries ?? []) {
+          if (entry.name === propName) resolution.hashKeys.push(entry);
+        }
+      }
+    }
+    if (resolution.types.length === 0) {
+      resolution.types.push(...this.assignedPropertyTypeFallback(propName));
+    }
+    resolution.types = this.dedupeStaticValues(resolution.types);
+    return resolution;
+  }
+
+  resolveVariablePropertySegment(
+    file: IndexedFile,
+    occurrence: { rawName: string; name: string; range: Range; kind: string; propertyChain: string[] },
+    segmentIndex: number,
+  ): ChainSegmentResolution {
+    const segments = occurrence.propertyChain;
+    if (segmentIndex < 0 || segmentIndex >= segments.length) {
+      return emptySegmentResolution();
+    }
+    const className = this.classNameAtParse(file, occurrence.range.start);
+    let types: StaticValue[];
+    if (occurrence.rawName === 'self') {
+      types = className ? [{ kind: 'class', className }] : [];
+    } else {
+      types = this.resolveOccurrenceBaseTypes(file, occurrence, className);
+    }
+    for (let i = 0; i <= segmentIndex; i++) {
+      const propName = segments[i]!;
+      const resolution = this.resolvePropertyOnTypes(types, propName, className);
+      if (i === segmentIndex) return resolution;
+      types = resolution.types;
+      if (types.length === 0) return emptySegmentResolution();
+    }
+    return emptySegmentResolution();
+  }
+
+  resolveCallChainSegment(
+    file: IndexedFile,
+    call: CallSite,
+    segmentIndex: number,
+  ): ChainSegmentResolution {
+    const segments = call.receiverSegments;
+    if (!segments || segmentIndex < 0 || segmentIndex >= segments.length) {
+      return emptySegmentResolution();
+    }
+    const owner =
+      call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
+    if (segmentIndex === 0) {
+      const first = segments[0]!;
+      const normalized = first.startsWith('$') ? first.slice(1) : first;
+      if (normalized === 'core' && owner && this.modelChainClasses.has(owner)) {
+        const resolution = emptySegmentResolution();
+        resolution.core = true;
+        resolution.types = this.getCoreRootClasses(owner).map((root) => ({
+          kind: 'class' as const,
+          className: root,
+        }));
+        return resolution;
+      }
+      const resolution = emptySegmentResolution();
+      resolution.types = this.resolveCallBaseTypes(file, call);
+      return resolution;
+    }
+    let types = this.resolveCallBaseTypes(file, call);
+    if (types.length === 0) return emptySegmentResolution();
+    for (let i = 1; i <= segmentIndex; i++) {
+      const propName = segments[i]!;
+      const resolution = this.resolvePropertyOnTypes(types, propName, owner);
+      if (i === segmentIndex) return resolution;
+      types = resolution.types;
+      if (types.length === 0) return emptySegmentResolution();
+    }
+    return emptySegmentResolution();
+  }
+
   /** Истина, если смещение внутри динамического кода, переданного в ^process или ^eval. */
   isDynamicOffset(file: IndexedFile, offset: number): boolean {
     for (const call of file.parse.symbols.calls) {
@@ -1416,7 +2463,29 @@ export class ProjectIndex {
 
     // Вызов метода на получателе: ^var.method[...] / ^obj.method[...].
     if (call.receiverSegments && call.receiverSegments.length >= 2) {
-      const finalClasses = this.resolveChainClasses(file, call, call.receiverSegments.slice(1));
+      const owner =
+        call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
+      let receiverTypes = this.resolveCallBaseTypes(file, call);
+      for (let i = 1; i < call.receiverSegments.length; i++) {
+        const propName = call.receiverSegments[i]!;
+        const resolution = this.resolvePropertyOnTypes(receiverTypes, propName, owner);
+        receiverTypes = resolution.types;
+        if (receiverTypes.length === 0) break;
+      }
+      const chainClasses = new Set<string>();
+      for (const value of receiverTypes) {
+        if (value.kind === 'class') chainClasses.add(value.className);
+      }
+      if (chainClasses.size === 0) {
+        for (const className of this.resolveChainClasses(
+          file,
+          call,
+          call.receiverSegments.slice(1),
+        )) {
+          chainClasses.add(className);
+        }
+      }
+      const finalClasses = [...chainClasses];
       if (finalClasses.length > 0) {
         const declarations: ProjectMethodDeclaration[] = [];
         const seen = new Set<string>();
@@ -1460,11 +2529,19 @@ export class ProjectIndex {
       if (!receiver.startsWith('$')) {
         const method = file.parse.enclosingMethod(call.range.start);
         const inferred = this.inferVariableType(file, receiver, call.range.start, method);
-        const candidates = inferred
-          ? [inferred]
-          : [...(this.variableClassTypes.get(receiver) ?? [])];
+        const candidates = new Set<string>();
+        for (const className of this.getCallReceiverClasses(file, call)) {
+          candidates.add(className);
+        }
+        if (inferred) candidates.add(inferred);
+        for (const className of this.variableClassTypes.get(receiver) ?? []) {
+          candidates.add(className);
+        }
         for (const candidate of candidates) {
-          const projectDecls = this.findMethodDeclarations(candidate, call.methodName);
+          const projectDecls = dedupeDeclarations([
+            ...this.findMethodDeclarations(candidate, call.methodName),
+            ...lookupMixinDeclarations(candidate, call.methodName),
+          ]);
           if (projectDecls.length > 0) {
             result.projectDeclarations = projectDecls;
             return result;
@@ -1472,7 +2549,7 @@ export class ProjectIndex {
           const cat = catalogLookup(candidate, call.methodName);
           if (cat.catalogClass) return { projectDeclarations: [], ...cat };
         }
-        if (inferred) return result;
+        if (inferred || candidates.size > 0) return result;
       }
     }
     // Особый случай встроенных inc/dec на переменных без вывода типа.

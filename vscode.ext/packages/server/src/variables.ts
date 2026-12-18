@@ -311,6 +311,25 @@ export function buildVariableIndex(project: ProjectIndex): VariableIndex {
     }
   }
 
+  for (const declaration of project.getOrmFieldDeclarations()) {
+    const site: VariableSite = {
+      file: declaration.file,
+      name: declaration.name,
+      kind: 'field',
+      className: declaration.className,
+      role: 'declaration',
+      range: declaration.range,
+      source: 'declaration',
+    };
+    addField(site);
+    addHit({
+      file: declaration.file,
+      range: declaration.range,
+      className: declaration.className,
+      fieldName: declaration.name,
+    });
+  }
+
   const classAncestors = new Map<string, string[]>();
   for (const className of seenClasses) {
     classAncestors.set(className, project.getClassAncestors(className));
@@ -418,9 +437,15 @@ export function variableDefinitionLocations(
         : sites.filter((site) => site.role === 'write');
     return chosen.map((site) => locationAt(site.file, site.range));
   }
-  return fieldTargetSites(index, target.key)
-    .filter((site) => site.role === 'write')
-    .map((site) => locationAt(site.file, site.range));
+  const sites = fieldTargetSites(index, target.key);
+  const declarations = sites.filter(
+    (site) => site.role === 'declaration' && site.source === 'declaration',
+  );
+  const chosen =
+    declarations.length > 0
+      ? declarations
+      : sites.filter((site) => site.role === 'write');
+  return chosen.map((site) => locationAt(site.file, site.range));
 }
 
 export function variableReferenceLocations(

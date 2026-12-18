@@ -32,5 +32,13 @@ export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): Docu
     if (!target) continue;
     links.push({ range: rangeToLsp(file, useCall.pathRange), target });
   }
+  for (const binding of project.getModuleBindings()) {
+    if (binding.file !== file) continue;
+    const classDef = binding.classDef;
+    if (!classDef || !classDef.targetPath) continue;
+    const targetFile = project.getFile(classDef.targetPath);
+    if (!targetFile) continue;
+    links.push({ range: rangeToLsp(file, classDef.range), target: targetFile.uri });
+  }
   return links;
 }
