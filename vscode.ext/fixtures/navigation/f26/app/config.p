@@ -135,3 +135,7 @@ controllers/mixed_manager.p
 
 @create_nested[][locals]
   $result[^NestedManager::create[$.nested[^Blog::create[]]]]
+
+@create_zero_arg_mixed[][locals]
+  $lOne[^ZeroArgManager::create[$.blog[^Blog::create[]]]]
+  $lTwo[^ZeroArgManager::create[]]

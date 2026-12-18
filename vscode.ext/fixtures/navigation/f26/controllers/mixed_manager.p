@@ -71,3 +71,21 @@ NestedManager
 
 @run[]
   $lList[^self.nested.listPublished[]]
+
+@CLASS
+ZeroArgManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+TopLevelManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]

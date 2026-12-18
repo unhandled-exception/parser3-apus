@@ -1579,6 +1579,12 @@ describe('navigation', () => {
     expect(
       hoverText(ws, mixedController, '^self.nested', 0, '^self.'.length),
     ).toBeUndefined();
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 6, '^self.blog.'.length),
+    ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 7, '^self.blog.'.length),
+    ).toEqual([]);
 
     const config = path.join(dir, 'app', 'config.p');
     const returnDef = def(ws, config, '^lManager.list', 0, '^lManager.'.length);

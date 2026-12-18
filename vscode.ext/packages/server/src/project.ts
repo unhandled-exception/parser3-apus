@@ -2253,12 +2253,12 @@ export class ProjectIndex {
   private isInsideControlFlow(
     file: IndexedFile,
     offset: number,
-    method: MethodDeclaration,
+    method?: MethodDeclaration,
   ): boolean {
     return file.parse.symbols.calls.some(
       (call) =>
-        call.range.start >= method.range.start &&
-        call.range.end <= method.range.end &&
+        (!method ||
+          (call.range.start >= method.range.start && call.range.end <= method.range.end)) &&
         CONTROL_FLOW_CALLS.has(call.methodName) &&
         call.range.start < offset &&
         offset < call.range.end,
@@ -2628,10 +2628,7 @@ export class ProjectIndex {
     const className = call.className;
     if (!className) return;
     const enclosingMethod = call.enclosingMethod ?? file.parse.enclosingMethod(call.range.start);
-    if (
-      enclosingMethod &&
-      this.isInsideControlFlow(file, call.range.start, enclosingMethod)
-    ) {
+    if (this.isInsideControlFlow(file, call.range.start, enclosingMethod)) {
       this.addManagedFieldsUnknown(className, target);
       return;
     }
@@ -2640,7 +2637,6 @@ export class ProjectIndex {
     ranges.forEach((range, index) => {
       argTypesByParam.set(index, this.callArgumentOptionTypes(file, call, range));
     });
-    if (argTypesByParam.size === 0) return;
     for (const declaration of this.findMethodDeclarations(className, 'create')) {
       this.processCreateMethodFieldOptions(
         declaration,
