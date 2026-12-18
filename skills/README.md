@@ -26,15 +26,14 @@
 `core.symlinks=true` до checkout, иначе git создаст вместо них текстовые
 файлы.
 
-Идентификаторы скиллов — `parser3-apus` и `parser3-pf2`; вызвать скилл явно
-можно через `@parser3-apus` и `@parser3-pf2`. OpenCode ищет
-`.opencode/skills/` в текущей папке и её предках, поэтому подключение работает
-и при запуске из подпапок вроде `vscode.ext/`.
+Идентификаторы скиллов — `parser3-apus` и `parser3-pf2`. Явно вызвать скилл:
+`@parser3-apus` и `@parser3-pf2`. OpenCode ищет `.opencode/skills/` в текущей
+папке и её предках, поэтому подключение работает и при запуске из подпапок
+вроде `vscode.ext/`.
 
-Локальные подключения для Claude Code и Codex (`.claude/skills/`,
-`.agents/skills/`) не ведутся: для других агентов и внешних проектов
-устанавливайте скиллы глобально через `npx skills add` (раздел «Установка
-через `npx skills`»).
+Для Claude Code, Codex и внешних проектов устанавливайте скиллы глобально
+через `npx skills add` (раздел «Установка через `npx skills`»): локальные
+`.claude/skills/` и `.agents/skills/` мы не заводим.
 
 ## Установка через `npx skills`
 
