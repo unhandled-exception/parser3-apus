@@ -90,12 +90,17 @@ Node.js. For another editor or a system installation, use the standalone
   explicit `@GET_*`/`@SET_*` properties (`$self.TE`, `$TE`) resolve
   getters/setters with references across the class hierarchy; literal
   `^self.addFields[...]`/`^self.addField[...]` entries define ORM fields
-  (including accesses inside SQL `{...}` blocks). The extension does not resolve
-  dynamic `^process`/`^eval` code, generated `@GET_*` without a literal
-  `assignModule`, dynamic names (`$[expr]`), types from arbitrary expressions or
-  method return values, or global variables such as `$request:uri`. Builtin,
-  `apus/*` and catalog symbols have no definition; references find workspace
-  usages.
+  (including accesses inside SQL `{...}` blocks); hash `foreach` callbacks
+  (`^hash.foreach[k;v]{...}`) type `$v` from all hash values and resolve
+  `$v.field` across them, with `$k`/`$v` scoped to the callback body. Hover
+  shows the signature or type, leading `##` lines and the trailing
+  method-header comment, and the owner or catalog origin for classes, methods,
+  variables, fields, properties, modules, hash keys and foreach variables. The
+  extension does not resolve dynamic `^process`/`^eval` code, generated `@GET_*`
+  without a literal `assignModule`, dynamic names (`$[expr]`), types from
+  arbitrary expressions or method return values, or global variables such as
+  `$request:uri`. Builtin, `apus/*` and catalog symbols have no definition;
+  references find workspace usages.
   Scope-aware document highlights group variables and locals by method, fields
   by class, hash-key options by enclosing construction, and methods by resolved
   class or receiver.
@@ -180,7 +185,7 @@ example, describe a custom SQL helper or wrapper in
 
 ## Limitations
 
-- No hover, completion or unresolved-reference diagnostics in v1.
+- No completion or unresolved-reference diagnostics in v1.
 - The extension does not resolve dynamic paths, names or receivers,
   `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
   produces no false jumps or diagnostics for them.
@@ -303,7 +308,13 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `@GET_*`/`@SET_*` (`$self.TE`, `$TE`) ведут
   к getter/setter, а references находят использования в иерархии классов;
   литеральные записи `^self.addFields[...]`/`^self.addField[...]` задают
-  ORM-поля (включая обращения внутри SQL-блоков `{...}`). Динамический код
+  ORM-поля (включая обращения внутри SQL-блоков `{...}`); callback-переменные
+  hash-цикла `foreach` (`^hash.foreach[k;v]{...}`) выводят тип `$v` из всех
+  значений hash и разрешают `$v.field` по ним, а `$k`/`$v` ограничены телом
+  callback. Hover показывает сигнатуру или тип, предшествующие строки `##`
+  и хвостовой комментарий заголовка метода, а также владельца или
+  происхождение из каталога для классов, методов, переменных, полей, свойств,
+  модулей, hash-ключей и foreach-переменных. Динамический код
   `^process`/`^eval`, сгенерированные `@GET_*` без литерального `assignModule`,
   динамические имена (`$[expr]`), типы из произвольных выражений и
   возвращаемых значений методов, а также глобальные переменные вроде
@@ -396,7 +407,7 @@ CST.
 
 ## Ограничения
 
-- В v1 нет hover, автодополнения и диагностик неразрешённых ссылок.
+- В v1 нет автодополнения и диагностик неразрешённых ссылок.
 - Расширение не разрешает динамические пути, имена и получатели, код
   `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
   них ложных переходов и диагностик.

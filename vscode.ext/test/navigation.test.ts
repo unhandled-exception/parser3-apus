@@ -10,6 +10,7 @@ import {
   WorkspaceManager,
   getDefinition,
   getDocumentLinks,
+  getHover,
   getReferences,
   getWorkspaceSymbols,
 } from '../packages/server/src';
@@ -67,6 +68,12 @@ function def(ws: WorkspaceManager, file: string, needle: string, occurrence = 0,
 
 function refs(ws: WorkspaceManager, file: string, needle: string, occurrence = 0, delta = 0) {
   return getReferences(ws, uriOf(file), posOf(file, needle, occurrence, delta), true);
+}
+
+function hoverText(ws: WorkspaceManager, file: string, needle: string, occurrence = 0, delta = 0) {
+  const hover = getHover(ws, uriOf(file), posOf(file, needle, occurrence, delta));
+  if (!hover) return undefined;
+  return typeof hover.contents === 'string' ? hover.contents : hover.contents.value;
 }
 
 afterEach(() => {
@@ -1351,6 +1358,170 @@ describe('navigation', () => {
     );
 
     expect(def(ws, exempts, '^unknown.int', 0, '^unknown.'.length)).toEqual([]);
+  });
+
+  it('F24: resolves foreach hash callback variables and nested hash value types', () => {
+    const { dir, cfg } = setup('f24');
+    const ws = openWorkspace(dir, cfg);
+    const file = path.join(dir, 'hash_service.p');
+
+    const vDefs = def(ws, file, '$v.post', 0, 1);
+    expect(vDefs).toHaveLength(1);
+    expect(vDefs[0].range.start).toEqual(posOf(file, '[k;v]', 0, '[k;'.length));
+
+    const postDefs = def(ws, file, '$v.post', 0, '$v.'.length);
+    expect(postDefs.map((d) => d.range.start.line)).toEqual([9, 10]);
+
+    const shortDefs = def(ws, file, '$v.shortName', 0, '$v.'.length);
+    expect(shortDefs.map((d) => d.range.start.line)).toEqual([9, 10]);
+
+    const nestedDefs = def(ws, file, '$v.nested.deep', 0, '$v.'.length);
+    expect(nestedDefs.map((d) => d.range.start.line)).toEqual([9, 10]);
+    const deepDefs = def(ws, file, '$v.nested.deep', 0, '$v.nested.'.length);
+    expect(deepDefs.map((d) => d.range.start.line)).toEqual([9, 10]);
+    expect(deepDefs[0].range.start.character).toBeGreaterThan(
+      nestedDefs[0]!.range.start.character,
+    );
+
+    const kDefs = def(ws, file, '$k', 0, 1);
+    expect(kDefs[0].range.start).toEqual(posOf(file, '[k;v]', 0, 1));
+    const innerKDefs = def(ws, file, '$k', 1, 1);
+    expect(innerKDefs[0].range.start).toEqual(posOf(file, '[k;inner]', 0, 1));
+
+    const vRefs = refs(ws, file, '$v.post', 0, 1);
+    expect(vRefs.map((r) => r.range.start.line)).toEqual(
+      expect.arrayContaining([16, 17, 18, 19, 23]),
+    );
+    expect(vRefs.some((r) => r.range.start.line === 31)).toBe(false);
+    const hashRunVDefs = def(ws, file, '$v.x', 0, 1);
+    expect(hashRunVDefs[0].range.start).toEqual(posOf(file, '[k;v]', 1, '[k;'.length));
+    const outerKRefs = refs(ws, file, '$k', 0, 1);
+    expect(outerKRefs.map((r) => r.range.start.line)).toEqual([16, 20]);
+    const innerKRefs = refs(ws, file, '$k', 1, 1);
+    expect(innerKRefs.map((r) => r.range.start.line)).toEqual([21, 24]);
+
+    const innerFieldDefs = def(ws, file, '$inner.name', 0, '$inner.'.length);
+    expect(innerFieldDefs.map((d) => d.range.start.line)).toEqual([9, 10]);
+
+    const hashRunDefs = def(ws, file, '$v.x', 0, '$v.'.length);
+    expect(hashRunDefs).toHaveLength(2);
+    expect(hashRunDefs.every((d) => d.range.start.line === 29)).toBe(true);
+
+    const objectFieldDefs = def(ws, file, '$v.value', 0, '$v.'.length);
+    expect(objectFieldDefs.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(path.join(dir, 'hash_item.p')), 6],
+    ]);
+    expect(def(ws, file, '$v.field', 0, '$v.'.length)).toEqual([]);
+
+    const classHover = hoverText(ws, file, 'HashServices', 0, 2)!;
+    expect(classHover).toContain('@CLASS HashServices');
+    expect(classHover).toContain('Сервисный класс');
+    expect(classHover).toContain('Вторая строка класса');
+    expect(classHover).toContain('Происхождение: проект');
+
+    const methodHover = hoverText(ws, file, '@documented[aParam]', 0, 2)!;
+    expect(methodHover).toContain('@documented[aParam]');
+    expect(methodHover).toContain('Документированный метод');
+    expect(methodHover).toContain('Вторая строка documented');
+    expect(methodHover).toContain('хвост метода');
+    expect(methodHover).toContain('Класс: HashServices');
+
+    const callHover = hoverText(ws, file, '^self.documented', 0, '^self.'.length)!;
+    expect(callHover).toContain('@documented[aParam]');
+    expect(callHover).toContain('Документированный метод');
+
+    const paramHover = hoverText(ws, file, '$aParam', 0, 1)!;
+    expect(paramHover).toContain('$aParam');
+    expect(paramHover).toContain('Область: параметр');
+    expect(paramHover).toContain('Владелец: HashServices');
+
+    const foreachValueHover = hoverText(ws, file, '$v.post', 0, 1)!;
+    expect(foreachValueHover).toContain('$v');
+    expect(foreachValueHover).toContain('Тип: hash (вариантов: 2)');
+    expect(foreachValueHover).toContain('Область: переменная foreach');
+
+    const foreachKeyHover = hoverText(ws, file, '$k', 0, 1)!;
+    expect(foreachKeyHover).toContain('Тип: string');
+    expect(foreachKeyHover).toContain('Область: переменная foreach');
+
+    const foreachFieldHover = hoverText(ws, file, '$v.post', 0, '$v.'.length)!;
+    expect(foreachFieldHover).toContain('$.post');
+    expect(foreachFieldHover).toContain('Тип: string');
+    expect(foreachFieldHover).toContain('Область: ключ hash');
+    expect(foreachFieldHover).toContain('Определений: 2');
+
+    const fieldHover = hoverText(ws, file, '$self.baseFields', 0, '$self.'.length)!;
+    expect(fieldHover).toContain('$self.baseFields');
+    expect(fieldHover).toContain('Тип: hash');
+    expect(fieldHover).toContain('Владелец: HashServices');
+
+    const catalogHover = hoverText(ws, file, 'aes-genkey', 0, 1)!;
+    expect(catalogHover).toContain('apus/crypto:aes-genkey');
+    expect(catalogHover).toContain('Вид: static');
+    expect(catalogHover).toContain('Происхождение: каталог (apus)');
+
+    const constructorHover = hoverText(ws, file, '^hash::create', 0, '^hash::'.length)!;
+    expect(constructorHover).toContain('hash::create');
+    expect(constructorHover).toContain('Вид: constructor');
+    expect(constructorHover).toContain('Происхождение: каталог (builtin)');
+
+    const hashKeyDeclHover = hoverText(ws, file, '$.post[hvs]', 0, '$.'.length)!;
+    expect(hashKeyDeclHover).toContain('$.post');
+    expect(hashKeyDeclHover).toContain('Тип: string');
+
+    const hashRunFieldHover = hoverText(ws, file, '$v.x', 0, '$v.'.length)!;
+    expect(hashRunFieldHover).toContain('$.x');
+    expect(hashRunFieldHover).toContain('Тип: int');
+
+    expect(hoverText(ws, file, '$v.field', 0, '$v.'.length)).toBeUndefined();
+    expect(hoverText(ws, file, '$v.field', 0, 1)).toBeUndefined();
+    expect(def(ws, file, '$v.col', 0, '$v.'.length)).toEqual([]);
+    expect(hoverText(ws, file, '$v.col', 0, '$v.'.length)).toBeUndefined();
+  });
+
+  it('F24b: hover показывает алиасы, свойства, ORM-поля и CSQL', () => {
+    {
+      const { dir, cfg } = setup('f22');
+      const ws = openWorkspace(dir, cfg);
+      const docs = path.join(dir, 'models', 'profile', 'docs.p');
+      const aliasHover = hoverText(ws, docs, 'select $cb.period', 0, 'select $'.length)!;
+      expect(aliasHover).toContain('$cb');
+      expect(aliasHover).toContain('Тип: aqlProfileCoreAccountsBalances');
+      expect(aliasHover).toContain('Вид: алиас модели');
+      const propertyHover = hoverText(ws, docs, 'select $cb.period', 0, 'select $cb.'.length)!;
+      expect(propertyHover).toContain('$self.period');
+      expect(propertyHover).toContain('Владелец: aqlProfileCoreAccountsBalances');
+      const teHover = hoverText(ws, docs, '$cb.TE', 0, '$cb.'.length)!;
+      expect(teHover).toContain('@GET_TE[]');
+      expect(teHover).toContain('Владелец: pfSQLTable');
+      expect(teHover).toContain('Вид: свойство');
+      const ormHover = hoverText(ws, docs, '$cb.accountID,', 0, '$cb.'.length)!;
+      expect(ormHover).toContain('$self.accountID');
+      expect(ormHover).toContain('Владелец: aqlProfileCoreAccountsBalances');
+      expect(ormHover).toContain('Вид: ORM-поле');
+      const moduleHover = hoverText(
+        ws,
+        docs,
+        '$b[$core.accounts.balances]',
+        0,
+        '$b[$core.accounts.'.length,
+      )!;
+      expect(moduleHover).toContain('assignModule[balances;');
+      expect(moduleHover).toContain('Тип: aqlProfileCoreAccountsBalances');
+      expect(moduleHover).toContain('Владелец: aqlProfileCoreAccounts');
+      expect(moduleHover).toContain('Вид: свойство модуля');
+    }
+    {
+      const { dir, cfg } = setup('f23');
+      const ws = openWorkspace(dir, cfg);
+      const exempts = path.join(dir, 'models', 'profile', 'exempts.p');
+      const csqlHover = hoverText(ws, exempts, '^CSQL.int', 0, 1)!;
+      expect(csqlHover).toContain('CSQL');
+      expect(csqlHover).toContain('Тип: pfSQLConnection');
+      const intHover = hoverText(ws, exempts, '^CSQL.int', 0, '^CSQL.'.length)!;
+      expect(intHover).toContain('@int[aQuery;aSQLOptions;aOptions]');
+      expect(intHover).toContain('Класс: pfSQLConnection');
+    }
   });
 
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {

@@ -16,6 +16,7 @@ import { DocumentManager } from './documents';
 import { getDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
+import { getHover } from './hover';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import { WorkspaceManager } from './project';
@@ -201,6 +202,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         definitionProvider: true,
         referencesProvider: true,
         documentHighlightProvider: true,
+        hoverProvider: true,
         documentLinkProvider: { resolveProvider: false },
         documentSymbolProvider: true,
         workspaceSymbolProvider: true,
@@ -289,6 +291,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
   });
 
+  connection.onHover((params) => {
+    if (!workspace) return null;
+    documents.ensureParsed(params.textDocument.uri);
+    return getHover(workspace, params.textDocument.uri, params.position);
+  });
+
   connection.onDocumentHighlight((params) => {
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return null;
@@ -297,11 +305,16 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const project = located?.project;
     const resolveCall =
       file && project ? (call: CallSite) => project.resolveCall(file, call) : undefined;
+    const foreachScopes =
+      file && project
+        ? project.getForeachBindings(file).map((binding) => binding.scope)
+        : undefined;
     return getDocumentHighlights(
       state.parsed,
       state.document.getText(),
       params.position,
       resolveCall,
+      foreachScopes,
     );
   });
 

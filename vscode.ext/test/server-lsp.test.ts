@@ -129,6 +129,7 @@ describe('LSP server over stdio', () => {
       expect(init.result.capabilities.definitionProvider).toBe(true);
       expect(init.result.capabilities.referencesProvider).toBe(true);
       expect(init.result.capabilities.documentHighlightProvider).toBe(true);
+      expect(init.result.capabilities.hoverProvider).toBe(true);
       expect(init.result.capabilities.documentLinkProvider).toBeTruthy();
       expect(init.result.capabilities.workspaceSymbolProvider).toBe(true);
       expect(init.result.capabilities.semanticTokensProvider.full).toBe(true);
@@ -145,6 +146,18 @@ describe('LSP server over stdio', () => {
       expect(def.result.length).toBeGreaterThan(0);
       const targetUri = pathToFileURL(fs.realpathSync(path.join(dir, 'lib.p'))).href;
       expect(def.result.some((loc: { uri: string }) => loc.uri === targetUri)).toBe(true);
+
+      const classHover = await client.request('textDocument/hover', {
+        textDocument: { uri },
+        position: { line: 3, character: 2 },
+      });
+      expect(classHover.result.contents.value).toContain('@CLASS Lib');
+      const hover = await client.request('textDocument/hover', {
+        textDocument: { uri },
+        position: { line: 3, character: 6 },
+      });
+      expect(hover.result.contents.value).toContain('@run[a]');
+      expect(hover.result.contents.value).toContain('Класс: Lib');
 
       const catalogDef = await client.request('textDocument/definition', {
         textDocument: { uri },
@@ -290,10 +303,15 @@ describe('LSP server over stdio', () => {
     const dir21 = tmpDir();
     const dir22 = tmpDir();
     const dir23 = tmpDir();
+    const dir24 = tmpDir();
     fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f20'), dir20, { recursive: true });
     fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f21'), dir21, { recursive: true });
     fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f22'), dir22, { recursive: true });
     fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f23'), dir23, { recursive: true });
+    fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f24'), dir24, { recursive: true });
+    const service24 = path.join(dir24, 'hash_service.p');
+    const service24Text = fs.readFileSync(service24, 'utf8');
+    const service24Uri = pathToFileURL(service24).href;
     const exempts23 = path.join(dir23, 'models', 'profile', 'exempts.p');
     const exempts23Text = fs.readFileSync(exempts23, 'utf8');
     const exempts23Uri = pathToFileURL(exempts23).href;
@@ -354,6 +372,7 @@ describe('LSP server over stdio', () => {
           { uri: pathToFileURL(dir21).href, name: 'f21' },
           { uri: pathToFileURL(dir22).href, name: 'f22' },
           { uri: pathToFileURL(dir23).href, name: 'f23' },
+          { uri: pathToFileURL(dir24).href, name: 'f24' },
         ],
       });
       client.notify('initialized', {});
@@ -368,6 +387,9 @@ describe('LSP server over stdio', () => {
       });
       client.notify('textDocument/didOpen', {
         textDocument: { uri: exempts23Uri, languageId: 'parser3', version: 1, text: exempts23Text },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: service24Uri, languageId: 'parser3', version: 1, text: service24Text },
       });
 
       const tablesDef = await client.request('textDocument/definition', {
@@ -476,6 +498,19 @@ describe('LSP server over stdio', () => {
         loc.uri,
         loc.range.start.line,
       ])).toEqual([[connection23Uri, 3]]);
+
+      const foreachFieldHover = await client.request('textDocument/hover', {
+        textDocument: { uri: service24Uri },
+        position: positionOf(service24Text, '$v.post', '$v.'.length),
+      });
+      expect(foreachFieldHover.result.contents.value).toContain('$.post');
+      expect(foreachFieldHover.result.contents.value).toContain('Область: ключ hash');
+      const methodHover = await client.request('textDocument/hover', {
+        textDocument: { uri: service24Uri },
+        position: positionOf(service24Text, '@documented[aParam]', 2),
+      });
+      expect(methodHover.result.contents.value).toContain('Документированный метод');
+      expect(methodHover.result.contents.value).toContain('@documented[aParam]');
     } finally {
       await client.close();
     }

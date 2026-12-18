@@ -177,6 +177,37 @@ describe('scope-aware document highlights', () => {
     expect(actualHighlights(lines, 8, '$.match').map((h) => h.line)).toEqual([8]);
   });
 
+  it('scopes foreach callback variables to their own callback body', () => {
+    const lines = [
+      '@CLASS',
+      'HashHighlight',
+      '@run[]',
+      '  ^hash.foreach[k;v]{',
+      '    $v.post',
+      '    $k',
+      '  }',
+      '  $v',
+      '  $k',
+    ];
+    expect(actualHighlights(lines, 4, '$v').map((h) => [h.line, h.kind])).toEqual([
+      [3, DocumentHighlightKind.Write],
+      [4, DocumentHighlightKind.Read],
+    ]);
+    expect(actualHighlights(lines, 4, '$v.post').map((h) => [h.line, h.text])).toEqual([
+      [3, 'v'],
+      [4, 'v'],
+    ]);
+    expect(actualHighlights(lines, 4, 'post').map((h) => [h.line, h.text])).toEqual([
+      [4, 'post'],
+    ]);
+    expect(actualHighlights(lines, 5, '$k').map((h) => [h.line, h.kind])).toEqual([
+      [3, DocumentHighlightKind.Write],
+      [5, DocumentHighlightKind.Read],
+    ]);
+    expect(actualHighlights(lines, 7, '$v').map((h) => h.line)).toEqual([7]);
+    expect(actualHighlights(lines, 8, '$k').map((h) => h.line)).toEqual([8]);
+  });
+
   it('scopes unresolved calls by local receiver method or class receiver', () => {
     const lines = [
       '@CLASS',
