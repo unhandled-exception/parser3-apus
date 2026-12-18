@@ -8,6 +8,35 @@
 
 ### Изменено
 
+- Синхронизация с upstream [master@3e6cc8ef](https://github.com/artlebedev/parser3/commit/3e6cc8efe15c141a5b6919dd7ca531aa0b7d18f5)
+  (32 коммита с `008356c3`, tip от 2026-12-17, `v3.5.1-619-g3e6cc8efe`,
+  версия upstream остаётся `3.5.2rc`): charset/кодировки — `$form` получает
+  тип загруженного файла по расширению; `file::create` помнит явный
+  `$.charset`, даже совпадающий с исходным; `file::base64` и `file::cgi` без
+  `$.charset` сохраняют charset из `content-type`; `file::base64`,
+  `file::exec`, `mail:parse` и `$mail:received` пропускают BOM текста и берут
+  charset из него; `xdoc.file` возвращает текст в своей кодировке;
+  `response:stream` транскодирует текст с явным charset в `$response:charset`;
+  `file::load`/`http` перекодируют non-ASCII URL один раз; `curl:load` берёт
+  имя файла из исходного URL; вложения `mail:send` помечаются charset, а
+  вложенное письмо не меняет charset имён файлов внешнего письма;
+  `taint mail-header`
+  метит encoded-words charset исходных байтов; `content-type:charset`
+  заканчивается на пробеле или табе; опции-код вычисляются (`curl` charset —
+  один раз); `json:string` файла использует пользовательские обработчики
+  полей, пустая строка таблицы — `[]` в array/compact, `$json:array`
+  сбрасывается при начале запроса; `TZ` по умолчанию задаётся на запрос,
+  `gmtime`/`localtime` и переключение `TZ` потокобезопасны, offset
+  `iso-string` учитывает летнее время, `date::create` пропускает пробелы
+  вокруг чисел; `^cache` не затирает обновлённую параллельно копию после
+  `$.extend`; `table.save`/`csv-string` безымянной таблицы берут имена
+  колонок по самой длинной строке; `math:convert` использует локальную
+  таблицу алфавита; `If-Range` с несовпавшим `Last-Modified` отдаёт файл
+  целиком; `.`/`..` в относительных путях CLI разрешаются от текущего
+  каталога; добавлены upstream-тесты 490, 491, 491-curl, 492, console/003,
+  httpd/057–059 и обновлены 057, 131, 235, 256, 268, 293, 397, 411, 464,
+  480, 489; upstream-тест 490 требует `--with-mailreceive` и добавлен в
+  известные падения production profile (#292).
 - `lab/**` и `vscode.ext/**` перелицензированы под MIT (файлы `LICENSE.md`,
   поле `license` во всех `package.json`); ранее проставленный в этих деревьях
   GPLv2 был ошибкой и исправлен, MIT распространяется на все версии, включая

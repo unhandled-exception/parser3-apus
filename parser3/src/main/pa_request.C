@@ -39,7 +39,7 @@
 #include "pa_varray.h"
 #include "pa_code_cache.h"
 
-volatile const char * IDENT_PA_REQUEST_C="$Id: pa_request.C,v 1.482 2026/12/14 18:24:07 moko Exp $" IDENT_PA_REQUEST_H IDENT_PA_REQUEST_CHARSETS_H IDENT_PA_REQUEST_INFO_H IDENT_PA_VCONSOLE_H;
+volatile const char * IDENT_PA_REQUEST_C="$Id: pa_request.C,v 1.488 2026/12/16 22:46:58 moko Exp $" IDENT_PA_REQUEST_H IDENT_PA_REQUEST_CHARSETS_H IDENT_PA_REQUEST_INFO_H IDENT_PA_VCONSOLE_H;
 
 // consts
 
@@ -88,6 +88,8 @@ int pa_execute_recursion_limit=EXECUTE_RECURSION_LIMIT;
 int pa_httpd_timeout=HTTPD_TIMEOUT;
 THREAD_LOCAL size_t pa_file_size_limit=FILE_SIZE_LIMIT;
 THREAD_LOCAL size_t pa_post_max_size=POST_MAX_SIZE;
+
+extern THREAD_LOCAL bool handle_array_default; // $json:array, json.C
 
 // defines for statics
 
@@ -182,9 +184,10 @@ Request::Request(SAPI_Info& asapi_info, Request_info& arequest_info, String::Lan
 	request_info(arequest_info),
 	sapi_info(asapi_info),
 	charsets(pa_UTF8_charset, pa_UTF8_charset, pa_UTF8_charset), // default charsets
+	default_tz(0),
 
 	main_class(VClassMAIN_create()),
-	form(*new VForm(charsets, arequest_info)),
+	form(*new VForm(*this)),
 	mail(*new VMail),
 	response(*new VResponse(arequest_info, charsets, adefault_lang)),
 	cookie(*new VCookie(charsets, arequest_info)),
@@ -197,6 +200,9 @@ Request::Request(SAPI_Info& asapi_info, Request_info& arequest_info, String::Lan
 	// private mime types
 	mime_types(0)
 {
+	// $json:array of the previous request handled by this thread
+	handle_array_default=true;
+
 	// file_no=0 => unknown
 	file_list+=String::Body("UNKNOWN");
 	file_list+=String::Body("-body of process-"); // pseudo_file_no__process
@@ -976,6 +982,11 @@ static void output_pieces(Request& r, bool header_only, const String& filename, 
 	SAPI::add_header_attribute(r.sapi_info, "accept-ranges", "bytes");
 
 	const char *range = SAPI::Env::get(r.sapi_info, "HTTP_RANGE");
+
+	if(const char *if_range = range ? SAPI::Env::get(r.sapi_info, "HTTP_IF_RANGE") : 0)
+		if(strcmp(if_range, attributed_meaning_to_string(date, String::L_AS_IS, true).cstr()))
+			range=0; // the range is not sent if the file has changed
+
 	uint64_t offset=0;
 	uint64_t part_length=content_length;
 
@@ -1130,8 +1141,8 @@ void Request::stream(Value& part) {
 	// convert before response.started is set: after that an exception is not reported to the client
 	VFile* file=dynamic_cast<VFile*>(&part);
 	String::C output=file ? String::C(file->value_ptr(), file->value_size()) : String::C(part.get_string()->cstr_to_string_body_untaint(response.lang, 0, &charsets));
-	if(!file || (file->is_text_mode() && !file->charset()))
-		output=Charset::transcode(output, charsets.source(), charsets.client());
+	if(!file || file->is_text_mode()) // a text in its charset too, a part has no charset of its own
+		output=Charset::transcode(output, file && file->charset() ? *file->charset() : charsets.source(), charsets.client());
 
 	if(!response.started) {
 		response.fields().put_dont_replace(content_type_name_upper, new VString(*new String(DEFAULT_CONTENT_TYPE)));
@@ -1151,11 +1162,10 @@ const String& Request::mime_type_of(const char* user_file_name_cstr) {
 	if(!mime_types) {
 		Value* element=main_class.get_element(mime_types_name);
 		TEMP_GETTER_PROTECTED(false); // @GET_MIME-TYPES[] assigns $MIME-TYPES, which replaces the getter with the table
-		Table *table=element ? process(*element).get_table() : 0;
-		mime_types=table ? table : new Table(0); // empty if nothing is defined
+		mime_types=element ? process(*element).get_table() : 0; // 0 if nothing is defined yet: looked up again at the next use
 	}
 
-	if(const char* cext=strrchr(user_file_name_cstr, '.')) {
+	if(const char* cext=mime_types ? strrchr(user_file_name_cstr, '.') : 0) {
 		String sext(++cext);
 		Table::Action_options options;
 		if(mime_types->locate(0, sext.change_case(charsets.source(), String::CC_LOWER), options)) {

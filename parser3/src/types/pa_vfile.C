@@ -14,7 +14,7 @@
 #include "pa_charsets.h"
 #include "pa_request.h"
 
-volatile const char * IDENT_PA_VFILE_C="$Id: pa_vfile.C,v 1.91 2026/12/14 22:22:28 moko Exp $" IDENT_PA_VFILE_H;
+volatile const char * IDENT_PA_VFILE_C="$Id: pa_vfile.C,v 1.96 2026/12/17 13:42:07 moko Exp $" IDENT_PA_VFILE_H;
 
 // externs
 
@@ -72,18 +72,24 @@ void VFile::set_all(bool atainted, bool ais_text_mode, const char* avalue_ptr, s
 	set_mode(ais_text_mode);
 }
 
-void VFile::set(bool atainted, bool ais_text_mode, char* avalue_ptr, size_t avalue_size, const String* afile_name, Value* acontent_type, Request* r) {
+void VFile::set(bool atainted, bool ais_text_mode, char* avalue_ptr, size_t avalue_size, const String* afile_name, Value* acontent_type, Request* r, Charset* acharset) {
 	if(ais_text_mode && avalue_ptr && avalue_size) {
 		fix_line_breaks(avalue_ptr, avalue_size);
 	}
 	set_all(atainted, ais_text_mode, avalue_ptr, avalue_size, afile_name);
+	set_content_type_charset(acontent_type, acharset, afile_name, r);
+}
+
+void VFile::set_binary(bool atainted, const char* avalue_ptr, size_t avalue_size, const String* afile_name, Value* acontent_type, Request* r) {
+	set_all(atainted, false, avalue_ptr, avalue_size, afile_name);
 	set_content_type(acontent_type, afile_name, r);
 }
 
-void VFile::set_binary(bool atainted, const char* avalue_ptr, size_t avalue_size, const String* afile_name, Value* acontent_type, Request* r, Charset* acharset) {
-	set_all(atainted, false, avalue_ptr, avalue_size, afile_name);
-	fcharset=acharset;
-	set_content_type(acontent_type, afile_name, r);
+void VFile::set_binary_text(bool atainted, const char* avalue_ptr, size_t avalue_size, const String* afile_name, Value* acontent_type, Charset& acharset) {
+	Charset* charset=pa_charsets.checkBOM((char*&)avalue_ptr, avalue_size, &acharset); // as ^file::create[text] from a binary, checkBOM can alter ptr, but not the content
+	set_all(atainted, false /*binary content*/, avalue_ptr, avalue_size, afile_name);
+	set_mode(true);
+	set_content_type_charset(acontent_type, charset);
 }
 
 void VFile::set_binary_string(bool atainted, const char* avalue_ptr, size_t avalue_size) {
@@ -195,6 +201,11 @@ void VFile::set_content_type(Value* acontent_type, const String* afile_name, Req
 	ffields.put(content_type_name, fis_text_mode || fcharset ? without_charset(acontent_type) : acontent_type);
 }
 
+void VFile::set_content_type_charset(Value* acontent_type, Charset* acharset, const String* afile_name, Request* r){
+	fcharset=acharset;
+	set_content_type(acontent_type, afile_name, r);
+}
+
 Value* VFile::output_content_type(Charset& text_charset) {
 	Value* vcontent_type=ffields.get(content_type_name);
 	const String* content_type=vcontent_type ? vcontent_type->get_string() : 0;
@@ -214,13 +225,13 @@ Charset* VFile::detect_binary_charset(Charset *charset, Value* content_type){
 	return pa_charsets.checkBOM((char*&)fvalue_ptr, fvalue_size, charset); // checkBOM can alter ptr, but not the content
 }
 
-void VFile::transcode(Charset* from_charset, Charset& to_charset){
+void VFile::transcode(Charset* from_charset, Charset* to_charset){
 	Charset& source_charset=pa_thread_request().charsets.source();
-	String::C result=Charset::transcode(String::C(fvalue_ptr, fvalue_size), from_charset ? *from_charset : fcharset ? *fcharset : source_charset, to_charset);
+	String::C result=Charset::transcode(String::C(fvalue_ptr, fvalue_size), from_charset ? *from_charset : fcharset ? *fcharset : source_charset, to_charset ? *to_charset : source_charset);
 	fvalue_ptr=result.str;
 	fvalue_size=result.length;
 	ffields.put(size_name, new VInt(fvalue_size));
-	fcharset=&to_charset == &source_charset ? 0 : &to_charset;
+	fcharset=to_charset; // an explicit one even if it is the source one: the bytes are not transcoded on output
 }
 
 void VFile::save(Request_charsets& charsets, const String& file_spec, bool is_text, bool do_append, Charset* asked_charset) {
@@ -275,6 +286,9 @@ Value* VFile::get_element(const String& aname) {
 	return 0;
 }
 
+// the user handlers are in json.C
+const String& value_json_string(String::Body key, Value& v, Json_options& options);
+
 const String* VFile::get_json_string(Json_options& options){
 	String& result=*new String("{\n", String::L_AS_IS);
 	
@@ -291,7 +305,7 @@ const String* VFile::get_json_string(Json_options& options){
 		String::Body key=i.key();
 		if(key != text_name){
 			indent ? result << *indent : result << ",\n\"";
-			result << String(key, String::L_JSON) << "\":" << *i.value()->get_json_string(options);
+			result << String(key, String::L_JSON) << "\":" << value_json_string(key, *i.value(), options);
 		}
 	}
 
