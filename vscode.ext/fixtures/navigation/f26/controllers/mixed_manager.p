@@ -146,3 +146,21 @@ MethodManager
 
 @run[]
   $lList[^self.blog.listPublished[]]
+
+@CLASS
+LocalAliasManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+LocalUnknownManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]

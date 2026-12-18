@@ -163,3 +163,14 @@ controllers/mixed_manager.p
 
 @create_method_option[][locals]
   $result[^MethodManager::create[$.blog[^create_blog[]]]]
+
+@create_conditional_local[][locals]
+  ^if($env:FLAG){
+    $lBlog[^Blog::create[]]
+  }
+  $result[^LocalAliasManager::create[$.blog[$lBlog]]]
+
+@create_unknown_local[][locals]
+  $lBlog[]
+  $lBlog[^Blog::create[]]
+  $result[^LocalUnknownManager::create[$.blog[$lBlog]]]

@@ -1600,6 +1600,11 @@ describe('navigation', () => {
         ),
       ).toEqual([[uriOf(blog), posOf(blog, '@listPublished', 0, 1).line]]);
     }
+    for (const occurrence of [14, 15]) {
+      expect(
+        def(ws, mixedController, '^self.blog.listPublished', occurrence, '^self.blog.'.length),
+      ).toEqual([]);
+    }
 
     const config = path.join(dir, 'app', 'config.p');
     const returnDef = def(ws, config, '^lManager.list', 0, '^lManager.'.length);

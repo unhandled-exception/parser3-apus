@@ -2369,6 +2369,48 @@ export class ProjectIndex {
     }
   }
 
+  private inferStrictLocalStaticTypes(
+    file: IndexedFile,
+    varName: string,
+    beforeOffset: number,
+    method: MethodDeclaration,
+  ): StaticValue[] {
+    const values: StaticValue[] = [];
+    let unknown = false;
+    for (const occurrence of file.parse.symbols.variables) {
+      if (
+        occurrence.rawName !== varName ||
+        occurrence.propertyChain.length !== 0 ||
+        occurrence.kind !== 'write' ||
+        occurrence.range.start >= beforeOffset ||
+        occurrence.range.start < method.range.start ||
+        occurrence.range.end > method.range.end
+      ) {
+        continue;
+      }
+      if (this.isInsideControlFlow(file, occurrence.range.start, method)) {
+        unknown = true;
+        continue;
+      }
+      const key = `${file.path}|${occurrence.range.start}|${beforeOffset}`;
+      if (this.aliasInferenceStack.has(key)) continue;
+      this.aliasInferenceStack.add(key);
+      let types: StaticValue[] = [];
+      try {
+        types = this.inferStaticTypesOfPut(file, occurrence.node);
+      } finally {
+        this.aliasInferenceStack.delete(key);
+      }
+      if (types.length === 0) {
+        unknown = true;
+        continue;
+      }
+      values.push(...types);
+    }
+    const unique = this.dedupeStaticValues(values);
+    return !unknown && unique.length === 1 ? unique : [];
+  }
+
   private inferVariableExpressionStaticTypes(
     file: IndexedFile,
     occurrence: VariableOccurrence,
@@ -2379,7 +2421,7 @@ export class ProjectIndex {
     const method = file.parse.enclosingMethod(occurrence.range.start);
     const name = occurrence.rawName || occurrence.name;
     if (method && this.isLocalNameInMethod(file, method, name)) {
-      return this.inferLocalStaticTypes(file, name, occurrence.range.start, method);
+      return this.inferStrictLocalStaticTypes(file, name, occurrence.range.start, method);
     }
     return this.inferTypesOfVariableExpression(file, occurrence);
   }
