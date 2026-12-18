@@ -16,7 +16,7 @@ APUS. Он живёт в `vscode.ext/` вне дерева upstream `parser3/`:
 | `packages/parser` | `@parser3-apus/parser` (private) | Рукописный потоковый лексер/парсер Parser3 с lossless CST, восстановлением после ошибок и слоем символов/ссылок. |
 | `packages/catalog` | `@parser3-apus/catalog` (private) | JSON Schema каталога v1, детерминированный генератор builtin, слияние слоёв, валидация и watcher каталога. |
 | `packages/server` | `parser3-apus-lsp` | Переносимый языковой сервер по stdio: навигация, семантические токены, SQL-контексты и CLI `validate-catalog`. |
-| `packages/extension` | `parser3-apus-code` (`unhandled-exception.parser3-apus-code`) | Расширение VS Code: вклад языка, TextMate-грамматика, language configuration, comment-aware отступы и LSP-клиент. |
+| `packages/extension` | `parser3-apus-code` (`unhandled-exception.parser3-apus-code`) | Расширение VS Code: вклад языка, TextMate-грамматика, language configuration, comment-aware отступы, LSP-клиент и отладчик DAP. |
 
 ## Локальная разработка
 
