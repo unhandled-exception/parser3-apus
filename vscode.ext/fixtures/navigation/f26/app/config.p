@@ -116,3 +116,19 @@ controllers/mixed_manager.p
 @create_global_fallback[][locals]
   $lHolder.item[^Blog::create[]]
   $lHolder.blog[^Blog::create[]]
+
+@make_conditional_mixed[][locals]
+  ^if($env:FLAG){
+    ^return[^Second::create[]]
+  }
+  ^return[^First::create[]]
+
+@create_conditional_return[][locals]
+  $lBlock[^make_conditional_mixed[]]
+  $result[^ConditionalReturnManager::create[$.blog[$lBlock]]]
+
+@create_conditional_call_mixed[][locals]
+  $lFirst[^ConditionalCallManager::create[$.blog[^Blog::create[]]]]
+  ^if($env:FLAG){
+    $lSecond[^ConditionalCallManager::create[$.blog[^First::create[]]]]
+  }

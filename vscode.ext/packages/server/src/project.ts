@@ -2296,9 +2296,12 @@ export class ProjectIndex {
           occurrence.rawName !== 'result' ||
           occurrence.propertyChain.length !== 0 ||
           occurrence.range.start < method.range.start ||
-          occurrence.range.end > method.range.end ||
-          this.isInsideControlFlow(file, occurrence.range.start, method)
+          occurrence.range.end > method.range.end
         ) {
+          continue;
+        }
+        if (this.isInsideControlFlow(file, occurrence.range.start, method)) {
+          unknownReturn = true;
           continue;
         }
         const construct = occurrence.node.children
@@ -2323,9 +2326,12 @@ export class ProjectIndex {
           call.callSyntax !== 'main' ||
           call.methodName !== 'return' ||
           call.range.start < method.range.start ||
-          call.range.end > method.range.end ||
-          this.isInsideControlFlow(file, call.range.start, method)
+          call.range.end > method.range.end
         ) {
+          continue;
+        }
+        if (this.isInsideControlFlow(file, call.range.start, method)) {
+          unknownReturn = true;
           continue;
         }
         const arg = call.arguments[0];
@@ -2601,6 +2607,19 @@ export class ProjectIndex {
     return true;
   }
 
+  private addManagedFieldsUnknown(
+    className: string,
+    target: PendingFieldTypeMap,
+  ): void {
+    for (const cls of [className, ...this.getClassAncestors(className)]) {
+      const fields = this.constructorManagedFieldsByClass.get(cls);
+      if (!fields) continue;
+      for (const fieldName of fields) {
+        this.addPendingFieldTypes(target, cls, fieldName, null);
+      }
+    }
+  }
+
   private collectConstructorOptionFieldTypes(
     file: IndexedFile,
     call: CallSite,
@@ -2613,6 +2632,7 @@ export class ProjectIndex {
       enclosingMethod &&
       this.isInsideControlFlow(file, call.range.start, enclosingMethod)
     ) {
+      this.addManagedFieldsUnknown(className, target);
       return;
     }
     const argTypesByParam: ConstructorArgOptions = new Map();
@@ -2756,9 +2776,14 @@ export class ProjectIndex {
         call.className !== 'BASE' ||
         call.methodName !== 'create' ||
         call.range.start < method.range.start ||
-        call.range.end > method.range.end ||
-        this.isInsideControlFlow(file, call.range.start, method)
+        call.range.end > method.range.end
       ) {
+        continue;
+      }
+      if (this.isInsideControlFlow(file, call.range.start, method)) {
+        for (const base of this.getClassBases(method.className)) {
+          this.addManagedFieldsUnknown(base, target);
+        }
         continue;
       }
       const baseArgTypes: ConstructorArgOptions = new Map();

@@ -1567,6 +1567,12 @@ describe('navigation', () => {
     expect(
       def(ws, mixedController, '^self.blog.listPublished', 4, '^self.blog.'.length),
     ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.blog.ping', 0, '^self.blog.'.length),
+    ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 5, '^self.blog.listPublished'.length - 1),
+    ).toEqual([]);
 
     const config = path.join(dir, 'app', 'config.p');
     const returnDef = def(ws, config, '^lManager.list', 0, '^lManager.'.length);

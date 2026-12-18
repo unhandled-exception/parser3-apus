@@ -44,3 +44,21 @@ IfCallManager
 
 @run[]
   $lList[^self.blog.listPublished[]]
+
+@CLASS
+ConditionalReturnManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.ping[]]
+
+@CLASS
+ConditionalCallManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
