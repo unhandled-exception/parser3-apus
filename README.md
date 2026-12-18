@@ -197,6 +197,15 @@ Argon2id остаётся vendored reference Argon2. Подробности —
 `--with-apache` и `--direct-download` намеренно не поддерживаются — см.
 `docs/adr/0006-hermetic-apus-build.md`.
 
+`--lto` включает LTO только для C++-кода Parser3; vendored-библиотеки
+остаются без LTO. Поддерживаются GCC и Clang на Linux и Apple Clang на macOS;
+`apus build` проверяет компиляцию и линковку и при отсутствии LTO или линкера
+падает с явной ошибкой. Флаг opt-in, отражается в `build:`,
+`--print-config`, `build/config-flags` и `build/receipt.txt`; без `--lto`
+поведение и production profile не меняются. LTO-профиль без своего baseline
+не сравнивается с обычным baseline в size gate. Сравнение вариантов:
+`./tools/bench-parser3.sh --variant "o2:-O2" --variant "o2-lto:-O2;--lto"`.
+
 AMQP требует `cmake`. Для ручного запуска скопируйте `bin/auto.p.dist` в
 `bin/auto.p` или передайте свой `-f config`.
 
