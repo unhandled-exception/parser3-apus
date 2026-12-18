@@ -979,6 +979,12 @@ export class ProjectIndex {
     for (const [className, methods] of this.methodsByClass) {
       for (const declaration of methods.get('create') ?? []) {
         for (const occurrence of declaration.file.parse.symbols.variables) {
+          if (
+            occurrence.range.start < declaration.method.range.start ||
+            occurrence.range.end > declaration.method.range.end
+          ) {
+            continue;
+          }
           const write = this.parseConstructorOptionFieldWrite(declaration.file, occurrence);
           if (!write) continue;
           let fields = this.constructorManagedFieldsByClass.get(className);
@@ -1998,16 +2004,18 @@ export class ProjectIndex {
       return literalType ? [{ kind: 'primitive', name: literalType }] : [];
     }
     const valueNode = entry.valueNode;
-    const calls = file.parse.symbols.calls.filter(
-      (call) =>
-        call.callSyntax === 'constructor' &&
-        call.methodName === 'create' &&
-        call.range.start >= valueNode.start &&
-        call.range.end <= valueNode.end,
-    );
-    if (calls.length > 0) {
-      const outer = calls.sort((a, b) => a.range.start - b.range.start)[0]!;
-      return this.constructorValueTypes(file, outer);
+    const valueRange = this.innerRange(file, valueNode);
+    const valueText = valueRange ? file.text.slice(valueRange.start, valueRange.end) : '';
+    if (valueText) {
+      const constructorCall = file.parse.symbols.calls.find(
+        (call) =>
+          call.callSyntax === 'constructor' &&
+          call.methodName === 'create' &&
+          call.range.start >= valueNode.start &&
+          call.range.end <= valueNode.end &&
+          file.text.slice(call.range.start, call.range.end).trim() === valueText,
+      );
+      if (constructorCall) return this.constructorValueTypes(file, constructorCall);
     }
     const methodCall = this.findMethodCallExpression(file, valueNode);
     if (methodCall) {
@@ -2153,16 +2161,20 @@ export class ProjectIndex {
       const entries = this.extractHashEntriesFromPutNode(file, putNode);
       if (entries.length > 0) return [{ kind: 'hash', entries }];
     }
-    const calls = file.parse.symbols.calls.filter(
-      (call) =>
-        call.callSyntax === 'constructor' &&
-        call.methodName === 'create' &&
-        call.range.start >= construct.start &&
-        call.range.end <= construct.end,
-    );
-    if (calls.length > 0) {
-      const outer = calls.sort((a, b) => a.range.start - b.range.start)[0]!;
-      return this.constructorValueTypes(file, outer);
+    const constructRange = this.innerRange(file, construct);
+    const constructText = constructRange
+      ? file.text.slice(constructRange.start, constructRange.end)
+      : '';
+    if (constructText) {
+      const constructorCall = file.parse.symbols.calls.find(
+        (call) =>
+          call.callSyntax === 'constructor' &&
+          call.methodName === 'create' &&
+          call.range.start >= construct.start &&
+          call.range.end <= construct.end &&
+          file.text.slice(call.range.start, call.range.end).trim() === constructText,
+      );
+      if (constructorCall) return this.constructorValueTypes(file, constructorCall);
     }
     const aliasNode = this.aliasExpressionNode(putNode);
     if (aliasNode) {
@@ -2548,7 +2560,14 @@ export class ProjectIndex {
           fieldTypes === null
             ? []
             : this.dedupeStaticValues(fieldTypes);
-        if (unique.length === 1) {
+        const existing = this.fieldTypesByClass.get(className)?.get(fieldName);
+        const compatibleExisting =
+          !existing ||
+          existing.length === 0 ||
+          (existing.length === 1 &&
+            unique.length === 1 &&
+            this.staticValueKey(existing[0]!) === this.staticValueKey(unique[0]!));
+        if (unique.length === 1 && compatibleExisting) {
           finalized.set(fieldName, unique);
         } else {
           // Неизвестность или конфликт типов из разных вызовов
@@ -2924,6 +2943,7 @@ export class ProjectIndex {
   }
 
   private findFieldStaticTypes(className: string, fieldName: string): StaticValue[] {
+    if (this.isConstructorOptionFieldUnknown(className, fieldName)) return [];
     const visited = new Set<string>();
     const visit = (cls: string): StaticValue[] => {
       if (visited.has(cls)) return [];

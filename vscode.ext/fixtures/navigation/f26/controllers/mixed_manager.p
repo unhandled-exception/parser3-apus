@@ -89,3 +89,60 @@ TopLevelManager
 
 @run[]
   $lList[^self.blog.listPublished[]]
+
+@CLASS
+ExprEvalManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+ExprIfManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+ResultIfManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+DirectConflictManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@assignDirect[]
+  $self.blog[^First::create[]]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+ChainManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+MethodManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]

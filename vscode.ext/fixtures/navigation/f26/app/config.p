@@ -2,6 +2,7 @@
 models/blog.p
 models/core.p
 models/pair.p
+models/provider.p
 controllers/base.p
 controllers/blog.p
 controllers/hash_manager.p
@@ -139,3 +140,26 @@ controllers/mixed_manager.p
 @create_zero_arg_mixed[][locals]
   $lOne[^ZeroArgManager::create[$.blog[^Blog::create[]]]]
   $lTwo[^ZeroArgManager::create[]]
+
+@create_expr_eval[][locals]
+  $result[^ExprEvalManager::create[$.blog[^eval[^Blog::create[]]]]]
+
+@create_expr_if[][locals]
+  $result[^ExprIfManager::create[$.blog[^if($env:FLAG){^Blog::create[]}]]]
+
+@make_result_if[][locals]
+  $result[^if($env:FLAG){^Blog::create[]}]
+
+@create_result_if[][locals]
+  $lBlock[^make_result_if[]]
+  $result[^ResultIfManager::create[$.blog[$lBlock]]]
+
+@create_direct_conflict[][locals]
+  $result[^DirectConflictManager::create[$.blog[^Blog::create[]]]]
+
+@create_chain_option[][locals]
+  $lProvider[^Provider::create[]]
+  $result[^ChainManager::create[$.blog[$lProvider.blog]]]
+
+@create_method_option[][locals]
+  $result[^MethodManager::create[$.blog[^create_blog[]]]]

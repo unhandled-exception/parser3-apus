@@ -1585,6 +1585,21 @@ describe('navigation', () => {
     expect(
       def(ws, mixedController, '^self.blog.listPublished', 7, '^self.blog.'.length),
     ).toEqual([]);
+    for (const occurrence of [8, 9, 10, 11]) {
+      expect(
+        def(ws, mixedController, '^self.blog.listPublished', occurrence, '^self.blog.'.length),
+      ).toEqual([]);
+    }
+    expect(
+      hoverText(ws, mixedController, '^self.blog.listPublished', 11, '^self.blog.'.length),
+    ).toBeUndefined();
+    for (const occurrence of [12, 13]) {
+      expect(
+        def(ws, mixedController, '^self.blog.listPublished', occurrence, '^self.blog.'.length).map(
+          (d) => [d.uri, d.range.start.line],
+        ),
+      ).toEqual([[uriOf(blog), posOf(blog, '@listPublished', 0, 1).line]]);
+    }
 
     const config = path.join(dir, 'app', 'config.p');
     const returnDef = def(ws, config, '^lManager.list', 0, '^lManager.'.length);
