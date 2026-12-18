@@ -9,6 +9,7 @@ import {
   IncludeCall,
   IncludeDirective,
   MethodDeclaration,
+  OptionEntry,
   ParseResult,
   Range,
   UseCall,
@@ -17,6 +18,13 @@ import {
   parse,
 } from '@parser3-apus/parser';
 import { NormalizedSnapshot, findMethod as findCatalogMethod } from '@parser3-apus/catalog';
+import {
+  ForeachScope,
+  ForeachVariableBinding,
+  collectForeachScopes,
+  findForeachDeclarationAt,
+  findForeachVariableAt,
+} from './foreach';
 import { compareLocations, matchesAnyGlob } from './util';
 
 export interface TextRangeLocation {
@@ -91,12 +99,18 @@ export interface HashEntryInfo {
   name: string;
   file: IndexedFile;
   range: Range;
+  valueTypes?: StaticValue[];
 }
 
 export type StaticValue =
   | { kind: 'class'; className: string }
   | { kind: 'hash'; entries?: HashEntryInfo[] }
   | { kind: 'primitive'; name: string };
+
+export interface ForeachBindingInfo {
+  scope: ForeachScope;
+  valueTypes: StaticValue[];
+}
 
 export interface ChainFieldTarget {
   className: string;
@@ -273,6 +287,7 @@ export class ProjectIndex {
     Map<string, { file: IndexedFile; range: Range }>
   >();
   private fieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
+  private foreachBindingsByFile = new Map<string, ForeachBindingInfo[]>();
   private assignedPropertyTypes = new Map<string, StaticValue[]>();
   private aliasInferenceStack = new Set<string>();
   private ormFields: OrmFieldDeclaration[] = [];
@@ -910,6 +925,7 @@ export class ProjectIndex {
     this.modulesByClass.clear();
     this.exportedFieldsByClass.clear();
     this.fieldTypesByClass.clear();
+    this.foreachBindingsByFile.clear();
     this.assignedPropertyTypes.clear();
     this.aliasInferenceStack.clear();
     this.ormFields = [];
@@ -1027,7 +1043,7 @@ export class ProjectIndex {
     for (const file of sortedFiles) {
       for (const occurrence of file.parse.symbols.variables) {
         if (!occurrence.node) continue;
-        const entries = this.extractHashEntriesFromPutNode(file, occurrence.node);
+        const entries = this.extractHashEntriesFromPutNode(file, occurrence.node, false);
         this.addHashKeyDeclarations(entries);
       }
       for (const call of file.parse.symbols.calls) {
@@ -1165,6 +1181,19 @@ export class ProjectIndex {
       }
     }
     this.aliasInferenceStack.clear();
+    for (const file of sortedFiles) {
+      const scopes = collectForeachScopes(file.parse, file.text);
+      if (scopes.length === 0) continue;
+      const bindings: ForeachBindingInfo[] = [];
+      for (const scope of scopes) {
+        const receiverTypes = this.resolveForeachReceiverTypes(file, scope.call);
+        bindings.push({
+          scope,
+          valueTypes: this.collectForeachValueTypes(receiverTypes),
+        });
+      }
+      this.foreachBindingsByFile.set(file.path, bindings);
+    }
   }
 
   isModelChainClass(className: string): boolean {
@@ -1815,15 +1844,90 @@ export class ProjectIndex {
     return out;
   }
 
+  private hashEntriesFromOptionEntries(
+    file: IndexedFile,
+    optionEntries: OptionEntry[],
+  ): HashEntryInfo[] {
+    const entries: HashEntryInfo[] = [];
+    const seen = new Set<string>();
+    for (const entry of optionEntries) {
+      const key = `${entry.keyRange.start}:${entry.keyRange.end}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const valueTypes = this.optionEntryValueTypes(file, entry);
+      entries.push({
+        name: entry.key,
+        file,
+        range: entry.keyRange,
+        ...(valueTypes.length > 0 ? { valueTypes } : {}),
+      });
+    }
+    return entries;
+  }
+
+  private optionEntryValueTypes(file: IndexedFile, entry: OptionEntry): StaticValue[] {
+    if (entry.entries && entry.entries.length > 0) {
+      return [
+        {
+          kind: 'hash',
+          entries: this.hashEntriesFromOptionEntries(file, entry.entries),
+        },
+      ];
+    }
+    if (entry.stringValue !== undefined) {
+      return [{ kind: 'primitive', name: 'string' }];
+    }
+    const valueNode = entry.valueNode;
+    const calls = file.parse.symbols.calls.filter(
+      (call) =>
+        call.callSyntax === 'constructor' &&
+        call.methodName === 'create' &&
+        call.range.start >= valueNode.start &&
+        call.range.end <= valueNode.end,
+    );
+    if (calls.length > 0) {
+      const outer = calls.sort((a, b) => a.range.start - b.range.start)[0]!;
+      const cls = outer.className;
+      if (!cls) return [];
+      if (cls === 'hash') {
+        const entries = this.hashEntriesFromCall(file, outer);
+        return [{ kind: 'hash', ...(entries.length > 0 ? { entries } : {}) }];
+      }
+      if (
+        ['table', 'array', 'string', 'int', 'double', 'bool', 'file', 'void'].includes(
+          cls,
+        )
+      ) {
+        return [{ kind: 'primitive', name: cls }];
+      }
+      return [{ kind: 'class', className: cls }];
+    }
+    const nodeChildren = valueNode.children
+      .map((child) => child.node)
+      .filter((child): child is CstNode => !!child);
+    if (nodeChildren.length === 1 && nodeChildren[0]!.type === 'VariableExpression') {
+      const occurrence = file.parse.symbols.variables.find(
+        (candidate) =>
+          candidate.range.start === nodeChildren[0]!.start &&
+          candidate.range.end === nodeChildren[0]!.end,
+      );
+      if (occurrence) return this.inferTypesOfVariableExpression(file, occurrence);
+    }
+    return [];
+  }
+
   private hashEntriesFromCall(file: IndexedFile, call: CallSite): HashEntryInfo[] {
     const entries: HashEntryInfo[] = [];
     const seen = new Set<string>();
     for (const arg of call.arguments) {
-      for (const entry of arg.optionEntries ?? []) {
-        const key = `${entry.keyRange.start}:${entry.keyRange.end}`;
+      for (const entry of this.hashEntriesFromOptionEntries(
+        file,
+        arg.optionEntries ?? [],
+      )) {
+        const key = `${entry.range.start}:${entry.range.end}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        entries.push({ name: entry.key, file, range: entry.keyRange });
+        entries.push(entry);
       }
     }
     return entries;
@@ -1832,6 +1936,7 @@ export class ProjectIndex {
   private extractHashEntriesFromPutNode(
     file: IndexedFile,
     node: CstNode,
+    includeValues = true,
   ): HashEntryInfo[] {
     const construct = node.children
       .map((child) => child.node)
@@ -1864,7 +1969,15 @@ export class ProjectIndex {
       const key = `${name}:${range.start}:${range.end}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      entries.push({ name, file, range });
+      const valueTypes = includeValues
+        ? this.inferStaticTypesOfPut(file, entryNode)
+        : [];
+      entries.push({
+        name,
+        file,
+        range,
+        ...(valueTypes.length > 0 ? { valueTypes } : {}),
+      });
     }
     return entries;
   }
@@ -1924,6 +2037,10 @@ export class ProjectIndex {
             child.type === 'CurlyConstructor'),
       );
     if (!construct) return [];
+    if (construct.type === 'SquareConstructor' || construct.type === 'CurlyConstructor') {
+      const entries = this.extractHashEntriesFromPutNode(file, putNode);
+      if (entries.length > 0) return [{ kind: 'hash', entries }];
+    }
     const calls = file.parse.symbols.calls.filter(
       (call) =>
         call.callSyntax === 'constructor' &&
@@ -1947,10 +2064,6 @@ export class ProjectIndex {
         return [{ kind: 'primitive', name: cls }];
       }
       return [{ kind: 'class', className: cls }];
-    }
-    if (construct.type === 'SquareConstructor' || construct.type === 'CurlyConstructor') {
-      const entries = this.extractHashEntriesFromPutNode(file, putNode);
-      if (entries.length > 0) return [{ kind: 'hash', entries }];
     }
     const aliasNode = this.aliasExpressionNode(putNode);
     if (aliasNode) {
@@ -2092,6 +2205,92 @@ export class ProjectIndex {
     return [...classes];
   }
 
+  getForeachBindings(file: IndexedFile): ForeachBindingInfo[] {
+    return this.foreachBindingsByFile.get(file.path) ?? [];
+  }
+
+  getForeachDeclarationAt(
+    file: IndexedFile,
+    offset: number,
+  ): { binding: ForeachBindingInfo; variable: ForeachVariableBinding } | undefined {
+    const bindings = this.getForeachBindings(file);
+    if (bindings.length === 0) return undefined;
+    const hit = findForeachDeclarationAt(
+      bindings.map((entry) => entry.scope),
+      offset,
+    );
+    if (!hit) return undefined;
+    const binding = bindings.find((entry) => entry.scope === hit.scope);
+    return binding ? { binding, variable: hit.binding } : undefined;
+  }
+
+  findForeachBindingForName(
+    file: IndexedFile,
+    offset: number,
+    name: string,
+  ): { binding: ForeachBindingInfo; variable: ForeachVariableBinding } | undefined {
+    const bindings = this.getForeachBindings(file);
+    if (bindings.length === 0) return undefined;
+    const hit = findForeachVariableAt(
+      bindings.map((entry) => entry.scope),
+      offset,
+      name,
+    );
+    if (!hit) return undefined;
+    const binding = bindings.find((entry) => entry.scope === hit.scope);
+    return binding ? { binding, variable: hit.binding } : undefined;
+  }
+
+  getOccurrenceStaticTypes(
+    file: IndexedFile,
+    occurrence: { rawName: string; name: string; range: Range },
+  ): StaticValue[] {
+    return this.resolveOccurrenceBaseTypes(
+      file,
+      occurrence,
+      this.classNameAtParse(file, occurrence.range.start),
+    );
+  }
+
+  getFieldStaticTypes(className: string, fieldName: string): StaticValue[] {
+    return this.findFieldStaticTypes(className, fieldName);
+  }
+
+  findOrmFieldDeclarations(className: string, fieldName: string): OrmFieldDeclaration[] {
+    const classes = new Set([className, ...this.getClassAncestors(className)]);
+    return this.ormFields.filter(
+      (declaration) =>
+        declaration.name === fieldName && classes.has(declaration.className),
+    );
+  }
+
+  private resolveForeachReceiverTypes(file: IndexedFile, call: CallSite): StaticValue[] {
+    const segments = call.receiverSegments;
+    if (!segments || segments.length === 0) return [];
+    let types = this.resolveCallBaseTypes(file, call);
+    if (segments.length > 1) {
+      const owner =
+        call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
+      for (let i = 1; i < segments.length; i++) {
+        const resolution = this.resolvePropertyOnTypes(types, segments[i]!, owner);
+        types = resolution.types;
+        if (types.length === 0) break;
+      }
+    }
+    return types;
+  }
+
+  private collectForeachValueTypes(receiverTypes: StaticValue[]): StaticValue[] {
+    const values: StaticValue[] = [];
+    for (const type of receiverTypes) {
+      if (type.kind !== 'hash') continue;
+      for (const entry of type.entries ?? []) {
+        if (entry.valueTypes) values.push(...entry.valueTypes);
+      }
+    }
+    return this.dedupeStaticValues(values);
+  }
+
   findExplicitProperty(
     className: string,
     propName: string,
@@ -2137,6 +2336,16 @@ export class ProjectIndex {
       return className ? [{ kind: 'class', className }] : [];
     }
     const name = occurrence.rawName || occurrence.name;
+    const foreachBinding = this.findForeachBindingForName(
+      file,
+      occurrence.range.start,
+      name,
+    );
+    if (foreachBinding) {
+      return foreachBinding.variable.kind === 'key'
+        ? [{ kind: 'primitive', name: 'string' }]
+        : foreachBinding.binding.valueTypes;
+    }
     const method = file.parse.enclosingMethod(occurrence.range.start);
     if (name === 'core' && this.modelChainClasses.has(className)) {
       return this.getCoreRootClasses(className).map((root) => ({
@@ -2177,6 +2386,16 @@ export class ProjectIndex {
         kind: 'class' as const,
         className: root,
       }));
+    }
+    const foreachBinding = this.findForeachBindingForName(
+      file,
+      call.range.start,
+      normalized,
+    );
+    if (foreachBinding) {
+      return foreachBinding.variable.kind === 'key'
+        ? [{ kind: 'primitive', name: 'string' }]
+        : foreachBinding.binding.valueTypes;
     }
     const method = call.enclosingMethod;
     if (method && this.isLocalNameInMethod(file, method, normalized)) {
@@ -2254,7 +2473,9 @@ export class ProjectIndex {
         else resolution.types.push(...this.assignedPropertyTypeFallback(propName));
       } else if (value.kind === 'hash') {
         for (const entry of value.entries ?? []) {
-          if (entry.name === propName) resolution.hashKeys.push(entry);
+          if (entry.name !== propName) continue;
+          resolution.hashKeys.push(entry);
+          if (entry.valueTypes) resolution.types.push(...entry.valueTypes);
         }
       }
     }

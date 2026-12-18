@@ -10,6 +10,12 @@ import {
   TextRangeLocation,
   locationAt,
 } from './project';
+import {
+  collectForeachScopes,
+  findForeachDeclarationAt,
+  findForeachVariableAt,
+  foreachScopeVariable,
+} from './foreach';
 
 export interface VariableDeclaration {
   name: string;
@@ -183,6 +189,8 @@ export function buildVariableIndex(project: ProjectIndex): VariableIndex {
     const parsed = file.parse;
     const text = file.text;
     const infos = buildMethodInfos(parsed, text);
+    const foreachBindings = project.getForeachBindings(file);
+    const foreachScopes = foreachBindings.map((binding) => binding.scope);
 
     for (const info of infos.values()) {
       for (const declaration of info.declarations) {
@@ -202,18 +210,71 @@ export function buildVariableIndex(project: ProjectIndex): VariableIndex {
       }
     }
 
+    for (const binding of foreachBindings) {
+      const method = parsed.enclosingMethod(binding.scope.call.range.start);
+      const className = method?.className ?? classNameAt(parsed, binding.scope.call.range.start);
+      for (const variable of [binding.scope.key, binding.scope.value]) {
+        if (!variable) continue;
+        const key = foreachScopeVariable(binding.scope, variable);
+        const site: VariableSite = {
+          file,
+          name: variable.name,
+          kind: 'local',
+          className,
+          ...(method ? { methodKey: methodKey(method) } : {}),
+          role: 'declaration',
+          range: variable.range,
+          source: 'declaration',
+        };
+        addLocal(key, site);
+        addHit({ file, range: variable.range, key });
+      }
+    }
+
     for (const occurrence of parsed.symbols.variables) {
       if (project.isDynamicOffset(file, occurrence.range.start)) continue;
       if (isHashKeyOccurrence(occurrence, text)) continue;
       const offset = occurrence.range.start;
       const role = occurrence.kind === 'write' ? 'write' : 'read';
+      const info = enclosingMethodInfo(parsed, infos, offset);
+
+      if (occurrence.rawName !== 'self') {
+        const foreachName = occurrence.rawName || occurrence.name;
+        if (foreachName) {
+          const foreachHit = findForeachVariableAt(
+            foreachScopes,
+            occurrence.range.start,
+            foreachName,
+          );
+          if (foreachHit) {
+            const key = foreachScopeVariable(foreachHit.scope, foreachHit.binding);
+            const hitRange: Range = {
+              start: occurrence.range.start,
+              end: occurrence.nameRange.end,
+            };
+            const className = info?.className ?? classNameAt(parsed, offset);
+            const site: VariableSite = {
+              file,
+              name: foreachName,
+              kind: 'local',
+              className,
+              ...(info ? { methodKey: info.key } : {}),
+              role,
+              range: hitRange,
+              source: 'variable',
+            };
+            addLocal(key, site);
+            addHit({ file, range: hitRange, key });
+            continue;
+          }
+        }
+      }
 
       if (occurrence.rawName === 'self') {
         if (occurrence.propertyChain.length === 0) continue;
         const fieldName = occurrence.propertyChain[0]!;
         const fieldRange = occurrence.propertyNameRanges[0];
         if (!fieldRange) continue;
-        const info = enclosingMethodInfo(parsed, infos, offset);
         const className = info?.className ?? classNameAt(parsed, offset);
         const site: VariableSite = {
           file,
@@ -235,7 +296,6 @@ export function buildVariableIndex(project: ProjectIndex): VariableIndex {
       if (nextChar === ':') continue; // $request:uri, $env:PATH и другие namespaces
       if (!occurrence.nameRange || occurrence.nameRange.start === occurrence.nameRange.end) continue;
 
-      const info = enclosingMethodInfo(parsed, infos, offset);
       const hitRange: Range = {
         start: occurrence.range.start,
         end: occurrence.nameRange.end,
@@ -280,7 +340,27 @@ export function buildVariableIndex(project: ProjectIndex): VariableIndex {
       if (!receiver || receiver === 'self' || receiver === 'this') continue;
       const info = enclosingMethodInfo(parsed, infos, call.range.start);
       const range = call.receiverRange;
-      if (info?.localNames.has(receiver)) {
+      const foreachHit = findForeachVariableAt(
+        foreachScopes,
+        call.range.start,
+        receiver,
+      );
+      if (foreachHit) {
+        const key = foreachScopeVariable(foreachHit.scope, foreachHit.binding);
+        const className = info?.className ?? classNameAt(parsed, call.range.start);
+        const site: VariableSite = {
+          file,
+          name: receiver,
+          kind: 'local',
+          className,
+          ...(info ? { methodKey: info.key } : {}),
+          role: 'read',
+          range,
+          source: 'receiver',
+        };
+        addLocal(key, site);
+        addHit({ file, range, key });
+      } else if (info?.localNames.has(receiver)) {
         const key = localKey(file, info.key, receiver);
         const site: VariableSite = {
           file,
@@ -351,6 +431,10 @@ export function buildVariableIndex(project: ProjectIndex): VariableIndex {
 }
 
 export function mayHaveVariableAt(file: IndexedFile, offset: number): boolean {
+  const foreachScopes = collectForeachScopes(file.parse, file.text);
+  if (foreachScopes.length > 0 && findForeachDeclarationAt(foreachScopes, offset)) {
+    return true;
+  }
   for (const occurrence of file.parse.symbols.variables) {
     if (offset >= occurrence.range.start && offset <= occurrence.range.end) return true;
   }

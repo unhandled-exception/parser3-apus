@@ -19,6 +19,11 @@ import {
   isHashKeyOccurrence,
   methodKey,
 } from './variables';
+import {
+  collectForeachScopes,
+  findForeachVariableAt,
+  foreachScopeVariable,
+} from './foreach';
 
 export type CallResolver = (call: CallSite) => CallResolution;
 
@@ -99,6 +104,7 @@ function addVariableEntries(
   methodInfos: Map<string, MethodVariableInfo>,
   entries: HighlightEntry[],
 ): void {
+  const foreachScopes = collectForeachScopes(parsed, text);
   for (const info of methodInfos.values()) {
     for (const declaration of info.declarations) {
       entries.push({
@@ -106,6 +112,18 @@ function addVariableEntries(
         scopeKey: `local:${info.key}:${declaration.name}`,
         range: declaration.range,
         hitRanges: [declaration.range],
+        kind: DocumentHighlightKind.Write,
+      });
+    }
+  }
+  for (const scope of foreachScopes) {
+    for (const binding of [scope.key, scope.value]) {
+      if (!binding) continue;
+      entries.push({
+        category: 'variable',
+        scopeKey: foreachScopeVariable(scope, binding),
+        range: binding.range,
+        hitRanges: [binding.range],
         kind: DocumentHighlightKind.Write,
       });
     }
@@ -146,6 +164,37 @@ function addVariableEntries(
         kind,
       });
       continue;
+    }
+
+    if (occurrence.rawName !== 'self' && occurrence.rawName) {
+      const foreachHit = findForeachVariableAt(
+        foreachScopes,
+        occurrence.range.start,
+        occurrence.rawName,
+      );
+      if (foreachHit) {
+        const foreachScope = foreachScopeVariable(foreachHit.scope, foreachHit.binding);
+        entries.push({
+          category: 'variable',
+          scopeKey: foreachScope,
+          range: occurrence.nameRange,
+          hitRanges: [{ start: occurrence.range.start, end: occurrence.nameRange.end }],
+          kind,
+        });
+        if (occurrence.propertyChain.length > 0) {
+          const fieldRange = occurrence.propertyNameRanges[0];
+          if (fieldRange) {
+            entries.push({
+              category: 'variable',
+              scopeKey: `member:${foreachScope}:${occurrence.rawName}:${occurrence.propertyChain.join('.')}`,
+              range: fieldRange,
+              hitRanges: [fieldRange],
+              kind,
+            });
+          }
+        }
+        continue;
+      }
     }
 
     if (occurrence.propertyChain.length > 0) {

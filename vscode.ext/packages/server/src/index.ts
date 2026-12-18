@@ -3,6 +3,8 @@ export { runCli, packageVersion } from './cli';
 export * from './documents';
 export * from './project';
 export * from './navigation';
+export * from './hover';
+export * from './foreach';
 export * from './workspace-symbols';
 export * from './document-links';
 export * from './highlight';
