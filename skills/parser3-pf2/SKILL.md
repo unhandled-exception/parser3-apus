@@ -7,7 +7,8 @@ description: >
   middleware, шаблоны .pt, документация ##, taint. Базовые правила языка
   Parser3 — в скилле parser3-apus.
 metadata:
-  version: "0.6.0"
+  version: "0.7.0-dev"
+  updated: "2026-12-17"
 ---
 
 # PF2: правила для агента

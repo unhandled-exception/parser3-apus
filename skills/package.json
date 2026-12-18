@@ -1,0 +1,6 @@
+{
+  "name": "parser3-apus-skills",
+  "version": "0.7.0-dev",
+  "private": true,
+  "description": "Agent skills for Parser3 and PF2 in the parser3-apus project"
+}

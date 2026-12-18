@@ -7,7 +7,8 @@ description: >
   отключаемый раздел про расширения Apus (apus/*); для работы только с
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
-  version: "0.4.0"
+  version: "0.7.0-dev"
+  updated: "2026-12-17"
 ---
 
 # Parser3: правила для агента

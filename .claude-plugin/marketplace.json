@@ -1,0 +1,23 @@
+{
+  "name": "parser3-apus",
+  "owner": {
+    "name": "Oleg Volchkov",
+    "url": "https://unhandled-exception.ru"
+  },
+  "description": "Agent skills for Parser3 and PF2 in the parser3-apus project.",
+  "plugins": [
+    {
+      "name": "parser3-apus-skills",
+      "source": "./",
+      "version": "0.7.0-dev",
+      "description": "Agent skills for Parser3 and PF2 in the parser3-apus project.",
+      "category": "engineering",
+      "keywords": [
+        "parser3",
+        "pf2",
+        "apus",
+        "skills"
+      ]
+    }
+  ]
+}

@@ -64,7 +64,7 @@ jobs:
               tools/lint-apus.sh)
                 lint=true
                 ;;
-              unit/sh/*|tools/*.sh|.opencode/*)
+              unit/sh/*|tools/*.sh|tools/*.mjs|.opencode/*|skills/*|.claude-plugin/*)
                 harness=true
                 ;;
               parser3/*|unit/*|tools/*|ref/*|lib_src/*|docker/*|apus|VERSION)
