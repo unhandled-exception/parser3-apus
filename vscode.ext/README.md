@@ -60,6 +60,22 @@ cd vscode.ext && npm run test:all
   `check` и перед упаковкой VSIX).
 - `npm run package:vsix` / `npm run package:server` — собрать `.vsix` и `.tgz`
   отдельного сервера в `dist-artifacts/`.
+- `npm run package:artifacts` — собрать оба артефакта с одной dev-версией за
+  один запуск (то же делает `package:check` перед проверками).
+
+## Версии и локальная упаковка
+
+Пять пакетов (`root`, `extension`, `server`, `parser`, `catalog`) и
+`package-lock.json` меняются синхронно. На `apus-dev` манифесты держат
+dev-базу `0.2.0-dev`; локальные `npm run package:vsix` и
+`npm run package:server` вычисляют версию
+`0.2.0-dev.YYYYMMDDHHMM.g<shortsha>[.dirty]` по UTC и подставляют её только в
+собранные артефакты: VSIX manifest, встроенный сервер, `.tgz`-манифест и
+`parser3-apus-lsp --version`. Отслеживаемые файлы не меняются. Суффикс
+`.dirty` появляется при незакоммиченных изменениях в `vscode.ext/`. Чистая
+релизная версия `X.Y.Z` остаётся без dev-суффикса; `npm run package:check`
+использует одну версию для обоих артефактов. Правила релиза описаны в
+[`docs/adr/0017-code-and-skills-versioning.md`](../docs/adr/0017-code-and-skills-versioning.md).
 
 ## Фикстуры
 
@@ -87,7 +103,7 @@ cd vscode.ext && npm run test:all
 
 ## CI
 
-В `.github/workflows/ci.yml` лёгкий job `changes` вычисляет области `core`,
+В `.github/workflows/ci.yml` лёгкий job `changes` вычисляет области `core`,
 `vscode` и `catalog` через `git diff --name-only`; изменения workflow включают
 все области. Core-job'ы запускаются только при `core`, `vscode-check` и
 `vscode-integration` — при `vscode`, `catalog-drift` — при `catalog`.

@@ -35,8 +35,12 @@ opt-out mechanism described in the skills and ignore the `Apus-расширен�
 section.
 
 When changing `apus/*` or Parser3 behavior/semantics documented by a skill,
-update the affected `SKILL.md`, bump its `metadata.version` and add an entry to
-its `CHANGELOG.md` in the same PR. Details are in `skills/README.md`.
+update the affected `SKILL.md`, set its `metadata.updated` date and add an entry
+under `[Unreleased]` in `skills/CHANGELOG.md` in the same PR. Do not bump
+`metadata.version` in ordinary PRs: both skills share the version from
+`skills/package.json`, and only an explicit owner release changes it
+(`node tools/skills-version.mjs --write` syncs `SKILL.md` and
+`.claude-plugin/*.json`). Details are in `skills/README.md`.
 
 ### Repository layout
 

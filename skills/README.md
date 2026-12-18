@@ -38,16 +38,20 @@
 Локальные `.claude/skills/` и `.agents/skills/` в репозитории
 parser3-apus мы не заводим.
 
-Оба скилла для OpenCode одной командой:
+Оба скилла для OpenCode ставятся одной командой:
 
 ```bash
 npx skills add unhandled-exception/parser3-apus \
-  --skill parser3-apus --skill parser3-pf2 \
+  --skill '*' \
   -g -a opencode
 ```
 
 Для другого агента замените `opencode` в `-a` на его идентификатор, например
 `claude-code` или `codex`.
+
+Для Claude Code и Codex репозиторий также содержит плагин-манифесты
+`.claude-plugin/plugin.json` и `.claude-plugin/marketplace.json`: плагин
+`parser3-apus-skills` перечисляет оба скилла и ставит их вместе.
 
 Посмотреть, какие скиллы найдены в репозитории или локальной папке:
 
@@ -90,15 +94,30 @@ Parser3**» (или «без Apus», `upstream only`). Агент игнорир
 
 ## Версионирование
 
-У каждого скилла есть `metadata.version` во frontmatter и `CHANGELOG.md` рядом
-с `SKILL.md`:
+У обоих скиллов общая версия: `0.7.0-dev` на `apus-dev`. Источник версии —
+`skills/package.json`. Скрипт `node tools/skills-version.mjs --write`
+синхронизирует `metadata.version` в обоих `SKILL.md` и версию
+в `.claude-plugin/plugin.json` и `.claude-plugin/marketplace.json`,
+а `node tools/skills-version.mjs --check` проверяет расхождения. У каждого
+скилла своё поле `metadata.updated: "YYYY-MM-DD"`.
 
-- **patch** — уточнения формулировок, примеры, исправление опечаток;
-- **minor** — новые правила, идиомы или разделы, не ломающие старые
-  рекомендации;
-- **major** — несовместимая смена рекомендаций или удаление раздела.
+Обычный PR не меняет `metadata.version`: при правке `SKILL.md` обновите
+`metadata.updated` этого скилла и добавьте пункт в раздел `[Unreleased]`
+файла `skills/CHANGELOG.md`. История до объединения лежит там же в разделе
+«До объединения».
 
-Когда меняется `apus/*` или поведение/семантика Parser3, описанные в скиллах,
-обнови соответствующий `SKILL.md`, подними `metadata.version` и добавь запись
-в `CHANGELOG.md` в том же PR. Внешняя версия скиллов следует из git-истории
-репозитория.
+При выборе версии релиза действуют правила SemVer: **patch** — уточнения
+формулировок, примеры, исправление опечаток; **minor** — новые правила,
+идиомы или разделы, не ломающие старые рекомендации; **major** — несовместимая
+смена рекомендаций или удаление раздела.
+
+Релиз обоих скиллов выполняется только по явной команде владельца:
+`[Unreleased]` превращается в `[X.Y.Z] - <дата>`, `skills/package.json`
+получает чистую версию `X.Y.Z`, после чего
+`node tools/skills-version.mjs --write` обновляет `SKILL.md` и манифесты
+плагина. Отдельный bump переводит линию на следующую `-dev`-версию.
+Git-теги скиллов не ставятся.
+
+## Лицензия
+
+Скиллы распространяются под MIT, см. `skills/LICENSE.md`.

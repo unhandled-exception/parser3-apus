@@ -84,3 +84,80 @@ cd parser3-apus && ./apus build && ./apus version
 ```
 
 Ожидается `<base>-apus-X.Y.Z`; CHANGELOG в checkout содержит секцию `X.Y.Z`.
+
+## Расширение и сервер (`parser3-apus-code`, `parser3-apus-lsp`)
+
+Версионирование расширения, сервера и приватных workspace-пакетов описано в
+ADR 0017. Линия независима от тегов Apus (`vX.Y.Z`) и использует теги
+`code-vX.Y.Z`.
+
+### 1. Релизный PR расширения
+
+Ветка `feature/<iid>-release-code-<X.Y.Z>` от `apus-dev` меняет только
+релизную механику:
+
+- пять `package.json` (`vscode.ext/package.json`, `packages/extension`,
+  `packages/server`, `packages/parser`, `packages/catalog`) и
+  `vscode.ext/package-lock.json`: dev-база `X.Y.Z-dev` → `X.Y.Z`;
+- `vscode.ext/packages/extension/CHANGELOG.md`: `[Unreleased]` → `[X.Y.Z] - <дата>`;
+- при необходимости версии `@parser3-apus/*` в зависимостях `packages/server`.
+
+Проверки до merge: `cd vscode.ext && npm run check` зелёный, `code-review`
+LGTM, CI PR зелёный.
+
+### 2. Тег и GitHub Release
+
+После merge релизного PR и зелёного CI на `apus-dev` тег ставится на
+merge-коммит; `code-release.yml` проверяет, что `X.Y.Z` из тега совпадает с
+версиями extension и server, собирает `.vsix` и `.tgz` и создаёт GitHub
+Release:
+
+```sh
+git switch apus-dev && git pull --ff-only
+git tag -a code-vX.Y.Z -m "Parser3 APUS Code X.Y.Z" <merge-commit>
+git push origin code-vX.Y.Z
+```
+
+На чистой релизной версии локальная упаковка не добавляет dev-суффикс и
+создаёт `parser3-apus-code-X.Y.Z.vsix` и `parser3-apus-lsp-X.Y.Z.tgz`.
+
+### 3. Bump после релиза расширения
+
+Отдельный PR на `apus-dev` переводит пять `package.json`, `package-lock.json`
+и зависимости `@parser3-apus/*` на следующую dev-базу (`0.2.0` →
+`0.3.0-dev`). В этом же PR обновить dev-базу в `vscode.ext/README.md` и обоих
+блоках `vscode.ext/packages/extension/README.md`. Если `apus-dev` уже был на
+более высокой dev-линии и выпускается патч, линия не понижается (как в разделе 4
+для ядра Apus).
+
+## Скиллы (`parser3-apus`, `parser3-pf2`)
+
+Версионирование и упаковка скиллов описаны в ADR 0017. У обоих скиллов общая
+версия из `skills/package.json`, общий `skills/CHANGELOG.md` и плагин-манифесты
+`.claude-plugin/plugin.json` и `.claude-plugin/marketplace.json`. Обычный PR не
+меняет `metadata.version`: обновляется `metadata.updated` изменённого скилла и
+пункт в `[Unreleased]`.
+
+### 1. Релизный PR скиллов
+
+Выполняется только по явной команде владельца. Ветка `feature/<iid>-release-skills-<X.Y.Z>`
+от `apus-dev`:
+
+- `skills/CHANGELOG.md`: `[Unreleased]` → `[X.Y.Z] - <дата>`, сверху новый
+  пустой `[Unreleased]`;
+- `skills/package.json`: версия dev-линии → `X.Y.Z`;
+- `node tools/skills-version.mjs --write` обновляет `metadata.version` в обоих
+  `SKILL.md` и версии в `.claude-plugin/plugin.json` и
+  `.claude-plugin/marketplace.json`.
+
+Проверки до merge: `node tools/skills-version.mjs --check`, `./apus test sh`,
+`code-review` LGTM, CI PR зелёный.
+
+### 2. Bump после релиза скиллов
+
+Отдельный PR на `apus-dev`: `skills/package.json` получает следующую
+`-dev`-версию (`0.7.0` → `0.8.0-dev`), затем
+`node tools/skills-version.mjs --write` синхронизирует `SKILL.md` и манифесты
+плагина; в `skills/README.md` обновляется строка с текущей dev-версией.
+Git-теги скиллов не ставятся; релиз фиксируется версией в `SKILL.md`
+и датой в `skills/CHANGELOG.md`.

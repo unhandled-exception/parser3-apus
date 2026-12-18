@@ -1,0 +1,22 @@
+{
+  "name": "parser3-apus-skills",
+  "version": "0.7.0-dev",
+  "description": "Agent skills for Parser3 and PF2 in the parser3-apus project",
+  "license": "MIT",
+  "author": {
+    "name": "Oleg Volchkov",
+    "url": "https://unhandled-exception.ru"
+  },
+  "homepage": "https://github.com/unhandled-exception/parser3-apus",
+  "repository": "https://github.com/unhandled-exception/parser3-apus",
+  "keywords": [
+    "parser3",
+    "pf2",
+    "apus",
+    "skills"
+  ],
+  "skills": [
+    "./skills/parser3-apus",
+    "./skills/parser3-pf2"
+  ]
+}

@@ -7,7 +7,8 @@ description: >
   отключаемый раздел про расширения Apus (apus/*); для работы только с
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
-  version: "0.4.0"
+  version: "0.7.0-dev"
+  updated: "2026-12-18"
 ---
 
 # Parser3: правила для агента
@@ -364,9 +365,11 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 texts, secret hygiene) — в глобальном
 [AGENTS.md](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/AGENTS.md).
 
-При изменении `apus/*` или поведения Parser3, описанного в этом скилле,
-обновляй скилл, поднимай `metadata.version` и добавляй запись в
-`CHANGELOG.md` скилла.
+При изменении `apus/*` или поведения Parser3, описанного в этом скилле,
+обновляй скилл, ставь `metadata.updated` и добавляй пункт в раздел
+`[Unreleased]` файла `skills/CHANGELOG.md` в том же PR. `metadata.version`
+в обычном PR не меняй: версия общая для обоих скиллов
+(`skills/package.json`) и меняется только при релизе.
 
 ## Apus-расширения
 

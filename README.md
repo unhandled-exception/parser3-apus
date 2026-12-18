@@ -117,11 +117,12 @@ ref/            reference implementations Python/Go (T21)
 docs/           план, ADR, внутренние документы, docs/crypto.md
 lab/            экспериментальные классы на Parser3 (MIT)
 vscode.ext/     монорепозиторий расширения Parser3 APUS для VS Code и LSP-сервера (MIT)
+skills/         скиллы агентов parser3-apus и parser3-pf2 (MIT)
 .github/        GitHub Actions и PR-шаблон
 VERSION         fork-версия (0.5.0-dev)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
-LICENSE.md      GPLv2 для корневого слоя (исключения — lab/ и vscode.ext/ под MIT)
+LICENSE.md      GPLv2 для корневого слоя (исключения — lab/, vscode.ext/ и skills/ под MIT)
 ```
 
 ## Ветки и PR
@@ -324,17 +325,20 @@ npm run test:all          # check + integration + VSIX/tgz packaging
 
 ```bash
 npx skills add unhandled-exception/parser3-apus \
-  --skill parser3-apus --skill parser3-pf2 \
+  --skill '*' \
   -g -a opencode
 ```
 
-Для другого агента замените `opencode` в `-a` на его идентификатор.
+Для другого агента замените `opencode` в `-a` на его идентификатор. Для
+Claude Code и Codex в репозитории есть плагин-манифесты
+`.claude-plugin/plugin.json` и `.claude-plugin/marketplace.json`, которые
+ставят оба скилла вместе.
 
 ## Документация
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы).
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы, версионирование расширения и скиллов).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
 - `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
@@ -371,6 +375,7 @@ win32-зависимости) — отдельный тикет T28. Локал
   на все версии, включая ранее опубликованные `0.1.0`/`code-v0.1.0`.
   Уведомления о зависимостях, упакованных в расширение и сервер, лежат в
   `THIRD_PARTY_NOTICES.md` в `packages/extension` и `packages/server`.
+- `skills/` — MIT, см. `skills/LICENSE.md`.
 - Остальные наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) —
   GPLv2, совместимо с Parser3; полный текст лежит в корневом `LICENSE.md`.
   GPL, ранее проставленный в `lab/` и `vscode.ext/`, был ошибкой; его
