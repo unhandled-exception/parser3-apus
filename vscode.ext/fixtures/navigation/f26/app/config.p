@@ -101,3 +101,14 @@ controllers/mixed_manager.p
 
 @create_deep[][locals]
   $result[^DeepManager::create[$.blog[$.extra[1]]]]
+
+@create_conditional_bind[][locals]
+  $result[^ConditionalBindManager::create[$.blog[^Blog::create[]]]]
+
+@create_unknown_option[][locals]
+  $result[^UnknownOptionManager::create[$.other[^Blog::create[]]]]
+
+@create_call_in_if[][locals]
+  ^if($env:FLAG){
+    $result[^IfCallManager::create[$.blog[^Blog::create[]]]]
+  }

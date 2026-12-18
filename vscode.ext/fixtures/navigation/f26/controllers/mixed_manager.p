@@ -15,3 +15,32 @@ DeepManager
 
 @run[]
   $lList[^self.blog.listPublished[]]
+
+@CLASS
+ConditionalBindManager
+
+@create[aOptions]
+  ^if($env:FLAG){
+    $self.blog[$aOptions.blog]
+  }
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+UnknownOptionManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+IfCallManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]

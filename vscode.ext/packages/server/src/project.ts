@@ -2372,6 +2372,7 @@ export class ProjectIndex {
         occurrence.kind !== 'write' ||
         occurrence.range.start < method.range.start ||
         occurrence.range.end > method.range.end ||
+        this.isInsideControlFlow(file, occurrence.range.start, method) ||
         !['self', 'aThis', 'this'].includes(occurrence.rawName) ||
         occurrence.propertyChain.length === 0
       ) {
@@ -2527,6 +2528,13 @@ export class ProjectIndex {
   ): void {
     const className = call.className;
     if (!className) return;
+    const enclosingMethod = call.enclosingMethod ?? file.parse.enclosingMethod(call.range.start);
+    if (
+      enclosingMethod &&
+      this.isInsideControlFlow(file, call.range.start, enclosingMethod)
+    ) {
+      return;
+    }
     const argTypesByParam: ConstructorArgOptions = new Map();
     const ranges = this.collectCallArgumentRanges(file, call);
     ranges.forEach((range, index) => {
@@ -2668,7 +2676,8 @@ export class ProjectIndex {
         call.className !== 'BASE' ||
         call.methodName !== 'create' ||
         call.range.start < method.range.start ||
-        call.range.end > method.range.end
+        call.range.end > method.range.end ||
+        this.isInsideControlFlow(file, call.range.start, method)
       ) {
         continue;
       }
