@@ -316,9 +316,11 @@ npm run test:all          # check + integration + VSIX/tgz packaging
   соглашения классов, миксины и ленивые модули, ORM, SQL, контроллеры,
   шаблоны и документация `##`.
 
-Каталог, правила версионирования и режим «только ванильный Parser3» описаны в
-[`skills/README.md`](skills/README.md). Оба скилла устанавливаются через
-`npx skills`:
+Каталог, правила версионирования, проектное подключение и режим «только
+ванильный Parser3» описаны в [`skills/README.md`](skills/README.md).
+OpenCode находит оба скилла автоматически как проектные через
+`.opencode/skills/`. Для других агентов и внешних проектов скиллы
+устанавливаются глобально через `npx skills`:
 
 ```bash
 npx skills add unhandled-exception/parser3-apus \

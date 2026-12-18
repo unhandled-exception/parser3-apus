@@ -25,9 +25,11 @@ proofreading and typography) and follows `docs/agents/docs-style.md`.
 When writing, reviewing or debugging Parser3 code, use the project skills:
 `skills/parser3-apus/SKILL.md` for Parser3 language rules and
 `skills/parser3-pf2/SKILL.md` for PF2-specific conventions (including when the
-code touches PF2 models, controllers, templates or SQL). If the user asks for
-vanilla (upstream) Parser3, apply the opt-out mechanism described in the skills
-and ignore the `Apus-расширения` section.
+code touches PF2 models, controllers, templates or SQL). OpenCode discovers
+them automatically as project skills through `.opencode/skills/` symlinks; see
+`skills/README.md`. If the user asks for vanilla (upstream) Parser3, apply the
+opt-out mechanism described in the skills and ignore the `Apus-расширения`
+section.
 
 When changing `apus/*` or Parser3 behavior/semantics documented by a skill,
 update the affected `SKILL.md`, bump its `metadata.version` and add an entry to
