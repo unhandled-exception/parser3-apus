@@ -1,0 +1,10 @@
+@main[aArg][locals]
+  $x[10]
+  $y[^double[$x]]
+  $h[$.title[hello] $.count(2)]
+  $a[alpha;beta]
+  $result[$y]
+
+@double[aValue][locals]
+  $lResult[^eval($aValue*2)]
+  $result[$lResult]

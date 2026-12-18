@@ -38,6 +38,7 @@
 #include "pa_vdate.h"
 #include "pa_varray.h"
 #include "pa_code_cache.h"
+#include "pa_debugger.h"
 
 volatile const char * IDENT_PA_REQUEST_C="$Id: pa_request.C,v 1.488 2026/12/16 22:46:58 moko Exp $" IDENT_PA_REQUEST_H IDENT_PA_REQUEST_CHARSETS_H IDENT_PA_REQUEST_INFO_H IDENT_PA_VCONSOLE_H;
 
@@ -193,6 +194,9 @@ Request::Request(SAPI_Info& asapi_info, Request_info& arequest_info, String::Lan
 	cookie(*new VCookie(charsets, arequest_info)),
 	console(*new VConsole),
 	websocket(0),
+#ifdef PA_WITH_DEBUGGER
+	debugger(0),
+#endif
 
 	// private
 	configure_admin_done(false),
@@ -252,9 +256,18 @@ Request::Request(SAPI_Info& asapi_info, Request_info& arequest_info, String::Lan
 
 	// the last: the destructor is not called if the constructor throws
 	thread_request=this;
+#ifdef PA_WITH_DEBUGGER
+	debugger=debugger_attach_request(this);
+#endif
 }
 
 Request::~Request() {
+#ifdef PA_WITH_DEBUGGER
+	if(debugger){
+		debugger_detach_request(debugger, this);
+		debugger=0;
+	}
+#endif
 	thread_request=0;
 
 #ifdef XML
@@ -567,6 +580,10 @@ void Request::core(const char* config_filespec, const String &amain_method_name,
 		}
 
 		VStateless_class& main = amain_class_name ? get_class_ref(*amain_class_name) : main_class;
+#ifdef PA_WITH_DEBUGGER
+		if(!amain_method_name.is_empty())
+			debugger_begin_target(debugger);
+#endif
 		// execute @main[]
 		const String* body_string=amain_method_name.is_empty() ? &String::Empty : execute_method(main, amain_method_name);
 		if(!body_string)

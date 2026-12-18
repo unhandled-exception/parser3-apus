@@ -40,6 +40,7 @@ const size_t pseudo_file_no__process=1;
 
 class Methoded;
 class VMethodFrame;
+class Debugger_thread;
 class VMail;
 class VForm;
 class VCookie;
@@ -371,6 +372,9 @@ public:
 	VConsole& console;
 	/// inited in httpd mode
 	WebSocket* websocket;
+#ifdef PA_WITH_DEBUGGER
+	Debugger_thread* debugger;
+#endif
 
 	/// classes configured data
 	HashString<void*> classes_conf;

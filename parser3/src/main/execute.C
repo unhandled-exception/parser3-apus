@@ -21,6 +21,13 @@
 #include "pa_vimage.h"
 #include "pa_varray.h"
 #include "pa_wwrapper.h"
+#include "pa_debugger.h"
+
+#ifdef PA_WITH_DEBUGGER
+#	define PA_DEBUG_ORIGIN(origin) if(debugger) debugger_origin_on(debugger, (origin).file_no, (origin).line, (origin).col)
+#else
+#	define PA_DEBUG_ORIGIN(origin) ((void)0)
+#endif
 
 volatile const char * IDENT_EXECUTE_C="$Id: execute.C,v 1.439 2026/12/14 22:25:05 moko Exp $" IDENT_PA_OPCODE_H IDENT_PA_OPERATION_H IDENT_PA_VCODE_FRAME_H IDENT_PA_WWRAPPER_H;
 
@@ -268,6 +275,7 @@ void Request::execute(ArrayOperation& ops) {
 		case OP::OP_VALUE:
 			{
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				Value& value=*i.next().value;
 
 				DEBUG_PRINT_VALUE_AND_TYPE(value)
@@ -278,6 +286,7 @@ void Request::execute(ArrayOperation& ops) {
 		case OP::OP_VALUE__GET_CLASS:
 			{
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				const String& name=*i.next().value->get_string(); debug_name=&name;
 
 				DEBUG_PRINT_STRING(name)
@@ -291,6 +300,7 @@ void Request::execute(ArrayOperation& ops) {
 				// ^class:method[] call
 
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				const String& name=*i.next().value->get_string(); debug_name=&name;
 
 				DEBUG_PRINT_STRING(name)
@@ -360,6 +370,7 @@ void Request::execute(ArrayOperation& ops) {
 #ifdef OPTIMIZE_BYTECODE_CONSTRUCT
 #define DO_CONSTRUCT(context, vvalue) {                                                                 \
 				debug_origin=i.next().origin;                                           \
+				PA_DEBUG_ORIGIN(debug_origin); \
 				const String& name=*i.next().value->get_string();  debug_name=&name;    \
 				DEBUG_PRINT_STRING(name)                                                \
 				Value& value=stack.pop().value();                                       \
@@ -495,7 +506,8 @@ void Request::execute(ArrayOperation& ops) {
 			}
 		case OP::OP_STRING__WRITE:
 			{
-				i.next(); // ignore origin
+				Operation::Origin string_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(string_origin);
 				Value* value=i.next().value;
 
 				const String& string_value=*value->get_string();
@@ -510,6 +522,7 @@ void Request::execute(ArrayOperation& ops) {
 		case OP::OP_VALUE__GET_ELEMENT_OR_OPERATOR:
 			{
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				const String& name=*i.next().value->get_string();  debug_name=&name;
 
 				DEBUG_PRINT_STRING(name)
@@ -541,10 +554,12 @@ void Request::execute(ArrayOperation& ops) {
 
 #define DO_GET_OBJECT_ELEMENT(code) {\
 				debug_origin=i.next().origin;								\
+				PA_DEBUG_ORIGIN(debug_origin); \
 				const String& context_name=*i.next().value->get_string();  debug_name=&context_name;	\
 				DEBUG_PRINT_STRING(context_name)							\
 				Value& object=get_element(*rcontext, context_name);					\
 				debug_origin=i.next().origin;								\
+				PA_DEBUG_ORIGIN(debug_origin); \
 				const String& field_name=*i.next().value->get_string();  debug_name=&field_name;	\
 				DEBUG_PRINT_STRING(field_name) 								\
 				code;											\
@@ -571,10 +586,12 @@ void Request::execute(ArrayOperation& ops) {
 
 #define DO_GET_OBJECT_VAR_ELEMENT(code) {\
 				debug_origin=i.next().origin;								\
+				PA_DEBUG_ORIGIN(debug_origin); \
 				const String& context_name=*i.next().value->get_string();  debug_name=&context_name;	\
 				DEBUG_PRINT_STRING(context_name)							\
 				Value& object=get_element(*rcontext, context_name);					\
 				debug_origin=i.next().origin;								\
+				PA_DEBUG_ORIGIN(debug_origin); \
 				const String& var_name=*i.next().value->get_string();  debug_name=&var_name;		\
 				DEBUG_PRINT_STRING(var_name)								\
 				const String* field=&get_element(*rcontext, var_name).as_string();			\
@@ -631,6 +648,7 @@ void Request::execute(ArrayOperation& ops) {
 		case OP::OP_VALUE__GET_ELEMENT:
 			{
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				const String& name=*i.next().value->get_string(); debug_name=&name;
 
 				DEBUG_PRINT_STRING(name)
@@ -643,6 +661,7 @@ void Request::execute(ArrayOperation& ops) {
 		case OP::OP_VALUE__GET_ELEMENT__WRITE:
 			{
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				const String& name=*i.next().value->get_string(); debug_name=&name;
 
 				DEBUG_PRINT_STRING(name)
@@ -655,6 +674,7 @@ void Request::execute(ArrayOperation& ops) {
 		case OP::OP_WITH_ROOT__VALUE__GET_ELEMENT:
 			{
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				const String& name=*i.next().value->get_string(); debug_name=&name;
 
 				DEBUG_PRINT_STRING(name)
@@ -670,6 +690,7 @@ void Request::execute(ArrayOperation& ops) {
 		case OP::OP_WITH_SELF__VALUE__GET_ELEMENT__WRITE:
 			{
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				const String& name=*i.next().value->get_string(); debug_name=&name;
 
 				DEBUG_PRINT_STRING(name)
@@ -861,6 +882,7 @@ void Request::execute(ArrayOperation& ops) {
 		case OP::OP_CONSTRUCT_OBJECT__WRITE:
 			{
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				Value& vclass_name=*i.next().value;
 				const String& class_name=*vclass_name.get_string(); debug_name=&class_name;
 
@@ -869,6 +891,7 @@ void Request::execute(ArrayOperation& ops) {
 				VStateless_class& vclass=get_class_ref(class_name);
 
 				debug_origin=i.next().origin;
+				PA_DEBUG_ORIGIN(debug_origin);
 				Value& vconstructor_name=*i.next().value;
 				const String& constructor_name=*vconstructor_name.get_string(); debug_name=&constructor_name;
 

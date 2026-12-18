@@ -11,6 +11,7 @@
     "build": "npm run build -w @parser3-apus/parser && npm run build -w @parser3-apus/catalog && npm run build -w parser3-apus-lsp && npm run build -w parser3-apus-code",
     "typecheck": "tsc -b packages/parser packages/catalog packages/server && tsc -p packages/extension/tsconfig.json --noEmit",
     "test:unit": "vitest run",
+    "test:debugger-protocol": "node --test test/debugger/protocol.test.mjs",
     "catalog:generate": "node packages/catalog/dist/generate-cli.js",
     "catalog:drift": "node packages/catalog/dist/drift-cli.js",
     "catalog:validate": "node packages/server/dist/parser3-apus-lsp.js validate-catalog",

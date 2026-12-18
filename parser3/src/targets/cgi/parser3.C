@@ -21,6 +21,8 @@ volatile const char * IDENT_PARSER3_C="$Id: parser3.C,v 1.395 2026/12/15 21:26:1
 #include "pa_websocket.h"
 #include "pa_os.h"
 #include "pa_exec.h"
+#include "pa_debugger.h"
+#include "pa_http.h"
 
 #ifdef _MSC_VER
 #include <crtdbg.h>
@@ -402,6 +404,7 @@ static void config_handler(SAPI_Info &info) {
 	Request r(info, request_info, String::Language(String::L_HTML|String::L_OPTIMIZE_BIT));
 	// only once
 	config_filespec = locate_config(config_filespec, parser3_filespec);
+	debugger_set_config_file(config_filespec);
 	// process main auto.p only
 #ifdef CODE_CACHE
 	Code_cache_manager::start();
@@ -492,6 +495,10 @@ static void reject_connection(HTTPD_Connection &connection) {
 static void httpd_mode() {
 	config_handler(*sapi_info);
 
+	if(const char* mode_override=getenv("PARSER3_HTTPD_MODE"))
+		if(*mode_override)
+			HTTPD_Server::set_mode(String(mode_override));
+
 	SOCKET sock = HTTPD_Server::bind(httpd_host_port);
 
 	while(1){
@@ -565,6 +572,8 @@ static void httpd_mode() {
 static void real_parser_handler(bool cgi) {
 	// init libraries
 	pa_globals_init();
+
+	debugger_activate_from_env();
 
 	if(httpd_host_port){
 		httpd_mode();
@@ -651,7 +660,9 @@ static void real_parser_handler(bool cgi) {
 		// prepare to process request
 		Request r(*sapi_info, request_info, cgi ? String::Language(String::L_HTML|String::L_OPTIMIZE_BIT) : String::L_AS_IS);
 		// process the request
-		r.core(locate_config(config_filespec, parser3_filespec));
+		const char* located_config=locate_config(config_filespec, parser3_filespec);
+		debugger_set_config_file(located_config);
+		r.core(located_config);
 		// then the request is destroyed, before the libraries are unloaded: its pool cleanups call them (memcached)
 	}
 
