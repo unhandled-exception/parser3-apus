@@ -11,3 +11,4 @@
 379 network: live www.parser.ru test server response differs from golden
 419 http: Last-Modified is checkout time
 461 fs: directory stat row differs
+490 build profile has no mailreceive: mail:parse unavailable
