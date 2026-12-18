@@ -696,7 +696,10 @@ describe('CLI', () => {
     const cli = path.join(root, 'packages', 'server', 'dist', 'parser3-apus-lsp.js');
     const version = cp.spawnSync(process.execPath, [cli, '--version'], { encoding: 'utf8' });
     expect(version.status).toBe(0);
-    expect(version.stdout.trim()).toBe('0.1.0');
+    const serverPkg = JSON.parse(
+      fs.readFileSync(path.join(root, 'packages', 'server', 'package.json'), 'utf8'),
+    ) as { version: string };
+    expect(version.stdout.trim()).toBe(serverPkg.version);
 
     const dir = tmpDir();
     fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });

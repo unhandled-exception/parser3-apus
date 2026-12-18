@@ -1,7 +1,7 @@
 {
   "name": "parser3-apus-vscode",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0-dev",
   "license": "MIT",
   "description": "Parser3 APUS editor tooling monorepo",
   "workspaces": [

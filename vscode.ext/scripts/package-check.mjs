@@ -3,10 +3,13 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { buildVersion } from './dev-version.mjs';
 import { verifyExtensionBundle } from './verify-extension-bundle.mjs';
 
 const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const outDir = path.join(extRoot, 'dist-artifacts');
+const version = buildVersion(extRoot);
+const buildEnv = { ...process.env, PARSER3_APUS_VERSION: version };
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 
@@ -34,14 +37,16 @@ function runCapture(command, args, options = {}) {
 }
 
 const node = process.execPath;
-run(node, [path.join(extRoot, 'scripts', 'package-vsix.mjs')]);
-run(node, [path.join(extRoot, 'scripts', 'package-server.mjs')]);
+run(node, [path.join(extRoot, 'scripts', 'package-vsix.mjs')], { env: buildEnv });
+run(node, [path.join(extRoot, 'scripts', 'package-server.mjs')], { env: buildEnv });
 
 const files = fs.readdirSync(outDir);
-const vsix = files.find((f) => f.endsWith('.vsix'));
-const tgz = files.find((f) => f.endsWith('.tgz'));
-if (!vsix || !tgz) {
-  console.error('expected VSIX and server tgz artifacts, got:', files);
+const expectedVsix = `parser3-apus-code-${version}.vsix`;
+const expectedTgz = `parser3-apus-lsp-${version}.tgz`;
+const vsix = expectedVsix;
+const tgz = expectedTgz;
+if (!files.includes(vsix) || !files.includes(tgz)) {
+  console.error(`expected ${vsix} and ${tgz} artifacts, got:`, files);
   process.exit(1);
 }
 
@@ -116,6 +121,10 @@ const packagedExtensionRoot = path.join(vsixScanDir, 'extension');
 const packagedExtPkg = JSON.parse(
   fs.readFileSync(path.join(packagedExtensionRoot, 'package.json'), 'utf8'),
 );
+if (packagedExtPkg.version !== version) {
+  console.error(`unexpected packaged extension version: ${packagedExtPkg.version}; expected ${version}`);
+  process.exit(1);
+}
 const packagedChatSkills = packagedExtPkg.contributes?.chatSkills;
 const expectedSkills = ['parser3-apus', 'parser3-pf2'];
 if (!Array.isArray(packagedChatSkills) || packagedChatSkills.length !== expectedSkills.length) {
@@ -162,10 +171,17 @@ if (pkg.license !== 'MIT' || extPkg.license !== 'MIT') {
 // Smoke-проверка отдельного tgz: распаковка и запуск --version и validate-catalog.
 const smokeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-pack-'));
 run('tar', ['-xzf', path.join(outDir, tgz), '-C', smokeDir]);
+const packagedServerPkg = JSON.parse(
+  fs.readFileSync(path.join(smokeDir, 'package', 'package.json'), 'utf8'),
+);
+if (packagedServerPkg.version !== version) {
+  console.error(`unexpected packaged server version: ${packagedServerPkg.version}; expected ${version}`);
+  process.exit(1);
+}
 const serverBin = path.join(smokeDir, 'package', 'dist', 'parser3-apus-lsp.js');
-const version = runCapture(node, [serverBin, '--version']);
-if (version.trim() !== pkg.version) {
-  console.error(`unexpected standalone server version: ${version}`);
+const cliVersion = runCapture(node, [serverBin, '--version']).trim();
+if (cliVersion !== version) {
+  console.error(`unexpected standalone server version: ${cliVersion}; expected ${version}`);
   process.exit(1);
 }
 // Проверяем, что тарбол ставится как отдельный пакет без приватных зависимостей.
@@ -173,9 +189,9 @@ const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-pack-install-'));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 runCapture(npm, ['install', '--prefix', installDir, '--no-package-lock', '--no-audit', '--no-fund', '--ignore-scripts', path.join(outDir, tgz)]);
 const installedBin = path.join(installDir, 'node_modules', 'parser3-apus-lsp', 'dist', 'parser3-apus-lsp.js');
-const installedVersion = runCapture(node, [installedBin, '--version']);
-if (installedVersion.trim() !== pkg.version) {
-  console.error(`unexpected installed server version: ${installedVersion}`);
+const installedVersion = runCapture(node, [installedBin, '--version']).trim();
+if (installedVersion !== version) {
+  console.error(`unexpected installed server version: ${installedVersion}; expected ${version}`);
   process.exit(1);
 }
 const validate = runCapture(node, [

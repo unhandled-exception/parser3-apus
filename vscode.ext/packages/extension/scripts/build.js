@@ -8,6 +8,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8
 const serverPkg = JSON.parse(
   fs.readFileSync(path.join(root, 'packages', 'server', 'package.json'), 'utf8'),
 );
+const version = process.env.PARSER3_APUS_VERSION || pkg.version;
 const outdir = path.join(pkgRoot, 'dist');
 fs.rmSync(outdir, { recursive: true, force: true });
 fs.mkdirSync(outdir, { recursive: true });
@@ -31,7 +32,7 @@ async function main() {
     target: 'node20',
     outfile: path.join(outdir, 'server.js'),
     define: {
-      __PACKAGE_VERSION__: JSON.stringify(pkg.version),
+      __PACKAGE_VERSION__: JSON.stringify(version),
     },
     logLevel: 'info',
   });
