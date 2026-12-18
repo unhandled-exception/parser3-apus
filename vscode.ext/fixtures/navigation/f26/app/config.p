@@ -132,3 +132,6 @@ controllers/mixed_manager.p
   ^if($env:FLAG){
     $lSecond[^ConditionalCallManager::create[$.blog[^First::create[]]]]
   }
+
+@create_nested[][locals]
+  $result[^NestedManager::create[$.nested[^Blog::create[]]]]

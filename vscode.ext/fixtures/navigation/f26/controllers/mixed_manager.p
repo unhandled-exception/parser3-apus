@@ -62,3 +62,12 @@ ConditionalCallManager
 
 @run[]
   $lList[^self.blog.listPublished[]]
+
+@CLASS
+NestedManager
+
+@create[aOptions]
+  $self.nested.sub[$aOptions.nested]
+
+@run[]
+  $lList[^self.nested.listPublished[]]

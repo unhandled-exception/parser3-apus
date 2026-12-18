@@ -27,7 +27,7 @@ import {
 } from './foreach';
 import { compareLocations, matchesAnyGlob } from './util';
 
-// Конструкторские опции могут ссылаться на поля, выведенные на предыдущем
+// Опции конструктора могут ссылаться на поля, выведенные на предыдущем
 // проходе, поэтому пересчитываем их несколько раз до стабилизации.
 const MAX_CONSTRUCTOR_OPTION_PASSES = 5;
 const PRIMITIVE_CONSTRUCTOR_CLASSES = new Set([
@@ -1196,7 +1196,7 @@ export class ProjectIndex {
         if (this.parseConstructorOptionFieldWrite(file, occurrence)) continue;
         let fieldName: string | undefined;
         if (['self', 'aThis', 'this'].includes(occurrence.rawName)) {
-          if (occurrence.propertyChain.length === 0) continue;
+          if (occurrence.propertyChain.length !== 1) continue;
           if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
             continue;
           }
@@ -2389,7 +2389,7 @@ export class ProjectIndex {
   ): { fieldName: string; paramName: string; optionKey?: string } | undefined {
     if (
       occurrence.kind !== 'write' ||
-      occurrence.propertyChain.length === 0 ||
+      occurrence.propertyChain.length !== 1 ||
       !['self', 'aThis', 'this'].includes(occurrence.rawName)
     ) {
       return undefined;
