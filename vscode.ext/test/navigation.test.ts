@@ -537,6 +537,19 @@ describe('navigation', () => {
     expect(baseCreate[0].uri).toBe(uriOf(model));
     expect(baseCreate[0].range.start.line).toBe(3);
 
+    const baseClass = def(ws, files, 'BASE:create', 0, 1);
+    expect(baseClass.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(model), 1],
+    ]);
+    const baseClassRefs = refs(ws, files, 'BASE:create', 0, 1);
+    expect(baseClassRefs.map((r) => r.uri)).toEqual(
+      expect.arrayContaining([
+        uriOf(model),
+        uriOf(files),
+        uriOf(path.join(dir, 'child.p')),
+      ]),
+    );
+
     const assignModule = def(ws, files, 'assignModule', 0, 1);
     expect(assignModule).toHaveLength(1);
     expect(assignModule[0].uri).toBe(uriOf(chain));

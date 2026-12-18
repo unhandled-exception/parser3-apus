@@ -32,6 +32,7 @@ function dedupeLocations(locations: TextRangeLocation[]): TextRangeLocation[] {
 
 type SymbolAt =
   | { kind: 'class'; name: string; decl?: boolean }
+  | { kind: 'base-class'; names: string[] }
   | { kind: 'method-call'; call: CallSite }
   | { kind: 'method-decl'; method: MethodDeclaration }
   | { kind: 'chain-property'; call: CallSite; segment: number }
@@ -77,6 +78,11 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
   const callHit = project.findCallAt(file, offset);
   if (callHit) {
     if (callHit.part === 'class' && callHit.call.className) {
+      if (callHit.call.className === 'BASE') {
+        const owner = callHit.call.enclosingMethod?.className;
+        const names = owner ? project.getClassBases(owner) : [];
+        return names.length > 0 ? { kind: 'base-class', names } : { kind: 'none' };
+      }
       return { kind: 'class', name: callHit.call.className };
     }
     if (callHit.part === 'method') {
@@ -105,6 +111,29 @@ function variableTargetAt(
   const index = buildVariableIndex(project);
   const target = findVariableTargetAt(index, file, offset);
   return target ? { index, target } : undefined;
+}
+
+function classReferences(
+  project: ProjectIndex,
+  names: string[],
+  includeDeclaration: boolean,
+): TextRangeLocation[] {
+  const locations: TextRangeLocation[] = [];
+  for (const name of names) {
+    const projectDecls = project.findClassDeclarations(name);
+    const catalogClass = project.getSnapshot().classByName.get(name);
+    if (projectDecls.length === 0 && !catalogClass) continue;
+    if (includeDeclaration) {
+      for (const d of projectDecls) {
+        locations.push(locationAt(d.file, d.decl.nameRange));
+      }
+    }
+    for (const { file: refFile, ref } of project.getAllClassReferences(name)) {
+      if (project.isDynamicOffset(refFile, ref.nameRange.start)) continue;
+      locations.push(locationAt(refFile, ref.nameRange));
+    }
+  }
+  return dedupeLocations(locations);
 }
 
 function projectMethodsToLocations(methods: Array<{ file: IndexedFile; method: MethodDeclaration }>): TextRangeLocation[] {
@@ -140,6 +169,15 @@ export function getDefinition(
       );
     }
     return [];
+  }
+  if (symbol.kind === 'base-class') {
+    const locations: TextRangeLocation[] = [];
+    for (const name of symbol.names) {
+      for (const d of project.findClassDeclarations(name)) {
+        locations.push(locationAt(d.file, d.decl.nameRange));
+      }
+    }
+    return dedupeLocations(locations);
   }
   if (symbol.kind === 'method-decl') {
     const method = symbol.method;
@@ -221,21 +259,10 @@ export function getReferences(
   }
 
   if (symbol.kind === 'class') {
-    const name = symbol.name;
-    const projectDecls = project.findClassDeclarations(name);
-    const catalogClass = project.getSnapshot().classByName.get(name);
-    if (projectDecls.length === 0 && !catalogClass) return [];
-    const locations: TextRangeLocation[] = [];
-    if (includeDeclaration) {
-      for (const d of projectDecls) {
-        locations.push(locationAt(d.file, d.decl.nameRange));
-      }
-    }
-    for (const { file: refFile, ref } of project.getAllClassReferences(name)) {
-      if (project.isDynamicOffset(refFile, ref.nameRange.start)) continue;
-      locations.push(locationAt(refFile, ref.nameRange));
-    }
-    return dedupeLocations(locations);
+    return classReferences(project, [symbol.name], includeDeclaration);
+  }
+  if (symbol.kind === 'base-class') {
+    return classReferences(project, symbol.names, includeDeclaration);
   }
 
   if (symbol.kind === 'method-decl') {
