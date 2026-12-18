@@ -441,7 +441,7 @@ function isContentFieldSite(site: VariableSite): boolean {
   if (site.source === 'receiver') return false;
   if (site.className === 'MAIN') return false;
   const method = site.file.parse.enclosingMethod(site.range.start);
-  if (method && (method.implicitMain || method.name === 'main')) return false;
+  if (method?.implicitMain) return false;
   return true;
 }
 

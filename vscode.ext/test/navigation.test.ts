@@ -732,7 +732,13 @@ describe('navigation', () => {
 
     expect(getWorkspaceSymbols(ws, 'field').some((s) => s.name === 'field')).toBe(false);
     expect(getWorkspaceSymbols(ws, 'scriptVar')).toEqual([]);
-    expect(getWorkspaceSymbols(ws, 'mainField')).toEqual([]);
+    expect(getWorkspaceSymbols(ws, 'mainField')).toEqual([
+      expect.objectContaining({
+        name: 'mainField',
+        kind: SymbolKind.Field,
+        containerName: 'MainClass',
+      }),
+    ]);
     expect(getWorkspaceSymbols(ws, '')).not.toEqual([]);
   });
 
