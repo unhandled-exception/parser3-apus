@@ -877,6 +877,90 @@ describe('TextMate grammar', () => {
     expect(lineHasScope(getLine(lines, 'After'), 'variable.other.parser3')).toBe(false);
   });
 
+  it('highlights closing brackets of hash-key PUT blocks inside call arguments', () => {
+    const firstSource = [
+      '@create[aOptions]',
+      '## aOptions.tableName',
+      '  ^BASE:create[^hash::create[$aOptions]',
+      '    $.tableName[^ifdef[$aOptions.tableName]{$aOptions.core.tables.accounts_exempts}]',
+      '    $.allAsTable(true)',
+      '  ]',
+      '',
+      '  ^self.addFields[',
+      '    $.regionID[$.dbField[region_id] $.processor[int] $.widget[none]]',
+      '    $.mcID[$.dbField[mc_id] $.processor[int] $.widget[none]]',
+      '    $.isOutdated[$.dbField[is_outdated] $.processor[bool] $.label[]]',
+      '  ]',
+    ];
+    const firstLines = tokenizeLines(firstSource.join('\n'));
+    const tableLine = findLine(firstLines, '$.tableName');
+    expect(
+      tableLine
+        .filter((t) => t.text.includes(']'))
+        .every((t) => hasScope(t.scopes, 'punctuation.section.square.end.parser3')),
+    ).toBe(true);
+    const allAsTableLine = findLine(firstLines, '$.allAsTable(true)');
+    expect(allAsTableLine.some((t) => hasScope(t.scopes, 'meta.parameter.string.parser3'))).toBe(
+      true,
+    );
+    for (const index of [5, 11]) {
+      const closing = firstLines[index]!.filter((t) => t.text.includes(']'));
+      expect(closing.length).toBeGreaterThan(0);
+      expect(
+        closing.every((t) => hasScope(t.scopes, 'punctuation.section.square.end.parser3')),
+      ).toBe(true);
+    }
+    const regionLine = findLine(firstLines, '$.regionID');
+    expect(
+      regionLine.some(
+        (t) => t.text.includes('$.regionID') && hasScope(t.scopes, 'variable.other.parser3'),
+      ),
+    ).toBe(true);
+
+    const secondSource = [
+      '@create[aOptions]',
+      '  ^self.addFields[',
+      '    $.accountExemptHashKey[',
+      "      $.expression[$self.accountID::text || '|' || immutable_date_to_text($self.exemptStartDate)]",
+      '    ]',
+      '    $.manFullname[$.expression[$p.manFullname]]',
+      '    $.expired[$.expression[',
+      '      case when $self.exemptFinishDate is not null',
+      '      then 1',
+      '      else 0',
+      '      end',
+      '    ]]',
+      '  ]',
+    ];
+    const secondLines = tokenizeLines(secondSource.join('\n'));
+    for (const line of secondLines.slice(1)) {
+      for (const token of line.filter((t) => t.text.includes(']'))) {
+        expect(
+          hasScope(token.scopes, 'punctuation.section.square.end.parser3'),
+          `${JSON.stringify(token)}`,
+        ).toBe(true);
+      }
+    }
+    const expiredLine = findLine(secondLines, '$.expired');
+    expect(
+      expiredLine.some(
+        (t) => t.text.includes('$.expired') && hasScope(t.scopes, 'variable.other.parser3'),
+      ),
+    ).toBe(true);
+    expect(
+      secondLines[secondLines.length - 1]!.some((t) =>
+        hasScope(t.scopes, 'punctuation.section.square.end.parser3'),
+      ),
+    ).toBe(true);
+
+    const curlyLine = tokenizeLines('$.body{$x}')[0]!;
+    expect(hasScope(tokenExact(curlyLine, '$.body').scopes, 'variable.other.parser3')).toBe(true);
+    expect(hasScope(tokenExact(curlyLine, '$x').scopes, 'variable.other.parser3')).toBe(true);
+    expect(
+      hasScope(tokenExact(curlyLine, '}').scopes, 'punctuation.section.curly.end.parser3'),
+    ).toBe(true);
+  });
+
   it('maps semantic token scopes to the target palette and disables bracket colorization', () => {
     const languageConfig = JSON.parse(
       fs.readFileSync(path.join(root, 'packages', 'extension', 'language-configuration.json'), 'utf8'),

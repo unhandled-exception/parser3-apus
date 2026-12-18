@@ -969,6 +969,12 @@
     "variables": {
       "patterns": [
         {
+          "include": "#hash-key-put-square"
+        },
+        {
+          "include": "#hash-key-put-curly"
+        },
+        {
           "include": "#hash-key-constructor"
         },
         {
@@ -976,6 +982,52 @@
         },
         {
           "include": "#variable"
+        }
+      ]
+    },
+    "hash-key-put-square": {
+      "name": "meta.string.parser3",
+      "begin": "(\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(?:(?:\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*)(\\[)",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.parser3"
+        },
+        "2": {
+          "name": "punctuation.section.square.begin.parser3"
+        }
+      },
+      "end": "\\]",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.square.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#parser3"
+        }
+      ]
+    },
+    "hash-key-put-curly": {
+      "name": "meta.code.parser3",
+      "begin": "(\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(?:(?:\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*)(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.parser3"
+        },
+        "2": {
+          "name": "punctuation.section.curly.begin.parser3"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.curly.end.parser3"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#parser3"
         }
       ]
     },
