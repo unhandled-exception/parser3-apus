@@ -1307,6 +1307,12 @@ describe('navigation', () => {
 
     expect(def(ws, docs, '$unknown.accountID', 0, '$unknown.'.length)).toEqual([]);
     expect(def(ws, docs, '$same.accountID', 0, '$same.'.length)).toEqual([]);
+    expect(
+      def(ws, docs, '$ifField[$cb.accountID]', 0, '$ifField[$cb.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(bills), 21]]);
   });
 
   it('F23: resolves bare field receivers such as CSQL and methods like int', () => {

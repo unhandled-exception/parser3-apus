@@ -308,9 +308,10 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   динамические имена (`$[expr]`), типы из произвольных выражений и
   возвращаемых значений методов, а также глобальные переменные вроде
   `$request:uri` оно не разрешает. У встроенных, `apus/*` и каталожных символов
-  definition пустой; references находят использования в workspace. Scope-aware document highlight группирует
-  переменные и locals по методу, поля по классу, hash-ключи опций по объёмлющей
-  конструкции, а методы — по resolved классу или получателю.
+  definition пустой; references находят использования в workspace. Scope-aware
+  document highlight группирует переменные и locals по методу, поля по классу,
+  hash-ключи опций по объёмлющей конструкции, а методы — по resolved классу
+  или получателю.
 - SQL-контексты расширение берёт из каталога. Каталог содержит встроенные
   контексты `parser3.builtin.sql`, `parser-ru.sql-library`,
   `pf2.sql-connection`, `pf2.sql-orm-options`, `pf2.sql-orm-aggregate`,

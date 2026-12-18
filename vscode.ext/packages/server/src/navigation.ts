@@ -683,7 +683,9 @@ export function getDefinition(
   }
   const moduleProperty = moduleVariablePropertyAt(project, file, offset);
   if (moduleProperty?.binding) {
-    return dedupeLocations(modulePropertyLocations(project, moduleProperty.binding));
+    return dedupeLocationsOrdered(
+      modulePropertyLocations(project, moduleProperty.binding),
+    );
   }
   const propertyHit = variablePropertyAt(file, offset);
   if (propertyHit) {
