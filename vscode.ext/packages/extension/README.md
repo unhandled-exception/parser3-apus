@@ -83,10 +83,14 @@ Node.js. For another editor or a system installation, use the standalone
   module properties support definition and references; model `core` links to
   `pfModelChainMixin` and the root model derived from the `assignModule` graph;
   statically known property chains (`^Class::create[...]`,
-  `^hash::create[...]`, hash literals and field assignments such as
-  `$aOptions.core.tables.services_accounts`) resolve field and hash-key steps;
-  model aliases through variables (`$cb[$core.accounts.charges.balances]`) and
-  method receivers that are fields (`^CSQL.int`) follow the same static types;
+  `^hash::create[...]`, hash literals, field assignments such as
+  `$aOptions.core.tables.services_accounts`, and constructor options
+  `$self.blog[$aOptions.blog]` from `^BlogManager::create[$.blog[$lBlog]]`,
+  including hash-variable options and `^BASE:create` forwarding, with
+  unambiguous `$result[...]`/`^return[...]` method results) resolve field and
+  hash-key steps; model aliases through variables
+  (`$cb[$core.accounts.charges.balances]`) and method receivers that are fields
+  (`^CSQL.int`) follow the same static types;
   explicit `@GET_*`/`@SET_*` properties (`$self.TE`, `$TE`) resolve
   getters/setters with references across the class hierarchy; literal
   `^self.addFields[...]`/`^self.addField[...]` entries define ORM fields
@@ -98,8 +102,9 @@ Node.js. For another editor or a system installation, use the standalone
   variables, fields, properties, modules, hash keys and foreach variables. The
   extension does not resolve dynamic `^process`/`^eval` code, generated `@GET_*`
   without a literal `assignModule`, dynamic names (`$[expr]`), types from
-  arbitrary expressions or method return values, or global variables such as
-  `$request:uri`. Builtin, `apus/*` and catalog symbols have no definition;
+  arbitrary expressions or ambiguous method return values, or global variables
+  such as `$request:uri`. Builtin, `apus/*` and catalog symbols have no
+  definition;
   references find workspace usages.
   Scope-aware document highlights group variables and locals by method, fields
   by class, hash-key options by enclosing construction, and methods by resolved
@@ -310,11 +315,14 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   поддерживают definition и references; поле `core` модели ведёт
   к `pfModelChainMixin`, а корневая модель определяется по графу
   `assignModule`; статически известные цепочки свойств (`^Class::create[...]`,
-  `^hash::create[...]`, литералы хешей и присваивания полям вроде
-  `$aOptions.core.tables.services_accounts`) раскручивают поля и hash-ключи
-  по шагам; алиасы моделей через переменные
-  (`$cb[$core.accounts.charges.balances]`) и получатели-поля в вызовах
-  (`^CSQL.int`) используют те же статические типы; явные свойства
+  `^hash::create[...]`, литералы хешей, присваивания полям вроде
+  `$aOptions.core.tables.services_accounts`, а также опции конструктора
+  `$self.blog[$aOptions.blog]` из `^BlogManager::create[$.blog[$lBlog]]`,
+  включая опции через хеш-переменную и передачу через `^BASE:create`
+  с однозначными результатами методов из `$result[...]`/`^return[...]`)
+  раскручивают поля и hash-ключи по шагам; алиасы моделей через
+  переменные (`$cb[$core.accounts.charges.balances]`) и получатели-поля
+  в вызовах (`^CSQL.int`) используют те же статические типы; явные свойства
   `@GET_*`/`@SET_*` (`$self.TE`, `$TE`) ведут
   к getter/setter, а references находят использования в иерархии классов;
   литеральные записи `^self.addFields[...]`/`^self.addField[...]` задают
@@ -326,9 +334,10 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   происхождение из каталога для классов, методов, переменных, полей, свойств,
   модулей, hash-ключей и foreach-переменных. Динамический код
   `^process`/`^eval`, сгенерированные `@GET_*` без литерального `assignModule`,
-  динамические имена (`$[expr]`), типы из произвольных выражений и
-  возвращаемых значений методов, а также глобальные переменные вроде
-  `$request:uri` оно не разрешает. У встроенных, `apus/*` и каталожных символов
+  динамические имена (`$[expr]`), типы из произвольных выражений
+  и неоднозначных возвращаемых значений методов, а также глобальные
+  переменные вроде `$request:uri` оно не разрешает. У встроенных,
+  `apus/*` и каталожных символов
   definition пустой; references находят использования в workspace. Scope-aware
   document highlight группирует переменные и locals по методу, поля по классу,
   hash-ключи опций по объёмлющей конструкции, а методы — по resolved классу
