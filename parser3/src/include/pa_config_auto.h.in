@@ -386,6 +386,9 @@
 /* disabled reading of files belonging to group+user other then effective */
 #undef PA_SAFE_MODE
 
+/* enable built-in Parser3 debugger support */
+#undef PA_WITH_DEBUGGER
+
 /* one can throw from dynamic library */
 #undef PA_WITH_SJLJ_EXCEPTIONS
 

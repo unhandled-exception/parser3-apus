@@ -167,7 +167,7 @@ git branch -u origin/apus-dev apus-dev
 сборку без AMQP, Redis и mail. Production profile (как на проде) задают явно:
 
 ```sh
-./apus build --strip --with-amqp --with-redis
+./apus build --strip --with-amqp --with-redis --without-debugger
 ./apus build --help   # все ключи, паритет с parser3/buildall
 ```
 
@@ -190,9 +190,16 @@ Argon2id остаётся vendored reference Argon2. Подробности —
 инкрементально, поэтому `parser3/` остаётся чистым. Результат сборки —
 `bin/parser3`, `bin/charsets/` и `bin/auto.p.dist`.
 
+Отладчик Parser3 (`debugger` в строке версии) включён в обычной сборке по
+умолчанию. Production profile собирается без него:
+`--strip --with-amqp --with-redis --without-debugger`; пара
+`--with-debugger`/`--without-debugger` — первоклассные флаги `apus build`, и
+`./apus build --print-config` показывает `--without-debugger`, когда он задан.
+
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`,
-`--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты)
-работают как раньше, остальные опции уходят в `configure`. Ключи
+`--with-amqp`, `--with-redis`, `--with-debugger`, `--without-debugger`,
+`--strip` и их `--with-system-*` варианты)
+работают как раньше, остальные опции уходят в `configure`. Ключи
 `--with-system-openssl` и `--with-openssl` удалены: OpenSSL обязателен всегда.
 `--with-apache` и `--direct-download` намеренно не поддерживаются — см.
 `docs/adr/0006-hermetic-apus-build.md`.
@@ -217,7 +224,7 @@ Docker-стенд запускает тот же `apus build` под linux/arm64
 задают явно:
 
 ```sh
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
+APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis --without-debugger' ./docker/build.sh
 ```
 
 `--jobs N` работает для bundled-библиотек (включая `rabbitmq-c` через
@@ -433,7 +440,7 @@ git checkout v0.4.0
 Production profile (Redis и AMQP; для AMQP нужен `cmake`):
 
 ```sh
-./apus build --strip --with-amqp --with-redis
+./apus build --strip --with-amqp --with-redis --without-debugger
 ./apus version   # apus 3.5.2rc-apus-0.4.0
 ```
 
