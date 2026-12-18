@@ -845,6 +845,39 @@ describe('navigation', () => {
     });
   });
 
+  it('F17: document links skip dynamic, origin-expression and overridden includes', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.writeFileSync(path.join(dir, 'target.p'), '@CLASS\nTarget\n');
+    const page = path.join(dir, 'page.p');
+    fs.writeFileSync(
+      page,
+      [
+        '@main[]',
+        '$originPath[.]',
+        '^use[target.p]',
+        '^process{ ^use[target.p] }',
+        '^use[target.p; $.origin[$originPath]]',
+      ].join('\n') + '\n',
+    );
+    const ws = openWorkspace(dir, cfg);
+    const file = ws.findFileByUri(uriOf(page))!;
+    expect(getDocumentLinks(file, ws.getProjects()[0])).toHaveLength(1);
+
+    const overriddenDir = tmpDir();
+    const overriddenCfg = tmpDir();
+    fs.writeFileSync(path.join(overriddenDir, 'target.p'), '@CLASS\nTarget\n');
+    fs.writeFileSync(path.join(overriddenDir, 'auto.p'), '@use[filename]\n');
+    const overriddenPage = path.join(overriddenDir, 'page.p');
+    fs.writeFileSync(
+      overriddenPage,
+      '@USE\ntarget.p\n@main[]\n^use[target.p]\n',
+    );
+    const overriddenWs = openWorkspace(overriddenDir, overriddenCfg);
+    const overriddenFile = overriddenWs.findFileByUri(uriOf(overriddenPage))!;
+    expect(getDocumentLinks(overriddenFile, overriddenWs.getProjects()[0])).toEqual([]);
+  });
+
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {
     const dir = tmpDir();
     const cfg = tmpDir();

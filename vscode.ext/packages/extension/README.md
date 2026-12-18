@@ -73,9 +73,9 @@ Node.js. For another editor or a system installation, use the standalone
   (resolved relative to the including file, project roots/`classPath`, or a
   unique path suffix in the workspace; ambiguous suffixes show a chooser; the
   whole literal path is a document link) and `^include` (an ordinary call to a
-  project `@include`). For a variable
-  without an explicit declaration, definition lists every assignment; a
-  variable or field without assignments has no definition. Workspace symbol
+  project `@include`). For a variable without an explicit declaration,
+  definition lists every assignment; a variable or field without assignments
+  has no definition. Workspace symbol
   search (`Cmd+T`/`Ctrl+T`) finds classes, methods and class fields; local
   variables stay in the document outline. PF2 `pfChainMixin`/`pfModelChainMixin`
   lazy module chains (`^core.module.submodule.method[...]` and
@@ -273,7 +273,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `@USE`/`^use` (ищутся относительно включающего файла, корней проекта/`classPath`
   или по уникальному суффиксу пути в workspace; при нескольких совпадениях
   показывается список выбора; весь литеральный путь работает как ссылка
-  документа) и `^include` (обычный вызов проектного `@include`). Для
+  документа) и `^include` (обычный вызов проектного `@include`). Для
   переменной без явного объявления definition показывает все присваивания;
   если присваиваний нет, definition пустой. Поиск символов по проекту
   (`Cmd+T`/`Ctrl+T`) находит классы, методы и поля классов; локальные
