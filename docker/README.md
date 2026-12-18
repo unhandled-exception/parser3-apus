@@ -17,13 +17,15 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 Для amd64 передайте платформу и профиль:
 `PLATFORM=linux/amd64 APUS_BUILD_OPTIONS='...' ./docker/build.sh`.
 В CI набор задан в `.github/workflows/ci.yml` (`env:` на job `linux-amd64`);
-там же информационно запускается OpenSSL-only бенчмарк. Подробнее об OpenSSL и
-Windows-контракте — [`docs/crypto.md`](../docs/crypto.md).
+там же информационно запускаются OpenSSL-only бенчмарк и бенчмарк Parser3
+(`docker/run-bench-parser3.sh`). Подробнее об OpenSSL и Windows-контракте —
+[`docs/crypto.md`](../docs/crypto.md), о бенчмарке Parser3 —
+[`docs/parser3-bench.md`](../docs/parser3-bench.md).
 
 ## Что происходит в контейнере
 
 - `/src` — рабочее дерево, смонтировано **read-only**; `/work` — volume.
-- В `/work` копируются `apus`, `docker`, `lib_src`, `parser3`, `tools`,
+- В `/work` копируются `apus`, `bench`, `docker`, `lib_src`, `parser3`, `tools`,
   `.clang-tidy`, `VERSION` и (если есть) `unit`.
 - Библиотеки кэшируются между прогонами в `/work/lib`; `parser3/`, `build/`,
   `bin/` и `home/` пересобираются каждый раз.

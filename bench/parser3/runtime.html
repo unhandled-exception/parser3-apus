@@ -1,0 +1,22 @@
+@main[]
+$r0[$status:rusage]
+$t0($r0.tv_sec+$r0.tv_usec/1000000)
+$i(0)
+$total(0)
+^while($i<50000){
+	$h[^hash::create[]]
+	$h.key($i)
+	$s[  abcdefghij  ]
+	$s[^s.trim[]]
+	$v(^work[$i;$s])
+	$total($total+$v)
+	$i($i+1)
+}
+$r1[$status:rusage]
+$t1($r1.tv_sec+$r1.tv_usec/1000000)
+$d($t1-$t0)
+BENCH metric_s=$d total=$total
+
+@work[i;s]
+$r($i%17)
+^if($r>8){$result($i+10)}else{$result($i-1)}

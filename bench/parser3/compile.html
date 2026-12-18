@@ -1,0 +1,8 @@
+@main[]
+$r0[$status:rusage]
+$t0($r0.tv_sec+$r0.tv_usec/1000000)
+^use[compile-heavy.p]
+$r1[$status:rusage]
+$t1($r1.tv_sec+$r1.tv_usec/1000000)
+$d($t1-$t0)
+BENCH metric_s=$d

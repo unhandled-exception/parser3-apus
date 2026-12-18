@@ -283,6 +283,10 @@ upstream-файлы попадают в `parser3/`, конфликты rename/d
   `apus/crypto` (информационно, без порогов). Исторический сравнительный замер
   `cifra` vs OpenSSL и методика описаны в
   [`docs/crypto-bench.md`](docs/crypto-bench.md).
+- `./tools/bench-parser3.sh` собирает и сравнивает варианты Parser3 по
+  времени компиляции/выполнения, CPU, wall-clock, памяти и размеру бинарника
+  (информационно, без порогов). Методика, опции и базовый отчёт описаны в
+  [`docs/parser3-bench.md`](docs/parser3-bench.md).
 - Контроль размера: дельта к baseline ≤100 KiB. Для OpenSSL-профиля один
   набор baseline (`docker/baseline.txt` / `docker/baseline-x86_64.txt`).
 
@@ -344,6 +348,7 @@ Claude Code и Codex в репозитории есть плагин-мани�
 - `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
+- `docs/parser3-bench.md` — бенчмарк Parser3: методика, опции, ограничения и базовый отчёт.
 - `docs/agents/upstream-patch.md` — что исключается из Apus-патча, как его собрать и как оформить самостоятельный патч для апстрима.
 - `upstream-patches/README.md` — указатель самостоятельных патчей для `artlebedev/parser3`; описание каждого патча лежит рядом в `upstream-patches/<name>.md` и `upstream-patches/<name>.textile` для Redmine.
 - `vscode.ext/README.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
