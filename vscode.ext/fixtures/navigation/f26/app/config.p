@@ -117,6 +117,7 @@ controllers/mixed_manager.p
 @create_global_fallback[][locals]
   $lHolder.item[^Blog::create[]]
   $lHolder.blog[^Blog::create[]]
+  $lHolder.nested[^Blog::create[]]
 
 @make_conditional_mixed[][locals]
   ^if($env:FLAG){
@@ -174,3 +175,22 @@ controllers/mixed_manager.p
   $lBlog[]
   $lBlog[^Blog::create[]]
   $result[^LocalUnknownManager::create[$.blog[$lBlog]]]
+
+@make_result_local_conditional[]
+  ^if($env:FLAG){
+    $lAlias[^Blog::create[]]
+  }
+  $result[$lAlias]
+
+@create_result_local[][locals]
+  $lBlock[^make_result_local_conditional[]]
+  $result[^LocalResultManager::create[$.blog[$lBlock]]]
+
+@make_result_local_unknown[]
+  $lAlias[]
+  $lAlias[^Blog::create[]]
+  $result[$lAlias]
+
+@create_result_local_unknown[][locals]
+  $lBlock[^make_result_local_unknown[]]
+  $result[^LocalResultUnknownManager::create[$.blog[$lBlock]]]

@@ -1600,7 +1600,7 @@ describe('navigation', () => {
         ),
       ).toEqual([[uriOf(blog), posOf(blog, '@listPublished', 0, 1).line]]);
     }
-    for (const occurrence of [14, 15]) {
+    for (const occurrence of [14, 15, 16, 17]) {
       expect(
         def(ws, mixedController, '^self.blog.listPublished', occurrence, '^self.blog.'.length),
       ).toEqual([]);

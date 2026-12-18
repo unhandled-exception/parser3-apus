@@ -2134,6 +2134,7 @@ export class ProjectIndex {
   private inferTypesOfVariableExpression(
     file: IndexedFile,
     occurrence: VariableOccurrence,
+    strictLocals = false,
   ): StaticValue[] {
     const className = this.classNameAtParse(file, occurrence.range.start);
     if (occurrence.propertyChain.length > 0) {
@@ -2141,9 +2142,10 @@ export class ProjectIndex {
         file,
         occurrence,
         occurrence.propertyChain.length - 1,
+        strictLocals,
       ).types;
     }
-    return this.resolveOccurrenceBaseTypes(file, occurrence, className);
+    return this.resolveOccurrenceBaseTypes(file, occurrence, className, strictLocals);
   }
 
   private inferStaticTypesOfPut(file: IndexedFile, putNode: CstNode): StaticValue[] {
@@ -2180,7 +2182,7 @@ export class ProjectIndex {
     if (aliasNode) {
       const expressionOccurrence = this.variableOccurrenceForNode(file, aliasNode);
       if (expressionOccurrence) {
-        return this.inferTypesOfVariableExpression(file, expressionOccurrence);
+        return this.inferVariableExpressionStaticTypes(file, expressionOccurrence);
       }
     }
     const methodCall = this.findMethodCallExpression(file, construct);
@@ -2411,19 +2413,28 @@ export class ProjectIndex {
     return !unknown && unique.length === 1 ? unique : [];
   }
 
+  private hasLocalVariableWrites(
+    file: IndexedFile,
+    method: MethodDeclaration,
+    name: string,
+    beforeOffset: number,
+  ): boolean {
+    return file.parse.symbols.variables.some(
+      (candidate) =>
+        candidate.kind === 'write' &&
+        candidate.rawName === name &&
+        candidate.propertyChain.length === 0 &&
+        candidate.range.start >= method.range.start &&
+        candidate.range.end <= method.range.end &&
+        candidate.range.start < beforeOffset,
+    );
+  }
+
   private inferVariableExpressionStaticTypes(
     file: IndexedFile,
     occurrence: VariableOccurrence,
   ): StaticValue[] {
-    if (occurrence.propertyChain.length > 0) {
-      return this.inferTypesOfVariableExpression(file, occurrence);
-    }
-    const method = file.parse.enclosingMethod(occurrence.range.start);
-    const name = occurrence.rawName || occurrence.name;
-    if (method && this.isLocalNameInMethod(file, method, name)) {
-      return this.inferStrictLocalStaticTypes(file, name, occurrence.range.start, method);
-    }
-    return this.inferTypesOfVariableExpression(file, occurrence);
+    return this.inferTypesOfVariableExpression(file, occurrence, true);
   }
 
   private inferExpressionRangeTypes(file: IndexedFile, range: Range): StaticValue[] {
@@ -2443,7 +2454,7 @@ export class ProjectIndex {
   ): { fieldName: string; paramName: string; optionKey?: string } | undefined {
     if (
       occurrence.kind !== 'write' ||
-      occurrence.propertyChain.length !== 1 ||
+      occurrence.propertyChain.length === 0 ||
       !['self', 'aThis', 'this'].includes(occurrence.rawName)
     ) {
       return undefined;
@@ -2466,7 +2477,11 @@ export class ProjectIndex {
     return {
       fieldName,
       paramName: valueOccurrence.rawName,
-      ...(valueOccurrence.propertyChain.length === 1 && optionKey ? { optionKey } : {}),
+      ...(occurrence.propertyChain.length === 1 &&
+      valueOccurrence.propertyChain.length === 1 &&
+      optionKey
+        ? { optionKey }
+        : {}),
     };
   }
 
@@ -3150,6 +3165,7 @@ export class ProjectIndex {
     file: IndexedFile,
     occurrence: { rawName: string; name: string; range: Range },
     className: string,
+    strictLocals = false,
   ): StaticValue[] {
     if (occurrence.rawName === 'self') {
       return className ? [{ kind: 'class', className }] : [];
@@ -3172,7 +3188,15 @@ export class ProjectIndex {
         className: root,
       }));
     }
-    if (method && this.isLocalNameInMethod(file, method, name)) {
+    const isLocal =
+      !!method &&
+      (this.isLocalNameInMethod(file, method, name) ||
+        (strictLocals &&
+          this.hasLocalVariableWrites(file, method, name, occurrence.range.start)));
+    if (method && isLocal) {
+      if (strictLocals) {
+        return this.inferStrictLocalStaticTypes(file, name, occurrence.range.start, method);
+      }
       const local = this.inferLocalStaticTypes(file, name, occurrence.range.start, method);
       if (local.length > 0) return local;
     }
@@ -3180,7 +3204,7 @@ export class ProjectIndex {
       const fieldTypes = this.findFieldStaticTypes(className, name);
       if (fieldTypes.length > 0) return fieldTypes;
     }
-    if (method) {
+    if (method && !strictLocals) {
       const local = this.inferLocalStaticTypes(file, name, occurrence.range.start, method);
       if (local.length > 0) return local;
     }
@@ -3314,6 +3338,7 @@ export class ProjectIndex {
     file: IndexedFile,
     occurrence: { rawName: string; name: string; range: Range; kind: string; propertyChain: string[] },
     segmentIndex: number,
+    strictLocals = false,
   ): ChainSegmentResolution {
     const segments = occurrence.propertyChain;
     if (segmentIndex < 0 || segmentIndex >= segments.length) {
@@ -3324,7 +3349,7 @@ export class ProjectIndex {
     if (occurrence.rawName === 'self') {
       types = className ? [{ kind: 'class', className }] : [];
     } else {
-      types = this.resolveOccurrenceBaseTypes(file, occurrence, className);
+      types = this.resolveOccurrenceBaseTypes(file, occurrence, className, strictLocals);
     }
     for (let i = 0; i <= segmentIndex; i++) {
       const propName = segments[i]!;

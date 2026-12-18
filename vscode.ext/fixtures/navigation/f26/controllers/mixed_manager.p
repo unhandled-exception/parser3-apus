@@ -164,3 +164,21 @@ LocalUnknownManager
 
 @run[]
   $lList[^self.blog.listPublished[]]
+
+@CLASS
+LocalResultManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
+
+@CLASS
+LocalResultUnknownManager
+
+@create[aOptions]
+  $self.blog[$aOptions.blog]
+
+@run[]
+  $lList[^self.blog.listPublished[]]
