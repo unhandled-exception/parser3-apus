@@ -544,7 +544,9 @@ describe('rename', () => {
     expect(pageAfter).toContain(
       '$.withCtor[models/profile/accounts.p@AqlProfileRenamed::create]',
     );
-    expect(pageAfter).toContain('    models/profile/accounts.p@AqlProfileRenamed\n');
+    expect(pageAfter).toContain(
+      '^roundCall(models/profile/accounts.p@AqlProfileRenamed)',
+    );
     expect(pageAfter).not.toContain(
       '\n    $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]\n',
     );
@@ -553,6 +555,9 @@ describe('rename', () => {
     );
     expect(pageAfter).toContain(
       '^if($ok){ models/profile/accounts.p@aqlProfileCompanyAccounts }',
+    );
+    expect(pageAfter).toContain(
+      '^if($ok){ ^noop[] models/profile/accounts.p@aqlProfileCompanyAccounts }',
     );
     expect(pageAfter).toContain(
       '^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }',

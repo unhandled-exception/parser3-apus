@@ -245,10 +245,10 @@ function detectRename(
     }
     return undefined;
   }
-  const classDefLiteral = project.findClassDefLiteralAt(file, offset);
-  if (classDefLiteral) {
-    const classDef = classDefLiteral.literal.classDef;
-    if (classDefLiteral.part === 'class' && classDef.classNameRange) {
+  const literalHit = project.findClassDefLiteralAt(file, offset);
+  if (literalHit) {
+    const classDef = literalHit.literal.classDef;
+    if (literalHit.part === 'class' && classDef.classNameRange) {
       return {
         kind: 'class',
         file,

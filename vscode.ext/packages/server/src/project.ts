@@ -55,12 +55,11 @@ const CONTROL_FLOW_CALLS = new Set([
   'try',
 ]);
 const CLASS_DEF_LITERAL_RE =
-  /^([^\s@:;=$^"'`{}()\[\]<>|?*,]+\.p)@([^\s@:;=$^"'`{}()\[\]<>|?*,]+)(?:::[^\s@:;=$^"'`{}()\[\]<>|?*,]+)?$/iu;
+  /^([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+\.p)@([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)(?:::[^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)?$/iu;
 const CLASS_DEF_LITERAL_CONTAINERS = new Set([
   'ArgumentGroup',
   'SquareConstructor',
   'CurlyConstructor',
-  'RoundConstructor',
   'CodeBlock',
 ]);
 
@@ -2563,12 +2562,20 @@ export class ProjectIndex {
         call.arguments.filter((arg) => arg.syntax === 'curly').map((arg) => arg.range),
       );
     const results: ClassDefLiteral[] = [];
+    const isControlFlowBody = (node: CstNode): boolean =>
+      controlFlowBodyRanges.some(
+        (range) => range.start === node.start && range.end === node.end,
+      );
     const visit = (node: CstNode): void => {
-      const pureTemplateBody =
-        controlFlowBodyRanges.some(
-          (range) => range.start === node.start && range.end === node.end,
-        ) && !node.children.some((child) => child.node);
-      if (CLASS_DEF_LITERAL_CONTAINERS.has(node.type) && !pureTemplateBody) {
+      const isRound =
+        node.type === 'RoundConstructor' ||
+        (node.type === 'ArgumentGroup' && node.detail?.syntax === 'round');
+      if (isRound) {
+        this.scanExpressionClassDefLiterals(file, node, results, excludedRanges);
+      } else if (
+        CLASS_DEF_LITERAL_CONTAINERS.has(node.type) &&
+        !isControlFlowBody(node)
+      ) {
         this.scanClassDefLiteralContainer(file, node, results, excludedRanges);
       }
       for (const child of node.children) {
@@ -2579,69 +2586,177 @@ export class ProjectIndex {
     return results;
   }
 
+  private acceptClassDefLiteral(
+    file: IndexedFile,
+    start: number,
+    end: number,
+    results: ClassDefLiteral[],
+    excludedRanges: Range[],
+  ): void {
+    while (start < end && /\s/.test(file.text[start]!)) start++;
+    while (end > start && /\s/.test(file.text[end - 1]!)) end--;
+    if (end <= start) return;
+    const raw = file.text.slice(start, end);
+    if (!CLASS_DEF_LITERAL_RE.test(raw)) return;
+    const range = { start, end };
+    if (
+      excludedRanges.some(
+        (outer) => range.start >= outer.start && range.end <= outer.end,
+      )
+    ) {
+      return;
+    }
+    const classDef = this.parseClassDef(raw, start, file, 'literal');
+    const targetFile = classDef?.targetPath
+      ? this.files.get(classDef.targetPath)
+      : undefined;
+    if (!classDef || !targetFile) return;
+    const declarations = this.getTargetClassDeclarations(targetFile, classDef.className);
+    if (declarations.length === 0) return;
+    results.push({ file, classDef, targetFile, declarations });
+  }
+
   private scanClassDefLiteralContainer(
     file: IndexedFile,
     node: CstNode,
     results: ClassDefLiteral[],
     excludedRanges: Range[],
   ): void {
-    const isDynamicSibling = (child: CstNode['children'][number] | undefined): boolean => {
-      if (!child) return false;
-      if (child.node) return true;
-      const kind = child.token?.kind;
-      return (
-        kind !== undefined &&
-        kind !== 'text' &&
-        kind !== 'punctuation' &&
-        kind !== 'whitespace' &&
-        kind !== 'newline' &&
-        kind !== 'comment'
-      );
+    let componentStart: number | undefined;
+    let componentEnd: number | undefined;
+    let hasDynamicContent = false;
+    const extend = (start: number, end: number): void => {
+      if (componentStart === undefined || start < componentStart) componentStart = start;
+      if (componentEnd === undefined || end > componentEnd) componentEnd = end;
     };
-    const children = node.children;
-    for (let childIndex = 0; childIndex < children.length; childIndex++) {
-      const token = children[childIndex]!.token;
-      if (!token || token.kind !== 'text') continue;
-      const previousDynamic = isDynamicSibling(children[childIndex - 1]);
-      const nextDynamic = isDynamicSibling(children[childIndex + 1]);
-      let partStart = 0;
-      for (let i = 0; i <= token.text.length; i++) {
-        if (i !== token.text.length && token.text[i] !== ';') continue;
-        let start = token.start + partStart;
-        let end = token.start + i;
-        while (start < end && /\s/.test(file.text[start]!)) start++;
-        while (end > start && /\s/.test(file.text[end - 1]!)) end--;
-        if (end > start) {
-          const raw = file.text.slice(start, end);
-          if (
-            CLASS_DEF_LITERAL_RE.test(raw) &&
-            !(previousDynamic && start === token.start) &&
-            !(nextDynamic && end === token.end)
-          ) {
-            const range = { start, end };
-            const excluded = excludedRanges.some(
-              (outer) => range.start >= outer.start && range.end <= outer.end,
-            );
-            if (!excluded) {
-              const classDef = this.parseClassDef(raw, start, file, 'literal');
-              const targetFile = classDef?.targetPath
-                ? this.files.get(classDef.targetPath)
-                : undefined;
-              if (classDef && targetFile) {
-                const declarations = this.getTargetClassDeclarations(
-                  targetFile,
-                  classDef.className,
-                );
-                if (declarations.length > 0) {
-                  results.push({ file, classDef, targetFile, declarations });
-                }
+    const finalize = (): void => {
+      if (
+        !hasDynamicContent &&
+        componentStart !== undefined &&
+        componentEnd !== undefined
+      ) {
+        this.acceptClassDefLiteral(
+          file,
+          componentStart,
+          componentEnd,
+          results,
+          excludedRanges,
+        );
+      }
+      componentStart = undefined;
+      componentEnd = undefined;
+      hasDynamicContent = false;
+    };
+    for (const child of node.children) {
+      if (child.token) {
+        const token = child.token;
+        if (token.kind === 'text') {
+          let partStart = 0;
+          for (let i = 0; i <= token.text.length; i++) {
+            if (i === token.text.length || token.text[i] === ';') {
+              if (i > partStart) {
+                extend(token.start + partStart, token.start + i);
               }
+              if (i < token.text.length) finalize();
+              partStart = i + 1;
             }
           }
+          continue;
         }
-        partStart = i + 1;
+        if (token.kind === 'punctuation') {
+          if (token.text === ';') finalize();
+          continue;
+        }
+        if (token.kind === 'whitespace' || token.kind === 'newline') {
+          extend(token.start, token.end);
+          continue;
+        }
+        if (token.kind === 'comment') {
+          finalize();
+          continue;
+        }
+        hasDynamicContent = true;
+        extend(token.start, token.end);
+        continue;
+      }
+      if (child.node) {
+        hasDynamicContent = true;
+        extend(child.node.start, child.node.end);
       }
     }
+    finalize();
+  }
+
+  private scanExpressionClassDefLiterals(
+    file: IndexedFile,
+    node: CstNode,
+    results: ClassDefLiteral[],
+    excludedRanges: Range[],
+  ): void {
+    let runStart: number | undefined;
+    let runEnd: number | undefined;
+    let rejectLeft = false;
+    let previousNodeEnd: number | undefined;
+    const finalizeRun = (rightAdjacent: boolean): void => {
+      if (
+        runStart !== undefined &&
+        runEnd !== undefined &&
+        !rejectLeft &&
+        !rightAdjacent
+      ) {
+        this.acceptClassDefLiteral(file, runStart, runEnd, results, excludedRanges);
+      }
+      runStart = undefined;
+      runEnd = undefined;
+      rejectLeft = false;
+    };
+    for (const child of node.children) {
+      if (child.node) {
+        finalizeRun(runEnd !== undefined && runEnd === child.node.start);
+        previousNodeEnd = child.node.end;
+        continue;
+      }
+      const token = child.token;
+      if (!token) continue;
+      if (
+        token.kind === 'whitespace' ||
+        token.kind === 'newline' ||
+        token.kind === 'comment'
+      ) {
+        finalizeRun(false);
+        previousNodeEnd = undefined;
+        continue;
+      }
+      if (token.kind === 'escape') {
+        finalizeRun(runEnd !== undefined && runEnd === token.start);
+        previousNodeEnd = token.end;
+        continue;
+      }
+      if (token.kind === 'punctuation' && token.text !== ':') {
+        finalizeRun(false);
+        previousNodeEnd = undefined;
+        continue;
+      }
+      if (
+        token.kind === 'operator' &&
+        token.text !== '/' &&
+        token.text !== '\\' &&
+        token.text !== '-'
+      ) {
+        finalizeRun(false);
+        previousNodeEnd = undefined;
+        continue;
+      }
+      if (runStart === undefined) {
+        runStart = token.start;
+        runEnd = token.end;
+        rejectLeft = previousNodeEnd !== undefined && previousNodeEnd === token.start;
+        previousNodeEnd = undefined;
+      } else {
+        runEnd = Math.max(runEnd!, token.end);
+      }
+    }
+    finalizeRun(false);
   }
 
   private addOrmFieldDeclaration(declaration: OrmFieldDeclaration): void {

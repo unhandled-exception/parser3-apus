@@ -501,16 +501,16 @@ export function getHover(
     ]);
   }
 
-  const classDefLiteral = project.findClassDefLiteralAt(file, offset);
-  if (classDefLiteral) {
-    const declaration = classDefLiteral.literal.declarations[0];
+  const literalHit = project.findClassDefLiteralAt(file, offset);
+  if (literalHit) {
+    const declaration = literalHit.literal.declarations[0];
     if (!declaration) return null;
     return markdownHover(
       classSignature(declaration.decl),
       docsAbove(declaration.file, declaration.decl.range.start),
       [
         `Класс: ${declaration.decl.name}`,
-        `Файл: ${classDefLiteral.literal.targetFile.path}`,
+        `Файл: ${literalHit.literal.targetFile.path}`,
         'Происхождение: проект',
       ],
     );

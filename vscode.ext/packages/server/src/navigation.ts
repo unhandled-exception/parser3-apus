@@ -836,9 +836,9 @@ export function getDefinition(
         .map((d) => locationAt(d.file, d.decl.nameRange)),
     );
   }
-  const classDefLiteral = project.findClassDefLiteralAt(file, offset);
-  if (classDefLiteral) {
-    const { literal, part } = classDefLiteral;
+  const literalHit = project.findClassDefLiteralAt(file, offset);
+  if (literalHit) {
+    const { literal, part } = literalHit;
     if (part === 'path') {
       return [locationAt(literal.targetFile, { start: 0, end: 0 })];
     }
@@ -1139,10 +1139,9 @@ export function getReferences(
       project.getTemplateContextReferenceLocations(templateSymbol.key, includeDeclaration),
     );
   }
-  const moduleDef = project.findModuleClassDefAt(file, offset);
-  if (moduleDef) return [];
-  const classDefLiteral = project.findClassDefLiteralAt(file, offset);
-  if (classDefLiteral) return [];
+  if (project.findModuleClassDefAt(file, offset) || project.findClassDefLiteralAt(file, offset)) {
+    return [];
+  }
   const bareReceiverCall = callReceiverAt(file, offset);
   const bareReceiverResolution = bareReceiverCall
     ? project.resolveBareReceiverProperty(file, bareReceiverCall)

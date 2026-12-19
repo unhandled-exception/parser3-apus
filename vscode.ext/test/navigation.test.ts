@@ -2608,6 +2608,9 @@ describe('navigation', () => {
       posOf(page, '^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
       posOf(page, '^eval{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
       posOf(page, '^if($ok){ models/profile/accounts.p@aqlProfileCompanyAccounts }', 0, 1).line,
+      posOf(page, '^if($ok){ ^noop[] models/profile/accounts.p@aqlProfileCompanyAccounts }', 0, 1).line,
+      posOf(page, '$self.dynSpacePrefix[$var models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
+      posOf(page, '$self.dynSpaceSuffix[models/profile/accounts.p@aqlProfileCompanyAccounts $suffix]', 0, 1).line,
       posOf(page, 'see models/profile/accounts.p@aqlProfileCompanyAccounts', 0, 1).line,
       posOf(page, 'sub/dup.p@DupAlpha', 0, 1).line,
       posOf(page, 'nofile/missing.p@aqlProfileCompanyAccounts', 0, 1).line,
@@ -2701,7 +2704,7 @@ describe('navigation', () => {
         ],
         [
           pageUri,
-          posOf(page, '^if($ok){', 0, 1).line + 2,
+          posOf(page, '^roundCall(models/profile/accounts.p@aqlProfileCompanyAccounts)', 0, 1).line,
         ],
       ]),
     );

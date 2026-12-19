@@ -17,10 +17,7 @@ PageHost
   ^app.assignCommand[controllers/command.p@AppCommand]
   ^resolveClassPath[profile/cp_accounts.p@aqlCPAccounts]
   ^resolveRoot[/models/profile/cao_profile.p@aqlCAOProfile]
-  ^if($ok){
-    ^noop[]
-    models/profile/accounts.p@aqlProfileCompanyAccounts
-  }
+  ^roundCall(models/profile/accounts.p@aqlProfileCompanyAccounts)
 
 @excluded[]
 # models/profile/accounts.p@aqlProfileCompanyAccounts
@@ -33,6 +30,9 @@ PageHost
   ^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }
   ^eval{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }
   ^if($ok){ models/profile/accounts.p@aqlProfileCompanyAccounts }
+  ^if($ok){ ^noop[] models/profile/accounts.p@aqlProfileCompanyAccounts }
+  $self.dynSpacePrefix[$var models/profile/accounts.p@aqlProfileCompanyAccounts]
+  $self.dynSpaceSuffix[models/profile/accounts.p@aqlProfileCompanyAccounts $suffix]
   $self.notWhole[see models/profile/accounts.p@aqlProfileCompanyAccounts]
 
 @unresolved[]
