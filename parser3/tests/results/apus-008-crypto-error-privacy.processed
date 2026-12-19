@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2146
+Content-Length: 2719
 
 --- errors: secret, plaintext and ciphertext must not appear in the message
 Wrong secret GCM: type=[parser.runtime] source=[aes-decrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
@@ -10,6 +10,10 @@ Envelope charset: type=[parser.runtime] source=[aes-decrypt] comment=[unknown ch
 Bits secret: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
 Bits plaintext: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
 Bits text: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits bool: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits hash: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits array: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits date: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
 Charset canary: type=[parser.runtime] source=[aes-encrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
 Charset token: type=[parser.runtime] source=[aes-encrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
 Mode secret: type=[parser.runtime] source=[aes-encrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean

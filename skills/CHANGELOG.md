@@ -27,6 +27,9 @@
 - Общая версия обоих скиллов (`0.7.0-dev`) из `skills/package.json`, единый
   `skills/CHANGELOG.md` и плагин-манифесты `.claude-plugin/plugin.json`
   и `.claude-plugin/marketplace.json`; скиллы распространяются под MIT.
+- `parser3-apus`: значения без строкового представления (`bool`, `hash`,
+  `array`, `date`) в числовых опциях получают статическое сообщение класса,
+  а не приводятся к числу.
 
 ## До объединения
 

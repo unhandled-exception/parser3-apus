@@ -131,9 +131,10 @@ static int parse_int_or_fail(const String &text, const char *message) {
 }
 
 static int option_int(Value &value, const char *message) {
-	if(const String *text = value.get_string())
-		return parse_int_or_fail(*text, message);
-	return value.as_int();
+	const String *text = value.get_string();
+	if(!text)
+		throw Exception(PARSER_RUNTIME, 0, message);
+	return parse_int_or_fail(*text, message);
 }
 
 /// Необязательный числовой аргумент метода: пустая строка берёт значение
