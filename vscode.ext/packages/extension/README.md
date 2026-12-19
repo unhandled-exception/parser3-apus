@@ -154,6 +154,15 @@ Node.js. For another editor or a system installation, use the standalone
   `call::`/`render::`/`redirect::` and `call->`/`render->`/`redirect->`, hash
   forms `$.call[...]`/`$.render[...]`/`$.redirect[...]`, path variables and
   `assignModule` chains are not resolved.
+  Reading the last segment of an explicit chain (`$obj.name`, `$.name`,
+  `$self.name`) without a real field, property or hash key resolves to a method
+  of the receiver class (taking into account `@BASE`, mixins, aliases, modules
+  and `$core…`); a found field wins over a same-named method, and writing
+  `$obj.name[...]` remains a property or field write. For project methods such
+  reads participate in definition, references, rename, hover and code actions;
+  for catalog methods definition and rename return empty results, references
+  find reads, and hover uses catalog info. Template context keys `$.name` and
+  variables holding a junction are not renamed with the method.
 - Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
   callback variables, model aliases, class fields and ORM keys,
   `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
@@ -435,6 +444,16 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `call::`/`render::`/`redirect::` и `call->`/`render->`/`redirect->`, хеш-формы
   `$.call[...]`/`$.render[...]`/`$.redirect[...]`, переменные в пути и цепочки
   `assignModule` не разрешаются.
+  Чтение последнего сегмента явной цепочки (`$obj.name`, `$.name`, `$self.name`)
+  без реального поля, свойства или ключа hash разрешается в метод
+  класса-получателя (с учётом `@BASE`, миксинов, алиасов, модулей и `$core…`);
+  найденное поле перекрывает одноимённый метод, а запись `$obj.name[...]`
+  остаётся обращением к свойству или полю. Для проектных методов такие чтения
+  участвуют в definition, references, rename, hover и code actions; для
+  каталожных методов definition и rename возвращают пустой результат,
+  references находят вхождения таких чтений, а hover берёт сведения из
+  каталога. Ключи шаблонного контекста `$.name` и переменные с junction
+  не переименовываются вместе с методом.
 - Редактирование и быстрые исправления: Rename (`F2`) переименовывает локальные
   переменные, параметры, callback-переменные `foreach`, алиасы моделей, поля
   классов и ORM-ключи, свойства `@GET_*`/`@SET_*` (getter/setter и использования),

@@ -278,44 +278,62 @@ function detectRename(
   const propertyHit = variablePropertyAt(file, offset);
   if (propertyHit) {
     const { occurrence, index: segmentIndex } = propertyHit;
-    if (
-      file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.'
-    ) {
-      return undefined;
-    }
-    const fieldText = file.text.slice(
-      occurrence.propertyNameRanges[segmentIndex]!.start,
-      occurrence.propertyNameRanges[segmentIndex]!.end,
-    );
+    const isDollarDot =
+      file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.';
     const range = occurrence.propertyNameRanges[segmentIndex]!;
+    const fieldText = file.text.slice(range.start, range.end);
     const resolution = project.resolveVariablePropertySegment(
       file,
       occurrence,
       segmentIndex,
     );
-    const property = propertyFromResolution(resolution);
-    if (property) {
+    if (!isDollarDot) {
+      const property = propertyFromResolution(resolution);
+      if (property) {
+        return {
+          kind: 'property',
+          file,
+          range,
+          placeholder: property.propertyName,
+          className: property.className,
+          propertyName: property.propertyName,
+        };
+      }
+      if (resolution.modules.length > 0) {
+        const target = resolution.modules[0]!;
+        return {
+          kind: 'module',
+          file,
+          range,
+          placeholder: target.binding.name,
+          binding: target.binding,
+        };
+      }
+      if (resolution.fields.length > 0) {
+        const target = resolution.fields[0]!;
+        return {
+          kind: 'field',
+          file,
+          range,
+          placeholder: target.fieldName,
+          className: target.className,
+          fieldName: target.fieldName,
+        };
+      }
+    }
+    if (resolution.methods.length > 0) {
       return {
-        kind: 'property',
+        kind: 'method',
         file,
         range,
-        placeholder: property.propertyName,
-        className: property.className,
-        propertyName: property.propertyName,
+        placeholder: fieldText,
+        methodName: occurrence.propertyChain[segmentIndex]!,
+        startClasses: resolution.methods.map((declaration) => declaration.method.className),
       };
     }
-    if (resolution.modules.length > 0) {
-      const target = resolution.modules[0]!;
-      return {
-        kind: 'module',
-        file,
-        range,
-        placeholder: target.binding.name,
-        binding: target.binding,
-      };
-    }
-    if (resolution.fields.length > 0) {
-      const target = resolution.fields[0]!;
+    if (resolution.catalogMethod) return undefined;
+    if (!isDollarDot && resolution.unresolvedFields.length > 0) {
+      const target = resolution.unresolvedFields[0]!;
       return {
         kind: 'field',
         file,
@@ -753,7 +771,12 @@ function collectFieldEdits(
   const fieldMatch = (resolution: ChainSegmentResolution): boolean =>
     resolution.fields.some(
       (target) => target.fieldName === fieldName && family.has(target.className),
-    );
+    ) ||
+    (resolution.methods.length === 0 &&
+      !resolution.catalogMethod &&
+      resolution.unresolvedFields.some(
+        (target) => target.fieldName === fieldName && family.has(target.className),
+      ));
   for (const file of project.getFiles()) {
     for (const occurrence of file.parse.symbols.variables) {
       if (project.isDynamicOffset(file, occurrence.range.start)) continue;
@@ -997,6 +1020,9 @@ function collectMethodEdits(
         edits.push({ file, range: call.methodRange, newText: newName });
       }
     }
+  }
+  for (const occurrence of project.getMethodReadOccurrences(methodName, keys)) {
+    edits.push({ file: occurrence.file, range: occurrence.range, newText: newName });
   }
   return edits;
 }

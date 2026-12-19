@@ -72,8 +72,10 @@ function propertyAccessFromResolution(
       setters: names.setters.length > 0 ? names.setters : resolution.setters,
     };
   }
-  if (resolution.fields.length !== 1) return undefined;
-  const target = resolution.fields[0]!;
+  const candidates =
+    resolution.fields.length > 0 ? resolution.fields : resolution.unresolvedFields;
+  if (candidates.length !== 1) return undefined;
+  const target = candidates[0]!;
   const names = explicitNames(project, target.className, target.fieldName);
   return {
     className: target.className,
@@ -94,10 +96,16 @@ function propertyAccessAt(
     for (let i = 0; i < occurrence.propertyNameRanges.length; i++) {
       const range = occurrence.propertyNameRanges[i]!;
       if (offset < range.start || offset > range.end) continue;
-      if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
+      const isDollarDot =
+        file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.';
+      const resolution = project.resolveVariablePropertySegment(file, occurrence, i);
+      if (
+        isDollarDot &&
+        (occurrence.kind === 'write' ||
+          (resolution.methods.length === 0 && !resolution.catalogMethod))
+      ) {
         return undefined;
       }
-      const resolution = project.resolveVariablePropertySegment(file, occurrence, i);
       const role: 'read' | 'write' =
         occurrence.kind === 'write' && i === occurrence.propertyChain.length - 1
           ? 'write'

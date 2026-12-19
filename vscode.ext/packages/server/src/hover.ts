@@ -12,6 +12,7 @@ import {
   ForeachBindingInfo,
   IndexedFile,
   ProjectIndex,
+  ProjectMethodDeclaration,
   StaticValue,
   WorkspaceManager,
   staticValueClasses,
@@ -143,12 +144,10 @@ function describeMethodDeclaration(
   ]);
 }
 
-function describeRouteTarget(
+function describeMethodDeclarations(
   project: ProjectIndex,
-  file: IndexedFile,
-  hit: RouteTargetHit,
+  declarations: ProjectMethodDeclaration[],
 ): Hover | undefined {
-  const declarations = resolveRouteMethodDeclarations(project, file, hit);
   if (declarations.length === 0) return undefined;
   const hovers = declarations.map((declaration) =>
     describeMethodDeclaration(project, declaration.file, declaration.method),
@@ -160,6 +159,17 @@ function describeRouteTarget(
       value: hovers.map((hover) => hover.contents.value).join('\n\n---\n\n'),
     },
   };
+}
+
+function describeRouteTarget(
+  project: ProjectIndex,
+  file: IndexedFile,
+  hit: RouteTargetHit,
+): Hover | undefined {
+  return describeMethodDeclarations(
+    project,
+    resolveRouteMethodDeclarations(project, file, hit),
+  );
 }
 
 function describeCatalogMethod(
@@ -263,7 +273,9 @@ function describeField(
       setters,
       exportedFields: [],
       fields: [],
+      unresolvedFields: [],
       hashKeys: [],
+      methods: [],
       explicit: true,
       explicitName: fieldName,
       types: fieldTypes,
@@ -293,7 +305,6 @@ function describeResolution(
     ]);
   }
   if (resolution.modules.length > 0) return describeModuleBinding(project, resolution.modules);
-  if (resolution.hashKeys.length > 0) return describeHashKeys(resolution);
   if (resolution.fields.length > 0) {
     const described: Array<{ hover: Hover; className: string }> = [];
     for (const field of resolution.fields) {
@@ -310,6 +321,17 @@ function describeResolution(
       ];
       return markdownHover(`$self.${fieldName}`, undefined, meta);
     }
+  }
+  if (resolution.hashKeys.length > 0) return describeHashKeys(resolution);
+  if (resolution.methods.length > 0) {
+    return describeMethodDeclarations(project, resolution.methods);
+  }
+  if (resolution.catalogMethod) {
+    return describeCatalogMethod(
+      project,
+      resolution.catalogMethod.className,
+      resolution.catalogMethod.methodName,
+    );
   }
   return undefined;
 }

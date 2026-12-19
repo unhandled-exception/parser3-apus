@@ -1878,6 +1878,172 @@ describe('navigation', () => {
     expect(links.some((link) => link.range.start.line === missingLine)).toBe(false);
   });
 
+  it('F29: $obj.method ведёт к методу через PF2-цепочку и не перекрывает поле', () => {
+    const { dir, cfg } = setup('f29');
+    const ws = openWorkspace(dir, cfg);
+    const core = path.join(dir, 'models', 'core.p');
+    const profile = path.join(dir, 'models', 'profile', 'profile.p');
+    const baseProfile = path.join(dir, 'models', 'profile', 'base_profile.p');
+    const structs = path.join(dir, 'models', 'profile', 'structs.p');
+
+    const methodLine = posOf(profile, '@buildSummary', 0, 1).line;
+    expect(
+      def(ws, core, 'buildSummary]', 0, 0).map((d) => [d.uri, d.range.start.line]),
+    ).toEqual([[uriOf(profile), methodLine]]);
+    expect(
+      def(ws, core, 'aliasProfile.buildSummary', 0, 'aliasProfile.'.length).map(
+        (d) => [d.uri, d.range.start.line],
+      ),
+    ).toEqual([[uriOf(profile), methodLine]]);
+    expect(
+      def(ws, core, 'profile.baseMethod', 0, 'profile.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(baseProfile), posOf(baseProfile, '@baseMethod', 0, 1).line]]);
+    expect(
+      def(ws, core, 'profile.mixinMethod', 0, 'profile.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(structs), posOf(structs, '@mixinMethod', 0, 1).line]]);
+
+    expect(
+      def(ws, profile, '$self.pendingField', 0, '$self.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(profile), posOf(profile, '@pendingField', 0, 1).line]]);
+    expect(
+      def(ws, profile, '$self.withField', 0, '$self.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([
+      [uriOf(profile), posOf(profile, '$self.withField[', 0, '$self.'.length).line],
+      [uriOf(profile), posOf(profile, '$self.withField[', 1, '$self.'.length).line],
+    ]);
+    expect(
+      def(ws, profile, '$self.buildSummary', 0, '$self.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(profile), methodLine]]);
+    expect(
+      def(ws, profile, '$.buildSummary', 0, '$.'.length).map((d) => [d.uri, d.range.start.line]),
+    ).toEqual([[uriOf(profile), methodLine]]);
+
+    const hover = hoverText(ws, core, 'buildSummary]', 0, 0)!;
+    expect(hover).toContain('@buildSummary[aOptions]');
+    expect(hover).toContain('Сводка профиля');
+    expect(hover).toContain('Хвост buildSummary');
+    expect(hover).toContain('Класс: Profile');
+
+    const fieldHover = hoverText(ws, profile, '$self.withField', 0, '$self.'.length)!;
+    expect(fieldHover).toContain('$self.withField');
+    expect(fieldHover).toContain('Владелец: Profile');
+    expect(fieldHover).not.toContain('@withField[]');
+
+    // У каталожного метода definition пустой, references ищут вхождения, а hover использует каталог.
+    expect(
+      def(ws, core, '$lDate.now', 0, '$lDate.'.length),
+    ).toEqual([]);
+    expect(
+      getReferences(ws, uriOf(core), posOf(core, '$lDate.now', 0, '$lDate.'.length), true).map(
+        (ref) => [ref.uri, ref.range.start],
+      ),
+    ).toEqual([[uriOf(core), posOf(core, '$lDate.now', 0, '$lDate.'.length)]]);
+    const catalogHover = hoverText(ws, core, '$lDate.now', 0, '$lDate.'.length)!;
+    expect(catalogHover).toContain('date.now');
+    expect(catalogHover).toContain('Класс: date');
+    expect(catalogHover).toContain('каталог');
+
+    // Поле в наследнике не перехватывает чтение метода у базового класса.
+    expect(
+      def(ws, core, '$lBase.sharedField', 0, '$lBase.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(baseProfile), posOf(baseProfile, '@sharedField', 0, 1).line]]);
+    const childProfile = path.join(dir, 'models', 'profile', 'child_profile.p');
+    expect(
+      def(ws, core, '$lChild.sharedField', 0, '$lChild.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([
+      [uriOf(childProfile), posOf(childProfile, '$self.sharedField[', 0, '$self.'.length).line],
+    ]);
+  });
+
+  it('F29b: references и запись $obj.method — метод отдельно от ключей и записей полей', () => {
+    const { dir, cfg } = setup('f29');
+    const ws = openWorkspace(dir, cfg);
+    const core = path.join(dir, 'models', 'core.p');
+    const profile = path.join(dir, 'models', 'profile', 'profile.p');
+    const profilePath = fs.realpathSync(profile);
+    const corePath = fs.realpathSync(core);
+    const methodLine = posOf(profile, '@buildSummary', 0, 1).line;
+
+    const methodRefs = getReferences(
+      ws,
+      uriOf(profile),
+      posOf(profile, '@buildSummary', 0, 1),
+      true,
+    );
+    const refKeys = methodRefs.map(
+      (ref) => `${new URL(ref.uri).pathname}|${ref.range.start.line}|${ref.range.start.character}`,
+    );
+    const expectedCoreRead = (needle: string, delta: number) => {
+      const pos = posOf(core, needle, 0, delta);
+      return `${corePath}|${pos.line}|${pos.character}`;
+    };
+    expect(refKeys).toContain(`${profilePath}|${methodLine}|${posOf(profile, '@buildSummary', 0, 1).character}`);
+    expect(refKeys).toContain(
+      expectedCoreRead('buildSummary]', 0),
+    );
+    expect(refKeys).toContain(
+      expectedCoreRead('aliasProfile.buildSummary', 'aliasProfile.'.length),
+    );
+    expect(refKeys).toContain(
+      expectedCoreRead(
+        '$.buildSummary[$core.example.forms.profile.buildSummary]',
+        '$.buildSummary[$core.example.forms.profile.'.length,
+      ),
+    );
+    // Запись $lProfile.buildSummary[...] и ключ $.buildSummary[...] — не метод.
+    expect(refKeys).not.toContain(
+      expectedCoreRead('$lProfile.buildSummary[1]', '$lProfile.'.length),
+    );
+    expect(refKeys).not.toContain(
+      expectedCoreRead('$.buildSummary[$core.example.forms.profile.buildSummary]', 2),
+    );
+    const callPos = posOf(profile, '^self.buildSummary[]', 0, '^self.'.length);
+    const readRefs = getReferences(
+      ws,
+      uriOf(core),
+      posOf(core, 'buildSummary]', 0, 0),
+      true,
+    );
+    expect(
+      readRefs.some(
+        (ref) =>
+          ref.uri === uriOf(profile) &&
+          ref.range.start.line === callPos.line &&
+          ref.range.start.character === callPos.character,
+      ),
+    ).toBe(true);
+    expect(
+      def(ws, core, '$lProfile.buildSummary[1]', 0, '$lProfile.'.length),
+    ).toEqual([]);
+    const writeDef = def(ws, profile, '$self.withField[', 0, '$self.'.length);
+    expect(writeDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(profile), posOf(profile, '$self.withField[', 0, '$self.'.length).line],
+      [uriOf(profile), posOf(profile, '$self.withField[', 1, '$self.'.length).line],
+    ]);
+    expect(writeDef.some((d) => d.range.start.line === posOf(profile, '@withField', 0, 1).line)).toBe(false);
+  });
+
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {
     const dir = tmpDir();
     const cfg = tmpDir();

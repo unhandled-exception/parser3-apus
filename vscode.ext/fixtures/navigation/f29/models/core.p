@@ -1,0 +1,30 @@
+@USE
+profile/structs.p
+@USE
+example.p
+@CLASS
+Core
+@BASE
+pfModelTable
+
+@create[aOptions]
+  ^BASE:create[$aOptions]
+  ^self.assignModule[example;models/example.p@Example]
+
+@run[]
+  $buildSummary[$core.example.forms.profile.buildSummary]
+  $baseSummary[$core.example.forms.profile.baseMethod]
+  $mixinSummary[$core.example.forms.profile.mixinMethod]
+  $aliasProfile[$core.example.forms.profile]
+  $aliasSummary[$aliasProfile.buildSummary]
+  $lProfile[$core.example.forms.profile]
+  $lProfile.buildSummary[1]
+  $lDate[^date::create[]]
+  $dateNow[$lDate.now]
+  $lBase[^BaseProfile::create[]]
+  $baseShared[$lBase.sharedField]
+  $lChild[^ChildProfile::create[]]
+  $childShared[$lChild.sharedField]
+  ^self.assignVars[
+    $.buildSummary[$core.example.forms.profile.buildSummary]
+  ]

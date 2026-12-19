@@ -367,7 +367,9 @@ function resolutionHasTargets(
     resolution.setters.length > 0 ||
     resolution.exportedFields.length > 0 ||
     resolution.fields.length > 0 ||
-    resolution.hashKeys.length > 0
+    resolution.hashKeys.length > 0 ||
+    resolution.methods.length > 0 ||
+    resolution.catalogMethod !== undefined
   );
 }
 
@@ -381,7 +383,9 @@ function hashEntryResolution(
     setters: [],
     exportedFields: [],
     fields: [],
+    unresolvedFields: [],
     hashKeys: [entry],
+    methods: [],
     explicit: false,
     types: [],
   };
@@ -472,6 +476,9 @@ function resolutionDefinitionLocations(
   for (const key of resolution.hashKeys) {
     locations.push(locationAt(key.file, key.range));
   }
+  for (const method of resolution.methods) {
+    locations.push(locationAt(method.file, method.method.nameRange));
+  }
   return resolution.modules.length > 0
     ? dedupeLocationsOrdered(locations)
     : dedupeLocations(locations);
@@ -535,6 +542,20 @@ function resolutionMatches(
       return true;
     }
   }
+  if (clicked.methods.length > 0) {
+    const ids = new Set(clicked.methods.map((declaration) => methodDeclId(declaration)));
+    if (candidate.methods.some((declaration) => ids.has(methodDeclId(declaration)))) {
+      return true;
+    }
+  }
+  if (
+    clicked.catalogMethod &&
+    candidate.catalogMethod &&
+    clicked.catalogMethod.className === candidate.catalogMethod.className &&
+    clicked.catalogMethod.methodName === candidate.catalogMethod.methodName
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -561,6 +582,9 @@ function collectResolutionReferences(
     }
     for (const key of resolution.hashKeys) {
       locations.push(locationAt(key.file, key.range));
+    }
+    for (const method of resolution.methods) {
+      locations.push(locationAt(method.file, method.method.nameRange));
     }
   }
   if (resolution.fields.length > 0) {
@@ -1015,6 +1039,20 @@ export function getReferences(
       propertyHit.occurrence,
       propertyHit.index,
     );
+    if (resolution.methods.length > 0) {
+      return dedupeLocations(
+        referencesForProjectMethod(project, resolution.methods, includeDeclaration),
+      );
+    }
+    if (resolution.catalogMethod) {
+      return dedupeLocations(
+        referencesForCatalogMethod(
+          project,
+          resolution.catalogMethod.className,
+          resolution.catalogMethod.methodName,
+        ),
+      );
+    }
     if (resolutionHasTargets(resolution)) {
       return dedupeLocations(
         collectResolutionReferences(project, index, resolution, includeDeclaration),
@@ -1173,6 +1211,9 @@ function referencesForProjectMethod(
       locations.push(locationAt(file, call.methodRange));
     }
   }
+  for (const occurrence of project.getMethodReadOccurrences(targetMethodName, targetKeys)) {
+    locations.push(locationAt(occurrence.file, occurrence.range));
+  }
   return dedupeLocations(locations);
 }
 
@@ -1196,6 +1237,12 @@ function referencesForCatalogMethod(
     ) {
       locations.push(locationAt(file, call.methodRange));
     }
+  }
+  for (const occurrence of project.getCatalogMethodReadOccurrences(
+    catalogClass,
+    catalogMethod,
+  )) {
+    locations.push(locationAt(occurrence.file, occurrence.range));
   }
   return dedupeLocations(locations);
 }
