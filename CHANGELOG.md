@@ -107,6 +107,10 @@
   path/query/fragment, params, kind, `$.decode(true)`), тесты
   `TestApusNet` и README; экспериментальный класс вне namespace `apus/`
   (#255).
+- `apus/crypto` и `apus/legacy`: общие хелперы разбора числового
+  аргумента и чтения сырых байтов строки, один разбор префикса заголовка
+  и меньше копий заголовка/тела в `seal`/`open_into`, HMAC и HKDF без
+  `EVP_MD_fetch` (#362).
 
 ### Исправлено
 

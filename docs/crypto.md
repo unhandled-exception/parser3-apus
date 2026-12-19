@@ -16,7 +16,7 @@
 
 - OpenSSL ≥ 3.0 — обязательная системная зависимость `configure` и `apus build`: нужны заголовки и `libcrypto`; в Debian/Ubuntu это пакет `libssl-dev`. Если установлен `pkg-config`, он ищет флаги; иначе сборка добавляет `-lcrypto`. Без OpenSSL или со слишком старой версией `configure` завершается ошибкой — откатов и автоопределения нет.
 - Production profile (`--strip --with-amqp --with-redis`) остаётся прежним, crypto-флаг в него не входит. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL обязателен всегда.
-- AES-GCM, AES-CBC и legacy `cbc-no-iv`, HKDF-SHA256, HMAC-SHA256 и SHA-256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `EVP_MD_fetch`, `NULL` propq). Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
+- AES-GCM, AES-CBC и legacy `cbc-no-iv`, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
 - Ошибка OpenSSL или fetch превращается в ошибку `apus/crypto` со статическим текстом (ADR 0008); OpenSSL error stack в сообщение не попадает.
 - Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `aes-genkey`, паролей `genpassword` и солей `argon2id-crypt`, `RAND_bytes` для IV/nonce `aes-encrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
 - Класс сравнивает CBC HMAC-тег через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).

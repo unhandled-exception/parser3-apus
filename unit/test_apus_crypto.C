@@ -486,6 +486,18 @@ static void test_parse_header() {
 
 	// open() keeps its historical error precedence: algo/kdf errors win over
 	// later structural errors.
+	std::string bad_algo = gcm;
+	bad_algo[4] = 9;
+	bad_algo[10] = 0;
+	code = Error::Code::OK;
+	try {
+		open(bad_algo, (const unsigned char *)"x", 1);
+	} catch(const Error &error) {
+		code = error.code;
+	}
+	check(code == Error::Code::BAD_ALGO,
+		"open reports unknown algorithm before invalid IV length");
+
 	std::string bad_kdf = gcm;
 	bad_kdf[5] = 7;
 	bad_kdf[10] = 0;

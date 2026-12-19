@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 namespace pa_apus_crypto {
 namespace openssl {
@@ -28,9 +29,10 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 	const unsigned char *info, std::size_t info_len,
 	std::size_t output_len);
 
-/** HMAC-SHA256. Returns a 32-byte digest. */
+/** HMAC-SHA256 по двум последовательным частям данных. Возвращает 32-байтовый
+	дайджест. */
 std::string hmac_sha256(const unsigned char *key, std::size_t key_len,
-	const unsigned char *data, std::size_t data_len);
+	std::string_view first_part, std::string_view second_part);
 
 /** AES-GCM encrypt. Writes plaintext_len bytes to ciphertext and tag_len
 	bytes to tag. */
