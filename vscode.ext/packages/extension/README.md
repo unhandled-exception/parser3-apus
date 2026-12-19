@@ -145,6 +145,15 @@ Node.js. For another editor or a system installation, use the standalone
   the `assignModule` chain, listing every renderer when several controllers
   render the same template. Hover and semantic tokens cover template methods,
   paths and context variables.
+  A literal plain path `target` in the second argument of `^router.assign` and
+  `^self.router.assign` navigates to the route method (`@/path`,
+  `@/path<get>`) in the current controller and its `@BASE` hierarchy following
+  `makeActionNames` (root `INDEX`/`/` variants and the `@/DEFAULT` fallback);
+  definition, document link (when all found methods are in one file) and hover
+  listing all candidates work on `target`. Prefixed forms
+  `call::`/`render::`/`redirect::` and `call->`/`render->`/`redirect->`, hash
+  forms `$.call[...]`/`$.render[...]`/`$.redirect[...]`, path variables and
+  `assignModule` chains are not resolved.
 - Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
   callback variables, model aliases, class fields and ORM keys,
   `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
@@ -417,6 +426,15 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   получателя вызова — контроллера-рендерера или класса из цепи `assignModule`;
   при нескольких рендерерах перечисляются все. Hover и семантические токены
   покрывают методы, пути и контекстные переменные шаблонов.
+  Литеральный простой путь `target` во втором аргументе `^router.assign`
+  и `^self.router.assign` ведёт к методу-маршруту (`@/path`, `@/path<get>`)
+  в текущем контроллере и его `@BASE`-иерархии по правилам `makeActionNames`
+  (корневые `INDEX`/`/`-варианты и запасной вариант — `@/DEFAULT`); на `target`
+  работают definition, document link (если все найденные методы в одном файле)
+  и hover со всеми кандидатами. Префиксные формы
+  `call::`/`render::`/`redirect::` и `call->`/`render->`/`redirect->`, хеш-формы
+  `$.call[...]`/`$.render[...]`/`$.redirect[...]`, переменные в пути и цепочки
+  `assignModule` не разрешаются.
 - Редактирование и быстрые исправления: Rename (`F2`) переименовывает локальные
   переменные, параметры, callback-переменные `foreach`, алиасы моделей, поля
   классов и ORM-ключи, свойства `@GET_*`/`@SET_*` (getter/setter и использования),

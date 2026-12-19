@@ -80,6 +80,25 @@ afterEach(() => {
   for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
+const UNSUPPORTED_ROUTE_TARGETS = [
+  ';call::someHandler',
+  ';call->someHandler',
+  ';render::views/base.pt',
+  ';redirect::/elsewhere',
+  ';render->views/base.pt',
+  ';redirect->/elsewhere',
+  ';$.call[handler]',
+  ';$.render[views/base.pt]',
+  ';$.redirect[/elsewhere]',
+  ';docs/$name',
+  ';$(docs/notifications)',
+  ';$[docs/notifications]',
+  ';parts/*rest',
+  ';parts/:period',
+  ';"docs/notifications"',
+  ';docs/notifications + extra',
+];
+
 describe('navigation', () => {
   it('F1: @USE resolves relative to the directive file and classes/methods are global', () => {
     const { dir, cfg } = setup('f1');
@@ -1661,6 +1680,202 @@ describe('navigation', () => {
       expect(intHover).toContain('@int[aQuery;aSQLOptions;aOptions]');
       expect(intHover).toContain('Класс: pfSQLConnection');
     }
+  });
+
+  it('F28: ведёт с target в ^router.assign к методу-маршруту контроллера', () => {
+    const { dir, cfg } = setup('f28');
+    const ws = openWorkspace(dir, cfg);
+    const controller = path.join(dir, 'controllers', 'notifications.p');
+
+    const docsTarget = def(ws, controller, ';docs/notifications', 0, 1);
+    expect(docsTarget.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(controller), posOf(controller, '@/docs/notifications', 0, 1).line],
+    ]);
+    // Переход работает в любой позиции строки target.
+    expect(def(ws, controller, ';docs/notifications', 0, ';docs/notifications'.length - 1)).toEqual(
+      docsTarget,
+    );
+    // За закрывающим `]` перехода нет: правый конец диапазона не включается.
+    expect(def(ws, controller, ';docs/notifications', 0, ';docs/notifications'.length)).toEqual(
+      [],
+    );
+    // Ведущий слэш и регистр пути нормализуются как в PF2.
+    expect(
+      def(ws, controller, ';/download/mass-notification-pdf', 0, 2).map((d) => d.range.start.line),
+    ).toEqual([posOf(controller, '@/download/mass-notification-pdf<get>', 0, 1).line]);
+    expect(
+      def(ws, controller, ';Parts/Balance/Year-Services', 0, 1).map(
+        (d) => d.range.start.line,
+      ),
+    ).toEqual([posOf(controller, '@/parts/balance/year-services', 0, 1).line]);
+    // ^self.router.assign тоже поддерживается.
+    expect(
+      def(ws, controller, ';self-route]', 0, 1).map((d) => d.range.start.line),
+    ).toEqual([posOf(controller, '@/self-route', 0, 1).line]);
+    // Чужой .assign не считается router.assign.
+    expect(def(ws, controller, ';other-class-target', 0, 1)).toEqual([]);
+  });
+
+  it('F28b: методы-маршруты — HTTP-суффиксы, @BASE, корень, @/DEFAULT и пропуски', () => {
+    const { dir, cfg } = setup('f28');
+    const ws = openWorkspace(dir, cfg);
+    const controller = path.join(dir, 'controllers', 'notifications.p');
+    const base = path.join(dir, 'controllers', 'base.p');
+    const line = (file: string, needle: string) => posOf(file, needle, 0, 1).line;
+
+    const monthly = def(ws, controller, ';parts/balance/month-services', 0, 1);
+    expect(monthly.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(controller), line(controller, '@/parts/balance/month-services<get>')],
+      [uriOf(controller), line(controller, '@/parts/balance/month-services<post>')],
+    ]);
+
+    expect(
+      def(ws, controller, ';base-only', 0, 1).map((d) => [d.uri, d.range.start.line]),
+    ).toEqual([[uriOf(base), line(base, '@/base-only')]]);
+    expect(
+      def(ws, controller, ';base-override', 0, 1).map((d) => [d.uri, d.range.start.line]),
+    ).toEqual([[uriOf(controller), line(controller, '@/base-override')]]);
+
+    const split = def(ws, controller, ';split-path', 0, 1);
+    expect(split.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(base), line(base, '@/split-path<post>')],
+      [uriOf(controller), line(controller, '@/split-path<get>')],
+    ]);
+
+    const root = def(ws, controller, 'root; /', 0, 'root; '.length);
+    expect(root.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(controller), line(controller, '@/INDEX')],
+      [uriOf(controller), line(controller, '@/INDEX<get>')],
+      [uriOf(controller), line(controller, '@/<get>')],
+      [uriOf(controller), line(controller, '@/[]')],
+    ]);
+
+    expect(
+      def(ws, controller, ';missing/target', 0, 1).map((d) => d.range.start.line),
+    ).toEqual([line(controller, '@/DEFAULT')]);
+
+    // Апостроф в URL-шаблоне не мешает найти разделитель аргументов.
+    expect(
+      def(ws, controller, ';docs/notifications]', 0, 1).map((d) => d.range.start.line),
+    ).toEqual([line(controller, '@/docs/notifications')]);
+
+    for (const needle of UNSUPPORTED_ROUTE_TARGETS) {
+      expect(def(ws, controller, needle, 0, 1), needle).toEqual([]);
+    }
+    // URL-шаблон (первый аргумент) не ведёт к методу-маршруту.
+    expect(def(ws, controller, 'docs/notifications/:template', 0, 1)).toEqual([]);
+  });
+
+  it('F28c: document links подчёркивают однозначный target и пропускают split-path', () => {
+    const { dir, cfg } = setup('f28');
+    const ws = openWorkspace(dir, cfg);
+    const controller = path.join(dir, 'controllers', 'notifications.p');
+    const base = path.join(dir, 'controllers', 'base.p');
+    const file = ws.findFileByUri(uriOf(controller))!;
+    const project = ws.getProjects()[0];
+    const text = fs.readFileSync(controller, 'utf8');
+    const links = getDocumentLinks(file, project);
+    const rangeOf = (needle: string, length: number) => {
+      const start = text.indexOf(needle) + 1;
+      return {
+        start: offsetToPosition(text, start),
+        end: offsetToPosition(text, start + length),
+      };
+    };
+
+    expect(links).toHaveLength(11);
+    expect(links).toContainEqual({
+      range: rangeOf(';docs/notifications', 'docs/notifications'.length),
+      target: uriOf(controller),
+    });
+    expect(links).toContainEqual({
+      range: rangeOf(';base-only', 'base-only'.length),
+      target: uriOf(base),
+    });
+    expect(links).toContainEqual({
+      range: rangeOf(';base-override', 'base-override'.length),
+      target: uriOf(controller),
+    });
+    expect(links).toContainEqual({
+      range: rangeOf(';self-route', 'self-route'.length),
+      target: uriOf(controller),
+    });
+    expect(links.some((link) => link.target === uriOf(controller))).toBe(true);
+    expect(links.filter((link) => link.target === uriOf(base))).toHaveLength(1);
+
+    const splitLine = offsetToPosition(text, text.indexOf(';split-path') + 1).line;
+    expect(links.some((link) => link.range.start.line === splitLine)).toBe(false);
+    for (const needle of [...UNSUPPORTED_ROUTE_TARGETS, ';other-class-target']) {
+      const line = offsetToPosition(text, text.indexOf(needle) + 1).line;
+      expect(links.some((link) => link.range.start.line === line), needle).toBe(false);
+    }
+  });
+
+  it('F28d: hover на target показывает метод-маршрут, документацию и кандидаты', () => {
+    const { dir, cfg } = setup('f28');
+    const ws = openWorkspace(dir, cfg);
+    const controller = path.join(dir, 'controllers', 'notifications.p');
+
+    const docsHover = hoverText(ws, controller, ';docs/notifications', 0, 1)!;
+    expect(docsHover).toContain('@/docs/notifications[]');
+    expect(docsHover).toContain('Показывает документацию уведомлений');
+    expect(docsHover).toContain('Класс: NotificationsController');
+    expect(docsHover).toContain('Происхождение: проект');
+
+    const baseHover = hoverText(ws, controller, ';base-only', 0, 1)!;
+    expect(baseHover).toContain('@/base-only[]');
+    expect(baseHover).toContain('Базовый метод-маршрут');
+    expect(baseHover).toContain('Класс: BaseController');
+
+    const monthlyHover = hoverText(ws, controller, ';parts/balance/month-services', 0, 1)!;
+    expect(monthlyHover).toContain('@/parts/balance/month-services<get>[aRequest]');
+    expect(monthlyHover).toContain('@/parts/balance/month-services<post>[aRequest]');
+    expect(monthlyHover).toContain('Класс: NotificationsController');
+
+    const splitHover = hoverText(ws, controller, ';split-path', 0, 1)!;
+    expect(splitHover).toContain('@/split-path<get>[aRequest]');
+    expect(splitHover).toContain('@/split-path<post>[aRequest]');
+    expect(splitHover).toContain('Класс: NotificationsController');
+    expect(splitHover).toContain('Класс: BaseController');
+
+    expect(hoverText(ws, controller, ';missing/target', 0, 1)).toContain('@/DEFAULT[]');
+    expect(hoverText(ws, controller, ';self-route', 0, 1)).toContain('@/self-route[]');
+    const commentedHover = hoverText(ws, controller, ';commented', 0, 1)!;
+    expect(commentedHover).toContain('@/commented[]');
+    expect(commentedHover).toContain('Комментарий заголовка');
+    for (const needle of UNSUPPORTED_ROUTE_TARGETS) {
+      expect(hoverText(ws, controller, needle, 0, 1), needle).toBeUndefined();
+    }
+    expect(hoverText(ws, controller, 'docs/notifications/:template', 0, 1)).toBeUndefined();
+    expect(hoverText(ws, controller, ';docs/notifications', 0, ';docs/notifications'.length)).toBeUndefined();
+  });
+
+  it('F28e: без @/DEFAULT пустой target не ведёт, не подчёркивается и не даёт hover', () => {
+    const { dir, cfg } = setup('f28');
+    const ws = openWorkspace(dir, cfg);
+    const controller = path.join(dir, 'controllers', 'no_default.p');
+    const file = ws.findFileByUri(uriOf(controller))!;
+    const project = ws.getProjects()[0];
+    const text = fs.readFileSync(controller, 'utf8');
+    const links = getDocumentLinks(file, project);
+
+    expect(
+      def(ws, controller, ';present', 0, 1).map((d) => [d.uri, d.range.start.line]),
+    ).toEqual([[uriOf(controller), posOf(controller, '@/present', 0, 1).line]]);
+    expect(hoverText(ws, controller, ';present', 0, 1)).toContain('@/present[]');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toEqual({
+      range: {
+        start: offsetToPosition(text, text.indexOf(';present') + 1),
+        end: offsetToPosition(text, text.indexOf(';present') + 1 + 'present'.length),
+      },
+      target: uriOf(controller),
+    });
+
+    expect(def(ws, controller, ';missing', 0, 1)).toEqual([]);
+    expect(hoverText(ws, controller, ';missing', 0, 1)).toBeUndefined();
+    const missingLine = offsetToPosition(text, text.indexOf(';missing') + 1).line;
+    expect(links.some((link) => link.range.start.line === missingLine)).toBe(false);
   });
 
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {

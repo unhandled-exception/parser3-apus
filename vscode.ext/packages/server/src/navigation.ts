@@ -14,6 +14,7 @@ import {
   staticValueClasses,
 } from './project';
 import { compareLocations } from './util';
+import { findRouteTargetAt, resolveRouteMethodDeclarations } from './route-targets';
 import {
   VariableIndex,
   VariableTarget,
@@ -635,6 +636,14 @@ export function getDefinition(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
+  const routeTarget = findRouteTargetAt(file, offset);
+  if (routeTarget) {
+    return dedupeLocations(
+      projectMethodsToLocations(
+        resolveRouteMethodDeclarations(project, file, routeTarget),
+      ),
+    );
+  }
   const templateSymbol = project.findTemplateSymbolAt(file, offset);
   if (templateSymbol) {
     if (templateSymbol.kind === 'path-ref') {
