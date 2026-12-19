@@ -2685,14 +2685,14 @@ export class ProjectIndex {
     return this.templatePathRefsByFile.get(file.path) ?? [];
   }
 
-  findTemplatePathRefAt(file: IndexedFile, offset: number): TemplatePathRef | undefined {
+  private findTemplatePathRefAt(file: IndexedFile, offset: number): TemplatePathRef | undefined {
     for (const ref of this.getTemplatePathRefs(file)) {
       if (offset >= ref.pathRange.start && offset <= ref.pathRange.end) return ref;
     }
     return undefined;
   }
 
-  findTemplateContextUsageAt(
+  private findTemplateContextUsageAt(
     file: IndexedFile,
     offset: number,
   ): TemplateContextUsage | undefined {
@@ -2714,7 +2714,7 @@ export class ProjectIndex {
     return this.templateContextUsagesByFile.get(file.path) ?? [];
   }
 
-  findTemplateContextKeyAt(
+  private findTemplateContextKeyAt(
     file: IndexedFile,
     offset: number,
   ): TemplateContextKey | undefined {
