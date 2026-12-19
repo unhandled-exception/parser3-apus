@@ -52,6 +52,14 @@
     "directives": {
       "patterns": [
         {
+          "name": "meta.directive.template.parser3",
+          "match": "^(#@(?i:base|import))(?=\\s|$)(?:([ \\t]+)(\\S(?:.*?\\S)?))?(\\s*)$",
+          "captures": {
+            "1": { "name": "keyword.control.directive.parser3" },
+            "3": { "name": "string.unquoted.path.parser3" }
+          }
+        },
+        {
           "name": "meta.directive.class.parser3",
           "begin": "^(@)(CLASS)(?=\\s*$)",
           "beginCaptures": {

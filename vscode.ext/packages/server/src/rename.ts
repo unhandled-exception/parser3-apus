@@ -218,6 +218,12 @@ function detectRename(
   if (!file || !project) return undefined;
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return undefined;
+  if (
+    project.findTemplateContextKeyAt(file, offset) ||
+    project.findTemplateContextUsageAt(file, offset)
+  ) {
+    return undefined;
+  }
 
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) {
@@ -640,7 +646,16 @@ function classFamily(project: ProjectIndex, startClasses: string[]): Set<string>
     }
   }
   const family = new Set<string>();
-  const queue = [...startClasses];
+  const templateFamily = new Set<string>();
+  for (const cls of startClasses) {
+    for (const related of project.getTemplateRelatedClassNames(cls)) {
+      templateFamily.add(related);
+    }
+  }
+  const queue = [...startClasses, ...templateFamily];
+  if (templateFamily.size > 0 && project.findClassDeclarations('pfTemplateParserWrapper').length > 0) {
+    queue.push('pfTemplateParserWrapper');
+  }
   while (queue.length > 0) {
     const cls = queue.shift()!;
     if (family.has(cls)) continue;
@@ -649,11 +664,18 @@ function classFamily(project: ProjectIndex, startClasses: string[]): Set<string>
     for (const descendant of descendants.get(cls) ?? []) queue.push(descendant);
     for (const mixin of mixinsByClass.get(cls) ?? []) {
       queue.push(mixin);
-      for (const user of mixinUsers.get(mixin) ?? []) queue.push(user);
+      for (const user of mixinUserMap(mixinUsers, mixin)) queue.push(user);
     }
     for (const user of mixinUsers.get(cls) ?? []) queue.push(user);
   }
   return family;
+}
+
+function mixinUserMap(
+  map: Map<string, Set<string>>,
+  key: string,
+): Set<string> {
+  return map.get(key) ?? new Set<string>();
 }
 
 function methodKeysForFamily(

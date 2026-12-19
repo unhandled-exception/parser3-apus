@@ -109,6 +109,27 @@ Node.js. For another editor or a system installation, use the standalone
   Scope-aware document highlights group variables and locals by method, fields
   by class, hash-key options by enclosing construction, and methods by resolved
   class or receiver.
+- PF2 templates (`.pt`) are modelled as separate template classes with their
+  own local variables and methods instead of sharing `MAIN`. Each template's
+  `#@base` and `#@import` directives are highlighted, work as document links,
+  navigate to the target file and produce dependency edges. Template methods
+  resolve locally, through recursive `#@import`, the `#@base` chain and literal
+  `^import[...]` calls with PF2 precedence (own methods override imported and
+  base ones, later imports override earlier ones, then the base chain is
+  searched); `pfTemplateParserWrapper` methods are used only when its sources
+  are indexed in the workspace. Literal template paths in directives,
+  `^render[...]`, `^include[...]` and `$.template[...]` (with optional
+  `@function`) resolve with the approximate PF2 rules: `./path` relative to
+  the template directory, `/path` through project roots/`classPath`, and a bare
+  path relative, then roots/`classPath`, then a unique workspace suffix, with
+  no navigation on ambiguity. Context keys from the second argument of
+  `render`/`include` calls and from `$.render[$.template[...] $.context[...]]`
+  in `^router.assign` link non-local template reads such as `$var`,
+  `$self.__LOCAL__.var` and `$self.__GLOBAL__.var` to `$.var` keys (including
+  transitive flow through `#@base`, `#@import` and literal `^import`); definition
+  lists every context source, references on a key return template usages, and
+  renaming context variables is rejected so a single side is never changed alone.
+  Hover and semantic tokens cover template methods, paths and context variables.
 - Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
   callback variables, model aliases, class fields and ORM keys,
   `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
@@ -203,7 +224,10 @@ example, describe a custom SQL helper or wrapper in
 - No completion or unresolved-reference diagnostics in v1.
 - The extension does not resolve dynamic paths, names or receivers,
   `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
-  produces no false jumps or diagnostics for them.
+  produces no false jumps or diagnostics for them. Template path resolution
+  approximates PF2 without inferring controller `templateFolder`,
+  `templatePrefix`, `mountTo` or the real `searchPath`, and context rename is
+  intentionally unsupported.
 - Multi-root workspace: each folder is a separate project, with one server per
   window.
 - Basic highlighting does not know the catalog or SQL; semantic tokens require
@@ -343,6 +367,29 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   document highlight группирует переменные и locals по методу, поля по классу,
   hash-ключи опций по объёмлющей конструкции, а методы — по resolved классу
   или получателю.
+- Шаблоны PF2 (`.pt`) моделируются отдельными классами шаблонов со своими
+  локальными переменными и методами, а не общим `MAIN`. Директивы `#@base` и
+  `#@import` подсвечиваются, работают как ссылки документа, ведут к файлу
+  шаблона и дают рёбра зависимостей. Методы шаблона разрешаются локально,
+  через рекурсивные `#@import`, цепочку `#@base` и литеральные вызовы
+  `^import[...]` с приоритетом PF2 (собственные методы выше импортированных и
+  базовых, поздний импорт выше раннего, затем ищется цепочка `#@base`);
+  методы `pfTemplateParserWrapper` используются, только если его исходники
+  проиндексированы в workspace. Литеральные пути шаблонов в директивах,
+  `^render[...]`, `^include[...]` и `$.template[...]` (с опциональным
+  `@function`) разрешаются по приближённым правилам PF2: `./path` только
+  относительно каталога шаблона, `/path` по корням проекта/`classPath`,
+  простой путь — относительно каталога шаблона, затем по корням/`classPath`,
+  затем по уникальному суффиксу в workspace; при неоднозначности перехода нет.
+  Ключи контекста из второго аргумента вызовов `render`/`include` и из
+  `$.render[$.template[...] $.context[...]]` в `^router.assign` связывают
+  нелокальные чтения в шаблоне вроде `$var`, `$self.__LOCAL__.var` и
+  `$self.__GLOBAL__.var` с ключами `$.var` (включая транзитивную передачу по
+  `#@base`, `#@import` и литеральному `^import`); definition показывает все
+  источники контекста, references от ключа ведут к использованиям в шаблонах,
+  а переименование контекстных переменных отклоняется, чтобы никогда не менять
+  только одну сторону. Hover и семантические токены покрывают методы, пути и
+  контекстные переменные шаблонов.
 - Редактирование и быстрые исправления: Rename (`F2`) переименовывает локальные
   переменные, параметры, callback-переменные `foreach`, алиасы моделей, поля
   классов и ORM-ключи, свойства `@GET_*`/`@SET_*` (getter/setter и использования),
@@ -440,7 +487,10 @@ CST.
 - В v1 нет автодополнения и диагностик неразрешённых ссылок.
 - Расширение не разрешает динамические пути, имена и получатели, код
   `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
-  них ложных переходов и диагностик.
+  них ложных переходов и диагностик. Разрешение путей шаблонов приближает
+  PF2 без вывода `templateFolder`, `templatePrefix`, `mountTo` и реального
+  `searchPath` контроллеров; rename контекстных переменных намеренно не
+  поддерживается.
 - Multi-root workspace: каждая папка — отдельный проект, один сервер на окно.
 - Базовая подсветка не знает каталог и SQL; для семантических токенов нужен
   языковой сервер.

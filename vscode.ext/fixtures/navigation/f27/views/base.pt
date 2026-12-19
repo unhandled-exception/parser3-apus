@@ -1,0 +1,6 @@
+#@base /views/root.pt
+#@import ./imp1.pt
+#@import ./imp2.pt
+<div>$title $self.__LOCAL__.subtitle</div>
+@fromBase[]
+  $result[base]

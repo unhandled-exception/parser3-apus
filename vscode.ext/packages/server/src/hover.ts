@@ -393,6 +393,29 @@ export function getHover(
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return null;
 
+  const templatePathRef = project.findTemplatePathRefAt(file, offset);
+  if (templatePathRef) {
+    const targetFile = templatePathRef.targetPath
+      ? project.getFile(templatePathRef.targetPath)
+      : undefined;
+    return markdownHover(templatePathRef.rawPath, undefined, [
+      ...metaLine('Путь шаблона', templatePathRef.path),
+      ...(targetFile ? [`Файл: ${targetFile.path}`] : []),
+    ]);
+  }
+  const templateContextUsage = project.findTemplateContextUsageAt(file, offset);
+  if (templateContextUsage) {
+    return markdownHover(`$${templateContextUsage.name}`, undefined, [
+      'Область: контекстная переменная шаблона',
+    ]);
+  }
+  const templateContextKey = project.findTemplateContextKeyAt(file, offset);
+  if (templateContextKey) {
+    return markdownHover(`$.${templateContextKey.name}`, undefined, [
+      'Область: контекстная переменная шаблона',
+    ]);
+  }
+
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) {
     if (moduleDef.part === 'class') {

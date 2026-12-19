@@ -1,0 +1,4 @@
+@fromImp1[]
+  $result[$title]
+@shared[]
+  $result[imp1]

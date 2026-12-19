@@ -634,6 +634,23 @@ export function getDefinition(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
+  const templatePathRef = project.findTemplatePathRefAt(file, offset);
+  if (templatePathRef) {
+    const targetFile = templatePathRef.targetPath
+      ? project.getFile(templatePathRef.targetPath)
+      : undefined;
+    return targetFile ? [locationAt(targetFile, { start: 0, end: 0 })] : [];
+  }
+  const templateContextUsage = project.findTemplateContextUsageAt(file, offset);
+  if (templateContextUsage) {
+    return dedupeLocations(
+      project.getTemplateContextDefinitionLocations(file, templateContextUsage),
+    );
+  }
+  const templateContextKey = project.findTemplateContextKeyAt(file, offset);
+  if (templateContextKey) {
+    return [locationAt(templateContextKey.file, templateContextKey.range)];
+  }
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) {
     if (moduleDef.part === 'path') {
@@ -854,6 +871,51 @@ export function getReferences(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
+  const templatePathRef = project.findTemplatePathRefAt(file, offset);
+  if (templatePathRef) {
+    if (!templatePathRef.targetPath) return [];
+    const locations: TextRangeLocation[] = [];
+    for (const candidateFile of project.getFiles()) {
+      for (const ref of project.getTemplatePathRefs(candidateFile)) {
+        if (ref.targetPath !== templatePathRef.targetPath) continue;
+        locations.push(locationAt(candidateFile, ref.pathRange));
+      }
+    }
+    return dedupeLocations(locations);
+  }
+  const templateContextUsage = project.findTemplateContextUsageAt(file, offset);
+  if (templateContextUsage) {
+    const locations: TextRangeLocation[] = [];
+    for (const keyLocation of project.getTemplateContextDefinitionLocations(
+      file,
+      templateContextUsage,
+    )) {
+      const keyFile = project.getFile(keyLocation.uri);
+      const key = keyFile
+        ? project
+            .getTemplateContextKeys(keyFile)
+            .find(
+              (candidate) =>
+                candidate.range.start ===
+                  positionToOffset(keyFile.text, keyLocation.range.start) &&
+                candidate.range.end ===
+                  positionToOffset(keyFile.text, keyLocation.range.end),
+            )
+        : undefined;
+      if (key) {
+        locations.push(...project.getTemplateContextReferenceLocations(key, true));
+      } else {
+        locations.push(keyLocation);
+      }
+    }
+    return dedupeLocations(locations);
+  }
+  const templateContextKey = project.findTemplateContextKeyAt(file, offset);
+  if (templateContextKey) {
+    return dedupeLocations(
+      project.getTemplateContextReferenceLocations(templateContextKey, includeDeclaration),
+    );
+  }
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) return [];
   const index = mayHaveVariableAt(file, offset) ? buildVariableIndex(project) : undefined;
@@ -975,6 +1037,17 @@ export function getReferences(
   if (symbol.kind === 'method-decl') {
     const method = symbol.method;
     const decls = project.findMethodDeclarations(method.className, method.name);
+    if (project.isTemplateClass(method.className)) {
+      const family = project.collectTemplateMethodDeclarations(
+        method.className,
+        method.name,
+      );
+      return referencesForProjectMethod(
+        project,
+        family.length > 0 ? family : decls.length > 0 ? decls : [{ file, method }],
+        includeDeclaration,
+      );
+    }
     if (method.name.startsWith('GET_') || method.name.startsWith('SET_')) {
       const propName = method.name.slice(4);
       const resolution = project.resolveClassProperty(method.className, propName);
@@ -1002,6 +1075,24 @@ export function getReferences(
     const call = symbol.call;
     const resolved = project.resolveCall(file, call);
     if (resolved.projectDeclarations.length > 0) {
+      const templateDeclarations = new Map<string, { file: IndexedFile; method: MethodDeclaration }>();
+      for (const declaration of resolved.projectDeclarations) {
+        if (!project.isTemplateClass(declaration.method.className)) continue;
+        for (const related of project.collectTemplateMethodDeclarations(
+          declaration.method.className,
+          declaration.method.name,
+        )) {
+          const key = `${related.file.path}|${related.method.nameRange.start}|${related.method.nameRange.end}`;
+          templateDeclarations.set(key, related);
+        }
+      }
+      if (templateDeclarations.size > 0) {
+        return referencesForProjectMethod(
+          project,
+          [...templateDeclarations.values()],
+          includeDeclaration,
+        );
+      }
       return referencesForProjectMethod(project, resolved.projectDeclarations, includeDeclaration);
     }
     if (resolved.catalogClass && resolved.catalogMethod) {

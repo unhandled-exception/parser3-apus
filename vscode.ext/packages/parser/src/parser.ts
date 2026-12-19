@@ -15,6 +15,7 @@ import {
   ParserError,
   Range,
   Symbols,
+  TemplateDirective,
   Token,
   TokenKind,
   UseCall,
@@ -40,6 +41,32 @@ const WORD_OPERATORS = new Set([
 const FILE_TEST_OPERATORS = ['-f', '-d', '-l'] as const;
 
 const DIRECTIVES = new Set(['CLASS', 'USE', 'BASE', 'OPTIONS']);
+
+function stripUriQuery(file: string): string {
+  const query = file.search(/[?#]/);
+  return query >= 0 ? file.slice(0, query) : file;
+}
+
+export function normalizeTemplateFile(file: string): string {
+  let normalized = stripUriQuery(file);
+  if (/^file:\/\//i.test(normalized)) {
+    try {
+      normalized = decodeURIComponent(normalized.replace(/^file:\/\/(?:localhost)?/i, ''));
+    } catch {
+      normalized = normalized.replace(/^file:\/\/(?:localhost)?/i, '');
+    }
+  }
+  return normalized.replace(/\\/g, '/');
+}
+
+export function templateClassNameForFile(file: string): string {
+  return `pfTemplate:${normalizeTemplateFile(file)}`;
+}
+
+function isTemplateFilePath(file: string | undefined): file is string {
+  if (!file) return false;
+  return /\.pt$/i.test(stripUriQuery(file));
+}
 
 interface TemplateState {
   comment: boolean;
@@ -100,19 +127,27 @@ export class Parser {
     methods: [],
     calls: [],
     useDirectives: [],
+    templateDirectives: [],
     useCalls: [],
     includeCalls: [],
     variables: [],
   };
-  private currentClass = 'MAIN';
+  private readonly isTemplate: boolean;
+  private readonly templateClassName: string;
+  private currentClass: string;
   private currentClassDecl: ClassDeclaration | undefined;
   private currentMethod: MethodDeclaration | undefined;
   private hasExplicitMethods = false;
 
-  constructor(text: string, _options?: ParseOptions) {
+  constructor(text: string, options?: ParseOptions) {
     // Ничего не нормализуем: смещения — исходные UTF-16 смещения.
     this.text = text;
     this.n = text.length;
+    this.isTemplate = isTemplateFilePath(options?.file);
+    this.templateClassName = this.isTemplate
+      ? templateClassNameForFile(options!.file!)
+      : 'MAIN';
+    this.currentClass = this.templateClassName;
   }
 
   parse(): ParseResult {
@@ -123,6 +158,12 @@ export class Parser {
       if (this.isColumn1(this.pos) && this.text[this.pos] === '@') {
         this.closeCurrentMethod(this.pos);
         this.parseAtDirectiveOrMethod();
+        continue;
+      }
+      const templateDirective = this.matchTemplateDirectiveAt(this.pos);
+      if (templateDirective) {
+        this.closeCurrentMethod(this.pos);
+        this.parseTemplateDirective(templateDirective);
         continue;
       }
       const before = this.pos;
@@ -138,13 +179,13 @@ export class Parser {
       this.symbols.methods.push({
         name: 'main',
         rawName: 'main',
-        className: 'MAIN',
+        className: this.templateClassName,
         isStatic: false,
         nameRange: { start: 0, end: 0 },
         range: { start: 0, end: this.n },
         parameters: [],
         locals: [],
-        allVarsLocal: false,
+        allVarsLocal: this.isTemplate,
         explicitResult: false,
         implicitMain: true,
       });
@@ -164,6 +205,7 @@ export class Parser {
       errors: this.errors,
       symbols: this.symbols,
       hasExplicitMethods: this.hasExplicitMethods,
+      isTemplate: this.isTemplate,
       enclosingMethod,
     };
   }
@@ -403,6 +445,12 @@ export class Parser {
         break;
       }
       if (this.isColumn1(this.pos) && ch === '#') {
+        if (env === 'text' && this.matchTemplateDirectiveAt(this.pos)) {
+          this.emitLiteralSegment(segmentStart, this.pos, true);
+          segmentStart = this.pos;
+          stopped = false;
+          break;
+        }
         this.emitLiteralSegment(segmentStart, this.pos, env === 'text');
         this.consumeLineComment();
         segmentStart = this.pos;
@@ -1701,6 +1749,108 @@ export class Parser {
     }
   }
 
+  private matchTemplateDirectiveAt(offset: number):
+    | {
+        kind: 'base' | 'import';
+        start: number;
+        keywordEnd: number;
+        lineEnd: number;
+      }
+    | undefined {
+    if (!this.isTemplate || !this.isColumn1(offset) || this.text[offset] !== '#') {
+      return undefined;
+    }
+    if (this.text[offset + 1] !== '@') return undefined;
+    let i = offset + 2;
+    const wordStart = i;
+    while (i < this.n && /[A-Za-z]/.test(this.text[i])) i++;
+    const word = this.text.slice(wordStart, i).toLowerCase();
+    if (word !== 'base' && word !== 'import') return undefined;
+    const after = this.text[i];
+    if (after !== undefined && !/\s/.test(after)) return undefined;
+    let lineEnd = i;
+    while (lineEnd < this.n && this.text[lineEnd] !== '\n' && this.text[lineEnd] !== '\r') {
+      lineEnd++;
+    }
+    return {
+      kind: word,
+      start: offset,
+      keywordEnd: i,
+      lineEnd,
+    };
+  }
+
+  private parseTemplateDirective(info: {
+    kind: 'base' | 'import';
+    start: number;
+    keywordEnd: number;
+    lineEnd: number;
+  }): void {
+    const start = info.start;
+    const node = this.openNode('TemplateDirective', start, info.kind);
+    node.detail = { kind: info.kind };
+    this.emit('directive', start, info.keywordEnd, info.kind);
+    this.pos = info.keywordEnd;
+
+    let lineEnd = info.lineEnd;
+    let crPos: number | undefined;
+    if (lineEnd < this.n && this.text[lineEnd] === '\r') {
+      crPos = lineEnd;
+      lineEnd++;
+      if (lineEnd < this.n && this.text[lineEnd] === '\n') lineEnd++;
+    } else if (lineEnd < this.n && this.text[lineEnd] === '\n') {
+      lineEnd++;
+    }
+    const contentEnd = crPos ?? (this.text[lineEnd - 1] === '\n' ? lineEnd - 1 : lineEnd);
+
+    const wsStart = this.pos;
+    while (
+      this.pos < contentEnd &&
+      (this.text[this.pos] === ' ' || this.text[this.pos] === '\t')
+    ) {
+      this.pos++;
+    }
+    if (this.pos > wsStart) this.emit('whitespace', wsStart, this.pos);
+
+    let trimmedEnd = contentEnd;
+    while (
+      trimmedEnd > this.pos &&
+      (this.text[trimmedEnd - 1] === ' ' || this.text[trimmedEnd - 1] === '\t')
+    ) {
+      trimmedEnd--;
+    }
+    const pathStart = this.pos;
+    let path = '';
+    let pathRange: Range | undefined;
+    if (trimmedEnd > pathStart) {
+      path = this.text.slice(pathStart, trimmedEnd);
+      pathRange = { start: pathStart, end: trimmedEnd };
+      this.emit('directive-value', pathStart, trimmedEnd, info.kind);
+    }
+    if (trimmedEnd < contentEnd) {
+      this.emit('whitespace', trimmedEnd, contentEnd);
+    }
+    if (crPos !== undefined) {
+      if (lineEnd > crPos) this.emit('newline', crPos, lineEnd);
+    } else if (lineEnd > contentEnd) {
+      this.emit('newline', contentEnd, lineEnd);
+    }
+    this.pos = lineEnd;
+    const end = contentEnd;
+    node.end = end;
+    this.closeNode(node, end);
+
+    const directive: TemplateDirective = {
+      kind: info.kind,
+      path,
+      rawPath: path,
+      pathRange: pathRange ?? { start: pathStart, end: pathStart },
+      range: { start, end },
+      node,
+    };
+    this.symbols.templateDirectives.push(directive);
+  }
+
   private parseMethodDeclaration(): void {
     const start = this.pos;
     const node = this.openNode('MethodDeclaration', start);
@@ -1756,7 +1906,7 @@ export class Parser {
     }
     const parameters: MethodParameterDeclaration[] = [];
     const locals: MethodParameterDeclaration[] = [];
-    let allVarsLocal = this.currentClassDecl?.allVarsLocal ?? false;
+    let allVarsLocal = this.isTemplate || (this.currentClassDecl?.allVarsLocal ?? false);
     let explicitResult = false;
     let explicitResultRange: Range | undefined;
     let parametersRange: Range | undefined;
