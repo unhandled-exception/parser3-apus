@@ -1,0 +1,3 @@
+@main[]
+  $self.__LOCAL__.foo[1]
+  $result[$self.__LOCAL__.foo]

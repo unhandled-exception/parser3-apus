@@ -203,6 +203,13 @@ describe('PF2 templates', () => {
     expect(locations(def(ws, child, '^PFWrapMethod', 0, 1))).toEqual([['pf_wrapper.p', 3]]);
     expect(locations(def(ws, own, '^shared', 0, 1))).toEqual([['own.pt', 1]]);
     expect(locations(def(ws, runtime, '^fromImp1', 0, 1))).toEqual([['imp1.pt', 0]]);
+    const importBaseUser = path.join(dir, 'views', 'import_base_user.pt');
+    expect(locations(def(ws, importBaseUser, '^fromImportedOwn', 0, 1))).toEqual([
+      ['imported_with_base.pt', 1],
+    ]);
+    expect(locations(def(ws, importBaseUser, '^fromImportedBase', 0, 1))).toEqual([
+      ['imported_ancestor.pt', 0],
+    ]);
 
     const sharedRefs = refs(ws, child, '^shared', 0, 1);
     expect(locations(sharedRefs)).toEqual(
@@ -213,7 +220,12 @@ describe('PF2 templates', () => {
         ['child.pt', 10],
       ]),
     );
-    expect(locations(sharedRefs).some(([name]) => name === 'own.pt')).toBe(false);
+    expect(locations(sharedRefs)).toEqual(
+      expect.arrayContaining([
+        ['own.pt', 1],
+        ['own.pt', 4],
+      ]),
+    );
 
     const hover = hoverText(ws, child, '^fromBase', 0, 1)!;
     expect(hover).toContain('@fromBase[]');
@@ -357,6 +369,8 @@ describe('PF2 templates', () => {
       ['child.pt', 14],
       ['child.pt', 15],
     ]);
+    const localWrite = path.join(dir, 'views', 'local_write.pt');
+    expect(locations(def(ws, localWrite, 'foo', 1, 0))).not.toContainEqual(['page.p', 14]);
   });
 
   it('renames template methods but refuses context variables and keys', () => {
@@ -389,7 +403,8 @@ describe('PF2 templates', () => {
       expect(files.get(fs.realpathSync(child))).toContain('^shared2[]');
       expect(files.get(fs.realpathSync(child))).toContain('^self.shared2[]');
       expect(files.get(fs.realpathSync(imp1))).toContain('@shared2[]');
-      expect(files.get(fs.realpathSync(own)) ?? fs.readFileSync(own, 'utf8')).toContain('@shared[]');
+      expect(files.get(fs.realpathSync(own))).toContain('@shared2[]');
+      expect(files.get(fs.realpathSync(own))).toContain('^shared2[]');
     }
   });
 

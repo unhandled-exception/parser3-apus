@@ -1,0 +1,3 @@
+#@base ./imported_ancestor.pt
+@fromImportedOwn[]
+  $result[2]

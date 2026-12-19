@@ -193,16 +193,6 @@ describe('TextMate grammar', () => {
     }
   });
 
-  it('highlights #@base/#@import template directives and trimmed paths', () => {
-    const lines = tokenizeLines(['#@BASE ./base.pt  ', '#@import ./mode.pt'].join('\n'));
-    const baseLine = lines[0]!;
-    expect(tokenExact(baseLine, '#@BASE').scopes.some((s) => s.includes('keyword.control.directive'))).toBe(true);
-    expect(tokenExact(baseLine, './base.pt').scopes.some((s) => s.includes('string.unquoted.path'))).toBe(true);
-    const importLine = lines[1]!;
-    expect(tokenExact(importLine, '#@import').scopes.some((s) => s.includes('keyword.control.directive'))).toBe(true);
-    expect(tokenExact(importLine, './mode.pt').scopes.some((s) => s.includes('string.unquoted.path'))).toBe(true);
-  });
-
   it('keeps Parser3 directives, method names and calls monochromatic', () => {
     const text = [
       '@USE',

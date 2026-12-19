@@ -11,3 +11,4 @@ Page
   $tpl[$.template[views/child.pt@main]]
   ^render[copy.pt;$.title[No]]
   ^render[imp2.pt]
+  ^render[views/local_write.pt;$.foo[Render]]

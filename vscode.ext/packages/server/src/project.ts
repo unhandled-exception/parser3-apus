@@ -968,7 +968,7 @@ export class ProjectIndex {
       if (
         call.methodName === 'render' ||
         call.methodName === 'include' ||
-        call.methodName === 'import'
+        (call.methodName === 'import' && this.isTemplateFile(file))
       ) {
         if (this.isDynamicOffset(file, call.range.start)) continue;
         const first = call.arguments[0];
@@ -1094,12 +1094,14 @@ export class ProjectIndex {
       });
       this.templatePathRefsByFile.set(file.path, refs);
       if (!this.isTemplateFile(file)) continue;
+      const baseRefs = refs.filter((ref) => ref.kind === 'base');
+      if (baseRefs.length === 1 && baseRefs[0]!.targetPath) {
+        this.templateBaseByFile.set(file.path, baseRefs[0]!.targetPath);
+      }
       for (const ref of refs) {
         if (!ref.targetPath) continue;
         if (ref.kind === 'base') {
-          if (!this.templateBaseByFile.has(file.path)) {
-            this.templateBaseByFile.set(file.path, ref.targetPath);
-          }
+          // #@base задаёт одного предка; при нескольких предок не выбирается.
         } else if (ref.kind === 'import') {
           const list = this.templateImportsByFile.get(file.path) ?? [];
           list.push(ref.targetPath);
@@ -1143,9 +1145,19 @@ export class ProjectIndex {
     const writesByMethod = new Map<string, Set<string>>();
     for (const occurrence of file.parse.symbols.variables) {
       if (occurrence.kind !== 'write') continue;
-      if (occurrence.rawName === 'self' || occurrence.propertyChain.length > 0) continue;
       const method = methodByOffset(occurrence.range.start);
-      const name = occurrence.rawName || occurrence.name;
+      let name: string | undefined;
+      if (occurrence.rawName === 'self') {
+        const head = occurrence.propertyChain[0];
+        if (
+          (head === '__LOCAL__' || head === '__GLOBAL__') &&
+          occurrence.propertyChain.length >= 2
+        ) {
+          name = occurrence.propertyChain[1];
+        }
+      } else if (occurrence.propertyChain.length === 0) {
+        name = occurrence.rawName || occurrence.name;
+      }
       if (!name) continue;
       const key = scopeKeyOf(method);
       const names = writesByMethod.get(key) ?? new Set<string>();
@@ -2309,9 +2321,12 @@ export class ProjectIndex {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
     let effectiveParsed = parsed;
-    if (/\.pt$/i.test(filePath) && parsed.isTemplate) {
+    if (/\.pt$/i.test(filePath)) {
       const expectedClass = templateClassNameForFile(filePath);
-      if (parsed.symbols.methods.some((method) => method.className !== expectedClass)) {
+      if (
+        !parsed.isTemplate ||
+        parsed.symbols.methods.some((method) => method.className !== expectedClass)
+      ) {
         effectiveParsed = parse(text, { file: filePath });
       }
     }
@@ -2493,18 +2508,36 @@ export class ProjectIndex {
     return locations;
   }
 
+  private templateRelatedTemplates(filePath: string): Set<string> {
+    const reverse = new Map<string, string[]>();
+    for (const templatePath of this.templateClassByFile.keys()) {
+      for (const dependency of this.templateDependencies(templatePath)) {
+        const list = reverse.get(dependency) ?? [];
+        list.push(templatePath);
+        reverse.set(dependency, list);
+      }
+    }
+    const result = new Set<string>();
+    const queue = [filePath];
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (result.has(current)) continue;
+      result.add(current);
+      for (const dependency of this.templateDependencies(current)) {
+        if (!result.has(dependency)) queue.push(dependency);
+      }
+      for (const dependent of reverse.get(current) ?? []) {
+        if (!result.has(dependent)) queue.push(dependent);
+      }
+    }
+    return result;
+  }
+
   getTemplateRelatedClassNames(className: string): string[] {
     const filePath = this.templateFileByClass.get(className);
     if (!filePath) return [];
-    const relatedFiles = new Set<string>();
-    for (const templatePath of this.templateClassByFile.keys()) {
-      const closure = this.templateForwardClosure(templatePath);
-      if (!closure.has(filePath)) continue;
-      for (const dependency of closure) relatedFiles.add(dependency);
-    }
-    relatedFiles.add(filePath);
     const classes: string[] = [];
-    for (const related of relatedFiles) {
+    for (const related of this.templateRelatedTemplates(filePath)) {
       const relatedClass = this.templateClassByFile.get(related);
       if (relatedClass) classes.push(relatedClass);
     }
@@ -2606,7 +2639,7 @@ export class ProjectIndex {
     methodName: string,
     stack: Set<string>,
   ): ProjectMethodDeclaration[] {
-    return this.effectiveTemplateMethodsForFile(filePath, methodName, stack, false);
+    return this.effectiveTemplateMethodsForFile(filePath, methodName, stack, true);
   }
 
   private effectiveTemplateMethodsForFile(
@@ -4508,8 +4541,10 @@ export class ProjectIndex {
       const className = call.className;
       if (!className) return result;
       if (className === 'BASE') {
+        const fallbackClass = this.classNameAtParse(file, call.range.start);
         const owner =
-          call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
+          call.enclosingMethod?.className ??
+          (this.isTemplateClass(fallbackClass) ? fallbackClass : undefined);
         if (!owner) return result;
         const bases = this.getClassBases(owner);
         const declarations: ProjectMethodDeclaration[] = [];
@@ -4539,9 +4574,11 @@ export class ProjectIndex {
     }
 
     if (call.callSyntax === 'main') {
+      const fallbackClass = this.classNameAtParse(file, call.range.start);
       const enclosingClass =
-        call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
-      if (this.isTemplateClass(enclosingClass)) {
+        call.enclosingMethod?.className ??
+        (this.isTemplateClass(fallbackClass) ? fallbackClass : undefined);
+      if (enclosingClass && this.isTemplateClass(enclosingClass)) {
         const templateDecls = this.findMethodDeclarations(enclosingClass, call.methodName);
         if (templateDecls.length > 0) {
           result.projectDeclarations = dedupeDeclarations(templateDecls);
@@ -4617,8 +4654,10 @@ export class ProjectIndex {
     if (call.receiverSegments && call.receiverSegments.length === 1) {
       const receiver = call.receiverSegments[0];
       if (receiver === 'self' || receiver === '$self' || receiver === 'this' || receiver === '$this') {
+        const fallbackClass = this.classNameAtParse(file, call.range.start);
         const owner =
-          call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
+          call.enclosingMethod?.className ??
+          (this.isTemplateClass(fallbackClass) ? fallbackClass : undefined);
         if (owner) {
           const declarations = dedupeDeclarations([
             ...this.findMethodDeclarations(owner, call.methodName),
