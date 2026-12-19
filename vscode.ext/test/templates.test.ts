@@ -183,13 +183,8 @@ describe('PF2 templates', () => {
   it('resolves template methods with own/import/base priority and workspace-only wrapper', () => {
     const { dir, ws } = setup('f27');
     const child = path.join(dir, 'views', 'child.pt');
-    const base = path.join(dir, 'views', 'base.pt');
-    const rootPt = path.join(dir, 'views', 'root.pt');
-    const imp1 = path.join(dir, 'views', 'imp1.pt');
-    const imp2 = path.join(dir, 'views', 'imp2.pt');
     const own = path.join(dir, 'views', 'own.pt');
     const runtime = path.join(dir, 'views', 'runtime.pt');
-    const wrapper = path.join(dir, 'pf_wrapper.p');
 
     expect(locations(def(ws, child, '^fromBase', 0, 1))).toEqual([['base.pt', 4]]);
     expect(locations(def(ws, child, '^fromRoot', 0, 1))).toEqual([['root.pt', 0]]);
@@ -242,11 +237,6 @@ describe('PF2 templates', () => {
     const t = path.join(viewDir, 't.pt');
     expect(def(wsNoWrapper, t, '^PFWrapMethod', 0, 1)).toEqual([]);
     expect(def(wsNoWrapper, t, '^include', 0, 1)).toEqual([]);
-    void base;
-    void rootPt;
-    void imp1;
-    void imp2;
-    void wrapper;
   });
 
   it('resolves template paths, links and edges with PF2 search rules', () => {

@@ -68,6 +68,13 @@ function isTemplateFilePath(file: string | undefined): file is string {
   return /\.pt$/i.test(stripUriQuery(file));
 }
 
+interface TemplateDirectiveMatch {
+  kind: 'base' | 'import';
+  start: number;
+  keywordEnd: number;
+  lineEnd: number;
+}
+
 interface TemplateState {
   comment: boolean;
   script: boolean;
@@ -1749,14 +1756,7 @@ export class Parser {
     }
   }
 
-  private matchTemplateDirectiveAt(offset: number):
-    | {
-        kind: 'base' | 'import';
-        start: number;
-        keywordEnd: number;
-        lineEnd: number;
-      }
-    | undefined {
+  private matchTemplateDirectiveAt(offset: number): TemplateDirectiveMatch | undefined {
     if (!this.isTemplate || !this.isColumn1(offset) || this.text[offset] !== '#') {
       return undefined;
     }
@@ -1780,12 +1780,7 @@ export class Parser {
     };
   }
 
-  private parseTemplateDirective(info: {
-    kind: 'base' | 'import';
-    start: number;
-    keywordEnd: number;
-    lineEnd: number;
-  }): void {
+  private parseTemplateDirective(info: TemplateDirectiveMatch): void {
     const start = info.start;
     const node = this.openNode('TemplateDirective', start, info.kind);
     node.detail = { kind: info.kind };

@@ -4471,6 +4471,12 @@ export class ProjectIndex {
     return false;
   }
 
+  private enclosingClassOf(file: IndexedFile, call: CallSite): string | undefined {
+    if (call.enclosingMethod) return call.enclosingMethod.className;
+    const fallbackClass = this.classNameAtParse(file, call.range.start);
+    return this.isTemplateClass(fallbackClass) ? fallbackClass : undefined;
+  }
+
   resolveCall(file: IndexedFile, call: CallSite): CallResolution {
     const result: CallResolution = { projectDeclarations: [] };
     if (this.isDynamicOffset(file, call.range.start)) return result;
@@ -4537,10 +4543,7 @@ export class ProjectIndex {
       const className = call.className;
       if (!className) return result;
       if (className === 'BASE') {
-        const fallbackClass = this.classNameAtParse(file, call.range.start);
-        const owner =
-          call.enclosingMethod?.className ??
-          (this.isTemplateClass(fallbackClass) ? fallbackClass : undefined);
+        const owner = this.enclosingClassOf(file, call);
         if (!owner) return result;
         const bases = this.getClassBases(owner);
         const declarations: ProjectMethodDeclaration[] = [];
@@ -4570,10 +4573,7 @@ export class ProjectIndex {
     }
 
     if (call.callSyntax === 'main') {
-      const fallbackClass = this.classNameAtParse(file, call.range.start);
-      const enclosingClass =
-        call.enclosingMethod?.className ??
-        (this.isTemplateClass(fallbackClass) ? fallbackClass : undefined);
+      const enclosingClass = this.enclosingClassOf(file, call);
       if (enclosingClass && this.isTemplateClass(enclosingClass)) {
         const templateDecls = this.findMethodDeclarations(enclosingClass, call.methodName);
         if (templateDecls.length > 0) {
@@ -4650,10 +4650,7 @@ export class ProjectIndex {
     if (call.receiverSegments && call.receiverSegments.length === 1) {
       const receiver = call.receiverSegments[0];
       if (receiver === 'self' || receiver === '$self' || receiver === 'this' || receiver === '$this') {
-        const fallbackClass = this.classNameAtParse(file, call.range.start);
-        const owner =
-          call.enclosingMethod?.className ??
-          (this.isTemplateClass(fallbackClass) ? fallbackClass : undefined);
+        const owner = this.enclosingClassOf(file, call);
         if (owner) {
           const declarations = dedupeDeclarations([
             ...this.findMethodDeclarations(owner, call.methodName),
