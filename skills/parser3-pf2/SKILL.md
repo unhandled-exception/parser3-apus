@@ -8,7 +8,7 @@ description: >
   Parser3 — в скилле parser3-apus.
 metadata:
   version: "0.7.0-dev"
-  updated: "2026-12-18"
+  updated: "2026-12-19"
 ---
 
 # PF2: правила для агента
@@ -45,10 +45,6 @@ taint, locals, `$caller`, `^process`, `^try`/`^throw`, reflection и т.д.)
 - Если метод возвращает одно значение, задай дефолт в `$result[...]` и
   переопредели его по условию (или используй ранний `^return[...]`), не
   разветвляя финальный `$result` через `if/else`.
-- В сложных методах (разбор, многошаговые преобразования) комментарии
-  объясняют доменную логику и цель этапа, а не конструкции языка; этапы
-  разделяются такими комментариями без нумерации (`#` в колонке 0, текст
-  выровнен по уровню блока).
 - Если метод возвращает фиксированный набор полей, `$result[...]` с дефолтами
   инициализируется сразу и заполняется по стадиям. Ранний выход и выбор между
   `^return[]` и `^return[$void]` описаны в скилле `parser3-apus`.
@@ -65,8 +61,9 @@ taint, locals, `$caller`, `^process`, `^try`/`^throw`, reflection и т.д.)
 - `##`-документация класса идёт сразу после имени класса до `@BASE` и
   `@OPTIONS`; `##` метода — сразу после сигнатуры с первой колонки, тело после
   неё сохраняет обычный отступ.
-- В `.pt`-шаблонах длинные HTML-теги переносятся по атрибуту на строку; функции
-  шаблона подчиняются тем же правилам отступов и ритма.
+- В `.pt`-шаблонах длинные HTML-теги переносятся по атрибутам, каждый атрибут
+  ставится на отдельную строку; функции шаблона подчиняются тем же правилам
+  отступов и ритма.
 
 Пример:
 
@@ -106,11 +103,8 @@ locals
 
 `cleanMethodArgument` — устаревший приём старого кода; в новом коде не
 используй. В PF2 и приложениях этот приём ещё встречается часто, но образцом
-не является. Он опирается на `$caller`/`$$` и неявно переписывает аргументы
-вызывающего. При точечной правке метода с таким вызовом замени его в этом
-методе на `^hash::create[$aOptions]` и `.bool()`/`.int()` с дефолтом; не
-вычищай приём по всему файлу без отдельной задачи. На ревью это замечание, а
-не блокер. Вместо него:
+не служит. Он опирается на `$caller`/`$$` и неявно переписывает аргументы
+вызывающего. Вместо него:
 
 - читай необязательные поля с дефолтом: `^aOptions.flag.bool(true)`,
   `^aOptions.limit.int(0)`, `^aOptions.timeout.double(5.0)`;
@@ -119,12 +113,18 @@ locals
 
 ```parser3
 $aOptions[^hash::create[$aOptions]]
-^if(^aOptions.contains[flag]){ ... }
+^if(^aOptions.contains[flag]){
+  ...
+}
 ```
 
 Отсутствующее поле хеша/`$aOptions[$void]` даёт void, поэтому `.bool(true)` и
 `^aOptions.flag.bool(true)` безопасны и читаются лучше, чем ручные проверки
 `contains` с `def`.
+
+При точечной правке метода с вызовом `cleanMethodArgument` замени этот вызов в
+том методе по правилам выше, но не вычищай приём по всему файлу без отдельной
+задачи: на ревью это замечание, а не блокер.
 
 ## Документирование классов и методов
 
@@ -270,9 +270,9 @@ locals
 `widget`, `primary`, `sequence`, `skipOnInsert`/`skipOnUpdate`/`skipOnSelect`.
 Выборка и изменение: `all`, `one`, `new`, `modify`, `newOrModify`, `delete`,
 `modifyAll`, `deleteAll`, `count`, `aggregate` — см. `##`-комментарии класса.
-`select` — алиас `aggregate`, создаваемый в `@create` (`sql_table.p`).
-`fetch` — не метод `pfSQLTable`/`pfModelTable`, а метод `pfUsersModel`
-(`lib/web/auth.p`) и моделей приложений.
+`select` — алиас `aggregate`, создаваемый в `@create` (`sql_table.p`). Метод
+`fetch` есть у `pfUsersModel` (`lib/web/auth.p`) и моделей приложений, а не у
+`pfSQLTable`/`pfModelTable`.
 
 В `aggregate` SQL-поля/выражения идут отдельными аргументами через `;`, а
 последняя группа `[...]` — хеш опций. Поля и опции пиши по одному на строку;
@@ -350,23 +350,24 @@ $lRows[^model.all[
   для полностью собранного запроса — `^apply-taint[sql][$query]`.
   Сырой SQL обходит процессоры/ORM-проверки: проверяй типы и не подставляй
   пользовательский ввод без taint.
-- SQL форматируй построчно: ключевые слова строчными, каждая клауза — на своей
-  строке, отступ +2 от `^CSQL.table{`, подзапрос — ещё +2. `^if` внутри SQL
-  допустим:
+- SQL форматируй построчно: ключевые слова строчными буквами, каждая клауза —
+  на своей строке, отступ +2 от `^CSQL.table{`, подзапрос — ещё +2. `^if`
+  внутри SQL допустим:
 
 ```parser3
 $lRows[^CSQL.table{
   select c.clientID,
-         (select count(*)
-            from orders o
-           where o.clientID = c.clientID) as orders
-    from clients c
-   where c.active = 1
-     ^if(def $aRegionID){
-       and c.regionID = '^taint[$aRegionID]'
-     }
+    (select count(*)
+      from orders o
+      where o.clientID = c.clientID) as orders
+  from clients c
+  where c.active = 1
+  ^if(def $aRegionID){
+    and c.regionID = '^taint[$aRegionID]'
+  }
 }]
 ```
+
 - `pfSQLConnection` добавляет диалекты, кеш в памяти, лог запросов,
   транзакции/savepoint и `safeInsert`; опции `$.force(true)`, `$.log[...]`,
   `$.limit`, `$.offset` и т.п. смотри в классе.
@@ -382,10 +383,11 @@ $lRows[^CSQL.table{
 ### Методы-маршруты
 
 - Штатный `pfRouterDefaultProcessor` ищет обработчик по имени метода: для
-  пути `/admin/posts` — `@/admin/posts<post>`, затем `@/admin/posts`; для
-  корня — `@/INDEX<get>`, `@/<get>`, `@/INDEX`, `@/`; запасной — `@/DEFAULT`.
-  Суффикс HTTP-метода пишется строчными, имя экшна приводится к нижнему
-  регистру (`makeActionNames` в `lib/web/controllers.p`).
+  пути `/admin/posts` сначала `@/admin/posts<get>` (имя HTTP-метода запроса;
+  для POST — `@/admin/posts<post>`), затем `@/admin/posts`; для корня —
+  `@/INDEX<get>`, `@/<get>`, `@/INDEX`, `@/`; запасной вариант: `@/DEFAULT`.
+  Имя экшна и HTTP-метод приводятся к нижнему регистру (`makeActionNames` в
+  `lib/web/controllers.p`).
 - Для статических путей `^router.assign` не нужен.
 - Два метода на один URL: `@/admin/posts<get>` и `@/admin/posts<post>`.
   Суффикс `<post>` ставят там, где важно ограничить метод; GET обычно без
@@ -395,9 +397,9 @@ $lRows[^CSQL.table{
   Приём: в `processRequest` один раз обойти `^reflection:methods[...]`,
   разобрать имя регэкспом, заменить `{var}` на `:var` и зарегистрировать
   `^router.assign[pattern;$.call[$methodName]][$.as[$alias] $.httpMethod[post]]`.
-  Reverse-имя (`$.as` или `~ alias`) используют в `^linkTo`/`^linkFor`.
+  Reverse-имя (`$.as` или `~ alias`) передавай в `^linkTo`/`^linkFor`.
 - `^router.assign[pattern;target;options]` нужен для редиректов, `render::`
-  и нестандартных шаблонов путей. Target — процессор `call->method` /
+  и нестандартных шаблонов путей. `target` — процессор `call->method` /
   `render->template.pt` / `redirect->/path` (или `call::`, `render::`,
   `redirect::`) либо хеш `$.call[...]`, `$.render[...]`, `$.redirect[...]`.
   Опции: `$.as[...]` — имя для reverse, `$.httpMethod[post]`,
@@ -415,24 +417,24 @@ $lRows[^CSQL.table{
   `makeLinkURI` выводит все ключи query, поэтому пустые поля не передавай.
   Параметрическим маршрутам задавай reverse-имя (`$.as` или `~ alias`).
 - Пустой хеш, массив или объект проверяй как
-  `^if(!$lPost){^self.abort(404)}`. 404 — когда не найдена одна сущность;
-  пустой список — пустое состояние, а не 404. Скаляры проверяй через `def` или
-  `eq ""`.
+  `^if(!$lPost){^self.abort(404)}`, а не `!def $lPost.id`. 404 — когда не
+  найдена одна сущность; пустой список — пустое состояние, а не 404. Скаляры
+  проверяй через `def` или `eq ""`.
 - В контроллерах читай формы из
-  `$aRequest.form`/`.tables`/`.files`/`.elements`: `pfRequest` заполняет их
-  копиями `$form:fields`/`tables`/`files`/`elements` (в тестах подменяются
-  опциями конструктора).
-- Действие контроллера возвращает строку/число/хеш (обёртка `pfResponse`),
+  `$aRequest.form`/`.tables`/`.files`/`.elements`, а не из `$form:*`:
+  `pfRequest` заполняет их копиями `$form:fields`/`tables`/`files`/`elements`
+  (в тестах их задают опциями конструктора).
+- Действие контроллера возвращает строку/число/хеш (обёртка `pfResponse`)
   либо бросает HTTP-исключение: `^self.abort(403)` → `http.403`,
   `^redirectTo[...]`/`^self.redirectTo[...]` → `http.<status>` (302),
   `^render[template.pt;context]`/`^self.render[...]` — рендер шаблона.
   `^self.assignVar[name;value]` и `^self.assignVars[...]` задают переменные
   шаблона по умолчанию.
 - `processException` ищет метод `catch<exception.type>` или `catch<*>` в
-  контроллере: объявляй `@catch<http.404>[...]`, `@catch<csrf.invalid>[...]`,
-  `@catch<*>[...]`; проверяй наличие динамического метода через
-  `$self.[$name] is junction`. `@catch<type.*>` не wildcard: он срабатывает
-  только при явном подключении как `exceptionHandler`.
+  контроллере: объявляй `@catch<http.404>[...]`,
+  `@catch<csrf.invalid.token>[...]`, `@catch<*>[...]`; проверяй наличие
+  динамического метода через `$self.[$name] is junction`. `@catch<type.*>` не
+  wildcard: для перехвата нужен точный тип или `catch<*>`.
 - Middleware реализует `processRequest`/`processResponse`; ответ можно
   обработать хуком `response<type>` / `response<*>` (постобработка
   `processResponse`). Полезно возвращать `pfResponse` с `type`, `body`,
@@ -455,22 +457,22 @@ locals
 @create[aOptions]
   ^BASE:create[$aOptions]
 
-  ^router.where[$.id[\d+]]
-  ^router.assign[orders/:id;call->/orders/show][$.as[order]]
+  ^router.where[$.orderID[\d+]]
+  ^router.assign[orders/:orderID;call->/orders/show][$.as[order]]
 
 @/orders/show[aRequest]
 ## Карточка заказа.
-  $lOrder[^self.ordersModel.one[$.orderID[$aRequest.id]]]
+  $lOrder[^self.ordersModel.one[$.orderID[$aRequest.orderID]]]
 
   ^if(!$lOrder){
     ^self.abort(404)
   }
 
-  $result[$.order[$lOrder] $.editLink[^linkFor[edit;$lOrder]]]
+  $result[$.order[$lOrder] $.link[^linkFor[order;$lOrder]]]
 
 @/orders/save<post>[aRequest]
   ^self.ordersModel.modify[$aRequest.form.orderID;$.status[$aRequest.form.status]]
-  ^redirectTo[order;$.id[$aRequest.form.orderID]]
+  ^redirectTo[order;$.orderID[$aRequest.form.orderID]]
 ```
 
 ## Шаблоны `.pt`
