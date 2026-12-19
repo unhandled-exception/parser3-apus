@@ -523,6 +523,8 @@ describe('PF2 templates', () => {
         '@main[]',
         '  $result[^CONTROLLER.restAgreementsEnabled[]]',
         '  ^ROOT.account.crm.linkFor[a;b]',
+        '  ^CONTROLLER.linkFor[a;b]',
+        '  ^self.linkTo[a]',
         '  ^linkFor[a;b]',
         '  ^linkTo[a]',
         '',
@@ -568,9 +570,16 @@ describe('PF2 templates', () => {
         ['crm.p', 1],
       ]),
     );
+    // Метод link-хелпера в цепи ведёт к @CLASS конечного получателя вызова.
     expect(locations(def(ws, layout, '^ROOT.account.crm.linkFor', 0, 18))).toEqual([
-      ['crm.p', 4],
+      ['crm.p', 1],
     ]);
+    // ^CONTROLLER.linkFor — тот же принцип для ресивера CONTROLLER.
+    expect(locations(def(ws, layout, '^CONTROLLER.linkFor', 0, 12))).toEqual([
+      ['account.p', 1],
+    ]);
+    // ^self.linkTo — вызов на самом шаблоне, класс рендерера не подставляется.
+    expect(def(ws, layout, '^self.linkTo', 0, 7)).toEqual([]);
 
     // Прямые linkFor/linkTo в шаблоне ведут к @CLASS контроллера-рендерера.
     expect(locations(def(ws, layout, '^linkFor', 0, 2))).toEqual([['account.p', 1]]);

@@ -139,10 +139,12 @@ Node.js. For another editor or a system installation, use the standalone
   `assignModule` root and parent; `^CONTROLLER.method` and chains such as
   `^ROOT.account.controller.linkFor[...]` resolve through the `assignModule`
   graph to the effective method in the concrete controller hierarchy, while
-  definition on direct `^linkTo`/`^linkFor`/`^redirectTo`/`^redirectFor`
-  calls jumps to the `@CLASS` of the controller renderer, listing every
-  renderer when several controllers render the same template. Hover and
-  semantic tokens cover template methods, paths and context variables.
+  definition on link-helper calls, both bare and with a receiver
+  (`^CONTROLLER.linkFor`, `^ROOT.account.crm.linkFor`), jumps to the `@CLASS`
+  of the call receiver: the controller renderer or the class resolved through
+  the `assignModule` chain, listing every renderer when several controllers
+  render the same template. Hover and semantic tokens cover template methods,
+  paths and context variables.
 - Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
   callback variables, model aliases, class fields and ORM keys,
   `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
@@ -369,7 +371,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   значений hash и разрешают `$v.field` по ним, а `$k`/`$v` ограничены телом
   callback. Hover показывает сигнатуру или тип, предшествующие строки `##`
   и хвостовой комментарий заголовка метода, а также владельца или
-  происхождение из каталога для классов, методов, переменных, полей, свойств,
+  происхождение из каталога для классов, методов, переменных, полей, свойств,
   модулей, hash-ключей и foreach-переменных. Динамический код
   `^process`/`^eval`, сгенерированные `@GET_*` без литерального `assignModule`,
   динамические имена (`$[expr]`), типы из произвольных выражений
@@ -395,7 +397,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   запасной вариант по каталогам-предкам шаблона внутри проекта, простой
   путь — относительно каталога шаблона, затем по корням/`classPath`/предкам,
   затем по уникальному суффиксу в workspace; при неоднозначности перехода нет.
-  Ключи контекста из второго аргумента вызовов `render`/`include`, из
+  Ключи контекста из второго аргумента вызовов `render`/`include`, из
   `$.render[$.template[...] $.context[...]]` в `^router.assign`, из вызовов
   `assignVar`/`assignVars` в иерархии классов контроллера и из
   `pfController::templateDefaults` при проиндексированных исходниках PF2
@@ -404,16 +406,16 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `$var`, `$self.__LOCAL__.var` и `$self.__GLOBAL__.var` с ключами `$.var`,
   именами `assignVar` и ключами по умолчанию (включая транзитивную передачу по
   `#@base`, `#@import` и литеральному `^import`); definition показывает все
-  источники контекста, references от ключа ведут к использованиям в шаблонах,
+  источники контекста, references от ключа ведут к использованиям в шаблонах,
   а переименование контекстных переменных отклоняется, чтобы никогда не менять
   только одну сторону. `CONTROLLER`, `ROOT` и `PARENT` разрешаются в конкретный
   контроллер-рендерер, его корень и родителя по графу `assignModule`;
   `^CONTROLLER.method` и цепочки вроде `^ROOT.account.controller.linkFor[...]`
   раскручиваются по этому графу до эффективного метода в иерархии конкретного
-  контроллера, а definition на прямые вызовы
-  `^linkTo`/`^linkFor`/`^redirectTo`/`^redirectFor` ведёт к `@CLASS`
-  контроллера-рендерера с перечислением всех рендереров, если шаблон
-  используется несколькими контроллерами. Hover и семантические токены
+  контроллера, а definition на вызовы link-хелперов, прямые и с ресивером
+  (`^CONTROLLER.linkFor`, `^ROOT.account.crm.linkFor`), ведёт к `@CLASS`
+  получателя вызова — контроллера-рендерера или класса из цепи `assignModule`;
+  при нескольких рендерерах перечисляются все. Hover и семантические токены
   покрывают методы, пути и контекстные переменные шаблонов.
 - Редактирование и быстрые исправления: Rename (`F2`) переименовывает локальные
   переменные, параметры, callback-переменные `foreach`, алиасы моделей, поля
@@ -435,7 +437,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   SQL-фрагментами тела методов, которые сопоставили `method-body`-правила (PF2
   `_all*`/`join*Model` и builder-методы либо проектные правила каталога). В
   такие фрагменты входит литеральный SQL внутри `$result[...]`/`$lQuery[...]`.
-  Проектные правила каталога добавляют кастомные обёртки. Вложенные выражения
+  Проектные правила каталога добавляют кастомные обёртки. Вложенные выражения
   Parser3 в SQL-телах сохраняют свои токены Parser3. Ветви
   `^if`/`^ifdef`/`^switch`/`^case`/`^foreach`/`^for`, которые выводят SQL,
   расширение размечает как SQL с дырами-разделителями между ветвями, а остальные

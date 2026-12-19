@@ -1401,20 +1401,44 @@ export class ProjectIndex {
   }
 
   /**
-   * Прямой вызов link-хелпера шаблона (^linkTo и т.п.) исполняется на
-   * контроллере-рендерере: возвращает его классы для перехода к @CLASS.
-   * Собственный метод шаблона (включая #@base/#@import) имеет приоритет.
+   * Link-хелпер шаблона (^linkTo и т.п.) исполняется на контроллере:
+   * прямой вызов — на рендерере, вызов с ресивером (^CONTROLLER.linkFor,
+   * ^ROOT.account.crm.linkFor) — на классе из цепи ресивера. Возвращает
+   * классы для перехода к @CLASS. Собственный метод шаблона (включая
+   * #@base/#@import) имеет приоритет.
    */
   findTemplateDefaultCallReceiverClasses(file: IndexedFile, call: CallSite): string[] {
     if (!this.isTemplateFile(file)) return [];
-    if (call.callSyntax !== 'main') return [];
     const enclosingClass = this.enclosingClassOf(file, call);
     if (!enclosingClass || !this.isTemplateClass(enclosingClass)) return [];
     if (this.findMethodDeclarations(enclosingClass, call.methodName).length > 0) return [];
+    if (call.callSyntax === 'main') {
+      // Прямой вызов исполняется на контроллере-рендерере.
+      return this.templateDefaultCallRendererClasses(file, call.methodName);
+    }
+    if (
+      call.callSyntax !== 'method' ||
+      !call.receiverSegments ||
+      call.receiverSegments.length === 0
+    ) {
+      return [];
+    }
+    const first = call.receiverSegments[0]!;
+    const normalized = first.startsWith('$') ? first.slice(1) : first;
+    // ^self.X — вызов на самом шаблоне, переход к классу не применяется.
+    if (normalized === 'self' || normalized === 'this') return [];
+    // Переход по @CLASS — только для link-хелперов из templateDefaults.
+    if (this.templateDefaultCallRendererClasses(file, call.methodName).length === 0) {
+      return [];
+    }
+    return this.resolveChainClasses(file, call, call.receiverSegments.slice(1));
+  }
+
+  private templateDefaultCallRendererClasses(file: IndexedFile, methodName: string): string[] {
     const classes: string[] = [];
     for (const controllerClass of this.getTemplateControllerClasses(file)) {
       const defaults = this.collectTemplateDefaultsForController(controllerClass);
-      if (!defaults.callMethods.has(call.methodName)) continue;
+      if (!defaults.callMethods.has(methodName)) continue;
       if (!classes.includes(controllerClass)) classes.push(controllerClass);
     }
     return classes;
