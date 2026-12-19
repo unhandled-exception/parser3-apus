@@ -46,7 +46,7 @@ under `[Unreleased]` in `skills/CHANGELOG.md` in the same PR. Do not bump
 
 `parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, C++ unit tests and fixtures, and reference implementations.
 
-Standalone upstream patches live in `upstream-patches/`; each patch has two synced descriptions: `upstream-patches/<NNNN-slug>.md` and `upstream-patches/<NNNN-slug>.textile` for Redmine, both linked from `upstream-patches/README.md`, which is an index with links only. They target pristine upstream `master`, are not part of the Apus patch, and each change adds or removes the patch file, both descriptions and the README links together. See `docs/agents/upstream-patch.md`.
+Standalone upstream patches live in `upstream-patches/`; each active patch has two synced descriptions: `upstream-patches/<NNNN-slug>.md` and `upstream-patches/<NNNN-slug>.textile` for Redmine, both linked from the active index in `upstream-patches/README.md`. The same README keeps a history of retired patches with creation and upstream outcome dates and commit links. They target pristine upstream `master`, are not part of the Apus patch, and each change adds, retires or removes the patch file, both descriptions and the README index/history together. See `docs/agents/upstream-patch.md`.
 
 Fork classes follow the upstream layout: `parser3/src/classes/<name>.C` holds the `M` class, its handlers and `DECLARE_CLASS_VAR`; `parser3/src/types/pa_v<name>.h` declares the `V` class and `extern Methoded* <name>_class`. `classes/` carries no fork M/V class headers (upstream owns `xnode.h` there); shared class-free headers such as `apus_crypto_policy.h` stay.
 
@@ -113,4 +113,4 @@ Delete a branch (local and remote) as soon as its result is merged into `apus-de
 
 ### Commits
 
-Every commit subject must end with a ticket reference in parentheses, e.g. `infra: ... (#123)`. A bare `#123` elsewhere in the message does not satisfy this rule. This applies to all commits in a feature branch.
+Every fork-authored commit subject must end with a ticket reference in parentheses, e.g. `infra: ... (#123)`. A bare `#123` elsewhere in the message does not satisfy this rule. This applies to all fork-authored commits in a feature branch; commits imported verbatim from upstream keep their original subjects.

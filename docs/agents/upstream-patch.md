@@ -18,12 +18,16 @@ Small, independent fixes that are not part of the Apus patch live in
   infrastructure.
 - Each patch has two synced descriptions, Markdown and Textile; see
   **Patch descriptions** below.
-- `upstream-patches/README.md` is an index with links only: one entry per
-  patch links the `.patch` file and both descriptions.
-- Add or remove a patch, both descriptions and the README links in the same
-  feature PR; keep `.md` and `.textile` in sync; verify with `git am` that the
-  patch applies to a clean upstream `master`, then build and run upstream
-  tests.
+- `upstream-patches/README.md` has an active index and a history of retired
+  patches. The active index has one entry per patch linking the `.patch` file
+  and both descriptions. The history has one entry per retired patch with the
+  creation date and issue/PR link, the upstream outcome (commit link, date,
+  and how the accepted fix differs from our patch), and the removal date and
+  issue/PR link; it has no patch links.
+- Add, retire or remove a patch, both descriptions and the README active
+  index/history in the same feature PR; keep `.md` and `.textile` in sync;
+  verify with `git am` that the patch applies to a clean upstream `master`,
+  then build and run upstream tests.
 - `upstream-patches/` never belongs to the Apus upstream patch: only `parser3/`
   paths go into it.
 
@@ -40,9 +44,9 @@ Each standalone patch has two descriptions with the same facts and wording:
 
 Both descriptions cover the problem, changes, what stays unchanged, tests,
 verification commands and results, and the application command. Update them
-together with the patch and README links, and keep `.md` and `.textile` in
-sync. Write only about Parser3 upstream: do not mention Apus, fork code or
-Apus-specific formats.
+together with the patch and README index/history, and keep `.md` and
+`.textile` in sync. Write only about Parser3 upstream: do not mention Apus,
+fork code or Apus-specific formats.
 
 ## Excluded from the upstream patch
 

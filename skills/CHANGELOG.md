@@ -6,6 +6,7 @@
 
 ### Изменено
 
+- `parser3-apus`: `^eval` принимает константу (`^eval(42)[%04d]`).
 - Общая версия обоих скиллов (`0.7.0-dev`) из `skills/package.json`, единый
   `skills/CHANGELOG.md` и плагин-манифесты `.claude-plugin/plugin.json`
   и `.claude-plugin/marketplace.json`; скиллы распространяются под MIT.

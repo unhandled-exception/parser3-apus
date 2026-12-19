@@ -18,8 +18,7 @@ upstream `master` на момент синхронизации и не меня
 ## Совместимость
 
 - Существующие публичные классы Parser3 сохраняют API. Поведение меняется
-  только в двух местах: добавлена поддержка macOS `response-timeout`, а новые
-  классы появились в `$CLASSES`/reflection.
+  только в одном месте: в `$CLASSES`/reflection появляются новые классы.
 - Новые встроенные классы Apus живут в namespace `apus/`: `apus/crypto`,
   временный `apus/legacy`, будущие `apus/jwt` и другие.
 - Помимо встроенных классов `apus/*`, в `lab/` есть экспериментальные классы
@@ -28,9 +27,8 @@ upstream `master` на момент синхронизации и не меня
   лаборатории, ADR 0007).
 - Wire-формат P3C и HKDF info strings стабильны — новые версии читают уже
   созданные конверты.
-- В upstream-коде меняется только инфраструктура и платформенная поддержка:
-  регистрация класса, сборка, добавление `random_secure`, macOS
-  `response-timeout`.
+- В upstream-коде меняется только инфраструктура: регистрация класса,
+  сборка, добавление `random_secure`.
 - Upstream синхронизируется через `tools/sync-upstream.sh`; upstream-классы не
   переписываются.
 
@@ -359,7 +357,7 @@ Claude Code и Codex в репозитории есть плагин-мани�
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
 - `docs/parser3-bench.md` — бенчмарк Parser3: методика, опции, ограничения и базовый отчёт.
 - `docs/agents/upstream-patch.md` — что исключается из Apus-патча, как его собрать и как оформить самостоятельный патч для апстрима.
-- `upstream-patches/README.md` — указатель самостоятельных патчей для `artlebedev/parser3`; описание каждого патча лежит рядом в `upstream-patches/<name>.md` и `upstream-patches/<name>.textile` для Redmine.
+- `upstream-patches/README.md` — активный указатель самостоятельных патчей для `artlebedev/parser3` и история принятых или устаревших патчей с датами и ссылками на коммиты; описание активного патча лежит рядом в `upstream-patches/<name>.md` и `upstream-patches/<name>.textile` для Redmine.
 - `vscode.ext/README.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
 
 ## CI

@@ -19,18 +19,47 @@
   запускается информационно (`continue-on-error`), методика и базовый отчёт —
   в `docs/parser3-bench.md` (#344).
 - `upstream-patches/`: восстановлена папка самостоятельных патчей для
-  `artlebedev/parser3`; добавлен `0001-macos-response-timeout.patch` —
-  поддержка `$response:timeout` (`response-timeout`) на macOS через
-  `dispatch_source_t` и `pthread_kill(SIGVTALRM)`. Патч затрагивает три файла
-  под `src/`, совместим с C++03, описан в
-  `upstream-patches/0001-macos-response-timeout.md` и
-  `upstream-patches/0001-macos-response-timeout.textile` для Redmine (ссылки в
-  `upstream-patches/README.md`); процесс зафиксирован в
-  `docs/agents/upstream-patch.md`, `AGENTS.md`, `README.md` и
-  `docs/plan/parser3-apus.md` (#290).
+  `artlebedev/parser3` и процесс их подготовки в `docs/agents/upstream-patch.md`,
+  `AGENTS.md`, `README.md` и `docs/plan/parser3-apus.md`;
+  `upstream-patches/README.md` ведёт активный индекс и историю standalone-патчей
+  с датами и ссылками на коммиты (#290).
 
 ### Изменено
 
+- Синхронизация с upstream [master@2a7a09b27](https://github.com/artlebedev/parser3/commit/2a7a09b274429d333b43d7be424f669acb5bcafe)
+  (27 коммитов с `3e6cc8ef`, tip от 2026-12-18, `v3.5.1-646-g2a7a09b27`,
+  версия upstream остаётся `3.5.2rc`): charset/content-type/BOM — `file::*`
+  сохраняет charset бинарного файла в `$f.charset` и возвращает параметр
+  charset в `content-type` на выводе для любого типа (feature #1325);
+  `file.save` в текстовом режиме пропускает BOM бинарного файла; `json:string`
+  файла восстанавливает charset в `content-type`; `json:parse` показывает
+  однобайтовый исходный текст и указатель в сообщении об ошибке;
+  `file::exec`/`file::cgi` транскодируют URI-части `$.stdin` в charset
+  сценария; `UTF8` — синоним `UTF-8`; NBSP считается пробелом;
+  `x-mac-cyrillic` получил регистр и буквы для regex; `^string.upper/lower`
+  в UTF-8 исправлены для греческих букв (йота, мю, финальная сигма, омега);
+  mail parsing транскодирует текстовые части в исходный charset, `output_charset`
+  используется в `mail:send`; числовой литерал, переданный параметром или
+  в `array`/`hash.set`, копируется при изменении `^inc` и аналогами
+  (bug #1328); `^table.cells` пустой таблицы возвращает пустой массив,
+  `^table.flip` и `^table.join` сохраняют ячейки после колонок; пустой
+  multipart boundary — ошибка, расширена проверка размера заголовков; `^eval`
+  принимает константу (`^eval(42)[%04d]`); `$MAIN:LOCALS` сбрасывается перед
+  каждым запросом; `@USE` создаёт отдельный options hash на поток; добавлен
+  upstream-тест 493 и обновлены тесты 027, 029, 041, 063, 071, 200, 255, 268,
+  313, 339, 339-curl, 343, 370, 431, 451-curl, 484, 489, 490 и httpd/ok.log;
+  upstream-тест 493 требует `--with-mailreceive` и добавлен в известные падения
+  production profile; unit-сборка `test_timer` компилирует `pa_os.C` с
+  `PA_DEBUG_DISABLE_GC` и заглушкой `pa_fail_alloc`, не затягивая libgc из
+  Parser-сборки (#359).
+- Upstream принял standalone-патч `0001-macos-response-timeout` (feature #1327)
+  коммитом [`e21eb060e`](https://github.com/artlebedev/parser3/commit/e21eb060eab9f540a956a08390bf3f5e88cfca01)
+  от 2026-12-18T16:22:56Z, переписав реализацию после ревью: интервал задаёт
+  повторяющийся `dispatch_source_set_timer`, состояние выделяется через
+  `PointerFreeGC`/`pa_free`, ручной перезапуск и `cancelled` удалены, очередь
+  называется `parser3.timer`. Fork-реализация T25 заменена upstream-версией,
+  standalone-патч удалён; запись о создании, принятии и отличиях перенесена
+  в `upstream-patches/README.md` (#359).
 - Синхронизация с upstream [master@3e6cc8ef](https://github.com/artlebedev/parser3/commit/3e6cc8efe15c141a5b6919dd7ca531aa0b7d18f5)
   (32 коммита с `008356c3`, tip от 2026-12-17, `v3.5.1-619-g3e6cc8efe`,
   версия upstream остаётся `3.5.2rc`): charset/кодировки — `$form` получает
