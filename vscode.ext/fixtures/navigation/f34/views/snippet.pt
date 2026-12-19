@@ -1,0 +1,5 @@
+@main[]
+  $self._availableTabs[
+    $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]
+  ]
+<div data-path="models/profile/accounts.p@aqlProfileCompanyAccounts">models/profile/accounts.p@aqlProfileCompanyAccounts</div>

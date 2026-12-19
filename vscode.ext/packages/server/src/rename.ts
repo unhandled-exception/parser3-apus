@@ -245,6 +245,20 @@ function detectRename(
     }
     return undefined;
   }
+  const literalHit = project.findClassDefLiteralAt(file, offset);
+  if (literalHit) {
+    const classDef = literalHit.literal.classDef;
+    if (literalHit.part === 'class' && classDef.classNameRange) {
+      return {
+        kind: 'class',
+        file,
+        range: classDef.classNameRange,
+        placeholder: classDef.className,
+        className: classDef.className,
+      };
+    }
+    return undefined;
+  }
 
   const ormDeclaration = project.findOrmFieldDeclarationAt(file, offset);
   if (ormDeclaration) {
@@ -1101,6 +1115,11 @@ function collectClassEdits(
     } else if (classDef.path && classDef.pathRange) {
       add(binding.file, classDef.pathRange, `${classDef.path}@${newName}`);
     }
+  }
+  for (const literal of project.getClassDefLiterals()) {
+    if (literal.classDef.className !== className) continue;
+    const classNameRange = literal.classDef.classNameRange;
+    if (classNameRange) add(literal.file, classNameRange);
   }
   return edits;
 }

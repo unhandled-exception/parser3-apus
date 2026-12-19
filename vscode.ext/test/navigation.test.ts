@@ -2451,6 +2451,279 @@ describe('navigation', () => {
     expect(def(ws, host, '^CSQL.transaction', 5, '^CSQL.'.length)).toEqual([]);
     expect(def(ws, host, '^self.CSQL.transaction', 1, '^self.CSQL.'.length)).toEqual([]);
   });
+
+  it('F34: resolves classDef literals outside assignModule in hashes and calls', () => {
+    const { dir, cfg } = setup('f34');
+    const ws = openWorkspace(dir, cfg);
+    const project = ws.getProjects()[0];
+    const page = path.join(dir, 'page.p');
+    const pageUri = uriOf(page);
+    const pageFile = ws.findFileByUri(pageUri)!;
+    const pageText = fs.readFileSync(page, 'utf8');
+    const accounts = path.join(dir, 'models', 'profile', 'accounts.p');
+    const accountsUri = uriOf(accounts);
+    const accountsText = fs.readFileSync(accounts, 'utf8');
+    const assignUser = path.join(dir, 'assign_user.p');
+    const assignUserUri = uriOf(assignUser);
+    const assignUserText = fs.readFileSync(assignUser, 'utf8');
+
+    const validLiterals: Array<{ text: string; target: string; className: string }> = [
+      {
+        text: 'models/profile/accounts.p@aqlProfileCompanyAccounts',
+        target: accounts,
+        className: 'aqlProfileCompanyAccounts',
+      },
+      {
+        text: 'models/profile/cao_profile.p@aqlCAOProfile',
+        target: path.join(dir, 'models', 'profile', 'cao_profile.p'),
+        className: 'aqlCAOProfile',
+      },
+      {
+        text: 'models/profile/msk_metaprofile.p@aqlMSKMetaprofile',
+        target: path.join(dir, 'models', 'profile', 'msk_metaprofile.p'),
+        className: 'aqlMSKMetaprofile',
+      },
+      {
+        text: 'pf2/lib/web/middleware.p@pfCommonMiddleware',
+        target: path.join(dir, 'pf2', 'lib', 'web', 'middleware.p'),
+        className: 'pfCommonMiddleware',
+      },
+      {
+        text: 'controllers/profile/api.p@aqlProfileAPI',
+        target: path.join(dir, 'controllers', 'profile', 'api.p'),
+        className: 'aqlProfileAPI',
+      },
+      {
+        text: 'models/profile/service.p@ServiceModule',
+        target: path.join(dir, 'models', 'profile', 'service.p'),
+        className: 'ServiceModule',
+      },
+      {
+        text: 'models/profile/utils.p@UtilsModule',
+        target: path.join(dir, 'models', 'profile', 'utils.p'),
+        className: 'UtilsModule',
+      },
+      {
+        text: 'controllers/command.p@AppCommand',
+        target: path.join(dir, 'controllers', 'command.p'),
+        className: 'AppCommand',
+      },
+      {
+        text: 'profile/cp_accounts.p@aqlCPAccounts',
+        target: path.join(dir, 'cp', 'profile', 'cp_accounts.p'),
+        className: 'aqlCPAccounts',
+      },
+      {
+        text: '/models/profile/cao_profile.p@aqlCAOProfile',
+        target: path.join(dir, 'models', 'profile', 'cao_profile.p'),
+        className: 'aqlCAOProfile',
+      },
+    ];
+
+    for (const literal of validLiterals) {
+      const pathDef = def(ws, page, literal.text, 0, 1);
+      expect(pathDef.map((d) => [d.uri, d.range.start])).toEqual([
+        [uriOf(literal.target), { line: 0, character: 0 }],
+      ]);
+      const classDef = def(
+        ws,
+        page,
+        literal.text,
+        0,
+        literal.text.indexOf('@') + 1,
+      );
+      expect(classDef.map((d) => [d.uri, d.range.start])).toEqual([
+        [uriOf(literal.target), posOf(literal.target, literal.className)],
+      ]);
+    }
+
+    const ctorLiteral = 'models/profile/accounts.p@aqlProfileCompanyAccounts::create';
+    const ctorStart = pageText.indexOf(ctorLiteral);
+    const ctorLinkStart = offsetToPosition(pageText, ctorStart);
+    const links = getDocumentLinks(pageFile, project);
+    expect(links).toHaveLength(14);
+    expect(
+      links.find(
+        (link) =>
+          link.range.start.line === ctorLinkStart.line &&
+          link.range.start.character === ctorLinkStart.character,
+      ),
+    ).toEqual({
+      range: {
+        start: ctorLinkStart,
+        end: offsetToPosition(pageText, ctorStart + ctorLiteral.length),
+      },
+      target: accountsUri,
+    });
+    expect(
+      def(ws, page, ctorLiteral, 0, ctorLiteral.indexOf('@') + 1).map((d) => [
+        d.uri,
+        d.range.start,
+      ]),
+    ).toEqual([[accountsUri, posOf(accounts, 'aqlProfileCompanyAccounts')]]);
+    expect(def(ws, page, ctorLiteral, 0, ctorLiteral.indexOf('create'))).toEqual([]);
+    expect(def(ws, page, ctorLiteral, 0, ctorLiteral.indexOf('::'))).toEqual([]);
+    expect(def(ws, page, ctorLiteral, 0, ctorLiteral.indexOf('::') + 1)).toEqual([]);
+
+    const accountsLiteral = 'models/profile/accounts.p@aqlProfileCompanyAccounts';
+    const snippet = path.join(dir, 'views', 'snippet.pt');
+    const snippetUri = uriOf(snippet);
+    const snippetText = fs.readFileSync(snippet, 'utf8');
+    const snippetFile = ws.findFileByUri(snippetUri)!;
+    const snippetLinks = getDocumentLinks(snippetFile, project);
+    expect(snippetLinks).toHaveLength(1);
+    expect(snippetLinks[0]!.target).toBe(accountsUri);
+    const snippetLiteralStart = snippetText.indexOf(accountsLiteral);
+    expect(snippetLinks[0]!.range).toEqual({
+      start: offsetToPosition(snippetText, snippetLiteralStart),
+      end: offsetToPosition(snippetText, snippetLiteralStart + accountsLiteral.length),
+    });
+    expect(
+      def(ws, snippet, accountsLiteral, 0, 'models/profile/accounts.p@'.length + 1).map(
+        (d) => [d.uri, d.range.start],
+      ),
+    ).toEqual([[accountsUri, posOf(accounts, 'aqlProfileCompanyAccounts')]]);
+    const classHover = hoverText(
+      ws,
+      page,
+      accountsLiteral,
+      0,
+      accountsLiteral.indexOf('@') + 1,
+    )!;
+    expect(classHover).toContain('@CLASS aqlProfileCompanyAccounts');
+    expect(classHover).toContain('Класс: aqlProfileCompanyAccounts');
+    expect(classHover).toContain(`Файл: ${fs.realpathSync(accounts)}`);
+    expect(classHover).toContain('Класс профиля компании');
+    const pathHover = hoverText(ws, page, accountsLiteral, 0, 1)!;
+    expect(pathHover).toContain(`Файл: ${fs.realpathSync(accounts)}`);
+
+    const excludedLines = [
+      posOf(page, '# models/profile/accounts.p@aqlProfileCompanyAccounts', 0, 1).line,
+      posOf(page, '## models/profile/accounts.p@aqlProfileCompanyAccounts', 0, 1).line,
+      posOf(page, '^rem{ models/profile/accounts.p@aqlProfileCompanyAccounts', 0, 1).line,
+      posOf(page, '<div data-path="models/profile/accounts.p@aqlProfileCompanyAccounts">', 0, 1).line,
+      posOf(page, 'prefix$models/profile/accounts.p@aqlProfileCompanyAccounts', 0, 1).line,
+      posOf(page, 'accounts.p@aqlProfileCompanyAccounts$suffix', 0, 1).line,
+      posOf(page, 'accounts.p@aqlProfileCompanyAccounts^string:upper', 0, 1).line,
+      posOf(page, '^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
+      posOf(page, '^eval{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
+      posOf(page, '^if($ok){ models/profile/accounts.p@aqlProfileCompanyAccounts }', 0, 1).line,
+      posOf(page, '^if($ok){ ^noop[] models/profile/accounts.p@aqlProfileCompanyAccounts }', 0, 1).line,
+      posOf(page, '^block[]{', 0, 1).line + 1,
+      posOf(page, '$self.dynSpacePrefix[$var models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
+      posOf(page, '$self.dynSpaceSuffix[models/profile/accounts.p@aqlProfileCompanyAccounts $suffix]', 0, 1).line,
+      posOf(page, 'see models/profile/accounts.p@aqlProfileCompanyAccounts', 0, 1).line,
+      posOf(page, 'sub/dup.p@DupAlpha', 0, 1).line,
+      posOf(page, 'nofile/missing.p@aqlProfileCompanyAccounts', 0, 1).line,
+      posOf(page, 'models/profile/accounts.p@AbsentClass', 0, 1).line,
+      posOf(page, '$self.pathOnly[models/profile/accounts.p]', 0, 1).line,
+      posOf(page, '$self.classOnly[ServiceModule]', 0, 1).line,
+    ];
+    const linkStartLines = new Set(links.map((link) => link.range.start.line));
+    for (const line of excludedLines) {
+      expect(linkStartLines.has(line)).toBe(false);
+    }
+
+    expect(def(ws, page, 'sub/dup.p@DupAlpha', 0, 1)).toEqual([]);
+    expect(def(ws, page, 'sub/dup.p@DupAlpha', 0, 'sub/dup.p@'.length + 1)).toEqual([]);
+    expect(hoverText(ws, page, 'sub/dup.p@DupAlpha', 0, 'sub/dup.p@'.length + 1)).toBeUndefined();
+    expect(def(ws, page, 'nofile/missing.p@aqlProfileCompanyAccounts', 0, 1)).toEqual([]);
+    expect(def(ws, page, 'nofile/missing.p@aqlProfileCompanyAccounts', 0, 'nofile/missing.p@'.length + 1)).toEqual([]);
+    expect(hoverText(ws, page, 'nofile/missing.p@aqlProfileCompanyAccounts', 0, 1)).toBeUndefined();
+    expect(def(ws, page, 'models/profile/accounts.p@AbsentClass', 0, 1)).toEqual([]);
+    expect(def(ws, page, 'models/profile/accounts.p@AbsentClass', 0, 'models/profile/accounts.p@'.length + 1)).toEqual([]);
+    expect(hoverText(ws, page, 'models/profile/accounts.p@AbsentClass', 0, 1)).toBeUndefined();
+    expect(def(ws, page, 'models/profile/accounts.p]', 0, 1)).toEqual([]);
+    expect(def(ws, page, 'classOnly[ServiceModule]', 0, 'classOnly['.length + 1)).toEqual([]);
+
+    const assignFile = ws.findFileByUri(assignUserUri)!;
+    const assignLinks = getDocumentLinks(assignFile, project);
+    const assignClassDefText = 'models/profile/accounts.p@aqlProfileCompanyAccounts';
+    const assignStart = assignUserText.indexOf(assignClassDefText);
+    const assignRange = offsetToPosition(assignUserText, assignStart);
+    const explicitLinks = assignLinks.filter(
+      (link) =>
+        link.target === accountsUri &&
+        link.range.start.line === assignRange.line &&
+        link.range.start.character === assignRange.character,
+    );
+    expect(explicitLinks).toHaveLength(1);
+    expect(explicitLinks[0]!.range).toEqual({
+      start: assignRange,
+      end: offsetToPosition(assignUserText, assignStart + assignClassDefText.length),
+    });
+    expect(
+      assignLinks.some(
+        (link) =>
+          link.target === accountsUri &&
+          link.range.start.line ===
+            posOf(
+              assignUser,
+              '^self.assignModule[accountsPathOnly;models/profile/accounts.p]',
+              0,
+              1,
+            ).line,
+      ),
+    ).toBe(true);
+    expect(
+      def(ws, assignUser, assignClassDefText, 0, assignClassDefText.indexOf('@') + 1).map(
+        (d) => [d.uri, d.range.start],
+      ),
+    ).toEqual([[accountsUri, posOf(accounts, 'aqlProfileCompanyAccounts')]]);
+
+    const classRefs = refs(ws, accounts, 'aqlProfileCompanyAccounts', 0, 1);
+    expect(
+      classRefs.map((ref) => [ref.uri, ref.range.start.line]),
+    ).toEqual(
+      expect.arrayContaining([
+        [accountsUri, posOf(accounts, 'aqlProfileCompanyAccounts', 0, 1).line],
+        [
+          pageUri,
+          posOf(page, '$.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
+        ],
+        [
+          pageUri,
+          posOf(
+            page,
+            '$.withCtor[models/profile/accounts.p@aqlProfileCompanyAccounts::create]',
+            0,
+            1,
+          ).line,
+        ],
+        [
+          assignUserUri,
+          posOf(
+            assignUser,
+            'accountsModule;models/profile/accounts.p@aqlProfileCompanyAccounts',
+            0,
+            1,
+          ).line,
+        ],
+        [
+          snippetUri,
+          posOf(snippet, '$.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
+        ],
+        [
+          pageUri,
+          posOf(page, '^roundCall(models/profile/accounts.p@aqlProfileCompanyAccounts)', 0, 1).line,
+        ],
+        [
+          pageUri,
+          posOf(page, '^nestedRound((models/profile/accounts.p@aqlProfileCompanyAccounts))', 0, 1).line,
+        ],
+      ]),
+    );
+    expect(classRefs).toHaveLength(7);
+    expect(
+      getReferences(
+        ws,
+        pageUri,
+        posOf(page, accountsLiteral, 0, accountsLiteral.indexOf('@') + 1),
+        true,
+      ),
+    ).toEqual(classRefs);
+    expect(accountsText).toContain('## Класс профиля компании');
+  });
 });
 
 function uriTarget(file: string): string {
