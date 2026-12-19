@@ -805,6 +805,19 @@ export function getDefinition(
   }
   if (symbol.kind === 'method-call') {
     const call = symbol.call;
+    // Прямые link-хелперы шаблона — вызовы на контроллере-рендерере:
+    // definition ведёт к его @CLASS, как и переход по CONTROLLER.
+    const rendererClasses = project.findTemplateDefaultCallReceiverClasses(file, call);
+    if (rendererClasses.length > 0) {
+      const rendererLocations = rendererClasses.flatMap((className) =>
+        project
+          .findClassDeclarations(className)
+          .map((decl) => locationAt(decl.file, decl.decl.nameRange)),
+      );
+      if (rendererLocations.length > 0) {
+        return dedupeLocationsOrdered(rendererLocations);
+      }
+    }
     const resolved = project.resolveCall(file, call);
     if (resolved.projectDeclarations.length > 0) {
       return dedupeLocations(projectMethodsToLocations(resolved.projectDeclarations));

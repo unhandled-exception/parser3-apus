@@ -572,22 +572,29 @@ describe('PF2 templates', () => {
       ['crm.p', 4],
     ]);
 
-    // Прямые linkFor/linkTo в шаблоне разрешаются через контроллер-рендерер.
-    expect(locations(def(ws, layout, '^linkFor', 0, 2))).toEqual([['controllers.p', 12]]);
-    expect(locations(def(ws, layout, '^linkTo', 0, 2))).toEqual([['controllers.p', 10]]);
+    // Прямые linkFor/linkTo в шаблоне ведут к @CLASS контроллера-рендерера.
+    expect(locations(def(ws, layout, '^linkFor', 0, 2))).toEqual([['account.p', 1]]);
+    expect(locations(def(ws, layout, '^linkTo', 0, 2))).toEqual([['account.p', 1]]);
 
-    // Один шаблон у двух контроллеров: один переопределяет linkFor, второй наследует.
+    // Один шаблон у двух контроллеров: definition перечисляет оба класса.
     const sharedDefs = def(ws, shared, '^linkFor', 0, 2);
     expect(locations(sharedDefs)).toEqual(
       expect.arrayContaining([
-        ['other.p', 4],
-        ['controllers.p', 12],
+        ['account.p', 1],
+        ['other.p', 1],
       ]),
     );
     expect(sharedDefs).toHaveLength(2);
 
-    // Общий override в базовом контроллере даёт одну цель для обоих рендереров.
-    expect(locations(def(ws, sharedBase, '^linkTo', 0, 2))).toEqual([['common_base.p', 4]]);
+    // Общий базовый контроллер не схлопывает цели: перечисляются оба рендерера.
+    const sharedBaseDefs = def(ws, sharedBase, '^linkTo', 0, 2);
+    expect(locations(sharedBaseDefs)).toEqual(
+      expect.arrayContaining([
+        ['a.p', 1],
+        ['b.p', 1],
+      ]),
+    );
+    expect(sharedBaseDefs).toHaveLength(2);
   });
 
   it('links render/include/router context keys to template variables across base and imports', () => {

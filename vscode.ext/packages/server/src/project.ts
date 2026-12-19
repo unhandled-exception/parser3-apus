@@ -1400,6 +1400,26 @@ export class ProjectIndex {
     return declarations;
   }
 
+  /**
+   * Прямой вызов link-хелпера шаблона (^linkTo и т.п.) исполняется на
+   * контроллере-рендерере: возвращает его классы для перехода к @CLASS.
+   * Собственный метод шаблона (включая #@base/#@import) имеет приоритет.
+   */
+  findTemplateDefaultCallReceiverClasses(file: IndexedFile, call: CallSite): string[] {
+    if (!this.isTemplateFile(file)) return [];
+    if (call.callSyntax !== 'main') return [];
+    const enclosingClass = this.enclosingClassOf(file, call);
+    if (!enclosingClass || !this.isTemplateClass(enclosingClass)) return [];
+    if (this.findMethodDeclarations(enclosingClass, call.methodName).length > 0) return [];
+    const classes: string[] = [];
+    for (const controllerClass of this.getTemplateControllerClasses(file)) {
+      const defaults = this.collectTemplateDefaultsForController(controllerClass);
+      if (!defaults.callMethods.has(call.methodName)) continue;
+      if (!classes.includes(controllerClass)) classes.push(controllerClass);
+    }
+    return classes;
+  }
+
   private collectTemplateContextUsages(file: IndexedFile): TemplateContextUsage[] {
     const usages: TemplateContextUsage[] = [];
     const methods = file.parse.symbols.methods;

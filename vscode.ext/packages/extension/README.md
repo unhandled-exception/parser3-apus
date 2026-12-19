@@ -138,11 +138,11 @@ Node.js. For another editor or a system installation, use the standalone
   `ROOT` and `PARENT` resolve to the concrete render controller, its
   `assignModule` root and parent; `^CONTROLLER.method` and chains such as
   `^ROOT.account.controller.linkFor[...]` resolve through the `assignModule`
-  graph to the effective method in the concrete controller hierarchy, and
-  direct `^linkTo`/`^linkFor`/`^redirectTo`/`^redirectFor` calls resolve to the
-  controller-renderer method, listing all distinct targets when several
-  controllers render the same template. Hover and semantic tokens cover
-  template methods, paths and context variables.
+  graph to the effective method in the concrete controller hierarchy, while
+  definition on direct `^linkTo`/`^linkFor`/`^redirectTo`/`^redirectFor`
+  calls jumps to the `@CLASS` of the controller renderer, listing every
+  renderer when several controllers render the same template. Hover and
+  semantic tokens cover template methods, paths and context variables.
 - Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
   callback variables, model aliases, class fields and ORM keys,
   `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
@@ -410,9 +410,9 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   контроллер-рендерер, его корень и родителя по графу `assignModule`;
   `^CONTROLLER.method` и цепочки вроде `^ROOT.account.controller.linkFor[...]`
   раскручиваются по этому графу до эффективного метода в иерархии конкретного
-  контроллера, а прямые вызовы
-  `^linkTo`/`^linkFor`/`^redirectTo`/`^redirectFor` ведут к методу
-  контроллера-рендерера с перечислением всех различающихся целей, если шаблон
+  контроллера, а definition на прямые вызовы
+  `^linkTo`/`^linkFor`/`^redirectTo`/`^redirectFor` ведёт к `@CLASS`
+  контроллера-рендерера с перечислением всех рендереров, если шаблон
   используется несколькими контроллерами. Hover и семантические токены
   покрывают методы, пути и контекстные переменные шаблонов.
 - Редактирование и быстрые исправления: Rename (`F2`) переименовывает локальные
