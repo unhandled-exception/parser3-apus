@@ -4789,6 +4789,73 @@ export class ProjectIndex {
     return [];
   }
 
+  private bareReceiverName(call: CallSite): string | undefined {
+    if (
+      call.callSyntax !== 'method' ||
+      !call.receiverSegments ||
+      call.receiverSegments.length !== 1
+    ) {
+      return undefined;
+    }
+    const first = call.receiverSegments[0];
+    if (!first) return undefined;
+    const normalized = first.startsWith('$') ? first.slice(1) : first;
+    if (!normalized || normalized === 'self' || normalized === 'this' || normalized === 'core') {
+      return undefined;
+    }
+    return normalized;
+  }
+
+  private receiverHasLocalBindingAt(
+    file: IndexedFile,
+    call: CallSite,
+    name: string,
+    method: MethodDeclaration | undefined,
+  ): boolean {
+    if (!method) return false;
+    if (method.parameters.some((parameter) => parameter.name === name)) return true;
+    if (method.locals.some((local) => local.name === name)) return true;
+    if (!method.allVarsLocal) return false;
+    return this.hasLocalVariableWrites(file, method, name, call.range.start);
+  }
+
+  /**
+   * Разрешает односегментный bare-получатель `^name.method` как свойство `$self.name`,
+   * если имя не перекрыто реальной локальной/foreach-переменной в этой точке вызова.
+   */
+  resolveBareReceiverProperty(
+    file: IndexedFile,
+    call: CallSite,
+  ): ChainSegmentResolution | undefined {
+    const name = this.bareReceiverName(call);
+    if (!name) return undefined;
+    if (this.findForeachBindingForName(file, call.range.start, name)) return undefined;
+    const method = call.enclosingMethod;
+    if (this.receiverHasLocalBindingAt(file, call, name, method)) return undefined;
+    const owner =
+      call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
+    if (!owner || owner === 'MAIN') return undefined;
+    const resolution = this.resolvePropertyOnTypes(
+      [{ kind: 'class', className: owner }],
+      name,
+      owner,
+    );
+    const hasTarget =
+      resolution.explicit ||
+      resolution.modules.length > 0 ||
+      resolution.exportedFields.length > 0 ||
+      resolution.fields.length > 0 ||
+      resolution.hashKeys.length > 0 ||
+      resolution.types.length > 0;
+    if (
+      !hasTarget &&
+      this.templateDefaultReceiverClasses(file, name).length > 0
+    ) {
+      return undefined;
+    }
+    return resolution;
+  }
+
   private resolveCallBaseTypes(file: IndexedFile, call: CallSite): StaticValue[] {
     const first = call.receiverSegments?.[0];
     if (!first) return [];
@@ -4815,13 +4882,20 @@ export class ProjectIndex {
         : foreachBinding.binding.valueTypes;
     }
     const method = call.enclosingMethod;
-    if (method && this.isLocalNameInMethod(file, method, normalized)) {
-      const local = this.inferLocalStaticTypes(file, normalized, call.range.start, method);
-      if (local.length > 0) return local;
+    if (this.receiverHasLocalBindingAt(file, call, normalized, method) && method) {
+      return this.inferStrictLocalStaticTypes(file, normalized, call.range.start, method);
     }
     if (owner && owner !== 'MAIN') {
-      const fieldTypes = this.findFieldStaticTypes(owner, normalized);
-      if (fieldTypes.length > 0) return fieldTypes;
+      const property = this.resolveBareReceiverProperty(file, call);
+      if (property) {
+        const hasTarget =
+          property.explicit ||
+          property.modules.length > 0 ||
+          property.exportedFields.length > 0 ||
+          property.fields.length > 0 ||
+          property.hashKeys.length > 0;
+        if (hasTarget || property.types.length > 0) return property.types;
+      }
     }
     if (method) {
       const local = this.inferLocalStaticTypes(file, normalized, call.range.start, method);
@@ -4881,6 +4955,9 @@ export class ProjectIndex {
           resolution.explicitName = propName;
           resolution.getters.push(...explicit.getters);
           resolution.setters.push(...explicit.setters);
+          for (const getter of explicit.getters) {
+            resolution.types.push(...this.inferMethodReturnTypes(getter));
+          }
           continue;
         }
         const exported = this.collectExportedFieldBindings(value.className).get(propName);
@@ -5285,14 +5362,21 @@ export class ProjectIndex {
       }
       if (!receiver.startsWith('$')) {
         const method = file.parse.enclosingMethod(call.range.start);
-        const inferred = this.inferVariableType(file, receiver, call.range.start, method);
+        const localBinding =
+          !!this.findForeachBindingForName(file, call.range.start, receiver) ||
+          this.receiverHasLocalBindingAt(file, call, receiver, method);
+        const inferred = localBinding
+          ? undefined
+          : this.inferVariableType(file, receiver, call.range.start, method);
         const candidates = new Set<string>();
         for (const className of this.getCallReceiverClasses(file, call)) {
           candidates.add(className);
         }
         if (inferred) candidates.add(inferred);
-        for (const className of this.variableClassTypes.get(receiver) ?? []) {
-          candidates.add(className);
+        if (!localBinding) {
+          for (const className of this.variableClassTypes.get(receiver) ?? []) {
+            candidates.add(className);
+          }
         }
         for (const candidate of candidates) {
           const projectDecls = dedupeDeclarations([

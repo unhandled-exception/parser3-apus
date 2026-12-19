@@ -98,7 +98,11 @@ Node.js. For another editor or a system installation, use the standalone
   (`$cb[$core.accounts.charges.balances]`) and method receivers that are fields
   (`^CSQL.int`) follow the same static types;
   explicit `@GET_*`/`@SET_*` properties (`$self.TE`, `$TE`) resolve
-  getters/setters with references across the class hierarchy; literal
+  getters/setters with references across the class hierarchy, and a
+  single-segment bare receiver `^name.method` resolves as the `$self.name`
+  property (PF2 modules, explicit properties with the getter result type,
+  exported and regular fields) unless a parameter, local, or `foreach` variable
+  with that name is in scope; literal
   `^self.addFields[...]`/`^self.addField[...]` entries define ORM fields
   (including accesses inside SQL `{...}` blocks); hash `foreach` callbacks
   (`^hash.foreach[k;v]{...}`) type `$v` from all hash values and resolve
@@ -394,6 +398,10 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   в вызовах (`^CSQL.int`) используют те же статические типы; явные свойства
   `@GET_*`/`@SET_*` (`$self.TE`, `$TE`) ведут
   к getter/setter, а references находят использования в иерархии классов;
+  односегментный bare-получатель `^name.method` разрешается как свойство
+  `$self.name` (модули PF2, явные свойства с типом результата `@GET_`-метода,
+  exported- и обычные поля), если в области видимости нет параметра, локальной
+  переменной или переменной `foreach` с тем же именем;
   литеральные записи `^self.addFields[...]`/`^self.addField[...]` задают
   ORM-поля (включая обращения внутри SQL-блоков `{...}`); callback-переменные
   hash-цикла `foreach` (`^hash.foreach[k;v]{...}`) выводят тип `$v` из всех

@@ -2262,6 +2262,130 @@ describe('navigation', () => {
       expect(getReferences(ws, uriOf(page), classPos, true)).toEqual([]);
     }
   });
+
+  it('F33: bare-получатель разрешается как свойство $self для @GET_ и модулей PF2', () => {
+    const { dir, cfg } = setup('f33');
+    const ws = openWorkspace(dir, cfg);
+    const host = path.join(dir, 'models', 'host.p');
+    const connection = path.join(dir, 'models', 'sql', 'connection.p');
+    const moduleImpl = path.join(dir, 'models', 'module_impl.p');
+    const getterLine = posOf(host, '@GET_CSQL[]', 0, 2).line;
+    const transactionLine = posOf(connection, '@transaction', 0, 1).line;
+    const pingLine = posOf(moduleImpl, '@ping[]', 0, 1).line;
+    const bareCallLine = posOf(host, '^CSQL.transaction', 0, 1).line;
+    const selfCallLine = posOf(host, '^self.CSQL.transaction', 0, 1).line;
+    const beforeWriteCallLine = posOf(host, '^CSQL.transaction', 1, 1).line;
+    const bareModuleLine = posOf(host, '^mod.ping', 0, 1).line;
+    const selfModuleLine = posOf(host, '^self.mod.ping', 0, 1).line;
+    const shadowCallLines = [2, 3, 4].map(
+      (occurrence) => posOf(host, '^CSQL.transaction', occurrence, 1).line,
+    );
+
+    const bareReceiverDef = def(ws, host, '^CSQL.transaction', 0, 1);
+    expect(bareReceiverDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(host), getterLine],
+    ]);
+    const selfReceiverDef = def(ws, host, '^self.CSQL.transaction', 0, '^self.'.length);
+    expect(selfReceiverDef).toEqual(bareReceiverDef);
+
+    const bareMethodDef = def(ws, host, '^CSQL.transaction', 0, '^CSQL.'.length);
+    expect(bareMethodDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(connection), transactionLine],
+    ]);
+    const selfMethodDef = def(ws, host, '^self.CSQL.transaction', 0, '^self.CSQL.'.length);
+    expect(selfMethodDef).toEqual(bareMethodDef);
+
+    const bareReceiverHover = hoverText(ws, host, '^CSQL.transaction', 0, 1)!;
+    expect(bareReceiverHover).toContain('@GET_CSQL[]');
+    expect(bareReceiverHover).toContain('Вид: свойство');
+    expect(bareReceiverHover).toBe(
+      hoverText(ws, host, '^self.CSQL.transaction', 0, '^self.'.length),
+    );
+    const bareMethodHover = hoverText(ws, host, '^CSQL.transaction', 0, '^CSQL.'.length)!;
+    expect(bareMethodHover).toContain('@transaction[aBody]');
+    expect(bareMethodHover).toContain('Класс: pfSQLConnection');
+
+    const getterRefs = getReferences(
+      ws,
+      uriOf(host),
+      posOf(host, '@GET_CSQL[]', 0, 2),
+      true,
+    );
+    const getterRefLines = getterRefs.map((r) => r.range.start.line);
+    expect(getterRefLines).toEqual(
+      expect.arrayContaining([getterLine, bareCallLine, selfCallLine, beforeWriteCallLine]),
+    );
+    for (const line of shadowCallLines) {
+      expect(getterRefLines).not.toContain(line);
+    }
+
+    const transactionRefs = getReferences(
+      ws,
+      uriOf(connection),
+      posOf(connection, '@transaction', 0, 1),
+      true,
+    );
+    const transactionRefLines = transactionRefs
+      .filter((r) => r.uri === uriOf(host))
+      .map((r) => r.range.start.line);
+    expect(transactionRefLines).toEqual(
+      expect.arrayContaining([bareCallLine, selfCallLine, beforeWriteCallLine]),
+    );
+    for (const line of shadowCallLines) {
+      expect(transactionRefLines).not.toContain(line);
+    }
+
+    // PF2-модуль как bare-получатель совпадает с ^self.mod.
+    const bareModuleDef = def(ws, host, '^mod.ping', 0, 1);
+    const selfModuleDef = def(ws, host, '^self.mod.ping', 0, '^self.'.length);
+    expect(bareModuleDef).toEqual(selfModuleDef);
+    expect(bareModuleDef.map((d) => d.uri)).toEqual(
+      expect.arrayContaining([uriOf(host), uriOf(moduleImpl)]),
+    );
+    expect(
+      def(ws, host, '^mod.ping', 0, '^mod.'.length).map((d) => [d.uri, d.range.start.line]),
+    ).toEqual([[uriOf(moduleImpl), pingLine]]);
+    expect(
+      def(ws, host, '^self.mod.ping', 0, '^self.mod.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(moduleImpl), pingLine]]);
+    expect(hoverText(ws, host, '^mod.ping', 0, 1)).toContain(
+      'assignModule[mod;models/module_impl.p@ModuleImpl]',
+    );
+    expect(hoverText(ws, host, '^mod.ping', 0, '^mod.'.length)).toContain('@ping[]');
+    expect(hoverText(ws, host, '^self.mod.ping', 0, '^self.'.length)).toContain(
+      'assignModule[mod;models/module_impl.p@ModuleImpl]',
+    );
+    const moduleRefs = refs(ws, host, '^self.mod.ping', 0, '^self.'.length);
+    const moduleRefLines = moduleRefs
+      .filter((r) => r.uri === uriOf(host))
+      .map((r) => r.range.start.line);
+    expect(moduleRefLines).toEqual(
+      expect.arrayContaining([bareModuleLine, selfModuleLine]),
+    );
+
+    // Запись в @OPTIONS locals до вызова ещё не перекрывает свойство.
+    expect(
+      def(ws, host, '^CSQL.transaction', 1, '^CSQL.'.length).map((d) => d.range.start.line),
+    ).toEqual([transactionLine]);
+    expect(
+      def(ws, host, '^CSQL.transaction', 1, 1).map((d) => [d.uri, d.range.start.line]),
+    ).toEqual([[uriOf(host), getterLine]]);
+    // Реальная локальная переменная с тем же именем перекрывает свойство.
+    expect(def(ws, host, '^CSQL.transaction', 2, '^CSQL.'.length)).toEqual([]);
+    expect(def(ws, host, '^CSQL.transaction', 2, 1).map((d) => d.range.start.line)).toEqual([
+      posOf(host, '$CSQL[^hash::create[]]', 1, 1).line,
+    ]);
+    expect(def(ws, host, '^CSQL.transaction', 3, '^CSQL.'.length)).toEqual([]);
+    expect(def(ws, host, '^CSQL.transaction', 4, '^CSQL.'.length)).toEqual([]);
+    expect(
+      def(ws, host, '^CSQL.transaction', 4, 1).some((d) => d.range.start.line === getterLine),
+    ).toBe(false);
+    // Локальная переменная, записанная в ветке, считается локальной с неизвестным типом.
+    expect(def(ws, host, '^CSQL.transaction', 5, '^CSQL.'.length)).toEqual([]);
+  });
 });
 
 function uriTarget(file: string): string {

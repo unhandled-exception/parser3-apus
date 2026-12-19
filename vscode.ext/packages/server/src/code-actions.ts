@@ -145,6 +145,15 @@ function propertyAccessAt(
         const resolution = project.resolveCallChainSegment(file, call, segment);
         return propertyAccessFromResolution(project, resolution, 'read');
       }
+    } else if (
+      call.receiverSegments &&
+      call.receiverSegments.length === 1 &&
+      call.receiverRange
+    ) {
+      const resolution = project.resolveBareReceiverProperty(file, call);
+      if (resolution) {
+        return propertyAccessFromResolution(project, resolution, 'read');
+      }
     }
   }
   return undefined;

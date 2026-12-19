@@ -417,4 +417,59 @@ describe('rename', () => {
       'models/profile/base.p\n@USE\nmodels/profile/child.p',
     );
   });
+
+  it('F33c: bare-получатель участвует в rename и code actions как свойство $self', () => {
+    const { dir, cfg } = setup('f33');
+    const ws = openWorkspace(dir, cfg);
+    const host = path.join(dir, 'models', 'host.p');
+    const connection = path.join(dir, 'models', 'sql', 'connection.p');
+    const hostPath = fs.realpathSync(host);
+    const connectionPath = fs.realpathSync(connection);
+
+    const bareActions = actionsAt(ws, host, '^CSQL.transaction', 0, 1);
+    const selfActions = actionsAt(ws, host, '^self.CSQL.transaction', 0, '^self.'.length);
+    expect(bareActions.map((a) => a.title).sort()).toEqual(
+      selfActions.map((a) => a.title).sort(),
+    );
+    expect(bareActions.some((a) => a.title === 'Создать @SET_CSQL[aValue]')).toBe(true);
+
+    const missingActions = actionsAt(ws, host, '^missing.transaction', 0, 1);
+    expect(missingActions.some((a) => a.title === 'Создать @GET_missing[]')).toBe(true);
+    const shadowActions = actionsAt(ws, host, '^CSQL.transaction', 2, 1);
+    expect(shadowActions.some((a) => a.title.includes('CSQL'))).toBe(false);
+
+    const propertyRenamed = rename(ws, host, 'DB', '@GET_CSQL[]', 0, '@GET_'.length);
+    expect(propertyRenamed.error).toBeUndefined();
+    const hostAfterProperty = propertyRenamed.files.get(hostPath)!;
+    expect(hostAfterProperty).toContain('@GET_DB[]');
+    expect(hostAfterProperty).toContain('^DB.transaction[]');
+    expect(hostAfterProperty).toContain('^self.DB.transaction[]');
+    expect(hostAfterProperty).toContain('$result[^DB.transaction[]]');
+    expect(hostAfterProperty).toContain('$result[^CSQL.transaction[]]');
+    expect(hostAfterProperty).toContain('$CSQL[^hash::create[]]');
+    expect(hostAfterProperty).not.toContain('$DB');
+
+    const receiverRenamed = rename(ws, host, 'STORED', '^CSQL.transaction', 0, 1);
+    expect(receiverRenamed.error).toBeUndefined();
+    const hostAfterReceiver = receiverRenamed.files.get(hostPath)!;
+    expect(hostAfterReceiver).toContain('@GET_STORED[]');
+    expect(hostAfterReceiver).toContain('^STORED.transaction[]');
+    expect(hostAfterReceiver).toContain('^self.STORED.transaction[]');
+
+    const methodRenamed = rename(ws, connection, 'exec', '@transaction', 0, 1);
+    expect(methodRenamed.error).toBeUndefined();
+    expect(methodRenamed.files.get(connectionPath)).toContain('@exec[aBody]');
+    const hostAfterMethod = methodRenamed.files.get(hostPath)!;
+    expect(hostAfterMethod).toContain('^CSQL.exec[]');
+    expect(hostAfterMethod).toContain('^self.CSQL.exec[]');
+    expect(hostAfterMethod).toContain('$result[^CSQL.exec[]]');
+    expect(hostAfterMethod).toContain('$result[^CSQL.transaction[]]');
+
+    const moduleRenamed = rename(ws, host, 'forms', '^mod.ping', 0, 1);
+    expect(moduleRenamed.error).toBeUndefined();
+    const hostAfterModule = moduleRenamed.files.get(hostPath)!;
+    expect(hostAfterModule).toContain('assignModule[forms;models/module_impl.p@ModuleImpl]');
+    expect(hostAfterModule).toContain('^forms.ping[]');
+    expect(hostAfterModule).toContain('^self.forms.ping[]');
+  });
 });

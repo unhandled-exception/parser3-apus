@@ -603,13 +603,25 @@ export function getHover(
       if (callHit.call.receiverSegments?.length === 1) {
         const receiver = callHit.call.receiverSegments[0]!;
         const normalized = receiver.startsWith('$') ? receiver.slice(1) : receiver;
+        const propertyResolution = project.resolveBareReceiverProperty(
+          file,
+          callHit.call,
+        );
+        if (propertyResolution) {
+          const described = describeResolution(project, propertyResolution);
+          if (described) return described;
+          const classNames = staticValueClasses(propertyResolution.types).map(
+            (value) => value.className,
+          );
+          if (classNames.length > 0) {
+            return markdownHover(normalized, undefined, [
+              `Тип: ${classNames.join(' | ')}`,
+            ]);
+          }
+          return null;
+        }
         const classes = project.getCallReceiverClasses(file, callHit.call);
         if (classes.length > 0) {
-          const owner =
-            callHit.call.enclosingMethod?.className ??
-            classNameAt(file.parse, callHit.call.range.start);
-          const fieldHover = owner ? describeField(project, owner, normalized, normalized) : undefined;
-          if (fieldHover) return fieldHover;
           return markdownHover(normalized, undefined, [`Тип: ${classes.join(' | ')}`]);
         }
       }

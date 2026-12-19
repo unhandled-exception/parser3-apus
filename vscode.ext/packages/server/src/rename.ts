@@ -572,6 +572,52 @@ function detectRename(
         const receiver = call.receiverSegments[0]!;
         const normalized = receiver.startsWith('$') ? receiver.slice(1) : receiver;
         if (normalized !== 'self' && normalized !== 'this' && normalized !== 'core') {
+          const resolution = project.resolveBareReceiverProperty(file, call);
+          if (resolution) {
+            const property = propertyFromResolution(resolution);
+            if (property) {
+              return {
+                kind: 'property',
+                file,
+                range: call.receiverRange,
+                placeholder: property.propertyName,
+                className: property.className,
+                propertyName: property.propertyName,
+              };
+            }
+            if (resolution.modules.length > 0) {
+              const target = resolution.modules[0]!;
+              return {
+                kind: 'module',
+                file,
+                range: call.receiverRange,
+                placeholder: target.binding.name,
+                binding: target.binding,
+              };
+            }
+            if (resolution.fields.length > 0) {
+              const target = resolution.fields[0]!;
+              return {
+                kind: 'field',
+                file,
+                range: call.receiverRange,
+                placeholder: target.fieldName,
+                className: target.className,
+                fieldName: target.fieldName,
+              };
+            }
+            if (resolution.unresolvedFields.length > 0) {
+              const target = resolution.unresolvedFields[0]!;
+              return {
+                kind: 'field',
+                file,
+                range: call.receiverRange,
+                placeholder: target.fieldName,
+                className: target.className,
+                fieldName: target.fieldName,
+              };
+            }
+          }
           const variable = variableTargetAt(project, file, call.receiverRange.start);
           if (variable?.target.kind === 'local') {
             return {
@@ -822,11 +868,16 @@ function collectFieldEdits(
           if (range) add(file, range);
         }
       } else if (call.receiverSegments?.length === 1 && call.receiverRange) {
-        const variable = findVariableTargetAt(index, file, call.receiverRange.start);
-        if (variable?.kind === 'field') {
-          const parsed = parseFieldKey(variable.key);
-          if (parsed && parsed.name === fieldName && family.has(parsed.className)) {
-            add(file, call.receiverRange);
+        const resolution = project.resolveBareReceiverProperty(file, call);
+        if (resolution) {
+          if (fieldMatch(resolution)) add(file, call.receiverRange);
+        } else {
+          const variable = findVariableTargetAt(index, file, call.receiverRange.start);
+          if (variable?.kind === 'field') {
+            const parsed = parseFieldKey(variable.key);
+            if (parsed && parsed.name === fieldName && family.has(parsed.className)) {
+              add(file, call.receiverRange);
+            }
           }
         }
       }
@@ -912,12 +963,18 @@ function collectPropertyEdits(
     }
     for (const call of file.parse.symbols.calls) {
       if (project.isDynamicOffset(file, call.range.start)) continue;
-      if (!call.receiverSegments || call.receiverSegments.length < 2) continue;
-      for (let i = 1; i < call.receiverSegments.length; i++) {
-        const resolution = project.resolveCallChainSegment(file, call, i);
-        if (!methodDeclMatchesFamily(project, family, propertyName, resolution)) continue;
-        const range = callSegmentRangeAt(file, call, i);
-        if (range) add(file, range);
+      if (call.receiverSegments && call.receiverSegments.length >= 2) {
+        for (let i = 1; i < call.receiverSegments.length; i++) {
+          const resolution = project.resolveCallChainSegment(file, call, i);
+          if (!methodDeclMatchesFamily(project, family, propertyName, resolution)) continue;
+          const range = callSegmentRangeAt(file, call, i);
+          if (range) add(file, range);
+        }
+      } else if (call.receiverSegments?.length === 1 && call.receiverRange) {
+        const resolution = project.resolveBareReceiverProperty(file, call);
+        if (resolution && methodDeclMatchesFamily(project, family, propertyName, resolution)) {
+          add(file, call.receiverRange);
+        }
       }
     }
   }
@@ -980,10 +1037,10 @@ function collectModuleEdits(
           if (range) add(file, range);
         }
       } else if (call.receiverSegments?.length === 1 && call.receiverRange) {
-        const owner =
-          call.enclosingMethod?.className ?? classNameAt(file.parse, call.range.start);
-        const candidate = project.findModuleBinding(owner, call.receiverSegments[0]!);
-        if (candidate && bindingId(candidate) === targetId) {
+        const resolution = project.resolveBareReceiverProperty(file, call);
+        if (
+          resolution?.modules.some((entry) => bindingId(entry.binding) === targetId)
+        ) {
           add(file, call.receiverRange);
         }
       }

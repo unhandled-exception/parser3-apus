@@ -728,6 +728,14 @@ function collectResolutionReferences(
         if (range) locations.push(locationAt(file, range));
       }
     }
+    for (const call of file.parse.symbols.calls) {
+      if (!call.receiverSegments || call.receiverSegments.length !== 1) continue;
+      if (!call.receiverRange) continue;
+      if (project.isDynamicOffset(file, call.range.start)) continue;
+      const candidate = project.resolveBareReceiverProperty(file, call);
+      if (!candidate || !resolutionMatches(project, resolution, candidate)) continue;
+      locations.push(locationAt(file, call.receiverRange));
+    }
   }
   return dedupeLocations(locations);
 }
@@ -776,6 +784,47 @@ export function getDefinition(
         .getModuleClassDeclarations(moduleDef.binding)
         .map((d) => locationAt(d.file, d.decl.nameRange)),
     );
+  }
+  const bareReceiverCall = callReceiverAt(file, offset);
+  const bareReceiverResolution = bareReceiverCall
+    ? project.resolveBareReceiverProperty(file, bareReceiverCall)
+    : undefined;
+  if (bareReceiverResolution) {
+    if (bareReceiverResolution.explicit) {
+      return dedupeLocations(
+        explicitDefinitionLocations(project, bareReceiverResolution, 'read'),
+      );
+    }
+    if (
+      bareReceiverResolution.modules.length > 0 ||
+      bareReceiverResolution.exportedFields.length > 0 ||
+      bareReceiverResolution.hashKeys.length > 0 ||
+      bareReceiverResolution.fields.length > 0
+    ) {
+      if (
+        bareReceiverResolution.fields.length > 0 &&
+        bareReceiverResolution.modules.length === 0 &&
+        bareReceiverResolution.exportedFields.length === 0 &&
+        bareReceiverResolution.hashKeys.length === 0
+      ) {
+        const classNames = staticValueClasses(bareReceiverResolution.types).map(
+          (value) => value.className,
+        );
+        if (classNames.length > 0) {
+          return dedupeLocationsOrdered(
+            classNames.flatMap((className) =>
+              project
+                .findClassDeclarations(className)
+                .map((decl) => locationAt(decl.file, decl.decl.nameRange)),
+            ),
+          );
+        }
+      }
+      return dedupeLocationsOrdered(
+        resolutionDefinitionLocations(project, undefined, bareReceiverResolution),
+      );
+    }
+    return [];
   }
   const index = mayHaveVariableAt(file, offset) ? buildVariableIndex(project) : undefined;
   const variableTarget = index ? findVariableTargetAt(index, file, offset) : undefined;
@@ -1082,6 +1131,35 @@ export function getReferences(
   }
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) return [];
+  const bareReceiverCall = callReceiverAt(file, offset);
+  const bareReceiverResolution = bareReceiverCall
+    ? project.resolveBareReceiverProperty(file, bareReceiverCall)
+    : undefined;
+  if (bareReceiverResolution && resolutionHasTargets(bareReceiverResolution)) {
+    const receiverIndex = buildVariableIndex(project);
+    if (bareReceiverResolution.methods.length > 0) {
+      return dedupeLocations(
+        referencesForProjectMethod(project, bareReceiverResolution.methods, includeDeclaration),
+      );
+    }
+    if (bareReceiverResolution.catalogMethod) {
+      return dedupeLocations(
+        referencesForCatalogMethod(
+          project,
+          bareReceiverResolution.catalogMethod.className,
+          bareReceiverResolution.catalogMethod.methodName,
+        ),
+      );
+    }
+    return dedupeLocations(
+      collectResolutionReferences(
+        project,
+        receiverIndex,
+        bareReceiverResolution,
+        includeDeclaration,
+      ),
+    );
+  }
   const index = mayHaveVariableAt(file, offset) ? buildVariableIndex(project) : undefined;
   const variableTarget = index ? findVariableTargetAt(index, file, offset) : undefined;
   const ormDeclaration = project.findOrmFieldDeclarationAt(file, offset);
@@ -1146,7 +1224,15 @@ export function getReferences(
         if (binding === target) locations.push(locationAt(candidateFile, range));
       }
       for (const call of candidateFile.parse.symbols.calls) {
-        if (!call.receiverSegments || call.receiverSegments.length < 2) continue;
+        if (!call.receiverSegments) continue;
+        if (call.receiverSegments.length === 1 && call.receiverRange) {
+          const resolution = project.resolveBareReceiverProperty(candidateFile, call);
+          if (resolution?.modules.some((entry) => entry.binding === target)) {
+            locations.push(locationAt(candidateFile, call.receiverRange));
+          }
+          continue;
+        }
+        if (call.receiverSegments.length < 2) continue;
         const resolved = project.resolveChainPropertyTargets(candidateFile, call, 1);
         if (!resolved.some((entry) => entry.binding === target)) continue;
         const range = call.receiverRange;
