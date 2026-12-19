@@ -501,6 +501,21 @@ export function getHover(
     ]);
   }
 
+  const literalHit = project.findClassDefLiteralAt(file, offset);
+  if (literalHit) {
+    const declaration = literalHit.literal.declarations[0];
+    if (!declaration) return null;
+    return markdownHover(
+      classSignature(declaration.decl),
+      docsAbove(declaration.file, declaration.decl.range.start),
+      [
+        `Класс: ${declaration.decl.name}`,
+        `Файл: ${literalHit.literal.targetFile.path}`,
+        'Происхождение: проект',
+      ],
+    );
+  }
+
   const ormDeclaration = project.findOrmFieldDeclarationAt(file, offset);
   if (ormDeclaration) {
     return (

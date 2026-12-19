@@ -79,8 +79,25 @@ Node.js. For another editor or a system installation, use the standalone
   search (`Cmd+T`/`Ctrl+T`) finds classes, methods and class fields; local
   variables stay in the document outline. PF2 model chains resolve statically:
   `assignModule` `classDef` literals (`path@Class::constructor`, `path@Class`,
-  `Class`, `path`) navigate to the file and class and are document links; lazy
-  module properties support definition and references; `core` in chains
+  `Class`, `path`) navigate to the file and class and are document links. Whole
+  bare `classDef` literals (`path@Class`, `path@Class::constructor`) in `.p` and
+  `.pt` code also navigate to the file and class and work as document links,
+  regardless of the enclosing hash key or call: for example `$.module[...]`,
+  `$.profiles[...]`, `$.metaProfiles[...]`, `^router.middleware[...]`,
+  `^router.module[...]`, `^assignServiceModule[...]`,
+  `^assignUtilsModule[...]` and `^assignCommand[...]`. A literal resolves its
+  path like `assignModule` (relative to the current file, project
+  roots/`classPath`, then a unique workspace suffix) and appears in navigation
+  only when the resolved project file declares the named `@CLASS`. Comments
+  (`#`, `##`), `^rem`, HTML text, dynamic fragments with `$` or `^`, and code
+  inside `^process`/`^eval` are excluded; outside `assignModule`, path-only
+  (`models/foo.p`) and class-only (`ClassOnly`) forms are not recognized.
+  Definition goes from the path to the file and from the class name to `@CLASS`;
+  `::constructor` has no definition target. Hover shows the class, file and
+  class description when present; references on `@CLASS` include these literals
+  and `assignModule` `classDef`s; class rename updates their class name and
+  leaves the path unchanged. Lazy module properties support definition and
+  references; `core` in chains
   (`$core…`, `$self.core…`, `$.core…`, `$aOptions.core…`, `^core…`) navigates
   to the `@CLASS` of the root class from the `assignModule` graph, and
   references on `core` and on the root `@CLASS` find each other filtered by the
@@ -178,7 +195,8 @@ Node.js. For another editor or a system installation, use the standalone
   `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
   module properties, methods together with overrides and statically resolved
   calls, and classes (`@CLASS`,
-  references and `classDef`, including path-only `classDef` gaining `@NewName`);
+  references and `classDef`, including path-only `classDef` gaining `@NewName`,
+  and standalone `classDef` literals whose path stays unchanged);
   invalid names and scope conflicts are rejected with a Russian message. Cursor
   quick fixes create missing `@GET_*`/`@SET_*` methods for property accesses and
   add `@USE` for a unique project class file not reachable from the current
@@ -378,8 +396,26 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   переменные остаются в Outline файла. Ленивые цепочки моделей PF2
   разрешаются статически: литералы `classDef` в `assignModule`
   (`path@Class::constructor`, `path@Class`, `Class`, `path`) ведут к файлу
-  и классу и работают как ссылки документа; свойства ленивых модулей
-  поддерживают definition и references; `core` в цепочках (`$core…`,
+  и классу и работают как ссылки документа. Цельные голые литералы
+  `classDef` (`path@Class`, `path@Class::constructor`) в коде `.p` и `.pt`
+  тоже ведут к файлу и классу и работают как ссылки документа
+  независимо от ключа хеша или вызова: например, `$.module[...]`,
+  `$.profiles[...]`, `$.metaProfiles[...]`, `^router.middleware[...]`,
+  `^router.module[...]`, `^assignServiceModule[...]`,
+  `^assignUtilsModule[...]` и `^assignCommand[...]`. Путь разрешается
+  по правилам `assignModule` (относительно текущего файла, корней
+  проекта/`classPath`, затем уникального суффикса в workspace), и литерал
+  участвует в навигации, только если разрешённый файл проекта объявляет
+  указанный `@CLASS`. Комментарии (`#`, `##`), `^rem`, HTML-текст,
+  динамические фрагменты с `$` или `^` и код внутри `^process`/`^eval`
+  исключаются; вне `assignModule` формы без класса (`models/foo.p`) и без
+  пути (`ClassOnly`) не распознаются. Definition ведёт с пути к файлу,
+  а с имени класса — к `@CLASS`; у `::constructor` цели
+  перехода нет. Hover показывает класс, файл и описание класса, если оно
+  есть; references по `@CLASS` включают эти литералы и `classDef` из
+  `assignModule`; rename класса меняет в них имя класса и не трогает
+  путь. Свойства ленивых модулей поддерживают definition и references;
+  `core` в цепочках (`$core…`,
   `$self.core…`, `$.core…`, `$aOptions.core…`, `^core…`) ведёт к `@CLASS`
   корневого класса по графу `assignModule`, а references с `core` и с `@CLASS`
   корня находят друг друга с фильтром по корневому классу; если корень
@@ -479,7 +515,8 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   модульные свойства `assignModule`, методы вместе с override и статически
   разрешёнными вызовами,
   а также классы (`@CLASS`, ссылки и `classDef`, включая path-only `classDef`
-  с добавлением `@NewName`); недопустимые имена и конфликты в области видимости
+  с добавлением `@NewName` и отдельные литералы `classDef`, у которых путь
+  не меняется); недопустимые имена и конфликты в области видимости
   отклоняются с сообщением на русском. Quick Fix по курсору создаёт недостающие
   методы `@GET_*`/`@SET_*` для обращений к свойствам и добавляет `@USE` для
   уникального файла класса проекта, недостижимого из текущего файла.
