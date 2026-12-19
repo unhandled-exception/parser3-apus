@@ -330,6 +330,7 @@ export class ProjectIndex {
   private constructorManagedFieldsByClass = new Map<string, Set<string>>();
   private methodReturnTypesCache = new Map<string, StaticValue[]>();
   private methodReturnInferenceStack = new Set<string>();
+  private localStaticTypesCache = new Map<string, StaticValue[]>();
   private ormFields: OrmFieldDeclaration[] = [];
   private hashKeyDeclarationsByFile = new Map<string, HashEntryInfo[]>();
   private variableClassTypes = new Map<string, Set<string>>();
@@ -972,7 +973,7 @@ export class ProjectIndex {
     this.constructorOptionFieldTypes.clear();
     this.constructorOptionUnknownFields.clear();
     this.constructorManagedFieldsByClass.clear();
-    this.resetMethodReturnCache();
+    this.resetInferenceCaches();
     this.ormFields = [];
     this.hashKeyDeclarationsByFile.clear();
     this.variableClassTypes.clear();
@@ -1231,7 +1232,7 @@ export class ProjectIndex {
       }
     }
     for (let pass = 0; pass < MAX_CONSTRUCTOR_OPTION_PASSES; pass++) {
-      this.resetMethodReturnCache();
+      this.resetInferenceCaches();
       const pending: PendingFieldTypeMap = new Map();
       for (const file of sortedFiles) {
         for (const call of file.parse.symbols.calls) {
@@ -1266,7 +1267,7 @@ export class ProjectIndex {
       }
     }
     this.constructorOptionFieldTypes.clear();
-    this.resetMethodReturnCache();
+    this.resetInferenceCaches();
     this.aliasInferenceStack.clear();
     for (const file of sortedFiles) {
       for (const occurrence of file.parse.symbols.variables) {
@@ -2118,7 +2119,26 @@ export class ProjectIndex {
       .filter((child): child is CstNode => !!child);
     if (nodeChildren.length !== 1) return undefined;
     const expression = nodeChildren[0]!;
-    return expression.type === 'VariableExpression' ? expression : undefined;
+    if (expression.type !== 'VariableExpression') return undefined;
+    // Алиас — только `$var` в скобках, без операторов и другого содержимого.
+    // Иначе `$x($x+2)` считается алиасом на предыдущий `$x` и вывод типов
+    // уходит в экспоненциальный рекурсивный обход присваиваний.
+    const onlyDelimiters = construct.children.every((child) => {
+      if (child.node) return child.node === expression;
+      const token = child.token;
+      if (!token) return true;
+      if (token.kind === 'whitespace' || token.kind === 'newline') return true;
+      return (
+        token.kind === 'punctuation' &&
+        (token.text === '(' ||
+          token.text === ')' ||
+          token.text === '[' ||
+          token.text === ']' ||
+          token.text === '{' ||
+          token.text === '}')
+      );
+    });
+    return onlyDelimiters ? expression : undefined;
   }
 
   private variableOccurrenceForNode(
@@ -2259,9 +2279,10 @@ export class ProjectIndex {
     );
   }
 
-  private resetMethodReturnCache(): void {
+  private resetInferenceCaches(): void {
     this.methodReturnTypesCache.clear();
     this.methodReturnInferenceStack.clear();
+    this.localStaticTypesCache.clear();
   }
 
   private isInsideControlFlow(
@@ -2377,6 +2398,9 @@ export class ProjectIndex {
     beforeOffset: number,
     method: MethodDeclaration,
   ): StaticValue[] {
+    const cacheKey = `strict|${file.path}|${method.range.start}:${method.range.end}|${varName}|${beforeOffset}`;
+    const cached = this.localStaticTypesCache.get(cacheKey);
+    if (cached) return cached;
     const values: StaticValue[] = [];
     let unknown = false;
     for (const occurrence of file.parse.symbols.variables) {
@@ -2410,7 +2434,9 @@ export class ProjectIndex {
       values.push(...types);
     }
     const unique = this.dedupeStaticValues(values);
-    return !unknown && unique.length === 1 ? unique : [];
+    const result = !unknown && unique.length === 1 ? unique : [];
+    this.localStaticTypesCache.set(cacheKey, result);
+    return result;
   }
 
   private hasLocalVariableWrites(
@@ -2893,6 +2919,10 @@ export class ProjectIndex {
     beforeOffset: number,
     method: MethodDeclaration | undefined,
   ): StaticValue[] {
+    const methodKey = method ? `${method.range.start}:${method.range.end}` : 'none';
+    const cacheKey = `local|${file.path}|${methodKey}|${varName}|${beforeOffset}`;
+    const cached = this.localStaticTypesCache.get(cacheKey);
+    if (cached) return cached;
     const values: StaticValue[] = [];
     for (const occurrence of file.parse.symbols.variables) {
       if (occurrence.rawName !== varName || occurrence.propertyChain.length !== 0) continue;
@@ -2914,7 +2944,9 @@ export class ProjectIndex {
       }
     }
     const unique = this.dedupeStaticValues(values);
-    return unique.length === 1 ? unique : [];
+    const result = unique.length === 1 ? unique : [];
+    this.localStaticTypesCache.set(cacheKey, result);
+    return result;
   }
 
   private isAliasWriteOccurrence(file: IndexedFile, occurrence: VariableOccurrence): boolean {
