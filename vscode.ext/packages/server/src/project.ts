@@ -1176,6 +1176,7 @@ export class ProjectIndex {
       compareLocations(locationAt(a.file, a.range), locationAt(b.file, b.range)),
     );
     for (let pass = 0; pass < 3; pass++) {
+      this.resetInferenceCaches();
       let changed = false;
       for (const file of sortedFiles) {
         for (const occurrence of file.parse.symbols.variables) {
@@ -1195,6 +1196,7 @@ export class ProjectIndex {
       }
       if (!changed) break;
     }
+    this.resetInferenceCaches();
     for (const file of sortedFiles) {
       for (const occurrence of file.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
