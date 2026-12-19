@@ -378,26 +378,100 @@ $lRows[^CSQL.table{
   `^self.assignModule[name;classDef;args]` и middleware
   `^self.assignMiddleware[...]`; `mountTo`/`mountToWhere` — опции
   конструктора контроллера и `aArgs` у `assignModule`, а не методы.
-- Маршруты: `^router.assign[pattern;target;options]`, где target может быть
-  процессором `call::method`, `render::template`, `redirect::url` или
-  хешем `$.render[...]` / `$.call[...]` / `$.redirect[...]`; `$options.as`
-  задаёт внешний путь, `$.httpMethod[post]` — HTTP-метод. `^router.where[...]`
-  задаёт ограничения переменных (`:var`, `*trap`), `^router.defaults[...]` —
-  значения по умолчанию.
+
+### Методы-маршруты
+
+- Штатный `pfRouterDefaultProcessor` ищет обработчик по имени метода: для
+  пути `/admin/posts` — `@/admin/posts<post>`, затем `@/admin/posts`; для
+  корня — `@/INDEX<get>`, `@/<get>`, `@/INDEX`, `@/`; запасной — `@/DEFAULT`.
+  Суффикс HTTP-метода пишется строчными, имя экшна приводится к нижнему
+  регистру (`makeActionNames` в `lib/web/controllers.p`).
+- Для статических путей `^router.assign` не нужен.
+- Два метода на один URL: `@/admin/posts<get>` и `@/admin/posts<post>`.
+  Суффикс `<post>` ставят там, где важно ограничить метод; GET обычно без
+  суффикса.
+- Параметрические методы-маршруты вида `@/posts/{slug} ~ post[aRequest]` —
+  расширение базового контроллера приложения, а не функция штатного PF2.
+  Приём: в `processRequest` один раз обойти `^reflection:methods[...]`,
+  разобрать имя регэкспом, заменить `{var}` на `:var` и зарегистрировать
+  `^router.assign[pattern;$.call[$methodName]][$.as[$alias] $.httpMethod[post]]`.
+  Reverse-имя (`$.as` или `~ alias`) используют в `^linkTo`/`^linkFor`.
+- `^router.assign[pattern;target;options]` нужен для редиректов, `render::`
+  и нестандартных шаблонов путей. Target — процессор `call->method` /
+  `render->template.pt` / `redirect->/path` (или `call::`, `render::`,
+  `redirect::`) либо хеш `$.call[...]`, `$.render[...]`, `$.redirect[...]`.
+  Опции: `$.as[...]` — имя для reverse, `$.httpMethod[post]`,
+  `$.defaults[...]`, `$.where[...]`.
+- `^router.where[$.id[\d+]]` задаёт регулярные ограничения переменных
+  маршрута (`:var`, `*trap`); `^router.defaults[...]` — значения по
+  умолчанию.
+
+### Ссылки, редиректы, проверки, формы
+
+- Ссылки и редиректы формируй только через `^linkTo`/`^linkFor` и
+  `^redirectTo`/`^redirectFor`, без ручных URL в контроллерах и шаблонах.
+- `^linkFor[action;$object;$.form[...]]` — для хеша или объекта ORM;
+  `^linkTo[action;$query]` — для скалярных параметров и query-хеша.
+  `makeLinkURI` выводит все ключи query, поэтому пустые поля не передавай.
+  Параметрическим маршрутам задавай reverse-имя (`$.as` или `~ alias`).
+- Пустой хеш, массив или объект проверяй как
+  `^if(!$lPost){^self.abort(404)}`. 404 — когда не найдена одна сущность;
+  пустой список — пустое состояние, а не 404. Скаляры проверяй через `def` или
+  `eq ""`.
+- В контроллерах читай формы из
+  `$aRequest.form`/`.tables`/`.files`/`.elements`: `pfRequest` заполняет их
+  копиями `$form:fields`/`tables`/`files`/`elements` (в тестах подменяются
+  опциями конструктора).
 - Действие контроллера возвращает строку/число/хеш (обёртка `pfResponse`),
-  либо бросает HTTP-исключение:
-  - `^self.abort(403)` → `http.403`;
-  - `^self.redirectTo[action]` / `^self.redirect[url;status]` →
-    `http.<status>` (по умолчанию 302);
-  - `^render[template.pt;context]` / `^self.render[...]` — отрендерить шаблон.
+  либо бросает HTTP-исключение: `^self.abort(403)` → `http.403`,
+  `^redirectTo[...]`/`^self.redirectTo[...]` → `http.<status>` (302),
+  `^render[template.pt;context]`/`^self.render[...]` — рендер шаблона.
+  `^self.assignVar[name;value]` и `^self.assignVars[...]` задают переменные
+  шаблона по умолчанию.
 - `processException` ищет метод `catch<exception.type>` или `catch<*>` в
-  контроллере: объявляй `@catch<http.404>[...]`, `@catch<csrf.*>[...]`,
+  контроллере: объявляй `@catch<http.404>[...]`, `@catch<csrf.invalid>[...]`,
   `@catch<*>[...]`; проверяй наличие динамического метода через
-  `$self.[$name] is junction`.
+  `$self.[$name] is junction`. `@catch<type.*>` не wildcard: он срабатывает
+  только при явном подключении как `exceptionHandler`.
 - Middleware реализует `processRequest`/`processResponse`; ответ можно
   обработать хуком `response<type>` / `response<*>` (постобработка
   `processResponse`). Полезно возвращать `pfResponse` с `type`, `body`,
   `headers`, `status`.
+
+Пример контроллера:
+
+```parser3
+@CLASS
+ordersController
+
+## Контроллер заказов.
+
+@BASE
+pfController
+
+@OPTIONS
+locals
+
+@create[aOptions]
+  ^BASE:create[$aOptions]
+
+  ^router.where[$.id[\d+]]
+  ^router.assign[orders/:id;call->/orders/show][$.as[order]]
+
+@/orders/show[aRequest]
+## Карточка заказа.
+  $lOrder[^self.ordersModel.one[$.orderID[$aRequest.id]]]
+
+  ^if(!$lOrder){
+    ^self.abort(404)
+  }
+
+  $result[$.order[$lOrder] $.editLink[^linkFor[edit;$lOrder]]]
+
+@/orders/save<post>[aRequest]
+  ^self.ordersModel.modify[$aRequest.form.orderID;$.status[$aRequest.form.status]]
+  ^redirectTo[order;$.id[$aRequest.form.orderID]]
+```
 
 ## Шаблоны `.pt`
 
