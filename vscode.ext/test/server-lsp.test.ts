@@ -244,6 +244,62 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('initializes workspace with repeated self-referential arithmetic writes', async () => {
+    const dir = tmpDir();
+    const writes = Array.from({ length: 40 }, (_, i) => `$x($x+${i + 2})`).join('; ');
+    fs.writeFileSync(
+      path.join(dir, 'heavy.p'),
+      `@CLASS\nBench\n@m[a;b]\n$x($a+1); ${writes}; $y[value]; ^if($x>0){$y}else{$b}\n`,
+    );
+    const client = new LspClient();
+    try {
+      const init = await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      expect(init.result.capabilities.workspaceSymbolProvider).toBe(true);
+      const symbols = await client.request('workspace/symbol', { query: '' });
+      expect(symbols.result).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Bench', kind: SymbolKind.Class }),
+          expect.objectContaining({ name: 'm', kind: SymbolKind.Method }),
+        ]),
+      );
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('initializes workspace with a long chain of true variable aliases', async () => {
+    const dir = tmpDir();
+    const aliases = Array.from({ length: 35 }, () => '$x[$x]').join('; ');
+    const filePath = path.join(dir, 'aliases.p');
+    const text = `@CLASS\nItem\n@m[]\n$base[^Item::create[]]; $x[$base]; ${aliases}; $z[$x]; $result[$z]\n`;
+    fs.writeFileSync(filePath, text);
+    const uri = pathToFileURL(filePath).href;
+    const line = text.split('\n')[3]!;
+    const zChar = line.lastIndexOf('$z') + 1;
+    const client = new LspClient();
+    try {
+      const init = await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      expect(init.result.capabilities.hoverProvider).toBe(true);
+      const hover = await client.request('textDocument/hover', {
+        textDocument: { uri },
+        position: { line: 3, character: zChar },
+      });
+      expect(hover.result.contents.value).toContain('Тип: Item');
+    } finally {
+      await client.close();
+    }
+  });
+
   it('links assignModule classDef and resolves PF2 module navigation over LSP', async () => {
     const dir = tmpDir();
     fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f18'), dir, { recursive: true });
