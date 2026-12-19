@@ -358,10 +358,33 @@ export function extractClassPathLiterals(text: string): string[] {
   return results;
 }
 
-function findTopLevelSemicolonInText(
+export function isRouterAssignCall(call: CallSite): boolean {
+  return (
+    call.callSyntax === 'method' &&
+    call.methodName === 'assign' &&
+    call.receiverSegments?.at(-1) === 'router'
+  );
+}
+
+const DYNAMIC_LITERAL_TOKEN_KINDS = new Set([
+  'variable',
+  'property',
+  'call-method',
+  'call-receiver',
+  'call-separator',
+  'escape',
+  'comment',
+]);
+
+export function isDynamicLiteralTokenKind(kind: string): boolean {
+  return DYNAMIC_LITERAL_TOKEN_KINDS.has(kind);
+}
+
+export function findTopLevelSemicolonInText(
   text: string,
   start: number,
   end: number,
+  honorQuotes = true,
 ): number {
   let depth = 0;
   let quote: string | undefined;
@@ -371,13 +394,15 @@ function findTopLevelSemicolonInText(
       i++;
       continue;
     }
-    if (quote) {
-      if (ch === quote) quote = undefined;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
+    if (honorQuotes) {
+      if (quote) {
+        if (ch === quote) quote = undefined;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        continue;
+      }
     }
     if (ch === '(' || ch === '[' || ch === '{') depth++;
     else if (ch === ')' || ch === ']' || ch === '}') depth--;
@@ -405,17 +430,7 @@ function literalTemplateSegment(
   if (trimmedEnd <= trimmedStart) return undefined;
   for (const token of file.parse.tokens) {
     if (token.start < trimmedStart || token.end > trimmedEnd) continue;
-    if (
-      token.kind === 'variable' ||
-      token.kind === 'property' ||
-      token.kind === 'call-method' ||
-      token.kind === 'call-receiver' ||
-      token.kind === 'call-separator' ||
-      token.kind === 'escape' ||
-      token.kind === 'comment'
-    ) {
-      return undefined;
-    }
+    if (isDynamicLiteralTokenKind(token.kind)) return undefined;
   }
   return {
     start: trimmedStart,
@@ -1607,11 +1622,7 @@ export class ProjectIndex {
         });
         continue;
       }
-      const isRouterAssign =
-        call.methodName === 'assign' &&
-        (call.receiverName === 'router' ||
-          call.receiverSegments?.at(-1) === 'router');
-      if (!isRouterAssign) continue;
+      if (!isRouterAssignCall(call)) continue;
       const controllerKeys = this.collectControllerContextKeys(controllerClass);
       const addRouterRenderEntries = (entries: OptionEntry[] | undefined): void => {
         for (const entry of entries ?? []) {
@@ -2962,6 +2973,16 @@ export class ProjectIndex {
       frontier = next;
     }
     return result;
+  }
+
+  getClassMethodNames(className: string): string[] {
+    const names = new Set<string>();
+    for (const cls of [className, ...this.getClassAncestors(className)]) {
+      const byMethod = this.methodsByClass.get(cls);
+      if (!byMethod) continue;
+      for (const name of byMethod.keys()) names.add(name);
+    }
+    return [...names];
   }
 
   private methodDeclarationKey(declaration: ProjectMethodDeclaration): string {

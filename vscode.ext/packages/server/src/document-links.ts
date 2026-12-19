@@ -1,5 +1,14 @@
 import { DocumentLink } from 'vscode-languageserver/node';
-import { IndexedFile, ProjectIndex, rangeToLsp } from './project';
+import {
+  IndexedFile,
+  ProjectIndex,
+  isRouterAssignCall,
+  rangeToLsp,
+} from './project';
+import {
+  findRouterAssignTargetInCall,
+  resolveRouteMethodDeclarations,
+} from './route-targets';
 
 function resolveLinkTarget(
   file: IndexedFile,
@@ -46,6 +55,20 @@ export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): Docu
     const targetFile = project.getFile(ref.targetPath);
     if (!targetFile) continue;
     links.push({ range: rangeToLsp(file, ref.pathRange), target: targetFile.uri });
+  }
+  for (const call of file.parse.symbols.calls) {
+    if (!isRouterAssignCall(call)) continue;
+    if (project.isDynamicOffset(file, call.range.start)) continue;
+    const hit = findRouterAssignTargetInCall(file, call);
+    if (!hit || hit.range.start === hit.range.end) continue;
+    const declarations = resolveRouteMethodDeclarations(project, file, hit);
+    if (declarations.length === 0) continue;
+    const targetUris = new Set(declarations.map((declaration) => declaration.file.uri));
+    if (targetUris.size !== 1) continue;
+    links.push({
+      range: rangeToLsp(file, hit.range),
+      target: [...targetUris][0]!,
+    });
   }
   return links;
 }

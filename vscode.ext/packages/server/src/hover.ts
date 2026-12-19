@@ -17,8 +17,17 @@ import {
   staticValueClasses,
 } from './project';
 import { buildVariableIndex, classNameAt, findVariableTargetAt } from './variables';
+import {
+  RouteTargetHit,
+  findRouteTargetAt,
+  resolveRouteMethodDeclarations,
+} from './route-targets';
 
-function markdownHover(code: string, docs: string | undefined, meta: string[]): Hover {
+function markdownHover(
+  code: string,
+  docs: string | undefined,
+  meta: string[],
+): Hover & { contents: MarkupContent } {
   const sections = [`\`\`\`parser3\n${code}\n\`\`\``];
   if (docs) sections.push(docs);
   if (meta.length > 0) sections.push(meta.join('  \n'));
@@ -127,11 +136,30 @@ function describeMethodDeclaration(
   project: ProjectIndex,
   file: IndexedFile,
   method: MethodDeclaration,
-): Hover {
+): Hover & { contents: MarkupContent } {
   return markdownHover(methodSignature(method), methodDocs(file, method), [
     ...metaLine('Класс', method.className),
     'Происхождение: проект',
   ]);
+}
+
+function describeRouteTarget(
+  project: ProjectIndex,
+  file: IndexedFile,
+  hit: RouteTargetHit,
+): Hover | undefined {
+  const declarations = resolveRouteMethodDeclarations(project, file, hit);
+  if (declarations.length === 0) return undefined;
+  const hovers = declarations.map((declaration) =>
+    describeMethodDeclaration(project, declaration.file, declaration.method),
+  );
+  if (hovers.length === 1) return hovers[0];
+  return {
+    contents: {
+      kind: 'markdown',
+      value: hovers.map((hover) => hover.contents.value).join('\n\n---\n\n'),
+    },
+  };
 }
 
 function describeCatalogMethod(
@@ -393,6 +421,9 @@ export function getHover(
   if (!file || !project) return null;
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return null;
+
+  const routeTarget = findRouteTargetAt(file, offset);
+  if (routeTarget) return describeRouteTarget(project, file, routeTarget) ?? null;
 
   const templateSymbol = project.findTemplateSymbolAt(file, offset);
   if (templateSymbol) {
