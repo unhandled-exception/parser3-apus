@@ -85,7 +85,9 @@ Node.js. For another editor or a system installation, use the standalone
   to the `@CLASS` of the root class from the `assignModule` graph, and
   references on `core` and on the root `@CLASS` find each other filtered by the
   root class; when the root cannot be resolved, the previous
-  `coreDefinitions` navigation is kept; statically known property chains
+  `coreDefinitions` navigation is kept; hover on `core` shows the same type
+  variants for all forms, including a fallback to global `$core` types when the
+  field type is unknown; statically known property chains
   (`^Class::create[...]`,
   `^hash::create[...]`, hash literals, field assignments such as
   `$aOptions.core.tables.services_accounts`, constructor options
@@ -377,7 +379,9 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `$self.core…`, `$.core…`, `$aOptions.core…`, `^core…`) ведёт к `@CLASS`
   корневого класса по графу `assignModule`, а references с `core` и с `@CLASS`
   корня находят друг друга с фильтром по корневому классу; если корень
-  не определён, сохраняется прежний переход к `coreDefinitions`; статически
+  не определён, сохраняется прежний переход к `coreDefinitions`; hover по `core`
+  показывает одинаковые варианты типов для всех форм, включая fallback на
+  глобальные типы `$core` при неизвестном типе поля; статически
   известные цепочки свойств (`^Class::create[...]`,
   `^hash::create[...]`, литералы хешей, присваивания полям вроде
   `$aOptions.core.tables.services_accounts`, опции конструктора

@@ -2350,28 +2350,61 @@ export class ProjectIndex {
     return [...roots].sort();
   }
 
+  private coreGlobalTypes(): StaticValue[] {
+    const globals = this.variableClassTypes.get('core');
+    if (!globals) return [];
+    return [...globals].map((className) => ({
+      kind: 'class' as const,
+      className,
+    }));
+  }
+
+  getCoreTypesForOccurrence(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+  ): StaticValue[] {
+    const className = this.classNameAtParse(file, occurrence.range.start);
+    const rawName = occurrence.rawName || occurrence.name;
+    if (rawName === 'core') {
+      if (this.isModelChainClass(className)) {
+        return this.getCoreRootClasses(className).map((root) => ({
+          kind: 'class' as const,
+          className: root,
+        }));
+      }
+      return this.resolveOccurrenceBaseTypes(file, occurrence, className);
+    }
+    if (occurrence.propertyChain[0] === 'core') {
+      const resolution = this.resolveVariablePropertySegment(file, occurrence, 0);
+      if (resolution.core || resolution.types.length > 0) return resolution.types;
+      return this.coreGlobalTypes();
+    }
+    return [];
+  }
+
+  getCoreTypesForCallSegment(
+    file: IndexedFile,
+    call: CallSite,
+    segmentIndex: number,
+  ): StaticValue[] {
+    const segment = call.receiverSegments?.[segmentIndex];
+    if (!segment) return [];
+    const normalized = segment.startsWith('$') ? segment.slice(1) : segment;
+    if (normalized !== 'core') return [];
+    const resolution = this.resolveCallChainSegment(file, call, segmentIndex);
+    if (resolution.core || resolution.types.length > 0) return resolution.types;
+    return this.coreGlobalTypes();
+  }
+
   getCoreTargetClassesForOccurrence(
     file: IndexedFile,
     occurrence: VariableOccurrence,
   ): string[] {
-    const className = this.classNameAtParse(file, occurrence.range.start);
-    const rawName = occurrence.rawName || occurrence.name;
-    if (rawName === 'core') {
-      if (this.isModelChainClass(className)) return this.getCoreRootClasses(className);
-      const types = this.resolveOccurrenceBaseTypes(file, occurrence, className);
-      return this.coreRootsFromClassNames(
-        staticValueClasses(types).map((value) => value.className),
-      );
-    }
-    if (occurrence.propertyChain[0] === 'core') {
-      const resolution = this.resolveVariablePropertySegment(file, occurrence, 0);
-      const classNames = staticValueClasses(resolution.types).map(
+    return this.coreRootsFromClassNames(
+      staticValueClasses(this.getCoreTypesForOccurrence(file, occurrence)).map(
         (value) => value.className,
-      );
-      if (resolution.core) return [...new Set(classNames)].sort();
-      return this.coreRootsFromClassNames(classNames);
-    }
-    return [];
+      ),
+    );
   }
 
   getCoreTargetClassesForCallSegment(
@@ -2379,16 +2412,11 @@ export class ProjectIndex {
     call: CallSite,
     segmentIndex: number,
   ): string[] {
-    const segment = call.receiverSegments?.[segmentIndex];
-    if (!segment) return [];
-    const normalized = segment.startsWith('$') ? segment.slice(1) : segment;
-    if (normalized !== 'core') return [];
-    const resolution = this.resolveCallChainSegment(file, call, segmentIndex);
-    const classNames = staticValueClasses(resolution.types).map(
-      (value) => value.className,
+    return this.coreRootsFromClassNames(
+      staticValueClasses(this.getCoreTypesForCallSegment(file, call, segmentIndex)).map(
+        (value) => value.className,
+      ),
     );
-    if (resolution.core) return [...new Set(classNames)].sort();
-    return this.coreRootsFromClassNames(classNames);
   }
 
   private collectExportedFieldBindings(
@@ -4892,6 +4920,9 @@ export class ProjectIndex {
       const fallback = this.findPropertyMethodFallback(classTypes, propName);
       resolution.methods.push(...fallback.methods);
       if (fallback.catalogMethod) resolution.catalogMethod = fallback.catalogMethod;
+    }
+    if (propName === 'core' && resolution.types.length === 0) {
+      resolution.types.push(...this.coreGlobalTypes());
     }
     if (resolution.types.length === 0 && !blockedGlobalFallback) {
       resolution.types.push(...this.assignedPropertyTypeFallback(propName));

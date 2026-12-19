@@ -2185,6 +2185,34 @@ describe('navigation', () => {
     ]);
   });
 
+  it('F32: core во всех формах даёт одинаковые типы, hover и определения корней', () => {
+    const { dir, cfg } = setup('f32');
+    const ws = openWorkspace(dir, cfg);
+    const ctrl = path.join(dir, 'models', 'unknown_ctrl.p');
+    const rootA = path.join(dir, 'models', 'root_a.p');
+    const rootB = path.join(dir, 'models', 'root_b.p');
+    const rootALine = posOf(rootA, 'RootA', 0, 1).line;
+    const rootBLine = posOf(rootB, 'RootB', 0, 1).line;
+
+    const checkCore = (needle: string, delta: number) => {
+      const defs = def(ws, ctrl, needle, 0, delta);
+      expect(defs.map((d) => [d.uri, d.range.start.line]), needle).toEqual([
+        [uriOf(rootA), rootALine],
+        [uriOf(rootB), rootBLine],
+      ]);
+      const hover = hoverText(ws, ctrl, needle, 0, delta) ?? '';
+      expect(hover, needle).toContain('Тип: RootA | RootB');
+    };
+
+    checkCore('$.parseCBCList[$core.amod.get]', '$.parseCBCList[$'.length + 1);
+    checkCore('$a[$core.amod.get]', '$a[$'.length + 1);
+    checkCore('$b[$self.core.amod.get]', '$b[$self.'.length);
+    checkCore('$c[$.core.amod.get]', '$c[$.' .length);
+    checkCore('$d[$aOptions.core.amod.get]', '$d[$aOptions.'.length);
+    checkCore('$e[^core.amod.get', '$e[^'.length);
+    checkCore('$f[^self.core.amod.get', '$f[^self.'.length);
+  });
+
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {
     const dir = tmpDir();
     const cfg = tmpDir();

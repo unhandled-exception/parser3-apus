@@ -293,6 +293,12 @@ function describeField(
   ]);
 }
 
+function describeCoreHover(types: StaticValue[] | undefined): Hover | undefined {
+  const summary = typeSummary(types);
+  if (!summary) return undefined;
+  return markdownHover('core', undefined, [`Тип: ${summary}`]);
+}
+
 function describeResolution(
   project: ProjectIndex,
   resolution: ChainSegmentResolution,
@@ -527,6 +533,12 @@ export function getHover(
     for (let index = 0; index < occurrence.propertyNameRanges.length; index++) {
       const range = occurrence.propertyNameRanges[index]!;
       if (offset < range.start || offset > range.end) continue;
+      if (index === 0 && occurrence.propertyChain[0] === 'core') {
+        const coreHover = describeCoreHover(
+          project.getCoreTypesForOccurrence(file, occurrence),
+        );
+        if (coreHover) return coreHover;
+      }
       const resolution = project.resolveVariablePropertySegment(file, occurrence, index);
       const hover = describeResolution(project, resolution);
       if (hover) return hover;
@@ -537,6 +549,12 @@ export function getHover(
     const range = occurrence.nameRange;
     if (range.start === range.end) continue;
     if (offset < range.start || offset > range.end) continue;
+    if (occurrence.rawName === 'core') {
+      const coreHover = describeCoreHover(
+        project.getCoreTypesForOccurrence(file, occurrence),
+      );
+      if (coreHover) return coreHover;
+    }
     const hover = describeOccurrence(workspace, project, file, occurrence);
     if (hover) return hover;
   }
@@ -558,6 +576,14 @@ export function getHover(
       if (callHit.call.receiverSegments && callHit.call.receiverSegments.length >= 2) {
         const segment = project.findChainSegmentAt(file, callHit.call, offset);
         if (segment !== undefined) {
+          const segmentName = callHit.call.receiverSegments[segment] ?? '';
+          const normalized = segmentName.startsWith('$') ? segmentName.slice(1) : segmentName;
+          if (normalized === 'core') {
+            const coreHover = describeCoreHover(
+              project.getCoreTypesForCallSegment(file, callHit.call, segment),
+            );
+            if (coreHover) return coreHover;
+          }
           const resolution = project.resolveCallChainSegment(file, callHit.call, segment);
           const described = describeResolution(project, resolution);
           if (described) return described;
