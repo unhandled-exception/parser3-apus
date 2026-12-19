@@ -391,7 +391,7 @@ describe('LSP server over stdio', () => {
       const links = await client.request('textDocument/documentLink', {
         textDocument: { uri: pageUri },
       });
-      expect(links.result).toHaveLength(13);
+      expect(links.result).toHaveLength(14);
       expect(links.result).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -476,7 +476,7 @@ describe('LSP server over stdio', () => {
         renamed.result.changes[pageUri].filter(
           (edit: { newText: string }) => edit.newText === 'AqlProfileRenamed',
         ),
-      ).toHaveLength(3);
+      ).toHaveLength(4);
     } finally {
       await client.close();
     }

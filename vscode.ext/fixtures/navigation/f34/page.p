@@ -18,6 +18,7 @@ PageHost
   ^resolveClassPath[profile/cp_accounts.p@aqlCPAccounts]
   ^resolveRoot[/models/profile/cao_profile.p@aqlCAOProfile]
   ^roundCall(models/profile/accounts.p@aqlProfileCompanyAccounts)
+  ^nestedRound((models/profile/accounts.p@aqlProfileCompanyAccounts))
 
 @excluded[]
 # models/profile/accounts.p@aqlProfileCompanyAccounts
@@ -31,6 +32,9 @@ PageHost
   ^eval{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }
   ^if($ok){ models/profile/accounts.p@aqlProfileCompanyAccounts }
   ^if($ok){ ^noop[] models/profile/accounts.p@aqlProfileCompanyAccounts }
+  ^block[]{
+    models/profile/accounts.p@aqlProfileCompanyAccounts
+  }
   $self.dynSpacePrefix[$var models/profile/accounts.p@aqlProfileCompanyAccounts]
   $self.dynSpaceSuffix[models/profile/accounts.p@aqlProfileCompanyAccounts $suffix]
   $self.notWhole[see models/profile/accounts.p@aqlProfileCompanyAccounts]

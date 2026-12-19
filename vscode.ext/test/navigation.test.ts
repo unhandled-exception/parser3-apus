@@ -2541,7 +2541,7 @@ describe('navigation', () => {
     const ctorStart = pageText.indexOf(ctorLiteral);
     const ctorLinkStart = offsetToPosition(pageText, ctorStart);
     const links = getDocumentLinks(pageFile, project);
-    expect(links).toHaveLength(13);
+    expect(links).toHaveLength(14);
     expect(
       links.find(
         (link) =>
@@ -2609,6 +2609,7 @@ describe('navigation', () => {
       posOf(page, '^eval{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
       posOf(page, '^if($ok){ models/profile/accounts.p@aqlProfileCompanyAccounts }', 0, 1).line,
       posOf(page, '^if($ok){ ^noop[] models/profile/accounts.p@aqlProfileCompanyAccounts }', 0, 1).line,
+      posOf(page, '^block[]{', 0, 1).line + 1,
       posOf(page, '$self.dynSpacePrefix[$var models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
       posOf(page, '$self.dynSpaceSuffix[models/profile/accounts.p@aqlProfileCompanyAccounts $suffix]', 0, 1).line,
       posOf(page, 'see models/profile/accounts.p@aqlProfileCompanyAccounts', 0, 1).line,
@@ -2706,9 +2707,13 @@ describe('navigation', () => {
           pageUri,
           posOf(page, '^roundCall(models/profile/accounts.p@aqlProfileCompanyAccounts)', 0, 1).line,
         ],
+        [
+          pageUri,
+          posOf(page, '^nestedRound((models/profile/accounts.p@aqlProfileCompanyAccounts))', 0, 1).line,
+        ],
       ]),
     );
-    expect(classRefs).toHaveLength(6);
+    expect(classRefs).toHaveLength(7);
     expect(
       getReferences(
         ws,
@@ -2716,7 +2721,7 @@ describe('navigation', () => {
         posOf(page, accountsLiteral, 0, accountsLiteral.indexOf('@') + 1),
         true,
       ),
-    ).toEqual([]);
+    ).toEqual(classRefs);
     expect(accountsText).toContain('## Класс профиля компании');
   });
 });

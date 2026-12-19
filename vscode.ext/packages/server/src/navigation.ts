@@ -1139,7 +1139,12 @@ export function getReferences(
       project.getTemplateContextReferenceLocations(templateSymbol.key, includeDeclaration),
     );
   }
-  if (project.findModuleClassDefAt(file, offset) || project.findClassDefLiteralAt(file, offset)) {
+  if (project.findModuleClassDefAt(file, offset)) return [];
+  const literalHit = project.findClassDefLiteralAt(file, offset);
+  if (literalHit) {
+    if (literalHit.part === 'class') {
+      return classReferences(project, [literalHit.literal.classDef.className], includeDeclaration);
+    }
     return [];
   }
   const bareReceiverCall = callReceiverAt(file, offset);

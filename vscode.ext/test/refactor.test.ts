@@ -547,6 +547,9 @@ describe('rename', () => {
     expect(pageAfter).toContain(
       '^roundCall(models/profile/accounts.p@AqlProfileRenamed)',
     );
+    expect(pageAfter).toContain(
+      '^nestedRound((models/profile/accounts.p@AqlProfileRenamed))',
+    );
     expect(pageAfter).not.toContain(
       '\n    $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]\n',
     );
@@ -558,6 +561,9 @@ describe('rename', () => {
     );
     expect(pageAfter).toContain(
       '^if($ok){ ^noop[] models/profile/accounts.p@aqlProfileCompanyAccounts }',
+    );
+    expect(pageAfter).toContain(
+      '^block[]{\n    models/profile/accounts.p@aqlProfileCompanyAccounts\n  }',
     );
     expect(pageAfter).toContain(
       '^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }',

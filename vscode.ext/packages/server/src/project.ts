@@ -56,12 +56,6 @@ const CONTROL_FLOW_CALLS = new Set([
 ]);
 const CLASS_DEF_LITERAL_RE =
   /^([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+\.p)@([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)(?:::[^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)?$/iu;
-const CLASS_DEF_LITERAL_CONTAINERS = new Set([
-  'ArgumentGroup',
-  'SquareConstructor',
-  'CurlyConstructor',
-  'CodeBlock',
-]);
 
 export interface TextRangeLocation {
   uri: string;
@@ -2556,26 +2550,18 @@ export class ProjectIndex {
             (call.methodName === 'process' || call.methodName === 'eval')),
       )
       .map((call) => call.range);
-    const controlFlowBodyRanges = calls
-      .filter((call) => call.receiverKind === 'main' && CONTROL_FLOW_CALLS.has(call.methodName))
-      .flatMap((call) =>
-        call.arguments.filter((arg) => arg.syntax === 'curly').map((arg) => arg.range),
-      );
     const results: ClassDefLiteral[] = [];
-    const isControlFlowBody = (node: CstNode): boolean =>
-      controlFlowBodyRanges.some(
-        (range) => range.start === node.start && range.end === node.end,
-      );
     const visit = (node: CstNode): void => {
       const isRound =
         node.type === 'RoundConstructor' ||
+        node.type === 'ExpressionGroup' ||
         (node.type === 'ArgumentGroup' && node.detail?.syntax === 'round');
+      const isSquareLiteral =
+        node.type === 'SquareConstructor' ||
+        (node.type === 'ArgumentGroup' && node.detail?.syntax === 'square');
       if (isRound) {
         this.scanExpressionClassDefLiterals(file, node, results, excludedRanges);
-      } else if (
-        CLASS_DEF_LITERAL_CONTAINERS.has(node.type) &&
-        !isControlFlowBody(node)
-      ) {
+      } else if (isSquareLiteral) {
         this.scanClassDefLiteralContainer(file, node, results, excludedRanges);
       }
       for (const child of node.children) {
