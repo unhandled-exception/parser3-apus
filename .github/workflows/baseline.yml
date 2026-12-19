@@ -3,6 +3,9 @@ name: baseline
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   linux-amd64-baseline:
     runs-on: ubuntu-latest

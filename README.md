@@ -278,6 +278,8 @@ upstream-файлы попадают в `parser3/`, конфликты rename/d
   `make -C unit check-sanitize` (ASan+UBSan); `./apus test unit` делает то же
   через общий диспетчер. Python/Go reference implementations проверяет
   отдельный CI job `reference`.
+- Скрипт `unit/sh/t-unit-lists.sh` сверяет списки тестов в `unit/Makefile`,
+  `unit/build-msvc.cmd` и `tools/lint-apus.sh`.
 - Coverage-отчёты: `unit/build-coverage/gcov.txt` и `*.gcov`; для адаптера —
   `build/parser3/src/classes/apus_crypto.C.gcov`. Цифры покрытия зависят от
   компилятора и платформы, сравнивать их между собой нельзя. Для отчёта
@@ -365,7 +367,8 @@ Claude Code и Codex в репозитории есть плагин-мани�
 GitHub Actions: `changes` вычисляет области `core`/`vscode`/`catalog` через
 `git diff --name-only`. Изменения `.github/workflows/**` включают все области,
 docs-only не запускает тяжёлые job'ы. Core-job'ы идут только при изменениях
-`core`: `unit-linux` (gcc + clang, без Docker), `harness-sh`, `linux/amd64`
+`core`: `unit-linux` (gcc + clang, без Docker), `unit-macos` (macOS,
+`test_timer`, OpenSSL из Homebrew), `harness-sh`, `linux/amd64`
 Docker, `reference`, `lint` (cppcheck, clang-tidy и ASan/UBSan для Apus-кода),
 Windows `windows-msvc` / `windows-msys2` для crypto unit-тестов (OpenSSL
 обязателен). Для `vscode` запускаются `vscode-check` (`npm run check`) и
