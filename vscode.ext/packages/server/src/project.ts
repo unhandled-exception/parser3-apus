@@ -563,7 +563,7 @@ export class ProjectIndex {
   private modulesByClass = new Map<string, Map<string, ChainModuleBinding>>();
   private exportedFieldsByClass = new Map<
     string,
-    Map<string, { file: IndexedFile; range: Range }>
+    Map<string, { file: IndexedFile; range: Range; variableName?: string }>
   >();
   private fieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
   private assignedFieldsByClass = new Map<string, Set<string>>();
@@ -1951,8 +1951,8 @@ export class ProjectIndex {
   private extractExportedFields(
     file: IndexedFile,
     call: CallSite,
-  ): Array<{ name: string; range: Range }> {
-    const fields = new Map<string, Range>();
+  ): Array<{ name: string; range: Range; variableName?: string }> {
+    const fields = new Map<string, { range: Range; variableName?: string }>();
     for (const arg of call.arguments) {
       const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
       const exportIndex = text.indexOf('exportFields');
@@ -1963,10 +1963,17 @@ export class ProjectIndex {
       while ((match = regex.exec(slice)) !== null) {
         if (match[1] === 'exportFields') continue;
         const start = arg.contentRange.start + exportIndex + match.index;
-        fields.set(match[1], { start, end: start + 2 + match[1].length });
+        const valueStart = match.index + match[0].length;
+        const valueEnd = slice.indexOf(']', valueStart);
+        const rawValue = valueEnd >= 0 ? slice.slice(valueStart, valueEnd).trim() : '';
+        const variableName = /^\$?([A-Za-z_][A-Za-z0-9_-]*)$/.exec(rawValue)?.[1];
+        fields.set(match[1], {
+          range: { start, end: start + 2 + match[1].length },
+          ...(variableName ? { variableName } : {}),
+        });
       }
     }
-    return [...fields.entries()].map(([name, range]) => ({ name, range }));
+    return [...fields.entries()].map(([name, field]) => ({ name, ...field }));
   }
 
   private rebuildChainMetadata(sortedFiles: IndexedFile[]): void {
@@ -2075,7 +2082,11 @@ export class ProjectIndex {
             }
             for (const field of exported) {
               if (!fields.has(field.name)) {
-                fields.set(field.name, { file, range: field.range });
+                fields.set(field.name, {
+                  file,
+                  range: field.range,
+                  ...(field.variableName ? { variableName: field.variableName } : {}),
+                });
               }
             }
           }
@@ -2421,8 +2432,11 @@ export class ProjectIndex {
 
   private collectExportedFieldBindings(
     className: string,
-  ): Map<string, { file: IndexedFile; range: Range }> {
-    const fields = new Map<string, { file: IndexedFile; range: Range }>();
+  ): Map<string, { file: IndexedFile; range: Range; variableName?: string }> {
+    const fields = new Map<
+      string,
+      { file: IndexedFile; range: Range; variableName?: string }
+    >();
     const visited = new Set<string>();
     const visit = (cls: string): void => {
       if (visited.has(cls)) return;
@@ -3345,16 +3359,24 @@ export class ProjectIndex {
     return className;
   }
 
-  private isLocalNameInMethod(
-    file: IndexedFile,
+  private isDeclaredLocalName(
     method: MethodDeclaration | undefined,
     name: string,
   ): boolean {
     if (!method) return false;
-    if (method.parameters.some((parameter) => parameter.name === name)) return true;
-    if (method.locals.some((local) => local.name === name)) return true;
-    if (method.allVarsLocal) return true;
-    return false;
+    return (
+      method.parameters.some((parameter) => parameter.name === name) ||
+      method.locals.some((local) => local.name === name)
+    );
+  }
+
+  private isLocalNameInMethod(
+    method: MethodDeclaration | undefined,
+    name: string,
+  ): boolean {
+    if (!method) return false;
+    if (this.isDeclaredLocalName(method, name)) return true;
+    return method.allVarsLocal;
   }
 
   private fieldWriteName(
@@ -3370,7 +3392,7 @@ export class ProjectIndex {
     }
     if (occurrence.propertyChain.length !== 0) return undefined;
     const method = file.parse.enclosingMethod(occurrence.range.start);
-    if (this.isLocalNameInMethod(file, method, occurrence.rawName || occurrence.name)) {
+    if (this.isLocalNameInMethod(method, occurrence.rawName || occurrence.name)) {
       return undefined;
     }
     return occurrence.rawName || occurrence.name;
@@ -4438,7 +4460,7 @@ export class ProjectIndex {
     }
     const method = file.parse.enclosingMethod(occurrence.range.start);
     let hasAliasWrite = false;
-    if (method && this.isLocalNameInMethod(file, method, name)) {
+    if (method && this.isLocalNameInMethod(method, name)) {
       hasAliasWrite = file.parse.symbols.variables.some(
         (candidate) =>
           candidate.kind === 'write' &&
@@ -4458,7 +4480,6 @@ export class ProjectIndex {
             candidate.propertyChain.length === 0 &&
             this.classNameAtParse(candidateFile, candidate.range.start) === className &&
             !this.isLocalNameInMethod(
-              candidateFile,
               candidateFile.parse.enclosingMethod(candidate.range.start),
               name,
             ) &&
@@ -4764,7 +4785,7 @@ export class ProjectIndex {
     }
     const isLocal =
       !!method &&
-      (this.isLocalNameInMethod(file, method, name) ||
+      (this.isLocalNameInMethod(method, name) ||
         (strictLocals &&
           this.hasLocalVariableWrites(file, method, name, occurrence.range.start)));
     if (method && isLocal) {
@@ -4787,6 +4808,75 @@ export class ProjectIndex {
       return [...globals].map((cls) => ({ kind: 'class' as const, className: cls }));
     }
     return [];
+  }
+
+  private bareReceiverName(call: CallSite): string | undefined {
+    if (
+      call.callSyntax !== 'method' ||
+      !call.receiverSegments ||
+      call.receiverSegments.length !== 1
+    ) {
+      return undefined;
+    }
+    const first = call.receiverSegments[0];
+    if (!first) return undefined;
+    const normalized = first.startsWith('$') ? first.slice(1) : first;
+    if (!normalized || normalized === 'self' || normalized === 'this' || normalized === 'core') {
+      return undefined;
+    }
+    return normalized;
+  }
+
+  private receiverHasLocalBindingAt(
+    file: IndexedFile,
+    call: CallSite,
+    name: string,
+    method: MethodDeclaration | undefined,
+  ): boolean {
+    if (!method) return false;
+    if (name === 'result' || this.isDeclaredLocalName(method, name)) return true;
+    if (!method.allVarsLocal) return false;
+    return this.hasLocalVariableWrites(file, method, name, call.range.start);
+  }
+
+  private bareReceiverHasPropertyTarget(resolution: ChainSegmentResolution): boolean {
+    return (
+      resolution.explicit ||
+      resolution.modules.length > 0 ||
+      resolution.exportedFields.length > 0 ||
+      resolution.fields.length > 0 ||
+      resolution.types.length > 0
+    );
+  }
+
+  /**
+   * Разрешает односегментный bare-получатель `^name.method` как свойство `$self.name`,
+   * если имя не перекрыто реальной локальной/foreach-переменной в этой точке вызова.
+   */
+  resolveBareReceiverProperty(
+    file: IndexedFile,
+    call: CallSite,
+  ): ChainSegmentResolution | undefined {
+    const name = this.bareReceiverName(call);
+    if (!name) return undefined;
+    if (this.findForeachBindingForName(file, call.range.start, name)) return undefined;
+    const method = call.enclosingMethod;
+    if (this.receiverHasLocalBindingAt(file, call, name, method)) return undefined;
+    const owner =
+      call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
+    if (!owner || owner === 'MAIN') return undefined;
+    const resolution = this.resolvePropertyOnTypes(
+      [{ kind: 'class', className: owner }],
+      name,
+      owner,
+    );
+    if (
+      !this.bareReceiverHasPropertyTarget(resolution) &&
+      this.templateDefaultReceiverClasses(file, name).length > 0
+    ) {
+      return undefined;
+    }
+    return resolution;
   }
 
   private resolveCallBaseTypes(file: IndexedFile, call: CallSite): StaticValue[] {
@@ -4815,13 +4905,14 @@ export class ProjectIndex {
         : foreachBinding.binding.valueTypes;
     }
     const method = call.enclosingMethod;
-    if (method && this.isLocalNameInMethod(file, method, normalized)) {
-      const local = this.inferLocalStaticTypes(file, normalized, call.range.start, method);
-      if (local.length > 0) return local;
+    if (this.receiverHasLocalBindingAt(file, call, normalized, method) && method) {
+      return this.inferLocalStaticTypes(file, normalized, call.range.start, method);
     }
     if (owner && owner !== 'MAIN') {
-      const fieldTypes = this.findFieldStaticTypes(owner, normalized);
-      if (fieldTypes.length > 0) return fieldTypes;
+      const property = this.resolveBareReceiverProperty(file, call);
+      if (property && this.bareReceiverHasPropertyTarget(property)) {
+        return property.types;
+      }
     }
     if (method) {
       const local = this.inferLocalStaticTypes(file, normalized, call.range.start, method);
@@ -4881,11 +4972,19 @@ export class ProjectIndex {
           resolution.explicitName = propName;
           resolution.getters.push(...explicit.getters);
           resolution.setters.push(...explicit.setters);
+          for (const getter of explicit.getters) {
+            resolution.types.push(...this.inferMethodReturnTypes(getter));
+          }
           continue;
         }
         const exported = this.collectExportedFieldBindings(value.className).get(propName);
         if (exported) {
           resolution.exportedFields.push(exported);
+          if (exported.variableName) {
+            resolution.types.push(
+              ...this.findFieldStaticTypes(value.className, exported.variableName),
+            );
+          }
           continue;
         }
         if (this.hasDeclaredOrAssignedField(value.className, propName)) {
@@ -5265,7 +5364,19 @@ export class ProjectIndex {
         return result;
       }
       const receiverName = receiver.startsWith('$') ? receiver.slice(1) : receiver;
-      const defaultClasses = this.templateDefaultReceiverClasses(file, receiverName);
+      const method = file.parse.enclosingMethod(call.range.start);
+      const localBinding =
+        !!this.findForeachBindingForName(file, call.range.start, receiverName) ||
+        this.receiverHasLocalBindingAt(file, call, receiverName, method);
+      const property = localBinding
+        ? undefined
+        : this.resolveBareReceiverProperty(file, call);
+      const hasPropertyTarget =
+        !!property && this.bareReceiverHasPropertyTarget(property);
+      const defaultClasses =
+        localBinding || hasPropertyTarget
+          ? []
+          : this.templateDefaultReceiverClasses(file, receiverName);
       if (defaultClasses.length > 0) {
         const declarations = dedupeDeclarations(
           defaultClasses.flatMap((className) => [
@@ -5284,15 +5395,24 @@ export class ProjectIndex {
         return result;
       }
       if (!receiver.startsWith('$')) {
-        const method = file.parse.enclosingMethod(call.range.start);
-        const inferred = this.inferVariableType(file, receiver, call.range.start, method);
+        const authoritativeProperty =
+          !!property &&
+          (property.explicit ||
+            property.modules.length > 0 ||
+            property.exportedFields.length > 0);
+        const inferred =
+          localBinding || authoritativeProperty
+            ? undefined
+            : this.inferVariableType(file, receiver, call.range.start, method);
         const candidates = new Set<string>();
         for (const className of this.getCallReceiverClasses(file, call)) {
           candidates.add(className);
         }
         if (inferred) candidates.add(inferred);
-        for (const className of this.variableClassTypes.get(receiver) ?? []) {
-          candidates.add(className);
+        if (!localBinding && !authoritativeProperty) {
+          for (const className of this.variableClassTypes.get(receiver) ?? []) {
+            candidates.add(className);
+          }
         }
         for (const candidate of candidates) {
           const projectDecls = dedupeDeclarations([

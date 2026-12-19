@@ -342,6 +342,22 @@ function describeResolution(
   return undefined;
 }
 
+function describeResolutionHover(
+  project: ProjectIndex,
+  resolution: ChainSegmentResolution,
+  code: string,
+): Hover | null {
+  const described = describeResolution(project, resolution);
+  if (described) return described;
+  const classNames = staticValueClasses(resolution.types).map(
+    (value) => value.className,
+  );
+  if (classNames.length > 0) {
+    return markdownHover(code, undefined, [`Тип: ${classNames.join(' | ')}`]);
+  }
+  return null;
+}
+
 function describeForeachVariable(
   project: ProjectIndex,
   binding: ForeachBindingInfo,
@@ -585,31 +601,30 @@ export function getHover(
             if (coreHover) return coreHover;
           }
           const resolution = project.resolveCallChainSegment(file, callHit.call, segment);
-          const described = describeResolution(project, resolution);
-          if (described) return described;
-          const classNames = staticValueClasses(resolution.types).map(
-            (value) => value.className,
+          return describeResolutionHover(
+            project,
+            resolution,
+            callHit.call.receiverSegments[segment] ?? '',
           );
-          if (classNames.length > 0) {
-            return markdownHover(
-              callHit.call.receiverSegments[segment] ?? '',
-              undefined,
-              [`Тип: ${classNames.join(' | ')}`],
-            );
-          }
-          return null;
         }
       }
       if (callHit.call.receiverSegments?.length === 1) {
         const receiver = callHit.call.receiverSegments[0]!;
         const normalized = receiver.startsWith('$') ? receiver.slice(1) : receiver;
+        const propertyResolution = project.resolveBareReceiverProperty(
+          file,
+          callHit.call,
+        );
+        if (propertyResolution) {
+          const propertyHover = describeResolutionHover(
+            project,
+            propertyResolution,
+            normalized,
+          );
+          if (propertyHover) return propertyHover;
+        }
         const classes = project.getCallReceiverClasses(file, callHit.call);
         if (classes.length > 0) {
-          const owner =
-            callHit.call.enclosingMethod?.className ??
-            classNameAt(file.parse, callHit.call.range.start);
-          const fieldHover = owner ? describeField(project, owner, normalized, normalized) : undefined;
-          if (fieldHover) return fieldHover;
           return markdownHover(normalized, undefined, [`Тип: ${classes.join(' | ')}`]);
         }
       }
