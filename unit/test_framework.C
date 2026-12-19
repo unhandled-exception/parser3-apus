@@ -1,7 +1,6 @@
 #include "test.h"
 
 #include <cstddef>
-#include <cstring>
 #include <string>
 
 static void throws_int() {
@@ -9,8 +8,7 @@ static void throws_int() {
 }
 
 int main() {
-	char buffer[4];
-	std::strcpy(buffer, "abc");
+	char buffer[4] = "abc";
 
 	CHECK(1 + 1 == 2);
 	CHECK_EQ(42, 42);

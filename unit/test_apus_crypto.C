@@ -9,7 +9,11 @@
 #include <openssl/err.h>
 #include <openssl/opensslv.h>
 
+#include "test_hex.h"
+
 using namespace pa_apus_crypto;
+using apus_test::from_hex;
+using apus_test::to_hex;
 
 static int failures = 0;
 
@@ -22,26 +26,6 @@ static void check(bool condition, const char *message) {
 
 static void expect_error(const std::string &token, const unsigned char *secret,
 	std::size_t secret_len, Error::Code code, const char *message);
-
-static std::string hex_string(const std::string &value) {
-	std::string result;
-	char hex[3];
-	for(std::size_t i = 0; i < value.size(); i++) {
-		std::snprintf(hex, sizeof(hex), "%02x", (unsigned char)value[i]);
-		result += hex;
-	}
-	return result;
-}
-
-static std::string from_hex(const char *value) {
-	std::string result;
-	for(std::size_t i = 0; value[i] && value[i + 1]; i += 2) {
-		unsigned byte = 0;
-		std::sscanf(value + i, "%2x", &byte);
-		result.push_back((char)byte);
-	}
-	return result;
-}
 
 static Input input(AlgoId algo, int bits, const unsigned char *iv, std::size_t iv_len,
 		const char *charset = "", Dtype dtype = Dtype::String) {
@@ -66,7 +50,7 @@ static void test_hkdf_rfc5869() {
 		const unsigned char info[] = {
 			0xf0, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9
 		};
-		std::string actual = hex_string(hkdf_sha256(ikm, sizeof(ikm),
+		std::string actual = to_hex(hkdf_sha256(ikm, sizeof(ikm),
 			salt, sizeof(salt), info, sizeof(info), 42));
 		const char *expected =
 			"3cb25f25faacd57a90434f64d0362f2a"
@@ -81,7 +65,7 @@ static void test_hkdf_rfc5869() {
 			salt[i] = (unsigned char)(0x60 + i);
 			info[i] = (unsigned char)(0xb0 + i);
 		}
-		std::string actual = hex_string(hkdf_sha256(ikm, sizeof(ikm),
+		std::string actual = to_hex(hkdf_sha256(ikm, sizeof(ikm),
 			salt, sizeof(salt), info, sizeof(info), 82));
 		const char *expected =
 			"b11e398dc80327a1c8e7f78c596a4934"
@@ -95,7 +79,7 @@ static void test_hkdf_rfc5869() {
 	{
 		unsigned char ikm[22];
 		std::memset(ikm, 0x0b, sizeof(ikm));
-		std::string actual = hex_string(hkdf_sha256(ikm, sizeof(ikm),
+		std::string actual = to_hex(hkdf_sha256(ikm, sizeof(ikm),
 			nullptr, 0, nullptr, 0, 42));
 		const char *expected =
 			"8da4e775a563c18f715f802a063c5a31"
@@ -361,7 +345,7 @@ static void test_known_envelopes() {
 	const char *gcm_expected =
 		"503343010101010001000c000102030405060708090a0b"
 		"1027363436248723e8b111f6f021d66bed222f4a1e5c62f758f7";
-	check(hex_string(gcm_token) == gcm_expected, "P3C GCM known envelope");
+	check(to_hex(gcm_token) == gcm_expected, "P3C GCM known envelope");
 
 	Input cbc = input(AlgoId::AesCbcHmacSha256, 256, cbc_iv, sizeof(cbc_iv));
 	std::string cbc_token = seal(cbc, (const unsigned char *)plaintext,
@@ -370,7 +354,7 @@ static void test_known_envelopes() {
 		"5033430102010100010010000102030405060708090a0b0c0d0e0f"
 		"202d02d2bdda0e21037a20d980da5b5a11e8ecda48676a57ceee"
 		"a5c8ac6c65368ed15d3d2ff095176576cd3d4db88943ed";
-	check(hex_string(cbc_token) == cbc_expected, "P3C CBC known envelope");
+	check(to_hex(cbc_token) == cbc_expected, "P3C CBC known envelope");
 
 	std::string changed = gcm_token;
 	changed[8] = static_cast<char>(Dtype::Text); // header is authenticated
@@ -876,8 +860,8 @@ static void check_message_is_data_free(const std::string &message,
 	check(free_of(message, secret), what);
 	check(free_of(message, plaintext), what);
 	check(free_of(message, token), what);
-	check(free_of(message, hex_string(secret)), what);
-	check(free_of(message, hex_string(plaintext)), what);
+	check(free_of(message, to_hex(secret)), what);
+	check(free_of(message, to_hex(plaintext)), what);
 }
 
 // The public error contract: messages name only fields, lengths and positions.
