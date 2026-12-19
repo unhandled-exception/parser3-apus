@@ -224,7 +224,7 @@ export interface ParseResult {
   symbols: Symbols;
   /** Есть ли в документе явное объявление @method. */
   hasExplicitMethods: boolean;
-  /** Истина для шаблонов PF2 (.pt): свой класс, @OPTIONS locals и #@-директивы. */
+  /** Истина для шаблонов PF2 (.pt): свой класс, @OPTIONS locals и #@-директивы. */
   isTemplate: boolean;
   /** Тело метода, содержащее смещение, если оно есть. */
   enclosingMethod(offset: number): MethodDeclaration | undefined;

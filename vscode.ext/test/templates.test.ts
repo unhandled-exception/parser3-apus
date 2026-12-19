@@ -195,7 +195,7 @@ describe('PF2 templates', () => {
     expect(locations(def(ws, child, '^fromRoot', 0, 1))).toEqual([['root.pt', 0]]);
     expect(locations(def(ws, child, '^fromImp1', 0, 1))).toEqual([['imp1.pt', 0]]);
     expect(locations(def(ws, child, '^fromImp2', 0, 1))).toEqual([['imp2.pt', 0]]);
-    // Поздний #@import перекрывает ранний, base и импорты — ниже локальных.
+    // Поздний #@import перекрывает ранний, base и импорты — ниже локальных.
     expect(locations(def(ws, child, '^shared', 0, 1))).toEqual([['imp2.pt', 2]]);
     expect(locations(def(ws, child, '^self.shared', 0, 6))).toEqual([['imp2.pt', 2]]);
     expect(locations(def(ws, child, '^local', 0, 1))).toEqual([['child.pt', 1]]);
@@ -219,7 +219,7 @@ describe('PF2 templates', () => {
     expect(hover).toContain('@fromBase[]');
     expect(hover).toContain('Происхождение: проект');
 
-    // Без исходников pfTemplateParserWrapper в workspace методы обёртки не подмешиваются.
+    // Без исходников pfTemplateParserWrapper в workspace методы обёртки не подмешиваются.
     const noWrapper = tmpDir();
     const cfg = tmpDir();
     const viewDir = path.join(noWrapper, 'views');
@@ -350,7 +350,7 @@ describe('PF2 templates', () => {
     expect(hoverText(ws, base, '$title', 0, 0)).toContain('контекстная переменная шаблона');
     expect(hoverText(ws, page, '$.title', 0, 3)).toContain('контекстная переменная шаблона');
 
-    // Запись $var[...] в шаблоне считается локальной и не уходит в контекст render.
+    // Запись $var[...] в шаблоне считается локальной и не уходит в контекст render.
     const localWrittenDef = def(ws, child, '$localWritten', 0, 0);
     expect(locations(localWrittenDef)).toEqual([['child.pt', 14]]);
     expect(locations(refs(ws, child, '$localWritten', 0, 0))).toEqual([

@@ -664,18 +664,11 @@ function classFamily(project: ProjectIndex, startClasses: string[]): Set<string>
     for (const descendant of descendants.get(cls) ?? []) queue.push(descendant);
     for (const mixin of mixinsByClass.get(cls) ?? []) {
       queue.push(mixin);
-      for (const user of mixinUserMap(mixinUsers, mixin)) queue.push(user);
+      for (const user of mixinUsers.get(mixin) ?? []) queue.push(user);
     }
     for (const user of mixinUsers.get(cls) ?? []) queue.push(user);
   }
   return family;
-}
-
-function mixinUserMap(
-  map: Map<string, Set<string>>,
-  key: string,
-): Set<string> {
-  return map.get(key) ?? new Set<string>();
 }
 
 function methodKeysForFamily(

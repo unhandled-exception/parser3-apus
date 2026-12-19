@@ -2446,6 +2446,19 @@ export class ProjectIndex {
     return undefined;
   }
 
+  findTemplateContextKeyByRange(
+    file: IndexedFile,
+    range: Range,
+  ): TemplateContextKey | undefined {
+    for (const site of this.templateRenderSites) {
+      if (site.file !== file) continue;
+      for (const key of site.keys) {
+        if (key.range.start === range.start && key.range.end === range.end) return key;
+      }
+    }
+    return undefined;
+  }
+
   getTemplateContextDefinitionLocations(
     file: IndexedFile,
     usage: TemplateContextUsage,
@@ -2593,31 +2606,14 @@ export class ProjectIndex {
     methodName: string,
     stack: Set<string>,
   ): ProjectMethodDeclaration[] {
-    if (stack.has(filePath)) return [];
-    stack.add(filePath);
-    try {
-      const className = this.templateClassByFile.get(filePath);
-      const own = (className ? this.methodsByClass.get(className) : undefined)?.get(methodName) ?? [];
-      if (own.length > 0) return own;
-      let chosen: ProjectMethodDeclaration[] = [];
-      for (const imported of this.templateImportsByFile.get(filePath) ?? []) {
-        const found = this.effectiveImportTemplateMethods(imported, methodName, stack);
-        if (found.length > 0) chosen = found;
-      }
-      for (const imported of this.templateRuntimeImportsByFile.get(filePath) ?? []) {
-        const found = this.effectiveImportTemplateMethods(imported, methodName, stack);
-        if (found.length > 0) chosen = found;
-      }
-      return chosen;
-    } finally {
-      stack.delete(filePath);
-    }
+    return this.effectiveTemplateMethodsForFile(filePath, methodName, stack, false);
   }
 
   private effectiveTemplateMethodsForFile(
     filePath: string,
     methodName: string,
     stack: Set<string>,
+    includeBase: boolean,
   ): ProjectMethodDeclaration[] {
     if (stack.has(filePath)) return [];
     stack.add(filePath);
@@ -2635,17 +2631,19 @@ export class ProjectIndex {
         if (found.length > 0) chosen = found;
       }
       if (chosen.length > 0) return chosen;
-      const base = this.templateBaseByFile.get(filePath);
-      if (base) {
-        const found = this.effectiveTemplateMethodsForFile(base, methodName, stack);
-        if (found.length > 0) return found;
-      }
-      if (this.findClassDeclarations('pfTemplateParserWrapper').length > 0) {
-        const found = this.findDeclaredClassMethodDeclarations(
-          'pfTemplateParserWrapper',
-          methodName,
-        );
-        if (found.length > 0) return found;
+      if (includeBase) {
+        const base = this.templateBaseByFile.get(filePath);
+        if (base) {
+          const found = this.effectiveTemplateMethodsForFile(base, methodName, stack, true);
+          if (found.length > 0) return found;
+        }
+        if (this.findClassDeclarations('pfTemplateParserWrapper').length > 0) {
+          const found = this.findDeclaredClassMethodDeclarations(
+            'pfTemplateParserWrapper',
+            methodName,
+          );
+          if (found.length > 0) return found;
+        }
       }
       return [];
     } finally {
@@ -2660,7 +2658,7 @@ export class ProjectIndex {
     const cacheKey = `${filePath}|${methodName}`;
     const cached = this.templateEffectiveMethodCache.get(cacheKey);
     if (cached) return cached;
-    const found = this.effectiveTemplateMethodsForFile(filePath, methodName, new Set());
+    const found = this.effectiveTemplateMethodsForFile(filePath, methodName, new Set(), true);
     this.templateEffectiveMethodCache.set(cacheKey, found);
     return found;
   }

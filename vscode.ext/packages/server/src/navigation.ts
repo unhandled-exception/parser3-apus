@@ -892,15 +892,10 @@ export function getReferences(
     )) {
       const keyFile = project.getFile(keyLocation.uri);
       const key = keyFile
-        ? project
-            .getTemplateContextKeys(keyFile)
-            .find(
-              (candidate) =>
-                candidate.range.start ===
-                  positionToOffset(keyFile.text, keyLocation.range.start) &&
-                candidate.range.end ===
-                  positionToOffset(keyFile.text, keyLocation.range.end),
-            )
+        ? project.findTemplateContextKeyByRange(keyFile, {
+            start: positionToOffset(keyFile.text, keyLocation.range.start),
+            end: positionToOffset(keyFile.text, keyLocation.range.end),
+          })
         : undefined;
       if (key) {
         locations.push(...project.getTemplateContextReferenceLocations(key, true));
