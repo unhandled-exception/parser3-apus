@@ -33,6 +33,8 @@ $(error OpenSSL 3.0 or newer is required)
 endif
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
+# Генерировать .d рядом с .o, подключать ниже.
+DEPFLAGS := -MMD -MP
 CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_openssl.o
 CORE_LIBS := $(OPENSSL_LIBS)
 SHA2_CFLAGS := $(CFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include -I$(MD5_DIR)
@@ -74,6 +76,7 @@ BENCH_ARGS ?=
 
 COVERAGE_DIR ?= build-coverage
 COVERAGE_FLAGS ?= --coverage
+SANITIZE_DIR ?= build-sanitize
 
 all: $(BIN_TESTS)
 
@@ -91,11 +94,11 @@ test: $(BIN_TESTS)
 
 # AddressSanitizer + UndefinedBehaviorSanitizer over the standalone core and
 # unit tests; the full Parser3 build is not involved.
-SANITIZE_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer
+SANITIZE_FLAGS := -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
 
 check-sanitize:
-	$(MAKE) clean
-	$(MAKE) test BUILD=build-sanitize \
+	rm -rf $(SANITIZE_DIR)
+	$(MAKE) test BUILD=$(SANITIZE_DIR) \
 		CFLAGS="$(CFLAGS) $(SANITIZE_FLAGS)" \
 		CXXFLAGS="$(CXXFLAGS) $(SANITIZE_FLAGS)"
 
@@ -138,56 +141,43 @@ $(BIN_DIR)/test_sha2_unrolled$(EXEEXT): $(BUILD)/pa_sha2_uni.o
 $(BIN_DIR)/test_timer$(EXEEXT): $(BUILD)/pa_os.o
 
 $(BUILD)/pa_sha2.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
-	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
+	$(CC) $(DEPFLAGS) $(SHA2_CFLAGS) -c -o $@ $<
 
 $(BUILD)/pa_sha2_uni.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
-	$(CC) $(SHA2_CFLAGS) -DSHA2_UNROLL_TRANSFORM -c -o $@ $<
+	$(CC) $(DEPFLAGS) $(SHA2_CFLAGS) -DSHA2_UNROLL_TRANSFORM -c -o $@ $<
 
-$(BUILD)/test_sha2.o: test_sha2.c $(PARSER)/src/lib/md5/pa_sha2.h | $(BUILD)
-	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
+$(BUILD)/test_sha2.o: test_sha2.c | $(BUILD)
+	$(CC) $(DEPFLAGS) $(SHA2_CFLAGS) -c -o $@ $<
 
-$(BUILD)/test_sha2_unrolled.o: test_sha2.c $(PARSER)/src/lib/md5/pa_sha2.h | $(BUILD)
-	$(CC) $(SHA2_CFLAGS) -c -o $@ $<
+$(BUILD)/test_sha2_unrolled.o: test_sha2.c | $(BUILD)
+	$(CC) $(DEPFLAGS) $(SHA2_CFLAGS) -c -o $@ $<
 
 $(BUILD)/pa_os.o: $(PARSER)/src/main/pa_os.C | $(BUILD)
-	$(CXX) $(PA_OS_CXXFLAGS) -c -o $@ $<
+	$(CXX) $(DEPFLAGS) $(PA_OS_CXXFLAGS) -c -o $@ $<
 
-$(BUILD)/test_timer.o: test_timer.C test.h $(PARSER)/src/include/pa_os.h $(PARSER)/src/include/pa_memory.h | $(BUILD)
-	$(CXX) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -c -o $@ $<
+$(BUILD)/test_timer.o: test_timer.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -c -o $@ $<
 
-$(BUILD)/test_apus_crypto_policy.o: test_apus_crypto_policy.C test.h $(POLICY_DIR)/apus_crypto_policy.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
-
-$(BUILD)/test_argon2.o: test_argon2.C test.h $(ARGON2_DIR)/argon2.h $(POLICY_DIR)/apus_crypto_policy.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
-
-$(BUILD)/test_wipe.o: test_wipe.C test.h $(CRYPTO_DIR)/pa_apus_crypto.h $(CRYPTO_DIR)/pa_apus_crypto_openssl.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
-
-$(BUILD)/test_version.o: test_version.C test.h $(PARSER)/src/include/pa_version.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
+$(BUILD)/test_version.o: test_version.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
 
 $(BUILD)/argon2_%.o: $(ARGON2_DIR)/%.c | $(BUILD)
-	$(CC) $(ARGON2_CFLAGS) -c -o $@ $<
+	$(CC) $(DEPFLAGS) $(ARGON2_CFLAGS) -c -o $@ $<
 
-$(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C $(CRYPTO_DIR)/pa_apus_crypto_openssl.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto.C
+$(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto.C
 
-$(BUILD)/pa_apus_crypto_openssl.o: $(CRYPTO_DIR)/pa_apus_crypto_openssl.C $(CRYPTO_DIR)/pa_apus_crypto_openssl.h $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto_openssl.C
-
-$(BUILD)/bench_apus_crypto.o: bench_apus_crypto.C $(CRYPTO_DIR)/pa_apus_crypto.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ bench_apus_crypto.C
+$(BUILD)/pa_apus_crypto_openssl.o: $(CRYPTO_DIR)/pa_apus_crypto_openssl.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto_openssl.C
 
 $(BUILD)/%.o: %.C | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
+	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/%.o: %.c | $(BUILD)
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(DEPFLAGS) $(CFLAGS) -c -o $@ $<
 
-$(BUILD)/test_vectors.o: test_vectors.C vectors.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -c -o $@ test_vectors.C
+-include $(wildcard $(BUILD)/*.d)
 
 # $(TESTS) clears bare test binaries left by builds before #73.
 clean:
-	rm -rf $(BUILD) build build-openssl build-sanitize build-bench-openssl $(COVERAGE_DIR) $(TESTS)
+	rm -rf $(BUILD) build build-openssl $(SANITIZE_DIR) build-bench-openssl $(COVERAGE_DIR) $(TESTS)

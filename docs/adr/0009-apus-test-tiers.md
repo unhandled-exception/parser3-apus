@@ -70,9 +70,10 @@
 
 ## Последствия
 
-- Новый тест добавляется в `unit/Makefile` (`CORE_TESTS`, `SIMPLE_CXX_TESTS`
-  или `C_TESTS`) и в `build-msvc.cmd`; платформенный тест печатает `SKIP`
-  и завершается кодом 77, не валя прогон.
+- Новый тест добавляется в `unit/Makefile` (`CORE_TESTS`, `SIMPLE_CXX_TESTS`,
+  `ARGON2_TESTS` или `C_TESTS`), `unit/build-msvc.cmd` и списки
+  `tools/lint-apus.sh`; дрейф ловит `unit/sh/t-unit-lists.sh`. Платформенный
+  тест печатает `SKIP` и завершается кодом 77, не валя прогон.
 - Golden остаётся авторитетом для всего, что видно из Parser; юниты не
   дублируют end-to-end сценарии.
 - `unit/test.h` намеренно минимален; расширять его только под реальные

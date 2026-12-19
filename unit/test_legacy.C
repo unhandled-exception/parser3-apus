@@ -1,11 +1,13 @@
 #include "pa_apus_crypto.h"
 
-#include <cstdio>
 #include <string>
 
 #include "test.h"
+#include "test_hex.h"
 
 using namespace pa_apus_crypto;
+using apus_test::from_hex;
+using apus_test::to_hex;
 
 namespace {
 
@@ -48,35 +50,6 @@ const Vector vectors[] = {
 	{0, 0, 0, 0}
 };
 
-std::string unhex(const char *text) {
-	std::string result;
-	for(const char *p = text; p[0] && p[1]; p += 2) {
-		unsigned value = 0;
-		for(int nibble = 0; nibble < 2; nibble++) {
-			char c = p[nibble];
-			value <<= 4;
-			if(c >= '0' && c <= '9')
-				value |= (unsigned)(c - '0');
-			else if(c >= 'a' && c <= 'f')
-				value |= (unsigned)(c - 'a' + 10);
-			else
-				value |= (unsigned)(c - 'A' + 10);
-		}
-		result.push_back((char)value);
-	}
-	return result;
-}
-
-std::string hex(const std::string &value) {
-	std::string result;
-	char buffer[3];
-	for(std::size_t i = 0; i < value.size(); i++) {
-		std::snprintf(buffer, sizeof(buffer), "%02x", (unsigned char)value[i]);
-		result += buffer;
-	}
-	return result;
-}
-
 std::string encrypt(const std::string &key, const std::string &plain) {
 	return cbc_no_iv_encrypt((const unsigned char *)key.data(), key.size(),
 		(const unsigned char *)(plain.empty() ? "" : plain.data()), plain.size());
@@ -104,20 +77,20 @@ Error::Code error_code(const std::string &key, const std::string &data,
 
 int main() {
 	for(const Vector *v = vectors; v->name; v++) {
-		std::string key = unhex(v->key_hex);
-		std::string plain = unhex(v->plain_hex);
-		std::string expected = unhex(v->cipher_hex);
+		std::string key = from_hex(v->key_hex);
+		std::string plain = from_hex(v->plain_hex);
+		std::string expected = from_hex(v->cipher_hex);
 
-		CHECK_EQ(hex(encrypt(key, plain)), hex(expected));
-		CHECK_EQ(hex(decrypt(key, expected)), hex(plain));
+		CHECK_EQ(to_hex(encrypt(key, plain)), to_hex(expected));
+		CHECK_EQ(to_hex(decrypt(key, expected)), to_hex(plain));
 	}
 
-	std::string key = unhex(vectors[0].key_hex);
-	std::string plain = unhex(vectors[0].plain_hex);
+	std::string key = from_hex(vectors[0].key_hex);
+	std::string plain = from_hex(vectors[0].plain_hex);
 	std::string cipher = encrypt(key, plain);
 
 	// The legacy mode is deterministic: no IV, so identical input matches.
-	CHECK_EQ(hex(encrypt(key, plain)), hex(cipher));
+	CHECK_EQ(to_hex(encrypt(key, plain)), to_hex(cipher));
 
 	// Empty plaintext still encrypts to one padded block.
 	CHECK_EQ(cipher.empty(), false);

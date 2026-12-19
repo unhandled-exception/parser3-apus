@@ -5,19 +5,12 @@
 #include <cstring>
 #include <string>
 
+#include "test_hex.h"
+
 using namespace pa_apus_crypto;
+using apus_test::from_hex;
 
 static int failures = 0;
-
-static std::string from_hex(const char *value) {
-	std::string result;
-	for(std::size_t i = 0; value[i] && value[i + 1]; i += 2) {
-		unsigned byte = 0;
-		std::sscanf(value + i, "%2x", &byte);
-		result.push_back((char)byte);
-	}
-	return result;
-}
 
 static Dtype dtype_id(const char *name) {
 	if(std::strcmp(name, "text") == 0)

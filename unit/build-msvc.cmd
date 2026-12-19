@@ -70,6 +70,8 @@ if "%OPENSSL_DLL_FOUND%"=="0" (
 
 set "CRYPTO_OBJ=build\pa_apus_crypto.obj build\pa_apus_crypto_openssl.obj"
 set "OPENSSL_CL_FLAGS=/DWITH_OPENSSL /std:c++17 /I"%OPENSSL_DIR%\include""
+rem /WX включает -Werror для ядра crypto и C++-тестов.
+set "STRICT_CL_FLAGS=%OPENSSL_CL_FLAGS% /WX"
 set "OPENSSL_LINK="%OPENSSL_LIB%""
 
 cl /nologo /c /TC /O2 /W3 /DARGON2_NO_THREADS %INCLUDES% /Fo:build\ ^
@@ -77,12 +79,12 @@ cl /nologo /c /TC /O2 /W3 /DARGON2_NO_THREADS %INCLUDES% /Fo:build\ ^
  parser3\src\lib\argon2\encoding.c parser3\src\lib\argon2\ref.c parser3\src\lib\argon2\thread.c
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\pa_apus_crypto.obj parser3\src\lib\pa_apus_crypto\pa_apus_crypto.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\pa_apus_crypto.obj parser3\src\lib\pa_apus_crypto\pa_apus_crypto.C
 if errorlevel 1 exit /b 1
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\pa_apus_crypto_openssl.obj parser3\src\lib\pa_apus_crypto\pa_apus_crypto_openssl.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\pa_apus_crypto_openssl.obj parser3\src\lib\pa_apus_crypto\pa_apus_crypto_openssl.C
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_apus_crypto.obj unit\test_apus_crypto.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_apus_crypto.obj unit\test_apus_crypto.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_apus_crypto.exe %CRYPTO_OBJ% build\test_apus_crypto.obj %OPENSSL_LINK%
 if errorlevel 1 exit /b 1
@@ -91,7 +93,7 @@ if errorlevel 1 exit /b 1
 build\test_apus_crypto.exe
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_vectors.obj unit\test_vectors.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_vectors.obj unit\test_vectors.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_vectors.exe %CRYPTO_OBJ% build\test_vectors.obj %OPENSSL_LINK%
 if errorlevel 1 exit /b 1
@@ -100,7 +102,7 @@ if errorlevel 1 exit /b 1
 build\test_vectors.exe
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_legacy.obj unit\test_legacy.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_legacy.obj unit\test_legacy.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_legacy.exe %CRYPTO_OBJ% build\test_legacy.obj %OPENSSL_LINK%
 if errorlevel 1 exit /b 1
@@ -109,28 +111,28 @@ if errorlevel 1 exit /b 1
 build\test_legacy.exe
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_framework.obj unit\test_framework.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_framework.obj unit\test_framework.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_framework.exe build\test_framework.obj
 if errorlevel 1 exit /b 1
 build\test_framework.exe
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_apus_crypto_policy.obj unit\test_apus_crypto_policy.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_apus_crypto_policy.obj unit\test_apus_crypto_policy.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_apus_crypto_policy.exe build\test_apus_crypto_policy.obj
 if errorlevel 1 exit /b 1
 build\test_apus_crypto_policy.exe
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_argon2.obj unit\test_argon2.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_argon2.obj unit\test_argon2.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_argon2.exe build\test_argon2.obj %ARGON2_OBJ%
 if errorlevel 1 exit /b 1
 build\test_argon2.exe
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_wipe.obj unit\test_wipe.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_wipe.obj unit\test_wipe.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_wipe.exe %CRYPTO_OBJ% build\test_wipe.obj %OPENSSL_LINK%
 if errorlevel 1 exit /b 1
@@ -139,7 +141,7 @@ if errorlevel 1 exit /b 1
 build\test_wipe.exe
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_version.obj unit\test_version.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_version.obj unit\test_version.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_version.exe build\test_version.obj
 if errorlevel 1 exit /b 1
@@ -148,13 +150,17 @@ if errorlevel 1 exit /b 1
 
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\pa_os.obj parser3\src\main\pa_os.C
 if errorlevel 1 exit /b 1
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\test_timer.obj unit\test_timer.C
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_timer.obj unit\test_timer.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_timer.exe build\test_timer.obj build\pa_os.obj
 if errorlevel 1 exit /b 1
 build\test_timer.exe
-if errorlevel 77 exit /b 0
+if "%errorlevel%"=="77" goto test_timer_skip
 if errorlevel 1 exit /b 1
+goto test_timer_done
+:test_timer_skip
+echo SKIP: test_timer (not macOS)
+:test_timer_done
 
 cl /nologo /c /TC /O2 /W3 %INCLUDES% /Fo:build\pa_sha2.obj parser3\src\lib\md5\pa_sha2.c
 if errorlevel 1 exit /b 1
@@ -169,7 +175,8 @@ if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_sha2_unrolled.exe build\pa_sha2_uni.obj build\test_sha2.obj
 if errorlevel 1 exit /b 1
 build\test_sha2_unrolled.exe
-goto :eof
+if errorlevel 1 exit /b 1
+exit /b 0
 
 :check_openssl_binary
 if not exist "%~1" (
