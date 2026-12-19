@@ -653,7 +653,7 @@ function classFamily(project: ProjectIndex, startClasses: string[]): Set<string>
     }
   }
   const queue = [...startClasses, ...templateFamily];
-  if (templateFamily.size > 0 && project.findClassDeclarations('pfTemplateParserWrapper').length > 0) {
+  if (templateFamily.size > 0 && project.hasTemplateParserWrapper()) {
     queue.push('pfTemplateParserWrapper');
   }
   while (queue.length > 0) {

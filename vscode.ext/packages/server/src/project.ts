@@ -1099,10 +1099,8 @@ export class ProjectIndex {
         this.templateBaseByFile.set(file.path, baseRefs[0]!.targetPath);
       }
       for (const ref of refs) {
-        if (!ref.targetPath) continue;
-        if (ref.kind === 'base') {
-          // #@base задаёт одного предка; при нескольких предок не выбирается.
-        } else if (ref.kind === 'import') {
+        if (!ref.targetPath || ref.kind === 'base') continue;
+        if (ref.kind === 'import') {
           const list = this.templateImportsByFile.get(file.path) ?? [];
           list.push(ref.targetPath);
           this.templateImportsByFile.set(file.path, list);
@@ -2402,6 +2400,10 @@ export class ProjectIndex {
     return this.templateFileByClass.has(className);
   }
 
+  hasTemplateParserWrapper(): boolean {
+    return this.findClassDeclarations('pfTemplateParserWrapper').length > 0;
+  }
+
   getTemplateFilePathForClass(className: string): string | undefined {
     return this.templateFileByClass.get(className);
   }
@@ -2559,7 +2561,7 @@ export class ProjectIndex {
         declarations.push(declaration);
       }
     }
-    if (this.findClassDeclarations('pfTemplateParserWrapper').length > 0) {
+    if (this.hasTemplateParserWrapper()) {
       for (const declaration of this.findMethodDeclarations(
         'pfTemplateParserWrapper',
         methodName,
@@ -2593,7 +2595,7 @@ export class ProjectIndex {
       if (baseClass) bases.push(baseClass);
     }
     if (
-      this.findClassDeclarations('pfTemplateParserWrapper').length > 0 &&
+      this.hasTemplateParserWrapper() &&
       !bases.includes('pfTemplateParserWrapper')
     ) {
       bases.push('pfTemplateParserWrapper');
@@ -2634,19 +2636,10 @@ export class ProjectIndex {
     return `${declaration.file.path}|${declaration.method.nameRange.start}|${declaration.method.nameRange.end}`;
   }
 
-  private effectiveImportTemplateMethods(
-    filePath: string,
-    methodName: string,
-    stack: Set<string>,
-  ): ProjectMethodDeclaration[] {
-    return this.effectiveTemplateMethodsForFile(filePath, methodName, stack, true);
-  }
-
   private effectiveTemplateMethodsForFile(
     filePath: string,
     methodName: string,
     stack: Set<string>,
-    includeBase: boolean,
   ): ProjectMethodDeclaration[] {
     if (stack.has(filePath)) return [];
     stack.add(filePath);
@@ -2656,27 +2649,25 @@ export class ProjectIndex {
       if (own.length > 0) return own;
       let chosen: ProjectMethodDeclaration[] = [];
       for (const imported of this.templateImportsByFile.get(filePath) ?? []) {
-        const found = this.effectiveImportTemplateMethods(imported, methodName, stack);
+        const found = this.effectiveTemplateMethodsForFile(imported, methodName, stack);
         if (found.length > 0) chosen = found;
       }
       for (const imported of this.templateRuntimeImportsByFile.get(filePath) ?? []) {
-        const found = this.effectiveImportTemplateMethods(imported, methodName, stack);
+        const found = this.effectiveTemplateMethodsForFile(imported, methodName, stack);
         if (found.length > 0) chosen = found;
       }
       if (chosen.length > 0) return chosen;
-      if (includeBase) {
-        const base = this.templateBaseByFile.get(filePath);
-        if (base) {
-          const found = this.effectiveTemplateMethodsForFile(base, methodName, stack, true);
-          if (found.length > 0) return found;
-        }
-        if (this.findClassDeclarations('pfTemplateParserWrapper').length > 0) {
-          const found = this.findDeclaredClassMethodDeclarations(
-            'pfTemplateParserWrapper',
-            methodName,
-          );
-          if (found.length > 0) return found;
-        }
+      const base = this.templateBaseByFile.get(filePath);
+      if (base) {
+        const found = this.effectiveTemplateMethodsForFile(base, methodName, stack);
+        if (found.length > 0) return found;
+      }
+      if (this.hasTemplateParserWrapper()) {
+        const found = this.findDeclaredClassMethodDeclarations(
+          'pfTemplateParserWrapper',
+          methodName,
+        );
+        if (found.length > 0) return found;
       }
       return [];
     } finally {
@@ -2691,7 +2682,7 @@ export class ProjectIndex {
     const cacheKey = `${filePath}|${methodName}`;
     const cached = this.templateEffectiveMethodCache.get(cacheKey);
     if (cached) return cached;
-    const found = this.effectiveTemplateMethodsForFile(filePath, methodName, new Set(), true);
+    const found = this.effectiveTemplateMethodsForFile(filePath, methodName, new Set());
     this.templateEffectiveMethodCache.set(cacheKey, found);
     return found;
   }
@@ -2784,7 +2775,7 @@ export class ProjectIndex {
           result.push(declaration);
         }
       }
-      for (const declaration of this.findMethodDeclarationsIncludingBasesNormal(
+      for (const declaration of this.findDeclaredMethodDeclarationsIncludingBases(
         'pfTemplateParserWrapper',
         methodName,
       )) {
@@ -2795,10 +2786,10 @@ export class ProjectIndex {
       }
       return result;
     }
-    return this.findMethodDeclarationsIncludingBasesNormal(className, methodName);
+    return this.findDeclaredMethodDeclarationsIncludingBases(className, methodName);
   }
 
-  private findMethodDeclarationsIncludingBasesNormal(className: string, methodName: string): ProjectMethodDeclaration[] {
+  private findDeclaredMethodDeclarationsIncludingBases(className: string, methodName: string): ProjectMethodDeclaration[] {
     const result: ProjectMethodDeclaration[] = [];
     const seenPaths = new Set<string>();
     const visited = new Set<string>();

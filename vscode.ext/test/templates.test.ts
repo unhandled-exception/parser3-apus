@@ -195,7 +195,7 @@ describe('PF2 templates', () => {
     expect(locations(def(ws, child, '^fromRoot', 0, 1))).toEqual([['root.pt', 0]]);
     expect(locations(def(ws, child, '^fromImp1', 0, 1))).toEqual([['imp1.pt', 0]]);
     expect(locations(def(ws, child, '^fromImp2', 0, 1))).toEqual([['imp2.pt', 0]]);
-    // Поздний #@import перекрывает ранний, base и импорты — ниже локальных.
+    // Поздний #@import перекрывает ранний, base и импорты — ниже локальных.
     expect(locations(def(ws, child, '^shared', 0, 1))).toEqual([['imp2.pt', 2]]);
     expect(locations(def(ws, child, '^self.shared', 0, 6))).toEqual([['imp2.pt', 2]]);
     expect(locations(def(ws, child, '^local', 0, 1))).toEqual([['child.pt', 1]]);
