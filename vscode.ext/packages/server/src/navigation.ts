@@ -417,6 +417,18 @@ function classReferences(
       if (project.isDynamicOffset(refFile, ref.nameRange.start)) continue;
       locations.push(locationAt(refFile, ref.nameRange));
     }
+    for (const binding of project.getModuleBindings()) {
+      if (binding.className !== name) continue;
+      const classNameRange = binding.classDef?.classNameRange;
+      if (classNameRange) {
+        locations.push(locationAt(binding.file, classNameRange));
+      }
+    }
+    for (const literal of project.getClassDefLiterals()) {
+      if (literal.classDef.className !== name) continue;
+      const classNameRange = literal.classDef.classNameRange;
+      if (classNameRange) locations.push(locationAt(literal.file, classNameRange));
+    }
   }
   return dedupeLocations(locations);
 }
@@ -824,6 +836,21 @@ export function getDefinition(
         .map((d) => locationAt(d.file, d.decl.nameRange)),
     );
   }
+  const classDefLiteral = project.findClassDefLiteralAt(file, offset);
+  if (classDefLiteral) {
+    const { literal, part } = classDefLiteral;
+    if (part === 'path') {
+      return [locationAt(literal.targetFile, { start: 0, end: 0 })];
+    }
+    if (part === 'class') {
+      return dedupeLocations(
+        project
+          .getClassDefLiteralDeclarations(literal)
+          .map((d) => locationAt(d.file, d.decl.nameRange)),
+      );
+    }
+    return [];
+  }
   const bareReceiverCall = callReceiverAt(file, offset);
   const bareReceiverResolution = bareReceiverCall
     ? project.resolveBareReceiverProperty(file, bareReceiverCall)
@@ -1115,7 +1142,23 @@ export function getReferences(
     );
   }
   const moduleDef = project.findModuleClassDefAt(file, offset);
-  if (moduleDef) return [];
+  if (moduleDef) {
+    if (moduleDef.part === 'class') {
+      return classReferences(project, [moduleDef.binding.className], includeDeclaration);
+    }
+    return [];
+  }
+  const classDefLiteral = project.findClassDefLiteralAt(file, offset);
+  if (classDefLiteral) {
+    if (classDefLiteral.part === 'class') {
+      return classReferences(
+        project,
+        [classDefLiteral.literal.classDef.className],
+        includeDeclaration,
+      );
+    }
+    return [];
+  }
   const bareReceiverCall = callReceiverAt(file, offset);
   const bareReceiverResolution = bareReceiverCall
     ? project.resolveBareReceiverProperty(file, bareReceiverCall)

@@ -1,0 +1,35 @@
+@CLASS
+PageHost
+
+@config[]
+  $self._availableTabs[
+    $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]
+    $.profiles[models/profile/cao_profile.p@aqlCAOProfile]
+    $.metaProfiles[models/profile/msk_metaprofile.p@aqlMSKMetaprofile]
+    $.withCtor[models/profile/accounts.p@aqlProfileCompanyAccounts::create]
+  ]
+
+@calls[]
+  ^router.middleware[pf2/lib/web/middleware.p@pfCommonMiddleware;pf2/lib/web/middleware.p@pfCommonMiddleware::create]
+  ^router.module[/api/v1;controllers/profile/api.p@aqlProfileAPI]
+  ^assignServiceModule[models/profile/service.p@ServiceModule]
+  ^assignUtilsModule[models/profile/utils.p@UtilsModule]
+  ^app.assignCommand[controllers/command.p@AppCommand]
+
+@excluded[]
+# models/profile/accounts.p@aqlProfileCompanyAccounts
+## models/profile/accounts.p@aqlProfileCompanyAccounts docs
+  ^rem{ models/profile/accounts.p@aqlProfileCompanyAccounts }
+  <div data-path="models/profile/accounts.p@aqlProfileCompanyAccounts">models/profile/accounts.p@aqlProfileCompanyAccounts</div>
+  $self.dynPrefix[prefix$models/profile/accounts.p@aqlProfileCompanyAccounts]
+  $self.dynSuffix[models/profile/accounts.p@aqlProfileCompanyAccounts$suffix]
+  $self.dynCall[models/profile/accounts.p@aqlProfileCompanyAccounts^string:upper[]]
+  ^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }
+  ^eval{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }
+
+@unresolved[]
+  $self.ambiguous[sub/dup.p@DupAlpha]
+  $self.missingFile[nofile/missing.p@aqlProfileCompanyAccounts]
+  $self.missingClass[models/profile/accounts.p@AbsentClass]
+  $self.pathOnly[models/profile/accounts.p]
+  $self.classOnly[ServiceModule]

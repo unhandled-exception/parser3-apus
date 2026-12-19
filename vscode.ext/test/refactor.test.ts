@@ -502,4 +502,80 @@ describe('rename', () => {
       prepare(ws, host, '^self.exported.transaction', 0, '^self.'.length),
     ).toBeNull();
   });
+
+  it('F34: rename класса обновляет classDef-литералы вне assignModule', () => {
+    const { dir, cfg } = setup('f34');
+    const ws = openWorkspace(dir, cfg);
+    const page = path.join(dir, 'page.p');
+    const pagePath = fs.realpathSync(page);
+    const accounts = path.join(dir, 'models', 'profile', 'accounts.p');
+    const accountsPath = fs.realpathSync(accounts);
+    const assignUser = path.join(dir, 'assign_user.p');
+    const assignUserPath = fs.realpathSync(assignUser);
+    const snippet = path.join(dir, 'views', 'snippet.pt');
+    const snippetPath = fs.realpathSync(snippet);
+    const literal = 'models/profile/accounts.p@aqlProfileCompanyAccounts';
+    const classDelta = literal.indexOf('@') + 1;
+
+    const prepared = prepare(ws, page, literal, 0, classDelta)!;
+    expect(prepared.placeholder).toBe('aqlProfileCompanyAccounts');
+    const pageText = fs.readFileSync(page, 'utf8');
+    expect(
+      pageText.slice(
+        positionToOffset(pageText, prepared.range.start),
+        positionToOffset(pageText, prepared.range.end),
+      ),
+    ).toBe('aqlProfileCompanyAccounts');
+    expect(prepare(ws, page, literal, 0, 1)).toBeNull();
+    expect(
+      prepare(
+        ws,
+        page,
+        'models/profile/accounts.p@aqlProfileCompanyAccounts::create',
+        0,
+        'models/profile/accounts.p@aqlProfileCompanyAccounts::'.length + 1,
+      ),
+    ).toBeNull();
+
+    const renamed = rename(ws, page, 'AqlProfileRenamed', literal, 0, classDelta);
+    expect(renamed.error).toBeUndefined();
+    const pageAfter = renamed.files.get(pagePath)!;
+    expect(pageAfter).toContain('$.module[models/profile/accounts.p@AqlProfileRenamed]');
+    expect(pageAfter).toContain(
+      '$.withCtor[models/profile/accounts.p@AqlProfileRenamed::create]',
+    );
+    expect(pageAfter).not.toContain(
+      '\n    $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]\n',
+    );
+    expect(pageAfter).toContain(
+      '## models/profile/accounts.p@aqlProfileCompanyAccounts docs',
+    );
+    expect(pageAfter).toContain(
+      '^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }',
+    );
+    expect(pageAfter).toContain(
+      '$self.dynSuffix[models/profile/accounts.p@aqlProfileCompanyAccounts$suffix]',
+    );
+    expect(pageAfter).toContain(
+      '$self.dynCall[models/profile/accounts.p@aqlProfileCompanyAccounts^string:upper[]]',
+    );
+    expect(pageAfter).toContain(
+      '$self.missingFile[nofile/missing.p@aqlProfileCompanyAccounts]',
+    );
+    expect(renamed.files.get(accountsPath)).toContain('@CLASS\nAqlProfileRenamed\n');
+    const assignAfter = renamed.files.get(assignUserPath)!;
+    expect(assignAfter).toContain(
+      'accountsModule;models/profile/accounts.p@AqlProfileRenamed]',
+    );
+    expect(assignAfter).toContain(
+      'accountsPathOnly;models/profile/accounts.p@AqlProfileRenamed]',
+    );
+    const snippetAfter = renamed.files.get(snippetPath)!;
+    expect(snippetAfter).toContain(
+      '$.module[models/profile/accounts.p@AqlProfileRenamed]',
+    );
+    expect(snippetAfter).toContain(
+      '<div data-path="models/profile/accounts.p@aqlProfileCompanyAccounts">models/profile/accounts.p@aqlProfileCompanyAccounts</div>',
+    );
+  });
 });

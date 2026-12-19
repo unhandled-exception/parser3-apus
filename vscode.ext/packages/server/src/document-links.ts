@@ -49,6 +49,13 @@ export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): Docu
     if (!targetFile) continue;
     links.push({ range: rangeToLsp(file, classDef.range), target: targetFile.uri });
   }
+  for (const literal of project.getClassDefLiterals()) {
+    if (literal.file !== file) continue;
+    links.push({
+      range: rangeToLsp(file, literal.classDef.range),
+      target: literal.targetFile.uri,
+    });
+  }
   for (const ref of project.getTemplatePathRefs(file)) {
     if (project.isDynamicOffset(file, ref.pathRange.start)) continue;
     if (!ref.targetPath) continue;

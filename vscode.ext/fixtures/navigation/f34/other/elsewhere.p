@@ -1,0 +1,2 @@
+@CLASS
+AbsentClass

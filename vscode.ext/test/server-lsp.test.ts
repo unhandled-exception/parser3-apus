@@ -356,6 +356,132 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('resolves classDef literals outside assignModule over LSP', async () => {
+    const dir = tmpDir();
+    fs.cpSync(path.join(root, 'fixtures', 'navigation', 'f34'), dir, { recursive: true });
+    const pageFile = path.join(dir, 'page.p');
+    const pageText = fs.readFileSync(pageFile, 'utf8');
+    const pageUri = pathToFileURL(pageFile).href;
+    const accountsFile = path.join(dir, 'models', 'profile', 'accounts.p');
+    const accountsUri = pathToFileURL(fs.realpathSync(accountsFile)).href;
+    const accountsText = fs.readFileSync(accountsFile, 'utf8');
+    const positionOfOffset = (text: string, index: number) => {
+      const before = text.slice(0, index).split('\n');
+      return { line: before.length - 1, character: before[before.length - 1]!.length };
+    };
+    const literal = 'models/profile/accounts.p@aqlProfileCompanyAccounts';
+    const ctorLiteral = `${literal}::create`;
+    const literalStart = pageText.indexOf(literal);
+    const ctorStart = pageText.indexOf(ctorLiteral);
+    const accountsClassNameStart = accountsText.indexOf('aqlProfileCompanyAccounts');
+
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: pageUri, languageId: 'parser3', version: 1, text: pageText },
+      });
+
+      const links = await client.request('textDocument/documentLink', {
+        textDocument: { uri: pageUri },
+      });
+      expect(links.result).toHaveLength(10);
+      expect(links.result).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            target: accountsUri,
+            range: {
+              start: positionOfOffset(pageText, ctorStart),
+              end: positionOfOffset(pageText, ctorStart + ctorLiteral.length),
+            },
+          }),
+        ]),
+      );
+
+      const pathDef = await client.request('textDocument/definition', {
+        textDocument: { uri: pageUri },
+        position: positionOfOffset(pageText, literalStart + 1),
+      });
+      expect(pathDef.result).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            uri: accountsUri,
+            range: {
+              start: { line: 0, character: 0 },
+              end: { line: 0, character: 0 },
+            },
+          }),
+        ]),
+      );
+      const classDef = await client.request('textDocument/definition', {
+        textDocument: { uri: pageUri },
+        position: positionOfOffset(pageText, literalStart + literal.indexOf('@') + 1),
+      });
+      expect(classDef.result).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            uri: accountsUri,
+            range: expect.objectContaining({
+              start: positionOfOffset(accountsText, accountsClassNameStart),
+            }),
+          }),
+        ]),
+      );
+      const ctorDef = await client.request('textDocument/definition', {
+        textDocument: { uri: pageUri },
+        position: positionOfOffset(pageText, ctorStart + ctorLiteral.indexOf('create') + 1),
+      });
+      expect(ctorDef.result).toEqual([]);
+
+      const hover = await client.request('textDocument/hover', {
+        textDocument: { uri: pageUri },
+        position: positionOfOffset(pageText, literalStart + literal.indexOf('@') + 1),
+      });
+      expect(hover.result.contents.value).toContain('Класс: aqlProfileCompanyAccounts');
+      expect(hover.result.contents.value).toContain(`Файл: ${fs.realpathSync(accountsFile)}`);
+
+      const refs = await client.request('textDocument/references', {
+        textDocument: { uri: accountsUri },
+        position: positionOfOffset(accountsText, accountsClassNameStart + 1),
+        context: { includeDeclaration: true },
+      });
+      expect(refs.result).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            uri: pageUri,
+            range: expect.objectContaining({
+              start: positionOfOffset(pageText, literalStart + literal.indexOf('@') + 1),
+            }),
+          }),
+        ]),
+      );
+
+      const renamed = await client.request('textDocument/rename', {
+        textDocument: { uri: pageUri },
+        position: positionOfOffset(pageText, literalStart + literal.indexOf('@') + 1),
+        newName: 'AqlProfileRenamed',
+      });
+      expect(
+        renamed.result.changes[accountsUri].some(
+          (edit: { newText: string }) => edit.newText === 'AqlProfileRenamed',
+        ),
+      ).toBe(true);
+      expect(
+        renamed.result.changes[pageUri].filter(
+          (edit: { newText: string }) => edit.newText === 'AqlProfileRenamed',
+        ),
+      ).toHaveLength(2);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('resolves PF2 core/property chains and GET_/addFields over multi-root LSP', async () => {
     const dir20 = tmpDir();
     const dir21 = tmpDir();

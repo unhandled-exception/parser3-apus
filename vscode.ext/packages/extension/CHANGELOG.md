@@ -7,6 +7,21 @@
 
 ### Добавлено
 
+- Навигация по литералам `classDef` вне `assignModule`: цельные голые
+  литералы `path@Class` и `path@Class::constructor` в коде `.p`/`.pt`
+  (конфигурационные хеши вроде `$.module[...]`, `$.profiles[...]`,
+  `$.metaProfiles[...]`, вызовы `^router.middleware[...]`, `^router.module[...]`,
+  `^assignServiceModule[...]`, `^assignUtilsModule[...]`, `^assignCommand[...]`)
+  разрешаются по тем же правилам, что и `assignModule`, но только в существующий
+  файл проекта с объявленным `@CLASS`; неоднозначный путь, отсутствующий файл
+  или класс ничего не показывают. Литерал целиком работает как ссылка
+  документа на файл; F12 с пути ведёт к файлу, с имени класса — к `@CLASS`,
+  с `::constructor` ничего не открывает; hover показывает класс, файл и описание
+  класса. References по `@CLASS` включают новые литералы и `classDef` из
+  `assignModule`, а rename класса меняет в них имя класса, не трогая путь.
+  Комментарии (`#`, `##`), `^rem`, HTML-текст, динамические фрагменты с `$`/`^`
+  и код внутри `^process`/`^eval` исключаются; path-only и class-only формы
+  вне `assignModule` не распознаются.
 - Go to Definition по `core` в цепочках (`$core…`, `$self.core…`, `$.core…`,
   `$aOptions.core…`, `^core…`) ведёт к `@CLASS` корневого класса по графу
   `assignModule`, а не к присвоениям `core` в `pfModelChainMixin`; references
