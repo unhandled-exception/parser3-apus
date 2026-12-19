@@ -8,6 +8,7 @@
 #include "pa_vapus_crypto.h"
 
 #include <array>
+#include <climits>
 #include <cstddef>
 #include <cstring>
 #include <string_view>
@@ -23,6 +24,7 @@
 #include "pa_apus_crypto.h"
 #include "argon2.h"
 #include "apus_crypto_policy.h"
+#include "apus_string_bytes.h"
 
 #undef override
 
@@ -58,11 +60,8 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 
 static std::string get_bytes_value(Value& value, Request& r,
 		const char *what) {
-	if(const String* string = value.get_string()) {
-		String::Body body = string->cstr_to_string_body_untaint(
-			String::L_AS_IS, r.connection(false), &r.charsets);
-		return std::string(body.cstr(), body.length());
-	}
+	if(const String* string = value.get_string())
+		return apus_string_bytes_as_is(*string, r);
 	VFile *file = value.as_vfile();
 	if(!file)
 		throw Exception(PARSER_RUNTIME, 0,
@@ -116,9 +115,7 @@ static std::string decode_envelope_token(const std::string &raw) {
 }
 
 static std::string secret_utf8(const String &secret, Request& r) {
-	String::Body body = secret.cstr_to_string_body_untaint(
-		String::L_AS_IS, r.connection(false), &r.charsets);
-	std::string raw(body.cstr(), body.length());
+	std::string raw = apus_string_bytes_as_is(secret, r);
 	ScopedWipe raw_guard(raw);
 	return transcode_bytes(raw, r.charsets.source(), pa_UTF8_charset);
 }
@@ -134,9 +131,35 @@ static int parse_int_or_fail(const String &text, const char *message) {
 }
 
 static int option_int(Value &value, const char *message) {
-	if(const String *text = value.get_string())
-		return parse_int_or_fail(*text, message);
-	return value.as_int();
+	const String *text = value.get_string();
+	if(!text)
+		throw Exception(PARSER_RUNTIME, 0, message);
+	return parse_int_or_fail(*text, message);
+}
+
+/// Необязательный числовой аргумент метода: пустая строка берёт значение
+/// по умолчанию, значение типа `double` должно быть целым, значения без
+/// строкового представления класс отклоняет.
+static int parse_numeric_argument(MethodParams &params, Request& r,
+		int default_value, const char *message, bool (*valid)(int) noexcept) {
+	int result = default_value;
+	if(params.count() > 0) {
+		if(params[0].is("double")) {
+			double value = params.as_double(0, message, r);
+			if(!(value >= INT_MIN && value <= INT_MAX)
+					|| value != static_cast<int>(value))
+				throw Exception(PARSER_RUNTIME, 0, message);
+			result = static_cast<int>(value);
+		} else if(const String *text = params[0].get_string()) {
+			if(!text->is_empty())
+				result = parse_int_or_fail(*text, message);
+		} else {
+			throw Exception(PARSER_RUNTIME, 0, message);
+		}
+	}
+	if(!valid(result))
+		throw Exception(PARSER_RUNTIME, 0, message);
+	return result;
 }
 
 /// Resolve a charset name while keeping Parser3's type and base text, but not
@@ -154,7 +177,7 @@ static Charset& resolve_charset_no_source(const String &name) {
 	}
 }
 
-static void apus_crypto_fail(const Error &error) {
+[[noreturn]] static void apus_crypto_fail(const Error &error) {
 	throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s", error.message.c_str());
 }
 
@@ -265,33 +288,8 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 }
 
 static void _aes_genkey(Request& r, MethodParams& params) {
-	const char *const message = apus_crypto_policy::BAD_BITS;
-	int bits = DEFAULT_AES_BITS;
-
-	if(params.count() > 0) {
-		if(params[0].is("double")) {
-			double value = params.as_double(0, message, r);
-			if(!(value >= pa_apus_crypto::AES_BITS_128
-					&& value <= pa_apus_crypto::AES_BITS_256)
-					|| value != static_cast<int>(value)
-					|| !apus_crypto_policy::valid_bits(static_cast<int>(value)))
-				throw Exception(PARSER_RUNTIME, 0, message);
-			bits = static_cast<int>(value);
-		} else {
-			const String *text = params[0].get_string();
-			if(text) {
-				if(!text->is_empty())
-					bits = parse_int_or_fail(*text, message);
-			} else if(params[0].is("int"))
-				bits = params.as_int(0, message, r);
-			else
-				throw Exception(PARSER_RUNTIME, 0, message);
-		}
-	}
-
-	if(!apus_crypto_policy::valid_bits(bits))
-		throw Exception(PARSER_RUNTIME, 0, message);
-
+	int bits = parse_numeric_argument(params, r, DEFAULT_AES_BITS,
+		apus_crypto_policy::BAD_BITS, apus_crypto_policy::valid_bits);
 	std::size_t key_len = static_cast<std::size_t>(bits)
 		/ pa_apus_crypto::BITS_PER_BYTE;
 	std::array<unsigned char, pa_apus_crypto::MAX_AES_KEY_BYTES> key{};
@@ -308,34 +306,8 @@ static void _aes_genkey(Request& r, MethodParams& params) {
 }
 
 static void _genpassword(Request& r, MethodParams& params) {
-	const char *const message = apus_crypto_policy::BAD_LENGTH;
-	int length = DEFAULT_PASSWORD_CHARS;
-
-	if(params.count() > 0) {
-		if(params[0].is("double")) {
-			double value = params.as_double(0, message, r);
-			if(!(value >= pa_apus_crypto::GENPASSWORD_MIN_CHARS
-					&& value <= pa_apus_crypto::GENPASSWORD_MAX_CHARS)
-					|| value != static_cast<int>(value)
-					|| !apus_crypto_policy::valid_length(
-						static_cast<std::size_t>(value)))
-				throw Exception(PARSER_RUNTIME, 0, message);
-			length = static_cast<int>(value);
-		} else {
-			const String *text = params[0].get_string();
-			if(text) {
-				if(!text->is_empty())
-					length = parse_int_or_fail(*text, message);
-			} else if(params[0].is("int"))
-				length = params.as_int(0, message, r);
-			else
-				throw Exception(PARSER_RUNTIME, 0, message);
-		}
-	}
-
-	if(length < 0 || !apus_crypto_policy::valid_length(
-			static_cast<std::size_t>(length)))
-		throw Exception(PARSER_RUNTIME, 0, message);
+	int length = parse_numeric_argument(params, r, DEFAULT_PASSWORD_CHARS,
+		apus_crypto_policy::BAD_LENGTH, apus_crypto_policy::valid_length);
 
 	try {
 		std::string password = pa_apus_crypto::genpassword(
@@ -375,10 +347,8 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 		}
 	}
 
-	String::Body token_body = encoded.cstr_to_string_body_untaint(
-		String::L_AS_IS, r.connection(false), &r.charsets);
-	std::string envelope = decode_envelope_token(
-		std::string(token_body.cstr(), token_body.length()));
+	std::string raw_token = apus_string_bytes_as_is(encoded, r);
+	std::string envelope = decode_envelope_token(raw_token);
 
 	std::string key = secret_utf8(secret, r);
 	ScopedWipe key_guard(key);
@@ -486,9 +456,7 @@ static void _p3c_info(Request& r, MethodParams& params) {
 /// would hash the same; reject them instead. For a UTF-8 source the bytes
 /// are checked directly, because transcoding is an identity there.
 static std::string password_utf8_strict(const String &value, Request& r) {
-	String::Body body = value.cstr_to_string_body_untaint(
-		String::L_AS_IS, r.connection(false), &r.charsets);
-	std::string raw(body.cstr(), body.length());
+	std::string raw = apus_string_bytes_as_is(value, r);
 	ScopedWipe raw_guard(raw);
 	Charset& source = r.charsets.source();
 	std::string utf8 = transcode_bytes(raw, source, pa_UTF8_charset);
@@ -514,9 +482,7 @@ static std::string password_utf8_strict(const String &value, Request& r) {
 /// Hash string as UTF-8: it is ASCII, but travels in the source charset like
 /// every other Parser3 string.
 static std::string hash_string_utf8(const String &text, Request& r) {
-	String::Body body = text.cstr_to_string_body_untaint(
-		String::L_AS_IS, r.connection(false), &r.charsets);
-	std::string raw(body.cstr(), body.length());
+	std::string raw = apus_string_bytes_as_is(text, r);
 	return transcode_bytes(raw, r.charsets.source(), pa_UTF8_charset);
 }
 

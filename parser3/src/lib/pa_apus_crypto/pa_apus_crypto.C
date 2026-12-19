@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 namespace pa_apus_crypto {
 
@@ -103,14 +104,6 @@ static bool valid_charset_name(const std::string &name) {
 	return true;
 }
 
-/** CBC EtM tag: HMAC-SHA256 over header || body. */
-static std::string envelope_hmac_sha256(const std::string &key,
-		const std::string &header, const std::string &body) {
-	std::string signed_data = header + body;
-	return openssl::hmac_sha256((const unsigned char *)key.data(), key.size(),
-		(const unsigned char *)signed_data.data(), signed_data.size());
-}
-
 std::string key_info(AlgoId algo, int bits, const char *purpose) {
 	char buffer[64];
 	if(algo == AlgoId::AesGcm)
@@ -127,7 +120,7 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 	if((!secret && secret_len) || (!salt && salt_len) || (!info && info_len))
 		fail(Error::Code::BAD_INPUT, "null buffer with non-zero length");
 	if(output_len > 255 * SHA256_BYTES)
-		fail(Error::Code::BAD_KEYBITS, "HKDF output is too long");
+		fail(Error::Code::BAD_INPUT, "HKDF output is too long");
 	if(output_len == 0)
 		return std::string();
 
@@ -338,10 +331,15 @@ std::string seal(const Input &input,
 			input.iv, input.iv_len, (const unsigned char *)mac_info.data(),
 			mac_info.size(), static_cast<std::size_t>(input.bits) / BITS_PER_BYTE);
 		ScopedWipe mac_key_guard(mac_key);
-		tag = envelope_hmac_sha256(mac_key, header, body);
+		tag = openssl::hmac_sha256((const unsigned char *)mac_key.data(),
+			mac_key.size(), header, body);
 	}
 
-	std::string envelope = header + tag + body;
+	std::string envelope;
+	envelope.reserve(header.size() + tag.size() + body.size());
+	envelope.append(header);
+	envelope.append(tag);
+	envelope.append(body);
 	return envelope;
 }
 
@@ -391,11 +389,9 @@ const Algo_layout *algo_layout(AlgoId algo) noexcept {
 	}
 }
 
-} // namespace
-
-Header parse_header(std::string_view envelope) {
+Header parse_header_after_prefix(std::string_view envelope,
+		const Header_prefix &prefix) {
 	Header parsed;
-	Header_prefix prefix = read_header_prefix(envelope);
 	std::size_t pos = prefix.pos;
 	parsed.version = prefix.version;
 	parsed.algo_id = prefix.algo_id;
@@ -454,25 +450,35 @@ Header parse_header(std::string_view envelope) {
 	return parsed;
 }
 
+} // namespace
+
+Header parse_header(std::string_view envelope) {
+	Header_prefix prefix = read_header_prefix(envelope);
+	return parse_header_after_prefix(envelope, prefix);
+}
+
 void open_into(const std::string &envelope,
 		const unsigned char *secret, std::size_t secret_len, Opened &result) {
 	if(!secret || secret_len == 0)
 		fail(Error::Code::EMPTY_SECRET, "secret must not be empty");
 
-	Header_prefix prefix = read_header_prefix(envelope);
+	std::string_view envelope_view(envelope);
+	Header_prefix prefix = read_header_prefix(envelope_view);
 	if(!is_aes_algo(prefix.algo_id))
 		fail(Error::Code::BAD_ALGO, "unknown P3C algorithm %u",
 			static_cast<unsigned>(prefix.algo_id));
 	if(prefix.kdf_id != KdfId::HkdfSha256)
 		fail(Error::Code::BAD_KDF, "unknown P3C KDF %u",
 			static_cast<unsigned>(prefix.kdf_id));
-	Header header = parse_header(envelope);
+	Header header = parse_header_after_prefix(envelope_view, prefix);
 	AlgoId algo = header.algo_id;
 	int bits = header.bits;
-	std::string header_bytes(envelope, 0, header.header_len);
+	std::string_view header_bytes =
+		envelope_view.substr(0, header.header_len);
 	const std::size_t body_offset =
 		header.header_len + header.tag.size();
-	std::string body(envelope, body_offset, header.body_len);
+	std::string_view body =
+		envelope_view.substr(body_offset, header.body_len);
 	const unsigned char *iv_bytes =
 		reinterpret_cast<const unsigned char *>(header.iv.data());
 	const char *info = algo == AlgoId::AesGcm ? "GCM" : "ENC";
@@ -504,7 +510,9 @@ void open_into(const std::string &envelope,
 			(const unsigned char *)mac_info.data(),
 			mac_info.size(), static_cast<std::size_t>(bits) / BITS_PER_BYTE);
 		ScopedWipe mac_key_guard(mac_key);
-		std::string mac = envelope_hmac_sha256(mac_key, header_bytes, body);
+		std::string mac = openssl::hmac_sha256(
+			(const unsigned char *)mac_key.data(), mac_key.size(),
+			header_bytes, body);
 		if(header.tag.size() != mac.size()
 				|| !openssl::constant_time_equal(header.tag.data(), mac.data(),
 					mac.size()))

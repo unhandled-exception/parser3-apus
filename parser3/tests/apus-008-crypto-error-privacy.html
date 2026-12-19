@@ -3,6 +3,9 @@ $secret[LEAKCANARY-SECRET-Value]
 $plain[LEAKCANARY-PLAINTEXT-Value]
 $charset[LEAKCANARY-CHARSET]
 $length[LEAKCANARY-LENGTH]
+$h[$.a[1] $.b[2]]
+$arr[^array::create[a;b]]
+$date[^date::create(1970;5;9)]
 $token[^apus/crypto:aes-encrypt[$plain;$secret]]
 $cbc[^apus/crypto:aes-encrypt[$plain;$secret;$.mode[cbc]]]
 
@@ -15,6 +18,10 @@ Envelope charset: ^check{^apus/crypto:aes-decrypt[UDNDAQEBAQABCVgtVU5LTk9XTgwAAQ
 Bits secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$secret]]}[$secret]
 Bits plaintext: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$plain]]}[$plain]
 Bits text: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[notanumber]]}[notanumber]
+Bits bool: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits(true)]}
+Bits hash: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$h]]}
+Bits array: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$arr]]}
+Bits date: ^check{^apus/crypto:aes-encrypt[x;$secret;$.bits[$date]]}
 Charset canary: ^check{^apus/crypto:aes-encrypt[x;$secret;$.charset[$charset]]}[$charset]
 Charset token: ^check{^apus/crypto:aes-encrypt[x;$secret;$.charset[$token]]}[$token]
 Mode secret: ^check{^apus/crypto:aes-encrypt[x;$secret;$.mode[$secret]]}[$secret]

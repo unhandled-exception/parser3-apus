@@ -57,7 +57,6 @@ using MacHandle = OpenSslHandle<EVP_MAC, EVP_MAC_free>;
 using MacContext = OpenSslHandle<EVP_MAC_CTX, EVP_MAC_CTX_free>;
 using KdfHandle = OpenSslHandle<EVP_KDF, EVP_KDF_free>;
 using KdfContext = OpenSslHandle<EVP_KDF_CTX, EVP_KDF_CTX_free>;
-using MdHandle = OpenSslHandle<EVP_MD, EVP_MD_free>;
 
 const char *aes_cipher_name(std::size_t key_len, bool gcm) noexcept {
 	switch(key_len) {
@@ -86,13 +85,12 @@ bool constant_time_equal(const void *a, const void *b, std::size_t size) noexcep
 }
 
 std::string hmac_sha256(const unsigned char *key, std::size_t key_len,
-		const unsigned char *data, std::size_t data_len) {
-	if((!key && key_len) || (!data && data_len))
+		std::string_view first_part, std::string_view second_part) {
+	if((!key && key_len)
+			|| (!first_part.data() && first_part.size())
+			|| (!second_part.data() && second_part.size()))
 		openssl_fail(MAC_FAILED);
 
-	MdHandle digest(EVP_MD_fetch(nullptr, "SHA256", nullptr));
-	if(!digest.get())
-		openssl_fail(MAC_FAILED);
 	MacHandle mac(EVP_MAC_fetch(nullptr, "HMAC", nullptr));
 	if(!mac.get())
 		openssl_fail(MAC_FAILED);
@@ -100,17 +98,18 @@ std::string hmac_sha256(const unsigned char *key, std::size_t key_len,
 	if(!ctx.get())
 		openssl_fail(MAC_FAILED);
 
-	const char *digest_name = EVP_MD_get0_name(digest.get());
-	if(!digest_name)
-		openssl_fail(MAC_FAILED);
 	std::array<OSSL_PARAM, 2> params{};
 	params[0] = OSSL_PARAM_construct_utf8_string(
-		OSSL_MAC_PARAM_DIGEST, const_cast<char *>(digest_name), 0);
+		OSSL_MAC_PARAM_DIGEST, const_cast<char *>("SHA256"), 0);
 	params[1] = OSSL_PARAM_construct_end();
 	if(!EVP_MAC_init(ctx.get(), key ? key : (const unsigned char *)"",
 			key_len, params.data()))
 		openssl_fail(MAC_FAILED);
-	if(data_len && !EVP_MAC_update(ctx.get(), data, data_len))
+	if(first_part.size() && !EVP_MAC_update(ctx.get(),
+			(const unsigned char *)first_part.data(), first_part.size()))
+		openssl_fail(MAC_FAILED);
+	if(second_part.size() && !EVP_MAC_update(ctx.get(),
+			(const unsigned char *)second_part.data(), second_part.size()))
 		openssl_fail(MAC_FAILED);
 
 	std::array<unsigned char, SHA256_BYTES> out{};
@@ -136,9 +135,6 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 		salt_len = zero_salt.size();
 	}
 
-	MdHandle digest(EVP_MD_fetch(nullptr, "SHA256", nullptr));
-	if(!digest.get())
-		openssl_fail(KDF_FAILED);
 	KdfHandle kdf(EVP_KDF_fetch(nullptr, "HKDF", nullptr));
 	if(!kdf.get())
 		openssl_fail(KDF_FAILED);
@@ -146,13 +142,10 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 	if(!ctx.get())
 		openssl_fail(KDF_FAILED);
 
-	const char *digest_name = EVP_MD_get0_name(digest.get());
-	if(!digest_name)
-		openssl_fail(KDF_FAILED);
 	std::array<OSSL_PARAM, 5> params{};
 	std::size_t param_count = 0;
 	params[param_count++] = OSSL_PARAM_construct_utf8_string(
-		OSSL_KDF_PARAM_DIGEST, const_cast<char *>(digest_name), 0);
+		OSSL_KDF_PARAM_DIGEST, const_cast<char *>("SHA256"), 0);
 	params[param_count++] = OSSL_PARAM_construct_octet_string(
 		OSSL_KDF_PARAM_KEY,
 		const_cast<unsigned char *>(secret ? secret : (const unsigned char *)""),

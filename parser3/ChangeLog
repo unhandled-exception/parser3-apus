@@ -1,3 +1,16 @@
+2026-12-19  Oleg Volchkov
+
+	* src/classes/apus_crypto.C, src/classes/apus_crypto_policy.h,
+	  src/classes/apus_legacy.C, src/classes/apus_string_bytes.h,
+	  src/classes/Makefile.am, src/classes/Makefile.in,
+	  src/lib/pa_apus_crypto/pa_apus_crypto.C,
+	  src/lib/pa_apus_crypto/pa_apus_crypto_openssl.C,
+	  src/lib/pa_apus_crypto/pa_apus_crypto_openssl.h: shared numeric
+	  argument and raw string bytes helpers, one header prefix parse and
+	  fewer envelope copies; HMAC/HKDF pass SHA256 by name without
+	  EVP_MD_fetch; $.bits rejects non-string values with BAD_BITS; HKDF
+	  output length limit uses BAD_INPUT; repeated comment removed
+
 2026-12-16  Oleg Volchkov
 
 	* src/classes/apus_crypto.C, src/classes/apus_crypto_policy.h,

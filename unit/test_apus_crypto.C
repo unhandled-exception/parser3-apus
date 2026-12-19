@@ -486,6 +486,18 @@ static void test_parse_header() {
 
 	// open() keeps its historical error precedence: algo/kdf errors win over
 	// later structural errors.
+	std::string bad_algo = gcm;
+	bad_algo[4] = 9;
+	bad_algo[10] = 0;
+	code = Error::Code::OK;
+	try {
+		open(bad_algo, (const unsigned char *)"x", 1);
+	} catch(const Error &error) {
+		code = error.code;
+	}
+	check(code == Error::Code::BAD_ALGO,
+		"open reports unknown algorithm before invalid IV length");
+
 	std::string bad_kdf = gcm;
 	bad_kdf[5] = 7;
 	bad_kdf[10] = 0;
@@ -579,6 +591,16 @@ static void test_validation() {
 		threw = error.code == Error::Code::BAD_INPUT;
 	}
 	check(threw, "null plaintext rejected");
+
+	threw = false;
+	try {
+		hkdf_sha256((const unsigned char *)secret, sizeof(secret) - 1,
+			nullptr, 0, nullptr, 0, 255 * 32 + 1);
+	} catch(const Error &error) {
+		threw = error.code == Error::Code::BAD_INPUT
+			&& error.message == "HKDF output is too long";
+	}
+	check(threw, "HKDF output length limit rejected as bad input");
 }
 
 static bool message_contains(Error::Code expected, const std::string &token,

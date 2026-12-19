@@ -16,7 +16,7 @@
 
 - OpenSSL ≥ 3.0 — обязательная системная зависимость `configure` и `apus build`: нужны заголовки и `libcrypto`; в Debian/Ubuntu это пакет `libssl-dev`. Если установлен `pkg-config`, он ищет флаги; иначе сборка добавляет `-lcrypto`. Без OpenSSL или со слишком старой версией `configure` завершается ошибкой — откатов и автоопределения нет.
 - Production profile (`--strip --with-amqp --with-redis`) остаётся прежним, crypto-флаг в него не входит. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL обязателен всегда.
-- AES-GCM, AES-CBC и legacy `cbc-no-iv`, HKDF-SHA256, HMAC-SHA256 и SHA-256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `EVP_MD_fetch`, `NULL` propq). Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
+- AES-GCM, AES-CBC и legacy `cbc-no-iv`, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
 - Ошибка OpenSSL или fetch превращается в ошибку `apus/crypto` со статическим текстом (ADR 0008); OpenSSL error stack в сообщение не попадает.
 - Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `aes-genkey`, паролей `genpassword` и солей `argon2id-crypt`, `RAND_bytes` для IV/nonce `aes-encrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
 - Класс сравнивает CBC HMAC-тег через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
@@ -101,7 +101,7 @@ AES — симметричный блочный шифр: он шифрует �
 - `data` — строка или файл. Строку и текстовый файл класс шифрует как текст, бинарный файл — как binary.
 - `secret` — непустая строка. Класс нормализует его из `source` в UTF-8 и выводит ключ через HKDF-SHA256.
 - `$.mode` — `gcm` (по умолчанию) или `cbc`; подробнее — в разделе «Что такое AES и какие режимы поддерживаются» выше.
-- `$.bits` — размер ключа AES: `128`, `192` или `256`; по умолчанию `256`. Блок AES всегда 128 бит.
+- `$.bits` — размер ключа AES: `128`, `192` или `256`; по умолчанию `256`. Блок AES всегда 128 бит. `$.bits` принимает строку или число; значение без строкового представления (`bool`, `hash`, `array`, `date`) класс отклоняет с `apus/crypto: bits must be 128, 192 or 256`.
 - `$.format` — `base64url` (по умолчанию) или `base64`. `base64url` использует алфавит `A-Za-z0-9-_` без padding, поэтому токен безопасен в URL, cookie и JSON; `base64` использует стандартный алфавит `+/` с padding и подходит для обмена с внешними системами.
 - `$.charset` — payload charset открытого текста внутри конверта, по умолчанию UTF-8. Явное пустое значение также означает UTF-8 и допустимо для binary-данных. Для binary-данных непустой `$.charset` запрещён. Непереводимые символы класс кодирует нативно, как `Charset::transcode`: `&#N;` для BMP и `%XX` на каждый байт UTF-8 вне BMP. Строку с `\x00` нельзя шифровать как String: сохраните такие данные в бинарный файл.
 - OpenSSL генерирует IV/nonce через `RAND_bytes()` и хранит его в конверте: 12 байт для GCM, 16 для CBC. Параметра `$.iv` нет. Пользовательского `$.aad` тоже нет: AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
@@ -112,7 +112,7 @@ AES — симметричный блочный шифр: он шифрует �
 
 - неизвестный `$.mode` — `apus/crypto: mode must be gcm or cbc`;
 - `$.format` не `base64url`/`base64` — `apus/crypto: only base64 or base64url format is supported`;
-- нечисловой `$.bits` или вне диапазона `int` — `apus/crypto: bits must be 128, 192 or 256`;
+- нечисловой `$.bits`, значение без строкового представления (`bool`, `hash`, `array`, `date`) или значение вне диапазона `int` — `apus/crypto: bits must be 128, 192 or 256`;
 - числовой `$.bits` не 128/192/256 — `apus/crypto: invalid P3C key size N; expected 128, 192 or 256`;
 - `data` не строка/файл — `apus/crypto: data must be string or file`;
 - NUL в String — `apus/crypto: string contains \x00...` (сохраните данные в бинарный файл);
@@ -304,11 +304,11 @@ $info.bodylen
 
 ## Общие правила ошибок
 
-Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`unknown charset`, `base64.format`) сохраняют тип и базовый текст. `base64.format` получает контекст (`in apus/crypto envelope`), а `unknown charset` уходит без имени charset в `Source`. Если числовая опция получает нечисловое значение, класс возвращает статическое сообщение класса; `number.format` для `$.bits` и длин больше не используется.
+Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`unknown charset`, `base64.format`) сохраняют тип и базовый текст. `base64.format` получает контекст (`in apus/crypto envelope`), а `unknown charset` уходит без имени charset в `Source`. Если числовая опция получает нечисловую строку или значение без строкового представления (`bool`, `hash`, `array`, `date`), класс возвращает статическое сообщение класса; `number.format` для `$.bits` и длин больше не используется.
 
 ### Данные в сообщениях об ошибках
 
-Сообщения `apus/crypto` и `apus/legacy` не содержат `secret`, открытый текст и шифротекст/конверт: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `aes-genkey`/`genpassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Инвариант закрепляют golden `apus-008-crypto-error-privacy` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
+Сообщения `apus/crypto` и `apus/legacy` не содержат `secret`, открытый текст и шифротекст/конверт: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `aes-genkey`/`genpassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
 
 ## Примеры
 

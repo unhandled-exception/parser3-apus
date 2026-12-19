@@ -107,6 +107,17 @@
   path/query/fragment, params, kind, `$.decode(true)`), тесты
   `TestApusNet` и README; экспериментальный класс вне namespace `apus/`
   (#255).
+- `apus/crypto` и `apus/legacy`: общие хелперы разбора числового
+  аргумента и чтения сырых байтов строки, один разбор префикса заголовка
+  и меньше копий заголовка/тела в `seal`/`open_into`, HMAC и HKDF без
+  `EVP_MD_fetch` (#362).
+
+### Исправлено
+
+- `apus/crypto`: `$.bits` отклоняет значения без строкового представления
+  (`bool`, `hash`, `array`, `date`) статическим сообщением
+  `apus/crypto: bits must be 128, 192 or 256` вместо приведения к числу
+  и ошибки `invalid P3C key size` (#362).
 
 ## [0.4.0] - 2026-12-16
 
