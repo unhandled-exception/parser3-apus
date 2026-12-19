@@ -1005,8 +1005,7 @@ describe('navigation', () => {
 
     const checkCoreDefs = (defs: ReturnType<typeof def>) => {
       expect(defs.map((d) => [d.uri, d.range.start.line])).toEqual([
-        [uriOf(structs), 10],
-        [uriOf(structs), 13],
+        [uriOf(core), posOf(core, 'aqlProfileCore', 0, 1).line],
       ]);
     };
 
@@ -1022,8 +1021,7 @@ describe('navigation', () => {
     const coreRefs = refs(ws, accounts, 'core.mc.get', 0, 1);
     expect(coreRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
       expect.arrayContaining([
-        [uriOf(structs), 10],
-        [uriOf(structs), 13],
+        [uriOf(core), posOf(core, 'aqlProfileCore', 0, 1).line],
         [uriOf(accounts), 8],
         [uriOf(accounts), 9],
         [uriOf(accounts), 10],
@@ -1031,7 +1029,26 @@ describe('navigation', () => {
         [uriOf(accounts), 12],
       ]),
     );
+    expect(coreRefs.some((r) => r.uri === uriOf(structs))).toBe(false);
     expect(coreRefs.some((r) => r.uri === uriOf(path.join(dir, 'page.p')))).toBe(false);
+
+    const classCoreRefs = getReferences(
+      ws,
+      uriOf(core),
+      posOf(core, 'aqlProfileCore', 0, 1),
+      true,
+    );
+    expect(classCoreRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(core), posOf(core, 'aqlProfileCore', 0, 1).line],
+        [uriOf(accounts), 8],
+        [uriOf(accounts), 9],
+        [uriOf(accounts), 10],
+        [uriOf(accounts), 11],
+        [uriOf(accounts), 12],
+      ]),
+    );
+    expect(classCoreRefs.some((r) => r.uri === uriOf(path.join(dir, 'page.p')))).toBe(false);
     expect(ws.getProjects()[0].getCoreRootClasses('aqlProfileCoreAccounts')).toEqual([
       'aqlProfileCore',
     ]);
@@ -1050,8 +1067,7 @@ describe('navigation', () => {
     const chain = '$aOptions.core.tables.services_accounts';
     const coreDefs = def(ws, accounts, chain, 0, '$aOptions.'.length);
     expect(coreDefs.map((d) => [d.uri, d.range.start.line])).toEqual([
-      [uriOf(structs), 10],
-      [uriOf(structs), 13],
+      [uriOf(core), posOf(core, 'aqlProfileCore', 0, 1).line],
     ]);
 
     const tablesDefs = def(ws, accounts, chain, 0, '$aOptions.core.'.length);
@@ -2042,6 +2058,131 @@ describe('navigation', () => {
       [uriOf(profile), posOf(profile, '$self.withField[', 1, '$self.'.length).line],
     ]);
     expect(writeDef.some((d) => d.range.start.line === posOf(profile, '@withField', 0, 1).line)).toBe(false);
+  });
+
+  it('F30: core в цепочке ведёт к @CLASS корня, references фильтруют по корню', () => {
+    const { dir, cfg } = setup('f30');
+    const ws = openWorkspace(dir, cfg);
+    const aMod = path.join(dir, 'models', 'a_mod.p');
+    const bMod = path.join(dir, 'models', 'b_mod.p');
+    const rootA = path.join(dir, 'models', 'root_a.p');
+    const rootB = path.join(dir, 'models', 'root_b.p');
+    const holder = path.join(dir, 'models', 'holder.p');
+    const line = (file: string, needle: string, occurrence = 0, delta = 1) =>
+      posOf(file, needle, occurrence, delta).line;
+
+    const rootALine = line(rootA, 'RootA');
+    const rootBLine = line(rootB, 'RootB');
+    const checkA = (defs: ReturnType<typeof def>) =>
+      expect(defs.map((d) => [d.uri, d.range.start.line])).toEqual([
+        [uriOf(rootA), rootALine],
+      ]);
+    const checkB = (defs: ReturnType<typeof def>) =>
+      expect(defs.map((d) => [d.uri, d.range.start.line])).toEqual([
+        [uriOf(rootB), rootBLine],
+      ]);
+
+    checkA(def(ws, aMod, '^core.amod.get', 0, 1));
+    checkA(def(ws, aMod, '$x1[$core.amod.get]', 0, '$x1[$'.length + 1));
+    checkA(def(ws, aMod, '$x2[$self.core.amod.get]', 0, '$x2[$self.'.length));
+    checkA(def(ws, aMod, '$x3[$.core.amod.get]', 0, '$x3[$.' .length));
+    checkA(def(ws, aMod, '$x4[$aOptions.core.amod.get]', 0, '$x4[$aOptions.'.length));
+    checkA(def(ws, aMod, '$x5[^self.core.amod.get', 0, '$x5[^self.'.length));
+    checkA(def(ws, holder, '$value[$core.amod.get]', 0, '$value[$'.length + 1));
+    checkB(def(ws, bMod, '^core.bmod.get', 0, 1));
+    checkB(def(ws, bMod, '$b1[$core.bmod.get]', 0, '$b1[$'.length + 1));
+    checkB(def(ws, bMod, '$b2[$self.core.bmod.get]', 0, '$b2[$self.'.length));
+
+    const refLines = (locs: Array<{ uri: string; range: { start: { line: number } } }>) =>
+      locs.map((loc) => [loc.uri, loc.range.start.line]);
+    const expectedA = [
+      [uriOf(rootA), rootALine],
+      [uriOf(aMod), line(aMod, '^core.amod.get', 0, 1)],
+      [uriOf(aMod), line(aMod, '$x1[$core.amod.get]', 0, '$x1[$'.length + 1)],
+      [uriOf(aMod), line(aMod, '$x2[$self.core.amod.get]', 0, '$x2[$self.'.length)],
+      [uriOf(aMod), line(aMod, '$x3[$.core.amod.get]', 0, '$x3[$.' .length)],
+      [uriOf(aMod), line(aMod, '$x4[$aOptions.core.amod.get]', 0, '$x4[$aOptions.'.length)],
+      [uriOf(aMod), line(aMod, '$x5[^self.core.amod.get', 0, '$x5[^self.'.length)],
+      [uriOf(holder), line(holder, '$value[$core.amod.get]', 0, '$value[$'.length + 1)],
+    ];
+    const aRefs = refs(ws, aMod, '^core.amod.get', 0, 1);
+    expect(refLines(aRefs)).toEqual(expect.arrayContaining(expectedA));
+    expect(aRefs.every((loc) => loc.uri !== uriOf(bMod) && loc.uri !== uriOf(rootB))).toBe(true);
+
+    const bRefs = refs(ws, bMod, '^core.bmod.get', 0, 1);
+    expect(refLines(bRefs)).toEqual(
+      expect.arrayContaining([
+        [uriOf(rootB), rootBLine],
+        [uriOf(bMod), line(bMod, '^core.bmod.get', 0, 1)],
+        [uriOf(bMod), line(bMod, '$b1[$core.bmod.get]', 0, '$b1[$'.length + 1)],
+        [uriOf(bMod), line(bMod, '$b2[$self.core.bmod.get]', 0, '$b2[$self.'.length)],
+      ]),
+    );
+    expect(bRefs.every((loc) => loc.uri !== uriOf(aMod) && loc.uri !== uriOf(rootA))).toBe(true);
+
+    const rootARefs = getReferences(ws, uriOf(rootA), posOf(rootA, 'RootA', 0, 1), true);
+    expect(refLines(rootARefs)).toEqual(expect.arrayContaining(expectedA));
+    expect(rootARefs.every((loc) => loc.uri !== uriOf(bMod) && loc.uri !== uriOf(rootB))).toBe(true);
+    const rootBRefs = getReferences(ws, uriOf(rootB), posOf(rootB, 'RootB', 0, 1), true);
+    expect(refLines(rootBRefs)).toEqual(
+      expect.arrayContaining([
+        [uriOf(rootB), rootBLine],
+        [uriOf(bMod), line(bMod, '^core.bmod.get', 0, 1)],
+        [uriOf(bMod), line(bMod, '$b1[$core.bmod.get]', 0, '$b1[$'.length + 1)],
+        [uriOf(bMod), line(bMod, '$b2[$self.core.bmod.get]', 0, '$b2[$self.'.length)],
+      ]),
+    );
+    expect(rootBRefs.every((loc) => loc.uri !== uriOf(aMod) && loc.uri !== uriOf(rootA))).toBe(true);
+
+    // Без корня сохраняется прежнее разрешение поля core.
+    const plainHolder = path.join(dir, 'models', 'plain_holder.p');
+    expect(
+      def(ws, plainHolder, '$value[$self.core', 0, '$value[$self.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([
+      [uriOf(plainHolder), posOf(plainHolder, '$self.core[1]', 0, '$self.'.length).line],
+    ]);
+  });
+
+  it('F31: общий модуль с двумя корнями ведёт к обоим @CLASS и фильтрует references', () => {
+    const { dir, cfg } = setup('f31');
+    const ws = openWorkspace(dir, cfg);
+    const shared = path.join(dir, 'models', 'shared.p');
+    const rootOne = path.join(dir, 'models', 'root_one.p');
+    const rootTwo = path.join(dir, 'models', 'root_two.p');
+    const rootOneLine = posOf(rootOne, 'RootOne', 0, 1).line;
+    const rootTwoLine = posOf(rootTwo, 'RootTwo', 0, 1).line;
+    const coreLine = posOf(shared, '$value[$core.shared.get]', 0, '$value[$'.length + 1).line;
+
+    expect(
+      def(ws, shared, '$value[$core.shared.get]', 0, '$value[$'.length + 1).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([
+      [uriOf(rootOne), rootOneLine],
+      [uriOf(rootTwo), rootTwoLine],
+    ]);
+
+    const coreRefs = refs(ws, shared, '$value[$core.shared.get]', 0, '$value[$'.length + 1);
+    expect(coreRefs.map((r) => [r.uri, r.range.start.line])).toEqual([
+      [uriOf(rootOne), rootOneLine],
+      [uriOf(rootTwo), rootTwoLine],
+      [uriOf(shared), coreLine],
+    ]);
+
+    const rootOneRefs = getReferences(ws, uriOf(rootOne), posOf(rootOne, 'RootOne', 0, 1), true);
+    expect(rootOneRefs.map((r) => [r.uri, r.range.start.line])).toEqual([
+      [uriOf(rootOne), rootOneLine],
+      [uriOf(shared), coreLine],
+    ]);
+    const rootTwoRefs = getReferences(ws, uriOf(rootTwo), posOf(rootTwo, 'RootTwo', 0, 1), true);
+    expect(rootTwoRefs.map((r) => [r.uri, r.range.start.line])).toEqual([
+      [uriOf(rootTwo), rootTwoLine],
+      [uriOf(shared), coreLine],
+    ]);
   });
 
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {

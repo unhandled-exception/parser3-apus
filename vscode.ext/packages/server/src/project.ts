@@ -2342,6 +2342,55 @@ export class ProjectIndex {
     return roots.size > 0 ? [...roots].sort() : [className];
   }
 
+  private coreRootsFromClassNames(classNames: string[]): string[] {
+    const roots = new Set<string>();
+    for (const className of classNames) {
+      for (const root of this.getCoreRootClasses(className)) roots.add(root);
+    }
+    return [...roots].sort();
+  }
+
+  getCoreTargetClassesForOccurrence(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+  ): string[] {
+    const className = this.classNameAtParse(file, occurrence.range.start);
+    const rawName = occurrence.rawName || occurrence.name;
+    if (rawName === 'core') {
+      if (this.isModelChainClass(className)) return this.getCoreRootClasses(className);
+      const types = this.resolveOccurrenceBaseTypes(file, occurrence, className);
+      return this.coreRootsFromClassNames(
+        staticValueClasses(types).map((value) => value.className),
+      );
+    }
+    if (occurrence.propertyChain[0] === 'core') {
+      const resolution = this.resolveVariablePropertySegment(file, occurrence, 0);
+      const classNames = staticValueClasses(resolution.types).map(
+        (value) => value.className,
+      );
+      if (resolution.core) return [...new Set(classNames)].sort();
+      return this.coreRootsFromClassNames(classNames);
+    }
+    return [];
+  }
+
+  getCoreTargetClassesForCallSegment(
+    file: IndexedFile,
+    call: CallSite,
+    segmentIndex: number,
+  ): string[] {
+    const segment = call.receiverSegments?.[segmentIndex];
+    if (!segment) return [];
+    const normalized = segment.startsWith('$') ? segment.slice(1) : segment;
+    if (normalized !== 'core') return [];
+    const resolution = this.resolveCallChainSegment(file, call, segmentIndex);
+    const classNames = staticValueClasses(resolution.types).map(
+      (value) => value.className,
+    );
+    if (resolution.core) return [...new Set(classNames)].sort();
+    return this.coreRootsFromClassNames(classNames);
+  }
+
   private collectExportedFieldBindings(
     className: string,
   ): Map<string, { file: IndexedFile; range: Range }> {

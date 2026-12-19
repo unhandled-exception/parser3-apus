@@ -80,9 +80,13 @@ Node.js. For another editor or a system installation, use the standalone
   variables stay in the document outline. PF2 model chains resolve statically:
   `assignModule` `classDef` literals (`path@Class::constructor`, `path@Class`,
   `Class`, `path`) navigate to the file and class and are document links; lazy
-  module properties support definition and references; model `core` links to
-  `pfModelChainMixin` and the root model derived from the `assignModule` graph;
-  statically known property chains (`^Class::create[...]`,
+  module properties support definition and references; `core` in chains
+  (`$core…`, `$self.core…`, `$.core…`, `$aOptions.core…`, `^core…`) navigates
+  to the `@CLASS` of the root class from the `assignModule` graph, and
+  references on `core` and on the root `@CLASS` find each other filtered by the
+  root class; when the root cannot be resolved, the previous
+  `coreDefinitions` navigation is kept; statically known property chains
+  (`^Class::create[...]`,
   `^hash::create[...]`, hash literals, field assignments such as
   `$aOptions.core.tables.services_accounts`, constructor options
   `$self.blog[$aOptions.blog]` from `^BlogManager::create[$.blog[$lBlog]]`,
@@ -369,9 +373,12 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   разрешаются статически: литералы `classDef` в `assignModule`
   (`path@Class::constructor`, `path@Class`, `Class`, `path`) ведут к файлу
   и классу и работают как ссылки документа; свойства ленивых модулей
-  поддерживают definition и references; поле `core` модели ведёт
-  к `pfModelChainMixin`, а корневая модель определяется по графу
-  `assignModule`; статически известные цепочки свойств (`^Class::create[...]`,
+  поддерживают definition и references; `core` в цепочках (`$core…`,
+  `$self.core…`, `$.core…`, `$aOptions.core…`, `^core…`) ведёт к `@CLASS`
+  корневого класса по графу `assignModule`, а references с `core` и с `@CLASS`
+  корня находят друг друга с фильтром по корневому классу; если корень
+  не определён, сохраняется прежний переход к `coreDefinitions`; статически
+  известные цепочки свойств (`^Class::create[...]`,
   `^hash::create[...]`, литералы хешей, присваивания полям вроде
   `$aOptions.core.tables.services_accounts`, опции конструктора
   `$self.blog[$aOptions.blog]` из `^BlogManager::create[$.blog[$lBlog]]`,

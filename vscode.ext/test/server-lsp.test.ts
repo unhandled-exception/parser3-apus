@@ -392,9 +392,6 @@ describe('LSP server over stdio', () => {
     const accounts20Text = fs.readFileSync(accounts20, 'utf8');
     const accounts20Uri = pathToFileURL(accounts20).href;
     const core20Uri = pathToFileURL(fs.realpathSync(path.join(dir20, 'models', 'profile', 'core.p'))).href;
-    const structs20Uri = pathToFileURL(
-      fs.realpathSync(path.join(dir20, 'models', 'profile', 'structs.p')),
-    ).href;
     const accounts21 = path.join(dir21, 'models', 'profile', 'accounts.p');
     const accounts21Text = fs.readFileSync(accounts21, 'utf8');
     const accounts21Uri = pathToFileURL(accounts21).href;
@@ -474,10 +471,7 @@ describe('LSP server over stdio', () => {
       expect(coreDef.result.map((loc: { uri: string; range: { start: { line: number } } }) => [
         loc.uri,
         loc.range.start.line,
-      ])).toEqual([
-        [structs20Uri, 10],
-        [structs20Uri, 13],
-      ]);
+      ])).toEqual([[core20Uri, 3]]);
 
       const teDef = await client.request('textDocument/definition', {
         textDocument: { uri: accounts21Uri },

@@ -72,6 +72,12 @@ function propertyAccessFromResolution(
       setters: names.setters.length > 0 ? names.setters : resolution.setters,
     };
   }
+  if (
+    resolution.fields.length === 0 &&
+    (resolution.methods.length > 0 || resolution.catalogMethod)
+  ) {
+    return undefined;
+  }
   const candidates =
     resolution.fields.length > 0 ? resolution.fields : resolution.unresolvedFields;
   if (candidates.length !== 1) return undefined;

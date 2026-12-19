@@ -312,11 +312,11 @@ describe('rename', () => {
     const pendingActions = actionsAt(ws, profile, '$self.pendingField', 0, '$self.'.length);
     expect(
       pendingActions.some((action) => action.title === 'Создать @GET_pendingField[]'),
-    ).toBe(true);
+    ).toBe(false);
     const dollarActions = actionsAt(ws, profile, '$.buildSummary', 0, '$.'.length);
     expect(
       dollarActions.some((action) => action.title === 'Создать @GET_buildSummary[]'),
-    ).toBe(true);
+    ).toBe(false);
     const pendingRenamed = rename(ws, profile, 'stillPending', '$self.pendingField', 0, '$self.'.length);
     expect(pendingRenamed.error).toBeUndefined();
     const pendingText = pendingRenamed.files.get(profilePath)!;
