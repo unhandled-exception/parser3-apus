@@ -1,5 +1,5 @@
 export * from './types';
-export { Parser, parse, templateClassNameForFile, normalizeTemplateFile } from './parser';
+export { Parser, parse, templateClassNameForFile, isTemplateFilePath } from './parser';
 
 import { ParseResult } from './types';
 

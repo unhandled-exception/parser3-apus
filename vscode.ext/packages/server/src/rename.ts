@@ -218,10 +218,7 @@ function detectRename(
   if (!file || !project) return undefined;
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return undefined;
-  if (
-    project.findTemplateContextKeyAt(file, offset) ||
-    project.findTemplateContextUsageAt(file, offset)
-  ) {
+  if (project.findTemplateSymbolAt(file, offset)) {
     return undefined;
   }
 

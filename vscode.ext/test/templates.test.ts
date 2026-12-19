@@ -536,12 +536,12 @@ describe('PF2 templates', () => {
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
 
-    // Встроенные переменные шаблона ведут в pfController::templateDefaults.
+    // Встроенные переменные шаблона ведут в pfController::templateDefaults.
     expect(locations(def(ws, base, '$CONTROLLER', 0, 0))).toEqual([['controllers.p', 4]]);
     expect(locations(def(ws, base, '$ROOT', 0, 0))).toEqual([['controllers.p', 5]]);
     expect(locations(def(ws, base, '$linkFor', 0, 0))).toEqual([['controllers.p', 8]]);
 
-    // CONTROLLER резолвится в конкретный контроллер, а методы — в его иерархии.
+    // CONTROLLER резолвится в конкретный контроллер, а методы — в его иерархии.
     expect(locations(def(ws, layout, '^CONTROLLER.restAgreementsEnabled', 0, 6))).toEqual([
       ['account.p', 1],
     ]);
@@ -549,7 +549,7 @@ describe('PF2 templates', () => {
       ['account.p', 6],
     ]);
 
-    // Цепочка ROOT.account.crm.linkFor идёт через assignModule к конкретному CRM.
+    // Цепочка ROOT.account.crm.linkFor идёт через assignModule к конкретному CRM.
     expect(locations(def(ws, layout, '^ROOT.account.crm.linkFor', 0, 3))).toEqual([
       ['manager.p', 1],
     ]);
@@ -572,11 +572,11 @@ describe('PF2 templates', () => {
       ['crm.p', 4],
     ]);
 
-    // Прямые linkFor/linkTo в шаблоне разрешаются через контроллер-рендерер.
+    // Прямые linkFor/linkTo в шаблоне разрешаются через контроллер-рендерер.
     expect(locations(def(ws, layout, '^linkFor', 0, 2))).toEqual([['controllers.p', 12]]);
     expect(locations(def(ws, layout, '^linkTo', 0, 2))).toEqual([['controllers.p', 10]]);
 
-    // Один шаблон у двух контроллеров: один переопределяет linkFor, второй наследует.
+    // Один шаблон у двух контроллеров: один переопределяет linkFor, второй наследует.
     const sharedDefs = def(ws, shared, '^linkFor', 0, 2);
     expect(locations(sharedDefs)).toEqual(
       expect.arrayContaining([
@@ -586,7 +586,7 @@ describe('PF2 templates', () => {
     );
     expect(sharedDefs).toHaveLength(2);
 
-    // Общий override в базовом контроллере даёт одну цель для обоих рендереров.
+    // Общий override в базовом контроллере даёт одну цель для обоих рендереров.
     expect(locations(def(ws, sharedBase, '^linkTo', 0, 2))).toEqual([['common_base.p', 4]]);
   });
 

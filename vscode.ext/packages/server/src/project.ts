@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import {
+  CallArgument,
   CallSite,
   CstNode,
   ClassDeclaration,
@@ -15,6 +16,7 @@ import {
   TemplateDirective,
   UseCall,
   VariableOccurrence,
+  isTemplateFilePath,
   offsetToPosition,
   parse,
   templateClassNameForFile,
@@ -130,6 +132,12 @@ export interface TemplateContextUsage {
   occurrence: VariableOccurrence;
 }
 
+/** Символ шаблона под курсором: путь, использование или ключ контекста. */
+export type TemplateSymbolHit =
+  | { kind: 'path-ref'; ref: TemplatePathRef }
+  | { kind: 'context-usage'; usage: TemplateContextUsage }
+  | { kind: 'context-key'; key: TemplateContextKey };
+
 export interface ProjectMethodDeclaration {
   file: IndexedFile;
   method: MethodDeclaration;
@@ -183,6 +191,15 @@ export type StaticValue =
   | { kind: 'class'; className: string }
   | { kind: 'hash'; entries?: HashEntryInfo[] }
   | { kind: 'primitive'; name: string };
+
+/** Отбирает из статических значений только значения-классы. */
+export function staticValueClasses(
+  values: StaticValue[],
+): Array<{ kind: 'class'; className: string }> {
+  return values.filter(
+    (value): value is { kind: 'class'; className: string } => value.kind === 'class',
+  );
+}
 
 export interface ForeachBindingInfo {
   scope: ForeachScope;
@@ -376,17 +393,17 @@ interface LiteralTextSegment {
 }
 
 function literalTemplateSegment(
-  text: string,
-  tokens: ParseResult['tokens'],
+  file: IndexedFile,
   start: number,
   end: number,
 ): LiteralTextSegment | undefined {
+  const text = file.text;
   let trimmedStart = start;
   let trimmedEnd = end;
   while (trimmedStart < trimmedEnd && /\s/.test(text[trimmedStart]!)) trimmedStart++;
   while (trimmedEnd > trimmedStart && /\s/.test(text[trimmedEnd - 1]!)) trimmedEnd--;
   if (trimmedEnd <= trimmedStart) return undefined;
-  for (const token of tokens) {
+  for (const token of file.parse.tokens) {
     if (token.start < trimmedStart || token.end > trimmedEnd) continue;
     if (
       token.kind === 'variable' ||
@@ -407,14 +424,20 @@ function literalTemplateSegment(
   };
 }
 
+interface TemplatePathSegment {
+  path: string;
+  rawPath: string;
+  pathRange: Range;
+  functionName?: string;
+}
+
 function parseTemplatePathSegment(
-  text: string,
-  tokens: ParseResult['tokens'],
+  file: IndexedFile,
   start: number,
   end: number,
   requirePt: boolean,
-): { path: string; rawPath: string; pathRange: Range; functionName?: string } | undefined {
-  const literal = literalTemplateSegment(text, tokens, start, end);
+): TemplatePathSegment | undefined {
+  const literal = literalTemplateSegment(file, start, end);
   if (!literal) return undefined;
   let path = literal.text;
   let functionName: string | undefined;
@@ -426,13 +449,31 @@ function parseTemplatePathSegment(
     while (path.length > 0 && /\s/.test(path[path.length - 1]!)) path = path.slice(0, -1);
   }
   if (!path) return undefined;
-  if (requirePt && !/\.pt$/i.test(path)) return undefined;
+  if (requirePt && !isTemplateFilePath(path)) return undefined;
   return {
     path,
     rawPath: literal.text,
     pathRange: { start: literal.start, end: literal.end },
     ...(functionName ? { functionName } : {}),
   };
+}
+
+/** Разбирает литеральный путь шаблона из первого аргумента render/include. */
+function parseCallTemplatePathArgument(
+  file: IndexedFile,
+  call: CallSite,
+): { parsed: TemplatePathSegment; semi: number; first: CallArgument } | undefined {
+  const first = call.arguments[0];
+  if (!first) return undefined;
+  const semi = findTopLevelSemicolonInText(
+    file.text,
+    first.contentRange.start,
+    first.contentRange.end,
+  );
+  const segmentEnd = semi >= 0 ? semi : first.contentRange.end;
+  const parsed = parseTemplatePathSegment(file, first.contentRange.start, segmentEnd, true);
+  if (!parsed) return undefined;
+  return { parsed, semi, first };
 }
 
 function templateEdgeKind(kind: TemplatePathKind): IncludeEdgeKind {
@@ -887,7 +928,7 @@ export class ProjectIndex {
   }
 
   private isTemplateFile(file: IndexedFile): boolean {
-    return file.parse.isTemplate || /\.pt$/i.test(file.path);
+    return file.parse.isTemplate || isTemplateFilePath(file.path);
   }
 
   private templateAncestorRoots(originFile: string): string[] {
@@ -960,15 +1001,13 @@ export class ProjectIndex {
 
   private collectTemplatePathRefs(file: IndexedFile): TemplatePathRef[] {
     const refs: TemplatePathRef[] = [];
-    const text = file.text;
-    const tokens = file.parse.tokens;
     for (const directive of file.parse.symbols.templateDirectives) {
       if (!directive.path) continue;
       const pathValue = directive.path;
       refs.push({
         file,
         kind: directive.kind,
-        rawPath: directive.rawPath,
+        rawPath: pathValue,
         path: pathValue,
         pathRange: directive.pathRange,
       });
@@ -978,8 +1017,7 @@ export class ProjectIndex {
       for (const entry of entries) {
         if (entry.key === 'template') {
           const parsed = parseTemplatePathSegment(
-            text,
-            tokens,
+            file,
             entry.valueContentRange.start,
             entry.valueContentRange.end,
             true,
@@ -1005,36 +1043,22 @@ export class ProjectIndex {
         (call.methodName === 'import' && this.isTemplateFile(file))
       ) {
         if (this.isDynamicOffset(file, call.range.start)) continue;
-        const first = call.arguments[0];
-        if (first) {
-          const semi = findTopLevelSemicolonInText(
-            text,
-            first.contentRange.start,
-            first.contentRange.end,
-          );
-          const segmentEnd = semi >= 0 ? semi : first.contentRange.end;
-          const parsed = parseTemplatePathSegment(
-            text,
-            tokens,
-            first.contentRange.start,
-            segmentEnd,
-            true,
-          );
-          if (parsed) {
-            refs.push({
-              file,
-              kind:
-                call.methodName === 'render'
-                  ? 'render'
-                  : call.methodName === 'include'
-                    ? 'include'
-                    : 'import-call',
-              rawPath: parsed.rawPath,
-              path: parsed.path,
-              pathRange: parsed.pathRange,
-              ...(parsed.functionName ? { functionName: parsed.functionName } : {}),
-            });
-          }
+        const templateArgument = parseCallTemplatePathArgument(file, call);
+        if (templateArgument) {
+          const { parsed } = templateArgument;
+          refs.push({
+            file,
+            kind:
+              call.methodName === 'render'
+                ? 'render'
+                : call.methodName === 'include'
+                  ? 'include'
+                  : 'import-call',
+            rawPath: parsed.rawPath,
+            path: parsed.path,
+            pathRange: parsed.pathRange,
+            ...(parsed.functionName ? { functionName: parsed.functionName } : {}),
+          });
         }
       }
       for (const arg of call.arguments) walkEntries(arg.optionEntries);
@@ -1051,8 +1075,7 @@ export class ProjectIndex {
         .find((child): child is CstNode => child?.type === 'SquareConstructor');
       if (!construct) continue;
       const parsed = parseTemplatePathSegment(
-        text,
-        tokens,
+        file,
         construct.start + 1,
         Math.max(construct.start + 1, construct.end - 1),
         true,
@@ -1179,8 +1202,6 @@ export class ProjectIndex {
   }
 
   private collectAssignVarKeys(file: IndexedFile): void {
-    const text = file.text;
-    const tokens = file.parse.tokens;
     for (const call of file.parse.symbols.calls) {
       if (call.methodName !== 'assignVar' && call.methodName !== 'assignVars') continue;
       if (this.isDynamicOffset(file, call.range.start)) continue;
@@ -1202,14 +1223,13 @@ export class ProjectIndex {
         }
       } else {
         const semi = findTopLevelSemicolonInText(
-          text,
+          file.text,
           first.contentRange.start,
           first.contentRange.end,
         );
         const segmentEnd = semi >= 0 ? semi : first.contentRange.end;
         const literal = literalTemplateSegment(
-          text,
-          tokens,
+          file,
           first.contentRange.start,
           segmentEnd,
         );
@@ -1507,29 +1527,14 @@ export class ProjectIndex {
 
   private collectTemplateRenderSites(file: IndexedFile): TemplateRenderSite[] {
     const sites: TemplateRenderSite[] = [];
-    const text = file.text;
-    const tokens = file.parse.tokens;
     for (const call of file.parse.symbols.calls) {
       if (this.isDynamicOffset(file, call.range.start)) continue;
       const controllerClass =
         call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
       if (call.methodName === 'render' || call.methodName === 'include') {
-        const first = call.arguments[0];
-        if (!first) continue;
-        const semi = findTopLevelSemicolonInText(
-          text,
-          first.contentRange.start,
-          first.contentRange.end,
-        );
-        const segmentEnd = semi >= 0 ? semi : first.contentRange.end;
-        const parsed = parseTemplatePathSegment(
-          text,
-          tokens,
-          first.contentRange.start,
-          segmentEnd,
-          true,
-        );
-        if (!parsed) continue;
+        const templateArgument = parseCallTemplatePathArgument(file, call);
+        if (!templateArgument) continue;
+        const { parsed, semi, first } = templateArgument;
         const targetPath = this.resolveTemplatePath(file.path, parsed.path);
         let keys: TemplateContextKey[] = [];
         if (semi >= 0) {
@@ -1570,8 +1575,7 @@ export class ProjectIndex {
             const templateEntry = entry.entries.find((child) => child.key === 'template');
             if (templateEntry) {
               const parsed = parseTemplatePathSegment(
-                text,
-                tokens,
+                file,
                 templateEntry.valueContentRange.start,
                 templateEntry.valueContentRange.end,
                 true,
@@ -2592,7 +2596,7 @@ export class ProjectIndex {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
     let effectiveParsed = parsed;
-    if (/\.pt$/i.test(filePath)) {
+    if (isTemplateFilePath(filePath)) {
       const expectedClass = templateClassNameForFile(filePath);
       if (
         !parsed.isTemplate ||
@@ -2677,10 +2681,6 @@ export class ProjectIndex {
     return this.findClassDeclarations('pfTemplateParserWrapper').length > 0;
   }
 
-  getTemplateFilePathForClass(className: string): string | undefined {
-    return this.templateFileByClass.get(className);
-  }
-
   getTemplatePathRefs(file: IndexedFile): TemplatePathRef[] {
     return this.templatePathRefsByFile.get(file.path) ?? [];
   }
@@ -2714,16 +2714,6 @@ export class ProjectIndex {
     return this.templateContextUsagesByFile.get(file.path) ?? [];
   }
 
-  getTemplateContextKeys(file: IndexedFile): TemplateContextKey[] {
-    const keys: TemplateContextKey[] = [];
-    for (const site of this.templateRenderSites) {
-      for (const key of site.keys) {
-        if (key.file === file) keys.push(key);
-      }
-    }
-    return keys;
-  }
-
   findTemplateContextKeyAt(
     file: IndexedFile,
     offset: number,
@@ -2747,6 +2737,16 @@ export class ProjectIndex {
         if (key.range.start === range.start && key.range.end === range.end) return key;
       }
     }
+    return undefined;
+  }
+
+  findTemplateSymbolAt(file: IndexedFile, offset: number): TemplateSymbolHit | undefined {
+    const ref = this.findTemplatePathRefAt(file, offset);
+    if (ref) return { kind: 'path-ref', ref };
+    const usage = this.findTemplateContextUsageAt(file, offset);
+    if (usage) return { kind: 'context-usage', usage };
+    const key = this.findTemplateContextKeyAt(file, offset);
+    if (key) return { kind: 'context-key', key };
     return undefined;
   }
 
@@ -2975,12 +2975,14 @@ export class ProjectIndex {
     return found;
   }
 
-  private findDeclaredClassMethodDeclarations(
+  /**
+   * Ищет метод по базовым классам вширь: возвращает объявления с первого
+   * уровня иерархии, где метод найден.
+   */
+  private findMethodDeclarationsThroughBases(
     className: string,
     methodName: string,
   ): ProjectMethodDeclaration[] {
-    const direct = this.methodsByClass.get(className)?.get(methodName) ?? [];
-    if (direct.length > 0) return direct;
     const visited = new Set<string>([className]);
     let frontier = [className];
     while (frontier.length > 0) {
@@ -3011,6 +3013,15 @@ export class ProjectIndex {
     return [];
   }
 
+  private findDeclaredClassMethodDeclarations(
+    className: string,
+    methodName: string,
+  ): ProjectMethodDeclaration[] {
+    const direct = this.methodsByClass.get(className)?.get(methodName) ?? [];
+    if (direct.length > 0) return direct;
+    return this.findMethodDeclarationsThroughBases(className, methodName);
+  }
+
   findMethodDeclarations(className: string, methodName: string): ProjectMethodDeclaration[] {
     const templateFile = this.templateFileByClass.get(className);
     if (templateFile) {
@@ -3018,34 +3029,7 @@ export class ProjectIndex {
     }
     const direct = this.methodsByClass.get(className)?.get(methodName) ?? [];
     if (direct.length > 0) return direct;
-    const visited = new Set<string>([className]);
-    let frontier = [className];
-    while (frontier.length > 0) {
-      const next: string[] = [];
-      const found: ProjectMethodDeclaration[] = [];
-      const seen = new Set<string>();
-      for (const cls of frontier) {
-        for (const base of this.baseByClass.get(cls) ?? []) {
-          if (visited.has(base)) continue;
-          visited.add(base);
-          const declarations = this.methodsByClass.get(base)?.get(methodName) ?? [];
-          if (declarations.length > 0) {
-            for (const declaration of declarations) {
-              const key = this.methodDeclarationKey(declaration);
-              if (!seen.has(key)) {
-                seen.add(key);
-                found.push(declaration);
-              }
-            }
-          } else {
-            next.push(base);
-          }
-        }
-      }
-      if (found.length > 0) return found;
-      frontier = next;
-    }
-    return [];
+    return this.findMethodDeclarationsThroughBases(className, methodName);
   }
 
   findMethodDeclarationsIncludingBases(className: string, methodName: string): ProjectMethodDeclaration[] {
@@ -4609,9 +4593,7 @@ export class ProjectIndex {
     contextClassName: string,
   ): ChainSegmentResolution {
     const resolution = emptySegmentResolution();
-    const classTypes = types.filter(
-      (value): value is { kind: 'class'; className: string } => value.kind === 'class',
-    );
+    const classTypes = staticValueClasses(types);
     if (propName === 'core') {
       const eligible =
         classTypes.length > 0

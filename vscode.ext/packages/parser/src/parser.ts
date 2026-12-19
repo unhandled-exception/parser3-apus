@@ -47,7 +47,7 @@ function stripUriQuery(file: string): string {
   return query >= 0 ? file.slice(0, query) : file;
 }
 
-export function normalizeTemplateFile(file: string): string {
+function normalizeTemplateFile(file: string): string {
   let normalized = stripUriQuery(file);
   if (/^file:\/\//i.test(normalized)) {
     try {
@@ -63,7 +63,7 @@ export function templateClassNameForFile(file: string): string {
   return `pfTemplate:${normalizeTemplateFile(file)}`;
 }
 
-function isTemplateFilePath(file: string | undefined): file is string {
+export function isTemplateFilePath(file: string | undefined): file is string {
   if (!file) return false;
   return /\.pt$/i.test(stripUriQuery(file));
 }
@@ -1838,7 +1838,6 @@ export class Parser {
     const directive: TemplateDirective = {
       kind: info.kind,
       path,
-      rawPath: path,
       pathRange: pathRange ?? { start: pathStart, end: pathStart },
       range: { start, end },
       node,

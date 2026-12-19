@@ -14,6 +14,7 @@ import {
   ProjectIndex,
   StaticValue,
   WorkspaceManager,
+  staticValueClasses,
 } from './project';
 import { buildVariableIndex, classNameAt, findVariableTargetAt } from './variables';
 
@@ -393,25 +394,23 @@ export function getHover(
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return null;
 
-  const templatePathRef = project.findTemplatePathRefAt(file, offset);
-  if (templatePathRef) {
-    const targetFile = templatePathRef.targetPath
-      ? project.getFile(templatePathRef.targetPath)
-      : undefined;
-    return markdownHover(templatePathRef.rawPath, undefined, [
-      ...metaLine('Путь шаблона', templatePathRef.path),
-      ...(targetFile ? [`Файл: ${targetFile.path}`] : []),
-    ]);
-  }
-  const templateContextUsage = project.findTemplateContextUsageAt(file, offset);
-  if (templateContextUsage) {
-    return markdownHover(`$${templateContextUsage.name}`, undefined, [
-      'Область: контекстная переменная шаблона',
-    ]);
-  }
-  const templateContextKey = project.findTemplateContextKeyAt(file, offset);
-  if (templateContextKey) {
-    return markdownHover(`$.${templateContextKey.name}`, undefined, [
+  const templateSymbol = project.findTemplateSymbolAt(file, offset);
+  if (templateSymbol) {
+    if (templateSymbol.kind === 'path-ref') {
+      const targetFile = templateSymbol.ref.targetPath
+        ? project.getFile(templateSymbol.ref.targetPath)
+        : undefined;
+      return markdownHover(templateSymbol.ref.rawPath, undefined, [
+        ...metaLine('Путь шаблона', templateSymbol.ref.path),
+        ...(targetFile ? [`Файл: ${targetFile.path}`] : []),
+      ]);
+    }
+    if (templateSymbol.kind === 'context-usage') {
+      return markdownHover(`$${templateSymbol.usage.name}`, undefined, [
+        'Область: контекстная переменная шаблона',
+      ]);
+    }
+    return markdownHover(`$.${templateSymbol.key.name}`, undefined, [
       'Область: контекстная переменная шаблона',
     ]);
   }
@@ -509,12 +508,9 @@ export function getHover(
           const resolution = project.resolveCallChainSegment(file, callHit.call, segment);
           const described = describeResolution(project, resolution);
           if (described) return described;
-          const classNames = resolution.types
-            .filter(
-              (value): value is { kind: 'class'; className: string } =>
-                value.kind === 'class',
-            )
-            .map((value) => value.className);
+          const classNames = staticValueClasses(resolution.types).map(
+            (value) => value.className,
+          );
           if (classNames.length > 0) {
             return markdownHover(
               callHit.call.receiverSegments[segment] ?? '',

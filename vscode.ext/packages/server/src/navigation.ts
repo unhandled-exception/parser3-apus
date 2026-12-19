@@ -11,6 +11,7 @@ import {
   TextRangeLocation,
   WorkspaceManager,
   locationAt,
+  staticValueClasses,
 } from './project';
 import { compareLocations } from './util';
 import {
@@ -634,22 +635,20 @@ export function getDefinition(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
-  const templatePathRef = project.findTemplatePathRefAt(file, offset);
-  if (templatePathRef) {
-    const targetFile = templatePathRef.targetPath
-      ? project.getFile(templatePathRef.targetPath)
-      : undefined;
-    return targetFile ? [locationAt(targetFile, { start: 0, end: 0 })] : [];
-  }
-  const templateContextUsage = project.findTemplateContextUsageAt(file, offset);
-  if (templateContextUsage) {
-    return dedupeLocations(
-      project.getTemplateContextDefinitionLocations(file, templateContextUsage),
-    );
-  }
-  const templateContextKey = project.findTemplateContextKeyAt(file, offset);
-  if (templateContextKey) {
-    return [locationAt(templateContextKey.file, templateContextKey.range)];
+  const templateSymbol = project.findTemplateSymbolAt(file, offset);
+  if (templateSymbol) {
+    if (templateSymbol.kind === 'path-ref') {
+      const targetFile = templateSymbol.ref.targetPath
+        ? project.getFile(templateSymbol.ref.targetPath)
+        : undefined;
+      return targetFile ? [locationAt(targetFile, { start: 0, end: 0 })] : [];
+    }
+    if (templateSymbol.kind === 'context-usage') {
+      return dedupeLocations(
+        project.getTemplateContextDefinitionLocations(file, templateSymbol.usage),
+      );
+    }
+    return [locationAt(templateSymbol.key.file, templateSymbol.key.range)];
   }
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) {
@@ -836,12 +835,9 @@ export function getDefinition(
         resolution.exportedFields.length === 0 &&
         resolution.hashKeys.length === 0
       ) {
-        const classNames = resolution.types
-          .filter(
-            (value): value is { kind: 'class'; className: string } =>
-              value.kind === 'class',
-          )
-          .map((value) => value.className);
+        const classNames = staticValueClasses(resolution.types).map(
+          (value) => value.className,
+        );
         if (classNames.length > 0) {
           return dedupeLocationsOrdered(
             classNames.flatMap((className) =>
@@ -857,12 +853,9 @@ export function getDefinition(
       );
     }
     if (symbol.segment === 0) {
-      const classNames = resolution.types
-        .filter(
-          (value): value is { kind: 'class'; className: string } =>
-            value.kind === 'class',
-        )
-        .map((value) => value.className);
+      const classNames = staticValueClasses(resolution.types).map(
+        (value) => value.className,
+      );
       if (classNames.length > 0) {
         return dedupeLocationsOrdered(
           classNames.flatMap((className) =>
@@ -888,44 +881,42 @@ export function getReferences(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
-  const templatePathRef = project.findTemplatePathRefAt(file, offset);
-  if (templatePathRef) {
-    if (!templatePathRef.targetPath) return [];
-    const locations: TextRangeLocation[] = [];
-    for (const candidateFile of project.getFiles()) {
-      for (const ref of project.getTemplatePathRefs(candidateFile)) {
-        if (ref.targetPath !== templatePathRef.targetPath) continue;
-        locations.push(locationAt(candidateFile, ref.pathRange));
+  const templateSymbol = project.findTemplateSymbolAt(file, offset);
+  if (templateSymbol) {
+    if (templateSymbol.kind === 'path-ref') {
+      if (!templateSymbol.ref.targetPath) return [];
+      const locations: TextRangeLocation[] = [];
+      for (const candidateFile of project.getFiles()) {
+        for (const ref of project.getTemplatePathRefs(candidateFile)) {
+          if (ref.targetPath !== templateSymbol.ref.targetPath) continue;
+          locations.push(locationAt(candidateFile, ref.pathRange));
+        }
       }
+      return dedupeLocations(locations);
     }
-    return dedupeLocations(locations);
-  }
-  const templateContextUsage = project.findTemplateContextUsageAt(file, offset);
-  if (templateContextUsage) {
-    const locations: TextRangeLocation[] = [];
-    for (const keyLocation of project.getTemplateContextDefinitionLocations(
-      file,
-      templateContextUsage,
-    )) {
-      const keyFile = project.getFile(keyLocation.uri);
-      const key = keyFile
-        ? project.findTemplateContextKeyByRange(keyFile, {
-            start: positionToOffset(keyFile.text, keyLocation.range.start),
-            end: positionToOffset(keyFile.text, keyLocation.range.end),
-          })
-        : undefined;
-      if (key) {
-        locations.push(...project.getTemplateContextReferenceLocations(key, true));
-      } else {
-        locations.push(keyLocation);
+    if (templateSymbol.kind === 'context-usage') {
+      const locations: TextRangeLocation[] = [];
+      for (const keyLocation of project.getTemplateContextDefinitionLocations(
+        file,
+        templateSymbol.usage,
+      )) {
+        const keyFile = project.getFile(keyLocation.uri);
+        const key = keyFile
+          ? project.findTemplateContextKeyByRange(keyFile, {
+              start: positionToOffset(keyFile.text, keyLocation.range.start),
+              end: positionToOffset(keyFile.text, keyLocation.range.end),
+            })
+          : undefined;
+        if (key) {
+          locations.push(...project.getTemplateContextReferenceLocations(key, true));
+        } else {
+          locations.push(keyLocation);
+        }
       }
+      return dedupeLocations(locations);
     }
-    return dedupeLocations(locations);
-  }
-  const templateContextKey = project.findTemplateContextKeyAt(file, offset);
-  if (templateContextKey) {
     return dedupeLocations(
-      project.getTemplateContextReferenceLocations(templateContextKey, includeDeclaration),
+      project.getTemplateContextReferenceLocations(templateSymbol.key, includeDeclaration),
     );
   }
   const moduleDef = project.findModuleClassDefAt(file, offset);

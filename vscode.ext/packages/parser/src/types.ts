@@ -169,7 +169,6 @@ export interface IncludeDirective {
 export interface TemplateDirective {
   kind: 'base' | 'import';
   path: string;
-  rawPath: string;
   pathRange: Range;
   range: Range;
   node: CstNode;
