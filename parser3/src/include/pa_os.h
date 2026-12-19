@@ -8,7 +8,7 @@
 #ifndef PA_OS_H
 #define PA_OS_H
 
-#define IDENT_PA_OS_H "$Id: pa_os.h,v 1.21 2026/11/21 23:38:25 moko Exp $"
+#define IDENT_PA_OS_H "$Id: pa_os.h,v 1.22 2026/12/18 16:22:56 moko Exp $"
 
 #define PA_LOCK_ATTEMPTS 20
 #define PA_LOCK_WAIT_TIMEOUT_SECS 0

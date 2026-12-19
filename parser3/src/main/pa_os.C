@@ -8,7 +8,7 @@
 #include "pa_config_includes.h"
 #include "pa_os.h"
 
-volatile const char * IDENT_PA_OS_C="$Id: pa_os.C,v 1.33 2026/11/03 15:51:20 moko Exp $" IDENT_PA_OS_H; 
+volatile const char * IDENT_PA_OS_C="$Id: pa_os.C,v 1.34 2026/12/18 16:22:56 moko Exp $" IDENT_PA_OS_H; 
 
 unsigned int pa_lock_attempts=PA_LOCK_ATTEMPTS;
 
@@ -165,81 +165,28 @@ const char *pa_ctime(time_t t) {
 
 #define PA_TIMER_SIGNAL SIGVTALRM
 
-#ifdef __APPLE__
-
-#include <dispatch/dispatch.h>
-
-struct Pa_apple_timer {
-	dispatch_source_t source;
-	dispatch_queue_t queue;
-	pthread_t target;
-	int interval;
-	volatile int cancelled;
-};
-
-static void pa_apple_timer_fire(void *context) {
-	Pa_apple_timer *timer=(Pa_apple_timer *)context;
-	if(timer->cancelled)
-		return;
-	pthread_kill(timer->target, PA_TIMER_SIGNAL);
-	if(timer->interval > 0) // schedule the next tick after this one fired, not from the start
-		dispatch_source_set_timer(timer->source,
-			dispatch_time(DISPATCH_TIME_NOW, (int64_t)timer->interval * NSEC_PER_SEC),
-			DISPATCH_TIME_FOREVER, 0);
-}
-
-static void pa_apple_timer_drain(void *) {
-}
-
-bool pa_timer_start(pa_timer *timer, int secs, int interval, void (*handler)(int)) {
-	struct sigaction action;
-	memset(&action, 0, sizeof(action));
-	action.sa_handler=handler; // no SA_RESTART: the signal interrupts the blocking calls
-	sigaction(PA_TIMER_SIGNAL, &action, 0);
-
-	Pa_apple_timer *state=new Pa_apple_timer;
-	state->target=pthread_self();
-	state->interval=interval;
-	state->cancelled=0;
-	state->queue=dispatch_queue_create("parser3.response-timeout", 0);
-	if(!state->queue) {
-		delete state;
-		return false;
-	}
-	state->source=dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
-		state->queue);
-	if(!state->source) {
-		dispatch_release(state->queue);
-		delete state;
-		return false;
-	}
-	dispatch_set_context(state->source, state);
-	dispatch_source_set_event_handler_f(state->source, pa_apple_timer_fire);
-	dispatch_source_set_timer(state->source,
-		dispatch_time(DISPATCH_TIME_NOW, (int64_t)secs * NSEC_PER_SEC),
-		DISPATCH_TIME_FOREVER, 0);
-	dispatch_resume(state->source);
-	*timer=(pa_timer)state;
-	return true;
-}
-
-void pa_timer_stop(pa_timer timer) {
-	Pa_apple_timer *state=(Pa_apple_timer *)timer;
-	if(!state)
-		return;
-	state->cancelled=1;
-	dispatch_source_cancel(state->source);
-	// wait for an already running handler before freeing the state
-	dispatch_sync_f(state->queue, 0, pa_apple_timer_drain);
-	dispatch_release(state->source);
-	dispatch_release(state->queue);
-	delete state;
-}
-
-#else
-
 #ifndef sigev_notify_thread_id
 #define sigev_notify_thread_id _sigev_un._tid
+#endif
+
+#ifdef __APPLE__
+// no timer_create: the libdispatch timer sends the signal to the thread
+
+#include <dispatch/dispatch.h>
+#include "pa_memory.h"
+
+struct Apple_timer {
+	dispatch_queue_t queue;
+	dispatch_source_t source;
+	pthread_t thread;
+};
+
+static void apple_timer_fire(void *context) {
+	pthread_kill(((Apple_timer *)context)->thread, PA_TIMER_SIGNAL);
+}
+
+static void apple_timer_wait(void *) {}
+
 #endif
 
 bool pa_timer_start(pa_timer *timer, int secs, int interval, void (*handler)(int)) {
@@ -248,6 +195,22 @@ bool pa_timer_start(pa_timer *timer, int secs, int interval, void (*handler)(int
 	action.sa_handler=handler; // no SA_RESTART: the signal interrupts the blocking calls
 	sigaction(PA_TIMER_SIGNAL, &action, 0);
 
+#ifdef __APPLE__
+	Apple_timer *state=new(PointerFreeGC) Apple_timer;
+	state->thread=pthread_self();
+	state->queue=dispatch_queue_create("parser3.timer", 0);
+	state->source=dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, state->queue);
+	if(!state->source){
+		dispatch_release(state->queue);
+		return false;
+	}
+	dispatch_set_context(state->source, state);
+	dispatch_source_set_event_handler_f(state->source, apple_timer_fire);
+	dispatch_source_set_timer(state->source, dispatch_time(DISPATCH_TIME_NOW, secs*NSEC_PER_SEC), interval ? interval*NSEC_PER_SEC : DISPATCH_TIME_FOREVER, 0);
+	dispatch_resume(state->source);
+	*timer=(pa_timer)state;
+	return true;
+#else
 	// the signal is sent to the calling thread only
 	struct sigevent event;
 	memset(&event, 0, sizeof(event));
@@ -268,13 +231,21 @@ bool pa_timer_start(pa_timer *timer, int secs, int interval, void (*handler)(int
 	}
 	*timer=(pa_timer)id;
 	return true;
+#endif
 }
 
 void pa_timer_stop(pa_timer timer) {
+#ifdef __APPLE__
+	Apple_timer *state=(Apple_timer *)timer;
+	dispatch_source_cancel(state->source); // the handler is not called after it
+	dispatch_sync_f(state->queue, 0, apple_timer_wait); // waiting for the running one
+	dispatch_release(state->source);
+	dispatch_release(state->queue);
+	pa_free(state);
+#else
 	timer_delete((timer_t)timer);
-}
-
 #endif
+}
 
 #else
 

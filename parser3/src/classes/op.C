@@ -23,7 +23,7 @@
 #include "syslog.h"
 #endif
 
-volatile const char * IDENT_OP_C="$Id: op.C,v 1.297 2026/12/16 00:19:54 moko Exp $";
+volatile const char * IDENT_OP_C="$Id: op.C,v 1.300 2026/12/18 19:41:43 moko Exp $";
 
 // defines
 
@@ -354,7 +354,7 @@ static void _for(Request& r, MethodParams& params) {
 }
 
 static void _eval(Request& r, MethodParams& params) {
-	Value& expr=params.as_junction(0, "need expression");
+	Value& expr=params.as_expression(0, "need expression");
 	// evaluate expresion
 	Value& value_result=r.process(expr).as_expr_result();
 	if(params.count()>1) {
@@ -977,7 +977,7 @@ static void _a_operator(Request& r, MethodParams& params) {
 
 	int count=params.count();
 	for(int i=0; i<count; i++)
-		array+=&r.process(params[i]);
+		array+=&copy_literal(r.process(params[i]));
 	array.confirm_all_used();
 
 	r.write(result);
@@ -1110,6 +1110,9 @@ VClassMAIN::VClassMAIN(): VClass(MAIN_CLASS_NAME) {
 // constructor & configurator
 
 VStateless_class& VClassMAIN_create() {
+	// used in VStateless_class constructor, resetting here, before MAIN is constructed
+	VStateless_class::gall_vars_local=false;
+
 	// adding native methods from a singleton
 	static VClassMAIN* prototype=new VClassMAIN;
 	return *new VClassMAIN(*prototype);
