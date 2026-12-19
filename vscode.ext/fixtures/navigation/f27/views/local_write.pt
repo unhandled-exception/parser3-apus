@@ -1,3 +1,5 @@
 @main[]
   $self.__LOCAL__.foo[1]
-  $result[$self.__LOCAL__.foo]
+  $result[$self.__LOCAL__.foo + $self.__GLOBAL__.foo]
+@withParam[aParam][locals;lLocal]
+  $result[$self.__LOCAL__.aParam + $self.__GLOBAL__.lLocal]

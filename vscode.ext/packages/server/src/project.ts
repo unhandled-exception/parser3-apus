@@ -1167,6 +1167,13 @@ export class ProjectIndex {
       if (occurrence.kind !== 'read') continue;
       if (this.isDynamicOffset(file, occurrence.range.start)) continue;
       const method = methodByOffset(occurrence.range.start);
+      const isLocalName = (name: string): boolean => {
+        if (method?.parameters.some((parameter) => parameter.name === name)) return true;
+        if (method?.locals.some((local) => local.name === name)) return true;
+        if (findForeachVariableAt(foreachScopes, occurrence.range.start, name)) return true;
+        if (writesByMethod.get(scopeKeyOf(method))?.has(name)) return true;
+        return false;
+      };
       if (occurrence.rawName === 'self') {
         const head = occurrence.propertyChain[0];
         if (head !== '__LOCAL__' && head !== '__GLOBAL__') continue;
@@ -1174,6 +1181,7 @@ export class ProjectIndex {
         const name = occurrence.propertyChain[1]!;
         const range = occurrence.propertyNameRanges[1];
         if (!name || !range) continue;
+        if (isLocalName(name)) continue;
         usages.push({
           file,
           name,
@@ -1187,10 +1195,7 @@ export class ProjectIndex {
       if (!baseName || baseName === 'result' || baseName === 'self') continue;
       if (file.text[occurrence.nameRange.end] === ':') continue;
       if (occurrence.nameRange.start === occurrence.nameRange.end) continue;
-      if (method?.parameters.some((parameter) => parameter.name === baseName)) continue;
-      if (method?.locals.some((local) => local.name === baseName)) continue;
-      if (findForeachVariableAt(foreachScopes, occurrence.range.start, baseName)) continue;
-      if (writesByMethod.get(scopeKeyOf(method))?.has(baseName)) continue;
+      if (isLocalName(baseName)) continue;
       usages.push({
         file,
         name: baseName,

@@ -370,7 +370,10 @@ describe('PF2 templates', () => {
       ['child.pt', 15],
     ]);
     const localWrite = path.join(dir, 'views', 'local_write.pt');
-    expect(locations(def(ws, localWrite, 'foo', 1, 0))).not.toContainEqual(['page.p', 14]);
+    expect(locations(def(ws, localWrite, 'foo', 1, 0))).not.toContainEqual(['page.p', 13]);
+    expect(locations(def(ws, localWrite, 'foo', 2, 0))).not.toContainEqual(['page.p', 13]);
+    expect(locations(def(ws, localWrite, 'aParam', 1, 0))).not.toContainEqual(['page.p', 13]);
+    expect(locations(def(ws, localWrite, 'lLocal', 1, 0))).not.toContainEqual(['page.p', 13]);
   });
 
   it('renames template methods but refuses context variables and keys', () => {
