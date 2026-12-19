@@ -496,5 +496,10 @@ describe('rename', () => {
     expect(hostAfterModule).toContain('assignModule[forms;models/module_impl.p@ModuleImpl]');
     expect(hostAfterModule).toContain('^forms.ping[]');
     expect(hostAfterModule).toContain('^self.forms.ping[]');
+
+    expect(prepare(ws, host, '^exported.transaction', 0, 1)).toBeNull();
+    expect(
+      prepare(ws, host, '^self.exported.transaction', 0, '^self.'.length),
+    ).toBeNull();
   });
 });

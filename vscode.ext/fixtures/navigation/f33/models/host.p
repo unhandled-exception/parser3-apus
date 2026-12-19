@@ -63,3 +63,14 @@ ExportedHost
   $self.secret[^pfSQLConnection::create[]]
   $result[^exported.transaction[]]
   $result2[^self.exported.transaction[]]
+
+@CLASS
+UntypedHost
+
+@GET_CSQL[]
+  $result[]
+
+@run[]
+  $CSQL[^pfSQLConnection::create[]]
+  $result[^CSQL.transaction[]]
+  $result2[^self.CSQL.transaction[]]

@@ -3364,7 +3364,6 @@ export class ProjectIndex {
     name: string,
   ): boolean {
     if (!method) return false;
-    if (name === 'result') return true;
     return (
       method.parameters.some((parameter) => parameter.name === name) ||
       method.locals.some((local) => local.name === name)
@@ -4835,7 +4834,7 @@ export class ProjectIndex {
     method: MethodDeclaration | undefined,
   ): boolean {
     if (!method) return false;
-    if (this.isDeclaredLocalName(method, name)) return true;
+    if (name === 'result' || this.isDeclaredLocalName(method, name)) return true;
     if (!method.allVarsLocal) return false;
     return this.hasLocalVariableWrites(file, method, name, call.range.start);
   }
@@ -4852,7 +4851,7 @@ export class ProjectIndex {
 
   /**
    * Разрешает односегментный bare-получатель `^name.method` как свойство `$self.name`,
-   * если имя не перекрыто реальной локальной/foreach-переменной в этой точке вызова.
+   * если имя не перекрыто реальной локальной/foreach-переменной в этой точке вызова.
    */
   resolveBareReceiverProperty(
     file: IndexedFile,
@@ -5365,7 +5364,19 @@ export class ProjectIndex {
         return result;
       }
       const receiverName = receiver.startsWith('$') ? receiver.slice(1) : receiver;
-      const defaultClasses = this.templateDefaultReceiverClasses(file, receiverName);
+      const method = file.parse.enclosingMethod(call.range.start);
+      const localBinding =
+        !!this.findForeachBindingForName(file, call.range.start, receiverName) ||
+        this.receiverHasLocalBindingAt(file, call, receiverName, method);
+      const property = localBinding
+        ? undefined
+        : this.resolveBareReceiverProperty(file, call);
+      const hasPropertyTarget =
+        !!property && this.bareReceiverHasPropertyTarget(property);
+      const defaultClasses =
+        localBinding || hasPropertyTarget
+          ? []
+          : this.templateDefaultReceiverClasses(file, receiverName);
       if (defaultClasses.length > 0) {
         const declarations = dedupeDeclarations(
           defaultClasses.flatMap((className) => [
@@ -5384,19 +5395,21 @@ export class ProjectIndex {
         return result;
       }
       if (!receiver.startsWith('$')) {
-        const method = file.parse.enclosingMethod(call.range.start);
-        const localBinding =
-          !!this.findForeachBindingForName(file, call.range.start, receiver) ||
-          this.receiverHasLocalBindingAt(file, call, receiver, method);
-        const inferred = localBinding
-          ? undefined
-          : this.inferVariableType(file, receiver, call.range.start, method);
+        const authoritativeProperty =
+          !!property &&
+          (property.explicit ||
+            property.modules.length > 0 ||
+            property.exportedFields.length > 0);
+        const inferred =
+          localBinding || authoritativeProperty
+            ? undefined
+            : this.inferVariableType(file, receiver, call.range.start, method);
         const candidates = new Set<string>();
         for (const className of this.getCallReceiverClasses(file, call)) {
           candidates.add(className);
         }
         if (inferred) candidates.add(inferred);
-        if (!localBinding) {
+        if (!localBinding && !authoritativeProperty) {
           for (const className of this.variableClassTypes.get(receiver) ?? []) {
             candidates.add(className);
           }

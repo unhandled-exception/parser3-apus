@@ -2438,6 +2438,18 @@ describe('navigation', () => {
         d.range.start.line,
       ]),
     ).toEqual([[uriOf(connection), transactionLine]]);
+    expect(
+      refs(ws, host, '^exported.transaction', 0, 1).map((r) => [r.uri, r.range.start.line]),
+    ).toEqual(
+      refs(ws, host, '^self.exported.transaction', 0, '^self.'.length).map((r) => [
+        r.uri,
+        r.range.start.line,
+      ]),
+    );
+
+    // Тип из метода-геттера важнее записи одноимённого поля: обе формы без типа не разрешаются.
+    expect(def(ws, host, '^CSQL.transaction', 5, '^CSQL.'.length)).toEqual([]);
+    expect(def(ws, host, '^self.CSQL.transaction', 1, '^self.CSQL.'.length)).toEqual([]);
   });
 });
 

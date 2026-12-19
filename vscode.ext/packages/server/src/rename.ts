@@ -607,6 +607,7 @@ function detectRename(
                 fieldName: fieldTarget.fieldName,
               };
             }
+            return undefined;
           }
           const variable = variableTargetAt(project, file, call.receiverRange.start);
           if (variable?.target.kind === 'local') {
