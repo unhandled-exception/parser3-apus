@@ -290,6 +290,125 @@ describe('PF2 templates', () => {
     expect(edges.some((e) => e.kind === 'template-template' && path.basename(e.targetPath) === 'base.pt')).toBe(true);
   });
 
+  it('resolves template paths through ancestor template roots (Aquila-style layouts)', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const write = (relative: string, text: string): string => {
+      const file = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    };
+    const html = write('app/views/_html.pt', '@__main__[]\n');
+    const htmx = write('app/views/blocks/htmx.pt', '@main[]\n');
+    const log = write('app/views/profile/_blocks/operations_log.pt', '@main[]\n');
+    const payform = write('app/views/profile/account/parts/_mc_payform.pt', '@main[]\n');
+    const blocks = write('app/views/profile/account/_account_blocks.pt', '@main[]\n');
+    const layout = write(
+      'app/views/profile/account/account_layout.pt',
+      [
+        '#@base ../_html.pt',
+        '#@import ../blocks/htmx.pt',
+        '#@import /_blocks/operations_log.pt',
+        '#@import parts/_mc_payform.pt',
+        '@__init__[]',
+        '  ^import[./_account_blocks.pt]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const project = ws.getProjects()[0];
+
+    expect(def(ws, layout, '../_html.pt', 0, 0)[0]?.uri).toBe(uriOf(html));
+    expect(def(ws, layout, '../blocks/htmx.pt', 0, 0)[0]?.uri).toBe(uriOf(htmx));
+    expect(def(ws, layout, '/_blocks/operations_log.pt', 0, 0)[0]?.uri).toBe(uriOf(log));
+    expect(def(ws, layout, 'parts/_mc_payform.pt', 0, 0)[0]?.uri).toBe(uriOf(payform));
+    expect(def(ws, layout, './_account_blocks.pt', 0, 0)[0]?.uri).toBe(uriOf(blocks));
+    const links = getDocumentLinks(ws.findFileByUri(uriOf(layout))!, project);
+    expect(links.map((link) => link.target)).toEqual(
+      expect.arrayContaining([
+        uriOf(html),
+        uriOf(htmx),
+        uriOf(log),
+        uriOf(payform),
+        uriOf(blocks),
+      ]),
+    );
+  });
+
+  it('links template context variables to controller assignVar and assignVars in the class hierarchy', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const write = (relative: string, text: string): string => {
+      const file = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    };
+    write(
+      'app/controllers/root.p',
+      [
+        '@CLASS',
+        'RootCtrl',
+        '@create[]',
+        '  ^self.assignVars[',
+        '    $.title[Title]',
+        '    $.searchQuery[$q]',
+        '  ]',
+        '',
+      ].join('\n'),
+    );
+    const baseCtrl = write(
+      'app/controllers/base.p',
+      [
+        '@CLASS',
+        'BaseCtrl',
+        '@BASE',
+        'RootCtrl',
+        '@fetchAccount[]',
+        '  ^self.assignVar[account;$result]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'app/controllers/account.p',
+      [
+        '@USE',
+        'controllers/base.p',
+        '@USE',
+        'controllers/root.p',
+        '@CLASS',
+        'AccountCtrl',
+        '@BASE',
+        'BaseCtrl',
+        '@action[]',
+        '  $lOptions[$.activeTab[main]]',
+        '  ^render[account_layout.pt;$lOptions]',
+        '',
+      ].join('\n'),
+    );
+    const layout = write(
+      'app/views/profile/account/account_layout.pt',
+      '@body[]\n  $result[$account + $title + $searchQuery]\n',
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+
+    expect(locations(def(ws, layout, '$account', 0, 0))).toEqual([['base.p', 5]]);
+    expect(locations(def(ws, layout, '$title', 0, 0))).toEqual([['root.p', 4]]);
+    expect(locations(def(ws, layout, '$searchQuery', 0, 0))).toEqual([['root.p', 5]]);
+    const keyRefs = refs(ws, baseCtrl, 'account', 0, 0);
+    expect(locations(keyRefs)).toEqual(
+      expect.arrayContaining([
+        ['base.p', 5],
+        ['account_layout.pt', 1],
+      ]),
+    );
+  });
+
   it('links render/include/router context keys to template variables across base and imports', () => {
     const { dir, ws } = setup('f27');
     const page = path.join(dir, 'page.p');

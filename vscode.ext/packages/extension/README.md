@@ -120,12 +120,15 @@ Node.js. For another editor or a system installation, use the standalone
   are indexed in the workspace. Literal template paths in directives,
   `^render[...]`, `^include[...]` and `$.template[...]` (with optional
   `@function`) resolve with the approximate PF2 rules: `./path` relative to
-  the template directory, `/path` through project roots/`classPath`, and a bare
-  path relative, then roots/`classPath`, then a unique workspace suffix, with
-  no navigation on ambiguity. Context keys from the second argument of
-  `render`/`include` calls and from `$.render[$.template[...] $.context[...]]`
-  in `^router.assign` link non-local template reads such as `$var`,
-  `$self.__LOCAL__.var` and `$self.__GLOBAL__.var` to `$.var` keys (including
+  the template directory, `/path` through project roots/`classPath` and, as a
+  fallback, ancestor directories of the template within the project, and a bare
+  path relative, then roots/`classPath`/ancestors, then a unique workspace
+  suffix, with no navigation on ambiguity. Context keys from the second argument
+  of `render`/`include` calls, from
+  `$.render[$.template[...] $.context[...]]` in `^router.assign`, and from
+  `assignVar`/`assignVars` calls in the enclosing controller class hierarchy
+  link non-local template reads such as `$var`, `$self.__LOCAL__.var` and
+  `$self.__GLOBAL__.var` to `$.var` keys and `assignVar` names (including
   transitive flow through `#@base`, `#@import` and literal `^import`); definition
   lists every context source, references on a key return template usages, and
   renaming context variables is rejected so a single side is never changed alone.
@@ -378,13 +381,16 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   проиндексированы в workspace. Литеральные пути шаблонов в директивах,
   `^render[...]`, `^include[...]` и `$.template[...]` (с опциональным
   `@function`) разрешаются по приближённым правилам PF2: `./path` только
-  относительно каталога шаблона, `/path` по корням проекта/`classPath`,
-  простой путь — относительно каталога шаблона, затем по корням/`classPath`,
+  относительно каталога шаблона, `/path` по корням проекта/`classPath` и как
+  запасной вариант по каталогам-предкам шаблона внутри проекта, простой
+  путь — относительно каталога шаблона, затем по корням/`classPath`/предкам,
   затем по уникальному суффиксу в workspace; при неоднозначности перехода нет.
-  Ключи контекста из второго аргумента вызовов `render`/`include` и из
-  `$.render[$.template[...] $.context[...]]` в `^router.assign` связывают
+  Ключи контекста из второго аргумента вызовов `render`/`include`, из
+  `$.render[$.template[...] $.context[...]]` в `^router.assign` и из вызовов
+  `assignVar`/`assignVars` в иерархии классов контроллера связывают
   нелокальные чтения в шаблоне вроде `$var`, `$self.__LOCAL__.var` и
-  `$self.__GLOBAL__.var` с ключами `$.var` (включая транзитивную передачу по
+  `$self.__GLOBAL__.var` с ключами `$.var` и именами `assignVar` (включая
+  транзитивную передачу по
   `#@base`, `#@import` и литеральному `^import`); definition показывает все
   источники контекста, references от ключа ведут к использованиям в шаблонах,
   а переименование контекстных переменных отклоняется, чтобы никогда не менять

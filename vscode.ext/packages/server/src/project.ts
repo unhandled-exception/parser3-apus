@@ -478,6 +478,7 @@ export class ProjectIndex {
   private templateRuntimeImportsByFile = new Map<string, string[]>();
   private templateRenderSites: TemplateRenderSite[] = [];
   private templateContextUsagesByFile = new Map<string, TemplateContextUsage[]>();
+  private assignVarKeysByClass = new Map<string, TemplateContextKey[]>();
   private templateEffectiveMethodCache = new Map<string, ProjectMethodDeclaration[]>();
   private classDeclsByName = new Map<string, ProjectClassDeclaration[]>();
   private methodsByClass = new Map<string, Map<string, ProjectMethodDeclaration[]>>();
@@ -555,6 +556,7 @@ export class ProjectIndex {
     this.templateRuntimeImportsByFile.clear();
     this.templateRenderSites = [];
     this.templateContextUsagesByFile.clear();
+    this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
     this.classDeclsByName.clear();
     this.methodsByClass.clear();
@@ -880,6 +882,22 @@ export class ProjectIndex {
     return file.parse.isTemplate || /\.pt$/i.test(file.path);
   }
 
+  private templateAncestorRoots(originFile: string): string[] {
+    const roots: string[] = [];
+    let dir = path.dirname(originFile);
+    const root = this.root;
+    while (true) {
+      const relative = path.relative(root, dir);
+      if (relative.startsWith('..') || path.isAbsolute(relative)) break;
+      roots.push(dir);
+      if (dir === root) break;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    return roots;
+  }
+
   resolveTemplatePath(originFile: string, rawPath: string): string | undefined {
     if (!rawPath) return undefined;
     let p = rawPath.trim().replace(/\\/g, '/');
@@ -903,6 +921,14 @@ export class ProjectIndex {
       }
       return undefined;
     };
+    const collectMatches = (bases: string[]): Set<string> => {
+      const matches = new Set<string>();
+      for (const base of bases) {
+        const candidate = existingFile(path.resolve(base, p));
+        if (candidate) matches.add(candidate);
+      }
+      return matches;
+    };
     const originDir = path.dirname(originFile);
     if (!rootOnly) {
       const relative = existingFile(path.resolve(originDir, p));
@@ -910,16 +936,16 @@ export class ProjectIndex {
       if (relativeOnly) return undefined;
     }
     const bases = [...new Set([this.root, this.documentRoot, ...this.classPath])];
-    const rootMatches = new Set<string>();
-    for (const base of bases) {
-      const candidate = existingFile(path.resolve(base, p));
-      if (candidate) rootMatches.add(candidate);
-    }
-    if (rootOnly) {
-      return rootMatches.size === 1 ? [...rootMatches][0] : undefined;
-    }
-    if (rootMatches.size === 1) return [...rootMatches][0];
+    const rootMatches = collectMatches(bases);
     if (rootMatches.size > 1) return undefined;
+    if (rootMatches.size === 1) return [...rootMatches][0];
+    if (rootOnly) {
+      const ancestorMatches = collectMatches(this.templateAncestorRoots(originFile));
+      return ancestorMatches.size === 1 ? [...ancestorMatches][0] : undefined;
+    }
+    const ancestorMatches = collectMatches(this.templateAncestorRoots(originFile));
+    if (ancestorMatches.size > 1) return undefined;
+    if (ancestorMatches.size === 1) return [...ancestorMatches][0];
     const suffixMatches = this.findFilesBySuffix(p);
     return suffixMatches.length === 1 ? suffixMatches[0] : undefined;
   }
@@ -1078,6 +1104,7 @@ export class ProjectIndex {
     this.templateRuntimeImportsByFile.clear();
     this.templateRenderSites = [];
     this.templateContextUsagesByFile.clear();
+    this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
 
     for (const file of sortedFiles) {
@@ -1120,10 +1147,87 @@ export class ProjectIndex {
       );
     }
 
+    for (const file of sortedFiles) {
+      if (this.isTemplateFile(file)) continue;
+      this.collectAssignVarKeys(file);
+    }
+
     this.templateRenderSites = [];
     for (const file of sortedFiles) {
       this.templateRenderSites.push(...this.collectTemplateRenderSites(file));
     }
+  }
+
+  private collectAssignVarKeys(file: IndexedFile): void {
+    const text = file.text;
+    const tokens = file.parse.tokens;
+    for (const call of file.parse.symbols.calls) {
+      if (call.methodName !== 'assignVar' && call.methodName !== 'assignVars') continue;
+      if (this.isDynamicOffset(file, call.range.start)) continue;
+      const receiver = call.receiverSegments;
+      const receiverOk =
+        call.callSyntax === 'main' ||
+        (receiver?.length === 1 &&
+          ['self', '$self', 'this', '$this'].includes(receiver[0]!));
+      if (!receiverOk) continue;
+      const first = call.arguments[0];
+      if (!first) continue;
+      const method = call.enclosingMethod ?? file.parse.enclosingMethod(call.range.start);
+      const className = method?.className ?? this.classNameAtParse(file, call.range.start);
+      if (!className) continue;
+      const list = this.assignVarKeysByClass.get(className) ?? [];
+      if (call.methodName === 'assignVars') {
+        for (const entry of first.optionEntries ?? []) {
+          list.push(this.templateContextKey(file, entry));
+        }
+      } else {
+        const semi = findTopLevelSemicolonInText(
+          text,
+          first.contentRange.start,
+          first.contentRange.end,
+        );
+        const segmentEnd = semi >= 0 ? semi : first.contentRange.end;
+        const literal = literalTemplateSegment(
+          text,
+          tokens,
+          first.contentRange.start,
+          segmentEnd,
+        );
+        if (!literal) continue;
+        const name = literal.text.trim();
+        if (!/^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(name)) continue;
+        const range = { start: literal.start, end: literal.end };
+        list.push({
+          file,
+          name,
+          range,
+          hitRange: { start: range.start, end: range.end },
+        });
+      }
+      this.assignVarKeysByClass.set(className, list);
+    }
+  }
+
+  private collectControllerAssignVarKeys(
+    className: string | undefined,
+  ): TemplateContextKey[] {
+    if (!className) return [];
+    const keys: TemplateContextKey[] = [];
+    const seen = new Set<string>();
+    const classes = [className, ...this.getClassAncestors(className)];
+    for (const cls of classes) {
+      for (const key of this.assignVarKeysByClass.get(cls) ?? []) {
+        const id = `${key.file.path}|${key.range.start}|${key.range.end}|${key.name}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        keys.push({
+          ...key,
+          range: { ...key.range },
+          hitRange: { ...key.hitRange },
+        });
+      }
+    }
+    return keys;
   }
 
   private collectTemplateContextUsages(file: IndexedFile): TemplateContextUsage[] {
@@ -1255,40 +1359,10 @@ export class ProjectIndex {
     const sites: TemplateRenderSite[] = [];
     const text = file.text;
     const tokens = file.parse.tokens;
-    const addRouterRenderEntries = (entries: OptionEntry[] | undefined): void => {
-      for (const entry of entries ?? []) {
-        if (entry.key === 'render' && entry.entries) {
-          const templateEntry = entry.entries.find((child) => child.key === 'template');
-          if (templateEntry) {
-            const parsed = parseTemplatePathSegment(
-              text,
-              tokens,
-              templateEntry.valueContentRange.start,
-              templateEntry.valueContentRange.end,
-              true,
-            );
-            if (parsed) {
-              const targetPath = this.resolveTemplatePath(file.path, parsed.path);
-              const contextEntry = entry.entries.find((child) => child.key === 'context');
-              const keys: TemplateContextKey[] = [];
-              for (const child of contextEntry?.entries ?? []) {
-                const key = this.templateContextKey(file, child);
-                key.targetPath = targetPath;
-                keys.push(key);
-              }
-              sites.push({
-                file,
-                ...(targetPath ? { targetPath } : {}),
-                keys,
-              });
-            }
-          }
-        }
-        if (entry.entries) addRouterRenderEntries(entry.entries);
-      }
-    };
     for (const call of file.parse.symbols.calls) {
       if (this.isDynamicOffset(file, call.range.start)) continue;
+      const controllerClass =
+        call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
       if (call.methodName === 'render' || call.methodName === 'include') {
         const first = call.arguments[0];
         if (!first) continue;
@@ -1324,6 +1398,7 @@ export class ProjectIndex {
             second.contentRange.end,
           );
         }
+        keys.push(...this.collectControllerAssignVarKeys(controllerClass));
         for (const key of keys) key.targetPath = targetPath;
         sites.push({
           file,
@@ -1336,9 +1411,48 @@ export class ProjectIndex {
         call.methodName === 'assign' &&
         (call.receiverName === 'router' ||
           call.receiverSegments?.at(-1) === 'router');
-      if (isRouterAssign) {
-        for (const arg of call.arguments) addRouterRenderEntries(arg.optionEntries);
-      }
+      if (!isRouterAssign) continue;
+      const controllerKeys = this.collectControllerAssignVarKeys(controllerClass);
+      const addRouterRenderEntries = (entries: OptionEntry[] | undefined): void => {
+        for (const entry of entries ?? []) {
+          if (entry.key === 'render' && entry.entries) {
+            const templateEntry = entry.entries.find((child) => child.key === 'template');
+            if (templateEntry) {
+              const parsed = parseTemplatePathSegment(
+                text,
+                tokens,
+                templateEntry.valueContentRange.start,
+                templateEntry.valueContentRange.end,
+                true,
+              );
+              if (parsed) {
+                const targetPath = this.resolveTemplatePath(file.path, parsed.path);
+                const contextEntry = entry.entries.find((child) => child.key === 'context');
+                const keys: TemplateContextKey[] = [];
+                for (const child of contextEntry?.entries ?? []) {
+                  const key = this.templateContextKey(file, child);
+                  keys.push(key);
+                }
+                for (const key of controllerKeys) {
+                  keys.push({
+                    ...key,
+                    range: { ...key.range },
+                    hitRange: { ...key.hitRange },
+                  });
+                }
+                for (const key of keys) key.targetPath = targetPath;
+                sites.push({
+                  file,
+                  ...(targetPath ? { targetPath } : {}),
+                  keys,
+                });
+              }
+            }
+          }
+          if (entry.entries) addRouterRenderEntries(entry.entries);
+        }
+      };
+      for (const arg of call.arguments) addRouterRenderEntries(arg.optionEntries);
     }
     return sites;
   }
@@ -2449,8 +2563,9 @@ export class ProjectIndex {
   getTemplateContextKeys(file: IndexedFile): TemplateContextKey[] {
     const keys: TemplateContextKey[] = [];
     for (const site of this.templateRenderSites) {
-      if (site.file !== file) continue;
-      keys.push(...site.keys);
+      for (const key of site.keys) {
+        if (key.file === file) keys.push(key);
+      }
     }
     return keys;
   }
@@ -2460,8 +2575,8 @@ export class ProjectIndex {
     offset: number,
   ): TemplateContextKey | undefined {
     for (const site of this.templateRenderSites) {
-      if (site.file !== file) continue;
       for (const key of site.keys) {
+        if (key.file !== file) continue;
         if (offset >= key.hitRange.start && offset <= key.hitRange.end) return key;
       }
     }
@@ -2473,8 +2588,8 @@ export class ProjectIndex {
     range: Range,
   ): TemplateContextKey | undefined {
     for (const site of this.templateRenderSites) {
-      if (site.file !== file) continue;
       for (const key of site.keys) {
+        if (key.file !== file) continue;
         if (key.range.start === range.start && key.range.end === range.end) return key;
       }
     }
@@ -2491,7 +2606,7 @@ export class ProjectIndex {
       if (!this.templateForwardClosure(site.targetPath).has(file.path)) continue;
       for (const key of site.keys) {
         if (key.name !== usage.name) continue;
-        locations.push(locationAt(site.file, key.range));
+        locations.push(locationAt(key.file, key.range));
       }
     }
     return locations;
@@ -2503,8 +2618,22 @@ export class ProjectIndex {
   ): TextRangeLocation[] {
     const locations: TextRangeLocation[] = [];
     if (includeDeclaration) locations.push(locationAt(key.file, key.range));
-    if (!key.targetPath) return locations;
-    const closure = this.templateForwardClosure(key.targetPath);
+    const keyId = `${key.file.path}|${key.range.start}|${key.range.end}|${key.name}`;
+    const targetPaths = new Set<string>();
+    if (key.targetPath) targetPaths.add(key.targetPath);
+    for (const site of this.templateRenderSites) {
+      if (!site.targetPath) continue;
+      for (const candidate of site.keys) {
+        const candidateId = `${candidate.file.path}|${candidate.range.start}|${candidate.range.end}|${candidate.name}`;
+        if (candidateId === keyId) targetPaths.add(site.targetPath);
+      }
+    }
+    const closure = new Set<string>();
+    for (const targetPath of targetPaths) {
+      for (const templatePath of this.templateForwardClosure(targetPath)) {
+        closure.add(templatePath);
+      }
+    }
     for (const templatePath of closure) {
       if (!this.files.has(templatePath)) continue;
       for (const usage of this.templateContextUsagesByFile.get(templatePath) ?? []) {
