@@ -3345,16 +3345,25 @@ export class ProjectIndex {
     return className;
   }
 
-  private isLocalNameInMethod(
-    file: IndexedFile,
+  private isDeclaredLocalName(
     method: MethodDeclaration | undefined,
     name: string,
   ): boolean {
     if (!method) return false;
-    if (method.parameters.some((parameter) => parameter.name === name)) return true;
-    if (method.locals.some((local) => local.name === name)) return true;
-    if (method.allVarsLocal) return true;
-    return false;
+    return (
+      method.parameters.some((parameter) => parameter.name === name) ||
+      method.locals.some((local) => local.name === name)
+    );
+  }
+
+  private isLocalNameInMethod(
+    _file: IndexedFile,
+    method: MethodDeclaration | undefined,
+    name: string,
+  ): boolean {
+    if (!method) return false;
+    if (this.isDeclaredLocalName(method, name)) return true;
+    return method.allVarsLocal;
   }
 
   private fieldWriteName(
@@ -4813,10 +4822,18 @@ export class ProjectIndex {
     method: MethodDeclaration | undefined,
   ): boolean {
     if (!method) return false;
-    if (method.parameters.some((parameter) => parameter.name === name)) return true;
-    if (method.locals.some((local) => local.name === name)) return true;
+    if (this.isDeclaredLocalName(method, name)) return true;
     if (!method.allVarsLocal) return false;
     return this.hasLocalVariableWrites(file, method, name, call.range.start);
+  }
+
+  private bareReceiverHasPropertyTarget(resolution: ChainSegmentResolution): boolean {
+    return (
+      resolution.explicit ||
+      resolution.modules.length > 0 ||
+      resolution.exportedFields.length > 0 ||
+      resolution.fields.length > 0
+    );
   }
 
   /**
@@ -4841,12 +4858,7 @@ export class ProjectIndex {
       owner,
     );
     const hasTarget =
-      resolution.explicit ||
-      resolution.modules.length > 0 ||
-      resolution.exportedFields.length > 0 ||
-      resolution.fields.length > 0 ||
-      resolution.hashKeys.length > 0 ||
-      resolution.types.length > 0;
+      this.bareReceiverHasPropertyTarget(resolution) || resolution.types.length > 0;
     if (
       !hasTarget &&
       this.templateDefaultReceiverClasses(file, name).length > 0
@@ -4883,18 +4895,15 @@ export class ProjectIndex {
     }
     const method = call.enclosingMethod;
     if (this.receiverHasLocalBindingAt(file, call, normalized, method) && method) {
-      return this.inferStrictLocalStaticTypes(file, normalized, call.range.start, method);
+      return this.inferLocalStaticTypes(file, normalized, call.range.start, method);
     }
     if (owner && owner !== 'MAIN') {
       const property = this.resolveBareReceiverProperty(file, call);
-      if (property) {
-        const hasTarget =
-          property.explicit ||
-          property.modules.length > 0 ||
-          property.exportedFields.length > 0 ||
-          property.fields.length > 0 ||
-          property.hashKeys.length > 0;
-        if (hasTarget || property.types.length > 0) return property.types;
+      if (
+        property &&
+        (this.bareReceiverHasPropertyTarget(property) || property.types.length > 0)
+      ) {
+        return property.types;
       }
     }
     if (method) {

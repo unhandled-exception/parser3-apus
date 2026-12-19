@@ -418,7 +418,7 @@ describe('rename', () => {
     );
   });
 
-  it('F33c: bare-получатель участвует в rename и code actions как свойство $self', () => {
+  it('F33c: bare-получатель участвует в rename и code actions как свойство $self', () => {
     const { dir, cfg } = setup('f33');
     const ws = openWorkspace(dir, cfg);
     const host = path.join(dir, 'models', 'host.p');
@@ -432,6 +432,17 @@ describe('rename', () => {
       selfActions.map((a) => a.title).sort(),
     );
     expect(bareActions.some((a) => a.title === 'Создать @SET_CSQL[aValue]')).toBe(true);
+    const bareMethodActions = actionsAt(ws, host, '^CSQL.transaction', 0, '^CSQL.'.length);
+    const selfMethodActions = actionsAt(
+      ws,
+      host,
+      '^self.CSQL.transaction',
+      0,
+      '^self.CSQL.'.length,
+    );
+    expect(bareMethodActions.map((a) => a.title).sort()).toEqual(
+      selfMethodActions.map((a) => a.title).sort(),
+    );
 
     const missingActions = actionsAt(ws, host, '^missing.transaction', 0, 1);
     expect(missingActions.some((a) => a.title === 'Создать @GET_missing[]')).toBe(true);

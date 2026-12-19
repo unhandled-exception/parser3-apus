@@ -342,6 +342,22 @@ function describeResolution(
   return undefined;
 }
 
+function describeResolutionHover(
+  project: ProjectIndex,
+  resolution: ChainSegmentResolution,
+  code: string,
+): Hover | null {
+  const described = describeResolution(project, resolution);
+  if (described) return described;
+  const classNames = staticValueClasses(resolution.types).map(
+    (value) => value.className,
+  );
+  if (classNames.length > 0) {
+    return markdownHover(code, undefined, [`Тип: ${classNames.join(' | ')}`]);
+  }
+  return null;
+}
+
 function describeForeachVariable(
   project: ProjectIndex,
   binding: ForeachBindingInfo,
@@ -585,19 +601,11 @@ export function getHover(
             if (coreHover) return coreHover;
           }
           const resolution = project.resolveCallChainSegment(file, callHit.call, segment);
-          const described = describeResolution(project, resolution);
-          if (described) return described;
-          const classNames = staticValueClasses(resolution.types).map(
-            (value) => value.className,
+          return describeResolutionHover(
+            project,
+            resolution,
+            callHit.call.receiverSegments[segment] ?? '',
           );
-          if (classNames.length > 0) {
-            return markdownHover(
-              callHit.call.receiverSegments[segment] ?? '',
-              undefined,
-              [`Тип: ${classNames.join(' | ')}`],
-            );
-          }
-          return null;
         }
       }
       if (callHit.call.receiverSegments?.length === 1) {
@@ -608,17 +616,7 @@ export function getHover(
           callHit.call,
         );
         if (propertyResolution) {
-          const described = describeResolution(project, propertyResolution);
-          if (described) return described;
-          const classNames = staticValueClasses(propertyResolution.types).map(
-            (value) => value.className,
-          );
-          if (classNames.length > 0) {
-            return markdownHover(normalized, undefined, [
-              `Тип: ${classNames.join(' | ')}`,
-            ]);
-          }
-          return null;
+          return describeResolutionHover(project, propertyResolution, normalized);
         }
         const classes = project.getCallReceiverClasses(file, callHit.call);
         if (classes.length > 0) {

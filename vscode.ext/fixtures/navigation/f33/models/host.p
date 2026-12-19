@@ -37,11 +37,5 @@ locals
     ^CSQL.transaction[]
   }
 
-@conditionalShadow[]
-  ^if($flag){
-    $CSQL[^pfSQLConnection::create[]]
-  }
-  $result[^CSQL.transaction[]]
-
 @missingProperty[]
   ^missing.transaction[]

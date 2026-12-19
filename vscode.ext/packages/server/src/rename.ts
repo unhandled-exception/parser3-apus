@@ -595,26 +595,16 @@ function detectRename(
                 binding: target.binding,
               };
             }
-            if (resolution.fields.length > 0) {
-              const target = resolution.fields[0]!;
+            const fieldTarget =
+              resolution.fields[0] ?? resolution.unresolvedFields[0];
+            if (fieldTarget) {
               return {
                 kind: 'field',
                 file,
                 range: call.receiverRange,
-                placeholder: target.fieldName,
-                className: target.className,
-                fieldName: target.fieldName,
-              };
-            }
-            if (resolution.unresolvedFields.length > 0) {
-              const target = resolution.unresolvedFields[0]!;
-              return {
-                kind: 'field',
-                file,
-                range: call.receiverRange,
-                placeholder: target.fieldName,
-                className: target.className,
-                fieldName: target.fieldName,
+                placeholder: fieldTarget.fieldName,
+                className: fieldTarget.className,
+                fieldName: fieldTarget.fieldName,
               };
             }
           }

@@ -250,12 +250,14 @@ function isLocalVariableAt(file: IndexedFile, occurrence: VariableOccurrence): b
   if (method.parameters.some((p) => p.name === name)) return true;
   if (method.locals.some((local) => local.name === name)) return true;
   if (method.allVarsLocal) {
+    if (occurrence.kind === 'write') return true;
     return file.parse.symbols.variables.some(
       (other) =>
         other !== occurrence &&
         other.kind === 'write' &&
         other.rawName === name &&
         other.propertyChain.length === 0 &&
+        other.range.start < occurrence.range.start &&
         other.range.start >= method.range.start &&
         other.range.end <= method.range.end,
     );
@@ -558,6 +560,43 @@ function resolutionDefinitionLocations(
     : dedupeLocations(locations);
 }
 
+function propertyResolutionDefinitionLocations(
+  project: ProjectIndex,
+  index: VariableIndex | undefined,
+  resolution: ReturnType<ProjectIndex['resolveClassProperty']>,
+): TextRangeLocation[] | undefined {
+  if (resolution.explicit) {
+    return dedupeLocationsOrdered(
+      explicitDefinitionLocations(project, resolution, 'read'),
+    );
+  }
+  if (!resolutionHasTargets(resolution)) return undefined;
+  if (
+    resolution.fields.length > 0 &&
+    resolution.modules.length === 0 &&
+    resolution.getters.length === 0 &&
+    resolution.setters.length === 0 &&
+    resolution.exportedFields.length === 0 &&
+    resolution.hashKeys.length === 0
+  ) {
+    const classNames = staticValueClasses(resolution.types).map(
+      (value) => value.className,
+    );
+    if (classNames.length > 0) {
+      return dedupeLocationsOrdered(
+        classNames.flatMap((className) =>
+          project
+            .findClassDeclarations(className)
+            .map((decl) => locationAt(decl.file, decl.decl.nameRange)),
+        ),
+      );
+    }
+  }
+  return dedupeLocationsOrdered(
+    resolutionDefinitionLocations(project, index, resolution),
+  );
+}
+
 function resolutionMatches(
   project: ProjectIndex,
   clicked: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
@@ -790,41 +829,10 @@ export function getDefinition(
     ? project.resolveBareReceiverProperty(file, bareReceiverCall)
     : undefined;
   if (bareReceiverResolution) {
-    if (bareReceiverResolution.explicit) {
-      return dedupeLocations(
-        explicitDefinitionLocations(project, bareReceiverResolution, 'read'),
-      );
-    }
-    if (
-      bareReceiverResolution.modules.length > 0 ||
-      bareReceiverResolution.exportedFields.length > 0 ||
-      bareReceiverResolution.hashKeys.length > 0 ||
-      bareReceiverResolution.fields.length > 0
-    ) {
-      if (
-        bareReceiverResolution.fields.length > 0 &&
-        bareReceiverResolution.modules.length === 0 &&
-        bareReceiverResolution.exportedFields.length === 0 &&
-        bareReceiverResolution.hashKeys.length === 0
-      ) {
-        const classNames = staticValueClasses(bareReceiverResolution.types).map(
-          (value) => value.className,
-        );
-        if (classNames.length > 0) {
-          return dedupeLocationsOrdered(
-            classNames.flatMap((className) =>
-              project
-                .findClassDeclarations(className)
-                .map((decl) => locationAt(decl.file, decl.decl.nameRange)),
-            ),
-          );
-        }
-      }
-      return dedupeLocationsOrdered(
-        resolutionDefinitionLocations(project, undefined, bareReceiverResolution),
-      );
-    }
-    return [];
+    return (
+      propertyResolutionDefinitionLocations(project, undefined, bareReceiverResolution) ??
+      []
+    );
   }
   const index = mayHaveVariableAt(file, offset) ? buildVariableIndex(project) : undefined;
   const variableTarget = index ? findVariableTargetAt(index, file, offset) : undefined;
@@ -1031,37 +1039,12 @@ export function getDefinition(
         staticValueClasses(resolution.types).map((value) => value.className),
       );
     }
-    if (resolution.explicit) {
-      return dedupeLocationsOrdered(
-        explicitDefinitionLocations(project, resolution, 'read'),
-      );
-    }
-    if (resolutionHasTargets(resolution)) {
-      if (
-        resolution.fields.length > 0 &&
-        resolution.modules.length === 0 &&
-        resolution.getters.length === 0 &&
-        resolution.setters.length === 0 &&
-        resolution.exportedFields.length === 0 &&
-        resolution.hashKeys.length === 0
-      ) {
-        const classNames = staticValueClasses(resolution.types).map(
-          (value) => value.className,
-        );
-        if (classNames.length > 0) {
-          return dedupeLocationsOrdered(
-            classNames.flatMap((className) =>
-              project
-                .findClassDeclarations(className)
-                .map((decl) => locationAt(decl.file, decl.decl.nameRange)),
-            ),
-          );
-        }
-      }
-      return dedupeLocationsOrdered(
-        resolutionDefinitionLocations(project, index, resolution),
-      );
-    }
+    const propertyLocations = propertyResolutionDefinitionLocations(
+      project,
+      index,
+      resolution,
+    );
+    if (propertyLocations) return propertyLocations;
     if (symbol.segment === 0) {
       const classNames = staticValueClasses(resolution.types).map(
         (value) => value.className,
