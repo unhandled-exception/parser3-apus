@@ -17,6 +17,7 @@
 #include "pa_request.h"
 #include "pa_base64.h"
 #include "pa_apus_crypto.h"
+#include "apus_string_bytes.h"
 
 #undef override
 
@@ -42,15 +43,7 @@ DECLARE_CLASS_VAR(apus_legacy, new MApusLegacy);
 
 // helpers
 
-/// Raw bytes of a Parser3 string in the source charset: legacy data is
-/// byte-oriented, so nothing is transcoded here.
-static std::string get_bytes(const String &value, Request& r) {
-	String::Body body = value.cstr_to_string_body_untaint(
-		String::L_AS_IS, r.connection(false), &r.charsets);
-	return std::string(body.cstr(), body.length());
-}
-
-static void legacy_fail(const Error &error) {
+[[noreturn]] static void legacy_fail(const Error &error) {
 	throw Exception(PARSER_RUNTIME, 0, "apus/legacy: %s", error.message.c_str());
 }
 
@@ -67,9 +60,9 @@ static void _pg_aes_encrypt(Request& r, MethodParams& params) {
 	const String& data = params.as_string(0, PARAMETER_MUST_BE_STRING);
 	const String& key_value = params.as_string(1, PARAMETER_MUST_BE_STRING);
 
-	std::string plaintext = get_bytes(data, r);
+	std::string plaintext = apus_string_bytes_as_is(data, r);
 	ScopedWipe plaintext_guard(plaintext);
-	std::string key = get_bytes(key_value, r);
+	std::string key = apus_string_bytes_as_is(key_value, r);
 	ScopedWipe key_guard(key);
 
 	if(plaintext.find('\0') != std::string::npos)
@@ -96,8 +89,7 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 	const String& encoded = params.as_string(0, PARAMETER_MUST_BE_STRING);
 	const String& key_value = params.as_string(1, PARAMETER_MUST_BE_STRING);
 
-	String::Body token_body = encoded.cstr_to_string_body_untaint(
-		String::L_AS_IS, r.connection(false), &r.charsets);
+	std::string raw_token = apus_string_bytes_as_is(encoded, r);
 
 	Base64Options options;
 	options.strict = true;
@@ -105,14 +97,14 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 	std::size_t decoded_size = 0;
 	ALTER_EXCEPTION_COMMENT(
 		decoded_size = pa_base64_decode(
-			token_body.cstr(), token_body.length(), decoded, options),
+			raw_token.c_str(), raw_token.size(), decoded, options),
 		" in apus/legacy ciphertext");
 
 	if(!decoded || !decoded_size)
 		throw Exception(PARSER_RUNTIME, 0,
 			"apus/legacy: ciphertext is empty");
 
-	std::string key = get_bytes(key_value, r);
+	std::string key = apus_string_bytes_as_is(key_value, r);
 	ScopedWipe key_guard(key);
 	std::string plaintext;
 	ScopedWipe plaintext_guard(plaintext);

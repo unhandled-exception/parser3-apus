@@ -579,6 +579,16 @@ static void test_validation() {
 		threw = error.code == Error::Code::BAD_INPUT;
 	}
 	check(threw, "null plaintext rejected");
+
+	threw = false;
+	try {
+		hkdf_sha256((const unsigned char *)secret, sizeof(secret) - 1,
+			nullptr, 0, nullptr, 0, 255 * 32 + 1);
+	} catch(const Error &error) {
+		threw = error.code == Error::Code::BAD_INPUT
+			&& error.message == "HKDF output is too long";
+	}
+	check(threw, "HKDF output length limit rejected as bad input");
 }
 
 static bool message_contains(Error::Code expected, const std::string &token,

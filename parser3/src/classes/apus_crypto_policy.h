@@ -95,8 +95,9 @@ inline bool valid_bits(int bits) noexcept {
 	return pa_apus_crypto::is_aes_bits(bits);
 }
 
-inline bool valid_length(std::size_t length) noexcept {
-	return pa_apus_crypto::is_password_length(length);
+inline bool valid_length(int length) noexcept {
+	return length >= 0 && pa_apus_crypto::is_password_length(
+		static_cast<std::size_t>(length));
 }
 
 /// Strict decimal parse for option values: optional '-', digits only, no
@@ -482,8 +483,6 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 	// A partial string may end with '$' to mark where the salt goes
 	// ("...p=4$"), so a trailing empty field is not a field.
 	if(count > 1 && parts[count - 1].empty()) {
-		// A partial string may end with '$' where the salt goes; a full hash string
-		// (five fields) must not.
 		if(count - 1 >= 5)
 			return Argon2_status::BadFormat;
 		count--;

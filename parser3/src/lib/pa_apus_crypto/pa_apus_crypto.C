@@ -127,7 +127,7 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 	if((!secret && secret_len) || (!salt && salt_len) || (!info && info_len))
 		fail(Error::Code::BAD_INPUT, "null buffer with non-zero length");
 	if(output_len > 255 * SHA256_BYTES)
-		fail(Error::Code::BAD_KEYBITS, "HKDF output is too long");
+		fail(Error::Code::BAD_INPUT, "HKDF output is too long");
 	if(output_len == 0)
 		return std::string();
 
