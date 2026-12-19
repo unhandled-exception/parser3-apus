@@ -2384,7 +2384,7 @@ describe('navigation', () => {
       expect.arrayContaining([bareModuleLine, selfModuleLine]),
     );
 
-    // До записи в @OPTIONS locals вызов ещё не перекрыт свойством.
+    // До записи переменной при @OPTIONS locals вызов ещё не перекрыт свойством.
     expect(
       def(ws, host, '^CSQL.transaction', 1, '^CSQL.'.length).map((d) => d.range.start.line),
     ).toEqual([transactionLine]);
