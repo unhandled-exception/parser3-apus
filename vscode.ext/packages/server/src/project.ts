@@ -563,7 +563,7 @@ export class ProjectIndex {
   private modulesByClass = new Map<string, Map<string, ChainModuleBinding>>();
   private exportedFieldsByClass = new Map<
     string,
-    Map<string, { file: IndexedFile; range: Range }>
+    Map<string, { file: IndexedFile; range: Range; variableName?: string }>
   >();
   private fieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
   private assignedFieldsByClass = new Map<string, Set<string>>();
@@ -1951,8 +1951,8 @@ export class ProjectIndex {
   private extractExportedFields(
     file: IndexedFile,
     call: CallSite,
-  ): Array<{ name: string; range: Range }> {
-    const fields = new Map<string, Range>();
+  ): Array<{ name: string; range: Range; variableName?: string }> {
+    const fields = new Map<string, { range: Range; variableName?: string }>();
     for (const arg of call.arguments) {
       const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
       const exportIndex = text.indexOf('exportFields');
@@ -1963,10 +1963,17 @@ export class ProjectIndex {
       while ((match = regex.exec(slice)) !== null) {
         if (match[1] === 'exportFields') continue;
         const start = arg.contentRange.start + exportIndex + match.index;
-        fields.set(match[1], { start, end: start + 2 + match[1].length });
+        const valueStart = match.index + match[0].length;
+        const valueEnd = slice.indexOf(']', valueStart);
+        const rawValue = valueEnd >= 0 ? slice.slice(valueStart, valueEnd).trim() : '';
+        const variableName = /^\$?([A-Za-z_][A-Za-z0-9_-]*)$/.exec(rawValue)?.[1];
+        fields.set(match[1], {
+          range: { start, end: start + 2 + match[1].length },
+          ...(variableName ? { variableName } : {}),
+        });
       }
     }
-    return [...fields.entries()].map(([name, range]) => ({ name, range }));
+    return [...fields.entries()].map(([name, field]) => ({ name, ...field }));
   }
 
   private rebuildChainMetadata(sortedFiles: IndexedFile[]): void {
@@ -2075,7 +2082,11 @@ export class ProjectIndex {
             }
             for (const field of exported) {
               if (!fields.has(field.name)) {
-                fields.set(field.name, { file, range: field.range });
+                fields.set(field.name, {
+                  file,
+                  range: field.range,
+                  ...(field.variableName ? { variableName: field.variableName } : {}),
+                });
               }
             }
           }
@@ -2421,8 +2432,11 @@ export class ProjectIndex {
 
   private collectExportedFieldBindings(
     className: string,
-  ): Map<string, { file: IndexedFile; range: Range }> {
-    const fields = new Map<string, { file: IndexedFile; range: Range }>();
+  ): Map<string, { file: IndexedFile; range: Range; variableName?: string }> {
+    const fields = new Map<
+      string,
+      { file: IndexedFile; range: Range; variableName?: string }
+    >();
     const visited = new Set<string>();
     const visit = (cls: string): void => {
       if (visited.has(cls)) return;
@@ -3350,6 +3364,7 @@ export class ProjectIndex {
     name: string,
   ): boolean {
     if (!method) return false;
+    if (name === 'result') return true;
     return (
       method.parameters.some((parameter) => parameter.name === name) ||
       method.locals.some((local) => local.name === name)
@@ -3357,7 +3372,6 @@ export class ProjectIndex {
   }
 
   private isLocalNameInMethod(
-    _file: IndexedFile,
     method: MethodDeclaration | undefined,
     name: string,
   ): boolean {
@@ -3379,7 +3393,7 @@ export class ProjectIndex {
     }
     if (occurrence.propertyChain.length !== 0) return undefined;
     const method = file.parse.enclosingMethod(occurrence.range.start);
-    if (this.isLocalNameInMethod(file, method, occurrence.rawName || occurrence.name)) {
+    if (this.isLocalNameInMethod(method, occurrence.rawName || occurrence.name)) {
       return undefined;
     }
     return occurrence.rawName || occurrence.name;
@@ -4447,7 +4461,7 @@ export class ProjectIndex {
     }
     const method = file.parse.enclosingMethod(occurrence.range.start);
     let hasAliasWrite = false;
-    if (method && this.isLocalNameInMethod(file, method, name)) {
+    if (method && this.isLocalNameInMethod(method, name)) {
       hasAliasWrite = file.parse.symbols.variables.some(
         (candidate) =>
           candidate.kind === 'write' &&
@@ -4467,7 +4481,6 @@ export class ProjectIndex {
             candidate.propertyChain.length === 0 &&
             this.classNameAtParse(candidateFile, candidate.range.start) === className &&
             !this.isLocalNameInMethod(
-              candidateFile,
               candidateFile.parse.enclosingMethod(candidate.range.start),
               name,
             ) &&
@@ -4773,7 +4786,7 @@ export class ProjectIndex {
     }
     const isLocal =
       !!method &&
-      (this.isLocalNameInMethod(file, method, name) ||
+      (this.isLocalNameInMethod(method, name) ||
         (strictLocals &&
           this.hasLocalVariableWrites(file, method, name, occurrence.range.start)));
     if (method && isLocal) {
@@ -4832,7 +4845,8 @@ export class ProjectIndex {
       resolution.explicit ||
       resolution.modules.length > 0 ||
       resolution.exportedFields.length > 0 ||
-      resolution.fields.length > 0
+      resolution.fields.length > 0 ||
+      resolution.types.length > 0
     );
   }
 
@@ -4857,10 +4871,8 @@ export class ProjectIndex {
       name,
       owner,
     );
-    const hasTarget =
-      this.bareReceiverHasPropertyTarget(resolution) || resolution.types.length > 0;
     if (
-      !hasTarget &&
+      !this.bareReceiverHasPropertyTarget(resolution) &&
       this.templateDefaultReceiverClasses(file, name).length > 0
     ) {
       return undefined;
@@ -4899,10 +4911,7 @@ export class ProjectIndex {
     }
     if (owner && owner !== 'MAIN') {
       const property = this.resolveBareReceiverProperty(file, call);
-      if (
-        property &&
-        (this.bareReceiverHasPropertyTarget(property) || property.types.length > 0)
-      ) {
+      if (property && this.bareReceiverHasPropertyTarget(property)) {
         return property.types;
       }
     }
@@ -4972,6 +4981,11 @@ export class ProjectIndex {
         const exported = this.collectExportedFieldBindings(value.className).get(propName);
         if (exported) {
           resolution.exportedFields.push(exported);
+          if (exported.variableName) {
+            resolution.types.push(
+              ...this.findFieldStaticTypes(value.className, exported.variableName),
+            );
+          }
           continue;
         }
         if (this.hasDeclaredOrAssignedField(value.className, propName)) {

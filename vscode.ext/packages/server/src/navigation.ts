@@ -829,10 +829,12 @@ export function getDefinition(
     ? project.resolveBareReceiverProperty(file, bareReceiverCall)
     : undefined;
   if (bareReceiverResolution) {
-    return (
-      propertyResolutionDefinitionLocations(project, undefined, bareReceiverResolution) ??
-      []
+    const propertyLocations = propertyResolutionDefinitionLocations(
+      project,
+      undefined,
+      bareReceiverResolution,
     );
+    if (propertyLocations) return propertyLocations;
   }
   const index = mayHaveVariableAt(file, offset) ? buildVariableIndex(project) : undefined;
   const variableTarget = index ? findVariableTargetAt(index, file, offset) : undefined;
@@ -951,7 +953,7 @@ export function getDefinition(
       }
     }
   }
-  if (variableTarget && index) {
+  if (variableTarget && index && !bareReceiverResolution) {
     return dedupeLocations(variableDefinitionLocations(index, variableTarget));
   }
   const symbol = classifyOffset(project, file, offset);

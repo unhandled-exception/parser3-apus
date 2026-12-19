@@ -616,7 +616,12 @@ export function getHover(
           callHit.call,
         );
         if (propertyResolution) {
-          return describeResolutionHover(project, propertyResolution, normalized);
+          const propertyHover = describeResolutionHover(
+            project,
+            propertyResolution,
+            normalized,
+          );
+          if (propertyHover) return propertyHover;
         }
         const classes = project.getCallReceiverClasses(file, callHit.call);
         if (classes.length > 0) {

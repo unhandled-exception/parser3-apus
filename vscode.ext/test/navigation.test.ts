@@ -2384,7 +2384,7 @@ describe('navigation', () => {
       expect.arrayContaining([bareModuleLine, selfModuleLine]),
     );
 
-    // Запись в @OPTIONS locals до вызова ещё не перекрывает свойство.
+    // До записи в @OPTIONS locals вызов ещё не перекрыт свойством.
     expect(
       def(ws, host, '^CSQL.transaction', 1, '^CSQL.'.length).map((d) => d.range.start.line),
     ).toEqual([transactionLine]);
@@ -2401,6 +2401,43 @@ describe('navigation', () => {
     expect(
       def(ws, host, '^CSQL.transaction', 4, 1).some((d) => d.range.start.line === getterLine),
     ).toBe(false);
+
+    // Неявный $result — локальная переменная, а не свойство @GET_result.
+    expect(def(ws, host, '^result.transaction', 0, '^result.'.length)).toEqual([]);
+
+    // @SET_-свойство без метода-геттера: hover и code actions совпадают с $self-формой.
+    const writeOnlyHover = hoverText(ws, host, '^writeOnly.transaction', 0, 1)!;
+    expect(writeOnlyHover).toContain('@SET_writeOnly[aValue]');
+    expect(writeOnlyHover).toBe(
+      hoverText(ws, host, '^self.writeOnly.transaction', 0, '^self.'.length),
+    );
+
+    // Экспортированное поле берёт тип из исходного поля и ведёт к своему объявлению.
+    const exportedBindingLine = posOf(host, '$.exported[', 0, 2).line;
+    const exportedReceiverDef = def(ws, host, '^exported.transaction', 0, 1);
+    const selfExportedReceiverDef = def(
+      ws,
+      host,
+      '^self.exported.transaction',
+      0,
+      '^self.'.length,
+    );
+    expect(exportedReceiverDef).toEqual(selfExportedReceiverDef);
+    expect(exportedReceiverDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(host), exportedBindingLine],
+    ]);
+    expect(
+      def(ws, host, '^exported.transaction', 0, '^exported.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(connection), transactionLine]]);
+    expect(
+      def(ws, host, '^self.exported.transaction', 0, '^self.exported.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(connection), transactionLine]]);
   });
 });
 

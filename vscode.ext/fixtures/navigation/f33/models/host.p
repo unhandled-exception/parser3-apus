@@ -10,6 +10,12 @@ locals
 @GET_CSQL[]
   $result[^pfSQLConnection::create[]]
 
+@GET_result[]
+  $result[^pfSQLConnection::create[]]
+
+@SET_writeOnly[aValue]
+  $self._writeOnly[$aValue]
+
 @create[]
   ^self.assignModule[mod;models/module_impl.p@ModuleImpl]
 
@@ -37,5 +43,23 @@ locals
     ^CSQL.transaction[]
   }
 
+@resultShadow[]
+  ^result.transaction[]
+
+@setOnlyCase[]
+  ^writeOnly.transaction[]
+  ^self.writeOnly.transaction[]
+
 @missingProperty[]
   ^missing.transaction[]
+
+@CLASS
+ExportedHost
+
+@create[]
+  ^pfChainMixin:mixin[$self;$.exportFields[$.exported[secret]]]
+
+@run[]
+  $self.secret[^pfSQLConnection::create[]]
+  $result[^exported.transaction[]]
+  $result2[^self.exported.transaction[]]

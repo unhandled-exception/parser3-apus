@@ -443,6 +443,20 @@ describe('rename', () => {
     expect(bareMethodActions.map((a) => a.title).sort()).toEqual(
       selfMethodActions.map((a) => a.title).sort(),
     );
+    const writeOnlyBareActions = actionsAt(ws, host, '^writeOnly.transaction', 0, 1);
+    const writeOnlySelfActions = actionsAt(
+      ws,
+      host,
+      '^self.writeOnly.transaction',
+      0,
+      '^self.'.length,
+    );
+    expect(writeOnlyBareActions.map((a) => a.title).sort()).toEqual(
+      writeOnlySelfActions.map((a) => a.title).sort(),
+    );
+    expect(
+      writeOnlyBareActions.some((a) => a.title === 'Создать @GET_writeOnly[]'),
+    ).toBe(true);
 
     const missingActions = actionsAt(ws, host, '^missing.transaction', 0, 1);
     expect(missingActions.some((a) => a.title === 'Создать @GET_missing[]')).toBe(true);
