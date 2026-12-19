@@ -507,7 +507,22 @@ export function getHover(
         const segment = project.findChainSegmentAt(file, callHit.call, offset);
         if (segment !== undefined) {
           const resolution = project.resolveCallChainSegment(file, callHit.call, segment);
-          return describeResolution(project, resolution) ?? null;
+          const described = describeResolution(project, resolution);
+          if (described) return described;
+          const classNames = resolution.types
+            .filter(
+              (value): value is { kind: 'class'; className: string } =>
+                value.kind === 'class',
+            )
+            .map((value) => value.className);
+          if (classNames.length > 0) {
+            return markdownHover(
+              callHit.call.receiverSegments[segment] ?? '',
+              undefined,
+              [`Тип: ${classNames.join(' | ')}`],
+            );
+          }
+          return null;
         }
       }
       if (callHit.call.receiverSegments?.length === 1) {

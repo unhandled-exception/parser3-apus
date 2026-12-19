@@ -118,6 +118,7 @@ export interface TemplateContextKey {
 export interface TemplateRenderSite {
   file: IndexedFile;
   targetPath?: string;
+  controllerClass?: string;
   keys: TemplateContextKey[];
 }
 
@@ -478,6 +479,11 @@ export class ProjectIndex {
   private templateRuntimeImportsByFile = new Map<string, string[]>();
   private templateRenderSites: TemplateRenderSite[] = [];
   private templateContextUsagesByFile = new Map<string, TemplateContextUsage[]>();
+  private templateControllerClassesByFile = new Map<string, string[]>();
+  private templateDefaultsCache = new Map<
+    string,
+    { keys: TemplateContextKey[]; callMethods: Map<string, string> }
+  >();
   private assignVarKeysByClass = new Map<string, TemplateContextKey[]>();
   private templateEffectiveMethodCache = new Map<string, ProjectMethodDeclaration[]>();
   private classDeclsByName = new Map<string, ProjectClassDeclaration[]>();
@@ -556,6 +562,8 @@ export class ProjectIndex {
     this.templateRuntimeImportsByFile.clear();
     this.templateRenderSites = [];
     this.templateContextUsagesByFile.clear();
+    this.templateControllerClassesByFile.clear();
+    this.templateDefaultsCache.clear();
     this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
     this.classDeclsByName.clear();
@@ -1104,6 +1112,8 @@ export class ProjectIndex {
     this.templateRuntimeImportsByFile.clear();
     this.templateRenderSites = [];
     this.templateContextUsagesByFile.clear();
+    this.templateControllerClassesByFile.clear();
+    this.templateDefaultsCache.clear();
     this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
 
@@ -1155,6 +1165,16 @@ export class ProjectIndex {
     this.templateRenderSites = [];
     for (const file of sortedFiles) {
       this.templateRenderSites.push(...this.collectTemplateRenderSites(file));
+    }
+    for (const site of this.templateRenderSites) {
+      if (!site.controllerClass || !site.targetPath) continue;
+      for (const templatePath of this.templateForwardClosure(site.targetPath)) {
+        const controllers = this.templateControllerClassesByFile.get(templatePath) ?? [];
+        if (!controllers.includes(site.controllerClass)) {
+          controllers.push(site.controllerClass);
+        }
+        this.templateControllerClassesByFile.set(templatePath, controllers);
+      }
     }
   }
 
@@ -1228,6 +1248,136 @@ export class ProjectIndex {
       }
     }
     return keys;
+  }
+
+  private collectTemplateDefaultsForController(
+    controllerClass: string,
+  ): { keys: TemplateContextKey[]; callMethods: Map<string, string> } {
+    const cached = this.templateDefaultsCache.get(controllerClass);
+    if (cached) return cached;
+    const keys: TemplateContextKey[] = [];
+    const callMethods = new Map<string, string>();
+    const declarations = this.findMethodDeclarations(controllerClass, 'templateDefaults');
+    for (const declaration of declarations) {
+      const file = declaration.file;
+      const method = declaration.method;
+      for (const occurrence of file.parse.symbols.variables) {
+        if (
+          occurrence.range.start < method.range.start ||
+          occurrence.range.end > method.range.end
+        ) {
+          continue;
+        }
+        if (occurrence.rawName !== 'self' || occurrence.propertyChain.length !== 1) continue;
+        if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) !== '$.') {
+          continue;
+        }
+        const name = occurrence.propertyChain[0];
+        const range = occurrence.propertyNameRanges[0];
+        if (!name || !range) continue;
+        if (
+          keys.some(
+            (key) =>
+              key.file === file &&
+              key.range.start === range.start &&
+              key.range.end === range.end,
+          )
+        ) {
+          continue;
+        }
+        keys.push({
+          file,
+          name,
+          range,
+          hitRange: this.templateKeyHitRange(file, range),
+        });
+        const construct = occurrence.node.children
+          .map((child) => child.node)
+          .find((child): child is CstNode => child?.type === 'SquareConstructor');
+        if (construct) {
+          const valueText = file.text
+            .slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1))
+            .trim();
+          const match =
+            /^\$self\.([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)$/.exec(valueText);
+          if (match) callMethods.set(name, match[1]!);
+        }
+      }
+    }
+    const result = { keys, callMethods };
+    this.templateDefaultsCache.set(controllerClass, result);
+    return result;
+  }
+
+  private collectControllerContextKeys(
+    controllerClass: string | undefined,
+  ): TemplateContextKey[] {
+    const keys = this.collectControllerAssignVarKeys(controllerClass);
+    if (!controllerClass) return keys;
+    for (const key of this.collectTemplateDefaultsForController(controllerClass).keys) {
+      keys.push({
+        ...key,
+        range: { ...key.range },
+        hitRange: { ...key.hitRange },
+      });
+    }
+    return keys;
+  }
+
+  private getTemplateControllerClasses(file: IndexedFile): string[] {
+    return this.templateControllerClassesByFile.get(file.path) ?? [];
+  }
+
+  private getTemplateRootControllerClasses(file: IndexedFile): string[] {
+    const roots: string[] = [];
+    for (const className of this.getTemplateControllerClasses(file)) {
+      for (const root of this.getCoreRootClasses(className)) {
+        if (!roots.includes(root)) roots.push(root);
+      }
+    }
+    return roots;
+  }
+
+  private getTemplateParentControllerClasses(file: IndexedFile): string[] {
+    const parents: string[] = [];
+    for (const className of this.getTemplateControllerClasses(file)) {
+      for (const parent of this.moduleParentsByClass.get(className) ?? []) {
+        if (!parents.includes(parent)) parents.push(parent);
+      }
+    }
+    return parents;
+  }
+
+  private templateDefaultReceiverClasses(
+    file: IndexedFile,
+    receiverName: string,
+  ): string[] {
+    if (!this.isTemplateFile(file)) return [];
+    if (receiverName === 'CONTROLLER') return this.getTemplateControllerClasses(file);
+    if (receiverName === 'ROOT') return this.getTemplateRootControllerClasses(file);
+    if (receiverName === 'PARENT') return this.getTemplateParentControllerClasses(file);
+    return [];
+  }
+
+  private resolveTemplateDefaultCallDeclarations(
+    file: IndexedFile,
+    methodName: string,
+  ): ProjectMethodDeclaration[] {
+    if (!this.isTemplateFile(file)) return [];
+    const declarations: ProjectMethodDeclaration[] = [];
+    const seen = new Set<string>();
+    for (const controllerClass of this.getTemplateControllerClasses(file)) {
+      const defaults = this.collectTemplateDefaultsForController(controllerClass);
+      const targetMethod = defaults.callMethods.get(methodName);
+      if (!targetMethod) continue;
+      for (const declaration of this.findMethodDeclarations(controllerClass, targetMethod)) {
+        const key = this.methodDeclarationKey(declaration);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        declarations.push(declaration);
+      }
+    }
+    return declarations;
   }
 
   private collectTemplateContextUsages(file: IndexedFile): TemplateContextUsage[] {
@@ -1398,11 +1548,12 @@ export class ProjectIndex {
             second.contentRange.end,
           );
         }
-        keys.push(...this.collectControllerAssignVarKeys(controllerClass));
+        keys.push(...this.collectControllerContextKeys(controllerClass));
         for (const key of keys) key.targetPath = targetPath;
         sites.push({
           file,
           ...(targetPath ? { targetPath } : {}),
+          ...(controllerClass ? { controllerClass } : {}),
           keys,
         });
         continue;
@@ -1412,7 +1563,7 @@ export class ProjectIndex {
         (call.receiverName === 'router' ||
           call.receiverSegments?.at(-1) === 'router');
       if (!isRouterAssign) continue;
-      const controllerKeys = this.collectControllerAssignVarKeys(controllerClass);
+      const controllerKeys = this.collectControllerContextKeys(controllerClass);
       const addRouterRenderEntries = (entries: OptionEntry[] | undefined): void => {
         for (const entry of entries ?? []) {
           if (entry.key === 'render' && entry.entries) {
@@ -1444,6 +1595,7 @@ export class ProjectIndex {
                 sites.push({
                   file,
                   ...(targetPath ? { targetPath } : {}),
+                  ...(controllerClass ? { controllerClass } : {}),
                   keys,
                 });
               }
@@ -2303,6 +2455,8 @@ export class ProjectIndex {
         return this.getCoreRootClasses(owner);
       }
     }
+    const defaultClasses = this.templateDefaultReceiverClasses(file, normalized);
+    if (defaultClasses.length > 0) return defaultClasses;
     const varName = normalized;
     const local = this.inferVariableType(file, varName, call.range.start, method);
     if (local) return [local];
@@ -4438,6 +4592,10 @@ export class ProjectIndex {
       const local = this.inferLocalStaticTypes(file, normalized, call.range.start, method);
       if (local.length > 0) return local;
     }
+    const defaultClasses = this.templateDefaultReceiverClasses(file, normalized);
+    if (defaultClasses.length > 0) {
+      return defaultClasses.map((className) => ({ kind: 'class' as const, className }));
+    }
     const globals = this.variableClassTypes.get(normalized);
     if (globals) {
       return [...globals].map((cls) => ({ kind: 'class' as const, className: cls }));
@@ -4707,6 +4865,14 @@ export class ProjectIndex {
         const templateDecls = this.findMethodDeclarations(enclosingClass, call.methodName);
         if (templateDecls.length > 0) {
           result.projectDeclarations = dedupeDeclarations(templateDecls);
+          return result;
+        }
+        const defaultDecls = this.resolveTemplateDefaultCallDeclarations(
+          file,
+          call.methodName,
+        );
+        if (defaultDecls.length > 0) {
+          result.projectDeclarations = dedupeDeclarations(defaultDecls);
         }
         return result;
       }
@@ -4791,6 +4957,25 @@ export class ProjectIndex {
           }
           const cat = catalogFallbackForHierarchy(owner, call.methodName);
           if (cat) return cat;
+        }
+        return result;
+      }
+      const receiverName = receiver.startsWith('$') ? receiver.slice(1) : receiver;
+      const defaultClasses = this.templateDefaultReceiverClasses(file, receiverName);
+      if (defaultClasses.length > 0) {
+        const declarations = dedupeDeclarations(
+          defaultClasses.flatMap((className) => [
+            ...this.findMethodDeclarations(className, call.methodName),
+            ...lookupMixinDeclarations(className, call.methodName),
+          ]),
+        );
+        if (declarations.length > 0) {
+          result.projectDeclarations = declarations;
+          return result;
+        }
+        for (const className of defaultClasses) {
+          const cat = catalogLookup(className, call.methodName);
+          if (cat.catalogClass) return { projectDeclarations: [], ...cat };
         }
         return result;
       }

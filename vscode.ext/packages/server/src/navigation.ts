@@ -856,6 +856,23 @@ export function getDefinition(
         resolutionDefinitionLocations(project, index, resolution),
       );
     }
+    if (symbol.segment === 0) {
+      const classNames = resolution.types
+        .filter(
+          (value): value is { kind: 'class'; className: string } =>
+            value.kind === 'class',
+        )
+        .map((value) => value.className);
+      if (classNames.length > 0) {
+        return dedupeLocationsOrdered(
+          classNames.flatMap((className) =>
+            project
+              .findClassDeclarations(className)
+              .map((decl) => locationAt(decl.file, decl.decl.nameRange)),
+          ),
+        );
+      }
+    }
     return [];
   }
   return [];

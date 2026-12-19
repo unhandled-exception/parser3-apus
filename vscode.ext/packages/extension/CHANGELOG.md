@@ -18,15 +18,21 @@
   директивах, `^render[...]`, `^include[...]` и `$.template[...]` (включая
   `@function`) разрешаются по правилам `./`, `/`, поиска в корнях/`classPath`,
   каталогах-предках шаблона и уникальному суффиксу. Контекст вызовов
-  `render`/`include`, `^router.assign[...;$.render[...]]` и
-  `assignVar`/`assignVars` контроллера связывает `$var` в шаблоне с ключами
-  `$.var` и именами `assignVar` (включая
-  `$self.__LOCAL__.var`/`$self.__GLOBAL__.var` и передачу
+  `render`/`include`, `^router.assign[...;$.render[...]]`,
+  `assignVar`/`assignVars` контроллера и `pfController::templateDefaults`
+  связывает `$var` в шаблоне с ключами `$.var`, именами `assignVar` и ключами
+  по умолчанию (`CONTROLLER`, `ROOT`, `PARENT`, `linkTo`, `linkFor` и т. п.,
+  включая `$self.__LOCAL__.var`/`$self.__GLOBAL__.var` и передачу
   по `#@base`, `#@import` и литеральному `^import`); definition ведёт ко всем
   источникам контекста, references от ключа — к использованиям в шаблоне,
   а rename контекстных переменных отклоняется, чтобы не менять одну сторону.
-  Hover и семантические токены покрывают методы, пути и контекстные
-  переменные шаблонов.
+  `CONTROLLER`, `ROOT` и `PARENT` типизируются конкретным контроллером
+  шаблона, его корнем и родителем по графу `assignModule`; вызовы
+  `^CONTROLLER.method`, цепочки `^ROOT.path.to.controller.linkFor[...]` и прямые
+  `^linkTo`/`^linkFor`/`^redirectTo`/`^redirectFor` разрешаются в эффективный
+  метод иерархии конкретного контроллера (при нескольких рендерерах definition
+  перечисляет все различающиеся цели). Hover и семантические токены покрывают
+  методы, пути и контекстные переменные шаблонов.
 - LSP выводит тип поля объекта из опций конструктора
   (`$self.blog[$aOptions.blog]` при `^BlogManager::create[$.blog[$lBlog]]`):
   учитывает позиционные аргументы, опции inline и через хеш-переменную,

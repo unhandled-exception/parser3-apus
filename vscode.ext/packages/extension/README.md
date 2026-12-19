@@ -125,14 +125,24 @@ Node.js. For another editor or a system installation, use the standalone
   path relative, then roots/`classPath`/ancestors, then a unique workspace
   suffix, with no navigation on ambiguity. Context keys from the second argument
   of `render`/`include` calls, from
-  `$.render[$.template[...] $.context[...]]` in `^router.assign`, and from
-  `assignVar`/`assignVars` calls in the enclosing controller class hierarchy
-  link non-local template reads such as `$var`, `$self.__LOCAL__.var` and
-  `$self.__GLOBAL__.var` to `$.var` keys and `assignVar` names (including
-  transitive flow through `#@base`, `#@import` and literal `^import`); definition
-  lists every context source, references on a key return template usages, and
-  renaming context variables is rejected so a single side is never changed alone.
-  Hover and semantic tokens cover template methods, paths and context variables.
+  `$.render[$.template[...] $.context[...]]` in `^router.assign`, from
+  `assignVar`/`assignVars` calls in the enclosing controller class hierarchy,
+  and from `pfController::templateDefaults` when PF2 sources are indexed
+  (`CONTROLLER`, `ROOT`, `PARENT`, `REQUEST`, `linkTo`, `linkFor`,
+  `redirectTo`, `redirectFor`) link non-local template reads such as `$var`,
+  `$self.__LOCAL__.var` and `$self.__GLOBAL__.var` to `$.var` keys,
+  `assignVar` names and default keys (including transitive flow through
+  `#@base`, `#@import` and literal `^import`); definition lists every context
+  source, references on a key return template usages, and renaming context
+  variables is rejected so a single side is never changed alone. `CONTROLLER`,
+  `ROOT` and `PARENT` resolve to the concrete render controller, its
+  `assignModule` root and parent; `^CONTROLLER.method` and chains such as
+  `^ROOT.account.controller.linkFor[...]` resolve through the `assignModule`
+  graph to the effective method in the concrete controller hierarchy, and
+  direct `^linkTo`/`^linkFor`/`^redirectTo`/`^redirectFor` calls resolve to the
+  controller-renderer method, listing all distinct targets when several
+  controllers render the same template. Hover and semantic tokens cover
+  template methods, paths and context variables.
 - Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
   callback variables, model aliases, class fields and ORM keys,
   `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
@@ -386,16 +396,25 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   путь — относительно каталога шаблона, затем по корням/`classPath`/предкам,
   затем по уникальному суффиксу в workspace; при неоднозначности перехода нет.
   Ключи контекста из второго аргумента вызовов `render`/`include`, из
-  `$.render[$.template[...] $.context[...]]` в `^router.assign` и из вызовов
-  `assignVar`/`assignVars` в иерархии классов контроллера связывают
-  нелокальные чтения в шаблоне вроде `$var`, `$self.__LOCAL__.var` и
-  `$self.__GLOBAL__.var` с ключами `$.var` и именами `assignVar` (включая
-  транзитивную передачу по
+  `$.render[$.template[...] $.context[...]]` в `^router.assign`, из вызовов
+  `assignVar`/`assignVars` в иерархии классов контроллера и из
+  `pfController::templateDefaults` при проиндексированных исходниках PF2
+  (`CONTROLLER`, `ROOT`, `PARENT`, `REQUEST`, `linkTo`, `linkFor`,
+  `redirectTo`, `redirectFor`) связывают нелокальные чтения в шаблоне вроде
+  `$var`, `$self.__LOCAL__.var` и `$self.__GLOBAL__.var` с ключами `$.var`,
+  именами `assignVar` и ключами по умолчанию (включая транзитивную передачу по
   `#@base`, `#@import` и литеральному `^import`); definition показывает все
   источники контекста, references от ключа ведут к использованиям в шаблонах,
   а переименование контекстных переменных отклоняется, чтобы никогда не менять
-  только одну сторону. Hover и семантические токены покрывают методы, пути и
-  контекстные переменные шаблонов.
+  только одну сторону. `CONTROLLER`, `ROOT` и `PARENT` разрешаются в конкретный
+  контроллер-рендерер, его корень и родителя по графу `assignModule`;
+  `^CONTROLLER.method` и цепочки вроде `^ROOT.account.controller.linkFor[...]`
+  раскручиваются по этому графу до эффективного метода в иерархии конкретного
+  контроллера, а прямые вызовы
+  `^linkTo`/`^linkFor`/`^redirectTo`/`^redirectFor` ведут к методу
+  контроллера-рендерера с перечислением всех различающихся целей, если шаблон
+  используется несколькими контроллерами. Hover и семантические токены
+  покрывают методы, пути и контекстные переменные шаблонов.
 - Редактирование и быстрые исправления: Rename (`F2`) переименовывает локальные
   переменные, параметры, callback-переменные `foreach`, алиасы моделей, поля
   классов и ORM-ключи, свойства `@GET_*`/`@SET_*` (getter/setter и использования),

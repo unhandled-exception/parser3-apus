@@ -409,6 +409,187 @@ describe('PF2 templates', () => {
     );
   });
 
+  it('resolves PF2 templateDefaults, CONTROLLER/ROOT chains and link helpers per concrete controller', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const write = (relative: string, text: string): string => {
+      const file = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    };
+    write(
+      'pf2/controllers.p',
+      [
+        '@CLASS',
+        'pfController',
+        '@templateDefaults[]',
+        '  $result[',
+        '    $.CONTROLLER[$self]',
+        '    $.ROOT[$self.ROOT]',
+        '    $.PARENT[$self.PARENT]',
+        '    $.linkTo[$self.linkTo]',
+        '    $.linkFor[$self.linkFor]',
+        '  ]',
+        '@linkTo[aAction;aOptions]',
+        '  $result[linkTo]',
+        '@linkFor[aAction;aObject;aOptions]',
+        '  $result[linkFor]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'controllers/manager.p',
+      [
+        '@CLASS',
+        'Manager',
+        '@BASE',
+        'pfController',
+        '@run[]',
+        '  ^assignModule[account;controllers/account.p@Account]',
+        '  ^assignModule[other;controllers/other.p@Other]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'controllers/account.p',
+      [
+        '@CLASS',
+        'Account',
+        '@BASE',
+        'pfController',
+        '@create[]',
+        '  ^self.assignModule[crm;controllers/crm.p@CRM]',
+        '@restAgreementsEnabled[]',
+        '  $result[true]',
+        '@action[]',
+        '  ^render[account_layout.pt]',
+        '@shared[]',
+        '  ^render[shared.pt]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'controllers/crm.p',
+      [
+        '@CLASS',
+        'CRM',
+        '@BASE',
+        'pfController',
+        '@linkFor[aAction;aObject;aOptions]',
+        '  $result[crmLinkFor]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'controllers/other.p',
+      [
+        '@CLASS',
+        'Other',
+        '@BASE',
+        'pfController',
+        '@linkFor[aAction;aObject;aOptions]',
+        '  $result[otherLinkFor]',
+        '@action[]',
+        '  ^render[shared.pt]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'controllers/common_base.p',
+      [
+        '@CLASS',
+        'CommonBase',
+        '@BASE',
+        'pfController',
+        '@linkTo[aAction;aOptions]',
+        '  $result[commonLinkTo]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'controllers/a.p',
+      ['@CLASS', 'A', '@BASE', 'CommonBase', '@action[]', '  ^render[shared_base.pt]', ''].join('\n'),
+    );
+    write(
+      'controllers/b.p',
+      ['@CLASS', 'B', '@BASE', 'CommonBase', '@action[]', '  ^render[shared_base.pt]', ''].join('\n'),
+    );
+    write('views/base.pt', '@helper[]\n  $result[$CONTROLLER + $ROOT + $linkFor]\n');
+    const layout = write(
+      'views/account_layout.pt',
+      [
+        '#@base ./base.pt',
+        '@main[]',
+        '  $result[^CONTROLLER.restAgreementsEnabled[]]',
+        '  ^ROOT.account.crm.linkFor[a;b]',
+        '  ^linkFor[a;b]',
+        '  ^linkTo[a]',
+        '',
+      ].join('\n'),
+    );
+    const base = path.join(dir, 'views', 'base.pt');
+    const shared = write('views/shared.pt', '@main[]\n  ^linkFor[a;b]\n');
+    const sharedBase = write('views/shared_base.pt', '@main[]\n  ^linkTo[a]\n');
+
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+
+    // Встроенные переменные шаблона ведут в pfController::templateDefaults.
+    expect(locations(def(ws, base, '$CONTROLLER', 0, 0))).toEqual([['controllers.p', 4]]);
+    expect(locations(def(ws, base, '$ROOT', 0, 0))).toEqual([['controllers.p', 5]]);
+    expect(locations(def(ws, base, '$linkFor', 0, 0))).toEqual([['controllers.p', 8]]);
+
+    // CONTROLLER резолвится в конкретный контроллер, а методы — в его иерархии.
+    expect(locations(def(ws, layout, '^CONTROLLER.restAgreementsEnabled', 0, 6))).toEqual([
+      ['account.p', 1],
+    ]);
+    expect(locations(def(ws, layout, '^CONTROLLER.restAgreementsEnabled', 0, 18))).toEqual([
+      ['account.p', 6],
+    ]);
+
+    // Цепочка ROOT.account.crm.linkFor идёт через assignModule к конкретному CRM.
+    expect(locations(def(ws, layout, '^ROOT.account.crm.linkFor', 0, 3))).toEqual([
+      ['manager.p', 1],
+    ]);
+    expect(def(ws, layout, '^ROOT.account.crm.linkFor', 0, 10).map((loc) => [
+      path.basename(new URL(loc.uri).pathname),
+      loc.range.start.line,
+    ])).toEqual(
+      expect.arrayContaining([
+        ['manager.p', 5],
+        ['account.p', 1],
+      ]),
+    );
+    expect(locations(def(ws, layout, '^ROOT.account.crm.linkFor', 0, 14))).toEqual(
+      expect.arrayContaining([
+        ['account.p', 5],
+        ['crm.p', 1],
+      ]),
+    );
+    expect(locations(def(ws, layout, '^ROOT.account.crm.linkFor', 0, 18))).toEqual([
+      ['crm.p', 4],
+    ]);
+
+    // Прямые linkFor/linkTo в шаблоне разрешаются через контроллер-рендерер.
+    expect(locations(def(ws, layout, '^linkFor', 0, 2))).toEqual([['controllers.p', 12]]);
+    expect(locations(def(ws, layout, '^linkTo', 0, 2))).toEqual([['controllers.p', 10]]);
+
+    // Один шаблон у двух контроллеров: один переопределяет linkFor, второй наследует.
+    const sharedDefs = def(ws, shared, '^linkFor', 0, 2);
+    expect(locations(sharedDefs)).toEqual(
+      expect.arrayContaining([
+        ['other.p', 4],
+        ['controllers.p', 12],
+      ]),
+    );
+    expect(sharedDefs).toHaveLength(2);
+
+    // Общий override в базовом контроллере даёт одну цель для обоих рендереров.
+    expect(locations(def(ws, sharedBase, '^linkTo', 0, 2))).toEqual([['common_base.p', 4]]);
+  });
+
   it('links render/include/router context keys to template variables across base and imports', () => {
     const { dir, ws } = setup('f27');
     const page = path.join(dir, 'page.p');
