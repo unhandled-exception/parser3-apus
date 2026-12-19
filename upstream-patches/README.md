@@ -4,6 +4,34 @@
 `artlebedev/parser3`. Формат и правила подготовки описаны в
 [`docs/agents/upstream-patch.md`](../docs/agents/upstream-patch.md).
 
-- [`0001-macos-response-timeout.patch`](./0001-macos-response-timeout.patch) —
-  описание: [`0001-macos-response-timeout.md`](./0001-macos-response-timeout.md),
-  для Redmine: [`0001-macos-response-timeout.textile`](./0001-macos-response-timeout.textile).
+## Активные патчи
+
+Сейчас активных патчей нет.
+
+## История
+
+Здесь собраны созданные standalone-патчи и их судьба в upstream. Файлы
+принятых или устаревших патчей удаляются из папки, а даты и ссылки на коммиты
+остаются в истории.
+
+- **`0001-sha2-strict-aliasing`** — создан 2026-12-10
+  ([#12](https://github.com/unhandled-exception/parser3-apus/issues/12),
+  [PR #46](https://github.com/unhandled-exception/parser3-apus/pull/46)).
+  Отправлен в upstream. Upstream исправил bug #1243 иначе в коммите
+  [`7db25fb8`](https://github.com/artlebedev/parser3/commit/7db25fb8b7b6e025edd946d36aa516b9e995eb10)
+  (2026-12-10T21:46:00Z): записывает bit-count через `MEMCPY_BCOPY`
+  в `Final`/`Last`, не меняя загрузку блоков в `Transform`. Удалён
+  из репозитория 2026-12-12
+  ([#116](https://github.com/unhandled-exception/parser3-apus/issues/116)).
+- **`0001-macos-response-timeout`** — создан 2026-12-18
+  ([#290](https://github.com/unhandled-exception/parser3-apus/issues/290)).
+  Отправлен в upstream (feature #1327). Upstream принял предложение
+  2026-12-18T16:22:56Z коммитом
+  [`e21eb060e`](https://github.com/artlebedev/parser3/commit/e21eb060eab9f540a956a08390bf3f5e88cfca01)
+  («adopted Sumo patch»), но после ревью реализовал иначе: интервал задаёт
+  повторяющийся `dispatch_source_set_timer`, состояние выделяется через
+  `PointerFreeGC`/`pa_free`, ручной перезапуск и `cancelled` удалены, очередь
+  называется `parser3.timer`. Удалён при синхронизации с upstream
+  ([#359](https://github.com/unhandled-exception/parser3-apus/issues/359),
+  [PR #360](https://github.com/unhandled-exception/parser3-apus/pull/360),
+  2026-12-19).

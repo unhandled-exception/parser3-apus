@@ -37,8 +37,10 @@ CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_openssl.o
 CORE_LIBS := $(OPENSSL_LIBS)
 SHA2_CFLAGS := $(CFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include -I$(MD5_DIR)
 CONFIG_CXXFLAGS := $(CXXFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include
-# Upstream pa_os.C is not ours to keep -Werror-clean.
-PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-initializers -Wno-narrowing
+# Upstream pa_os.C is not ours to keep -Werror-clean. On macOS the timer uses
+# Parser3 pa_memory.h (libgc); the standalone unit build uses plain malloc/free
+# via PA_DEBUG_DISABLE_GC and stub pa_fail_alloc in test_timer.C.
+PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-initializers -Wno-narrowing -DPA_DEBUG_DISABLE_GC
 
 # Argon2 reference implementation, portable path only, without pthreads.
 ARGON2_CFLAGS := $(CFLAGS) -DARGON2_NO_THREADS -I$(ARGON2_DIR)
@@ -150,8 +152,8 @@ $(BUILD)/test_sha2_unrolled.o: test_sha2.c $(PARSER)/src/lib/md5/pa_sha2.h | $(B
 $(BUILD)/pa_os.o: $(PARSER)/src/main/pa_os.C | $(BUILD)
 	$(CXX) $(PA_OS_CXXFLAGS) -c -o $@ $<
 
-$(BUILD)/test_timer.o: test_timer.C test.h $(PARSER)/src/include/pa_os.h | $(BUILD)
-	$(CXX) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
+$(BUILD)/test_timer.o: test_timer.C test.h $(PARSER)/src/include/pa_os.h $(PARSER)/src/include/pa_memory.h | $(BUILD)
+	$(CXX) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -c -o $@ $<
 
 $(BUILD)/test_apus_crypto_policy.o: test_apus_crypto_policy.C test.h $(POLICY_DIR)/apus_crypto_policy.h | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<

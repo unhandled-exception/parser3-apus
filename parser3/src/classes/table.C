@@ -26,7 +26,7 @@
 #include "pa_array.h"
 #include "pa_varray.h"
 
-volatile const char * IDENT_TABLE_C="$Id: table.C,v 1.391 2026/12/15 23:59:51 moko Exp $";
+volatile const char * IDENT_TABLE_C="$Id: table.C,v 1.394 2026/12/18 01:34:50 moko Exp $";
 
 // class
 
@@ -1068,7 +1068,7 @@ static void _array(Request& r, MethodParams& params) {
 
 static void _cells(Request& r, MethodParams& params) {
 	Table& self_table=GET_SELF(r, VTable).table();
-	size_t row_size=self_table[self_table.current()]->count(); // number of columns in current row
+	size_t row_size=self_table.valid(self_table.current()) ? self_table[self_table.current()]->count() : 0; // number of columns in current row, none in an empty table
 
 	if(params.count()){
 		int limit=params.as_int(params.count()-1, "limit must be expression", r);
@@ -1203,7 +1203,7 @@ static void _flip(Request& r, MethodParams&) {
 	Table& old_table=GET_SELF(r, VTable).table();
 	Table& new_table=*new Table(0);
 	if(size_t old_count=old_table.count())
-		if(size_t old_cols=old_table.columns()?old_table.columns()->count():old_table.max_cells())
+		if(size_t old_cols=max(old_table.columns() ? old_table.columns()->count() : 0, old_table.max_cells())) // cells after the named columns are kept too
 			for(size_t column=0; column<old_cols; column++) {
 				Table::element_type new_row(new ArrayString(old_count));
 				for(size_t i=0; i<old_count; i++) {
@@ -1370,6 +1370,11 @@ static void join_named_row(Table& src, Table* dest) {
 	for(size_t dest_column=0; dest_column<dest_columns_count; dest_column++) {
 		const String* src_item=src.item(*dest_columns->get(dest_column));
 		*dest_row+=src_item?src_item:new String;
+	}
+	if(src.columns()) { // the cells after the named columns are kept too
+		Table::element_type src_row=src[src.current()];
+		for(size_t column=src.columns()->count(); column<src_row->count(); column++)
+			*dest_row+=src_row->get(column);
 	}
 	*dest+=dest_row;
 }

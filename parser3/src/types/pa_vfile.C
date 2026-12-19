@@ -14,7 +14,7 @@
 #include "pa_charsets.h"
 #include "pa_request.h"
 
-volatile const char * IDENT_PA_VFILE_C="$Id: pa_vfile.C,v 1.96 2026/12/17 13:42:07 moko Exp $" IDENT_PA_VFILE_H;
+volatile const char * IDENT_PA_VFILE_C="$Id: pa_vfile.C,v 1.103 2026/12/18 00:06:46 moko Exp $" IDENT_PA_VFILE_H;
 
 // externs
 
@@ -64,12 +64,13 @@ void VFile::set_all(bool atainted, bool ais_text_mode, const char* avalue_ptr, s
 	ftext_tainted=atainted;
 	fis_text_content=ais_text_mode;
 	fcharset=0;
+	fis_charset_parameter_removed=false;
 
 	ffields.clear();
 
 	set_name(afile_name);
 	ffields.put(size_name, new VDouble(fvalue_size));
-	set_mode(ais_text_mode);
+	set_text_mode(ais_text_mode);
 }
 
 void VFile::set(bool atainted, bool ais_text_mode, char* avalue_ptr, size_t avalue_size, const String* afile_name, Value* acontent_type, Request* r, Charset* acharset) {
@@ -88,7 +89,7 @@ void VFile::set_binary(bool atainted, const char* avalue_ptr, size_t avalue_size
 void VFile::set_binary_text(bool atainted, const char* avalue_ptr, size_t avalue_size, const String* afile_name, Value* acontent_type, Charset& acharset) {
 	Charset* charset=pa_charsets.checkBOM((char*&)avalue_ptr, avalue_size, &acharset); // as ^file::create[text] from a binary, checkBOM can alter ptr, but not the content
 	set_all(atainted, false /*binary content*/, avalue_ptr, avalue_size, afile_name);
-	set_mode(true);
+	set_text_mode(true);
 	set_content_type_charset(acontent_type, charset);
 }
 
@@ -109,7 +110,7 @@ void VFile::set(VFile& avfile, bool *ais_text_mode, const String* afile_name, Va
 			ffields.put(*new String(i.key(), String::L_TAINTED), i.value());
 
 	if(ais_text_mode)
-		set_mode(*ais_text_mode);
+		set_text_mode(*ais_text_mode);
 	fcharset=avfile.fcharset;
 
 	if(afile_name)
@@ -117,8 +118,11 @@ void VFile::set(VFile& avfile, bool *ais_text_mode, const String* afile_name, Va
 
 	if(acontent_type || afile_name || ( ais_text_mode && content_type_is_default(ffields.get(content_type_name)) ))
 		set_content_type(acontent_type, afile_name, r);
-	else if(Value* content_type=ffields.get(content_type_name))
+	else if(Value* content_type=ffields.get(content_type_name)){
 		set_content_type(content_type); // the copied one
+		if(fis_text_mode || fcharset) // a binary copy of a text in the source charset is output as is: the parameter with the output charset would be wrong
+			fis_charset_parameter_removed|=avfile.fis_charset_parameter_removed; // removed from it already
+	}
 }
 
 const char* VFile::text_cstr() {
@@ -142,7 +146,7 @@ const char* VFile::text_cstr() {
 	return copy_ptr;
 }
 
-void VFile::set_mode(bool ais_text_mode){
+void VFile::set_text_mode(bool ais_text_mode){
 	fis_text_mode=ais_text_mode;
 	if(fvalue_ptr)
 		ffields.put(mode_name, new VString(ais_text_mode? mode_value_text : mode_value_binary ));
@@ -177,12 +181,13 @@ static const char* charset_parameter(const char* content_type) {
 	return 0;
 }
 
-static Value* without_charset(Value* vcontent_type) {
+Value* VFile::without_charset(Value* vcontent_type) {
 	const String* content_type=vcontent_type->get_string();
 	const char* ct=content_type ? content_type->cstr() : 0;
 	const char* charset=ct ? charset_parameter(ct) : 0;
 	if(!charset)
 		return vcontent_type;
+	fis_charset_parameter_removed=true; // the removed parameter is added on output
 	String& result=*new String;
 	result << content_type->mid(0, charset-ct);
 	if(const char* next=strchr(charset+1, ';'))
@@ -197,7 +202,12 @@ void VFile::set_content_type(Value* acontent_type, const String* afile_name, Req
 	if(!acontent_type)
 		acontent_type=new VString(fis_text_mode ? content_type_text : content_type_binary);
 
-	// the charset of the bytes is known, it is added on output
+	if(!fis_text_mode) // a binary keeps a known charset of the content-type as $f.charset
+		if(Charset* charset=detect_charset(acontent_type->as_string().cstr(), false /*fail_on_unknown*/))
+			fcharset=charset;
+
+	fis_charset_parameter_removed=false;
+	// the charset of the bytes is known: the parameter is removed, it is added on output
 	ffields.put(content_type_name, fis_text_mode || fcharset ? without_charset(acontent_type) : acontent_type);
 }
 
@@ -206,13 +216,25 @@ void VFile::set_content_type_charset(Value* acontent_type, Charset* acharset, co
 	set_content_type(acontent_type, afile_name, r);
 }
 
+Charset* VFile::output_charset(const String& content_type, Charset& text_charset) {
+	if(charset_parameter(content_type.cstr())) // an explicit or unknown one is kept
+		return 0;
+	if(fcharset) // the charset of the bytes is known: to any type
+		return fcharset;
+	if(fis_charset_parameter_removed || (fis_text_mode && !pa_strncasecmp(content_type.cstr(), "text/"))) // a text in the source charset is output in text_charset
+		return &text_charset;
+	return 0; // a binary without a known charset is output as is
+}
+
 Value* VFile::output_content_type(Charset& text_charset) {
 	Value* vcontent_type=ffields.get(content_type_name);
 	const String* content_type=vcontent_type ? vcontent_type->get_string() : 0;
-	if((!fis_text_mode && !fcharset) || !content_type || pa_strncasecmp(content_type->cstr(), "text/"))
+	Charset* charset=content_type ? output_charset(*content_type, text_charset) : 0;
+	if(!charset)
 		return vcontent_type;
+
 	String& result=*new String;
-	result << *content_type << "; charset=" << (fcharset ? fcharset : &text_charset)->NAME_CSTR();
+	result << *content_type << "; charset=" << charset->NAME_CSTR();
 	return new VString(result);
 }
 
@@ -236,8 +258,13 @@ void VFile::transcode(Charset* from_charset, Charset* to_charset){
 
 void VFile::save(Request_charsets& charsets, const String& file_spec, bool is_text, bool do_append, Charset* asked_charset) {
 	if(fvalue_ptr) {
-		Request_charsets bytes_charsets(fcharset ? *fcharset : charsets.source(), charsets.client(), charsets.mail()); // text mode bytes can be not in the source charset
-		file_write(bytes_charsets, file_spec, fvalue_ptr, fvalue_size, is_text, do_append, asked_charset);
+		char* ptr=(char*)fvalue_ptr;
+		size_t size=fvalue_size;
+		Charset* charset=fcharset;
+		if(is_text && asked_charset && !fis_text_content) // transcoded as on loading a text: the BOM is skipped, the file is not changed
+			charset=pa_charsets.checkBOM(ptr, size, charset);
+		Request_charsets bytes_charsets(charset ? *charset : charsets.source(), charsets.client(), charsets.mail()); // text mode bytes can be not in the source charset
+		file_write(bytes_charsets, file_spec, ptr, size, is_text, do_append, asked_charset);
 	} else
 		throw Exception(PARSER_RUNTIME, &file_spec, "saving stat-ed file");
 }
@@ -304,8 +331,11 @@ const String* VFile::get_json_string(Json_options& options){
 	for(HashStringValue::Iterator i(ffields); i; i.next() ){
 		String::Body key=i.key();
 		if(key != text_name){
+			Value* value=i.value();
+			if(key == content_type_name && (fcharset || fis_charset_parameter_removed)) // for restoring, as before the parameter was removed
+				value=output_content_type(pa_thread_request().charsets.source());
 			indent ? result << *indent : result << ",\n\"";
-			result << String(key, String::L_JSON) << "\":" << value_json_string(key, *i.value(), options);
+			result << String(key, String::L_JSON) << "\":" << value_json_string(key, *value, options);
 		}
 	}
 

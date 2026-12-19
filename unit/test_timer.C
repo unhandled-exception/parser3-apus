@@ -1,8 +1,22 @@
 #include <csignal>
+#include <cstdlib>
 #include <ctime>
 
 #include "pa_os.h"
 #include "test.h"
+
+#ifdef __APPLE__
+#include "pa_memory.h"
+
+// pa_os.C on macOS allocates timer state through Parser3 pa_memory.h; the
+// standalone unit build compiles it with PA_DEBUG_DISABLE_GC and only needs
+// the never-called allocation failure hook.
+void *pa_fail_alloc(const char* what, size_t size) {
+	(void)what;
+	(void)size;
+	std::abort();
+}
+#endif
 
 static volatile std::sig_atomic_t fired = 0;
 
