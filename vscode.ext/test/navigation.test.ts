@@ -1479,6 +1479,145 @@ describe('navigation', () => {
     expect(hoverText(ws, file, '$v.col', 0, '$v.'.length)).toBeUndefined();
   });
 
+  it('F26: выводит тип поля из опций конструктора (цепочка apus-blog)', () => {
+    const { dir, cfg } = setup('f26');
+    const ws = openWorkspace(dir, cfg);
+    const controller = path.join(dir, 'controllers', 'blog.p');
+    const hashController = path.join(dir, 'controllers', 'hash_manager.p');
+    const blog = path.join(dir, 'models', 'blog.p');
+    const core = path.join(dir, 'models', 'core.p');
+    const pair = path.join(dir, 'models', 'pair.p');
+
+    const listDef = def(ws, controller, '^self.blog.listPublished', 0, '^self.blog.'.length);
+    expect(listDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(blog), posOf(blog, '@listPublished', 0, 1).line],
+    ]);
+    const blogHover = hoverText(ws, controller, '^self.blog', 0, '^self.'.length)!;
+    expect(blogHover).toContain('$self.blog');
+    expect(blogHover).toContain('Тип: Blog');
+    expect(blogHover).toContain('Владелец: BlogManager');
+    const blogRefs = refs(ws, blog, '@listPublished', 0, 1);
+    expect(blogRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(blog), posOf(blog, '@listPublished', 0, 1).line],
+        [uriOf(controller), posOf(controller, '^self.blog.listPublished', 0, 0).line],
+        [uriOf(hashController), posOf(hashController, '^self.blog.listPublished', 0, 0).line],
+      ]),
+    );
+
+    const coreDef = def(ws, controller, '^self.core.ping', 0, '^self.core.'.length);
+    expect(coreDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(core), posOf(core, '@ping', 0, 1).line],
+    ]);
+
+    const hashDef = def(ws, hashController, '^self.blog.listPublished', 0, '^self.blog.'.length);
+    expect(hashDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(blog), posOf(blog, '@listPublished', 0, 1).line],
+    ]);
+
+    expect(
+      def(ws, pair, '^self.first.ping', 0, '^self.first.'.length).map((d) => d.range.start.line),
+    ).toEqual([posOf(pair, '@ping', 0, 1).line]);
+    expect(
+      def(ws, pair, '^self.second.ping', 0, '^self.second.'.length).map(
+        (d) => d.range.start.line,
+      ),
+    ).toEqual([posOf(pair, '@ping', 1, 1).line]);
+
+    const namedController = path.join(dir, 'controllers', 'named_manager.p');
+    expect(
+      def(ws, namedController, '^self.blog.listPublished', 0, '^self.blog.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(blog), posOf(blog, '@listPublished', 0, 1).line]]);
+
+    const aliasController = path.join(dir, 'controllers', 'alias_manager.p');
+    expect(
+      def(ws, aliasController, '^self.item.listPublished', 0, '^self.item.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(blog), posOf(blog, '@listPublished', 0, 1).line]]);
+
+    const conflictController = path.join(dir, 'controllers', 'conflict_manager.p');
+    expect(
+      def(ws, conflictController, '^self.item.listPublished', 0, '^self.item.'.length),
+    ).toEqual([]);
+    expect(
+      hoverText(ws, conflictController, '^self.item', 0, '^self.'.length),
+    ).toBeUndefined();
+
+    const mixedController = path.join(dir, 'controllers', 'mixed_manager.p');
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 0, '^self.blog.'.length),
+    ).toEqual([]);
+    expect(
+      hoverText(ws, mixedController, '^self.blog.listPublished', 0, '^self.blog.'.length),
+    ).toBeUndefined();
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 1, '^self.blog.'.length),
+    ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 2, '^self.blog.'.length),
+    ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 3, '^self.blog.'.length),
+    ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 4, '^self.blog.'.length),
+    ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.blog.ping', 0, '^self.blog.'.length),
+    ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 5, '^self.blog.listPublished'.length - 1),
+    ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.nested.listPublished', 0, '^self.nested.'.length),
+    ).toEqual([]);
+    expect(
+      hoverText(ws, mixedController, '^self.nested', 0, '^self.'.length),
+    ).toBeUndefined();
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 6, '^self.blog.'.length),
+    ).toEqual([]);
+    expect(
+      def(ws, mixedController, '^self.blog.listPublished', 7, '^self.blog.'.length),
+    ).toEqual([]);
+    for (const occurrence of [8, 9, 10, 11]) {
+      expect(
+        def(ws, mixedController, '^self.blog.listPublished', occurrence, '^self.blog.'.length),
+      ).toEqual([]);
+    }
+    expect(
+      hoverText(ws, mixedController, '^self.blog.listPublished', 11, '^self.blog.'.length),
+    ).toBeUndefined();
+    for (const occurrence of [12, 13]) {
+      expect(
+        def(ws, mixedController, '^self.blog.listPublished', occurrence, '^self.blog.'.length).map(
+          (d) => [d.uri, d.range.start.line],
+        ),
+      ).toEqual([[uriOf(blog), posOf(blog, '@listPublished', 0, 1).line]]);
+    }
+    for (const occurrence of [14, 15, 16, 17]) {
+      expect(
+        def(ws, mixedController, '^self.blog.listPublished', occurrence, '^self.blog.'.length),
+      ).toEqual([]);
+    }
+
+    const config = path.join(dir, 'app', 'config.p');
+    const returnDef = def(ws, config, '^lManager.list', 0, '^lManager.'.length);
+    expect(returnDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(controller), posOf(controller, '@list[]', 0, 1).line],
+    ]);
+
+    expect(def(ws, controller, '^self.blog.ping', 0, '^self.blog.'.length)).toEqual([]);
+    expect(
+      hoverText(ws, controller, '^self.blog.ping', 0, '^self.'.length),
+    ).toBeUndefined();
+  });
+
   it('F24b: hover показывает алиасы, свойства, ORM-поля и CSQL', () => {
     {
       const { dir, cfg } = setup('f22');
