@@ -1,0 +1,4 @@
+@fromImp2[]
+  $result[2]
+@shared[]
+  $result[imp2]

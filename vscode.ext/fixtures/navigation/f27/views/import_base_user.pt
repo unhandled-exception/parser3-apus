@@ -1,0 +1,4 @@
+#@import ./imported_with_base.pt
+@main[]
+  ^fromImportedOwn[]
+  ^fromImportedBase[]

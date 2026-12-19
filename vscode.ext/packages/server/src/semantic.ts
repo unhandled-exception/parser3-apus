@@ -248,6 +248,17 @@ export function computeSemanticTokens(
   for (const directive of parse.symbols.useDirectives) {
     add(directive.pathRange, 'string', [], 10);
   }
+  for (const directive of parse.symbols.templateDirectives) {
+    if (directive.pathRange.end > directive.pathRange.start) {
+      add(directive.pathRange, 'string', [], 10);
+    }
+  }
+  for (const ref of project.getTemplatePathRefs(file)) {
+    add(ref.pathRange, 'string', [], 10);
+  }
+  for (const usage of project.getTemplateContextUsages(file)) {
+    add(usage.range, 'variable', [], 11);
+  }
   for (const useCall of parse.symbols.useCalls) {
     if (useCall.pathRange) add(useCall.pathRange, 'string', [], 10);
   }

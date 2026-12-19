@@ -312,6 +312,45 @@ describe('parser', () => {
     assertLossless(text, result);
   });
 
+  it('parses #@base/#@import directives and template class identity in .pt files', () => {
+    const text = [
+      '#@BASE ./base.pt  ',
+      '#@import\t./mode.pt\n',
+      '@helper[]',
+      '  $value[1]',
+      '  $result[$value]',
+      '',
+    ].join('\n');
+    const result = parse(text, { file: '/site/views/page.pt' });
+    expect(result.errors).toEqual([]);
+    expect(result.isTemplate).toBe(true);
+    expect(result.symbols.templateDirectives.map((d) => [d.kind, d.path])).toEqual([
+      ['base', './base.pt'],
+      ['import', './mode.pt'],
+    ]);
+    const base = result.symbols.templateDirectives[0]!;
+    expect(text.slice(base.pathRange.start, base.pathRange.end)).toBe('./base.pt');
+    expect(result.symbols.methods[0]!.className).toBe('pfTemplate:/site/views/page.pt');
+    expect(result.symbols.methods[0]!.allVarsLocal).toBe(true);
+    expect(result.tokens.some((t) => t.kind === 'directive' && t.text === '#@BASE')).toBe(true);
+    expect(result.tokens.some((t) => t.kind === 'directive-value' && t.text === './mode.pt')).toBe(true);
+    assertLossless(text, result);
+
+    const implicit = parse('<div>$x</div>\n', { file: '/site/views/plain.pt' });
+    expect(implicit.symbols.methods[0]).toMatchObject({
+      name: 'main',
+      className: 'pfTemplate:/site/views/plain.pt',
+      implicitMain: true,
+      allVarsLocal: true,
+    });
+
+    const p = parse(text, { file: '/site/page.p' });
+    expect(p.isTemplate).toBe(false);
+    expect(p.symbols.templateDirectives).toEqual([]);
+    expect(p.symbols.methods[0]!.className).toBe('MAIN');
+    expect(p.tokens.some((t) => t.kind === 'comment' && t.text.includes('#@BASE'))).toBe(true);
+  });
+
   it('extracts ^use / ^include literal paths and dynamic markers', () => {
     const text = read('calls.p');
     const result = parse(text);

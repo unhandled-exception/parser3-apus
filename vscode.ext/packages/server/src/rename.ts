@@ -218,6 +218,9 @@ function detectRename(
   if (!file || !project) return undefined;
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return undefined;
+  if (project.findTemplateSymbolAt(file, offset)) {
+    return undefined;
+  }
 
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) {
@@ -640,7 +643,16 @@ function classFamily(project: ProjectIndex, startClasses: string[]): Set<string>
     }
   }
   const family = new Set<string>();
-  const queue = [...startClasses];
+  const templateFamily = new Set<string>();
+  for (const cls of startClasses) {
+    for (const related of project.getTemplateRelatedClassNames(cls)) {
+      templateFamily.add(related);
+    }
+  }
+  const queue = [...startClasses, ...templateFamily];
+  if (templateFamily.size > 0 && project.hasTemplateParserWrapper()) {
+    queue.push('pfTemplateParserWrapper');
+  }
   while (queue.length > 0) {
     const cls = queue.shift()!;
     if (family.has(cls)) continue;

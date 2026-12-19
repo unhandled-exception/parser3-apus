@@ -14,6 +14,7 @@ import {
   ProjectIndex,
   StaticValue,
   WorkspaceManager,
+  staticValueClasses,
 } from './project';
 import { buildVariableIndex, classNameAt, findVariableTargetAt } from './variables';
 
@@ -393,6 +394,27 @@ export function getHover(
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return null;
 
+  const templateSymbol = project.findTemplateSymbolAt(file, offset);
+  if (templateSymbol) {
+    if (templateSymbol.kind === 'path-ref') {
+      const targetFile = templateSymbol.ref.targetPath
+        ? project.getFile(templateSymbol.ref.targetPath)
+        : undefined;
+      return markdownHover(templateSymbol.ref.rawPath, undefined, [
+        ...metaLine('Путь шаблона', templateSymbol.ref.path),
+        ...(targetFile ? [`Файл: ${targetFile.path}`] : []),
+      ]);
+    }
+    if (templateSymbol.kind === 'context-usage') {
+      return markdownHover(`$${templateSymbol.usage.name}`, undefined, [
+        'Область: контекстная переменная шаблона',
+      ]);
+    }
+    return markdownHover(`$.${templateSymbol.key.name}`, undefined, [
+      'Область: контекстная переменная шаблона',
+    ]);
+  }
+
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) {
     if (moduleDef.part === 'class') {
@@ -484,7 +506,19 @@ export function getHover(
         const segment = project.findChainSegmentAt(file, callHit.call, offset);
         if (segment !== undefined) {
           const resolution = project.resolveCallChainSegment(file, callHit.call, segment);
-          return describeResolution(project, resolution) ?? null;
+          const described = describeResolution(project, resolution);
+          if (described) return described;
+          const classNames = staticValueClasses(resolution.types).map(
+            (value) => value.className,
+          );
+          if (classNames.length > 0) {
+            return markdownHover(
+              callHit.call.receiverSegments[segment] ?? '',
+              undefined,
+              [`Тип: ${classNames.join(' | ')}`],
+            );
+          }
+          return null;
         }
       }
       if (callHit.call.receiverSegments?.length === 1) {

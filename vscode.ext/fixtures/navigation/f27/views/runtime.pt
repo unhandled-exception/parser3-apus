@@ -1,0 +1,4 @@
+@main[]
+  ^import[./imp1.pt]
+  ^fromImp1[]
+  $result[$title]

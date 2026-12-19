@@ -11,6 +11,7 @@ import {
   TextRangeLocation,
   WorkspaceManager,
   locationAt,
+  staticValueClasses,
 } from './project';
 import { compareLocations } from './util';
 import {
@@ -634,6 +635,21 @@ export function getDefinition(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
+  const templateSymbol = project.findTemplateSymbolAt(file, offset);
+  if (templateSymbol) {
+    if (templateSymbol.kind === 'path-ref') {
+      const targetFile = templateSymbol.ref.targetPath
+        ? project.getFile(templateSymbol.ref.targetPath)
+        : undefined;
+      return targetFile ? [locationAt(targetFile, { start: 0, end: 0 })] : [];
+    }
+    if (templateSymbol.kind === 'context-usage') {
+      return dedupeLocations(
+        project.getTemplateContextDefinitionLocations(file, templateSymbol.usage),
+      );
+    }
+    return [locationAt(templateSymbol.key.file, templateSymbol.key.range)];
+  }
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) {
     if (moduleDef.part === 'path') {
@@ -789,6 +805,20 @@ export function getDefinition(
   }
   if (symbol.kind === 'method-call') {
     const call = symbol.call;
+    // Link-хелперы шаблона исполняются на контроллере: прямой вызов — на
+    // рендерере, вызов с ресивером — на классе из цепи ресивера. definition
+    // ведёт к @CLASS этого класса, как и переход по CONTROLLER.
+    const rendererClasses = project.findTemplateDefaultCallReceiverClasses(file, call);
+    if (rendererClasses.length > 0) {
+      const rendererLocations = rendererClasses.flatMap((className) =>
+        project
+          .findClassDeclarations(className)
+          .map((decl) => locationAt(decl.file, decl.decl.nameRange)),
+      );
+      if (rendererLocations.length > 0) {
+        return dedupeLocationsOrdered(rendererLocations);
+      }
+    }
     const resolved = project.resolveCall(file, call);
     if (resolved.projectDeclarations.length > 0) {
       return dedupeLocations(projectMethodsToLocations(resolved.projectDeclarations));
@@ -819,12 +849,9 @@ export function getDefinition(
         resolution.exportedFields.length === 0 &&
         resolution.hashKeys.length === 0
       ) {
-        const classNames = resolution.types
-          .filter(
-            (value): value is { kind: 'class'; className: string } =>
-              value.kind === 'class',
-          )
-          .map((value) => value.className);
+        const classNames = staticValueClasses(resolution.types).map(
+          (value) => value.className,
+        );
         if (classNames.length > 0) {
           return dedupeLocationsOrdered(
             classNames.flatMap((className) =>
@@ -838,6 +865,20 @@ export function getDefinition(
       return dedupeLocationsOrdered(
         resolutionDefinitionLocations(project, index, resolution),
       );
+    }
+    if (symbol.segment === 0) {
+      const classNames = staticValueClasses(resolution.types).map(
+        (value) => value.className,
+      );
+      if (classNames.length > 0) {
+        return dedupeLocationsOrdered(
+          classNames.flatMap((className) =>
+            project
+              .findClassDeclarations(className)
+              .map((decl) => locationAt(decl.file, decl.decl.nameRange)),
+          ),
+        );
+      }
     }
     return [];
   }
@@ -854,6 +895,44 @@ export function getReferences(
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return [];
+  const templateSymbol = project.findTemplateSymbolAt(file, offset);
+  if (templateSymbol) {
+    if (templateSymbol.kind === 'path-ref') {
+      if (!templateSymbol.ref.targetPath) return [];
+      const locations: TextRangeLocation[] = [];
+      for (const candidateFile of project.getFiles()) {
+        for (const ref of project.getTemplatePathRefs(candidateFile)) {
+          if (ref.targetPath !== templateSymbol.ref.targetPath) continue;
+          locations.push(locationAt(candidateFile, ref.pathRange));
+        }
+      }
+      return dedupeLocations(locations);
+    }
+    if (templateSymbol.kind === 'context-usage') {
+      const locations: TextRangeLocation[] = [];
+      for (const keyLocation of project.getTemplateContextDefinitionLocations(
+        file,
+        templateSymbol.usage,
+      )) {
+        const keyFile = project.getFile(keyLocation.uri);
+        const key = keyFile
+          ? project.findTemplateContextKeyByRange(keyFile, {
+              start: positionToOffset(keyFile.text, keyLocation.range.start),
+              end: positionToOffset(keyFile.text, keyLocation.range.end),
+            })
+          : undefined;
+        if (key) {
+          locations.push(...project.getTemplateContextReferenceLocations(key, true));
+        } else {
+          locations.push(keyLocation);
+        }
+      }
+      return dedupeLocations(locations);
+    }
+    return dedupeLocations(
+      project.getTemplateContextReferenceLocations(templateSymbol.key, includeDeclaration),
+    );
+  }
   const moduleDef = project.findModuleClassDefAt(file, offset);
   if (moduleDef) return [];
   const index = mayHaveVariableAt(file, offset) ? buildVariableIndex(project) : undefined;
@@ -975,6 +1054,17 @@ export function getReferences(
   if (symbol.kind === 'method-decl') {
     const method = symbol.method;
     const decls = project.findMethodDeclarations(method.className, method.name);
+    if (project.isTemplateClass(method.className)) {
+      const family = project.collectTemplateMethodDeclarations(
+        method.className,
+        method.name,
+      );
+      return referencesForProjectMethod(
+        project,
+        family.length > 0 ? family : decls.length > 0 ? decls : [{ file, method }],
+        includeDeclaration,
+      );
+    }
     if (method.name.startsWith('GET_') || method.name.startsWith('SET_')) {
       const propName = method.name.slice(4);
       const resolution = project.resolveClassProperty(method.className, propName);
@@ -1002,6 +1092,24 @@ export function getReferences(
     const call = symbol.call;
     const resolved = project.resolveCall(file, call);
     if (resolved.projectDeclarations.length > 0) {
+      const templateDeclarations = new Map<string, { file: IndexedFile; method: MethodDeclaration }>();
+      for (const declaration of resolved.projectDeclarations) {
+        if (!project.isTemplateClass(declaration.method.className)) continue;
+        for (const related of project.collectTemplateMethodDeclarations(
+          declaration.method.className,
+          declaration.method.name,
+        )) {
+          const key = `${related.file.path}|${related.method.nameRange.start}|${related.method.nameRange.end}`;
+          templateDeclarations.set(key, related);
+        }
+      }
+      if (templateDeclarations.size > 0) {
+        return referencesForProjectMethod(
+          project,
+          [...templateDeclarations.values()],
+          includeDeclaration,
+        );
+      }
       return referencesForProjectMethod(project, resolved.projectDeclarations, includeDeclaration);
     }
     if (resolved.catalogClass && resolved.catalogMethod) {

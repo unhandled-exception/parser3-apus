@@ -166,6 +166,14 @@ export interface IncludeDirective {
   node: CstNode;
 }
 
+export interface TemplateDirective {
+  kind: 'base' | 'import';
+  path: string;
+  pathRange: Range;
+  range: Range;
+  node: CstNode;
+}
+
 export interface UseCall {
   literal: boolean;
   path?: string;
@@ -201,6 +209,7 @@ export interface Symbols {
   methods: MethodDeclaration[];
   calls: CallSite[];
   useDirectives: IncludeDirective[];
+  templateDirectives: TemplateDirective[];
   useCalls: UseCall[];
   includeCalls: IncludeCall[];
   variables: VariableOccurrence[];
@@ -214,11 +223,13 @@ export interface ParseResult {
   symbols: Symbols;
   /** Есть ли в документе явное объявление @method. */
   hasExplicitMethods: boolean;
+  /** Истина для шаблонов PF2 (.pt): свой класс, @OPTIONS locals и #@-директивы. */
+  isTemplate: boolean;
   /** Тело метода, содержащее смещение, если оно есть. */
   enclosingMethod(offset: number): MethodDeclaration | undefined;
 }
 
 export interface ParseOptions {
-  /** Имя файла/URI не используется парсером; хранится как непрозрачная подсказка для будущего переиспользования. */
+  /** Имя файла/URI: по расширению .pt включается модель шаблона PF2. */
   file?: string;
 }
