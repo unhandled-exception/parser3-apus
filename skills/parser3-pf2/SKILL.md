@@ -105,8 +105,12 @@ locals
 ### Опции без `cleanMethodArgument`
 
 `cleanMethodArgument` — устаревший приём старого кода; в новом коде не
-используй. Он опирается на `$caller`/`$$` и неявно переписывает аргументы
-вызывающего. Вместо него:
+используй. В PF2 и приложениях этот приём ещё встречается часто, но образцом
+не является. Он опирается на `$caller`/`$$` и неявно переписывает аргументы
+вызывающего. При точечной правке метода с таким вызовом замени его в этом
+методе на `^hash::create[$aOptions]` и `.bool()`/`.int()` с дефолтом; не
+вычищай приём по всему файлу без отдельной задачи. На ревью это замечание, а
+не блокер. Вместо него:
 
 - читай необязательные поля с дефолтом: `^aOptions.flag.bool(true)`,
   `^aOptions.limit.int(0)`, `^aOptions.timeout.double(5.0)`;
@@ -264,25 +268,40 @@ locals
 `plural`, `default`, `format`, `expression`/`fieldExpression` (SQL-выражение;
 для `update` нужно учитывать наличие `dbField`), `groups`, `label`, `comment`,
 `widget`, `primary`, `sequence`, `skipOnInsert`/`skipOnUpdate`/`skipOnSelect`.
-Методы выборки и изменения (`fetch`, `all`, `one`, `select`/`aggregate`,
-`new`, `modify`, `delete`, `modifyAll`, `deleteAll`, `count`) — см.
-`##`-комментарии класса.
+Выборка и изменение: `all`, `one`, `new`, `modify`, `newOrModify`, `delete`,
+`modifyAll`, `deleteAll`, `count`, `aggregate` — см. `##`-комментарии класса.
+`select` — алиас `aggregate`, создаваемый в `@create` (`sql_table.p`).
+`fetch` — не метод `pfSQLTable`/`pfModelTable`, а метод `pfUsersModel`
+(`lib/web/auth.p`) и моделей приложений.
 
 В `aggregate` SQL-поля/выражения идут отдельными аргументами через `;`, а
-последняя группа `[...]` — хеш опций. Опции часто передают копией с
-переопределением, не мутируя исходный хеш:
+последняя группа `[...]` — хеш опций. Поля и опции пиши по одному на строку;
+группы опций (условия, `join`, `groupBy`/`orderBy`, формат результата)
+разделяй пустой строкой. Опции часто передают копией с переопределением, не
+мутируя исходный хеш:
 
 ```parser3
 $result[^self.aggregate[
-  $self.type as type;
-  min($self.period) as from;
-  max($self.period) as to
+  $self.clientID as clientID;
+  count(*) as orders;
+  sum($self.total) as total
 ][
   ^hash::create[$aOptions]
-  $.asTable(true)
-  $.groupBy[
-    $.typeID[]
+  $.status[paid]
+  $.[createdAt >=][$aFrom]
+
+  $.join[
+    join clients on (clients.clientID = $self.clientID)
   ]
+
+  $.groupBy[
+    $.clientID[]
+  ]
+  $.orderBy[
+    $.orders[desc]
+  ]
+
+  $.asTable(true)
 ]]
 ```
 
@@ -323,15 +342,31 @@ $lRows[^model.all[
   `asTable`, `asHashOn`, `asArray` меняют формат результата (по умолчанию —
   хеш хешей по первичному ключу).
 - Сырой SQL в моделях и сервисах выполняй через `CSQL`:
-  `^CSQL.hash{select ... from $self.TE where account_id = '^taint[$id]'}`,
-  `^CSQL.void{...}`, `^CSQL.table{...}`, `^CSQL.array{...}`,
-  `^CSQL.string{...}`, `^CSQL.int{...}`, `^CSQL.double{...}`,
-  `^CSQL.transaction[READ ONLY]{...}` / `^CSQL.transaction{...}`,
-  `^CSQL.connect{...}`, `^CSQL.uncached{...}`.
+  `^CSQL.void{...}`, `^CSQL.table{...}`, `^CSQL.hash{...}`,
+  `^CSQL.array{...}`, `^CSQL.string{...}`, `^CSQL.int{...}`,
+  `^CSQL.double{...}`, `^CSQL.transaction[READ ONLY]{...}` /
+  `^CSQL.transaction{...}`, `^CSQL.connect{...}`, `^CSQL.uncached{...}`.
   Параметры в SQL подставляй только через `'^taint[$value]'`/`^taint[...]`;
   для полностью собранного запроса — `^apply-taint[sql][$query]`.
   Сырой SQL обходит процессоры/ORM-проверки: проверяй типы и не подставляй
   пользовательский ввод без taint.
+- SQL форматируй построчно: ключевые слова строчными, каждая клауза — на своей
+  строке, отступ +2 от `^CSQL.table{`, подзапрос — ещё +2. `^if` внутри SQL
+  допустим:
+
+```parser3
+$lRows[^CSQL.table{
+  select c.clientID,
+         (select count(*)
+            from orders o
+           where o.clientID = c.clientID) as orders
+    from clients c
+   where c.active = 1
+     ^if(def $aRegionID){
+       and c.regionID = '^taint[$aRegionID]'
+     }
+}]
+```
 - `pfSQLConnection` добавляет диалекты, кеш в памяти, лог запросов,
   транзакции/savepoint и `safeInsert`; опции `$.force(true)`, `$.log[...]`,
   `$.limit`, `$.offset` и т.п. смотри в классе.
@@ -341,8 +376,8 @@ $lRows[^model.all[
 - Контроллер наследует `pfController`, инициализируется через
   `@create[aOptions]` с `^BASE:create[$aOptions]`, подключает модули
   `^self.assignModule[name;classDef;args]` и middleware
-  `^self.assignMiddleware[...]`; `mountTo`/`mountToWhere` задают точку
-  монтирования модуля.
+  `^self.assignMiddleware[...]`; `mountTo`/`mountToWhere` — опции
+  конструктора контроллера и `aArgs` у `assignModule`, а не методы.
 - Маршруты: `^router.assign[pattern;target;options]`, где target может быть
   процессором `call::method`, `render::template`, `redirect::url` или
   хешем `$.render[...]` / `$.call[...]` / `$.redirect[...]`; `$options.as`
@@ -371,10 +406,12 @@ $lRows[^model.all[
 
 - переменные контекста доступны через `@GET_DEFAULT[aVarName]` (значения
   берутся из `context` шаблона и локального контекста `render`);
-- функции шаблона объявляются как методы `@__main__[...]`, `@__init__[...]`;
-- директивы `#@base path.pt` (наследование шаблона) и `#@import path.pt`
-  обрабатываются шаблонизатором; `^include[...]`/`^import[...]` вызывают
-  другие шаблоны;
+- страницы обычно объявляют функции `@main`/`@body` и подключают общий layout
+  через `#@base path.pt`, а общие куски — через `#@import path.pt`; функции
+  наследуются от layout. `@__main__` обычно объявляет сам layout, а
+  `@__init__` — инициализатор шаблона;
+- `^include[...]`/`^import[...]` вызывают другие шаблоны из кода, но
+  используются редко;
 - рендер из действия контроллера: `^render[path.pt;$.var[$value]]` (метод
   `pfController.render`, вызывается также как
   `^self.render[path.pt;$.var[$value]]`) или `^template.render[...]`; контекст
@@ -394,8 +431,9 @@ $lRows[^model.all[
    добавляет сессии/CSRF/логирование.
 3. **Модели**: `pfModelTable` с полями/процессорами/`expression`, условия через
    хеши `$.[field op][value]`; сырой SQL — через `CSQL.*` и `^taint[...]`.
-4. **Шаблоны**: `.pt`-функции с `@__main__`, контекст из контроллера через
-   `render[;context]`; вёрстка использует taint-правила Parser3.
+4. **Шаблоны**: `.pt`-функции с `@main`/`@body` (у layout — `@__main__`),
+   контекст из контроллера через `render[;context]`; вёрстка использует
+   taint-правила Parser3.
 5. **Ошибки**: доменные типы исключений (`user.not.found`,
    `model.chain.module.not.found`, `http.404`, `csrf.*`), проброс через
    `^throw[type;source;comment]`, перехват `@catch<...>` в контроллерах.
@@ -404,13 +442,16 @@ $lRows[^model.all[
 
 | Класс | Назначение | Ключевые методы/поля |
 |---|---|---|
-| `pfClass` | базовый класс | `ifdef`, `ifcontains`, `assert`, `unsafe`, `alias`, `defProperty` |
+| `pfClass` | базовый класс | `ifdef`, `ifcontains`, `firstdef`, `assert`, `unsafe`, `alias`, `defProperty` |
 | `pfMixin` / `pfHashMixin` | подмешивание методов/хеш-интерфейса | `mixin`, `contains`, `foreach` |
 | `pfChainMixin` | ленивые модули | `assignModule`, `getModule`, `modules` |
-| `pfModelTable` / `pfSQLTable` | ORM-таблица | `addField(s)`, `fetch`, `all`, `one`, `new`, `modify`, `delete`, `aggregate`, `select` |
+| `pfModelTable` / `pfSQLTable` | ORM-таблица | `addField(s)`, `all`, `one`, `new`, `modify`, `newOrModify`, `delete`, `aggregate`/`select` |
 | `pfSQLConnection` | SQL-подключение | `connect`, `transaction`, `hash`, `table`, `array`, `string`, `int`, `double`, `void`, `uncached`, `safeInsert` |
-| `pfController` / `pfRouter` | MVC/маршрутизация | `assignModule`, `dispatch`, `render`, `abort`, `redirectTo`, `router.assign/where` |
+| `pfController` / `pfRouter` | MVC/маршрутизация | `assignModule`, `assignMiddleware`, `run`, `dispatch`, `render`, `abort`, `linkTo`/`linkFor`, `redirectTo`/`redirectFor`, `assignVar`; у router — `assign` (`call->`/`render->`/`redirect->`), `where`, `defaults` |
 | `pfTemplate` / `pfTemplateParserWrapper` | рендер `.pt` | `render`, `getTemplate`; у wrapper — `__render__`, `__main__` |
+| `pfConsoleApp` / `pfConsoleCommand` / `pfConsoleCommandWithSubcommands` | консольное приложение и команды | `assignCommand`, `run`, `process`, `assignSubcommand` |
+| `pfOS` / `pfRuntime` | ОС и среда выполнения | `pfOS`: `tempFile`, `hashFile`, `absolutePath`, `walk`; `pfRuntime` (static): `compact`, `resources`, `profile` |
+| `pfUsersModel` / `pfRolesModel` / `pfRolesToUsersModel` / `pfUsersPermissions` | пользователи, роли и права | `fetch`, `new`/`modify` с паролем, `makePasswordHash`, `can`/`grant`/`revoke`, `assignRoles`, `roles`/`rolesToUsers` |
 | `pfAssert` / `pfString` | утилиты (static) | `isTrue`/`fail`, `trim`, `parseClassDef`, `rsplit`, `numberDecline` |
 | `pfCache` | файловый кеш | `code`, `data`, `deleteKey` |
 | `pfSQLSecurityCrypt` | SQL-шифрование/подписи | `encrypt`, `decrypt`, `signString`, `makeToken`, `parseAndValidateToken` |
