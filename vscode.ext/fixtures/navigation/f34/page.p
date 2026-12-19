@@ -15,6 +15,12 @@ PageHost
   ^assignServiceModule[models/profile/service.p@ServiceModule]
   ^assignUtilsModule[models/profile/utils.p@UtilsModule]
   ^app.assignCommand[controllers/command.p@AppCommand]
+  ^resolveClassPath[profile/cp_accounts.p@aqlCPAccounts]
+  ^resolveRoot[/models/profile/cao_profile.p@aqlCAOProfile]
+  ^if($ok){
+    ^noop[]
+    models/profile/accounts.p@aqlProfileCompanyAccounts
+  }
 
 @excluded[]
 # models/profile/accounts.p@aqlProfileCompanyAccounts
@@ -26,6 +32,8 @@ PageHost
   $self.dynCall[models/profile/accounts.p@aqlProfileCompanyAccounts^string:upper[]]
   ^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }
   ^eval{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }
+  ^if($ok){ models/profile/accounts.p@aqlProfileCompanyAccounts }
+  $self.notWhole[see models/profile/accounts.p@aqlProfileCompanyAccounts]
 
 @unresolved[]
   $self.ambiguous[sub/dup.p@DupAlpha]

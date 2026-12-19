@@ -2508,6 +2508,16 @@ describe('navigation', () => {
         target: path.join(dir, 'controllers', 'command.p'),
         className: 'AppCommand',
       },
+      {
+        text: 'profile/cp_accounts.p@aqlCPAccounts',
+        target: path.join(dir, 'cp', 'profile', 'cp_accounts.p'),
+        className: 'aqlCPAccounts',
+      },
+      {
+        text: '/models/profile/cao_profile.p@aqlCAOProfile',
+        target: path.join(dir, 'models', 'profile', 'cao_profile.p'),
+        className: 'aqlCAOProfile',
+      },
     ];
 
     for (const literal of validLiterals) {
@@ -2531,7 +2541,7 @@ describe('navigation', () => {
     const ctorStart = pageText.indexOf(ctorLiteral);
     const ctorLinkStart = offsetToPosition(pageText, ctorStart);
     const links = getDocumentLinks(pageFile, project);
-    expect(links).toHaveLength(10);
+    expect(links).toHaveLength(13);
     expect(
       links.find(
         (link) =>
@@ -2597,6 +2607,8 @@ describe('navigation', () => {
       posOf(page, 'accounts.p@aqlProfileCompanyAccounts^string:upper', 0, 1).line,
       posOf(page, '^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
       posOf(page, '^eval{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
+      posOf(page, '^if($ok){ models/profile/accounts.p@aqlProfileCompanyAccounts }', 0, 1).line,
+      posOf(page, 'see models/profile/accounts.p@aqlProfileCompanyAccounts', 0, 1).line,
       posOf(page, 'sub/dup.p@DupAlpha', 0, 1).line,
       posOf(page, 'nofile/missing.p@aqlProfileCompanyAccounts', 0, 1).line,
       posOf(page, 'models/profile/accounts.p@AbsentClass', 0, 1).line,
@@ -2687,22 +2699,21 @@ describe('navigation', () => {
           snippetUri,
           posOf(snippet, '$.module[models/profile/accounts.p@aqlProfileCompanyAccounts]', 0, 1).line,
         ],
+        [
+          pageUri,
+          posOf(page, '^if($ok){', 0, 1).line + 2,
+        ],
       ]),
     );
-    expect(classRefs).toHaveLength(5);
+    expect(classRefs).toHaveLength(6);
     expect(
       getReferences(
         ws,
         pageUri,
-        posOf(
-          page,
-          accountsLiteral,
-          0,
-          accountsLiteral.indexOf('@') + 1,
-        ),
+        posOf(page, accountsLiteral, 0, accountsLiteral.indexOf('@') + 1),
         true,
       ),
-    ).toEqual(classRefs);
+    ).toEqual([]);
     expect(accountsText).toContain('## Класс профиля компании');
   });
 });

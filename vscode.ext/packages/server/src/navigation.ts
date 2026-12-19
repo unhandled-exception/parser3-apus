@@ -844,9 +844,7 @@ export function getDefinition(
     }
     if (part === 'class') {
       return dedupeLocations(
-        project
-          .getClassDefLiteralDeclarations(literal)
-          .map((d) => locationAt(d.file, d.decl.nameRange)),
+        literal.declarations.map((d) => locationAt(d.file, d.decl.nameRange)),
       );
     }
     return [];
@@ -1142,23 +1140,9 @@ export function getReferences(
     );
   }
   const moduleDef = project.findModuleClassDefAt(file, offset);
-  if (moduleDef) {
-    if (moduleDef.part === 'class') {
-      return classReferences(project, [moduleDef.binding.className], includeDeclaration);
-    }
-    return [];
-  }
+  if (moduleDef) return [];
   const classDefLiteral = project.findClassDefLiteralAt(file, offset);
-  if (classDefLiteral) {
-    if (classDefLiteral.part === 'class') {
-      return classReferences(
-        project,
-        [classDefLiteral.literal.classDef.className],
-        includeDeclaration,
-      );
-    }
-    return [];
-  }
+  if (classDefLiteral) return [];
   const bareReceiverCall = callReceiverAt(file, offset);
   const bareReceiverResolution = bareReceiverCall
     ? project.resolveBareReceiverProperty(file, bareReceiverCall)

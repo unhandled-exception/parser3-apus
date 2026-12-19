@@ -503,7 +503,7 @@ export function getHover(
 
   const classDefLiteral = project.findClassDefLiteralAt(file, offset);
   if (classDefLiteral) {
-    const declaration = project.getClassDefLiteralDeclarations(classDefLiteral.literal)[0];
+    const declaration = classDefLiteral.literal.declarations[0];
     if (!declaration) return null;
     return markdownHover(
       classSignature(declaration.decl),

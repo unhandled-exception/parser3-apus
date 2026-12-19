@@ -1839,7 +1839,7 @@ export class ProjectIndex {
     rawText: string,
     baseOffset: number,
     sourceFile: IndexedFile,
-    strictLiteral = false,
+    mode: 'assignModule' | 'literal' = 'assignModule',
   ): ModuleClassDef | undefined {
     const trimmed = rawText.trim();
     if (!trimmed) return undefined;
@@ -1882,13 +1882,13 @@ export class ProjectIndex {
     }
     if (!className) return undefined;
     let targetPath: string | undefined;
-    if (strictLiteral) {
+    if (mode === 'literal') {
       if (!explicitClass || !modulePath || !/\.p$/i.test(modulePath)) return undefined;
       const candidates = this.resolveClassDefPathCandidates(sourceFile.path, modulePath);
       if (candidates.length !== 1) return undefined;
       const targetFile = this.files.get(candidates[0]!);
       if (!targetFile) return undefined;
-      if (!targetFile.parse.symbols.classes.some((decl) => decl.name === className)) {
+      if (this.getTargetClassDeclarations(targetFile, className).length === 0) {
         return undefined;
       }
       targetPath = targetFile.path;
@@ -2498,10 +2498,6 @@ export class ProjectIndex {
     return this.classDefLiterals;
   }
 
-  getClassDefLiteralDeclarations(literal: ClassDefLiteral): ProjectClassDeclaration[] {
-    return literal.declarations;
-  }
-
   findClassDefLiteralAt(
     file: IndexedFile,
     offset: number,
@@ -2533,50 +2529,47 @@ export class ProjectIndex {
   private rebuildClassDefLiterals(sortedFiles: IndexedFile[]): void {
     this.classDefLiterals = [];
     this.classDefLiteralsByFile.clear();
-    const skipByFile = new Map<string, Set<string>>();
-    for (const binding of this.getModuleBindings()) {
-      const classDef = binding.classDef;
-      if (!classDef) continue;
-      let skip = skipByFile.get(binding.file.path);
-      if (!skip) {
-        skip = new Set();
-        skipByFile.set(binding.file.path, skip);
-      }
-      skip.add(`${classDef.range.start}:${classDef.range.end}`);
-    }
     for (const file of sortedFiles) {
-      const literals = this.collectClassDefLiterals(
-        file,
-        skipByFile.get(file.path),
-      );
+      const literals = this.collectClassDefLiterals(file);
       if (literals.length === 0) continue;
       this.classDefLiteralsByFile.set(file.path, literals);
       this.classDefLiterals.push(...literals);
     }
   }
 
-  private collectClassDefLiterals(
+  private getTargetClassDeclarations(
     file: IndexedFile,
-    skipRanges?: Set<string>,
-  ): ClassDefLiteral[] {
-    const dynamicRanges = file.parse.symbols.calls
+    className: string,
+  ): ProjectClassDeclaration[] {
+    return file.parse.symbols.classes
+      .filter((decl) => decl.name === className)
+      .map((decl) => ({ file, decl }));
+  }
+
+  private collectClassDefLiterals(file: IndexedFile): ClassDefLiteral[] {
+    const calls = file.parse.symbols.calls;
+    const excludedRanges = calls
       .filter(
         (call) =>
           call.isRem ||
+          call.methodName === 'assignModule' ||
           (call.receiverKind === 'main' &&
             (call.methodName === 'process' || call.methodName === 'eval')),
       )
       .map((call) => call.range);
+    const controlFlowBodyRanges = calls
+      .filter((call) => call.receiverKind === 'main' && CONTROL_FLOW_CALLS.has(call.methodName))
+      .flatMap((call) =>
+        call.arguments.filter((arg) => arg.syntax === 'curly').map((arg) => arg.range),
+      );
     const results: ClassDefLiteral[] = [];
     const visit = (node: CstNode): void => {
-      if (CLASS_DEF_LITERAL_CONTAINERS.has(node.type)) {
-        this.scanClassDefLiteralContainer(
-          file,
-          node,
-          results,
-          dynamicRanges,
-          skipRanges,
-        );
+      const pureTemplateBody =
+        controlFlowBodyRanges.some(
+          (range) => range.start === node.start && range.end === node.end,
+        ) && !node.children.some((child) => child.node);
+      if (CLASS_DEF_LITERAL_CONTAINERS.has(node.type) && !pureTemplateBody) {
+        this.scanClassDefLiteralContainer(file, node, results, excludedRanges);
       }
       for (const child of node.children) {
         if (child.node) visit(child.node);
@@ -2590,44 +2583,55 @@ export class ProjectIndex {
     file: IndexedFile,
     node: CstNode,
     results: ClassDefLiteral[],
-    dynamicRanges: Range[],
-    skipRanges?: Set<string>,
+    excludedRanges: Range[],
   ): void {
-    let componentStart: number | undefined;
-    let componentEnd: number | undefined;
-    let impure = false;
-    const extend = (start: number, end: number): void => {
-      if (componentStart === undefined || start < componentStart) componentStart = start;
-      if (componentEnd === undefined || end > componentEnd) componentEnd = end;
+    const isDynamicSibling = (child: CstNode['children'][number] | undefined): boolean => {
+      if (!child) return false;
+      if (child.node) return true;
+      const kind = child.token?.kind;
+      return (
+        kind !== undefined &&
+        kind !== 'text' &&
+        kind !== 'punctuation' &&
+        kind !== 'whitespace' &&
+        kind !== 'newline' &&
+        kind !== 'comment'
+      );
     };
-    const finalize = (): void => {
-      if (
-        !impure &&
-        componentStart !== undefined &&
-        componentEnd !== undefined &&
-        componentEnd > componentStart
-      ) {
-        let start = componentStart;
-        let end = componentEnd;
+    const children = node.children;
+    for (let childIndex = 0; childIndex < children.length; childIndex++) {
+      const token = children[childIndex]!.token;
+      if (!token || token.kind !== 'text') continue;
+      const previousDynamic = isDynamicSibling(children[childIndex - 1]);
+      const nextDynamic = isDynamicSibling(children[childIndex + 1]);
+      let partStart = 0;
+      for (let i = 0; i <= token.text.length; i++) {
+        if (i !== token.text.length && token.text[i] !== ';') continue;
+        let start = token.start + partStart;
+        let end = token.start + i;
         while (start < end && /\s/.test(file.text[start]!)) start++;
         while (end > start && /\s/.test(file.text[end - 1]!)) end--;
         if (end > start) {
           const raw = file.text.slice(start, end);
-          if (CLASS_DEF_LITERAL_RE.test(raw)) {
+          if (
+            CLASS_DEF_LITERAL_RE.test(raw) &&
+            !(previousDynamic && start === token.start) &&
+            !(nextDynamic && end === token.end)
+          ) {
             const range = { start, end };
-            const dynamic = dynamicRanges.some(
+            const excluded = excludedRanges.some(
               (outer) => range.start >= outer.start && range.end <= outer.end,
             );
-            const skipped = skipRanges?.has(`${start}:${end}`) ?? false;
-            if (!dynamic && !skipped) {
-              const classDef = this.parseClassDef(raw, start, file, true);
+            if (!excluded) {
+              const classDef = this.parseClassDef(raw, start, file, 'literal');
               const targetFile = classDef?.targetPath
                 ? this.files.get(classDef.targetPath)
                 : undefined;
               if (classDef && targetFile) {
-                const declarations = targetFile.parse.symbols.classes
-                  .filter((decl) => decl.name === classDef.className)
-                  .map((decl) => ({ file: targetFile, decl }));
+                const declarations = this.getTargetClassDeclarations(
+                  targetFile,
+                  classDef.className,
+                );
                 if (declarations.length > 0) {
                   results.push({ file, classDef, targetFile, declarations });
                 }
@@ -2635,49 +2639,9 @@ export class ProjectIndex {
             }
           }
         }
-      }
-      componentStart = undefined;
-      componentEnd = undefined;
-      impure = false;
-    };
-    for (const child of node.children) {
-      if (child.token) {
-        const token = child.token;
-        if (token.kind === 'text') {
-          let partStart = 0;
-          for (let i = 0; i <= token.text.length; i++) {
-            if (i === token.text.length || token.text[i] === ';') {
-              if (i > partStart) {
-                extend(token.start + partStart, token.start + i);
-              }
-              if (i < token.text.length) finalize();
-              partStart = i + 1;
-            }
-          }
-          continue;
-        }
-        if (token.kind === 'punctuation') {
-          if (token.text === ';') finalize();
-          continue;
-        }
-        if (token.kind === 'whitespace' || token.kind === 'newline') {
-          extend(token.start, token.end);
-          continue;
-        }
-        if (token.kind === 'comment') {
-          finalize();
-          continue;
-        }
-        impure = true;
-        extend(token.start, token.end);
-        continue;
-      }
-      if (child.node) {
-        impure = true;
-        extend(child.node.start, child.node.end);
+        partStart = i + 1;
       }
     }
-    finalize();
   }
 
   private addOrmFieldDeclaration(declaration: OrmFieldDeclaration): void {

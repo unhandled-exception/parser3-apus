@@ -544,11 +544,15 @@ describe('rename', () => {
     expect(pageAfter).toContain(
       '$.withCtor[models/profile/accounts.p@AqlProfileRenamed::create]',
     );
+    expect(pageAfter).toContain('    models/profile/accounts.p@AqlProfileRenamed\n');
     expect(pageAfter).not.toContain(
       '\n    $.module[models/profile/accounts.p@aqlProfileCompanyAccounts]\n',
     );
     expect(pageAfter).toContain(
       '## models/profile/accounts.p@aqlProfileCompanyAccounts docs',
+    );
+    expect(pageAfter).toContain(
+      '^if($ok){ models/profile/accounts.p@aqlProfileCompanyAccounts }',
     );
     expect(pageAfter).toContain(
       '^process{ $.module[models/profile/accounts.p@aqlProfileCompanyAccounts] }',
