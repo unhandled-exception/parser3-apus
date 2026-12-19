@@ -805,9 +805,9 @@ export function getDefinition(
   }
   if (symbol.kind === 'method-call') {
     const call = symbol.call;
-    // Link-хелперы шаблона исполняются на контроллере: прямой вызов — на
-    // рендерере, вызов с ресивером — на классе из цепи ресивера. definition
-    // ведёт к @CLASS этого класса, как и переход по CONTROLLER.
+    // Link-хелперы шаблона исполняются на контроллере: прямой вызов — на
+    // рендерере, вызов с ресивером — на классе из цепи ресивера. definition
+    // ведёт к @CLASS этого класса, как и переход по CONTROLLER.
     const rendererClasses = project.findTemplateDefaultCallReceiverClasses(file, call);
     if (rendererClasses.length > 0) {
       const rendererLocations = rendererClasses.flatMap((className) =>

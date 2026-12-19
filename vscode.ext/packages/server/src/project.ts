@@ -1401,10 +1401,10 @@ export class ProjectIndex {
   }
 
   /**
-   * Link-хелпер шаблона (^linkTo и т.п.) исполняется на контроллере:
-   * прямой вызов — на рендерере, вызов с ресивером (^CONTROLLER.linkFor,
-   * ^ROOT.account.crm.linkFor) — на классе из цепи ресивера. Возвращает
-   * классы для перехода к @CLASS. Собственный метод шаблона (включая
+   * Link-хелпер шаблона (^linkTo и т.п.) исполняется на контроллере:
+   * прямой вызов — на рендерере, вызов с ресивером (^CONTROLLER.linkFor,
+   * ^ROOT.account.crm.linkFor) — на классе из цепи ресивера. Возвращает
+   * классы для перехода к @CLASS. Собственный метод шаблона (включая
    * #@base/#@import) имеет приоритет.
    */
   findTemplateDefaultCallReceiverClasses(file: IndexedFile, call: CallSite): string[] {
@@ -1425,9 +1425,9 @@ export class ProjectIndex {
     }
     const first = call.receiverSegments[0]!;
     const normalized = first.startsWith('$') ? first.slice(1) : first;
-    // ^self.X — вызов на самом шаблоне, переход к классу не применяется.
+    // ^self.X — вызов на самом шаблоне, переход к классу не применяется.
     if (normalized === 'self' || normalized === 'this') return [];
-    // Переход по @CLASS — только для link-хелперов из templateDefaults.
+    // Переход по @CLASS — только для link-хелперов из templateDefaults.
     if (this.templateDefaultCallRendererClasses(file, call.methodName).length === 0) {
       return [];
     }
