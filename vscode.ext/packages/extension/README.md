@@ -80,9 +80,15 @@ Node.js. For another editor or a system installation, use the standalone
   variables stay in the document outline. PF2 model chains resolve statically:
   `assignModule` `classDef` literals (`path@Class::constructor`, `path@Class`,
   `Class`, `path`) navigate to the file and class and are document links; lazy
-  module properties support definition and references; model `core` links to
-  `pfModelChainMixin` and the root model derived from the `assignModule` graph;
-  statically known property chains (`^Class::create[...]`,
+  module properties support definition and references; `core` in chains
+  (`$core…`, `$self.core…`, `$.core…`, `$aOptions.core…`, `^core…`) navigates
+  to the `@CLASS` of the root class from the `assignModule` graph, and
+  references on `core` and on the root `@CLASS` find each other filtered by the
+  root class; when the root cannot be resolved, the previous
+  `coreDefinitions` navigation is kept; hover on `core` shows the same type
+  variants for all forms, including a fallback to global `$core` types when the
+  field type is unknown; statically known property chains
+  (`^Class::create[...]`,
   `^hash::create[...]`, hash literals, field assignments such as
   `$aOptions.core.tables.services_accounts`, constructor options
   `$self.blog[$aOptions.blog]` from `^BlogManager::create[$.blog[$lBlog]]`,
@@ -154,6 +160,15 @@ Node.js. For another editor or a system installation, use the standalone
   `call::`/`render::`/`redirect::` and `call->`/`render->`/`redirect->`, hash
   forms `$.call[...]`/`$.render[...]`/`$.redirect[...]`, path variables and
   `assignModule` chains are not resolved.
+  Reading the last segment of an explicit chain (`$obj.name`, `$.name`,
+  `$self.name`) without a real field, property or hash key resolves to a method
+  of the receiver class (taking into account `@BASE`, mixins, aliases, modules
+  and `$core…`); a found field wins over a same-named method, and writing
+  `$obj.name[...]` remains a property or field write. For project methods such
+  reads participate in definition, references, rename, hover and code actions;
+  for catalog methods definition and rename return empty results, references
+  find reads, and hover uses catalog info. Template context keys `$.name` and
+  variables holding a junction are not renamed with the method.
 - Editing and quick fixes: Rename (`F2`) renames locals, parameters, `foreach`
   callback variables, model aliases, class fields and ORM keys,
   `@GET_*`/`@SET_*` properties (getter/setter and usages), `assignModule`
@@ -360,9 +375,14 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   разрешаются статически: литералы `classDef` в `assignModule`
   (`path@Class::constructor`, `path@Class`, `Class`, `path`) ведут к файлу
   и классу и работают как ссылки документа; свойства ленивых модулей
-  поддерживают definition и references; поле `core` модели ведёт
-  к `pfModelChainMixin`, а корневая модель определяется по графу
-  `assignModule`; статически известные цепочки свойств (`^Class::create[...]`,
+  поддерживают definition и references; `core` в цепочках (`$core…`,
+  `$self.core…`, `$.core…`, `$aOptions.core…`, `^core…`) ведёт к `@CLASS`
+  корневого класса по графу `assignModule`, а references с `core` и с `@CLASS`
+  корня находят друг друга с фильтром по корневому классу; если корень
+  не определён, сохраняется прежний переход к `coreDefinitions`; hover по `core`
+  показывает одинаковые варианты типов для всех форм, включая fallback на
+  глобальные типы `$core` при неизвестном типе поля; статически
+  известные цепочки свойств (`^Class::create[...]`,
   `^hash::create[...]`, литералы хешей, присваивания полям вроде
   `$aOptions.core.tables.services_accounts`, опции конструктора
   `$self.blog[$aOptions.blog]` из `^BlogManager::create[$.blog[$lBlog]]`,
@@ -435,6 +455,16 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `call::`/`render::`/`redirect::` и `call->`/`render->`/`redirect->`, хеш-формы
   `$.call[...]`/`$.render[...]`/`$.redirect[...]`, переменные в пути и цепочки
   `assignModule` не разрешаются.
+  Чтение последнего сегмента явной цепочки (`$obj.name`, `$.name`, `$self.name`)
+  без реального поля, свойства или ключа hash разрешается в метод
+  класса-получателя (с учётом `@BASE`, миксинов, алиасов, модулей и `$core…`);
+  найденное поле перекрывает одноимённый метод, а запись `$obj.name[...]`
+  остаётся обращением к свойству или полю. Для проектных методов такие чтения
+  участвуют в definition, references, rename, hover и code actions; для
+  каталожных методов definition и rename возвращают пустой результат,
+  references находят вхождения таких чтений, а hover берёт сведения из
+  каталога. Ключи шаблонного контекста `$.name` и переменные с junction
+  не переименовываются вместе с методом.
 - Редактирование и быстрые исправления: Rename (`F2`) переименовывает локальные
   переменные, параметры, callback-переменные `foreach`, алиасы моделей, поля
   классов и ORM-ключи, свойства `@GET_*`/`@SET_*` (getter/setter и использования),

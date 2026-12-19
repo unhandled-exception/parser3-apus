@@ -266,6 +266,79 @@ describe('rename', () => {
     expect(classConflict.error).toContain('Имя уже занято');
   });
 
+  it('F29c: rename $obj.method меняет метод и чтения, но не ключи и записи', () => {
+    const { dir, cfg } = setup('f29');
+    const ws = openWorkspace(dir, cfg);
+    const core = path.join(dir, 'models', 'core.p');
+    const profile = path.join(dir, 'models', 'profile', 'profile.p');
+    const corePath = fs.realpathSync(core);
+    const profilePath = fs.realpathSync(profile);
+
+    const prepared = prepare(ws, core, 'buildSummary]', 0, 0)!;
+    expect(prepared.placeholder).toBe('buildSummary');
+    const renamed = rename(ws, profile, 'showSummary', '@buildSummary', 0, 1);
+    expect(renamed.error).toBeUndefined();
+    const profileText = renamed.files.get(profilePath)!;
+    expect(profileText).toContain('@showSummary[aOptions]');
+    expect(profileText).toContain('$self.showSummary');
+    expect(profileText).toContain('$.showSummary');
+    const coreText = renamed.files.get(corePath)!;
+    expect(coreText).toContain('$buildSummary[$core.example.forms.profile.showSummary]');
+    expect(coreText).toContain('$aliasSummary[$aliasProfile.showSummary]');
+    expect(coreText).toContain(
+      '$.buildSummary[$core.example.forms.profile.showSummary]',
+    );
+    expect(coreText).toContain('$lProfile.buildSummary[1]');
+    expect(coreText).not.toContain('aliasProfile.buildSummary');
+
+    const fromOccurrence = rename(ws, core, 'renderSummary', 'buildSummary]', 0, 0);
+    expect(fromOccurrence.error).toBeUndefined();
+    expect(fromOccurrence.files.get(profilePath)).toContain('@renderSummary[aOptions]');
+    expect(fromOccurrence.files.get(corePath)).toContain(
+      '$lProfile.buildSummary[1]',
+    );
+    expect(fromOccurrence.files.get(corePath)).toContain(
+      '$.buildSummary[$core.example.forms.profile.renderSummary]',
+    );
+
+    const fieldRenamed = rename(ws, profile, 'storedField', '$self.withField', 0, '$self.'.length);
+    expect(fieldRenamed.error).toBeUndefined();
+    const fieldProfile = fieldRenamed.files.get(profilePath)!;
+    expect(fieldProfile).toContain('@withField[]');
+    expect(fieldProfile).toContain('$self.storedField[initial]');
+    expect(fieldProfile).toContain('$self.storedField[$aValue]');
+    expect(fieldProfile).not.toContain('$self.withField');
+
+    const pendingActions = actionsAt(ws, profile, '$self.pendingField', 0, '$self.'.length);
+    expect(
+      pendingActions.some((action) => action.title === 'Создать @GET_pendingField[]'),
+    ).toBe(false);
+    const dollarActions = actionsAt(ws, profile, '$.buildSummary', 0, '$.'.length);
+    expect(
+      dollarActions.some((action) => action.title === 'Создать @GET_buildSummary[]'),
+    ).toBe(false);
+    const pendingRenamed = rename(ws, profile, 'stillPending', '$self.pendingField', 0, '$self.'.length);
+    expect(pendingRenamed.error).toBeUndefined();
+    const pendingText = pendingRenamed.files.get(profilePath)!;
+    expect(pendingText).toContain('@stillPending[]');
+    expect(pendingText).toContain('$self.stillPending');
+    expect(pendingText).not.toContain('pendingField');
+    expect(prepare(ws, core, '$lDate.now', 0, '$lDate.'.length)).toBeNull();
+
+    const childProfile = path.join(dir, 'models', 'profile', 'child_profile.p');
+    const baseProfile = path.join(dir, 'models', 'profile', 'base_profile.p');
+    const sharedRenamed = rename(ws, core, 'childField', '$lChild.sharedField', 0, '$lChild.'.length);
+    expect(sharedRenamed.error).toBeUndefined();
+    const renamedCore = sharedRenamed.files.get(corePath)!;
+    expect(renamedCore).toContain('$lChild.childField');
+    expect(renamedCore).toContain('$lBase.sharedField');
+    expect(renamedCore).not.toContain('$lBase.childField');
+    expect(sharedRenamed.files.get(fs.realpathSync(childProfile))).toContain(
+      '$self.childField[child value]',
+    );
+    expect(sharedRenamed.files.get(fs.realpathSync(baseProfile))).toBeUndefined();
+  });
+
   it('offers GET/SET property and @USE quick fixes by cursor', () => {
     const { dir, cfg } = setup('f25');
     const ws = openWorkspace(dir, cfg);

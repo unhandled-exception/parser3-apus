@@ -1005,8 +1005,7 @@ describe('navigation', () => {
 
     const checkCoreDefs = (defs: ReturnType<typeof def>) => {
       expect(defs.map((d) => [d.uri, d.range.start.line])).toEqual([
-        [uriOf(structs), 10],
-        [uriOf(structs), 13],
+        [uriOf(core), posOf(core, 'aqlProfileCore', 0, 1).line],
       ]);
     };
 
@@ -1022,8 +1021,7 @@ describe('navigation', () => {
     const coreRefs = refs(ws, accounts, 'core.mc.get', 0, 1);
     expect(coreRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
       expect.arrayContaining([
-        [uriOf(structs), 10],
-        [uriOf(structs), 13],
+        [uriOf(core), posOf(core, 'aqlProfileCore', 0, 1).line],
         [uriOf(accounts), 8],
         [uriOf(accounts), 9],
         [uriOf(accounts), 10],
@@ -1031,7 +1029,26 @@ describe('navigation', () => {
         [uriOf(accounts), 12],
       ]),
     );
+    expect(coreRefs.some((r) => r.uri === uriOf(structs))).toBe(false);
     expect(coreRefs.some((r) => r.uri === uriOf(path.join(dir, 'page.p')))).toBe(false);
+
+    const classCoreRefs = getReferences(
+      ws,
+      uriOf(core),
+      posOf(core, 'aqlProfileCore', 0, 1),
+      true,
+    );
+    expect(classCoreRefs.map((r) => [r.uri, r.range.start.line])).toEqual(
+      expect.arrayContaining([
+        [uriOf(core), posOf(core, 'aqlProfileCore', 0, 1).line],
+        [uriOf(accounts), 8],
+        [uriOf(accounts), 9],
+        [uriOf(accounts), 10],
+        [uriOf(accounts), 11],
+        [uriOf(accounts), 12],
+      ]),
+    );
+    expect(classCoreRefs.some((r) => r.uri === uriOf(path.join(dir, 'page.p')))).toBe(false);
     expect(ws.getProjects()[0].getCoreRootClasses('aqlProfileCoreAccounts')).toEqual([
       'aqlProfileCore',
     ]);
@@ -1050,8 +1067,7 @@ describe('navigation', () => {
     const chain = '$aOptions.core.tables.services_accounts';
     const coreDefs = def(ws, accounts, chain, 0, '$aOptions.'.length);
     expect(coreDefs.map((d) => [d.uri, d.range.start.line])).toEqual([
-      [uriOf(structs), 10],
-      [uriOf(structs), 13],
+      [uriOf(core), posOf(core, 'aqlProfileCore', 0, 1).line],
     ]);
 
     const tablesDefs = def(ws, accounts, chain, 0, '$aOptions.core.'.length);
@@ -1876,6 +1892,325 @@ describe('navigation', () => {
     expect(hoverText(ws, controller, ';missing', 0, 1)).toBeUndefined();
     const missingLine = offsetToPosition(text, text.indexOf(';missing') + 1).line;
     expect(links.some((link) => link.range.start.line === missingLine)).toBe(false);
+  });
+
+  it('F29: $obj.method ведёт к методу через PF2-цепочку и не перекрывает поле', () => {
+    const { dir, cfg } = setup('f29');
+    const ws = openWorkspace(dir, cfg);
+    const core = path.join(dir, 'models', 'core.p');
+    const profile = path.join(dir, 'models', 'profile', 'profile.p');
+    const baseProfile = path.join(dir, 'models', 'profile', 'base_profile.p');
+    const structs = path.join(dir, 'models', 'profile', 'structs.p');
+
+    const methodLine = posOf(profile, '@buildSummary', 0, 1).line;
+    expect(
+      def(ws, core, 'buildSummary]', 0, 0).map((d) => [d.uri, d.range.start.line]),
+    ).toEqual([[uriOf(profile), methodLine]]);
+    expect(
+      def(ws, core, 'aliasProfile.buildSummary', 0, 'aliasProfile.'.length).map(
+        (d) => [d.uri, d.range.start.line],
+      ),
+    ).toEqual([[uriOf(profile), methodLine]]);
+    expect(
+      def(ws, core, 'profile.baseMethod', 0, 'profile.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(baseProfile), posOf(baseProfile, '@baseMethod', 0, 1).line]]);
+    expect(
+      def(ws, core, 'profile.mixinMethod', 0, 'profile.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(structs), posOf(structs, '@mixinMethod', 0, 1).line]]);
+
+    expect(
+      def(ws, profile, '$self.pendingField', 0, '$self.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(profile), posOf(profile, '@pendingField', 0, 1).line]]);
+    expect(
+      def(ws, profile, '$self.withField', 0, '$self.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([
+      [uriOf(profile), posOf(profile, '$self.withField[', 0, '$self.'.length).line],
+      [uriOf(profile), posOf(profile, '$self.withField[', 1, '$self.'.length).line],
+    ]);
+    expect(
+      def(ws, profile, '$self.buildSummary', 0, '$self.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(profile), methodLine]]);
+    expect(
+      def(ws, profile, '$.buildSummary', 0, '$.'.length).map((d) => [d.uri, d.range.start.line]),
+    ).toEqual([[uriOf(profile), methodLine]]);
+
+    const hover = hoverText(ws, core, 'buildSummary]', 0, 0)!;
+    expect(hover).toContain('@buildSummary[aOptions]');
+    expect(hover).toContain('Сводка профиля');
+    expect(hover).toContain('Хвост buildSummary');
+    expect(hover).toContain('Класс: Profile');
+
+    const fieldHover = hoverText(ws, profile, '$self.withField', 0, '$self.'.length)!;
+    expect(fieldHover).toContain('$self.withField');
+    expect(fieldHover).toContain('Владелец: Profile');
+    expect(fieldHover).not.toContain('@withField[]');
+
+    // У каталожного метода definition пустой, references ищут вхождения, а hover использует каталог.
+    expect(
+      def(ws, core, '$lDate.now', 0, '$lDate.'.length),
+    ).toEqual([]);
+    expect(
+      getReferences(ws, uriOf(core), posOf(core, '$lDate.now', 0, '$lDate.'.length), true).map(
+        (ref) => [ref.uri, ref.range.start],
+      ),
+    ).toEqual([[uriOf(core), posOf(core, '$lDate.now', 0, '$lDate.'.length)]]);
+    const catalogHover = hoverText(ws, core, '$lDate.now', 0, '$lDate.'.length)!;
+    expect(catalogHover).toContain('date.now');
+    expect(catalogHover).toContain('Класс: date');
+    expect(catalogHover).toContain('каталог');
+
+    // Поле в наследнике не перехватывает чтение метода у базового класса.
+    expect(
+      def(ws, core, '$lBase.sharedField', 0, '$lBase.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(baseProfile), posOf(baseProfile, '@sharedField', 0, 1).line]]);
+    const childProfile = path.join(dir, 'models', 'profile', 'child_profile.p');
+    expect(
+      def(ws, core, '$lChild.sharedField', 0, '$lChild.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([
+      [uriOf(childProfile), posOf(childProfile, '$self.sharedField[', 0, '$self.'.length).line],
+    ]);
+  });
+
+  it('F29b: references и запись $obj.method — метод отдельно от ключей и записей полей', () => {
+    const { dir, cfg } = setup('f29');
+    const ws = openWorkspace(dir, cfg);
+    const core = path.join(dir, 'models', 'core.p');
+    const profile = path.join(dir, 'models', 'profile', 'profile.p');
+    const profilePath = fs.realpathSync(profile);
+    const corePath = fs.realpathSync(core);
+    const methodLine = posOf(profile, '@buildSummary', 0, 1).line;
+
+    const methodRefs = getReferences(
+      ws,
+      uriOf(profile),
+      posOf(profile, '@buildSummary', 0, 1),
+      true,
+    );
+    const refKeys = methodRefs.map(
+      (ref) => `${new URL(ref.uri).pathname}|${ref.range.start.line}|${ref.range.start.character}`,
+    );
+    const expectedCoreRead = (needle: string, delta: number) => {
+      const pos = posOf(core, needle, 0, delta);
+      return `${corePath}|${pos.line}|${pos.character}`;
+    };
+    expect(refKeys).toContain(`${profilePath}|${methodLine}|${posOf(profile, '@buildSummary', 0, 1).character}`);
+    expect(refKeys).toContain(
+      expectedCoreRead('buildSummary]', 0),
+    );
+    expect(refKeys).toContain(
+      expectedCoreRead('aliasProfile.buildSummary', 'aliasProfile.'.length),
+    );
+    expect(refKeys).toContain(
+      expectedCoreRead(
+        '$.buildSummary[$core.example.forms.profile.buildSummary]',
+        '$.buildSummary[$core.example.forms.profile.'.length,
+      ),
+    );
+    // Запись $lProfile.buildSummary[...] и ключ $.buildSummary[...] — не метод.
+    expect(refKeys).not.toContain(
+      expectedCoreRead('$lProfile.buildSummary[1]', '$lProfile.'.length),
+    );
+    expect(refKeys).not.toContain(
+      expectedCoreRead('$.buildSummary[$core.example.forms.profile.buildSummary]', 2),
+    );
+    const callPos = posOf(profile, '^self.buildSummary[]', 0, '^self.'.length);
+    const readRefs = getReferences(
+      ws,
+      uriOf(core),
+      posOf(core, 'buildSummary]', 0, 0),
+      true,
+    );
+    expect(
+      readRefs.some(
+        (ref) =>
+          ref.uri === uriOf(profile) &&
+          ref.range.start.line === callPos.line &&
+          ref.range.start.character === callPos.character,
+      ),
+    ).toBe(true);
+    expect(
+      def(ws, core, '$lProfile.buildSummary[1]', 0, '$lProfile.'.length),
+    ).toEqual([]);
+    const writeDef = def(ws, profile, '$self.withField[', 0, '$self.'.length);
+    expect(writeDef.map((d) => [d.uri, d.range.start.line])).toEqual([
+      [uriOf(profile), posOf(profile, '$self.withField[', 0, '$self.'.length).line],
+      [uriOf(profile), posOf(profile, '$self.withField[', 1, '$self.'.length).line],
+    ]);
+    expect(writeDef.some((d) => d.range.start.line === posOf(profile, '@withField', 0, 1).line)).toBe(false);
+  });
+
+  it('F30: core в цепочке ведёт к @CLASS корня, references фильтруют по корню', () => {
+    const { dir, cfg } = setup('f30');
+    const ws = openWorkspace(dir, cfg);
+    const aMod = path.join(dir, 'models', 'a_mod.p');
+    const bMod = path.join(dir, 'models', 'b_mod.p');
+    const rootA = path.join(dir, 'models', 'root_a.p');
+    const rootB = path.join(dir, 'models', 'root_b.p');
+    const holder = path.join(dir, 'models', 'holder.p');
+    const line = (file: string, needle: string, occurrence = 0, delta = 1) =>
+      posOf(file, needle, occurrence, delta).line;
+
+    const rootALine = line(rootA, 'RootA');
+    const rootBLine = line(rootB, 'RootB');
+    const checkA = (defs: ReturnType<typeof def>) =>
+      expect(defs.map((d) => [d.uri, d.range.start.line])).toEqual([
+        [uriOf(rootA), rootALine],
+      ]);
+    const checkB = (defs: ReturnType<typeof def>) =>
+      expect(defs.map((d) => [d.uri, d.range.start.line])).toEqual([
+        [uriOf(rootB), rootBLine],
+      ]);
+
+    checkA(def(ws, aMod, '^core.amod.get', 0, 1));
+    checkA(def(ws, aMod, '$x1[$core.amod.get]', 0, '$x1[$'.length + 1));
+    checkA(def(ws, aMod, '$x2[$self.core.amod.get]', 0, '$x2[$self.'.length));
+    checkA(def(ws, aMod, '$x3[$.core.amod.get]', 0, '$x3[$.' .length));
+    checkA(def(ws, aMod, '$x4[$aOptions.core.amod.get]', 0, '$x4[$aOptions.'.length));
+    checkA(def(ws, aMod, '$x5[^self.core.amod.get', 0, '$x5[^self.'.length));
+    checkA(def(ws, holder, '$value[$core.amod.get]', 0, '$value[$'.length + 1));
+    checkB(def(ws, bMod, '^core.bmod.get', 0, 1));
+    checkB(def(ws, bMod, '$b1[$core.bmod.get]', 0, '$b1[$'.length + 1));
+    checkB(def(ws, bMod, '$b2[$self.core.bmod.get]', 0, '$b2[$self.'.length));
+
+    const refLines = (locs: Array<{ uri: string; range: { start: { line: number } } }>) =>
+      locs.map((loc) => [loc.uri, loc.range.start.line]);
+    const expectedA = [
+      [uriOf(rootA), rootALine],
+      [uriOf(aMod), line(aMod, '^core.amod.get', 0, 1)],
+      [uriOf(aMod), line(aMod, '$x1[$core.amod.get]', 0, '$x1[$'.length + 1)],
+      [uriOf(aMod), line(aMod, '$x2[$self.core.amod.get]', 0, '$x2[$self.'.length)],
+      [uriOf(aMod), line(aMod, '$x3[$.core.amod.get]', 0, '$x3[$.' .length)],
+      [uriOf(aMod), line(aMod, '$x4[$aOptions.core.amod.get]', 0, '$x4[$aOptions.'.length)],
+      [uriOf(aMod), line(aMod, '$x5[^self.core.amod.get', 0, '$x5[^self.'.length)],
+      [uriOf(holder), line(holder, '$value[$core.amod.get]', 0, '$value[$'.length + 1)],
+    ];
+    const aRefs = refs(ws, aMod, '^core.amod.get', 0, 1);
+    expect(refLines(aRefs)).toEqual(expect.arrayContaining(expectedA));
+    expect(aRefs.every((loc) => loc.uri !== uriOf(bMod) && loc.uri !== uriOf(rootB))).toBe(true);
+
+    const bRefs = refs(ws, bMod, '^core.bmod.get', 0, 1);
+    expect(refLines(bRefs)).toEqual(
+      expect.arrayContaining([
+        [uriOf(rootB), rootBLine],
+        [uriOf(bMod), line(bMod, '^core.bmod.get', 0, 1)],
+        [uriOf(bMod), line(bMod, '$b1[$core.bmod.get]', 0, '$b1[$'.length + 1)],
+        [uriOf(bMod), line(bMod, '$b2[$self.core.bmod.get]', 0, '$b2[$self.'.length)],
+      ]),
+    );
+    expect(bRefs.every((loc) => loc.uri !== uriOf(aMod) && loc.uri !== uriOf(rootA))).toBe(true);
+
+    const rootARefs = getReferences(ws, uriOf(rootA), posOf(rootA, 'RootA', 0, 1), true);
+    expect(refLines(rootARefs)).toEqual(expect.arrayContaining(expectedA));
+    expect(rootARefs.every((loc) => loc.uri !== uriOf(bMod) && loc.uri !== uriOf(rootB))).toBe(true);
+    const rootBRefs = getReferences(ws, uriOf(rootB), posOf(rootB, 'RootB', 0, 1), true);
+    expect(refLines(rootBRefs)).toEqual(
+      expect.arrayContaining([
+        [uriOf(rootB), rootBLine],
+        [uriOf(bMod), line(bMod, '^core.bmod.get', 0, 1)],
+        [uriOf(bMod), line(bMod, '$b1[$core.bmod.get]', 0, '$b1[$'.length + 1)],
+        [uriOf(bMod), line(bMod, '$b2[$self.core.bmod.get]', 0, '$b2[$self.'.length)],
+      ]),
+    );
+    expect(rootBRefs.every((loc) => loc.uri !== uriOf(aMod) && loc.uri !== uriOf(rootA))).toBe(true);
+
+    // Без корня сохраняется прежнее разрешение поля core.
+    const plainHolder = path.join(dir, 'models', 'plain_holder.p');
+    expect(
+      def(ws, plainHolder, '$value[$self.core', 0, '$value[$self.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([
+      [uriOf(plainHolder), posOf(plainHolder, '$self.core[1]', 0, '$self.'.length).line],
+    ]);
+  });
+
+  it('F31: общий модуль с двумя корнями ведёт к обоим @CLASS и фильтрует references', () => {
+    const { dir, cfg } = setup('f31');
+    const ws = openWorkspace(dir, cfg);
+    const shared = path.join(dir, 'models', 'shared.p');
+    const rootOne = path.join(dir, 'models', 'root_one.p');
+    const rootTwo = path.join(dir, 'models', 'root_two.p');
+    const rootOneLine = posOf(rootOne, 'RootOne', 0, 1).line;
+    const rootTwoLine = posOf(rootTwo, 'RootTwo', 0, 1).line;
+    const coreLine = posOf(shared, '$value[$core.shared.get]', 0, '$value[$'.length + 1).line;
+
+    expect(
+      def(ws, shared, '$value[$core.shared.get]', 0, '$value[$'.length + 1).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([
+      [uriOf(rootOne), rootOneLine],
+      [uriOf(rootTwo), rootTwoLine],
+    ]);
+
+    const coreRefs = refs(ws, shared, '$value[$core.shared.get]', 0, '$value[$'.length + 1);
+    expect(coreRefs.map((r) => [r.uri, r.range.start.line])).toEqual([
+      [uriOf(rootOne), rootOneLine],
+      [uriOf(rootTwo), rootTwoLine],
+      [uriOf(shared), coreLine],
+    ]);
+
+    const rootOneRefs = getReferences(ws, uriOf(rootOne), posOf(rootOne, 'RootOne', 0, 1), true);
+    expect(rootOneRefs.map((r) => [r.uri, r.range.start.line])).toEqual([
+      [uriOf(rootOne), rootOneLine],
+      [uriOf(shared), coreLine],
+    ]);
+    const rootTwoRefs = getReferences(ws, uriOf(rootTwo), posOf(rootTwo, 'RootTwo', 0, 1), true);
+    expect(rootTwoRefs.map((r) => [r.uri, r.range.start.line])).toEqual([
+      [uriOf(rootTwo), rootTwoLine],
+      [uriOf(shared), coreLine],
+    ]);
+  });
+
+  it('F32: core во всех формах даёт одинаковые типы, hover и определения корней', () => {
+    const { dir, cfg } = setup('f32');
+    const ws = openWorkspace(dir, cfg);
+    const ctrl = path.join(dir, 'models', 'unknown_ctrl.p');
+    const rootA = path.join(dir, 'models', 'root_a.p');
+    const rootB = path.join(dir, 'models', 'root_b.p');
+    const rootALine = posOf(rootA, 'RootA', 0, 1).line;
+    const rootBLine = posOf(rootB, 'RootB', 0, 1).line;
+
+    const checkCore = (needle: string, delta: number) => {
+      const defs = def(ws, ctrl, needle, 0, delta);
+      expect(defs.map((d) => [d.uri, d.range.start.line]), needle).toEqual([
+        [uriOf(rootA), rootALine],
+        [uriOf(rootB), rootBLine],
+      ]);
+      const hover = hoverText(ws, ctrl, needle, 0, delta) ?? '';
+      expect(hover, needle).toContain('Тип: RootA | RootB');
+    };
+
+    checkCore('$.parseCBCList[$core.amod.get]', '$.parseCBCList[$'.length + 1);
+    checkCore('$a[$core.amod.get]', '$a[$'.length + 1);
+    checkCore('$b[$self.core.amod.get]', '$b[$self.'.length);
+    checkCore('$c[$.core.amod.get]', '$c[$.' .length);
+    checkCore('$d[$aOptions.core.amod.get]', '$d[$aOptions.'.length);
+    checkCore('$e[^core.amod.get', '$e[^'.length);
+    checkCore('$f[^self.core.amod.get', '$f[^self.'.length);
   });
 
   it('returns empty answers for dynamic calls, ^process/^eval, but navigates ordinary variables', () => {

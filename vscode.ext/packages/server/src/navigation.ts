@@ -179,6 +179,45 @@ function coreDefinitionLocations(project: ProjectIndex): TextRangeLocation[] {
     .map((entry) => locationAt(entry.file, entry.range));
 }
 
+function coreClassLocations(
+  project: ProjectIndex,
+  rootClasses: string[],
+): TextRangeLocation[] {
+  const locations: TextRangeLocation[] = [];
+  for (const root of rootClasses) {
+    for (const declaration of project.findClassDeclarations(root)) {
+      locations.push(locationAt(declaration.file, declaration.decl.nameRange));
+    }
+  }
+  return dedupeLocations(locations);
+}
+
+function coreLocationsForClassesOrFallback(
+  project: ProjectIndex,
+  rootClasses: string[],
+): TextRangeLocation[] {
+  if (rootClasses.length > 0) {
+    const locations = coreClassLocations(project, rootClasses);
+    if (locations.length > 0) return locations;
+  }
+  return dedupeLocations(coreDefinitionLocations(project));
+}
+
+function coreOccurrenceAt(file: IndexedFile, offset: number): VariableOccurrence | undefined {
+  const nameOccurrence = variableNameAt(file, offset);
+  if (nameOccurrence?.rawName === 'core') return nameOccurrence;
+  const propertyHit = variablePropertyAt(file, offset);
+  if (propertyHit && propertyHit.index === 0) {
+    if (propertyHit.occurrence.propertyChain[0] === 'core') return propertyHit.occurrence;
+  }
+  return undefined;
+}
+
+function coreTargetsAt(project: ProjectIndex, file: IndexedFile, offset: number): string[] {
+  const occurrence = coreOccurrenceAt(file, offset);
+  return occurrence ? project.getCoreTargetClassesForOccurrence(file, occurrence) : [];
+}
+
 function fieldTargetParts(target: VariableTarget): { className: string; name: string } | undefined {
   if (target.kind !== 'field') return undefined;
   const prefix = 'field:';
@@ -256,49 +295,77 @@ function callReceiverAt(file: IndexedFile, offset: number): CallSite | undefined
   return undefined;
 }
 
-function collectCoreReferences(
-  project: ProjectIndex,
-  includeDeclaration: boolean,
-): TextRangeLocation[] {
-  const locations: TextRangeLocation[] = [];
-  if (includeDeclaration) locations.push(...coreDefinitionLocations(project));
+interface CoreReferenceSite {
+  file: IndexedFile;
+  range: Range;
+  roots: string[];
+  legacy: boolean;
+}
+
+function collectCoreSites(project: ProjectIndex): CoreReferenceSite[] {
+  const sites: CoreReferenceSite[] = [];
   for (const file of project.getFiles()) {
     for (const call of file.parse.symbols.calls) {
       if (!call.receiverSegments || call.receiverSegments.length === 0) continue;
-      const first = call.receiverSegments[0];
-      const normalized = first?.startsWith('$') ? first.slice(1) : first;
-      if (normalized !== 'core') continue;
-      const owner = call.enclosingMethod?.className;
-      if (!owner || !project.isModelChainClass(owner)) continue;
       if (project.isDynamicOffset(file, call.range.start)) continue;
-      const range = callSegmentRangeAt(file, call, 0);
-      if (range) locations.push(locationAt(file, range));
+      const owner = call.enclosingMethod?.className;
+      for (let i = 0; i < call.receiverSegments.length; i++) {
+        const segment = call.receiverSegments[i]!;
+        const normalized = segment.startsWith('$') ? segment.slice(1) : segment;
+        if (normalized !== 'core') continue;
+        const range = callSegmentRangeAt(file, call, i);
+        if (!range) continue;
+        const roots = project.getCoreTargetClassesForCallSegment(file, call, i);
+        const legacy = i === 0 && !!owner && project.isModelChainClass(owner);
+        if (roots.length > 0 || legacy) sites.push({ file, range, roots, legacy });
+      }
     }
     for (const occurrence of file.parse.symbols.variables) {
       if (project.isDynamicOffset(file, occurrence.range.start)) continue;
       const className = classNameAt(file.parse, occurrence.range.start);
-      if (!project.isModelChainClass(className)) continue;
-      if (occurrence.rawName === 'self') {
-        if (occurrence.propertyChain[0] !== 'core') continue;
-        if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
-          continue;
+      const rawName = occurrence.rawName || occurrence.name;
+      if (rawName === 'core' && !isLocalVariableAt(file, occurrence)) {
+        const roots = project.getCoreTargetClassesForOccurrence(file, occurrence);
+        const legacy =
+          project.isModelChainClass(className) && occurrence.propertyChain.length === 0;
+        if (roots.length > 0 || legacy) {
+          sites.push({ file, range: occurrence.nameRange, roots, legacy });
         }
-        const range = occurrence.propertyNameRanges[0];
-        if (range) locations.push(locationAt(file, range));
-        continue;
       }
       if (occurrence.propertyChain[0] === 'core') {
         const range = occurrence.propertyNameRanges[0];
-        if (range) locations.push(locationAt(file, range));
-        continue;
+        if (!range) continue;
+        const isDollarDot =
+          file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.';
+        const roots = project.getCoreTargetClassesForOccurrence(file, occurrence);
+        const legacy = !isDollarDot && project.isModelChainClass(className);
+        if (roots.length > 0 || legacy) sites.push({ file, range, roots, legacy });
       }
-      if (
-        occurrence.rawName === 'core' &&
-        occurrence.propertyChain.length === 0 &&
-        !isLocalVariableAt(file, occurrence)
-      ) {
-        locations.push(locationAt(file, occurrence.nameRange));
-      }
+    }
+  }
+  return sites;
+}
+
+function collectCoreReferences(
+  project: ProjectIndex,
+  includeDeclaration: boolean,
+  rootClasses?: string[],
+): TextRangeLocation[] {
+  const sites = collectCoreSites(project);
+  if (!rootClasses || rootClasses.length === 0) {
+    const locations: TextRangeLocation[] = [];
+    if (includeDeclaration) locations.push(...coreDefinitionLocations(project));
+    for (const site of sites) {
+      if (site.legacy) locations.push(locationAt(site.file, site.range));
+    }
+    return dedupeLocations(locations);
+  }
+  const targetRoots = new Set(rootClasses);
+  const locations: TextRangeLocation[] = [];
+  if (includeDeclaration) locations.push(...coreClassLocations(project, rootClasses));
+  for (const site of sites) {
+    if (site.roots.some((root) => targetRoots.has(root))) {
+      locations.push(locationAt(site.file, site.range));
     }
   }
   return dedupeLocations(locations);
@@ -367,7 +434,9 @@ function resolutionHasTargets(
     resolution.setters.length > 0 ||
     resolution.exportedFields.length > 0 ||
     resolution.fields.length > 0 ||
-    resolution.hashKeys.length > 0
+    resolution.hashKeys.length > 0 ||
+    resolution.methods.length > 0 ||
+    resolution.catalogMethod !== undefined
   );
 }
 
@@ -381,7 +450,9 @@ function hashEntryResolution(
     setters: [],
     exportedFields: [],
     fields: [],
+    unresolvedFields: [],
     hashKeys: [entry],
+    methods: [],
     explicit: false,
     types: [],
   };
@@ -442,7 +513,14 @@ function resolutionDefinitionLocations(
   resolution: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
 ): TextRangeLocation[] {
   const locations: TextRangeLocation[] = [];
-  if (resolution.core) locations.push(...coreDefinitionLocations(project));
+  if (resolution.core) {
+    locations.push(
+      ...coreLocationsForClassesOrFallback(
+        project,
+        staticValueClasses(resolution.types).map((value) => value.className),
+      ),
+    );
+  }
   for (const module of resolution.modules) {
     locations.push(locationAt(module.binding.file, module.binding.range));
     for (const decl of project.getModuleClassDeclarations(module.binding)) {
@@ -471,6 +549,9 @@ function resolutionDefinitionLocations(
   }
   for (const key of resolution.hashKeys) {
     locations.push(locationAt(key.file, key.range));
+  }
+  for (const method of resolution.methods) {
+    locations.push(locationAt(method.file, method.method.nameRange));
   }
   return resolution.modules.length > 0
     ? dedupeLocationsOrdered(locations)
@@ -535,6 +616,20 @@ function resolutionMatches(
       return true;
     }
   }
+  if (clicked.methods.length > 0) {
+    const ids = new Set(clicked.methods.map((declaration) => methodDeclId(declaration)));
+    if (candidate.methods.some((declaration) => ids.has(methodDeclId(declaration)))) {
+      return true;
+    }
+  }
+  if (
+    clicked.catalogMethod &&
+    candidate.catalogMethod &&
+    clicked.catalogMethod.className === candidate.catalogMethod.className &&
+    clicked.catalogMethod.methodName === candidate.catalogMethod.methodName
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -546,7 +641,14 @@ function collectResolutionReferences(
 ): TextRangeLocation[] {
   const locations: TextRangeLocation[] = [];
   if (includeDeclaration) {
-    if (resolution.core) locations.push(...coreDefinitionLocations(project));
+    if (resolution.core) {
+      locations.push(
+        ...coreLocationsForClassesOrFallback(
+          project,
+          staticValueClasses(resolution.types).map((value) => value.className),
+        ),
+      );
+    }
     for (const module of resolution.modules) {
       locations.push(locationAt(module.binding.file, module.binding.range));
     }
@@ -561,6 +663,9 @@ function collectResolutionReferences(
     }
     for (const key of resolution.hashKeys) {
       locations.push(locationAt(key.file, key.range));
+    }
+    for (const method of resolution.methods) {
+      locations.push(locationAt(method.file, method.method.nameRange));
     }
   }
   if (resolution.fields.length > 0) {
@@ -699,8 +804,21 @@ export function getDefinition(
   }
   if (variableTarget) {
     const parts = fieldTargetParts(variableTarget);
-    if (parts?.name === 'core' && project.isModelChainClass(parts.className)) {
-      return dedupeLocations(coreDefinitionLocations(project));
+    if (parts?.name === 'core') {
+      const targets = coreTargetsAt(project, file, offset);
+      if (targets.length > 0) {
+        return coreLocationsForClassesOrFallback(project, targets);
+      }
+      if (project.isModelChainClass(parts.className)) {
+        return dedupeLocations(coreDefinitionLocations(project));
+      }
+    }
+  }
+  const coreOccurrence = coreOccurrenceAt(file, offset);
+  if (coreOccurrence) {
+    const targets = project.getCoreTargetClassesForOccurrence(file, coreOccurrence);
+    if (targets.length > 0) {
+      return coreLocationsForClassesOrFallback(project, targets);
     }
   }
   if (coreVariablePropertyAt(project, file, offset)) {
@@ -719,6 +837,12 @@ export function getDefinition(
       propertyHit.occurrence,
       propertyHit.index,
     );
+    if (resolution.core) {
+      const roots = staticValueClasses(resolution.types).map(
+        (value) => value.className,
+      );
+      return coreLocationsForClassesOrFallback(project, roots);
+    }
     if (resolution.explicit) {
       const role =
         propertyHit.occurrence.kind === 'write' &&
@@ -836,6 +960,14 @@ export function getDefinition(
     return [];
   }
   if (symbol.kind === 'chain-property') {
+    const coreTargets = project.getCoreTargetClassesForCallSegment(
+      file,
+      symbol.call,
+      symbol.segment,
+    );
+    if (coreTargets.length > 0) {
+      return coreLocationsForClassesOrFallback(project, coreTargets);
+    }
     if (coreCallAt(project, file, symbol.call, symbol.segment)) {
       return dedupeLocations(coreDefinitionLocations(project));
     }
@@ -844,6 +976,12 @@ export function getDefinition(
       symbol.call,
       symbol.segment,
     );
+    if (resolution.core) {
+      return coreLocationsForClassesOrFallback(
+        project,
+        staticValueClasses(resolution.types).map((value) => value.className),
+      );
+    }
     if (resolution.explicit) {
       return dedupeLocationsOrdered(
         explicitDefinitionLocations(project, resolution, 'read'),
@@ -971,8 +1109,21 @@ export function getReferences(
   }
   if (variableTarget) {
     const parts = fieldTargetParts(variableTarget);
-    if (parts?.name === 'core' && project.isModelChainClass(parts.className)) {
-      return collectCoreReferences(project, includeDeclaration);
+    if (parts?.name === 'core') {
+      const targets = coreTargetsAt(project, file, offset);
+      if (targets.length > 0) {
+        return dedupeLocations(collectCoreReferences(project, includeDeclaration, targets));
+      }
+      if (project.isModelChainClass(parts.className)) {
+        return collectCoreReferences(project, includeDeclaration);
+      }
+    }
+  }
+  const coreOccurrence = coreOccurrenceAt(file, offset);
+  if (coreOccurrence) {
+    const targets = project.getCoreTargetClassesForOccurrence(file, coreOccurrence);
+    if (targets.length > 0) {
+      return dedupeLocations(collectCoreReferences(project, includeDeclaration, targets));
     }
   }
   if (coreVariablePropertyAt(project, file, offset)) {
@@ -1015,6 +1166,28 @@ export function getReferences(
       propertyHit.occurrence,
       propertyHit.index,
     );
+    if (resolution.core) {
+      const roots = staticValueClasses(resolution.types).map(
+        (value) => value.className,
+      );
+      return dedupeLocations(
+        collectCoreReferences(project, includeDeclaration, roots.length > 0 ? roots : undefined),
+      );
+    }
+    if (resolution.methods.length > 0) {
+      return dedupeLocations(
+        referencesForProjectMethod(project, resolution.methods, includeDeclaration),
+      );
+    }
+    if (resolution.catalogMethod) {
+      return dedupeLocations(
+        referencesForCatalogMethod(
+          project,
+          resolution.catalogMethod.className,
+          resolution.catalogMethod.methodName,
+        ),
+      );
+    }
     if (resolutionHasTargets(resolution)) {
       return dedupeLocations(
         collectResolutionReferences(project, index, resolution, includeDeclaration),
@@ -1054,7 +1227,9 @@ export function getReferences(
   }
 
   if (symbol.kind === 'class') {
-    return classReferences(project, [symbol.name], includeDeclaration);
+    const locations = classReferences(project, [symbol.name], includeDeclaration);
+    const coreLocations = collectCoreReferences(project, false, [symbol.name]);
+    return dedupeLocations([...locations, ...coreLocations]);
   }
   if (symbol.kind === 'base-class') {
     return classReferences(project, symbol.names, includeDeclaration);
@@ -1132,6 +1307,16 @@ export function getReferences(
     return [];
   }
   if (symbol.kind === 'chain-property') {
+    const coreTargets = project.getCoreTargetClassesForCallSegment(
+      file,
+      symbol.call,
+      symbol.segment,
+    );
+    if (coreTargets.length > 0) {
+      return dedupeLocations(
+        collectCoreReferences(project, includeDeclaration, coreTargets),
+      );
+    }
     if (coreCallAt(project, file, symbol.call, symbol.segment)) {
       return dedupeLocations(collectCoreReferences(project, includeDeclaration));
     }
@@ -1140,6 +1325,14 @@ export function getReferences(
       symbol.call,
       symbol.segment,
     );
+    if (resolution.core) {
+      const roots = staticValueClasses(resolution.types).map(
+        (value) => value.className,
+      );
+      return dedupeLocations(
+        collectCoreReferences(project, includeDeclaration, roots.length > 0 ? roots : undefined),
+      );
+    }
     if (!resolutionHasTargets(resolution)) return [];
     return dedupeLocations(
       collectResolutionReferences(project, index, resolution, includeDeclaration),
@@ -1173,6 +1366,9 @@ function referencesForProjectMethod(
       locations.push(locationAt(file, call.methodRange));
     }
   }
+  for (const occurrence of project.getMethodReadOccurrences(targetMethodName, targetKeys)) {
+    locations.push(locationAt(occurrence.file, occurrence.range));
+  }
   return dedupeLocations(locations);
 }
 
@@ -1196,6 +1392,12 @@ function referencesForCatalogMethod(
     ) {
       locations.push(locationAt(file, call.methodRange));
     }
+  }
+  for (const occurrence of project.getCatalogMethodReadOccurrences(
+    catalogClass,
+    catalogMethod,
+  )) {
+    locations.push(locationAt(occurrence.file, occurrence.range));
   }
   return dedupeLocations(locations);
 }
