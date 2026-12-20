@@ -860,9 +860,9 @@ apus/crypto
     ^apus/crypto:argon2id-verify[пароль;phc]
         проверяет пароль по полной хеш-строке, возвращает bool; неверный пароль — false
         phc должен содержать все пять полей: $argon2id$v=19$m=..,t=..,p=..$соль$хеш
-        неполная строка (без соли или хеша) -> apus/crypto: argon2id hash string must be complete
+        неполная строка (без соли пароля или хеша) -> apus/crypto: argon2id hash string must be complete
         битая строка -> те же ошибки, что у argon2id-crypt; правила пароля те же
-        пересчитывает хеш с параметрами и солью из phc; сравнивает через CRYPTO_memcmp
+        пересчитывает хеш с параметрами и солью пароля из phc; сравнивает через CRYPTO_memcmp
         вычисленный хеш и пароль затираются (ADR 0013)
     P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
