@@ -3,7 +3,7 @@
 @USE
 argparse.p
 
-@main[]
+@main[][locals]
 ## Разбирает аргументы демо-парсера и печатает Namespace или текст ошибки.
   $result[]
 
