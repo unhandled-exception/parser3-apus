@@ -239,9 +239,7 @@ static
   $result[]
 
   ^if(^aHostText.left(1) eq "["){
-    $lLength(^aHostText.length[])
-    $lIPv6[^aHostText.mid(1;$lLength - 2)]
-    ^return[^self._isValidIPv6[$lIPv6]]
+    ^return[^self._isValidIPv6[^aHostText.mid(1;^aHostText.length[] - 2)]]
   }
 
   $result[^self._isValidIPv4OrDomain[$aHostText]]

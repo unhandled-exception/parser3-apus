@@ -707,10 +707,9 @@ locals
 
   $lEmpty[]
   ^if(^self._optionActions.contains[$aArg]){
-    $lTuple[^self._optionTuple[$self._optionActions.[$aArg];$aArg;none;$lEmpty]]
     ^return[
       $.isOption(true)
-      $.tuples[$lTuple]
+      $.tuples[^self._optionTuple[$self._optionActions.[$aArg];$aArg;none;$lEmpty]]
     ]
   }
 
@@ -720,11 +719,9 @@ locals
 
   $lParts[^self._splitEquals[$aArg]]
   ^if($lParts.sep eq "=" && ^self._optionActions.contains[$lParts.prefix]){
-    $lAction[$self._optionActions.[$lParts.prefix]]
-    $lTuple[^self._optionTuple[$lAction;$lParts.prefix;$lParts.sep;$lParts.explicit]]
     ^return[
       $.isOption(true)
-      $.tuples[$lTuple]
+      $.tuples[^self._optionTuple[$self._optionActions.[$lParts.prefix];$lParts.prefix;$lParts.sep;$lParts.explicit]]
     ]
   }
 
@@ -774,8 +771,7 @@ locals
       $lPrefixLength(^lPrefix.length[])
       ^self._optionActions.foreach[k;v]{
         ^if(^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
-          $lTuple[^self._optionTuple[$v;$k;$lSep;$lExplicit]]
-          ^result.append[$lTuple]
+          ^result.append[^self._optionTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
     }
@@ -785,12 +781,10 @@ locals
     $lPrefixLength(^lPrefix.length[])
     ^self._optionActions.foreach[k;v]{
       ^if($k eq $lShortPrefix){
-        $lTuple[^self._optionTuple[$v;$k;$lEmpty;$lShortExplicit]]
-        ^result.append[$lTuple]
+        ^result.append[^self._optionTuple[$v;$k;$lEmpty;$lShortExplicit]]
       }{
         ^if($self._allowAbbrev && ^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
-          $lTuple[^self._optionTuple[$v;$k;$lSep;$lExplicit]]
-          ^result.append[$lTuple]
+          ^result.append[^self._optionTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
     }
@@ -1249,8 +1243,7 @@ locals
         }
 
 #       короткий кластер -abc: символы без аргументов режем по одной опции
-        $lActionTuple[^self._actionTuple[$lActionIndex;^A[]]]
-        ^lActionTuples.append[$lActionTuple]
+        ^lActionTuples.append[^self._actionTuple[$lActionIndex;^A[]]]
         $lChar[^lOptionString.left(1)]
         $lNewOptionString[${lChar}$lExplicitFirst]
         ^if(^self._optionActions.contains[$lNewOptionString]){
@@ -1278,8 +1271,7 @@ locals
         ^if($lArgCount == 1){
           $lStop($aStartIndex + 1)
           $lActionArgs[^A[$lExplicit]]
-          $lActionTuple[^self._actionTuple[$lActionIndex;$lActionArgs]]
-          ^lActionTuples.append[$lActionTuple]
+          ^lActionTuples.append[^self._actionTuple[$lActionIndex;$lActionArgs]]
           ^break[]
         }{
           ^self._ignoredExplicit[$lAction;$lExplicit]
@@ -1295,8 +1287,7 @@ locals
         $lArgCount($lRes.n)
         $lActionArgs[^aArgs.mid($lArgsStart;$lArgCount)]
         $lStop($lArgsStart + $lArgCount)
-        $lActionTuple[^self._actionTuple[$lActionIndex;$lActionArgs]]
-        ^lActionTuples.append[$lActionTuple]
+        ^lActionTuples.append[^self._actionTuple[$lActionIndex;$lActionArgs]]
         ^break[]
       }{
         $lErrMessage[^self._nargsErrorMessage[$lAction]]
