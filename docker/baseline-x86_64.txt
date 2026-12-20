@@ -1,10 +1,10 @@
-# Measured on T69 (90f9eca16b082f8ef2c5fc0b4492a35348dfa531) with the production profile; single OpenSSL-only baseline.
+# Hardening flags (ADR 0018, #383) in `apus build`; parser3 sources at b02fb20bd, production profile, local linux/amd64 docker build. Replaces the T69 baseline (3 412 776 B, +46 776 B).
 ref: apus-dev
-commit: 90f9eca16b082f8ef2c5fc0b4492a35348dfa531
+commit: b02fb20bd7faf52ad5f703ff1e92ae32604f98a8
 platform: linux/amd64
 build: --strip --with-amqp --with-redis
-parser3_bytes: 3412776
-size_text: 3311939
-size_data: 88018
-size_bss: 399736
-tests: OK (known failures: 8, fixed: 0, allowlisted: 8)
+parser3_bytes: 3459552
+size_text: 3364449
+size_data: 89050
+size_bss: 399872
+tests: OK (known failures: 10, fixed: 0, allowlisted: 10)

@@ -204,6 +204,24 @@ Argon2id остаётся vendored reference Argon2. Подробности —
 не сравнивается с обычным baseline в size gate. Сравнение вариантов:
 `./tools/bench-parser3.sh --variant "o2:-O2" --variant "o2-lto:-O2;--lto"`.
 
+На Linux `apus build` всегда добавляет hardening flags — независимо
+от профиля и без отдельной опции:
+
+- `-D_FORTIFY_SOURCE=3` (при отказе пробника — откат на `=2`) — проверка
+  размеров буферов в вызовах glibc (`memcpy`, `sprintf`, `syslog`, …);
+- `-fstack-protector-strong` — защитный маркер (canary) на стеке в функциях с
+  локальными буферами;
+- `-Wl,-z,relro,-z,now` — полный RELRO: GOT становится read-only после
+  связывания.
+
+На macOS добавляется только `-fstack-protector-strong`: остальное включают
+SDK и libc++ по умолчанию, а ld64 не понимает `-z`. Vendored-библиотеки не
+усиливаются. `_GLIBCXX_ASSERTIONS` не включён из-за линковочной ловушки
+upstream `pa_memory.h`. Выбранный набор печатается в выводе сборки и пишется
+в `build/receipt.txt` строкой `hardening:`. Подробности, замеры и обоснование —
+в [ADR 0018](docs/adr/0018-hardening-flags.md) и
+[`docs/research/366-hardening-flags.md`](docs/research/366-hardening-flags.md).
+
 AMQP требует `cmake`. Для ручного запуска скопируйте `bin/auto.p.dist` в
 `bin/auto.p` или передайте свой `-f config`.
 

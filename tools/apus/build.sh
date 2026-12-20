@@ -17,6 +17,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 . "$ROOT/tools/apus/version.sh"
 . "$ROOT/tools/apus/copy-parser3.sh"
+. "$ROOT/tools/apus/hardening.sh"
 LIB_SRC="$ROOT/lib_src"
 LIB="$ROOT/lib"
 BUILD="$ROOT/build"
@@ -547,10 +548,27 @@ branding_env() {
 build_parser() (
 	set -eu
 	# Build the whole Parser3 tree as C++17, appending to caller flags.
+	# Hardening reaches the C sources too; vendored libraries were built
+	# earlier from their own CFLAGS. Platforms without hardening keep the
+	# previous behavior (CFLAGS stays unset for configure's default).
 	CXXFLAGS="${CXXFLAGS:--g -O2} -std=c++17 -Wno-narrowing"
+	if [ -n "$HARDENING_CFLAGS" ]; then
+		CXXFLAGS="$CXXFLAGS $HARDENING_CFLAGS"
+		CFLAGS="${CFLAGS:--g -O2} $HARDENING_CFLAGS"
+		export CFLAGS
+	fi
 	if [ -n "$build_lto" ]; then
 		CXXFLAGS="$CXXFLAGS $LTO_CXXFLAGS"
-		LDFLAGS="${LDFLAGS:+$LDFLAGS }$LTO_LDFLAGS"
+	fi
+	link_flags=
+	if [ -n "$HARDENING_LDFLAGS" ]; then
+		link_flags="$HARDENING_LDFLAGS"
+	fi
+	if [ -n "$build_lto" ]; then
+		link_flags="${link_flags:+$link_flags }$LTO_LDFLAGS"
+	fi
+	if [ -n "$link_flags" ]; then
+		LDFLAGS="${LDFLAGS:+$LDFLAGS }$link_flags"
 		export LDFLAGS
 	fi
 	export CXXFLAGS
@@ -661,6 +679,9 @@ command -v make >/dev/null 2>&1 || die "make not found"
 [ "$build_amqp" = bundled ] && { command -v cmake >/dev/null 2>&1 || die "--with-amqp needs cmake"; }
 [ "$build_mail" = bundled ] && { command -v pkg-config >/dev/null 2>&1 || die "--with-mailreceive needs pkg-config"; }
 
+resolve_hardening_flags
+echo "--- hardening: $HARDENING_SUMMARY ---"
+
 verify_sources
 [ -n "$do_verify" ] && { echo "--- --verify: rebuilding libraries ---"; rm -rf "$LIB"; }
 
@@ -688,6 +709,7 @@ mkdir -p "$BUILD"
 	if [ -n "$build_lto" ]; then
 		echo "lto: $LTO_CXXFLAGS / $LTO_LDFLAGS"
 	fi
+	echo "hardening: $HARDENING_SUMMARY"
 	echo "jobs: $jobs"
 	echo "prefix: $PREFIX"
 	echo "uname: $(uname -a)"

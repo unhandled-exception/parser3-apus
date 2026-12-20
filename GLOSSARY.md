@@ -102,6 +102,10 @@ _Avoid_: эталон, вторая реализация
 Набор флагов `apus build` (`--strip --with-amqp --with-redis`), которым Parser3 собирается локально и в CI. Не дефолт: набор передаётся явно.
 _Avoid_: prod build, release build, buildall profile
 
+**hardening flags**:
+Флаги компиляции и линковки, которые `apus build` автоматически добавляет к сборке Parser3 для защиты бинарника от переполнения буферов и порчи стека: на Linux — `-D_FORTIFY_SOURCE`, `-fstack-protector-strong` и полный RELRO (`-Wl,-z,relro,-z,now`), на macOS — только `-fstack-protector-strong`. Vendored-библиотеки не усиливаются.
+_Avoid_: флаги безопасности, hardening-флаги
+
 **apus build**:
 Единственная команда сборки Apus: собирает вендорные библиотеки в `lib/`, Parser3 — в копии `build/parser3` (обновляется инкрементально), и ставит результат в `bin/`.
 _Avoid_: buildall, apus-build
