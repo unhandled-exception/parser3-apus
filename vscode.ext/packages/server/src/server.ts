@@ -394,10 +394,20 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   connection.onCodeAction((params) => {
     if (!workspace) return [];
     documents.ensureParsed(params.textDocument.uri);
+    const located = workspace.locate(params.textDocument.uri);
+    const diagnostics =
+      located.file && workspace
+        ? collectDiagnostics({
+            file: located.file,
+            project: located.project,
+            rules: diagnosticRules,
+          })
+        : params.context.diagnostics;
     return getCodeActions(
       workspace,
       params.textDocument.uri,
       params.range.start,
+      diagnostics,
     );
   });
 

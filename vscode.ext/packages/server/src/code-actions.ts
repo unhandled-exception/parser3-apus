@@ -3,6 +3,7 @@ import { positionToOffset } from '@parser3-apus/parser';
 import {
   CodeAction,
   CodeActionKind,
+  Diagnostic,
   TextEdit,
   WorkspaceEdit,
 } from 'vscode-languageserver/node';
@@ -357,10 +358,173 @@ function useAction(
   };
 }
 
+function distance(a: string, b: string): number {
+  const dp = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+  for (let i = 0; i <= a.length; i++) dp[i]![0] = i;
+  for (let j = 0; j <= b.length; j++) dp[0]![j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      dp[i]![j] = Math.min(
+        dp[i - 1]![j]! + 1,
+        dp[i]![j - 1]! + 1,
+        dp[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+  }
+  return dp[a.length]![b.length]!;
+}
+
+function localCandidatesAt(
+  file: IndexedFile,
+  offset: number,
+): string[] {
+  const method = file.parse.enclosingMethod(offset);
+  if (!method) return [];
+  const names = new Set<string>();
+  for (const parameter of method.parameters) names.add(parameter.name);
+  for (const local of method.locals) names.add(local.name);
+  for (const occurrence of file.parse.symbols.variables) {
+    if (occurrence.kind !== 'write' || occurrence.propertyChain.length !== 0) continue;
+    if (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end) {
+      continue;
+    }
+    if (occurrence.rawName && occurrence.rawName !== 'self') names.add(occurrence.rawName);
+  }
+  return [...names];
+}
+
+function suggestionFromMessage(message: string): string | undefined {
+  return (
+    /опцией «[^.]+\.([^»]+)»/.exec(message)?.[1] ??
+    /имелось в виду «([^»]+)»/.exec(message)?.[1]
+  );
+}
+
+function diagnosticQuickFixes(
+  file: IndexedFile,
+  diagnostics: Diagnostic[],
+  offset: number,
+): CodeAction[] {
+  const actions: CodeAction[] = [];
+  const seen = new Set<string>();
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
+    const range = {
+      start: positionToOffset(file.text, diagnostic.range.start),
+      end: positionToOffset(file.text, diagnostic.range.end),
+    };
+    if (offset < range.start || offset > range.end) continue;
+    const key = `${diagnostic.code}:${range.start}:${range.end}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const code = diagnostic.code;
+    if (code === 'undefined-local') {
+      const name = file.text.slice(range.start, range.end);
+      let best: { name: string; distance: number } | undefined;
+      for (const candidate of localCandidatesAt(file, range.start)) {
+        if (candidate === name) continue;
+        const d = distance(name, candidate);
+        if (d <= Math.max(2, Math.floor(name.length / 3)) && (!best || d < best.distance)) {
+          best = { name: candidate, distance: d };
+        }
+      }
+      if (!best) continue;
+      actions.push({
+        title: `Заменить на $${best.name}`,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), best.name)],
+          },
+        },
+      });
+    } else if (code === 'implicit-self-field') {
+      const name = file.text.slice(range.start, range.end);
+      actions.push({
+        title: `Заменить на $self.${name}`,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), `self.${name}`)],
+          },
+        },
+      });
+    } else if (code === 'missing-locals') {
+      const decl = file.parse.symbols.classes.find(
+        (candidate) =>
+          candidate.nameRange.start === range.start && candidate.nameRange.end === range.end,
+      );
+      if (!decl) continue;
+      const newline = file.text.includes('\r\n') ? '\r\n' : '\n';
+      const lineEnd = file.text.indexOf('\n', decl.nameRange.end);
+      const insertOffset = lineEnd < 0 ? file.text.length : lineEnd + 1;
+      const insertion =
+        lineEnd < 0
+          ? `${file.text.endsWith('\n') ? '' : newline}@OPTIONS${newline}locals${newline}`
+          : `@OPTIONS${newline}locals${newline}`;
+      actions.push({
+        title: 'Добавить @OPTIONS locals',
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [
+              TextEdit.replace(
+                rangeToLsp(file, { start: insertOffset, end: insertOffset }),
+                insertion,
+              ),
+            ],
+          },
+        },
+      });
+    } else if (code === 'option-key') {
+      const suggestion = suggestionFromMessage(diagnostic.message);
+      if (!suggestion) continue;
+      actions.push({
+        title: `Заменить на «${suggestion}»`,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), suggestion)],
+          },
+        },
+      });
+    } else if (code === 'untainted-json-html') {
+      const call = file.parse.symbols.calls.find(
+        (candidate) =>
+          candidate.range.start === range.start &&
+          candidate.methodRange.end === range.end,
+      );
+      if (!call) continue;
+      const original = file.text.slice(call.range.start, call.range.end);
+      actions.push({
+        title: 'Обернуть в ^taint[html]',
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [
+              TextEdit.replace(
+                rangeToLsp(file, call.range),
+                `^taint[html][${original}]`,
+              ),
+            ],
+          },
+        },
+      });
+    }
+  }
+  return actions;
+}
+
 export function getCodeActions(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
+  diagnostics: Diagnostic[] = [],
 ): CodeAction[] {
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return [];
@@ -375,5 +539,6 @@ export function getCodeActions(
     const action = useAction(project, file, className);
     if (action) actions.push(action);
   }
+  actions.push(...diagnosticQuickFixes(file, diagnostics, offset));
   return actions;
 }

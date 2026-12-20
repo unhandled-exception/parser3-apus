@@ -51,25 +51,33 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
   `^process`/`^eval`, `$match`, `$exception`, `$caller`, переменные `foreach`
   и циклов пропускаются; классы с динамическим `defProperty`/`defReadProperty`
   пропускаются;
-- `implicit-self-field` — чтение известного поля или свойства без `$self.`
+- `implicit-self-field` — чтение известного поля или модуля без `$self.`
   в классе с `@OPTIONS locals`, когда имя не объявлено и не присвоено раньше
-  в методе; шаблоны и junction-методы пропускаются;
+  в методе; шаблоны, junction-методы и явные property-getter'ы
+  `@GET_*`/`@SET_*` пропускаются;
 - `missing-locals` — класс без `@OPTIONS locals`, в методах которого есть
   присваивания `$l…` или `^for`;
 - `option-key` — опечатка в ключе документированной опции `## aOptions.<name>`
   или в ключе данных ORM (`new`, `modify`, `shift`, `modifyAll`), `orderBy`,
   `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` (в том числе в вызовах
   `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate`); множественное
-  число (`section`/`sections`, `date`/`dates`) и поля миксинов не считаются
-  опечаткой;
-- `untainted-json-html` — вывод чистого результата `^json:string` в HTML
-  в шаблоне `.pt` или в HTML-строке без `^taint[html]`/`^apply-taint[html]`;
-  обёртка `^taint[...]`/`^apply-taint[...]` подавляет диагностику;
+  число (`section`/`sections`, `date`/`dates`), поля миксинов и классы
+  с `@GET_DEFAULT` не считаются опечаткой;
+- `untainted-json-html` — вывод чистого результата `^json:string`,
+  `math:md5`, `math:digest`, `math:uuid` или `sql-string` в HTML в шаблоне
+  `.pt` или в HTML-строке без `^taint[html]`/`^apply-taint[html]`; чистые
+  функции кроме JSON проверяются через присваивание локальной переменной;
+  обёртка `^taint[html]`/`^apply-taint[html]` подавляет диагностику;
 - `call-vs-construct` — известный метод коллекции или строки, записанный без
   `^` при известном типе получателя, у которого есть такой метод; список имён
   повторяет шпаргалку встроенных классов `skills/parser3-apus/SKILL.md` и
   обновляется вручную вместе с ней. В v1 нет быстрого исправления: точка
   вставки `^` в цепочках нетривиальна и меняет семантику выражения.
+
+Для первых пяти правил сервер возвращает быстрые исправления в
+`textDocument/codeAction`: замена опечатки на ближайшую локальную переменную
+или параметр, замена неявного чтения на `$self`, добавление `@OPTIONS locals`,
+замена ключа опции на подсказанный и обёртка чистого вывода в `^taint[html]`.
 
 ## Файлы каталога
 

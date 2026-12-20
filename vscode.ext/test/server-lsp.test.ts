@@ -1410,6 +1410,10 @@ describe('LSP server over stdio', () => {
       '  ^hash.foreach[k;v]{$aParam($v)}',
       '  ^for[i](1;2){$aParam($i)}',
       '  $result[$field]',
+      '@GET_enabled[]',
+      '  $result(true)',
+      '@withGetter[]',
+      '  $enabled',
       '',
     ].join('\n');
     fs.writeFileSync(selfFile, selfText);
@@ -1654,6 +1658,118 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('offers quick fixes for the first five diagnostic rules', async () => {
+    const dir = tmpDir();
+    const fixFile = path.join(dir, 'fix.p');
+    const fixText = [
+      '@CLASS',
+      'QuickFixClass',
+      '@OPTIONS',
+      'locals',
+      '@run[aParam]',
+      '  $self.field[1]',
+      '  $field',
+      '  $aParamm',
+      '@CLASS',
+      'NoLocalsFix',
+      '@run[]',
+      '  $lLocked[1]',
+      '',
+    ].join('\n');
+    const optsFile = path.join(dir, 'opts.p');
+    const optsText = [
+      '@CLASS',
+      'OptsFix',
+      '@run[aOptions]',
+      '## aOptions.argName',
+      '  $aOptions.agrName[1]',
+      '',
+    ].join('\n');
+    const pageFile = path.join(dir, 'page.pt');
+    const pageText = '@main[aData]\r\n<pre>^json:string[$aData]</pre>\r\n';
+    fs.writeFileSync(fixFile, fixText);
+    fs.writeFileSync(optsFile, optsText);
+    fs.writeFileSync(pageFile, pageText);
+    const fixUri = pathToFileURL(fixFile).href;
+    const optsUri = pathToFileURL(optsFile).href;
+    const pageUri = pathToFileURL(pageFile).href;
+    const posOf = (text: string, needle: string, delta = 0) => {
+      const index = text.indexOf(needle) + delta;
+      const before = text.slice(0, index).split('\n');
+      return { line: before.length - 1, character: before[before.length - 1]!.length };
+    };
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      for (const [uri, text] of [
+        [fixUri, fixText],
+        [optsUri, optsText],
+        [pageUri, pageText],
+      ] as const) {
+        client.notify('textDocument/didOpen', {
+          textDocument: { uri, languageId: 'parser3', version: 1, text },
+        });
+      }
+      const fixDiagnostics = await client.waitForDiagnostics(
+        fixUri,
+        (items) =>
+          ['implicit-self-field', 'undefined-local', 'missing-locals'].every((code) =>
+            items.some((item) => item.code === code),
+          ),
+      );
+      const actionAt = async (uri: string, position: { line: number; character: number }) =>
+        (
+          await client.request('textDocument/codeAction', {
+            textDocument: { uri },
+            range: { start: position, end: position },
+            context: { diagnostics: [] },
+          })
+        ).result as Array<{ title: string; edit?: { changes: Record<string, any[]> } }>;
+
+      const fieldPos = posOf(fixText, '$field', 1);
+      const fieldActions = await actionAt(fixUri, fieldPos);
+      const selfAction = fieldActions.find((a) => a.title === 'Заменить на $self.field');
+      expect(selfAction?.edit?.changes[fixUri][0].newText).toBe('self.field');
+
+      const typoDiag = fixDiagnostics.find((item) => item.code === 'undefined-local');
+      expect(typoDiag.range.start).toEqual(posOf(fixText, '$aParamm', 1));
+      const typoActions = await actionAt(fixUri, typoDiag.range.start);
+      const renameAction = typoActions.find((a) => a.title === 'Заменить на $aParam');
+      expect(renameAction?.edit?.changes[fixUri][0].newText).toBe('aParam');
+
+      const localsDiag = fixDiagnostics.find((item) => item.code === 'missing-locals');
+      const localsActions = await actionAt(fixUri, localsDiag.range.start);
+      const localsAction = localsActions.find((a) => a.title === 'Добавить @OPTIONS locals');
+      expect(localsAction?.edit?.changes[fixUri][0].newText).toContain('@OPTIONS\nlocals');
+
+      const optsDiagnostics = await client.waitForDiagnostics(
+        optsUri,
+        (items) => items.some((item) => item.code === 'option-key'),
+      );
+      const optsActions = await actionAt(optsUri, optsDiagnostics[0].range.start);
+      const optsAction = optsActions.find((a) => a.title === 'Заменить на «argName»');
+      expect(optsAction?.edit?.changes[optsUri][0].newText).toBe('argName');
+
+      const pageDiagnostics = await client.waitForDiagnostics(
+        pageUri,
+        (items) => items.some((item) => item.code === 'untainted-json-html'),
+      );
+      const pageActions = await actionAt(pageUri, pageDiagnostics[0].range.start);
+      const taintAction = pageActions.find((a) => a.title === 'Обернуть в ^taint[html]');
+      expect(taintAction?.edit?.changes[pageUri][0].newText).toBe(
+        '^taint[html][^json:string[$aData]]',
+      );
+    } finally {
+      await client.close();
+    }
+  });
+
   it('publishes call-vs-construct diagnostics and honors rule settings', async () => {
     const dir = tmpDir();
     const file = path.join(dir, 'main.p');
@@ -1729,6 +1845,18 @@ describe('LSP server over stdio', () => {
           end: { line: 8, character: 37 },
         },
       });
+
+      client.notify('workspace/didChangeConfiguration', {
+        settings: { diagnostics: { rules: onlyRule('call-vs-construct', 'off') } },
+      });
+      await client.waitForDiagnostics(uri, (items) => items.length === 0);
+      client.notify('workspace/didChangeConfiguration', {
+        settings: { diagnostics: { rules: onlyRule('call-vs-construct', 'warning') } },
+      });
+      await client.waitForDiagnostics(
+        uri,
+        (items) => items.filter((item) => item.code === 'call-vs-construct').length >= 2,
+      );
 
       client.notify('textDocument/didChange', {
         textDocument: { uri, version: 2 },

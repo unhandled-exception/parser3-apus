@@ -226,20 +226,27 @@ Node.js. For another editor or a system installation, use the standalone
   `^self.[$name]`, `^process`/`^eval`, `$match`, `$exception`, `$caller`,
   `foreach` and loop variables are skipped; classes with dynamic
   `defProperty`/`defReadProperty` are skipped), `implicit-self-field` (bare
-  read of a known field or property in an `@OPTIONS locals` class resolves
-  through `$self`), `missing-locals` (class without `@OPTIONS locals` with
-  `$l…` assignments or `^for`), `option-key` (typo in a documented
+  read of a known storage field or module in an `@OPTIONS locals` class
+  resolves through `$self`; explicit `@GET_*`/`@SET_*` property-getter reads
+  are skipped), `missing-locals` (class without `@OPTIONS locals` with `$l…`
+  assignments or `^for`), `option-key` (typo in a documented
   `## aOptions.<name>` option or in an ORM `new`, `modify`, `shift`,
   `modifyAll`, `delete`, `select`, `aggregate`, `orderBy`, `groupBy`,
-  `_defaultOrderBy` or `_defaultGroupBy` key), `untainted-json-html`
-  (`^json:string` output into HTML without `^taint[html]` or
-  `^apply-taint[html]`) and `call-vs-construct` (known collection/string
-  method written without `^` on a receiver with a known type that has that
-  method; v1 has no quick fix: the insertion point of `^` in chains is
-  nontrivial and changes expression semantics; the name list follows the
-  built-in classes cheat sheet in `skills/parser3-apus/SKILL.md`). Each rule
-  accepts `off`, `warning` or `information`; the extension sends the settings
-  to the server on startup and on change.
+  `_defaultOrderBy` or `_defaultGroupBy` key; `@GET_DEFAULT` classes are
+  skipped), `untainted-json-html` (clean `^json:string`, `math:md5`,
+  `math:digest`, `math:uuid` or `sql-string` output into HTML without
+  `^taint[html]` or `^apply-taint[html]`; non-JSON clean functions are checked
+  through local variable assignment) and `call-vs-construct` (known
+  collection/string method written without `^` on a receiver with a known
+  type that has that method; v1 has no quick fix: the insertion point of `^`
+  in chains is nontrivial and changes expression semantics; the name list
+  follows the built-in classes cheat sheet in `skills/parser3-apus/SKILL.md`).
+  Quick fixes exist for the first five rules: replace a typo with the nearest
+  local or parameter, replace an implicit read with `$self`, add
+  `@OPTIONS locals`, replace an option key with the suggestion, and wrap clean
+  output in `^taint[html]`. Each rule accepts `off`, `warning` or
+  `information`; the extension sends the settings to the server on startup
+  and on change.
 
 ## Settings
 
@@ -576,18 +583,25 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `$$name`, `$obj.[$expr]`, `^self.[$name]`, `^process`/`^eval`, `$match`,
   `$exception`, `$caller`, переменные `foreach` и циклов пропускаются; классы
   с динамическим `defProperty`/`defReadProperty` пропускаются),
-  `implicit-self-field` (чтение известного поля или свойства в классе с
-  `@OPTIONS locals` уходит в `$self`), `missing-locals` (класс без
+  `implicit-self-field` (чтение известного поля или модуля в классе с
+  `@OPTIONS locals` уходит в `$self`; явные чтения property-getter'ов
+  `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
   `@OPTIONS locals` с присваиваниями `$l…` или `^for`), `option-key` (опечатка
   в документированной опции `## aOptions.<name>` или в ORM-ключе `new`,
   `modify`, `shift`, `modifyAll`, `delete`, `select`, `aggregate`, `orderBy`,
-  `groupBy`, `_defaultOrderBy` или `_defaultGroupBy`), `untainted-json-html`
-  (вывод `^json:string` в HTML без `^taint[html]` или `^apply-taint[html]`)
-  и `call-vs-construct` (метод коллекции или строки, записанный без `^`
-  у получателя с известным типом, у которого есть такой метод; в v1 нет
-  быстрого исправления: точка вставки `^` в цепочках нетривиальна и меняет
-  семантику выражения; список имён следует шпаргалке встроенных классов
-  в `skills/parser3-apus/SKILL.md`). Для каждого правила допустимы `off`,
+  `groupBy`, `_defaultOrderBy` или `_defaultGroupBy`; классы с `@GET_DEFAULT`
+  пропускаются), `untainted-json-html` (вывод чистого результата `^json:string`,
+  `math:md5`, `math:digest`, `math:uuid` или `sql-string` в HTML без
+  `^taint[html]` или `^apply-taint[html]`; чистые функции кроме JSON проверяются
+  через присваивание локальной переменной) и `call-vs-construct` (метод
+  коллекции или строки, записанный без `^` у получателя с известным типом,
+  у которого есть такой метод; в v1 нет быстрого исправления: точка вставки
+  `^` в цепочках нетривиальна и меняет семантику выражения; список имён
+  следует шпаргалке встроенных классов в `skills/parser3-apus/SKILL.md`).
+  Для первых пяти правил есть быстрые исправления: заменить опечатку на
+  ближайшую локальную переменную или параметр, заменить неявное чтение на
+  `$self`, добавить `@OPTIONS locals`, заменить ключ опции на подсказанный
+  и обернуть чистый вывод в `^taint[html]`. Для каждого правила допустимы `off`,
   `warning` и `information`; расширение передаёт настройки серверу при запуске
   и при изменении.
 

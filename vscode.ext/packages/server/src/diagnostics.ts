@@ -14,6 +14,7 @@ import { findMethod as findCatalogMethod } from '@parser3-apus/catalog';
 import {
   ForeachScope,
   collectForeachScopes,
+  splitTopLevelSemicolon,
 } from './foreach';
 import { IndexedFile, ProjectIndex, StaticValue } from './project';
 
@@ -107,6 +108,8 @@ const CALL_VS_CONSTRUCT_METHOD_NAMES = new Set([
 ]);
 
 const CALL_VS_CONSTRUCT_PATTERN = /^(?:is[A-Z]|has[A-Z])/;
+
+const CLEAN_FUNCTION_NAMES = new Set(['md5', 'digest', 'uuid']);
 
 const BUILTIN_NAMES = new Set([
   'result',
@@ -216,6 +219,7 @@ function receiverMethodSupport(
   const className = method?.className;
   if (
     className &&
+    methodIndex === 0 &&
     ['self', 'this', 'aThis'].includes(occurrence.rawName) &&
     typeHasKnownMethod(project, { kind: 'class', className }, methodName)
   ) {
@@ -325,16 +329,16 @@ function collectSelectBindings(parsed: ParseResult, text: string): ForeachScope[
     if (!namesArg || !bodyArg) continue;
     if (namesArg.syntax !== 'square' || bodyArg.syntax !== 'round') continue;
     const namesText = text.slice(namesArg.contentRange.start, namesArg.contentRange.end);
-    const parts = namesText.split(';');
+    const parts = splitTopLevelSemicolon(namesText);
     const binding = (index: number, kind: 'key' | 'value') => {
       const part = parts[index];
       if (!part) return undefined;
-      const trimmed = part.trim();
+      const trimmed = part.text.trim();
       if (!trimmed || !/^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(trimmed)) {
         return undefined;
       }
-      const leading = part.length - part.trimStart().length;
-      const start = namesArg.contentRange.start + leading;
+      const leading = part.text.length - part.text.trimStart().length;
+      const start = namesArg.contentRange.start + part.start + leading;
       return { name: trimmed, range: { start, end: start + trimmed.length }, kind };
     };
     const key = binding(0, 'key');
@@ -546,7 +550,7 @@ function implicitSelfDiagnostics(
     if (info && localAt(info, name, occurrence.range.start)) continue;
     let members = membersCache.get(method.className);
     if (!members) {
-      members = project ? project.getKnownFieldNames(method.className) : new Set();
+      members = project ? project.getKnownStorageFieldNames(method.className) : new Set();
       membersCache.set(method.className, members);
     }
     if (!members.has(name)) continue;
@@ -726,6 +730,13 @@ function ormFieldNamesForClasses(project: ProjectIndex, classes: Iterable<string
   return fields;
 }
 
+function hasDefaultGetter(project: ProjectIndex, classes: Iterable<string>): boolean {
+  for (const className of classes) {
+    if (project.findMethodDeclarations(className, 'GET_DEFAULT').length > 0) return true;
+  }
+  return false;
+}
+
 function compareOptionKey(
   project: ProjectIndex,
   classes: Iterable<string>,
@@ -734,6 +745,7 @@ function compareOptionKey(
   items: RuleItem[],
   kindLabel: string,
 ): void {
+  if (hasDefaultGetter(project, classes)) return;
   const fields = ormFieldNamesForClasses(project, classes);
   if (fields.size === 0) return;
   if (fields.has(key)) return;
@@ -874,11 +886,28 @@ function optionKeyDiagnostics(
 }
 
 function isCleanFunctionCall(call: CallSite): boolean {
+  if (call.callSyntax === 'static') {
+    if (call.className === 'json' && call.methodName === 'string') return true;
+    if (call.className === 'math' && CLEAN_FUNCTION_NAMES.has(call.methodName)) return true;
+  }
+  return call.callSyntax === 'method' && call.methodName === 'sql-string';
+}
+
+function isJsonStringCall(call: CallSite): boolean {
   return (
     call.callSyntax === 'static' &&
     call.className === 'json' &&
     call.methodName === 'string'
   );
+}
+
+function isFullAssignmentRhs(file: IndexedFile, write: VariableOccurrence, call: CallSite): boolean {
+  const construct = write.node.children
+    .map((child) => child.node)
+    .find((node): node is NonNullable<typeof node> => !!node && /Constructor$/.test(node.type));
+  if (!construct) return false;
+  const content = file.text.slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1));
+  return content.trim() === file.text.slice(call.range.start, call.range.end);
 }
 
 function isHtmlTaintCall(call: CallSite): boolean {
@@ -1049,6 +1078,7 @@ function untaintedJsonHtmlDiagnostics(
     if (inRoundCondition) continue;
     const write = enclosingWriteForCall(parsed, call);
     if (write) {
+      if (!isJsonStringCall(call) && !isFullAssignmentRhs(file, write, call)) continue;
       const method = parsed.enclosingMethod(call.range.start);
       if (!method) continue;
       const html = enclosingConstructHasHtml(parsed, text, write.range);
@@ -1065,6 +1095,7 @@ function untaintedJsonHtmlDiagnostics(
       if (output) items.push({ range: callRange, message: JSON_HTML_MESSAGE });
       continue;
     }
+    if (!isJsonStringCall(call)) continue;
     if (template || enclosingConstructHasHtml(parsed, text, call.range)) {
       items.push({ range: callRange, message: JSON_HTML_MESSAGE });
     }

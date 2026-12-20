@@ -582,6 +582,7 @@ export class ProjectIndex {
   private dynamicPropertyClasses = new Set<string>();
   private knownMemberNamesCache = new Map<string, Set<string>>();
   private knownFieldNamesCache = new Map<string, Set<string>>();
+  private knownStorageFieldNamesCache = new Map<string, Set<string>>();
   private globalFieldNames = new Set<string>();
   private foreachBindingsByFile = new Map<string, ForeachBindingInfo[]>();
   private assignedPropertyTypes = new Map<string, StaticValue[]>();
@@ -2020,6 +2021,7 @@ export class ProjectIndex {
     this.dynamicPropertyClasses.clear();
     this.knownMemberNamesCache.clear();
     this.knownFieldNamesCache.clear();
+    this.knownStorageFieldNamesCache.clear();
     this.globalFieldNames.clear();
     this.foreachBindingsByFile.clear();
     this.assignedPropertyTypes.clear();
@@ -2187,8 +2189,14 @@ export class ProjectIndex {
           call.enclosingMethod?.className
         ) {
           const ownerClass = call.enclosingMethod.className;
+          const helperMethod = ['defProperty', 'defReadProperty', 'defReadWriteProperty'].includes(
+            call.enclosingMethod.name,
+          );
           const arg = call.arguments[0];
-          const literal = arg?.literalText?.trim();
+          const rawLiteral = arg?.literalText;
+          const literal = rawLiteral
+            ? this.splitTopLevelSemicolon(rawLiteral)[0]?.text.trim()
+            : undefined;
           if (
             arg &&
             (arg.syntax === 'square' || arg.syntax === 'curly') &&
@@ -2201,7 +2209,7 @@ export class ProjectIndex {
               this.declaredPropertyNamesByClass.set(ownerClass, names);
             }
             names.add(literal);
-          } else {
+          } else if (!helperMethod) {
             this.dynamicPropertyClasses.add(ownerClass);
           }
         }
@@ -2867,6 +2875,15 @@ export class ProjectIndex {
     return names;
   }
 
+  /** Имена полей и модулей класса без явных property-getter'ов. */
+  getKnownStorageFieldNames(className: string): Set<string> {
+    const cached = this.knownStorageFieldNamesCache.get(className);
+    if (cached) return cached;
+    const names = this.classFieldNames(className);
+    this.knownStorageFieldNamesCache.set(className, names);
+    return names;
+  }
+
   /** Имена полей, свойств и модулей класса с учётом предков и миксинов. */
   getKnownFieldNames(className: string): Set<string> {
     const cached = this.knownFieldNamesCache.get(className);
@@ -2902,7 +2919,7 @@ export class ProjectIndex {
   }
 
   hasDynamicProperties(className: string): boolean {
-    return this.dynamicPropertyClasses.has(className);
+    return this.classLineage(className).some((cls) => this.dynamicPropertyClasses.has(cls));
   }
 
   resolveClassProperty(className: string, propName: string): ChainSegmentResolution {
