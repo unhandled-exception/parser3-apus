@@ -26,6 +26,16 @@
 
 ### Изменено
 
+- `apus build` на Linux всегда собирает Parser3 с hardening flags:
+  `-D_FORTIFY_SOURCE=3` (пробник: при отказе `=3` берётся `=2`, при отказе
+  обоих FORTIFY отключается с предупреждением), `-fstack-protector-strong`
+  и `-Wl,-z,relro,-z,now`
+  (`CFLAGS`, `CXXFLAGS`, `LDFLAGS`); на macOS — только
+  `-fstack-protector-strong`. Набор печатается в выводе сборки и пишется в
+  `build/receipt.txt` строкой `hardening:`; `build:`-профиль не меняется.
+  `_GLIBCXX_ASSERTIONS` не включён до upstream-патча, vendored-библиотеки не
+  усиливаются; baseline size gate перезаписан, подробности — ADR 0018 и
+  `docs/research/366-hardening-flags.md` (#383).
 - Синхронизация с upstream [master@2a7a09b27](https://github.com/artlebedev/parser3/commit/2a7a09b274429d333b43d7be424f669acb5bcafe)
   (27 коммитов с `3e6cc8ef`, tip от 2026-12-18, `v3.5.1-646-g2a7a09b27`,
   версия upstream остаётся `3.5.2rc`): charset/content-type/BOM — `file::*`
