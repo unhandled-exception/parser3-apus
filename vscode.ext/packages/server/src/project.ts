@@ -2889,28 +2889,18 @@ export class ProjectIndex {
   getKnownMemberNames(className: string): Set<string> {
     const cached = this.knownMemberNamesCache.get(className);
     if (cached) return cached;
-    const names = this.classFieldNames(className);
-    const classChain = [
+    const names = new Set(this.getKnownFieldNames(className));
+    for (const cls of [
       className,
       ...this.getClassAncestors(className),
       ...this.getClassMixins(className),
-    ];
-    const seen = new Set<string>();
-    for (const cls of classChain) {
-      if (seen.has(cls)) continue;
-      seen.add(cls);
+    ]) {
       for (const methodName of this.methodsByClass.get(cls)?.keys() ?? []) {
         names.add(methodName);
-        if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
-          names.add(methodName.slice(4));
-        }
       }
     }
     for (const methodName of this.getClassMethodNames(className)) {
       names.add(methodName);
-      if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
-        names.add(methodName.slice(4));
-      }
     }
     this.knownMemberNamesCache.set(className, names);
     return names;

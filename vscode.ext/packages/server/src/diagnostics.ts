@@ -139,6 +139,9 @@ const CONTROL_FLOW_CALLS = new Set([
   'try',
 ]);
 
+const JSON_HTML_MESSAGE =
+  'Чистый результат ^json:string в HTML не экранируется; оберните его в ^taint[html][…] или ^apply-taint[html][…]';
+
 
 
 export interface DiagnosticsContext {
@@ -238,10 +241,6 @@ function receiverMethodSupport(
   return 'absent';
 }
 
-function rangeText(text: string, range: Range): string {
-  return text.slice(range.start, range.end);
-}
-
 function isDynamicOccurrence(occurrence: VariableOccurrence, text: string): boolean {
   let headEnd = occurrence.range.end;
   if (occurrence.node.detail?.isPut) {
@@ -300,7 +299,6 @@ interface MethodLocalInfo {
   localNames: Set<string>;
   declaredNames: Set<string>;
   writeRanges: Map<string, Range[]>;
-  dynamic: boolean;
 }
 
 function methodKey(method: MethodDeclaration): string {
@@ -426,7 +424,6 @@ function collectMethodLocalInfos(
       localNames,
       declaredNames,
       writeRanges,
-      dynamic: false,
     });
   }
   const foreachScopes = [
@@ -462,17 +459,6 @@ function localAt(info: MethodLocalInfo | undefined, name: string, offset: number
   return false;
 }
 
-function classNamesForFile(parsed: ParseResult): string[] {
-  const names: string[] = [];
-  for (const method of parsed.symbols.methods) {
-    if (!names.includes(method.className)) names.push(method.className);
-  }
-  for (const decl of parsed.symbols.classes) {
-    if (!names.includes(decl.name)) names.push(decl.name);
-  }
-  return names;
-}
-
 function undefinedLocalDiagnostics(
   file: IndexedFile,
   project: ProjectIndex | undefined,
@@ -496,9 +482,6 @@ function undefinedLocalDiagnostics(
   for (const occurrence of parsed.symbols.variables) {
     if (occurrence.kind !== 'read') continue;
     if (occurrence.rawName === 'self' || !occurrence.rawName) continue;
-    if (occurrence.propertyChain.length > 0) {
-      // Проверяем базовое имя цепочки, но не динамические сегменты.
-    }
     if (isDynamicOccurrence(occurrence, text)) continue;
     if (isInsideDynamicIndex(occurrence, parsed.symbols.variables, text)) continue;
     if (isDynamicAt(parsed, project, file, occurrence.range.start)) continue;
@@ -918,16 +901,16 @@ function isTaintWrapperCall(call: CallSite): boolean {
 }
 
 function isInsideCallArgument(
-  parsed: ParseResult,
   call: CallSite,
   range: Range,
   syntax?: 'round' | 'square' | 'curly',
 ): boolean {
-  for (const argument of call.arguments) {
-    if (syntax && argument.syntax !== syntax) continue;
-    if (argument.range.start <= range.start && argument.range.end >= range.end) return true;
-  }
-  return false;
+  return call.arguments.some(
+    (argument) =>
+      (!syntax || argument.syntax === syntax) &&
+      argument.range.start <= range.start &&
+      argument.range.end >= range.end,
+  );
 }
 
 function containsHtmlLiteral(text: string, range: Range): boolean {
@@ -1007,26 +990,24 @@ function enclosingCallForRange(parsed: ParseResult, range: Range): CallSite | un
 function readIsOutputInTemplate(
   parsed: ParseResult,
   occurrence: VariableOccurrence,
-  text: string,
 ): boolean {
-  // Чтение внутри круглого аргумента условия/выражения — не вывод HTML.
   for (const call of parsed.symbols.calls) {
     if (call.range.start > occurrence.range.start || call.range.end < occurrence.range.end) {
       continue;
     }
-    if (isInsideCallArgument(parsed, call, occurrence.range, 'round')) {
-      if (CONTROL_FLOW_CALLS.has(call.methodName)) return false;
+    if (
+      isTaintWrapperCall(call) &&
+      isInsideCallArgument(call, occurrence.range)
+    ) {
+      return false;
     }
-  }
-  for (const call of parsed.symbols.calls) {
-    if (call.range.start > occurrence.range.start || call.range.end < occurrence.range.end) {
-      continue;
-    }
-    if (isTaintWrapperCall(call) && isInsideCallArgument(parsed, call, occurrence.range)) {
+    if (
+      CONTROL_FLOW_CALLS.has(call.methodName) &&
+      isInsideCallArgument(call, occurrence.range, 'round')
+    ) {
       return false;
     }
   }
-  void text;
   return true;
 }
 
@@ -1047,7 +1028,7 @@ function variableReadsInOutput(
     }
     if (isDynamicOccurrence(occurrence, text)) continue;
     if (template) {
-      if (readIsOutputInTemplate(parsed, occurrence, text)) return true;
+      if (readIsOutputInTemplate(parsed, occurrence)) return true;
       continue;
     }
     if (enclosingConstructHasHtml(parsed, text, occurrence.range)) return true;
@@ -1075,7 +1056,7 @@ function untaintedJsonHtmlDiagnostics(
     const inRoundCondition =
       !!enclosing &&
       CONTROL_FLOW_CALLS.has(enclosing.methodName) &&
-      isInsideCallArgument(parsed, enclosing, call.range, 'round');
+      isInsideCallArgument(enclosing, call.range, 'round');
     if (inRoundCondition) continue;
     const write = enclosingWriteForCall(parsed, call);
     if (write) {
@@ -1083,24 +1064,20 @@ function untaintedJsonHtmlDiagnostics(
       if (!method) continue;
       const html = enclosingConstructHasHtml(parsed, text, write.range);
       const output =
-        template
-          ? html || variableReadsInOutput(parsed, text, write.rawName, method, write.range.end, true)
-          : html || variableReadsInOutput(parsed, text, write.rawName, method, write.range.end, false);
-      if (output) {
-        items.push({
-          range: callRange,
-          message:
-            'Чистый результат ^json:string в HTML не экранируется; оберните его в ^taint[html][…] или ^apply-taint[html][…]',
-        });
-      }
+        html ||
+        variableReadsInOutput(
+          parsed,
+          text,
+          write.rawName,
+          method,
+          write.range.end,
+          template,
+        );
+      if (output) items.push({ range: callRange, message: JSON_HTML_MESSAGE });
       continue;
     }
     if (template || enclosingConstructHasHtml(parsed, text, call.range)) {
-      items.push({
-        range: callRange,
-        message:
-          'Чистый результат ^json:string в HTML не экранируется; оберните его в ^taint[html][…] или ^apply-taint[html][…]',
-      });
+      items.push({ range: callRange, message: JSON_HTML_MESSAGE });
     }
   }
   return items;
