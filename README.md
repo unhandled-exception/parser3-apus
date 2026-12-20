@@ -137,8 +137,9 @@ pristine-база upstream: коммиты форка туда не попада
 На GitHub защищены обе ветки — `apus-dev` и `master`: изменения идут только
 через PR, force-push и удаление запрещены. Единственный required status check —
 агрегатор `ci` из `.github/workflows/ci.yml`. Обязательный approve в GitHub
-не включён: владелец — единственный ревьюер, а approval и `code-review`
-остаются процессными требованиями из `AGENTS.md`.
+не включён: владелец — единственный ревьюер, а approval и порядок «сначала
+`code-simplifier`, потом `code-review`» остаются процессными требованиями из
+`AGENTS.md`.
 
 После merge PR ветка удаляется сразу: remote-ветка удаляется автоматически
 (`delete_branch_on_merge`), локально — `tools/cleanup-branches.sh`. По
@@ -411,6 +412,9 @@ win32-зависимости) — отдельный тикет T28. Локал
   Уведомления о зависимостях, упакованных в расширение и сервер, лежат в
   `THIRD_PARTY_NOTICES.md` в `packages/extension` и `packages/server`.
 - `skills/` — MIT, см. `skills/LICENSE.md`.
+- `.opencode/skills/code-simplifier/` — сторонний скилл Anthropic под
+  Apache-2.0, см. `.opencode/skills/code-simplifier/LICENSE`; источник и
+  изменения перечислены в начале `SKILL.md`.
 - Остальные наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) —
   GPLv2, совместимо с Parser3; полный текст лежит в корневом `LICENSE.md`.
   GPL, ранее проставленный в `lab/` и `vscode.ext/`, был ошибкой; его
