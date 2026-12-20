@@ -2851,7 +2851,7 @@ export class ProjectIndex {
     return names;
   }
 
-  /** Имена полей и модулей класса без явных property-getter'ов. */
+  /** Имена полей и модулей класса без явных свойств GET_ и SET_. */
   getKnownStorageFieldNames(className: string): Set<string> {
     const cached = this.knownStorageFieldNamesCache.get(className);
     if (cached) return cached;
@@ -2874,6 +2874,16 @@ export class ProjectIndex {
     }
     this.knownFieldNamesCache.set(className, names);
     return names;
+  }
+
+  getAssignedModuleClasses(className: string): string[] {
+    const result: string[] = [];
+    for (const cls of this.classLineage(className)) {
+      for (const binding of this.modulesByClass.get(cls)?.values() ?? []) {
+        if (!result.includes(binding.className)) result.push(binding.className);
+      }
+    }
+    return result;
   }
 
   /** Имена полей, свойств, модулей и методов класса с учётом предков и миксинов. */

@@ -294,7 +294,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onDidChangeConfiguration((change) => {
-    diagnosticRules = parseDiagnosticRuleSettings(change.settings);
+    const settings = change.settings as Record<string, unknown> | null | undefined;
+    if (!settings || typeof settings !== 'object' || !('diagnostics' in settings)) return;
+    diagnosticRules = parseDiagnosticRuleSettings(settings);
     republishAllDiagnostics();
   });
 

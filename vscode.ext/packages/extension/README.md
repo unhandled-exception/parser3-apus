@@ -225,15 +225,16 @@ Node.js. For another editor or a system installation, use the standalone
   dynamic names `$[expr]`, `${…}`, `$$name`, `$obj.[$expr]`,
   `^self.[$name]`, `^process`/`^eval`, `$match`, `$exception`, `$caller`,
   `foreach` and loop variables are skipped; classes with dynamic
-  `defProperty`/`defReadProperty` are skipped), `implicit-self-field` (bare
+  `defProperty`/`defReadProperty`/`defReadWriteProperty` are skipped), `implicit-self-field` (bare
   read of a known storage field or module in an `@OPTIONS locals` class
-  resolves through `$self`; explicit `@GET_*`/`@SET_*` property-getter reads
+  resolves through `$self`; explicit `@GET_*`/`@SET_*` property reads
   are skipped), `missing-locals` (class without `@OPTIONS locals` with `$l…`
   assignments or `^for`), `option-key` (typo in a documented
-  `## aOptions.<name>` option or in an ORM `new`, `modify`, `shift`,
-  `modifyAll`, `delete`, `select`, `aggregate`, `orderBy`, `groupBy`,
-  `_defaultOrderBy` or `_defaultGroupBy` key; `@GET_DEFAULT` classes are
-  skipped), `untainted-json-html` (clean `^json:string`, `math:md5`,
+  `## aOptions.<name>` option, in ORM data keys `new`, `modify`, `shift`,
+  `modifyAll`, or in `orderBy`, `groupBy` keys of `all`, `select`, `delete`,
+  `shift`, `modifyAll`, `aggregate` and `_defaultOrderBy`/`_defaultGroupBy`;
+  `@GET_DEFAULT` classes are skipped), `untainted-json-html` (clean
+  `^json:string`, `math:md5`,
   `math:digest`, `math:uuid` or `sql-string` output into HTML without
   `^taint[html]` or `^apply-taint[html]`; non-JSON clean functions are checked
   through local variable assignment) and `call-vs-construct` (known
@@ -582,15 +583,15 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   в классе с `@OPTIONS locals`; шаблоны, динамические имена `$[expr]`, `${…}`,
   `$$name`, `$obj.[$expr]`, `^self.[$name]`, `^process`/`^eval`, `$match`,
   `$exception`, `$caller`, переменные `foreach` и циклов пропускаются; классы
-  с динамическим `defProperty`/`defReadProperty` пропускаются),
+  с динамическим `defProperty`/`defReadProperty`/`defReadWriteProperty` пропускаются),
   `implicit-self-field` (чтение известного поля или модуля в классе с
-  `@OPTIONS locals` уходит в `$self`; явные чтения property-getter'ов
-  `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
+  `@OPTIONS locals` уходит в `$self`; явные чтения `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
   `@OPTIONS locals` с присваиваниями `$l…` или `^for`), `option-key` (опечатка
-  в документированной опции `## aOptions.<name>` или в ORM-ключе `new`,
-  `modify`, `shift`, `modifyAll`, `delete`, `select`, `aggregate`, `orderBy`,
-  `groupBy`, `_defaultOrderBy` или `_defaultGroupBy`; классы с `@GET_DEFAULT`
-  пропускаются), `untainted-json-html` (вывод чистого результата `^json:string`,
+  в документированной опции `## aOptions.<name>`, в ключах данных ORM `new`,
+  `modify`, `shift`, `modifyAll` или в ключах `orderBy`, `groupBy` вызовов
+  `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate` и
+  `_defaultOrderBy`/`_defaultGroupBy`; классы с `@GET_DEFAULT` пропускаются),
+  `untainted-json-html` (вывод чистого результата `^json:string`,
   `math:md5`, `math:digest`, `math:uuid` или `sql-string` в HTML без
   `^taint[html]` или `^apply-taint[html]`; чистые функции кроме JSON проверяются
   через присваивание локальной переменной) и `call-vs-construct` (метод

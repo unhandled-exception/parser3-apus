@@ -1696,6 +1696,16 @@ describe('LSP server over stdio', () => {
       '@run[aOptions]',
       '## aOptions.argName',
       '  $aOptions.agrName[1]',
+      '@use[]',
+      '  $self.sut[^GetterOptions::create[]]',
+      '  ^self.sut.new[$.isAdmn(true)]',
+      '@CLASS',
+      'GetterChild',
+      '@BASE',
+      'GetterOptions',
+      '@run[aOptions]',
+      '## aOptions.argName',
+      '  $aOptions.agrName[1]',
       '',
     ].join('\n');
     const pageFile = path.join(dir, 'page.pt');
@@ -1707,6 +1717,11 @@ describe('LSP server over stdio', () => {
       '$lNow[^date::now[]]',
       '$lDate[^lNow.sql-string[]]',
       '<pre>$lDate</pre>',
+      '$lText[plain]',
+      '<pre>^lText.sql-string[]</pre>',
+      '$lOrder[^lOrder.sql-string[]]',
+      '$lOrder[^date::now[]]',
+      '<pre>$lOrder</pre>',
       '',
     ].join('\n');
     const ormFile = path.join(dir, 'orm.p');
@@ -1815,6 +1830,7 @@ describe('LSP server over stdio', () => {
         pageUri,
         (items) => items.filter((item) => item.code === 'untainted-json-html').length >= 3,
       );
+      expect(pageDiagnostics).toHaveLength(3);
       const pageActions = await actionAt(pageUri, pageDiagnostics[0].range.start);
       const taintAction = pageActions.find((a) => a.title === 'Обернуть в ^taint[html]');
       expect(taintAction?.edit?.changes[pageUri][0].newText).toBe(

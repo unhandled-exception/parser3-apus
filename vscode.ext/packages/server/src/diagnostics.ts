@@ -721,11 +721,16 @@ function documentedOptionsForMethod(parsed: ParseResult, text: string, method: M
 
 function classHierarchyAndMixins(project: ProjectIndex, classes: Iterable<string>): Set<string> {
   const result = new Set<string>();
-  for (const className of classes) {
-    if (!className) continue;
+  const queue = [...classes].filter(Boolean);
+  while (queue.length > 0) {
+    const className = queue.shift()!;
+    if (result.has(className)) continue;
     result.add(className);
-    for (const ancestor of project.getClassAncestors(className)) result.add(ancestor);
-    for (const mixin of project.getClassMixins(className)) result.add(mixin);
+    queue.push(
+      ...project.getClassAncestors(className),
+      ...project.getClassMixins(className),
+      ...project.getAssignedModuleClasses(className),
+    );
   }
   return result;
 }
@@ -772,6 +777,27 @@ function compareOptionKey(
   });
 }
 
+function hasDefaultGetterInFile(parsed: ParseResult, className: string): boolean {
+  const queue = [className];
+  const visited = new Set<string>();
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    if (
+      parsed.symbols.methods.some(
+        (method) => method.className === current && method.name === 'GET_DEFAULT',
+      )
+    ) {
+      return true;
+    }
+    for (const decl of parsed.symbols.classes) {
+      if (decl.name === current && decl.baseName) queue.push(decl.baseName);
+    }
+  }
+  return false;
+}
+
 function optionKeyDiagnostics(
   file: IndexedFile,
   project: ProjectIndex | undefined,
@@ -792,7 +818,13 @@ function optionKeyDiagnostics(
       if (!method) continue;
       const documented = documentedByMethod.get(methodKey(method));
       if (!documented) continue;
-      if (project && hasDefaultGetter(project, [method.className])) continue;
+      if (
+        project
+          ? hasDefaultGetter(project, [method.className])
+          : hasDefaultGetterInFile(parsed, method.className)
+      ) {
+        continue;
+      }
       const keys = documented.get(occurrence.rawName);
       if (!keys) continue;
       if (isDynamicOccurrence(occurrence, text)) continue;
@@ -924,11 +956,17 @@ function receiverIsDate(
   const first = segments[0]!;
   const normalized = first.startsWith('$') ? first.slice(1) : first;
   const method = file.parse.enclosingMethod(call.range.start);
-  const searchFiles = segments.length === 1
-    ? [file]
-    : project?.getFiles() ?? [file];
   if (['self', 'this', 'aThis'].includes(normalized)) {
     if (segments.length !== 2) return false;
+    const className = method?.className;
+    if (!className || !project) return false;
+    const classes = classHierarchyAndMixins(project, [className]);
+    const searchFiles: IndexedFile[] = [];
+    for (const cls of classes) {
+      for (const decl of project.findClassDeclarations(cls)) {
+        if (!searchFiles.includes(decl.file)) searchFiles.push(decl.file);
+      }
+    }
     const fieldName = segments[1]!;
     for (const candidateFile of searchFiles) {
       for (const occurrence of candidateFile.parse.symbols.variables) {
@@ -952,6 +990,7 @@ function receiverIsDate(
     if (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end) {
       continue;
     }
+    if (occurrence.range.end > call.range.start) continue;
     if (isDateConstructText(putConstructText(file, occurrence))) return true;
   }
   return false;
@@ -1088,6 +1127,17 @@ function readIsOutputInTemplate(
   parsed: ParseResult,
   occurrence: VariableOccurrence,
 ): boolean {
+  if (
+    parsed.symbols.variables.some(
+      (candidate) =>
+        candidate !== occurrence &&
+        candidate.kind === 'write' &&
+        candidate.range.start <= occurrence.range.start &&
+        candidate.range.end >= occurrence.range.end,
+    )
+  ) {
+    return false;
+  }
   for (const call of parsed.symbols.calls) {
     if (call.range.start > occurrence.range.start || call.range.end < occurrence.range.end) {
       continue;
