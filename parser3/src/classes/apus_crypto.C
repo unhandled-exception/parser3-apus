@@ -15,6 +15,7 @@
 
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
+#include "pa_vbool.h"
 #include "pa_vfile.h"
 #include "pa_vhash.h"
 #include "pa_vstring.h"
@@ -22,6 +23,7 @@
 #include "pa_charsets.h"
 #include "pa_base64.h"
 #include "pa_apus_crypto.h"
+#include "pa_apus_crypto_openssl.h"
 #include "argon2.h"
 #include "apus_crypto_policy.h"
 #include "apus_string_bytes.h"
@@ -538,6 +540,39 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 		String::L_CLEAN));
 }
 
+static void _argon2id_verify(Request& r, MethodParams& params) {
+	const String& password_string =
+		params.as_string(0, PARAMETER_MUST_BE_STRING);
+	const String& hash_string =
+		params.as_string(1, PARAMETER_MUST_BE_STRING);
+	std::string password = password_utf8_strict(password_string, r);
+	ScopedWipe password_guard(password);
+	if(password.empty())
+		throw Exception(PARSER_RUNTIME, 0,
+			apus_crypto_policy::ARGON2_EMPTY_PASSWORD);
+
+	apus_crypto_policy::Argon2_request request;
+	apus_crypto_policy::Argon2_status status =
+		apus_crypto_policy::parse_argon2_verify_hash_string(
+			hash_string_utf8(hash_string, r), request);
+	if(status != apus_crypto_policy::Argon2_status::Ok)
+		argon2_status_fail(status);
+
+	std::string computed_hash(static_cast<std::size_t>(request.hash_len), '\0');
+	ScopedWipe computed_hash_guard(computed_hash);
+	int result = argon2id_hash_raw(request.t, request.m, request.p,
+		&password[0], password.size(),
+		&request.salt[0], request.salt.size(),
+		&computed_hash[0], computed_hash.size());
+	if(result != ARGON2_OK)
+		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s",
+			argon2_error_message(result));
+
+	bool match = pa_apus_crypto::openssl::constant_time_equal(
+		computed_hash.data(), request.hash.data(), computed_hash.size());
+	r.write(VBool::get(match));
+}
+
 static void _openssl_version(Request& r, MethodParams&) {
 	r.write(*new VString(pa_apus_crypto::openssl_version()));
 }
@@ -550,6 +585,7 @@ MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);
 	add_native_method("genpassword", Method::CT_STATIC, _genpassword, 0, 1);
 	add_native_method("argon2id-crypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
+	add_native_method("argon2id-verify", Method::CT_STATIC, _argon2id_verify, 2, 2);
 	add_native_method("openssl-version", Method::CT_STATIC, _openssl_version, 0, 0);
 	add_native_method("p3c-info", Method::CT_STATIC, _p3c_info, 1, 1);
 }
