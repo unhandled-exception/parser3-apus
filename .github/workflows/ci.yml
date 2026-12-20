@@ -7,6 +7,11 @@ on:
   pull_request:
     branches:
       - apus-dev
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
 
 permissions:
   contents: read
@@ -26,6 +31,7 @@ jobs:
       skills: ${{ steps.filter.outputs.skills }}
       vscode: ${{ steps.filter.outputs.vscode }}
       catalog: ${{ steps.filter.outputs.catalog }}
+      windows: ${{ steps.filter.outputs.windows }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,21 +44,23 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git fetch origin "${{ github.base_ref }}"
             base="origin/${{ github.base_ref }}"
-            files="$(git diff --name-only "$base...HEAD")"
+            diff_range="$base...HEAD"
           else
             before="${{ github.event.before }}"
             if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
-              files="$(git diff --name-only HEAD~1 HEAD || true)"
+              diff_range="HEAD~1 HEAD"
             else
-              files="$(git diff --name-only "$before" "${{ github.sha }}")"
+              diff_range="$before ${{ github.sha }}"
             fi
           fi
+          files="$(git diff --name-only $diff_range || true)"
           core=false
           harness=false
           lint=false
           skills=false
           vscode=false
           catalog=false
+          windows=false
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
@@ -92,14 +100,23 @@ jobs:
                 catalog=true
                 ;;
             esac
+            case "$file" in
+              parser3/parser3.sln|parser3/*.vcproj|parser3/*.cmd|parser3/*.bat|unit/build-msvc.cmd|tools/windows/*|docker/known-failures-windows.txt|.gitattributes|.github/workflows/ci.yml|.github/workflows/windows-full.yml)
+                windows=true
+                ;;
+            esac
           done <<< "$files"
+          if [ "$windows" = false ] && git diff -U0 --no-color $diff_range | grep -Eq '^[+-].*(_WIN32|WIN32|_MSC_VER|__MINGW)'; then
+            windows=true
+          fi
           echo "core=$core" >> "$GITHUB_OUTPUT"
           echo "harness=$harness" >> "$GITHUB_OUTPUT"
           echo "lint=$lint" >> "$GITHUB_OUTPUT"
           echo "skills=$skills" >> "$GITHUB_OUTPUT"
           echo "vscode=$vscode" >> "$GITHUB_OUTPUT"
           echo "catalog=$catalog" >> "$GITHUB_OUTPUT"
-          echo "core=$core harness=$harness lint=$lint skills=$skills vscode=$vscode catalog=$catalog"
+          echo "windows=$windows" >> "$GITHUB_OUTPUT"
+          echo "core=$core harness=$harness lint=$lint skills=$skills vscode=$vscode catalog=$catalog windows=$windows"
 
   linux-amd64:
     needs: changes
@@ -191,9 +208,10 @@ jobs:
           sh unit/sh/t-skills-version.sh
           sh unit/sh/t-project-skills.sh
 
-  # Full Parser3 Windows build still uses legacy VS2008 .vcproj files and
-  # external win32 dependencies not kept in this repo. These jobs validate the
-  # new crypto core with MSVC and MinGW/MSYS2.
+  # Windows crypto-core unit tests run on every core change. The full Parser3
+  # Windows build and tests/run_tests.cmd are in windows-full.yml and run only
+  # for Windows-specific changes, the ci:windows PR label, manual dispatch or
+  # release tags.
   windows-msvc:
     needs: changes
     if: needs.changes.outputs.core == 'true'
@@ -235,6 +253,11 @@ jobs:
       - name: Build and run crypto unit tests (OpenSSL)
         shell: msys2 {0}
         run: make -C unit test CC=gcc CXX=g++
+
+  windows-full:
+    needs: changes
+    if: needs.changes.outputs.windows == 'true' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:windows'))
+    uses: ./.github/workflows/windows-full.yml
 
   reference:
     needs: changes
@@ -340,6 +363,7 @@ jobs:
       - skills-check
       - windows-msvc
       - windows-msys2
+      - windows-full
       - reference
       - lint
       - vscode-check

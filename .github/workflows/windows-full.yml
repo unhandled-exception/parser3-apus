@@ -1,0 +1,53 @@
+name: windows-full
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            base-devel
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-openssl
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-pcre2
+            mingw-w64-x86_64-libxml2
+            mingw-w64-x86_64-libxslt
+            mingw-w64-x86_64-hiredis
+            mingw-w64-x86_64-cmake
+            diffutils
+      - name: Build full Parser3
+        shell: msys2 {0}
+        run: ./tools/windows/build.sh
+      - name: Set timezone to GMT+3
+        shell: pwsh
+        run: tzutil /s "Russian Standard Time"
+      - name: Run tests/run_tests.cmd
+        shell: msys2 {0}
+        run: |
+          set -eu
+          ROOT=$(pwd)
+          cd parser3/tests
+          export DIFF_DIR="$(cygpath -w /usr/bin)"
+          if ! cmd //c run_tests.cmd > /tmp/run_tests.log 2>&1; then
+            tail -50 /tmp/run_tests.log
+            exit 1
+          fi
+          tail -5 /tmp/run_tests.log
+          cd "$ROOT"
+          KNOWN_FAILURES="$ROOT/docker/known-failures-windows.txt" sh docker/check-tests.sh

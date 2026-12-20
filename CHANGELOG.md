@@ -8,6 +8,20 @@
 
 ### Добавлено
 
+- Полная сборка Parser3/Apus под Windows в MSYS2/MinGW: `tools/windows/build.sh`
+  собирает Boehm GC и rabbitmq-c из `lib_src/`, использует PCRE2,
+  libxml2/libxslt, hiredis и обязательный OpenSSL ≥ 3.0 из pacman, собирает
+  Parser3 в копии `build/windows/parser3` и отключает safe mode (как в
+  MSVC-сборке); `tools/windows/adapt-mingw.sh` применяет MinGW-адаптацию
+  (`_MSC_VER` → `_WIN32`, `configure` и т. п.) к копии сборки с проверками
+  шаблонов, не трогая отслеживаемый `parser3/` (ADR 0019);
+  `parser3/tests/run_tests.cmd` принимает пути и `DIFF_DIR` из
+  окружения и находит `diff.exe -b` в `PATH`, а фикстура `cat-windows.sh`
+  использует `sh`/`cat` из `PATH` вместо путей Cygwin; добавлены
+  `.gitattributes` с LF-концами строк (CRLF для `.cmd`/`.bat`) и известные Windows-отличия
+  `docker/known-failures-windows.txt`; workflow `windows-full` запускает
+  сборку и тесты по тегу `v*`, вручную, по Windows-специфичным изменениям и
+  метке PR `ci:windows` (#45).
 - `^apus/crypto:argon2id-verify` — проверка пароля Argon2id по полной
   хеш-строке за постоянное время через `CRYPTO_memcmp`; возвращает `bool`,
   неполная или битая хеш-строка отклоняется (ADR 0004); unit-тесты и golden

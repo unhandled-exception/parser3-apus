@@ -48,6 +48,15 @@ together with the patch and README index/history, and keep `.md` and
 `.textile` in sync. Write only about Parser3 upstream: do not mention Apus,
 fork code or Apus-specific formats.
 
+## Build-time adaptation vs upstream patch
+
+Platform and build adaptations that only make the upstream tree build on
+another toolchain or OS live in build-time scripts under `tools/<platform>/`
+and are applied to the disposable build copy (ADR 0019). Do not put them into
+tracked `parser3/` or the upstream patch; if an adaptation is useful upstream,
+prepare a standalone entry in `upstream-patches/`. Behavioural changes to
+Parser3 still belong in `parser3/` and the Apus upstream patch.
+
 ## Excluded from the upstream patch
 
 Everything outside `parser3/`, including:

@@ -1,4 +1,4 @@
-#!c:\cygwin\bin\sh.exe
+#!sh
 
 if [ $1 = "halt" ]
 then
@@ -7,7 +7,7 @@ fi
 
 if [ $1 = "stdin" ]
 then
-	c:/cygwin/bin/cat.exe
+	cat
 	exit 0
 fi
 
@@ -35,7 +35,7 @@ then
 	echo "$5"
 fi
 
-c:/cygwin/bin/cat.exe -s $3
+cat -s $3
 
 if [ -n "$4" ]
 then
