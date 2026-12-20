@@ -778,19 +778,13 @@ function compareOptionKey(
 }
 
 function hasDefaultGetterInFile(parsed: ParseResult, className: string): boolean {
+  if (parsed.symbols.methods.some((method) => method.name === 'GET_DEFAULT')) return true;
   const queue = [className];
   const visited = new Set<string>();
   while (queue.length > 0) {
     const current = queue.shift()!;
     if (visited.has(current)) continue;
     visited.add(current);
-    if (
-      parsed.symbols.methods.some(
-        (method) => method.className === current && method.name === 'GET_DEFAULT',
-      )
-    ) {
-      return true;
-    }
     for (const decl of parsed.symbols.classes) {
       if (decl.name === current && decl.baseName) queue.push(decl.baseName);
     }
@@ -977,6 +971,16 @@ function receiverIsDate(
           occurrence.propertyChain[0] === fieldName &&
           isDateConstructText(putConstructText(candidateFile, occurrence))
         ) {
+          const occurrenceMethod = candidateFile.parse.enclosingMethod(
+            occurrence.range.start,
+          );
+          if (
+            candidateFile === file &&
+            occurrenceMethod === method &&
+            occurrence.range.end > call.range.start
+          ) {
+            continue;
+          }
           return true;
         }
       }
@@ -1330,8 +1334,11 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   return diagnostics;
 }
 
-export function parseDiagnosticRuleSettings(raw: unknown): DiagnosticRuleSettings {
-  const settings: DiagnosticRuleSettings = { ...DEFAULT_DIAGNOSTIC_RULES };
+export function parseDiagnosticRuleSettings(
+  raw: unknown,
+  base: DiagnosticRuleSettings = DEFAULT_DIAGNOSTIC_RULES,
+): DiagnosticRuleSettings {
+  const settings: DiagnosticRuleSettings = { ...base };
   if (!raw || typeof raw !== 'object') return settings;
   const object = raw as Record<string, unknown>;
   const source =

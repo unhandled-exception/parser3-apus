@@ -5,7 +5,10 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SymbolKind } from 'vscode-languageserver/node';
-import { DocumentManager } from '../packages/server/src';
+import {
+  DocumentManager,
+  parseDiagnosticRuleSettings,
+} from '../packages/server/src';
 
 const root = path.resolve(__dirname, '..');
 const serverBundle = path.join(root, 'packages', 'server', 'dist', 'parser3-apus-lsp.js');
@@ -1593,6 +1596,8 @@ describe('LSP server over stdio', () => {
       '<pre>^untaint[html]{^json:string[$aData]}</pre>',
       '<pre>^taint[as-is][^json:string[$aData]]</pre>',
       '<pre>^taint[js][^json:string[$aData]]</pre>',
+      '$lCopy[^json:string[$aData]]',
+      '$lHolder[$lCopy]',
       '',
     ].join('\n');
     fs.writeFileSync(file, text);
@@ -1693,6 +1698,8 @@ describe('LSP server over stdio', () => {
       'GetterOptions',
       '@GET_DEFAULT[aName]',
       '  $result[]',
+      '@create[]',
+      '  ^self.addFields[$.isAdmin[]]',
       '@run[aOptions]',
       '## aOptions.argName',
       '  $aOptions.agrName[1]',
@@ -1706,6 +1713,21 @@ describe('LSP server over stdio', () => {
       '@run[aOptions]',
       '## aOptions.argName',
       '  $aOptions.agrName[1]',
+      '@CLASS',
+      'ModuleGetterHost',
+      '@create[]',
+      '  ^self.assignModule[getter;mod_getter.p@ModGetter]',
+      '@run[aOptions]',
+      '## aOptions.argName',
+      '  $aOptions.agrName[1]',
+      '',
+    ].join('\n');
+    const modGetterFile = path.join(dir, 'mod_getter.p');
+    const modGetterText = [
+      '@CLASS',
+      'ModGetter',
+      '@GET_DEFAULT[aName]',
+      '  $result[]',
       '',
     ].join('\n');
     const pageFile = path.join(dir, 'page.pt');
@@ -1737,10 +1759,12 @@ describe('LSP server over stdio', () => {
     ].join('\n');
     fs.writeFileSync(fixFile, fixText);
     fs.writeFileSync(optsFile, optsText);
+    fs.writeFileSync(modGetterFile, modGetterText);
     fs.writeFileSync(pageFile, pageText);
     fs.writeFileSync(ormFile, ormText);
     const fixUri = pathToFileURL(fixFile).href;
     const optsUri = pathToFileURL(optsFile).href;
+    const modGetterUri = pathToFileURL(modGetterFile).href;
     const pageUri = pathToFileURL(pageFile).href;
     const ormUri = pathToFileURL(ormFile).href;
     const posOf = (text: string, needle: string, delta = 0) => {
@@ -1760,6 +1784,7 @@ describe('LSP server over stdio', () => {
       for (const [uri, text] of [
         [fixUri, fixText],
         [optsUri, optsText],
+        [modGetterUri, modGetterText],
         [pageUri, pageText],
         [ormUri, ormText],
       ] as const) {
@@ -1814,6 +1839,21 @@ describe('LSP server over stdio', () => {
         (items) => items.some((item) => item.code === 'option-key'),
       );
       expect(optsDiagnostics).toHaveLength(1);
+      const untitledUri = 'untitled:GetterDoc';
+      const untitledText = [
+        '@CLASS',
+        'UntitledGetter',
+        '@GET_DEFAULT[aName]',
+        '  $result[]',
+        '@run[aOptions]',
+        '## aOptions.argName',
+        '  $aOptions.agrName[1]',
+        '',
+      ].join('\n');
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: untitledUri, languageId: 'parser3', version: 1, text: untitledText },
+      });
+      expect(await client.waitForDiagnostics(untitledUri, (items) => items.length === 0)).toEqual([]);
       const optsActions = await actionAt(optsUri, optsDiagnostics[0].range.start);
       const optsAction = optsActions.find((a) => a.title === 'Заменить на «argName»');
       expect(optsAction?.edit?.changes[optsUri][0].newText).toBe('argName');
@@ -1940,6 +1980,15 @@ describe('LSP server over stdio', () => {
         uri,
         (items) => items.filter((item) => item.code === 'call-vs-construct').length >= 2,
       );
+      client.notify('workspace/didChangeConfiguration', {
+        settings: { other: true },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      expect(
+        client
+          .latestDiagnostics(uri)
+          ?.filter((item: any) => item.code === 'call-vs-construct'),
+      ).toHaveLength(2);
 
       client.notify('textDocument/didChange', {
         textDocument: { uri, version: 2 },
@@ -2047,6 +2096,38 @@ describe('LSP server over stdio', () => {
     );
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('/classes/0/nope');
+  });
+});
+
+describe('diagnostic settings', () => {
+  it('merges partial rule updates over current settings', () => {
+    const base = {
+      'undefined-local': 'warning' as const,
+      'implicit-self-field': 'off' as const,
+      'missing-locals': 'warning' as const,
+      'option-key': 'off' as const,
+      'untainted-json-html': 'warning' as const,
+      'call-vs-construct': 'information' as const,
+    };
+    const next = parseDiagnosticRuleSettings(
+      {
+        diagnostics: {
+          rules: {
+            'undefined-local': 'information',
+            'option-key': 'warning',
+          },
+        },
+      },
+      base,
+    );
+    expect(next).toEqual({
+      'undefined-local': 'information',
+      'implicit-self-field': 'off',
+      'missing-locals': 'warning',
+      'option-key': 'warning',
+      'untainted-json-html': 'warning',
+      'call-vs-construct': 'information',
+    });
   });
 });
 
