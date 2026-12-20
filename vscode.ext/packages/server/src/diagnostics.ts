@@ -17,6 +17,7 @@ import {
   splitTopLevelSemicolon,
 } from './foreach';
 import { IndexedFile, ProjectIndex, StaticValue } from './project';
+import { leadingMethodCommentLines } from './doc-comments';
 
 export type DiagnosticRuleId =
   | 'undefined-local'
@@ -24,7 +25,8 @@ export type DiagnosticRuleId =
   | 'missing-locals'
   | 'option-key'
   | 'untainted-json-html'
-  | 'call-vs-construct';
+  | 'call-vs-construct'
+  | 'method-doc-marker';
 
 export type DiagnosticRuleLevel = 'off' | 'warning' | 'information';
 
@@ -37,6 +39,7 @@ export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
   'option-key',
   'untainted-json-html',
   'call-vs-construct',
+  'method-doc-marker',
 ];
 
 export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
@@ -46,6 +49,7 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'option-key': 'warning',
   'untainted-json-html': 'warning',
   'call-vs-construct': 'warning',
+  'method-doc-marker': 'warning',
 };
 
 // Seed из «Короткой шпаргалки встроенных классов» skills/parser3-apus/SKILL.md
@@ -726,6 +730,21 @@ function implicitSelfDiagnostics(
       range: occurrence.nameRange,
       message: `Неявное чтение «$${name}» в классе с @OPTIONS locals: без локального присваивания имя берётся из $self; укажите «$self.${name}» явно`,
     });
+  }
+  return items;
+}
+
+function methodDocMarkerDiagnostics(file: IndexedFile): RuleItem[] {
+  const items: RuleItem[] = [];
+  for (const method of file.parse.symbols.methods) {
+    if (method.implicitMain) continue;
+    for (const line of leadingMethodCommentLines(file, method)) {
+      if (line.content.startsWith('##') || line.content.startsWith('#@')) continue;
+      items.push({
+        range: { start: line.start, end: line.start + 1 },
+        message: `Документация метода «@${method.name}» должна начинаться с «##», а не с одиночного «#»`,
+      });
+    }
   }
   return items;
 }
@@ -1524,6 +1543,12 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
       'call-vs-construct',
       rules['call-vs-construct'],
       callVsConstructDiagnostics(file, project),
+    ),
+    ...ruleDiagnostics(
+      file,
+      'method-doc-marker',
+      rules['method-doc-marker'],
+      methodDocMarkerDiagnostics(file),
     ),
   );
   return diagnostics;

@@ -108,6 +108,7 @@ describe('comment-aware indentation', () => {
     expect(props['parser3-apus.server.path'].default).toBeNull();
     expect(props['parser3-apus.trace.server'].enum).toEqual(['off', 'messages', 'verbose']);
     expect(props['parser3-apus.indent.commentAware'].default).toBe(true);
+    expect(props['parser3-apus.diagnostics.method-doc-marker'].default).toBe('warning');
     expect(Object.keys(props).some((key) => key.includes('sql'))).toBe(false);
     const commands = pkg.contributes.commands.map((c: { command: string }) => c.command);
     expect(commands).toEqual(
@@ -115,6 +116,8 @@ describe('comment-aware indentation', () => {
         'parser3-apus.restartServer',
         'parser3-apus.validateCatalog',
         'parser3-apus.lintWorkspace',
+        'parser3-apus.lintFile',
+        'parser3-apus.clearLintDiagnostics',
         'parser3-apus.indentCommentAware',
         'parser3-apus.outdentCommentAware',
       ]),

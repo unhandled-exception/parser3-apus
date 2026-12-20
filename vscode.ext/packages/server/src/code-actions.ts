@@ -599,6 +599,18 @@ function diagnosticQuickFixes(
           },
         },
       });
+    } else if (code === 'method-doc-marker') {
+      if (file.text.slice(range.start, range.end) !== '#') continue;
+      actions.push({
+        title: 'Заменить «#» на «##»',
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), '##')],
+          },
+        },
+      });
     }
   }
   return actions;

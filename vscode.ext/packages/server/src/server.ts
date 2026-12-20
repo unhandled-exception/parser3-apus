@@ -31,7 +31,12 @@ import { getPrepareRename, getRenameEdits } from './rename';
 import { getCodeActions, getDiagnosticCodeActions } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
-import { isWorkspaceLintFile, lintWorkspace, WorkspaceLintResult } from './lint-workspace';
+import {
+  isWorkspaceLintFile,
+  lintWorkspace,
+  WorkspaceLintFileResult,
+  WorkspaceLintResult,
+} from './lint-workspace';
 import { IndexedFile, WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
@@ -527,6 +532,58 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     // Команды расширения выполняются в клиенте; на сервере выполнять нечего.
     return null;
   });
+
+  const clearLintDiagnostics = (): number => {
+    const clearedUris = new Set<string>(workspaceScan.keys());
+    for (const uri of documents.uris()) clearedUris.add(uri);
+    for (const uri of clearedUris) connection.sendDiagnostics({ uri, diagnostics: [] });
+    workspaceScan.clear();
+    return clearedUris.size;
+  };
+
+  connection.onRequest('parser3-apus/clearLintDiagnostics', (): { cleared: number } => ({
+    cleared: clearLintDiagnostics(),
+  }));
+
+  connection.onRequest(
+    'parser3-apus/lintFile',
+    (params: unknown): WorkspaceLintFileResult | null => {
+      if (!workspace || !params || typeof params !== 'object') return null;
+      const uri = (params as { uri?: unknown }).uri;
+      if (typeof uri !== 'string') return null;
+      clearLintDiagnostics();
+      const state = documents.ensureParsed(uri);
+      const located = workspace.locate(uri);
+      const indexedFile = located.file;
+      const project = located.project;
+      let file: IndexedFile | undefined;
+      let relativePath = uri;
+      if (indexedFile && project) {
+        file = indexedFile;
+        relativePath = path
+          .relative(project.root, indexedFile.path)
+          .split(path.sep)
+          .join('/');
+      } else if (state) {
+        file = {
+          path: uri,
+          uri,
+          text: state.document.getText(),
+          parse: state.parsed,
+          external: false,
+        };
+      }
+      if (!file) return null;
+      const diagnostics = collectDiagnostics({
+        file,
+        ...(project ? { project } : {}),
+        rules: diagnosticRules,
+      });
+      connection.sendDiagnostics({ uri, diagnostics });
+      workspaceScan = new Map([[uri, diagnostics]]);
+      return { uri, relativePath, diagnostics };
+    },
+  );
 
   connection.onRequest(
     'parser3-apus/lintWorkspace',

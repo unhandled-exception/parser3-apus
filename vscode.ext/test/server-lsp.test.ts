@@ -31,6 +31,7 @@ const ALL_DIAGNOSTIC_RULES = [
   'option-key',
   'untainted-json-html',
   'call-vs-construct',
+  'method-doc-marker',
 ];
 
 function onlyRule(rule: string, level = 'warning'): Record<string, string> {
@@ -1510,6 +1511,106 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('publishes method-doc-marker diagnostics and offers a quick fix', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'docs.p');
+    const text = [
+      '@CLASS',
+      'DocMarker',
+      '@OPTIONS',
+      'locals',
+      '@documented[aParam]',
+      '## Документация метода.',
+      '## aParam — параметр.',
+      '  $result[$aParam]',
+      '@single[aParam]',
+      '# Документация одиночным.',
+      '# Вторая строка.',
+      '  $result[$aParam]',
+      '@mixed[aParam]',
+      '## Первая строка.',
+      '# Смешанная строка.',
+      '  $result[$aParam]',
+      '@bodyOnly[]',
+      '  $x[1]',
+      '@blankThenComment[]',
+      '',
+      '# Комментарий тела.',
+      '  $result[]',
+      '@static:build[]',
+      '# Статический метод.',
+      '  $result[]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, text);
+    const templateFile = path.join(dir, 'page.pt');
+    const templateText = ['@run[]', '# Комментарий шаблона.', '  $x[1]', ''].join('\n');
+    fs.writeFileSync(templateFile, templateText);
+    const uri = pathToFileURL(file).href;
+    const templateUri = pathToFileURL(templateFile).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('method-doc-marker') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: templateUri, languageId: 'parser3', version: 1, text: templateText },
+      });
+      const diagnostics = await client.waitForDiagnostics(
+        uri,
+        (items) => items.filter((item) => item.code === 'method-doc-marker').length >= 4,
+      );
+      expect(diagnostics.map((item: any) => item.range.start)).toEqual([
+        { line: 9, character: 0 },
+        { line: 10, character: 0 },
+        { line: 14, character: 0 },
+        { line: 23, character: 0 },
+      ]);
+      expect(diagnostics[0]).toMatchObject({
+        code: 'method-doc-marker',
+        source: 'parser3-apus',
+        severity: 2,
+        range: {
+          start: { line: 9, character: 0 },
+          end: { line: 9, character: 1 },
+        },
+      });
+      expect(diagnostics[0].message).toContain('@single');
+      const templateDiagnostics = await client.waitForDiagnostics(
+        templateUri,
+        (items) => items.some((item) => item.code === 'method-doc-marker'),
+      );
+      expect(templateDiagnostics.map((item: any) => item.range.start)).toEqual([
+        { line: 1, character: 0 },
+      ]);
+      const actions = (
+        await client.request('textDocument/codeAction', {
+          textDocument: { uri },
+          range: { start: { line: 9, character: 0 }, end: { line: 9, character: 1 } },
+          context: { diagnostics: [] },
+        })
+      ).result as Array<{ title: string; edit?: { changes: Record<string, any[]> } }>;
+      const quickFix = actions.find((action) => action.title === 'Заменить «#» на «##»');
+      expect(quickFix?.edit?.changes[uri][0]).toMatchObject({
+        newText: '##',
+        range: {
+          start: { line: 9, character: 0 },
+          end: { line: 9, character: 1 },
+        },
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
   it('publishes option-key diagnostics for documented options and ORM fields', async () => {
     const dir = tmpDir();
     const docsFile = path.join(dir, 'docs.p');
@@ -1828,6 +1929,48 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('lints a single file and clears published lint diagnostics', async () => {
+    const dir = tmpDir();
+    const first = path.join(dir, 'first.p');
+    const second = path.join(dir, 'second.p');
+    fs.writeFileSync(first, '@CLASS\nFirst\n@run[]\n  $lFirst[1]\n');
+    fs.writeFileSync(second, '@CLASS\nSecond\n@run[]\n  $lSecond[1]\n');
+    const firstUri = pathToFileURL(first).href;
+    const secondUri = pathToFileURL(second).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('parser3-apus/lintWorkspace', {});
+      await client.waitForDiagnostics(firstUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+      await client.waitForDiagnostics(secondUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+      const lintFile = await client.request('parser3-apus/lintFile', { uri: firstUri });
+      expect(lintFile.result).toMatchObject({ uri: firstUri, relativePath: 'first.p' });
+      expect(
+        lintFile.result.diagnostics.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+      await client.waitForDiagnostics(secondUri, (items) => items.length === 0);
+      await client.waitForDiagnostics(firstUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+      const cleared = await client.request('parser3-apus/clearLintDiagnostics', {});
+      expect(cleared.result.cleared).toBeGreaterThanOrEqual(1);
+      await client.waitForDiagnostics(firstUri, (items) => items.length === 0);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('reports an empty workspace without Parser3 files', async () => {
     const dir = tmpDir();
     const client = new LspClient();
@@ -1955,6 +2098,7 @@ describe('LSP server over stdio', () => {
         'option-key': 'off',
         'untainted-json-html': 'off',
         'call-vs-construct': 'warning',
+        'method-doc-marker': 'off',
       };
       await client.request('initialize', {
         processId: null,
@@ -2319,6 +2463,7 @@ describe('LSP server over stdio', () => {
               'option-key': 'off',
               'untainted-json-html': 'off',
               'call-vs-construct': 'warning',
+              'method-doc-marker': 'off',
             },
           },
         },
@@ -2412,6 +2557,7 @@ describe('LSP server over stdio', () => {
               'option-key': 'off',
               'untainted-json-html': 'off',
               'call-vs-construct': 'information',
+              'method-doc-marker': 'off',
             },
           },
         },
@@ -2449,6 +2595,7 @@ describe('LSP server over stdio', () => {
               'option-key': 'off',
               'untainted-json-html': 'off',
               'call-vs-construct': 'off',
+              'method-doc-marker': 'off',
             },
           },
         },
@@ -2491,6 +2638,7 @@ describe('diagnostic settings', () => {
       'option-key': 'off' as const,
       'untainted-json-html': 'warning' as const,
       'call-vs-construct': 'information' as const,
+      'method-doc-marker': 'off' as const,
     };
     const next = parseDiagnosticRuleSettings(
       {
@@ -2510,6 +2658,7 @@ describe('diagnostic settings', () => {
       'option-key': 'warning',
       'untainted-json-html': 'warning',
       'call-vs-construct': 'information',
+      'method-doc-marker': 'off',
     });
   });
 });

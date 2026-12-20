@@ -117,6 +117,16 @@
         "category": "Parser3 APUS"
       },
       {
+        "command": "parser3-apus.lintFile",
+        "title": "Lint File",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.clearLintDiagnostics",
+        "title": "Clear Lint Diagnostics",
+        "category": "Parser3 APUS"
+      },
+      {
         "command": "parser3-apus.indentCommentAware",
         "title": "Indent Line (Parser3 comment-aware)",
         "category": "Parser3 APUS"
@@ -241,6 +251,16 @@
           ],
           "default": "warning",
           "description": "Diagnostic level for known collection/string methods written without ^ (construct instead of call)."
+        },
+        "parser3-apus.diagnostics.method-doc-marker": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for method documentation comments that start with a single # instead of ##."
         }
       }
     }
