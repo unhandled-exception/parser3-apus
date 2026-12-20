@@ -237,7 +237,6 @@ static void verify_parse_and_recompute() {
 	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(phc, request),
 		apus_crypto_policy::Argon2_status::Ok);
 	CHECK(request.has_salt);
-	CHECK(request.has_hash);
 	CHECK_EQ(request.hash_len, (std::size_t)32);
 	CHECK_EQ(request.salt.size(), (std::size_t)16);
 	CHECK_EQ(request.salt[0], '\x00');

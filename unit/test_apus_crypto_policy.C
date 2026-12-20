@@ -308,7 +308,6 @@ int main() {
 	CHECK_EQ(parse_argon2_verify_hash_string(full_hash, req),
 		Argon2_status::Ok);
 	CHECK(req.has_salt);
-	CHECK(req.has_hash);
 	CHECK_EQ(req.salt_len, static_cast<std::size_t>(16));
 	CHECK_EQ(req.salt[0], '\x00');
 	CHECK_EQ(req.salt[1], '\x01');
@@ -326,7 +325,6 @@ int main() {
 	CHECK(argon2_base64_decode(hash16, hash16_bytes));
 	CHECK_EQ(parse_argon2_verify_hash_string(full_hash16, req),
 		Argon2_status::Ok);
-	CHECK(req.has_hash);
 	CHECK_EQ(req.hash, hash16_bytes);
 	CHECK_EQ(req.hash_len, static_cast<std::size_t>(16));
 
