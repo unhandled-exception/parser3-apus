@@ -31,7 +31,7 @@ import { getPrepareRename, getRenameEdits } from './rename';
 import { getCodeActions, getDiagnosticCodeActions } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
-import { lintWorkspace, WorkspaceLintResult } from './lint-workspace';
+import { isWorkspaceLintFile, lintWorkspace, WorkspaceLintResult } from './lint-workspace';
 import { IndexedFile, WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
@@ -147,15 +147,33 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     for (const uri of documents.uris()) publishDiagnosticsFor(uri);
   };
 
+  const refreshWorkspaceScanDiagnostics = (): void => {
+    if (!workspace || workspaceScan.size === 0) return;
+    const next = new Map<string, Diagnostic[]>();
+    for (const uri of workspaceScan.keys()) {
+      if (documents.has(uri)) continue;
+      const located = workspace.locate(uri);
+      if (!located.file) {
+        connection.sendDiagnostics({ uri, diagnostics: [] });
+        continue;
+      }
+      const diagnostics = collectDiagnostics({
+        file: located.file,
+        project: located.project,
+        rules: diagnosticRules,
+      });
+      next.set(uri, diagnostics);
+      connection.sendDiagnostics({ uri, diagnostics });
+    }
+    workspaceScan = next;
+  };
+
   const pruneWorkspaceScanDiagnostics = (): void => {
     if (!workspace || workspaceScan.size === 0) return;
     const available = new Set<string>();
     for (const project of workspace.getProjects()) {
       for (const file of project.getFiles()) {
-        const rel = path.relative(project.root, file.path);
-        if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
-          available.add(file.path);
-        }
+        if (isWorkspaceLintFile(project, file)) available.add(file.path);
       }
     }
     const openUris = new Set(documents.uris());
@@ -328,6 +346,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!settings || typeof settings !== 'object' || !('diagnostics' in settings)) return;
     diagnosticRules = parseDiagnosticRuleSettings(settings, diagnosticRules);
     republishAllDiagnostics();
+    refreshWorkspaceScanDiagnostics();
   });
 
   connection.onShutdown(() => {

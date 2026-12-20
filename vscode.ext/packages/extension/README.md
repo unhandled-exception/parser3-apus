@@ -595,7 +595,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `$exception`, `$caller`, переменные `foreach` и циклов пропускаются; классы
   с динамическим `defProperty`/`defReadProperty`/`defReadWriteProperty` пропускаются),
   `implicit-self-field` (чтение известного поля или модуля в классе с
-  `@OPTIONS locals` уходит в `$self`; явные чтения `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
+  `@OPTIONS locals` берётся из `$self`; явные чтения `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
   `@OPTIONS locals` с присваиваниями `$lName` или `^for`), `option-key` (опечатка
   в документированной опции `## aOptions.<name>`, в ключах данных ORM `new`,
   `modify`, `shift`, `modifyAll` или в ключах `orderBy`, `groupBy` вызовов

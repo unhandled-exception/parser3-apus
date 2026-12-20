@@ -1788,6 +1788,16 @@ describe('LSP server over stdio', () => {
         (items) => items.length === 0,
       );
       expect(cleanDiagnostics).toEqual([]);
+      client.notify('workspace/didChangeConfiguration', {
+        settings: { diagnostics: { rules: { 'missing-locals': 'off' } } },
+      });
+      await client.waitForDiagnostics(badUri, (items) => items.length === 0);
+      client.notify('workspace/didChangeConfiguration', {
+        settings: { diagnostics: { rules: { 'missing-locals': 'warning' } } },
+      });
+      await client.waitForDiagnostics(badUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
       client.notify('textDocument/didOpen', {
         textDocument: {
           uri: badUri,
@@ -1849,6 +1859,9 @@ describe('LSP server over stdio', () => {
         '@tempFile[aPath;aVarName;aCode]',
         '  $caller.[$aVarName][$aPath]',
         '  $result[$aCode]',
+        '@dollarHelper[aPath;aVarName;aCode]',
+        '  $caller.$aVarName[$aPath]',
+        '  $result[$aCode]',
         '@notHelper[aFirst;aVarName;aLast;aCode]',
         '  $result[$aCode]',
         '@literalHelper[aCode]',
@@ -1876,6 +1889,9 @@ describe('LSP server over stdio', () => {
       '  }',
       '  ^CallerHelper:literalHelper[]{',
       '    $lSeen[$fixedCallerVar]',
+      '  }',
+      '  ^CallerHelper:dollarHelper[/tmp;lDollarVar]{',
+      '    $lSeen[$lDollarVar]',
       '  }',
       '',
     ].join('\n');

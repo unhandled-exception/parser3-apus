@@ -254,6 +254,31 @@ interface WorkspaceLintResult {
   };
 }
 
+function pluralRu(count: number, one: string, few: string, many: string): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few;
+  return many;
+}
+
+function lintSummaryMessage(summary: WorkspaceLintResult['summary']): string {
+  const problems = `${summary.problems} ${pluralRu(summary.problems, 'проблема', 'проблемы', 'проблем')}`;
+  const files =
+    summary.problemFiles === 1
+      ? `в\u00a01 файле`
+      : `в\u00a0${summary.problemFiles} файлах`;
+  const errors = `${summary.errors} ${pluralRu(summary.errors, 'ошибка', 'ошибки', 'ошибок')}`;
+  const warnings = `${summary.warnings} ${pluralRu(summary.warnings, 'предупреждение', 'предупреждения', 'предупреждений')}`;
+  const informations = `${summary.informations} ${pluralRu(
+    summary.informations,
+    'информационное сообщение',
+    'информационных сообщения',
+    'информационных сообщений',
+  )}`;
+  return `${problems} ${files}: ${errors}, ${warnings}, ${informations}`;
+}
+
 function formatWorkspaceLintOutput(result: WorkspaceLintResult): string[] {
   const lines: string[] = [];
   for (const folder of result.folders) {
@@ -329,10 +354,14 @@ async function lintWorkspaceCommand(): Promise<void> {
       output.appendLine('Проблем не найдено.');
     }
     const summary = result.summary;
-    const summaryMessage = `${summary.problems} проблем в ${summary.problemFiles} файлах: ${summary.errors} ошибок, ${summary.warnings} предупреждений, ${summary.informations} информации`;
-    output.appendLine(
-      `Итог: ${summaryMessage} (проверено ${summary.checkedFiles} файлов)`,
-    );
+    const summaryMessage = lintSummaryMessage(summary);
+    const checked = `${summary.checkedFiles} ${pluralRu(
+      summary.checkedFiles,
+      'файл',
+      'файла',
+      'файлов',
+    )}`;
+    output.appendLine(`Итог: ${summaryMessage} (проверено ${checked})`);
     void vscode.window
       .showInformationMessage(summaryMessage, 'Открыть Problems')
       .then((action) => {

@@ -523,11 +523,26 @@ function callerVariableBindingForMethod(
   const params = new Set<string>();
   const literals = new Set<string>();
   const paramNames = new Set(declaration.method.parameters.map((parameter) => parameter.name));
-  for (const occurrence of declaration.file.parse.symbols.variables) {
-    if (occurrence.rawName !== 'caller' || occurrence.kind !== 'write') continue;
+  const allOccurrences = declaration.file.parse.symbols.variables;
+  for (const occurrence of allOccurrences) {
+    if (occurrence.rawName !== 'caller') continue;
     if (occurrence.range.start < declaration.method.range.start) continue;
     if (occurrence.range.end > declaration.method.range.end) continue;
-    const slice = declaration.file.text.slice(occurrence.range.start, occurrence.range.end);
+    const text = declaration.file.text;
+    const nestedWrite =
+      occurrence.kind === 'read' &&
+      allOccurrences.some(
+        (inner) =>
+          inner !== occurrence &&
+          inner.kind === 'write' &&
+          inner.range.start > occurrence.range.start &&
+          inner.range.end <= occurrence.range.end &&
+          /^\$caller\s*\.\s*$/.test(
+            text.slice(occurrence.range.start, inner.range.start),
+          ),
+      );
+    if (occurrence.kind !== 'write' && !nestedWrite) continue;
+    const slice = text.slice(occurrence.range.start, occurrence.range.end);
     const dynamic =
       /^\$caller\s*(?:\.\s*\[\s*\$([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)\s*\]|\.\s*\$([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*))/.exec(
         slice,

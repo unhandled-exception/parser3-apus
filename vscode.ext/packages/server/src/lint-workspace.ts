@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { Diagnostic, DiagnosticSeverity } from 'vscode-languageserver/node';
 import { collectDiagnostics, DiagnosticRuleSettings } from './diagnostics';
-import { WorkspaceManager } from './project';
+import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { matchesAnyGlob } from './util';
 
 export interface WorkspaceLintFileResult {
@@ -44,6 +44,17 @@ function isInsideRoot(root: string, filePath: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
+export function isWorkspaceLintFile(project: ProjectIndex, file: IndexedFile): boolean {
+  if (!isInsideRoot(project.root, file.path)) return false;
+  if (!/\.(p|pt)$/i.test(file.path)) return false;
+  const settings = project.getSnapshot().project;
+  const include = settings.include ?? [];
+  const exclude = settings.exclude ?? [];
+  if (include.length > 0 && !matchesAnyGlob(file.path, include, project.root)) return false;
+  if (exclude.length > 0 && matchesAnyGlob(file.path, exclude, project.root)) return false;
+  return true;
+}
+
 function countDiagnostics(files: WorkspaceLintFileResult[], summary: WorkspaceLintSummary): void {
   for (const file of files) {
     summary.checkedFiles++;
@@ -73,15 +84,9 @@ export async function lintWorkspace(
   const seenPaths = new Set<string>();
   for (const project of workspace.getProjects()) {
     const files: WorkspaceLintFileResult[] = [];
-    const settings = project.getSnapshot().project;
-    const include = settings.include ?? [];
-    const exclude = settings.exclude ?? [];
     for (const file of project.getFiles()) {
       if (seenPaths.has(file.path)) continue;
-      if (!isInsideRoot(project.root, file.path)) continue;
-      if (!/\.(p|pt)$/i.test(file.path)) continue;
-      if (include.length > 0 && !matchesAnyGlob(file.path, include, project.root)) continue;
-      if (exclude.length > 0 && matchesAnyGlob(file.path, exclude, project.root)) continue;
+      if (!isWorkspaceLintFile(project, file)) continue;
       if (isCancelled()) {
         return { cancelled: true, folders: [], summary: { ...EMPTY_SUMMARY } };
       }
