@@ -490,23 +490,16 @@ locals
   }
 
   $lMaxLength(0)
-  ^lPositionals.foreach[;v]{
-    $lInvocation[^self._formatActionInvocation[$v]]
-    $lLength(^lInvocation.length[])
-    ^lLength.inc(2)
+  $lActionGroups[^A[$lPositionals;$lOptionals]]
+  ^lActionGroups.foreach[;lActions]{
+    ^lActions.foreach[;v]{
+      $lInvocation[^self._formatActionInvocation[$v]]
+      $lLength(^lInvocation.length[])
+      ^lLength.inc(2)
 
-    ^if($lLength > $lMaxLength){
-      $lMaxLength($lLength)
-    }
-  }
-
-  ^lOptionals.foreach[;v]{
-    $lInvocation[^self._formatActionInvocation[$v]]
-    $lLength(^lInvocation.length[])
-    ^lLength.inc(2)
-
-    ^if($lLength > $lMaxLength){
-      $lMaxLength($lLength)
+      ^if($lLength > $lMaxLength){
+        $lMaxLength($lLength)
+      }
     }
   }
 
@@ -689,6 +682,15 @@ locals
     }
   }
 
+@_optionTuple[aAction;aOptionString;aSep;aExplicit] -> [hash]
+## Хеш кандидата опции для _parseOptional и _getOptionTuples.
+  $result[
+    $.action[$aAction]
+    $.optionString[$aOptionString]
+    $.sep[$aSep]
+    $.explicit[$aExplicit]
+  ]
+
 @_parseOptional[aArg] -> [$.isOption $.tuples]
 ## Классифицирует аргумент: позиционный/значение или опция.
 ## Возвращает $.isOption и $.tuples (хеш кандидата или массив при неоднозначности; unknown=true — неизвестная опция).
@@ -703,15 +705,11 @@ locals
     ^return[]
   }
 
+  $lEmpty[]
   ^if(^self._optionActions.contains[$aArg]){
     ^return[
       $.isOption(true)
-      $.tuples[
-        $.action[$self._optionActions.[$aArg]]
-        $.optionString[$aArg]
-        $.sep[none]
-        $.explicit[]
-      ]
+      $.tuples[^self._optionTuple[$self._optionActions.[$aArg];$aArg;none;$lEmpty]]
     ]
   }
 
@@ -719,21 +717,12 @@ locals
     ^return[]
   }
 
-  $lEqPos[^aArg.pos[=]]
-  ^if($lEqPos >= 0){
-    $lPrefix[^aArg.left($lEqPos)]
-    ^if(^self._optionActions.contains[$lPrefix]){
-      $lExplicit[^aArg.mid($lEqPos + 1)]
-      ^return[
-        $.isOption(true)
-        $.tuples[
-          $.action[$self._optionActions.[$lPrefix]]
-          $.optionString[$lPrefix]
-          $.sep[=]
-          $.explicit[$lExplicit]
-        ]
-      ]
-    }
+  $lParts[^self._splitEquals[$aArg]]
+  ^if($lParts.sep eq "=" && ^self._optionActions.contains[$lParts.prefix]){
+    ^return[
+      $.isOption(true)
+      $.tuples[^self._optionTuple[$self._optionActions.[$lParts.prefix];$lParts.prefix;$lParts.sep;$lParts.explicit]]
+    ]
   }
 
   $lTuples[^self._getOptionTuples[$aArg]]
@@ -776,17 +765,13 @@ locals
   $lSep[$lParts.sep]
   $lExplicit[$lParts.explicit]
 
+  $lEmpty[]
   ^if($lTwoDashes){
     ^if($self._allowAbbrev){
       $lPrefixLength(^lPrefix.length[])
       ^self._optionActions.foreach[k;v]{
         ^if(^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
-          ^result.append[
-            $.action[$v]
-            $.optionString[$k]
-            $.sep[$lSep]
-            $.explicit[$lExplicit]
-          ]
+          ^result.append[^self._optionTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
     }
@@ -796,20 +781,10 @@ locals
     $lPrefixLength(^lPrefix.length[])
     ^self._optionActions.foreach[k;v]{
       ^if($k eq $lShortPrefix){
-        ^result.append[
-          $.action[$v]
-          $.optionString[$k]
-          $.sep[]
-          $.explicit[$lShortExplicit]
-        ]
+        ^result.append[^self._optionTuple[$v;$k;$lEmpty;$lShortExplicit]]
       }{
         ^if($self._allowAbbrev && ^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
-          ^result.append[
-            $.action[$v]
-            $.optionString[$k]
-            $.sep[$lSep]
-            $.explicit[$lExplicit]
-          ]
+          ^result.append[^self._optionTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
     }
@@ -819,6 +794,16 @@ locals
     $lSingle[$result.0]
     $result[$lSingle]
   }
+
+@_skipDashes[aPattern;aPos] -> []
+## Пропускает в шаблоне подряд идущие маркеры "-" с позиции aPos; возвращает новую позицию.
+  $lPos($aPos)
+
+  ^while(^self._charAt[$aPattern;$lPos] eq "-"){
+    ^lPos.inc[]
+  }
+
+  $result($lPos)
 
 @_consumeNargs[aAction;aPattern;aPos;aIsOption] -> [$.ok $.n]
 ## Сколько символов шаблона съедает действие с позиции aPos при своём nargs.
@@ -843,17 +828,11 @@ locals
       ^return[$lFail]
     }
 
-    $lPos($aPos)
-    ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-      ^lPos.inc[]
-    }
-
+    $lPos[^self._skipDashes[$aPattern;$aPos]]
     $lChar[^self._charAt[$aPattern;$lPos]]
     ^if($lChar eq "A"){
       ^lPos.inc[]
-      ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-        ^lPos.inc[]
-      }
+      $lPos[^self._skipDashes[$aPattern;$lPos]]
 
       ^return[
         $.ok(true)
@@ -877,16 +856,11 @@ locals
       ]
     }
 
-    $lPos($aPos)
-    ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-      ^lPos.inc[]
-    }
+    $lPos[^self._skipDashes[$aPattern;$aPos]]
     ^if(^self._charAt[$aPattern;$lPos] eq "A"){
       ^lPos.inc[]
     }
-    ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-      ^lPos.inc[]
-    }
+    $lPos[^self._skipDashes[$aPattern;$lPos]]
 
     ^return[
       $.ok(true)
@@ -965,19 +939,14 @@ locals
 
   $lPos($aPos)
   ^for[i](0;$lN - 1){
-    ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-      ^lPos.inc[]
-    }
-
+    $lPos[^self._skipDashes[$aPattern;$lPos]]
     ^if(^self._charAt[$aPattern;$lPos] ne "A"){
       ^return[$lFail]
     }
 
     ^lPos.inc[]
   }
-  ^while(^self._charAt[$aPattern;$lPos] eq "-"){
-    ^lPos.inc[]
-  }
+  $lPos[^self._skipDashes[$aPattern;$lPos]]
 
   $result[
     $.ok(true)
@@ -1152,6 +1121,20 @@ locals
 
   $result[$.ok(false)]
 
+@_removeDashSeparator[aArgs] -> []
+## Снимает первый разделитель "--" из массива аргументов действия.
+  $result[]
+  $lIndex(0)
+
+  ^while($lIndex < $aArgs){
+    ^if($aArgs.[$lIndex] eq "--"){
+      ^self._removeAt[$aArgs;$lIndex]
+      ^return[]
+    }
+
+    ^lIndex.inc[]
+  }
+
 @_consumePositionals[aStart;aArgs;aPattern;aPositionals;aNamespace;aSeen] -> []
 ## Съедает столько позиционных аргументов, сколько матчится с начала aStart.
 ## Снимает "--" из значений, применяет действия и удаляет разобранные позиционные из aPositionals.
@@ -1188,21 +1171,10 @@ locals
       $lActionArgs[^aArgs.mid($lPos;$lArgCount)]
 
       ^if($lAction.nargs ne "remainder"){
-        $lDashSearch(0)
-        $lDashFound(false)
-        ^while($lDashSearch < $lActionArgs){
-          $lPossibleDash[$lActionArgs.[$lDashSearch]]
-          ^if($lPossibleDash eq "--"){
-            ^self._removeAt[$lActionArgs;$lDashSearch]
-            $lDashFound(true)
-            ^break[]
-          }
-
-          ^lDashSearch.inc[]
-        }
+        ^self._removeDashSeparator[$lActionArgs]
       }
 
-      ^self._takeAction[$lActionIndex;$lAction;$lActionArgs;[];$aNamespace;$aSeen]
+      ^self._takeAction[$lActionIndex;$lAction;$lActionArgs;$aNamespace;$aSeen]
       ^lPos.inc($lArgCount)
       ^self._removeAt[$aPositionals](0)
     }
@@ -1211,6 +1183,13 @@ locals
   }
 
   $result($aStart)
+
+@_actionTuple[aActionIndex;aArgs] -> [hash]
+## Хеш разобранной опции для _consumeOptional.
+  $result[
+    $.actionIndex[$aActionIndex]
+    $.args[$aArgs]
+  ]
 
 @_consumeOptional[aStartIndex;aArgs;aPattern;aOptionTuples;aNamespace;aSeen;aExtras] -> []
 ## Разбирает одну опцию на позиции aStartIndex: --opt=value, -n5, короткие кластеры,
@@ -1242,9 +1221,8 @@ locals
   $lActionTuples[^A[]]
   $lStop($aStartIndex + 1)
   $lSinglePattern[A]
-  $lLoop(true)
 
-  ^while($lLoop){
+  ^while(true){
     $lAction[$self._actions.[$lActionIndex]]
     ^if($lSep ne "none"){
 
@@ -1265,11 +1243,7 @@ locals
         }
 
 #       короткий кластер -abc: символы без аргументов режем по одной опции
-        ^lActionTuples.append[
-          $.actionIndex[$lActionIndex]
-          $.args[^A[]]
-          $.optionString[$lOptionString]
-        ]
+        ^lActionTuples.append[^self._actionTuple[$lActionIndex;^A[]]]
         $lChar[^lOptionString.left(1)]
         $lNewOptionString[${lChar}$lExplicitFirst]
         ^if(^self._optionActions.contains[$lNewOptionString]){
@@ -1291,18 +1265,14 @@ locals
           $lRest[${lChar}$lExplicit]
           ^aExtras.append[$lRest]
           $lStop($aStartIndex + 1)
-          $lLoop(false)
+          ^break[]
         }
       }{
         ^if($lArgCount == 1){
           $lStop($aStartIndex + 1)
           $lActionArgs[^A[$lExplicit]]
-          ^lActionTuples.append[
-            $.actionIndex[$lActionIndex]
-            $.args[$lActionArgs]
-            $.optionString[$lOptionString]
-          ]
-          $lLoop(false)
+          ^lActionTuples.append[^self._actionTuple[$lActionIndex;$lActionArgs]]
+          ^break[]
         }{
           ^self._ignoredExplicit[$lAction;$lExplicit]
         }
@@ -1317,12 +1287,8 @@ locals
         $lArgCount($lRes.n)
         $lActionArgs[^aArgs.mid($lArgsStart;$lArgCount)]
         $lStop($lArgsStart + $lArgCount)
-        ^lActionTuples.append[
-          $.actionIndex[$lActionIndex]
-          $.args[$lActionArgs]
-          $.optionString[$lOptionString]
-        ]
-        $lLoop(false)
+        ^lActionTuples.append[^self._actionTuple[$lActionIndex;$lActionArgs]]
+        ^break[]
       }{
         $lErrMessage[^self._nargsErrorMessage[$lAction]]
         ^self._failAction[$lAction;$lErrMessage]
@@ -1332,7 +1298,7 @@ locals
 
   ^lActionTuples.foreach[;v]{
     $lAction[$self._actions.[$v.actionIndex]]
-    ^self._takeAction[$v.actionIndex;$lAction;$v.args;$v.optionString;$aNamespace;$aSeen]
+    ^self._takeAction[$v.actionIndex;$lAction;$v.args;$aNamespace;$aSeen]
   }
 
   $result($lStop)
@@ -1513,7 +1479,7 @@ locals
 
   $result[$lValues]
 
-@_takeAction[aActionIndex;aAction;aArgStrings;aOptionString;aNamespace;aSeen] -> [] <apus.argparse.exit>
+@_takeAction[aActionIndex;aAction;aArgStrings;aNamespace;aSeen] -> [] <apus.argparse.exit>
 ## Применяет действие к Namespace: store/storeConst/storeTrue/storeFalse/append/
 ## appendConst/count/help/version; отмечает действие в aSeen.
   $result[]
@@ -1735,17 +1701,14 @@ locals
   $lHelpLines[^self._splitHelpLines[$lHelpText]($lHelpWidth)]
   $lOut[^A[]]
   ^lHelpLines.foreach[i;v]{
-    ^if($i == 0 && $lFirstIndent > 0){
-      $lSpaces2[^self._spaces($lFirstIndent)]
-      ^lOut.append[${lSpaces2}$v]
-    }{
-      ^if($i == 0){
-        ^lOut.append[$v]
-      }{
-        $lSpaces2[^self._spaces($aHelpPosition)]
-        ^lOut.append[${lSpaces2}$v]
-      }
+    $lIndent($aHelpPosition)
+
+    ^if($i == 0){
+      $lIndent($lFirstIndent)
     }
+
+    $lSpaces2[^self._spaces($lIndent)]
+    ^lOut.append[${lSpaces2}$v]
   }
 
   $lLinesText[^lOut.foreach[;v]{$v}[^#0A]]
