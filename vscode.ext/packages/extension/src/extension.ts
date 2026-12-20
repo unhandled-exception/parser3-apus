@@ -264,10 +264,12 @@ function pluralRu(count: number, one: string, few: string, many: string): string
 
 function lintSummaryMessage(summary: WorkspaceLintResult['summary']): string {
   const problems = `${summary.problems} ${pluralRu(summary.problems, 'проблема', 'проблемы', 'проблем')}`;
-  const files =
-    summary.problemFiles === 1
-      ? `в\u00a01 файле`
-      : `в\u00a0${summary.problemFiles} файлах`;
+  const files = `в\u00a0${summary.problemFiles} ${pluralRu(
+    summary.problemFiles,
+    'файле',
+    'файлах',
+    'файлах',
+  )}`;
   const errors = `${summary.errors} ${pluralRu(summary.errors, 'ошибка', 'ошибки', 'ошибок')}`;
   const warnings = `${summary.warnings} ${pluralRu(summary.warnings, 'предупреждение', 'предупреждения', 'предупреждений')}`;
   const informations = `${summary.informations} ${pluralRu(
