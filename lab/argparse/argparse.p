@@ -1031,9 +1031,9 @@ locals
   ^self._failAction[$aAction;ignored explicit argument '$aExplicit']
 
 @_removeAt[aArray;aIndex] -> []
-## Удаляет элемент массива по индексу (индекс приводится к int для P3.remove).
+## Удаляет элемент массива по индексу.
   $result[]
-  ^aArray.remove(^aIndex.int[])
+  ^aArray.remove($aIndex)
 
 @_matchesPositionalSlice[aAction;aPattern;aPos;aCount] -> []
 ## Проверяет, что срез шаблона длины aCount матчится nargs-шаблоном позиционного действия.
