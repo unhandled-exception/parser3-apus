@@ -64,9 +64,6 @@ inline void wipe(std::string &value) {
 	value.clear();
 }
 
-/** Constant-time comparison. */
-bool constant_time_equal(const void *a, const void *b, std::size_t size) noexcept;
-
 inline void wipe_bytes(unsigned char *data, std::size_t size) noexcept {
 	cleanse_bytes(data, size);
 }

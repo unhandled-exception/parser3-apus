@@ -445,10 +445,6 @@ static void _p3c_info(Request& r, MethodParams& params) {
 
 [[noreturn]] static void argon2_status_fail(
 		apus_crypto_policy::Argon2_status status) {
-	if(status == apus_crypto_policy::Argon2_status::BadVersion)
-		throw Exception(PARSER_RUNTIME, 0,
-			"apus/crypto: argon2id version must be %u",
-			apus_crypto_policy::ARGON2_VERSION);
 	throw Exception(PARSER_RUNTIME, 0,
 		apus_crypto_policy::argon2_status_message(status));
 }

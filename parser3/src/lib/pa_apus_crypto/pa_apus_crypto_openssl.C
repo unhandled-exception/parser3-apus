@@ -341,8 +341,4 @@ const char *openssl_version() noexcept {
 	return ::OpenSSL_version(OPENSSL_VERSION);
 }
 
-bool constant_time_equal(const void *a, const void *b, std::size_t size) noexcept {
-	return openssl::constant_time_equal(a, b, size);
-}
-
 } // namespace pa_apus_crypto
