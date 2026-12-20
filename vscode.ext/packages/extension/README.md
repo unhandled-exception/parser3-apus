@@ -224,11 +224,11 @@ Node.js. For another editor or a system installation, use the standalone
   with parameters or locals, or in an `@OPTIONS locals` class; templates,
   dynamic names `$[expr]`, `${…}`, `$$name`, `$obj.[$expr]`,
   `^self.[$name]`, `^process`/`^eval`, `$match`, `$exception`, `$caller`,
-  `foreach` and loop variables are skipped; classes with dynamic
+  `$CSQL`, `$core`, `foreach` and loop variables are skipped; classes with dynamic
   `defProperty`/`defReadProperty`/`defReadWriteProperty` are skipped), `implicit-self-field` (bare
   read of a known storage field or module in an `@OPTIONS locals` class
-  resolves through `$self`; explicit `@GET_*`/`@SET_*` property reads
-  are skipped), `missing-locals` (class without `@OPTIONS locals` with `$lName`
+  resolves through `$self`; `$CSQL`, `$core` and explicit `@GET_*`/`@SET_*`
+  property reads are skipped), `missing-locals` (class without `@OPTIONS locals` with `$lName`
   local assignments or `^for`), `option-key` (typo in a documented
   `## aOptions.<name>` option, in ORM data keys `new`, `modify`, `shift`,
   `modifyAll`, or in `orderBy`, `groupBy` keys of `all`, `select`, `delete`,
@@ -592,10 +592,10 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   и методов класса, в методе с параметрами или локальными переменными либо
   в классе с `@OPTIONS locals`; шаблоны, динамические имена `$[expr]`, `${…}`,
   `$$name`, `$obj.[$expr]`, `^self.[$name]`, `^process`/`^eval`, `$match`,
-  `$exception`, `$caller`, переменные `foreach` и циклов пропускаются; классы
+  `$exception`, `$caller`, `$CSQL`, `$core`, переменные `foreach` и циклов пропускаются; классы
   с динамическим `defProperty`/`defReadProperty`/`defReadWriteProperty` пропускаются),
   `implicit-self-field` (чтение известного поля или модуля в классе с
-  `@OPTIONS locals` берётся из `$self`; явные чтения `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
+  `@OPTIONS locals` берётся из `$self`; `$CSQL`, `$core` и явные чтения `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
   `@OPTIONS locals` с присваиваниями `$lName` или `^for`), `option-key` (опечатка
   в документированной опции `## aOptions.<name>`, в ключах данных ORM `new`,
   `modify`, `shift`, `modifyAll` или в ключах `orderBy`, `groupBy` вызовов

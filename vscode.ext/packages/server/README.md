@@ -48,12 +48,13 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
   переменных, полей и методов класса, в методе с параметрами или локальными
   переменными либо в классе с `@OPTIONS locals`; шаблоны, динамические имена
   `$[expr]`, `${…}`, `$$name`, `$obj.[$expr]`, `^self.[$name]`,
-  `^process`/`^eval`, `$match`, `$exception`, `$caller`, переменные `foreach`
-  и циклов пропускаются; классы с динамическим `defProperty`/`defReadProperty`/`defReadWriteProperty`
+  `^process`/`^eval`, `$match`, `$exception`, `$caller`, `$CSQL`, `$core`,
+  переменные `foreach` и циклов пропускаются; классы с динамическим `defProperty`/`defReadProperty`/`defReadWriteProperty`
   пропускаются;
 - `implicit-self-field` — чтение известного поля или модуля без `$self.`
   в классе с `@OPTIONS locals`, когда имя не объявлено и не присвоено раньше
-  в методе; шаблоны, junction-методы и явные чтения `@GET_*`/`@SET_*` пропускаются;
+  в методе; шаблоны, junction-методы, `$CSQL`, `$core` и явные чтения
+  `@GET_*`/`@SET_*` пропускаются;
 - `missing-locals` — класс без `@OPTIONS locals`, в методах которого есть
   присваивания `$lName` или `^for`;
 - `option-key` — опечатка в ключе документированной опции `## aOptions.<name>`

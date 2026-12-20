@@ -128,6 +128,7 @@ const BUILTIN_NAMES = new Set([
   'MAIN',
   'GLOBALS',
   'core',
+  'CSQL',
 ]);
 
 const CONTROL_FLOW_CALLS = new Set([

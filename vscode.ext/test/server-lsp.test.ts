@@ -1337,6 +1337,8 @@ describe('LSP server over stdio', () => {
       '  $self.field[1]',
       '  $x[2]',
       '  $lKnown[3]',
+      '  $CSQL',
+      '  $core',
       '  ^if(def $aParamm){$lKnown}',
       '  $lKnown[$field]',
       '  $late[$late2]',
@@ -1382,8 +1384,8 @@ describe('LSP server over stdio', () => {
         (items) => items.some((item) => item.code === 'undefined-local'),
       );
       expect(undefinedLocal.map((item: any) => item.range.start)).toEqual([
-        { line: 8, character: 11 },
-        { line: 23, character: 11 },
+        { line: 10, character: 11 },
+        { line: 25, character: 11 },
       ]);
       expect(undefinedLocal.every((item: any) => item.source === 'parser3-apus')).toBe(true);
     } finally {
@@ -1400,9 +1402,13 @@ describe('LSP server over stdio', () => {
       '@run[aParam]',
       '  $self.field[1]',
       '  $self.beforeWrite[0]',
+      '  $self.CSQL[1]',
+      '  $self.core[1]',
       '  $localName[2]',
       '  $localName',
       '  $field',
+      '  $CSQL',
+      '  $core',
       '  $aParam',
       '  $beforeWrite',
       '  $beforeWrite[3]',
@@ -1439,9 +1445,9 @@ describe('LSP server over stdio', () => {
         (items) => items.some((item) => item.code === 'implicit-self-field'),
       );
       expect(selfDiagnostics.map((item: any) => item.range.start)).toEqual([
-        { line: 9, character: 3 },
         { line: 11, character: 3 },
-        { line: 19, character: 11 },
+        { line: 15, character: 3 },
+        { line: 23, character: 11 },
       ]);
     } finally {
       await selfClient.close();
