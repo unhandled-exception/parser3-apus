@@ -83,3 +83,13 @@ LSP-сервера и расширения VS Code) не входят в бин�
 Граница MIT теперь включает `lab/**`, `vscode.ext/**` и `skills/**`;
 остальной корневой слой и `parser3/` остаются под GPLv2. Правило и версия
 скиллов также описаны в ADR 0017.
+
+## Дополнение от 2026-12-20
+
+Скилл `.opencode/skills/code-simplifier/` — сторонний материал Anthropic из
+`anthropics/claude-plugins-official` (`plugins/code-simplifier`) под
+Apache-2.0: текст лицензии лежит рядом с `SKILL.md`, источник и изменения
+перечислены в начале `SKILL.md`. Каталог `.opencode/skills/code-simplifier/**`
+распространяется под Apache-2.0 и не входит в MIT-границы `lab/**`,
+`vscode.ext/**` и `skills/**`; остальной корневой слой и `parser3/` остаются
+под GPLv2. В пакет `skills/` скилл не входит (ADR 0017).
