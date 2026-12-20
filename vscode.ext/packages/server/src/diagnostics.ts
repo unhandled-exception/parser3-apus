@@ -48,8 +48,8 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
 };
 
 // Seed из «Короткой шпаргалки встроенных классов» skills/parser3-apus/SKILL.md
-// плюс семейства проверок contains/is*/has*. При добавлении метода в шпаргалку
-// обнови эту копию в сервере.
+// плюс семейства проверок contains/is*/has*. При добавлении метода в шпаргалку
+// обнови эту копию в сервере.
 const CALL_VS_CONSTRUCT_METHOD_NAMES = new Set([
   // Строки
   'left',
@@ -68,7 +68,7 @@ const CALL_VS_CONSTRUCT_METHOD_NAMES = new Set([
   'bool',
   'int',
   'double',
-  // Массивы и хеши
+  // Массивы и хеши
   'append',
   'add',
   'join',
@@ -96,7 +96,7 @@ const CALL_VS_CONSTRUCT_METHOD_NAMES = new Set([
   'text',
   'size',
   'md5',
-  // Регулярки и математика
+  // Регулярки и математика
   'abs',
   'round',
   'floor',
@@ -140,7 +140,7 @@ const CONTROL_FLOW_CALLS = new Set([
 ]);
 
 const JSON_HTML_MESSAGE =
-  'Чистый результат ^json:string в HTML не экранируется; оберните его в ^taint[html][…] или ^apply-taint[html][…]';
+  'Чистый результат ^json:string в HTML не экранируется; оберните его в ^taint[html][…] или ^apply-taint[html][…]';
 
 
 
@@ -188,13 +188,7 @@ function ruleDiagnostics(
   return out;
 }
 
-function isCallVsConstructName(name: string): boolean {
-  return CALL_VS_CONSTRUCT_METHOD_NAMES.has(name);
-}
 
-function isCallVsConstructFamilyName(name: string): boolean {
-  return CALL_VS_CONSTRUCT_PATTERN.test(name);
-}
 
 function typeHasKnownMethod(
   project: ProjectIndex,
@@ -292,6 +286,20 @@ function isDollarDotOccurrence(occurrence: VariableOccurrence, text: string): bo
   return (
     occurrence.rawName === 'self' &&
     text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.'
+  );
+}
+
+function shouldSkipOccurrence(
+  parsed: ParseResult,
+  project: ProjectIndex | undefined,
+  file: IndexedFile,
+  occurrence: VariableOccurrence,
+  text: string,
+): boolean {
+  return (
+    isDynamicOccurrence(occurrence, text) ||
+    isInsideDynamicIndex(occurrence, parsed.symbols.variables, text) ||
+    isDynamicAt(parsed, project, file, occurrence.range.start)
   );
 }
 
@@ -443,18 +451,12 @@ function collectMethodLocalInfos(
 }
 
 function localAt(info: MethodLocalInfo | undefined, name: string, offset: number): boolean {
-  if (!info) return false;
-  if (info.declaredNames.has(name) || info.localNames.has(name)) {
-    if (!info.method.allVarsLocal) return info.declaredNames.has(name);
-    if (info.declaredNames.has(name)) return true;
-    // В locals-режиме локальное имя существует с момента первого присваивания;
-    // переменные циклов и объявления считаются существующими во всём методе.
-    const writes = info.writeRanges.get(name);
-    if (!writes) return true;
-    if (writes.length === 0) return true;
-    return writes.some((range) => range.start < offset);
-  }
-  return false;
+  if (!info || !info.localNames.has(name)) return false;
+  if (info.declaredNames.has(name)) return true;
+  // В locals-режиме локальное имя существует с момента первого присваивания;
+  // переменные циклов считаются существующими во всём методе.
+  const writes = info.writeRanges.get(name);
+  return !writes || writes.length === 0 || writes.some((range) => range.start < offset);
 }
 
 function undefinedLocalDiagnostics(
@@ -480,9 +482,7 @@ function undefinedLocalDiagnostics(
   for (const occurrence of parsed.symbols.variables) {
     if (occurrence.kind !== 'read') continue;
     if (occurrence.rawName === 'self' || !occurrence.rawName) continue;
-    if (isDynamicOccurrence(occurrence, text)) continue;
-    if (isInsideDynamicIndex(occurrence, parsed.symbols.variables, text)) continue;
-    if (isDynamicAt(parsed, project, file, occurrence.range.start)) continue;
+    if (shouldSkipOccurrence(parsed, project, file, occurrence, text)) continue;
     const method = parsed.enclosingMethod(occurrence.range.start);
     if (!method || method.implicitMain) continue;
     if (
@@ -492,6 +492,7 @@ function undefinedLocalDiagnostics(
     ) {
       continue;
     }
+    if (project?.hasDynamicProperties(method.className)) continue;
     const info = infos.get(methodKey(method));
     const name = occurrence.rawName;
     if (BUILTIN_NAMES.has(name)) continue;
@@ -533,9 +534,7 @@ function implicitSelfDiagnostics(
   for (const occurrence of parsed.symbols.variables) {
     if (occurrence.kind !== 'read') continue;
     if (occurrence.rawName === 'self' || !occurrence.rawName) continue;
-    if (isDynamicOccurrence(occurrence, text)) continue;
-    if (isInsideDynamicIndex(occurrence, parsed.symbols.variables, text)) continue;
-    if (isDynamicAt(parsed, project, file, occurrence.range.start)) continue;
+    if (shouldSkipOccurrence(parsed, project, file, occurrence, text)) continue;
     const method = parsed.enclosingMethod(occurrence.range.start);
     if (!method || method.implicitMain || !method.allVarsLocal) continue;
     const info = infos.get(methodKey(method));
@@ -661,6 +660,7 @@ function typoSuggestion(key: string, candidates: Iterable<string>): string | und
     if (keyNumber && candidateNumber && keyNumber[1] === candidateNumber[1]) {
       continue;
     }
+    // stime/utime — легальные соседние поля ресурсов, не опечатка.
     if (
       (key === 'stime' && candidate === 'utime') ||
       (key === 'utime' && candidate === 'stime')
@@ -1087,9 +1087,12 @@ function callVsConstructDiagnostics(
     const methodName = occurrence.propertyChain[lastIndex];
     const range = occurrence.propertyNameRanges[lastIndex];
     if (!methodName || !range) continue;
-    const seedMatch = isCallVsConstructName(methodName);
-    const familyMatch = isCallVsConstructFamilyName(methodName);
-    if (!seedMatch && !familyMatch) continue;
+    if (
+      !CALL_VS_CONSTRUCT_METHOD_NAMES.has(methodName) &&
+      !CALL_VS_CONSTRUCT_PATTERN.test(methodName)
+    ) {
+      continue;
+    }
     const support = receiverMethodSupport(
       file,
       project,
@@ -1098,9 +1101,7 @@ function callVsConstructDiagnostics(
       methodName,
     );
     if (support !== 'known') continue;
-    if (isDynamicOccurrence(occurrence, text)) continue;
-    if (isInsideDynamicIndex(occurrence, parsed.symbols.variables, text)) continue;
-    if (isDynamicAt(parsed, project, file, occurrence.range.start)) continue;
+    if (shouldSkipOccurrence(parsed, project, file, occurrence, text)) continue;
     items.push({
       range,
       message: `Метод «${methodName}» записан без «^»: это конструкт поля, а не вызов; проверка не выполняется. Используйте «^…${methodName}…»`,
@@ -1118,7 +1119,16 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     ...collectSelectBindings(parsed, text),
   ];
   const infos = collectMethodLocalInfos(parsed, text, foreachScopes);
-  const diagnostics: Diagnostic[] = [];
+  const diagnostics: Diagnostic[] = parsed.errors.map((error) => ({
+    range: {
+      start: offsetToPosition(text, error.start),
+      end: offsetToPosition(text, error.end),
+    },
+    severity: DiagnosticSeverity.Error,
+    code: error.code,
+    source: 'parser3-apus',
+    message: error.message,
+  }));
   diagnostics.push(
     ...ruleDiagnostics(
       file,

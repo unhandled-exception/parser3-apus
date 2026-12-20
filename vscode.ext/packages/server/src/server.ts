@@ -13,7 +13,7 @@ import {
   createConnection,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { CallSite } from '@parser3-apus/parser';
+import { CallSite, ParseResult } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
 import {
@@ -30,7 +30,7 @@ import { getPrepareRename, getRenameEdits } from './rename';
 import { getCodeActions } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
-import { WorkspaceManager } from './project';
+import { IndexedFile, WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
 
@@ -98,11 +98,36 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     workspace.updateSnapshots((root) => manager.getSnapshotForRoot(root));
   };
 
-  const publishDiagnosticsFor = (uri: string): void => {
+  const publishDiagnosticsFor = (
+    uri: string,
+    parsed?: ParseResult,
+    text?: string,
+  ): void => {
     if (!workspace) return;
     const located = workspace.locate(uri);
     if (!located.file) {
-      connection.sendDiagnostics({ uri, diagnostics: [] });
+      let parseResult = parsed;
+      let content = text;
+      if (!parseResult || content === undefined) {
+        const state = documents.ensureParsed(uri);
+        parseResult = state?.parsed;
+        content = state?.document.getText();
+      }
+      if (!parseResult || content === undefined) {
+        connection.sendDiagnostics({ uri, diagnostics: [] });
+        return;
+      }
+      const file: IndexedFile = {
+        path: uri,
+        uri,
+        text: content,
+        parse: parseResult,
+        external: false,
+      };
+      connection.sendDiagnostics({
+        uri,
+        diagnostics: collectDiagnostics({ file, rules: diagnosticRules }),
+      });
       return;
     }
     connection.sendDiagnostics({
@@ -121,7 +146,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   documents = new DocumentManager((uri, text, parsed) => {
     if (workspace) workspace.updateOpenDocument(uri, text, parsed);
-    publishDiagnosticsFor(uri);
+    publishDiagnosticsFor(uri, parsed, text);
   }, options.debounceMs ?? 40);
 
   let workspaceWatcherTimer: NodeJS.Timeout | undefined;

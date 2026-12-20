@@ -1350,6 +1350,13 @@ describe('LSP server over stdio', () => {
       '  $lKnown[$match.1]',
       '@plain[aValue]',
       '  $lKnown[$aValuee]',
+      '@CLASS',
+      'DynamicProps',
+      '@OPTIONS',
+      'locals',
+      '@run[aName]',
+      '  ^self.defProperty[$aName]',
+      '  $unknownDynamicProperty',
       '',
     ].join('\n');
     fs.writeFileSync(file, text);
@@ -1607,6 +1614,41 @@ describe('LSP server over stdio', () => {
         4, 5, 8, 9, 10,
       ]);
       expect(diagnostics.every((item: any) => item.source === 'parser3-apus')).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('publishes parser syntax errors, including untitled documents', async () => {
+    const dir = tmpDir();
+    const uri = 'untitled:Untitled-1';
+    const text = '@main[]\n$v["unterminated\n';
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('undefined-local', 'off') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const diagnostics = await client.waitForDiagnostics(
+        uri,
+        (items) => items.some((item) => item.severity === 1),
+      );
+      expect(diagnostics).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: expect.stringMatching(/^unterminated-/),
+            source: 'parser3-apus',
+            severity: 1,
+          }),
+        ]),
+      );
     } finally {
       await client.close();
     }

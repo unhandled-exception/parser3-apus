@@ -579,6 +579,7 @@ export class ProjectIndex {
   private fieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
   private assignedFieldsByClass = new Map<string, Set<string>>();
   private declaredPropertyNamesByClass = new Map<string, Set<string>>();
+  private dynamicPropertyClasses = new Set<string>();
   private knownMemberNamesCache = new Map<string, Set<string>>();
   private knownFieldNamesCache = new Map<string, Set<string>>();
   private globalFieldNames = new Set<string>();
@@ -2016,6 +2017,7 @@ export class ProjectIndex {
     this.fieldTypesByClass.clear();
     this.assignedFieldsByClass.clear();
     this.declaredPropertyNamesByClass.clear();
+    this.dynamicPropertyClasses.clear();
     this.knownMemberNamesCache.clear();
     this.knownFieldNamesCache.clear();
     this.globalFieldNames.clear();
@@ -2199,6 +2201,8 @@ export class ProjectIndex {
               this.declaredPropertyNamesByClass.set(ownerClass, names);
             }
             names.add(literal);
+          } else {
+            this.dynamicPropertyClasses.add(ownerClass);
           }
         }
       }
@@ -2895,6 +2899,10 @@ export class ProjectIndex {
 
   isKnownGlobalField(name: string): boolean {
     return this.globalFieldNames.has(name);
+  }
+
+  hasDynamicProperties(className: string): boolean {
+    return this.dynamicPropertyClasses.has(className);
   }
 
   resolveClassProperty(className: string, propName: string): ChainSegmentResolution {
