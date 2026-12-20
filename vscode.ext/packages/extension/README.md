@@ -228,8 +228,8 @@ Node.js. For another editor or a system installation, use the standalone
   `defProperty`/`defReadProperty`/`defReadWriteProperty` are skipped), `implicit-self-field` (bare
   read of a known storage field or module in an `@OPTIONS locals` class
   resolves through `$self`; explicit `@GET_*`/`@SET_*` property reads
-  are skipped), `missing-locals` (class without `@OPTIONS locals` with `$l…`
-  assignments or `^for`), `option-key` (typo in a documented
+  are skipped), `missing-locals` (class without `@OPTIONS locals` with `$lName`
+  local assignments or `^for`), `option-key` (typo in a documented
   `## aOptions.<name>` option, in ORM data keys `new`, `modify`, `shift`,
   `modifyAll`, or in `orderBy`, `groupBy` keys of `all`, `select`, `delete`,
   `shift`, `modifyAll`, `aggregate` and `_defaultOrderBy`/`_defaultGroupBy`;
@@ -586,7 +586,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   с динамическим `defProperty`/`defReadProperty`/`defReadWriteProperty` пропускаются),
   `implicit-self-field` (чтение известного поля или модуля в классе с
   `@OPTIONS locals` уходит в `$self`; явные чтения `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
-  `@OPTIONS locals` с присваиваниями `$l…` или `^for`), `option-key` (опечатка
+  `@OPTIONS locals` с присваиваниями `$lName` или `^for`), `option-key` (опечатка
   в документированной опции `## aOptions.<name>`, в ключах данных ORM `new`,
   `modify`, `shift`, `modifyAll` или в ключах `orderBy`, `groupBy` вызовов
   `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate` и

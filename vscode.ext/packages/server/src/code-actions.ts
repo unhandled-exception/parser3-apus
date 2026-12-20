@@ -368,6 +368,7 @@ function localCandidatesAt(
   const names = new Set<string>();
   for (const parameter of method.parameters) names.add(parameter.name);
   for (const local of method.locals) names.add(local.name);
+  if (!method.allVarsLocal) return [...names];
   for (const occurrence of file.parse.symbols.variables) {
     if (occurrence.kind !== 'write' || occurrence.propertyChain.length !== 0) continue;
     if (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end) {
@@ -380,11 +381,7 @@ function localCandidatesAt(
 
 function suggestionFromDiagnostic(diagnostic: Diagnostic): string | undefined {
   const data = diagnostic.data as { suggestion?: unknown } | undefined;
-  if (typeof data?.suggestion === 'string') return data.suggestion;
-  return (
-    /опцией «[^.]+\.([^»]+)»/.exec(diagnostic.message)?.[1] ??
-    /имелось в виду «([^»]+)»/.exec(diagnostic.message)?.[1]
-  );
+  return typeof data?.suggestion === 'string' ? data.suggestion : undefined;
 }
 
 function diagnosticQuickFixes(

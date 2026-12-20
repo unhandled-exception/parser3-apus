@@ -472,11 +472,45 @@ function localAt(info: MethodLocalInfo | undefined, name: string, offset: number
   return !writes || writes.length === 0 || writes.some((range) => range.start < offset);
 }
 
+function hasDynamicPropertiesInFile(parsed: ParseResult, className: string): boolean {
+  for (const call of parsed.symbols.calls) {
+    if (
+      call.enclosingMethod?.className !== className ||
+      !['defProperty', 'defReadProperty', 'defReadWriteProperty'].includes(call.methodName)
+    ) {
+      continue;
+    }
+    const receiver = call.receiverSegments?.[0] ?? '';
+    const normalized = receiver.startsWith('$') ? receiver.slice(1) : receiver;
+    if (
+      ['self', 'this', 'aThis'].includes(normalized) &&
+      ['defProperty', 'defReadProperty', 'defReadWriteProperty'].includes(
+        call.enclosingMethod.name,
+      )
+    ) {
+      continue;
+    }
+    const arg = call.arguments[0];
+    const rawLiteral = arg?.literalText;
+    const literal = rawLiteral
+      ? splitTopLevelSemicolon(rawLiteral)[0]?.text.trim()
+      : undefined;
+    if (
+      !arg ||
+      (arg.syntax !== 'square' && arg.syntax !== 'curly') ||
+      !literal ||
+      !/^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(literal)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function undefinedLocalDiagnostics(
   file: IndexedFile,
   project: ProjectIndex | undefined,
   infos: Map<string, MethodLocalInfo>,
-  foreachScopes: ForeachScope[],
 ): RuleItem[] {
   if (file.parse.isTemplate) return [];
   const items: RuleItem[] = [];
@@ -505,7 +539,13 @@ function undefinedLocalDiagnostics(
     ) {
       continue;
     }
-    if (project?.hasDynamicProperties(method.className)) continue;
+    if (
+      project
+        ? project.hasDynamicProperties(method.className)
+        : hasDynamicPropertiesInFile(parsed, method.className)
+    ) {
+      continue;
+    }
     const info = infos.get(methodKey(method));
     const name = occurrence.rawName;
     if (BUILTIN_NAMES.has(name)) continue;
@@ -515,17 +555,6 @@ function undefinedLocalDiagnostics(
     if (info && (info.localNames.has(name) || info.declaredNames.has(name))) continue;
     if (membersFor(method.className).has(name)) continue;
     if (project?.isKnownGlobalField(name)) continue;
-    // foreach-переменные из project.getForeachBindings тоже локальны.
-    if (
-      foreachScopes.some(
-        (scope) =>
-          occurrence.range.start >= scope.bodyRange.start &&
-          occurrence.range.start <= scope.bodyRange.end &&
-          (scope.key?.name === name || scope.value?.name === name),
-      )
-    ) {
-      continue;
-    }
     items.push({
       range: occurrence.nameRange,
       message: `Локальная переменная «$${name}» не объявлена в методе @${method.name}; Parser3 молча подставит void, поле или junction`,
@@ -965,15 +994,16 @@ function receiverIsDate(
     for (const candidateFile of searchFiles) {
       for (const occurrence of candidateFile.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
+        const occurrenceMethod = candidateFile.parse.enclosingMethod(
+          occurrence.range.start,
+        );
+        if (!occurrenceMethod || !classes.has(occurrenceMethod.className)) continue;
         if (
           ['self', 'this', 'aThis'].includes(occurrence.rawName) &&
           occurrence.propertyChain.length === 1 &&
           occurrence.propertyChain[0] === fieldName &&
           isDateConstructText(putConstructText(candidateFile, occurrence))
         ) {
-          const occurrenceMethod = candidateFile.parse.enclosingMethod(
-            occurrence.range.start,
-          );
           if (
             candidateFile === file &&
             occurrenceMethod === method &&
@@ -988,6 +1018,7 @@ function receiverIsDate(
     return false;
   }
   if (segments.length !== 1 || !method) return false;
+  let latest: VariableOccurrence | undefined;
   for (const occurrence of file.parse.symbols.variables) {
     if (occurrence.kind !== 'write' || occurrence.rawName !== normalized) continue;
     if (occurrence.propertyChain.length !== 0) continue;
@@ -995,9 +1026,9 @@ function receiverIsDate(
       continue;
     }
     if (occurrence.range.end > call.range.start) continue;
-    if (isDateConstructText(putConstructText(file, occurrence))) return true;
+    if (!latest || occurrence.range.start > latest.range.start) latest = occurrence;
   }
-  return false;
+  return !!latest && isDateConstructText(putConstructText(file, latest));
 }
 
 function isCleanFunctionCall(
@@ -1298,7 +1329,7 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
       file,
       'undefined-local',
       rules['undefined-local'],
-      undefinedLocalDiagnostics(file, project, infos, foreachScopes),
+      undefinedLocalDiagnostics(file, project, infos),
     ),
     ...ruleDiagnostics(
       file,

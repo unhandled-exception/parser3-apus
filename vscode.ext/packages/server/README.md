@@ -55,7 +55,7 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
   в классе с `@OPTIONS locals`, когда имя не объявлено и не присвоено раньше
   в методе; шаблоны, junction-методы и явные чтения `@GET_*`/`@SET_*` пропускаются;
 - `missing-locals` — класс без `@OPTIONS locals`, в методах которого есть
-  присваивания `$l…` или `^for`;
+  присваивания `$lName` или `^for`;
 - `option-key` — опечатка в ключе документированной опции `## aOptions.<name>`
   или в ключе данных ORM (`new`, `modify`, `shift`, `modifyAll`), `orderBy`,
   `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` (в том числе в вызовах
