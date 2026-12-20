@@ -276,6 +276,26 @@ describe('gitignore filtering', () => {
     expect(Object.keys(renamed.edit.changes)).toEqual([mainUri]);
   });
 
+  it('excludes ignored source files from use-path references', () => {
+    const { dir, ws, files } = setup({
+      '.gitignore': 'lib/util.p\n',
+      'common.p': '@CLASS\nCommon\n@run[]\n  $result[ok]\n',
+      'lib/util.p': '@USE\ncommon.p\n@CLASS\nUtil\n@run[]\n  $result[ok]\n',
+      'main.p': '@USE\ncommon.p\n@CLASS\nMain\n@run[]\n  $result[ok]\n',
+      'second.p': '@USE\nlib/util.p\n@CLASS\nSecond\n@run[]\n  $result[ok]\n',
+    });
+    const mainPath = path.join(dir, 'main.p');
+    const utilPath = path.join(dir, 'lib', 'util.p');
+    const mainUri = pathToFileURL(mainPath).href;
+    const mainText = fs.readFileSync(mainPath, 'utf8');
+    const position = offsetToPosition(mainText, mainText.indexOf('common.p'));
+    expect(files).toEqual(['common.p', 'main.p', 'second.p']);
+    expect(ws.findFileByUri(pathToFileURL(utilPath).href)?.path).toBe(utilPath);
+    const refs = getReferences(ws, mainUri, position, true);
+    expect(refs.length).toBeGreaterThan(0);
+    expect(refs.every((location) => location.uri === mainUri)).toBe(true);
+  });
+
   it('reindexes when project.useGitignore changes', () => {
     const { dir, ws } = setup(
       {

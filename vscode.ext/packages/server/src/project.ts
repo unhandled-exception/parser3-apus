@@ -3497,7 +3497,7 @@ export class ProjectIndex {
   }
 
   getEdges(): IncludeEdge[] {
-    return this.edges;
+    return this.edges.filter((edge) => !this.isIgnoredPath(edge.fromPath));
   }
 
   findClassDeclarations(name: string): ProjectClassDeclaration[] {
