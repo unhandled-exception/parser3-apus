@@ -15,7 +15,7 @@ import {
   ForeachScope,
   collectForeachScopes,
 } from './foreach';
-import { IndexedFile, ProjectIndex } from './project';
+import { IndexedFile, ProjectIndex, StaticValue } from './project';
 
 export type DiagnosticRuleId =
   | 'undefined-local'
@@ -198,7 +198,7 @@ function isCallVsConstructFamilyName(name: string): boolean {
 
 function typeHasKnownMethod(
   project: ProjectIndex,
-  type: { kind: 'class'; className: string } | { kind: 'hash' } | { kind: 'primitive'; name: string },
+  type: StaticValue,
   methodName: string,
 ): boolean {
   const snapshot = project.getSnapshot();
@@ -220,11 +220,12 @@ function receiverMethodSupport(
   if (!project) return 'unknown';
   const method = file.parse.enclosingMethod(occurrence.range.start);
   const className = method?.className;
-  if (occurrence.rawName === 'self' || occurrence.rawName === 'this' || occurrence.rawName === 'aThis') {
-    if (className) {
-      if (project.findMethodDeclarations(className, methodName).length > 0) return 'known';
-      if (findCatalogMethod(project.getSnapshot(), className, methodName)) return 'known';
-    }
+  if (
+    className &&
+    ['self', 'this', 'aThis'].includes(occurrence.rawName) &&
+    typeHasKnownMethod(project, { kind: 'class', className }, methodName)
+  ) {
+    return 'known';
   }
   const types =
     methodIndex > 0
@@ -287,7 +288,7 @@ function isDynamicAt(parsed: ParseResult, project: ProjectIndex | undefined, fil
   return false;
 }
 
-function isHashKeyOccurrence(occurrence: VariableOccurrence, text: string): boolean {
+function isDollarDotOccurrence(occurrence: VariableOccurrence, text: string): boolean {
   return (
     occurrence.rawName === 'self' &&
     text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.'
@@ -344,6 +345,7 @@ function collectSelectBindings(parsed: ParseResult, text: string): ForeachScope[
 function collectMethodLocalInfos(
   parsed: ParseResult,
   text: string,
+  foreachScopes: ForeachScope[],
 ): Map<string, MethodLocalInfo> {
   const infos = new Map<string, MethodLocalInfo>();
   for (const method of parsed.symbols.methods) {
@@ -426,10 +428,6 @@ function collectMethodLocalInfos(
       writeRanges,
     });
   }
-  const foreachScopes = [
-    ...collectForeachScopes(parsed, text),
-    ...collectSelectBindings(parsed, text),
-  ];
   for (const scope of foreachScopes) {
     const method = parsed.enclosingMethod(scope.call.range.start);
     if (!method) continue;
@@ -870,7 +868,7 @@ function optionKeyDiagnostics(
       if (inner.range.start <= occurrence.range.start || inner.range.end > occurrence.range.end) {
         continue;
       }
-      if (!isHashKeyOccurrence(inner, text)) continue;
+      if (!isDollarDotOccurrence(inner, text)) continue;
       const key = inner.propertyChain[0];
       const range = inner.propertyNameRanges[0];
       if (!key || !range) continue;
@@ -1125,11 +1123,11 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   const { file, project, rules } = context;
   const parsed = file.parse;
   const text = file.text;
-  const infos = collectMethodLocalInfos(parsed, text);
   const foreachScopes = [
     ...collectForeachScopes(parsed, text),
     ...collectSelectBindings(parsed, text),
   ];
+  const infos = collectMethodLocalInfos(parsed, text, foreachScopes);
   const diagnostics: Diagnostic[] = [];
   diagnostics.push(
     ...ruleDiagnostics(

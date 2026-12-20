@@ -218,11 +218,11 @@ Node.js. For another editor or a system installation, use the standalone
   extension does not parse PL/SQL or T-SQL.
 
 - LSP diagnostics are published on document open and change for six rules
-  (source `parser3-apus`, warning by default): `undefined-local` (bare read of
+  (source `parser3-apus`, `warning` by default): `undefined-local` (bare read of
   a name missing from parameters, locals, class fields and methods; templates,
   dynamic names `$[expr]`, `${…}`, `$$name`, `$obj.[$expr]`,
   `^self.[$name]`, `^process`/`^eval`, `$match`, `$exception`, `$caller`,
-  foreach and loop variables are skipped), `implicit-self-field` (bare read of
+  `foreach` and loop variables are skipped), `implicit-self-field` (bare read of
   a known field or property in an `@OPTIONS locals` class resolves through
   `$self`), `missing-locals` (class without `@OPTIONS locals` with `$l…`
   assignments or `^for`), `option-key` (typo in a documented
@@ -230,7 +230,7 @@ Node.js. For another editor or a system installation, use the standalone
   `groupBy` or `_defaultOrderBy` key), `untainted-json-html` (`^json:string`
   output into HTML without `^taint[html]` or `^apply-taint[html]`) and
   `call-vs-construct` (known collection/string method written without `^` on
-  a receiver whose type is known to have that method; v1 has no quick fix;
+  a receiver with a known type that has that method; v1 has no quick fix;
   the name list follows the built-in classes cheat sheet in
   `skills/parser3-apus/SKILL.md`). Each rule accepts `off`, `warning` or
   `information`; the extension sends the settings to the server on startup
@@ -563,19 +563,19 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   вложенные вызовы оставляет Parser3-дырами. PL/SQL и T-SQL расширение не
   разбирает.
 - LSP публикует диагностики при открытии и изменении документа для шести
-  правил (источник `parser3-apus`, по умолчанию warning): `undefined-local`
+  правил (источник `parser3-apus`, по умолчанию `warning`): `undefined-local`
   (чтение имени, которого нет среди параметров, локальных переменных, полей
   и методов класса; шаблоны, динамические имена `$[expr]`, `${…}`, `$$name`,
   `$obj.[$expr]`, `^self.[$name]`, `^process`/`^eval`, `$match`, `$exception`,
-  `$caller`, переменные foreach и циклов пропускаются), `implicit-self-field`
+  `$caller`, переменные `foreach` и циклов пропускаются), `implicit-self-field`
   (чтение известного поля или свойства в классе с `@OPTIONS locals` уходит
   в `$self`), `missing-locals` (класс без `@OPTIONS locals` с присваиваниями
   `$l…` или `^for`), `option-key` (опечатка в документированной опции
   `## aOptions.<name>` или в ORM-ключе `new`, `modify`, `orderBy`, `groupBy`
   или `_defaultOrderBy`), `untainted-json-html` (вывод `^json:string` в HTML
   без `^taint[html]` или `^apply-taint[html]`) и `call-vs-construct` (метод
-  коллекции или строки, записанный без `^` у получателя, тип которого знает
-  такой метод; в v1 нет быстрого исправления; список имён следует шпаргалке
+  коллекции или строки, записанный без `^` у получателя с известным типом,
+  у которого есть такой метод; в v1 нет быстрого исправления; список имён следует шпаргалке
   встроенных классов в `skills/parser3-apus/SKILL.md`). Для каждого правила
   допустимы `off`, `warning` и `information`; расширение передаёт настройки
   серверу при запуске и при изменении.
@@ -592,7 +592,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.diagnostics.implicit-self-field` | `warning` | Уровень диагностики неявного чтения поля через `$self` в классах с `@OPTIONS locals`: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.missing-locals` | `warning` | Уровень диагностики классов с локальными переменными без `@OPTIONS locals`: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.option-key` | `warning` | Уровень диагностики опечаток в документированных опциях и ORM-ключах: `off`, `warning`, `information`. |
-| `parser3-apus.diagnostics.untainted-json-html` | `warning` | Уровень диагностики неэкранированного вывода `^json:string` в HTML: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.untainted-json-html` | `warning` | Уровень диагностики вывода чистого результата `^json:string` в HTML: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Уровень диагностики известных методов коллекций и строк без `^`: `off`, `warning`, `information`. |
 
 Чтобы семантические токены работали, включите настройку

@@ -2829,17 +2829,24 @@ export class ProjectIndex {
     return entries.find((entry) => offset >= entry.range.start && offset <= entry.range.end);
   }
 
-  private classFieldNames(className: string): Set<string> {
-    const names = new Set<string>();
-    const classChain = [
-      className,
+  private classLineage(className: string): string[] {
+    const result = [className];
+    const seen = new Set(result);
+    for (const cls of [
       ...this.getClassAncestors(className),
       ...this.getClassMixins(className),
-    ];
-    const seen = new Set<string>();
-    for (const cls of classChain) {
+    ]) {
       if (seen.has(cls)) continue;
       seen.add(cls);
+      result.push(cls);
+    }
+    return result;
+  }
+
+  private classFieldNames(className: string): Set<string> {
+    const names = new Set<string>();
+    const classChain = this.classLineage(className);
+    for (const cls of classChain) {
       for (const name of this.assignedFieldsByClass.get(cls) ?? []) names.add(name);
       for (const name of this.fieldTypesByClass.get(cls)?.keys() ?? []) names.add(name);
       for (const name of this.constructorManagedFieldsByClass.get(cls) ?? []) names.add(name);
@@ -2861,24 +2868,11 @@ export class ProjectIndex {
     const cached = this.knownFieldNamesCache.get(className);
     if (cached) return cached;
     const names = this.classFieldNames(className);
-    const classChain = [
-      className,
-      ...this.getClassAncestors(className),
-      ...this.getClassMixins(className),
-    ];
-    const seen = new Set<string>();
-    for (const cls of classChain) {
-      if (seen.has(cls)) continue;
-      seen.add(cls);
+    for (const cls of this.classLineage(className)) {
       for (const methodName of this.methodsByClass.get(cls)?.keys() ?? []) {
         if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
           names.add(methodName.slice(4));
         }
-      }
-    }
-    for (const methodName of this.getClassMethodNames(className)) {
-      if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
-        names.add(methodName.slice(4));
       }
     }
     this.knownFieldNamesCache.set(className, names);
@@ -2890,17 +2884,10 @@ export class ProjectIndex {
     const cached = this.knownMemberNamesCache.get(className);
     if (cached) return cached;
     const names = new Set(this.getKnownFieldNames(className));
-    for (const cls of [
-      className,
-      ...this.getClassAncestors(className),
-      ...this.getClassMixins(className),
-    ]) {
+    for (const cls of this.classLineage(className)) {
       for (const methodName of this.methodsByClass.get(cls)?.keys() ?? []) {
         names.add(methodName);
       }
-    }
-    for (const methodName of this.getClassMethodNames(className)) {
-      names.add(methodName);
     }
     this.knownMemberNamesCache.set(className, names);
     return names;
