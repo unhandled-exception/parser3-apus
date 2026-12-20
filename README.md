@@ -384,14 +384,17 @@ Claude Code и Codex в репозитории есть плагин-мани�
 
 ## CI
 
-GitHub Actions: `changes` вычисляет области `core`/`vscode`/`catalog` через
-`git diff --name-only`. Изменения `.github/workflows/**` включают все области,
-docs-only не запускает тяжёлые job'ы. Core-job'ы идут только при изменениях
-`core`: `unit-linux` (gcc + clang, без Docker), `unit-macos` (macOS,
-`test_timer`, OpenSSL из Homebrew), `harness-sh`, `linux/amd64`
-Docker, `reference`, `lint` (cppcheck, clang-tidy и ASan/UBSan для Apus-кода),
-Windows `windows-msvc` / `windows-msys2` для crypto unit-тестов (OpenSSL
-обязателен). Для `vscode` запускаются `vscode-check` (`npm run check`) и
+GitHub Actions: `changes` вычисляет области `core`/`harness`/`lint`/`skills`/
+`vscode`/`catalog` через `git diff --name-only`. Изменения
+`.github/workflows/**` включают все области, docs-only не запускает тяжёлые
+job'ы. Core-job'ы идут только при изменениях `core`: `unit-linux` (gcc + clang,
+без Docker), `unit-macos` (macOS, `test_timer`, OpenSSL из Homebrew),
+`linux/amd64` Docker, `reference`, Windows `windows-msvc` / `windows-msys2`
+для crypto unit-тестов (OpenSSL обязателен). `harness-sh` (shell-тесты
+`unit/sh/`) запускается при `core` или `harness`, `lint` (cppcheck, clang-tidy
+и ASan/UBSan для Apus-кода) — при `core` или `lint`. Для `skills` запускается
+`skills-check` (`unit/sh/t-skills-version.sh` и `unit/sh/t-project-skills.sh`,
+без сборки Parser3), для `vscode` — `vscode-check` (`npm run check`) и
 `vscode-integration` (Docker + `xvfb` + pinned VS Code), для `catalog` —
 `catalog-drift`. Единственный required status check — всегда запускаемый
 агрегатор `ci`: он падает при failed/cancelled job и считает skipped
