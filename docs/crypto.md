@@ -26,7 +26,7 @@
 
 ### Windows (unit-сборки)
 
-Раздел «Windows (unit-сборки)» пока не охватывает полную сборку Parser3 под Windows (T28). OpenSSL обязателен и для unit-сборок crypto core.
+Раздел «Windows (unit-сборки)» описывает unit-сборки crypto core. Полная сборка Parser3 под Windows в MSYS2/MinGW и запуск `run_tests.cmd` описаны в README, раздел «Windows (MSYS2/MinGW)». OpenSSL обязателен и для unit-сборок crypto core, и для полной сборки.
 
 Проект не публикует официальных Windows-бинарников OpenSSL — есть только исходники. Для сборки нужны заголовки, import library (`libcrypto.lib` или `crypto.lib`) и `libcrypto-<major>-x64.dll` от OpenSSL ≥ 3.0 для x64, собранные совместимым компилятором/CRT. Варианты поставки: vcpkg (`openssl:x64-windows`), MSYS2 (`mingw-w64-x86_64-openssl`) или сторонние сборки OpenSSL. Сторонние сборки подходят для локальных сборок, если выдерживают требования к версии и x64; в CI используются только vcpkg и MSYS2.
 

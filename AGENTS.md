@@ -50,6 +50,15 @@ Standalone upstream patches live in `upstream-patches/`; each active patch has t
 
 Fork classes follow the upstream layout: `parser3/src/classes/<name>.C` holds the `M` class, its handlers and `DECLARE_CLASS_VAR`; `parser3/src/types/pa_v<name>.h` declares the `V` class and `extern Methoded* <name>_class`. `classes/` carries no fork M/V class headers (upstream owns `xnode.h` there); shared class-free headers such as `apus_crypto_policy.h` stay.
 
+Platform and build adaptations that only make the upstream tree build on
+another toolchain or OS (for example MinGW switches, `configure` defaults)
+belong in build-time scripts under `tools/<platform>/` applied to the
+disposable build copy, not in tracked `parser3/`. Scripts must assert the
+expected matches and fail loudly when upstream changes them. Behavioural
+changes to Parser3 stay in `parser3/` and go into the upstream patch; see
+`docs/adr/0019-build-adaptation-scripts.md` and
+`tools/windows/adapt-mingw.sh`.
+
 ### VS Code extension
 
 The VS Code extension (`vscode.ext/`) must account for both Apus and PF2: PF2 is the primary working Parser3 library, so editor features are designed against its real patterns and semantics, not only against `apus/*`. This includes PF2 SQL/ORM contexts (square-bracket `where/join/orderBy/groupBy/...` options, `aggregate`/`select` bodies, `^apply-taint[sql][...]`, SQL in model methods and strings) and PF2 runtime semantics such as `pfChainMixin`/`pfModelChainMixin` lazy module chains. Follow-ups: #231 (SQL in PF2 method bodies and strings), #232 (`pfChainMixin`/`pfModelChainMixin` semantics in LSP).

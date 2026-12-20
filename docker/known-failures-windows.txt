@@ -1,0 +1,34 @@
+# Known failures of full Parser3 on Windows (MSYS2/MinGW, x86_64).
+# CI fails only on failures that are not listed here.
+# Format: <test number> <reason>
+# Tests must still produce outputs; a missing output is always a failure.
+# A different failure inside a listed test is not detected; remove entries when fixed.
+# An entry that passes is reported as FIXED and is not an error.
+
+# Platform/network baseline entries shared with the native linux/amd64 list.
+022 vcs: golden expects a CVS directory
+216 vcs: golden expects a CVS directory
+379 network: live www.parser.ru test server response differs from golden
+419 http: Last-Modified is checkout time
+461 fs: directory stat row differs
+490 build profile has no mailreceive: mail:parse unavailable
+493 build profile has no mailreceive: mail:parse unavailable
+
+# Windows-specific differences.
+073 date: Windows time zone data has no historical DST for 2002
+108 xml: system libxml2 2.15 writes <meta charset> instead of the http-equiv form
+117 xml: system libxml2/libxslt 2.15/1.45 write <meta charset> instead of the http-equiv form
+131 date: Windows CRT TZ rules for EST5EDT differ on 2024-07-15
+171 exec: MSYS2 sh passes windows-1251 argv as UTF-8
+181 xml: system libxml2 2.15 error wording differs
+208 status: Windows kernel time is zero for the test workload
+293 taint: WIN32 file-spec taint keeps ':' unescaped
+294 xml: system libxml2 2.15 reports fewer parser error lines
+296 xml: system libxml2/libxslt 2.15 reports fewer parser error lines
+305 inet: Windows resolver returns no IPv6 ::1 record for the test host
+375 exec: Windows CreateProcess fails on a directory path
+411 date: Windows CRT has no IANA Europe/Moscow timezone
+441 exec: Windows argv quoting differs with MSYS2 sh
+448 status: Windows has no resource limits
+475 timeout: Windows has no response timeout timer (PA_RESPONSE_TIMEOUT)
+489 file: text-mode CRLF round-trip adds a newline on Windows

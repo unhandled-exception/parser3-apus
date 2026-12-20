@@ -80,9 +80,9 @@ Python/Go. Код не аудирован: в production не использо�
 - Релиз по тегу содержит только исходники: бинарников нет, установка — сборка
   из checkout тега (см. «Релизы»).
 - Платформы: Linux — CI `linux/amd64` и Docker-стенд `linux/arm64`; macOS —
-  нативная сборка вручную; Windows — только unit-тесты crypto core
-  (`unit/build-msvc.cmd` / `unit/Makefile`, OpenSSL обязателен), полная
-  сборка — задача T28.
+  нативная сборка вручную; Windows — полная сборка Parser3 в MSYS2/MinGW
+  (`tools/windows/build.sh`, `parser3/tests/run_tests.cmd`) и unit-тесты
+  crypto core (`unit/build-msvc.cmd` / `unit/Makefile`), OpenSSL обязателен.
 - `0.4.0` не включает upstream-патч (T7) — он остаётся отдельной задачей.
 - Устаревший `apus/legacy` удаляется только по явному решению владельца после
   миграции данных.
@@ -106,6 +106,7 @@ parser3/        upstream Parser3 (единственное, что уходит 
 apus            входная точка: `apus build`, `apus test`, `apus --version`
 tools/          генерация тест-векторов, линтер, синхронизация upstream, чистка веток
 tools/apus/     команды `apus build`/`apus test` и их помощники
+tools/windows/  полная сборка Parser3 в MSYS2/MinGW (`build.sh`, `adapt-mingw.sh`)
 lib_src/        вендорные архивы библиотек + SHA256SUMS (в git)
 lib/            собранные библиотеки (gitignore)
 build/          распаковка, копия parser3, staging, receipt (gitignore)
@@ -227,6 +228,48 @@ upstream `pa_memory.h`. Выбранный набор печатается в �
 
 AMQP требует `cmake`. Для ручного запуска скопируйте `bin/auto.p.dist` в
 `bin/auto.p` или передайте свой `-f config`.
+
+### Windows (MSYS2/MinGW)
+
+Полная сборка Parser3/Apus под Windows идёт в MSYS2 в окружении `MINGW64`:
+
+```sh
+pacman -S --needed base-devel mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl \
+  mingw-w64-x86_64-pkgconf mingw-w64-x86_64-pcre2 mingw-w64-x86_64-libxml2 \
+  mingw-w64-x86_64-libxslt mingw-w64-x86_64-hiredis mingw-w64-x86_64-cmake \
+  diffutils
+./tools/windows/build.sh
+```
+
+Скрипт собирает Boehm GC и rabbitmq-c из `lib_src/` (пакетов
+`mingw-w64-x86_64-gc` и `mingw-w64-x86_64-rabbitmq-c` в репозитории MINGW64
+нет), берёт PCRE2, libxml2/libxslt, hiredis и OpenSSL ≥ 3.0 из `/mingw64` и
+собирает Parser3 в копии `build/windows/parser3`. Перед `configure` скрипт
+вызывает `tools/windows/adapt-mingw.sh`, который применяет MinGW-адаптацию
+только к этой копии и проверяет каждый ожидаемый шаблон; отслеживаемый
+`parser3/` остаётся чистым, кроме тестовых `run_tests.cmd` и
+`cat-windows.sh` (ADR 0019). Бинарник —
+`build/windows/parser3/src/targets/cgi/parser3.exe`, токен `openssl` в
+строке версии обязателен. Safe mode отключён, как в MSVC-сборке: у Windows
+нет POSIX-владельцев файлов. Legacy-проекты VS2008 (`parser3.sln`, `.vcproj`)
+не используются.
+
+Тесты запускает `parser3/tests/run_tests.cmd` из MSYS2-оболочки:
+
+```sh
+cd parser3/tests
+DIFF_DIR="$(cygpath -w /usr/bin)" cmd //c run_tests.cmd
+```
+
+Скрипт ищет `parser3.exe` в `build/windows/parser3/src/targets/cgi`, а
+`diff.exe -b` — в `PATH` или в `DIFF_DIR`; переменные `PARSER_DIR`,
+`PARSER_EXECUTABLE`, `DIFF_DIR`, `DIFF_EXECUTABLE` и `PARSER_CONFIG` можно
+переопределить. Известные Windows-отличия перечисляет
+`docker/known-failures-windows.txt` (системный libxml2/libxslt, часовые пояса
+и исторический DST в CRT, `$status` и `$response:timeout`, поведение
+`file::exec` в MSYS2); строгую проверку после `run_tests.cmd` выполняет
+`KNOWN_FAILURES="$PWD/docker/known-failures-windows.txt" sh docker/check-tests.sh`
+из корня репозитория. Тесты ждут часовой пояс GMT+3.
 
 После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в
 системе), что bundled-библиотеки слинкованы статически. Если бинарник
@@ -386,7 +429,7 @@ Claude Code и Codex в репозитории есть плагин-мани�
 ## CI
 
 GitHub Actions: `changes` вычисляет области `core`/`harness`/`lint`/`skills`/
-`vscode`/`catalog` через `git diff --name-only`. Изменения
+`vscode`/`catalog`/`windows` через `git diff --name-only`. Изменения
 `.github/workflows/**` включают все области, docs-only не запускает тяжёлые
 job'ы. Core-job'ы идут только при изменениях `core`: `unit-linux` (gcc + clang,
 без Docker), `unit-macos` (macOS, `test_timer`, OpenSSL из Homebrew),
@@ -399,9 +442,17 @@ job'ы. Core-job'ы идут только при изменениях `core`: `u
 `vscode-integration` (Docker + `xvfb` + pinned VS Code), для `catalog` —
 `catalog-drift`. Единственный required status check — всегда запускаемый
 агрегатор `ci`: он падает при failed/cancelled job и считает skipped
-успешным. Полная сборка Parser3 под Windows (legacy `.vcproj` и
-win32-зависимости) — отдельный тикет T28. Локально основной цикл —
-`linux/arm64` в Docker.
+успешным.
+
+Полная Windows-сборка Parser3 вынесена в отдельный workflow
+`.github/workflows/windows-full.yml` (`windows-full`), а не в always-on
+часть. Workflow запускается по тегу `v*`, вручную (`workflow_dispatch`) и
+на PR с Windows-спецификой: path-фильтр (`.sln`, `.vcproj`, `*.cmd`, `*.bat`,
+`unit/build-msvc.cmd`, `tools/windows/`, сами workflow) или diff-скан по
+`_WIN32`/`WIN32`/`_MSC_VER`/`__MINGW`. Метка PR `ci:windows` включает
+прогон вручную. На обычных core-PR job пропускается; в агрегаторе `ci` он
+учитывается как path-filtered (skipped = успех, падение при запуске =
+красный PR). Локально основной цикл — `linux/arm64` в Docker.
 
 ## Лицензии
 
