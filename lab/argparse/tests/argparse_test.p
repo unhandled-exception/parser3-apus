@@ -757,7 +757,7 @@ prog: error: argument --color: invalid choice: 'red' (choose from )
 ]
 
 @testChoicesArrayValueToString[]
-## Массив в choices: formatHelp и parseExit не падают на array choices; ветка массивов _valueToString склеивает через "," (как metavar списка choices).
+## Массив в choices: formatHelp показывает metavar {a,b,c} и {red,green,blue}; ветка массивов _valueToString склеивает значения через "," (как metavar списка choices).
   $lParser[^apusArgparse::create[$.prog[prog]]]
   ^lParser.addArgument[--color;$.choices[^A[red;green;blue]]]
   ^lParser.addArgument[--names;$.nargs[*] $.choices[^A[a;b;c]]]
@@ -766,8 +766,7 @@ prog: error: argument --color: invalid choice: 'red' (choose from )
   ^self.assertTrue(^lHelp.pos[{red,green,blue}] >= 0)
   ^self.assertTrue(^lHelp.pos[{a,b,c}] >= 0)
 
-  $lValueString[^self.parser._valueToString[^A[a;b]]]
-  ^self.assertEq[$lValueString;a,b]
+  ^self.assertEq[^lParser._valueToString[^A[a;b]];a,b]
 
 @testCreateWithoutOptions[]
 ## create[] без опций: prog из $request:argv.0, -h/--help добавляется по умолчанию.
