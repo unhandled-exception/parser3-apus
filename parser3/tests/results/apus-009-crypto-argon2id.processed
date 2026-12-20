@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 3034
+Content-Length: 6051
 
 Default template (absent)
 Shape: ok
@@ -75,3 +75,75 @@ CP1251 round-trip: ok
 CP1251 unmappable: Exception type: parser.runtime,
 Source: argon2id-crypt,
 Comment: apus/crypto: password cannot be converted from the source charset to UTF-8
+argon2id-verify
+Verify correct: ok
+Verify wrong: ok
+Verify reference 19 MiB: ok
+Verify reference 64 MiB: ok
+Verify trimmed hash: ok
+argon2id-verify errors
+Empty password: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: password must not be empty
+Bare template: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must be complete
+Params only: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must be complete
+Params and salt: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must be complete
+Argon2i: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: only argon2id is supported
+Old version: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id version must be 19
+Not a hash string: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Memory too small: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+Bad base64: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Non-UTF-8 password: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: password cannot be converted from the source charset to UTF-8
+Trailing dollar: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must be complete
+argon2id-verify
+Correct password: ok
+Wrong password: ok
+Empty password: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: password must not be empty
+Incomplete hash string: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must be complete
+Bare template: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must be complete
+Argon2i: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: only argon2id is supported
+Old version: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Not a hash string: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Memory too small: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Short salt: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Bad base64: Exception type: parser.runtime,
+Source: argon2id-verify,
+Comment: apus/crypto: argon2id hash string must start with $argon2id$
+Reference fixture verify: ok
+Reference fixture wrong: ok

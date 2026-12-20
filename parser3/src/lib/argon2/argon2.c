@@ -227,7 +227,7 @@ int argon2id_hash_encoded(const uint32_t t_cost, const uint32_t m_cost,
                        ARGON2_VERSION_NUMBER);
 }
 
-int argon2id_hash_raw(const uint32_t t_cost, const uint32_t m_cost,
+ARGON2_PUBLIC int argon2id_hash_raw(const uint32_t t_cost, const uint32_t m_cost,
                       const uint32_t parallelism, const void *pwd,
                       const size_t pwdlen, const void *salt,
                       const size_t saltlen, void *hash, const size_t hashlen) {
@@ -335,8 +335,8 @@ int argon2i_ctx(argon2_context *context) {
     return argon2_ctx(context, Argon2_i);
 }
 
-int argon2id_ctx(argon2_context *context) {
-    return argon2_ctx(context, Argon2_id);
+ARGON2_PUBLIC int argon2id_ctx(argon2_context *context) {
+	return argon2_ctx(context, Argon2_id);
 }
 
 int argon2_verify_ctx(argon2_context *context, const char *hash,

@@ -8,7 +8,7 @@ description: >
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
   version: "0.7.0-dev"
-  updated: "2026-12-19"
+  updated: "2026-12-20"
 ---
 
 # Parser3: правила для агента
@@ -500,7 +500,7 @@ hygiene) перечислены в глобальном
 Классы форка называются `apus/<class>` и вызываются методами с `/` в имени:
 
 - `apus/crypto`: `aes-genkey`, `aes-encrypt`, `aes-decrypt`, `argon2id-crypt`,
-  `genpassword`, `openssl-version`, `p3c-info`. Пример:
+  `argon2id-verify`, `genpassword`, `openssl-version`, `p3c-info`. Пример:
   ```parser3
   ^apus/crypto:aes-genkey[]
   ^apus/crypto:aes-genkey(256)

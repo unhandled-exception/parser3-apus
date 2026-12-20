@@ -302,6 +302,43 @@ $info.bodylen
 - символ пароля не переводится в UTF-8 — `apus/crypto: password cannot be converted from the source charset to UTF-8`;
 - ошибка OpenSSL RAND при генерации соли — `apus/crypto: OpenSSL random generation failed`.
 
+### `argon2id-verify`
+
+```parser3
+^apus/crypto:argon2id-verify[password;hash]
+```
+
+Метод проверяет пароль против полной хеш-строки Argon2id за постоянное время. В отличие от `argon2id-crypt`, который возвращает хеш-строку и оставляет сравнение вызывающему коду, `argon2id-verify` сам сравнивает вычисленный хеш с сохранённым через `CRYPTO_memcmp` и возвращает `bool`.
+
+- `hash` — только полная хеш-строка из пяти полей: `$argon2id$v=19$m=...,t=...,p=...$<соль>$<хеш>`. Неполная строка (без соли или без хеша) — исключение со статическим текстом `apus/crypto: argon2id hash string must be complete`.
+- Битая хеш-строка (формат, алгоритм, версия, параметры вне диапазона) — исключение с теми же текстами, что у `argon2id-crypt`.
+- Пароль проходит ту же строгую нормализацию в UTF-8, что и в `argon2id-crypt`; пустой пароль — исключение.
+- Метод вычисляет хеш с параметрами и солью из строки и сравнивает его с сохранённым через `CRYPTO_memcmp`.
+- Результат — `bool`: `true` при совпадении, `false` при неверном пароле.
+- Вычисленный хеш и пароль зачищаются по ADR 0013.
+
+Ошибки:
+
+- неполная хеш-строка — `apus/crypto: argon2id hash string must be complete`;
+- неверная хеш-строка — `apus/crypto: argon2id hash string must start with $argon2id$`;
+- не `argon2id` — `apus/crypto: only argon2id is supported`;
+- `v != 19` — `apus/crypto: argon2id version must be 19`;
+- параметры вне лимитов — `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64`;
+- пустой пароль — `apus/crypto: password must not be empty`;
+- пароль не UTF-8 при UTF-8 `source` — `apus/crypto: password is not valid UTF-8`;
+- символ пароля не переводится в UTF-8 — `apus/crypto: password cannot be converted from the source charset to UTF-8`.
+
+Пример:
+
+```parser3
+$phc[^apus/crypto:argon2id-crypt[$password]]
+^if(^apus/crypto:argon2id-verify[$password;$phc]){
+  ok
+}{
+  wrong password
+}
+```
+
 ## Общие правила ошибок
 
 Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`unknown charset`, `base64.format`) сохраняют тип и базовый текст. `base64.format` получает контекст (`in apus/crypto envelope`), а `unknown charset` уходит без имени charset в `Source`. Если числовая опция получает нечисловую строку или значение без строкового представления (`bool`, `hash`, `array`, `date`), класс возвращает статическое сообщение класса; `number.format` для `$.bits` и длин больше не используется.

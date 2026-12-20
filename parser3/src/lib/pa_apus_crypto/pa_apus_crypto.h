@@ -47,7 +47,7 @@ constexpr bool is_password_length(std::size_t length) noexcept {
 }
 
 /** Best-effort zeroing of a fixed-size byte buffer. */
-void cleanse_bytes(void *data, std::size_t size) noexcept;
+void cleanse_bytes(const void *data, std::size_t size) noexcept;
 
 /** Fill a buffer from OpenSSL RAND_bytes (public IV/nonce) or RAND_priv_bytes
 	(secrets, passwords, salts). Clears the OpenSSL error queue and throws
@@ -63,6 +63,9 @@ inline void wipe(std::string &value) {
 		cleanse_bytes(value.data(), value.size());
 	value.clear();
 }
+
+/** Constant-time comparison. */
+bool constant_time_equal(const void *a, const void *b, std::size_t size) noexcept;
 
 inline void wipe_bytes(unsigned char *data, std::size_t size) noexcept {
 	cleanse_bytes(data, size);

@@ -45,20 +45,20 @@ $ref64[^#24argon2id^#24v=19^#24m=65536,t=3,p=4^#24AAECAwQFBgcICQoLDA0ODw^#24hTsn
 Ref RFC SECOND 64 MiB: ^if(^apus/crypto:argon2id-crypt[$t;$ref64] eq $ref64){ok}{bad}
 
 Errors
-Empty password: ^try-catch{^apus/crypto:argon2id-crypt[$empty]}
-Argon2i: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2i^#24v=19^#24m=16384,t=1,p=1^#24]}
-Argon2d: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2d^#24v=19^#24m=16384,t=1,p=1^#24]}
-Old version: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=18^#24m=16384,t=1,p=1^#24]}
-Not a hash string: ^try-catch{^apus/crypto:argon2id-crypt[$t;bcrypt]}
-Memory too small: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=8192,t=1,p=1^#24]}
-Memory too large: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=2097153,t=1,p=1^#24]}
-Over memory cap: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=2097153,t=1,p=1^#24$salt^#24$hash32]}
-Zero iterations: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=0,p=1^#24]}
-Nine lanes: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=9^#24]}
-Short salt: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBg]}
-Bad base64: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBgcICQoLDA0OD!]}
-Non-UTF-8 password: ^try-catch{^apus/crypto:argon2id-crypt[x^#E9y]}
-Param order: ^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24t=1,m=16384,p=1^#24]}
+Empty password: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$empty]}]$__tc
+Argon2i: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2i^#24v=19^#24m=16384,t=1,p=1^#24]}]$__tc
+Argon2d: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2d^#24v=19^#24m=16384,t=1,p=1^#24]}]$__tc
+Old version: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=18^#24m=16384,t=1,p=1^#24]}]$__tc
+Not a hash string: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;bcrypt]}]$__tc
+Memory too small: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=8192,t=1,p=1^#24]}]$__tc
+Memory too large: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=2097153,t=1,p=1^#24]}]$__tc
+Over memory cap: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=2097153,t=1,p=1^#24$salt^#24$hash32]}]$__tc
+Zero iterations: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=0,p=1^#24]}]$__tc
+Nine lanes: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=9^#24]}]$__tc
+Short salt: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBg]}]$__tc
+Bad base64: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBgcICQoLDA0OD!]}]$__tc
+Non-UTF-8 password: $__tc[^try-catch{^apus/crypto:argon2id-crypt[x^#E9y]}]$__tc
+Param order: $__tc[^try-catch{^apus/crypto:argon2id-crypt[$t;^#24argon2id^#24v=19^#24t=1,m=16384,p=1^#24]}]$__tc
 
 Charset windows-1251
 ^from-1251[]
@@ -67,4 +67,41 @@ $cp[^apus/crypto:argon2id-crypt[$ru;${owasp19}$salt]]
 $cp2[^apus/crypto:argon2id-crypt[$ru;$cp]]
 CP1251 password: ^if(^cp.match[argon2id\x24]){ok}{bad}
 CP1251 round-trip: ^if($cp2 eq $cp){ok}{bad}
-CP1251 unmappable: ^try-catch{^apus/crypto:argon2id-crypt[^#98]}
+CP1251 unmappable: $__tc[^try-catch{^apus/crypto:argon2id-crypt[^#98]}]$__tc
+
+argon2id-verify
+$phc[^apus/crypto:argon2id-crypt[$t]]
+Verify correct: ^if(^apus/crypto:argon2id-verify[$t;$phc]){ok}{bad}
+Verify wrong: ^if(^apus/crypto:argon2id-verify[$t!;$phc]){bad}{ok}
+Verify reference 19 MiB: ^if(^apus/crypto:argon2id-verify[$t;$ref19]){ok}{bad}
+Verify reference 64 MiB: ^if(^apus/crypto:argon2id-verify[$t;$ref64]){ok}{bad}
+Verify trimmed hash: ^if(^apus/crypto:argon2id-verify[$t;  $phc  ]){ok}{bad}
+
+argon2id-verify errors
+Empty password: $__tc[^try-catch{^apus/crypto:argon2id-verify[$empty;$phc]}]$__tc
+Bare template: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;$owasp19]}]$__tc
+Params only: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24]}]$__tc
+Params and salt: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24$salt]}]$__tc
+Argon2i: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2i^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24$hash32]}]$__tc
+Old version: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=18^#24m=16384,t=1,p=1^#24$salt^#24$hash32]}]$__tc
+Not a hash string: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;bcrypt]}]$__tc
+Memory too small: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=8192,t=1,p=1^#24$salt^#24$hash32]}]$__tc
+Bad base64: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24$hash32!]}]$__tc
+Non-UTF-8 password: $__tc[^try-catch{^apus/crypto:argon2id-verify[x^#98y;$phc]}]$__tc
+Trailing dollar: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24]}]$__tc
+
+argon2id-verify
+$phc[^apus/crypto:argon2id-crypt[$t]]
+Correct password: ^if(^apus/crypto:argon2id-verify[$t;$phc]){ok}{bad}
+Wrong password: ^if(^apus/crypto:argon2id-verify[$t!;$phc]){bad}{ok}
+Empty password: $__tc[^try-catch{^apus/crypto:argon2id-verify[$empty;$phc]}]$__tc
+Incomplete hash string: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;$owasp19]}]$__tc
+Bare template: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24]}]$__tc
+Argon2i: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2i^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24$hash32^#24]}]$__tc
+Old version: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=18^#24m=16384,t=1,p=1^#24$salt^#24$hash32^#24]}]$__tc
+Not a hash string: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;bcrypt]}]$__tc
+Memory too small: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=8192,t=1,p=1^#24$salt^#24$hash32^#24]}]$__tc
+Short salt: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBg^#24$hash32^#24]}]$__tc
+Bad base64: $__tc[^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24$hash32!^#24]}]$__tc
+Reference fixture verify: ^if(^apus/crypto:argon2id-verify[$t;$ref19]){ok}{bad}
+Reference fixture wrong: ^if(^apus/crypto:argon2id-verify[$t!;$ref19]){bad}{ok}
