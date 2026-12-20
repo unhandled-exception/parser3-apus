@@ -103,6 +103,14 @@ class LspClient {
     this.child.stdin.write(`Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`);
   }
 
+  notificationCount(method: string, uri?: string): number {
+    return this.notifications.filter(
+      (msg) =>
+        msg.method === method &&
+        (uri === undefined || msg.params?.uri === uri),
+    ).length;
+  }
+
   latestDiagnostics(uri: string): any[] | undefined {
     for (let i = this.notifications.length - 1; i >= 0; i--) {
       const msg = this.notifications[i];
@@ -1986,6 +1994,8 @@ describe('LSP server over stdio', () => {
             response.result.some((loc: { uri: string }) => loc.uri === localUri),
         ).toBe(true);
       });
+      const symbols = await client.request('workspace/symbol', { query: 'Local' });
+      expect(symbols.result).toEqual([]);
 
       const result = (await client.request('parser3-apus/lintWorkspace', {})).result;
       expect(result.cancelled).toBe(false);
@@ -2040,6 +2050,39 @@ describe('LSP server over stdio', () => {
       );
       expect(byRoot.get(rootA)).toEqual(['a-kept.p']);
       expect(byRoot.get(rootB)).toEqual(['a-ignored.p']);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('does not reload the workspace when an ignored file changes', async () => {
+    const dir = tmpDir();
+    const openFile = path.join(dir, 'open.p');
+    const openText = '@CLASS\nOpen\n@run[]\n  $lLocked[1]\n';
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'ignored.p\n');
+    fs.writeFileSync(openFile, openText);
+    const openUri = pathToFileURL(openFile).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: openUri, languageId: 'parser3', version: 1, text: openText },
+      });
+      await client.waitForDiagnostics(openUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const before = client.notificationCount('textDocument/publishDiagnostics', openUri);
+      fs.writeFileSync(path.join(dir, 'ignored.p'), '@main[]\n$lIgnored[1]\n');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(client.notificationCount('textDocument/publishDiagnostics', openUri)).toBe(before);
     } finally {
       await client.close();
     }

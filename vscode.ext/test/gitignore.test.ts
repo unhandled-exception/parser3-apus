@@ -1,9 +1,14 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateCatalog } from '@parser3-apus/catalog';
-import { ProjectIndex, WorkspaceManager } from '../packages/server/src';
+import {
+  ProjectIndex,
+  WorkspaceManager,
+  getWorkspaceSymbols,
+} from '../packages/server/src';
 
 const tmpDirs: string[] = [];
 
@@ -165,6 +170,41 @@ describe('gitignore filtering', () => {
       { project: { include: ['ignored.p', 'kept.p'], exclude: [], useGitignore: true } },
     );
     expect(files).toEqual(['kept.p']);
+  });
+
+  it('loads ignored files on demand for explicit classDef and template references', () => {
+    const { dir, ws, files, project } = setup({
+      '.gitignore': 'models/secret.p\nviews/tpl.pt\n',
+      'models/secret.p': '@CLASS\nSecret\n@run[]\n  $result[ok]\n',
+      'views/tpl.pt': '@CLASS\nTpl\n@main[]\n  $result[ok]\n',
+      'page.p': [
+        '@CLASS',
+        'Page',
+        '@config[]',
+        '  $.module[models/secret.p@Secret]',
+        '@main[]',
+        '  ^render[views/tpl.pt]',
+        '',
+      ].join('\n'),
+    });
+    const pagePath = path.join(dir, 'page.p');
+    const secretPath = path.join(dir, 'models', 'secret.p');
+    const tplPath = path.join(dir, 'views', 'tpl.pt');
+    expect(files).toEqual(['page.p']);
+    expect(project.isIgnoredPath(secretPath)).toBe(true);
+    const literal = project
+      .getClassDefLiterals()
+      .find((entry) => entry.classDef.className === 'Secret');
+    expect(literal?.targetFile.path).toBe(secretPath);
+    expect(literal?.declarations).toHaveLength(1);
+    expect(ws.findFileByUri(pathToFileURL(secretPath).href)?.path).toBe(secretPath);
+    expect(getWorkspaceSymbols(ws, 'Secret')).toEqual([]);
+    const pageFile = project.getFile(pagePath)!;
+    expect(
+      project.getTemplatePathRefs(pageFile).some((ref) => ref.targetPath === tplPath),
+    ).toBe(true);
+    expect(ws.findFileByUri(pathToFileURL(tplPath).href)?.path).toBe(tplPath);
+    expect(project.getFiles().map((file) => path.relative(dir, file.path))).toEqual(['page.p']);
   });
 
   it('reindexes when project.useGitignore changes', () => {

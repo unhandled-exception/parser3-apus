@@ -88,7 +88,7 @@ function globToRegExp(pattern: string): RegExp {
         j++;
       }
       if (closed) {
-        // Символ '/' в пути не может совпасть с классом даже через отрицание.
+        // Символ '/' в пути не может совпасть с классом даже через отрицание.
         out += `(?!/)${cls}`;
         i = j;
         continue;
@@ -166,7 +166,7 @@ export class GitignoreMatcher {
         dir,
       );
     } catch {
-      // Нет .gitignore или каталог недоступен — правил для каталога нет.
+      // .gitignore отсутствует или каталог недоступен — правил нет.
     }
     this.dirRules.set(dir, rules);
     return rules;

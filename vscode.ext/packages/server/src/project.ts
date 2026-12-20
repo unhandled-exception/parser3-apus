@@ -610,7 +610,23 @@ export class ProjectIndex {
     this.snapshot = snapshot;
     this.documentRoot = path.resolve(this.root, snapshot.project.documentRoot ?? '.');
     this.classPath = [];
-    this.gitignore = new GitignoreMatcher(this.root, snapshot.project.useGitignore !== false);
+    this.gitignore = this.createGitignore(snapshot);
+  }
+
+  private createGitignore(snapshot: NormalizedSnapshot = this.snapshot): GitignoreMatcher {
+    return new GitignoreMatcher(this.root, snapshot.project.useGitignore !== false);
+  }
+
+  private isSkippedEntry(fullPath: string, name: string, isDirectory: boolean): boolean {
+    if (name === '.git' || name === 'node_modules' || name === '.parser3-apus') return true;
+    return this.isIgnoredPath(fullPath, isDirectory);
+  }
+
+  private getOrLoadIgnoredFile(filePath: string): IndexedFile | undefined {
+    const existing = this.files.get(filePath);
+    if (existing) return existing;
+    if (!this.isIgnoredPath(filePath)) return undefined;
+    return this.loadFile(filePath, true);
   }
 
   getSnapshot(): NormalizedSnapshot {
@@ -655,7 +671,7 @@ export class ProjectIndex {
     this.templateDefaultsCache.clear();
     this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
-    this.gitignore = new GitignoreMatcher(this.root, this.snapshot.project.useGitignore !== false);
+    this.gitignore = this.createGitignore();
     this.classDefLiterals = [];
     this.classDefLiteralsByFile.clear();
     this.classDeclsByName.clear();
@@ -680,14 +696,13 @@ export class ProjectIndex {
       }
       entries.sort((a, b) => (a.name < b.name ? -1 : 1));
       for (const entry of entries) {
-        if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === '.parser3-apus') continue;
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (this.isIgnoredPath(full, true)) continue;
+          if (this.isSkippedEntry(full, entry.name, true)) continue;
           walk(full);
         } else if (entry.isFile() || entry.isSymbolicLink()) {
           if (!/\.(p|pt)$/i.test(entry.name)) continue;
-          if (this.isIgnoredPath(full, false)) continue;
+          if (this.isSkippedEntry(full, entry.name, false)) continue;
           if (include.length > 0 && !matchesAnyGlob(full, include, this.root)) continue;
           if (exclude.length > 0 && matchesAnyGlob(full, exclude, this.root)) continue;
           candidates.push(full);
@@ -770,13 +785,12 @@ export class ProjectIndex {
       }
       entries.sort((a, b) => (a.name < b.name ? -1 : 1));
       for (const entry of entries) {
-        if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === '.parser3-apus') continue;
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (this.isIgnoredPath(full, true)) continue;
+          if (this.isSkippedEntry(full, entry.name, true)) continue;
           walkAuto(full);
         } else if (entry.isFile() && entry.name === 'auto.p') {
-          if (this.isIgnoredPath(full, false)) continue;
+          if (this.isSkippedEntry(full, entry.name, false)) continue;
           autoFiles.add(canonicalPath(full));
         }
       }
@@ -1755,6 +1769,14 @@ export class ProjectIndex {
   }
 
   private rebuildSymbols(): void {
+    for (let pass = 0; pass < 20; pass++) {
+      const filesBefore = this.files.size;
+      this.rebuildSymbolsPass();
+      if (this.files.size === filesBefore) break;
+    }
+  }
+
+  private rebuildSymbolsPass(): void {
     this.classDeclsByName.clear();
     this.methodsByClass.clear();
     this.baseByClass.clear();
@@ -1873,7 +1895,7 @@ export class ProjectIndex {
       if (!explicitClass || !modulePath || !/\.p$/i.test(modulePath)) return undefined;
       const candidates = this.resolveClassDefPathCandidates(sourceFile.path, modulePath);
       if (candidates.length !== 1) return undefined;
-      const targetFile = this.files.get(candidates[0]!);
+      const targetFile = this.getOrLoadIgnoredFile(candidates[0]!);
       if (!targetFile) return undefined;
       if (this.getTargetClassDeclarations(targetFile, className).length === 0) {
         return undefined;
@@ -1882,7 +1904,7 @@ export class ProjectIndex {
     } else if (modulePath) {
       const candidates = this.resolveClassDefPathCandidates(sourceFile.path, modulePath);
       const files = candidates
-        .map((candidate) => this.files.get(candidate))
+        .map((candidate) => this.getOrLoadIgnoredFile(candidate))
         .filter((candidate): candidate is IndexedFile => !!candidate);
       let targetFile: IndexedFile | undefined;
       if (explicitClass) {
@@ -2522,19 +2544,25 @@ export class ProjectIndex {
   getModuleBindings(): ChainModuleBinding[] {
     const out: ChainModuleBinding[] = [];
     for (const modules of this.modulesByClass.values()) {
-      for (const binding of modules.values()) out.push(binding);
+      for (const binding of modules.values()) {
+        if (this.isIgnoredPath(binding.file.path)) continue;
+        out.push(binding);
+      }
     }
     return out;
   }
 
   getClassDefLiterals(): ClassDefLiteral[] {
-    return this.classDefLiterals;
+    return this.classDefLiterals.filter(
+      (literal) => !this.isIgnoredPath(literal.file.path),
+    );
   }
 
   findClassDefLiteralAt(
     file: IndexedFile,
     offset: number,
   ): { literal: ClassDefLiteral; part: 'path' | 'class' | 'constructor' } | undefined {
+    if (this.isIgnoredPath(file.path)) return undefined;
     const literals = this.classDefLiteralsByFile.get(file.path);
     if (!literals) return undefined;
     for (const literal of literals) {
@@ -3236,7 +3264,8 @@ export class ProjectIndex {
   }
 
   getFiles(): IndexedFile[] {
-    return [...this.files.values()];
+    // Игнорируемые файлы, загруженные по явной ссылке, не участвуют в общих обходах.
+    return [...this.files.values()].filter((file) => !this.isIgnoredPath(file.path));
   }
 
   getFile(uriOrPath: string): IndexedFile | undefined {
@@ -3249,6 +3278,14 @@ export class ProjectIndex {
 
   isIgnoredPath(filePath: string, isDirectory = false): boolean {
     return this.gitignore.isIgnored(filePath, isDirectory);
+  }
+
+  relativePathInside(filePath: string): string | undefined {
+    const rel = path.relative(this.root, filePath);
+    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      return undefined;
+    }
+    return rel.split(path.sep).join('/');
   }
 
   isTemplateClass(className: string): boolean {

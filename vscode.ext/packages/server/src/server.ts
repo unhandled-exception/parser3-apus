@@ -243,12 +243,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       try {
         const watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
           const name = filename?.toString() ?? '';
-          if (
-            name &&
-            !/\.(p|pt|html|htm)$/i.test(name) &&
-            !/(^|[\\/])\.gitignore$/i.test(name)
-          ) {
-            return;
+          const isGitignore = /(^|[\\/])\.gitignore$/i.test(name);
+          if (name && !/\.(p|pt|html|htm)$/i.test(name) && !isGitignore) return;
+          if (name && !isGitignore) {
+            const full = path.join(root, name);
+            const project = workspace?.findProjectForPath(full);
+            if (project?.isIgnoredPath(full)) return;
           }
           scheduleWorkspaceReload();
         });
@@ -362,6 +362,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     output('info', 'Parser3 APUS language server initialized');
   });
 
+  const isIgnoredDocument = (uri: string): boolean => {
+    if (!workspace) return false;
+    return isIgnoredUri(workspace.locate(uri).project, uri);
+  };
+
   connection.onDidChangeConfiguration((change) => {
     const settings = change.settings as Record<string, unknown> | null | undefined;
     if (!settings || typeof settings !== 'object' || !('diagnostics' in settings)) return;
@@ -422,13 +427,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onDefinition((params) => {
-    if (!workspace) return [];
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
     return getDefinition(workspace, params.textDocument.uri, params.position);
   });
 
   connection.onReferences((params) => {
-    if (!workspace) return [];
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
     return getReferences(
       workspace,
@@ -439,19 +444,19 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onHover((params) => {
-    if (!workspace) return null;
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     return getHover(workspace, params.textDocument.uri, params.position);
   });
 
   connection.onPrepareRename((params) => {
-    if (!workspace) return null;
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     return getPrepareRename(workspace, params.textDocument.uri, params.position);
   });
 
   connection.onRenameRequest((params) => {
-    if (!workspace) return null;
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     const result = getRenameEdits(
       workspace,
@@ -466,7 +471,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onCodeAction((params) => {
-    if (!workspace) return [];
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     const state = documents.ensureParsed(params.textDocument.uri);
     const located = workspace.locate(params.textDocument.uri);
     if (!located.file) {
@@ -519,7 +524,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!workspace) return [];
     documents.ensureParsed(params.textDocument.uri);
     const { file, project } = workspace.locate(params.textDocument.uri);
-    if (!file || !project) return [];
+    if (!file || !project || isIgnoredUri(project, params.textDocument.uri)) return [];
     return getDocumentLinks(file, project);
   });
 
@@ -577,10 +582,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       let relativePath = uri;
       if (indexedFile && project) {
         file = indexedFile;
-        relativePath = path
-          .relative(project.root, indexedFile.path)
-          .split(path.sep)
-          .join('/');
+        relativePath = project.relativePathInside(indexedFile.path) ?? uri;
       } else if (state) {
         file = {
           path: fsPath ?? uri,
@@ -589,12 +591,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           parse: state.parsed,
           external: false,
         };
-        if (project && fsPath) {
-          const rel = path.relative(project.root, fsPath);
-          if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
-            relativePath = rel.split(path.sep).join('/');
-          }
-        }
+        const relPath = project && fsPath ? project.relativePathInside(fsPath) : undefined;
+        if (relPath) relativePath = relPath;
       }
       if (!file) return null;
       const diagnostics = collectDiagnostics({
