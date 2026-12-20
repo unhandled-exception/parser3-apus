@@ -472,7 +472,7 @@ function missingLocalsQuickFix(
     };
   }
   let anchorIndex = nameLine;
-  const docsEnd = baseIndex >= 0 ? baseIndex : lines.length;
+  const docsEnd = baseIndex >= 0 ? baseIndex : nextDirectiveAfter(nameLine);
   for (let i = nameLine + 1; i < docsEnd; i++) {
     if (lines[i].content.startsWith('##')) anchorIndex = i;
   }

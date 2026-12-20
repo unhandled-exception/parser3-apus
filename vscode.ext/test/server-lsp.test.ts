@@ -2007,6 +2007,11 @@ describe('LSP server over stdio', () => {
       '@run[]',
       '  $lLocked[1]',
       '@CLASS',
+      'MethodDocsFix',
+      '@run[]',
+      '## Документация метода.',
+      '  $lLocked[1]',
+      '@CLASS',
       'StaticOptionsFix',
       '@OPTIONS',
       'static',
@@ -2185,6 +2190,10 @@ describe('LSP server over stdio', () => {
       );
       expect(baseFixResult).toContain(
         '@CLASS\nBaseFix\n\n## Документация класса.\n\n@BASE\nQuickFixClass',
+      );
+      const methodDocsAction = await localsActionFor('MethodDocsFix');
+      expect(applyFix(fixText, methodDocsAction!)).toContain(
+        '@CLASS\nMethodDocsFix\n\n@OPTIONS\nlocals\n\n@run[]\n## Документация метода.',
       );
       const staticLocalsAction = await localsActionFor('StaticOptionsFix');
       expect(applyFix(fixText, staticLocalsAction!)).toContain(
