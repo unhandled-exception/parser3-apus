@@ -1,0 +1,1579 @@
+import {
+  CallSite,
+  MethodDeclaration,
+  ParseResult,
+  Range,
+  VariableOccurrence,
+  offsetToPosition,
+} from '@parser3-apus/parser';
+import {
+  Diagnostic,
+  DiagnosticSeverity,
+} from 'vscode-languageserver/node';
+import { findMethod as findCatalogMethod } from '@parser3-apus/catalog';
+import {
+  ForeachScope,
+  collectForeachScopes,
+  splitTopLevelSemicolon,
+} from './foreach';
+import { IndexedFile, ProjectIndex, StaticValue } from './project';
+import { leadingMethodCommentLines } from './doc-comments';
+
+export type DiagnosticRuleId =
+  | 'undefined-local'
+  | 'implicit-self-field'
+  | 'missing-locals'
+  | 'option-key'
+  | 'untainted-json-html'
+  | 'call-vs-construct'
+  | 'method-doc-marker';
+
+export type DiagnosticRuleLevel = 'off' | 'warning' | 'information';
+
+export type DiagnosticRuleSettings = Record<DiagnosticRuleId, DiagnosticRuleLevel>;
+
+export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
+  'undefined-local',
+  'implicit-self-field',
+  'missing-locals',
+  'option-key',
+  'untainted-json-html',
+  'call-vs-construct',
+  'method-doc-marker',
+];
+
+export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
+  'undefined-local': 'warning',
+  'implicit-self-field': 'warning',
+  'missing-locals': 'warning',
+  'option-key': 'warning',
+  'untainted-json-html': 'warning',
+  'call-vs-construct': 'warning',
+  'method-doc-marker': 'warning',
+};
+
+// Seed из «Короткой шпаргалки встроенных классов» skills/parser3-apus/SKILL.md
+// плюс семейства проверок contains/is*/has*. При добавлении метода в шпаргалку
+// обнови эту копию в сервере.
+const CALL_VS_CONSTRUCT_METHOD_NAMES = new Set([
+  // Строки
+  'left',
+  'right',
+  'mid',
+  'pos',
+  'trim',
+  'replace',
+  'split',
+  'match',
+  'upper',
+  'lower',
+  'format',
+  'save',
+  'base64',
+  'bool',
+  'int',
+  'double',
+  // Массивы и хеши
+  'append',
+  'add',
+  'join',
+  'insert',
+  'remove',
+  'select',
+  'sort',
+  'foreach',
+  'count',
+  'contains',
+  'sub',
+  'union',
+  'intersection',
+  'delete',
+  'array',
+  // Таблицы
+  'menu',
+  'columns',
+  // Дата
+  'sql-string',
+  'iso-string',
+  'unix-timestamp',
+  'roll',
+  // Файлы
+  'text',
+  'size',
+  'md5',
+  // Регулярки и математика
+  'abs',
+  'round',
+  'floor',
+  'ceiling',
+  'uuid',
+  'uuid7',
+  'uid64',
+]);
+
+const CALL_VS_CONSTRUCT_PATTERN = /^(?:is[A-Z]|has[A-Z])/;
+
+const CLEAN_FUNCTION_NAMES = new Set(['md5', 'digest', 'uuid']);
+
+const BUILTIN_NAMES = new Set([
+  'result',
+  'self',
+  'this',
+  'aThis',
+  'caller',
+  'match',
+  'exception',
+  'void',
+  'CLASS_NAME',
+  'CLASS_PATH',
+  'request',
+  'env',
+  'response',
+  'MAIN',
+  'GLOBALS',
+  'core',
+  'CSQL',
+]);
+
+const CONTROL_FLOW_CALLS = new Set([
+  'if',
+  'ifdef',
+  'ifndef',
+  'foreach',
+  'for',
+  'while',
+  'switch',
+  'case',
+  'try',
+]);
+
+const JSON_HTML_MESSAGE =
+  'Чистый результат ^json:string в HTML не экранируется; оберните его в ^taint[html][…] или ^apply-taint[html][…]';
+
+
+
+export interface DiagnosticsContext {
+  file: IndexedFile;
+  project?: ProjectIndex;
+  rules: DiagnosticRuleSettings;
+}
+
+type RuleItem = { range: Range; message: string; data?: unknown };
+
+function toLspDiagnostic(
+  file: IndexedFile,
+  range: Range,
+  rule: DiagnosticRuleId,
+  message: string,
+  level: DiagnosticRuleLevel,
+  data?: unknown,
+): Diagnostic | undefined {
+  if (level === 'off') return undefined;
+  return {
+    range: {
+      start: offsetToPosition(file.text, range.start),
+      end: offsetToPosition(file.text, range.end),
+    },
+    severity:
+      level === 'information' ? DiagnosticSeverity.Information : DiagnosticSeverity.Warning,
+    code: rule,
+    source: 'parser3-apus',
+    message,
+    ...(data !== undefined ? { data } : {}),
+  };
+}
+
+function ruleDiagnostics(
+  file: IndexedFile,
+  rule: DiagnosticRuleId,
+  level: DiagnosticRuleLevel,
+  items: RuleItem[],
+): Diagnostic[] {
+  if (level === 'off') return [];
+  const out: Diagnostic[] = [];
+  for (const item of items) {
+    const diagnostic = toLspDiagnostic(
+      file,
+      item.range,
+      rule,
+      item.message,
+      level,
+      item.data,
+    );
+    if (diagnostic) out.push(diagnostic);
+  }
+  return out;
+}
+
+
+
+function typeHasKnownMethod(
+  project: ProjectIndex,
+  type: StaticValue,
+  methodName: string,
+): boolean {
+  const snapshot = project.getSnapshot();
+  if (type.kind === 'class') {
+    if (project.findMethodDeclarations(type.className, methodName).length > 0) return true;
+    return !!findCatalogMethod(snapshot, type.className, methodName);
+  }
+  const className = type.kind === 'hash' ? 'hash' : type.name;
+  return !!findCatalogMethod(snapshot, className, methodName);
+}
+
+function receiverMethodSupport(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+  occurrence: VariableOccurrence,
+  methodIndex: number,
+  methodName: string,
+): 'known' | 'absent' | 'unknown' {
+  if (!project) return 'unknown';
+  const method = file.parse.enclosingMethod(occurrence.range.start);
+  const className = method?.className;
+  if (
+    className &&
+    methodIndex === 0 &&
+    ['self', 'this', 'aThis'].includes(occurrence.rawName) &&
+    typeHasKnownMethod(project, { kind: 'class', className }, methodName)
+  ) {
+    return 'known';
+  }
+  const types =
+    methodIndex > 0
+      ? project.resolveVariablePropertySegment(file, occurrence, methodIndex - 1).types
+      : project.getOccurrenceStaticTypes(file, {
+          rawName: occurrence.rawName,
+          name: occurrence.name,
+          range: occurrence.range,
+        });
+  if (types.length === 0) return 'unknown';
+  for (const type of types) {
+    if (typeHasKnownMethod(project, type, methodName)) return 'known';
+  }
+  return 'absent';
+}
+
+function isDynamicOccurrence(occurrence: VariableOccurrence, text: string): boolean {
+  let headEnd = occurrence.range.end;
+  if (occurrence.node.detail?.isPut) {
+    const constructs = occurrence.node.children
+      .map((child) => child.node)
+      .filter((node): node is NonNullable<typeof node> => !!node && /Constructor$/.test(node.type));
+    const lastConstruct = constructs[constructs.length - 1];
+    if (lastConstruct) headEnd = lastConstruct.start;
+  }
+  const slice = text.slice(occurrence.range.start, headEnd);
+  if (slice.startsWith('$$') || slice.startsWith('${')) return true;
+  if (occurrence.range.start > 0 && text[occurrence.range.start - 1] === '$') return true;
+  if (/\.\s*[(\[$:]/.test(slice)) return true;
+  return false;
+}
+
+function isInsideDynamicIndex(
+  occurrence: VariableOccurrence,
+  occurrences: VariableOccurrence[],
+  text: string,
+): boolean {
+  for (const outer of occurrences) {
+    if (outer === occurrence) continue;
+    if (outer.range.start >= occurrence.range.start) continue;
+    if (outer.range.end < occurrence.range.end) continue;
+    const prefix = text.slice(outer.range.start, occurrence.range.start);
+    if (/[.:]\s*[\[(]/.test(prefix) || /[.:]\s*\$$/.test(prefix)) return true;
+  }
+  return false;
+}
+
+function isDynamicAt(parsed: ParseResult, project: ProjectIndex | undefined, file: IndexedFile, offset: number): boolean {
+  if (project?.isDynamicOffset(file, offset)) return true;
+  for (const call of parsed.symbols.calls) {
+    if (
+      call.receiverKind === 'main' &&
+      (call.methodName === 'process' || call.methodName === 'eval') &&
+      call.range.start < offset &&
+      offset < call.range.end
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isDollarDotOccurrence(occurrence: VariableOccurrence, text: string): boolean {
+  return (
+    occurrence.rawName === 'self' &&
+    text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.'
+  );
+}
+
+function shouldSkipOccurrence(
+  parsed: ParseResult,
+  project: ProjectIndex | undefined,
+  file: IndexedFile,
+  occurrence: VariableOccurrence,
+  text: string,
+): boolean {
+  return (
+    isDynamicOccurrence(occurrence, text) ||
+    isInsideDynamicIndex(occurrence, parsed.symbols.variables, text) ||
+    isDynamicAt(parsed, project, file, occurrence.range.start)
+  );
+}
+
+interface MethodLocalInfo {
+  method: MethodDeclaration;
+  localNames: Set<string>;
+  declaredNames: Set<string>;
+  writeRanges: Map<string, Range[]>;
+}
+
+function methodKey(method: MethodDeclaration): string {
+  return `${method.range.start}:${method.range.end}:${method.className}:${method.name}`;
+}
+
+function collectSelectBindings(parsed: ParseResult, text: string): ForeachScope[] {
+  const scopes: ForeachScope[] = [];
+  for (const call of parsed.symbols.calls) {
+    if (call.methodName !== 'select' || call.callSyntax !== 'method') continue;
+    if (!call.receiverSegments || call.receiverSegments.length === 0) continue;
+    if (call.arguments.length < 2) continue;
+    const namesArg = call.arguments[0];
+    const bodyArg = call.arguments[1];
+    if (!namesArg || !bodyArg) continue;
+    if (namesArg.syntax !== 'square' || bodyArg.syntax !== 'round') continue;
+    const namesText = text.slice(namesArg.contentRange.start, namesArg.contentRange.end);
+    const parts = splitTopLevelSemicolon(namesText);
+    const binding = (index: number, kind: 'key' | 'value') => {
+      const part = parts[index];
+      if (!part) return undefined;
+      const trimmed = part.text.trim();
+      if (!trimmed || !/^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(trimmed)) {
+        return undefined;
+      }
+      const leading = part.text.length - part.text.trimStart().length;
+      const start = namesArg.contentRange.start + part.start + leading;
+      return { name: trimmed, range: { start, end: start + trimmed.length }, kind };
+    };
+    const key = binding(0, 'key');
+    const value = binding(1, 'value');
+    if (!key && !value) continue;
+    scopes.push({
+      call,
+      bodyRange: bodyArg.contentRange,
+      ...(key ? { key } : {}),
+      ...(value ? { value } : {}),
+    });
+  }
+  return scopes;
+}
+
+function collectMethodLocalInfos(
+  parsed: ParseResult,
+  text: string,
+  foreachScopes: ForeachScope[],
+): Map<string, MethodLocalInfo> {
+  const infos = new Map<string, MethodLocalInfo>();
+  for (const method of parsed.symbols.methods) {
+    const localNames = new Set<string>(['result']);
+    const declaredNames = new Set<string>(['result']);
+    const writeRanges = new Map<string, Range[]>();
+    for (const parameter of method.parameters) {
+      localNames.add(parameter.name);
+      declaredNames.add(parameter.name);
+    }
+    for (const local of method.locals) {
+      localNames.add(local.name);
+      declaredNames.add(local.name);
+    }
+    for (const occurrence of parsed.symbols.variables) {
+      if (
+        occurrence.range.start < method.range.start ||
+        occurrence.range.end > method.range.end
+      ) {
+        continue;
+      }
+      if (occurrence.kind !== 'write' || occurrence.propertyChain.length !== 0) continue;
+      if (occurrence.rawName === 'self' || isDynamicOccurrence(occurrence, text)) continue;
+      if (occurrence.rawName) {
+        const list = writeRanges.get(occurrence.rawName) ?? [];
+        list.push(occurrence.range);
+        writeRanges.set(occurrence.rawName, list);
+        if (method.allVarsLocal) localNames.add(occurrence.rawName);
+      }
+    }
+    for (const call of parsed.symbols.calls) {
+      if (
+        call.range.start < method.range.start ||
+        call.range.end > method.range.end
+      ) {
+        continue;
+      }
+      if (
+        (call.receiverKind === 'main' && call.methodName === 'for') ||
+        (call.callSyntax === 'method' && call.methodName === 'for')
+      ) {
+        const arg = call.arguments[0];
+        if (arg && arg.syntax === 'square') {
+          const raw = text
+            .slice(arg.contentRange.start, arg.contentRange.end)
+            .trim();
+          const name = splitTopLevelSemicolon(raw)[0]?.text.trim();
+          if (name && /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(name)) {
+            localNames.add(name);
+            if (!writeRanges.has(name)) writeRanges.set(name, []);
+          }
+        }
+      }
+      if (
+        !CONTROL_FLOW_CALLS.has(call.methodName) &&
+        !['ifdef', 'ifndef', 'process', 'eval', 'unsafe'].includes(call.methodName)
+      ) {
+        for (let i = 1; i < call.arguments.length; i++) {
+          const bodyArg = call.arguments[i];
+          const namesArg = call.arguments[i - 1];
+          if (!bodyArg || !namesArg) continue;
+          if (bodyArg.syntax !== 'curly' || namesArg.syntax !== 'square') continue;
+          const raw = text.slice(namesArg.contentRange.start, namesArg.contentRange.end);
+          if (!/^\s*(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)?\s*(?:;\s*(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)?\s*)?$/.test(raw)) {
+            continue;
+          }
+          for (const part of splitTopLevelSemicolon(raw)) {
+            const name = part.text.trim();
+            if (!name) continue;
+            localNames.add(name);
+            if (!writeRanges.has(name)) writeRanges.set(name, []);
+          }
+        }
+      }
+    }
+    infos.set(methodKey(method), {
+      method,
+      localNames,
+      declaredNames,
+      writeRanges,
+    });
+  }
+  for (const scope of foreachScopes) {
+    const method = parsed.enclosingMethod(scope.call.range.start);
+    if (!method) continue;
+    const info = infos.get(methodKey(method));
+    if (!info) continue;
+    for (const binding of [scope.key, scope.value]) {
+      if (!binding) continue;
+      info.localNames.add(binding.name);
+      if (!info.writeRanges.has(binding.name)) info.writeRanges.set(binding.name, []);
+    }
+  }
+  return infos;
+}
+
+function localAt(info: MethodLocalInfo | undefined, name: string, offset: number): boolean {
+  if (!info || !info.localNames.has(name)) return false;
+  if (info.declaredNames.has(name)) return true;
+  // В locals-режиме локальное имя существует с момента первого присваивания;
+  // переменные циклов считаются существующими во всём методе.
+  const writes = info.writeRanges.get(name);
+  return !writes || writes.length === 0 || writes.some((range) => range.start < offset);
+}
+
+function hasDynamicPropertiesInFile(parsed: ParseResult, className: string): boolean {
+  for (const call of parsed.symbols.calls) {
+    if (
+      call.enclosingMethod?.className !== className ||
+      !['defProperty', 'defReadProperty', 'defReadWriteProperty'].includes(call.methodName)
+    ) {
+      continue;
+    }
+    const receiver = call.receiverSegments?.[0] ?? '';
+    const normalized = receiver.startsWith('$') ? receiver.slice(1) : receiver;
+    if (
+      ['self', 'this', 'aThis'].includes(normalized) &&
+      ['defProperty', 'defReadProperty', 'defReadWriteProperty'].includes(
+        call.enclosingMethod.name,
+      )
+    ) {
+      continue;
+    }
+    const arg = call.arguments[0];
+    const rawLiteral = arg?.literalText;
+    const literal = rawLiteral
+      ? splitTopLevelSemicolon(rawLiteral)[0]?.text.trim()
+      : undefined;
+    if (
+      !arg ||
+      (arg.syntax !== 'square' && arg.syntax !== 'curly') ||
+      !literal ||
+      !/^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(literal)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+interface CallerVariableBinding {
+  params: Set<string>;
+  literals: Set<string>;
+}
+
+interface CallerScope {
+  range: Range;
+  name: string;
+}
+
+function callerVariableBindingForMethod(
+  declaration: { file: IndexedFile; method: MethodDeclaration },
+): CallerVariableBinding {
+  const params = new Set<string>();
+  const literals = new Set<string>();
+  const paramNames = new Set(declaration.method.parameters.map((parameter) => parameter.name));
+  const allOccurrences = declaration.file.parse.symbols.variables;
+  for (const occurrence of allOccurrences) {
+    if (occurrence.rawName !== 'caller') continue;
+    if (occurrence.range.start < declaration.method.range.start) continue;
+    if (occurrence.range.end > declaration.method.range.end) continue;
+    const text = declaration.file.text;
+    const nestedWrite =
+      occurrence.kind === 'read' &&
+      allOccurrences.some(
+        (inner) =>
+          inner !== occurrence &&
+          inner.kind === 'write' &&
+          inner.range.start > occurrence.range.start &&
+          inner.range.end <= occurrence.range.end &&
+          /^\$caller\s*\.\s*$/.test(
+            text.slice(occurrence.range.start, inner.range.start),
+          ),
+      );
+    if (occurrence.kind !== 'write' && !nestedWrite) continue;
+    const slice = text.slice(occurrence.range.start, occurrence.range.end);
+    const dynamic =
+      /^\$caller\s*(?:\.\s*\[\s*\$([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)\s*\]|\.\s*\$([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*))/.exec(
+        slice,
+      );
+    if (dynamic) {
+      const name = dynamic[1] ?? dynamic[2];
+      if (name && paramNames.has(name)) params.add(name);
+      continue;
+    }
+    const literal =
+      /^\$caller\s*\.\s*\[\s*([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)\s*\]/.exec(
+        slice,
+      );
+    if (literal?.[1]) literals.add(literal[1]);
+  }
+  return { params, literals };
+}
+
+interface FlattenedCallArgument {
+  text: string;
+  syntax: 'round' | 'square' | 'curly';
+}
+
+function flattenCallArguments(file: IndexedFile, call: CallSite): FlattenedCallArgument[] {
+  const result: FlattenedCallArgument[] = [];
+  for (const argument of call.arguments) {
+    if (argument.syntax === 'curly') {
+      result.push({
+        text: file.text.slice(argument.contentRange.start, argument.contentRange.end).trim(),
+        syntax: 'curly',
+      });
+      continue;
+    }
+    const raw = file.text.slice(argument.contentRange.start, argument.contentRange.end);
+    for (const part of splitTopLevelSemicolon(raw)) {
+      result.push({ text: part.text.trim(), syntax: argument.syntax });
+    }
+  }
+  return result;
+}
+
+function callerScopesForFile(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+  parsed: ParseResult,
+): CallerScope[] {
+  if (!project) return [];
+  const scopes: CallerScope[] = [];
+  const bindings = new Map<string, CallerVariableBinding>();
+  const identifier = /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/;
+  for (const call of parsed.symbols.calls) {
+    const curlyArgs = call.arguments.filter((argument) => argument.syntax === 'curly');
+    if (curlyArgs.length === 0) continue;
+    const resolution = project.resolveCall(file, call);
+    if (resolution.projectDeclarations.length === 0) continue;
+    const args = flattenCallArguments(file, call);
+    const names = new Set<string>();
+    for (const declaration of resolution.projectDeclarations) {
+      const key = `${declaration.file.path}|${declaration.method.range.start}|${declaration.method.range.end}`;
+      let binding = bindings.get(key);
+      if (!binding) {
+        binding = callerVariableBindingForMethod(declaration);
+        bindings.set(key, binding);
+      }
+      for (const literal of binding.literals) names.add(literal);
+      declaration.method.parameters.forEach((parameter, index) => {
+        if (!binding?.params.has(parameter.name)) return;
+        const argument = args[index];
+        if (!argument || argument.syntax === 'curly') return;
+        if (identifier.test(argument.text)) names.add(argument.text);
+      });
+    }
+    if (names.size === 0) continue;
+    for (const argument of curlyArgs) {
+      for (const name of names) {
+        scopes.push({ range: argument.contentRange, name });
+      }
+    }
+  }
+  return scopes;
+}
+
+function undefinedLocalDiagnostics(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+  infos: Map<string, MethodLocalInfo>,
+): RuleItem[] {
+  if (file.parse.isTemplate) return [];
+  const items: RuleItem[] = [];
+  const parsed = file.parse;
+  const text = file.text;
+  const knownMembers = new Map<string, Set<string>>();
+  const membersFor = (className: string): Set<string> => {
+    if (!project) return new Set();
+    let set = knownMembers.get(className);
+    if (!set) {
+      set = project.getKnownMemberNames(className);
+      knownMembers.set(className, set);
+    }
+    return set;
+  };
+  const callerScopes = callerScopesForFile(file, project, parsed);
+  for (const occurrence of parsed.symbols.variables) {
+    if (occurrence.kind !== 'read') continue;
+    if (occurrence.rawName === 'self' || !occurrence.rawName) continue;
+    if (shouldSkipOccurrence(parsed, project, file, occurrence, text)) continue;
+    const method = parsed.enclosingMethod(occurrence.range.start);
+    if (!method || method.implicitMain) continue;
+    if (
+      method.parameters.length === 0 &&
+      method.locals.length === 0 &&
+      !method.allVarsLocal
+    ) {
+      continue;
+    }
+    if (
+      project
+        ? project.hasDynamicProperties(method.className)
+        : hasDynamicPropertiesInFile(parsed, method.className)
+    ) {
+      continue;
+    }
+    const info = infos.get(methodKey(method));
+    const name = occurrence.rawName;
+    if (BUILTIN_NAMES.has(name)) continue;
+    if (occurrence.nameRange.end < text.length && text[occurrence.nameRange.end] === ':') {
+      continue;
+    }
+    if (info && (info.localNames.has(name) || info.declaredNames.has(name))) continue;
+    if (
+      callerScopes.some(
+        (scope) =>
+          scope.name === name &&
+          occurrence.range.start >= scope.range.start &&
+          occurrence.range.end <= scope.range.end,
+      )
+    ) {
+      continue;
+    }
+    if (membersFor(method.className).has(name)) continue;
+    if (project?.isKnownGlobalField(name)) continue;
+    items.push({
+      range: occurrence.nameRange,
+      message: `Локальная переменная «$${name}» не объявлена в методе @${method.name}; Parser3 молча подставит void, поле или junction`,
+    });
+  }
+  return items;
+}
+
+function implicitSelfDiagnostics(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+  infos: Map<string, MethodLocalInfo>,
+): RuleItem[] {
+  if (file.parse.isTemplate) return [];
+  const items: RuleItem[] = [];
+  const parsed = file.parse;
+  const text = file.text;
+  const membersCache = new Map<string, Set<string>>();
+  for (const occurrence of parsed.symbols.variables) {
+    if (occurrence.kind !== 'read') continue;
+    if (occurrence.rawName === 'self' || !occurrence.rawName) continue;
+    if (shouldSkipOccurrence(parsed, project, file, occurrence, text)) continue;
+    const method = parsed.enclosingMethod(occurrence.range.start);
+    if (!method || method.implicitMain || !method.allVarsLocal) continue;
+    const info = infos.get(methodKey(method));
+    const name = occurrence.rawName;
+    if (BUILTIN_NAMES.has(name)) continue;
+    if (occurrence.nameRange.end < text.length && text[occurrence.nameRange.end] === ':') {
+      continue;
+    }
+    if (info && localAt(info, name, occurrence.range.start)) continue;
+    let members = membersCache.get(method.className);
+    if (!members) {
+      members = project ? project.getKnownStorageFieldNames(method.className) : new Set();
+      membersCache.set(method.className, members);
+    }
+    if (!members.has(name)) continue;
+    items.push({
+      range: occurrence.nameRange,
+      message: `Неявное чтение «$${name}» в классе с @OPTIONS locals: без локального присваивания имя берётся из $self; укажите «$self.${name}» явно`,
+    });
+  }
+  return items;
+}
+
+function methodDocMarkerDiagnostics(file: IndexedFile): RuleItem[] {
+  const items: RuleItem[] = [];
+  for (const method of file.parse.symbols.methods) {
+    if (method.implicitMain) continue;
+    for (const line of leadingMethodCommentLines(file, method)) {
+      if (line.content.startsWith('##') || line.content.startsWith('#@')) continue;
+      items.push({
+        range: { start: line.start, end: line.start + 1 },
+        message: `Документация метода «@${method.name}» должна начинаться с «##», а не с одиночного «#»`,
+      });
+    }
+  }
+  return items;
+}
+
+function missingLocalsDiagnostics(file: IndexedFile): RuleItem[] {
+  if (file.parse.isTemplate) return [];
+  const items: RuleItem[] = [];
+  const parsed = file.parse;
+  const text = file.text;
+  for (const decl of parsed.symbols.classes) {
+    if (decl.options.includes('locals') || decl.allVarsLocal) continue;
+    if (decl.isPartial) continue;
+    const methods = parsed.symbols.methods.filter(
+      (method) => method.className === decl.name && !method.implicitMain,
+    );
+    let offendingMethod: MethodDeclaration | undefined;
+    for (const method of methods) {
+      if (method.allVarsLocal) continue;
+      for (const call of parsed.symbols.calls) {
+        if (
+          call.range.start < method.range.start ||
+          call.range.end > method.range.end
+        ) {
+          continue;
+        }
+        if (
+          (call.receiverKind === 'main' || call.callSyntax === 'method') &&
+          call.methodName === 'for'
+        ) {
+          offendingMethod = method;
+          break;
+        }
+      }
+      if (offendingMethod) break;
+      for (const occurrence of parsed.symbols.variables) {
+        if (
+          occurrence.range.start < method.range.start ||
+          occurrence.range.end > method.range.end
+        ) {
+          continue;
+        }
+        if (occurrence.kind !== 'write' || occurrence.propertyChain.length !== 0) {
+          continue;
+        }
+        if (occurrence.rawName === 'self' || occurrence.rawName === 'this') continue;
+        if (isDynamicOccurrence(occurrence, text)) continue;
+        if (!/^l[A-Z0-9_]/.test(occurrence.rawName)) continue;
+        offendingMethod = method;
+        break;
+      }
+      if (offendingMethod) break;
+    }
+    if (!offendingMethod) continue;
+    items.push({
+      range: decl.nameRange,
+      message: `Класс «${decl.name}» без @OPTIONS locals: присваивания «$l…» и переменные ^for в методах создают поля объекта; добавьте @OPTIONS locals`,
+    });
+  }
+  return items;
+}
+
+export function damerauLevenshtein(a: string, b: string): number {
+  const rows = a.length + 1;
+  const cols = b.length + 1;
+  const dp: number[][] = Array.from({ length: rows }, () => Array(cols).fill(0));
+  for (let i = 0; i < rows; i++) dp[i][0] = i;
+  for (let j = 0; j < cols; j++) dp[0][j] = j;
+  for (let i = 1; i < rows; i++) {
+    for (let j = 1; j < cols; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let value = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost,
+      );
+      if (
+        i > 1 &&
+        j > 1 &&
+        a[i - 1] === b[j - 2] &&
+        a[i - 2] === b[j - 1]
+      ) {
+        value = Math.min(value, dp[i - 2][j - 2] + 1);
+      }
+      dp[i][j] = value;
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+function typoSuggestion(key: string, candidates: Iterable<string>): string | undefined {
+  let best: { candidate: string; distance: number } | undefined;
+  for (const candidate of candidates) {
+    if (candidate === key) return undefined;
+    if (
+      candidate === `${key}s` ||
+      key === `${candidate}s` ||
+      candidate === `${key}es` ||
+      key === `${candidate}es`
+    ) {
+      continue;
+    }
+    const keyNumber = /^(.*?)(\d+)$/.exec(key);
+    const candidateNumber = /^(.*?)(\d+)$/.exec(candidate);
+    if (keyNumber && candidateNumber && keyNumber[1] === candidateNumber[1]) {
+      continue;
+    }
+    // stime/utime — легальные соседние поля ресурсов, не опечатка.
+    if (
+      (key === 'stime' && candidate === 'utime') ||
+      (key === 'utime' && candidate === 'stime')
+    ) {
+      continue;
+    }
+    if (candidate.toLowerCase() === key.toLowerCase()) {
+      return candidate;
+    }
+    if (key.length < 3 || candidate.length < 3) continue;
+    const distance = damerauLevenshtein(key, candidate);
+    if (distance <= 1 && (!best || distance < best.distance)) {
+      best = { candidate, distance };
+    }
+  }
+  return best?.candidate;
+}
+
+function documentedOptionsForMethod(parsed: ParseResult, text: string, method: MethodDeclaration): Map<string, Set<string>> {
+  const result = new Map<string, Set<string>>();
+  const headerEnd = text.indexOf('\n', method.range.start);
+  const start = headerEnd >= 0 ? headerEnd + 1 : method.range.start;
+  for (const token of parsed.tokens) {
+    if (token.start < start || token.end > method.range.end) continue;
+    if (token.kind === 'whitespace' || token.kind === 'newline') continue;
+    if (token.kind !== 'comment') break;
+    const textValue = token.text.trimStart();
+    if (!textValue.startsWith('##')) continue;
+    const regex = /##\s*([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_-]*)/g;
+    let match: RegExpExecArray | null;
+    while ((match = regex.exec(token.text))) {
+      const param = match[1];
+      const key = match[2];
+      if (!param || !key) continue;
+      let keys = result.get(param);
+      if (!keys) {
+        keys = new Set();
+        result.set(param, keys);
+      }
+      keys.add(key);
+    }
+  }
+  return result;
+}
+
+function classHierarchyAndMixins(project: ProjectIndex, classes: Iterable<string>): Set<string> {
+  const result = new Set<string>();
+  const queue = [...classes].filter(Boolean);
+  while (queue.length > 0) {
+    const className = queue.shift()!;
+    if (result.has(className)) continue;
+    result.add(className);
+    queue.push(
+      ...project.getClassAncestors(className),
+      ...project.getClassMixins(className),
+      ...project.getAssignedModuleClasses(className),
+    );
+  }
+  return result;
+}
+
+function ormFieldNamesForClasses(project: ProjectIndex, classes: Iterable<string>): Set<string> {
+  const hierarchy = classHierarchyAndMixins(project, classes);
+  const fields = new Set<string>();
+  for (const declaration of project.getOrmFieldDeclarations()) {
+    if (hierarchy.has(declaration.className)) fields.add(declaration.name);
+  }
+  return fields;
+}
+
+function hasDefaultGetter(project: ProjectIndex, classes: Iterable<string>): boolean {
+  for (const className of classHierarchyAndMixins(project, classes)) {
+    if (
+      project.findMethodDeclarations(className, 'GET_DEFAULT').length > 0 ||
+      project.getKnownMemberNames(className).has('GET_DEFAULT')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function compareOptionKey(
+  project: ProjectIndex,
+  classes: Iterable<string>,
+  key: string,
+  range: Range,
+  items: RuleItem[],
+  kindLabel: string,
+): void {
+  if (hasDefaultGetter(project, classes)) return;
+  const fields = ormFieldNamesForClasses(project, classes);
+  if (fields.size === 0) return;
+  if (fields.has(key)) return;
+  const suggestion = typoSuggestion(key, fields);
+  if (!suggestion) return;
+  items.push({
+    range,
+    message: `Ключ ${kindLabel} «${key}» не найден в полях модели; возможно, имелось в виду «${suggestion}»`,
+    data: { suggestion },
+  });
+}
+
+function hasDefaultGetterInFile(parsed: ParseResult, className: string): boolean {
+  const localClasses = new Set(parsed.symbols.classes.map((decl) => decl.name));
+  const queue = [className];
+  const visited = new Set<string>();
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (visited.has(current)) continue;
+    visited.add(current);
+    if (
+      parsed.symbols.methods.some(
+        (method) => method.className === current && method.name === 'GET_DEFAULT',
+      )
+    ) {
+      return true;
+    }
+    for (const decl of parsed.symbols.classes) {
+      if (decl.name === current && decl.baseName) queue.push(decl.baseName);
+    }
+    for (const call of parsed.symbols.calls) {
+      if (call.enclosingMethod?.className !== current) continue;
+      if (
+        call.callSyntax === 'static' &&
+        ['pfChainMixin', 'pfModelChainMixin'].includes(call.className ?? '') &&
+        call.methodName === 'mixin'
+      ) {
+        for (const mixin of ['pfChainMixin', 'pfModelChainMixin']) {
+          if (localClasses.has(mixin)) queue.push(mixin);
+        }
+        continue;
+      }
+      if (call.methodName !== 'assignModule') continue;
+      for (const arg of call.arguments) {
+        if (arg.syntax !== 'square') continue;
+        const content = parsed.text.slice(arg.contentRange.start, arg.contentRange.end);
+        const at = content.lastIndexOf('@');
+        const moduleClass = (at >= 0 ? content.slice(at + 1) : content)
+          .split('::')[0]!
+          .trim();
+        if (localClasses.has(moduleClass)) queue.push(moduleClass);
+      }
+    }
+  }
+  return false;
+}
+
+function optionKeyDiagnostics(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+): RuleItem[] {
+  const items: RuleItem[] = [];
+  const parsed = file.parse;
+  const text = file.text;
+
+  const documentedByMethod = new Map<string, Map<string, Set<string>>>();
+  for (const method of parsed.symbols.methods) {
+    const documented = documentedOptionsForMethod(parsed, text, method);
+    if (documented.size > 0) documentedByMethod.set(methodKey(method), documented);
+  }
+  if (documentedByMethod.size > 0) {
+    for (const occurrence of parsed.symbols.variables) {
+      if (!occurrence.rawName || occurrence.propertyChain.length === 0) continue;
+      const method = parsed.enclosingMethod(occurrence.range.start);
+      if (!method) continue;
+      const documented = documentedByMethod.get(methodKey(method));
+      if (!documented) continue;
+      if (
+        project
+          ? hasDefaultGetter(project, [method.className])
+          : hasDefaultGetterInFile(parsed, method.className)
+      ) {
+        continue;
+      }
+      const keys = documented.get(occurrence.rawName);
+      if (!keys) continue;
+      if (isDynamicOccurrence(occurrence, text)) continue;
+      const key = occurrence.propertyChain[0];
+      const range = occurrence.propertyNameRanges[0];
+      if (!key || !range) continue;
+      if (keys.has(key)) continue;
+      const suggestion = typoSuggestion(key, keys);
+      if (!suggestion) continue;
+      items.push({
+        range,
+        message: `Ключ «${occurrence.rawName}.${key}» не совпадает с документированной опцией «${occurrence.rawName}.${suggestion}»`,
+        data: { suggestion },
+      });
+    }
+  }
+
+  if (!project) return items;
+
+  const dataArgIndex: Record<string, number> = {
+    new: 0,
+    modify: 1,
+    shift: 2,
+    modifyAll: 1,
+  };
+  const receiverClassesFor = (call: CallSite): string[] => {
+    if (call.receiverSegments && call.receiverSegments.length >= 2) {
+      const resolution = project.resolveCallChainSegment(
+        file,
+        call,
+        call.receiverSegments.length - 1,
+      );
+      const classes: string[] = [];
+      for (const type of resolution.types) {
+        if (type.kind === 'class') classes.push(type.className);
+      }
+      if (classes.length > 0) return classes;
+    }
+    return project.getCallReceiverClasses(file, call);
+  };
+  for (const call of parsed.symbols.calls) {
+    if (call.callSyntax !== 'method' && call.callSyntax !== 'static') continue;
+    const receiverClasses = receiverClassesFor(call);
+    if (receiverClasses.length === 0) continue;
+    const dataIndex = dataArgIndex[call.methodName];
+    const isOrderCall = ['all', 'select', 'delete', 'shift', 'modifyAll', 'aggregate'].includes(
+      call.methodName,
+    );
+    if (dataIndex === undefined && !isOrderCall) continue;
+    for (let argIndex = 0; argIndex < call.arguments.length; argIndex++) {
+      const arg = call.arguments[argIndex]!;
+      for (const entry of arg.optionEntries ?? []) {
+        if (dataIndex !== undefined && argIndex === dataIndex) {
+          compareOptionKey(
+            project,
+            receiverClasses,
+            entry.key,
+            entry.keyRange,
+            items,
+            'данных ORM',
+          );
+        }
+        if (isOrderCall && (entry.key === 'orderBy' || entry.key === 'groupBy')) {
+          for (const nested of entry.entries ?? []) {
+            compareOptionKey(
+              project,
+              receiverClasses,
+              nested.key,
+              nested.keyRange,
+              items,
+              entry.key === 'orderBy' ? 'orderBy' : 'groupBy',
+            );
+          }
+        }
+      }
+    }
+  }
+
+  for (const occurrence of parsed.symbols.variables) {
+    if (occurrence.rawName !== 'self' || occurrence.kind !== 'write') continue;
+    if (occurrence.propertyChain.length !== 1) continue;
+    const prop = occurrence.propertyChain[0];
+    if (prop !== '_defaultOrderBy' && prop !== '_defaultGroupBy') continue;
+    if (text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') continue;
+    const method = parsed.enclosingMethod(occurrence.range.start);
+    if (!method || method.className === 'MAIN') continue;
+    for (const inner of parsed.symbols.variables) {
+      if (inner.rawName !== 'self' || inner.propertyChain.length === 0) continue;
+      if (inner.range.start <= occurrence.range.start || inner.range.end > occurrence.range.end) {
+        continue;
+      }
+      if (!isDollarDotOccurrence(inner, text)) continue;
+      const key = inner.propertyChain[0];
+      const range = inner.propertyNameRanges[0];
+      if (!key || !range) continue;
+      compareOptionKey(
+        project,
+        [method.className],
+        key,
+        range,
+        items,
+        prop === '_defaultOrderBy' ? '_defaultOrderBy' : '_defaultGroupBy',
+      );
+    }
+  }
+
+  return items;
+}
+
+function putConstructText(file: IndexedFile, occurrence: VariableOccurrence): string | undefined {
+  const construct = occurrence.node.children
+    .map((child) => child.node)
+    .find((node): node is NonNullable<typeof node> => !!node && /Constructor$/.test(node.type));
+  if (!construct) return undefined;
+  return file.text.slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1)).trim();
+}
+
+function isDateConstructText(content: string | undefined): boolean {
+  return !!content && /^\^date(?:::|:)/.test(content);
+}
+
+function receiverIsDate(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+  call: CallSite,
+): boolean {
+  const segments = call.receiverSegments;
+  if (!segments || segments.length === 0) return false;
+  const first = segments[0]!;
+  const normalized = first.startsWith('$') ? first.slice(1) : first;
+  const method = file.parse.enclosingMethod(call.range.start);
+  if (['self', 'this', 'aThis'].includes(normalized)) {
+    if (segments.length !== 2) return false;
+    const className = method?.className;
+    if (!className || !project) return false;
+    const classes = classHierarchyAndMixins(project, [className]);
+    const searchFiles: IndexedFile[] = [];
+    for (const cls of classes) {
+      for (const decl of project.findClassDeclarations(cls)) {
+        if (!searchFiles.includes(decl.file)) searchFiles.push(decl.file);
+      }
+    }
+    const fieldName = segments[1]!;
+    let latestSameMethod: VariableOccurrence | undefined;
+    for (const candidateFile of searchFiles) {
+      for (const occurrence of candidateFile.parse.symbols.variables) {
+        if (occurrence.kind !== 'write') continue;
+        const occurrenceMethod = candidateFile.parse.enclosingMethod(
+          occurrence.range.start,
+        );
+        if (!occurrenceMethod || !classes.has(occurrenceMethod.className)) continue;
+        if (
+          !['self', 'this', 'aThis'].includes(occurrence.rawName) ||
+          occurrence.propertyChain.length !== 1 ||
+          occurrence.propertyChain[0] !== fieldName
+        ) {
+          continue;
+        }
+        if (candidateFile === file && occurrenceMethod === method) {
+          if (occurrence.range.end > call.range.start) continue;
+          if (!latestSameMethod || occurrence.range.start > latestSameMethod.range.start) {
+            latestSameMethod = occurrence;
+          }
+          continue;
+        }
+        if (isDateConstructText(putConstructText(candidateFile, occurrence))) return true;
+      }
+    }
+    return (
+      !!latestSameMethod &&
+      isDateConstructText(putConstructText(file, latestSameMethod))
+    );
+  }
+  if (segments.length !== 1 || !method) return false;
+  let latest: VariableOccurrence | undefined;
+  for (const occurrence of file.parse.symbols.variables) {
+    if (occurrence.kind !== 'write' || occurrence.rawName !== normalized) continue;
+    if (occurrence.propertyChain.length !== 0) continue;
+    if (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end) {
+      continue;
+    }
+    if (occurrence.range.end > call.range.start) continue;
+    if (!latest || occurrence.range.start > latest.range.start) latest = occurrence;
+  }
+  return !!latest && isDateConstructText(putConstructText(file, latest));
+}
+
+function isCleanFunctionCall(
+  call: CallSite,
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+): boolean {
+  if (call.callSyntax === 'static') {
+    if (call.className === 'json' && call.methodName === 'string') return true;
+    if (call.className === 'math' && CLEAN_FUNCTION_NAMES.has(call.methodName)) return true;
+  }
+  return (
+    call.callSyntax === 'method' &&
+    call.methodName === 'sql-string' &&
+    receiverIsDate(file, project, call)
+  );
+}
+
+function isJsonStringCall(call: CallSite): boolean {
+  return (
+    call.callSyntax === 'static' &&
+    call.className === 'json' &&
+    call.methodName === 'string'
+  );
+}
+
+function isFullAssignmentRhs(file: IndexedFile, write: VariableOccurrence, call: CallSite): boolean {
+  return (
+    putConstructText(file, write) === file.text.slice(call.range.start, call.range.end)
+  );
+}
+
+function isHtmlTaintCall(call: CallSite): boolean {
+  if (call.methodName !== 'taint' && call.methodName !== 'apply-taint') return false;
+  const first = call.arguments[0];
+  if (!first || first.syntax !== 'square') return false;
+  const literal = first.literalText
+    ? splitTopLevelSemicolon(first.literalText)[0]?.text.trim()
+    : undefined;
+  return literal === 'html';
+}
+
+function isInsideCallArgument(
+  call: CallSite,
+  range: Range,
+  syntax?: 'round' | 'square' | 'curly',
+): boolean {
+  return call.arguments.some(
+    (argument) =>
+      (!syntax || argument.syntax === syntax) &&
+      argument.range.start <= range.start &&
+      argument.range.end >= range.end,
+  );
+}
+
+function containsHtmlLiteral(text: string, range: Range): boolean {
+  const slice = text.slice(range.start, range.end);
+  return /<[A-Za-z!\/][^>]*>/.test(slice);
+}
+
+function enclosingConstructHasHtml(
+  parsed: ParseResult,
+  text: string,
+  range: Range,
+): boolean {
+  const candidates: Range[] = [];
+  for (const occurrence of parsed.symbols.variables) {
+    if (occurrence.range.start <= range.start && occurrence.range.end >= range.end) {
+      if (occurrence.range.start === range.start && occurrence.range.end === range.end) continue;
+      candidates.push(occurrence.range);
+    }
+  }
+  for (const call of parsed.symbols.calls) {
+    for (const argument of call.arguments) {
+      if (argument.range.start <= range.start && argument.range.end >= range.end) {
+        if (argument.range.start === range.start && argument.range.end === range.end) continue;
+        candidates.push(argument.contentRange);
+      }
+    }
+  }
+  candidates.sort((a, b) => (a.end - a.start) - (b.end - b.start));
+  for (const candidate of candidates) {
+    if (containsHtmlLiteral(text, candidate)) return true;
+  }
+  return false;
+}
+
+function hasTaintAncestor(parsed: ParseResult, call: CallSite): boolean {
+  for (const candidate of parsed.symbols.calls) {
+    if (candidate === call) continue;
+    if (candidate.range.start > call.range.start || candidate.range.end < call.range.end) continue;
+    if (isHtmlTaintCall(candidate)) return true;
+  }
+  return false;
+}
+
+function enclosingWriteForCall(
+  parsed: ParseResult,
+  call: CallSite,
+): VariableOccurrence | undefined {
+  let best: VariableOccurrence | undefined;
+  for (const occurrence of parsed.symbols.variables) {
+    if (occurrence.kind !== 'write' || occurrence.propertyChain.length !== 0) continue;
+    if (occurrence.rawName === 'self') continue;
+    if (occurrence.range.start > call.range.start || occurrence.range.end < call.range.end) continue;
+    if (!best || occurrence.range.end - occurrence.range.start < best.range.end - best.range.start) {
+      best = occurrence;
+    }
+  }
+  return best;
+}
+
+function enclosingCallForRange(parsed: ParseResult, range: Range): CallSite | undefined {
+  let best: CallSite | undefined;
+  for (const call of parsed.symbols.calls) {
+    if (call.range.start > range.start || call.range.end < range.end) continue;
+    if (
+      call.range.start === range.start &&
+      call.range.end === range.end
+    ) {
+      continue;
+    }
+    if (!best || call.range.end - call.range.start < best.range.end - best.range.start) {
+      best = call;
+    }
+  }
+  return best;
+}
+
+function readIsOutputInTemplate(
+  parsed: ParseResult,
+  occurrence: VariableOccurrence,
+): boolean {
+  if (
+    parsed.symbols.variables.some(
+      (candidate) =>
+        candidate !== occurrence &&
+        candidate.kind === 'write' &&
+        candidate.range.start <= occurrence.range.start &&
+        candidate.range.end >= occurrence.range.end,
+    )
+  ) {
+    return false;
+  }
+  for (const call of parsed.symbols.calls) {
+    if (call.range.start > occurrence.range.start || call.range.end < occurrence.range.end) {
+      continue;
+    }
+    if (
+      isHtmlTaintCall(call) &&
+      isInsideCallArgument(call, occurrence.range)
+    ) {
+      return false;
+    }
+    if (
+      CONTROL_FLOW_CALLS.has(call.methodName) &&
+      isInsideCallArgument(call, occurrence.range, 'round')
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function variableReadsInOutput(
+  parsed: ParseResult,
+  text: string,
+  variableName: string,
+  method: MethodDeclaration,
+  assignmentStart: number,
+  template: boolean,
+): boolean {
+  for (const occurrence of parsed.symbols.variables) {
+    if (occurrence.rawName !== variableName || occurrence.kind !== 'read') continue;
+    if (occurrence.propertyChain.length !== 0) continue;
+    if (occurrence.range.start <= assignmentStart) continue;
+    if (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end) {
+      continue;
+    }
+    if (isDynamicOccurrence(occurrence, text)) continue;
+    if (template) {
+      if (readIsOutputInTemplate(parsed, occurrence)) return true;
+      continue;
+    }
+    if (enclosingConstructHasHtml(parsed, text, occurrence.range)) return true;
+  }
+  return false;
+}
+
+function untaintedJsonHtmlDiagnostics(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+): RuleItem[] {
+  const items: RuleItem[] = [];
+  const parsed = file.parse;
+  const text = file.text;
+  const template = parsed.isTemplate;
+  for (const call of parsed.symbols.calls) {
+    if (!isCleanFunctionCall(call, file, project)) continue;
+    if (isDynamicAt(parsed, project, file, call.range.start)) continue;
+    if (hasTaintAncestor(parsed, call)) continue;
+    const callRange: Range = {
+      start: call.range.start,
+      end: call.methodRange.end,
+    };
+    const enclosing = enclosingCallForRange(parsed, call.range);
+    const inRoundCondition =
+      !!enclosing &&
+      CONTROL_FLOW_CALLS.has(enclosing.methodName) &&
+      isInsideCallArgument(enclosing, call.range, 'round');
+    if (inRoundCondition) continue;
+    const write = enclosingWriteForCall(parsed, call);
+    if (write) {
+      if (!isJsonStringCall(call) && !isFullAssignmentRhs(file, write, call)) continue;
+      const method = parsed.enclosingMethod(call.range.start);
+      if (!method) continue;
+      const html = enclosingConstructHasHtml(parsed, text, write.range);
+      const output =
+        html ||
+        variableReadsInOutput(
+          parsed,
+          text,
+          write.rawName,
+          method,
+          write.range.end,
+          template,
+        );
+      if (output) items.push({ range: callRange, message: JSON_HTML_MESSAGE });
+      continue;
+    }
+    if (!isJsonStringCall(call)) continue;
+    if (template || enclosingConstructHasHtml(parsed, text, call.range)) {
+      items.push({ range: callRange, message: JSON_HTML_MESSAGE });
+    }
+  }
+  return items;
+}
+
+function callVsConstructDiagnostics(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+): RuleItem[] {
+  const items: RuleItem[] = [];
+  const parsed = file.parse;
+  const text = file.text;
+  for (const occurrence of parsed.symbols.variables) {
+    if (occurrence.kind !== 'write') continue;
+    if (occurrence.propertyChain.length === 0) continue;
+    if (text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') continue;
+    const lastIndex = occurrence.propertyChain.length - 1;
+    const methodName = occurrence.propertyChain[lastIndex];
+    const range = occurrence.propertyNameRanges[lastIndex];
+    if (!methodName || !range) continue;
+    if (
+      !CALL_VS_CONSTRUCT_METHOD_NAMES.has(methodName) &&
+      !CALL_VS_CONSTRUCT_PATTERN.test(methodName)
+    ) {
+      continue;
+    }
+    const support = receiverMethodSupport(
+      file,
+      project,
+      occurrence,
+      lastIndex,
+      methodName,
+    );
+    if (support !== 'known') continue;
+    if (shouldSkipOccurrence(parsed, project, file, occurrence, text)) continue;
+    items.push({
+      range,
+      message: `Метод «${methodName}» записан без «^»: это конструкт поля, а не вызов; проверка не выполняется. Используйте «^…${methodName}…»`,
+    });
+  }
+  return items;
+}
+
+export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
+  const { file, project, rules } = context;
+  const parsed = file.parse;
+  const text = file.text;
+  const foreachScopes = [
+    ...collectForeachScopes(parsed, text),
+    ...collectSelectBindings(parsed, text),
+  ];
+  const infos = collectMethodLocalInfos(parsed, text, foreachScopes);
+  const diagnostics: Diagnostic[] = parsed.errors.map((error) => ({
+    range: {
+      start: offsetToPosition(text, error.start),
+      end: offsetToPosition(text, error.end),
+    },
+    severity: DiagnosticSeverity.Error,
+    code: error.code,
+    source: 'parser3-apus',
+    message: error.message,
+  }));
+  diagnostics.push(
+    ...ruleDiagnostics(
+      file,
+      'undefined-local',
+      rules['undefined-local'],
+      undefinedLocalDiagnostics(file, project, infos),
+    ),
+    ...ruleDiagnostics(
+      file,
+      'implicit-self-field',
+      rules['implicit-self-field'],
+      implicitSelfDiagnostics(file, project, infos),
+    ),
+    ...ruleDiagnostics(
+      file,
+      'missing-locals',
+      rules['missing-locals'],
+      missingLocalsDiagnostics(file),
+    ),
+    ...ruleDiagnostics(
+      file,
+      'option-key',
+      rules['option-key'],
+      optionKeyDiagnostics(file, project),
+    ),
+    ...ruleDiagnostics(
+      file,
+      'untainted-json-html',
+      rules['untainted-json-html'],
+      untaintedJsonHtmlDiagnostics(file, project),
+    ),
+    ...ruleDiagnostics(
+      file,
+      'call-vs-construct',
+      rules['call-vs-construct'],
+      callVsConstructDiagnostics(file, project),
+    ),
+    ...ruleDiagnostics(
+      file,
+      'method-doc-marker',
+      rules['method-doc-marker'],
+      methodDocMarkerDiagnostics(file),
+    ),
+  );
+  return diagnostics;
+}
+
+export function parseDiagnosticRuleSettings(
+  raw: unknown,
+  base: DiagnosticRuleSettings = DEFAULT_DIAGNOSTIC_RULES,
+): DiagnosticRuleSettings {
+  const settings: DiagnosticRuleSettings = { ...base };
+  if (!raw || typeof raw !== 'object') return settings;
+  const object = raw as Record<string, unknown>;
+  const source =
+    object.diagnostics && typeof object.diagnostics === 'object'
+      ? (object.diagnostics as Record<string, unknown>)
+      : object;
+  const rules =
+    source.rules && typeof source.rules === 'object'
+      ? (source.rules as Record<string, unknown>)
+      : source;
+  for (const rule of DIAGNOSTIC_RULE_IDS) {
+    const value = rules[rule];
+    if (value === 'off' || value === 'warning' || value === 'information') {
+      settings[rule] = value;
+    }
+  }
+  return settings;
+}

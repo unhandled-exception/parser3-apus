@@ -23,6 +23,7 @@ import {
   findRouteTargetAt,
   resolveRouteMethodDeclarations,
 } from './route-targets';
+import { classDocsInHeader, methodDocsAfterSignature } from './doc-comments';
 
 function markdownHover(
   code: string,
@@ -88,8 +89,15 @@ function trailingMethodComment(file: IndexedFile, method: MethodDeclaration): st
 
 function methodDocs(file: IndexedFile, method: MethodDeclaration): string | undefined {
   const above = docsAbove(file, method.range.start);
+  const after = methodDocsAfterSignature(file, method);
   const trailing = trailingMethodComment(file, method);
-  return [above, trailing].filter((part): part is string => !!part).join('\n') || undefined;
+  return [above, after, trailing].filter((part): part is string => !!part).join('\n') || undefined;
+}
+
+function classDocs(file: IndexedFile, decl: ClassDeclaration): string | undefined {
+  const above = docsAbove(file, decl.range.start);
+  const inHeader = classDocsInHeader(file, decl);
+  return [above, inHeader].filter((part): part is string => !!part).join('\n') || undefined;
 }
 
 function methodSignature(method: MethodDeclaration): string {
@@ -117,7 +125,7 @@ function describeClass(project: ProjectIndex, name: string): Hover | undefined {
   const decls = project.findClassDeclarations(name);
   if (decls.length > 0) {
     const first = decls[0]!;
-    return markdownHover(classSignature(first.decl), docsAbove(first.file, first.decl.range.start), [
+    return markdownHover(classSignature(first.decl), classDocs(first.file, first.decl), [
       `Класс: ${first.decl.name}`,
       'Происхождение: проект',
     ]);
@@ -507,7 +515,7 @@ export function getHover(
     if (!declaration) return null;
     return markdownHover(
       classSignature(declaration.decl),
-      docsAbove(declaration.file, declaration.decl.range.start),
+      classDocs(declaration.file, declaration.decl),
       [
         `Класс: ${declaration.decl.name}`,
         `Файл: ${literalHit.literal.targetFile.path}`,

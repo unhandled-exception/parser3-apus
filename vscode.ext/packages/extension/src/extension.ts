@@ -39,12 +39,34 @@ function bundledServerPath(): string {
   return extensionContext.asAbsolutePath(path.join('dist', 'server.js'));
 }
 
+const DIAGNOSTIC_RULE_IDS = [
+  'undefined-local',
+  'implicit-self-field',
+  'missing-locals',
+  'option-key',
+  'untainted-json-html',
+  'call-vs-construct',
+  'method-doc-marker',
+] as const;
+
+function diagnosticRuleSettings(): Record<string, string> {
+  const config = getConfig();
+  const rules: Record<string, string> = {};
+  for (const id of DIAGNOSTIC_RULE_IDS) {
+    rules[id] = config.get<string>(`diagnostics.${id}`, 'warning');
+  }
+  return rules;
+}
+
 function languageClientOptions(): LanguageClientOptions {
   return {
     documentSelector: [
       { scheme: 'file', language: 'parser3' },
       { scheme: 'untitled', language: 'parser3' },
     ],
+    initializationOptions: {
+      diagnostics: { rules: diagnosticRuleSettings() },
+    },
     outputChannel: output,
     traceOutputChannel: output,
   };
@@ -202,6 +224,246 @@ function validateCatalog(): Promise<boolean> {
   });
 }
 
+interface WorkspaceLintDiagnostic {
+  range: {
+    start: { line: number; character: number };
+    end: { line: number; character: number };
+  };
+  severity?: number;
+  code?: string | number;
+  source?: string;
+  message: string;
+}
+
+interface LintFileResult {
+  uri: string;
+  relativePath: string;
+  diagnostics: WorkspaceLintDiagnostic[];
+}
+
+interface WorkspaceLintResult {
+  cancelled: boolean;
+  folders: Array<{
+    root: string;
+    files: Array<{
+      uri: string;
+      relativePath: string;
+      diagnostics: WorkspaceLintDiagnostic[];
+    }>;
+  }>;
+  summary: {
+    checkedFiles: number;
+    problemFiles: number;
+    problems: number;
+    errors: number;
+    warnings: number;
+    informations: number;
+  };
+}
+
+function pluralRu(count: number, one: string, few: string, many: string): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return one;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few;
+  return many;
+}
+
+function lintSummaryMessage(summary: WorkspaceLintResult['summary']): string {
+  const problems = `${summary.problems} ${pluralRu(summary.problems, 'проблема', 'проблемы', 'проблем')}`;
+  const files = `в\u00a0${summary.problemFiles} ${pluralRu(
+    summary.problemFiles,
+    'файле',
+    'файлах',
+    'файлах',
+  )}`;
+  const errors = `${summary.errors} ${pluralRu(summary.errors, 'ошибка', 'ошибки', 'ошибок')}`;
+  const warnings = `${summary.warnings} ${pluralRu(summary.warnings, 'предупреждение', 'предупреждения', 'предупреждений')}`;
+  const informations = `${summary.informations} ${pluralRu(
+    summary.informations,
+    'информационное сообщение',
+    'информационных сообщения',
+    'информационных сообщений',
+  )}`;
+  return `${problems} ${files}: ${errors}, ${warnings}, ${informations}`;
+}
+
+function formatDiagnosticLines(
+  filePath: string,
+  diagnostics: WorkspaceLintDiagnostic[],
+): string[] {
+  return [...diagnostics]
+    .sort(
+      (a, b) =>
+        a.range.start.line - b.range.start.line ||
+        a.range.start.character - b.range.start.character ||
+        String(a.code ?? '').localeCompare(String(b.code ?? '')),
+    )
+    .map(
+      (diagnostic) =>
+        `${filePath}:${diagnostic.range.start.line + 1}:${diagnostic.range.start.character + 1} [${String(diagnostic.code ?? '')}] ${diagnostic.message}`,
+    );
+}
+
+function formatWorkspaceLintOutput(result: WorkspaceLintResult): string[] {
+  const lines: string[] = [];
+  for (const folder of result.folders) {
+    const files = folder.files.filter((file) => file.diagnostics.length > 0);
+    if (files.length === 0) continue;
+    lines.push(`> ${folder.root}`);
+    for (const file of files) {
+      lines.push(...formatDiagnosticLines(file.relativePath, file.diagnostics));
+    }
+  }
+  return lines;
+}
+
+function reportDisabledServer(): void {
+  const message =
+    'Parser3 APUS: языковой сервер отключён (parser3-apus.server.enabled = false).';
+  output.appendLine(`[warn] ${message}`);
+  void vscode.window.showErrorMessage(message);
+}
+
+async function lintWorkspaceCommand(): Promise<void> {
+  const config = serverConfig();
+  if (!config.enabled) {
+    reportDisabledServer();
+    return;
+  }
+  if ((vscode.workspace.workspaceFolders ?? []).length === 0) {
+    const message = 'Parser3 APUS: откройте папку workspace для проверки.';
+    output.appendLine(`[warn] ${message}`);
+    void vscode.window.showErrorMessage(message);
+    return;
+  }
+  await startClient();
+  const active = lifecycle?.client;
+  if (!active) {
+    output.appendLine('[error] языковой сервер не запущен');
+    return;
+  }
+  try {
+    const result = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: 'Parser3 APUS: проверка workspace',
+        cancellable: true,
+      },
+      (_progress, token) =>
+        active.client.sendRequest<WorkspaceLintResult>(
+          'parser3-apus/lintWorkspace',
+          {},
+          token,
+        ),
+    );
+    if (result.cancelled) {
+      output.appendLine('[info] проверка workspace отменена');
+      return;
+    }
+    if (result.summary.checkedFiles === 0) {
+      const message = 'Файлы Parser3 в workspace не найдены';
+      output.appendLine(`[info] ${message}`);
+      void vscode.window.showInformationMessage(message);
+      return;
+    }
+    const problemLines = formatWorkspaceLintOutput(result);
+    if (problemLines.length > 0) {
+      output.appendLine(problemLines.join('\n'));
+    } else {
+      output.appendLine('Проблем не найдено.');
+    }
+    const summary = result.summary;
+    const summaryMessage = lintSummaryMessage(summary);
+    const checked = `${summary.checkedFiles} ${pluralRu(
+      summary.checkedFiles,
+      'файл',
+      'файла',
+      'файлов',
+    )}`;
+    output.appendLine(`Итог: ${summaryMessage} (проверено ${checked})`);
+    void vscode.window
+      .showInformationMessage(summaryMessage, 'Открыть Problems', 'Очистить результаты')
+      .then((action) => {
+        if (action === 'Открыть Problems') {
+          void vscode.commands.executeCommand('workbench.actions.view.problems');
+        } else if (action === 'Очистить результаты') {
+          void clearLintDiagnosticsCommand();
+        }
+      });
+  } catch (err) {
+    const message = (err as Error).message ?? String(err);
+    if (/cancel/i.test(message)) {
+      output.appendLine('[info] проверка workspace отменена');
+      return;
+    }
+    output.appendLine(`[error] проверка workspace не удалась: ${message}`);
+    void vscode.window.showErrorMessage(
+      `Parser3 APUS: проверка workspace не удалась: ${message}`,
+    );
+  }
+}
+
+async function lintFileCommand(): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'parser3') {
+    const message = 'Parser3 APUS: откройте файл Parser3 для проверки.';
+    output.appendLine(`[warn] ${message}`);
+    void vscode.window.showErrorMessage(message);
+    return;
+  }
+  if (!serverConfig().enabled) {
+    reportDisabledServer();
+    return;
+  }
+  await startClient();
+  const active = lifecycle?.client;
+  if (!active) {
+    output.appendLine('[error] языковой сервер не запущен');
+    return;
+  }
+  try {
+    const result = await active.client.sendRequest<LintFileResult | null>(
+      'parser3-apus/lintFile',
+      { uri: editor.document.uri.toString() },
+    );
+    if (!result) {
+      output.appendLine('[warn] файл Parser3 не найден в индексе');
+      return;
+    }
+    const diagnostics = formatDiagnosticLines(result.relativePath, result.diagnostics);
+    output.appendLine(`> ${result.relativePath}`);
+    output.appendLine(diagnostics.length > 0 ? diagnostics.join('\n') : 'Проблем не найдено.');
+  } catch (err) {
+    const message = (err as Error).message ?? String(err);
+    output.appendLine(`[error] проверка файла не удалась: ${message}`);
+    void vscode.window.showErrorMessage(
+      `Parser3 APUS: проверка файла не удалась: ${message}`,
+    );
+  }
+}
+
+async function clearLintDiagnosticsCommand(): Promise<void> {
+  if (!serverConfig().enabled) return;
+  await startClient();
+  const active = lifecycle?.client;
+  if (!active) return;
+  try {
+    const result = await active.client.sendRequest<{ cleared: number }>(
+      'parser3-apus/clearLintDiagnostics',
+      {},
+    );
+    output.appendLine(
+      result.cleared > 0
+        ? `[info] результаты проверки очищены (${result.cleared})`
+        : '[info] результатов проверки нет',
+    );
+  } catch (err) {
+    const message = (err as Error).message ?? String(err);
+    output.appendLine(`[error] не удалось очистить результаты проверки: ${message}`);
+  }
+}
+
 async function runCommentAwareIndent(mode: IndentMode): Promise<void> {
   const standardCommand =
     mode === 'indent' ? 'editor.action.indentLines' : 'editor.action.outdentLines';
@@ -278,6 +540,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
     vscode.commands.registerCommand('parser3-apus.validateCatalog', async () => {
       await validateCatalog();
     }),
+    vscode.commands.registerCommand('parser3-apus.lintWorkspace', async () => {
+      await lintWorkspaceCommand();
+    }),
+    vscode.commands.registerCommand('parser3-apus.lintFile', async () => {
+      await lintFileCommand();
+    }),
+    vscode.commands.registerCommand('parser3-apus.clearLintDiagnostics', async () => {
+      await clearLintDiagnosticsCommand();
+    }),
     vscode.commands.registerCommand('parser3-apus.indentCommentAware', async () => {
       await runCommentAwareIndent('indent');
     }),
@@ -294,6 +565,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
         event.affectsConfiguration('parser3-apus.trace.server')
       ) {
         await restartClient();
+      }
+      if (event.affectsConfiguration('parser3-apus.diagnostics')) {
+        const active = lifecycle?.client;
+        if (active) {
+          await active.client.sendNotification('workspace/didChangeConfiguration', {
+            settings: { diagnostics: { rules: diagnosticRuleSettings() } },
+          });
+        }
       }
     }),
     vscode.workspace.onDidOpenTextDocument(async (doc) => {

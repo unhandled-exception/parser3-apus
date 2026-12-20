@@ -1,8 +1,9 @@
 import * as path from 'path';
-import { positionToOffset } from '@parser3-apus/parser';
+import { ClassDeclaration, positionToOffset } from '@parser3-apus/parser';
 import {
   CodeAction,
   CodeActionKind,
+  Diagnostic,
   TextEdit,
   WorkspaceEdit,
 } from 'vscode-languageserver/node';
@@ -19,6 +20,7 @@ import {
   buildVariableIndex,
   findVariableTargetAt,
 } from './variables';
+import { damerauLevenshtein } from './diagnostics';
 
 interface PropertyAccess {
   className: string;
@@ -357,10 +359,276 @@ function useAction(
   };
 }
 
+function localCandidatesAt(
+  file: IndexedFile,
+  offset: number,
+): string[] {
+  const method = file.parse.enclosingMethod(offset);
+  if (!method) return [];
+  const names = new Set<string>();
+  for (const parameter of method.parameters) names.add(parameter.name);
+  for (const local of method.locals) names.add(local.name);
+  if (!method.allVarsLocal) return [...names];
+  for (const occurrence of file.parse.symbols.variables) {
+    if (occurrence.kind !== 'write' || occurrence.propertyChain.length !== 0) continue;
+    if (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end) {
+      continue;
+    }
+    if (occurrence.rawName && occurrence.rawName !== 'self') names.add(occurrence.rawName);
+  }
+  return [...names];
+}
+
+function suggestionFromDiagnostic(diagnostic: Diagnostic): string | undefined {
+  const data = diagnostic.data as { suggestion?: unknown } | undefined;
+  return typeof data?.suggestion === 'string' ? data.suggestion : undefined;
+}
+
+interface SourceLine {
+  start: number;
+  end: number;
+  content: string;
+}
+
+function classSourceLines(
+  text: string,
+  classStart: number,
+  classEnd: number,
+): SourceLine[] {
+  const lines: SourceLine[] = [];
+  const lineStart = Math.max(0, text.lastIndexOf('\n', classStart - 1) + 1);
+  let cursor = lineStart;
+  while (cursor < classEnd) {
+    const newline = text.indexOf('\n', cursor);
+    const rawEnd = newline < 0 || newline >= classEnd ? classEnd : newline + 1;
+    const contentEnd = newline < 0 || newline >= classEnd ? classEnd : newline;
+    lines.push({
+      start: cursor,
+      end: rawEnd,
+      content: text.slice(cursor, contentEnd).replace(/\r$/, ''),
+    });
+    cursor = rawEnd;
+  }
+  return lines;
+}
+
+function missingLocalsQuickFix(
+  file: IndexedFile,
+  decl: ClassDeclaration,
+): { offset: number; newText: string } {
+  const text = file.text;
+  const newline = text.includes('\r\n') ? '\r\n' : '\n';
+  const nextClassStart =
+    file.parse.symbols.classes
+      .filter((candidate) => candidate.range.start > decl.range.start)
+      .sort((a, b) => a.range.start - b.range.start)[0]?.range.start ?? text.length;
+  const lines = classSourceLines(text, decl.range.start, nextClassStart);
+  const nameLine = lines.findIndex(
+    (line) => decl.nameRange.start >= line.start && decl.nameRange.start < line.end,
+  );
+  if (nameLine < 0) {
+    const lineEnd = text.indexOf('\n', decl.nameRange.end);
+    const offset = lineEnd < 0 ? text.length : lineEnd + 1;
+    return {
+      offset,
+      newText: `@OPTIONS${newline}locals${newline}`,
+    };
+  }
+  const directivePattern = (keyword: string): RegExp =>
+    new RegExp(`^@${keyword}(?:\\s|$)`);
+  const basePattern = directivePattern('BASE');
+  const optionsPattern = directivePattern('OPTIONS');
+  const nextDirectiveAfter = (index: number): number => {
+    for (let i = index + 1; i < lines.length; i++) {
+      if (lines[i].content.startsWith('@')) return i;
+    }
+    return lines.length;
+  };
+  const lastMeaningfulLine = (startIndex: number, keyword: string): number => {
+    const endIndex = nextDirectiveAfter(startIndex);
+    let last = startIndex;
+    for (let i = startIndex; i < endIndex; i++) {
+      const line = lines[i].content;
+      if (i === startIndex) {
+        if (line.slice(`@${keyword}`.length).trim().length > 0) last = i;
+        continue;
+      }
+      if (line.trim().length > 0 && !line.startsWith('#')) last = i;
+    }
+    return last;
+  };
+  const baseIndex = lines.findIndex(
+    (line, index) => index > nameLine && basePattern.test(line.content),
+  );
+  const optionsIndex = lines.findIndex(
+    (line, index) => index > nameLine && optionsPattern.test(line.content),
+  );
+  if (optionsIndex >= 0) {
+    const lastLine = lines[lastMeaningfulLine(optionsIndex, 'OPTIONS')];
+    const endsWithNewline = lastLine.end > 0 && text[lastLine.end - 1] === '\n';
+    return {
+      offset: lastLine.end,
+      newText: `${endsWithNewline ? '' : newline}locals${newline}`,
+    };
+  }
+  let anchorIndex = nameLine;
+  const docsEnd = baseIndex >= 0 ? baseIndex : nextDirectiveAfter(nameLine);
+  for (let i = nameLine + 1; i < docsEnd; i++) {
+    if (lines[i].content.startsWith('##')) anchorIndex = i;
+  }
+  if (baseIndex >= 0) anchorIndex = lastMeaningfulLine(baseIndex, 'BASE');
+  const anchor = lines[anchorIndex];
+  const hasNextLine = anchorIndex + 1 < lines.length;
+  const nextIsBlank =
+    hasNextLine && lines[anchorIndex + 1].content.trim().length === 0;
+  const anchorEndsWithNewline = anchor.end > 0 && text[anchor.end - 1] === '\n';
+  const prefix = anchorEndsWithNewline ? newline : `${newline}${newline}`;
+  const suffix = !hasNextLine || nextIsBlank ? '' : newline;
+  return {
+    offset: anchor.end,
+    newText: `${prefix}@OPTIONS${newline}locals${newline}${suffix}`,
+  };
+}
+
+function diagnosticQuickFixes(
+  file: IndexedFile,
+  diagnostics: Diagnostic[],
+  offset: number,
+): CodeAction[] {
+  const actions: CodeAction[] = [];
+  const seen = new Set<string>();
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
+    const range = {
+      start: positionToOffset(file.text, diagnostic.range.start),
+      end: positionToOffset(file.text, diagnostic.range.end),
+    };
+    if (offset < range.start || offset > range.end) continue;
+    const key = `${diagnostic.code}:${range.start}:${range.end}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const code = diagnostic.code;
+    if (code === 'undefined-local') {
+      const name = file.text.slice(range.start, range.end);
+      let best: { name: string; distance: number } | undefined;
+      for (const candidate of localCandidatesAt(file, range.start)) {
+        if (candidate === name) continue;
+        const d = damerauLevenshtein(name, candidate);
+        if (d <= Math.max(2, Math.floor(name.length / 3)) && (!best || d < best.distance)) {
+          best = { name: candidate, distance: d };
+        }
+      }
+      if (!best) continue;
+      actions.push({
+        title: `Заменить на $${best.name}`,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), best.name)],
+          },
+        },
+      });
+    } else if (code === 'implicit-self-field') {
+      const name = file.text.slice(range.start, range.end);
+      actions.push({
+        title: `Заменить на $self.${name}`,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), `self.${name}`)],
+          },
+        },
+      });
+    } else if (code === 'missing-locals') {
+      const decl = file.parse.symbols.classes.find(
+        (candidate) =>
+          candidate.nameRange.start === range.start && candidate.nameRange.end === range.end,
+      );
+      if (!decl) continue;
+      const fix = missingLocalsQuickFix(file, decl);
+      actions.push({
+        title: 'Добавить @OPTIONS locals',
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [
+              TextEdit.replace(
+                rangeToLsp(file, { start: fix.offset, end: fix.offset }),
+                fix.newText,
+              ),
+            ],
+          },
+        },
+      });
+    } else if (code === 'option-key') {
+      const suggestion = suggestionFromDiagnostic(diagnostic);
+      if (!suggestion) continue;
+      actions.push({
+        title: `Заменить на «${suggestion}»`,
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), suggestion)],
+          },
+        },
+      });
+    } else if (code === 'untainted-json-html') {
+      const call = file.parse.symbols.calls.find(
+        (candidate) =>
+          candidate.range.start === range.start &&
+          candidate.methodRange.end === range.end,
+      );
+      if (!call) continue;
+      const original = file.text.slice(call.range.start, call.range.end);
+      actions.push({
+        title: 'Обернуть в ^taint[html]',
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [
+              TextEdit.replace(
+                rangeToLsp(file, call.range),
+                `^taint[html][${original}]`,
+              ),
+            ],
+          },
+        },
+      });
+    } else if (code === 'method-doc-marker') {
+      if (file.text.slice(range.start, range.end) !== '#') continue;
+      actions.push({
+        title: 'Заменить «#» на «##»',
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), '##')],
+          },
+        },
+      });
+    }
+  }
+  return actions;
+}
+
+export function getDiagnosticCodeActions(
+  file: IndexedFile,
+  diagnostics: Diagnostic[],
+  position: { line: number; character: number },
+): CodeAction[] {
+  return diagnosticQuickFixes(file, diagnostics, positionToOffset(file.text, position));
+}
+
 export function getCodeActions(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
+  diagnostics: Diagnostic[] = [],
 ): CodeAction[] {
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return [];
@@ -375,5 +643,6 @@ export function getCodeActions(
     const action = useAction(project, file, className);
     if (action) actions.push(action);
   }
+  actions.push(...diagnosticQuickFixes(file, diagnostics, offset));
   return actions;
 }

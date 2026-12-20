@@ -17,9 +17,6 @@
   "categories": [
     "Programming Languages"
   ],
-  "activationEvents": [
-    "onLanguage:parser3"
-  ],
   "main": "./dist/extension.js",
   "files": [
     "dist",
@@ -115,6 +112,21 @@
         "category": "Parser3 APUS"
       },
       {
+        "command": "parser3-apus.lintWorkspace",
+        "title": "Lint Workspace",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.lintFile",
+        "title": "Lint File",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.clearLintDiagnostics",
+        "title": "Clear Lint Diagnostics",
+        "category": "Parser3 APUS"
+      },
+      {
         "command": "parser3-apus.indentCommentAware",
         "title": "Indent Line (Parser3 comment-aware)",
         "category": "Parser3 APUS"
@@ -179,6 +191,76 @@
           "type": "boolean",
           "default": true,
           "description": "Adjust indentation after '# ' for comment lines when indenting/outdenting Parser3 files."
+        },
+        "parser3-apus.diagnostics.undefined-local": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for undefined local variables and parameters."
+        },
+        "parser3-apus.diagnostics.implicit-self-field": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for implicit $self field reads in @OPTIONS locals classes."
+        },
+        "parser3-apus.diagnostics.missing-locals": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for classes that use local variables without @OPTIONS locals."
+        },
+        "parser3-apus.diagnostics.option-key": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for typos in documented options and ORM field keys."
+        },
+        "parser3-apus.diagnostics.untainted-json-html": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for untainted ^json:string output in HTML."
+        },
+        "parser3-apus.diagnostics.call-vs-construct": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for known collection/string methods written without ^ (construct instead of call)."
+        },
+        "parser3-apus.diagnostics.method-doc-marker": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for method documentation comments that start with a single # instead of ##."
         }
       }
     }

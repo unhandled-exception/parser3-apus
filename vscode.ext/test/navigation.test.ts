@@ -1514,6 +1514,39 @@ describe('navigation', () => {
     expect(hoverText(ws, file, '$v.col', 0, '$v.'.length)).toBeUndefined();
   });
 
+  it('F25: hover показывает ##-документацию после сигнатуры метода и в заголовке класса', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const file = path.join(dir, 'doc.p');
+    fs.writeFileSync(
+      file,
+      [
+        '@CLASS',
+        'DocClass',
+        '@OPTIONS',
+        'locals',
+        '',
+        '## Документация класса.',
+        '',
+        '@run[aParam]',
+        '## Документация метода.',
+        '## aParam — параметр.',
+        '  $result[$aParam]',
+        '@legacy[] ## хвост метода',
+        '  $result[]',
+        '',
+      ].join('\n'),
+    );
+    const ws = openWorkspace(dir, cfg);
+    const classHover = hoverText(ws, file, 'DocClass', 0, 2)!;
+    expect(classHover).toContain('Документация класса.');
+    const methodHover = hoverText(ws, file, '@run[aParam]', 0, 2)!;
+    expect(methodHover).toContain('Документация метода.');
+    expect(methodHover).toContain('aParam — параметр.');
+    const legacyHover = hoverText(ws, file, '@legacy[]', 0, 2)!;
+    expect(legacyHover).toContain('хвост метода');
+  });
+
   it('F26: выводит тип поля из опций конструктора (цепочка apus-blog)', () => {
     const { dir, cfg } = setup('f26');
     const ws = openWorkspace(dir, cfg);

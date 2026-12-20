@@ -3,6 +3,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import {
   CodeActionKind,
+  Diagnostic,
   DidChangeTextDocumentParams,
   DidChangeWorkspaceFoldersParams,
   ErrorCodes,
@@ -13,18 +14,30 @@ import {
   createConnection,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { CallSite } from '@parser3-apus/parser';
+import { CallSite, ParseResult } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
+import {
+  DEFAULT_DIAGNOSTIC_RULES,
+  DiagnosticRuleSettings,
+  collectDiagnostics,
+  parseDiagnosticRuleSettings,
+} from './diagnostics';
 import { getDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getHover } from './hover';
 import { getPrepareRename, getRenameEdits } from './rename';
-import { getCodeActions } from './code-actions';
+import { getCodeActions, getDiagnosticCodeActions } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
-import { WorkspaceManager } from './project';
+import {
+  isWorkspaceLintFile,
+  lintWorkspace,
+  WorkspaceLintFileResult,
+  WorkspaceLintResult,
+} from './lint-workspace';
+import { IndexedFile, WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
 
@@ -63,7 +76,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let catalogManager: CatalogManager | undefined;
   let workspace: WorkspaceManager | undefined;
   let roots: string[] = [];
+  let diagnosticRules: DiagnosticRuleSettings = { ...DEFAULT_DIAGNOSTIC_RULES };
+  let workspaceScan = new Map<string, Diagnostic[]>();
   const fileWatchers: fs.FSWatcher[] = [];
+  let documents: DocumentManager;
   const output = (level: 'info' | 'warn' | 'error', message: string): void => {
     const text = `[${level}] ${message}`;
     if (level === 'warn') connection.console.warn(text);
@@ -90,8 +106,98 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     workspace.updateSnapshots((root) => manager.getSnapshotForRoot(root));
   };
 
-  const documents = new DocumentManager((uri, text, parsed) => {
+  const publishDiagnosticsFor = (
+    uri: string,
+    parsed?: ParseResult,
+    text?: string,
+  ): void => {
+    if (!workspace) return;
+    const located = workspace.locate(uri);
+    if (!located.file) {
+      let parseResult = parsed;
+      let content = text;
+      if (!parseResult || content === undefined) {
+        const state = documents.ensureParsed(uri);
+        parseResult = state?.parsed;
+        content = state?.document.getText();
+      }
+      if (!parseResult || content === undefined) {
+        connection.sendDiagnostics({ uri, diagnostics: [] });
+        return;
+      }
+      const file: IndexedFile = {
+        path: uri,
+        uri,
+        text: content,
+        parse: parseResult,
+        external: false,
+      };
+      connection.sendDiagnostics({
+        uri,
+        diagnostics: collectDiagnostics({ file, rules: diagnosticRules }),
+      });
+      return;
+    }
+    connection.sendDiagnostics({
+      uri,
+      diagnostics: collectDiagnostics({
+        file: located.file,
+        project: located.project,
+        rules: diagnosticRules,
+      }),
+    });
+  };
+
+  const republishAllDiagnostics = (): void => {
+    for (const uri of documents.uris()) publishDiagnosticsFor(uri);
+  };
+
+  const refreshWorkspaceScanDiagnostics = (): void => {
+    if (!workspace || workspaceScan.size === 0) return;
+    const next = new Map<string, Diagnostic[]>();
+    for (const uri of workspaceScan.keys()) {
+      if (documents.has(uri)) continue;
+      const located = workspace.locate(uri);
+      if (!located.file) {
+        connection.sendDiagnostics({ uri, diagnostics: [] });
+        continue;
+      }
+      const diagnostics = collectDiagnostics({
+        file: located.file,
+        project: located.project,
+        rules: diagnosticRules,
+      });
+      next.set(uri, diagnostics);
+      connection.sendDiagnostics({ uri, diagnostics });
+    }
+    workspaceScan = next;
+  };
+
+  const pruneWorkspaceScanDiagnostics = (): void => {
+    if (!workspace || workspaceScan.size === 0) return;
+    const available = new Set<string>();
+    for (const project of workspace.getProjects()) {
+      for (const file of project.getFiles()) {
+        if (isWorkspaceLintFile(project, file)) available.add(file.path);
+      }
+    }
+    const openUris = new Set(documents.uris());
+    for (const uri of [...workspaceScan.keys()]) {
+      const located = workspace.locate(uri);
+      if (openUris.has(uri)) {
+        workspaceScan.delete(uri);
+        continue;
+      }
+      if (!located.file || !available.has(located.file.path)) {
+        connection.sendDiagnostics({ uri, diagnostics: [] });
+        workspaceScan.delete(uri);
+      }
+    }
+  };
+
+  documents = new DocumentManager((uri, text, parsed) => {
     if (workspace) workspace.updateOpenDocument(uri, text, parsed);
+    publishDiagnosticsFor(uri, parsed, text);
   }, options.debounceMs ?? 40);
 
   let workspaceWatcherTimer: NodeJS.Timeout | undefined;
@@ -104,6 +210,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         workspace?.reload();
         installFileWatchers();
         refreshSemanticTokens();
+        republishAllDiagnostics();
+        pruneWorkspaceScanDiagnostics();
       } catch (err) {
         output('warn', `workspace reload failed: ${(err as Error).message}`);
       }
@@ -171,6 +279,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onInitialize((params: InitializeParams): InitializeResult => {
     roots = rootPathsFromInitialize(params);
+    diagnosticRules = parseDiagnosticRuleSettings(params.initializationOptions);
     const watch = options.watch !== false;
     catalogManager = new CatalogManager({
       projectRoots: roots,
@@ -195,6 +304,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         output('info', 'catalog reloaded');
       }
       refreshSemanticTokens();
+      republishAllDiagnostics();
+      pruneWorkspaceScanDiagnostics();
     });
     if (watch) installFileWatchers();
     return {
@@ -235,6 +346,14 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     output('info', 'Parser3 APUS language server initialized');
   });
 
+  connection.onDidChangeConfiguration((change) => {
+    const settings = change.settings as Record<string, unknown> | null | undefined;
+    if (!settings || typeof settings !== 'object' || !('diagnostics' in settings)) return;
+    diagnosticRules = parseDiagnosticRuleSettings(settings, diagnosticRules);
+    republishAllDiagnostics();
+    refreshWorkspaceScanDiagnostics();
+  });
+
   connection.onShutdown(() => {
     documents.dispose();
     catalogManager?.dispose();
@@ -259,11 +378,14 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       rebuildWorkspace();
       if (options.watch !== false) installFileWatchers();
       refreshSemanticTokens();
+      republishAllDiagnostics();
+      pruneWorkspaceScanDiagnostics();
     },
   );
 
   connection.onDidOpenTextDocument((params) => {
     const doc = params.textDocument;
+    workspaceScan.delete(doc.uri);
     documents.open(doc.uri, doc.text, doc.version);
   });
 
@@ -279,6 +401,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = params.textDocument.uri;
     documents.close(uri);
     workspace?.closeDocument(uri);
+    workspaceScan.delete(uri);
+    connection.sendDiagnostics({ uri, diagnostics: [] });
   });
 
   connection.onDefinition((params) => {
@@ -327,11 +451,30 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onCodeAction((params) => {
     if (!workspace) return [];
-    documents.ensureParsed(params.textDocument.uri);
+    const state = documents.ensureParsed(params.textDocument.uri);
+    const located = workspace.locate(params.textDocument.uri);
+    if (!located.file) {
+      if (!state) return [];
+      const file: IndexedFile = {
+        path: params.textDocument.uri,
+        uri: params.textDocument.uri,
+        text: state.document.getText(),
+        parse: state.parsed,
+        external: false,
+      };
+      const diagnostics = collectDiagnostics({ file, rules: diagnosticRules });
+      return getDiagnosticCodeActions(file, diagnostics, params.range.start);
+    }
+    const diagnostics = collectDiagnostics({
+      file: located.file,
+      project: located.project,
+      rules: diagnosticRules,
+    });
     return getCodeActions(
       workspace,
       params.textDocument.uri,
       params.range.start,
+      diagnostics,
     );
   });
 
@@ -389,6 +532,97 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     // Команды расширения выполняются в клиенте; на сервере выполнять нечего.
     return null;
   });
+
+  const clearLintDiagnostics = (): number => {
+    const clearedUris = new Set<string>(workspaceScan.keys());
+    for (const uri of documents.uris()) clearedUris.add(uri);
+    for (const uri of clearedUris) connection.sendDiagnostics({ uri, diagnostics: [] });
+    workspaceScan.clear();
+    return clearedUris.size;
+  };
+
+  connection.onRequest('parser3-apus/clearLintDiagnostics', (): { cleared: number } => ({
+    cleared: clearLintDiagnostics(),
+  }));
+
+  connection.onRequest(
+    'parser3-apus/lintFile',
+    (params: unknown): WorkspaceLintFileResult | null => {
+      if (!workspace || !params || typeof params !== 'object') return null;
+      const uri = (params as { uri?: unknown }).uri;
+      if (typeof uri !== 'string') return null;
+      clearLintDiagnostics();
+      const state = documents.ensureParsed(uri);
+      const located = workspace.locate(uri);
+      const indexedFile = located.file;
+      const project = located.project;
+      let file: IndexedFile | undefined;
+      let relativePath = uri;
+      if (indexedFile && project) {
+        file = indexedFile;
+        relativePath = path
+          .relative(project.root, indexedFile.path)
+          .split(path.sep)
+          .join('/');
+      } else if (state) {
+        file = {
+          path: uri,
+          uri,
+          text: state.document.getText(),
+          parse: state.parsed,
+          external: false,
+        };
+      }
+      if (!file) return null;
+      const diagnostics = collectDiagnostics({
+        file,
+        ...(project ? { project } : {}),
+        rules: diagnosticRules,
+      });
+      connection.sendDiagnostics({ uri, diagnostics });
+      workspaceScan = new Map([[uri, diagnostics]]);
+      return { uri, relativePath, diagnostics };
+    },
+  );
+
+  connection.onRequest(
+    'parser3-apus/lintWorkspace',
+    async (_params: unknown, token): Promise<WorkspaceLintResult> => {
+      if (!workspace) {
+        return {
+          cancelled: false,
+          folders: [],
+          summary: {
+            checkedFiles: 0,
+            problemFiles: 0,
+            problems: 0,
+            errors: 0,
+            warnings: 0,
+            informations: 0,
+          },
+        };
+      }
+      for (const uri of documents.uris()) documents.ensureParsed(uri);
+      const result = await lintWorkspace(
+        workspace,
+        diagnosticRules,
+        () => token.isCancellationRequested,
+      );
+      if (result.cancelled) return result;
+      const next = new Map<string, Diagnostic[]>();
+      for (const folder of result.folders) {
+        for (const file of folder.files) {
+          next.set(file.uri, file.diagnostics);
+          connection.sendDiagnostics({ uri: file.uri, diagnostics: file.diagnostics });
+        }
+      }
+      for (const uri of workspaceScan.keys()) {
+        if (!next.has(uri)) connection.sendDiagnostics({ uri, diagnostics: [] });
+      }
+      workspaceScan = next;
+      return result;
+    },
+  );
 
   await connection.listen();
 }

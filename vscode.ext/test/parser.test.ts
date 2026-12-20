@@ -274,6 +274,37 @@ describe('parser', () => {
     expect(data.node.end).toBe(text.indexOf('\n', text.indexOf('$data')));
   });
 
+  it('balances nested square brackets inside square arguments (regex character classes)', () => {
+    const text = [
+      '@main[]',
+      '  ^if(^aUUID.match[^^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}^$][n]){',
+      '    ^string.match[[a-z]+][n]',
+      '  }',
+      '  $data[a[b]c]',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const match = result.symbols.calls.find((c) => c.methodName === 'match')!;
+    expect(
+      match.arguments.map((argument) =>
+        text.slice(argument.contentRange.start, argument.contentRange.end),
+      ),
+    ).toEqual(['^^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}^$', 'n']);
+    const stringMatch = result.symbols.calls.find(
+      (c) => c.methodName === 'match' && c.receiverName === 'string',
+    )!;
+    expect(
+      text.slice(
+        stringMatch.arguments[0].contentRange.start,
+        stringMatch.arguments[0].contentRange.end,
+      ),
+    ).toBe('[a-z]+');
+    const data = result.symbols.variables.find((v) => v.name === 'data')!;
+    expect(data.node.end).toBe(text.indexOf('\n', text.indexOf('$data')));
+  });
+
   it('treats HTML as transparent literal text with Parser3 insertions', () => {
     const text = read('html.p');
     const result = parse(text);

@@ -15,7 +15,7 @@ export interface ForeachScope {
 
 const FOREACH_NAME = /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/;
 
-function splitTopLevelSemicolon(text: string): Array<{ text: string; start: number; end: number }> {
+export function splitTopLevelSemicolon(text: string): Array<{ text: string; start: number; end: number }> {
   const parts: Array<{ text: string; start: number; end: number }> = [];
   let start = 0;
   let depth = 0;

@@ -3,6 +3,19 @@
 Версии идут синхронно с расширением `parser3-apus-code` для VS Code по
 независимой линии тегов `code-vX.Y.Z`.
 
+## [Unreleased]
+
+### Добавлено
+
+- Запрос `parser3-apus/lintWorkspace` для проверки всех `.p`/`.pt` файлов
+  workspace теми же правилами и настройками, с публикацией `publishDiagnostics`
+  для закрытых файлов, атомарной отменой и сводкой в ответе.
+- Слой диагностик `publishDiagnostics` и шесть правил: `undefined-local`,
+  `implicit-self-field`, `missing-locals`, `option-key`,
+  `untainted-json-html` и `call-vs-construct`; настройки правил
+  (`off`/`warning`/`information`) через `initializationOptions` и
+  `workspace/didChangeConfiguration`.
+
 ## [0.1.0] - 2026-12-16
 
 ### Добавлено

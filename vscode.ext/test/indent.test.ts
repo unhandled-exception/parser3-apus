@@ -95,7 +95,7 @@ describe('comment-aware indentation', () => {
     );
     expect(pkg.publisher).toBe('unhandled-exception');
     expect(pkg.name).toBe('parser3-apus-code');
-    expect(pkg.activationEvents).toEqual(['onLanguage:parser3']);
+    expect(pkg.activationEvents).toBeUndefined();
     const language = pkg.contributes.languages[0];
     expect(language.id).toBe('parser3');
     expect(language.extensions).toEqual(['.p', '.pt']);
@@ -108,12 +108,16 @@ describe('comment-aware indentation', () => {
     expect(props['parser3-apus.server.path'].default).toBeNull();
     expect(props['parser3-apus.trace.server'].enum).toEqual(['off', 'messages', 'verbose']);
     expect(props['parser3-apus.indent.commentAware'].default).toBe(true);
+    expect(props['parser3-apus.diagnostics.method-doc-marker'].default).toBe('warning');
     expect(Object.keys(props).some((key) => key.includes('sql'))).toBe(false);
     const commands = pkg.contributes.commands.map((c: { command: string }) => c.command);
     expect(commands).toEqual(
       expect.arrayContaining([
         'parser3-apus.restartServer',
         'parser3-apus.validateCatalog',
+        'parser3-apus.lintWorkspace',
+        'parser3-apus.lintFile',
+        'parser3-apus.clearLintDiagnostics',
         'parser3-apus.indentCommentAware',
         'parser3-apus.outdentCommentAware',
       ]),

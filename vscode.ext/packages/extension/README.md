@@ -217,6 +217,58 @@ Node.js. For another editor or a system installation, use the standalone
   separating the branches, while other nested calls remain Parser3 holes. The
   extension does not parse PL/SQL or T-SQL.
 
+- LSP diagnostics are published on document open and change: parser syntax
+  errors are always errors, and seven rules are configurable (source
+  `parser3-apus`, `warning` by default): `undefined-local` (bare read of a
+  name missing from parameters, locals, class fields and methods in a method
+  with parameters or locals, or in an `@OPTIONS locals` class; templates,
+  dynamic names `$[expr]`, `${…}`, `$$name`, `$obj.[$expr]`,
+  `^self.[$name]`, `^process`/`^eval`, `$match`, `$exception`, `$caller`,
+  `$CSQL`, `$core`, `foreach` and loop variables are skipped; classes with dynamic
+  `defProperty`/`defReadProperty`/`defReadWriteProperty` are skipped), `implicit-self-field` (bare
+  read of a known storage field or module in an `@OPTIONS locals` class
+  resolves through `$self`; `$CSQL`, `$core` and explicit `@GET_*`/`@SET_*`
+  property reads are skipped), `missing-locals` (class without `@OPTIONS locals` with `$lName`
+  local assignments or `^for`), `option-key` (typo in a documented
+  `## aOptions.<name>` option, in ORM data keys `new`, `modify`, `shift`,
+  `modifyAll`, or in `orderBy`, `groupBy` keys of `all`, `select`, `delete`,
+  `shift`, `modifyAll`, `aggregate` and `_defaultOrderBy`/`_defaultGroupBy`;
+  `@GET_DEFAULT` classes are skipped), `untainted-json-html` (clean
+  `^json:string`, `math:md5`,
+  `math:digest`, `math:uuid` or `sql-string` output into HTML without
+  `^taint[html]` or `^apply-taint[html]`; non-JSON clean functions are checked
+  through local variable assignment) and `call-vs-construct` (known
+  collection/string method written without `^` on a receiver with a known
+  type that has that method; v1 has no quick fix: the insertion point of `^`
+  in chains is nontrivial and changes expression semantics; the name list
+  follows the built-in classes cheat sheet in `skills/parser3-apus/SKILL.md`),
+  and `method-doc-marker` (method documentation comments immediately after the
+  method signature must start with `##`; a leading single `#` line is reported,
+  while blank lines, indented text, `#@` directives and undocumented methods
+  are skipped).
+  Quick fixes exist for the first five rules and `method-doc-marker`: replace
+  a typo with the nearest local or parameter, replace an implicit read with
+  `$self`, add `@OPTIONS locals`, replace an option key with the suggestion,
+  wrap clean output in `^taint[html]`, and replace `#` with `##`. Each rule
+  accepts `off`, `warning` or `information`; the extension sends the settings
+  to the server on startup and on change.
+- The **Parser3 APUS: Lint Workspace** command (`parser3-apus.lintWorkspace`)
+  runs the same diagnostics for all `.p`/`.pt` files of every workspace folder
+  (respecting project index settings) and publishes them to Problems with a
+  full listing in the Parser3 APUS output channel and a summary notification.
+  Open documents use unsaved content, closed files are read from disk;
+  cancellation is atomic, results for closed files live until the next run or
+  file removal, and files opened after the scan are cleared on close. The
+  command requires `parser3-apus.server.enabled` and an open workspace folder;
+  it starts the server when enabled and reports an error when disabled.
+- **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) lints the active
+  Parser3 file (including unsaved edits), clears results of previous workspace
+  and other document checks, and shows only this file in Problems.
+- **Parser3 APUS: Clear Lint Diagnostics**
+  (`parser3-apus.clearLintDiagnostics`) clears all published diagnostics of
+  Parser3 APUS, including workspace scan results; the summary notification
+  after Lint Workspace also offers a clear-results action.
+
 ## Settings
 
 | Setting | Default | Description |
@@ -225,6 +277,13 @@ Node.js. For another editor or a system installation, use the standalone
 | `parser3-apus.server.path` | `null` | Path to a standalone `parser3-apus-lsp` executable; when unset, the server runs through Node.js built into VS Code. |
 | `parser3-apus.trace.server` | `off` | LSP trace level: `off`, `messages`, `verbose`. |
 | `parser3-apus.indent.commentAware` | `true` | Enable comment-aware indent/outdent. |
+| `parser3-apus.diagnostics.undefined-local` | `warning` | Diagnostic level for undefined local variables and parameters: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.implicit-self-field` | `warning` | Diagnostic level for implicit `$self` field reads in `@OPTIONS locals` classes: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.missing-locals` | `warning` | Diagnostic level for classes that use local variables without `@OPTIONS locals`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.option-key` | `warning` | Diagnostic level for typos in documented options and ORM field keys: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.untainted-json-html` | `warning` | Diagnostic level for untainted `^json:string` output in HTML: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.call-vs-construct` | `warning` | Diagnostic level for known collection/string methods written without `^`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.method-doc-marker` | `warning` | Diagnostic level for method documentation comments that start with a single `#` instead of `##`: `off`, `warning`, `information`. |
 
 To use semantic tokens, enable `editor.semanticHighlighting.enabled`. Its
 default value `configuredByTheme` follows the active theme; older `.tmTheme`
@@ -278,11 +337,15 @@ example, describe a custom SQL helper or wrapper in
 
 - **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
 - **Parser3 APUS: Validate Catalog** (`parser3-apus.validateCatalog`)
+- **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`)
+- **Parser3 APUS: Lint File** (`parser3-apus.lintFile`)
+- **Parser3 APUS: Clear Lint Diagnostics** (`parser3-apus.clearLintDiagnostics`)
 - Output channel: **Parser3 APUS**.
 
 ## Limitations
 
-- No completion or unresolved-reference diagnostics in v1.
+- No completion or unresolved-reference diagnostics in v1. Diagnostics cover
+  only the seven rules above.
 - The extension does not resolve dynamic paths, names or receivers,
   `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
   produces no false jumps or diagnostics for them. Template path resolution
@@ -536,6 +599,58 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   расширение размечает как SQL с дырами-разделителями между ветвями, а остальные
   вложенные вызовы оставляет Parser3-дырами. PL/SQL и T-SQL расширение не
   разбирает.
+- LSP публикует диагностики при открытии и изменении документа: синтаксические
+  ошибки разбора всегда имеют уровень error, а семь правил настраиваются
+  (источник `parser3-apus`, по умолчанию `warning`): `undefined-local`
+  (чтение имени, которого нет среди параметров, локальных переменных, полей
+  и методов класса, в методе с параметрами или локальными переменными либо
+  в классе с `@OPTIONS locals`; шаблоны, динамические имена `$[expr]`, `${…}`,
+  `$$name`, `$obj.[$expr]`, `^self.[$name]`, `^process`/`^eval`, `$match`,
+  `$exception`, `$caller`, `$CSQL`, `$core`, переменные `foreach` и циклов пропускаются; классы
+  с динамическим `defProperty`/`defReadProperty`/`defReadWriteProperty` пропускаются),
+  `implicit-self-field` (чтение известного поля или модуля в классе с
+  `@OPTIONS locals` берётся из `$self`; `$CSQL`, `$core` и явные чтения `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
+  `@OPTIONS locals` с присваиваниями `$lName` или `^for`), `option-key` (опечатка
+  в документированной опции `## aOptions.<name>`, в ключах данных ORM `new`,
+  `modify`, `shift`, `modifyAll` или в ключах `orderBy`, `groupBy` вызовов
+  `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate` и
+  `_defaultOrderBy`/`_defaultGroupBy`; классы с `@GET_DEFAULT` пропускаются),
+  `untainted-json-html` (вывод чистого результата `^json:string`,
+  `math:md5`, `math:digest`, `math:uuid` или `sql-string` в HTML без
+  `^taint[html]` или `^apply-taint[html]`; чистые функции кроме JSON проверяются
+  через присваивание локальной переменной) и `call-vs-construct` (метод
+  коллекции или строки, записанный без `^` у получателя с известным типом,
+  у которого есть такой метод; в v1 нет быстрого исправления: точка вставки
+  `^` в цепочках нетривиальна и меняет семантику выражения; список имён
+  следует шпаргалке встроенных классов в `skills/parser3-apus/SKILL.md`),
+  и `method-doc-marker` (комментарии документации метода сразу после сигнатуры
+  должны начинаться с `##`; одиночный `#` в ведущем блоке даёт диагностику,
+  а пустые строки, отступленный текст, директивы `#@` и недокументированные
+  методы пропускаются).
+  Для первых пяти правил и `method-doc-marker` есть быстрые исправления:
+  заменить опечатку на ближайшую локальную переменную или параметр, заменить
+  неявное чтение на `$self`, добавить `@OPTIONS locals`, заменить ключ опции на
+  подсказанный, обернуть чистый вывод в `^taint[html]` и заменить `#` на `##`.
+  Для каждого правила допустимы `off`, `warning` и `information`; расширение
+  передаёт настройки серверу при запуске и при изменении.
+- Команда **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`)
+  запускает те же диагностики для всех файлов `.p`/`.pt` каждой папки
+  workspace (с учётом настроек индекса проекта) и публикует их в Problems,
+  полный список — в канал вывода Parser3 APUS, плюс уведомление со сводкой.
+  Открытые документы проверяются с несохранёнными правками, закрытые — с
+  диска; отмена атомарна, результаты для закрытых файлов живут до следующего
+  запуска или удаления файла, а файлы, открытые после скана, очищаются при
+  закрытии. Команде нужны `parser3-apus.server.enabled` и открытая папка
+  workspace; при включённом сервере она сама его запускает, при выключенном
+  сообщает об ошибке.
+- Команда **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) проверяет
+  активный файл Parser3 с несохранёнными правками, очищает результаты
+  предыдущей проверки workspace и других документов и показывает в Problems
+  только этот файл.
+- Команда **Parser3 APUS: Clear Lint Diagnostics**
+  (`parser3-apus.clearLintDiagnostics`) очищает все опубликованные диагностики
+  Parser3 APUS, включая результаты скана workspace; в уведомлении после Lint
+  Workspace также есть действие «Очистить результаты».
 
 ## Настройки
 
@@ -545,6 +660,13 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.server.path` | `null` | Путь к отдельному исполняемому файлу `parser3-apus-lsp`; если путь не задан, сервер запускается через Node.js, встроенный в VS Code. |
 | `parser3-apus.trace.server` | `off` | Уровень трассировки LSP: `off`, `messages`, `verbose`. |
 | `parser3-apus.indent.commentAware` | `true` | Включает comment-aware отступы (indent/outdent). |
+| `parser3-apus.diagnostics.undefined-local` | `warning` | Уровень диагностики неопределённых локальных переменных и параметров: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.implicit-self-field` | `warning` | Уровень диагностики неявного чтения поля через `$self` в классах с `@OPTIONS locals`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.missing-locals` | `warning` | Уровень диагностики классов с локальными переменными без `@OPTIONS locals`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.option-key` | `warning` | Уровень диагностики опечаток в документированных опциях и ORM-ключах: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.untainted-json-html` | `warning` | Уровень диагностики вывода чистого результата `^json:string` в HTML: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.call-vs-construct` | `warning` | Уровень диагностики известных методов коллекций и строк без `^`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.method-doc-marker` | `warning` | Уровень диагностики комментариев документации метода, начинающихся с одиночного `#` вместо `##`: `off`, `warning`, `information`. |
 
 Чтобы семантические токены работали, включите настройку
 `editor.semanticHighlighting.enabled`. Значение по умолчанию
@@ -600,11 +722,15 @@ CST.
 
 - **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
 - **Parser3 APUS: Validate Catalog** (`parser3-apus.validateCatalog`)
+- **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`)
+- **Parser3 APUS: Lint File** (`parser3-apus.lintFile`)
+- **Parser3 APUS: Clear Lint Diagnostics** (`parser3-apus.clearLintDiagnostics`)
 - Канал вывода: **Parser3 APUS**.
 
 ## Ограничения
 
-- В v1 нет автодополнения и диагностик неразрешённых ссылок.
+- В v1 нет автодополнения и диагностик неразрешённых ссылок. Диагностики
+  покрывают только семь правил выше.
 - Расширение не разрешает динамические пути, имена и получатели, код
   `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
   них ложных переходов и диагностик. Разрешение путей шаблонов приближает

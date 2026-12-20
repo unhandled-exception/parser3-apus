@@ -28,6 +28,7 @@ import {
   collectForeachScopes,
   findForeachDeclarationAt,
   findForeachVariableAt,
+  splitTopLevelSemicolon,
 } from './foreach';
 import { compareLocations, matchesAnyGlob } from './util';
 
@@ -578,6 +579,12 @@ export class ProjectIndex {
   >();
   private fieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
   private assignedFieldsByClass = new Map<string, Set<string>>();
+  private declaredPropertyNamesByClass = new Map<string, Set<string>>();
+  private dynamicPropertyClasses = new Set<string>();
+  private knownMemberNamesCache = new Map<string, Set<string>>();
+  private knownFieldNamesCache = new Map<string, Set<string>>();
+  private knownStorageFieldNamesCache = new Map<string, Set<string>>();
+  private globalFieldNames = new Set<string>();
   private foreachBindingsByFile = new Map<string, ForeachBindingInfo[]>();
   private assignedPropertyTypes = new Map<string, StaticValue[]>();
   private aliasInferenceStack = new Set<string>();
@@ -1780,38 +1787,6 @@ export class ProjectIndex {
     this.rebuildClassDefLiterals(sortedFiles);
   }
 
-  private splitTopLevelSemicolon(
-    text: string,
-  ): Array<{ text: string; start: number; end: number }> {
-    const parts: Array<{ text: string; start: number; end: number }> = [];
-    let start = 0;
-    let depth = 0;
-    let quote: string | undefined;
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-      if (ch === '^') {
-        i++;
-        continue;
-      }
-      if (quote) {
-        if (ch === quote) quote = undefined;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        quote = ch;
-        continue;
-      }
-      if (ch === '[' || ch === '(' || ch === '{') depth++;
-      else if (ch === ']' || ch === ')' || ch === '}') depth = Math.max(0, depth - 1);
-      else if (ch === ';' && depth === 0) {
-        parts.push({ text: text.slice(start, i), start, end: i });
-        start = i + 1;
-      }
-    }
-    parts.push({ text: text.slice(start), start, end: text.length });
-    return parts;
-  }
-
   private trimmedRange(baseOffset: number, rawText: string): Range | undefined {
     const trimmed = rawText.trim();
     if (!trimmed) return undefined;
@@ -1945,7 +1920,7 @@ export class ProjectIndex {
       classDefStart = arg1.contentRange.start;
       classDefRaw = file.text.slice(arg1.contentRange.start, arg1.contentRange.end);
     } else {
-      const parts = this.splitTopLevelSemicolon(firstText);
+      const parts = splitTopLevelSemicolon(firstText);
       if (parts.length < 2) return undefined;
       const namePart = parts[0]!;
       const classPart = parts[1]!;
@@ -2011,6 +1986,12 @@ export class ProjectIndex {
     this.exportedFieldsByClass.clear();
     this.fieldTypesByClass.clear();
     this.assignedFieldsByClass.clear();
+    this.declaredPropertyNamesByClass.clear();
+    this.dynamicPropertyClasses.clear();
+    this.knownMemberNamesCache.clear();
+    this.knownFieldNamesCache.clear();
+    this.knownStorageFieldNamesCache.clear();
+    this.globalFieldNames.clear();
     this.foreachBindingsByFile.clear();
     this.assignedPropertyTypes.clear();
     this.aliasInferenceStack.clear();
@@ -2046,9 +2027,13 @@ export class ProjectIndex {
       for (const occurrence of file.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
         const className = this.classNameAtParse(file, occurrence.range.start);
-        if (!className || className === 'MAIN') continue;
+        if (!className) continue;
         const fieldName = this.fieldWriteName(file, occurrence);
         if (!fieldName) continue;
+        if (className === 'MAIN') {
+          this.globalFieldNames.add(fieldName);
+          continue;
+        }
         let fields = this.assignedFieldsByClass.get(className);
         if (!fields) {
           fields = new Set();
@@ -2149,7 +2134,7 @@ export class ProjectIndex {
           const arg = call.arguments[0];
           if (ownerClass && arg) {
             const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-            const parts = this.splitTopLevelSemicolon(text);
+            const parts = splitTopLevelSemicolon(text);
             const first = parts[0];
             if (first) {
               const base = arg.contentRange.start + first.start;
@@ -2166,6 +2151,42 @@ export class ProjectIndex {
                 }
               }
             }
+          }
+        }
+        if (
+          (call.methodName === 'defProperty' ||
+            call.methodName === 'defReadProperty' ||
+            call.methodName === 'defReadWriteProperty') &&
+          call.enclosingMethod?.className
+        ) {
+          const ownerClass = call.enclosingMethod.className;
+          const receiver = call.receiverSegments?.[0] ?? '';
+          const normalizedReceiver = receiver.startsWith('$') ? receiver.slice(1) : receiver;
+          const selfCall = ['self', 'this', 'aThis'].includes(normalizedReceiver);
+          const helperMethod =
+            selfCall &&
+            ['defProperty', 'defReadProperty', 'defReadWriteProperty'].includes(
+              call.enclosingMethod.name,
+            );
+          const arg = call.arguments[0];
+          const rawLiteral = arg?.literalText;
+          const literal = rawLiteral
+            ? splitTopLevelSemicolon(rawLiteral)[0]?.text.trim()
+            : undefined;
+          if (
+            arg &&
+            (arg.syntax === 'square' || arg.syntax === 'curly') &&
+            literal &&
+            /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(literal)
+          ) {
+            let names = this.declaredPropertyNamesByClass.get(ownerClass);
+            if (!names) {
+              names = new Set();
+              this.declaredPropertyNamesByClass.set(ownerClass, names);
+            }
+            names.add(literal);
+          } else if (!helperMethod) {
+            this.dynamicPropertyClasses.add(ownerClass);
           }
         }
       }
@@ -2794,6 +2815,97 @@ export class ProjectIndex {
     const entries = this.hashKeyDeclarationsByFile.get(file.path);
     if (!entries) return undefined;
     return entries.find((entry) => offset >= entry.range.start && offset <= entry.range.end);
+  }
+
+  private classLineage(className: string): string[] {
+    const result = [className];
+    const seen = new Set(result);
+    for (const cls of [
+      ...this.getClassAncestors(className),
+      ...this.getClassMixins(className),
+    ]) {
+      if (seen.has(cls)) continue;
+      seen.add(cls);
+      result.push(cls);
+    }
+    return result;
+  }
+
+  private classFieldNames(className: string): Set<string> {
+    const names = new Set<string>();
+    const classChain = this.classLineage(className);
+    for (const cls of classChain) {
+      for (const name of this.assignedFieldsByClass.get(cls) ?? []) names.add(name);
+      for (const name of this.fieldTypesByClass.get(cls)?.keys() ?? []) names.add(name);
+      for (const name of this.constructorManagedFieldsByClass.get(cls) ?? []) names.add(name);
+      for (const name of this.constructorOptionFieldTypes.get(cls)?.keys() ?? []) {
+        names.add(name);
+      }
+      for (const name of this.exportedFieldsByClass.get(cls)?.keys() ?? []) names.add(name);
+      for (const name of this.modulesByClass.get(cls)?.keys() ?? []) names.add(name);
+      for (const name of this.declaredPropertyNamesByClass.get(cls) ?? []) names.add(name);
+    }
+    for (const declaration of this.ormFields) {
+      if (classChain.includes(declaration.className)) names.add(declaration.name);
+    }
+    return names;
+  }
+
+  /** Имена полей и модулей класса без явных свойств GET_ и SET_. */
+  getKnownStorageFieldNames(className: string): Set<string> {
+    const cached = this.knownStorageFieldNamesCache.get(className);
+    if (cached) return cached;
+    const names = this.classFieldNames(className);
+    this.knownStorageFieldNamesCache.set(className, names);
+    return names;
+  }
+
+  /** Имена полей, свойств и модулей класса с учётом предков и миксинов. */
+  getKnownFieldNames(className: string): Set<string> {
+    const cached = this.knownFieldNamesCache.get(className);
+    if (cached) return cached;
+    const names = this.classFieldNames(className);
+    for (const cls of this.classLineage(className)) {
+      for (const methodName of this.methodsByClass.get(cls)?.keys() ?? []) {
+        if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
+          names.add(methodName.slice(4));
+        }
+      }
+    }
+    this.knownFieldNamesCache.set(className, names);
+    return names;
+  }
+
+  getAssignedModuleClasses(className: string): string[] {
+    const result: string[] = [];
+    for (const cls of this.classLineage(className)) {
+      for (const binding of this.modulesByClass.get(cls)?.values() ?? []) {
+        if (!result.includes(binding.className)) result.push(binding.className);
+      }
+    }
+    return result;
+  }
+
+  /** Имена полей, свойств, модулей и методов класса с учётом предков и миксинов. */
+  getKnownMemberNames(className: string): Set<string> {
+    const cached = this.knownMemberNamesCache.get(className);
+    if (cached) return cached;
+    const names = new Set(this.getKnownFieldNames(className));
+    for (const cls of this.classLineage(className)) {
+      for (const methodName of this.methodsByClass.get(cls)?.keys() ?? []) {
+        names.add(methodName);
+      }
+    }
+    this.knownMemberNamesCache.set(className, names);
+    return names;
+  }
+
+  isKnownGlobalField(name: string): boolean {
+    return this.globalFieldNames.has(name);
+  }
+
+  hasDynamicProperties(className: string): boolean {
+    return this.classLineage(className).some((cls) => this.dynamicPropertyClasses.has(cls));
   }
 
   resolveClassProperty(className: string, propName: string): ChainSegmentResolution {
@@ -4316,7 +4428,7 @@ export class ProjectIndex {
     if (call.arguments.length === 1) {
       const arg = call.arguments[0]!;
       const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-      const parts = this.splitTopLevelSemicolon(text);
+      const parts = splitTopLevelSemicolon(text);
       const ranges: Range[] = [];
       for (const part of parts) {
         const range = this.trimmedRange(arg.contentRange.start + part.start, part.text);

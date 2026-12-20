@@ -7,6 +7,24 @@
 
 ### Добавлено
 
+- Команда `Parser3 APUS: Lint Workspace` (`parser3-apus.lintWorkspace`):
+  проверка всех `.p`/`.pt` файлов workspace теми же диагностиками с публикацией
+  в Problems, полным списком в канале **Parser3 APUS**, сводкой и кнопкой
+  «Открыть Problems»; учитывает несохранённые открытые документы, отменяется
+  атомарно и очищает старые результаты при следующем запуске или удалении файла.
+- Команды `Parser3 APUS: Lint File` (`parser3-apus.lintFile`) и
+  `Parser3 APUS: Clear Lint Diagnostics` (`parser3-apus.clearLintDiagnostics`):
+  проверка только активного файла с очисткой остальных результатов и полная
+  очистка диагностик Parser3 APUS, включая результаты скана workspace.
+- LSP-диагностики `undefined-local`, `implicit-self-field`, `missing-locals`,
+  `option-key`, `untainted-json-html`, `call-vs-construct` и
+  `method-doc-marker`: публикация при открытии и изменении документа, источник
+  `parser3-apus`, код правила и настройки `parser3-apus.diagnostics.*`
+  (`off`/`warning`/`information`, по умолчанию `warning`), передаваемые серверу
+  при запуске и изменении.
+- Hover показывает `##`-документацию методов после сигнатуры и классов в
+  заголовке класса (а также прежние `##` над объявлением и хвостовой
+  комментарий сигнатуры).
 - Навигация по литералам `classDef` вне `assignModule`: цельные голые
   литералы `path@Class` и `path@Class::constructor` в коде `.p`/`.pt`
   (например, `$.module[...]`, `$.profiles[...]`, `$.metaProfiles[...]`; вызовы
