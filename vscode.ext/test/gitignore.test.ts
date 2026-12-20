@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateCatalog } from '@parser3-apus/catalog';
-import { WorkspaceManager } from '../packages/server/src';
+import { ProjectIndex, WorkspaceManager } from '../packages/server/src';
 
 const tmpDirs: string[] = [];
 
@@ -20,7 +20,7 @@ afterEach(() => {
 function setup(
   files: Record<string, string>,
   projectCatalog?: Record<string, unknown>,
-): { dir: string; ws: WorkspaceManager; files: string[]; project: ReturnType<WorkspaceManager['getProjects']>[number] } {
+): { dir: string; ws: WorkspaceManager; files: string[]; project: ProjectIndex } {
   const parent = tmpDir();
   const dir = path.join(parent, 'project');
   const cfg = path.join(parent, 'cfg');

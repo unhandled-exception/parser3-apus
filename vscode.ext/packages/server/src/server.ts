@@ -37,7 +37,7 @@ import {
   WorkspaceLintFileResult,
   WorkspaceLintResult,
 } from './lint-workspace';
-import { IndexedFile, WorkspaceManager } from './project';
+import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
 
@@ -53,6 +53,12 @@ function uriToWorkspacePath(uri: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function isIgnoredUri(project: ProjectIndex | undefined, uri: string): boolean {
+  if (!project) return false;
+  const fsPath = uriToWorkspacePath(uri);
+  return fsPath !== undefined && project.isIgnoredPath(fsPath);
 }
 
 function rootPathsFromInitialize(params: InitializeParams): string[] {
@@ -113,8 +119,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   ): void => {
     if (!workspace) return;
     const located = workspace.locate(uri);
-    const fsPath = uriToWorkspacePath(uri);
-    if (located.project && fsPath && located.project.isIgnoredPath(fsPath)) {
+    if (isIgnoredUri(located.project, uri)) {
       connection.sendDiagnostics({ uri, diagnostics: [] });
       return;
     }
@@ -163,8 +168,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     for (const uri of workspaceScan.keys()) {
       if (documents.has(uri)) continue;
       const located = workspace.locate(uri);
-      const fsPath = uriToWorkspacePath(uri);
-      if (!located.file || (located.project && fsPath && located.project.isIgnoredPath(fsPath))) {
+      if (!located.file || isIgnoredUri(located.project, uri)) {
         connection.sendDiagnostics({ uri, diagnostics: [] });
         continue;
       }

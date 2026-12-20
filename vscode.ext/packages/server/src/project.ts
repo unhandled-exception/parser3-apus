@@ -3179,15 +3179,6 @@ export class ProjectIndex {
       }
     }
     const existing = this.files.get(filePath);
-    if (!existing && this.isIgnoredPath(filePath)) {
-      this.parseCache.set(filePath, { text, parse: effectiveParsed });
-      this.overlays.set(filePath, {
-        uri: toUri(filePath),
-        text,
-        parse: effectiveParsed,
-      });
-      return;
-    }
     const file: IndexedFile = existing ?? {
       path: filePath,
       uri: toUri(filePath),
@@ -3199,6 +3190,7 @@ export class ProjectIndex {
     file.parse = effectiveParsed;
     this.parseCache.set(filePath, { text, parse: effectiveParsed });
     this.overlays.set(filePath, { uri: file.uri, text, parse: effectiveParsed });
+    if (!existing && this.isIgnoredPath(filePath)) return;
     this.files.set(filePath, file);
     // Если открытый auto.p/config меняет CLASS_PATH, обновляем индекс
     // (parse cache и оверлеи делают это дешёвым и сохраняют unsaved-текст).

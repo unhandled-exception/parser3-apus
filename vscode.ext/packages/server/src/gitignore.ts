@@ -182,7 +182,7 @@ export class GitignoreMatcher {
     const active: GitignoreRule[] = [];
     for (let i = 0; i < components.length; i++) {
       const isDir = i < components.length - 1 ? true : isDirectory;
-      for (const rule of this.rulesForDir(currentDir)) active.push(rule);
+      active.push(...this.rulesForDir(currentDir));
       const target = path.join(currentDir, components[i]);
       let ignored = false;
       for (const rule of active) {
