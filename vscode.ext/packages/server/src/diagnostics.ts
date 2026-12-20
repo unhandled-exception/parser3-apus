@@ -512,19 +512,6 @@ function undefinedLocalDiagnostics(
     ) {
       continue;
     }
-    // Имена, созданные через $caller-хелперы, подавляем в методах с записью в $caller.
-    if (
-      parsed.symbols.variables.some(
-        (candidate) =>
-          candidate.kind === 'write' &&
-          candidate.rawName === 'caller' &&
-          candidate.range.start >= method.range.start &&
-          candidate.range.end <= method.range.end,
-      ) &&
-      name.startsWith('l')
-    ) {
-      continue;
-    }
     items.push({
       range: occurrence.nameRange,
       message: `Локальная переменная «$${name}» не объявлена в методе @${method.name}; Parser3 молча подставит void, поле или junction`,
@@ -894,8 +881,12 @@ function isCleanFunctionCall(call: CallSite): boolean {
   );
 }
 
-function isTaintWrapperCall(call: CallSite): boolean {
-  return ['taint', 'apply-taint', 'untaint'].includes(call.methodName);
+function isHtmlTaintCall(call: CallSite): boolean {
+  if (call.methodName !== 'taint' && call.methodName !== 'apply-taint') return false;
+  const first = call.arguments[0];
+  if (!first || first.syntax !== 'square') return false;
+  const literal = first.literalText?.split(';')[0]?.trim();
+  return literal === 'html';
 }
 
 function isInsideCallArgument(
@@ -947,7 +938,7 @@ function hasTaintAncestor(parsed: ParseResult, call: CallSite): boolean {
   for (const candidate of parsed.symbols.calls) {
     if (candidate === call) continue;
     if (candidate.range.start > call.range.start || candidate.range.end < call.range.end) continue;
-    if (isTaintWrapperCall(candidate)) return true;
+    if (isHtmlTaintCall(candidate)) return true;
   }
   return false;
 }
@@ -994,7 +985,7 @@ function readIsOutputInTemplate(
       continue;
     }
     if (
-      isTaintWrapperCall(call) &&
+      isHtmlTaintCall(call) &&
       isInsideCallArgument(call, occurrence.range)
     ) {
       return false;
@@ -1106,8 +1097,7 @@ function callVsConstructDiagnostics(
       lastIndex,
       methodName,
     );
-    if (support === 'absent') continue;
-    if (support === 'unknown' && methodName !== 'contains') continue;
+    if (support !== 'known') continue;
     if (isDynamicOccurrence(occurrence, text)) continue;
     if (isInsideDynamicIndex(occurrence, parsed.symbols.variables, text)) continue;
     if (isDynamicAt(parsed, project, file, occurrence.range.start)) continue;

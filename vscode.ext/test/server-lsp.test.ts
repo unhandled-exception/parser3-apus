@@ -1579,6 +1579,9 @@ describe('LSP server over stdio', () => {
       '$lRaw[^json:string[$aData]]',
       '<pre>$lRaw</pre>',
       '<pre>^taint[html][^json:string[$aData]]</pre>',
+      '<pre>^untaint[html]{^json:string[$aData]}</pre>',
+      '<pre>^taint[as-is][^json:string[$aData]]</pre>',
+      '<pre>^taint[js][^json:string[$aData]]</pre>',
       '',
     ].join('\n');
     fs.writeFileSync(file, text);
@@ -1598,11 +1601,10 @@ describe('LSP server over stdio', () => {
       });
       const diagnostics = await client.waitForDiagnostics(
         uri,
-        (items) => items.filter((item) => item.code === 'untainted-json-html').length >= 2,
+        (items) => items.filter((item) => item.code === 'untainted-json-html').length >= 5,
       );
-      expect(diagnostics.map((item: any) => item.range.start)).toEqual([
-        { line: 4, character: 5 },
-        { line: 5, character: 6 },
+      expect(diagnostics.map((item: any) => item.range.start.line)).toEqual([
+        4, 5, 8, 9, 10,
       ]);
       expect(diagnostics.every((item: any) => item.source === 'parser3-apus')).toBe(true);
     } finally {
@@ -1623,6 +1625,7 @@ describe('LSP server over stdio', () => {
       '  $self._optionActions[^hash::create[]]',
       '  ^if($lOptions.contains[action]){',
       '    ^if($self._optionActions.contains[action]){^return[]}',
+      '    $unknownReceiver.contains[action]',
       '    $self.prog[$lOptions.action]',
       '    $ns.[count]',
       '    $hash.[$key]',

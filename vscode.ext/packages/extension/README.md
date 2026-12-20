@@ -230,8 +230,9 @@ Node.js. For another editor or a system installation, use the standalone
   `groupBy` or `_defaultOrderBy` key), `untainted-json-html` (`^json:string`
   output into HTML without `^taint[html]` or `^apply-taint[html]`) and
   `call-vs-construct` (known collection/string method written without `^` on
-  a receiver with a known type that has that method; v1 has no quick fix;
-  the name list follows the built-in classes cheat sheet in
+  a receiver with a known type that has that method; v1 has no quick fix: the
+  insertion point of `^` in chains is nontrivial and changes expression
+  semantics; the name list follows the built-in classes cheat sheet in
   `skills/parser3-apus/SKILL.md`). Each rule accepts `off`, `warning` or
   `information`; the extension sends the settings to the server on startup
   and on change.
@@ -575,10 +576,11 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   или `_defaultOrderBy`), `untainted-json-html` (вывод `^json:string` в HTML
   без `^taint[html]` или `^apply-taint[html]`) и `call-vs-construct` (метод
   коллекции или строки, записанный без `^` у получателя с известным типом,
-  у которого есть такой метод; в v1 нет быстрого исправления; список имён следует шпаргалке
-  встроенных классов в `skills/parser3-apus/SKILL.md`). Для каждого правила
-  допустимы `off`, `warning` и `information`; расширение передаёт настройки
-  серверу при запуске и при изменении.
+  у которого есть такой метод; в v1 нет быстрого исправления: точка вставки
+  `^` в цепочках нетривиальна и меняет семантику выражения; список имён
+  следует шпаргалке встроенных классов в `skills/parser3-apus/SKILL.md`).
+  Для каждого правила допустимы `off`, `warning` и `information`; расширение
+  передаёт настройки серверу при запуске и при изменении.
 
 ## Настройки
 
