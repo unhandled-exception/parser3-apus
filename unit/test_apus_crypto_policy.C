@@ -338,11 +338,9 @@ int main() {
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16,
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$"
 	};
-	for(std::size_t i = 0;
-			i < sizeof(incomplete_hash_strings) / sizeof(incomplete_hash_strings[0]);
-			i++) {
-		CHECK_EQ(parse_argon2_verify_hash_string(
-			incomplete_hash_strings[i], req), Argon2_status::Incomplete);
+	for(const std::string &text : incomplete_hash_strings) {
+		CHECK_EQ(parse_argon2_verify_hash_string(text, req),
+			Argon2_status::Incomplete);
 	}
 
 	// Malformed strings keep the same status and text as argon2id-crypt.
@@ -379,15 +377,13 @@ int main() {
 		{"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0OD!$" + hash32,
 			Argon2_status::BadFormat}
 	};
-	for(std::size_t i = 0;
-			i < sizeof(broken_hash_strings) / sizeof(broken_hash_strings[0]);
-			i++) {
+	for(const BrokenHashString &broken : broken_hash_strings) {
 		Argon2_request crypt_request;
 		const Argon2_status crypt_status = parse_argon2_hash_string(
-			broken_hash_strings[i].text, crypt_request);
+			broken.text, crypt_request);
 		const Argon2_status verify_status = parse_argon2_verify_hash_string(
-			broken_hash_strings[i].text, req);
-		CHECK_EQ(crypt_status, broken_hash_strings[i].status);
+			broken.text, req);
+		CHECK_EQ(crypt_status, broken.status);
 		CHECK_EQ(verify_status, crypt_status);
 		CHECK_STREQ(argon2_status_message(verify_status),
 			argon2_status_message(crypt_status));
