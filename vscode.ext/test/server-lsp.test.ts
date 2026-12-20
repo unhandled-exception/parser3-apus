@@ -1601,7 +1601,18 @@ describe('LSP server over stdio', () => {
       '',
     ].join('\n');
     fs.writeFileSync(file, text);
+    const selfDateFile = path.join(dir, 'selfdate.p');
+    const selfDateText = [
+      '@CLASS',
+      'SelfDateOrder',
+      '@m[]',
+      '  $result[<pre>^self.date.sql-string[]</pre>]',
+      '  $self.date[^date::now[]]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(selfDateFile, selfDateText);
     const uri = pathToFileURL(file).href;
+    const selfDateUri = pathToFileURL(selfDateFile).href;
     const client = new LspClient();
     try {
       await client.request('initialize', {
@@ -1615,6 +1626,14 @@ describe('LSP server over stdio', () => {
       client.notify('textDocument/didOpen', {
         textDocument: { uri, languageId: 'parser3', version: 1, text },
       });
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri: selfDateUri,
+          languageId: 'parser3',
+          version: 1,
+          text: selfDateText,
+        },
+      });
       const diagnostics = await client.waitForDiagnostics(
         uri,
         (items) => items.filter((item) => item.code === 'untainted-json-html').length >= 5,
@@ -1623,6 +1642,9 @@ describe('LSP server over stdio', () => {
         4, 5, 8, 9, 10,
       ]);
       expect(diagnostics.every((item: any) => item.source === 'parser3-apus')).toBe(true);
+      expect(
+        await client.waitForDiagnostics(selfDateUri, (items) => items.length === 0),
+      ).toEqual([]);
     } finally {
       await client.close();
     }
@@ -1658,6 +1680,63 @@ describe('LSP server over stdio', () => {
           }),
         ]),
       );
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('merges partial diagnostic settings over live configuration', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'partial.p');
+    const text = [
+      '@CLASS',
+      'PartialCfg',
+      '@run[aOptions]',
+      '  $lOptions[^hash::create[]]',
+      '  ^if($lOptions.contains[action]){^return[]}',
+      '@CLASS',
+      'NoLocalsPartial',
+      '@run[]',
+      '  $lLocked[1]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      const rules: Record<string, string> = {
+        'undefined-local': 'off',
+        'implicit-self-field': 'off',
+        'missing-locals': 'warning',
+        'option-key': 'off',
+        'untainted-json-html': 'off',
+        'call-vs-construct': 'warning',
+      };
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      await client.waitForDiagnostics(
+        uri,
+        (items) =>
+          items.some((item) => item.code === 'call-vs-construct') &&
+          items.some((item) => item.code === 'missing-locals'),
+      );
+      client.notify('workspace/didChangeConfiguration', {
+        settings: { diagnostics: { rules: { 'missing-locals': 'off' } } },
+      });
+      const diagnostics = await client.waitForDiagnostics(
+        uri,
+        (items) => !items.some((item) => item.code === 'missing-locals'),
+      );
+      expect(diagnostics.some((item: any) => item.code === 'call-vs-construct')).toBe(true);
     } finally {
       await client.close();
     }
@@ -1720,12 +1799,23 @@ describe('LSP server over stdio', () => {
       '@run[aOptions]',
       '## aOptions.argName',
       '  $aOptions.agrName[1]',
+      '@CLASS',
+      'MixinGetterHost',
+      '@create[]',
+      '  ^pfChainMixin:mixin[$self]',
+      '@run[aOptions]',
+      '## aOptions.argName',
+      '  $aOptions.agrName[1]',
       '',
     ].join('\n');
     const modGetterFile = path.join(dir, 'mod_getter.p');
     const modGetterText = [
       '@CLASS',
       'ModGetter',
+      '@GET_DEFAULT[aName]',
+      '  $result[]',
+      '@CLASS',
+      'pfChainMixin',
       '@GET_DEFAULT[aName]',
       '  $result[]',
       '',
@@ -1848,12 +1938,23 @@ describe('LSP server over stdio', () => {
         '@run[aOptions]',
         '## aOptions.argName',
         '  $aOptions.agrName[1]',
+        '@CLASS',
+        'UntitledNoGetter',
+        '@run[aOptions]',
+        '## aOptions.argName',
+        '  $aOptions.agrName[1]',
         '',
       ].join('\n');
       client.notify('textDocument/didOpen', {
         textDocument: { uri: untitledUri, languageId: 'parser3', version: 1, text: untitledText },
       });
-      expect(await client.waitForDiagnostics(untitledUri, (items) => items.length === 0)).toEqual([]);
+      const untitledDiagnostics = await client.waitForDiagnostics(
+        untitledUri,
+        (items) => items.length > 0,
+      );
+      expect(untitledDiagnostics).toHaveLength(1);
+      expect(untitledDiagnostics[0].code).toBe('option-key');
+      expect(untitledDiagnostics[0].range.start.line).toBe(11);
       const optsActions = await actionAt(optsUri, optsDiagnostics[0].range.start);
       const optsAction = optsActions.find((a) => a.title === 'Заменить на «argName»');
       expect(optsAction?.edit?.changes[optsUri][0].newText).toBe('argName');

@@ -807,15 +807,39 @@ function compareOptionKey(
 }
 
 function hasDefaultGetterInFile(parsed: ParseResult, className: string): boolean {
-  if (parsed.symbols.methods.some((method) => method.name === 'GET_DEFAULT')) return true;
+  const localClasses = new Set(parsed.symbols.classes.map((decl) => decl.name));
   const queue = [className];
   const visited = new Set<string>();
   while (queue.length > 0) {
     const current = queue.shift()!;
     if (visited.has(current)) continue;
     visited.add(current);
+    if (
+      parsed.symbols.methods.some(
+        (method) => method.className === current && method.name === 'GET_DEFAULT',
+      )
+    ) {
+      return true;
+    }
     for (const decl of parsed.symbols.classes) {
       if (decl.name === current && decl.baseName) queue.push(decl.baseName);
+    }
+    for (const call of parsed.symbols.calls) {
+      if (
+        call.methodName !== 'assignModule' ||
+        call.enclosingMethod?.className !== current
+      ) {
+        continue;
+      }
+      for (const arg of call.arguments) {
+        if (arg.syntax !== 'square') continue;
+        const content = parsed.text.slice(arg.contentRange.start, arg.contentRange.end);
+        const at = content.lastIndexOf('@');
+        const moduleClass = (at >= 0 ? content.slice(at + 1) : content)
+          .split('::')[0]!
+          .trim();
+        if (localClasses.has(moduleClass)) queue.push(moduleClass);
+      }
     }
   }
   return false;
