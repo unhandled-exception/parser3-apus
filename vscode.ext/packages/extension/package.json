@@ -17,9 +17,6 @@
   "categories": [
     "Programming Languages"
   ],
-  "activationEvents": [
-    "onLanguage:parser3"
-  ],
   "main": "./dist/extension.js",
   "files": [
     "dist",

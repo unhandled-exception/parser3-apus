@@ -95,7 +95,7 @@ describe('comment-aware indentation', () => {
     );
     expect(pkg.publisher).toBe('unhandled-exception');
     expect(pkg.name).toBe('parser3-apus-code');
-    expect(pkg.activationEvents).toEqual(['onLanguage:parser3']);
+    expect(pkg.activationEvents).toBeUndefined();
     const language = pkg.contributes.languages[0];
     expect(language.id).toBe('parser3');
     expect(language.extensions).toEqual(['.p', '.pt']);
