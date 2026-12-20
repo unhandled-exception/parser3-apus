@@ -309,7 +309,7 @@ $.action[storeTrue] $.addHelp[...] ...]`.
 - Ошибки, help и version идут через `apus.argparse.exit` (раздел «Форматирование, вывод и ошибки»), а не через `SystemExit`; `error[]` и `exit[]` — публичные методы с той же семантикой исключения. В первоначальном описании тикета типы назывались `apusArgparse.exit` и `apusArgparse.argumentTypeError`; по ходу работы их переименовали в `apus.argparse.*`.
 - Тексты ошибок совместимы с Python и идут без префикса `apus/<class>: ` — это осознанное отклонение от ADR-0008 для лаборатории.
 - Формат help/usage совпадает с Python 3.15.3 на характерных случаях (см. золотые тесты), но побайтовую точность не гарантирует: перенос длинной usage-строки, difflib-подсказки `suggest_on_error` в `invalid choice` и цвета пока не реализованы. В description/epilog/help парсер подставляет только `%(prog)s`; остальные `%(поле)s` action пока не раскрываются.
-- i1 не проверяет конфликты повторно объявленных option-string (`conflictHandler=resolve` — в роадмапе i5).
+- Повторный option-string, уже объявленный в парсере, — ошибка времени объявления: `apus.argparse.exit` со статусом 2 и телом `argument <option-string>: conflicting option string: <option-string>`, как в CPython. Разные option-string с одним `dest` не конфликтуют; `conflictHandler=resolve` — в роадмапе i5.
 - `conflict_handler=resolve`, `fromfilePrefixChars`, `prefixChars`, `parseIntermixedArgs`, subparsers и группы — в роадмапе.
 
 ## Лицензии

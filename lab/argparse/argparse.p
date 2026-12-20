@@ -292,6 +292,17 @@ locals
   ]
 
   $lActionIndex($self._actions)
+
+  ^if(!$lIsPositional){
+    ^lOptionStrings.foreach[;v]{
+#     Повторный option-string — ошибка времени объявления, как в CPython;
+#     conflictHandler=resolve — в роадмапе i5.
+      ^if(^self._optionActions.contains[$v]){
+        ^self.error[argument ${v}: conflicting option string: $v]
+      }
+    }
+  }
+
   $self._actions.[$lActionIndex][$lAction]
 
   ^if(!$lIsPositional){

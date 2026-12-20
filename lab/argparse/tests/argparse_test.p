@@ -787,6 +787,39 @@ prog: error: argument --color: invalid choice: 'red' (choose from )
   ^self.assertEq[$lResult.preset;keep]
   ^self.assertEq[$lNamespace.name;bob]
 
+@testConflictingOptionStringGolden[]
+## Повторный option-string — ошибка времени объявления с телом как в CPython.
+  ^self.parser.addArgument[-v;$.action[storeTrue]]
+
+  $lResult[^hash::create[]]
+  ^try{
+    ^self.parser.addArgument[-v;$.action[storeTrue]]
+  }{
+    $exception.handled(true)
+    $lResult.type[$exception.type]
+    $lResult.source[$exception.source]
+    $lResult.comment[$exception.comment]
+  }
+
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
+  ^self.assertEq[$lResult.source;2]
+  ^self.assertEq[$lResult.comment;usage: prog [-v]
+prog: error: argument -v: conflicting option string: -v
+]
+
+@testSameDestDifferentStringsOk[]
+## Разные option-string с общим dest не конфликтуют.
+  ^self.parser.addArgument[--foo;$.dest[shared]]
+  ^self.parser.addArgument[--bar;$.dest[shared]]
+
+  $lNamespace[^self.parser.parseArgs[^A[--foo;one]]]
+
+  ^self.assertEq[$lNamespace.shared;one]
+
+  $lNamespace2[^self.parser.parseArgs[^A[--bar;two]]]
+
+  ^self.assertEq[$lNamespace2.shared;two]
+
 #--------------------------------------------------------------------------------------------------
 
 @CLASS
