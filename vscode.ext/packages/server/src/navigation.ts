@@ -410,6 +410,7 @@ function classReferences(
     if (projectDecls.length === 0 && !catalogClass) continue;
     if (includeDeclaration) {
       for (const d of projectDecls) {
+        if (project.isIgnoredPath(d.file.path)) continue;
         locations.push(locationAt(d.file, d.decl.nameRange));
       }
     }
@@ -1454,7 +1455,10 @@ function referencesForProjectMethod(
   const targetMethodName = declarations[0]?.method.name;
   const locations: TextRangeLocation[] = [];
   if (includeDeclaration) {
-    for (const d of declarations) locations.push(locationAt(d.file, d.method.nameRange));
+    for (const d of declarations) {
+      if (project.isIgnoredPath(d.file.path)) continue;
+      locations.push(locationAt(d.file, d.method.nameRange));
+    }
   }
   if (!targetMethodName) return dedupeLocations(locations);
   for (const { file, call } of project.getAllCalls()) {

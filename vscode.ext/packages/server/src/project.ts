@@ -945,7 +945,7 @@ export class ProjectIndex {
         filePath.replace(/\\/g, '/').endsWith(suffix),
       ),
     );
-    if (this.snapshot.project.useGitignore !== false && this.gitignore.hasRules()) {
+    if (this.gitignore.hasActiveRules()) {
       const walk = (dir: string): void => {
         let entries: fs.Dirent[];
         try {

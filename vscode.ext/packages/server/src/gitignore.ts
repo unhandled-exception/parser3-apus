@@ -162,13 +162,14 @@ export class GitignoreMatcher {
         dir,
       );
     } catch {
-      // .gitignore отсутствует или каталог недоступен — правил нет.
+      // .gitignore отсутствует или каталог недоступен — правил нет.
     }
     this.dirRules.set(dir, rules);
     return rules;
   }
 
-  hasRules(): boolean {
+  hasActiveRules(): boolean {
+    if (!this.enabled) return false;
     for (const rules of this.dirRules.values()) {
       if (rules.length > 0) return true;
     }

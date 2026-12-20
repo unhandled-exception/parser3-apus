@@ -1099,6 +1099,7 @@ function collectClassEdits(
     edits.push({ file, range, newText: text });
   };
   for (const declaration of project.findClassDeclarations(className)) {
+    if (project.isIgnoredPath(declaration.file.path)) continue;
     add(declaration.file, declaration.decl.nameRange);
     if (declaration.decl.baseName === className && declaration.decl.baseRange) {
       add(declaration.file, declaration.decl.baseRange);

@@ -4,9 +4,12 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateCatalog } from '@parser3-apus/catalog';
+import { offsetToPosition } from '@parser3-apus/parser';
 import {
   ProjectIndex,
   WorkspaceManager,
+  getReferences,
+  getRenameEdits,
   getWorkspaceSymbols,
 } from '../packages/server/src';
 
@@ -239,6 +242,38 @@ describe('gitignore filtering', () => {
     ).toBe(true);
     expect(project.getFile(tplPath)).toBeDefined();
     expect(project.getFiles().map((file) => path.relative(dir, file.path))).toEqual(['main.p']);
+  });
+
+  it('excludes ignored declarations from references and rename edits', () => {
+    const { dir, ws, files } = setup({
+      '.gitignore': 'lib/util.p\n',
+      'lib/util.p': '@CLASS\nSecret\n@run[]\n  $result[ok]\n',
+      'main.p': [
+        '@USE',
+        'lib/util.p',
+        '@CLASS',
+        'Foo',
+        '@BASE Secret',
+        '@run[]',
+        '  ^Secret:run[]',
+        '',
+      ].join('\n'),
+    });
+    const mainPath = path.join(dir, 'main.p');
+    const utilPath = path.join(dir, 'lib', 'util.p');
+    const mainUri = pathToFileURL(mainPath).href;
+    const utilUri = pathToFileURL(utilPath).href;
+    const mainText = fs.readFileSync(mainPath, 'utf8');
+    const position = offsetToPosition(mainText, mainText.indexOf('@BASE Secret') + '@BASE '.length);
+    expect(files).toEqual(['main.p']);
+    expect(ws.findFileByUri(utilUri)?.path).toBe(utilPath);
+    const refs = getReferences(ws, mainUri, position, true);
+    expect(refs.length).toBeGreaterThan(0);
+    expect(refs.every((location) => location.uri === mainUri)).toBe(true);
+    const renamed = getRenameEdits(ws, mainUri, position, 'Hidden');
+    expect('error' in renamed).toBe(false);
+    if ('error' in renamed) throw new Error(renamed.error);
+    expect(Object.keys(renamed.edit.changes)).toEqual([mainUri]);
   });
 
   it('reindexes when project.useGitignore changes', () => {
