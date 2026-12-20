@@ -332,13 +332,17 @@ void random_private_bytes(unsigned char *buffer, std::size_t size) {
 	fill_random(buffer, size, RAND_priv_bytes);
 }
 
-void cleanse_bytes(void *data, std::size_t size) noexcept {
+void cleanse_bytes(const void *data, std::size_t size) noexcept {
 	if(size)
-		OPENSSL_cleanse(data, size);
+		OPENSSL_cleanse(const_cast<void *>(data), size);
 }
 
 const char *openssl_version() noexcept {
 	return ::OpenSSL_version(OPENSSL_VERSION);
+}
+
+bool constant_time_equal(const void *a, const void *b, std::size_t size) noexcept {
+	return openssl::constant_time_equal(a, b, size);
 }
 
 } // namespace pa_apus_crypto

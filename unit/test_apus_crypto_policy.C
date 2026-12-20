@@ -251,17 +251,57 @@ int main() {
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$$" + hash32, req), Argon2_status::BadFormat);
 
-	// formatting
-	Argon2_request out;
-	out.m = 65536;
-	out.t = 3;
-	out.p = 4;
-	CHECK_STREQ(argon2_hash_string_encode(out, std::string(16, '\x02'),
-		std::string(32, '\x03')).c_str(),
-		"$argon2id$v=19$m=65536,t=3,p=4$AgICAgICAgICAgICAgICAg$AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM");
+	// argon2id-verify: only a full five-field string is accepted
+	CHECK_EQ(parse_argon2_verify_hash_string("", req), Argon2_status::BadIncomplete);
+	CHECK_EQ(parse_argon2_verify_hash_string("$argon2id$", req), Argon2_status::BadIncomplete);
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4", req), Argon2_status::BadIncomplete);
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$", req), Argon2_status::BadIncomplete);
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16, req), Argon2_status::BadIncomplete);
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$", req), Argon2_status::BadIncomplete);
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32, req),
+		Argon2_status::Ok);
+	CHECK(req.has_hash);
+	{
+		std::string decoded_hash;
+		CHECK(argon2_base64_decode(hash32, decoded_hash));
+		CHECK_EQ(req.stored_hash, decoded_hash);
+	}
+
+	// a sixth empty field (trailing '$' after a complete hash) is BadFormat, not Ok
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$", req),
+		Argon2_status::BadFormat);
+
+	// argon2id-verify: broken strings
+	CHECK_EQ(parse_argon2_verify_hash_string("bcrypt", req), Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"$argon2i$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32, req),
+		Argon2_status::BadAlgorithm);
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"$argon2id$v=18$m=65536,t=3,p=4$" + salt16 + "$" + hash32, req),
+		Argon2_status::BadVersion);
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"$argon2id$v=19$m=8192,t=1,p=1$" + salt16 + "$" + hash32, req),
+		Argon2_status::BadParams);
+
+	// argon2id-crypt: the hash-string parser keeps its edge coverage
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=065536,t=3,p=4", req), Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=03,p=4", req), Argon2_status::BadFormat);
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=04", req), Argon2_status::BadFormat);
+	// a full hash string must not end with '$'
+	CHECK_EQ(parse_argon2_hash_string(
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$", req),
+		Argon2_status::BadFormat);
 
 	// decoded length boundaries and canonical base64
-
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt8, req), Argon2_status::Ok);
 	CHECK_EQ(req.salt_len, static_cast<std::size_t>(8));
@@ -276,29 +316,23 @@ int main() {
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + salt64, req),
 		Argon2_status::Ok);
 	CHECK_EQ(req.hash_len, static_cast<std::size_t>(64));
-	// exactly 65 decoded bytes in both fields: one above the limit
+	// exactly 65 decoded bytes in a field: one above the limit
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + salt65, req),
 		Argon2_status::BadParams);
-
 	// non-canonical base64: same decoded salt, but the unused low bits of the
 	// last character are set, so re-encoding would produce a different string
 	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0ODx", req),
 		Argon2_status::BadFormat);
 
-	// canonical decimal only: padded numbers would re-encode differently
-	CHECK_EQ(parse_argon2_hash_string(
-		"$argon2id$v=19$m=065536,t=3,p=4", req), Argon2_status::BadFormat);
-	CHECK_EQ(parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=03,p=4", req), Argon2_status::BadFormat);
-	CHECK_EQ(parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=04", req), Argon2_status::BadFormat);
-
-	// a full hash string must not end with '$'
-	CHECK_EQ(parse_argon2_hash_string(
-		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$", req),
-		Argon2_status::BadFormat);
+	Argon2_request out;
+	out.m = 65536;
+	out.t = 3;
+	out.p = 4;
+	CHECK_STREQ(argon2_hash_string_encode(out, std::string(16, '\x02'),
+		std::string(32, '\x03')).c_str(),
+		"$argon2id$v=19$m=65536,t=3,p=4$AgICAgICAgICAgICAgICAg$AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM");
 
 	// strict UTF-8 for passwords
 	CHECK(valid_utf8("password"));

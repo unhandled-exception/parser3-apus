@@ -68,3 +68,40 @@ $cp2[^apus/crypto:argon2id-crypt[$ru;$cp]]
 CP1251 password: ^if(^cp.match[argon2id\x24]){ok}{bad}
 CP1251 round-trip: ^if($cp2 eq $cp){ok}{bad}
 CP1251 unmappable: ^try-catch{^apus/crypto:argon2id-crypt[^#98]}
+
+argon2id-verify
+$phc[^apus/crypto:argon2id-crypt[$t]]
+Verify correct: ^if(^apus/crypto:argon2id-verify[$t;$phc]){ok}{bad}
+Verify wrong: ^if(^apus/crypto:argon2id-verify[$t!;$phc]){bad}{ok}
+Verify reference 19 MiB: ^if(^apus/crypto:argon2id-verify[$t;$ref19]){ok}{bad}
+Verify reference 64 MiB: ^if(^apus/crypto:argon2id-verify[$t;$ref64]){ok}{bad}
+Verify trimmed hash: ^if(^apus/crypto:argon2id-verify[$t;  $phc  ]){ok}{bad}
+
+argon2id-verify errors
+Empty password: ^try-catch{^apus/crypto:argon2id-verify[$empty;$phc]}
+Bare template: ^try-catch{^apus/crypto:argon2id-verify[$t;$owasp19]}
+Params only: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24]}
+Params and salt: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24$salt]}
+Argon2i: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2i^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24$hash32]}
+Old version: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=18^#24m=16384,t=1,p=1^#24$salt^#24$hash32]}
+Not a hash string: ^try-catch{^apus/crypto:argon2id-verify[$t;bcrypt]}
+Memory too small: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=8192,t=1,p=1^#24$salt^#24$hash32]}
+Bad base64: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24$hash32!]}
+Non-UTF-8 password: ^try-catch{^apus/crypto:argon2id-verify[x^#98y;$phc]}
+Trailing dollar: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24]}
+
+argon2id-verify
+$phc[^apus/crypto:argon2id-crypt[$t]]
+Correct password: ^if(^apus/crypto:argon2id-verify[$t;$phc]){ok}{bad}
+Wrong password: ^if(^apus/crypto:argon2id-verify[$t!;$phc]){bad}{ok}
+Empty password: ^try-catch{^apus/crypto:argon2id-verify[$empty;$phc]}
+Incomplete hash string: ^try-catch{^apus/crypto:argon2id-verify[$t;$owasp19]}
+Bare template: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24]}
+Argon2i: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2i^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24$hash32^#24]}
+Old version: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=18^#24m=16384,t=1,p=1^#24$salt^#24$hash32^#24]}
+Not a hash string: ^try-catch{^apus/crypto:argon2id-verify[$t;bcrypt]}
+Memory too small: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=8192,t=1,p=1^#24$salt^#24$hash32^#24]}
+Short salt: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBg^#24$hash32^#24]}
+Bad base64: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24$hash32!^#24]}
+Reference fixture verify: ^if(^apus/crypto:argon2id-verify[$t;$ref19]){ok}{bad}
+Reference fixture wrong: ^if(^apus/crypto:argon2id-verify[$t!;$ref19]){bad}{ok}

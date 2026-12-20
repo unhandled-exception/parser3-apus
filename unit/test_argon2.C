@@ -225,6 +225,70 @@ static void documented_profiles_parse() {
 	}
 }
 
+/// parse_argon2_verify_hash_string accepts a full five-field string.
+static void verify_full_string_parses() {
+	const std::string full =
+		"$argon2id$v=19$m=16384,t=1,p=1$AAECAwQFBgcICQoLDA0ODw$"
+		"gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU";
+	Argon2_request request;
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(full, request),
+		apus_crypto_policy::Argon2_status::Ok);
+	CHECK(request.has_salt);
+	CHECK(request.has_hash);
+	CHECK_EQ(request.salt_len, (std::size_t)16);
+	CHECK_EQ(request.hash_len, (std::size_t)32);
+	CHECK(!request.stored_hash.empty());
+}
+
+/// parse_argon2_verify_hash_string rejects a partial string (no hash).
+static void verify_partial_string_rejected() {
+	const std::string partial =
+		"$argon2id$v=19$m=16384,t=1,p=1$AAECAwQFBgcICQoLDA0ODw";
+	Argon2_request request;
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(partial, request),
+		apus_crypto_policy::Argon2_status::BadIncomplete);
+}
+
+/// parse_argon2_verify_hash_string rejects a bare template.
+static void verify_bare_template_rejected() {
+	const std::string bare = "$argon2id$v=19$m=65536,t=3,p=4$";
+	Argon2_request request;
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(bare, request),
+		apus_crypto_policy::Argon2_status::BadIncomplete);
+}
+
+/// parse_argon2_verify_hash_string rejects a non-argon2id algorithm.
+static void verify_bad_algorithm_rejected() {
+	const std::string bad = "$argon2i$v=19$m=16384,t=1,p=1$AAECAwQFBgcICQoLDA0ODw$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+	Argon2_request request;
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(bad, request),
+		apus_crypto_policy::Argon2_status::BadAlgorithm);
+}
+
+/// parse_argon2_verify_hash_string rejects a bad version.
+static void verify_bad_version_rejected() {
+	const std::string bad = "$argon2id$v=18$m=16384,t=1,p=1$AAECAwQFBgcICQoLDA0ODw$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+	Argon2_request request;
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(bad, request),
+		apus_crypto_policy::Argon2_status::BadVersion);
+}
+
+/// parse_argon2_verify_hash_string rejects out-of-range parameters.
+static void verify_bad_params_rejected() {
+	const std::string bad = "$argon2id$v=19$m=8192,t=1,p=1$AAECAwQFBgcICQoLDA0ODw$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+	Argon2_request request;
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(bad, request),
+		apus_crypto_policy::Argon2_status::BadParams);
+}
+
+/// parse_argon2_verify_hash_string rejects a bad base64 field.
+static void verify_bad_base64_rejected() {
+	const std::string bad = "$argon2id$v=19$m=16384,t=1,p=1$AAECAwQFBgcICQoLDA0ODw$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!";
+	Argon2_request request;
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(bad, request),
+		apus_crypto_policy::Argon2_status::BadFormat);
+}
+
 int main() {
 	rfc9106_vector();
 	round_trip();
@@ -232,5 +296,12 @@ int main() {
 	empty_password_is_allowed_by_the_core();
 	recommended_profiles();
 	documented_profiles_parse();
+	verify_full_string_parses();
+	verify_partial_string_rejected();
+	verify_bare_template_rejected();
+	verify_bad_algorithm_rejected();
+	verify_bad_version_rejected();
+	verify_bad_params_rejected();
+	verify_bad_base64_rejected();
 	TEST_DONE("argon2id");
 }

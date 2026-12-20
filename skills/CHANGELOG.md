@@ -19,6 +19,9 @@
   `fetch`/`select`/`mountTo`, шаблонах `.pt`, `cleanMethodArgument`; дополнена
   таблица классов.
 
+- `parser3-apus`: `apus/crypto:argon2id-verify` — проверка пароля против
+  полной хеш-строки Argon2id за постоянное время.
+
 ### Изменено
 
 - `parser3-apus`: `^eval` принимает константу (`^eval(42)[%04d]`).
