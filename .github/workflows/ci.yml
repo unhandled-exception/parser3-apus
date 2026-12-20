@@ -23,6 +23,7 @@ jobs:
       core: ${{ steps.filter.outputs.core }}
       harness: ${{ steps.filter.outputs.harness }}
       lint: ${{ steps.filter.outputs.lint }}
+      skills: ${{ steps.filter.outputs.skills }}
       vscode: ${{ steps.filter.outputs.vscode }}
       catalog: ${{ steps.filter.outputs.catalog }}
     steps:
@@ -49,6 +50,7 @@ jobs:
           core=false
           harness=false
           lint=false
+          skills=false
           vscode=false
           catalog=false
           while IFS= read -r file; do
@@ -58,6 +60,7 @@ jobs:
                 core=true
                 harness=true
                 lint=true
+                skills=true
                 vscode=true
                 catalog=true
                 ;;
@@ -67,11 +70,14 @@ jobs:
               tools/lint-apus.sh)
                 lint=true
                 ;;
+              tools/skills-version.mjs|.opencode/*|skills/*|.claude-plugin/*)
+                skills=true
+                ;;
               .clang-tidy)
                 lint=true
                 core=true
                 ;;
-              unit/sh/*|tools/*.sh|tools/*.mjs|.opencode/*|skills/*|.claude-plugin/*)
+              unit/sh/*|tools/*.sh)
                 harness=true
                 ;;
               parser3/*|unit/*|tools/*|ref/*|lib_src/*|docker/*|bench/*|apus|VERSION)
@@ -90,9 +96,10 @@ jobs:
           echo "core=$core" >> "$GITHUB_OUTPUT"
           echo "harness=$harness" >> "$GITHUB_OUTPUT"
           echo "lint=$lint" >> "$GITHUB_OUTPUT"
+          echo "skills=$skills" >> "$GITHUB_OUTPUT"
           echo "vscode=$vscode" >> "$GITHUB_OUTPUT"
           echo "catalog=$catalog" >> "$GITHUB_OUTPUT"
-          echo "core=$core harness=$harness lint=$lint vscode=$vscode catalog=$catalog"
+          echo "core=$core harness=$harness lint=$lint skills=$skills vscode=$vscode catalog=$catalog"
 
   linux-amd64:
     needs: changes
@@ -167,6 +174,22 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - name: Harness shell tests
         run: ./apus test sh
+
+  # Fast skills checks: version, changelog, manifests and project skill links; no Parser build.
+  skills-check:
+    needs: changes
+    if: needs.changes.outputs.skills == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Skills checks
+        run: |
+          sh unit/sh/t-skills-version.sh
+          sh unit/sh/t-project-skills.sh
 
   # Full Parser3 Windows build still uses legacy VS2008 .vcproj files and
   # external win32 dependencies not kept in this repo. These jobs validate the
@@ -314,6 +337,7 @@ jobs:
       - unit-linux
       - unit-macos
       - harness-sh
+      - skills-check
       - windows-msvc
       - windows-msys2
       - reference

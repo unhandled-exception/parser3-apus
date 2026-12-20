@@ -104,9 +104,10 @@ dev-базу `0.3.0-dev`; локальные `npm run package:vsix` и
 ## CI
 
 В `.github/workflows/ci.yml` лёгкий job `changes` вычисляет области `core`,
-`vscode` и `catalog` через `git diff --name-only`; изменения workflow включают
-все области. Core-job'ы запускаются только при `core`, `vscode-check` и
-`vscode-integration` — при `vscode`, `catalog-drift` — при `catalog`.
-Агрегатор `ci` запускается всегда и остаётся единственным required status
-check: он падает при failed/cancelled job и считает skipped успешным, включая
-docs-only изменения.
+`skills`, `vscode` и `catalog` через `git diff --name-only`; изменения workflow
+включают все области. Core-job'ы запускаются только при `core`, `skills-check`
+(версия, манифесты, changelog и symlink'и скиллов) — при `skills`,
+`vscode-check` и `vscode-integration` — при `vscode`, `catalog-drift` — при
+`catalog`. Агрегатор `ci` запускается всегда и остаётся единственным required
+status check: он падает при failed/cancelled job и считает skipped успешным,
+включая docs-only изменения.
