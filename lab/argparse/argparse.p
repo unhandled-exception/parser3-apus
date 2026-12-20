@@ -720,8 +720,8 @@ locals
 
   $lParts[^self._splitEquals[$aArg]]
   ^if($lParts.sep eq "=" && ^self._optionActions.contains[$lParts.prefix]){
-    $lActionIndex[$self._optionActions.[$lParts.prefix]]
-    $lTuple[^self._optionTuple[$lActionIndex;$lParts.prefix;$lParts.sep;$lParts.explicit]]
+    $lAction[$self._optionActions.[$lParts.prefix]]
+    $lTuple[^self._optionTuple[$lAction;$lParts.prefix;$lParts.sep;$lParts.explicit]]
     ^return[
       $.isOption(true)
       $.tuples[$lTuple]
@@ -802,7 +802,7 @@ locals
   }
 
 @_skipDashes[aPattern;aPos] -> []
-## Пропускает маркеры "--" ("-") в шаблоне с позиции aPos; возвращает новую позицию.
+## Пропускает в шаблоне подряд идущие маркеры "-" с позиции aPos; возвращает новую позицию.
   $lPos($aPos)
 
   ^while(^self._charAt[$aPattern;$lPos] eq "-"){
@@ -1010,20 +1010,6 @@ locals
   $result[]
   ^aArray.remove($aIndex)
 
-@_removeDashSeparator[aArgs] -> []
-## Снимает первый разделитель "--" из аргументов действия (кроме remainder), как CPython.
-  $result[]
-  $lIndex(0)
-
-  ^while($lIndex < $aArgs){
-    ^if($aArgs.[$lIndex] eq "--"){
-      ^self._removeAt[$aArgs;$lIndex]
-      ^return[]
-    }
-
-    ^lIndex.inc[]
-  }
-
 @_matchesPositionalSlice[aAction;aPattern;aPos;aCount] -> []
 ## Проверяет, что срез шаблона длины aCount матчится nargs-шаблоном позиционного действия.
   $result[]
@@ -1140,6 +1126,20 @@ locals
   }
 
   $result[$.ok(false)]
+
+@_removeDashSeparator[aArgs] -> []
+## Снимает первый разделитель "--" из массива аргументов действия.
+  $result[]
+  $lIndex(0)
+
+  ^while($lIndex < $aArgs){
+    ^if($aArgs.[$lIndex] eq "--"){
+      ^self._removeAt[$aArgs;$lIndex]
+      ^return[]
+    }
+
+    ^lIndex.inc[]
+  }
 
 @_consumePositionals[aStart;aArgs;aPattern;aPositionals;aNamespace;aSeen] -> []
 ## Съедает столько позиционных аргументов, сколько матчится с начала aStart.
@@ -1711,6 +1711,7 @@ locals
   $lOut[^A[]]
   ^lHelpLines.foreach[i;v]{
     $lIndent($aHelpPosition)
+
     ^if($i == 0){
       $lIndent($lFirstIndent)
     }

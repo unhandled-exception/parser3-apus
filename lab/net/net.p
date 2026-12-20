@@ -180,6 +180,60 @@ static
 
   $result.params[^self._parseParams[$result.query]($lDecode)]
 
+@_parseParams[aQuery;aDecode] -> [table]
+## Разбирает query слева направо: параметры по '&' и ';', пустые куски пропускаются.
+## В параметре '=' отделяет name от value; без '=' это флаг hasEquals=false.
+  $result[^table::create{name^#09value^#09hasEquals}]
+
+  ^if($aQuery eq ""){
+    ^return[$result]
+  }
+
+  $lRest[$aQuery]
+
+  ^while($lRest ne ""){
+    $lAmp[^lRest.pos[&]]
+    $lSemi[^lRest.pos[^;]]
+    $lSep(-1)
+
+    ^if($lAmp >= 0 && ($lSemi < 0 || $lAmp < $lSemi)){
+      $lSep($lAmp)
+    }{
+      ^if($lSemi >= 0){
+        $lSep($lSemi)
+      }
+    }
+
+    ^if($lSep >= 0){
+      $lPiece[^lRest.left($lSep)]
+      $lRest[^lRest.mid($lSep + 1)]
+    }{
+      $lPiece[$lRest]
+      $lRest[]
+    }
+
+    ^if($lPiece eq ""){
+      ^continue[]
+    }
+
+    $lEq[^lPiece.pos[=]]
+    $lHasEquals[false]
+    $lName[$lPiece]
+    $lValue[]
+    ^if($lEq >= 0){
+      $lName[^lPiece.left($lEq)]
+      $lValue[^lPiece.mid($lEq + 1)]
+      $lHasEquals[true]
+    }
+
+    ^if($aDecode){
+      $lName[^string:unescape[uri;$lName]]
+      $lValue[^string:unescape[uri;$lValue]]
+    }
+
+    ^result.append[$.name[$lName] $.value[$lValue] $.hasEquals[$lHasEquals]]
+  }
+
 @_isValidHost[aHostText] -> []
 ## Host authority: [IPv6] в скобках, IPv4 из 4 октетов или домен.
   $result[]
@@ -193,7 +247,7 @@ static
   $result[^self._isValidIPv4OrDomain[$aHostText]]
 
 @_isValidIPv6[aIPv6] -> []
-## IPv6-литерал без скобок: hex-группы до 4 цифр, не больше одного "::", хвостом IPv4 (4 октета).
+## IPv6-литерал без скобок: hex-группы до 4 цифр, не больше одного "::", с IPv4-хвостом (4 октета).
   $result(true)
 
   ^if(^aIPv6.length[] eq 0){
@@ -284,6 +338,7 @@ static
       $lGroupCount($lGroupCount + 1)
     }
   }
+
   ^if($lHasDouble){
     ^return($lGroupCount <= 7)
   }
@@ -347,56 +402,3 @@ static
   }
 
   $result($lOctets == 4)
-
-@_parseParams[aQuery;aDecode] -> [table]
-## Разбирает query слева направо: параметры по '&' и ';', пустые куски пропускаются.
-## В параметре '=' отделяет name от value; без '=' это флаг hasEquals=false.
-  $result[^table::create{name^#09value^#09hasEquals}]
-
-  ^if($aQuery eq ""){
-    ^return[$result]
-  }
-
-  $lRest[$aQuery]
-
-  ^while($lRest ne ""){
-    $lAmp[^lRest.pos[&]]
-    $lSemi[^lRest.pos[^;]]
-    $lSep(-1)
-    ^if($lAmp >= 0 && ($lSemi < 0 || $lAmp < $lSemi)){
-      $lSep($lAmp)
-    }{
-      ^if($lSemi >= 0){
-        $lSep($lSemi)
-      }
-    }
-
-    ^if($lSep >= 0){
-      $lPiece[^lRest.left($lSep)]
-      $lRest[^lRest.mid($lSep + 1)]
-    }{
-      $lPiece[$lRest]
-      $lRest[]
-    }
-
-    ^if($lPiece eq ""){
-      ^continue[]
-    }
-
-    $lEq[^lPiece.pos[=]]
-    $lHasEquals[false]
-    $lName[$lPiece]
-    $lValue[]
-    ^if($lEq >= 0){
-      $lName[^lPiece.left($lEq)]
-      $lValue[^lPiece.mid($lEq + 1)]
-      $lHasEquals[true]
-    }
-
-    ^if($aDecode){
-      $lName[^string:unescape[uri;$lName]]
-      $lValue[^string:unescape[uri;$lValue]]
-    }
-
-    ^result.append[$.name[$lName] $.value[$lValue] $.hasEquals[$lHasEquals]]
-  }
