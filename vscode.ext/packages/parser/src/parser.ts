@@ -400,9 +400,20 @@ export class Parser {
     let segmentStart = this.pos;
     let stopped = false;
     let squareBraceDepth = 0;
+    let squareBracketDepth = 0;
     while (this.pos < this.n) {
       const ch = this.text[this.pos];
+      if (env === 'square' && ch === '[') {
+        squareBracketDepth++;
+        this.pos++;
+        continue;
+      }
       if (stopChar && ch === stopChar) {
+        if (env === 'square' && ch === ']' && squareBracketDepth > 0) {
+          squareBracketDepth--;
+          this.pos++;
+          continue;
+        }
         this.emitLiteralSegment(segmentStart, this.pos, env === 'text');
         segmentStart = this.pos;
         stopped = true;

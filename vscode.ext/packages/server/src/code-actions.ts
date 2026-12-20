@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { positionToOffset } from '@parser3-apus/parser';
+import { ClassDeclaration, positionToOffset } from '@parser3-apus/parser';
 import {
   CodeAction,
   CodeActionKind,
@@ -384,6 +384,112 @@ function suggestionFromDiagnostic(diagnostic: Diagnostic): string | undefined {
   return typeof data?.suggestion === 'string' ? data.suggestion : undefined;
 }
 
+interface SourceLine {
+  start: number;
+  end: number;
+  content: string;
+}
+
+function classSourceLines(
+  text: string,
+  classStart: number,
+  classEnd: number,
+): SourceLine[] {
+  const lines: SourceLine[] = [];
+  const lineStart = Math.max(0, text.lastIndexOf('\n', classStart - 1) + 1);
+  let cursor = lineStart;
+  while (cursor < classEnd) {
+    const newline = text.indexOf('\n', cursor);
+    const rawEnd = newline < 0 || newline >= classEnd ? classEnd : newline + 1;
+    const contentEnd = newline < 0 || newline >= classEnd ? classEnd : newline;
+    lines.push({
+      start: cursor,
+      end: rawEnd,
+      content: text.slice(cursor, contentEnd).replace(/\r$/, ''),
+    });
+    cursor = rawEnd;
+  }
+  return lines;
+}
+
+function missingLocalsQuickFix(
+  file: IndexedFile,
+  decl: ClassDeclaration,
+): { offset: number; newText: string } {
+  const text = file.text;
+  const newline = text.includes('\r\n') ? '\r\n' : '\n';
+  const nextClassStart =
+    file.parse.symbols.classes
+      .filter((candidate) => candidate.range.start > decl.range.start)
+      .sort((a, b) => a.range.start - b.range.start)[0]?.range.start ?? text.length;
+  const lines = classSourceLines(text, decl.range.start, nextClassStart);
+  const nameLine = lines.findIndex(
+    (line) => decl.nameRange.start >= line.start && decl.nameRange.start < line.end,
+  );
+  if (nameLine < 0) {
+    const lineEnd = text.indexOf('\n', decl.nameRange.end);
+    const offset = lineEnd < 0 ? text.length : lineEnd + 1;
+    return {
+      offset,
+      newText: `@OPTIONS${newline}locals${newline}`,
+    };
+  }
+  const directivePattern = (keyword: string): RegExp =>
+    new RegExp(`^@${keyword}(?:\\s|$)`);
+  const basePattern = directivePattern('BASE');
+  const optionsPattern = directivePattern('OPTIONS');
+  const nextDirectiveAfter = (index: number): number => {
+    for (let i = index + 1; i < lines.length; i++) {
+      if (lines[i].content.startsWith('@')) return i;
+    }
+    return lines.length;
+  };
+  const lastMeaningfulLine = (startIndex: number, keyword: string): number => {
+    const endIndex = nextDirectiveAfter(startIndex);
+    let last = startIndex;
+    for (let i = startIndex; i < endIndex; i++) {
+      const line = lines[i].content;
+      if (i === startIndex) {
+        if (line.slice(`@${keyword}`.length).trim().length > 0) last = i;
+        continue;
+      }
+      if (line.trim().length > 0 && !line.startsWith('#')) last = i;
+    }
+    return last;
+  };
+  const baseIndex = lines.findIndex(
+    (line, index) => index > nameLine && basePattern.test(line.content),
+  );
+  const optionsIndex = lines.findIndex(
+    (line, index) => index > nameLine && optionsPattern.test(line.content),
+  );
+  if (optionsIndex >= 0) {
+    const lastLine = lines[lastMeaningfulLine(optionsIndex, 'OPTIONS')];
+    const endsWithNewline = lastLine.end > 0 && text[lastLine.end - 1] === '\n';
+    return {
+      offset: lastLine.end,
+      newText: `${endsWithNewline ? '' : newline}locals${newline}`,
+    };
+  }
+  let anchorIndex = nameLine;
+  const docsEnd = baseIndex >= 0 ? baseIndex : lines.length;
+  for (let i = nameLine + 1; i < docsEnd; i++) {
+    if (lines[i].content.startsWith('##')) anchorIndex = i;
+  }
+  if (baseIndex >= 0) anchorIndex = lastMeaningfulLine(baseIndex, 'BASE');
+  const anchor = lines[anchorIndex];
+  const hasNextLine = anchorIndex + 1 < lines.length;
+  const nextIsBlank =
+    hasNextLine && lines[anchorIndex + 1].content.trim().length === 0;
+  const anchorEndsWithNewline = anchor.end > 0 && text[anchor.end - 1] === '\n';
+  const prefix = anchorEndsWithNewline ? newline : `${newline}${newline}`;
+  const suffix = !hasNextLine || nextIsBlank ? '' : newline;
+  return {
+    offset: anchor.end,
+    newText: `${prefix}@OPTIONS${newline}locals${newline}${suffix}`,
+  };
+}
+
 function diagnosticQuickFixes(
   file: IndexedFile,
   diagnostics: Diagnostic[],
@@ -441,40 +547,7 @@ function diagnosticQuickFixes(
           candidate.nameRange.start === range.start && candidate.nameRange.end === range.end,
       );
       if (!decl) continue;
-      const newline = file.text.includes('\r\n') ? '\r\n' : '\n';
-      const nextClassStart = file.parse.symbols.classes
-        .filter((candidate) => candidate.range.start > decl.range.start)
-        .sort((a, b) => a.range.start - b.range.start)[0]?.range.start ?? file.text.length;
-      const optionsIndex = file.text.indexOf('@OPTIONS', decl.nameRange.end);
-      if (optionsIndex >= 0 && optionsIndex < nextClassStart) {
-        const nextDirective = file.text.indexOf(`${newline}@`, optionsIndex + '@OPTIONS'.length);
-        const insertOffset =
-          nextDirective < 0 || nextDirective >= nextClassStart
-            ? nextClassStart
-            : nextDirective + newline.length;
-        actions.push({
-          title: 'Добавить @OPTIONS locals',
-          kind: CodeActionKind.QuickFix,
-          diagnostics: [diagnostic],
-          edit: {
-            changes: {
-              [file.uri]: [
-                TextEdit.replace(
-                  rangeToLsp(file, { start: insertOffset, end: insertOffset }),
-                  `locals${newline}`,
-                ),
-              ],
-            },
-          },
-        });
-        continue;
-      }
-      const lineEnd = file.text.indexOf('\n', decl.nameRange.end);
-      const insertOffset = lineEnd < 0 ? file.text.length : lineEnd + 1;
-      const insertion =
-        lineEnd < 0
-          ? `${file.text.endsWith('\n') ? '' : newline}@OPTIONS${newline}locals${newline}`
-          : `@OPTIONS${newline}locals${newline}`;
+      const fix = missingLocalsQuickFix(file, decl);
       actions.push({
         title: 'Добавить @OPTIONS locals',
         kind: CodeActionKind.QuickFix,
@@ -483,8 +556,8 @@ function diagnosticQuickFixes(
           changes: {
             [file.uri]: [
               TextEdit.replace(
-                rangeToLsp(file, { start: insertOffset, end: insertOffset }),
-                insertion,
+                rangeToLsp(file, { start: fix.offset, end: fix.offset }),
+                fix.newText,
               ),
             ],
           },

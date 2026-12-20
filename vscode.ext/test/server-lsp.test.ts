@@ -1997,9 +1997,20 @@ describe('LSP server over stdio', () => {
       '@run[]',
       '  $lLocked[1]',
       '@CLASS',
+      'BaseFix',
+      '',
+      '## Документация класса.',
+      '',
+      '@BASE',
+      'QuickFixClass',
+      '',
+      '@run[]',
+      '  $lLocked[1]',
+      '@CLASS',
       'StaticOptionsFix',
       '@OPTIONS',
       'static',
+      '',
       '@run[]',
       '  $lLocked[1]',
       '',
@@ -2147,20 +2158,38 @@ describe('LSP server over stdio', () => {
       const renameAction = typoActions.find((a) => a.title === 'Заменить на $aParam');
       expect(renameAction?.edit?.changes[fixUri][0].newText).toBe('aParam');
 
-      const localsDiagnostics = fixDiagnostics.filter(
-        (item) => item.code === 'missing-locals',
+      const applyFix = (text: string, action: { edit?: { changes: Record<string, any[]> } }) => {
+        const edit = action.edit?.changes[fixUri][0];
+        if (!edit) return undefined;
+        const offsetOf = (position: { line: number; character: number }) =>
+          text
+            .split('\n')
+            .slice(0, position.line)
+            .reduce((sum, line) => sum + line.length + 1, 0) + position.character;
+        const start = offsetOf(edit.range.start);
+        const end = offsetOf(edit.range.end);
+        return `${text.slice(0, start)}${edit.newText}${text.slice(end)}`;
+      };
+      const localsActionFor = async (className: string) => {
+        const actions = await actionAt(fixUri, posOf(fixText, className));
+        return actions.find((a) => a.title === 'Добавить @OPTIONS locals');
+      };
+      const noLocalsAction = await localsActionFor('NoLocalsFix');
+      expect(applyFix(fixText, noLocalsAction!)).toContain(
+        '@CLASS\nNoLocalsFix\n\n@OPTIONS\nlocals\n\n@run[]',
       );
-      const localsActions = await actionAt(fixUri, localsDiagnostics[0].range.start);
-      const localsAction = localsActions.find((a) => a.title === 'Добавить @OPTIONS locals');
-      expect(localsAction?.edit?.changes[fixUri][0].newText).toContain('@OPTIONS\nlocals');
-      const staticLocalsActions = await actionAt(
-        fixUri,
-        localsDiagnostics[1].range.start,
+      const baseFixAction = await localsActionFor('BaseFix');
+      const baseFixResult = applyFix(fixText, baseFixAction!);
+      expect(baseFixResult).toContain(
+        '@BASE\nQuickFixClass\n\n@OPTIONS\nlocals\n\n@run[]',
       );
-      const staticLocalsAction = staticLocalsActions.find(
-        (a) => a.title === 'Добавить @OPTIONS locals',
+      expect(baseFixResult).toContain(
+        '@CLASS\nBaseFix\n\n## Документация класса.\n\n@BASE\nQuickFixClass',
       );
-      expect(staticLocalsAction?.edit?.changes[fixUri][0].newText).toBe('locals\n');
+      const staticLocalsAction = await localsActionFor('StaticOptionsFix');
+      expect(applyFix(fixText, staticLocalsAction!)).toContain(
+        '@OPTIONS\nstatic\nlocals\n\n@run[]',
+      );
 
       const optsDiagnostics = await client.waitForDiagnostics(
         optsUri,
