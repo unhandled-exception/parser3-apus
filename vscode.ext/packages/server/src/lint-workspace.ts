@@ -2,6 +2,7 @@ import * as path from 'path';
 import { Diagnostic, DiagnosticSeverity } from 'vscode-languageserver/node';
 import { collectDiagnostics, DiagnosticRuleSettings } from './diagnostics';
 import { WorkspaceManager } from './project';
+import { matchesAnyGlob } from './util';
 
 export interface WorkspaceLintFileResult {
   uri: string;
@@ -72,9 +73,15 @@ export async function lintWorkspace(
   const seenPaths = new Set<string>();
   for (const project of workspace.getProjects()) {
     const files: WorkspaceLintFileResult[] = [];
+    const settings = project.getSnapshot().project;
+    const include = settings.include ?? [];
+    const exclude = settings.exclude ?? [];
     for (const file of project.getFiles()) {
       if (seenPaths.has(file.path)) continue;
       if (!isInsideRoot(project.root, file.path)) continue;
+      if (!/\.(p|pt)$/i.test(file.path)) continue;
+      if (include.length > 0 && !matchesAnyGlob(file.path, include, project.root)) continue;
+      if (exclude.length > 0 && matchesAnyGlob(file.path, exclude, project.root)) continue;
       if (isCancelled()) {
         return { cancelled: true, folders: [], summary: { ...EMPTY_SUMMARY } };
       }

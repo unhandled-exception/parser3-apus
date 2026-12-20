@@ -507,6 +507,109 @@ function hasDynamicPropertiesInFile(parsed: ParseResult, className: string): boo
   return false;
 }
 
+interface CallerVariableBinding {
+  params: Set<string>;
+  literals: Set<string>;
+}
+
+interface CallerScope {
+  range: Range;
+  name: string;
+}
+
+function callerVariableBindingForMethod(
+  declaration: { file: IndexedFile; method: MethodDeclaration },
+): CallerVariableBinding {
+  const params = new Set<string>();
+  const literals = new Set<string>();
+  const paramNames = new Set(declaration.method.parameters.map((parameter) => parameter.name));
+  for (const occurrence of declaration.file.parse.symbols.variables) {
+    if (occurrence.rawName !== 'caller' || occurrence.kind !== 'write') continue;
+    if (occurrence.range.start < declaration.method.range.start) continue;
+    if (occurrence.range.end > declaration.method.range.end) continue;
+    const slice = declaration.file.text.slice(occurrence.range.start, occurrence.range.end);
+    const dynamic =
+      /^\$caller\s*(?:\.\s*\[\s*\$([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)\s*\]|\.\s*\$([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*))/.exec(
+        slice,
+      );
+    if (dynamic) {
+      const name = dynamic[1] ?? dynamic[2];
+      if (name && paramNames.has(name)) params.add(name);
+      continue;
+    }
+    const literal =
+      /^\$caller\s*\.\s*\[\s*([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)\s*\]/.exec(
+        slice,
+      );
+    if (literal?.[1]) literals.add(literal[1]);
+  }
+  return { params, literals };
+}
+
+interface FlattenedCallArgument {
+  text: string;
+  syntax: 'round' | 'square' | 'curly';
+}
+
+function flattenCallArguments(file: IndexedFile, call: CallSite): FlattenedCallArgument[] {
+  const result: FlattenedCallArgument[] = [];
+  for (const argument of call.arguments) {
+    if (argument.syntax === 'curly') {
+      result.push({
+        text: file.text.slice(argument.contentRange.start, argument.contentRange.end).trim(),
+        syntax: 'curly',
+      });
+      continue;
+    }
+    const raw = file.text.slice(argument.contentRange.start, argument.contentRange.end);
+    for (const part of splitTopLevelSemicolon(raw)) {
+      result.push({ text: part.text.trim(), syntax: argument.syntax });
+    }
+  }
+  return result;
+}
+
+function callerScopesForFile(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+  parsed: ParseResult,
+): CallerScope[] {
+  if (!project) return [];
+  const scopes: CallerScope[] = [];
+  const bindings = new Map<string, CallerVariableBinding>();
+  const identifier = /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/;
+  for (const call of parsed.symbols.calls) {
+    const curlyArgs = call.arguments.filter((argument) => argument.syntax === 'curly');
+    if (curlyArgs.length === 0) continue;
+    const resolution = project.resolveCall(file, call);
+    if (resolution.projectDeclarations.length === 0) continue;
+    const args = flattenCallArguments(file, call);
+    const names = new Set<string>();
+    for (const declaration of resolution.projectDeclarations) {
+      const key = `${declaration.file.path}|${declaration.method.range.start}|${declaration.method.range.end}`;
+      let binding = bindings.get(key);
+      if (!binding) {
+        binding = callerVariableBindingForMethod(declaration);
+        bindings.set(key, binding);
+      }
+      for (const literal of binding.literals) names.add(literal);
+      declaration.method.parameters.forEach((parameter, index) => {
+        if (!binding?.params.has(parameter.name)) return;
+        const argument = args[index];
+        if (!argument || argument.syntax === 'curly') return;
+        if (identifier.test(argument.text)) names.add(argument.text);
+      });
+    }
+    if (names.size === 0) continue;
+    for (const argument of curlyArgs) {
+      for (const name of names) {
+        scopes.push({ range: argument.contentRange, name });
+      }
+    }
+  }
+  return scopes;
+}
+
 function undefinedLocalDiagnostics(
   file: IndexedFile,
   project: ProjectIndex | undefined,
@@ -526,6 +629,7 @@ function undefinedLocalDiagnostics(
     }
     return set;
   };
+  const callerScopes = callerScopesForFile(file, project, parsed);
   for (const occurrence of parsed.symbols.variables) {
     if (occurrence.kind !== 'read') continue;
     if (occurrence.rawName === 'self' || !occurrence.rawName) continue;
@@ -553,6 +657,16 @@ function undefinedLocalDiagnostics(
       continue;
     }
     if (info && (info.localNames.has(name) || info.declaredNames.has(name))) continue;
+    if (
+      callerScopes.some(
+        (scope) =>
+          scope.name === name &&
+          occurrence.range.start >= scope.range.start &&
+          occurrence.range.end <= scope.range.end,
+      )
+    ) {
+      continue;
+    }
     if (membersFor(method.className).has(name)) continue;
     if (project?.isKnownGlobalField(name)) continue;
     items.push({

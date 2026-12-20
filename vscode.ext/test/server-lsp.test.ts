@@ -1690,13 +1690,33 @@ describe('LSP server over stdio', () => {
     const badFile = path.join(dir, 'bad.p');
     const cleanFile = path.join(dir, 'clean.p');
     const overlayFile = path.join(dir, 'overlay.p');
+    const ignoredFile = path.join(dir, 'ignored', 'skip.p');
+    const htmlFile = path.join(dir, 'notes.html');
     const cleanText = '@CLASS\nClean\n@run[]\n  $result[ok]\n';
+    fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'ignored'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        project: {
+          documentRoot: '.',
+          classPathRoots: [],
+          include: [],
+          exclude: ['ignored/**'],
+        },
+      }),
+    );
     fs.writeFileSync(badFile, '@CLASS\nBad\n@run[]\n  $lLocked[1]\n');
     fs.writeFileSync(cleanFile, cleanText);
     fs.writeFileSync(overlayFile, cleanText.replace('Clean', 'Overlay'));
+    fs.writeFileSync(ignoredFile, '@CLASS\nIgnored\n@run[]\n  $lLocked[1]\n');
+    fs.writeFileSync(htmlFile, '@CLASS\nNotes\n@run[]\n  $lLocked[1]\n');
     const badUri = pathToFileURL(badFile).href;
     const cleanUri = pathToFileURL(cleanFile).href;
     const overlayUri = pathToFileURL(overlayFile).href;
+    const ignoredUri = pathToFileURL(ignoredFile).href;
+    const htmlUri = pathToFileURL(htmlFile).href;
     const client = new LspClient();
     try {
       await client.request('initialize', {
@@ -1714,9 +1734,22 @@ describe('LSP server over stdio', () => {
           text: '@CLASS\nOverlay\n@run[]\n  $lOverlay[1]\n',
         },
       });
-      await client.waitForDiagnostics(overlayUri, (items) =>
-        items.some((item) => item.code === 'missing-locals'),
-      );
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri: ignoredUri,
+          languageId: 'parser3',
+          version: 1,
+          text: '@CLASS\nIgnored\n@run[]\n  $lLocked[1]\n',
+        },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri: htmlUri,
+          languageId: 'parser3',
+          version: 1,
+          text: '@CLASS\nNotes\n@run[]\n  $lLocked[1]\n',
+        },
+      });
       const response = await client.request('parser3-apus/lintWorkspace', {});
       expect(response.error).toBeUndefined();
       const result = response.result;
@@ -1728,6 +1761,11 @@ describe('LSP server over stdio', () => {
       const byPath = new Map(
         files.map((file: any) => [file.relativePath, file] as const),
       );
+      expect([...byPath.keys()].sort()).toEqual([
+        'bad.p',
+        'clean.p',
+        'overlay.p',
+      ]);
       expect(
         byPath.get('bad.p')?.diagnostics.some(
           (item: any) =>
@@ -1794,6 +1832,76 @@ describe('LSP server over stdio', () => {
           problems: 0,
         },
       });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('suppresses undefined-local for caller variables created by resolved helpers', async () => {
+    const dir = tmpDir();
+    const helperFile = path.join(dir, 'helper.p');
+    const useFile = path.join(dir, 'use.p');
+    fs.writeFileSync(
+      helperFile,
+      [
+        '@CLASS',
+        'CallerHelper',
+        '@tempFile[aPath;aVarName;aCode]',
+        '  $caller.[$aVarName][$aPath]',
+        '  $result[$aCode]',
+        '@notHelper[aFirst;aVarName;aLast;aCode]',
+        '  $result[$aCode]',
+        '@literalHelper[aCode]',
+        '  $caller.[fixedCallerVar][1]',
+        '  $result[$aCode]',
+        '',
+      ].join('\n'),
+    );
+    const useText = [
+      '@USE',
+      'helper.p',
+      '@CLASS',
+      'CallerUser',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  ^CallerHelper:tempFile[/tmp;lTempDir]{',
+      '    $lSeen[$lTempDir]',
+      '    ^CallerHelper:tempFile[/tmp;lOther]{$lSeen[$lOther]}',
+      '  }{',
+      '    $lSeen[$lTempDir]',
+      '  }',
+      '  ^CallerHelper:notHelper[x;lTempName;y]{',
+      '    $lSeen[$lTempName]',
+      '  }',
+      '  ^CallerHelper:literalHelper[]{',
+      '    $lSeen[$fixedCallerVar]',
+      '  }',
+      '',
+    ].join('\n');
+    fs.writeFileSync(useFile, useText);
+    const uri = pathToFileURL(useFile).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('undefined-local') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text: useText },
+      });
+      const diagnostics = await client.waitForDiagnostics(
+        uri,
+        (items) => items.some((item) => item.code === 'undefined-local'),
+      );
+      expect(diagnostics.map((item: any) => item.range.start)).toEqual([
+        { line: 14, character: 12 },
+      ]);
+      expect(diagnostics[0].message).toContain('$lTempName');
     } finally {
       await client.close();
     }

@@ -158,8 +158,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         }
       }
     }
+    const openUris = new Set(documents.uris());
     for (const uri of [...workspaceScan.keys()]) {
       const located = workspace.locate(uri);
+      if (openUris.has(uri)) {
+        workspaceScan.delete(uri);
+        continue;
+      }
       if (!located.file || !available.has(located.file.path)) {
         connection.sendDiagnostics({ uri, diagnostics: [] });
         workspaceScan.delete(uri);
@@ -277,6 +282,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       }
       refreshSemanticTokens();
       republishAllDiagnostics();
+      pruneWorkspaceScanDiagnostics();
     });
     if (watch) installFileWatchers();
     return {
@@ -520,6 +526,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           },
         };
       }
+      for (const uri of documents.uris()) documents.ensureParsed(uri);
       const result = await lintWorkspace(
         workspace,
         diagnosticRules,
