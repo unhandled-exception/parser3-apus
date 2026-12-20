@@ -28,6 +28,7 @@ import {
   collectForeachScopes,
   findForeachDeclarationAt,
   findForeachVariableAt,
+  splitTopLevelSemicolon,
 } from './foreach';
 import { compareLocations, matchesAnyGlob } from './util';
 
@@ -1786,38 +1787,6 @@ export class ProjectIndex {
     this.rebuildClassDefLiterals(sortedFiles);
   }
 
-  private splitTopLevelSemicolon(
-    text: string,
-  ): Array<{ text: string; start: number; end: number }> {
-    const parts: Array<{ text: string; start: number; end: number }> = [];
-    let start = 0;
-    let depth = 0;
-    let quote: string | undefined;
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-      if (ch === '^') {
-        i++;
-        continue;
-      }
-      if (quote) {
-        if (ch === quote) quote = undefined;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        quote = ch;
-        continue;
-      }
-      if (ch === '[' || ch === '(' || ch === '{') depth++;
-      else if (ch === ']' || ch === ')' || ch === '}') depth = Math.max(0, depth - 1);
-      else if (ch === ';' && depth === 0) {
-        parts.push({ text: text.slice(start, i), start, end: i });
-        start = i + 1;
-      }
-    }
-    parts.push({ text: text.slice(start), start, end: text.length });
-    return parts;
-  }
-
   private trimmedRange(baseOffset: number, rawText: string): Range | undefined {
     const trimmed = rawText.trim();
     if (!trimmed) return undefined;
@@ -1951,7 +1920,7 @@ export class ProjectIndex {
       classDefStart = arg1.contentRange.start;
       classDefRaw = file.text.slice(arg1.contentRange.start, arg1.contentRange.end);
     } else {
-      const parts = this.splitTopLevelSemicolon(firstText);
+      const parts = splitTopLevelSemicolon(firstText);
       if (parts.length < 2) return undefined;
       const namePart = parts[0]!;
       const classPart = parts[1]!;
@@ -2165,7 +2134,7 @@ export class ProjectIndex {
           const arg = call.arguments[0];
           if (ownerClass && arg) {
             const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-            const parts = this.splitTopLevelSemicolon(text);
+            const parts = splitTopLevelSemicolon(text);
             const first = parts[0];
             if (first) {
               const base = arg.contentRange.start + first.start;
@@ -2185,17 +2154,24 @@ export class ProjectIndex {
           }
         }
         if (
-          (call.methodName === 'defProperty' || call.methodName === 'defReadProperty') &&
+          (call.methodName === 'defProperty' ||
+            call.methodName === 'defReadProperty' ||
+            call.methodName === 'defReadWriteProperty') &&
           call.enclosingMethod?.className
         ) {
           const ownerClass = call.enclosingMethod.className;
-          const helperMethod = ['defProperty', 'defReadProperty', 'defReadWriteProperty'].includes(
-            call.enclosingMethod.name,
-          );
+          const receiver = call.receiverSegments?.[0] ?? '';
+          const normalizedReceiver = receiver.startsWith('$') ? receiver.slice(1) : receiver;
+          const selfCall = ['self', 'this', 'aThis'].includes(normalizedReceiver);
+          const helperMethod =
+            selfCall &&
+            ['defProperty', 'defReadProperty', 'defReadWriteProperty'].includes(
+              call.enclosingMethod.name,
+            );
           const arg = call.arguments[0];
           const rawLiteral = arg?.literalText;
           const literal = rawLiteral
-            ? this.splitTopLevelSemicolon(rawLiteral)[0]?.text.trim()
+            ? splitTopLevelSemicolon(rawLiteral)[0]?.text.trim()
             : undefined;
           if (
             arg &&
@@ -4442,7 +4418,7 @@ export class ProjectIndex {
     if (call.arguments.length === 1) {
       const arg = call.arguments[0]!;
       const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-      const parts = this.splitTopLevelSemicolon(text);
+      const parts = splitTopLevelSemicolon(text);
       const ranges: Range[] = [];
       for (const part of parts) {
         const range = this.trimmedRange(arg.contentRange.start + part.start, part.text);

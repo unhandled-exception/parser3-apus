@@ -20,6 +20,7 @@ import {
   buildVariableIndex,
   findVariableTargetAt,
 } from './variables';
+import { damerauLevenshtein } from './diagnostics';
 
 interface PropertyAccess {
   className: string;
@@ -358,22 +359,6 @@ function useAction(
   };
 }
 
-function distance(a: string, b: string): number {
-  const dp = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
-  for (let i = 0; i <= a.length; i++) dp[i]![0] = i;
-  for (let j = 0; j <= b.length; j++) dp[0]![j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      dp[i]![j] = Math.min(
-        dp[i - 1]![j]! + 1,
-        dp[i]![j - 1]! + 1,
-        dp[i - 1]![j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    }
-  }
-  return dp[a.length]![b.length]!;
-}
-
 function localCandidatesAt(
   file: IndexedFile,
   offset: number,
@@ -393,10 +378,12 @@ function localCandidatesAt(
   return [...names];
 }
 
-function suggestionFromMessage(message: string): string | undefined {
+function suggestionFromDiagnostic(diagnostic: Diagnostic): string | undefined {
+  const data = diagnostic.data as { suggestion?: unknown } | undefined;
+  if (typeof data?.suggestion === 'string') return data.suggestion;
   return (
-    /опцией «[^.]+\.([^»]+)»/.exec(message)?.[1] ??
-    /имелось в виду «([^»]+)»/.exec(message)?.[1]
+    /опцией «[^.]+\.([^»]+)»/.exec(diagnostic.message)?.[1] ??
+    /имелось в виду «([^»]+)»/.exec(diagnostic.message)?.[1]
   );
 }
 
@@ -423,7 +410,7 @@ function diagnosticQuickFixes(
       let best: { name: string; distance: number } | undefined;
       for (const candidate of localCandidatesAt(file, range.start)) {
         if (candidate === name) continue;
-        const d = distance(name, candidate);
+        const d = damerauLevenshtein(name, candidate);
         if (d <= Math.max(2, Math.floor(name.length / 3)) && (!best || d < best.distance)) {
           best = { name: candidate, distance: d };
         }
@@ -458,6 +445,33 @@ function diagnosticQuickFixes(
       );
       if (!decl) continue;
       const newline = file.text.includes('\r\n') ? '\r\n' : '\n';
+      const nextClassStart = file.parse.symbols.classes
+        .filter((candidate) => candidate.range.start > decl.range.start)
+        .sort((a, b) => a.range.start - b.range.start)[0]?.range.start ?? file.text.length;
+      const optionsIndex = file.text.indexOf('@OPTIONS', decl.nameRange.end);
+      if (optionsIndex >= 0 && optionsIndex < nextClassStart) {
+        const nextDirective = file.text.indexOf(`${newline}@`, optionsIndex + '@OPTIONS'.length);
+        const insertOffset =
+          nextDirective < 0 || nextDirective >= nextClassStart
+            ? nextClassStart
+            : nextDirective + newline.length;
+        actions.push({
+          title: 'Добавить @OPTIONS locals',
+          kind: CodeActionKind.QuickFix,
+          diagnostics: [diagnostic],
+          edit: {
+            changes: {
+              [file.uri]: [
+                TextEdit.replace(
+                  rangeToLsp(file, { start: insertOffset, end: insertOffset }),
+                  `locals${newline}`,
+                ),
+              ],
+            },
+          },
+        });
+        continue;
+      }
       const lineEnd = file.text.indexOf('\n', decl.nameRange.end);
       const insertOffset = lineEnd < 0 ? file.text.length : lineEnd + 1;
       const insertion =
@@ -480,7 +494,7 @@ function diagnosticQuickFixes(
         },
       });
     } else if (code === 'option-key') {
-      const suggestion = suggestionFromMessage(diagnostic.message);
+      const suggestion = suggestionFromDiagnostic(diagnostic);
       if (!suggestion) continue;
       actions.push({
         title: `Заменить на «${suggestion}»`,
@@ -501,7 +515,7 @@ function diagnosticQuickFixes(
       if (!call) continue;
       const original = file.text.slice(call.range.start, call.range.end);
       actions.push({
-        title: 'Обернуть в ^taint[html]',
+        title: 'Обернуть в ^taint[html]',
         kind: CodeActionKind.QuickFix,
         diagnostics: [diagnostic],
         edit: {

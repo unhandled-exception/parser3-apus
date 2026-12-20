@@ -294,7 +294,6 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onDidChangeConfiguration((change) => {
-    if (!change.settings) return;
     diagnosticRules = parseDiagnosticRuleSettings(change.settings);
     republishAllDiagnostics();
   });

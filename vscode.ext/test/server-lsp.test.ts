@@ -1674,6 +1674,12 @@ describe('LSP server over stdio', () => {
       'NoLocalsFix',
       '@run[]',
       '  $lLocked[1]',
+      '@CLASS',
+      'StaticOptionsFix',
+      '@OPTIONS',
+      'static',
+      '@run[]',
+      '  $lLocked[1]',
       '',
     ].join('\n');
     const optsFile = path.join(dir, 'opts.p');
@@ -1683,16 +1689,45 @@ describe('LSP server over stdio', () => {
       '@run[aOptions]',
       '## aOptions.argName',
       '  $aOptions.agrName[1]',
+      '@CLASS',
+      'GetterOptions',
+      '@GET_DEFAULT[aName]',
+      '  $result[]',
+      '@run[aOptions]',
+      '## aOptions.argName',
+      '  $aOptions.agrName[1]',
       '',
     ].join('\n');
     const pageFile = path.join(dir, 'page.pt');
-    const pageText = '@main[aData]\r\n<pre>^json:string[$aData]</pre>\r\n';
+    const pageText = [
+      '@main[aData]',
+      '<pre>^json:string[$aData]</pre>',
+      '$lHash[^math:md5[$aData]]',
+      '<pre>$lHash</pre>',
+      '$lNow[^date::now[]]',
+      '$lDate[^lNow.sql-string[]]',
+      '<pre>$lDate</pre>',
+      '',
+    ].join('\n');
+    const ormFile = path.join(dir, 'orm.p');
+    const ormText = [
+      '@CLASS',
+      'OrmQuickFix',
+      '@create[]',
+      '  ^self.addFields[$.isAdmin[]]',
+      '@use[]',
+      '  $self.sut[^OrmQuickFix::create[]]',
+      '  ^self.sut.new[$.IsAdmin(true)]',
+      '',
+    ].join('\n');
     fs.writeFileSync(fixFile, fixText);
     fs.writeFileSync(optsFile, optsText);
     fs.writeFileSync(pageFile, pageText);
+    fs.writeFileSync(ormFile, ormText);
     const fixUri = pathToFileURL(fixFile).href;
     const optsUri = pathToFileURL(optsFile).href;
     const pageUri = pathToFileURL(pageFile).href;
+    const ormUri = pathToFileURL(ormFile).href;
     const posOf = (text: string, needle: string, delta = 0) => {
       const index = text.indexOf(needle) + delta;
       const before = text.slice(0, index).split('\n');
@@ -1711,6 +1746,7 @@ describe('LSP server over stdio', () => {
         [fixUri, fixText],
         [optsUri, optsText],
         [pageUri, pageText],
+        [ormUri, ormText],
       ] as const) {
         client.notify('textDocument/didOpen', {
           textDocument: { uri, languageId: 'parser3', version: 1, text },
@@ -1719,9 +1755,9 @@ describe('LSP server over stdio', () => {
       const fixDiagnostics = await client.waitForDiagnostics(
         fixUri,
         (items) =>
-          ['implicit-self-field', 'undefined-local', 'missing-locals'].every((code) =>
+          ['implicit-self-field', 'undefined-local'].every((code) =>
             items.some((item) => item.code === code),
-          ),
+          ) && items.filter((item) => item.code === 'missing-locals').length >= 2,
       );
       const actionAt = async (uri: string, position: { line: number; character: number }) =>
         (
@@ -1743,28 +1779,59 @@ describe('LSP server over stdio', () => {
       const renameAction = typoActions.find((a) => a.title === 'Заменить на $aParam');
       expect(renameAction?.edit?.changes[fixUri][0].newText).toBe('aParam');
 
-      const localsDiag = fixDiagnostics.find((item) => item.code === 'missing-locals');
-      const localsActions = await actionAt(fixUri, localsDiag.range.start);
+      const localsDiagnostics = fixDiagnostics.filter(
+        (item) => item.code === 'missing-locals',
+      );
+      const localsActions = await actionAt(fixUri, localsDiagnostics[0].range.start);
       const localsAction = localsActions.find((a) => a.title === 'Добавить @OPTIONS locals');
       expect(localsAction?.edit?.changes[fixUri][0].newText).toContain('@OPTIONS\nlocals');
+      const staticLocalsActions = await actionAt(
+        fixUri,
+        localsDiagnostics[1].range.start,
+      );
+      const staticLocalsAction = staticLocalsActions.find(
+        (a) => a.title === 'Добавить @OPTIONS locals',
+      );
+      expect(staticLocalsAction?.edit?.changes[fixUri][0].newText).toBe('locals\n');
 
       const optsDiagnostics = await client.waitForDiagnostics(
         optsUri,
         (items) => items.some((item) => item.code === 'option-key'),
       );
+      expect(optsDiagnostics).toHaveLength(1);
       const optsActions = await actionAt(optsUri, optsDiagnostics[0].range.start);
       const optsAction = optsActions.find((a) => a.title === 'Заменить на «argName»');
       expect(optsAction?.edit?.changes[optsUri][0].newText).toBe('argName');
 
+      const ormDiagnostics = await client.waitForDiagnostics(
+        ormUri,
+        (items) => items.some((item) => item.code === 'option-key'),
+      );
+      const ormActions = await actionAt(ormUri, ormDiagnostics[0].range.start);
+      const ormAction = ormActions.find((a) => a.title === 'Заменить на «isAdmin»');
+      expect(ormAction?.edit?.changes[ormUri][0].newText).toBe('isAdmin');
+
       const pageDiagnostics = await client.waitForDiagnostics(
         pageUri,
-        (items) => items.some((item) => item.code === 'untainted-json-html'),
+        (items) => items.filter((item) => item.code === 'untainted-json-html').length >= 3,
       );
       const pageActions = await actionAt(pageUri, pageDiagnostics[0].range.start);
-      const taintAction = pageActions.find((a) => a.title === 'Обернуть в ^taint[html]');
+      const taintAction = pageActions.find((a) => a.title === 'Обернуть в ^taint[html]');
       expect(taintAction?.edit?.changes[pageUri][0].newText).toBe(
         '^taint[html][^json:string[$aData]]',
       );
+      const mathActions = await actionAt(pageUri, posOf(pageText, '^math:md5'));
+      expect(
+        mathActions
+          .find((a) => a.title === 'Обернуть в ^taint[html]')
+          ?.edit?.changes[pageUri][0].newText,
+      ).toBe('^taint[html][^math:md5[$aData]]');
+      const dateActions = await actionAt(pageUri, posOf(pageText, '^lNow.sql-string', 1));
+      expect(
+        dateActions
+          .find((a) => a.title === 'Обернуть в ^taint[html]')
+          ?.edit?.changes[pageUri][0].newText,
+      ).toBe('^taint[html][^lNow.sql-string[]]');
     } finally {
       await client.close();
     }

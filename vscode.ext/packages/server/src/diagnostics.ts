@@ -153,7 +153,7 @@ export interface DiagnosticsContext {
   rules: DiagnosticRuleSettings;
 }
 
-type RuleItem = { range: Range; message: string };
+type RuleItem = { range: Range; message: string; data?: unknown };
 
 function toLspDiagnostic(
   file: IndexedFile,
@@ -161,6 +161,7 @@ function toLspDiagnostic(
   rule: DiagnosticRuleId,
   message: string,
   level: DiagnosticRuleLevel,
+  data?: unknown,
 ): Diagnostic | undefined {
   if (level === 'off') return undefined;
   return {
@@ -173,6 +174,7 @@ function toLspDiagnostic(
     code: rule,
     source: 'parser3-apus',
     message,
+    ...(data !== undefined ? { data } : {}),
   };
 }
 
@@ -185,7 +187,14 @@ function ruleDiagnostics(
   if (level === 'off') return [];
   const out: Diagnostic[] = [];
   for (const item of items) {
-    const diagnostic = toLspDiagnostic(file, item.range, rule, item.message, level);
+    const diagnostic = toLspDiagnostic(
+      file,
+      item.range,
+      rule,
+      item.message,
+      level,
+      item.data,
+    );
     if (diagnostic) out.push(diagnostic);
   }
   return out;
@@ -404,7 +413,7 @@ function collectMethodLocalInfos(
           const raw = text
             .slice(arg.contentRange.start, arg.contentRange.end)
             .trim();
-          const name = raw.split(';')[0]?.trim();
+          const name = splitTopLevelSemicolon(raw)[0]?.text.trim();
           if (name && /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(name)) {
             localNames.add(name);
             if (!writeRanges.has(name)) writeRanges.set(name, []);
@@ -424,8 +433,8 @@ function collectMethodLocalInfos(
           if (!/^\s*(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)?\s*(?:;\s*(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)?\s*)?$/.test(raw)) {
             continue;
           }
-          for (const part of raw.split(';')) {
-            const name = part.trim();
+          for (const part of splitTopLevelSemicolon(raw)) {
+            const name = part.text.trim();
             if (!name) continue;
             localNames.add(name);
             if (!writeRanges.has(name)) writeRanges.set(name, []);
@@ -619,7 +628,7 @@ function missingLocalsDiagnostics(file: IndexedFile): RuleItem[] {
   return items;
 }
 
-function damerauLevenshtein(a: string, b: string): number {
+export function damerauLevenshtein(a: string, b: string): number {
   const rows = a.length + 1;
   const cols = b.length + 1;
   const dp: number[][] = Array.from({ length: rows }, () => Array(cols).fill(0));
@@ -731,8 +740,13 @@ function ormFieldNamesForClasses(project: ProjectIndex, classes: Iterable<string
 }
 
 function hasDefaultGetter(project: ProjectIndex, classes: Iterable<string>): boolean {
-  for (const className of classes) {
-    if (project.findMethodDeclarations(className, 'GET_DEFAULT').length > 0) return true;
+  for (const className of classHierarchyAndMixins(project, classes)) {
+    if (
+      project.findMethodDeclarations(className, 'GET_DEFAULT').length > 0 ||
+      project.getKnownMemberNames(className).has('GET_DEFAULT')
+    ) {
+      return true;
+    }
   }
   return false;
 }
@@ -754,6 +768,7 @@ function compareOptionKey(
   items.push({
     range,
     message: `Ключ ${kindLabel} «${key}» не найден в полях модели; возможно, имелось в виду «${suggestion}»`,
+    data: { suggestion },
   });
 }
 
@@ -777,6 +792,7 @@ function optionKeyDiagnostics(
       if (!method) continue;
       const documented = documentedByMethod.get(methodKey(method));
       if (!documented) continue;
+      if (project && hasDefaultGetter(project, [method.className])) continue;
       const keys = documented.get(occurrence.rawName);
       if (!keys) continue;
       if (isDynamicOccurrence(occurrence, text)) continue;
@@ -789,6 +805,7 @@ function optionKeyDiagnostics(
       items.push({
         range,
         message: `Ключ «${occurrence.rawName}.${key}» не совпадает с документированной опцией «${occurrence.rawName}.${suggestion}»`,
+        data: { suggestion },
       });
     }
   }
@@ -885,12 +902,75 @@ function optionKeyDiagnostics(
   return items;
 }
 
-function isCleanFunctionCall(call: CallSite): boolean {
+function putConstructText(file: IndexedFile, occurrence: VariableOccurrence): string | undefined {
+  const construct = occurrence.node.children
+    .map((child) => child.node)
+    .find((node): node is NonNullable<typeof node> => !!node && /Constructor$/.test(node.type));
+  if (!construct) return undefined;
+  return file.text.slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1)).trim();
+}
+
+function isDateConstructText(content: string | undefined): boolean {
+  return !!content && /^\^date(?:::|:)/.test(content);
+}
+
+function receiverIsDate(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+  call: CallSite,
+): boolean {
+  const segments = call.receiverSegments;
+  if (!segments || segments.length === 0) return false;
+  const first = segments[0]!;
+  const normalized = first.startsWith('$') ? first.slice(1) : first;
+  const method = file.parse.enclosingMethod(call.range.start);
+  const searchFiles = segments.length === 1
+    ? [file]
+    : project?.getFiles() ?? [file];
+  if (['self', 'this', 'aThis'].includes(normalized)) {
+    if (segments.length !== 2) return false;
+    const fieldName = segments[1]!;
+    for (const candidateFile of searchFiles) {
+      for (const occurrence of candidateFile.parse.symbols.variables) {
+        if (occurrence.kind !== 'write') continue;
+        if (
+          ['self', 'this', 'aThis'].includes(occurrence.rawName) &&
+          occurrence.propertyChain.length === 1 &&
+          occurrence.propertyChain[0] === fieldName &&
+          isDateConstructText(putConstructText(candidateFile, occurrence))
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  if (segments.length !== 1 || !method) return false;
+  for (const occurrence of file.parse.symbols.variables) {
+    if (occurrence.kind !== 'write' || occurrence.rawName !== normalized) continue;
+    if (occurrence.propertyChain.length !== 0) continue;
+    if (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end) {
+      continue;
+    }
+    if (isDateConstructText(putConstructText(file, occurrence))) return true;
+  }
+  return false;
+}
+
+function isCleanFunctionCall(
+  call: CallSite,
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+): boolean {
   if (call.callSyntax === 'static') {
     if (call.className === 'json' && call.methodName === 'string') return true;
     if (call.className === 'math' && CLEAN_FUNCTION_NAMES.has(call.methodName)) return true;
   }
-  return call.callSyntax === 'method' && call.methodName === 'sql-string';
+  return (
+    call.callSyntax === 'method' &&
+    call.methodName === 'sql-string' &&
+    receiverIsDate(file, project, call)
+  );
 }
 
 function isJsonStringCall(call: CallSite): boolean {
@@ -902,19 +982,18 @@ function isJsonStringCall(call: CallSite): boolean {
 }
 
 function isFullAssignmentRhs(file: IndexedFile, write: VariableOccurrence, call: CallSite): boolean {
-  const construct = write.node.children
-    .map((child) => child.node)
-    .find((node): node is NonNullable<typeof node> => !!node && /Constructor$/.test(node.type));
-  if (!construct) return false;
-  const content = file.text.slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1));
-  return content.trim() === file.text.slice(call.range.start, call.range.end);
+  return (
+    putConstructText(file, write) === file.text.slice(call.range.start, call.range.end)
+  );
 }
 
 function isHtmlTaintCall(call: CallSite): boolean {
   if (call.methodName !== 'taint' && call.methodName !== 'apply-taint') return false;
   const first = call.arguments[0];
   if (!first || first.syntax !== 'square') return false;
-  const literal = first.literalText?.split(';')[0]?.trim();
+  const literal = first.literalText
+    ? splitTopLevelSemicolon(first.literalText)[0]?.text.trim()
+    : undefined;
   return literal === 'html';
 }
 
@@ -1063,7 +1142,7 @@ function untaintedJsonHtmlDiagnostics(
   const text = file.text;
   const template = parsed.isTemplate;
   for (const call of parsed.symbols.calls) {
-    if (!isCleanFunctionCall(call)) continue;
+    if (!isCleanFunctionCall(call, file, project)) continue;
     if (isDynamicAt(parsed, project, file, call.range.start)) continue;
     if (hasTaintAncestor(parsed, call)) continue;
     const callRange: Range = {
