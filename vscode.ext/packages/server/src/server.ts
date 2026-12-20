@@ -16,6 +16,12 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import { CallSite } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
+import {
+  DEFAULT_DIAGNOSTIC_RULES,
+  DiagnosticRuleSettings,
+  collectDiagnostics,
+  parseDiagnosticRuleSettings,
+} from './diagnostics';
 import { getDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
@@ -63,7 +69,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let catalogManager: CatalogManager | undefined;
   let workspace: WorkspaceManager | undefined;
   let roots: string[] = [];
+  let diagnosticRules: DiagnosticRuleSettings = { ...DEFAULT_DIAGNOSTIC_RULES };
   const fileWatchers: fs.FSWatcher[] = [];
+  let documents: DocumentManager;
   const output = (level: 'info' | 'warn' | 'error', message: string): void => {
     const text = `[${level}] ${message}`;
     if (level === 'warn') connection.console.warn(text);
@@ -90,8 +98,30 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     workspace.updateSnapshots((root) => manager.getSnapshotForRoot(root));
   };
 
-  const documents = new DocumentManager((uri, text, parsed) => {
+  const publishDiagnosticsFor = (uri: string): void => {
+    if (!workspace) return;
+    const located = workspace.locate(uri);
+    if (!located.file) {
+      connection.sendDiagnostics({ uri, diagnostics: [] });
+      return;
+    }
+    connection.sendDiagnostics({
+      uri,
+      diagnostics: collectDiagnostics({
+        file: located.file,
+        project: located.project,
+        rules: diagnosticRules,
+      }),
+    });
+  };
+
+  const republishAllDiagnostics = (): void => {
+    for (const uri of documents.uris()) publishDiagnosticsFor(uri);
+  };
+
+  documents = new DocumentManager((uri, text, parsed) => {
     if (workspace) workspace.updateOpenDocument(uri, text, parsed);
+    publishDiagnosticsFor(uri);
   }, options.debounceMs ?? 40);
 
   let workspaceWatcherTimer: NodeJS.Timeout | undefined;
@@ -104,6 +134,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         workspace?.reload();
         installFileWatchers();
         refreshSemanticTokens();
+        republishAllDiagnostics();
       } catch (err) {
         output('warn', `workspace reload failed: ${(err as Error).message}`);
       }
@@ -171,6 +202,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onInitialize((params: InitializeParams): InitializeResult => {
     roots = rootPathsFromInitialize(params);
+    diagnosticRules = parseDiagnosticRuleSettings(params.initializationOptions);
     const watch = options.watch !== false;
     catalogManager = new CatalogManager({
       projectRoots: roots,
@@ -195,6 +227,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         output('info', 'catalog reloaded');
       }
       refreshSemanticTokens();
+      republishAllDiagnostics();
     });
     if (watch) installFileWatchers();
     return {
@@ -235,6 +268,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     output('info', 'Parser3 APUS language server initialized');
   });
 
+  connection.onDidChangeConfiguration((change) => {
+    if (!change.settings) return;
+    diagnosticRules = parseDiagnosticRuleSettings(change.settings);
+    republishAllDiagnostics();
+  });
+
   connection.onShutdown(() => {
     documents.dispose();
     catalogManager?.dispose();
@@ -259,6 +298,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       rebuildWorkspace();
       if (options.watch !== false) installFileWatchers();
       refreshSemanticTokens();
+      republishAllDiagnostics();
     },
   );
 
@@ -279,6 +319,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = params.textDocument.uri;
     documents.close(uri);
     workspace?.closeDocument(uri);
+    connection.sendDiagnostics({ uri, diagnostics: [] });
   });
 
   connection.onDefinition((params) => {

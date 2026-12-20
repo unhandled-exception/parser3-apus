@@ -7,6 +7,11 @@
 
 ### Добавлено
 
+- LSP-диагностики `undefined-local`, `implicit-self-field`, `missing-locals`,
+  `option-key`, `untainted-json-html` и `call-vs-construct`: публикация при
+  открытии и изменении документа, источник `parser3-apus`, код правила и
+  настройки `parser3-apus.diagnostics.*` (`off`/`warning`/`information`,
+  по умолчанию `warning`), передаваемые серверу при запуске и изменении.
 - Навигация по литералам `classDef` вне `assignModule`: цельные голые
   литералы `path@Class` и `path@Class::constructor` в коде `.p`/`.pt`
   (например, `$.module[...]`, `$.profiles[...]`, `$.metaProfiles[...]`; вызовы

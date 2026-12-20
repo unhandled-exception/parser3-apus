@@ -63,6 +63,10 @@ export class DocumentManager {
     return this.docs.has(uri);
   }
 
+  uris(): string[] {
+    return [...this.docs.keys()];
+  }
+
   getText(uri: string): string | undefined {
     return this.docs.get(uri)?.document.getText();
   }

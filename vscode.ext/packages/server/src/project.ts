@@ -578,6 +578,10 @@ export class ProjectIndex {
   >();
   private fieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
   private assignedFieldsByClass = new Map<string, Set<string>>();
+  private declaredPropertyNamesByClass = new Map<string, Set<string>>();
+  private knownMemberNamesCache = new Map<string, Set<string>>();
+  private knownFieldNamesCache = new Map<string, Set<string>>();
+  private globalFieldNames = new Set<string>();
   private foreachBindingsByFile = new Map<string, ForeachBindingInfo[]>();
   private assignedPropertyTypes = new Map<string, StaticValue[]>();
   private aliasInferenceStack = new Set<string>();
@@ -2011,6 +2015,10 @@ export class ProjectIndex {
     this.exportedFieldsByClass.clear();
     this.fieldTypesByClass.clear();
     this.assignedFieldsByClass.clear();
+    this.declaredPropertyNamesByClass.clear();
+    this.knownMemberNamesCache.clear();
+    this.knownFieldNamesCache.clear();
+    this.globalFieldNames.clear();
     this.foreachBindingsByFile.clear();
     this.assignedPropertyTypes.clear();
     this.aliasInferenceStack.clear();
@@ -2046,9 +2054,13 @@ export class ProjectIndex {
       for (const occurrence of file.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
         const className = this.classNameAtParse(file, occurrence.range.start);
-        if (!className || className === 'MAIN') continue;
+        if (!className) continue;
         const fieldName = this.fieldWriteName(file, occurrence);
         if (!fieldName) continue;
+        if (className === 'MAIN') {
+          this.globalFieldNames.add(fieldName);
+          continue;
+        }
         let fields = this.assignedFieldsByClass.get(className);
         if (!fields) {
           fields = new Set();
@@ -2166,6 +2178,27 @@ export class ProjectIndex {
                 }
               }
             }
+          }
+        }
+        if (
+          (call.methodName === 'defProperty' || call.methodName === 'defReadProperty') &&
+          call.enclosingMethod?.className
+        ) {
+          const ownerClass = call.enclosingMethod.className;
+          const arg = call.arguments[0];
+          const literal = arg?.literalText?.trim();
+          if (
+            arg &&
+            (arg.syntax === 'square' || arg.syntax === 'curly') &&
+            literal &&
+            /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(literal)
+          ) {
+            let names = this.declaredPropertyNamesByClass.get(ownerClass);
+            if (!names) {
+              names = new Set();
+              this.declaredPropertyNamesByClass.set(ownerClass, names);
+            }
+            names.add(literal);
           }
         }
       }
@@ -2794,6 +2827,97 @@ export class ProjectIndex {
     const entries = this.hashKeyDeclarationsByFile.get(file.path);
     if (!entries) return undefined;
     return entries.find((entry) => offset >= entry.range.start && offset <= entry.range.end);
+  }
+
+  private classFieldNames(className: string): Set<string> {
+    const names = new Set<string>();
+    const classChain = [
+      className,
+      ...this.getClassAncestors(className),
+      ...this.getClassMixins(className),
+    ];
+    const seen = new Set<string>();
+    for (const cls of classChain) {
+      if (seen.has(cls)) continue;
+      seen.add(cls);
+      for (const name of this.assignedFieldsByClass.get(cls) ?? []) names.add(name);
+      for (const name of this.fieldTypesByClass.get(cls)?.keys() ?? []) names.add(name);
+      for (const name of this.constructorManagedFieldsByClass.get(cls) ?? []) names.add(name);
+      for (const name of this.constructorOptionFieldTypes.get(cls)?.keys() ?? []) {
+        names.add(name);
+      }
+      for (const name of this.exportedFieldsByClass.get(cls)?.keys() ?? []) names.add(name);
+      for (const name of this.modulesByClass.get(cls)?.keys() ?? []) names.add(name);
+      for (const name of this.declaredPropertyNamesByClass.get(cls) ?? []) names.add(name);
+    }
+    for (const declaration of this.ormFields) {
+      if (classChain.includes(declaration.className)) names.add(declaration.name);
+    }
+    return names;
+  }
+
+  /** Имена полей, свойств и модулей класса с учётом предков и миксинов. */
+  getKnownFieldNames(className: string): Set<string> {
+    const cached = this.knownFieldNamesCache.get(className);
+    if (cached) return cached;
+    const names = this.classFieldNames(className);
+    const classChain = [
+      className,
+      ...this.getClassAncestors(className),
+      ...this.getClassMixins(className),
+    ];
+    const seen = new Set<string>();
+    for (const cls of classChain) {
+      if (seen.has(cls)) continue;
+      seen.add(cls);
+      for (const methodName of this.methodsByClass.get(cls)?.keys() ?? []) {
+        if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
+          names.add(methodName.slice(4));
+        }
+      }
+    }
+    for (const methodName of this.getClassMethodNames(className)) {
+      if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
+        names.add(methodName.slice(4));
+      }
+    }
+    this.knownFieldNamesCache.set(className, names);
+    return names;
+  }
+
+  /** Имена полей, свойств, модулей и методов класса с учётом предков и миксинов. */
+  getKnownMemberNames(className: string): Set<string> {
+    const cached = this.knownMemberNamesCache.get(className);
+    if (cached) return cached;
+    const names = this.classFieldNames(className);
+    const classChain = [
+      className,
+      ...this.getClassAncestors(className),
+      ...this.getClassMixins(className),
+    ];
+    const seen = new Set<string>();
+    for (const cls of classChain) {
+      if (seen.has(cls)) continue;
+      seen.add(cls);
+      for (const methodName of this.methodsByClass.get(cls)?.keys() ?? []) {
+        names.add(methodName);
+        if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
+          names.add(methodName.slice(4));
+        }
+      }
+    }
+    for (const methodName of this.getClassMethodNames(className)) {
+      names.add(methodName);
+      if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
+        names.add(methodName.slice(4));
+      }
+    }
+    this.knownMemberNamesCache.set(className, names);
+    return names;
+  }
+
+  isKnownGlobalField(name: string): boolean {
+    return this.globalFieldNames.has(name);
   }
 
   resolveClassProperty(className: string, propName: string): ChainSegmentResolution {

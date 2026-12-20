@@ -21,6 +21,21 @@ afterEach(() => {
   for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
+const ALL_DIAGNOSTIC_RULES = [
+  'undefined-local',
+  'implicit-self-field',
+  'missing-locals',
+  'option-key',
+  'untainted-json-html',
+  'call-vs-construct',
+];
+
+function onlyRule(rule: string, level = 'warning'): Record<string, string> {
+  const rules: Record<string, string> = {};
+  for (const id of ALL_DIAGNOSTIC_RULES) rules[id] = id === rule ? level : 'off';
+  return rules;
+}
+
 class LspClient {
   private child: cp.ChildProcessWithoutNullStreams;
   private buffer = Buffer.alloc(0);
@@ -82,6 +97,34 @@ class LspClient {
   notify(method: string, params: unknown): void {
     const payload = JSON.stringify({ jsonrpc: '2.0', method, params });
     this.child.stdin.write(`Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`);
+  }
+
+  latestDiagnostics(uri: string): any[] | undefined {
+    for (let i = this.notifications.length - 1; i >= 0; i--) {
+      const msg = this.notifications[i];
+      if (msg.method === 'textDocument/publishDiagnostics' && msg.params?.uri === uri) {
+        return msg.params.diagnostics;
+      }
+    }
+    return undefined;
+  }
+
+  async waitForDiagnostics(
+    uri: string,
+    predicate: (diagnostics: any[]) => boolean = () => true,
+    timeout = 4000,
+  ): Promise<any[]> {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      const diagnostics = this.latestDiagnostics(uri);
+      if (diagnostics && predicate(diagnostics)) return diagnostics;
+      if (Date.now() > deadline) {
+        throw new Error(
+          `timeout waiting for diagnostics ${uri}: ${JSON.stringify(diagnostics)}`,
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
   }
 
   async close(): Promise<void> {
@@ -1276,6 +1319,461 @@ describe('LSP server over stdio', () => {
       ]);
     } finally {
       await client.close();
+    }
+  });
+
+  it('publishes undefined-local and implicit-self-field diagnostics with false-positive whitelists', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'locals.p');
+    const text = [
+      '@CLASS',
+      'Localized',
+      '@OPTIONS',
+      'locals',
+      '@run[aParam][x]',
+      '  $self.field[1]',
+      '  $x[2]',
+      '  $lKnown[3]',
+      '  ^if(def $aParamm){$lKnown}',
+      '  $lKnown[$field]',
+      '  $late[$late2]',
+      '  $late2[1]',
+      '  $unknownName[1]',
+      '  $$dynamic',
+      '  ${dynamic}',
+      '  $obj.[$key]',
+      '  ^self.[$name]',
+      '  ^process{ $dynamicName[1] }',
+      '  ^eval($dynamicName)',
+      '  ^hash.foreach[k;v]{ $lKnown[$v] }',
+      '  ^for[i](1;2){ $lKnown($i) }',
+      '  $lKnown[$match.1]',
+      '@plain[aValue]',
+      '  $lKnown[$aValuee]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('undefined-local') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const undefinedLocal = await client.waitForDiagnostics(
+        uri,
+        (items) => items.some((item) => item.code === 'undefined-local'),
+      );
+      expect(undefinedLocal.map((item: any) => item.range.start)).toEqual([
+        { line: 8, character: 11 },
+        { line: 23, character: 11 },
+      ]);
+      expect(undefinedLocal.every((item: any) => item.source === 'parser3-apus')).toBe(true);
+    } finally {
+      await client.close();
+    }
+
+    const selfDir = tmpDir();
+    const selfFile = path.join(selfDir, 'self.p');
+    const selfText = [
+      '@CLASS',
+      'SelfFallback',
+      '@OPTIONS',
+      'locals',
+      '@run[aParam]',
+      '  $self.field[1]',
+      '  $self.beforeWrite[0]',
+      '  $localName[2]',
+      '  $localName',
+      '  $field',
+      '  $aParam',
+      '  $beforeWrite',
+      '  $beforeWrite[3]',
+      '  $unknownThing',
+      '  $match',
+      '  $exception',
+      '  $caller',
+      '  ^hash.foreach[k;v]{$aParam($v)}',
+      '  ^for[i](1;2){$aParam($i)}',
+      '  $result[$field]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(selfFile, selfText);
+    const selfUri = pathToFileURL(selfFile).href;
+    const selfClient = new LspClient();
+    try {
+      await selfClient.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('implicit-self-field') } },
+        workspaceFolders: [{ uri: pathToFileURL(selfDir).href, name: 'root' }],
+      });
+      selfClient.notify('initialized', {});
+      selfClient.notify('textDocument/didOpen', {
+        textDocument: { uri: selfUri, languageId: 'parser3', version: 1, text: selfText },
+      });
+      const selfDiagnostics = await selfClient.waitForDiagnostics(
+        selfUri,
+        (items) => items.some((item) => item.code === 'implicit-self-field'),
+      );
+      expect(selfDiagnostics.map((item: any) => item.range.start)).toEqual([
+        { line: 9, character: 3 },
+        { line: 11, character: 3 },
+        { line: 19, character: 11 },
+      ]);
+    } finally {
+      await selfClient.close();
+    }
+  });
+
+  it('publishes missing-locals diagnostics for classes without @OPTIONS locals', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'missing.p');
+    const text = [
+      '@CLASS',
+      'NoLocals',
+      '@run[]',
+      '  $lLocked[1]',
+      '@CLASS',
+      'WithLocals',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  $lLocked[1]',
+      '@CLASS',
+      'ForLoop',
+      '@run[aCount]',
+      '  ^for[i](1;$aCount){$result($i)}',
+      '@CLASS',
+      'Clean',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'MethodLocals',
+      '@run[][locals;x]',
+      '  $lLocked[1]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const diagnostics = await client.waitForDiagnostics(
+        uri,
+        (items) => items.some((item) => item.code === 'missing-locals'),
+      );
+      expect(diagnostics.map((item: any) => item.range.start)).toEqual([
+        { line: 1, character: 0 },
+        { line: 11, character: 0 },
+      ]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('publishes option-key diagnostics for documented options and ORM fields', async () => {
+    const dir = tmpDir();
+    const docsFile = path.join(dir, 'docs.p');
+    const docsText = [
+      '@CLASS',
+      'OptionUser',
+      '@generate[aModel;aOptions]',
+      '## aOptions.argName',
+      '  $aOptions.argName[$aOptions.agrName]',
+      '  $aOptions.otherOption[1]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(docsFile, docsText);
+    const modelFile = path.join(dir, 'model.p');
+    const modelText = [
+      '@CLASS',
+      'UserModel',
+      '@create[]',
+      '  ^self.addFields[',
+      '    $.isAdmin[$.dbField[is_admin]]',
+      '    $.login[$.dbField[login]]',
+      '  ]',
+      '  $self._defaultOrderBy[$.isAdmn[asc]]',
+      '@list[]',
+      '  $result[]',
+      '@use[]',
+      '  $self.sut[^UserModel::create[]]',
+      '  ^self.sut.new[',
+      '    $.login[user]',
+      '    $.IsAdmin(true)',
+      '  ]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(modelFile, modelText);
+    const docsUri = pathToFileURL(docsFile).href;
+    const modelUri = pathToFileURL(modelFile).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('option-key') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: docsUri, languageId: 'parser3', version: 1, text: docsText },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: modelUri, languageId: 'parser3', version: 1, text: modelText },
+      });
+      const docsDiagnostics = await client.waitForDiagnostics(
+        docsUri,
+        (items) => items.some((item) => item.code === 'option-key'),
+      );
+      expect(docsDiagnostics).toHaveLength(1);
+      expect(docsDiagnostics[0].range.start).toEqual({ line: 4, character: 30 });
+      expect(docsDiagnostics[0].message).toContain('argName');
+      const modelDiagnostics = await client.waitForDiagnostics(
+        modelUri,
+        (items) => items.some((item) => item.code === 'option-key'),
+      );
+      expect(
+        modelDiagnostics
+          .map((item: any) => item.range.start)
+          .sort((a: any, b: any) => a.line - b.line || a.character - b.character),
+      ).toEqual([
+        { line: 7, character: 26 },
+        { line: 14, character: 6 },
+      ]);
+      expect(modelDiagnostics.every((item: any) => item.message.includes('isAdmin'))).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('publishes untainted-json-html diagnostics only for clean output in HTML', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'page.pt');
+    const text = [
+      '@main[aData]',
+      '^if(^json:string[$aData] eq "x"){ok}',
+      '$lSafe[^json:string[$aData]]',
+      '<div>^taint[html][$lSafe]</div>',
+      '<pre>^json:string[$aData]</pre>',
+      '$lRaw[^json:string[$aData]]',
+      '<pre>$lRaw</pre>',
+      '<pre>^taint[html][^json:string[$aData]]</pre>',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('untainted-json-html') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const diagnostics = await client.waitForDiagnostics(
+        uri,
+        (items) => items.filter((item) => item.code === 'untainted-json-html').length >= 2,
+      );
+      expect(diagnostics.map((item: any) => item.range.start)).toEqual([
+        { line: 4, character: 5 },
+        { line: 5, character: 6 },
+      ]);
+      expect(diagnostics.every((item: any) => item.source === 'parser3-apus')).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('publishes call-vs-construct diagnostics and honors rule settings', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'main.p');
+    const text = [
+      '@CLASS',
+      'ActionList',
+      '@OPTIONS',
+      'locals',
+      '@check[aOptions]',
+      '  $lOptions[^hash::create[]]',
+      '  $self._optionActions[^hash::create[]]',
+      '  ^if($lOptions.contains[action]){',
+      '    ^if($self._optionActions.contains[action]){^return[]}',
+      '    $self.prog[$lOptions.action]',
+      '    $ns.[count]',
+      '    $hash.[$key]',
+      '    $$name',
+      '    ${name}',
+      '    ^self.[$name]',
+      '    ^process{ $x.contains[$y] }',
+      '    ^eval($x.contains[$y])',
+      '    ^if(^lOptions.contains[action]){^return[]}',
+      '  }',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: {
+          diagnostics: {
+            rules: {
+              'undefined-local': 'off',
+              'implicit-self-field': 'off',
+              'missing-locals': 'off',
+              'option-key': 'off',
+              'untainted-json-html': 'off',
+              'call-vs-construct': 'warning',
+            },
+          },
+        },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const diagnostics = await client.waitForDiagnostics(
+        uri,
+        (items) => items.filter((item) => item.code === 'call-vs-construct').length >= 2,
+      );
+      expect(diagnostics).toHaveLength(2);
+      expect(diagnostics[0]).toMatchObject({
+        code: 'call-vs-construct',
+        source: 'parser3-apus',
+        severity: 2,
+        range: {
+          start: { line: 7, character: 16 },
+          end: { line: 7, character: 24 },
+        },
+      });
+      expect(diagnostics[1]).toMatchObject({
+        code: 'call-vs-construct',
+        source: 'parser3-apus',
+        severity: 2,
+        range: {
+          start: { line: 8, character: 29 },
+          end: { line: 8, character: 37 },
+        },
+      });
+
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 2 },
+        contentChanges: [
+          {
+            range: {
+              start: { line: 7, character: 6 },
+              end: { line: 7, character: 7 },
+            },
+            text: '^',
+          },
+          {
+            range: {
+              start: { line: 8, character: 8 },
+              end: { line: 8, character: 9 },
+            },
+            text: '^',
+          },
+        ],
+      });
+      await client.waitForDiagnostics(uri, (items) => items.length === 0);
+    } finally {
+      await client.close();
+    }
+
+    const infoClient = new LspClient();
+    try {
+      await infoClient.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: {
+          diagnostics: {
+            rules: {
+              'undefined-local': 'off',
+              'implicit-self-field': 'off',
+              'missing-locals': 'off',
+              'option-key': 'off',
+              'untainted-json-html': 'off',
+              'call-vs-construct': 'information',
+            },
+          },
+        },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      infoClient.notify('initialized', {});
+      infoClient.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const infoDiagnostics = await infoClient.waitForDiagnostics(
+        uri,
+        (items) => items.some((item) => item.code === 'call-vs-construct'),
+      );
+      expect(infoDiagnostics[0]).toMatchObject({
+        code: 'call-vs-construct',
+        source: 'parser3-apus',
+        severity: 3,
+      });
+    } finally {
+      await infoClient.close();
+    }
+
+    const offClient = new LspClient();
+    try {
+      await offClient.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: {
+          diagnostics: {
+            rules: {
+              'undefined-local': 'off',
+              'implicit-self-field': 'off',
+              'missing-locals': 'off',
+              'option-key': 'off',
+              'untainted-json-html': 'off',
+              'call-vs-construct': 'off',
+            },
+          },
+        },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      offClient.notify('initialized', {});
+      offClient.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const emitted = await offClient.waitForDiagnostics(uri, () => true);
+      expect(emitted).toEqual([]);
+    } finally {
+      await offClient.close();
     }
   });
 

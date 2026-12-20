@@ -39,12 +39,33 @@ function bundledServerPath(): string {
   return extensionContext.asAbsolutePath(path.join('dist', 'server.js'));
 }
 
+const DIAGNOSTIC_RULE_IDS = [
+  'undefined-local',
+  'implicit-self-field',
+  'missing-locals',
+  'option-key',
+  'untainted-json-html',
+  'call-vs-construct',
+] as const;
+
+function diagnosticRuleSettings(): Record<string, string> {
+  const config = getConfig();
+  const rules: Record<string, string> = {};
+  for (const id of DIAGNOSTIC_RULE_IDS) {
+    rules[id] = config.get<string>(`diagnostics.${id}`, 'warning');
+  }
+  return rules;
+}
+
 function languageClientOptions(): LanguageClientOptions {
   return {
     documentSelector: [
       { scheme: 'file', language: 'parser3' },
       { scheme: 'untitled', language: 'parser3' },
     ],
+    initializationOptions: {
+      diagnostics: { rules: diagnosticRuleSettings() },
+    },
     outputChannel: output,
     traceOutputChannel: output,
   };
@@ -294,6 +315,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
         event.affectsConfiguration('parser3-apus.trace.server')
       ) {
         await restartClient();
+      }
+      if (event.affectsConfiguration('parser3-apus.diagnostics')) {
+        const active = lifecycle?.client;
+        if (active) {
+          await active.client.sendNotification('workspace/didChangeConfiguration', {
+            settings: { diagnostics: { rules: diagnosticRuleSettings() } },
+          });
+        }
       }
     }),
     vscode.workspace.onDidOpenTextDocument(async (doc) => {

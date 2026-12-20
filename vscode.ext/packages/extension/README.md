@@ -217,6 +217,25 @@ Node.js. For another editor or a system installation, use the standalone
   separating the branches, while other nested calls remain Parser3 holes. The
   extension does not parse PL/SQL or T-SQL.
 
+- LSP diagnostics are published on document open and change for six rules
+  (source `parser3-apus`, warning by default): `undefined-local` (bare read of
+  a name missing from parameters, locals, class fields and methods; templates,
+  dynamic names `$[expr]`, `${…}`, `$$name`, `$obj.[$expr]`,
+  `^self.[$name]`, `^process`/`^eval`, `$match`, `$exception`, `$caller`,
+  foreach and loop variables are skipped), `implicit-self-field` (bare read of
+  a known field or property in an `@OPTIONS locals` class resolves through
+  `$self`), `missing-locals` (class without `@OPTIONS locals` with `$l…`
+  assignments or `^for`), `option-key` (typo in a documented
+  `## aOptions.<name>` option or in an ORM `new`, `modify`, `orderBy`,
+  `groupBy` or `_defaultOrderBy` key), `untainted-json-html` (`^json:string`
+  output into HTML without `^taint[html]` or `^apply-taint[html]`) and
+  `call-vs-construct` (known collection/string method written without `^` on
+  a receiver whose type is known to have that method; v1 has no quick fix;
+  the name list follows the built-in classes cheat sheet in
+  `skills/parser3-apus/SKILL.md`). Each rule accepts `off`, `warning` or
+  `information`; the extension sends the settings to the server on startup
+  and on change.
+
 ## Settings
 
 | Setting | Default | Description |
@@ -225,6 +244,12 @@ Node.js. For another editor or a system installation, use the standalone
 | `parser3-apus.server.path` | `null` | Path to a standalone `parser3-apus-lsp` executable; when unset, the server runs through Node.js built into VS Code. |
 | `parser3-apus.trace.server` | `off` | LSP trace level: `off`, `messages`, `verbose`. |
 | `parser3-apus.indent.commentAware` | `true` | Enable comment-aware indent/outdent. |
+| `parser3-apus.diagnostics.undefined-local` | `warning` | Diagnostic level for undefined local variables and parameters: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.implicit-self-field` | `warning` | Diagnostic level for implicit `$self` field reads in `@OPTIONS locals` classes: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.missing-locals` | `warning` | Diagnostic level for classes that use local variables without `@OPTIONS locals`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.option-key` | `warning` | Diagnostic level for typos in documented options and ORM field keys: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.untainted-json-html` | `warning` | Diagnostic level for untainted `^json:string` output in HTML: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.call-vs-construct` | `warning` | Diagnostic level for known collection/string methods written without `^`: `off`, `warning`, `information`. |
 
 To use semantic tokens, enable `editor.semanticHighlighting.enabled`. Its
 default value `configuredByTheme` follows the active theme; older `.tmTheme`
@@ -282,7 +307,8 @@ example, describe a custom SQL helper or wrapper in
 
 ## Limitations
 
-- No completion or unresolved-reference diagnostics in v1.
+- No completion or unresolved-reference diagnostics in v1. Diagnostics cover
+  only the six rules above.
 - The extension does not resolve dynamic paths, names or receivers,
   `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
   produces no false jumps or diagnostics for them. Template path resolution
@@ -536,6 +562,23 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   расширение размечает как SQL с дырами-разделителями между ветвями, а остальные
   вложенные вызовы оставляет Parser3-дырами. PL/SQL и T-SQL расширение не
   разбирает.
+- LSP публикует диагностики при открытии и изменении документа для шести
+  правил (источник `parser3-apus`, по умолчанию warning): `undefined-local`
+  (чтение имени, которого нет среди параметров, локальных переменных, полей
+  и методов класса; шаблоны, динамические имена `$[expr]`, `${…}`, `$$name`,
+  `$obj.[$expr]`, `^self.[$name]`, `^process`/`^eval`, `$match`, `$exception`,
+  `$caller`, переменные foreach и циклов пропускаются), `implicit-self-field`
+  (чтение известного поля или свойства в классе с `@OPTIONS locals` уходит
+  в `$self`), `missing-locals` (класс без `@OPTIONS locals` с присваиваниями
+  `$l…` или `^for`), `option-key` (опечатка в документированной опции
+  `## aOptions.<name>` или в ORM-ключе `new`, `modify`, `orderBy`, `groupBy`
+  или `_defaultOrderBy`), `untainted-json-html` (вывод `^json:string` в HTML
+  без `^taint[html]` или `^apply-taint[html]`) и `call-vs-construct` (метод
+  коллекции или строки, записанный без `^` у получателя, тип которого знает
+  такой метод; в v1 нет быстрого исправления; список имён следует шпаргалке
+  встроенных классов в `skills/parser3-apus/SKILL.md`). Для каждого правила
+  допустимы `off`, `warning` и `information`; расширение передаёт настройки
+  серверу при запуске и при изменении.
 
 ## Настройки
 
@@ -545,6 +588,12 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.server.path` | `null` | Путь к отдельному исполняемому файлу `parser3-apus-lsp`; если путь не задан, сервер запускается через Node.js, встроенный в VS Code. |
 | `parser3-apus.trace.server` | `off` | Уровень трассировки LSP: `off`, `messages`, `verbose`. |
 | `parser3-apus.indent.commentAware` | `true` | Включает comment-aware отступы (indent/outdent). |
+| `parser3-apus.diagnostics.undefined-local` | `warning` | Уровень диагностики неопределённых локальных переменных и параметров: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.implicit-self-field` | `warning` | Уровень диагностики неявного чтения поля через `$self` в классах с `@OPTIONS locals`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.missing-locals` | `warning` | Уровень диагностики классов с локальными переменными без `@OPTIONS locals`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.option-key` | `warning` | Уровень диагностики опечаток в документированных опциях и ORM-ключах: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.untainted-json-html` | `warning` | Уровень диагностики неэкранированного вывода `^json:string` в HTML: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.call-vs-construct` | `warning` | Уровень диагностики известных методов коллекций и строк без `^`: `off`, `warning`, `information`. |
 
 Чтобы семантические токены работали, включите настройку
 `editor.semanticHighlighting.enabled`. Значение по умолчанию
@@ -604,7 +653,8 @@ CST.
 
 ## Ограничения
 
-- В v1 нет автодополнения и диагностик неразрешённых ссылок.
+- В v1 нет автодополнения и диагностик неразрешённых ссылок. Диагностики
+  покрывают только шесть правил выше.
 - Расширение не разрешает динамические пути, имена и получатели, код
   `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
   них ложных переходов и диагностик. Разрешение путей шаблонов приближает
