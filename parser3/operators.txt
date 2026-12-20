@@ -860,9 +860,9 @@ apus/crypto
     ^apus/crypto:argon2id-verify[password;phc]
         checks password against a full phc string, returns bool; wrong password returns false
         phc must have all five fields: $argon2id$v=19$m=..,t=..,p=..$salt$hash
-        incomplete phc (without salt or hash) -> apus/crypto: argon2id hash string must be complete
+        incomplete phc (without password salt or hash) -> apus/crypto: argon2id hash string must be complete
         broken phc -> the same errors as argon2id-crypt; password rules are the same
-        recomputes the hash with parameters and salt from phc; compares via CRYPTO_memcmp
+        recomputes the hash with parameters and password salt from phc; compares via CRYPTO_memcmp
         computed hash and password are wiped (ADR 0013)
     P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body

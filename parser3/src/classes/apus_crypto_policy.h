@@ -236,14 +236,14 @@ enum class Argon2_status : std::uint8_t {
 
 /// Что адаптер должен вычислить для вызова argon2id-crypt или argon2id-verify.
 struct Argon2_request {
-	unsigned m = ARGON2_DEFAULT_M_KIB;  ///< memory in KiB
-	unsigned t = ARGON2_DEFAULT_T;      ///< iterations
-	unsigned p = ARGON2_DEFAULT_P;      ///< lanes, computed sequentially
+	unsigned m = ARGON2_DEFAULT_M_KIB;  ///< память, КиБ
+	unsigned t = ARGON2_DEFAULT_T;      ///< число итераций
+	unsigned p = ARGON2_DEFAULT_P;      ///< полосы (lanes), считаются последовательно
 	std::size_t salt_len = ARGON2_SALT_BYTES;
 	std::size_t hash_len = ARGON2_DEFAULT_HASH_BYTES;
-	bool has_salt = false;  ///< false: generate ARGON2_SALT_BYTES bytes
+	bool has_salt = false;  ///< false: сгенерировать ARGON2_SALT_BYTES байт
 	std::string salt;
-	std::string hash;       ///< декодированный сохранённый хеш, если он есть
+	std::string hash;       ///< декодированный хеш из строки для argon2id-verify
 };
 
 constexpr bool base64_is_space(char c) noexcept {
@@ -539,7 +539,7 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 }
 
 /// Разбирает хеш-строку argon2id-verify. Принимается только полная PHC-строка
-/// из пяти полей; допустимый префикс без соли или хеша даёт Incomplete.
+/// из пяти полей; допустимый префикс без соли пароля или хеша даёт Incomplete.
 inline Argon2_status parse_argon2_verify_hash_string(std::string_view raw,
 		Argon2_request &request) {
 	Argon2_status status = parse_argon2_hash_string(raw, request);
