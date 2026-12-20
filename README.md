@@ -414,7 +414,7 @@ win32-зависимости) — отдельный тикет T28. Локал
 - `skills/` — MIT, см. `skills/LICENSE.md`.
 - `.opencode/skills/code-simplifier/` — сторонний скилл Anthropic под
   Apache-2.0, см. `.opencode/skills/code-simplifier/LICENSE`; источник и
-  изменения перечислены в начале `SKILL.md`.
+  изменения перечислены в начале `SKILL.md`.
 - Остальные наши файлы (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) —
   GPLv2, совместимо с Parser3; полный текст лежит в корневом `LICENSE.md`.
   GPL, ранее проставленный в `lab/` и `vscode.ext/`, был ошибкой; его
