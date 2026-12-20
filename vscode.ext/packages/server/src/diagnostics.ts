@@ -825,12 +825,18 @@ function hasDefaultGetterInFile(parsed: ParseResult, className: string): boolean
       if (decl.name === current && decl.baseName) queue.push(decl.baseName);
     }
     for (const call of parsed.symbols.calls) {
+      if (call.enclosingMethod?.className !== current) continue;
       if (
-        call.methodName !== 'assignModule' ||
-        call.enclosingMethod?.className !== current
+        call.callSyntax === 'static' &&
+        ['pfChainMixin', 'pfModelChainMixin'].includes(call.className ?? '') &&
+        call.methodName === 'mixin'
       ) {
+        for (const mixin of ['pfChainMixin', 'pfModelChainMixin']) {
+          if (localClasses.has(mixin)) queue.push(mixin);
+        }
         continue;
       }
+      if (call.methodName !== 'assignModule') continue;
       for (const arg of call.arguments) {
         if (arg.syntax !== 'square') continue;
         const content = parsed.text.slice(arg.contentRange.start, arg.contentRange.end);
@@ -1015,6 +1021,7 @@ function receiverIsDate(
       }
     }
     const fieldName = segments[1]!;
+    let latestSameMethod: VariableOccurrence | undefined;
     for (const candidateFile of searchFiles) {
       for (const occurrence of candidateFile.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
@@ -1023,23 +1030,26 @@ function receiverIsDate(
         );
         if (!occurrenceMethod || !classes.has(occurrenceMethod.className)) continue;
         if (
-          ['self', 'this', 'aThis'].includes(occurrence.rawName) &&
-          occurrence.propertyChain.length === 1 &&
-          occurrence.propertyChain[0] === fieldName &&
-          isDateConstructText(putConstructText(candidateFile, occurrence))
+          !['self', 'this', 'aThis'].includes(occurrence.rawName) ||
+          occurrence.propertyChain.length !== 1 ||
+          occurrence.propertyChain[0] !== fieldName
         ) {
-          if (
-            candidateFile === file &&
-            occurrenceMethod === method &&
-            occurrence.range.end > call.range.start
-          ) {
-            continue;
-          }
-          return true;
+          continue;
         }
+        if (candidateFile === file && occurrenceMethod === method) {
+          if (occurrence.range.end > call.range.start) continue;
+          if (!latestSameMethod || occurrence.range.start > latestSameMethod.range.start) {
+            latestSameMethod = occurrence;
+          }
+          continue;
+        }
+        if (isDateConstructText(putConstructText(candidateFile, occurrence))) return true;
       }
     }
-    return false;
+    return (
+      !!latestSameMethod &&
+      isDateConstructText(putConstructText(file, latestSameMethod))
+    );
   }
   if (segments.length !== 1 || !method) return false;
   let latest: VariableOccurrence | undefined;

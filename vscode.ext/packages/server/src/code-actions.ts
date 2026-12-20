@@ -531,6 +531,14 @@ function diagnosticQuickFixes(
   return actions;
 }
 
+export function getDiagnosticCodeActions(
+  file: IndexedFile,
+  diagnostics: Diagnostic[],
+  position: { line: number; character: number },
+): CodeAction[] {
+  return diagnosticQuickFixes(file, diagnostics, positionToOffset(file.text, position));
+}
+
 export function getCodeActions(
   workspace: WorkspaceManager,
   uri: string,

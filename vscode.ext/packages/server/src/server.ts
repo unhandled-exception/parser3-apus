@@ -27,7 +27,7 @@ import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getHover } from './hover';
 import { getPrepareRename, getRenameEdits } from './rename';
-import { getCodeActions } from './code-actions';
+import { getCodeActions, getDiagnosticCodeActions } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import { IndexedFile, WorkspaceManager } from './project';
@@ -394,16 +394,25 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onCodeAction((params) => {
     if (!workspace) return [];
-    documents.ensureParsed(params.textDocument.uri);
+    const state = documents.ensureParsed(params.textDocument.uri);
     const located = workspace.locate(params.textDocument.uri);
-    const diagnostics =
-      located.file && workspace
-        ? collectDiagnostics({
-            file: located.file,
-            project: located.project,
-            rules: diagnosticRules,
-          })
-        : params.context.diagnostics;
+    if (!located.file) {
+      if (!state) return [];
+      const file: IndexedFile = {
+        path: params.textDocument.uri,
+        uri: params.textDocument.uri,
+        text: state.document.getText(),
+        parse: state.parsed,
+        external: false,
+      };
+      const diagnostics = collectDiagnostics({ file, rules: diagnosticRules });
+      return getDiagnosticCodeActions(file, diagnostics, params.range.start);
+    }
+    const diagnostics = collectDiagnostics({
+      file: located.file,
+      project: located.project,
+      rules: diagnosticRules,
+    });
     return getCodeActions(
       workspace,
       params.textDocument.uri,
