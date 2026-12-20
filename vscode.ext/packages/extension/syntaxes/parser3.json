@@ -106,7 +106,7 @@
           "patterns": [
             { "include": "#line-comment" },
             {
-              "name": "keyword.other.option.parser3",
+              "name": "entity.name.type.class.parser3",
               "match": "^[ \\t]*[^#\\s][^\\n\\r]*$"
             }
           ]

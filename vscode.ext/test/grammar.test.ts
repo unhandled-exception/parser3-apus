@@ -123,7 +123,7 @@ describe('TextMate grammar', () => {
     expect(hasScope(scopesOf(lines, '/lib/base.p'), 'string.unquoted.path')).toBe(true);
     expect(hasScope(scopesOf(lines, '@CLASS'), 'keyword.control.directive')).toBe(true);
     expect(hasScope(scopesOf(lines, 'apus/example'), 'entity.name.type.class')).toBe(true);
-    expect(hasScope(scopesOf(lines, 'partial'), 'keyword.other.option')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'partial'), 'entity.name.type.class')).toBe(true);
     expect(hasScope(scopesOf(lines, 'Parent'), 'entity.name.type.class')).toBe(true);
     expect(hasScope(scopesOf(lines, 'oneOf'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'list'), 'variable.parameter')).toBe(true);
@@ -227,7 +227,7 @@ describe('TextMate grammar', () => {
       expect(line.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
     }
     expect(hasScope(scopesOf(lines, 'lib/x.p'), 'string.unquoted.path')).toBe(true);
-    expect(hasScope(scopesOf(lines, 'partial'), 'keyword.other.option')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'partial'), 'entity.name.type.class')).toBe(true);
     expect(hasScope(scopesOf(lines, 'MyClass'), 'entity.name.type.class')).toBe(true);
     expect(hasScope(scopesOf(lines, 'Parent'), 'entity.name.type.class')).toBe(true);
 
@@ -308,7 +308,7 @@ describe('TextMate grammar', () => {
     expect(hasScope(scopesOf(lines, 'pfClass'), 'entity.name.type.class')).toBe(true);
     const optionsLine = lines.find((tokens) => tokens.map((t) => t.text).join('') === '@OPTIONS')!;
     expect(optionsLine.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
-    expect(hasScope(scopesOf(lines, 'locals'), 'keyword.other.option')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'locals'), 'entity.name.type.class')).toBe(true);
     expect(hasScope(scopesOf(lines, '@auto'), 'entity.name.function')).toBe(true);
 
     const contexts = [
