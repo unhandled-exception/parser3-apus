@@ -1,4 +1,3 @@
-import * as path from 'path';
 import { Diagnostic, DiagnosticSeverity } from 'vscode-languageserver/node';
 import { collectDiagnostics, DiagnosticRuleSettings } from './diagnostics';
 import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
@@ -39,13 +38,8 @@ const EMPTY_SUMMARY: WorkspaceLintSummary = {
   informations: 0,
 };
 
-function isInsideRoot(root: string, filePath: string): boolean {
-  const rel = path.relative(root, filePath);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
-
 export function isWorkspaceLintFile(project: ProjectIndex, file: IndexedFile): boolean {
-  if (!isInsideRoot(project.root, file.path)) return false;
+  if (project.relativePathInside(file.path) === undefined) return false;
   if (!/\.(p|pt)$/i.test(file.path)) return false;
   if (project.isIgnoredPath(file.path)) return false;
   const settings = project.getSnapshot().project;
@@ -96,10 +90,7 @@ export async function lintWorkspace(
         return { cancelled: true, folders: [], summary: { ...EMPTY_SUMMARY } };
       }
       seenPaths.add(file.path);
-      const relativePath = path
-        .relative(project.root, file.path)
-        .split(path.sep)
-        .join('/');
+      const relativePath = project.relativePathInside(file.path)!;
       files.push({
         uri: file.uri,
         relativePath,
