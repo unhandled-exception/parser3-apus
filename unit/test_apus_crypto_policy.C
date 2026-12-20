@@ -300,7 +300,7 @@ int main() {
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$", req),
 		Argon2_status::BadFormat);
 
-	// argon2id-verify: only a full five-field PHC string is accepted
+	// argon2id-verify: принимается только полная PHC-строка из пяти полей
 	const std::string full_hash =
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32;
 	std::string hash32_bytes;
@@ -328,7 +328,7 @@ int main() {
 	CHECK_EQ(req.hash, hash16_bytes);
 	CHECK_EQ(req.hash_len, static_cast<std::size_t>(16));
 
-	// A valid prefix without salt or hash is incomplete, not malformed.
+	// Допустимый префикс без соли или хеша — неполная строка, а не битая.
 	const std::string incomplete_hash_strings[] = {
 		"",
 		"  \t\n",
@@ -343,7 +343,7 @@ int main() {
 			Argon2_status::Incomplete);
 	}
 
-	// Malformed strings keep the same status and text as argon2id-crypt.
+	// Битая строка получает тот же статус и текст, что в argon2id-crypt.
 	struct BrokenHashString {
 		std::string text;
 		Argon2_status status = Argon2_status::BadFormat;
