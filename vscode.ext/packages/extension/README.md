@@ -306,9 +306,22 @@ in portable catalog files:
 
 The catalog has the sections `classes`, `sqlRules`, `settings.sql`
 (`defaultDialect`, `heuristic.enabled`, `include`, `exclude`) and `project`
-(`documentRoot`, `classPathRoots`, `include`, `exclude`). The server rejects
-invalid layers as a whole and reports file and JSON Pointer errors. It keeps the
-last valid snapshot and reloads the catalog without reparsing the CST.
+(`documentRoot`, `classPathRoots`, `include`, `exclude`, `useGitignore`). The
+server rejects invalid layers as a whole and reports file and JSON Pointer
+errors. It keeps the last valid snapshot and reloads the catalog without
+reparsing the CST.
+
+The `project.useGitignore` field (default `true`) excludes files covered by
+`.gitignore` in the workspace folder root and nested directories from indexing
+and checks, using full git rules: `!`, leading `/`, trailing `/`, `**`; a file
+inside an excluded directory cannot be re-included with `!`. Ignoring is an
+additional layer on top of `project.include` and `project.exclude`: `include`
+does not bring an ignored file back. Ignored files do not take part in
+navigation, semantic tokens or SQL contexts; automatic diagnostics for an open
+ignored file are suppressed, but the Lint File command still checks it. Explicit
+references (`@USE`, `^use`, `classDef`, template paths) into an ignored file
+still resolve. In a multi-root workspace, `.gitignore` applies separately to
+each workspace folder.
 
 Project `sqlRules` support three match kinds: `call`, `option` and
 `method-body`. A `method-body` rule accepts `methods`, `namePattern` and an
@@ -690,10 +703,21 @@ SQL-настройки и данные каталога расширение х
 
 Каталог состоит из секций `classes`, `sqlRules`, `settings.sql`
 (`defaultDialect`, `heuristic.enabled`, `include`, `exclude`) и `project`
-(`documentRoot`, `classPathRoots`, `include`, `exclude`). Невалидные слои сервер
-отклоняет целиком и возвращает ошибки с указанием файла и JSON Pointer. При этом
-он сохраняет последний валидный снимок и перезагружает каталог без переразбора
-CST.
+(`documentRoot`, `classPathRoots`, `include`, `exclude`, `useGitignore`).
+Невалидные слои сервер отклоняет целиком и возвращает ошибки с указанием файла
+и JSON Pointer. При этом он сохраняет последний валидный снимок и перезагружает
+каталог без переразбора CST.
+
+Поле `project.useGitignore` (по умолчанию `true`) исключает из индексации и
+проверок файлы, покрытые `.gitignore` в корне папки workspace и во вложенных
+каталогах, по полным правилам git: `!`, ведущий `/`, завершающий `/`, `**`;
+файл из исключённого каталога нельзя вернуть через `!`. Игнорирование действует
+поверх `project.include` и `project.exclude`: `include` не возвращает
+игнорируемый файл. Игнорируемые файлы не попадают в навигацию, семантические
+токены и SQL-контексты; автоматические диагностики открытого игнорируемого файла
+не показываются, но команда Lint File проверяет его. Явные ссылки (`@USE`,
+`^use`, `classDef`, путь шаблона) в игнорируемый файл продолжают разрешаться.
+В multi-root workspace `.gitignore` действует отдельно в каждой рабочей папке.
 
 Проектные `sqlRules` поддерживают три вида правил: `call`, `option` и
 `method-body`. Правило `method-body` принимает `methods`, `namePattern` и

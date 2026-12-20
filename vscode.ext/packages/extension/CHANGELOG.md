@@ -7,6 +7,10 @@
 
 ### Добавлено
 
+- Поле `project.useGitignore` в `catalog.json` (по умолчанию `true`): файлы,
+  покрытые `.gitignore`, не индексируются и не проверяются автоматическими
+  диагностиками и `Lint Workspace`; явные ссылки на них разрешаются, а
+  `Lint File` проверяет такой файл по явному запросу.
 - Команда `Parser3 APUS: Lint Workspace` (`parser3-apus.lintWorkspace`):
   проверка всех `.p`/`.pt` файлов workspace теми же диагностиками с публикацией
   в Problems, полным списком в канале **Parser3 APUS**, сводкой и кнопкой

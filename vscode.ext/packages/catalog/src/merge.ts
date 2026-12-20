@@ -74,6 +74,7 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
     classPathRoots: [],
     include: [],
     exclude: [],
+    useGitignore: true,
   };
 
   for (const { origin, layer } of layers) {
@@ -109,6 +110,7 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
       if (project.classPathRoots !== undefined) projectSettings.classPathRoots = [...project.classPathRoots];
       if (project.include !== undefined) projectSettings.include = [...project.include];
       if (project.exclude !== undefined) projectSettings.exclude = [...project.exclude];
+      if (project.useGitignore !== undefined) projectSettings.useGitignore = project.useGitignore;
     }
   }
 

@@ -103,6 +103,14 @@ class LspClient {
     this.child.stdin.write(`Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`);
   }
 
+  notificationCount(method: string, uri?: string): number {
+    return this.notifications.filter(
+      (msg) =>
+        msg.method === method &&
+        (uri === undefined || msg.params?.uri === uri),
+    ).length;
+  }
+
   latestDiagnostics(uri: string): any[] | undefined {
     for (let i = this.notifications.length - 1; i >= 0; i--) {
       const msg = this.notifications[i];
@@ -1924,6 +1932,188 @@ describe('LSP server over stdio', () => {
         (items) => items.length === 0,
       );
       expect(closedDiagnostics).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('ignores gitignored files in indexing and checks, but resolves explicit links and lints them on demand', async () => {
+    const dir = tmpDir();
+    const localFile = path.join(dir, 'local.p');
+    const generatedFile = path.join(dir, 'generated', 'bad.p');
+    const keptFile = path.join(dir, 'kept.p');
+    const useFile = path.join(dir, 'use.p');
+    fs.mkdirSync(path.join(dir, 'generated'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'generated/\nlocal.p\n');
+    const localText = '@CLASS\nLocal\n@run[]\n  $lLocked[1]\n';
+    const keptText = '@CLASS\nKept\n@run[]\n  $lLocked[1]\n';
+    const useText = '@USE\nlocal.p\n@CLASS\nUse\n@run[]\n  $result[ok]\n';
+    fs.writeFileSync(localFile, localText);
+    fs.writeFileSync(generatedFile, '@CLASS\nGenerated\n@run[]\n  $lLocked[1]\n');
+    fs.writeFileSync(keptFile, keptText);
+    fs.writeFileSync(useFile, useText);
+    const localUri = pathToFileURL(localFile).href;
+    const keptUri = pathToFileURL(keptFile).href;
+    const useUri = pathToFileURL(useFile).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: localUri, languageId: 'parser3', version: 1, text: localText },
+      });
+      await client.waitForDiagnostics(localUri, (items) => items.length === 0);
+      expect(client.latestDiagnostics(localUri)).toEqual([]);
+
+      const semantic = await client.request('textDocument/semanticTokens/full', {
+        textDocument: { uri: localUri },
+      });
+      expect(semantic.result.data).toEqual([]);
+
+      const lintFile = await client.request('parser3-apus/lintFile', { uri: localUri });
+      expect(lintFile.result).toMatchObject({ uri: localUri, relativePath: 'local.p' });
+      expect(
+        lintFile.result.diagnostics.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: useUri, languageId: 'parser3', version: 1, text: useText },
+      });
+      await client.request('textDocument/definition', {
+        textDocument: { uri: useUri },
+        position: { line: 1, character: 0 },
+      }).then((response) => {
+        expect(
+          Array.isArray(response.result) &&
+            response.result.some((loc: { uri: string }) => loc.uri === localUri),
+        ).toBe(true);
+      });
+      const symbols = await client.request('workspace/symbol', { query: 'Local' });
+      expect(symbols.result).toEqual([]);
+
+      const result = (await client.request('parser3-apus/lintWorkspace', {})).result;
+      expect(result.cancelled).toBe(false);
+      const byPath = new Map(
+        result.folders[0].files.map((file: any) => [file.relativePath, file] as const),
+      );
+      expect([...byPath.keys()].sort()).toEqual(['kept.p', 'use.p']);
+      expect(result.summary.checkedFiles).toBe(2);
+      expect(
+        byPath.get('kept.p')?.diagnostics.some(
+          (item: any) => item.code === 'missing-locals',
+        ),
+      ).toBe(true);
+      await client.waitForDiagnostics(keptUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('applies .gitignore per workspace root in multi-root mode', async () => {
+    const parent = tmpDir();
+    const rootA = path.join(parent, 'rootA');
+    const rootB = path.join(parent, 'rootB');
+    fs.mkdirSync(rootA, { recursive: true });
+    fs.mkdirSync(rootB, { recursive: true });
+    fs.writeFileSync(path.join(rootA, '.gitignore'), 'a-ignored.p\n');
+    fs.writeFileSync(path.join(rootA, 'a-ignored.p'), '@main[]\n$lA[1]\n');
+    fs.writeFileSync(path.join(rootA, 'a-kept.p'), '@main[]\n$lA[1]\n');
+    fs.writeFileSync(path.join(rootB, 'a-ignored.p'), '@main[]\n$lB[1]\n');
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [
+          { uri: pathToFileURL(rootA).href, name: 'rootA' },
+          { uri: pathToFileURL(rootB).href, name: 'rootB' },
+        ],
+      });
+      client.notify('initialized', {});
+      const result = (await client.request('parser3-apus/lintWorkspace', {})).result;
+      expect(result.folders).toHaveLength(2);
+      const byRoot = new Map(
+        result.folders.map((folder: any) => [
+          folder.root,
+          folder.files.map((file: any) => file.relativePath).sort(),
+        ]),
+      );
+      expect(byRoot.get(rootA)).toEqual(['a-kept.p']);
+      expect(byRoot.get(rootB)).toEqual(['a-ignored.p']);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('does not reload the workspace when an ignored file changes', async () => {
+    const dir = tmpDir();
+    const openFile = path.join(dir, 'open.p');
+    const openText = '@CLASS\nOpen\n@run[]\n  $lLocked[1]\n';
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'ignored.p\n');
+    fs.writeFileSync(openFile, openText);
+    const openUri = pathToFileURL(openFile).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: openUri, languageId: 'parser3', version: 1, text: openText },
+      });
+      await client.waitForDiagnostics(openUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const before = client.notificationCount('textDocument/publishDiagnostics', openUri);
+      fs.writeFileSync(path.join(dir, 'ignored.p'), '@main[]\n$lIgnored[1]\n');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(client.notificationCount('textDocument/publishDiagnostics', openUri)).toBe(before);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('reloads the workspace and clears scan diagnostics when .gitignore changes', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'kept.p');
+    const text = '@CLASS\nKept\n@run[]\n  $lLocked[1]\n';
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      const before = (await client.request('parser3-apus/lintWorkspace', {})).result;
+      expect(before.summary.checkedFiles).toBe(1);
+      await client.waitForDiagnostics(uri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+      fs.writeFileSync(path.join(dir, '.gitignore'), 'kept.p\n');
+      const diagnostics = await client.waitForDiagnostics(uri, (items) => items.length === 0);
+      expect(diagnostics).toEqual([]);
+      const after = (await client.request('parser3-apus/lintWorkspace', {})).result;
+      expect(after.summary.checkedFiles).toBe(0);
     } finally {
       await client.close();
     }

@@ -427,6 +427,22 @@ describe('catalog merging', () => {
     expect(snapshot.project.include).toEqual(['**/*.p']);
   });
 
+  it('accepts project.useGitignore with default true and overrides per layer', () => {
+    const valid = validateLayer({ schemaVersion: 1, project: { useGitignore: false } });
+    expect(valid.ok).toBe(true);
+    expect(valid.value?.project?.useGitignore).toBe(false);
+    const invalid = validateLayer({ schemaVersion: 1, project: { useGitignore: 'no' } });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.errors[0].pointer).toBe('/project/useGitignore');
+    const defaults = mergeLayers([{ origin: 'builtin', layer: { schemaVersion: 1 } }]);
+    expect(defaults.project.useGitignore).toBe(true);
+    const overridden = mergeLayers([
+      { origin: 'builtin', layer: { schemaVersion: 1, project: { useGitignore: true } } },
+      { origin: 'user', layer: { schemaVersion: 1, project: { useGitignore: false } } },
+    ]);
+    expect(overridden.project.useGitignore).toBe(false);
+  });
+
   it('treats disabled as a per-id tombstone without prefix cascading', () => {
     const rule = (id: string, extra: Record<string, unknown> = {}) => ({
       id,

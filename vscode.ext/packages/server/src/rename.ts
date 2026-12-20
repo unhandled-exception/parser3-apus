@@ -1098,7 +1098,7 @@ function collectClassEdits(
   const add = (file: IndexedFile, range: Range, text = newName): void => {
     edits.push({ file, range, newText: text });
   };
-  for (const declaration of project.findClassDeclarations(className)) {
+  for (const declaration of project.findVisibleClassDeclarations(className)) {
     add(declaration.file, declaration.decl.nameRange);
     if (declaration.decl.baseName === className && declaration.decl.baseRange) {
       add(declaration.file, declaration.decl.baseRange);

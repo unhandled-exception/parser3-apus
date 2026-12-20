@@ -37,9 +37,10 @@ import {
   WorkspaceLintFileResult,
   WorkspaceLintResult,
 } from './lint-workspace';
-import { IndexedFile, WorkspaceManager } from './project';
+import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
+import { relativePathInside } from './util';
 
 export interface ServerOptions {
   debounceMs?: number;
@@ -53,6 +54,12 @@ function uriToWorkspacePath(uri: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+function isIgnoredUri(project: ProjectIndex | undefined, uri: string): boolean {
+  if (!project) return false;
+  const fsPath = uriToWorkspacePath(uri);
+  return fsPath !== undefined && project.isIgnoredPath(fsPath);
 }
 
 function rootPathsFromInitialize(params: InitializeParams): string[] {
@@ -113,6 +120,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   ): void => {
     if (!workspace) return;
     const located = workspace.locate(uri);
+    if (isIgnoredUri(located.project, uri)) {
+      connection.sendDiagnostics({ uri, diagnostics: [] });
+      return;
+    }
     if (!located.file) {
       let parseResult = parsed;
       let content = text;
@@ -158,7 +169,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     for (const uri of workspaceScan.keys()) {
       if (documents.has(uri)) continue;
       const located = workspace.locate(uri);
-      if (!located.file) {
+      if (!located.file || isIgnoredUri(located.project, uri)) {
         connection.sendDiagnostics({ uri, diagnostics: [] });
         continue;
       }
@@ -233,7 +244,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       try {
         const watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
           const name = filename?.toString() ?? '';
-          if (name && !/\.(p|pt|html|htm)$/i.test(name)) return;
+          const isGitignore = /(^|[\\/])\.gitignore$/i.test(name);
+          if (name && !/\.(p|pt|html|htm)$/i.test(name) && !isGitignore) return;
+          if (name && !isGitignore) {
+            const full = path.join(root, name);
+            const project = workspace?.findProjectForPath(full);
+            if (project?.isIgnoredPath(full)) return;
+          }
           scheduleWorkspaceReload();
         });
         watcher.on('error', () => {
@@ -247,10 +264,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     // Наблюдаем за достижимыми внешними файлами (например, целями CLASS_PATH
     // вне workspace и явно указанными .html) и их удалением.
     const isInsideRoot = (filePath: string): boolean =>
-      roots.some((root) => {
-        const rel = path.relative(root, filePath);
-        return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-      });
+      roots.some((root) => relativePathInside(root, filePath) !== undefined);
     const externalDirs = new Map<string, Set<string>>();
     for (const project of workspace.getProjects()) {
       for (const file of project.getFiles()) {
@@ -346,6 +360,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     output('info', 'Parser3 APUS language server initialized');
   });
 
+  const isIgnoredDocument = (uri: string): boolean => {
+    if (!workspace) return false;
+    return isIgnoredUri(workspace.locate(uri).project, uri);
+  };
+
   connection.onDidChangeConfiguration((change) => {
     const settings = change.settings as Record<string, unknown> | null | undefined;
     if (!settings || typeof settings !== 'object' || !('diagnostics' in settings)) return;
@@ -406,13 +425,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onDefinition((params) => {
-    if (!workspace) return [];
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
     return getDefinition(workspace, params.textDocument.uri, params.position);
   });
 
   connection.onReferences((params) => {
-    if (!workspace) return [];
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
     return getReferences(
       workspace,
@@ -423,19 +442,19 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onHover((params) => {
-    if (!workspace) return null;
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     return getHover(workspace, params.textDocument.uri, params.position);
   });
 
   connection.onPrepareRename((params) => {
-    if (!workspace) return null;
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     return getPrepareRename(workspace, params.textDocument.uri, params.position);
   });
 
   connection.onRenameRequest((params) => {
-    if (!workspace) return null;
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     const result = getRenameEdits(
       workspace,
@@ -450,7 +469,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onCodeAction((params) => {
-    if (!workspace) return [];
+    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     const state = documents.ensureParsed(params.textDocument.uri);
     const located = workspace.locate(params.textDocument.uri);
     if (!located.file) {
@@ -479,6 +498,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onDocumentHighlight((params) => {
+    if (isIgnoredDocument(params.textDocument.uri)) return null;
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return null;
     const located = workspace?.locate(params.textDocument.uri);
@@ -503,11 +523,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!workspace) return [];
     documents.ensureParsed(params.textDocument.uri);
     const { file, project } = workspace.locate(params.textDocument.uri);
-    if (!file || !project) return [];
+    if (!file || !project || isIgnoredUri(project, params.textDocument.uri)) return [];
     return getDocumentLinks(file, project);
   });
 
   connection.onDocumentSymbol((params) => {
+    if (isIgnoredDocument(params.textDocument.uri)) return [];
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return [];
     return getDocumentSymbols(state.parsed, state.document.getText());
@@ -556,22 +577,25 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       const located = workspace.locate(uri);
       const indexedFile = located.file;
       const project = located.project;
+      const fsPath = uriToWorkspacePath(uri);
       let file: IndexedFile | undefined;
       let relativePath = uri;
       if (indexedFile && project) {
         file = indexedFile;
-        relativePath = path
-          .relative(project.root, indexedFile.path)
-          .split(path.sep)
-          .join('/');
+        relativePath = project.relativePathInside(indexedFile.path) ?? uri;
       } else if (state) {
         file = {
-          path: uri,
+          path: fsPath ?? uri,
           uri,
           text: state.document.getText(),
           parse: state.parsed,
           external: false,
         };
+        const relPath =
+          project && fsPath && project.isIgnoredPath(fsPath)
+            ? project.relativePathInside(fsPath)
+            : undefined;
+        if (relPath) relativePath = relPath;
       }
       if (!file) return null;
       const diagnostics = collectDiagnostics({

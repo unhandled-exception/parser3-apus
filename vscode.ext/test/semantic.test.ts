@@ -403,6 +403,20 @@ describe('semantic tokens', () => {
     }
   });
 
+  it('emits no semantic tokens for gitignored files loaded by an explicit reference', () => {
+    const { dir, ws } = setupProject({
+      '.gitignore': 'lib/**\n',
+      'lib/util.p': '@CLASS\nUtil\n@run[]\n  $result[1]\n',
+      'main.p': '@USE\nlib/util.p\n@main[]\n^Util:run[]\n',
+    });
+    const ignoredFile = path.join(dir, 'lib', 'util.p');
+    const project = ws.getProjects()[0];
+    expect(project.isIgnoredPath(ignoredFile)).toBe(true);
+    const file = ws.findFileByUri(pathToFileURL(ignoredFile).href);
+    expect(file).toBeDefined();
+    expect(computeSemanticTokens(file!, project, ws.getSnapshot())).toEqual([]);
+  });
+
   it('does not emit defaultLibrary for user/project catalog classes', () => {
     const { dir, ws } = setupProject(
       { 'main.p': '@main[]\n^MyTool:ping[]\n^MyTool::create[]\n' },

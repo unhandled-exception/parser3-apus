@@ -88,9 +88,10 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
 
 Запрос `parser3-apus/lintWorkspace` без параметров проходит по индексным файлам
 `.p`/`.pt` всех workspace-проектов внутри корней workspace с учётом
-`documentRoot`, `include`/`exclude` и `classPath`, собирает диагностики теми же
-правилами и настройками, публикует `textDocument/publishDiagnostics` для всех
-проверенных файлов и возвращает `folders` (корень папки и файлы с `uri`,
+`documentRoot`, `include`/`exclude`, `project.useGitignore` и `classPath`,
+собирает диагностики теми же правилами и настройками, публикует
+`textDocument/publishDiagnostics` для всех проверенных файлов и возвращает
+`folders` (корень папки и файлы с `uri`,
 `relativePath`, `diagnostics`) и `summary` (`checkedFiles`, `problemFiles`,
 `problems`, `errors`, `warnings`, `informations`). Пустые списки диагностик тоже
 публикуются, чтобы очистить старые результаты. Отмена через `$/cancelRequest`
@@ -119,6 +120,14 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
 Слои сливаются в порядке `builtin < user < project`. Невалидные слои сервер
 отклоняет с диагностикой файла и JSON Pointer. Последний валидный снимок
 сохраняется, а перезагрузка по изменениям файлов идёт без переразбора CST.
+
+Поле `project.useGitignore` (по умолчанию `true`) включает фильтрацию по
+`.gitignore` в корне workspace и во вложенных каталогах по полным правилам git
+(`!`, ведущий `/`, завершающий `/`, `**`; файл из исключённого каталога нельзя
+вернуть через `!`). Игнорируемые файлы не индексируются и не проверяются, явные
+ссылки на них разрешаются, а открытый игнорируемый файл не получает
+автоматических диагностик; `parser3-apus/lintFile` проверяет его по явному
+запросу. Значение `false` выключает фильтрацию.
 
 ## Упаковка и релиз
 
