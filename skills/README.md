@@ -95,7 +95,7 @@ Parser3**» (или «без Apus», `upstream only`). Агент игнорир
 
 ## Версионирование
 
-У обоих скиллов общая версия: `0.7.0-dev` на `apus-dev`. Источник версии —
+У обоих скиллов общая версия: `0.8.0-dev` на `apus-dev`. Источник версии —
 `skills/package.json`. Скрипт `node tools/skills-version.mjs --write`
 синхронизирует `metadata.version` в обоих `SKILL.md` и версию
 в `.claude-plugin/plugin.json` и `.claude-plugin/marketplace.json`,
