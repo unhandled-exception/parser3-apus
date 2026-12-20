@@ -736,6 +736,7 @@ options:
 ]
 
 @testInvalidDoubleError[]
+## Ошибка типа double: нечисловое значение даёт apus.argparse.exit с usage-телом.
   ^self.parser.addArgument[--ratio;$.type[double]]
   $lResult[^self.parseExit[^array::create[--ratio;x]]]
   ^self.assertEq[$lResult.type;apus.argparse.exit]
@@ -744,6 +745,7 @@ prog: error: argument --ratio: invalid float value: 'x'
 ]
 
 @testEmptyChoicesAndExplicitEmptyValue[]
+## Пустой choices и явное пустое значение: пустая строка принимается, не-choice падает.
   ^self.parser.addArgument[--name]
   ^self.parser.addArgument[--color;$.choices[^A[]]]
   $lNamespace[^self.parser.parseArgs[^A[--name=]]]
@@ -753,6 +755,18 @@ prog: error: argument --ratio: invalid float value: 'x'
   ^self.assertEq[$lResult.comment;usage: prog [--name NAME] [--color {}]
 prog: error: argument --color: invalid choice: 'red' (choose from )
 ]
+
+@testChoicesArrayValueToString[]
+## Массив в choices: formatHelp показывает metavar {a,b,c} и {red,green,blue}; ветка массивов _valueToString склеивает значения через "," (как metavar списка choices).
+  $lParser[^apusArgparse::create[$.prog[prog]]]
+  ^lParser.addArgument[--color;$.choices[^A[red;green;blue]]]
+  ^lParser.addArgument[--names;$.nargs[*] $.choices[^A[a;b;c]]]
+
+  $lHelp[^lParser.formatHelp[]]
+  ^self.assertTrue(^lHelp.pos[{red,green,blue}] >= 0)
+  ^self.assertTrue(^lHelp.pos[{a,b,c}] >= 0)
+
+  ^self.assertEq[^lParser._valueToString[^A[a;b]];a,b]
 
 @testCreateWithoutOptions[]
 ## create[] без опций: prog из $request:argv.0, -h/--help добавляется по умолчанию.
@@ -773,6 +787,8 @@ prog: error: argument --color: invalid choice: 'red' (choose from )
   ^self.assertEq[$lResult.preset;keep]
   ^self.assertEq[$lNamespace.name;bob]
 
+#--------------------------------------------------------------------------------------------------
+
 @CLASS
 apusArgparseTestHelper
 
@@ -782,11 +798,14 @@ locals
 @create[]
 
 @parsePort[aValue]
+## Тестовый тип-преобразователь: int(aValue)+1 (для error-callback пути type).
   $lValue(^aValue.int(0))
   $result($lValue + 1)
 
 @reject[aValue]
+## Тестовый error-callback: бросает apus.argparse.argumentTypeError с "custom bad".
   ^throw[apus.argparse.argumentTypeError;custom bad]
 
 @explode[aValue]
+## Тестовый error-callback: бросает "boom" для exception-пути error[].
   ^throw[boom;bad value]

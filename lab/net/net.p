@@ -35,9 +35,11 @@ static
   ^if(!^self._urlRegexes.contains[authority]){
     $self._urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
   }
+
   ^if(!^self._urlRegexes.contains[relative]){
     $self._urlRegexes.relative[^regex::create[^^([^^?#\s\x00-\x1f\x7f]*)(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][x]]
   }
+
   ^if(!^self._urlRegexes.contains[opaque]){
     $self._urlRegexes.opaque[^regex::create[^^([A-Za-z][A-Za-z0-9+.-]*):(.*)^$][s]]
   }
@@ -65,6 +67,7 @@ static
 #   Authority не найден. Проверяем schemeless host:port: если после двоеточия идут
 #   только цифры до /?#, пробуем разобрать строку как authority, добавив //.
     $lColon[^aURL.pos[:]]
+
     ^if($lColon > 0){
       $lAfter[^aURL.mid($lColon + 1)]
       $lDigits[]
@@ -100,6 +103,7 @@ static
     }
 
 #   В userinfo ищем первое ':': до него user, после — password; без ':' всё userinfo — user.
+
     ^if(def $lMatched.2 && $lMatched.2 ne ""){
       $lColonPos[^lMatched.2.pos[:]]
       ^if($lColonPos >= 0){
@@ -301,12 +305,14 @@ static
         }
       }
     }
+
     ^if(!$lHostValid){
       ^return[$void]
     }
     $result.host[$lHostText]
 
 #   Порт берём только из диапазона 1..65535; невалидный порт оставляем пустым.
+
     ^if(def $lMatched.4 && $lMatched.4 ne ""){
       $lPortValue(^lMatched.4.int(0))
       ^if($lPortValue >= 1 && $lPortValue <= 65535){
@@ -317,20 +323,24 @@ static
     ^if(def $lMatched.5){
       $result.path[$lMatched.5]
     }
+
     ^if(def $lMatched.6){
       $result.query[$lMatched.6]
     }
+
     ^if(def $lMatched.7){
       $result.fragment[$lMatched.7]
     }
   }{
 #   Authority не найден. '//...' без хоста или с невалидным authority — ошибка разбора.
+
     ^if(^aURL.left(2) eq "//"){
       ^return[$void]
     }
 
 #   Ищем opaque-вид scheme:rest (mailto:, tel:, urn:): схема есть, но после ':' нет '//'.
     $lOpaqueMatch[^aURL.match[$self._urlRegexes.opaque]]
+
     ^if($lOpaqueMatch){
       $lRest[$lOpaqueMatch.2]
       ^if(^lRest.left(2) eq "//"){
@@ -367,6 +377,7 @@ static
   $result.params[^table::create{name^#09value^#09hasEquals}]
   ^if($result.query ne ""){
     $lRest[$result.query]
+
     ^while($lRest ne ""){
 #     Ищем ближайший разделитель параметров: всё до него — очередной кусок query.
       $lSepAmp[^lRest.pos[&]]

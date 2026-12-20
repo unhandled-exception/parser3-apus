@@ -601,6 +601,7 @@ locals
 @_normalizeCollection[aValue] -> [array]
 ## Копирует массив или числовой хеш (choices) в обычный массив.
   $result[^A[]]
+
   ^switch(true){
     ^case($aValue is array){
       ^return[^array::copy[$aValue]]
@@ -690,7 +691,7 @@ locals
 
 @_parseOptional[aArg] -> [$.isOption $.tuples]
 ## Классифицирует аргумент: позиционный/значение или опция.
-## Возвращает $.isOption и $.tuples (хеш кандидата или массив при неоднозначности; action=-1 — неизвестная опция).
+## Возвращает $.isOption и $.tuples (хеш кандидата или массив при неоднозначности; unknown=true — неизвестная опция).
 ## Учитывает точное совпадение, '=', allowAbbrev, короткие кластеры, отрицательные числа и пробелы.
   $result[$.isOption(false)]
 
@@ -757,7 +758,7 @@ locals
   $result[
     $.isOption(true)
     $.tuples[
-      $.action(-1)
+      $.unknown(true)
       $.optionString[$aArg]
       $.sep[none]
       $.explicit[]
@@ -1030,9 +1031,9 @@ locals
   ^self._failAction[$aAction;ignored explicit argument '$aExplicit']
 
 @_removeAt[aArray;aIndex] -> []
-## Удаляет элемент массива по индексу (индекс приводится к int для P3.remove).
-  ^aArray.remove(^aIndex.int[])
+## Удаляет элемент массива по индексу.
   $result[]
+  ^aArray.remove($aIndex)
 
 @_matchesPositionalSlice[aAction;aPattern;aPos;aCount] -> []
 ## Проверяет, что срез шаблона длины aCount матчится nargs-шаблоном позиционного действия.
@@ -1216,6 +1217,7 @@ locals
 ## неизвестные опции (в aExtras) и аргументы действия. Возвращает новую позицию.
   $result[]
   $lTuples[$aOptionTuples.[$aStartIndex]]
+
   ^if($lTuples is array){
     $lMatchItems[^A[]]
     ^lTuples.foreach[;v]{
@@ -1228,6 +1230,11 @@ locals
   }
 
   $lTuple[$lTuples]
+  ^if($lTuple.unknown){
+    ^aExtras.append[$aArgs.[$aStartIndex]]
+    ^return($aStartIndex + 1)
+  }
+
   $lActionIndex[$lTuple.action]
   $lOptionString[$lTuple.optionString]
   $lSep[$lTuple.sep]
@@ -1236,12 +1243,8 @@ locals
   $lStop($aStartIndex + 1)
   $lSinglePattern[A]
   $lLoop(true)
-  ^while($lLoop){
-    ^if($lActionIndex == -1){
-      ^aExtras.append[$aArgs.[$aStartIndex]]
-      ^return($aStartIndex + 1)
-    }
 
+  ^while($lLoop){
     $lAction[$self._actions.[$lActionIndex]]
     ^if($lSep ne "none"){
 
@@ -1401,14 +1404,18 @@ locals
   ^self._failAction[$aAction;unknown type: $lType]
 
 @_valueToString[aValue] -> []
-## Строковое представление значения для сообщений (True/False и скаляры).
+## Строковое представление значения для сообщений (True/False, массивы и скаляры).
   $result[]
+
   ^switch(true){
     ^case($aValue is bool){
       ^if($aValue){
         ^return[True]
       }
       ^return[False]
+    }
+    ^case($aValue is array){
+      ^return[^self._joinStrings[$aValue][,]]
     }
   }
 
@@ -1417,6 +1424,7 @@ locals
 @_valuesEqual[aFirst;aSecond] -> []
 ## Сравнение значений с учётом типа (bool/string/числа) для choices.
   $result[]
+
   ^switch(true){
     ^case($aFirst is bool || $aSecond is bool){
       ^return($aFirst is bool && $aSecond is bool && ($aFirst && $aSecond || !$aFirst && !$aSecond))
