@@ -207,6 +207,40 @@ describe('gitignore filtering', () => {
     expect(project.getFiles().map((file) => path.relative(dir, file.path))).toEqual(['page.p']);
   });
 
+  it('resolves explicit references by unique suffix into ignored files without leaking occurrences', () => {
+    const { dir, ws, files, project } = setup({
+      '.gitignore': 'lib/util.p\nviews/tpl.pt\n',
+      'lib/util.p': '@CLASS\nUtil\n@BASE Foo\n@run[]\n  ^Foo:bar[]\n',
+      'views/tpl.pt': '@CLASS\nTpl\n@main[]\n  $result[ok]\n',
+      'main.p': [
+        '@USE',
+        'util.p',
+        '@CLASS',
+        'Foo',
+        '@bar[]',
+        '  $result[ok]',
+        '@main[]',
+        '  ^render[tpl.pt]',
+        '',
+      ].join('\n'),
+    });
+    const mainPath = path.join(dir, 'main.p');
+    const utilPath = path.join(dir, 'lib', 'util.p');
+    const tplPath = path.join(dir, 'views', 'tpl.pt');
+    expect(files).toEqual(['main.p']);
+    expect(project.resolvePathCandidates(mainPath, 'util.p')).toEqual([utilPath]);
+    expect(project.getFile(utilPath)).toBeDefined();
+    expect(ws.findFileByUri(pathToFileURL(utilPath).href)?.path).toBe(utilPath);
+    expect(project.getAllClassReferences('Foo')).toEqual([]);
+    expect(project.getAllCalls().some(({ file }) => file.path === utilPath)).toBe(false);
+    const mainFile = project.getFile(mainPath)!;
+    expect(
+      project.getTemplatePathRefs(mainFile).some((ref) => ref.targetPath === tplPath),
+    ).toBe(true);
+    expect(project.getFile(tplPath)).toBeDefined();
+    expect(project.getFiles().map((file) => path.relative(dir, file.path))).toEqual(['main.p']);
+  });
+
   it('reindexes when project.useGitignore changes', () => {
     const { dir, ws } = setup(
       {

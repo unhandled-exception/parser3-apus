@@ -45,6 +45,14 @@ export function matchesAnyGlob(filePath: string, globs: string[] | undefined, ba
   return globs.some((g) => matchesGlob(filePath, g, baseDir));
 }
 
+export function relativePathInside(baseDir: string, filePath: string): string | undefined {
+  const rel = path.relative(baseDir, filePath);
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    return undefined;
+  }
+  return rel.split(path.sep).join('/');
+}
+
 export function compareLocations(
   a: { uri: string; range: { start: { line: number; character: number } } },
   b: { uri: string; range: { start: { line: number; character: number } } },

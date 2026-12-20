@@ -30,12 +30,17 @@ import {
   findForeachVariableAt,
   splitTopLevelSemicolon,
 } from './foreach';
-import { compareLocations, matchesAnyGlob } from './util';
+import {
+  compareLocations,
+  matchesAnyGlob,
+  relativePathInside as relativePathInsideBase,
+} from './util';
 import { GitignoreMatcher } from './gitignore';
 
 // Опции конструктора могут ссылаться на поля, выведенные на предыдущем
 // проходе, поэтому пересчитываем их несколько раз до стабилизации.
 const MAX_CONSTRUCTOR_OPTION_PASSES = 5;
+const MAX_LOAD_PASSES = 20;
 const PRIMITIVE_CONSTRUCTOR_CLASSES = new Set([
   'table',
   'array',
@@ -617,9 +622,12 @@ export class ProjectIndex {
     return new GitignoreMatcher(this.root, snapshot.project.useGitignore !== false);
   }
 
+  private isSkippedName(name: string): boolean {
+    return name === '.git' || name === 'node_modules' || name === '.parser3-apus';
+  }
+
   private isSkippedEntry(fullPath: string, name: string, isDirectory: boolean): boolean {
-    if (name === '.git' || name === 'node_modules' || name === '.parser3-apus') return true;
-    return this.isIgnoredPath(fullPath, isDirectory);
+    return this.isSkippedName(name) || this.isIgnoredPath(fullPath, isDirectory);
   }
 
   private getOrLoadIgnoredFile(filePath: string): IndexedFile | undefined {
@@ -735,7 +743,7 @@ export class ProjectIndex {
     this.hasCustomUse = this.computeCustomUse();
     // Разрешаем включения итеративно, пока не появятся новые достижимые файлы.
     let iterations = 0;
-    while (iterations++ < 20) {
+    while (iterations++ < MAX_LOAD_PASSES) {
       const filesBefore = this.files.size;
       for (const file of [...this.files.values()]) {
         this.resolveIncludesForFile(file);
@@ -861,7 +869,7 @@ export class ProjectIndex {
       if (!external) existing.external = false;
       return existing;
     }
-    const overlay = this.overlays.get(canonical);
+    const overlay = this.isIgnoredPath(canonical) ? this.overlays.get(canonical) : undefined;
     let text: string;
     let parsed: ParseResult;
     if (overlay) {
@@ -932,9 +940,35 @@ export class ProjectIndex {
     p = path.posix.normalize(p);
     if (!p || p === '.' || p.startsWith('..')) return [];
     const suffix = `/${p}`;
-    return [...this.files.keys()]
-      .filter((filePath) => filePath.replace(/\\/g, '/').endsWith(suffix))
-      .sort();
+    const matches = new Set(
+      [...this.files.keys()].filter((filePath) =>
+        filePath.replace(/\\/g, '/').endsWith(suffix),
+      ),
+    );
+    if (this.snapshot.project.useGitignore !== false && this.gitignore.hasRules()) {
+      const walk = (dir: string): void => {
+        let entries: fs.Dirent[];
+        try {
+          entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+          return;
+        }
+        for (const entry of entries) {
+          if (this.isSkippedName(entry.name)) continue;
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            walk(full);
+          } else if (entry.isFile() || entry.isSymbolicLink()) {
+            if (!/\.(p|pt)$/i.test(entry.name)) continue;
+            if (!full.replace(/\\/g, '/').endsWith(suffix)) continue;
+            if (!this.isIgnoredPath(full)) continue;
+            matches.add(canonicalPath(full));
+          }
+        }
+      };
+      walk(this.root);
+    }
+    return [...matches].sort();
   }
 
   resolvePathCandidates(originFile: string, rawPath: string): string[] {
@@ -1758,7 +1792,7 @@ export class ProjectIndex {
   }
 
   private computeCustomUse(): boolean {
-    for (const file of this.files.values()) {
+    for (const file of this.getFiles()) {
       for (const method of file.parse.symbols.methods) {
         if (method.className === 'MAIN' && (method.name === 'use' || method.name === 'autouse')) {
           return true;
@@ -1769,7 +1803,7 @@ export class ProjectIndex {
   }
 
   private rebuildSymbols(): void {
-    for (let pass = 0; pass < 20; pass++) {
+    for (let pass = 0; pass < MAX_LOAD_PASSES; pass++) {
       const filesBefore = this.files.size;
       this.rebuildSymbolsPass();
       if (this.files.size === filesBefore) break;
@@ -3241,7 +3275,7 @@ export class ProjectIndex {
     } else if (previousCustomUse) {
       this.edges = [];
       let iterations = 0;
-      while (iterations++ < 20) {
+      while (iterations++ < MAX_LOAD_PASSES) {
         const filesBefore = this.files.size;
         for (const current of [...this.files.values()]) {
           this.resolveIncludesForFile(current);
@@ -3281,11 +3315,7 @@ export class ProjectIndex {
   }
 
   relativePathInside(filePath: string): string | undefined {
-    const rel = path.relative(this.root, filePath);
-    if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-      return undefined;
-    }
-    return rel.split(path.sep).join('/');
+    return relativePathInsideBase(this.root, filePath);
   }
 
   isTemplateClass(className: string): boolean {
@@ -5562,7 +5592,7 @@ export class ProjectIndex {
     matches: (resolution: ChainSegmentResolution) => boolean,
   ): Array<{ file: IndexedFile; range: Range }> {
     const occurrences: Array<{ file: IndexedFile; range: Range }> = [];
-    for (const file of this.files.values()) {
+    for (const file of this.getFiles()) {
       for (const occurrence of file.parse.symbols.variables) {
         if (occurrence.kind !== 'read' || occurrence.propertyChain.length === 0) continue;
         if (occurrence.propertyChain[occurrence.propertyChain.length - 1] !== methodName) {
@@ -5933,7 +5963,7 @@ export class ProjectIndex {
 
   getAllClassReferences(name: string): Array<{ file: IndexedFile; ref: ClassReference }> {
     const out: Array<{ file: IndexedFile; ref: ClassReference }> = [];
-    for (const file of this.files.values()) {
+    for (const file of this.getFiles()) {
       for (const ref of file.parse.symbols.classReferences) {
         if (ref.name === name) out.push({ file, ref });
       }
@@ -5943,7 +5973,7 @@ export class ProjectIndex {
 
   getAllCalls(): Array<{ file: IndexedFile; call: CallSite }> {
     const out: Array<{ file: IndexedFile; call: CallSite }> = [];
-    for (const file of this.files.values()) {
+    for (const file of this.getFiles()) {
       for (const call of file.parse.symbols.calls) out.push({ file, call });
     }
     return out;

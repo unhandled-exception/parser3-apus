@@ -1,20 +1,17 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { relativePathInside } from './util';
 
 interface GitignoreRule {
   base: string;
   negated: boolean;
   directoryOnly: boolean;
-  hasSlash: boolean;
+  matchesFullPath: boolean;
   regex: RegExp;
 }
 
 function escapeRegexChar(ch: string): string {
   return /[\\^$.*+?()[\]{}|]/.test(ch) ? `\\${ch}` : ch;
-}
-
-function isOutsideRelative(rel: string): boolean {
-  return !rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
 }
 
 function trimTrailingSpaces(line: string): string {
@@ -88,7 +85,7 @@ function globToRegExp(pattern: string): RegExp {
         j++;
       }
       if (closed) {
-        // Символ '/' в пути не может совпасть с классом даже через отрицание.
+        // Символ «/» в пути не может совпасть с классом даже через отрицание.
         out += `(?!/)${cls}`;
         i = j;
         continue;
@@ -134,12 +131,11 @@ function parseGitignore(text: string, base: string): GitignoreRule[] {
       line = line.replace(/\/+$/, '');
     }
     if (!line) continue;
-    const hasSlash = anchored || line.includes('/');
     rules.push({
       base,
       negated,
       directoryOnly,
-      hasSlash,
+      matchesFullPath: anchored || line.includes('/'),
       regex: globToRegExp(line),
     });
   }
@@ -172,25 +168,31 @@ export class GitignoreMatcher {
     return rules;
   }
 
+  hasRules(): boolean {
+    for (const rules of this.dirRules.values()) {
+      if (rules.length > 0) return true;
+    }
+    return false;
+  }
+
   isIgnored(filePath: string, isDirectory = false): boolean {
     if (!this.enabled) return false;
     const resolved = path.resolve(filePath);
-    const rel = path.relative(this.root, resolved);
-    if (isOutsideRelative(rel)) return false;
-    const components = rel.split(path.sep);
+    const rel = relativePathInside(this.root, resolved);
+    if (rel === undefined) return false;
+    const components = rel.split('/');
     let currentDir = this.root;
     const active: GitignoreRule[] = [];
     for (let i = 0; i < components.length; i++) {
       const isDir = i < components.length - 1 ? true : isDirectory;
       active.push(...this.rulesForDir(currentDir));
-      const target = path.join(currentDir, components[i]);
+      const target = path.join(currentDir, components[i]!);
       let ignored = false;
       for (const rule of active) {
         if (rule.directoryOnly && !isDir) continue;
-        const relative = path.relative(rule.base, target);
-        if (isOutsideRelative(relative)) continue;
-        const relToBase = relative.split(path.sep).join('/');
-        const subject = rule.hasSlash ? relToBase : components[i];
+        const relToBase = relativePathInside(rule.base, target);
+        if (relToBase === undefined) continue;
+        const subject = rule.matchesFullPath ? relToBase : components[i]!;
         if (rule.regex.test(subject)) ignored = !rule.negated;
       }
       if (ignored) return true;

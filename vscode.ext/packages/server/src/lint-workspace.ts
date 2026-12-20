@@ -38,16 +38,24 @@ const EMPTY_SUMMARY: WorkspaceLintSummary = {
   informations: 0,
 };
 
-export function isWorkspaceLintFile(project: ProjectIndex, file: IndexedFile): boolean {
-  if (project.relativePathInside(file.path) === undefined) return false;
-  if (!/\.(p|pt)$/i.test(file.path)) return false;
-  if (project.isIgnoredPath(file.path)) return false;
+function workspaceLintRelativePath(
+  project: ProjectIndex,
+  file: IndexedFile,
+): string | undefined {
+  const relativePath = project.relativePathInside(file.path);
+  if (relativePath === undefined) return undefined;
+  if (!/\.(p|pt)$/i.test(file.path)) return undefined;
+  if (project.isIgnoredPath(file.path)) return undefined;
   const settings = project.getSnapshot().project;
   const include = settings.include ?? [];
   const exclude = settings.exclude ?? [];
-  if (include.length > 0 && !matchesAnyGlob(file.path, include, project.root)) return false;
-  if (exclude.length > 0 && matchesAnyGlob(file.path, exclude, project.root)) return false;
-  return true;
+  if (include.length > 0 && !matchesAnyGlob(file.path, include, project.root)) return undefined;
+  if (exclude.length > 0 && matchesAnyGlob(file.path, exclude, project.root)) return undefined;
+  return relativePath;
+}
+
+export function isWorkspaceLintFile(project: ProjectIndex, file: IndexedFile): boolean {
+  return workspaceLintRelativePath(project, file) !== undefined;
 }
 
 function countDiagnostics(files: WorkspaceLintFileResult[], summary: WorkspaceLintSummary): void {
@@ -81,7 +89,8 @@ export async function lintWorkspace(
     const files: WorkspaceLintFileResult[] = [];
     for (const file of project.getFiles()) {
       if (seenPaths.has(file.path)) continue;
-      if (!isWorkspaceLintFile(project, file)) continue;
+      const relativePath = workspaceLintRelativePath(project, file);
+      if (relativePath === undefined) continue;
       if (isCancelled()) {
         return { cancelled: true, folders: [], summary: { ...EMPTY_SUMMARY } };
       }
@@ -90,7 +99,6 @@ export async function lintWorkspace(
         return { cancelled: true, folders: [], summary: { ...EMPTY_SUMMARY } };
       }
       seenPaths.add(file.path);
-      const relativePath = project.relativePathInside(file.path)!;
       files.push({
         uri: file.uri,
         relativePath,

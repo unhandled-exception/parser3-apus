@@ -40,6 +40,7 @@ import {
 import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
+import { relativePathInside } from './util';
 
 export interface ServerOptions {
   debounceMs?: number;
@@ -263,10 +264,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     // Наблюдаем за достижимыми внешними файлами (например, целями CLASS_PATH
     // вне workspace и явно указанными .html) и их удалением.
     const isInsideRoot = (filePath: string): boolean =>
-      roots.some((root) => {
-        const rel = path.relative(root, filePath);
-        return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-      });
+      roots.some((root) => relativePathInside(root, filePath) !== undefined);
     const externalDirs = new Map<string, Set<string>>();
     for (const project of workspace.getProjects()) {
       for (const file of project.getFiles()) {
@@ -500,6 +498,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onDocumentHighlight((params) => {
+    if (isIgnoredDocument(params.textDocument.uri)) return null;
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return null;
     const located = workspace?.locate(params.textDocument.uri);
@@ -529,6 +528,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onDocumentSymbol((params) => {
+    if (isIgnoredDocument(params.textDocument.uri)) return [];
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return [];
     return getDocumentSymbols(state.parsed, state.document.getText());
@@ -591,7 +591,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           parse: state.parsed,
           external: false,
         };
-        const relPath = project && fsPath ? project.relativePathInside(fsPath) : undefined;
+        const relPath =
+          project && fsPath && project.isIgnoredPath(fsPath)
+            ? project.relativePathInside(fsPath)
+            : undefined;
         if (relPath) relativePath = relPath;
       }
       if (!file) return null;
