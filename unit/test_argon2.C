@@ -225,8 +225,8 @@ static void documented_profiles_parse() {
 	}
 }
 
-/// The verify parser keeps the stored hash so the adapter can compare it
-/// with a recomputed digest; the committed fixture is independent input.
+/// Проверочный парсер сохраняет хеш из строки для сравнения с пересчитанным
+/// дайджестом; фикстура из репозитория — независимый вход.
 static void verify_parse_and_recompute() {
 	const std::string phc =
 		"$argon2id$v=19$m=19456,t=2,p=1$"

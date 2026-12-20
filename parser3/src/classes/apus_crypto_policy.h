@@ -234,7 +234,7 @@ enum class Argon2_status : std::uint8_t {
 	Incomplete
 };
 
-/// What the adapter must compute for one argon2id-crypt/verify call.
+/// Что адаптер должен вычислить для вызова argon2id-crypt или argon2id-verify.
 struct Argon2_request {
 	unsigned m = ARGON2_DEFAULT_M_KIB;  ///< memory in KiB
 	unsigned t = ARGON2_DEFAULT_T;      ///< iterations
@@ -243,7 +243,7 @@ struct Argon2_request {
 	std::size_t hash_len = ARGON2_DEFAULT_HASH_BYTES;
 	bool has_salt = false;  ///< false: generate ARGON2_SALT_BYTES bytes
 	std::string salt;
-	std::string hash;       ///< decoded stored hash when present
+	std::string hash;       ///< декодированный сохранённый хеш, если он есть
 };
 
 constexpr bool base64_is_space(char c) noexcept {
@@ -538,8 +538,8 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 	return Argon2_status::Ok;
 }
 
-/// Parse the hash string argument of argon2id-verify. Only a full five-field
-/// PHC string is accepted; a valid prefix without salt or hash is Incomplete.
+/// Разбирает хеш-строку argon2id-verify. Принимается только полная PHC-строка
+/// из пяти полей; допустимый префикс без соли или хеша даёт Incomplete.
 inline Argon2_status parse_argon2_verify_hash_string(std::string_view raw,
 		Argon2_request &request) {
 	Argon2_status status = parse_argon2_hash_string(raw, request);
