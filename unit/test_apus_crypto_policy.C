@@ -328,7 +328,7 @@ int main() {
 	CHECK_EQ(req.hash, hash16_bytes);
 	CHECK_EQ(req.hash_len, static_cast<std::size_t>(16));
 
-	// Допустимый префикс без соли или хеша — неполная строка, а не битая.
+	// Допустимый префикс без соли пароля или хеша — неполная строка, а не битая.
 	const std::string incomplete_hash_strings[] = {
 		"",
 		"  \t\n",
