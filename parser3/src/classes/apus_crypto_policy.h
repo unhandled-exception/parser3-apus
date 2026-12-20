@@ -242,9 +242,8 @@ struct Argon2_request {
 	std::size_t salt_len = ARGON2_SALT_BYTES;
 	std::size_t hash_len = ARGON2_DEFAULT_HASH_BYTES;
 	bool has_salt = false;  ///< false: generate ARGON2_SALT_BYTES bytes
-	bool has_hash = false;  ///< false: hash_len is the default
 	std::string salt;
-	std::string hash;       ///< decoded stored hash when has_hash
+	std::string hash;       ///< decoded stored hash when present
 };
 
 constexpr bool base64_is_space(char c) noexcept {
@@ -518,7 +517,6 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 		if(!argon2_base64_decode(parts[4], request.hash))
 			return Argon2_status::BadFormat;
 		request.hash_len = request.hash.size();
-		request.has_hash = true;
 	}
 
 	bool memory_ok = request.m >= ARGON2_MIN_M_KIB
@@ -547,7 +545,7 @@ inline Argon2_status parse_argon2_verify_hash_string(std::string_view raw,
 	Argon2_status status = parse_argon2_hash_string(raw, request);
 	if(status != Argon2_status::Ok)
 		return status;
-	if(!request.has_salt || !request.has_hash)
+	if(request.salt.empty() || request.hash.empty())
 		return Argon2_status::Incomplete;
 	return Argon2_status::Ok;
 }

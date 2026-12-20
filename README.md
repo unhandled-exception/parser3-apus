@@ -70,8 +70,7 @@ baseline и контроль размера.
 
 **Apus 0.4.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`.
 AES-GCM, AES-CBC, `aes-genkey`, `genpassword`, `argon2id-crypt`,
-`argon2id-verify`, `openssl-version` и `p3c-info` работают; временный
-`apus/legacy` восстановлен
+`openssl-version` и `p3c-info` работают; временный `apus/legacy` восстановлен
 для миграции старых данных. Криптография опирается на обязательный системный
 OpenSSL ≥ 3.0 (ADR 0015), Argon2id остаётся vendored. Экспериментальный класс
 на Parser3 `apusArgparse` (`lab/argparse/`) — порт публичного интерфейса Python
