@@ -113,6 +113,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   ): void => {
     if (!workspace) return;
     const located = workspace.locate(uri);
+    const fsPath = uriToWorkspacePath(uri);
+    if (located.project && fsPath && located.project.isIgnoredPath(fsPath)) {
+      connection.sendDiagnostics({ uri, diagnostics: [] });
+      return;
+    }
     if (!located.file) {
       let parseResult = parsed;
       let content = text;
@@ -158,7 +163,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     for (const uri of workspaceScan.keys()) {
       if (documents.has(uri)) continue;
       const located = workspace.locate(uri);
-      if (!located.file) {
+      const fsPath = uriToWorkspacePath(uri);
+      if (!located.file || (located.project && fsPath && located.project.isIgnoredPath(fsPath))) {
         connection.sendDiagnostics({ uri, diagnostics: [] });
         continue;
       }
@@ -233,7 +239,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       try {
         const watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
           const name = filename?.toString() ?? '';
-          if (name && !/\.(p|pt|html|htm)$/i.test(name)) return;
+          if (
+            name &&
+            !/\.(p|pt|html|htm)$/i.test(name) &&
+            !/(^|[\\/])\.gitignore$/i.test(name)
+          ) {
+            return;
+          }
           scheduleWorkspaceReload();
         });
         watcher.on('error', () => {
@@ -556,6 +568,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       const located = workspace.locate(uri);
       const indexedFile = located.file;
       const project = located.project;
+      const fsPath = uriToWorkspacePath(uri);
       let file: IndexedFile | undefined;
       let relativePath = uri;
       if (indexedFile && project) {
@@ -566,12 +579,18 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           .join('/');
       } else if (state) {
         file = {
-          path: uri,
+          path: fsPath ?? uri,
           uri,
           text: state.document.getText(),
           parse: state.parsed,
           external: false,
         };
+        if (project && fsPath) {
+          const rel = path.relative(project.root, fsPath);
+          if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
+            relativePath = rel.split(path.sep).join('/');
+          }
+        }
       }
       if (!file) return null;
       const diagnostics = collectDiagnostics({

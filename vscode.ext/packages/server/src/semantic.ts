@@ -126,6 +126,7 @@ export function computeSemanticTokens(
   project: ProjectIndex,
   snapshot: NormalizedSnapshot,
 ): number[] {
+  if (project.isIgnoredPath(file.path)) return [];
   const tokens: RawSemanticToken[] = [];
   const text = file.text;
   const parse = file.parse;

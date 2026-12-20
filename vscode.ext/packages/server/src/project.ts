@@ -31,6 +31,7 @@ import {
   splitTopLevelSemicolon,
 } from './foreach';
 import { compareLocations, matchesAnyGlob } from './util';
+import { GitignoreMatcher } from './gitignore';
 
 // Опции конструктора могут ссылаться на поля, выведенные на предыдущем
 // проходе, поэтому пересчитываем их несколько раз до стабилизации.
@@ -602,12 +603,14 @@ export class ProjectIndex {
   private classPath: string[];
   private hasCustomUse = false;
   private initialized = false;
+  private gitignore: GitignoreMatcher;
 
   constructor(root: string, snapshot: NormalizedSnapshot) {
     this.root = canonicalPath(root);
     this.snapshot = snapshot;
     this.documentRoot = path.resolve(this.root, snapshot.project.documentRoot ?? '.');
     this.classPath = [];
+    this.gitignore = new GitignoreMatcher(this.root, snapshot.project.useGitignore !== false);
   }
 
   getSnapshot(): NormalizedSnapshot {
@@ -620,6 +623,7 @@ export class ProjectIndex {
       snapshot.project.classPathRoots ?? [],
       snapshot.project.include ?? [],
       snapshot.project.exclude ?? [],
+      snapshot.project.useGitignore !== false,
     ]);
   }
 
@@ -651,6 +655,7 @@ export class ProjectIndex {
     this.templateDefaultsCache.clear();
     this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
+    this.gitignore = new GitignoreMatcher(this.root, this.snapshot.project.useGitignore !== false);
     this.classDefLiterals = [];
     this.classDefLiteralsByFile.clear();
     this.classDeclsByName.clear();
@@ -678,9 +683,11 @@ export class ProjectIndex {
         if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === '.parser3-apus') continue;
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
+          if (this.isIgnoredPath(full, true)) continue;
           walk(full);
         } else if (entry.isFile() || entry.isSymbolicLink()) {
           if (!/\.(p|pt)$/i.test(entry.name)) continue;
+          if (this.isIgnoredPath(full, false)) continue;
           if (include.length > 0 && !matchesAnyGlob(full, include, this.root)) continue;
           if (exclude.length > 0 && matchesAnyGlob(full, exclude, this.root)) continue;
           candidates.push(full);
@@ -695,6 +702,7 @@ export class ProjectIndex {
     // Повторно применяем unsaved-оверлеи открытых документов, не трогая копию на диске.
     for (const [filePath, overlay] of this.overlays) {
       const existing = this.files.get(filePath);
+      if (!existing && this.isIgnoredPath(filePath)) continue;
       const file: IndexedFile = existing ?? {
         path: filePath,
         uri: overlay.uri,
@@ -764,8 +772,13 @@ export class ProjectIndex {
       for (const entry of entries) {
         if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === '.parser3-apus') continue;
         const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) walkAuto(full);
-        else if (entry.isFile() && entry.name === 'auto.p') autoFiles.add(canonicalPath(full));
+        if (entry.isDirectory()) {
+          if (this.isIgnoredPath(full, true)) continue;
+          walkAuto(full);
+        } else if (entry.isFile() && entry.name === 'auto.p') {
+          if (this.isIgnoredPath(full, false)) continue;
+          autoFiles.add(canonicalPath(full));
+        }
       }
     };
     walkAuto(documentRoot);
@@ -834,19 +847,25 @@ export class ProjectIndex {
       if (!external) existing.external = false;
       return existing;
     }
+    const overlay = this.overlays.get(canonical);
     let text: string;
-    try {
-      text = fs.readFileSync(canonical, 'utf8');
-    } catch {
-      return undefined;
+    let parsed: ParseResult;
+    if (overlay) {
+      text = overlay.text;
+      parsed = overlay.parse;
+    } else {
+      try {
+        text = fs.readFileSync(canonical, 'utf8');
+      } catch {
+        return undefined;
+      }
+      const cached = this.parseCache.get(canonical);
+      parsed = cached && cached.text === text ? cached.parse : parse(text, { file: canonical });
     }
-    const cached = this.parseCache.get(canonical);
-    const parsed =
-      cached && cached.text === text ? cached.parse : parse(text, { file: canonical });
     this.parseCache.set(canonical, { text, parse: parsed });
     const file: IndexedFile = {
       path: canonical,
-      uri: toUri(canonical),
+      uri: overlay?.uri ?? toUri(canonical),
       text,
       parse: parsed,
       external,
@@ -3160,6 +3179,15 @@ export class ProjectIndex {
       }
     }
     const existing = this.files.get(filePath);
+    if (!existing && this.isIgnoredPath(filePath)) {
+      this.parseCache.set(filePath, { text, parse: effectiveParsed });
+      this.overlays.set(filePath, {
+        uri: toUri(filePath),
+        text,
+        parse: effectiveParsed,
+      });
+      return;
+    }
     const file: IndexedFile = existing ?? {
       path: filePath,
       uri: toUri(filePath),
@@ -3225,6 +3253,10 @@ export class ProjectIndex {
       return pathFromUri ? this.files.get(pathFromUri) : undefined;
     }
     return this.files.get(canonicalPath(uriOrPath));
+  }
+
+  isIgnoredPath(filePath: string, isDirectory = false): boolean {
+    return this.gitignore.isIgnored(filePath, isDirectory);
   }
 
   isTemplateClass(className: string): boolean {

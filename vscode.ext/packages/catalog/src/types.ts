@@ -87,6 +87,7 @@ export interface ProjectSettings {
   classPathRoots?: string[];
   include: string[];
   exclude: string[];
+  useGitignore: boolean;
 }
 
 /** Форма авторского слоя (без полей origin/layer). */

@@ -47,6 +47,7 @@ function isInsideRoot(root: string, filePath: string): boolean {
 export function isWorkspaceLintFile(project: ProjectIndex, file: IndexedFile): boolean {
   if (!isInsideRoot(project.root, file.path)) return false;
   if (!/\.(p|pt)$/i.test(file.path)) return false;
+  if (project.isIgnoredPath(file.path)) return false;
   const settings = project.getSnapshot().project;
   const include = settings.include ?? [];
   const exclude = settings.exclude ?? [];

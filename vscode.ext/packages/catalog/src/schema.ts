@@ -196,6 +196,7 @@ export const catalogSchema = {
         classPathRoots: stringArray,
         include: stringArray,
         exclude: stringArray,
+        useGitignore: { type: 'boolean' },
       },
     },
   },
