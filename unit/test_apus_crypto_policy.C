@@ -300,6 +300,100 @@ int main() {
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$", req),
 		Argon2_status::BadFormat);
 
+	// argon2id-verify: принимается только полная PHC-строка из пяти полей
+	const std::string full_hash =
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32;
+	std::string hash32_bytes;
+	CHECK(argon2_base64_decode(hash32, hash32_bytes));
+	CHECK_EQ(parse_argon2_verify_hash_string(full_hash, req),
+		Argon2_status::Ok);
+	CHECK(req.has_salt);
+	CHECK_EQ(req.salt_len, static_cast<std::size_t>(16));
+	CHECK_EQ(req.salt[0], '\x00');
+	CHECK_EQ(req.salt[1], '\x01');
+	CHECK_EQ(req.salt[15], '\x0f');
+	CHECK_EQ(req.hash, hash32_bytes);
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(32));
+
+	CHECK_EQ(parse_argon2_verify_hash_string(
+		"  " + full_hash + "\n", req), Argon2_status::Ok);
+	CHECK_EQ(req.hash, hash32_bytes);
+
+	const std::string full_hash16 =
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash16;
+	std::string hash16_bytes;
+	CHECK(argon2_base64_decode(hash16, hash16_bytes));
+	CHECK_EQ(parse_argon2_verify_hash_string(full_hash16, req),
+		Argon2_status::Ok);
+	CHECK_EQ(req.hash, hash16_bytes);
+	CHECK_EQ(req.hash_len, static_cast<std::size_t>(16));
+
+	// Допустимый префикс без соли пароля или хеша — неполная строка, а не битая.
+	const std::string incomplete_hash_strings[] = {
+		"",
+		"  \t\n",
+		"$argon2id$",
+		"$argon2id$v=19$m=65536,t=3,p=4",
+		"$argon2id$v=19$m=65536,t=3,p=4$",
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16,
+		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$"
+	};
+	for(const std::string &text : incomplete_hash_strings) {
+		CHECK_EQ(parse_argon2_verify_hash_string(text, req),
+			Argon2_status::Incomplete);
+	}
+
+	// Битая строка получает тот же статус и текст, что в argon2id-crypt.
+	struct BrokenHashString {
+		std::string text;
+		Argon2_status status = Argon2_status::BadFormat;
+	};
+	const BrokenHashString broken_hash_strings[] = {
+		{"bcrypt", Argon2_status::BadFormat},
+		{"argon2id", Argon2_status::BadFormat},
+		{"$argon2i$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32,
+			Argon2_status::BadAlgorithm},
+		{"$argon2d$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32,
+			Argon2_status::BadAlgorithm},
+		{"$2y$10$abcdefghijklmnopqrstuv", Argon2_status::BadAlgorithm},
+		{"$argon2id$v=18$m=65536,t=3,p=4$" + salt16 + "$" + hash32,
+			Argon2_status::BadVersion},
+		{"$argon2id$m=65536,t=3,p=4$" + salt16 + "$" + hash32,
+			Argon2_status::BadFormat},
+		{"$argon2id$v=19$m=8192,t=3,p=4$" + salt16 + "$" + hash32,
+			Argon2_status::BadParams},
+		{"$argon2id$v=19$m=65536,t=3,p=4$" + salt65 + "$" + hash32,
+			Argon2_status::BadParams},
+		{"$argon2id$v=19$m=65536,t=3,p=4$" + salt16
+			+ "$AAECAwQFBgcICQoLDA0O", Argon2_status::BadParams},
+		{"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$",
+			Argon2_status::BadFormat},
+		{"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32
+			+ "$extra", Argon2_status::BadFormat},
+		{"$argon2id$v=19$t=3,m=65536,p=4$" + salt16 + "$" + hash32,
+			Argon2_status::BadFormat},
+		{"$argon2id$v=19$m=065536,t=3,p=4$" + salt16 + "$" + hash32,
+			Argon2_status::BadFormat},
+		{"$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0OD!$" + hash32,
+			Argon2_status::BadFormat}
+	};
+	for(const BrokenHashString &broken : broken_hash_strings) {
+		Argon2_request crypt_request;
+		const Argon2_status crypt_status = parse_argon2_hash_string(
+			broken.text, crypt_request);
+		const Argon2_status verify_status = parse_argon2_verify_hash_string(
+			broken.text, req);
+		CHECK_EQ(crypt_status, broken.status);
+		CHECK_EQ(verify_status, crypt_status);
+		CHECK_STREQ(argon2_status_message(verify_status),
+			argon2_status_message(crypt_status));
+	}
+
+	CHECK_STREQ(ARGON2_INCOMPLETE_HASH_STRING,
+		"apus/crypto: argon2id hash string must be complete");
+	CHECK_STREQ(argon2_status_message(Argon2_status::Incomplete),
+		ARGON2_INCOMPLETE_HASH_STRING);
+
 	// strict UTF-8 for passwords
 	CHECK(valid_utf8("password"));
 	CHECK(valid_utf8(std::string("\xd0\xbf\xd0\xb0\xd1\x80\xd0\xbe\xd0\xbb\xd1\x8c")));

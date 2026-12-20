@@ -547,7 +547,7 @@ hygiene) перечислены в глобальном
 Классы форка называются `apus/<class>` и вызываются методами с `/` в имени:
 
 - `apus/crypto`: `aes-genkey`, `aes-encrypt`, `aes-decrypt`, `argon2id-crypt`,
-  `genpassword`, `openssl-version`, `p3c-info`. Пример:
+  `argon2id-verify`, `genpassword`, `openssl-version`, `p3c-info`. Пример:
   ```parser3
   ^apus/crypto:aes-genkey[]
   ^apus/crypto:aes-genkey(256)

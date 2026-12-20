@@ -1,0 +1,55 @@
+@main[]
+$t[correct horse battery staple]
+$empty[]
+$salt[AAECAwQFBgcICQoLDA0ODw]
+$hash32[AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]
+$owasp19[^#24argon2id^#24v=19^#24m=19456,t=2,p=1^#24]
+$phc[^apus/crypto:argon2id-crypt[$t;${owasp19}$salt]]
+
+Verify correct: ^if(^apus/crypto:argon2id-verify[$t;$phc]){true}{false}
+Verify wrong: ^if(^apus/crypto:argon2id-verify[$t!;$phc]){true}{false}
+Verify trimmed hash: ^if(^apus/crypto:argon2id-verify[$t;  $phc  ]){true}{false}
+
+$spaced[^apus/crypto:argon2id-crypt[ $t;${owasp19}$salt]]
+Password spaces: ^if(^apus/crypto:argon2id-verify[ $t;$spaced]){true}{false}
+Password not trimmed: ^if(^apus/crypto:argon2id-verify[$t;$spaced]){true}{false}
+
+Reference fixtures (shared with ref/fixtures/argon2.json and the Go/Python refs)
+$ref19[^#24argon2id^#24v=19^#24m=19456,t=2,p=1^#24AAECAwQFBgcICQoLDA0ODw^#24gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU]
+Ref OWASP 19 MiB: ^if(^apus/crypto:argon2id-verify[$t;$ref19]){true}{false}
+Ref wrong password: ^if(^apus/crypto:argon2id-verify[$t!;$ref19]){true}{false}
+
+Errors: incomplete and broken hash strings
+Incomplete params: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=19456,t=2,p=1]}
+Incomplete no salt: ^try-catch{^apus/crypto:argon2id-verify[$t;$owasp19]}
+Incomplete salt only: ^try-catch{^apus/crypto:argon2id-verify[$t;${owasp19}$salt]}
+Incomplete salt trailing: ^try-catch{^apus/crypto:argon2id-verify[$t;${owasp19}${salt}^#24]}
+Incomplete empty hash: ^try-catch{^apus/crypto:argon2id-verify[$t;$empty]}
+Incomplete bare template: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24]}
+Argon2i: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2i^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24$hash32]}
+Old version: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=18^#24m=16384,t=1,p=1^#24$salt^#24$hash32]}
+Not a hash string: ^try-catch{^apus/crypto:argon2id-verify[$t;bcrypt]}
+Memory too small: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=8192,t=1,p=1^#24$salt^#24$hash32]}
+Memory too large: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=2097153,t=1,p=1^#24$salt^#24$hash32]}
+Zero iterations: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=0,p=1^#24$salt^#24$hash32]}
+Nine lanes: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=9^#24$salt^#24$hash32]}
+Short salt: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBg]}
+Short hash: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24$salt^#24AAECAwQFBgcICQoLDA0O]}
+Bad base64: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24m=16384,t=1,p=1^#24AAECAwQFBgcICQoLDA0OD!^#24$hash32]}
+Trailing dollar: ^try-catch{^apus/crypto:argon2id-verify[$t;${ref19}^#24]}
+Extra field: ^try-catch{^apus/crypto:argon2id-verify[$t;${ref19}^#24extra]}
+Param order: ^try-catch{^apus/crypto:argon2id-verify[$t;^#24argon2id^#24v=19^#24t=1,m=16384,p=1^#24$salt^#24$hash32]}
+
+Errors: password and arity
+Empty password: ^try-catch{^apus/crypto:argon2id-verify[$empty;$ref19]}
+Non-UTF-8 password: ^try-catch{^apus/crypto:argon2id-verify[x^#E9y;$ref19]}
+Arity one arg: ^try-catch{^apus/crypto:argon2id-verify[$t]}
+Arity three args: ^try-catch{^apus/crypto:argon2id-verify[$t;$ref19;extra]}
+
+Charset windows-1251
+^from-1251[]
+$ru[^#CF#F0#E8#E2#E5#F2]
+$cp[^apus/crypto:argon2id-crypt[$ru;${owasp19}$salt]]
+CP1251 verify: ^if(^apus/crypto:argon2id-verify[$ru;$cp]){true}{false}
+CP1251 wrong: ^if(^apus/crypto:argon2id-verify[$t;$cp]){true}{false}
+CP1251 unmappable: ^try-catch{^apus/crypto:argon2id-verify[^#98;$ref19]}

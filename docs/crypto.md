@@ -2,7 +2,7 @@
 
 `apus/crypto` — статический класс Parser3 для аутентифицированного шифрования. Динамически инстанцировать его нельзя: `^apus/crypto::create[]` и `^apus/crypto:create[]` завершаются ошибкой, как у `math`.
 
-Класс поддерживает AES-GCM и AES-CBC с обязательной аутентификацией (encrypt-then-MAC), генерирует текстовые секреты `aes-genkey`/`genpassword`, хеширует пароли Argon2id (`argon2id-crypt`), сообщает версию OpenSSL (`openssl-version`) и показывает метаданные конверта P3C (`p3c-info`).
+Класс поддерживает AES-GCM и AES-CBC с обязательной аутентификацией (encrypt-then-MAC), генерирует текстовые секреты `aes-genkey`/`genpassword`, хеширует и проверяет пароли Argon2id (`argon2id-crypt`, `argon2id-verify`), сообщает версию OpenSSL (`openssl-version`) и показывает метаданные конверта P3C (`p3c-info`).
 
 ## OpenSSL
 
@@ -19,7 +19,7 @@
 - AES-GCM, AES-CBC и legacy `cbc-no-iv`, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
 - Ошибка OpenSSL или fetch превращается в ошибку `apus/crypto` со статическим текстом (ADR 0008); OpenSSL error stack в сообщение не попадает.
 - Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `aes-genkey`, паролей `genpassword` и солей `argon2id-crypt`, `RAND_bytes` для IV/nonce `aes-encrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
-- Класс сравнивает CBC HMAC-тег через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
+- Класс сравнивает CBC HMAC-тег и хеш Argon2id в `argon2id-verify` через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
 - Wire-формат P3C, legacy `cbc-no-iv`, KAT/golden, тексты ошибок, taint и контракт затирания секретов (ADR 0013) не изменились.
 - В строке версии всегда есть токен `openssl` (`bin/parser3 -h`, `$env:PARSER_VERSION`).
 - Argon2id остаётся vendored reference Argon2 с `ARGON2_NO_THREADS` и PHC-строкой, а не `EVP_KDF`: Argon2 KDF появился в OpenSSL только в 3.2, а на серверах встречается Ubuntu 22.04 с OpenSSL 3.0.2 (ADR 0015, ADR 0004).
@@ -265,7 +265,7 @@ $info.bodylen
 ^apus/crypto:argon2id-crypt[password;<полная хеш-строка>]
 ```
 
-Метод хеширует и проверяет пароли в стиле `math:crypt`. Второй аргумент — хеш-строка Argon2id; метод возвращает её же в полном виде, а сравнение с сохранённой строкой делает вызывающий код. Хеш-строка самодостаточна: она несёт версию, параметры, соль и хеш — `$argon2id$v=19$m=...,t=...,p=...$<соль>$<хеш>`. Стандартную форму такой строки называют PHC (Password Hashing Competition); её понимают другие реализации Argon2id, например PHP `password_verify`.
+Метод хеширует пароль в стиле `math:crypt`: второй аргумент — хеш-строка Argon2id, метод возвращает её же в полном виде. Для проверки сохранённого пароля используйте `argon2id-verify`. Хеш-строка самодостаточна: она несёт версию, параметры, соль пароля и хеш — `$argon2id$v=19$m=...,t=...,p=...$<соль>$<хеш>`. Стандартную форму такой строки называют PHC (Password Hashing Competition); её понимают другие реализации Argon2id, например PHP `password_verify`.
 
 - Без второго аргумента или со значением `$argon2id$` метод берёт параметры по умолчанию и случайную соль.
 - Неполная строка с параметрами без соли: метод берёт заданные параметры и случайную соль.
@@ -302,6 +302,20 @@ $info.bodylen
 - символ пароля не переводится в UTF-8 — `apus/crypto: password cannot be converted from the source charset to UTF-8`;
 - ошибка OpenSSL RAND при генерации соли — `apus/crypto: OpenSSL random generation failed`.
 
+### `argon2id-verify`
+
+```parser3
+^apus/crypto:argon2id-verify[password;hash]
+```
+
+Метод проверяет пароль по сохранённой полной хеш-строке и возвращает `bool`: `true` при совпадении и `false` при неверном пароле. Вычисленный хеш сравнивается с хешем из строки за постоянное время через `CRYPTO_memcmp`, поэтому вызывающему коду не нужен `eq`.
+
+- `hash` — только полная хеш-строка из пяти полей: `$argon2id$v=19$m=...,t=...,p=...$<соль>$<хеш>`. Неполная строка (пустая, `$argon2id$`, без соли пароля или без хеша) — исключение `apus/crypto: argon2id hash string must be complete`.
+- Хеш-строка обрезается по краям (пробелы, табуляция, переводы строк), как у `argon2id-crypt`.
+- Битая строка (формат, не `argon2id`, `v != 19`, параметры вне лимитов) — исключение с теми же текстами, что у `argon2id-crypt`.
+- Пароль нормализуется в UTF-8 по тем же правилам, что у `argon2id-crypt`; пустой пароль — исключение.
+- Параметры, соль пароля и длина хеша берутся из строки; хеш заново вычисляется и затирается после сравнения (ADR 0013).
+
 ## Общие правила ошибок
 
 Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки Parser3 (`unknown charset`, `base64.format`) сохраняют тип и базовый текст. `base64.format` получает контекст (`in apus/crypto envelope`), а `unknown charset` уходит без имени charset в `Source`. Если числовая опция получает нечисловую строку или значение без строкового представления (`bool`, `hash`, `array`, `date`), класс возвращает статическое сообщение класса; `number.format` для `$.bits` и длин больше не используется.
@@ -326,13 +340,13 @@ $password[^apus/crypto:genpassword[]]
 $long[^apus/crypto:genpassword(32)]
 ```
 
-Метод хеширует пароль, а сравнивает хеш-строку вызывающий код:
+Метод `argon2id-crypt` хеширует пароль, `argon2id-verify` проверяет его по сохранённой строке:
 
 ```parser3
 $password[^apus/crypto:genpassword[]]
 $phc[^apus/crypto:argon2id-crypt[$password]]
 
-^if(^apus/crypto:argon2id-crypt[$password;$phc] eq $phc){
+^if(^apus/crypto:argon2id-verify[$password;$phc]){
   ok
 }{
   wrong password

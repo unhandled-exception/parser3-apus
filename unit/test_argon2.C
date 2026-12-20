@@ -225,6 +225,41 @@ static void documented_profiles_parse() {
 	}
 }
 
+/// Проверочный парсер сохраняет хеш из строки, чтобы адаптер сравнил его
+/// с пересчитанным; фикстура из репозитория — независимый вход.
+static void verify_parse_and_recompute() {
+	const std::string phc =
+		"$argon2id$v=19$m=19456,t=2,p=1$"
+		"AAECAwQFBgcICQoLDA0ODw$"
+		"gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU";
+
+	Argon2_request request;
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(phc, request),
+		apus_crypto_policy::Argon2_status::Ok);
+	CHECK(request.has_salt);
+	CHECK_EQ(request.hash_len, (std::size_t)32);
+	CHECK_EQ(request.salt.size(), (std::size_t)16);
+	CHECK_EQ(request.salt[0], '\x00');
+	CHECK_EQ(request.salt[1], '\x01');
+	CHECK_EQ(request.salt[15], '\x0f');
+
+	std::string computed = hash_with("correct horse battery staple",
+		request, request.salt);
+	CHECK(computed == request.hash);
+	CHECK_EQ(apus_crypto_policy::argon2_hash_string_encode(
+		request, request.salt, computed), phc);
+
+	std::string wrong = hash_with("wrong password", request, request.salt);
+	CHECK(wrong != request.hash);
+
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(
+		"$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw",
+		request), apus_crypto_policy::Argon2_status::Incomplete);
+	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(
+		"$argon2id$v=19$m=19456,t=2,p=1", request),
+		apus_crypto_policy::Argon2_status::Incomplete);
+}
+
 int main() {
 	rfc9106_vector();
 	round_trip();
@@ -232,5 +267,6 @@ int main() {
 	empty_password_is_allowed_by_the_core();
 	recommended_profiles();
 	documented_profiles_parse();
+	verify_parse_and_recompute();
 	TEST_DONE("argon2id");
 }

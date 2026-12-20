@@ -393,6 +393,14 @@
           }
         },
         {
+          "name": "argon2id-verify",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
           "name": "genpassword",
           "callSyntax": "static",
           "arity": {

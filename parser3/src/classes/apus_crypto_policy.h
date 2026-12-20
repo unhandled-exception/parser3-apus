@@ -205,6 +205,8 @@ inline constexpr const char *p3c_decrypt_method(
 
 inline constexpr const char *const ARGON2_EMPTY_PASSWORD =
 	"apus/crypto: password must not be empty";
+inline constexpr const char *const ARGON2_INCOMPLETE_HASH_STRING =
+	"apus/crypto: argon2id hash string must be complete";
 
 inline constexpr unsigned ARGON2_VERSION = 19;
 inline constexpr unsigned ARGON2_DEFAULT_M_KIB = 65536;
@@ -228,18 +230,20 @@ enum class Argon2_status : std::uint8_t {
 	BadFormat,
 	BadAlgorithm,
 	BadVersion,
-	BadParams
+	BadParams,
+	Incomplete
 };
 
-/// What the adapter must compute for one argon2id-crypt call.
+/// Что адаптер должен вычислить для вызова argon2id-crypt или argon2id-verify.
 struct Argon2_request {
-	unsigned m = ARGON2_DEFAULT_M_KIB;  ///< memory in KiB
-	unsigned t = ARGON2_DEFAULT_T;      ///< iterations
-	unsigned p = ARGON2_DEFAULT_P;      ///< lanes, computed sequentially
+	unsigned m = ARGON2_DEFAULT_M_KIB;  ///< память, КиБ
+	unsigned t = ARGON2_DEFAULT_T;      ///< число итераций
+	unsigned p = ARGON2_DEFAULT_P;      ///< полосы (lanes), считаются последовательно
 	std::size_t salt_len = ARGON2_SALT_BYTES;
 	std::size_t hash_len = ARGON2_DEFAULT_HASH_BYTES;
-	bool has_salt = false;  ///< false: generate ARGON2_SALT_BYTES bytes
+	bool has_salt = false;  ///< false: сгенерировать ARGON2_SALT_BYTES байт
 	std::string salt;
+	std::string hash;       ///< декодированный хеш из строки для argon2id-verify
 };
 
 constexpr bool base64_is_space(char c) noexcept {
@@ -510,10 +514,9 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 		request.salt_len = request.salt.size();
 	}
 	if(has_hash) {
-		std::string stored;
-		if(!argon2_base64_decode(parts[4], stored))
+		if(!argon2_base64_decode(parts[4], request.hash))
 			return Argon2_status::BadFormat;
-		request.hash_len = stored.size();
+		request.hash_len = request.hash.size();
 	}
 
 	bool memory_ok = request.m >= ARGON2_MIN_M_KIB
@@ -532,6 +535,18 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 		&& request.hash_len <= ARGON2_MAX_HASH_BYTES;
 	if(has_hash && !hash_ok)
 		return Argon2_status::BadParams;
+	return Argon2_status::Ok;
+}
+
+/// Разбирает хеш-строку argon2id-verify. Принимается только полная PHC-строка
+/// из пяти полей; допустимый префикс без соли пароля или хеша даёт Incomplete.
+inline Argon2_status parse_argon2_verify_hash_string(std::string_view raw,
+		Argon2_request &request) {
+	Argon2_status status = parse_argon2_hash_string(raw, request);
+	if(status != Argon2_status::Ok)
+		return status;
+	if(request.salt.empty() || request.hash.empty())
+		return Argon2_status::Incomplete;
 	return Argon2_status::Ok;
 }
 
@@ -560,6 +575,8 @@ inline const char *argon2_status_message(Argon2_status status) noexcept {
 		return "apus/crypto: argon2id version is not supported";
 	case Argon2_status::BadParams:
 		return "apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64";
+	case Argon2_status::Incomplete:
+		return ARGON2_INCOMPLETE_HASH_STRING;
 	case Argon2_status::BadFormat:
 	default:
 		return "apus/crypto: argon2id hash string must start with $argon2id$";

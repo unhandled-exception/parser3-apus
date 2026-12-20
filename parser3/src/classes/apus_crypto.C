@@ -15,6 +15,7 @@
 
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
+#include "pa_vbool.h"
 #include "pa_vfile.h"
 #include "pa_vhash.h"
 #include "pa_vstring.h"
@@ -22,6 +23,7 @@
 #include "pa_charsets.h"
 #include "pa_base64.h"
 #include "pa_apus_crypto.h"
+#include "pa_apus_crypto_openssl.h"
 #include "argon2.h"
 #include "apus_crypto_policy.h"
 #include "apus_string_bytes.h"
@@ -486,14 +488,42 @@ static std::string hash_string_utf8(const String &text, Request& r) {
 	return transcode_bytes(raw, r.charsets.source(), pa_UTF8_charset);
 }
 
+/// Пароль вызова Argon2id: нормализуется в UTF-8, проверяется на пустоту
+/// и затирается при выходе.
+class Argon2_password {
+public:
+	Argon2_password(const String &value, Request& r)
+		: fpassword(password_utf8_strict(value, r)), fguard(fpassword) {
+		if(fpassword.empty())
+			throw Exception(PARSER_RUNTIME, 0,
+				apus_crypto_policy::ARGON2_EMPTY_PASSWORD);
+	}
+	const std::string &value() const noexcept { return fpassword; }
+	Argon2_password(const Argon2_password &) = delete;
+	Argon2_password &operator=(const Argon2_password &) = delete;
+private:
+	std::string fpassword;
+	ScopedWipe fguard;
+};
+
+/// Вычисляет хеш Argon2id для разобранного запроса.
+static void argon2_hash(const apus_crypto_policy::Argon2_request &request,
+		const std::string &password, std::string &hash) {
+	hash.assign(static_cast<std::size_t>(request.hash_len), '\0');
+	int result = argon2id_hash_raw(request.t, request.m, request.p,
+		password.data(), password.size(),
+		request.salt.data(), request.salt.size(),
+		hash.data(), hash.size());
+	if(result != ARGON2_OK) {
+		wipe(hash);
+		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s",
+			argon2_error_message(result));
+	}
+}
+
 static void _argon2id_crypt(Request& r, MethodParams& params) {
-	const String& password_string =
-		params.as_string(0, PARAMETER_MUST_BE_STRING);
-	std::string password = password_utf8_strict(password_string, r);
-	ScopedWipe password_guard(password);
-	if(password.empty())
-		throw Exception(PARSER_RUNTIME, 0,
-			apus_crypto_policy::ARGON2_EMPTY_PASSWORD);
+	Argon2_password password(
+		params.as_string(0, PARAMETER_MUST_BE_STRING), r);
 
 	apus_crypto_policy::Argon2_request request;
 	if(params.count() > 1) {
@@ -505,8 +535,6 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 			argon2_status_fail(status);
 	}
 
-	std::string salt;
-	salt.swap(request.salt);
 	if(!request.has_salt) {
 		// A call without a salt always means a fresh ARGON2_SALT_BYTES salt.
 		std::array<unsigned char, apus_crypto_policy::ARGON2_SALT_BYTES>
@@ -519,23 +547,40 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 		} catch(const Error &error) {
 			apus_crypto_fail(error);
 		}
-		salt.assign((const char *)generated_salt.data(),
+		request.salt.assign((const char *)generated_salt.data(),
 			generated_salt.size());
+		request.has_salt = true;
 	}
 
-	std::string hash(static_cast<std::size_t>(request.hash_len), '\0');
-	int result = argon2id_hash_raw(request.t, request.m, request.p,
-		&password[0], password.size(),
-		&salt[0], salt.size(),
-		&hash[0], hash.size());
-	if(result != ARGON2_OK)
-		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s",
-			argon2_error_message(result));
+	std::string hash;
+	argon2_hash(request, password.value(), hash);
 
 	std::string hash_string = apus_crypto_policy::argon2_hash_string_encode(
-		request, salt, hash);
+		request, request.salt, hash);
 	r.write(*new String(pa_strdup(hash_string.data(), hash_string.size()),
 		String::L_CLEAN));
+}
+
+static void _argon2id_verify(Request& r, MethodParams& params) {
+	Argon2_password password(
+		params.as_string(0, PARAMETER_MUST_BE_STRING), r);
+	const String& hash_string =
+		params.as_string(1, PARAMETER_MUST_BE_STRING);
+
+	apus_crypto_policy::Argon2_request request;
+	apus_crypto_policy::Argon2_status status =
+		apus_crypto_policy::parse_argon2_verify_hash_string(
+			hash_string_utf8(hash_string, r), request);
+	if(status != apus_crypto_policy::Argon2_status::Ok)
+		argon2_status_fail(status);
+
+	std::string computed_hash;
+	ScopedWipe computed_hash_guard(computed_hash);
+	argon2_hash(request, password.value(), computed_hash);
+
+	bool match = pa_apus_crypto::openssl::constant_time_equal(
+		computed_hash.data(), request.hash.data(), computed_hash.size());
+	r.write(VBool::get(match));
 }
 
 static void _openssl_version(Request& r, MethodParams&) {
@@ -550,6 +595,7 @@ MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);
 	add_native_method("genpassword", Method::CT_STATIC, _genpassword, 0, 1);
 	add_native_method("argon2id-crypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
+	add_native_method("argon2id-verify", Method::CT_STATIC, _argon2id_verify, 2, 2);
 	add_native_method("openssl-version", Method::CT_STATIC, _openssl_version, 0, 0);
 	add_native_method("p3c-info", Method::CT_STATIC, _p3c_info, 1, 1);
 }
