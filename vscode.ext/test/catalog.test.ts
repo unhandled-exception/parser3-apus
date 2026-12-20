@@ -427,7 +427,6 @@ describe('catalog merging', () => {
     expect(snapshot.project.include).toEqual(['**/*.p']);
   });
 
-
   it('accepts project.useGitignore with default true and overrides per layer', () => {
     const valid = validateLayer({ schemaVersion: 1, project: { useGitignore: false } });
     expect(valid.ok).toBe(true);

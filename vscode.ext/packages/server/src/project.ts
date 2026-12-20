@@ -626,8 +626,30 @@ export class ProjectIndex {
     return name === '.git' || name === 'node_modules' || name === '.parser3-apus';
   }
 
-  private isSkippedEntry(fullPath: string, name: string, isDirectory: boolean): boolean {
-    return this.isSkippedName(name) || this.isIgnoredPath(fullPath, isDirectory);
+  private walkProject(
+    dir: string,
+    includeIgnored: boolean,
+    onEntry: (fullPath: string, entry: fs.Dirent) => void,
+  ): void {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const entry of entries) {
+      if (this.isSkippedName(entry.name)) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!includeIgnored && this.isIgnoredPath(full, true)) continue;
+        onEntry(full, entry);
+        this.walkProject(full, includeIgnored, onEntry);
+      } else {
+        if (!includeIgnored && this.isIgnoredPath(full, false)) continue;
+        onEntry(full, entry);
+      }
+    }
   }
 
   private getOrLoadIgnoredFile(filePath: string): IndexedFile | undefined {
@@ -695,29 +717,14 @@ export class ProjectIndex {
     this.indexInclude = [...include];
     this.indexExclude = [...exclude];
     const candidates: string[] = [];
-    const walk = (dir: string): void => {
-      let entries: fs.Dirent[];
-      try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      entries.sort((a, b) => (a.name < b.name ? -1 : 1));
-      for (const entry of entries) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          if (this.isSkippedEntry(full, entry.name, true)) continue;
-          walk(full);
-        } else if (entry.isFile() || entry.isSymbolicLink()) {
-          if (!/\.(p|pt)$/i.test(entry.name)) continue;
-          if (this.isSkippedEntry(full, entry.name, false)) continue;
-          if (include.length > 0 && !matchesAnyGlob(full, include, this.root)) continue;
-          if (exclude.length > 0 && matchesAnyGlob(full, exclude, this.root)) continue;
-          candidates.push(full);
-        }
-      }
-    };
-    walk(this.root);
+    this.walkProject(this.root, false, (full, entry) => {
+      if (entry.isDirectory()) return;
+      if (!entry.isFile() && !entry.isSymbolicLink()) return;
+      if (!/\.(p|pt)$/i.test(entry.name)) return;
+      if (include.length > 0 && !matchesAnyGlob(full, include, this.root)) return;
+      if (exclude.length > 0 && matchesAnyGlob(full, exclude, this.root)) return;
+      candidates.push(full);
+    });
     for (const file of candidates) {
       if (this.overlays.has(canonicalPath(file))) continue;
       this.loadFile(file, false);
@@ -784,27 +791,13 @@ export class ProjectIndex {
     // и идём по литеральным включениям @USE/^use из auto.p к config-файлам,
     // которые могут содержать литералы $CLASS_PATH в @conf/@auto.
     const autoFiles = new Set<string>();
-    const walkAuto = (dir: string): void => {
-      let entries: fs.Dirent[];
-      try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
-      } catch {
-        return;
-      }
-      entries.sort((a, b) => (a.name < b.name ? -1 : 1));
-      for (const entry of entries) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          if (this.isSkippedEntry(full, entry.name, true)) continue;
-          walkAuto(full);
-        } else if (entry.isFile() && entry.name === 'auto.p') {
-          if (this.isSkippedEntry(full, entry.name, false)) continue;
-          autoFiles.add(canonicalPath(full));
-        }
-      }
+    const collectAuto = (dir: string): void => {
+      this.walkProject(dir, false, (full, entry) => {
+        if (entry.isFile() && entry.name === 'auto.p') autoFiles.add(canonicalPath(full));
+      });
     };
-    walkAuto(documentRoot);
-    if (this.root !== documentRoot) walkAuto(this.root);
+    collectAuto(documentRoot);
+    if (this.root !== documentRoot) collectAuto(this.root);
     const sortedAutoFiles = [...autoFiles].sort((a, b) => {
       const depth = (p: string) => p.split(path.sep).length;
       if (depth(a) !== depth(b)) return depth(a) - depth(b);
@@ -946,27 +939,14 @@ export class ProjectIndex {
       ),
     );
     if (this.gitignore.hasActiveRules()) {
-      const walk = (dir: string): void => {
-        let entries: fs.Dirent[];
-        try {
-          entries = fs.readdirSync(dir, { withFileTypes: true });
-        } catch {
-          return;
-        }
-        for (const entry of entries) {
-          if (this.isSkippedName(entry.name)) continue;
-          const full = path.join(dir, entry.name);
-          if (entry.isDirectory()) {
-            walk(full);
-          } else if (entry.isFile() || entry.isSymbolicLink()) {
-            if (!/\.(p|pt)$/i.test(entry.name)) continue;
-            if (!full.replace(/\\/g, '/').endsWith(suffix)) continue;
-            if (!this.isIgnoredPath(full)) continue;
-            matches.add(canonicalPath(full));
-          }
-        }
-      };
-      walk(this.root);
+      this.walkProject(this.root, true, (full, entry) => {
+        if (entry.isDirectory()) return;
+        if (!entry.isFile() && !entry.isSymbolicLink()) return;
+        if (!/\.(p|pt)$/i.test(entry.name)) return;
+        if (!full.replace(/\\/g, '/').endsWith(suffix)) return;
+        if (!this.isIgnoredPath(full)) return;
+        matches.add(canonicalPath(full));
+      });
     }
     return [...matches].sort();
   }
@@ -2877,7 +2857,7 @@ export class ProjectIndex {
   }
 
   getOrmFieldDeclarations(): OrmFieldDeclaration[] {
-    return this.ormFields;
+    return this.ormFields.filter((declaration) => !this.isIgnoredPath(declaration.file.path));
   }
 
   findOrmFieldDeclarationAt(
@@ -3401,9 +3381,11 @@ export class ProjectIndex {
   ): TextRangeLocation[] {
     const locations: TextRangeLocation[] = [];
     for (const site of this.templateRenderSites) {
+      if (this.isIgnoredPath(site.file.path)) continue;
       if (!site.targetPath) continue;
       if (!this.templateForwardClosure(site.targetPath).has(file.path)) continue;
       for (const key of site.keys) {
+        if (this.isIgnoredPath(key.file.path)) continue;
         if (key.name !== usage.name) continue;
         locations.push(locationAt(key.file, key.range));
       }
@@ -3416,13 +3398,17 @@ export class ProjectIndex {
     includeDeclaration: boolean,
   ): TextRangeLocation[] {
     const locations: TextRangeLocation[] = [];
-    if (includeDeclaration) locations.push(locationAt(key.file, key.range));
+    if (includeDeclaration && !this.isIgnoredPath(key.file.path)) {
+      locations.push(locationAt(key.file, key.range));
+    }
     const keyId = `${key.file.path}|${key.range.start}|${key.range.end}|${key.name}`;
     const targetPaths = new Set<string>();
     if (key.targetPath) targetPaths.add(key.targetPath);
     for (const site of this.templateRenderSites) {
+      if (this.isIgnoredPath(site.file.path)) continue;
       if (!site.targetPath) continue;
       for (const candidate of site.keys) {
+        if (this.isIgnoredPath(candidate.file.path)) continue;
         const candidateId = `${candidate.file.path}|${candidate.range.start}|${candidate.range.end}|${candidate.name}`;
         if (candidateId === keyId) targetPaths.add(site.targetPath);
       }
@@ -3435,7 +3421,9 @@ export class ProjectIndex {
     }
     for (const templatePath of closure) {
       if (!this.files.has(templatePath)) continue;
+      if (this.isIgnoredPath(templatePath)) continue;
       for (const usage of this.templateContextUsagesByFile.get(templatePath) ?? []) {
+        if (this.isIgnoredPath(usage.file.path)) continue;
         if (usage.name !== key.name) continue;
         locations.push(locationAt(usage.file, usage.range));
       }
@@ -3514,6 +3502,12 @@ export class ProjectIndex {
 
   findClassDeclarations(name: string): ProjectClassDeclaration[] {
     return this.classDeclsByName.get(name) ?? [];
+  }
+
+  findVisibleClassDeclarations(name: string): ProjectClassDeclaration[] {
+    return this.findClassDeclarations(name).filter(
+      (declaration) => !this.isIgnoredPath(declaration.file.path),
+    );
   }
 
   getClassBases(className: string): string[] {

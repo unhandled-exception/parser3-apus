@@ -409,8 +409,7 @@ function classReferences(
     const catalogClass = project.getSnapshot().classByName.get(name);
     if (projectDecls.length === 0 && !catalogClass) continue;
     if (includeDeclaration) {
-      for (const d of projectDecls) {
-        if (project.isIgnoredPath(d.file.path)) continue;
+      for (const d of project.findVisibleClassDeclarations(name)) {
         locations.push(locationAt(d.file, d.decl.nameRange));
       }
     }
