@@ -8,6 +8,10 @@
 
 ### Добавлено
 
+- `^apus/crypto:argon2id-verify` — проверка пароля Argon2id по полной
+  хеш-строке за постоянное время через `CRYPTO_memcmp`; возвращает `bool`,
+  неполная и битая хеш-строка отклоняются (ADR 0004); unit-тесты и golden
+  `apus-012-crypto-argon2id-verify` (#364).
 - `apus build --lto`: opt-in LTO только для C++-кода Parser3 (GCC, Clang,
   Apple Clang); `apus build` проверяет компиляцию и линковку; флаг отражается
   в `build:`/`--print-config`, `build/config-flags` и `build/receipt.txt`,

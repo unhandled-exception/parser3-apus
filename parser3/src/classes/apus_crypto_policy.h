@@ -205,6 +205,8 @@ inline constexpr const char *p3c_decrypt_method(
 
 inline constexpr const char *const ARGON2_EMPTY_PASSWORD =
 	"apus/crypto: password must not be empty";
+inline constexpr const char *const ARGON2_INCOMPLETE_HASH_STRING =
+	"apus/crypto: argon2id hash string must be complete";
 
 inline constexpr unsigned ARGON2_VERSION = 19;
 inline constexpr unsigned ARGON2_DEFAULT_M_KIB = 65536;
@@ -228,10 +230,11 @@ enum class Argon2_status : std::uint8_t {
 	BadFormat,
 	BadAlgorithm,
 	BadVersion,
-	BadParams
+	BadParams,
+	Incomplete
 };
 
-/// What the adapter must compute for one argon2id-crypt call.
+/// What the adapter must compute for one argon2id-crypt/verify call.
 struct Argon2_request {
 	unsigned m = ARGON2_DEFAULT_M_KIB;  ///< memory in KiB
 	unsigned t = ARGON2_DEFAULT_T;      ///< iterations
@@ -239,7 +242,9 @@ struct Argon2_request {
 	std::size_t salt_len = ARGON2_SALT_BYTES;
 	std::size_t hash_len = ARGON2_DEFAULT_HASH_BYTES;
 	bool has_salt = false;  ///< false: generate ARGON2_SALT_BYTES bytes
+	bool has_hash = false;  ///< false: hash_len is the default
 	std::string salt;
+	std::string hash;       ///< decoded stored hash when has_hash
 };
 
 constexpr bool base64_is_space(char c) noexcept {
@@ -510,10 +515,10 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 		request.salt_len = request.salt.size();
 	}
 	if(has_hash) {
-		std::string stored;
-		if(!argon2_base64_decode(parts[4], stored))
+		if(!argon2_base64_decode(parts[4], request.hash))
 			return Argon2_status::BadFormat;
-		request.hash_len = stored.size();
+		request.hash_len = request.hash.size();
+		request.has_hash = true;
 	}
 
 	bool memory_ok = request.m >= ARGON2_MIN_M_KIB
@@ -532,6 +537,18 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 		&& request.hash_len <= ARGON2_MAX_HASH_BYTES;
 	if(has_hash && !hash_ok)
 		return Argon2_status::BadParams;
+	return Argon2_status::Ok;
+}
+
+/// Parse the hash string argument of argon2id-verify. Only a full five-field
+/// PHC string is accepted; a valid prefix without salt or hash is Incomplete.
+inline Argon2_status parse_argon2_verify_hash_string(std::string_view raw,
+		Argon2_request &request) {
+	Argon2_status status = parse_argon2_hash_string(raw, request);
+	if(status != Argon2_status::Ok)
+		return status;
+	if(!request.has_salt || !request.has_hash)
+		return Argon2_status::Incomplete;
 	return Argon2_status::Ok;
 }
 
@@ -560,6 +577,8 @@ inline const char *argon2_status_message(Argon2_status status) noexcept {
 		return "apus/crypto: argon2id version is not supported";
 	case Argon2_status::BadParams:
 		return "apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64";
+	case Argon2_status::Incomplete:
+		return ARGON2_INCOMPLETE_HASH_STRING;
 	case Argon2_status::BadFormat:
 	default:
 		return "apus/crypto: argon2id hash string must start with $argon2id$";
