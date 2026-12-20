@@ -9,7 +9,7 @@
     {
       "name": "parser3-apus-skills",
       "source": "./",
-      "version": "0.7.0-dev",
+      "version": "0.7.0",
       "description": "Agent skills for Parser3 and PF2 in the parser3-apus project.",
       "category": "engineering",
       "keywords": [
