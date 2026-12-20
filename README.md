@@ -139,7 +139,8 @@ pristine-база upstream: коммиты форка туда не попада
 агрегатор `ci` из `.github/workflows/ci.yml`. Обязательный approve в GitHub
 не включён: владелец — единственный ревьюер, а approval и порядок «сначала
 `code-simplifier`, потом `code-review`» остаются процессными требованиями из
-`AGENTS.md`.
+`AGENTS.md`. Упрощения `code-simplifier` коммитятся в текущую ветку PR;
+отдельный PR для них не открывается.
 
 После merge PR ветка удаляется сразу: remote-ветка удаляется автоматически
 (`delete_branch_on_merge`), локально — `tools/cleanup-branches.sh`. По
