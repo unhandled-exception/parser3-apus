@@ -223,6 +223,134 @@ function validateCatalog(): Promise<boolean> {
   });
 }
 
+interface WorkspaceLintDiagnostic {
+  range: {
+    start: { line: number; character: number };
+    end: { line: number; character: number };
+  };
+  severity?: number;
+  code?: string | number;
+  source?: string;
+  message: string;
+}
+
+interface WorkspaceLintResult {
+  cancelled: boolean;
+  folders: Array<{
+    root: string;
+    files: Array<{
+      uri: string;
+      relativePath: string;
+      diagnostics: WorkspaceLintDiagnostic[];
+    }>;
+  }>;
+  summary: {
+    checkedFiles: number;
+    problemFiles: number;
+    problems: number;
+    errors: number;
+    warnings: number;
+    informations: number;
+  };
+}
+
+function formatWorkspaceLintOutput(result: WorkspaceLintResult): string[] {
+  const lines: string[] = [];
+  for (const folder of result.folders) {
+    const files = folder.files.filter((file) => file.diagnostics.length > 0);
+    if (files.length === 0) continue;
+    lines.push(`> ${folder.root}`);
+    for (const file of files) {
+      const diagnostics = [...file.diagnostics].sort(
+        (a, b) =>
+          a.range.start.line - b.range.start.line ||
+          a.range.start.character - b.range.start.character ||
+          String(a.code ?? '').localeCompare(String(b.code ?? '')),
+      );
+      for (const diagnostic of diagnostics) {
+        lines.push(
+          `${file.relativePath}:${diagnostic.range.start.line + 1}:${diagnostic.range.start.character + 1} [${String(diagnostic.code ?? '')}] ${diagnostic.message}`,
+        );
+      }
+    }
+  }
+  return lines;
+}
+
+async function lintWorkspaceCommand(): Promise<void> {
+  const config = serverConfig();
+  if (!config.enabled) {
+    const message =
+      'Parser3 APUS: языковой сервер отключён (parser3-apus.server.enabled = false).';
+    output.appendLine(`[warn] ${message}`);
+    void vscode.window.showErrorMessage(message);
+    return;
+  }
+  if ((vscode.workspace.workspaceFolders ?? []).length === 0) {
+    const message = 'Parser3 APUS: откройте папку workspace для проверки.';
+    output.appendLine(`[warn] ${message}`);
+    void vscode.window.showErrorMessage(message);
+    return;
+  }
+  await startClient();
+  const active = lifecycle?.client;
+  if (!active) {
+    output.appendLine('[error] языковой сервер не запущен');
+    return;
+  }
+  try {
+    const result = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: 'Parser3 APUS: проверка workspace',
+        cancellable: true,
+      },
+      (_progress, token) =>
+        active.client.sendRequest<WorkspaceLintResult>(
+          'parser3-apus/lintWorkspace',
+          {},
+          token,
+        ),
+    );
+    if (result.cancelled) {
+      output.appendLine('[info] проверка workspace отменена');
+      return;
+    }
+    if (result.summary.checkedFiles === 0) {
+      const message = 'Файлы Parser3 в workspace не найдены';
+      output.appendLine(`[info] ${message}`);
+      void vscode.window.showInformationMessage(message);
+      return;
+    }
+    const problemLines = formatWorkspaceLintOutput(result);
+    if (problemLines.length > 0) {
+      output.appendLine(problemLines.join('\n'));
+    } else {
+      output.appendLine('Проблем не найдено.');
+    }
+    const summary = result.summary;
+    const summaryMessage = `${summary.problems} проблем в ${summary.problemFiles} файлах: ${summary.errors} ошибок, ${summary.warnings} предупреждений, ${summary.informations} информации`;
+    output.appendLine(
+      `Итог: ${summaryMessage} (проверено ${summary.checkedFiles} файлов)`,
+    );
+    void vscode.window
+      .showInformationMessage(summaryMessage, 'Открыть Problems')
+      .then((action) => {
+        if (action) void vscode.commands.executeCommand('workbench.actions.view.problems');
+      });
+  } catch (err) {
+    const message = (err as Error).message ?? String(err);
+    if (/cancel/i.test(message)) {
+      output.appendLine('[info] проверка workspace отменена');
+      return;
+    }
+    output.appendLine(`[error] проверка workspace не удалась: ${message}`);
+    void vscode.window.showErrorMessage(
+      `Parser3 APUS: проверка workspace не удалась: ${message}`,
+    );
+  }
+}
+
 async function runCommentAwareIndent(mode: IndentMode): Promise<void> {
   const standardCommand =
     mode === 'indent' ? 'editor.action.indentLines' : 'editor.action.outdentLines';
@@ -298,6 +426,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
     }),
     vscode.commands.registerCommand('parser3-apus.validateCatalog', async () => {
       await validateCatalog();
+    }),
+    vscode.commands.registerCommand('parser3-apus.lintWorkspace', async () => {
+      await lintWorkspaceCommand();
     }),
     vscode.commands.registerCommand('parser3-apus.indentCommentAware', async () => {
       await runCommentAwareIndent('indent');

@@ -7,6 +7,11 @@
 
 ### Добавлено
 
+- Команда `Parser3 APUS: Lint Workspace` (`parser3-apus.lintWorkspace`):
+  проверка всех `.p`/`.pt` файлов workspace теми же диагностиками с публикацией
+  в Problems, полным списком в канале **Parser3 APUS**, сводкой и кнопкой
+  «Открыть Problems»; учитывает несохранённые открытые документы, отменяется
+  атомарно и очищает старые результаты при следующем запуске или удалении файла.
 - LSP-диагностики `undefined-local`, `implicit-self-field`, `missing-locals`,
   `option-key`, `untainted-json-html` и `call-vs-construct`: публикация при
   открытии и изменении документа, источник `parser3-apus`, код правила и

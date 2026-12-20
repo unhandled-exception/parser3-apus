@@ -1685,6 +1685,120 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('lints the whole workspace and publishes diagnostics for closed files', async () => {
+    const dir = tmpDir();
+    const badFile = path.join(dir, 'bad.p');
+    const cleanFile = path.join(dir, 'clean.p');
+    const overlayFile = path.join(dir, 'overlay.p');
+    const cleanText = '@CLASS\nClean\n@run[]\n  $result[ok]\n';
+    fs.writeFileSync(badFile, '@CLASS\nBad\n@run[]\n  $lLocked[1]\n');
+    fs.writeFileSync(cleanFile, cleanText);
+    fs.writeFileSync(overlayFile, cleanText.replace('Clean', 'Overlay'));
+    const badUri = pathToFileURL(badFile).href;
+    const cleanUri = pathToFileURL(cleanFile).href;
+    const overlayUri = pathToFileURL(overlayFile).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri: overlayUri,
+          languageId: 'parser3',
+          version: 1,
+          text: '@CLASS\nOverlay\n@run[]\n  $lOverlay[1]\n',
+        },
+      });
+      await client.waitForDiagnostics(overlayUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+      const response = await client.request('parser3-apus/lintWorkspace', {});
+      expect(response.error).toBeUndefined();
+      const result = response.result;
+      expect(result.cancelled).toBe(false);
+      expect(result.summary.checkedFiles).toBe(3);
+      expect(result.summary.problemFiles).toBe(2);
+      expect(result.summary.problems).toBeGreaterThanOrEqual(2);
+      const files = result.folders[0].files;
+      const byPath = new Map(
+        files.map((file: any) => [file.relativePath, file] as const),
+      );
+      expect(
+        byPath.get('bad.p')?.diagnostics.some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.source === 'parser3-apus',
+        ),
+      ).toBe(true);
+      expect(
+        byPath.get('overlay.p')?.diagnostics.some(
+          (item: any) => item.code === 'missing-locals',
+        ),
+      ).toBe(true);
+      expect(byPath.get('clean.p')?.diagnostics).toEqual([]);
+      const badDiagnostics = await client.waitForDiagnostics(
+        badUri,
+        (items) => items.some((item) => item.code === 'missing-locals'),
+      );
+      expect(badDiagnostics[0].source).toBe('parser3-apus');
+      const cleanDiagnostics = await client.waitForDiagnostics(
+        cleanUri,
+        (items) => items.length === 0,
+      );
+      expect(cleanDiagnostics).toEqual([]);
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri: badUri,
+          languageId: 'parser3',
+          version: 1,
+          text: '@CLASS\nBad\n@run[]\n  $lLocked[1]\n',
+        },
+      });
+      await client.waitForDiagnostics(badUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+      client.notify('textDocument/didClose', {
+        textDocument: { uri: badUri },
+      });
+      const closedDiagnostics = await client.waitForDiagnostics(
+        badUri,
+        (items) => items.length === 0,
+      );
+      expect(closedDiagnostics).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('reports an empty workspace without Parser3 files', async () => {
+    const dir = tmpDir();
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      const response = await client.request('parser3-apus/lintWorkspace', {});
+      expect(response.result).toMatchObject({
+        cancelled: false,
+        summary: {
+          checkedFiles: 0,
+          problemFiles: 0,
+          problems: 0,
+        },
+      });
+    } finally {
+      await client.close();
+    }
+  });
+
   it('merges partial diagnostic settings over live configuration', async () => {
     const dir = tmpDir();
     const file = path.join(dir, 'partial.p');

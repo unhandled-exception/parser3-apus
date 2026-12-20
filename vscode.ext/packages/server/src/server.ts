@@ -3,6 +3,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import {
   CodeActionKind,
+  Diagnostic,
   DidChangeTextDocumentParams,
   DidChangeWorkspaceFoldersParams,
   ErrorCodes,
@@ -30,6 +31,7 @@ import { getPrepareRename, getRenameEdits } from './rename';
 import { getCodeActions, getDiagnosticCodeActions } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
+import { lintWorkspace, WorkspaceLintResult } from './lint-workspace';
 import { IndexedFile, WorkspaceManager } from './project';
 import { computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
@@ -70,6 +72,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let workspace: WorkspaceManager | undefined;
   let roots: string[] = [];
   let diagnosticRules: DiagnosticRuleSettings = { ...DEFAULT_DIAGNOSTIC_RULES };
+  let workspaceScan = new Map<string, Diagnostic[]>();
   const fileWatchers: fs.FSWatcher[] = [];
   let documents: DocumentManager;
   const output = (level: 'info' | 'warn' | 'error', message: string): void => {
@@ -144,6 +147,26 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     for (const uri of documents.uris()) publishDiagnosticsFor(uri);
   };
 
+  const pruneWorkspaceScanDiagnostics = (): void => {
+    if (!workspace || workspaceScan.size === 0) return;
+    const available = new Set<string>();
+    for (const project of workspace.getProjects()) {
+      for (const file of project.getFiles()) {
+        const rel = path.relative(project.root, file.path);
+        if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) {
+          available.add(file.path);
+        }
+      }
+    }
+    for (const uri of [...workspaceScan.keys()]) {
+      const located = workspace.locate(uri);
+      if (!located.file || !available.has(located.file.path)) {
+        connection.sendDiagnostics({ uri, diagnostics: [] });
+        workspaceScan.delete(uri);
+      }
+    }
+  };
+
   documents = new DocumentManager((uri, text, parsed) => {
     if (workspace) workspace.updateOpenDocument(uri, text, parsed);
     publishDiagnosticsFor(uri, parsed, text);
@@ -160,6 +183,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         installFileWatchers();
         refreshSemanticTokens();
         republishAllDiagnostics();
+        pruneWorkspaceScanDiagnostics();
       } catch (err) {
         output('warn', `workspace reload failed: ${(err as Error).message}`);
       }
@@ -325,11 +349,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       if (options.watch !== false) installFileWatchers();
       refreshSemanticTokens();
       republishAllDiagnostics();
+      pruneWorkspaceScanDiagnostics();
     },
   );
 
   connection.onDidOpenTextDocument((params) => {
     const doc = params.textDocument;
+    workspaceScan.delete(doc.uri);
     documents.open(doc.uri, doc.text, doc.version);
   });
 
@@ -345,6 +371,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = params.textDocument.uri;
     documents.close(uri);
     workspace?.closeDocument(uri);
+    workspaceScan.delete(uri);
     connection.sendDiagnostics({ uri, diagnostics: [] });
   });
 
@@ -475,6 +502,44 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     // Команды расширения выполняются в клиенте; на сервере выполнять нечего.
     return null;
   });
+
+  connection.onRequest(
+    'parser3-apus/lintWorkspace',
+    async (_params: unknown, token): Promise<WorkspaceLintResult> => {
+      if (!workspace) {
+        return {
+          cancelled: false,
+          folders: [],
+          summary: {
+            checkedFiles: 0,
+            problemFiles: 0,
+            problems: 0,
+            errors: 0,
+            warnings: 0,
+            informations: 0,
+          },
+        };
+      }
+      const result = await lintWorkspace(
+        workspace,
+        diagnosticRules,
+        () => token.isCancellationRequested,
+      );
+      if (result.cancelled) return result;
+      const next = new Map<string, Diagnostic[]>();
+      for (const folder of result.folders) {
+        for (const file of folder.files) {
+          next.set(file.uri, file.diagnostics);
+          connection.sendDiagnostics({ uri: file.uri, diagnostics: file.diagnostics });
+        }
+      }
+      for (const uri of workspaceScan.keys()) {
+        if (!next.has(uri)) connection.sendDiagnostics({ uri, diagnostics: [] });
+      }
+      workspaceScan = next;
+      return result;
+    },
+  );
 
   await connection.listen();
 }

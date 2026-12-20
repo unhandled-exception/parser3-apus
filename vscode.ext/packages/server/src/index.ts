@@ -13,3 +13,4 @@ export * from './highlight';
 export * from './semantic';
 export * from './sql';
 export * from './diagnostics';
+export * from './lint-workspace';

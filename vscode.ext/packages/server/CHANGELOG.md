@@ -7,6 +7,9 @@
 
 ### Добавлено
 
+- Запрос `parser3-apus/lintWorkspace` для проверки всех `.p`/`.pt` файлов
+  workspace теми же правилами и настройками, с публикацией `publishDiagnostics`
+  для закрытых файлов, атомарной отменой и сводкой в ответе.
 - Слой диагностик `publishDiagnostics` и шесть правил: `undefined-local`,
   `implicit-self-field`, `missing-locals`, `option-key`,
   `untainted-json-html` и `call-vs-construct`; настройки правил

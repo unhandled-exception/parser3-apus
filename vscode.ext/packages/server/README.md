@@ -78,6 +78,22 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
 или параметр, замена неявного чтения на `$self`, добавление `@OPTIONS locals`,
 замена ключа опции на подсказанный и обёртка чистого вывода в `^taint[html]`.
 
+### Проверка workspace
+
+Запрос `parser3-apus/lintWorkspace` без параметров проходит по индексным файлам
+`.p`/`.pt` всех workspace-проектов внутри корней workspace с учётом
+`documentRoot`, `include`/`exclude` и `classPath`, собирает диагностики теми же
+правилами и настройками, публикует `textDocument/publishDiagnostics` для всех
+проверенных файлов и возвращает `folders` (корень папки и файлы с `uri`,
+`relativePath`, `diagnostics`) и `summary` (`checkedFiles`, `problemFiles`,
+`problems`, `errors`, `warnings`, `informations`). Пустые списки диагностик тоже
+публикуются, чтобы очистить старые результаты. Отмена через `$/cancelRequest`
+атомарна: прошлые результаты не меняются. Результаты прошлого скана для
+закрытых файлов остаются до следующего запуска или удаления из workspace;
+открытие файла убирает его из снимка скана, поэтому после закрытия его
+диагностики очищаются. Если файлов `.p`/`.pt` нет, возвращается пустая сводка,
+а старые диагностики скана очищаются.
+
 ## Файлы каталога
 
 - пользовательский слой: `<config dir>/parser3-apus/catalog.json` (Windows —

@@ -114,6 +114,7 @@ describe('comment-aware indentation', () => {
       expect.arrayContaining([
         'parser3-apus.restartServer',
         'parser3-apus.validateCatalog',
+        'parser3-apus.lintWorkspace',
         'parser3-apus.indentCommentAware',
         'parser3-apus.outdentCommentAware',
       ]),

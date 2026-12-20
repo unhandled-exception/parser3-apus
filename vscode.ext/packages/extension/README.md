@@ -248,6 +248,15 @@ Node.js. For another editor or a system installation, use the standalone
   output in `^taint[html]`. Each rule accepts `off`, `warning` or
   `information`; the extension sends the settings to the server on startup
   and on change.
+- The **Parser3 APUS: Lint Workspace** command (`parser3-apus.lintWorkspace`)
+  runs the same diagnostics for all `.p`/`.pt` files of every workspace folder
+  (respecting project index settings) and publishes them to Problems with a
+  full listing in the Parser3 APUS output channel and a summary notification.
+  Open documents use unsaved content, closed files are read from disk;
+  cancellation is atomic, results for closed files live until the next run or
+  file removal, and files opened after the scan are cleared on close. The
+  command requires `parser3-apus.server.enabled` and an open workspace folder;
+  it starts the server when enabled and reports an error when disabled.
 
 ## Settings
 
@@ -316,6 +325,7 @@ example, describe a custom SQL helper or wrapper in
 
 - **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
 - **Parser3 APUS: Validate Catalog** (`parser3-apus.validateCatalog`)
+- **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`)
 - Output channel: **Parser3 APUS**.
 
 ## Limitations
@@ -605,6 +615,16 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   и обернуть чистый вывод в `^taint[html]`. Для каждого правила допустимы `off`,
   `warning` и `information`; расширение передаёт настройки серверу при запуске
   и при изменении.
+- Команда **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`)
+  запускает те же диагностики для всех файлов `.p`/`.pt` каждой папки
+  workspace (с учётом настроек индекса проекта) и публикует их в Problems,
+  полный список — в канал вывода Parser3 APUS, плюс уведомление со сводкой.
+  Открытые документы проверяются с несохранёнными правками, закрытые — с
+  диска; отмена атомарна, результаты для закрытых файлов живут до следующего
+  запуска или удаления файла, а файлы, открытые после скана, очищаются при
+  закрытии. Команде нужны `parser3-apus.server.enabled` и открытая папка
+  workspace; при включённом сервере она сама его запускает, при выключенном
+  сообщает об ошибке.
 
 ## Настройки
 
@@ -675,6 +695,7 @@ CST.
 
 - **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
 - **Parser3 APUS: Validate Catalog** (`parser3-apus.validateCatalog`)
+- **Parser3 APUS: Lint Workspace** (`parser3-apus.lintWorkspace`)
 - Канал вывода: **Parser3 APUS**.
 
 ## Ограничения
