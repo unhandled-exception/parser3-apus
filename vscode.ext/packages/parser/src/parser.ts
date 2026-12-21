@@ -122,27 +122,24 @@ function isIdentStartChar(ch: string | undefined): boolean {
   return isAsciiLetterCode(code) || code === 95 || code >= 0x80;
 }
 
-function isIdentChar(ch: string | undefined): boolean {
+function isIdentLikeChar(ch: string | undefined, allowHyphen: boolean): boolean {
   if (!ch) return false;
   const code = ch.charCodeAt(0);
   return (
     isAsciiLetterCode(code) ||
     isAsciiDigitCode(code) ||
     code === 95 ||
-    code === 45 ||
+    (allowHyphen && code === 45) ||
     code >= 0x80
   );
 }
 
+function isIdentChar(ch: string | undefined): boolean {
+  return isIdentLikeChar(ch, true);
+}
+
 function isExpressionIdentChar(ch: string | undefined): boolean {
-  if (!ch) return false;
-  const code = ch.charCodeAt(0);
-  return (
-    isAsciiLetterCode(code) ||
-    isAsciiDigitCode(code) ||
-    code === 95 ||
-    code >= 0x80
-  );
+  return isIdentLikeChar(ch, false);
 }
 
 function isWordBoundary(ch: string | undefined): boolean {

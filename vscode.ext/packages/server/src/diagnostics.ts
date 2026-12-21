@@ -76,14 +76,21 @@ export const LOCAL_DIAGNOSTIC_RULE_IDS: ReadonlySet<DiagnosticRuleId> = new Set(
   'nolint-directive',
 ]);
 
+export function diagnosticRuleSettingsFor(
+  allowed: ReadonlySet<DiagnosticRuleId>,
+  rules: DiagnosticRuleSettings,
+): DiagnosticRuleSettings {
+  const selected = { ...rules };
+  for (const rule of DIAGNOSTIC_RULE_IDS) {
+    if (!allowed.has(rule)) selected[rule] = 'off';
+  }
+  return selected;
+}
+
 export function localDiagnosticRuleSettings(
   rules: DiagnosticRuleSettings,
 ): DiagnosticRuleSettings {
-  const local = { ...rules };
-  for (const rule of DIAGNOSTIC_RULE_IDS) {
-    if (!LOCAL_DIAGNOSTIC_RULE_IDS.has(rule)) local[rule] = 'off';
-  }
-  return local;
+  return diagnosticRuleSettingsFor(LOCAL_DIAGNOSTIC_RULE_IDS, rules);
 }
 
 const SUPPRESSIBLE_RULE_IDS = DIAGNOSTIC_RULE_IDS.filter(

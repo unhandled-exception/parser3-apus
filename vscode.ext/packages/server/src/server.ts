@@ -19,9 +19,9 @@ import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
-  DIAGNOSTIC_RULE_IDS,
   DiagnosticRuleSettings,
   collectDiagnostics,
+  diagnosticRuleSettingsFor,
   localDiagnosticRuleSettings,
   parseDiagnosticRuleSettings,
 } from './diagnostics';
@@ -56,15 +56,13 @@ interface PublishedDiagnostics {
   text?: string;
 }
 
-interface PublishDiagnosticsOptions {
-  parsed?: ParseResult;
+interface SendDiagnosticsOptions {
   text?: string;
   onlyIfChanged?: boolean;
 }
 
-interface SendDiagnosticsOptions {
-  text?: string;
-  onlyIfChanged?: boolean;
+interface PublishDiagnosticsOptions extends SendDiagnosticsOptions {
+  parsed?: ParseResult;
 }
 
 export interface ServerOptions {
@@ -982,10 +980,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       for (const diagnostic of publishedState.diagnostics) addDiagnostic(diagnostic);
     }
     if (!publishedForText && diagnostics.size === 0) {
-      const fallbackRules = { ...diagnosticRules };
-      for (const rule of DIAGNOSTIC_RULE_IDS) {
-        if (!DIAGNOSTIC_QUICK_FIX_RULES.has(rule)) fallbackRules[rule] = 'off';
-      }
+      const fallbackRules = diagnosticRuleSettingsFor(
+        DIAGNOSTIC_QUICK_FIX_RULES,
+        diagnosticRules,
+      );
       for (const diagnostic of collectDiagnostics({
         file: localFile,
         rules: fallbackRules,

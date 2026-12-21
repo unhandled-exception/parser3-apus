@@ -641,7 +641,7 @@ export class ProjectIndex {
   private visibleFilesCache: IndexedFile[] | undefined;
   private ormFieldDeclarationsCache: OrmFieldDeclaration[] | undefined;
 
-  private invalidateVisibilityCaches(): void {
+  private invalidateDerivedCaches(): void {
     this.visibleFilesCache = undefined;
     this.ormFieldDeclarationsCache = undefined;
   }
@@ -805,7 +805,7 @@ export class ProjectIndex {
       this.updateCoreSymbolsForFile(filePath, existing.parse, undefined);
     }
     const removed = this.files.delete(filePath);
-    this.invalidateVisibilityCaches();
+    this.invalidateDerivedCaches();
     this.removeSuffixPath(filePath);
     this.parseCache.delete(filePath);
     this.edges = this.edges.filter(
@@ -914,7 +914,7 @@ export class ProjectIndex {
     this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
     this.gitignore = this.createGitignore();
-    this.invalidateVisibilityCaches();
+    this.invalidateDerivedCaches();
     this.classDefLiterals = [];
     this.classDefLiteralsByFile.clear();
     this.classDeclsByName.clear();
@@ -965,7 +965,7 @@ export class ProjectIndex {
       file.text = overlay.text;
       file.parse = overlay.parse;
       this.files.set(filePath, file);
-      this.invalidateVisibilityCaches();
+      this.invalidateDerivedCaches();
       this.indexSuffixPath(filePath);
       this.parseCache.set(filePath, { text: overlay.text, parse: overlay.parse });
     }
@@ -1129,7 +1129,7 @@ export class ProjectIndex {
       external,
     };
     this.files.set(canonical, file);
-    this.invalidateVisibilityCaches();
+    this.invalidateDerivedCaches();
     this.indexSuffixPath(canonical);
     return file;
   }
@@ -3545,7 +3545,7 @@ export class ProjectIndex {
     this.overlays.set(filePath, { uri: file.uri, text, parse: effectiveParsed });
     if (!existing && this.isIgnoredPath(filePath)) return;
     this.files.set(filePath, file);
-    this.invalidateVisibilityCaches();
+    this.invalidateDerivedCaches();
     this.indexSuffixPath(filePath);
     // Если открытый auto.p/config меняет CLASS_PATH, обновляем индекс
     // (parse cache и оверлеи делают это дешёвым и сохраняют unsaved-текст).
@@ -3672,7 +3672,7 @@ export class ProjectIndex {
     file.text = text;
     file.parse = parsed;
     this.files.set(canonical, file);
-    this.invalidateVisibilityCaches();
+    this.invalidateDerivedCaches();
     this.indexSuffixPath(canonical);
     this.updateCoreSymbolsForFile(canonical, previousParse, file);
     this.edges = this.edges.filter((e) => e.fromPath !== canonical);
