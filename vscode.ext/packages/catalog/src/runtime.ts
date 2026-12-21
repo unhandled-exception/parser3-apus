@@ -234,9 +234,7 @@ export class CatalogManager {
     const result = loadCatalog({ ...this.options, projectRoots: this.projectRoots });
     this.computePerRootSnapshots();
     this.currentErrors = this.projectRoots.length > 0 ? this.lastRootErrors : result.errors;
-    if (this.currentErrors.length === 0) {
-      this.snapshot = result.snapshot;
-    } else if (!this.snapshot) {
+    if (this.currentErrors.length === 0 || !this.snapshot) {
       this.snapshot = result.snapshot;
     }
     // При ошибках и наличии валидного снимка сохраняем предыдущий валидный

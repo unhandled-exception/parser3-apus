@@ -42,13 +42,9 @@ export class DocumentManager {
   change(uri: string, changes: TextDocumentContentChangeEvent[], version?: number): void {
     const state = this.docs.get(uri);
     if (!state) return;
-    const updated = TextDocument.update(
-      state.document,
-      changes,
-      version ?? state.version + 1,
-    );
-    state.document = updated;
-    state.version = version ?? state.version + 1;
+    const nextVersion = version ?? state.version + 1;
+    state.document = TextDocument.update(state.document, changes, nextVersion);
+    state.version = nextVersion;
     state.dirty = true;
     this.schedule(state);
   }

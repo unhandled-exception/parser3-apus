@@ -20,12 +20,12 @@ export class ClientLifecycle<T> {
 
   start(): Promise<void> {
     if (this.active) return Promise.resolve();
-    if (this.startPromise) return this.startPromise;
-    const promise = this.enqueue(() => this.startNow()).finally(() => {
-      if (this.startPromise === promise) this.startPromise = undefined;
-    });
-    this.startPromise = promise;
-    return promise;
+    if (!this.startPromise) {
+      this.startPromise = this.enqueue(() => this.startNow()).finally(() => {
+        this.startPromise = undefined;
+      });
+    }
+    return this.startPromise;
   }
 
   stop(): Promise<void> {
@@ -51,15 +51,13 @@ export class ClientLifecycle<T> {
   private async startNow(): Promise<void> {
     if (this.active) return;
     let client: T | undefined;
-    let created = false;
     try {
       client = this.options.create();
-      created = true;
       await this.options.start(client);
       this.options.onStarted?.(client);
       this.active = client;
     } catch (error) {
-      if (created && client !== undefined) {
+      if (client !== undefined) {
         try {
           await this.options.stop(client);
         } catch (stopError) {

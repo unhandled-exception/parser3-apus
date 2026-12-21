@@ -45,15 +45,13 @@ export function applyCommentAwareIndent(
       }
       return marker + adjustNormal(rest, mode, tabSize, insertSpaces);
     }
-    if (line.startsWith('# ')) {
-      return '# ' + adjustNormal(line.slice(2), mode, tabSize, insertSpaces);
-    }
     if (line === '#') {
       if (mode === 'indent') return '# ' + unit;
       return line;
     }
     if (line.startsWith('#')) {
-      return '#' + adjustNormal(line.slice(1), mode, tabSize, insertSpaces);
+      const marker = line.startsWith('# ') ? '# ' : '#';
+      return marker + adjustNormal(line.slice(marker.length), mode, tabSize, insertSpaces);
     }
     return adjustNormal(line, mode, tabSize, insertSpaces);
   });

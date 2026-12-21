@@ -1,4 +1,5 @@
 import { ClassDeclaration, MethodDeclaration } from '@parser3-apus/parser';
+import { isNolintDirectiveLine } from './nolint-line';
 import { IndexedFile } from './project';
 
 export interface TextLine {
@@ -25,7 +26,7 @@ export function splitTextLines(text: string): TextLine[] {
   return lines;
 }
 
-function lineIndexContaining(lines: TextLine[], offset: number): number {
+export function lineIndexContaining(lines: TextLine[], offset: number): number {
   let low = 0;
   let high = lines.length - 1;
   while (low <= high) {
@@ -59,6 +60,7 @@ export function leadingMethodCommentLines(
   for (let index = signatureLine + 1; index < lines.length; index++) {
     const line = lines[index];
     if (!line.content.startsWith('#')) break;
+    if (isNolintDirectiveLine(line.content)) continue;
     result.push(line);
   }
   return result;

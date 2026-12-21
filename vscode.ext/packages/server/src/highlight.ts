@@ -168,7 +168,7 @@ function addVariableEntries(
       continue;
     }
 
-    if (occurrence.rawName !== 'self' && occurrence.rawName) {
+    if (occurrence.rawName) {
       const foreachHit = findForeachVariableAt(
         foreachScopes,
         occurrence.range.start,

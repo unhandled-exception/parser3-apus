@@ -210,11 +210,7 @@ function findBalanced(source: string, openIndex: number, open = '{', close = '}'
 function evalStringExpr(expr: string, macros: Map<string, string>): string {
   let text = expr.trim();
   // Подставляем строковые значения макросов вместо идентификаторов.
-  text = text.replace(/\b([A-Za-z_]\w*)\b/g, (m, id: string) => {
-    if (macros.has(id)) return macros.get(id)!;
-    if (id === 'std' || id === 'string') return m;
-    return m;
-  });
+  text = text.replace(/\b([A-Za-z_]\w*)\b/g, (m, id: string) => macros.get(id) ?? m);
   // Тернарный оператор вроде aname?aname:"xnode": берём последний строковый литерал.
   const literals = [...text.matchAll(/"((?:\\.|[^"\\])*)"/g)].map((m) =>
     m[1].replace(/\\(.)/g, '$1'),
@@ -669,9 +665,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
     const inlineCtorRegex = /(^|[^:])\b([A-Za-z_]\w*)\s*\(\s*\)\s*:\s*(Methoded|VClass)\s*\(/gm;
     for (const m of source.matchAll(inlineCtorRegex)) {
       const cppClass = m[2];
-      const baseCall = m[3];
       if (!registeredCppClasses.has(cppClass) || seenCppClasses.has(cppClass)) continue;
-      if (baseCall !== 'Methoded' && baseCall !== 'VClass') continue;
       const parenOpen = source.indexOf('(', m.index! + m[0].length - 1);
       const parenClose = findBalanced(source, parenOpen, '(', ')');
       if (parenClose < 0) continue;
@@ -720,15 +714,6 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
   const classByVar = new Map<string, string>();
   const records: Array<{ name: string; rc: RawClass }> = [];
   for (const rc of rawClasses) {
-    if (!rc.varName) {
-      // Пробуем найти переменную объявления по C++-классу.
-      for (const [v, cpp] of varToCpp) {
-        if (cpp === rc.cppName) {
-          rc.varName = v;
-          break;
-        }
-      }
-    }
     const name = resolveClassName(rc);
     if (rc.varName && rc.varName !== 'MAIN') classByVar.set(rc.varName, name);
     records.push({ name, rc });

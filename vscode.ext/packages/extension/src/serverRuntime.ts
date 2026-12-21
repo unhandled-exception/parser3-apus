@@ -37,9 +37,7 @@ export function buildServerInvocation(
     };
   }
   const env = { ...options.env };
-  const isElectron =
-    Boolean(options.electronVersion) || options.env.ELECTRON_RUN_AS_NODE === '1';
-  if (isElectron) {
+  if (options.electronVersion || options.env.ELECTRON_RUN_AS_NODE === '1') {
     env.ELECTRON_RUN_AS_NODE = '1';
   } else {
     delete env.ELECTRON_RUN_AS_NODE;

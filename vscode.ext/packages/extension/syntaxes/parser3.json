@@ -10,6 +10,7 @@
     { "include": "#directives" },
     { "include": "#method-declaration" },
     { "include": "#rem" },
+    { "include": "#nolint-directive" },
     { "include": "#line-comment" },
     { "include": "#escapes" },
     { "include": "#calls" },
@@ -17,6 +18,10 @@
     { "include": "#variables" }
   ],
   "repository": {
+    "nolint-directive": {
+      "name": "keyword.control.directive.parser3",
+      "match": "^#[ \\t]*nolint(?:[ \\t:].*)?$"
+    },
     "line-comment": {
       "name": "comment.line.parser3",
       "match": "^#.*$"
@@ -59,6 +64,7 @@
           },
           "end": "(?=^@|\\z)",
           "patterns": [
+            { "include": "#nolint-directive" },
             { "include": "#line-comment" },
             {
               "name": "entity.name.type.class.parser3",
@@ -74,6 +80,7 @@
           },
           "end": "(?=^@|\\z)",
           "patterns": [
+            { "include": "#nolint-directive" },
             { "include": "#line-comment" },
             {
               "name": "entity.name.type.class.parser3",
@@ -104,6 +111,7 @@
           },
           "end": "(?=^@|\\z)",
           "patterns": [
+            { "include": "#nolint-directive" },
             { "include": "#line-comment" },
             {
               "name": "entity.name.type.class.parser3",

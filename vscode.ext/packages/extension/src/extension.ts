@@ -57,6 +57,7 @@ const DIAGNOSTIC_RULE_IDS = [
   'untainted-json-html',
   'call-vs-construct',
   'method-doc-marker',
+  'nolint-directive',
 ] as const;
 
 function diagnosticRuleSettings(): Record<string, string> {

@@ -96,6 +96,48 @@ function findLine(lines: Token[][], needle: string): Token[] {
 }
 
 describe('TextMate grammar', () => {
+  it('highlights nolint directives as directives, including inside class headers', () => {
+    const lines = tokenizeLines(
+      [
+        '# nolint',
+        '#\tnolint: undefined-local, option-key',
+        '# nolint: bogus',
+        '@CLASS',
+        'Demo',
+        '# nolint',
+        '@BASE',
+        'Base',
+        '# nolint: option-key',
+        '@OPTIONS',
+        'locals',
+        '# nolint: undefined-local',
+        '@run[]',
+        '# nolint',
+        '#   nolint',
+        '  $result[ok]',
+        '# обычный комментарий',
+      ].join('\n'),
+    );
+    const directiveLines = lines.filter((tokens) =>
+      /^#[ \t]*nolint/.test(tokens.map((token) => token.text).join('')),
+    );
+    expect(directiveLines).toHaveLength(8);
+    for (const line of directiveLines) {
+      const lineText = line.map((token) => token.text).join('');
+      expect(line.length).toBeGreaterThan(0);
+      for (const token of line) {
+        expect(
+          hasScope(token.scopes, 'keyword.control.directive.parser3'),
+          `${lineText}: ${JSON.stringify(token)}`,
+        ).toBe(true);
+        expect(hasScope(token.scopes, 'comment.line')).toBe(false);
+      }
+    }
+    expect(
+      hasScope(getLine(lines, '# обычный комментарий')[0]!.scopes, 'comment.line'),
+    ).toBe(true);
+  });
+
   it('highlights $. hash keys together with the $ prefix', () => {
     const lines = tokenizeLines(
       ['$.accountID', '$.accountID.field', '$.[$key]', '$.[$key].field'].join('\n'),
