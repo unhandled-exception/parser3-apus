@@ -17,10 +17,12 @@ import {
   getReferences,
   getRenameEdits,
   getWorkspaceSymbols,
+  resolveCodeActionDiagnostics,
 } from '../packages/server/src';
 import { getHoverForFile } from '../packages/server/src/hover';
 import { cachedRegExp, globToRegExp } from '../packages/server/src/util';
 import * as variables from '../packages/server/src/variables';
+import * as diagnosticsModule from '../packages/server/src/diagnostics';
 
 const tmpDirs: string[] = [];
 
@@ -137,6 +139,46 @@ describe('fast hover and quick fix paths', () => {
     expect(actions.map((action) => action.title)).toContain('Заменить на $aParam');
     expect(getFiles).not.toHaveBeenCalled();
     expect(buildVariableIndex).not.toHaveBeenCalled();
+  });
+
+  it('resolves codeAction diagnostics from context without full collectDiagnostics', () => {
+    const { filePath, uri, text } = createWorkspace();
+    const file = {
+      path: filePath,
+      uri,
+      text,
+      parse: parse(text, { file: filePath }),
+      external: false,
+    };
+    const diagnostic = {
+      range: { start: { line: 3, character: 0 }, end: { line: 3, character: 1 } },
+      severity: 2,
+      code: 'method-doc-marker',
+      source: 'parser3-apus',
+      message: 'Документация метода «@m» должна начинаться с «##», а не с одиночного «#»',
+    };
+    const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
+    try {
+      expect(
+        resolveCodeActionDiagnostics(file, [diagnostic], undefined, DEFAULT_DIAGNOSTIC_RULES),
+      ).toEqual([diagnostic]);
+      expect(collectSpy).not.toHaveBeenCalled();
+
+      expect(
+        resolveCodeActionDiagnostics(
+          file,
+          [],
+          { diagnostics: [], text: file.text },
+          DEFAULT_DIAGNOSTIC_RULES,
+        ),
+      ).toEqual([]);
+      expect(collectSpy).not.toHaveBeenCalled();
+
+      resolveCodeActionDiagnostics(file, [], undefined, DEFAULT_DIAGNOSTIC_RULES);
+      expect(collectSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      collectSpy.mockRestore();
+    }
   });
 
   it('answers hover from the local file without an initialized project index', () => {

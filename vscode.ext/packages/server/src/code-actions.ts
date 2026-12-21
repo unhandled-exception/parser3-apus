@@ -20,7 +20,13 @@ import {
   buildVariableIndex,
   findVariableTargetAt,
 } from './variables';
-import { DiagnosticRuleId, damerauLevenshtein } from './diagnostics';
+import {
+  DiagnosticRuleId,
+  DiagnosticRuleSettings,
+  collectDiagnostics,
+  damerauLevenshtein,
+  diagnosticRuleSettingsFor,
+} from './diagnostics';
 import { CancellationCheck } from './util';
 
 const BASE_DIRECTIVE_PATTERN = /^@BASE(?:\s|$)/;
@@ -34,6 +40,49 @@ export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> = new Set
   'untainted-json-html',
   'method-doc-marker',
 ]);
+
+export interface PublishedDiagnosticsSnapshot {
+  diagnostics: Diagnostic[];
+  text?: string;
+}
+
+function diagnosticDedupeKey(diagnostic: Diagnostic): string {
+  const code = typeof diagnostic.code === 'string' ? diagnostic.code : '';
+  return `${code}|${diagnostic.range.start.line}:${diagnostic.range.start.character}:${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
+}
+
+export function resolveCodeActionDiagnostics(
+  file: IndexedFile,
+  contextDiagnostics: readonly Diagnostic[],
+  published: PublishedDiagnosticsSnapshot | undefined,
+  rules: DiagnosticRuleSettings,
+  isCancelled?: CancellationCheck,
+): Diagnostic[] {
+  const diagnostics = new Map<string, Diagnostic>();
+  const addDiagnostic = (diagnostic: Diagnostic): void => {
+    if (diagnostic.source !== 'parser3-apus') return;
+    diagnostics.set(diagnosticDedupeKey(diagnostic), diagnostic);
+  };
+  for (const diagnostic of contextDiagnostics) addDiagnostic(diagnostic);
+  const publishedForText = published?.text === file.text;
+  if (publishedForText) {
+    for (const diagnostic of published.diagnostics) addDiagnostic(diagnostic);
+  }
+  if (!publishedForText && diagnostics.size === 0) {
+    const fallbackRules = diagnosticRuleSettingsFor(
+      DIAGNOSTIC_QUICK_FIX_RULES,
+      rules,
+    );
+    for (const diagnostic of collectDiagnostics({
+      file,
+      rules: fallbackRules,
+      ...(isCancelled ? { isCancelled } : {}),
+    })) {
+      addDiagnostic(diagnostic);
+    }
+  }
+  return [...diagnostics.values()];
+}
 
 interface PropertyAccess {
   className: string;

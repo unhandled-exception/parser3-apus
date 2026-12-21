@@ -3620,6 +3620,7 @@ export class ProjectIndex {
     const previousParse = existing.parse;
     existing.text = text;
     existing.parse = parsed;
+    this.invalidateDerivedCaches();
     this.updateCoreSymbolsForFile(filePath, previousParse, existing);
     this.edges = this.edges.filter((e) => e.fromPath !== filePath);
     this.resolveIncludesForFile(existing);

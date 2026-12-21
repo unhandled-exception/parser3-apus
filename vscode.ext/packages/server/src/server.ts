@@ -21,7 +21,6 @@ import {
   DEFAULT_DIAGNOSTIC_RULES,
   DiagnosticRuleSettings,
   collectDiagnostics,
-  diagnosticRuleSettingsFor,
   localDiagnosticRuleSettings,
   parseDiagnosticRuleSettings,
 } from './diagnostics';
@@ -31,8 +30,9 @@ import { getDefinition, getReferences } from './navigation';
 import { getHoverForFile } from './hover';
 import { getPrepareRename, getRenameEdits } from './rename';
 import {
-  DIAGNOSTIC_QUICK_FIX_RULES,
+  PublishedDiagnosticsSnapshot,
   getCodeActionsForFile,
+  resolveCodeActionDiagnostics,
 } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
@@ -50,11 +50,6 @@ import { relativePathInside } from './util';
 
 const METADATA_REFRESH_DELAY_MS = 350;
 const INCREMENTAL_SYNC_DELAY_MS = 100;
-
-interface PublishedDiagnostics {
-  diagnostics: Diagnostic[];
-  text?: string;
-}
 
 interface SendDiagnosticsOptions {
   text?: string;
@@ -83,11 +78,6 @@ function isIgnoredUri(project: ProjectIndex | undefined, uri: string): boolean {
   if (!project) return false;
   const fsPath = uriToWorkspacePath(uri);
   return fsPath !== undefined && project.isIgnoredPath(fsPath);
-}
-
-function diagnosticDedupeKey(diagnostic: Diagnostic): string {
-  const code = typeof diagnostic.code === 'string' ? diagnostic.code : '';
-  return `${code}|${diagnostic.range.start.line}:${diagnostic.range.start.character}|${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
 }
 
 function sameDiagnostics(a: Diagnostic[], b: Diagnostic[]): boolean {
@@ -136,7 +126,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let roots: string[] = [];
   let diagnosticRules: DiagnosticRuleSettings = { ...DEFAULT_DIAGNOSTIC_RULES };
   let workspaceScan = new Map<string, Diagnostic[]>();
-  const publishedDiagnostics = new Map<string, PublishedDiagnostics>();
+  const publishedDiagnostics = new Map<string, PublishedDiagnosticsSnapshot>();
   const sendDiagnostics = (
     uri: string,
     diagnostics: Diagnostic[],
@@ -250,7 +240,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       };
       sendDiagnostics(
         uri,
-        collectDiagnostics({ file, rules: diagnosticRules }),
+        collectDiagnostics({
+          file,
+          rules: localDiagnosticRuleSettings(diagnosticRules),
+        }),
         { text: content, onlyIfChanged },
       );
       return;
@@ -968,37 +961,20 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!state) return [];
     if (isIgnoredDocument(uri)) return [];
     const localFile = localFileFor(uri, state.document.getText(), state.parsed);
-    const diagnostics = new Map<string, Diagnostic>();
-    const addDiagnostic = (diagnostic: Diagnostic): void => {
-      if (diagnostic.source !== 'parser3-apus') return;
-      diagnostics.set(diagnosticDedupeKey(diagnostic), diagnostic);
-    };
-    for (const diagnostic of params.context.diagnostics ?? []) addDiagnostic(diagnostic);
-    const publishedState = publishedDiagnostics.get(uri);
-    const publishedForText = publishedState?.text === localFile.text;
-    if (publishedForText) {
-      for (const diagnostic of publishedState.diagnostics) addDiagnostic(diagnostic);
-    }
-    if (!publishedForText && diagnostics.size === 0) {
-      const fallbackRules = diagnosticRuleSettingsFor(
-        DIAGNOSTIC_QUICK_FIX_RULES,
-        diagnosticRules,
-      );
-      for (const diagnostic of collectDiagnostics({
-        file: localFile,
-        rules: fallbackRules,
-        isCancelled: () => token.isCancellationRequested,
-      })) {
-        addDiagnostic(diagnostic);
-      }
-    }
+    const diagnostics = resolveCodeActionDiagnostics(
+      localFile,
+      params.context.diagnostics ?? [],
+      publishedDiagnostics.get(uri),
+      diagnosticRules,
+      () => token.isCancellationRequested,
+    );
     if (token.isCancellationRequested) return [];
     const fresh = freshOpenDocument(uri, localFile.text);
     return getCodeActionsForFile(
       fresh?.project,
       fresh?.file ?? localFile,
       params.range.start,
-      [...diagnostics.values()],
+      diagnostics,
       () => token.isCancellationRequested,
     );
   });
@@ -1089,7 +1065,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   };
 
   const restoreLintSnapshot = (
-    diagnosticsSnapshot: Map<string, PublishedDiagnostics>,
+    diagnosticsSnapshot: Map<string, PublishedDiagnosticsSnapshot>,
     scanSnapshot: Map<string, Diagnostic[]>,
   ): void => {
     for (const uri of [...publishedDiagnostics.keys()]) {
