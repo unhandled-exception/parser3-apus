@@ -573,6 +573,12 @@ export class ProjectIndex {
   private indexExclude: string[] = [];
   private indexConfigKey = '';
   private classPathSourcePaths = new Set<string>();
+  private stats = {
+    filesParsed: 0,
+    metadataRebuilds: 0,
+    fullInitializations: 0,
+    fileSymbolUpdates: 0,
+  };
   private edges: IncludeEdge[] = [];
   private templateClassByFile = new Map<string, string>();
   private templateFileByClass = new Map<string, string>();
@@ -689,6 +695,114 @@ export class ProjectIndex {
     }
   }
 
+  private removeSuffixPath(filePath: string): void {
+    const parts = filePath.split(path.sep).join('/').split('/');
+    for (let i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      const suffix = parts.slice(i).join('/');
+      const paths = this.suffixIndex.get(suffix);
+      if (!paths) continue;
+      paths.delete(filePath);
+      if (paths.size === 0) this.suffixIndex.delete(suffix);
+    }
+  }
+
+  private rebuildBaseByClass(): void {
+    this.baseByClass.clear();
+    for (const list of this.classDeclsByName.values()) {
+      for (const declaration of list) {
+        if (!declaration.decl.baseName) continue;
+        const bases = this.baseByClass.get(declaration.decl.name) ?? [];
+        if (!bases.includes(declaration.decl.baseName)) {
+          bases.push(declaration.decl.baseName);
+        }
+        this.baseByClass.set(declaration.decl.name, bases);
+      }
+    }
+  }
+
+  private removeCoreSymbolsForFile(filePath: string, parsed: ParseResult): void {
+    for (const decl of parsed.symbols.classes) {
+      const list = this.classDeclsByName.get(decl.name);
+      if (!list) continue;
+      const filtered = list.filter((entry) => entry.file.path !== filePath);
+      if (filtered.length === 0) this.classDeclsByName.delete(decl.name);
+      else this.classDeclsByName.set(decl.name, filtered);
+    }
+    for (const method of parsed.symbols.methods) {
+      const byMethod = this.methodsByClass.get(method.className);
+      if (!byMethod) continue;
+      const list = byMethod.get(method.name);
+      if (!list) continue;
+      const filtered = list.filter((entry) => entry.file.path !== filePath);
+      if (filtered.length === 0) byMethod.delete(method.name);
+      else byMethod.set(method.name, filtered);
+      if (byMethod.size === 0) this.methodsByClass.delete(method.className);
+    }
+  }
+
+  private addCoreSymbolsForFile(file: IndexedFile): void {
+    for (const decl of file.parse.symbols.classes) {
+      const list = this.classDeclsByName.get(decl.name) ?? [];
+      list.push({ file, decl });
+      this.classDeclsByName.set(decl.name, list);
+    }
+    for (const method of file.parse.symbols.methods) {
+      let byMethod = this.methodsByClass.get(method.className);
+      if (!byMethod) {
+        byMethod = new Map();
+        this.methodsByClass.set(method.className, byMethod);
+      }
+      const list = byMethod.get(method.name) ?? [];
+      list.push({ file, method });
+      byMethod.set(method.name, list);
+    }
+  }
+
+  private updateCoreSymbolsForFile(
+    filePath: string,
+    previousParse: ParseResult | undefined,
+    nextFile: IndexedFile | undefined,
+  ): void {
+    if (previousParse) this.removeCoreSymbolsForFile(filePath, previousParse);
+    if (nextFile) this.addCoreSymbolsForFile(nextFile);
+    for (const list of this.classDeclsByName.values()) {
+      list.sort((a, b) =>
+        compareLocations(
+          locationAt(a.file, a.decl.nameRange),
+          locationAt(b.file, b.decl.nameRange),
+        ),
+      );
+    }
+    for (const byMethod of this.methodsByClass.values()) {
+      for (const list of byMethod.values()) {
+        list.sort((a, b) =>
+          compareLocations(
+            locationAt(a.file, a.method.nameRange),
+            locationAt(b.file, b.method.nameRange),
+          ),
+        );
+      }
+    }
+    this.rebuildBaseByClass();
+    this.templateEffectiveMethodCache.clear();
+    this.stats.fileSymbolUpdates++;
+  }
+
+  private removeIndexedFile(filePath: string): boolean {
+    const existing = this.files.get(filePath);
+    if (existing) {
+      this.updateCoreSymbolsForFile(filePath, existing.parse, undefined);
+    }
+    const removed = this.files.delete(filePath);
+    this.removeSuffixPath(filePath);
+    this.parseCache.delete(filePath);
+    this.edges = this.edges.filter(
+      (edge) => edge.fromPath !== filePath && edge.targetPath !== filePath,
+    );
+    return removed;
+  }
+
   private getOrLoadIgnoredFile(filePath: string): IndexedFile | undefined {
     const existing = this.files.get(filePath);
     if (existing) return existing;
@@ -698,6 +812,27 @@ export class ProjectIndex {
 
   getSnapshot(): NormalizedSnapshot {
     return this.snapshot;
+  }
+
+  getStats(): {
+    filesParsed: number;
+    metadataRebuilds: number;
+    fullInitializations: number;
+    fileSymbolUpdates: number;
+  } {
+    return { ...this.stats };
+  }
+
+  getDocumentRoot(): string {
+    return this.documentRoot;
+  }
+
+  needsFullReloadForPath(filePath: string): boolean {
+    const canonical = canonicalPath(filePath);
+    return (
+      path.basename(canonical).toLowerCase() === 'auto.p' ||
+      this.classPathSourcePaths.has(canonical)
+    );
   }
 
   private projectConfigKey(snapshot: NormalizedSnapshot, docRoot: string): string {
@@ -746,6 +881,7 @@ export class ProjectIndex {
   }
 
   private *initializeSteps(): Generator<void, void, void> {
+    this.stats.fullInitializations++;
     this.initialized = false;
     this.files.clear();
     this.suffixIndex.clear();
@@ -819,18 +955,7 @@ export class ProjectIndex {
     // Определяем пользовательские перехваты MAIN:use/@autouse до разрешения включений.
     this.hasCustomUse = yield* this.computeCustomUseSteps();
     // Разрешаем включения итеративно, пока не появятся новые достижимые файлы.
-    let iterations = 0;
-    while (iterations++ < MAX_LOAD_PASSES) {
-      const filesBefore = this.files.size;
-      const indexedFiles = [...this.files.values()];
-      for (let i = 0; i < indexedFiles.length; i++) {
-        if (i > 0 && i % INDEX_YIELD_EVERY === 0) yield;
-        const file = indexedFiles[i]!;
-        this.resolveIncludesForFile(file);
-        this.resolveTemplateEdgesForFile(file);
-      }
-      if (this.files.size === filesBefore) break;
-    }
+    yield* this.resolveAllLinksSteps();
     // Дедуплицируем рёбра по sourceRange+kind+target.
     const seenEdges = new Set<string>();
     const dedupedEdges: IncludeEdge[] = [];
@@ -845,6 +970,21 @@ export class ProjectIndex {
     this.edges = dedupedEdges;
     yield* this.rebuildSymbolsSteps();
     this.initialized = true;
+  }
+
+  private *resolveAllLinksSteps(): Generator<void, void, void> {
+    let iterations = 0;
+    while (iterations++ < MAX_LOAD_PASSES) {
+      const filesBefore = this.files.size;
+      const indexedFiles = [...this.files.values()];
+      for (let i = 0; i < indexedFiles.length; i++) {
+        if (i > 0 && i % INDEX_YIELD_EVERY === 0) yield;
+        const file = indexedFiles[i]!;
+        this.resolveIncludesForFile(file);
+        this.resolveTemplateEdgesForFile(file);
+      }
+      if (this.files.size === filesBefore) break;
+    }
   }
 
   private *computeClassPathSteps(
@@ -904,13 +1044,7 @@ export class ProjectIndex {
         } catch {
           return;
         }
-        const cached = this.parseCache.get(canonical);
-        if (cached && cached.text === text) {
-          parsed = cached.parse;
-        } else {
-          parsed = parse(text, { file: canonical });
-          this.parseCache.set(canonical, { text, parse: parsed });
-        }
+        parsed = this.parseCached(canonical, text);
       }
       this.classPathSourcePaths.add(canonical);
       extracted.push(...extractClassPathLiterals(text));
@@ -939,6 +1073,15 @@ export class ProjectIndex {
     return extracted;
   }
 
+  private parseCached(filePath: string, text: string): ParseResult {
+    const cached = this.parseCache.get(filePath);
+    if (cached && cached.text === text) return cached.parse;
+    const parsed = parse(text, { file: filePath });
+    this.stats.filesParsed++;
+    this.parseCache.set(filePath, { text, parse: parsed });
+    return parsed;
+  }
+
   private loadFile(filePath: string, external: boolean): IndexedFile | undefined {
     const canonical = canonicalPath(filePath);
     const existing = this.files.get(canonical);
@@ -952,16 +1095,15 @@ export class ProjectIndex {
     if (overlay) {
       text = overlay.text;
       parsed = overlay.parse;
+      this.parseCache.set(canonical, { text, parse: parsed });
     } else {
       try {
         text = fs.readFileSync(canonical, 'utf8');
       } catch {
         return undefined;
       }
-      const cached = this.parseCache.get(canonical);
-      parsed = cached && cached.text === text ? cached.parse : parse(text, { file: canonical });
+      parsed = this.parseCached(canonical, text);
     }
-    this.parseCache.set(canonical, { text, parse: parsed });
     const file: IndexedFile = {
       path: canonical,
       uri: overlay?.uri ?? toUri(canonical),
@@ -1869,6 +2011,7 @@ export class ProjectIndex {
   }
 
   private *rebuildSymbolsSteps(): Generator<void, void, void> {
+    this.stats.metadataRebuilds++;
     for (let pass = 0; pass < MAX_LOAD_PASSES; pass++) {
       const filesBefore = this.files.size;
       yield* this.rebuildSymbolsPassSteps();
@@ -3322,8 +3465,14 @@ export class ProjectIndex {
     text: string,
     parsed: ParseResult,
     isCancelled?: () => boolean,
+    rebuildMetadata = true,
   ): Promise<void> {
-    if (!(await runStepsAsync(this.updateOpenDocumentSteps(uri, text, parsed), isCancelled))) {
+    if (
+      !(await runStepsAsync(
+        this.updateOpenDocumentSteps(uri, text, parsed, rebuildMetadata),
+        isCancelled,
+      ))
+    ) {
       this.initialized = false;
     }
   }
@@ -3332,6 +3481,7 @@ export class ProjectIndex {
     uri: string,
     text: string,
     parsed: ParseResult,
+    rebuildMetadata = true,
   ): Generator<void, void, void> {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
@@ -3343,9 +3493,11 @@ export class ProjectIndex {
         parsed.symbols.methods.some((method) => method.className !== expectedClass)
       ) {
         effectiveParsed = parse(text, { file: filePath });
+        this.stats.filesParsed++;
       }
     }
     const existing = this.files.get(filePath);
+    const previousParse = existing?.parse;
     const file: IndexedFile = existing ?? {
       path: filePath,
       uri: toUri(filePath),
@@ -3395,7 +3547,8 @@ export class ProjectIndex {
       this.resolveIncludesForFile(file);
     }
     this.resolveTemplateEdgesForFile(file);
-    yield* this.rebuildSymbolsSteps();
+    if (rebuildMetadata) yield* this.rebuildSymbolsSteps();
+    else this.updateCoreSymbolsForFile(filePath, previousParse, file);
   }
 
   removeOpenDocumentOverride(uri: string): void {
@@ -3413,9 +3566,97 @@ export class ProjectIndex {
 
   private *removeOpenDocumentOverrideSteps(uri: string): Generator<void, void, void> {
     const filePath = canonicalUriPath(uri);
-    if (filePath) this.overlays.delete(filePath);
-    // Синхронизируем индексированное содержимое с диском при закрытии.
-    yield* this.initializeSteps();
+    if (!filePath) return;
+    this.overlays.delete(filePath);
+    const existing = this.files.get(filePath);
+    if (!existing) return;
+    if (this.isIgnoredPath(filePath)) {
+      this.removeIndexedFile(filePath);
+      return;
+    }
+    let text: string;
+    try {
+      text = fs.readFileSync(filePath, 'utf8');
+    } catch {
+      this.removeIndexedFile(filePath);
+      return;
+    }
+    const parsed = this.parseCached(filePath, text);
+    const previousParse = existing.parse;
+    existing.text = text;
+    existing.parse = parsed;
+    this.updateCoreSymbolsForFile(filePath, previousParse, existing);
+    this.edges = this.edges.filter((e) => e.fromPath !== filePath);
+    this.resolveIncludesForFile(existing);
+    this.resolveTemplateEdgesForFile(existing);
+    yield* this.resolveAllLinksSteps();
+    yield;
+  }
+
+  syncFileFromDisk(filePath: string): boolean {
+    const canonical = canonicalPath(filePath);
+    const relative = relativePathInsideBase(this.root, canonical);
+    if (
+      relative !== undefined &&
+      relative.split('/').some((part) => this.isSkippedName(part))
+    ) {
+      return false;
+    }
+    const existing = this.files.get(canonical);
+    if (!existing && relativePathInsideBase(this.root, canonical) === undefined) {
+      return false;
+    }
+    if (this.overlays.has(canonical)) return false;
+    if (this.isIgnoredPath(canonical)) {
+      return existing ? this.removeIndexedFile(canonical) : false;
+    }
+    let text: string;
+    try {
+      text = fs.readFileSync(canonical, 'utf8');
+    } catch {
+      return existing ? this.removeIndexedFile(canonical) : false;
+    }
+    const isParserFile = /\.(p|pt)$/i.test(canonical);
+    if (!existing) {
+      if (!isParserFile) return false;
+      const settings = this.snapshot.project;
+      const include = settings.include ?? [];
+      const exclude = settings.exclude ?? [];
+      if (include.length > 0 && !matchesAnyGlob(canonical, include, this.root)) return false;
+      if (exclude.length > 0 && matchesAnyGlob(canonical, exclude, this.root)) return false;
+    }
+    const parsed = this.parseCached(canonical, text);
+    const previousParse = existing?.parse;
+    const file: IndexedFile = existing ?? {
+      path: canonical,
+      uri: toUri(canonical),
+      text,
+      parse: parsed,
+      external: false,
+    };
+    file.text = text;
+    file.parse = parsed;
+    this.files.set(canonical, file);
+    this.indexSuffixPath(canonical);
+    this.updateCoreSymbolsForFile(canonical, previousParse, file);
+    this.edges = this.edges.filter((e) => e.fromPath !== canonical);
+    this.resolveIncludesForFile(file);
+    this.resolveTemplateEdgesForFile(file);
+    return true;
+  }
+
+  async refreshMetadataAsync(isCancelled?: () => boolean): Promise<void> {
+    if (!this.initialized) {
+      await this.initializeAsync(isCancelled);
+      return;
+    }
+    if (!(await runStepsAsync(this.rebuildSymbolsSteps(), isCancelled))) {
+      this.initialized = false;
+    }
+  }
+
+  async resolveAllLinksAsync(isCancelled?: () => boolean): Promise<void> {
+    await runStepsAsync(this.resolveAllLinksSteps(), isCancelled);
   }
 
   getFiles(): IndexedFile[] {
@@ -6131,6 +6372,10 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
+  static createDeferred(rootPaths: string[], snapshot: NormalizedSnapshot): WorkspaceManager {
+    return new WorkspaceManager(rootPaths, snapshot, false);
+  }
+
   static async create(
     rootPaths: string[],
     snapshot: NormalizedSnapshot,
@@ -6139,6 +6384,35 @@ export class WorkspaceManager {
     const manager = new WorkspaceManager(rootPaths, snapshot, false);
     await manager.initializeAsync(isCancelled);
     return manager;
+  }
+
+  getStats(): {
+    filesParsed: number;
+    metadataRebuilds: number;
+    fullInitializations: number;
+    fileSymbolUpdates: number;
+  } {
+    const total = {
+      filesParsed: 0,
+      metadataRebuilds: 0,
+      fullInitializations: 0,
+      fileSymbolUpdates: 0,
+    };
+    for (const project of this.projects) {
+      const stats = project.getStats();
+      total.filesParsed += stats.filesParsed;
+      total.metadataRebuilds += stats.metadataRebuilds;
+      total.fullInitializations += stats.fullInitializations;
+      total.fileSymbolUpdates += stats.fileSymbolUpdates;
+    }
+    return total;
+  }
+
+  requiresFullReloadForPath(filePath: string): boolean {
+    const project =
+      this.findProjectForPath(filePath) ??
+      this.projects.find((candidate) => candidate.getFile(filePath));
+    return project?.needsFullReloadForPath(filePath) ?? false;
   }
 
   async initializeAsync(isCancelled?: () => boolean): Promise<void> {
@@ -6281,14 +6555,50 @@ export class WorkspaceManager {
     text: string,
     parsed: ParseResult,
     isCancelled?: () => boolean,
+    rebuildMetadata = true,
   ): Promise<void> {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
     let project = this.findProjectForPath(filePath);
     if (!project) project = this.projects[0];
     if (!project) return;
-    await project.updateOpenDocumentAsync(uri, text, parsed, isCancelled);
+    await project.updateOpenDocumentAsync(uri, text, parsed, isCancelled, rebuildMetadata);
     this.refreshAllFiles();
+  }
+
+  async refreshMetadataAsync(isCancelled?: () => boolean): Promise<void> {
+    for (const project of this.projects) {
+      await project.refreshMetadataAsync(isCancelled);
+    }
+    this.refreshAllFiles();
+  }
+
+  async syncPathsFromDiskAsync(
+    paths: string[],
+    isCancelled?: () => boolean,
+  ): Promise<boolean> {
+    let changed = false;
+    const touched = new Set<ProjectIndex>();
+    for (let i = 0; i < paths.length; i++) {
+      if (isCancelled?.()) return changed;
+      const filePath = paths[i]!;
+      const project =
+        this.findProjectForPath(filePath) ??
+        this.projects.find((candidate) => candidate.getFile(filePath));
+      if (!project) continue;
+      if (project.syncFileFromDisk(filePath)) {
+        changed = true;
+        touched.add(project);
+      }
+      if (i > 0 && i % INDEX_YIELD_EVERY === 0) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+    }
+    for (const project of touched) {
+      await project.resolveAllLinksAsync(isCancelled);
+    }
+    if (changed) this.refreshAllFiles();
+    return changed;
   }
 
   closeDocument(uri: string): void {

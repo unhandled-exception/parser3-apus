@@ -146,22 +146,135 @@ describe('cooperative workspace indexing', () => {
     expect(project.getFiles()).toHaveLength(fileCount + 1);
   });
 
-  it('recovers after a cancelled close-document reindex', async () => {
-    const { dir, snapshot, fileCount } = createLargeWorkspace();
+  it('closes a document without full workspace reinitialization and refreshes metadata', async () => {
+    const { dir, snapshot } = createLargeWorkspace();
     const workspace = await WorkspaceManager.create([dir], snapshot);
     const project = workspace.getProjects()[0];
     const filePath = path.join(dir, 'file0.p');
-    let cancelled = false;
-    const pending = workspace.closeDocumentAsync(pathToFileURL(filePath).href, () => cancelled);
-    setImmediate(() => {
-      cancelled = true;
-    });
-    await pending;
-    const markerPath = path.join(dir, 'after-close-cancel.p');
-    fs.writeFileSync(markerPath, '@main[]\n');
-    await workspace.updateSnapshotAsync(snapshot);
-    expect(project.getFile(markerPath)).toBeDefined();
-    expect(project.getFiles()).toHaveLength(fileCount + 1);
+    const before = project.getStats();
+    const text = '@CLASS\nCase0\n@run[]\n  $result[changed]\n';
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(filePath).href,
+      text,
+      parse(text, { file: filePath }),
+      undefined,
+      false,
+    );
+    expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds);
+    expect(project.getStats().fileSymbolUpdates).toBeGreaterThan(before.fileSymbolUpdates);
+    await workspace.closeDocumentAsync(pathToFileURL(filePath).href);
+    expect(project.getStats().fullInitializations).toBe(before.fullInitializations);
+    expect(project.getFile(filePath)?.text).toContain('$result[ok]');
+    await workspace.refreshMetadataAsync();
+    expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds + 1);
+  });
+
+  it('syncs a changed file from disk without full reload and rebuilds metadata on refresh', async () => {
+    const { dir, snapshot } = createLargeWorkspace();
+    const workspace = await WorkspaceManager.create([dir], snapshot);
+    const project = workspace.getProjects()[0];
+    const filePath = path.join(dir, 'file0.p');
+    const before = project.getStats();
+    fs.writeFileSync(
+      filePath,
+      '@CLASS\nCase0\n@run[]\n  $result[changed]\n',
+    );
+    expect(await workspace.syncPathsFromDiskAsync([filePath])).toBe(true);
+    expect(project.getFile(filePath)?.text).toContain('$result[changed]');
+    expect(project.getStats().fullInitializations).toBe(before.fullInitializations);
+    expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds);
+    expect(project.getStats().fileSymbolUpdates).toBeGreaterThan(before.fileSymbolUpdates);
+    await workspace.refreshMetadataAsync();
+    expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds + 1);
+  });
+
+  it('prunes edges when a watcher removes a target file', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true });
+    const target = path.join(dir, 'target.p');
+    fs.writeFileSync(target, '@CLASS\nTarget\n');
+    fs.writeFileSync(path.join(dir, 'main.p'), '@USE\ntarget.p\n@main[]\n');
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0];
+    expect(project.getEdges().some((edge) => edge.targetPath === target)).toBe(true);
+    const source = path.join(dir, 'main.p');
+    fs.writeFileSync(target, '@CLASS\nTarget\n@changed[]\n');
+    await workspace.syncPathsFromDiskAsync([target]);
+    expect(
+      project.getEdges().some((edge) => edge.fromPath === source && edge.targetPath === target),
+    ).toBe(true);
+    fs.rmSync(target);
+    await workspace.syncPathsFromDiskAsync([target]);
+    expect(project.getFile(target)).toBeUndefined();
+    expect(
+      project.getEdges().some((edge) => edge.targetPath === target || edge.fromPath === target),
+    ).toBe(false);
+  });
+
+  it('resolves previously missing include targets after an incremental add', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true });
+    const main = path.join(dir, 'main.p');
+    fs.writeFileSync(main, '@USE\ntarget.p\n@main[]\n');
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0];
+    expect(project.getEdges()).toHaveLength(0);
+    const target = path.join(dir, 'target.p');
+    fs.writeFileSync(target, '@CLASS\nTarget\n');
+    await workspace.syncPathsFromDiskAsync([target]);
+    expect(
+      project.getEdges().some((edge) => edge.fromPath === main && edge.targetPath === target),
+    ).toBe(true);
+  });
+
+  it('marks auto.p and CLASS_PATH config files for a full reload', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    const externalDir = path.join(parent, 'external');
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(externalDir, { recursive: true });
+    const externalConfig = path.join(externalDir, 'config.p');
+    fs.writeFileSync(externalConfig, '@conf\n$CLASS_PATH[lib]\n$CLASS_PATH[lib2]\n');
+    fs.writeFileSync(
+      path.join(dir, 'auto.p'),
+      '@USE\n../external/config.p\n',
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    expect(workspace.requiresFullReloadForPath(path.join(dir, 'auto.p'))).toBe(true);
+    expect(workspace.requiresFullReloadForPath(externalConfig)).toBe(true);
+    expect(workspace.requiresFullReloadForPath(path.join(dir, 'other.p'))).toBe(false);
+  });
+
+  it('ignores incremental watcher events under skipped directories', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.mkdirSync(path.join(dir, 'node_modules'), { recursive: true });
+    fs.mkdirSync(path.join(dir, '.git'), { recursive: true });
+    const skipped = path.join(dir, 'node_modules', 'dep.p');
+    fs.writeFileSync(skipped, '@CLASS\nDep\n');
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0];
+    expect(project.getFile(skipped)).toBeUndefined();
+    expect(await workspace.syncPathsFromDiskAsync([skipped])).toBe(false);
+    expect(project.getFile(skipped)).toBeUndefined();
   });
 
   it('yields while descending through nested directories with few entries', async () => {

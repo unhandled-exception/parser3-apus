@@ -23,7 +23,7 @@ import {
   collectDiagnostics,
   parseDiagnosticRuleSettings,
 } from './diagnostics';
-import { getDocumentLinks } from './document-links';
+import { getDocumentLinks, getLocalDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getHover } from './hover';
@@ -38,9 +38,12 @@ import {
   WorkspaceLintResult,
 } from './lint-workspace';
 import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
-import { computeSemanticTokens, semanticTokensLegend } from './semantic';
+import { computeLocalSemanticTokens, computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
 import { relativePathInside } from './util';
+
+const METADATA_REFRESH_DELAY_MS = 350;
+const INCREMENTAL_SYNC_DELAY_MS = 100;
 
 export interface ServerOptions {
   debounceMs?: number;
@@ -88,9 +91,19 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   const fileWatchers: fs.FSWatcher[] = [];
   let documents: DocumentManager;
   let shuttingDown = false;
+  let workspaceSettled = false;
+  let workspaceBusy = false;
   let workspaceReady: Promise<void> = Promise.resolve();
   const runWorkspaceTask = <T>(task: () => Promise<T>): Promise<T> => {
-    const run = workspaceReady.then(task, task);
+    const execute = async (): Promise<T> => {
+      workspaceBusy = true;
+      try {
+        return await task();
+      } finally {
+        workspaceBusy = false;
+      }
+    };
+    const run = workspaceReady.then(execute, execute);
     workspaceReady = run.then(
       () => undefined,
       () => undefined,
@@ -102,6 +115,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (level === 'warn') connection.console.warn(text);
     else if (level === 'error') connection.console.error(text);
     else connection.console.info(text);
+  };
+  const profileEnabled = process.env.PARSER3_APUS_PROFILE === '1';
+  const profile = (label: string, started: number): void => {
+    if (!profileEnabled) return;
+    output('info', `[profile] ${label}: ${(performance.now() - started).toFixed(1)} ms`);
   };
 
   const refreshSemanticTokens = (): void => {
@@ -125,6 +143,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       () => shuttingDown,
     );
   };
+
+  const localDiagnosticRules = (): DiagnosticRuleSettings => ({
+    ...diagnosticRules,
+    'undefined-local': 'off',
+    'implicit-self-field': 'off',
+  });
 
   const publishDiagnosticsFor = (
     uri: string,
@@ -169,6 +193,41 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         project: located.project,
         rules: diagnosticRules,
       }),
+    });
+  };
+
+  const localFileFor = (uri: string, text: string, parsed: ParseResult): IndexedFile => ({
+    path: uriToWorkspacePath(uri) ?? uri,
+    uri,
+    text,
+    parse: parsed,
+    external: false,
+  });
+
+  const publishLocalDiagnosticsFor = (
+    uri: string,
+    parsed?: ParseResult,
+    text?: string,
+  ): void => {
+    if (workspace) {
+      const located = workspace.locate(uri);
+      if (isIgnoredUri(located.project, uri)) {
+        connection.sendDiagnostics({ uri, diagnostics: [] });
+        return;
+      }
+    }
+    let parseResult = parsed;
+    let content = text;
+    if (!parseResult || content === undefined) {
+      const state = documents.ensureParsed(uri);
+      parseResult = state?.parsed;
+      content = state?.document.getText();
+    }
+    if (!parseResult || content === undefined) return;
+    const file = localFileFor(uri, content, parseResult);
+    connection.sendDiagnostics({
+      uri,
+      diagnostics: collectDiagnostics({ file, rules: localDiagnosticRules() }),
     });
   };
 
@@ -219,69 +278,194 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
   };
 
+  let metadataDirty = false;
+  let workspaceMutationVersion = 0;
+  const markMetadataDirty = (): void => {
+    metadataDirty = true;
+    workspaceMutationVersion++;
+  };
+  let metadataRefreshPromise: Promise<void> | undefined;
+  let metadataRefreshTimer: NodeJS.Timeout | undefined;
+  const runMetadataRefresh = (): Promise<void> => {
+    if (metadataRefreshPromise) return metadataRefreshPromise;
+    if (!workspace || shuttingDown) return Promise.resolve();
+    const version = workspaceMutationVersion;
+    const refresh = runWorkspaceTask(async () => {
+      const started = performance.now();
+      await workspace?.refreshMetadataAsync(() => shuttingDown);
+      profile('metadata refresh', started);
+    })
+      .then(() => {
+        if (shuttingDown) return;
+        if (workspaceMutationVersion === version) metadataDirty = false;
+        workspaceSettled = true;
+        refreshSemanticTokens();
+        republishAllDiagnostics();
+        pruneWorkspaceScanDiagnostics();
+      })
+      .catch((err) => {
+        output('warn', `workspace metadata refresh failed: ${(err as Error).message}`);
+      })
+      .finally(() => {
+        metadataRefreshPromise = undefined;
+        if (metadataDirty && !shuttingDown) scheduleMetadataRefresh();
+      });
+    metadataRefreshPromise = refresh;
+    return refresh;
+  };
+
+  const scheduleMetadataRefresh = (): void => {
+    if (shuttingDown) return;
+    markMetadataDirty();
+    if (metadataRefreshTimer) clearTimeout(metadataRefreshTimer);
+    metadataRefreshTimer = setTimeout(() => {
+      metadataRefreshTimer = undefined;
+      void runMetadataRefresh();
+    }, METADATA_REFRESH_DELAY_MS);
+    if (typeof metadataRefreshTimer.unref === 'function') metadataRefreshTimer.unref();
+  };
+
+  const ensureMetadataFresh = async (): Promise<void> => {
+    if (workspaceWatcherTimer) {
+      clearTimeout(workspaceWatcherTimer);
+      workspaceWatcherTimer = undefined;
+      const version = workspaceMutationVersion;
+      await runWorkspaceTask(async () => {
+        await workspace?.reloadAsync(() => shuttingDown);
+        installFileWatchers();
+      });
+      if (workspaceMutationVersion === version) metadataDirty = false;
+      workspaceSettled = true;
+    }
+    if (incrementalSyncTimer) {
+      clearTimeout(incrementalSyncTimer);
+      incrementalSyncTimer = undefined;
+      const paths = [...pendingIncrementalPaths];
+      pendingIncrementalPaths.clear();
+      await runWorkspaceTask(async () => {
+        await workspace?.syncPathsFromDiskAsync(paths, () => shuttingDown);
+      });
+      markMetadataDirty();
+    }
+    if (metadataRefreshPromise) await metadataRefreshPromise;
+    if (!metadataDirty) return;
+    if (metadataRefreshTimer) {
+      clearTimeout(metadataRefreshTimer);
+      metadataRefreshTimer = undefined;
+    }
+    await runMetadataRefresh();
+  };
+
+  const usableWorkspace = (): WorkspaceManager | undefined =>
+    workspace &&
+    workspaceSettled &&
+    !workspaceBusy &&
+    !metadataDirty &&
+    !metadataRefreshPromise &&
+    !workspaceWatcherTimer &&
+    !incrementalSyncTimer
+      ? workspace
+      : undefined;
+
+  const freshOpenDocument = (
+    uri: string,
+    text: string,
+  ): { workspace: WorkspaceManager; file: IndexedFile; project: ProjectIndex } | undefined => {
+    const usable = usableWorkspace();
+    if (!usable) return undefined;
+    const located = usable.locate(uri);
+    if (!located.file || !located.project || located.file.text !== text) return undefined;
+    return { workspace: usable, file: located.file, project: located.project };
+  };
+
+  const pendingIncrementalPaths = new Set<string>();
+  let incrementalSyncTimer: NodeJS.Timeout | undefined;
+  const scheduleIncrementalSync = (filePath: string): void => {
+    if (shuttingDown) return;
+    markMetadataDirty();
+    pendingIncrementalPaths.add(filePath);
+    if (incrementalSyncTimer) clearTimeout(incrementalSyncTimer);
+    incrementalSyncTimer = setTimeout(() => {
+      incrementalSyncTimer = undefined;
+      const paths = [...pendingIncrementalPaths];
+      pendingIncrementalPaths.clear();
+      void runWorkspaceTask(async () => {
+        const started = performance.now();
+        await workspace?.syncPathsFromDiskAsync(paths, () => shuttingDown);
+        profile(`incremental sync (${paths.length} file(s))`, started);
+      })
+        .then(() => {
+          if (shuttingDown) return;
+          installFileWatchers();
+          scheduleMetadataRefresh();
+        })
+        .catch((err) => {
+          output('warn', `incremental workspace sync failed: ${(err as Error).message}`);
+        });
+    }, INCREMENTAL_SYNC_DELAY_MS);
+    if (typeof incrementalSyncTimer.unref === 'function') incrementalSyncTimer.unref();
+  };
+
   documents = new DocumentManager((uri, text, parsed) => {
+    publishLocalDiagnosticsFor(uri, parsed, text);
+    if (!workspace || !uriToWorkspacePath(uri)) return;
+    const located = workspace.locate(uri);
+    if (located.file && located.file.text === text) {
+      if (usableWorkspace()) publishDiagnosticsFor(uri, parsed, text);
+      return;
+    }
+    markMetadataDirty();
     void runWorkspaceTask(async () => {
-      if (workspace) {
-        await workspace.updateOpenDocumentAsync(uri, text, parsed, () => shuttingDown);
-      }
-      publishDiagnosticsFor(uri, parsed, text);
-    }).catch((err) => {
-      output('warn', `document update failed: ${(err as Error).message}`);
-    });
+      await workspace?.updateOpenDocumentAsync(uri, text, parsed, () => shuttingDown, false);
+    })
+      .then(() => {
+        if (!shuttingDown) scheduleMetadataRefresh();
+      })
+      .catch((err) => {
+        output('warn', `document update failed: ${(err as Error).message}`);
+      });
   }, options.debounceMs ?? 40);
 
   let workspaceWatcherTimer: NodeJS.Timeout | undefined;
   let installFileWatchers = (): void => {};
   const scheduleWorkspaceReload = (): void => {
+    markMetadataDirty();
     if (workspaceWatcherTimer) clearTimeout(workspaceWatcherTimer);
     workspaceWatcherTimer = setTimeout(() => {
       workspaceWatcherTimer = undefined;
+      const version = workspaceMutationVersion;
       void runWorkspaceTask(async () => {
         await workspace?.reloadAsync(() => shuttingDown);
         installFileWatchers();
-        refreshSemanticTokens();
-        republishAllDiagnostics();
-        pruneWorkspaceScanDiagnostics();
-      }).catch((err) => {
-        output('warn', `workspace reload failed: ${(err as Error).message}`);
-      });
+      })
+        .then(() => {
+          if (shuttingDown) return;
+          if (workspaceMutationVersion === version && !workspaceWatcherTimer) {
+            metadataDirty = false;
+          }
+          workspaceSettled = true;
+          refreshSemanticTokens();
+          republishAllDiagnostics();
+          pruneWorkspaceScanDiagnostics();
+        })
+        .catch((err) => {
+          output('warn', `workspace reload failed: ${(err as Error).message}`);
+        });
     }, 100);
     if (typeof workspaceWatcherTimer.unref === 'function') workspaceWatcherTimer.unref();
   };
 
+  const pathHasIndexedFilesUnder = (target: string): boolean =>
+    workspace?.getProjects().some((project) =>
+      project.getFiles().some(
+        (file) =>
+          file.path === target || file.path.startsWith(`${target}${path.sep}`),
+      ),
+    ) ?? false;
+
+  let lastWatcherSignature = '';
   installFileWatchers = (): void => {
-    for (const watcher of fileWatchers) {
-      try {
-        watcher.close();
-      } catch {
-        // игнорируем
-      }
-    }
-    fileWatchers.length = 0;
     if (!workspace) return;
-    for (const root of roots) {
-      try {
-        const watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
-          const name = filename?.toString() ?? '';
-          const isGitignore = /(^|[\\/])\.gitignore$/i.test(name);
-          if (name && !/\.(p|pt|html|htm)$/i.test(name) && !isGitignore) return;
-          if (name && !isGitignore) {
-            const full = path.join(root, name);
-            const project = workspace?.findProjectForPath(full);
-            if (project?.isIgnoredPath(full)) return;
-          }
-          scheduleWorkspaceReload();
-        });
-        watcher.on('error', () => {
-          // игнорируем ошибки наблюдения
-        });
-        fileWatchers.push(watcher);
-      } catch {
-        // рекурсивное наблюдение может не поддерживаться на некоторых платформах.
-      }
-    }
-    // Наблюдаем за достижимыми внешними файлами (например, целями CLASS_PATH
-    // вне workspace и явно указанными .html) и их удалением.
     const isInsideRoot = (filePath: string): boolean =>
       roots.some((root) => relativePathInside(root, filePath) !== undefined);
     const externalDirs = new Map<string, Set<string>>();
@@ -294,11 +478,91 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         externalDirs.set(dir, names);
       }
     }
+    const signature = JSON.stringify([
+      roots,
+      [...externalDirs.entries()]
+        .map(([dir, names]) => [dir, [...names].sort()])
+        .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)),
+    ]);
+    if (signature === lastWatcherSignature && fileWatchers.length > 0) return;
+    lastWatcherSignature = signature;
+    for (const watcher of fileWatchers) {
+      try {
+        watcher.close();
+      } catch {
+        // игнорируем
+      }
+    }
+    fileWatchers.length = 0;
+    const isSkippedWatchPath = (name: string): boolean =>
+      name
+        .split(/[\\/]/)
+        .some(
+          (segment) =>
+            segment === '.git' ||
+            segment === 'node_modules' ||
+            segment === '.parser3-apus',
+        );
+    for (const root of roots) {
+      try {
+        const watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
+          const name = filename?.toString() ?? '';
+          if (!name) {
+            scheduleWorkspaceReload();
+            return;
+          }
+          if (isSkippedWatchPath(name)) return;
+          const full = path.join(root, name);
+          const isGitignore = /(^|[\\/])\.gitignore$/i.test(name);
+          if (isGitignore || workspace?.requiresFullReloadForPath(full)) {
+            scheduleWorkspaceReload();
+            return;
+          }
+          if (!/\.(p|pt|html|htm)$/i.test(name)) {
+            let isDirectory = false;
+            try {
+              isDirectory = fs.statSync(full).isDirectory();
+            } catch {
+              // Путь удалён или переименован.
+            }
+            if (isDirectory) {
+              const project = workspace?.findProjectForPath(full);
+              if (project && !project.isIgnoredPath(full, true)) scheduleWorkspaceReload();
+              return;
+            }
+            if (pathHasIndexedFilesUnder(full)) {
+              scheduleWorkspaceReload();
+            }
+            return;
+          }
+          const project = workspace?.findProjectForPath(full);
+          if (project?.isIgnoredPath(full)) return;
+          scheduleIncrementalSync(full);
+        });
+        watcher.on('error', () => {
+          // игнорируем ошибки наблюдения
+        });
+        fileWatchers.push(watcher);
+      } catch {
+        // рекурсивное наблюдение может не поддерживаться на некоторых платформах.
+      }
+    }
+    // Наблюдаем за достижимыми внешними файлами (например, целями CLASS_PATH
+    // вне workspace и явно указанными .html) и их удалением.
     for (const [dir, names] of externalDirs) {
       try {
         const watcher = fs.watch(dir, (_event, filename) => {
           if (filename && !names.has(filename.toString())) return;
-          scheduleWorkspaceReload();
+          if (!filename) {
+            scheduleWorkspaceReload();
+            return;
+          }
+          const full = path.join(dir, filename.toString());
+          if (workspace?.requiresFullReloadForPath(full)) {
+            scheduleWorkspaceReload();
+          } else {
+            scheduleIncrementalSync(full);
+          }
         });
         watcher.on('error', () => {
           // игнорируем ошибки наблюдения (внешний каталог может исчезнуть)
@@ -324,9 +588,34 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         output('warn', `${err.file}${err.pointer}: ${err.message}`);
       }
     }
-    workspaceReady = rebuildWorkspaceNow();
-    await workspaceReady;
+    const initialWorkspace = WorkspaceManager.createDeferred(
+      roots,
+      catalogManager.getSnapshot(),
+    );
+    workspace = initialWorkspace;
+    const initialTask = runWorkspaceTask(async () => {
+      const started = performance.now();
+      await initialWorkspace.updateSnapshotsAsync(
+        (root) => catalogManager!.getSnapshotForRoot(root),
+        () => shuttingDown,
+      );
+      profile('initial workspace index', started);
+      workspaceSettled = true;
+    });
+    workspaceReady = initialTask
+      .then(() => {
+        if (shuttingDown) return;
+        if (watch) installFileWatchers();
+        refreshSemanticTokens();
+        republishAllDiagnostics();
+        pruneWorkspaceScanDiagnostics();
+      })
+      .catch((err) => {
+        output('warn', `workspace initialization failed: ${(err as Error).message}`);
+      });
     catalogManager.subscribe((_snapshot, errors) => {
+      markMetadataDirty();
+      const version = workspaceMutationVersion;
       void runWorkspaceTask(async () => {
         if (workspace) {
           const manager = catalogManager!;
@@ -341,12 +630,18 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         } else {
           output('info', 'catalog reloaded');
         }
-        refreshSemanticTokens();
-        republishAllDiagnostics();
-        pruneWorkspaceScanDiagnostics();
-      }).catch((err) => {
-        output('warn', `catalog workspace update failed: ${(err as Error).message}`);
-      });
+      })
+        .then(() => {
+          if (shuttingDown) return;
+          if (workspaceMutationVersion === version) metadataDirty = false;
+          workspaceSettled = true;
+          refreshSemanticTokens();
+          republishAllDiagnostics();
+          pruneWorkspaceScanDiagnostics();
+        })
+        .catch((err) => {
+          output('warn', `catalog workspace update failed: ${(err as Error).message}`);
+        });
     });
     if (watch) installFileWatchers();
     return {
@@ -407,6 +702,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onShutdown(() => {
     shuttingDown = true;
+    if (metadataRefreshTimer) clearTimeout(metadataRefreshTimer);
+    if (incrementalSyncTimer) clearTimeout(incrementalSyncTimer);
+    if (workspaceWatcherTimer) clearTimeout(workspaceWatcherTimer);
     documents.dispose();
     catalogManager?.dispose();
     for (const watcher of fileWatchers) {
@@ -426,14 +724,19 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         params.event.removed.map((f) => uriToWorkspacePath(f.uri) ?? ''),
       );
       roots = roots.filter((r) => !removed.has(r)).concat(added.filter(Boolean));
+      markMetadataDirty();
+      const version = workspaceMutationVersion;
       await runWorkspaceTask(async () => {
         catalogManager?.setProjectRoots(roots);
         await rebuildWorkspaceNow();
-        if (options.watch !== false) installFileWatchers();
-        refreshSemanticTokens();
-        republishAllDiagnostics();
-        pruneWorkspaceScanDiagnostics();
       });
+      if (shuttingDown) return;
+      if (workspaceMutationVersion === version) metadataDirty = false;
+      workspaceSettled = true;
+      if (options.watch !== false) installFileWatchers();
+      refreshSemanticTokens();
+      republishAllDiagnostics();
+      pruneWorkspaceScanDiagnostics();
     },
   );
 
@@ -455,16 +758,22 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = params.textDocument.uri;
     documents.close(uri);
     workspaceScan.delete(uri);
+    connection.sendDiagnostics({ uri, diagnostics: [] });
+    markMetadataDirty();
     void runWorkspaceTask(async () => {
       await workspace?.closeDocumentAsync(uri, () => shuttingDown);
-      connection.sendDiagnostics({ uri, diagnostics: [] });
-    }).catch((err) => {
-      output('warn', `document close update failed: ${(err as Error).message}`);
-    });
+    })
+      .then(() => {
+        if (!shuttingDown) scheduleMetadataRefresh();
+      })
+      .catch((err) => {
+        output('warn', `document close update failed: ${(err as Error).message}`);
+      });
   });
 
   connection.onDefinition(async (params) => {
     await workspaceReady;
+    await ensureMetadataFresh();
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
     return getDefinition(workspace, params.textDocument.uri, params.position);
@@ -472,6 +781,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onReferences(async (params) => {
     await workspaceReady;
+    await ensureMetadataFresh();
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
     return getReferences(
@@ -484,6 +794,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onHover(async (params) => {
     await workspaceReady;
+    await ensureMetadataFresh();
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     return getHover(workspace, params.textDocument.uri, params.position);
@@ -491,6 +802,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onPrepareRename(async (params) => {
     await workspaceReady;
+    await ensureMetadataFresh();
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     return getPrepareRename(workspace, params.textDocument.uri, params.position);
@@ -498,6 +810,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onRenameRequest(async (params) => {
     await workspaceReady;
+    await ensureMetadataFresh();
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     const result = getRenameEdits(
@@ -513,49 +826,45 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onCodeAction(async (params) => {
-    await workspaceReady;
-    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     const state = documents.ensureParsed(params.textDocument.uri);
-    const located = workspace.locate(params.textDocument.uri);
-    if (!located.file) {
-      if (!state) return [];
-      const file: IndexedFile = {
-        path: params.textDocument.uri,
-        uri: params.textDocument.uri,
-        text: state.document.getText(),
-        parse: state.parsed,
-        external: false,
-      };
-      const diagnostics = collectDiagnostics({ file, rules: diagnosticRules });
-      return getDiagnosticCodeActions(file, diagnostics, params.range.start);
-    }
-    const diagnostics = collectDiagnostics({
-      file: located.file,
-      project: located.project,
-      rules: diagnosticRules,
-    });
-    return getCodeActions(
-      workspace,
+    if (!state) return [];
+    if (isIgnoredDocument(params.textDocument.uri)) return [];
+    const localFile = localFileFor(
       params.textDocument.uri,
-      params.range.start,
-      diagnostics,
+      state.document.getText(),
+      state.parsed,
     );
+    const fresh = freshOpenDocument(params.textDocument.uri, localFile.text);
+    if (fresh) {
+      const diagnostics = collectDiagnostics({
+        file: fresh.file,
+        project: fresh.project,
+        rules: diagnosticRules,
+      });
+      return getCodeActions(
+        fresh.workspace,
+        params.textDocument.uri,
+        params.range.start,
+        diagnostics,
+      );
+    }
+    const diagnostics = collectDiagnostics({ file: localFile, rules: localDiagnosticRules() });
+    return getDiagnosticCodeActions(localFile, diagnostics, params.range.start);
   });
 
   connection.onDocumentHighlight(async (params) => {
-    await workspaceReady;
     if (isIgnoredDocument(params.textDocument.uri)) return null;
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return null;
-    const located = workspace?.locate(params.textDocument.uri);
-    const file = located?.file;
-    const project = located?.project;
-    const resolveCall =
-      file && project ? (call: CallSite) => project.resolveCall(file, call) : undefined;
-    const foreachScopes =
-      file && project
-        ? project.getForeachBindings(file).map((binding) => binding.scope)
-        : undefined;
+    let resolveCall: Parameters<typeof getDocumentHighlights>[3];
+    let foreachScopes: Parameters<typeof getDocumentHighlights>[4];
+    const fresh = freshOpenDocument(params.textDocument.uri, state.document.getText());
+    if (fresh) {
+      const project = fresh.project;
+      const file = fresh.file;
+      resolveCall = (call: CallSite) => project.resolveCall(file, call);
+      foreachScopes = project.getForeachBindings(file).map((binding) => binding.scope);
+    }
     return getDocumentHighlights(
       state.parsed,
       state.document.getText(),
@@ -566,16 +875,18 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onDocumentLinks(async (params) => {
-    await workspaceReady;
-    if (!workspace) return [];
-    documents.ensureParsed(params.textDocument.uri);
-    const { file, project } = workspace.locate(params.textDocument.uri);
-    if (!file || !project || isIgnoredUri(project, params.textDocument.uri)) return [];
-    return getDocumentLinks(file, project);
+    const state = documents.ensureParsed(params.textDocument.uri);
+    if (!state) return [];
+    if (isIgnoredDocument(params.textDocument.uri)) return [];
+    const text = state.document.getText();
+    const localFile = localFileFor(params.textDocument.uri, text, state.parsed);
+    const fresh = freshOpenDocument(params.textDocument.uri, text);
+    if (fresh) return getDocumentLinks(fresh.file, fresh.project);
+    const project = workspace?.locate(params.textDocument.uri).project;
+    return getLocalDocumentLinks(localFile, project?.getDocumentRoot());
   });
 
   connection.onDocumentSymbol(async (params) => {
-    await workspaceReady;
     if (isIgnoredDocument(params.textDocument.uri)) return [];
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return [];
@@ -584,19 +895,24 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onWorkspaceSymbol(async (params) => {
     await workspaceReady;
+    await ensureMetadataFresh();
     if (!workspace) return [];
     return getWorkspaceSymbols(workspace, params.query ?? '');
   });
 
   connection.languages.semanticTokens.on(async (params) => {
-    await workspaceReady;
-    if (!workspace) return { data: [] };
-    documents.ensureParsed(params.textDocument.uri);
-    const { file, project } = workspace.locate(params.textDocument.uri);
-    if (!file || !project) return { data: [] };
-    return {
-      data: computeSemanticTokens(file, project, project.getSnapshot()),
-    };
+    const state = documents.ensureParsed(params.textDocument.uri);
+    if (!state) return { data: [] };
+    if (isIgnoredDocument(params.textDocument.uri)) return { data: [] };
+    const text = state.document.getText();
+    const localFile = localFileFor(params.textDocument.uri, text, state.parsed);
+    const fresh = freshOpenDocument(params.textDocument.uri, text);
+    if (fresh) {
+      return {
+        data: computeSemanticTokens(fresh.file, fresh.project, fresh.project.getSnapshot()),
+      };
+    }
+    return { data: computeLocalSemanticTokens(localFile) };
   });
 
   connection.onExecuteCommand(() => {
@@ -620,6 +936,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     'parser3-apus/lintFile',
     async (params: unknown): Promise<WorkspaceLintFileResult | null> => {
       await workspaceReady;
+      await ensureMetadataFresh();
       if (!workspace || !params || typeof params !== 'object') return null;
       const uri = (params as { uri?: unknown }).uri;
       if (typeof uri !== 'string') return null;
@@ -664,6 +981,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     'parser3-apus/lintWorkspace',
     async (_params: unknown, token): Promise<WorkspaceLintResult> => {
       await workspaceReady;
+      await ensureMetadataFresh();
       if (!workspace) {
         return {
           cancelled: false,
