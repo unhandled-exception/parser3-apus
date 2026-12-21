@@ -849,7 +849,7 @@ function collectFieldEdits(
   const add = (file: IndexedFile, range: Range): void => {
     edits.push({ file, range, newText: newName });
   };
-  for (const declaration of project.getOrmFieldDeclarations()) {
+  for (const declaration of project.getOrmFieldDeclarations(isCancelled)) {
     if (isCancelled?.()) return [];
     if (declaration.name === fieldName && family.has(declaration.className)) {
       add(declaration.file, declaration.range);
@@ -1127,7 +1127,7 @@ function collectMethodEdits(
       }
     }
   }
-  for (const occurrence of project.getMethodReadOccurrences(methodName, keys)) {
+  for (const occurrence of project.getMethodReadOccurrences(methodName, keys, isCancelled)) {
     if (isCancelled?.()) return [];
     edits.push({ file: occurrence.file, range: occurrence.range, newText: newName });
   }
@@ -1151,11 +1151,11 @@ function collectClassEdits(
       add(declaration.file, declaration.decl.baseRange);
     }
   }
-  for (const { file, ref } of project.getAllClassReferences(className)) {
+  for (const { file, ref } of project.getAllClassReferences(className, isCancelled)) {
     if (isCancelled?.()) return [];
     add(file, ref.nameRange);
   }
-  for (const binding of project.getModuleBindings()) {
+  for (const binding of project.getModuleBindings(isCancelled)) {
     if (isCancelled?.()) return [];
     if (binding.className !== className || !binding.classDef) continue;
     const classDef = binding.classDef;
@@ -1165,7 +1165,7 @@ function collectClassEdits(
       add(binding.file, classDef.pathRange, `${classDef.path}@${newName}`);
     }
   }
-  for (const literal of project.getClassDefLiterals()) {
+  for (const literal of project.getClassDefLiterals(isCancelled)) {
     if (isCancelled?.()) return [];
     if (literal.classDef.className !== className) continue;
     const classNameRange = literal.classDef.classNameRange;
@@ -1207,7 +1207,7 @@ export function getPrepareRename(
   isCancelled?: CancellationCheck,
 ): PrepareRenameResult | null {
   const detection = detectRename(workspace, uri, position, isCancelled);
-  if (!detection) return null;
+  if (!detection || isCancelled?.()) return null;
   return {
     range: rangeToLsp(detection.file, detection.range),
     placeholder: detection.placeholder,

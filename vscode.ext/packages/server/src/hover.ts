@@ -489,6 +489,16 @@ export function getHoverForFile(
   position: { line: number; character: number },
   options: HoverOptions = {},
 ): Hover | null {
+  const hover = hoverForFile(project, file, position, options);
+  return options.isCancelled?.() ? null : hover;
+}
+
+function hoverForFile(
+  project: ProjectIndex,
+  file: IndexedFile,
+  position: { line: number; character: number },
+  options: HoverOptions = {},
+): Hover | null {
   const { isCancelled, useVariableIndex = true } = options;
   if (isCancelled?.()) return null;
   const offset = positionToOffset(file.text, position);

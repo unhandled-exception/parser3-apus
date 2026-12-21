@@ -60,6 +60,7 @@ export function getWorkspaceSymbols(
     if (isCancelled?.()) return [];
     symbols.push(...collectProjectSymbols(project, isCancelled));
   }
+  if (isCancelled?.()) return [];
   symbols.sort((a, b) => compareLocations(a.location, b.location));
-  return symbols.filter((symbol) => matchesQuery(symbol, query));
+  return isCancelled?.() ? [] : symbols.filter((symbol) => matchesQuery(symbol, query));
 }

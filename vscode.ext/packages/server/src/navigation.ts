@@ -428,12 +428,12 @@ function classReferences(
         locations.push(locationAt(d.file, d.decl.nameRange));
       }
     }
-    for (const { file: refFile, ref } of project.getAllClassReferences(name)) {
+    for (const { file: refFile, ref } of project.getAllClassReferences(name, isCancelled)) {
       if (isCancelled?.()) return [];
       if (project.isDynamicOffset(refFile, ref.nameRange.start)) continue;
       locations.push(locationAt(refFile, ref.nameRange));
     }
-    for (const binding of project.getModuleBindings()) {
+    for (const binding of project.getModuleBindings(isCancelled)) {
       if (isCancelled?.()) return [];
       if (binding.className !== name) continue;
       const classNameRange = binding.classDef?.classNameRange;
@@ -441,7 +441,7 @@ function classReferences(
         locations.push(locationAt(binding.file, classNameRange));
       }
     }
-    for (const literal of project.getClassDefLiterals()) {
+    for (const literal of project.getClassDefLiterals(isCancelled)) {
       if (isCancelled?.()) return [];
       if (literal.classDef.className !== name) continue;
       const classNameRange = literal.classDef.classNameRange;
@@ -816,7 +816,7 @@ function collectResolutionReferences(
   return dedupeLocations(locations);
 }
 
-export function getDefinition(
+function collectDefinition(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
@@ -1124,6 +1124,17 @@ export function getDefinition(
     return [];
   }
   return [];
+}
+
+export function getDefinition(
+  workspace: WorkspaceManager,
+  uri: string,
+  position: { line: number; character: number },
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] {
+  if (isCancelled?.()) return [];
+  const locations = collectDefinition(workspace, uri, position, isCancelled);
+  return isCancelled?.() ? [] : locations;
 }
 
 function collectReferences(
@@ -1558,7 +1569,7 @@ function referencesForProjectMethod(
     }
   }
   if (!targetMethodName) return dedupeLocations(locations);
-  for (const { file, call } of project.getAllCalls()) {
+  for (const { file, call } of project.getAllCalls(isCancelled)) {
     if (isCancelled?.()) return [];
     if (call.methodName !== targetMethodName) continue;
     const resolved = project.resolveCall(file, call);
@@ -1570,7 +1581,7 @@ function referencesForProjectMethod(
       locations.push(locationAt(file, call.methodRange));
     }
   }
-  for (const occurrence of project.getMethodReadOccurrences(targetMethodName, targetKeys)) {
+  for (const occurrence of project.getMethodReadOccurrences(targetMethodName, targetKeys, isCancelled)) {
     if (isCancelled?.()) return [];
     locations.push(locationAt(occurrence.file, occurrence.range));
   }
@@ -1585,7 +1596,7 @@ function referencesForCatalogMethod(
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
   const locations: TextRangeLocation[] = [];
-  for (const { file, call } of project.getAllCalls()) {
+  for (const { file, call } of project.getAllCalls(isCancelled)) {
     if (isCancelled?.()) return [];
     const resolved = project.resolveCall(file, call);
     if (
@@ -1604,6 +1615,7 @@ function referencesForCatalogMethod(
   for (const occurrence of project.getCatalogMethodReadOccurrences(
     catalogClass,
     catalogMethod,
+    isCancelled,
   )) {
     if (isCancelled?.()) return [];
     locations.push(locationAt(occurrence.file, occurrence.range));

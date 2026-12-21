@@ -292,9 +292,10 @@ function moduleClassReferenceAt(
   project: ProjectIndex,
   file: IndexedFile,
   offset: number,
+  isCancelled?: CancellationCheck,
 ): string | undefined {
   if (!hasAssignModuleCall(file)) return undefined;
-  for (const binding of project.getModuleBindings()) {
+  for (const binding of project.getModuleBindings(isCancelled)) {
     if (binding.file !== file || !binding.classDef) continue;
     const classDef = binding.classDef;
     const range = classDef.classNameRange ?? classDef.range;
@@ -309,10 +310,11 @@ function classReferenceAt(
   project: ProjectIndex,
   file: IndexedFile,
   offset: number,
+  isCancelled?: CancellationCheck,
 ): string | undefined {
   return (
     localClassReferenceAt(file, offset) ??
-    moduleClassReferenceAt(project, file, offset)
+    moduleClassReferenceAt(project, file, offset, isCancelled)
   );
 }
 
@@ -703,7 +705,7 @@ function semanticCodeActionsAt(
     if (access) actions.push(...propertyActions(project, file, access));
     if (isCancelled?.()) return [];
   }
-  const className = classReferenceAt(project, file, offset);
+  const className = classReferenceAt(project, file, offset, isCancelled);
   if (className) {
     const action = useAction(project, file, className, isCancelled);
     if (action) actions.push(action);

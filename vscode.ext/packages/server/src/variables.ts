@@ -541,9 +541,17 @@ export function buildVariableIndex(
     variableIndexCaches.set(project, cache);
   }
 
+  const currentCache = cache;
+  const cancelled = (): undefined => {
+    currentCache.metadataGeneration = -1;
+    return undefined;
+  };
+
+  const ormDeclarations = project.getOrmFieldDeclarations(isCancelled);
+  if (isCancelled?.()) return cancelled();
   const ormByFile = new Map<string, OrmFieldDeclaration[]>();
-  for (const declaration of project.getOrmFieldDeclarations()) {
-    if (isCancelled?.()) return undefined;
+  for (const declaration of ormDeclarations) {
+    if (isCancelled?.()) return cancelled();
     const list = ormByFile.get(declaration.file.path) ?? [];
     list.push(declaration);
     ormByFile.set(declaration.file.path, list);
@@ -553,13 +561,13 @@ export function buildVariableIndex(
   const seen = new Set<string>();
   let changed = false;
   for (const file of currentFiles) {
-    if (isCancelled?.()) return undefined;
+    if (isCancelled?.()) return cancelled();
     seen.add(file.path);
     const bindings = project.getForeachBindings(file);
     const bindingsKey = foreachBindingsKey(bindings);
     const orm = ormByFile.get(file.path) ?? [];
     const ormKey = ormDeclarationsKey(orm);
-    const existing = cache.files.get(file.path);
+    const existing = currentCache.files.get(file.path);
     if (
       existing &&
       existing.file === file &&
@@ -579,42 +587,41 @@ export function buildVariableIndex(
       ormKey,
       isCancelled,
     );
-    if (!contribution) return undefined;
-    if (existing) removeFileContribution(cache, file.path, existing);
-    addFileContribution(cache, contribution);
-    cache.files.set(file.path, contribution);
-    cache.metadataGeneration = -1;
+    if (!contribution) return cancelled();
+    if (existing) removeFileContribution(currentCache, file.path, existing);
+    addFileContribution(currentCache, contribution);
+    currentCache.files.set(file.path, contribution);
     changed = true;
   }
 
-  for (const [path, existing] of [...cache.files]) {
+  for (const [path, existing] of [...currentCache.files]) {
     if (seen.has(path)) continue;
-    removeFileContribution(cache, path, existing);
-    cache.files.delete(path);
-    cache.metadataGeneration = -1;
+    removeFileContribution(currentCache, path, existing);
+    currentCache.files.delete(path);
     changed = true;
   }
 
   const metadataGeneration = project.getMetadataGeneration();
-  if (changed || metadataGeneration !== cache.metadataGeneration) {
+  const metadataChanged = metadataGeneration !== currentCache.metadataGeneration;
+  if (changed || metadataChanged) {
     const classes = new Set<string>();
-    for (const key of cache.index.fields.keys()) {
+    for (const key of currentCache.index.fields.keys()) {
       const parsed = parseFieldKey(key);
       if (parsed) classes.add(parsed.className);
     }
     const classesKey = [...classes].sort().join('|');
-    if (classesKey !== cache.classesKey || metadataGeneration !== cache.metadataGeneration) {
-      cache.index.classAncestors.clear();
+    if (classesKey !== currentCache.classesKey || metadataChanged) {
+      currentCache.index.classAncestors.clear();
       for (const className of classes) {
-        if (isCancelled?.()) return undefined;
-        cache.index.classAncestors.set(className, project.getClassAncestors(className));
+        if (isCancelled?.()) return cancelled();
+        currentCache.index.classAncestors.set(className, project.getClassAncestors(className));
       }
-      cache.classesKey = classesKey;
+      currentCache.classesKey = classesKey;
     }
   }
-  if (isCancelled?.()) return undefined;
-  cache.metadataGeneration = metadataGeneration;
-  return cache.index;
+  if (isCancelled?.()) return cancelled();
+  currentCache.metadataGeneration = metadataGeneration;
+  return currentCache.index;
 }
 
 export function mayHaveVariableAt(file: IndexedFile, offset: number): boolean {

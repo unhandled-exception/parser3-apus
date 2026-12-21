@@ -2810,10 +2810,12 @@ export class ProjectIndex {
     return [...this.collectExportedFieldBindings(className).keys()].sort();
   }
 
-  getModuleBindings(): ChainModuleBinding[] {
+  getModuleBindings(isCancelled?: CancellationCheck): ChainModuleBinding[] {
     const out: ChainModuleBinding[] = [];
     for (const modules of this.modulesByClass.values()) {
+      if (isCancelled?.()) return [];
       for (const binding of modules.values()) {
+        if (isCancelled?.()) return [];
         if (this.isIgnoredPath(binding.file.path)) continue;
         out.push(binding);
       }
@@ -2821,10 +2823,13 @@ export class ProjectIndex {
     return out;
   }
 
-  getClassDefLiterals(): ClassDefLiteral[] {
-    return this.classDefLiterals.filter(
-      (literal) => !this.isIgnoredPath(literal.file.path),
-    );
+  getClassDefLiterals(isCancelled?: CancellationCheck): ClassDefLiteral[] {
+    const out: ClassDefLiteral[] = [];
+    for (const literal of this.classDefLiterals) {
+      if (isCancelled?.()) return [];
+      if (!this.isIgnoredPath(literal.file.path)) out.push(literal);
+    }
+    return out;
   }
 
   findClassDefLiteralAt(
@@ -3113,8 +3118,13 @@ export class ProjectIndex {
     }
   }
 
-  getOrmFieldDeclarations(): OrmFieldDeclaration[] {
-    return this.ormFields.filter((declaration) => !this.isIgnoredPath(declaration.file.path));
+  getOrmFieldDeclarations(isCancelled?: CancellationCheck): OrmFieldDeclaration[] {
+    const out: OrmFieldDeclaration[] = [];
+    for (const declaration of this.ormFields) {
+      if (isCancelled?.()) return [];
+      if (!this.isIgnoredPath(declaration.file.path)) out.push(declaration);
+    }
+    return out;
   }
 
   findOrmFieldDeclarationAt(
@@ -5312,7 +5322,12 @@ export class ProjectIndex {
     return !!aliasNode && !!this.variableOccurrenceForNode(file, aliasNode);
   }
 
-  getAliasTargetClasses(file: IndexedFile, occurrence: VariableOccurrence): string[] {
+  getAliasTargetClasses(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+    isCancelled?: CancellationCheck,
+  ): string[] {
+    if (isCancelled?.()) return [];
     const className = this.classNameAtParse(file, occurrence.range.start);
     const name = occurrence.rawName || occurrence.name;
     if (this.isAliasWriteOccurrence(file, occurrence)) {
@@ -5342,20 +5357,30 @@ export class ProjectIndex {
           this.isAliasWriteOccurrence(file, candidate),
       );
     } else if (className && className !== 'MAIN') {
-      hasAliasWrite = this.getFiles().some((candidateFile) =>
-        candidateFile.parse.symbols.variables.some(
-          (candidate) =>
-            candidate.kind === 'write' &&
-            candidate.rawName === name &&
-            candidate.propertyChain.length === 0 &&
-            this.classNameAtParse(candidateFile, candidate.range.start) === className &&
-            !this.isLocalNameInMethod(
+      for (const candidateFile of this.getFiles()) {
+        if (isCancelled?.()) return [];
+        for (const candidate of candidateFile.parse.symbols.variables) {
+          if (isCancelled?.()) return [];
+          if (candidate.kind !== 'write') continue;
+          if (candidate.rawName !== name) continue;
+          if (candidate.propertyChain.length !== 0) continue;
+          if (this.classNameAtParse(candidateFile, candidate.range.start) !== className) {
+            continue;
+          }
+          if (
+            this.isLocalNameInMethod(
               candidateFile.parse.enclosingMethod(candidate.range.start),
               name,
-            ) &&
-            this.isAliasWriteOccurrence(candidateFile, candidate),
-        ),
-      );
+            )
+          ) {
+            continue;
+          }
+          if (!this.isAliasWriteOccurrence(candidateFile, candidate)) continue;
+          hasAliasWrite = true;
+          break;
+        }
+        if (hasAliasWrite) break;
+      }
     }
     if (!hasAliasWrite) return [];
     const types = this.resolveOccurrenceBaseTypes(file, occurrence, className);
@@ -5974,10 +5999,13 @@ export class ProjectIndex {
   private findMethodReadOccurrences(
     methodName: string,
     matches: (resolution: ChainSegmentResolution) => boolean,
+    isCancelled?: CancellationCheck,
   ): Array<{ file: IndexedFile; range: Range }> {
     const occurrences: Array<{ file: IndexedFile; range: Range }> = [];
     for (const file of this.getFiles()) {
+      if (isCancelled?.()) return [];
       for (const occurrence of file.parse.symbols.variables) {
+        if (isCancelled?.()) return [];
         if (occurrence.kind !== 'read' || occurrence.propertyChain.length === 0) continue;
         if (occurrence.propertyChain[occurrence.propertyChain.length - 1] !== methodName) {
           continue;
@@ -5996,23 +6024,29 @@ export class ProjectIndex {
   getMethodReadOccurrences(
     methodName: string,
     declarationKeys: Set<string>,
+    isCancelled?: CancellationCheck,
   ): Array<{ file: IndexedFile; range: Range }> {
-    return this.findMethodReadOccurrences(methodName, (resolution) =>
-      resolution.methods.some((declaration) =>
-        declarationKeys.has(this.methodDeclarationKey(declaration)),
-      ),
+    return this.findMethodReadOccurrences(
+      methodName,
+      (resolution) =>
+        resolution.methods.some((declaration) =>
+          declarationKeys.has(this.methodDeclarationKey(declaration)),
+        ),
+      isCancelled,
     );
   }
 
   getCatalogMethodReadOccurrences(
     catalogClass: string,
     catalogMethod: string,
+    isCancelled?: CancellationCheck,
   ): Array<{ file: IndexedFile; range: Range }> {
     return this.findMethodReadOccurrences(
       catalogMethod,
       (resolution) =>
         resolution.catalogMethod?.className === catalogClass &&
         resolution.catalogMethod.methodName === catalogMethod,
+      isCancelled,
     );
   }
 
@@ -6345,20 +6379,29 @@ export class ProjectIndex {
     };
   }
 
-  getAllClassReferences(name: string): Array<{ file: IndexedFile; ref: ClassReference }> {
+  getAllClassReferences(
+    name: string,
+    isCancelled?: CancellationCheck,
+  ): Array<{ file: IndexedFile; ref: ClassReference }> {
     const out: Array<{ file: IndexedFile; ref: ClassReference }> = [];
     for (const file of this.getFiles()) {
+      if (isCancelled?.()) return [];
       for (const ref of file.parse.symbols.classReferences) {
+        if (isCancelled?.()) return [];
         if (ref.name === name) out.push({ file, ref });
       }
     }
     return out;
   }
 
-  getAllCalls(): Array<{ file: IndexedFile; call: CallSite }> {
+  getAllCalls(isCancelled?: CancellationCheck): Array<{ file: IndexedFile; call: CallSite }> {
     const out: Array<{ file: IndexedFile; call: CallSite }> = [];
     for (const file of this.getFiles()) {
-      for (const call of file.parse.symbols.calls) out.push({ file, call });
+      if (isCancelled?.()) return [];
+      for (const call of file.parse.symbols.calls) {
+        if (isCancelled?.()) return [];
+        out.push({ file, call });
+      }
     }
     return out;
   }
