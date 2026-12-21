@@ -810,11 +810,16 @@ function familyHasName(
   return false;
 }
 
-function collectLocalEdits(detection: Extract<RenameDetection, { kind: 'local' }>, newName: string): RawEdit[] {
+function collectLocalEdits(
+  detection: Extract<RenameDetection, { kind: 'local' }>,
+  newName: string,
+  isCancelled?: CancellationCheck,
+): RawEdit[] {
   const sites = detection.index.locals.get(detection.key) ?? [];
   const edits: RawEdit[] = [];
   const seen = new Set<string>();
   for (const site of sites) {
+    if (isCancelled?.()) return [];
     const start = site.range.end - site.name.length;
     const key = `${site.file.path}|${start}|${site.range.end}`;
     if (seen.has(key)) continue;
@@ -1229,20 +1234,27 @@ export function getRenameEdits(
     const sites = detection.index.locals.get(detection.key) ?? [];
     const methodKey = sites.find((site) => site.methodKey)?.methodKey;
     if (methodKey) {
-      const conflict = [...detection.index.locals.values()].some((list) =>
-        list.some(
-          (site) =>
-            site.file === detection.file &&
-            site.methodKey === methodKey &&
-            site.name === newName &&
-            `${site.file.path}|${site.methodKey}|${site.name}` !== detection.key,
-        ),
-      );
+      let conflict = false;
+      for (const list of detection.index.locals.values()) {
+        if (isCancelled?.()) return cancelledRename();
+        if (
+          list.some(
+            (site) =>
+              site.file === detection.file &&
+              site.methodKey === methodKey &&
+              site.name === newName &&
+              `${site.file.path}|${site.methodKey}|${site.name}` !== detection.key,
+          )
+        ) {
+          conflict = true;
+          break;
+        }
+      }
       if (conflict && newName !== detection.placeholder) {
         return { error: 'Имя уже занято в области видимости' };
       }
     }
-    return renameEdit(collectLocalEdits(detection, newName), isCancelled);
+    return renameEdit(collectLocalEdits(detection, newName, isCancelled), isCancelled);
   }
   if (detection.kind === 'field') {
     const index = buildVariableIndex(project, isCancelled);

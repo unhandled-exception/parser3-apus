@@ -134,6 +134,74 @@ describe('fast hover and quick fix paths', () => {
     expect(getCodeActions(workspace, uri, methodPosition, [], cancelled)).toEqual([]);
   });
 
+  it('stops hover, code actions and references mid-flight without partial results', () => {
+    const { snapshot, filePath, uri, text } = createWorkspace();
+    const workspace = new WorkspaceManager([path.dirname(filePath)], snapshot);
+    const { file } = workspace.locate(uri);
+    const diagnostics = collectDiagnostics({
+      file: file!,
+      rules: docMarkerRules(),
+    });
+
+    let hoverCalls = 0;
+    const hover = getHover(
+      workspace,
+      uri,
+      positionOf(text, '$result[ok]', 1),
+      () => ++hoverCalls > 2,
+    );
+    expect(hover).toBeNull();
+    expect(hoverCalls).toBeGreaterThan(2);
+
+    let actionCalls = 0;
+    const actions = getCodeActions(
+      workspace,
+      uri,
+      positionOf(text, '# old marker'),
+      diagnostics,
+      () => ++actionCalls > 2,
+    );
+    expect(actions).toEqual([]);
+    expect(actionCalls).toBeGreaterThan(2);
+
+    let referenceCalls = 0;
+    const references = getReferences(
+      workspace,
+      uri,
+      positionOf(text, '@m[]', 1),
+      true,
+      () => ++referenceCalls > 2,
+    );
+    expect(references).toEqual([]);
+    expect(referenceCalls).toBeGreaterThan(2);
+  });
+
+  it('stops local rename edits mid-flight without returning a partial edit', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'rename.p');
+    const uses = Array.from({ length: 60 }, (_, i) => `  $x[${i}]`).join('\n');
+    const text = `@CLASS\nLocalRename\n@OPTIONS\nlocals\n@run[]\n${uses}\n`;
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = new WorkspaceManager([dir], loaded.snapshot);
+    const uri = pathToFileURL(filePath).href;
+    let calls = 0;
+    const result = getRenameEdits(
+      workspace,
+      uri,
+      positionOf(text, '$x[0]', 1),
+      'renamed',
+      () => ++calls > 10,
+    );
+    expect(result).toEqual({ error: 'Операция отменена' });
+    expect(calls).toBeGreaterThan(10);
+  });
+
   it('stops variable index building as soon as cancellation is requested', () => {
     const { snapshot, filePath } = createWorkspace();
     const project = new ProjectIndex(path.dirname(filePath), snapshot);

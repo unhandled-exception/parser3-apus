@@ -89,9 +89,15 @@ export function classNameAt(parsed: ParseResult, offset: number): string {
   return className;
 }
 
-export function buildMethodInfos(parsed: ParseResult, text: string): Map<string, MethodVariableInfo> {
+export function buildMethodInfos(
+  parsed: ParseResult,
+  text: string,
+  isCancelled?: CancellationCheck,
+): Map<string, MethodVariableInfo> {
   const writesByMethod = new Map<string, Set<string>>();
+  let steps = 0;
   for (const occurrence of parsed.symbols.variables) {
+    if (++steps % 64 === 0 && isCancelled?.()) return new Map();
     if (occurrence.kind !== 'write') continue;
     if (occurrence.propertyChain.length > 0 || occurrence.name === 'self') continue;
     if (isHashKeyOccurrence(occurrence, text)) continue;
@@ -108,6 +114,7 @@ export function buildMethodInfos(parsed: ParseResult, text: string): Map<string,
 
   const infos = new Map<string, MethodVariableInfo>();
   for (const method of parsed.symbols.methods) {
+    if (++steps % 64 === 0 && isCancelled?.()) return new Map();
     const info: MethodVariableInfo = {
       method,
       key: methodKey(method),
@@ -239,7 +246,8 @@ function buildFileContribution(
 
   const parsed = file.parse;
   const text = file.text;
-  const infos = buildMethodInfos(parsed, text);
+  const infos = buildMethodInfos(parsed, text, isCancelled);
+  if (isCancelled?.()) return undefined;
   const foreachScopes = bindings.map((binding) => binding.scope);
 
   for (const info of infos.values()) {
@@ -535,6 +543,7 @@ export function buildVariableIndex(
 
   const ormByFile = new Map<string, OrmFieldDeclaration[]>();
   for (const declaration of project.getOrmFieldDeclarations()) {
+    if (isCancelled?.()) return undefined;
     const list = ormByFile.get(declaration.file.path) ?? [];
     list.push(declaration);
     ormByFile.set(declaration.file.path, list);
@@ -597,11 +606,13 @@ export function buildVariableIndex(
     if (classesKey !== cache.classesKey || metadataGeneration !== cache.metadataGeneration) {
       cache.index.classAncestors.clear();
       for (const className of classes) {
+        if (isCancelled?.()) return undefined;
         cache.index.classAncestors.set(className, project.getClassAncestors(className));
       }
       cache.classesKey = classesKey;
     }
   }
+  if (isCancelled?.()) return undefined;
   cache.metadataGeneration = metadataGeneration;
   return cache.index;
 }
