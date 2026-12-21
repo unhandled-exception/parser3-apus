@@ -24,6 +24,7 @@ import {
   resolveRouteMethodDeclarations,
 } from './route-targets';
 import { classDocsInHeader, methodDocsAfterSignature } from './doc-comments';
+import { CancellationCheck } from './util';
 
 function markdownHover(
   code: string,
@@ -391,11 +392,13 @@ function describeAlias(project: ProjectIndex, name: string, classes: string[]): 
 }
 
 function describeOccurrence(
-  workspace: WorkspaceManager,
   project: ProjectIndex,
   file: IndexedFile,
   occurrence: VariableOccurrence,
+  isCancelled?: CancellationCheck,
+  useVariableIndex = true,
 ): Hover | undefined {
+  if (isCancelled?.()) return undefined;
   const name = occurrence.rawName || occurrence.name;
   if (occurrence.rawName === 'self') return undefined;
   const foreachBinding = project.findForeachBindingForName(
@@ -410,10 +413,13 @@ function describeOccurrence(
       foreachBinding.variable,
     );
   }
-  const aliasClasses = project.getAliasTargetClasses(file, occurrence);
-  if (aliasClasses.length > 0) return describeAlias(project, name, aliasClasses);
-  const index = buildVariableIndex(project);
-  const target = findVariableTargetAt(index, file, occurrence.range.start);
+  if (useVariableIndex) {
+    const aliasClasses = project.getAliasTargetClasses(file, occurrence, isCancelled);
+    if (aliasClasses.length > 0) return describeAlias(project, name, aliasClasses);
+  }
+  const index = useVariableIndex ? buildVariableIndex(project, isCancelled) : undefined;
+  if (isCancelled?.()) return undefined;
+  const target = index ? findVariableTargetAt(index, file, occurrence.range.start) : undefined;
   const method = file.parse.enclosingMethod(occurrence.range.start);
   const ownerClass = classNameAt(file.parse, occurrence.range.start);
   if (target?.kind === 'field') {
@@ -443,7 +449,6 @@ function describeOccurrence(
 }
 
 function describeCall(
-  workspace: WorkspaceManager,
   project: ProjectIndex,
   file: IndexedFile,
   call: CallSite,
@@ -464,13 +469,40 @@ function describeCall(
   return undefined;
 }
 
+export interface HoverOptions {
+  isCancelled?: CancellationCheck;
+  useVariableIndex?: boolean;
+}
+
 export function getHover(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
+  isCancelled?: CancellationCheck,
 ): Hover | null {
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return null;
+  return getHoverForFile(project, file, position, { isCancelled });
+}
+
+export function getHoverForFile(
+  project: ProjectIndex,
+  file: IndexedFile,
+  position: { line: number; character: number },
+  options: HoverOptions = {},
+): Hover | null {
+  const hover = hoverForFile(project, file, position, options);
+  return options.isCancelled?.() ? null : hover;
+}
+
+function hoverForFile(
+  project: ProjectIndex,
+  file: IndexedFile,
+  position: { line: number; character: number },
+  options: HoverOptions = {},
+): Hover | null {
+  const { isCancelled, useVariableIndex = true } = options;
+  if (isCancelled?.()) return null;
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return null;
 
@@ -594,7 +626,14 @@ export function getHover(
       );
       if (coreHover) return coreHover;
     }
-    const hover = describeOccurrence(workspace, project, file, occurrence);
+    if (isCancelled?.()) return null;
+    const hover = describeOccurrence(
+      project,
+      file,
+      occurrence,
+      isCancelled,
+      useVariableIndex,
+    );
     if (hover) return hover;
   }
 
@@ -609,7 +648,7 @@ export function getHover(
       return describeClass(project, callHit.call.className) ?? null;
     }
     if (callHit.part === 'method') {
-      return describeCall(workspace, project, file, callHit.call) ?? null;
+      return describeCall(project, file, callHit.call) ?? null;
     }
     if (callHit.part === 'receiver') {
       if (callHit.call.receiverSegments && callHit.call.receiverSegments.length >= 2) {

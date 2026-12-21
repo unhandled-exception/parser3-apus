@@ -34,6 +34,7 @@ import {
   compareLocations,
   matchesAnyGlob,
   relativePathInside as relativePathInsideBase,
+  CancellationCheck,
 } from './util';
 import { GitignoreMatcher } from './gitignore';
 
@@ -52,7 +53,7 @@ function runStepsSync<T>(steps: Generator<void, T, void>): T {
 
 async function runStepsAsync(
   steps: Generator<void, void, void>,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): Promise<boolean> {
   for (;;) {
     if (isCancelled?.()) return false;
@@ -635,6 +636,7 @@ export class ProjectIndex {
   private classPath: string[];
   private hasCustomUse = false;
   private initialized = false;
+  private metadataGeneration = 0;
   private gitignore: GitignoreMatcher;
 
   constructor(root: string, snapshot: NormalizedSnapshot) {
@@ -708,6 +710,7 @@ export class ProjectIndex {
   }
 
   private rebuildBaseByClass(): void {
+    this.metadataGeneration++;
     this.baseByClass.clear();
     for (const list of this.classDeclsByName.values()) {
       for (const declaration of list) {
@@ -814,6 +817,10 @@ export class ProjectIndex {
     return this.snapshot;
   }
 
+  getMetadataGeneration(): number {
+    return this.metadataGeneration;
+  }
+
   getStats(): {
     filesParsed: number;
     metadataRebuilds: number;
@@ -860,7 +867,7 @@ export class ProjectIndex {
 
   async updateSnapshotAsync(
     snapshot: NormalizedSnapshot,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<void> {
     this.snapshot = snapshot;
     const newDocRoot = path.resolve(this.root, snapshot.project.documentRoot ?? '.');
@@ -874,7 +881,7 @@ export class ProjectIndex {
     runStepsSync(this.initializeSteps());
   }
 
-  async initializeAsync(isCancelled?: () => boolean): Promise<void> {
+  async initializeAsync(isCancelled?: CancellationCheck): Promise<void> {
     if (!(await runStepsAsync(this.initializeSteps(), isCancelled))) {
       this.initialized = false;
     }
@@ -2020,6 +2027,7 @@ export class ProjectIndex {
   }
 
   private *rebuildSymbolsPassSteps(): Generator<void, void, void> {
+    this.metadataGeneration++;
     this.classDeclsByName.clear();
     this.methodsByClass.clear();
     this.baseByClass.clear();
@@ -2802,10 +2810,12 @@ export class ProjectIndex {
     return [...this.collectExportedFieldBindings(className).keys()].sort();
   }
 
-  getModuleBindings(): ChainModuleBinding[] {
+  getModuleBindings(isCancelled?: CancellationCheck): ChainModuleBinding[] {
     const out: ChainModuleBinding[] = [];
     for (const modules of this.modulesByClass.values()) {
+      if (isCancelled?.()) return [];
       for (const binding of modules.values()) {
+        if (isCancelled?.()) return [];
         if (this.isIgnoredPath(binding.file.path)) continue;
         out.push(binding);
       }
@@ -2813,10 +2823,13 @@ export class ProjectIndex {
     return out;
   }
 
-  getClassDefLiterals(): ClassDefLiteral[] {
-    return this.classDefLiterals.filter(
-      (literal) => !this.isIgnoredPath(literal.file.path),
-    );
+  getClassDefLiterals(isCancelled?: CancellationCheck): ClassDefLiteral[] {
+    const out: ClassDefLiteral[] = [];
+    for (const literal of this.classDefLiterals) {
+      if (isCancelled?.()) return [];
+      if (!this.isIgnoredPath(literal.file.path)) out.push(literal);
+    }
+    return out;
   }
 
   findClassDefLiteralAt(
@@ -3105,8 +3118,13 @@ export class ProjectIndex {
     }
   }
 
-  getOrmFieldDeclarations(): OrmFieldDeclaration[] {
-    return this.ormFields.filter((declaration) => !this.isIgnoredPath(declaration.file.path));
+  getOrmFieldDeclarations(isCancelled?: CancellationCheck): OrmFieldDeclaration[] {
+    const out: OrmFieldDeclaration[] = [];
+    for (const declaration of this.ormFields) {
+      if (isCancelled?.()) return [];
+      if (!this.isIgnoredPath(declaration.file.path)) out.push(declaration);
+    }
+    return out;
   }
 
   findOrmFieldDeclarationAt(
@@ -3464,7 +3482,7 @@ export class ProjectIndex {
     uri: string,
     text: string,
     parsed: ParseResult,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
     rebuildMetadata = true,
   ): Promise<void> {
     if (
@@ -3557,7 +3575,7 @@ export class ProjectIndex {
 
   async removeOpenDocumentOverrideAsync(
     uri: string,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<void> {
     if (!(await runStepsAsync(this.removeOpenDocumentOverrideSteps(uri), isCancelled))) {
       this.initialized = false;
@@ -3645,7 +3663,7 @@ export class ProjectIndex {
     return true;
   }
 
-  async refreshMetadataAsync(isCancelled?: () => boolean): Promise<void> {
+  async refreshMetadataAsync(isCancelled?: CancellationCheck): Promise<void> {
     if (!this.initialized) {
       await this.initializeAsync(isCancelled);
       return;
@@ -3655,7 +3673,7 @@ export class ProjectIndex {
     }
   }
 
-  async resolveAllLinksAsync(isCancelled?: () => boolean): Promise<void> {
+  async resolveAllLinksAsync(isCancelled?: CancellationCheck): Promise<void> {
     await runStepsAsync(this.resolveAllLinksSteps(), isCancelled);
   }
 
@@ -5304,7 +5322,12 @@ export class ProjectIndex {
     return !!aliasNode && !!this.variableOccurrenceForNode(file, aliasNode);
   }
 
-  getAliasTargetClasses(file: IndexedFile, occurrence: VariableOccurrence): string[] {
+  getAliasTargetClasses(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+    isCancelled?: CancellationCheck,
+  ): string[] {
+    if (isCancelled?.()) return [];
     const className = this.classNameAtParse(file, occurrence.range.start);
     const name = occurrence.rawName || occurrence.name;
     if (this.isAliasWriteOccurrence(file, occurrence)) {
@@ -5334,20 +5357,30 @@ export class ProjectIndex {
           this.isAliasWriteOccurrence(file, candidate),
       );
     } else if (className && className !== 'MAIN') {
-      hasAliasWrite = this.getFiles().some((candidateFile) =>
-        candidateFile.parse.symbols.variables.some(
-          (candidate) =>
-            candidate.kind === 'write' &&
-            candidate.rawName === name &&
-            candidate.propertyChain.length === 0 &&
-            this.classNameAtParse(candidateFile, candidate.range.start) === className &&
-            !this.isLocalNameInMethod(
+      for (const candidateFile of this.getFiles()) {
+        if (isCancelled?.()) return [];
+        for (const candidate of candidateFile.parse.symbols.variables) {
+          if (isCancelled?.()) return [];
+          if (candidate.kind !== 'write') continue;
+          if (candidate.rawName !== name) continue;
+          if (candidate.propertyChain.length !== 0) continue;
+          if (this.classNameAtParse(candidateFile, candidate.range.start) !== className) {
+            continue;
+          }
+          if (
+            this.isLocalNameInMethod(
               candidateFile.parse.enclosingMethod(candidate.range.start),
               name,
-            ) &&
-            this.isAliasWriteOccurrence(candidateFile, candidate),
-        ),
-      );
+            )
+          ) {
+            continue;
+          }
+          if (!this.isAliasWriteOccurrence(candidateFile, candidate)) continue;
+          hasAliasWrite = true;
+          break;
+        }
+        if (hasAliasWrite) break;
+      }
     }
     if (!hasAliasWrite) return [];
     const types = this.resolveOccurrenceBaseTypes(file, occurrence, className);
@@ -5966,10 +5999,13 @@ export class ProjectIndex {
   private findMethodReadOccurrences(
     methodName: string,
     matches: (resolution: ChainSegmentResolution) => boolean,
+    isCancelled?: CancellationCheck,
   ): Array<{ file: IndexedFile; range: Range }> {
     const occurrences: Array<{ file: IndexedFile; range: Range }> = [];
     for (const file of this.getFiles()) {
+      if (isCancelled?.()) return [];
       for (const occurrence of file.parse.symbols.variables) {
+        if (isCancelled?.()) return [];
         if (occurrence.kind !== 'read' || occurrence.propertyChain.length === 0) continue;
         if (occurrence.propertyChain[occurrence.propertyChain.length - 1] !== methodName) {
           continue;
@@ -5988,23 +6024,29 @@ export class ProjectIndex {
   getMethodReadOccurrences(
     methodName: string,
     declarationKeys: Set<string>,
+    isCancelled?: CancellationCheck,
   ): Array<{ file: IndexedFile; range: Range }> {
-    return this.findMethodReadOccurrences(methodName, (resolution) =>
-      resolution.methods.some((declaration) =>
-        declarationKeys.has(this.methodDeclarationKey(declaration)),
-      ),
+    return this.findMethodReadOccurrences(
+      methodName,
+      (resolution) =>
+        resolution.methods.some((declaration) =>
+          declarationKeys.has(this.methodDeclarationKey(declaration)),
+        ),
+      isCancelled,
     );
   }
 
   getCatalogMethodReadOccurrences(
     catalogClass: string,
     catalogMethod: string,
+    isCancelled?: CancellationCheck,
   ): Array<{ file: IndexedFile; range: Range }> {
     return this.findMethodReadOccurrences(
       catalogMethod,
       (resolution) =>
         resolution.catalogMethod?.className === catalogClass &&
         resolution.catalogMethod.methodName === catalogMethod,
+      isCancelled,
     );
   }
 
@@ -6337,20 +6379,29 @@ export class ProjectIndex {
     };
   }
 
-  getAllClassReferences(name: string): Array<{ file: IndexedFile; ref: ClassReference }> {
+  getAllClassReferences(
+    name: string,
+    isCancelled?: CancellationCheck,
+  ): Array<{ file: IndexedFile; ref: ClassReference }> {
     const out: Array<{ file: IndexedFile; ref: ClassReference }> = [];
     for (const file of this.getFiles()) {
+      if (isCancelled?.()) return [];
       for (const ref of file.parse.symbols.classReferences) {
+        if (isCancelled?.()) return [];
         if (ref.name === name) out.push({ file, ref });
       }
     }
     return out;
   }
 
-  getAllCalls(): Array<{ file: IndexedFile; call: CallSite }> {
+  getAllCalls(isCancelled?: CancellationCheck): Array<{ file: IndexedFile; call: CallSite }> {
     const out: Array<{ file: IndexedFile; call: CallSite }> = [];
     for (const file of this.getFiles()) {
-      for (const call of file.parse.symbols.calls) out.push({ file, call });
+      if (isCancelled?.()) return [];
+      for (const call of file.parse.symbols.calls) {
+        if (isCancelled?.()) return [];
+        out.push({ file, call });
+      }
     }
     return out;
   }
@@ -6379,7 +6430,7 @@ export class WorkspaceManager {
   static async create(
     rootPaths: string[],
     snapshot: NormalizedSnapshot,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<WorkspaceManager> {
     const manager = new WorkspaceManager(rootPaths, snapshot, false);
     await manager.initializeAsync(isCancelled);
@@ -6415,7 +6466,7 @@ export class WorkspaceManager {
     return project?.needsFullReloadForPath(filePath) ?? false;
   }
 
-  async initializeAsync(isCancelled?: () => boolean): Promise<void> {
+  async initializeAsync(isCancelled?: CancellationCheck): Promise<void> {
     for (const project of this.projects) await project.initializeAsync(isCancelled);
     this.refreshAllFiles();
   }
@@ -6446,7 +6497,7 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
-  async setRootsAsync(roots: string[], isCancelled?: () => boolean): Promise<void> {
+  async setRootsAsync(roots: string[], isCancelled?: CancellationCheck): Promise<void> {
     const existing = new Map(this.projects.map((p) => [p.root, p]));
     const next: ProjectIndex[] = [];
     for (const root of roots) {
@@ -6468,7 +6519,7 @@ export class WorkspaceManager {
 
   async updateSnapshotAsync(
     snapshot: NormalizedSnapshot,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<void> {
     this.snapshot = snapshot;
     for (const project of this.projects) {
@@ -6484,7 +6535,7 @@ export class WorkspaceManager {
 
   async updateSnapshotsAsync(
     getSnapshot: (root: string) => NormalizedSnapshot,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<void> {
     for (const project of this.projects) {
       await project.updateSnapshotAsync(getSnapshot(project.root), isCancelled);
@@ -6498,7 +6549,7 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
-  async reloadAsync(isCancelled?: () => boolean): Promise<void> {
+  async reloadAsync(isCancelled?: CancellationCheck): Promise<void> {
     for (const project of this.projects) await project.initializeAsync(isCancelled);
     this.refreshAllFiles();
   }
@@ -6554,7 +6605,7 @@ export class WorkspaceManager {
     uri: string,
     text: string,
     parsed: ParseResult,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
     rebuildMetadata = true,
   ): Promise<void> {
     const filePath = canonicalUriPath(uri);
@@ -6566,7 +6617,7 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
-  async refreshMetadataAsync(isCancelled?: () => boolean): Promise<void> {
+  async refreshMetadataAsync(isCancelled?: CancellationCheck): Promise<void> {
     for (const project of this.projects) {
       await project.refreshMetadataAsync(isCancelled);
     }
@@ -6575,7 +6626,7 @@ export class WorkspaceManager {
 
   async syncPathsFromDiskAsync(
     paths: string[],
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<boolean> {
     let changed = false;
     const touched = new Set<ProjectIndex>();
@@ -6611,7 +6662,7 @@ export class WorkspaceManager {
     }
   }
 
-  async closeDocumentAsync(uri: string, isCancelled?: () => boolean): Promise<void> {
+  async closeDocumentAsync(uri: string, isCancelled?: CancellationCheck): Promise<void> {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
     const project = this.findProjectForPath(filePath);

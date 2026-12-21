@@ -1,5 +1,7 @@
 import * as path from 'path';
 
+export type CancellationCheck = () => boolean;
+
 export function globToRegExp(glob: string): RegExp {
   let pattern = '';
   let i = 0;

@@ -21,6 +21,7 @@ import {
   findVariableTargetAt,
 } from './variables';
 import { damerauLevenshtein } from './diagnostics';
+import { CancellationCheck } from './util';
 
 interface PropertyAccess {
   className: string;
@@ -259,11 +260,11 @@ function propertyActions(
   return actions;
 }
 
-function classReferenceAt(
-  project: ProjectIndex,
-  file: IndexedFile,
-  offset: number,
-): string | undefined {
+function hasAssignModuleCall(file: IndexedFile): boolean {
+  return file.parse.symbols.calls.some((call) => call.methodName === 'assignModule');
+}
+
+function localClassReferenceAt(file: IndexedFile, offset: number): string | undefined {
   for (const decl of file.parse.symbols.classes) {
     if (
       decl.baseName &&
@@ -275,11 +276,26 @@ function classReferenceAt(
     }
   }
   for (const ref of file.parse.symbols.classReferences) {
-    if (offset >= ref.nameRange.start && offset <= ref.nameRange.end) {
-      if (ref.name && ref.name !== 'BASE') return ref.name;
+    if (
+      offset >= ref.nameRange.start &&
+      offset <= ref.nameRange.end &&
+      ref.name &&
+      ref.name !== 'BASE'
+    ) {
+      return ref.name;
     }
   }
-  for (const binding of project.getModuleBindings()) {
+  return undefined;
+}
+
+function moduleClassReferenceAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  isCancelled?: CancellationCheck,
+): string | undefined {
+  if (!hasAssignModuleCall(file)) return undefined;
+  for (const binding of project.getModuleBindings(isCancelled)) {
     if (binding.file !== file || !binding.classDef) continue;
     const classDef = binding.classDef;
     const range = classDef.classNameRange ?? classDef.range;
@@ -290,14 +306,28 @@ function classReferenceAt(
   return undefined;
 }
 
+function classReferenceAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  isCancelled?: CancellationCheck,
+): string | undefined {
+  return (
+    localClassReferenceAt(file, offset) ??
+    moduleClassReferenceAt(project, file, offset, isCancelled)
+  );
+}
+
 function fileReaches(
   project: ProjectIndex,
   fromPath: string,
   targetPath: string,
+  isCancelled?: CancellationCheck,
 ): boolean {
   if (fromPath === targetPath) return true;
   const adjacency = new Map<string, string[]>();
   for (const edge of project.getEdges()) {
+    if (isCancelled?.()) return false;
     const list = adjacency.get(edge.fromPath) ?? [];
     list.push(edge.targetPath);
     adjacency.set(edge.fromPath, list);
@@ -305,6 +335,7 @@ function fileReaches(
   const visited = new Set<string>();
   const queue = [fromPath];
   while (queue.length > 0) {
+    if (isCancelled?.()) return false;
     const current = queue.shift()!;
     if (visited.has(current)) continue;
     visited.add(current);
@@ -320,12 +351,14 @@ function useAction(
   project: ProjectIndex,
   file: IndexedFile,
   className: string,
+  isCancelled?: CancellationCheck,
 ): CodeAction | undefined {
   const declarations = project.findClassDeclarations(className);
   if (declarations.length !== 1) return undefined;
   const targetPath = declarations[0]!.file.path;
   if (targetPath === file.path) return undefined;
-  if (fileReaches(project, file.path, targetPath)) return undefined;
+  if (fileReaches(project, file.path, targetPath, isCancelled)) return undefined;
+  if (isCancelled?.()) return undefined;
   const relative = path
     .relative(path.dirname(file.path), targetPath)
     .split(path.sep)
@@ -494,10 +527,12 @@ function diagnosticQuickFixes(
   file: IndexedFile,
   diagnostics: Diagnostic[],
   offset: number,
+  isCancelled?: CancellationCheck,
 ): CodeAction[] {
   const actions: CodeAction[] = [];
   const seen = new Set<string>();
   for (const diagnostic of diagnostics) {
+    if (isCancelled?.()) return [];
     if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
     const range = {
       start: positionToOffset(file.text, diagnostic.range.start),
@@ -620,8 +655,81 @@ export function getDiagnosticCodeActions(
   file: IndexedFile,
   diagnostics: Diagnostic[],
   position: { line: number; character: number },
+  isCancelled?: CancellationCheck,
 ): CodeAction[] {
-  return diagnosticQuickFixes(file, diagnostics, positionToOffset(file.text, position));
+  return diagnosticQuickFixes(
+    file,
+    diagnostics,
+    positionToOffset(file.text, position),
+    isCancelled,
+  );
+}
+
+function hasPropertyAccessCandidate(file: IndexedFile, offset: number): boolean {
+  for (const occurrence of file.parse.symbols.variables) {
+    if (occurrence.propertyChain.length > 0) {
+      for (const range of occurrence.propertyNameRanges) {
+        if (offset >= range.start && offset <= range.end) return true;
+      }
+    } else {
+      const range = occurrence.nameRange;
+      if (offset >= range.start && offset <= range.end) return true;
+    }
+  }
+  for (const call of file.parse.symbols.calls) {
+    if (
+      call.callSyntax === 'method' &&
+      call.receiverRange &&
+      offset >= call.receiverRange.start &&
+      offset <= call.receiverRange.end
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function semanticCodeActionsAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  isCancelled?: CancellationCheck,
+): CodeAction[] {
+  if (isCancelled?.()) return [];
+  if (project.isDynamicOffset(file, offset)) return [];
+  const actions: CodeAction[] = [];
+  if (hasPropertyAccessCandidate(file, offset)) {
+    const index = buildVariableIndex(project, isCancelled);
+    if (!index) return [];
+    const access = propertyAccessAt(project, file, offset, index);
+    if (access) actions.push(...propertyActions(project, file, access));
+    if (isCancelled?.()) return [];
+  }
+  const className = classReferenceAt(project, file, offset, isCancelled);
+  if (className) {
+    const action = useAction(project, file, className, isCancelled);
+    if (action) actions.push(action);
+  }
+  if (isCancelled?.()) return [];
+  return actions;
+}
+
+export function getCodeActionsForFile(
+  project: ProjectIndex | undefined,
+  file: IndexedFile,
+  position: { line: number; character: number },
+  diagnostics: Diagnostic[] = [],
+  isCancelled?: CancellationCheck,
+): CodeAction[] {
+  if (isCancelled?.()) return [];
+  const offset = positionToOffset(file.text, position);
+  if (project?.isDynamicOffset(file, offset)) return [];
+  const semantic = project
+    ? semanticCodeActionsAt(project, file, offset, isCancelled)
+    : [];
+  if (isCancelled?.()) return [];
+  const quickFixes = diagnosticQuickFixes(file, diagnostics, offset, isCancelled);
+  return isCancelled?.() ? [] : [...semantic, ...quickFixes];
 }
 
 export function getCodeActions(
@@ -629,20 +737,10 @@ export function getCodeActions(
   uri: string,
   position: { line: number; character: number },
   diagnostics: Diagnostic[] = [],
+  isCancelled?: CancellationCheck,
 ): CodeAction[] {
+  if (isCancelled?.()) return [];
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return [];
-  const offset = positionToOffset(file.text, position);
-  if (project.isDynamicOffset(file, offset)) return [];
-  const index = buildVariableIndex(project);
-  const actions: CodeAction[] = [];
-  const access = propertyAccessAt(project, file, offset, index);
-  if (access) actions.push(...propertyActions(project, file, access));
-  const className = classReferenceAt(project, file, offset);
-  if (className) {
-    const action = useAction(project, file, className);
-    if (action) actions.push(action);
-  }
-  actions.push(...diagnosticQuickFixes(file, diagnostics, offset));
-  return actions;
+  return getCodeActionsForFile(project, file, position, diagnostics, isCancelled);
 }

@@ -412,6 +412,7 @@ describe('LSP server over stdio', () => {
         workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
       });
       expect(init.result.capabilities.hoverProvider).toBe(true);
+      await client.request('workspace/symbol', { query: '' });
       const hover = await client.request('textDocument/hover', {
         textDocument: { uri },
         position: { line: 3, character: zChar },
@@ -1687,6 +1688,44 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('resolves ORM field hover in an open document against the workspace index', async () => {
+    const dir = tmpDir();
+    const text = [
+      '@CLASS',
+      'Model',
+      '@create[]',
+      '  ^self.addFields[',
+      '    $.isAdmin[$.dbField[is_admin]]',
+      '  ]',
+      '',
+    ].join('\n');
+    const file = path.join(dir, 'model.p');
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      await client.waitForDiagnostics(uri);
+      await client.request('workspace/symbol', { query: '' });
+      const hover = await client.request('textDocument/hover', {
+        textDocument: { uri },
+        position: { line: 4, character: 8 },
+      });
+      expect(hover.result.contents.value).toContain('Вид: ORM-поле');
+    } finally {
+      await client.close();
+    }
+  });
+
   it('publishes option-key diagnostics for documented options and ORM fields', async () => {
     const dir = tmpDir();
     const docsFile = path.join(dir, 'docs.p');
@@ -2575,6 +2614,64 @@ describe('LSP server over stdio', () => {
       expect(links.result).toEqual(
         expect.arrayContaining([expect.objectContaining({ target: targetUri })]),
       );
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('serves local hover and diagnostic quick fix while workspace indexing runs', async () => {
+    const dir = tmpDir();
+    const text = [
+      '@CLASS',
+      'LocalFast',
+      '@run[]',
+      '# marker',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const file = path.join(dir, 'local.p');
+    fs.writeFileSync(file, text);
+    for (let d = 0; d < 20; d++) {
+      const sub = path.join(dir, `other${d}`);
+      fs.mkdirSync(sub, { recursive: true });
+      for (let i = 0; i < 20; i++) {
+        fs.writeFileSync(
+          path.join(sub, `file${i}.p`),
+          `@CLASS\nOther${d}_${i}\n@run[]\n  $result[ok]\n`,
+        );
+      }
+    }
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const hover = await client.request('textDocument/hover', {
+        textDocument: { uri },
+        position: { line: 2, character: 1 },
+      });
+      expect(hover.result.contents.value).toContain('@run[]');
+      const actions = await client.request('textDocument/codeAction', {
+        textDocument: { uri },
+        range: {
+          start: { line: 3, character: 0 },
+          end: { line: 3, character: 1 },
+        },
+        context: { diagnostics: [] },
+      });
+      expect(
+        actions.result.some(
+          (action: { title: string }) => action.title === 'Заменить «#» на «##»',
+        ),
+      ).toBe(true);
     } finally {
       await client.close();
     }
