@@ -67,9 +67,9 @@ cd vscode.ext && npm run test:all
 
 Пять пакетов (`root`, `extension`, `server`, `parser`, `catalog`) и
 `package-lock.json` меняются синхронно. На `apus-dev` манифесты держат
-dev-базу `0.3.0-dev`; локальные `npm run package:vsix` и
+dev-базу `0.4.0-dev`; локальные `npm run package:vsix` и
 `npm run package:server` вычисляют версию
-`0.3.0-dev.YYYYMMDDHHMM.g<shortsha>[.dirty]` по UTC и подставляют её только в
+`0.4.0-dev.YYYYMMDDHHMM.g<shortsha>[.dirty]` по UTC и подставляют её только в
 собранные артефакты: VSIX manifest, встроенный сервер, `.tgz`-манифест и
 `parser3-apus-lsp --version`. Отслеживаемые файлы не меняются. Суффикс
 `.dirty` появляется при незакоммиченных изменениях в `vscode.ext/`. Чистая
