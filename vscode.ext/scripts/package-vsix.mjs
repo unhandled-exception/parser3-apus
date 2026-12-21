@@ -35,6 +35,7 @@ try {
 const outFile = path.join(outDir, `${pkg.name}-${version}.vsix`);
 const vsce = path.join(extRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'vsce.cmd' : 'vsce');
 const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-vsix-pack-'));
+let exitCode = 0;
 try {
   for (const entry of fs.readdirSync(pkgRoot)) {
     fs.cpSync(path.join(pkgRoot, entry), path.join(stageDir, entry), { recursive: true });
@@ -60,10 +61,12 @@ try {
   );
   if (result.error) {
     console.error(result.error);
-    process.exit(1);
+    exitCode = 1;
+  } else if (result.status !== 0) {
+    exitCode = result.status ?? 1;
   }
-  if (result.status !== 0) process.exit(result.status ?? 1);
 } finally {
   fs.rmSync(stageDir, { recursive: true, force: true });
 }
+if (exitCode !== 0) process.exit(exitCode);
 console.log(outFile);

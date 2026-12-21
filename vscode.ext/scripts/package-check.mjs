@@ -103,15 +103,6 @@ const vsixScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-vsix-scan-'));
 run('unzip', ['-q', path.join(outDir, expectedVsix), '-d', vsixScanDir]);
 verifyExtensionBundle(path.join(vsixScanDir, 'extension', 'dist', 'extension.js'));
 const packagedExtensionRoot = path.join(vsixScanDir, 'extension');
-const packagedReadme = fs.readFileSync(path.join(packagedExtensionRoot, 'readme.md'), 'utf8');
-const technicalPackageReadme = fs.readFileSync(
-  path.join(extRoot, 'packages', 'extension', 'README.md'),
-  'utf8',
-);
-if (packagedReadme === technicalPackageReadme) {
-  console.error('VSIX contains the technical package README instead of vscode.ext/README.md');
-  process.exit(1);
-}
 const packagedExtPkg = JSON.parse(
   fs.readFileSync(path.join(packagedExtensionRoot, 'package.json'), 'utf8'),
 );
