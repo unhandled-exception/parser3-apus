@@ -23,6 +23,9 @@ import {
 import { damerauLevenshtein } from './diagnostics';
 import { CancellationCheck } from './util';
 
+const BASE_DIRECTIVE_PATTERN = /^@BASE(?:\s|$)/;
+const OPTIONS_DIRECTIVE_PATTERN = /^@OPTIONS(?:\s|$)/;
+
 interface PropertyAccess {
   className: string;
   propertyName: string;
@@ -467,10 +470,8 @@ function missingLocalsQuickFix(
       newText: `@OPTIONS${newline}locals${newline}`,
     };
   }
-  const directivePattern = (keyword: string): RegExp =>
-    new RegExp(`^@${keyword}(?:\\s|$)`);
-  const basePattern = directivePattern('BASE');
-  const optionsPattern = directivePattern('OPTIONS');
+  const basePattern = BASE_DIRECTIVE_PATTERN;
+  const optionsPattern = OPTIONS_DIRECTIVE_PATTERN;
   const nextDirectiveAfter = (index: number): number => {
     for (let i = index + 1; i < lines.length; i++) {
       if (lines[i].content.startsWith('@')) return i;
@@ -724,12 +725,13 @@ export function getCodeActionsForFile(
   if (isCancelled?.()) return [];
   const offset = positionToOffset(file.text, position);
   if (project?.isDynamicOffset(file, offset)) return [];
+  const quickFixes = diagnosticQuickFixes(file, diagnostics, offset, isCancelled);
+  if (isCancelled?.()) return [];
+  if (quickFixes.length > 0) return quickFixes;
   const semantic = project
     ? semanticCodeActionsAt(project, file, offset, isCancelled)
     : [];
-  if (isCancelled?.()) return [];
-  const quickFixes = diagnosticQuickFixes(file, diagnostics, offset, isCancelled);
-  return isCancelled?.() ? [] : [...semantic, ...quickFixes];
+  return isCancelled?.() ? [] : semantic;
 }
 
 export function getCodeActions(

@@ -1040,25 +1040,42 @@ function classHierarchyAndMixins(project: ProjectIndex, classes: Iterable<string
   return result;
 }
 
-function ormFieldNamesForClasses(project: ProjectIndex, classes: Iterable<string>): Set<string> {
-  const hierarchy = classHierarchyAndMixins(project, classes);
-  const fields = new Set<string>();
-  for (const declaration of project.getOrmFieldDeclarations()) {
-    if (hierarchy.has(declaration.className)) fields.add(declaration.name);
-  }
-  return fields;
+interface OptionKeyModelInfo {
+  hasDefaultGetter: boolean;
+  fields: Set<string>;
 }
 
-function hasDefaultGetter(project: ProjectIndex, classes: Iterable<string>): boolean {
-  for (const className of classHierarchyAndMixins(project, classes)) {
+type OptionKeyModelCache = Map<string, OptionKeyModelInfo>;
+
+function optionKeyModelInfo(
+  project: ProjectIndex,
+  classes: Iterable<string>,
+  cache: OptionKeyModelCache,
+): OptionKeyModelInfo {
+  const normalized = [...new Set(classes)].filter(Boolean).sort();
+  const cacheKey = normalized.join('\0');
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
+  const hierarchy = classHierarchyAndMixins(project, normalized);
+  let hasDefault = false;
+  for (const className of hierarchy) {
     if (
       project.findMethodDeclarations(className, 'GET_DEFAULT').length > 0 ||
       project.getKnownMemberNames(className).has('GET_DEFAULT')
     ) {
-      return true;
+      hasDefault = true;
+      break;
     }
   }
-  return false;
+  const fields = new Set<string>();
+  if (!hasDefault) {
+    for (const declaration of project.getOrmFieldDeclarations()) {
+      if (hierarchy.has(declaration.className)) fields.add(declaration.name);
+    }
+  }
+  const info = { hasDefaultGetter: hasDefault, fields };
+  cache.set(cacheKey, info);
+  return info;
 }
 
 function compareOptionKey(
@@ -1068,9 +1085,11 @@ function compareOptionKey(
   range: Range,
   items: RuleItem[],
   kindLabel: string,
+  modelCache: OptionKeyModelCache,
 ): void {
-  if (hasDefaultGetter(project, classes)) return;
-  const fields = ormFieldNamesForClasses(project, classes);
+  const model = optionKeyModelInfo(project, classes, modelCache);
+  if (model.hasDefaultGetter) return;
+  const fields = model.fields;
   if (fields.size === 0) return;
   if (fields.has(key)) return;
   const suggestion = typoSuggestion(key, fields);
@@ -1134,6 +1153,7 @@ function optionKeyDiagnostics(
   const items: RuleItem[] = [];
   const parsed = file.parse;
   const text = file.text;
+  const modelCache: OptionKeyModelCache = new Map();
 
   const documentedByMethod = new Map<string, Map<string, Set<string>>>();
   for (const method of parsed.symbols.methods) {
@@ -1149,7 +1169,7 @@ function optionKeyDiagnostics(
       if (!documented) continue;
       if (
         project
-          ? hasDefaultGetter(project, [method.className])
+          ? optionKeyModelInfo(project, [method.className], modelCache).hasDefaultGetter
           : hasDefaultGetterInFile(parsed, method.className)
       ) {
         continue;
@@ -1214,6 +1234,7 @@ function optionKeyDiagnostics(
             entry.keyRange,
             items,
             'данных ORM',
+            modelCache,
           );
         }
         if (isOrderCall && (entry.key === 'orderBy' || entry.key === 'groupBy')) {
@@ -1225,6 +1246,7 @@ function optionKeyDiagnostics(
               nested.keyRange,
               items,
               entry.key === 'orderBy' ? 'orderBy' : 'groupBy',
+              modelCache,
             );
           }
         }
@@ -1256,6 +1278,7 @@ function optionKeyDiagnostics(
         range,
         items,
         prop === '_defaultOrderBy' ? '_defaultOrderBy' : '_defaultGroupBy',
+        modelCache,
       );
     }
   }
@@ -1619,11 +1642,17 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   const { file, project, rules } = context;
   const parsed = file.parse;
   const text = file.text;
-  const foreachScopes = [
-    ...collectForeachScopes(parsed, text),
-    ...collectSelectBindings(parsed, text),
-  ];
-  const infos = collectMethodLocalInfos(parsed, text, foreachScopes);
+  let methodInfos: Map<string, MethodLocalInfo> | undefined;
+  const localInfos = (): Map<string, MethodLocalInfo> => {
+    if (!methodInfos) {
+      const foreachScopes = [
+        ...collectForeachScopes(parsed, text),
+        ...collectSelectBindings(parsed, text),
+      ];
+      methodInfos = collectMethodLocalInfos(parsed, text, foreachScopes);
+    }
+    return methodInfos;
+  };
   const diagnostics: Diagnostic[] = parsed.errors.map((error) => ({
     range: {
       start: offsetToPosition(text, error.start),
@@ -1634,29 +1663,42 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     source: 'parser3-apus',
     message: error.message,
   }));
-  const nolint = analyzeNolint(file, SUPPRESSIBLE_RULE_IDS);
-  const emitRule = (rule: DiagnosticRuleId, items: RuleItem[]) => {
+  let nolint: ReturnType<typeof analyzeNolint> | undefined;
+  const nolintInfo = () => (nolint ??= analyzeNolint(file, SUPPRESSIBLE_RULE_IDS));
+  const emitRule = (rule: DiagnosticRuleId, compute: () => RuleItem[]) => {
+    if (rules[rule] === 'off') return;
+    const items = compute();
     const visible = items.filter(
-      (item) => !nolint.isSuppressed(rule, item.range.start),
+      (item) => !nolintInfo().isSuppressed(rule, item.range.start),
     );
     diagnostics.push(...ruleDiagnostics(file, rule, rules[rule], visible));
   };
-  emitRule('undefined-local', undefinedLocalDiagnostics(file, project, infos));
-  emitRule('implicit-self-field', implicitSelfDiagnostics(file, project, infos));
-  emitRule('missing-locals', missingLocalsDiagnostics(file));
-  emitRule('invalid-partial-option', invalidPartialOptionDiagnostics(file, project));
-  emitRule('option-key', optionKeyDiagnostics(file, project));
-  emitRule('untainted-json-html', untaintedJsonHtmlDiagnostics(file, project));
-  emitRule('call-vs-construct', callVsConstructDiagnostics(file, project));
-  emitRule('method-doc-marker', methodDocMarkerDiagnostics(file));
-  diagnostics.push(
-    ...ruleDiagnostics(
-      file,
-      'nolint-directive',
-      rules['nolint-directive'],
-      nolint.diagnostics,
-    ),
+  emitRule('undefined-local', () =>
+    undefinedLocalDiagnostics(file, project, localInfos()),
   );
+  emitRule('implicit-self-field', () =>
+    implicitSelfDiagnostics(file, project, localInfos()),
+  );
+  emitRule('missing-locals', () => missingLocalsDiagnostics(file));
+  emitRule('invalid-partial-option', () =>
+    invalidPartialOptionDiagnostics(file, project),
+  );
+  emitRule('option-key', () => optionKeyDiagnostics(file, project));
+  emitRule('untainted-json-html', () =>
+    untaintedJsonHtmlDiagnostics(file, project),
+  );
+  emitRule('call-vs-construct', () => callVsConstructDiagnostics(file, project));
+  emitRule('method-doc-marker', () => methodDocMarkerDiagnostics(file));
+  if (rules['nolint-directive'] !== 'off') {
+    diagnostics.push(
+      ...ruleDiagnostics(
+        file,
+        'nolint-directive',
+        rules['nolint-directive'],
+        nolintInfo().diagnostics,
+      ),
+    );
+  }
   return diagnostics;
 }
 

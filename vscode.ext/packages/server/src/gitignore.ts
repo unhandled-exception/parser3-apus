@@ -146,6 +146,7 @@ export class GitignoreMatcher {
   private root: string;
   private enabled: boolean;
   private dirRules = new Map<string, GitignoreRule[]>();
+  private ignoredByPath = new Map<string, boolean>();
 
   constructor(root: string, enabled = true) {
     this.root = path.resolve(root);
@@ -171,6 +172,15 @@ export class GitignoreMatcher {
   isIgnored(filePath: string, isDirectory = false): boolean {
     if (!this.enabled) return false;
     const resolved = path.resolve(filePath);
+    const cacheKey = `${isDirectory ? 'd' : 'f'}:${resolved}`;
+    const cached = this.ignoredByPath.get(cacheKey);
+    if (cached !== undefined) return cached;
+    const result = this.computeIgnored(resolved, isDirectory);
+    this.ignoredByPath.set(cacheKey, result);
+    return result;
+  }
+
+  private computeIgnored(resolved: string, isDirectory: boolean): boolean {
     const rel = relativePathInside(this.root, resolved);
     if (rel === undefined) return false;
     const components = rel.split('/');

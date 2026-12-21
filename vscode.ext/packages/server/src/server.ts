@@ -19,6 +19,8 @@ import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
+  DIAGNOSTIC_RULE_IDS,
+  DiagnosticRuleId,
   DiagnosticRuleSettings,
   collectDiagnostics,
   parseDiagnosticRuleSettings,
@@ -45,6 +47,14 @@ import { relativePathInside } from './util';
 
 const METADATA_REFRESH_DELAY_MS = 350;
 const INCREMENTAL_SYNC_DELAY_MS = 100;
+const CODE_ACTION_RULE_IDS = new Set<DiagnosticRuleId>([
+  'undefined-local',
+  'implicit-self-field',
+  'missing-locals',
+  'option-key',
+  'untainted-json-html',
+  'method-doc-marker',
+]);
 
 export interface ServerOptions {
   debounceMs?: number;
@@ -69,6 +79,29 @@ function isIgnoredUri(project: ProjectIndex | undefined, uri: string): boolean {
 function diagnosticDedupeKey(diagnostic: Diagnostic): string {
   const code = typeof diagnostic.code === 'string' ? diagnostic.code : '';
   return `${code}|${diagnostic.range.start.line}:${diagnostic.range.start.character}|${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
+}
+
+function sameDiagnostics(a: Diagnostic[], b: Diagnostic[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]!;
+    const right = b[i]!;
+    if (
+      left.source !== right.source ||
+      left.code !== right.code ||
+      left.severity !== right.severity ||
+      left.message !== right.message ||
+      left.range.start.line !== right.range.start.line ||
+      left.range.start.character !== right.range.start.character ||
+      left.range.end.line !== right.range.end.line ||
+      left.range.end.character !== right.range.end.character ||
+      JSON.stringify(left.data) !== JSON.stringify(right.data)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function rootPathsFromInitialize(params: InitializeParams): string[] {
@@ -96,11 +129,24 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let workspaceScan = new Map<string, Diagnostic[]>();
   const publishedDiagnostics = new Map<string, Diagnostic[]>();
   const publishedDiagnosticsText = new Map<string, string>();
+  const lastPublished = new Map<string, { diagnostics: Diagnostic[]; text?: string }>();
   const sendDiagnostics = (
     uri: string,
     diagnostics: Diagnostic[],
     text?: string,
+    force = true,
   ): void => {
+    if (!force) {
+      const previous = lastPublished.get(uri);
+      if (
+        previous &&
+        previous.text === text &&
+        sameDiagnostics(previous.diagnostics, diagnostics)
+      ) {
+        return;
+      }
+    }
+    lastPublished.set(uri, { diagnostics, ...(text !== undefined ? { text } : {}) });
     if (diagnostics.length === 0) {
       publishedDiagnostics.delete(uri);
       publishedDiagnosticsText.delete(uri);
@@ -177,11 +223,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     uri: string,
     parsed?: ParseResult,
     text?: string,
+    force = true,
   ): void => {
     if (!workspace) return;
     const located = workspace.locate(uri);
     if (isIgnoredUri(located.project, uri)) {
-      sendDiagnostics(uri, []);
+      sendDiagnostics(uri, [], undefined, force);
       return;
     }
     if (!located.file) {
@@ -193,7 +240,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         content = state?.document.getText();
       }
       if (!parseResult || content === undefined) {
-        sendDiagnostics(uri, []);
+        sendDiagnostics(uri, [], undefined, force);
         return;
       }
       const file: IndexedFile = {
@@ -207,6 +254,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         uri,
         collectDiagnostics({ file, rules: diagnosticRules }),
         content,
+        force,
       );
       return;
     }
@@ -218,6 +266,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         rules: diagnosticRules,
       }),
       located.file.text,
+      force,
     );
   };
 
@@ -258,7 +307,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   };
 
   const republishAllDiagnostics = (): void => {
-    for (const uri of documents.uris()) publishDiagnosticsFor(uri);
+    for (const uri of documents.uris()) publishDiagnosticsFor(uri, undefined, undefined, false);
   };
 
   const refreshWorkspaceScanDiagnostics = (): void => {
@@ -433,11 +482,31 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   };
 
   documents = new DocumentManager((uri, text, parsed) => {
-    publishLocalDiagnosticsFor(uri, parsed, text);
-    if (!workspace || !uriToWorkspacePath(uri)) return;
+    if (!workspace || !uriToWorkspacePath(uri)) {
+      publishLocalDiagnosticsFor(uri, parsed, text);
+      return;
+    }
     const located = workspace.locate(uri);
+    if (located.project && isIgnoredUri(located.project, uri)) {
+      sendDiagnostics(uri, []);
+      return;
+    }
+    if (!located.project) {
+      publishLocalDiagnosticsFor(uri, parsed, text);
+      return;
+    }
     if (located.file && located.file.text === text) {
-      if (usableWorkspace()) publishDiagnosticsFor(uri, parsed, text);
+      if (usableWorkspace()) {
+        publishDiagnosticsFor(uri, parsed, text);
+      } else {
+        void ensureMetadataFresh()
+          .then(() => {
+            if (!shuttingDown) publishDiagnosticsFor(uri, parsed, text);
+          })
+          .catch((err) => {
+            output('warn', `document diagnostics update failed: ${(err as Error).message}`);
+          });
+      }
       return;
     }
     markMetadataDirty();
@@ -899,19 +968,26 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!state) return [];
     if (isIgnoredDocument(uri)) return [];
     const localFile = localFileFor(uri, state.document.getText(), state.parsed);
-    const localDiagnostics = collectDiagnostics({
-      file: localFile,
-      rules: localDiagnosticRules(),
-    });
     const diagnostics = new Map<string, Diagnostic>();
     const addDiagnostic = (diagnostic: Diagnostic): void => {
       if (diagnostic.source !== 'parser3-apus') return;
       diagnostics.set(diagnosticDedupeKey(diagnostic), diagnostic);
     };
-    for (const diagnostic of localDiagnostics) addDiagnostic(diagnostic);
     for (const diagnostic of params.context.diagnostics ?? []) addDiagnostic(diagnostic);
     if (publishedDiagnosticsText.get(uri) === localFile.text) {
       for (const diagnostic of publishedDiagnostics.get(uri) ?? []) addDiagnostic(diagnostic);
+    }
+    if (diagnostics.size === 0) {
+      const fallbackRules = { ...diagnosticRules };
+      for (const rule of DIAGNOSTIC_RULE_IDS) {
+        if (!CODE_ACTION_RULE_IDS.has(rule)) fallbackRules[rule] = 'off';
+      }
+      for (const diagnostic of collectDiagnostics({
+        file: localFile,
+        rules: fallbackRules,
+      })) {
+        addDiagnostic(diagnostic);
+      }
     }
     if (token.isCancellationRequested) return [];
     const fresh = freshOpenDocument(uri, localFile.text);

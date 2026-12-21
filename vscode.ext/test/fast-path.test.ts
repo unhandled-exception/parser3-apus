@@ -19,6 +19,7 @@ import {
   getWorkspaceSymbols,
 } from '../packages/server/src';
 import { getHoverForFile } from '../packages/server/src/hover';
+import { cachedRegExp, globToRegExp } from '../packages/server/src/util';
 
 const tmpDirs: string[] = [];
 
@@ -94,6 +95,45 @@ describe('fast hover and quick fix paths', () => {
     expect(actions.some((action) => action.title === 'Заменить «#» на «##»')).toBe(true);
     expect(getFiles).not.toHaveBeenCalled();
     expect(getModuleBindings).not.toHaveBeenCalled();
+  });
+
+  it('answers a diagnostic quick fix before building the semantic variable index', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'typo.p');
+    const text = [
+      '@CLASS',
+      'Typo',
+      '@OPTIONS',
+      'locals',
+      '@run[aParam]',
+      '  $result[$aParamm]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = new WorkspaceManager([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const uri = pathToFileURL(filePath).href;
+    const { file } = workspace.locate(uri);
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['undefined-local'] = 'warning';
+    const diagnostics = collectDiagnostics({ file: file!, project, rules });
+    expect(diagnostics.map((item) => item.code)).toEqual(['undefined-local']);
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const actions = getCodeActions(
+      workspace,
+      uri,
+      positionOf(text, '$aParamm', 1),
+      diagnostics,
+    );
+    expect(actions.map((action) => action.title)).toContain('Заменить на $aParam');
+    expect(getFiles).not.toHaveBeenCalled();
   });
 
   it('answers hover from the local file without an initialized project index', () => {
@@ -197,6 +237,14 @@ describe('fast hover and quick fix paths', () => {
     );
     expect(references).toEqual([]);
     expect(referenceCalls).toBeGreaterThan(2);
+  });
+
+  it('caches compiled glob and dynamic regexp patterns', () => {
+    expect(globToRegExp('src/**/*.p')).toBe(globToRegExp('src/**/*.p'));
+    expect(globToRegExp('*.tmp.p').test('file.tmp.p')).toBe(true);
+    expect(cachedRegExp('^Model(?:s)?$')).toBe(cachedRegExp('^Model(?:s)?$'));
+    expect(cachedRegExp('^Model(?:s)?$')?.test('Models')).toBe(true);
+    expect(cachedRegExp('[')).toBeUndefined();
   });
 
   it('stops local rename edits mid-flight without returning a partial edit', () => {

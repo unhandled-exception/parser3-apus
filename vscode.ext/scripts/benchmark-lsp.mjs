@@ -153,7 +153,9 @@ async function measure(label, fn, count = repeats) {
 async function runLspEditFlow(roots, targetPath) {
   const uri = pathToFileURL(targetPath).href;
   const original = fs.readFileSync(targetPath, 'utf8');
-  const updated = original.replace('# single marker', '## single marker');
+  const updated = original.includes('# single marker')
+    ? original.replace('# single marker', '## single marker')
+    : `${original}\n# benchmark edit\n`;
   const child = cp.spawn(process.execPath, [serverBundle, '--stdio'], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {
@@ -332,6 +334,7 @@ async function main() {
       'collectDiagnostics(target)',
       () => collectDiagnostics({ file, project, rules: DEFAULT_DIAGNOSTIC_RULES }),
     );
+    console.log(`target diagnostics: ${diagnostics.length}`);
     await measure(
       'collectDiagnostics(all files)',
       () => {
