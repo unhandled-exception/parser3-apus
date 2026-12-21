@@ -350,13 +350,14 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   ```parser3
   @inc[n]
     ^n.inc[]
+
     $result[$n]
 
   @main[]
     ^for[i](1;3){^inc(1)}[ ]
     $a[^array::create(1)]
     ^a.0.inc[]
-    $h[ $.a[x] ]
+    $h[ $.a[value] ]
     ^h.set[first](1)
     ^h.a.inc[]
   ```
@@ -439,11 +440,11 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   него указаны `locals`, `static` или `dynamic`, возникает ошибка компиляции
   `'partial' option should be used straight after @CLASS`. Без `partial`
   повторное объявление класса даёт `class is already defined`. Допустимый
-  порядок опций для повторного открытия `c`:
+  порядок опций для повторного открытия `example`:
 
   ```parser3
   @CLASS
-  c
+  example
 
   @OPTIONS
   partial
@@ -525,20 +526,19 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 
   ```parser3
   @cancelCatchReturn[]
-    ^try{ ^throw[;x] }{
+    ^try{^throw[;x]}{
   #   исключение не погашено: return отменён
       ^return[x]
     }
     not here
 
   @cancelFinallyReturn[]
-  ## Исключение уходит из finally: ^return отменён.
-    ^try{ ^throw[;x] }{}{ ^return[x] }
+    ^try{^throw[;x]}{}{^return[x]}
 
   @keepCatchReturn[]
-    ^try{ ^throw[;x] }{
+    ^try{^throw[;x]}{
       $exception.handled(true)
-  #   исключение погашено в этом catch: return срабатывает
+  #   исключение погашено в этом catch: return срабатывает
       ^return[x]
     }
   ```
