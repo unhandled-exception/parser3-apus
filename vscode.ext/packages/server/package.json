@@ -16,7 +16,6 @@
     "dist/parser3-apus-lsp.js",
     "dist/builtin.json",
     "README.md",
-    "CHANGELOG.md",
     "LICENSE.md",
     "THIRD_PARTY_NOTICES.md"
   ],

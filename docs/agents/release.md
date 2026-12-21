@@ -89,9 +89,11 @@ cd parser3-apus && ./apus build && ./apus version
 
 ## Расширение и сервер (`parser3-apus-code`, `parser3-apus-lsp`)
 
-Версионирование расширения, сервера и приватных workspace-пакетов описано в
-ADR 0017. Линия независима от тегов Apus (`vX.Y.Z`) и использует теги
-`code-vX.Y.Z`.
+Версионирование расширения, сервера и приватных workspace-пакетов описано
+в ADR 0017. Линия независима от тегов Apus (`vX.Y.Z`) и использует теги
+`code-vX.Y.Z`. Расширение и встроенный языковой сервер версионируются
+синхронно; GitHub Release содержит только `.vsix`, отдельный tarball сервера
+не публикуется.
 
 ### 1. Релизный PR расширения
 
@@ -101,7 +103,8 @@ ADR 0017. Линия независима от тегов Apus (`vX.Y.Z`) и и
 - пять `package.json` (`vscode.ext/package.json`, `packages/extension`,
   `packages/server`, `packages/parser`, `packages/catalog`) и
   `vscode.ext/package-lock.json`: dev-база `X.Y.Z-dev` → `X.Y.Z`;
-- `vscode.ext/packages/extension/CHANGELOG.md`: `[Unreleased]` → `[X.Y.Z] - <дата>`;
+- `vscode.ext/CHANGELOG.md`: `[Unreleased]` → `[X.Y.Z] - <дата>`, сверху
+  новый пустой `[Unreleased]`;
 - при необходимости версии `@parser3-apus/*` в зависимостях `packages/server`.
 
 Проверки до merge: `cd vscode.ext && npm run check` зелёный, `code-review`
@@ -111,8 +114,7 @@ LGTM, CI PR зелёный.
 
 После merge релизного PR тег ставится на
 merge-коммит; `code-release.yml` проверяет, что `X.Y.Z` из тега совпадает с
-версиями extension и server, собирает `.vsix` и `.tgz` и создаёт GitHub
-Release:
+версиями extension и server, собирает `.vsix` и создаёт GitHub Release:
 
 ```sh
 git switch apus-dev && git pull --ff-only
@@ -120,17 +122,16 @@ git tag -a code-vX.Y.Z -m "Parser3 APUS Code X.Y.Z" <merge-commit>
 git push origin code-vX.Y.Z
 ```
 
-На чистой релизной версии локальная упаковка не добавляет dev-суффикс и
-создаёт `parser3-apus-code-X.Y.Z.vsix` и `parser3-apus-lsp-X.Y.Z.tgz`.
+На чистой релизной версии локальная упаковка не добавляет dev-суффикс и
+создаёт `parser3-apus-code-X.Y.Z.vsix`.
 
 ### 3. Bump после релиза расширения
 
 Отдельный PR на `apus-dev` переводит пять `package.json`, `package-lock.json`
 и зависимости `@parser3-apus/*` на следующую dev-базу (`0.2.0` →
-`0.3.0-dev`). В этом же PR обновить dev-базу в `vscode.ext/README.md` и обоих
-блоках `vscode.ext/packages/extension/README.md`. Если `apus-dev` уже был на
-более высокой dev-линии и выпускается патч, линия не понижается (как в разделе 4
-для ядра Apus).
+`0.3.0-dev`). В этом же PR обновить dev-базу в `vscode.ext/DEVELOPMENT.md`.
+Если `apus-dev` уже был на более высокой dev-линии и выпускается патч, линия
+не понижается (как в разделе 4 для ядра Apus).
 
 ## Скиллы (`parser3-apus`, `parser3-pf2`)
 
