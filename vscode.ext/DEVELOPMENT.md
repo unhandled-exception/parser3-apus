@@ -32,7 +32,7 @@ npm ci
 npm run build
 npm run check             # build + typecheck + verify bundle + Vitest + catalog и third-party notices drift-check
 npm run test:integration  # Docker + xvfb + закреплённый VS Code
-npm run test:all          # check + integration + упаковка и smoke-проверка VSIX
+npm run test:all          # check + integration + упаковка и проверка VSIX
 ```
 
 Для изменений, затрагивающих `core`/`catalog`, полный локальный прогон такой:

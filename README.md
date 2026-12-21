@@ -369,7 +369,8 @@ upstream-файлы попадают в `parser3/`, конфликты rename/d
 LSP-сервер `parser3-apus-lsp` живут в изолированном TypeScript-монорепозитории
 `vscode.ext/` вне `parser3/`. Поэтому `vscode.ext/` не попадает в
 upstream-патч и не запускает C++-сборку. Установку, возможности и каталог SQL
-описывает [`vscode.ext/README.md`](vscode.ext/README.md), а локальную сборку,
+описывает [`vscode.ext/README.md`](vscode.ext/README.md), историю изменений —
+[`vscode.ext/CHANGELOG.md`](vscode.ext/CHANGELOG.md), а локальную сборку,
 фикстуры и CI — [`vscode.ext/DEVELOPMENT.md`](vscode.ext/DEVELOPMENT.md).
 
 ```sh
@@ -377,7 +378,7 @@ cd vscode.ext
 npm ci
 npm run check             # tsc + Vitest + catalog drift-check
 npm run test:integration  # Docker + xvfb + pinned VS Code
-npm run test:all          # check + integration + упаковка и smoke-проверка VSIX
+npm run test:all          # check + integration + упаковка и проверка VSIX
 ```
 
 Перед PR выполните полный локальный прогон: `./apus test all` (если затронуты
@@ -425,6 +426,7 @@ Claude Code и Codex в репозитории есть плагин-мани�
 - `docs/agents/upstream-patch.md` — что исключается из Apus-патча, как его собрать и как оформить самостоятельный патч для апстрима.
 - `upstream-patches/README.md` — активный указатель самостоятельных патчей для `artlebedev/parser3` и история принятых или устаревших патчей с датами и ссылками на коммиты; описание активного патча лежит рядом в `upstream-patches/<name>.md` и `upstream-patches/<name>.textile` для Redmine.
 - `vscode.ext/README.md` — пользовательская документация расширения Parser3 APUS для VS Code.
+- `vscode.ext/CHANGELOG.md` — история изменений расширения и встроенного языкового сервера.
 - `vscode.ext/DEVELOPMENT.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
 
 ## CI

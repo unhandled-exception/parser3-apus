@@ -41,8 +41,9 @@ try {
   }
   fs.copyFileSync(path.join(extRoot, 'README.md'), path.join(stageDir, 'README.md'));
   fs.copyFileSync(path.join(extRoot, 'CHANGELOG.md'), path.join(stageDir, 'CHANGELOG.md'));
-  // vsce rewrites relative links and GitHub issue references by default; disable
-  // both so the packaged README and CHANGELOG stay byte-identical to the root copies.
+  // vsce по умолчанию переписывает относительные ссылки и ссылки на GitHub
+  // issue; отключаем оба преобразования, чтобы упакованные README и CHANGELOG
+  // оставались побайтно равны корневым копиям.
   const result = spawnSync(
     vsce,
     [

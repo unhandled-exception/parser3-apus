@@ -9,7 +9,7 @@ VS Code для Parser3. Пользовательская документаци�
 ## Состав
 
 - `package.json` — манифест расширения: язык `parser3`, грамматика, semantic
-  token scopes, настройки, команды, `chatSkills` и список файлов VSIX.
+  token scopes, настройки, команды и список файлов VSIX.
 - `syntaxes/parser3.json` и `language-configuration.json` — грамматика
   подсветки Parser3 со встраиванием HTML/CSS/JS и конфигурация языка.
 - `src/extension.ts` — активация расширения и регистрация команд.
@@ -24,6 +24,9 @@ VS Code для Parser3. Пользовательская документаци�
 - `scripts/build.js` — сборка esbuild-бандлов `dist/extension.js` (внешний
   `vscode`) и `dist/server.js` (CLI языкового сервера), копирование
   `builtin.json` и скиллов `parser3-apus`/`parser3-pf2` в `dist/skills/`.
+- `contributes.chatSkills` в `package.json` поставляет скиллы `parser3-apus`
+  и `parser3-pf2`: `scripts/build.js` копирует `skills/*/SKILL.md` в `dist/skills/`,
+  откуда VSIX берёт их при установке.
 - `../../test/` — модульные и документационные тесты Vitest; интеграционные
   тесты запускаются через Docker и закреплённый VS Code.
 
