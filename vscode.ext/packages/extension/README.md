@@ -253,7 +253,7 @@ Node.js. For another editor or a system installation, use the standalone
   Class directives go in the class header after the class name line, method
   directives go after all `##` documentation and before the first code line,
   and `main`/template directives go at the start of the file before the first
-  code line. Nested scopes add suppressions; parser errors and
+  code line. Suppressions from nested scopes are combined; parser errors and
   `nolint-directive` are never suppressed.
   Quick fixes exist for the first five rules and `method-doc-marker`: replace
   a typo with the nearest local or parameter, replace an implicit read with
@@ -657,8 +657,8 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   Директива класса ставится в заголовке класса после строки с именем класса,
   директива метода — после всей `##`-документации и до первой строки кода,
   а директива `main`/шаблона — в начале файла до первой строки кода.
-  Вложенные области складывают подавления; ошибки парсера и
-  `nolint-directive` не подавляются никогда.
+  Подавления из вложенных областей складываются; ошибки парсера и
+  `nolint-directive` не подавляются.
   Для первых пяти правил и `method-doc-marker` есть быстрые исправления:
   заменить опечатку на ближайшую локальную переменную или параметр, заменить
   неявное чтение на `$self`, добавить `@OPTIONS locals`, заменить ключ опции на

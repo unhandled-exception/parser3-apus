@@ -76,7 +76,7 @@ function parseDirectiveRest(
       return {
         kind: 'error',
         message:
-          '«all» не является ID правила: для подавления всех правил используйте «# nolint»',
+          '«all» — не ID правила: чтобы подавить все правила, используйте «# nolint»',
       };
     }
     if (id === 'nolint-directive') {
