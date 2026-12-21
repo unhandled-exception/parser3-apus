@@ -8,7 +8,7 @@
 #ifndef PA_VMETHOD_FRAME_H
 #define PA_VMETHOD_FRAME_H
 
-#define IDENT_PA_VMETHOD_FRAME_H "$Id: pa_vmethod_frame.h,v 1.151 2026/12/18 15:56:47 moko Exp $"
+#define IDENT_PA_VMETHOD_FRAME_H "$Id: pa_vmethod_frame.h,v 1.153 2026/12/19 14:23:27 moko Exp $"
 
 #include "pa_symbols.h"
 #include "pa_wcontext.h"
@@ -309,14 +309,6 @@ public: // WContext
 #ifdef OPTIMIZE_RESULT
 		if(method.result_optimization==Method::RO_USE_RESULT)
 			return VVoid::get();
-
-		// Due to call optimization, the following code is called only once.
-		// CO_WITHOUT_WCONTEXT means subsequent writes will be to the parent context, and the result() won't be called.
-
-		((Method *)&method)->result_optimization=Method::RO_USE_WCONTEXT;
-#ifdef OPTIMIZE_CALL // nested as CO_WITHOUT_WCONTEXT assumes that $result not used
-		((Method *)&method)->call_optimization=Method::CO_WITHOUT_WCONTEXT;
-#endif
 #endif
 		return WContext::result();
 	}
@@ -349,7 +341,7 @@ public: // usage
 				HashStringValue& args = vargs.hash();
 
 				for(; i<count; i++) {
-					args.put(String::Body::uitoa(args.count()), params[i]);
+					args.put(String::Body::uitoa(args.count()), &copy_literal(*params[i]));
 				}
 
 				set_my_variable(*method.extra_params, &vargs);
@@ -416,13 +408,6 @@ public: // usage
 				return true;
 			}
 		}
-		if(method.extra_params) // the rest of the parameters are in the *args hash
-			if(HashStringValue* args=get_element(*method.extra_params)->get_hash())
-				for(HashStringValue::Iterator i(*args); i; i.next())
-					if(i.value()==original) {
-						i.pair()->value=replacement;
-						return true;
-					}
 		return false;
 	}
 

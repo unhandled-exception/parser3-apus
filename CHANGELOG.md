@@ -54,7 +54,23 @@
   `_GLIBCXX_ASSERTIONS` не включён до upstream-патча, vendored-библиотеки не
   усиливаются; baseline size gate перезаписан, подробности — ADR 0018 и
   `docs/research/366-hardening-flags.md` (#383).
-- Синхронизация с upstream [master@2a7a09b27](https://github.com/artlebedev/parser3/commit/2a7a09b274429d333b43d7be424f669acb5bcafe)
+- Синхронизация с upstream [master@70fcc092a](https://github.com/artlebedev/parser3/commit/70fcc092a221f2d1d2da629dbbf22c582a247af2)
+  (18 коммитов с `2a7a09b2`, tip от 2026-12-21, `v3.5.1-664-g70fcc092a`,
+  версия upstream остаётся `3.5.2rc`): отрицательные числа и числа вида `.5`
+  стали числовыми литералами (bug #1328), числовой литерал в `*args`
+  передаётся копией, как в массивах; `@OPTIONS` перед `partial` при
+  расширении существующего класса теперь ошибка компиляции; `^use` с
+  `$.replace(true)` заменяет классы, объявленные после `@USE` в файле,
+  вложенный `@USE` не сбрасывает это разрешение; исключение в `finally` или
+  в неперехватывающем `catch` отменяет `^return`/`^break`/`^continue`;
+  `$MAIN:LOCALS` передаётся в code cache, и код перекомпилируется, если оно
+  отличается от значения при компиляции; оптимизация результата метода
+  выставляется в конце завершённого вызова, а метод без `$result` отдаёт
+  пустую строку в первом вызове и `void` в последующих; внутренний
+  рефакторинг `NATIVE_METHOD()` и TO-DO про `^BASE:`/`^ancestor:`; обновлены
+  upstream-тесты 063, 182, 295, 376, 400, 487 и добавлены `182_dir/a8.p`,
+  `182_dir/a9.p` (#442).
+- Синхронизация с upstream [master@2a7a09b27](https://github.com/artlebedev/parser3/commit/2a7a09b274429d333b43d7be424f669acb5bcafe)
   (27 коммитов с `3e6cc8ef`, tip от 2026-12-18, `v3.5.1-646-g2a7a09b27`,
   версия upstream остаётся `3.5.2rc`): charset/content-type/BOM — `file::*`
   сохраняет charset бинарного файла в `$f.charset` и возвращает параметр
