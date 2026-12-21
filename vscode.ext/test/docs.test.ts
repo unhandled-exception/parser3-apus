@@ -3,7 +3,8 @@ import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 
 const root = path.resolve(__dirname, '..');
-const extensionReadme = path.join(root, 'packages', 'extension', 'README.md');
+const extensionReadme = path.join(root, 'README.md');
+const changelogPath = path.join(root, 'CHANGELOG.md');
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
@@ -29,7 +30,7 @@ describe('documentation policy', () => {
         .map((line) => /^(#{1,6})\s+/.exec(line)?.[1].length ?? 0)
         .filter((level) => level > 0);
     expect(headingLevels(english)).toEqual(headingLevels(russian));
-    expect(headingLevels(english).length).toBeGreaterThanOrEqual(7);
+    expect(headingLevels(english).length).toBeGreaterThanOrEqual(6);
 
     const settings = (block: string): string[] =>
       uniqueSorted(block.match(/parser3-apus\.[A-Za-z0-9_.-]+/g) ?? []);
@@ -79,10 +80,7 @@ describe('documentation policy', () => {
     const agents = fs.readFileSync(path.join(root, '..', 'AGENTS.md'), 'utf8');
     expect(agents).toContain('### Documentation language');
     const readme = fs.readFileSync(extensionReadme, 'utf8');
-    const changelog = fs.readFileSync(
-      path.join(root, 'packages', 'extension', 'CHANGELOG.md'),
-      'utf8',
-    );
+    const changelog = fs.readFileSync(changelogPath, 'utf8');
     const pkg = JSON.parse(
       fs.readFileSync(path.join(root, 'packages', 'extension', 'package.json'), 'utf8'),
     ) as { description: string };
@@ -93,5 +91,11 @@ describe('documentation policy', () => {
     expect(readme.toLowerCase()).not.toContain('migrating from');
     expect(changelog.toLowerCase()).not.toContain('replacing the legacy');
     expect(changelog).toContain('### Добавлено');
+  });
+
+  it('keeps one changelog for the extension and its embedded language server', () => {
+    expect(fs.existsSync(changelogPath)).toBe(true);
+    expect(fs.existsSync(path.join(root, 'packages', 'extension', 'CHANGELOG.md'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'packages', 'server', 'CHANGELOG.md'))).toBe(false);
   });
 });

@@ -38,13 +38,11 @@ function runCapture(command, args, options = {}) {
 
 const node = process.execPath;
 run(node, [path.join(extRoot, 'scripts', 'package-vsix.mjs')], { env: buildEnv });
-run(node, [path.join(extRoot, 'scripts', 'package-server.mjs')], { env: buildEnv });
 
 const files = fs.readdirSync(outDir);
 const expectedVsix = `parser3-apus-code-${version}.vsix`;
-const expectedTgz = `parser3-apus-lsp-${version}.tgz`;
-if (!files.includes(expectedVsix) || !files.includes(expectedTgz)) {
-  console.error(`expected ${expectedVsix} and ${expectedTgz} artifacts, got:`, files);
+if (!files.includes(expectedVsix)) {
+  console.error(`expected ${expectedVsix} artifact, got:`, files);
   process.exit(1);
 }
 
@@ -56,6 +54,8 @@ for (const required of [
   'extension/syntaxes/parser3.json',
   'extension/language-configuration.json',
   'extension/package.json',
+  'extension/readme.md',
+  'extension/changelog.md',
   'extension/LICENSE.md',
   'extension/THIRD_PARTY_NOTICES.md',
 ]) {
@@ -64,34 +64,29 @@ for (const required of [
     process.exit(1);
   }
 }
-const tgzList = runCapture('tar', ['-tzf', path.join(outDir, expectedTgz)]);
-for (const required of [
-  'package/dist/parser3-apus-lsp.js',
-  'package/dist/builtin.json',
-  'package/package.json',
-  'package/LICENSE.md',
-  'package/THIRD_PARTY_NOTICES.md',
-]) {
-  if (!tgzList.includes(required)) {
-    console.error(`server tgz is missing ${required}`);
+
+function assertPackagedFileMatches(entry, sourcePath) {
+  const result = spawnSync('unzip', ['-p', path.join(outDir, expectedVsix), entry]);
+  if (result.error) {
+    console.error(result.error);
+    process.exit(1);
+  }
+  if (result.status !== 0) {
+    console.error(result.stderr.toString());
+    process.exit(result.status ?? 1);
+  }
+  if (!result.stdout.equals(fs.readFileSync(sourcePath))) {
+    console.error(`VSIX ${entry} does not match ${sourcePath}`);
     process.exit(1);
   }
 }
-const packagedLicenses = [
-  {
-    label: 'VSIX extension/LICENSE.md',
-    content: runCapture('unzip', ['-p', path.join(outDir, expectedVsix), 'extension/LICENSE.md']),
-  },
-  {
-    label: 'server package/LICENSE.md',
-    content: runCapture('tar', ['-xOzf', path.join(outDir, expectedTgz), 'package/LICENSE.md']),
-  },
-];
-for (const { label, content } of packagedLicenses) {
-  if (!content.includes('MIT License')) {
-    console.error(`${label} is not MIT`);
-    process.exit(1);
-  }
+assertPackagedFileMatches('extension/readme.md', path.join(extRoot, 'README.md'));
+assertPackagedFileMatches('extension/changelog.md', path.join(extRoot, 'CHANGELOG.md'));
+
+const packagedLicense = runCapture('unzip', ['-p', path.join(outDir, expectedVsix), 'extension/LICENSE.md']);
+if (!packagedLicense.includes('MIT License')) {
+  console.error('VSIX extension/LICENSE.md is not MIT');
+  process.exit(1);
 }
 const gplTextPattern = /GNU (?:GENERAL|LESSER) PUBLIC LICENSE/i;
 function assertNoGplText(rootDir, labelPrefix) {
@@ -152,10 +147,6 @@ for (const name of expectedSkills) {
 }
 assertNoGplText(vsixScanDir, 'VSIX');
 fs.rmSync(vsixScanDir, { recursive: true, force: true });
-const tgzScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-tgz-scan-'));
-run('tar', ['-xzf', path.join(outDir, expectedTgz), '-C', tgzScanDir]);
-assertNoGplText(tgzScanDir, 'server package');
-fs.rmSync(tgzScanDir, { recursive: true, force: true });
 const pkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'server', 'package.json'), 'utf8'));
 const extPkg = JSON.parse(fs.readFileSync(path.join(extRoot, 'packages', 'extension', 'package.json'), 'utf8'));
 if (pkg.version !== extPkg.version) {
@@ -166,40 +157,4 @@ if (pkg.license !== 'MIT' || extPkg.license !== 'MIT') {
   console.error('server and extension package.json must declare the MIT license');
   process.exit(1);
 }
-// Smoke-проверка отдельного tgz: распаковка и запуск --version и validate-catalog.
-const smokeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-pack-'));
-run('tar', ['-xzf', path.join(outDir, expectedTgz), '-C', smokeDir]);
-const packagedServerPkg = JSON.parse(
-  fs.readFileSync(path.join(smokeDir, 'package', 'package.json'), 'utf8'),
-);
-if (packagedServerPkg.version !== version) {
-  console.error(`unexpected packaged server version: ${packagedServerPkg.version}; expected ${version}`);
-  process.exit(1);
-}
-const serverBin = path.join(smokeDir, 'package', 'dist', 'parser3-apus-lsp.js');
-const cliVersion = runCapture(node, [serverBin, '--version']).trim();
-if (cliVersion !== version) {
-  console.error(`unexpected standalone server version: ${cliVersion}; expected ${version}`);
-  process.exit(1);
-}
-// Проверяем, что тарбол ставится как отдельный пакет без приватных зависимостей.
-const installDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-pack-install-'));
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-runCapture(npm, ['install', '--prefix', installDir, '--no-package-lock', '--no-audit', '--no-fund', '--ignore-scripts', path.join(outDir, expectedTgz)]);
-const installedBin = path.join(installDir, 'node_modules', 'parser3-apus-lsp', 'dist', 'parser3-apus-lsp.js');
-const installedVersion = runCapture(node, [installedBin, '--version']).trim();
-if (installedVersion !== version) {
-  console.error(`unexpected installed server version: ${installedVersion}; expected ${version}`);
-  process.exit(1);
-}
-const validate = runCapture(node, [
-  serverBin,
-  'validate-catalog',
-  '--workspace',
-  path.join(extRoot, 'fixtures', 'integration-workspace'),
-]);
-if (!validate.includes('Catalog OK')) {
-  console.error(validate);
-  process.exit(1);
-}
-console.log(`packaging OK: ${expectedVsix}, ${expectedTgz}`);
+console.log(`packaging OK: ${expectedVsix}`);

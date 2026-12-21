@@ -369,8 +369,8 @@ upstream-файлы попадают в `parser3/`, конфликты rename/d
 LSP-сервер `parser3-apus-lsp` живут в изолированном TypeScript-монорепозитории
 `vscode.ext/` вне `parser3/`. Поэтому `vscode.ext/` не попадает в
 upstream-патч и не запускает C++-сборку. Установку, возможности и каталог SQL
-описывают [`vscode.ext/packages/extension/README.md`](vscode.ext/packages/extension/README.md)
-и [`vscode.ext/README.md`](vscode.ext/README.md).
+описывает [`vscode.ext/README.md`](vscode.ext/README.md), а локальную сборку,
+фикстуры и CI — [`vscode.ext/DEVELOPMENT.md`](vscode.ext/DEVELOPMENT.md).
 
 ```sh
 cd vscode.ext
@@ -424,7 +424,8 @@ Claude Code и Codex в репозитории есть плагин-мани�
 - `docs/parser3-bench.md` — бенчмарк Parser3: методика, опции, ограничения и базовый отчёт.
 - `docs/agents/upstream-patch.md` — что исключается из Apus-патча, как его собрать и как оформить самостоятельный патч для апстрима.
 - `upstream-patches/README.md` — активный указатель самостоятельных патчей для `artlebedev/parser3` и история принятых или устаревших патчей с датами и ссылками на коммиты; описание активного патча лежит рядом в `upstream-patches/<name>.md` и `upstream-patches/<name>.textile` для Redmine.
-- `vscode.ext/README.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
+- `vscode.ext/README.md` — пользовательская документация расширения Parser3 APUS для VS Code.
+- `vscode.ext/DEVELOPMENT.md` — локальная сборка, фикстуры и CI монорепозитория расширения.
 
 ## CI
 

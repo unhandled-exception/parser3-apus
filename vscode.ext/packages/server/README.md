@@ -143,10 +143,10 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
 автоматических диагностик; `parser3-apus/lintFile` проверяет его по явному
 запросу. Значение `false` выключает фильтрацию.
 
-## Упаковка и релиз
+## Распространение
 
-`npm pack` создаёт `parser3-apus-lsp-X.Y.Z.tgz` с бандлом и `bin`-записью
-`parser3-apus-lsp`. Версии идут синхронно с расширением VS Code по независимой
-линии тегов `code-vX.Y.Z`. В v1 релизы выходят только как GitHub Releases;
-ручная публикация в npm возможна позже командой
-`npm publish parser3-apus-lsp-X.Y.Z.tgz`.
+Отдельный tarball и публикация в npm не выполняются: сервер собирается в состав
+VSIX расширения `parser3-apus-code` (`dist/server.js`, `dist/builtin.json`) и
+запускается встроенным в VS Code Node.js. Версии пакета `parser3-apus-lsp` и
+расширения меняются синхронно по линии тегов `code-vX.Y.Z`; история изменений
+общая и лежит в [`../../CHANGELOG.md`](../../CHANGELOG.md).
