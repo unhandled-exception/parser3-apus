@@ -218,7 +218,7 @@ Node.js. For another editor or a system installation, use the standalone
   extension does not parse PL/SQL or T-SQL.
 
 - LSP diagnostics are published on document open and change: parser syntax
-  errors are always errors, and seven rules are configurable (source
+  errors are always errors, and eight rules are configurable (source
   `parser3-apus`, `warning` by default): `undefined-local` (bare read of a
   name missing from parameters, locals, class fields and methods in a method
   with parameters or locals, or in an `@OPTIONS locals` class; templates,
@@ -245,7 +245,16 @@ Node.js. For another editor or a system installation, use the standalone
   and `method-doc-marker` (method documentation comments immediately after the
   method signature must start with `##`; a leading single `#` line is reported,
   while blank lines, indented text, `#@` directives and undocumented methods
-  are skipped).
+  are skipped), and `nolint-directive` (malformed or misplaced `# nolint`
+  directives: unknown or missing rule IDs, `all` in the list, and directives
+  outside the allowed zones).
+  A `# nolint` directive suppresses all configurable rules for its scope, and
+  `# nolint: undefined-local, option-key` suppresses only the listed rules.
+  Class directives go in the class header after the class name line, method
+  directives go after all `##` documentation and before the first code line,
+  and `main`/template directives go at the start of the file before the first
+  code line. Nested scopes add suppressions; parser errors and
+  `nolint-directive` are never suppressed.
   Quick fixes exist for the first five rules and `method-doc-marker`: replace
   a typo with the nearest local or parameter, replace an implicit read with
   `$self`, add `@OPTIONS locals`, replace an option key with the suggestion,
@@ -284,6 +293,7 @@ Node.js. For another editor or a system installation, use the standalone
 | `parser3-apus.diagnostics.untainted-json-html` | `warning` | Diagnostic level for untainted `^json:string` output in HTML: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Diagnostic level for known collection/string methods written without `^`: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.method-doc-marker` | `warning` | Diagnostic level for method documentation comments that start with a single `#` instead of `##`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.nolint-directive` | `warning` | Diagnostic level for malformed or misplaced `# nolint` directives: `off`, `warning`, `information`. |
 
 To use semantic tokens, enable `editor.semanticHighlighting.enabled`. Its
 default value `configuredByTheme` follows the active theme; older `.tmTheme`
@@ -613,7 +623,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   вложенные вызовы оставляет Parser3-дырами. PL/SQL и T-SQL расширение не
   разбирает.
 - LSP публикует диагностики при открытии и изменении документа: синтаксические
-  ошибки разбора всегда имеют уровень error, а семь правил настраиваются
+  ошибки разбора всегда имеют уровень error, а восемь правил настраиваются
   (источник `parser3-apus`, по умолчанию `warning`): `undefined-local`
   (чтение имени, которого нет среди параметров, локальных переменных, полей
   и методов класса, в методе с параметрами или локальными переменными либо
@@ -639,7 +649,16 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   и `method-doc-marker` (комментарии документации метода сразу после сигнатуры
   должны начинаться с `##`; одиночный `#` в ведущем блоке даёт диагностику,
   а пустые строки, отступленный текст, директивы `#@` и недокументированные
-  методы пропускаются).
+  методы пропускаются) и `nolint-directive` (ошибочные или неуместные
+  директивы `# nolint`: неизвестные или отсутствующие ID правил, `all`
+  в списке и директивы вне разрешённых зон).
+  Директива `# nolint` подавляет все настраиваемые правила в своей области,
+  а `# nolint: undefined-local, option-key` — только перечисленные правила.
+  Директива класса ставится в заголовке класса после строки с именем класса,
+  директива метода — после всей `##`-документации и до первой строки кода,
+  а директива `main`/шаблона — в начале файла до первой строки кода.
+  Вложенные области складывают подавления; ошибки парсера и
+  `nolint-directive` не подавляются никогда.
   Для первых пяти правил и `method-doc-marker` есть быстрые исправления:
   заменить опечатку на ближайшую локальную переменную или параметр, заменить
   неявное чтение на `$self`, добавить `@OPTIONS locals`, заменить ключ опции на
@@ -680,6 +699,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.diagnostics.untainted-json-html` | `warning` | Уровень диагностики вывода чистого результата `^json:string` в HTML: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Уровень диагностики известных методов коллекций и строк без `^`: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.method-doc-marker` | `warning` | Уровень диагностики комментариев документации метода, начинающихся с одиночного `#` вместо `##`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.nolint-directive` | `warning` | Уровень диагностики ошибочных или неуместных директив `# nolint`: `off`, `warning`, `information`. |
 
 Чтобы семантические токены работали, включите настройку
 `editor.semanticHighlighting.enabled`. Значение по умолчанию

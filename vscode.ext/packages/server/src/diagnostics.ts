@@ -18,6 +18,7 @@ import {
 } from './foreach';
 import { IndexedFile, ProjectIndex, StaticValue } from './project';
 import { leadingMethodCommentLines } from './doc-comments';
+import { analyzeNolint } from './nolint';
 
 export type DiagnosticRuleId =
   | 'undefined-local'
@@ -26,7 +27,8 @@ export type DiagnosticRuleId =
   | 'option-key'
   | 'untainted-json-html'
   | 'call-vs-construct'
-  | 'method-doc-marker';
+  | 'method-doc-marker'
+  | 'nolint-directive';
 
 export type DiagnosticRuleLevel = 'off' | 'warning' | 'information';
 
@@ -40,6 +42,7 @@ export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
   'untainted-json-html',
   'call-vs-construct',
   'method-doc-marker',
+  'nolint-directive',
 ];
 
 export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
@@ -50,7 +53,12 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'untainted-json-html': 'warning',
   'call-vs-construct': 'warning',
   'method-doc-marker': 'warning',
+  'nolint-directive': 'warning',
 };
+
+const SUPPRESSIBLE_RULE_IDS = DIAGNOSTIC_RULE_IDS.filter(
+  (rule) => rule !== 'nolint-directive',
+);
 
 // Seed из «Короткой шпаргалки встроенных классов» skills/parser3-apus/SKILL.md
 // плюс семейства проверок contains/is*/has*. При добавлении метода в шпаргалку
@@ -1507,48 +1515,26 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     source: 'parser3-apus',
     message: error.message,
   }));
+  const nolint = analyzeNolint(file, SUPPRESSIBLE_RULE_IDS);
+  const emitRule = (rule: DiagnosticRuleId, items: RuleItem[]) => {
+    const visible = items.filter(
+      (item) => !nolint.isSuppressed(rule, item.range.start),
+    );
+    diagnostics.push(...ruleDiagnostics(file, rule, rules[rule], visible));
+  };
+  emitRule('undefined-local', undefinedLocalDiagnostics(file, project, infos));
+  emitRule('implicit-self-field', implicitSelfDiagnostics(file, project, infos));
+  emitRule('missing-locals', missingLocalsDiagnostics(file));
+  emitRule('option-key', optionKeyDiagnostics(file, project));
+  emitRule('untainted-json-html', untaintedJsonHtmlDiagnostics(file, project));
+  emitRule('call-vs-construct', callVsConstructDiagnostics(file, project));
+  emitRule('method-doc-marker', methodDocMarkerDiagnostics(file));
   diagnostics.push(
     ...ruleDiagnostics(
       file,
-      'undefined-local',
-      rules['undefined-local'],
-      undefinedLocalDiagnostics(file, project, infos),
-    ),
-    ...ruleDiagnostics(
-      file,
-      'implicit-self-field',
-      rules['implicit-self-field'],
-      implicitSelfDiagnostics(file, project, infos),
-    ),
-    ...ruleDiagnostics(
-      file,
-      'missing-locals',
-      rules['missing-locals'],
-      missingLocalsDiagnostics(file),
-    ),
-    ...ruleDiagnostics(
-      file,
-      'option-key',
-      rules['option-key'],
-      optionKeyDiagnostics(file, project),
-    ),
-    ...ruleDiagnostics(
-      file,
-      'untainted-json-html',
-      rules['untainted-json-html'],
-      untaintedJsonHtmlDiagnostics(file, project),
-    ),
-    ...ruleDiagnostics(
-      file,
-      'call-vs-construct',
-      rules['call-vs-construct'],
-      callVsConstructDiagnostics(file, project),
-    ),
-    ...ruleDiagnostics(
-      file,
-      'method-doc-marker',
-      rules['method-doc-marker'],
-      methodDocMarkerDiagnostics(file),
+      'nolint-directive',
+      rules['nolint-directive'],
+      nolint.diagnostics,
     ),
   );
   return diagnostics;

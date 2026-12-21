@@ -261,6 +261,16 @@
           ],
           "default": "warning",
           "description": "Diagnostic level for method documentation comments that start with a single # instead of ##."
+        },
+        "parser3-apus.diagnostics.nolint-directive": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for malformed or misplaced # nolint directives."
         }
       }
     }

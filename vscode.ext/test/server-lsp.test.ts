@@ -32,6 +32,7 @@ const ALL_DIAGNOSTIC_RULES = [
   'untainted-json-html',
   'call-vs-construct',
   'method-doc-marker',
+  'nolint-directive',
 ];
 
 function onlyRule(rule: string, level = 'warning'): Record<string, string> {
@@ -2026,6 +2027,63 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('applies nolint directives in Lint Workspace', async () => {
+    const dir = tmpDir();
+    const suppressedText = [
+      '@CLASS',
+      'Suppressed',
+      '# nolint: missing-locals',
+      '@run[]',
+      '  $lLocked[1]',
+      '',
+    ].join('\n');
+    const reportedText = [
+      '@CLASS',
+      'Reported',
+      '# nolint: bogus',
+      '@run[]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(dir, 'suppressed.p'), suppressedText);
+    fs.writeFileSync(path.join(dir, 'reported.p'), reportedText);
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: {
+          diagnostics: {
+            rules: { ...onlyRule('missing-locals'), 'nolint-directive': 'warning' },
+          },
+        },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      const result = (await client.request('parser3-apus/lintWorkspace', {})).result;
+      expect(result.cancelled).toBe(false);
+      expect(result.summary).toMatchObject({
+        checkedFiles: 2,
+        problemFiles: 1,
+        warnings: 1,
+      });
+      const byPath = new Map(
+        result.folders[0].files.map((file: any) => [file.relativePath, file] as const),
+      );
+      expect(byPath.get('suppressed.p')?.diagnostics).toEqual([]);
+      expect(byPath.get('reported.p')?.diagnostics).toEqual([
+        expect.objectContaining({
+          code: 'nolint-directive',
+          severity: 2,
+          range: expect.objectContaining({ start: { line: 2, character: 0 } }),
+        }),
+      ]);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('applies .gitignore per workspace root in multi-root mode', async () => {
     const parent = tmpDir();
     const rootA = path.join(parent, 'rootA');
@@ -2990,6 +3048,7 @@ describe('diagnostic settings', () => {
       'untainted-json-html': 'warning' as const,
       'call-vs-construct': 'information' as const,
       'method-doc-marker': 'off' as const,
+      'nolint-directive': 'warning' as const,
     };
     const next = parseDiagnosticRuleSettings(
       {
@@ -3010,6 +3069,7 @@ describe('diagnostic settings', () => {
       'untainted-json-html': 'warning',
       'call-vs-construct': 'information',
       'method-doc-marker': 'off',
+      'nolint-directive': 'warning',
     });
   });
 });
