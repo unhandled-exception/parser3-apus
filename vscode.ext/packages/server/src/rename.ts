@@ -107,9 +107,11 @@ function variableTargetAt(
   project: ProjectIndex,
   file: IndexedFile,
   offset: number,
+  isCancelled?: () => boolean,
 ): { index: VariableIndex; target: VariableTarget } | undefined {
   if (!mayHaveVariableAt(file, offset)) return undefined;
-  const index = buildVariableIndex(project);
+  const index = buildVariableIndex(project, isCancelled);
+  if (!index) return undefined;
   const target = findVariableTargetAt(index, file, offset);
   return target ? { index, target } : undefined;
 }
@@ -213,11 +215,14 @@ function detectRename(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
+  isCancelled?: () => boolean,
 ): RenameDetection | undefined {
+  if (isCancelled?.()) return undefined;
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return undefined;
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return undefined;
+  if (isCancelled?.()) return undefined;
   if (project.findTemplateSymbolAt(file, offset)) {
     return undefined;
   }
@@ -278,7 +283,8 @@ function detectRename(
       foreachDeclaration.binding.scope,
       foreachDeclaration.variable,
     );
-    const index = buildVariableIndex(project);
+    const index = buildVariableIndex(project, isCancelled);
+    if (!index) return undefined;
     return {
       kind: 'local',
       file,
@@ -364,7 +370,7 @@ function detectRename(
   if (nameOccurrence) {
     const occurrenceName = nameOccurrence.rawName || nameOccurrence.name;
     if (nameOccurrence.rawName !== 'self' && occurrenceName) {
-      const variable = variableTargetAt(project, file, offset);
+      const variable = variableTargetAt(project, file, offset, isCancelled);
       if (variable?.target.kind === 'local') {
         return {
           kind: 'local',
@@ -418,7 +424,8 @@ function detectRename(
         occurrenceName,
       );
       if (foreachHit) {
-        const index = buildVariableIndex(project);
+        const index = buildVariableIndex(project, isCancelled);
+        if (!index) return undefined;
         return {
           kind: 'local',
           file,
@@ -433,7 +440,7 @@ function detectRename(
 
   const declaration = declarationRangeAt(file, offset);
   if (declaration) {
-    const variable = variableTargetAt(project, file, offset);
+    const variable = variableTargetAt(project, file, offset, isCancelled);
     if (variable?.target.kind === 'local') {
       return {
         kind: 'local',
@@ -623,7 +630,12 @@ function detectRename(
             }
             return undefined;
           }
-          const variable = variableTargetAt(project, file, call.receiverRange.start);
+          const variable = variableTargetAt(
+            project,
+            file,
+            call.receiverRange.start,
+            isCancelled,
+          );
           if (variable?.target.kind === 'local') {
             return {
               kind: 'local',
@@ -676,16 +688,21 @@ function detectRename(
   return undefined;
 }
 
-function allClassNames(project: ProjectIndex): string[] {
+function allClassNames(project: ProjectIndex, isCancelled?: () => boolean): string[] {
   const names = new Set<string>();
   for (const file of project.getFiles()) {
+    if (isCancelled?.()) return [];
     for (const decl of file.parse.symbols.classes) names.add(decl.name);
   }
   return [...names];
 }
 
-function classFamily(project: ProjectIndex, startClasses: string[]): Set<string> {
-  const allClasses = allClassNames(project);
+function classFamily(
+  project: ProjectIndex,
+  startClasses: string[],
+  isCancelled?: () => boolean,
+): Set<string> {
+  const allClasses = allClassNames(project, isCancelled);
   const descendants = new Map<string, Set<string>>();
   for (const cls of allClasses) {
     for (const ancestor of project.getClassAncestors(cls)) {
@@ -741,6 +758,7 @@ function methodKeysForFamily(
   project: ProjectIndex,
   methodName: string,
   family: Set<string>,
+  isCancelled?: () => boolean,
 ): {
   declarations: ProjectMethodDeclaration[];
   keys: Set<string>;
@@ -748,6 +766,7 @@ function methodKeysForFamily(
   const declarations: ProjectMethodDeclaration[] = [];
   const keys = new Set<string>();
   for (const file of project.getFiles()) {
+    if (isCancelled?.()) return { declarations: [], keys };
     for (const method of file.parse.symbols.methods) {
       if (method.name !== methodName || !family.has(method.className)) continue;
       declarations.push({ file, method });
@@ -808,13 +827,15 @@ function collectFieldEdits(
   className: string,
   fieldName: string,
   newName: string,
+  isCancelled?: () => boolean,
 ): RawEdit[] {
-  const family = classFamily(project, [className]);
+  const family = classFamily(project, [className], isCancelled);
   const edits: RawEdit[] = [];
   const add = (file: IndexedFile, range: Range): void => {
     edits.push({ file, range, newText: newName });
   };
   for (const declaration of project.getOrmFieldDeclarations()) {
+    if (isCancelled?.()) return [];
     if (declaration.name === fieldName && family.has(declaration.className)) {
       add(declaration.file, declaration.range);
     }
@@ -829,6 +850,7 @@ function collectFieldEdits(
         (target) => target.fieldName === fieldName && family.has(target.className),
       ));
   for (const file of project.getFiles()) {
+    if (isCancelled?.()) return [];
     for (const occurrence of file.parse.symbols.variables) {
       if (project.isDynamicOffset(file, occurrence.range.start)) continue;
       if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
@@ -913,13 +935,15 @@ function collectPropertyEdits(
   className: string,
   propertyName: string,
   newName: string,
+  isCancelled?: () => boolean,
 ): RawEdit[] {
-  const family = classFamily(project, [className]);
+  const family = classFamily(project, [className], isCancelled);
   const edits: RawEdit[] = [];
   const add = (file: IndexedFile, range: Range, text = newName): void => {
     edits.push({ file, range, newText: text });
   };
   for (const file of project.getFiles()) {
+    if (isCancelled?.()) return [];
     for (const method of file.parse.symbols.methods) {
       if (!family.has(method.className)) continue;
       if (method.name === `GET_${propertyName}`) {
@@ -930,6 +954,7 @@ function collectPropertyEdits(
     }
   }
   for (const file of project.getFiles()) {
+    if (isCancelled?.()) return [];
     for (const occurrence of file.parse.symbols.variables) {
       if (project.isDynamicOffset(file, occurrence.range.start)) continue;
       if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
@@ -995,15 +1020,17 @@ function collectModuleEdits(
   index: VariableIndex,
   binding: ChainModuleBinding,
   newName: string,
+  isCancelled?: () => boolean,
 ): RawEdit[] {
   const ownerClass = classNameAt(binding.file.parse, binding.range.start);
-  const family = classFamily(project, [ownerClass]);
+  const family = classFamily(project, [ownerClass], isCancelled);
   const targetId = bindingId(binding);
   const edits: RawEdit[] = [{ file: binding.file, range: binding.range, newText: newName }];
   const add = (file: IndexedFile, range: Range): void => {
     edits.push({ file, range, newText: newName });
   };
   for (const file of project.getFiles()) {
+    if (isCancelled?.()) return [];
     for (const occurrence of file.parse.symbols.variables) {
       if (project.isDynamicOffset(file, occurrence.range.start)) continue;
       if (file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.') {
@@ -1059,15 +1086,17 @@ function collectMethodEdits(
   methodName: string,
   startClasses: string[],
   newName: string,
+  isCancelled?: () => boolean,
 ): RawEdit[] {
-  const family = classFamily(project, startClasses);
-  const { declarations, keys } = methodKeysForFamily(project, methodName, family);
+  const family = classFamily(project, startClasses, isCancelled);
+  const { declarations, keys } = methodKeysForFamily(project, methodName, family, isCancelled);
   const edits: RawEdit[] = declarations.map((declaration) => ({
     file: declaration.file,
     range: declaration.method.nameRange,
     newText: newName,
   }));
   for (const file of project.getFiles()) {
+    if (isCancelled?.()) return [];
     for (const call of file.parse.symbols.calls) {
       if (project.isDynamicOffset(file, call.range.start)) continue;
       if (call.methodName !== methodName) continue;
@@ -1084,6 +1113,7 @@ function collectMethodEdits(
     }
   }
   for (const occurrence of project.getMethodReadOccurrences(methodName, keys)) {
+    if (isCancelled?.()) return [];
     edits.push({ file: occurrence.file, range: occurrence.range, newText: newName });
   }
   return edits;
@@ -1093,21 +1123,25 @@ function collectClassEdits(
   project: ProjectIndex,
   className: string,
   newName: string,
+  isCancelled?: () => boolean,
 ): RawEdit[] {
   const edits: RawEdit[] = [];
   const add = (file: IndexedFile, range: Range, text = newName): void => {
     edits.push({ file, range, newText: text });
   };
   for (const declaration of project.findVisibleClassDeclarations(className)) {
+    if (isCancelled?.()) return [];
     add(declaration.file, declaration.decl.nameRange);
     if (declaration.decl.baseName === className && declaration.decl.baseRange) {
       add(declaration.file, declaration.decl.baseRange);
     }
   }
   for (const { file, ref } of project.getAllClassReferences(className)) {
+    if (isCancelled?.()) return [];
     add(file, ref.nameRange);
   }
   for (const binding of project.getModuleBindings()) {
+    if (isCancelled?.()) return [];
     if (binding.className !== className || !binding.classDef) continue;
     const classDef = binding.classDef;
     if (classDef.classNameRange) {
@@ -1117,6 +1151,7 @@ function collectClassEdits(
     }
   }
   for (const literal of project.getClassDefLiterals()) {
+    if (isCancelled?.()) return [];
     if (literal.classDef.className !== className) continue;
     const classNameRange = literal.classDef.classNameRange;
     if (classNameRange) add(literal.file, classNameRange);
@@ -1154,8 +1189,9 @@ export function getPrepareRename(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
+  isCancelled?: () => boolean,
 ): PrepareRenameResult | null {
-  const detection = detectRename(workspace, uri, position);
+  const detection = detectRename(workspace, uri, position, isCancelled);
   if (!detection) return null;
   return {
     range: rangeToLsp(detection.file, detection.range),
@@ -1168,9 +1204,12 @@ export function getRenameEdits(
   uri: string,
   position: { line: number; character: number },
   newName: string,
+  isCancelled?: () => boolean,
 ): RenameResult {
-  const detection = detectRename(workspace, uri, position);
+  if (isCancelled?.()) return { error: 'Операция отменена' };
+  const detection = detectRename(workspace, uri, position, isCancelled);
   if (!detection) return { error: 'Символ не поддерживает переименование' };
+  if (isCancelled?.()) return { error: 'Операция отменена' };
   if (!isValidIdentifier(newName)) {
     return { error: 'Недопустимое имя идентификатора Parser3' };
   }
@@ -1196,8 +1235,9 @@ export function getRenameEdits(
     return { edit: toWorkspaceEdit(collectLocalEdits(detection, newName)) };
   }
   if (detection.kind === 'field') {
-    const index = buildVariableIndex(project);
-    const family = classFamily(project, [detection.className]);
+    const index = buildVariableIndex(project, isCancelled);
+    if (!index) return { error: 'Операция отменена' };
+    const family = classFamily(project, [detection.className], isCancelled);
     if (
       familyHasName(project, index, family, newName, detection.fieldName)
     ) {
@@ -1211,13 +1251,15 @@ export function getRenameEdits(
           detection.className,
           detection.fieldName,
           newName,
+          isCancelled,
         ),
       ),
     };
   }
   if (detection.kind === 'property') {
-    const index = buildVariableIndex(project);
-    const family = classFamily(project, [detection.className]);
+    const index = buildVariableIndex(project, isCancelled);
+    if (!index) return { error: 'Операция отменена' };
+    const family = classFamily(project, [detection.className], isCancelled);
     if (
       familyHasName(project, index, family, newName, detection.propertyName)
     ) {
@@ -1231,14 +1273,16 @@ export function getRenameEdits(
           detection.className,
           detection.propertyName,
           newName,
+          isCancelled,
         ),
       ),
     };
   }
   if (detection.kind === 'module') {
-    const index = buildVariableIndex(project);
+    const index = buildVariableIndex(project, isCancelled);
+    if (!index) return { error: 'Операция отменена' };
     const ownerClass = classNameAt(detection.binding.file.parse, detection.binding.range.start);
-    const family = classFamily(project, [ownerClass]);
+    const family = classFamily(project, [ownerClass], isCancelled);
     if (newName !== detection.binding.name) {
       for (const cls of family) {
         const existing = project.findModuleBinding(cls, newName);
@@ -1252,12 +1296,12 @@ export function getRenameEdits(
     }
     return {
       edit: toWorkspaceEdit(
-        collectModuleEdits(project, index, detection.binding, newName),
+        collectModuleEdits(project, index, detection.binding, newName, isCancelled),
       ),
     };
   }
   if (detection.kind === 'method') {
-    const family = classFamily(project, detection.startClasses);
+    const family = classFamily(project, detection.startClasses, isCancelled);
     const conflict = [...family].some((cls) =>
       project
         .findMethodDeclarations(cls, newName)
@@ -1273,6 +1317,7 @@ export function getRenameEdits(
           detection.methodName,
           detection.startClasses,
           newName,
+          isCancelled,
         ),
       ),
     };
@@ -1286,7 +1331,7 @@ export function getRenameEdits(
     }
     return {
       edit: toWorkspaceEdit(
-        collectClassEdits(project, detection.className, newName),
+        collectClassEdits(project, detection.className, newName, isCancelled),
       ),
     };
   }
@@ -1297,7 +1342,8 @@ export function renameTargetLocation(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
+  isCancelled?: () => boolean,
 ): TextRangeLocation | undefined {
-  const detection = detectRename(workspace, uri, position);
+  const detection = detectRename(workspace, uri, position, isCancelled);
   return detection ? locationAt(detection.file, detection.range) : undefined;
 }

@@ -635,6 +635,7 @@ export class ProjectIndex {
   private classPath: string[];
   private hasCustomUse = false;
   private initialized = false;
+  private metadataGeneration = 0;
   private gitignore: GitignoreMatcher;
 
   constructor(root: string, snapshot: NormalizedSnapshot) {
@@ -708,6 +709,7 @@ export class ProjectIndex {
   }
 
   private rebuildBaseByClass(): void {
+    this.metadataGeneration++;
     this.baseByClass.clear();
     for (const list of this.classDeclsByName.values()) {
       for (const declaration of list) {
@@ -812,6 +814,10 @@ export class ProjectIndex {
 
   getSnapshot(): NormalizedSnapshot {
     return this.snapshot;
+  }
+
+  getMetadataGeneration(): number {
+    return this.metadataGeneration;
   }
 
   getStats(): {
@@ -2020,6 +2026,7 @@ export class ProjectIndex {
   }
 
   private *rebuildSymbolsPassSteps(): Generator<void, void, void> {
+    this.metadataGeneration++;
     this.classDeclsByName.clear();
     this.methodsByClass.clear();
     this.baseByClass.clear();

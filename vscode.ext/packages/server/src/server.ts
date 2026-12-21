@@ -26,9 +26,9 @@ import {
 import { getDocumentLinks, getLocalDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
-import { getHover } from './hover';
+import { getHover, getHoverForFile } from './hover';
 import { getPrepareRename, getRenameEdits } from './rename';
-import { getCodeActions, getDiagnosticCodeActions } from './code-actions';
+import { getDiagnosticCodeActions, getSemanticCodeActions } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import {
@@ -772,17 +772,26 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       });
   });
 
-  connection.onDefinition(async (params) => {
+  connection.onDefinition(async (params, token) => {
     await workspaceReady;
+    if (token.isCancellationRequested) return [];
     await ensureMetadataFresh();
+    if (token.isCancellationRequested) return [];
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
-    return getDefinition(workspace, params.textDocument.uri, params.position);
+    return getDefinition(
+      workspace,
+      params.textDocument.uri,
+      params.position,
+      () => token.isCancellationRequested,
+    );
   });
 
-  connection.onReferences(async (params) => {
+  connection.onReferences(async (params, token) => {
     await workspaceReady;
+    if (token.isCancellationRequested) return [];
     await ensureMetadataFresh();
+    if (token.isCancellationRequested) return [];
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
     return getReferences(
@@ -790,28 +799,61 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       params.textDocument.uri,
       params.position,
       params.context.includeDeclaration,
+      () => token.isCancellationRequested,
     );
   });
 
-  connection.onHover(async (params) => {
+  connection.onHover(async (params, token) => {
+    if (token.isCancellationRequested || !workspace) return null;
+    const uri = params.textDocument.uri;
+    const located = workspace.locate(uri);
+    if (located.project && isIgnoredUri(located.project, uri)) return null;
+    const state = documents.ensureParsed(uri);
+    if (state && located.project) {
+      const file = localFileFor(uri, state.document.getText(), state.parsed);
+      return getHoverForFile(
+        located.project,
+        file,
+        params.position,
+        () => token.isCancellationRequested,
+        usableWorkspace() !== undefined,
+      );
+    }
+    // Закрытый файл не имеет локальной копии: дожидаемся индексации.
     await workspaceReady;
+    if (token.isCancellationRequested) return null;
     await ensureMetadataFresh();
-    if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
-    documents.ensureParsed(params.textDocument.uri);
-    return getHover(workspace, params.textDocument.uri, params.position);
+    if (token.isCancellationRequested) return null;
+    if (!workspace || isIgnoredDocument(uri)) return null;
+    documents.ensureParsed(uri);
+    return getHover(
+      workspace,
+      uri,
+      params.position,
+      () => token.isCancellationRequested,
+    );
   });
 
-  connection.onPrepareRename(async (params) => {
+  connection.onPrepareRename(async (params, token) => {
     await workspaceReady;
+    if (token.isCancellationRequested) return null;
     await ensureMetadataFresh();
+    if (token.isCancellationRequested) return null;
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
-    return getPrepareRename(workspace, params.textDocument.uri, params.position);
+    return getPrepareRename(
+      workspace,
+      params.textDocument.uri,
+      params.position,
+      () => token.isCancellationRequested,
+    );
   });
 
-  connection.onRenameRequest(async (params) => {
+  connection.onRenameRequest(async (params, token) => {
     await workspaceReady;
+    if (token.isCancellationRequested) return null;
     await ensureMetadataFresh();
+    if (token.isCancellationRequested) return null;
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     const result = getRenameEdits(
@@ -819,44 +861,61 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       params.textDocument.uri,
       params.position,
       params.newName,
+      () => token.isCancellationRequested,
     );
+    if (token.isCancellationRequested) return null;
     if ('error' in result) {
       throw new ResponseError(ErrorCodes.InvalidParams, result.error);
     }
     return result.edit;
   });
 
-  connection.onCodeAction(async (params) => {
-    const state = documents.ensureParsed(params.textDocument.uri);
+  connection.onCodeAction(async (params, token) => {
+    if (token.isCancellationRequested) return [];
+    const uri = params.textDocument.uri;
+    const state = documents.ensureParsed(uri);
     if (!state) return [];
-    if (isIgnoredDocument(params.textDocument.uri)) return [];
-    const localFile = localFileFor(
-      params.textDocument.uri,
-      state.document.getText(),
-      state.parsed,
+    if (isIgnoredDocument(uri)) return [];
+    const localFile = localFileFor(uri, state.document.getText(), state.parsed);
+    const localDiagnostics = collectDiagnostics({
+      file: localFile,
+      rules: localDiagnosticRules(),
+    });
+    const diagnostics = new Map<string, Diagnostic>();
+    const addDiagnostic = (diagnostic: Diagnostic): void => {
+      if (diagnostic.source !== 'parser3-apus') return;
+      const key = `${typeof diagnostic.code === 'string' ? diagnostic.code : ''}|${diagnostic.range.start.line}:${diagnostic.range.start.character}|${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
+      diagnostics.set(key, diagnostic);
+    };
+    for (const diagnostic of localDiagnostics) addDiagnostic(diagnostic);
+    for (const diagnostic of params.context.diagnostics ?? []) addDiagnostic(diagnostic);
+    for (const diagnostic of publishedDiagnostics.get(uri) ?? []) addDiagnostic(diagnostic);
+    if (token.isCancellationRequested) return [];
+    const fresh = freshOpenDocument(uri, localFile.text);
+    const semantic = fresh
+      ? getSemanticCodeActions(
+          fresh.project,
+          fresh.file,
+          params.range.start,
+          () => token.isCancellationRequested,
+        )
+      : [];
+    if (token.isCancellationRequested) return [];
+    const diagnosticActions = getDiagnosticCodeActions(
+      localFile,
+      [...diagnostics.values()],
+      params.range.start,
     );
-    const fresh = freshOpenDocument(params.textDocument.uri, localFile.text);
-    if (fresh) {
-      const diagnostics = collectDiagnostics({
-        file: fresh.file,
-        project: fresh.project,
-        rules: diagnosticRules,
-      });
-      return getCodeActions(
-        fresh.workspace,
-        params.textDocument.uri,
-        params.range.start,
-        diagnostics,
-      );
-    }
-    const diagnostics = collectDiagnostics({ file: localFile, rules: localDiagnosticRules() });
-    return getDiagnosticCodeActions(localFile, diagnostics, params.range.start);
+    if (token.isCancellationRequested) return [];
+    return [...semantic, ...diagnosticActions];
   });
 
-  connection.onDocumentHighlight(async (params) => {
+  connection.onDocumentHighlight(async (params, token) => {
+    if (token.isCancellationRequested) return null;
     if (isIgnoredDocument(params.textDocument.uri)) return null;
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return null;
+    if (token.isCancellationRequested) return null;
     let resolveCall: Parameters<typeof getDocumentHighlights>[3];
     let foreachScopes: Parameters<typeof getDocumentHighlights>[4];
     const fresh = freshOpenDocument(params.textDocument.uri, state.document.getText());
@@ -894,11 +953,17 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     return getDocumentSymbols(state.parsed, state.document.getText());
   });
 
-  connection.onWorkspaceSymbol(async (params) => {
+  connection.onWorkspaceSymbol(async (params, token) => {
     await workspaceReady;
+    if (token.isCancellationRequested) return [];
     await ensureMetadataFresh();
+    if (token.isCancellationRequested) return [];
     if (!workspace) return [];
-    return getWorkspaceSymbols(workspace, params.query ?? '');
+    return getWorkspaceSymbols(
+      workspace,
+      params.query ?? '',
+      () => token.isCancellationRequested,
+    );
   });
 
   connection.languages.semanticTokens.on(async (params) => {

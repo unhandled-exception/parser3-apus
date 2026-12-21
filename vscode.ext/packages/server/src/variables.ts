@@ -5,7 +5,9 @@ import {
   VariableOccurrence,
 } from '@parser3-apus/parser';
 import {
+  ForeachBindingInfo,
   IndexedFile,
+  OrmFieldDeclaration,
   ProjectIndex,
   TextRangeLocation,
   locationAt,
@@ -157,15 +159,75 @@ function enclosingMethodInfo(
   return method ? infos.get(methodKey(method)) : undefined;
 }
 
-type RawHit =
-  | { file: IndexedFile; range: Range; key: string }
-  | { file: IndexedFile; range: Range; className: string; fieldName: string };
+type CancellationCheck = () => boolean;
 
-export function buildVariableIndex(project: ProjectIndex): VariableIndex {
+interface VariableFileContribution {
+  file: IndexedFile;
+  text: string;
+  parse: ParseResult;
+  bindingsKey: string;
+  ormKey: string;
+  locals: Map<string, VariableSite[]>;
+  fields: Map<string, VariableSite[]>;
+  hits: VariableHit[];
+}
+
+interface VariableIndexCache {
+  index: VariableIndex;
+  files: Map<string, VariableFileContribution>;
+  metadataGeneration: number;
+  classesKey: string;
+}
+
+const variableIndexCaches = new WeakMap<ProjectIndex, VariableIndexCache>();
+
+function foreachBindingsKey(bindings: ForeachBindingInfo[]): string {
+  if (bindings.length === 0) return '';
+  return bindings
+    .map((binding) => {
+      const variableKey = (variable: ForeachBindingInfo['scope']['key']): unknown =>
+        variable ? [variable.name, variable.range.start, variable.range.end] : null;
+      const typesKey = binding.valueTypes.map((value) =>
+        value.kind === 'class'
+          ? `c:${value.className}`
+          : value.kind === 'primitive'
+            ? `p:${value.name}`
+            : `h:${value.entries?.length ?? 0}`,
+      );
+      return [
+        binding.scope.call.range.start,
+        binding.scope.call.range.end,
+        variableKey(binding.scope.key),
+        variableKey(binding.scope.value),
+        typesKey,
+      ];
+    })
+    .join('|');
+}
+
+function ormDeclarationsKey(declarations: OrmFieldDeclaration[]): string {
+  if (declarations.length === 0) return '';
+  return declarations
+    .map((declaration) => {
+      const entry = `${declaration.className}|${declaration.name}|${declaration.range.start}|${declaration.range.end}`;
+      return entry;
+    })
+    .join('|');
+}
+
+function buildFileContribution(
+  project: ProjectIndex,
+  file: IndexedFile,
+  bindings: ForeachBindingInfo[],
+  ormDeclarations: OrmFieldDeclaration[],
+  bindingsKey: string,
+  ormKey: string,
+  isCancelled?: CancellationCheck,
+): VariableFileContribution | undefined {
+  if (isCancelled?.()) return undefined;
   const locals = new Map<string, VariableSite[]>();
   const fields = new Map<string, VariableSite[]>();
-  const hitsByFile = new Map<string, RawHit[]>();
-  const seenClasses = new Set<string>();
+  const hits: VariableHit[] = [];
 
   const addLocal = (key: string, site: VariableSite): void => {
     const list = locals.get(key);
@@ -174,224 +236,227 @@ export function buildVariableIndex(project: ProjectIndex): VariableIndex {
   };
   const addField = (site: VariableSite): void => {
     const key = fieldKey(site.className, site.name);
-    seenClasses.add(site.className);
     const list = fields.get(key);
     if (list) list.push(site);
     else fields.set(key, [site]);
   };
-  const addHit = (hit: RawHit): void => {
-    const list = hitsByFile.get(hit.file.path);
-    if (list) list.push(hit);
-    else hitsByFile.set(hit.file.path, [hit]);
+  const addHit = (hit: { file: IndexedFile; range: Range; key: string }): void => {
+    hits.push({ range: hit.range, key: hit.key });
   };
 
-  for (const file of project.getFiles()) {
-    const parsed = file.parse;
-    const text = file.text;
-    const infos = buildMethodInfos(parsed, text);
-    const foreachBindings = project.getForeachBindings(file);
-    const foreachScopes = foreachBindings.map((binding) => binding.scope);
+  const parsed = file.parse;
+  const text = file.text;
+  const infos = buildMethodInfos(parsed, text);
+  const foreachScopes = bindings.map((binding) => binding.scope);
 
-    for (const info of infos.values()) {
-      for (const declaration of info.declarations) {
-        const key = localKey(file, info.key, declaration.name);
-        const site: VariableSite = {
-          file,
-          name: declaration.name,
-          kind: 'local',
-          className: info.className,
-          methodKey: info.key,
-          role: 'declaration',
-          range: declaration.range,
-          source: 'declaration',
-        };
-        addLocal(key, site);
-        addHit({ file, range: declaration.range, key });
-      }
-    }
-
-    for (const binding of foreachBindings) {
-      const method = parsed.enclosingMethod(binding.scope.call.range.start);
-      const className = method?.className ?? classNameAt(parsed, binding.scope.call.range.start);
-      for (const variable of [binding.scope.key, binding.scope.value]) {
-        if (!variable) continue;
-        const key = foreachScopeVariable(binding.scope, variable);
-        const site: VariableSite = {
-          file,
-          name: variable.name,
-          kind: 'local',
-          className,
-          ...(method ? { methodKey: methodKey(method) } : {}),
-          role: 'declaration',
-          range: variable.range,
-          source: 'declaration',
-        };
-        addLocal(key, site);
-        addHit({ file, range: variable.range, key });
-      }
-    }
-
-    for (const occurrence of parsed.symbols.variables) {
-      if (project.isDynamicOffset(file, occurrence.range.start)) continue;
-      if (isHashKeyOccurrence(occurrence, text)) continue;
-      const offset = occurrence.range.start;
-      const role = occurrence.kind === 'write' ? 'write' : 'read';
-      const info = enclosingMethodInfo(parsed, infos, offset);
-
-      if (occurrence.rawName !== 'self') {
-        const foreachName = occurrence.rawName || occurrence.name;
-        if (foreachName) {
-          const foreachHit = findForeachVariableAt(
-            foreachScopes,
-            occurrence.range.start,
-            foreachName,
-          );
-          if (foreachHit) {
-            const key = foreachScopeVariable(foreachHit.scope, foreachHit.binding);
-            const hitRange: Range = {
-              start: occurrence.range.start,
-              end: occurrence.nameRange.end,
-            };
-            const className = info?.className ?? classNameAt(parsed, offset);
-            const site: VariableSite = {
-              file,
-              name: foreachName,
-              kind: 'local',
-              className,
-              ...(info ? { methodKey: info.key } : {}),
-              role,
-              range: hitRange,
-              source: 'variable',
-            };
-            addLocal(key, site);
-            addHit({ file, range: hitRange, key });
-            continue;
-          }
-        }
-      }
-
-      if (occurrence.rawName === 'self') {
-        if (occurrence.propertyChain.length === 0) continue;
-        const fieldName = occurrence.propertyChain[0]!;
-        const fieldRange = occurrence.propertyNameRanges[0];
-        if (!fieldRange) continue;
-        const className = info?.className ?? classNameAt(parsed, offset);
-        const site: VariableSite = {
-          file,
-          name: fieldName,
-          kind: 'field',
-          className,
-          role,
-          range: fieldRange,
-          source: 'variable',
-        };
-        addField(site);
-        addHit({ file, range: fieldRange, className, fieldName });
-        continue;
-      }
-
-      const baseName = occurrence.rawName || occurrence.name;
-      if (!baseName) continue;
-      const nextChar = text[occurrence.nameRange.end];
-      if (nextChar === ':') continue; // $request:uri, $env:PATH и другие namespaces
-      if (!occurrence.nameRange || occurrence.nameRange.start === occurrence.nameRange.end) continue;
-
-      const hitRange: Range = {
-        start: occurrence.range.start,
-        end: occurrence.nameRange.end,
+  for (const info of infos.values()) {
+    for (const declaration of info.declarations) {
+      const key = localKey(file, info.key, declaration.name);
+      const site: VariableSite = {
+        file,
+        name: declaration.name,
+        kind: 'local',
+        className: info.className,
+        methodKey: info.key,
+        role: 'declaration',
+        range: declaration.range,
+        source: 'declaration',
       };
-      if (info?.localNames.has(baseName)) {
-        const key = localKey(file, info.key, baseName);
-        const site: VariableSite = {
-          file,
-          name: baseName,
-          kind: 'local',
-          className: info.className,
-          methodKey: info.key,
-          role,
-          range: hitRange,
-          source: 'variable',
-        };
-        addLocal(key, site);
-        addHit({ file, range: hitRange, key });
-      } else {
-        const className = info?.className ?? classNameAt(parsed, offset);
-        const site: VariableSite = {
-          file,
-          name: baseName,
-          kind: 'field',
-          className,
-          role,
-          range: hitRange,
-          source: 'variable',
-        };
-        addField(site);
-        addHit({ file, range: hitRange, className, fieldName: baseName });
-      }
-    }
-
-    for (const call of parsed.symbols.calls) {
-      if (call.callSyntax !== 'method' || !call.receiverRange) continue;
-      if (!call.receiverSegments || call.receiverSegments.length !== 1) continue;
-      if (project.isDynamicOffset(file, call.range.start)) continue;
-      const rawReceiver = call.receiverSegments[0];
-      if (!rawReceiver) continue;
-      const receiver = rawReceiver.startsWith('$') ? rawReceiver.slice(1) : rawReceiver;
-      if (!receiver || receiver === 'self' || receiver === 'this') continue;
-      const info = enclosingMethodInfo(parsed, infos, call.range.start);
-      const range = call.receiverRange;
-      const foreachHit = findForeachVariableAt(
-        foreachScopes,
-        call.range.start,
-        receiver,
-      );
-      if (foreachHit) {
-        const key = foreachScopeVariable(foreachHit.scope, foreachHit.binding);
-        const className = info?.className ?? classNameAt(parsed, call.range.start);
-        const site: VariableSite = {
-          file,
-          name: receiver,
-          kind: 'local',
-          className,
-          ...(info ? { methodKey: info.key } : {}),
-          role: 'read',
-          range,
-          source: 'receiver',
-        };
-        addLocal(key, site);
-        addHit({ file, range, key });
-      } else if (info?.localNames.has(receiver)) {
-        const key = localKey(file, info.key, receiver);
-        const site: VariableSite = {
-          file,
-          name: receiver,
-          kind: 'local',
-          className: info.className,
-          methodKey: info.key,
-          role: 'read',
-          range,
-          source: 'receiver',
-        };
-        addLocal(key, site);
-        addHit({ file, range, key });
-      } else {
-        const className = info?.className ?? classNameAt(parsed, call.range.start);
-        const site: VariableSite = {
-          file,
-          name: receiver,
-          kind: 'field',
-          className,
-          role: 'read',
-          range,
-          source: 'receiver',
-        };
-        addField(site);
-        addHit({ file, range, className, fieldName: receiver });
-      }
+      addLocal(key, site);
+      addHit({ file, range: declaration.range, key });
     }
   }
 
-  for (const declaration of project.getOrmFieldDeclarations()) {
+  for (const binding of bindings) {
+    const method = parsed.enclosingMethod(binding.scope.call.range.start);
+    const className = method?.className ?? classNameAt(parsed, binding.scope.call.range.start);
+    for (const variable of [binding.scope.key, binding.scope.value]) {
+      if (!variable) continue;
+      const key = foreachScopeVariable(binding.scope, variable);
+      const site: VariableSite = {
+        file,
+        name: variable.name,
+        kind: 'local',
+        className,
+        ...(method ? { methodKey: methodKey(method) } : {}),
+        role: 'declaration',
+        range: variable.range,
+        source: 'declaration',
+      };
+      addLocal(key, site);
+      addHit({ file, range: variable.range, key });
+    }
+  }
+
+  let steps = 0;
+  const checkCancelled = (): boolean => {
+    steps++;
+    return (steps & 255) === 0 && !!isCancelled?.();
+  };
+
+  for (const occurrence of parsed.symbols.variables) {
+    if (checkCancelled()) return undefined;
+    if (project.isDynamicOffset(file, occurrence.range.start)) continue;
+    if (isHashKeyOccurrence(occurrence, text)) continue;
+    const offset = occurrence.range.start;
+    const role = occurrence.kind === 'write' ? 'write' : 'read';
+    const info = enclosingMethodInfo(parsed, infos, offset);
+
+    if (occurrence.rawName !== 'self') {
+      const foreachName = occurrence.rawName || occurrence.name;
+      if (foreachName) {
+        const foreachHit = findForeachVariableAt(
+          foreachScopes,
+          occurrence.range.start,
+          foreachName,
+        );
+        if (foreachHit) {
+          const key = foreachScopeVariable(foreachHit.scope, foreachHit.binding);
+          const hitRange: Range = {
+            start: occurrence.range.start,
+            end: occurrence.nameRange.end,
+          };
+          const className = info?.className ?? classNameAt(parsed, offset);
+          const site: VariableSite = {
+            file,
+            name: foreachName,
+            kind: 'local',
+            className,
+            ...(info ? { methodKey: info.key } : {}),
+            role,
+            range: hitRange,
+            source: 'variable',
+          };
+          addLocal(key, site);
+          addHit({ file, range: hitRange, key });
+          continue;
+        }
+      }
+    }
+
+    if (occurrence.rawName === 'self') {
+      if (occurrence.propertyChain.length === 0) continue;
+      const fieldName = occurrence.propertyChain[0]!;
+      const fieldRange = occurrence.propertyNameRanges[0];
+      if (!fieldRange) continue;
+      const className = info?.className ?? classNameAt(parsed, offset);
+      const site: VariableSite = {
+        file,
+        name: fieldName,
+        kind: 'field',
+        className,
+        role,
+        range: fieldRange,
+        source: 'variable',
+      };
+      addField(site);
+      addHit({ file, range: fieldRange, key: fieldKey(className, fieldName) });
+      continue;
+    }
+
+    const baseName = occurrence.rawName || occurrence.name;
+    if (!baseName) continue;
+    const nextChar = text[occurrence.nameRange.end];
+    if (nextChar === ':') continue; // $request:uri, $env:PATH и другие namespaces
+    if (!occurrence.nameRange || occurrence.nameRange.start === occurrence.nameRange.end) continue;
+
+    const hitRange: Range = {
+      start: occurrence.range.start,
+      end: occurrence.nameRange.end,
+    };
+    if (info?.localNames.has(baseName)) {
+      const key = localKey(file, info.key, baseName);
+      const site: VariableSite = {
+        file,
+        name: baseName,
+        kind: 'local',
+        className: info.className,
+        methodKey: info.key,
+        role,
+        range: hitRange,
+        source: 'variable',
+      };
+      addLocal(key, site);
+      addHit({ file, range: hitRange, key });
+    } else {
+      const className = info?.className ?? classNameAt(parsed, offset);
+      const site: VariableSite = {
+        file,
+        name: baseName,
+        kind: 'field',
+        className,
+        role,
+        range: hitRange,
+        source: 'variable',
+      };
+      addField(site);
+      addHit({ file, range: hitRange, key: fieldKey(className, baseName) });
+    }
+  }
+
+  for (const call of parsed.symbols.calls) {
+    if (checkCancelled()) return undefined;
+    if (call.callSyntax !== 'method' || !call.receiverRange) continue;
+    if (!call.receiverSegments || call.receiverSegments.length !== 1) continue;
+    if (project.isDynamicOffset(file, call.range.start)) continue;
+    const rawReceiver = call.receiverSegments[0];
+    if (!rawReceiver) continue;
+    const receiver = rawReceiver.startsWith('$') ? rawReceiver.slice(1) : rawReceiver;
+    if (!receiver || receiver === 'self' || receiver === 'this') continue;
+    const info = enclosingMethodInfo(parsed, infos, call.range.start);
+    const range = call.receiverRange;
+    const foreachHit = findForeachVariableAt(
+      foreachScopes,
+      call.range.start,
+      receiver,
+    );
+    if (foreachHit) {
+      const key = foreachScopeVariable(foreachHit.scope, foreachHit.binding);
+      const className = info?.className ?? classNameAt(parsed, call.range.start);
+      const site: VariableSite = {
+        file,
+        name: receiver,
+        kind: 'local',
+        className,
+        ...(info ? { methodKey: info.key } : {}),
+        role: 'read',
+        range,
+        source: 'receiver',
+      };
+      addLocal(key, site);
+      addHit({ file, range, key });
+    } else if (info?.localNames.has(receiver)) {
+      const key = localKey(file, info.key, receiver);
+      const site: VariableSite = {
+        file,
+        name: receiver,
+        kind: 'local',
+        className: info.className,
+        methodKey: info.key,
+        role: 'read',
+        range,
+        source: 'receiver',
+      };
+      addLocal(key, site);
+      addHit({ file, range, key });
+    } else {
+      const className = info?.className ?? classNameAt(parsed, call.range.start);
+      const site: VariableSite = {
+        file,
+        name: receiver,
+        kind: 'field',
+        className,
+        role: 'read',
+        range,
+        source: 'receiver',
+      };
+      addField(site);
+      addHit({ file, range, key: fieldKey(className, receiver) });
+    }
+  }
+
+  for (const declaration of ormDeclarations) {
+    if (isCancelled?.()) return undefined;
     const site: VariableSite = {
       file: declaration.file,
       name: declaration.name,
@@ -405,29 +470,138 @@ export function buildVariableIndex(project: ProjectIndex): VariableIndex {
     addHit({
       file: declaration.file,
       range: declaration.range,
-      className: declaration.className,
-      fieldName: declaration.name,
+      key: fieldKey(declaration.className, declaration.name),
     });
   }
 
-  const classAncestors = new Map<string, string[]>();
-  for (const className of seenClasses) {
-    classAncestors.set(className, project.getClassAncestors(className));
+  return {
+    file,
+    text,
+    parse: parsed,
+    bindingsKey,
+    ormKey,
+    locals,
+    fields,
+    hits,
+  };
+}
+
+function removeFileContribution(
+  cache: VariableIndexCache,
+  path: string,
+  contribution: VariableFileContribution,
+): void {
+  for (const key of contribution.locals.keys()) {
+    cache.index.locals.delete(key);
+  }
+  for (const key of contribution.fields.keys()) {
+    const list = cache.index.fields.get(key);
+    if (!list) continue;
+    const remaining = list.filter((site) => site.file.path !== path);
+    if (remaining.length === 0) cache.index.fields.delete(key);
+    else if (remaining.length !== list.length) cache.index.fields.set(key, remaining);
+  }
+  cache.index.hitsByFile.delete(path);
+}
+
+function addFileContribution(cache: VariableIndexCache, contribution: VariableFileContribution): void {
+  for (const [key, sites] of contribution.locals) {
+    cache.index.locals.set(key, sites);
+  }
+  for (const [key, sites] of contribution.fields) {
+    const existing = cache.index.fields.get(key);
+    if (existing) existing.push(...sites);
+    else cache.index.fields.set(key, [...sites]);
+  }
+  cache.index.hitsByFile.set(contribution.file.path, contribution.hits);
+}
+
+export function buildVariableIndex(
+  project: ProjectIndex,
+  isCancelled?: CancellationCheck,
+): VariableIndex | undefined {
+  if (isCancelled?.()) return undefined;
+  let cache = variableIndexCaches.get(project);
+  if (!cache) {
+    const index: VariableIndex = {
+      locals: new Map(),
+      fields: new Map(),
+      classAncestors: new Map(),
+      hitsByFile: new Map(),
+    };
+    cache = { index, files: new Map(), metadataGeneration: -1, classesKey: '' };
+    variableIndexCaches.set(project, cache);
   }
 
-  const finalizedHits = new Map<string, VariableHit[]>();
-  for (const [filePath, rawList] of hitsByFile) {
-    finalizedHits.set(
-      filePath,
-      rawList.map((raw) =>
-        'key' in raw
-          ? { range: raw.range, key: raw.key }
-          : { range: raw.range, key: fieldKey(raw.className, raw.fieldName) },
-      ),
+  const ormByFile = new Map<string, OrmFieldDeclaration[]>();
+  for (const declaration of project.getOrmFieldDeclarations()) {
+    const list = ormByFile.get(declaration.file.path) ?? [];
+    list.push(declaration);
+    ormByFile.set(declaration.file.path, list);
+  }
+
+  const currentFiles = project.getFiles();
+  const seen = new Set<string>();
+  let changed = false;
+  for (const file of currentFiles) {
+    if (isCancelled?.()) return undefined;
+    seen.add(file.path);
+    const bindings = project.getForeachBindings(file);
+    const bindingsKey = foreachBindingsKey(bindings);
+    const orm = ormByFile.get(file.path) ?? [];
+    const ormKey = ormDeclarationsKey(orm);
+    const existing = cache.files.get(file.path);
+    if (
+      existing &&
+      existing.file === file &&
+      existing.text === file.text &&
+      existing.parse === file.parse &&
+      existing.bindingsKey === bindingsKey &&
+      existing.ormKey === ormKey
+    ) {
+      continue;
+    }
+    const contribution = buildFileContribution(
+      project,
+      file,
+      bindings,
+      orm,
+      bindingsKey,
+      ormKey,
+      isCancelled,
     );
+    if (!contribution) return undefined;
+    if (existing) removeFileContribution(cache, file.path, existing);
+    addFileContribution(cache, contribution);
+    cache.files.set(file.path, contribution);
+    changed = true;
   }
 
-  return { locals, fields, classAncestors, hitsByFile: finalizedHits };
+  for (const [path, existing] of [...cache.files]) {
+    if (seen.has(path)) continue;
+    removeFileContribution(cache, path, existing);
+    cache.files.delete(path);
+    changed = true;
+  }
+
+  const metadataGeneration = project.getMetadataGeneration();
+  if (changed || metadataGeneration !== cache.metadataGeneration) {
+    const classes = new Set<string>();
+    for (const key of cache.index.fields.keys()) {
+      const parsed = parseFieldKey(key);
+      if (parsed) classes.add(parsed.className);
+    }
+    const classesKey = [...classes].sort().join('|');
+    if (classesKey !== cache.classesKey || metadataGeneration !== cache.metadataGeneration) {
+      cache.index.classAncestors.clear();
+      for (const className of classes) {
+        cache.index.classAncestors.set(className, project.getClassAncestors(className));
+      }
+      cache.classesKey = classesKey;
+    }
+  }
+  cache.metadataGeneration = metadataGeneration;
+  return cache.index;
 }
 
 export function mayHaveVariableAt(file: IndexedFile, offset: number): boolean {

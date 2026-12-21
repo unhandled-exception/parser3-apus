@@ -2580,6 +2580,64 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('serves local hover and diagnostic quick fix while workspace indexing runs', async () => {
+    const dir = tmpDir();
+    const text = [
+      '@CLASS',
+      'LocalFast',
+      '@run[]',
+      '# marker',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const file = path.join(dir, 'local.p');
+    fs.writeFileSync(file, text);
+    for (let d = 0; d < 20; d++) {
+      const sub = path.join(dir, `other${d}`);
+      fs.mkdirSync(sub, { recursive: true });
+      for (let i = 0; i < 20; i++) {
+        fs.writeFileSync(
+          path.join(sub, `file${i}.p`),
+          `@CLASS\nOther${d}_${i}\n@run[]\n  $result[ok]\n`,
+        );
+      }
+    }
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const hover = await client.request('textDocument/hover', {
+        textDocument: { uri },
+        position: { line: 2, character: 1 },
+      });
+      expect(hover.result.contents.value).toContain('@run[]');
+      const actions = await client.request('textDocument/codeAction', {
+        textDocument: { uri },
+        range: {
+          start: { line: 3, character: 0 },
+          end: { line: 3, character: 1 },
+        },
+        context: { diagnostics: [] },
+      });
+      expect(
+        actions.result.some(
+          (action: { title: string }) => action.title === 'Заменить «#» на «##»',
+        ),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('reloads the index when an indexed directory is removed', async () => {
     const dir = tmpDir();
     const sub = path.join(dir, 'v1.2');

@@ -624,25 +624,110 @@ export function getDiagnosticCodeActions(
   return diagnosticQuickFixes(file, diagnostics, positionToOffset(file.text, position));
 }
 
+function hasPropertyAccessCandidate(file: IndexedFile, offset: number): boolean {
+  for (const occurrence of file.parse.symbols.variables) {
+    if (occurrence.propertyChain.length > 0) {
+      for (const range of occurrence.propertyNameRanges) {
+        if (offset >= range.start && offset <= range.end) return true;
+      }
+    } else {
+      const range = occurrence.nameRange;
+      if (offset >= range.start && offset <= range.end) return true;
+    }
+  }
+  for (const call of file.parse.symbols.calls) {
+    if (
+      call.callSyntax === 'method' &&
+      call.receiverRange &&
+      offset >= call.receiverRange.start &&
+      offset <= call.receiverRange.end
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasClassReferenceCandidate(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+): boolean {
+  for (const decl of file.parse.symbols.classes) {
+    if (
+      decl.baseName &&
+      decl.baseRange &&
+      offset >= decl.baseRange.start &&
+      offset <= decl.baseRange.end
+    ) {
+      return true;
+    }
+  }
+  for (const ref of file.parse.symbols.classReferences) {
+    if (offset >= ref.nameRange.start && offset <= ref.nameRange.end) return true;
+  }
+  for (const binding of project.getModuleBindings()) {
+    if (binding.file !== file || !binding.classDef) continue;
+    const classDef = binding.classDef;
+    const range = classDef.classNameRange ?? classDef.range;
+    if (offset >= range.start && offset <= range.end) return true;
+  }
+  return false;
+}
+
+function semanticCodeActionsAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  isCancelled?: () => boolean,
+): CodeAction[] {
+  if (isCancelled?.()) return [];
+  if (project.isDynamicOffset(file, offset)) return [];
+  const actions: CodeAction[] = [];
+  if (hasPropertyAccessCandidate(file, offset)) {
+    const index = buildVariableIndex(project, isCancelled);
+    if (!index) return [];
+    const access = propertyAccessAt(project, file, offset, index);
+    if (access) actions.push(...propertyActions(project, file, access));
+    if (isCancelled?.()) return [];
+  }
+  if (hasClassReferenceCandidate(project, file, offset)) {
+    const className = classReferenceAt(project, file, offset);
+    if (className) {
+      const action = useAction(project, file, className);
+      if (action) actions.push(action);
+    }
+  }
+  return actions;
+}
+
+export function getSemanticCodeActions(
+  project: ProjectIndex,
+  file: IndexedFile,
+  position: { line: number; character: number },
+  isCancelled?: () => boolean,
+): CodeAction[] {
+  return semanticCodeActionsAt(
+    project,
+    file,
+    positionToOffset(file.text, position),
+    isCancelled,
+  );
+}
+
 export function getCodeActions(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
   diagnostics: Diagnostic[] = [],
+  isCancelled?: () => boolean,
 ): CodeAction[] {
+  if (isCancelled?.()) return [];
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return [];
   const offset = positionToOffset(file.text, position);
-  if (project.isDynamicOffset(file, offset)) return [];
-  const index = buildVariableIndex(project);
-  const actions: CodeAction[] = [];
-  const access = propertyAccessAt(project, file, offset, index);
-  if (access) actions.push(...propertyActions(project, file, access));
-  const className = classReferenceAt(project, file, offset);
-  if (className) {
-    const action = useAction(project, file, className);
-    if (action) actions.push(action);
-  }
+  const actions = semanticCodeActionsAt(project, file, offset, isCancelled);
+  if (isCancelled?.()) return [];
   actions.push(...diagnosticQuickFixes(file, diagnostics, offset));
   return actions;
 }
