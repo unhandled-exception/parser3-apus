@@ -264,11 +264,7 @@ function hasAssignModuleCall(file: IndexedFile): boolean {
   return file.parse.symbols.calls.some((call) => call.methodName === 'assignModule');
 }
 
-function classReferenceAt(
-  project: ProjectIndex,
-  file: IndexedFile,
-  offset: number,
-): string | undefined {
+function localClassReferenceAt(file: IndexedFile, offset: number): string | undefined {
   for (const decl of file.parse.symbols.classes) {
     if (
       decl.baseName &&
@@ -280,10 +276,25 @@ function classReferenceAt(
     }
   }
   for (const ref of file.parse.symbols.classReferences) {
-    if (offset >= ref.nameRange.start && offset <= ref.nameRange.end) {
-      if (ref.name && ref.name !== 'BASE') return ref.name;
+    if (
+      offset >= ref.nameRange.start &&
+      offset <= ref.nameRange.end &&
+      ref.name &&
+      ref.name !== 'BASE'
+    ) {
+      return ref.name;
     }
   }
+  return undefined;
+}
+
+function classReferenceAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+): string | undefined {
+  const local = localClassReferenceAt(file, offset);
+  if (local !== undefined) return local;
   if (!hasAssignModuleCall(file)) return undefined;
   for (const binding of project.getModuleBindings()) {
     if (binding.file !== file || !binding.classDef) continue;
@@ -672,19 +683,7 @@ function hasClassReferenceCandidate(
   file: IndexedFile,
   offset: number,
 ): boolean {
-  for (const decl of file.parse.symbols.classes) {
-    if (
-      decl.baseName &&
-      decl.baseRange &&
-      offset >= decl.baseRange.start &&
-      offset <= decl.baseRange.end
-    ) {
-      return true;
-    }
-  }
-  for (const ref of file.parse.symbols.classReferences) {
-    if (offset >= ref.nameRange.start && offset <= ref.nameRange.end) return true;
-  }
+  if (localClassReferenceAt(file, offset) !== undefined) return true;
   if (!hasAssignModuleCall(file)) return false;
   for (const binding of project.getModuleBindings()) {
     if (binding.file !== file || !binding.classDef) continue;
