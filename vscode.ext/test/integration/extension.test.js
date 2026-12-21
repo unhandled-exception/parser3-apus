@@ -378,6 +378,32 @@ suite('Parser3 APUS extension integration', function () {
       await vscode.commands.executeCommand('parser3-apus.restartServer');
     }
   });
+  test('changing trace.server does not restart the language server', async function () {
+    const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
+    assert.ok(ext);
+    const api = await ext.activate();
+    await openParser3('@main[]\n');
+    const running = await waitFor(
+      () => api.getOutputText().includes('[info] language server started'),
+      8000,
+    );
+    assert.ok(running, 'language server started before trace change');
+    const config = vscode.workspace.getConfiguration('parser3-apus');
+    const offset = api.getOutputText().length;
+    try {
+      await config.update('trace.server', 'verbose', vscode.ConfigurationTarget.Global);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const delta = api.getOutputText().slice(offset);
+      assert.strictEqual(
+        (delta.match(/\[info\] language server started/g) ?? []).length,
+        0,
+        `trace.server change must not restart the server:\n${delta}`,
+      );
+    } finally {
+      await config.update('trace.server', undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+
   test('concurrent document opens and server.path changes start one language server', async function () {
     const ext = vscode.extensions.getExtension('unhandled-exception.parser3-apus-code');
     assert.ok(ext);

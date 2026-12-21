@@ -44,6 +44,9 @@ cd vscode.ext && npm run test:all
 
 Отдельные скрипты:
 
+- `npm run benchmark:workspace` — замерить индексацию, суффиксный поиск,
+  `documentLink` и `reloadAsync` на синтетическом workspace (после `npm run build`;
+  число файлов задаётся `BENCH_FILES`, `BENCH_IGNORED`, `BENCH_SUFFIX_QUERIES`);
 - `npm run catalog:generate` — перегенерировать
   `packages/catalog/src/builtin.json` из `../parser3/src/classes/*.C` (и
   `op.C` для `MAIN`).

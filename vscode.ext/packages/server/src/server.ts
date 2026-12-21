@@ -87,6 +87,16 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let workspaceScan = new Map<string, Diagnostic[]>();
   const fileWatchers: fs.FSWatcher[] = [];
   let documents: DocumentManager;
+  let shuttingDown = false;
+  let workspaceReady: Promise<void> = Promise.resolve();
+  const runWorkspaceTask = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = workspaceReady.then(task, task);
+    workspaceReady = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  };
   const output = (level: 'info' | 'warn' | 'error', message: string): void => {
     const text = `[${level}] ${message}`;
     if (level === 'warn') connection.console.warn(text);
@@ -102,15 +112,18 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
   };
 
-  const rebuildWorkspace = (): void => {
+  const rebuildWorkspaceNow = async (): Promise<void> => {
     if (!catalogManager) return;
     const manager = catalogManager;
     if (!workspace) {
-      workspace = new WorkspaceManager(roots, manager.getSnapshot());
+      workspace = await WorkspaceManager.create(roots, manager.getSnapshot(), () => shuttingDown);
     } else {
-      workspace.setRoots(roots);
+      await workspace.setRootsAsync(roots, () => shuttingDown);
     }
-    workspace.updateSnapshots((root) => manager.getSnapshotForRoot(root));
+    await workspace.updateSnapshotsAsync(
+      (root) => manager.getSnapshotForRoot(root),
+      () => shuttingDown,
+    );
   };
 
   const publishDiagnosticsFor = (
@@ -207,8 +220,14 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   };
 
   documents = new DocumentManager((uri, text, parsed) => {
-    if (workspace) workspace.updateOpenDocument(uri, text, parsed);
-    publishDiagnosticsFor(uri, parsed, text);
+    void runWorkspaceTask(async () => {
+      if (workspace) {
+        await workspace.updateOpenDocumentAsync(uri, text, parsed, () => shuttingDown);
+      }
+      publishDiagnosticsFor(uri, parsed, text);
+    }).catch((err) => {
+      output('warn', `document update failed: ${(err as Error).message}`);
+    });
   }, options.debounceMs ?? 40);
 
   let workspaceWatcherTimer: NodeJS.Timeout | undefined;
@@ -217,15 +236,15 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (workspaceWatcherTimer) clearTimeout(workspaceWatcherTimer);
     workspaceWatcherTimer = setTimeout(() => {
       workspaceWatcherTimer = undefined;
-      try {
-        workspace?.reload();
+      void runWorkspaceTask(async () => {
+        await workspace?.reloadAsync(() => shuttingDown);
         installFileWatchers();
         refreshSemanticTokens();
         republishAllDiagnostics();
         pruneWorkspaceScanDiagnostics();
-      } catch (err) {
+      }).catch((err) => {
         output('warn', `workspace reload failed: ${(err as Error).message}`);
-      }
+      });
     }, 100);
     if (typeof workspaceWatcherTimer.unref === 'function') workspaceWatcherTimer.unref();
   };
@@ -291,7 +310,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
   };
 
-  connection.onInitialize((params: InitializeParams): InitializeResult => {
+  connection.onInitialize(async (params: InitializeParams): Promise<InitializeResult> => {
     roots = rootPathsFromInitialize(params);
     diagnosticRules = parseDiagnosticRuleSettings(params.initializationOptions);
     const watch = options.watch !== false;
@@ -305,21 +324,29 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         output('warn', `${err.file}${err.pointer}: ${err.message}`);
       }
     }
-    rebuildWorkspace();
+    workspaceReady = rebuildWorkspaceNow();
+    await workspaceReady;
     catalogManager.subscribe((_snapshot, errors) => {
-      if (workspace) {
-        const manager = catalogManager!;
-        workspace.updateSnapshots((root) => manager.getSnapshotForRoot(root));
-      }
-      if (watch) installFileWatchers();
-      if (errors.length > 0) {
-        for (const err of errors) output('warn', `${err.file}${err.pointer}: ${err.message}`);
-      } else {
-        output('info', 'catalog reloaded');
-      }
-      refreshSemanticTokens();
-      republishAllDiagnostics();
-      pruneWorkspaceScanDiagnostics();
+      void runWorkspaceTask(async () => {
+        if (workspace) {
+          const manager = catalogManager!;
+          await workspace.updateSnapshotsAsync(
+            (root) => manager.getSnapshotForRoot(root),
+            () => shuttingDown,
+          );
+        }
+        if (watch) installFileWatchers();
+        if (errors.length > 0) {
+          for (const err of errors) output('warn', `${err.file}${err.pointer}: ${err.message}`);
+        } else {
+          output('info', 'catalog reloaded');
+        }
+        refreshSemanticTokens();
+        republishAllDiagnostics();
+        pruneWorkspaceScanDiagnostics();
+      }).catch((err) => {
+        output('warn', `catalog workspace update failed: ${(err as Error).message}`);
+      });
     });
     if (watch) installFileWatchers();
     return {
@@ -365,15 +392,21 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     return isIgnoredUri(workspace.locate(uri).project, uri);
   };
 
-  connection.onDidChangeConfiguration((change) => {
+  connection.onDidChangeConfiguration(async (change) => {
     const settings = change.settings as Record<string, unknown> | null | undefined;
     if (!settings || typeof settings !== 'object' || !('diagnostics' in settings)) return;
     diagnosticRules = parseDiagnosticRuleSettings(settings, diagnosticRules);
+    await workspaceReady;
     republishAllDiagnostics();
     refreshWorkspaceScanDiagnostics();
   });
 
+  connection.onExit(() => {
+    shuttingDown = true;
+  });
+
   connection.onShutdown(() => {
+    shuttingDown = true;
     documents.dispose();
     catalogManager?.dispose();
     for (const watcher of fileWatchers) {
@@ -387,18 +420,20 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onNotification(
     'workspace/didChangeWorkspaceFolders',
-    (params: DidChangeWorkspaceFoldersParams) => {
+    async (params: DidChangeWorkspaceFoldersParams) => {
       const added = params.event.added.map((f) => uriToWorkspacePath(f.uri) ?? '');
       const removed = new Set(
         params.event.removed.map((f) => uriToWorkspacePath(f.uri) ?? ''),
       );
       roots = roots.filter((r) => !removed.has(r)).concat(added.filter(Boolean));
-      catalogManager?.setProjectRoots(roots);
-      rebuildWorkspace();
-      if (options.watch !== false) installFileWatchers();
-      refreshSemanticTokens();
-      republishAllDiagnostics();
-      pruneWorkspaceScanDiagnostics();
+      await runWorkspaceTask(async () => {
+        catalogManager?.setProjectRoots(roots);
+        await rebuildWorkspaceNow();
+        if (options.watch !== false) installFileWatchers();
+        refreshSemanticTokens();
+        republishAllDiagnostics();
+        pruneWorkspaceScanDiagnostics();
+      });
     },
   );
 
@@ -419,18 +454,24 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   connection.onDidCloseTextDocument((params) => {
     const uri = params.textDocument.uri;
     documents.close(uri);
-    workspace?.closeDocument(uri);
     workspaceScan.delete(uri);
-    connection.sendDiagnostics({ uri, diagnostics: [] });
+    void runWorkspaceTask(async () => {
+      await workspace?.closeDocumentAsync(uri, () => shuttingDown);
+      connection.sendDiagnostics({ uri, diagnostics: [] });
+    }).catch((err) => {
+      output('warn', `document close update failed: ${(err as Error).message}`);
+    });
   });
 
-  connection.onDefinition((params) => {
+  connection.onDefinition(async (params) => {
+    await workspaceReady;
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
     return getDefinition(workspace, params.textDocument.uri, params.position);
   });
 
-  connection.onReferences((params) => {
+  connection.onReferences(async (params) => {
+    await workspaceReady;
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     documents.ensureParsed(params.textDocument.uri);
     return getReferences(
@@ -441,19 +482,22 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
   });
 
-  connection.onHover((params) => {
+  connection.onHover(async (params) => {
+    await workspaceReady;
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     return getHover(workspace, params.textDocument.uri, params.position);
   });
 
-  connection.onPrepareRename((params) => {
+  connection.onPrepareRename(async (params) => {
+    await workspaceReady;
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     return getPrepareRename(workspace, params.textDocument.uri, params.position);
   });
 
-  connection.onRenameRequest((params) => {
+  connection.onRenameRequest(async (params) => {
+    await workspaceReady;
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return null;
     documents.ensureParsed(params.textDocument.uri);
     const result = getRenameEdits(
@@ -468,7 +512,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     return result.edit;
   });
 
-  connection.onCodeAction((params) => {
+  connection.onCodeAction(async (params) => {
+    await workspaceReady;
     if (!workspace || isIgnoredDocument(params.textDocument.uri)) return [];
     const state = documents.ensureParsed(params.textDocument.uri);
     const located = workspace.locate(params.textDocument.uri);
@@ -497,7 +542,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
   });
 
-  connection.onDocumentHighlight((params) => {
+  connection.onDocumentHighlight(async (params) => {
+    await workspaceReady;
     if (isIgnoredDocument(params.textDocument.uri)) return null;
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return null;
@@ -519,7 +565,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
   });
 
-  connection.onDocumentLinks((params) => {
+  connection.onDocumentLinks(async (params) => {
+    await workspaceReady;
     if (!workspace) return [];
     documents.ensureParsed(params.textDocument.uri);
     const { file, project } = workspace.locate(params.textDocument.uri);
@@ -527,19 +574,22 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     return getDocumentLinks(file, project);
   });
 
-  connection.onDocumentSymbol((params) => {
+  connection.onDocumentSymbol(async (params) => {
+    await workspaceReady;
     if (isIgnoredDocument(params.textDocument.uri)) return [];
     const state = documents.ensureParsed(params.textDocument.uri);
     if (!state) return [];
     return getDocumentSymbols(state.parsed, state.document.getText());
   });
 
-  connection.onWorkspaceSymbol((params) => {
+  connection.onWorkspaceSymbol(async (params) => {
+    await workspaceReady;
     if (!workspace) return [];
     return getWorkspaceSymbols(workspace, params.query ?? '');
   });
 
-  connection.languages.semanticTokens.on((params) => {
+  connection.languages.semanticTokens.on(async (params) => {
+    await workspaceReady;
     if (!workspace) return { data: [] };
     documents.ensureParsed(params.textDocument.uri);
     const { file, project } = workspace.locate(params.textDocument.uri);
@@ -568,7 +618,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onRequest(
     'parser3-apus/lintFile',
-    (params: unknown): WorkspaceLintFileResult | null => {
+    async (params: unknown): Promise<WorkspaceLintFileResult | null> => {
+      await workspaceReady;
       if (!workspace || !params || typeof params !== 'object') return null;
       const uri = (params as { uri?: unknown }).uri;
       if (typeof uri !== 'string') return null;
@@ -612,6 +663,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   connection.onRequest(
     'parser3-apus/lintWorkspace',
     async (_params: unknown, token): Promise<WorkspaceLintResult> => {
+      await workspaceReady;
       if (!workspace) {
         return {
           cancelled: false,

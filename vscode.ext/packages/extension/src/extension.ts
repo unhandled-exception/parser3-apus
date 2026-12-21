@@ -7,11 +7,21 @@ import {
   ServerOptions,
 } from 'vscode-languageclient/node';
 import { ClientLifecycle } from './clientLifecycle';
+import { configurationChangeEffects } from './configChanges';
 import { applyCommentAwareIndent, IndentMode } from './indent';
+import {
+  buildServerInvocation,
+  ServerInvocation,
+  spawnServerProcess,
+  stopServerProcess,
+  terminateServerProcess,
+} from './serverRuntime';
 
 interface ActiveClient {
   client: LanguageClient;
   label: string;
+  commandLine: string;
+  process?: cp.ChildProcess;
 }
 
 let lifecycle: ClientLifecycle<ActiveClient> | undefined;
@@ -72,50 +82,57 @@ function languageClientOptions(): LanguageClientOptions {
   };
 }
 
-function serverInvocation(args: string[]): {
-  command: string;
-  args: string[];
-  env: NodeJS.ProcessEnv;
-  label: string;
-} {
+function serverInvocation(args: string[]): ServerInvocation {
   const config = serverConfig();
-  if (config.serverPath && config.serverPath.trim()) {
-    const serverPath = config.serverPath.trim();
-    return { command: serverPath, args, env: process.env, label: serverPath };
-  }
-  const bundled = bundledServerPath();
-  return {
-    command: process.execPath,
-    args: [bundled, ...args],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-    label: bundled,
-  };
+  return buildServerInvocation(args, {
+    serverPath: config.serverPath,
+    bundledServerPath: bundledServerPath(),
+    execPath: process.execPath,
+    env: process.env,
+    electronVersion: process.versions.electron,
+  });
 }
 
 function createClientLifecycle(): ClientLifecycle<ActiveClient> {
   return new ClientLifecycle<ActiveClient>({
     create: () => {
       const invocation = serverInvocation(['--stdio']);
-      const serverOptions: ServerOptions = {
-        command: invocation.command,
-        args: invocation.args,
-        options: { env: invocation.env },
+      let child: cp.ChildProcess | undefined;
+      const serverOptions: ServerOptions = () => {
+        const spawned = spawnServerProcess(invocation);
+        child = spawned.child;
+        return spawned.ready;
       };
+      const client = new LanguageClient(
+        'parser3-apus',
+        'Parser3 APUS',
+        serverOptions,
+        languageClientOptions(),
+      );
       return {
-        client: new LanguageClient(
-          'parser3-apus',
-          'Parser3 APUS',
-          serverOptions,
-          languageClientOptions(),
-        ),
+        client,
         label: invocation.label,
+        commandLine: invocation.displayCommand,
+        get process() {
+          return child;
+        },
       };
     },
-    start: async ({ client }) => {
-      await client.start();
+    start: async (active) => {
+      try {
+        await active.client.start();
+      } catch (err) {
+        terminateServerProcess(active.process);
+        throw new Error(`${(err as Error).message} (${active.commandLine})`);
+      }
     },
-    stop: async ({ client }) => {
-      await client.stop();
+    stop: async (active) => {
+      await stopServerProcess({
+        client: active.client,
+        child: active.process,
+        commandLine: active.commandLine,
+        log: (line) => output.appendLine(line),
+      });
     },
     onStarted: ({ label }) => {
       output.appendLine(`[info] language server started (${label})`);
@@ -559,14 +576,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration(async (event) => {
-      if (
-        event.affectsConfiguration('parser3-apus.server.enabled') ||
-        event.affectsConfiguration('parser3-apus.server.path') ||
-        event.affectsConfiguration('parser3-apus.trace.server')
-      ) {
+      const effects = configurationChangeEffects((section) =>
+        event.affectsConfiguration(section),
+      );
+      // Изменение parser3-apus.trace.server vscode-languageclient применяет через setTrace сам.
+      if (effects.restartServer) {
         await restartClient();
       }
-      if (event.affectsConfiguration('parser3-apus.diagnostics')) {
+      if (effects.updateDiagnostics) {
         const active = lifecycle?.client;
         if (active) {
           await active.client.sendNotification('workspace/didChangeConfiguration', {
