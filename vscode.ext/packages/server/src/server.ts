@@ -832,10 +832,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (located.project && isIgnoredUri(located.project, uri)) return null;
     const state = documents.ensureParsed(uri);
     if (state && located.project) {
-      const file = localFileFor(uri, state.document.getText(), state.parsed);
-      return getHoverForFile(located.project, file, params.position, {
+      const text = state.document.getText();
+      const fresh = freshOpenDocument(uri, text);
+      const file = fresh ? fresh.file : localFileFor(uri, text, state.parsed);
+      return getHoverForFile(fresh?.project ?? located.project, file, params.position, {
         isCancelled: () => token.isCancellationRequested,
-        useVariableIndex: usableWorkspace() !== undefined,
+        useVariableIndex: fresh !== undefined,
       });
     }
     // Закрытый файл берём из готового индекса, не дожидаясь его обновления.

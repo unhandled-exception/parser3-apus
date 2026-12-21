@@ -1688,6 +1688,44 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('resolves ORM field hover in an open document against the workspace index', async () => {
+    const dir = tmpDir();
+    const text = [
+      '@CLASS',
+      'Model',
+      '@create[]',
+      '  ^self.addFields[',
+      '    $.isAdmin[$.dbField[is_admin]]',
+      '  ]',
+      '',
+    ].join('\n');
+    const file = path.join(dir, 'model.p');
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      await client.waitForDiagnostics(uri);
+      await client.request('workspace/symbol', { query: '' });
+      const hover = await client.request('textDocument/hover', {
+        textDocument: { uri },
+        position: { line: 4, character: 8 },
+      });
+      expect(hover.result.contents.value).toContain('Вид: ORM-поле');
+    } finally {
+      await client.close();
+    }
+  });
+
   it('publishes option-key diagnostics for documented options and ORM fields', async () => {
     const dir = tmpDir();
     const docsFile = path.join(dir, 'docs.p');

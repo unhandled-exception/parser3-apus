@@ -542,16 +542,16 @@ export function buildVariableIndex(
   }
 
   const currentCache = cache;
-  const cancelled = (): undefined => {
+  const abortAndInvalidate = (): undefined => {
     currentCache.metadataGeneration = -1;
     return undefined;
   };
 
   const ormDeclarations = project.getOrmFieldDeclarations(isCancelled);
-  if (isCancelled?.()) return cancelled();
+  if (isCancelled?.()) return abortAndInvalidate();
   const ormByFile = new Map<string, OrmFieldDeclaration[]>();
   for (const declaration of ormDeclarations) {
-    if (isCancelled?.()) return cancelled();
+    if (isCancelled?.()) return abortAndInvalidate();
     const list = ormByFile.get(declaration.file.path) ?? [];
     list.push(declaration);
     ormByFile.set(declaration.file.path, list);
@@ -561,7 +561,7 @@ export function buildVariableIndex(
   const seen = new Set<string>();
   let changed = false;
   for (const file of currentFiles) {
-    if (isCancelled?.()) return cancelled();
+    if (isCancelled?.()) return abortAndInvalidate();
     seen.add(file.path);
     const bindings = project.getForeachBindings(file);
     const bindingsKey = foreachBindingsKey(bindings);
@@ -587,7 +587,7 @@ export function buildVariableIndex(
       ormKey,
       isCancelled,
     );
-    if (!contribution) return cancelled();
+    if (!contribution) return abortAndInvalidate();
     if (existing) removeFileContribution(currentCache, file.path, existing);
     addFileContribution(currentCache, contribution);
     currentCache.files.set(file.path, contribution);
@@ -613,13 +613,13 @@ export function buildVariableIndex(
     if (classesKey !== currentCache.classesKey || metadataChanged) {
       currentCache.index.classAncestors.clear();
       for (const className of classes) {
-        if (isCancelled?.()) return cancelled();
+        if (isCancelled?.()) return abortAndInvalidate();
         currentCache.index.classAncestors.set(className, project.getClassAncestors(className));
       }
       currentCache.classesKey = classesKey;
     }
   }
-  if (isCancelled?.()) return cancelled();
+  if (isCancelled?.()) return abortAndInvalidate();
   currentCache.metadataGeneration = metadataGeneration;
   return currentCache.index;
 }
