@@ -1,5 +1,11 @@
 export * from './types';
-export { Parser, parse, templateClassNameForFile, isTemplateFilePath } from './parser';
+export {
+  CLASS_OPTIONS,
+  Parser,
+  parse,
+  templateClassNameForFile,
+  isTemplateFilePath,
+} from './parser';
 
 import { ParseResult } from './types';
 

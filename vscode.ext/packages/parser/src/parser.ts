@@ -42,6 +42,8 @@ const FILE_TEST_OPERATORS = ['-f', '-d', '-l'] as const;
 
 const DIRECTIVES = new Set(['CLASS', 'USE', 'BASE', 'OPTIONS']);
 
+export const CLASS_OPTIONS = new Set(['partial', 'locals', 'static', 'dynamic']);
+
 function stripUriQuery(file: string): string {
   const query = file.search(/[?#]/);
   return query >= 0 ? file.slice(0, query) : file;
@@ -1485,6 +1487,17 @@ export class Parser {
     return false;
   }
 
+  private recordClassBarrier(): void {
+    this.currentClassDecl?.events.push({ kind: 'barrier' });
+  }
+
+  private recordClassOption(option: string, range: Range): void {
+    if (!this.currentClassDecl) return;
+    this.currentClassDecl.options.push(option);
+    this.currentClassDecl.optionRanges.push(range);
+    this.currentClassDecl.events.push({ kind: 'option', name: option, range });
+  }
+
   private parseAtDirectiveOrMethod(): void {
     const start = this.pos;
     // Читаем слово после '@', пока не потребляя.
@@ -1613,6 +1626,7 @@ export class Parser {
           nameRange: values[0].range,
           options: [],
           optionRanges: [],
+          events: [],
           allVarsLocal: false,
           isPartial: false,
           node,
@@ -1635,6 +1649,7 @@ export class Parser {
             nameRange: values[0].range,
             options: [],
             optionRanges: [],
+            events: [],
             allVarsLocal: false,
             isPartial: false,
             node,
@@ -1645,6 +1660,7 @@ export class Parser {
         }
       }
     } else if (keyword === 'BASE') {
+      this.recordClassBarrier();
       if (values.length === 1) {
         const name = values[0].text.trim();
         if (this.currentClassDecl) {
@@ -1667,8 +1683,7 @@ export class Parser {
       if (this.currentClassDecl) {
         for (const v of values) {
           const option = v.text.trim();
-          this.currentClassDecl.options.push(option);
-          this.currentClassDecl.optionRanges.push(v.range);
+          this.recordClassOption(option, v.range);
           if (option === 'partial') this.currentClassDecl.isPartial = true;
           if (option === 'locals') {
             this.currentClassDecl.allVarsLocal = true;
@@ -1679,23 +1694,8 @@ export class Parser {
             }
           }
         }
-        if (this.currentClassDecl.options.includes('partial')) {
-          // partial допустим только сразу после @CLASS; приближённо проверяем,
-          // что в текущем классе ещё не объявлено методов.
-          const hasMethodInClass = this.symbols.methods.some(
-            (m) => m.className === this.currentClass,
-          );
-          if (hasMethodInClass) {
-            this.error(
-              'invalid-partial-option',
-              "'partial' option should be used straight after @CLASS",
-              start,
-              end,
-            );
-          }
-        }
         for (const opt of this.currentClassDecl.options) {
-          if (!['partial', 'locals', 'static', 'dynamic'].includes(opt)) {
+          if (!CLASS_OPTIONS.has(opt)) {
             this.error(
               'invalid-option',
               `'${opt}' invalid option. valid options are 'partial', 'locals', 'static' and 'dynamic'`,
@@ -1708,6 +1708,7 @@ export class Parser {
         this.error('invalid-option', '@OPTIONS without @CLASS', start, end);
       }
     } else if (keyword === 'USE') {
+      this.recordClassBarrier();
       for (const v of values) {
         const raw = v.text;
         // В Parser3 пути обрезаются только справа; ведущие пробелы сохраняем.
@@ -1992,6 +1993,7 @@ export class Parser {
       implicitMain: false,
     };
     this.symbols.methods.push(method);
+    this.recordClassBarrier();
     this.hasExplicitMethods = true;
     this.currentMethod = method;
     // Снова открываем CST-узел метода как текущий контейнер для тела.

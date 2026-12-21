@@ -57,6 +57,14 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
   `@GET_*`/`@SET_*` пропускаются;
 - `missing-locals` — класс без `@OPTIONS locals`, в методах которого есть
   присваивания `$lName` или `^for`;
+- `invalid-partial-option` — `partial` по правилам upstream. В новом классе
+  допустим после `locals`, `static` и `dynamic`, но не после метода, `@BASE`
+  или `@USE`. В существующем классе ошибка `'partial' option should be used
+  straight after @CLASS` возникает, когда перед `partial` есть другие опции
+  или когда `partial` повторяется после успешного переоткрытия. Существующий
+  класс без отметки `partial` даёт
+  `can't append methods to '<name>' - the class wasn't marked as partial`.
+  Сервер определяет, существует ли класс, по текущему файлу и индексу проекта;
 - `option-key` — опечатка в ключе документированной опции `## aOptions.<name>`
   или в ключе данных ORM (`new`, `modify`, `shift`, `modifyAll`), `orderBy`,
   `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` (в том числе в вызовах
@@ -85,9 +93,10 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
   а `# nolint: undefined-local, option-key` — только перечисленные правила;
   ошибки парсера и `nolint-directive` не подавляются.
 
-Для первых пяти правил и `method-doc-marker` сервер возвращает быстрые
-исправления в `textDocument/codeAction`: замена опечатки на ближайшую локальную
-переменную или параметр, замена неявного чтения на `$self`, добавление
+Для правил `undefined-local`, `implicit-self-field`, `missing-locals`,
+`option-key`, `untainted-json-html` и `method-doc-marker` сервер возвращает
+быстрые исправления в `textDocument/codeAction`: замена опечатки на ближайшую
+локальную переменную или параметр, замена неявного чтения на `$self`, добавление
 `@OPTIONS locals`, замена ключа опции на подсказанный, обёртка чистого вывода
 в `^taint[html]` и замена `#` на `##`.
 

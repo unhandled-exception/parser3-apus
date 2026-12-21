@@ -104,6 +104,50 @@ describe('parser', () => {
     }
   });
 
+  it('keeps @OPTIONS partial order for server diagnostics without parser errors', () => {
+    const text = [
+      '@CLASS',
+      'PartialOrder',
+      '@early[]',
+      '  $result[ok]',
+      '@OPTIONS',
+      'locals',
+      'partial',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    const decl = result.symbols.classes[0];
+    expect(decl.options).toEqual(['locals', 'partial']);
+    expect(decl.optionRanges).toHaveLength(2);
+    expect(decl.events).toEqual([
+      expect.objectContaining({ kind: 'barrier' }),
+      { kind: 'option', name: 'locals', range: decl.optionRanges[0] },
+      { kind: 'option', name: 'partial', range: decl.optionRanges[1] },
+    ]);
+    expect(decl.isPartial).toBe(true);
+    expect(decl.allVarsLocal).toBe(true);
+  });
+
+  it('records @BASE, @USE and methods as class barriers in source order', () => {
+    const text = [
+      '@CLASS',
+      'Barriers',
+      '@BASE',
+      'Parent',
+      '@USE',
+      'lib/used.p',
+      '@run[]',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    const decl = result.symbols.classes[0];
+    expect(decl.events.map((event) => event.kind)).toEqual([
+      'barrier',
+      'barrier',
+      'barrier',
+    ]);
+  });
+
   it('creates an implicit main method for files without directives or explicit methods', () => {
     const text = '<div>$x[1]</div>\n';
     const result = parse(text);
@@ -170,6 +214,7 @@ describe('parser', () => {
       '$a($j - 1)',
       '$b($n - $m)',
       '$c(-1)',
+      '$d(.5)',
       '$e(-f)',
       '$f(-d)',
       '$g(-l)',
@@ -188,6 +233,9 @@ describe('parser', () => {
     expect(minus).toMatchObject({ text: '-', kind: 'operator' });
     const one = result.tokens.find((t) => t.start === negativeStart + 1)!;
     expect(one).toMatchObject({ text: '1', kind: 'number' });
+    const dotStart = text.indexOf('$d(.5)') + '$d('.length;
+    const dotFive = result.tokens.find((t) => t.start === dotStart)!;
+    expect(dotFive).toMatchObject({ text: '.5', kind: 'number' });
   });
 
   it('parses nested calls and expressions inside dynamic variable segments', () => {

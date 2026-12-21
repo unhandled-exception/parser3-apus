@@ -15,6 +15,7 @@ const ALL_DIAGNOSTIC_RULES = [
   'undefined-local',
   'implicit-self-field',
   'missing-locals',
+  'invalid-partial-option',
   'option-key',
   'untainted-json-html',
   'call-vs-construct',
