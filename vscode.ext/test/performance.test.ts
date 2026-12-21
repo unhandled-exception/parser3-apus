@@ -140,6 +140,50 @@ describe('hot path caches', () => {
     expect(project.getFiles().some((file) => file.path === openedPath)).toBe(false);
   });
 
+  it('refreshes cached files and ORM fields after a snapshot change', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'ignored.p\n');
+    fs.writeFileSync(
+      path.join(dir, 'main.p'),
+      '@CLASS\nBase\n@create[]\n  ^self.addFields[$.fieldA[]]\n@run[]\n  $result[ok]\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'ignored.p'),
+      '@CLASS\nIgnored\n@create[]\n  ^self.addFields[$.fieldB[]]\n@run[]\n  $result[ok]\n',
+    );
+    const initial = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(initial.errors).toEqual([]);
+    const project = new ProjectIndex(dir, initial.snapshot);
+    project.initialize();
+    expect(project.getFiles().map((file) => path.basename(file.path))).toEqual(['main.p']);
+    expect(project.getOrmFieldDeclarations().map((field) => field.name)).toEqual(['fieldA']);
+
+    fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({ schemaVersion: 1, project: { useGitignore: false } }),
+    );
+    const updated = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(updated.errors).toEqual([]);
+    project.updateSnapshot(updated.snapshot);
+    expect(
+      project
+        .getFiles()
+        .map((file) => path.basename(file.path))
+        .sort(),
+    ).toEqual(['ignored.p', 'main.p']);
+    expect(
+      project
+        .getOrmFieldDeclarations()
+        .map((field) => field.name)
+        .sort(),
+    ).toEqual(['fieldA', 'fieldB']);
+  });
+
   it('uses an explicit local-only rule set for local diagnostics', () => {
     const local = localDiagnosticRuleSettings(DEFAULT_DIAGNOSTIC_RULES);
     expect(local['undefined-local']).toBe('off');

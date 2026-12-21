@@ -290,6 +290,10 @@ describe('fast hover and quick fix paths', () => {
     expect(cachedRegExp('^Model(?:s)?$')).toBe(cachedRegExp('^Model(?:s)?$'));
     expect(cachedRegExp('^Model(?:s)?$')?.test('Models')).toBe(true);
     expect(cachedRegExp('[')).toBeUndefined();
+    const stateful = cachedRegExp('Model', 'g');
+    expect(stateful).not.toBe(cachedRegExp('Model', 'g'));
+    stateful!.lastIndex = 3;
+    expect(cachedRegExp('Model', 'g')?.lastIndex).toBe(0);
   });
 
   it('stops local rename edits mid-flight without returning a partial edit', () => {

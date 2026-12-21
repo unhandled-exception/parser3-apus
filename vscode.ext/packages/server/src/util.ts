@@ -23,13 +23,15 @@ function cachedValue<K, V>(map: Map<K, V>, key: K, compute: () => V): V {
 }
 
 export function cachedRegExp(source: string, flags = ''): RegExp | undefined {
-  return cachedValue(regexCache, `${flags}\0${source}`, () => {
+  const create = (): RegExp | undefined => {
     try {
       return new RegExp(source, flags);
     } catch {
       return undefined;
     }
-  });
+  };
+  if (flags.includes('g') || flags.includes('y')) return create();
+  return cachedValue(regexCache, `${flags}\0${source}`, create);
 }
 
 export function globToRegExp(glob: string): RegExp {
