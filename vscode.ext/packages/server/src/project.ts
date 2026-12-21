@@ -651,6 +651,7 @@ export class ProjectIndex {
     dir: string,
     includeIgnored: boolean,
     onEntry: (fullPath: string, entry: fs.Dirent) => void,
+    state: { visited: number } = { visited: 0 },
   ): Generator<void, void, void> {
     let entries: fs.Dirent[];
     try {
@@ -659,15 +660,14 @@ export class ProjectIndex {
       return;
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : 1));
-    let processed = 0;
     for (const entry of entries) {
-      if (++processed % INDEX_YIELD_EVERY === 0) yield;
+      if (++state.visited % INDEX_YIELD_EVERY === 0) yield;
       if (this.isSkippedName(entry.name)) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!includeIgnored && this.isIgnoredPath(full, true)) continue;
         onEntry(full, entry);
-        yield* this.walkProjectSteps(full, includeIgnored, onEntry);
+        yield* this.walkProjectSteps(full, includeIgnored, onEntry, state);
       } else {
         if (!includeIgnored && this.isIgnoredPath(full, false)) continue;
         onEntry(full, entry);

@@ -164,6 +164,32 @@ describe('cooperative workspace indexing', () => {
     expect(project.getFiles()).toHaveLength(fileCount + 1);
   });
 
+  it('yields while descending through nested directories with few entries', async () => {
+    const dir = tmpDir();
+    let current = dir;
+    let deepest = dir;
+    for (let depth = 0; depth < 20; depth++) {
+      const next = path.join(current, 'next');
+      fs.mkdirSync(next, { recursive: true });
+      fs.writeFileSync(path.join(current, `file${depth}.p`), '@main[]\n');
+      current = next;
+      deepest = next;
+    }
+    fs.writeFileSync(path.join(deepest, 'leaf.p'), '@main[]\n');
+    const parent = path.dirname(dir);
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(cfg, { recursive: true });
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const project = new ProjectIndex(dir, loaded.snapshot);
+    const pending = project.initializeAsync();
+    setImmediate(() => {
+      fs.writeFileSync(path.join(deepest, 'late.p'), '@main[]\n');
+    });
+    await pending;
+    expect(project.getFile(path.join(deepest, 'late.p'))).toBeDefined();
+  });
+
   it('creates an asynchronously initialized workspace manager', async () => {
     const { dir, snapshot, fileCount } = createLargeWorkspace();
     const workspace = await WorkspaceManager.create([dir], snapshot);

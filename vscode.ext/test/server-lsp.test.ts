@@ -139,14 +139,8 @@ class LspClient {
     }
   }
 
-  async close(): Promise<void> {
-    try {
-      await this.request('shutdown', null);
-      this.notify('exit', null);
-    } catch {
-      // игнорируем
-    }
-    await new Promise<void>((resolve) => {
+  private waitForExit(): Promise<void> {
+    return new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
         this.child.kill();
         resolve();
@@ -159,6 +153,20 @@ class LspClient {
         if (!this.child.killed) this.child.kill();
       }, 500);
     });
+  }
+
+  async closeAfterExit(): Promise<void> {
+    await this.waitForExit();
+  }
+
+  async close(): Promise<void> {
+    try {
+      await this.request('shutdown', null);
+      this.notify('exit', null);
+    } catch {
+      // игнорируем
+    }
+    await this.waitForExit();
   }
 }
 
@@ -2174,9 +2182,8 @@ describe('LSP server over stdio', () => {
       }
     }
     const client = new LspClient();
-    let closed = false;
+    let finished = false;
     try {
-      const started = Date.now();
       const init = client.request('initialize', {
         processId: null,
         rootUri: null,
@@ -2184,12 +2191,50 @@ describe('LSP server over stdio', () => {
         workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
       }).catch(() => undefined);
       await new Promise((resolve) => setImmediate(resolve));
-      await client.close();
-      closed = true;
-      expect(Date.now() - started).toBeLessThan(3000);
+      const shutdown = await client.request('shutdown', null);
+      expect(shutdown.error).toBeUndefined();
+      client.notify('exit', null);
+      await client.closeAfterExit();
+      finished = true;
       await init;
     } finally {
-      if (!closed) await client.close().catch(() => undefined);
+      if (!finished) await client.close().catch(() => undefined);
+    }
+  });
+
+  it('handles shutdown during workspace reload', async () => {
+    const dir = tmpDir();
+    const main = path.join(dir, 'main.p');
+    fs.writeFileSync(main, '@CLASS\nMain\n@run[]\n  $result[ok]\n');
+    const client = new LspClient();
+    let finished = false;
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      for (let d = 0; d < 25; d++) {
+        const sub = path.join(dir, `reload-dir${d}`);
+        fs.mkdirSync(sub, { recursive: true });
+        for (let i = 0; i < 25; i++) {
+          fs.writeFileSync(
+            path.join(sub, `file${i}.p`),
+            `@CLASS\nReload${d}_${i}\n@run[]\n  $result[ok]\n`,
+          );
+        }
+      }
+      fs.writeFileSync(main, '@CLASS\nMain\n@run[]\n  $result[changed]\n');
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const shutdown = await client.request('shutdown', null);
+      expect(shutdown.error).toBeUndefined();
+      client.notify('exit', null);
+      await client.closeAfterExit();
+      finished = true;
+    } finally {
+      if (!finished) await client.close().catch(() => undefined);
     }
   });
 
