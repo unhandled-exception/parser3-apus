@@ -104,6 +104,11 @@ static bool valid_charset_name(const std::string &name) {
 	return true;
 }
 
+static bool is_dtype(Dtype dtype) noexcept {
+	return dtype == Dtype::String || dtype == Dtype::Text
+		|| dtype == Dtype::Binary;
+}
+
 std::string key_info(AlgoId algo, int bits, const char *purpose) {
 	char buffer[64];
 	if(algo == AlgoId::AesGcm)
@@ -112,6 +117,15 @@ std::string key_info(AlgoId algo, int bits, const char *purpose) {
 		snprintf(buffer, sizeof(buffer), "P3C-AES-CBC-%s-%d-v1",
 			purpose ? purpose : "", bits);
 	return std::string(buffer);
+}
+
+static std::string derive_key(const unsigned char *secret,
+		std::size_t secret_len, const unsigned char *iv, std::size_t iv_len,
+		AlgoId algo, int bits, const char *purpose) {
+	std::string info = key_info(algo, bits, purpose);
+	return hkdf_sha256(secret, secret_len, iv, iv_len,
+		(const unsigned char *)info.data(), info.size(),
+		static_cast<std::size_t>(bits) / BITS_PER_BYTE);
 }
 
 std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
@@ -251,8 +265,7 @@ static std::string build_header(const Input &input, std::size_t tag_len) {
 	if(!is_aes_bits(input.bits))
 		fail(Error::Code::BAD_KEYBITS,
 			"invalid P3C key size %d; expected 128, 192 or 256", input.bits);
-	if(input.dtype != Dtype::String && input.dtype != Dtype::Text
-			&& input.dtype != Dtype::Binary)
+	if(!is_dtype(input.dtype))
 		fail(Error::Code::BAD_DTYPE, "unknown P3C data type %d",
 			static_cast<int>(input.dtype));
 
@@ -298,10 +311,8 @@ std::string seal(const Input &input,
 	std::size_t tag_len = gcm ? GCM_TAG_BYTES : CBC_HMAC_SHA256_TAG_BYTES;
 	std::string header = build_header(input, tag_len);
 	const char *info = gcm ? "GCM" : "ENC";
-	std::string key_info_value = key_info(input.algo, input.bits, info);
-	std::string enc_key = hkdf_sha256(secret, secret_len,
-		input.iv, input.iv_len, (const unsigned char *)key_info_value.data(),
-		key_info_value.size(), static_cast<std::size_t>(input.bits) / BITS_PER_BYTE);
+	std::string enc_key = derive_key(secret, secret_len,
+		input.iv, input.iv_len, input.algo, input.bits, info);
 	ScopedWipe enc_key_guard(enc_key);
 
 	std::string body;
@@ -326,10 +337,8 @@ std::string seal(const Input &input,
 			input.iv, (const unsigned char *)padded.data(),
 			(unsigned char *)&body[0], padded.size());
 
-		std::string mac_info = key_info(input.algo, input.bits, "MAC");
-		std::string mac_key = hkdf_sha256(secret, secret_len,
-			input.iv, input.iv_len, (const unsigned char *)mac_info.data(),
-			mac_info.size(), static_cast<std::size_t>(input.bits) / BITS_PER_BYTE);
+		std::string mac_key = derive_key(secret, secret_len,
+			input.iv, input.iv_len, input.algo, input.bits, "MAC");
 		ScopedWipe mac_key_guard(mac_key);
 		tag = openssl::hmac_sha256((const unsigned char *)mac_key.data(),
 			mac_key.size(), header, body);
@@ -408,8 +417,7 @@ Header parse_header_after_prefix(std::string_view envelope,
 			"invalid P3C key size %d; expected 128, 192 or 256", parsed.bits);
 	unsigned char dtype_byte = take_byte(envelope, pos);
 	parsed.dtype = static_cast<Dtype>(dtype_byte);
-	if(parsed.dtype != Dtype::String && parsed.dtype != Dtype::Text
-			&& parsed.dtype != Dtype::Binary)
+	if(!is_dtype(parsed.dtype))
 		fail(Error::Code::BAD_DTYPE, "unknown P3C data type %u",
 			(unsigned)dtype_byte);
 	unsigned char charset_len = take_byte(envelope, pos);
@@ -482,11 +490,8 @@ void open_into(const std::string &envelope,
 	const unsigned char *iv_bytes =
 		reinterpret_cast<const unsigned char *>(header.iv.data());
 	const char *info = algo == AlgoId::AesGcm ? "GCM" : "ENC";
-	std::string key_info_value = key_info(algo, bits, info);
-	std::string enc_key = hkdf_sha256(secret, secret_len,
-		iv_bytes, header.iv.size(),
-		(const unsigned char *)key_info_value.data(),
-		key_info_value.size(), static_cast<std::size_t>(bits) / BITS_PER_BYTE);
+	std::string enc_key = derive_key(secret, secret_len,
+		iv_bytes, header.iv.size(), algo, bits, info);
 	ScopedWipe enc_key_guard(enc_key);
 
 	std::string plaintext;
@@ -504,11 +509,8 @@ void open_into(const std::string &envelope,
 		if(!ok)
 			fail(Error::Code::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 	} else {
-		std::string mac_info = key_info(algo, bits, "MAC");
-		std::string mac_key = hkdf_sha256(secret, secret_len,
-			iv_bytes, header.iv.size(),
-			(const unsigned char *)mac_info.data(),
-			mac_info.size(), static_cast<std::size_t>(bits) / BITS_PER_BYTE);
+		std::string mac_key = derive_key(secret, secret_len,
+			iv_bytes, header.iv.size(), algo, bits, "MAC");
 		ScopedWipe mac_key_guard(mac_key);
 		std::string mac = openssl::hmac_sha256(
 			(const unsigned char *)mac_key.data(), mac_key.size(),
@@ -550,10 +552,9 @@ std::string cbc_no_iv_encrypt(const unsigned char *key, std::size_t key_len,
 	std::string padded = pkcs7_pad(plaintext, plaintext_len);
 	ScopedWipe padded_guard(padded);
 	std::string ciphertext(padded.size(), '\0');
-	unsigned char iv[CBC_IV_BYTES];
-	memset(iv, 0, sizeof(iv));
+	std::array<unsigned char, CBC_IV_BYTES> iv{};
 
-	openssl::cbc_encrypt(key, key_len, iv,
+	openssl::cbc_encrypt(key, key_len, iv.data(),
 		(const unsigned char *)padded.data(),
 		(unsigned char *)&ciphertext[0], padded.size());
 
@@ -573,10 +574,9 @@ static void cbc_no_iv_decrypt_into(const unsigned char *key, std::size_t key_len
 
 	std::string plaintext(ciphertext_len, '\0');
 	ScopedWipe plaintext_guard(plaintext);
-	unsigned char iv[CBC_IV_BYTES];
-	memset(iv, 0, sizeof(iv));
+	std::array<unsigned char, CBC_IV_BYTES> iv{};
 
-	openssl::cbc_decrypt(key, key_len, iv, ciphertext,
+	openssl::cbc_decrypt(key, key_len, iv.data(), ciphertext,
 		(unsigned char *)&plaintext[0], plaintext.size());
 
 	if(!pkcs7_unpad(plaintext))

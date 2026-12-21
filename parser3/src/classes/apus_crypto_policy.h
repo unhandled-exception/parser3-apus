@@ -246,7 +246,7 @@ struct Argon2_request {
 	std::string hash;       ///< декодированный хеш из строки для argon2id-verify
 };
 
-constexpr bool base64_is_space(char c) noexcept {
+constexpr bool ascii_is_space(char c) noexcept {
 	return c == ' ' || c == '\t' || c == '\r' || c == '\n';
 }
 
@@ -267,7 +267,7 @@ inline std::string prepare_envelope_token(std::string_view text) {
 			data_chars++;
 		} else if(c == '=')
 			padded = true;
-		else if(!base64_is_space(c))
+		else if(!ascii_is_space(c))
 			data_chars++;
 	}
 	if(padded)
@@ -402,14 +402,10 @@ inline bool valid_utf8(std::string_view text) noexcept {
 /// Trim ASCII whitespace at both ends; the password is never trimmed.
 inline std::string trim_edges(std::string_view text) {
 	std::size_t begin = 0;
-	while(begin < text.size()
-			&& (text[begin] == ' ' || text[begin] == '\t'
-				|| text[begin] == '\r' || text[begin] == '\n'))
+	while(begin < text.size() && ascii_is_space(text[begin]))
 		begin++;
 	std::size_t end = text.size();
-	while(end > begin
-			&& (text[end - 1] == ' ' || text[end - 1] == '\t'
-				|| text[end - 1] == '\r' || text[end - 1] == '\n'))
+	while(end > begin && ascii_is_space(text[end - 1]))
 		end--;
 	return std::string(text.substr(begin, end - begin));
 }
