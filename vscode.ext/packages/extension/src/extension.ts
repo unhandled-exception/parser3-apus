@@ -97,23 +97,26 @@ function createClientLifecycle(): ClientLifecycle<ActiveClient> {
   return new ClientLifecycle<ActiveClient>({
     create: () => {
       const invocation = serverInvocation(['--stdio']);
-      const active: ActiveClient = {
-        client: undefined as unknown as LanguageClient,
-        label: invocation.label,
-        commandLine: invocation.displayCommand,
-      };
+      let child: cp.ChildProcess | undefined;
       const serverOptions: ServerOptions = () => {
         const spawned = spawnServerProcess(invocation);
-        active.process = spawned.child;
+        child = spawned.child;
         return spawned.ready;
       };
-      active.client = new LanguageClient(
+      const client = new LanguageClient(
         'parser3-apus',
         'Parser3 APUS',
         serverOptions,
         languageClientOptions(),
       );
-      return active;
+      return {
+        client,
+        label: invocation.label,
+        commandLine: invocation.displayCommand,
+        get process() {
+          return child;
+        },
+      };
     },
     start: async (active) => {
       try {

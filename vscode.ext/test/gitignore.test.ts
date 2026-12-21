@@ -4,7 +4,7 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateCatalog } from '@parser3-apus/catalog';
-import { offsetToPosition } from '@parser3-apus/parser';
+import { offsetToPosition, parse } from '@parser3-apus/parser';
 import {
   ProjectIndex,
   WorkspaceManager,
@@ -308,6 +308,15 @@ describe('gitignore filtering', () => {
     fs.rmSync(path.join(dir, 'lib'), { recursive: true, force: true });
     expect(project.resolvePathCandidates(mainPath, 'other.p')).toEqual([otherPath]);
     expect(project.resolvePathCandidates(mainPath, 'missing.p')).toEqual([]);
+  });
+
+  it('adds a newly opened document to the suffix index', () => {
+    const { dir, project } = setup({ 'main.p': '@main[]\n' });
+    const mainPath = path.join(dir, 'main.p');
+    const unsavedPath = path.join(dir, 'unsaved.p');
+    const text = '@main[]\n';
+    project.updateOpenDocument(pathToFileURL(unsavedPath).href, text, parse(text, { file: unsavedPath }));
+    expect(project.resolvePathCandidates(mainPath, 'unsaved.p')).toEqual([unsavedPath]);
   });
 
   it('reindexes when project.useGitignore changes', () => {

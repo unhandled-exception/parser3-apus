@@ -53,11 +53,11 @@ function runStepsSync<T>(steps: Generator<void, T, void>): T {
 async function runStepsAsync(
   steps: Generator<void, void, void>,
   isCancelled?: () => boolean,
-): Promise<void> {
+): Promise<boolean> {
   for (;;) {
-    if (isCancelled?.()) return;
+    if (isCancelled?.()) return false;
     const next = steps.next();
-    if (next.done) return;
+    if (next.done) return true;
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
 }
@@ -740,10 +740,13 @@ export class ProjectIndex {
   }
 
   async initializeAsync(isCancelled?: () => boolean): Promise<void> {
-    await runStepsAsync(this.initializeSteps(), isCancelled);
+    if (!(await runStepsAsync(this.initializeSteps(), isCancelled))) {
+      this.initialized = false;
+    }
   }
 
   private *initializeSteps(): Generator<void, void, void> {
+    this.initialized = false;
     this.files.clear();
     this.suffixIndex.clear();
     this.edges = [];
@@ -814,7 +817,7 @@ export class ProjectIndex {
       this.parseCache.set(filePath, { text: overlay.text, parse: overlay.parse });
     }
     // Определяем пользовательские перехваты MAIN:use/@autouse до разрешения включений.
-    this.hasCustomUse = this.computeCustomUse();
+    this.hasCustomUse = yield* this.computeCustomUseSteps();
     // Разрешаем включения итеративно, пока не появятся новые достижимые файлы.
     let iterations = 0;
     while (iterations++ < MAX_LOAD_PASSES) {
@@ -1847,8 +1850,11 @@ export class ProjectIndex {
     return result;
   }
 
-  private computeCustomUse(): boolean {
-    for (const file of this.getFiles()) {
+  private *computeCustomUseSteps(): Generator<void, boolean, void> {
+    const files = this.getFiles();
+    for (let i = 0; i < files.length; i++) {
+      if (i > 0 && i % INDEX_YIELD_EVERY === 0) yield;
+      const file = files[i]!;
       for (const method of file.parse.symbols.methods) {
         if (method.className === 'MAIN' && (method.name === 'use' || method.name === 'autouse')) {
           return true;
@@ -3317,7 +3323,9 @@ export class ProjectIndex {
     parsed: ParseResult,
     isCancelled?: () => boolean,
   ): Promise<void> {
-    await runStepsAsync(this.updateOpenDocumentSteps(uri, text, parsed), isCancelled);
+    if (!(await runStepsAsync(this.updateOpenDocumentSteps(uri, text, parsed), isCancelled))) {
+      this.initialized = false;
+    }
   }
 
   private *updateOpenDocumentSteps(
@@ -3351,6 +3359,7 @@ export class ProjectIndex {
     this.overlays.set(filePath, { uri: file.uri, text, parse: effectiveParsed });
     if (!existing && this.isIgnoredPath(filePath)) return;
     this.files.set(filePath, file);
+    this.indexSuffixPath(filePath);
     // Если открытый auto.p/config меняет CLASS_PATH, обновляем индекс
     // (parse cache и оверлеи делают это дешёвым и сохраняют unsaved-текст).
     if (
@@ -3366,7 +3375,7 @@ export class ProjectIndex {
     // Обновляем символы и рёбра изменённого файла без полного пересканирования и
     // пересчитываем подавление пользовательских @use/@autouse при правке документа.
     const previousCustomUse = this.hasCustomUse;
-    this.hasCustomUse = this.computeCustomUse();
+    this.hasCustomUse = yield* this.computeCustomUseSteps();
     if (this.hasCustomUse) {
       this.edges = [];
     } else if (previousCustomUse) {
@@ -3374,8 +3383,10 @@ export class ProjectIndex {
       let iterations = 0;
       while (iterations++ < MAX_LOAD_PASSES) {
         const filesBefore = this.files.size;
-        for (const current of [...this.files.values()]) {
-          this.resolveIncludesForFile(current);
+        const currentFiles = [...this.files.values()];
+        for (let i = 0; i < currentFiles.length; i++) {
+          if (i > 0 && i % INDEX_YIELD_EVERY === 0) yield;
+          this.resolveIncludesForFile(currentFiles[i]!);
         }
         if (this.files.size === filesBefore) break;
       }
@@ -3395,7 +3406,9 @@ export class ProjectIndex {
     uri: string,
     isCancelled?: () => boolean,
   ): Promise<void> {
-    await runStepsAsync(this.removeOpenDocumentOverrideSteps(uri), isCancelled);
+    if (!(await runStepsAsync(this.removeOpenDocumentOverrideSteps(uri), isCancelled))) {
+      this.initialized = false;
+    }
   }
 
   private *removeOpenDocumentOverrideSteps(uri: string): Generator<void, void, void> {

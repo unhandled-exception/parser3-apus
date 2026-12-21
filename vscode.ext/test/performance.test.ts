@@ -3,6 +3,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateCatalog } from '@parser3-apus/catalog';
+import { parse } from '@parser3-apus/parser';
+import { pathToFileURL } from 'url';
 import { ProjectIndex, WorkspaceManager } from '../packages/server/src';
 
 const tmpDirs: string[] = [];
@@ -74,6 +76,8 @@ describe('cooperative workspace indexing', () => {
     });
     await pending;
     expect(project.getFiles().length).toBeLessThan(fileCount);
+    await project.updateSnapshotAsync(snapshot);
+    expect(project.getFiles()).toHaveLength(fileCount);
   });
 
   it('yields and stops asynchronously during reload', async () => {
@@ -86,6 +90,25 @@ describe('cooperative workspace indexing', () => {
     });
     await pending;
     expect(workspace.getProjects()[0].getFiles().length).toBeLessThan(fileCount);
+  });
+
+  it('yields during asynchronous open-document updates', async () => {
+    const { dir, snapshot } = createLargeWorkspace();
+    const workspace = await WorkspaceManager.create([dir], snapshot);
+    const filePath = path.join(dir, 'file0.p');
+    const text = '@CLASS\nCase0\n@run[]\n  $result[changed]\n';
+    let yielded = false;
+    const pending = workspace.updateOpenDocumentAsync(
+      pathToFileURL(filePath).href,
+      text,
+      parse(text, { file: filePath }),
+    );
+    setImmediate(() => {
+      yielded = true;
+    });
+    await pending;
+    expect(yielded).toBe(true);
+    expect(workspace.getProjects()[0].getFile(filePath)?.text).toBe(text);
   });
 
   it('creates an asynchronously initialized workspace manager', async () => {
