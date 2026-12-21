@@ -8,7 +8,7 @@
 	
 */
 
-volatile const char * IDENT_COMPILE_Y = "$Id: compile.y,v 1.308 2026/11/27 23:56:54 moko Exp $";
+volatile const char * IDENT_COMPILE_Y = "$Id: compile.y,v 1.310 2026/12/19 15:26:51 moko Exp $";
 
 /**
 	@todo parser4: 
@@ -217,6 +217,8 @@ control_method: '@' STRING '\n'
 			} else if(option==Symbols::PARTIAL_SYMBOL){
 				if(PC.cclass_new){
 					if(VStateless_class* existed=PC.get_existed_class(PC.cclass_new)){
+						if(PC.options_set())
+							YYERROR1("'partial' option should be used straight after @" CLASS_NAME);
 						if(!PC.reuse_existed_class(existed))
 							YYERROR3("can't append methods to '", PC.cclass_new->type(), "' - the class wasn't marked as partial");
 					} else {
@@ -753,7 +755,14 @@ expr:
 |	'\'' string_inside_quotes_value '\'' { $$ = $2; }
 |	'(' expr ')' { $$ = $2; }
 /* stack: operand // stack: @operand */
-|	'-' expr %prec NUNARY { $$=$2;  O(*$$, OP::OP_NEG); }
+|	'-' expr %prec NUNARY {
+	$$=$2;
+	Value* value=LA2V(*$$);
+	if($$->count()==3 && value && value->is_numeric_literal()) // a negative number is a literal too
+		$$->put(2/*opcode+origin*/, new VDoubleLiteral(-value->as_double()));
+	else
+		O(*$$, OP::OP_NEG);
+}
 |	'+' expr %prec NUNARY { $$=$2; }
 |	'~' expr { $$=$2;	 O(*$$, OP::OP_INV); }
 |	'!' expr { $$=$2;  O(*$$, OP::OP_NOT); }
