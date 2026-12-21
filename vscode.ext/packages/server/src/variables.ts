@@ -181,37 +181,38 @@ interface VariableIndexCache {
 
 const variableIndexCaches = new WeakMap<ProjectIndex, VariableIndexCache>();
 
+function foreachVariableKey(variable: ForeachBindingInfo['scope']['key']): string {
+  return variable ? `${variable.name}:${variable.range.start}:${variable.range.end}` : '';
+}
+
+function staticValueKey(value: ForeachBindingInfo['valueTypes'][number]): string {
+  if (value.kind === 'class') return `c:${value.className}`;
+  if (value.kind === 'primitive') return `p:${value.name}`;
+  return `h:${value.entries?.length ?? 0}`;
+}
+
 function foreachBindingsKey(bindings: ForeachBindingInfo[]): string {
   if (bindings.length === 0) return '';
   return bindings
-    .map((binding) => {
-      const variableKey = (variable: ForeachBindingInfo['scope']['key']): unknown =>
-        variable ? [variable.name, variable.range.start, variable.range.end] : null;
-      const typesKey = binding.valueTypes.map((value) =>
-        value.kind === 'class'
-          ? `c:${value.className}`
-          : value.kind === 'primitive'
-            ? `p:${value.name}`
-            : `h:${value.entries?.length ?? 0}`,
-      );
-      return [
+    .map((binding) =>
+      [
         binding.scope.call.range.start,
         binding.scope.call.range.end,
-        variableKey(binding.scope.key),
-        variableKey(binding.scope.value),
-        typesKey,
-      ];
-    })
+        foreachVariableKey(binding.scope.key),
+        foreachVariableKey(binding.scope.value),
+        binding.valueTypes.map(staticValueKey),
+      ].join(':'),
+    )
     .join('|');
 }
 
 function ormDeclarationsKey(declarations: OrmFieldDeclaration[]): string {
   if (declarations.length === 0) return '';
   return declarations
-    .map((declaration) => {
-      const entry = `${declaration.className}|${declaration.name}|${declaration.range.start}|${declaration.range.end}`;
-      return entry;
-    })
+    .map(
+      (declaration) =>
+        `${declaration.className}|${declaration.name}|${declaration.range.start}|${declaration.range.end}`,
+    )
     .join('|');
 }
 
@@ -240,8 +241,8 @@ function buildFileContribution(
     if (list) list.push(site);
     else fields.set(key, [site]);
   };
-  const addHit = (hit: { file: IndexedFile; range: Range; key: string }): void => {
-    hits.push({ range: hit.range, key: hit.key });
+  const addHit = (range: Range, key: string): void => {
+    hits.push({ range, key });
   };
 
   const parsed = file.parse;
@@ -263,7 +264,7 @@ function buildFileContribution(
         source: 'declaration',
       };
       addLocal(key, site);
-      addHit({ file, range: declaration.range, key });
+      addHit(declaration.range, key);
     }
   }
 
@@ -284,14 +285,14 @@ function buildFileContribution(
         source: 'declaration',
       };
       addLocal(key, site);
-      addHit({ file, range: variable.range, key });
+      addHit(variable.range, key);
     }
   }
 
   let steps = 0;
   const checkCancelled = (): boolean => {
     steps++;
-    return (steps & 255) === 0 && !!isCancelled?.();
+    return steps % 256 === 0 && !!isCancelled?.();
   };
 
   for (const occurrence of parsed.symbols.variables) {
@@ -328,7 +329,7 @@ function buildFileContribution(
             source: 'variable',
           };
           addLocal(key, site);
-          addHit({ file, range: hitRange, key });
+          addHit(hitRange, key);
           continue;
         }
       }
@@ -350,7 +351,7 @@ function buildFileContribution(
         source: 'variable',
       };
       addField(site);
-      addHit({ file, range: fieldRange, key: fieldKey(className, fieldName) });
+      addHit(fieldRange, fieldKey(className, fieldName));
       continue;
     }
 
@@ -377,7 +378,7 @@ function buildFileContribution(
         source: 'variable',
       };
       addLocal(key, site);
-      addHit({ file, range: hitRange, key });
+      addHit(hitRange, key);
     } else {
       const className = info?.className ?? classNameAt(parsed, offset);
       const site: VariableSite = {
@@ -390,7 +391,7 @@ function buildFileContribution(
         source: 'variable',
       };
       addField(site);
-      addHit({ file, range: hitRange, key: fieldKey(className, baseName) });
+      addHit(hitRange, fieldKey(className, baseName));
     }
   }
 
@@ -424,7 +425,7 @@ function buildFileContribution(
         source: 'receiver',
       };
       addLocal(key, site);
-      addHit({ file, range, key });
+      addHit(range, key);
     } else if (info?.localNames.has(receiver)) {
       const key = localKey(file, info.key, receiver);
       const site: VariableSite = {
@@ -438,7 +439,7 @@ function buildFileContribution(
         source: 'receiver',
       };
       addLocal(key, site);
-      addHit({ file, range, key });
+      addHit(range, key);
     } else {
       const className = info?.className ?? classNameAt(parsed, call.range.start);
       const site: VariableSite = {
@@ -451,7 +452,7 @@ function buildFileContribution(
         source: 'receiver',
       };
       addField(site);
-      addHit({ file, range, key: fieldKey(className, receiver) });
+      addHit(range, fieldKey(className, receiver));
     }
   }
 
@@ -467,11 +468,7 @@ function buildFileContribution(
       source: 'declaration',
     };
     addField(site);
-    addHit({
-      file: declaration.file,
-      range: declaration.range,
-      key: fieldKey(declaration.className, declaration.name),
-    });
+    addHit(declaration.range, fieldKey(declaration.className, declaration.name));
   }
 
   return {
@@ -574,6 +571,7 @@ export function buildVariableIndex(
     if (existing) removeFileContribution(cache, file.path, existing);
     addFileContribution(cache, contribution);
     cache.files.set(file.path, contribution);
+    cache.metadataGeneration = -1;
     changed = true;
   }
 
@@ -581,6 +579,7 @@ export function buildVariableIndex(
     if (seen.has(path)) continue;
     removeFileContribution(cache, path, existing);
     cache.files.delete(path);
+    cache.metadataGeneration = -1;
     changed = true;
   }
 
