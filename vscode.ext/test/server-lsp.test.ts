@@ -28,6 +28,7 @@ const ALL_DIAGNOSTIC_RULES = [
   'undefined-local',
   'implicit-self-field',
   'missing-locals',
+  'invalid-partial-option',
   'option-key',
   'untainted-json-html',
   'call-vs-construct',
@@ -1583,6 +1584,191 @@ describe('LSP server over stdio', () => {
         { line: 1, character: 0 },
         { line: 11, character: 0 },
       ]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('publishes invalid-partial-option according to upstream @OPTIONS partial rules', async () => {
+    const dir = tmpDir();
+    const existingFile = path.join(dir, 'existing.p');
+    const existingText = [
+      '@CLASS',
+      'Existing',
+      '@OPTIONS',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'ExistingDup',
+      '@OPTIONS',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'ExistingStrict',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'ExistingBarrier',
+      '@OPTIONS',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'ExistingPartialBarrier',
+      '@OPTIONS',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(existingFile, existingText);
+    const file = path.join(dir, 'reopen.p');
+    const text = [
+      '@CLASS',
+      'Existing',
+      '@OPTIONS',
+      'locals',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'Fresh',
+      '@OPTIONS',
+      'locals',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'ExistingDup',
+      '@OPTIONS',
+      'partial',
+      'locals',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'MethodBeforePartial',
+      '@early[]',
+      '  $result[ok]',
+      '@OPTIONS',
+      'partial',
+      '@CLASS',
+      'ExistingStrict',
+      '@OPTIONS',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'ExistingStrict',
+      '@OPTIONS',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'ExistingBarrier',
+      '@early[]',
+      '  $result[ok]',
+      '@OPTIONS',
+      'partial',
+      '@CLASS',
+      'ExistingPartialBarrier',
+      '@early[]',
+      '  $result[ok]',
+      '@OPTIONS',
+      'partial',
+      '@CLASS',
+      'ExistingPartialBarrier',
+      '@OPTIONS',
+      'partial',
+      '@run[]',
+      '  $result[ok]',
+      '@CLASS',
+      'FreshPartialFirst',
+      '@OPTIONS',
+      'partial',
+      'locals',
+      '@run[]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('invalid-partial-option') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const diagnostics = await client.waitForDiagnostics(
+        uri,
+        (items) =>
+          items.filter((item) => item.code === 'invalid-partial-option').length >= 7,
+      );
+      const straightAfter = {
+        code: 'invalid-partial-option',
+        source: 'parser3-apus',
+        severity: 2,
+        message: "'partial' option should be used straight after @CLASS",
+      };
+      const cantAppend = {
+        code: 'invalid-partial-option',
+        source: 'parser3-apus',
+        severity: 2,
+        message:
+          "can't append methods to 'ExistingStrict' - the class wasn't marked as partial",
+      };
+      expect(diagnostics).toEqual([
+        expect.objectContaining({
+          ...straightAfter,
+          range: { start: { line: 4, character: 0 }, end: { line: 4, character: 7 } },
+        }),
+        expect.objectContaining({
+          ...straightAfter,
+          range: { start: { line: 19, character: 0 }, end: { line: 19, character: 7 } },
+        }),
+        expect.objectContaining({
+          ...straightAfter,
+          range: { start: { line: 27, character: 0 }, end: { line: 27, character: 7 } },
+        }),
+        expect.objectContaining({
+          ...cantAppend,
+          range: { start: { line: 31, character: 0 }, end: { line: 31, character: 7 } },
+        }),
+        expect.objectContaining({
+          ...cantAppend,
+          range: { start: { line: 37, character: 0 }, end: { line: 37, character: 7 } },
+        }),
+        expect.objectContaining({
+          ...straightAfter,
+          range: { start: { line: 45, character: 0 }, end: { line: 45, character: 7 } },
+        }),
+        expect.objectContaining({
+          ...straightAfter,
+          range: { start: { line: 51, character: 0 }, end: { line: 51, character: 7 } },
+        }),
+      ]);
+
+      const existingUri = pathToFileURL(existingFile).href;
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri: existingUri,
+          languageId: 'parser3',
+          version: 1,
+          text: existingText,
+        },
+      });
+      expect(
+        await client.waitForDiagnostics(existingUri, (items) => items.length === 0),
+      ).toEqual([]);
     } finally {
       await client.close();
     }
@@ -3373,6 +3559,7 @@ describe('diagnostic settings', () => {
       'undefined-local': 'warning' as const,
       'implicit-self-field': 'off' as const,
       'missing-locals': 'warning' as const,
+      'invalid-partial-option': 'warning' as const,
       'option-key': 'off' as const,
       'untainted-json-html': 'warning' as const,
       'call-vs-construct': 'information' as const,
@@ -3394,6 +3581,7 @@ describe('diagnostic settings', () => {
       'undefined-local': 'information',
       'implicit-self-field': 'off',
       'missing-locals': 'warning',
+      'invalid-partial-option': 'warning',
       'option-key': 'warning',
       'untainted-json-html': 'warning',
       'call-vs-construct': 'information',

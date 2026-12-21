@@ -61,12 +61,18 @@ export interface ParserError extends Range {
   message: string;
 }
 
+export type ClassEvent =
+  | { kind: 'option'; name: string; range: Range }
+  | { kind: 'barrier' };
+
 export interface ClassDeclaration {
   name: string;
   range: Range;
   nameRange: Range;
   options: string[];
   optionRanges: Range[];
+  /** События блока класса в порядке исходника: опции и барьеры (`@BASE`, `@USE`, методы). */
+  events: ClassEvent[];
   allVarsLocal: boolean;
   baseName?: string;
   baseRange?: Range;

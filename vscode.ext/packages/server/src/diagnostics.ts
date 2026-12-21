@@ -1,5 +1,7 @@
 import {
+  CLASS_OPTIONS,
   CallSite,
+  ClassDeclaration,
   MethodDeclaration,
   ParseResult,
   Range,
@@ -24,6 +26,7 @@ export type DiagnosticRuleId =
   | 'undefined-local'
   | 'implicit-self-field'
   | 'missing-locals'
+  | 'invalid-partial-option'
   | 'option-key'
   | 'untainted-json-html'
   | 'call-vs-construct'
@@ -38,6 +41,7 @@ export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
   'undefined-local',
   'implicit-self-field',
   'missing-locals',
+  'invalid-partial-option',
   'option-key',
   'untainted-json-html',
   'call-vs-construct',
@@ -49,6 +53,7 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'undefined-local': 'warning',
   'implicit-self-field': 'warning',
   'missing-locals': 'warning',
+  'invalid-partial-option': 'warning',
   'option-key': 'warning',
   'untainted-json-html': 'warning',
   'call-vs-construct': 'warning',
@@ -753,6 +758,120 @@ function methodDocMarkerDiagnostics(file: IndexedFile): RuleItem[] {
         message: `Документация метода «@${method.name}» должна начинаться с «##», а не с одиночного «#»`,
       });
     }
+  }
+  return items;
+}
+
+const PARTIAL_AFTER_CLASS_MESSAGE =
+  "'partial' option should be used straight after @CLASS";
+
+type ExistingClassState = { exists: boolean; isPartial: boolean };
+
+const NEW_CLASS_STATE: ExistingClassState = { exists: false, isPartial: false };
+
+interface PartialHeaderScan {
+  markedPartial: boolean;
+  issue?: RuleItem;
+}
+
+function partialAfterClassIssue(range: Range): RuleItem {
+  return { range, message: PARTIAL_AFTER_CLASS_MESSAGE };
+}
+
+function scanPartialHeader(
+  decl: ClassDeclaration,
+  existing: ExistingClassState,
+): PartialHeaderScan {
+  let classHeaderOpen = true;
+  let optionBeforePartial = false;
+  let markedPartial = false;
+  for (const event of decl.events) {
+    if (event.kind === 'barrier') {
+      classHeaderOpen = false;
+      continue;
+    }
+    if (!CLASS_OPTIONS.has(event.name)) break;
+    if (event.name === 'partial') {
+      if (!classHeaderOpen) {
+        return { markedPartial, issue: partialAfterClassIssue(event.range) };
+      }
+      if (existing.exists) {
+        if (optionBeforePartial) {
+          return { markedPartial, issue: partialAfterClassIssue(event.range) };
+        }
+        if (!existing.isPartial) {
+          return {
+            markedPartial,
+            issue: {
+              range: event.range,
+              message: `can't append methods to '${decl.name}' - the class wasn't marked as partial`,
+            },
+          };
+        }
+        classHeaderOpen = false;
+        continue;
+      }
+      markedPartial = true;
+      continue;
+    }
+    if (classHeaderOpen) optionBeforePartial = true;
+  }
+  return { markedPartial };
+}
+
+function existingClassBeforeDeclaration(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+  decl: ClassDeclaration,
+): ExistingClassState {
+  // Порядок файлов без графа @USE неоднозначен: используется детерминированный порядок путей.
+  const declarations = new Map<string, { path: string; decl: ClassDeclaration }>();
+  const addDeclaration = (candidatePath: string, candidate: ClassDeclaration): void => {
+    if (candidate.name !== decl.name) return;
+    declarations.set(`${candidatePath}:${candidate.range.start}`, {
+      path: candidatePath,
+      decl: candidate,
+    });
+  };
+  for (const other of file.parse.symbols.classes) {
+    addDeclaration(file.path, other);
+  }
+  if (project) {
+    for (const entry of project.findClassDeclarations(decl.name)) {
+      addDeclaration(entry.file.path, entry.decl);
+    }
+  }
+  const previous = [...declarations.values()]
+    .filter(
+      (candidate) =>
+        candidate.path < file.path ||
+        (candidate.path === file.path &&
+          candidate.decl.range.start < decl.range.start),
+    )
+    .sort((a, b) =>
+      a.path === b.path
+        ? a.decl.range.start - b.decl.range.start
+        : a.path < b.path
+          ? -1
+          : 1,
+    );
+  if (previous.length === 0) return NEW_CLASS_STATE;
+  return {
+    exists: true,
+    isPartial: scanPartialHeader(previous[0]!.decl, NEW_CLASS_STATE).markedPartial,
+  };
+}
+
+function invalidPartialOptionDiagnostics(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+): RuleItem[] {
+  const items: RuleItem[] = [];
+  for (const decl of file.parse.symbols.classes) {
+    if (!decl.options.includes('partial')) continue;
+    const existing = existingClassBeforeDeclaration(file, project, decl);
+    const { issue } = scanPartialHeader(decl, existing);
+    if (issue) items.push(issue);
   }
   return items;
 }
@@ -1525,6 +1644,7 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   emitRule('undefined-local', undefinedLocalDiagnostics(file, project, infos));
   emitRule('implicit-self-field', implicitSelfDiagnostics(file, project, infos));
   emitRule('missing-locals', missingLocalsDiagnostics(file));
+  emitRule('invalid-partial-option', invalidPartialOptionDiagnostics(file, project));
   emitRule('option-key', optionKeyDiagnostics(file, project));
   emitRule('untainted-json-html', untaintedJsonHtmlDiagnostics(file, project));
   emitRule('call-vs-construct', callVsConstructDiagnostics(file, project));

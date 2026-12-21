@@ -800,6 +800,29 @@ describe('TextMate grammar', () => {
     expect(lineHasScope(getLine(lines, 'After'), 'string.regexp.parser3')).toBe(false);
   });
 
+  it('highlights leading-dot numeric literals and keeps unary minus as an operator', () => {
+    const source = ['^eval(.5)', '^eval(-.5)', '^eval(123.45)', '^eval(0x1F)'].join('\n');
+    const lines = tokenizeLines(source);
+
+    const dotLine = getLine(lines, '^eval(.5)');
+    expect(hasScope(tokenExact(dotLine, '.5').scopes, 'constant.numeric.parser3')).toBe(true);
+
+    const negativeLine = getLine(lines, '^eval(-.5)');
+    expect(
+      hasScope(tokenExact(negativeLine, '-').scopes, 'keyword.operator.symbolic.parser3'),
+    ).toBe(true);
+    expect(
+      hasScope(tokenExact(negativeLine, '.5').scopes, 'constant.numeric.parser3'),
+    ).toBe(true);
+
+    expect(
+      hasScope(tokenExact(getLine(lines, '^eval(123.45)'), '123.45').scopes, 'constant.numeric.parser3'),
+    ).toBe(true);
+    expect(
+      hasScope(tokenExact(getLine(lines, '^eval(0x1F)'), '0x1F').scopes, 'constant.numeric.parser3'),
+    ).toBe(true);
+  });
+
   it('highlights P3 code inside dynamic variable segments', () => {
     const linesSource = [
       '$add($previous_row.[$j] + 1)',

@@ -10,6 +10,28 @@
 
 ## [Unreleased]
 
+### Добавлено
+
+- Диагностика `invalid-partial-option` повторяет правила `@OPTIONS partial`
+  из upstream. В новом классе `partial` допустим после `locals`, `static`
+  или `dynamic`, но не после метода, `@BASE` или `@USE`. Существующий класс
+  получает `'partial' option should be used straight after @CLASS`, если
+  перед `partial` стоят другие опции или если `partial` повторяется после
+  успешного переоткрытия. Класс без отметки `partial` получает
+  `can't append methods to '<name>' - the class wasn't marked as partial`.
+  Сервер определяет, существует ли класс, по текущему файлу
+  и индексу проекта; настройка —
+  `parser3-apus.diagnostics.invalid-partial-option`
+  (`off`/`warning`/`information`, по умолчанию `warning`).
+
+### Исправлено
+
+- Файловый парсер больше не выдаёт приближённую ошибку
+  `invalid-partial-option` для любого класса с методами: проверку теперь
+  выполняет серверная диагностика по правилу upstream.
+- Базовая подсветка выделяет числа вида `.5` как
+  `constant.numeric.parser3`; минус перед числом остаётся оператором.
+
 ## [0.4.0] - 2026-12-21
 
 ### Изменено

@@ -222,6 +222,16 @@
           "default": "warning",
           "description": "Diagnostic level for classes that use local variables without @OPTIONS locals."
         },
+        "parser3-apus.diagnostics.invalid-partial-option": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for misplaced 'partial' option and reopening a class without 'partial'."
+        },
         "parser3-apus.diagnostics.option-key": {
           "type": "string",
           "enum": [

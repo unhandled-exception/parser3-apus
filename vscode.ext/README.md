@@ -217,7 +217,7 @@ Node.js. Release notes live in [CHANGELOG.md](https://github.com/unhandled-excep
   extension does not parse PL/SQL or T-SQL.
 
 - LSP diagnostics are published on document open and change: parser syntax
-  errors are always errors, and eight rules are configurable (source
+  errors are always errors, and nine rules are configurable (source
   `parser3-apus`, `warning` by default): `undefined-local` (bare read of a
   name missing from parameters, locals, class fields and methods in a method
   with parameters or locals, or in an `@OPTIONS locals` class; templates,
@@ -228,7 +228,15 @@ Node.js. Release notes live in [CHANGELOG.md](https://github.com/unhandled-excep
   read of a known storage field or module in an `@OPTIONS locals` class
   resolves through `$self`; `$CSQL`, `$core` and explicit `@GET_*`/`@SET_*`
   property reads are skipped), `missing-locals` (class without `@OPTIONS locals` with `$lName`
-  local assignments or `^for`), `option-key` (typo in a documented
+  local assignments or `^for`), `invalid-partial-option` (the diagnostic
+  repeats upstream rules for `partial`. A new class accepts `partial` after
+  `locals`/`static`/`dynamic`, while `partial` after a method, `@BASE` or
+  `@USE` reports `'partial' option should be used straight after @CLASS`. An
+  existing class reports that message when other options precede `partial` or
+  when `partial` is repeated after a successful reopen. An existing class that
+  was not marked partial reports
+  `can't append methods to '<name>' - the class wasn't marked as partial`),
+  `option-key` (typo in a documented
   `## aOptions.<name>` option, in ORM data keys `new`, `modify`, `shift`,
   `modifyAll`, or in `orderBy`, `groupBy` keys of `all`, `select`, `delete`,
   `shift`, `modifyAll`, `aggregate` and `_defaultOrderBy`/`_defaultGroupBy`;
@@ -254,7 +262,9 @@ Node.js. Release notes live in [CHANGELOG.md](https://github.com/unhandled-excep
   and `main`/template directives go at the start of the file before the first
   code line. Suppressions from nested scopes are combined; parser errors and
   `nolint-directive` are never suppressed.
-  Quick fixes exist for the first five rules and `method-doc-marker`: replace
+  Quick fixes exist for `undefined-local`, `implicit-self-field`,
+  `missing-locals`, `option-key`, `untainted-json-html` and
+  `method-doc-marker`: replace
   a typo with the nearest local or parameter, replace an implicit read with
   `$self`, add `@OPTIONS locals`, replace an option key with the suggestion,
   wrap clean output in `^taint[html]`, and replace `#` with `##`. Each rule
@@ -296,6 +306,7 @@ Node.js. Release notes live in [CHANGELOG.md](https://github.com/unhandled-excep
 | `parser3-apus.diagnostics.undefined-local` | `warning` | Diagnostic level for undefined local variables and parameters: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.implicit-self-field` | `warning` | Diagnostic level for implicit `$self` field reads in `@OPTIONS locals` classes: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.missing-locals` | `warning` | Diagnostic level for classes that use local variables without `@OPTIONS locals`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.invalid-partial-option` | `warning` | Diagnostic level for misplaced `partial` and reopening a class without `partial`: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.option-key` | `warning` | Diagnostic level for typos in documented options and ORM field keys: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.untainted-json-html` | `warning` | Diagnostic level for untainted `^json:string` output in HTML: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Diagnostic level for known collection/string methods written without `^`: `off`, `warning`, `information`. |
@@ -375,7 +386,7 @@ example, describe a custom SQL helper or wrapper in
 ## Limitations
 
 - No completion or unresolved-reference diagnostics in v1. Diagnostics cover
-  only the eight rules above.
+  only the nine rules above.
 - The extension does not resolve dynamic paths, names or receivers,
   `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
   produces no false jumps or diagnostics for them. Template path resolution
@@ -611,7 +622,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   вложенные вызовы оставляет Parser3-дырами. PL/SQL и T-SQL расширение не
   разбирает.
 - LSP публикует диагностики при открытии и изменении документа: синтаксические
-  ошибки разбора всегда имеют уровень error, а восемь правил настраиваются
+  ошибки разбора всегда имеют уровень error, а девять правил настраиваются
   (источник `parser3-apus`, по умолчанию `warning`): `undefined-local`
   (чтение имени, которого нет среди параметров, локальных переменных, полей
   и методов класса, в методе с параметрами или локальными переменными либо
@@ -621,7 +632,15 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   с динамическим `defProperty`/`defReadProperty`/`defReadWriteProperty` пропускаются),
   `implicit-self-field` (чтение известного поля или модуля в классе с
   `@OPTIONS locals` берётся из `$self`; `$CSQL`, `$core` и явные чтения `@GET_*`/`@SET_*` пропускаются), `missing-locals` (класс без
-  `@OPTIONS locals` с присваиваниями `$lName` или `^for`), `option-key` (опечатка
+  `@OPTIONS locals` с присваиваниями `$lName` или `^for`), `invalid-partial-option` (диагностика повторяет правила upstream для `partial`.
+  Новый класс допускает `partial` после `locals`/`static`/`dynamic`,
+  а `partial` после метода, `@BASE` или `@USE` даёт сообщение
+  `'partial' option should be used straight after @CLASS`. Существующий класс
+  получает это сообщение, если перед `partial` указаны другие опции или
+  если `partial` повторяется после успешного переоткрытия. Существующий
+  класс без отметки `partial` сообщает
+  `can't append methods to '<name>' - the class wasn't marked as partial`),
+  `option-key` (опечатка
   в документированной опции `## aOptions.<name>`, в ключах данных ORM `new`,
   `modify`, `shift`, `modifyAll` или в ключах `orderBy`, `groupBy` вызовов
   `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate` и
@@ -647,7 +666,8 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   а директива `main`/шаблона — в начале файла до первой строки кода.
   Подавления из вложенных областей складываются; ошибки парсера и
   `nolint-directive` не подавляются.
-  Для первых пяти правил и `method-doc-marker` есть быстрые исправления:
+  Для правил `undefined-local`, `implicit-self-field`, `missing-locals`,
+  `option-key`, `untainted-json-html` и `method-doc-marker` есть быстрые исправления:
   заменить опечатку на ближайшую локальную переменную или параметр, заменить
   неявное чтение на `$self`, добавить `@OPTIONS locals`, заменить ключ опции на
   подсказанный, обернуть чистый вывод в `^taint[html]` и заменить `#` на `##`.
@@ -690,6 +710,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.diagnostics.undefined-local` | `warning` | Уровень диагностики неопределённых локальных переменных и параметров: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.implicit-self-field` | `warning` | Уровень диагностики неявного чтения поля через `$self` в классах с `@OPTIONS locals`: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.missing-locals` | `warning` | Уровень диагностики классов с локальными переменными без `@OPTIONS locals`: `off`, `warning`, `information`. |
+| `parser3-apus.diagnostics.invalid-partial-option` | `warning` | Уровень диагностики неправильного положения `partial` и повторного открытия класса без `partial`: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.option-key` | `warning` | Уровень диагностики опечаток в документированных опциях и ORM-ключах: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.untainted-json-html` | `warning` | Уровень диагностики вывода чистого результата `^json:string` в HTML: `off`, `warning`, `information`. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Уровень диагностики известных методов коллекций и строк без `^`: `off`, `warning`, `information`. |
@@ -769,7 +790,7 @@ SQL-настройки и данные каталога расширение х
 ## Ограничения
 
 - В v1 нет автодополнения и диагностик неразрешённых ссылок. Диагностики
-  покрывают только восемь правил выше.
+  покрывают только девять правил выше.
 - Расширение не разрешает динамические пути, имена и получатели, код
   `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
   них ложных переходов и диагностик. Разрешение путей шаблонов приближает
