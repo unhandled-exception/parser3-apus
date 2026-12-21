@@ -20,11 +20,20 @@ import {
   buildVariableIndex,
   findVariableTargetAt,
 } from './variables';
-import { damerauLevenshtein } from './diagnostics';
+import { DiagnosticRuleId, damerauLevenshtein } from './diagnostics';
 import { CancellationCheck } from './util';
 
 const BASE_DIRECTIVE_PATTERN = /^@BASE(?:\s|$)/;
 const OPTIONS_DIRECTIVE_PATTERN = /^@OPTIONS(?:\s|$)/;
+
+export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> = new Set([
+  'undefined-local',
+  'implicit-self-field',
+  'missing-locals',
+  'option-key',
+  'untainted-json-html',
+  'method-doc-marker',
+]);
 
 interface PropertyAccess {
   className: string;
@@ -544,6 +553,7 @@ function diagnosticQuickFixes(
     if (seen.has(key)) continue;
     seen.add(key);
     const code = diagnostic.code;
+    if (!DIAGNOSTIC_QUICK_FIX_RULES.has(code as DiagnosticRuleId)) continue;
     if (code === 'undefined-local') {
       const name = file.text.slice(range.start, range.end);
       let best: { name: string; distance: number } | undefined;

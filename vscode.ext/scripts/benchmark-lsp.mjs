@@ -12,6 +12,7 @@ const extRoot = path.resolve(scriptDir, '..');
 
 const catalogPath = path.join(extRoot, 'packages', 'catalog', 'dist', 'index.js');
 const serverIndexPath = path.join(extRoot, 'packages', 'server', 'dist', 'index.js');
+const diagnosticsPath = path.join(extRoot, 'packages', 'server', 'dist', 'diagnostics.js');
 const variablesPath = path.join(extRoot, 'packages', 'server', 'dist', 'variables.js');
 const parserPath = path.join(extRoot, 'packages', 'parser', 'dist', 'index.js');
 const serverBundle = path.join(extRoot, 'packages', 'server', 'dist', 'parser3-apus-lsp.js');
@@ -24,7 +25,19 @@ for (const file of [catalogPath, serverIndexPath, variablesPath, parserPath, ser
 
 const { validateCatalog } = require(catalogPath);
 const { parse } = require(parserPath);
-const { buildVariableIndex } = require(variablesPath);
+const diagnosticsModule = require(diagnosticsPath);
+const variablesModule = require(variablesPath);
+const counters = { collectDiagnostics: 0, buildVariableIndex: 0 };
+const originalCollectDiagnostics = diagnosticsModule.collectDiagnostics;
+const originalBuildVariableIndex = variablesModule.buildVariableIndex;
+diagnosticsModule.collectDiagnostics = (...args) => {
+  counters.collectDiagnostics++;
+  return originalCollectDiagnostics(...args);
+};
+variablesModule.buildVariableIndex = (...args) => {
+  counters.buildVariableIndex++;
+  return originalBuildVariableIndex(...args);
+};
 const {
   WorkspaceManager,
   collectDiagnostics,
@@ -32,6 +45,7 @@ const {
   lintWorkspace,
   DEFAULT_DIAGNOSTIC_RULES,
 } = require(serverIndexPath);
+const buildVariableIndex = variablesModule.buildVariableIndex;
 
 const repeats = Math.max(1, Number(process.env.BENCH_REPEATS || 3));
 const externalRoots = (process.env.BENCH_ROOTS || '')
@@ -65,8 +79,9 @@ function createSyntheticWorkspace() {
   }
   writeFile(root, 'src/generated.generated.p', '@CLASS\nGenerated\n');
 
+  const fieldCount = 2000;
   const fieldLines = [];
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < fieldCount; i++) {
     fieldLines.push(`    $.field${i}[$.label[Field ${i}]]`);
   }
   writeFile(
@@ -78,7 +93,7 @@ function createSyntheticWorkspace() {
   const optionCalls = [];
   for (let i = 0; i < 12; i++) {
     optionCalls.push(
-      `  ^self.sut.new[$.field${i % 400}[1] $.field${(i + 1) % 400}[2] $.field${(i + 2) % 400}[3] $.field${(i + 3) % 400}[4] $.field${(i + 4) % 400}[5]]`,
+      `  ^self.sut.new[$.field${i % fieldCount}[1] $.field${(i + 1) % fieldCount}[2] $.field${(i + 2) % fieldCount}[3] $.field${(i + 3) % fieldCount}[4] $.field${(i + 4) % fieldCount}[5]]`,
     );
   }
   writeFile(
@@ -168,7 +183,6 @@ async function runLspEditFlow(roots, targetPath) {
   const pending = new Map();
   const diagnosticsByUri = new Map();
   const publicationCounts = new Map();
-  const notifications = [];
   const waiters = new Set();
 
   const onMessage = (message) => {
@@ -183,7 +197,6 @@ async function runLspEditFlow(roots, targetPath) {
       diagnosticsByUri.set(diagUri, diagnostics);
       publicationCounts.set(diagUri, (publicationCounts.get(diagUri) ?? 0) + 1);
     }
-    notifications.push(message);
     for (const waiter of [...waiters]) waiter();
   };
   child.stdout.on('data', (chunk) => {
@@ -205,15 +218,16 @@ async function runLspEditFlow(roots, targetPath) {
   child.stderr.on('data', () => {});
 
   const send = (method, params) => {
+    const id =
+      method === 'initialize' || method === 'shutdown' ? nextId++ : undefined;
     const payload = JSON.stringify({
       jsonrpc: '2.0',
-      ...(method === 'initialize' || method === 'shutdown' ? { id: nextId++ } : {}),
+      ...(id !== undefined ? { id } : {}),
       method,
       params,
     });
-    const idMatch = JSON.parse(payload).id;
     const promise = new Promise((resolve) => {
-      if (typeof idMatch === 'number') pending.set(idMatch, resolve);
+      if (id !== undefined) pending.set(id, resolve);
     });
     child.stdin.write(
       `Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`,
@@ -277,7 +291,7 @@ async function runLspEditFlow(roots, targetPath) {
       ]);
       send('exit', null);
     } catch {
-      // ignore shutdown errors
+      // игнорируем ошибки остановки
     }
     child.kill();
   }
@@ -367,11 +381,15 @@ async function main() {
       diagnostics[0];
     if (quickFixDiagnostic) {
       const position = quickFixDiagnostic.range.start;
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
       const actions = await measure(
         'getCodeActionsForFile(target)',
         () => getCodeActionsForFile(project, file, position, diagnostics),
       );
-      console.log(`code actions returned: ${actions.length}`);
+      console.log(
+        `codeAction counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${actions.length}`,
+      );
     }
 
     await measure(

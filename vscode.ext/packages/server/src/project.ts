@@ -2306,6 +2306,7 @@ export class ProjectIndex {
     this.constructorManagedFieldsByClass.clear();
     this.resetInferenceCaches();
     this.ormFields = [];
+    this.ormFieldDeclarationsCache = undefined;
     this.hashKeyDeclarationsByFile.clear();
     this.variableClassTypes.clear();
     for (const [className, methods] of this.methodsByClass) {
@@ -3132,7 +3133,7 @@ export class ProjectIndex {
 
   getOrmFieldDeclarations(isCancelled?: CancellationCheck): OrmFieldDeclaration[] {
     if (isCancelled?.()) return [];
-    if (this.ormFieldDeclarationsCache) return this.ormFieldDeclarationsCache;
+    if (this.ormFieldDeclarationsCache) return this.ormFieldDeclarationsCache.slice();
     const out: OrmFieldDeclaration[] = [];
     for (const declaration of this.ormFields) {
       if (isCancelled?.()) return [];

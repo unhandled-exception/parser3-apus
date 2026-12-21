@@ -1,5 +1,11 @@
 export * from './types';
 export {
+  isAsciiDigitCode,
+  isAsciiHexCode,
+  isAsciiLetterCode,
+  isUnicodeWhitespaceCode,
+} from './char-classes';
+export {
   CLASS_OPTIONS,
   Parser,
   parse,

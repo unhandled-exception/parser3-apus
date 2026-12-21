@@ -18,9 +18,15 @@ import {
   collectForeachScopes,
   splitTopLevelSemicolon,
 } from './foreach';
-import { IndexedFile, ProjectIndex, StaticValue } from './project';
+import {
+  IndexedFile,
+  OrmFieldDeclaration,
+  ProjectIndex,
+  StaticValue,
+} from './project';
 import { leadingMethodCommentLines } from './doc-comments';
 import { analyzeNolint } from './nolint';
+import { CancellationCheck } from './util';
 
 export type DiagnosticRuleId =
   | 'undefined-local'
@@ -169,6 +175,7 @@ export interface DiagnosticsContext {
   file: IndexedFile;
   project?: ProjectIndex;
   rules: DiagnosticRuleSettings;
+  isCancelled?: CancellationCheck;
 }
 
 type RuleItem = { range: Range; message: string; data?: unknown };
@@ -1045,7 +1052,10 @@ interface OptionKeyModelInfo {
   fields: Set<string>;
 }
 
-type OptionKeyModelCache = Map<string, OptionKeyModelInfo>;
+interface OptionKeyModelCache {
+  byClasses: Map<string, OptionKeyModelInfo>;
+  ormDeclarations?: OrmFieldDeclaration[];
+}
 
 function optionKeyModelInfo(
   project: ProjectIndex,
@@ -1054,7 +1064,7 @@ function optionKeyModelInfo(
 ): OptionKeyModelInfo {
   const normalized = [...new Set(classes)].filter(Boolean).sort();
   const cacheKey = normalized.join('\0');
-  const cached = cache.get(cacheKey);
+  const cached = cache.byClasses.get(cacheKey);
   if (cached) return cached;
   const hierarchy = classHierarchyAndMixins(project, normalized);
   let hasDefault = false;
@@ -1069,12 +1079,14 @@ function optionKeyModelInfo(
   }
   const fields = new Set<string>();
   if (!hasDefault) {
-    for (const declaration of project.getOrmFieldDeclarations()) {
+    const declarations =
+      cache.ormDeclarations ??= project.getOrmFieldDeclarations();
+    for (const declaration of declarations) {
       if (hierarchy.has(declaration.className)) fields.add(declaration.name);
     }
   }
   const info = { hasDefaultGetter: hasDefault, fields };
-  cache.set(cacheKey, info);
+  cache.byClasses.set(cacheKey, info);
   return info;
 }
 
@@ -1152,7 +1164,7 @@ function optionKeyDiagnostics(
   const items: RuleItem[] = [];
   const parsed = file.parse;
   const text = file.text;
-  const modelCache: OptionKeyModelCache = new Map();
+  const modelCache: OptionKeyModelCache = { byClasses: new Map() };
 
   const documentedByMethod = new Map<string, Map<string, Set<string>>>();
   for (const method of parsed.symbols.methods) {
@@ -1638,7 +1650,7 @@ function callVsConstructDiagnostics(
 }
 
 export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
-  const { file, project, rules } = context;
+  const { file, project, rules, isCancelled } = context;
   const parsed = file.parse;
   const text = file.text;
   let methodInfos: Map<string, MethodLocalInfo> | undefined;
@@ -1665,8 +1677,9 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   let nolint: ReturnType<typeof analyzeNolint> | undefined;
   const nolintInfo = () => (nolint ??= analyzeNolint(file, SUPPRESSIBLE_RULE_IDS));
   const emitRule = (rule: DiagnosticRuleId, compute: () => RuleItem[]) => {
-    if (rules[rule] === 'off') return;
+    if (rules[rule] === 'off' || isCancelled?.()) return;
     const items = compute();
+    if (isCancelled?.()) return;
     const visible = items.filter(
       (item) => !nolintInfo().isSuppressed(rule, item.range.start),
     );

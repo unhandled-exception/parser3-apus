@@ -7,12 +7,12 @@ const globRegexCache = new Map<string, RegExp>();
 const regexCache = new Map<string, RegExp | undefined>();
 const MAX_REGEX_CACHE_SIZE = 1000;
 
-function cacheRegex(key: string, regex: RegExp | undefined): void {
-  if (regexCache.size >= MAX_REGEX_CACHE_SIZE) {
-    const oldest = regexCache.keys().next().value;
-    if (oldest !== undefined) regexCache.delete(oldest);
+function cacheBounded<K, V>(map: Map<K, V>, key: K, value: V): void {
+  if (map.size >= MAX_REGEX_CACHE_SIZE) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
   }
-  regexCache.set(key, regex);
+  map.set(key, value);
 }
 
 export function cachedRegExp(source: string, flags = ''): RegExp | undefined {
@@ -24,7 +24,7 @@ export function cachedRegExp(source: string, flags = ''): RegExp | undefined {
   } catch {
     compiled = undefined;
   }
-  cacheRegex(key, compiled);
+  cacheBounded(regexCache, key, compiled);
   return compiled;
 }
 
@@ -59,11 +59,7 @@ export function globToRegExp(glob: string): RegExp {
     i++;
   }
   const regex = new RegExp(`^${pattern}$`);
-  if (globRegexCache.size >= MAX_REGEX_CACHE_SIZE) {
-    const oldest = globRegexCache.keys().next().value;
-    if (oldest !== undefined) globRegexCache.delete(oldest);
-  }
-  globRegexCache.set(glob, regex);
+  cacheBounded(globRegexCache, glob, regex);
   return regex;
 }
 

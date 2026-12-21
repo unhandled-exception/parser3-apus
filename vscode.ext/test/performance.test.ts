@@ -101,6 +101,44 @@ describe('hot path caches', () => {
         .map((field) => field.name)
         .sort(),
     ).toEqual(['fieldA', 'fieldB']);
+
+    fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sub', '.gitignore'), 'deep.p\n');
+    fs.writeFileSync(path.join(dir, 'sub', 'deep.p'), '@CLASS\nDeep\n');
+    await project.initializeAsync();
+    expect(
+      project
+        .getFiles()
+        .map((file) => path.relative(dir, file.path).split(path.sep).join('/'))
+        .sort(),
+    ).toEqual(['ignored.p', 'main.p']);
+  });
+
+  it('invalidates cached ORM fields when metadata rebuild removes them', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'main.p');
+    const text = '@CLASS\nBase\n@create[]\n  ^self.addFields[$.fieldA[]]\n@run[]\n  $result[ok]\n';
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const project = new ProjectIndex(dir, loaded.snapshot);
+    project.initialize();
+    expect(project.getOrmFieldDeclarations().map((field) => field.name)).toEqual(['fieldA']);
+
+    const newText = '@CLASS\nBase\n@run[]\n  $result[ok]\n';
+    await project.updateOpenDocumentAsync(
+      pathToFileURL(filePath).href,
+      newText,
+      parse(newText, { file: filePath }),
+      undefined,
+      false,
+    );
+    await project.refreshMetadataAsync();
+    expect(project.getOrmFieldDeclarations()).toEqual([]);
   });
 
   it('does not run disabled diagnostics rules', () => {

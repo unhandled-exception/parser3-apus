@@ -20,6 +20,7 @@ import {
 } from '../packages/server/src';
 import { getHoverForFile } from '../packages/server/src/hover';
 import { cachedRegExp, globToRegExp } from '../packages/server/src/util';
+import * as variables from '../packages/server/src/variables';
 
 const tmpDirs: string[] = [];
 
@@ -126,6 +127,7 @@ describe('fast hover and quick fix paths', () => {
     const diagnostics = collectDiagnostics({ file: file!, project, rules });
     expect(diagnostics.map((item) => item.code)).toEqual(['undefined-local']);
     const getFiles = vi.spyOn(project, 'getFiles');
+    const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
     const actions = getCodeActions(
       workspace,
       uri,
@@ -134,6 +136,7 @@ describe('fast hover and quick fix paths', () => {
     );
     expect(actions.map((action) => action.title)).toContain('Заменить на $aParam');
     expect(getFiles).not.toHaveBeenCalled();
+    expect(buildVariableIndex).not.toHaveBeenCalled();
   });
 
   it('answers hover from the local file without an initialized project index', () => {

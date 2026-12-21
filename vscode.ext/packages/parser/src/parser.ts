@@ -21,6 +21,12 @@ import {
   UseCall,
   VariableOccurrence,
 } from './types';
+import {
+  isAsciiDigitCode,
+  isAsciiHexCode,
+  isAsciiLetterCode,
+  isUnicodeWhitespaceCode,
+} from './char-classes';
 
 const ESCAPABLE = new Set(['^', '$', ';', '@', '(', ')', '[', ']', '{', '}', '"', ':', '#']);
 
@@ -109,38 +115,8 @@ const SCRIPT_TAG_RE = /^<script(?=[\s/>])/i;
 const STYLE_TAG_RE = /^<style(?=[\s/>])/i;
 const TRAILING_SPACE_TAB_RE = /[ \t]+$/;
 
-function isAsciiDigitCode(code: number): boolean {
-  return code >= 48 && code <= 57;
-}
-
-function isAsciiHexCode(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 70) ||
-    (code >= 97 && code <= 102)
-  );
-}
-
-function isAsciiLetterCode(code: number): boolean {
-  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-}
-
 function isWhitespaceChar(ch: string | undefined): boolean {
-  if (!ch) return false;
-  const code = ch.charCodeAt(0);
-  return (
-    code === 0x20 ||
-    (code >= 0x09 && code <= 0x0d) ||
-    code === 0xa0 ||
-    code === 0x1680 ||
-    (code >= 0x2000 && code <= 0x200a) ||
-    code === 0x2028 ||
-    code === 0x2029 ||
-    code === 0x202f ||
-    code === 0x205f ||
-    code === 0x3000 ||
-    code === 0xfeff
-  );
+  return !!ch && isUnicodeWhitespaceCode(ch.charCodeAt(0));
 }
 
 function isDigitChar(ch: string | undefined): boolean {

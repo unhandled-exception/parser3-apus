@@ -3,7 +3,7 @@ import * as path from 'path';
 import { relativePathInside } from './util';
 
 interface GitignoreRule {
-  base: string;
+  baseDepth: number;
   negated: boolean;
   directoryOnly: boolean;
   matchesFullPath: boolean;
@@ -110,7 +110,7 @@ function globToRegExp(pattern: string): RegExp {
   return new RegExp(`^${out}$`);
 }
 
-function parseGitignore(text: string, base: string): GitignoreRule[] {
+function parseGitignore(text: string, baseDepth: number): GitignoreRule[] {
   const rules: GitignoreRule[] = [];
   for (const rawLine of text.split(/\r?\n/)) {
     let line = trimTrailingSpaces(rawLine);
@@ -132,7 +132,7 @@ function parseGitignore(text: string, base: string): GitignoreRule[] {
     }
     if (!line) continue;
     rules.push({
-      base,
+      baseDepth,
       negated,
       directoryOnly,
       matchesFullPath: anchored || line.includes('/'),
@@ -153,14 +153,14 @@ export class GitignoreMatcher {
     this.enabled = enabled;
   }
 
-  private rulesForDir(dir: string): GitignoreRule[] {
+  private rulesForDir(dir: string, baseDepth: number): GitignoreRule[] {
     const cached = this.dirRules.get(dir);
     if (cached) return cached;
     let rules: GitignoreRule[] = [];
     try {
       rules = parseGitignore(
         fs.readFileSync(path.join(dir, '.gitignore'), 'utf8'),
-        dir,
+        baseDepth,
       );
     } catch {
       // .gitignore отсутствует или каталог недоступен — правил нет.
@@ -171,11 +171,10 @@ export class GitignoreMatcher {
 
   isIgnored(filePath: string, isDirectory = false): boolean {
     if (!this.enabled) return false;
-    const resolved = path.resolve(filePath);
-    const cacheKey = `${isDirectory ? 'd' : 'f'}:${resolved}`;
+    const cacheKey = `${isDirectory ? 'd' : 'f'}:${filePath}`;
     const cached = this.ignoredByPath.get(cacheKey);
     if (cached !== undefined) return cached;
-    const result = this.computeIgnored(resolved, isDirectory);
+    const result = this.computeIgnored(path.resolve(filePath), isDirectory);
     this.ignoredByPath.set(cacheKey, result);
     return result;
   }
@@ -188,18 +187,18 @@ export class GitignoreMatcher {
     const active: GitignoreRule[] = [];
     for (let i = 0; i < components.length; i++) {
       const isDir = i < components.length - 1 ? true : isDirectory;
-      active.push(...this.rulesForDir(currentDir));
-      const target = path.join(currentDir, components[i]!);
+      active.push(...this.rulesForDir(currentDir, i));
+      const component = components[i]!;
       let ignored = false;
       for (const rule of active) {
         if (rule.directoryOnly && !isDir) continue;
-        const relToBase = relativePathInside(rule.base, target);
-        if (relToBase === undefined) continue;
-        const subject = rule.matchesFullPath ? relToBase : components[i]!;
+        const subject = rule.matchesFullPath
+          ? components.slice(rule.baseDepth, i + 1).join('/')
+          : component;
         if (rule.regex.test(subject)) ignored = !rule.negated;
       }
       if (ignored) return true;
-      if (i < components.length - 1) currentDir = target;
+      if (i < components.length - 1) currentDir = path.join(currentDir, component);
     }
     return false;
   }
