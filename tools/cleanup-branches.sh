@@ -153,31 +153,31 @@ for branch in $(git for-each-ref --format='%(refname:short)' refs/heads | sort);
 		continue
 	fi
 
+	deleted=0
 	case "$reason" in
 		ancestry:*)
 			# `git branch -d` проверяет только HEAD/upstream, а не базу, по
 			# которой доказан merge; после проверки ancestry откатываемся на -D,
 			# если ветка влита в master или origin/*.
-			if ! git branch -d "$branch" >/dev/null 2>&1; then
-				if ! git branch -D "$branch" >/dev/null 2>&1; then
-					echo "ERROR: git branch -D failed for $branch" >&2
-					FAILED=1
-					continue
-				fi
+			if git branch -d "$branch" >/dev/null 2>&1; then
+				deleted=1
+			elif git branch -D "$branch" >/dev/null 2>&1; then
+				deleted=1
 			fi
-			DELETED=$((DELETED + 1))
-			echo "deleted $branch ($reason)"
 			;;
 		patch-id:*)
 			if git branch -D "$branch" >/dev/null 2>&1; then
-				DELETED=$((DELETED + 1))
-				echo "deleted $branch ($reason)"
-			else
-				echo "ERROR: git branch -D failed for $branch" >&2
-				FAILED=1
+				deleted=1
 			fi
 			;;
 	esac
+	if [ "$deleted" -eq 1 ]; then
+		DELETED=$((DELETED + 1))
+		echo "deleted $branch ($reason)"
+	else
+		echo "ERROR: git branch -D failed for $branch" >&2
+		FAILED=1
+	fi
 done
 
 if [ "$APPLY" -eq 0 ]; then

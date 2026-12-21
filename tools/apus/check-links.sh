@@ -46,7 +46,6 @@ bad=0
 for pattern in "$@"; do
 	case "$pattern" in
 		+*)
-			required_seen=1
 			required=${pattern#+}
 			if ! printf '%s\n' "$links" | grep -qi -- "$required"; then
 				printf 'check-links: %s does not link %s dynamically\n' "$bin" "$required" >&2

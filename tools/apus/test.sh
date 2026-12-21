@@ -37,6 +37,12 @@ verbose=0
 coverage_target=unit
 coverage_html=0
 coverage_pending=0
+add_selector() {
+	case " $selectors " in
+		*" $1 "*) ;;
+		*) selectors="$selectors $1" ;;
+	esac
+}
 for arg in "$@"; do
 	if [ "$coverage_pending" -eq 1 ]; then
 		case "$arg" in
@@ -72,24 +78,15 @@ for arg in "$@"; do
 			coverage_html=1
 			;;
 		unit|sh|golden|ref|lint|sanitize)
-			case " $selectors " in
-				*" $arg "*) ;;
-				*) selectors="$selectors $arg" ;;
-			esac
+			add_selector "$arg"
 			;;
 		coverage)
-			case " $selectors " in
-				*" coverage "*) ;;
-				*) selectors="$selectors coverage" ;;
-			esac
+			add_selector coverage
 			coverage_pending=1
 			;;
 		all)
 			for selector in unit sh golden ref lint sanitize; do
-				case " $selectors " in
-					*" $selector "*) ;;
-					*) selectors="$selectors $selector" ;;
-				esac
+				add_selector "$selector"
 			done
 			;;
 		*)
