@@ -79,7 +79,7 @@ function createSyntheticWorkspace() {
   }
   writeFile(root, 'src/generated.generated.p', '@CLASS\nGenerated\n');
 
-  const fieldCount = 2000;
+  const fieldCount = 2100;
   const fieldLines = [];
   for (let i = 0; i < fieldCount; i++) {
     fieldLines.push(`    $.field${i}[$.label[Field ${i}]]`);
@@ -91,10 +91,14 @@ function createSyntheticWorkspace() {
   );
 
   const optionCalls = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 30; i++) {
     optionCalls.push(
       `  ^self.sut.new[$.field${i % fieldCount}[1] $.field${(i + 1) % fieldCount}[2] $.field${(i + 2) % fieldCount}[3] $.field${(i + 3) % fieldCount}[4] $.field${(i + 4) % fieldCount}[5]]`,
     );
+  }
+  const extraDocs = [];
+  for (let i = 0; i < 20; i++) {
+    extraDocs.push(`@doc${i}[]`, `# old marker ${i}`, '  $result[ok]');
   }
   writeFile(
     root,
@@ -115,6 +119,7 @@ function createSyntheticWorkspace() {
       '@doc[]',
       '# single marker',
       '  $result[ok]',
+      ...extraDocs,
       '',
     ].join('\n'),
   );
@@ -372,7 +377,8 @@ async function main() {
       1,
     );
 
-    await measure('buildVariableIndex', () => buildVariableIndex(project), 2);
+    await measure('buildVariableIndex (first)', () => buildVariableIndex(project), 1);
+    await measure('buildVariableIndex (repeat)', () => buildVariableIndex(project), repeats);
 
     const quickFixDiagnostic =
       diagnostics.find((item) => item.code === 'undefined-local') ??

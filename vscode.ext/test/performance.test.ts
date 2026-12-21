@@ -10,6 +10,7 @@ import {
   ProjectIndex,
   WorkspaceManager,
   collectDiagnostics,
+  localDiagnosticRuleSettings,
 } from '../packages/server/src';
 
 const tmpDirs: string[] = [];
@@ -112,6 +113,40 @@ describe('hot path caches', () => {
         .map((file) => path.relative(dir, file.path).split(path.sep).join('/'))
         .sort(),
     ).toEqual(['ignored.p', 'main.p']);
+
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'ignored.p\n!ignored.p\n');
+    await project.initializeAsync();
+    expect(project.isIgnoredPath(path.join(dir, 'ignored.p'))).toBe(false);
+    expect(project.isIgnoredPath(path.join(dir, 'ignored.p'))).toBe(false);
+    expect(
+      project
+        .getFiles()
+        .map((file) => path.relative(dir, file.path).split(path.sep).join('/'))
+        .sort(),
+    ).toEqual(['ignored.p', 'main.p']);
+
+    const openedPath = path.join(dir, 'opened.p');
+    const openedText = '@CLASS\nOpened\n';
+    const openedUri = pathToFileURL(openedPath).href;
+    await project.updateOpenDocumentAsync(
+      openedUri,
+      openedText,
+      parse(openedText, { file: openedPath }),
+      undefined,
+      false,
+    );
+    expect(project.getFiles().some((file) => file.path === openedPath)).toBe(true);
+    await project.removeOpenDocumentOverrideAsync(openedUri);
+    expect(project.getFiles().some((file) => file.path === openedPath)).toBe(false);
+  });
+
+  it('uses an explicit local-only rule set for local diagnostics', () => {
+    const local = localDiagnosticRuleSettings(DEFAULT_DIAGNOSTIC_RULES);
+    expect(local['undefined-local']).toBe('off');
+    expect(local['implicit-self-field']).toBe('off');
+    expect(local['call-vs-construct']).toBe('off');
+    expect(local['option-key']).toBe('warning');
+    expect(local['method-doc-marker']).toBe('warning');
   });
 
   it('invalidates cached ORM fields when metadata rebuild removes them', async () => {

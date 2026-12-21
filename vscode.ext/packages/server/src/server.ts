@@ -20,9 +20,9 @@ import { DocumentManager } from './documents';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
   DIAGNOSTIC_RULE_IDS,
-  DiagnosticRuleId,
   DiagnosticRuleSettings,
   collectDiagnostics,
+  localDiagnosticRuleSettings,
   parseDiagnosticRuleSettings,
 } from './diagnostics';
 import { getDocumentLinks, getLocalDocumentLinks } from './document-links';
@@ -50,14 +50,6 @@ import { relativePathInside } from './util';
 
 const METADATA_REFRESH_DELAY_MS = 350;
 const INCREMENTAL_SYNC_DELAY_MS = 100;
-const LOCAL_DIAGNOSTIC_RULE_IDS = new Set<DiagnosticRuleId>([
-  'missing-locals',
-  'invalid-partial-option',
-  'option-key',
-  'untainted-json-html',
-  'method-doc-marker',
-  'nolint-directive',
-]);
 
 interface PublishedDiagnostics {
   diagnostics: Diagnostic[];
@@ -162,9 +154,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     ) {
       return;
     }
+    const nextText = text !== undefined ? text : previous?.text;
     publishedDiagnostics.set(uri, {
       diagnostics,
-      ...(text !== undefined ? { text } : {}),
+      ...(nextText !== undefined ? { text: nextText } : {}),
     });
     connection.sendDiagnostics({ uri, diagnostics });
   };
@@ -224,13 +217,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
   };
 
-  const localDiagnosticRules = (): DiagnosticRuleSettings => {
-    const rules = { ...diagnosticRules };
-    for (const rule of DIAGNOSTIC_RULE_IDS) {
-      if (!LOCAL_DIAGNOSTIC_RULE_IDS.has(rule)) rules[rule] = 'off';
-    }
-    return rules;
-  };
+  const localDiagnosticRules = (): DiagnosticRuleSettings =>
+    localDiagnosticRuleSettings(diagnosticRules);
 
   const publishDiagnosticsFor = (
     uri: string,

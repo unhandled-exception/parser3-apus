@@ -67,6 +67,25 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'nolint-directive': 'warning',
 };
 
+export const LOCAL_DIAGNOSTIC_RULE_IDS: ReadonlySet<DiagnosticRuleId> = new Set([
+  'missing-locals',
+  'invalid-partial-option',
+  'option-key',
+  'untainted-json-html',
+  'method-doc-marker',
+  'nolint-directive',
+]);
+
+export function localDiagnosticRuleSettings(
+  rules: DiagnosticRuleSettings,
+): DiagnosticRuleSettings {
+  const local = { ...rules };
+  for (const rule of DIAGNOSTIC_RULE_IDS) {
+    if (!LOCAL_DIAGNOSTIC_RULE_IDS.has(rule)) local[rule] = 'off';
+  }
+  return local;
+}
+
 const SUPPRESSIBLE_RULE_IDS = DIAGNOSTIC_RULE_IDS.filter(
   (rule) => rule !== 'nolint-directive',
 );
