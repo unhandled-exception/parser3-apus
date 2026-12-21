@@ -554,6 +554,8 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 
 	std::string hash;
 	argon2_hash(request, password.value(), hash);
+	// `hash` is part of the returned PHC string — a returned result, not
+	// wiped (ADR 0013); only the password and verify-time computed hash are.
 
 	std::string hash_string = apus_crypto_policy::argon2_hash_string_encode(
 		request, request.salt, hash);
