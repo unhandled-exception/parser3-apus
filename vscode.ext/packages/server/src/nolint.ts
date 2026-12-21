@@ -4,7 +4,7 @@ import {
   splitTextLines,
   TextLine,
 } from './doc-comments';
-import { isNolintDirectiveLine } from './nolint-line';
+import { nolintDirectiveRest } from './nolint-line';
 import { IndexedFile } from './project';
 import type { DiagnosticRuleId } from './diagnostics';
 
@@ -44,13 +44,10 @@ function firstCodeLineIndex(lines: TextLine[], from: number): number {
   return index;
 }
 
-function parseDirectiveLine(
-  content: string,
+function parseDirectiveRest(
+  rest: string,
   knownRules: ReadonlySet<DiagnosticRuleId>,
 ): ParsedDirective {
-  const head = /^#[ \t]*nolint/.exec(content);
-  if (!head) return { kind: 'error', message: 'Некорректная директива nolint' };
-  const rest = content.slice(head[0].length);
   if (/^[ \t]*$/.test(rest)) return { kind: 'ok', ids: 'all' };
   const colon = /^[ \t]*:[ \t]*/.exec(rest);
   if (!colon) {
@@ -96,7 +93,7 @@ function parseDirectiveLine(
   return { kind: 'ok', ids };
 }
 
-function isIgnoredDirectiveContext(file: IndexedFile, offset: number): boolean {
+function isInsideRemOrString(file: IndexedFile, offset: number): boolean {
   for (const call of file.parse.symbols.calls) {
     if (call.isRem && call.range.start < offset && offset < call.range.end) return true;
   }
@@ -106,15 +103,9 @@ function isIgnoredDirectiveContext(file: IndexedFile, offset: number): boolean {
   return false;
 }
 
-export function analyzeNolint(
-  file: IndexedFile,
-  suppressibleRules: readonly DiagnosticRuleId[],
-): NolintAnalysis {
-  const lines = splitTextLines(file.text);
-  const knownRules = new Set(suppressibleRules);
-  const allowed = new Map<number, AllowedZone>();
+function collectAllowedZones(file: IndexedFile, lines: TextLine[]): Map<number, AllowedZone> {
   const parsed = file.parse;
-
+  const allowed = new Map<number, AllowedZone>();
   const classes = parsed.symbols.classes;
   for (let classIndex = 0; classIndex < classes.length; classIndex++) {
     const decl = classes[classIndex]!;
@@ -169,6 +160,18 @@ export function analyzeNolint(
     }
   }
 
+  return allowed;
+}
+
+export function analyzeNolint(
+  file: IndexedFile,
+  suppressibleRules: readonly DiagnosticRuleId[],
+): NolintAnalysis {
+  const lines = splitTextLines(file.text);
+  const knownRules = new Set(suppressibleRules);
+  const allowed = collectAllowedZones(file, lines);
+  const parsed = file.parse;
+
   const commentStarts = new Set<number>();
   for (const token of parsed.tokens) {
     if (token.kind === 'comment' && token.role === 'line') {
@@ -180,9 +183,10 @@ export function analyzeNolint(
   const scopes: ScopeRange[] = [];
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index]!;
-    if (!isNolintDirectiveLine(line.content)) continue;
+    const rest = nolintDirectiveRest(line.content);
+    if (rest === undefined) continue;
     if (!commentStarts.has(line.start)) continue;
-    if (isIgnoredDirectiveContext(file, line.start)) continue;
+    if (isInsideRemOrString(file, line.start)) continue;
     const lineRange: Range = {
       start: line.start,
       end: line.start + line.content.length,
@@ -196,7 +200,7 @@ export function analyzeNolint(
       });
       continue;
     }
-    const parsedState = parseDirectiveLine(line.content, knownRules);
+    const parsedState = parseDirectiveRest(rest, knownRules);
     if (parsedState.kind === 'error') {
       diagnostics.push({ range: lineRange, message: parsedState.message });
       continue;

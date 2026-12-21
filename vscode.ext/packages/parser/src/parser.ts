@@ -541,8 +541,7 @@ export class Parser {
       }
       this.pos++;
     }
-    if (this.pos > start) this.emit('comment', start, this.pos, 'expression');
-    else this.emit('comment', start, start + 1, 'expression');
+    this.emit('comment', start, Math.max(this.pos, start + 1), 'expression');
   }
 
   private parseExpressionRegion(stopChar: string): boolean {
@@ -759,7 +758,6 @@ export class Parser {
         this.pos++;
       }
       if (this.pos > segStart) this.emit('string', segStart, this.pos, 'content');
-      if (this.pos === segStart) this.pos++;
     }
     this.error('unterminated-string', `unterminated ${quote} string`, start, this.pos);
     this.closeNode(node, this.pos);
@@ -806,10 +804,7 @@ export class Parser {
       } else {
         while (this.pos < this.n) {
           const ch = this.text[this.pos];
-          if (isExpr) {
-            if (!isExpressionIdentChar(ch) && ch !== '_') break;
-          } else if (!isIdentChar(ch)) break;
-          if (ch === '\\') break;
+          if (isExpr ? !isExpressionIdentChar(ch) : !isIdentChar(ch)) break;
           this.pos++;
         }
         rawName = this.text.slice(nameStart, this.pos);
@@ -893,9 +888,10 @@ export class Parser {
     const end = this.pos;
     node.end = end;
     if (rawName || propertyChain.length > 0) {
-      node.rawName = rawName || 'self';
+      const variableName = rawName || 'self';
+      node.rawName = variableName;
       node.detail = {
-        rawName: rawName || 'self',
+        rawName: variableName,
         propertyChain,
         isPut,
         putKind,
@@ -904,8 +900,8 @@ export class Parser {
       const occurrenceRange: Range = { start, end: node.end };
       const occNameRange: Range = nameRange ?? { start, end: start + 1 };
       const occ: VariableOccurrence = {
-        name: rawName || 'self',
-        rawName: rawName || 'self',
+        name: variableName,
+        rawName: variableName,
         range: occurrenceRange,
         nameRange: occNameRange,
         kind: isPut ? 'write' : 'read',
@@ -990,7 +986,7 @@ export class Parser {
       }
       while (this.pos < this.n) {
         const c = this.text[this.pos];
-        if ('[{(.:^$]}) \t\r\n;,>"\''.includes(c) || c === ']' || c === '}' || c === ')' || c === ';') break;
+        if ('[{(.:^$]}) \t\r\n;,>"\''.includes(c)) break;
         this.pos++;
       }
       if (this.pos === segStart) return undefined;
@@ -1014,19 +1010,6 @@ export class Parser {
           start: s,
           end: this.pos,
         });
-        if (this.text[this.pos] === '$') {
-          // Динамический сегмент метода.
-          const segStart = this.pos;
-          this.pos++;
-          while (this.pos < this.n && isIdentChar(this.text[this.pos])) this.pos++;
-          parts.push({
-            kind: 'segment',
-            text: this.text.slice(segStart, this.pos),
-            start: segStart,
-            end: this.pos,
-          });
-          continue;
-        }
         const seg = readSegment();
         if (seg) parts.push(seg);
         else break;
@@ -1036,23 +1019,10 @@ export class Parser {
         const s = this.pos;
         this.pos++;
         parts.push({ kind: 'sep', text: '.', start: s, end: s + 1 });
-        if (this.text[this.pos] === '$') {
-          const segStart = this.pos;
-          this.pos++;
-          while (this.pos < this.n && isIdentChar(this.text[this.pos])) this.pos++;
-          parts.push({
-            kind: 'segment',
-            text: this.text.slice(segStart, this.pos),
-            start: segStart,
-            end: this.pos,
-          });
-          continue;
-        }
         if (this.text[this.pos] === '[' || this.text[this.pos] === '(') {
           // Динамический компонент пути; потребляем как сырой динамический сегмент.
           const open = this.text[this.pos];
-          const bracketStart = this.pos;
-          const segStart = bracketStart;
+          const segStart = this.pos;
           let depth = 0;
           while (this.pos < this.n) {
             const c = this.text[this.pos];
@@ -1157,10 +1127,9 @@ export class Parser {
     }
 
     // Выдаём токены головы в исходном порядке без перекрытий.
-    const headParts = parts.slice();
     // Если у класса после двоеточия нет сегмента получателя (ошибка), выдаём непрозрачную голову.
     let emittedUntil = start + 1;
-    for (const part of headParts) {
+    for (const part of parts) {
       if (part.start < emittedUntil) continue;
       // Заполняем разрыв (например, динамические символы) пунктуацией получателя/метода.
       if (part.start > emittedUntil) {
@@ -1390,7 +1359,6 @@ export class Parser {
     let originPath: string | undefined;
     let originRange: Range | undefined;
     if (first) {
-      const slice = this.text.slice(first.contentRange.start, first.contentRange.end);
       // Первый параметр заканчивается на semicolon верхнего уровня внутри группы.
       const semi = this.findTopLevelSemicolon(first.contentRange.start, first.contentRange.end);
       const segEnd = semi >= 0 ? semi : first.contentRange.end;
@@ -1409,10 +1377,8 @@ export class Parser {
       if (!hasDynamic) {
         literal = true;
         pathRange = segRange;
-        path = slice.slice(0, segEnd - first.contentRange.start);
-        if (path !== path.trim()) {
-          // Сохраняем строку как есть; ^use разрешает литеральное значение как написано.
-        }
+        // Сохраняем строку как есть; ^use разрешает литеральное значение как написано.
+        path = this.text.slice(first.contentRange.start, segEnd);
       }
       // Ищем запись опции $.origin[...] среди записей опций и других аргументов.
       for (const arg of call.arguments) {
@@ -1543,7 +1509,7 @@ export class Parser {
     this.emit('directive', start, start + 1 + keyword.length, keyword);
     this.pos = start + 1 + keyword.length;
 
-    const values: Array<{ text: string; range: Range; tokenKind: TokenKind }> = [];
+    const values: Array<{ text: string; range: Range }> = [];
     // Потребляем остаток строки ключевого слова и все последующие строки до
     // следующей строки с '@' в колонке 0 (или EOF). Это повторяет грамматику
     // control_method: значения по одному на строку, комментарии/пустые строки
@@ -1577,7 +1543,6 @@ export class Parser {
         values.push({
           text: this.text.slice(valueStart, trimmedEnd),
           range: { start: valueStart, end: trimmedEnd },
-          tokenKind: 'directive-value',
         });
       }
       if (lineEnd > trimmedEnd) this.emit('whitespace', trimmedEnd, lineEnd);
@@ -1604,40 +1569,32 @@ export class Parser {
         trimmedEnd--;
       }
       // Выдаём lossless-токены: ведущие пробелы, токен значения, хвостовые пробелы.
-      let vStart = lineStart;
       // Parser3 обрезает в значениях директив только хвостовые пробелы; ведущие
       // пробелы сохраняются в тексте значения (выдаём их как whitespace-токен,
       // сохраняя диапазон значения точным для навигации).
-      let valueTokenStart = lineStart;
-      if (trimmedEnd > vStart) {
-        const raw = this.text.slice(vStart, trimmedEnd);
+      if (trimmedEnd > lineStart) {
+        const raw = this.text.slice(lineStart, trimmedEnd);
         if (raw.trim().length > 0) {
-          let firstNonWs = vStart;
+          let firstNonWs = lineStart;
           while (
             firstNonWs < trimmedEnd &&
             (this.text[firstNonWs] === ' ' || this.text[firstNonWs] === '\t')
           ) {
             firstNonWs++;
           }
-          if (firstNonWs > vStart) {
-            this.emit('whitespace', vStart, firstNonWs);
-            valueTokenStart = firstNonWs;
+          if (firstNonWs > lineStart) {
+            this.emit('whitespace', lineStart, firstNonWs);
           }
-          this.emit('directive-value', valueTokenStart, trimmedEnd, keyword);
+          this.emit('directive-value', firstNonWs, trimmedEnd, keyword);
           values.push({
             text: raw,
-            range: { start: valueTokenStart, end: trimmedEnd },
-            tokenKind: 'directive-value',
+            range: { start: firstNonWs, end: trimmedEnd },
           });
-        } else if (trimmedEnd > vStart) {
-          this.emit('whitespace', vStart, trimmedEnd);
+        } else {
+          this.emit('whitespace', lineStart, trimmedEnd);
         }
-        vStart = trimmedEnd;
       }
-      if (lineEnd > vStart) this.emit('whitespace', vStart, lineEnd);
-      if (this.text[this.pos] === '\r') {
-        // уже учтено как часть строки, если \r не перед \n; оставляем просто
-      }
+      if (lineEnd > trimmedEnd) this.emit('whitespace', trimmedEnd, lineEnd);
       if (this.pos < this.n && this.text[this.pos] === '\n') {
         this.emit('newline', this.pos, this.pos + 1);
         this.pos++;
@@ -1649,7 +1606,7 @@ export class Parser {
 
     if (keyword === 'CLASS') {
       if (values.length === 1) {
-        const name = values[0].text.trimEnd().trimStart();
+        const name = values[0].text.trim();
         const decl: ClassDeclaration = {
           name,
           range: { start, end },
@@ -1663,7 +1620,7 @@ export class Parser {
         this.symbols.classes.push(decl);
         this.currentClassDecl = decl;
         this.currentClass = name;
-      } else if (values.length !== 1) {
+      } else {
         this.error(
           'invalid-class-directive',
           '@CLASS must contain exactly one line with a class name',
@@ -1703,7 +1660,7 @@ export class Parser {
           node,
         };
         this.symbols.classReferences.push(ref);
-      } else if (values.length !== 1) {
+      } else {
         this.error('invalid-base-directive', '@BASE must contain a sole class name', start, end);
       }
     } else if (keyword === 'OPTIONS') {
@@ -1836,11 +1793,7 @@ export class Parser {
     if (trimmedEnd < contentEnd) {
       this.emit('whitespace', trimmedEnd, contentEnd);
     }
-    if (crPos !== undefined) {
-      if (lineEnd > crPos) this.emit('newline', crPos, lineEnd);
-    } else if (lineEnd > contentEnd) {
-      this.emit('newline', contentEnd, lineEnd);
-    }
+    if (lineEnd > contentEnd) this.emit('newline', contentEnd, lineEnd);
     this.pos = lineEnd;
     const end = contentEnd;
     node.end = end;
@@ -1874,7 +1827,7 @@ export class Parser {
     while (nameEnd > nameStart && (this.text[nameEnd - 1] === ' ' || this.text[nameEnd - 1] === '\t')) {
       nameEnd--;
     }
-    let rawName = this.text.slice(nameStart, this.pos);
+    const rawName = this.text.slice(nameStart, this.pos);
     let nameRangeStart = nameStart;
     let isStatic = false;
     if (rawName.startsWith('static:')) {
@@ -1883,7 +1836,6 @@ export class Parser {
       const prefixEnd = nameStart + 'static:'.length;
       this.emit('method-decl-prefix', nameStart, prefixEnd, 'static');
       nameRangeStart = prefixEnd;
-      rawName = rawName.slice('static:'.length);
     }
     if (
       !isStatic &&
@@ -1899,9 +1851,7 @@ export class Parser {
     if (nameEnd < this.pos) {
       this.emit('whitespace', nameEnd, this.pos);
     }
-    if (this.text[this.pos] === '[') {
-      // Параметры.
-    } else {
+    if (this.text[this.pos] !== '[') {
       this.error(
         'missing-params',
         `method @${trimmedName} must have a [params] list`,
@@ -1962,7 +1912,7 @@ export class Parser {
             : raw.startsWith('.')
               ? 'named'
               : 'normal';
-          const name = raw.startsWith('*') || raw.startsWith('.') ? raw.slice(1) : raw;
+          const name = kind === 'normal' ? raw : raw.slice(1);
           this.emit(tokenKind, segStart, segEnd, kind);
           const nameRange = { start: segStart + (kind === 'normal' ? 0 : 1), end: segEnd };
           if (tokenKind === 'local' && name === 'locals') {
@@ -2011,7 +1961,7 @@ export class Parser {
     while (this.pos < this.n && this.text[this.pos] !== '\n' && this.text[this.pos] !== '\r') {
       this.pos++;
     }
-    let commentEnd = this.pos;
+    const commentEnd = this.pos;
     if (commentEnd > commentStart) {
       // Ничего не обрезаем: грамматика считает весь остаток STRING комментарием.
       // Сохраняем ведущие пробелы как часть комментария для точных lossless-диапазонов.
@@ -2058,9 +2008,6 @@ export class Parser {
     // Повторное открытие работает, потому что closeNode его извлёк.
     // Тип node.type сохраняем.
     // (см. closeCurrentMethod для финального обновления конца)
-    // В стеке уже может быть этот узел? Нет, closeNode его извлёк.
-    // Контейнер тела:
-    if (this.stack[this.stack.length - 1] !== node) this.stack.push(node);
   }
 
   private closeCurrentMethod(end: number): void {

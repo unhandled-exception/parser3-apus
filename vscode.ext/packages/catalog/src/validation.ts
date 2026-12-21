@@ -50,9 +50,10 @@ export function validateLayer(
     return { ok: false, errors };
   }
   const layer = data as CatalogLayer;
+  const classes = layer.classes ?? [];
   const seenClassIds = new Set<string>();
-  for (let i = 0; i < (layer.classes?.length ?? 0); i++) {
-    const cls = layer.classes![i];
+  for (let i = 0; i < classes.length; i++) {
+    const cls = classes[i];
     if (seenClassIds.has(cls.id)) {
       errors.push({
         file,
@@ -72,9 +73,10 @@ export function validateLayer(
       }
     }
   }
+  const sqlRules = layer.sqlRules ?? [];
   const seenRuleIds = new Set<string>();
-  for (let i = 0; i < (layer.sqlRules?.length ?? 0); i++) {
-    const rule = layer.sqlRules![i];
+  for (let i = 0; i < sqlRules.length; i++) {
+    const rule = sqlRules[i];
     if (seenRuleIds.has(rule.id)) {
       errors.push({
         file,

@@ -281,9 +281,7 @@ function addBaseSemanticTokens(
     add(directive.pathRange, 'string', [], 10);
   }
   for (const directive of parse.symbols.templateDirectives) {
-    if (directive.pathRange.end > directive.pathRange.start) {
-      add(directive.pathRange, 'string', [], 10);
-    }
+    add(directive.pathRange, 'string', [], 10);
   }
   if (project && snapshot) {
     for (const ref of project.getTemplatePathRefs(file)) {

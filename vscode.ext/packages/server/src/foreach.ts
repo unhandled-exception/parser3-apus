@@ -72,7 +72,6 @@ export function collectForeachScopes(parsed: ParseResult, text: string): Foreach
     if (namesArg.syntax !== 'square' || bodyArg.syntax !== 'curly') continue;
     const namesText = text.slice(namesArg.contentRange.start, namesArg.contentRange.end);
     const parts = splitTopLevelSemicolon(namesText);
-    if (parts.length === 0) continue;
     const key = trimmedBinding(namesArg.contentRange.start, parts[0]!, 'key');
     const value = parts[1]
       ? trimmedBinding(namesArg.contentRange.start, parts[1], 'value')
@@ -103,12 +102,9 @@ export function findForeachVariableAt(
   let best: { scope: ForeachScope; binding: ForeachVariableBinding } | undefined;
   for (const scope of scopes) {
     if (offset < scope.bodyRange.start || offset > scope.bodyRange.end) continue;
-    const binding =
-      scope.key?.name === name
-        ? scope.key
-        : scope.value?.name === name
-          ? scope.value
-          : undefined;
+    let binding: ForeachVariableBinding | undefined;
+    if (scope.key?.name === name) binding = scope.key;
+    else if (scope.value?.name === name) binding = scope.value;
     if (!binding) continue;
     if (
       !best ||

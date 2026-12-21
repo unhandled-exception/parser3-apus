@@ -432,9 +432,7 @@ export function buildVariableIndex(project: ProjectIndex): VariableIndex {
 
 export function mayHaveVariableAt(file: IndexedFile, offset: number): boolean {
   const foreachScopes = collectForeachScopes(file.parse, file.text);
-  if (foreachScopes.length > 0 && findForeachDeclarationAt(foreachScopes, offset)) {
-    return true;
-  }
+  if (findForeachDeclarationAt(foreachScopes, offset)) return true;
   for (const occurrence of file.parse.symbols.variables) {
     if (offset >= occurrence.range.start && offset <= occurrence.range.end) return true;
   }
