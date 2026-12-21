@@ -253,7 +253,7 @@
 | T6 | `feature/<iid>-docs` | root-документация Apus: README, `docs/crypto.md`, совместимость, примеры; upstream `operators.*` не входит |
 | T26 | `feature/<iid>-upstream-docs` | `parser3/operators.txt`/`.ru`, `parser3/ChangeLog` для `apus/crypto`; входит в upstream-патч |
 | T27 | `feature/<iid>-ref-apus` | Python `apus.Crypto`, Go `apus` package, NIST/HKDF KAT, русский `ref/README.md` |
-| T28 | `feature/45-windows-full-build` | полная сборка Parser3 под Windows в MSYS2/MinGW: `tools/windows/build.sh`, `adapt-mingw.sh` (адаптация копии, upstream-исходники не тронуты — ADR 0019), `run_tests.cmd`, workflow `windows-full` с триггерами: тег `v*`, Windows-пути и макросы; известные Windows-отличия (#45) |
+| T28 | `feature/45-windows-full-build` | полная сборка Parser3 под Windows в MSYS2/MinGW: `tools/windows/build.sh`, `adapt-mingw.sh` (адаптация сборочной копии, upstream-исходники не тронуты — ADR 0019), `run_tests.cmd`, workflow `windows-full` с триггерами: тег `v*`, `workflow_dispatch`, Windows-пути и макросы; известные Windows-отличия (#45) |
 | T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
 | T30 | `feature/<iid>-lint` | `tools/lint-apus.sh`, cppcheck + clang-tidy + ASan/UBSan, job `lint`; апстрим и `cifra` не линтуются |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `docs/agents/upstream-patch.md`; **on hold** — по особому распоряжению (T11 закрыт) |
