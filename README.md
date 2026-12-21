@@ -370,7 +370,7 @@ LSP-сервер `parser3-apus-lsp` живут в изолированном Ty
 `vscode.ext/` вне `parser3/`. Поэтому `vscode.ext/` не попадает в
 upstream-патч и не запускает C++-сборку. Установку, возможности и каталог SQL
 описывает [`vscode.ext/README.md`](vscode.ext/README.md), а локальную сборку,
-фикстуры и CI — [`vscode.ext/DEVELOPMENT.md`](vscode.ext/DEVELOPMENT.md).
+фикстуры и CI — [`vscode.ext/DEVELOPMENT.md`](vscode.ext/DEVELOPMENT.md).
 
 ```sh
 cd vscode.ext

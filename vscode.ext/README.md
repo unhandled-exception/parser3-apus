@@ -403,7 +403,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 
 Встроенный языковой сервер работает в Node.js, встроенном в VS Code
 (`process.execPath` с `ELECTRON_RUN_AS_NODE=1`), поэтому системный Node.js не
-нужен. Список изменений — в [CHANGELOG.md](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/vscode.ext/CHANGELOG.md).
+нужен. Список изменений — в [CHANGELOG.md](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/vscode.ext/CHANGELOG.md).
 
 ## Возможности
 

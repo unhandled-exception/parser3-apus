@@ -32,7 +32,7 @@ npm ci
 npm run build
 npm run check             # build + typecheck + verify bundle + Vitest + catalog и third-party notices drift-check
 npm run test:integration  # Docker + xvfb + закреплённый VS Code
-npm run test:all          # check + integration + упаковка и smoke-проверка VSIX
+npm run test:all          # check + integration + упаковка и smoke-проверка VSIX
 ```
 
 Для изменений, затрагивающих `core`/`catalog`, полный локальный прогон такой:
@@ -66,7 +66,7 @@ cd vscode.ext && npm run test:all
   остаётся самодостаточным esbuild-бандлом после typecheck (запускается в
   `check` и перед упаковкой VSIX).
 - `npm run package:vsix` — собрать `.vsix` расширения в `dist-artifacts/`;
-  в VSIX попадают корневые `README.md` и `CHANGELOG.md`, а не технический
+  в VSIX попадают корневые `README.md` и `CHANGELOG.md`, а не технический
   README пакета.
 - `npm run package:check` — упаковать VSIX и проверить его состав и совпадение
   упакованных `README.md`/`CHANGELOG.md` с корневыми файлами.
@@ -82,8 +82,8 @@ dev-базу `0.4.0-dev`; локальный `npm run package:vsix` вычисл
 `vscode.ext/`. Чистая релизная версия `X.Y.Z` остаётся без dev-суффикса.
 Правила релиза описаны в
 [`docs/adr/0017-code-and-skills-versioning.md`](../docs/adr/0017-code-and-skills-versioning.md)
-и [`docs/agents/release.md`](../docs/agents/release.md). Отдельный tarball
-сервера `parser3-apus-lsp` не публикуется: сервер входит в VSIX.
+и [`docs/agents/release.md`](../docs/agents/release.md). Отдельный tarball
+сервера `parser3-apus-lsp` не публикуется: сервер входит в VSIX.
 
 ## Фикстуры
 
