@@ -17,7 +17,7 @@
 #include "apus_crypto_policy.h"
 #include "test.h"
 
-using apus_crypto_policy::Argon2_request;
+using namespace apus_crypto_policy;
 
 static std::string bytes(int size, unsigned char value) {
 	return std::string((std::size_t)size, (char)value);
@@ -71,7 +71,7 @@ static std::string hash_string_field(const std::string &hash_string) {
 	std::size_t pos = hash_string.rfind('$');
 	std::string field = hash_string.substr(pos + 1);
 	std::string hash;
-	CHECK(apus_crypto_policy::argon2_base64_decode(field, hash));
+	CHECK(argon2_base64_decode(field, hash));
 	return hash;
 }
 
@@ -87,13 +87,13 @@ static std::string hash_with(const std::string &password,
 
 static void round_trip() {
 	Argon2_request request;
-	CHECK_EQ(apus_crypto_policy::parse_argon2_hash_string("", request),
-		apus_crypto_policy::Argon2_status::Ok);
+	CHECK_EQ(parse_argon2_hash_string("", request),
+		Argon2_status::Ok);
 
 	std::string salt = bytes(16, 0x02);
 	std::string hash = hash_with("secret", request, salt);
 	CHECK_EQ(hash.size(), (std::size_t)32);
-	std::string hash_string = apus_crypto_policy::argon2_hash_string_encode(request, salt, hash);
+	std::string hash_string = argon2_hash_string_encode(request, salt, hash);
 
 	const std::string prefix =
 		"$argon2id$v=19$m=65536,t=3,p=4$AgICAgICAgICAgICAgICAg$";
@@ -108,31 +108,30 @@ static void parse_then_recompute() {
 		"AAECAwQFBgcICQoLDA0ODw";
 
 	Argon2_request request;
-	CHECK_EQ(apus_crypto_policy::parse_argon2_hash_string(partial_string, request),
-		apus_crypto_policy::Argon2_status::Ok);
+	CHECK_EQ(parse_argon2_hash_string(partial_string, request),
+		Argon2_status::Ok);
 	CHECK(request.has_salt);
 	CHECK_EQ(request.salt_len, (std::size_t)16);
 	CHECK_EQ(request.hash_len, (std::size_t)32);
 
 	std::string hash = hash_with("correct horse", request, request.salt);
-	std::string hash_string = apus_crypto_policy::argon2_hash_string_encode(request,
+	std::string hash_string = argon2_hash_string_encode(request,
 		request.salt, hash);
 	CHECK(hash_string.compare(0, partial_string.size(), partial_string) == 0);
 
 	// A full hash string parses back with the same parameters.
 	Argon2_request check;
-	CHECK_EQ(apus_crypto_policy::parse_argon2_hash_string(hash_string, check),
-		apus_crypto_policy::Argon2_status::Ok);
+	CHECK_EQ(parse_argon2_hash_string(hash_string, check),
+		Argon2_status::Ok);
 	CHECK_EQ(check.hash_len, (std::size_t)32);
 	CHECK_EQ(check.m, request.m);
 	CHECK_EQ(check.t, request.t);
 	CHECK_EQ(check.p, request.p);
 	CHECK_EQ(check.salt, request.salt);
-	CHECK_EQ(check.hash_len, (std::size_t)32);
 
 	std::string again = hash_with("correct horse", check, check.salt);
 	CHECK(again == hash_string_field(hash_string));
-	CHECK(apus_crypto_policy::argon2_hash_string_encode(check, check.salt, again) == hash_string);
+	CHECK(argon2_hash_string_encode(check, check.salt, again) == hash_string);
 
 	std::string wrong = hash_with("wrong horse", check, check.salt);
 	CHECK(wrong != hash_string_field(hash_string));
@@ -141,9 +140,9 @@ static void parse_then_recompute() {
 static void empty_password_is_allowed_by_the_core() {
 	// Empty passwords are rejected by the adapter; the core hashes them.
 	Argon2_request request;
-	CHECK_EQ(apus_crypto_policy::parse_argon2_hash_string(
+	CHECK_EQ(parse_argon2_hash_string(
 		"$argon2id$v=19$m=16384,t=1,p=1$AAECAwQFBgcICQoLDA0ODw", request),
-		apus_crypto_policy::Argon2_status::Ok);
+		Argon2_status::Ok);
 	std::string hash = hash_with("", request, request.salt);
 	CHECK_EQ(hash.size(), (std::size_t)32);
 }
@@ -172,7 +171,7 @@ static void recommended_profiles() {
 		{"OWASP 19 MiB", 19456, 2, 1}
 	};
 	const std::string salt = bytes(16, 0x02);
-	const std::string salt64 = apus_crypto_policy::argon2_base64_encode(salt);
+	const std::string salt64 = argon2_base64_encode(salt);
 
 	for(std::size_t i = 0; i < sizeof(profiles) / sizeof(profiles[0]); i++) {
 		const Profile &profile = profiles[i];
@@ -186,20 +185,20 @@ static void recommended_profiles() {
 			profile.m, profile.t, profile.p, salt64.c_str());
 
 		Argon2_request request;
-		CHECK_EQ(apus_crypto_policy::parse_argon2_hash_string(partial_text, request),
-			apus_crypto_policy::Argon2_status::Ok);
+		CHECK_EQ(parse_argon2_hash_string(partial_text, request),
+			Argon2_status::Ok);
 		CHECK_EQ(request.m, profile.m);
 		CHECK_EQ(request.t, profile.t);
 		CHECK_EQ(request.p, profile.p);
 		CHECK_EQ(request.salt, salt);
 
 		std::string hash = hash_with("recommended", request, request.salt);
-		std::string full = apus_crypto_policy::argon2_hash_string_encode(
+		std::string full = argon2_hash_string_encode(
 			request, request.salt, hash);
 
 		Argon2_request check;
-		CHECK_EQ(apus_crypto_policy::parse_argon2_hash_string(full, check),
-			apus_crypto_policy::Argon2_status::Ok);
+		CHECK_EQ(parse_argon2_hash_string(full, check),
+			Argon2_status::Ok);
 		CHECK_EQ(check.m, profile.m);
 		CHECK_EQ(check.t, profile.t);
 		CHECK_EQ(check.p, profile.p);
@@ -218,8 +217,8 @@ static void documented_profiles_parse() {
 	};
 	for(std::size_t i = 0; i < sizeof(templates) / sizeof(templates[0]); i++) {
 		Argon2_request request;
-		CHECK_EQ(apus_crypto_policy::parse_argon2_hash_string(templates[i], request),
-			apus_crypto_policy::Argon2_status::Ok);
+		CHECK_EQ(parse_argon2_hash_string(templates[i], request),
+			Argon2_status::Ok);
 		CHECK(!request.has_salt);
 		CHECK_EQ(request.hash_len, (std::size_t)32);
 	}
@@ -234,8 +233,8 @@ static void verify_parse_and_recompute() {
 		"gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU";
 
 	Argon2_request request;
-	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(phc, request),
-		apus_crypto_policy::Argon2_status::Ok);
+	CHECK_EQ(parse_argon2_verify_hash_string(phc, request),
+		Argon2_status::Ok);
 	CHECK(request.has_salt);
 	CHECK_EQ(request.hash_len, (std::size_t)32);
 	CHECK_EQ(request.salt.size(), (std::size_t)16);
@@ -246,18 +245,18 @@ static void verify_parse_and_recompute() {
 	std::string computed = hash_with("correct horse battery staple",
 		request, request.salt);
 	CHECK(computed == request.hash);
-	CHECK_EQ(apus_crypto_policy::argon2_hash_string_encode(
+	CHECK_EQ(argon2_hash_string_encode(
 		request, request.salt, computed), phc);
 
 	std::string wrong = hash_with("wrong password", request, request.salt);
 	CHECK(wrong != request.hash);
 
-	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(
+	CHECK_EQ(parse_argon2_verify_hash_string(
 		"$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw",
-		request), apus_crypto_policy::Argon2_status::Incomplete);
-	CHECK_EQ(apus_crypto_policy::parse_argon2_verify_hash_string(
+		request), Argon2_status::Incomplete);
+	CHECK_EQ(parse_argon2_verify_hash_string(
 		"$argon2id$v=19$m=19456,t=2,p=1", request),
-		apus_crypto_policy::Argon2_status::Incomplete);
+		Argon2_status::Incomplete);
 }
 
 int main() {
