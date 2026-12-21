@@ -55,7 +55,7 @@ inline std::string to_text(const char *value) {
 }
 
 inline std::string to_text(char *value) {
-	return value ? value : "(null)";
+	return to_text(static_cast<const char *>(value));
 }
 
 template<std::size_t N>

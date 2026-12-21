@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 
 namespace apus_test {
@@ -28,9 +29,7 @@ inline unsigned hex_nibble(char c) {
 }
 
 inline std::string from_hex(const char *value) {
-	std::size_t length = 0;
-	while(value[length])
-		length++;
+	std::size_t length = std::strlen(value);
 	if(length % 2 != 0)
 		fail_hex("hex string must have an even length");
 	std::string result;

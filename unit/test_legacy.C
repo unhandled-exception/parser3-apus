@@ -93,8 +93,8 @@ int main() {
 	CHECK_EQ(to_hex(encrypt(key, plain)), to_hex(cipher));
 
 	// Empty plaintext still encrypts to one padded block.
-	CHECK_EQ(cipher.empty(), false);
-	CHECK_EQ(decrypt(key, encrypt(key, "")), std::string());
+	CHECK(!cipher.empty());
+	CHECK(decrypt(key, encrypt(key, "")).empty());
 
 	// Key sizes.
 	CHECK_EQ(error_code("0123456789abcde", plain, false), Error::Code::BAD_KEY_LEN);

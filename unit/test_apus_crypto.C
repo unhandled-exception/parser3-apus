@@ -24,6 +24,26 @@ static void check(bool condition, const char *message) {
 	}
 }
 
+template<typename Callable>
+static Error::Code error_code(Callable callable) {
+	try {
+		callable();
+	} catch(const Error &error) {
+		return error.code;
+	}
+	return Error::Code::OK;
+}
+
+template<typename Callable>
+static bool throws_error(Callable callable) {
+	try {
+		callable();
+	} catch(const Error &) {
+		return true;
+	}
+	return false;
+}
+
 static void expect_error(const std::string &token, const unsigned char *secret,
 	std::size_t secret_len, Error::Code code, const char *message);
 
@@ -170,14 +190,10 @@ static void test_header_and_charset() {
 	check(opened.plaintext.size() == 3, "binary roundtrip");
 	check(opened.charset.empty(), "binary charset");
 
-	bool threw = false;
-	try {
+	check(throws_error([&] {
 		Input bad = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "WINDOWS-1251", Dtype::Binary);
 		seal(bad, (const unsigned char *)"x", 1, secret, sizeof(secret) - 1);
-	} catch(const Error &) {
-		threw = true;
-	}
-	check(threw, "binary rejects charset");
+	}), "binary rejects charset");
 	Input binary_token = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "WINDOWS-1251", Dtype::Text);
 	std::string text_token = seal(binary_token, (const unsigned char *)"x", 1,
 		secret, sizeof(secret) - 1);
@@ -244,13 +260,8 @@ static void test_base64url() {
 	unsigned char second[32] = {2};
 	check(base64url_encode(first, sizeof(first)) !=
 		base64url_encode(second, sizeof(second)), "base64url different input");
-	bool threw = false;
-	try {
-		base64url_encode(0, 1);
-	} catch(const Error &) {
-		threw = true;
-	}
-	check(threw, "base64url null input");
+	check(throws_error([&] { base64url_encode(0, 1); }),
+		"base64url null input");
 }
 
 static void test_cbc_etm() {
@@ -442,45 +453,25 @@ static void test_parse_header() {
 	check(unknown_bits_header.bits == 512,
 		"header unknown algo keeps arbitrary bits");
 
-	bool threw = false;
-	try {
-		parse_header("P3C");
-	} catch(const Error &error) {
-		threw = error.code == Error::Code::TRUNCATED;
-	}
-	check(threw, "parse_header rejects truncated header");
+	check(error_code([&] { parse_header("P3C"); }) == Error::Code::TRUNCATED,
+		"parse_header rejects truncated header");
 
 	std::string bad_kuz_iv = kuz;
 	bad_kuz_iv[10] = 0;
-	Error::Code code = Error::Code::OK;
-	try {
-		parse_header(bad_kuz_iv);
-	} catch(const Error &error) {
-		code = error.code;
-	}
+	Error::Code code = error_code([&] { parse_header(bad_kuz_iv); });
 	check(code == Error::Code::BAD_IV,
 		"parse_header rejects bad Kuznyechik IV length");
 
 	std::string bad_kuz_tag = kuz;
 	bad_kuz_tag[27] = 0;
-	code = Error::Code::OK;
-	try {
-		parse_header(bad_kuz_tag);
-	} catch(const Error &error) {
-		code = error.code;
-	}
+	code = error_code([&] { parse_header(bad_kuz_tag); });
 	check(code == Error::Code::BAD_TAG,
 		"parse_header rejects bad Kuznyechik tag length");
 
 	std::string bad_kuz_bits = kuz;
 	bad_kuz_bits[6] = 0;
 	bad_kuz_bits[7] = static_cast<char>(128);
-	code = Error::Code::OK;
-	try {
-		parse_header(bad_kuz_bits);
-	} catch(const Error &error) {
-		code = error.code;
-	}
+	code = error_code([&] { parse_header(bad_kuz_bits); });
 	check(code == Error::Code::BAD_KEYBITS,
 		"parse_header rejects bad Kuznyechik key size");
 
@@ -489,24 +480,14 @@ static void test_parse_header() {
 	std::string bad_algo = gcm;
 	bad_algo[4] = 9;
 	bad_algo[10] = 0;
-	code = Error::Code::OK;
-	try {
-		open(bad_algo, (const unsigned char *)"x", 1);
-	} catch(const Error &error) {
-		code = error.code;
-	}
+	code = error_code([&] { open(bad_algo, (const unsigned char *)"x", 1); });
 	check(code == Error::Code::BAD_ALGO,
 		"open reports unknown algorithm before invalid IV length");
 
 	std::string bad_kdf = gcm;
 	bad_kdf[5] = 7;
 	bad_kdf[10] = 0;
-	code = Error::Code::OK;
-	try {
-		open(bad_kdf, (const unsigned char *)"x", 1);
-	} catch(const Error &error) {
-		code = error.code;
-	}
+	code = error_code([&] { open(bad_kdf, (const unsigned char *)"x", 1); });
 	check(code == Error::Code::BAD_KDF,
 		"open reports unknown KDF before invalid IV length");
 }
@@ -568,29 +549,17 @@ static void test_validation() {
 	}
 	check(threw, "bad bits rejected with the requested size");
 
-	threw = false;
-	try {
+	check(throws_error([&] {
 		seal(gcm, (const unsigned char *)"x", 1, nullptr, 0);
-	} catch(const Error &) {
-		threw = true;
-	}
-	check(threw, "empty secret rejected");
+	}), "empty secret rejected");
 
-	threw = false;
-	try {
+	check(error_code([&] {
 		hkdf_sha256(nullptr, 1, nullptr, 0, nullptr, 0, 32);
-	} catch(const Error &error) {
-		threw = error.code == Error::Code::BAD_INPUT;
-	}
-	check(threw, "HKDF null input rejected");
+	}) == Error::Code::BAD_INPUT, "HKDF null input rejected");
 
-	threw = false;
-	try {
+	check(error_code([&] {
 		seal(gcm, nullptr, 1, secret, sizeof(secret) - 1);
-	} catch(const Error &error) {
-		threw = error.code == Error::Code::BAD_INPUT;
-	}
-	check(threw, "null plaintext rejected");
+	}) == Error::Code::BAD_INPUT, "null plaintext rejected");
 
 	threw = false;
 	try {
@@ -795,31 +764,19 @@ static void test_genpassword() {
 		genpassword(20, genpassword_random_fill, &state2),
 		"genpassword differs between calls");
 
-	bool threw = false;
-	try {
+	check(error_code([&] {
 		genpassword(7, genpassword_random_fill, &state1);
-	} catch(const Error &error) {
-		threw = error.code == Error::Code::BAD_INPUT;
-	}
-	check(threw, "genpassword rejects too short length");
+	}) == Error::Code::BAD_INPUT, "genpassword rejects too short length");
 
-	threw = false;
-	try {
+	check(error_code([&] {
 		genpassword(257, genpassword_random_fill, &state1);
-	} catch(const Error &error) {
-		threw = error.code == Error::Code::BAD_INPUT;
-	}
-	check(threw, "genpassword rejects too long length");
+	}) == Error::Code::BAD_INPUT, "genpassword rejects too long length");
 
-	threw = false;
-	try {
+	check(error_code([&] {
 		genpassword(20, nullptr, nullptr);
-	} catch(const Error &error) {
-		threw = error.code == Error::Code::BAD_INPUT;
-	}
-	check(threw, "genpassword rejects null random source");
+	}) == Error::Code::BAD_INPUT, "genpassword rejects null random source");
 
-	threw = false;
+	bool threw = false;
 	try {
 		genpassword(20, genpassword_failing_fill, 0);
 	} catch(const RandomSourceFailure &) {
