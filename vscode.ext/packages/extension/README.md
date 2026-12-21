@@ -368,7 +368,7 @@ example, describe a custom SQL helper or wrapper in
 ## Limitations
 
 - No completion or unresolved-reference diagnostics in v1. Diagnostics cover
-  only the seven rules above.
+  only the eight rules above.
 - The extension does not resolve dynamic paths, names or receivers,
   `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
   produces no false jumps or diagnostics for them. Template path resolution
@@ -774,7 +774,7 @@ SQL-настройки и данные каталога расширение х
 ## Ограничения
 
 - В v1 нет автодополнения и диагностик неразрешённых ссылок. Диагностики
-  покрывают только семь правил выше.
+  покрывают только восемь правил выше.
 - Расширение не разрешает динамические пути, имена и получатели, код
   `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
   них ложных переходов и диагностик. Разрешение путей шаблонов приближает
