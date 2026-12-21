@@ -67,13 +67,12 @@ git branch --show-current
 | Область | Команда |
 | --- | --- |
 | `core` | `./apus test all` и `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` |
-| harness (`unit/sh`, `tools/*.sh`) | `./apus test sh` |
 | `vscode.ext` | `cd vscode.ext && npm run test:all` |
 | скиллы (`.opencode/*`, `skills/*`, `.claude-plugin/*`, `tools/skills-version.mjs`) | `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh` |
 | документация и русская проза | `ru-check` по изменённым текстам, сообщениям коммитов и тексту PR |
 
 Workflow `.github/workflows/ci.yml` вычисляет области изменений по
-`git diff --name-only`. Для `.github/workflows/*` включаются все области.
+`git diff --name-only`.
 
 ## 5. Перед открытием PR
 
@@ -88,8 +87,17 @@ Workflow `.github/workflows/ci.yml` вычисляет области измен
    Исправь замечания и повтори проверку.
 
 Если корпус `ru-text` для `ru-check` не найден, остановись и сообщи об этом,
-приведя команду установки из `docs/agents/docs-style.md`. Механическая проверка
-типографики не заменяет полный `ru-check`.
+приведя команду установки из `docs/agents/docs-style.md`:
+
+```sh
+git clone https://github.com/talkstream/ru-text /tmp/ru-text
+git -C /tmp/ru-text checkout 5b9fb435921d30e21adb5adb7103dcf64584b59c
+cp -R /tmp/ru-text/skills/ru-text ~/.agents/skills/
+cp -R /tmp/ru-text/skills/ru-check ~/.agents/skills/
+cp -R /tmp/ru-text/skills/ru-score ~/.agents/skills/
+```
+
+Механическая проверка типографики не заменяет полный `ru-check`.
 
 ## 6. PR
 
