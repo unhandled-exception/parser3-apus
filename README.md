@@ -376,7 +376,7 @@ upstream-патч и не запускает C++-сборку. Установк
 ```sh
 cd vscode.ext
 npm ci
-npm run check             # tsc + Vitest + catalog drift-check
+npm run check             # build + typecheck + verify bundle + Vitest + catalog и third-party notices drift-check
 npm run test:integration  # Docker + xvfb + pinned VS Code
 npm run test:all          # check + integration + упаковка и проверка VSIX
 ```
