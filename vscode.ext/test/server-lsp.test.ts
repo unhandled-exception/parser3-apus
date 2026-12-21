@@ -2161,6 +2161,38 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('handles shutdown promptly during workspace indexing', async () => {
+    const dir = tmpDir();
+    for (let d = 0; d < 20; d++) {
+      const sub = path.join(dir, `dir${d}`);
+      fs.mkdirSync(sub, { recursive: true });
+      for (let i = 0; i < 20; i++) {
+        fs.writeFileSync(
+          path.join(sub, `file${i}.p`),
+          `@CLASS\nClass${d}_${i}\n@run[]\n  $result[ok]\n`,
+        );
+      }
+    }
+    const client = new LspClient();
+    let closed = false;
+    try {
+      const started = Date.now();
+      const init = client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      }).catch(() => undefined);
+      await new Promise((resolve) => setImmediate(resolve));
+      await client.close();
+      closed = true;
+      expect(Date.now() - started).toBeLessThan(3000);
+      await init;
+    } finally {
+      if (!closed) await client.close().catch(() => undefined);
+    }
+  });
+
   it('reports an empty workspace without Parser3 files', async () => {
     const dir = tmpDir();
     const client = new LspClient();

@@ -90,6 +90,39 @@ export function terminateServerProcess(child: cp.ChildProcess | undefined): bool
   }
 }
 
+export interface StoppableClient {
+  stop(): Promise<void>;
+  dispose(): Promise<void>;
+}
+
+export async function stopServerProcess(options: {
+  client: StoppableClient;
+  child: cp.ChildProcess | undefined;
+  commandLine: string;
+  log: (line: string) => void;
+}): Promise<void> {
+  let stopError: unknown;
+  try {
+    await options.client.stop();
+  } catch (err) {
+    stopError = err;
+  }
+  const exited = await waitForProcessExit(options.child, stopError ? 0 : 1000);
+  if (!exited && terminateServerProcess(options.child)) {
+    options.log(
+      `[warn] language server process killed after stop timeout (${options.commandLine})`,
+    );
+  }
+  try {
+    await options.client.dispose();
+  } catch {
+    // Клиент уже остановлен или недоступен.
+  }
+  if (stopError) {
+    throw new Error(`${(stopError as Error).message} (${options.commandLine})`);
+  }
+}
+
 export function waitForProcessExit(
   child: cp.ChildProcess | undefined,
   timeoutMs: number,

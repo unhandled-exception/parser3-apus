@@ -111,6 +111,59 @@ describe('cooperative workspace indexing', () => {
     expect(workspace.getProjects()[0].getFile(filePath)?.text).toBe(text);
   });
 
+  it('cancels initial workspace creation when requested', async () => {
+    const { dir, snapshot, fileCount } = createLargeWorkspace();
+    let cancelled = false;
+    const pending = WorkspaceManager.create([dir], snapshot, () => cancelled);
+    setImmediate(() => {
+      cancelled = true;
+    });
+    const workspace = await pending;
+    expect(workspace.getProjects()[0].getFiles().length).toBeLessThan(fileCount);
+  });
+
+  it('recovers after a cancelled open-document update', async () => {
+    const { dir, snapshot, fileCount } = createLargeWorkspace();
+    const workspace = await WorkspaceManager.create([dir], snapshot);
+    const project = workspace.getProjects()[0];
+    const filePath = path.join(dir, 'file0.p');
+    const text = '@CLASS\nCase0\n@run[]\n  $result[changed]\n';
+    let cancelled = false;
+    const pending = workspace.updateOpenDocumentAsync(
+      pathToFileURL(filePath).href,
+      text,
+      parse(text, { file: filePath }),
+      () => cancelled,
+    );
+    setImmediate(() => {
+      cancelled = true;
+    });
+    await pending;
+    const markerPath = path.join(dir, 'after-cancel.p');
+    fs.writeFileSync(markerPath, '@main[]\n');
+    await workspace.updateSnapshotAsync(snapshot);
+    expect(project.getFile(markerPath)).toBeDefined();
+    expect(project.getFiles()).toHaveLength(fileCount + 1);
+  });
+
+  it('recovers after a cancelled close-document reindex', async () => {
+    const { dir, snapshot, fileCount } = createLargeWorkspace();
+    const workspace = await WorkspaceManager.create([dir], snapshot);
+    const project = workspace.getProjects()[0];
+    const filePath = path.join(dir, 'file0.p');
+    let cancelled = false;
+    const pending = workspace.closeDocumentAsync(pathToFileURL(filePath).href, () => cancelled);
+    setImmediate(() => {
+      cancelled = true;
+    });
+    await pending;
+    const markerPath = path.join(dir, 'after-close-cancel.p');
+    fs.writeFileSync(markerPath, '@main[]\n');
+    await workspace.updateSnapshotAsync(snapshot);
+    expect(project.getFile(markerPath)).toBeDefined();
+    expect(project.getFiles()).toHaveLength(fileCount + 1);
+  });
+
   it('creates an asynchronously initialized workspace manager', async () => {
     const { dir, snapshot, fileCount } = createLargeWorkspace();
     const workspace = await WorkspaceManager.create([dir], snapshot);

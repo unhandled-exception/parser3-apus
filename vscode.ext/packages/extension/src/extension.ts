@@ -13,8 +13,8 @@ import {
   buildServerInvocation,
   ServerInvocation,
   spawnServerProcess,
+  stopServerProcess,
   terminateServerProcess,
-  waitForProcessExit,
 } from './serverRuntime';
 
 interface ActiveClient {
@@ -127,26 +127,12 @@ function createClientLifecycle(): ClientLifecycle<ActiveClient> {
       }
     },
     stop: async (active) => {
-      let stopError: unknown;
-      try {
-        await active.client.stop();
-      } catch (err) {
-        stopError = err;
-      }
-      const exited = await waitForProcessExit(active.process, stopError ? 0 : 1000);
-      if (!exited && terminateServerProcess(active.process)) {
-        output.appendLine(
-          `[warn] language server process killed after stop timeout (${active.commandLine})`,
-        );
-      }
-      try {
-        await active.client.dispose();
-      } catch {
-        // Клиент уже остановлен или недоступен.
-      }
-      if (stopError) {
-        throw new Error(`${(stopError as Error).message} (${active.commandLine})`);
-      }
+      await stopServerProcess({
+        client: active.client,
+        child: active.process,
+        commandLine: active.commandLine,
+        log: (line) => output.appendLine(line),
+      });
     },
     onStarted: ({ label }) => {
       output.appendLine(`[info] language server started (${label})`);

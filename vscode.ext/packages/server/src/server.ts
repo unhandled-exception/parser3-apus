@@ -116,7 +116,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!catalogManager) return;
     const manager = catalogManager;
     if (!workspace) {
-      workspace = await WorkspaceManager.create(roots, manager.getSnapshot());
+      workspace = await WorkspaceManager.create(roots, manager.getSnapshot(), () => shuttingDown);
     } else {
       await workspace.setRootsAsync(roots, () => shuttingDown);
     }

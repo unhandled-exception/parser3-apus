@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildServerInvocation,
   spawnServerProcess,
+  stopServerProcess,
   terminateServerProcess,
   waitForProcessExit,
 } from '../packages/extension/src/serverRuntime';
@@ -54,6 +55,44 @@ describe('server runtime', () => {
     expect(invocation.command).toBe('/usr/local/bin/parser3-apus-lsp');
     expect(invocation.args).toEqual(['validate-catalog']);
     expect(invocation.env.ELECTRON_RUN_AS_NODE).toBe('1');
+  });
+
+  it('kills the server process and logs the command when stopping times out', async () => {
+    const commandLine = 'node /ext/dist/server.js --stdio';
+    const { child, ready } = spawnServerProcess({
+      command: process.execPath,
+      args: ['-e', 'setInterval(() => {}, 1000)'],
+      env: process.env,
+      label: 'test',
+      displayCommand: commandLine,
+    });
+    try {
+      await ready;
+      const logs: string[] = [];
+      let disposed = false;
+      await expect(
+        stopServerProcess({
+          client: {
+            stop: async () => {
+              throw new Error('Stopping the server timed out');
+            },
+            dispose: async () => {
+              disposed = true;
+            },
+          },
+          child,
+          commandLine,
+          log: (line) => logs.push(line),
+        }),
+      ).rejects.toThrow(`Stopping the server timed out (${commandLine})`);
+      expect(disposed).toBe(true);
+      expect(await waitForProcessExit(child, 2000)).toBe(true);
+      expect(logs).toEqual([
+        `[warn] language server process killed after stop timeout (${commandLine})`,
+      ]);
+    } finally {
+      terminateServerProcess(child);
+    }
   });
 
   it('spawns a server process and forcefully terminates it when it does not exit', async () => {

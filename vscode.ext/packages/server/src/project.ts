@@ -6134,9 +6134,10 @@ export class WorkspaceManager {
   static async create(
     rootPaths: string[],
     snapshot: NormalizedSnapshot,
+    isCancelled?: () => boolean,
   ): Promise<WorkspaceManager> {
     const manager = new WorkspaceManager(rootPaths, snapshot, false);
-    await manager.initializeAsync();
+    await manager.initializeAsync(isCancelled);
     return manager;
   }
 
