@@ -58,6 +58,10 @@ find_crypto_lib() {
 	return 1
 }
 
+pkg_openssl_ldflags() {
+	printf '%s -lcrypto' "$(pkg-config --libs-only-L openssl 2>/dev/null || true)"
+}
+
 openssl_available() {
 	probe_cflags=
 	probe_ldflags=-lcrypto
@@ -71,12 +75,12 @@ openssl_available() {
 		if [ -n "$OPENSSL_LIBDIR" ]; then
 			probe_ldflags=$(find_crypto_lib "$OPENSSL_LIBDIR") || return 1
 		elif command -v pkg-config >/dev/null 2>&1; then
-			probe_ldflags="$(pkg-config --libs-only-L openssl 2>/dev/null || true) -lcrypto"
+			probe_ldflags=$(pkg_openssl_ldflags)
 		fi
 	elif [ -n "${OPENSSL_DIR:-}" ]; then
 		probe_ldflags=$(find_crypto_lib "$OPENSSL_DIR/lib") || return 1
 	elif command -v pkg-config >/dev/null 2>&1; then
-		probe_ldflags="$(pkg-config --libs-only-L openssl 2>/dev/null || true) -lcrypto"
+		probe_ldflags=$(pkg_openssl_ldflags)
 	fi
 	cat > "$TMP_ROOT/openssl_probe.c" <<'EOF'
 #include <openssl/evp.h>

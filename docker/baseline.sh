@@ -18,9 +18,7 @@ WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
 export APUS_BUILD_OPTIONS
 # OpenSSL is required since T69, so the profile baseline comes from apus-dev;
 # upstream master cannot build the fork's crypto classes with our harness.
-if [ -z "${REF-}" ]; then
-	REF=apus-dev
-fi
+REF=${REF:-apus-dev}
 # Optional local mirrors; official defaults are used in CI.
 BASE_IMAGE=${BASE_IMAGE:-debian:bookworm-slim}
 APT_MIRROR=${APT_MIRROR:-http://deb.debian.org}
@@ -50,7 +48,6 @@ trap 'rm -rf "$TMP"; [ -z "$tmp_baseline" ] || rm -f "$tmp_baseline"' EXIT
 # Clean source export. The harness lives on the feature branch, not on master,
 # so copy it in after the export. Master has the upstream tree at the root;
 # apus-dev (after T15) has it under parser3/. Normalize both to parser3/.
-mkdir -p "$TMP"
 if git -C "$ROOT" cat-file -e "$REF:parser3" 2>/dev/null; then
 	git -C "$ROOT" archive "$REF" | tar -C "$TMP" -xf -
 else

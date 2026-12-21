@@ -11,9 +11,15 @@ make_fake() {
 	name=$1
 	reject=$2
 	symbol=$3
+	log_file=${4-}
+	log_line=
+	if [ -n "$log_file" ]; then
+		log_line="printf '%s\\n' \"\$@\" > \"$log_file\""
+	fi
 	path="$TMP_ROOT/$name"
 	cat > "$path" <<EOF
 #!/bin/sh
+$log_line
 for arg in "\$@"; do
 	case "\$arg" in
 		$reject) exit 1 ;;
@@ -40,19 +46,7 @@ make_fake fake-o0 '-O0' '__snprintf_chk'
 
 # fake-log records its arguments to verify which flags reach the probe.
 fake_log="$TMP_ROOT/cc.log"
-cat > "$TMP_ROOT/fake-log" <<EOF
-#!/bin/sh
-printf '%s\n' "\$@" > "$fake_log"
-out=
-prev=
-for arg in "\$@"; do
-	if [ "\$prev" = -o ]; then out=\$arg; fi
-	prev=\$arg
-done
-[ -n "\$out" ] || exit 1
-printf '__snprintf_chk\n' > "\$out"
-EOF
-chmod +x "$TMP_ROOT/fake-log"
+make_fake fake-log '--never-match--' '__snprintf_chk' "$fake_log"
 
 resolve_out="$TMP_ROOT/resolve.out"
 resolve_err="$TMP_ROOT/resolve.err"

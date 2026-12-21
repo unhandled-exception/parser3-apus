@@ -560,10 +560,7 @@ build_parser() (
 	if [ -n "$build_lto" ]; then
 		CXXFLAGS="$CXXFLAGS $LTO_CXXFLAGS"
 	fi
-	link_flags=
-	if [ -n "$HARDENING_LDFLAGS" ]; then
-		link_flags="$HARDENING_LDFLAGS"
-	fi
+	link_flags=$HARDENING_LDFLAGS
 	if [ -n "$build_lto" ]; then
 		link_flags="${link_flags:+$link_flags }$LTO_LDFLAGS"
 	fi
