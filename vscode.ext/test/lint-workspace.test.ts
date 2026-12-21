@@ -176,4 +176,45 @@ describe('streaming workspace lint', () => {
       'b.p',
     ]);
   });
+
+  it('treats cancellation requested during the last file as cancelled', async () => {
+    const workspace = await setupWorkspace({
+      'a.p': badText('A'),
+      'b.p': badText('B'),
+      'c.p': badText('C'),
+    });
+    const events: string[] = [];
+    const progress: WorkspaceLintProgress[] = [];
+    let cancelled = false;
+    const result = await lintWorkspace(
+      workspace,
+      onlyRule('missing-locals'),
+      () => cancelled,
+      {
+        onFileChecked: (file) => {
+          events.push(`file:${file.relativePath}`);
+          if (file.relativePath === 'c.p') cancelled = true;
+        },
+        onProgress: (update) => {
+          events.push(`progress:${update.summary.checkedFiles}/${update.totalFiles}`);
+          progress.push(update);
+        },
+        yieldToEventLoop: async () => undefined,
+        now: () => 0,
+        progressIntervalMs: 100,
+      },
+    );
+    expect(result.cancelled).toBe(true);
+    expect(events).toEqual([
+      'file:a.p',
+      'progress:1/3',
+      'file:b.p',
+      'file:c.p',
+      'progress:3/3',
+    ]);
+    expect(progress.at(-1)).toMatchObject({
+      totalFiles: 3,
+      summary: { checkedFiles: 3, problemFiles: 3, problems: 3 },
+    });
+  });
 });

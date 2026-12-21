@@ -288,6 +288,9 @@ async function lintWorkspaceCommand(): Promise<void> {
   }
   const stream = createWorkspaceLintStream();
   let lastProgress: WorkspaceLintProgress | undefined;
+  const reportCancelled = (): void => {
+    output.appendLine(`[info] ${formatWorkspaceLintCancelled(lastProgress)}`);
+  };
   try {
     const result = await vscode.window.withProgress(
       {
@@ -311,7 +314,7 @@ async function lintWorkspaceCommand(): Promise<void> {
       },
     );
     if (result.cancelled) {
-      output.appendLine(`[info] ${formatWorkspaceLintCancelled(lastProgress)}`);
+      reportCancelled();
       return;
     }
     if (result.summary.checkedFiles === 0) {
@@ -346,7 +349,7 @@ async function lintWorkspaceCommand(): Promise<void> {
   } catch (err) {
     const message = (err as Error).message ?? String(err);
     if (/cancel/i.test(message)) {
-      output.appendLine(`[info] ${formatWorkspaceLintCancelled(lastProgress)}`);
+      reportCancelled();
       return;
     }
     output.appendLine(`[error] проверка workspace не удалась: ${message}`);

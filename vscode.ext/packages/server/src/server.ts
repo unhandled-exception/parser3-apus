@@ -91,7 +91,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let workspaceScan = new Map<string, Diagnostic[]>();
   const publishedDiagnostics = new Map<string, Diagnostic[]>();
   const sendDiagnostics = (uri: string, diagnostics: Diagnostic[]): void => {
-    publishedDiagnostics.set(uri, diagnostics);
+    if (diagnostics.length === 0) publishedDiagnostics.delete(uri);
+    else publishedDiagnostics.set(uri, diagnostics);
     connection.sendDiagnostics({ uri, diagnostics });
   };
   const fileWatchers: fs.FSWatcher[] = [];
@@ -933,10 +934,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     scanSnapshot: Map<string, Diagnostic[]>,
   ): void => {
     for (const uri of [...publishedDiagnostics.keys()]) {
-      if (!diagnosticsSnapshot.has(uri)) {
-        sendDiagnostics(uri, []);
-        publishedDiagnostics.delete(uri);
-      }
+      if (!diagnosticsSnapshot.has(uri)) sendDiagnostics(uri, []);
     }
     for (const [uri, diagnostics] of diagnosticsSnapshot) {
       sendDiagnostics(uri, diagnostics);

@@ -163,6 +163,7 @@ export async function lintWorkspace(
     options.onFileChecked?.(result);
     sendProgress(false);
   }
+  if (isCancelled()) return cancelledResult();
   sendProgress(true);
   return { cancelled: false, folders, summary };
 }
