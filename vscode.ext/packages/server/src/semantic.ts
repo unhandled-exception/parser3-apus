@@ -121,41 +121,82 @@ function chooseRegion(existing: SqlRegion | undefined, candidate: SqlRegion): Sq
   return { ...chosen, resultVariables: [...variables] };
 }
 
-export function computeSemanticTokens(
-  file: IndexedFile,
-  project: ProjectIndex,
-  snapshot: NormalizedSnapshot,
+function finalizeSemanticTokens(
+  text: string,
+  tokens: RawSemanticToken[],
 ): number[] {
-  if (project.isIgnoredPath(file.path)) return [];
-  const tokens: RawSemanticToken[] = [];
-  const text = file.text;
-  const parse = file.parse;
+  // Разрешаем перекрытия по приоритету (rem > SQL > общие).
+  tokens.sort((a, b) => {
+    if (a.start !== b.start) return a.start - b.start;
+    if (a.priority !== b.priority) return b.priority - a.priority;
+    return b.end - a.end;
+  });
+  const selected: RawSemanticToken[] = [];
+  for (const token of tokens) {
+    const last = selected[selected.length - 1];
+    if (last && token.start < last.end) {
+      if (token.priority > last.priority) {
+        selected[selected.length - 1] = token;
+      }
+      continue;
+    }
+    selected.push(token);
+  }
+  selected.sort((a, b) => a.start - b.start);
 
-  const add = (
+  // Кодируем как LSP semantic tokens (с разбиением по строкам).
+  const data: number[] = [];
+  let prevLine = 0;
+  let prevChar = 0;
+  for (const token of selected) {
+    // Делим токен по переводам строк, чтобы каждый сегмент оставался на одной строке.
+    let segStart = token.start;
+    while (segStart < token.end) {
+      let segEnd = segStart;
+      while (segEnd < token.end && text[segEnd] !== '\n' && text[segEnd] !== '\r') {
+        segEnd++;
+      }
+      if (segEnd > segStart) {
+        const pos = offsetToPosition(text, segStart);
+        const length = segEnd - segStart;
+        const deltaLine = pos.line - prevLine;
+        const deltaStart = deltaLine === 0 ? pos.character - prevChar : pos.character;
+        const typeIndex = SEMANTIC_TOKEN_TYPES.indexOf(token.type);
+        const mods = modifierMask(token.modifiers);
+        if (typeIndex >= 0 && length > 0) {
+          data.push(deltaLine, deltaStart, length, typeIndex, mods);
+          prevLine = pos.line;
+          prevChar = pos.character;
+        }
+      }
+      if (segEnd >= token.end) break;
+      // Пропускаем перевод строки (\r\n как один или \n).
+      if (text[segEnd] === '\r' && text[segEnd + 1] === '\n') segStart = segEnd + 2;
+      else segStart = segEnd + 1;
+    }
+  }
+  return data;
+}
+
+function addBaseSemanticTokens(
+  file: IndexedFile,
+  add: (
     range: Range,
     type: SemanticType,
-    modifiers: SemanticModifier[] = [],
-    priority = 10,
-  ): void => {
-    if (range.end <= range.start) return;
-    tokens.push({
-      start: range.start,
-      end: range.end,
-      type,
-      modifiers,
-      priority,
-    });
-  };
-
-  // Записи для модификатора modification.
+    modifiers?: SemanticModifier[],
+    priority?: number,
+  ) => void,
+  project?: ProjectIndex,
+  snapshot?: NormalizedSnapshot,
+): void {
+  const text = file.text;
+  const parse = file.parse;
   const writeRanges = new Set<string>();
   for (const occ of parse.symbols.variables) {
     if (occ.kind === 'write' && occ.nameRange.end > occ.nameRange.start) {
       writeRanges.add(`${occ.nameRange.start}:${occ.nameRange.end}`);
     }
   }
-
-  // Категории по токенам парсера.
   const parseTokens = parse.tokens;
   const adjacent = (a: Token, b: Token): boolean => a.end === b.start;
   const hashKeyEnd = (index: number): { end: number; consumed: number } | undefined => {
@@ -203,12 +244,8 @@ export function computeSemanticTokens(
     ) {
       lastIndex += 2;
     }
-    return {
-      end: parseTokens[lastIndex].end,
-      consumed: lastIndex - index + 1,
-    };
+    return { end: parseTokens[lastIndex].end, consumed: lastIndex - index + 1 };
   };
-
   for (let i = 0; i < parseTokens.length; i++) {
     const token = parseTokens[i];
     const hashKey = hashKeyEnd(i);
@@ -231,21 +268,15 @@ export function computeSemanticTokens(
       add(token, 'decorator', [], 10);
     }
   }
-
-  // Объявления.
   for (const decl of parse.symbols.classes) {
-    const range = trimRange(text, decl.nameRange);
-    add(range, 'class', ['declaration'], 10);
+    add(trimRange(text, decl.nameRange), 'class', ['declaration'], 10);
   }
   for (const method of parse.symbols.methods) {
-    // У неявного main нет реального имени в тексте — пустой диапазон не отдаём.
     if (method.implicitMain || method.nameRange.end <= method.nameRange.start) continue;
     const mods: SemanticModifier[] = ['declaration'];
     if (method.isStatic) mods.push('static');
     add({ start: method.range.start, end: method.nameRange.end }, 'method', mods, 10);
   }
-
-  // Пути директив и ссылки на базовые классы.
   for (const directive of parse.symbols.useDirectives) {
     add(directive.pathRange, 'string', [], 10);
   }
@@ -254,11 +285,13 @@ export function computeSemanticTokens(
       add(directive.pathRange, 'string', [], 10);
     }
   }
-  for (const ref of project.getTemplatePathRefs(file)) {
-    add(ref.pathRange, 'string', [], 10);
-  }
-  for (const usage of project.getTemplateContextUsages(file)) {
-    add(usage.range, 'variable', [], 11);
+  if (project && snapshot) {
+    for (const ref of project.getTemplatePathRefs(file)) {
+      add(ref.pathRange, 'string', [], 10);
+    }
+    for (const usage of project.getTemplateContextUsages(file)) {
+      add(usage.range, 'variable', [], 11);
+    }
   }
   for (const useCall of parse.symbols.useCalls) {
     if (useCall.pathRange) add(useCall.pathRange, 'string', [], 10);
@@ -266,13 +299,10 @@ export function computeSemanticTokens(
   for (const ref of parse.symbols.classReferences) {
     if (ref.kind !== 'base') continue;
     const mods: SemanticModifier[] = [];
-    const cat = snapshot.classByName.get(ref.name);
+    const cat = snapshot?.classByName.get(ref.name);
     if (cat && (cat.origin === 'builtin' || cat.origin === 'apus')) mods.push('defaultLibrary');
-    const range = trimRange(text, ref.nameRange);
-    add(range, 'class', mods, 10);
+    add(trimRange(text, ref.nameRange), 'class', mods, 10);
   }
-
-  // Вызовы: весь заголовок вызова (^, получатель, разделитель, метод) одним токеном.
   for (const call of parse.symbols.calls) {
     if (call.isRem) {
       add(call.range, 'comment', [], 100);
@@ -283,18 +313,49 @@ export function computeSemanticTokens(
       add(head, 'keyword', [], 10);
       continue;
     }
-    const resolved = project.resolveCall(file, call);
     const methodMods: SemanticModifier[] = [];
-    if (resolved.catalogDefaultLibrary) methodMods.push('defaultLibrary');
-    else if (call.callSyntax === 'main') {
-      const cat = snapshot.classByName.get('MAIN');
-      if (cat && cat.methods.some((m) => m.name === call.methodName)) {
-        methodMods.push('defaultLibrary');
+    if (project && snapshot) {
+      const resolved = project.resolveCall(file, call);
+      if (resolved.catalogDefaultLibrary) methodMods.push('defaultLibrary');
+      else if (call.callSyntax === 'main') {
+        const cat = snapshot.classByName.get('MAIN');
+        if (cat && cat.methods.some((m) => m.name === call.methodName)) {
+          methodMods.push('defaultLibrary');
+        }
       }
     }
     if (call.callSyntax === 'static') methodMods.push('static');
     add(head, 'method', methodMods, 10);
   }
+}
+
+export function computeSemanticTokens(
+  file: IndexedFile,
+  project: ProjectIndex,
+  snapshot: NormalizedSnapshot,
+): number[] {
+  if (project.isIgnoredPath(file.path)) return [];
+  const tokens: RawSemanticToken[] = [];
+  const text = file.text;
+  const parse = file.parse;
+
+  const add = (
+    range: Range,
+    type: SemanticType,
+    modifiers: SemanticModifier[] = [],
+    priority = 10,
+  ): void => {
+    if (range.end <= range.start) return;
+    tokens.push({
+      start: range.start,
+      end: range.end,
+      type,
+      modifiers,
+      priority,
+    });
+  };
+
+  addBaseSemanticTokens(file, add, project, snapshot);
 
   // SQL-регионы (сначала правила каталога, затем эвристический fallback).
   const sqlSettings = snapshot.settings.sql;
@@ -525,57 +586,38 @@ export function computeSemanticTokens(
     }
   }
 
-  // Разрешаем перекрытия по приоритету (rem > SQL > общие).
-  tokens.sort((a, b) => {
-    if (a.start !== b.start) return a.start - b.start;
-    if (a.priority !== b.priority) return b.priority - a.priority;
-    return b.end - a.end;
-  });
-  const selected: RawSemanticToken[] = [];
-  for (const token of tokens) {
-    const last = selected[selected.length - 1];
-    if (last && token.start < last.end) {
-      if (token.priority > last.priority) {
-        selected[selected.length - 1] = token;
-      }
-      continue;
-    }
-    selected.push(token);
-  }
-  selected.sort((a, b) => a.start - b.start);
+  return finalizeSemanticTokens(text, tokens);
+}
 
-  // Кодируем как LSP semantic tokens (с разбиением по строкам).
-  const data: number[] = [];
-  let prevLine = 0;
-  let prevChar = 0;
-  for (const token of selected) {
-    // Делим токен по переводам строк, чтобы каждый сегмент оставался на одной строке.
-    let segStart = token.start;
-    while (segStart < token.end) {
-      let segEnd = segStart;
-      while (segEnd < token.end && text[segEnd] !== '\n' && text[segEnd] !== '\r') {
-        segEnd++;
-      }
-      if (segEnd > segStart) {
-        const pos = offsetToPosition(text, segStart);
-        const length = segEnd - segStart;
-        const deltaLine = pos.line - prevLine;
-        const deltaStart = deltaLine === 0 ? pos.character - prevChar : pos.character;
-        const typeIndex = SEMANTIC_TOKEN_TYPES.indexOf(token.type);
-        const mods = modifierMask(token.modifiers);
-        if (typeIndex >= 0 && length > 0) {
-          data.push(deltaLine, deltaStart, length, typeIndex, mods);
-          prevLine = pos.line;
-          prevChar = pos.character;
-        }
-      }
-      if (segEnd >= token.end) break;
-      // Пропускаем перевод строки (\r\n как один или \n).
-      if (text[segEnd] === '\r' && text[segEnd + 1] === '\n') segStart = segEnd + 2;
-      else segStart = segEnd + 1;
+
+export function computeLocalSemanticTokens(file: IndexedFile): number[] {
+  const tokens: RawSemanticToken[] = [];
+  const add = (
+    range: Range,
+    type: SemanticType,
+    modifiers: SemanticModifier[] = [],
+    priority = 10,
+  ): void => {
+    if (range.end <= range.start) return;
+    tokens.push({ start: range.start, end: range.end, type, modifiers, priority });
+  };
+  addBaseSemanticTokens(file, add);
+  const parse = file.parse;
+  for (const call of parse.symbols.calls) {
+    const heuristic = matchHeuristicSql(call, parse);
+    if (!heuristic) continue;
+    const arg = call.arguments[heuristic.argumentIndex];
+    if (!arg) continue;
+    const start = arg.contentRange.start;
+    const end = arg.contentRange.end;
+    if (end <= start) continue;
+    const projection = buildProjection(parse, start, end);
+    for (const token of lexSqlProjection(projection, 'any')) {
+      if (token.end <= token.start) continue;
+      add({ start: token.start, end: token.end }, token.type as SemanticType, [], 50);
     }
   }
-  return data;
+  return finalizeSemanticTokens(file.text, tokens);
 }
 
 function trimRange(text: string, range: Range): Range {

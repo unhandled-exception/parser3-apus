@@ -2,7 +2,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -11,13 +11,20 @@ const extRoot = path.resolve(scriptDir, '..');
 
 const catalogPath = path.join(extRoot, 'packages', 'catalog', 'dist', 'index.js');
 const serverPath = path.join(extRoot, 'packages', 'server', 'dist', 'index.js');
-if (!fs.existsSync(catalogPath) || !fs.existsSync(serverPath)) {
+const parserPath = path.join(extRoot, 'packages', 'parser', 'dist', 'index.js');
+if (!fs.existsSync(catalogPath) || !fs.existsSync(serverPath) || !fs.existsSync(parserPath)) {
   console.error('dist is missing; run `npm run build` first');
   process.exit(1);
 }
 
 const { validateCatalog } = require(catalogPath);
-const { WorkspaceManager, getDocumentLinks } = require(serverPath);
+const { parse } = require(parserPath);
+const {
+  WorkspaceManager,
+  computeLocalSemanticTokens,
+  getDocumentLinks,
+  getLocalDocumentLinks,
+} = require(serverPath);
 
 const fileCount = Number(process.env.BENCH_FILES || 400);
 const ignoredCount = Number(process.env.BENCH_IGNORED || 200);
@@ -80,6 +87,49 @@ try {
     if (!mainFile) throw new Error('main.p is not indexed');
     return Promise.resolve(getDocumentLinks(mainFile, project));
   });
+  const mainText = fs.readFileSync(mainPath, 'utf8');
+  const mainParsed = parse(mainText, { file: mainPath });
+  const localMain = {
+    path: mainPath,
+    uri: pathToFileURL(mainPath).href,
+    text: mainText,
+    parse: mainParsed,
+    external: false,
+  };
+  await measure('local semanticTokens', () =>
+    Promise.resolve(computeLocalSemanticTokens(localMain)),
+  );
+  await measure('local documentLinks', () =>
+    Promise.resolve(getLocalDocumentLinks(localMain)),
+  );
+  const openText = mainText.replace('$result[ok]', '$result[open]');
+  const openParsed = parse(openText, { file: mainPath });
+  await measure('updateOpenDocumentAsync (deferred metadata)', () =>
+    workspace.updateOpenDocumentAsync(
+      pathToFileURL(mainPath).href,
+      openText,
+      openParsed,
+      undefined,
+      false,
+    ),
+  );
+  await measure('local semanticTokens after edit', () =>
+    Promise.resolve(
+      computeLocalSemanticTokens({ ...localMain, text: openText, parse: openParsed }),
+    ),
+  );
+  await measure('refreshMetadataAsync after edit', () => workspace.refreshMetadataAsync());
+  await measure('closeDocumentAsync', () =>
+    workspace.closeDocumentAsync(pathToFileURL(mainPath).href),
+  );
+  const firstFile = path.join(dir, 'app', 'mod0', 'file0.p');
+  fs.writeFileSync(firstFile, '@CLASS\nCase0\n@run[]\n  $result[changed]\n');
+  await measure('syncPathsFromDiskAsync (1 file)', () =>
+    workspace.syncPathsFromDiskAsync([firstFile]),
+  );
+  await measure('refreshMetadataAsync after watcher sync', () =>
+    workspace.refreshMetadataAsync(),
+  );
   await measure('reloadAsync', () => workspace.reloadAsync());
 } finally {
   fs.rmSync(parent, { recursive: true, force: true });

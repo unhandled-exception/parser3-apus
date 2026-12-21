@@ -1,3 +1,6 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { pathToFileURL } from 'url';
 import { DocumentLink } from 'vscode-languageserver/node';
 import {
   IndexedFile,
@@ -25,22 +28,84 @@ function resolveLinkTarget(
   return project.getFile(candidates[0])?.uri;
 }
 
-export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): DocumentLink[] {
+function resolveLocalLinkTarget(
+  file: IndexedFile,
+  rawPath: string,
+  documentRoot?: string,
+): string | undefined {
+  if (!path.isAbsolute(file.path)) return undefined;
+  const normalized = rawPath.trim().replace(/\\/g, '/');
+  if (!normalized || /[$^]/.test(normalized)) return undefined;
+  let base: string;
+  let relative: string;
+  if (normalized.startsWith('/')) {
+    if (!documentRoot) return undefined;
+    base = documentRoot;
+    relative = normalized.replace(/^\/+/, '');
+  } else {
+    base = path.dirname(file.path);
+    relative = normalized;
+  }
+  try {
+    const candidate = path.resolve(base, relative);
+    if (!fs.statSync(candidate).isFile()) return undefined;
+    return pathToFileURL(candidate).href;
+  } catch {
+    return undefined;
+  }
+}
+
+function collectPathLinks(
+  file: IndexedFile,
+  resolve: (rawPath: string, range: { start: number; end: number }) => string | undefined,
+  isDynamicOffset?: (offset: number) => boolean,
+  includeTemplateDirectives = false,
+): DocumentLink[] {
   const links: DocumentLink[] = [];
+  const add = (
+    rawPath: string | undefined,
+    range: { start: number; end: number },
+    dynamicOffset: number,
+  ): void => {
+    if (!rawPath || isDynamicOffset?.(dynamicOffset)) return;
+    const target = resolve(rawPath, range);
+    if (!target) return;
+    links.push({ range: rangeToLsp(file, range), target });
+  };
   for (const directive of file.parse.symbols.useDirectives) {
-    if (project.isDynamicOffset(file, directive.pathRange.start)) continue;
-    const target = resolveLinkTarget(file, project, directive.path, directive.pathRange);
-    if (!target) continue;
-    links.push({ range: rangeToLsp(file, directive.pathRange), target });
+    add(directive.path, directive.pathRange, directive.pathRange.start);
   }
   for (const useCall of file.parse.symbols.useCalls) {
-    if (project.isDynamicOffset(file, useCall.callSite.range.start)) continue;
     if (!useCall.literal || !useCall.pathRange || useCall.path === undefined) continue;
     if (!useCall.originLiteral) continue;
-    const target = resolveLinkTarget(file, project, useCall.path, useCall.pathRange);
-    if (!target) continue;
-    links.push({ range: rangeToLsp(file, useCall.pathRange), target });
+    add(useCall.path, useCall.pathRange, useCall.callSite.range.start);
   }
+  if (includeTemplateDirectives) {
+    for (const directive of file.parse.symbols.templateDirectives) {
+      add(directive.path, directive.pathRange, directive.pathRange.start);
+    }
+  }
+  return links;
+}
+
+export function getLocalDocumentLinks(
+  file: IndexedFile,
+  documentRoot?: string,
+): DocumentLink[] {
+  return collectPathLinks(
+    file,
+    (rawPath) => resolveLocalLinkTarget(file, rawPath, documentRoot),
+    undefined,
+    true,
+  );
+}
+
+export function getDocumentLinks(file: IndexedFile, project: ProjectIndex): DocumentLink[] {
+  const links = collectPathLinks(
+    file,
+    (rawPath, range) => resolveLinkTarget(file, project, rawPath, range),
+    (offset) => project.isDynamicOffset(file, offset),
+  );
   for (const binding of project.getModuleBindings()) {
     if (binding.file !== file) continue;
     const classDef = binding.classDef;

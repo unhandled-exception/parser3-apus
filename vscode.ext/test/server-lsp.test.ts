@@ -450,6 +450,7 @@ describe('LSP server over stdio', () => {
       client.notify('textDocument/didOpen', {
         textDocument: { uri: pageUri, languageId: 'parser3', version: 1, text: pageText },
       });
+      await client.request('workspace/symbol', { query: '' });
 
       const links = await client.request('textDocument/documentLink', {
         textDocument: { uri: pageUri },
@@ -2086,7 +2087,7 @@ describe('LSP server over stdio', () => {
       await client.waitForDiagnostics(openUri, (items) =>
         items.some((item) => item.code === 'missing-locals'),
       );
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise((resolve) => setTimeout(resolve, 600));
       const before = client.notificationCount('textDocument/publishDiagnostics', openUri);
       fs.writeFileSync(path.join(dir, 'ignored.p'), '@main[]\n$lIgnored[1]\n');
       await new Promise((resolve) => setTimeout(resolve, 500));
@@ -2235,6 +2236,89 @@ describe('LSP server over stdio', () => {
       finished = true;
     } finally {
       if (!finished) await client.close().catch(() => undefined);
+    }
+  });
+
+  it('serves local document requests while workspace indexing runs', async () => {
+    const dir = tmpDir();
+    const target = path.join(dir, 'lib', 'target.p');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, '@CLASS\nTarget\n@work[]\n');
+    const mainText = '@USE\nlib/target.p\n@CLASS\nMain\n@run[]\n  $result[ok]\n';
+    const main = path.join(dir, 'main.p');
+    fs.writeFileSync(main, mainText);
+    for (let d = 0; d < 20; d++) {
+      const sub = path.join(dir, `other${d}`);
+      fs.mkdirSync(sub, { recursive: true });
+      for (let i = 0; i < 20; i++) {
+        fs.writeFileSync(
+          path.join(sub, `file${i}.p`),
+          `@CLASS\nOther${d}_${i}\n@run[]\n  $result[ok]\n`,
+        );
+      }
+    }
+    const mainUri = pathToFileURL(main).href;
+    const targetUri = pathToFileURL(target).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: mainUri, languageId: 'parser3', version: 1, text: mainText },
+      });
+      const symbols = await client.request('textDocument/documentSymbol', {
+        textDocument: { uri: mainUri },
+      });
+      expect(symbols.result.map((symbol: any) => symbol.name)).toContain('Main');
+      const semantic = await client.request('textDocument/semanticTokens/full', {
+        textDocument: { uri: mainUri },
+      });
+      expect(semantic.result.data.length).toBeGreaterThan(0);
+      const links = await client.request('textDocument/documentLink', {
+        textDocument: { uri: mainUri },
+      });
+      expect(links.result).toEqual(
+        expect.arrayContaining([expect.objectContaining({ target: targetUri })]),
+      );
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('reloads the index when an indexed directory is removed', async () => {
+    const dir = tmpDir();
+    const sub = path.join(dir, 'v1.2');
+    fs.mkdirSync(sub, { recursive: true });
+    fs.writeFileSync(path.join(sub, 'item.p'), '@CLASS\nDirClass\n@run[]\n');
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      const before = await client.request('workspace/symbol', { query: 'DirClass' });
+      expect(before.result.some((symbol: any) => symbol.name === 'DirClass')).toBe(true);
+      fs.rmSync(sub, { recursive: true, force: true });
+      let removed = false;
+      for (let i = 0; i < 40; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        const response = await client.request('workspace/symbol', { query: 'DirClass' });
+        if (response.result.length === 0) {
+          removed = true;
+          break;
+        }
+      }
+      expect(removed).toBe(true);
+    } finally {
+      await client.close();
     }
   });
 
