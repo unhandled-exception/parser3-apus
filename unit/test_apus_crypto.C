@@ -34,16 +34,6 @@ static Error::Code error_code(Callable callable) {
 	return Error::Code::OK;
 }
 
-template<typename Callable>
-static bool throws_error(Callable callable) {
-	try {
-		callable();
-	} catch(const Error &) {
-		return true;
-	}
-	return false;
-}
-
 static void expect_error(const std::string &token, const unsigned char *secret,
 	std::size_t secret_len, Error::Code code, const char *message);
 
@@ -190,10 +180,10 @@ static void test_header_and_charset() {
 	check(opened.plaintext.size() == 3, "binary roundtrip");
 	check(opened.charset.empty(), "binary charset");
 
-	check(throws_error([&] {
+	check(error_code([&] {
 		Input bad = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "WINDOWS-1251", Dtype::Binary);
 		seal(bad, (const unsigned char *)"x", 1, secret, sizeof(secret) - 1);
-	}), "binary rejects charset");
+	}) != Error::Code::OK, "binary rejects charset");
 	Input binary_token = input(AlgoId::AesGcm, 256, iv, sizeof(iv), "WINDOWS-1251", Dtype::Text);
 	std::string text_token = seal(binary_token, (const unsigned char *)"x", 1,
 		secret, sizeof(secret) - 1);
@@ -260,7 +250,7 @@ static void test_base64url() {
 	unsigned char second[32] = {2};
 	check(base64url_encode(first, sizeof(first)) !=
 		base64url_encode(second, sizeof(second)), "base64url different input");
-	check(throws_error([&] { base64url_encode(0, 1); }),
+	check(error_code([&] { base64url_encode(0, 1); }) != Error::Code::OK,
 		"base64url null input");
 }
 
@@ -549,9 +539,9 @@ static void test_validation() {
 	}
 	check(threw, "bad bits rejected with the requested size");
 
-	check(throws_error([&] {
+	check(error_code([&] {
 		seal(gcm, (const unsigned char *)"x", 1, nullptr, 0);
-	}), "empty secret rejected");
+	}) != Error::Code::OK, "empty secret rejected");
 
 	check(error_code([&] {
 		hkdf_sha256(nullptr, 1, nullptr, 0, nullptr, 0, 32);
