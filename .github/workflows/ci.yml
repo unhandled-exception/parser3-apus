@@ -1,9 +1,6 @@
 name: ci
 
 on:
-  push:
-    branches:
-      - apus-dev
   pull_request:
     branches:
       - apus-dev
@@ -11,7 +8,6 @@ on:
       - opened
       - synchronize
       - reopened
-      - labeled
 
 permissions:
   contents: read
@@ -41,18 +37,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git fetch origin "${{ github.base_ref }}"
-            base="origin/${{ github.base_ref }}"
-            diff_range="$base...HEAD"
-          else
-            before="${{ github.event.before }}"
-            if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
-              diff_range="HEAD~1 HEAD"
-            else
-              diff_range="$before ${{ github.sha }}"
-            fi
-          fi
+          git fetch origin "${{ github.base_ref }}"
+          base="origin/${{ github.base_ref }}"
+          diff_range="$base...HEAD"
           files="$(git diff --name-only $diff_range || true)"
           core=false
           harness=false
@@ -210,8 +197,7 @@ jobs:
 
   # Windows crypto-core unit tests run on every core change. The full Parser3
   # Windows build and tests/run_tests.cmd are in windows-full.yml and run only
-  # for Windows-specific changes, the ci:windows PR label, manual dispatch or
-  # release tags.
+  # for Windows-specific changes, manual dispatch or release tags.
   windows-msvc:
     needs: changes
     if: needs.changes.outputs.core == 'true'
@@ -256,7 +242,7 @@ jobs:
 
   windows-full:
     needs: changes
-    if: needs.changes.outputs.windows == 'true' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:windows'))
+    if: needs.changes.outputs.windows == 'true'
     uses: ./.github/workflows/windows-full.yml
 
   reference:

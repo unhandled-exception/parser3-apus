@@ -211,7 +211,7 @@
 
 - Docker `debian:bookworm-slim`, платформа `linux/arm64` — основной локальный стенд; `docker/build.sh` по умолчанию использует `--platform linux/arm64`, переопределяется через `PLATFORM`.
 - Основной цикл: сначала всё проверяем локально на `linux/arm64`; GitHub — только после локальной зелёной сборки.
-- GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`, `linux-amd64` (OpenSSL-only, production profile), Windows unit (`windows-msvc`/`windows-msys2`, T11, OpenSSL обязателен) и отдельный `windows-full` (T28: полная сборка и `run_tests.cmd` по тегу `v*`, `workflow_dispatch`, Windows-специфичным изменениям и метке `ci:windows`). QEMU/arm64 в CI не используем.
+- GitHub Actions: `unit-linux` (gcc + clang, без Docker), `harness-sh`, `linux-amd64` (OpenSSL-only, production profile), Windows unit (`windows-msvc`/`windows-msys2`, T11, OpenSSL обязателен) и отдельный `windows-full` (T28: полная сборка и `run_tests.cmd`; триггеры: тег `v*`, `workflow_dispatch` и Windows-специфичные изменения). QEMU/arm64 в CI не используем.
 - GitHub Actions workflow — `.github/workflows/ci.yml` и `.github/workflows/windows-full.yml`; в `upstream-proposal` не включается.
 - Reference implementations (T21): отдельный `docker/ref.Dockerfile` + `docker/run-ref.sh`, Parser-образ не меняется; CI job собирает и гоняет Python/Go/interop на linux/amd64.
 - Windows-сборка: основной путь — MSYS2/MinGW (`tools/windows/build.sh` и `adapt-mingw.sh`, зависимости из pacman, Boehm GC и rabbitmq-c из `lib_src/`, `parser3/tests/run_tests.cmd`); legacy VS2008 `.vcproj`/`parser3.sln` в объём T28 не входят.
@@ -253,7 +253,7 @@
 | T6 | `feature/<iid>-docs` | root-документация Apus: README, `docs/crypto.md`, совместимость, примеры; upstream `operators.*` не входит |
 | T26 | `feature/<iid>-upstream-docs` | `parser3/operators.txt`/`.ru`, `parser3/ChangeLog` для `apus/crypto`; входит в upstream-патч |
 | T27 | `feature/<iid>-ref-apus` | Python `apus.Crypto`, Go `apus` package, NIST/HKDF KAT, русский `ref/README.md` |
-| T28 | `feature/45-windows-full-build` | полная сборка Parser3 под Windows в MSYS2/MinGW: `tools/windows/build.sh`, `adapt-mingw.sh` (адаптация копии, upstream-исходники не тронуты — ADR 0019), `run_tests.cmd`, workflow `windows-full` с триггерами по тегу `v*`, Windows-путям/макросам и метке `ci:windows`, известные Windows-отличия (#45) |
+| T28 | `feature/45-windows-full-build` | полная сборка Parser3 под Windows в MSYS2/MinGW: `tools/windows/build.sh`, `adapt-mingw.sh` (адаптация сборочной копии, upstream-исходники не тронуты — ADR 0019), `run_tests.cmd`, workflow `windows-full` с триггерами: тег `v*`, `workflow_dispatch`, Windows-пути и макросы; известные Windows-отличия (#45) |
 | T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
 | T30 | `feature/<iid>-lint` | `tools/lint-apus.sh`, cppcheck + clang-tidy + ASan/UBSan, job `lint`; апстрим и `cifra` не линтуются |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `docs/agents/upstream-patch.md`; **on hold** — по особому распоряжению (T11 закрыт) |
