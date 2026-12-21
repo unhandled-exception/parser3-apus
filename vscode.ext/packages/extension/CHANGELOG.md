@@ -5,6 +5,8 @@
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 ### Добавлено
 
 - Поле `project.useGitignore` в `catalog.json` (по умолчанию `true`): файлы,
