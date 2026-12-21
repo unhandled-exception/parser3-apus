@@ -30,7 +30,7 @@ npm и Docker для интеграционных тестов.
 cd vscode.ext
 npm ci
 npm run build
-npm run check             # build + typecheck + verify bundle + Vitest + catalog и third-party notices drift-check
+npm run check             # build + typecheck + verify bundle + Vitest + catalog и third-party notices drift-check
 npm run test:integration  # Docker + xvfb + закреплённый VS Code
 npm run test:all          # check + integration + упаковка и проверка VSIX
 ```
@@ -97,8 +97,8 @@ dev-базу `0.4.0-dev`; локальный `npm run package:vsix` вычисл
 Пользовательская документация репозитория и комментарии/JSDoc в коде ведутся
 на русском. Исключения:
 
-- `README.md` — двуязычный фасад для Marketplace: полный English-блок,
-  разделитель `---`, полный Russian-блок. Русский текст — источник истины,
+- `README.md` — двуязычный фасад для Marketplace: полный английский блок,
+  разделитель `---`, полный русский блок. Русский текст — источник истины,
   английский — его перевод; технические `DEVELOPMENT.md` и README пакетов
   ведутся на русском;
 - имена и идентификаторы, настройки и команды, `package.json` metadata/UI
