@@ -60,7 +60,7 @@ void random_private_bytes(unsigned char *buffer, std::size_t size);
 	copies are out of reach; see ADR 0013. */
 inline void wipe(std::string &value) {
 	if(!value.empty())
-		cleanse_bytes(value.data(), value.size());
+		cleanse_bytes(&value[0], value.size());
 	value.clear();
 }
 

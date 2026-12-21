@@ -513,7 +513,7 @@ static void argon2_hash(const apus_crypto_policy::Argon2_request &request,
 	int result = argon2id_hash_raw(request.t, request.m, request.p,
 		password.data(), password.size(),
 		request.salt.data(), request.salt.size(),
-		hash.data(), hash.size());
+		&hash[0], hash.size());
 	if(result != ARGON2_OK) {
 		wipe(hash);
 		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s",
