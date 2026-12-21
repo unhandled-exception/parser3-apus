@@ -1427,6 +1427,7 @@ function collectReferences(
         project,
         family.length > 0 ? family : decls.length > 0 ? decls : [{ file, method }],
         includeDeclaration,
+        isCancelled,
       );
     }
     if (method.name.startsWith('GET_') || method.name.startsWith('SET_')) {

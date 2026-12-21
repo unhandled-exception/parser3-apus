@@ -66,6 +66,11 @@ function isIgnoredUri(project: ProjectIndex | undefined, uri: string): boolean {
   return fsPath !== undefined && project.isIgnoredPath(fsPath);
 }
 
+function diagnosticDedupeKey(diagnostic: Diagnostic): string {
+  const code = typeof diagnostic.code === 'string' ? diagnostic.code : '';
+  return `${code}|${diagnostic.range.start.line}:${diagnostic.range.start.character}|${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
+}
+
 function rootPathsFromInitialize(params: InitializeParams): string[] {
   const roots: string[] = [];
   if (params.workspaceFolders && params.workspaceFolders.length > 0) {
@@ -901,8 +906,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const diagnostics = new Map<string, Diagnostic>();
     const addDiagnostic = (diagnostic: Diagnostic): void => {
       if (diagnostic.source !== 'parser3-apus') return;
-      const key = `${typeof diagnostic.code === 'string' ? diagnostic.code : ''}|${diagnostic.range.start.line}:${diagnostic.range.start.character}:${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
-      diagnostics.set(key, diagnostic);
+      diagnostics.set(diagnosticDedupeKey(diagnostic), diagnostic);
     };
     for (const diagnostic of localDiagnostics) addDiagnostic(diagnostic);
     for (const diagnostic of params.context.diagnostics ?? []) addDiagnostic(diagnostic);
