@@ -14,7 +14,7 @@ import {
   createConnection,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { CallSite, ParseResult, positionToOffset } from '@parser3-apus/parser';
+import { CallSite, ParseResult } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
 import {
@@ -28,7 +28,7 @@ import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getHoverForFile } from './hover';
 import { getPrepareRename, getRenameEdits } from './rename';
-import { getDiagnosticCodeActions, getSemanticCodeActions } from './code-actions';
+import { getCodeActionsForFile } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import {
@@ -909,32 +909,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
     if (token.isCancellationRequested) return [];
     const fresh = freshOpenDocument(uri, localFile.text);
-    if (
-      fresh &&
-      fresh.project.isDynamicOffset(
-        fresh.file,
-        positionToOffset(localFile.text, params.range.start),
-      )
-    ) {
-      return [];
-    }
-    const semantic = fresh
-      ? getSemanticCodeActions(
-          fresh.project,
-          fresh.file,
-          params.range.start,
-          () => token.isCancellationRequested,
-        )
-      : [];
-    if (token.isCancellationRequested) return [];
-    const diagnosticActions = getDiagnosticCodeActions(
-      localFile,
-      [...diagnostics.values()],
+    return getCodeActionsForFile(
+      fresh?.project,
+      fresh?.file ?? localFile,
       params.range.start,
+      [...diagnostics.values()],
       () => token.isCancellationRequested,
     );
-    if (token.isCancellationRequested) return [];
-    return [...semantic, ...diagnosticActions];
   });
 
   connection.onDocumentHighlight(async (params, token) => {

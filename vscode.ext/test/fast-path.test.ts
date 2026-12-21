@@ -202,21 +202,15 @@ describe('fast hover and quick fix paths', () => {
     expect(calls).toBeGreaterThan(10);
   });
 
-  it('stops variable index building as soon as cancellation is requested', () => {
+  it('stops workspace symbols when cancelled', () => {
     const { snapshot, filePath } = createWorkspace();
-    const project = new ProjectIndex(path.dirname(filePath), snapshot);
-    // Проект не инициализирован: индекс пуст, но сам вызов не должен бросать.
     let calls = 0;
     const result = getWorkspaceSymbols(
       new WorkspaceManager([path.dirname(filePath)], snapshot),
       '',
-      () => {
-        calls++;
-        return calls > 1;
-      },
+      () => ++calls > 1,
     );
     expect(result).toEqual([]);
     expect(calls).toBeGreaterThan(1);
-    expect(project.getFiles()).toEqual([]);
   });
 });

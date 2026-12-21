@@ -687,17 +687,6 @@ function hasPropertyAccessCandidate(file: IndexedFile, offset: number): boolean 
   return false;
 }
 
-function hasClassReferenceCandidate(
-  project: ProjectIndex,
-  file: IndexedFile,
-  offset: number,
-): boolean {
-  return (
-    localClassReferenceAt(file, offset) !== undefined ||
-    moduleClassReferenceAt(project, file, offset) !== undefined
-  );
-}
-
 function semanticCodeActionsAt(
   project: ProjectIndex,
   file: IndexedFile,
@@ -714,29 +703,31 @@ function semanticCodeActionsAt(
     if (access) actions.push(...propertyActions(project, file, access));
     if (isCancelled?.()) return [];
   }
-  if (hasClassReferenceCandidate(project, file, offset)) {
-    const className = classReferenceAt(project, file, offset);
-    if (className) {
-      const action = useAction(project, file, className, isCancelled);
-      if (action) actions.push(action);
-    }
+  const className = classReferenceAt(project, file, offset);
+  if (className) {
+    const action = useAction(project, file, className, isCancelled);
+    if (action) actions.push(action);
   }
   if (isCancelled?.()) return [];
   return actions;
 }
 
-export function getSemanticCodeActions(
-  project: ProjectIndex,
+export function getCodeActionsForFile(
+  project: ProjectIndex | undefined,
   file: IndexedFile,
   position: { line: number; character: number },
+  diagnostics: Diagnostic[] = [],
   isCancelled?: CancellationCheck,
 ): CodeAction[] {
-  return semanticCodeActionsAt(
-    project,
-    file,
-    positionToOffset(file.text, position),
-    isCancelled,
-  );
+  if (isCancelled?.()) return [];
+  const offset = positionToOffset(file.text, position);
+  if (project?.isDynamicOffset(file, offset)) return [];
+  const semantic = project
+    ? semanticCodeActionsAt(project, file, offset, isCancelled)
+    : [];
+  if (isCancelled?.()) return [];
+  const quickFixes = diagnosticQuickFixes(file, diagnostics, offset, isCancelled);
+  return isCancelled?.() ? [] : [...semantic, ...quickFixes];
 }
 
 export function getCodeActions(
@@ -749,10 +740,5 @@ export function getCodeActions(
   if (isCancelled?.()) return [];
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return [];
-  const offset = positionToOffset(file.text, position);
-  if (project.isDynamicOffset(file, offset)) return [];
-  const actions = semanticCodeActionsAt(project, file, offset, isCancelled);
-  if (isCancelled?.()) return [];
-  actions.push(...diagnosticQuickFixes(file, diagnostics, offset, isCancelled));
-  return isCancelled?.() ? [] : actions;
+  return getCodeActionsForFile(project, file, position, diagnostics, isCancelled);
 }
