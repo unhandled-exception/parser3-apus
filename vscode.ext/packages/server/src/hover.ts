@@ -396,7 +396,7 @@ function describeOccurrence(
   file: IndexedFile,
   occurrence: VariableOccurrence,
   isCancelled?: CancellationCheck,
-  allowVariableIndex = true,
+  useVariableIndex = true,
 ): Hover | undefined {
   if (isCancelled?.()) return undefined;
   const name = occurrence.rawName || occurrence.name;
@@ -413,9 +413,11 @@ function describeOccurrence(
       foreachBinding.variable,
     );
   }
-  const aliasClasses = project.getAliasTargetClasses(file, occurrence);
-  if (aliasClasses.length > 0) return describeAlias(project, name, aliasClasses);
-  const index = allowVariableIndex ? buildVariableIndex(project, isCancelled) : undefined;
+  if (useVariableIndex) {
+    const aliasClasses = project.getAliasTargetClasses(file, occurrence, isCancelled);
+    if (aliasClasses.length > 0) return describeAlias(project, name, aliasClasses);
+  }
+  const index = useVariableIndex ? buildVariableIndex(project, isCancelled) : undefined;
   if (isCancelled?.()) return undefined;
   const target = index ? findVariableTargetAt(index, file, occurrence.range.start) : undefined;
   const method = file.parse.enclosingMethod(occurrence.range.start);

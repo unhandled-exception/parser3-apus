@@ -117,6 +117,29 @@ describe('fast hover and quick fix paths', () => {
     });
   });
 
+  it('answers variable hover locally without project-wide alias scan', () => {
+    const { snapshot, filePath, uri, text } = createWorkspace();
+    const project = new ProjectIndex(path.dirname(filePath), snapshot);
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getAliasTargetClasses = vi.spyOn(project, 'getAliasTargetClasses');
+    const file = {
+      path: filePath,
+      uri,
+      text,
+      parse: parse(text, { file: filePath }),
+      external: false,
+    };
+    const hover = getHoverForFile(
+      project,
+      file,
+      positionOf(text, '$result[ok]', 1),
+      { useVariableIndex: false },
+    );
+    expect(hover).not.toBeNull();
+    expect(getFiles).not.toHaveBeenCalled();
+    expect(getAliasTargetClasses).not.toHaveBeenCalled();
+  });
+
   it('stops request-specific work when cancelled', () => {
     const { snapshot, filePath, uri, text } = createWorkspace();
     const workspace = new WorkspaceManager([path.dirname(filePath)], snapshot);

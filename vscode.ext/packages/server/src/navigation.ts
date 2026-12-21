@@ -977,7 +977,7 @@ function collectDefinition(
   }
   const variableName = variableNameAt(file, offset);
   if (variableName && variableName.rawName !== 'self') {
-    const aliasClasses = project.getAliasTargetClasses(file, variableName);
+    const aliasClasses = project.getAliasTargetClasses(file, variableName, isCancelled);
     if (aliasClasses.length > 0) {
       return dedupeLocationsOrdered(
         aliasClasses.flatMap((className) =>
