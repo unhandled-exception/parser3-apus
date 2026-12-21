@@ -12,12 +12,11 @@
 - `parser3-apus`: `@OPTIONS partial` при расширении существующего класса должен
   идти сразу после `@CLASS`, иначе ошибка компиляции
   `'partial' option should be used straight after @CLASS`.
-- `parser3-apus`: исключение в `finally` или в неперехватывающем `catch`
-  отменяет отложенные `^return`/`^break`/`^continue`.
-- `parser3-apus`: `$MAIN:LOCALS` в `@conf` и code cache: code cache сохраняет
-  значение `$MAIN:LOCALS` на момент компиляции и перекомпилирует файл, если
-  текущее значение отличается; скилл перечисляет известные ограничения
-  upstream.
+- `parser3-apus`: исключение в `finally` или в `catch` без
+  `$exception.handled(true)` отменяет отложенные `^return`/`^break`/`^continue`.
+- `parser3-apus`: `$MAIN:LOCALS` в `@conf`: code cache сохраняет его значение
+  на момент компиляции и перекомпилирует файл, если текущее значение
+  отличается; известные ограничения upstream перечислены в скилле.
 
 ## [0.7.0] - 2026-12-20
 
