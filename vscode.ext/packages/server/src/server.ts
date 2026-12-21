@@ -833,22 +833,16 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const state = documents.ensureParsed(uri);
     if (state && located.project) {
       const file = localFileFor(uri, state.document.getText(), state.parsed);
-      return getHoverForFile(
-        located.project,
-        file,
-        params.position,
-        () => token.isCancellationRequested,
-        usableWorkspace() !== undefined,
-      );
+      return getHoverForFile(located.project, file, params.position, {
+        isCancelled: () => token.isCancellationRequested,
+        useVariableIndex: usableWorkspace() !== undefined,
+      });
     }
     // Закрытый файл берём из готового индекса, не дожидаясь его обновления.
     if (located.file && located.project && usableWorkspace()) {
-      return getHoverForFile(
-        located.project,
-        located.file,
-        params.position,
-        () => token.isCancellationRequested,
-      );
+      return getHoverForFile(located.project, located.file, params.position, {
+        isCancelled: () => token.isCancellationRequested,
+      });
     }
     return null;
   });

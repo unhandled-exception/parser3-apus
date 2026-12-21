@@ -467,6 +467,11 @@ function describeCall(
   return undefined;
 }
 
+export interface HoverOptions {
+  isCancelled?: CancellationCheck;
+  useVariableIndex?: boolean;
+}
+
 export function getHover(
   workspace: WorkspaceManager,
   uri: string,
@@ -475,16 +480,16 @@ export function getHover(
 ): Hover | null {
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return null;
-  return getHoverForFile(project, file, position, isCancelled);
+  return getHoverForFile(project, file, position, { isCancelled });
 }
 
 export function getHoverForFile(
   project: ProjectIndex,
   file: IndexedFile,
   position: { line: number; character: number },
-  isCancelled?: CancellationCheck,
-  allowVariableIndex = true,
+  options: HoverOptions = {},
 ): Hover | null {
+  const { isCancelled, useVariableIndex = true } = options;
   if (isCancelled?.()) return null;
   const offset = positionToOffset(file.text, position);
   if (project.isDynamicOffset(file, offset)) return null;
@@ -615,7 +620,7 @@ export function getHoverForFile(
       file,
       occurrence,
       isCancelled,
-      allowVariableIndex,
+      useVariableIndex,
     );
     if (hover) return hover;
   }

@@ -110,8 +110,7 @@ describe('fast hover and quick fix paths', () => {
       project,
       file,
       positionOf(text, '@m[]', 1),
-      undefined,
-      false,
+      { useVariableIndex: false },
     );
     expect(hover?.contents).toMatchObject({
       value: expect.stringContaining('@m[]'),

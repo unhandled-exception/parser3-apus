@@ -288,13 +288,11 @@ function localClassReferenceAt(file: IndexedFile, offset: number): string | unde
   return undefined;
 }
 
-function classReferenceAt(
+function moduleClassReferenceAt(
   project: ProjectIndex,
   file: IndexedFile,
   offset: number,
 ): string | undefined {
-  const local = localClassReferenceAt(file, offset);
-  if (local !== undefined) return local;
   if (!hasAssignModuleCall(file)) return undefined;
   for (const binding of project.getModuleBindings()) {
     if (binding.file !== file || !binding.classDef) continue;
@@ -305,6 +303,17 @@ function classReferenceAt(
     }
   }
   return undefined;
+}
+
+function classReferenceAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+): string | undefined {
+  return (
+    localClassReferenceAt(file, offset) ??
+    moduleClassReferenceAt(project, file, offset)
+  );
 }
 
 function fileReaches(
@@ -683,15 +692,10 @@ function hasClassReferenceCandidate(
   file: IndexedFile,
   offset: number,
 ): boolean {
-  if (localClassReferenceAt(file, offset) !== undefined) return true;
-  if (!hasAssignModuleCall(file)) return false;
-  for (const binding of project.getModuleBindings()) {
-    if (binding.file !== file || !binding.classDef) continue;
-    const classDef = binding.classDef;
-    const range = classDef.classNameRange ?? classDef.range;
-    if (offset >= range.start && offset <= range.end) return true;
-  }
-  return false;
+  return (
+    localClassReferenceAt(file, offset) !== undefined ||
+    moduleClassReferenceAt(project, file, offset) !== undefined
+  );
 }
 
 function semanticCodeActionsAt(

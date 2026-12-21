@@ -475,39 +475,44 @@ function buildFileContribution(
   };
 }
 
+function removeFileSites(
+  sites: Map<string, VariableSite[]>,
+  path: string,
+  keys: Iterable<string>,
+): void {
+  for (const key of keys) {
+    const list = sites.get(key);
+    if (!list) continue;
+    const remaining = list.filter((site) => site.file.path !== path);
+    if (remaining.length === 0) sites.delete(key);
+    else if (remaining.length !== list.length) sites.set(key, remaining);
+  }
+}
+
+function addSites(
+  target: Map<string, VariableSite[]>,
+  additions: Iterable<[string, VariableSite[]]>,
+): void {
+  for (const [key, sites] of additions) {
+    const existing = target.get(key);
+    if (existing) existing.push(...sites);
+    else target.set(key, [...sites]);
+  }
+}
+
 function removeFileContribution(
   cache: VariableIndexCache,
   path: string,
   contribution: VariableFileContribution,
 ): void {
-  for (const key of contribution.locals.keys()) {
-    const list = cache.index.locals.get(key);
-    if (!list) continue;
-    const remaining = list.filter((site) => site.file.path !== path);
-    if (remaining.length === 0) cache.index.locals.delete(key);
-    else if (remaining.length !== list.length) cache.index.locals.set(key, remaining);
-  }
-  for (const key of contribution.fields.keys()) {
-    const list = cache.index.fields.get(key);
-    if (!list) continue;
-    const remaining = list.filter((site) => site.file.path !== path);
-    if (remaining.length === 0) cache.index.fields.delete(key);
-    else if (remaining.length !== list.length) cache.index.fields.set(key, remaining);
-  }
+  removeFileSites(cache.index.locals, path, contribution.locals.keys());
+  removeFileSites(cache.index.fields, path, contribution.fields.keys());
   cache.index.hitsByFile.delete(path);
 }
 
 function addFileContribution(cache: VariableIndexCache, contribution: VariableFileContribution): void {
-  for (const [key, sites] of contribution.locals) {
-    const existing = cache.index.locals.get(key);
-    if (existing) existing.push(...sites);
-    else cache.index.locals.set(key, [...sites]);
-  }
-  for (const [key, sites] of contribution.fields) {
-    const existing = cache.index.fields.get(key);
-    if (existing) existing.push(...sites);
-    else cache.index.fields.set(key, [...sites]);
-  }
+  addSites(cache.index.locals, contribution.locals);
+  addSites(cache.index.fields, contribution.fields);
   cache.index.hitsByFile.set(contribution.file.path, contribution.hits);
 }
 
