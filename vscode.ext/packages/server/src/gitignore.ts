@@ -168,14 +168,6 @@ export class GitignoreMatcher {
     return rules;
   }
 
-  hasActiveRules(): boolean {
-    if (!this.enabled) return false;
-    for (const rules of this.dirRules.values()) {
-      if (rules.length > 0) return true;
-    }
-    return false;
-  }
-
   isIgnored(filePath: string, isDirectory = false): boolean {
     if (!this.enabled) return false;
     const resolved = path.resolve(filePath);

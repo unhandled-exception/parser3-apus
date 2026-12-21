@@ -41,6 +41,26 @@ import { GitignoreMatcher } from './gitignore';
 // проходе, поэтому пересчитываем их несколько раз до стабилизации.
 const MAX_CONSTRUCTOR_OPTION_PASSES = 5;
 const MAX_LOAD_PASSES = 20;
+const INDEX_YIELD_EVERY = 10;
+
+function runStepsSync<T>(steps: Generator<void, T, void>): T {
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+async function runStepsAsync(
+  steps: Generator<void, void, void>,
+  isCancelled?: () => boolean,
+): Promise<void> {
+  for (;;) {
+    if (isCancelled?.()) return;
+    const next = steps.next();
+    if (next.done) return;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+}
 const PRIMITIVE_CONSTRUCTOR_CLASSES = new Set([
   'table',
   'array',
@@ -546,6 +566,7 @@ export class ProjectIndex {
   readonly root: string;
   private snapshot: NormalizedSnapshot;
   private files = new Map<string, IndexedFile>();
+  private suffixIndex = new Map<string, Set<string>>();
   private parseCache = new Map<string, { text: string; parse: ParseResult }>();
   private overlays = new Map<string, { uri: string; text: string; parse: ParseResult }>();
   private indexInclude: string[] = [];
@@ -626,11 +647,11 @@ export class ProjectIndex {
     return name === '.git' || name === 'node_modules' || name === '.parser3-apus';
   }
 
-  private walkProject(
+  private *walkProjectSteps(
     dir: string,
     includeIgnored: boolean,
     onEntry: (fullPath: string, entry: fs.Dirent) => void,
-  ): void {
+  ): Generator<void, void, void> {
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -638,17 +659,33 @@ export class ProjectIndex {
       return;
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : 1));
+    let processed = 0;
     for (const entry of entries) {
+      if (++processed % INDEX_YIELD_EVERY === 0) yield;
       if (this.isSkippedName(entry.name)) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!includeIgnored && this.isIgnoredPath(full, true)) continue;
         onEntry(full, entry);
-        this.walkProject(full, includeIgnored, onEntry);
+        yield* this.walkProjectSteps(full, includeIgnored, onEntry);
       } else {
         if (!includeIgnored && this.isIgnoredPath(full, false)) continue;
         onEntry(full, entry);
       }
+    }
+  }
+
+  private indexSuffixPath(filePath: string): void {
+    const parts = filePath.split(path.sep).join('/').split('/');
+    for (let i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      const suffix = parts.slice(i).join('/');
+      let paths = this.suffixIndex.get(suffix);
+      if (!paths) {
+        paths = new Set();
+        this.suffixIndex.set(suffix, paths);
+      }
+      paths.add(filePath);
     }
   }
 
@@ -686,8 +723,29 @@ export class ProjectIndex {
     }
   }
 
+  async updateSnapshotAsync(
+    snapshot: NormalizedSnapshot,
+    isCancelled?: () => boolean,
+  ): Promise<void> {
+    this.snapshot = snapshot;
+    const newDocRoot = path.resolve(this.root, snapshot.project.documentRoot ?? '.');
+    const newConfigKey = this.projectConfigKey(snapshot, newDocRoot);
+    if (!this.initialized || newConfigKey !== this.indexConfigKey) {
+      await this.initializeAsync(isCancelled);
+    }
+  }
+
   initialize(): void {
+    runStepsSync(this.initializeSteps());
+  }
+
+  async initializeAsync(isCancelled?: () => boolean): Promise<void> {
+    await runStepsAsync(this.initializeSteps(), isCancelled);
+  }
+
+  private *initializeSteps(): Generator<void, void, void> {
     this.files.clear();
+    this.suffixIndex.clear();
     this.edges = [];
     this.templateClassByFile.clear();
     this.templateFileByClass.clear();
@@ -708,7 +766,7 @@ export class ProjectIndex {
     this.methodsByClass.clear();
     this.baseByClass.clear();
     this.documentRoot = path.resolve(this.root, this.snapshot.project.documentRoot ?? '.');
-    this.classPath = this.computeClassPath(this.documentRoot);
+    this.classPath = yield* this.computeClassPathSteps(this.documentRoot);
     this.indexConfigKey = this.projectConfigKey(this.snapshot, this.documentRoot);
     this.hasCustomUse = false;
     const settings = this.snapshot.project;
@@ -717,20 +775,28 @@ export class ProjectIndex {
     this.indexInclude = [...include];
     this.indexExclude = [...exclude];
     const candidates: string[] = [];
-    this.walkProject(this.root, false, (full, entry) => {
+    yield* this.walkProjectSteps(this.root, true, (full, entry) => {
       if (entry.isDirectory()) return;
       if (!entry.isFile() && !entry.isSymbolicLink()) return;
       if (!/\.(p|pt)$/i.test(entry.name)) return;
+      if (this.isIgnoredPath(full, false)) {
+        this.indexSuffixPath(canonicalPath(full));
+        return;
+      }
       if (include.length > 0 && !matchesAnyGlob(full, include, this.root)) return;
       if (exclude.length > 0 && matchesAnyGlob(full, exclude, this.root)) return;
       candidates.push(full);
     });
-    for (const file of candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      if (i > 0 && i % INDEX_YIELD_EVERY === 0) yield;
+      const file = candidates[i]!;
       if (this.overlays.has(canonicalPath(file))) continue;
       this.loadFile(file, false);
     }
     // Повторно применяем unsaved-оверлеи открытых документов, не трогая копию на диске.
+    let overlayIndex = 0;
     for (const [filePath, overlay] of this.overlays) {
+      if (++overlayIndex % INDEX_YIELD_EVERY === 0) yield;
       const existing = this.files.get(filePath);
       if (!existing && this.isIgnoredPath(filePath)) continue;
       const file: IndexedFile = existing ?? {
@@ -744,6 +810,7 @@ export class ProjectIndex {
       file.text = overlay.text;
       file.parse = overlay.parse;
       this.files.set(filePath, file);
+      this.indexSuffixPath(filePath);
       this.parseCache.set(filePath, { text: overlay.text, parse: overlay.parse });
     }
     // Определяем пользовательские перехваты MAIN:use/@autouse до разрешения включений.
@@ -752,7 +819,10 @@ export class ProjectIndex {
     let iterations = 0;
     while (iterations++ < MAX_LOAD_PASSES) {
       const filesBefore = this.files.size;
-      for (const file of [...this.files.values()]) {
+      const indexedFiles = [...this.files.values()];
+      for (let i = 0; i < indexedFiles.length; i++) {
+        if (i > 0 && i % INDEX_YIELD_EVERY === 0) yield;
+        const file = indexedFiles[i]!;
         this.resolveIncludesForFile(file);
         this.resolveTemplateEdgesForFile(file);
       }
@@ -760,22 +830,28 @@ export class ProjectIndex {
     }
     // Дедуплицируем рёбра по sourceRange+kind+target.
     const seenEdges = new Set<string>();
-    this.edges = this.edges.filter((e) => {
-      const key = `${e.fromPath}|${e.kind}|${e.sourceRange.start}|${e.sourceRange.end}|${e.targetPath}`;
-      if (seenEdges.has(key)) return false;
+    const dedupedEdges: IncludeEdge[] = [];
+    for (let i = 0; i < this.edges.length; i++) {
+      if (i > 0 && i % INDEX_YIELD_EVERY === 0) yield;
+      const edge = this.edges[i]!;
+      const key = `${edge.fromPath}|${edge.kind}|${edge.sourceRange.start}|${edge.sourceRange.end}|${edge.targetPath}`;
+      if (seenEdges.has(key)) continue;
       seenEdges.add(key);
-      return true;
-    });
-    this.rebuildSymbols();
+      dedupedEdges.push(edge);
+    }
+    this.edges = dedupedEdges;
+    yield* this.rebuildSymbolsSteps();
     this.initialized = true;
   }
 
-  private computeClassPath(documentRoot: string = this.documentRoot): string[] {
+  private *computeClassPathSteps(
+    documentRoot: string = this.documentRoot,
+  ): Generator<void, string[], void> {
     let entries: string[];
     if (this.snapshot.project.classPathRoots && this.snapshot.project.classPathRoots.length > 0) {
       entries = [...this.snapshot.project.classPathRoots];
     } else {
-      entries = this.collectClassPathEntries(documentRoot);
+      entries = yield* this.collectClassPathEntriesSteps(documentRoot);
     }
     return entries.map((entry) => {
       const normalized = entry.replace(/\\/g, '/');
@@ -786,18 +862,20 @@ export class ProjectIndex {
     });
   }
 
-  private collectClassPathEntries(documentRoot: string): string[] {
+  private *collectClassPathEntriesSteps(
+    documentRoot: string,
+  ): Generator<void, string[], void> {
     // Собираем файлы цепочки auto.p (сначала корень, затем более глубокие auto.p)
     // и идём по литеральным включениям @USE/^use из auto.p к config-файлам,
     // которые могут содержать литералы $CLASS_PATH в @conf/@auto.
     const autoFiles = new Set<string>();
-    const collectAuto = (dir: string): void => {
-      this.walkProject(dir, false, (full, entry) => {
-        if (entry.isFile() && entry.name === 'auto.p') autoFiles.add(canonicalPath(full));
-      });
+    const collectAuto = (full: string, entry: fs.Dirent): void => {
+      if (entry.isFile() && entry.name === 'auto.p') autoFiles.add(canonicalPath(full));
     };
-    collectAuto(documentRoot);
-    if (this.root !== documentRoot) collectAuto(this.root);
+    yield* this.walkProjectSteps(documentRoot, false, collectAuto);
+    if (this.root !== documentRoot) {
+      yield* this.walkProjectSteps(this.root, false, collectAuto);
+    }
     const sortedAutoFiles = [...autoFiles].sort((a, b) => {
       const depth = (p: string) => p.split(path.sep).length;
       if (depth(a) !== depth(b)) return depth(a) - depth(b);
@@ -851,7 +929,10 @@ export class ProjectIndex {
         if (useCall.literal && useCall.path && useCall.originLiteral) follow(useCall.path);
       }
     };
-    for (const autoFile of sortedAutoFiles) visit(autoFile);
+    for (const autoFile of sortedAutoFiles) {
+      visit(autoFile);
+      yield;
+    }
     return extracted;
   }
 
@@ -886,6 +967,7 @@ export class ProjectIndex {
       external,
     };
     this.files.set(canonical, file);
+    this.indexSuffixPath(canonical);
     return file;
   }
 
@@ -932,23 +1014,7 @@ export class ProjectIndex {
     let p = rawPath.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').replace(/^\/+/, '');
     p = path.posix.normalize(p);
     if (!p || p === '.' || p.startsWith('..')) return [];
-    const suffix = `/${p}`;
-    const matches = new Set(
-      [...this.files.keys()].filter((filePath) =>
-        filePath.replace(/\\/g, '/').endsWith(suffix),
-      ),
-    );
-    if (this.gitignore.hasActiveRules()) {
-      this.walkProject(this.root, true, (full, entry) => {
-        if (entry.isDirectory()) return;
-        if (!entry.isFile() && !entry.isSymbolicLink()) return;
-        if (!/\.(p|pt)$/i.test(entry.name)) return;
-        if (!full.replace(/\\/g, '/').endsWith(suffix)) return;
-        if (!this.isIgnoredPath(full)) return;
-        matches.add(canonicalPath(full));
-      });
-    }
-    return [...matches].sort();
+    return [...(this.suffixIndex.get(p) ?? [])].sort();
   }
 
   resolvePathCandidates(originFile: string, rawPath: string): string[] {
@@ -1219,7 +1285,7 @@ export class ProjectIndex {
     }
   }
 
-  private rebuildTemplateMetadata(sortedFiles: IndexedFile[]): void {
+  private *rebuildTemplateMetadata(sortedFiles: IndexedFile[]): Generator<void, void, void> {
     this.templateClassByFile.clear();
     this.templateFileByClass.clear();
     this.templatePathRefsByFile.clear();
@@ -1233,14 +1299,18 @@ export class ProjectIndex {
     this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
 
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       if (!this.isTemplateFile(file)) continue;
       const className = templateClassNameForFile(file.path);
       this.templateClassByFile.set(file.path, className);
       this.templateFileByClass.set(className, file.path);
     }
 
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       const refs = this.collectTemplatePathRefs(file).map((ref) => {
         const targetPath = this.resolveTemplatePath(file.path, ref.path);
         return targetPath ? { ...ref, targetPath } : { ...ref };
@@ -1265,7 +1335,9 @@ export class ProjectIndex {
       }
     }
 
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       if (!this.isTemplateFile(file)) continue;
       this.templateContextUsagesByFile.set(
         file.path,
@@ -1273,13 +1345,17 @@ export class ProjectIndex {
       );
     }
 
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       if (this.isTemplateFile(file)) continue;
       this.collectAssignVarKeys(file);
     }
 
     this.templateRenderSites = [];
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       this.templateRenderSites.push(...this.collectTemplateRenderSites(file));
     }
     for (const site of this.templateRenderSites) {
@@ -1783,20 +1859,26 @@ export class ProjectIndex {
   }
 
   private rebuildSymbols(): void {
+    runStepsSync(this.rebuildSymbolsSteps());
+  }
+
+  private *rebuildSymbolsSteps(): Generator<void, void, void> {
     for (let pass = 0; pass < MAX_LOAD_PASSES; pass++) {
       const filesBefore = this.files.size;
-      this.rebuildSymbolsPass();
+      yield* this.rebuildSymbolsPassSteps();
       if (this.files.size === filesBefore) break;
     }
   }
 
-  private rebuildSymbolsPass(): void {
+  private *rebuildSymbolsPassSteps(): Generator<void, void, void> {
     this.classDeclsByName.clear();
     this.methodsByClass.clear();
     this.baseByClass.clear();
     this.templateEffectiveMethodCache.clear();
     const sortedFiles = [...this.files.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       for (const decl of file.parse.symbols.classes) {
         const list = this.classDeclsByName.get(decl.name) ?? [];
         list.push({ file, decl });
@@ -1837,9 +1919,9 @@ export class ProjectIndex {
         );
       }
     }
-    this.rebuildTemplateMetadata(sortedFiles);
-    this.rebuildChainMetadata(sortedFiles);
-    this.rebuildClassDefLiterals(sortedFiles);
+    yield* this.rebuildTemplateMetadata(sortedFiles);
+    yield* this.rebuildChainMetadata(sortedFiles);
+    yield* this.rebuildClassDefLiterals(sortedFiles);
   }
 
   private trimmedRange(baseOffset: number, rawText: string): Range | undefined {
@@ -2031,7 +2113,7 @@ export class ProjectIndex {
     return [...fields.entries()].map(([name, field]) => ({ name, ...field }));
   }
 
-  private rebuildChainMetadata(sortedFiles: IndexedFile[]): void {
+  private *rebuildChainMetadata(sortedFiles: IndexedFile[]): Generator<void, void, void> {
     this.chainClasses.clear();
     this.modelChainClasses.clear();
     this.coreDefinitions = [];
@@ -2078,7 +2160,9 @@ export class ProjectIndex {
         }
       }
     }
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       for (const occurrence of file.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
         const className = this.classNameAtParse(file, occurrence.range.start);
@@ -2108,7 +2192,9 @@ export class ProjectIndex {
       'void',
       'file',
     ]);
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       for (const occurrence of file.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
         const owner = file.parse.enclosingMethod(occurrence.range.start);
@@ -2290,7 +2376,9 @@ export class ProjectIndex {
         parents.add(owner);
       }
     }
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       for (const occurrence of file.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
         if (occurrence.propertyChain[0] !== 'core') continue;
@@ -2318,7 +2406,9 @@ export class ProjectIndex {
     for (let pass = 0; pass < 3; pass++) {
       this.resetInferenceCaches();
       let changed = false;
-      for (const file of sortedFiles) {
+      for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+        if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+        const file = sortedFiles[fileIndex]!;
         for (const occurrence of file.parse.symbols.variables) {
           if (occurrence.kind !== 'write' || occurrence.propertyChain.length === 0) {
             continue;
@@ -2337,7 +2427,9 @@ export class ProjectIndex {
       if (!changed) break;
     }
     this.resetInferenceCaches();
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       for (const occurrence of file.parse.symbols.variables) {
         if (occurrence.kind !== 'write') continue;
         const className = this.classNameAtParse(file, occurrence.range.start);
@@ -2362,7 +2454,9 @@ export class ProjectIndex {
     for (let pass = 0; pass < MAX_CONSTRUCTOR_OPTION_PASSES; pass++) {
       this.resetInferenceCaches();
       const pending: PendingFieldTypeMap = new Map();
-      for (const file of sortedFiles) {
+      for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+        if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+        const file = sortedFiles[fileIndex]!;
         for (const call of file.parse.symbols.calls) {
           if (
             call.callSyntax !== 'constructor' ||
@@ -2397,7 +2491,9 @@ export class ProjectIndex {
     this.constructorOptionFieldTypes.clear();
     this.resetInferenceCaches();
     this.aliasInferenceStack.clear();
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       for (const occurrence of file.parse.symbols.variables) {
         if (!occurrence.node) continue;
         const entries = this.extractHashEntriesFromPutNode(file, occurrence.node);
@@ -2413,7 +2509,9 @@ export class ProjectIndex {
         }
       }
     }
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       const scopes = collectForeachScopes(file.parse, file.text);
       if (scopes.length === 0) continue;
       const bindings: ForeachBindingInfo[] = [];
@@ -2601,10 +2699,12 @@ export class ProjectIndex {
     return undefined;
   }
 
-  private rebuildClassDefLiterals(sortedFiles: IndexedFile[]): void {
+  private *rebuildClassDefLiterals(sortedFiles: IndexedFile[]): Generator<void, void, void> {
     this.classDefLiterals = [];
     this.classDefLiteralsByFile.clear();
-    for (const file of sortedFiles) {
+    for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
+      if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
+      const file = sortedFiles[fileIndex]!;
       const literals = this.collectClassDefLiterals(file);
       if (literals.length === 0) continue;
       this.classDefLiteralsByFile.set(file.path, literals);
@@ -3208,6 +3308,23 @@ export class ProjectIndex {
   }
 
   updateOpenDocument(uri: string, text: string, parsed: ParseResult): void {
+    runStepsSync(this.updateOpenDocumentSteps(uri, text, parsed));
+  }
+
+  async updateOpenDocumentAsync(
+    uri: string,
+    text: string,
+    parsed: ParseResult,
+    isCancelled?: () => boolean,
+  ): Promise<void> {
+    await runStepsAsync(this.updateOpenDocumentSteps(uri, text, parsed), isCancelled);
+  }
+
+  private *updateOpenDocumentSteps(
+    uri: string,
+    text: string,
+    parsed: ParseResult,
+  ): Generator<void, void, void> {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
     let effectiveParsed = parsed;
@@ -3240,9 +3357,9 @@ export class ProjectIndex {
       this.classPathSourcePaths.has(filePath) ||
       path.basename(filePath).toLowerCase() === 'auto.p'
     ) {
-      const newClassPath = this.computeClassPath(this.documentRoot);
+      const newClassPath = yield* this.computeClassPathSteps(this.documentRoot);
       if (newClassPath.join('\0') !== this.classPath.join('\0')) {
-        this.initialize();
+        yield* this.initializeSteps();
         return;
       }
     }
@@ -3267,14 +3384,25 @@ export class ProjectIndex {
       this.resolveIncludesForFile(file);
     }
     this.resolveTemplateEdgesForFile(file);
-    this.rebuildSymbols();
+    yield* this.rebuildSymbolsSteps();
   }
 
   removeOpenDocumentOverride(uri: string): void {
+    runStepsSync(this.removeOpenDocumentOverrideSteps(uri));
+  }
+
+  async removeOpenDocumentOverrideAsync(
+    uri: string,
+    isCancelled?: () => boolean,
+  ): Promise<void> {
+    await runStepsAsync(this.removeOpenDocumentOverrideSteps(uri), isCancelled);
+  }
+
+  private *removeOpenDocumentOverrideSteps(uri: string): Generator<void, void, void> {
     const filePath = canonicalUriPath(uri);
     if (filePath) this.overlays.delete(filePath);
     // Синхронизируем индексированное содержимое с диском при закрытии.
-    this.initialize();
+    yield* this.initializeSteps();
   }
 
   getFiles(): IndexedFile[] {
@@ -5979,14 +6107,28 @@ export class WorkspaceManager {
   private allFiles = new Map<string, IndexedFile>();
   private snapshot: NormalizedSnapshot;
 
-  constructor(rootPaths: string[], snapshot: NormalizedSnapshot) {
+  constructor(rootPaths: string[], snapshot: NormalizedSnapshot, initialize = true) {
     this.snapshot = snapshot;
     for (const root of rootPaths) {
       if (!root) continue;
       const project = new ProjectIndex(root, snapshot);
-      project.initialize();
+      if (initialize) project.initialize();
       this.projects.push(project);
     }
+    this.refreshAllFiles();
+  }
+
+  static async create(
+    rootPaths: string[],
+    snapshot: NormalizedSnapshot,
+  ): Promise<WorkspaceManager> {
+    const manager = new WorkspaceManager(rootPaths, snapshot, false);
+    await manager.initializeAsync();
+    return manager;
+  }
+
+  async initializeAsync(isCancelled?: () => boolean): Promise<void> {
+    for (const project of this.projects) await project.initializeAsync(isCancelled);
     this.refreshAllFiles();
   }
 
@@ -6016,9 +6158,34 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
+  async setRootsAsync(roots: string[], isCancelled?: () => boolean): Promise<void> {
+    const existing = new Map(this.projects.map((p) => [p.root, p]));
+    const next: ProjectIndex[] = [];
+    for (const root of roots) {
+      if (!root) continue;
+      const canonical = canonicalPath(root);
+      const found = existing.get(canonical) ?? new ProjectIndex(canonical, this.snapshot);
+      if (!existing.has(canonical)) await found.initializeAsync(isCancelled);
+      next.push(found);
+    }
+    this.projects = next;
+    this.refreshAllFiles();
+  }
+
   updateSnapshot(snapshot: NormalizedSnapshot): void {
     this.snapshot = snapshot;
     for (const project of this.projects) project.updateSnapshot(snapshot);
+    this.refreshAllFiles();
+  }
+
+  async updateSnapshotAsync(
+    snapshot: NormalizedSnapshot,
+    isCancelled?: () => boolean,
+  ): Promise<void> {
+    this.snapshot = snapshot;
+    for (const project of this.projects) {
+      await project.updateSnapshotAsync(snapshot, isCancelled);
+    }
     this.refreshAllFiles();
   }
 
@@ -6027,9 +6194,24 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
+  async updateSnapshotsAsync(
+    getSnapshot: (root: string) => NormalizedSnapshot,
+    isCancelled?: () => boolean,
+  ): Promise<void> {
+    for (const project of this.projects) {
+      await project.updateSnapshotAsync(getSnapshot(project.root), isCancelled);
+    }
+    this.refreshAllFiles();
+  }
+
   /** Переиндексировать файлы workspace с диска (события file watcher). */
   reload(): void {
     for (const project of this.projects) project.initialize();
+    this.refreshAllFiles();
+  }
+
+  async reloadAsync(isCancelled?: () => boolean): Promise<void> {
+    for (const project of this.projects) await project.initializeAsync(isCancelled);
     this.refreshAllFiles();
   }
 
@@ -6080,12 +6262,37 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
+  async updateOpenDocumentAsync(
+    uri: string,
+    text: string,
+    parsed: ParseResult,
+    isCancelled?: () => boolean,
+  ): Promise<void> {
+    const filePath = canonicalUriPath(uri);
+    if (!filePath) return;
+    let project = this.findProjectForPath(filePath);
+    if (!project) project = this.projects[0];
+    if (!project) return;
+    await project.updateOpenDocumentAsync(uri, text, parsed, isCancelled);
+    this.refreshAllFiles();
+  }
+
   closeDocument(uri: string): void {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
     const project = this.findProjectForPath(filePath);
     if (project) {
       project.removeOpenDocumentOverride(uri);
+      this.refreshAllFiles();
+    }
+  }
+
+  async closeDocumentAsync(uri: string, isCancelled?: () => boolean): Promise<void> {
+    const filePath = canonicalUriPath(uri);
+    if (!filePath) return;
+    const project = this.findProjectForPath(filePath);
+    if (project) {
+      await project.removeOpenDocumentOverrideAsync(uri, isCancelled);
       this.refreshAllFiles();
     }
   }

@@ -296,6 +296,20 @@ describe('gitignore filtering', () => {
     expect(refs.every((location) => location.uri === mainUri)).toBe(true);
   });
 
+  it('resolves ignored suffixes from the in-memory index without rescanning the tree', () => {
+    const { dir, project } = setup({
+      '.gitignore': 'lib/\n',
+      'lib/other.p': '@main[]\n',
+      'main.p': '@main[]\n',
+    });
+    const mainPath = path.join(dir, 'main.p');
+    const otherPath = path.join(dir, 'lib', 'other.p');
+    expect(project.resolvePathCandidates(mainPath, 'other.p')).toEqual([otherPath]);
+    fs.rmSync(path.join(dir, 'lib'), { recursive: true, force: true });
+    expect(project.resolvePathCandidates(mainPath, 'other.p')).toEqual([otherPath]);
+    expect(project.resolvePathCandidates(mainPath, 'missing.p')).toEqual([]);
+  });
+
   it('reindexes when project.useGitignore changes', () => {
     const { dir, ws } = setup(
       {
