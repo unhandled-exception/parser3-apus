@@ -66,17 +66,20 @@ function isSqlWhitespaceChar(ch: string | undefined): boolean {
 }
 
 function isSqlIdentifierStartChar(ch: string | undefined): boolean {
-  return !!ch && ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || ch === '_');
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95;
 }
 
 function isSqlIdentifierChar(ch: string | undefined): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
   return (
-    !!ch &&
-    ((ch >= 'A' && ch <= 'Z') ||
-      (ch >= 'a' && ch <= 'z') ||
-      (ch >= '0' && ch <= '9') ||
-      ch === '_' ||
-      ch === '$')
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57) ||
+    code === 95 ||
+    code === 36
   );
 }
 

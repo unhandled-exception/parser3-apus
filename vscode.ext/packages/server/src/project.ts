@@ -3701,7 +3701,7 @@ export class ProjectIndex {
         (file) => !this.isIgnoredPath(file.path),
       );
     }
-    return this.visibleFilesCache;
+    return this.visibleFilesCache.slice();
   }
 
   getFile(uriOrPath: string): IndexedFile | undefined {

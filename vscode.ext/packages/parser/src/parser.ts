@@ -157,20 +157,27 @@ function isIdentStartChar(ch: string | undefined): boolean {
   return isAsciiLetterCode(code) || code === 95 || code >= 0x80;
 }
 
-function isIdentStart(ch: string | undefined): boolean {
-  return !!ch && (isIdentStartChar(ch) || ch === '\\');
-}
-
 function isIdentChar(ch: string | undefined): boolean {
   if (!ch) return false;
   const code = ch.charCodeAt(0);
-  return isAsciiLetterCode(code) || isAsciiDigitCode(code) || code === 95 || code === 45 || code >= 0x80;
+  return (
+    isAsciiLetterCode(code) ||
+    isAsciiDigitCode(code) ||
+    code === 95 ||
+    code === 45 ||
+    code >= 0x80
+  );
 }
 
 function isExpressionIdentChar(ch: string | undefined): boolean {
   if (!ch) return false;
   const code = ch.charCodeAt(0);
-  return isAsciiLetterCode(code) || isAsciiDigitCode(code) || code === 95 || code >= 0x80;
+  return (
+    isAsciiLetterCode(code) ||
+    isAsciiDigitCode(code) ||
+    code === 95 ||
+    code >= 0x80
+  );
 }
 
 function isWordBoundary(ch: string | undefined): boolean {

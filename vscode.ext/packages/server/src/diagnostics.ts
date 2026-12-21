@@ -1090,8 +1090,7 @@ function compareOptionKey(
   const model = optionKeyModelInfo(project, classes, modelCache);
   if (model.hasDefaultGetter) return;
   const fields = model.fields;
-  if (fields.size === 0) return;
-  if (fields.has(key)) return;
+  if (fields.size === 0 || fields.has(key)) return;
   const suggestion = typoSuggestion(key, fields);
   if (!suggestion) return;
   items.push({
