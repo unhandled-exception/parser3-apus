@@ -15,52 +15,54 @@ function cacheBounded<K, V>(map: Map<K, V>, key: K, value: V): void {
   map.set(key, value);
 }
 
+function cachedValue<K, V>(map: Map<K, V>, key: K, compute: () => V): V {
+  if (map.has(key)) return map.get(key) as V;
+  const value = compute();
+  cacheBounded(map, key, value);
+  return value;
+}
+
 export function cachedRegExp(source: string, flags = ''): RegExp | undefined {
-  const key = `${flags}\0${source}`;
-  if (regexCache.has(key)) return regexCache.get(key);
-  let compiled: RegExp | undefined;
-  try {
-    compiled = new RegExp(source, flags);
-  } catch {
-    compiled = undefined;
-  }
-  cacheBounded(regexCache, key, compiled);
-  return compiled;
+  return cachedValue(regexCache, `${flags}\0${source}`, () => {
+    try {
+      return new RegExp(source, flags);
+    } catch {
+      return undefined;
+    }
+  });
 }
 
 export function globToRegExp(glob: string): RegExp {
-  const cached = globRegexCache.get(glob);
-  if (cached) return cached;
-  let pattern = '';
-  let i = 0;
-  while (i < glob.length) {
-    const ch = glob[i]!;
-    if (ch === '*') {
-      if (glob[i + 1] === '*') {
-        i += 2;
-        if (glob[i] === '/') {
-          i++;
-          pattern += '(?:.*/)?';
-        } else {
-          pattern += '.*';
+  return cachedValue(globRegexCache, glob, () => {
+    let pattern = '';
+    let i = 0;
+    while (i < glob.length) {
+      const ch = glob[i]!;
+      if (ch === '*') {
+        if (glob[i + 1] === '*') {
+          i += 2;
+          if (glob[i] === '/') {
+            i++;
+            pattern += '(?:.*/)?';
+          } else {
+            pattern += '.*';
+          }
+          continue;
         }
+        pattern += '[^/]*';
+        i++;
         continue;
       }
-      pattern += '[^/]*';
+      if (ch === '?') {
+        pattern += '[^/]';
+        i++;
+        continue;
+      }
+      pattern += GLOB_SPECIAL_CHARS.includes(ch) ? `\\${ch}` : ch;
       i++;
-      continue;
     }
-    if (ch === '?') {
-      pattern += '[^/]';
-      i++;
-      continue;
-    }
-    pattern += GLOB_SPECIAL_CHARS.includes(ch) ? `\\${ch}` : ch;
-    i++;
-  }
-  const regex = new RegExp(`^${pattern}$`);
-  cacheBounded(globRegexCache, glob, regex);
-  return regex;
+    return new RegExp(`^${pattern}$`);
+  });
 }
 
 export function matchesGlob(filePath: string, glob: string, baseDir?: string): boolean {

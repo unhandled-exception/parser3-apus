@@ -5,9 +5,10 @@ import {
   ParseResult,
   Token,
   isAsciiDigitCode,
-  isAsciiHexCode,
   isAsciiLetterCode,
-  isUnicodeWhitespaceCode,
+  isDigitChar,
+  isHexDigitChar,
+  isWhitespaceChar,
 } from '@parser3-apus/parser';
 import { SqlDialect } from '@parser3-apus/catalog';
 
@@ -43,18 +44,6 @@ const SQL_FROM_RE = /\bFROM\b/i;
 const SQL_COMMAND_RE =
   /^(SET|SHOW|DESCRIBE|EXPLAIN|PRAGMA|VACUUM|CLUSTER|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|GRANT|REVOKE)\b/;
 const SQL_LEADING_WS_RE = /^\s+/;
-
-function isSqlDigitChar(ch: string | undefined): boolean {
-  return !!ch && isAsciiDigitCode(ch.charCodeAt(0));
-}
-
-function isSqlHexDigitChar(ch: string | undefined): boolean {
-  return !!ch && isAsciiHexCode(ch.charCodeAt(0));
-}
-
-function isSqlWhitespaceChar(ch: string | undefined): boolean {
-  return !!ch && isUnicodeWhitespaceCode(ch.charCodeAt(0));
-}
 
 function isSqlIdentifierStartChar(ch: string | undefined): boolean {
   if (!ch) return false;
@@ -334,7 +323,7 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
   const holeAt = (idx: number): boolean => idx >= n || !!units[idx].hole;
   while (i < n) {
     const u = units[i];
-    if (u.hole || isSqlWhitespaceChar(u.ch)) {
+    if (u.hole || isWhitespaceChar(u.ch)) {
       i++;
       continue;
     }
@@ -433,24 +422,24 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
       }
       continue;
     }
-    if (isSqlDigitChar(u.ch)) {
+    if (isDigitChar(u.ch)) {
       const from = i;
       if (u.ch === '0' && (chAt(i + 1) === 'x' || chAt(i + 1) === 'X')) {
         i += 2;
-        while (i < n && !holeAt(i) && isSqlHexDigitChar(units[i].ch)) i++;
+        while (i < n && !holeAt(i) && isHexDigitChar(units[i].ch)) i++;
       } else {
         i++;
-        while (i < n && !holeAt(i) && isSqlDigitChar(units[i].ch)) i++;
-        if (!holeAt(i) && units[i].ch === '.' && isSqlDigitChar(chAt(i + 1))) {
+        while (i < n && !holeAt(i) && isDigitChar(units[i].ch)) i++;
+        if (!holeAt(i) && units[i].ch === '.' && isDigitChar(chAt(i + 1))) {
           i++;
-          while (i < n && !holeAt(i) && isSqlDigitChar(units[i].ch)) i++;
+          while (i < n && !holeAt(i) && isDigitChar(units[i].ch)) i++;
         }
         if (!holeAt(i) && (units[i].ch === 'e' || units[i].ch === 'E')) {
           const save = i;
           i++;
           if (!holeAt(i) && (units[i].ch === '+' || units[i].ch === '-')) i++;
-          if (isSqlDigitChar(chAt(i))) {
-            while (i < n && !holeAt(i) && isSqlDigitChar(units[i].ch)) i++;
+          if (isDigitChar(chAt(i))) {
+            while (i < n && !holeAt(i) && isDigitChar(units[i].ch)) i++;
           } else {
             i = save;
           }

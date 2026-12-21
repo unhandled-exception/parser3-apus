@@ -1701,16 +1701,7 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   );
   emitRule('call-vs-construct', () => callVsConstructDiagnostics(file, project));
   emitRule('method-doc-marker', () => methodDocMarkerDiagnostics(file));
-  if (rules['nolint-directive'] !== 'off') {
-    diagnostics.push(
-      ...ruleDiagnostics(
-        file,
-        'nolint-directive',
-        rules['nolint-directive'],
-        nolintInfo().diagnostics,
-      ),
-    );
-  }
+  emitRule('nolint-directive', () => nolintInfo().diagnostics);
   return diagnostics;
 }
 

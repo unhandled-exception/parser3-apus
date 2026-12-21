@@ -4,6 +4,9 @@ export {
   isAsciiHexCode,
   isAsciiLetterCode,
   isUnicodeWhitespaceCode,
+  isDigitChar,
+  isHexDigitChar,
+  isWhitespaceChar,
 } from './char-classes';
 export {
   CLASS_OPTIONS,

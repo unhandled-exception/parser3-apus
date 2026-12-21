@@ -29,3 +29,15 @@ export function isUnicodeWhitespaceCode(code: number): boolean {
     code === 0xfeff
   );
 }
+
+export function isDigitChar(ch: string | undefined): boolean {
+  return !!ch && isAsciiDigitCode(ch.charCodeAt(0));
+}
+
+export function isHexDigitChar(ch: string | undefined): boolean {
+  return !!ch && isAsciiHexCode(ch.charCodeAt(0));
+}
+
+export function isWhitespaceChar(ch: string | undefined): boolean {
+  return !!ch && isUnicodeWhitespaceCode(ch.charCodeAt(0));
+}

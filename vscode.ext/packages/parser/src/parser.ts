@@ -23,9 +23,10 @@ import {
 } from './types';
 import {
   isAsciiDigitCode,
-  isAsciiHexCode,
   isAsciiLetterCode,
-  isUnicodeWhitespaceCode,
+  isDigitChar,
+  isHexDigitChar,
+  isWhitespaceChar,
 } from './char-classes';
 
 const ESCAPABLE = new Set(['^', '$', ';', '@', '(', ')', '[', ']', '{', '}', '"', ':', '#']);
@@ -114,18 +115,6 @@ const PT_EXT_RE = /\.pt$/i;
 const SCRIPT_TAG_RE = /^<script(?=[\s/>])/i;
 const STYLE_TAG_RE = /^<style(?=[\s/>])/i;
 const TRAILING_SPACE_TAB_RE = /[ \t]+$/;
-
-function isWhitespaceChar(ch: string | undefined): boolean {
-  return !!ch && isUnicodeWhitespaceCode(ch.charCodeAt(0));
-}
-
-function isDigitChar(ch: string | undefined): boolean {
-  return !!ch && isAsciiDigitCode(ch.charCodeAt(0));
-}
-
-function isHexDigitChar(ch: string | undefined): boolean {
-  return !!ch && isAsciiHexCode(ch.charCodeAt(0));
-}
 
 function isIdentStartChar(ch: string | undefined): boolean {
   if (!ch) return false;
