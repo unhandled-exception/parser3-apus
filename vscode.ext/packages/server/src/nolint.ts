@@ -58,18 +58,18 @@ function parseDirectiveRest(
   }
   const list = rest.slice(colon[0].length).replace(/[ \t]+$/, '');
   if (!list) {
-    return { kind: 'error', message: 'Пустой список правил после «:» в директиве nolint' };
+    return { kind: 'error', message: 'Пустой список правил после «:» в директиве nolint' };
   }
   const ids = new Set<DiagnosticRuleId>();
   for (const rawPart of list.split(',')) {
     const id = rawPart.replace(/^[ \t]+|[ \t]+$/g, '');
     if (!id) {
-      return { kind: 'error', message: 'Пустой ID правила в директиве nolint' };
+      return { kind: 'error', message: 'Пустой ID правила в директиве nolint' };
     }
     if (/[ \t]/.test(id)) {
       return {
         kind: 'error',
-        message: `Несколько ID правил без запятой в директиве nolint: «${id}»`,
+        message: `Несколько ID правил без запятой в директиве nolint: «${id}»`,
       };
     }
     if (id === 'all') {
@@ -86,7 +86,7 @@ function parseDirectiveRest(
       };
     }
     if (!knownRules.has(id as DiagnosticRuleId)) {
-      return { kind: 'error', message: `Неизвестное правило «${id}» в директиве nolint` };
+      return { kind: 'error', message: `Неизвестное правило «${id}» в директиве nolint` };
     }
     ids.add(id as DiagnosticRuleId);
   }
@@ -196,7 +196,7 @@ export function analyzeNolint(
       diagnostics.push({
         range: lineRange,
         message:
-          'Директива nolint не действует: она должна находиться в заголовке класса, ведущей зоне метода или начале файла до первой строки кода',
+          'Директива nolint не действует: она должна находиться в заголовке класса, ведущей зоне метода или начале файла до первой строки кода',
       });
       continue;
     }
