@@ -53,6 +53,21 @@ describe('nolint directives', () => {
     expect(diagnose(text)).toEqual([]);
   });
 
+  it('adds class and method suppressions together', () => {
+    const text = [
+      '@CLASS',
+      'Demo',
+      '# nolint: undefined-local',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '# nolint: untainted-json-html',
+      '  $result[$missing]',
+      '  $outer[<pre>$inner[^json:string[$aData]]</pre>]',
+    ].join('\n');
+    expect(diagnose(text)).toEqual([]);
+  });
+
   it('supports #nolint without a space and combines several directives in one zone', () => {
     const text = [
       '@CLASS',
