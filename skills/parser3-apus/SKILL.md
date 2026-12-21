@@ -8,7 +8,7 @@ description: >
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
   version: "0.7.0-dev"
-  updated: "2026-12-19"
+  updated: "2026-12-21"
 ---
 
 # Parser3: правила для агента
