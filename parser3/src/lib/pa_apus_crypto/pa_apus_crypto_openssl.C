@@ -143,20 +143,19 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 		openssl_fail(KDF_FAILED);
 
 	std::array<OSSL_PARAM, 5> params{};
-	std::size_t param_count = 0;
-	params[param_count++] = OSSL_PARAM_construct_utf8_string(
+	params[0] = OSSL_PARAM_construct_utf8_string(
 		OSSL_KDF_PARAM_DIGEST, const_cast<char *>("SHA256"), 0);
-	params[param_count++] = OSSL_PARAM_construct_octet_string(
+	params[1] = OSSL_PARAM_construct_octet_string(
 		OSSL_KDF_PARAM_KEY,
 		const_cast<unsigned char *>(secret ? secret : (const unsigned char *)""),
 		secret_len);
-	params[param_count++] = OSSL_PARAM_construct_octet_string(
+	params[2] = OSSL_PARAM_construct_octet_string(
 		OSSL_KDF_PARAM_SALT, const_cast<unsigned char *>(salt), salt_len);
-	params[param_count++] = OSSL_PARAM_construct_octet_string(
+	params[3] = OSSL_PARAM_construct_octet_string(
 		OSSL_KDF_PARAM_INFO,
 		const_cast<unsigned char *>(info ? info : (const unsigned char *)""),
 		info_len);
-	params[param_count] = OSSL_PARAM_construct_end();
+	params[4] = OSSL_PARAM_construct_end();
 
 	std::string result(output_len, '\0');
 	if(!EVP_KDF_derive(ctx.get(), (unsigned char *)result.data(), output_len,
@@ -240,11 +239,8 @@ bool gcm_decrypt(const unsigned char *key, std::size_t key_len,
 		openssl_fail(CIPHER_FAILED);
 	int final_len = 0;
 	unsigned char *out = plaintext ? plaintext + written : &empty_sink;
-	if(!EVP_DecryptFinal_ex(ctx.get(), out, &final_len)) {
-		clear_errors();
-		return false;
-	}
-	if((std::size_t)written + (std::size_t)final_len != ciphertext_len) {
+	if(!EVP_DecryptFinal_ex(ctx.get(), out, &final_len)
+			|| (std::size_t)written + (std::size_t)final_len != ciphertext_len) {
 		clear_errors();
 		return false;
 	}

@@ -49,7 +49,6 @@ class MApusCrypto: public Methoded {
 public:
 	MApusCrypto();
 
-public: // Methoded
 	/// only ^apus/crypto:* calls; no apus/crypto::create or object instances
 	bool used_directly() override { return false; }
 };

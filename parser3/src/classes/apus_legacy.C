@@ -32,7 +32,6 @@ class MApusLegacy: public Methoded {
 public:
 	MApusLegacy();
 
-public: // Methoded
 	/// only ^apus/legacy:pg-aes-* calls; no object instances
 	bool used_directly() override { return false; }
 };

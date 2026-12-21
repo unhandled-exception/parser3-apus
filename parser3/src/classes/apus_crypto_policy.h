@@ -402,14 +402,10 @@ inline bool valid_utf8(std::string_view text) noexcept {
 /// Trim ASCII whitespace at both ends; the password is never trimmed.
 inline std::string trim_edges(std::string_view text) {
 	std::size_t begin = 0;
-	while(begin < text.size()
-			&& (text[begin] == ' ' || text[begin] == '\t'
-				|| text[begin] == '\r' || text[begin] == '\n'))
+	while(begin < text.size() && base64_is_space(text[begin]))
 		begin++;
 	std::size_t end = text.size();
-	while(end > begin
-			&& (text[end - 1] == ' ' || text[end - 1] == '\t'
-				|| text[end - 1] == '\r' || text[end - 1] == '\n'))
+	while(end > begin && base64_is_space(text[end - 1]))
 		end--;
 	return std::string(text.substr(begin, end - begin));
 }
