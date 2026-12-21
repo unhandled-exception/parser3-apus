@@ -7,6 +7,8 @@ description: >
   репозитория.
 ---
 
+<!-- Adapted from mattpocock/skills skills/engineering/implement/SKILL.md and skills/engineering/tdd/SKILL.md at commit fe3b143d813e0d9f0b22531e4e4c5f239745d643 (MIT, see README.md and LICENSE). Repository process, commands and wording are parser3-apus-specific. -->
+
 # Реализация тикета parser3-apus
 
 Скилл самодостаточный: переносит базовые шаги глобального `implement`
