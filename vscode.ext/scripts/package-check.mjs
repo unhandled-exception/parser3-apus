@@ -29,8 +29,8 @@ function runCapture(command, args, options = {}) {
     process.exit(1);
   }
   if (result.status !== 0) {
-    console.error(result.stdout);
-    console.error(result.stderr);
+    if (result.stdout) console.error(result.stdout.toString());
+    if (result.stderr) console.error(result.stderr.toString());
     process.exit(result.status ?? 1);
   }
   return result.stdout;
@@ -66,16 +66,8 @@ for (const required of [
 }
 
 function assertPackagedFileMatches(entry, sourcePath) {
-  const result = spawnSync('unzip', ['-p', path.join(outDir, expectedVsix), entry]);
-  if (result.error) {
-    console.error(result.error);
-    process.exit(1);
-  }
-  if (result.status !== 0) {
-    console.error(result.stderr.toString());
-    process.exit(result.status ?? 1);
-  }
-  if (!result.stdout.equals(fs.readFileSync(sourcePath))) {
+  const packaged = runCapture('unzip', ['-p', path.join(outDir, expectedVsix), entry], { encoding: null });
+  if (!packaged.equals(fs.readFileSync(sourcePath))) {
     console.error(`VSIX ${entry} does not match ${sourcePath}`);
     process.exit(1);
   }
@@ -111,6 +103,15 @@ const vsixScanDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-vsix-scan-'));
 run('unzip', ['-q', path.join(outDir, expectedVsix), '-d', vsixScanDir]);
 verifyExtensionBundle(path.join(vsixScanDir, 'extension', 'dist', 'extension.js'));
 const packagedExtensionRoot = path.join(vsixScanDir, 'extension');
+const packagedReadme = fs.readFileSync(path.join(packagedExtensionRoot, 'readme.md'), 'utf8');
+const technicalPackageReadme = fs.readFileSync(
+  path.join(extRoot, 'packages', 'extension', 'README.md'),
+  'utf8',
+);
+if (packagedReadme === technicalPackageReadme) {
+  console.error('VSIX contains the technical package README instead of vscode.ext/README.md');
+  process.exit(1);
+}
 const packagedExtPkg = JSON.parse(
   fs.readFileSync(path.join(packagedExtensionRoot, 'package.json'), 'utf8'),
 );

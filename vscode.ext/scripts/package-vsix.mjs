@@ -36,19 +36,13 @@ const outFile = path.join(outDir, `${pkg.name}-${version}.vsix`);
 const vsce = path.join(extRoot, 'node_modules', '.bin', process.platform === 'win32' ? 'vsce.cmd' : 'vsce');
 const stageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-vsix-pack-'));
 try {
-  for (const entry of [
-    'package.json',
-    'dist',
-    'syntaxes',
-    'language-configuration.json',
-    'LICENSE.md',
-    'THIRD_PARTY_NOTICES.md',
-  ]) {
+  for (const entry of fs.readdirSync(pkgRoot)) {
     fs.cpSync(path.join(pkgRoot, entry), path.join(stageDir, entry), { recursive: true });
   }
   fs.copyFileSync(path.join(extRoot, 'README.md'), path.join(stageDir, 'README.md'));
   fs.copyFileSync(path.join(extRoot, 'CHANGELOG.md'), path.join(stageDir, 'CHANGELOG.md'));
-  // Keep the packaged README and CHANGELOG byte-identical to the root copies.
+  // vsce rewrites relative links and GitHub issue references by default; disable
+  // both so the packaged README and CHANGELOG stay byte-identical to the root copies.
   const result = spawnSync(
     vsce,
     [

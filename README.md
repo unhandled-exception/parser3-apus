@@ -377,7 +377,7 @@ cd vscode.ext
 npm ci
 npm run check             # tsc + Vitest + catalog drift-check
 npm run test:integration  # Docker + xvfb + pinned VS Code
-npm run test:all          # check + integration + VSIX/tgz packaging
+npm run test:all          # check + integration + упаковка и smoke-проверка VSIX
 ```
 
 Перед PR выполните полный локальный прогон: `./apus test all` (если затронуты

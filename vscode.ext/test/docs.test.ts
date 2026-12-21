@@ -29,8 +29,9 @@ describe('documentation policy', () => {
         .split('\n')
         .map((line) => /^(#{1,6})\s+/.exec(line)?.[1].length ?? 0)
         .filter((level) => level > 0);
-    expect(headingLevels(english)).toEqual(headingLevels(russian));
-    expect(headingLevels(english).length).toBeGreaterThanOrEqual(6);
+    const expectedHeadings = [1, 2, 2, 2, 2, 2];
+    expect(headingLevels(english)).toEqual(expectedHeadings);
+    expect(headingLevels(russian)).toEqual(expectedHeadings);
 
     const settings = (block: string): string[] =>
       uniqueSorted(block.match(/parser3-apus\.[A-Za-z0-9_.-]+/g) ?? []);
