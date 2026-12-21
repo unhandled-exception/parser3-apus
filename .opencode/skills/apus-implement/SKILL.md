@@ -1,0 +1,179 @@
+---
+name: apus-implement
+description: >
+  Полный процесс реализации тикета parser3-apus: ветка, TDD, локальные
+  проверки, PR, code-simplifier, ru-check, code-review, CI и merge по команде
+  владельца. Использовать вместо глобального implement для тикетов
+  репозитория.
+---
+
+# Реализация тикета parser3-apus
+
+Скилл самодостаточный: переносит базовые шаги глобального `implement`
+и добавляет процесс репозитория. Для тикетов parser3-apus выбирай этот скилл
+вместо глобального `implement`.
+
+Источники правил:
+
+- `AGENTS.md` — Pull requests, коммиты, документация и релизы;
+- `docs/agents/docs-style.md` — редакционная политика и проверка текстов;
+- `.github/PULL_REQUEST_TEMPLATE.md` — шаблон PR.
+
+Правила Parser3/PF2 из `skills/parser3-apus` и `skills/parser3-pf2` здесь не
+пересказываются: для кода на Parser3 и PF2 используй эти проектные скиллы.
+Release и upstream sync в этот скилл не входят.
+
+## 1. Тикет
+
+Прочитай тикет и назови его заголовок:
+
+```sh
+gh issue view <iid> --repo unhandled-exception/parser3-apus --comments
+```
+
+Проверь, что метка `area:*` есть, а метки `on-hold` нет. Если нет метки `area:*`
+или есть метка `on-hold`, остановись и сообщи об этом.
+
+## 2. Ветка
+
+Создай ветку `feature/<iid>-<slug>` от актуальной `apus-dev`:
+
+```sh
+git fetch origin apus-dev
+git switch apus-dev
+git merge --ff-only origin/apus-dev
+git switch -c feature/<iid>-<slug> apus-dev
+git branch --show-current
+```
+
+Никогда не работай в `apus-dev` или `master`. Все изменения попадают
+в `apus-dev` только через PR из feature-ветки.
+
+## 3. Реализация
+
+- Реализуй по TDD: вызови скилл `tdd` и пиши тесты на согласованных швах.
+- Регулярно проверяй типы и отдельные тесты по ходу работы.
+- По возможности используй локальную инфраструктуру и прогоняй проверки до
+  push; в конце запусти рекомендованный локальный набор для затронутых
+  областей.
+- Каждый коммит по ходу работы заканчивай ссылкой на тикет в теме:
+  `infra: ... (<iid>)`.
+
+## 4. Локальные проверки
+
+Локальные проверки — рекомендация «по возможности», а не блокирующий гейт:
+агент может запушить ветку без них, если иначе не получилось.
+
+| Область | Команда |
+| --- | --- |
+| `core` | `./apus test all` и `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` |
+| harness (`unit/sh`, `tools/*.sh`) | `./apus test sh` |
+| `vscode.ext` | `cd vscode.ext && npm run test:all` |
+| скиллы (`.opencode/*`, `skills/*`, `.claude-plugin/*`, `tools/skills-version.mjs`) | `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh` |
+| документация и русская проза | `ru-check` по изменённым текстам, сообщениям коммитов и тексту PR |
+
+Workflow `.github/workflows/ci.yml` вычисляет области изменений по
+`git diff --name-only`. Для `.github/workflows/*` включаются все области.
+
+## 5. Перед открытием PR
+
+Когда реализация завершена:
+
+1. По возможности прогони рекомендованные локальные проверки из матрицы выше.
+2. Запусти `code-simplifier` по diff против `apus-dev`:
+   `git diff "$(git merge-base apus-dev HEAD)"...HEAD`. Упрощения закоммить
+   в текущую ветку, указав тикет в теме коммита, не открывай отдельный PR.
+3. Запусти `ru-check` по изменённой русской прозе, всем сообщениям коммитов
+   в диапазоне и заголовку с описанием PR (см. `docs/agents/docs-style.md`).
+   Исправь замечания и повтори проверку.
+
+Если корпус `ru-text` для `ru-check` не найден, остановись и сообщи об этом,
+приведя команду установки из `docs/agents/docs-style.md`. Механическая проверка
+типографики не заменяет полный `ru-check`.
+
+## 6. PR
+
+Запушь ветку одним пакетом. Не пушь WIP и коммиты по одному:
+
+```sh
+git push -u origin feature/<iid>-<slug>
+```
+
+Открой PR в `apus-dev` по шаблону PR. Чекбоксы изначально не отмечены.
+Назначь исполнителем PR автора правок и запроси ревью у владельца
+репозитория, если логин владельца отличается от логина автора PR:
+
+```sh
+owner=$(gh repo view --json owner --jq .owner.login)
+author=$(gh api user --jq .login)
+reviewer_args=()
+if [ "$author" != "$owner" ]; then
+  reviewer_args=(--reviewer "$owner")
+fi
+gh pr create --base apus-dev --head "feature/<iid>-<slug>" \
+  --title "<title> (<iid>)" --body-file /tmp/pr-body.md \
+  --assignee @me "${reviewer_args[@]}"
+```
+
+Если `author` совпадает с `owner`, ревью не запрашивай. Явно сообщи об этом
+в ответе агента, без служебного комментария в PR: GitHub не позволяет
+запрашивать ревью у автора PR и одобрять собственный PR. Ревью запрашивай
+только при создании PR; после push повторно не запрашивай.
+
+Сразу после открытия PR запусти `code-review` против `apus-dev` (Standards +
+Spec, включая проверку текстов) — не жди отдельной команды владельца.
+
+## 7. Раунд замечаний
+
+После каждого раунда замечаний исправляй локально, затем повтори цикл:
+
+1. `code-simplifier` по diff PR против `apus-dev`;
+2. `ru-check`;
+3. рекомендованные локальные проверки для затронутых областей;
+4. пакетный push ветки;
+5. `code-review` против `apus-dev` до LGTM.
+
+Каждое исправление коммить, указав тикет в теме коммита.
+
+## 8. GitHub CI
+
+GitHub CI используй только по необходимости и для финальных проверок PR:
+
+- обязательный агрегатор `ci` на PR перед merge;
+- платформенные job’ы без локального эквивалента (Windows, матрица
+  `linux/amd64`);
+- разбор CI-специфичных сбоев.
+
+CI запускается только на PR (`opened`, `synchronize`, `reopened`): метки PR
+не перезапускают workflow, push в `apus-dev` не запускает CI. Не меняй метки
+PR без необходимости, не запускай `workflow_dispatch` и rerun без причины.
+
+## 9. Чекбоксы PR
+
+Отмечай чекбоксы PR только когда шаг выполнен. Обнови тело PR по текущему
+состоянию:
+
+```sh
+gh pr view <n> --json body --jq .body > /tmp/pr-body.md
+# отредактируй /tmp/pr-body.md
+gh pr edit <n> --body-file /tmp/pr-body.md
+```
+
+## 10. Merge и очистка
+
+Дождись зелёного CI и одобрения владельца. Владелец — аккаунт
+`unhandled-exception`; он может снять требование собственного одобрения,
+если явно напишет об этом в PR.
+
+Merge выполняй только по явной команде владельца:
+
+```sh
+gh pr merge <n> --merge
+git switch apus-dev && git pull --ff-only
+tools/cleanup-branches.sh --apply
+git fetch --prune origin
+```
+
+После merge удали ветку по правилам репозитория: remote-ветку удаляет GitHub
+(`delete_branch_on_merge`), локальные влитые ветки удаляет
+`tools/cleanup-branches.sh --apply`.

@@ -29,7 +29,7 @@ code-review (Standards + Spec) — LGTM, CI PR зелёный.
 
 ## 2. Тег
 
-После merge релизного PR и зелёного CI на `apus-dev` (в старом клоне,
+После merge релизного PR (в старом клоне,
 переименованном из `devel`, сначала выполните рецепт из README, раздел
 «Ветки и PR»):
 
@@ -109,7 +109,7 @@ LGTM, CI PR зелёный.
 
 ### 2. Тег и GitHub Release
 
-После merge релизного PR и зелёного CI на `apus-dev` тег ставится на
+После merge релизного PR тег ставится на
 merge-коммит; `code-release.yml` проверяет, что `X.Y.Z` из тега совпадает с
 версиями extension и server, собирает `.vsix` и `.tgz` и создаёт GitHub
 Release:

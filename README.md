@@ -442,17 +442,19 @@ job'ы. Core-job'ы идут только при изменениях `core`: `u
 `vscode-integration` (Docker + `xvfb` + pinned VS Code), для `catalog` —
 `catalog-drift`. Единственный required status check — всегда запускаемый
 агрегатор `ci`: он падает при failed/cancelled job и считает skipped
-успешным.
+успешным. CI запускается только на PR (`opened`, `synchronize`, `reopened`):
+метки PR не перезапускают workflow, push в `apus-dev` не запускает CI
+(PR-CI проверяет merge-коммит).
 
 Полная Windows-сборка Parser3 вынесена в отдельный workflow
 `.github/workflows/windows-full.yml` (`windows-full`), а не в always-on
 часть. Workflow запускается по тегу `v*`, вручную (`workflow_dispatch`) и
 на PR с Windows-спецификой: path-фильтр (`.sln`, `.vcproj`, `*.cmd`, `*.bat`,
 `unit/build-msvc.cmd`, `tools/windows/`, сами workflow) или diff-скан по
-`_WIN32`/`WIN32`/`_MSC_VER`/`__MINGW`. Метка PR `ci:windows` включает
-прогон вручную. На обычных core-PR job пропускается; в агрегаторе `ci` он
-учитывается как path-filtered (skipped = успех, падение при запуске =
-красный PR). Локально основной цикл — `linux/arm64` в Docker.
+`_WIN32`/`WIN32`/`_MSC_VER`/`__MINGW`. На обычных core-PR job пропускается;
+в агрегаторе `ci` он учитывается как path-filtered (skipped — успех,
+падение при запуске — красный PR). Локально основной цикл — `linux/arm64`
+в Docker.
 
 ## Лицензии
 
