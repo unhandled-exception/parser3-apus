@@ -412,6 +412,7 @@ describe('LSP server over stdio', () => {
         workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
       });
       expect(init.result.capabilities.hoverProvider).toBe(true);
+      await client.request('workspace/symbol', { query: '' });
       const hover = await client.request('textDocument/hover', {
         textDocument: { uri },
         position: { line: 3, character: zChar },

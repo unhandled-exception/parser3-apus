@@ -81,6 +81,7 @@ describe('fast hover and quick fix paths', () => {
     const workspace = new WorkspaceManager([path.dirname(filePath)], snapshot);
     const project = workspace.getProjects()[0]!;
     const getFiles = vi.spyOn(project, 'getFiles');
+    const getModuleBindings = vi.spyOn(project, 'getModuleBindings');
     const { file } = workspace.locate(uri);
     expect(file).toBeDefined();
     const diagnostics = collectDiagnostics({
@@ -92,6 +93,7 @@ describe('fast hover and quick fix paths', () => {
     const actions = getCodeActions(workspace, uri, position, diagnostics);
     expect(actions.some((action) => action.title === 'Заменить «#» на «##»')).toBe(true);
     expect(getFiles).not.toHaveBeenCalled();
+    expect(getModuleBindings).not.toHaveBeenCalled();
   });
 
   it('answers hover from the local file without an initialized project index', () => {

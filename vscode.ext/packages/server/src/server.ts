@@ -14,7 +14,7 @@ import {
   createConnection,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { CallSite, ParseResult } from '@parser3-apus/parser';
+import { CallSite, ParseResult, positionToOffset } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
 import {
@@ -26,7 +26,7 @@ import {
 import { getDocumentLinks, getLocalDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
-import { getHover, getHoverForFile } from './hover';
+import { getHoverForFile } from './hover';
 import { getPrepareRename, getRenameEdits } from './rename';
 import { getDiagnosticCodeActions, getSemanticCodeActions } from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
@@ -90,9 +90,20 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let diagnosticRules: DiagnosticRuleSettings = { ...DEFAULT_DIAGNOSTIC_RULES };
   let workspaceScan = new Map<string, Diagnostic[]>();
   const publishedDiagnostics = new Map<string, Diagnostic[]>();
-  const sendDiagnostics = (uri: string, diagnostics: Diagnostic[]): void => {
-    if (diagnostics.length === 0) publishedDiagnostics.delete(uri);
-    else publishedDiagnostics.set(uri, diagnostics);
+  const publishedDiagnosticsText = new Map<string, string>();
+  const sendDiagnostics = (
+    uri: string,
+    diagnostics: Diagnostic[],
+    text?: string,
+  ): void => {
+    if (diagnostics.length === 0) {
+      publishedDiagnostics.delete(uri);
+      publishedDiagnosticsText.delete(uri);
+    } else {
+      publishedDiagnostics.set(uri, diagnostics);
+      if (text !== undefined) publishedDiagnosticsText.set(uri, text);
+      else publishedDiagnosticsText.delete(uri);
+    }
     connection.sendDiagnostics({ uri, diagnostics });
   };
   const fileWatchers: fs.FSWatcher[] = [];
@@ -187,7 +198,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         parse: parseResult,
         external: false,
       };
-      sendDiagnostics(uri, collectDiagnostics({ file, rules: diagnosticRules }));
+      sendDiagnostics(
+        uri,
+        collectDiagnostics({ file, rules: diagnosticRules }),
+        content,
+      );
       return;
     }
     sendDiagnostics(
@@ -197,6 +212,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         project: located.project,
         rules: diagnosticRules,
       }),
+      located.file.text,
     );
   };
 
@@ -229,7 +245,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
     if (!parseResult || content === undefined) return;
     const file = localFileFor(uri, content, parseResult);
-    sendDiagnostics(uri, collectDiagnostics({ file, rules: localDiagnosticRules() }));
+    sendDiagnostics(
+      uri,
+      collectDiagnostics({ file, rules: localDiagnosticRules() }),
+      content,
+    );
   };
 
   const republishAllDiagnostics = (): void => {
@@ -773,6 +793,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onDefinition(async (params, token) => {
+    if (token.isCancellationRequested) return [];
     await workspaceReady;
     if (token.isCancellationRequested) return [];
     await ensureMetadataFresh();
@@ -788,6 +809,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onReferences(async (params, token) => {
+    if (token.isCancellationRequested) return [];
     await workspaceReady;
     if (token.isCancellationRequested) return [];
     await ensureMetadataFresh();
@@ -819,22 +841,20 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         usableWorkspace() !== undefined,
       );
     }
-    // Закрытый файл не имеет локальной копии: дожидаемся индексации.
-    await workspaceReady;
-    if (token.isCancellationRequested) return null;
-    await ensureMetadataFresh();
-    if (token.isCancellationRequested) return null;
-    if (!workspace || isIgnoredDocument(uri)) return null;
-    documents.ensureParsed(uri);
-    return getHover(
-      workspace,
-      uri,
-      params.position,
-      () => token.isCancellationRequested,
-    );
+    // Закрытый файл берём из готового индекса, не дожидаясь его обновления.
+    if (located.file && located.project && usableWorkspace()) {
+      return getHoverForFile(
+        located.project,
+        located.file,
+        params.position,
+        () => token.isCancellationRequested,
+      );
+    }
+    return null;
   });
 
   connection.onPrepareRename(async (params, token) => {
+    if (token.isCancellationRequested) return null;
     await workspaceReady;
     if (token.isCancellationRequested) return null;
     await ensureMetadataFresh();
@@ -850,6 +870,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onRenameRequest(async (params, token) => {
+    if (token.isCancellationRequested) return null;
     await workspaceReady;
     if (token.isCancellationRequested) return null;
     await ensureMetadataFresh();
@@ -884,14 +905,25 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const diagnostics = new Map<string, Diagnostic>();
     const addDiagnostic = (diagnostic: Diagnostic): void => {
       if (diagnostic.source !== 'parser3-apus') return;
-      const key = `${typeof diagnostic.code === 'string' ? diagnostic.code : ''}|${diagnostic.range.start.line}:${diagnostic.range.start.character}|${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
+      const key = `${typeof diagnostic.code === 'string' ? diagnostic.code : ''}|${diagnostic.range.start.line}:${diagnostic.range.start.character}:${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
       diagnostics.set(key, diagnostic);
     };
     for (const diagnostic of localDiagnostics) addDiagnostic(diagnostic);
     for (const diagnostic of params.context.diagnostics ?? []) addDiagnostic(diagnostic);
-    for (const diagnostic of publishedDiagnostics.get(uri) ?? []) addDiagnostic(diagnostic);
+    if (publishedDiagnosticsText.get(uri) === localFile.text) {
+      for (const diagnostic of publishedDiagnostics.get(uri) ?? []) addDiagnostic(diagnostic);
+    }
     if (token.isCancellationRequested) return [];
     const fresh = freshOpenDocument(uri, localFile.text);
+    if (
+      fresh &&
+      fresh.project.isDynamicOffset(
+        fresh.file,
+        positionToOffset(localFile.text, params.range.start),
+      )
+    ) {
+      return [];
+    }
     const semantic = fresh
       ? getSemanticCodeActions(
           fresh.project,
@@ -905,6 +937,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       localFile,
       [...diagnostics.values()],
       params.range.start,
+      () => token.isCancellationRequested,
     );
     if (token.isCancellationRequested) return [];
     return [...semantic, ...diagnosticActions];
@@ -954,6 +987,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   });
 
   connection.onWorkspaceSymbol(async (params, token) => {
+    if (token.isCancellationRequested) return [];
     await workspaceReady;
     if (token.isCancellationRequested) return [];
     await ensureMetadataFresh();

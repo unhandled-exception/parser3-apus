@@ -13,7 +13,7 @@ import {
   locationAt,
   staticValueClasses,
 } from './project';
-import { compareLocations } from './util';
+import { CancellationCheck, compareLocations } from './util';
 import { findRouteTargetAt, resolveRouteMethodDeclarations } from './route-targets';
 import {
   VariableIndex,
@@ -304,9 +304,14 @@ interface CoreReferenceSite {
   legacy: boolean;
 }
 
-function collectCoreSites(project: ProjectIndex): CoreReferenceSite[] {
+function collectCoreSites(
+  project: ProjectIndex,
+  isCancelled?: CancellationCheck,
+): CoreReferenceSite[] {
+  if (isCancelled?.()) return [];
   const sites: CoreReferenceSite[] = [];
   for (const file of project.getFiles()) {
+    if (isCancelled?.()) return [];
     for (const call of file.parse.symbols.calls) {
       if (!call.receiverSegments || call.receiverSegments.length === 0) continue;
       if (project.isDynamicOffset(file, call.range.start)) continue;
@@ -352,12 +357,16 @@ function collectCoreReferences(
   project: ProjectIndex,
   includeDeclaration: boolean,
   rootClasses?: string[],
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
-  const sites = collectCoreSites(project);
+  if (isCancelled?.()) return [];
+  const sites = collectCoreSites(project, isCancelled);
+  if (isCancelled?.()) return [];
   if (!rootClasses || rootClasses.length === 0) {
     const locations: TextRangeLocation[] = [];
     if (includeDeclaration) locations.push(...coreDefinitionLocations(project));
     for (const site of sites) {
+      if (isCancelled?.()) return [];
       if (site.legacy) locations.push(locationAt(site.file, site.range));
     }
     return dedupeLocations(locations);
@@ -366,6 +375,7 @@ function collectCoreReferences(
   const locations: TextRangeLocation[] = [];
   if (includeDeclaration) locations.push(...coreClassLocations(project, rootClasses));
   for (const site of sites) {
+    if (isCancelled?.()) return [];
     if (site.roots.some((root) => targetRoots.has(root))) {
       locations.push(locationAt(site.file, site.range));
     }
@@ -391,7 +401,7 @@ function variableTargetAt(
   project: ProjectIndex,
   file: IndexedFile,
   offset: number,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): { index: VariableIndex; target: VariableTarget } | undefined {
   if (!mayHaveVariableAt(file, offset)) return undefined;
   const index = buildVariableIndex(project, isCancelled);
@@ -404,7 +414,7 @@ function classReferences(
   project: ProjectIndex,
   names: string[],
   includeDeclaration: boolean,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
   const locations: TextRangeLocation[] = [];
@@ -533,7 +543,7 @@ function resolutionDefinitionLocations(
   project: ProjectIndex,
   index: VariableIndex | undefined,
   resolution: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
   const locations: TextRangeLocation[] = [];
   if (resolution.core) {
@@ -586,7 +596,7 @@ function propertyResolutionDefinitionLocations(
   project: ProjectIndex,
   index: VariableIndex | undefined,
   resolution: ReturnType<ProjectIndex['resolveClassProperty']>,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation[] | undefined {
   if (resolution.explicit) {
     return dedupeLocationsOrdered(
@@ -700,7 +710,7 @@ function collectResolutionReferences(
   index: VariableIndex | undefined,
   resolution: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
   includeDeclaration: boolean,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
   const locations: TextRangeLocation[] = [];
@@ -810,7 +820,7 @@ export function getDefinition(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
   const { file, project } = workspace.locate(uri);
@@ -1116,12 +1126,12 @@ export function getDefinition(
   return [];
 }
 
-export function getReferences(
+function collectReferences(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
   includeDeclaration = true,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
   const { file, project } = workspace.locate(uri);
@@ -1249,10 +1259,10 @@ export function getReferences(
     if (parts?.name === 'core') {
       const targets = coreTargetsAt(project, file, offset);
       if (targets.length > 0) {
-        return dedupeLocations(collectCoreReferences(project, includeDeclaration, targets));
+        return dedupeLocations(collectCoreReferences(project, includeDeclaration, targets, isCancelled));
       }
       if (project.isModelChainClass(parts.className)) {
-        return collectCoreReferences(project, includeDeclaration);
+        return collectCoreReferences(project, includeDeclaration, undefined, isCancelled);
       }
     }
   }
@@ -1260,11 +1270,11 @@ export function getReferences(
   if (coreOccurrence) {
     const targets = project.getCoreTargetClassesForOccurrence(file, coreOccurrence);
     if (targets.length > 0) {
-      return dedupeLocations(collectCoreReferences(project, includeDeclaration, targets));
+      return dedupeLocations(collectCoreReferences(project, includeDeclaration, targets, isCancelled));
     }
   }
   if (coreVariablePropertyAt(project, file, offset)) {
-    return collectCoreReferences(project, includeDeclaration);
+    return collectCoreReferences(project, includeDeclaration, undefined, isCancelled);
   }
   const moduleProperty = moduleVariablePropertyAt(project, file, offset);
   if (moduleProperty?.binding) {
@@ -1317,7 +1327,7 @@ export function getReferences(
         (value) => value.className,
       );
       return dedupeLocations(
-        collectCoreReferences(project, includeDeclaration, roots.length > 0 ? roots : undefined),
+        collectCoreReferences(project, includeDeclaration, roots.length > 0 ? roots : undefined, isCancelled),
       );
     }
     if (resolution.methods.length > 0) {
@@ -1387,7 +1397,7 @@ export function getReferences(
 
   if (symbol.kind === 'class') {
     const locations = classReferences(project, [symbol.name], includeDeclaration, isCancelled);
-    const coreLocations = collectCoreReferences(project, false, [symbol.name]);
+    const coreLocations = collectCoreReferences(project, false, [symbol.name], isCancelled);
     return dedupeLocations([...locations, ...coreLocations]);
   }
   if (symbol.kind === 'base-class') {
@@ -1478,11 +1488,11 @@ export function getReferences(
     );
     if (coreTargets.length > 0) {
       return dedupeLocations(
-        collectCoreReferences(project, includeDeclaration, coreTargets),
+        collectCoreReferences(project, includeDeclaration, coreTargets, isCancelled),
       );
     }
     if (coreCallAt(project, file, symbol.call, symbol.segment)) {
-      return dedupeLocations(collectCoreReferences(project, includeDeclaration));
+      return dedupeLocations(collectCoreReferences(project, includeDeclaration, undefined, isCancelled));
     }
     const resolution = project.resolveCallChainSegment(
       file,
@@ -1494,7 +1504,7 @@ export function getReferences(
         (value) => value.className,
       );
       return dedupeLocations(
-        collectCoreReferences(project, includeDeclaration, roots.length > 0 ? roots : undefined),
+        collectCoreReferences(project, includeDeclaration, roots.length > 0 ? roots : undefined, isCancelled),
       );
     }
     if (!resolutionHasTargets(resolution)) return [];
@@ -1511,11 +1521,29 @@ export function getReferences(
   return [];
 }
 
+export function getReferences(
+  workspace: WorkspaceManager,
+  uri: string,
+  position: { line: number; character: number },
+  includeDeclaration = true,
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] {
+  if (isCancelled?.()) return [];
+  const locations = collectReferences(
+    workspace,
+    uri,
+    position,
+    includeDeclaration,
+    isCancelled,
+  );
+  return isCancelled?.() ? [] : locations;
+}
+
 function referencesForProjectMethod(
   project: ProjectIndex,
   declarations: Array<{ file: IndexedFile; method: MethodDeclaration }>,
   includeDeclaration: boolean,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
   const targetKeys = new Set(
@@ -1553,7 +1581,7 @@ function referencesForCatalogMethod(
   project: ProjectIndex,
   catalogClass: string,
   catalogMethod: string,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
   if (isCancelled?.()) return [];
   const locations: TextRangeLocation[] = [];

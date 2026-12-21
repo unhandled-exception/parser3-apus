@@ -34,6 +34,7 @@ import {
   compareLocations,
   matchesAnyGlob,
   relativePathInside as relativePathInsideBase,
+  CancellationCheck,
 } from './util';
 import { GitignoreMatcher } from './gitignore';
 
@@ -52,7 +53,7 @@ function runStepsSync<T>(steps: Generator<void, T, void>): T {
 
 async function runStepsAsync(
   steps: Generator<void, void, void>,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): Promise<boolean> {
   for (;;) {
     if (isCancelled?.()) return false;
@@ -866,7 +867,7 @@ export class ProjectIndex {
 
   async updateSnapshotAsync(
     snapshot: NormalizedSnapshot,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<void> {
     this.snapshot = snapshot;
     const newDocRoot = path.resolve(this.root, snapshot.project.documentRoot ?? '.');
@@ -880,7 +881,7 @@ export class ProjectIndex {
     runStepsSync(this.initializeSteps());
   }
 
-  async initializeAsync(isCancelled?: () => boolean): Promise<void> {
+  async initializeAsync(isCancelled?: CancellationCheck): Promise<void> {
     if (!(await runStepsAsync(this.initializeSteps(), isCancelled))) {
       this.initialized = false;
     }
@@ -3471,7 +3472,7 @@ export class ProjectIndex {
     uri: string,
     text: string,
     parsed: ParseResult,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
     rebuildMetadata = true,
   ): Promise<void> {
     if (
@@ -3564,7 +3565,7 @@ export class ProjectIndex {
 
   async removeOpenDocumentOverrideAsync(
     uri: string,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<void> {
     if (!(await runStepsAsync(this.removeOpenDocumentOverrideSteps(uri), isCancelled))) {
       this.initialized = false;
@@ -3652,7 +3653,7 @@ export class ProjectIndex {
     return true;
   }
 
-  async refreshMetadataAsync(isCancelled?: () => boolean): Promise<void> {
+  async refreshMetadataAsync(isCancelled?: CancellationCheck): Promise<void> {
     if (!this.initialized) {
       await this.initializeAsync(isCancelled);
       return;
@@ -3662,7 +3663,7 @@ export class ProjectIndex {
     }
   }
 
-  async resolveAllLinksAsync(isCancelled?: () => boolean): Promise<void> {
+  async resolveAllLinksAsync(isCancelled?: CancellationCheck): Promise<void> {
     await runStepsAsync(this.resolveAllLinksSteps(), isCancelled);
   }
 
@@ -6386,7 +6387,7 @@ export class WorkspaceManager {
   static async create(
     rootPaths: string[],
     snapshot: NormalizedSnapshot,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<WorkspaceManager> {
     const manager = new WorkspaceManager(rootPaths, snapshot, false);
     await manager.initializeAsync(isCancelled);
@@ -6422,7 +6423,7 @@ export class WorkspaceManager {
     return project?.needsFullReloadForPath(filePath) ?? false;
   }
 
-  async initializeAsync(isCancelled?: () => boolean): Promise<void> {
+  async initializeAsync(isCancelled?: CancellationCheck): Promise<void> {
     for (const project of this.projects) await project.initializeAsync(isCancelled);
     this.refreshAllFiles();
   }
@@ -6453,7 +6454,7 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
-  async setRootsAsync(roots: string[], isCancelled?: () => boolean): Promise<void> {
+  async setRootsAsync(roots: string[], isCancelled?: CancellationCheck): Promise<void> {
     const existing = new Map(this.projects.map((p) => [p.root, p]));
     const next: ProjectIndex[] = [];
     for (const root of roots) {
@@ -6475,7 +6476,7 @@ export class WorkspaceManager {
 
   async updateSnapshotAsync(
     snapshot: NormalizedSnapshot,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<void> {
     this.snapshot = snapshot;
     for (const project of this.projects) {
@@ -6491,7 +6492,7 @@ export class WorkspaceManager {
 
   async updateSnapshotsAsync(
     getSnapshot: (root: string) => NormalizedSnapshot,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<void> {
     for (const project of this.projects) {
       await project.updateSnapshotAsync(getSnapshot(project.root), isCancelled);
@@ -6505,7 +6506,7 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
-  async reloadAsync(isCancelled?: () => boolean): Promise<void> {
+  async reloadAsync(isCancelled?: CancellationCheck): Promise<void> {
     for (const project of this.projects) await project.initializeAsync(isCancelled);
     this.refreshAllFiles();
   }
@@ -6561,7 +6562,7 @@ export class WorkspaceManager {
     uri: string,
     text: string,
     parsed: ParseResult,
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
     rebuildMetadata = true,
   ): Promise<void> {
     const filePath = canonicalUriPath(uri);
@@ -6573,7 +6574,7 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
-  async refreshMetadataAsync(isCancelled?: () => boolean): Promise<void> {
+  async refreshMetadataAsync(isCancelled?: CancellationCheck): Promise<void> {
     for (const project of this.projects) {
       await project.refreshMetadataAsync(isCancelled);
     }
@@ -6582,7 +6583,7 @@ export class WorkspaceManager {
 
   async syncPathsFromDiskAsync(
     paths: string[],
-    isCancelled?: () => boolean,
+    isCancelled?: CancellationCheck,
   ): Promise<boolean> {
     let changed = false;
     const touched = new Set<ProjectIndex>();
@@ -6618,7 +6619,7 @@ export class WorkspaceManager {
     }
   }
 
-  async closeDocumentAsync(uri: string, isCancelled?: () => boolean): Promise<void> {
+  async closeDocumentAsync(uri: string, isCancelled?: CancellationCheck): Promise<void> {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
     const project = this.findProjectForPath(filePath);

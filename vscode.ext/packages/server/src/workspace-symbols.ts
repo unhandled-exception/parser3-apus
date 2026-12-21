@@ -5,7 +5,7 @@ import {
   locationAt,
 } from './project';
 import { buildVariableIndex, listFieldSymbols } from './variables';
-import { compareLocations } from './util';
+import { CancellationCheck, compareLocations } from './util';
 
 function matchesQuery(symbol: SymbolInformation, query: string): boolean {
   if (!query) return true;
@@ -14,7 +14,7 @@ function matchesQuery(symbol: SymbolInformation, query: string): boolean {
 
 function collectProjectSymbols(
   project: ProjectIndex,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): SymbolInformation[] {
   const symbols: SymbolInformation[] = [];
   for (const file of project.getFiles()) {
@@ -53,7 +53,7 @@ function collectProjectSymbols(
 export function getWorkspaceSymbols(
   workspace: WorkspaceManager,
   query: string,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): SymbolInformation[] {
   const symbols: SymbolInformation[] = [];
   for (const project of workspace.getProjects()) {

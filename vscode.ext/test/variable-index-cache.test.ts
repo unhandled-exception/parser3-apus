@@ -87,6 +87,43 @@ describe('incremental variable index cache', () => {
     expect(third.hitsByFile.get(aPath)?.some((hit) => hit.key.includes('renamedA'))).toBe(true);
   });
 
+  it('keeps foreach locals of untouched files with the same scope offset', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const aPath = path.join(dir, 'a.p');
+    const bPath = path.join(dir, 'b.p');
+    const body = '@run[]\n  $h[^hash::create[]]\n  ^h.foreach[k;v]{$result[$v]}\n';
+    fs.writeFileSync(aPath, `@CLASS\nA\n${body}`);
+    fs.writeFileSync(bPath, `@CLASS\nB\n${body}`);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = new WorkspaceManager([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    buildVariableIndex(project);
+
+    const changedText = `@CLASS\nA\n@run[]\n  $h[^hash::create[]]\n  $extra[1]\n  ^h.foreach[k;v]{$result[$v]}\n`;
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(aPath).href,
+      changedText,
+      parse(changedText, { file: aPath }),
+      undefined,
+      false,
+    );
+    const index = buildVariableIndex(project)!;
+    const bForeachHit = index.hitsByFile
+      .get(bPath)
+      ?.find((hit) => hit.key.startsWith('foreach:'));
+    expect(bForeachHit).toBeDefined();
+    expect(
+      index.locals
+        .get(bForeachHit!.key)
+        ?.some((site) => site.file.path === bPath),
+    ).toBe(true);
+  });
+
   it('stops building when cancelled', () => {
     const { project } = createWorkspace();
     let checks = 0;

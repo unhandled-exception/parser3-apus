@@ -18,6 +18,7 @@ import {
   findForeachVariableAt,
   foreachScopeVariable,
 } from './foreach';
+import { CancellationCheck } from './util';
 
 export interface VariableDeclaration {
   name: string;
@@ -159,8 +160,6 @@ function enclosingMethodInfo(
   return method ? infos.get(methodKey(method)) : undefined;
 }
 
-type CancellationCheck = () => boolean;
-
 interface VariableFileContribution {
   file: IndexedFile;
   text: string;
@@ -185,12 +184,6 @@ function foreachVariableKey(variable: ForeachBindingInfo['scope']['key']): strin
   return variable ? `${variable.name}:${variable.range.start}:${variable.range.end}` : '';
 }
 
-function staticValueKey(value: ForeachBindingInfo['valueTypes'][number]): string {
-  if (value.kind === 'class') return `c:${value.className}`;
-  if (value.kind === 'primitive') return `p:${value.name}`;
-  return `h:${value.entries?.length ?? 0}`;
-}
-
 function foreachBindingsKey(bindings: ForeachBindingInfo[]): string {
   if (bindings.length === 0) return '';
   return bindings
@@ -200,7 +193,6 @@ function foreachBindingsKey(bindings: ForeachBindingInfo[]): string {
         binding.scope.call.range.end,
         foreachVariableKey(binding.scope.key),
         foreachVariableKey(binding.scope.value),
-        binding.valueTypes.map(staticValueKey),
       ].join(':'),
     )
     .join('|');
@@ -358,7 +350,7 @@ function buildFileContribution(
     const baseName = occurrence.rawName || occurrence.name;
     if (!baseName) continue;
     const nextChar = text[occurrence.nameRange.end];
-    if (nextChar === ':') continue; // $request:uri, $env:PATH и другие namespaces
+    if (nextChar === ':') continue; // $request:uri, $env:PATH и другие namespaces
     if (!occurrence.nameRange || occurrence.nameRange.start === occurrence.nameRange.end) continue;
 
     const hitRange: Range = {
@@ -489,7 +481,11 @@ function removeFileContribution(
   contribution: VariableFileContribution,
 ): void {
   for (const key of contribution.locals.keys()) {
-    cache.index.locals.delete(key);
+    const list = cache.index.locals.get(key);
+    if (!list) continue;
+    const remaining = list.filter((site) => site.file.path !== path);
+    if (remaining.length === 0) cache.index.locals.delete(key);
+    else if (remaining.length !== list.length) cache.index.locals.set(key, remaining);
   }
   for (const key of contribution.fields.keys()) {
     const list = cache.index.fields.get(key);
@@ -503,7 +499,9 @@ function removeFileContribution(
 
 function addFileContribution(cache: VariableIndexCache, contribution: VariableFileContribution): void {
   for (const [key, sites] of contribution.locals) {
-    cache.index.locals.set(key, sites);
+    const existing = cache.index.locals.get(key);
+    if (existing) existing.push(...sites);
+    else cache.index.locals.set(key, [...sites]);
   }
   for (const [key, sites] of contribution.fields) {
     const existing = cache.index.fields.get(key);

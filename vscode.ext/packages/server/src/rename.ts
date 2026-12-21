@@ -26,6 +26,7 @@ import {
   mayHaveVariableAt,
 } from './variables';
 import { foreachScopeVariable } from './foreach';
+import { CancellationCheck } from './util';
 
 export interface PrepareRenameResult {
   range: TextRangeLocation['range'];
@@ -99,6 +100,15 @@ type RenameDetection =
 
 const IDENTIFIER = /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/;
 
+function cancelledRename(): RenameResult {
+  return { error: 'Операция отменена' };
+}
+
+function renameEdit(edits: RawEdit[], isCancelled?: CancellationCheck): RenameResult {
+  if (isCancelled?.()) return cancelledRename();
+  return { edit: toWorkspaceEdit(edits) };
+}
+
 function isValidIdentifier(name: string): boolean {
   return IDENTIFIER.test(name);
 }
@@ -107,7 +117,7 @@ function variableTargetAt(
   project: ProjectIndex,
   file: IndexedFile,
   offset: number,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): { index: VariableIndex; target: VariableTarget } | undefined {
   if (!mayHaveVariableAt(file, offset)) return undefined;
   const index = buildVariableIndex(project, isCancelled);
@@ -215,7 +225,7 @@ function detectRename(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): RenameDetection | undefined {
   if (isCancelled?.()) return undefined;
   const { file, project } = workspace.locate(uri);
@@ -688,7 +698,7 @@ function detectRename(
   return undefined;
 }
 
-function allClassNames(project: ProjectIndex, isCancelled?: () => boolean): string[] {
+function allClassNames(project: ProjectIndex, isCancelled?: CancellationCheck): string[] {
   const names = new Set<string>();
   for (const file of project.getFiles()) {
     if (isCancelled?.()) return [];
@@ -700,7 +710,7 @@ function allClassNames(project: ProjectIndex, isCancelled?: () => boolean): stri
 function classFamily(
   project: ProjectIndex,
   startClasses: string[],
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): Set<string> {
   const allClasses = allClassNames(project, isCancelled);
   const descendants = new Map<string, Set<string>>();
@@ -758,7 +768,7 @@ function methodKeysForFamily(
   project: ProjectIndex,
   methodName: string,
   family: Set<string>,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): {
   declarations: ProjectMethodDeclaration[];
   keys: Set<string>;
@@ -827,7 +837,7 @@ function collectFieldEdits(
   className: string,
   fieldName: string,
   newName: string,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): RawEdit[] {
   const family = classFamily(project, [className], isCancelled);
   const edits: RawEdit[] = [];
@@ -935,7 +945,7 @@ function collectPropertyEdits(
   className: string,
   propertyName: string,
   newName: string,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): RawEdit[] {
   const family = classFamily(project, [className], isCancelled);
   const edits: RawEdit[] = [];
@@ -1020,7 +1030,7 @@ function collectModuleEdits(
   index: VariableIndex,
   binding: ChainModuleBinding,
   newName: string,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): RawEdit[] {
   const ownerClass = classNameAt(binding.file.parse, binding.range.start);
   const family = classFamily(project, [ownerClass], isCancelled);
@@ -1086,7 +1096,7 @@ function collectMethodEdits(
   methodName: string,
   startClasses: string[],
   newName: string,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): RawEdit[] {
   const family = classFamily(project, startClasses, isCancelled);
   const { declarations, keys } = methodKeysForFamily(project, methodName, family, isCancelled);
@@ -1123,7 +1133,7 @@ function collectClassEdits(
   project: ProjectIndex,
   className: string,
   newName: string,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): RawEdit[] {
   const edits: RawEdit[] = [];
   const add = (file: IndexedFile, range: Range, text = newName): void => {
@@ -1189,7 +1199,7 @@ export function getPrepareRename(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): PrepareRenameResult | null {
   const detection = detectRename(workspace, uri, position, isCancelled);
   if (!detection) return null;
@@ -1204,12 +1214,12 @@ export function getRenameEdits(
   uri: string,
   position: { line: number; character: number },
   newName: string,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): RenameResult {
-  if (isCancelled?.()) return { error: 'Операция отменена' };
+  if (isCancelled?.()) return cancelledRename();
   const detection = detectRename(workspace, uri, position, isCancelled);
   if (!detection) return { error: 'Символ не поддерживает переименование' };
-  if (isCancelled?.()) return { error: 'Операция отменена' };
+  if (isCancelled?.()) return cancelledRename();
   if (!isValidIdentifier(newName)) {
     return { error: 'Недопустимое имя идентификатора Parser3' };
   }
@@ -1232,55 +1242,53 @@ export function getRenameEdits(
         return { error: 'Имя уже занято в области видимости' };
       }
     }
-    return { edit: toWorkspaceEdit(collectLocalEdits(detection, newName)) };
+    return renameEdit(collectLocalEdits(detection, newName), isCancelled);
   }
   if (detection.kind === 'field') {
     const index = buildVariableIndex(project, isCancelled);
-    if (!index) return { error: 'Операция отменена' };
+    if (!index) return cancelledRename();
     const family = classFamily(project, [detection.className], isCancelled);
     if (
       familyHasName(project, index, family, newName, detection.fieldName)
     ) {
       return { error: 'Имя уже занято в области видимости' };
     }
-    return {
-      edit: toWorkspaceEdit(
-        collectFieldEdits(
-          project,
-          index,
-          detection.className,
-          detection.fieldName,
-          newName,
-          isCancelled,
-        ),
+    return renameEdit(
+      collectFieldEdits(
+        project,
+        index,
+        detection.className,
+        detection.fieldName,
+        newName,
+        isCancelled,
       ),
-    };
+      isCancelled,
+    );
   }
   if (detection.kind === 'property') {
     const index = buildVariableIndex(project, isCancelled);
-    if (!index) return { error: 'Операция отменена' };
+    if (!index) return cancelledRename();
     const family = classFamily(project, [detection.className], isCancelled);
     if (
       familyHasName(project, index, family, newName, detection.propertyName)
     ) {
       return { error: 'Имя уже занято в области видимости' };
     }
-    return {
-      edit: toWorkspaceEdit(
-        collectPropertyEdits(
-          project,
-          index,
-          detection.className,
-          detection.propertyName,
-          newName,
-          isCancelled,
-        ),
+    return renameEdit(
+      collectPropertyEdits(
+        project,
+        index,
+        detection.className,
+        detection.propertyName,
+        newName,
+        isCancelled,
       ),
-    };
+      isCancelled,
+    );
   }
   if (detection.kind === 'module') {
     const index = buildVariableIndex(project, isCancelled);
-    if (!index) return { error: 'Операция отменена' };
+    if (!index) return cancelledRename();
     const ownerClass = classNameAt(detection.binding.file.parse, detection.binding.range.start);
     const family = classFamily(project, [ownerClass], isCancelled);
     if (newName !== detection.binding.name) {
@@ -1294,11 +1302,10 @@ export function getRenameEdits(
         }
       }
     }
-    return {
-      edit: toWorkspaceEdit(
-        collectModuleEdits(project, index, detection.binding, newName, isCancelled),
-      ),
-    };
+    return renameEdit(
+      collectModuleEdits(project, index, detection.binding, newName, isCancelled),
+      isCancelled,
+    );
   }
   if (detection.kind === 'method') {
     const family = classFamily(project, detection.startClasses, isCancelled);
@@ -1310,17 +1317,16 @@ export function getRenameEdits(
     if (conflict && newName !== detection.methodName) {
       return { error: 'Имя уже занято в области видимости' };
     }
-    return {
-      edit: toWorkspaceEdit(
-        collectMethodEdits(
-          project,
-          detection.methodName,
-          detection.startClasses,
-          newName,
-          isCancelled,
-        ),
+    return renameEdit(
+      collectMethodEdits(
+        project,
+        detection.methodName,
+        detection.startClasses,
+        newName,
+        isCancelled,
       ),
-    };
+      isCancelled,
+    );
   }
   if (detection.kind === 'class') {
     if (
@@ -1329,11 +1335,10 @@ export function getRenameEdits(
     ) {
       return { error: 'Имя уже занято в области видимости' };
     }
-    return {
-      edit: toWorkspaceEdit(
-        collectClassEdits(project, detection.className, newName, isCancelled),
-      ),
-    };
+    return renameEdit(
+      collectClassEdits(project, detection.className, newName, isCancelled),
+      isCancelled,
+    );
   }
   return { error: 'Символ не поддерживает переименование' };
 }
@@ -1342,7 +1347,7 @@ export function renameTargetLocation(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): TextRangeLocation | undefined {
   const detection = detectRename(workspace, uri, position, isCancelled);
   return detection ? locationAt(detection.file, detection.range) : undefined;

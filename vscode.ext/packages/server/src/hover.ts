@@ -24,6 +24,7 @@ import {
   resolveRouteMethodDeclarations,
 } from './route-targets';
 import { classDocsInHeader, methodDocsAfterSignature } from './doc-comments';
+import { CancellationCheck } from './util';
 
 function markdownHover(
   code: string,
@@ -394,7 +395,7 @@ function describeOccurrence(
   project: ProjectIndex,
   file: IndexedFile,
   occurrence: VariableOccurrence,
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
   allowVariableIndex = true,
 ): Hover | undefined {
   if (isCancelled?.()) return undefined;
@@ -470,7 +471,7 @@ export function getHover(
   workspace: WorkspaceManager,
   uri: string,
   position: { line: number; character: number },
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
 ): Hover | null {
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return null;
@@ -481,7 +482,7 @@ export function getHoverForFile(
   project: ProjectIndex,
   file: IndexedFile,
   position: { line: number; character: number },
-  isCancelled?: () => boolean,
+  isCancelled?: CancellationCheck,
   allowVariableIndex = true,
 ): Hover | null {
   if (isCancelled?.()) return null;
