@@ -34,6 +34,7 @@ import { getDocumentSymbols } from './outline';
 import {
   isWorkspaceLintFile,
   lintWorkspace,
+  WORKSPACE_LINT_PROGRESS_NOTIFICATION,
   WorkspaceLintFileResult,
   WorkspaceLintResult,
 } from './lint-workspace';
@@ -88,6 +89,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let roots: string[] = [];
   let diagnosticRules: DiagnosticRuleSettings = { ...DEFAULT_DIAGNOSTIC_RULES };
   let workspaceScan = new Map<string, Diagnostic[]>();
+  const publishedDiagnostics = new Map<string, Diagnostic[]>();
+  const sendDiagnostics = (uri: string, diagnostics: Diagnostic[]): void => {
+    if (diagnostics.length === 0) publishedDiagnostics.delete(uri);
+    else publishedDiagnostics.set(uri, diagnostics);
+    connection.sendDiagnostics({ uri, diagnostics });
+  };
   const fileWatchers: fs.FSWatcher[] = [];
   let documents: DocumentManager;
   let shuttingDown = false;
@@ -158,7 +165,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!workspace) return;
     const located = workspace.locate(uri);
     if (isIgnoredUri(located.project, uri)) {
-      connection.sendDiagnostics({ uri, diagnostics: [] });
+      sendDiagnostics(uri, []);
       return;
     }
     if (!located.file) {
@@ -170,7 +177,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         content = state?.document.getText();
       }
       if (!parseResult || content === undefined) {
-        connection.sendDiagnostics({ uri, diagnostics: [] });
+        sendDiagnostics(uri, []);
         return;
       }
       const file: IndexedFile = {
@@ -180,20 +187,17 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         parse: parseResult,
         external: false,
       };
-      connection.sendDiagnostics({
-        uri,
-        diagnostics: collectDiagnostics({ file, rules: diagnosticRules }),
-      });
+      sendDiagnostics(uri, collectDiagnostics({ file, rules: diagnosticRules }));
       return;
     }
-    connection.sendDiagnostics({
+    sendDiagnostics(
       uri,
-      diagnostics: collectDiagnostics({
+      collectDiagnostics({
         file: located.file,
         project: located.project,
         rules: diagnosticRules,
       }),
-    });
+    );
   };
 
   const localFileFor = (uri: string, text: string, parsed: ParseResult): IndexedFile => ({
@@ -212,7 +216,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (workspace) {
       const located = workspace.locate(uri);
       if (isIgnoredUri(located.project, uri)) {
-        connection.sendDiagnostics({ uri, diagnostics: [] });
+        sendDiagnostics(uri, []);
         return;
       }
     }
@@ -225,10 +229,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
     if (!parseResult || content === undefined) return;
     const file = localFileFor(uri, content, parseResult);
-    connection.sendDiagnostics({
-      uri,
-      diagnostics: collectDiagnostics({ file, rules: localDiagnosticRules() }),
-    });
+    sendDiagnostics(uri, collectDiagnostics({ file, rules: localDiagnosticRules() }));
   };
 
   const republishAllDiagnostics = (): void => {
@@ -242,7 +243,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       if (documents.has(uri)) continue;
       const located = workspace.locate(uri);
       if (!located.file || isIgnoredUri(located.project, uri)) {
-        connection.sendDiagnostics({ uri, diagnostics: [] });
+        sendDiagnostics(uri, []);
         continue;
       }
       const diagnostics = collectDiagnostics({
@@ -251,7 +252,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         rules: diagnosticRules,
       });
       next.set(uri, diagnostics);
-      connection.sendDiagnostics({ uri, diagnostics });
+      sendDiagnostics(uri, diagnostics);
     }
     workspaceScan = next;
   };
@@ -272,7 +273,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         continue;
       }
       if (!located.file || !available.has(located.file.path)) {
-        connection.sendDiagnostics({ uri, diagnostics: [] });
+        sendDiagnostics(uri, []);
         workspaceScan.delete(uri);
       }
     }
@@ -758,7 +759,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = params.textDocument.uri;
     documents.close(uri);
     workspaceScan.delete(uri);
-    connection.sendDiagnostics({ uri, diagnostics: [] });
+    sendDiagnostics(uri, []);
     markMetadataDirty();
     void runWorkspaceTask(async () => {
       await workspace?.closeDocumentAsync(uri, () => shuttingDown);
@@ -923,9 +924,22 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   const clearLintDiagnostics = (): number => {
     const clearedUris = new Set<string>(workspaceScan.keys());
     for (const uri of documents.uris()) clearedUris.add(uri);
-    for (const uri of clearedUris) connection.sendDiagnostics({ uri, diagnostics: [] });
+    for (const uri of clearedUris) sendDiagnostics(uri, []);
     workspaceScan.clear();
     return clearedUris.size;
+  };
+
+  const restoreLintSnapshot = (
+    diagnosticsSnapshot: Map<string, Diagnostic[]>,
+    scanSnapshot: Map<string, Diagnostic[]>,
+  ): void => {
+    for (const uri of [...publishedDiagnostics.keys()]) {
+      if (!diagnosticsSnapshot.has(uri)) sendDiagnostics(uri, []);
+    }
+    for (const [uri, diagnostics] of diagnosticsSnapshot) {
+      sendDiagnostics(uri, diagnostics);
+    }
+    workspaceScan = scanSnapshot;
   };
 
   connection.onRequest('parser3-apus/clearLintDiagnostics', (): { cleared: number } => ({
@@ -971,7 +985,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         ...(project ? { project } : {}),
         rules: diagnosticRules,
       });
-      connection.sendDiagnostics({ uri, diagnostics });
+      sendDiagnostics(uri, diagnostics);
       workspaceScan = new Map([[uri, diagnostics]]);
       return { uri, relativePath, diagnostics };
     },
@@ -997,21 +1011,33 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         };
       }
       for (const uri of documents.uris()) documents.ensureParsed(uri);
+      const snapshotDiagnostics = new Map(publishedDiagnostics);
+      const snapshotScan = new Map(workspaceScan);
       const result = await lintWorkspace(
         workspace,
         diagnosticRules,
         () => token.isCancellationRequested,
+        {
+          onFileChecked: (file) => {
+            sendDiagnostics(file.uri, file.diagnostics);
+          },
+          onProgress: (progress) => {
+            void connection.sendNotification(WORKSPACE_LINT_PROGRESS_NOTIFICATION, progress);
+          },
+        },
       );
-      if (result.cancelled) return result;
+      if (result.cancelled) {
+        restoreLintSnapshot(snapshotDiagnostics, snapshotScan);
+        return result;
+      }
       const next = new Map<string, Diagnostic[]>();
       for (const folder of result.folders) {
         for (const file of folder.files) {
           next.set(file.uri, file.diagnostics);
-          connection.sendDiagnostics({ uri: file.uri, diagnostics: file.diagnostics });
         }
       }
       for (const uri of workspaceScan.keys()) {
-        if (!next.has(uri)) connection.sendDiagnostics({ uri, diagnostics: [] });
+        if (!next.has(uri)) sendDiagnostics(uri, []);
       }
       workspaceScan = next;
       return result;

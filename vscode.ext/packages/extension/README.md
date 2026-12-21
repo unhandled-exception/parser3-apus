@@ -265,11 +265,19 @@ Node.js. For another editor or a system installation, use the standalone
   runs the same diagnostics for all `.p`/`.pt` files of every workspace folder
   (respecting project index settings) and publishes them to Problems with a
   full listing in the Parser3 APUS output channel and a summary notification.
-  Open documents use unsaved content, closed files are read from disk;
-  cancellation is atomic, results for closed files live until the next run or
-  file removal, and files opened after the scan are cleared on close. The
-  command requires `parser3-apus.server.enabled` and an open workspace folder;
-  it starts the server when enabled and reports an error when disabled.
+  Open documents use unsaved content, closed files are read from disk.
+  Diagnostics and problem lines appear as files are checked: the server sends
+  additive `parser3-apus/lintWorkspaceProgress` notifications with accumulated
+  results, the extension updates the progress message (checked/total files and
+  problems found) and appends new problem lines to the channel. Cancellation is
+  atomic: Problems diagnostics return to the snapshot taken before the scan
+  (including open documents and multi-root folders), already printed channel
+  lines stay with a cancellation line showing processed/total files, and the
+  success summary with its action buttons is not shown. Results for closed
+  files live until the next run or file removal, and files opened after the scan
+  are cleared on close. The command requires `parser3-apus.server.enabled` and
+  an open workspace folder; it starts the server when enabled and reports an
+  error when disabled.
 - **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) lints the active
   Parser3 file (including unsaved edits), clears results of previous workspace
   and other document checks, and shows only this file in Problems.
@@ -670,11 +678,18 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   workspace (с учётом настроек индекса проекта) и публикует их в Problems,
   полный список — в канал вывода Parser3 APUS, плюс уведомление со сводкой.
   Открытые документы проверяются с несохранёнными правками, закрытые — с
-  диска; отмена атомарна, результаты для закрытых файлов живут до следующего
-  запуска или удаления файла, а файлы, открытые после скана, очищаются при
-  закрытии. Команде нужны `parser3-apus.server.enabled` и открытая папка
-  workspace; при включённом сервере она сама его запускает, при выключенном
-  сообщает об ошибке.
+  диска. Диагностики и строки найденных проблем появляются по мере проверки
+  файлов: сервер присылает аддитивные уведомления
+  `parser3-apus/lintWorkspaceProgress` с накопленными результатами, расширение
+  обновляет сообщение прогресса («Проверено X из Y, проблем P») и дописывает
+  новые строки проблем в канал. Отмена атомарна: диагностики в Problems
+  возвращаются к снимку перед сканом (включая открытые документы и multi-root
+  папки), уже напечатанные строки в канале остаются с сообщением «Проверка
+  отменена: обработано X из Y», а успешная сводка с кнопками не показывается.
+  Результаты для закрытых файлов живут до следующего запуска или удаления
+  файла, а файлы, открытые после скана, очищаются при закрытии. Команде нужны
+  `parser3-apus.server.enabled` и открытая папка workspace; при включённом
+  сервере она сама его запускает, при выключенном сообщает об ошибке.
 - Команда **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) проверяет
   активный файл Parser3 с несохранёнными правками, очищает результаты
   предыдущей проверки workspace и других документов и показывает в Problems

@@ -1,0 +1,220 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { validateCatalog } from '@parser3-apus/catalog';
+import {
+  lintWorkspace,
+  WorkspaceLintProgress,
+  WorkspaceManager,
+} from '../packages/server/src';
+
+const tmpDirs: string[] = [];
+
+const ALL_DIAGNOSTIC_RULES = [
+  'undefined-local',
+  'implicit-self-field',
+  'missing-locals',
+  'option-key',
+  'untainted-json-html',
+  'call-vs-construct',
+  'method-doc-marker',
+  'nolint-directive',
+];
+
+function onlyRule(rule: string): Record<string, string> {
+  const rules: Record<string, string> = {};
+  for (const id of ALL_DIAGNOSTIC_RULES) rules[id] = id === rule ? 'warning' : 'off';
+  return rules;
+}
+
+function tmpDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-workspace-lint-'));
+  tmpDirs.push(dir);
+  return fs.realpathSync(dir);
+}
+
+afterEach(() => {
+  for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+async function setupWorkspace(files: Record<string, string>): Promise<WorkspaceManager> {
+  const parent = tmpDir();
+  const dir = path.join(parent, 'project');
+  const cfg = path.join(parent, 'cfg');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(cfg, { recursive: true });
+  for (const [name, content] of Object.entries(files)) {
+    fs.writeFileSync(path.join(dir, name), content);
+  }
+  const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+  expect(loaded.errors).toEqual([]);
+  return WorkspaceManager.create([dir], loaded.snapshot);
+}
+
+const badText = (name: string): string =>
+  `@CLASS\n${name}\n@run[]\n  $l${name}[1]\n`;
+const cleanText = (name: string): string => `@CLASS\n${name}\n@run[]\n  $result[ok]\n`;
+
+describe('streaming workspace lint', () => {
+  it('checks files in deterministic order, publishes each file immediately and throttles accumulated progress', async () => {
+    const workspace = await setupWorkspace({
+      'a.p': badText('A'),
+      'b.p': cleanText('B'),
+      'c.p': cleanText('C'),
+      'notes.html': badText('Notes'),
+    });
+    const events: string[] = [];
+    const progress: WorkspaceLintProgress[] = [];
+    const ticks = [0, 50, 60, 61];
+    let tickIndex = 0;
+
+    const result = await lintWorkspace(
+      workspace,
+      onlyRule('missing-locals'),
+      () => false,
+      {
+        onFileChecked: (file) => {
+          events.push(`file:${file.relativePath}`);
+        },
+        onProgress: (update) => {
+          events.push(`progress:${update.summary.checkedFiles}/${update.totalFiles}`);
+          progress.push(update);
+        },
+        yieldToEventLoop: async () => undefined,
+        now: () => ticks[tickIndex++] ?? 61,
+        progressIntervalMs: 100,
+      },
+    );
+
+    expect(result.cancelled).toBe(false);
+    expect(result.folders[0].files.map((file) => file.relativePath)).toEqual([
+      'a.p',
+      'b.p',
+      'c.p',
+    ]);
+    expect(result.folders[0].files[0].diagnostics.some((d) => d.code === 'missing-locals')).toBe(
+      true,
+    );
+    expect(result.folders[0].files[1].diagnostics).toEqual([]);
+    expect(result.summary).toMatchObject({
+      checkedFiles: 3,
+      problemFiles: 1,
+      warnings: 1,
+      problems: 1,
+    });
+
+    expect(events).toEqual([
+      'file:a.p',
+      'progress:1/3',
+      'file:b.p',
+      'file:c.p',
+      'progress:3/3',
+    ]);
+    expect(progress).toHaveLength(2);
+    expect(progress[0].folders).toHaveLength(1);
+    expect(progress[0].folders[0].files.map((file) => file.relativePath)).toEqual(['a.p']);
+    expect(progress[0].summary).toMatchObject({
+      checkedFiles: 1,
+      problemFiles: 1,
+      problems: 1,
+      warnings: 1,
+    });
+    expect(progress[1].folders).toEqual(result.folders);
+    expect(progress[1].summary).toEqual(result.summary);
+    expect(progress[1].totalFiles).toBe(3);
+  });
+
+  it('sends final partial progress on cancellation and returns the atomic cancelled result', async () => {
+    const workspace = await setupWorkspace({
+      'a.p': badText('A'),
+      'b.p': badText('B'),
+      'c.p': badText('C'),
+    });
+    const events: string[] = [];
+    const progress: WorkspaceLintProgress[] = [];
+    let cancelled = false;
+
+    const result = await lintWorkspace(
+      workspace,
+      onlyRule('missing-locals'),
+      () => cancelled,
+      {
+        onFileChecked: (file) => {
+          events.push(`file:${file.relativePath}`);
+          if (file.relativePath === 'b.p') cancelled = true;
+        },
+        onProgress: (update) => {
+          events.push(`progress:${update.summary.checkedFiles}/${update.totalFiles}`);
+          progress.push(update);
+        },
+        yieldToEventLoop: async () => undefined,
+        now: () => 0,
+        progressIntervalMs: 100,
+      },
+    );
+
+    expect(events).toEqual(['file:a.p', 'progress:1/3', 'file:b.p', 'progress:2/3']);
+    expect(result).toEqual({
+      cancelled: true,
+      folders: [],
+      summary: {
+        checkedFiles: 0,
+        problemFiles: 0,
+        problems: 0,
+        errors: 0,
+        warnings: 0,
+        informations: 0,
+      },
+    });
+    expect(progress.at(-1)).toMatchObject({
+      totalFiles: 3,
+      summary: { checkedFiles: 2, problemFiles: 2, problems: 2 },
+    });
+    expect(progress.at(-1)?.folders[0].files.map((file) => file.relativePath)).toEqual([
+      'a.p',
+      'b.p',
+    ]);
+  });
+
+  it('treats cancellation requested during the last file as cancelled', async () => {
+    const workspace = await setupWorkspace({
+      'a.p': badText('A'),
+      'b.p': badText('B'),
+      'c.p': badText('C'),
+    });
+    const events: string[] = [];
+    const progress: WorkspaceLintProgress[] = [];
+    let cancelled = false;
+    const result = await lintWorkspace(
+      workspace,
+      onlyRule('missing-locals'),
+      () => cancelled,
+      {
+        onFileChecked: (file) => {
+          events.push(`file:${file.relativePath}`);
+          if (file.relativePath === 'c.p') cancelled = true;
+        },
+        onProgress: (update) => {
+          events.push(`progress:${update.summary.checkedFiles}/${update.totalFiles}`);
+          progress.push(update);
+        },
+        yieldToEventLoop: async () => undefined,
+        now: () => 0,
+        progressIntervalMs: 100,
+      },
+    );
+    expect(result.cancelled).toBe(true);
+    expect(events).toEqual([
+      'file:a.p',
+      'progress:1/3',
+      'file:b.p',
+      'file:c.p',
+      'progress:3/3',
+    ]);
+    expect(progress.at(-1)).toMatchObject({
+      totalFiles: 3,
+      summary: { checkedFiles: 3, problemFiles: 3, problems: 3 },
+    });
+  });
+});

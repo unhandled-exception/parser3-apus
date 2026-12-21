@@ -41,12 +41,21 @@ function onlyRule(rule: string, level = 'warning'): Record<string, string> {
   return rules;
 }
 
+interface LoggedMessage {
+  kind: 'notification' | 'response';
+  method?: string;
+  id?: number;
+  params?: any;
+}
+
 class LspClient {
   private child: cp.ChildProcessWithoutNullStreams;
   private buffer = Buffer.alloc(0);
   private nextId = 1;
-  private pending = new Map<number, (msg: any) => void>();
+  private pending = new Map<number, { method: string; resolve: (msg: any) => void }>();
   private notifications: any[] = [];
+  private notificationWaiters = new Set<() => void>();
+  readonly messages: LoggedMessage[] = [];
 
   constructor() {
     this.child = cp.spawn(process.execPath, [serverBundle, '--stdio'], {
@@ -76,32 +85,81 @@ class LspClient {
       this.buffer = this.buffer.slice(bodyStart + length);
       const msg = JSON.parse(body);
       if (typeof msg.id === 'number' && this.pending.has(msg.id)) {
-        const resolve = this.pending.get(msg.id)!;
+        const pending = this.pending.get(msg.id)!;
         this.pending.delete(msg.id);
-        resolve(msg);
+        this.messages.push({ kind: 'response', id: msg.id, method: pending.method });
+        pending.resolve(msg);
       } else if (typeof msg.id !== 'number') {
         this.notifications.push(msg);
+        this.messages.push({
+          kind: 'notification',
+          method: msg.method,
+          params: msg.params,
+        });
+        for (const waiter of [...this.notificationWaiters]) waiter();
       }
     }
   }
 
-  request(method: string, params: unknown): Promise<any> {
+  startRequest(method: string, params: unknown): { id: number; response: Promise<any> } {
     const id = this.nextId++;
     const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params });
     const message = `Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`;
-    return new Promise((resolve, reject) => {
+    const response = new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`timeout waiting for ${method}`)), 10000);
-      this.pending.set(id, (msg) => {
-        clearTimeout(timer);
-        resolve(msg);
+      this.pending.set(id, {
+        method,
+        resolve: (msg) => {
+          clearTimeout(timer);
+          resolve(msg);
+        },
       });
       this.child.stdin.write(message);
     });
+    return { id, response };
+  }
+
+  request(method: string, params: unknown): Promise<any> {
+    return this.startRequest(method, params).response;
+  }
+
+  cancelRequest(id: number): void {
+    this.notify('$/cancelRequest', { id });
   }
 
   notify(method: string, params: unknown): void {
     const payload = JSON.stringify({ jsonrpc: '2.0', method, params });
     this.child.stdin.write(`Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`);
+  }
+
+  async waitForNotification(
+    method: string,
+    predicate: (params: any) => boolean = () => true,
+    timeout = 4000,
+  ): Promise<any> {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      const found = this.notifications.find(
+        (msg) => msg.method === method && predicate(msg.params),
+      );
+      if (found) return found.params;
+      if (Date.now() > deadline) {
+        throw new Error(`timeout waiting for notification ${method}`);
+      }
+      await new Promise<void>((resolve, reject) => {
+        let timer: NodeJS.Timeout | undefined;
+        const waiter = (): void => {
+          if (timer) clearTimeout(timer);
+          this.notificationWaiters.delete(waiter);
+          resolve();
+        };
+        timer = setTimeout(() => {
+          this.notificationWaiters.delete(waiter);
+          reject(new Error(`timeout waiting for notification ${method}`));
+        }, Math.max(1, deadline - Date.now()));
+        this.notificationWaiters.add(waiter);
+      });
+    }
   }
 
   notificationCount(method: string, uri?: string): number {
@@ -1942,6 +2000,180 @@ describe('LSP server over stdio', () => {
         (items) => items.length === 0,
       );
       expect(closedDiagnostics).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('streams workspace lint diagnostics and throttled progress before the final response', async () => {
+    const dir = tmpDir();
+    const files = ['a.p', 'b.p', 'c.p'];
+    const uris = files.map((name) => pathToFileURL(path.join(dir, name)).href);
+    fs.writeFileSync(path.join(dir, 'a.p'), '@CLASS\nA\n@run[]\n  $lA[1]\n');
+    fs.writeFileSync(path.join(dir, 'b.p'), '@CLASS\nB\n@run[]\n  $result[ok]\n');
+    fs.writeFileSync(path.join(dir, 'c.p'), '@CLASS\nC\n@run[]\n  $lC[1]\n');
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      const { id, response } = client.startRequest('parser3-apus/lintWorkspace', {});
+      const responseMessage = await response;
+      expect(responseMessage.error).toBeUndefined();
+      const result = responseMessage.result;
+      expect(result.cancelled).toBe(false);
+      expect(result.summary.checkedFiles).toBe(3);
+
+      const diagnosticsMessages = client.messages.filter(
+        (message) =>
+          message.kind === 'notification' &&
+          message.method === 'textDocument/publishDiagnostics' &&
+          uris.includes(message.params?.uri),
+      );
+      expect(diagnosticsMessages.map((message) => message.params.uri)).toEqual(uris);
+      expect(diagnosticsMessages[0].params.diagnostics).toEqual(
+        result.folders[0].files[0].diagnostics,
+      );
+      expect(diagnosticsMessages[1].params.diagnostics).toEqual([]);
+
+      const progressMessages = client.messages.filter(
+        (message) =>
+          message.kind === 'notification' &&
+          message.method === 'parser3-apus/lintWorkspaceProgress',
+      );
+      expect(progressMessages.length).toBeGreaterThanOrEqual(2);
+      const firstProgress = progressMessages[0].params;
+      expect(firstProgress.totalFiles).toBe(3);
+      expect(firstProgress.summary.checkedFiles).toBe(1);
+      expect(firstProgress.folders[0].files.map((file: any) => file.relativePath)).toEqual([
+        'a.p',
+      ]);
+      const lastProgressEntry = progressMessages[progressMessages.length - 1];
+      expect(lastProgressEntry.params).toEqual({
+        folders: result.folders,
+        summary: result.summary,
+        totalFiles: 3,
+      });
+
+      const firstProgressIndex = client.messages.indexOf(progressMessages[0]);
+      const lastDiagnosticsIndex = client.messages.indexOf(
+        diagnosticsMessages[diagnosticsMessages.length - 1],
+      );
+      const responseIndex = client.messages.findIndex(
+        (message) => message.kind === 'response' && message.id === id,
+      );
+      const lastProgressIndex = client.messages.indexOf(lastProgressEntry);
+      expect(firstProgressIndex).toBeLessThan(lastDiagnosticsIndex);
+      expect(lastProgressIndex).toBeLessThan(responseIndex);
+      expect(lastDiagnosticsIndex).toBeLessThan(responseIndex);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('restores the previous diagnostics snapshot when lintWorkspace is cancelled mid-scan', async () => {
+    const parent = tmpDir();
+    const rootA = path.join(parent, 'rootA');
+    const rootB = path.join(parent, 'rootB');
+    fs.mkdirSync(rootA, { recursive: true });
+    fs.mkdirSync(rootB, { recursive: true });
+    const badText = (name: string): string => {
+      const lines = ['@CLASS', name, '@run[]'];
+      for (let i = 0; i < 20; i++) lines.push(`  $l${i}[1]`);
+      return `${lines.join('\n')}\n`;
+    };
+    for (let i = 0; i < 80; i++) {
+      const suffix = String(i).padStart(3, '0');
+      fs.writeFileSync(path.join(rootA, `a${suffix}.p`), badText(`A${suffix}`));
+      fs.writeFileSync(path.join(rootB, `b${suffix}.p`), badText(`B${suffix}`));
+    }
+    const openFile = path.join(rootB, 'open.p');
+    const openText = badText('Open');
+    fs.writeFileSync(openFile, openText);
+    const openUri = pathToFileURL(openFile).href;
+    const rootAUri = pathToFileURL(rootA).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [
+          { uri: rootAUri, name: 'rootA' },
+          { uri: pathToFileURL(rootB).href, name: 'rootB' },
+        ],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: openUri, languageId: 'parser3', version: 1, text: openText },
+      });
+      const openDiagnostics = await client.waitForDiagnostics(openUri, (items) =>
+        items.some((item) => item.code === 'missing-locals'),
+      );
+
+      const { id, response } = client.startRequest('parser3-apus/lintWorkspace', {});
+      const firstProgress = await client.waitForNotification(
+        'parser3-apus/lintWorkspaceProgress',
+        (params) => params?.summary?.checkedFiles >= 1,
+      );
+      expect(firstProgress.totalFiles).toBe(161);
+      client.cancelRequest(id);
+      const responseMessage = await response;
+      expect(responseMessage.error).toBeUndefined();
+      expect(responseMessage.result.cancelled).toBe(true);
+      expect(responseMessage.result.folders).toEqual([]);
+      expect(responseMessage.result.summary.checkedFiles).toBe(0);
+
+      const progressMessages = client.messages.filter(
+        (message) =>
+          message.kind === 'notification' &&
+          message.method === 'parser3-apus/lintWorkspaceProgress',
+      );
+      const lastProgressEntry = progressMessages[progressMessages.length - 1];
+      expect(lastProgressEntry.params.totalFiles).toBe(161);
+      expect(lastProgressEntry.params.summary.checkedFiles).toBeGreaterThanOrEqual(1);
+      expect(lastProgressEntry.params.summary.checkedFiles).toBeLessThan(161);
+
+      const streamedClosed = client.messages.find(
+        (message) =>
+          message.kind === 'notification' &&
+          message.method === 'textDocument/publishDiagnostics' &&
+          message.params?.uri.startsWith(rootAUri) &&
+          message.params.uri !== openUri &&
+          message.params.diagnostics.length > 0,
+      );
+      expect(streamedClosed).toBeDefined();
+      expect(client.latestDiagnostics(streamedClosed!.params.uri)).toEqual([]);
+      expect(client.latestDiagnostics(openUri)).toEqual(openDiagnostics);
+
+      const lastProgressIndex = client.messages.indexOf(lastProgressEntry);
+      const responseIndex = client.messages.findIndex(
+        (message) => message.kind === 'response' && message.id === id,
+      );
+      expect(lastProgressIndex).toBeLessThan(responseIndex);
+      const restoreOpenIndex = client.messages.findIndex(
+        (message, index) =>
+          index > lastProgressIndex &&
+          message.kind === 'notification' &&
+          message.method === 'textDocument/publishDiagnostics' &&
+          message.params?.uri === openUri,
+      );
+      expect(restoreOpenIndex).toBeGreaterThan(lastProgressIndex);
+      const restoreClosedIndex = client.messages.findIndex(
+        (message, index) =>
+          index > lastProgressIndex &&
+          message.kind === 'notification' &&
+          message.method === 'textDocument/publishDiagnostics' &&
+          message.params?.uri === streamedClosed!.params.uri,
+      );
+      expect(restoreClosedIndex).toBeGreaterThan(lastProgressIndex);
+      expect(client.messages[restoreClosedIndex].params.diagnostics).toEqual([]);
     } finally {
       await client.close();
     }
