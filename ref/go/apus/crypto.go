@@ -278,8 +278,7 @@ func encrypt(data, secret []byte, opts options) (string, error) {
 		mac.Write(body)
 		tag = mac.Sum(nil)
 	}
-	envelope := bytes.Join([][]byte{header, tag, body}, nil)
-	return base64.RawURLEncoding.EncodeToString(envelope), nil
+	return BuildEnvelope(header, tag, body), nil
 }
 
 func parseHeader(data []byte) (*parsedHeader, error) {
