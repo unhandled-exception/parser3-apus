@@ -93,16 +93,23 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
 
 ### Проверка workspace
 
-Запрос `parser3-apus/lintWorkspace` без параметров проходит по индексным файлам
-`.p`/`.pt` всех workspace-проектов внутри корней workspace с учётом
-`documentRoot`, `include`/`exclude`, `project.useGitignore` и `classPath`,
-собирает диагностики теми же правилами и настройками, публикует
-`textDocument/publishDiagnostics` для всех проверенных файлов и возвращает
-`folders` (корень папки и файлы с `uri`,
-`relativePath`, `diagnostics`) и `summary` (`checkedFiles`, `problemFiles`,
-`problems`, `errors`, `warnings`, `informations`). Пустые списки диагностик тоже
-публикуются, чтобы очистить старые результаты. Отмена через `$/cancelRequest`
-атомарна: прошлые результаты не меняются. Результаты прошлого скана для
+Запрос `parser3-apus/lintWorkspace` без параметров заранее собирает подходящие
+индексные файлы `.p`/`.pt` всех workspace-проектов внутри корней workspace
+с учётом `documentRoot`, `include`/`exclude`, `project.useGitignore` и
+`classPath`, проверяет их в детерминированном порядке индекса теми же
+правилами и настройками. Для каждого проверенного файла диагностики сразу
+публикуются через `textDocument/publishDiagnostics`. Сервер рассылает
+аддитивное уведомление `parser3-apus/lintWorkspaceProgress` с накопленными
+`folders`, `summary` и `totalFiles` не чаще раза в ~100 мс; последнее
+уведомление отправляется всегда, в том числе при отмене. Финальный ответ
+сохраняет прежнюю форму и возвращает `folders` (корень папки и файлы с `uri`,
+`relativePath`, `diagnostics`), `summary` (`checkedFiles`, `problemFiles`,
+`problems`, `errors`, `warnings`, `informations`) и `cancelled`. Пустые списки
+диагностик тоже публикуются, чтобы очистить старые результаты. Перед сканом
+сервер запоминает текущие диагностики и `workspaceScan`: отмена через
+`$/cancelRequest` атомарна, возвращает диагностики Problems к этому снимку
+(включая открытые документы и multi-root) и восстанавливает `workspaceScan`,
+а финальный ответ содержит `cancelled: true`. Результаты прошлого скана для
 закрытых файлов остаются до следующего запуска или удаления из workspace;
 открытие файла убирает его из снимка скана, поэтому после закрытия его
 диагностики очищаются. Если файлов `.p`/`.pt` нет, возвращается пустая сводка,

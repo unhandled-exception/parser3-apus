@@ -16,6 +16,19 @@ import {
   stopServerProcess,
   terminateServerProcess,
 } from './serverRuntime';
+import {
+  appendWorkspaceLintProgressLines,
+  createWorkspaceLintStream,
+  formatWorkspaceLintCancelled,
+  formatWorkspaceLintDiagnosticLines,
+  formatWorkspaceLintProgress,
+  formatWorkspaceLintSummary,
+  pluralRu,
+  WORKSPACE_LINT_PROGRESS_NOTIFICATION,
+  WorkspaceLintDiagnostic,
+  WorkspaceLintProgress,
+  WorkspaceLintResult,
+} from './workspaceLint';
 
 interface ActiveClient {
   client: LanguageClient;
@@ -242,98 +255,10 @@ function validateCatalog(): Promise<boolean> {
   });
 }
 
-interface WorkspaceLintDiagnostic {
-  range: {
-    start: { line: number; character: number };
-    end: { line: number; character: number };
-  };
-  severity?: number;
-  code?: string | number;
-  source?: string;
-  message: string;
-}
-
 interface LintFileResult {
   uri: string;
   relativePath: string;
   diagnostics: WorkspaceLintDiagnostic[];
-}
-
-interface WorkspaceLintResult {
-  cancelled: boolean;
-  folders: Array<{
-    root: string;
-    files: Array<{
-      uri: string;
-      relativePath: string;
-      diagnostics: WorkspaceLintDiagnostic[];
-    }>;
-  }>;
-  summary: {
-    checkedFiles: number;
-    problemFiles: number;
-    problems: number;
-    errors: number;
-    warnings: number;
-    informations: number;
-  };
-}
-
-function pluralRu(count: number, one: string, few: string, many: string): string {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return few;
-  return many;
-}
-
-function lintSummaryMessage(summary: WorkspaceLintResult['summary']): string {
-  const problems = `${summary.problems} ${pluralRu(summary.problems, 'проблема', 'проблемы', 'проблем')}`;
-  const files = `в\u00a0${summary.problemFiles} ${pluralRu(
-    summary.problemFiles,
-    'файле',
-    'файлах',
-    'файлах',
-  )}`;
-  const errors = `${summary.errors} ${pluralRu(summary.errors, 'ошибка', 'ошибки', 'ошибок')}`;
-  const warnings = `${summary.warnings} ${pluralRu(summary.warnings, 'предупреждение', 'предупреждения', 'предупреждений')}`;
-  const informations = `${summary.informations} ${pluralRu(
-    summary.informations,
-    'информационное сообщение',
-    'информационных сообщения',
-    'информационных сообщений',
-  )}`;
-  return `${problems} ${files}: ${errors}, ${warnings}, ${informations}`;
-}
-
-function formatDiagnosticLines(
-  filePath: string,
-  diagnostics: WorkspaceLintDiagnostic[],
-): string[] {
-  return [...diagnostics]
-    .sort(
-      (a, b) =>
-        a.range.start.line - b.range.start.line ||
-        a.range.start.character - b.range.start.character ||
-        String(a.code ?? '').localeCompare(String(b.code ?? '')),
-    )
-    .map(
-      (diagnostic) =>
-        `${filePath}:${diagnostic.range.start.line + 1}:${diagnostic.range.start.character + 1} [${String(diagnostic.code ?? '')}] ${diagnostic.message}`,
-    );
-}
-
-function formatWorkspaceLintOutput(result: WorkspaceLintResult): string[] {
-  const lines: string[] = [];
-  for (const folder of result.folders) {
-    const files = folder.files.filter((file) => file.diagnostics.length > 0);
-    if (files.length === 0) continue;
-    lines.push(`> ${folder.root}`);
-    for (const file of files) {
-      lines.push(...formatDiagnosticLines(file.relativePath, file.diagnostics));
-    }
-  }
-  return lines;
 }
 
 function reportDisabledServer(): void {
@@ -361,6 +286,8 @@ async function lintWorkspaceCommand(): Promise<void> {
     output.appendLine('[error] языковой сервер не запущен');
     return;
   }
+  const stream = createWorkspaceLintStream();
+  let lastProgress: WorkspaceLintProgress | undefined;
   try {
     const result = await vscode.window.withProgress(
       {
@@ -368,15 +295,23 @@ async function lintWorkspaceCommand(): Promise<void> {
         title: 'Parser3 APUS: проверка workspace',
         cancellable: true,
       },
-      (_progress, token) =>
-        active.client.sendRequest<WorkspaceLintResult>(
-          'parser3-apus/lintWorkspace',
-          {},
-          token,
-        ),
+      (progress, token) => {
+        const subscription = active.client.onNotification(
+          WORKSPACE_LINT_PROGRESS_NOTIFICATION,
+          (update: WorkspaceLintProgress) => {
+            lastProgress = update;
+            progress.report({ message: formatWorkspaceLintProgress(update) });
+            const lines = appendWorkspaceLintProgressLines(stream, update);
+            if (lines.length > 0) output.appendLine(lines.join('\n'));
+          },
+        );
+        return active.client
+          .sendRequest<WorkspaceLintResult>('parser3-apus/lintWorkspace', {}, token)
+          .finally(() => subscription.dispose());
+      },
     );
     if (result.cancelled) {
-      output.appendLine('[info] проверка workspace отменена');
+      output.appendLine(`[info] ${formatWorkspaceLintCancelled(lastProgress)}`);
       return;
     }
     if (result.summary.checkedFiles === 0) {
@@ -385,14 +320,13 @@ async function lintWorkspaceCommand(): Promise<void> {
       void vscode.window.showInformationMessage(message);
       return;
     }
-    const problemLines = formatWorkspaceLintOutput(result);
-    if (problemLines.length > 0) {
-      output.appendLine(problemLines.join('\n'));
-    } else {
+    const remainingLines = appendWorkspaceLintProgressLines(stream, result);
+    if (remainingLines.length > 0) output.appendLine(remainingLines.join('\n'));
+    if (stream.printedLines === 0) {
       output.appendLine('Проблем не найдено.');
     }
     const summary = result.summary;
-    const summaryMessage = lintSummaryMessage(summary);
+    const summaryMessage = formatWorkspaceLintSummary(summary);
     const checked = `${summary.checkedFiles} ${pluralRu(
       summary.checkedFiles,
       'файл',
@@ -412,7 +346,7 @@ async function lintWorkspaceCommand(): Promise<void> {
   } catch (err) {
     const message = (err as Error).message ?? String(err);
     if (/cancel/i.test(message)) {
-      output.appendLine('[info] проверка workspace отменена');
+      output.appendLine(`[info] ${formatWorkspaceLintCancelled(lastProgress)}`);
       return;
     }
     output.appendLine(`[error] проверка workspace не удалась: ${message}`);
@@ -449,7 +383,10 @@ async function lintFileCommand(): Promise<void> {
       output.appendLine('[warn] файл Parser3 не найден в индексе');
       return;
     }
-    const diagnostics = formatDiagnosticLines(result.relativePath, result.diagnostics);
+    const diagnostics = formatWorkspaceLintDiagnosticLines(
+      result.relativePath,
+      result.diagnostics,
+    );
     output.appendLine(`> ${result.relativePath}`);
     output.appendLine(diagnostics.length > 0 ? diagnostics.join('\n') : 'Проблем не найдено.');
   } catch (err) {
