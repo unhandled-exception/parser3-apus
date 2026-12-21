@@ -74,15 +74,26 @@ type parsedHeader struct {
 	body    []byte
 }
 
+func validBits(bits int) bool {
+	return bits == 128 || bits == 192 || bits == 256
+}
+
 func canonicalCharset(name string) (string, error) {
 	key := strings.ToUpper(name)
-	if key == "UTF-8" {
-		return key, nil
-	}
-	if _, ok := charsets[key]; !ok {
-		return "", fmt.Errorf("unknown charset: %s", name)
+	if key != "UTF-8" {
+		if _, ok := charsets[key]; !ok {
+			return "", fmt.Errorf("unknown charset: %s", name)
+		}
 	}
 	return key, nil
+}
+
+func newAESGCM(key []byte) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
 }
 
 func transcode(data []byte, source, dest string) ([]byte, error) {
@@ -151,9 +162,7 @@ func derive(secret, salt []byte, info string, length int) ([]byte, error) {
 
 func buildHeader(algo, bits, dtype int, charset string, iv []byte, tagLen int) ([]byte, error) {
 	var charsetBytes []byte
-	if dtype == dtypeBinary {
-		charsetBytes = nil
-	} else {
+	if dtype != dtypeBinary {
 		canonical, err := canonicalCharset(charset)
 		if err != nil {
 			return nil, err
@@ -184,7 +193,7 @@ func encrypt(data, secret []byte, opts options) (string, error) {
 	if len(secret) == 0 {
 		return "", errors.New("secret must not be empty")
 	}
-	if opts.bits != 128 && opts.bits != 192 && opts.bits != 256 {
+	if !validBits(opts.bits) {
 		return "", errors.New("bits must be 128, 192 or 256")
 	}
 	dtype, ok := dtypeIDs[opts.dtype]
@@ -240,11 +249,7 @@ func encrypt(data, secret []byte, opts options) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		block, err := aes.NewCipher(key)
-		if err != nil {
-			return "", err
-		}
-		gcm, err := cipher.NewGCM(block)
+		gcm, err := newAESGCM(key)
 		if err != nil {
 			return "", err
 		}
@@ -273,7 +278,7 @@ func encrypt(data, secret []byte, opts options) (string, error) {
 		mac.Write(body)
 		tag = mac.Sum(nil)
 	}
-	envelope := append(append(append([]byte{}, header...), tag...), body...)
+	envelope := bytes.Join([][]byte{header, tag, body}, nil)
 	return base64.RawURLEncoding.EncodeToString(envelope), nil
 }
 
@@ -321,7 +326,7 @@ func parseHeader(data []byte) (*parsedHeader, error) {
 		return nil, err
 	}
 	header.bits = int(binary.BigEndian.Uint16(keybits))
-	if header.bits != 128 && header.bits != 192 && header.bits != 256 {
+	if !validBits(header.bits) {
 		return nil, errors.New("invalid keybits")
 	}
 	gotDType, err := take(1, "dtype")
@@ -436,11 +441,7 @@ func decrypt(token string, secret []byte, sourceCharset string) ([]byte, string,
 		if err != nil {
 			return nil, "", err
 		}
-		block, err := aes.NewCipher(key)
-		if err != nil {
-			return nil, "", err
-		}
-		gcm, err := cipher.NewGCM(block)
+		gcm, err := newAESGCM(key)
 		if err != nil {
 			return nil, "", err
 		}
@@ -536,7 +537,7 @@ func SecretBytes(secret, sourceCharset string) ([]byte, error) {
 
 // AESGenKey возвращает clean base64url-секрет длины bits.
 func AESGenKey(bits int) (string, error) {
-	if bits != 128 && bits != 192 && bits != 256 {
+	if !validBits(bits) {
 		return "", errors.New("bits must be 128, 192 or 256")
 	}
 	raw := make([]byte, bits/8)
@@ -565,16 +566,12 @@ func ParseEnvelope(token string) (*Envelope, error) {
 
 // BuildEnvelope склеивает header, tag и body и кодирует в base64.
 func BuildEnvelope(header, tag, body []byte) string {
-	return base64.RawURLEncoding.EncodeToString(append(append(append([]byte{}, header...), tag...), body...))
+	return base64.RawURLEncoding.EncodeToString(bytes.Join([][]byte{header, tag, body}, nil))
 }
 
 // gcmEncrypt — низкоуровневый AES-GCM для NIST KAT.
 func gcmEncrypt(key, iv, plain, aad []byte) ([]byte, []byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, nil, err
-	}
-	gcm, err := cipher.NewGCM(block)
+	gcm, err := newAESGCM(key)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -584,11 +581,7 @@ func gcmEncrypt(key, iv, plain, aad []byte) ([]byte, []byte, error) {
 
 // gcmDecrypt — низкоуровневый AES-GCM для NIST KAT.
 func gcmDecrypt(key, iv, body, tag, aad []byte) ([]byte, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	gcm, err := cipher.NewGCM(block)
+	gcm, err := newAESGCM(key)
 	if err != nil {
 		return nil, err
 	}
