@@ -26,7 +26,7 @@ export function splitTextLines(text: string): TextLine[] {
   return lines;
 }
 
-function lineIndexContaining(lines: TextLine[], offset: number): number {
+export function lineIndexContaining(lines: TextLine[], offset: number): number {
   let low = 0;
   let high = lines.length - 1;
   while (low <= high) {

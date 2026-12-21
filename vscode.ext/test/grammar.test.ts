@@ -97,12 +97,6 @@ function findLine(lines: Token[][], needle: string): Token[] {
 
 describe('TextMate grammar', () => {
   it('highlights nolint directives as directives, including inside class headers', () => {
-    const directiveLines = [
-      '# nolint',
-      '#\tnolint: undefined-local, option-key',
-      '# nolint: bogus',
-      '#   nolint',
-    ];
     const lines = tokenizeLines(
       [
         '# nolint',
@@ -124,8 +118,12 @@ describe('TextMate grammar', () => {
         '# обычный комментарий',
       ].join('\n'),
     );
-    for (const lineText of directiveLines) {
-      const line = getLine(lines, lineText);
+    const directiveLines = lines.filter((tokens) =>
+      /^#[ \t]*nolint/.test(tokens.map((token) => token.text).join('')),
+    );
+    expect(directiveLines).toHaveLength(8);
+    for (const line of directiveLines) {
+      const lineText = line.map((token) => token.text).join('');
       expect(line.length).toBeGreaterThan(0);
       for (const token of line) {
         expect(
@@ -135,10 +133,6 @@ describe('TextMate grammar', () => {
         expect(hasScope(token.scopes, 'comment.line')).toBe(false);
       }
     }
-    const directiveLineCount = lines.filter((tokens) =>
-      /^#[ \t]*nolint/.test(tokens.map((token) => token.text).join('')),
-    ).length;
-    expect(directiveLineCount).toBeGreaterThan(directiveLines.length);
     expect(
       hasScope(getLine(lines, '# обычный комментарий')[0]!.scopes, 'comment.line'),
     ).toBe(true);

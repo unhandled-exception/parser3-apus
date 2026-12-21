@@ -222,6 +222,52 @@ describe('nolint directives', () => {
     expect(methodDocsAfterSignature(fileBeforeDocs, methodBeforeDocs)).toBe('Документация');
   });
 
+  it('ignores nolint-looking lines inside ^rem and multiline strings', () => {
+    const remText = [
+      '@CLASS',
+      'Demo',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  ^rem{',
+      '# nolint: bogus',
+      '  }',
+      '  $result[$missing]',
+    ].join('\n');
+    const remDiagnostics = diagnose(remText);
+    expect(remDiagnostics.filter((item) => item.code === 'nolint-directive')).toEqual([]);
+    expect(remDiagnostics.filter((item) => item.code === 'undefined-local')).toHaveLength(1);
+
+    const stringText = [
+      '@CLASS',
+      'Demo',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  $s[line1',
+      '# nolint: bogus',
+      '  line2]',
+      '  $result[$missing]',
+    ].join('\n');
+    const stringDiagnostics = diagnose(stringText);
+    expect(stringDiagnostics.filter((item) => item.code === 'nolint-directive')).toEqual([]);
+    expect(stringDiagnostics.filter((item) => item.code === 'undefined-local')).toHaveLength(1);
+  });
+
+  it('does not extend class suppression to code outside the class', () => {
+    const text = [
+      '$outer[<pre>$inner[^json:string[$aData]]</pre>]',
+      '@CLASS',
+      'Demo',
+      '# nolint',
+      '@OPTIONS',
+      'locals',
+    ].join('\n');
+    const diagnostics = diagnose(text);
+    expect(diagnostics.filter((item) => item.code === 'nolint-directive')).toEqual([]);
+    expect(diagnostics.filter((item) => item.code === 'untainted-json-html')).toHaveLength(1);
+  });
+
   it('recognizes the nolint-directive setting', () => {
     expect(parseDiagnosticRuleSettings({ diagnostics: { rules: { 'nolint-directive': 'information' } } })['nolint-directive']).toBe(
       'information',

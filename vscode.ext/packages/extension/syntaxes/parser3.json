@@ -96,7 +96,6 @@
           },
           "end": "(?=^@|\\z)",
           "patterns": [
-            { "include": "#nolint-directive" },
             { "include": "#line-comment" },
             {
               "name": "string.unquoted.path.parser3",
@@ -1238,7 +1237,6 @@
       },
       "contentName": "source.js",
       "patterns": [
-        { "include": "#nolint-directive" },
         { "include": "#line-comment" },
         { "include": "#js" },
         { "include": "#escapes" },
@@ -1275,7 +1273,6 @@
       },
       "contentName": "source.css",
       "patterns": [
-        { "include": "#nolint-directive" },
         { "include": "#line-comment" },
         { "include": "#css" },
         { "include": "#escapes" },
@@ -1320,7 +1317,6 @@
         { "include": "#style-block" },
         { "include": "#html-tag" },
         { "include": "#rem" },
-        { "include": "#nolint-directive" },
         { "include": "#line-comment" },
         { "include": "#escapes" },
         { "include": "#calls" },

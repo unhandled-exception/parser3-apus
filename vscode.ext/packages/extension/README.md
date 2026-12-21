@@ -242,7 +242,7 @@ Node.js. For another editor or a system installation, use the standalone
   type that has that method; v1 has no quick fix: the insertion point of `^`
   in chains is nontrivial and changes expression semantics; the name list
   follows the built-in classes cheat sheet in `skills/parser3-apus/SKILL.md`),
-  and `method-doc-marker` (method documentation comments immediately after the
+  `method-doc-marker` (method documentation comments immediately after the
   method signature must start with `##`; a leading single `#` line is reported,
   while blank lines, indented text, `#@` directives and undocumented methods
   are skipped), and `nolint-directive` (malformed or misplaced `# nolint`
@@ -646,17 +646,17 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   у которого есть такой метод; в v1 нет быстрого исправления: точка вставки
   `^` в цепочках нетривиальна и меняет семантику выражения; список имён
   следует шпаргалке встроенных классов в `skills/parser3-apus/SKILL.md`),
-  и `method-doc-marker` (комментарии документации метода сразу после сигнатуры
+  `method-doc-marker` (комментарии документации метода сразу после сигнатуры
   должны начинаться с `##`; одиночный `#` в ведущем блоке даёт диагностику,
   а пустые строки, отступленный текст, директивы `#@` и недокументированные
   методы пропускаются) и `nolint-directive` (ошибочные или неуместные
   директивы `# nolint`: неизвестные или отсутствующие ID правил, `all`
   в списке и директивы вне разрешённых зон).
   Директива `# nolint` подавляет все настраиваемые правила в своей области,
-  а `# nolint: undefined-local, option-key` — только перечисленные правила.
+  а `# nolint: undefined-local, option-key` — только перечисленные правила.
   Директива класса ставится в заголовке класса после строки с именем класса,
-  директива метода — после всей `##`-документации и до первой строки кода,
-  а директива `main`/шаблона — в начале файла до первой строки кода.
+  директива метода — после всей `##`-документации и до первой строки кода,
+  а директива `main`/шаблона — в начале файла до первой строки кода.
   Вложенные области складывают подавления; ошибки парсера и
   `nolint-directive` не подавляются никогда.
   Для первых пяти правил и `method-doc-marker` есть быстрые исправления:
