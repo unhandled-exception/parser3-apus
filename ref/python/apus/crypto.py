@@ -14,6 +14,7 @@ import hmac
 import os
 import re
 import struct
+from dataclasses import dataclass
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, padding
@@ -137,10 +138,6 @@ def decode_token(token: str) -> bytes:
         raise P3CError("invalid base64") from exc
 
 
-def _decode_base64(token: str) -> bytes:
-    return decode_token(token)
-
-
 def encrypt(
     data: bytes,
     secret: bytes,
@@ -171,19 +168,19 @@ def encrypt(
         payload = transcode(data, source_charset, charset)
 
     algo = ALGO_GCM if mode == "gcm" else ALGO_CBC
+    iv_len = GCM_IV_LEN if algo == ALGO_GCM else CBC_IV_LEN
+    tag_len = GCM_TAG_LEN if algo == ALGO_GCM else CBC_TAG_LEN
     if iv is None:
-        iv = os.urandom(GCM_IV_LEN if algo == ALGO_GCM else CBC_IV_LEN)
-    expected_iv = GCM_IV_LEN if algo == ALGO_GCM else CBC_IV_LEN
-    if len(iv) != expected_iv:
-        raise P3CError(f"iv must be {expected_iv} bytes for {mode}")
+        iv = os.urandom(iv_len)
+    if len(iv) != iv_len:
+        raise P3CError(f"iv must be {iv_len} bytes for {mode}")
+    header = _build_header(algo, bits, dtype_id, charset, iv, tag_len)
 
     if algo == ALGO_GCM:
-        header = _build_header(algo, bits, dtype_id, charset, iv, GCM_TAG_LEN)
         key = hkdf_sha256(secret_utf8, iv, _key_info(algo, bits), bits // 8)
         sealed = AESGCM(key).encrypt(iv, payload, header)
         body, tag = sealed[:-GCM_TAG_LEN], sealed[-GCM_TAG_LEN:]
     else:
-        header = _build_header(algo, bits, dtype_id, charset, iv, CBC_TAG_LEN)
         enc_key = hkdf_sha256(secret_utf8, iv, _key_info(algo, bits, "ENC"), bits // 8)
         mac_key = hkdf_sha256(secret_utf8, iv, _key_info(algo, bits, "MAC"), bits // 8)
         padder = padding.PKCS7(128).padder()
@@ -264,7 +261,7 @@ def decrypt(
 ) -> tuple[bytes, str]:
     if not secret:
         raise P3CError("secret must not be empty")
-    data = _decode_base64(token)
+    data = decode_token(token)
     header = _parse_header(data)
     secret_utf8 = transcode(secret, source_charset, "UTF-8")
 
@@ -313,12 +310,7 @@ def decrypt(
     ]
 
 
-
-
 hkdf = hkdf_sha256  # алиас для совместимости с тестами и инструментами
-
-
-from dataclasses import dataclass
 
 
 @dataclass
@@ -504,7 +496,7 @@ class Crypto:
         return encode_token(raw)
 
     def parse_envelope(self, token: str) -> Envelope:
-        raw = _decode_base64(token)
+        raw = decode_token(token)
         header = _parse_header(raw)
         return Envelope(**header)
 

@@ -10,12 +10,7 @@ import os
 import sys
 
 from apus.crypto import (
-    CBC_IV_LEN,
-    CBC_TAG_LEN,
-    CHARSETS,
     DTYPES,
-    GCM_IV_LEN,
-    GCM_TAG_LEN,
     Crypto,
     P3CError,
     charset_codec,
@@ -52,61 +47,40 @@ def _parse_iv(value: str | None) -> bytes | None:
 
 def fixtures() -> list[dict]:
     secret = b"test-secret"
+
+    def make_case(name: str, mode: str, bits: int, charset: str, dtype: str,
+                  iv: str, plaintext: bytes) -> dict:
+        return {
+            "name": name,
+            "mode": mode,
+            "bits": bits,
+            "charset": charset,
+            "source_charset": "UTF-8",
+            "dtype": dtype,
+            "secret": secret.decode("ascii"),
+            "iv": iv,
+            "plaintext_b64": base64.b64encode(plaintext).decode("ascii"),
+        }
+
     cases = []
     for mode, iv_hex in (("gcm", "000102030405060708090a0b"), ("cbc", "000102030405060708090a0b0c0d0e0f")):
         for bits in (128, 192, 256):
-            cases.append(
-                {
-                    "name": f"{mode}-{bits}-string",
-                    "mode": mode,
-                    "bits": bits,
-                    "charset": "UTF-8",
-                    "source_charset": "UTF-8",
-                    "dtype": "string",
-                    "secret": secret.decode("ascii"),
-                    "iv": iv_hex,
-                    "plaintext_b64": base64.b64encode(b"hello P3C").decode("ascii"),
-                }
-            )
-    cases.append(
-        {
-            "name": "gcm-256-text-1251",
-            "mode": "gcm",
-            "bits": 256,
-            "charset": "WINDOWS-1251",
-            "source_charset": "UTF-8",
-            "dtype": "text",
-            "secret": secret.decode("ascii"),
-            "iv": "101112131415161718191a1b",
-            "plaintext_b64": base64.b64encode("Привет".encode("utf-8")).decode("ascii"),
-        }
-    )
-    cases.append(
-        {
-            "name": "cbc-256-text-1251",
-            "mode": "cbc",
-            "bits": 256,
-            "charset": "WINDOWS-1251",
-            "source_charset": "UTF-8",
-            "dtype": "text",
-            "secret": secret.decode("ascii"),
-            "iv": "101112131415161718191a1b1c1d1e1f",
-            "plaintext_b64": base64.b64encode("Привет".encode("utf-8")).decode("ascii"),
-        }
-    )
-    cases.append(
-        {
-            "name": "cbc-256-binary",
-            "mode": "cbc",
-            "bits": 256,
-            "charset": "UTF-8",
-            "source_charset": "UTF-8",
-            "dtype": "binary",
-            "secret": secret.decode("ascii"),
-            "iv": "202122232425262728292a2b2c2d2e2f",
-            "plaintext_b64": base64.b64encode(b"\x00\x01\x02\xff").decode("ascii"),
-        }
-    )
+            cases.append(make_case(
+                f"{mode}-{bits}-string", mode, bits, "UTF-8", "string",
+                iv_hex, b"hello P3C",
+            ))
+    cases.append(make_case(
+        "gcm-256-text-1251", "gcm", 256, "WINDOWS-1251", "text",
+        "101112131415161718191a1b", "Привет".encode("utf-8"),
+    ))
+    cases.append(make_case(
+        "cbc-256-text-1251", "cbc", 256, "WINDOWS-1251", "text",
+        "101112131415161718191a1b1c1d1e1f", "Привет".encode("utf-8"),
+    ))
+    cases.append(make_case(
+        "cbc-256-binary", "cbc", 256, "UTF-8", "binary",
+        "202122232425262728292a2b2c2d2e2f", b"\x00\x01\x02\xff",
+    ))
     for case in cases:
         plaintext = base64.b64decode(case["plaintext_b64"])
         case["token"] = crypto.aes_encrypt(

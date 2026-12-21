@@ -187,13 +187,15 @@ func runFixtures(args []string) {
 			DTYPE: "string", Secret: secret, Token: token, Error: true,
 		})
 	}
-	baseToken := ""
-	for _, item := range cases {
-		if item.Name == "gcm-256-string" {
-			baseToken = item.Token
-			break
+	tokenByName := func(name string) string {
+		for _, item := range cases {
+			if item.Name == name {
+				return item.Token
+			}
 		}
+		return ""
 	}
+	baseToken := tokenByName("gcm-256-string")
 	baseRaw, _ := apus.DecodeToken(baseToken)
 	mutate := func(name string, offset int, value byte) {
 		raw := append([]byte{}, baseRaw...)
@@ -214,13 +216,7 @@ func runFixtures(args []string) {
 	tamperedTag[24] ^= 1
 	addNegative("neg-tampered-tag", base64.RawURLEncoding.EncodeToString(tamperedTag))
 
-	cbcToken := ""
-	for _, item := range cases {
-		if item.Name == "cbc-256-string" {
-			cbcToken = item.Token
-			break
-		}
-	}
+	cbcToken := tokenByName("cbc-256-string")
 	cbcRaw, _ := apus.DecodeToken(cbcToken)
 	cbcRaw[len(cbcRaw)-1] ^= 1
 	addNegative("neg-tampered-cbc", base64.RawURLEncoding.EncodeToString(cbcRaw))
