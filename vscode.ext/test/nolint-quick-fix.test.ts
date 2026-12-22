@@ -437,6 +437,51 @@ describe('quick fixes for # nolint directives', () => {
     ]);
   });
 
+  it('offers real class suppression for invalid-partial-option', () => {
+    const text = [
+      '@CLASS',
+      'Base',
+      '@run[]',
+      '  $result[]',
+      '@CLASS',
+      'Demo',
+      '@BASE',
+      'Base',
+      '@OPTIONS',
+      'partial',
+      '@run[]',
+      '  $result[]',
+    ].join('\n');
+    const settings = onlyRules('invalid-partial-option');
+    const diagnostics = diagnose(text, 'snippet.p', settings);
+    const diagnostic = diagnosticOf(diagnostics, 'invalid-partial-option');
+    const actions = actionsAt(text, diagnostic, diagnostics);
+    expect(actions.map((action) => action.title)).toEqual([
+      'Подавить правило «invalid-partial-option» в классе',
+    ]);
+    const result = applyAction(text, actions[0]!);
+    expect(result).toBe(
+      [
+        '@CLASS',
+        'Base',
+        '@run[]',
+        '  $result[]',
+        '@CLASS',
+        'Demo',
+        '@BASE',
+        'Base',
+        '@OPTIONS',
+        'partial',
+        '# nolint: invalid-partial-option',
+        '@run[]',
+        '  $result[]',
+      ].join('\n'),
+    );
+    const after = diagnose(result, 'snippet.p', settings);
+    expect(after.filter((item) => item.code === 'invalid-partial-option')).toEqual([]);
+    expect(after.filter((item) => item.code === 'nolint-directive')).toEqual([]);
+  });
+
   it('offers nolint fixes for every suppressible rule but not for parser or nolint diagnostics', () => {
     const text = [
       '@CLASS',
@@ -447,24 +492,29 @@ describe('quick fixes for # nolint directives', () => {
       '# nolint: bogus',
       '  $result[ok]',
     ].join('\n');
-    const file = fileOf(text);
-    const methodPosition = { line: 5, character: 0 };
-    const makeDiagnostic = (code: string): Diagnostic => ({
-      range: { start: methodPosition, end: methodPosition },
+    const callText = [
+      '@CLASS',
+      'CallFix',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  $lOptions.contains[action]',
+    ].join('\n');
+    const callPosition = { line: 5, character: 2 };
+    const callDiagnostic: Diagnostic = {
+      range: { start: callPosition, end: callPosition },
       severity: 2,
-      code,
+      code: 'call-vs-construct',
       source: 'parser3-apus',
-      message: code,
-    });
-    for (const code of ['call-vs-construct', 'invalid-partial-option']) {
-      const actions = getCodeActionsForFile(undefined, file, methodPosition, [
-        makeDiagnostic(code),
-      ]);
-      expect(actions.map((action) => action.title)).toEqual([
-        `Подавить правило «${code}» в методе`,
-        `Подавить правило «${code}» в классе`,
-      ]);
-    }
+      message: 'call-vs-construct',
+    };
+    const callActions = getCodeActionsForFile(undefined, fileOf(callText), callPosition, [
+      callDiagnostic,
+    ]);
+    expect(callActions.map((action) => action.title)).toEqual([
+      'Подавить правило «call-vs-construct» в методе',
+      'Подавить правило «call-vs-construct» в классе',
+    ]);
 
     const directiveDiagnostic = diagnosticOf(diagnose(text), 'nolint-directive');
     const directiveActions = actionsAt(text, directiveDiagnostic, [directiveDiagnostic]);

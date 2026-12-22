@@ -36,9 +36,17 @@ import { CancellationCheck } from './util';
 const BASE_DIRECTIVE_PATTERN = /^@BASE(?:\s|$)/;
 const OPTIONS_DIRECTIVE_PATTERN = /^@OPTIONS(?:\s|$)/;
 
-export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> = new Set(
+interface OffsetRange {
+  start: number;
+  end: number;
+}
+
+const SUPPRESSIBLE_RULES: ReadonlySet<DiagnosticRuleId> = new Set(
   SUPPRESSIBLE_RULE_IDS,
 );
+
+export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> =
+  SUPPRESSIBLE_RULES;
 
 export interface PublishedDiagnosticsSnapshot {
   diagnostics: Diagnostic[];
@@ -69,7 +77,7 @@ export function resolveCodeActionDiagnostics(
   }
   if (!publishedForText && diagnostics.size === 0) {
     const fallbackRules = diagnosticRuleSettingsFor(
-      DIAGNOSTIC_QUICK_FIX_RULES,
+      SUPPRESSIBLE_RULES,
       rules,
     );
     for (const diagnostic of collectDiagnostics({
@@ -585,7 +593,7 @@ function specificDiagnosticQuickFixes(
   file: IndexedFile,
   diagnostic: Diagnostic,
   code: DiagnosticRuleId,
-  range: { start: number; end: number },
+  range: OffsetRange,
 ): CodeAction[] {
   const actions: CodeAction[] = [];
   if (code === 'undefined-local') {
@@ -693,7 +701,7 @@ function specificDiagnosticQuickFixes(
 function methodDocMarkerQuickFix(
   file: IndexedFile,
   diagnostic: Diagnostic,
-  range: { start: number; end: number },
+  range: OffsetRange,
 ): CodeAction | undefined {
   if (file.text.slice(range.start, range.end) !== '#') return undefined;
   const method = file.parse.enclosingMethod(range.start);
@@ -732,7 +740,7 @@ function nolintDiagnosticQuickFixes(
   file: IndexedFile,
   diagnostic: Diagnostic,
   rule: DiagnosticRuleId,
-  range: { start: number; end: number },
+  range: OffsetRange,
   isCancelled?: CancellationCheck,
 ): CodeAction[] {
   const insertions = getNolintQuickFixInsertions(
@@ -771,7 +779,7 @@ function diagnosticQuickFixes(
   for (const diagnostic of diagnostics) {
     if (isCancelled?.()) return [];
     if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
-    const range = {
+    const range: OffsetRange = {
       start: positionToOffset(file.text, diagnostic.range.start),
       end: positionToOffset(file.text, diagnostic.range.end),
     };
@@ -780,7 +788,7 @@ function diagnosticQuickFixes(
     if (seen.has(key)) continue;
     seen.add(key);
     const code = diagnostic.code;
-    if (!DIAGNOSTIC_QUICK_FIX_RULES.has(code as DiagnosticRuleId)) continue;
+    if (!SUPPRESSIBLE_RULES.has(code as DiagnosticRuleId)) continue;
     const rule = code as DiagnosticRuleId;
     actions.push(...specificDiagnosticQuickFixes(file, diagnostic, rule, range));
     if (isCancelled?.()) return [];

@@ -29,29 +29,12 @@ interface ScopeRange {
 
 export type NolintZoneKind = 'method' | 'class' | 'file';
 
-interface ZoneBase {
+interface NolintZone {
+  kind: NolintZoneKind;
   ranges: Range[];
   lineStart: number;
   lineEnd: number;
 }
-
-interface ClassZone extends ZoneBase {
-  kind: 'class';
-  nameLine: number;
-}
-
-interface MethodZone extends ZoneBase {
-  kind: 'method';
-  lastDocLine: number;
-  firstCodeLine: number;
-}
-
-interface FileZone extends ZoneBase {
-  kind: 'file';
-  firstCodeLine: number;
-}
-
-type NolintZone = ClassZone | MethodZone | FileZone;
 
 export interface NolintQuickFixInsertion {
   zone: NolintZoneKind;
@@ -131,7 +114,7 @@ function isInsideRemOrString(file: IndexedFile, offset: number): boolean {
   return false;
 }
 
-function collectAllowedZones(
+function collectNolintZones(
   file: IndexedFile,
   lines: TextLine[],
 ): { zones: NolintZone[]; allowed: Map<number, NolintZone> } {
@@ -148,7 +131,10 @@ function collectAllowedZones(
       : lines.length;
     const nextClassOffset = nextClass ? nextClass.range.start : file.text.length;
     let firstMethodLine = lines.length;
-    const ranges: Range[] = [{ start: decl.range.start, end: decl.range.end }];
+    const ranges: Range[] = [
+      { start: decl.range.start, end: decl.range.end },
+      ...decl.optionRanges.map((range) => ({ start: range.start, end: range.end })),
+    ];
     for (const method of parsed.symbols.methods) {
       if (method.implicitMain || method.className !== decl.name) continue;
       if (method.range.start < decl.range.start || method.range.start >= nextClassOffset) {
@@ -159,10 +145,9 @@ function collectAllowedZones(
       ranges.push({ start: method.range.start, end: method.range.end });
     }
     const headerEnd = Math.min(nextClassLine, firstMethodLine);
-    const zone: ClassZone = {
+    const zone: NolintZone = {
       kind: 'class',
       ranges,
-      nameLine,
       lineStart: nameLine + 1,
       lineEnd: headerEnd,
     };
@@ -181,11 +166,9 @@ function collectAllowedZones(
     for (let index = signatureLine + 1; index < firstCodeLine; index++) {
       if (lines[index]!.content.startsWith('##')) lastDocLine = index;
     }
-    const zone: MethodZone = {
+    const zone: NolintZone = {
       kind: 'method',
       ranges: [{ start: method.range.start, end: method.range.end }],
-      lastDocLine,
-      firstCodeLine,
       lineStart: lastDocLine + 1,
       lineEnd: firstCodeLine,
     };
@@ -197,10 +180,9 @@ function collectAllowedZones(
 
   if (classes.length === 0 && (parsed.isTemplate || !parsed.hasExplicitMethods)) {
     const firstCodeLine = firstCodeLineIndex(lines, 0);
-    const zone: FileZone = {
+    const zone: NolintZone = {
       kind: 'file',
       ranges: [{ start: 0, end: file.text.length }],
-      firstCodeLine,
       lineStart: 0,
       lineEnd: firstCodeLine,
     };
@@ -241,7 +223,7 @@ export function analyzeNolint(
 ): NolintAnalysis {
   const lines = splitTextLines(file.text);
   const knownRules = new Set(suppressibleRules);
-  const { allowed } = collectAllowedZones(file, lines);
+  const { allowed } = collectNolintZones(file, lines);
   const commentStarts = lineCommentStarts(file);
 
   const diagnostics: NolintDiagnostic[] = [];
@@ -326,7 +308,7 @@ export function getNolintQuickFixInsertions(
   knownRules: readonly DiagnosticRuleId[],
 ): NolintQuickFixInsertion[] {
   const lines = splitTextLines(file.text);
-  const { zones } = collectAllowedZones(file, lines);
+  const { zones } = collectNolintZones(file, lines);
   const known = new Set(knownRules);
   const commentStarts = lineCommentStarts(file);
   const newline = file.text.includes('\r\n') ? '\r\n' : '\n';
@@ -344,10 +326,13 @@ export function getNolintQuickFixInsertions(
       | { line: TextLine; ids: Set<DiagnosticRuleId> }
       | undefined;
     let hasAllDirective = false;
+    let anchorIndex = zone.lineStart - 1;
     for (let index = zone.lineStart; index < zone.lineEnd; index++) {
       const line = lines[index]!;
+      if (zone.kind === 'class' && line.content.trim() !== '') anchorIndex = index;
       const rest = directiveRestAt(file, line, commentStarts);
       if (rest === undefined) continue;
+      if (zone.kind === 'method') anchorIndex = index;
       const parsed = parseDirectiveRest(rest, known);
       if (parsed.kind !== 'ok') continue;
       if (parsed.ids === 'all') {
@@ -369,28 +354,8 @@ export function getNolintQuickFixInsertions(
       continue;
     }
 
-    if (zone.kind === 'method') {
-      let anchorIndex = zone.lastDocLine;
-      for (let index = zone.lastDocLine + 1; index < zone.firstCodeLine; index++) {
-        if (directiveRestAt(file, lines[index]!, commentStarts) !== undefined) {
-          anchorIndex = index;
-        }
-      }
-      insertions.push({
-        zone: zone.kind,
-        ...insertAfterLine(file, lines, anchorIndex, directive, newline),
-      });
-    } else if (zone.kind === 'class') {
-      let anchorIndex = zone.nameLine;
-      for (let index = zone.nameLine + 1; index < zone.lineEnd; index++) {
-        if (lines[index]!.content.trim() !== '') anchorIndex = index;
-      }
-      insertions.push({
-        zone: zone.kind,
-        ...insertAfterLine(file, lines, anchorIndex, directive, newline),
-      });
-    } else {
-      const line = lines[zone.firstCodeLine];
+    if (zone.kind === 'file') {
+      const line = lines[zone.lineEnd];
       if (line) {
         insertions.push({
           zone: zone.kind,
@@ -409,6 +374,11 @@ export function getNolintQuickFixInsertions(
           newText,
         });
       }
+    } else {
+      insertions.push({
+        zone: zone.kind,
+        ...insertAfterLine(file, lines, anchorIndex, directive, newline),
+      });
     }
   }
   return insertions;
