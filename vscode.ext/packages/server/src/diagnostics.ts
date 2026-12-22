@@ -93,8 +93,9 @@ export function localDiagnosticRuleSettings(
   return diagnosticRuleSettingsFor(LOCAL_DIAGNOSTIC_RULE_IDS, rules);
 }
 
-export const SUPPRESSIBLE_RULE_IDS: readonly DiagnosticRuleId[] =
-  DIAGNOSTIC_RULE_IDS.filter((rule) => rule !== 'nolint-directive');
+export const SUPPRESSIBLE_RULES: ReadonlySet<DiagnosticRuleId> = new Set(
+  DIAGNOSTIC_RULE_IDS.filter((rule) => rule !== 'nolint-directive'),
+);
 
 // Seed из «Короткой шпаргалки встроенных классов» skills/parser3-apus/SKILL.md
 // плюс семейства проверок contains/is*/has*. При добавлении метода в шпаргалку
@@ -1700,7 +1701,7 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     message: error.message,
   }));
   let nolint: ReturnType<typeof analyzeNolint> | undefined;
-  const nolintInfo = () => (nolint ??= analyzeNolint(file, SUPPRESSIBLE_RULE_IDS));
+  const nolintInfo = () => (nolint ??= analyzeNolint(file, SUPPRESSIBLE_RULES));
   const emitRule = (rule: DiagnosticRuleId, compute: () => RuleItem[]) => {
     if (rules[rule] === 'off' || isCancelled?.()) return;
     const items = compute();

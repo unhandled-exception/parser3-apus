@@ -23,7 +23,7 @@ import {
 import {
   DiagnosticRuleId,
   DiagnosticRuleSettings,
-  SUPPRESSIBLE_RULE_IDS,
+  SUPPRESSIBLE_RULES,
   collectDiagnostics,
   damerauLevenshtein,
   diagnosticRuleSettingsFor,
@@ -40,10 +40,6 @@ interface OffsetRange {
   start: number;
   end: number;
 }
-
-const SUPPRESSIBLE_RULES: ReadonlySet<DiagnosticRuleId> = new Set(
-  SUPPRESSIBLE_RULE_IDS,
-);
 
 export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> =
   SUPPRESSIBLE_RULES;
@@ -747,7 +743,7 @@ function nolintDiagnosticQuickFixes(
     file,
     rule,
     range.start,
-    SUPPRESSIBLE_RULE_IDS,
+    SUPPRESSIBLE_RULES,
   );
   const actions: CodeAction[] = [];
   for (const insertion of insertions) {

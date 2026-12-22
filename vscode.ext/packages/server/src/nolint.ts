@@ -27,7 +27,8 @@ interface ScopeRange {
   ids: Set<DiagnosticRuleId> | 'all';
 }
 
-export type NolintZoneKind = 'method' | 'class' | 'file';
+export const NOLINT_ZONE_KINDS = ['method', 'class', 'file'] as const;
+export type NolintZoneKind = (typeof NOLINT_ZONE_KINDS)[number];
 
 interface NolintZone {
   kind: NolintZoneKind;
@@ -219,10 +220,9 @@ function directiveRestAt(
 
 export function analyzeNolint(
   file: IndexedFile,
-  suppressibleRules: readonly DiagnosticRuleId[],
+  knownRules: ReadonlySet<DiagnosticRuleId>,
 ): NolintAnalysis {
   const lines = splitTextLines(file.text);
-  const knownRules = new Set(suppressibleRules);
   const { allowed } = collectNolintZones(file, lines);
   const commentStarts = lineCommentStarts(file);
 
@@ -271,25 +271,14 @@ export function analyzeNolint(
   };
 }
 
-const NOLINT_ZONE_ORDER: Record<NolintZoneKind, number> = {
-  method: 0,
-  class: 1,
-  file: 2,
-};
-
 function insertAfterLine(
-  file: IndexedFile,
   lines: TextLine[],
   lineIndex: number,
   directive: string,
   newline: string,
 ): { range: Range; newText: string } {
-  const line = lines[lineIndex];
-  if (!line) {
-    const offset = file.text.length;
-    return { range: { start: offset, end: offset }, newText: `${directive}${newline}` };
-  }
-  if (line.end > line.start && file.text[line.end - 1] === '\n') {
+  const line = lines[lineIndex]!;
+  if (line.end > line.start + line.content.length) {
     return {
       range: { start: line.end, end: line.end },
       newText: `${directive}${newline}`,
@@ -305,11 +294,10 @@ export function getNolintQuickFixInsertions(
   file: IndexedFile,
   rule: DiagnosticRuleId,
   offset: number,
-  knownRules: readonly DiagnosticRuleId[],
+  known: ReadonlySet<DiagnosticRuleId>,
 ): NolintQuickFixInsertion[] {
   const lines = splitTextLines(file.text);
   const { zones } = collectNolintZones(file, lines);
-  const known = new Set(knownRules);
   const commentStarts = lineCommentStarts(file);
   const newline = file.text.includes('\r\n') ? '\r\n' : '\n';
   const directive = `# nolint: ${rule}`;
@@ -317,7 +305,10 @@ export function getNolintQuickFixInsertions(
     .filter((zone) =>
       zone.ranges.some((range) => offset >= range.start && offset < range.end),
     )
-    .sort((a, b) => NOLINT_ZONE_ORDER[a.kind] - NOLINT_ZONE_ORDER[b.kind]);
+    .sort(
+      (a, b) =>
+        NOLINT_ZONE_KINDS.indexOf(a.kind) - NOLINT_ZONE_KINDS.indexOf(b.kind),
+    );
 
   const insertions: NolintQuickFixInsertion[] = [];
   for (const zone of containing) {
@@ -377,7 +368,7 @@ export function getNolintQuickFixInsertions(
     } else {
       insertions.push({
         zone: zone.kind,
-        ...insertAfterLine(file, lines, anchorIndex, directive, newline),
+        ...insertAfterLine(lines, anchorIndex, directive, newline),
       });
     }
   }
