@@ -6,8 +6,8 @@ GitHub Release без assets. Правила и обоснование — ADR 0
 
 CHANGELOG и release notes ведутся на русском (как и пользовательская
 документация проекта; см. раздел «Documentation language» в `AGENTS.md`).
-Гибридный English/Russian README расширения `vscode.ext` — единственное
-исключение для Marketplace-фасада.
+Двуязычный README расширения `vscode.ext` (русский блок, затем английский
+перевод) — единственное исключение для Marketplace-фасада.
 
 ## 1. Релизный PR
 

@@ -4,14 +4,36 @@ import { describe, expect, it } from 'vitest';
 
 const root = path.resolve(__dirname, '..');
 const extensionReadme = path.join(root, 'README.md');
+const serverReadme = path.join(root, 'packages', 'server', 'README.md');
 const changelogPath = path.join(root, 'CHANGELOG.md');
+
+const diagnosticRules = [
+  'undefined-local',
+  'implicit-self-field',
+  'missing-locals',
+  'invalid-partial-option',
+  'option-key',
+  'untainted-json-html',
+  'call-vs-construct',
+  'method-doc-marker',
+  'nolint-directive',
+];
+
+const README_MIN_LINES = 180;
+const README_MAX_LINES = 280;
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
 }
 
+function expectReadmeLineBounds(block: string): void {
+  const lineCount = block.split('\n').length;
+  expect(lineCount).toBeGreaterThanOrEqual(README_MIN_LINES);
+  expect(lineCount).toBeLessThanOrEqual(README_MAX_LINES);
+}
+
 describe('documentation policy', () => {
-  it('keeps English and Russian README blocks structurally parallel', () => {
+  it('keeps the Russian source and English translation README blocks structurally parallel', () => {
     const text = fs.readFileSync(extensionReadme, 'utf8');
     const lines = text.split(/\r?\n/);
     const separatorIndexes = lines
@@ -19,23 +41,52 @@ describe('documentation policy', () => {
       .filter((index) => index >= 0);
     expect(separatorIndexes).toHaveLength(1);
     const separator = separatorIndexes[0];
-    const english = lines.slice(0, separator).join('\n').trim();
-    const russian = lines.slice(separator + 1).join('\n').trim();
-    expect(english.length).toBeGreaterThan(500);
+    const russian = lines.slice(0, separator).join('\n').trim();
+    const english = lines.slice(separator + 1).join('\n').trim();
+    expect(russian.startsWith('# Parser3 APUS для VS Code')).toBe(true);
+    expect(english.startsWith('# Parser3 APUS for VS Code')).toBe(true);
     expect(russian.length).toBeGreaterThan(500);
+    expect(english.length).toBeGreaterThan(500);
+    expectReadmeLineBounds(russian);
+    expectReadmeLineBounds(english);
 
     const headingLevels = (block: string): number[] =>
       block
         .split('\n')
         .map((line) => /^(#{1,6})\s+/.exec(line)?.[1].length ?? 0)
         .filter((level) => level > 0);
-    expect(headingLevels(english)).toEqual(headingLevels(russian));
-    expect(headingLevels(english).length).toBeGreaterThanOrEqual(6);
+    expect(headingLevels(russian)).toEqual(headingLevels(english));
+
+    const h2Headings = (block: string): string[] =>
+      block
+        .split('\n')
+        .filter((line) => line.startsWith('## '))
+        .map((line) => line.replace(/\u00a0/g, ' '));
+    expect(h2Headings(russian)).toEqual([
+      '## Установка',
+      '## Проверки и быстрые исправления',
+      '## Возможности',
+      '## Настройки',
+      '## Каталог и SQL',
+      '## Команды',
+      '## Ограничения',
+    ]);
+    expect(h2Headings(english)).toEqual([
+      '## Installing',
+      '## Diagnostics and quick fixes',
+      '## Features',
+      '## Settings',
+      '## Catalog and SQL',
+      '## Commands',
+      '## Limitations',
+    ]);
 
     const settings = (block: string): string[] =>
       uniqueSorted(block.match(/parser3-apus\.[A-Za-z0-9_.-]+/g) ?? []);
-    expect(settings(english)).toEqual(settings(russian));
-    expect(settings(english)).toEqual(
+    const russianSettings = settings(russian);
+    const englishSettings = settings(english);
+    expect(englishSettings).toEqual(russianSettings);
+    expect(englishSettings).toEqual(
       expect.arrayContaining([
         'parser3-apus.server.enabled',
         'parser3-apus.server.path',
@@ -45,6 +96,9 @@ describe('documentation policy', () => {
         'parser3-apus.validateCatalog',
       ]),
     );
+    for (const rule of diagnosticRules) {
+      expect(russianSettings).toContain(`parser3-apus.diagnostics.${rule}`);
+    }
 
     const links = (block: string): string[] =>
       uniqueSorted([...block.matchAll(/\]\(([^)]+)\)/g)].map((match) => match[1]));
@@ -70,8 +124,16 @@ describe('documentation policy', () => {
     const fencedBlocks = (block: string): number => (block.match(/^```/gm) ?? []).length;
     expect(fencedBlocks(english)).toBe(fencedBlocks(russian));
 
-    expect(english).toContain('## Features');
-    expect(russian).toContain('## Возможности');
+    expect(russian).toContain('| Правило | Что сообщает | Исключения | Быстрое исправление |');
+    expect(english).toContain('| Rule | What it reports | Exceptions | Quick fix |');
+    for (const rule of diagnosticRules) {
+      expect(russian).toContain(`| \`${rule}\` |`);
+      expect(english).toContain(`| \`${rule}\` |`);
+    }
+    expect(russian).toContain('| Зона | Где ставить |');
+    expect(english).toContain('| Zone | Where to place |');
+    expect(russian).toContain('`# nolint: undefined-local, option-key`');
+    expect(english).toContain('`# nolint: undefined-local, option-key`');
     expect(/[А-Яа-яЁё]/.test(english)).toBe(false);
     expect(/[А-Яа-яЁё]/.test(russian)).toBe(true);
   });
@@ -91,6 +153,14 @@ describe('documentation policy', () => {
     expect(readme.toLowerCase()).not.toContain('migrating from');
     expect(changelog.toLowerCase()).not.toContain('replacing the legacy');
     expect(changelog).toContain('### Добавлено');
+  });
+
+  it('keeps the detailed diagnostics table in the extension README only', () => {
+    const server = fs.readFileSync(serverReadme, 'utf8');
+    expect(server).toContain('../../README.md#проверки-и-быстрые-исправления');
+    for (const rule of diagnosticRules) {
+      expect(server).not.toContain(`\`${rule}\``);
+    }
   });
 
   it('keeps one changelog for the extension and its embedded language server', () => {
