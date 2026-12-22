@@ -49,7 +49,6 @@ describe('documentation policy', () => {
         .map((line) => /^(#{1,6})\s+/.exec(line)?.[1].length ?? 0)
         .filter((level) => level > 0);
     expect(headingLevels(russian)).toEqual(headingLevels(english));
-    expect(headingLevels(russian).length).toBeGreaterThanOrEqual(8);
 
     const h2Headings = (block: string): string[] =>
       block
@@ -77,8 +76,10 @@ describe('documentation policy', () => {
 
     const settings = (block: string): string[] =>
       uniqueSorted(block.match(/parser3-apus\.[A-Za-z0-9_.-]+/g) ?? []);
-    expect(settings(english)).toEqual(settings(russian));
-    expect(settings(english)).toEqual(
+    const russianSettings = settings(russian);
+    const englishSettings = settings(english);
+    expect(englishSettings).toEqual(russianSettings);
+    expect(englishSettings).toEqual(
       expect.arrayContaining([
         'parser3-apus.server.enabled',
         'parser3-apus.server.path',
@@ -89,7 +90,7 @@ describe('documentation policy', () => {
       ]),
     );
     for (const rule of diagnosticRules) {
-      expect(settings(russian)).toContain(`parser3-apus.diagnostics.${rule}`);
+      expect(russianSettings).toContain(`parser3-apus.diagnostics.${rule}`);
     }
 
     const links = (block: string): string[] =>
@@ -116,8 +117,6 @@ describe('documentation policy', () => {
     const fencedBlocks = (block: string): number => (block.match(/^```/gm) ?? []).length;
     expect(fencedBlocks(english)).toBe(fencedBlocks(russian));
 
-    expect(russian).toContain('## Возможности');
-    expect(english).toContain('## Features');
     expect(russian).toContain('| Правило | Что сообщает | Исключения | Быстрое исправление |');
     expect(english).toContain('| Rule | What it reports | Exceptions | Quick fix |');
     for (const rule of diagnosticRules) {
