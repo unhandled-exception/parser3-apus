@@ -300,7 +300,7 @@ function receiverMethodSupport(
   return 'absent';
 }
 
-function isDynamicOccurrence(occurrence: VariableOccurrence, text: string): boolean {
+function variableHeadSlice(occurrence: VariableOccurrence, text: string): string {
   let headEnd = occurrence.range.end;
   if (occurrence.node.detail?.isPut) {
     const constructs = occurrence.node.children
@@ -309,12 +309,36 @@ function isDynamicOccurrence(occurrence: VariableOccurrence, text: string): bool
     const lastConstruct = constructs[constructs.length - 1];
     if (lastConstruct) headEnd = lastConstruct.start;
   }
-  const slice = text.slice(occurrence.range.start, headEnd);
-  if (slice.startsWith('$$') || slice.startsWith('${')) return true;
-  if (occurrence.range.start > 0 && text[occurrence.range.start - 1] === '$') return true;
-  if (/\.\s*[(\[$:]/.test(slice)) return true;
-  return false;
+  return text.slice(occurrence.range.start, headEnd);
 }
+
+function isDynamicBaseSlice(
+  occurrence: VariableOccurrence,
+  text: string,
+  slice: string,
+): boolean {
+  if (slice.startsWith('$$')) return true;
+  return occurrence.range.start > 0 && text[occurrence.range.start - 1] === '$';
+}
+
+function isDynamicPathSlice(slice: string): boolean {
+  return /\.\s*[(\[$:]/.test(slice);
+}
+
+function isDynamicBaseOccurrence(occurrence: VariableOccurrence, text: string): boolean {
+  return isDynamicBaseSlice(occurrence, text, variableHeadSlice(occurrence, text));
+}
+
+function isDynamicPathOccurrence(occurrence: VariableOccurrence, text: string): boolean {
+  return isDynamicPathSlice(variableHeadSlice(occurrence, text));
+}
+
+function isDynamicOccurrence(occurrence: VariableOccurrence, text: string): boolean {
+  const slice = variableHeadSlice(occurrence, text);
+  return isDynamicBaseSlice(occurrence, text, slice) || isDynamicPathSlice(slice);
+}
+
+const DYNAMIC_INDEX_PREFIX = /[.:]\s*(?:[\[(]|\$?$)/;
 
 function isInsideDynamicIndex(
   occurrence: VariableOccurrence,
@@ -326,7 +350,7 @@ function isInsideDynamicIndex(
     if (outer.range.start >= occurrence.range.start) continue;
     if (outer.range.end < occurrence.range.end) continue;
     const prefix = text.slice(outer.range.start, occurrence.range.start);
-    if (/[.:]\s*[\[(]/.test(prefix) || /[.:]\s*\$$/.test(prefix)) return true;
+    if (DYNAMIC_INDEX_PREFIX.test(prefix)) return true;
   }
   return false;
 }
@@ -353,6 +377,20 @@ function isDollarDotOccurrence(occurrence: VariableOccurrence, text: string): bo
   );
 }
 
+function shouldSkipBaseOccurrence(
+  parsed: ParseResult,
+  project: ProjectIndex | undefined,
+  file: IndexedFile,
+  occurrence: VariableOccurrence,
+  text: string,
+): boolean {
+  return (
+    isDynamicBaseOccurrence(occurrence, text) ||
+    isInsideDynamicIndex(occurrence, parsed.symbols.variables, text) ||
+    isDynamicAt(parsed, project, file, occurrence.range.start)
+  );
+}
+
 function shouldSkipOccurrence(
   parsed: ParseResult,
   project: ProjectIndex | undefined,
@@ -361,9 +399,8 @@ function shouldSkipOccurrence(
   text: string,
 ): boolean {
   return (
-    isDynamicOccurrence(occurrence, text) ||
-    isInsideDynamicIndex(occurrence, parsed.symbols.variables, text) ||
-    isDynamicAt(parsed, project, file, occurrence.range.start)
+    shouldSkipBaseOccurrence(parsed, project, file, occurrence, text) ||
+    isDynamicPathOccurrence(occurrence, text)
   );
 }
 
@@ -699,7 +736,7 @@ function undefinedLocalDiagnostics(
   for (const occurrence of parsed.symbols.variables) {
     if (occurrence.kind !== 'read') continue;
     if (occurrence.rawName === 'self' || !occurrence.rawName) continue;
-    if (shouldSkipOccurrence(parsed, project, file, occurrence, text)) continue;
+    if (shouldSkipBaseOccurrence(parsed, project, file, occurrence, text)) continue;
     const method = parsed.enclosingMethod(occurrence.range.start);
     if (!method || method.implicitMain) continue;
     if (
@@ -756,7 +793,7 @@ function implicitSelfDiagnostics(
   for (const occurrence of parsed.symbols.variables) {
     if (occurrence.kind !== 'read') continue;
     if (occurrence.rawName === 'self' || !occurrence.rawName) continue;
-    if (shouldSkipOccurrence(parsed, project, file, occurrence, text)) continue;
+    if (shouldSkipBaseOccurrence(parsed, project, file, occurrence, text)) continue;
     const method = parsed.enclosingMethod(occurrence.range.start);
     if (!method || method.implicitMain || !method.allVarsLocal) continue;
     const info = infos.get(methodKey(method));

@@ -262,6 +262,67 @@ describe('parser', () => {
     expect(result.symbols.variables.some((v) => v.name === 'lTemp')).toBe(true);
   });
 
+  it('parses braced variable names as regular paths', () => {
+    const text = [
+      '@main[]',
+      '${name}',
+      '${self.field}',
+      '${v.[$key]}',
+      '${v.($index + 1)}',
+      '${v.$sub}',
+      '${self.field}.suffix',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const variables = result.symbols.variables;
+    const occurrenceOf = (slice: string, rawName: string) => {
+      const found = variables.find(
+        (v) =>
+          v.rawName === rawName &&
+          text.slice(v.range.start, v.range.end) === slice,
+      );
+      expect(found, `${slice} ${rawName}`).toBeDefined();
+      return found!;
+    };
+
+    const bracedName = occurrenceOf('${name}', 'name');
+    expect(text.slice(bracedName.nameRange.start, bracedName.nameRange.end)).toBe('name');
+    expect(bracedName.propertyChain).toEqual([]);
+
+    const bracedSelf = occurrenceOf('${self.field}', 'self');
+    expect(bracedSelf.propertyChain).toEqual(['field']);
+    expect(text.slice(bracedSelf.nameRange.start, bracedSelf.nameRange.end)).toBe('self');
+    expect(text.slice(bracedSelf.propertyNameRanges[0].start, bracedSelf.propertyNameRanges[0].end)).toBe('field');
+
+    const dynamicBase = occurrenceOf('${v.[$key]}', 'v');
+    expect(dynamicBase.propertyChain).toEqual([]);
+    expect(text.slice(dynamicBase.nameRange.start, dynamicBase.nameRange.end)).toBe('v');
+    expect(occurrenceOf('$key', 'key')).toBeDefined();
+
+    const roundBase = occurrenceOf('${v.($index + 1)}', 'v');
+    expect(text.slice(roundBase.nameRange.start, roundBase.nameRange.end)).toBe('v');
+    expect(occurrenceOf('$index', 'index')).toBeDefined();
+
+    const subBase = occurrenceOf('${v.$sub}', 'v');
+    expect(text.slice(subBase.nameRange.start, subBase.nameRange.end)).toBe('v');
+    expect(occurrenceOf('$sub', 'sub')).toBeDefined();
+
+    const continued = occurrenceOf('${self.field}.suffix', 'self');
+    expect(continued.propertyChain).toEqual(['field', 'suffix']);
+    expect(text.slice(continued.propertyNameRanges[1].start, continued.propertyNameRanges[1].end)).toBe('suffix');
+
+    expect(
+      result.tokens.some(
+        (t) =>
+          t.kind === 'variable' &&
+          t.start === dynamicBase.nameRange.start &&
+          t.end === dynamicBase.nameRange.end,
+      ),
+    ).toBe(true);
+  });
+
   it('supports vars, dynamic paths and escape syntax', () => {
     const text = read('basic.p');
     const result = parse(text);

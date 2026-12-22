@@ -49,6 +49,23 @@ function docMarkerRules(): typeof DEFAULT_DIAGNOSTIC_RULES {
   return rules;
 }
 
+function createSingleFileWorkspace(fileName: string, text: string) {
+  const parent = tmpDir();
+  const dir = path.join(parent, 'project');
+  const cfg = path.join(parent, 'cfg');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(cfg, { recursive: true });
+  const filePath = path.join(dir, fileName);
+  fs.writeFileSync(filePath, text);
+  const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+  expect(loaded.errors).toEqual([]);
+  const workspace = new WorkspaceManager([dir], loaded.snapshot);
+  const project = workspace.getProjects()[0]!;
+  const uri = pathToFileURL(filePath).href;
+  const { file } = workspace.locate(uri);
+  return { workspace, project, uri, file: file! };
+}
+
 function createWorkspace() {
   const parent = tmpDir();
   const dir = path.join(parent, 'project');
@@ -101,12 +118,6 @@ describe('fast hover and quick fix paths', () => {
   });
 
   it('answers a diagnostic quick fix before building the semantic variable index', () => {
-    const parent = tmpDir();
-    const dir = path.join(parent, 'project');
-    const cfg = path.join(parent, 'cfg');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.mkdirSync(cfg, { recursive: true });
-    const filePath = path.join(dir, 'typo.p');
     const text = [
       '@CLASS',
       'Typo',
@@ -116,17 +127,11 @@ describe('fast hover and quick fix paths', () => {
       '  $result[$aParamm]',
       '',
     ].join('\n');
-    fs.writeFileSync(filePath, text);
-    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
-    expect(loaded.errors).toEqual([]);
-    const workspace = new WorkspaceManager([dir], loaded.snapshot);
-    const project = workspace.getProjects()[0]!;
-    const uri = pathToFileURL(filePath).href;
-    const { file } = workspace.locate(uri);
+    const { workspace, project, uri, file } = createSingleFileWorkspace('typo.p', text);
     const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
     for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
     rules['undefined-local'] = 'warning';
-    const diagnostics = collectDiagnostics({ file: file!, project, rules });
+    const diagnostics = collectDiagnostics({ file, project, rules });
     expect(diagnostics.map((item) => item.code)).toEqual(['undefined-local']);
     const getFiles = vi.spyOn(project, 'getFiles');
     const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
@@ -145,6 +150,50 @@ describe('fast hover and quick fix paths', () => {
     );
     expect(getFiles).not.toHaveBeenCalled();
     expect(buildVariableIndex).not.toHaveBeenCalled();
+  });
+
+  it('offers implicit-self-field bulk quick fix without project scans', () => {
+    const text = [
+      '@CLASS',
+      'ImplicitBulk',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  $self.field[1]',
+      '  $field',
+      '  ${field}',
+      '',
+    ].join('\n');
+    const { workspace, project, uri, file } = createSingleFileWorkspace('self.p', text);
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['implicit-self-field'] = 'warning';
+    const diagnostics = collectDiagnostics({ file, project, rules });
+    expect(diagnostics).toHaveLength(2);
+    const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
+    const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
+    const getFiles = vi.spyOn(project, 'getFiles');
+    try {
+      const actions = getCodeActions(
+        workspace,
+        uri,
+        positionOf(text, '$field', 1),
+        diagnostics,
+      );
+      expect(actions.map((action) => action.title)).toEqual(
+        expect.arrayContaining([
+          'Заменить на $self.field',
+          'Заменить все «$field» на «$self.field» в\u00a0методе',
+        ]),
+      );
+      expect(collectSpy).not.toHaveBeenCalled();
+      expect(buildVariableIndex).not.toHaveBeenCalled();
+      expect(getFiles).not.toHaveBeenCalled();
+    } finally {
+      collectSpy.mockRestore();
+      buildVariableIndex.mockRestore();
+      getFiles.mockRestore();
+    }
   });
 
   it('resolves codeAction diagnostics from context without full collectDiagnostics', () => {

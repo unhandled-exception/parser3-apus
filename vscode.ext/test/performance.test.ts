@@ -10,6 +10,7 @@ import {
   ProjectIndex,
   WorkspaceManager,
   collectDiagnostics,
+  getCodeActionsForFile,
   getDefinition,
   getHover,
   getReferences,
@@ -615,6 +616,106 @@ describe('incremental metadata updates', () => {
         .getOrmFieldDeclarations()
         .map((field) => `${field.className}.${field.name}`),
     ).toEqual(fieldOrderAfterIncremental);
+  });
+});
+
+describe('representative workspace quick fixes', () => {
+  it('offers implicit-self-field bulk quick fix without project scans', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(path.join(dir, 'src', 'models'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    for (let i = 0; i < 40; i++) {
+      fs.writeFileSync(
+        path.join(dir, 'src', `file${i}.p`),
+        `@CLASS\nCase${i}\n@run[]\n  $result[ok]\n`,
+      );
+    }
+    const fieldLines = Array.from(
+      { length: 2100 },
+      (_, i) => `    $.field${i}[$.label[Field ${i}]]`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'models', 'orm.p'),
+      [
+        '@CLASS',
+        'BaseModel',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  ^self.addFields[',
+        ...fieldLines,
+        '  ]',
+        '',
+      ].join('\n'),
+    );
+    const optionCalls = Array.from(
+      { length: 20 },
+      (_, i) =>
+        `  ^self.sut.new[$.field${i}[1] $.field${i + 1}[2] $.field${i + 2}[3] $.field${i + 3}[4] $.field${i + 4}[5]]`,
+    );
+    const implicitReads = Array.from({ length: 30 }, (_, i) =>
+      i % 2 === 0 ? '  $bulkField' : '  ${bulkField}',
+    );
+    const missingReads = Array.from({ length: 20 }, (_, i) => `  $lMissing${i}`);
+    const targetPath = path.join(dir, 'src', 'models', 'target.p');
+    fs.writeFileSync(
+      targetPath,
+      [
+        '@USE',
+        'orm.p',
+        '@CLASS',
+        'TargetModel',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  $self.sut[^BaseModel::create[]]',
+        '@run[aOptions]',
+        '  $self.bulkField[1]',
+        ...implicitReads,
+        ...optionCalls,
+        ...missingReads,
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const file = project.getFile(targetPath)!;
+    const diagnostics = collectDiagnostics({
+      file,
+      project,
+      rules: DEFAULT_DIAGNOSTIC_RULES,
+    });
+    expect(project.getOrmFieldDeclarations().length).toBe(2100);
+    expect(diagnostics.length).toBeGreaterThanOrEqual(50);
+    const implicit = diagnostics.filter((item) => item.code === 'implicit-self-field');
+    expect(implicit).toHaveLength(30);
+
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
+    try {
+      const actions = getCodeActionsForFile(
+        project,
+        file,
+        implicit[0]!.range.start,
+        diagnostics,
+      );
+      const bulk = actions.find((action) => action.title.startsWith('Заменить все «'));
+      expect(bulk).toBeDefined();
+      expect(bulk!.edit!.changes![pathToFileURL(targetPath).href]).toHaveLength(30);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+    } finally {
+      getFiles.mockRestore();
+      getOrm.mockRestore();
+      getFields.mockRestore();
+    }
   });
 });
 
