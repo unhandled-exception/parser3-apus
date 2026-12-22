@@ -63,6 +63,8 @@ changes to Parser3 stay in `parser3/` and go into the upstream patch; see
 
 The VS Code extension (`vscode.ext/`) must account for both Apus and PF2: PF2 is the primary working Parser3 library, so editor features are designed against its real patterns and semantics, not only against `apus/*`. This includes PF2 SQL/ORM contexts (square-bracket `where/join/orderBy/groupBy/...` options, `aggregate`/`select` bodies, `^apply-taint[sql][...]`, SQL in model methods and strings) and PF2 runtime semantics such as `pfChainMixin`/`pfModelChainMixin` lazy module chains. Follow-ups: #231 (SQL in PF2 method bodies and strings), #232 (`pfChainMixin`/`pfModelChainMixin` semantics in LSP).
 
+Changes to extension or LSP hot paths (diagnostics, `codeAction`, hover, navigation, workspace indexing, project metadata) follow `docs/agents/performance.md`: record `npm run benchmark:lsp` before/after measurements and add deterministic counter/spy tests instead of timing thresholds in CI.
+
 ### Upstream sync
 
 Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `apus-dev`: it fetches upstream and stages a merge into the current branch with `merge.directoryRenames=true`. The script refuses to run on `apus-dev`, `master` and non-feature branches; it never commits or pushes. Resolve rename/delete conflicts, then commit, push and open a PR into `apus-dev`. See `README.md`.
