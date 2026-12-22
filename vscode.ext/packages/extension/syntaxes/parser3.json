@@ -858,6 +858,10 @@
         },
         {
           "name": "constant.character.escape.regexp constant.character.escape.backslash.regexp",
+          "match": "\\\\\\^(?:#[0-9A-Fa-f]{2}|[\\^$;@()\\[\\]{}:\"#])"
+        },
+        {
+          "name": "constant.character.escape.regexp constant.character.escape.backslash.regexp",
           "match": "\\\\."
         }
       ]

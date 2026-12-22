@@ -562,6 +562,99 @@ describe('TextMate grammar', () => {
     expect(lineHasScope(plainNext, 'string.regexp.parser3')).toBe(false);
   });
 
+  it('treats backslash before a Parser3 escape as one regexp escape', () => {
+    const pf2Line = String.raw`    ^if($lStatic && ^lTempl.text.match[^^@^taint[$lInit]\^[][nm]){`;
+    const combinedEscapes = [
+      [String.raw`^string.match[\^[]`, String.raw`\^[`],
+      [String.raw`^string.match[\^]]`, String.raw`\^]`],
+      [String.raw`^string.match[\^#41]`, String.raw`\^#41`],
+      [String.raw`^string.match[\^^]`, String.raw`\^^`],
+      [String.raw`^string.match[\^$]`, String.raw`\^$`],
+      [String.raw`^string.match[\^;]`, String.raw`\^;`],
+    ] as const;
+    const source = [
+      '@main[]',
+      pf2Line,
+      String.raw`  ^throw[template.import.static.init;]`,
+      '}',
+      '# comment',
+      ...combinedEscapes.map(([lineText]) => lineText),
+      String.raw`^string.match[[\^]]]`,
+      String.raw`^string.match[\\^[]`,
+      String.raw`^string.match[^[]`,
+      String.raw`^string.match[^^@]`,
+      String.raw`^string.match[^$]`,
+      '@CLASS',
+      'EscapedRegex',
+    ].join('\n');
+    const lines = tokenizeLines(source);
+    const expectRegexpEscape = (token: Token) => {
+      expect(hasScope(token.scopes, 'constant.character.escape.regexp')).toBe(true);
+      expect(hasScope(token.scopes, 'constant.character.escape.parser3')).toBe(false);
+    };
+
+    const matchLine = getLine(lines, pf2Line);
+    const combined = tokenExact(matchLine, String.raw`\^[`);
+    expectRegexpEscape(combined);
+    expect(hasScope(combined.scopes, 'constant.character.escape.backslash.regexp')).toBe(true);
+    const optionsToken = tokenExact(matchLine, 'nm');
+    expect(hasScope(optionsToken.scopes, 'meta.parameter.string.parser3')).toBe(true);
+    expect(hasScope(optionsToken.scopes, 'string.regexp.parser3')).toBe(false);
+    const optionsIndex = matchLine.indexOf(optionsToken);
+    expect(hasScope(matchLine[optionsIndex - 1].scopes, 'punctuation.section.square.begin.parser3')).toBe(true);
+    expect(hasScope(matchLine[optionsIndex + 1].scopes, 'punctuation.section.square.end.parser3')).toBe(true);
+    const throwLine = findLine(lines, '^throw');
+    expect(hasScope(tokenExact(throwLine, '^throw').scopes, 'meta.function-call')).toBe(true);
+    expect(lineHasScope(throwLine, 'string.regexp.parser3')).toBe(false);
+    expect(lineHasScope(findLine(lines, '# comment'), 'string.regexp.parser3')).toBe(false);
+
+    for (const [lineText, escape] of combinedEscapes) {
+      const line = getLine(lines, lineText);
+      expectRegexpEscape(tokenExact(line, escape));
+      const end = line[line.length - 1];
+      expect(end.text).toBe(']');
+      expect(hasScope(end.scopes, 'punctuation.section.square.end.parser3')).toBe(true);
+    }
+
+    const classLine = getLine(lines, String.raw`^string.match[[\^]]]`);
+    const classEscape = tokenExact(classLine, String.raw`\^]`);
+    expectRegexpEscape(classEscape);
+    expect(hasScope(classEscape.scopes, 'constant.other.character-class.set.regexp')).toBe(true);
+    expect(
+      hasScope(
+        classLine[classLine.length - 1].scopes,
+        'punctuation.section.square.end.parser3',
+      ),
+    ).toBe(true);
+
+    const doubleBackslash = getLine(lines, String.raw`^string.match[\\^[]`);
+    expectRegexpEscape(tokenExact(doubleBackslash, String.raw`\\`));
+    expect(
+      hasScope(tokenExact(doubleBackslash, String.raw`^[`).scopes, 'constant.character.escape.parser3'),
+    ).toBe(true);
+
+    const standaloneEscape = tokenExact(getLine(lines, String.raw`^string.match[^[]`), '^[');
+    expect(hasScope(standaloneEscape.scopes, 'constant.character.escape.parser3')).toBe(true);
+    expect(hasScope(standaloneEscape.scopes, 'constant.character.escape.regexp')).toBe(false);
+
+    expect(
+      hasScope(
+        tokenExact(getLine(lines, String.raw`^string.match[^^@]`), '^^').scopes,
+        'keyword.control.anchor.regexp',
+      ),
+    ).toBe(true);
+    expect(
+      hasScope(
+        tokenExact(getLine(lines, String.raw`^string.match[^$]`), '^$').scopes,
+        'keyword.control.anchor.regexp',
+      ),
+    ).toBe(true);
+
+    const nextClass = getLine(lines, '@CLASS');
+    expect(nextClass.every((t) => hasScope(t.scopes, 'keyword.control.directive'))).toBe(true);
+    expect(lineHasScope(nextClass, 'string.regexp.parser3')).toBe(false);
+  });
+
   it('highlights regexp groups, assertions, escapes and backreferences', () => {
     const lineText = String.raw`^string.match[(?=a)(?!b)(?<=c)(?<!d)(?:e|f)(?<name>[a-z]\p{Lu}\x41\u0041\d{2,3}?)\1\k<name>]`;
     const lines = tokenizeLines(lineText);
