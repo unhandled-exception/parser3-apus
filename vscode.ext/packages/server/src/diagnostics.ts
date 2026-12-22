@@ -24,7 +24,7 @@ import {
   ProjectIndex,
   StaticValue,
 } from './project';
-import { leadingMethodCommentLines } from './doc-comments';
+import { methodDocMarkerLines } from './doc-comments';
 import { analyzeNolint } from './nolint';
 import { CancellationCheck } from './util';
 
@@ -93,8 +93,8 @@ export function localDiagnosticRuleSettings(
   return diagnosticRuleSettingsFor(LOCAL_DIAGNOSTIC_RULE_IDS, rules);
 }
 
-const SUPPRESSIBLE_RULE_IDS = DIAGNOSTIC_RULE_IDS.filter(
-  (rule) => rule !== 'nolint-directive',
+export const SUPPRESSIBLE_RULES: ReadonlySet<DiagnosticRuleId> = new Set(
+  DIAGNOSTIC_RULE_IDS.filter((rule) => rule !== 'nolint-directive'),
 );
 
 // Seed из «Короткой шпаргалки встроенных классов» skills/parser3-apus/SKILL.md
@@ -784,8 +784,7 @@ function methodDocMarkerDiagnostics(file: IndexedFile): RuleItem[] {
   const items: RuleItem[] = [];
   for (const method of file.parse.symbols.methods) {
     if (method.implicitMain) continue;
-    for (const line of leadingMethodCommentLines(file, method)) {
-      if (line.content.startsWith('##') || line.content.startsWith('#@')) continue;
+    for (const line of methodDocMarkerLines(file, method)) {
       items.push({
         range: { start: line.start, end: line.start + 1 },
         message: `Документация метода «@${method.name}» должна начинаться с «##», а не с одиночного «#»`,
@@ -1701,7 +1700,7 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     message: error.message,
   }));
   let nolint: ReturnType<typeof analyzeNolint> | undefined;
-  const nolintInfo = () => (nolint ??= analyzeNolint(file, SUPPRESSIBLE_RULE_IDS));
+  const nolintInfo = () => (nolint ??= analyzeNolint(file, SUPPRESSIBLE_RULES));
   const emitRule = (rule: DiagnosticRuleId, compute: () => RuleItem[]) => {
     if (rules[rule] === 'off' || isCancelled?.()) return;
     const items = compute();

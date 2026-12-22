@@ -137,6 +137,12 @@ describe('fast hover and quick fix paths', () => {
       diagnostics,
     );
     expect(actions.map((action) => action.title)).toContain('Заменить на $aParam');
+    expect(actions.map((action) => action.title)).toEqual(
+      expect.arrayContaining([
+        'Подавить правило «undefined-local» в методе',
+        'Подавить правило «undefined-local» в классе',
+      ]),
+    );
     expect(getFiles).not.toHaveBeenCalled();
     expect(buildVariableIndex).not.toHaveBeenCalled();
   });

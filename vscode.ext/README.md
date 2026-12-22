@@ -33,7 +33,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `option-key` | Опечатка в ключе документированной опции `## aOptions.<name>`, в ключах ORM (`new`, `modify`, `shift`, `modifyAll`), а также в `orderBy`, `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` (в том числе в вызовах `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate`). | Множественное число (`section`/`sections`, `date`/`dates`), поля миксинов, классы с `@GET_DEFAULT`. | Заменить ключ на подсказанный. |
 | `untainted-json-html` | Вывод чистого результата `^json:string`, `math:md5`, `math:digest`, `math:uuid` или `sql-string` в HTML в шаблоне `.pt` или в HTML-строке без `^taint[html]`/`^apply-taint[html]`. | Обёртка `^taint[html]`/`^apply-taint[html]` подавляет правило; чистые функции, кроме JSON, проверяются через присваивание локальной переменной. | Обёрнуть чистый вывод в `^taint[html]`. |
 | `call-vs-construct` | Метод коллекции или строки, записанный без `^`, когда тип получателя известен и у этого типа есть такой метод. | — | Нет в v1: точка вставки `^` в цепочках нетривиальна и меняет семантику выражения; список имён следует шпаргалке встроенных классов `skills/parser3-apus/SKILL.md`. |
-| `method-doc-marker` | Комментарий документации метода сразу после сигнатуры начинается с одиночного `#`, а не `##` (`.p` и `.pt`). | Пустые строки, отступленный `#`, директивы `#@` и методы без документации. | Заменить `#` на `##`. |
+| `method-doc-marker` | Комментарий документации метода сразу после сигнатуры начинается с одиночного `#`, а не `##` (`.p` и `.pt`). | Пустые строки, отступленный `#`, директивы `#@` и методы без документации. | Заменить на `##` все ведущие `#`-строки документации метода. |
 | `nolint-directive` | Ошибочная или неуместная директива `# nolint`: неизвестный или отсутствующий ID, `all` в списке, `nolint-directive` в списке, директива вне разрешённой зоны. | Ошибки парсера и `nolint-directive` не подавляются. | — |
 
 Быстрые исправления по курсору создают недостающие методы `@GET_*`/`@SET_*`
@@ -52,6 +52,10 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 - `# nolint: undefined-local, option-key` подавляет только перечисленные правила;
   ID разделяются запятыми, `all` не допускается.
 - Вложенные подавления складываются; ошибки парсера и `nolint-directive` не подавляются.
+- Быстрое исправление по диагностике подавляемого правила добавляет
+  `# nolint: <rule-id>` в подходящую объемлющую зону (метод, класс или файл/шаблон)
+  и дописывает ID в существующую директиву со списком в той же зоне. Для
+  `method-doc-marker` зона метода недоступна: остаются только класс и файл.
 
 ## Возможности
 
@@ -284,7 +288,7 @@ rule ID.
 | `option-key` | Typo in a documented `## aOptions.<name>` option key, in ORM keys (`new`, `modify`, `shift`, `modifyAll`), or in `orderBy`, `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` keys (including in `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate` calls). | Plurals (`section`/`sections`, `date`/`dates`), mixin fields, classes with `@GET_DEFAULT`. | Replace the key with the suggested one. |
 | `untainted-json-html` | Output of clean `^json:string`, `math:md5`, `math:digest`, `math:uuid` or `sql-string` into HTML in a `.pt` template or an HTML string without `^taint[html]`/`^apply-taint[html]`. | The `^taint[html]`/`^apply-taint[html]` wrapper suppresses the rule; clean functions, other than JSON, are checked through local variable assignment. | Wrap the clean output in `^taint[html]`. |
 | `call-vs-construct` | Collection or string method written without `^` when the receiver type is known and that type has the method. | — | None in v1: the insertion point of `^` in chains is nontrivial and changes expression semantics; the name list follows the built-in classes cheat sheet in `skills/parser3-apus/SKILL.md`. |
-| `method-doc-marker` | Method documentation comment immediately after the signature starts with a single `#` instead of `##` (`.p` and `.pt`). | Blank lines, indented `#`, `#@` directives and undocumented methods. | Replace `#` with `##`. |
+| `method-doc-marker` | Method documentation comment immediately after the signature starts with a single `#` instead of `##` (`.p` and `.pt`). | Blank lines, indented `#`, `#@` directives and undocumented methods. | Replace all leading `#` documentation lines of the method with `##`. |
 | `nolint-directive` | Malformed or misplaced `# nolint` directive: unknown or missing ID, `all` in the list, `nolint-directive` in the list, directive outside an allowed zone. | Parser errors and `nolint-directive` are never suppressed. | — |
 
 Cursor quick fixes create missing `@GET_*`/`@SET_*` methods for property accesses
@@ -303,6 +307,10 @@ file.
 - `# nolint: undefined-local, option-key` suppresses only the listed rules; IDs are
   comma-separated, `all` is not allowed.
 - Nested suppressions combine; parser errors and `nolint-directive` are never suppressed.
+- A diagnostic quick fix on a suppressible rule adds `# nolint: <rule-id>` to a
+  suitable enclosing zone (method, class or file/template) and appends the ID to an
+  existing rule-list directive in the same zone. For `method-doc-marker`, the
+  method zone is unavailable: only class and file remain.
 
 ## Features
 

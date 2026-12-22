@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { ClassDeclaration, positionToOffset } from '@parser3-apus/parser';
+import { ClassDeclaration, Range, positionToOffset } from '@parser3-apus/parser';
 import {
   CodeAction,
   CodeActionKind,
@@ -23,23 +23,21 @@ import {
 import {
   DiagnosticRuleId,
   DiagnosticRuleSettings,
+  SUPPRESSIBLE_RULES,
   collectDiagnostics,
   damerauLevenshtein,
   diagnosticRuleSettingsFor,
 } from './diagnostics';
+import { methodDocMarkerLines } from './doc-comments';
+import { getNolintQuickFixInsertions } from './nolint';
+import type { NolintZoneKind } from './nolint';
 import { CancellationCheck } from './util';
 
 const BASE_DIRECTIVE_PATTERN = /^@BASE(?:\s|$)/;
 const OPTIONS_DIRECTIVE_PATTERN = /^@OPTIONS(?:\s|$)/;
 
-export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> = new Set([
-  'undefined-local',
-  'implicit-self-field',
-  'missing-locals',
-  'option-key',
-  'untainted-json-html',
-  'method-doc-marker',
-]);
+export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> =
+  SUPPRESSIBLE_RULES;
 
 export interface PublishedDiagnosticsSnapshot {
   diagnostics: Diagnostic[];
@@ -70,7 +68,7 @@ export function resolveCodeActionDiagnostics(
   }
   if (!publishedForText && diagnostics.size === 0) {
     const fallbackRules = diagnosticRuleSettingsFor(
-      DIAGNOSTIC_QUICK_FIX_RULES,
+      SUPPRESSIBLE_RULES,
       rules,
     );
     for (const diagnostic of collectDiagnostics({
@@ -582,38 +580,24 @@ function missingLocalsQuickFix(
   };
 }
 
-function diagnosticQuickFixes(
+function specificDiagnosticQuickFixes(
   file: IndexedFile,
-  diagnostics: Diagnostic[],
-  offset: number,
-  isCancelled?: CancellationCheck,
+  diagnostic: Diagnostic,
+  code: DiagnosticRuleId,
+  range: Range,
 ): CodeAction[] {
   const actions: CodeAction[] = [];
-  const seen = new Set<string>();
-  for (const diagnostic of diagnostics) {
-    if (isCancelled?.()) return [];
-    if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
-    const range = {
-      start: positionToOffset(file.text, diagnostic.range.start),
-      end: positionToOffset(file.text, diagnostic.range.end),
-    };
-    if (offset < range.start || offset > range.end) continue;
-    const key = `${diagnostic.code}:${range.start}:${range.end}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const code = diagnostic.code;
-    if (!DIAGNOSTIC_QUICK_FIX_RULES.has(code as DiagnosticRuleId)) continue;
-    if (code === 'undefined-local') {
-      const name = file.text.slice(range.start, range.end);
-      let best: { name: string; distance: number } | undefined;
-      for (const candidate of localCandidatesAt(file, range.start)) {
-        if (candidate === name) continue;
-        const d = damerauLevenshtein(name, candidate);
-        if (d <= Math.max(2, Math.floor(name.length / 3)) && (!best || d < best.distance)) {
-          best = { name: candidate, distance: d };
-        }
+  if (code === 'undefined-local') {
+    const name = file.text.slice(range.start, range.end);
+    let best: { name: string; distance: number } | undefined;
+    for (const candidate of localCandidatesAt(file, range.start)) {
+      if (candidate === name) continue;
+      const d = damerauLevenshtein(name, candidate);
+      if (d <= Math.max(2, Math.floor(name.length / 3)) && (!best || d < best.distance)) {
+        best = { name: candidate, distance: d };
       }
-      if (!best) continue;
+    }
+    if (best) {
       actions.push({
         title: `Заменить на $${best.name}`,
         kind: CodeActionKind.QuickFix,
@@ -624,24 +608,25 @@ function diagnosticQuickFixes(
           },
         },
       });
-    } else if (code === 'implicit-self-field') {
-      const name = file.text.slice(range.start, range.end);
-      actions.push({
-        title: `Заменить на $self.${name}`,
-        kind: CodeActionKind.QuickFix,
-        diagnostics: [diagnostic],
-        edit: {
-          changes: {
-            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), `self.${name}`)],
-          },
+    }
+  } else if (code === 'implicit-self-field') {
+    const name = file.text.slice(range.start, range.end);
+    actions.push({
+      title: `Заменить на $self.${name}`,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [diagnostic],
+      edit: {
+        changes: {
+          [file.uri]: [TextEdit.replace(rangeToLsp(file, range), `self.${name}`)],
         },
-      });
-    } else if (code === 'missing-locals') {
-      const decl = file.parse.symbols.classes.find(
-        (candidate) =>
-          candidate.nameRange.start === range.start && candidate.nameRange.end === range.end,
-      );
-      if (!decl) continue;
+      },
+    });
+  } else if (code === 'missing-locals') {
+    const decl = file.parse.symbols.classes.find(
+      (candidate) =>
+        candidate.nameRange.start === range.start && candidate.nameRange.end === range.end,
+    );
+    if (decl) {
       const fix = missingLocalsQuickFix(file, decl);
       actions.push({
         title: 'Добавить @OPTIONS locals',
@@ -658,9 +643,10 @@ function diagnosticQuickFixes(
           },
         },
       });
-    } else if (code === 'option-key') {
-      const suggestion = suggestionFromDiagnostic(diagnostic);
-      if (!suggestion) continue;
+    }
+  } else if (code === 'option-key') {
+    const suggestion = suggestionFromDiagnostic(diagnostic);
+    if (suggestion) {
       actions.push({
         title: `Заменить на «${suggestion}»`,
         kind: CodeActionKind.QuickFix,
@@ -671,13 +657,14 @@ function diagnosticQuickFixes(
           },
         },
       });
-    } else if (code === 'untainted-json-html') {
-      const call = file.parse.symbols.calls.find(
-        (candidate) =>
-          candidate.range.start === range.start &&
-          candidate.methodRange.end === range.end,
-      );
-      if (!call) continue;
+    }
+  } else if (code === 'untainted-json-html') {
+    const call = file.parse.symbols.calls.find(
+      (candidate) =>
+        candidate.range.start === range.start &&
+        candidate.methodRange.end === range.end,
+    );
+    if (call) {
       const original = file.text.slice(call.range.start, call.range.end);
       actions.push({
         title: 'Обернуть в ^taint[html]',
@@ -694,19 +681,108 @@ function diagnosticQuickFixes(
           },
         },
       });
-    } else if (code === 'method-doc-marker') {
-      if (file.text.slice(range.start, range.end) !== '#') continue;
-      actions.push({
-        title: 'Заменить «#» на «##»',
-        kind: CodeActionKind.QuickFix,
-        diagnostics: [diagnostic],
-        edit: {
-          changes: {
-            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), '##')],
-          },
-        },
-      });
     }
+  } else if (code === 'method-doc-marker') {
+    const action = methodDocMarkerQuickFix(file, diagnostic, range);
+    if (action) actions.push(action);
+  }
+  return actions;
+}
+
+function methodDocMarkerQuickFix(
+  file: IndexedFile,
+  diagnostic: Diagnostic,
+  range: Range,
+): CodeAction | undefined {
+  if (file.text.slice(range.start, range.end) !== '#') return undefined;
+  const method = file.parse.enclosingMethod(range.start);
+  if (!method || method.implicitMain) return undefined;
+  const markerLines = methodDocMarkerLines(file, method);
+  if (!markerLines.some((line) => line.start === range.start)) return undefined;
+  return {
+    title:
+      markerLines.length > 1
+        ? 'Заменить все «#» на «##» в методе'
+        : 'Заменить «#» на «##»',
+    kind: CodeActionKind.QuickFix,
+    diagnostics: [diagnostic],
+    edit: {
+      changes: {
+        [file.uri]: markerLines.map((line) =>
+          TextEdit.replace(
+            rangeToLsp(file, { start: line.start, end: line.start + 1 }),
+            '##',
+          ),
+        ),
+      },
+    },
+  };
+}
+
+const NOLINT_ZONE_TITLES: Record<NolintZoneKind, string> = {
+  method: 'методе',
+  class: 'классе',
+  file: 'файле',
+};
+
+function nolintDiagnosticQuickFixes(
+  file: IndexedFile,
+  diagnostic: Diagnostic,
+  rule: DiagnosticRuleId,
+  range: Range,
+  isCancelled?: CancellationCheck,
+): CodeAction[] {
+  const insertions = getNolintQuickFixInsertions(
+    file,
+    rule,
+    range.start,
+    SUPPRESSIBLE_RULES,
+  );
+  const actions: CodeAction[] = [];
+  for (const insertion of insertions) {
+    if (isCancelled?.()) return [];
+    actions.push({
+      title: `Подавить правило «${rule}» в ${NOLINT_ZONE_TITLES[insertion.zone]}`,
+      kind: CodeActionKind.QuickFix,
+      diagnostics: [diagnostic],
+      edit: {
+        changes: {
+          [file.uri]: [
+            TextEdit.replace(rangeToLsp(file, insertion.range), insertion.newText),
+          ],
+        },
+      },
+    });
+  }
+  return actions;
+}
+
+function diagnosticQuickFixes(
+  file: IndexedFile,
+  diagnostics: Diagnostic[],
+  offset: number,
+  isCancelled?: CancellationCheck,
+): CodeAction[] {
+  const actions: CodeAction[] = [];
+  const seen = new Set<string>();
+  for (const diagnostic of diagnostics) {
+    if (isCancelled?.()) return [];
+    if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
+    const range: Range = {
+      start: positionToOffset(file.text, diagnostic.range.start),
+      end: positionToOffset(file.text, diagnostic.range.end),
+    };
+    if (offset < range.start || offset > range.end) continue;
+    const key = `${diagnostic.code}:${range.start}:${range.end}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const code = diagnostic.code;
+    if (!SUPPRESSIBLE_RULES.has(code as DiagnosticRuleId)) continue;
+    const rule = code as DiagnosticRuleId;
+    actions.push(...specificDiagnosticQuickFixes(file, diagnostic, rule, range));
+    if (isCancelled?.()) return [];
+    actions.push(...nolintDiagnosticQuickFixes(file, diagnostic, rule, range, isCancelled));
+    if (isCancelled?.()) return [];
   }
   return actions;
 }
