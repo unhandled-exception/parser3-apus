@@ -344,6 +344,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
   };
 
+  const finishDocumentMetadataUpdate = (): void => {
+    if (shuttingDown) return;
+    republishAllDiagnostics();
+    pruneWorkspaceScanDiagnostics();
+  };
+
   let metadataDirty = false;
   let workspaceMutationVersion = 0;
   const markMetadataDirty = (): void => {
@@ -402,6 +408,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       });
       if (workspaceMutationVersion === version) metadataDirty = false;
       workspaceSettled = true;
+      finishDocumentMetadataUpdate();
+      refreshSemanticTokens();
     }
     if (incrementalSyncTimer) {
       clearTimeout(incrementalSyncTimer);
@@ -411,7 +419,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       await runWorkspaceTask(async () => {
         await workspace?.syncPathsFromDiskAsync(paths, () => shuttingDown);
       });
-      markMetadataDirty();
+      finishDocumentMetadataUpdate();
     }
     if (metadataRefreshPromise) await metadataRefreshPromise;
     if (!metadataDirty) return;
@@ -448,7 +456,6 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let incrementalSyncTimer: NodeJS.Timeout | undefined;
   const scheduleIncrementalSync = (filePath: string): void => {
     if (shuttingDown) return;
-    markMetadataDirty();
     pendingIncrementalPaths.add(filePath);
     if (incrementalSyncTimer) clearTimeout(incrementalSyncTimer);
     incrementalSyncTimer = setTimeout(() => {
@@ -463,7 +470,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         .then(() => {
           if (shuttingDown) return;
           installFileWatchers();
-          scheduleMetadataRefresh();
+          finishDocumentMetadataUpdate();
         })
         .catch((err) => {
           output('warn', `incremental workspace sync failed: ${(err as Error).message}`);
@@ -502,12 +509,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       }
       return;
     }
-    markMetadataDirty();
     void runWorkspaceTask(async () => {
       await workspace?.updateOpenDocumentAsync(uri, text, parsed, () => shuttingDown, false);
     })
       .then(() => {
-        if (!shuttingDown) scheduleMetadataRefresh();
+        finishDocumentMetadataUpdate();
       })
       .catch((err) => {
         output('warn', `document update failed: ${(err as Error).message}`);
@@ -847,12 +853,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     documents.close(uri);
     workspaceScan.delete(uri);
     sendDiagnostics(uri, []);
-    markMetadataDirty();
     void runWorkspaceTask(async () => {
       await workspace?.closeDocumentAsync(uri, () => shuttingDown);
     })
       .then(() => {
-        if (!shuttingDown) scheduleMetadataRefresh();
+        finishDocumentMetadataUpdate();
       })
       .catch((err) => {
         output('warn', `document close update failed: ${(err as Error).message}`);

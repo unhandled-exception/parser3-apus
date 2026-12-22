@@ -43,6 +43,21 @@ import { GitignoreMatcher } from './gitignore';
 const MAX_CONSTRUCTOR_OPTION_PASSES = 5;
 const MAX_LOAD_PASSES = 20;
 const INDEX_YIELD_EVERY = 10;
+const METADATA_LITERAL_CALLS = new Set([
+  'assignModule',
+  'addField',
+  'addFields',
+  'mixin',
+  'render',
+  'include',
+  'import',
+  'use',
+  'assignVar',
+  'assignVars',
+  'defProperty',
+  'defReadProperty',
+  'defReadWriteProperty',
+]);
 
 function runStepsSync<T>(steps: Generator<void, T, void>): T {
   for (;;) {
@@ -1473,29 +1488,7 @@ export class ProjectIndex {
 
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
       if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
-      const file = sortedFiles[fileIndex]!;
-      const refs = this.collectTemplatePathRefs(file).map((ref) => {
-        const targetPath = this.resolveTemplatePath(file.path, ref.path);
-        return targetPath ? { ...ref, targetPath } : { ...ref };
-      });
-      this.templatePathRefsByFile.set(file.path, refs);
-      if (!this.isTemplateFile(file)) continue;
-      const baseRefs = refs.filter((ref) => ref.kind === 'base');
-      if (baseRefs.length === 1 && baseRefs[0]!.targetPath) {
-        this.templateBaseByFile.set(file.path, baseRefs[0]!.targetPath);
-      }
-      for (const ref of refs) {
-        if (!ref.targetPath || ref.kind === 'base') continue;
-        if (ref.kind === 'import') {
-          const list = this.templateImportsByFile.get(file.path) ?? [];
-          list.push(ref.targetPath);
-          this.templateImportsByFile.set(file.path, list);
-        } else if (ref.kind === 'import-call') {
-          const list = this.templateRuntimeImportsByFile.get(file.path) ?? [];
-          list.push(ref.targetPath);
-          this.templateRuntimeImportsByFile.set(file.path, list);
-        }
-      }
+      this.updateTemplatePathRefsForFile(sortedFiles[fileIndex]!);
     }
 
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
@@ -1521,16 +1514,7 @@ export class ProjectIndex {
       const file = sortedFiles[fileIndex]!;
       this.templateRenderSites.push(...this.collectTemplateRenderSites(file));
     }
-    for (const site of this.templateRenderSites) {
-      if (!site.controllerClass || !site.targetPath) continue;
-      for (const templatePath of this.templateForwardClosure(site.targetPath)) {
-        const controllers = this.templateControllerClassesByFile.get(templatePath) ?? [];
-        if (!controllers.includes(site.controllerClass)) {
-          controllers.push(site.controllerClass);
-        }
-        this.templateControllerClassesByFile.set(templatePath, controllers);
-      }
-    }
+    this.rebuildTemplateControllerClasses();
   }
 
   private collectAssignVarKeys(file: IndexedFile): void {
@@ -1548,7 +1532,11 @@ export class ProjectIndex {
       const method = call.enclosingMethod ?? file.parse.enclosingMethod(call.range.start);
       const className = method?.className ?? this.classNameAtParse(file, call.range.start);
       if (!className) continue;
-      const list = this.assignVarKeysByClass.get(className) ?? [];
+      let list = this.assignVarKeysByClass.get(className);
+      if (!list) {
+        list = [];
+        this.assignVarKeysByClass.set(className, list);
+      }
       if (call.methodName === 'assignVars') {
         for (const entry of first.optionEntries ?? []) {
           list.push(this.templateContextKey(file, entry));
@@ -1576,7 +1564,14 @@ export class ProjectIndex {
           hitRange: { start: range.start, end: range.end },
         });
       }
-      this.assignVarKeysByClass.set(className, list);
+    }
+  }
+
+  private removeAssignVarKeysForFile(filePath: string): void {
+    for (const [className, list] of this.assignVarKeysByClass) {
+      const filtered = list.filter((key) => key.file.path !== filePath);
+      if (filtered.length === 0) this.assignVarKeysByClass.delete(className);
+      else this.assignVarKeysByClass.set(className, filtered);
     }
   }
 
@@ -2423,46 +2418,6 @@ export class ProjectIndex {
             if (!modules.has(binding.name)) modules.set(binding.name, binding);
           }
         }
-        if (call.methodName === 'addFields' && call.enclosingMethod?.className !== 'MAIN') {
-          const ownerClass = call.enclosingMethod?.className;
-          if (ownerClass) {
-            for (const arg of call.arguments) {
-              for (const entry of arg.optionEntries ?? []) {
-                if (!entry.key || entry.keyRange.start === entry.keyRange.end) continue;
-                this.addOrmFieldDeclaration({
-                  file,
-                  className: ownerClass,
-                  name: entry.key,
-                  range: entry.keyRange,
-                });
-              }
-            }
-          }
-        }
-        if (call.methodName === 'addField' && call.enclosingMethod?.className !== 'MAIN') {
-          const ownerClass = call.enclosingMethod?.className;
-          const arg = call.arguments[0];
-          if (ownerClass && arg) {
-            const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-            const parts = splitTopLevelSemicolon(text);
-            const first = parts[0];
-            if (first) {
-              const base = arg.contentRange.start + first.start;
-              const range = this.trimmedRange(base, first.text);
-              if (range) {
-                const name = file.text.slice(range.start, range.end);
-                if (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(name)) {
-                  this.addOrmFieldDeclaration({
-                    file,
-                    className: ownerClass,
-                    name,
-                    range,
-                  });
-                }
-              }
-            }
-          }
-        }
         if (
           (call.methodName === 'defProperty' ||
             call.methodName === 'defReadProperty' ||
@@ -2499,6 +2454,9 @@ export class ProjectIndex {
             this.dynamicPropertyClasses.add(ownerClass);
           }
         }
+      }
+      for (const declaration of this.collectOrmFieldDeclarationsForFile(file)) {
+        this.addOrmFieldDeclaration(declaration);
       }
     }
     const knownBases = new Set([
@@ -2547,26 +2505,19 @@ export class ProjectIndex {
     }
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
       if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
-      const file = sortedFiles[fileIndex]!;
-      for (const occurrence of file.parse.symbols.variables) {
-        if (occurrence.kind !== 'write') continue;
-        if (occurrence.propertyChain[0] !== 'core') continue;
-        if (!['self', 'aThis', 'this'].includes(occurrence.rawName)) continue;
-        const method = file.parse.enclosingMethod(occurrence.range.start);
-        if (method?.className !== 'pfModelChainMixin') continue;
-        const range = occurrence.propertyNameRanges[0];
-        if (!range) continue;
+      const definitions = this.collectCoreDefinitionsForFile(sortedFiles[fileIndex]!);
+      for (const entry of definitions) {
         if (
           this.coreDefinitions.some(
-            (entry) =>
-              entry.file === file &&
-              entry.range.start === range.start &&
-              entry.range.end === range.end,
+            (existing) =>
+              existing.file === entry.file &&
+              existing.range.start === entry.range.start &&
+              existing.range.end === entry.range.end,
           )
         ) {
           continue;
         }
-        this.coreDefinitions.push({ file, range });
+        this.coreDefinitions.push(entry);
       }
     }
     this.coreDefinitions.sort((a, b) =>
@@ -2662,36 +2613,12 @@ export class ProjectIndex {
     this.aliasInferenceStack.clear();
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
       if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
-      const file = sortedFiles[fileIndex]!;
-      for (const occurrence of file.parse.symbols.variables) {
-        if (!occurrence.node) continue;
-        const entries = this.extractHashEntriesFromPutNode(file, occurrence.node);
-        this.addHashKeyDeclarations(entries);
-      }
-      for (const call of file.parse.symbols.calls) {
-        if (
-          call.callSyntax === 'constructor' &&
-          call.className === 'hash' &&
-          call.methodName === 'create'
-        ) {
-          this.addHashKeyDeclarations(this.hashEntriesFromCall(file, call));
-        }
-      }
+      this.addHashKeyDeclarationsForFile(sortedFiles[fileIndex]!);
     }
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
       if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
       const file = sortedFiles[fileIndex]!;
-      const scopes = collectForeachScopes(file.parse, file.text);
-      if (scopes.length === 0) continue;
-      const bindings: ForeachBindingInfo[] = [];
-      for (const scope of scopes) {
-        const receiverTypes = this.resolveForeachReceiverTypes(file, scope.call);
-        if (!receiverTypes.some((type) => type.kind === 'hash')) continue;
-        bindings.push({
-          scope,
-          valueTypes: this.collectForeachValueTypes(receiverTypes),
-        });
-      }
+      const bindings = this.collectForeachBindingsForFile(file);
       if (bindings.length > 0) this.foreachBindingsByFile.set(file.path, bindings);
     }
   }
@@ -3531,6 +3458,7 @@ export class ProjectIndex {
       }
     }
     const existing = this.files.get(filePath);
+    const previousFile = existing ? { ...existing } : undefined;
     const previousParse = existing?.parse;
     const file: IndexedFile = existing ?? {
       path: filePath,
@@ -3582,8 +3510,17 @@ export class ProjectIndex {
       this.resolveIncludesForFile(file);
     }
     this.resolveTemplateEdgesForFile(file);
-    if (rebuildMetadata) yield* this.rebuildSymbolsSteps();
-    else this.updateCoreSymbolsForFile(filePath, previousParse, file);
+    if (rebuildMetadata) {
+      yield* this.rebuildSymbolsSteps();
+      return;
+    }
+    this.updateCoreSymbolsForFile(filePath, previousParse, file);
+    if (
+      this.initialized &&
+      (!previousFile || !this.updateMetadataIncrementally(previousFile, file))
+    ) {
+      yield* this.rebuildSymbolsSteps();
+    }
   }
 
   removeOpenDocumentOverride(uri: string): void {
@@ -3607,6 +3544,7 @@ export class ProjectIndex {
     if (!existing) return;
     if (this.isIgnoredPath(filePath)) {
       this.removeIndexedFile(filePath);
+      if (this.initialized) yield* this.rebuildSymbolsSteps();
       return;
     }
     let text: string;
@@ -3614,9 +3552,11 @@ export class ProjectIndex {
       text = fs.readFileSync(filePath, 'utf8');
     } catch {
       this.removeIndexedFile(filePath);
+      if (this.initialized) yield* this.rebuildSymbolsSteps();
       return;
     }
     const parsed = this.parseCached(filePath, text);
+    const previousFile = { ...existing };
     const previousParse = existing.parse;
     existing.text = text;
     existing.parse = parsed;
@@ -3626,7 +3566,504 @@ export class ProjectIndex {
     this.resolveIncludesForFile(existing);
     this.resolveTemplateEdgesForFile(existing);
     yield* this.resolveAllLinksSteps();
+    if (
+      this.initialized &&
+      !this.updateMetadataIncrementally(previousFile, existing)
+    ) {
+      yield* this.rebuildSymbolsSteps();
+    }
     yield;
+  }
+
+  private metadataOptionSignature(file: IndexedFile, entry: OptionEntry): string {
+    const text = file.text.slice(
+      entry.valueContentRange.start,
+      entry.valueContentRange.end,
+    );
+    const valueType = this.inferLiteralValueType(text, entry.valueSyntax) ?? '';
+    const nested = (entry.entries ?? [])
+      .map((child) => this.metadataOptionSignature(file, child))
+      .join(',');
+    return `${entry.key}|${entry.valueSyntax}|${valueType}|${nested}`;
+  }
+
+  private metadataSignature(file: IndexedFile): string {
+    const parsed = file.parse;
+    const parts: string[] = [parsed.isTemplate ? 'T' : 'P'];
+    const ormCallRanges = parsed.symbols.calls
+      .filter(
+        (call) => call.methodName === 'addFields' || call.methodName === 'addField',
+      )
+      .map((call) => call.range);
+    const insideOrmCall = (range: Range): boolean =>
+      ormCallRanges.some(
+        (ormRange) => range.start >= ormRange.start && range.end <= ormRange.end,
+      );
+    for (const decl of parsed.symbols.classes) {
+      parts.push(
+        `C:${decl.name}|${decl.baseName ?? ''}|${decl.options.join(',')}|${decl.isPartial ? 1 : 0}|${decl.allVarsLocal ? 1 : 0}`,
+      );
+    }
+    for (const method of parsed.symbols.methods) {
+      parts.push(
+        `M:${method.className}|${method.name}|${method.isStatic ? 1 : 0}|${method.implicitMain ? 1 : 0}|${method.allVarsLocal ? 1 : 0}|${method.explicitResult ? 1 : 0}|${method.parameters.map((parameter) => `${parameter.name}:${parameter.kind}`).join(',')}|${method.locals.map((local) => local.name).join(',')}`,
+      );
+    }
+    for (const directive of parsed.symbols.useDirectives) {
+      parts.push(`U:${directive.path}`);
+    }
+    for (const directive of parsed.symbols.templateDirectives) {
+      parts.push(`TD:${directive.kind}:${directive.path}`);
+    }
+    for (const call of parsed.symbols.calls) {
+      if (insideOrmCall(call.range)) continue;
+      const includeLiteral =
+        METADATA_LITERAL_CALLS.has(call.methodName) ||
+        (call.callSyntax === 'static' &&
+          (call.className === 'pfChainMixin' || call.className === 'pfModelChainMixin') &&
+          call.methodName === 'mixin');
+      const argumentsSignature = call.arguments
+        .map((arg) => {
+          const options = (arg.optionEntries ?? [])
+            .map((entry) => this.metadataOptionSignature(file, entry))
+            .join(',');
+          const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
+          const valueType = this.inferLiteralValueType(text, arg.syntax) ?? '';
+          const rawLiteral = includeLiteral
+            ? (arg.literalText ?? arg.stringValue ?? text.trim())
+            : '';
+          return `${arg.syntax}|${options}|${valueType}|${rawLiteral}`;
+        })
+        .join(';');
+      parts.push(
+        `K:${call.callSyntax}|${call.className ?? ''}|${call.methodName}|${call.receiverKind}|${call.receiverName ?? ''}|${(call.receiverSegments ?? []).join('.')}|${call.separator ?? ''}|${call.isRem ? 1 : 0}|${argumentsSignature}`,
+      );
+    }
+    for (const occurrence of parsed.symbols.variables) {
+      if (insideOrmCall(occurrence.range)) continue;
+      const method = parsed.enclosingMethod(occurrence.range.start);
+      const methodPart = method ? `${method.className}:${method.name}` : '';
+      const putType =
+        occurrence.kind === 'write' ? (this.inferPutType(file, occurrence.node) ?? '') : '';
+      const dollarDot =
+        file.text.slice(occurrence.range.start, occurrence.range.start + 2) === '$.'
+          ? 1
+          : 0;
+      parts.push(
+        `V:${occurrence.kind}|${occurrence.rawName}|${occurrence.name}|${occurrence.propertyChain.join('.')}|${methodPart}|${putType}|${dollarDot}`,
+      );
+    }
+    return parts.join('\n');
+  }
+
+  private updateMetadataIncrementally(
+    previousFile: IndexedFile,
+    file: IndexedFile,
+  ): boolean {
+    if (!this.initialized) return false;
+    if (this.metadataSignature(previousFile) !== this.metadataSignature(file)) {
+      return false;
+    }
+    this.updateTemplateMetadataForFile(file);
+    this.updateClassDefLiteralsForFile(file);
+    this.updateFileModulesAndExportedFields(file);
+    const ormChangedClasses = this.updateFileOrmFields(file);
+    this.remapHashRangesForFile(previousFile, file);
+    this.updateFileCoreDefinitions(file);
+    this.updateFileHashKeys(file);
+    this.updateFileForeachBindings(file);
+    this.invalidateKnownCachesForClasses(ormChangedClasses);
+    this.invalidateInferenceCachesForFile(file.path);
+    for (const [controllerClass, cached] of this.templateDefaultsCache) {
+      if (cached.keys.some((key) => key.file.path === file.path)) {
+        this.templateDefaultsCache.delete(controllerClass);
+      }
+    }
+    return true;
+  }
+
+  private invalidateKnownCachesForClasses(classes: Set<string>): void {
+    if (classes.size === 0) return;
+    const affected = new Set(classes);
+    for (const name of this.classDeclsByName.keys()) {
+      if (affected.has(name)) continue;
+      if (this.classLineage(name).some((cls) => affected.has(cls))) affected.add(name);
+    }
+    for (const cache of [
+      this.knownMemberNamesCache,
+      this.knownFieldNamesCache,
+      this.knownStorageFieldNamesCache,
+    ]) {
+      for (const key of [...cache.keys()]) {
+        if (affected.has(key)) cache.delete(key);
+      }
+    }
+  }
+
+  private invalidateInferenceCachesForFile(filePath: string): void {
+    for (const key of [...this.methodReturnTypesCache.keys()]) {
+      if (key.startsWith(`${filePath}|`)) this.methodReturnTypesCache.delete(key);
+    }
+    for (const key of [...this.localStaticTypesCache.keys()]) {
+      if (key.startsWith(`strict|${filePath}|`) || key.startsWith(`local|${filePath}|`)) {
+        this.localStaticTypesCache.delete(key);
+      }
+    }
+  }
+
+  private remapHashValueRanges(
+    values: StaticValue[] | undefined,
+    filePath: string,
+    mapRange: (range: Range) => Range,
+    seenEntries: WeakSet<object>,
+  ): void {
+    if (!values) return;
+    for (const value of values) {
+      if (value.kind !== 'hash' || !value.entries) continue;
+      for (const entry of value.entries) {
+        if (entry.file.path === filePath && !seenEntries.has(entry)) {
+          seenEntries.add(entry);
+          entry.range = mapRange(entry.range);
+        }
+        this.remapHashValueRanges(entry.valueTypes, filePath, mapRange, seenEntries);
+      }
+    }
+  }
+
+  private remapHashRangesForFile(previousFile: IndexedFile, file: IndexedFile): void {
+    const oldText = previousFile.text;
+    const newText = file.text;
+    const oldLength = oldText.length;
+    const newLength = newText.length;
+    let prefix = 0;
+    const maxPrefix = Math.min(oldLength, newLength);
+    while (prefix < maxPrefix && oldText[prefix] === newText[prefix]) prefix++;
+    let suffix = 0;
+    while (
+      suffix < oldLength - prefix &&
+      suffix < newLength - prefix &&
+      oldText[oldLength - 1 - suffix] === newText[newLength - 1 - suffix]
+    ) {
+      suffix++;
+    }
+    const delta = newLength - oldLength;
+    const mapOffset = (offset: number): number => {
+      if (offset <= prefix) return offset;
+      if (offset >= oldLength - suffix) return offset + delta;
+      return Math.max(0, Math.min(newLength, prefix + (offset - prefix)));
+    };
+    const mapRange = (range: Range): Range => ({
+      start: mapOffset(range.start),
+      end: mapOffset(range.end),
+    });
+    const seenEntries = new WeakSet<object>();
+    for (const byField of this.fieldTypesByClass.values()) {
+      for (const values of byField.values()) {
+        this.remapHashValueRanges(values, file.path, mapRange, seenEntries);
+      }
+    }
+    for (const values of this.assignedPropertyTypes.values()) {
+      this.remapHashValueRanges(values, file.path, mapRange, seenEntries);
+    }
+    for (const bindings of this.foreachBindingsByFile.values()) {
+      for (const binding of bindings) {
+        this.remapHashValueRanges(binding.valueTypes, file.path, mapRange, seenEntries);
+      }
+    }
+    for (const values of this.methodReturnTypesCache.values()) {
+      this.remapHashValueRanges(values, file.path, mapRange, seenEntries);
+    }
+    for (const values of this.localStaticTypesCache.values()) {
+      this.remapHashValueRanges(values, file.path, mapRange, seenEntries);
+    }
+  }
+
+  private updateTemplateMetadataForFile(file: IndexedFile): void {
+    const filePath = file.path;
+    if (this.isTemplateFile(file)) {
+      const className = templateClassNameForFile(filePath);
+      this.templateClassByFile.set(filePath, className);
+      this.templateFileByClass.set(className, filePath);
+      this.templateContextUsagesByFile.set(
+        filePath,
+        this.collectTemplateContextUsages(file),
+      );
+    } else {
+      this.templateClassByFile.delete(filePath);
+      const className = templateClassNameForFile(filePath);
+      if (this.templateFileByClass.get(className) === filePath) {
+        this.templateFileByClass.delete(className);
+      }
+      this.templateContextUsagesByFile.delete(filePath);
+    }
+    this.updateTemplatePathRefsForFile(file);
+    this.removeAssignVarKeysForFile(filePath);
+    if (!this.isTemplateFile(file)) this.collectAssignVarKeys(file);
+    this.templateRenderSites = this.templateRenderSites.filter(
+      (site) => site.file.path !== filePath,
+    );
+    this.templateRenderSites.push(...this.collectTemplateRenderSites(file));
+    this.rebuildTemplateControllerClasses();
+  }
+
+  private updateTemplatePathRefsForFile(file: IndexedFile): void {
+    const filePath = file.path;
+    const refs = this.collectTemplatePathRefs(file).map((ref) => {
+      const targetPath = this.resolveTemplatePath(file.path, ref.path);
+      return targetPath ? { ...ref, targetPath } : { ...ref };
+    });
+    this.templatePathRefsByFile.set(filePath, refs);
+    this.templateBaseByFile.delete(filePath);
+    this.templateImportsByFile.delete(filePath);
+    this.templateRuntimeImportsByFile.delete(filePath);
+    if (!this.isTemplateFile(file)) return;
+    const baseRefs = refs.filter((ref) => ref.kind === 'base');
+    if (baseRefs.length === 1 && baseRefs[0]!.targetPath) {
+      this.templateBaseByFile.set(filePath, baseRefs[0]!.targetPath);
+    }
+    for (const ref of refs) {
+      if (!ref.targetPath || ref.kind === 'base') continue;
+      if (ref.kind === 'import') {
+        const list = this.templateImportsByFile.get(filePath) ?? [];
+        list.push(ref.targetPath);
+        this.templateImportsByFile.set(filePath, list);
+      } else if (ref.kind === 'import-call') {
+        const list = this.templateRuntimeImportsByFile.get(filePath) ?? [];
+        list.push(ref.targetPath);
+        this.templateRuntimeImportsByFile.set(filePath, list);
+      }
+    }
+  }
+
+  private rebuildTemplateControllerClasses(): void {
+    this.templateControllerClassesByFile.clear();
+    for (const site of this.templateRenderSites) {
+      if (!site.controllerClass || !site.targetPath) continue;
+      for (const templatePath of this.templateForwardClosure(site.targetPath)) {
+        const controllers = this.templateControllerClassesByFile.get(templatePath) ?? [];
+        if (!controllers.includes(site.controllerClass)) {
+          controllers.push(site.controllerClass);
+        }
+        this.templateControllerClassesByFile.set(templatePath, controllers);
+      }
+    }
+  }
+
+  private updateClassDefLiteralsForFile(file: IndexedFile): void {
+    const literals = this.collectClassDefLiterals(file);
+    if (literals.length === 0) this.classDefLiteralsByFile.delete(file.path);
+    else this.classDefLiteralsByFile.set(file.path, literals);
+    this.classDefLiterals = [...this.classDefLiteralsByFile.entries()]
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+      .flatMap(([, entries]) => entries);
+  }
+
+  private updateFileModulesAndExportedFields(file: IndexedFile): void {
+    const filePath = file.path;
+    for (const [className, modules] of this.modulesByClass) {
+      for (const [name, binding] of modules) {
+        if (binding.file.path === filePath) modules.delete(name);
+      }
+      if (modules.size === 0) this.modulesByClass.delete(className);
+    }
+    for (const [className, fields] of this.exportedFieldsByClass) {
+      for (const [name, binding] of fields) {
+        if (binding.file.path === filePath) fields.delete(name);
+      }
+      if (fields.size === 0) this.exportedFieldsByClass.delete(className);
+    }
+    for (const call of file.parse.symbols.calls) {
+      const owner = call.enclosingMethod?.className;
+      if (!owner) continue;
+      if (
+        call.callSyntax === 'static' &&
+        (call.className === 'pfChainMixin' || call.className === 'pfModelChainMixin') &&
+        call.methodName === 'mixin'
+      ) {
+        this.chainClasses.add(owner);
+        if (call.className === 'pfModelChainMixin') this.modelChainClasses.add(owner);
+        const exported = this.extractExportedFields(file, call);
+        if (exported.length > 0) {
+          let fields = this.exportedFieldsByClass.get(owner);
+          if (!fields) {
+            fields = new Map();
+            this.exportedFieldsByClass.set(owner, fields);
+          }
+          for (const field of exported) {
+            if (!fields.has(field.name)) {
+              fields.set(field.name, {
+                file,
+                range: field.range,
+                ...(field.variableName ? { variableName: field.variableName } : {}),
+              });
+            }
+          }
+        }
+      }
+      if (call.methodName === 'assignModule') {
+        this.chainClasses.add(owner);
+        const binding = this.parseAssignModuleCall(file, call);
+        if (binding) {
+          let modules = this.modulesByClass.get(owner);
+          if (!modules) {
+            modules = new Map();
+            this.modulesByClass.set(owner, modules);
+          }
+          if (!modules.has(binding.name)) modules.set(binding.name, binding);
+        }
+      }
+    }
+  }
+
+  private collectOrmFieldDeclarationsForFile(file: IndexedFile): OrmFieldDeclaration[] {
+    const declarations: OrmFieldDeclaration[] = [];
+    const seen = new Set<string>();
+    const add = (className: string, name: string, range: Range): void => {
+      const key = `${className}|${name}|${range.start}:${range.end}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      declarations.push({ file, className, name, range });
+    };
+    for (const call of file.parse.symbols.calls) {
+      const ownerClass = call.enclosingMethod?.className;
+      if (!ownerClass || ownerClass === 'MAIN') continue;
+      if (call.methodName === 'addFields') {
+        for (const arg of call.arguments) {
+          for (const entry of arg.optionEntries ?? []) {
+            if (!entry.key || entry.keyRange.start === entry.keyRange.end) continue;
+            add(ownerClass, entry.key, entry.keyRange);
+          }
+        }
+      } else if (call.methodName === 'addField') {
+        const arg = call.arguments[0];
+        if (!arg) continue;
+        const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
+        const parts = splitTopLevelSemicolon(text);
+        const first = parts[0];
+        if (!first) continue;
+        const base = arg.contentRange.start + first.start;
+        const range = this.trimmedRange(base, first.text);
+        if (!range) continue;
+        const name = file.text.slice(range.start, range.end);
+        if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(name)) continue;
+        add(ownerClass, name, range);
+      }
+    }
+    return declarations;
+  }
+
+  private updateFileOrmFields(file: IndexedFile): Set<string> {
+    const filePath = file.path;
+    const previous = this.ormFields.filter(
+      (declaration) => declaration.file.path === filePath,
+    );
+    const retained = this.ormFields.filter(
+      (declaration) => declaration.file.path !== filePath,
+    );
+    const declarations = this.collectOrmFieldDeclarationsForFile(file);
+    let insertAt = retained.length;
+    for (let i = 0; i < retained.length; i++) {
+      if (retained[i]!.file.path > filePath) {
+        insertAt = i;
+        break;
+      }
+    }
+    retained.splice(insertAt, 0, ...declarations);
+    const changed =
+      previous.length !== declarations.length ||
+      previous.some(
+        (declaration, index) =>
+          declaration.className !== declarations[index]?.className ||
+          declaration.name !== declarations[index]?.name ||
+          declaration.range.start !== declarations[index]?.range.start ||
+          declaration.range.end !== declarations[index]?.range.end,
+      );
+    if (changed) {
+      this.ormFields = retained;
+      this.ormFieldDeclarationsCache = undefined;
+    }
+    const changedClasses = new Set<string>();
+    if (changed) {
+      for (const declaration of [...previous, ...declarations]) {
+        changedClasses.add(declaration.className);
+      }
+    }
+    return changedClasses;
+  }
+
+  private collectCoreDefinitionsForFile(
+    file: IndexedFile,
+  ): Array<{ file: IndexedFile; range: Range }> {
+    const definitions: Array<{ file: IndexedFile; range: Range }> = [];
+    const seen = new Set<string>();
+    for (const occurrence of file.parse.symbols.variables) {
+      if (occurrence.kind !== 'write') continue;
+      if (occurrence.propertyChain[0] !== 'core') continue;
+      if (!['self', 'aThis', 'this'].includes(occurrence.rawName)) continue;
+      const method = file.parse.enclosingMethod(occurrence.range.start);
+      if (method?.className !== 'pfModelChainMixin') continue;
+      const range = occurrence.propertyNameRanges[0];
+      if (!range) continue;
+      const key = `${range.start}:${range.end}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      definitions.push({ file, range });
+    }
+    return definitions;
+  }
+
+  private updateFileCoreDefinitions(file: IndexedFile): void {
+    const filePath = file.path;
+    const retained = this.coreDefinitions.filter((entry) => entry.file.path !== filePath);
+    const added = this.collectCoreDefinitionsForFile(file);
+    this.coreDefinitions = retained
+      .concat(added)
+      .sort((left, right) =>
+        compareLocations(locationAt(left.file, left.range), locationAt(right.file, right.range)),
+      );
+  }
+
+  private addHashKeyDeclarationsForFile(file: IndexedFile): void {
+    for (const occurrence of file.parse.symbols.variables) {
+      if (!occurrence.node) continue;
+      const entries = this.extractHashEntriesFromPutNode(file, occurrence.node);
+      this.addHashKeyDeclarations(entries);
+    }
+    for (const call of file.parse.symbols.calls) {
+      if (
+        call.callSyntax === 'constructor' &&
+        call.className === 'hash' &&
+        call.methodName === 'create'
+      ) {
+        this.addHashKeyDeclarations(this.hashEntriesFromCall(file, call));
+      }
+    }
+  }
+
+  private updateFileHashKeys(file: IndexedFile): void {
+    this.hashKeyDeclarationsByFile.delete(file.path);
+    this.addHashKeyDeclarationsForFile(file);
+  }
+
+  private updateFileForeachBindings(file: IndexedFile): void {
+    this.foreachBindingsByFile.delete(file.path);
+    const bindings = this.collectForeachBindingsForFile(file);
+    if (bindings.length > 0) this.foreachBindingsByFile.set(file.path, bindings);
+  }
+
+  private collectForeachBindingsForFile(file: IndexedFile): ForeachBindingInfo[] {
+    const scopes = collectForeachScopes(file.parse, file.text);
+    if (scopes.length === 0) return [];
+    const bindings: ForeachBindingInfo[] = [];
+    for (const scope of scopes) {
+      const receiverTypes = this.resolveForeachReceiverTypes(file, scope.call);
+      if (!receiverTypes.some((type) => type.kind === 'hash')) continue;
+      bindings.push({
+        scope,
+        valueTypes: this.collectForeachValueTypes(receiverTypes),
+      });
+    }
+    return bindings;
   }
 
   syncFileFromDisk(filePath: string): boolean {
@@ -3644,13 +4081,17 @@ export class ProjectIndex {
     }
     if (this.overlays.has(canonical)) return false;
     if (this.isIgnoredPath(canonical)) {
-      return existing ? this.removeIndexedFile(canonical) : false;
+      const removed = existing ? this.removeIndexedFile(canonical) : false;
+      if (removed && this.initialized) runStepsSync(this.rebuildSymbolsSteps());
+      return removed;
     }
     let text: string;
     try {
       text = fs.readFileSync(canonical, 'utf8');
     } catch {
-      return existing ? this.removeIndexedFile(canonical) : false;
+      const removed = existing ? this.removeIndexedFile(canonical) : false;
+      if (removed && this.initialized) runStepsSync(this.rebuildSymbolsSteps());
+      return removed;
     }
     const isParserFile = /\.(p|pt)$/i.test(canonical);
     if (!existing) {
@@ -3662,6 +4103,7 @@ export class ProjectIndex {
       if (exclude.length > 0 && matchesAnyGlob(canonical, exclude, this.root)) return false;
     }
     const parsed = this.parseCached(canonical, text);
+    const previousFile = existing ? { ...existing } : undefined;
     const previousParse = existing?.parse;
     const file: IndexedFile = existing ?? {
       path: canonical,
@@ -3679,6 +4121,14 @@ export class ProjectIndex {
     this.edges = this.edges.filter((e) => e.fromPath !== canonical);
     this.resolveIncludesForFile(file);
     this.resolveTemplateEdgesForFile(file);
+    if (this.initialized) {
+      if (
+        !previousFile ||
+        !this.updateMetadataIncrementally(previousFile, file)
+      ) {
+        runStepsSync(this.rebuildSymbolsSteps());
+      }
+    }
     return true;
   }
 

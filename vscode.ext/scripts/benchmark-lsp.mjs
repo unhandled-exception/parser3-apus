@@ -170,12 +170,18 @@ async function measure(label, fn, count = repeats) {
   return result;
 }
 
+function editedTargetText(original) {
+  return original.includes('# single marker')
+    ? original
+        .replace('# single marker', '## single marker')
+        .replace('  $lMissing[1]', '  $lMissing[2]')
+    : `${original}\n# benchmark edit\n`;
+}
+
 async function runLspEditFlow(roots, targetPath) {
   const uri = pathToFileURL(targetPath).href;
   const original = fs.readFileSync(targetPath, 'utf8');
-  const updated = original.includes('# single marker')
-    ? original.replace('# single marker', '## single marker')
-    : `${original}\n# benchmark edit\n`;
+  const updated = editedTargetText(original);
   const child = cp.spawn(process.execPath, [serverBundle, '--stdio'], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {
@@ -398,10 +404,47 @@ async function main() {
       );
     }
 
+    const originalTarget = fs.readFileSync(fixture.targetPath, 'utf8');
+    const editedTarget = editedTargetText(originalTarget);
+    const rebuildsBefore = project.getStats().metadataRebuilds;
     await measure(
-      'refreshMetadataAsync after edit',
+      'incremental method-body edit (updateOpenDocumentAsync)',
+      () =>
+        workspace.updateOpenDocumentAsync(
+          pathToFileURL(fixture.targetPath).href,
+          editedTarget,
+          parse(editedTarget, { file: fixture.targetPath }),
+          undefined,
+          false,
+        ),
+      1,
+    );
+    console.log(
+      `metadata rebuilds for body edit: ${project.getStats().metadataRebuilds - rebuildsBefore}`,
+    );
+
+    await measure(
+      'explicit refreshMetadataAsync after body edit',
       () => workspace.refreshMetadataAsync(),
       1,
+    );
+
+    const structuralTarget = `${editedTarget}\n@CLASS\nBenchExtra\n@run[]\n  $result[ok]\n`;
+    const structuralRebuildsBefore = project.getStats().metadataRebuilds;
+    await measure(
+      'structural edit (updateOpenDocumentAsync)',
+      () =>
+        workspace.updateOpenDocumentAsync(
+          pathToFileURL(fixture.targetPath).href,
+          structuralTarget,
+          parse(structuralTarget, { file: fixture.targetPath }),
+          undefined,
+          false,
+        ),
+      1,
+    );
+    console.log(
+      `metadata rebuilds for structural edit: ${project.getStats().metadataRebuilds - structuralRebuildsBefore}`,
     );
 
     await runLspEditFlow(fixture.roots, fixture.targetPath);
