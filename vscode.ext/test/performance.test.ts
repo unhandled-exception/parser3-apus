@@ -173,7 +173,9 @@ describe('hot path caches', () => {
     );
     const updated = validateCatalog({ projectRoots: [dir], configDir: cfg });
     expect(updated.errors).toEqual([]);
+    const initializationsBefore = project.getStats().fullInitializations;
     project.updateSnapshot(updated.snapshot);
+    expect(project.getStats().fullInitializations).toBe(initializationsBefore + 1);
     expect(
       project
         .getFiles()
@@ -364,6 +366,50 @@ describe('incremental metadata updates', () => {
     expect(project.getKnownMemberNames('Model').has('foo')).toBe(false);
   });
 
+  it('updates class fields on a structural edit like a full rebuild', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'model.p');
+    const text = [
+      '@CLASS',
+      'Model',
+      '@OPTIONS',
+      'locals',
+      '@create[]',
+      '  $self.fieldA[1]',
+      '@run[]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const before = project.getStats();
+    expect(project.getKnownStorageFieldNames('Model').has('fieldA')).toBe(true);
+
+    const edited = text.replace('$self.fieldA[1]', '$self.fieldB[1]');
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(filePath).href,
+      edited,
+      parse(edited, { file: filePath }),
+      undefined,
+      false,
+    );
+    expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds + 1);
+    const fieldsAfterIncremental = [...project.getKnownStorageFieldNames('Model')].sort();
+    expect(fieldsAfterIncremental).toContain('fieldB');
+    expect(fieldsAfterIncremental).not.toContain('fieldA');
+    await workspace.refreshMetadataAsync();
+    expect([...project.getKnownStorageFieldNames('Model')].sort()).toEqual(
+      fieldsAfterIncremental,
+    );
+  });
+
   it('keeps untouched projects metadata fresh after an edit in another project', async () => {
     const parent = tmpDir();
     const rootA = path.join(parent, 'rootA');
@@ -476,11 +522,19 @@ describe('incremental metadata updates', () => {
     );
     expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds);
     const afterIncremental = collectQueries();
+    const fieldOrderAfterIncremental = project
+      .getOrmFieldDeclarations()
+      .map((field) => `${field.className}.${field.name}`);
     expect(
       afterIncremental.diagnostics.some((diagnostic) => diagnostic.code === 'option-key'),
     ).toBe(false);
     await workspace.refreshMetadataAsync();
     expect(collectQueries()).toEqual(afterIncremental);
+    expect(
+      project
+        .getOrmFieldDeclarations()
+        .map((field) => `${field.className}.${field.name}`),
+    ).toEqual(fieldOrderAfterIncremental);
   });
 });
 

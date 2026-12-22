@@ -3674,6 +3674,11 @@ export class ProjectIndex {
     this.updateFileForeachBindings(file);
     this.invalidateKnownCachesForClasses(ormChangedClasses);
     this.invalidateInferenceCachesForFile(file.path);
+    for (const [controllerClass, cached] of this.templateDefaultsCache) {
+      if (cached.keys.some((key) => key.file.path === file.path)) {
+        this.templateDefaultsCache.delete(controllerClass);
+      }
+    }
     return true;
   }
 
@@ -3764,6 +3769,12 @@ export class ProjectIndex {
       for (const binding of bindings) {
         this.remapHashValueRanges(binding.valueTypes, file.path, mapRange, seenEntries);
       }
+    }
+    for (const values of this.methodReturnTypesCache.values()) {
+      this.remapHashValueRanges(values, file.path, mapRange, seenEntries);
+    }
+    for (const values of this.localStaticTypesCache.values()) {
+      this.remapHashValueRanges(values, file.path, mapRange, seenEntries);
     }
   }
 

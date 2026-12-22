@@ -417,6 +417,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       await runWorkspaceTask(async () => {
         await workspace?.syncPathsFromDiskAsync(paths, () => shuttingDown);
       });
+      finishDocumentMetadataUpdate();
     }
     if (metadataRefreshPromise) await metadataRefreshPromise;
     if (!metadataDirty) return;
