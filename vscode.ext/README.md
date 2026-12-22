@@ -9,7 +9,7 @@ Parser3 APUS — самостоятельное расширение Parser3 д
 Установите `.vsix` из GitHub Release (`code-vX.Y.Z`) через **Extensions → … →
 Install from VSIX…**. Расширение активируется только при открытии документа
 Parser3 (`onLanguage:parser3`) и запускает один языковой сервер на окно.
-Встроенный сервер работает в Node.js, встроенном в VS Code (`process.execPath`
+Языковой сервер работает в Node.js внутри VS Code (`process.execPath`
 с `ELECTRON_RUN_AS_NODE=1`), поэтому системный Node.js не нужен. История
 изменений — в
 [CHANGELOG.md](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/vscode.ext/CHANGELOG.md).
@@ -260,7 +260,7 @@ Parser3 APUS is an independent Parser3 extension for VS Code. Extension ID:
 Install the `.vsix` from the GitHub Release (`code-vX.Y.Z`) via **Extensions →
 … → Install from VSIX…**. The extension activates only when you open a Parser3
 document (`onLanguage:parser3`) and starts one language server per window. The
-bundled server runs in the Node.js built into VS Code (`process.execPath` with
+language server runs in Node.js inside VS Code (`process.execPath` with
 `ELECTRON_RUN_AS_NODE=1`), so you do not need a system Node.js. Release notes
 live in
 [CHANGELOG.md](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/vscode.ext/CHANGELOG.md).

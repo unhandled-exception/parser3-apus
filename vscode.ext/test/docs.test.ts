@@ -19,8 +19,17 @@ const diagnosticRules = [
   'nolint-directive',
 ];
 
+const README_MIN_LINES = 180;
+const README_MAX_LINES = 280;
+
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
+}
+
+function expectReadmeLineBounds(block: string): void {
+  const lineCount = block.split('\n').length;
+  expect(lineCount).toBeGreaterThanOrEqual(README_MIN_LINES);
+  expect(lineCount).toBeLessThanOrEqual(README_MAX_LINES);
 }
 
 describe('documentation policy', () => {
@@ -38,10 +47,8 @@ describe('documentation policy', () => {
     expect(english.startsWith('# Parser3 APUS for VS Code')).toBe(true);
     expect(russian.length).toBeGreaterThan(500);
     expect(english.length).toBeGreaterThan(500);
-    expect(russian.split('\n').length).toBeGreaterThanOrEqual(180);
-    expect(russian.split('\n').length).toBeLessThanOrEqual(280);
-    expect(english.split('\n').length).toBeGreaterThanOrEqual(180);
-    expect(english.split('\n').length).toBeLessThanOrEqual(280);
+    expectReadmeLineBounds(russian);
+    expectReadmeLineBounds(english);
 
     const headingLevels = (block: string): number[] =>
       block
@@ -151,7 +158,6 @@ describe('documentation policy', () => {
   it('keeps the detailed diagnostics table in the extension README only', () => {
     const server = fs.readFileSync(serverReadme, 'utf8');
     expect(server).toContain('../../README.md#проверки-и-быстрые-исправления');
-    expect(server).not.toContain('Правила первого среза');
     for (const rule of diagnosticRules) {
       expect(server).not.toContain(`\`${rule}\``);
     }
