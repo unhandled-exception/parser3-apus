@@ -1861,14 +1861,52 @@ describe('LSP server over stdio', () => {
           context: { diagnostics: [] },
         })
       ).result as Array<{ title: string; edit?: { changes: Record<string, any[]> } }>;
-      const quickFix = actions.find((action) => action.title === 'Заменить «#» на «##»');
-      expect(quickFix?.edit?.changes[uri][0]).toMatchObject({
-        newText: '##',
-        range: {
-          start: { line: 9, character: 0 },
-          end: { line: 9, character: 1 },
-        },
-      });
+      expect(actions.map((action) => action.title)).toEqual([
+        'Заменить все «#» на «##» в методе',
+        'Подавить правило «method-doc-marker» в классе',
+      ]);
+      const quickFix = actions.find(
+        (action) => action.title === 'Заменить все «#» на «##» в методе',
+      );
+      expect(quickFix?.edit?.changes[uri]).toEqual([
+        expect.objectContaining({
+          newText: '##',
+          range: {
+            start: { line: 9, character: 0 },
+            end: { line: 9, character: 1 },
+          },
+        }),
+        expect.objectContaining({
+          newText: '##',
+          range: {
+            start: { line: 10, character: 0 },
+            end: { line: 10, character: 1 },
+          },
+        }),
+      ]);
+      const templateActions = (
+        await client.request('textDocument/codeAction', {
+          textDocument: { uri: templateUri },
+          range: { start: { line: 1, character: 0 }, end: { line: 1, character: 1 } },
+          context: { diagnostics: [] },
+        })
+      ).result as Array<{ title: string; edit?: { changes: Record<string, any[]> } }>;
+      expect(templateActions.map((action) => action.title)).toEqual([
+        'Заменить «#» на «##»',
+        'Подавить правило «method-doc-marker» в файле',
+      ]);
+      const fileFix = templateActions.find(
+        (action) => action.title === 'Подавить правило «method-doc-marker» в файле',
+      );
+      expect(fileFix?.edit?.changes[templateUri]).toEqual([
+        expect.objectContaining({
+          newText: '# nolint: method-doc-marker\n',
+          range: {
+            start: { line: 0, character: 0 },
+            end: { line: 0, character: 0 },
+          },
+        }),
+      ]);
     } finally {
       await client.close();
     }

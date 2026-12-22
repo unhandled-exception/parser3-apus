@@ -93,7 +93,7 @@ export function localDiagnosticRuleSettings(
   return diagnosticRuleSettingsFor(LOCAL_DIAGNOSTIC_RULE_IDS, rules);
 }
 
-const SUPPRESSIBLE_RULE_IDS = DIAGNOSTIC_RULE_IDS.filter(
+export const SUPPRESSIBLE_RULE_IDS: readonly DiagnosticRuleId[] = DIAGNOSTIC_RULE_IDS.filter(
   (rule) => rule !== 'nolint-directive',
 );
 
