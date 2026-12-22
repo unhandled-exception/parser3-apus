@@ -502,12 +502,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       }
       return;
     }
-    markMetadataDirty();
     void runWorkspaceTask(async () => {
       await workspace?.updateOpenDocumentAsync(uri, text, parsed, () => shuttingDown, false);
     })
       .then(() => {
-        if (!shuttingDown) scheduleMetadataRefresh();
+        if (shuttingDown) return;
+        republishAllDiagnostics();
+        pruneWorkspaceScanDiagnostics();
       })
       .catch((err) => {
         output('warn', `document update failed: ${(err as Error).message}`);
@@ -847,12 +848,13 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     documents.close(uri);
     workspaceScan.delete(uri);
     sendDiagnostics(uri, []);
-    markMetadataDirty();
     void runWorkspaceTask(async () => {
       await workspace?.closeDocumentAsync(uri, () => shuttingDown);
     })
       .then(() => {
-        if (!shuttingDown) scheduleMetadataRefresh();
+        if (shuttingDown) return;
+        republishAllDiagnostics();
+        pruneWorkspaceScanDiagnostics();
       })
       .catch((err) => {
         output('warn', `document close update failed: ${(err as Error).message}`);

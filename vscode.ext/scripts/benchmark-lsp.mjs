@@ -174,7 +174,9 @@ async function runLspEditFlow(roots, targetPath) {
   const uri = pathToFileURL(targetPath).href;
   const original = fs.readFileSync(targetPath, 'utf8');
   const updated = original.includes('# single marker')
-    ? original.replace('# single marker', '## single marker')
+    ? original
+        .replace('# single marker', '## single marker')
+        .replace('  $lMissing[1]', '  $lMissing[2]')
     : `${original}\n# benchmark edit\n`;
   const child = cp.spawn(process.execPath, [serverBundle, '--stdio'], {
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -398,8 +400,31 @@ async function main() {
       );
     }
 
+    const originalTarget = fs.readFileSync(fixture.targetPath, 'utf8');
+    const editedTarget = originalTarget.includes('# single marker')
+      ? originalTarget
+          .replace('# single marker', '## single marker')
+          .replace('  $lMissing[1]', '  $lMissing[2]')
+      : `${originalTarget}\n# benchmark edit\n`;
+    const rebuildsBefore = project.getStats().metadataRebuilds;
     await measure(
-      'refreshMetadataAsync after edit',
+      'incremental method-body edit (updateOpenDocumentAsync)',
+      () =>
+        workspace.updateOpenDocumentAsync(
+          pathToFileURL(fixture.targetPath).href,
+          editedTarget,
+          parse(editedTarget, { file: fixture.targetPath }),
+          undefined,
+          false,
+        ),
+      1,
+    );
+    console.log(
+      `metadata rebuilds for body edit: ${project.getStats().metadataRebuilds - rebuildsBefore}`,
+    );
+
+    await measure(
+      'explicit refreshMetadataAsync after edit',
       () => workspace.refreshMetadataAsync(),
       1,
     );

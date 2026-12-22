@@ -10,6 +10,10 @@ import {
   ProjectIndex,
   WorkspaceManager,
   collectDiagnostics,
+  getDefinition,
+  getHover,
+  getReferences,
+  getRenameEdits,
   localDiagnosticRuleSettings,
 } from '../packages/server/src';
 
@@ -255,6 +259,126 @@ describe('hot path caches', () => {
     for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
     expect(collectDiagnostics({ file, project, rules })).toEqual([]);
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('incremental metadata updates', () => {
+  it('updates metadata ranges for a body-only edit without a full metadata rebuild', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'model.p');
+    const text = [
+      '@CLASS',
+      'Model',
+      '@OPTIONS',
+      'locals',
+      '@create[]',
+      '  ^self.addFields[$.field[]]',
+      '@run[]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const before = project.getStats();
+    const oldField = project.getOrmFieldDeclarations().find((field) => field.name === 'field')!;
+    const edited = text
+      .replace('@OPTIONS\nlocals\n@create[]', '@OPTIONS\nlocals\n\n@create[]')
+      .replace('$result[ok]', '$result[changed]');
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(filePath).href,
+      edited,
+      parse(edited, { file: filePath }),
+      undefined,
+      false,
+    );
+    expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds);
+    const newField = project
+      .getOrmFieldDeclarations()
+      .find((candidate) => candidate.name === 'field')!;
+    expect(newField.range.start).toBeGreaterThan(oldField.range.start);
+    expect(edited.slice(newField.range.start, newField.range.end)).toBe('field');
+  });
+
+  it('updates dependent ORM diagnostics after a model edit like a full rebuild', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const modelPath = path.join(dir, 'model.p');
+    const userPath = path.join(dir, 'user.p');
+    const modelText = [
+      '@CLASS',
+      'Model',
+      '@OPTIONS',
+      'locals',
+      '@create[]',
+      '  ^self.addFields[$.isAdmn[]]',
+      '',
+    ].join('\n');
+    const userText = [
+      '@USE',
+      'model.p',
+      '@CLASS',
+      'User',
+      '@OPTIONS',
+      'locals',
+      '@create[]',
+      '  $self.model[^Model::create[]]',
+      '@run[]',
+      '  ^self.model.new[$.isAdmin[true]]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(modelPath, modelText);
+    fs.writeFileSync(userPath, userText);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const before = project.getStats();
+    const collectUser = () => {
+      const file = project.getFile(userPath)!;
+      return collectDiagnostics({ file, project, rules: DEFAULT_DIAGNOSTIC_RULES });
+    };
+    const userUri = pathToFileURL(userPath).href;
+    const offsetOf = (needle: string, delta = 0) => {
+      const offset = userText.indexOf(needle) + delta;
+      const before = userText.slice(0, offset).split('\n');
+      return { line: before.length - 1, character: before[before.length - 1]!.length };
+    };
+    const collectQueries = () => ({
+      diagnostics: collectUser(),
+      hover: getHover(workspace, userUri, offsetOf('.new', 1)),
+      definition: getDefinition(workspace, userUri, offsetOf('Model::create', 1)),
+      references: getReferences(workspace, userUri, offsetOf('@run', 1), true),
+      rename: getRenameEdits(workspace, userUri, offsetOf('@run', 1), 'execute'),
+    });
+    expect(
+      collectUser().some((diagnostic) => diagnostic.code === 'option-key'),
+    ).toBe(true);
+
+    const edited = modelText.replace('$.isAdmn[]', '$.isAdmin[]');
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(modelPath).href,
+      edited,
+      parse(edited, { file: modelPath }),
+      undefined,
+      false,
+    );
+    expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds);
+    const afterIncremental = collectQueries();
+    expect(
+      afterIncremental.diagnostics.some((diagnostic) => diagnostic.code === 'option-key'),
+    ).toBe(false);
+    await workspace.refreshMetadataAsync();
+    expect(collectQueries()).toEqual(afterIncremental);
   });
 });
 
