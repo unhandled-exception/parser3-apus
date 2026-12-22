@@ -1485,29 +1485,7 @@ export class ProjectIndex {
 
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
       if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
-      const file = sortedFiles[fileIndex]!;
-      const refs = this.collectTemplatePathRefs(file).map((ref) => {
-        const targetPath = this.resolveTemplatePath(file.path, ref.path);
-        return targetPath ? { ...ref, targetPath } : { ...ref };
-      });
-      this.templatePathRefsByFile.set(file.path, refs);
-      if (!this.isTemplateFile(file)) continue;
-      const baseRefs = refs.filter((ref) => ref.kind === 'base');
-      if (baseRefs.length === 1 && baseRefs[0]!.targetPath) {
-        this.templateBaseByFile.set(file.path, baseRefs[0]!.targetPath);
-      }
-      for (const ref of refs) {
-        if (!ref.targetPath || ref.kind === 'base') continue;
-        if (ref.kind === 'import') {
-          const list = this.templateImportsByFile.get(file.path) ?? [];
-          list.push(ref.targetPath);
-          this.templateImportsByFile.set(file.path, list);
-        } else if (ref.kind === 'import-call') {
-          const list = this.templateRuntimeImportsByFile.get(file.path) ?? [];
-          list.push(ref.targetPath);
-          this.templateRuntimeImportsByFile.set(file.path, list);
-        }
-      }
+      this.updateTemplatePathRefsForFile(sortedFiles[fileIndex]!);
     }
 
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
@@ -2437,46 +2415,6 @@ export class ProjectIndex {
             if (!modules.has(binding.name)) modules.set(binding.name, binding);
           }
         }
-        if (call.methodName === 'addFields' && call.enclosingMethod?.className !== 'MAIN') {
-          const ownerClass = call.enclosingMethod?.className;
-          if (ownerClass) {
-            for (const arg of call.arguments) {
-              for (const entry of arg.optionEntries ?? []) {
-                if (!entry.key || entry.keyRange.start === entry.keyRange.end) continue;
-                this.addOrmFieldDeclaration({
-                  file,
-                  className: ownerClass,
-                  name: entry.key,
-                  range: entry.keyRange,
-                });
-              }
-            }
-          }
-        }
-        if (call.methodName === 'addField' && call.enclosingMethod?.className !== 'MAIN') {
-          const ownerClass = call.enclosingMethod?.className;
-          const arg = call.arguments[0];
-          if (ownerClass && arg) {
-            const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-            const parts = splitTopLevelSemicolon(text);
-            const first = parts[0];
-            if (first) {
-              const base = arg.contentRange.start + first.start;
-              const range = this.trimmedRange(base, first.text);
-              if (range) {
-                const name = file.text.slice(range.start, range.end);
-                if (/^[A-Za-z_][A-Za-z0-9_-]*$/.test(name)) {
-                  this.addOrmFieldDeclaration({
-                    file,
-                    className: ownerClass,
-                    name,
-                    range,
-                  });
-                }
-              }
-            }
-          }
-        }
         if (
           (call.methodName === 'defProperty' ||
             call.methodName === 'defReadProperty' ||
@@ -2513,6 +2451,9 @@ export class ProjectIndex {
             this.dynamicPropertyClasses.add(ownerClass);
           }
         }
+      }
+      for (const declaration of this.collectOrmFieldDeclarationsForFile(file)) {
+        this.addOrmFieldDeclaration(declaration);
       }
     }
     const knownBases = new Set([
@@ -3755,6 +3696,18 @@ export class ProjectIndex {
       }
       this.templateContextUsagesByFile.delete(filePath);
     }
+    this.updateTemplatePathRefsForFile(file);
+    this.removeAssignVarKeysForFile(filePath);
+    if (!this.isTemplateFile(file)) this.collectAssignVarKeys(file);
+    this.templateRenderSites = this.templateRenderSites.filter(
+      (site) => site.file.path !== filePath,
+    );
+    this.templateRenderSites.push(...this.collectTemplateRenderSites(file));
+    this.rebuildTemplateControllerClasses();
+  }
+
+  private updateTemplatePathRefsForFile(file: IndexedFile): void {
+    const filePath = file.path;
     const refs = this.collectTemplatePathRefs(file).map((ref) => {
       const targetPath = this.resolveTemplatePath(file.path, ref.path);
       return targetPath ? { ...ref, targetPath } : { ...ref };
@@ -3763,31 +3716,23 @@ export class ProjectIndex {
     this.templateBaseByFile.delete(filePath);
     this.templateImportsByFile.delete(filePath);
     this.templateRuntimeImportsByFile.delete(filePath);
-    if (this.isTemplateFile(file)) {
-      const baseRefs = refs.filter((ref) => ref.kind === 'base');
-      if (baseRefs.length === 1 && baseRefs[0]!.targetPath) {
-        this.templateBaseByFile.set(filePath, baseRefs[0]!.targetPath);
-      }
-      for (const ref of refs) {
-        if (!ref.targetPath || ref.kind === 'base') continue;
-        if (ref.kind === 'import') {
-          const list = this.templateImportsByFile.get(filePath) ?? [];
-          list.push(ref.targetPath);
-          this.templateImportsByFile.set(filePath, list);
-        } else if (ref.kind === 'import-call') {
-          const list = this.templateRuntimeImportsByFile.get(filePath) ?? [];
-          list.push(ref.targetPath);
-          this.templateRuntimeImportsByFile.set(filePath, list);
-        }
+    if (!this.isTemplateFile(file)) return;
+    const baseRefs = refs.filter((ref) => ref.kind === 'base');
+    if (baseRefs.length === 1 && baseRefs[0]!.targetPath) {
+      this.templateBaseByFile.set(filePath, baseRefs[0]!.targetPath);
+    }
+    for (const ref of refs) {
+      if (!ref.targetPath || ref.kind === 'base') continue;
+      if (ref.kind === 'import') {
+        const list = this.templateImportsByFile.get(filePath) ?? [];
+        list.push(ref.targetPath);
+        this.templateImportsByFile.set(filePath, list);
+      } else if (ref.kind === 'import-call') {
+        const list = this.templateRuntimeImportsByFile.get(filePath) ?? [];
+        list.push(ref.targetPath);
+        this.templateRuntimeImportsByFile.set(filePath, list);
       }
     }
-    this.removeAssignVarKeysForFile(filePath);
-    if (!this.isTemplateFile(file)) this.collectAssignVarKeys(file);
-    this.templateRenderSites = this.templateRenderSites.filter(
-      (site) => site.file.path !== filePath,
-    );
-    this.templateRenderSites.push(...this.collectTemplateRenderSites(file));
-    this.rebuildTemplateControllerClasses();
   }
 
   private rebuildTemplateControllerClasses(): void {
@@ -3867,17 +3812,7 @@ export class ProjectIndex {
     }
   }
 
-  private updateFileOrmFields(file: IndexedFile): void {
-    const filePath = file.path;
-    let insertAt = -1;
-    const retained: OrmFieldDeclaration[] = [];
-    for (const declaration of this.ormFields) {
-      if (declaration.file.path === filePath) {
-        if (insertAt < 0) insertAt = retained.length;
-        continue;
-      }
-      retained.push(declaration);
-    }
+  private collectOrmFieldDeclarationsForFile(file: IndexedFile): OrmFieldDeclaration[] {
     const declarations: OrmFieldDeclaration[] = [];
     const seen = new Set<string>();
     const add = (className: string, name: string, range: Range): void => {
@@ -3911,6 +3846,21 @@ export class ProjectIndex {
         add(ownerClass, name, range);
       }
     }
+    return declarations;
+  }
+
+  private updateFileOrmFields(file: IndexedFile): void {
+    const filePath = file.path;
+    let insertAt = -1;
+    const retained: OrmFieldDeclaration[] = [];
+    for (const declaration of this.ormFields) {
+      if (declaration.file.path === filePath) {
+        if (insertAt < 0) insertAt = retained.length;
+        continue;
+      }
+      retained.push(declaration);
+    }
+    const declarations = this.collectOrmFieldDeclarationsForFile(file);
     if (insertAt < 0) insertAt = retained.length;
     retained.splice(insertAt, 0, ...declarations);
     this.ormFields = retained;
