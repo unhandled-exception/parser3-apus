@@ -393,21 +393,101 @@ describe('incremental metadata updates', () => {
     expect(project.getKnownStorageFieldNames('Model').has('fieldA')).toBe(true);
 
     const edited = text.replace('$self.fieldA[1]', '$self.fieldB[1]');
-    await workspace.updateOpenDocumentAsync(
-      pathToFileURL(filePath).href,
-      edited,
-      parse(edited, { file: filePath }),
-      undefined,
-      false,
-    );
+    const uri = pathToFileURL(filePath).href;
+    const positionOf = (needle: string, delta = 0) => {
+      const offset = edited.indexOf(needle) + delta;
+      const before = edited.slice(0, offset).split('\n');
+      return { line: before.length - 1, character: before[before.length - 1]!.length };
+    };
+    const queries = () => ({
+      diagnostics: collectDiagnostics({
+        file: project.getFile(filePath)!,
+        project,
+        rules: DEFAULT_DIAGNOSTIC_RULES,
+      }),
+      hover: getHover(workspace, uri, positionOf('fieldB', 1)),
+      definition: getDefinition(workspace, uri, positionOf('fieldB', 1)),
+      rename: getRenameEdits(workspace, uri, positionOf('@run', 1), 'work'),
+    });
+    await workspace.updateOpenDocumentAsync(uri, edited, parse(edited, { file: filePath }), undefined, false);
     expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds + 1);
     const fieldsAfterIncremental = [...project.getKnownStorageFieldNames('Model')].sort();
     expect(fieldsAfterIncremental).toContain('fieldB');
     expect(fieldsAfterIncremental).not.toContain('fieldA');
+    const queriesAfterIncremental = queries();
     await workspace.refreshMetadataAsync();
     expect([...project.getKnownStorageFieldNames('Model')].sort()).toEqual(
       fieldsAfterIncremental,
     );
+    expect(queries()).toEqual(queriesAfterIncremental);
+  });
+
+  it('updates exported mixin fields on a structural edit like a full rebuild', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const mixinPath = path.join(dir, 'mixin.p');
+    const userPath = path.join(dir, 'user.p');
+    const mixinText = [
+      '@CLASS',
+      'Host',
+      '@OPTIONS',
+      'locals',
+      '@create[]',
+      '  ^pfChainMixin:mixin[$self;$.exportFields[$.exported[secret]]]',
+      '',
+    ].join('\n');
+    const userText = [
+      '@USE',
+      'mixin.p',
+      '@CLASS',
+      'User',
+      '@OPTIONS',
+      'locals',
+      '@create[]',
+      '  $self.host[^Host::create[]]',
+      '@run[]',
+      '  $result[$self.host.exported]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(mixinPath, mixinText);
+    fs.writeFileSync(userPath, userText);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    expect(project.getExportedFields('Host')).toEqual(['exported']);
+    const edited = mixinText.replace('$.exported', '$.tenant');
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(mixinPath).href,
+      edited,
+      parse(edited, { file: mixinPath }),
+      undefined,
+      false,
+    );
+    const fieldsAfterIncremental = project.getExportedFields('Host');
+    expect(fieldsAfterIncremental).toEqual(['tenant']);
+    const userUri = pathToFileURL(userPath).href;
+    const offset = userText.indexOf('exported');
+    const before = userText.slice(0, offset).split('\n');
+    const position = { line: before.length - 1, character: before[before.length - 1]!.length };
+    const queries = () => ({
+      diagnostics: collectDiagnostics({
+        file: project.getFile(userPath)!,
+        project,
+        rules: DEFAULT_DIAGNOSTIC_RULES,
+      }),
+      hover: getHover(workspace, userUri, position),
+      definition: getDefinition(workspace, userUri, position),
+      references: getReferences(workspace, userUri, position, true),
+      rename: getRenameEdits(workspace, userUri, position, 'renamed'),
+    });
+    const queriesAfterIncremental = queries();
+    await workspace.refreshMetadataAsync();
+    expect(project.getExportedFields('Host')).toEqual(fieldsAfterIncremental);
+    expect(queries()).toEqual(queriesAfterIncremental);
   });
 
   it('keeps untouched projects metadata fresh after an edit in another project', async () => {

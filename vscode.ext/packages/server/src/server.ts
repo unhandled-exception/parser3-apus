@@ -408,6 +408,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       });
       if (workspaceMutationVersion === version) metadataDirty = false;
       workspaceSettled = true;
+      finishDocumentMetadataUpdate();
+      refreshSemanticTokens();
     }
     if (incrementalSyncTimer) {
       clearTimeout(incrementalSyncTimer);
