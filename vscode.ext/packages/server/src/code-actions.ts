@@ -29,7 +29,8 @@ import {
   diagnosticRuleSettingsFor,
 } from './diagnostics';
 import { leadingMethodCommentLines } from './doc-comments';
-import { getNolintQuickFixInsertions, NolintZoneKind } from './nolint';
+import { getNolintQuickFixInsertions } from './nolint';
+import type { NolintZoneKind } from './nolint';
 import { CancellationCheck } from './util';
 
 const BASE_DIRECTIVE_PATTERN = /^@BASE(?:\s|$)/;
@@ -683,36 +684,42 @@ function specificDiagnosticQuickFixes(
       });
     }
   } else if (code === 'method-doc-marker') {
-    if (file.text.slice(range.start, range.end) === '#') {
-      const method = file.parse.enclosingMethod(range.start);
-      if (method && !method.implicitMain) {
-        const markerLines = leadingMethodCommentLines(file, method).filter(
-          (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
-        );
-        if (markerLines.some((line) => line.start === range.start)) {
-          actions.push({
-            title:
-              markerLines.length > 1
-                ? 'Заменить все «#» на «##» в методе'
-                : 'Заменить «#» на «##»',
-            kind: CodeActionKind.QuickFix,
-            diagnostics: [diagnostic],
-            edit: {
-              changes: {
-                [file.uri]: markerLines.map((line) =>
-                  TextEdit.replace(
-                    rangeToLsp(file, { start: line.start, end: line.start + 1 }),
-                    '##',
-                  ),
-                ),
-              },
-            },
-          });
-        }
-      }
-    }
+    const action = methodDocMarkerQuickFix(file, diagnostic, range);
+    if (action) actions.push(action);
   }
   return actions;
+}
+
+function methodDocMarkerQuickFix(
+  file: IndexedFile,
+  diagnostic: Diagnostic,
+  range: { start: number; end: number },
+): CodeAction | undefined {
+  if (file.text.slice(range.start, range.end) !== '#') return undefined;
+  const method = file.parse.enclosingMethod(range.start);
+  if (!method || method.implicitMain) return undefined;
+  const markerLines = leadingMethodCommentLines(file, method).filter(
+    (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
+  );
+  if (!markerLines.some((line) => line.start === range.start)) return undefined;
+  return {
+    title:
+      markerLines.length > 1
+        ? 'Заменить все «#» на «##» в методе'
+        : 'Заменить «#» на «##»',
+    kind: CodeActionKind.QuickFix,
+    diagnostics: [diagnostic],
+    edit: {
+      changes: {
+        [file.uri]: markerLines.map((line) =>
+          TextEdit.replace(
+            rangeToLsp(file, { start: line.start, end: line.start + 1 }),
+            '##',
+          ),
+        ),
+      },
+    },
+  };
 }
 
 const NOLINT_ZONE_TITLES: Record<NolintZoneKind, string> = {

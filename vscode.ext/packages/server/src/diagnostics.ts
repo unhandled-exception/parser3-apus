@@ -93,9 +93,8 @@ export function localDiagnosticRuleSettings(
   return diagnosticRuleSettingsFor(LOCAL_DIAGNOSTIC_RULE_IDS, rules);
 }
 
-export const SUPPRESSIBLE_RULE_IDS: readonly DiagnosticRuleId[] = DIAGNOSTIC_RULE_IDS.filter(
-  (rule) => rule !== 'nolint-directive',
-);
+export const SUPPRESSIBLE_RULE_IDS: readonly DiagnosticRuleId[] =
+  DIAGNOSTIC_RULE_IDS.filter((rule) => rule !== 'nolint-directive');
 
 // Seed из «Короткой шпаргалки встроенных классов» skills/parser3-apus/SKILL.md
 // плюс семейства проверок contains/is*/has*. При добавлении метода в шпаргалку

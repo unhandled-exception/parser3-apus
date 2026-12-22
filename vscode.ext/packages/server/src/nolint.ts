@@ -38,12 +38,10 @@ interface ZoneBase {
 interface ClassZone extends ZoneBase {
   kind: 'class';
   nameLine: number;
-  headerEnd: number;
 }
 
 interface MethodZone extends ZoneBase {
   kind: 'method';
-  signatureLine: number;
   lastDocLine: number;
   firstCodeLine: number;
 }
@@ -165,7 +163,6 @@ function collectAllowedZones(
       kind: 'class',
       ranges,
       nameLine,
-      headerEnd,
       lineStart: nameLine + 1,
       lineEnd: headerEnd,
     };
@@ -187,7 +184,6 @@ function collectAllowedZones(
     const zone: MethodZone = {
       kind: 'method',
       ranges: [{ start: method.range.start, end: method.range.end }],
-      signatureLine,
       lastDocLine,
       firstCodeLine,
       lineStart: lastDocLine + 1,
@@ -386,7 +382,7 @@ export function getNolintQuickFixInsertions(
       });
     } else if (zone.kind === 'class') {
       let anchorIndex = zone.nameLine;
-      for (let index = zone.nameLine + 1; index < zone.headerEnd; index++) {
+      for (let index = zone.nameLine + 1; index < zone.lineEnd; index++) {
         if (lines[index]!.content.trim() !== '') anchorIndex = index;
       }
       insertions.push({

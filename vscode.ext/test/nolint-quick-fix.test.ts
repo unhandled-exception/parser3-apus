@@ -83,10 +83,6 @@ function nolintTitles(actions: CodeAction[]): string[] {
     .filter((title) => title.startsWith('Подавить правило'));
 }
 
-function applyNolint(text: string, action: CodeAction): string {
-  return applyAction(text, action);
-}
-
 describe('quick fixes for # nolint directives', () => {
   it('offers method and class scopes for method code and inserts at their anchors', () => {
     const text = [
@@ -106,7 +102,7 @@ describe('quick fixes for # nolint directives', () => {
       'Подавить правило «undefined-local» в классе',
     ]);
 
-    const methodText = applyNolint(text, nolint[0]!);
+    const methodText = applyAction(text, nolint[0]!);
     expect(methodText).toBe(
       [
         '@CLASS',
@@ -122,7 +118,7 @@ describe('quick fixes for # nolint directives', () => {
       diagnose(methodText).filter((item) => item.code === 'undefined-local'),
     ).toEqual([]);
 
-    const classText = applyNolint(text, nolint[1]!);
+    const classText = applyAction(text, nolint[1]!);
     expect(classText).toBe(
       [
         '@CLASS',
@@ -155,7 +151,7 @@ describe('quick fixes for # nolint directives', () => {
       (action) => action.title === 'Подавить правило «undefined-local» в методе',
     );
     expect(methodAction).toBeDefined();
-    const result = applyNolint(text, methodAction!);
+    const result = applyAction(text, methodAction!);
     expect(result).toBe(
       [
         '@CLASS',
@@ -190,7 +186,7 @@ describe('quick fixes for # nolint directives', () => {
       (action) => action.title === 'Подавить правило «undefined-local» в методе',
     );
     expect(methodAction).toBeDefined();
-    const result = applyNolint(text, methodAction!);
+    const result = applyAction(text, methodAction!);
     expect(result).toContain('# nolint : option-key, undefined-local  \n');
     const after = diagnose(result);
     expect(after.filter((item) => item.code === 'undefined-local')).toEqual([]);
@@ -216,7 +212,7 @@ describe('quick fixes for # nolint directives', () => {
       (action) => action.title === 'Подавить правило «undefined-local» в классе',
     );
     expect(classAction).toBeDefined();
-    const result = applyNolint(text, classAction!);
+    const result = applyAction(text, classAction!);
     expect(result).toContain('# nolint: option-key\n');
     expect(result).toContain('# nolint: bogus\n');
     expect(result).toContain('# nolint: untainted-json-html, undefined-local\n');
@@ -246,7 +242,7 @@ describe('quick fixes for # nolint directives', () => {
       (action) => action.title === 'Подавить правило «undefined-local» в классе',
     );
     expect(classAction).toBeDefined();
-    const result = applyNolint(text, classAction!);
+    const result = applyAction(text, classAction!);
     expect(result).toContain(
       [
         '@OPTIONS',
@@ -279,7 +275,7 @@ describe('quick fixes for # nolint directives', () => {
       (action) => action.title === 'Подавить правило «undefined-local» в методе',
     );
     expect(methodAction).toBeDefined();
-    const result = applyNolint(text, methodAction!);
+    const result = applyAction(text, methodAction!);
     expect(result).toContain('@run[]\r\n# nolint: undefined-local\r\n  $result[$missing]\r\n');
     expect(result.replace(/\r\n/g, '')).not.toContain('\n');
   });
@@ -293,7 +289,7 @@ describe('quick fixes for # nolint directives', () => {
     expect(nolint.map((action) => action.title)).toEqual([
       'Подавить правило «untainted-json-html» в файле',
     ]);
-    const result = applyNolint(text, nolint[0]!);
+    const result = applyAction(text, nolint[0]!);
     expect(result).toBe(
       [
         '# Заголовок шаблона',
@@ -320,7 +316,7 @@ describe('quick fixes for # nolint directives', () => {
       'Подавить правило «untainted-json-html» в методе',
       'Подавить правило «untainted-json-html» в файле',
     ]);
-    const fileResult = applyNolint(text, nolint[1]!);
+    const fileResult = applyAction(text, nolint[1]!);
     expect(fileResult).toBe(
       [
         '# nolint: untainted-json-html',
