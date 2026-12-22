@@ -8,7 +8,8 @@ User-facing repository documentation (`README.md`, `CHANGELOG.md`, package
 READMEs/CHANGELOGs, user docs and ADRs) and code comments/JSDoc are written in
 Russian. The VS Code extension README
 (`vscode.ext/README.md`) is a bilingual hybrid: a complete
-English block followed by a complete Russian block separated by `---`.
+Russian block followed by a separator `---` and a complete English
+translation. Russian is the source of truth.
 Product/technology names, identifiers, CLI/command/setting names,
 paths, package metadata/UI strings, error/log messages, generated catalog data
 and agent meta docs (`AGENTS.md`, `docs/agents/domain.md`,
