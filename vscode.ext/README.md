@@ -19,7 +19,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 Диагностики публикуются при открытии и изменении документа, включая
 `untitled`-буферы. Синтаксические ошибки разбора всегда имеют уровень `error`;
 девять правил настраиваются через `parser3-apus.diagnostics.*` (уровни `off`,
-`warning`, `information`, по умолчанию `warning`). Источник диагностик —
+`warning`, `information`; по умолчанию `warning`). Источник диагностик —
 `parser3-apus`, код правила совпадает с ID правила.
 
 ### Диагностики
@@ -30,9 +30,9 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `implicit-self-field` | Неявное чтение известного поля или модуля в классе с `@OPTIONS locals`, когда имя не объявлено и не присвоено раньше в методе. | Шаблоны; junction-методы; `$CSQL`, `$core`; явные чтения `@GET_*`/`@SET_*`. | Добавить `$self.` перед именем. |
 | `missing-locals` | Класс без `@OPTIONS locals`, в методах которого есть присваивания `$lName` или циклы `^for`. | — | Добавить `@OPTIONS locals`. |
 | `invalid-partial-option` | Нарушение правил `partial`: в новом классе `partial` после метода, `@BASE` или `@USE`; в существующем — другие опции перед `partial` или повторный `partial` после переоткрытия; переоткрытие класса без `partial`. Сообщения повторяют upstream: `'partial' option should be used straight after @CLASS` и `can't append methods to '<name>' - the class wasn't marked as partial`. | В новом классе `partial` допустим после `locals`, `static`, `dynamic`. | — |
-| `option-key` | Опечатка в ключе документированной опции `## aOptions.<name>`, в ключах ORM (`new`, `modify`, `shift`, `modifyAll`), а также `orderBy`, `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` (в том числе в вызовах `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate`). | Множественное число (`section`/`sections`, `date`/`dates`), поля миксинов, классы с `@GET_DEFAULT`. | Заменить ключ на подсказанный. |
-| `untainted-json-html` | Вывод чистого результата `^json:string`, `math:md5`, `math:digest`, `math:uuid` или `sql-string` в HTML в шаблоне `.pt` или в HTML-строке без `^taint[html]`/`^apply-taint[html]`. | Обёртка `^taint[html]`/`^apply-taint[html]` подавляет правило; чистые функции кроме JSON проверяются через присваивание локальной переменной. | Обёрнуть чистый вывод в `^taint[html]`. |
-| `call-vs-construct` | Известный метод коллекции или строки, записанный без `^` у получателя с известным типом, у которого есть такой метод. | — | Нет в v1: точка вставки `^` в цепочках нетривиальна и меняет семантику выражения; список имён следует шпаргалке встроенных классов `skills/parser3-apus/SKILL.md`. |
+| `option-key` | Опечатка в ключе документированной опции `## aOptions.<name>`, в ключах ORM (`new`, `modify`, `shift`, `modifyAll`), а также в `orderBy`, `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` (в том числе в вызовах `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate`). | Множественное число (`section`/`sections`, `date`/`dates`), поля миксинов, классы с `@GET_DEFAULT`. | Заменить ключ на подсказанный. |
+| `untainted-json-html` | Вывод чистого результата `^json:string`, `math:md5`, `math:digest`, `math:uuid` или `sql-string` в HTML в шаблоне `.pt` или в HTML-строке без `^taint[html]`/`^apply-taint[html]`. | Обёртка `^taint[html]`/`^apply-taint[html]` подавляет правило; чистые функции, кроме JSON, проверяются через присваивание локальной переменной. | Обёрнуть чистый вывод в `^taint[html]`. |
+| `call-vs-construct` | Метод коллекции или строки, записанный без `^`, когда тип получателя известен и у этого типа есть такой метод. | — | Нет в v1: точка вставки `^` в цепочках нетривиальна и меняет семантику выражения; список имён следует шпаргалке встроенных классов `skills/parser3-apus/SKILL.md`. |
 | `method-doc-marker` | Комментарий документации метода сразу после сигнатуры начинается с одиночного `#`, а не `##` (`.p` и `.pt`). | Пустые строки, отступленный `#`, директивы `#@` и методы без документации. | Заменить `#` на `##`. |
 | `nolint-directive` | Ошибочная или неуместная директива `# nolint`: неизвестный или отсутствующий ID, `all` в списке, `nolint-directive` в списке, директива вне разрешённой зоны. | Ошибки парсера и `nolint-directive` не подавляются. | — |
 
@@ -220,8 +220,8 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
   Отмена атомарна: диагностики возвращаются к снимку перед сканом (включая
   открытые документы и multi-root папки), уже напечатанные строки остаются, а
   сводка не показывается. Результаты закрытых файлов живут до следующего
-  запуска или удаления файла, открытые после скана файлы очищаются при
-  закрытии. Команде нужны `parser3-apus.server.enabled` и открытая папка
+  запуска или удаления файла, диагностики файлов, открытых после скана,
+  очищаются при закрытии. Команде нужны `parser3-apus.server.enabled` и открытая папка
   workspace; при включённом сервере она запускает его, при выключенном сообщает
   об ошибке.
 - **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) проверяет активный файл
@@ -269,7 +269,7 @@ live in
 
 Diagnostics are published on document open and change, including `untitled`
 buffers. Parser syntax errors are always `error`; nine rules are configured via
-`parser3-apus.diagnostics.*` (`off`, `warning`, `information`, `warning` by
+`parser3-apus.diagnostics.*` (`off`, `warning`, `information`; `warning` by
 default). The diagnostic source is `parser3-apus`, and the rule code matches the
 rule ID.
 
@@ -282,8 +282,8 @@ rule ID.
 | `missing-locals` | Class without `@OPTIONS locals` whose methods contain `$lName` assignments or `^for` loops. | — | Add `@OPTIONS locals`. |
 | `invalid-partial-option` | Violation of the `partial` rules: in a new class, `partial` after a method, `@BASE` or `@USE`; in an existing class, other options before `partial` or a repeated `partial` after reopening; reopening a class without `partial`. Messages repeat upstream: `'partial' option should be used straight after @CLASS` and `can't append methods to '<name>' - the class wasn't marked as partial`. | In a new class, `partial` is allowed after `locals`, `static`, `dynamic`. | — |
 | `option-key` | Typo in a documented `## aOptions.<name>` option key, in ORM keys (`new`, `modify`, `shift`, `modifyAll`), or in `orderBy`, `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` keys (including in `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate` calls). | Plurals (`section`/`sections`, `date`/`dates`), mixin fields, classes with `@GET_DEFAULT`. | Replace the key with the suggested one. |
-| `untainted-json-html` | Output of clean `^json:string`, `math:md5`, `math:digest`, `math:uuid` or `sql-string` into HTML in a `.pt` template or an HTML string without `^taint[html]`/`^apply-taint[html]`. | The `^taint[html]`/`^apply-taint[html]` wrapper suppresses the rule; clean functions other than JSON are checked through local variable assignment. | Wrap the clean output in `^taint[html]`. |
-| `call-vs-construct` | Known collection or string method written without `^` on a receiver with a known type that has that method. | — | None in v1: the insertion point of `^` in chains is nontrivial and changes expression semantics; the name list follows the built-in classes cheat sheet in `skills/parser3-apus/SKILL.md`. |
+| `untainted-json-html` | Output of clean `^json:string`, `math:md5`, `math:digest`, `math:uuid` or `sql-string` into HTML in a `.pt` template or an HTML string without `^taint[html]`/`^apply-taint[html]`. | The `^taint[html]`/`^apply-taint[html]` wrapper suppresses the rule; clean functions, other than JSON, are checked through local variable assignment. | Wrap the clean output in `^taint[html]`. |
+| `call-vs-construct` | Collection or string method written without `^` when the receiver type is known and that type has the method. | — | None in v1: the insertion point of `^` in chains is nontrivial and changes expression semantics; the name list follows the built-in classes cheat sheet in `skills/parser3-apus/SKILL.md`. |
 | `method-doc-marker` | Method documentation comment immediately after the signature starts with a single `#` instead of `##` (`.p` and `.pt`). | Blank lines, indented `#`, `#@` directives and undocumented methods. | Replace `#` with `##`. |
 | `nolint-directive` | Malformed or misplaced `# nolint` directive: unknown or missing ID, `all` in the list, `nolint-directive` in the list, directive outside an allowed zone. | Parser errors and `nolint-directive` are never suppressed. | — |
 
@@ -470,8 +470,8 @@ describe a custom SQL helper or wrapper in `.parser3-apus/catalog.json`:
   are checked, and the progress message updates. Cancellation is atomic:
   diagnostics return to the pre-scan snapshot (including open documents and
   multi-root folders), already printed lines stay, and the success summary is
-  not shown. Closed-file results live until the next run or file removal; files
-  opened after the scan are cleared on close. The command requires
+  not shown. Closed-file results live until the next run or file removal;
+  diagnostics of files opened after the scan are cleared on close. The command requires
   `parser3-apus.server.enabled` and an open workspace folder; it starts the
   server when enabled and reports an error when disabled.
 - **Parser3 APUS: Lint File** (`parser3-apus.lintFile`) checks the active Parser3
