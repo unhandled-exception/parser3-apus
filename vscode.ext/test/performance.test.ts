@@ -306,6 +306,108 @@ describe('incremental metadata updates', () => {
     expect(edited.slice(newField.range.start, newField.range.end)).toBe('field');
   });
 
+  it('updates declared properties and hash ranges after a body-only edit', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'model.p');
+    const text = [
+      '@CLASS',
+      'Model',
+      '@OPTIONS',
+      'locals',
+      '@create[]',
+      '  ^self.defProperty[foo]',
+      '  $self.data[^hash::create[$.alpha[1]]]',
+      '@run[]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    expect(project.getKnownMemberNames('Model').has('foo')).toBe(true);
+    const entryBefore = project
+      .getFieldStaticTypes('Model', 'data')
+      .find((value) => value.kind === 'hash')
+      ?.entries?.find((entry) => entry.name === 'alpha');
+    expect(entryBefore).toBeDefined();
+    expect(text.slice(entryBefore!.range.start, entryBefore!.range.end)).toBe('alpha');
+
+    const shifted = text.replace('@OPTIONS\nlocals\n@create[]', '@OPTIONS\nlocals\n\n@create[]');
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(filePath).href,
+      shifted,
+      parse(shifted, { file: filePath }),
+      undefined,
+      false,
+    );
+    const entryAfter = project
+      .getFieldStaticTypes('Model', 'data')
+      .find((value) => value.kind === 'hash')
+      ?.entries?.find((entry) => entry.name === 'alpha');
+    expect(shifted.slice(entryAfter!.range.start, entryAfter!.range.end)).toBe('alpha');
+
+    const renamed = shifted.replace('defProperty[foo]', 'defProperty[bar]');
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(filePath).href,
+      renamed,
+      parse(renamed, { file: filePath }),
+      undefined,
+      false,
+    );
+    expect(project.getKnownMemberNames('Model').has('bar')).toBe(true);
+    expect(project.getKnownMemberNames('Model').has('foo')).toBe(false);
+  });
+
+  it('keeps untouched projects metadata fresh after an edit in another project', async () => {
+    const parent = tmpDir();
+    const rootA = path.join(parent, 'rootA');
+    const rootB = path.join(parent, 'rootB');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(rootA, { recursive: true });
+    fs.mkdirSync(rootB, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const fileA = path.join(rootA, 'a.p');
+    const fileB = path.join(rootB, 'b.p');
+    const textA = '@CLASS\nA\n@OPTIONS\nlocals\n@run[]\n  $result[ok]\n';
+    const textB = '@CLASS\nB\n@OPTIONS\nlocals\n@run[]\n  $result[ok]\n';
+    fs.writeFileSync(fileA, textA);
+    fs.writeFileSync(fileB, textB);
+    const loaded = validateCatalog({ projectRoots: [rootA, rootB], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([rootA, rootB], loaded.snapshot);
+    const projectA = workspace.getProjects()[0]!;
+    const projectB = workspace.getProjects()[1]!;
+    const rebuildsA = projectA.getStats().metadataRebuilds;
+    const rebuildsB = projectB.getStats().metadataRebuilds;
+    const edited = textA.replace('$result[ok]', '$result[changed]');
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(fileA).href,
+      edited,
+      parse(edited, { file: fileA }),
+      undefined,
+      false,
+    );
+    expect(projectA.getStats().metadataRebuilds).toBe(rebuildsA);
+    expect(projectB.getStats().metadataRebuilds).toBe(rebuildsB);
+
+    const structural = edited.replace('@OPTIONS\nlocals\n@run[]', '@run[]');
+    await workspace.updateOpenDocumentAsync(
+      pathToFileURL(fileA).href,
+      structural,
+      parse(structural, { file: fileA }),
+      undefined,
+      false,
+    );
+    expect(projectA.getStats().metadataRebuilds).toBe(rebuildsA + 1);
+    expect(projectB.getStats().metadataRebuilds).toBe(rebuildsB);
+  });
+
   it('updates dependent ORM diagnostics after a model edit like a full rebuild', async () => {
     const parent = tmpDir();
     const dir = path.join(parent, 'project');
