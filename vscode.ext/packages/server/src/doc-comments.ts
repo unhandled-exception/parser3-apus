@@ -70,6 +70,15 @@ function stripDocMarker(line: string): string {
   return line.trim().replace(/^##\s?/, '');
 }
 
+export function methodDocMarkerLines(
+  file: IndexedFile,
+  method: MethodDeclaration,
+): TextLine[] {
+  return leadingMethodCommentLines(file, method).filter(
+    (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
+  );
+}
+
 export function methodDocsAfterSignature(
   file: IndexedFile,
   method: MethodDeclaration,

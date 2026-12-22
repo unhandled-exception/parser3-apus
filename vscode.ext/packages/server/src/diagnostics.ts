@@ -24,7 +24,7 @@ import {
   ProjectIndex,
   StaticValue,
 } from './project';
-import { leadingMethodCommentLines } from './doc-comments';
+import { methodDocMarkerLines } from './doc-comments';
 import { analyzeNolint } from './nolint';
 import { CancellationCheck } from './util';
 
@@ -784,8 +784,7 @@ function methodDocMarkerDiagnostics(file: IndexedFile): RuleItem[] {
   const items: RuleItem[] = [];
   for (const method of file.parse.symbols.methods) {
     if (method.implicitMain) continue;
-    for (const line of leadingMethodCommentLines(file, method)) {
-      if (line.content.startsWith('##') || line.content.startsWith('#@')) continue;
+    for (const line of methodDocMarkerLines(file, method)) {
       items.push({
         range: { start: line.start, end: line.start + 1 },
         message: `Документация метода «@${method.name}» должна начинаться с «##», а не с одиночного «#»`,

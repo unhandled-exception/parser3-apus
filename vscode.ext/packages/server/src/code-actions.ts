@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { ClassDeclaration, positionToOffset } from '@parser3-apus/parser';
+import { ClassDeclaration, Range, positionToOffset } from '@parser3-apus/parser';
 import {
   CodeAction,
   CodeActionKind,
@@ -28,18 +28,13 @@ import {
   damerauLevenshtein,
   diagnosticRuleSettingsFor,
 } from './diagnostics';
-import { leadingMethodCommentLines } from './doc-comments';
+import { methodDocMarkerLines } from './doc-comments';
 import { getNolintQuickFixInsertions } from './nolint';
 import type { NolintZoneKind } from './nolint';
 import { CancellationCheck } from './util';
 
 const BASE_DIRECTIVE_PATTERN = /^@BASE(?:\s|$)/;
 const OPTIONS_DIRECTIVE_PATTERN = /^@OPTIONS(?:\s|$)/;
-
-interface OffsetRange {
-  start: number;
-  end: number;
-}
 
 export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> =
   SUPPRESSIBLE_RULES;
@@ -589,7 +584,7 @@ function specificDiagnosticQuickFixes(
   file: IndexedFile,
   diagnostic: Diagnostic,
   code: DiagnosticRuleId,
-  range: OffsetRange,
+  range: Range,
 ): CodeAction[] {
   const actions: CodeAction[] = [];
   if (code === 'undefined-local') {
@@ -697,14 +692,12 @@ function specificDiagnosticQuickFixes(
 function methodDocMarkerQuickFix(
   file: IndexedFile,
   diagnostic: Diagnostic,
-  range: OffsetRange,
+  range: Range,
 ): CodeAction | undefined {
   if (file.text.slice(range.start, range.end) !== '#') return undefined;
   const method = file.parse.enclosingMethod(range.start);
   if (!method || method.implicitMain) return undefined;
-  const markerLines = leadingMethodCommentLines(file, method).filter(
-    (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
-  );
+  const markerLines = methodDocMarkerLines(file, method);
   if (!markerLines.some((line) => line.start === range.start)) return undefined;
   return {
     title:
@@ -736,7 +729,7 @@ function nolintDiagnosticQuickFixes(
   file: IndexedFile,
   diagnostic: Diagnostic,
   rule: DiagnosticRuleId,
-  range: OffsetRange,
+  range: Range,
   isCancelled?: CancellationCheck,
 ): CodeAction[] {
   const insertions = getNolintQuickFixInsertions(
@@ -775,7 +768,7 @@ function diagnosticQuickFixes(
   for (const diagnostic of diagnostics) {
     if (isCancelled?.()) return [];
     if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
-    const range: OffsetRange = {
+    const range: Range = {
       start: positionToOffset(file.text, diagnostic.range.start),
       end: positionToOffset(file.text, diagnostic.range.end),
     };
