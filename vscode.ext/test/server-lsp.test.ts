@@ -2230,6 +2230,90 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('publishes diagnostics once per edit without intermediate or unchanged republication', async () => {
+    const dir = tmpDir();
+    const editedFile = path.join(dir, 'edited.p');
+    const otherFile = path.join(dir, 'other.p');
+    const editedText = [
+      '@CLASS',
+      'Edited',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '# old marker',
+      '  $result[$unknown]',
+      '',
+    ].join('\n');
+    const otherText = [
+      '@CLASS',
+      'Other',
+      '@run[]',
+      '# other marker',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(editedFile, editedText);
+    fs.writeFileSync(otherFile, otherText);
+    const editedUri = pathToFileURL(editedFile).href;
+    const otherUri = pathToFileURL(otherFile).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: editedUri, languageId: 'parser3', version: 1, text: editedText },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: otherUri, languageId: 'parser3', version: 1, text: otherText },
+      });
+      await client.waitForDiagnostics(
+        editedUri,
+        (items) =>
+          items.some((item) => item.code === 'method-doc-marker') &&
+          items.some((item) => item.code === 'undefined-local'),
+      );
+      await client.waitForDiagnostics(otherUri, (items) =>
+        items.some((item) => item.code === 'method-doc-marker'),
+      );
+      const editedBefore = client.notificationCount('textDocument/publishDiagnostics', editedUri);
+      const otherBefore = client.notificationCount('textDocument/publishDiagnostics', otherUri);
+
+      client.notify('textDocument/didChange', {
+        textDocument: { uri: editedUri, version: 2 },
+        contentChanges: [
+          {
+            range: {
+              start: { line: 5, character: 0 },
+              end: { line: 5, character: 12 },
+            },
+            text: '## docs',
+          },
+        ],
+      });
+      const diagnostics = await client.waitForDiagnostics(
+        editedUri,
+        (items) =>
+          !items.some((item) => item.code === 'method-doc-marker') &&
+          items.some((item) => item.code === 'undefined-local'),
+      );
+      expect(diagnostics.some((item) => item.code === 'undefined-local')).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      expect(
+        client.notificationCount('textDocument/publishDiagnostics', editedUri) - editedBefore,
+      ).toBe(1);
+      expect(
+        client.notificationCount('textDocument/publishDiagnostics', otherUri) - otherBefore,
+      ).toBe(0);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('streams workspace lint diagnostics and throttled progress before the final response', async () => {
     const dir = tmpDir();
     const files = ['a.p', 'b.p', 'c.p'];

@@ -19,6 +19,7 @@
     "verify:bundle": "node scripts/verify-extension-bundle.mjs packages/extension/dist/extension.js",
     "check": "npm run build && npm run typecheck && npm run verify:bundle && npm run test:unit && npm run catalog:drift && npm run notices:drift",
     "benchmark:workspace": "node scripts/benchmark-workspace-index.mjs",
+    "benchmark:lsp": "tsc -b packages/parser packages/catalog packages/server && node scripts/benchmark-lsp.mjs",
     "test:integration:local": "node scripts/run-integration.mjs",
     "test:integration": "node scripts/test-integration-docker.mjs",
     "test:all": "npm run check && npm run test:integration && npm run package:check",

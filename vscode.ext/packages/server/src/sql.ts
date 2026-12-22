@@ -1,4 +1,15 @@
-import { CstNode, CallSite, OptionEntry, ParseResult, Token } from '@parser3-apus/parser';
+import {
+  CstNode,
+  CallSite,
+  OptionEntry,
+  ParseResult,
+  Token,
+  isAsciiDigitCode,
+  isAsciiLetterCode,
+  isDigitChar,
+  isHexDigitChar,
+  isWhitespaceChar,
+} from '@parser3-apus/parser';
 import { SqlDialect } from '@parser3-apus/catalog';
 
 export interface ProjectionUnit {
@@ -22,6 +33,28 @@ export interface SqlToken {
   type: SqlTokenType;
   start: number;
   end: number;
+}
+
+const SQL_HEURISTIC_RE =
+  /(?:_fields\s*\(|_groups\s*\(|\s+as\s+|\bcase\s+when\b|\bwhen\b[\s\S]*\bthen\b|(?:^|\s)distinct\s+|\(\s*select\b|(?:^|\s)(?:select|from|where)\s+|\b(?:count|sum|min|max|avg|coalesce|nullif|cast|extract|row_number|string_agg|any_value|array_agg|to_char|date_trunc|lower|upper|round|length|filter|over)\s*\()/i;
+const SQL_INSERT_UPDATE_RE =
+  /^INSERT\s+INTO\b|^UPDATE\s+\S+\s+SET\b|^DELETE\s+FROM\b|^CREATE\s+(TABLE|VIEW|INDEX|TRIGGER|SCHEMA|DATABASE)\b|^ALTER\s+TABLE\b|^DROP\s+(TABLE|VIEW|INDEX|TRIGGER|SCHEMA|DATABASE)\b|^TRUNCATE\s+TABLE\b|^REPLACE\s+INTO\b|^WITH\s+\S+\s+AS\s*\(/;
+const SQL_SELECT_RE = /^SELECT\b/;
+const SQL_FROM_RE = /\bFROM\b/i;
+const SQL_COMMAND_RE =
+  /^(SET|SHOW|DESCRIBE|EXPLAIN|PRAGMA|VACUUM|CLUSTER|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|GRANT|REVOKE)\b/;
+const SQL_LEADING_WS_RE = /^\s+/;
+
+function isSqlIdentifierStartChar(ch: string | undefined): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return isAsciiLetterCode(code) || code === 95;
+}
+
+function isSqlIdentifierChar(ch: string | undefined): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return isAsciiLetterCode(code) || isAsciiDigitCode(code) || code === 95 || code === 36;
 }
 
 const BASE_KEYWORDS = new Set(
@@ -226,9 +259,7 @@ function projectionText(projection: Projection): string {
 export function looksLikeSqlSelectList(projection: Projection): boolean {
   const text = projectionText(projection).trim();
   if (!text) return false;
-  return /(?:_fields\s*\(|_groups\s*\(|\s+as\s+|\bcase\s+when\b|\bwhen\b[\s\S]*\bthen\b|(?:^|\s)distinct\s+|\(\s*select\b|(?:^|\s)(?:select|from|where)\s+|\b(?:count|sum|min|max|avg|coalesce|nullif|cast|extract|row_number|string_agg|any_value|array_agg|to_char|date_trunc|lower|upper|round|length|filter|over)\s*\()/i.test(
-    text,
-  );
+  return SQL_HEURISTIC_RE.test(text);
 }
 
 export function isHashSqlOptionEntry(entry: OptionEntry): boolean {
@@ -292,7 +323,7 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
   const holeAt = (idx: number): boolean => idx >= n || !!units[idx].hole;
   while (i < n) {
     const u = units[i];
-    if (u.hole || /\s/.test(u.ch)) {
+    if (u.hole || isWhitespaceChar(u.ch)) {
       i++;
       continue;
     }
@@ -391,24 +422,24 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
       }
       continue;
     }
-    if (/[0-9]/.test(u.ch)) {
+    if (isDigitChar(u.ch)) {
       const from = i;
       if (u.ch === '0' && (chAt(i + 1) === 'x' || chAt(i + 1) === 'X')) {
         i += 2;
-        while (i < n && !holeAt(i) && /[0-9A-Fa-f]/.test(units[i].ch)) i++;
+        while (i < n && !holeAt(i) && isHexDigitChar(units[i].ch)) i++;
       } else {
         i++;
-        while (i < n && !holeAt(i) && /[0-9]/.test(units[i].ch)) i++;
-        if (!holeAt(i) && units[i].ch === '.' && /[0-9]/.test(chAt(i + 1))) {
+        while (i < n && !holeAt(i) && isDigitChar(units[i].ch)) i++;
+        if (!holeAt(i) && units[i].ch === '.' && isDigitChar(chAt(i + 1))) {
           i++;
-          while (i < n && !holeAt(i) && /[0-9]/.test(units[i].ch)) i++;
+          while (i < n && !holeAt(i) && isDigitChar(units[i].ch)) i++;
         }
         if (!holeAt(i) && (units[i].ch === 'e' || units[i].ch === 'E')) {
           const save = i;
           i++;
           if (!holeAt(i) && (units[i].ch === '+' || units[i].ch === '-')) i++;
-          if (/[0-9]/.test(chAt(i))) {
-            while (i < n && !holeAt(i) && /[0-9]/.test(units[i].ch)) i++;
+          if (isDigitChar(chAt(i))) {
+            while (i < n && !holeAt(i) && isDigitChar(units[i].ch)) i++;
           } else {
             i = save;
           }
@@ -417,10 +448,10 @@ export function lexSqlProjection(projection: Projection, dialect: SqlDialect | u
       push('number', from, i);
       continue;
     }
-    if (/[A-Za-z_]/.test(u.ch)) {
+    if (isSqlIdentifierStartChar(u.ch)) {
       const from = i;
       i++;
-      while (i < n && !holeAt(i) && /[A-Za-z0-9_$]/.test(units[i].ch)) i++;
+      while (i < n && !holeAt(i) && isSqlIdentifierChar(units[i].ch)) i++;
       let word = '';
       for (let k = from; k < i; k++) word += units[k].ch;
       if (keywords.has(word.toLowerCase())) push('keyword', from, i);
@@ -557,34 +588,21 @@ export function matchHeuristicSql(call: CallSite, parseResult: ParseResult): Heu
     if (unit.hole) break;
     prefix += unit.ch;
   }
-  const trimmed = prefix.replace(/^\s+/, '');
+  const trimmed = prefix.replace(SQL_LEADING_WS_RE, '');
   if (!trimmed) return undefined;
   const first = trimmed[0];
   if ('^$#"\'()<'.includes(first)) return undefined;
   const upper = trimmed.toUpperCase();
-  const highConfidence =
-    /^INSERT\s+INTO\b/.test(upper) ||
-    /^UPDATE\s+\S+\s+SET\b/.test(upper) ||
-    /^DELETE\s+FROM\b/.test(upper) ||
-    /^CREATE\s+(TABLE|VIEW|INDEX|TRIGGER|SCHEMA|DATABASE)\b/.test(upper) ||
-    /^ALTER\s+TABLE\b/.test(upper) ||
-    /^DROP\s+(TABLE|VIEW|INDEX|TRIGGER|SCHEMA|DATABASE)\b/.test(upper) ||
-    /^TRUNCATE\s+TABLE\b/.test(upper) ||
-    /^REPLACE\s+INTO\b/.test(upper) ||
-    /^WITH\s+\S+\s+AS\s*\(/.test(upper);
+  const highConfidence = SQL_INSERT_UPDATE_RE.test(upper);
   if (highConfidence) return { argumentIndex: argIndex, mode: 'statement' };
   const allow = HEURISTIC_ALLOWLIST.has(methodLower);
-  if (/^SELECT\b/.test(upper)) {
-    if (allow || /\bFROM\b/i.test(trimmed)) {
+  if (SQL_SELECT_RE.test(upper)) {
+    if (allow || SQL_FROM_RE.test(trimmed)) {
       return { argumentIndex: argIndex, mode: 'statement' };
     }
     return undefined;
   }
-  if (
-    /^(SET|SHOW|DESCRIBE|EXPLAIN|PRAGMA|VACUUM|CLUSTER|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|GRANT|REVOKE)\b/.test(
-      upper,
-    )
-  ) {
+  if (SQL_COMMAND_RE.test(upper)) {
     if (allow) return { argumentIndex: argIndex, mode: 'statement' };
     return undefined;
   }

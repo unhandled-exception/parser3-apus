@@ -21,6 +21,13 @@ import {
   UseCall,
   VariableOccurrence,
 } from './types';
+import {
+  isAsciiDigitCode,
+  isAsciiLetterCode,
+  isDigitChar,
+  isHexDigitChar,
+  isWhitespaceChar,
+} from './char-classes';
 
 const ESCAPABLE = new Set(['^', '$', ';', '@', '(', ')', '[', ']', '{', '}', '"', ':', '#']);
 
@@ -51,14 +58,14 @@ function stripUriQuery(file: string): string {
 
 function normalizeTemplateFile(file: string): string {
   let normalized = stripUriQuery(file);
-  if (/^file:\/\//i.test(normalized)) {
+  if (FILE_URL_RE.test(normalized)) {
     try {
-      normalized = decodeURIComponent(normalized.replace(/^file:\/\/(?:localhost)?/i, ''));
+      normalized = decodeURIComponent(normalized.replace(FILE_URL_PREFIX_RE, ''));
     } catch {
-      normalized = normalized.replace(/^file:\/\/(?:localhost)?/i, '');
+      normalized = normalized.replace(FILE_URL_PREFIX_RE, '');
     }
   }
-  return normalized.replace(/\\/g, '/');
+  return normalized.replaceAll('\\', '/');
 }
 
 export function templateClassNameForFile(file: string): string {
@@ -67,7 +74,7 @@ export function templateClassNameForFile(file: string): string {
 
 export function isTemplateFilePath(file: string | undefined): file is string {
   if (!file) return false;
-  return /\.pt$/i.test(stripUriQuery(file));
+  return PT_EXT_RE.test(stripUriQuery(file));
 }
 
 interface TemplateDirectiveMatch {
@@ -102,20 +109,41 @@ function emptyTemplateState(): TemplateState {
   };
 }
 
-function isIdentStart(ch: string | undefined): boolean {
-  return !!ch && (/[A-Za-z_\u0080-\uFFFF]/.test(ch) || ch === '\\');
+const FILE_URL_RE = /^file:\/\//i;
+const FILE_URL_PREFIX_RE = /^file:\/\/(?:localhost)?/i;
+const PT_EXT_RE = /\.pt$/i;
+const SCRIPT_TAG_RE = /^<script(?=[\s/>])/i;
+const STYLE_TAG_RE = /^<style(?=[\s/>])/i;
+const TRAILING_SPACE_TAB_RE = /[ \t]+$/;
+
+function isIdentStartChar(ch: string | undefined): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return isAsciiLetterCode(code) || code === 95 || code >= 0x80;
+}
+
+function isIdentLikeChar(ch: string | undefined, allowHyphen: boolean): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  return (
+    isAsciiLetterCode(code) ||
+    isAsciiDigitCode(code) ||
+    code === 95 ||
+    (allowHyphen && code === 45) ||
+    code >= 0x80
+  );
 }
 
 function isIdentChar(ch: string | undefined): boolean {
-  return !!ch && /[A-Za-z0-9_\u0080-\uFFFF-]/.test(ch);
+  return isIdentLikeChar(ch, true);
 }
 
 function isExpressionIdentChar(ch: string | undefined): boolean {
-  return !!ch && /[A-Za-z0-9_\u0080-\uFFFF]/.test(ch);
+  return isIdentLikeChar(ch, false);
 }
 
 function isWordBoundary(ch: string | undefined): boolean {
-  return !ch || !/[A-Za-z0-9_\u0080-\uFFFF-]/.test(ch);
+  return !ch || !isIdentChar(ch);
 }
 
 /**
@@ -326,7 +354,7 @@ export class Parser {
       }
       if (this.template.tag) {
         if (this.template.tagName) {
-          if (ch === '>' || ch === '/' || /\s/.test(ch)) this.template.tagName = false;
+          if (ch === '>' || ch === '/' || isWhitespaceChar(ch)) this.template.tagName = false;
         }
         if (ch === '>') {
           this.template.tag = false;
@@ -355,8 +383,8 @@ export class Parser {
           runKind = 'html-comment';
           continue;
         }
-        const scriptMatch = /^<script(?=[\s/>])/i.test(rest);
-        const styleMatch = /^<style(?=[\s/>])/i.test(rest);
+        const scriptMatch = SCRIPT_TAG_RE.test(rest);
+        const styleMatch = STYLE_TAG_RE.test(rest);
         if (scriptMatch || styleMatch) {
           this.template.tag = true;
           this.template.tagName = true;
@@ -365,12 +393,20 @@ export class Parser {
           updateRun(i - 1);
           continue;
         }
-        if (i + 1 < end && /[A-Za-z!?/]/.test(this.text[i + 1])) {
-          this.template.tag = true;
-          this.template.tagName = true;
-          i++;
-          updateRun(i - 1);
-          continue;
+        if (i + 1 < end) {
+          const tagCode = this.text.charCodeAt(i + 1);
+          if (
+            isAsciiLetterCode(tagCode) ||
+            tagCode === 33 ||
+            tagCode === 63 ||
+            tagCode === 47
+          ) {
+            this.template.tag = true;
+            this.template.tagName = true;
+            i++;
+            updateRun(i - 1);
+            continue;
+          }
         }
       }
       i++;
@@ -437,7 +473,7 @@ export class Parser {
         // `]` не следует, это, вероятно, незакрытая группа внутри внешнего
         // фигурного блока: останавливаемся, чтобы внешний блок восстановился.
         let lookahead = this.pos + 1;
-        while (lookahead < this.n && /\s/.test(this.text[lookahead])) lookahead++;
+        while (lookahead < this.n && isWhitespaceChar(this.text[lookahead])) lookahead++;
         if (this.text[lookahead] === ']') {
           this.pos++;
           continue;
@@ -572,9 +608,9 @@ export class Parser {
         this.consumeExpressionComment();
         continue;
       }
-      if (/\s/.test(ch)) {
+      if (isWhitespaceChar(ch)) {
         const start = this.pos;
-        while (this.pos < this.n && /\s/.test(this.text[this.pos])) {
+        while (this.pos < this.n && isWhitespaceChar(this.text[this.pos])) {
           if (stopChar && this.text[this.pos] === stopChar) break;
           if (this.isColumn1(this.pos) && this.text[this.pos] === '@') break;
           this.pos++;
@@ -608,7 +644,7 @@ export class Parser {
         this.closeNode(group, this.pos);
         continue;
       }
-      if (/[0-9]/.test(ch) || (ch === '.' && /[0-9]/.test(this.text[this.pos + 1] ?? ''))) {
+      if (isDigitChar(ch) || (ch === '.' && isDigitChar(this.text[this.pos + 1]))) {
         this.parseNumber();
         continue;
       }
@@ -632,10 +668,10 @@ export class Parser {
         this.pos++;
         continue;
       }
-      if (/[A-Za-z_\u0080-\uFFFF]/.test(ch)) {
+      if (isIdentStartChar(ch)) {
         const start = this.pos;
         let end = this.pos;
-        while (end < this.n && /[A-Za-z0-9_\u0080-\uFFFF-]/.test(this.text[end])) end++;
+        while (end < this.n && isIdentChar(this.text[end])) end++;
         const word = this.text.slice(start, end);
         if (WORD_OPERATORS.has(word)) {
           this.emit('keyword', start, end);
@@ -706,14 +742,14 @@ export class Parser {
     const start = this.pos;
     if (this.text.startsWith('0x', start) || this.text.startsWith('0X', start)) {
       this.pos += 2;
-      while (this.pos < this.n && /[0-9A-Fa-f]/.test(this.text[this.pos])) this.pos++;
+      while (this.pos < this.n && isHexDigitChar(this.text[this.pos])) this.pos++;
       this.emit('number', start, this.pos);
       return;
     }
-    while (this.pos < this.n && /[0-9]/.test(this.text[this.pos])) this.pos++;
-    if (this.text[this.pos] === '.' && /[0-9]/.test(this.text[this.pos + 1] ?? '')) {
+    while (this.pos < this.n && isDigitChar(this.text[this.pos])) this.pos++;
+    if (this.text[this.pos] === '.' && isDigitChar(this.text[this.pos + 1])) {
       this.pos++;
-      while (this.pos < this.n && /[0-9]/.test(this.text[this.pos])) this.pos++;
+      while (this.pos < this.n && isDigitChar(this.text[this.pos])) this.pos++;
     }
     if (
       this.text[this.pos] === 'e' ||
@@ -722,8 +758,8 @@ export class Parser {
       const save = this.pos;
       this.pos++;
       if (this.text[this.pos] === '+' || this.text[this.pos] === '-') this.pos++;
-      if (/[0-9]/.test(this.text[this.pos] ?? '')) {
-        while (this.pos < this.n && /[0-9]/.test(this.text[this.pos])) this.pos++;
+      if (isDigitChar(this.text[this.pos])) {
+        while (this.pos < this.n && isDigitChar(this.text[this.pos])) this.pos++;
       } else {
         this.pos = save;
       }
@@ -953,7 +989,10 @@ export class Parser {
       let end = this.pos + 2;
       if (next === '#') {
         // ^#HH — hex-экранирование (две hex-цифры) или литеральный ^#.
-        if (/^[0-9A-Fa-f]{2}$/.test(this.text.slice(this.pos + 2, this.pos + 4))) {
+        if (
+          isHexDigitChar(this.text[this.pos + 2]) &&
+          isHexDigitChar(this.text[this.pos + 3])
+        ) {
           end = this.pos + 4;
         }
       }
@@ -1502,7 +1541,7 @@ export class Parser {
     const start = this.pos;
     // Читаем слово после '@', пока не потребляя.
     let wordEnd = start + 1;
-    while (wordEnd < this.n && /[A-Za-z0-9_]/.test(this.text[wordEnd])) wordEnd++;
+    while (wordEnd < this.n && isExpressionIdentChar(this.text[wordEnd])) wordEnd++;
     const word = this.text.slice(start + 1, wordEnd);
     const after = this.text[wordEnd];
     const isDirective =
@@ -1712,7 +1751,7 @@ export class Parser {
       for (const v of values) {
         const raw = v.text;
         // В Parser3 пути обрезаются только справа; ведущие пробелы сохраняем.
-        const path = raw.replace(/[ \t]+$/, '');
+        const path = raw.replace(TRAILING_SPACE_TAB_RE, '');
         const directive: IncludeDirective = {
           path,
           rawPath: raw,
@@ -1732,11 +1771,11 @@ export class Parser {
     if (this.text[offset + 1] !== '@') return undefined;
     let i = offset + 2;
     const wordStart = i;
-    while (i < this.n && /[A-Za-z]/.test(this.text[i])) i++;
+    while (i < this.n && isAsciiLetterCode(this.text.charCodeAt(i))) i++;
     const word = this.text.slice(wordStart, i).toLowerCase();
     if (word !== 'base' && word !== 'import') return undefined;
     const after = this.text[i];
-    if (after !== undefined && !/\s/.test(after)) return undefined;
+    if (after !== undefined && !isWhitespaceChar(after)) return undefined;
     let lineEnd = i;
     while (lineEnd < this.n && this.text[lineEnd] !== '\n' && this.text[lineEnd] !== '\r') {
       lineEnd++;
@@ -1889,9 +1928,15 @@ export class Parser {
           atSegmentStart = true;
           continue;
         }
-        if (/\s/.test(ch)) {
+        if (isWhitespaceChar(ch)) {
           const wsStart = this.pos;
-          while (this.pos < this.n && /\s/.test(this.text[this.pos]) && this.text[this.pos] !== '\n') this.pos++;
+          while (
+            this.pos < this.n &&
+            isWhitespaceChar(this.text[this.pos]) &&
+            this.text[this.pos] !== '\n'
+          ) {
+            this.pos++;
+          }
           this.emit('whitespace', wsStart, this.pos);
           continue;
         }
@@ -1902,7 +1947,7 @@ export class Parser {
             this.text[this.pos] !== ';' &&
             this.text[this.pos] !== ']' &&
             this.text[this.pos] !== '\n' &&
-            !/\s/.test(this.text[this.pos])
+            !isWhitespaceChar(this.text[this.pos])
           ) {
             this.pos++;
           }

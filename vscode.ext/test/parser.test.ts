@@ -430,6 +430,27 @@ describe('parser', () => {
     expect(p.tokens.some((t) => t.kind === 'comment' && t.text.includes('#@BASE'))).toBe(true);
   });
 
+  it('preserves unicode identifiers, whitespace and hex escapes in character scans', () => {
+    const text = [
+      '@CLASS',
+      'Класс_Тест',
+      '@run[a]',
+      '  $lValue\u00a0[1]',
+      '  $result[^#41\u2003^#4g]',
+      '  ^Foo:bar[]',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    assertLossless(text, result);
+    expect(result.symbols.classes[0]?.name).toBe('Класс_Тест');
+    const run = result.symbols.methods.find((method) => method.name === 'run')!;
+    expect(run.parameters.map((parameter) => parameter.name)).toEqual(['a']);
+    expect(result.tokens.filter((token) => token.kind === 'escape').map((token) => token.text)).toEqual([
+      '^#41',
+      '^#',
+    ]);
+  });
+
   it('extracts ^use / ^include literal paths and dynamic markers', () => {
     const text = read('calls.p');
     const result = parse(text);

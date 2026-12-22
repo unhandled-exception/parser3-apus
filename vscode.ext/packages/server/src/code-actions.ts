@@ -20,8 +20,69 @@ import {
   buildVariableIndex,
   findVariableTargetAt,
 } from './variables';
-import { damerauLevenshtein } from './diagnostics';
+import {
+  DiagnosticRuleId,
+  DiagnosticRuleSettings,
+  collectDiagnostics,
+  damerauLevenshtein,
+  diagnosticRuleSettingsFor,
+} from './diagnostics';
 import { CancellationCheck } from './util';
+
+const BASE_DIRECTIVE_PATTERN = /^@BASE(?:\s|$)/;
+const OPTIONS_DIRECTIVE_PATTERN = /^@OPTIONS(?:\s|$)/;
+
+export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> = new Set([
+  'undefined-local',
+  'implicit-self-field',
+  'missing-locals',
+  'option-key',
+  'untainted-json-html',
+  'method-doc-marker',
+]);
+
+export interface PublishedDiagnosticsSnapshot {
+  diagnostics: Diagnostic[];
+  text?: string;
+}
+
+function diagnosticDedupeKey(diagnostic: Diagnostic): string {
+  const code = typeof diagnostic.code === 'string' ? diagnostic.code : '';
+  return `${code}|${diagnostic.range.start.line}:${diagnostic.range.start.character}:${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
+}
+
+export function resolveCodeActionDiagnostics(
+  file: IndexedFile,
+  contextDiagnostics: readonly Diagnostic[],
+  published: PublishedDiagnosticsSnapshot | undefined,
+  rules: DiagnosticRuleSettings,
+  isCancelled?: CancellationCheck,
+): Diagnostic[] {
+  const diagnostics = new Map<string, Diagnostic>();
+  const addDiagnostic = (diagnostic: Diagnostic): void => {
+    if (diagnostic.source !== 'parser3-apus') return;
+    diagnostics.set(diagnosticDedupeKey(diagnostic), diagnostic);
+  };
+  for (const diagnostic of contextDiagnostics) addDiagnostic(diagnostic);
+  const publishedForText = published?.text === file.text;
+  if (publishedForText) {
+    for (const diagnostic of published.diagnostics) addDiagnostic(diagnostic);
+  }
+  if (!publishedForText && diagnostics.size === 0) {
+    const fallbackRules = diagnosticRuleSettingsFor(
+      DIAGNOSTIC_QUICK_FIX_RULES,
+      rules,
+    );
+    for (const diagnostic of collectDiagnostics({
+      file,
+      rules: fallbackRules,
+      ...(isCancelled ? { isCancelled } : {}),
+    })) {
+      addDiagnostic(diagnostic);
+    }
+  }
+  return [...diagnostics.values()];
+}
 
 interface PropertyAccess {
   className: string;
@@ -467,10 +528,8 @@ function missingLocalsQuickFix(
       newText: `@OPTIONS${newline}locals${newline}`,
     };
   }
-  const directivePattern = (keyword: string): RegExp =>
-    new RegExp(`^@${keyword}(?:\\s|$)`);
-  const basePattern = directivePattern('BASE');
-  const optionsPattern = directivePattern('OPTIONS');
+  const basePattern = BASE_DIRECTIVE_PATTERN;
+  const optionsPattern = OPTIONS_DIRECTIVE_PATTERN;
   const nextDirectiveAfter = (index: number): number => {
     for (let i = index + 1; i < lines.length; i++) {
       if (lines[i].content.startsWith('@')) return i;
@@ -543,6 +602,7 @@ function diagnosticQuickFixes(
     if (seen.has(key)) continue;
     seen.add(key);
     const code = diagnostic.code;
+    if (!DIAGNOSTIC_QUICK_FIX_RULES.has(code as DiagnosticRuleId)) continue;
     if (code === 'undefined-local') {
       const name = file.text.slice(range.start, range.end);
       let best: { name: string; distance: number } | undefined;
@@ -724,12 +784,13 @@ export function getCodeActionsForFile(
   if (isCancelled?.()) return [];
   const offset = positionToOffset(file.text, position);
   if (project?.isDynamicOffset(file, offset)) return [];
+  const quickFixes = diagnosticQuickFixes(file, diagnostics, offset, isCancelled);
+  if (isCancelled?.()) return [];
+  if (quickFixes.length > 0) return quickFixes;
   const semantic = project
     ? semanticCodeActionsAt(project, file, offset, isCancelled)
     : [];
-  if (isCancelled?.()) return [];
-  const quickFixes = diagnosticQuickFixes(file, diagnostics, offset, isCancelled);
-  return isCancelled?.() ? [] : [...semantic, ...quickFixes];
+  return isCancelled?.() ? [] : semantic;
 }
 
 export function getCodeActions(

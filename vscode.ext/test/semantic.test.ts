@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CatalogManager, validateCatalog } from '@parser3-apus/catalog';
 import {
   SEMANTIC_TOKEN_MODIFIERS,
@@ -11,6 +11,7 @@ import {
   computeSemanticTokens,
   semanticTokensLegend,
 } from '../packages/server/src';
+import * as serverUtil from '../packages/server/src/util';
 
 const root = path.resolve(__dirname, '..');
 const tmpDirs: string[] = [];
@@ -591,6 +592,40 @@ describe('SQL in PF2 method bodies', () => {
     expect(keywordsOn('UPDATE users')).toEqual(expect.arrayContaining(['update']));
     expect(keywordsOn('SET active')).toEqual(expect.arrayContaining(['set']));
     expect(keywordsOn('WHERE id = 1')).toEqual(expect.arrayContaining(['where']));
+  });
+
+  it('reuses cached regexp for method-body namePattern and handles unicode SQL whitespace', () => {
+    const code = '@runName[]\n  $result[SELECT\u00a00xFF, 1.5e2, FROM t]\n';
+    const { dir, ws } = setupProject(
+      { 'helper.p': code },
+      {
+        schemaVersion: 1,
+        sqlRules: [
+          {
+            id: 'project.named-method',
+            match: {
+              kind: 'method-body',
+              namePattern: '^runName$',
+              resultVariables: ['result'],
+            },
+            sql: { mode: 'expression', interpolation: 'parser3' },
+          },
+        ],
+        settings: { sql: { defaultDialect: 'any', heuristic: { enabled: false } } },
+      },
+    );
+    const spy = vi.spyOn(serverUtil, 'cachedRegExp');
+    try {
+      const tokens = tokensFor(ws, path.join(dir, 'helper.p'));
+      expect(spy).toHaveBeenCalledWith('^runName$');
+      expect(tokens.some((token) => token.type === 'keyword' && token.text === 'SELECT')).toBe(true);
+      expect(tokens.some((token) => token.type === 'number' && token.text === '0xFF')).toBe(true);
+      expect(tokens.some((token) => token.type === 'number' && token.text === '1.5e2')).toBe(true);
+      tokensFor(ws, path.join(dir, 'helper.p'));
+      expect(spy.mock.calls.filter(([pattern]) => pattern === '^runName$')).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('supports files-scoped custom method-body rules from the catalog', () => {

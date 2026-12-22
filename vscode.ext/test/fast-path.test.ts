@@ -17,8 +17,12 @@ import {
   getReferences,
   getRenameEdits,
   getWorkspaceSymbols,
+  resolveCodeActionDiagnostics,
 } from '../packages/server/src';
 import { getHoverForFile } from '../packages/server/src/hover';
+import { cachedRegExp, globToRegExp } from '../packages/server/src/util';
+import * as variables from '../packages/server/src/variables';
+import * as diagnosticsModule from '../packages/server/src/diagnostics';
 
 const tmpDirs: string[] = [];
 
@@ -94,6 +98,87 @@ describe('fast hover and quick fix paths', () => {
     expect(actions.some((action) => action.title === 'Заменить «#» на «##»')).toBe(true);
     expect(getFiles).not.toHaveBeenCalled();
     expect(getModuleBindings).not.toHaveBeenCalled();
+  });
+
+  it('answers a diagnostic quick fix before building the semantic variable index', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'typo.p');
+    const text = [
+      '@CLASS',
+      'Typo',
+      '@OPTIONS',
+      'locals',
+      '@run[aParam]',
+      '  $result[$aParamm]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = new WorkspaceManager([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const uri = pathToFileURL(filePath).href;
+    const { file } = workspace.locate(uri);
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['undefined-local'] = 'warning';
+    const diagnostics = collectDiagnostics({ file: file!, project, rules });
+    expect(diagnostics.map((item) => item.code)).toEqual(['undefined-local']);
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
+    const actions = getCodeActions(
+      workspace,
+      uri,
+      positionOf(text, '$aParamm', 1),
+      diagnostics,
+    );
+    expect(actions.map((action) => action.title)).toContain('Заменить на $aParam');
+    expect(getFiles).not.toHaveBeenCalled();
+    expect(buildVariableIndex).not.toHaveBeenCalled();
+  });
+
+  it('resolves codeAction diagnostics from context without full collectDiagnostics', () => {
+    const { filePath, uri, text } = createWorkspace();
+    const file = {
+      path: filePath,
+      uri,
+      text,
+      parse: parse(text, { file: filePath }),
+      external: false,
+    };
+    const diagnostic = {
+      range: { start: { line: 3, character: 0 }, end: { line: 3, character: 1 } },
+      severity: 2,
+      code: 'method-doc-marker',
+      source: 'parser3-apus',
+      message: 'Документация метода «@m» должна начинаться с «##», а не с одиночного «#»',
+    };
+    const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
+    try {
+      expect(
+        resolveCodeActionDiagnostics(file, [diagnostic], undefined, DEFAULT_DIAGNOSTIC_RULES),
+      ).toEqual([diagnostic]);
+      expect(collectSpy).not.toHaveBeenCalled();
+
+      expect(
+        resolveCodeActionDiagnostics(
+          file,
+          [],
+          { diagnostics: [], text: file.text },
+          DEFAULT_DIAGNOSTIC_RULES,
+        ),
+      ).toEqual([]);
+      expect(collectSpy).not.toHaveBeenCalled();
+
+      resolveCodeActionDiagnostics(file, [], undefined, DEFAULT_DIAGNOSTIC_RULES);
+      expect(collectSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      collectSpy.mockRestore();
+    }
   });
 
   it('answers hover from the local file without an initialized project index', () => {
@@ -197,6 +282,18 @@ describe('fast hover and quick fix paths', () => {
     );
     expect(references).toEqual([]);
     expect(referenceCalls).toBeGreaterThan(2);
+  });
+
+  it('caches compiled glob and dynamic regexp patterns', () => {
+    expect(globToRegExp('src/**/*.p')).toBe(globToRegExp('src/**/*.p'));
+    expect(globToRegExp('*.tmp.p').test('file.tmp.p')).toBe(true);
+    expect(cachedRegExp('^Model(?:s)?$')).toBe(cachedRegExp('^Model(?:s)?$'));
+    expect(cachedRegExp('^Model(?:s)?$')?.test('Models')).toBe(true);
+    expect(cachedRegExp('[')).toBeUndefined();
+    const stateful = cachedRegExp('Model', 'g');
+    expect(stateful).not.toBe(cachedRegExp('Model', 'g'));
+    stateful!.lastIndex = 3;
+    expect(cachedRegExp('Model', 'g')?.lastIndex).toBe(0);
   });
 
   it('stops local rename edits mid-flight without returning a partial edit', () => {

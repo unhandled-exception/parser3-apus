@@ -21,6 +21,7 @@ import {
   DEFAULT_DIAGNOSTIC_RULES,
   DiagnosticRuleSettings,
   collectDiagnostics,
+  localDiagnosticRuleSettings,
   parseDiagnosticRuleSettings,
 } from './diagnostics';
 import { getDocumentLinks, getLocalDocumentLinks } from './document-links';
@@ -28,7 +29,11 @@ import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getHoverForFile } from './hover';
 import { getPrepareRename, getRenameEdits } from './rename';
-import { getCodeActionsForFile } from './code-actions';
+import {
+  PublishedDiagnosticsSnapshot,
+  getCodeActionsForFile,
+  resolveCodeActionDiagnostics,
+} from './code-actions';
 import { getWorkspaceSymbols } from './workspace-symbols';
 import { getDocumentSymbols } from './outline';
 import {
@@ -45,6 +50,15 @@ import { relativePathInside } from './util';
 
 const METADATA_REFRESH_DELAY_MS = 350;
 const INCREMENTAL_SYNC_DELAY_MS = 100;
+
+interface SendDiagnosticsOptions {
+  text?: string;
+  onlyIfChanged?: boolean;
+}
+
+interface PublishDiagnosticsOptions extends SendDiagnosticsOptions {
+  parsed?: ParseResult;
+}
 
 export interface ServerOptions {
   debounceMs?: number;
@@ -66,9 +80,27 @@ function isIgnoredUri(project: ProjectIndex | undefined, uri: string): boolean {
   return fsPath !== undefined && project.isIgnoredPath(fsPath);
 }
 
-function diagnosticDedupeKey(diagnostic: Diagnostic): string {
-  const code = typeof diagnostic.code === 'string' ? diagnostic.code : '';
-  return `${code}|${diagnostic.range.start.line}:${diagnostic.range.start.character}|${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
+function sameDiagnostics(a: Diagnostic[], b: Diagnostic[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]!;
+    const right = b[i]!;
+    if (
+      left.source !== right.source ||
+      left.code !== right.code ||
+      left.severity !== right.severity ||
+      left.message !== right.message ||
+      left.range.start.line !== right.range.start.line ||
+      left.range.start.character !== right.range.start.character ||
+      left.range.end.line !== right.range.end.line ||
+      left.range.end.character !== right.range.end.character ||
+      JSON.stringify(left.data) !== JSON.stringify(right.data)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function rootPathsFromInitialize(params: InitializeParams): string[] {
@@ -94,21 +126,27 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let roots: string[] = [];
   let diagnosticRules: DiagnosticRuleSettings = { ...DEFAULT_DIAGNOSTIC_RULES };
   let workspaceScan = new Map<string, Diagnostic[]>();
-  const publishedDiagnostics = new Map<string, Diagnostic[]>();
-  const publishedDiagnosticsText = new Map<string, string>();
+  const publishedDiagnostics = new Map<string, PublishedDiagnosticsSnapshot>();
   const sendDiagnostics = (
     uri: string,
     diagnostics: Diagnostic[],
-    text?: string,
+    options: SendDiagnosticsOptions = {},
   ): void => {
-    if (diagnostics.length === 0) {
-      publishedDiagnostics.delete(uri);
-      publishedDiagnosticsText.delete(uri);
-    } else {
-      publishedDiagnostics.set(uri, diagnostics);
-      if (text !== undefined) publishedDiagnosticsText.set(uri, text);
-      else publishedDiagnosticsText.delete(uri);
+    const { text, onlyIfChanged = false } = options;
+    const previous = publishedDiagnostics.get(uri);
+    if (
+      onlyIfChanged &&
+      previous &&
+      previous.text === text &&
+      sameDiagnostics(previous.diagnostics, diagnostics)
+    ) {
+      return;
     }
+    const nextText = text !== undefined ? text : previous?.text;
+    publishedDiagnostics.set(uri, {
+      diagnostics,
+      ...(nextText !== undefined ? { text: nextText } : {}),
+    });
     connection.sendDiagnostics({ uri, diagnostics });
   };
   const fileWatchers: fs.FSWatcher[] = [];
@@ -167,21 +205,18 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
   };
 
-  const localDiagnosticRules = (): DiagnosticRuleSettings => ({
-    ...diagnosticRules,
-    'undefined-local': 'off',
-    'implicit-self-field': 'off',
-  });
+  const localDiagnosticRules = (): DiagnosticRuleSettings =>
+    localDiagnosticRuleSettings(diagnosticRules);
 
   const publishDiagnosticsFor = (
     uri: string,
-    parsed?: ParseResult,
-    text?: string,
+    options: PublishDiagnosticsOptions = {},
   ): void => {
+    const { parsed, text, onlyIfChanged = false } = options;
     if (!workspace) return;
     const located = workspace.locate(uri);
     if (isIgnoredUri(located.project, uri)) {
-      sendDiagnostics(uri, []);
+      sendDiagnostics(uri, [], { onlyIfChanged });
       return;
     }
     if (!located.file) {
@@ -193,7 +228,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         content = state?.document.getText();
       }
       if (!parseResult || content === undefined) {
-        sendDiagnostics(uri, []);
+        sendDiagnostics(uri, [], { onlyIfChanged });
         return;
       }
       const file: IndexedFile = {
@@ -205,8 +240,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       };
       sendDiagnostics(
         uri,
-        collectDiagnostics({ file, rules: diagnosticRules }),
-        content,
+        collectDiagnostics({
+          file,
+          rules: localDiagnosticRuleSettings(diagnosticRules),
+        }),
+        { text: content, onlyIfChanged },
       );
       return;
     }
@@ -217,7 +255,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         project: located.project,
         rules: diagnosticRules,
       }),
-      located.file.text,
+      { text: located.file.text, onlyIfChanged },
     );
   };
 
@@ -253,12 +291,14 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     sendDiagnostics(
       uri,
       collectDiagnostics({ file, rules: localDiagnosticRules() }),
-      content,
+      { text: content },
     );
   };
 
   const republishAllDiagnostics = (): void => {
-    for (const uri of documents.uris()) publishDiagnosticsFor(uri);
+    for (const uri of documents.uris()) {
+      publishDiagnosticsFor(uri, { onlyIfChanged: true });
+    }
   };
 
   const refreshWorkspaceScanDiagnostics = (): void => {
@@ -433,11 +473,33 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   };
 
   documents = new DocumentManager((uri, text, parsed) => {
-    publishLocalDiagnosticsFor(uri, parsed, text);
-    if (!workspace || !uriToWorkspacePath(uri)) return;
+    if (!workspace || !uriToWorkspacePath(uri)) {
+      publishLocalDiagnosticsFor(uri, parsed, text);
+      return;
+    }
     const located = workspace.locate(uri);
+    if (located.project && isIgnoredUri(located.project, uri)) {
+      sendDiagnostics(uri, []);
+      return;
+    }
+    if (!located.project) {
+      publishLocalDiagnosticsFor(uri, parsed, text);
+      return;
+    }
     if (located.file && located.file.text === text) {
-      if (usableWorkspace()) publishDiagnosticsFor(uri, parsed, text);
+      if (usableWorkspace()) {
+        publishDiagnosticsFor(uri, { parsed, text, onlyIfChanged: true });
+      } else {
+        void ensureMetadataFresh()
+          .then(() => {
+            if (!shuttingDown) {
+              publishDiagnosticsFor(uri, { parsed, text, onlyIfChanged: true });
+            }
+          })
+          .catch((err) => {
+            output('warn', `document diagnostics update failed: ${(err as Error).message}`);
+          });
+      }
       return;
     }
     markMetadataDirty();
@@ -899,27 +961,20 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!state) return [];
     if (isIgnoredDocument(uri)) return [];
     const localFile = localFileFor(uri, state.document.getText(), state.parsed);
-    const localDiagnostics = collectDiagnostics({
-      file: localFile,
-      rules: localDiagnosticRules(),
-    });
-    const diagnostics = new Map<string, Diagnostic>();
-    const addDiagnostic = (diagnostic: Diagnostic): void => {
-      if (diagnostic.source !== 'parser3-apus') return;
-      diagnostics.set(diagnosticDedupeKey(diagnostic), diagnostic);
-    };
-    for (const diagnostic of localDiagnostics) addDiagnostic(diagnostic);
-    for (const diagnostic of params.context.diagnostics ?? []) addDiagnostic(diagnostic);
-    if (publishedDiagnosticsText.get(uri) === localFile.text) {
-      for (const diagnostic of publishedDiagnostics.get(uri) ?? []) addDiagnostic(diagnostic);
-    }
+    const diagnostics = resolveCodeActionDiagnostics(
+      localFile,
+      params.context.diagnostics ?? [],
+      publishedDiagnostics.get(uri),
+      diagnosticRules,
+      () => token.isCancellationRequested,
+    );
     if (token.isCancellationRequested) return [];
     const fresh = freshOpenDocument(uri, localFile.text);
     return getCodeActionsForFile(
       fresh?.project,
       fresh?.file ?? localFile,
       params.range.start,
-      [...diagnostics.values()],
+      diagnostics,
       () => token.isCancellationRequested,
     );
   });
@@ -1010,14 +1065,16 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   };
 
   const restoreLintSnapshot = (
-    diagnosticsSnapshot: Map<string, Diagnostic[]>,
+    diagnosticsSnapshot: Map<string, PublishedDiagnosticsSnapshot>,
     scanSnapshot: Map<string, Diagnostic[]>,
   ): void => {
     for (const uri of [...publishedDiagnostics.keys()]) {
       if (!diagnosticsSnapshot.has(uri)) sendDiagnostics(uri, []);
     }
-    for (const [uri, diagnostics] of diagnosticsSnapshot) {
-      sendDiagnostics(uri, diagnostics);
+    for (const [uri, published] of diagnosticsSnapshot) {
+      sendDiagnostics(uri, published.diagnostics, {
+        ...(published.text !== undefined ? { text: published.text } : {}),
+      });
     }
     workspaceScan = scanSnapshot;
   };

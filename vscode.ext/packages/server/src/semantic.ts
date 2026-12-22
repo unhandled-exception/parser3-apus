@@ -16,7 +16,7 @@ import {
   looksLikeSqlSelectList,
   matchHeuristicSql,
 } from './sql';
-import { matchesAnyGlob } from './util';
+import { cachedRegExp, matchesAnyGlob } from './util';
 
 export const SEMANTIC_TOKEN_TYPES = [
   'class',
@@ -399,11 +399,8 @@ export function computeSemanticTokens(
         const match = rule.match;
         let pattern: RegExp | undefined;
         if (match.namePattern) {
-          try {
-            pattern = new RegExp(match.namePattern);
-          } catch {
-            continue;
-          }
+          pattern = cachedRegExp(match.namePattern);
+          if (!pattern) continue;
         }
         for (const method of parse.symbols.methods) {
           if (match.methods && !match.methods.includes(method.name)) continue;
@@ -454,18 +451,12 @@ export function computeSemanticTokens(
               if (!matchesIdentifier) return false;
             }
             if (rec.pattern) {
-              try {
-                if (!new RegExp(rec.pattern).test(receiverName)) return false;
-              } catch {
-                return false;
-              }
+              const pattern = cachedRegExp(rec.pattern);
+              if (!pattern || !pattern.test(receiverName)) return false;
             }
             if (rec.excludePattern) {
-              try {
-                if (new RegExp(rec.excludePattern).test(receiverName)) return false;
-              } catch {
-                // невалидные шаблоны отклоняются валидацией
-              }
+              const excludePattern = cachedRegExp(rec.excludePattern);
+              if (excludePattern && excludePattern.test(receiverName)) return false;
             }
             return true;
           })();

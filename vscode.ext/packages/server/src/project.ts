@@ -638,6 +638,13 @@ export class ProjectIndex {
   private initialized = false;
   private metadataGeneration = 0;
   private gitignore: GitignoreMatcher;
+  private visibleFilesCache: IndexedFile[] | undefined;
+  private ormFieldDeclarationsCache: OrmFieldDeclaration[] | undefined;
+
+  private invalidateDerivedCaches(): void {
+    this.visibleFilesCache = undefined;
+    this.ormFieldDeclarationsCache = undefined;
+  }
 
   constructor(root: string, snapshot: NormalizedSnapshot) {
     this.root = canonicalPath(root);
@@ -798,6 +805,7 @@ export class ProjectIndex {
       this.updateCoreSymbolsForFile(filePath, existing.parse, undefined);
     }
     const removed = this.files.delete(filePath);
+    this.invalidateDerivedCaches();
     this.removeSuffixPath(filePath);
     this.parseCache.delete(filePath);
     this.edges = this.edges.filter(
@@ -906,6 +914,7 @@ export class ProjectIndex {
     this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
     this.gitignore = this.createGitignore();
+    this.invalidateDerivedCaches();
     this.classDefLiterals = [];
     this.classDefLiteralsByFile.clear();
     this.classDeclsByName.clear();
@@ -956,6 +965,7 @@ export class ProjectIndex {
       file.text = overlay.text;
       file.parse = overlay.parse;
       this.files.set(filePath, file);
+      this.invalidateDerivedCaches();
       this.indexSuffixPath(filePath);
       this.parseCache.set(filePath, { text: overlay.text, parse: overlay.parse });
     }
@@ -1119,6 +1129,7 @@ export class ProjectIndex {
       external,
     };
     this.files.set(canonical, file);
+    this.invalidateDerivedCaches();
     this.indexSuffixPath(canonical);
     return file;
   }
@@ -2295,6 +2306,7 @@ export class ProjectIndex {
     this.constructorManagedFieldsByClass.clear();
     this.resetInferenceCaches();
     this.ormFields = [];
+    this.ormFieldDeclarationsCache = undefined;
     this.hashKeyDeclarationsByFile.clear();
     this.variableClassTypes.clear();
     for (const [className, methods] of this.methodsByClass) {
@@ -3090,6 +3102,7 @@ export class ProjectIndex {
   }
 
   private addOrmFieldDeclaration(declaration: OrmFieldDeclaration): void {
+    this.ormFieldDeclarationsCache = undefined;
     const exists = this.ormFields.some(
       (entry) =>
         entry.file === declaration.file &&
@@ -3119,11 +3132,14 @@ export class ProjectIndex {
   }
 
   getOrmFieldDeclarations(isCancelled?: CancellationCheck): OrmFieldDeclaration[] {
+    if (isCancelled?.()) return [];
+    if (this.ormFieldDeclarationsCache) return this.ormFieldDeclarationsCache.slice();
     const out: OrmFieldDeclaration[] = [];
     for (const declaration of this.ormFields) {
       if (isCancelled?.()) return [];
       if (!this.isIgnoredPath(declaration.file.path)) out.push(declaration);
     }
+    this.ormFieldDeclarationsCache = out;
     return out;
   }
 
@@ -3529,6 +3545,7 @@ export class ProjectIndex {
     this.overlays.set(filePath, { uri: file.uri, text, parse: effectiveParsed });
     if (!existing && this.isIgnoredPath(filePath)) return;
     this.files.set(filePath, file);
+    this.invalidateDerivedCaches();
     this.indexSuffixPath(filePath);
     // Если открытый auto.p/config меняет CLASS_PATH, обновляем индекс
     // (parse cache и оверлеи делают это дешёвым и сохраняют unsaved-текст).
@@ -3603,6 +3620,7 @@ export class ProjectIndex {
     const previousParse = existing.parse;
     existing.text = text;
     existing.parse = parsed;
+    this.invalidateDerivedCaches();
     this.updateCoreSymbolsForFile(filePath, previousParse, existing);
     this.edges = this.edges.filter((e) => e.fromPath !== filePath);
     this.resolveIncludesForFile(existing);
@@ -3655,6 +3673,7 @@ export class ProjectIndex {
     file.text = text;
     file.parse = parsed;
     this.files.set(canonical, file);
+    this.invalidateDerivedCaches();
     this.indexSuffixPath(canonical);
     this.updateCoreSymbolsForFile(canonical, previousParse, file);
     this.edges = this.edges.filter((e) => e.fromPath !== canonical);
@@ -3679,7 +3698,12 @@ export class ProjectIndex {
 
   getFiles(): IndexedFile[] {
     // Игнорируемые файлы, загруженные по явной ссылке, не участвуют в общих обходах.
-    return [...this.files.values()].filter((file) => !this.isIgnoredPath(file.path));
+    if (!this.visibleFilesCache) {
+      this.visibleFilesCache = [...this.files.values()].filter(
+        (file) => !this.isIgnoredPath(file.path),
+      );
+    }
+    return this.visibleFilesCache.slice();
   }
 
   getFile(uriOrPath: string): IndexedFile | undefined {

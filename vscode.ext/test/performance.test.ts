@@ -1,11 +1,17 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validateCatalog } from '@parser3-apus/catalog';
 import { parse } from '@parser3-apus/parser';
 import { pathToFileURL } from 'url';
-import { ProjectIndex, WorkspaceManager } from '../packages/server/src';
+import {
+  DEFAULT_DIAGNOSTIC_RULES,
+  ProjectIndex,
+  WorkspaceManager,
+  collectDiagnostics,
+  localDiagnosticRuleSettings,
+} from '../packages/server/src';
 
 const tmpDirs: string[] = [];
 
@@ -51,6 +57,206 @@ function createLargeWorkspace(): {
   expect(loaded.errors).toEqual([]);
   return { dir, snapshot: loaded.snapshot, fileCount: fileCount + 1 };
 }
+
+describe('hot path caches', () => {
+  it('serves getFiles and ORM fields from cache and refreshes them after reindexing', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'ignored.p\n');
+    fs.writeFileSync(
+      path.join(dir, 'main.p'),
+      '@CLASS\nBase\n@create[]\n  ^self.addFields[$.fieldA[]]\n@run[]\n  $result[ok]\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'ignored.p'),
+      '@CLASS\nIgnored\n@create[]\n  ^self.addFields[$.fieldB[]]\n@run[]\n  $result[ok]\n',
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const project = new ProjectIndex(dir, loaded.snapshot);
+    project.initialize();
+    const ignored = vi.spyOn(project, 'isIgnoredPath');
+
+    expect(project.getFiles().map((file) => path.basename(file.path))).toEqual(['main.p']);
+    expect(project.getOrmFieldDeclarations().map((field) => field.name)).toEqual(['fieldA']);
+
+    ignored.mockClear();
+    expect(project.getFiles().map((file) => path.basename(file.path))).toEqual(['main.p']);
+    expect(project.getOrmFieldDeclarations().map((field) => field.name)).toEqual(['fieldA']);
+    expect(ignored).not.toHaveBeenCalled();
+
+    fs.writeFileSync(path.join(dir, '.gitignore'), '');
+    await project.initializeAsync();
+    expect(
+      project
+        .getFiles()
+        .map((file) => path.basename(file.path))
+        .sort(),
+    ).toEqual(['ignored.p', 'main.p']);
+    expect(
+      project
+        .getOrmFieldDeclarations()
+        .map((field) => field.name)
+        .sort(),
+    ).toEqual(['fieldA', 'fieldB']);
+
+    fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'sub', '.gitignore'), 'deep.p\n');
+    fs.writeFileSync(path.join(dir, 'sub', 'deep.p'), '@CLASS\nDeep\n');
+    await project.initializeAsync();
+    expect(
+      project
+        .getFiles()
+        .map((file) => path.relative(dir, file.path).split(path.sep).join('/'))
+        .sort(),
+    ).toEqual(['ignored.p', 'main.p']);
+
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'ignored.p\n!ignored.p\n');
+    await project.initializeAsync();
+    expect(project.isIgnoredPath(path.join(dir, 'ignored.p'))).toBe(false);
+    expect(project.isIgnoredPath(path.join(dir, 'ignored.p'))).toBe(false);
+    expect(
+      project
+        .getFiles()
+        .map((file) => path.relative(dir, file.path).split(path.sep).join('/'))
+        .sort(),
+    ).toEqual(['ignored.p', 'main.p']);
+
+    const openedPath = path.join(dir, 'opened.p');
+    const openedText = '@CLASS\nOpened\n';
+    const openedUri = pathToFileURL(openedPath).href;
+    await project.updateOpenDocumentAsync(
+      openedUri,
+      openedText,
+      parse(openedText, { file: openedPath }),
+      undefined,
+      false,
+    );
+    expect(project.getFiles().some((file) => file.path === openedPath)).toBe(true);
+    await project.removeOpenDocumentOverrideAsync(openedUri);
+    expect(project.getFiles().some((file) => file.path === openedPath)).toBe(false);
+  });
+
+  it('refreshes cached files and ORM fields after a snapshot change', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'ignored.p\n');
+    fs.writeFileSync(
+      path.join(dir, 'main.p'),
+      '@CLASS\nBase\n@create[]\n  ^self.addFields[$.fieldA[]]\n@run[]\n  $result[ok]\n',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'ignored.p'),
+      '@CLASS\nIgnored\n@create[]\n  ^self.addFields[$.fieldB[]]\n@run[]\n  $result[ok]\n',
+    );
+    const initial = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(initial.errors).toEqual([]);
+    const project = new ProjectIndex(dir, initial.snapshot);
+    project.initialize();
+    expect(project.getFiles().map((file) => path.basename(file.path))).toEqual(['main.p']);
+    expect(project.getOrmFieldDeclarations().map((field) => field.name)).toEqual(['fieldA']);
+
+    fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({ schemaVersion: 1, project: { useGitignore: false } }),
+    );
+    const updated = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(updated.errors).toEqual([]);
+    project.updateSnapshot(updated.snapshot);
+    expect(
+      project
+        .getFiles()
+        .map((file) => path.basename(file.path))
+        .sort(),
+    ).toEqual(['ignored.p', 'main.p']);
+    expect(
+      project
+        .getOrmFieldDeclarations()
+        .map((field) => field.name)
+        .sort(),
+    ).toEqual(['fieldA', 'fieldB']);
+  });
+
+  it('uses an explicit local-only rule set for local diagnostics', () => {
+    const local = localDiagnosticRuleSettings(DEFAULT_DIAGNOSTIC_RULES);
+    expect(local['undefined-local']).toBe('off');
+    expect(local['implicit-self-field']).toBe('off');
+    expect(local['call-vs-construct']).toBe('off');
+    expect(local['option-key']).toBe('warning');
+    expect(local['method-doc-marker']).toBe('warning');
+  });
+
+  it('invalidates cached ORM fields when metadata rebuild removes them', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'main.p');
+    const text = '@CLASS\nBase\n@create[]\n  ^self.addFields[$.fieldA[]]\n@run[]\n  $result[ok]\n';
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const project = new ProjectIndex(dir, loaded.snapshot);
+    project.initialize();
+    expect(project.getOrmFieldDeclarations().map((field) => field.name)).toEqual(['fieldA']);
+
+    const newText = '@CLASS\nBase\n@run[]\n  $result[ok]\n';
+    await project.updateOpenDocumentAsync(
+      pathToFileURL(filePath).href,
+      newText,
+      parse(newText, { file: filePath }),
+      undefined,
+      false,
+    );
+    await project.refreshMetadataAsync();
+    expect(project.getOrmFieldDeclarations()).toEqual([]);
+  });
+
+  it('does not run disabled diagnostics rules', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'main.p');
+    const text = [
+      '@CLASS',
+      'Model',
+      '@create[]',
+      '  ^self.addFields[$.isAdmin[]]',
+      '@run[aOptions]',
+      '  $self.sut[^Model::create[]]',
+      '  ^self.sut.new[$.IsAdmin(true)]',
+      '  $value[$unknown]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const project = new ProjectIndex(dir, loaded.snapshot);
+    project.initialize();
+    const file = project.getFile(filePath)!;
+    const methods = [
+      'getKnownMemberNames',
+      'getKnownFieldNames',
+      'getKnownStorageFieldNames',
+      'getOrmFieldDeclarations',
+    ] as const;
+    const spies = methods.map((method) => vi.spyOn(project, method));
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    expect(collectDiagnostics({ file, project, rules })).toEqual([]);
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+});
 
 describe('cooperative workspace indexing', () => {
   it('yields the event loop during asynchronous initialization', async () => {
