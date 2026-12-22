@@ -100,6 +100,9 @@ function createSyntheticWorkspace() {
   for (let i = 0; i < 20; i++) {
     extraDocs.push(`@doc${i}[]`, `# old marker ${i}`, '  $result[ok]');
   }
+  const bulkReads = Array.from({ length: 40 }, (_, i) =>
+    i % 2 === 0 ? '  $sut' : '  ${sut}',
+  );
   writeFile(
     root,
     'src/models/auth.p',
@@ -116,6 +119,8 @@ function createSyntheticWorkspace() {
       ...optionCalls,
       '  $lMissing[1]',
       '  $result[$lMissin]',
+      '@bulk[]',
+      ...bulkReads,
       '@doc[]',
       '# single marker',
       '  $result[ok]',
@@ -401,6 +406,22 @@ async function main() {
       );
       console.log(
         `codeAction counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${actions.length}`,
+      );
+    }
+
+    const implicitDiagnostic = diagnostics.find(
+      (item) => item.code === 'implicit-self-field',
+    );
+    if (implicitDiagnostic) {
+      const position = implicitDiagnostic.range.start;
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
+      const actions = await measure(
+        'getCodeActionsForFile(implicit-self-field bulk)',
+        () => getCodeActionsForFile(project, file, position, diagnostics),
+      );
+      console.log(
+        `implicit-self-field codeAction counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${actions.length}`,
       );
     }
 

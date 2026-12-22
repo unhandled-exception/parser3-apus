@@ -1464,6 +1464,8 @@ describe('LSP server over stdio', () => {
       );
       expect(undefinedLocal.map((item: any) => item.range.start)).toEqual([
         { line: 10, character: 11 },
+        { line: 16, character: 4 },
+        { line: 17, character: 3 },
         { line: 25, character: 11 },
       ]);
       expect(undefinedLocal.every((item: any) => item.source === 'parser3-apus')).toBe(true);
@@ -3187,6 +3189,7 @@ describe('LSP server over stdio', () => {
       '@run[aParam]',
       '  $self.field[1]',
       '  $field',
+      '  ${field}',
       '  $aParamm',
       '@CLASS',
       'NoLocalsFix',
@@ -3352,6 +3355,10 @@ describe('LSP server over stdio', () => {
       const fieldActions = await actionAt(fixUri, fieldPos);
       const selfAction = fieldActions.find((a) => a.title === 'Заменить на $self.field');
       expect(selfAction?.edit?.changes[fixUri][0].newText).toBe('self.field');
+      const bulkFieldAction = fieldActions.find(
+        (a) => a.title === 'Заменить все «$field» на «$self.field» в\u00a0методе',
+      );
+      expect(bulkFieldAction?.edit?.changes[fixUri]).toHaveLength(2);
 
       const typoDiag = fixDiagnostics.find((item) => item.code === 'undefined-local');
       expect(typoDiag.range.start).toEqual(posOf(fixText, '$aParamm', 1));

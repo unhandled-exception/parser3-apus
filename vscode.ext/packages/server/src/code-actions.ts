@@ -1,5 +1,11 @@
 import * as path from 'path';
-import { ClassDeclaration, Range, positionToOffset } from '@parser3-apus/parser';
+import {
+  ClassDeclaration,
+  MethodDeclaration,
+  Range,
+  offsetToPosition,
+  positionToOffset,
+} from '@parser3-apus/parser';
 import {
   CodeAction,
   CodeActionKind,
@@ -47,6 +53,13 @@ export interface PublishedDiagnosticsSnapshot {
 function diagnosticDedupeKey(diagnostic: Diagnostic): string {
   const code = typeof diagnostic.code === 'string' ? diagnostic.code : '';
   return `${code}|${diagnostic.range.start.line}:${diagnostic.range.start.character}:${diagnostic.range.end.line}:${diagnostic.range.end.character}|${diagnostic.message}`;
+}
+
+function diagnosticRange(file: IndexedFile, diagnostic: Diagnostic): Range {
+  return {
+    start: positionToOffset(file.text, diagnostic.range.start),
+    end: positionToOffset(file.text, diagnostic.range.end),
+  };
 }
 
 export function resolveCodeActionDiagnostics(
@@ -580,9 +593,66 @@ function missingLocalsQuickFix(
   };
 }
 
+function implicitSelfBulkQuickFix(
+  file: IndexedFile,
+  diagnostic: Diagnostic,
+  diagnostics: Diagnostic[],
+  method: MethodDeclaration,
+  name: string,
+): CodeAction | undefined {
+  const methodStart = offsetToPosition(file.text, method.range.start);
+  const methodEnd = offsetToPosition(file.text, method.range.end);
+  const comparePosition = (
+    left: { line: number; character: number },
+    right: { line: number; character: number },
+  ): number =>
+    left.line === right.line
+      ? left.character - right.character
+      : left.line - right.line;
+  const seen = new Set<string>();
+  const ranges: Range[] = [];
+  for (const candidate of diagnostics) {
+    if (
+      candidate.source !== 'parser3-apus' ||
+      candidate.code !== 'implicit-self-field' ||
+      comparePosition(candidate.range.end, methodStart) < 0 ||
+      comparePosition(candidate.range.start, methodEnd) > 0
+    ) {
+      continue;
+    }
+    const candidateRange = diagnosticRange(file, candidate);
+    if (
+      candidateRange.start < method.range.start ||
+      candidateRange.end > method.range.end ||
+      file.text.slice(candidateRange.start, candidateRange.end) !== name
+    ) {
+      continue;
+    }
+    const key = `${candidateRange.start}:${candidateRange.end}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    ranges.push(candidateRange);
+  }
+  ranges.sort((a, b) => a.start - b.start);
+  if (ranges.length < 2) return undefined;
+  return {
+    title: `Заменить все «$${name}» на «$self.${name}» в\u00a0методе`,
+    kind: CodeActionKind.QuickFix,
+    diagnostics: [diagnostic],
+    edit: {
+      changes: {
+        [file.uri]: ranges.map((target) =>
+          TextEdit.replace(rangeToLsp(file, target), `self.${name}`),
+        ),
+      },
+    },
+  };
+}
+
 function specificDiagnosticQuickFixes(
   file: IndexedFile,
   diagnostic: Diagnostic,
+  diagnostics: Diagnostic[],
   code: DiagnosticRuleId,
   range: Range,
 ): CodeAction[] {
@@ -621,6 +691,11 @@ function specificDiagnosticQuickFixes(
         },
       },
     });
+    const method = file.parse.enclosingMethod(range.start);
+    if (method) {
+      const bulk = implicitSelfBulkQuickFix(file, diagnostic, diagnostics, method, name);
+      if (bulk) actions.push(bulk);
+    }
   } else if (code === 'missing-locals') {
     const decl = file.parse.symbols.classes.find(
       (candidate) =>
@@ -768,10 +843,7 @@ function diagnosticQuickFixes(
   for (const diagnostic of diagnostics) {
     if (isCancelled?.()) return [];
     if (diagnostic.source !== 'parser3-apus' || typeof diagnostic.code !== 'string') continue;
-    const range: Range = {
-      start: positionToOffset(file.text, diagnostic.range.start),
-      end: positionToOffset(file.text, diagnostic.range.end),
-    };
+    const range = diagnosticRange(file, diagnostic);
     if (offset < range.start || offset > range.end) continue;
     const key = `${diagnostic.code}:${range.start}:${range.end}`;
     if (seen.has(key)) continue;
@@ -779,7 +851,7 @@ function diagnosticQuickFixes(
     const code = diagnostic.code;
     if (!SUPPRESSIBLE_RULES.has(code as DiagnosticRuleId)) continue;
     const rule = code as DiagnosticRuleId;
-    actions.push(...specificDiagnosticQuickFixes(file, diagnostic, rule, range));
+    actions.push(...specificDiagnosticQuickFixes(file, diagnostic, diagnostics, rule, range));
     if (isCancelled?.()) return [];
     actions.push(...nolintDiagnosticQuickFixes(file, diagnostic, rule, range, isCancelled));
     if (isCancelled?.()) return [];
