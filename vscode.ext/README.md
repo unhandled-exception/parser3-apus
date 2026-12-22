@@ -53,9 +53,9 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   ID разделяются запятыми, `all` не допускается.
 - Вложенные подавления складываются; ошибки парсера и `nolint-directive` не подавляются.
 - Быстрое исправление по диагностике подавляемого правила добавляет
-  `# nolint: <rule-id>` в подходящую объемлющую зону (метод, класс или файл)
-  и дописывает ID в существующую директиву со списком в той же зоне. Для
-  `method-doc-marker` зона метода не предлагается: доступны только класс и файл.
+  `# nolint: <rule-id>` в подходящую объемлющую зону (метод, класс или файл)
+  и дописывает ID в существующую директиву со списком в той же зоне. Для
+  `method-doc-marker` зона метода недоступна: остаются только класс и файл.
 
 ## Возможности
 
@@ -309,8 +309,8 @@ file.
 - Nested suppressions combine; parser errors and `nolint-directive` are never suppressed.
 - A diagnostic quick fix on a suppressible rule adds `# nolint: <rule-id>` to a
   suitable enclosing zone (method, class or file) and appends the ID to an
-  existing rule-list directive in the same zone. For `method-doc-marker` the
-  method zone is not offered: only class and file are available.
+  existing rule-list directive in the same zone. For `method-doc-marker`, the
+  method zone is unavailable: only class and file remain.
 
 ## Features
 
