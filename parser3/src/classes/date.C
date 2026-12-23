@@ -14,7 +14,7 @@
 #include "pa_vtable.h"
 #include "pa_vbool.h"
 
-volatile const char * IDENT_DATE_C="$Id: date.C,v 1.126 2026/12/16 02:25:02 moko Exp $" IDENT_PA_VDATE_H;
+volatile const char * IDENT_DATE_C="$Id: date.C,v 1.128 2026/12/22 15:59:54 moko Exp $" IDENT_PA_VDATE_H;
 
 // class
 
@@ -65,8 +65,9 @@ static void _now(Request& r, MethodParams& params) {
 static void _today(Request& r, MethodParams& params) {
 	VDate& vdate=GET_SELF(r, VDate);
 
-	vdate.set_time((pa_time_t)time(0));
-	tm today=vdate.get_tm(); // in the timezone of the date, as set_tm below
+	VDate now(vdate); // a copy: the date is changed only by set_tm below, an invalid offset keeps it
+	now.set_time((pa_time_t)time(0));
+	tm today=now.get_tm(); // in the timezone of the date, as set_tm below
 
 	if (params.count() == 1) // ^today(offset)
 		today.tm_mday += params.as_int(0, "offset must be int", r);
@@ -260,13 +261,10 @@ static void _create(Request& r, MethodParams& params) {
 		if(params[0].is_string()){ // ^create[2002-04-25 18:14:00] ^create[18:14:00]
 			const char *tz;
 			tm tmIn=cstr_to_time_t(params[0].get_string()->cstrm(), &tz);
-			if(tz)
-				vdate.set_tz(tz);
-			vdate.set_tm(tmIn);
+			vdate.set_tm(tmIn, tz ? tz : vdate.get_tz());
 		} else { // ^create(float days) or ^create[date object]
-			if(VDate* adate=dynamic_cast<VDate*>(&params[0]))
-				vdate.set_tz(adate->get_tz());
-			vdate.set_time(round(params.as_double(0, "float days must be double", r)*SECS_PER_DAY));
+			VDate* adate=dynamic_cast<VDate*>(&params[0]);
+			vdate.set_time(round(params.as_double(0, "float days must be double", r)*SECS_PER_DAY), adate ? adate->get_tz() : vdate.get_tz());
 		}
 	} else { // ^create(y;m;d[;h[;m[;s[;TZ]]]])
 		tm tmIn; memset(&tmIn, 0, sizeof(tmIn));
@@ -277,8 +275,7 @@ static void _create(Request& r, MethodParams& params) {
 		if(params.count()>3) tmIn.tm_hour=params.as_int(3, "hour must be int", r);
 		if(params.count()>4) tmIn.tm_min=params.as_int(4, "minutes must be int", r);
 		if(params.count()>5) tmIn.tm_sec=params.as_int(5, "seconds must be int", r);
-		if(params.count()>6) vdate.set_tz(params.as_string(6, "TZ must be string").cstr());
-		vdate.set_tm(tmIn);
+		vdate.set_tm(tmIn, params.count()>6 ? params.as_string(6, "TZ must be string").cstr() : vdate.get_tz());
 	};
 }
 
@@ -355,8 +352,7 @@ static void _roll(Request& r, MethodParams& params) {
 			VDate::set_default_tz(r, argument_tz.cstr());
 		} else {
 			VDate& vdate=GET_SELF(r, VDate);
-			vdate.set_tz(argument_tz.cstr());
-			vdate.set_time(vdate.get_time());
+			vdate.set_time(vdate.get_time(), argument_tz.cstr());
 		}
 		return;
 	} else

@@ -12,7 +12,7 @@
 #include "pa_vint.h"
 #include "pa_vstring.h"
 
-volatile const char * IDENT_PA_PA_VDATE_C="$Id: pa_vdate.C,v 1.34 2026/12/15 23:12:34 moko Exp $" IDENT_PA_VDATE_H;
+volatile const char * IDENT_PA_PA_VDATE_C="$Id: pa_vdate.C,v 1.36 2026/12/22 15:59:54 moko Exp $" IDENT_PA_VDATE_H;
 
 #define ZERO_DATE (-62169984000ll-SECS_PER_DAY) // '0000-00-00 00:00:00' - 1 day
 #define MAX_DATE (253402300799ll+SECS_PER_DAY) // '9999-12-31 23:59:59' + 1 day
@@ -274,38 +274,42 @@ const String* VDate::get_json_string(Json_options& options) {
 	return result;
 }
 
-void VDate::validate() {
-	if((ftm.tm_year==-1901) && (ftm.tm_mon==10) && (ftm.tm_mday==30)){
-		ftm.tm_year=-1900;
-		ftm.tm_mon=-1;
-		ftm.tm_mday=0;
+void VDate::validate(tm& atm) {
+	if((atm.tm_year==-1901) && (atm.tm_mon==10) && (atm.tm_mday==30)){
+		atm.tm_year=-1900;
+		atm.tm_mon=-1;
+		atm.tm_mday=0;
 	}
-	if((ftm.tm_year+1900)<0 || (ftm.tm_year+1900)>9999){
-		throw Exception(DATE_RANGE_EXCEPTION_TYPE, 0, "year '%d' is out of range 0..9999", ftm.tm_year+1900);
+	if((atm.tm_year+1900)<0 || (atm.tm_year+1900)>9999){
+		throw Exception(DATE_RANGE_EXCEPTION_TYPE, 0, "year '%d' is out of range 0..9999", atm.tm_year+1900);
 	}
 }
 
-void VDate::set_time(pa_time_t atime) {
+void VDate::set_time(pa_time_t atime, const char* atz) {
 	if(atime==-1)
 		throw Exception(DATE_RANGE_EXCEPTION_TYPE, 0, "invalid datetime");
 	if(atime<ZERO_DATE || atime>MAX_DATE)
 		throw Exception(DATE_RANGE_EXCEPTION_TYPE, 0, "unix time %.15g is out of range 0..9999 year", (double)atime);
+	if(atz && !atz[0])
+		atz=0;
+	tm atm;
+	pa_localtime(atz, atime, atm);
+	validate(atm); // before the fields: an exception keeps the date
 	ftime=atime;
-	pa_localtime(ftz_cstr, ftime, ftm);
-	validate();
+	ftm=atm;
+	ftz_cstr=atz;
 }
 
-void VDate::set_tm(tm &tmIn) {
-	pa_time_t atime=pa_mktime(ftz_cstr, tmIn);
+void VDate::set_tm(tm &tmIn, const char* atz) {
+	if(atz && !atz[0])
+		atz=0;
+	pa_time_t atime=pa_mktime(atz, tmIn);
 	if(atime==-1)
 		throw Exception(DATE_RANGE_EXCEPTION_TYPE, 0, "invalid datetime '%04d-%02d-%02d'", tmIn.tm_year+1900, tmIn.tm_mon+1, tmIn.tm_mday);
+	validate(tmIn); // before the fields: an exception keeps the date
 	ftime=atime;
 	ftm=tmIn;
-	validate();
-}
-
-void VDate::set_tz(const char* atz) {
-	ftz_cstr=atz && atz[0] ? atz : 0; // ftm should be updated afterwards
+	ftz_cstr=atz;
 }
 
 void VDate::set_default_tz(Request& r, const char* atz) {

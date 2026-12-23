@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 1187
+Content-Length: 1571
 
 11110000000000000000000000000000
 -11110000000000000000000000000000
@@ -30,6 +30,9 @@ Comment: out of range (int)
 -0x80000000 as int: -2147483648
 0xFFFFFFFFFFFFFFFF as double: 1.84467440737096e+19
 0x800000000000 as double: 140737488355328
+0x as int and double: -1 -1
+-0X as int and double: -1 -1
+-0.00 formatted as string and expression: 0.00 0.00
 Exception type: number.format,
 Source: mul,
 Comment: out of range (double)
@@ -40,3 +43,14 @@ Exception type: number.format,
 Source: inc,
 Comment: out of range (double)
 overflow keeps the value: 1.7e+308
+Exception type: number.format,
+Source: nan,
+Comment: invalid number (double)
+Exception type: number.format,
+Source: nan,
+Comment: invalid number (double)
+Exception type: number.format,
+Source: nan,
+Comment: invalid number (double)
+the values are kept: 1.7e+308 2
+zero: 0 0 0

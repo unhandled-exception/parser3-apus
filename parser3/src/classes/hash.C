@@ -18,7 +18,7 @@
 #include "pa_vbool.h"
 #include "pa_vmethod_frame.h"
 
-volatile const char * IDENT_HASH_C="$Id: hash.C,v 1.179 2026/12/18 15:56:47 moko Exp $";
+volatile const char * IDENT_HASH_C="$Id: hash.C,v 1.183 2026/12/22 18:06:53 moko Exp $";
 
 // class
 
@@ -310,7 +310,7 @@ static void _intersects(Request& r, MethodParams& params) {
 	if(HashStringValue* b=params.as_hash(0, "param")) {
 		HashStringValue* self=&(GET_SELF(r, VHashBase).hash());
 		if(b==self) {
-			r.write(VBool::get(true));
+			r.write(VBool::get(self->count()!=0));
 			return;
 		}
 		result=self->first_that<HashStringValue*>(intersects, b)!=0;
@@ -525,7 +525,7 @@ static void _sort(Request& r, MethodParams& params){
 	int pos=0;
 	bool key_values_are_strings=true;
 
-	for(HashStringValue::Iterator i(hash); i; i.next(), pos++ ){
+	for(HashStringValue::Iterator i(hash); i && pos<count; i.next(), pos++ ){ // the key-maker can add pairs
 		if(key_var)
 			r.put_element(*context, *key_var, new VString(i.key()));
 		if(value_var)
@@ -541,6 +541,14 @@ static void _sort(Request& r, MethodParams& params){
 		else
 			seq[pos].value.d=value.as_expr_result().as_double();
 	}
+
+	// the key-maker can change the hash, its pairs can't be reordered then
+	bool changed=pos!=count || hash.count()!=count;
+	pos=0;
+	for(HashStringValue::Iterator i(hash); i && !changed; i.next())
+		changed=i.pair()!=seq[pos++].hash_pair;
+	if(changed)
+		throw Exception(PARSER_RUNTIME, 0, "hash was changed by key-maker");
 
 	if(!r.charsets.source().isUTF8() && key_values_are_strings) // Charset::strcmp_utf8 requires UTF-8
 		for(pos=0; pos<count; pos++)
@@ -565,7 +573,6 @@ static void _sort(Request& r, MethodParams& params){
 
 static void _at(Request& r, MethodParams& params) {
 	HashStringValue& hash=GET_SELF(r, VHashBase).hash();
-	size_t count=hash.count();
 
 	// misha@
 	// I do not like that type is checked before whence.
@@ -581,7 +588,8 @@ static void _at(Request& r, MethodParams& params) {
 			throw Exception(PARSER_RUNTIME, &stype, "type must be 'key', 'value' or 'hash'");
 	}
 
-	int pos=params.as_index(0, count, r);
+	int pos=params.as_index(0, r.get_self(), r);
+	size_t count=hash.count(); // after the index as its processing can change the hash
 
 	if(count && pos >= 0 && (size_t)pos < count){
 		switch(result_type) {
@@ -645,21 +653,22 @@ static void _at(Request& r, MethodParams& params) {
 
 static void _set(Request& r, MethodParams& params) {
 	HashStringValue& hash=GET_SELF(r, VHashBase).hash();
-	size_t count=hash.count();
 
-	int pos=params.as_index(0, count, r);
+	int pos=params.as_index(0, r.get_self(), r);
+	Value& value=copy_literal(r.process(params[1]));
+	size_t count=hash.count(); // after the parameters as their processing can change the hash
 
 	if(count && pos >= 0 && (size_t)pos < count){
 #ifdef HASH_ORDER
 		if((size_t)pos == count-1) {
-			hash.last_pair()->value=&copy_literal(r.process(params[1]));
+			hash.last_pair()->value=&value;
 			return;
 		} else
 #endif
 		{
 			for(HashStringValue::Iterator i(hash); i; i.next(), pos-- )
 				if(!pos){
-					i.pair()->value=&copy_literal(r.process(params[1]));
+					i.pair()->value=&value;
 					return;
 				}
 		}
@@ -707,7 +716,8 @@ static void _select(Request& r, MethodParams& params) {
 				throw Exception(PARSER_RUNTIME, 0, CALLED_WITH_INVALID_OPTION);
 		}
 
-	HashStringValue& result_hash=*new HashStringValue();
+	VHash& result=*new VHash;
+	HashStringValue& result_hash=result.hash();
 
 	if(limit>0){
 
@@ -754,18 +764,18 @@ static void _select(Request& r, MethodParams& params) {
 		}
 	}
 
-	VHash *result=new VHash(result_hash);
 	if(copy_default){
-		result->set_default(GET_SELF(r, VHashBase).get_default());
+		result.set_default(GET_SELF(r, VHashBase).get_default());
 	}
 
-	r.write(*result);
+	r.write(result);
 }
 
 static void _reverse(Request& r, MethodParams&) {
 	VHashBase& self=GET_SELF(r, VHashBase);
 	HashStringValue& source_hash=self.hash();
-	HashStringValue& result_hash=*new HashStringValue();
+	VHash& result=*new VHash;
+	HashStringValue& result_hash=result.hash();
 
 #ifdef HASH_ORDER
 	for(HashStringValue::ReverseIterator i(source_hash); i; i.prev())
@@ -775,7 +785,6 @@ static void _reverse(Request& r, MethodParams&) {
 		result_hash.put(i.key(), i.value());
 #endif
 
-	VHashBase& result=*new VHash(result_hash);
 	if(Value* vdefault=self.get_default())
 		result.set_default(vdefault);
 

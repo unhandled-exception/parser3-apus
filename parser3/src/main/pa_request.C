@@ -39,7 +39,7 @@
 #include "pa_varray.h"
 #include "pa_code_cache.h"
 
-volatile const char * IDENT_PA_REQUEST_C="$Id: pa_request.C,v 1.489 2026/12/18 19:16:19 moko Exp $" IDENT_PA_REQUEST_H IDENT_PA_REQUEST_CHARSETS_H IDENT_PA_REQUEST_INFO_H IDENT_PA_VCONSOLE_H;
+volatile const char * IDENT_PA_REQUEST_C="$Id: pa_request.C,v 1.492 2026/12/22 20:55:32 moko Exp $" IDENT_PA_REQUEST_H IDENT_PA_REQUEST_CHARSETS_H IDENT_PA_REQUEST_INFO_H IDENT_PA_VCONSOLE_H;
 
 // consts
 
@@ -597,19 +597,27 @@ void Request::core(const char* config_filespec, const String &amain_method_name,
 
 		// can throw exceptions while handling $response:download[]
 		output_result(body_value->as_vfile(response.lang, &charsets), header_only, as_attachment);
-	} catch(const Exception& e) { // request handling problem
+	} catch(Exception& e) { // request handling problem
 
 		// OK, as native execution stack has unwound
 		anti_endless_execute_recursion=0;
+
+		if(finterrupted) { // a native method failed after the response timeout: that is the reason, and the handler would be interrupted at once
+			finterrupted=0;
+			set_skip(SKIP_NOTHING);
+			e=Interrupted_exception(response.timeout);
+		}
 
 		// we're returning not result, but error explanation
 		VException& details=*new VException(*this, e);
 		const char* exception_cstr=get_exception_cstr(e, details);
 
-		// reset response
-		response.fields().clear();
-		response.lang=response.default_lang;
-		SAPI::clear_headers(sapi_info);
+		// reset response, but a started one goes on in its format
+		if(!response.started) {
+			response.fields().clear();
+			response.lang=response.default_lang;
+			SAPI::clear_headers(sapi_info);
+		}
 
 		// this is what we'd return in $response:body
 		const String* body_string=0;
@@ -1138,9 +1146,10 @@ void Request::stream(Value& part) {
 	if(response.started==VResponse::WEBSOCKET)
 		throw Exception("websocket", 0, "unable to stream: websocket is active");
 
+	String::Language lang=String::Language(response.lang & ~String::L_OPTIMIZE_BIT); // whitespace is significant at the part boundaries and between SSE events
 	// convert before response.started is set: after that an exception is not reported to the client
 	VFile* file=dynamic_cast<VFile*>(&part);
-	String::C output=file ? String::C(file->value_ptr(), file->value_size()) : String::C(part.get_string()->cstr_to_string_body_untaint(response.lang, 0, &charsets));
+	String::C output=file ? String::C(file->value_ptr(), file->value_size()) : String::C(part.get_string()->cstr_to_string_body_untaint(lang, 0, &charsets));
 	if(!file || file->is_text_mode()) // a text in its charset too, a part has no charset of its own
 		output=Charset::transcode(output, file && file->charset() ? *file->charset() : charsets.source(), charsets.client());
 

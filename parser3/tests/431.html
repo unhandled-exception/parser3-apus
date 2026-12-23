@@ -5,6 +5,7 @@
 0.3 $a[v0;v1] ^try-catch{ ^a.add[ $.5[v5] $.bad[v7] ] } ^a.count[] ^a.sort[;v]{$v} ^json:string[$a; $.array[object] ]
 0.4 $a[^array::create[]] ^try-catch{ ^a.append{v0}{^a.count[]v1}{^throw[bug;append;error]} } ^a.count[] ^a.sort[;v]{$v} ^json:string[$a; $.array[object] ]
 0.5 $a[^array::create[]] ^a.append{v0}{$a.5[v5]v6} ^a.count[] ^json:string[$a; $.array[object] ]
+0.6 $a[v0;v1] @GET counts the array in add: ^a.add[^count-in-get::create[$a]] ^a.count[] ^a.sort[;v]{$v} ^json:string[$a; $.array[object] ]
 
 join
 
@@ -34,6 +35,7 @@ $c[^array::copy[$a]]
 2.10 $a[v0;v1;v2] ^a.pop[] $a.4[v4] ^json:string[$a; $.array[object] ]
 2.11 $a[v0;v1;v2] ^a.remove(0) $a.4[v4] ^json:string[$a; $.array[object] ]
 2.12 $a[v0;v1;v2] ^a.delete(1) ^a.compact[] $a.4[v4] ^json:string[$a; $.array[object] ]
+2.13 $a[^array::create[ $.a[1] ; $.b[2] ; $.c[3] ]] two hashes popped into a variable: ^try-catch-comment{ $x[^a.pop[]^a.pop[]] } ^a.count[] ^a.count[all] ^json:string[$a; $.array[object] ]
 
 key
 
@@ -66,6 +68,20 @@ key
 
 3.12 a constant is not a key-maker: ^try-catch-comment{ ^a.sort[k;](1) }
 
+3.13 an exception in compact[undef] keeps the array:
+     $d[^array::create[]] $d.1[book] $d.2[^throw-in-get::create[]]
+     ^d.count[] ^try-catch-comment{ ^d.compact[undef] } ^d.count[] ^d.foreach[k;]{$k}[,]
+
+3.14 a key-maker changing the array is an exception: $s[c;b;a]
+     ^try-catch-comment{ ^s.sort[k;v]{ ^if($k == 1){ ^s.insert(0)[z] } $v } } ^s.foreach[;v]{$v}[,]
+
+3.15 @GET deleting an element in compact[undef] does not break the array: $e[book;pen] ^e.append[^delete-in-get::create[$e]]
+     ^e.compact[undef] ^e.count[] ^e.foreach[k;v]{$k=$v}[,]
+
+3.16 a key-maker can replace the element, but not delete it: $s[c;b;a]
+     ^s.sort[k;v]{ $s.$k[x$v] $v } ^s.foreach[;v]{$v}[,]
+     ^try-catch-comment{ ^s.sort[k;v]{ ^s.delete($k) $v } } ^s.count[]
+
 @test-join[options]
 $b[0;1]
 ^b.join[$a;$options]
@@ -73,3 +89,31 @@ $b[0;1]
 $b[0;1]
 ^b.join[$h;$options]
 ^json:string[$b]
+
+@CLASS
+count-in-get
+
+@create[a]
+$self.a[$a]
+
+@GET[mode]
+^a.count[]
+$result[ $.2[v2] ]
+
+@CLASS
+throw-in-get
+
+@create[]
+
+@GET[mode]
+^throw[test;item;unavailable]
+
+@CLASS
+delete-in-get
+
+@create[a]
+$self.a[$a]
+
+@GET[mode]
+^a.delete(0)
+$result(false)

@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 945
+Content-Length: 1132
 
 1. {
 "0":"v0",
@@ -62,6 +62,10 @@ Content-Length: 945
 "8":"i2",
 "9":"i1"
 }
+6.1 the last element deleted in reverse: {
+"0":"B",
+"1":"A"
+}
 ---------------- foreach robust tests
 7. 1:v1
 3:v3
@@ -110,3 +114,5 @@ Content-Length: 945
 "15":"v8",
 "16":"v9"
 }
+11. the current and the next deleted, the deleted next is visited: A , B , C .
+12. the next and the current deleted: A , C .

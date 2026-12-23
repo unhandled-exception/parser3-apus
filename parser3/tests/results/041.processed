@@ -1,8 +1,10 @@
 Content-Type: text/html
-Content-Length: 99
+Content-Length: 226
 
 b
 -n-
 a
 -n-
 a constant is not an expression: Exception: must be expression (parameter #1 is 'bool')
+an absent last cell is found as an empty one: 4
+a negative column of a nameless table is an error: Exception: column not found
