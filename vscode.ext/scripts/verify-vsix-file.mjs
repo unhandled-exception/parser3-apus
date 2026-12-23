@@ -6,7 +6,7 @@ import { inflateRawSync } from 'zlib';
 
 const extRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-export const extensionIconPath = path.join(extRoot, '..', 'assets', 'logo', 'apus-logo-128.png');
+export const canonicalIconAssetPath = path.join(extRoot, '..', 'assets', 'logo', 'apus-logo-128.png');
 
 export function verifyVsixFileMatches(vsixPath, entry, sourcePath) {
   const packaged = readZipEntry(vsixPath, entry);

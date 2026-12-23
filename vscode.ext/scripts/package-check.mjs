@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import { buildVersion } from './dev-version.mjs';
 import { verifyExtensionBundle } from './verify-extension-bundle.mjs';
-import { extensionIconPath, verifyVsixFileMatches } from './verify-vsix-file.mjs';
+import { canonicalIconAssetPath, verifyVsixFileMatches } from './verify-vsix-file.mjs';
 
 const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const outDir = path.join(extRoot, 'dist-artifacts');
@@ -77,7 +77,7 @@ function assertPackagedFileMatches(entry, sourcePath) {
 }
 assertPackagedFileMatches('extension/readme.md', path.join(extRoot, 'README.md'));
 assertPackagedFileMatches('extension/changelog.md', path.join(extRoot, 'CHANGELOG.md'));
-assertPackagedFileMatches('extension/icon.png', extensionIconPath);
+assertPackagedFileMatches('extension/icon.png', canonicalIconAssetPath);
 
 const packagedLicense = runCapture('unzip', ['-p', path.join(outDir, expectedVsix), 'extension/LICENSE.md']);
 if (!packagedLicense.includes('MIT License')) {
