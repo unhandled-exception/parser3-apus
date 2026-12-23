@@ -6,6 +6,26 @@
 
 ### Добавлено
 
+- `parser3-apus`: коллекции при обходе и сортировке — key-maker, меняющий
+  состав коллекции, теперь приводит к ошибке
+  (`array|hash|table was changed by key-maker`),
+  `^table.sort` сортирует на месте, `hash.foreach` зависит от порядка удаления
+  текущего и следующего элементов, `^array.select` с `$.reverse(true)` и
+  `^array.compact[undef]` устойчивы к удалению, `^table.locate` для отсутствующей
+  ячейки возвращает пустую, `^table.select` с отрицательным `$.offset`,
+  `table.save` с `append`, `^hash.intersects` с `_default`, `^array.pop` и
+  `^array.add`; в `^json:string` `_default`-обработчик получает
+  `$options.indent`, может менять сериализуемый массив, поля файла передаются
+  на уровень глубже.
+- `parser3-apus`: числа и константы — `0x` без hex-цифр (`int`/`double`), `nan`,
+  `inf` и числа вне диапазона отклоняются; `-0.00` и `^double.mod`/`mul`/`div`
+  дают `0`, а не `-0`; константы `math` и `xnode` неизменяемы;
+  `^return(number)` и `^reflection:stack` копируют числовой литерал.
+- `parser3-apus`: циклы, объекты, ответы и классы — `^while` с `^break` и
+  `^continue` в условии, резерв рекурсии после перехвата в `^try`, конструктор
+  как метод и `^regex::create` с некорректной опцией, `date.roll[TZ]`,
+  `$response:timeout`, `@unhandled_exception`, `^response:stream` и
+  `^websocket:send`, `image`, sqlite, base64, mail и amqp.
 - `parser3-apus`: числовые литералы `-5`, `-.5` и `.5`, минус в остальных
   выражениях остаётся оператором; числовой литерал, переданный параметром или
   сохранённый в `*args`, `array`/`hash.set`, при изменении копируется
