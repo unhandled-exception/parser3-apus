@@ -52,15 +52,16 @@
   `@unhandled_exception` не сбрасывает `$response:untaint`, поля и заголовки
   при уже начатом ответе (`^response:stream`/websocket), а `^response:stream`
   и `^websocket:send` сохраняют пробелы на границах частей и пустую строку
-  между SSE-событиями. В `^while` `^break` в условии завершает только текущую
+  между SSE-событиями. В `^while` `^break` в условии завершает только текущую
   итерацию, `^continue` запускает следующую. Изменение коллекции в key-maker
   `^array.sort`/`^hash.sort`/`^table.sort` теперь приводит к исключению,
   `^table.sort` сортирует таблицу на месте. Исправлены `hash.foreach`,
   `^array.select` с `$.reverse`, `^array.compact[undef]`, `^hash.intersects`
   с `_default`, `^table.locate`, `^table.select` с отрицательным `$.offset`,
-  `table.save[append]`, `^array.pop`, `^array.add` и at/set. Для чисел `0x`
-  без hex-цифр, `nan`, `inf` и значения вне диапазона отклоняются; `-0.00`
-  и `^double.mod`/`mul`/`div` дают `0` вместо `-0`. Константы `math`/`xnode`
+  `table.save[append]`, `^array.pop`, `^array.add`, а также операции `at`/`set`
+  массивов и хешей. Для чисел `0x` без hex-цифр, `nan`, `inf` и значения вне
+  диапазона отклоняются; `-0.00`, а также `^double.mod`, `^double.mul` и
+  `^double.div` дают `0` вместо `-0`. Константы `math`/`xnode`
   неизменяемы, `^return(number)` и `^reflection:stack` копируют числовой
   литерал. `json:string` передаёт `_default`-обработчику `$options.indent`,
   позволяет менять сериализуемый массив и передаёт поля файла на уровень
