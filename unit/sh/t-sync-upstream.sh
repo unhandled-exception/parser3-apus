@@ -42,7 +42,7 @@ git -C "$repo" checkout -q -b topic apus-dev
 assert_exit 1 "$repo/tools/sync-upstream.sh"
 assert_contains "$LAST_OUTPUT" "must run on a feature/<iid>-<slug> branch" "non-feature refusal"
 
-# A conflict path prints the review hint after resolution.
+# A conflict path prints the review hint.
 git -C "$repo" checkout -q -b feature/125-sync-conflict apus-dev
 printf 'fork change\n' > "$repo/file.txt"
 git -C "$repo" add file.txt

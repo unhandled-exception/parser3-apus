@@ -2,8 +2,9 @@
 # Fetch upstream and stage a directory-rename-aware merge into the current
 # feature/<iid>-<slug> branch. Refuses to merge directly into the integration
 # branch (apus-dev) or master: create a feature branch from apus-dev first and
-# open a PR into apus-dev. Does not commit or push: review the result, commit,
-# push the feature branch and open the PR manually.
+# open a PR into apus-dev. Does not commit or push: review the result with
+# docs/agents/upstream-sync.md, commit, push the feature branch and open the PR
+# manually.
 # Prints an "Upstream:" block (base..tip, dates, describe, commit URL) to
 # paste into the merge commit body and the CHANGELOG.
 set -eu
