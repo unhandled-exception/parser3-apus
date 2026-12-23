@@ -23,7 +23,7 @@ static inline const char *apus_skip_name(Request::Skip skip) noexcept {
 	case Request::SKIP_CONTINUE: return "continue";
 	case Request::SKIP_BREAK: return "break";
 	case Request::SKIP_RETURN: return "return";
-	default: return "";
+	default: return "unknown";
 	}
 }
 

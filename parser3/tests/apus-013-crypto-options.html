@@ -38,10 +38,6 @@ Delete later option:
 $h6[$.mode{^h6.delete[bits]gcm} $.bits[128]]
 ^try-catch{^apus/crypto:aesEncrypt[x;$secret;$h6]} count=[^h6._count[]]
 
-Charset name with NUL:
-$nul_charset[^string:js-unescape[UTF-8%u0000junk]]
-^try-catch{^apus/crypto:aesEncrypt[x;$secret;$.charset[$nul_charset]]}
-
 @encrypt-return[]
 ^try-catch{^apus/crypto:aesEncrypt[x;$secret;$.mode{^return[]}]} after-return
 @decrypt-return[]

@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <string_view>
 
@@ -136,6 +137,13 @@ inline bool parse_int(std::string_view text, int &value) noexcept {
 
 inline bool charset_allowed(bool is_text, bool charset_explicit) noexcept {
 	return is_text || !charset_explicit;
+}
+
+/// Имя charset без встроенного NUL: get_if_exists принимает C-строку, и без
+/// этой проверки имя совпало бы с префиксом до NUL.
+inline bool charset_name_has_no_nul(const char *name,
+		std::size_t length) noexcept {
+	return length == std::strlen(name);
 }
 
 inline bool rejects_nul(pa_apus_crypto::Dtype dtype,

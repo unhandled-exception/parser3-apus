@@ -43,6 +43,10 @@ int main() {
 	CHECK(charset_allowed(false, false));
 	CHECK(!charset_allowed(false, true));
 
+	CHECK(charset_name_has_no_nul("UTF-8", 5));
+	CHECK(charset_name_has_no_nul("windows-1251", 12));
+	CHECK(!charset_name_has_no_nul("UTF-8\0junk", 10));
+
 	CHECK(rejects_nul(pa_apus_crypto::Dtype::String, std::string("a\0b", 3)));
 	CHECK(!rejects_nul(pa_apus_crypto::Dtype::String, std::string("ab")));
 	CHECK(!rejects_nul(pa_apus_crypto::Dtype::Binary, std::string("a\0b", 3)));

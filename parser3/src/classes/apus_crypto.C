@@ -168,7 +168,7 @@ static int parse_numeric_argument(MethodParams &params, Request& r,
 /// Находит charset по имени, сохраняя тип и базовый текст ошибки, но не имя
 /// charset в source. Строка с \x00 не должна совпасть с префиксом имени.
 static Charset& resolve_charset_no_source(const String &name) {
-	if(name.length() == strlen(name.cstr())) {
+	if(apus_crypto_policy::charset_name_has_no_nul(name.cstr(), name.length())) {
 		if(Charset *charset = pa_charsets.get_if_exists(name.cstr()))
 			return *charset;
 	}
