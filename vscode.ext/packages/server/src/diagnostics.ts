@@ -26,6 +26,7 @@ import {
 } from './project';
 import { methodDocMarkerLines } from './doc-comments';
 import { analyzeNolint } from './nolint';
+import { methodDocArgsDiagnostics } from './method-doc-args';
 import { CancellationCheck } from './util';
 
 export type DiagnosticRuleId =
@@ -37,6 +38,7 @@ export type DiagnosticRuleId =
   | 'untainted-json-html'
   | 'call-vs-construct'
   | 'method-doc-marker'
+  | 'method-doc-args'
   | 'nolint-directive';
 
 export type DiagnosticRuleLevel = 'off' | 'warning' | 'information';
@@ -52,6 +54,7 @@ export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
   'untainted-json-html',
   'call-vs-construct',
   'method-doc-marker',
+  'method-doc-args',
   'nolint-directive',
 ];
 
@@ -64,6 +67,7 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'untainted-json-html': 'warning',
   'call-vs-construct': 'warning',
   'method-doc-marker': 'warning',
+  'method-doc-args': 'warning',
   'nolint-directive': 'warning',
 };
 
@@ -73,6 +77,7 @@ export const LOCAL_DIAGNOSTIC_RULE_IDS: ReadonlySet<DiagnosticRuleId> = new Set(
   'option-key',
   'untainted-json-html',
   'method-doc-marker',
+  'method-doc-args',
   'nolint-directive',
 ]);
 
@@ -1763,6 +1768,7 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   );
   emitRule('call-vs-construct', () => callVsConstructDiagnostics(file, project));
   emitRule('method-doc-marker', () => methodDocMarkerDiagnostics(file));
+  emitRule('method-doc-args', () => methodDocArgsDiagnostics(file, project));
   emitRule('nolint-directive', () => nolintInfo().diagnostics);
   return diagnostics;
 }

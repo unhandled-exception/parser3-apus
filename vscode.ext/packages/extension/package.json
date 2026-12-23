@@ -274,6 +274,16 @@
           "default": "warning",
           "description": "Diagnostic level for method documentation comments that start with a single # instead of ##."
         },
+        "parser3-apus.diagnostics.method-doc-args": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for method argument documentation that references missing parameters or unused options."
+        },
         "parser3-apus.diagnostics.nolint-directive": {
           "type": "string",
           "enum": [

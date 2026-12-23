@@ -33,6 +33,7 @@ const ALL_DIAGNOSTIC_RULES = [
   'untainted-json-html',
   'call-vs-construct',
   'method-doc-marker',
+  'method-doc-args',
   'nolint-directive',
 ];
 
@@ -3456,7 +3457,11 @@ describe('LSP server over stdio', () => {
         optsUri,
         (items) => items.some((item) => item.code === 'option-key'),
       );
-      expect(optsDiagnostics).toHaveLength(1);
+      const optsOptionKey = optsDiagnostics.filter((item) => item.code === 'option-key');
+      expect(optsOptionKey).toHaveLength(1);
+      expect(
+        optsDiagnostics.filter((item) => item.code === 'method-doc-args'),
+      ).toHaveLength(5);
       const untitledUri = 'untitled:GetterDoc';
       const untitledText = [
         '@CLASS',
@@ -3483,7 +3488,7 @@ describe('LSP server over stdio', () => {
       expect(untitledDiagnostics).toHaveLength(1);
       expect(untitledDiagnostics[0].code).toBe('option-key');
       expect(untitledDiagnostics[0].range.start.line).toBe(11);
-      const optsActions = await actionAt(optsUri, optsDiagnostics[0].range.start);
+      const optsActions = await actionAt(optsUri, optsOptionKey[0].range.start);
       const optsAction = optsActions.find((a) => a.title === 'Заменить на «argName»');
       expect(optsAction?.edit?.changes[optsUri][0].newText).toBe('argName');
 
