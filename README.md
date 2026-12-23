@@ -319,6 +319,10 @@ upstream-файлы попадают в `parser3/`, конфликты rename/d
 форка ведётся в `CHANGELOG.md`, справочник классов — в
 `docs/apus_operators.txt` и `docs/apus_operators.ru.txt`.
 
+После staged merge и разрешения конфликтов просмотрите изменения upstream
+и расхождения форка по чек-листу `docs/agents/upstream-sync.md`. Выводы
+зафиксируйте в PR синхронизации.
+
 Скрипт читает переменные: `UPSTREAM_REMOTE` (default `upstream`),
 `UPSTREAM_BRANCH` (default `master`) и `SYNC_TARGET` (default `apus-dev` —
 интеграционная ветка, куда прямой merge запрещён).

@@ -2,8 +2,9 @@
 # Fetch upstream and stage a directory-rename-aware merge into the current
 # feature/<iid>-<slug> branch. Refuses to merge directly into the integration
 # branch (apus-dev) or master: create a feature branch from apus-dev first and
-# open a PR into apus-dev. Does not commit or push: review the result, commit,
-# push the feature branch and open the PR manually.
+# open a PR into apus-dev. Does not commit or push: review the result with
+# docs/agents/upstream-sync.md, commit, push the feature branch and open the PR
+# manually.
 # Prints an "Upstream:" block (base..tip, dates, describe, commit URL) to
 # paste into the merge commit body and the CHANGELOG.
 set -eu
@@ -85,9 +86,9 @@ print_upstream_block "$BASE" "$TIP"
 
 if [ "$merge_status" != 0 ]; then
 	echo "ERROR: merge conflicts; resolve them, then commit, push the feature branch and open a PR into $INTEGRATION_BRANCH" >&2
-	echo "Hint: git status; git merge --abort to cancel" >&2
+	echo "Hint: git status; git merge --abort to cancel; after resolving, review upstream changes with docs/agents/upstream-sync.md" >&2
 	exit 1
 fi
 
 echo "Merge is staged but not committed."
-echo "Review, commit, run tests, push the feature branch and open a PR into $INTEGRATION_BRANCH."
+echo "Review upstream changes and fork diffs with docs/agents/upstream-sync.md, then commit, run tests, push the feature branch and open a PR into $INTEGRATION_BRANCH."
