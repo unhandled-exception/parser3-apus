@@ -117,7 +117,9 @@ function createSyntheticWorkspace() {
       '@create[]',
       '  $self.sut[^BaseModel::create[]]',
       '@run[aOptions]',
+      '## aOptions.benchOption — benchmark option.',
       ...optionCalls,
+      '  $aOptions.',
       '  $lMissing[1]',
       '  $result[$lMissin]',
       '@bulk[]',
@@ -404,6 +406,21 @@ async function main() {
       );
       console.log(
         `completion counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; items=${completionItems.length}`,
+      );
+    }
+
+    const optionOffset = file.text.indexOf('$aOptions.');
+    if (optionOffset >= 0) {
+      const optionPosition = offsetToPosition(file.text, optionOffset + '$aOptions.'.length);
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
+      const optionItems = await measure(
+        'getOptionCompletions(target)',
+        () => getCompletions(workspace, file.uri, optionPosition),
+        repeats,
+      );
+      console.log(
+        `option completion counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; items=${optionItems.length}`,
       );
     }
 

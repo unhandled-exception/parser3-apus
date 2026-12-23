@@ -1,0 +1,526 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { pathToFileURL } from 'url';
+import { CompletionItemKind } from 'vscode-languageserver/node';
+import { offsetToPosition, parse } from '@parser3-apus/parser';
+import { validateCatalog } from '@parser3-apus/catalog';
+import { WorkspaceManager, getCompletions } from '../packages/server/src';
+import { resolveOptionSet } from '../packages/server/src/options';
+
+const tmpDirs: string[] = [];
+
+function tmpDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-options-'));
+  tmpDirs.push(dir);
+  return fs.realpathSync(dir);
+}
+
+afterEach(() => {
+  for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function write(root: string, relative: string, content: string): string {
+  const full = path.join(root, relative);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, content);
+  return full;
+}
+
+function setup(): {
+  dir: string;
+  ws: WorkspaceManager;
+  model: string;
+  base: string;
+  calls: string;
+  multiB: string;
+  renderOwner: string;
+} {
+  const dir = tmpDir();
+  const cfg = tmpDir();
+  const base = write(
+    dir,
+    'base_opt.p',
+    [
+      '@CLASS',
+      'OptBase',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@fromBase[aOptions]',
+      '## aOptions.baseDoc — базовая опция.',
+      '  $aOptions.baseRead',
+      '  $aOptions.',
+      '',
+      '@overridden[aOptions]',
+      '## aOptions.baseOverride — опция предка.',
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+  const model = write(
+    dir,
+    'model.p',
+    [
+      '@USE',
+      'base_opt.p',
+      '@CLASS',
+      'OptModel',
+      '@BASE',
+      'OptBase',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@create[aOptions]',
+      '## aOptions.created — опция конструктора.',
+      '  $result[ok]',
+      '',
+      '@run[aName;aOptions;lOther]',
+      '## aOptions.limit(10) — лимит строк.',
+      '## aOptions.where{SQL} — дополнительное условие.',
+      '  $aOptions.docRead',
+      '  ^if(^aOptions.contains[containedKey]){}',
+      '  ^aOptions.contains[otherKey]',
+      '  ^aOptions.callRead',
+      '  $lOpts[$aOptions]',
+      '  $lOpts[$.copyKey(1)]',
+      '  $lCopy[^hash::create[$aOptions]]',
+      '  $lCopy[$.createKey(2)]',
+      '  $lUnion[^hash::union[$aOptions;$.unionKey[3]]]',
+      '  $lAdd[^hash::add[$aOptions;$.addKey[4]]]',
+      '  $lDot[^hash.union[$aOptions;$.dotKey[5]]]',
+      '  ^self.target[$aOptions]',
+      '  ^OptHelper:consume[$aOptions]',
+      '  ^if(true){ $aOptions.branchA }{$aOptions.branchB }',
+      '  ^self.overridden[$aOptions]',
+      '  $result[ok]',
+      '',
+      '@target[pTarget]',
+      '## pTarget.targetDoc — опция цели.',
+      '  $pTarget.targetRead',
+      '',
+      '@overridden[aOptions]',
+      '## aOptions.overrideDoc — опция перекрытия.',
+      '  $aOptions.overrideRead',
+      '',
+      '@sql[aSQLOptions]',
+      '## aSQLOptions.sqlKey — SQL-опция.',
+      '  $aSQLOptions.',
+      '  ^aSQLOptions.',
+      '  $result[ok]',
+      '',
+      '@suffix[lLocalOptions]',
+      '  $lLocalOptions.suffixRead',
+      '  $lLocalOptions.',
+      '',
+      '@docParam[pCustom]',
+      '## pCustom.customDoc — документированный параметр.',
+      '  $pCustom.customRead',
+      '  $pCustom.',
+      '  $result[ok]',
+      '',
+      '@two[a;bOptions]',
+      '## bOptions.secondParam — опция второго аргумента.',
+      '  $result[ok]',
+      '',
+      '@opened[aOptions]',
+      '## aOptions.knownOpen — известная опция.',
+      '  $self._saved[$aOptions]',
+      '  $result[ok]',
+      '',
+      '@openedEmpty[aOptions]',
+      '  $self._saved[$aOptions]',
+      '  $aOptions.',
+      '  $result[ok]',
+      '',
+      '@foreachOpen[aOptions]',
+      '  ^foreach[$aOptions;k;v]{$v}',
+      '  $result[ok]',
+      '',
+      '@dynamicKey[aOptions]',
+      '  $key[keyName]',
+      '  $aOptions[$key]',
+      '  $result[ok]',
+      '',
+      '@unknownTransfer[aOptions]',
+      '  ^unknown:call[$aOptions]',
+      '  $result[ok]',
+      '',
+      '@nestedOpen[aOptions]',
+      '  ^unknown[^hash::union[$aOptions;$.x]]',
+      '  $result[ok]',
+      '',
+      '@cycleA[aOptions]',
+      '## aOptions.cycleAKey — цикл A.',
+      '  ^self.cycleB[$aOptions]',
+      '  $result[ok]',
+      '',
+      '@cycleB[aOptions]',
+      '## aOptions.cycleBKey — цикл B.',
+      '  ^self.cycleA[$aOptions]',
+      '  $result[ok]',
+      '',
+      '@render[pathText;aOptions]',
+      '## aOptions.renderKey — опция render.',
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+  write(
+    dir,
+    'helper.p',
+    [
+      '@CLASS',
+      'OptHelper',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@static:consume[aOptions]',
+      '## aOptions.helperDoc — опция помощника.',
+      '  $aOptions.helperRead',
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+  write(
+    dir,
+    'multi_a.p',
+    [
+      '@CLASS',
+      'OptMulti',
+      '@OPTIONS',
+      'partial',
+      '',
+      '@pick[aOptions]',
+      '## aOptions.fromPartA — часть A.',
+      '  $aOptions.partARead',
+      '  $result[ok]',
+      '',
+      '@pickOpenBody[aOptions]',
+      '## aOptions.siblingClosed — общая опция части A.',
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+  const multiB = write(
+    dir,
+    'multi_b.p',
+    [
+      '@CLASS',
+      'OptMulti',
+      '@OPTIONS',
+      'partial',
+      '',
+      '@pick[aOptions]',
+      '## aOptions.fromPartB — часть B.',
+      '  $aOptions.partBRead',
+      '  $result[ok]',
+      '',
+      '@pickOpenBody[aOptions]',
+      '  $self._bOpen[$aOptions]',
+      '  $result[ok]',
+      '',
+      '@pickOpen[aOptions]',
+      '## aOptions.closedPart — закрытая часть.',
+      '  $aOptions.',
+      '  $result[ok]',
+      '',
+      '@openPart[aOptions]',
+      '  $self._unknown[$aOptions]',
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+  const renderOwner = write(
+    dir,
+    'render_owner.p',
+    [
+      '@CLASS',
+      'RenderOwner',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@render[pathText;aOptions]',
+      '## aOptions.ownerRenderKey — опция своего render.',
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+  const calls = write(
+    dir,
+    'calls.p',
+    [
+      '@CLASS',
+      'OptionCalls',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@run[]',
+      '  $m[^OptModel::create[]]',
+      '  ^OptModel:run[aName;$.]',
+      '  ^OptModel:run[aName;$.li]',
+      '  ^m.run[aName;$.]',
+      '  ^OptBase:fromBase[$.]',
+      '  ^OptModel:sql[$.]',
+      '  ^OptModel:suffix[$.]',
+      '  ^OptModel:docParam[$.]',
+      '  ^OptModel:two[first;$.]',
+      '  ^OptModel:two[first][$.]',
+      '  ^OptModel:two[$.]',
+      '  ^OptModel:opened[$.]',
+      '  ^OptModel:openedEmpty[$.]',
+      '  ^OptModel:foreachOpen[$.]',
+      '  ^OptModel:dynamicKey[$.]',
+      '  ^OptModel:unknownTransfer[$.]',
+      '  ^OptModel:nestedOpen[$.]',
+      '  ^OptMulti:pick[$.]',
+      '  ^OptMulti:pickOpen[$.]',
+      '  ^OptMulti:pickOpenBody[$.]',
+      '  ^OptMulti:openPart[$.]',
+      '  ^OptModel:cycleA[$.]',
+      '  ^OptModel:cycleB[$.]',
+      '  ^json:parse[$s;$.]',
+      '  ^void:sql{select 1}{$.]',
+      '  ^json:parse[$s;$.depth[$.]]',
+      '  ^apus/crypto:aesDecrypt[data;secret;$.]',
+      '  ^string.base64[$.]',
+      '  ^unknown:method[$.]',
+      '  ^render[views/page.pt;$.]',
+      '  ^render[views/page.pt][$.]',
+      '  ^include[views/page.pt;$.]',
+      '  ^self.router.assign[path.tpl;$.]',
+      '  ^RenderOwner:render[path;$.]',
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+  const result = validateCatalog({ projectRoots: [dir], configDir: cfg });
+  expect(result.errors).toEqual([]);
+  return {
+    dir,
+    ws: new WorkspaceManager([dir], result.snapshot),
+    model,
+    base,
+    calls,
+    multiB,
+    renderOwner,
+  };
+}
+
+function uriOf(file: string): string {
+  return pathToFileURL(fs.realpathSync(file)).href;
+}
+
+function endOf(ws: WorkspaceManager, file: string, needle: string, occurrence = 0) {
+  const text = fs.readFileSync(file, 'utf8');
+  let index = -1;
+  for (let i = 0; i <= occurrence; i++) {
+    index = text.indexOf(needle, index + 1);
+    if (index < 0) throw new Error(`needle not found: ${needle}`);
+  }
+  return getCompletions(ws, uriOf(file), offsetToPosition(text, index + needle.length));
+}
+
+function labels(items: Array<{ label: string }>): string[] {
+  return items.map((item) => item.label).sort();
+}
+
+describe('option completion', () => {
+  it('collects option model from docs, reads, aliases, copies, union/add, recursion and branches', () => {
+    const { ws, model, base, calls } = setup();
+
+    const callItems = endOf(ws, calls, '^OptModel:run[aName;$.');
+    expect(labels(callItems)).toEqual(
+      [
+        'addKey',
+        'baseOverride',
+        'branchA',
+        'branchB',
+        'callRead',
+        'containedKey',
+        'copyKey',
+        'createKey',
+        'docRead',
+        'dotKey',
+        'helperDoc',
+        'helperRead',
+        'limit',
+        'otherKey',
+        'overrideDoc',
+        'overrideRead',
+        'targetDoc',
+        'targetRead',
+        'unionKey',
+        'where',
+      ].sort(),
+    );
+    const limit = callItems.find((item) => item.label === 'limit');
+    expect(limit?.kind).toBe(CompletionItemKind.Property);
+    expect(limit?.detail).toBe('лимит строк.');
+    expect(limit?.documentation).toContain('По умолчанию: 10');
+    expect(limit?.insertText).toBeUndefined();
+    const where = callItems.find((item) => item.label === 'where');
+    expect(where?.detail).toBe('дополнительное условие.');
+
+    const receiverCallItems = endOf(ws, calls, '^m.run[aName;$.');
+    expect(labels(receiverCallItems)).toEqual(labels(callItems));
+
+    const bodyItems = endOf(ws, model, '$aOptions.', 0);
+    expect(labels(bodyItems)).toEqual(labels(callItems));
+    const caretBodyItems = endOf(ws, model, '^aOptions.');
+    expect(labels(caretBodyItems)).toEqual(labels(callItems));
+
+    const baseCallItems = endOf(ws, calls, '^OptBase:fromBase[$.');
+    expect(labels(baseCallItems)).toEqual(['baseDoc', 'baseRead']);
+    expect(endOf(ws, base, '$aOptions.')[0]?.label).toBe('baseDoc');
+  });
+
+  it('supports option parameter names, indices and all body prefixes', () => {
+    const { ws, model, calls } = setup();
+
+    const sqlItems = endOf(ws, calls, '^OptModel:sql[$.');
+    expect(labels(sqlItems)).toEqual(['sqlKey']);
+    const sqlBody = endOf(ws, model, '$aSQLOptions.');
+    expect(labels(sqlBody)).toEqual(['sqlKey']);
+    const sqlCaret = endOf(ws, model, '^aSQLOptions.');
+    expect(labels(sqlCaret)).toEqual(['sqlKey']);
+
+    const suffixBody = endOf(ws, model, '$lLocalOptions.');
+    expect(labels(suffixBody)).toEqual(['suffixRead']);
+    const suffixCall = endOf(ws, calls, '^OptModel:suffix[$.');
+    expect(labels(suffixCall)).toEqual(['suffixRead']);
+
+    const docParamCall = endOf(ws, calls, '^OptModel:docParam[$.');
+    expect(labels(docParamCall)).toEqual(['customDoc', 'customRead']);
+    const docParamBody = endOf(ws, model, '$pCustom.', 0);
+    expect(labels(docParamBody)).toEqual(['customDoc', 'customRead']);
+
+    const secondArgCall = endOf(ws, calls, '^OptModel:two[first;$.');
+    expect(labels(secondArgCall)).toEqual(['secondParam']);
+    const secondArgGroups = endOf(ws, calls, '^OptModel:two[first][$.');
+    expect(labels(secondArgGroups)).toEqual(['secondParam']);
+    const firstArgCall = endOf(ws, calls, '^OptModel:two[$.');
+    expect(firstArgCall).toEqual([]);
+  });
+
+  it('keeps known keys in open sets and returns nothing when nothing is known', () => {
+    const { ws, model, calls } = setup();
+    expect(labels(endOf(ws, calls, '^OptModel:opened[$.'))).toEqual(['knownOpen']);
+    expect(endOf(ws, calls, '^OptModel:openedEmpty[$.')).toEqual([]);
+    expect(endOf(ws, calls, '^OptModel:foreachOpen[$.')).toEqual([]);
+    expect(endOf(ws, calls, '^OptModel:dynamicKey[$.')).toEqual([]);
+    expect(endOf(ws, calls, '^OptModel:unknownTransfer[$.')).toEqual([]);
+    expect(endOf(ws, calls, '^OptModel:nestedOpen[$.')).toEqual([]);
+    expect(endOf(ws, model, '$aOptions.', 4)).toEqual([]);
+  });
+
+  it('merges partial declarations and stops recursive transfers on cycles', () => {
+    const { ws, model, calls, multiB } = setup();
+    const partialLabels = ['fromPartA', 'fromPartB', 'partARead', 'partBRead'].sort();
+    const partialCall = endOf(ws, calls, '^OptMulti:pick[$.');
+    expect(labels(partialCall)).toEqual(partialLabels);
+    expect(labels(endOf(ws, multiB, '$aOptions.', 0))).toEqual(partialLabels);
+    expect(labels(endOf(ws, calls, '^OptMulti:pickOpenBody[$.', 0))).toEqual([
+      'siblingClosed',
+    ]);
+    const { project, file } = ws.locate(uriOf(multiB));
+    const pickOpenBody = file!.parse.symbols.methods.find(
+      (method) => method.name === 'pickOpenBody',
+    )!;
+    const siblingModel = resolveOptionSet(project!, { file: file!, method: pickOpenBody }, 0);
+    expect(siblingModel.open).toBe(true);
+    expect([...siblingModel.keys.keys()]).toEqual(['siblingClosed']);
+
+    const openCall = endOf(ws, calls, '^OptMulti:openPart[$.');
+    expect(openCall).toEqual([]);
+    expect(labels(endOf(ws, calls, '^OptMulti:pickOpen[$.', 0))).toEqual(['closedPart']);
+    expect(labels(endOf(ws, multiB, '$aOptions.', 1))).toEqual(['closedPart']);
+
+    const cycleA = endOf(ws, calls, '^OptModel:cycleA[$.');
+    expect(labels(cycleA)).toEqual(['cycleAKey', 'cycleBKey']);
+    const cycleB = endOf(ws, calls, '^OptModel:cycleB[$.');
+    expect(labels(cycleB)).toEqual(['cycleAKey', 'cycleBKey']);
+  });
+
+  it('uses documented catalog options for builtin and apus classes', () => {
+    const { ws, calls } = setup();
+    const parsed = endOf(ws, calls, '^json:parse[$s;$.');
+    expect(labels(parsed)).toEqual(
+      expect.arrayContaining(['depth', 'double', 'int', 'distinct', 'object', 'array']),
+    );
+    const double = parsed.find((item) => item.label === 'double');
+    expect(double?.documentation).toContain('disable built-in parsing of floating-point');
+
+    const aes = endOf(ws, calls, '^apus/crypto:aesDecrypt[data;secret;$.');
+    expect(labels(aes)).toEqual(['format']);
+    expect(aes[0]?.detail).toBe('validates the option');
+
+    const stringBase64 = endOf(ws, calls, '^string.base64[$.');
+    expect(labels(stringBase64)).toEqual(['pad', 'strict', 'url-safe', 'wrap']);
+    expect(labels(endOf(ws, calls, '^void:sql{select 1}{$.'))).toEqual(['bind']);
+    expect(endOf(ws, calls, '^json:parse[$s;$.depth[$.')).toEqual([]);
+    expect(labels(endOf(ws, calls, '^OptModel:run[aName;$.li'))).toEqual(
+      labels(endOf(ws, calls, '^OptModel:run[aName;$.')),
+    );
+    expect(endOf(ws, calls, '^unknown:method[$.')).toEqual([]);
+  });
+
+  it('tracks open option sets in the model', () => {
+    const { ws, model, calls } = setup();
+    const modelOpen = (file: string, methodName: string, paramName: string): boolean => {
+      const { file: indexed, project } = ws.locate(uriOf(file));
+      expect(indexed).toBeDefined();
+      expect(project).toBeDefined();
+      const method = indexed!.parse.symbols.methods.find((item) => item.name === methodName);
+      expect(method).toBeDefined();
+      const paramIndex = method!.parameters.findIndex((item) => item.name === paramName);
+      expect(paramIndex).toBeGreaterThanOrEqual(0);
+      return resolveOptionSet(project!, { file: indexed!, method: method! }, paramIndex).open;
+    };
+    expect(modelOpen(model, 'run', 'aOptions')).toBe(false);
+    expect(modelOpen(model, 'cycleA', 'aOptions')).toBe(false);
+    expect(modelOpen(model, 'opened', 'aOptions')).toBe(true);
+    expect(modelOpen(model, 'openedEmpty', 'aOptions')).toBe(true);
+    expect(modelOpen(model, 'foreachOpen', 'aOptions')).toBe(true);
+    expect(modelOpen(model, 'dynamicKey', 'aOptions')).toBe(true);
+    expect(modelOpen(model, 'unknownTransfer', 'aOptions')).toBe(true);
+    expect(modelOpen(model, 'nestedOpen', 'aOptions')).toBe(true);
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
+  it('refreshes option model after editing ## documentation', async () => {
+    const { ws, model, calls } = setup();
+    const original = fs.readFileSync(model, 'utf8');
+    const updated = original.replace(
+      '## aOptions.limit(10) — лимит строк.',
+      '## aOptions.limit(25) — новый лимит.\n## aOptions.addedDoc — добавленная опция.',
+    );
+    await ws.updateOpenDocumentAsync(uriOf(model), updated, parse(updated, { file: model }));
+    const needle = '$aOptions.docRead';
+    const items = getCompletions(
+      ws,
+      uriOf(model),
+      offsetToPosition(updated, updated.indexOf(needle) + '$aOptions.'.length),
+    );
+    expect(labels(items)).toEqual(expect.arrayContaining(['addedDoc', 'limit']));
+    const limit = items.find((item) => item.label === 'limit');
+    expect(limit?.detail).toBe('новый лимит.');
+    expect(limit?.documentation).toContain('По умолчанию: 25');
+    expect(labels(endOf(ws, calls, '^OptModel:run[aName;$.', 0))).toEqual(
+      expect.arrayContaining(['addedDoc', 'limit']),
+    );
+  });
+
+  it('excludes render/include/router.assign hash context and keeps unknown receivers empty', () => {
+    const { ws, calls } = setup();
+    expect(endOf(ws, calls, '^render[views/page.pt;$.')).toEqual([]);
+    expect(endOf(ws, calls, '^render[views/page.pt][$.')).toEqual([]);
+    expect(endOf(ws, calls, '^include[views/page.pt;$.')).toEqual([]);
+    expect(endOf(ws, calls, '^self.router.assign[path.tpl;$.')).toEqual([]);
+    expect(endOf(ws, calls, '^unknown:method[$.')).toEqual([]);
+    expect(labels(endOf(ws, calls, '^RenderOwner:render[path;$.'))).toEqual([
+      'ownerRenderKey',
+    ]);
+  });
+});

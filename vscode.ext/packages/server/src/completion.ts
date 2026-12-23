@@ -9,7 +9,14 @@ import {
 import { findClass } from '@parser3-apus/catalog';
 import { CompletionItem, CompletionItemKind, Position } from 'vscode-languageserver/node';
 import { methodDocsAfterSignature } from './doc-comments';
-import { collectForeachScopes, ForeachScope, splitTopLevelSemicolon } from './foreach';
+import { collectForeachScopes, ForeachScope } from './foreach';
+import {
+  bodyOptionItems,
+  callArgumentRanges,
+  callSiteOptionItems,
+  findCallSiteOptionHit,
+  nestedHashDepthAt,
+} from './options';
 import {
   IndexedFile,
   ProjectIndex,
@@ -47,6 +54,12 @@ const DOLLAR_CHAIN_RE = new RegExp(
 const CALL_TAIL_RE = new RegExp(`^[${IDENT}0-9_./:-]*$`);
 const CONSTRUCTOR_CALL_RE = new RegExp(`^([${IDENT}][${IDENT}0-9_/-]*)::([${IDENT}0-9_-]*)$`);
 const STATIC_CALL_RE = new RegExp(`^([${IDENT}][${IDENT}0-9_/-]*):([${IDENT}0-9_-]*)$`);
+const OPTION_RECEIVER_RE = new RegExp(
+  `^\\$([${IDENT}][${IDENT}0-9_-]*)\\.[${IDENT}0-9_-]*$`,
+);
+const OPTION_TAIL_RE = new RegExp(
+  `^([${IDENT}][${IDENT}0-9_-]*)\\.[${IDENT}0-9_-]*$`,
+);
 const DOC_PREFIX_RE = /^##\s?/;
 const HEADER_COMMENT_PREFIX_RE = /^#+\s?/;
 
@@ -336,18 +349,11 @@ function insideRenderHash(file: IndexedFile, offset: number): boolean {
   for (const call of file.parse.symbols.calls) {
     if (offset < call.range.start || offset > call.range.end) continue;
     if (!isRenderCall(call)) continue;
-    for (let index = 0; index < call.arguments.length; index++) {
-      const arg = call.arguments[index]!;
-      if (offset < arg.contentRange.start || offset > arg.contentRange.end) continue;
-      if (call.methodName === 'assign') {
-        if (index >= 1) return true;
-        const content = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-        const relative = offset - arg.contentRange.start;
-        const part = splitTopLevelSemicolon(content).findIndex(
-          (entry) => relative >= entry.start && relative <= entry.end,
-        );
-        return part >= 1;
-      }
+    const ranges = callArgumentRanges(file, call);
+    for (let index = 0; index < ranges.length; index++) {
+      const range = ranges[index]!;
+      if (offset < range.start || offset > range.end) continue;
+      if (call.methodName === 'assign') return index >= 1;
       return index === 1;
     }
   }
@@ -561,6 +567,18 @@ function completionContext(
     const raw = dollarMatch[0];
     const renderHash = insideRenderHash(file, offset);
     if (raw.startsWith('$.') && renderHash) return [];
+    if (raw.startsWith('$.') && !raw.slice(2).includes('.')) {
+      const hit = findCallSiteOptionHit(file, offset);
+      if (hit) {
+        if (nestedHashDepthAt(file, hit, offset) > 0) return [];
+        return callSiteOptionItems(project, file, hit);
+      }
+    }
+    const optionReceiver = OPTION_RECEIVER_RE.exec(raw);
+    if (optionReceiver) {
+      const optionItems = bodyOptionItems(project, file, offset, optionReceiver[1]!);
+      if (optionItems) return optionItems;
+    }
     const lastDot = raw.lastIndexOf('.');
     if (lastDot < 0) {
       return variableItems(
@@ -602,6 +620,11 @@ function completionContext(
     if (staticMatch) {
       addMethodsForClasses(project, [staticMatch[1]!], 'static', items, seen);
       return items;
+    }
+    const optionTail = OPTION_TAIL_RE.exec(tail);
+    if (optionTail) {
+      const optionItems = bodyOptionItems(project, file, offset, optionTail[1]!);
+      if (optionItems) return optionItems;
     }
     const lastDot = tail.lastIndexOf('.');
     if (lastDot >= 0) {

@@ -673,10 +673,13 @@ describe('representative workspace quick fixes', () => {
         '@create[]',
         '  $self.sut[^BaseModel::create[]]',
         '@run[aOptions]',
+        '## aOptions.knownOption — известная опция.',
         '  $self.bulkField[1]',
         ...implicitReads,
         ...optionCalls,
         ...missingReads,
+        '  $aOptions.',
+        '  ^string.base64[$.pad]',
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -721,6 +724,24 @@ describe('representative workspace quick fixes', () => {
         offsetToPosition(text, offset + 1),
       );
       expect(completion.length).toBeGreaterThan(0);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+
+      const optionOffset = text.indexOf('$aOptions.');
+      const optionCompletion = getCompletions(
+        workspace,
+        pathToFileURL(targetPath).href,
+        offsetToPosition(text, optionOffset + '$aOptions.'.length),
+      );
+      expect(optionCompletion.map((item) => item.label)).toEqual(['knownOption']);
+      const optionCallOffset = text.indexOf('^string.base64[$.pad]') + '^string.base64[$.'.length;
+      const optionCallCompletion = getCompletions(
+        workspace,
+        pathToFileURL(targetPath).href,
+        offsetToPosition(text, optionCallOffset),
+      );
+      expect(optionCallCompletion.map((item) => item.label)).toContain('pad');
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();
