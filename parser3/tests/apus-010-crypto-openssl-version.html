@@ -1,5 +1,5 @@
 @main[]
-$v[^apus/crypto:openssl-version[]]
+$v[^apus/crypto:opensslVersion[]]
 Prefix: ^if(^v.match[^^OpenSSL .+]){ok}{bad}
 $mask[^reflection:tainting[$v]]
 Tainted: ^if(^mask.match[^^0+\z][]){clean}{tainted}

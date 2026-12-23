@@ -412,7 +412,7 @@ static void _p3c_info(Request& r, MethodParams& params) {
 	HASH_PUT_CSTR(hash, "algo",
 		new VString(apus_crypto_policy::p3c_algo_name(header.algo_id),
 			String::L_TAINTED));
-	HASH_PUT_CSTR(hash, "algo_id",
+	HASH_PUT_CSTR(hash, "algoID",
 		new VInt(static_cast<pa_wint>(header.algo_id)));
 	HASH_PUT_CSTR(hash, "mode",
 		new VString(apus_crypto_policy::p3c_mode_name(header.algo_id),
@@ -420,7 +420,7 @@ static void _p3c_info(Request& r, MethodParams& params) {
 	HASH_PUT_CSTR(hash, "kdf",
 		new VString(apus_crypto_policy::p3c_kdf_name(header.kdf_id),
 			String::L_TAINTED));
-	HASH_PUT_CSTR(hash, "kdf_id",
+	HASH_PUT_CSTR(hash, "kdfID",
 		new VInt(static_cast<pa_wint>(header.kdf_id)));
 	HASH_PUT_CSTR(hash, "bits",
 		new VInt(static_cast<pa_wint>(header.bits)));
@@ -436,7 +436,7 @@ static void _p3c_info(Request& r, MethodParams& params) {
 		new VInt(static_cast<pa_wint>(header.tag.size())));
 	HASH_PUT_CSTR(hash, "bodylen",
 		new VInt(static_cast<pa_wint>(header.body_len)));
-	HASH_PUT_CSTR(hash, "decrypt_method",
+	HASH_PUT_CSTR(hash, "decryptMethod",
 		new VString(apus_crypto_policy::p3c_decrypt_method(
 			header.algo_id, header.kdf_id), String::L_TAINTED));
 	r.write(result);
@@ -589,12 +589,12 @@ static void _openssl_version(Request& r, MethodParams&) {
 // constructor
 
 MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
-	add_native_method("aes-encrypt", Method::CT_STATIC, _aes_encrypt, 2, 3);
-	add_native_method("aes-decrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
-	add_native_method("aes-genkey", Method::CT_STATIC, _aes_genkey, 0, 1);
-	add_native_method("genpassword", Method::CT_STATIC, _genpassword, 0, 1);
-	add_native_method("argon2id-crypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
-	add_native_method("argon2id-verify", Method::CT_STATIC, _argon2id_verify, 2, 2);
-	add_native_method("openssl-version", Method::CT_STATIC, _openssl_version, 0, 0);
-	add_native_method("p3c-info", Method::CT_STATIC, _p3c_info, 1, 1);
+	add_native_method("aesEncrypt", Method::CT_STATIC, _aes_encrypt, 2, 3);
+	add_native_method("aesDecrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
+	add_native_method("aesGenKey", Method::CT_STATIC, _aes_genkey, 0, 1);
+	add_native_method("genPassword", Method::CT_STATIC, _genpassword, 0, 1);
+	add_native_method("argon2idCrypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
+	add_native_method("argon2idVerify", Method::CT_STATIC, _argon2id_verify, 2, 2);
+	add_native_method("opensslVersion", Method::CT_STATIC, _openssl_version, 0, 0);
+	add_native_method("p3cInfo", Method::CT_STATIC, _p3c_info, 1, 1);
 }

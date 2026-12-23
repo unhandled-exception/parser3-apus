@@ -238,7 +238,7 @@ describe('LSP server over stdio', () => {
       '@CLASS\nLib\n@run[a]\n$v[^hash::create[]]\n',
     );
     const mainFile = path.join(dir, 'main.p');
-    const mainText = '@USE\nlib.p\n@main[]\n^Lib:run[1]\n^apus/crypto:aes-genkey[]\n^void:sql{select 1}\n';
+    const mainText = '@USE\nlib.p\n@main[]\n^Lib:run[1]\n^apus/crypto:aesGenKey[]\n^void:sql{select 1}\n';
     fs.writeFileSync(mainFile, mainText);
     const uri = pathToFileURL(mainFile).href;
     const client = new LspClient();

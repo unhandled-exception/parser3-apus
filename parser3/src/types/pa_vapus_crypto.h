@@ -14,7 +14,7 @@
 
 extern Methoded* apus_crypto_class;
 
-/// user-facing stateless class, like VMath: ^apus/crypto:aes-encrypt[...]
+/// user-facing stateless class, like VMath: ^apus/crypto:aesEncrypt[...]
 class VApusCrypto: public VStateless_class {
 public: // Value
 	override const char* type() const { return "apus/crypto"; }

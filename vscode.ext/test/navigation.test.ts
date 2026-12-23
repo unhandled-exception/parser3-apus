@@ -372,15 +372,15 @@ describe('navigation', () => {
     const cfg = tmpDir();
     fs.writeFileSync(
       path.join(dir, 'one.p'),
-      '@main[]\n^apus/crypto:aes-genkey[]\n^table:create[]\n^void:sql{select 1}\n',
+      '@main[]\n^apus/crypto:aesGenKey[]\n^table:create[]\n^void:sql{select 1}\n',
     );
-    fs.writeFileSync(path.join(dir, 'two.p'), '@main[]\n^apus/crypto:aes-genkey[$.bits(256)]\n');
+    fs.writeFileSync(path.join(dir, 'two.p'), '@main[]\n^apus/crypto:aesGenKey[$.bits(256)]\n');
     const ws = openWorkspace(dir, cfg);
     const one = path.join(dir, 'one.p');
     const two = path.join(dir, 'two.p');
-    expect(def(ws, one, 'aes-genkey', 0, 1)).toEqual([]);
+    expect(def(ws, one, 'aesGenKey', 0, 1)).toEqual([]);
     expect(def(ws, one, 'apus/crypto', 0, 1)).toEqual([]);
-    const refsMethod = refs(ws, one, 'aes-genkey', 0, 1);
+    const refsMethod = refs(ws, one, 'aesGenKey', 0, 1);
     expect(refsMethod.map((r) => r.uri)).toEqual([uriOf(one), uriOf(two)]);
     const refsClass = refs(ws, one, 'apus/crypto', 0, 1);
     expect(refsClass.map((r) => r.uri)).toEqual([uriOf(one), uriOf(two)]);
@@ -1490,8 +1490,8 @@ describe('navigation', () => {
     expect(fieldHover).toContain('Тип: hash');
     expect(fieldHover).toContain('Владелец: HashServices');
 
-    const catalogHover = hoverText(ws, file, 'aes-genkey', 0, 1)!;
-    expect(catalogHover).toContain('apus/crypto:aes-genkey');
+    const catalogHover = hoverText(ws, file, 'aesGenKey', 0, 1)!;
+    expect(catalogHover).toContain('apus/crypto:aesGenKey');
     expect(catalogHover).toContain('Вид: static');
     expect(catalogHover).toContain('Происхождение: каталог (apus)');
 

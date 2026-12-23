@@ -195,7 +195,7 @@ describe('TextMate grammar', () => {
 
     // Вызовы: namespace apus, конструктор, переменные inc/dec/++/--
     expect(hasScope(scopesOf(lines, 'apus/crypto'), 'entity.name.function')).toBe(true);
-    expect(hasScope(scopesOf(lines, 'aes-encrypt'), 'entity.name.function')).toBe(true);
+    expect(hasScope(scopesOf(lines, 'aesEncrypt'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'table'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'sql'), 'entity.name.function')).toBe(true);
     expect(hasScope(scopesOf(lines, 'sql'), 'entity.name.function.constructor')).toBe(false);
@@ -247,7 +247,7 @@ describe('TextMate grammar', () => {
       'Parent',
       '@static:foo[a][b] trailing comment',
       '@/balances/debts/accounts/month/{year}-{month}<post> ~ debts-accounts-month[aRequest]',
-      '^apus/crypto:aes-encrypt[$data]',
+      '^apus/crypto:aesEncrypt[$data]',
       '^table::sql{select 1}',
       '^self.cleanMethodArgument[]',
       '^var.inc[]',
@@ -290,7 +290,7 @@ describe('TextMate grammar', () => {
     expect(complexMethod.some((t) => hasScope(t.scopes, 'punctuation.definition.method'))).toBe(false);
 
     for (const call of [
-      '^apus/crypto:aes-encrypt',
+      '^apus/crypto:aesEncrypt',
       '^table::sql',
       '^self.cleanMethodArgument',
       '^var.inc',
@@ -1150,6 +1150,6 @@ describe('TextMate grammar', () => {
   it('does not include catalog/SQL logic in the TextMate grammar', () => {
     const raw = fs.readFileSync(grammarPath, 'utf8');
     expect(raw.toLowerCase()).not.toContain('parser3.builtin.sql');
-    expect(raw.toLowerCase()).not.toContain('aes-encrypt');
+    expect(raw.toLowerCase()).not.toContain('aesEncrypt');
   });
 });

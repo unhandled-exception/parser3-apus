@@ -144,7 +144,7 @@ describe('semantic tokens', () => {
     expect(find('property', 'field')).toBeDefined();
     expect(find('method', '^hash::create', ['defaultLibrary'])).toBeDefined();
     expect(find('method', '^MyClass:foo', ['static'])).toBeDefined();
-    expect(find('method', '^apus/crypto:aes-genkey', ['static', 'defaultLibrary'])).toBeDefined();
+    expect(find('method', '^apus/crypto:aesGenKey', ['static', 'defaultLibrary'])).toBeDefined();
     expect(find('keyword', '^if')).toBeDefined();
     // Обычные комментарии и базовые лексемы обрабатывает TextMate, их не дублируем.
     expect(tokens.some((t) => t.type === 'comment' && t.text.includes('plain comment'))).toBe(false);
@@ -215,7 +215,7 @@ describe('semantic tokens', () => {
       '@main[]',
       '^MyClass:foo[1]',
       '^hash::create[]',
-      '^apus/crypto:aes-genkey[]',
+      '^apus/crypto:aesGenKey[]',
       '^self.cleanMethodArgument[]',
       '^if($v){x}',
       '^eval($v)',
@@ -241,7 +241,7 @@ describe('semantic tokens', () => {
       ['method', '^hash::create', ['defaultLibrary']],
     ]);
     expect(lineTokens(3).map((t) => [t.type, t.text, t.modifiers])).toEqual([
-      ['method', '^apus/crypto:aes-genkey', ['static', 'defaultLibrary']],
+      ['method', '^apus/crypto:aesGenKey', ['static', 'defaultLibrary']],
     ]);
     expect(lineTokens(4).map((t) => [t.type, t.text, t.modifiers])).toEqual([
       ['method', '^self.cleanMethodArgument', []],

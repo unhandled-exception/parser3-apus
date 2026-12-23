@@ -184,8 +184,8 @@ describe('parser', () => {
     const result = parse(text);
     expect(result.errors).toEqual([]);
     const calls = result.symbols.calls;
-    expect(calls.map((c) => c.methodName)).toContain('aes-encrypt');
-    const aes = calls.find((c) => c.methodName === 'aes-encrypt')!;
+    expect(calls.map((c) => c.methodName)).toContain('aesEncrypt');
+    const aes = calls.find((c) => c.methodName === 'aesEncrypt')!;
     expect(aes.className).toBe('apus/crypto');
     expect(aes.callSyntax).toBe('static');
     expect(aes.classRange).toBeDefined();
