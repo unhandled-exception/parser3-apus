@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { buildVersion } from './dev-version.mjs';
 import { verifyExtensionBundle } from './verify-extension-bundle.mjs';
+import { canonicalIconAssetPath, verifyVsixFileMatches } from './verify-vsix-file.mjs';
 
 const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const pkgRoot = path.join(extRoot, 'packages', 'extension');
@@ -69,4 +70,10 @@ try {
   fs.rmSync(stageDir, { recursive: true, force: true });
 }
 if (exitCode !== 0) process.exit(exitCode);
+try {
+  verifyVsixFileMatches(outFile, 'extension/icon.png', canonicalIconAssetPath);
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+}
 console.log(outFile);

@@ -1,3 +1,5 @@
+<img src="assets/logo/apus-logo-256.png" width="160" alt="Логотип Apus">
+
 # Apus
 
 **Apus** — экспериментальный форк [Parser3](https://www.parser.ru/). Apus

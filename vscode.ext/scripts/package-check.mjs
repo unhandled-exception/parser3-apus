@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { buildVersion } from './dev-version.mjs';
 import { verifyExtensionBundle } from './verify-extension-bundle.mjs';
+import { canonicalIconAssetPath, verifyVsixFileMatches } from './verify-vsix-file.mjs';
 
 const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const outDir = path.join(extRoot, 'dist-artifacts');
@@ -53,6 +54,7 @@ for (const required of [
   'extension/dist/builtin.json',
   'extension/syntaxes/parser3.json',
   'extension/language-configuration.json',
+  'extension/icon.png',
   'extension/package.json',
   'extension/readme.md',
   'extension/changelog.md',
@@ -66,14 +68,16 @@ for (const required of [
 }
 
 function assertPackagedFileMatches(entry, sourcePath) {
-  const packaged = runCapture('unzip', ['-p', path.join(outDir, expectedVsix), entry], { encoding: null });
-  if (!packaged.equals(fs.readFileSync(sourcePath))) {
-    console.error(`VSIX ${entry} does not match ${sourcePath}`);
+  try {
+    verifyVsixFileMatches(path.join(outDir, expectedVsix), entry, sourcePath);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
     process.exit(1);
   }
 }
 assertPackagedFileMatches('extension/readme.md', path.join(extRoot, 'README.md'));
 assertPackagedFileMatches('extension/changelog.md', path.join(extRoot, 'CHANGELOG.md'));
+assertPackagedFileMatches('extension/icon.png', canonicalIconAssetPath);
 
 const packagedLicense = runCapture('unzip', ['-p', path.join(outDir, expectedVsix), 'extension/LICENSE.md']);
 if (!packagedLicense.includes('MIT License')) {
@@ -108,6 +112,10 @@ const packagedExtPkg = JSON.parse(
 );
 if (packagedExtPkg.version !== version) {
   console.error(`unexpected packaged extension version: ${packagedExtPkg.version}; expected ${version}`);
+  process.exit(1);
+}
+if (packagedExtPkg.icon !== 'icon.png') {
+  console.error(`unexpected packaged extension icon: ${packagedExtPkg.icon}; expected icon.png`);
   process.exit(1);
 }
 const packagedChatSkills = packagedExtPkg.contributes?.chatSkills;

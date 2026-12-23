@@ -17,11 +17,13 @@
   "categories": [
     "Programming Languages"
   ],
+  "icon": "icon.png",
   "main": "./dist/extension.js",
   "files": [
     "dist",
     "syntaxes",
     "language-configuration.json",
+    "icon.png",
     "README.md",
     "CHANGELOG.md",
     "LICENSE.md",
