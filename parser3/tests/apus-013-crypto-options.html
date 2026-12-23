@@ -34,6 +34,9 @@ $h4[$.format{^h4.delete[format]base64url}]
 Add option (decrypt):
 $h5[$.format{^h5.add[$extra]base64url}]
 ^try-catch{^apus/crypto:aesDecrypt[$token;$secret;$h5]} count=[^h5._count[]]
+Delete later option:
+$h6[$.mode{^h6.delete[bits]gcm} $.bits[128]]
+^try-catch{^apus/crypto:aesEncrypt[x;$secret;$h6]} count=[^h6._count[]]
 
 Charset name with NUL:
 $nul_charset[^string:js-unescape[UTF-8%u0000junk]]

@@ -44,6 +44,7 @@ volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_PA_VAPUS_CRYPTO_H;
 
 constexpr int DEFAULT_AES_BITS = pa_apus_crypto::AES_BITS_256;
 constexpr int DEFAULT_PASSWORD_CHARS = 20;
+constexpr const char *const APUS_CRYPTO_CLASS = "apus/crypto";
 
 // class
 
@@ -177,8 +178,7 @@ static Charset& resolve_charset_no_source(const String &name) {
 
 /// Бросает parser.interrupted, если запрос прерван по таймауту.
 static void throw_if_interrupted(Request &r) {
-	if(r.get_skip() == Request::SKIP_INTERRUPTED)
-		r.throw_interrupted();
+	apus_throw_if_interrupted(r);
 }
 
 /// Пара ключ/значение опции, снятая до исполнения кода её значения.
@@ -206,13 +206,21 @@ static bool options_changed(const HashStringValue &options,
 		return true;
 	std::size_t index = 0;
 	for(HashStringValue::Iterator i(options); i; i.next()) {
-		if(index >= snapshot.size())
-			return true;
 		const Option_pair &saved = snapshot[index++];
 		if(i.key() != saved.key || i.value() != saved.value)
 			return true;
 	}
-	return index != snapshot.size();
+	return false;
+}
+
+/// Обходит снимок опций и после обработки проверяет, что хеш не изменился.
+template<typename Visitor>
+static void visit_options(HashStringValue &options_hash, Visitor visitor) {
+	const Option_snapshot snapshot = snapshot_options(options_hash);
+	for(const Option_pair &option : snapshot)
+		visitor(option);
+	if(options_changed(options_hash, snapshot))
+		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::OPTIONS_CHANGED);
 }
 
 /// Применяет опции aesEncrypt к настройкам и charset payload; значения
@@ -220,11 +228,10 @@ static bool options_changed(const HashStringValue &options,
 static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
 		apus_crypto_policy::Encrypt_options &options,
 		Charset *&payload_charset) {
-	const Option_snapshot snapshot = snapshot_options(options_hash);
-	for(const Option_pair &option : snapshot) {
+	visit_options(options_hash, [&](const Option_pair &option) {
 		const String::Body &key = option.key;
 		const std::string_view key_text(key.cstr(), key.length());
-		Value &value = apus_option_value(r, *option.value, "apus/crypto");
+		Value &value = apus_option_value(r, *option.value, APUS_CRYPTO_CLASS);
 		switch(apus_crypto_policy::classify_option(key_text)) {
 		case apus_crypto_policy::Option::Mode: {
 			const String &mode = value.as_string();
@@ -258,25 +265,22 @@ static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
 		default:
 			throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
 		}
-	}
-	if(options_changed(options_hash, snapshot))
-		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::OPTIONS_CHANGED);
+	});
 }
 
 /// Проверяет опции aesDecrypt; хеш опций защищён снимком так же, как при
 /// шифровании.
 static void validate_decrypt_options(Request &r,
 		HashStringValue &options_hash) {
-	const Option_snapshot snapshot = snapshot_options(options_hash);
-	for(const Option_pair &option : snapshot) {
+	visit_options(options_hash, [&](const Option_pair &option) {
 		const String::Body &key = option.key;
 		const std::string_view key_text(key.cstr(), key.length());
 		switch(apus_crypto_policy::classify_option(key_text)) {
 		case apus_crypto_policy::Option::Format: {
 			const String &format =
-				apus_option_value(r, *option.value, "apus/crypto").as_string();
-			// Both alphabets are accepted on read; the option only rejects
-			// unknown values.
+				apus_option_value(r, *option.value, APUS_CRYPTO_CLASS).as_string();
+			// При чтении допускаются оба алфавита; опция лишь отвергает
+			// неизвестные значения.
 			if(apus_crypto_policy::classify_format(
 					std::string_view(format.cstr(), format.length()))
 					== apus_crypto_policy::Format::Unknown)
@@ -286,9 +290,7 @@ static void validate_decrypt_options(Request &r,
 		default:
 			throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
 		}
-	}
-	if(options_changed(options_hash, snapshot))
-		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::OPTIONS_CHANGED);
+	});
 }
 
 [[noreturn]] static void apus_crypto_fail(const Error &error) {

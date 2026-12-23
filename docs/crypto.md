@@ -23,7 +23,7 @@
 - Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `aesGenKey`, паролей `genPassword` и солей `argon2idCrypt`, `RAND_bytes` для IV/nonce `aesEncrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
 - Класс сравнивает CBC HMAC-тег и хеш Argon2id в `argon2idVerify` через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
 - Перед и после тяжёлых криптоопераций (`aesEncrypt`, `aesDecrypt`, `argon2idCrypt`, `argon2idVerify`) класс проверяет `SKIP_INTERRUPTED`: `$response:timeout` прерывает запрос по возвращении операции; Argon2id и AES на прерываемые части не дробятся.
-- Wire-формат P3C, legacy `cbc-no-iv`, KAT/golden, тексты ошибок, taint и контракт затирания секретов (ADR 0013) не изменились.
+- Wire-формат P3C, legacy `cbc-no-iv`, KAT/golden, taint и контракт затирания секретов (ADR 0013) не изменились.
 - В строке версии всегда есть токен `openssl` (`bin/parser3 -h`, `$env:PARSER_VERSION`).
 - Argon2id остаётся vendored reference Argon2 с `ARGON2_NO_THREADS` и PHC-строкой, а не `EVP_KDF`: Argon2 KDF появился в OpenSSL только в 3.2, а на серверах встречается Ubuntu 22.04 с OpenSSL 3.0.2 (ADR 0015, ADR 0004).
 
