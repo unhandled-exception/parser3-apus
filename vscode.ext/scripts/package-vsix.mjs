@@ -8,6 +8,7 @@ import { verifyExtensionBundle } from './verify-extension-bundle.mjs';
 
 const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const pkgRoot = path.join(extRoot, 'packages', 'extension');
+const canonicalIconPath = path.join(extRoot, '..', 'assets', 'logo', 'apus-logo-128.png');
 const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8'));
 const version = buildVersion(extRoot);
 const outDir = path.join(extRoot, 'dist-artifacts');
@@ -69,4 +70,26 @@ try {
   fs.rmSync(stageDir, { recursive: true, force: true });
 }
 if (exitCode !== 0) process.exit(exitCode);
+try {
+  verifyVsixIcon(outFile);
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+}
 console.log(outFile);
+
+function verifyVsixIcon(vsixPath) {
+  const packaged = spawnSync('unzip', ['-p', vsixPath, 'extension/icon.png'], {
+    maxBuffer: 1024 * 1024,
+  });
+  if (packaged.error) throw packaged.error;
+  if (packaged.status !== 0) {
+    throw new Error(
+      `VSIX is missing extension/icon.png: ${vsixPath}: ${packaged.stderr.toString().trim()}`,
+    );
+  }
+  const canonicalIcon = fs.readFileSync(canonicalIconPath);
+  if (!packaged.stdout.equals(canonicalIcon)) {
+    throw new Error(`VSIX extension/icon.png does not match ${canonicalIconPath}`);
+  }
+}

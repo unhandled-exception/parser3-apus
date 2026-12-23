@@ -53,6 +53,7 @@ for (const required of [
   'extension/dist/builtin.json',
   'extension/syntaxes/parser3.json',
   'extension/language-configuration.json',
+  'extension/icon.png',
   'extension/package.json',
   'extension/readme.md',
   'extension/changelog.md',
@@ -74,6 +75,10 @@ function assertPackagedFileMatches(entry, sourcePath) {
 }
 assertPackagedFileMatches('extension/readme.md', path.join(extRoot, 'README.md'));
 assertPackagedFileMatches('extension/changelog.md', path.join(extRoot, 'CHANGELOG.md'));
+assertPackagedFileMatches(
+  'extension/icon.png',
+  path.join(extRoot, '..', 'assets', 'logo', 'apus-logo-128.png'),
+);
 
 const packagedLicense = runCapture('unzip', ['-p', path.join(outDir, expectedVsix), 'extension/LICENSE.md']);
 if (!packagedLicense.includes('MIT License')) {
@@ -108,6 +113,10 @@ const packagedExtPkg = JSON.parse(
 );
 if (packagedExtPkg.version !== version) {
   console.error(`unexpected packaged extension version: ${packagedExtPkg.version}; expected ${version}`);
+  process.exit(1);
+}
+if (packagedExtPkg.icon !== 'icon.png') {
+  console.error(`unexpected packaged extension icon: ${packagedExtPkg.icon}; expected icon.png`);
   process.exit(1);
 }
 const packagedChatSkills = packagedExtPkg.contributes?.chatSkills;
