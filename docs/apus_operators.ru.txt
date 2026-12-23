@@ -71,6 +71,8 @@ apus/crypto
         неверный secret или подмена -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope;
         битый base64 -> base64.format с позицией, в комментарии указан конверт apus/crypto;
         структурные ошибки (magic/version/algo/kdf/keybits/dtype/длины) содержат значение и ожидаемый диапазон, где применимо
+        значения опций исполняются как код; ^break/^continue/^return в них запрещены;
+        изменение хеша опций -> apus/crypto: options hash was changed by an option value
         ошибки параметров и опций класса -> apus/crypto: <текст> (кроме системных number.format/unknown charset)
     примеры (исполняемые: parser3/tests/apus-001-crypto-gcm.html … apus-004-crypto-charset-1251.html):
         $secret[^apus/crypto:aesGenKey[128]]

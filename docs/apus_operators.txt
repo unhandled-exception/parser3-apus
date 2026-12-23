@@ -71,6 +71,8 @@ apus/crypto
         wrong secret or tamper -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope;
         invalid base64 -> base64.format with the offending position, comment mentions the apus/crypto envelope;
         structural errors (magic/version/algo/kdf/keybits/dtype/lengths) include the value and expected range where applicable
+        option values are executed as code; ^break/^continue/^return are not allowed in them;
+        a changed options hash -> apus/crypto: options hash was changed by an option value
         parameter and option errors of the class -> apus/crypto: <text> (except system number.format/unknown charset)
     examples (executable: parser3/tests/apus-001-crypto-gcm.html … apus-004-crypto-charset-1251.html):
         $secret[^apus/crypto:aesGenKey[128]]

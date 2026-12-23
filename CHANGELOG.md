@@ -44,6 +44,11 @@
 
 ### Изменено
 
+- `apus/crypto`: значения опций исполняются как код с защитой от `^break`,
+  `^continue`, `^return` и изменения хеша опций во время обработки; общий
+  хелпер `apus_options.h`; `resolve_charset_no_source` переведён на
+  `pa_charsets.get_if_exists`; таймаут проверяется до и после Argon2id и AES.
+  Добавлен golden `apus-013-crypto-options` (#467).
 - Ломающее изменение `apus/crypto`: публичные методы переименованы в camelCase
   по ADR 0020 — `aesEncrypt`, `aesDecrypt`, `aesGenKey`, `genPassword`,
   `argon2idCrypt`, `argon2idVerify`, `opensslVersion`, `p3cInfo`; старые

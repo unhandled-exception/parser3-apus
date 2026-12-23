@@ -26,6 +26,7 @@
 #include "pa_apus_crypto_openssl.h"
 #include "argon2.h"
 #include "apus_crypto_policy.h"
+#include "apus_options.h"
 #include "apus_string_bytes.h"
 
 #undef override
@@ -42,6 +43,7 @@ volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_PA_VAPUS_CRYPTO_H;
 
 constexpr int DEFAULT_AES_BITS = pa_apus_crypto::AES_BITS_256;
 constexpr int DEFAULT_PASSWORD_CHARS = 20;
+constexpr const char *const APUS_CRYPTO_CLASS = "apus/crypto";
 
 // class
 
@@ -163,19 +165,149 @@ static int parse_numeric_argument(MethodParams &params, Request& r,
 	return result;
 }
 
-/// Resolve a charset name while keeping Parser3's type and base text, but not
-/// the name it puts into the exception source.
+/// Находит charset по имени, сохраняя тип и базовый текст ошибки, но не имя
+/// charset в source. Строка с \x00 не должна совпасть с префиксом имени.
 static Charset& resolve_charset_no_source(const String &name) {
-	try {
-		return pa_charsets.get(name);
-	} catch(const Exception &error) {
-		// Only the framework's "unknown charset" carries the name as source;
-		// everything else, including uncatchable errors, passes through.
-		const char *comment = error.comment(true);
-		if(!comment || strcmp(comment, "unknown charset") != 0)
-			rethrow;
-		throw Exception(error.type(), 0, "%s", comment);
+	if(apus_crypto_policy::charset_name_has_no_nul(name.cstr(), name.length())) {
+		if(Charset *charset = pa_charsets.get_if_exists(name.cstr()))
+			return *charset;
 	}
+	throw Exception(PARSER_RUNTIME, 0, "unknown charset");
+}
+
+/// Бросает parser.interrupted, если запрос прерван по таймауту.
+static void throw_if_interrupted(Request &r) {
+	apus_throw_if_interrupted(r);
+}
+
+/// Пара ключ/значение опции, снятая до исполнения кода её значения.
+struct Option_pair {
+	String::Body key;
+	Value *value;
+};
+
+/// Снимок пар опций в GC-памяти Parser3: значение опции может изменить хеш,
+/// поэтому обход идёт по снимку, а не по живому хешу. Инвариант: память
+/// PointerGC сканируется сборщиком, поэтому ключи и значения живы до конца
+/// обхода даже после удаления пар из хеша.
+class Option_snapshot {
+public:
+	explicit Option_snapshot(const HashStringValue &options)
+		: fsize(static_cast<std::size_t>(options.count())),
+		  fpairs(fsize ? new(PointerGC) Option_pair[fsize] : nullptr) {
+		std::size_t index = 0;
+		for(HashStringValue::Iterator i(options); i; i.next(), index++) {
+			fpairs[index].key = i.key();
+			fpairs[index].value = i.value();
+		}
+	}
+	std::size_t size() const noexcept { return fsize; }
+	const Option_pair &operator[](std::size_t index) const noexcept {
+		return fpairs[index];
+	}
+	const Option_pair *begin() const noexcept { return fpairs; }
+	const Option_pair *end() const noexcept {
+		return fpairs ? fpairs + fsize : nullptr;
+	}
+private:
+	std::size_t fsize;
+	Option_pair *fpairs;
+};
+
+/// Проверяет, что хеш опций не изменился во время обработки значений.
+static bool options_changed(const HashStringValue &options,
+		const Option_snapshot &snapshot) {
+	if(static_cast<std::size_t>(options.count()) != snapshot.size())
+		return true;
+	std::size_t index = 0;
+	for(HashStringValue::Iterator i(options); i; i.next()) {
+		const Option_pair &saved = snapshot[index++];
+		if(i.key() != saved.key || i.value() != saved.value)
+			return true;
+	}
+	return false;
+}
+
+/// Обходит снимок опций и после обработки проверяет, что хеш не изменился.
+/// Инвариант: visitor видит только пары, снятые до исполнения кода; при
+/// изменении хеша настройки отбрасываются вместе с исключением.
+template<typename Visitor>
+static void visit_options(HashStringValue &options_hash, Visitor visitor) {
+	const Option_snapshot snapshot(options_hash);
+	for(const Option_pair &option : snapshot)
+		visitor(option);
+	if(options_changed(options_hash, snapshot))
+		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::OPTIONS_CHANGED);
+}
+
+/// Применяет опции aesEncrypt к настройкам и charset payload; значения
+/// опций исполняются как код, поэтому хеш опций сверяется со снимком.
+static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
+		apus_crypto_policy::Encrypt_options &options,
+		Charset *&payload_charset) {
+	visit_options(options_hash, [&](const Option_pair &option) {
+		const String::Body &key = option.key;
+		const std::string_view key_text(key.cstr(), key.length());
+		Value &value = apus_option_value(r, *option.value, APUS_CRYPTO_CLASS);
+		switch(apus_crypto_policy::classify_option(key_text)) {
+		case apus_crypto_policy::Option::Mode: {
+			const String &mode = value.as_string();
+			std::string_view mode_text(mode.cstr(), mode.length());
+			if(!apus_crypto_policy::apply_mode(mode_text, options))
+				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::BAD_MODE);
+			break;
+		}
+		case apus_crypto_policy::Option::Bits:
+			options.bits = option_int(value, apus_crypto_policy::BAD_BITS);
+			break;
+		case apus_crypto_policy::Option::Format: {
+			const String &format = value.as_string();
+			std::string_view format_text(format.cstr(), format.length());
+			options.format = apus_crypto_policy::classify_format(format_text);
+			if(options.format == apus_crypto_policy::Format::Unknown)
+				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::BAD_FORMAT);
+			break;
+		}
+		case apus_crypto_policy::Option::Charset: {
+			const String &charset_value = value.as_string();
+			if(charset_value.is_empty()) {
+				options.charset_explicit = false;
+				payload_charset = &pa_UTF8_charset;
+			} else {
+				options.charset_explicit = true;
+				payload_charset = &resolve_charset_no_source(charset_value);
+			}
+			break;
+		}
+		default:
+			throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
+		}
+	});
+}
+
+/// Проверяет опции aesDecrypt; хеш опций защищён снимком так же, как при
+/// шифровании.
+static void validate_decrypt_options(Request &r,
+		HashStringValue &options_hash) {
+	visit_options(options_hash, [&](const Option_pair &option) {
+		const String::Body &key = option.key;
+		const std::string_view key_text(key.cstr(), key.length());
+		switch(apus_crypto_policy::classify_option(key_text)) {
+		case apus_crypto_policy::Option::Format: {
+			const String &format =
+				apus_option_value(r, *option.value, APUS_CRYPTO_CLASS).as_string();
+			// При чтении допускаются оба алфавита; опция лишь отвергает
+			// неизвестные значения.
+			if(apus_crypto_policy::classify_format(
+					std::string_view(format.cstr(), format.length()))
+					== apus_crypto_policy::Format::Unknown)
+				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::BAD_FORMAT);
+			break;
+		}
+		default:
+			throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
+		}
+	});
 }
 
 [[noreturn]] static void apus_crypto_fail(const Error &error) {
@@ -200,49 +332,8 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	Charset *payload_charset = &pa_UTF8_charset;
 
 	if(params.count() > 2)
-	if(HashStringValue *options_hash = params.as_hash(2)) {
-		for(HashStringValue::Iterator i(*options_hash); i; i.next()) {
-			String::Body key = i.key();
-			std::string_view key_text(key.cstr(), key.length());
-			Value& value = r.process(*i.value());
-			switch(apus_crypto_policy::classify_option(key_text)) {
-			case apus_crypto_policy::Option::Mode: {
-				const String& mode = value.as_string();
-				std::string_view mode_text(mode.cstr(), mode.length());
-				if(!apus_crypto_policy::apply_mode(mode_text, options))
-					throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::BAD_MODE);
-				break;
-			}
-			case apus_crypto_policy::Option::Bits:
-				options.bits = option_int(value,
-					apus_crypto_policy::BAD_BITS);
-				break;
-			case apus_crypto_policy::Option::Format: {
-				const String& format = value.as_string();
-				std::string_view format_text(format.cstr(), format.length());
-				options.format =
-					apus_crypto_policy::classify_format(format_text);
-				if(options.format == apus_crypto_policy::Format::Unknown)
-					throw Exception(PARSER_RUNTIME, 0,
-						apus_crypto_policy::BAD_FORMAT);
-				break;
-			}
-			case apus_crypto_policy::Option::Charset: {
-				const String& charset_value = value.as_string();
-				if(charset_value.is_empty()) {
-					options.charset_explicit = false;
-					payload_charset = &pa_UTF8_charset;
-				} else {
-					options.charset_explicit = true;
-					payload_charset = &resolve_charset_no_source(charset_value);
-				}
-				break;
-			}
-			default:
-				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
-			}
-		}
-	}
+	if(HashStringValue *options_hash = params.as_hash(2))
+		apply_encrypt_options(r, *options_hash, options, payload_charset);
 
 	if(!apus_crypto_policy::charset_allowed(is_text, options.charset_explicit))
 		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::CHARSET_WITH_BINARY);
@@ -270,10 +361,12 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	ScopedWipe key_guard(key);
 	try {
 		pa_apus_crypto::random_bytes(iv.data(), options.iv_len);
+		throw_if_interrupted(r);
 		std::string envelope = pa_apus_crypto::seal(input,
 			(const unsigned char *)(plaintext.empty() ? "" : plaintext.data()),
 			plaintext.size(),
 			(const unsigned char *)key.data(), key.size());
+		throw_if_interrupted(r);
 
 		Base64Options base64_options(false);
 		if(options.format == apus_crypto_policy::Format::Base64Url) {
@@ -326,27 +419,8 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 
 	if(params.count() > 2)
-	if(HashStringValue *options = params.as_hash(2)) {
-		for(HashStringValue::Iterator i(*options); i; i.next()) {
-			String::Body key = i.key();
-			std::string_view key_text(key.cstr(), key.length());
-			switch(apus_crypto_policy::classify_option(key_text)) {
-			case apus_crypto_policy::Option::Format: {
-				const String& format = r.process(*i.value()).as_string();
-				// Both alphabets are accepted on read; the option only
-				// rejects unknown values.
-				if(apus_crypto_policy::classify_format(
-						std::string_view(format.cstr(), format.length()))
-						== apus_crypto_policy::Format::Unknown)
-					throw Exception(PARSER_RUNTIME, 0,
-						apus_crypto_policy::BAD_FORMAT);
-				break;
-			}
-			default:
-				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
-			}
-		}
-	}
+	if(HashStringValue *options_hash = params.as_hash(2))
+		validate_decrypt_options(r, *options_hash);
 
 	std::string raw_token = apus_string_bytes_as_is(encoded, r);
 	std::string envelope = decode_envelope_token(raw_token);
@@ -355,6 +429,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	ScopedWipe key_guard(key);
 	pa_apus_crypto::Opened opened;
 	try {
+		throw_if_interrupted(r);
 		pa_apus_crypto::open_into(envelope,
 			(const unsigned char *)key.data(), key.size(), opened);
 	} catch(const Error &error) {
@@ -364,6 +439,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	std::string plaintext;
 	plaintext.swap(opened.plaintext);
 	ScopedWipe plaintext_guard(plaintext);
+	throw_if_interrupted(r);
 	if(opened.dtype != Dtype::Binary) {
 		Charset& payload = opened.charset.empty()
 			? pa_UTF8_charset
@@ -552,7 +628,10 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 	}
 
 	std::string hash;
+	ScopedWipe hash_guard(hash);
+	throw_if_interrupted(r);
 	argon2_hash(request, password.value(), hash);
+	throw_if_interrupted(r);
 
 	std::string hash_string = apus_crypto_policy::argon2_hash_string_encode(
 		request, request.salt, hash);
@@ -575,7 +654,9 @@ static void _argon2id_verify(Request& r, MethodParams& params) {
 
 	std::string computed_hash;
 	ScopedWipe computed_hash_guard(computed_hash);
+	throw_if_interrupted(r);
 	argon2_hash(request, password.value(), computed_hash);
+	throw_if_interrupted(r);
 
 	bool match = pa_apus_crypto::openssl::constant_time_equal(
 		computed_hash.data(), request.hash.data(), computed_hash.size());
