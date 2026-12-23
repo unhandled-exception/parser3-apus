@@ -6,7 +6,7 @@ infrastructure, and test tooling next to the Parser3 source. These files must
 
 Upstream source lives in `parser3/`. Everything outside `parser3/` is our layer
 and stays out of the patch. Editing upstream-owned files inside `parser3/`
-follows the policy in [upstream-sync.md](upstream-sync.md).
+follows the policy in [upstream-sync.md](upstream-sync.md#editing-upstream-sources).
 
 ## Standalone upstream patches
 

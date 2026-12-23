@@ -67,7 +67,7 @@ edited only when necessary:
 
 - registration of fork classes and includes;
 - build, link, version and integration hooks required by a fork feature;
-- test expectations and harness changes caused by added fork classes.
+- test expectations and harness updates for the fork.
 
 Keep every upstream-owned change minimal and localized, in the upstream style,
 with no opportunistic refactoring, renaming or cosmetic edits. Preserve
