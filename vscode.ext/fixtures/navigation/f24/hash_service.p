@@ -61,3 +61,6 @@ locals
   ^t.foreach[k;v]{
     $v.col
   }
+
+@opsRun[]
+  $cond[^if(1){1}{2}]

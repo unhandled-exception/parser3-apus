@@ -83,7 +83,7 @@ jobs:
                 ;;
             esac
             case "$file" in
-              parser3/src/*|vscode.ext/packages/catalog/*)
+              parser3/src/*|parser3/operators.txt|docs/apus_operators.txt|vscode.ext/packages/catalog/*)
                 catalog=true
                 ;;
             esac

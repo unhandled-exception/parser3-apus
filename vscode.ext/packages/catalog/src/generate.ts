@@ -1,5 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { findBalanced } from './balanced';
+import {
+  DocsLookup,
+  DocumentedMethodMetadata,
+  extractCommentSignatures,
+  parseOperatorDocsFiles,
+} from './doc-metadata';
 import { CatalogLayer, CallSyntax, MethodDefinition, SqlRule } from './types';
 
 const KNOWN_NUMERIC_MACROS: Record<string, number> = {
@@ -179,32 +186,6 @@ function splitTopLevelCommas(text: string): string[] {
   }
   parts.push(text.slice(start));
   return parts;
-}
-
-function findBalanced(source: string, openIndex: number, open = '{', close = '}'): number {
-  let depth = 0;
-  let quote: string | undefined;
-  for (let i = openIndex; i < source.length; i++) {
-    const ch = source[i];
-    if (quote) {
-      if (ch === '\\') {
-        i++;
-        continue;
-      }
-      if (ch === quote) quote = undefined;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
-    if (ch === open) depth++;
-    else if (ch === close) {
-      depth--;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
 }
 
 function evalStringExpr(expr: string, macros: Map<string, string>): string {
@@ -519,7 +500,14 @@ const EXPLICIT_ALIASES: Record<string, Record<string, string>> = {
   table: { set: 'create' },
 };
 
-export function generateBuiltinCatalog(root: string): GeneratedCatalog {
+export interface GenerateBuiltinOptions {
+  includeDocumentation?: boolean;
+}
+
+export function generateBuiltinCatalog(
+  root: string,
+  options: GenerateBuiltinOptions = {},
+): GeneratedCatalog {
   const classesDir = path.join(root, 'parser3', 'src', 'classes');
   const typesDir = path.join(root, 'parser3', 'src', 'types');
   const files = [
@@ -566,7 +554,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
     source: string,
     localDefs: Map<string, MacroDef>,
   ): RawClass | undefined => {
-    const braceClose = findBalanced(source, braceOpen, '{', '}');
+    const braceClose = findBalanced(source, braceOpen);
     if (braceClose < 0) return undefined;
     const bodyRaw = stripPreprocessorLines(source.slice(braceOpen + 1, braceClose));
     const body = expandMacros(
@@ -580,7 +568,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
       if (idx < 0) break;
       const open = body.indexOf('(', idx);
       if (open < 0) break;
-      const close = findBalanced(body, open, '(', ')');
+      const close = findBalanced(body, open);
       if (close < 0) break;
       searchIndex = close + 1;
       const args = splitTopLevelCommas(body.slice(open + 1, close)).map((s) => s.trim());
@@ -631,7 +619,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
     for (const d of data.defs) localDefs.set(d.name, d);
     const seenCppClasses = new Set<string>();
     const findBraceAfter = (parenOpen: number): number => {
-      const parenClose = findBalanced(source, parenOpen, '(', ')');
+      const parenClose = findBalanced(source, parenOpen);
       if (parenClose < 0) return -1;
       return source.indexOf('{', parenClose);
     };
@@ -649,7 +637,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
         continue;
       }
       const parenOpen = source.indexOf('(', m.index! + m[0].length - 1);
-      const parenClose = findBalanced(source, parenOpen, '(', ')');
+      const parenClose = findBalanced(source, parenOpen);
       if (parenClose < 0) continue;
       const methodedExpr = source.slice(parenOpen + 1, parenClose).trim();
       const braceOpen = findBraceAfter(parenOpen);
@@ -667,7 +655,7 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
       const cppClass = m[2];
       if (!registeredCppClasses.has(cppClass) || seenCppClasses.has(cppClass)) continue;
       const parenOpen = source.indexOf('(', m.index! + m[0].length - 1);
-      const parenClose = findBalanced(source, parenOpen, '(', ')');
+      const parenClose = findBalanced(source, parenOpen);
       if (parenClose < 0) continue;
       const methodedExpr = source.slice(parenOpen + 1, parenClose).trim();
       const braceOpen = findBraceAfter(parenOpen);
@@ -782,6 +770,82 @@ export function generateBuiltinCatalog(root: string): GeneratedCatalog {
         throw new Error(`alias target not found: ${className}:${aliasOf}`);
       }
       method.aliasOf = aliasOf;
+    }
+  }
+
+  const knownClasses = new Set(classMap.keys());
+  const lookup: DocsLookup = {
+    knownClasses,
+    hasMethod: (className, methodName) =>
+      classMap.get(className)?.methods.some((method) => method.name === methodName) === true,
+  };
+  const readOptional = (relative: string): string => {
+    try {
+      return fs.readFileSync(path.join(root, relative), 'utf8');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return '';
+      throw err;
+    }
+  };
+  const findMethod = (key: string): MethodDefinition | undefined => {
+    const [className, methodName] = key.split('\0');
+    if (!className || !methodName) return undefined;
+    return classMap.get(className)?.methods.find((entry) => entry.name === methodName);
+  };
+  const fillMissingSignature = (
+    method: MethodDefinition,
+    metadata: DocumentedMethodMetadata,
+  ): void => {
+    if (metadata.signature && !method.signature) {
+      method.signature = metadata.signature;
+      if (metadata.parameters) method.parameters = metadata.parameters;
+    }
+  };
+  const applyDocumentationMetadata = (
+    key: string,
+    metadata: DocumentedMethodMetadata,
+  ): void => {
+    const method = findMethod(key);
+    if (!method) return;
+    fillMissingSignature(method, metadata);
+    if (metadata.description && !method.description) method.description = metadata.description;
+    if (metadata.options && !method.options) method.options = metadata.options;
+    if (metadata.optionsOpen !== undefined) method.optionsOpen = metadata.optionsOpen;
+  };
+  const compareKeys = ([a]: [string, unknown], [b]: [string, unknown]): number =>
+    a < b ? -1 : a > b ? 1 : 0;
+  if (options.includeDocumentation !== false) {
+    const docMetadata = parseOperatorDocsFiles(
+      [
+        readOptional(path.join('parser3', 'operators.txt')),
+        readOptional(path.join('docs', 'apus_operators.txt')),
+      ],
+      lookup,
+    );
+    const commentMetadata = new Map<string, DocumentedMethodMetadata>();
+    for (const [file, data] of sourceByFile) {
+      if (!file.endsWith('.C')) continue;
+      for (const [key, metadata] of extractCommentSignatures(data.raw, lookup)) {
+        if (!commentMetadata.has(key)) commentMetadata.set(key, metadata);
+      }
+    }
+    const applyMetadata = (
+      metadataByKey: Map<string, DocumentedMethodMetadata>,
+      apply: (key: string, metadata: DocumentedMethodMetadata) => void,
+    ): void => {
+      for (const [key, metadata] of [...metadataByKey].sort(compareKeys)) {
+        apply(key, metadata);
+      }
+    };
+    applyMetadata(docMetadata, applyDocumentationMetadata);
+    applyMetadata(commentMetadata, (key, metadata) => {
+      const method = findMethod(key);
+      if (method) fillMissingSignature(method, metadata);
+    });
+  }
+  for (const cls of classMap.values()) {
+    for (const method of cls.methods) {
+      if (method.optionsOpen === undefined) method.optionsOpen = true;
     }
   }
 

@@ -56,6 +56,35 @@ export const catalogSchema = {
                 },
                 aliasOf: { type: 'string', minLength: 1 },
                 flags: { type: 'array', items: { type: 'string', minLength: 1 } },
+                signature: { type: 'string', minLength: 1 },
+                parameters: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['name'],
+                    properties: {
+                      name: { type: 'string', minLength: 1 },
+                      optional: { type: 'boolean' },
+                      variadic: { type: 'boolean' },
+                    },
+                  },
+                },
+                description: { type: 'string', minLength: 1 },
+                options: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['name'],
+                    properties: {
+                      name: { type: 'string', minLength: 1 },
+                      description: { type: 'string', minLength: 1 },
+                      defaultValue: { type: 'string', minLength: 1 },
+                    },
+                  },
+                },
+                optionsOpen: { type: 'boolean' },
               },
             },
           },

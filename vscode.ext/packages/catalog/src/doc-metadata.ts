@@ -1,0 +1,815 @@
+import { findBalanced } from './balanced';
+import {
+  MethodDefinition,
+  MethodOptionDefinition,
+  MethodParameterDefinition,
+} from './types';
+
+export type DocumentedMethodMetadata = Pick<
+  MethodDefinition,
+  'signature' | 'parameters' | 'description' | 'options' | 'optionsOpen'
+>;
+
+export interface DocsLookup {
+  knownClasses: ReadonlySet<string>;
+  hasMethod(className: string, methodName: string): boolean;
+}
+
+interface SignatureOccurrence {
+  signature: string;
+  className: string;
+  methodName: string;
+}
+
+interface OptionOccurrence {
+  key: string;
+  start: number;
+  end: number;
+}
+
+interface MethodBuilder {
+  signature?: string;
+  parameters?: MethodParameterDefinition[];
+  descriptionParts: string[];
+  options: Map<string, Omit<MethodOptionDefinition, 'name'>>;
+  openMarker: boolean;
+}
+
+const DOC_OPTION_DEFAULT_RU = /по\s+умолчанию\s*[:=]?\s*([^\s;,.)]+)/iu;
+const DOC_OPTION_DEFAULT_EN =
+  /\bdefaults?\s*(?:={1,2}|:)\s*([^\s;,.)]+)|\bdefaults?\s+to\s+([^\s;,.)]+)/iu;
+const DOC_OPTION_DEFAULT_EN_SIMPLE =
+  /(?<!\bby\s)\bdefaults?\s+(?![-—])([A-Za-z0-9_.-]+)/iu;
+const DOC_OPEN_MARKER =
+  /(?:и\s+т\.?\s*[пд]\.?|и\s+др\.?|\betc\.?|\band\s+so\s+on\b|(?:^|[\s\[])(?:\.\.\.)(?=$|[\s\]\)}]))/iu;
+const PURE_OPEN_MARKER = /^(?:etc\.?|и\s+т\.?\s*[пд]\.?|и\s+др\.?|\.\.\.)$/iu;
+const PLACEHOLDER_CLASSES = new Set(['name', 'node', 'pattern']);
+const METHOD_INDENT = 4;
+const MAX_SIGNATURE_OPTION_INDENT = 8;
+
+function readSignatureAt(text: string, start: number): string | undefined {
+  let depth = 0;
+  let quote: string | undefined;
+  let i = start + 1;
+  for (; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === '\\') {
+        i++;
+        continue;
+      }
+      if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '[' || ch === '{' || ch === '(') {
+      depth++;
+      continue;
+    }
+    if (ch === ']' || ch === '}' || ch === ')') {
+      if (depth === 0) break;
+      depth--;
+      continue;
+    }
+    if (depth === 0 && (/\s/.test(ch) || ch === ',')) break;
+  }
+  if (i <= start + 1) return undefined;
+  return text.slice(start, i);
+}
+
+function expandMethodVariants(expression: string): string[] {
+  let variants = [expression];
+  for (;;) {
+    const next: string[] = [];
+    let changed = false;
+    for (const variant of variants) {
+      const match = /\{([^{}]*\|[^{}]*)\}/.exec(variant);
+      if (!match) {
+        next.push(variant);
+        continue;
+      }
+      changed = true;
+      const prefix = variant.slice(0, match.index);
+      const suffix = variant.slice(match.index + match[0].length);
+      for (const alternative of match[1]!.split('|')) {
+        next.push(`${prefix}${alternative}${suffix}`);
+      }
+    }
+    variants = next;
+    if (!changed) break;
+  }
+  const result: string[] = [];
+  for (const variant of variants) {
+    for (const part of variant.split('|')) {
+      if (part) result.push(part);
+    }
+  }
+  return [...new Set(result)];
+}
+
+function findTokenEnd(body: string): number {
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]!;
+    if (ch === '[' || ch === '(') return i;
+    if (ch === '{') {
+      const prev = i > 0 ? body[i - 1] : '';
+      if (prev === '.' || prev === ':') {
+        const close = findBalanced(body, i);
+        if (close < 0) return body.length;
+        i = close;
+        continue;
+      }
+      return i;
+    }
+  }
+  return body.length;
+}
+
+function parseSignatureRef(
+  signature: string,
+  currentClasses: string[],
+  lookup: DocsLookup,
+): SignatureOccurrence[] {
+  if (!signature.startsWith('^')) return [];
+  const body = signature.slice(1);
+  const tokenEnd = findTokenEnd(body);
+  const token = body.slice(0, tokenEnd);
+  const argsText = body.slice(tokenEnd);
+  if (!token) return [];
+
+  let sepIndex = -1;
+  let sepLength = 0;
+  for (let i = 0; i < token.length; i++) {
+    const ch = token[i]!;
+    if (ch === ':' || ch === '.') {
+      sepIndex = i;
+      sepLength = token[i + 1] === ':' && ch === ':' ? 2 : 1;
+      break;
+    }
+  }
+  const classToken = sepIndex > 0 ? token.slice(0, sepIndex) : sepIndex === 0 ? '' : undefined;
+  const methodExpression = sepIndex >= 0 ? token.slice(sepIndex + sepLength) : token;
+  const methodNames = expandMethodVariants(methodExpression);
+  if (methodNames.length === 0) return [];
+
+  let classes: string[];
+  if (classToken === undefined || classToken === '') {
+    classes = currentClasses;
+  } else if (lookup.knownClasses.has(classToken)) {
+    classes = [classToken];
+  } else if (classToken.includes('/')) {
+    classes = classToken.split('/').filter((part) => lookup.knownClasses.has(part));
+  } else if (PLACEHOLDER_CLASSES.has(classToken)) {
+    classes = currentClasses;
+  } else {
+    classes = [];
+  }
+
+  const occurrences: SignatureOccurrence[] = [];
+  for (const className of classes) {
+    for (const methodName of methodNames) {
+      if (!lookup.hasMethod(className, methodName)) continue;
+      let resolvedSignature = signature;
+      if (classToken !== undefined && (classToken !== className || methodExpression !== methodName)) {
+        const separator = token.slice(sepIndex, sepIndex + sepLength);
+        resolvedSignature = `^${className}${separator}${methodName}${argsText}`;
+      } else if (methodExpression !== methodName) {
+        resolvedSignature = `^${methodName}${argsText}`;
+      }
+      occurrences.push({ signature: resolvedSignature, className, methodName });
+    }
+  }
+  return occurrences;
+}
+
+export function extractSignatures(
+  text: string,
+  currentClasses: string[],
+  lookup: DocsLookup,
+): SignatureOccurrence[] {
+  const result: SignatureOccurrence[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '^') continue;
+    if (i > 0 && text[i - 1] === '^') continue;
+    const signature = readSignatureAt(text, i);
+    if (!signature) continue;
+    result.push(...parseSignatureRef(signature, currentClasses, lookup));
+    i += signature.length - 1;
+  }
+  return result;
+}
+
+function parseParameterGroup(
+  content: string,
+  optional: boolean,
+  out: MethodParameterDefinition[],
+  seen: Map<string, MethodParameterDefinition>,
+): void {
+  let i = 0;
+  let nextVariadic = false;
+  let canJoinPrevious = false;
+  let lastParameter: MethodParameterDefinition | undefined;
+  const add = (name: string, isVariadic: boolean): MethodParameterDefinition => {
+    const existing = seen.get(name);
+    if (existing) {
+      if (optional && existing.optional === undefined) existing.optional = true;
+      if (isVariadic) existing.variadic = true;
+      return existing;
+    }
+    const parameter: MethodParameterDefinition = {
+      name,
+      ...(optional ? { optional: true } : {}),
+      ...(isVariadic ? { variadic: true } : {}),
+    };
+    seen.set(name, parameter);
+    out.push(parameter);
+    return parameter;
+  };
+  while (i < content.length) {
+    const ch = content[i]!;
+    if (/\s/.test(ch)) {
+      if (lastParameter) canJoinPrevious = true;
+      i++;
+      continue;
+    }
+    if (ch === ';' || ch === ',' || ch === '|' || ch === '=') {
+      canJoinPrevious = false;
+      lastParameter = undefined;
+      i++;
+      continue;
+    }
+    if (content.startsWith('...', i)) {
+      if (out.length > 0) {
+        out[out.length - 1]!.variadic = true;
+        const last = seen.get(out[out.length - 1]!.name);
+        if (last) last.variadic = true;
+      }
+      i = content.length;
+      continue;
+    }
+    if (ch === '$') {
+      canJoinPrevious = false;
+      lastParameter = undefined;
+      i++;
+      const isOption = content[i] === '.';
+      if (isOption) i++;
+      if (!isOption) {
+        let name = '';
+        let segment = '';
+        while (i < content.length) {
+          if (content[i] === '$') i++;
+          const segmentStart = i;
+          while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_/-]/.test(content[i]!)) i++;
+          while (content[i] === '.' || content[i] === ':') {
+            i++;
+            while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_/-]/.test(content[i]!)) i++;
+          }
+          segment = content.slice(segmentStart, i).replace(/^-+|-+$/g, '');
+          if (segment && !name) name = segment;
+          if (content[i] === '|') {
+            i++;
+            while (i < content.length) {
+              if (content[i] === '$') i++;
+              while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_/-]/.test(content[i]!)) i++;
+              while (content[i] === '.' || content[i] === ':') {
+                i++;
+                while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_/-]/.test(content[i]!)) i++;
+              }
+              if (content[i] === '[' || content[i] === '(' || content[i] === '{') {
+                const close = findBalanced(content, i);
+                if (close < 0) break;
+                i = close + 1;
+              }
+              if (content[i] !== '|') break;
+              i++;
+            }
+          }
+          break;
+        }
+        while (i < content.length && /\s/.test(content[i]!)) i++;
+        if (content[i] === '[' || content[i] === '(' || content[i] === '{') {
+          const close = findBalanced(content, i);
+          if (close < 0) break;
+          i = close + 1;
+        }
+        if (name && !/^\d+$/.test(name)) add(name, nextVariadic);
+        nextVariadic = false;
+        continue;
+      }
+      const start = i;
+      while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_/-]/.test(content[i]!)) i++;
+      while (i < content.length && /\s/.test(content[i]!)) i++;
+      if (content[i] === '[' || content[i] === '(' || content[i] === '{') {
+        const close = findBalanced(content, i);
+        if (close < 0) break;
+        i = close + 1;
+      }
+      nextVariadic = false;
+      continue;
+    }
+    if (ch === '^') {
+      canJoinPrevious = false;
+      lastParameter = undefined;
+      i++;
+      while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_/-]/.test(content[i]!)) i++;
+      if (content[i] === '[' || content[i] === '(' || content[i] === '{') {
+        const close = findBalanced(content, i);
+        if (close >= 0) i = close + 1;
+      }
+      continue;
+    }
+    if (ch === '[') {
+      canJoinPrevious = false;
+      lastParameter = undefined;
+      const close = findBalanced(content, i);
+      if (close < 0) break;
+      let inner = content.slice(i + 1, close);
+      if (inner.startsWith(';')) inner = inner.slice(1);
+      parseParameterGroup(inner, true, out, seen);
+      i = close + 1;
+      continue;
+    }
+    if (ch === '{' || ch === '(') {
+      canJoinPrevious = false;
+      lastParameter = undefined;
+      const close = findBalanced(content, i);
+      if (close < 0) break;
+      i = close + 1;
+      continue;
+    }
+    if (ch === '*') {
+      nextVariadic = true;
+      i++;
+      continue;
+    }
+    if (/[A-Za-zА-Яа-яЁё_]/.test(ch)) {
+      const start = i;
+      while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_-]/.test(content[i]!)) i++;
+      let name = content.slice(start, i).replace(/^-+|-+$/g, '');
+      let variadic = nextVariadic;
+      if (content.startsWith('...', i)) {
+        variadic = true;
+        i = content.length;
+      }
+      while (content[i] === '|' || content[i] === '/') {
+        i++;
+        while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_-]/.test(content[i]!)) i++;
+        if (content[i] === '[' || content[i] === '(' || content[i] === '{') {
+          const close = findBalanced(content, i);
+          if (close < 0) break;
+          i = close + 1;
+        }
+      }
+      if (name && !/^\d+$/.test(name)) {
+        if (canJoinPrevious && lastParameter) {
+          const merged = `${lastParameter.name} ${name}`;
+          seen.delete(lastParameter.name);
+          lastParameter.name = merged;
+          seen.set(merged, lastParameter);
+        } else {
+          lastParameter = add(name, variadic);
+        }
+      }
+      nextVariadic = false;
+      canJoinPrevious = false;
+      continue;
+    }
+    i++;
+  }
+}
+
+export function extractParameters(signature: string): MethodParameterDefinition[] {
+  const body = signature.startsWith('^') ? signature.slice(1) : signature;
+  let i = findTokenEnd(body);
+  const parameters: MethodParameterDefinition[] = [];
+  const seen = new Map<string, MethodParameterDefinition>();
+  while (i < body.length) {
+    const ch = body[i]!;
+    if (ch === '[' || ch === '{' || ch === '(') {
+      const close = findBalanced(body, i);
+      if (close < 0) break;
+      parseParameterGroup(body.slice(i + 1, close), false, parameters, seen);
+      i = close + 1;
+      continue;
+    }
+    i++;
+  }
+  return parameters;
+}
+
+function extractOptionOccurrences(text: string): OptionOccurrence[] {
+  const result: OptionOccurrence[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const dollar = text.indexOf('$', i);
+    if (dollar < 0) break;
+    if (text[dollar + 1] !== '.') {
+      i = dollar + 1;
+      continue;
+    }
+    let keyEnd = dollar + 2;
+    while (keyEnd < text.length && /[A-Za-z0-9_-]/.test(text[keyEnd]!)) keyEnd++;
+    if (keyEnd === dollar + 2) {
+      i = dollar + 1;
+      continue;
+    }
+    const key = text.slice(dollar + 2, keyEnd);
+    let end = keyEnd;
+    while (end < text.length && (text[end] === ' ' || text[end] === '\t')) end++;
+    if (end < text.length && '[({'.includes(text[end]!)) {
+      const close = findBalanced(text, end);
+      if (close >= 0) end = close + 1;
+    }
+    result.push({ key, start: dollar, end });
+    i = end;
+  }
+  return result;
+}
+
+function cleanOptionDescription(text: string): string {
+  return text.replace(/^[\s—–:|-]+/, '').trim();
+}
+
+function defaultFromPhrase(text: string): string | undefined {
+  const ru = DOC_OPTION_DEFAULT_RU.exec(text)?.[1];
+  if (ru) return ru;
+  const en = DOC_OPTION_DEFAULT_EN.exec(text);
+  if (en) return en[1] ?? en[2];
+  return DOC_OPTION_DEFAULT_EN_SIMPLE.exec(text)?.[1];
+}
+
+function appendUniqueDescription(parts: string[], next: string): void {
+  if (next && parts[parts.length - 1] !== next) parts.push(next);
+}
+
+
+function bracketDelta(text: string): number {
+  let delta = 0;
+  let quote: string | undefined;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === '\\') {
+        i++;
+        continue;
+      }
+      if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '[' || ch === '{' || ch === '(') delta++;
+    else if (ch === ']' || ch === '}' || ch === ')') delta--;
+  }
+  return delta;
+}
+
+function isBalancedSignature(text: string): boolean {
+  const stack: string[] = [];
+  let quote: string | undefined;
+  const pairs: Record<string, string> = { '[': ']', '{': '}', '(': ')' };
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === '\\') {
+        i++;
+        continue;
+      }
+      if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (pairs[ch]) {
+      stack.push(pairs[ch]!);
+    } else if (ch === ']' || ch === '}' || ch === ')') {
+      if (stack.pop() !== ch) return false;
+    }
+  }
+  return stack.length === 0;
+}
+
+function leadingIndent(line: string): number {
+  return (/^[ \t]*/.exec(line)?.[0] ?? '').replace(/\t/g, '    ').length;
+}
+
+function reconstructSignature(firstLine: string, continuation: string[]): string | undefined {
+  if (continuation.length === 0) {
+    return isBalancedSignature(firstLine) ? firstLine : undefined;
+  }
+  const lines = [firstLine];
+  for (const rawLine of continuation) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (/^[\]\)}]+$/.test(trimmed)) {
+      lines.push(trimmed);
+      continue;
+    }
+    if (trimmed.startsWith('$.')) {
+      const occurrences = extractOptionOccurrences(trimmed);
+      if (occurrences.length > 0) {
+        lines.push(trimmed.slice(0, occurrences[occurrences.length - 1]!.end));
+      }
+    }
+  }
+  const signature = lines.join('\n');
+  return isBalancedSignature(signature) ? signature : undefined;
+}
+
+export function parseOperatorDocs(
+  text: string,
+  lookup: DocsLookup,
+): Map<string, DocumentedMethodMetadata> {
+  const builders = new Map<string, MethodBuilder>();
+  const getBuilder = (className: string, methodName: string): MethodBuilder => {
+    const key = `${className}\0${methodName}`;
+    let builder = builders.get(key);
+    if (!builder) {
+      builder = {
+        descriptionParts: [],
+        options: new Map(),
+        openMarker: false,
+      };
+      builders.set(key, builder);
+    }
+    return builder;
+  };
+  const addOption = (
+    builder: MethodBuilder,
+    key: string,
+    description?: string,
+    defaultValue?: string,
+    appendDescription = false,
+  ): void => {
+    let option = builder.options.get(key);
+    if (!option) {
+      option = {};
+      builder.options.set(key, option);
+    }
+    if (description) {
+      if (!option.description) option.description = description;
+      else if (appendDescription && !option.description.includes(description)) {
+        option.description = `${option.description} ${description}`;
+      }
+    }
+    if (defaultValue && !option.defaultValue) option.defaultValue = defaultValue;
+  };
+  const applyEntry = (
+    builder: MethodBuilder,
+    signature: string | undefined,
+    signatureLines: string[],
+    descriptionLines: string[],
+  ): void => {
+    if (signature && !builder.signature) {
+      builder.signature = signature;
+      builder.parameters = extractParameters(signature);
+    }
+    if (signature) {
+      if (DOC_OPEN_MARKER.test(signature)) builder.openMarker = true;
+      for (const occurrence of extractOptionOccurrences(signature)) {
+        addOption(builder, occurrence.key);
+      }
+    }
+    let currentOption: { key: string; indent: number } | undefined;
+    const processLines = (rawLines: string[], allowDescription: boolean): void => {
+      currentOption = undefined;
+      for (const rawLine of rawLines) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        const indent = leadingIndent(rawLine);
+        if (PURE_OPEN_MARKER.test(line)) {
+          builder.openMarker = true;
+          currentOption = undefined;
+          continue;
+        }
+        if (/^[\]\)}]+$/.test(line)) {
+          currentOption = undefined;
+          continue;
+        }
+        if (line.startsWith('$.') && (allowDescription || indent <= MAX_SIGNATURE_OPTION_INDENT)) {
+          const occurrences = extractOptionOccurrences(line);
+          if (occurrences.length === 0) continue;
+          currentOption = {
+            key: occurrences[0]!.key,
+            indent,
+          };
+          for (let index = 0; index < occurrences.length; index++) {
+            const occurrence = occurrences[index]!;
+            const nextStart = occurrences[index + 1]?.start ?? line.length;
+            const rest = cleanOptionDescription(line.slice(occurrence.end, nextStart));
+            if (DOC_OPEN_MARKER.test(rest)) builder.openMarker = true;
+            addOption(builder, occurrence.key, rest || undefined, defaultFromPhrase(rest));
+          }
+          continue;
+        }
+        if (currentOption && indent > currentOption.indent) {
+          if (DOC_OPEN_MARKER.test(line)) builder.openMarker = true;
+          const defaultValue = defaultFromPhrase(line);
+          addOption(builder, currentOption.key, line, defaultValue, true);
+          continue;
+        }
+        currentOption = undefined;
+        if (!allowDescription) continue;
+        appendUniqueDescription(builder.descriptionParts, line);
+      }
+    };
+    processLines(signatureLines, false);
+    processLines(descriptionLines, true);
+  };
+
+  const lines = text.split(/\r?\n/);
+  let currentClasses: string[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const rawLine = lines[index]!;
+    const trimmed = rawLine.trim();
+    if (!trimmed) {
+      index++;
+      continue;
+    }
+    const indent = leadingIndent(rawLine);
+    if (indent === 0) {
+      if (trimmed === 'operators' || trimmed === 'операторы') {
+        currentClasses = lookup.knownClasses.has('MAIN') ? ['MAIN'] : [];
+      } else {
+        const names = [...trimmed.matchAll(/[A-Za-z][A-Za-z0-9/_-]*/g)]
+          .map((match) => match[0])
+          .filter((name) => lookup.knownClasses.has(name));
+        if (names.length > 0) {
+          currentClasses = [...new Set(names)];
+        } else if (/^[A-Za-z][A-Za-z0-9_-]*$/.test(trimmed)) {
+          currentClasses = [];
+        }
+      }
+      index++;
+      continue;
+    }
+    if (indent <= METHOD_INDENT) {
+      index++;
+      if (indent !== METHOD_INDENT || !trimmed.startsWith('^')) continue;
+      const occurrences = extractSignatures(trimmed, currentClasses, lookup);
+      if (occurrences.length === 0) continue;
+      const signatureContinuation: string[] = [];
+      let delta = bracketDelta(trimmed);
+      while (index < lines.length && delta > 0) {
+        const continuation = lines[index]!;
+        signatureContinuation.push(continuation);
+        delta += bracketDelta(continuation.trim());
+        index++;
+      }
+      const descriptionLines: string[] = [];
+      while (index < lines.length) {
+        const next = lines[index]!;
+        if (!next.trim() || leadingIndent(next) <= METHOD_INDENT) break;
+        descriptionLines.push(next);
+        index++;
+      }
+      const reconstructed = reconstructSignature(trimmed, signatureContinuation);
+      for (const occurrence of occurrences) {
+        const singleLine =
+          signatureContinuation.length === 0 && isBalancedSignature(occurrence.signature)
+            ? occurrence.signature
+            : reconstructed;
+        applyEntry(
+          getBuilder(occurrence.className, occurrence.methodName),
+          singleLine,
+          signatureContinuation,
+          descriptionLines,
+        );
+      }
+      continue;
+    }
+    index++;
+  }
+
+  const result = new Map<string, DocumentedMethodMetadata>();
+  for (const [key, builder] of builders) {
+    const options: MethodOptionDefinition[] = [];
+    for (const [name, option] of builder.options) {
+      options.push({
+        name,
+        ...(option.description ? { description: option.description } : {}),
+        ...(option.defaultValue ? { defaultValue: option.defaultValue } : {}),
+      });
+    }
+    const metadata: DocumentedMethodMetadata = {
+      ...(builder.signature ? { signature: builder.signature } : {}),
+      ...(builder.parameters ? { parameters: builder.parameters } : {}),
+      ...(builder.descriptionParts.length > 0
+        ? { description: builder.descriptionParts.join('\n') }
+        : {}),
+      ...(options.length > 0 ? { options } : {}),
+      optionsOpen: builder.openMarker || options.length === 0,
+    };
+    result.set(key, metadata);
+  }
+  return result;
+}
+
+export function extractCommentSignatures(
+  rawSource: string,
+  lookup: DocsLookup,
+): Map<string, DocumentedMethodMetadata> {
+  const result = new Map<string, DocumentedMethodMetadata>();
+  const lines = rawSource.split(/\r?\n/);
+  let pending: string[] = [];
+  let currentClass: string | undefined;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('//')) {
+      pending.push(trimmed.replace(/^\/\/\s?/, ''));
+      continue;
+    }
+    const ownerMatch =
+      /(\w+)::\1\s*\([^)]*\)\s*:\s*\w+\s*\(\s*"([^"]+)"/.exec(trimmed) ??
+      /(?:^|\s)(\w+)\s*\([^)]*\)\s*:\s*Methoded\s*\(\s*"([^"]+)"/.exec(trimmed);
+    if (ownerMatch) currentClass = ownerMatch[2];
+    if (trimmed.includes('add_native_method')) {
+      const methodMatch = /add_native_method\s*\(\s*"([^"]+)"/.exec(trimmed);
+      if (methodMatch) {
+        const registeredMethod = methodMatch[1]!;
+        for (const comment of pending) {
+          if (!comment.includes('^')) continue;
+          const occurrences = extractSignatures(comment, [], lookup);
+          const matched = occurrences.find(
+            (occurrence) =>
+              occurrence.methodName === registeredMethod &&
+              (!currentClass || occurrence.className === currentClass) &&
+              isBalancedSignature(occurrence.signature),
+          );
+          if (!matched) continue;
+          const key = `${matched.className}\0${registeredMethod}`;
+          if (result.has(key)) break;
+          result.set(key, {
+            signature: matched.signature,
+            parameters: extractParameters(matched.signature),
+          });
+          break;
+        }
+      }
+    }
+    pending = [];
+  }
+  return result;
+}
+
+function mergeDocumentedMetadata(
+  existing: DocumentedMethodMetadata,
+  next: DocumentedMethodMetadata,
+): DocumentedMethodMetadata {
+  const result: DocumentedMethodMetadata = { ...existing };
+  if (!result.signature && next.signature) {
+    result.signature = next.signature;
+    if (next.parameters) result.parameters = next.parameters;
+  }
+  if (next.description) {
+    result.description = result.description
+      ? result.description.includes(next.description)
+        ? result.description
+        : `${result.description}\n${next.description}`
+      : next.description;
+  }
+  if (next.options) {
+    const options = new Map(
+      (result.options ?? []).map((option) => [option.name, { ...option }]),
+    );
+    for (const option of next.options) {
+      const current = options.get(option.name);
+      if (!current) {
+        options.set(option.name, { ...option });
+        continue;
+      }
+      if (option.description && !current.description) current.description = option.description;
+      if (option.defaultValue && !current.defaultValue) current.defaultValue = option.defaultValue;
+    }
+    result.options = [...options.values()];
+  }
+  if (next.optionsOpen) result.optionsOpen = true;
+  if (result.optionsOpen === undefined && next.optionsOpen !== undefined) {
+    result.optionsOpen = next.optionsOpen;
+  }
+  return result;
+}
+
+export function parseOperatorDocsFiles(
+  files: readonly string[],
+  lookup: DocsLookup,
+): Map<string, DocumentedMethodMetadata> {
+  const result = new Map<string, DocumentedMethodMetadata>();
+  for (const text of files) {
+    if (!text) continue;
+    const parsed = parseOperatorDocs(text, lookup);
+    for (const [key, metadata] of parsed) {
+      const existing = result.get(key);
+      result.set(key, existing ? mergeDocumentedMetadata(existing, metadata) : metadata);
+    }
+  }
+  return result;
+}
