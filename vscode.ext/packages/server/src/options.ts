@@ -85,6 +85,8 @@ const DOC_MARKER_RE = /^##\s?/;
 const DOC_DESCRIPTION_PREFIX_RE = /^[\s—–:|-]+/;
 const VARIABLE_REFERENCE_RE =
   /^\$([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*)$/u;
+const SIMPLE_VARIABLE_RE =
+  /^\$(?:\{([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*)\}|([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*))$/u;
 const CATALOG_OPTION_PARAMETER_RE = /^(?:a(?:sql)?)?options$/i;
 const OPTION_KEY_RE = /^[A-Za-z0-9_-]+$/;
 const MAX_ANALYSIS_PASSES = 5;
@@ -289,6 +291,11 @@ function mergeCatalogOptionSet(
   if (method.optionsOpen === true) target.open = true;
 }
 
+export function parseSimpleVariableName(text: string): string | undefined {
+  const match = SIMPLE_VARIABLE_RE.exec(text.trim());
+  return match?.[1] ?? match?.[2];
+}
+
 export function callArgumentRanges(file: IndexedFile, call: CallSite): Range[] {
   if (call.arguments.length === 0) return [];
   if (call.arguments.length === 1) {
@@ -314,6 +321,21 @@ export function callArgumentRanges(file: IndexedFile, call: CallSite): Range[] {
 
 function normalizeReceiver(segment: string): string {
   return segment.startsWith('$') ? segment.slice(1) : segment;
+}
+
+export function isRenderCall(call: CallSite): boolean {
+  if (call.methodName === 'assign') return call.receiverSegments?.at(-1) === 'router';
+  if (call.methodName !== 'render' && call.methodName !== 'include') return false;
+  if (call.receiverKind === 'main' || !call.receiverSegments || call.receiverSegments.length === 0) {
+    return true;
+  }
+  const first = normalizeReceiver(call.receiverSegments[0]!);
+  return first === 'self' || first === 'this' || first === 'template';
+}
+
+export function isRenderHashArgument(call: CallSite, argIndex: number): boolean {
+  if (!isRenderCall(call)) return false;
+  return call.methodName === 'assign' ? argIndex >= 1 : argIndex === 1;
 }
 
 function escapeRegExp(value: string): string {
@@ -347,8 +369,13 @@ function isOptionKeyCharCode(code: number): boolean {
   );
 }
 
-function extractHashLiteralKeys(text: string): string[] {
-  const keys: string[] = [];
+export interface LiteralHashKey {
+  key: string;
+  range: Range;
+}
+
+function scanTopLevelHashKeys(text: string, baseOffset = 0): LiteralHashKey[] {
+  const keys: LiteralHashKey[] = [];
   let depth = 0;
   let quote: string | undefined;
   for (let i = 0; i < text.length; i++) {
@@ -381,12 +408,23 @@ function extractHashLiteralKeys(text: string): string[] {
       let end = i + 2;
       while (end < text.length && isOptionKeyCharCode(text.charCodeAt(end))) end++;
       if (end > i + 2) {
-        keys.push(text.slice(i + 2, end));
+        keys.push({
+          key: text.slice(i + 2, end),
+          range: { start: baseOffset + i + 2, end: baseOffset + end },
+        });
         i = end - 1;
       }
     }
   }
   return keys;
+}
+
+function extractHashLiteralKeys(text: string): string[] {
+  return scanTopLevelHashKeys(text).map((entry) => entry.key);
+}
+
+export function literalHashOptionKeys(file: IndexedFile, range: Range): LiteralHashKey[] {
+  return scanTopLevelHashKeys(file.text.slice(range.start, range.end), range.start);
 }
 
 function writeRhsText(file: IndexedFile, occurrence: {
@@ -422,6 +460,20 @@ function outerCallInRange(calls: CallSite[], start: number, end: number): CallSi
     }
   }
   return best;
+}
+
+function outermostWriteOccurrences<T extends { range: Range }>(writes: T[]): T[] {
+  const sorted = [...writes].sort(
+    (a, b) => a.range.start - b.range.start || b.range.end - a.range.end,
+  );
+  const result: T[] = [];
+  let maxEnd = -1;
+  for (const write of sorted) {
+    if (write.range.end <= maxEnd) continue;
+    result.push(write);
+    maxEnd = write.range.end;
+  }
+  return result;
 }
 
 function resolveOptionSetInternal(
@@ -517,16 +569,7 @@ function analyzeMethodBody(
   const variables = file.parse.symbols.variables.filter((variable) => inMethod(variable.range));
   const calls = file.parse.symbols.calls.filter((call) => inMethod(call.range));
   const writes = variables.filter((variable) => variable.kind === 'write');
-  const outermostWrites = writes.filter(
-    (variable) =>
-      !writes.some(
-        (other) =>
-          other !== variable &&
-          other.range.start <= variable.range.start &&
-          other.range.end >= variable.range.end &&
-          (other.range.start < variable.range.start || other.range.end > variable.range.end),
-      ),
-  );
+  const outermostWrites = outermostWriteOccurrences(writes);
   const state: MethodAnalysisState = { aliases: new Set(), result };
   const trackedNames = (): Set<string> => new Set([paramName, ...state.aliases]);
   const addKey = (name: string): void => {
@@ -824,6 +867,230 @@ function callSiteTargetOptions(
   const result = emptyOptionSet();
   mergeCallTargetOptions(project, file, call, argIndex, resolution, result, false);
   return result;
+}
+
+export interface CallOptionModel {
+  applicable: boolean;
+  options: OptionSet;
+}
+
+export function resolveCallOptionModel(
+  project: ProjectIndex,
+  file: IndexedFile,
+  call: CallSite,
+  argIndex: number,
+): CallOptionModel {
+  const options = emptyOptionSet();
+  let applicable = false;
+  const resolution: OptionResolutionContext = {
+    visiting: new Set(),
+    memo: new Map(),
+  };
+  const resolved = project.resolveCall(file, call);
+  if (resolved.projectDeclarations.length > 0) {
+    for (const target of resolved.projectDeclarations) {
+      if (!target.method.parameters[argIndex]) continue;
+      if (!isOptionParameter(project, target, argIndex)) continue;
+      applicable = true;
+      mergeOptionSet(
+        options,
+        resolveOptionSetInternal(project, target, argIndex, resolution),
+      );
+    }
+    return { applicable, options };
+  }
+  const found = resolveCatalogCall(project, call, resolved);
+  if (found && catalogOptionArgumentIndex(found.method) === argIndex) {
+    applicable = true;
+    mergeCatalogOptionSet(options, found.method);
+  }
+  return { applicable, options };
+}
+
+interface LocalHashState {
+  keys: Set<string>;
+  open: boolean;
+  touched: boolean;
+}
+
+function variableReferenceName(text: string): string | undefined {
+  const match = VARIABLE_REFERENCE_RE.exec(text.trim());
+  return match?.[1];
+}
+
+function computeLocalHashKeys(
+  project: ProjectIndex,
+  file: IndexedFile,
+  method: MethodDeclaration,
+): Map<string, OptionSet> {
+  const inMethod = (range: Range): boolean =>
+    range.start >= method.range.start && range.end <= method.range.end;
+  const variables = file.parse.symbols.variables.filter((variable) => inMethod(variable.range));
+  const calls = file.parse.symbols.calls.filter((call) => inMethod(call.range));
+  const writes = variables.filter(
+    (variable) =>
+      variable.kind === 'write' &&
+      variable.propertyChain.length === 0 &&
+      variable.rawName !== 'self' &&
+      variable.rawName !== 'this',
+  );
+  const outermostWrites = outermostWriteOccurrences(writes);
+  const localNames = new Set(writes.map((write) => write.rawName));
+  const states = new Map<string, LocalHashState>();
+  const stateFor = (name: string): LocalHashState => {
+    let state = states.get(name);
+    if (!state) {
+      state = { keys: new Set(), open: false, touched: false };
+      states.set(name, state);
+    }
+    return state;
+  };
+  const resolution: OptionResolutionContext = {
+    visiting: new Set(),
+    memo: new Map(),
+  };
+  const declaration: ProjectMethodDeclaration = { file, method };
+  const parameterState = (name: string): { keys: Set<string>; open: boolean } | undefined => {
+    const paramIndex = method.parameters.findIndex((parameter) => parameter.name === name);
+    if (paramIndex < 0) return undefined;
+    if (!isOptionParameter(project, declaration, paramIndex)) return undefined;
+    const set = resolveOptionSetInternal(project, declaration, paramIndex, resolution);
+    return { keys: new Set(set.keys.keys()), open: set.open };
+  };
+  const addKeysFromLiteral = (state: LocalHashState, rhs: string): void => {
+    for (const key of extractHashLiteralKeys(rhs)) state.keys.add(key);
+    state.touched = true;
+  };
+  for (let pass = 0; pass < MAX_ANALYSIS_PASSES; pass++) {
+    let changed = false;
+    for (const write of outermostWrites) {
+      const target = write.rawName;
+      if (!target) continue;
+      const state = stateFor(target);
+      const beforeKeys = state.keys.size;
+      const beforeOpen = state.open;
+      const beforeTouched = state.touched;
+      const rhs = writeRhsText(file, write).trim();
+      const copyFrom = (sourceName: string): boolean => {
+        const sourceLocal = localNames.has(sourceName) ? states.get(sourceName) : undefined;
+        if (sourceLocal) {
+          if (!sourceLocal.touched) return false;
+          for (const key of sourceLocal.keys) state.keys.add(key);
+          if (sourceLocal.open) state.open = true;
+          state.touched = true;
+          return true;
+        }
+        const parameter = parameterState(sourceName);
+        if (!parameter) return false;
+        for (const key of parameter.keys) state.keys.add(key);
+        if (parameter.open) state.open = true;
+        state.touched = true;
+        return true;
+      };
+      const directVar = variableReferenceName(rhs);
+      if (directVar) {
+        if (!copyFrom(directVar)) {
+          if (localNames.has(directVar)) changed = true;
+          else {
+            state.open = true;
+            state.touched = true;
+          }
+        }
+      } else {
+        const rhsCall = outerCallInRange(calls, write.nameRange.end, write.range.end);
+        if (rhsCall && isHashOperation(rhsCall, ['create'])) {
+          const argTexts = callArgumentRanges(file, rhsCall).map((range) =>
+            file.text.slice(range.start, range.end).trim(),
+          );
+          if (argTexts.length === 0 || (argTexts.length === 1 && argTexts[0] === '')) {
+            state.touched = true;
+          } else if (argTexts.length === 1 && variableReferenceName(argTexts[0]!)) {
+            if (!copyFrom(variableReferenceName(argTexts[0]!)!)) {
+              state.open = true;
+              state.touched = true;
+            }
+          } else if (argTexts.length === 1 && argTexts[0]!.startsWith('$.')) {
+            addKeysFromLiteral(state, argTexts[0]!);
+          } else {
+            state.open = true;
+            state.touched = true;
+          }
+        } else if (rhsCall && isHashOperation(rhsCall, ['union', 'add'])) {
+          const argTexts = callArgumentRanges(file, rhsCall).map((range) =>
+            file.text.slice(range.start, range.end).trim(),
+          );
+          state.touched = true;
+          for (const argText of argTexts) {
+            const sourceName = variableReferenceName(argText);
+            if (sourceName) {
+              if (!copyFrom(sourceName)) state.open = true;
+            } else if (argText.startsWith('$.')) {
+              addKeysFromLiteral(state, argText);
+            } else if (argText) {
+              state.open = true;
+            }
+          }
+        } else if (rhs.startsWith('$.')) {
+          addKeysFromLiteral(state, rhs);
+        } else {
+          state.open = true;
+          state.touched = true;
+        }
+      }
+      if (
+        state.keys.size !== beforeKeys ||
+        state.open !== beforeOpen ||
+        state.touched !== beforeTouched
+      ) {
+        changed = true;
+      }
+    }
+    for (const variable of variables) {
+      if (variable.propertyChain.length === 0) continue;
+      const state = states.get(variable.rawName);
+      if (!state || !state.touched) continue;
+      const before = state.keys.size;
+      state.keys.add(variable.propertyChain[0]!);
+      if (state.keys.size !== before) changed = true;
+    }
+    if (!changed) break;
+  }
+  const result = new Map<string, OptionSet>();
+  for (const [name, state] of states) {
+    if (!state.touched) continue;
+    const keys = new Map<string, OptionKeyInfo>();
+    for (const key of state.keys) keys.set(key, { name: key });
+    result.set(name, { keys, open: state.open });
+  }
+  return result;
+}
+
+export function resolveLocalVariableHashKeys(
+  project: ProjectIndex,
+  file: IndexedFile,
+  method: MethodDeclaration,
+): Map<string, OptionSet> {
+  return computeLocalHashKeys(project, file, method);
+}
+
+export function resolveVariableHashKeys(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  variableName: string,
+): OptionSet | undefined {
+  const method = file.parse.enclosingMethod(offset);
+  if (!method) return undefined;
+  const declaration: ProjectMethodDeclaration = { file, method };
+  const paramIndex = method.parameters.findIndex((parameter) => parameter.name === variableName);
+  if (paramIndex >= 0) {
+    if (!isOptionParameter(project, declaration, paramIndex)) return undefined;
+    return resolveOptionSetInternal(project, declaration, paramIndex, {
+      visiting: new Set(),
+      memo: new Map(),
+    });
+  }
+  return computeLocalHashKeys(project, file, method).get(variableName);
 }
 
 export interface CallSiteOptionHit {

@@ -15,6 +15,7 @@ import {
   callArgumentRanges,
   callSiteOptionItems,
   findCallSiteOptionHit,
+  isRenderCall,
   nestedHashDepthAt,
 } from './options';
 import {
@@ -333,16 +334,6 @@ function validTemplateDirectivePlacement(
     else if (token.text === ']') depth = Math.max(0, depth - 1);
   }
   return depth === 0;
-}
-
-function isRenderCall(call: CallSite): boolean {
-  if (call.methodName === 'assign') return call.receiverSegments?.at(-1) === 'router';
-  if (call.methodName !== 'render' && call.methodName !== 'include') return false;
-  if (call.receiverKind === 'main' || !call.receiverSegments || call.receiverSegments.length === 0) {
-    return true;
-  }
-  const first = call.receiverSegments[0]?.replace(/^\$/, '');
-  return first === 'self' || first === 'this' || first === 'template';
 }
 
 function insideRenderHash(file: IndexedFile, offset: number): boolean {

@@ -803,6 +803,98 @@ describe('method-doc-args hot path', () => {
   });
 });
 
+describe('option-key call hot path', () => {
+  it('checks call option keys on a representative workspace without project scans', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    for (let i = 0; i < 40; i++) {
+      fs.writeFileSync(
+        path.join(dir, `file${i}.p`),
+        `@CLASS\nCase${i}\n@run[]\n  $result[ok]\n`,
+      );
+    }
+    const fieldLines = Array.from(
+      { length: 2100 },
+      (_, i) => `    $.field${i}[$.label[Field ${i}]]`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'orm.p'),
+      [
+        '@CLASS',
+        'BaseModel',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  ^self.addFields[',
+        ...fieldLines,
+        '  ]',
+        '',
+      ].join('\n'),
+    );
+    const repeatedLocalCalls = Array.from(
+      { length: 20 },
+      () => '  ^self.consume[$lBenchOpts]',
+    );
+    const repeatedLiteralCalls = Array.from(
+      { length: 20 },
+      () => '  ^self.consume[$.opt0(1) $.opt1(2) $.opt2(3)]',
+    );
+    const targetPath = path.join(dir, 'target.p');
+    fs.writeFileSync(
+      targetPath,
+      [
+        '@CLASS',
+        'TargetOptions',
+        '@OPTIONS',
+        'locals',
+        '@consume[aOptions]',
+        '  $aOptions.opt0',
+        '  $aOptions.opt1',
+        '  $aOptions.opt2',
+        '  $result[ok]',
+        '@run[]',
+        '  $lBenchOpts[$.opt0(1) $.opt1(2) $.opt2(3)]',
+        ...repeatedLocalCalls,
+        ...repeatedLiteralCalls,
+        '  ^self.consume[$.unknownBench(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    expect(project.getOrmFieldDeclarations().length).toBe(2100);
+    const file = project.getFile(targetPath)!;
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['option-key'] = 'warning';
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    try {
+      const diagnostics = collectDiagnostics({ file, project, rules });
+      const messages = diagnostics
+        .filter((diagnostic) => diagnostic.code === 'option-key')
+        .map((diagnostic) => diagnostic.message);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]).toContain('Ключ «unknownBench»');
+      expect(messages[0]).toContain('допустимые: opt0, opt1, opt2');
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+    } finally {
+      getFiles.mockRestore();
+      getFields.mockRestore();
+      getOrm.mockRestore();
+    }
+  });
+});
+
 describe('cooperative workspace indexing', () => {
   it('yields the event loop during asynchronous initialization', async () => {
     const { dir, snapshot, fileCount } = createLargeWorkspace();
