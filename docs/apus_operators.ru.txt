@@ -16,9 +16,8 @@ apus/crypto
         ключ AES выводится из secret через HKDF-SHA256; IV/nonce случайный и хранится в конверте
         String с \x00 отклоняется; такие данные шифруйте как бинарный файл
     ^apus/crypto:aes-decrypt[data;secret[;опции]]
-        расшифровывает P3C token, возвращает tainted String, текстовый или бинарный файл
-        $.format[base64url|base64] проверяет значение опции; на чтении принимаются
-        оба алфавита и padding
+        расшифровывает конверт P3C из P3C token, возвращает tainted String, текстовый или бинарный файл
+        $.format[base64url|base64] проверяет значение опции
         режим, размер ключа, IV, tag и charset читаются из конверта
         на чтении допускаются оба алфавита, whitespace и padding; другие символы — нет
         String с \x00 отклоняется; используйте бинарный конверт
@@ -34,7 +33,7 @@ apus/crypto
         возвращает tainted runtime-версию OpenSSL (OpenSSL_version), например OpenSSL 3.0.2 15 Mar 2022
         без compile-time строки, путей сборки, платформы, CPU и списков провайдеров/алгоритмов
     ^apus/crypto:p3c-info[токен]
-        читает метаданные P3C token (строка или файл) без секрета и расшифровки
+        читает метаданные конверта P3C из P3C token (строки или файла) без секрета и расшифровки
         возвращает hash: version, algo, algo_id, mode, kdf, kdf_id, bits, dtype, charset,
         ivlen, taglen, bodylen, decrypt_method
         algo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown
