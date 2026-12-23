@@ -22,6 +22,7 @@
 - Ошибка OpenSSL или fetch превращается в ошибку `apus/crypto` со статическим текстом (ADR 0008); OpenSSL error stack в сообщение не попадает.
 - Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `aesGenKey`, паролей `genPassword` и солей `argon2idCrypt`, `RAND_bytes` для IV/nonce `aesEncrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
 - Класс сравнивает CBC HMAC-тег и хеш Argon2id в `argon2idVerify` через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
+- Перед и после тяжёлых криптоопераций (`aesEncrypt`, `aesDecrypt`, `argon2idCrypt`, `argon2idVerify`) класс проверяет `SKIP_INTERRUPTED`: `$response:timeout` прерывает запрос по возвращении операции; Argon2id и AES на прерываемые части не дробятся.
 - Wire-формат P3C, legacy `cbc-no-iv`, KAT/golden, тексты ошибок, taint и контракт затирания секретов (ADR 0013) не изменились.
 - В строке версии всегда есть токен `openssl` (`bin/parser3 -h`, `$env:PARSER_VERSION`).
 - Argon2id остаётся vendored reference Argon2 с `ARGON2_NO_THREADS` и PHC-строкой, а не `EVP_KDF`: Argon2 KDF появился в OpenSSL только в 3.2, а на серверах встречается Ubuntu 22.04 с OpenSSL 3.0.2 (ADR 0015, ADR 0004).
@@ -106,6 +107,7 @@ AES — симметричный блочный шифр: он шифрует �
 - `$.bits` — размер ключа AES: `128`, `192` или `256`; по умолчанию `256`. Блок AES всегда 128 бит. `$.bits` принимает строку или число; значение без строкового представления (`bool`, `hash`, `array`, `date`) класс отклоняет с `apus/crypto: bits must be 128, 192 or 256`.
 - `$.format` — `base64url` (по умолчанию) или `base64`. `base64url` использует алфавит `A-Za-z0-9-_` без padding, поэтому токен безопасен в URL, cookie и JSON; `base64` использует стандартный алфавит `+/` с padding и подходит для обмена с внешними системами.
 - `$.charset` — payload charset открытого текста внутри конверта, по умолчанию UTF-8. Явное пустое значение также означает UTF-8 и допустимо для binary-данных. Для binary-данных непустой `$.charset` запрещён. Непереводимые символы класс кодирует нативно, как `Charset::transcode`: `&#N;` для BMP и `%XX` на каждый байт UTF-8 вне BMP. Строку с `\x00` нельзя шифровать как String: сохраните такие данные в бинарный файл.
+- Значения опций могут быть кодом Parser3: класс выполняет их при разборе. `^break`, `^continue` и `^return` в значении опции запрещены (пропуск сбрасывается), а изменение хеша опций во время выполнения значения даёт ошибку.
 - OpenSSL генерирует IV/nonce через `RAND_bytes()` и хранит его в конверте: 12 байт для GCM, 16 для CBC. Параметра `$.iv` нет. Пользовательского `$.aad` тоже нет: AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
 - В CBC класс добавляет PKCS#7 padding и HMAC-SHA256 (tag 32) по `header | ciphertext`. Класс проверяет HMAC **до** расшифровки и распаковки padding; сравнение идёт за постоянное время.
 - Метод возвращает tainted токен P3C в выбранной кодировке.
@@ -121,6 +123,8 @@ AES — симметричный блочный шифр: он шифрует �
 - пустой `secret` — `apus/crypto: secret must not be empty`;
 - неизвестный `$.charset` — `unknown charset` без имени charset в `Source`;
 - неизвестная опция — `apus/crypto: called with invalid option`;
+- `^break`/`^continue`/`^return` в значении опции — `apus/crypto: <skip> is not allowed in option value`;
+- изменение хеша опций во время обработки значения — `apus/crypto: options hash was changed by an option value`;
 - `$.charset` вместе с binary — `apus/crypto: charset is not applicable to binary data`;
 - ошибка OpenSSL RAND — `apus/crypto: OpenSSL random generation failed`.
 
@@ -141,6 +145,8 @@ AES — симметричный блочный шифр: он шифрует �
 
 - `$.format` не `base64url`/`base64` — `apus/crypto: only base64 or base64url format is supported`;
 - неизвестная опция — `apus/crypto: called with invalid option`;
+- `^break`/`^continue`/`^return` в значении опции — `apus/crypto: <skip> is not allowed in option value`;
+- изменение хеша опций во время обработки значения — `apus/crypto: options hash was changed by an option value`;
 - битый base64 — `base64.format`: `Invalid base64 char on position N is detected in apus/crypto envelope`, `Unexpected '=' on position N is detected in apus/crypto envelope` или `Unexpected end of chars in apus/crypto envelope`;
 - пустой конверт — `apus/crypto: P3C envelope is empty`;
 - структурно битый конверт — `apus/crypto: bad P3C magic`, `... unsupported P3C version N; expected 1`, `... unknown P3C algorithm N`, `... unknown P3C KDF N`, `... invalid P3C key size N; expected 128, 192 or 256`, `... unknown P3C data type N`, `... invalid P3C IV length N; expected 12 for GCM or 16 for CBC`, `... invalid P3C tag length N; expected 16 for GCM or 32 for CBC`, `... truncated P3C envelope: need 1 more byte` / `... need N more bytes`;

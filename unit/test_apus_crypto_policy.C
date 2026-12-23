@@ -49,6 +49,8 @@ int main() {
 	CHECK(!rejects_nul(pa_apus_crypto::Dtype::Text, std::string("a\0b", 3)));
 
 	CHECK_STREQ(INVALID_OPTION, "apus/crypto: called with invalid option");
+	CHECK_STREQ(OPTIONS_CHANGED,
+		"apus/crypto: options hash was changed by an option value");
 	CHECK_STREQ(BAD_FORMAT, "apus/crypto: only base64 or base64url format is supported");
 	CHECK_STREQ(BAD_MODE, "apus/crypto: mode must be gcm or cbc");
 	CHECK_STREQ(BAD_BITS, "apus/crypto: bits must be 128, 192 or 256");

@@ -25,6 +25,8 @@ namespace apus_crypto_policy {
 
 inline constexpr const char *const INVALID_OPTION =
 	"apus/crypto: called with invalid option";
+inline constexpr const char *const OPTIONS_CHANGED =
+	"apus/crypto: options hash was changed by an option value";
 inline constexpr const char *const BAD_FORMAT =
 	"apus/crypto: only base64 or base64url format is supported";
 inline constexpr const char *const BAD_MODE = "apus/crypto: mode must be gcm or cbc";

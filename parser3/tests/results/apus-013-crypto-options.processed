@@ -1,0 +1,89 @@
+Content-Type: text/html
+Content-Length: 2502
+
+Skipped option values
+Break in encrypt:
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: break is not allowed in option value
+after1,
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: break is not allowed in option value
+after2,
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: break is not allowed in option value
+after3,
+Continue in encrypt:
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: continue is not allowed in option value
+after1,
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: continue is not allowed in option value
+after2,
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: continue is not allowed in option value
+after3,
+Return in encrypt:
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: return is not allowed in option value
+after-return
+Break in decrypt:
+Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: break is not allowed in option value
+after-decrypt1,
+Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: break is not allowed in option value
+after-decrypt2,
+Continue in decrypt:
+Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: continue is not allowed in option value
+after-decrypt1,
+Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: continue is not allowed in option value
+after-decrypt2,
+Return in decrypt:
+Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: return is not allowed in option value
+after-return
+After skipped values: ok
+Changed option hash
+Delete current:
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: options hash was changed by an option value
+count=[0]
+Add option:
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: options hash was changed by an option value
+count=[2]
+Rename current:
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: apus/crypto: options hash was changed by an option value
+count=[1]
+Delete current (decrypt):
+Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: options hash was changed by an option value
+count=[0]
+Add option (decrypt):
+Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: options hash was changed by an option value
+count=[2]
+Charset name with NUL:
+Exception type: parser.runtime,
+Source: aesEncrypt,
+Comment: unknown charset
