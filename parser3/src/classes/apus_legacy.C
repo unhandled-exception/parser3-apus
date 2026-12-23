@@ -131,7 +131,7 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 MApusLegacy::MApusLegacy(): Methoded("apus/legacy") {
 	add_native_method("pgAESEncrypt", Method::CT_STATIC, _pg_aes_encrypt, 2, 2);
 	add_native_method("pgAESDecrypt", Method::CT_STATIC, _pg_aes_decrypt, 2, 2);
-	// temporary silent aliases for pre-camelCase callers; removed after prod migration
+	// временные молчаливые алиасы для вызовов до camelCase; удалить после миграции прода
 	add_native_method("pg-aes-encrypt", Method::CT_STATIC, _pg_aes_encrypt, 2, 2);
 	add_native_method("pg-aes-decrypt", Method::CT_STATIC, _pg_aes_decrypt, 2, 2);
 }

@@ -1,4 +1,4 @@
-# camelCase в публичных именах классов `apus/*`
+# camelCase в публичных именах `apus/*`
 
 **Статус:** accepted
 

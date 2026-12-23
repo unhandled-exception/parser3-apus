@@ -722,7 +722,7 @@ hygiene) перечислены в глобальном
 аббревиатуры прописными (`pgAESEncrypt`, `accountID`, `algoID`). Строковые
 значения форматов и алгоритмов (`cbc-no-iv`, `kuznyechik-mgm`, `base64url`),
 унаследованные upstream-имена и drop-in замена `apus/zfile` (следует стилю
-`file`) не переименовываются; подробности — в ADR 0020.
+`file`) не меняются; подробности — в ADR 0020.
 
 - `apus/crypto`: `aesGenKey`, `aesEncrypt`, `aesDecrypt`, `argon2idCrypt`,
   `argon2idVerify`, `genPassword`, `opensslVersion`, `p3cInfo`. Пример:
