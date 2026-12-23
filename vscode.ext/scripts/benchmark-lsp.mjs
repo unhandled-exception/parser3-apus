@@ -24,7 +24,7 @@ for (const file of [catalogPath, serverIndexPath, variablesPath, parserPath, ser
 }
 
 const { validateCatalog } = require(catalogPath);
-const { parse } = require(parserPath);
+const { parse, offsetToPosition } = require(parserPath);
 const diagnosticsModule = require(diagnosticsPath);
 const variablesModule = require(variablesPath);
 const counters = { collectDiagnostics: 0, buildVariableIndex: 0 };
@@ -42,6 +42,7 @@ const {
   WorkspaceManager,
   collectDiagnostics,
   getCodeActionsForFile,
+  getCompletions,
   lintWorkspace,
   DEFAULT_DIAGNOSTIC_RULES,
 } = require(serverIndexPath);
@@ -390,6 +391,21 @@ async function main() {
 
     await measure('buildVariableIndex (first)', () => buildVariableIndex(project), 1);
     await measure('buildVariableIndex (repeat)', () => buildVariableIndex(project), repeats);
+
+    const completionOffset = file.text.indexOf('$lMissing');
+    if (completionOffset >= 0) {
+      const completionPosition = offsetToPosition(file.text, completionOffset + 1);
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
+      const completionItems = await measure(
+        'getCompletions(target)',
+        () => getCompletions(workspace, file.uri, completionPosition),
+        repeats,
+      );
+      console.log(
+        `completion counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; items=${completionItems.length}`,
+      );
+    }
 
     const quickFixDiagnostic =
       diagnostics.find((item) => item.code === 'undefined-local') ??

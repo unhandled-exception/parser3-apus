@@ -4,6 +4,7 @@ export * from './documents';
 export * from './project';
 export * from './navigation';
 export * from './hover';
+export * from './completion';
 export * from './foreach';
 export * from './rename';
 export * from './code-actions';

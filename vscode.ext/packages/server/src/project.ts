@@ -611,6 +611,8 @@ export class ProjectIndex {
   >();
   private assignVarKeysByClass = new Map<string, TemplateContextKey[]>();
   private templateEffectiveMethodCache = new Map<string, ProjectMethodDeclaration[]>();
+  private completionMethodNamesCache = new Map<string, string[]>();
+  private templateContextNamesCache = new Map<string, string[]>();
   private classDeclsByName = new Map<string, ProjectClassDeclaration[]>();
   private methodsByClass = new Map<string, Map<string, ProjectMethodDeclaration[]>>();
   private baseByClass = new Map<string, string[]>();
@@ -659,6 +661,8 @@ export class ProjectIndex {
   private invalidateDerivedCaches(): void {
     this.visibleFilesCache = undefined;
     this.ormFieldDeclarationsCache = undefined;
+    this.completionMethodNamesCache.clear();
+    this.templateContextNamesCache.clear();
   }
 
   constructor(root: string, snapshot: NormalizedSnapshot) {
@@ -733,6 +737,8 @@ export class ProjectIndex {
 
   private rebuildBaseByClass(): void {
     this.metadataGeneration++;
+    this.completionMethodNamesCache.clear();
+    this.templateContextNamesCache.clear();
     this.baseByClass.clear();
     for (const list of this.classDeclsByName.values()) {
       for (const declaration of list) {
@@ -1476,6 +1482,8 @@ export class ProjectIndex {
     this.templateDefaultsCache.clear();
     this.assignVarKeysByClass.clear();
     this.templateEffectiveMethodCache.clear();
+    this.completionMethodNamesCache.clear();
+    this.templateContextNamesCache.clear();
 
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
       if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
@@ -2038,6 +2046,8 @@ export class ProjectIndex {
     this.methodsByClass.clear();
     this.baseByClass.clear();
     this.templateEffectiveMethodCache.clear();
+    this.completionMethodNamesCache.clear();
+    this.templateContextNamesCache.clear();
     const sortedFiles = [...this.files.values()].sort((a, b) => (a.path < b.path ? -1 : 1));
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
       if (fileIndex > 0 && fileIndex % INDEX_YIELD_EVERY === 0) yield;
@@ -3779,6 +3789,8 @@ export class ProjectIndex {
   }
 
   private updateTemplateMetadataForFile(file: IndexedFile): void {
+    this.completionMethodNamesCache.clear();
+    this.templateContextNamesCache.clear();
     const filePath = file.path;
     if (this.isTemplateFile(file)) {
       const className = templateClassNameForFile(filePath);
@@ -4213,6 +4225,18 @@ export class ProjectIndex {
     return this.templateContextUsagesByFile.get(file.path) ?? [];
   }
 
+  getTemplateContextNames(file: IndexedFile): string[] {
+    const cached = this.templateContextNamesCache.get(file.path);
+    if (cached) return [...cached];
+    const names = new Set<string>();
+    for (const usage of this.templateContextUsagesByFile.get(file.path) ?? []) {
+      names.add(usage.name);
+    }
+    const result = [...names].sort();
+    this.templateContextNamesCache.set(file.path, result);
+    return [...result];
+  }
+
   private findTemplateContextKeyAt(
     file: IndexedFile,
     offset: number,
@@ -4441,6 +4465,34 @@ export class ProjectIndex {
       for (const name of byMethod.keys()) names.add(name);
     }
     return [...names];
+  }
+
+  getCompletionMethodNames(className: string): string[] {
+    const cached = this.completionMethodNamesCache.get(className);
+    if (cached) return [...cached];
+    const templateFile = this.templateFileByClass.get(className);
+    let names: Set<string>;
+    if (templateFile) {
+      names = new Set<string>();
+      for (const templatePath of this.templateForwardClosure(templateFile)) {
+        const templateClass = this.templateClassByFile.get(templatePath);
+        if (!templateClass) continue;
+        for (const name of this.methodsByClass.get(templateClass)?.keys() ?? []) {
+          names.add(name);
+        }
+      }
+      for (const name of this.methodsByClass.get('pfTemplateParserWrapper')?.keys() ?? []) {
+        names.add(name);
+      }
+    } else {
+      names = new Set(this.getClassMethodNames(className));
+      for (const mixin of this.getClassMixins(className)) {
+        for (const name of this.getClassMethodNames(mixin)) names.add(name);
+      }
+    }
+    const result = [...names].sort();
+    this.completionMethodNamesCache.set(className, result);
+    return [...result];
   }
 
   private methodDeclarationKey(declaration: ProjectMethodDeclaration): string {

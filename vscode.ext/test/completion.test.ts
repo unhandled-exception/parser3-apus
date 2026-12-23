@@ -1,0 +1,352 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, describe, expect, it } from 'vitest';
+import { pathToFileURL } from 'url';
+import { CompletionItemKind } from 'vscode-languageserver/node';
+import { offsetToPosition, parse } from '@parser3-apus/parser';
+import { validateCatalog } from '@parser3-apus/catalog';
+import { WorkspaceManager, getCompletions } from '../packages/server/src';
+
+const tmpDirs: string[] = [];
+
+function tmpDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-completion-'));
+  tmpDirs.push(dir);
+  return fs.realpathSync(dir);
+}
+
+afterEach(() => {
+  for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function write(root: string, relative: string, content: string): string {
+  const full = path.join(root, relative);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, content);
+  return full;
+}
+
+function setup(): {
+  dir: string;
+  ws: WorkspaceManager;
+  item: string;
+  main: string;
+  mainOps: string;
+  union: string;
+  page: string;
+  htmlComment: string;
+} {
+  const dir = tmpDir();
+  const cfg = tmpDir();
+  write(
+    dir,
+    'module.p',
+    `@CLASS\nItemModule\n@OPTIONS\nlocals\n\n@moduleMethod[]\n  $result[ok]\n`,
+  );
+  write(
+    dir,
+    'mixin.p',
+    `@CLASS\npfChainMixin\n@OPTIONS\nlocals\n\n@mixinMethod[]\n  $result[mixin]\n`,
+  );
+  write(
+    dir,
+    'base.p',
+    `@CLASS\nBaseThing\n@OPTIONS\nlocals\n\n@create[]\n  $self.baseField[1]\n\n@baseMethod[]\n  $result[ok]\n\n@GET_label[]\n  $result[label]\n\n@static:make[]\n  $result[ok]\n`,
+  );
+  write(
+    dir,
+    'item.p',
+    `@USE\nbase.p\n@USE\nmodule.p\n@USE\nmixin.p\n@CLASS\nItem\n@BASE\nBaseThing\n@OPTIONS\nlocals\n\n@create[aName]\n  ^BASE:create[]\n  ^self.assignModule[mod;module.p@ItemModule]\n  ^pfChainMixin:mixin[$self]\n  $self.name[$aName]\n\n@itemMethod[aParam]\n## Item method docs.\n  $lLocal[1]\n  $result[$lLocal]\n\n@static:build[]\n  $result[ok]\n`,
+  );
+  const main = write(
+    dir,
+    'main.p',
+    `@USE\nitem.p\n@CLASS\nMainApp\n@BASE\nBaseThing\n@OPTIONS\nlocals\n\n@run[aParam]\n  $lItem[^Item::create[one]]\n  $lLocal[1]\n  ^lItem.foreach[k;v]{\n    $k\n    $v\n    $lLocal\n  }\n  ^lItem.\n  ^self.\n  ^lItem.itemMethod[$aParam]\n  ^Item:\n  ^Item::\n  ^unknown.\n  $\n  ^\n  $lItem.\n  ^lItem.mod.\n  $self.\n  $.\n  $unknown.\n  ^process{$self.}\n  ^if(true){1}{2}\n  ^include[views/page.pt][$.ti]\n  ^self.router.assign[path.tpl;$.ti]\n  # comment $\n  # comment ^\n  # comment @\n  "$"\n  "# ^"\n  "# @"\n@\n  @\n  ^render[views/page.pt][$.ti]\n`,
+  );
+  write(
+    dir,
+    'controller.p',
+    `@USE\nitem.p\n@CLASS\nPageController\n@renderPage[]\n  ^render[views/page.pt][$.title[Hello] $.count(1)]\n`,
+  );
+  const page = write(
+    dir,
+    'views/page.pt',
+    `#@base\n#@\n@pageMethod[]\n  $result[ok]\n@main[]\n  $title\n  $count\n  $tit\n  ^page\n  ^render[views/page.pt][$ti]\n  "#@"\n  #@\n`,
+  );
+  const mainOps = write(
+    dir,
+    'main_ops.p',
+    `@main[]\n  ^\n  ^if\n  ^apus/crypto:\n  ^apus/legacy:\n  ^file:\n`,
+  );
+  const htmlComment = write(
+    dir,
+    'views/comment.pt',
+    `<!--\n#@\n-->\n`,
+  );
+  const union = write(
+    dir,
+    'union.p',
+    `@USE\nitem.p\n@USE\nbase.p\n@CLASS\nUnionHolder\n@OPTIONS\nlocals\n\n@first[]\n  $self.any[^Item::create[x]]\n\n@second[]\n  $self.any[^BaseThing::create[]]\n\n@check[]\n  $self.any.\n  ^self.any.\n  $self.ghostField.\n\n@CLASS\nGhostOwner\n@OPTIONS\nlocals\n\n@other[]\n  $self.ghostField[^Item::create[]]\n`,
+  );
+  const result = validateCatalog({ projectRoots: [dir], configDir: cfg });
+  expect(result.errors).toEqual([]);
+  return {
+    dir,
+    ws: new WorkspaceManager([dir], result.snapshot),
+    item: path.join(dir, 'item.p'),
+    main,
+    mainOps,
+    union,
+    page,
+    htmlComment,
+  };
+}
+
+function uriOf(file: string): string {
+  return pathToFileURL(fs.realpathSync(file)).href;
+}
+
+function endOf(ws: WorkspaceManager, file: string, needle: string, occurrence = 0) {
+  const text = fs.readFileSync(file, 'utf8');
+  let index = -1;
+  for (let i = 0; i <= occurrence; i++) {
+    index = text.indexOf(needle, index + 1);
+    if (index < 0) throw new Error(`needle not found: ${needle}`);
+  }
+  return getCompletions(ws, uriOf(file), offsetToPosition(text, index + needle.length));
+}
+
+function atLineEnd(ws: WorkspaceManager, file: string, line: string, delta = 0) {
+  return atTextLineEnd(ws, file, fs.readFileSync(file, 'utf8'), line, delta);
+}
+
+function atTextLineEnd(
+  ws: WorkspaceManager,
+  file: string,
+  text: string,
+  line: string,
+  delta = 0,
+) {
+  const lines = text.split('\n');
+  const index = lines.indexOf(line);
+  if (index < 0) throw new Error(`line not found: ${line}`);
+  const start = lines.slice(0, index).reduce((sum, part) => sum + part.length + 1, 0);
+  return getCompletions(
+    ws,
+    uriOf(file),
+    offsetToPosition(text, start + line.length + delta),
+  );
+}
+
+describe('completion', () => {
+  it('completes variables, fields, modules and template context', () => {
+    const { ws, item, main, page, union } = setup();
+    const variables = atLineEnd(ws, main, '  $', 0);
+    expect(variables.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['aParam', 'lItem', 'lLocal', 'self', 'baseField']),
+    );
+    expect(variables.find((c) => c.label === 'lLocal')?.kind).toBe(CompletionItemKind.Variable);
+
+    const foreachVars = atLineEnd(ws, main, '    $k', 0);
+    expect(foreachVars.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['k', 'v', 'lItem', 'aParam']),
+    );
+
+    const itemFields = endOf(ws, item, '$self.');
+    expect(itemFields.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['name', 'baseField', 'label', 'mod']),
+    );
+    expect(itemFields.find((c) => c.label === 'label')?.kind).toBe(CompletionItemKind.Property);
+    expect(itemFields.find((c) => c.label === 'mod')?.kind).toBe(CompletionItemKind.Module);
+
+    const localFields = atLineEnd(ws, main, '  $lItem.', 0);
+    expect(localFields.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['name', 'baseField', 'mod']),
+    );
+    expect(localFields.find((c) => c.label === 'mod')?.kind).toBe(CompletionItemKind.Module);
+    const dollarDotFields = atLineEnd(ws, main, '  $.', 0);
+    expect(dollarDotFields.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['baseField', 'label']),
+    );
+    expect(atLineEnd(ws, main, '  ^process{$self.}', -1)).toEqual([]);
+
+    const context = atLineEnd(ws, page, '  $tit', 0);
+    expect(context.map((c) => c.label)).toEqual(expect.arrayContaining(['title', 'count']));
+    expect(context.find((c) => c.label === 'title')?.detail).toContain('контекстная');
+    const templateMethods = atLineEnd(ws, page, '  ^page', 0);
+    expect(templateMethods.map((c) => c.label)).toContain('pageMethod');
+    const renderHashContext = atLineEnd(ws, page, '  ^render[views/page.pt][$ti]', -1);
+    expect(renderHashContext.map((c) => c.label)).not.toContain('title');
+
+    const unknownFields = atLineEnd(ws, main, '  $unknown.', 0);
+    expect(unknownFields).toEqual([]);
+
+    const unionFields = atLineEnd(ws, union, '  $self.any.', 0);
+    const unionFieldLabels = unionFields.map((c) => c.label);
+    expect(unionFieldLabels).toEqual(
+      expect.arrayContaining(['name', 'baseField']),
+    );
+    expect(new Set(unionFieldLabels).size).toBe(unionFieldLabels.length);
+    const unionMethods = atLineEnd(ws, union, '  ^self.any.', 0);
+    const unionMethodLabels = unionMethods.map((c) => c.label);
+    expect(unionMethodLabels).toEqual(
+      expect.arrayContaining(['itemMethod', 'baseMethod']),
+    );
+    expect(new Set(unionMethodLabels).size).toBe(unionMethodLabels.length);
+    expect(atLineEnd(ws, union, '  $self.ghostField.', 0)).toEqual([]);
+  });
+
+  it('completes methods for ^, receivers, static and constructor calls, and MAIN operators', () => {
+    const { ws, main, mainOps } = setup();
+    const selfMethods = atLineEnd(ws, main, '  ^self.', 0);
+    expect(selfMethods.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['run', 'baseMethod']),
+    );
+    expect(selfMethods.map((c) => c.label)).not.toContain('GET_label');
+
+    const receiverMethods = atLineEnd(ws, main, '  ^lItem.', 0);
+    expect(receiverMethods.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['itemMethod', 'baseMethod', 'mixinMethod']),
+    );
+    const itemMethod = receiverMethods.find((c) => c.label === 'itemMethod');
+    expect(itemMethod?.kind).toBe(CompletionItemKind.Method);
+    expect(itemMethod?.detail).toBe('@itemMethod[aParam]');
+    expect(itemMethod?.documentation).toContain('Item method docs');
+
+    const moduleMethods = atLineEnd(ws, main, '  ^lItem.mod.', 0);
+    expect(moduleMethods.map((c) => c.label)).toContain('moduleMethod');
+
+    const unknown = atLineEnd(ws, main, '  ^unknown.', 0);
+    expect(unknown).toEqual([]);
+
+    const staticMethods = atLineEnd(ws, main, '  ^Item:', 0);
+    expect(staticMethods.map((c) => c.label)).toContain('build');
+    expect(staticMethods.map((c) => c.label)).not.toContain('itemMethod');
+
+    const constructors = atLineEnd(ws, main, '  ^Item::', 0);
+    expect(constructors.map((c) => c.label)).toContain('create');
+
+    const mainOperators = atLineEnd(ws, mainOps, '  ^', 0);
+    expect(mainOperators.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['if', 'use', 'eval']),
+    );
+    const ifItem = mainOperators.find((c) => c.label === 'if');
+    expect(ifItem?.detail).toContain('^if(condition){then}{else}');
+
+    const catalogItem = endOf(ws, mainOps, '  ^if');
+    const catalogIf = catalogItem.find((c) => c.label === 'if');
+    expect(catalogIf?.detail).toBe('^if(condition){then}{else}');
+    expect(catalogIf?.documentation).toContain('unlimited number of additional conditions');
+
+    const apusStatic = atLineEnd(ws, mainOps, '  ^apus/crypto:', 0);
+    const aesEncrypt = apusStatic.find((c) => c.label === 'aesEncrypt');
+    expect(aesEncrypt?.detail).toBe('^apus/crypto:aesEncrypt[data;secret[;options]]');
+    expect(aesEncrypt?.documentation).toContain('encrypts string');
+
+    const legacyStatic = atLineEnd(ws, mainOps, '  ^apus/legacy:', 0);
+    const legacyFallback = legacyStatic.find((c) => c.label === 'pg-aes-encrypt');
+    expect(legacyFallback?.detail).toContain('аргументы: 2');
+    expect(legacyFallback?.documentation).toBeUndefined();
+
+    const fileStatic = atLineEnd(ws, mainOps, '  ^file:', 0);
+    expect(fileStatic.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['md5', 'base64', 'crc32']),
+    );
+  });
+
+  it('completes directives, template directives and filters comments and strings', () => {
+    const { ws, item, main, page, htmlComment } = setup();
+    const directives = atLineEnd(ws, main, '@', 0);
+    expect(directives.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['CLASS', 'USE', 'BASE', 'OPTIONS']),
+    );
+    const templateDirectives = atLineEnd(ws, page, '#@', 0);
+    expect(templateDirectives.map((c) => c.label)).toEqual(['base', 'import']);
+    expect(atLineEnd(ws, htmlComment, '#@', 0)).toEqual([]);
+    expect(atLineEnd(ws, page, '  #@', 0)).toEqual([]);
+    expect(atLineEnd(ws, main, '  @', 0)).toEqual([]);
+
+    const comment = atLineEnd(ws, main, '  # comment $', 0);
+    expect(comment).toEqual([]);
+    expect(atLineEnd(ws, main, '  # comment ^', 0)).toEqual([]);
+    expect(atLineEnd(ws, main, '  # comment @', 0)).toEqual([]);
+    const string = atLineEnd(ws, main, '  "$"', -1);
+    expect(string).toEqual([]);
+    expect(atLineEnd(ws, main, '  "# ^"', -2)).toEqual([]);
+    expect(atLineEnd(ws, main, '  "# @"', -2)).toEqual([]);
+    expect(atLineEnd(ws, page, '  "#@"', -2)).toEqual([]);
+
+    const field = endOf(ws, item, '$self.');
+    expect(field.length).toBeGreaterThan(0);
+    const renderedField = atLineEnd(ws, main, '  ^render[views/page.pt][$.ti]', -1);
+    expect(renderedField).toEqual([]);
+    expect(atLineEnd(ws, main, '  ^include[views/page.pt][$.ti]', -1)).toEqual([]);
+    expect(atLineEnd(ws, main, '  ^self.router.assign[path.tpl;$.ti]', -1)).toEqual([]);
+  });
+
+  it('completes PF2 core chains and methods from the model fixture', async () => {
+    const fixture = path.resolve(__dirname, '..', 'fixtures', 'navigation', 'f20');
+    const cfg = tmpDir();
+    const loaded = validateCatalog({ projectRoots: [fixture], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([fixture], loaded.snapshot);
+    const accounts = path.join(fixture, 'models', 'profile', 'accounts.p');
+    const text = fs.readFileSync(accounts, 'utf8');
+    const needle = '$aOptions.core.';
+    const items = getCompletions(
+      ws,
+      uriOf(accounts),
+      offsetToPosition(text, text.indexOf(needle) + needle.length),
+    );
+    expect(items.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['tables', 'accounts', 'mc']),
+    );
+    const updated = `${text}\n@chainCheck[]\n  ^self.core.\n`;
+    await ws.updateOpenDocumentAsync(
+      uriOf(accounts),
+      updated,
+      parse(updated, { file: accounts }),
+    );
+    const methodNeedle = '  ^self.core.';
+    const methodItems = getCompletions(
+      ws,
+      uriOf(accounts),
+      offsetToPosition(updated, updated.indexOf(methodNeedle) + methodNeedle.length),
+    );
+    expect(methodItems.map((c) => c.label)).toContain('setupTables');
+  });
+
+  it('invalidates template completion caches after document edits', async () => {
+    const { ws, page } = setup();
+    const text = fs.readFileSync(page, 'utf8');
+    const updated = text
+      .replace('@pageMethod[]', '@pageMethod[]\n@extraMethod[]\n  $result[ok]')
+      .replace('  $title', '  $title\n  $extra\n  $lNew[1]\n  ^lList.foreach[fk;fv]{\n    $fk\n  }');
+    await ws.updateOpenDocumentAsync(
+      uriOf(page),
+      updated,
+      parse(updated, { file: page }),
+    );
+    const textAfter = fs.readFileSync(page, 'utf8');
+    expect(textAfter).toBe(text);
+    const methodNeedle = '  ^page';
+    const methods = getCompletions(
+      ws,
+      uriOf(page),
+      offsetToPosition(updated, updated.indexOf(methodNeedle) + methodNeedle.length),
+    );
+    expect(methods.map((c) => c.label)).toContain('extraMethod');
+    const contextNeedle = '  $tit';
+    const context = getCompletions(
+      ws,
+      uriOf(page),
+      offsetToPosition(updated, updated.indexOf(contextNeedle) + contextNeedle.length),
+    );
+    expect(context.map((c) => c.label)).toEqual(expect.arrayContaining(['extra', 'lNew']));
+    const foreachAfterEdit = atTextLineEnd(ws, page, updated, '    $fk', 0);
+    expect(foreachAfterEdit.map((c) => c.label)).toEqual(
+      expect.arrayContaining(['fk', 'fv']),
+    );
+  });
+});
