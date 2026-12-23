@@ -27,6 +27,16 @@ import {
 import { methodDocMarkerLines } from './doc-comments';
 import { analyzeNolint } from './nolint';
 import { methodDocArgsDiagnostics } from './method-doc-args';
+import {
+  callArgumentRanges,
+  isRenderHashArgument,
+  literalHashOptionKeys,
+  parseSimpleVariableName,
+  resolveCallOptionModel,
+  resolveLocalVariableHashKeys,
+  resolveVariableHashKeys,
+} from './options';
+import type { OptionSet } from './options';
 import { CancellationCheck } from './util';
 
 export type DiagnosticRuleId =
@@ -1358,6 +1368,74 @@ function optionKeyDiagnostics(
         prop === '_defaultOrderBy' ? '_defaultOrderBy' : '_defaultGroupBy',
         modelCache,
       );
+    }
+  }
+
+  const callKeyMessage = (key: string, methodName: string, allowedText: string): string =>
+    `Ключ «${key}» не принимается методом @${methodName}; допустимые: ${allowedText}`;
+  const localKeysByMethod = new Map<MethodDeclaration, Map<string, OptionSet>>();
+  const parameterKeysCache = new Map<string, OptionSet | undefined>();
+  for (const call of parsed.symbols.calls) {
+    if (!call.methodName) continue;
+    const argumentRanges = callArgumentRanges(file, call);
+    for (let argIndex = 0; argIndex < argumentRanges.length; argIndex++) {
+      if (isRenderHashArgument(call, argIndex)) continue;
+      const range = argumentRanges[argIndex]!;
+      const argumentText = text.slice(range.start, range.end).trim();
+      const literalKeys = literalHashOptionKeys(file, range);
+      let variableName: string | undefined;
+      if (literalKeys.length === 0) {
+        variableName = parseSimpleVariableName(argumentText);
+        if (!variableName) continue;
+      }
+      const model = resolveCallOptionModel(project, file, call, argIndex);
+      if (!model.applicable || model.options.open) continue;
+      const allowed = [...model.options.keys.keys()].sort();
+      const allowedSet = new Set(allowed);
+      const allowedText = allowed.length > 0 ? allowed.join(', ') : '—';
+      if (literalKeys.length > 0) {
+        for (const entry of literalKeys) {
+          if (allowedSet.has(entry.key)) continue;
+          const suggestion = typoSuggestion(entry.key, allowed);
+          items.push({
+            range: entry.range,
+            message: callKeyMessage(entry.key, call.methodName, allowedText),
+            ...(suggestion ? { data: { suggestion } } : {}),
+          });
+        }
+        continue;
+      }
+      if (!variableName) continue;
+      const method = parsed.enclosingMethod(range.start);
+      if (!method) continue;
+      const isParameter = method.parameters.some(
+        (parameter) => parameter.name === variableName,
+      );
+      let source: OptionSet | undefined;
+      if (isParameter) {
+        const cacheKey = `${method.range.start}|${variableName}`;
+        if (parameterKeysCache.has(cacheKey)) {
+          source = parameterKeysCache.get(cacheKey);
+        } else {
+          source = resolveVariableHashKeys(project, file, range.start, variableName);
+          parameterKeysCache.set(cacheKey, source);
+        }
+      } else {
+        let localKeys = localKeysByMethod.get(method);
+        if (!localKeys) {
+          localKeys = resolveLocalVariableHashKeys(project, file, method);
+          localKeysByMethod.set(method, localKeys);
+        }
+        source = localKeys.get(variableName);
+      }
+      if (!source || source.open) continue;
+      for (const key of [...source.keys.keys()].sort()) {
+        if (allowedSet.has(key)) continue;
+        items.push({
+          range,
+          message: callKeyMessage(key, call.methodName, allowedText),
+        });
+      }
     }
   }
 

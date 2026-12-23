@@ -97,6 +97,16 @@ function createSyntheticWorkspace() {
       `  ^self.sut.new[$.field${i % fieldCount}[1] $.field${(i + 1) % fieldCount}[2] $.field${(i + 2) % fieldCount}[3] $.field${(i + 3) % fieldCount}[4] $.field${(i + 4) % fieldCount}[5]]`,
     );
   }
+  const callOptionChecks = [];
+  for (let i = 0; i < 30; i++) {
+    callOptionChecks.push(
+      i % 2 === 0
+        ? '  ^self.consume[$lCallOpts]'
+        : '  ^self.consume[$.opt0(1) $.opt1(2) $.opt2(3)]',
+    );
+  }
+  callOptionChecks.unshift('  $lCallOpts[$.opt0(1) $.opt1(2) $.opt2(3)]');
+  callOptionChecks.push('  ^self.consume[$.unknownBench(1)]');
   const extraDocs = [];
   for (let i = 0; i < 20; i++) {
     extraDocs.push(`@doc${i}[]`, `# old marker ${i}`, '  $result[ok]');
@@ -116,9 +126,18 @@ function createSyntheticWorkspace() {
       'locals',
       '@create[]',
       '  $self.sut[^BaseModel::create[]]',
+      '@consume[aOptions]',
+      '## aOptions.opt0 — benchmark option.',
+      '## aOptions.opt1 — benchmark option.',
+      '## aOptions.opt2 — benchmark option.',
+      '  $aOptions.opt0',
+      '  $aOptions.opt1',
+      '  $aOptions.opt2',
+      '  $result[ok]',
       '@run[aOptions]',
       '## aOptions.benchOption — benchmark option.',
       ...optionCalls,
+      ...callOptionChecks,
       '  $aOptions.',
       '  $lMissing[1]',
       '  $result[$lMissin]',
@@ -368,6 +387,18 @@ async function main() {
       () => collectDiagnostics({ file, project, rules: DEFAULT_DIAGNOSTIC_RULES }),
     );
     console.log(`target diagnostics: ${diagnostics.length}`);
+    const optionKeyRules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(optionKeyRules)) optionKeyRules[key] = 'off';
+    optionKeyRules['option-key'] = 'warning';
+    counters.buildVariableIndex = 0;
+    const optionKeyDiagnostics = await measure(
+      'collectDiagnostics option-key(target)',
+      () => collectDiagnostics({ file, project, rules: optionKeyRules }),
+      repeats,
+    );
+    console.log(
+      `option-key diagnostics: ${optionKeyDiagnostics.length}; buildVariableIndex=${counters.buildVariableIndex}`,
+    );
     await measure(
       'collectDiagnostics(all files)',
       () => {
