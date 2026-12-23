@@ -8,7 +8,7 @@
 #ifndef PA_VDOUBLE_H
 #define PA_VDOUBLE_H
 
-#define IDENT_PA_VDOUBLE_H "$Id: pa_vdouble.h,v 1.82 2026/12/18 15:56:47 moko Exp $"
+#define IDENT_PA_VDOUBLE_H "$Id: pa_vdouble.h,v 1.85 2026/12/21 20:25:59 moko Exp $"
 
 // includes
 
@@ -19,21 +19,6 @@
 // defines
 
 #define VDOUBLE_TYPE "double"
-
-// double validation defines
-
-#ifdef _MSC_VER
-#include <float.h>
-#define pa_isnan(d) _isnan(d)
-#define pa_finite(d) _finite(d)
-#else
-#define pa_isnan(d) isnan(d)
-#ifdef HAVE_ISFINITE
-#define pa_finite(d) isfinite(d)
-#else
-#define pa_finite(d) finite(d)
-#endif
-#endif
 
 // externs
 
@@ -90,7 +75,7 @@ public: // usage
 	void mod(double d) {
 		if(d == 0)
 			throw Exception("number.zerodivision", 0, "Modulus by zero");
-		fdouble=fmod(fdouble, d);
+		fdouble=checked(fmod(fdouble, d));
 	}
 
 private:
@@ -98,7 +83,7 @@ private:
 	static double checked(double result) {
 		if(!pa_finite(result))
 			throw Exception("number.format", 0, "out of range (double)");
-		return result;
+		return result == 0 ? 0 : result; // -0 as in the constructor
 	}
 
 	double fdouble;
@@ -110,6 +95,12 @@ class VDoubleLiteral: public VDouble {
 public:
 	VDoubleLiteral(double adouble): VDouble(adouble) {}
 	override bool is_numeric_literal() const { return true; }
+};
+
+/// a class constant: an immutable number, it is never a parameter to be replaced by a copy
+class VDoubleConstant: public VDoubleLiteral {
+public:
+	VDoubleConstant(double adouble): VDoubleLiteral(adouble) {}
 };
 
 /// where a literal can be changed, it is copied

@@ -90,8 +90,11 @@ Only files under `parser3/`, for example:
 - `parser3/src/lib/Makefile.am`
 - `parser3/src/targets/cgi/Makefile.am`, `parser3/src/targets/apache/Makefile.am`, `parser3/src/targets/isapi/Makefile.am`
 - `parser3/tests/` — golden vectors and examples
-- `parser3/operators.txt`, `parser3/operators.ru.txt`
-- `parser3/ChangeLog`
+
+`parser3/ChangeLog`, `parser3/operators.txt` and `parser3/operators.ru.txt`
+stay upstream-only and are not edited by the fork: fork history lives in the
+root `CHANGELOG.md`, and fork reference documentation lives outside `parser3/`
+(`docs/apus_operators.txt`, `docs/apus_operators.ru.txt`).
 
 `docs/crypto.md` stays in the repository root for now and is **not** included.
 Move it to `parser3/docs/crypto.md` when it is ready to propose upstream.
@@ -119,12 +122,13 @@ though it lives under `parser3/`:
 
 `upstream-proposal` must start from the `parser3-base` tag and contain only
 crypto commits. This check must fail if the range has any path outside
-`parser3/`, or if `parser3/docs/crypto.md` appears before it is ready to
-propose:
+`parser3/`, edits upstream-only `parser3/ChangeLog` or `parser3/operators.*`,
+or if `parser3/docs/crypto.md` appears before it is ready to propose:
 
 ```sh
 changes=$(git diff --name-only parser3-base..upstream-proposal)
 bad=$(printf '%s\n' "$changes" | grep -Ev '^parser3/|^$' || true)
+upstream_only=$(printf '%s\n' "$changes" | grep -E '^parser3/(ChangeLog|operators\.txt|operators\.ru\.txt)$' || true)
 fork_only=$(printf '%s\n' "$changes" | grep -E 'apus_legacy|apus-[0-9]+-legacy-' || true)
 fork_lines=$(git diff parser3-base..upstream-proposal -- \
 	parser3/src/classes/classes.C parser3/src/main/pa_request.C \
@@ -137,9 +141,9 @@ if [ "${ALLOW_CRYPTO_DOC:-0}" != 1 ] \
 	&& printf '%s\n' "$changes" | grep -qx 'parser3/docs/crypto.md'; then
 	blocked_doc=1
 fi
-if [ -n "$bad" ] || [ "$blocked_doc" = 1 ] || [ -n "$fork_only" ] \
-	|| [ -n "$fork_lines" ]; then
-	echo "ERROR: patch contains paths outside parser3/, premature parser3/docs/crypto.md, or the fork-only apus/legacy bridge" >&2
+if [ -n "$bad" ] || [ "$blocked_doc" = 1 ] || [ -n "$upstream_only" ] \
+	|| [ -n "$fork_only" ] || [ -n "$fork_lines" ]; then
+	echo "ERROR: patch contains paths outside parser3/, edited upstream-only parser3/ChangeLog or parser3/operators.*, premature parser3/docs/crypto.md, or the fork-only apus/legacy bridge" >&2
 	exit 1
 fi
 ```

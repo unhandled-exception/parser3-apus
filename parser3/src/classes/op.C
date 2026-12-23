@@ -23,7 +23,7 @@
 #include "syslog.h"
 #endif
 
-volatile const char * IDENT_OP_C="$Id: op.C,v 1.301 2026/12/19 02:05:29 moko Exp $";
+volatile const char * IDENT_OP_C="$Id: op.C,v 1.305 2026/12/22 21:07:27 moko Exp $";
 
 // defines
 
@@ -201,6 +201,19 @@ static void _rem(Request&, MethodParams& params) {
 	params.as_junction(0, "body must be code");
 }
 
+/// ^break in the condition ends the loop, ^continue starts the next iteration
+static bool while_condition(Request& r, Value& vcondition, int& endless_loop_count) {
+	do {
+		if(++endless_loop_count>=pa_loop_limit) // endless loop?
+			throw Exception(PARSER_RUNTIME, 0, "endless loop detected");
+
+		Value& value=r.process(vcondition);
+		if(!r.get_skip())
+			return value.as_bool();
+	} while(!r.check_skip_break());
+	return false;
+}
+
 static void _while(Request& r, MethodParams& params) {
 	InCycle temp(r);
 
@@ -213,13 +226,7 @@ static void _while(Request& r, MethodParams& params) {
 	int endless_loop_count=0;
 	if(delim_maybe_code){ // delimiter set
 		bool need_delim=false;
-		while(true) {
-			if(++endless_loop_count>=pa_loop_limit) // endless loop?
-				throw Exception(PARSER_RUNTIME, 0, "endless loop detected");
-
-			if(!r.process(vcondition).as_bool())
-				break;
-
+		while(while_condition(r, vcondition, endless_loop_count)) {
 			Value& sv_processed=r.process(body_code);
 			TempSkip4Delimiter skip(r);
 
@@ -236,13 +243,7 @@ static void _while(Request& r, MethodParams& params) {
 				break;
 		}
 	} else {
-		while(true) {
-			if(++endless_loop_count>=pa_loop_limit) // endless loop?
-				throw Exception(PARSER_RUNTIME, 0, "endless loop detected");
-
-			if(!r.process(vcondition).as_bool())
-				break;
-
+		while(while_condition(r, vcondition, endless_loop_count)) {
 			r.process_write(body_code);
 
 			if(r.check_skip_break())
@@ -300,7 +301,7 @@ static void _continue(Request& r, MethodParams& params) {
 static void _return(Request& r, MethodParams& params) {
 	VMethodFrame& caller=*r.get_method_frame()->caller();
 	if(params.count())
-		r.put_element(caller, Symbols::RESULT_SYMBOL, &r.process(params[0]));
+		r.put_element(caller, Symbols::RESULT_SYMBOL, &copy_literal(r.process(params[0])));
 	r.set_skip_return(caller);
 }
 
@@ -520,11 +521,16 @@ static Try_catch_result try_catch(Request& r, Value& body_code(Request&, I), I i
 	Request_context_saver try_context(r);
 	size_t trace_start=r.exception_trace.top_index();
 
+	r.recursion_limit_try_restore(); // the reserve was given deep in a recursion, which is over now
+
 	try {
 		result.processed_code=body_code(r, info);
 	} catch(const Uncatchable_exception&) {
 		rethrow;
 	} catch(const Exception& e) {
+		if(r.get_skip()==Request::SKIP_INTERRUPTED) // a native method failed after the response timeout
+			r.throw_interrupted();
+
 		size_t trace_bottom=r.exception_trace.bottom_index();
 		size_t trace_top=r.exception_trace.top_index();
 
@@ -570,6 +576,7 @@ static Try_catch_result try_catch(Request& r, Value& body_code(Request&, I), I i
 		r.exception_trace.set_range(trace_start, trace_start);
 	}
 
+	r.recursion_limit_try_restore(); // the same for the code after this try
 	return result;
 }
 

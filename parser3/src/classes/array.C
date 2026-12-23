@@ -17,7 +17,7 @@
 #include "pa_vbool.h"
 #include "pa_vmethod_frame.h"
 
-volatile const char * IDENT_ARRAY_C="$Id: array.C,v 1.50 2026/12/18 15:56:47 moko Exp $";
+volatile const char * IDENT_ARRAY_C="$Id: array.C,v 1.56 2026/12/22 15:47:26 moko Exp $";
 
 // class
 
@@ -43,12 +43,12 @@ static void _copy_or_add(Request& r, MethodParams& params) {
 		Value& vsrc=params.as_no_junction(0, PARAM_ARRAY_OR_HASH);
 		VArray& self=GET_SELF(r, VArray);
 		ArrayValue& self_array=self.array();
-		self_array.invalidate(); // before put, an invalid index throws
 
 		if(VArray* src=dynamic_cast<VArray*>(&vsrc)) {
 			if(src==&self)
 				return;
 			if(self_array.count()){
+				self_array.invalidate(); // before put
 				for(ArrayValue::Iterator i(src->array()); i; i.next()){
 					if(i.value())
 						self_array.put(i.index(), i.value());
@@ -61,6 +61,7 @@ static void _copy_or_add(Request& r, MethodParams& params) {
 			HashStringValue* src_hash=vsrc.as_hash("param must be array or");
 			if(!src_hash)
 				return;
+			self_array.invalidate(); // before put, an invalid index throws, after as_hash, its @GET can count the array
 			for(HashStringValue::Iterator i(*src_hash); i; i.next()){
 				self_array.put(VArray::index(i.key()), i.value());
 			}
@@ -653,8 +654,8 @@ static void _pop(Request& r, MethodParams&) {
 	ArrayValue& array=GET_SELF(r, VArray).array();
 	Value *result=array.pop();
 	if(result){
+		array.change_used(-1); // before write, it can throw
 		r.write(*result);
-		array.change_used(-1);
 	} else {
 		r.write(*VVoid::get());
 	}
@@ -829,19 +830,25 @@ static void _sort(Request& r, MethodParams& params){
 			if(value_var)
 				r.put_element(*context, *value_var, i.value());
 
-			seq[pos].array_data=i.value(); // before key-maker, it can delete the element
-
 			Value& value=r.process(key_maker);
 			if(pos==0) // determining key values type by first one
 				key_values_are_strings=value.is_string();
 
+			seq[pos].array_data=i.value(); // after the key-maker: it can replace the element, a deleted one is NULL and is found below
 			if(key_values_are_strings)
 				seq[pos++].value.c_str=value.as_string().cstr();
 			else
 				seq[pos++].value.d=value.as_expr_result().as_double();
 		}
 	}
-	count=pos; // key-maker can delete elements
+	// the key-maker can change the array, its elements can't be reordered then
+	bool changed=pos!=count || array.used()!=(size_t)count;
+	pos=0;
+	for(ArrayValue::Iterator i(array); i && !changed; i.next())
+		if(i.value())
+			changed=i.value()!=seq[pos++].array_data;
+	if(changed)
+		throw Exception(PARSER_RUNTIME, 0, "array was changed by key-maker");
 
 	if(!r.charsets.source().isUTF8() && key_values_are_strings) // Charset::strcmp_utf8 requires UTF-8
 		for(pos=0; pos<count; pos++)
@@ -878,7 +885,6 @@ static Value& SingleElementHash(String::Body akey, Value* avalue) {
 
 static void _at(Request& r, MethodParams& params) {
 	ArrayValue& array=GET_SELF(r, VArray).array();
-	size_t count=array.used(); // not array.count()
 
 	AtResultType result_type=AtResultTypeValue;
 	if(params.count() > 1) {
@@ -891,7 +897,8 @@ static void _at(Request& r, MethodParams& params) {
 			throw Exception(PARSER_RUNTIME, &stype, "type must be 'key', 'value' or 'hash'");
 	}
 
-	int pos=params.as_index(0, count, r);
+	int pos=params.as_index(0, r.get_self(), r);
+	size_t count=array.used(); // not array.count(), after the index as its processing can change the array
 
 	if(count && pos >= 0 && (size_t)pos < count){
 		if(count == array.count()){
@@ -932,21 +939,22 @@ l1:			switch(result_type) {
 
 static void _set(Request& r, MethodParams& params) {
 	ArrayValue& array=GET_SELF(r, VArray).array();
-	size_t count=array.used(); // not array.count()
 
-	int pos=params.as_index(0, count, r);
+	int pos=params.as_index(0, r.get_self(), r);
+	Value& value=copy_literal(r.process(params[1]));
+	size_t count=array.used(); // not array.count(), after the parameters as their processing can change the array
 
 	if(count && pos >= 0 && (size_t)pos < count){
 		if(count == array.count()){
-			array.put(pos, &copy_literal(r.process(params[1])));
+			array.put(pos, &value);
 			return;
 		} else if((size_t)pos == count-1){
-			array.put(array.count()-1, &copy_literal(r.process(params[1])));
+			array.put(array.count()-1, &value);
 			return;
 		} else {
 			for(ArrayValue::Iterator i(array); i; i.next() ){
 				if(i.value() && !(pos--)){
-					array.put(i.index(), &copy_literal(r.process(params[1])));
+					array.put(i.index(), &value);
 					return;
 				}
 			}
@@ -1067,7 +1075,7 @@ static void _compact(Request& r, MethodParams& params) {
 		}
 	}
 	ArrayValue& array=GET_SELF(r, VArray).array();
-	array.compact(compact_undef);
+	compact_undef ? array.compact_undef() : array.compact();
 	array.confirm_all_used();
 }
 

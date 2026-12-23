@@ -43,14 +43,14 @@ assert_exit 1 "$repo/tools/sync-upstream.sh"
 assert_contains "$LAST_OUTPUT" "must run on a feature/<iid>-<slug> branch" "non-feature refusal"
 
 # A feature branch gets the upstream merge staged in place for a PR.
-git -C "$repo" checkout -q -b feature/125-upstream-sync apus-dev
+git -C "$repo" checkout -q -b feature/125-sync-upstream apus-dev
 printf 'upstream change\n' > "$upstream/file.txt"
 git -C "$upstream" commit -q -am change
 
 assert_exit 0 "$repo/tools/sync-upstream.sh"
 assert_contains "$LAST_OUTPUT" "Merge is staged but not committed." "staged merge message"
 assert_contains "$LAST_OUTPUT" "open a PR into apus-dev" "PR hint"
-assert_eq "$(git -C "$repo" symbolic-ref --short HEAD)" "feature/125-upstream-sync" "stays on feature branch"
+assert_eq "$(git -C "$repo" symbolic-ref --short HEAD)" "feature/125-sync-upstream" "stays on feature branch"
 assert_eq "$(cat "$repo/file.txt")" "upstream change" "merged upstream file"
 git -C "$repo" rev-parse -q --verify MERGE_HEAD >/dev/null ||
 	fail "sync did not stage a merge commit"

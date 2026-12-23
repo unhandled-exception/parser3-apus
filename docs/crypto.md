@@ -4,6 +4,8 @@
 
 Класс поддерживает AES-GCM и AES-CBC с обязательной аутентификацией (encrypt-then-MAC), генерирует текстовые секреты `aes-genkey`/`genpassword`, хеширует и проверяет пароли Argon2id (`argon2id-crypt`, `argon2id-verify`), сообщает версию OpenSSL (`openssl-version`) и показывает метаданные конверта P3C (`p3c-info`).
 
+Краткий справочник методов в формате `operators`: [`apus_operators.txt`](apus_operators.txt), [`apus_operators.ru.txt`](apus_operators.ru.txt).
+
 ## OpenSSL
 
 Ядро `pa_apus_crypto` работает с системным OpenSSL **≥ 3.0**. Это единственная криптобиблиотека Apus (см. [ADR 0015](adr/0015-openssl-sole-crypto.md)). Вендорную реализацию удалили, флагов выбора crypto-библиотеки больше нет.
@@ -509,4 +511,7 @@ $token[^apus/crypto:aes-encrypt[$text;$secret]]
 Ошибки: `apus/legacy: key must be 16, 24 or 32 bytes, got N`,
 `apus/legacy: ciphertext is empty`,
 `apus/legacy: ciphertext length must be a non-zero multiple of 16, got N`,
+`apus/legacy: string contains \x00`,
+`apus/legacy: decoded string contains \x00`,
 `apus/legacy: pg-aes-decrypt failed: bad padding (wrong key or corrupted data)`.
+Битый base64 даёт `base64.format` с контекстом `in apus/legacy ciphertext`.

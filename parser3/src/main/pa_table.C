@@ -7,7 +7,7 @@
 
 #include "pa_table.h"
 
-volatile const char * IDENT_PA_TABLE_C="$Id: pa_table.C,v 1.80 2026/12/13 15:30:17 moko Exp $" IDENT_PA_TABLE_H;
+volatile const char * IDENT_PA_TABLE_C="$Id: pa_table.C,v 1.82 2026/12/22 16:24:21 moko Exp $" IDENT_PA_TABLE_H;
 
 #include "pa_exception.h"
 
@@ -54,13 +54,12 @@ size_t Table::max_cells() const {
 }
 
 int Table::column_name2index(const String& column_name, bool bark) const {
-	if(fcolumns) {// named
-		int result=name2number->get(column_name)-1; // -1 = column not found
-		if(bark && result<0)
-			throw Exception(PARSER_RUNTIME, &column_name, "column not found");
-		return result;
-	} else // nameless
-		return column_name.as_int();
+	int result=fcolumns ?
+		name2number->get(column_name)-1 : // named, -1 = column not found
+		column_name.as_int(); // nameless
+	if(bark && result<0)
+		throw Exception(PARSER_RUNTIME, &column_name, "column not found");
+	return result;
 }
 
 const String* Table::item(size_t column) {
@@ -101,7 +100,7 @@ struct Locate_int_string_info {
 #endif
 bool locate_int_string(Table& self, Locate_int_string_info* info) {
 	const String *item_value=self.item(info->column);
-	return item_value && *item_value==*info->value;
+	return item_value ? *item_value==*info->value : info->value->is_empty(); // an absent cell is empty, as $t.column gives
 }
 
 bool Table::locate(int column, const String& value, Table::Action_options& options) {

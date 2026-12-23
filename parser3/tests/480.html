@@ -42,6 +42,19 @@
 	$.file[^file::create[binary;Пушкин.pdf;abc]]
 ]
 
+^do[Content-Transfer-Encoding of a part in any case is not repeated;
+	$.text[ $.Content-Transfer-Encoding[base64] $.value[dGV4dA==] ]
+]
+
+^do[Content-Transfer-Encoding of a single part message is not repeated;
+	$.Content-Transfer-Encoding[base64]
+	$.text[dGV4dA==]
+]
+
+^do[Content-ID of a file in any case makes it inline;
+	$.file[ $.value[^file::create[binary;logo.png;abc]] $.Content-ID[logo@parser3test] ]
+]
+
 untaint: ^untaint[mail-header]{^taint[Привет, мир!^#0Ax-passed: 1]}
 
 ^try-catch{^do[;$.reply-to[Вася Пупкин]]}

@@ -10,7 +10,7 @@
 #include "pa_string.h"
 #include "pa_exception.h"
 
-volatile const char * IDENT_PA_INT_C="$Id: pa_int.C,v 1.13 2026/12/13 21:56:25 moko Exp $" IDENT_PA_INT_H;
+volatile const char * IDENT_PA_INT_C="$Id: pa_int.C,v 1.16 2026/12/21 01:33:11 moko Exp $" IDENT_PA_INT_H;
 
 #ifdef PA_WIDE_INT
 int check4int(pa_wint avalue){
@@ -33,6 +33,8 @@ template<typename T> inline T pa_ato_any(const char *str, int base, const String
 		++pos;
 		if (*pos == 'x' || *pos == 'X') {
 			++pos;
+			if (!isxdigit(*pos)) // 0x without digits
+				throw Exception("number.format", problem_source, problem_source ? "invalid number (int)" : "'%s' is an invalid number (int)", str);
 		}
 	}
 
@@ -42,6 +44,8 @@ template<typename T> inline T pa_ato_any(const char *str, int base, const String
 			++pos;
 			if (*pos == 'x' || *pos == 'X'){
 				++pos;
+				if (!isxdigit(*pos)) // 0x without digits
+					throw Exception("number.format", problem_source, problem_source ? "invalid number (int)" : "'%s' is an invalid number (int)", str);
 				base=16;
 			}
 		}
@@ -193,7 +197,7 @@ double pa_atod(const char* str, const String* problem_source /* never null */) {
 	if(str[0]=='0' && (str[1]=='x' || str[1]=='X')) {
 		// 0xABC
 		result=(double)pa_atoul(str, 0, problem_source);
-		return negative ? -result : result;
+		return negative && result != 0 ? -result : result; // not -0
 	}
 
 	char *error_pos;
@@ -203,7 +207,10 @@ double pa_atod(const char* str, const String* problem_source /* never null */) {
 		if(!isspace(c))
 			throw Exception("number.format", problem_source, "invalid number (double)");
 
-	return negative ? -result : result;
+	if(!pa_finite(result))
+		throw Exception("number.format", problem_source, pa_isnan(result) ? "invalid number (double)" : "out of range (double)");
+
+	return negative && result != 0 ? -result : result; // not -0
 }
 
 

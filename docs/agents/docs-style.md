@@ -1,6 +1,6 @@
 # Редакционная политика документации
 
-Редакционная политика документации репозитория. Применяется к русской и английской прозе в пользовательских документах: корневых и пакетных `README.md`, `CHANGELOG.md`, `docs/crypto.md`, `docs/crypto-bench.md`, `skills/README.md`, `docker/README.md`, `lab/**/README.md`, `upstream-patches/*.md`, `upstream-patches/*.textile` (синтаксис Textile, текст и типографика те же), `vscode.ext/README.md`, `vscode.ext/DEVELOPMENT.md` и `vscode.ext/**/README.md`.
+Редакционная политика документации репозитория. Применяется к русской и английской прозе в пользовательских документах: корневых и пакетных `README.md`, `CHANGELOG.md`, `docs/crypto.md`, `docs/crypto-bench.md`, `docs/apus_operators.txt`, `docs/apus_operators.ru.txt`, `skills/README.md`, `docker/README.md`, `lab/**/README.md`, `upstream-patches/*.md`, `upstream-patches/*.textile` (синтаксис Textile, текст и типографика те же), `vscode.ext/README.md`, `vscode.ext/DEVELOPMENT.md` и `vscode.ext/**/README.md`.
 
 ## Область применения
 

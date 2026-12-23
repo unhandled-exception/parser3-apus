@@ -35,6 +35,9 @@ upstream `master` на момент синхронизации и не меня
 ## Новые классы
 
 Apus добавляет новые публичные классы и не меняет существующие классы Parser3.
+Краткий справочник встроенных классов и методов в формате `operators`:
+[`docs/apus_operators.txt`](docs/apus_operators.txt) (английский),
+[`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt) (русский).
 
 ### Встроенные классы `apus/*`
 
@@ -301,7 +304,7 @@ upstream-патча (в него попадает только `parser3/`).
 Синхронизация идёт через PR из отдельной feature-ветки от `apus-dev`:
 
 ```sh
-git switch -c feature/<iid>-upstream-sync apus-dev
+git switch -c feature/<iid>-sync-upstream apus-dev
 tools/sync-upstream.sh
 ```
 
@@ -312,6 +315,9 @@ upstream-файлы попадают в `parser3/`, конфликты rename/d
 Скрипт отказывается работать в `apus-dev`, `master` и не-feature-ветках.
 Скрипт **не** коммитит и не пушит: результат проверьте, закоммитьте,
 запушьте feature-ветку и откройте PR в `apus-dev`.
+`parser3/ChangeLog` и `parser3/operators.*` остаются файлами upstream: история
+форка ведётся в `CHANGELOG.md`, справочник классов — в
+`docs/apus_operators.txt` и `docs/apus_operators.ru.txt`.
 
 Скрипт читает переменные: `UPSTREAM_REMOTE` (default `upstream`),
 `UPSTREAM_BRANCH` (default `master`) и `SYNC_TARGET` (default `apus-dev` —
@@ -421,6 +427,7 @@ Claude Code и Codex в репозитории есть плагин-мани�
 - `docs/agents/release.md` — чек-лист выпуска релиза.
 - `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
+- `docs/apus_operators.txt`, `docs/apus_operators.ru.txt` — справочник встроенных классов и методов форка в формате `operators` (включая временный `apus/legacy`); английская и русская версии.
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
 - `docs/parser3-bench.md` — бенчмарк Parser3: методика, опции, ограничения и базовый отчёт.
 - `docs/agents/upstream-patch.md` — что исключается из Apus-патча, как его собрать и как оформить самостоятельный патч для апстрима.

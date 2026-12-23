@@ -3,6 +3,11 @@
 $d[^date::create(2001;1;1)]
 ^d.create(2002;2;2)
 1. date: ^d.sql-string[]
+1.1 a failed create keeps the date: ^try-catch-comment{ ^d.create(9999;13;1) } ^d.sql-string[]
+1.2 today with an invalid offset keeps the date: ^try-catch-comment{ ^d.today[x] } ^d.sql-string[]
+$d[^date::create(9999;12;31;23;0;0)[UTC]]
+1.3 a failed create keeps the timezone: ^try-catch-comment{ ^d.create(9999;12;32;0;0;0)[SUB-9] } $d.TZ
+1.4 a failed roll keeps the timezone: ^try-catch-comment{ ^d.roll[TZ;SUB-9] } $d.TZ ^d.sql-string[]
 
 $t[^table::create{a^#0A1}]
 ^t.create{b^#0A2^#0A3}
@@ -23,6 +28,8 @@ $f[^file::create[text;a.txt;first]]
 $i[^image::create(1;1)]
 ^i.create(2;3)
 6. image: $i.width x $i.height
+6.1 the fields of the previous image are not kept: $i[^image::measure[019paf2001.gif]] ^i.create(2;3) ^i.html[]
+6.2 a letter absent in the font is a space: ^i.font[Мд;098font.gif](6) ^i.length[ё] = ^i.length[ ]
 
 $x[^xdoc::create{<a/>}]
 ^x.create{<b/>}
@@ -34,6 +41,7 @@ $m[^s.match[$r]]
 ^r.create[(a)(b)(c)]
 $m[^s.match[$r]]
 8. regex: $m.1 $m.2 $m.3
+8.1 an invalid option keeps the regex: ^try-catch-comment{ ^r.create[x;gu] } $r.pattern $r.options ^s.match[$r][]{X}
 
 $hf[^hashfile::open[463_a]]
 9. hashfile: ^try-catch{^hf.open[463_b]}

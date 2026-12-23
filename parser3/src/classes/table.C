@@ -26,7 +26,7 @@
 #include "pa_array.h"
 #include "pa_varray.h"
 
-volatile const char * IDENT_TABLE_C="$Id: table.C,v 1.394 2026/12/18 01:34:50 moko Exp $";
+volatile const char * IDENT_TABLE_C="$Id: table.C,v 1.399 2026/12/22 02:14:05 moko Exp $";
 
 // class
 
@@ -643,8 +643,16 @@ static void _save(Request& r, MethodParams& params) {
 
 	uint64_t size;
 	time_t atime, mtime, ctime;
-	if(do_append && file_stat(file_spec, size, atime, mtime, ctime, false) && size) // an empty file gets the column names too
+	char last='\n';
+
+	// @todo: check the file and write it under one lock: file_write_action_under_lock with own action, csv made before the lock
+	// NOW: the check and the write are separate, concurrent appends can write the column names twice or an extra line break,
+	// use a lock on .csv.lock for them: ^file:lock[file.csv.lock]{ ^t.save[append;file.csv] }
+
+	if(do_append && file_stat(file_spec, size, atime, mtime, ctime, false) && size){ // an empty file gets the column names too
 		output_column_names=false;
+		file_read_binary(file_spec, false, &last, size-1, 1); // a file without the last line break gets it
+	}
 
 	TableControlChars control_chars;
 	if(param_index<params.count())
@@ -661,6 +669,8 @@ static void _save(Request& r, MethodParams& params) {
 
 #ifdef USE_STRINGSTREAM
 	pa_stringstream ost(std::stringstream::out);
+	if(last != '\n')
+		ost << '\n';
 
 	table_to_csv(ost, table, control_chars, output_column_names);
 
@@ -670,6 +680,8 @@ static void _save(Request& r, MethodParams& params) {
 		file_write(r.charsets, file_spec, data_cstr, data.length(), true /* as text */, do_append);
 #else
 	String sdata;
+	if(last != '\n')
+		sdata << "\n";
 
 	table_to_csv(sdata, table, control_chars, output_column_names);
 
@@ -1121,7 +1133,6 @@ static void _sort(Request& r, MethodParams& params) {
 	bool reverse=params.count()>1 /*..[desc|asc|]*/ && params.as_no_junction(1, "order must not be code").as_string()=="desc"; // default=asc
 
 	Table& old_table=GET_SELF(r, VTable).table();
-	Table& new_table=*new Table(old_table.columns());
 
 	Table_seq_item* seq=new Table_seq_item[old_table.count()];
 	int i;
@@ -1129,7 +1140,7 @@ static void _sort(Request& r, MethodParams& params) {
 	// calculate key values
 	bool key_values_are_strings=true;
 	int old_count=old_table.count();
-	for(i=0; i<old_count; i++) {
+	for(i=0; i<old_count && (size_t)i<old_table.count(); i++) { // the key-maker can delete rows
 		old_table.set_current(i);
 		// calculate key value
 		seq[i].row=old_table[i];
@@ -1143,6 +1154,13 @@ static void _sort(Request& r, MethodParams& params) {
 			seq[i].value.d=value.as_expr_result().as_double();
 	}
 
+	// the key-maker can change the table, its rows can't be reordered then
+	bool changed=old_table.count()!=(size_t)old_count;
+	for(i=0; i<old_count && !changed; i++)
+		changed=old_table[i]!=seq[i].row;
+	if(changed)
+		throw Exception(PARSER_RUNTIME, 0, "table was changed by key-maker");
+
 	if(!r.charsets.source().isUTF8() && key_values_are_strings) { // Charset::strcmp_utf8 requires UTF-8
 		for(i=0; i<old_count; i++)
 			if(*seq[i].value.c_str)
@@ -1152,14 +1170,13 @@ static void _sort(Request& r, MethodParams& params) {
 	// sort keys
 	qsort(seq, old_count, sizeof(Table_seq_item), key_values_are_strings?sort_cmp_string:sort_cmp_double);
 
-	// reorder table as they require in 'seq'
+	// reorder table as they require in 'seq', in place: the other values of the table, like in foreach, see it
+	old_table.clear();
 	for(i=0; i<old_count; i++)
-		new_table+=Table::element_type(seq[reverse?old_count-1-i:i].row);
+		old_table+=Table::element_type(seq[reverse?old_count-1-i:i].row);
+	old_table.set_current(0);
 
 	delete[] seq;
-
-	// replace any previous table value
-	GET_SELF(r, VTable).set_table(new_table);
 }
 
 #ifndef DOXYGEN
@@ -1354,7 +1371,8 @@ static void _insert(Request& r, MethodParams& params) {
 			throw;
 		}
 	} else {
-		table.insert(table.current(), row_from_string(r, params));
+		Table::element_type row=row_from_string(r, params); // before the current row is taken: the processing can change the table
+		table.insert(table.current(), row);
 	}
 }
 
@@ -1601,8 +1619,11 @@ static void _select(Request& r, MethodParams& params) {
 	Table& result_table=*new Table(source_table.columns());
 
 	size_t size=source_table.count();
-	if(offset<0)
-		offset+=size;
+	int tail_offset=0, tail_limit=0; // a negative offset counts from the end of the matching rows: all of them are selected, then offset and limit are applied
+	if(offset<0 && limit>0){
+		tail_offset=offset; tail_limit=limit;
+		offset=0; limit=size;
+	}
 	if(size && limit>0 && offset>=0 && (size_t)offset<size){
 		Temp_current tcurrent(source_table);
 		size_t appended=0;
@@ -1635,7 +1656,14 @@ static void _select(Request& r, MethodParams& params) {
 		}
 	}
 
-	r.write(*new VTable(&result_table));
+	if(tail_offset){
+		Table& tail_table=*new Table(source_table.columns());
+		tail_offset+=result_table.count();
+		if(tail_offset>=0) // more than the matching rows: nothing, as before
+			tail_table.append(result_table, tail_offset, tail_limit);
+		r.write(*new VTable(&tail_table));
+	} else
+		r.write(*new VTable(&result_table));
 }
 
 

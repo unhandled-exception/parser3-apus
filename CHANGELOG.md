@@ -44,6 +44,40 @@
 
 ### Изменено
 
+- Синхронизация с upstream [master@5960f1ef6](https://github.com/artlebedev/parser3/commit/5960f1ef63bdd5685f793627096ec9a52f7d9c56)
+  (51 коммит с `70fcc092a`, tip от 2026-12-22, `v3.5.1-715-g5960f1ef6`,
+  версия upstream остаётся `3.5.2rc`). `$response:timeout` сообщает
+  `parser.interrupted` и выполняет код `^try`/`^cache`, если нативный метод
+  (`file::cgi`, `curl::load`) упал после таймаута со своим исключением.
+  `@unhandled_exception` не сбрасывает `$response:untaint`, поля и заголовки
+  при уже начатом ответе (`^response:stream`/websocket), а `^response:stream`
+  и `^websocket:send` сохраняют пробелы на границах частей и пустую строку
+  между SSE-событиями. В `^while` `^break` в условии завершает только текущую
+  итерацию, `^continue` запускает следующую. Изменение коллекции в key-maker
+  `^array.sort`/`^hash.sort`/`^table.sort` теперь приводит к исключению,
+  `^table.sort` сортирует таблицу на месте. Исправлены `hash.foreach`,
+  `^array.select` с `$.reverse`, `^array.compact[undef]`, `^hash.intersects`
+  с `_default`, `^table.locate`, `^table.select` с отрицательным `$.offset`,
+  `table.save[append]`, `^array.pop`, `^array.add`, а также операции `at`/`set`
+  массивов и хешей. Числа `0x` без hex-цифр, `nan`, `inf` и значения вне
+  диапазона отклоняются; `-0.00`, а также `^double.mod`, `^double.mul` и
+  `^double.div` дают `0` вместо `-0`. Константы `math`/`xnode`
+  неизменяемы, `^return(number)` и `^reflection:stack` копируют числовой
+  литерал. `json:string` передаёт `_default`-обработчику `$options.indent`,
+  позволяет менять сериализуемый массив и передаёт поля файла на уровень
+  глубже. `^regex.create` с ошибкой опции сохраняет прежнюю регулярку, вызов
+  конструктора как метода не ломает объект (`date`, `image`, `amqp`),
+  `date.roll[TZ]` при ошибке сохраняет часовой пояс. Обновлены
+  `image.text`/`length` в UTF-8, sqlite, base64, mail и amqp; обновлены
+  upstream-тесты 014, 027, 041, 063, 158, 200, 256, 262, 275, 287, 325, 339,
+  339-curl, 341, 377, 388-sql, 397, 398, 431, 435, 439, 457, 463, 465, 467,
+  480 и `tests/httpd/response-timeout/*` (#463).
+- `parser3/ChangeLog` и `parser3/operators.txt`/`.ru` остаются файлами upstream:
+  записи форка из `parser3/ChangeLog` удалены, `parser3/operators.*` возвращены
+  к upstream-версиям, справочник встроенных классов и методов форка перенесён
+  в `docs/apus_operators.txt` и `docs/apus_operators.ru.txt` (включая временный
+  `apus/legacy`); правило закреплено в `AGENTS.md`, плане и
+  `docs/agents/upstream-patch.md` (#463).
 - `apus build` на Linux всегда собирает Parser3 с hardening flags:
   `-D_FORTIFY_SOURCE=3` (пробник: при отказе `=3` берётся `=2`, при отказе
   обоих FORTIFY отключается с предупреждением), `-fstack-protector-strong`
