@@ -22,29 +22,33 @@ committing the merge commit.
    ```
 
    Look for new or changed core C++ methods, macros, APIs, helper patterns and
-   style conventions. Check behavior and security fixes that touch fork code
-   or open class tickets, in particular #441 (`apus/zfile`), #433
-   (`apus/markdown`), #363 and #458 follow-ups, and other planned classes.
+   style conventions. Check open class tickets, in particular #441
+   (`apus/zfile`), #433 (`apus/markdown`), #363 and #458 follow-ups, and other
+   planned classes against the upstream changes. Check behavior and security
+   fixes that touch fork code.
 
-2. Compare the fork with the upstream tip after the merge:
+2. Compare the merged fork tree with the upstream tip:
 
    ```sh
-   git diff <tip> 'HEAD:parser3' --name-status
-   git diff <tip> 'HEAD:parser3' --diff-filter=M
+   git diff <tip> "$(git write-tree):parser3" --name-status
+   git diff <tip> "$(git write-tree):parser3" --diff-filter=M
    ```
 
-   The second command shows the hunks of upstream-owned files modified by the
-   fork. Look for stale local hunks, duplicated helpers, conflicts with
-   upstream changes and places where upstream now provides an equivalent API
-   or behavior.
+   `git write-tree` reads the staged merge tree, so the commands also work
+   before committing the merge. After the merge commit, `HEAD:parser3` points
+   to the same tree. The second command shows the hunks of upstream-owned
+   files modified by the fork. Look for stale local hunks, duplicated helpers,
+   conflicts with upstream changes and places where upstream now provides an
+   equivalent API or behavior.
 
 3. Review the policy for editing upstream sources below and check every local
    hunk in upstream-owned files against it.
 
 4. Record the conclusions in the sync PR body (for example under
-   `## Upstream review`): what was adopted now, what became a follow-up
-   ticket, what was rejected with the reason, and the reviewed fork hunks
-   that stayed or were removed. If nothing applies, write that explicitly.
+   `## Upstream review`): what was taken into account during the sync (for
+   example, dropped fork hunks), what became a follow-up ticket, what was
+   rejected with the reason, and the reviewed fork hunks that stayed or were
+   removed. If nothing applies, write that explicitly.
 
 Do not mix fork improvements found by the review into the sync PR. Implement
 them in separate tickets and PRs from fresh `apus-dev` after the sync PR
@@ -53,8 +57,9 @@ merges.
 ## Editing upstream sources
 
 Fork-owned files inside `parser3/` (`apus_*`, `pa_apus_*`, `pa_vapus_*`,
-shared fork headers such as `apus_options.h`, fork-only libraries and golden
-`apus-*` tests) are our code: change them freely in the fork C++ style.
+shared fork headers such as `apus_string_bytes.h` or `apus_crypto_policy.h`,
+fork-only libraries and golden `apus-*` tests) are our code: change them
+freely in the fork C++ style.
 
 Upstream-owned files (`classes.C`, `pa_request.C`, `pa_random.*`,
 `Makefile.am`/`Makefile.in`, `configure.ac`, `pa_vfile.*` and similar) may be
@@ -83,5 +88,3 @@ On every sync, re-review every local hunk in upstream-owned files:
 - if upstream now provides an equivalent API or behavior, remove the fork
   duplicate or local fix;
 - never resolve a conflict by rewriting upstream code in the fork style.
-
-Record the outcome of this review in the sync PR.

@@ -71,7 +71,7 @@ Changes to extension or LSP hot paths (diagnostics, `codeAction`, hover, navigat
 
 ### Upstream sync
 
-Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `apus-dev`: it fetches upstream and stages a merge into the current branch with `merge.directoryRenames=true`. The script refuses to run on `apus-dev`, `master` and non-feature branches; it never commits or pushes. Resolve rename/delete conflicts, then commit, push and open a PR into `apus-dev`. Every sync also reviews the incoming upstream changes and the fork's divergence from the upstream tip, not just merge conflicts: follow `docs/agents/upstream-sync.md` and record the review in the sync PR. Fork changes that follow from the review go in separate tickets and PRs after the sync merges. See `README.md`.
+Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `apus-dev`: it fetches upstream and stages a merge into the current branch with `merge.directoryRenames=true`. The script refuses to run on `apus-dev`, `master` and non-feature branches; it never commits or pushes. Resolve rename/delete conflicts, then commit, push and open a PR into `apus-dev`. Every sync also reviews the incoming upstream changes and the fork's divergence from the upstream tip per `docs/agents/upstream-sync.md`, and records the review in the sync PR. See `README.md`.
 
 ### Questions
 

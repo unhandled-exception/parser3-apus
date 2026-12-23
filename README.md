@@ -320,10 +320,8 @@ upstream-файлы попадают в `parser3/`, конфликты rename/d
 `docs/apus_operators.txt` и `docs/apus_operators.ru.txt`.
 
 После staged merge и разрешения конфликтов просмотрите изменения upstream
-по чек-листу `docs/agents/upstream-sync.md`: новые C++ API и приёмы, расхождения
-форка с upstream и пересечения с открытыми тикетами классов. Выводы
-зафиксируйте в PR синхронизации, а изменения форка по итогам обзора выносите
-в отдельные тикеты и PR.
+и расхождения форка по чек-листу `docs/agents/upstream-sync.md`. Выводы
+зафиксируйте в PR синхронизации.
 
 Скрипт читает переменные: `UPSTREAM_REMOTE` (default `upstream`),
 `UPSTREAM_BRANCH` (default `master`) и `SYNC_TARGET` (default `apus-dev` —
