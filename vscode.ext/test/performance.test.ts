@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validateCatalog } from '@parser3-apus/catalog';
-import { parse } from '@parser3-apus/parser';
+import { offsetToPosition, parse } from '@parser3-apus/parser';
 import { pathToFileURL } from 'url';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
@@ -11,6 +11,7 @@ import {
   WorkspaceManager,
   collectDiagnostics,
   getCodeActionsForFile,
+  getCompletions,
   getDefinition,
   getHover,
   getReferences,
@@ -708,6 +709,18 @@ describe('representative workspace quick fixes', () => {
       const bulk = actions.find((action) => action.title.startsWith('Заменить все «'));
       expect(bulk).toBeDefined();
       expect(bulk!.edit!.changes![pathToFileURL(targetPath).href]).toHaveLength(30);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+
+      const text = file.text;
+      const offset = text.indexOf('$lMissing0');
+      const completion = getCompletions(
+        workspace,
+        pathToFileURL(targetPath).href,
+        offsetToPosition(text, offset + 1),
+      );
+      expect(completion.length).toBeGreaterThan(0);
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();

@@ -239,7 +239,8 @@ describe('LSP server over stdio', () => {
     );
     const mainFile = path.join(dir, 'main.p');
     const mainText = '@USE\nlib.p\n@main[]\n^Lib:run[1]\n^apus/crypto:aesGenKey[]\n^void:sql{select 1}\n';
-    fs.writeFileSync(mainFile, mainText);
+    const documentText = `${mainText}# ^\n"$"\n@CLASS\nVarClass\n@OPTIONS\nlocals\n@run[]\n  $lTest[1]\n  $\n`;
+    fs.writeFileSync(mainFile, documentText);
     const uri = pathToFileURL(mainFile).href;
     const client = new LspClient();
     try {
@@ -253,6 +254,9 @@ describe('LSP server over stdio', () => {
       expect(init.result.capabilities.referencesProvider).toBe(true);
       expect(init.result.capabilities.documentHighlightProvider).toBe(true);
       expect(init.result.capabilities.hoverProvider).toBe(true);
+      expect(init.result.capabilities.completionProvider).toEqual({
+        triggerCharacters: ['^', '$', '.', ':', '@', '#'],
+      });
       expect(init.result.capabilities.renameProvider).toEqual({ prepareProvider: true });
       expect(init.result.capabilities.codeActionProvider).toBeTruthy();
       expect(init.result.capabilities.documentLinkProvider).toBeTruthy();
@@ -261,7 +265,7 @@ describe('LSP server over stdio', () => {
       expect(init.result.capabilities.semanticTokensProvider.legend.tokenTypes).toContain('class');
       client.notify('initialized', {});
       client.notify('textDocument/didOpen', {
-        textDocument: { uri, languageId: 'parser3', version: 1, text: mainText },
+        textDocument: { uri, languageId: 'parser3', version: 1, text: documentText },
       });
       const def = await client.request('textDocument/definition', {
         textDocument: { uri },
@@ -289,6 +293,51 @@ describe('LSP server over stdio', () => {
         position: { line: 4, character: 2 },
       });
       expect(catalogDef.result).toEqual([]);
+
+      const completion = await client.request('textDocument/completion', {
+        textDocument: { uri },
+        position: { line: 3, character: 1 },
+      });
+      expect(
+        completion.result.map((item: { label: string }) => item.label),
+      ).toEqual(expect.arrayContaining(['if', 'use']));
+      const staticCompletion = await client.request('textDocument/completion', {
+        textDocument: { uri },
+        position: { line: 4, character: '^apus/crypto:'.length },
+      });
+      expect(
+        staticCompletion.result.map((item: { label: string }) => item.label),
+      ).toEqual(expect.arrayContaining(['aesGenKey', 'aesEncrypt']));
+      const manualCompletion = await client.request('textDocument/completion', {
+        textDocument: { uri },
+        position: { line: 3, character: 1 },
+        context: { triggerKind: 1 },
+      });
+      expect(
+        manualCompletion.result.map((item: { label: string }) => item.label),
+      ).toEqual(expect.arrayContaining(['if', 'use']));
+      const filteredCompletion = await client.request('textDocument/completion', {
+        textDocument: { uri },
+        position: { line: 6, character: 3 },
+        context: { triggerKind: 2, triggerCharacter: '^' },
+      });
+      expect(filteredCompletion.result).toEqual([]);
+      const directiveCompletion = await client.request('textDocument/completion', {
+        textDocument: { uri },
+        position: { line: 0, character: 1 },
+        context: { triggerKind: 2, triggerCharacter: '@' },
+      });
+      expect(
+        directiveCompletion.result.map((item: { label: string }) => item.label),
+      ).toEqual(expect.arrayContaining(['CLASS', 'USE']));
+      const variableCompletion = await client.request('textDocument/completion', {
+        textDocument: { uri },
+        position: { line: 14, character: 3 },
+        context: { triggerKind: 2, triggerCharacter: '$' },
+      });
+      expect(
+        variableCompletion.result.map((item: { label: string }) => item.label),
+      ).toContain('lTest');
       const refs = await client.request('textDocument/references', {
         textDocument: { uri },
         position: { line: 4, character: 2 },

@@ -111,6 +111,13 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   по графу `assignModule`, а также литеральный путь в `^router.assign` и
   `^self.router.assign`, ведущий к методу-маршруту `@/path`/`@/path<get>`.
   Rename контекстных переменных намеренно не поддерживается.
+- Автодополнение (`Ctrl+Space` и автотриггеры `^`, `$`, `.`, `:`, `@`, `#`):
+  локальные переменные, параметры, переменные `foreach`, поля, свойства, модули
+  и методы с учётом предков, PF2-цепочек и шаблонов; для `MAIN` — встроенные
+  операторы, для `^Class:`/`^Class::` — статические методы и конструкторы,
+  после `@` и `#@` — директивы. Карточка показывает сигнатуру и `##`-описание;
+  LSP не предлагает подсказки для динамических получателей, комментариев
+  и строк, а hash-контекст `render`/`include`/`router.assign` не обрабатывает.
 - Rename (`F2`) переименовывает локальные переменные, параметры, переменные
   `foreach`, алиасы моделей, поля классов и ORM-ключи, свойства
   `@GET_*`/`@SET_*`, модульные свойства `assignModule`, методы вместе с
@@ -375,6 +382,14 @@ file.
   path in `^router.assign` or `^self.router.assign` that leads to the route
   method `@/path`/`@/path<get>`. Context variable rename is intentionally
   unsupported.
+- Completion (`Ctrl+Space` and auto-triggers `^`, `$`, `.`, `:`, `@`, `#`):
+  locals, parameters, `foreach` variables, fields, properties, modules and
+  methods including ancestors, PF2 chains and templates; `MAIN` built-in
+  operators, `^Class:`/`^Class::` static methods and constructors, directives
+  after `@` and `#@`. The card shows the signature and `##` documentation;
+  the LSP does not offer suggestions for dynamic receivers, comments and
+  strings, and does not handle the `render`/`include`/`router.assign` hash
+  context.
 - Rename (`F2`) renames locals, parameters, `foreach` variables, model aliases,
   class fields and ORM keys, `@GET_*`/`@SET_*` properties, `assignModule` module
   properties, methods with overrides and statically resolved calls, and classes

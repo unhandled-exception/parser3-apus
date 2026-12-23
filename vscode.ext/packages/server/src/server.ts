@@ -28,6 +28,7 @@ import { getDocumentLinks, getLocalDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
 import { getDefinition, getReferences } from './navigation';
 import { getHoverForFile } from './hover';
+import { getCompletionsForFile } from './completion';
 import { getPrepareRename, getRenameEdits } from './rename';
 import {
   PublishedDiagnosticsSnapshot,
@@ -749,6 +750,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         referencesProvider: true,
         documentHighlightProvider: true,
         hoverProvider: true,
+        completionProvider: {
+          triggerCharacters: ['^', '$', '.', ':', '@', '#'],
+        },
         renameProvider: { prepareProvider: true },
         codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
         documentLinkProvider: { resolveProvider: false },
@@ -919,6 +923,28 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       });
     }
     return null;
+  });
+
+  connection.onCompletion(async (params, token) => {
+    if (token.isCancellationRequested || !workspace) return [];
+    const uri = params.textDocument.uri;
+    const located = workspace.locate(uri);
+    if (located.project && isIgnoredUri(located.project, uri)) return [];
+    const state = documents.ensureParsed(uri);
+    if (state && located.project) {
+      const text = state.document.getText();
+      const fresh = freshOpenDocument(uri, text);
+      const file = fresh ? fresh.file : localFileFor(uri, text, state.parsed);
+      return getCompletionsForFile(fresh?.project ?? located.project, file, params.position, {
+        isCancelled: () => token.isCancellationRequested,
+      });
+    }
+    if (located.file && located.project && usableWorkspace()) {
+      return getCompletionsForFile(located.project, located.file, params.position, {
+        isCancelled: () => token.isCancellationRequested,
+      });
+    }
+    return [];
   });
 
   connection.onPrepareRename(async (params, token) => {
