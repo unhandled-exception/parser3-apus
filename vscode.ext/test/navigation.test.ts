@@ -1491,7 +1491,8 @@ describe('navigation', () => {
     expect(fieldHover).toContain('Владелец: HashServices');
 
     const catalogHover = hoverText(ws, file, 'aesGenKey', 0, 1)!;
-    expect(catalogHover).toContain('apus/crypto:aesGenKey');
+    expect(catalogHover).toContain('^apus/crypto:aesGenKey[[bits]]');
+    expect(catalogHover).toContain('returns clean base64url secret');
     expect(catalogHover).toContain('Вид: static');
     expect(catalogHover).toContain('Происхождение: каталог (apus)');
 
@@ -1499,6 +1500,10 @@ describe('navigation', () => {
     expect(constructorHover).toContain('hash::create');
     expect(constructorHover).toContain('Вид: constructor');
     expect(constructorHover).toContain('Происхождение: каталог (builtin)');
+
+    const operatorHover = hoverText(ws, file, '^if(', 0, '^if'.length)!;
+    expect(operatorHover).toContain('^if(condition){then}{else}');
+    expect(operatorHover).toContain('Класс: MAIN');
 
     const hashKeyDeclHover = hoverText(ws, file, '$.post[hvs]', 0, '$.'.length)!;
     expect(hashKeyDeclHover).toContain('$.post');
@@ -2003,7 +2008,7 @@ describe('navigation', () => {
       ),
     ).toEqual([[uriOf(core), posOf(core, '$lDate.now', 0, '$lDate.'.length)]]);
     const catalogHover = hoverText(ws, core, '$lDate.now', 0, '$lDate.'.length)!;
-    expect(catalogHover).toContain('date.now');
+    expect(catalogHover).toContain('^date::now[]');
     expect(catalogHover).toContain('Класс: date');
     expect(catalogHover).toContain('каталог');
 

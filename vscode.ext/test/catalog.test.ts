@@ -5,6 +5,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CatalogManager,
+  generateBuiltinCatalog,
   generateBuiltinSource,
   loadCatalog,
   mergeLayers,
@@ -96,6 +97,332 @@ describe('catalog schema and validation', () => {
     const meta = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin-meta.json'), 'utf8'));
     expect(meta.parser3Version).toBeTruthy();
     expect(meta.apusVersion).toBeTruthy();
+  });
+
+  it('committed builtin methods match C++ registrations without phantom methods', () => {
+    const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
+    const cppOnly = generateBuiltinCatalog(path.resolve(root, '..'), {
+      includeDocumentation: false,
+    }).layer;
+    type StructuralClass = {
+      name: string;
+      base?: string;
+      methods: Array<{
+        name: string;
+        callSyntax: string;
+        arity?: { min: number; max: number };
+        flags?: string[];
+        aliasOf?: string;
+      }>;
+    };
+    const structure = (classes: StructuralClass[] | undefined) =>
+      new Map(
+        (classes ?? []).map((cls) => [
+          cls.name,
+          {
+            base: cls.base,
+            methods: cls.methods.map((method) => ({
+              name: method.name,
+              callSyntax: method.callSyntax,
+              arity: method.arity,
+              flags: method.flags,
+              aliasOf: method.aliasOf,
+            })),
+          },
+        ]),
+      );
+    const expected = structure(cppOnly.classes as StructuralClass[] | undefined);
+    const actual = structure(builtin.classes as StructuralClass[]);
+    expect([...actual.keys()].sort()).toEqual([...expected.keys()].sort());
+    for (const [className, classShape] of actual) {
+      expect(classShape, className).toEqual(expected.get(className));
+    }
+  });
+
+  it('enriches builtin and apus methods with documented signatures, descriptions and options', () => {
+    const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
+    const crypto = builtin.classes.find((c: { name: string }) => c.name === 'apus/crypto');
+    const aesEncrypt = crypto.methods.find((m: { name: string }) => m.name === 'aesEncrypt');
+    expect(aesEncrypt.signature).toBe('^apus/crypto:aesEncrypt[data;secret[;options]]');
+    expect(aesEncrypt.parameters).toEqual([
+      { name: 'data' },
+      { name: 'secret' },
+      { name: 'options', optional: true },
+    ]);
+    expect(aesEncrypt.description).toContain('encrypts string');
+    expect(aesEncrypt.description).not.toContain('$.mode');
+    expect(aesEncrypt.options).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'mode', defaultValue: 'gcm' }),
+        expect.objectContaining({ name: 'bits', defaultValue: '256' }),
+        expect.objectContaining({ name: 'format', defaultValue: 'base64url' }),
+        expect.objectContaining({ name: 'charset', defaultValue: 'UTF-8' }),
+      ]),
+    );
+    expect(aesEncrypt.optionsOpen).toBe(false);
+
+    const aesGenKey = crypto.methods.find((m: { name: string }) => m.name === 'aesGenKey');
+    expect(aesGenKey.signature).toBe('^apus/crypto:aesGenKey[[bits]]');
+    expect(aesGenKey.parameters).toEqual([{ name: 'bits', optional: true }]);
+    expect(aesGenKey.optionsOpen).toBe(true);
+
+    const legacy = builtin.classes.find((c: { name: string }) => c.name === 'apus/legacy');
+    const pgEncrypt = legacy.methods.find((m: { name: string }) => m.name === 'pgAESEncrypt');
+    expect(pgEncrypt.signature).toBe('^apus/legacy:pgAESEncrypt[data;key]');
+    expect(pgEncrypt.parameters).toEqual([{ name: 'data' }, { name: 'key' }]);
+    expect(pgEncrypt.description).toContain('legacy ciphertext');
+
+    const table = builtin.classes.find((c: { name: string }) => c.name === 'table');
+    const join = table.methods.find((m: { name: string }) => m.name === 'join');
+    expect(join.signature).toContain('^table.join[table]');
+    expect(join.parameters).toEqual([{ name: 'table' }]);
+    expect(join.options.map((o: { name: string }) => o.name)).toEqual(
+      expect.arrayContaining(['limit', 'offset']),
+    );
+    expect(join.optionsOpen).toBe(false);
+    const locate = table.methods.find((m: { name: string }) => m.name === 'locate');
+    expect(locate.options.map((o: { name: string }) => o.name)).toEqual(
+      expect.arrayContaining(['limit', 'offset', 'reverse']),
+    );
+    expect(table.methods.find((m: { name: string }) => m.name === 'rename').optionsOpen).toBe(true);
+    const fileClass = builtin.classes.find((c: { name: string }) => c.name === 'file');
+    expect(fileClass.methods.find((m: { name: string }) => m.name === 'exec').optionsOpen).toBe(false);
+    const hashClass = builtin.classes.find((c: { name: string }) => c.name === 'hash');
+    expect(hashClass.methods.find((m: { name: string }) => m.name === 'rename').optionsOpen).toBe(
+      true,
+    );
+    const amqpClass = builtin.classes.find((c: { name: string }) => c.name === 'amqp');
+    expect(amqpClass.methods.find((m: { name: string }) => m.name === 'consume').optionsOpen).toBe(
+      true,
+    );
+
+    const jsonClass = builtin.classes.find((c: { name: string }) => c.name === 'json');
+    const jsonString = jsonClass.methods.find((m: { name: string }) => m.name === 'string');
+    expect(jsonString.optionsOpen).toBe(false);
+    expect(jsonString.options.find((o: { name: string }) => o.name === 'date')).toEqual(
+      expect.objectContaining({ defaultValue: 'sql-string' }),
+    );
+    expect(jsonString.options.find((o: { name: string }) => o.name === 'table')).toEqual(
+      expect.objectContaining({ defaultValue: 'object' }),
+    );
+    expect(jsonString.options.find((o: { name: string }) => o.name === 'file')).not.toHaveProperty(
+      'defaultValue',
+    );
+
+    const arrayClass = builtin.classes.find((c: { name: string }) => c.name === 'array');
+    const arraySql = arrayClass.methods.find((m: { name: string }) => m.name === 'sql');
+    expect(arraySql.options.find((o: { name: string }) => o.name === 'limit')).not.toHaveProperty(
+      'defaultValue',
+    );
+    const arrayAppend = arrayClass.methods.find((m: { name: string }) => m.name === 'append');
+    expect(arrayAppend.parameters).toEqual([{ name: 'value', variadic: true }]);
+
+    const intClass = builtin.classes.find((c: { name: string }) => c.name === 'int');
+    expect(intClass.methods.find((m: { name: string }) => m.name === 'inc').signature).toBe(
+      '^int.inc(how much +)',
+    );
+    expect(intClass.methods.find((m: { name: string }) => m.name === 'sql').signature).toMatch(
+      /^\^int:sql\{query\}/,
+    );
+    const xnodeClass = builtin.classes.find((c: { name: string }) => c.name === 'xnode');
+    const xnodeSelect = xnodeClass.methods.find((m: { name: string }) => m.name === 'select');
+    expect(xnodeSelect.signature).toBe('^xnode.select[xpath/query/expression]');
+    expect(xnodeSelect.parameters).toEqual([{ name: 'xpath' }]);
+    const mainClass = builtin.classes.find((c: { name: string }) => c.name === 'MAIN');
+    expect(mainClass.methods.find((m: { name: string }) => m.name === 'rem').signature).toBe('^rem{}');
+    expect(mainClass.methods.find((m: { name: string }) => m.name === 'syslog').signature).toMatch(
+      /^\^syslog\[ident;message/,
+    );
+    expect(mainClass.methods.find((m: { name: string }) => m.name === 'process').parameters).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: 'caller.CLASS', optional: true })]),
+    );
+    expect(mainClass.methods.find((m: { name: string }) => m.name === 'untaint').parameters).toEqual(
+      [{ name: 'as-is', optional: true }, { name: 'code' }],
+    );
+    const dateClass = builtin.classes.find((c: { name: string }) => c.name === 'date');
+    const dateRoll = dateClass.methods.find((m: { name: string }) => m.name === 'roll');
+    expect(dateRoll.parameters).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: 'year' })]),
+    );
+    const regexClass = builtin.classes.find((c: { name: string }) => c.name === 'regex');
+    expect(regexClass.methods.find((m: { name: string }) => m.name === 'size').signature).toBe(
+      '^regex.size[]',
+    );
+
+    const dateCreate = dateClass.methods.find((m: { name: string }) => m.name === 'create');
+    expect(dateCreate.parameters).toEqual([{ name: 'days since epoch' }]);
+    expect(dateClass.methods.find((m: { name: string }) => m.name === 'int').signature).toBe(
+      '^date.int[]',
+    );
+    expect(dateClass.methods.find((m: { name: string }) => m.name === 'double').signature).toBe(
+      '^date.double[]',
+    );
+    const count = table.methods.find((m: { name: string }) => m.name === 'count');
+    expect(count.signature).toBe('^table.count[]');
+    expect(count.parameters).toEqual([]);
+
+    for (const cls of builtin.classes as Array<{
+      methods: Array<{ name: string; signature?: string; description?: string }>;
+    }>) {
+      for (const method of cls.methods) {
+        if (method.signature) {
+          for (const [open, close] of [
+            ['[', ']'],
+            ['{', '}'],
+            ['(', ')'],
+          ] as const) {
+            expect(method.signature.split(open).length, method.name).toBe(
+              method.signature.split(close).length,
+            );
+          }
+        }
+        if (method.description !== undefined) {
+          expect(method.description).not.toMatch(/[А-Яа-яЁё]/);
+        }
+      }
+    }
+  });
+
+  it('generates documented metadata from fixture docs, uses comment fallback and ignores phantom methods', () => {
+    const dir = tmpDir();
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'classes'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'types'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'parser3', 'src', 'classes', 'foo.C'),
+      `class MFoo: public Methoded {\npublic:\n\tMFoo();\n};\n\nDECLARE_CLASS_VAR(foo, new MFoo);\n\nMFoo::MFoo(): Methoded("foo") {\n\t// ^foo.bar[a;b]\n\tadd_native_method("bar", Method::CT_DYNAMIC, _bar, 1, 2);\n\t// ^foo.baz[[x]] описание baz\n\tadd_native_method("baz", Method::CT_DYNAMIC, _baz, 0, 1);\n\t// ^foo.commentonly[a;b]\n\tadd_native_method("commentonly", Method::CT_DYNAMIC, _commentonly, 1, 2);\n\tadd_native_method("vararg", Method::CT_DYNAMIC, _vararg, 1, 10000);\n\tadd_native_method("multi", Method::CT_DYNAMIC, _multi, 0, 1);\n\tadd_native_method("repeat", Method::CT_DYNAMIC, _repeat, 1, 10000);\n\tadd_native_method("apusdoc", Method::CT_DYNAMIC, _apusdoc, 1, 1);\n\tadd_native_method("openopt", Method::CT_DYNAMIC, _openopt, 0, 0);\n\tadd_native_method("qux", Method::CT_DYNAMIC, _qux, 0, 0);\n}\n\nclass MTable: public Methoded {\npublic:\n\tMTable();\n};\n\nDECLARE_CLASS_VAR(table, new MTable);\n\nMTable::MTable(): Methoded("table") {\n\tadd_native_method("create", Method::CT_DYNAMIC, _create, 1, 3);\n\tadd_native_method("set", Method::CT_DYNAMIC, _set, 1, 3);\n}\n`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'parser3', 'operators.txt'),
+      `operators\n    ^ghost[] не должно попасть в каталог\n\nfoo\n    ^foo.bar[a;b][[$.limit(1)]]\n        описание bar\n        $.limit[value] default 1 ограничение\n            подробнее о лимите\n        etc\n    ^foo.vararg[a;*rest]\n        вариадический метод\n    ^foo.repeat[a;value...]\n        вариадический метод из документации\n    ^foo.multi[\n        $.first(true)  первый флаг\n                       вторая строка флага\n    ]\n        многострочный метод\n    ^other.qux[]\n        чужой класс не должен привязаться\n    ^foo.ghost[]\n        фантомный метод\n`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'apus_operators.txt'),
+      `foo\n    ^foo.bar[a;b]\n        apus bar\n        $.extra[value] default x\n    ^foo.apusdoc[value]\n        apus описание\n        $.mode[gcm|cbc] default gcm\n    ^foo.openopt[]\n        открытая опция\n        $.mode[] и т. д.\n`,
+    );
+    const generated = generateBuiltinSource(dir);
+    const layer = JSON.parse(generated);
+    const foo = layer.classes.find((c: { name: string }) => c.name === 'foo');
+    expect(foo).toBeDefined();
+    const bar = foo.methods.find((m: { name: string }) => m.name === 'bar');
+    expect(bar).toMatchObject({
+      signature: '^foo.bar[a;b][[$.limit(1)]]',
+      parameters: [{ name: 'a' }, { name: 'b' }],
+      description: expect.stringContaining('описание bar'),
+      optionsOpen: true,
+    });
+    expect(bar.description).toContain('apus bar');
+    expect(bar.options).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'limit',
+          description: expect.stringContaining('ограничение подробнее о лимите'),
+          defaultValue: '1',
+        }),
+        expect.objectContaining({ name: 'extra', defaultValue: 'x' }),
+      ]),
+    );
+    const baz = foo.methods.find((m: { name: string }) => m.name === 'baz');
+    expect(baz).toMatchObject({
+      signature: '^foo.baz[[x]]',
+      parameters: [{ name: 'x', optional: true }],
+      optionsOpen: true,
+    });
+    expect(baz.description).toBeUndefined();
+    const commentonly = foo.methods.find((m: { name: string }) => m.name === 'commentonly');
+    expect(commentonly).toMatchObject({
+      signature: '^foo.commentonly[a;b]',
+      parameters: [{ name: 'a' }, { name: 'b' }],
+      optionsOpen: true,
+    });
+    expect(commentonly.description).toBeUndefined();
+    const vararg = foo.methods.find((m: { name: string }) => m.name === 'vararg');
+    expect(vararg.parameters).toEqual([{ name: 'a' }, { name: 'rest', variadic: true }]);
+    const repeat = foo.methods.find((m: { name: string }) => m.name === 'repeat');
+    expect(repeat.parameters).toEqual([{ name: 'a' }, { name: 'value', variadic: true }]);
+    const multi = foo.methods.find((m: { name: string }) => m.name === 'multi');
+    expect(multi.signature).toBe('^foo.multi[\n$.first(true)\n]');
+    expect(multi.description).toBe('многострочный метод');
+    expect(multi.options).toEqual([expect.objectContaining({ name: 'first' })]);
+    expect(multi.options?.[0]).not.toHaveProperty('defaultValue');
+    expect(multi.options?.[0]?.description).toContain('первый флаг');
+    expect(multi.options?.[0]?.description).toContain('вторая строка флага');
+    const apusdoc = foo.methods.find((m: { name: string }) => m.name === 'apusdoc');
+    expect(apusdoc).toMatchObject({
+      signature: '^foo.apusdoc[value]',
+      parameters: [{ name: 'value' }],
+      description: 'apus описание',
+      options: [expect.objectContaining({ name: 'mode', defaultValue: 'gcm' })],
+      optionsOpen: false,
+    });
+    const openopt = foo.methods.find((m: { name: string }) => m.name === 'openopt');
+    expect(openopt.optionsOpen).toBe(true);
+    const qux = foo.methods.find((m: { name: string }) => m.name === 'qux');
+    expect(qux.signature).toBeUndefined();
+    expect(qux.optionsOpen).toBe(true);
+    expect(foo.methods.map((m: { name: string }) => m.name)).not.toContain('ghost');
+  });
+
+  it('validates method metadata in overlays and freezes it on merge', () => {
+    const valid = validateLayer({
+      schemaVersion: 1,
+      classes: [
+        {
+          id: 'class.foo',
+          name: 'foo',
+          methods: [
+            {
+              name: 'bar',
+              callSyntax: 'dynamic',
+              signature: '^foo.bar[a]',
+              parameters: [{ name: 'a', optional: true }],
+              description: 'текст',
+              options: [{ name: 'limit', defaultValue: '1', description: 'лимит' }],
+              optionsOpen: false,
+            },
+          ],
+        },
+      ],
+    });
+    expect(valid.ok).toBe(true);
+    const invalid = validateLayer({
+      schemaVersion: 1,
+      classes: [
+        {
+          id: 'class.foo',
+          name: 'foo',
+          methods: [{ name: 'bar', callSyntax: 'dynamic', options: [{ name: 'x', extra: true }] }],
+        },
+      ],
+    });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.errors[0].pointer).toContain('/options/0/extra');
+
+    const parameters = [{ name: 'a' }];
+    const options = [{ name: 'limit' }];
+    const snapshot = mergeLayers([
+      {
+        origin: 'builtin',
+        layer: {
+          schemaVersion: 1,
+          classes: [
+            {
+              id: 'class.foo',
+              name: 'foo',
+              methods: [{ name: 'bar', callSyntax: 'dynamic', parameters, options }],
+            },
+          ],
+        },
+      },
+    ]);
+    const method = snapshot.classByName.get('foo')!.methods[0]!;
+    expect(method.parameters).toEqual(parameters);
+    expect(method.options).toEqual(options);
+    expect(method.parameters).not.toBe(parameters);
+    expect(method.options).not.toBe(options);
+    expect(Object.isFrozen(method.parameters)).toBe(true);
+    expect(Object.isFrozen(method.options)).toBe(true);
+    expect(Object.isFrozen(method.parameters![0])).toBe(true);
   });
 
   it('generator is deterministic', () => {

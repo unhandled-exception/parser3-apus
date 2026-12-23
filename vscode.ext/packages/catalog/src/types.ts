@@ -2,12 +2,29 @@ export type CallSyntax = 'static' | 'dynamic' | 'any';
 export type SqlDialect = 'any' | 'mysql' | 'postgres' | 'sqlite' | 'ansi' | 'oracle' | 'mssql';
 export type Origin = 'builtin' | 'apus' | 'user' | 'project';
 
+export interface MethodParameterDefinition {
+  name: string;
+  optional?: boolean;
+  variadic?: boolean;
+}
+
+export interface MethodOptionDefinition {
+  name: string;
+  description?: string;
+  defaultValue?: string;
+}
+
 export interface MethodDefinition {
   name: string;
   callSyntax: CallSyntax;
   arity?: { min: number; max: number };
   aliasOf?: string;
   flags?: string[];
+  signature?: string;
+  parameters?: MethodParameterDefinition[];
+  description?: string;
+  options?: MethodOptionDefinition[];
+  optionsOpen?: boolean;
 }
 
 export interface ClassDefinition {

@@ -206,7 +206,8 @@ function describeCatalogMethod(
       : []),
     `Происхождение: каталог (${cls.origin ?? 'builtin'})`,
   ];
-  return markdownHover(`${cls.name}${sep}${method.name}`, undefined, meta);
+  const signature = method.signature ?? `${cls.name}${sep}${method.name}`;
+  return markdownHover(signature, method.description, meta);
 }
 
 function describeModuleBinding(

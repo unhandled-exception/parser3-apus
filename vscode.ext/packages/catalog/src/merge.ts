@@ -19,6 +19,14 @@ function freezeClass(cls: NormalizedClass): NormalizedClass {
   for (const m of cls.methods) {
     Object.freeze(m.arity);
     if (m.flags) Object.freeze(m.flags);
+    if (m.parameters) {
+      for (const parameter of m.parameters) Object.freeze(parameter);
+      Object.freeze(m.parameters);
+    }
+    if (m.options) {
+      for (const option of m.options) Object.freeze(option);
+      Object.freeze(m.options);
+    }
     Object.freeze(m);
   }
   Object.freeze(cls.methods);
@@ -81,7 +89,13 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
     for (const cls of layer.classes ?? []) {
       const normalized: NormalizedClass = {
         ...cls,
-        methods: cls.methods.map((m) => ({ ...m })),
+        methods: cls.methods.map((m) => ({
+          ...m,
+          ...(m.parameters
+            ? { parameters: m.parameters.map((parameter) => ({ ...parameter })) }
+            : {}),
+          ...(m.options ? { options: m.options.map((option) => ({ ...option })) } : {}),
+        })),
         origin: originFor(origin, cls.name),
       };
       const existingByName = [...classMap.values()].find((c) => c.name === cls.name && c.id !== cls.id);
