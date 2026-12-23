@@ -347,77 +347,148 @@ export function locationAt(file: IndexedFile, range: Range): TextRangeLocation {
 
 
 
-export function extractClassPathLiterals(text: string): string[] {
-  const results: string[] = [];
-  // Сканировать только тела @auto/@conf? Статическое извлечение из всего auto.p
-  // подходит: литеральные присваивания $CLASS_PATH однозначны; вычисляемые
-  // (с $ внутри) игнорируются.
-  let index = 0;
-  while (true) {
-    const pos = text.indexOf('$CLASS_PATH', index);
-    if (pos < 0) break;
-    index = pos + '$CLASS_PATH'.length;
-    let i = index;
-    while (i < text.length && /\s/.test(text[i])) i++;
-    if (text[i] !== '[') continue;
-    // Ищем парную ], учитывая скобки и кавычки.
-    const open = i;
+interface ClassPathMutationInfo {
+  entries: string[];
+  hasDynamic: boolean;
+}
+
+const CLASS_PATH_TABLE_LINE_SPLIT_RE = /\r?\n/;
+
+function isClassPathWhitespace(ch: string | undefined): boolean {
+  return ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n';
+}
+
+function firstClassPathCell(line: string): string {
+  let end = 0;
+  while (end < line.length && line[end] !== ' ' && line[end] !== '\t' && line[end] !== '\r') {
+    end++;
+  }
+  return line.slice(0, end);
+}
+
+function classPathInfoFromTableBody(body: string): ClassPathMutationInfo {
+  const entries: string[] = [];
+  let hasDynamic = false;
+  const lines = body.split(CLASS_PATH_TABLE_LINE_SPLIT_RE);
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li]!;
+    const trimmedLine = line.trim();
+    if (li === 0) {
+      const firstCell = firstClassPathCell(trimmedLine);
+      if (firstCell === 'path' || firstCell === 'class_path' || firstCell === 'column') continue;
+    }
+    if (!trimmedLine || trimmedLine.startsWith('#')) continue;
+    const cell = firstClassPathCell(trimmedLine);
+    if (!cell) continue;
+    if (cell.includes('$') || cell.includes('^')) {
+      hasDynamic = true;
+      continue;
+    }
+    entries.push(cell);
+  }
+  return { entries, hasDynamic };
+}
+
+function classPathInfoFromLiteralContent(content: string): ClassPathMutationInfo {
+  const trimmed = content.trim();
+  if (!trimmed) return { entries: [], hasDynamic: false };
+  if (trimmed.startsWith('^table::create')) {
+    let i = '^table::create'.length;
+    while (i < trimmed.length && isClassPathWhitespace(trimmed[i])) i++;
+    if (trimmed[i] === '[') {
+      let depth = 0;
+      for (; i < trimmed.length; i++) {
+        if (trimmed[i] === '[') depth++;
+        else if (trimmed[i] === ']') {
+          depth--;
+          if (depth === 0) {
+            i++;
+            break;
+          }
+        }
+      }
+    }
+    while (i < trimmed.length && isClassPathWhitespace(trimmed[i])) i++;
+    if (trimmed[i] !== '{') return { entries: [], hasDynamic: true };
+    const braceOpen = i;
     let depth = 0;
-    let j = open;
-    for (; j < text.length; j++) {
-      const ch = text[j];
-      if (ch === '^') {
+    let j = i;
+    for (; j < trimmed.length; j++) {
+      if (trimmed[j] === '^') {
         j++;
         continue;
       }
-      if (ch === '[') depth++;
-      else if (ch === ']') {
+      if (trimmed[j] === '{') depth++;
+      else if (trimmed[j] === '}') {
         depth--;
         if (depth === 0) break;
       }
     }
-    if (j >= text.length) continue;
-    const content = text.slice(open + 1, j);
-    if (content.includes('append') || /\[[^\]]*\$/.test(content)) continue;
-    // Табличная форма: ^table::create{...}
-    const tableMatch = /\^table::create\s*(?:\[[^\]]*\])?\s*\{/.exec(content);
-    if (tableMatch) {
-      const braceOpen = content.indexOf('{', tableMatch.index);
-      let braceDepth = 0;
-      let k = braceOpen;
-      for (; k < content.length; k++) {
-        if (content[k] === '^') {
-          k++;
-          continue;
-        }
-        if (content[k] === '{') braceDepth++;
-        else if (content[k] === '}') {
-          braceDepth--;
-          if (braceDepth === 0) break;
-        }
-      }
-      const body = content.slice(braceOpen + 1, k);
-      const lines = body.split(/\r?\n/);
-      for (let li = 0; li < lines.length; li++) {
-        const line = lines[li];
-        if (li === 0) {
-          // Строка заголовка table::create (например, "path")
-          const firstCell = line.split(/[\t ]/)[0]?.trim() ?? '';
-          if (firstCell === 'path' || firstCell === 'class_path' || firstCell === 'column') continue;
-        }
-        if (!line.trim() || line.trim().startsWith('#')) continue;
-        const cell = line.split(/[\t ]+/)[0]?.trim();
-        if (cell && !cell.includes('$') && !cell.includes('^')) results.push(cell);
-      }
+    if (j >= trimmed.length) return { entries: [], hasDynamic: true };
+    return classPathInfoFromTableBody(trimmed.slice(braceOpen + 1, j));
+  }
+  if (
+    trimmed.includes('$') ||
+    trimmed.includes('^') ||
+    trimmed.includes('{') ||
+    trimmed.includes('}')
+  ) {
+    return { entries: [], hasDynamic: true };
+  }
+  return { entries: [trimmed], hasDynamic: false };
+}
+
+function extractClassPathMutationInfo(
+  text: string,
+  parsed: ParseResult,
+): ClassPathMutationInfo {
+  const events: Array<{ start: number; info: ClassPathMutationInfo }> = [];
+  for (const call of parsed.symbols.calls) {
+    if (call.methodName !== 'append' || call.callSyntax !== 'method') continue;
+    const segments = call.receiverSegments;
+    if (!segments || segments.length !== 1) continue;
+    if (segments[0]!.replace(/^\$/, '') !== 'CLASS_PATH') continue;
+    const entries: string[] = [];
+    let hasDynamic = call.arguments.length === 0;
+    for (const argument of call.arguments) {
+      const info = classPathInfoFromLiteralContent(
+        text.slice(argument.contentRange.start, argument.contentRange.end),
+      );
+      entries.push(...info.entries);
+      if (info.hasDynamic) hasDynamic = true;
+    }
+    events.push({ start: call.range.start, info: { entries, hasDynamic } });
+  }
+  for (const occurrence of parsed.symbols.variables) {
+    if (
+      occurrence.kind !== 'write' ||
+      occurrence.rawName !== 'CLASS_PATH' ||
+      occurrence.propertyChain.length !== 0
+    ) {
       continue;
     }
-    // Строковая форма: $CLASS_PATH[/lib] или $CLASS_PATH[lib]
-    const trimmed = content.trim();
-    if (trimmed && !trimmed.includes('$') && !trimmed.includes('^') && !/[{}]/.test(trimmed)) {
-      results.push(trimmed);
-    }
+    const construct = occurrence.node.children
+      .map((child) => child.node)
+      .find((node): node is CstNode => !!node && /Constructor$/.test(node.type));
+    const info = construct
+      ? classPathInfoFromLiteralContent(
+          text.slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1)),
+        )
+      : { entries: [], hasDynamic: true };
+    events.push({ start: occurrence.range.start, info });
   }
-  return results;
+  events.sort((a, b) => a.start - b.start);
+  const entries: string[] = [];
+  let hasDynamic = false;
+  for (const event of events) {
+    entries.push(...event.info.entries);
+    if (event.info.hasDynamic) hasDynamic = true;
+  }
+  return { entries, hasDynamic };
+}
+
+export function extractClassPathLiterals(text: string): string[] {
+  return extractClassPathMutationInfo(text, parse(text)).entries;
 }
 
 export function isRouterAssignCall(call: CallSite): boolean {
@@ -589,6 +660,7 @@ export class ProjectIndex {
   private indexExclude: string[] = [];
   private indexConfigKey = '';
   private classPathSourcePaths = new Set<string>();
+  private hasDynamicClassPathMutation = false;
   private stats = {
     filesParsed: 0,
     metadataRebuilds: 0,
@@ -871,6 +943,16 @@ export class ProjectIndex {
     );
   }
 
+  private fileHasClassPathMutation(file: { text: string; parse: ParseResult }): boolean {
+    if (!file.text.includes('CLASS_PATH')) return false;
+    const mutation = extractClassPathMutationInfo(file.text, file.parse);
+    return mutation.entries.length > 0 || mutation.hasDynamic;
+  }
+
+  private allowsSuffixClassPathFallback(): boolean {
+    return !this.hasDynamicClassPathMutation;
+  }
+
   private projectConfigKey(snapshot: NormalizedSnapshot, docRoot: string): string {
     return JSON.stringify([
       docRoot,
@@ -942,7 +1024,9 @@ export class ProjectIndex {
     this.methodsByClass.clear();
     this.baseByClass.clear();
     this.documentRoot = path.resolve(this.root, this.snapshot.project.documentRoot ?? '.');
-    this.classPath = yield* this.computeClassPathSteps(this.documentRoot);
+    this.classPath = [];
+    this.classPathSourcePaths = new Set();
+    this.hasDynamicClassPathMutation = false;
     this.indexConfigKey = this.projectConfigKey(this.snapshot, this.documentRoot);
     this.hasCustomUse = false;
     const settings = this.snapshot.project;
@@ -990,6 +1074,7 @@ export class ProjectIndex {
       this.indexSuffixPath(filePath);
       this.parseCache.set(filePath, { text: overlay.text, parse: overlay.parse });
     }
+    this.classPath = yield* this.computeClassPathSteps(this.documentRoot);
     // Определяем пользовательские перехваты MAIN:use/@autouse до разрешения включений.
     this.hasCustomUse = yield* this.computeCustomUseSteps();
     // Разрешаем включения итеративно, пока не появятся новые достижимые файлы.
@@ -1028,24 +1113,40 @@ export class ProjectIndex {
   private *computeClassPathSteps(
     documentRoot: string = this.documentRoot,
   ): Generator<void, string[], void> {
-    let entries: string[];
+    this.hasDynamicClassPathMutation = false;
     if (this.snapshot.project.classPathRoots && this.snapshot.project.classPathRoots.length > 0) {
-      entries = [...this.snapshot.project.classPathRoots];
-    } else {
-      entries = yield* this.collectClassPathEntriesSteps(documentRoot);
+      this.classPathSourcePaths = new Set();
+      return this.snapshot.project.classPathRoots.map((entry) => {
+        const normalized = entry.replace(/\\/g, '/');
+        if (normalized.startsWith('/')) {
+          return path.join(documentRoot, normalized);
+        }
+        return path.resolve(documentRoot, normalized);
+      });
     }
-    return entries.map((entry) => {
+    const collected = yield* this.collectClassPathEntriesSteps(documentRoot);
+    this.classPathSourcePaths = collected.sourcePaths;
+    this.hasDynamicClassPathMutation = collected.hasDynamic;
+    return collected.entries.map(({ entry, base }) => {
       const normalized = entry.replace(/\\/g, '/');
       if (normalized.startsWith('/')) {
         return path.join(documentRoot, normalized);
       }
-      return path.resolve(documentRoot, normalized);
+      return path.resolve(base, normalized);
     });
   }
 
   private *collectClassPathEntriesSteps(
     documentRoot: string,
-  ): Generator<void, string[], void> {
+  ): Generator<
+    void,
+    {
+      entries: Array<{ entry: string; base: string }>;
+      hasDynamic: boolean;
+      sourcePaths: Set<string>;
+    },
+    void
+  > {
     // Собираем файлы цепочки auto.p (сначала корень, затем более глубокие auto.p)
     // и идём по литеральным включениям @USE/^use из auto.p к config-файлам,
     // которые могут содержать литералы $CLASS_PATH в @conf/@auto.
@@ -1063,8 +1164,10 @@ export class ProjectIndex {
       return a < b ? -1 : 1;
     });
     const seen = new Set<string>();
-    const extracted: string[] = [];
-    this.classPathSourcePaths = new Set<string>();
+    const legacyPaths = new Set<string>();
+    const entries: Array<{ entry: string; base: string }> = [];
+    const sourcePaths = new Set<string>();
+    let hasDynamic = false;
     let guard = 0;
     const visit = (source: string): void => {
       if (seen.has(source) || guard++ > 100) return;
@@ -1084,8 +1187,11 @@ export class ProjectIndex {
         }
         parsed = this.parseCached(canonical, text);
       }
-      this.classPathSourcePaths.add(canonical);
-      extracted.push(...extractClassPathLiterals(text));
+      sourcePaths.add(canonical);
+      legacyPaths.add(canonical);
+      const mutation = extractClassPathMutationInfo(text, parsed);
+      if (mutation.hasDynamic) hasDynamic = true;
+      for (const entry of mutation.entries) entries.push({ entry, base: documentRoot });
       // Идём по статическим включениям из auto.p/config-файлов к config-файлам.
       const follow = (rawPath: string): void => {
         const normalized = rawPath.replace(/\\/g, '/');
@@ -1108,7 +1214,22 @@ export class ProjectIndex {
       visit(autoFile);
       yield;
     }
-    return extracted;
+    const projectFiles = [...this.files.values()].sort((a, b) =>
+      a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+    );
+    for (let index = 0; index < projectFiles.length; index++) {
+      if (index > 0 && index % INDEX_YIELD_EVERY === 0) yield;
+      const file = projectFiles[index]!;
+      if (file.external || legacyPaths.has(file.path)) continue;
+      if (!file.text.includes('CLASS_PATH')) continue;
+      const mutation = extractClassPathMutationInfo(file.text, file.parse);
+      if (mutation.entries.length === 0 && !mutation.hasDynamic) continue;
+      sourcePaths.add(file.path);
+      if (mutation.hasDynamic) hasDynamic = true;
+      const base = path.dirname(file.path);
+      for (const entry of mutation.entries) entries.push({ entry, base });
+    }
+    return { entries, hasDynamic, sourcePaths };
   }
 
   private parseCached(filePath: string, text: string): ParseResult {
@@ -1205,12 +1326,14 @@ export class ProjectIndex {
     if (this.hasCustomUse) return [];
     const direct = this.resolveIncludePathDirect(originFile, rawPath);
     if (direct) return [direct];
+    if (!this.allowsSuffixClassPathFallback()) return [];
     return this.findFilesBySuffix(rawPath);
   }
 
   private resolveIncludePath(originFile: string, rawPath: string): string | undefined {
     const direct = this.resolveIncludePathDirect(originFile, rawPath);
     if (direct) return direct;
+    if (!this.allowsSuffixClassPathFallback()) return undefined;
     const candidates = this.findFilesBySuffix(rawPath);
     return candidates.length === 1 ? candidates[0] : undefined;
   }
@@ -1338,6 +1461,7 @@ export class ProjectIndex {
     const ancestorMatches = collectMatches(this.templateAncestorRoots(originFile));
     if (ancestorMatches.size > 1) return undefined;
     if (ancestorMatches.size === 1) return [...ancestorMatches][0];
+    if (!this.allowsSuffixClassPathFallback()) return undefined;
     const suffixMatches = this.findFilesBySuffix(p);
     return suffixMatches.length === 1 ? suffixMatches[0] : undefined;
   }
@@ -2110,6 +2234,7 @@ export class ProjectIndex {
   private resolveClassDefPathCandidates(originFile: string, rawPath: string): string[] {
     const direct = this.resolveIncludePathDirect(originFile, rawPath);
     if (direct) return [direct];
+    if (!this.allowsSuffixClassPathFallback()) return [];
     return this.findFilesBySuffix(rawPath);
   }
 
@@ -3485,14 +3610,20 @@ export class ProjectIndex {
     this.files.set(filePath, file);
     this.invalidateDerivedCaches();
     this.indexSuffixPath(filePath);
-    // Если открытый auto.p/config меняет CLASS_PATH, обновляем индекс
+    // Если открытый файл меняет литеральные мутации CLASS_PATH, обновляем индекс
     // (parse cache и оверлеи делают это дешёвым и сохраняют unsaved-текст).
     if (
       this.classPathSourcePaths.has(filePath) ||
-      path.basename(filePath).toLowerCase() === 'auto.p'
+      path.basename(filePath).toLowerCase() === 'auto.p' ||
+      this.fileHasClassPathMutation(file)
     ) {
+      const previousClassPath = this.classPath.join('\0');
+      const previousDynamic = this.hasDynamicClassPathMutation;
       const newClassPath = yield* this.computeClassPathSteps(this.documentRoot);
-      if (newClassPath.join('\0') !== this.classPath.join('\0')) {
+      if (
+        newClassPath.join('\0') !== previousClassPath ||
+        this.hasDynamicClassPathMutation !== previousDynamic
+      ) {
         yield* this.initializeSteps();
         return;
       }
@@ -4129,6 +4260,23 @@ export class ProjectIndex {
     this.files.set(canonical, file);
     this.invalidateDerivedCaches();
     this.indexSuffixPath(canonical);
+    if (
+      this.classPathSourcePaths.has(canonical) ||
+      path.basename(canonical).toLowerCase() === 'auto.p' ||
+      this.fileHasClassPathMutation(file)
+    ) {
+      const previousClassPath = this.classPath.join('\0');
+      const previousDynamic = this.hasDynamicClassPathMutation;
+      const newClassPath = runStepsSync(this.computeClassPathSteps(this.documentRoot));
+      this.classPath = newClassPath;
+      if (
+        newClassPath.join('\0') !== previousClassPath ||
+        this.hasDynamicClassPathMutation !== previousDynamic
+      ) {
+        if (this.initialized) runStepsSync(this.initializeSteps());
+        return true;
+      }
+    }
     this.updateCoreSymbolsForFile(canonical, previousParse, file);
     this.edges = this.edges.filter((e) => e.fromPath !== canonical);
     this.resolveIncludesForFile(file);

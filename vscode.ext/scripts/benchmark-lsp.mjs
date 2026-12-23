@@ -116,6 +116,20 @@ function createSyntheticWorkspace() {
   );
   writeFile(
     root,
+    'manage.p',
+    [
+      '@main[]',
+      '  ^CLASS_PATH.append{./src}',
+      '  ^CLASS_PATH.append[/lib]',
+      '  ^if(true){',
+      '    ^CLASS_PATH.append{./src/models}',
+      '  }',
+      '',
+    ].join('\n'),
+  );
+
+  writeFile(
+    root,
     'src/models/auth.p',
     [
       '@USE',

@@ -48,6 +48,10 @@ function openWorkspace(dir: string, cfg: string): WorkspaceManager {
   return new WorkspaceManager([dir], result.snapshot);
 }
 
+function workspaceRequiresReload(ws: WorkspaceManager, file: string): boolean {
+  return ws.requiresFullReloadForPath(file);
+}
+
 function uriOf(file: string): string {
   return pathToFileURL(fs.realpathSync(file)).href;
 }
@@ -170,6 +174,247 @@ describe('navigation', () => {
     const cp2 = path.join(dir, 'cp2', 'foo.p');
     expect(ws.getProjects()[0].getEdges().map((e) => e.targetPath)).toContain(cp2);
     expect(def(ws, page, 'foo.p', 0, 1)[0].uri).toBe(uriOf(cp2));
+  });
+
+  it('collects literal CLASS_PATH mutations from any project file and resolves relative bases', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        project: { documentRoot: 'site', include: [], exclude: [] },
+      }),
+    );
+    for (const sub of ['admin', 'pages', 'other', 'cond', 'method', 'square']) {
+      fs.mkdirSync(path.join(dir, 'site', sub), { recursive: true });
+    }
+    for (const sub of ['local', 'pf2/lib']) {
+      fs.mkdirSync(path.join(dir, 'vendor', sub), { recursive: true });
+    }
+    const manage = path.join(dir, 'site', 'admin', 'manage.p');
+    fs.writeFileSync(
+      manage,
+      [
+        '@main[]',
+        '  ^CLASS_PATH.append{./}',
+        '  ^CLASS_PATH.append{/../vendor/}',
+        '  ^if(true){',
+        '    ^CLASS_PATH.append{../cond}',
+        '  }',
+        '  ^CLASS_PATH.append[../square]',
+        '@attach[]',
+        '  $CLASS_PATH[../method]',
+        '',
+      ].join('\n'),
+    );
+    const targets = {
+      foo: path.join(dir, 'site', 'admin', 'foo.p'),
+      bar: path.join(dir, 'vendor', 'pf2', 'lib', 'bar.p'),
+      cond: path.join(dir, 'site', 'cond', 'cond.p'),
+      method: path.join(dir, 'site', 'method', 'method.p'),
+      square: path.join(dir, 'site', 'square', 'square.p'),
+    };
+    fs.writeFileSync(targets.foo, '@CLASS\nFooAdmin\n@show[]\n');
+    fs.writeFileSync(targets.bar, '@CLASS\nBarVendor\n@show[]\n');
+    fs.writeFileSync(targets.cond, '@CLASS\nCondMod\n@show[]\n');
+    fs.writeFileSync(targets.method, '@CLASS\nMethodMod\n@show[]\n');
+    fs.writeFileSync(targets.square, '@CLASS\nSquareMod\n@show[]\n');
+    for (const [name, sub] of [
+      ['foo', 'other'],
+      ['cond', 'other'],
+      ['method', 'other'],
+      ['square', 'other'],
+      ['bar', 'other'],
+    ] as const) {
+      fs.writeFileSync(
+        path.join(dir, 'site', sub, `${name}.p`),
+        `@CLASS\nOther${name}\n`,
+      );
+    }
+    const page = path.join(dir, 'site', 'pages', 'page.p');
+    fs.writeFileSync(
+      page,
+      [
+        '@USE',
+        'foo.p',
+        '@USE',
+        'pf2/lib/bar.p',
+        '@USE',
+        'cond.p',
+        '@USE',
+        'method.p',
+        '@USE',
+        'square.p',
+        '@main[]',
+        '^use[foo.p]',
+        '^FooAdmin:show[]',
+        '',
+      ].join('\n'),
+    );
+    const ws = openWorkspace(dir, cfg);
+    const project = ws.getProjects()[0];
+    const expectedTargets = Object.values(targets).map((file) => fs.realpathSync(file));
+    const edgeTargets = project.getEdges().map((edge) => edge.targetPath);
+    expect(edgeTargets).toEqual(expect.arrayContaining(expectedTargets));
+    const file = ws.findFileByUri(uriOf(page))!;
+    const links = getDocumentLinks(file, project);
+    for (const target of Object.values(targets)) {
+      expect(links.some((link) => link.target === uriOf(target))).toBe(true);
+    }
+    expect(def(ws, page, 'foo.p', 0, 1)[0]?.uri).toBe(uriOf(targets.foo));
+    expect(def(ws, page, 'pf2/lib/bar.p', 0, 1)[0]?.uri).toBe(uriOf(targets.bar));
+    expect(def(ws, page, 'FooAdmin', 0, 1)[0]?.uri).toBe(uriOf(targets.foo));
+  });
+
+  it('collects $CLASS_PATH table and string literals from files in subdirectories', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, 'config'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'table'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'single'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'other'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'config', 'classpath.p'),
+      [
+        '@conf[filespec]',
+        '$CLASS_PATH[^table::create{path',
+        '../table',
+        '}]',
+        '$CLASS_PATH[../single]',
+        '',
+      ].join('\n'),
+    );
+    const tableTarget = path.join(dir, 'table', 'tbl.p');
+    const singleTarget = path.join(dir, 'single', 'single.p');
+    fs.writeFileSync(tableTarget, '@CLASS\nTableMod\n');
+    fs.writeFileSync(singleTarget, '@CLASS\nSingleMod\n');
+    fs.writeFileSync(path.join(dir, 'other', 'tbl.p'), '@CLASS\nOtherTable\n');
+    fs.writeFileSync(path.join(dir, 'other', 'single.p'), '@CLASS\nOtherSingle\n');
+    const page = path.join(dir, 'pages', 'page.p');
+    fs.writeFileSync(page, '@USE\ntbl.p\n@USE\nsingle.p\n@main[]\n');
+    const ws = openWorkspace(dir, cfg);
+    const project = ws.getProjects()[0];
+    const edgeTargets = project.getEdges().map((edge) => edge.targetPath);
+    expect(edgeTargets).toEqual(
+      expect.arrayContaining([fs.realpathSync(tableTarget), fs.realpathSync(singleTarget)]),
+    );
+    expect(def(ws, page, 'tbl.p', 0, 1)[0]?.uri).toBe(uriOf(tableTarget));
+    expect(def(ws, page, 'single.p', 0, 1)[0]?.uri).toBe(uriOf(singleTarget));
+  });
+
+  it('keeps known literal paths while skipping suffix fallback for dynamic CLASS_PATH', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, 'known'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'lib'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'other'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    const manage = path.join(dir, 'manage.p');
+    fs.writeFileSync(
+      manage,
+      [
+        '@main[]',
+        '  ^CLASS_PATH.append{/known}',
+        '  ^CLASS_PATH.append[$dyn]',
+        '  $CLASS_PATH[^table::create{path',
+        '/lib',
+        '$dyn2}]',
+        '',
+      ].join('\n'),
+    );
+    const known = path.join(dir, 'known', 'known.p');
+    const lib = path.join(dir, 'lib', 'libmod.p');
+    const dynamicFile = path.join(dir, 'other', 'dynamic_only.p');
+    fs.writeFileSync(known, '@CLASS\nKnownMod\n');
+    fs.writeFileSync(lib, '@CLASS\nLibMod\n');
+    fs.writeFileSync(dynamicFile, '@CLASS\nDynamicOnly\n');
+    const page = path.join(dir, 'pages', 'page.p');
+    fs.writeFileSync(
+      page,
+      '@USE\nknown.p\n@USE\nlibmod.p\n@USE\ndynamic_only.p\n@main[]\n',
+    );
+    const ws = openWorkspace(dir, cfg);
+    const project = ws.getProjects()[0];
+    const edgeTargets = project.getEdges().map((edge) => edge.targetPath);
+    expect(edgeTargets).toEqual(
+      expect.arrayContaining([fs.realpathSync(known), fs.realpathSync(lib)]),
+    );
+    expect(edgeTargets).not.toContain(fs.realpathSync(dynamicFile));
+    const file = ws.findFileByUri(uriOf(page))!;
+    const links = getDocumentLinks(file, project);
+    expect(links.some((link) => link.target === uriOf(known))).toBe(true);
+    expect(links.some((link) => link.target === uriOf(lib))).toBe(true);
+    expect(links.some((link) => link.target === uriOf(dynamicFile))).toBe(false);
+    expect(def(ws, page, 'dynamic_only.p', 0, 1)).toEqual([]);
+    expect(workspaceRequiresReload(ws, manage)).toBe(true);
+  });
+
+  it('lets explicit classPathRoots replace automatically extracted CLASS_PATH paths', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, '.parser3-apus'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'explicit'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'auto'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'other'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        project: {
+          classPathRoots: ['/explicit'],
+          include: [],
+          exclude: [],
+        },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, 'manage.p'),
+      '@main[]\n  ^CLASS_PATH.append{./auto}\n',
+    );
+    const explicit = path.join(dir, 'explicit', 'foo.p');
+    fs.writeFileSync(explicit, '@CLASS\nExplicitFoo\n');
+    fs.writeFileSync(path.join(dir, 'auto', 'bar.p'), '@CLASS\nAutoBar\n');
+    fs.writeFileSync(path.join(dir, 'other', 'bar.p'), '@CLASS\nOtherBar\n');
+    const page = path.join(dir, 'page.p');
+    fs.writeFileSync(page, '@USE\nfoo.p\n@USE\nbar.p\n@main[]\n');
+    const ws = openWorkspace(dir, cfg);
+    const project = ws.getProjects()[0];
+    const edgeTargets = project.getEdges().map((edge) => edge.targetPath);
+    expect(edgeTargets).toEqual([fs.realpathSync(explicit)]);
+    expect(edgeTargets).not.toContain(fs.realpathSync(path.join(dir, 'auto', 'bar.p')));
+    expect(def(ws, page, 'foo.p', 0, 1)[0]?.uri).toBe(uriOf(explicit));
+  });
+
+  it('reindexes CLASS_PATH targets when a source literal mutation is edited', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    fs.mkdirSync(path.join(dir, 'cp1'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'cp2'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    const manage = path.join(dir, 'manage.p');
+    fs.writeFileSync(manage, '@main[]\n  ^CLASS_PATH.append{./cp1}\n');
+    const cp1 = path.join(dir, 'cp1', 'foo.p');
+    const cp2 = path.join(dir, 'cp2', 'foo.p');
+    fs.writeFileSync(cp1, '@CLASS\nFooCp1\n');
+    fs.writeFileSync(cp2, '@CLASS\nFooCp2\n');
+    const page = path.join(dir, 'pages', 'page.p');
+    fs.writeFileSync(page, '@USE\nfoo.p\n@main[]\n');
+    const ws = openWorkspace(dir, cfg);
+    const project = ws.getProjects()[0];
+    expect(project.getEdges().map((edge) => edge.targetPath)).toContain(fs.realpathSync(cp1));
+    expect(def(ws, page, 'foo.p', 0, 1)[0]?.uri).toBe(uriOf(cp1));
+    expect(workspaceRequiresReload(ws, manage)).toBe(true);
+    const edited = '@main[]\n  ^CLASS_PATH.append{./cp2}\n';
+    ws.updateOpenDocument(uriOf(manage), edited, parse(edited, { file: manage }));
+    expect(project.getEdges().map((edge) => edge.targetPath)).toContain(fs.realpathSync(cp2));
+    expect(project.getEdges().map((edge) => edge.targetPath)).not.toContain(
+      fs.realpathSync(cp1),
+    );
+    expect(def(ws, page, 'foo.p', 0, 1)[0]?.uri).toBe(uriOf(cp2));
   });
 
   it('F3: leading / resolves from documentRoot and file:// maps to a local file', () => {
