@@ -44,10 +44,10 @@ Apus добавляет новые публичные классы и не ме
 Классы, встроенные в бинарник, живут в namespace `apus/`:
 
 - [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, конверт P3C, HKDF-SHA256,
-  `aes-genkey`, `genpassword`, `argon2id-crypt`, `argon2id-verify`,
-  `openssl-version`, `p3c-info`.
+  `aesGenKey`, `genPassword`, `argon2idCrypt`, `argon2idVerify`,
+  `opensslVersion`, `p3cInfo`.
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
-  `pg-aes-encrypt`/`pg-aes-decrypt` для миграции старых данных; будет удалён.
+  `pgAESEncrypt`/`pgAESDecrypt` для миграции старых данных; будет удалён.
 
 ### Экспериментальные классы на Parser3
 
@@ -72,8 +72,8 @@ baseline и контроль размера.
 ## Статус
 
 **Apus 0.4.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`.
-AES-GCM, AES-CBC, `aes-genkey`, `genpassword`, `argon2id-crypt`,
-`openssl-version` и `p3c-info` работают; временный `apus/legacy` восстановлен
+AES-GCM, AES-CBC, `aesGenKey`, `genPassword`, `argon2idCrypt`,
+`opensslVersion` и `p3cInfo` работают; временный `apus/legacy` восстановлен
 для миграции старых данных. Криптография опирается на обязательный системный
 OpenSSL ≥ 3.0 (ADR 0015), Argon2id остаётся vendored. Экспериментальный класс
 на Parser3 `apusArgparse` (`lab/argparse/`) — порт публичного интерфейса Python
@@ -427,7 +427,7 @@ Claude Code и Codex в репозитории есть плагин-мани�
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы, версионирование расширения и скиллов).
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, camelCase публичных имён `apus/*`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы, версионирование расширения и скиллов).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
 - `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
 - `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.

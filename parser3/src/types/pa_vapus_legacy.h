@@ -14,7 +14,7 @@
 
 extern Methoded* apus_legacy_class;
 
-/// user-facing stateless class: ^apus/legacy:pg-aes-encrypt[...]
+/// user-facing stateless class: ^apus/legacy:pgAESEncrypt[...]
 class VApusLegacy: public VStateless_class {
 public: // Value
 	override const char* type() const { return "apus/legacy"; }

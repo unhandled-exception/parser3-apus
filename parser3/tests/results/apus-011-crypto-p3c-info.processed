@@ -1,28 +1,28 @@
 Content-Type: text/html
-Content-Length: 2787
+Content-Length: 2753
 
 Known GCM
-gcm: version=[1] algo=[gcm] algo_id=[1] mode=[gcm] kdf=[hkdf-sha256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decrypt_method=[aes-decrypt]
+gcm: version=[1] algo=[gcm] algoID=[1] mode=[gcm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decryptMethod=[aesDecrypt]
 Known CBC
-cbc: version=[1] algo=[cbc] algo_id=[2] mode=[cbc] kdf=[hkdf-sha256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[32] bodylen=[16] decrypt_method=[aes-decrypt]
+cbc: version=[1] algo=[cbc] algoID=[2] mode=[cbc] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[32] bodylen=[16] decryptMethod=[aesDecrypt]
 Known GCM text with charset
-charset: algo=[gcm] kdf=[hkdf-sha256] bits=[256] dtype=[text] charset=[WINDOWS-1251] ivlen=[12] taglen=[16] bodylen=[6] decrypt_method=[aes-decrypt]
+charset: algo=[gcm] kdf=[hkdf-sha256] bits=[256] dtype=[text] charset=[WINDOWS-1251] ivlen=[12] taglen=[16] bodylen=[6] decryptMethod=[aesDecrypt]
 Future Kuznyechik-MGM
-kuz: version=[1] algo=[kuznyechik-mgm] algo_id=[3] mode=[mgm] kdf=[hkdf-sha256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[16] bodylen=[3] decrypt_method=[kuz-decrypt]
+kuz: version=[1] algo=[kuznyechik-mgm] algoID=[3] mode=[mgm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[16] bodylen=[3] decryptMethod=[kuzDecrypt]
 Unknown algo and KDF
-unknown: version=[1] algo=[unknown] algo_id=[9] mode=[unknown] kdf=[unknown] kdf_id=[7] bits=[256] dtype=[string] charset=[] ivlen=[2] taglen=[2] bodylen=[2] decrypt_method=[none]
+unknown: version=[1] algo=[unknown] algoID=[9] mode=[unknown] kdf=[unknown] kdfID=[7] bits=[256] dtype=[string] charset=[] ivlen=[2] taglen=[2] bodylen=[2] decryptMethod=[none]
 File token
-file: version=[1] algo=[gcm] algo_id=[1] mode=[gcm] kdf=[hkdf-sha256] kdf_id=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decrypt_method=[aes-decrypt]
+file: version=[1] algo=[gcm] algoID=[1] mode=[gcm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decryptMethod=[aesDecrypt]
 Taint
 algo: tainted
 mode: tainted
 kdf: tainted
 dtype: tainted
 charset: tainted
-decrypt_method: tainted
+decryptMethod: tainted
 version: clean
-algo_id: clean
-kdf_id: clean
+algoID: clean
+kdfID: clean
 bits: clean
 ivlen: clean
 taglen: clean
@@ -34,32 +34,32 @@ reencrypted empty charset: hello P3C
 reencrypted binary: size=[12]
 Errors
 Base64: Exception type: base64.format,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
 Empty: Exception type: parser.runtime,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: apus/crypto: P3C envelope is empty
 Truncated: Exception type: parser.runtime,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: apus/crypto: truncated P3C envelope: need 1 more byte
 Magic: Exception type: parser.runtime,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: apus/crypto: bad P3C magic
 Version: Exception type: parser.runtime,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: apus/crypto: unsupported P3C version 2; expected 1
 Charset length: Exception type: parser.runtime,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: apus/crypto: P3C charset name is too long
 IV length: Exception type: parser.runtime,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: apus/crypto: invalid P3C IV length 0; expected 12 for GCM or 16 for CBC
 Tag length: Exception type: parser.runtime,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: apus/crypto: invalid P3C tag length 0; expected 16 for GCM or 32 for CBC
 No args: Exception type: parser.runtime,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: native method of 'apus/crypto' accepts minimum 1 parameter(s) (0 present)
 Two args: Exception type: parser.runtime,
-Source: p3c-info,
+Source: p3cInfo,
 Comment: native method of 'apus/crypto' accepts maximum 1 parameter(s) (2 present)

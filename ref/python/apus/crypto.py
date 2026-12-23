@@ -138,6 +138,7 @@ def decode_token(token: str) -> bytes:
         raise P3CError("invalid base64") from exc
 
 
+# Parser3: ^apus/crypto:aesEncrypt
 def encrypt(
     data: bytes,
     secret: bytes,
@@ -256,6 +257,7 @@ def _parse_header(data: bytes) -> dict:
     }
 
 
+# Parser3: ^apus/crypto:aesDecrypt
 def decrypt(
     token: str, secret: bytes, source_charset: str = "UTF-8"
 ) -> tuple[bytes, str]:
@@ -437,6 +439,7 @@ def _parse_argon2(template: str | None) -> dict:
     return request
 
 
+# Parser3: ^apus/crypto:argon2idCrypt
 def argon2id_crypt(password: bytes, template: str | None = None, *,
                    salt: bytes | None = None) -> str:
     """Hash or re-hash an Argon2id password, returning the full PHC string."""
@@ -463,6 +466,7 @@ def argon2id_crypt(password: bytes, template: str | None = None, *,
     return _phc_encode(request["m"], request["t"], request["p"], salt, digest)
 
 
+# Parser3: ^apus/crypto:argon2idVerify
 def argon2id_verify(password: bytes, phc: str) -> bool:
     """Recompute the PHC string and compare it with the stored one."""
     stored = _trim_ascii(phc or "")
@@ -476,25 +480,29 @@ def argon2id_verify(password: bytes, phc: str) -> bool:
 class Crypto:
     """P3C-реализация в стиле Parser для Python.
 
-    Экземпляр не хранит состояние; методы повторяют ``apus/crypto:aes-*``
-    и могут быть основой для работы с P3C-конвертами Parser3.
+    Экземпляр не хранит состояние; методы повторяют ``apus/crypto:aesEncrypt``,
+    ``aesDecrypt``, ``aesGenKey`` и другие методы Parser3.
     """
 
+    # Parser3: ^apus/crypto:aesEncrypt
     def aes_encrypt(self, data: bytes, secret: bytes, mode: str = "gcm", bits: int = 256,
                     charset: str = "UTF-8", source_charset: str = "UTF-8",
                     dtype: str = "string", iv: bytes | None = None) -> str:
         return encrypt(data, secret, mode=mode, bits=bits, charset=charset,
                        source_charset=source_charset, dtype=dtype, iv=iv)
 
+    # Parser3: ^apus/crypto:aesDecrypt
     def aes_decrypt(self, token: str, secret: bytes, source_charset: str = "UTF-8") -> tuple[bytes, str]:
         return decrypt(token, secret, source_charset=source_charset)
 
+    # Parser3: ^apus/crypto:aesGenKey
     def aes_genkey(self, bits: int = 256) -> str:
         if bits not in (128, 192, 256):
             raise P3CError("bits must be 128, 192 or 256")
         raw = os.urandom(bits // 8)
         return encode_token(raw)
 
+    # Parser3: ^apus/crypto:p3cInfo
     def parse_envelope(self, token: str) -> Envelope:
         raw = decode_token(token)
         header = _parse_header(raw)
@@ -510,10 +518,12 @@ class Crypto:
     def derive_key(self, secret: bytes, salt: bytes, info: bytes, length: int) -> bytes:
         return hkdf_sha256(secret, salt, info, length)
 
+    # Parser3: ^apus/crypto:argon2idCrypt
     def argon2id_crypt(self, password: bytes, template: str | None = None,
                        *, salt: bytes | None = None) -> str:
         return argon2id_crypt(password, template, salt=salt)
 
+    # Parser3: ^apus/crypto:argon2idVerify
     def argon2id_verify(self, password: bytes, phc: str) -> bool:
         return argon2id_verify(password, phc)
 

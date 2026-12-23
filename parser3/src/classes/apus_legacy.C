@@ -32,7 +32,7 @@ class MApusLegacy: public Methoded {
 public:
 	MApusLegacy();
 
-	/// only ^apus/legacy:pg-aes-* calls; no object instances
+	/// only ^apus/legacy:pgAESEncrypt/pgAESDecrypt calls; no object instances
 	bool used_directly() override { return false; }
 };
 
@@ -47,7 +47,7 @@ DECLARE_CLASS_VAR(apus_legacy, new MApusLegacy);
 }
 
 constexpr char BAD_PADDING_MESSAGE[] =
-	"apus/legacy: pg-aes-decrypt failed: bad padding (wrong key or corrupted data)";
+	"apus/legacy: pgAESDecrypt failed: bad padding (wrong key or corrupted data)";
 
 [[noreturn]] static void legacy_padding_fail() {
 	throw Exception(PARSER_RUNTIME, 0, BAD_PADDING_MESSAGE);
@@ -129,6 +129,9 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 // constructor
 
 MApusLegacy::MApusLegacy(): Methoded("apus/legacy") {
+	add_native_method("pgAESEncrypt", Method::CT_STATIC, _pg_aes_encrypt, 2, 2);
+	add_native_method("pgAESDecrypt", Method::CT_STATIC, _pg_aes_decrypt, 2, 2);
+	// временные молчаливые алиасы для вызовов до camelCase; удалить после миграции прода
 	add_native_method("pg-aes-encrypt", Method::CT_STATIC, _pg_aes_encrypt, 2, 2);
 	add_native_method("pg-aes-decrypt", Method::CT_STATIC, _pg_aes_decrypt, 2, 2);
 }

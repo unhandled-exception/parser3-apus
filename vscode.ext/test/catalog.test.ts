@@ -29,13 +29,32 @@ describe('catalog schema and validation', () => {
   it('generates a valid builtin catalog with expected classes and presets', () => {
     const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
     expect(validateLayer(builtin).ok).toBe(true);
-    expect(builtin.classes.find((c: { name: string }) => c.name === 'apus/crypto').methods).toEqual(
+    const crypto = builtin.classes.find((c: { name: string }) => c.name === 'apus/crypto');
+    const cryptoMethodNames = crypto.methods.map((m: { name: string }) => m.name);
+    for (const oldName of [
+      'aes-encrypt',
+      'aes-decrypt',
+      'aes-genkey',
+      'genpassword',
+      'argon2id-crypt',
+      'argon2id-verify',
+      'openssl-version',
+      'p3c-info',
+    ]) {
+      expect(cryptoMethodNames).not.toContain(oldName);
+    }
+    expect(crypto.methods).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ name: 'aes-encrypt', callSyntax: 'static', arity: { min: 2, max: 3 } }),
-        expect.objectContaining({ name: 'aes-genkey', callSyntax: 'static', arity: { min: 0, max: 1 } }),
+        expect.objectContaining({ name: 'aesEncrypt', callSyntax: 'static', arity: { min: 2, max: 3 } }),
+        expect.objectContaining({ name: 'aesGenKey', callSyntax: 'static', arity: { min: 0, max: 1 } }),
+        expect.objectContaining({ name: 'p3cInfo', callSyntax: 'static', arity: { min: 1, max: 1 } }),
       ]),
     );
-    expect(builtin.classes.find((c: { name: string }) => c.name === 'apus/legacy').methods.length).toBe(2);
+    const legacy = builtin.classes.find((c: { name: string }) => c.name === 'apus/legacy');
+    expect(legacy.methods.map((m: { name: string }) => m.name)).toEqual(
+      expect.arrayContaining(['pgAESEncrypt', 'pgAESDecrypt', 'pg-aes-encrypt', 'pg-aes-decrypt']),
+    );
+    expect(legacy.methods.length).toBe(4);
     const intClass = builtin.classes.find((c: { name: string }) => c.name === 'int');
     expect(intClass.methods.find((m: { name: string }) => m.name === '++')).toMatchObject({
       callSyntax: 'dynamic',
@@ -335,7 +354,7 @@ describe('catalog merging', () => {
         layer: {
           schemaVersion: 1,
           classes: [
-            { id: 'class.apus/crypto', name: 'apus/crypto', methods: [{ name: 'aes-genkey', callSyntax: 'static' }] },
+            { id: 'class.apus/crypto', name: 'apus/crypto', methods: [{ name: 'aesGenKey', callSyntax: 'static' }] },
             { id: 'class.hash', name: 'hash', base: 'base', methods: [{ name: 'create', callSyntax: 'dynamic' }] },
           ],
           sqlRules: [

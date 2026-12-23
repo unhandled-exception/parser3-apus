@@ -2,7 +2,7 @@
 
 `apus/crypto` — статический класс Parser3 для аутентифицированного шифрования. Динамически инстанцировать его нельзя: `^apus/crypto::create[]` и `^apus/crypto:create[]` завершаются ошибкой, как у `math`.
 
-Класс поддерживает AES-GCM и AES-CBC с обязательной аутентификацией (encrypt-then-MAC), генерирует текстовые секреты `aes-genkey`/`genpassword`, хеширует и проверяет пароли Argon2id (`argon2id-crypt`, `argon2id-verify`), сообщает версию OpenSSL (`openssl-version`) и показывает метаданные конверта P3C (`p3c-info`).
+Класс поддерживает AES-GCM и AES-CBC с обязательной аутентификацией (encrypt-then-MAC), генерирует текстовые секреты `aesGenKey`/`genPassword`, хеширует и проверяет пароли Argon2id (`argon2idCrypt`, `argon2idVerify`), сообщает версию OpenSSL (`opensslVersion`) и показывает метаданные конверта P3C (`p3cInfo`).
 
 Краткий справочник методов в формате `operators`: [`apus_operators.txt`](apus_operators.txt), [`apus_operators.ru.txt`](apus_operators.ru.txt).
 
@@ -20,8 +20,8 @@
 - Production profile (`--strip --with-amqp --with-redis`) остаётся прежним, crypto-флаг в него не входит. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL обязателен всегда.
 - AES-GCM, AES-CBC и legacy `cbc-no-iv`, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
 - Ошибка OpenSSL или fetch превращается в ошибку `apus/crypto` со статическим текстом (ADR 0008); OpenSSL error stack в сообщение не попадает.
-- Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `aes-genkey`, паролей `genpassword` и солей `argon2id-crypt`, `RAND_bytes` для IV/nonce `aes-encrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
-- Класс сравнивает CBC HMAC-тег и хеш Argon2id в `argon2id-verify` через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
+- Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `aesGenKey`, паролей `genPassword` и солей `argon2idCrypt`, `RAND_bytes` для IV/nonce `aesEncrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
+- Класс сравнивает CBC HMAC-тег и хеш Argon2id в `argon2idVerify` через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
 - Wire-формат P3C, legacy `cbc-no-iv`, KAT/golden, тексты ошибок, taint и контракт затирания секретов (ADR 0013) не изменились.
 - В строке версии всегда есть токен `openssl` (`bin/parser3 -h`, `$env:PARSER_VERSION`).
 - Argon2id остаётся vendored reference Argon2 с `ARGON2_NO_THREADS` и PHC-строкой, а не `EVP_KDF`: Argon2 KDF появился в OpenSSL только в 3.2, а на серверах встречается Ubuntu 22.04 с OpenSSL 3.0.2 (ADR 0015, ADR 0004).
@@ -81,18 +81,18 @@ AES — симметричный блочный шифр: он шифрует �
 
 - OpenSSL генерирует IV/nonce через `RAND_bytes()` и хранит его в конверте P3C; параметра `$.iv` нет.
 - Ключи из текстового `secret` выводит HKDF-SHA256; сам `secret` не служит AES-ключом.
-- Конверт хранит режим, поэтому `aes-decrypt` определяет его сам; `$.mode` есть только у `aes-encrypt`.
+- Конверт хранит режим, поэтому `aesDecrypt` определяет его сам; `$.mode` есть только у `aesEncrypt`.
 - Неверный secret, структурно валидная подмена заголовка (например, IV), подмена ciphertext/tag и ошибка padding дают обезличенное `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`. Подмену служебных байтов (`magic`, `version`, `algo`, `kdf`, `keybits`, `dtype`, длины) класс распознаёт до аутентификации и возвращает конкретную структурную ошибку.
 
 Класс не поддерживает режимы ECB, CTR, CFB, OFB, XTS и асимметричные алгоритмы. Для новых данных рекомендуется GCM; CBC поддержан для случаев, где нужен именно CBC + HMAC.
 
 ## Методы
 
-### `aes-encrypt`
+### `aesEncrypt`
 
 ```parser3
-^apus/crypto:aes-encrypt[data;secret]
-^apus/crypto:aes-encrypt[data;secret;
+^apus/crypto:aesEncrypt[data;secret]
+^apus/crypto:aesEncrypt[data;secret;
   $.mode[gcm|cbc]
   $.bits(128|192|256)
   $.format[base64url|base64]
@@ -124,14 +124,14 @@ AES — симметричный блочный шифр: он шифрует �
 - `$.charset` вместе с binary — `apus/crypto: charset is not applicable to binary data`;
 - ошибка OpenSSL RAND — `apus/crypto: OpenSSL random generation failed`.
 
-### `aes-decrypt`
+### `aesDecrypt`
 
 ```parser3
-^apus/crypto:aes-decrypt[data;secret]
-^apus/crypto:aes-decrypt[data;secret;$.format[base64url|base64]]
+^apus/crypto:aesDecrypt[data;secret]
+^apus/crypto:aesDecrypt[data;secret;$.format[base64url|base64]]
 ```
 
-- `data` — токен P3C от `aes-encrypt`.
+- `data` — токен P3C от `aesEncrypt`.
 - `secret` — тот же непустой `secret`, что при шифровании.
 - `$.format` — `base64url` (по умолчанию) или `base64`. Метод проверяет значение, но при чтении принимает оба алфавита и padding, поэтому старые токены и копипаст из хранилища работают без флагов.
 - Конверт хранит режим, длину ключа, IV, tag и charset; `$.mode` у метода нет. Подмену служебных байтов класс распознаёт до аутентификации, подмена `body`/`tag` или неверный `secret` дают обезличенную ошибку.
@@ -147,11 +147,11 @@ AES — симметричный блочный шифр: он шифрует �
 - NUL в расшифрованном String — `apus/crypto: decoded string contains \x00`;
 - неверный `secret` или подмена `header`/`body`/`tag` — `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`.
 
-### `aes-genkey`
+### `aesGenKey`
 
 ```parser3
-^apus/crypto:aes-genkey[]
-^apus/crypto:aes-genkey(bits)
+^apus/crypto:aesGenKey[]
+^apus/crypto:aesGenKey(bits)
 ```
 
 - `bits` — `128`, `192` или `256`; по умолчанию `256`.
@@ -163,17 +163,17 @@ AES — симметричный блочный шифр: он шифрует �
 - `bits` не `128`/`192`/`256`, нечисловой или вне диапазона `int` — `apus/crypto: bits must be 128, 192 or 256`;
 - ошибка OpenSSL RAND — `apus/crypto: OpenSSL random generation failed`.
 
-### `genpassword`
+### `genPassword`
 
 ```parser3
-^apus/crypto:genpassword[]
-^apus/crypto:genpassword(length)
+^apus/crypto:genPassword[]
+^apus/crypto:genPassword(length)
 ```
 
 - `length` — 8–256; по умолчанию 20.
 - Алфавит — `A-Z`, `a-z`, `0-9` и `!@#$%^*()-_=+[]{}:;,.?`; пробел, кавычки, backslash, `<`, `>` и `&` исключены.
 - Метод гарантирует минимум один символ каждого класса — заглавную, строчную букву, цифру и спецсимвол — и всегда ставит букву первым символом, чтобы пароль не выглядел как опция командной строки. Остальные позиции выбираются равномерно по всему алфавиту, затем хвост перемешивается, а первый символ остаётся буквой. Выбор идёт с отбраковкой, без modulo bias; источник — OpenSSL `RAND_priv_bytes()`.
-- `genpassword` не заменяет `aes-genkey`: `aes-genkey` даёт base64url-секрет для AES, `genpassword` — человекочитаемый пароль.
+- `genPassword` не заменяет `aesGenKey`: `aesGenKey` даёт base64url-секрет для AES, `genPassword` — человекочитаемый пароль.
 - Возвращает clean-строку.
 
 Ошибки:
@@ -181,10 +181,10 @@ AES — симметричный блочный шифр: он шифрует �
 - `length` вне 8–256, нечисловая или вне диапазона `int` — `apus/crypto: length must be 8..256`;
 - ошибка OpenSSL RAND — `apus/crypto: OpenSSL random generation failed`.
 
-### `openssl-version`
+### `opensslVersion`
 
 ```parser3
-^apus/crypto:openssl-version[]
+^apus/crypto:opensslVersion[]
 ```
 
 - Без аргументов, статический метод.
@@ -195,19 +195,19 @@ AES — симметричный блочный шифр: он шифрует �
 Пример:
 
 ```parser3
-$v[^apus/crypto:openssl-version[]]
+$v[^apus/crypto:opensslVersion[]]
 $v
 ```
 
-### `p3c-info`
+### `p3cInfo`
 
 ```parser3
-^apus/crypto:p3c-info[token]
+^apus/crypto:p3cInfo[token]
 ```
 
 Метод показывает заголовок конверта P3C: по base64-токену (строке или файлу) он сообщает, что лежит внутри и каким методом расшифровывать данные, не требуя секрета и не расшифровывая тело.
 
-**Метаданные неаутентифицированы, пока не выполнен decrypt с секретом (`aes-decrypt` или `kuz-decrypt`):** заголовок P3C лежит открыто, и подменить его может любой. Используйте `p3c-info` только для отладки и маршрутизации, а подлинность проверяйте соответствующим decrypt с секретом.
+**Метаданные неаутентифицированы, пока не выполнен decrypt с секретом (`aesDecrypt` или `kuzDecrypt`):** заголовок P3C лежит открыто, и подменить его может любой. Используйте `p3cInfo` только для отладки и маршрутизации, а подлинность проверяйте соответствующим decrypt с секретом.
 
 Возвращает hash:
 
@@ -215,25 +215,25 @@ $v
 |---|---|
 | `version` | `1` |
 | `algo` | `gcm`, `cbc`, `kuznyechik-mgm` или `unknown` |
-| `algo_id` | `1`, `2`, `3` или `N` из заголовка |
+| `algoID` | `1`, `2`, `3` или `N` из заголовка |
 | `mode` | `gcm`, `cbc`, `mgm` или `unknown` |
 | `kdf` | `hkdf-sha256` или `unknown` |
-| `kdf_id` | `1` или `N` из заголовка |
+| `kdfID` | `1` или `N` из заголовка |
 | `bits` | `128`, `192` или `256` |
 | `dtype` | `string`, `text` или `binary` |
 | `charset` | имя charset из конверта или пустая строка |
 | `ivlen` | длина IV/nonce в байтах |
 | `taglen` | длина tag в байтах |
 | `bodylen` | длина тела конверта в байтах |
-| `decrypt_method` | `aes-decrypt`, `kuz-decrypt` или `none` |
+| `decryptMethod` | `aesDecrypt`, `kuzDecrypt` или `none` |
 
-- Строковые поля (`algo`, `mode`, `kdf`, `dtype`, `charset`, `decrypt_method`) помечены как `L_TAINTED`, потому что пришли из недоверенного токена; числовые поля остаются clean.
-- Класс не считает неизвестные `algo`/`kdf` ошибкой: `algo`/`mode`/`kdf` получают значение `unknown`, `algo_id`/`kdf_id` — фактический номер из заголовка, `decrypt_method` — `none`.
-- Для `algo=3` (будущий `apus/gost`, Kuznyechik-MGM) метод возвращает `decrypt_method=kuz-decrypt`; для `algo=1/2` — `aes-decrypt`.
-- Строчные значения `mode`/`bits`/`charset` передавайте обратно в `aes-encrypt`: `$.mode[$info.mode]`, `$.bits[$info.bits]`, `$.charset[$info.charset]` (пустой `charset` означает UTF-8).
+- Строковые поля (`algo`, `mode`, `kdf`, `dtype`, `charset`, `decryptMethod`) помечены как `L_TAINTED`, потому что пришли из недоверенного токена; числовые поля остаются clean.
+- Класс не считает неизвестные `algo`/`kdf` ошибкой: `algo`/`mode`/`kdf` получают значение `unknown`, `algoID`/`kdfID` — фактический номер из заголовка, `decryptMethod` — `none`.
+- Для `algo=3` (будущий `apus/gost`, Kuznyechik-MGM) метод возвращает `decryptMethod=kuzDecrypt`; для `algo=1/2` — `aesDecrypt`.
+- Строчные значения `mode`/`bits`/`charset` передавайте обратно в `aesEncrypt`: `$.mode[$info.mode]`, `$.bits[$info.bits]`, `$.charset[$info.charset]` (пустой `charset` означает UTF-8).
 - `token` — base64url/base64 `String` или `VFile` (текстовый или бинарный). Метод принимает оба алфавита, padding и whitespace.
 - Метод не расшифровывает тело конверта и не требует секрет.
-- ADR 0010: `decrypt_method` — только подсказка; подлинность заголовка подтверждает лишь успешный decrypt.
+- ADR 0010: `decryptMethod` — только подсказка; подлинность заголовка подтверждает лишь успешный decrypt.
 
 Ошибки:
 
@@ -248,26 +248,26 @@ $v
 
 ```parser3
 $secret[test-secret]
-$token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
-$info[^apus/crypto:p3c-info[$token]]
+$token[^apus/crypto:aesEncrypt[hello P3C;$secret]]
+$info[^apus/crypto:p3cInfo[$token]]
 
 $info.algo
-$info.algo_id
-$info.decrypt_method
+$info.algoID
+$info.decryptMethod
 $info.bodylen
 ```
 
-### `argon2id-crypt`
+### `argon2idCrypt`
 
 ```parser3
-^apus/crypto:argon2id-crypt[password]
-^apus/crypto:argon2id-crypt[password;$argon2id$]
-^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=...,t=...,p=...$]
-^apus/crypto:argon2id-crypt[password;$argon2id$v=19$m=...,t=...,p=...$<salt>]
-^apus/crypto:argon2id-crypt[password;<полная хеш-строка>]
+^apus/crypto:argon2idCrypt[password]
+^apus/crypto:argon2idCrypt[password;$argon2id$]
+^apus/crypto:argon2idCrypt[password;$argon2id$v=19$m=...,t=...,p=...$]
+^apus/crypto:argon2idCrypt[password;$argon2id$v=19$m=...,t=...,p=...$<salt>]
+^apus/crypto:argon2idCrypt[password;<полная хеш-строка>]
 ```
 
-Метод хеширует пароль в стиле `math:crypt`: второй аргумент — хеш-строка Argon2id, метод возвращает её же в полном виде. Для проверки сохранённого пароля используйте `argon2id-verify`. Хеш-строка самодостаточна: она несёт версию, параметры, соль пароля и хеш — `$argon2id$v=19$m=...,t=...,p=...$<соль>$<хеш>`. Стандартную форму такой строки называют PHC (Password Hashing Competition); её понимают другие реализации Argon2id, например PHP `password_verify`.
+Метод хеширует пароль в стиле `math:crypt`: второй аргумент — хеш-строка Argon2id, метод возвращает её же в полном виде. Для проверки сохранённого пароля используйте `argon2idVerify`. Хеш-строка самодостаточна: она несёт версию, параметры, соль пароля и хеш — `$argon2id$v=19$m=...,t=...,p=...$<соль>$<хеш>`. Стандартную форму такой строки называют PHC (Password Hashing Competition); её понимают другие реализации Argon2id, например PHP `password_verify`.
 
 - Без второго аргумента или со значением `$argon2id$` метод берёт параметры по умолчанию и случайную соль.
 - Неполная строка с параметрами без соли: метод берёт заданные параметры и случайную соль.
@@ -304,18 +304,18 @@ $info.bodylen
 - символ пароля не переводится в UTF-8 — `apus/crypto: password cannot be converted from the source charset to UTF-8`;
 - ошибка OpenSSL RAND при генерации соли — `apus/crypto: OpenSSL random generation failed`.
 
-### `argon2id-verify`
+### `argon2idVerify`
 
 ```parser3
-^apus/crypto:argon2id-verify[password;hash]
+^apus/crypto:argon2idVerify[password;hash]
 ```
 
 Метод проверяет пароль по сохранённой полной хеш-строке и возвращает `bool`: `true` при совпадении и `false` при неверном пароле. Вычисленный хеш сравнивается с хешем из строки за постоянное время через `CRYPTO_memcmp`, поэтому вызывающему коду не нужен `eq`.
 
 - `hash` — только полная хеш-строка из пяти полей: `$argon2id$v=19$m=...,t=...,p=...$<соль>$<хеш>`. Неполная строка (пустая, `$argon2id$`, без соли пароля или без хеша) — исключение `apus/crypto: argon2id hash string must be complete`.
-- Хеш-строка обрезается по краям (пробелы, табуляция, переводы строк), как у `argon2id-crypt`.
-- Битая строка (формат, не `argon2id`, `v != 19`, параметры вне лимитов) — исключение с теми же текстами, что у `argon2id-crypt`.
-- Пароль нормализуется в UTF-8 по тем же правилам, что у `argon2id-crypt`; пустой пароль — исключение.
+- Хеш-строка обрезается по краям (пробелы, табуляция, переводы строк), как у `argon2idCrypt`.
+- Битая строка (формат, не `argon2id`, `v != 19`, параметры вне лимитов) — исключение с теми же текстами, что у `argon2idCrypt`.
+- Пароль нормализуется в UTF-8 по тем же правилам, что у `argon2idCrypt`; пустой пароль — исключение.
 - Параметры, соль пароля и длина хеша берутся из строки; хеш заново вычисляется и затирается после сравнения (ADR 0013).
 
 ## Общие правила ошибок
@@ -324,43 +324,43 @@ $info.bodylen
 
 ### Данные в сообщениях об ошибках
 
-Сообщения `apus/crypto` и `apus/legacy` не содержат `secret`, открытый текст и шифротекст/конверт: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `aes-genkey`/`genpassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
+Сообщения `apus/crypto` и `apus/legacy` не содержат `secret`, открытый текст и шифротекст/конверт: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `aesGenKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
 
 ## Примеры
 
 ```parser3
-$secret[^apus/crypto:aes-genkey[]]
+$secret[^apus/crypto:aesGenKey[]]
 
-$token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
-$plain[^apus/crypto:aes-decrypt[$token;$secret]]
+$token[^apus/crypto:aesEncrypt[hello P3C;$secret]]
+$plain[^apus/crypto:aesDecrypt[$token;$secret]]
 $plain
 
-$cbc[^apus/crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
-^apus/crypto:aes-decrypt[$cbc;$secret]
+$cbc[^apus/crypto:aesEncrypt[hello P3C;$secret;$.mode[cbc]]]
+^apus/crypto:aesDecrypt[$cbc;$secret]
 
-$password[^apus/crypto:genpassword[]]
-$long[^apus/crypto:genpassword(32)]
+$password[^apus/crypto:genPassword[]]
+$long[^apus/crypto:genPassword(32)]
 ```
 
-Метод `argon2id-crypt` хеширует пароль, `argon2id-verify` проверяет его по сохранённой строке:
+Метод `argon2idCrypt` хеширует пароль, `argon2idVerify` проверяет его по сохранённой строке:
 
 ```parser3
-$password[^apus/crypto:genpassword[]]
-$phc[^apus/crypto:argon2id-crypt[$password]]
+$password[^apus/crypto:genPassword[]]
+$phc[^apus/crypto:argon2idCrypt[$password]]
 
-^if(^apus/crypto:argon2id-verify[$password;$phc]){
+^if(^apus/crypto:argon2idVerify[$password;$phc]){
   ok
 }{
   wrong password
 }
 ```
 
-Два вызова `aes-encrypt` для одного текста возвращают разные конверты: каждый раз класс генерирует новый IV.
+Два вызова `aesEncrypt` для одного текста возвращают разные конверты: каждый раз класс генерирует новый IV.
 
 ```parser3
 $secret[test-secret]
-$a[^apus/crypto:aes-encrypt[hello P3C;$secret]]
-$b[^apus/crypto:aes-encrypt[hello P3C;$secret]]
+$a[^apus/crypto:aesEncrypt[hello P3C;$secret]]
+$b[^apus/crypto:aesEncrypt[hello P3C;$secret]]
 
 ^if($a eq $b){
   same
@@ -373,12 +373,12 @@ $b[^apus/crypto:aes-encrypt[hello P3C;$secret]]
 
 ```parser3
 $secret[test-secret]
-$token[^apus/crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
-^apus/crypto:aes-decrypt[$token;$secret]
+$token[^apus/crypto:aesEncrypt[Привет;$secret;$.charset[windows-1251]]]
+^apus/crypto:aesDecrypt[$token;$secret]
 
 $file[^file::create[hello textfile;$.mode[text]]]
-$token[^apus/crypto:aes-encrypt[$file;$secret]]
-$decrypted[^apus/crypto:aes-decrypt[$token;$secret]]
+$token[^apus/crypto:aesEncrypt[$file;$secret]]
+$decrypted[^apus/crypto:aesDecrypt[$token;$secret]]
 $decrypted.text
 ```
 
@@ -387,8 +387,8 @@ $decrypted.text
 ```parser3
 $secret[test-secret]
 $file[^file::create[raw bytes;$.mode[binary]]]
-$token[^apus/crypto:aes-encrypt[$file;$secret]]
-$decrypted[^apus/crypto:aes-decrypt[$token;$secret]]
+$token[^apus/crypto:aesEncrypt[$file;$secret]]
+$decrypted[^apus/crypto:aesDecrypt[$token;$secret]]
 $decrypted.size
 ```
 
@@ -396,24 +396,24 @@ $decrypted.size
 
 ```parser3
 $secret[test-secret]
-$token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
+$token[^apus/crypto:aesEncrypt[hello P3C;$secret]]
 
 ^try{
-  ^apus/crypto:aes-decrypt[$token;wrong-secret]
+  ^apus/crypto:aesDecrypt[$token;wrong-secret]
 }{
   $exception.handled(true)
   $exception.comment
 }
 
 ^try{
-  ^apus/crypto:aes-encrypt[x;$secret;$.bits[512]]
+  ^apus/crypto:aesEncrypt[x;$secret;$.bits[512]]
 }{
   $exception.handled(true)
   $exception.comment
 }
 
 ^try{
-  ^apus/crypto:aes-encrypt[x;$secret;$.charset[unknown-charset]]
+  ^apus/crypto:aesEncrypt[x;$secret;$.charset[unknown-charset]]
 }{
   $exception.handled(true)
   $exception.comment
@@ -438,7 +438,7 @@ $token[^apus/crypto:aes-encrypt[hello P3C;$secret]]
 - Пользовательского AAD нет: AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
 - `$.format` — `base64url` (по умолчанию) или `base64`; другие значения класс отвергает. При чтении он принимает оба алфавита и padding.
 - Класс не заменяет JWT/JWE/GOST и не служит аудированным криптографическим модулем.
-- `aes-encrypt` возвращает tainted токен (base64url или base64); `aes-decrypt` — tainted String или VFile.
+- `aesEncrypt` возвращает tainted токен (base64url или base64); `aesDecrypt` — tainted String или VFile.
 
 ## Формат P3C
 
@@ -456,7 +456,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 | `algo` | 1 | `1` GCM, `2` CBC | Полный набор (cipher + mode + MAC): сейчас GCM и CBC для AES; длины IV/tag зависят от значения. Реестр и правила расширения — [ADR 0010](adr/0010-p3c-algorithm-registry.md). Другие значения дают `unknown P3C algorithm N`. |
 | `kdf` | 1 | `1` HKDF-SHA256 | Алгоритм вывода ключа. Другие значения дают `unknown P3C KDF N`. |
 | `keybits` | 2, big-endian | `128`, `192`, `256` | Размер AES-ключа. Входит в HKDF info. Другие значения дают `invalid P3C key size N; expected 128, 192 or 256`. |
-| `dtype` | 1 | `1` String, `2` VFile-text, `3` VFile-binary | Тип исходного значения; `aes-decrypt` восстанавливает тот же тип. Другие значения дают `unknown P3C data type N`. |
+| `dtype` | 1 | `1` String, `2` VFile-text, `3` VFile-binary | Тип исходного значения; `aesDecrypt` восстанавливает тот же тип. Другие значения дают `unknown P3C data type N`. |
 | `charsetlen` | 1 | `0..63` | Длина имени charset. `0` означает UTF-8/default и обязателен для binary. |
 | `charset` | `charsetlen` | `[A-Z0-9-]`, canonical | Payload charset открытого текста внутри конверта. Явный `UTF-8` класс канонизирует в `charsetlen=0`; для binary непустой charset запрещён. |
 | `ivlen` | 1 | `12` GCM, `16` CBC | Длина IV/nonce. Должна соответствовать `algo`. |
@@ -465,7 +465,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 | `tag` | `taglen` | байты | GCM: AES-GCM tag. CBC: HMAC-SHA256 по `header \| ciphertext`. |
 | `body` | остаток | байты | Шифртекст. GCM: произвольная длина, включая 0. CBC: PKCS#7-padded ciphertext, длина кратна 16 и не равна 0. |
 
-Метод `^apus/crypto:p3c-info[token]` читает заголовок без секрета и расшифровки (см. раздел метода): метаданные остаются неаутентифицированными до успешного decrypt.
+Метод `^apus/crypto:p3cInfo[token]` читает заголовок без секрета и расшифровки (см. раздел метода): метаданные остаются неаутентифицированными до успешного decrypt.
 
 `header` — это `magic..taglen` включительно; `tag` и `body` в заголовок не входят. Длина заголовка: `24 + charsetlen` для GCM и `28 + charsetlen` для CBC. Общая длина конверта: `header + taglen + body`.
 
@@ -485,9 +485,11 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 Класс `apus/legacy` читает и пишет legacy ciphertext — данные, зашифрованные **до** Apus утилитой `aes-tool` (`encrypt -m cbc-no-iv -s base64`) или `pgcrypto` (`encrypt(..., 'aes-cbc/pad:pkcs')`). Методы временные: после миграции класс удаляется.
 
 ```parser3
-^apus/legacy:pg-aes-encrypt[data;key]
-^apus/legacy:pg-aes-decrypt[data;key]
+^apus/legacy:pgAESEncrypt[data;key]
+^apus/legacy:pgAESDecrypt[data;key]
 ```
+
+Старые имена `pg-aes-encrypt` и `pg-aes-decrypt` остаются молчаливыми алиасами до окончания миграции; тексты ошибок всегда называют канонические имена `pgAESEncrypt`/`pgAESDecrypt`.
 
 - Формат: AES-CBC, **нулевой IV**, PKCS#7; конверт — только шифртекст в стандартном padded base64 (без переносов).
 - `key` — raw key: сырые байты ровно 16, 24 или 32; длина выбирает AES-128/192/256. Это не `secret`: класс не применяет здесь HKDF.
@@ -498,20 +500,20 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 ```parser3
 # старые данные были байтами source charset (например, windows-1251)
-$plain[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
-$token[^apus/crypto:aes-encrypt[$plain;$secret;$.charset[windows-1251]]]
+$plain[^apus/legacy:pgAESDecrypt[$legacy;$key]]
+$token[^apus/crypto:aesEncrypt[$plain;$secret;$.charset[windows-1251]]]
 
 # старые данные были UTF-8 байтами, source тоже UTF-8
-$text[^apus/legacy:pg-aes-decrypt[$legacy;$key]]
-$token[^apus/crypto:aes-encrypt[$text;$secret]]
+$text[^apus/legacy:pgAESDecrypt[$legacy;$key]]
+$token[^apus/crypto:aesEncrypt[$text;$secret]]
 ```
 
-Если старые байты были UTF-8, а source — `windows-1251`, текст после `pg-aes-decrypt` будет выглядеть как mojibake: у Parser3 нет публичного метода транскодирования произвольной строки. Поэтому такие записи мигрируют отдельным шагом (внешняя утилита или перезапись источника) и только затем шифруют через `aes-encrypt`.
+Если старые байты были UTF-8, а source — `windows-1251`, текст после `pgAESDecrypt` будет выглядеть как mojibake: у Parser3 нет публичного метода транскодирования произвольной строки. Поэтому такие записи мигрируют отдельным шагом (внешняя утилита или перезапись источника) и только затем шифруют через `aesEncrypt`.
 
 Ошибки: `apus/legacy: key must be 16, 24 or 32 bytes, got N`,
 `apus/legacy: ciphertext is empty`,
 `apus/legacy: ciphertext length must be a non-zero multiple of 16, got N`,
 `apus/legacy: string contains \x00`,
 `apus/legacy: decoded string contains \x00`,
-`apus/legacy: pg-aes-decrypt failed: bad padding (wrong key or corrupted data)`.
+`apus/legacy: pgAESDecrypt failed: bad padding (wrong key or corrupted data)`.
 Битый base64 даёт `base64.format` с контекстом `in apus/legacy ciphertext`.

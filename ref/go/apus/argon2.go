@@ -157,6 +157,7 @@ func parseArgon2Template(template string) (*argon2Request, error) {
 // Argon2IDCrypt hashes or re-hashes a password and returns the full PHC
 // string. An explicit salt is only used when the template has none; it exists
 // for deterministic reference fixtures.
+// Parser3: ^apus/crypto:argon2idCrypt
 func Argon2IDCrypt(password []byte, template string, salt []byte) (string, error) {
 	if len(password) == 0 {
 		return "", errArgon2Password
@@ -185,6 +186,7 @@ func Argon2IDCrypt(password []byte, template string, salt []byte) (string, error
 }
 
 // Argon2IDVerify recomputes the PHC string and compares it in constant time.
+// Parser3: ^apus/crypto:argon2idVerify
 func Argon2IDVerify(password []byte, phc string) bool {
 	stored := trimASCII(phc)
 	recomputed, err := Argon2IDCrypt(password, stored, nil)

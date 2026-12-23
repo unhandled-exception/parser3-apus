@@ -494,7 +494,7 @@ func decrypt(token string, secret []byte, sourceCharset string) ([]byte, string,
 	return plain, dtypeNames[header.dtype], nil
 }
 
-// Options повторяет параметры Parser3 aes-encrypt.
+// Options повторяет параметры Parser3 aesEncrypt.
 type Options struct {
 	Mode          string
 	Bits          int
@@ -517,6 +517,7 @@ type Envelope struct {
 }
 
 // AESEncrypt собирает P3C-конверт и возвращает base64-токен.
+// Parser3: ^apus/crypto:aesEncrypt
 func AESEncrypt(data, secret []byte, opts Options) (string, error) {
 	return encrypt(data, secret, options{
 		mode: opts.Mode, bits: opts.Bits, charset: opts.Charset,
@@ -525,6 +526,7 @@ func AESEncrypt(data, secret []byte, opts Options) (string, error) {
 }
 
 // AESDecrypt разбирает, проверяет и расшифровывает P3C-токен.
+// Parser3: ^apus/crypto:aesDecrypt
 func AESDecrypt(token string, secret []byte, sourceCharset string) ([]byte, string, error) {
 	return decrypt(token, secret, sourceCharset)
 }
@@ -535,6 +537,7 @@ func SecretBytes(secret, sourceCharset string) ([]byte, error) {
 }
 
 // AESGenKey возвращает clean base64url-секрет длины bits.
+// Parser3: ^apus/crypto:aesGenKey
 func AESGenKey(bits int) (string, error) {
 	if !validBits(bits) {
 		return "", errors.New("bits must be 128, 192 or 256")
@@ -547,6 +550,7 @@ func AESGenKey(bits int) (string, error) {
 }
 
 // ParseEnvelope разбирает base64 P3C-токен без расшифровки.
+// Parser3: ^apus/crypto:p3cInfo
 func ParseEnvelope(token string) (*Envelope, error) {
 	raw, err := decodeToken(token)
 	if err != nil {

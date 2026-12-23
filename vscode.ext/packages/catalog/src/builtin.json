@@ -361,7 +361,7 @@
       "name": "apus/crypto",
       "methods": [
         {
-          "name": "aes-decrypt",
+          "name": "aesDecrypt",
           "callSyntax": "static",
           "arity": {
             "min": 2,
@@ -369,7 +369,7 @@
           }
         },
         {
-          "name": "aes-encrypt",
+          "name": "aesEncrypt",
           "callSyntax": "static",
           "arity": {
             "min": 2,
@@ -377,7 +377,7 @@
           }
         },
         {
-          "name": "aes-genkey",
+          "name": "aesGenKey",
           "callSyntax": "static",
           "arity": {
             "min": 0,
@@ -385,7 +385,7 @@
           }
         },
         {
-          "name": "argon2id-crypt",
+          "name": "argon2idCrypt",
           "callSyntax": "static",
           "arity": {
             "min": 1,
@@ -393,7 +393,7 @@
           }
         },
         {
-          "name": "argon2id-verify",
+          "name": "argon2idVerify",
           "callSyntax": "static",
           "arity": {
             "min": 2,
@@ -401,7 +401,7 @@
           }
         },
         {
-          "name": "genpassword",
+          "name": "genPassword",
           "callSyntax": "static",
           "arity": {
             "min": 0,
@@ -409,7 +409,7 @@
           }
         },
         {
-          "name": "openssl-version",
+          "name": "opensslVersion",
           "callSyntax": "static",
           "arity": {
             "min": 0,
@@ -417,7 +417,7 @@
           }
         },
         {
-          "name": "p3c-info",
+          "name": "p3cInfo",
           "callSyntax": "static",
           "arity": {
             "min": 1,
@@ -440,6 +440,22 @@
         },
         {
           "name": "pg-aes-encrypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "pgAESDecrypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 2
+          }
+        },
+        {
+          "name": "pgAESEncrypt",
           "callSyntax": "static",
           "arity": {
             "min": 2,

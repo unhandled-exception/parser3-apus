@@ -9,7 +9,7 @@ $v[1]
 $h.field
 $hash[^hash::create[]]
 ^MyClass:foo[1]
-^apus/crypto:aes-genkey[]
+^apus/crypto:aesGenKey[]
 ^if($v){x}
 # plain comment
 ^rem{ nested { $x ^if(1){} } }

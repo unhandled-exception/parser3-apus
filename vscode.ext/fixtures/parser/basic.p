@@ -31,7 +31,7 @@ $CLASS:field
 ^if($a <b && $c){ok}{no}
 ^for[i](0;4){loop}
 ^table::sql{select * from t where id = $i}
-^apus/crypto:aes-encrypt[$data;$secret;$.mode[gcm] $.bits(256)]
+^apus/crypto:aesEncrypt[$data;$secret;$.mode[gcm] $.bits(256)]
 ^apus/crypto::create[]
 ^string.match[pattern][]{replacement}
 $result[^string:upper[$text]]

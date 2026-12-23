@@ -5,40 +5,46 @@ $key192[0123456789abcdefghijklmn]
 $key256[0123456789abcdefghijklmnopqrstuv]
 
 Known legacy ciphertexts (pgcrypto encrypt / aes-tool cbc-no-iv)
-aes128-ascii: ^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;$key]
-aes128-empty: [^apus/legacy:pg-aes-decrypt[N3Ii4GGpJMWRzZwn6hY+1A==;$key]]
-aes128-utf8: ^apus/legacy:pg-aes-decrypt[cz2k47BmB7l9tG18tHhAkGx89BzjNrgJfeRtpoiNkug=;$key]
-aes192-ascii: ^apus/legacy:pg-aes-decrypt[O+uyCPVF/U+ZboUQvHLlsw==;$key192]
-aes256-ascii: ^apus/legacy:pg-aes-decrypt[YklCc6eMemdZ96lE8D7dHw==;$key256]
+aes128-ascii: ^apus/legacy:pgAESDecrypt[wQX9Sn+umzn1nqmjY0OeEQ==;$key]
+aes128-empty: [^apus/legacy:pgAESDecrypt[N3Ii4GGpJMWRzZwn6hY+1A==;$key]]
+aes128-utf8: ^apus/legacy:pgAESDecrypt[cz2k47BmB7l9tG18tHhAkGx89BzjNrgJfeRtpoiNkug=;$key]
+aes192-ascii: ^apus/legacy:pgAESDecrypt[O+uyCPVF/U+ZboUQvHLlsw==;$key192]
+aes256-ascii: ^apus/legacy:pgAESDecrypt[YklCc6eMemdZ96lE8D7dHw==;$key256]
 
 Deterministic encryption (byte-identical to pgcrypto)
-aes128-ascii: ^apus/legacy:pg-aes-encrypt[hello pgcrypto;$key]
-aes128-empty: ^apus/legacy:pg-aes-encrypt[;$key]
-aes128-utf8: ^apus/legacy:pg-aes-encrypt[Привет, pgcrypto!;$key]
-aes192-ascii: ^apus/legacy:pg-aes-encrypt[hello pgcrypto;$key192]
-aes256-ascii: ^apus/legacy:pg-aes-encrypt[hello pgcrypto;$key256]
+aes128-ascii: ^apus/legacy:pgAESEncrypt[hello pgcrypto;$key]
+aes128-empty: ^apus/legacy:pgAESEncrypt[;$key]
+aes128-utf8: ^apus/legacy:pgAESEncrypt[Привет, pgcrypto!;$key]
+aes192-ascii: ^apus/legacy:pgAESEncrypt[hello pgcrypto;$key192]
+aes256-ascii: ^apus/legacy:pgAESEncrypt[hello pgcrypto;$key256]
 
 Round trip
-$token[^apus/legacy:pg-aes-encrypt[Привет;$key]]
-String: ^apus/legacy:pg-aes-decrypt[$token;$key]
-$token2[^apus/legacy:pg-aes-encrypt[Привет;$key]]
+$token[^apus/legacy:pgAESEncrypt[Привет;$key]]
+String: ^apus/legacy:pgAESDecrypt[$token;$key]
+$token2[^apus/legacy:pgAESEncrypt[Привет;$key]]
 Two encryptions: ^if($token eq $token2){same}{different}
 $cyr[Привет]
-$cyr_token[^apus/legacy:pg-aes-encrypt[$cyr;$key]]
-Byte-faithful: ^if(^apus/legacy:pg-aes-decrypt[$cyr_token;$key] eq $cyr){same}{different}
+$cyr_token[^apus/legacy:pgAESEncrypt[$cyr;$key]]
+Byte-faithful: ^if(^apus/legacy:pgAESDecrypt[$cyr_token;$key] eq $cyr){same}{different}
+
+Aliases (temporary)
+$alias_token[^apus/legacy:pg-aes-encrypt[Привет;$key]]
+Alias encrypt: ^if($alias_token eq $token){same}{different}
+Alias decrypt: ^apus/legacy:pg-aes-decrypt[$token;$key]
 
 Taint
-$html[^apus/legacy:pg-aes-encrypt[<b>bold</b>;$key]]
-Escaped: ^apus/legacy:pg-aes-decrypt[$html;$key]
+$html[^apus/legacy:pgAESEncrypt[<b>bold</b>;$key]]
+Escaped: ^apus/legacy:pgAESDecrypt[$html;$key]
 
 Errors
 $canary[LEAKCANARY-LEGACY-DATA]
-Key length: ^check{^apus/legacy:pg-aes-encrypt[$canary;short]}[$canary]
-Base64: ^check{^apus/legacy:pg-aes-decrypt[not-base64!;LEAKCANARY-KEY16]}[not-base64!]
-Empty ciphertext: ^check{^apus/legacy:pg-aes-decrypt[;LEAKCANARY-KEY16]}
-Decrypt key length: ^check{^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;0123456789abcde]}[0123456789abcde]
-Ciphertext length: ^check{^apus/legacy:pg-aes-decrypt[MDEyMzQ1Njc4OWFiY2Rl;LEAKCANARY-KEY16]}[MDEyMzQ1Njc4OWFiY2Rl]
-Bad padding: ^check{^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;LEAKCANARY-KEY16]}[LEAKCANARY-KEY16]
+Key length: ^check{^apus/legacy:pgAESEncrypt[$canary;short]}[$canary]
+Base64: ^check{^apus/legacy:pgAESDecrypt[not-base64!;LEAKCANARY-KEY16]}[not-base64!]
+Empty ciphertext: ^check{^apus/legacy:pgAESDecrypt[;LEAKCANARY-KEY16]}
+Decrypt key length: ^check{^apus/legacy:pgAESDecrypt[wQX9Sn+umzn1nqmjY0OeEQ==;0123456789abcde]}[0123456789abcde]
+Ciphertext length: ^check{^apus/legacy:pgAESDecrypt[MDEyMzQ1Njc4OWFiY2Rl;LEAKCANARY-KEY16]}[MDEyMzQ1Njc4OWFiY2Rl]
+Bad padding: ^check{^apus/legacy:pgAESDecrypt[wQX9Sn+umzn1nqmjY0OeEQ==;LEAKCANARY-KEY16]}[LEAKCANARY-KEY16]
+Bad padding via alias: ^check{^apus/legacy:pg-aes-decrypt[wQX9Sn+umzn1nqmjY0OeEQ==;LEAKCANARY-KEY16]}[LEAKCANARY-KEY16]
 
 @check[jCode;jNeedle]
 ^try{$jCode}{

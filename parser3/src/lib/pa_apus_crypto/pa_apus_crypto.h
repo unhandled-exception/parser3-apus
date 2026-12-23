@@ -170,7 +170,7 @@ struct Opened {
 	std::string plaintext;
 };
 
-/** Parsed P3C header plus the envelope slices needed by open() and p3c-info.
+/** Parsed P3C header plus the envelope slices needed by open() and p3cInfo.
 	Unknown algorithm/KDF ids are preserved; open() rejects unsupported ones. */
 struct Header {
 	unsigned version = P3C_VERSION;

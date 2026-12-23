@@ -433,12 +433,13 @@ $private_email[$value]
 - `int`: `inc`, `dec`, `++`, `--`, `mul`, `div`, `mod` и преобразования.
 - `^A[...]` — короткий эквивалент `^array::create[...]` (нативный метод `MAIN`, см. `op.C`);
   `hash::create`, `table::create` — конструкторы хеша и таблицы.
-- `apus/*` — нативные классы форка с `/` в имени класса и дефисами в именах
-  методов:
+- `apus/*` — нативные классы форка с `/` в имени класса и camelCase в именах
+  публичных методов, опций и полей (исключение — drop-in замена `apus/zfile`
+  следует стилю `file`):
 
 ```parser3
-^apus/crypto:aes-genkey[]
-^apus/crypto:aes-encrypt[$data;$secret;
+^apus/crypto:aesGenKey[]
+^apus/crypto:aesEncrypt[$data;$secret;
   $.mode[cbc]
   $.bits(256)
 ]

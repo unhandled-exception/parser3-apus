@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 729
+Content-Length: 724
 
 Default: len=[43] alphabet=[ok]
 Clean: clean
@@ -12,17 +12,17 @@ GCM-128: hello
 CBC-192: hello
 Errors
 Bits 100: Exception type: parser.runtime,
-Source: aes-genkey,
+Source: aesGenKey,
 Comment: apus/crypto: bits must be 128, 192 or 256
 Bits 128.9: Exception type: parser.runtime,
-Source: aes-genkey,
+Source: aesGenKey,
 Comment: apus/crypto: bits must be 128, 192 or 256
 Bits 128+tiny: Exception type: parser.runtime,
-Source: aes-genkey,
+Source: aesGenKey,
 Comment: apus/crypto: bits must be 128, 192 or 256
 Bits 512: Exception type: parser.runtime,
-Source: aes-genkey,
+Source: aesGenKey,
 Comment: apus/crypto: bits must be 128, 192 or 256
 Date bits: Exception type: parser.runtime,
-Source: aes-genkey,
+Source: aesGenKey,
 Comment: apus/crypto: bits must be 128, 192 or 256
