@@ -118,6 +118,16 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   после `@` и `#@` — директивы. Карточка показывает сигнатуру и `##`-описание;
   LSP не предлагает подсказки для динамических получателей, комментариев
   и строк, а hash-контекст `render`/`include`/`router.assign` не обрабатывает.
+- Автодополнение опций `aOptions`/`aSQLOptions`: для методов проекта модель
+  опций строится из `## <param>.<key>` (включая предков и перекрытия), чтений
+  `$aOptions.key`, `^aOptions.key`, `^aOptions.contains[key]`, алиасов и копий
+  (`$lOpts[$aOptions]`, `^hash::create[$aOptions]`), `union`/`add`,
+  рекурсивной передачи хеша в известные методы, ветвлений и циклов; открытый
+  набор сохраняет известные ключи. Ключи подсказываются после `$`/`^`-имени
+  option-параметра в теле метода и в hash-литерале option-аргумента вызова
+  (по индексу аргумента), для builtin/`apus/*` — из обогащённого каталога.
+  Карточка показывает описание и значение по умолчанию; вложенные структуры
+  и hash-контекст `render`/`include`/`router.assign` не разбираются.
 - Rename (`F2`) переименовывает локальные переменные, параметры, переменные
   `foreach`, алиасы моделей, поля классов и ORM-ключи, свойства
   `@GET_*`/`@SET_*`, модульные свойства `assignModule`, методы вместе с
@@ -255,8 +265,8 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
 
 ## Ограничения
 
-- В v1 нет автодополнения и диагностик неразрешённых ссылок; диагностики
-  покрывают синтаксические ошибки и девять правил выше.
+- Нет диагностик неразрешённых ссылок; диагностики покрывают синтаксические
+  ошибки и девять правил выше.
 - Расширение не разрешает динамические пути, имена и получатели, код
   `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
   них ложных переходов и диагностик. Разрешение путей шаблонов приблизительно
@@ -390,6 +400,16 @@ file.
   the LSP does not offer suggestions for dynamic receivers, comments and
   strings, and does not handle the `render`/`include`/`router.assign` hash
   context.
+- Option completion for `aOptions`/`aSQLOptions`: for project methods the option
+  model is built from `## <param>.<key>` (including ancestors and overrides),
+  reads `$aOptions.key`, `^aOptions.key`, `^aOptions.contains[key]`, aliases and
+  copies (`$lOpts[$aOptions]`, `^hash::create[$aOptions]`), `union`/`add`,
+  recursive hash forwarding to known methods, branches and loops; an open set
+  keeps its known keys. Keys are suggested after the `$`/`^` option parameter
+  name in a method body and in the hash literal of a call's option argument (by
+  argument index); builtin/`apus/*` options come from the enriched catalog. The
+  card shows the description and default value; nested structures and the
+  `render`/`include`/`router.assign` hash context are not parsed.
 - Rename (`F2`) renames locals, parameters, `foreach` variables, model aliases,
   class fields and ORM keys, `@GET_*`/`@SET_*` properties, `assignModule` module
   properties, methods with overrides and statically resolved calls, and classes
@@ -525,8 +545,8 @@ describe a custom SQL helper or wrapper in `.parser3-apus/catalog.json`:
 
 ## Limitations
 
-- v1 has no completion or unresolved-reference diagnostics; diagnostics cover
-  parser syntax errors and the nine rules above.
+- There are no unresolved-reference diagnostics; diagnostics cover parser syntax
+  errors and the nine rules above.
 - The extension does not resolve dynamic paths, names or receivers,
   `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
   produces no false jumps or diagnostics for them. Template path resolution
