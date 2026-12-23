@@ -1,0 +1,99 @@
+apus
+    встроенные классы и методы форка Apus
+    полное руководство: docs/crypto.md; английская версия: docs/apus_operators.txt
+    экспериментальные классы из lab/ (не входят в бинарник): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
+
+apus/crypto
+    статический класс Apus для AES-GCM/CBC и конвертов P3C; нельзя инстанцировать
+    ^apus/crypto:aes-encrypt[data;secret[;опции]]
+        шифрует строку, текстовый или бинарный файл, возвращает tainted base64url
+        secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256
+        $.mode[gcm|cbc] по умолчанию gcm
+        $.bits(128|192|256) размер ключа AES, по умолчанию 256
+        $.format[base64url|base64] по умолчанию base64url (без padding, безопасен в URL/JSON);
+        base64 — стандартный алфавит с padding
+        $.charset[charset] кодировка плейнтекста, по умолчанию UTF-8; для binary запрещена
+        ключ AES выводится из secret через HKDF-SHA256; IV/nonce случайный и хранится в конверте
+        String с \x00 отклоняется; такие данные шифруйте как бинарный файл
+    ^apus/crypto:aes-decrypt[data;secret[;опции]]
+        расшифровывает P3C token, возвращает tainted String, текстовый или бинарный файл
+        $.format[base64url|base64] проверяет значение опции; на чтении принимаются
+        оба алфавита и padding
+        режим, размер ключа, IV, tag и charset читаются из конверта
+        на чтении допускаются оба алфавита, whitespace и padding; другие символы — нет
+        String с \x00 отклоняется; используйте бинарный конверт
+    ^apus/crypto:aes-genkey[[bits]]
+        возвращает clean base64url-секрет: 22 символа для 128, 32 для 192, 43 для 256
+        bits по умолчанию 256
+    ^apus/crypto:genpassword[[длина]]
+        возвращает clean-пароль: по умолчанию 20 символов, допустимо 8..256
+        алфавит: A-Z a-z 0-9 и !@#$%^*()-_=+[]{}:;,.?
+        минимум одна заглавная, строчная, цифра и спецсимвол; первый символ — буква
+        источник — OpenSSL RAND (RAND_priv_bytes()); не заменяет aes-genkey
+    ^apus/crypto:openssl-version[]
+        возвращает tainted runtime-версию OpenSSL (OpenSSL_version), например OpenSSL 3.0.2 15 Mar 2022
+        без compile-time строки, путей сборки, платформы, CPU и списков провайдеров/алгоритмов
+    ^apus/crypto:p3c-info[токен]
+        читает метаданные P3C token (строка или файл) без секрета и расшифровки
+        возвращает hash: version, algo, algo_id, mode, kdf, kdf_id, bits, dtype, charset,
+        ivlen, taglen, bodylen, decrypt_method
+        algo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown
+        decrypt_method: aes-decrypt (1,2), kuz-decrypt (3), none; неизвестные algo/kdf допустимы
+        метаданные неаутентифицированы до decrypt с секретом; строковые поля tainted, числовые clean
+    ^apus/crypto:argon2id-crypt[пароль[$phc]]
+        возвращает clean-хеш-строку Argon2id: $argon2id$v=19$m=..,t=..,p=..$соль$хеш
+        пароль нормализуется из source в UTF-8, но не тримится; пустой — ошибка
+        необязательная хеш-строка тримится по краям и задаёт режим:
+            нет шаблона или $argon2id$ -> дефолт m=65536,t=3,p=4, хеш 32, случайная соль 16
+            только параметры          -> эти параметры, хеш 32, случайная соль 16
+            параметры + соль          -> эти параметры и соль, хеш 32
+            полная хеш-строка         -> параметры, соль и длина хеша из строки, хеш пересчитывается
+        для сравнения с сохранённой строкой используйте argon2id-verify (постоянное время)
+        t 1..10, p 1..8, соль 8..64, хеш 16..64 (декодированные длины)
+        m 16384..2097152 КиБ и при генерации, и при валидации; рекомендованные профили:
+        RFC 9106 SECOND (64 МиБ, t=3, p=4, дефолт) и FIRST (2 ГиБ, t=1, p=4);
+        OWASP 46 МиБ/t=1/p=1 и 19 МиБ/t=2/p=1
+        собрано с ARGON2_NO_THREADS: p учитывается, но считается последовательно
+        другие алгоритмы или v != 19 -> apus/crypto: only argon2id is supported / version must be 19
+        неверные параметры -> apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+    ^apus/crypto:argon2id-verify[пароль;phc]
+        проверяет пароль по полной хеш-строке, возвращает bool; неверный пароль — false
+        phc должен содержать все пять полей: $argon2id$v=19$m=..,t=..,p=..$соль$хеш
+        неполная строка (без соли пароля или хеша) -> apus/crypto: argon2id hash string must be complete
+        битая строка -> те же ошибки, что у argon2id-crypt; правила пароля те же
+        пересчитывает хеш с параметрами и солью пароля из phc; сравнивает через CRYPTO_memcmp
+        вычисленный хеш и пароль затираются (ADR 0013)
+    конверт P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
+         dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
+        header — magic..taglen; GCM использует его как AAD, CBC HMAC покрывает header|ciphertext
+        GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
+        P3C token по умолчанию base64url без padding, по запросу base64 с padding;
+        чтение принимает оба алфавита
+        неверный secret или подмена -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope;
+        битый base64 -> base64.format с позицией, в комментарии указан конверт apus/crypto;
+        структурные ошибки (magic/version/algo/kdf/keybits/dtype/длины) содержат значение и ожидаемый диапазон, где применимо
+        ошибки параметров и опций класса -> apus/crypto: <текст> (кроме системных number.format/unknown charset)
+    примеры (исполняемые: parser3/tests/apus-001-crypto-gcm.html … apus-004-crypto-charset-1251.html):
+        $secret[^apus/crypto:aes-genkey[128]]
+        $token[^apus/crypto:aes-encrypt[hello P3C;$secret;$.bits[128]]]
+        ^apus/crypto:aes-decrypt[$token;$secret]
+        $cbc[^apus/crypto:aes-encrypt[hello P3C;$secret;$.mode[cbc]]]
+        $utf[^apus/crypto:aes-encrypt[Привет;$secret;$.charset[windows-1251]]]
+
+apus/legacy
+    временный мост миграции для legacy ciphertext (aes-tool cbc-no-iv / pgcrypto encrypt()):
+    читает и пишет legacy ciphertext; класс удаляется после миграции
+    ^apus/legacy:pg-aes-encrypt[data;key]
+        шифрует байты как legacy ciphertext: AES-CBC с нулевым IV, PKCS#7, padded base64
+    ^apus/legacy:pg-aes-decrypt[data;key]
+        расшифровывает legacy ciphertext в байты
+    key — raw key: ровно 16, 24 или 32 байта, выбирает AES-128/192/256; secret и HKDF не используются
+    data, key и результат — байты как есть, без транскодирования ($.charset не поддерживается)
+    String с \x00 отклоняется
+    одинаковый вход даёт одинаковый шифртекст; проверки целостности нет — только для миграции, не для новых данных
+    ошибки -> apus/legacy: key must be 16, 24 or 32 bytes, got N;
+    ciphertext is empty; ciphertext length must be a non-zero multiple of 16, got N;
+    string contains \x00; decoded string contains \x00;
+    pg-aes-decrypt failed: bad padding (wrong key or corrupted data);
+    битый base64 -> base64.format с контекстом in apus/legacy ciphertext
+    примеры миграции и подробности: docs/crypto.md
