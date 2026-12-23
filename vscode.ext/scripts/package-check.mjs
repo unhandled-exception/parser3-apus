@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { buildVersion } from './dev-version.mjs';
 import { verifyExtensionBundle } from './verify-extension-bundle.mjs';
+import { extensionIconPath, verifyVsixFileMatches } from './verify-vsix-file.mjs';
 
 const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const outDir = path.join(extRoot, 'dist-artifacts');
@@ -67,18 +68,16 @@ for (const required of [
 }
 
 function assertPackagedFileMatches(entry, sourcePath) {
-  const packaged = runCapture('unzip', ['-p', path.join(outDir, expectedVsix), entry], { encoding: null });
-  if (!packaged.equals(fs.readFileSync(sourcePath))) {
-    console.error(`VSIX ${entry} does not match ${sourcePath}`);
+  try {
+    verifyVsixFileMatches(path.join(outDir, expectedVsix), entry, sourcePath);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
     process.exit(1);
   }
 }
 assertPackagedFileMatches('extension/readme.md', path.join(extRoot, 'README.md'));
 assertPackagedFileMatches('extension/changelog.md', path.join(extRoot, 'CHANGELOG.md'));
-assertPackagedFileMatches(
-  'extension/icon.png',
-  path.join(extRoot, '..', 'assets', 'logo', 'apus-logo-128.png'),
-);
+assertPackagedFileMatches('extension/icon.png', extensionIconPath);
 
 const packagedLicense = runCapture('unzip', ['-p', path.join(outDir, expectedVsix), 'extension/LICENSE.md']);
 if (!packagedLicense.includes('MIT License')) {
