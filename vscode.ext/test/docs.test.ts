@@ -16,11 +16,12 @@ const diagnosticRules = [
   'untainted-json-html',
   'call-vs-construct',
   'method-doc-marker',
+  'method-doc-args',
   'nolint-directive',
 ];
 
 const README_MIN_LINES = 180;
-const README_MAX_LINES = 280;
+const README_MAX_LINES = 300;
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();

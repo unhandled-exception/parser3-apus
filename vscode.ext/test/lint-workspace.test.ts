@@ -20,6 +20,7 @@ const ALL_DIAGNOSTIC_RULES = [
   'untainted-json-html',
   'call-vs-construct',
   'method-doc-marker',
+  'method-doc-args',
   'nolint-directive',
 ];
 

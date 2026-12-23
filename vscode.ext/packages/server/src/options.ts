@@ -242,7 +242,7 @@ function isOptionParameterName(name: string): boolean {
   return name === 'aOptions' || name === 'aSQLOptions' || name.endsWith('Options');
 }
 
-function isOptionParameter(
+export function isOptionParameter(
   project: ProjectIndex,
   declaration: ProjectMethodDeclaration,
   paramIndex: number,
@@ -429,13 +429,15 @@ function resolveOptionSetInternal(
   declaration: ProjectMethodDeclaration,
   paramIndex: number,
   context: OptionResolutionContext,
+  includeDocs = true,
 ): OptionSet {
   if (!declaration.method.parameters[paramIndex]) return emptyOptionSet();
-  const key = `${declaration.method.className}|${declaration.method.name}|${paramIndex}`;
-  if (context.visiting.has(key)) return emptyOptionSet();
-  const memoized = context.memo.get(key);
+  const groupKey = `${declaration.method.className}|${declaration.method.name}|${paramIndex}`;
+  if (context.visiting.has(groupKey)) return emptyOptionSet();
+  const memoKey = `${groupKey}|${includeDocs ? 'docs' : 'usage'}`;
+  const memoized = context.memo.get(memoKey);
   if (memoized) return cloneOptionSet(memoized);
-  context.visiting.add(key);
+  context.visiting.add(groupKey);
   const result = emptyOptionSet();
   try {
     const members = new Map<string, ProjectMethodDeclaration>();
@@ -452,20 +454,22 @@ function resolveOptionSetInternal(
     for (const member of members.values()) {
       const parameter = member.method.parameters[paramIndex];
       if (!parameter) continue;
-      for (const candidate of hierarchyDeclarations(project, member)) {
-        const candidateParam = candidate.method.parameters[paramIndex];
-        if (!candidateParam) continue;
-        const docs = methodOptionDocs(candidate.file, candidate.method);
-        const options = docs.get(candidateParam.name);
-        if (!options) continue;
-        for (const info of options.values()) mergeOptionInfo(result.keys, info);
+      if (includeDocs) {
+        for (const candidate of hierarchyDeclarations(project, member)) {
+          const candidateParam = candidate.method.parameters[paramIndex];
+          if (!candidateParam) continue;
+          const docs = methodOptionDocs(candidate.file, candidate.method);
+          const options = docs.get(candidateParam.name);
+          if (!options) continue;
+          for (const info of options.values()) mergeOptionInfo(result.keys, info);
+        }
       }
       analyzeMethodBody(project, member, parameter.name, result, context);
     }
-    context.memo.set(key, cloneOptionSet(result));
+    context.memo.set(memoKey, cloneOptionSet(result));
     return result;
   } finally {
-    context.visiting.delete(key);
+    context.visiting.delete(groupKey);
   }
 }
 
@@ -478,6 +482,20 @@ export function resolveOptionSet(
     visiting: new Set(),
     memo: new Map(),
   });
+}
+
+export function resolveOptionUsage(
+  project: ProjectIndex,
+  declaration: ProjectMethodDeclaration,
+  paramIndex: number,
+): OptionSet {
+  return resolveOptionSetInternal(
+    project,
+    declaration,
+    paramIndex,
+    { visiting: new Set(), memo: new Map() },
+    false,
+  );
 }
 
 interface MethodAnalysisState {

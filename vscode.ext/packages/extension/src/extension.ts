@@ -71,6 +71,7 @@ const DIAGNOSTIC_RULE_IDS = [
   'untainted-json-html',
   'call-vs-construct',
   'method-doc-marker',
+  'method-doc-args',
   'nolint-directive',
 ] as const;
 

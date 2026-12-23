@@ -199,6 +199,7 @@ describe('hot path caches', () => {
     expect(local['call-vs-construct']).toBe('off');
     expect(local['option-key']).toBe('warning');
     expect(local['method-doc-marker']).toBe('warning');
+    expect(local['method-doc-args']).toBe('warning');
   });
 
   it('invalidates cached ORM fields when metadata rebuild removes them', async () => {
@@ -749,6 +750,55 @@ describe('representative workspace quick fixes', () => {
       getFiles.mockRestore();
       getOrm.mockRestore();
       getFields.mockRestore();
+    }
+  });
+});
+
+describe('method-doc-args hot path', () => {
+  it('checks documented options without scanning project files or ORM declarations', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const targetPath = path.join(dir, 'doc_args.p');
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[aOptions]',
+      '## aOptions.used — читается.',
+      '## aOptions.unused — не используется.',
+      '## aMissing — отсутствует.',
+      '  $aOptions.used',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(targetPath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const file = project.getFile(targetPath)!;
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['method-doc-args'] = 'warning';
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    try {
+      const diagnostics = collectDiagnostics({ file, project, rules });
+      const messages = diagnostics
+        .filter((diagnostic) => diagnostic.code === 'method-doc-args')
+        .map((diagnostic) => diagnostic.message);
+      expect(messages).toHaveLength(2);
+      expect(messages.some((message) => message.includes('aMissing'))).toBe(true);
+      expect(messages.some((message) => message.includes('aOptions.unused'))).toBe(true);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+    } finally {
+      getFiles.mockRestore();
+      getOrm.mockRestore();
     }
   });
 });

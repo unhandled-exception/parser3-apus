@@ -18,7 +18,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 
 Диагностики публикуются при открытии и изменении документа, включая
 `untitled`-буферы. Синтаксические ошибки разбора всегда имеют уровень `error`;
-девять правил настраиваются через `parser3-apus.diagnostics.*` (уровни `off`,
+десять правил настраиваются через `parser3-apus.diagnostics.*` (уровни `off`,
 `warning`, `information`; по умолчанию `warning`). Источник диагностик —
 `parser3-apus`, код правила совпадает с ID правила.
 
@@ -34,6 +34,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `untainted-json-html` | Вывод чистого результата `^json:string`, `math:md5`, `math:digest`, `math:uuid` или `sql-string` в HTML в шаблоне `.pt` или в HTML-строке без `^taint[html]`/`^apply-taint[html]`. | Обёртка `^taint[html]`/`^apply-taint[html]` подавляет правило; чистые функции, кроме JSON, проверяются через присваивание локальной переменной. | Обёрнуть чистый вывод в `^taint[html]`. |
 | `call-vs-construct` | Метод коллекции или строки, записанный без `^`, когда тип получателя известен и у этого типа есть такой метод. | — | Нет в v1: точка вставки `^` в цепочках нетривиальна и меняет семантику выражения; список имён следует шпаргалке встроенных классов `skills/parser3-apus/SKILL.md`. |
 | `method-doc-marker` | Комментарий документации метода сразу после сигнатуры начинается с одиночного `#`, а не `##` (`.p` и `.pt`). | Пустые строки, отступленный `#`, директивы `#@` и методы без документации. | Заменить на `##` все ведущие `#`-строки документации метода. |
+| `method-doc-args` | Документация аргумента ссылается на несуществующий параметр метода или описывает опцию `## <param>.<key>`, которая не читается и не пробрасывается по модели опций. | Строки с `$`/`^`/`@`/кириллицей, обычная проза, вложенные имена из `[...]`, вариадический `*aConds` с `aOptions`/`aSQLOptions`; проверка неиспользуемой опции молчит при открытом наборе. | Нет отдельного исправления; подавление через `# nolint` (метод, класс или файл). |
 | `nolint-directive` | Ошибочная или неуместная директива `# nolint`: неизвестный или отсутствующий ID, `all` в списке, `nolint-directive` в списке, директива вне разрешённой зоны. | Ошибки парсера и `nolint-directive` не подавляются. | — |
 
 Быстрые исправления по курсору создают недостающие методы `@GET_*`/`@SET_*`
@@ -154,6 +155,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.diagnostics.untainted-json-html` | `warning` | Уровень правила `untainted-json-html`. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Уровень правила `call-vs-construct`. |
 | `parser3-apus.diagnostics.method-doc-marker` | `warning` | Уровень правила `method-doc-marker`. |
+| `parser3-apus.diagnostics.method-doc-args` | `warning` | Уровень правила `method-doc-args`. |
 | `parser3-apus.diagnostics.nolint-directive` | `warning` | Уровень правила `nolint-directive`. |
 
 Семантические токены включаются настройкой `editor.semanticHighlighting.enabled`.
@@ -266,7 +268,7 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
 ## Ограничения
 
 - Нет диагностик неразрешённых ссылок; диагностики покрывают синтаксические
-  ошибки и девять правил выше.
+  ошибки и десять правил выше.
 - Расширение не разрешает динамические пути, имена и получатели, код
   `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
   них ложных переходов и диагностик. Разрешение путей шаблонов приблизительно
@@ -298,7 +300,7 @@ live in
 ## Diagnostics and quick fixes
 
 Diagnostics are published on document open and change, including `untitled`
-buffers. Parser syntax errors are always `error`; nine rules are configured via
+buffers. Parser syntax errors are always `error`; ten rules are configured via
 `parser3-apus.diagnostics.*` (`off`, `warning`, `information`; `warning` by
 default). The diagnostic source is `parser3-apus`, and the rule code matches the
 rule ID.
@@ -315,6 +317,7 @@ rule ID.
 | `untainted-json-html` | Output of clean `^json:string`, `math:md5`, `math:digest`, `math:uuid` or `sql-string` into HTML in a `.pt` template or an HTML string without `^taint[html]`/`^apply-taint[html]`. | The `^taint[html]`/`^apply-taint[html]` wrapper suppresses the rule; clean functions, other than JSON, are checked through local variable assignment. | Wrap the clean output in `^taint[html]`. |
 | `call-vs-construct` | Collection or string method written without `^` when the receiver type is known and that type has the method. | — | None in v1: the insertion point of `^` in chains is nontrivial and changes expression semantics; the name list follows the built-in classes cheat sheet in `skills/parser3-apus/SKILL.md`. |
 | `method-doc-marker` | Method documentation comment immediately after the signature starts with a single `#` instead of `##` (`.p` and `.pt`). | Blank lines, indented `#`, `#@` directives and undocumented methods. | Replace all leading `#` documentation lines of the method with `##`. |
+| `method-doc-args` | Argument documentation references a nonexistent method parameter or documents an option `## <param>.<key>` that is neither read nor forwarded by the option model. | Lines starting with `$`/`^`/`@`/Cyrillic, ordinary prose, nested names from `[...]`, variadic `*aConds` with `aOptions`/`aSQLOptions`; the unused-option check is silent for an open set. | No dedicated fix; suppress with `# nolint` (method, class or file). |
 | `nolint-directive` | Malformed or misplaced `# nolint` directive: unknown or missing ID, `all` in the list, `nolint-directive` in the list, directive outside an allowed zone. | Parser errors and `nolint-directive` are never suppressed. | — |
 
 Cursor quick fixes create missing `@GET_*`/`@SET_*` methods for property accesses
@@ -435,6 +438,7 @@ Each `parser3-apus.diagnostics.*` setting accepts `off`, `warning` or
 | `parser3-apus.diagnostics.untainted-json-html` | `warning` | Level for the `untainted-json-html` rule. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Level for the `call-vs-construct` rule. |
 | `parser3-apus.diagnostics.method-doc-marker` | `warning` | Level for the `method-doc-marker` rule. |
+| `parser3-apus.diagnostics.method-doc-args` | `warning` | Level for the `method-doc-args` rule. |
 | `parser3-apus.diagnostics.nolint-directive` | `warning` | Level for the `nolint-directive` rule. |
 
 Semantic tokens are enabled by `editor.semanticHighlighting.enabled`. Its default
@@ -546,7 +550,7 @@ describe a custom SQL helper or wrapper in `.parser3-apus/catalog.json`:
 ## Limitations
 
 - There are no unresolved-reference diagnostics; diagnostics cover parser syntax
-  errors and the nine rules above.
+  errors and the ten rules above.
 - The extension does not resolve dynamic paths, names or receivers,
   `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
   produces no false jumps or diagnostics for them. Template path resolution
