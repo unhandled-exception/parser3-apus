@@ -1,6 +1,4 @@
-<p align="center">
-  <img src="assets/logo/apus-logo-256.png" width="160" alt="Логотип Apus">
-</p>
+<img src="assets/logo/apus-logo-256.png" width="160" alt="Логотип Apus">
 
 # Apus
 
