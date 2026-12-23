@@ -12,7 +12,6 @@
 #include <cstddef>
 #include <cstring>
 #include <string_view>
-#include <vector>
 
 #include "pa_vmethod_frame.h"
 #include "pa_request.h"
@@ -187,17 +186,31 @@ struct Option_pair {
 	Value *value;
 };
 
-using Option_snapshot = std::vector<Option_pair>;
-
-/// Снимает пары опций до исполнения пользовательского кода: значение опции
-/// может изменить хеш, поэтому обход идёт по снимку, а не по живому хешу.
-static Option_snapshot snapshot_options(const HashStringValue &options) {
-	Option_snapshot result;
-	result.reserve(static_cast<std::size_t>(options.count()));
-	for(HashStringValue::Iterator i(options); i; i.next())
-		result.push_back({i.key(), i.value()});
-	return result;
-}
+/// Снимок пар опций в GC-памяти Parser3: значение опции может изменить хеш,
+/// поэтому обход идёт по снимку, а не по живому хешу.
+class Option_snapshot {
+public:
+	explicit Option_snapshot(const HashStringValue &options)
+		: fsize(static_cast<std::size_t>(options.count())),
+		  fpairs(fsize ? new(PointerGC) Option_pair[fsize] : nullptr) {
+		std::size_t index = 0;
+		for(HashStringValue::Iterator i(options); i; i.next(), index++) {
+			fpairs[index].key = i.key();
+			fpairs[index].value = i.value();
+		}
+	}
+	std::size_t size() const noexcept { return fsize; }
+	const Option_pair &operator[](std::size_t index) const noexcept {
+		return fpairs[index];
+	}
+	const Option_pair *begin() const noexcept { return fpairs; }
+	const Option_pair *end() const noexcept {
+		return fpairs ? fpairs + fsize : nullptr;
+	}
+private:
+	std::size_t fsize;
+	Option_pair *fpairs;
+};
 
 /// Проверяет, что хеш опций не изменился во время обработки значений.
 static bool options_changed(const HashStringValue &options,
@@ -216,7 +229,7 @@ static bool options_changed(const HashStringValue &options,
 /// Обходит снимок опций и после обработки проверяет, что хеш не изменился.
 template<typename Visitor>
 static void visit_options(HashStringValue &options_hash, Visitor visitor) {
-	const Option_snapshot snapshot = snapshot_options(options_hash);
+	const Option_snapshot snapshot(options_hash);
 	for(const Option_pair &option : snapshot)
 		visitor(option);
 	if(options_changed(options_hash, snapshot))
