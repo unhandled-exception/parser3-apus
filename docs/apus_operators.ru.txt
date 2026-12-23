@@ -1,7 +1,7 @@
 apus
     встроенные классы и методы форка Apus
     полное руководство: docs/crypto.md; английская версия: docs/apus_operators.txt
-    экспериментальные классы из lab/ (не входят в бинарник): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
+    экспериментальные классы из lab/ (не входят в бинарник): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
 apus/crypto
     статический класс Apus для AES-GCM/CBC и конвертов P3C; нельзя инстанцировать

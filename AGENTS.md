@@ -47,6 +47,8 @@ under `[Unreleased]` in `skills/CHANGELOG.md` in the same PR. Do not bump
 
 `parser3/` is the upstream Parser3 tree and the only path that goes into the upstream patch. The repository root holds our build harness, docs, C++ unit tests and fixtures, and reference implementations.
 
+Do not add fork entries to upstream-owned `parser3/ChangeLog` or fork sections to `parser3/operators.txt` and `parser3/operators.ru.txt`: these files stay upstream-only. The fork changelog lives in the root `CHANGELOG.md`; fork reference documentation lives in `docs/` (`docs/apus_operators.txt`, `docs/apus_operators.ru.txt`).
+
 Standalone upstream patches live in `upstream-patches/`; each active patch has two synced descriptions: `upstream-patches/<NNNN-slug>.md` and `upstream-patches/<NNNN-slug>.textile` for Redmine, both linked from the active index in `upstream-patches/README.md`. The same README keeps a history of retired patches with creation and upstream outcome dates and commit links. They target pristine upstream `master`, are not part of the Apus patch, and each change adds, retires or removes the patch file, both descriptions and the README index/history together. See `docs/agents/upstream-patch.md`.
 
 Fork classes follow the upstream layout: `parser3/src/classes/<name>.C` holds the `M` class, its handlers and `DECLARE_CLASS_VAR`; `parser3/src/types/pa_v<name>.h` declares the `V` class and `extern Methoded* <name>_class`. `classes/` carries no fork M/V class headers (upstream owns `xnode.h` there); shared class-free headers such as `apus_crypto_policy.h` stay.

@@ -127,7 +127,7 @@
 - `docs/agents/upstream-patch.md` — правило «всё вне `parser3/` исключается»; экспорт Apus-патча: `git format-patch --relative=parser3 parser3-base..upstream-proposal`.
 - `upstream-patches/` — самостоятельные патчи для `artlebedev/parser3`, не входящие в Apus-патч. Каждый активный патч лежит отдельным файлом `NNNN-<slug>.patch` с путями относительно корня Parser3; рядом лежат два синхронных описания (проблема, изменения, что не меняется, тесты, проверка, применение): `NNNN-<slug>.md` для репозитория и `NNNN-<slug>.textile` для Redmine. `upstream-patches/README.md` содержит активный указатель со ссылками на патч и оба описания и историю выведенных из оборота патчей с датами создания, судьбой в upstream (ссылка на коммит, дата и отличия принятой реализации) и датой удаления. Добавление, вывод из оборота или удаление патча идёт через feature-PR, который в том же PR обновляет оба описания, указатель/историю и `docs/plan/parser3-apus.md`; формат и проверка — в `docs/agents/upstream-patch.md`.
 - Тикеты и спеки — GitHub Issues; обсуждение — в PR.
-- Пользовательская документация: `parser3/operators.txt`, `parser3/operators.ru.txt` входят в патч; `docs/crypto.md` пока в корне и в патч не входит, перенос в `parser3/docs/` — когда будет готово к апстриму.
+- Пользовательская документация: справочник `docs/apus_operators.txt` и `docs/apus_operators.ru.txt` в формате `operators` живёт вне `parser3/` и в патч не входит; `parser3/operators.txt` и `parser3/operators.ru.txt` остаются файлами upstream; `docs/crypto.md` пока в корне и в патч не входит, перенос в `parser3/docs/` — когда будет готово к апстриму.
 - `unit/` (C++ unit-тесты), `tools/` (генератор/интеграция фикстур) и `ref/` (Python/Go reference implementations) в патч не входят.
 - Docker/CI (`.github/`, `docker/`) — в патч не входят.
 - `master` остаётся pristine upstream; на коммите переезда в `devel` стоит тег `parser3-base`; `upstream-proposal` строится от него.
@@ -204,6 +204,7 @@
 - Синхронизация идёт merge-коммитом в `feature/<iid>-sync-upstream` + PR; squash и rebase запрещены — они теряют upstream-ancestry, и следующая синхронизация даёт конфликты во всём дереве.
 - В теле merge-коммита — блок `Upstream:`: `base..tip`, число коммитов, даты, `git describe` и ссылка на tip. Блок печатает `tools/sync-upstream.sh`; ссылка, дата и `describe` дублируются в `CHANGELOG` (`[Не выпущено]`).
 - Локальные правки upstream-файлов при синхронизации сводятся к нулю: если upstream исправил то же место, fork-версия отбрасывается (пример — `pa_sha2`, T12).
+- `parser3/ChangeLog` и `parser3/operators.txt`/`.ru` остаются файлами upstream: история форка ведётся в корневом `CHANGELOG.md`, справочник классов форка — в `docs/apus_operators.txt` и `docs/apus_operators.ru.txt`.
 - Golden-тесты Apus — `parser3/tests/apus-NNN-<класс>-<описание>.html`, результаты `results/apus-*.processed`; номера с `001`, только возрастают. Имена не должны заканчиваться на `-curl`/`-sql`, чтобы не попасть в другие targets.
 - `parser3/tests/Makefile` включает `apus-*.html`; `docker/check-tests.sh` проверяет оба glob.
 
@@ -236,7 +237,7 @@
 
 - Код соответствует согласованному дизайну (P3C, HKDF, OpenSSL RAND).
 - Добавлены unit- и golden-тесты, включая негативные сценарии.
-- Обновлена root-документация: `docs/crypto.md` (если тикет затрагивает публичное поведение); upstream `parser3/operators.*` — в тикете, добавляющем публичный метод (T26 — базовая документация `apus/crypto`).
+- Обновлена root-документация: `docs/crypto.md` (если тикет затрагивает публичное поведение); `docs/apus_operators.txt` и `docs/apus_operators.ru.txt` — в тикете, добавляющем публичный метод или класс; `parser3/operators.*` не правится форком.
 - Все примеры из документации прогнаны через `parser3` и проверены по ожидаемому выводу.
 - CI зелёный, code-review пройден, PR/MR смержен в `devel`.
 - Issue закрыт после merge.
@@ -251,7 +252,7 @@
 | T4 | `feature/<iid>-aes-cbc` | CBC + HMAC EtM + `$.charset` + unit KAT/tamper/padding + golden + taint + доки |
 | T5 | `feature/<iid>-aes-genkey` | `aes-genkey[]`/`aes-genkey(bits)` base64url + unit/golden длины/алфавит/default + round-trip + доки |
 | T6 | `feature/<iid>-docs` | root-документация Apus: README, `docs/crypto.md`, совместимость, примеры; upstream `operators.*` не входит |
-| T26 | `feature/<iid>-upstream-docs` | `parser3/operators.txt`/`.ru`, `parser3/ChangeLog` для `apus/crypto`; входит в upstream-патч |
+| T26 | `feature/<iid>-upstream-docs` | `parser3/operators.txt`/`.ru`, `parser3/ChangeLog` для `apus/crypto`; входит в upstream-патч; в T79 записи форка из `ChangeLog` и блок `apus/crypto` из `operators.*` удалены, справочник перенесён в `docs/apus_operators.*` |
 | T27 | `feature/<iid>-ref-apus` | Python `apus.Crypto`, Go `apus` package, NIST/HKDF KAT, русский `ref/README.md` |
 | T28 | `feature/45-windows-full-build` | полная сборка Parser3 под Windows в MSYS2/MinGW: `tools/windows/build.sh`, `adapt-mingw.sh` (адаптация сборочной копии, upstream-исходники не тронуты — ADR 0019), `run_tests.cmd`, workflow `windows-full` с триггерами: тег `v*`, `workflow_dispatch`, Windows-пути и макросы; известные Windows-отличия (#45) |
 | T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
@@ -314,6 +315,7 @@
 | T76 | `feature/292-sync-upstream` | синхронизация с upstream `master` (`3e6cc8ef`, 32 коммита с `008356c3`, tip от 2026-12-17, `v3.5.1-619-g3e6cc8efe`, версия upstream остаётся `3.5.2rc`): merge-коммит с `Upstream:`-блоком без конфликтов, новые upstream-тесты 490–492, 491-curl, console/003, httpd/057–059 перенесены в `parser3/tests/`, CHANGELOG и план; правила скиллов не затронуты (#292) |
 | T77 | `feature/359-sync-upstream` | синхронизация с upstream `master` (`2a7a09b2`, 27 коммитов с `3e6cc8ef`, tip от 2026-12-18, `v3.5.1-646-g2a7a09b27`, версия upstream остаётся `3.5.2rc`): merge-коммит с `Upstream:`-блоком, конфликт `pa_config_includes.h` решён upstream-версией, fork-реализация macOS `response-timeout` (T25) заменена upstream `e21eb060e`, standalone-патч перенесён в историю `upstream-patches/README.md`, добавлен upstream-тест 493 (известное падение production profile без `--with-mailreceive`) и обновлены 027, 029, 041, 063, 071, 200, 255, 268, 313, 339, 339-curl, 343, 370, 431, 451-curl, 484, 489, 490, unit-сборка `test_timer` переведена на `PA_DEBUG_DISABLE_GC`, CHANGELOG и план (#359) |
 | T78 | `feature/442-sync-upstream` | синхронизация с upstream `master` (`70fcc092a`, 18 коммитов с `2a7a09b2`, tip от 2026-12-21, `v3.5.1-664-g70fcc092a`, версия upstream остаётся `3.5.2rc`): merge-коммит с `Upstream:`-блоком без конфликтов, новые upstream-тесты `182_dir/a8.p` и `182_dir/a9.p` перенесены в `parser3/tests/`, обновлены upstream-тесты 063, 182, 295, 376, 400, 487, CHANGELOG и план (#442) |
+| T79 | `feature/463-sync-upstream` | синхронизация с upstream `master` (`5960f1ef6`, 51 коммит с `70fcc092a`, tip от 2026-12-22, `v3.5.1-715-g5960f1ef6`, версия upstream остаётся `3.5.2rc`): merge-коммит с `Upstream:`-блоком, конфликт `parser3/ChangeLog` решён upstream-версией, `parser3/operators.*` возвращены к upstream, справочник классов форка перенесён в `docs/apus_operators.txt`/`.ru.txt` (включая временный `apus/legacy`), правило, что `ChangeLog` и `operators.*` остаются файлами upstream, закреплено в `AGENTS.md`, плане и `docs/agents/upstream-patch.md`, обновлены `CHANGELOG.md` и план (#463) |
 
 Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T73 (C++17) — done; T48 (`p3c-info`) — done; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — done (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) — done (`openssl-version`); T72 (#157) — done (OpenSSL RAND/memcmp/cleanse); T73 (#161) — done (C++17); T48 (#84) — done (`p3c-info`); T74 (#192, синхронизация с upstream `master`) — done; T75 (#194, релиз `0.4.0`) — done; T76 (#292, синхронизация с upstream `master`) — done; T77 (#359, синхронизация с upstream `master`) — done; T28 (#45, полная Windows-сборка) — done.
 
@@ -347,7 +349,9 @@
 - `0.5.0` — следующий: T76 (синхронизация с upstream `3e6cc8ef`, 32 коммита,
   база остаётся `3.5.2rc`, #292), T77 (синхронизация с upstream `2a7a09b27`,
   27 коммитов, база остаётся `3.5.2rc`, #359), T78 (синхронизация с upstream
-  `70fcc092a`, 18 коммитов, база остаётся `3.5.2rc`, #442). T8 — по отдельному решению.
+  `70fcc092a`, 18 коммитов, база остаётся `3.5.2rc`, #442), T79 (синхронизация
+  с upstream `5960f1ef6`, 51 коммит, база остаётся `3.5.2rc`, #463). T8 — по
+  отдельному решению.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
   (`0.5.0-dev`), чтобы `apus-dev` не совпадал с тегом; `master` остаётся
   upstream-базой.

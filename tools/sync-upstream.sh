@@ -56,7 +56,7 @@ fi
 
 case "$CURRENT" in
 	apus-dev|master)
-		echo "ERROR: refusing to merge upstream directly into $CURRENT; create a feature/<iid>-<slug> branch from $INTEGRATION_BRANCH first (e.g. git switch -c feature/<iid>-upstream-sync $INTEGRATION_BRANCH)" >&2
+		echo "ERROR: refusing to merge upstream directly into $CURRENT; create a feature/<iid>-<slug> branch from $INTEGRATION_BRANCH first (e.g. git switch -c feature/<iid>-sync-upstream $INTEGRATION_BRANCH)" >&2
 		exit 1
 		;;
 	feature/*) ;;

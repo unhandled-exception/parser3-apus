@@ -90,8 +90,11 @@ Only files under `parser3/`, for example:
 - `parser3/src/lib/Makefile.am`
 - `parser3/src/targets/cgi/Makefile.am`, `parser3/src/targets/apache/Makefile.am`, `parser3/src/targets/isapi/Makefile.am`
 - `parser3/tests/` — golden vectors and examples
-- `parser3/operators.txt`, `parser3/operators.ru.txt`
-- `parser3/ChangeLog`
+
+`parser3/ChangeLog`, `parser3/operators.txt` and `parser3/operators.ru.txt`
+stay upstream-only and are not edited by the fork: fork history lives in the
+root `CHANGELOG.md`, and fork reference documentation lives outside `parser3/`
+(`docs/apus_operators.txt`, `docs/apus_operators.ru.txt`).
 
 `docs/crypto.md` stays in the repository root for now and is **not** included.
 Move it to `parser3/docs/crypto.md` when it is ready to propose upstream.
