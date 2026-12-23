@@ -49,6 +49,7 @@ git -C "$upstream" commit -q -am change
 
 assert_exit 0 "$repo/tools/sync-upstream.sh"
 assert_contains "$LAST_OUTPUT" "Merge is staged but not committed." "staged merge message"
+assert_contains "$LAST_OUTPUT" "docs/agents/upstream-sync.md" "upstream review hint"
 assert_contains "$LAST_OUTPUT" "open a PR into apus-dev" "PR hint"
 assert_eq "$(git -C "$repo" symbolic-ref --short HEAD)" "feature/125-sync-upstream" "stays on feature branch"
 assert_eq "$(cat "$repo/file.txt")" "upstream change" "merged upstream file"

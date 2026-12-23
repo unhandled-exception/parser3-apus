@@ -85,9 +85,9 @@ print_upstream_block "$BASE" "$TIP"
 
 if [ "$merge_status" != 0 ]; then
 	echo "ERROR: merge conflicts; resolve them, then commit, push the feature branch and open a PR into $INTEGRATION_BRANCH" >&2
-	echo "Hint: git status; git merge --abort to cancel" >&2
+	echo "Hint: see docs/agents/upstream-sync.md; git status; git merge --abort to cancel" >&2
 	exit 1
 fi
 
 echo "Merge is staged but not committed."
-echo "Review, commit, run tests, push the feature branch and open a PR into $INTEGRATION_BRANCH."
+echo "Review upstream changes and fork diffs with docs/agents/upstream-sync.md, then commit, run tests, push the feature branch and open a PR into $INTEGRATION_BRANCH."

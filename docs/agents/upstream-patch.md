@@ -5,7 +5,9 @@ infrastructure, and test tooling next to the Parser3 source. These files must
 **not** appear in the patch proposed to `artlebedev/parser3`.
 
 Upstream source lives in `parser3/`. Everything outside `parser3/` is our layer
-and stays out of the patch.
+and stays out of the patch. Editing upstream-owned files inside `parser3/`
+follows the policy in [upstream-sync.md](upstream-sync.md): keep forced hunks
+minimal and re-review every local hunk during each sync.
 
 ## Standalone upstream patches
 
@@ -70,6 +72,7 @@ Everything outside `parser3/`, including:
 | `LICENSE.md` | GPLv2 text for our layer |
 | `README.md` | Fork-facing README |
 | `docs/agents/upstream-patch.md` | This document |
+| `docs/agents/upstream-sync.md` | Upstream sync review checklist and source editing policy |
 | `docs/` | Internal plans, ADRs and user docs (for now) |
 | `docker/` | Local build/test harness and reference Docker image |
 | `unit/` | C++ unit tests |

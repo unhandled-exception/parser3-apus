@@ -14,7 +14,8 @@ Product/technology names, identifiers, CLI/command/setting names,
 paths, package metadata/UI strings, error/log messages, generated catalog data
 and agent meta docs (`AGENTS.md`, `docs/agents/domain.md`,
 `docs/agents/issue-tracker.md`, `docs/agents/triage-labels.md`,
-`docs/agents/upstream-patch.md`) remain in English; `LICENSE.md` stays English.
+`docs/agents/upstream-patch.md`, `docs/agents/upstream-sync.md`) remain in
+English; `LICENSE.md` stays English.
 The editorial policy `docs/agents/docs-style.md` is written in Russian. Agent
 skills under `skills/` are written in Russian (`name` identifiers stay Latin).
 
@@ -70,7 +71,12 @@ Changes to extension or LSP hot paths (diagnostics, `codeAction`, hover, navigat
 
 ### Upstream sync
 
-Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `apus-dev`: it fetches upstream and stages a merge into the current branch with `merge.directoryRenames=true`. The script refuses to run on `apus-dev`, `master` and non-feature branches; it never commits or pushes. Resolve rename/delete conflicts, then commit, push and open a PR into `apus-dev`. See `README.md`.
+Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `apus-dev`: it fetches upstream and stages a merge into the current branch with `merge.directoryRenames=true`. The script refuses to run on `apus-dev`, `master` and non-feature branches; it never commits or pushes. Resolve rename/delete conflicts, then commit, push and open a PR into `apus-dev`. Every sync also reviews the incoming upstream changes and the fork's divergence from the upstream tip, not just merge conflicts: follow `docs/agents/upstream-sync.md` and record the review in the sync PR. Fork changes that follow from the review go in separate tickets and PRs after the sync merges. See `README.md`.
+
+### Questions
+
+Number questions to the user consecutively across the whole conversation:
+`Q1`, `Q2`, … — never restart numbering in a new round.
 
 ### Issue tracker
 

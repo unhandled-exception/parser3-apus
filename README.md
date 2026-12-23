@@ -319,6 +319,12 @@ upstream-файлы попадают в `parser3/`, конфликты rename/d
 форка ведётся в `CHANGELOG.md`, справочник классов — в
 `docs/apus_operators.txt` и `docs/apus_operators.ru.txt`.
 
+После staged merge и разрешения конфликтов просмотрите изменения upstream
+по чек-листу `docs/agents/upstream-sync.md`: новые C++ API и приёмы, расхождения
+форка с upstream и пересечения с открытыми тикетами классов. Выводы
+зафиксируйте в PR синхронизации, а изменения форка по итогам обзора выносите
+в отдельные тикеты и PR.
+
 Скрипт читает переменные: `UPSTREAM_REMOTE` (default `upstream`),
 `UPSTREAM_BRANCH` (default `master`) и `SYNC_TARGET` (default `apus-dev` —
 интеграционная ветка, куда прямой merge запрещён).
@@ -431,6 +437,7 @@ Claude Code и Codex в репозитории есть плагин-мани�
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
 - `docs/parser3-bench.md` — бенчмарк Parser3: методика, опции, ограничения и базовый отчёт.
 - `docs/agents/upstream-patch.md` — что исключается из Apus-патча, как его собрать и как оформить самостоятельный патч для апстрима.
+- `docs/agents/upstream-sync.md` — чек-лист обзора изменений upstream при синхронизации и политика правки upstream-исходников.
 - `upstream-patches/README.md` — активный указатель самостоятельных патчей для `artlebedev/parser3` и история принятых или устаревших патчей с датами и ссылками на коммиты; описание активного патча лежит рядом в `upstream-patches/<name>.md` и `upstream-patches/<name>.textile` для Redmine.
 - `vscode.ext/README.md` — пользовательская документация расширения Parser3 APUS для VS Code.
 - `vscode.ext/CHANGELOG.md` — история изменений расширения и встроенного языкового сервера.
