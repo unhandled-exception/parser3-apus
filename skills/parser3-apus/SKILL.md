@@ -588,7 +588,7 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 
 ## HTTP-ответ: timeout, stream и `@unhandled_exception`
 
-- `$response:timeout`: если нативный метод (`file::cgi`, `curl::load`) упал
+- `$response:timeout`: если нативный метод (`file::cgi`, `curl:load`) упал
   после срабатывания таймаута со своим исключением, сообщается
   `parser.interrupted`, а `catch`-код `^try` (и `^cache`) не выполняется:
   исключение прерывает запрос сразу.
