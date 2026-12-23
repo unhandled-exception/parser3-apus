@@ -30,6 +30,7 @@ static inline const char *apus_skip_name(Request::Skip skip) noexcept {
 /// Выполняет значение опции как код и не даёт ^break/^continue/^return
 /// прервать обработку опций: пропуск сбрасывается, ошибка начинается с имени
 /// класса. SKIP_INTERRUPTED передаётся штатному обработчику таймаута.
+/// Инвариант: к моменту throw skip уже сброшен.
 static inline Value& apus_option_value(Request &r, Value &value,
 		const char *class_name) {
 	Value &result = r.process(value);

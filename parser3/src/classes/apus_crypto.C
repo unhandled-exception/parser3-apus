@@ -187,7 +187,9 @@ struct Option_pair {
 };
 
 /// Снимок пар опций в GC-памяти Parser3: значение опции может изменить хеш,
-/// поэтому обход идёт по снимку, а не по живому хешу.
+/// поэтому обход идёт по снимку, а не по живому хешу. Инвариант: память
+/// PointerGC сканируется сборщиком, поэтому ключи и значения живы до конца
+/// обхода даже после удаления пар из хеша.
 class Option_snapshot {
 public:
 	explicit Option_snapshot(const HashStringValue &options)
@@ -227,6 +229,8 @@ static bool options_changed(const HashStringValue &options,
 }
 
 /// Обходит снимок опций и после обработки проверяет, что хеш не изменился.
+/// Инвариант: visitor видит только пары, снятые до исполнения кода; при
+/// изменении хеша настройки отбрасываются вместе с исключением.
 template<typename Visitor>
 static void visit_options(HashStringValue &options_hash, Visitor visitor) {
 	const Option_snapshot snapshot(options_hash);
