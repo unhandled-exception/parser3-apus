@@ -72,7 +72,6 @@ Everything outside `parser3/`, including:
 | `LICENSE.md` | GPLv2 text for our layer |
 | `README.md` | Fork-facing README |
 | `docs/agents/upstream-patch.md` | This document |
-| `docs/agents/upstream-sync.md` | Upstream sync review checklist and source editing policy |
 | `docs/` | Internal plans, ADRs and user docs (for now) |
 | `docker/` | Local build/test harness and reference Docker image |
 | `unit/` | C++ unit tests |

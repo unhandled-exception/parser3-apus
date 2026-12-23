@@ -23,31 +23,32 @@ committing the merge commit.
 
    Look for new or changed core C++ methods, macros, APIs, helper patterns and
    style conventions. Check behavior and security fixes that touch fork code
-   or open class tickets (for example `apus/zfile`, `apus/markdown`,
-   `apus/crypto` follow-ups and planned classes).
+   or open class tickets, in particular #441 (`apus/zfile`), #433
+   (`apus/markdown`), #363 and #458 follow-ups, and other planned classes.
 
 2. Compare the fork with the upstream tip after the merge:
 
    ```sh
    git diff <tip> 'HEAD:parser3' --name-status
+   git diff <tip> 'HEAD:parser3' --diff-filter=M
    ```
 
-   Review upstream-owned files modified by the fork. Look for stale local
-   hunks, duplicated helpers, conflicts with upstream changes and places where
-   upstream now provides an equivalent API or behavior.
+   The second command shows the hunks of upstream-owned files modified by the
+   fork. Look for stale local hunks, duplicated helpers, conflicts with
+   upstream changes and places where upstream now provides an equivalent API
+   or behavior.
 
 3. Review the policy for editing upstream sources below and check every local
    hunk in upstream-owned files against it.
 
-4. Record the conclusions in the sync PR body under `## Upstream review`:
-   what was adopted now, what became a follow-up ticket, what was rejected
-   with the reason, and the reviewed fork hunks that stayed or were removed.
-   If nothing applies, write that explicitly.
+4. Record the conclusions in the sync PR body (for example under
+   `## Upstream review`): what was adopted now, what became a follow-up
+   ticket, what was rejected with the reason, and the reviewed fork hunks
+   that stayed or were removed. If nothing applies, write that explicitly.
 
 Do not mix fork improvements found by the review into the sync PR. Implement
 them in separate tickets and PRs from fresh `apus-dev` after the sync PR
-merges, unless an adaptation is strictly required to make the sync itself
-pass.
+merges.
 
 ## Editing upstream sources
 
