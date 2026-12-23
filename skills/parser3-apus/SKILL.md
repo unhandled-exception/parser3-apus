@@ -590,7 +590,8 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 
 - `$response:timeout`: если нативный метод (`file::cgi`, `curl::load`) упал
   после срабатывания таймаута со своим исключением, сообщается
-  `parser.interrupted`, а код `catch` в `^try` (и `^cache`) выполняется.
+  `parser.interrupted`, а `catch`-код `^try` (и `^cache`) не выполняется:
+  исключение прерывает запрос сразу.
 - Если ответ уже начат через `^response:stream` или websocket,
   `@unhandled_exception` не сбрасывает `$response:untaint`, поля и заголовки
   ответа.
