@@ -502,7 +502,7 @@ class Crypto:
         raw = os.urandom(bits // 8)
         return encode_token(raw)
 
-    # Parser3: ^apus/crypto:p3cInfo (часть: метаданные)
+    # Parser3: ^apus/crypto:p3cInfo
     def parse_envelope(self, token: str) -> Envelope:
         raw = decode_token(token)
         header = _parse_header(raw)

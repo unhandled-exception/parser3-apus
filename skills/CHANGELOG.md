@@ -43,7 +43,7 @@
 
 - `parser3-apus`: публичные имена `apus/*` — lowerCamelCase (аббревиатуры в
   начале имени в нижнем регистре, внутренние — прописными); методы
-  `apus/crypto` переименованы в `aesEncrypt`, `aesDecrypt`, `aesGenKey`,
+  `apus/crypto` переименованы в `aesEncrypt`, `aesDecrypt`, `aesGenKey`,
   `genPassword`, `argon2idCrypt`, `argon2idVerify`, `opensslVersion`,
   `p3cInfo`; ключи
   `p3cInfo` — `algoID`, `kdfID`, `decryptMethod`; у `apus/legacy` канонические

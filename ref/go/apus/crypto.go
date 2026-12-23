@@ -550,7 +550,7 @@ func AESGenKey(bits int) (string, error) {
 }
 
 // ParseEnvelope разбирает base64 P3C-токен без расшифровки.
-// Parser3: ^apus/crypto:p3cInfo (часть: метаданные)
+// Parser3: ^apus/crypto:p3cInfo
 func ParseEnvelope(token string) (*Envelope, error) {
 	raw, err := decodeToken(token)
 	if err != nil {
