@@ -27,8 +27,8 @@ known-answer fixtures.
 | Python `encrypt`, `Crypto.aes_encrypt`; Go `AESEncrypt` | `^apus/crypto:aesEncrypt` |
 | Python `decrypt`, `Crypto.aes_decrypt`; Go `AESDecrypt` | `^apus/crypto:aesDecrypt` |
 | Python `Crypto.aes_genkey`; Go `AESGenKey` | `^apus/crypto:aesGenKey` |
-| Python `argon2id_crypt`, `Crypto.argon2id_crypt` | `^apus/crypto:argon2idCrypt` |
-| Python `argon2id_verify`, `Crypto.argon2id_verify` | `^apus/crypto:argon2idVerify` |
+| Python `argon2id_crypt`, `Crypto.argon2id_crypt`; Go `Argon2IDCrypt` | `^apus/crypto:argon2idCrypt` |
+| Python `argon2id_verify`, `Crypto.argon2id_verify`; Go `Argon2IDVerify` | `^apus/crypto:argon2idVerify` |
 | Python `Crypto.parse_envelope`; Go `ParseEnvelope` | `^apus/crypto:p3cInfo` (часть: метаданные) |
 
 Публичные методы референсов с прямым аналогом несут комментарий

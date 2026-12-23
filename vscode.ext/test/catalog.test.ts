@@ -30,9 +30,19 @@ describe('catalog schema and validation', () => {
     const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
     expect(validateLayer(builtin).ok).toBe(true);
     const crypto = builtin.classes.find((c: { name: string }) => c.name === 'apus/crypto');
-    expect(crypto.methods.map((m: { name: string }) => m.name)).not.toEqual(
-      expect.arrayContaining(['aes-encrypt', 'aes-decrypt']),
-    );
+    const cryptoMethodNames = crypto.methods.map((m: { name: string }) => m.name);
+    for (const oldName of [
+      'aes-encrypt',
+      'aes-decrypt',
+      'aes-genkey',
+      'genpassword',
+      'argon2id-crypt',
+      'argon2id-verify',
+      'openssl-version',
+      'p3c-info',
+    ]) {
+      expect(cryptoMethodNames).not.toContain(oldName);
+    }
     expect(crypto.methods).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'aesEncrypt', callSyntax: 'static', arity: { min: 2, max: 3 } }),

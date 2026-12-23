@@ -1150,6 +1150,6 @@ describe('TextMate grammar', () => {
   it('does not include catalog/SQL logic in the TextMate grammar', () => {
     const raw = fs.readFileSync(grammarPath, 'utf8');
     expect(raw.toLowerCase()).not.toContain('parser3.builtin.sql');
-    expect(raw.toLowerCase()).not.toContain('aesEncrypt');
+    expect(raw.toLowerCase()).not.toContain('aesencrypt');
   });
 });
