@@ -62,11 +62,11 @@ apus/crypto
         broken phc -> the same errors as argon2id-crypt; password rules are the same
         recomputes the hash with parameters and password salt from phc; compares via CRYPTO_memcmp
         computed hash and password are wiped (ADR 0013)
-    P3C: magic "P3C" (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
+    P3C envelope: magic P3C (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
         header is magic..taglen; GCM uses it as AAD, CBC HMAC covers header|ciphertext
         GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
-        the envelope token is base64url without padding by default, base64 with padding on request;
+        P3C token is base64url without padding by default, base64 with padding on request;
         reading accepts both alphabets
         wrong secret or tamper -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope;
         invalid base64 -> base64.format with the offending position, comment mentions the apus/crypto envelope;

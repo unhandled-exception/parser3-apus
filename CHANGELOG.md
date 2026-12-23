@@ -59,7 +59,7 @@
   `^array.select` с `$.reverse`, `^array.compact[undef]`, `^hash.intersects`
   с `_default`, `^table.locate`, `^table.select` с отрицательным `$.offset`,
   `table.save[append]`, `^array.pop`, `^array.add`, а также операции `at`/`set`
-  массивов и хешей. Для чисел `0x` без hex-цифр, `nan`, `inf` и значения вне
+  массивов и хешей. Числа `0x` без hex-цифр, `nan`, `inf` и значения вне
   диапазона отклоняются; `-0.00`, а также `^double.mod`, `^double.mul` и
   `^double.div` дают `0` вместо `-0`. Константы `math`/`xnode`
   неизменяемы, `^return(number)` и `^reflection:stack` копируют числовой
