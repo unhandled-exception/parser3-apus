@@ -17,13 +17,13 @@
   `^array.add`; в `^json:string` `_default`-обработчик получает
   `$options.indent`, может менять сериализуемый массив, поля файла передаются
   на уровень глубже.
-- `parser3-apus`: числа и константы — `0x` без hex-цифр, `nan`, `inf` и числа
-  вне диапазона отклоняются; `-0.00` и `^double.mod`/`mul`/`div` дают `0`, а не
-  `-0`; константы `math` и `xnode` неизменяемы; `^return(number)` и
-  `^reflection:stack` копируют числовой литерал.
+- `parser3-apus`: числа и константы — `0x` без hex-цифр (`int`/`double`), `nan`,
+  `inf` и числа вне диапазона отклоняются; `-0.00` и `^double.mod`/`mul`/`div`
+  дают `0`, а не `-0`; константы `math` и `xnode` неизменяемы;
+  `^return(number)` и `^reflection:stack` копируют числовой литерал.
 - `parser3-apus`: циклы, объекты, ответы и классы — `^while` с `^break` и
   `^continue` в условии, резерв рекурсии после перехвата в `^try`, конструктор
-  как метод и `^regex.create` с некорректной опцией, `date.roll[TZ]`,
+  как метод и `^regex::create` с некорректной опцией, `date.roll[TZ]`,
   `$response:timeout`, `@unhandled_exception`, `^response:stream` и
   `^websocket:send`, `image`, sqlite, base64, mail и amqp.
 - `parser3-apus`: числовые литералы `-5`, `-.5` и `.5`, минус в остальных
