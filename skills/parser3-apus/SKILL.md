@@ -715,17 +715,28 @@ hygiene) перечислены в глобальном
 > Parser3» / «без Apus» / `upstream only`. Если режим включён — игнорируй весь
 > раздел.
 
-Классы форка называются `apus/<class>` и вызываются методами с `/` в имени:
+Классы форка называются `apus/<class>` и вызываются методами с `/` в имени.
+Публичные имена, которые создают классы `apus/*` (методы, ключи опций, поля
+объектов и ключи возвращаемых хешей), пишутся в lowerCamelCase: первая часть в
+нижнем регистре даже для аббревиатур (`aesEncrypt`, `p3cInfo`), внутренние
+аббревиатуры прописными (`pgAESEncrypt`, `accountID`, `algoID`). Строковые
+значения форматов и алгоритмов (`cbc-no-iv`, `kuznyechik-mgm`, `base64url`),
+унаследованные upstream-имена и drop-in замена `apus/zfile` (следует стилю
+`file`) не переименовываются; подробности — в ADR 0020.
 
-- `apus/crypto`: `aes-genkey`, `aes-encrypt`, `aes-decrypt`, `argon2id-crypt`,
-  `argon2id-verify`, `genpassword`, `openssl-version`, `p3c-info`. Пример:
+- `apus/crypto`: `aesGenKey`, `aesEncrypt`, `aesDecrypt`, `argon2idCrypt`,
+  `argon2idVerify`, `genPassword`, `opensslVersion`, `p3cInfo`. Пример:
   ```parser3
-  ^apus/crypto:aes-genkey[]
-  ^apus/crypto:aes-genkey(256)
-  ^apus/crypto:aes-encrypt[$data;$secret;$.mode[cbc] $.bits(256)]
+  ^apus/crypto:aesGenKey[]
+  ^apus/crypto:aesGenKey(256)
+  ^apus/crypto:aesEncrypt[$data;$secret;$.mode[cbc] $.bits(256)]
   ```
-- `apus/legacy`: временный мост `pg-aes-encrypt` / `pg-aes-decrypt` для
-  миграции старых данных.
+  `p3cInfo` возвращает ключи `algoID`, `kdfID`, `decryptMethod` и значения
+  `decryptMethod`: `aesDecrypt`, `kuzDecrypt`, `none`.
+- `apus/legacy`: временный мост `pgAESEncrypt` / `pgAESDecrypt` для
+  миграции старых данных; старые `pg-aes-encrypt` / `pg-aes-decrypt` пока
+  работают как молчаливые алиасы, но в текстах ошибок всегда канонические
+  имена.
 - Проверка доступности Apus на конкретной сборке:
   ```parser3
   $lHasApus(^reflection:def[class;apus/crypto])

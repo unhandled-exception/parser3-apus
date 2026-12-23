@@ -44,6 +44,16 @@
 
 ### Изменено
 
+- Ломающее изменение `apus/crypto`: публичные методы переименованы в camelCase
+  по ADR 0020 — `aesEncrypt`, `aesDecrypt`, `aesGenKey`, `genPassword`,
+  `argon2idCrypt`, `argon2idVerify`, `opensslVersion`, `p3cInfo`; старые
+  kebab-имена удалены без алиасов. `p3cInfo` возвращает `algoID`, `kdfID`,
+  `decryptMethod` со значениями `aesDecrypt`, `kuzDecrypt`, `none`.
+  У `apus/legacy` канонические методы `pgAESEncrypt`/`pgAESDecrypt`, старые
+  `pg-aes-encrypt`/`pg-aes-decrypt` остаются временными алиасами, а ошибки
+  всегда называют канонический `pgAESDecrypt`. Обновлены документация,
+  скилл, каталог VS Code, фикстуры, тесты и комментарии `Parser3:` в `ref/`
+  (#458).
 - Синхронизация с upstream [master@5960f1ef6](https://github.com/artlebedev/parser3/commit/5960f1ef63bdd5685f793627096ec9a52f7d9c56)
   (51 коммит с `70fcc092a`, tip от 2026-12-22, `v3.5.1-715-g5960f1ef6`,
   версия upstream остаётся `3.5.2rc`). `$response:timeout` сообщает

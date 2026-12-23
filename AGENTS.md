@@ -128,6 +128,11 @@ Delete a branch (local and remote) as soon as its result is merged into `apus-de
 - Arity errors come from the framework (`native method of '<class>' ...`, `Source: <method>`); do not duplicate `params.count() < min` checks in handlers.
 - Full policy: `docs/adr/0008-apus-error-texts.md`.
 
+### apus/* public names
+
+- Public names that `apus/*` classes define — methods, option hash keys, object fields and returned hash keys — use lowerCamelCase: the first part is lowercase even for abbreviations (`aesEncrypt`, `p3cInfo`), inner abbreviations are uppercase (`pgAESEncrypt`, `accountID`); format/algorithm string values, inherited upstream names and drop-in replacements such as `apus/zfile` keep their spelling (`docs/adr/0020-apus-method-camelcase.md`).
+- When a public `apus/*` API changes, update the `Parser3: ^apus/<class>:<method>` comments in `ref/python` and `ref/go` and the mapping table in `ref/README.md` in the same PR.
+
 ### Secret hygiene
 
 - Temporary copies of secret material — secret/raw key, derived keys (PRK, enc/mac keys), plaintext and padded plaintext, passwords, the base64 form of a generated key — are wiped on every exit with `ScopedWipe`/`ScopedWipeBytes` from `pa_apus_crypto.h`.
