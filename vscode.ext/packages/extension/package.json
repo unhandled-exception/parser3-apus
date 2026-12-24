@@ -8,7 +8,7 @@
     "url": "https://github.com/unhandled-exception/parser3-apus.git",
     "directory": "vscode.ext/packages/extension"
   },
-  "version": "0.6.0-dev",
+  "version": "0.6.0",
   "license": "MIT",
   "private": true,
   "engines": {
