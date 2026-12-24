@@ -1,6 +1,6 @@
 {
   "name": "parser3-apus-lsp",
-  "version": "0.5.0",
+  "version": "0.6.0-dev",
   "description": "Portable Parser3 APUS language server (stdio)",
   "license": "MIT",
   "repository": {
@@ -27,8 +27,8 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@parser3-apus/catalog": "0.5.0",
-    "@parser3-apus/parser": "0.5.0",
+    "@parser3-apus/catalog": "0.6.0-dev",
+    "@parser3-apus/parser": "0.6.0-dev",
     "vscode-languageserver": "^9.0.1",
     "vscode-languageserver-textdocument": "^1.0.12"
   }
