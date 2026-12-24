@@ -348,7 +348,7 @@ describe('completion', () => {
   });
 
   it('completes methods of a field initialized by a constructor inside a condition', async () => {
-    const fixture = path.resolve(__dirname, '..', 'fixtures', 'navigation', 'f36');
+    const fixture = path.resolve(__dirname, '..', 'fixtures', 'navigation', 'f37');
     const cfg = tmpDir();
     const loaded = validateCatalog({ projectRoots: [fixture], configDir: cfg });
     expect(loaded.errors).toEqual([]);

@@ -3185,8 +3185,9 @@ describe('navigation', () => {
       ]),
     ).toEqual([[uriOf(core), posOf(core, 'ProfileCore', 0, 0).line]]);
   });
+
   it('F37: типизирует поля из конструктора внутри условия и находит методы', () => {
-    const { dir, cfg } = setup('f36');
+    const { dir, cfg } = setup('f37');
     const ws = openWorkspace(dir, cfg);
     const demo = path.join(dir, 'models', 'demo.p');
     const worker = path.join(dir, 'models', 'worker_base.p');
