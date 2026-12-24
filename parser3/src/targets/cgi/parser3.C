@@ -5,7 +5,7 @@
 	Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>
 */
 
-volatile const char * IDENT_PARSER3_C="$Id: parser3.C,v 1.395 2026/12/15 21:26:15 moko Exp $";
+volatile const char * IDENT_PARSER3_C="$Id: parser3.C,v 1.398 2026/12/23 14:23:54 moko Exp $";
 
 #include "pa_config_includes.h"
 
@@ -595,7 +595,7 @@ static void real_parser_handler(bool cgi) {
 		if(!document_root) {
 			// IIS or fcgiwrap minimalistic setup
 			ssize_t prefix_len = strlen(filespec_to_process) - strlen(path_info);
-			if(prefix_len < 0 || strcmp(filespec_to_process + prefix_len, path_info) != 0)
+			if(*path_info != '/' || prefix_len < 0 || strcmp(filespec_to_process + prefix_len, path_info) != 0)
 				SAPI::die("parser3: illegal CGI call (invalid PATH_INFO in reinventing DOCUMENT_ROOT)");
 
 			document_root = pa_strdup(filespec_to_process, prefix_len);
@@ -603,7 +603,7 @@ static void real_parser_handler(bool cgi) {
 		request_info.set_document_root(document_root);
 
 		request_info.uri = request_info.strip_absolute_uri(getenv("REQUEST_URI"));
-		if(request_info.uri) { // apache & others stuck to standards
+		if(request_info.uri && *request_info.uri == '/') { // apache & others stuck to standards
 			// another obligatory
 			const char* script_name = getenv("SCRIPT_NAME");
 			if(!script_name)
@@ -626,6 +626,7 @@ static void real_parser_handler(bool cgi) {
 			if(strncmp(request_info.uri, script_name, script_name_len)==0 && script_name_len != uri_len) // under IIS they are the same
 				SAPI::die("parser3: illegal CGI call (REQUEST_URI starts with SCRIPT_NAME)");
 		} else { // fcgiwrap minimalistic setup
+			path_info = String(path_info, String::L_TAINTED).untaint_cstr(String::L_URI); // encoded, as REQUEST_URI always is
 			request_info.uri = request_info.query_string && *request_info.query_string ? pa_strcat(path_info, "?", request_info.query_string) : path_info;
 		}
 	} else{
