@@ -14,7 +14,7 @@ import {
 import { methodDocs, methodSignature } from './hover';
 import { splitTopLevelSemicolon } from './foreach';
 import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
-import { CancellationCheck } from './util';
+import { CancellationCheck, cachedRegExp } from './util';
 
 const SKIPPED_TOKEN_KINDS = new Set([
   'comment',
@@ -158,12 +158,12 @@ function catalogParameterLabel(
   if (signatureLabel.includes(name)) return name;
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length > 1) {
-    const pattern = new RegExp(
+    const pattern = cachedRegExp(
       words
         .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
         .join('[\\s+]*'),
     );
-    const match = pattern.exec(signatureLabel);
+    const match = pattern?.exec(signatureLabel);
     if (match && match.index >= 0) {
       return [match.index, match.index + match[0].length];
     }
