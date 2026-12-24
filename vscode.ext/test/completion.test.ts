@@ -317,6 +317,36 @@ describe('completion', () => {
     expect(methodItems.map((c) => c.label)).toContain('setupTables');
   });
 
+  it('completes core chains through constructor options of a pfModelChainMixin consumer', async () => {
+    const fixture = path.resolve(__dirname, '..', 'fixtures', 'navigation', 'f35');
+    const cfg = tmpDir();
+    const loaded = validateCatalog({ projectRoots: [fixture], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([fixture], loaded.snapshot);
+    const command = path.join(fixture, 'commands', 'report.p');
+    const text = fs.readFileSync(command, 'utf8');
+    const updated = `${text}\n@chainCheck[]\n  ^self.core.\n  ^core.\n  $lX[$core.];\n  $lY[$self.core.];\n`;
+    await ws.updateOpenDocumentAsync(
+      uriOf(command),
+      updated,
+      parse(updated, { file: command }),
+    );
+    const complete = (needle: string) =>
+      getCompletions(
+        ws,
+        uriOf(command),
+        offsetToPosition(updated, updated.indexOf(needle) + needle.length),
+      ).map((c) => c.label);
+    expect(complete('  ^self.core.')).toEqual(expect.arrayContaining(['ping']));
+    expect(complete('  ^core.')).toEqual(expect.arrayContaining(['ping']));
+    expect(complete('  $lX[$core.')).toEqual(
+      expect.arrayContaining(['reportService', 'items']),
+    );
+    expect(complete('  $lY[$self.core.')).toEqual(
+      expect.arrayContaining(['reportService', 'items']),
+    );
+  });
+
   it('invalidates template completion caches after document edits', async () => {
     const { ws, page } = setup();
     const text = fs.readFileSync(page, 'utf8');

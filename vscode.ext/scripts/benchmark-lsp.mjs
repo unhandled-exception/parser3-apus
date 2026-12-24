@@ -43,6 +43,7 @@ const {
   collectDiagnostics,
   getCodeActionsForFile,
   getCompletions,
+  getDefinition,
   lintWorkspace,
   DEFAULT_DIAGNOSTIC_RULES,
 } = require(serverIndexPath);
@@ -165,6 +166,43 @@ function createSyntheticWorkspace() {
     ].join('\n'),
   );
 
+  writeFile(
+    root,
+    'src/models/bench_core.p',
+    ['@CLASS', 'BenchCore', '@ping[]', '  $result[ok]', ''].join('\n'),
+  );
+  writeFile(
+    root,
+    'src/commands/bench_command.p',
+    [
+      '@CLASS',
+      'BenchCommand',
+      '@OPTIONS',
+      'locals',
+      '@create[aOptions]',
+      '  ^pfModelChainMixin:mixin[$self;$aOptions]',
+      '@run[]',
+      '  $result[^self.core.ping[]]',
+      '',
+    ].join('\n'),
+  );
+  writeFile(
+    root,
+    'src/commands/bench_app.p',
+    [
+      '@CLASS',
+      'BenchConsoleApp',
+      '@OPTIONS',
+      'locals',
+      '@init[]',
+      '  $self.core[^BenchCore::create[]]',
+      '  ^self.assignCommand[bench;src/commands/bench_command.p@BenchCommand][',
+      '    $.core[$self.core]',
+      '  ]',
+      '',
+    ].join('\n'),
+  );
+
   const files = listParserFiles(root);
   const loaded = validateCatalog({ projectRoots: [root], configDir: cfg });
   if (loaded.errors.length > 0) {
@@ -174,6 +212,7 @@ function createSyntheticWorkspace() {
     roots: [root],
     snapshot: loaded.snapshot,
     targetPath: path.join(root, 'src/models/auth.p'),
+    commandTargetPath: path.join(root, 'src/commands/bench_command.p'),
     cleanup: () => fs.rmSync(parent, { recursive: true, force: true }),
     files,
   };
@@ -467,6 +506,26 @@ async function main() {
       console.log(
         `option completion counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; items=${optionItems.length}`,
       );
+    }
+
+    if (fixture.commandTargetPath) {
+      const commandProject = workspace.findProjectForPath(fixture.commandTargetPath);
+      const commandFile = commandProject?.getFile(fixture.commandTargetPath);
+      if (commandProject && commandFile) {
+        const coreOffset =
+          commandFile.text.indexOf('^self.core.') + '^self.core.'.length;
+        const coreDefinitions = await measure(
+          'getDefinition(core chain)',
+          () =>
+            getDefinition(
+              workspace,
+              commandFile.uri,
+              offsetToPosition(commandFile.text, coreOffset),
+            ),
+          repeats,
+        );
+        console.log(`core chain definition targets: ${coreDefinitions.length}`);
+      }
     }
 
     const quickFixDiagnostic =

@@ -938,6 +938,10 @@ function collectDefinition(
     if (targets.length > 0) {
       return coreLocationsForClassesOrFallback(project, targets);
     }
+    const ownerClass = classNameAt(file.parse, coreOccurrence.range.start);
+    if (project.isModelChainClass(ownerClass)) {
+      return dedupeLocations(coreDefinitionLocations(project));
+    }
   }
   if (coreVariablePropertyAt(project, file, offset)) {
     return dedupeLocations(coreDefinitionLocations(project));

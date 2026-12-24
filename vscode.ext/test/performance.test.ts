@@ -621,6 +621,91 @@ describe('incremental metadata updates', () => {
   });
 });
 
+describe('core option resolution hot path', () => {
+  it('resolves core chain from assignCommand without project scans or metadata rebuilds', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(path.join(dir, 'commands'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'models'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'models', 'core.p'),
+      ['@CLASS', 'ProfileCore', '@ping[]', '  $result[ok]', ''].join('\n'),
+    );
+    const commandCount = 30;
+    for (let i = 0; i < commandCount; i++) {
+      fs.writeFileSync(
+        path.join(dir, 'commands', `cmd${i}.p`),
+        [
+          '@CLASS',
+          `Cmd${i}`,
+          '@OPTIONS',
+          'locals',
+          '@create[aOptions]',
+          '  ^pfModelChainMixin:mixin[$self;$aOptions]',
+          '@run[]',
+          '  $result[^self.core.ping[]]',
+          '',
+        ].join('\n'),
+      );
+    }
+    const appPath = path.join(dir, 'commands', 'app.p');
+    const appText = [
+      '@CLASS',
+      'App',
+      '@OPTIONS',
+      'locals',
+      '@init[]',
+      '  $self.core[^ProfileCore::create[]]',
+      ...Array.from(
+        { length: commandCount },
+        (_, i) =>
+          `  ^self.assignCommand[cmd${i};commands/cmd${i}.p@Cmd${i}][\n    $.core[$self.core]\n  ]`,
+      ),
+      '',
+    ].join('\n');
+    fs.writeFileSync(appPath, appText);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const commandPath = path.join(dir, 'commands', 'cmd15.p');
+    const commandUri = pathToFileURL(commandPath).href;
+    const commandText = fs.readFileSync(commandPath, 'utf8');
+    const before = project.getStats();
+    const definitions = getDefinition(
+      workspace,
+      commandUri,
+      offsetToPosition(commandText, commandText.indexOf('^self.core.') + '^self.core.'.length),
+    );
+    expect(definitions.map((d) => path.basename(d.uri))).toEqual(['core.p']);
+    expect(project.getStats()).toEqual(before);
+    const bodyEdited = commandText.replace('$result[ok]', '$result[ok ]');
+    await workspace.updateOpenDocumentAsync(
+      commandUri,
+      bodyEdited,
+      parse(bodyEdited, { file: commandPath }),
+      undefined,
+      false,
+    );
+    expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds);
+    const appUri = pathToFileURL(appPath).href;
+    const appEdited = appText.replace(
+      '^self.assignCommand[cmd0;commands/cmd0.p@Cmd0][\n    $.core[$self.core]\n  ]',
+      '^self.assignCommand[cmd0;commands/cmd0.p@Cmd0][\n    $.core[$self.core]\n    $.extra[1]\n  ]',
+    );
+    await workspace.updateOpenDocumentAsync(
+      appUri,
+      appEdited,
+      parse(appEdited, { file: appPath }),
+      undefined,
+      false,
+    );
+    expect(project.getStats().metadataRebuilds).toBe(before.metadataRebuilds + 1);
+  });
+});
+
 describe('representative workspace quick fixes', () => {
   it('offers implicit-self-field bulk quick fix without project scans', async () => {
     const parent = tmpDir();
