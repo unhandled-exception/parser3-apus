@@ -216,6 +216,31 @@ describe('method-doc-args diagnostics', () => {
     expect(docArgDiagnostics(diagnoseWorkspace(ws, filePath, onlyRules('option-key')))).toEqual([]);
   });
 
+  it('accepts options read through method calls on option values', () => {
+    const { ws, filePath } = setupWorkspace(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@methodCalls[aOptions]',
+        '## aOptions.parallel(false) — параллельно.',
+        '## aOptions.upperValue — в верхнем регистре.',
+        '## aOptions.aliasKey — через алиас.',
+        '## aOptions.unused — не используется.',
+        '  ^if(^aOptions.parallel.bool(false)){',
+        '    ^aOptions.upperValue.upper[]',
+        '  }',
+        '  $lAlias[$aOptions]',
+        '  ^lAlias.aliasKey.int(1)',
+        '  $result[ok]',
+      ].join('\n'),
+    );
+    const diagnostics = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([8]);
+    expect(diagnostics[0]?.message).toContain('aOptions.unused');
+  });
+
   it('supports nolint directives and suppression quick fixes for docs lines', () => {
     const text = [
       '@CLASS',

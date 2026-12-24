@@ -700,10 +700,15 @@ function analyzeMethodBody(
 
     for (const call of calls) {
       const names = trackedNames();
+      const trackedReceiver =
+        call.callSyntax === 'method' &&
+        call.receiverSegments &&
+        call.receiverSegments.length >= 1 &&
+        names.has(normalizeReceiver(call.receiverSegments[0]!))
+          ? call.receiverSegments
+          : undefined;
       if (call.methodName === 'foreach') {
-        let overOptions =
-          call.receiverSegments?.length === 1 &&
-          names.has(normalizeReceiver(call.receiverSegments[0]!));
+        let overOptions = trackedReceiver?.length === 1;
         const firstArgument = call.arguments[0];
         if (!overOptions && firstArgument) {
           const content = file.text.slice(
@@ -714,16 +719,17 @@ function analyzeMethodBody(
             !!isWholeVariableReference(part.text, names),
           );
         }
-        if (overOptions) markOpen();
+        if (overOptions) {
+          markOpen();
+        } else if (trackedReceiver && trackedReceiver.length > 1) {
+          addKey(normalizeReceiver(trackedReceiver[1]!));
+        }
         continue;
       }
-      if (
-        call.callSyntax === 'method' &&
-        call.receiverSegments &&
-        call.receiverSegments.length === 1 &&
-        names.has(normalizeReceiver(call.receiverSegments[0]!))
-      ) {
-        if (call.methodName === 'contains') {
+      if (trackedReceiver) {
+        if (trackedReceiver.length > 1) {
+          addKey(normalizeReceiver(trackedReceiver[1]!));
+        } else if (call.methodName === 'contains') {
           const argument = callArgumentRanges(file, call)[0];
           const text = argument ? file.text.slice(argument.start, argument.end).trim() : '';
           if (OPTION_KEY_RE.test(text)) {
