@@ -526,6 +526,19 @@ async function main() {
           repeats,
         );
         console.log(`core chain definition targets: ${coreDefinitions.length}`);
+        const selfOffset =
+          commandFile.text.indexOf('^self.') + '^self.'.length;
+        const selfItems = await measure(
+          'getCompletions(self methods)',
+          () =>
+            getCompletions(
+              workspace,
+              commandFile.uri,
+              offsetToPosition(commandFile.text, selfOffset),
+            ),
+          repeats,
+        );
+        console.log(`self completion items: ${selfItems.length}`);
       }
     }
 

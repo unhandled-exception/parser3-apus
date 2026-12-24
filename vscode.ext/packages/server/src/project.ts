@@ -194,6 +194,12 @@ export interface ProjectMethodDeclaration {
   method: MethodDeclaration;
 }
 
+export interface CompletionClassInfo {
+  className: string;
+  displayName: string;
+  rank: number;
+}
+
 export interface ProjectClassDeclaration {
   file: IndexedFile;
   decl: ClassDeclaration;
@@ -680,6 +686,7 @@ export class ProjectIndex {
   };
   private edges: IncludeEdge[] = [];
   private templateClassByFile = new Map<string, string>();
+  private templateDisplayNameByClass = new Map<string, string>();
   private templateFileByClass = new Map<string, string>();
   private templatePathRefsByFile = new Map<string, TemplatePathRef[]>();
   private templateBaseByFile = new Map<string, string>();
@@ -731,6 +738,7 @@ export class ProjectIndex {
   private methodReturnInferenceStack = new Set<string>();
   private localStaticTypesCache = new Map<string, StaticValue[]>();
   private ormFields: OrmFieldDeclaration[] = [];
+  private ormFieldNamesByClass = new Map<string, Set<string>>();
   private hashKeyDeclarationsByFile = new Map<string, HashEntryInfo[]>();
   private variableClassTypes = new Map<string, Set<string>>();
   private documentRoot: string;
@@ -1017,6 +1025,7 @@ export class ProjectIndex {
     this.suffixIndex.clear();
     this.edges = [];
     this.templateClassByFile.clear();
+    this.templateDisplayNameByClass.clear();
     this.templateFileByClass.clear();
     this.templatePathRefsByFile.clear();
     this.templateBaseByFile.clear();
@@ -1607,6 +1616,7 @@ export class ProjectIndex {
 
   private *rebuildTemplateMetadata(sortedFiles: IndexedFile[]): Generator<void, void, void> {
     this.templateClassByFile.clear();
+    this.templateDisplayNameByClass.clear();
     this.templateFileByClass.clear();
     this.templatePathRefsByFile.clear();
     this.templateBaseByFile.clear();
@@ -1626,8 +1636,7 @@ export class ProjectIndex {
       const file = sortedFiles[fileIndex]!;
       if (!this.isTemplateFile(file)) continue;
       const className = templateClassNameForFile(file.path);
-      this.templateClassByFile.set(file.path, className);
-      this.templateFileByClass.set(className, file.path);
+      this.registerTemplateClass(file.path, className);
     }
 
     for (let fileIndex = 0; fileIndex < sortedFiles.length; fileIndex++) {
@@ -2458,6 +2467,7 @@ export class ProjectIndex {
     this.constructorManagedFieldsByClass.clear();
     this.resetInferenceCaches();
     this.ormFields = [];
+    this.ormFieldNamesByClass.clear();
     this.ormFieldDeclarationsCache = undefined;
     this.hashKeyDeclarationsByFile.clear();
     this.variableClassTypes.clear();
@@ -3268,7 +3278,26 @@ export class ProjectIndex {
         entry.range.start === declaration.range.start &&
         entry.range.end === declaration.range.end,
     );
-    if (!exists) this.ormFields.push(declaration);
+    if (!exists) {
+      this.ormFields.push(declaration);
+      this.addOrmFieldName(declaration.className, declaration.name);
+    }
+  }
+
+  private addOrmFieldName(className: string, name: string): void {
+    let names = this.ormFieldNamesByClass.get(className);
+    if (!names) {
+      names = new Set<string>();
+      this.ormFieldNamesByClass.set(className, names);
+    }
+    names.add(name);
+  }
+
+  private rebuildOrmFieldNamesByClass(): void {
+    this.ormFieldNamesByClass.clear();
+    for (const declaration of this.ormFields) {
+      this.addOrmFieldName(declaration.className, declaration.name);
+    }
   }
 
   private addHashKeyDeclarations(entries: HashEntryInfo[]): void {
@@ -4023,14 +4052,19 @@ export class ProjectIndex {
     }
   }
 
+  private registerTemplateClass(filePath: string, className: string): void {
+    this.templateClassByFile.set(filePath, className);
+    this.templateDisplayNameByClass.set(className, path.basename(filePath));
+    this.templateFileByClass.set(className, filePath);
+  }
+
   private updateTemplateMetadataForFile(file: IndexedFile): void {
     this.completionMethodNamesCache.clear();
     this.templateContextNamesCache.clear();
     const filePath = file.path;
     if (this.isTemplateFile(file)) {
       const className = templateClassNameForFile(filePath);
-      this.templateClassByFile.set(filePath, className);
-      this.templateFileByClass.set(className, filePath);
+      this.registerTemplateClass(filePath, className);
       this.templateContextUsagesByFile.set(
         filePath,
         this.collectTemplateContextUsages(file),
@@ -4039,6 +4073,7 @@ export class ProjectIndex {
       this.templateClassByFile.delete(filePath);
       const className = templateClassNameForFile(filePath);
       if (this.templateFileByClass.get(className) === filePath) {
+        this.templateDisplayNameByClass.delete(className);
         this.templateFileByClass.delete(className);
       }
       this.templateContextUsagesByFile.delete(filePath);
@@ -4227,6 +4262,7 @@ export class ProjectIndex {
       );
     if (changed) {
       this.ormFields = retained;
+      this.rebuildOrmFieldNamesByClass();
       this.ormFieldDeclarationsCache = undefined;
     }
     const changedClasses = new Set<string>();
@@ -4688,6 +4724,90 @@ export class ProjectIndex {
       }
     }
     return result;
+  }
+
+  /** Классы в порядке близости: сам класс, его миксины, затем предки. */
+  getCompletionClassOrder(className: string): CompletionClassInfo[] {
+    const templateFile = this.templateFileByClass.get(className);
+    if (templateFile) {
+      const result: CompletionClassInfo[] = [];
+      const seen = new Set<string>();
+      const appendTemplate = (filePath: string): void => {
+        const templateClass = this.templateClassByFile.get(filePath);
+        if (!templateClass || seen.has(templateClass)) return;
+        seen.add(templateClass);
+        result.push({
+          className: templateClass,
+          displayName: this.templateDisplayNameByClass.get(templateClass) ?? templateClass,
+          rank: result.length,
+        });
+        const imports = [
+          ...(this.templateRuntimeImportsByFile.get(filePath) ?? []).slice().reverse(),
+          ...(this.templateImportsByFile.get(filePath) ?? []).slice().reverse(),
+        ];
+        for (const imported of imports) appendTemplate(imported);
+        const basePath = this.templateBaseByFile.get(filePath);
+        if (basePath) appendTemplate(basePath);
+      };
+      appendTemplate(templateFile);
+      if (this.hasTemplateParserWrapper() && !seen.has('pfTemplateParserWrapper')) {
+        result.push({
+          className: 'pfTemplateParserWrapper',
+          displayName: 'обёртка шаблона',
+          rank: result.length,
+        });
+      }
+      return result;
+    }
+    const result: CompletionClassInfo[] = [];
+    const seen = new Set<string>();
+    const append = (cls: string): void => {
+      if (seen.has(cls)) return;
+      seen.add(cls);
+      result.push({ className: cls, displayName: cls, rank: result.length });
+      for (const mixin of this.mixinsByClass.get(cls) ?? []) append(mixin);
+      const bases = this.baseByClass.get(cls) ?? [];
+      if (bases.length > 0) {
+        for (const base of bases) append(base);
+        return;
+      }
+      const catalogBase = this.snapshot.classByName.get(cls)?.base;
+      if (catalogBase) append(catalogBase);
+    };
+    append(className);
+    return result;
+  }
+
+  getDirectMethodNames(className: string): string[] {
+    return [...(this.methodsByClass.get(className)?.keys() ?? [])];
+  }
+
+  getDirectMethodDeclarations(
+    className: string,
+    methodName: string,
+  ): ProjectMethodDeclaration[] {
+    return this.methodsByClass.get(className)?.get(methodName) ?? [];
+  }
+
+  getDirectFieldNames(className: string): Set<string> {
+    const names = new Set<string>();
+    const add = (entries: Iterable<string> | undefined): void => {
+      for (const name of entries ?? []) names.add(name);
+    };
+    add(this.assignedFieldsByClass.get(className));
+    add(this.fieldTypesByClass.get(className)?.keys());
+    add(this.constructorManagedFieldsByClass.get(className));
+    add(this.constructorOptionFieldTypes.get(className)?.keys());
+    add(this.exportedFieldsByClass.get(className)?.keys());
+    add(this.modulesByClass.get(className)?.keys());
+    add(this.declaredPropertyNamesByClass.get(className));
+    for (const methodName of this.methodsByClass.get(className)?.keys() ?? []) {
+      if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
+        names.add(methodName.slice(4));
+      }
+    }
+    add(this.ormFieldNamesByClass.get(className));
+    return names;
   }
 
   getClassAncestors(className: string): string[] {

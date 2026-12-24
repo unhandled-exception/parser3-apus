@@ -6,7 +6,7 @@ import {
   Range,
   VariableOccurrence,
 } from '@parser3-apus/parser';
-import { findClass } from '@parser3-apus/catalog';
+import type { MethodDefinition } from '@parser3-apus/catalog';
 import { CompletionItem, CompletionItemKind, Position } from 'vscode-languageserver/node';
 import { methodDocsAfterSignature } from './doc-comments';
 import { collectForeachScopes, ForeachScope } from './foreach';
@@ -19,6 +19,7 @@ import {
   nestedHashDepthAt,
 } from './options';
 import {
+  CompletionClassInfo,
   IndexedFile,
   ProjectIndex,
   ProjectMethodDeclaration,
@@ -133,112 +134,195 @@ function methodSignature(method: MethodDeclaration): string {
   return signature;
 }
 
-function methodItem(
+const ALPHA_SERVICE_RE = /^_+/;
+const MEMBER_SORT_GROUP = '0';
+const VARIABLE_FIELD_SORT_GROUP = '1';
+const MAX_ORDER_RANK = 9999;
+const SORT_RANK_WIDTH = 4;
+type CompletionMode = 'instance' | 'static' | 'constructor';
+
+function alphaKey(name: string): string {
+  const lower = name.toLowerCase();
+  const underscoreGroup = lower.startsWith('_') ? '1' : '0';
+  return `${underscoreGroup}:${lower.replace(ALPHA_SERVICE_RE, '')}`;
+}
+
+function memberSortText(
+  group: string,
+  typeIndex: number,
+  rank: number,
   name: string,
-  signature: string | undefined,
+): string {
+  const typePart = String(typeIndex).padStart(SORT_RANK_WIDTH, '0');
+  const rankPart = String(rank).padStart(SORT_RANK_WIDTH, '0');
+  return `${group}:${typePart}:${rankPart}:${alphaKey(name)}:${name}`;
+}
+
+function ownerDocumentation(
   docs: string | undefined,
-): CompletionItem {
-  return {
-    label: name,
-    kind: CompletionItemKind.Method,
-    detail: signature ?? name,
-    ...(docs ? { documentation: docs } : {}),
-  };
+  owner: string,
+  overridden?: string,
+): string {
+  const meta = [`Класс: ${owner}`];
+  if (overridden) meta.push(`Переопределяет: ${overridden}`);
+  const suffix = meta.join('\n');
+  return docs ? `${docs}\n\n${suffix}` : suffix;
 }
 
-function addProjectMethod(
-  items: CompletionItem[],
-  seen: Set<string>,
-  name: string,
+function compareCompletionItems(left: CompletionItem, right: CompletionItem): number {
+  const a = left.sortText ?? left.label;
+  const b = right.sortText ?? right.label;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function sortCompletionItems(items: CompletionItem[]): CompletionItem[] {
+  items.sort(compareCompletionItems);
+  return items;
+}
+
+interface ResolvedMethod {
+  info: CompletionClassInfo;
+  declaration?: ProjectMethodDeclaration;
+  catalogMethod?: MethodDefinition;
+  overridden?: CompletionClassInfo;
+}
+
+function declarationMatchesMode(
   declaration: ProjectMethodDeclaration,
-): void {
-  if (seen.has(name)) return;
-  seen.add(name);
-  items.push(
-    methodItem(
-      name,
-      methodSignature(declaration.method),
-      methodDocs(declaration.file, declaration.method),
-    ),
-  );
+  mode: CompletionMode,
+): boolean {
+  if (mode === 'constructor') return true;
+  if (mode === 'static') return declaration.method.isStatic;
+  return !declaration.method.isStatic;
 }
 
-function addCatalogMethods(
-  project: ProjectIndex,
-  className: string,
-  mode: 'instance' | 'static' | 'constructor',
-  items: CompletionItem[],
-  seen: Set<string>,
-): void {
-  const snapshot = project.getSnapshot();
-  let cls = findClass(snapshot, className);
-  const visited = new Set<string>();
-  while (cls && !visited.has(cls.name)) {
-    visited.add(cls.name);
-    for (const method of cls.methods) {
-      if (seen.has(method.name)) continue;
-      if (mode === 'constructor' && method.name !== 'create') continue;
-      if (mode === 'static' && method.callSyntax === 'dynamic') continue;
-      if (mode === 'instance' && method.callSyntax === 'static') continue;
-      seen.add(method.name);
-      let detail = method.signature;
-      if (!detail && method.arity) {
-        const arity =
-          method.arity.min === method.arity.max
-            ? `${method.arity.min}`
-            : `${method.arity.min}–${method.arity.max}`;
-        detail = `аргументы: ${arity}`;
-      }
-      items.push(
-        methodItem(method.name, detail, method.description),
-      );
-    }
-    cls = cls.base ? findClass(snapshot, cls.base) : undefined;
-  }
+function catalogMethodMatchesMode(
+  method: MethodDefinition,
+  mode: CompletionMode,
+): boolean {
+  if (mode === 'constructor') return true;
+  if (mode === 'static') return method.callSyntax !== 'dynamic';
+  return method.callSyntax !== 'static';
 }
 
-function addProjectMethods(
+function resolveMethod(
+  project: ProjectIndex,
+  order: CompletionClassInfo[],
+  methodName: string,
+  mode: CompletionMode,
+): ResolvedMethod | undefined {
+  const matches: ResolvedMethod[] = [];
+  for (const info of order) {
+    const declarations = project
+      .getDirectMethodDeclarations(info.className, methodName)
+      .filter((declaration) => declarationMatchesMode(declaration, mode));
+    if (declarations.length > 0) {
+      matches.push({ info, declaration: declarations[0]! });
+      if (matches.length === 2) break;
+      continue;
+    }
+    const catalogClass = project.getSnapshot().classByName.get(info.className);
+    const catalogMethod = catalogClass?.methods.find(
+      (method) => method.name === methodName && catalogMethodMatchesMode(method, mode),
+    );
+    if (catalogMethod) {
+      matches.push({ info, catalogMethod });
+      if (matches.length === 2) break;
+    }
+  }
+  const first = matches[0];
+  if (!first) return undefined;
+  return { ...first, overridden: matches[1]?.info };
+}
+
+function completionMethodNames(
+  project: ProjectIndex,
+  order: CompletionClassInfo[],
+): Set<string> {
+  const names = new Set<string>();
+  for (const info of order) {
+    for (const name of project.getDirectMethodNames(info.className)) names.add(name);
+    for (const method of project.getSnapshot().classByName.get(info.className)?.methods ?? []) {
+      names.add(method.name);
+    }
+  }
+  return names;
+}
+
+function catalogMethodDetail(method: MethodDefinition): string | undefined {
+  if (method.signature) return method.signature;
+  if (!method.arity) return undefined;
+  const arity =
+    method.arity.min === method.arity.max
+      ? `${method.arity.min}`
+      : `${method.arity.min}–${method.arity.max}`;
+  return `аргументы: ${arity}`;
+}
+
+function classOrderContext(
   project: ProjectIndex,
   className: string,
-  mode: 'instance' | 'static' | 'constructor',
-  items: CompletionItem[],
-  seen: Set<string>,
-): void {
-  for (const name of project.getCompletionMethodNames(className).sort()) {
-    if (!name || name.startsWith('GET_') || name.startsWith('SET_')) continue;
-    if (seen.has(name)) continue;
-    if (mode === 'constructor' && name !== 'create') continue;
-    let declarations = project.findMethodDeclarationsIncludingBases(className, name);
-    if (declarations.length === 0) {
-      for (const mixin of project.getClassMixins(className)) {
-        const fromMixin = project.findMethodDeclarationsIncludingBases(mixin, name);
-        if (fromMixin.length > 0) {
-          declarations = fromMixin;
-          break;
-        }
-      }
-    }
-    const matching = declarations.filter((declaration) => {
-      if (mode === 'constructor') return name === 'create';
-      if (mode === 'static') return declaration.method.isStatic;
-      return !declaration.method.isStatic;
-    });
-    if (matching.length === 0) continue;
-    addProjectMethod(items, seen, name, matching[0]!);
-  }
+  orders: CompletionClassInfo[][] | undefined,
+  typeIndex: number,
+  firstTypeIndex: number,
+): { order: CompletionClassInfo[]; sortTypeIndex: number } {
+  return {
+    order: orders?.[typeIndex] ?? project.getCompletionClassOrder(className),
+    sortTypeIndex: firstTypeIndex + typeIndex,
+  };
 }
 
 function addMethodsForClasses(
   project: ProjectIndex,
   classNames: string[],
-  mode: 'instance' | 'static' | 'constructor',
+  mode: CompletionMode,
   items: CompletionItem[],
   seen: Set<string>,
+  sortGroup = MEMBER_SORT_GROUP,
+  orders?: CompletionClassInfo[][],
+  firstTypeIndex = 0,
 ): void {
-  for (const className of classNames) {
-    addProjectMethods(project, className, mode, items, seen);
-    addCatalogMethods(project, className, mode, items, seen);
-  }
+  classNames.forEach((className, typeIndex) => {
+    const { order, sortTypeIndex } = classOrderContext(
+      project,
+      className,
+      orders,
+      typeIndex,
+      firstTypeIndex,
+    );
+    for (const name of completionMethodNames(project, order)) {
+      if (!name || name.startsWith('GET_') || name.startsWith('SET_')) continue;
+      if (seen.has(name)) continue;
+      if (mode === 'constructor' && name !== 'create') continue;
+      const resolved = resolveMethod(project, order, name, mode);
+      if (!resolved) continue;
+      seen.add(name);
+      let detail: string | undefined;
+      let docs: string | undefined;
+      if (resolved.declaration) {
+        detail = methodSignature(resolved.declaration.method);
+        docs = methodDocs(resolved.declaration.file, resolved.declaration.method);
+      } else if (resolved.catalogMethod) {
+        detail = catalogMethodDetail(resolved.catalogMethod);
+        docs = resolved.catalogMethod.description;
+      }
+      const owner = resolved.info.displayName;
+      const overridden =
+        resolved.overridden && resolved.info.className === className
+          ? resolved.overridden.displayName
+          : undefined;
+      items.push({
+        label: name,
+        kind: CompletionItemKind.Method,
+        detail: detail ?? name,
+        documentation: ownerDocumentation(docs, owner, overridden),
+        labelDetails: {
+          description: overridden ? `${owner} ← ${overridden}` : owner,
+        },
+        sortText: memberSortText(sortGroup, sortTypeIndex, resolved.info.rank, name),
+      });
+    }
+  });
 }
 
 function addFieldMembers(
@@ -246,13 +330,30 @@ function addFieldMembers(
   classNames: string[],
   items: CompletionItem[],
   seen: Set<string>,
+  sortGroup = MEMBER_SORT_GROUP,
+  orders?: CompletionClassInfo[][],
+  firstTypeIndex = 0,
 ): void {
-  for (const className of classNames) {
+  classNames.forEach((className, typeIndex) => {
+    const { order, sortTypeIndex } = classOrderContext(
+      project,
+      className,
+      orders,
+      typeIndex,
+      firstTypeIndex,
+    );
+    const directFieldsByClass = new Map(
+      order.map((info) => [info.className, project.getDirectFieldNames(info.className)]),
+    );
     for (const name of [...project.getKnownFieldNames(className)].sort()) {
       if (seen.has(name)) continue;
       seen.add(name);
       const module = project.findModuleBinding(className, name);
       const property = module ? undefined : project.findExplicitProperty(className, name);
+      const ownerInfo = order.find((info) =>
+        directFieldsByClass.get(info.className)?.has(name),
+      );
+      const owner = ownerInfo?.displayName;
       items.push({
         label: name,
         kind: module
@@ -261,9 +362,21 @@ function addFieldMembers(
             ? CompletionItemKind.Property
             : CompletionItemKind.Field,
         detail: module ? `модуль: ${module.className}` : property ? 'свойство' : 'поле',
+        ...(owner
+          ? {
+              documentation: ownerDocumentation(undefined, owner),
+              labelDetails: { description: owner },
+            }
+          : {}),
+        sortText: memberSortText(
+          sortGroup,
+          sortTypeIndex,
+          ownerInfo?.rank ?? MAX_ORDER_RANK,
+          name,
+        ),
       });
     }
-  }
+  });
 }
 
 function classesFromTypes(types: StaticValue[]): string[] {
@@ -369,6 +482,7 @@ function variableItems(
 ): CompletionItem[] {
   const items: CompletionItem[] = [];
   const seen = new Set<string>();
+  let order = 0;
   const add = (
     name: string,
     kind: CompletionItemKind,
@@ -376,7 +490,12 @@ function variableItems(
   ): void => {
     if (!name || seen.has(name)) return;
     seen.add(name);
-    items.push({ label: name, kind, detail });
+    items.push({
+      label: name,
+      kind,
+      detail,
+      sortText: `0:${String(order++).padStart(6, '0')}`,
+    });
   };
   const method = file.parse.enclosingMethod(offset);
   if (method) {
@@ -402,14 +521,14 @@ function variableItems(
   }
   if (className) {
     add('self', CompletionItemKind.Variable, 'self');
-    addFieldMembers(project, [className], items, seen);
+    addFieldMembers(project, [className], items, seen, VARIABLE_FIELD_SORT_GROUP);
   }
   if (includeTemplateContext && file.path.toLowerCase().endsWith('.pt')) {
     for (const name of project.getTemplateContextNames(file).sort()) {
       add(name, CompletionItemKind.Variable, 'контекстная переменная шаблона');
     }
   }
-  return items;
+  return sortCompletionItems(items);
 }
 
 function parseVariableReceiver(
@@ -587,9 +706,29 @@ function completionContext(
     const classNames = classesFromTypes(types);
     const items: CompletionItem[] = [];
     const seen = new Set<string>();
-    addFieldMembers(project, classNames, items, seen);
-    addMethodsForClasses(project, classNames, 'instance', items, seen);
-    return items;
+    classNames.forEach((className, typeIndex) => {
+      const order = project.getCompletionClassOrder(className);
+      addFieldMembers(
+        project,
+        [className],
+        items,
+        seen,
+        MEMBER_SORT_GROUP,
+        [order],
+        typeIndex,
+      );
+      addMethodsForClasses(
+        project,
+        [className],
+        'instance',
+        items,
+        seen,
+        MEMBER_SORT_GROUP,
+        [order],
+        typeIndex,
+      );
+    });
+    return sortCompletionItems(items);
   }
 
   let caret = -1;
@@ -608,12 +747,12 @@ function completionContext(
     const constructorMatch = CONSTRUCTOR_CALL_RE.exec(tail);
     if (constructorMatch) {
       addMethodsForClasses(project, [constructorMatch[1]!], 'constructor', items, seen);
-      return items;
+      return sortCompletionItems(items);
     }
     const staticMatch = STATIC_CALL_RE.exec(tail);
     if (staticMatch) {
       addMethodsForClasses(project, [staticMatch[1]!], 'static', items, seen);
-      return items;
+      return sortCompletionItems(items);
     }
     const optionTail = OPTION_TAIL_RE.exec(tail);
     if (optionTail) {
@@ -627,12 +766,12 @@ function completionContext(
       const types = callReceiverTypes(project, file, offset, tail, receiver);
       if (types.length === 0) return [];
       addMethodsForClasses(project, classesFromTypes(types), 'instance', items, seen);
-      return items;
+      return sortCompletionItems(items);
     }
     if (currentClass) {
       addMethodsForClasses(project, [currentClass], 'instance', items, seen);
     }
-    return items;
+    return sortCompletionItems(items);
   }
   return [];
 }
