@@ -1,16 +1,14 @@
-@USE
-commands/console_command.p
-
 @CLASS
-MetaOnlyCommand
+MissingCoreCommand
 @BASE
-aqlBaseConsoleCommand
+BaseConsoleCommand
 @OPTIONS
 locals
 
 @create[aOptions]
-## aOptions.core
+## aOptions.sql
   ^BASE:create[$aOptions]
 
 @run[]
   $lCore[$core]
+  $lSelfCore[$self.core]

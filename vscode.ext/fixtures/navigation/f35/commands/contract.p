@@ -1,10 +1,7 @@
-@USE
-commands/console_command.p
-
 @CLASS
 ContractCommand
 @BASE
-aqlBaseConsoleCommand
+BaseConsoleCommand
 @OPTIONS
 locals
 

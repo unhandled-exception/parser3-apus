@@ -1,12 +1,15 @@
-@USE
-pf2/lib/console/console_app.p
-@USE
-pf2/lib/sql/models/structs.p
+@CLASS
+CommandRoot
+@OPTIONS
+locals
+
+@create[aOptions]
+  $self.help[Root command.]
 
 @CLASS
-aqlBaseConsoleCommand
+BaseConsoleCommand
 @BASE
-pfConsoleCommandWithSubcommands
+CommandRoot
 @OPTIONS
 locals
 

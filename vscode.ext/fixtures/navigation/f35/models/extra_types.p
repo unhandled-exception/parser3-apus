@@ -1,17 +1,17 @@
 @CLASS
-FixtureSqlConnection
+StubSqlConnection
 
 @transaction[]
   $result[ok]
 
 @CLASS
-FixtureSqlSchema
+StubSqlSchema
 
 @table[]
   $result[ok]
 
 @CLASS
-FixtureBackend
+StubBackend
 
 @run[]
   $result[ok]

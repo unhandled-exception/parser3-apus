@@ -238,6 +238,11 @@ export interface ChainPropertyTarget {
   binding: ChainModuleBinding;
 }
 
+interface LiteralOptionInjection {
+  className: string;
+  optionRanges: Range[];
+}
+
 export interface HashEntryInfo {
   name: string;
   file: IndexedFile;
@@ -716,6 +721,7 @@ export class ProjectIndex {
   private globalFieldNames = new Set<string>();
   private foreachBindingsByFile = new Map<string, ForeachBindingInfo[]>();
   private assignedPropertyTypes = new Map<string, StaticValue[]>();
+  private optionLiteralTrueKeys = new WeakMap<OptionTypeMap, Set<string>>();
   private aliasInferenceStack = new Set<string>();
   private createFieldBindingsByMethod = new Map<string, CreateFieldOptionBinding[]>();
   private constructorOptionFieldTypes = new Map<string, Map<string, StaticValue[]>>();
@@ -1816,7 +1822,17 @@ export class ProjectIndex {
   private getTemplateRootControllerClasses(file: IndexedFile): string[] {
     const roots: string[] = [];
     for (const className of this.getTemplateControllerClasses(file)) {
-      for (const root of this.getCoreRootClasses(className)) {
+      const special = this.resolveCoreSpecialTypes(
+        [{ kind: 'class', className }],
+        className,
+      );
+      const candidateRoots =
+        special !== undefined
+          ? this.coreRootsFromClassNames(
+              staticValueClasses(special).map((value) => value.className),
+            )
+          : this.getCoreRootClasses(className);
+      for (const root of candidateRoots) {
         if (!roots.includes(root)) roots.push(root);
       }
     }
@@ -2607,7 +2623,6 @@ export class ProjectIndex {
       'pfChainMixin',
       'pfModelChainMixin',
     ]);
-    const knownModelChainBases = MODEL_CHAIN_HIERARCHY_BASES;
     let changed = true;
     while (changed) {
       changed = false;
@@ -2622,7 +2637,9 @@ export class ProjectIndex {
         if (
           !this.modelChainClasses.has(className) &&
           bases.some(
-            (base) => knownModelChainBases.has(base) || this.modelChainClasses.has(base),
+            (base) =>
+              MODEL_CHAIN_HIERARCHY_BASES.has(base) ||
+              this.modelChainClasses.has(base),
           )
         ) {
           this.modelChainClasses.add(className);
@@ -2789,15 +2806,23 @@ export class ProjectIndex {
     return roots.size > 0 ? [...roots].sort() : [className];
   }
 
-  private isModelHierarchyClass(className: string): boolean {
+  private classHierarchy(className: string): string[] {
+    const result: string[] = [];
     const visited = new Set<string>();
-    const visit = (cls: string): boolean => {
-      if (MODEL_CHAIN_HIERARCHY_BASES.has(cls)) return true;
-      if (visited.has(cls)) return false;
+    const visit = (cls: string): void => {
+      if (visited.has(cls)) return;
       visited.add(cls);
-      return (this.baseByClass.get(cls) ?? []).some((base) => visit(base));
+      result.push(cls);
+      for (const base of this.baseByClass.get(cls) ?? []) visit(base);
     };
-    return visit(className);
+    visit(className);
+    return result;
+  }
+
+  private isModelHierarchyClass(className: string): boolean {
+    return this.classHierarchy(className).some((cls) =>
+      MODEL_CHAIN_HIERARCHY_BASES.has(cls),
+    );
   }
 
   private findHierarchyFieldStaticTypes(
@@ -2805,21 +2830,13 @@ export class ProjectIndex {
     fieldName: string,
   ): StaticValue[] {
     if (this.isConstructorOptionFieldUnknown(className, fieldName)) return [];
-    const visited = new Set<string>();
-    const visit = (cls: string): StaticValue[] => {
-      if (visited.has(cls)) return [];
-      visited.add(cls);
+    for (const cls of this.classHierarchy(className)) {
       const direct = this.fieldTypesByClass.get(cls)?.get(fieldName);
       if (direct && direct.length > 0) return direct;
       const fromOptions = this.constructorOptionFieldTypes.get(cls)?.get(fieldName);
       if (fromOptions && fromOptions.length > 0) return fromOptions;
-      for (const base of this.baseByClass.get(cls) ?? []) {
-        const inherited = visit(base);
-        if (inherited.length > 0) return inherited;
-      }
-      return [];
-    };
-    return visit(className);
+    }
+    return [];
   }
 
   private coreSpecialTypesForClass(className: string): StaticValue[] {
@@ -5136,7 +5153,7 @@ export class ProjectIndex {
           candidate.range.start === nodeChildren[0]!.start &&
           candidate.range.end === nodeChildren[0]!.end,
       );
-      if (occurrence) return this.inferVariableExpressionStaticTypes(file, occurrence);
+      if (occurrence) return this.inferOptionValueStaticTypes(file, occurrence);
     }
     return [];
   }
@@ -5263,10 +5280,6 @@ export class ProjectIndex {
   ): StaticValue[] {
     const className = this.classNameAtParse(file, occurrence.range.start);
     if (occurrence.propertyChain.length > 0) {
-      if (strictLocals) {
-        const flowTypes = this.inferSelfFieldStaticTypesAt(file, occurrence, className);
-        if (flowTypes !== undefined) return flowTypes;
-      }
       return this.resolveVariablePropertySegment(
         file,
         occurrence,
@@ -5275,6 +5288,18 @@ export class ProjectIndex {
       ).types;
     }
     return this.resolveOccurrenceBaseTypes(file, occurrence, className, strictLocals);
+  }
+
+  private inferOptionValueStaticTypes(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+  ): StaticValue[] {
+    const className = this.classNameAtParse(file, occurrence.range.start);
+    if (occurrence.propertyChain.length > 0) {
+      const flowTypes = this.inferSelfFieldStaticTypesAt(file, occurrence, className);
+      if (flowTypes !== undefined) return flowTypes;
+    }
+    return this.inferVariableExpressionStaticTypes(file, occurrence);
   }
 
   private inferSelfFieldStaticTypesAt(
@@ -5299,11 +5324,13 @@ export class ProjectIndex {
         candidate.range.start < occurrence.range.start &&
         file.text.slice(candidate.range.start, candidate.range.start + 2) !== '$.',
     );
-    if (writes.length === 0) return undefined;
-    const write = writes[writes.length - 1]!;
-    if (this.isInsideControlFlow(file, write.range.start, method)) return [];
+    const unconditionalWrites = writes.filter(
+      (write) => !this.isInsideControlFlow(file, write.range.start, method),
+    );
+    if (unconditionalWrites.length === 0) return undefined;
+    const write = unconditionalWrites[unconditionalWrites.length - 1]!;
     const key = `${file.path}|${write.range.start}|${occurrence.range.start}`;
-    if (this.aliasInferenceStack.has(key)) return [];
+    if (this.aliasInferenceStack.has(key)) return undefined;
     this.aliasInferenceStack.add(key);
     let writtenTypes: StaticValue[] = [];
     try {
@@ -5312,7 +5339,7 @@ export class ProjectIndex {
       this.aliasInferenceStack.delete(key);
     }
     const unique = this.dedupeStaticValues(writtenTypes);
-    if (unique.length !== 1) return [];
+    if (unique.length !== 1) return undefined;
     let types = unique;
     for (let index = 1; index < occurrence.propertyChain.length; index++) {
       const propName = occurrence.propertyChain[index]!;
@@ -5758,6 +5785,26 @@ export class ProjectIndex {
     target.set(key, this.dedupeStaticValues([...(existing ?? []), ...types]));
   }
 
+  private markOptionLiteralTrue(map: OptionTypeMap, key: string): void {
+    let keys = this.optionLiteralTrueKeys.get(map);
+    if (!keys) {
+      keys = new Set();
+      this.optionLiteralTrueKeys.set(map, keys);
+    }
+    keys.add(key);
+  }
+
+  private optionIsLiteralTrue(map: OptionTypeMap, key: string): boolean {
+    return this.optionLiteralTrueKeys.get(map)?.has(key) ?? false;
+  }
+
+  private optionEntryValueIsLiteralTrue(file: IndexedFile, entry: OptionEntry): boolean {
+    const text = file.text
+      .slice(entry.valueContentRange.start, entry.valueContentRange.end)
+      .trim();
+    return text === 'true';
+  }
+
   private callArgumentOptionTypes(
     file: IndexedFile,
     call: CallSite,
@@ -5768,6 +5815,9 @@ export class ProjectIndex {
     for (const entry of entries) {
       const types = this.optionEntryValueTypes(file, entry);
       this.mergeOptionTypes(result, entry.key, types.length > 0 ? types : null);
+      if (this.optionEntryValueIsLiteralTrue(file, entry)) {
+        this.markOptionLiteralTrue(result, entry.key);
+      }
     }
     if (result.size > 0) return result;
     const occurrence = this.variableOccurrenceAtRange(file, range);
@@ -5901,7 +5951,7 @@ export class ProjectIndex {
   private literalOptionInjectionCall(
     file: IndexedFile,
     call: CallSite,
-  ): { className: string; optionRanges: Range[] } | undefined {
+  ): LiteralOptionInjection | undefined {
     if (
       call.callSyntax !== 'method' ||
       (call.methodName !== 'assignCommand' && call.methodName !== 'assignModule')
@@ -5939,6 +5989,8 @@ export class ProjectIndex {
   }
 
   private createOptionsParameterIndex(method: MethodDeclaration): number {
+    // Опции конструктора передаются параметром с\u00a0суффиксом Options,
+    // а\u00a0однопараметровый create принимает их первым.
     const named = method.parameters.findIndex((parameter) =>
       /options$/i.test(parameter.name),
     );
@@ -5950,7 +6002,7 @@ export class ProjectIndex {
   private collectLiteralOptionCallFieldTypes(
     file: IndexedFile,
     call: CallSite,
-    literalCall: { className: string; optionRanges: Range[] },
+    literalCall: LiteralOptionInjection,
     target: PendingFieldTypeMap,
   ): void {
     const explicitOnly = call.methodName === 'assignModule';
@@ -5965,6 +6017,9 @@ export class ProjectIndex {
       }
       for (const [optionKey, types] of rangeMap) {
         this.mergeOptionTypes(optionMap, optionKey, types);
+        if (this.optionIsLiteralTrue(rangeMap, optionKey)) {
+          this.markOptionLiteralTrue(optionMap, optionKey);
+        }
       }
     }
     if (unknown) optionMap = new Map();
@@ -5983,22 +6038,6 @@ export class ProjectIndex {
         explicitOnly,
       );
     }
-  }
-
-  private optionEntryIsLiteralTrueInRange(
-    file: IndexedFile,
-    call: CallSite,
-    range: Range,
-    key: string,
-  ): boolean {
-    for (const entry of this.optionEntriesInRange(call, range)) {
-      if (entry.key !== key) continue;
-      const valueText = file.text
-        .slice(entry.valueContentRange.start, entry.valueContentRange.end)
-        .trim();
-      if (valueText === 'true') return true;
-    }
-    return false;
   }
 
   private processModelChainMixinCallOptions(
@@ -6020,24 +6059,18 @@ export class ProjectIndex {
       argTypesByParam,
     );
     if (!options) return;
-    const ignoreSQLFields = this.optionEntryIsLiteralTrueInRange(
-      file,
-      call,
-      optionsRange,
-      'ignoreSQLFields',
-    );
-    const mappings: Array<{ optionKey: string; fieldNames: string[] }> = [
+    const ignoreSQLFields = this.optionIsLiteralTrue(options, 'ignoreSQLFields');
+    const mappings: Array<{
+      optionKey: string;
+      fieldNames: string[];
+      skipWhenIgnoredSQL?: boolean;
+    }> = [
       { optionKey: 'core', fieldNames: ['_core', 'core'] },
-      { optionKey: 'sql', fieldNames: ['_csql', 'CSQL'] },
-      { optionKey: 'schema', fieldNames: ['_schema', 'SCHEMA'] },
+      { optionKey: 'sql', fieldNames: ['_csql', 'CSQL'], skipWhenIgnoredSQL: true },
+      { optionKey: 'schema', fieldNames: ['_schema', 'SCHEMA'], skipWhenIgnoredSQL: true },
     ];
     for (const mapping of mappings) {
-      if (
-        ignoreSQLFields &&
-        (mapping.optionKey === 'sql' || mapping.optionKey === 'schema')
-      ) {
-        continue;
-      }
+      if (ignoreSQLFields && mapping.skipWhenIgnoredSQL) continue;
       if (!options.has(mapping.optionKey)) continue;
       const types = options.get(mapping.optionKey) ?? null;
       for (const fieldName of mapping.fieldNames) {
@@ -6110,6 +6143,9 @@ export class ProjectIndex {
       if (current === null) return;
       for (const [optionKey, types] of current) {
         this.mergeOptionTypes(result, optionKey, types);
+        if (this.optionIsLiteralTrue(current, optionKey)) {
+          this.markOptionLiteralTrue(result, optionKey);
+        }
       }
     };
     for (const entry of this.optionEntriesInRange(baseCall, range)) {
@@ -6121,6 +6157,9 @@ export class ProjectIndex {
           const current = argTypesByParam.get(paramIndex);
           const types = current ? current.get(paramRef.optionKey) : null;
           this.mergeOptionTypes(result, entry.key, types ?? null);
+          if (current && this.optionIsLiteralTrue(current, paramRef.optionKey)) {
+            this.markOptionLiteralTrue(result, entry.key);
+          }
         } else {
           this.mergeOptionTypes(result, entry.key, null);
         }
@@ -6128,6 +6167,9 @@ export class ProjectIndex {
       }
       const types = this.optionEntryValueTypes(file, entry);
       this.mergeOptionTypes(result, entry.key, types.length > 0 ? types : null);
+      if (this.optionEntryValueIsLiteralTrue(file, entry)) {
+        this.markOptionLiteralTrue(result, entry.key);
+      }
     }
     const wholeVar = this.variableOccurrenceAtRange(file, range);
     if (wholeVar && wholeVar.propertyChain.length === 0) {

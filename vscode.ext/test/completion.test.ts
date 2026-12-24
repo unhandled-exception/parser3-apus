@@ -323,9 +323,9 @@ describe('completion', () => {
     const loaded = validateCatalog({ projectRoots: [fixture], configDir: cfg });
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([fixture], loaded.snapshot);
-    const command = path.join(fixture, 'commands', 'profile', 'services_asu.p');
+    const command = path.join(fixture, 'commands', 'report.p');
     const text = fs.readFileSync(command, 'utf8');
-    const updated = `${text}\n@chainCheck[]\n  ^self.core.\n  ^core.\n  $lX[$core.];\n`;
+    const updated = `${text}\n@chainCheck[]\n  ^self.core.\n  ^core.\n  $lX[$core.];\n  $lY[$self.core.];\n`;
     await ws.updateOpenDocumentAsync(
       uriOf(command),
       updated,
@@ -340,7 +340,10 @@ describe('completion', () => {
     expect(complete('  ^self.core.')).toEqual(expect.arrayContaining(['ping']));
     expect(complete('  ^core.')).toEqual(expect.arrayContaining(['ping']));
     expect(complete('  $lX[$core.')).toEqual(
-      expect.arrayContaining(['servicesASU', 'mc']),
+      expect.arrayContaining(['reportService', 'items']),
+    );
+    expect(complete('  $lY[$self.core.')).toEqual(
+      expect.arrayContaining(['reportService', 'items']),
     );
   });
 

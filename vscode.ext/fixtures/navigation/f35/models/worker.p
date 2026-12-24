@@ -1,6 +1,3 @@
-@USE
-pf2/lib/sql/models/structs.p
-
 @CLASS
 WorkerModule
 @BASE

@@ -3011,105 +3011,130 @@ describe('navigation', () => {
   it('F35: resolves core through constructor options of a pfModelChainMixin consumer', () => {
     const { dir, cfg } = setup('f35');
     const ws = openWorkspace(dir, cfg);
-    const consoleApp = path.join(dir, 'commands', 'console_app.p');
-    const command = path.join(dir, 'commands', 'profile', 'services_asu.p');
-    const metaCommand = path.join(dir, 'commands', 'profile', 'meta_only.p');
-    const orphan = path.join(dir, 'commands', 'profile', 'orphan.p');
-    const core = path.join(dir, 'models', 'profile', 'core.p');
-    const servicesAsu = path.join(dir, 'models', 'profile', 'asu', 'services_asu.p');
-    const metaCore = path.join(dir, 'models', 'meta', 'core.p');
-    const structs = path.join(dir, 'pf2', 'lib', 'sql', 'models', 'structs.p');
+    const command = path.join(dir, 'commands', 'report.p');
+    const metaCommand = path.join(dir, 'commands', 'meta_only.p');
+    const orphan = path.join(dir, 'commands', 'orphan.p');
+    const missingCore = path.join(dir, 'commands', 'missing_core.p');
+    const untypedCore = path.join(dir, 'commands', 'untyped_core.p');
+    const core = path.join(dir, 'models', 'core.p');
+    const reportModule = path.join(dir, 'models', 'report_module.p');
+    const metaCore = path.join(dir, 'models', 'meta_core.p');
 
-    const profileCoreDef = [uriOf(core), posOf(core, 'aqlProfileCore', 0, 0)];
-    const metaCoreDef = [uriOf(metaCore), posOf(metaCore, 'aqlMetaprofileCore', 0, 0)];
+    const profileCoreDef = [uriOf(core), posOf(core, 'ProfileCore', 0, 0)];
+    const metaCoreDef = [uriOf(metaCore), posOf(metaCore, 'MetaCore', 0, 0)];
 
-    const checkCoreDef = (file: string, needle: string, delta: number, expected: [string, { line: number; character: number }]) => {
+    const checkCoreDef = (
+      file: string,
+      needle: string,
+      delta: number,
+      expected: [string, { line: number; character: number }],
+    ) => {
       expect(def(ws, file, needle, 0, delta).map((d) => [d.uri, d.range.start])).toEqual([
         expected,
       ]);
     };
 
-    checkCoreDef(command, '$lMC[^core.mc.one', '$lMC[^'.length, profileCoreDef);
+    checkCoreDef(command, '$lMC[^core.items.one', '$lMC[^'.length, profileCoreDef);
     checkCoreDef(command, '$a[$core]', 4, profileCoreDef);
     checkCoreDef(command, '$b[$self.core]', '$b[$self.'.length, profileCoreDef);
-    checkCoreDef(command, '^self.core.servicesASU.postAggregate', '^self.'.length, profileCoreDef);
-    checkCoreDef(command, '^core.servicesASU.aggregate', 1, profileCoreDef);
+    checkCoreDef(command, '^self.core.reportService.postAggregate', '^self.'.length, profileCoreDef);
+    checkCoreDef(command, '^core.reportService.aggregate', 1, profileCoreDef);
     checkCoreDef(metaCommand, '$lCore[$core]', '$lCore[$'.length, metaCoreDef);
 
-    const checkServicesAsuDef = (file: string, needle: string, delta: number) => {
+    const checkReportServiceDef = (file: string, needle: string, delta: number) => {
       const locations = def(ws, file, needle, 0, delta);
       expect(locations.map((d) => [d.uri, d.range.start.line])).toEqual(
         expect.arrayContaining([
-          [uriOf(core), posOf(core, 'servicesASU', 0, 1).line],
-          [uriOf(servicesAsu), posOf(servicesAsu, 'aqlProfileCoreServicesAsu', 0, 1).line],
+          [uriOf(core), posOf(core, 'reportService', 0, 1).line],
+          [uriOf(reportModule), posOf(reportModule, 'ReportServiceModule', 0, 1).line],
         ]),
       );
     };
-    checkServicesAsuDef(command, '^self.core.servicesASU.postAggregate', '^self.core.'.length);
-    checkServicesAsuDef(command, '^core.servicesASU.aggregate', '^core.'.length);
+    const serviceForms: Array<[string, number]> = [
+      ['^self.core.reportService.postAggregate', '^self.core.'.length],
+      ['^core.reportService.aggregate', '^core.'.length],
+      ['$lRawServices[$core.reportService]', '$lRawServices[$core.'.length],
+      ['$lSelfServices[$self.core.reportService]', '$lSelfServices[$self.core.'.length],
+    ];
+    for (const [needle, delta] of serviceForms) {
+      checkReportServiceDef(command, needle, delta);
+    }
 
+    for (const [needle, delta] of [
+      ['$a[$core]', '$a[$'.length],
+      ['$b[$self.core]', '$b[$self.'.length],
+      ['^self.core.reportService.postAggregate', '^self.'.length],
+      ['^core.reportService.aggregate', 1],
+    ] as Array<[string, number]>) {
+      expect(hoverText(ws, command, needle, 0, delta)).toContain('ProfileCore');
+    }
     expect(
-      hoverText(ws, command, '$b[$self.core]', 0, '$b[$self.'.length),
-    ).toContain('aqlProfileCore');
-    expect(
-      hoverText(ws, command, '^core.servicesASU.aggregate', 0, '^core.'.length),
-    ).toContain('assignModule[servicesASU;models/profile/asu/services_asu.p@aqlProfileCoreServicesAsu]');
+      hoverText(ws, command, '^core.reportService.aggregate', 0, '^core.'.length),
+    ).toContain('assignModule[reportService;models/report_module.p@ReportServiceModule]');
 
-    const servicesAsuRefs = refs(
+    const serviceLines = [0, 1, 2, 3].map(
+      (occurrence) => posOf(command, 'reportService', occurrence, 1).line,
+    );
+    const reportRefs = refs(
       ws,
       command,
-      '^core.servicesASU.aggregate',
+      '^core.reportService.aggregate',
       0,
       '^core.'.length,
     ).map((r) => [r.uri, r.range.start.line]);
-    expect(servicesAsuRefs).toEqual(
+    expect(reportRefs).toEqual(
       expect.arrayContaining([
-        [uriOf(core), posOf(core, 'servicesASU', 0, 1).line],
-        [uriOf(command), posOf(command, 'servicesASU', 0, 1).line],
-        [uriOf(command), posOf(command, 'servicesASU', 1, 1).line],
+        [uriOf(core), posOf(core, 'reportService', 0, 1).line],
+        ...serviceLines.map((line) => [uriOf(command), line]),
       ]),
     );
+    expect(
+      refs(ws, command, '$lSelfServices[$self.core.reportService]', 0, '$lSelfServices[$self.core.'.length).map(
+        (r) => [r.uri, r.range.start.line],
+      ),
+    ).toEqual(reportRefs);
 
-    const renamed = getRenameEdits(
-      ws,
-      uriOf(command),
-      posOf(command, '^core.servicesASU.aggregate', 0, '^core.'.length),
-      'billing',
-    );
-    expect('error' in renamed).toBe(false);
-    if (!('error' in renamed)) {
-      expect(renamed.edit.changes[uriOf(command)]?.map((e) => e.range.start.line)).toEqual(
-        expect.arrayContaining([
-          posOf(command, 'servicesASU', 0, 1).line,
-          posOf(command, 'servicesASU', 1, 1).line,
-        ]),
+    for (const [needle, delta] of serviceForms) {
+      const renamed = getRenameEdits(
+        ws,
+        uriOf(command),
+        posOf(command, needle, 0, delta),
+        'billing',
       );
-      expect(
-        renamed.edit.changes[uriOf(core)]?.map((e) => e.range.start.line),
-      ).toContain(posOf(core, 'servicesASU', 0, 1).line);
+      expect('error' in renamed).toBe(false);
+      if (!('error' in renamed)) {
+        expect(
+          renamed.edit.changes[uriOf(command)]?.map((e) => e.range.start.line),
+        ).toEqual(expect.arrayContaining(serviceLines));
+        expect(
+          renamed.edit.changes[uriOf(core)]?.map((e) => e.range.start.line),
+        ).toContain(posOf(core, 'reportService', 0, 1).line);
+      }
     }
 
-    expect(def(ws, orphan, '$lCore[$core]', 0, '$lCore[$'.length).map((d) => d.uri)).toEqual([
-      uriOf(structs),
-    ]);
+    for (const file of [orphan, missingCore, untypedCore]) {
+      expect(def(ws, file, '$lCore[$core]', 0, '$lCore[$'.length)).toEqual([]);
+    }
     expect(
-      def(ws, orphan, '$lSelfCore[$self.core]', 0, '$lSelfCore[$self.'.length).map((d) => d.uri),
-    ).toEqual([uriOf(structs)]);
-    expect(def(ws, orphan, '^core.servicesASU.aggregate', 0, '^core.'.length)).toEqual([]);
-    expect(
-      def(ws, orphan, '^self.core.servicesASU.aggregate', 0, '^self.core.'.length),
+      def(ws, orphan, '$lSelfCore[$self.core]', 0, '$lSelfCore[$self.'.length),
     ).toEqual([]);
-    expect(consoleApp).toBeTruthy();
+    expect(
+      def(ws, missingCore, '$lSelfCore[$self.core]', 0, '$lSelfCore[$self.'.length),
+    ).toEqual([]);
+    expect(def(ws, orphan, '^core.reportService.aggregate', 0, '^core.'.length)).toEqual([]);
+    expect(
+      def(ws, orphan, '^self.core.reportService.aggregate', 0, '^self.core.'.length),
+    ).toEqual([]);
   });
 
   it('F36: переносит контракт pfModelChainMixin и опции из литеральных assignCommand/assignModule', () => {
     const { dir, cfg } = setup('f35');
     const ws = openWorkspace(dir, cfg);
-    const contract = path.join(dir, 'commands', 'profile', 'contract.p');
-    const ignored = path.join(dir, 'commands', 'profile', 'ignored_sql.p');
-    const worker = path.join(dir, 'models', 'profile', 'worker.p');
-    const extras = path.join(dir, 'models', 'profile', 'extras.p');
-    const core = path.join(dir, 'models', 'profile', 'core.p');
+    const contract = path.join(dir, 'commands', 'contract.p');
+    const ignored = path.join(dir, 'commands', 'ignored_sql.p');
+    const worker = path.join(dir, 'models', 'worker.p');
+    const extras = path.join(dir, 'models', 'extra_types.p');
+    const core = path.join(dir, 'models', 'core.p');
     const transactionLine = posOf(extras, '@transaction', 0, 1).line;
     const tableLine = posOf(extras, '@table', 0, 1).line;
     const runLine = posOf(extras, '@run', 0, 1).line;
@@ -3134,15 +3159,16 @@ describe('navigation', () => {
       ]),
     ).toEqual([[uriOf(core), pingLine]]);
 
-    expect(
-      def(ws, ignored, '^self.CSQL.transaction', 0, '^self.CSQL.'.length),
-    ).toEqual([]);
-    expect(
-      def(ws, ignored, '^self.core.ping', 0, '^self.core.'.length).map((d) => [
-        d.uri,
-        d.range.start.line,
-      ]),
-    ).toEqual([[uriOf(core), pingLine]]);
+    for (const occurrence of [0, 1]) {
+      expect(
+        def(ws, ignored, '^self.CSQL.transaction', occurrence, '^self.CSQL.transaction'.length),
+      ).toEqual([]);
+      expect(
+        def(ws, ignored, '^self.core.ping', occurrence, '^self.core.ping'.length).map(
+          (d) => [d.uri, d.range.start.line],
+        ),
+      ).toEqual([[uriOf(core), pingLine]]);
+    }
 
     expect(
       def(ws, worker, '^self.backend.run', 0, '^self.backend.'.length).map((d) => [

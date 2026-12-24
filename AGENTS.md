@@ -67,6 +67,8 @@ changes to Parser3 stay in `parser3/` and go into the upstream patch; see
 
 The VS Code extension (`vscode.ext/`) must account for both Apus and PF2: PF2 is the primary working Parser3 library, so editor features are designed against its real patterns and semantics, not only against `apus/*`. This includes PF2 SQL/ORM contexts (square-bracket `where/join/orderBy/groupBy/...` options, `aggregate`/`select` bodies, `^apply-taint[sql][...]`, SQL in model methods and strings) and PF2 runtime semantics such as `pfChainMixin`/`pfModelChainMixin` lazy module chains. Follow-ups: #231 (SQL in PF2 method bodies and strings), #232 (`pfChainMixin`/`pfModelChainMixin` semantics in LSP).
 
+Fixtures under `vscode.ext/fixtures/` and ticket examples must be synthetic and self-contained by names and paths: do not copy classes, files, fragments or identifiers from real Aquila/PF2 projects or libraries. Reproduce only the minimal public contract the extension recognizes (for example `pfModelChainMixin`, `pfModelModule`, `pfModelTable`, `assignCommand`, `assignModule`); implementation bodies, domain names and directory layout must be invented for the fixture.
+
 Changes to extension or LSP hot paths (diagnostics, `codeAction`, hover, navigation, workspace indexing, project metadata) follow `docs/agents/performance.md`: record `npm run benchmark:lsp` before/after measurements and add deterministic counter/spy tests instead of timing thresholds in CI.
 
 ### Upstream sync

@@ -1,8 +1,5 @@
-@USE
-pf2/lib/sql/models/structs.p
-
 @CLASS
-aqlProfileCoreMc
+ItemModule
 @BASE
 pfModelTable
 
