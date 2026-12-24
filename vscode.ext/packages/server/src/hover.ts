@@ -88,7 +88,7 @@ function trailingMethodComment(file: IndexedFile, method: MethodDeclaration): st
   return raw || undefined;
 }
 
-function methodDocs(file: IndexedFile, method: MethodDeclaration): string | undefined {
+export function methodDocs(file: IndexedFile, method: MethodDeclaration): string | undefined {
   const above = docsAbove(file, method.range.start);
   const after = methodDocsAfterSignature(file, method);
   const trailing = trailingMethodComment(file, method);
@@ -101,13 +101,13 @@ function classDocs(file: IndexedFile, decl: ClassDeclaration): string | undefine
   return [above, inHeader].filter((part): part is string => !!part).join('\n') || undefined;
 }
 
-function methodSignature(method: MethodDeclaration): string {
+export function methodSignature(method: MethodDeclaration, includeLocals = true): string {
   const parameters = method.parameters
     .map((parameter) => (parameter.raw || parameter.name).trim())
     .join(';');
   const prefix = method.isStatic ? 'static:' : '';
   let signature = `@${prefix}${method.rawName || method.name}[${parameters}]`;
-  if (method.locals.length > 0) {
+  if (includeLocals && method.locals.length > 0) {
     const locals = method.locals
       .map((local) => (local.raw || local.name).trim())
       .join(';');

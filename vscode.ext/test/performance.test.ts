@@ -16,6 +16,7 @@ import {
   getHover,
   getReferences,
   getRenameEdits,
+  getSignatureHelp,
   localDiagnosticRuleSettings,
 } from '../packages/server/src';
 
@@ -760,6 +761,52 @@ describe('conditional constructor field hot path', () => {
         ).map((item) => item.label);
         expect(items).toEqual(expect.arrayContaining(['work', 'baseRun']));
       }
+      expect(project.getStats()).toEqual(before);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+    } finally {
+      getFiles.mockRestore();
+      getOrm.mockRestore();
+    }
+  });
+});
+
+describe('signature help hot path', () => {
+  it('returns signatures without project scans or metadata rebuilds', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const filePath = path.join(dir, 'demo.p');
+    const text = [
+      '@CLASS',
+      'Demo',
+      '@OPTIONS',
+      'locals',
+      '@collect[aKey;aValue]',
+      '  $result[]',
+      '@run[]',
+      '  ^self.collect[first;second]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const uri = pathToFileURL(filePath).href;
+    const before = project.getStats();
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    try {
+      const help = getSignatureHelp(
+        workspace,
+        uri,
+        offsetToPosition(text, text.indexOf('^self.collect[first;') + '^self.collect[first;'.length),
+      );
+      expect(help?.signatures[0]?.label).toBe('@collect[aKey;aValue]');
+      expect(help?.activeParameter).toBe(1);
       expect(project.getStats()).toEqual(before);
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
