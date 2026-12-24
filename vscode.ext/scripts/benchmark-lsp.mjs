@@ -44,6 +44,7 @@ const {
   getCodeActionsForFile,
   getCompletions,
   getDefinition,
+  getSignatureHelp,
   lintWorkspace,
   DEFAULT_DIAGNOSTIC_RULES,
 } = require(serverIndexPath);
@@ -526,6 +527,27 @@ async function main() {
         );
         console.log(`core chain definition targets: ${coreDefinitions.length}`);
       }
+    }
+
+    const signatureOffset = file.text.indexOf('^self.consume[');
+    if (signatureOffset >= 0) {
+      const signaturePosition = offsetToPosition(
+        file.text,
+        signatureOffset + '^self.consume['.length,
+      );
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
+      const signatureHelp = await measure(
+        'getSignatureHelp(target)',
+        () =>
+          typeof getSignatureHelp === 'function'
+            ? getSignatureHelp(workspace, file.uri, signaturePosition)
+            : null,
+        repeats,
+      );
+      console.log(
+        `signature help counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; signatures=${signatureHelp?.signatures.length ?? 0}; active=${signatureHelp?.activeParameter ?? 'none'}`,
+      );
     }
 
     const quickFixDiagnostic =

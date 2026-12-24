@@ -122,6 +122,12 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   Встроенные word-based suggestions VS Code для языка `parser3` отключены
   по умолчанию (`editor.wordBasedSuggestions: off`), поэтому подсказки даёт LSP;
   настройку можно переопределить в `settings.json`.
+- Подсказки параметров (signature help, `Ctrl+Shift+Space`, триггеры `[`, `(`, `;`):
+  сигнатуры методов проекта, builtin/`apus/*` из каталога, статических методов,
+  конструкторов `^Class::create[...]` и операторов `MAIN` (`^if(...)`); активный
+  параметр определяется по `;` верхнего уровня или группе аргументов, для вложенных
+  вызовов берётся самый внутренний; карточка показывает `##`-описание или описание
+  каталога, а строки/комментарии и `^process`/`^eval` молчат.
 - Автодополнение опций `aOptions`/`aSQLOptions`: для методов проекта модель
   опций строится из `## <param>.<key>` (включая предков и перекрытия), чтений
   `$aOptions.key`, `^aOptions.key`, `^aOptions.contains[key]`, алиасов и копий
@@ -417,6 +423,12 @@ file.
   context. VS Code built-in word-based suggestions are disabled by default for
   the `parser3` language (`editor.wordBasedSuggestions: off`), so suggestions
   come from the LSP; the setting can be overridden in `settings.json`.
+- Parameter hints (signature help, `Ctrl+Shift+Space`, triggers `[`, `(`, `;`):
+  signatures for project methods, builtin/`apus/*` catalog methods, static methods,
+  constructors `^Class::create[...]` and `MAIN` operators (`^if(...)`); the active
+  parameter follows top-level `;` or the argument group, nested calls use the innermost
+  one; the card shows `##` documentation or the catalog description, while
+  strings/comments and `^process`/`^eval` stay silent.
 - Option completion for `aOptions`/`aSQLOptions`: for project methods the option
   model is built from `## <param>.<key>` (including ancestors and overrides),
   reads `$aOptions.key`, `^aOptions.key`, `^aOptions.contains[key]`, aliases and

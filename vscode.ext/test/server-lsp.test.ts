@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
+import { offsetToPosition } from '@parser3-apus/parser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SymbolKind } from 'vscode-languageserver/node';
 import {
@@ -232,6 +233,139 @@ class LspClient {
 }
 
 describe('LSP server over stdio', () => {
+  it('provides signature help over LSP for incomplete calls and regexp arguments', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'sig.p');
+    const text = [
+      '@CLASS',
+      'SigDemo',
+      '',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@collect[aKey;aValue]',
+      '## Собирает значения.',
+      '  $result[]',
+      '',
+      '@static:build[aItem;aOptions]',
+      '## Создаёт объект.',
+      '  $result[]',
+      '',
+      '@create[aOptions]',
+      '  $result[]',
+      '',
+      '@run[]',
+      '  ^self.collect[first;',
+      '  ^self.collect[',
+      '  ^self.collect[a^;b;',
+      '  ^SigDemo:build[item][$.opts]',
+      '  ^SigDemo::create[',
+      '  ^if(condition',
+      '  ^apus/crypto:aesEncrypt[data;',
+      '  ^string.match[pattern;',
+      '  ^if("hello ;" eq x){}',
+      '  ^process{^self.collect[first;}',
+      '',
+      '# ^self.collect[',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, text);
+    fs.writeFileSync(
+      path.join(dir, 'sig_partial.p'),
+      [
+        '@CLASS',
+        'SigDemo',
+        '',
+        '@OPTIONS',
+        'partial',
+        '',
+        '@collect[aKey;aValue;aExtra]',
+        '  $result[]',
+        '',
+      ].join('\n'),
+    );
+    const uri = pathToFileURL(fs.realpathSync(file)).href;
+    const positionAt = (needle: string, delta: number) => {
+      const index = text.indexOf(needle);
+      expect(index).toBeGreaterThanOrEqual(0);
+      return offsetToPosition(text, index + delta);
+    };
+    const client = new LspClient();
+    try {
+      const init = await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      expect(init.result.capabilities.signatureHelpProvider).toEqual({
+        triggerCharacters: ['[', '(', ';'],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      await client.waitForDiagnostics(uri, (diagnostics) => Array.isArray(diagnostics));
+
+      const ask = (needle: string, delta: number) =>
+        client.request('textDocument/signatureHelp', {
+          textDocument: { uri },
+          position: positionAt(needle, delta),
+        });
+
+      const first = await ask('^self.collect[first;', '^self.collect[first;'.length);
+      expect(first.result.activeParameter).toBe(1);
+      expect(first.result.signatures.map((s: { label: string }) => s.label)).toEqual([
+        '@collect[aKey;aValue]',
+        '@collect[aKey;aValue;aExtra]',
+      ]);
+      expect(first.result.signatures[0].documentation).toContain('Собирает значения.');
+
+      const empty = await ask('^self.collect[', '^self.collect['.length);
+      expect(empty.result.activeParameter).toBe(0);
+      expect(empty.result.signatures[0].label).toBe('@collect[aKey;aValue]');
+
+      const regex = await ask('^self.collect[a^;b;', '^self.collect[a^;b;'.length);
+      expect(regex.result.activeParameter).toBe(1);
+
+      const staticCall = await ask('^SigDemo:build[item][$.opts]', '^SigDemo:build[item]['.length);
+      expect(staticCall.result.activeParameter).toBe(1);
+      expect(staticCall.result.signatures[0].label).toBe('@static:build[aItem;aOptions]');
+
+      const constructor = await ask('^SigDemo::create[', '^SigDemo::create['.length);
+      expect(constructor.result.activeParameter).toBe(0);
+      expect(constructor.result.signatures[0].label).toBe('@create[aOptions]');
+
+      const mainIf = await ask('^if(condition', '^if('.length);
+      expect(mainIf.result.signatures[0].label).toBe('^if(condition){then}{else}');
+      expect(mainIf.result.activeParameter).toBe(0);
+
+      const aes = await ask('^apus/crypto:aesEncrypt[data;', '^apus/crypto:aesEncrypt[data;'.length);
+      expect(aes.result.activeParameter).toBe(1);
+      expect(aes.result.signatures[0].label).toContain('aesEncrypt');
+
+      const stringMatch = await ask('^string.match[pattern;', '^string.match[pattern;'.length);
+      expect(stringMatch.result.activeParameter).toBe(1);
+
+      const inString = await ask('^if("hello ;" eq x){}', '^if("hello'.length);
+      expect(inString.result).toBeNull();
+
+      const inDynamic = await ask(
+        '^process{^self.collect[first;}',
+        '^process{^self.collect['.length,
+      );
+      expect(inDynamic.result).toBeNull();
+
+      const outside = await client.request('textDocument/signatureHelp', {
+        textDocument: { uri },
+        position: { line: 8, character: 4 },
+      });
+      expect(outside.result).toBeNull();
+    } finally {
+      await client.close();
+    }
+  });
+
   it('initializes, opens documents, returns definition/references and semanticTokens', async () => {
     const dir = tmpDir();
     fs.writeFileSync(
@@ -257,6 +391,9 @@ describe('LSP server over stdio', () => {
       expect(init.result.capabilities.hoverProvider).toBe(true);
       expect(init.result.capabilities.completionProvider).toEqual({
         triggerCharacters: ['^', '$', '.', ':', '@', '#'],
+      });
+      expect(init.result.capabilities.signatureHelpProvider).toEqual({
+        triggerCharacters: ['[', '(', ';'],
       });
       expect(init.result.capabilities.renameProvider).toEqual({ prepareProvider: true });
       expect(init.result.capabilities.codeActionProvider).toBeTruthy();

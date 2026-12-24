@@ -16,6 +16,7 @@ import {
   getHover,
   getReferences,
   getRenameEdits,
+  getSignatureHelp,
   localDiagnosticRuleSettings,
 } from '../packages/server/src';
 
@@ -771,7 +772,7 @@ describe('conditional constructor field hot path', () => {
 });
 
 describe('representative workspace quick fixes', () => {
-  it('offers implicit-self-field bulk quick fix without project scans', async () => {
+  it('serves quick fixes, completions and signature help without project scans', async () => {
     const parent = tmpDir();
     const dir = path.join(parent, 'project');
     const cfg = path.join(parent, 'cfg');
@@ -822,9 +823,13 @@ describe('representative workspace quick fixes', () => {
         'locals',
         '@create[]',
         '  $self.sut[^BaseModel::create[]]',
+        '@collect[aKey;aValue]',
+        '## Собирает значения.',
+        '  $result[]',
         '@run[aOptions]',
         '## aOptions.knownOption — известная опция.',
         '  $self.bulkField[1]',
+        '  ^self.collect[first;second]',
         ...implicitReads,
         ...optionCalls,
         ...missingReads,
@@ -849,6 +854,7 @@ describe('representative workspace quick fixes', () => {
     const implicit = diagnostics.filter((item) => item.code === 'implicit-self-field');
     expect(implicit).toHaveLength(30);
 
+    const before = project.getStats();
     const getFiles = vi.spyOn(project, 'getFiles');
     const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
     const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
@@ -892,6 +898,20 @@ describe('representative workspace quick fixes', () => {
         offsetToPosition(text, optionCallOffset),
       );
       expect(optionCallCompletion.map((item) => item.label)).toContain('pad');
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+
+      const signatureOffset =
+        text.indexOf('^self.collect[first;') + '^self.collect[first;'.length;
+      const signatureHelp = getSignatureHelp(
+        workspace,
+        pathToFileURL(targetPath).href,
+        offsetToPosition(text, signatureOffset),
+      );
+      expect(signatureHelp?.signatures[0]?.label).toBe('@collect[aKey;aValue]');
+      expect(signatureHelp?.activeParameter).toBe(1);
+      expect(project.getStats()).toEqual(before);
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();
