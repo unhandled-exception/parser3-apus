@@ -30,6 +30,11 @@
     "THIRD_PARTY_NOTICES.md"
   ],
   "contributes": {
+    "configurationDefaults": {
+      "[parser3]": {
+        "editor.wordBasedSuggestions": "off"
+      }
+    },
     "chatSkills": [
       { "path": "./dist/skills/parser3-apus/SKILL.md" },
       { "path": "./dist/skills/parser3-pf2/SKILL.md" }
