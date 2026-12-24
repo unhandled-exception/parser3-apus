@@ -706,6 +706,70 @@ describe('core option resolution hot path', () => {
   });
 });
 
+describe('conditional constructor field hot path', () => {
+  it('completes field methods without metadata rebuilds or project scans', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(path.join(dir, 'models'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'models', 'worker_base.p'),
+      [
+        '@CLASS',
+        'WorkerBase',
+        '@baseRun[]',
+        '  $result[ok]',
+        '@CLASS',
+        'DemoWorker',
+        '@BASE',
+        'WorkerBase',
+        '@work[]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const demoPath = path.join(dir, 'models', 'demo.p');
+    const demoText = [
+      '@CLASS',
+      'Demo',
+      '@OPTIONS',
+      'locals',
+      '@create[aOptions]',
+      '  $self.worker[^if($aOptions.worker){^DemoWorker::create[$self]}]',
+      '@complete[]',
+      '  ^self.worker.',
+      '  $self.worker.',
+      '',
+    ].join('\n');
+    fs.writeFileSync(demoPath, demoText);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const demoUri = pathToFileURL(demoPath).href;
+    const before = project.getStats();
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    try {
+      for (const needle of ['  ^self.worker.', '  $self.worker.']) {
+        const items = getCompletions(
+          workspace,
+          demoUri,
+          offsetToPosition(demoText, demoText.indexOf(needle) + needle.length),
+        ).map((item) => item.label);
+        expect(items).toEqual(expect.arrayContaining(['work', 'baseRun']));
+      }
+      expect(project.getStats()).toEqual(before);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+    } finally {
+      getFiles.mockRestore();
+      getOrm.mockRestore();
+    }
+  });
+});
+
 describe('representative workspace quick fixes', () => {
   it('offers implicit-self-field bulk quick fix without project scans', async () => {
     const parent = tmpDir();
