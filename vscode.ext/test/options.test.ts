@@ -165,6 +165,19 @@ function setup(): {
       '## aOptions.renderKey — опция render.',
       '  $result[ok]',
       '',
+      '@methodCalls[aOptions]',
+      '  ^if(^aOptions.boolKey.bool(false)){',
+      '    $lAlias[$aOptions]',
+      '    ^aOptions.intKey.int(1)',
+      '    ^aOptions.upperKey.upper[]',
+      '    ^aOptions.foreachKey.foreach[k;v]{$v}',
+      '    ^aOptions.addKey.add[$aOptions.addKey]',
+      '    ^aOptions.chainKey.deep.tables.get[]',
+      '    ^aOptions.containsKey.contains[$k]',
+      '    ^if(^lAlias.aliasKey.bool(false)){}',
+      '  }',
+      '  $result[ok]',
+      '',
     ].join('\n'),
   );
   write(
@@ -291,6 +304,7 @@ function setup(): {
       '  ^include[views/page.pt;$.]',
       '  ^self.router.assign[path.tpl;$.]',
       '  ^RenderOwner:render[path;$.]',
+      '  ^OptModel:methodCalls[$.]',
       '  $result[ok]',
       '',
     ].join('\n'),
@@ -402,6 +416,22 @@ describe('option completion', () => {
     expect(labels(secondArgGroups)).toEqual(['secondParam']);
     const firstArgCall = endOf(ws, calls, '^OptModel:two[$.');
     expect(firstArgCall).toEqual([]);
+  });
+
+  it('collects options read through method calls on option values and aliases', () => {
+    const { ws, calls } = setup();
+    expect(labels(endOf(ws, calls, '^OptModel:methodCalls[$.'))).toEqual(
+      [
+        'addKey',
+        'aliasKey',
+        'boolKey',
+        'chainKey',
+        'containsKey',
+        'foreachKey',
+        'intKey',
+        'upperKey',
+      ].sort(),
+    );
   });
 
   it('keeps known keys in open sets and returns nothing when nothing is known', () => {

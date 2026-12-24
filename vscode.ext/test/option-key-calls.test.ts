@@ -308,6 +308,53 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(diagnostics[6]?.message).toContain('допустимые: —');
   });
 
+  it('accepts keys read through method calls on option values in the target method', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'chunks.p',
+      [
+        '@CLASS',
+        'Chunks',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@parallelChunks[aOptions]',
+        '  ^if(^aOptions.all.bool(false)){$result[all]}',
+        '  ^if(^aOptions.contains[monthes]){$result[monthes]}',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'chunks.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[bAll]',
+        '  ^Chunks:parallelChunks[$.all($bAll) $.monthes[1]]',
+        '  ^Chunks:parallelChunks[$.all($bAll) $.bogus(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toBe(
+      'Ключ «bogus» не принимается методом @parallelChunks; допустимые: all, monthes',
+    );
+  });
+
   it('unions partial receiver candidates and skips open candidate sets', () => {
     const { ws, calls } = setup();
     const diagnostics = diagnose(ws, calls);
