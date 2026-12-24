@@ -3185,6 +3185,38 @@ describe('navigation', () => {
       ]),
     ).toEqual([[uriOf(core), posOf(core, 'ProfileCore', 0, 0).line]]);
   });
+  it('F37: типизирует поля из конструктора внутри условия и находит методы', () => {
+    const { dir, cfg } = setup('f36');
+    const ws = openWorkspace(dir, cfg);
+    const demo = path.join(dir, 'models', 'demo.p');
+    const worker = path.join(dir, 'models', 'worker_base.p');
+    const workLine = posOf(worker, '@work', 0, 1).line;
+    const baseRunLine = posOf(worker, '@baseRun', 0, 1).line;
+    const project = ws.getProjects()[0];
+    expect(project.getFieldStaticTypes('Demo', 'worker')).toEqual([
+      { kind: 'class', className: 'DemoWorker' },
+    ]);
+    expect(project.getFieldStaticTypes('Demo', 'stamp')).toEqual([
+      { kind: 'class', className: 'date' },
+    ]);
+
+    const checkMethod = (needle: string, delta: number, line: number) => {
+      expect(def(ws, demo, needle, 0, delta).map((d) => [d.uri, d.range.start.line])).toEqual([
+        [uriOf(worker), line],
+      ]);
+    };
+    checkMethod('$result[^self.worker.work[]]', '$result[^self.worker.'.length, workLine);
+    checkMethod('$result[^worker.work[]]', '$result[^worker.'.length, workLine);
+    checkMethod('$result[^lWorker.work[]]', '$result[^lWorker.'.length, workLine);
+    checkMethod('$result[^self.worker.baseRun[]]', '$result[^self.worker.'.length, baseRunLine);
+
+    expect(
+      hoverText(ws, demo, '$result[^self.worker.work[]]', 0, '$result[^self.'.length),
+    ).toContain('DemoWorker');
+    expect(
+      hoverText(ws, demo, '^lStamp.iso-string[]', 0, '^lStamp.iso-string'.length),
+    ).toContain('date');
+  });
 });
 
 function uriTarget(file: string): string {
