@@ -1,7 +1,9 @@
 @CLASS
 IgnoredSqlBase
+
 @BASE
 CommandRoot
+
 @OPTIONS
 locals
 
@@ -9,10 +11,15 @@ locals
   ^BASE:create[$aOptions]
   ^pfModelChainMixin:mixin[$self;$aOptions]
 
+
+#--------------------------------------------------------------------------------------------------
+
 @CLASS
 IgnoredSqlCommand
+
 @BASE
 IgnoredSqlBase
+
 @OPTIONS
 locals
 
@@ -27,10 +34,15 @@ locals
   $lTx[^self.CSQL.transaction[]]
   $lCore[^self.core.ping[]]
 
+
+#--------------------------------------------------------------------------------------------------
+
 @CLASS
 DirectIgnoredSqlBase
+
 @BASE
 CommandRoot
+
 @OPTIONS
 locals
 
@@ -40,10 +52,15 @@ locals
     $.ignoreSQLFields(true)
   ]
 
+
+#--------------------------------------------------------------------------------------------------
+
 @CLASS
 DirectIgnoredSqlCommand
+
 @BASE
 DirectIgnoredSqlBase
+
 @OPTIONS
 locals
 

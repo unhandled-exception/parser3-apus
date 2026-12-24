@@ -1,7 +1,9 @@
 @CLASS
 UntypedCoreCommand
+
 @BASE
 BaseConsoleCommand
+
 @OPTIONS
 locals
 

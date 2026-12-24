@@ -1,7 +1,9 @@
 @CLASS
 ContractCommand
+
 @BASE
 BaseConsoleCommand
+
 @OPTIONS
 locals
 

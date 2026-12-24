@@ -1,7 +1,9 @@
 @CLASS
 MissingCoreCommand
+
 @BASE
 BaseConsoleCommand
+
 @OPTIONS
 locals
 

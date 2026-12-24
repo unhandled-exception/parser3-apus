@@ -1,10 +1,12 @@
 @CLASS
 ConsoleApp
+
 @OPTIONS
 locals
 
 @__initMetaProfile__[]
   $self.core[^MetaCore::create[]]
+
   ^self.assignCommand[meta_only;commands/meta_only.p@MetaOnlyCommand][
     $.core[$self.core]
   ]
@@ -14,6 +16,7 @@ locals
   $lSql[^StubSqlConnection::create[]]
   $lSchema[^StubSqlSchema::create[]]
   $lNoType[]
+
   ^self.assignCommand[report;commands/report.p@ReportCommand][
     $.sql[$self.core.CSQL]
     $.core[$self.core]

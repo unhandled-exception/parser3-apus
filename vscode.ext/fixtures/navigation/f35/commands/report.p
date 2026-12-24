@@ -1,7 +1,9 @@
 @CLASS
 ReportCommand
+
 @BASE
 BaseConsoleCommand
+
 @OPTIONS
 locals
 
@@ -15,6 +17,7 @@ locals
   $b[$self.core]
   $lRawServices[$core.reportService]
   $lSelfServices[$self.core.reportService]
+
   ^self.core.reportService.postAggregate[
     $.mcID[$aArgs.1]
   ]

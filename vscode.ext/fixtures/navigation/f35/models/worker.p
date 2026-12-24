@@ -1,7 +1,9 @@
 @CLASS
 WorkerModule
+
 @BASE
 pfModelModule
+
 @OPTIONS
 locals
 

@@ -1,7 +1,9 @@
 @CLASS
 OrphanCommand
+
 @BASE
 BaseConsoleCommand
+
 @OPTIONS
 locals
 

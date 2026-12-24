@@ -1,5 +1,6 @@
 @CLASS
 ReportServiceModule
+
 @BASE
 pfModelTable
 

@@ -1,7 +1,9 @@
 @CLASS
 MetaOnlyCommand
+
 @BASE
 BaseConsoleCommand
+
 @OPTIONS
 locals
 

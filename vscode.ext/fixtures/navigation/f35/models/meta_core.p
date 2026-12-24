@@ -1,7 +1,9 @@
 @CLASS
 MetaCore
+
 @BASE
 pfModelModule
+
 @OPTIONS
 locals
 
