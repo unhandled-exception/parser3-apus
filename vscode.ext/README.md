@@ -185,6 +185,10 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 отклоняет целиком и показывает файл и место ошибки; последний валидный снимок
 сохраняется.
 
+Явный `project.classPathRoots`, если он не пуст, полностью заменяет пути,
+автоматически извлечённые из `^CLASS_PATH.append`/`$CLASS_PATH` в `auto.p`
+и других файлах проекта.
+
 Встроенный слой `builtin.json` генерируется из исходников и документации:
 состав, арность и `callSyntax` берутся из C++-исходников
 (`parser3/src/classes` и `parser3/src/types`), а сигнатуры, параметры, описания
@@ -269,12 +273,17 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
 
 - Нет диагностик неразрешённых ссылок; диагностики покрывают синтаксические
   ошибки и десять правил выше.
-- Расширение не разрешает динамические пути, имена и получатели, код
-  `^process`/`^eval` и рантайм-мутации `^CLASS_PATH.append` и не показывает для
-  них ложных переходов и диагностик. Разрешение путей шаблонов приблизительно
-  повторяет правила PF2, не вычисляя `templateFolder`, `templatePrefix`,
-  `mountTo` и реальный `searchPath` контроллеров; rename контекстных переменных
-  не поддерживается.
+- Расширение не разрешает динамические имена и получатели и код `^process`/`^eval`.
+  Литеральные мутации `CLASS_PATH` из файлов проекта (`^CLASS_PATH.append{...}`/`[...]`,
+  `$CLASS_PATH[...]`, включая табличные литералы, `^if` и методы) учитываются:
+  относительные записи разрешаются от каталога файла-источника, записи с ведущим `/` —
+  от `documentRoot`, а для цепочки `auto.p`/конфигов база прежняя. При вычисляемой
+  мутации известные литеральные пути работают, а эвристический поиск по имени
+  в workspace для неразрешённого пути отключён. Для динамических путей и рантайм-мутаций
+  ложных переходов и диагностик нет. Разрешение путей шаблонов приблизительно
+  повторяет правила PF2, не вычисляя `templateFolder`, `templatePrefix`, `mountTo`
+  и реальный `searchPath` контроллеров; rename контекстных переменных
+  не поддерживается.
 - Multi-root workspace: каждая папка — отдельный проект, один сервер на окно.
 - Базовая подсветка не знает каталог и SQL; для семантических токенов нужен
   языковой сервер.
@@ -469,6 +478,10 @@ Catalog sections are `classes`, `sqlRules`, `settings.sql` (`defaultDialect`,
 invalid layer as a whole and reports the file and error location; the last
 valid snapshot is kept.
 
+Explicit `project.classPathRoots`, when non-empty, fully replaces paths
+automatically extracted from `^CLASS_PATH.append`/`$CLASS_PATH` in `auto.p`
+and other project files.
+
 The built-in `builtin.json` layer is generated from sources and documentation:
 class/method structure, arity and `callSyntax` come from C++ sources
 (`parser3/src/classes` and `parser3/src/types`), while signatures, parameters,
@@ -551,12 +564,16 @@ describe a custom SQL helper or wrapper in `.parser3-apus/catalog.json`:
 
 - There are no unresolved-reference diagnostics; diagnostics cover parser syntax
   errors and the ten rules above.
-- The extension does not resolve dynamic paths, names or receivers,
-  `^process`/`^eval` code, or runtime `^CLASS_PATH.append` mutations, and
-  produces no false jumps or diagnostics for them. Template path resolution
-  approximately follows PF2 rules without computing controller `templateFolder`,
-  `templatePrefix`, `mountTo` or the real `searchPath`, and context rename is
-  intentionally unsupported.
+- The extension does not resolve dynamic names or receivers, or `^process`/`^eval` code.
+  Literal `CLASS_PATH` mutations in project files (`^CLASS_PATH.append{...}`/`[...]`,
+  `$CLASS_PATH[...]`, including table literals, `^if` and methods) are taken into
+  account: relative entries resolve from the source file directory, leading `/` entries
+  from `documentRoot`, while the `auto.p`/config chain keeps its existing base. With a
+  computed mutation, known literal paths still work and heuristic workspace suffix
+  fallback is disabled for unresolved paths. Dynamic paths and runtime mutations
+  produce no false jumps or diagnostics. Template path resolution approximately
+  follows PF2 rules without computing controller `templateFolder`, `templatePrefix`,
+  `mountTo` or the real `searchPath`, and context rename is intentionally unsupported.
 - Multi-root workspace: each folder is a separate project, with one server per
   window.
 - Basic highlighting does not know the catalog or SQL; semantic tokens require

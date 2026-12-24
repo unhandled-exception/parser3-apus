@@ -1094,12 +1094,45 @@ describe('cooperative workspace indexing', () => {
       path.join(dir, 'auto.p'),
       '@USE\n../external/config.p\n',
     );
+    const manage = path.join(dir, 'manage.p');
+    fs.writeFileSync(manage, '@main[]\n  ^CLASS_PATH.append{./lib3}\n');
     const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
     expect(loaded.errors).toEqual([]);
     const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
     expect(workspace.requiresFullReloadForPath(path.join(dir, 'auto.p'))).toBe(true);
     expect(workspace.requiresFullReloadForPath(externalConfig)).toBe(true);
+    expect(workspace.requiresFullReloadForPath(manage)).toBe(true);
     expect(workspace.requiresFullReloadForPath(path.join(dir, 'other.p'))).toBe(false);
+  });
+
+  it('reloads CLASS_PATH sources edited on disk without stale edges', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(path.join(dir, 'cp1'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'cp2'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const manage = path.join(dir, 'manage.p');
+    fs.writeFileSync(manage, '@main[]\n  ^CLASS_PATH.append{./cp1}\n');
+    const cp1 = path.join(dir, 'cp1', 'foo.p');
+    const cp2 = path.join(dir, 'cp2', 'foo.p');
+    fs.writeFileSync(cp1, '@CLASS\nFooCp1\n');
+    fs.writeFileSync(cp2, '@CLASS\nFooCp2\n');
+    const page = path.join(dir, 'pages', 'page.p');
+    fs.writeFileSync(page, '@USE\nfoo.p\n@main[]\n');
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0];
+    const before = project.getStats();
+    expect(project.getEdges().map((edge) => edge.targetPath)).toContain(fs.realpathSync(cp1));
+    fs.writeFileSync(manage, '@main[]\n  ^CLASS_PATH.append{./cp2}\n');
+    await workspace.syncPathsFromDiskAsync([manage]);
+    expect(project.getStats().fullInitializations).toBe(before.fullInitializations + 1);
+    const edgeTargets = project.getEdges().map((edge) => edge.targetPath);
+    expect(edgeTargets).toContain(fs.realpathSync(cp2));
+    expect(edgeTargets).not.toContain(fs.realpathSync(cp1));
   });
 
   it('ignores incremental watcher events under skipped directories', async () => {
