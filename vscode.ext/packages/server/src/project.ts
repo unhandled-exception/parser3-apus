@@ -45,6 +45,7 @@ const MAX_LOAD_PASSES = 20;
 const INDEX_YIELD_EVERY = 10;
 const METADATA_LITERAL_CALLS = new Set([
   'assignModule',
+  'assignCommand',
   'addField',
   'addFields',
   'mixin',
@@ -96,6 +97,11 @@ const CONTROL_FLOW_CALLS = new Set([
   'while',
   'switch',
   'try',
+]);
+const MODEL_CHAIN_HIERARCHY_BASES = new Set([
+  'pfModelModule',
+  'pfModelTable',
+  'pfModelChainMixin',
 ]);
 const CLASS_DEF_LITERAL_RE =
   /^([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+\.p)@([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)(?:::[^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)?$/iu;
@@ -2601,11 +2607,7 @@ export class ProjectIndex {
       'pfChainMixin',
       'pfModelChainMixin',
     ]);
-    const knownModelChainBases = new Set([
-      'pfModelModule',
-      'pfModelTable',
-      'pfModelChainMixin',
-    ]);
+    const knownModelChainBases = MODEL_CHAIN_HIERARCHY_BASES;
     let changed = true;
     while (changed) {
       changed = false;
@@ -2714,15 +2716,19 @@ export class ProjectIndex {
         const file = sortedFiles[fileIndex]!;
         for (const call of file.parse.symbols.calls) {
           if (
-            call.callSyntax !== 'constructor' ||
-            call.methodName !== 'create' ||
-            !call.className ||
-            call.className === 'BASE'
+            call.callSyntax === 'constructor' &&
+            call.methodName === 'create' &&
+            call.className &&
+            call.className !== 'BASE'
           ) {
+            if (this.findClassDeclarations(call.className).length === 0) continue;
+            this.collectConstructorOptionFieldTypes(file, call, pending);
             continue;
           }
-          if (this.findClassDeclarations(call.className).length === 0) continue;
-          this.collectConstructorOptionFieldTypes(file, call, pending);
+          const literalCall = this.literalOptionInjectionCall(file, call);
+          if (literalCall) {
+            this.collectLiteralOptionCallFieldTypes(file, call, literalCall, pending);
+          }
         }
       }
       const finalized = this.finalizeConstructorOptionFieldTypes(pending);
@@ -2783,6 +2789,75 @@ export class ProjectIndex {
     return roots.size > 0 ? [...roots].sort() : [className];
   }
 
+  private isModelHierarchyClass(className: string): boolean {
+    const visited = new Set<string>();
+    const visit = (cls: string): boolean => {
+      if (MODEL_CHAIN_HIERARCHY_BASES.has(cls)) return true;
+      if (visited.has(cls)) return false;
+      visited.add(cls);
+      return (this.baseByClass.get(cls) ?? []).some((base) => visit(base));
+    };
+    return visit(className);
+  }
+
+  private findHierarchyFieldStaticTypes(
+    className: string,
+    fieldName: string,
+  ): StaticValue[] {
+    if (this.isConstructorOptionFieldUnknown(className, fieldName)) return [];
+    const visited = new Set<string>();
+    const visit = (cls: string): StaticValue[] => {
+      if (visited.has(cls)) return [];
+      visited.add(cls);
+      const direct = this.fieldTypesByClass.get(cls)?.get(fieldName);
+      if (direct && direct.length > 0) return direct;
+      const fromOptions = this.constructorOptionFieldTypes.get(cls)?.get(fieldName);
+      if (fromOptions && fromOptions.length > 0) return fromOptions;
+      for (const base of this.baseByClass.get(cls) ?? []) {
+        const inherited = visit(base);
+        if (inherited.length > 0) return inherited;
+      }
+      return [];
+    };
+    return visit(className);
+  }
+
+  private coreSpecialTypesForClass(className: string): StaticValue[] {
+    const fieldTypes = this.findHierarchyFieldStaticTypes(className, 'core');
+    if (fieldTypes.length > 0) return fieldTypes;
+    const parents = this.moduleParentsByClass.get(className);
+    if (parents && parents.size > 0) {
+      return this.getCoreRootClasses(className).map((root) => ({
+        kind: 'class' as const,
+        className: root,
+      }));
+    }
+    if (this.isModelHierarchyClass(className)) {
+      return [{ kind: 'class', className }];
+    }
+    return [];
+  }
+
+  private resolveCoreSpecialTypes(
+    types: StaticValue[],
+    contextClassName: string,
+  ): StaticValue[] | undefined {
+    const classes = staticValueClasses(types).map((value) => value.className);
+    const targets =
+      classes.length > 0 ? classes : contextClassName ? [contextClassName] : [];
+    if (targets.length === 0) return undefined;
+    const chainTargets = targets.filter((cls) => this.modelChainClasses.has(cls));
+    if (chainTargets.length === 0) return undefined;
+    if (chainTargets.some((cls) => !!this.findExplicitProperty(cls, 'core'))) {
+      return undefined;
+    }
+    const values: StaticValue[] = [];
+    for (const cls of chainTargets) {
+      values.push(...this.coreSpecialTypesForClass(cls));
+    }
+    return this.dedupeStaticValues(values);
+  }
+
   private coreRootsFromClassNames(classNames: string[]): string[] {
     const roots = new Set<string>();
     for (const className of classNames) {
@@ -2807,11 +2882,12 @@ export class ProjectIndex {
     const className = this.classNameAtParse(file, occurrence.range.start);
     const rawName = occurrence.rawName || occurrence.name;
     if (rawName === 'core') {
-      if (this.isModelChainClass(className)) {
-        return this.getCoreRootClasses(className).map((root) => ({
-          kind: 'class' as const,
-          className: root,
-        }));
+      if (className) {
+        const special = this.resolveCoreSpecialTypes(
+          [{ kind: 'class', className }],
+          className,
+        );
+        if (special !== undefined) return special;
       }
       return this.resolveOccurrenceBaseTypes(file, occurrence, className);
     }
@@ -3416,7 +3492,14 @@ export class ProjectIndex {
     if (normalized === 'core') {
       const owner = method?.className;
       if (owner && this.modelChainClasses.has(owner)) {
-        return this.getCoreRootClasses(owner);
+        const special = this.resolveCoreSpecialTypes(
+          [{ kind: 'class', className: owner }],
+          owner,
+        );
+        if (special === undefined) return [];
+        return this.coreRootsFromClassNames(
+          staticValueClasses(special).map((value) => value.className),
+        );
       }
     }
     const defaultClasses = this.templateDefaultReceiverClasses(file, normalized);
@@ -5180,6 +5263,10 @@ export class ProjectIndex {
   ): StaticValue[] {
     const className = this.classNameAtParse(file, occurrence.range.start);
     if (occurrence.propertyChain.length > 0) {
+      if (strictLocals) {
+        const flowTypes = this.inferSelfFieldStaticTypesAt(file, occurrence, className);
+        if (flowTypes !== undefined) return flowTypes;
+      }
       return this.resolveVariablePropertySegment(
         file,
         occurrence,
@@ -5188,6 +5275,57 @@ export class ProjectIndex {
       ).types;
     }
     return this.resolveOccurrenceBaseTypes(file, occurrence, className, strictLocals);
+  }
+
+  private inferSelfFieldStaticTypesAt(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+    className: string,
+  ): StaticValue[] | undefined {
+    if (!['self', 'this'].includes(occurrence.rawName)) return undefined;
+    const fieldName = occurrence.propertyChain[0];
+    if (!fieldName) return undefined;
+    const method = file.parse.enclosingMethod(occurrence.range.start);
+    if (!method) return undefined;
+    const writes = file.parse.symbols.variables.filter(
+      (candidate) =>
+        candidate !== occurrence &&
+        candidate.kind === 'write' &&
+        candidate.rawName === occurrence.rawName &&
+        candidate.propertyChain.length === 1 &&
+        candidate.propertyChain[0] === fieldName &&
+        candidate.range.start >= method.range.start &&
+        candidate.range.end <= method.range.end &&
+        candidate.range.start < occurrence.range.start &&
+        file.text.slice(candidate.range.start, candidate.range.start + 2) !== '$.',
+    );
+    if (writes.length === 0) return undefined;
+    const write = writes[writes.length - 1]!;
+    if (this.isInsideControlFlow(file, write.range.start, method)) return [];
+    const key = `${file.path}|${write.range.start}|${occurrence.range.start}`;
+    if (this.aliasInferenceStack.has(key)) return [];
+    this.aliasInferenceStack.add(key);
+    let writtenTypes: StaticValue[] = [];
+    try {
+      writtenTypes = this.inferStaticTypesOfPut(file, write.node);
+    } finally {
+      this.aliasInferenceStack.delete(key);
+    }
+    const unique = this.dedupeStaticValues(writtenTypes);
+    if (unique.length !== 1) return [];
+    let types = unique;
+    for (let index = 1; index < occurrence.propertyChain.length; index++) {
+      const propName = occurrence.propertyChain[index]!;
+      const resolution = this.resolvePropertyOnTypes(
+        types,
+        propName,
+        className,
+        index === occurrence.propertyChain.length - 1 && occurrence.kind !== 'write',
+      );
+      types = resolution.types;
+      if (types.length === 0) break;
+    }
+    return types;
   }
 
   private inferStaticTypesOfPut(file: IndexedFile, putNode: CstNode): StaticValue[] {
@@ -5760,6 +5898,154 @@ export class ProjectIndex {
     }
   }
 
+  private literalOptionInjectionCall(
+    file: IndexedFile,
+    call: CallSite,
+  ): { className: string; optionRanges: Range[] } | undefined {
+    if (
+      call.callSyntax !== 'method' ||
+      (call.methodName !== 'assignCommand' && call.methodName !== 'assignModule')
+    ) {
+      return undefined;
+    }
+    const receiver = call.receiverSegments?.[0];
+    if (!receiver) return undefined;
+    const normalized = receiver.startsWith('$') ? receiver.slice(1) : receiver;
+    if (!['self', 'this', 'aThis'].includes(normalized)) return undefined;
+    const parts: Range[] = [];
+    for (const arg of call.arguments) {
+      const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
+      for (const part of splitTopLevelSemicolon(text)) {
+        const range = this.trimmedRange(arg.contentRange.start + part.start, part.text);
+        if (range) parts.push(range);
+      }
+    }
+    for (let index = 0; index < parts.length; index++) {
+      const range = parts[index]!;
+      const raw = file.text.slice(range.start, range.end);
+      if (!CLASS_DEF_LITERAL_RE.test(raw)) continue;
+      const classDef = this.parseClassDef(raw, range.start, file, 'literal');
+      if (!classDef) continue;
+      const targetFile = classDef.targetPath
+        ? this.files.get(classDef.targetPath)
+        : undefined;
+      if (!targetFile) continue;
+      if (this.getTargetClassDeclarations(targetFile, classDef.className).length === 0) {
+        continue;
+      }
+      return { className: classDef.className, optionRanges: parts.slice(index + 1) };
+    }
+    return undefined;
+  }
+
+  private createOptionsParameterIndex(method: MethodDeclaration): number {
+    const named = method.parameters.findIndex((parameter) =>
+      /options$/i.test(parameter.name),
+    );
+    if (named >= 0) return named;
+    if (method.parameters.length === 1) return 0;
+    return -1;
+  }
+
+  private collectLiteralOptionCallFieldTypes(
+    file: IndexedFile,
+    call: CallSite,
+    literalCall: { className: string; optionRanges: Range[] },
+    target: PendingFieldTypeMap,
+  ): void {
+    const explicitOnly = call.methodName === 'assignModule';
+    if (explicitOnly && literalCall.optionRanges.length === 0) return;
+    let optionMap: OptionTypeMap = new Map();
+    let unknown = false;
+    for (const range of literalCall.optionRanges) {
+      const rangeMap = this.callArgumentOptionTypes(file, call, range);
+      if (rangeMap === null) {
+        unknown = true;
+        break;
+      }
+      for (const [optionKey, types] of rangeMap) {
+        this.mergeOptionTypes(optionMap, optionKey, types);
+      }
+    }
+    if (unknown) optionMap = new Map();
+    for (const declaration of this.findMethodDeclarations(literalCall.className, 'create')) {
+      const paramIndex = this.createOptionsParameterIndex(declaration.method);
+      if (paramIndex < 0) continue;
+      const argTypesByParam: ConstructorArgOptions = new Map();
+      argTypesByParam.set(paramIndex, unknown ? null : optionMap);
+      this.processCreateMethodFieldOptions(
+        declaration,
+        argTypesByParam,
+        paramIndex + 1,
+        new Set<string>(),
+        target,
+        literalCall.className,
+        explicitOnly,
+      );
+    }
+  }
+
+  private optionEntryIsLiteralTrueInRange(
+    file: IndexedFile,
+    call: CallSite,
+    range: Range,
+    key: string,
+  ): boolean {
+    for (const entry of this.optionEntriesInRange(call, range)) {
+      if (entry.key !== key) continue;
+      const valueText = file.text
+        .slice(entry.valueContentRange.start, entry.valueContentRange.end)
+        .trim();
+      if (valueText === 'true') return true;
+    }
+    return false;
+  }
+
+  private processModelChainMixinCallOptions(
+    file: IndexedFile,
+    call: CallSite,
+    method: MethodDeclaration,
+    argTypesByParam: ConstructorArgOptions,
+    target: PendingFieldTypeMap,
+    targetClassName: string,
+  ): void {
+    const ranges = this.collectCallArgumentRanges(file, call);
+    if (ranges.length < 2) return;
+    const optionsRange = ranges[1]!;
+    const options = this.forwardedBaseArgumentOptions(
+      file,
+      call,
+      optionsRange,
+      method,
+      argTypesByParam,
+    );
+    if (!options) return;
+    const ignoreSQLFields = this.optionEntryIsLiteralTrueInRange(
+      file,
+      call,
+      optionsRange,
+      'ignoreSQLFields',
+    );
+    const mappings: Array<{ optionKey: string; fieldNames: string[] }> = [
+      { optionKey: 'core', fieldNames: ['_core', 'core'] },
+      { optionKey: 'sql', fieldNames: ['_csql', 'CSQL'] },
+      { optionKey: 'schema', fieldNames: ['_schema', 'SCHEMA'] },
+    ];
+    for (const mapping of mappings) {
+      if (
+        ignoreSQLFields &&
+        (mapping.optionKey === 'sql' || mapping.optionKey === 'schema')
+      ) {
+        continue;
+      }
+      if (!options.has(mapping.optionKey)) continue;
+      const types = options.get(mapping.optionKey) ?? null;
+      for (const fieldName of mapping.fieldNames) {
+        this.addPendingFieldTypes(target, targetClassName, fieldName, types);
+      }
+    }
+  }
+
   private collectConstructorOptionFieldTypes(
     file: IndexedFile,
     call: CallSite,
@@ -5784,6 +6070,7 @@ export class ProjectIndex {
         ranges.length,
         new Set<string>(),
         target,
+        className,
       );
     }
   }
@@ -5892,6 +6179,8 @@ export class ProjectIndex {
     argCount: number,
     visited: Set<string>,
     target: PendingFieldTypeMap,
+    targetClassName: string,
+    explicitOnly = false,
   ): void {
     const key = this.methodDeclarationKey(declaration);
     if (visited.has(key)) return;
@@ -5899,6 +6188,13 @@ export class ProjectIndex {
     const file = declaration.file;
     const method = declaration.method;
     for (const binding of this.createFieldBindings(declaration)) {
+      if (explicitOnly) {
+        const options =
+          binding.paramIndex < argCount
+            ? argTypesByParam.get(binding.paramIndex)
+            : undefined;
+        if (!options || !options.has(binding.optionKey)) continue;
+      }
       this.addPendingFieldTypes(
         target,
         method.className,
@@ -5907,12 +6203,28 @@ export class ProjectIndex {
       );
     }
     for (const call of file.parse.symbols.calls) {
+      if (call.range.start < method.range.start || call.range.end > method.range.end) {
+        continue;
+      }
+      if (
+        call.callSyntax === 'static' &&
+        call.className === 'pfModelChainMixin' &&
+        call.methodName === 'mixin'
+      ) {
+        this.processModelChainMixinCallOptions(
+          file,
+          call,
+          method,
+          argTypesByParam,
+          target,
+          targetClassName,
+        );
+        continue;
+      }
       if (
         call.callSyntax !== 'static' ||
         call.className !== 'BASE' ||
-        call.methodName !== 'create' ||
-        call.range.start < method.range.start ||
-        call.range.end > method.range.end
+        call.methodName !== 'create'
       ) {
         continue;
       }
@@ -5944,6 +6256,8 @@ export class ProjectIndex {
             baseRanges.length,
             visited,
             target,
+            targetClassName,
+            explicitOnly,
           );
         }
       }
@@ -6346,11 +6660,12 @@ export class ProjectIndex {
         : foreachBinding.binding.valueTypes;
     }
     const method = file.parse.enclosingMethod(occurrence.range.start);
-    if (name === 'core' && this.modelChainClasses.has(className)) {
-      return this.getCoreRootClasses(className).map((root) => ({
-        kind: 'class' as const,
-        className: root,
-      }));
+    if (name === 'core' && className) {
+      const special = this.resolveCoreSpecialTypes(
+        [{ kind: 'class', className }],
+        className,
+      );
+      if (special !== undefined) return special;
     }
     const isLocal =
       !!method &&
@@ -6457,11 +6772,12 @@ export class ProjectIndex {
     if (normalized === 'self' || normalized === 'this') {
       return owner ? [{ kind: 'class', className: owner }] : [];
     }
-    if (normalized === 'core' && owner && this.modelChainClasses.has(owner)) {
-      return this.getCoreRootClasses(owner).map((root) => ({
-        kind: 'class' as const,
-        className: root,
-      }));
+    if (normalized === 'core' && owner) {
+      const special = this.resolveCoreSpecialTypes(
+        [{ kind: 'class', className: owner }],
+        owner,
+      );
+      if (special !== undefined) return special;
     }
     const foreachBinding = this.findForeachBindingForName(
       file,
@@ -6507,22 +6823,10 @@ export class ProjectIndex {
     const resolution = emptySegmentResolution();
     const classTypes = staticValueClasses(types);
     if (propName === 'core') {
-      const eligible =
-        classTypes.length > 0
-          ? classTypes.filter((value) => this.modelChainClasses.has(value.className))
-          : contextClassName && this.modelChainClasses.has(contextClassName)
-            ? [{ kind: 'class' as const, className: contextClassName }]
-            : [];
-      if (eligible.length > 0) {
-        const roots = new Set<string>();
-        for (const value of eligible) {
-          for (const root of this.getCoreRootClasses(value.className)) roots.add(root);
-        }
+      const special = this.resolveCoreSpecialTypes(types, contextClassName);
+      if (special !== undefined) {
         resolution.core = true;
-        resolution.types = [...roots].map((root) => ({
-          kind: 'class' as const,
-          className: root,
-        }));
+        resolution.types = special;
         return resolution;
       }
     }
@@ -6646,13 +6950,14 @@ export class ProjectIndex {
       const first = segments[0]!;
       const normalized = first.startsWith('$') ? first.slice(1) : first;
       if (normalized === 'core' && owner && this.modelChainClasses.has(owner)) {
-        const resolution = emptySegmentResolution();
-        resolution.core = true;
-        resolution.types = this.getCoreRootClasses(owner).map((root) => ({
-          kind: 'class' as const,
-          className: root,
-        }));
-        return resolution;
+        const resolution = this.resolvePropertyOnTypes(
+          [{ kind: 'class', className: owner }],
+          'core',
+          owner,
+        );
+        if (resolution.core || resolution.explicit || resolution.fields.length > 0) {
+          return resolution;
+        }
       }
       const resolution = emptySegmentResolution();
       resolution.types = this.resolveCallBaseTypes(file, call);

@@ -12,6 +12,7 @@ import {
   getDocumentLinks,
   getHover,
   getReferences,
+  getRenameEdits,
   getWorkspaceSymbols,
 } from '../packages/server/src';
 
@@ -3006,6 +3007,149 @@ describe('navigation', () => {
       ),
     ).toEqual(classRefs);
     expect(accountsText).toContain('## Класс профиля компании');
+  });
+  it('F35: resolves core through constructor options of a pfModelChainMixin consumer', () => {
+    const { dir, cfg } = setup('f35');
+    const ws = openWorkspace(dir, cfg);
+    const consoleApp = path.join(dir, 'commands', 'console_app.p');
+    const command = path.join(dir, 'commands', 'profile', 'services_asu.p');
+    const metaCommand = path.join(dir, 'commands', 'profile', 'meta_only.p');
+    const orphan = path.join(dir, 'commands', 'profile', 'orphan.p');
+    const core = path.join(dir, 'models', 'profile', 'core.p');
+    const servicesAsu = path.join(dir, 'models', 'profile', 'asu', 'services_asu.p');
+    const metaCore = path.join(dir, 'models', 'meta', 'core.p');
+    const structs = path.join(dir, 'pf2', 'lib', 'sql', 'models', 'structs.p');
+
+    const profileCoreDef = [uriOf(core), posOf(core, 'aqlProfileCore', 0, 0)];
+    const metaCoreDef = [uriOf(metaCore), posOf(metaCore, 'aqlMetaprofileCore', 0, 0)];
+
+    const checkCoreDef = (file: string, needle: string, delta: number, expected: [string, { line: number; character: number }]) => {
+      expect(def(ws, file, needle, 0, delta).map((d) => [d.uri, d.range.start])).toEqual([
+        expected,
+      ]);
+    };
+
+    checkCoreDef(command, '$lMC[^core.mc.one', '$lMC[^'.length, profileCoreDef);
+    checkCoreDef(command, '$a[$core]', 4, profileCoreDef);
+    checkCoreDef(command, '$b[$self.core]', '$b[$self.'.length, profileCoreDef);
+    checkCoreDef(command, '^self.core.servicesASU.postAggregate', '^self.'.length, profileCoreDef);
+    checkCoreDef(command, '^core.servicesASU.aggregate', 1, profileCoreDef);
+    checkCoreDef(metaCommand, '$lCore[$core]', '$lCore[$'.length, metaCoreDef);
+
+    const checkServicesAsuDef = (file: string, needle: string, delta: number) => {
+      const locations = def(ws, file, needle, 0, delta);
+      expect(locations.map((d) => [d.uri, d.range.start.line])).toEqual(
+        expect.arrayContaining([
+          [uriOf(core), posOf(core, 'servicesASU', 0, 1).line],
+          [uriOf(servicesAsu), posOf(servicesAsu, 'aqlProfileCoreServicesAsu', 0, 1).line],
+        ]),
+      );
+    };
+    checkServicesAsuDef(command, '^self.core.servicesASU.postAggregate', '^self.core.'.length);
+    checkServicesAsuDef(command, '^core.servicesASU.aggregate', '^core.'.length);
+
+    expect(
+      hoverText(ws, command, '$b[$self.core]', 0, '$b[$self.'.length),
+    ).toContain('aqlProfileCore');
+    expect(
+      hoverText(ws, command, '^core.servicesASU.aggregate', 0, '^core.'.length),
+    ).toContain('assignModule[servicesASU;models/profile/asu/services_asu.p@aqlProfileCoreServicesAsu]');
+
+    const servicesAsuRefs = refs(
+      ws,
+      command,
+      '^core.servicesASU.aggregate',
+      0,
+      '^core.'.length,
+    ).map((r) => [r.uri, r.range.start.line]);
+    expect(servicesAsuRefs).toEqual(
+      expect.arrayContaining([
+        [uriOf(core), posOf(core, 'servicesASU', 0, 1).line],
+        [uriOf(command), posOf(command, 'servicesASU', 0, 1).line],
+        [uriOf(command), posOf(command, 'servicesASU', 1, 1).line],
+      ]),
+    );
+
+    const renamed = getRenameEdits(
+      ws,
+      uriOf(command),
+      posOf(command, '^core.servicesASU.aggregate', 0, '^core.'.length),
+      'billing',
+    );
+    expect('error' in renamed).toBe(false);
+    if (!('error' in renamed)) {
+      expect(renamed.edit.changes[uriOf(command)]?.map((e) => e.range.start.line)).toEqual(
+        expect.arrayContaining([
+          posOf(command, 'servicesASU', 0, 1).line,
+          posOf(command, 'servicesASU', 1, 1).line,
+        ]),
+      );
+      expect(
+        renamed.edit.changes[uriOf(core)]?.map((e) => e.range.start.line),
+      ).toContain(posOf(core, 'servicesASU', 0, 1).line);
+    }
+
+    expect(def(ws, orphan, '$lCore[$core]', 0, '$lCore[$'.length).map((d) => d.uri)).toEqual([
+      uriOf(structs),
+    ]);
+    expect(
+      def(ws, orphan, '$lSelfCore[$self.core]', 0, '$lSelfCore[$self.'.length).map((d) => d.uri),
+    ).toEqual([uriOf(structs)]);
+    expect(def(ws, orphan, '^core.servicesASU.aggregate', 0, '^core.'.length)).toEqual([]);
+    expect(
+      def(ws, orphan, '^self.core.servicesASU.aggregate', 0, '^self.core.'.length),
+    ).toEqual([]);
+    expect(consoleApp).toBeTruthy();
+  });
+
+  it('F36: переносит контракт pfModelChainMixin и опции из литеральных assignCommand/assignModule', () => {
+    const { dir, cfg } = setup('f35');
+    const ws = openWorkspace(dir, cfg);
+    const contract = path.join(dir, 'commands', 'profile', 'contract.p');
+    const ignored = path.join(dir, 'commands', 'profile', 'ignored_sql.p');
+    const worker = path.join(dir, 'models', 'profile', 'worker.p');
+    const extras = path.join(dir, 'models', 'profile', 'extras.p');
+    const core = path.join(dir, 'models', 'profile', 'core.p');
+    const transactionLine = posOf(extras, '@transaction', 0, 1).line;
+    const tableLine = posOf(extras, '@table', 0, 1).line;
+    const runLine = posOf(extras, '@run', 0, 1).line;
+    const pingLine = posOf(core, '@ping', 0, 1).line;
+
+    expect(
+      def(ws, contract, '^self.CSQL.transaction', 0, '^self.CSQL.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(extras), transactionLine]]);
+    expect(
+      def(ws, contract, '^self.SCHEMA.table', 0, '^self.SCHEMA.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(extras), tableLine]]);
+    expect(
+      def(ws, contract, '^self.core.ping', 0, '^self.core.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(core), pingLine]]);
+
+    expect(
+      def(ws, ignored, '^self.CSQL.transaction', 0, '^self.CSQL.'.length),
+    ).toEqual([]);
+    expect(
+      def(ws, ignored, '^self.core.ping', 0, '^self.core.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(core), pingLine]]);
+
+    expect(
+      def(ws, worker, '^self.backend.run', 0, '^self.backend.'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(extras), runLine]]);
   });
 });
 
