@@ -44,6 +44,19 @@
 
 ### Изменено
 
+- Синхронизация с upstream [master@7e6f31f4](https://github.com/artlebedev/parser3/commit/7e6f31f45f937f565f1350b6ef4fe421a35478d2)
+  (7 коммитов с `5960f1ef6`, tip от 2026-12-23, `v3.5.1-722-g7e6f31f45`,
+  версия upstream остаётся `3.5.2rc`). `$request:path` и проверка `/dir/`
+  используют декодированный путь запроса, а `+` в пути запроса не
+  преобразуется в пробел для `$request:path`, `^file:find` и файлов,
+  отдаваемых httpd. Относительное имя в `^file:find` ищется от
+  декодированного пути запроса. В CGI без `REQUEST_URI` и в ISAPI
+  `PATH_INFO` для `$request:uri` кодируется как `REQUEST_URI`; CGI без
+  `DOCUMENT_ROOT` требует, чтобы `PATH_INFO` начинался с `/`,
+  а `REQUEST_URI` без ведущего `/` (в том числе пустой) заменяется на
+  `PATH_INFO`. `VRequest` теперь хранит ссылку на `Request`,
+  декодирование пути вынесено в `Request::uri_path()`, а `unescape_chars`
+  использует явные флаги `Unescape_options`.
 - `apus/crypto`: значения опций исполняются как код с защитой от `^break`,
   `^continue`, `^return` и изменения хеша опций во время обработки; общий
   хелпер `apus_options.h`; `resolve_charset_no_source` переведён на
