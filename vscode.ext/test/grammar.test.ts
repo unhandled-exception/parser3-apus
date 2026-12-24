@@ -154,6 +154,117 @@ describe('TextMate grammar', () => {
     }
   });
 
+  it('keeps nested square brackets balanced for numeric hash keys', () => {
+    const lines = tokenizeLines(
+      [
+        '@CLASS',
+        'Demo',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $result[^helper:build[$lItems;',
+        '    $.layout[',
+        '      $.3[$self.linkFormat]',
+        '    ]',
+        '    $.layout.3[$self.linkFormat]',
+        '    $.3.nested[$.4[value]]',
+        '    $.3{value}',
+        '    $.3(value)',
+        '    $.3.field',
+        '    $.layout[$.[$key]]',
+        '    ^file::list[./;$.3[.*]]',
+        '    $.note[^helper:wrap{${demo.title}. ^helper:stamp[$self._now]}]',
+        '  ]]',
+        '',
+        '@CLASS',
+        'After',
+        '',
+        '@run[]',
+        '  $tail[ok]',
+      ].join('\n'),
+    );
+    const expectTokenScope = (line: Token[], text: string, scope: string) => {
+      expect(hasScope(tokenExact(line, text).scopes, scope), text).toBe(true);
+    };
+    const expectSquareClosings = (line: Token[], expected = ']]') => {
+      const closings = line.filter((token) => token.text.includes(']'));
+      expect(closings.map((token) => token.text).join('')).toBe(expected);
+      expect(
+        closings.every((token) =>
+          hasScope(token.scopes, 'punctuation.section.square.end.parser3'),
+        ),
+      ).toBe(true);
+    };
+
+    const numericPut = findLine(lines, '$.3[$self.linkFormat]');
+    expectTokenScope(numericPut, '$.3', 'variable.other.parser3');
+    expectTokenScope(numericPut, '[', 'punctuation.section.square.begin.parser3');
+    expectTokenScope(numericPut, ']', 'punctuation.section.square.end.parser3');
+
+    const nestedKey = getLine(lines, '    $.layout.3[$self.linkFormat]');
+    expectTokenScope(nestedKey, '$.layout.3', 'variable.other.parser3');
+    expectTokenScope(nestedKey, '[', 'punctuation.section.square.begin.parser3');
+
+    const nestedKeys = findLine(lines, '$.3.nested[$.4[value]]');
+    expectTokenScope(nestedKeys, '$.3.nested', 'variable.other.parser3');
+    expectSquareClosings(nestedKeys);
+
+    const curly = findLine(lines, '$.3{value}');
+    expectTokenScope(curly, '$.3', 'variable.other.parser3');
+    expectTokenScope(curly, '{', 'punctuation.section.curly.begin.parser3');
+    expectTokenScope(curly, '}', 'punctuation.section.curly.end.parser3');
+
+    const constructor = findLine(lines, '$.3(value)');
+    expectTokenScope(constructor, '$.3', 'variable.other.parser3');
+    expectTokenScope(constructor, '(', 'punctuation.section.expression.begin.parser3');
+    expectTokenScope(constructor, ')', 'punctuation.section.expression.end.parser3');
+
+    const variable = findLine(lines, '$.3.field');
+    expectTokenScope(variable, '$.3.field', 'variable.other.parser3');
+
+    const dynamic = findLine(lines, '$.layout[$.[$key]]');
+    expectTokenScope(dynamic, '$.layout', 'variable.other.parser3');
+    expectTokenScope(dynamic, '$.[$key]', 'variable.other.parser3');
+    expectTokenScope(dynamic, ']', 'punctuation.section.square.end.parser3');
+
+    const fileList = findLine(lines, '^file::list[./;$.3[.*]]');
+    expectTokenScope(fileList, '$.3', 'variable.other.parser3');
+    const fileListOpens = fileList.filter((token) => token.text === '[');
+    expect(fileListOpens).toHaveLength(2);
+    expect(
+      fileListOpens.every((token) =>
+        hasScope(token.scopes, 'punctuation.section.square.begin.parser3'),
+      ),
+    ).toBe(true);
+    expectSquareClosings(fileList);
+
+    expectSquareClosings(getLine(lines, '  ]]'));
+
+    const afterIndex = lines.findIndex((tokens) => tokens.map((t) => t.text).join('') === '  ]]');
+    const afterClass = lines
+      .slice(afterIndex + 1)
+      .find((tokens) => tokens.map((token) => token.text).join('') === '@CLASS')!;
+    expect(
+      afterClass.every((token) => hasScope(token.scopes, 'keyword.control.directive')),
+    ).toBe(true);
+    expectTokenScope(getLine(lines, 'After'), 'After', 'entity.name.type.class.parser3');
+    const afterMethods = lines.filter(
+      (tokens) => tokens.map((token) => token.text).join('') === '@run[]',
+    );
+    expect(afterMethods.length).toBeGreaterThan(1);
+    expectTokenScope(
+      afterMethods[afterMethods.length - 1]!,
+      '@run',
+      'entity.name.function.parser3',
+    );
+    const tail = getLine(lines, '  $tail[ok]');
+    expectTokenScope(tail, '$tail', 'variable.other.parser3');
+    expectTokenScope(tail, '[', 'punctuation.section.square.begin.parser3');
+    expectTokenScope(tail, ']', 'punctuation.section.square.end.parser3');
+  });
+
   it('highlights Parser3 syntax across files', () => {
     const text = fs.readFileSync(path.join(fixtures, 'syntax.p'), 'utf8');
     const lines = tokenizeLines(text);
