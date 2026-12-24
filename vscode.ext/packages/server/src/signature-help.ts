@@ -81,6 +81,33 @@ function argumentContent(file: IndexedFile, argument: CallArgument): string {
   return file.text.slice(argument.contentRange.start, argument.contentRange.end);
 }
 
+function insideQuotedArgument(
+  file: IndexedFile,
+  hit: ArgumentHit,
+  offset: number,
+): boolean {
+  if (hit.argument.syntax === 'round') return false;
+  const content = argumentContent(file, hit.argument);
+  const localOffset = Math.min(
+    Math.max(offset - hit.argument.contentRange.start, 0),
+    content.length,
+  );
+  let quote: string | undefined;
+  for (let i = 0; i < localOffset; i++) {
+    const ch = content[i]!;
+    if (ch === '^') {
+      i++;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+  }
+  return quote !== undefined;
+}
+
 function activeParameterIndex(
   file: IndexedFile,
   hit: ArgumentHit,
@@ -124,6 +151,26 @@ function projectSignature(
   };
 }
 
+function catalogParameterLabel(
+  name: string,
+  signatureLabel: string,
+): ParameterInformation['label'] {
+  if (signatureLabel.includes(name)) return name;
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 1) {
+    const pattern = new RegExp(
+      words
+        .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+        .join('[\\s+]*'),
+    );
+    const match = pattern.exec(signatureLabel);
+    if (match && match.index >= 0) {
+      return [match.index, match.index + match[0].length];
+    }
+  }
+  return name;
+}
+
 function catalogSignature(
   cls: { name: string },
   method: {
@@ -142,17 +189,18 @@ function catalogSignature(
         ? 'static'
         : 'dynamic';
   const separator = kind === 'constructor' ? '::' : kind === 'static' ? ':' : '.';
-  const parameters: ParameterInformation[] = (method.parameters ?? []).map((parameter) => ({
-    label: parameter.name,
-  }));
   const fallbackLabel =
     callSyntax === 'main'
-      ? `^${method.name}[${parameters.map((parameter) => parameter.label).join(';')}]`
-      : `^${cls.name}${separator}${method.name}[${parameters
-          .map((parameter) => parameter.label)
+      ? `^${method.name}[${(method.parameters ?? []).map((parameter) => parameter.name).join(';')}]`
+      : `^${cls.name}${separator}${method.name}[${(method.parameters ?? [])
+          .map((parameter) => parameter.name)
           .join(';')}]`;
+  const label = method.signature ?? fallbackLabel;
+  const parameters: ParameterInformation[] = (method.parameters ?? []).map((parameter) => ({
+    label: catalogParameterLabel(parameter.name, label),
+  }));
   return {
-    label: method.signature ?? fallbackLabel,
+    label,
     parameters,
     ...(method.description ? { documentation: method.description } : {}),
   };
@@ -221,6 +269,7 @@ export function getSignatureHelpForFile(
   if (insideSkippedToken(file, offset)) return null;
   const hit = findInnermostArgumentAt(file, offset);
   if (!hit) return null;
+  if (insideQuotedArgument(file, hit, offset)) return null;
   const signatures = resolveSignatures(project, file, hit.call);
   if (options.isCancelled?.() || signatures.length === 0) return null;
   const activeParameter = activeParameterIndex(file, hit, offset);

@@ -156,6 +156,16 @@ describe('signature help', () => {
     )!;
     expect(match.signatures[0]!.label).toContain('^string.match');
     expect(match.activeParameter).toBe(1);
+
+    const cgi = signatureAt(ws, uri, text, '^file::cgi[filename]', '^file::cgi['.length)!;
+    const cgiLabel = cgi.signatures[0]!.label;
+    for (const parameter of cgi.signatures[0]!.parameters ?? []) {
+      if (typeof parameter.label === 'string') {
+        expect(cgiLabel).toContain(parameter.label);
+      } else {
+        expect(cgiLabel.slice(parameter.label[0], parameter.label[1])).toContain('env hash');
+      }
+    }
   });
 
   it('handles regexp arguments, nested calls and escapes without crashes', () => {
@@ -223,7 +233,7 @@ describe('signature help', () => {
     ).toBe(2);
 
     const quoted = '^self.combined["a;b";second]';
-    expect(signatureAt(ws, uri, text, quoted, quoted.indexOf('a;b') + 1)!.activeParameter).toBe(0);
+    expect(signatureAt(ws, uri, text, quoted, quoted.indexOf('a;b') + 1)).toBeNull();
     expect(signatureAt(ws, uri, text, quoted, quoted.indexOf(';second') + 1)!.activeParameter).toBe(1);
 
     const emptyArg = '^self.combined[first;;v]';
@@ -276,6 +286,46 @@ describe('signature help', () => {
     expect(at('  ^self.collect[')?.signatures.length).toBeGreaterThan(0);
     expect(at('  ^self.collect[aKey;')?.activeParameter).toBe(1);
     expect(at('  ^self.combined[first][')?.activeParameter).toBe(1);
+
+    const truncatedCases = [
+      '^self.combined[^[a^]b^];',
+      '^self.combined[^@^"^:^#41;second',
+      '^self.combined[a^(b^)c;',
+      '^self.combined[^^($prefix|^string.mid($i;1))+^$;',
+      '^self.combined[^regex::create[\\s*,\\s*;g];',
+      '^self.combined[^regex::create[\\s*,\\s*;',
+    ];
+    for (const line of truncatedCases) {
+      const doc = [
+        '@CLASS',
+        'Incomplete',
+        '@OPTIONS',
+        'locals',
+        '@collect[aKey;aValue]',
+        '  $result[]',
+        '@combined[aFirst;aSecond]',
+        '  $result[]',
+        '@run[]',
+        `  ${line}`,
+        '',
+      ].join('\n');
+      ws.updateOpenDocument(uri, doc, parse(doc, { file: demo }));
+      const lineStart = doc.indexOf(line);
+      const argStart = lineStart + line.indexOf('[') + 1;
+      for (let offset = argStart; offset <= lineStart + line.length; offset++) {
+        const result = getSignatureHelp(ws, uri, offsetToPosition(doc, offset));
+        if (result) {
+          expect(result.signatures.length).toBeGreaterThan(0);
+          expect(result.activeParameter!).toBeGreaterThanOrEqual(0);
+        }
+      }
+      if (line.endsWith(';') && !line.endsWith('[\\s*,\\s*;')) {
+        expect(
+          getSignatureHelp(ws, uri, offsetToPosition(doc, lineStart + line.length))
+            ?.activeParameter,
+        ).toBe(1);
+      }
+    }
   });
 
   it('returns nothing outside calls, in strings/comments and in dynamic code', () => {

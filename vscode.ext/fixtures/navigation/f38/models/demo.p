@@ -29,6 +29,7 @@ locals
   ^if(condition){then}
   ^apus/crypto:aesEncrypt[data;secret]
   ^string.match[pattern;gi]
+  ^file::cgi[filename]
   ^self.combined[a^;b;second]
   ^self.combined[^[a^]b^];second]
   ^self.combined[^@^"^:^#41;second]

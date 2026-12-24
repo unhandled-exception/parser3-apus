@@ -771,54 +771,8 @@ describe('conditional constructor field hot path', () => {
   });
 });
 
-describe('signature help hot path', () => {
-  it('returns signatures without project scans or metadata rebuilds', async () => {
-    const parent = tmpDir();
-    const dir = path.join(parent, 'project');
-    const cfg = path.join(parent, 'cfg');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.mkdirSync(cfg, { recursive: true });
-    const filePath = path.join(dir, 'demo.p');
-    const text = [
-      '@CLASS',
-      'Demo',
-      '@OPTIONS',
-      'locals',
-      '@collect[aKey;aValue]',
-      '  $result[]',
-      '@run[]',
-      '  ^self.collect[first;second]',
-      '',
-    ].join('\n');
-    fs.writeFileSync(filePath, text);
-    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
-    expect(loaded.errors).toEqual([]);
-    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
-    const project = workspace.getProjects()[0]!;
-    const uri = pathToFileURL(filePath).href;
-    const before = project.getStats();
-    const getFiles = vi.spyOn(project, 'getFiles');
-    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
-    try {
-      const help = getSignatureHelp(
-        workspace,
-        uri,
-        offsetToPosition(text, text.indexOf('^self.collect[first;') + '^self.collect[first;'.length),
-      );
-      expect(help?.signatures[0]?.label).toBe('@collect[aKey;aValue]');
-      expect(help?.activeParameter).toBe(1);
-      expect(project.getStats()).toEqual(before);
-      expect(getFiles).not.toHaveBeenCalled();
-      expect(getOrm).not.toHaveBeenCalled();
-    } finally {
-      getFiles.mockRestore();
-      getOrm.mockRestore();
-    }
-  });
-});
-
 describe('representative workspace quick fixes', () => {
-  it('offers implicit-self-field bulk quick fix without project scans', async () => {
+  it('serves quick fixes, completions and signature help without project scans', async () => {
     const parent = tmpDir();
     const dir = path.join(parent, 'project');
     const cfg = path.join(parent, 'cfg');
@@ -869,9 +823,13 @@ describe('representative workspace quick fixes', () => {
         'locals',
         '@create[]',
         '  $self.sut[^BaseModel::create[]]',
+        '@collect[aKey;aValue]',
+        '## Собирает значения.',
+        '  $result[]',
         '@run[aOptions]',
         '## aOptions.knownOption — известная опция.',
         '  $self.bulkField[1]',
+        '  ^self.collect[first;second]',
         ...implicitReads,
         ...optionCalls,
         ...missingReads,
@@ -896,6 +854,7 @@ describe('representative workspace quick fixes', () => {
     const implicit = diagnostics.filter((item) => item.code === 'implicit-self-field');
     expect(implicit).toHaveLength(30);
 
+    const before = project.getStats();
     const getFiles = vi.spyOn(project, 'getFiles');
     const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
     const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
@@ -939,6 +898,20 @@ describe('representative workspace quick fixes', () => {
         offsetToPosition(text, optionCallOffset),
       );
       expect(optionCallCompletion.map((item) => item.label)).toContain('pad');
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+
+      const signatureOffset =
+        text.indexOf('^self.collect[first;') + '^self.collect[first;'.length;
+      const signatureHelp = getSignatureHelp(
+        workspace,
+        pathToFileURL(targetPath).href,
+        offsetToPosition(text, signatureOffset),
+      );
+      expect(signatureHelp?.signatures[0]?.label).toBe('@collect[aKey;aValue]');
+      expect(signatureHelp?.activeParameter).toBe(1);
+      expect(project.getStats()).toEqual(before);
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();
