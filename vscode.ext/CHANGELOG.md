@@ -10,6 +10,12 @@
 
 ## [Unreleased]
 
+### Изменено
+
+- Встроенные word-based suggestions VS Code для языка `parser3` отключены
+  по умолчанию (`editor.wordBasedSuggestions: off`); подсказки даёт LSP,
+  настройку можно переопределить в `settings.json` (#492).
+
 ### Исправлено
 
 - Навигация, hover, ссылки, rename и автодополнение LSP разрешают `core`

@@ -119,6 +119,9 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   после `@` и `#@` — директивы. Карточка показывает сигнатуру и `##`-описание;
   LSP не предлагает подсказки для динамических получателей, комментариев
   и строк, а hash-контекст `render`/`include`/`router.assign` не обрабатывает.
+  Встроенные word-based suggestions VS Code для языка `parser3` отключены
+  по умолчанию (`editor.wordBasedSuggestions: off`), поэтому подсказки даёт LSP;
+  настройку можно переопределить в `settings.json`.
 - Автодополнение опций `aOptions`/`aSQLOptions`: для методов проекта модель
   опций строится из `## <param>.<key>` (включая предков и перекрытия), чтений
   `$aOptions.key`, `^aOptions.key`, `^aOptions.contains[key]`, алиасов и копий
@@ -411,7 +414,9 @@ file.
   after `@` and `#@`. The card shows the signature and `##` documentation;
   the LSP does not offer suggestions for dynamic receivers, comments and
   strings, and does not handle the `render`/`include`/`router.assign` hash
-  context.
+  context. VS Code built-in word-based suggestions are disabled by default for
+  the `parser3` language (`editor.wordBasedSuggestions: off`), so suggestions
+  come from the LSP; the setting can be overridden in `settings.json`.
 - Option completion for `aOptions`/`aSQLOptions`: for project methods the option
   model is built from `## <param>.<key>` (including ancestors and overrides),
   reads `$aOptions.key`, `^aOptions.key`, `^aOptions.contains[key]`, aliases and
