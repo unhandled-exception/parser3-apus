@@ -5991,8 +5991,8 @@ export class ProjectIndex {
   }
 
   private createOptionsParameterIndex(method: MethodDeclaration): number {
-    // Опции конструктора передаются параметром с\u00a0суффиксом Options,
-    // а\u00a0однопараметровый create принимает их первым.
+    // Опции конструктора передаются параметром с суффиксом Options,
+    // а однопараметровый create принимает их первым.
     const named = method.parameters.findIndex((parameter) =>
       /options$/i.test(parameter.name),
     );
