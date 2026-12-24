@@ -347,6 +347,38 @@ describe('completion', () => {
     );
   });
 
+  it('completes methods of a field initialized by a constructor inside a condition', async () => {
+    const fixture = path.resolve(__dirname, '..', 'fixtures', 'navigation', 'f37');
+    const cfg = tmpDir();
+    const loaded = validateCatalog({ projectRoots: [fixture], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([fixture], loaded.snapshot);
+    const demo = path.join(fixture, 'models', 'demo.p');
+    const text = fs.readFileSync(demo, 'utf8');
+    const updated = `${text}\n@complete[]\n  ^self.worker.\n  $self.worker.\n  ^worker.\n  $self.stamp.\n`;
+    await ws.updateOpenDocumentAsync(
+      uriOf(demo),
+      updated,
+      parse(updated, { file: demo }),
+    );
+    const complete = (needle: string) =>
+      getCompletions(
+        ws,
+        uriOf(demo),
+        offsetToPosition(updated, updated.indexOf(needle) + needle.length),
+      ).map((item) => item.label);
+    expect(complete('  ^self.worker.')).toEqual(
+      expect.arrayContaining(['work', 'baseRun']),
+    );
+    expect(complete('  $self.worker.')).toEqual(
+      expect.arrayContaining(['work', 'baseRun']),
+    );
+    expect(complete('  ^worker.')).toEqual(expect.arrayContaining(['work', 'baseRun']));
+    expect(complete('  $self.stamp.')).toEqual(
+      expect.arrayContaining(['iso-string', 'sql-string']),
+    );
+  });
+
   it('invalidates template completion caches after document edits', async () => {
     const { ws, page } = setup();
     const text = fs.readFileSync(page, 'utf8');

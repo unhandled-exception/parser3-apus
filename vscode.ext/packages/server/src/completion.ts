@@ -584,8 +584,11 @@ function completionContext(
     const rawReceiver = raw.slice(0, lastDot);
     const types = receiverTypes(project, file, offset, rawReceiver, offset - raw.length);
     if (types.length === 0) return [];
+    const classNames = classesFromTypes(types);
     const items: CompletionItem[] = [];
-    addFieldMembers(project, classesFromTypes(types), items, new Set());
+    const seen = new Set<string>();
+    addFieldMembers(project, classNames, items, seen);
+    addMethodsForClasses(project, classNames, 'instance', items, seen);
     return items;
   }
 

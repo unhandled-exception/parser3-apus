@@ -2711,7 +2711,9 @@ export class ProjectIndex {
         if (this.parseConstructorOptionFieldWrite(file, occurrence)) continue;
         const fieldName = this.fieldWriteName(file, occurrence);
         if (!fieldName) continue;
-        const types = this.inferStaticTypesOfPut(file, occurrence.node);
+        const types = this.normalizeKnownClassPrimitives(
+          this.inferStaticTypesOfPut(file, occurrence.node),
+        );
         if (types.length === 0) continue;
         let byField = this.fieldTypesByClass.get(className);
         if (!byField) {
@@ -5402,6 +5404,23 @@ export class ProjectIndex {
     const primitive = this.inferPutType(file, putNode);
     if (!primitive) return [];
     return [{ kind: 'primitive', name: primitive }];
+  }
+
+  private normalizeKnownClassPrimitives(types: StaticValue[]): StaticValue[] {
+    const normalized = types.map((type): StaticValue => {
+      if (type.kind !== 'primitive') return type;
+      if (PRIMITIVE_CONSTRUCTOR_CLASSES.has(type.name) || type.name === 'hash') {
+        return type;
+      }
+      if (
+        this.findClassDeclarations(type.name).length > 0 ||
+        findCatalogMethod(this.getSnapshot(), type.name, 'create')
+      ) {
+        return { kind: 'class', className: type.name };
+      }
+      return type;
+    });
+    return this.dedupeStaticValues(normalized);
   }
 
   private constructorValueTypes(file: IndexedFile, call: CallSite): StaticValue[] {
