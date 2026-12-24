@@ -73,14 +73,17 @@ baseline и контроль размера.
 
 ## Статус
 
-**Apus 0.4.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`.
-AES-GCM, AES-CBC, `aesGenKey`, `genPassword`, `argon2idCrypt`,
-`opensslVersion` и `p3cInfo` работают; временный `apus/legacy` восстановлен
-для миграции старых данных. Криптография опирается на обязательный системный
-OpenSSL ≥ 3.0 (ADR 0015), Argon2id остаётся vendored. Экспериментальный класс
-на Parser3 `apusArgparse` (`lab/argparse/`) — порт публичного интерфейса Python
-`argparse`. Формат конверта P3C проверяют независимые реализации на
-Python/Go. Код не аудирован: в production не использовать.
+**Apus 0.5.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`.
+AES-GCM, AES-CBC, `aesEncrypt`, `aesDecrypt`, `aesGenKey`, `genPassword`,
+`argon2idCrypt`, `argon2idVerify`, `opensslVersion` и `p3cInfo` работают;
+временный `apus/legacy` восстановлен для миграции старых данных. Публичные
+методы `apus/crypto` переименованы в camelCase (ADR 0020), старые
+kebab-имена удалены без алиасов. Криптография опирается на обязательный
+системный OpenSSL ≥ 3.0 (ADR 0015), Argon2id остаётся vendored.
+Экспериментальный класс на Parser3 `apusArgparse` (`lab/argparse/`) — порт
+публичного интерфейса Python `argparse`. Формат конверта P3C проверяют
+независимые реализации на Python/Go. Код не аудирован: в production не
+использовать.
 
 - Релиз по тегу содержит только исходники: бинарников нет, установка — сборка
   из checkout тега (см. «Релизы»).
@@ -88,7 +91,7 @@ Python/Go. Код не аудирован: в production не использо�
   нативная сборка вручную; Windows — полная сборка Parser3 в MSYS2/MinGW
   (`tools/windows/build.sh`, `parser3/tests/run_tests.cmd`) и unit-тесты
   crypto core (`unit/build-msvc.cmd` / `unit/Makefile`), OpenSSL обязателен.
-- `0.4.0` не включает upstream-патч (T7) — он остаётся отдельной задачей.
+- `0.5.0` не включает upstream-патч (T7) — он остаётся отдельной задачей.
 - Устаревший `apus/legacy` удаляется только по явному решению владельца после
   миграции данных.
 
@@ -125,7 +128,7 @@ lab/            экспериментальные классы на Parser3 (MI
 vscode.ext/     монорепозиторий расширения Parser3 APUS для VS Code и LSP-сервера (MIT)
 skills/         скиллы агентов parser3-apus и parser3-pf2 (MIT)
 .github/        GitHub Actions и PR-шаблон
-VERSION         fork-версия (0.5.0-dev)
+VERSION         fork-версия (0.5.0)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
 LICENSE.md      GPLv2 для корневого слоя (исключения — lab/, vscode.ext/ и skills/ под MIT)
@@ -293,7 +296,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию собирает
 `PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI всё наоборот: по умолчанию
 собирается upstream-версия, fork-версию включает
-`PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.5.0-dev`).
+`PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.5.0`).
 
 Локальные зеркала apt/Docker Hub подключаются опционально, см.
 `docker/README.md`. CI использует официальные дефолты.
@@ -497,12 +500,12 @@ job'ы. Core-job'ы идут только при изменениях `core`: `u
 ## Релизы
 
 Релизы Apus выходят только в исходниках (source-only): бинарников, архивов и
-установщиков нет. Текущий релиз — `v0.4.0`.
+установщиков нет. Текущий релиз — `v0.5.0`.
 
 ### Checkout релиза по HTTPS
 
 ```sh
-git clone --branch v0.4.0 https://github.com/unhandled-exception/parser3-apus.git
+git clone --branch v0.5.0 https://github.com/unhandled-exception/parser3-apus.git
 cd parser3-apus
 ```
 
@@ -513,7 +516,7 @@ cd parser3-apus
 ```sh
 git clone git@github.com:unhandled-exception/parser3-apus.git
 cd parser3-apus
-git checkout v0.4.0
+git checkout v0.5.0
 ```
 
 ### Переключение на релизный тег
@@ -522,7 +525,7 @@ git checkout v0.4.0
 
 ```sh
 git fetch --tags
-git checkout v0.4.0
+git checkout v0.5.0
 ```
 
 ### Локальная сборка релиза
@@ -531,7 +534,7 @@ Production profile (Redis и AMQP; для AMQP нужен `cmake`):
 
 ```sh
 ./apus build --strip --with-amqp --with-redis
-./apus version   # apus 3.5.2rc-apus-0.4.0
+./apus version   # apus 3.5.2rc-apus-0.5.0
 ```
 
 Без флагов получается минимальная сборка: `./apus build`.
@@ -543,13 +546,13 @@ Production profile (Redis и AMQP; для AMQP нужен `cmake`):
 поэтому архив без `.git` даёт то же значение:
 
 ```sh
-./apus version   # apus 3.5.2rc-apus-0.5.0-dev
+./apus version   # apus 3.5.2rc-apus-0.5.0
 ```
 
 - Тег `v<версия>` ставят на merge-коммит релизного PR с `VERSION = <версия>`.
   `master` — upstream-база, fork-коммиты туда не идут.
 - Сразу после тега `VERSION` поднимают до следующей `-dev`-версии
-  (например, `0.5.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
+  (например, `0.6.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
 - В версиях 0.x совместимость не гарантируется: ломающие изменения возможны в
   minor.
 - Правила описаны в `docs/adr/0012-apus-releases.md`, чек-лист выпуска — в
