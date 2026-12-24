@@ -128,7 +128,7 @@ lab/            экспериментальные классы на Parser3 (MI
 vscode.ext/     монорепозиторий расширения Parser3 APUS для VS Code и LSP-сервера (MIT)
 skills/         скиллы агентов parser3-apus и parser3-pf2 (MIT)
 .github/        GitHub Actions и PR-шаблон
-VERSION         fork-версия (0.5.0)
+VERSION         fork-версия (0.6.0-dev)
 CHANGELOG.md    история изменений форка
 GLOSSARY.md     доменные термины
 LICENSE.md      GPLv2 для корневого слоя (исключения — lab/, vscode.ext/ и skills/ под MIT)
@@ -296,7 +296,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию собирает
 `PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI всё наоборот: по умолчанию
 собирается upstream-версия, fork-версию включает
-`PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.5.0`).
+`PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.6.0-dev`).
 
 Локальные зеркала apt/Docker Hub подключаются опционально, см.
 `docker/README.md`. CI использует официальные дефолты.
@@ -546,7 +546,7 @@ Production profile (Redis и AMQP; для AMQP нужен `cmake`):
 поэтому архив без `.git` даёт то же значение:
 
 ```sh
-./apus version   # apus 3.5.2rc-apus-0.5.0
+./apus version   # apus 3.5.2rc-apus-0.6.0-dev
 ```
 
 - Тег `v<версия>` ставят на merge-коммит релизного PR с `VERSION = <версия>`.
