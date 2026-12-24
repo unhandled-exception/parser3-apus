@@ -3509,14 +3509,16 @@ export class ProjectIndex {
     if (normalized === 'core') {
       const owner = method?.className;
       if (owner && this.modelChainClasses.has(owner)) {
-        const special = this.resolveCoreSpecialTypes(
+        const resolution = this.resolvePropertyOnTypes(
           [{ kind: 'class', className: owner }],
+          'core',
           owner,
         );
-        if (special === undefined) return [];
-        return this.coreRootsFromClassNames(
-          staticValueClasses(special).map((value) => value.className),
-        );
+        if (resolution.core || resolution.explicit || resolution.fields.length > 0) {
+          return this.coreRootsFromClassNames(
+            staticValueClasses(resolution.types).map((value) => value.className),
+          );
+        }
       }
     }
     const defaultClasses = this.templateDefaultReceiverClasses(file, normalized);

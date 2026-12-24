@@ -3127,7 +3127,7 @@ describe('navigation', () => {
     ).toEqual([]);
   });
 
-  it('F36: переносит контракт pfModelChainMixin и опции из литеральных assignCommand/assignModule', () => {
+  it('F36: переносит контракт pfModelChainMixin и опции из литеральных assignCommand/assignModule', () => {
     const { dir, cfg } = setup('f35');
     const ws = openWorkspace(dir, cfg);
     const contract = path.join(dir, 'commands', 'contract.p');
@@ -3176,6 +3176,14 @@ describe('navigation', () => {
         d.range.start.line,
       ]),
     ).toEqual([[uriOf(extras), runLine]]);
+
+    const fallback = path.join(dir, 'commands', 'fallback.p');
+    expect(
+      def(ws, fallback, '$lCore[$core]', 0, '$lCore[$'.length).map((d) => [
+        d.uri,
+        d.range.start.line,
+      ]),
+    ).toEqual([[uriOf(core), posOf(core, 'ProfileCore', 0, 0).line]]);
   });
 });
 
