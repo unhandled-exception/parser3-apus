@@ -508,7 +508,7 @@
     },
     "hash-key-argument": {
       "name": "meta.string.parser3",
-      "begin": "(\\$\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(\\[)",
+      "begin": "(\\$\\.[A-Za-z0-9_\\u0080-\\uFFFF-]+)(\\[)",
       "beginCaptures": {
         "1": {
           "name": "variable.other.parser3"
@@ -999,7 +999,7 @@
     },
     "hash-key-put-square": {
       "name": "meta.string.parser3",
-      "begin": "(\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(?:(?:\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*)(\\[)",
+      "begin": "(\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z0-9_\\u0080-\\uFFFF-]+)(?:(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF-]+)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*)(\\[)",
       "beginCaptures": {
         "1": {
           "name": "variable.other.parser3"
@@ -1022,7 +1022,7 @@
     },
     "hash-key-put-curly": {
       "name": "meta.code.parser3",
-      "begin": "(\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(?:(?:\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*)(\\{)",
+      "begin": "(\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z0-9_\\u0080-\\uFFFF-]+)(?:(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF-]+)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*)(\\{)",
       "beginCaptures": {
         "1": {
           "name": "variable.other.parser3"
@@ -1045,7 +1045,7 @@
     },
     "hash-key-constructor": {
       "name": "meta.expression.parser3",
-      "begin": "(\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(?:(?:\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*)(\\()",
+      "begin": "(\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z0-9_\\u0080-\\uFFFF-]+)(?:(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF-]+)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*)(\\()",
       "beginCaptures": {
         "1": {
           "name": "variable.other.parser3"
@@ -1068,7 +1068,7 @@
     },
     "hash-key-variable": {
       "name": "variable.other.parser3",
-      "match": "\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)(?:(?:\\.[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*"
+      "match": "\\$\\.(?:\\[[^\\]\\n]*\\]|[A-Za-z0-9_\\u0080-\\uFFFF-]+)(?:(?:\\.[A-Za-z0-9_\\u0080-\\uFFFF-]+)|(?:\\.\\[[^\\]\\n]*\\])|(?:\\.\\([^)\\n]*\\))|(?::[A-Za-z_][A-Za-z0-9_-]*))*"
     },
     "variable": {
       "begin": "\\$(?:\\{[^}\\n]*\\}|\\[[^\\]\\n]*\\]|\\([^)\\n]*\\)|[A-Za-z_\\u0080-\\uFFFF][A-Za-z0-9_\\u0080-\\uFFFF-]*)",
