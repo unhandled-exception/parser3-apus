@@ -5,9 +5,9 @@
 **Дата:** 2026-12-11
 
 **Дополнение 2026-12-25 (T8b, ADR 0021):** герметичность снова включает
-OpenSSL: OpenSSL 3.5.10 и `gost-engine` v3.0.5 вендорятся в `lib_src/` и
-собираются `apus build` офлайн; системный OpenSSL и `libssl-dev` не нужны,
-`cmake` обязателен всегда. `--with-openssl` и `--with-system-openssl`
+OpenSSL: OpenSSL 3.5.10 и `gost-engine` v3.0.5 вендорятся в `lib_src/` и
+собираются `apus build` офлайн; системный OpenSSL и `libssl-dev` не нужны,
+`cmake` обязателен всегда. `--with-openssl` и `--with-system-openssl`
 отвергаются.
 **Дополнение 2026-12-15 (T69, ADR 0015):** герметичность относится к
 bundled-библиотекам из `lib_src/` и исходникам Parser3, но больше не включает
@@ -38,7 +38,7 @@ bison с относительным путём. Значит для чистой
 ## Решение
 
 - `./apus build` заменяет `buildall` в процессе сборки Apus; ей нужны
-  vendored OpenSSL 3.5 и `gost-engine` из `lib_src/` (кроме bundled-библиотек
+  vendored OpenSSL 3.5 и `gost-engine` из `lib_src/` (кроме bundled-библиотек
   из ADR 0021): корневой диспетчер `apus` и команда `tools/apus/build.sh`.
   `parser3/buildall` остаётся нетронутым эталоном для сверки.
 - Префикс установки — ключ `apus build`, а не опция `configure`: принимаются
@@ -56,7 +56,7 @@ bison с относительным путём. Значит для чистой
   обычную несжатую сборку без AMQP/Redis/mail.
 - Источники bundled-библиотек вендорятся в `lib_src/` и проверяются по
   `lib_src/SHA256SUMS`; сеть при сборке не нужна. Суммы сверены с архивами
-  поставщиков (см. `lib_src/README.md`). OpenSSL и `gost-engine` вендорятся по ADR 0021.
+  поставщиков (см. `lib_src/README.md`). OpenSSL и `gost-engine` вендорятся по ADR 0021.
 - Библиотеки собираются в `lib/<name>/` по единой раскладке; Parser3 — в
   `build/parser3/` (копия через tar, mtime сохраняются, поэтому сборка
   инкрементальная).
@@ -99,7 +99,7 @@ bison с относительным путём. Значит для чистой
 
 - Репозиторий растёт примерно на 21 MB архивов. Обновление библиотеки — это
   новый архив, `SHA256SUMS` и версия/флаги в `tools/apus/build.sh`. Сборка
-  дополнительно собирает vendored OpenSSL и `gost-engine` (ADR 0021).
+  дополнительно собирает vendored OpenSSL и `gost-engine` (ADR 0021).
 - У сборки один вход для разработчика, Docker и CI; `tools/build-native.sh`
   удалён.
 - Baseline продолжает сравнивать upstream-исходники: fork-харнесс

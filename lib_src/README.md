@@ -27,17 +27,18 @@ xmlsoft.org, SourceForge, GitHub) — см. таблицу ниже.
 
 ## OpenSSL и gost-engine
 
-OpenSSL 3.5 LTS и `gost-engine` вендорятся как отдельные компоненты (ADR 0021):
+OpenSSL 3.5 LTS и `gost-engine` вендорятся как отдельные компоненты (ADR 0021):
 
 - `openssl-3.5.10.tar.gz` — исходники OpenSSL 3.5.10. Apus собирает только
   `libcrypto` (в поставку `libssl` не входит; она нужна только CMake
   `gost-engine`), с флагами из `tools/apus/vendored.sh`.
 - `gost-engine-3.0.5.tar.gz` — исходники `gost-engine` v3.0.5. Его CMake
   требует подкаталог `libprov`, поэтому `libprov-d5d381f.tar.gz` распаковывается
-  в `gost-engine-3.0.5/libprov` при сборке. Исходники не патчатся.
+  в `libprov` распакованного дерева `engine-3.0.5` при сборке. Исходники не
+  патчатся.
 - Сборка идёт офлайн из этих архивов; системный OpenSSL, `libssl-dev` и
   `pkg-config` не нужны. Обновление OpenSSL — замена архива и строки в
-  `SHA256SUMS` (политика CVE — в ADR 0021 и `docs/agents/release.md`).
+  `SHA256SUMS` (политика CVE — в ADR 0021 и `docs/agents/release.md`).
 
 ## Обновление остальных библиотек
 

@@ -8,7 +8,7 @@
 
 ## OpenSSL
 
-Ядро `pa_apus_crypto` работает с вендорным OpenSSL **3.5.10** (ветка 3.5 LTS) и `gost-engine` v3.0.5 из `lib_src/` (см. [ADR 0021](adr/0021-vendored-openssl-gost.md)). Это единственная криптобиблиотека Apus: системную реализацию `cifra` удалили, а системный OpenSSL больше не ищется; флагов выбора crypto-библиотеки нет.
+Ядро `pa_apus_crypto` работает с вендорным OpenSSL **3.5.10** (ветка 3.5 LTS) и `gost-engine` v3.0.5 из `lib_src/` (см. [ADR 0021](adr/0021-vendored-openssl-gost.md)). Это единственная криптобиблиотека Apus: системную реализацию `cifra` удалили, а системный OpenSSL больше не ищется; флагов выбора crypto-библиотеки нет.
 
 ### Сборка
 
@@ -16,17 +16,17 @@
 ./apus build --strip --with-amqp --with-redis
 ```
 
-- `./apus build` собирает вендорные OpenSSL 3.5.10 и `gost-engine` v3.0.5 из `lib_src/` (архивы сверяются по `SHA256SUMS`); системный OpenSSL и `libssl-dev` не нужны. `cmake` и `perl` обязательны всегда. Сборка идёт офлайн; версия OpenSSL в заголовках сверяется с версией вендорного архива (`OPENSSL_VERSION_STR`), а `configure` без `OPENSSL_DIR` из `apus build` завершается ошибкой — откатов и автоопределения нет.
-- Production profile (`--strip --with-amqp --with-redis`) остаётся прежним, crypto-флаг в него не входит. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL вендорится и собирается всегда.
-- Runtime-раскладка на Unix: `bin/parser3` и `bin/lib/libcrypto.so.3` (macOS — `libcrypto.3.dylib`) + `bin/lib/gostprov.so` (`gostprov.dylib` на macOS); RPATH указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `libssl` собирается только для CMake `gost-engine` и в поставку не входит. `--prefix` переносит весь `bin/` целиком; `bin/charsets/` и `auto.p` сборка не трогает, `bin/lib/` управляется сборкой.
+- `./apus build` собирает вендорные OpenSSL 3.5.10 и `gost-engine` v3.0.5 из `lib_src/` (архивы сверяются по `SHA256SUMS`); системный OpenSSL и `libssl-dev` не нужны. `cmake` и `perl` обязательны всегда. Сборка идёт офлайн; версия OpenSSL в заголовках сверяется с версией вендорного архива (`OPENSSL_VERSION_STR`), а `configure` без `OPENSSL_DIR` из `apus build` завершается ошибкой — откатов и автоопределения нет.
+- Production profile (`--strip --with-amqp --with-redis`) остаётся прежним, crypto-флаг в него не входит. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL вендорится и собирается всегда.
+- Runtime-раскладка на Unix: `bin/parser3` и `bin/lib/libcrypto.so.3` (macOS — `libcrypto.3.dylib`) + `bin/lib/gostprov.so` (`gostprov.dylib` на macOS); RPATH указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `libssl` собирается только для CMake `gost-engine` и в поставку не входит. `--prefix` переносит весь `bin/` целиком; `bin/charsets/` и `auto.p` сборка не трогает, `bin/lib/` управляется сборкой.
 - AES-GCM, AES-CBC и legacy `cbc-no-iv`, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
 - Ошибка OpenSSL или fetch превращается в ошибку `apus/crypto` со статическим текстом (ADR 0008); OpenSSL error stack в сообщение не попадает.
 - Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `aesGenKey`, паролей `genPassword` и солей `argon2idCrypt`, `RAND_bytes` для IV/nonce `aesEncrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
 - Класс сравнивает CBC HMAC-тег и хеш Argon2id в `argon2idVerify` через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
 - До и после тяжёлых криптоопераций (`aesEncrypt`, `aesDecrypt`, `argon2idCrypt`, `argon2idVerify`) класс проверяет `SKIP_INTERRUPTED`: `$response:timeout` прерывает запрос после завершения операции; Argon2id и AES на прерываемые части не дробятся.
 - Wire-формат P3C, legacy `cbc-no-iv`, KAT/golden, taint и контракт затирания секретов (ADR 0013) не изменились.
-- В строке версии всегда есть токены `openssl/<ver>` и `gost-engine/<ver>` (`bin/parser3 -h`, `$env:PARSER_VERSION`), например `openssl/3.5.10 gost-engine/3.0.5`. Версии берутся из имён вендорных архивов; рантайм-доступность ГОСТ-провайдера по-прежнему показывает `gostAvailable[]` (T8c).
-- Argon2id остаётся vendored reference Argon2 с `ARGON2_NO_THREADS` и PHC-строкой, а не `EVP_KDF`: Argon2 KDF появился в OpenSSL только в 3.2; перевод на `EVP_KDF` `ARGON2ID` — отдельный тикет T8e (ADR 0004).
+- В строке версии всегда есть токены `openssl/<ver>` и `gost-engine/<ver>` (`bin/parser3 -h`, `$env:PARSER_VERSION`), например `openssl/3.5.10 gost-engine/3.0.5`. Версии берутся из имён вендорных архивов; рантайм-доступность ГОСТ-провайдера по-прежнему показывает `gostAvailable[]` (T8c).
+- Argon2id остаётся vendored reference Argon2 с `ARGON2_NO_THREADS` и PHC-строкой, а не `EVP_KDF`: Argon2 KDF появился в OpenSSL только в 3.2; перевод на `EVP_KDF` `ARGON2ID` — отдельный тикет T8e (ADR 0004).
 
 ### Windows (unit-сборки)
 
@@ -40,7 +40,7 @@ MSVC (`unit\build-msvc.cmd`):
 unit\build-msvc.cmd
 ```
 
-По умолчанию скрипт вызывает `tools\windows\build-openssl.cmd` и собирает vendored OpenSSL в `lib\openssl` (`include\`, `lib\libcrypto.lib`, `bin\libcrypto-3-x64.dll`); нужны MSVC-окружение (`vcvars`), `nmake`, `tar` и Perl. Переменная `OPENSSL_DIR` по-прежнему может указать другой x64-префикс с `include\` и `lib\`: без неё используется вендорный `lib\openssl`. Скрипт ищет DLL `libcrypto-<major>-x64.dll` в `bin\`, а если её там нет — в `PATH`, копирует её к тестовым `.exe` и проверяет мажорную версию заголовков. Аргументы-переключатели (`openssl`, `OPENSSL=1`, `WITH_OPENSSL=1`) удалены.
+По умолчанию скрипт вызывает `tools\windows\build-openssl.cmd` и собирает vendored OpenSSL в `lib\openssl` (`include\`, `lib\libcrypto.lib`, `bin\libcrypto-3-x64.dll`); нужны MSVC-окружение (`vcvars`), `nmake`, `tar` и Perl. Переменная `OPENSSL_DIR` по-прежнему может указать другой x64-префикс с `include\` и `lib\`: без неё используется вендорный `lib\openssl`. Скрипт ищет DLL `libcrypto-<major>-x64.dll` в `bin\`, а если её там нет — в `PATH`, копирует её к тестовым `.exe` и проверяет мажорную версию заголовков. Аргументы-переключатели (`openssl`, `OPENSSL=1`, `WITH_OPENSSL=1`) удалены.
 
 MinGW/MSYS2 (`unit/Makefile`):
 
@@ -48,15 +48,15 @@ MinGW/MSYS2 (`unit/Makefile`):
 make -C unit test CC=gcc CXX=g++
 ```
 
-По умолчанию Makefile собирает вендорный OpenSSL в `lib/openssl` через `tools/apus/build-openssl.sh` (нужны `make`, `perl` и компилятор); `OPENSSL_DIR` (каталог с `include/` и `lib/`) и `OPENSSL_LIBDIR` остаются явными переопределениями. На Windows DLL `libcrypto-*-x64.dll` копируется в каталог тестовых `.exe`.
+По умолчанию Makefile собирает вендорный OpenSSL в `lib/openssl` через `tools/apus/build-openssl.sh` (нужны `make`, `perl` и компилятор); `OPENSSL_DIR` (каталог с `include/` и `lib/`) и `OPENSSL_LIBDIR` остаются явными переопределениями. На Windows DLL `libcrypto-*-x64.dll` копируется в каталог тестовых `.exe`.
 
 В обоих Windows-режимах:
 
 - линковка обычная динамическая через import library: `LoadLibrary`/`GetProcAddress` не используются, fallback нет;
-- `libcrypto-<major>-x64.dll` должна лежать рядом с тестовым `.exe` или в `PATH`; без неё загрузчик ОС вернёт ошибку;
-- мажорная версия DLL должна совпадать с заголовками (для OpenSSL 3 — `libcrypto-3-x64.dll`); unit-тест сверяет runtime major с compile-time `OPENSSL_VERSION_MAJOR` и версию с `OPENSSL_VERSION_STR`;
-- токены `openssl/<ver>` и `gost-engine/<ver>` в версии присутствуют всегда;
-- полная сборка `tools/windows/build.sh` кладёт `libcrypto-3-x64.dll` и `gostprov.dll` рядом с `parser3.exe`.
+- `libcrypto-<major>-x64.dll` должна лежать рядом с тестовым `.exe` или в `PATH`; без неё загрузчик ОС вернёт ошибку;
+- мажорная версия DLL должна совпадать с заголовками (для OpenSSL 3 — `libcrypto-3-x64.dll`); unit-тест сверяет runtime major с compile-time `OPENSSL_VERSION_MAJOR` и версию с `OPENSSL_VERSION_STR`;
+- токены `openssl/<ver>` и `gost-engine/<ver>` в версии присутствуют всегда;
+- полная сборка `tools/windows/build.sh` кладёт `libcrypto-3-x64.dll` и `gostprov.dll` рядом с `parser3.exe`.
 
 Подробности решений — в [ADR 0021](adr/0021-vendored-openssl-gost.md), [ADR 0006](adr/0006-hermetic-apus-build.md) (вендорные библиотеки) и [ADR 0013](adr/0013-secret-hygiene.md) (гигиена секретов). Исторический сравнительный замер `cifra` vs OpenSSL и методика — в [`docs/crypto-bench.md`](crypto-bench.md).
 

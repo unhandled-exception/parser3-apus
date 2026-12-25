@@ -8,17 +8,17 @@
 
 ### Добавлено
 
-- Вендоринг OpenSSL 3.5.10 LTS и `gost-engine` v3.0.5 (с `libprov` под CC0)
-  в `lib_src/`; `./apus build` собирает `libcrypto` и `gostprov` офлайн, без
-  системного OpenSSL и `libssl-dev`, и кладёт runtime-библиотеки в `bin/lib`
-  (Unix) или рядом с `parser3.exe` (Windows); `cmake` обязателен всегда;
+- Вендоринг OpenSSL 3.5.10 LTS и `gost-engine` v3.0.5 (с `libprov` под CC0)
+  в `lib_src/`; `./apus build` собирает `libcrypto` и `gostprov` офлайн, без
+  системного OpenSSL и `libssl-dev`, и кладёт runtime-библиотеки в `bin/lib`
+  (Unix) или рядом с `parser3.exe` (Windows); `cmake` обязателен всегда;
   `check-links.sh` проверяет загрузку `libcrypto` из `bin/lib`, а
-  `--print-config` и `receipt.txt` фиксируют версии вендорных компонентов
+  `--print-config` и `receipt.txt` фиксируют версии вендорных компонентов
   (#519, ADR 0021).
 - В строке версии (`bin/parser3 -h`, `$env:PARSER_VERSION`) вместо токена
-  `openssl` печатаются `openssl/<ver>` и `gost-engine/<ver>` (например,
+  `openssl` печатаются `openssl/<ver>` и `gost-engine/<ver>` (например,
   `openssl/3.5.10 gost-engine/3.0.5`); версии берутся из имён вендорных
-  архивов, сверяются с `OPENSSL_VERSION_STR` и проверяются в
+  архивов, сверяются с `OPENSSL_VERSION_STR` и проверяются в
   `unit/test_version` (#519).
 
 ### Изменено

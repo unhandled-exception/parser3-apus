@@ -8,11 +8,11 @@
 APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 ```
 
-`apus build` собирает вендорный OpenSSL 3.5 и `gost-engine` из `lib_src/`
-(ADR 0021), поэтому системный OpenSSL и `libssl-dev` не нужны; `cmake` и
+`apus build` собирает вендорный OpenSSL 3.5 и `gost-engine` из `lib_src/`
+(ADR 0021), поэтому системный OpenSSL и `libssl-dev` не нужны; `cmake` и
 `perl` обязательны всегда. Тесты проверяют токены `openssl/<ver>` и
 `gost-engine/<ver>` в версии, загрузку `libcrypto` из `bin/lib` и наличие
-`bin/lib/gostprov.so`. Crypto-флага у `apus build` нет.
+`bin/lib/gostprov.so`. Crypto-флага у `apus build` нет.
 
 `docker/build.sh` по умолчанию собирает под `linux/arm64`. Без
 `APUS_BUILD_OPTIONS` скрипт предупреждает и собирает минимальный бинарник.

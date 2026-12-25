@@ -21,24 +21,24 @@ Argon2 KDF и других нужных функций), а сборка с �
 
 ## Решение
 
-- **Вендоринг.** В `lib_src/` лежат `openssl-3.5.10.tar.gz`,
-  `gost-engine-3.0.5.tar.gz` и `libprov-d5d381f.tar.gz` (commit
+- **Вендоринг.** В `lib_src/` лежат `openssl-3.5.10.tar.gz`,
+  `gost-engine-3.0.5.tar.gz` и `libprov-d5d381f.tar.gz` (commit
   `d5d381f71c90fe0c91f861784b715b189554f1f2`). Суммы проверяются по
   `lib_src/SHA256SUMS`; версии, URL и лицензии описаны в
-  `lib_src/README.md`, уведомления — в `lib_src/THIRD_PARTY_NOTICES.md`.
-  Исходники не патчатся; `libprov` распаковывается в
-  `gost-engine-3.0.5/libprov` при сборке.
-- **Лицензии.** OpenSSL и `gost-engine` распространяются под Apache-2.0,
+  `lib_src/README.md`, уведомления — в `lib_src/THIRD_PARTY_NOTICES.md`.
+  Исходники не патчатся; `libprov` распаковывается в подкаталог `libprov`
+  распакованного дерева `engine-3.0.5` при сборке.
+- **Лицензии.** OpenSSL и `gost-engine` распространяются под Apache-2.0,
   `libprov` — под CC0-1.0. Это отдельные вендоренные компоненты, а не смена
   лицензии дерева: границы и уведомления дополнены в ADR 0016.
-- **Сборка OpenSSL.** `./apus build` собирает OpenSSL из архива с `shared`,
+- **Сборка OpenSSL.** `./apus build` собирает OpenSSL из архива с `shared`,
   `no-tests no-apps no-docs` и компактным набором флагов (ниже); в поставку
   входит только `libcrypto`. `libssl` собирается только потому, что её
-  требует `find_package(OpenSSL)` у CMake `gost-engine`, и в `bin/lib` не
-  копируется. Системный OpenSSL, `pkg-config` и `libssl-dev` не
-  используются; `cmake` и `perl` обязательны всегда. Старые флаги
-  `--with-openssl` и `--with-system-openssl` отвергаются с подсказкой.
-- **Сборка gost-engine.** CMake запускается с `OPENSSL_ROOT_DIR` на вендорный
+  требует `find_package(OpenSSL)` у CMake `gost-engine`, и в `bin/lib` не
+  копируется. Системный OpenSSL, `pkg-config` и `libssl-dev` не
+  используются; `cmake` и `perl` обязательны всегда. Старые флаги
+  `--with-openssl` и `--with-system-openssl` отвергаются с подсказкой.
+- **Сборка gost-engine.** CMake запускается с `OPENSSL_ROOT_DIR` на вендорный
   OpenSSL, `OPENSSL_ENGINES_DIR` (требуется CMake-проектом, даже при
   выключенном engine), `-DGOST_BUILD_ENGINE=OFF` и
   `-DGOST_BUILD_PROVIDER=ON`; собирается цель `gost_prov`. Без
@@ -58,10 +58,10 @@ Argon2 KDF и других нужных функций), а сборка с �
 
   Остаются включёнными EC-семейство (`ec`, `ecdh`, `ecdsa`), потоки и
   thread-pool, secure-memory, DSO/module (нужны для загрузки `gostprov`),
-  `argon2` и `blake2` (будущий T8e), а также AES, SHA-2/HMAC/HKDF и RAND для
+  `argon2` и `blake2` (будущий T8e), а также AES, SHA-2/HMAC/HKDF и RAND для
   существующего `apus/crypto`. `no-deprecated` не применяется: на
-  gost-engine v3.0.5 он ломает сборку (`EC_KEY` и `NID_grasshopper_ctr`
-  недоступны). `no-engine` и `no-legacy` с провайдером совместимы.
+  gost-engine v3.0.5 он ломает сборку (`EC_KEY` и `NID_grasshopper_ctr`
+  недоступны). `no-engine` и `no-legacy` с провайдером совместимы.
 - **Спайк T8b (Linux/arm64, Debian 12, gcc 12).** Сборка OpenSSL заняла
   около 36 с, `gost_prov` — около 3 с. После `strip`:
 
@@ -77,30 +77,30 @@ Argon2 KDF и других нужных функций), а сборка с �
   `cipher has no object identifier` и на минимальном наборе флагов тоже
   (особенность OpenSSL 3.5.10 с провайдерным шифром, не следствие
   компактного набора). `no-deprecated` подтверждённо ломает сборку;
-  `no-engine` и `no-legacy` оставлены в наборе.
+  `no-engine` и `no-legacy` оставлены в наборе.
 - **Раскладка.** Unix: `bin/parser3`, `bin/lib/libcrypto.so.3` (macOS —
-  `libcrypto.3.dylib`) и `bin/lib/gostprov.so` (macOS — `gostprov.dylib`);
+  `libcrypto.3.dylib`) и `bin/lib/gostprov.so` (macOS — `gostprov.dylib`);
   RPATH бинарника — `$ORIGIN/lib` (`@loader_path/lib` на macOS), install
   name macOS-библиотеки — `@rpath/libcrypto.3.dylib`, RPATH провайдера —
   `@loader_path`/`$ORIGIN`. Windows: `bin/libcrypto-3-x64.dll` и
-  `bin/gostprov.dll` рядом с `parser3.exe`. `--prefix` переносит весь `bin/`
-  целиком; `bin/charsets/` и `auto.p` сборка не трогает, `bin/lib/`
+  `bin/gostprov.dll` рядом с `parser3.exe`. `--prefix` переносит весь `bin/`
+  целиком; `bin/charsets/` и `auto.p` сборка не трогает, `bin/lib/`
   управляется сборкой. `tools/apus/check-links.sh` проверяет, что `libcrypto`
   динамически загружается из `bin/lib`, а не из системы (на macOS — ещё
   `@loader_path/lib` и install name).
 - **Версии в строке версии.** `tools/apus/build.sh` берёт версии из имён
   вендорных архивов (`openssl-<ver>.tar.gz`, `gost-engine-<ver>.tar.gz`) и
-  передаёт `APUS_OPENSSL_VERSION` и `APUS_GOST_ENGINE_VERSION`. `configure.ac`
+  передаёт `APUS_OPENSSL_VERSION` и `APUS_GOST_ENGINE_VERSION`. `configure.ac`
   объявляет их макросами и на этапе настройки сверяет
   `OPENSSL_VERSION_STR` из `<openssl/opensslv.h>` с вендорной версией
   (C++ `static_assert`, работает без запуска). `pa_version.h` формирует
-  токены `openssl/<ver>` и `gost-engine/<ver>` (без префикса `v`), например
+  токены `openssl/<ver>` и `gost-engine/<ver>` (без префикса `v`), например
   `openssl/3.5.10 gost-engine/3.0.5`; они компиляционные и присутствуют
   всегда. Рантайм-доступность ГОСТ-провайдера показывает отдельный
-  `gostAvailable[]` (T8c). `--print-config` и `build/receipt.txt` фиксируют
-  `openssl:` и `gost-engine:`.
+  `gostAvailable[]` (T8c). `--print-config` и `build/receipt.txt` фиксируют
+  `openssl:` и `gost-engine:`.
 - **CVE-политика.** Apus сам отслеживает security-релизы OpenSSL 3.5 LTS:
-  обновляет архив в `lib_src/`, пересчитывает `SHA256SUMS`, дополняет
+  обновляет архив в `lib_src/`, пересчитывает `SHA256SUMS`, дополняет
   `lib_src/README.md` и уведомления, пересобирает и прогоняет тесты,
   выпускает патч-релиз по ADR 0012. Порядок закреплён в
   `docs/agents/release.md`. Аналогично обновляется `gost-engine` при
@@ -113,7 +113,7 @@ Argon2 KDF и других нужных функций), а сборка с �
   `libssl-dev` не нужен. Общий сборщик OpenSSL для Unix-инструментов —
   `tools/apus/build-openssl.sh` (флаги и штамп версии — в
   `tools/apus/vendored.sh`).
-- **Границы T8b.** Публичные ГОСТ-методы (T8c) и `digest` (T8d) не входят;
+- **Границы T8b.** Публичные ГОСТ-методы (T8c) и `digest` (T8d) не входят;
   существующие AES, legacy, `p3cInfo`, Argon2id и golden остаются зелёными.
   Argon2id остаётся вендорным reference Argon2 до T8e (#523).
 
@@ -129,7 +129,7 @@ Argon2 KDF и других нужных функций), а сборка с �
   версии должно быть заменой архива; все требования CMake закрываются
   параметрами и раскладкой `libprov`.
 - **Статическая `libcrypto`.** Отклонено: `gost-engine` — отдельный модуль
-  провайдера, а поставка с `bin/lib` и RPATH проще и проверяемее.
+  провайдера, а поставка с `bin/lib` и RPATH проще и проверяемее.
 - **Включить `no-deprecated` ради размера.** Отклонено: спайк показал, что
   gost-engine v3.0.5 не собирается без deprecated API.
 - **Убрать `no-engine` и/или `no-legacy` на всякий случай.** Оставлены
@@ -141,9 +141,9 @@ Argon2 KDF и других нужных функций), а сборка с �
 - Репозиторий растёт примерно на 55 МБ архивами (в основном
   `openssl-3.5.10.tar.gz`); сборка OpenSSL добавляет около 40 с при холодном
   кэше `lib/openssl`.
-- `libssl` и `gost-engine` engine-режим не поставляются; в поставке только
-  `libcrypto` и `gostprov`.
-- Обновление OpenSSL 3.5 LTS — замена архива и `SHA256SUMS`, затем `./apus
+- `libssl` и `gost-engine` engine-режим не поставляются; в поставке только
+  `libcrypto` и `gostprov`.
+- Обновление OpenSSL 3.5 LTS — замена архива и `SHA256SUMS`, затем `./apus
   build --verify` и тесты; security-обновления выходят патч-релизом Apus.
 - Уведомления о лицензиях и границы смешанного лицензирования описаны в
   `lib_src/THIRD_PARTY_NOTICES.md` и ADR 0016.
