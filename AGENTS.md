@@ -84,6 +84,12 @@ Number questions to the user consecutively across the whole conversation:
 
 Issues live on GitHub at `unhandled-exception/parser3-apus`, managed via `gh`. Every issue carries an `area:*` label (`area:vscode`, `area:skills`, `area:lab`, `area:apus`, `area:infra`). See `docs/agents/issue-tracker.md`.
 
+#### Grilling and implementation requests
+
+- A grilling or design discussion ends with creating one or more GitHub issues that record the agreed decisions, not with starting edits.
+- During grilling and immediately after it, do not edit code, tests or documentation unless the owner explicitly asks.
+- Work on a ticket starts only on the owner's explicit request to implement that ticket (or a list of tickets). The `ready-for-agent` label and the ticket itself do not count as a request.
+
 ### Triage labels
 
 Default canonical vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. Separately, `on-hold` (not a triage role) marks a paused ticket that must not be worked on while the label is present. See `docs/agents/triage-labels.md`.
