@@ -21,9 +21,9 @@ xmlsoft.org, SourceForge, GitHub) — см. таблицу ниже.
 | `gmime-2.4.32.tar.xz` | parser.ru mirror | download.gnome.org 2.4.32 |
 | `rabbitmq-c-0.17.0.tar.gz` | parser.ru mirror | github.com/alanxz/rabbitmq-c v0.17.0 |
 | `hiredis-1.4.1.tar.gz` | parser.ru mirror | github.com/redis/hiredis v1.4.1 |
-| `openssl-3.5.10.tar.gz` | github.com/openssl/openssl releases | openssl-3.5.10 release asset |
-| `gost-engine-3.0.5.tar.gz` | github.com/gost-engine/engine archive | tag v3.0.5 |
-| `libprov-d5d381f.tar.gz` | github.com/provider-corner/libprov archive | commit `d5d381f71c90fe0c91f861784b715b189554f1f2` |
+| `openssl-3.5.10.tar.gz` | <https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz> | openssl-3.5.10 release asset |
+| `gost-engine-3.0.5.tar.gz` | <https://github.com/gost-engine/engine/archive/refs/tags/v3.0.5.tar.gz> | tag v3.0.5 |
+| `libprov-d5d381f.tar.gz` | <https://github.com/provider-corner/libprov/archive/d5d381f71c90fe0c91f861784b715b189554f1f2.tar.gz> | commit `d5d381f71c90fe0c91f861784b715b189554f1f2` |
 
 ## OpenSSL и gost-engine
 
@@ -31,10 +31,10 @@ OpenSSL 3.5 LTS и `gost-engine` вендорятся как отдельные
 
 - `openssl-3.5.10.tar.gz` — исходники OpenSSL 3.5.10. Apus собирает только
   `libcrypto` (в поставку `libssl` не входит; она нужна только CMake
-  `gost-engine`), с флагами из `tools/apus/vendored.sh`.
+  `gost-engine`), с флагами из `tools/apus/openssl-flags.txt`.
 - `gost-engine-3.0.5.tar.gz` — исходники `gost-engine` v3.0.5. Его CMake
   требует подкаталог `libprov`, поэтому `libprov-d5d381f.tar.gz` распаковывается
-  в `libprov` распакованного дерева `engine-3.0.5` при сборке. Исходники не
+  в `libprov` распакованного дерева `engine-3.0.5` при сборке. Исходники не
   патчатся.
 - Сборка идёт офлайн из этих архивов; системный OpenSSL, `libssl-dev` и
   `pkg-config` не нужны. Обновление OpenSSL — замена архива и строки в

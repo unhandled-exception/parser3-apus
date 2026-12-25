@@ -13,34 +13,28 @@ MD5_DIR := $(PARSER)/src/lib/md5
 POLICY_DIR := $(PARSER)/src/classes
 ARGON2_DIR := $(PARSER)/src/lib/argon2
 
-# Vendored OpenSSL is built into lib/openssl by default; OPENSSL_DIR (with
-# include/ and lib/) and OPENSSL_LIBDIR remain available as explicit overrides.
+# Vendored OpenSSL is built into lib/openssl from lib_src/.
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
-ifeq ($(origin OPENSSL_DIR), undefined)
 OPENSSL_DIR := $(ROOT)/lib/openssl
-OPENSSL_VENDORED := 1
-else
-OPENSSL_VENDORED := 0
-endif
 OPENSSL_CFLAGS := -I$(OPENSSL_DIR)/include
-ifeq ($(origin OPENSSL_LIBDIR), undefined)
 OPENSSL_LIBDIR := $(OPENSSL_DIR)/lib
+OPENSSL_ARCHIVES := $(wildcard $(ROOT)/lib_src/openssl-*.tar.gz)
+GOST_ENGINE_ARCHIVES := $(wildcard $(ROOT)/lib_src/gost-engine-*.tar.gz)
+ifneq ($(words $(OPENSSL_ARCHIVES)),1)
+$(error expected exactly one lib_src/openssl-*.tar.gz, found: $(OPENSSL_ARCHIVES))
 endif
-OPENSSL_ARCHIVE := $(firstword $(wildcard $(ROOT)/lib_src/openssl-*.tar.gz))
-GOST_ENGINE_ARCHIVE := $(firstword $(wildcard $(ROOT)/lib_src/gost-engine-*.tar.gz))
+ifneq ($(words $(GOST_ENGINE_ARCHIVES)),1)
+$(error expected exactly one lib_src/gost-engine-*.tar.gz, found: $(GOST_ENGINE_ARCHIVES))
+endif
+OPENSSL_ARCHIVE := $(OPENSSL_ARCHIVES)
+GOST_ENGINE_ARCHIVE := $(GOST_ENGINE_ARCHIVES)
 OPENSSL_VERSION := $(patsubst openssl-%.tar.gz,%,$(notdir $(OPENSSL_ARCHIVE)))
 GOST_ENGINE_VERSION := $(patsubst gost-engine-%.tar.gz,%,$(notdir $(GOST_ENGINE_ARCHIVE)))
 OPENSSL_VERSION_DEFINES := -DAPUS_OPENSSL_VERSION=$(OPENSSL_VERSION:v%=%) -DAPUS_GOST_ENGINE_VERSION=$(GOST_ENGINE_VERSION:v%=%)
-ifeq ($(OPENSSL_VENDORED),1)
 VENDOR_OPENSSL_STAMP := $(OPENSSL_DIR)/.apus-version
-VENDOR_OPENSSL_DEPS := $(OPENSSL_ARCHIVE) $(ROOT)/tools/apus/build-openssl.sh $(ROOT)/tools/apus/vendored.sh $(ROOT)/tools/apus/version.sh
-else
-# Match the >= 3.0 gate in configure, build-msvc.cmd and tools/lint-apus.sh.
-OPENSSL_VERSION_OK := $(shell printf '\043include <openssl/opensslv.h>\n\043if OPENSSL_VERSION_NUMBER < 0x30000000L\n\043error OpenSSL 3.0 required\n\043endif\n' | $(CC) -E -x c - $(OPENSSL_CFLAGS) >/dev/null 2>&1 && echo yes)
-ifneq ($(OPENSSL_VERSION_OK),yes)
-$(error OpenSSL 3.0 or newer is required)
-endif
-endif
+VENDOR_OPENSSL_DEPS := $(OPENSSL_ARCHIVE) $(ROOT)/lib_src/SHA256SUMS \
+	$(ROOT)/tools/apus/build-openssl.sh $(ROOT)/tools/apus/vendored.sh \
+	$(ROOT)/tools/apus/version.sh $(ROOT)/tools/apus/openssl-flags.txt
 OPENSSL_RPATH :=
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))
 OPENSSL_RPATH := -Wl,-rpath,$(abspath $(OPENSSL_LIBDIR))
@@ -132,11 +126,9 @@ bench: bench-build
 $(BUILD):
 	mkdir -p $(BUILD)
 
-ifeq ($(OPENSSL_VENDORED),1)
 $(VENDOR_OPENSSL_STAMP): $(VENDOR_OPENSSL_DEPS)
 	sh $(ROOT)/tools/apus/build-openssl.sh
 	touch $@
-endif
 
 $(BIN_DIR): $(VENDOR_OPENSSL_STAMP)
 	mkdir -p $@

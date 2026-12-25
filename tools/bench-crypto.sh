@@ -23,8 +23,6 @@ Options are passed to unit/bench_apus_crypto:
 
 Environment:
   CC, CXX             compiler commands (defaults: cc, c++)
-  OPENSSL_DIR         override the OpenSSL prefix with include/ and lib/
-  OPENSSL_LIBDIR      override the OpenSSL import/library directory
 EOF
 }
 
@@ -61,22 +59,9 @@ find_crypto_lib() {
 openssl_available() {
 	probe_cflags=
 	probe_ldflags=-lcrypto
-	if [ -n "${OPENSSL_DIR:-}" ]; then
-		[ -f "$OPENSSL_DIR/include/openssl/evp.h" ] || return 1
-		probe_cflags="-I$OPENSSL_DIR/include"
-	else
-		[ -f "$ROOT/lib/openssl/include/openssl/evp.h" ] || return 1
-		probe_cflags="-I$ROOT/lib/openssl/include"
-	fi
-	if [ "${OPENSSL_LIBDIR+x}" = x ]; then
-		if [ -n "$OPENSSL_LIBDIR" ]; then
-			probe_ldflags=$(find_crypto_lib "$OPENSSL_LIBDIR") || return 1
-		fi
-	elif [ -n "${OPENSSL_DIR:-}" ]; then
-		probe_ldflags=$(find_crypto_lib "$OPENSSL_DIR/lib") || return 1
-	else
-		probe_ldflags=$(find_crypto_lib "$ROOT/lib/openssl/lib") || return 1
-	fi
+	[ -f "$ROOT/lib/openssl/include/openssl/evp.h" ] || return 1
+	probe_cflags="-I$ROOT/lib/openssl/include"
+	probe_ldflags=$(find_crypto_lib "$ROOT/lib/openssl/lib") || return 1
 	cat > "$TMP_ROOT/openssl_probe.c" <<'EOF'
 #include <openssl/evp.h>
 #include <openssl/opensslv.h>
@@ -103,11 +88,9 @@ meta() {
 	awk -v key="$key:" '$1 == key { sub(/^[^:]*:[ ]*/, ""); print; exit }' "$file"
 }
 
-if [ -z "${OPENSSL_DIR:-}" ] && [ -z "${OPENSSL_LIBDIR+x}" ]; then
-	sh "$ROOT/tools/apus/build-openssl.sh"
-fi
+sh "$ROOT/tools/apus/build-openssl.sh"
 if ! openssl_available; then
-	echo "bench-crypto: OpenSSL >= 3.0 is required (vendored lib/openssl is built automatically; set OPENSSL_DIR/OPENSSL_LIBDIR to override)" >&2
+	echo "bench-crypto: OpenSSL >= 3.0 is required (vendored lib/openssl is built automatically)" >&2
 	exit 1
 fi
 

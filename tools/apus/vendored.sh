@@ -11,7 +11,7 @@
 # features and optional algorithms are disabled. no-deprecated breaks
 # gost-engine v3.0.5 (EC_KEY is gone), so deprecated stays enabled. no-engine
 # and no-legacy are compatible with the provider-only gost build.
-APUS_OPENSSL_FLAGS="shared no-tests no-apps no-docs no-dtls no-ssl3 no-tls1 no-tls1_1 no-tls1_3 no-srtp no-quic no-srp no-ct no-comp no-ocsp no-cmp no-ts no-http no-sock no-dgram no-sctp no-aria no-bf no-camellia no-cast no-des no-idea no-md4 no-mdc2 no-rc2 no-rc4 no-rc5 no-rmd160 no-seed no-whirlpool no-sm2 no-sm3 no-sm4 no-chacha no-poly1305 no-siv no-ocb no-ec2m no-ecx no-dh no-dsa no-psk no-async no-ui-console no-engine no-legacy no-weak-ssl-ciphers"
+APUS_OPENSSL_FLAGS=$(cat "$ROOT/tools/apus/openssl-flags.txt")
 
 # libprov v3.0.5 submodule commit (provider-corner/libprov).
 APUS_LIBPROV_COMMIT=d5d381f71c90fe0c91f861784b715b189554f1f2
@@ -68,15 +68,44 @@ vendored_stamp_matches() {
 	[ -f "$1/.apus-version" ] && [ "$(tr -d '\r\n' < "$1/.apus-version")" = "$2" ]
 }
 
+vendored_sha256_file() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1" | awk '{print $1}'
+	elif command -v shasum >/dev/null 2>&1; then
+		shasum -a 256 "$1" | awk '{print $1}'
+	elif command -v perl >/dev/null 2>&1; then
+		perl -MDigest::SHA=sha256_hex -e '
+			open my $fh, "<", $ARGV[0] or die "cannot open $ARGV[0]: $!";
+			binmode $fh;
+			local $/;
+			print sha256_hex(<$fh>), "\n";
+		' "$1"
+	else
+		die "no SHA-256 tool found (need sha256sum, shasum or perl)"
+	fi
+}
+
+vendored_verify_archive() {
+	_name=$1
+	[ -f "$LIB_SRC/SHA256SUMS" ] || die "missing $LIB_SRC/SHA256SUMS"
+	[ -f "$LIB_SRC/$_name" ] || die "missing $LIB_SRC/$_name"
+	_expected=$(awk -v n="$_name" '$2 == n { print $1; exit }' "$LIB_SRC/SHA256SUMS")
+	[ -n "$_expected" ] || die "no checksum for $_name in $LIB_SRC/SHA256SUMS"
+	_actual=$(vendored_sha256_file "$LIB_SRC/$_name")
+	[ "$_actual" = "$_expected" ] || die "checksum mismatch for $_name"
+}
+
 vendored_build_openssl() (
 	set -eu
 	version=$(apus_openssl_version) || exit 1
 	prefix=$(vendored_openssl_prefix)
-	if vendored_stamp_matches "$prefix" "$version" &&
+	stamp_value="$version $APUS_OPENSSL_FLAGS"
+	if vendored_stamp_matches "$prefix" "$stamp_value" &&
 		[ -f "$prefix/include/openssl/evp.h" ] &&
 		vendored_openssl_artifact "$prefix" >/dev/null; then
 		return 0
 	fi
+	vendored_verify_archive "openssl-$version.tar.gz"
 
 	src_dir="openssl-$version"
 	work="$BUILD/vendor"
@@ -111,7 +140,7 @@ vendored_build_openssl() (
 		done
 	fi
 
-	printf '%s\n' "$version" > "$prefix/.apus-version"
+	printf '%s\n' "$stamp_value" > "$prefix/.apus-version"
 	rm -rf "$work/$src_dir"
 )
 
@@ -119,12 +148,13 @@ vendored_build_gost() (
 	set -eu
 	version=$(apus_gost_engine_version) || exit 1
 	prefix=$(vendored_gost_prefix)
-	if vendored_stamp_matches "$prefix" "$version" &&
+	stamp_value="$version $APUS_LIBPROV_COMMIT $APUS_OPENSSL_FLAGS"
+	if vendored_stamp_matches "$prefix" "$stamp_value" &&
 		vendored_gost_artifact "$prefix" >/dev/null; then
 		return 0
 	fi
-	[ -f "$LIB_SRC/$APUS_LIBPROV_ARCHIVE" ] ||
-		die "missing $LIB_SRC/$APUS_LIBPROV_ARCHIVE"
+	vendored_verify_archive "gost-engine-$version.tar.gz"
+	vendored_verify_archive "$APUS_LIBPROV_ARCHIVE"
 
 	src_dir="engine-$version"
 	libprov_dir="libprov-${APUS_LIBPROV_COMMIT}"
@@ -178,6 +208,6 @@ vendored_build_gost() (
 	[ -n "$artifact" ] || die "gost-engine-$version did not build gostprov"
 	mkdir -p "$prefix"
 	cp "$artifact" "$prefix/${artifact##*/}"
-	printf '%s\n' "$version" > "$prefix/.apus-version"
+	printf '%s\n' "$stamp_value" > "$prefix/.apus-version"
 	rm -rf "$work/$src_dir" "$build"
 )

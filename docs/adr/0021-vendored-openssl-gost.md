@@ -52,11 +52,11 @@ Argon2 KDF и других нужных функций), а сборка с �
   no-srp no-ct no-comp no-ocsp no-cmp no-ts no-http no-sock no-dgram no-sctp
   no-aria no-bf no-camellia no-cast no-des no-idea no-md4 no-mdc2
   no-rc2 no-rc4 no-rc5 no-rmd160 no-seed no-whirlpool no-sm2 no-sm3 no-sm4
-  no-chacha no-poly1305 no-siv no-ocb no-ec2m no-ecx no-dh no-dsa no-psk
+  no-chacha no-poly1305 no-siv no-ocb no-dh no-dsa no-psk
   no-async no-ui-console no-engine no-legacy no-weak-ssl-ciphers
   ```
 
-  Остаются включёнными EC-семейство (`ec`, `ecdh`, `ecdsa`), потоки и
+  Остаются включёнными EC-семейство целиком (`ec`, `ec2m`, `ecdh`, `ecdsa`, `ecx`), потоки и
   thread-pool, secure-memory, DSO/module (нужны для загрузки `gostprov`),
   `argon2` и `blake2` (будущий T8e), а также AES, SHA-2/HMAC/HKDF и RAND для
   существующего `apus/crypto`. `no-deprecated` не применяется: на
@@ -112,7 +112,7 @@ Argon2 KDF и других нужных функций), а сборка с �
   `docker/run-in-container.sh` переведены на вендорный OpenSSL; системный
   `libssl-dev` не нужен. Общий сборщик OpenSSL для Unix-инструментов —
   `tools/apus/build-openssl.sh` (флаги и штамп версии — в
-  `tools/apus/vendored.sh`).
+  `tools/apus/openssl-flags.txt`).
 - **Границы T8b.** Публичные ГОСТ-методы (T8c) и `digest` (T8d) не входят;
   существующие AES, legacy, `p3cInfo`, Argon2id и golden остаются зелёными.
   Argon2id остаётся вендорным reference Argon2 до T8e (#523).

@@ -40,7 +40,7 @@ MSVC (`unit\build-msvc.cmd`):
 unit\build-msvc.cmd
 ```
 
-По умолчанию скрипт вызывает `tools\windows\build-openssl.cmd` и собирает vendored OpenSSL в `lib\openssl` (`include\`, `lib\libcrypto.lib`, `bin\libcrypto-3-x64.dll`); нужны MSVC-окружение (`vcvars`), `nmake`, `tar` и Perl. Переменная `OPENSSL_DIR` по-прежнему может указать другой x64-префикс с `include\` и `lib\`: без неё используется вендорный `lib\openssl`. Скрипт ищет DLL `libcrypto-<major>-x64.dll` в `bin\`, а если её там нет — в `PATH`, копирует её к тестовым `.exe` и проверяет мажорную версию заголовков. Аргументы-переключатели (`openssl`, `OPENSSL=1`, `WITH_OPENSSL=1`) удалены.
+По умолчанию скрипт вызывает `tools\windows\build-openssl.cmd` и собирает vendored OpenSSL в `lib\openssl` (`include\`, `lib\libcrypto.lib`, `bin\libcrypto-3-x64.dll`); нужны MSVC-окружение (`vcvars`), `nmake`, `tar` и Perl. Скрипт ищет DLL `libcrypto-<major>-x64.dll` в `bin\`, а если её там нет — в `PATH`, копирует её к тестовым `.exe` и проверяет мажорную версию заголовков. Аргументы-переключатели (`openssl`, `OPENSSL=1`, `WITH_OPENSSL=1`) удалены.
 
 MinGW/MSYS2 (`unit/Makefile`):
 
@@ -48,7 +48,7 @@ MinGW/MSYS2 (`unit/Makefile`):
 make -C unit test CC=gcc CXX=g++
 ```
 
-По умолчанию Makefile собирает вендорный OpenSSL в `lib/openssl` через `tools/apus/build-openssl.sh` (нужны `make`, `perl` и компилятор); `OPENSSL_DIR` (каталог с `include/` и `lib/`) и `OPENSSL_LIBDIR` остаются явными переопределениями. На Windows DLL `libcrypto-*-x64.dll` копируется в каталог тестовых `.exe`.
+Makefile собирает вендорный OpenSSL в `lib/openssl` через `tools/apus/build-openssl.sh` (нужны `make`, `perl` и компилятор). На Windows DLL `libcrypto-*-x64.dll` копируется в каталог тестовых `.exe`.
 
 В обоих Windows-режимах:
 

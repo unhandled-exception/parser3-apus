@@ -12,6 +12,13 @@ for %%I in ("%~dp0..\..") do set "ROOT=%%~fI"
 set "PREFIX=%ROOT%\lib\openssl"
 set "PREFIX_FLAG=%PREFIX:\=/%"
 
+set "OPENSSL_FLAGS="
+for /f "usebackq delims=" %%L in ("%ROOT%\tools\apus\openssl-flags.txt") do set "OPENSSL_FLAGS=%%L"
+if not defined OPENSSL_FLAGS (
+	echo build-openssl: cannot read tools\apus\openssl-flags.txt 1>&2
+	exit /b 1
+)
+
 set "OPENSSL_ARCHIVE="
 for %%F in ("%ROOT%\lib_src\openssl-*.tar.gz") do (
 	if defined OPENSSL_ARCHIVE (
@@ -26,6 +33,7 @@ if not defined OPENSSL_ARCHIVE (
 )
 set "OPENSSL_VERSION=%OPENSSL_ARCHIVE:openssl-=%"
 set "OPENSSL_VERSION=%OPENSSL_VERSION:.tar.gz=%"
+if "%OPENSSL_VERSION:~0,1%"=="v" set "OPENSSL_VERSION=%OPENSSL_VERSION:~1%"
 if "%OPENSSL_VERSION%"=="" (
 	echo build-openssl: cannot determine OpenSSL version from %OPENSSL_ARCHIVE% 1>&2
 	exit /b 1
@@ -60,7 +68,7 @@ if not exist "%WORK%\openssl-%OPENSSL_VERSION%" (
 )
 
 pushd "%WORK%\openssl-%OPENSSL_VERSION%"
-perl Configure VC-WIN64A no-asm shared no-tests no-apps no-docs no-dtls no-ssl3 no-tls1 no-tls1_1 no-tls1_3 no-srtp no-quic no-srp no-ct no-comp no-ocsp no-cmp no-ts no-http no-sock no-dgram no-sctp no-aria no-bf no-camellia no-cast no-des no-idea no-md4 no-mdc2 no-rc2 no-rc4 no-rc5 no-rmd160 no-seed no-whirlpool no-sm2 no-sm3 no-sm4 no-chacha no-poly1305 no-siv no-ocb no-ec2m no-ecx no-dh no-dsa no-psk no-async no-ui-console no-engine no-legacy no-weak-ssl-ciphers --prefix="%PREFIX_FLAG%" --libdir=lib
+perl Configure VC-WIN64A no-asm %OPENSSL_FLAGS% --prefix="%PREFIX_FLAG%" --libdir=lib
 if errorlevel 1 (
 	popd
 	echo build-openssl: OpenSSL configure failed 1>&2

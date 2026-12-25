@@ -14,13 +14,14 @@ cd "$ROOT"
 CPPCHECK=${CPPCHECK:-cppcheck}
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 
-OPENSSL_INCLUDES=
-OPENSSL_LINT=0
-if [ -z "${OPENSSL_DIR-}" ]; then
-	OPENSSL_DIR="$ROOT/lib/openssl"
-	sh "$ROOT/tools/apus/build-openssl.sh"
-fi
+. "$ROOT/tools/apus/version.sh"
+OPENSSL_VERSION=$(apus_openssl_version) || exit 1
+GOST_ENGINE_VERSION=$(apus_gost_engine_version) || exit 1
+VERSION_DEFINES="-DAPUS_OPENSSL_VERSION=$OPENSSL_VERSION -DAPUS_GOST_ENGINE_VERSION=$GOST_ENGINE_VERSION"
+OPENSSL_DIR="$ROOT/lib/openssl"
+sh "$ROOT/tools/apus/build-openssl.sh"
 OPENSSL_INCLUDES="-I$OPENSSL_DIR/include"
+OPENSSL_LINT=0
 if printf '#include <openssl/core_names.h>\n#include <openssl/err.h>\n#include <openssl/evp.h>\n#include <openssl/kdf.h>\n#include <openssl/params.h>\n#include <openssl/opensslv.h>\n#if OPENSSL_VERSION_NUMBER < 0x30000000L\n#error OpenSSL 3.0 required\n#endif\n' | ${CC:-cc} -E -x c - $OPENSSL_INCLUDES >/dev/null 2>&1; then
 	OPENSSL_LINT=1
 fi
@@ -92,7 +93,7 @@ $CPPCHECK --quiet --language=c++ --std=c++17 \
 	--suppress=missingIncludeSystem \
 	--inline-suppr \
 	--error-exitcode=1 \
-	$CORE_INCLUDES \
+	$CORE_INCLUDES $VERSION_DEFINES \
 	$CPPCHECK_FILES
 if [ -n "$CPPCHECK_C_FILES" ]; then
 	# test_sha2.c is C: clang-tidy runs on C++ files only (T83), so the C test
@@ -109,7 +110,7 @@ fi
 echo "--- clang-tidy ---"
 for file in $TIDY_FILES; do
 	echo "  $file"
-	$CLANG_TIDY --quiet "$file" -- -std=c++17 $TIDY_INCLUDES
+	$CLANG_TIDY --quiet "$file" -- -std=c++17 $TIDY_INCLUDES $VERSION_DEFINES
 done
 
 echo "lint: OK"
