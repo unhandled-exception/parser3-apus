@@ -204,7 +204,7 @@ case "$PREFIX" in
 esac
 
 if [ -z "$jobs" ]; then
-	jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)
+	jobs=$(apus_default_jobs)
 fi
 [ "$jobs" -ge 1 ] || die "--jobs needs a positive integer"
 

@@ -21,7 +21,7 @@ BUILD=${APUS_WINDOWS_BUILD:-"$ROOT/build/windows"}
 LIB="$BUILD/lib"
 SRC="$BUILD/src"
 TREE="$BUILD/parser3"
-jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
+jobs=${JOBS:-$(apus_default_jobs)}
 
 die() {
 	echo "windows build: $*" >&2

@@ -10,13 +10,10 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 . "$ROOT/tools/apus/version.sh"
 
-LIB_SRC=${APUS_LIB_SRC:-"$ROOT/lib_src"}
-LIB=${APUS_LIB_DIR:-"$ROOT/lib"}
-BUILD=${APUS_BUILD_DIR:-"$ROOT/build"}
-jobs=${APUS_JOBS:-}
-if [ -z "$jobs" ]; then
-	jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)
-fi
+LIB_SRC="$ROOT/lib_src"
+LIB="$ROOT/lib"
+BUILD="$ROOT/build"
+jobs=$(apus_default_jobs)
 
 die() {
 	echo "build-openssl: $*" >&2

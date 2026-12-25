@@ -49,6 +49,12 @@ apus_vendored_version() {
 	printf '%s' "$_base"
 }
 
+apus_default_jobs() {
+	getconf _NPROCESSORS_ONLN 2>/dev/null ||
+		sysctl -n hw.ncpu 2>/dev/null ||
+		echo 1
+}
+
 apus_openssl_version() {
 	apus_vendored_version "OpenSSL" "openssl-"
 }

@@ -29,8 +29,9 @@
   - **golden** — публичное поведение Parser через `parser3/tests` и
     `bin/parser3`; остаётся основным уровнем для классов;
   - **reference** — Python/Go-реализации и interop.
-- После T69 (ADR 0015) crypto core собирается только с системным OpenSSL ≥ 3.0;
-  unit-тесты не содержат ветвей старой вендорной реализации.
+- Crypto core собирается только с OpenSSL: после T69 (ADR 0015) — с системным
+  OpenSSL ≥ 3.0, с T8b (ADR 0021) — с вендорным OpenSSL 3.5 из `lib_src/`;
+  unit-тесты не содержат ветвей старой вендорной реализации `cifra`.
 - Весь тестовый код живёт **вне `parser3/`**; в upstream-патч он не входит.
 - `unit/test.h` — минимальный C++17-фреймворк (`CHECK`, `CHECK_EQ`,
   `CHECK_STREQ`, `EXPECT_THROW`, `TEST_DONE`, `TEST_SKIP`) без внешних
