@@ -23,6 +23,8 @@
 
 ### Изменено
 
+- `apus/crypto`: `argon2idCrypt`/`argon2idVerify` переведены с вендорного reference Argon2 на OpenSSL `EVP_KDF` `ARGON2ID` из вендорного OpenSSL 3.5.10 (`threads=1`, `lanes=p`); вендорный `parser3/src/lib/argon2` удалён, PHC-формат, лимиты и тексты ошибок не изменились (#523, ADR 0004).
+
 - `^apus/crypto:aesDecrypt` принимает P3C token строкой или файлом (`VFile`),
   как `p3cInfo`; тип результата по-прежнему определяется `dtype` конверта.
   Для недопустимого типа аргумента `aesDecrypt` и `p3cInfo` дают

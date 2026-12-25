@@ -64,7 +64,7 @@ Argon2 KDF и других нужных функций), а сборка с �
 
   Остаются включёнными EC-семейство целиком (`ec`, `ec2m`, `ecdh`, `ecdsa`, `ecx`), потоки и
   thread-pool, secure-memory, DSO/module (нужны для загрузки `gostprov`),
-  `argon2` и `blake2` (будущий T8e), а также AES, SHA-2/HMAC/HKDF и RAND для
+  `argon2` и `blake2` (Argon2id, T8e), а также AES, SHA-2/HMAC/HKDF и RAND для
   существующего `apus/crypto`. `no-deprecated` не применяется: на
   gost-engine v3.0.5 он ломает сборку (`EC_KEY` и `NID_grasshopper_ctr`
   недоступны). `no-engine` и `no-legacy` с провайдером совместимы.
@@ -121,7 +121,8 @@ Argon2 KDF и других нужных функций), а сборка с �
   `tools/apus/openssl-flags.txt`).
 - **Границы T8b.** Публичные ГОСТ-методы (T8c) и `digest` (T8d) не входят;
   существующие AES, legacy, `p3cInfo`, Argon2id и golden остаются зелёными.
-  Argon2id остаётся вендорным reference Argon2 до T8e (#523).
+  T8e (#523) переводит Argon2id на `EVP_KDF` `ARGON2ID` из этого OpenSSL и
+  удаляет вендорный reference Argon2 (дополнение ADR 0004).
 
 ## Рассмотренные варианты
 

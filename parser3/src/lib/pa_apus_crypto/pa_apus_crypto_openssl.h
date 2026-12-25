@@ -29,6 +29,17 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 	const unsigned char *info, std::size_t info_len,
 	std::size_t output_len);
 
+/** Argon2id via OpenSSL EVP_KDF ("ARGON2ID"), version 0x13, threads=1,
+	lanes=p. Optional secret/ad are intended for known-answer tests and the
+	RFC 9106 vectors; production callers pass null/0. Throws Error with a
+	static message on OpenSSL failure. */
+std::string argon2id_hash(const unsigned char *password,
+	std::size_t password_len, const unsigned char *salt,
+	std::size_t salt_len, unsigned m_kib, unsigned iterations,
+	unsigned lanes, std::size_t hash_len,
+	const unsigned char *secret = nullptr, std::size_t secret_len = 0,
+	const unsigned char *ad = nullptr, std::size_t ad_len = 0);
+
 /** HMAC-SHA256 по двум последовательным частям данных. Возвращает 32-байтовый
 	дайджест. */
 std::string hmac_sha256(const unsigned char *key, std::size_t key_len,

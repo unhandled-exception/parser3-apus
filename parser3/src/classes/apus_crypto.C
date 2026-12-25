@@ -25,7 +25,6 @@
 #include "pa_base64.h"
 #include "pa_apus_crypto.h"
 #include "pa_apus_crypto_openssl.h"
-#include "argon2.h"
 #include "apus_crypto_policy.h"
 #include "apus_options.h"
 #include "apus_string_bytes.h"
@@ -602,15 +601,13 @@ private:
 /// Вычисляет хеш Argon2id для разобранного запроса.
 static void argon2_hash(const apus_crypto_policy::Argon2_request &request,
 		const std::string &password, std::string &hash) {
-	hash.assign(static_cast<std::size_t>(request.hash_len), '\0');
-	int result = argon2id_hash_raw(request.t, request.m, request.p,
-		password.data(), password.size(),
-		request.salt.data(), request.salt.size(),
-		hash.data(), hash.size());
-	if(result != ARGON2_OK) {
-		wipe(hash);
-		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s",
-			argon2_error_message(result));
+	try {
+		hash = pa_apus_crypto::openssl::argon2id_hash(
+			(const unsigned char *)password.data(), password.size(),
+			(const unsigned char *)request.salt.data(), request.salt.size(),
+			request.m, request.t, request.p, request.hash_len);
+	} catch(const Error &error) {
+		apus_crypto_fail(error);
 	}
 }
 

@@ -7,9 +7,9 @@
 - `^apus/crypto:aes-encrypt` / `^apus/crypto:aes-decrypt` — AES-128/192/256, режимы `gcm` и `cbc`;
 - `^apus/crypto:aes-genkey[bits]` — base64url-секрет для кода/конфига;
 - конверт P3C — внутренний формат для at-rest шифрования (БД, диск, Parser3↔Parser3), без JSON-обвязки;
-- криптография — системный OpenSSL ≥ 3.0 обязателен (ADR 0015); Argon2id остаётся vendored;
+- криптография — вендорный OpenSSL 3.5 (ADR 0021); Argon2id через `EVP_KDF` `ARGON2ID` (ADR 0004);
 - ГОСТ (`gost-encrypt`/`gost-decrypt`) — отдельный бэклог-тикет, не входит в v1.
-- Пароли: `genpassword` — v1.1 (T20, сделано); `argon2id-crypt` (T19, #19) — сделано, вендоренный Argon2id. Код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
+- Пароли: `genpassword` — v1.1 (T20, сделано); `argon2id-crypt` (T19, #19) — сделано, с T8e (#523) — OpenSSL `EVP_KDF` `ARGON2ID`. Код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
 
 ## Дизайн v1
 
@@ -55,8 +55,8 @@
 
 ## Пароли: genpassword (T20, v1.1) и argon2id-crypt (T19, v1.1)
 
-`genpassword` — v1.1 и уже сделан; `argon2id-crypt` (T19, #19) — реализован:
-вендоренный reference Argon2 без потоков, дизайн ниже описывает поведение. Код и
+`genpassword` — v1.1 и уже сделан; `argon2id-crypt` (T19, #19) — реализован;
+с T8e (#523) используется OpenSSL `EVP_KDF` `ARGON2ID` с `threads=1` и `lanes=p`, дизайн ниже описывает поведение. Код и
 документация живут в `parser3/`, состав патч-серии решается в T7.
 
 ### `^apus/crypto:argon2id-crypt`
@@ -73,7 +73,7 @@
 - PHC-аргумент триммится; пароль не триммится. Пароль нормализуется `source`→UTF-8; пустой — ошибка.
 - Дефолт: `m=65536 KiB` (64 MiB), `t=3`, `p=4`, hash 32, password salt 16, `v=19`.
 - `m` 16 MiB..2 GiB и при генерации, и при валидации (оба профиля RFC 9106, дефолт — SECOND RECOMMENDED); `t` 1..10; `p` 1..8; password salt 8..64; hash при валидации 16..64.
-- Vendor reference Argon2 (CC0/Apache-2.0), `ARGON2_NO_THREADS`; выход clean, сравнение делает caller.
+- OpenSSL `EVP_KDF` `ARGON2ID` (T8e, #523), `threads=1`, `lanes=p`; выход clean, сравнение делает caller.
 - T19: измерен размер (linux/amd64 +102560 Б); baseline переснят после merge, `SIZE_DELTA_LIMIT` снова 102400.
 
 ### `^apus/crypto:genpassword`
@@ -117,7 +117,7 @@
 - Arity-ошибки framework (`native method of '<class>' accepts ...`, `Source: <method>`) не оборачиваем и не дублируем ручными проверками `params.count() < min`: границы задаёт `add_native_method`.
 - Тексты подробные: где есть значение и ожидаемый диапазон, указываем их. Общую константу `CALLED_WITH_INVALID_OPTION` в своём классе заменяем локальной prefixed-версией.
 - Политика распространяется на все будущие `apus/<class>`; короткая версия — в `AGENTS.md`, решение — в ADR 0008.
-- Линтеры — только по файлам, перечисленным в `tools/lint-apus.sh` (ядро, unit), плюс адаптер в Docker с `LINT_APUS=1`; апстрим и vendored `argon2` не анализируем.
+- Линтеры — только по файлам, перечисленным в `tools/lint-apus.sh` (ядро, unit), плюс адаптер в Docker с `LINT_APUS=1`; апстрим не анализируем.
 - Зависимости — перед добавлением или обновлением проверять актуальные стабильные версии (GitHub Actions, Go, Python/PyPI, Docker-образы) и брать самую свежую; версии фиксировать в репозитории.
 
 ## Хранение метаданных и upstream-патч

@@ -2,9 +2,9 @@
 	Apus: Argon2id core tests.
 
 	The RFC 9106 known-answer vector uses the secret and associated-data
-	fields of argon2_context, which the Parser class does not expose; the
+	fields of EVP_KDF ARGON2ID, which the Parser class does not expose; the
 	round-trip checks below exercise the adapter's own path
-	(parse -> argon2id_hash_raw -> encode -> parse -> recompute).
+	(parse -> argon2id_hash -> encode -> parse -> recompute).
 */
 
 #include <cstdint>
@@ -13,49 +13,42 @@
 #include <cstring>
 #include <string>
 
-#include "argon2.h"
+#include <openssl/err.h>
+
+#include "pa_apus_crypto.h"
+#include "pa_apus_crypto_openssl.h"
 #include "apus_crypto_policy.h"
 #include "test.h"
 
 using namespace apus_crypto_policy;
+using pa_apus_crypto::Error;
 
 static std::string bytes(int size, unsigned char value) {
 	return std::string((std::size_t)size, (char)value);
 }
 
+static std::string hash_raw(const std::string &password,
+		const std::string &salt, unsigned m, unsigned t, unsigned p,
+		std::size_t hash_len, const std::string *secret = nullptr,
+		const std::string *ad = nullptr) {
+	return pa_apus_crypto::openssl::argon2id_hash(
+		password.empty() ? nullptr : (const unsigned char *)password.data(),
+		password.size(),
+		salt.empty() ? nullptr : (const unsigned char *)salt.data(),
+		salt.size(), m, t, p, hash_len,
+		secret ? (const unsigned char *)secret->data() : nullptr,
+		secret ? secret->size() : 0,
+		ad ? (const unsigned char *)ad->data() : nullptr,
+		ad ? ad->size() : 0);
+}
+
 /// RFC 9106, section 5.3: Argon2id, m=32 KiB, t=3, p=4, secret and AD set.
 static void rfc9106_vector() {
-	unsigned char out[32];
-	unsigned char pwd[32], salt[16], secret[8], ad[12];
-	for(int i = 0; i < 32; i++)
-		pwd[i] = 0x01;
-	for(int i = 0; i < 16; i++)
-		salt[i] = 0x02;
-	for(int i = 0; i < 8; i++)
-		secret[i] = 0x03;
-	for(int i = 0; i < 12; i++)
-		ad[i] = 0x04;
-
-	argon2_context context;
-	std::memset(&context, 0, sizeof(context));
-	context.out = out;
-	context.outlen = static_cast<std::uint32_t>(sizeof(out));
-	context.pwd = pwd;
-	context.pwdlen = static_cast<std::uint32_t>(sizeof(pwd));
-	context.salt = salt;
-	context.saltlen = static_cast<std::uint32_t>(sizeof(salt));
-	context.secret = secret;
-	context.secretlen = static_cast<std::uint32_t>(sizeof(secret));
-	context.ad = ad;
-	context.adlen = static_cast<std::uint32_t>(sizeof(ad));
-	context.t_cost = 3;
-	context.m_cost = 32;
-	context.lanes = 4;
-	context.threads = 4;
-	context.version = ARGON2_VERSION_NUMBER;
-	context.flags = ARGON2_DEFAULT_FLAGS;
-
-	CHECK_EQ(argon2id_ctx(&context), ARGON2_OK);
+	std::string pwd = bytes(32, 0x01);
+	std::string salt = bytes(16, 0x02);
+	std::string secret = bytes(8, 0x03);
+	std::string ad = bytes(12, 0x04);
+	std::string out = hash_raw(pwd, salt, 32, 3, 4, 32, &secret, &ad);
 
 	static const unsigned char expected[32] = {
 		0x0d, 0x64, 0x0d, 0xf5, 0x8d, 0x78, 0x76, 0x6c,
@@ -63,7 +56,8 @@ static void rfc9106_vector() {
 		0xd0, 0x1e, 0xf0, 0x45, 0x2d, 0x75, 0xb6, 0x5e,
 		0xb5, 0x25, 0x20, 0xe9, 0x6b, 0x01, 0xe6, 0x59
 	};
-	CHECK(std::memcmp(out, expected, sizeof(expected)) == 0);
+	CHECK_EQ(out.size(), sizeof(expected));
+	CHECK(std::memcmp(out.data(), expected, sizeof(expected)) == 0);
 }
 
 /// Decode the hash field of a hash string; the request keeps only its length.
@@ -77,12 +71,8 @@ static std::string hash_string_field(const std::string &hash_string) {
 
 static std::string hash_with(const std::string &password,
 		const Argon2_request &request, const std::string &salt) {
-	std::string hash((std::size_t)request.hash_len, '\0');
-	CHECK_EQ(argon2id_hash_raw(request.t, request.m, request.p,
-		password.data(), password.size(),
-		salt.data(), salt.size(),
-		&hash[0], hash.size()), ARGON2_OK);
-	return hash;
+	return hash_raw(password, salt, request.m, request.t, request.p,
+		request.hash_len);
 }
 
 static void round_trip() {
@@ -145,6 +135,19 @@ static void empty_password_is_allowed_by_the_core() {
 		Argon2_status::Ok);
 	std::string hash = hash_with("", request, request.salt);
 	CHECK_EQ(hash.size(), (std::size_t)32);
+}
+
+static void openssl_failure_is_static() {
+	bool threw = false;
+	try {
+		hash_raw("secret", "", 16384, 1, 1, 32);
+	} catch(const Error &error) {
+		threw = true;
+		CHECK(error.code == Error::Code::BACKEND_FAILED);
+		CHECK(error.message == "OpenSSL Argon2id operation failed");
+	}
+	CHECK(threw);
+	CHECK(ERR_get_error() == 0);
 }
 
 struct Profile {
@@ -225,7 +228,7 @@ static void documented_profiles_parse() {
 }
 
 /// Проверочный парсер сохраняет хеш из строки, чтобы адаптер сравнил его
-/// с пересчитанным; фикстура из репозитория — независимый вход.
+/// с пересчитанным; фикстура из репозитория — независимый вход.
 static void verify_parse_and_recompute() {
 	const std::string phc =
 		"$argon2id$v=19$m=19456,t=2,p=1$"
@@ -264,6 +267,7 @@ int main() {
 	round_trip();
 	parse_then_recompute();
 	empty_password_is_allowed_by_the_core();
+	openssl_failure_is_static();
 	recommended_profiles();
 	documented_profiles_parse();
 	verify_parse_and_recompute();

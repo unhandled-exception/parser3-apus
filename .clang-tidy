@@ -1,6 +1,6 @@
 ---
-# Static analysis for Apus C++ only. Upstream parser3 code and vendored argon2
-# are out of scope; tools/lint-apus.sh passes an explicit file list.
+# Static analysis for Apus C++ only. Upstream parser3 code is out of scope;
+# tools/lint-apus.sh passes an explicit file list.
 #
 # Parser3 and Apus are built as C++17 and intentionally use brace-less single statements, so the
 # readability checks that enforce a different brace/style model are disabled.
