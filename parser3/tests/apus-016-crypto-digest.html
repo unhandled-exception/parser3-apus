@@ -101,6 +101,7 @@ Arity one: ^try-catch{^apus/crypto:digest[md5]}
 Arity four: ^try-catch{^apus/crypto:digest[md5;$m1;$.format[hex];extra]}
 Changed option: $h[$.format{^h.delete[format]hex}]
 ^try-catch{^apus/crypto:digest[md5;$m1;$h]} count=[^h._count[]]
+^#0A
 
 @check[sLabel;sAlgo;sData;sOpts]
 $a[^apus/crypto:digest[$sAlgo;$sData;$sOpts]]

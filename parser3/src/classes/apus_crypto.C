@@ -770,10 +770,13 @@ static void _digest(Request& r, MethodParams& params) {
 						apus_crypto_policy::BAD_DIGEST_FORMAT);
 				break;
 			}
-			case apus_crypto_policy::Digest_option::Hmac:
-				hmac_key = get_bytes_value(value, r, "hmac");
+			case apus_crypto_policy::Digest_option::Hmac: {
+				std::string key_bytes = get_bytes_value(value, r, "hmac");
+				wipe(hmac_key);
+				hmac_key.swap(key_bytes);
 				has_hmac = true;
 				break;
+			}
 			default:
 				throw Exception(PARSER_RUNTIME, 0,
 					apus_crypto_policy::INVALID_OPTION);

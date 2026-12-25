@@ -833,8 +833,6 @@ static void check_message_is_data_free(const std::string &message,
 	check(free_of(message, to_hex(plaintext)), what);
 }
 
-// The public error contract: messages name only fields, lengths and positions.
-// Secret, plaintext and the envelope itself must never be echoed.
 static void test_digest_and_hmac() {
 	const std::string message = "abc";
 	const struct {
@@ -890,6 +888,8 @@ static void test_digest_and_hmac() {
 	}) == Error::Code::BAD_INPUT, "hmac rejects null key");
 }
 
+// The public error contract: messages name only fields, lengths and positions.
+// Secret, plaintext and the envelope itself must never be echoed.
 static void test_errors_carry_no_data() {
 	const std::string secret = "data-free-secret-MARKER";
 	const std::string plaintext = "data-free-plaintext-MARKER";
