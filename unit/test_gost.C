@@ -2,7 +2,6 @@
 #include "pa_apus_crypto_openssl.h"
 
 #include <cstddef>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -52,9 +51,6 @@ static void test_unavailable() {
 }
 
 static bool load_test_provider() {
-	const char *env = std::getenv("APUS_GOST_PROVIDER_DIR");
-	if(env && *env && openssl::gost_provider_load(env))
-		return true;
 	const char *candidates[] = {
 		"../lib/gost", "lib/gost", "../../lib/gost",
 		"..\\lib\\gost"

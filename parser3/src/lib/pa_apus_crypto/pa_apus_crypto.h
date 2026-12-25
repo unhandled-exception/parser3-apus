@@ -267,6 +267,9 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 /** Runtime OpenSSL version string, e.g. "OpenSSL 3.0.2 15 Mar 2022". */
 const char *openssl_version() noexcept;
 
+/** Build-time version of the vendored gost-engine (without the leading v). */
+const char *gost_engine_version() noexcept;
+
 /** True when the vendored GOST provider loads from the default path and
 	provides Kuznyechik-MGM and Streebog digests. Never throws. */
 bool gost_available() noexcept;

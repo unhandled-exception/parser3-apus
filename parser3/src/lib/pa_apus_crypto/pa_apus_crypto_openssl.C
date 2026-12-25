@@ -8,6 +8,10 @@
 #include "pa_apus_crypto.h"
 #include "pa_apus_crypto_openssl.h"
 
+#ifdef HAVE_CONFIG_H
+#	include "pa_config_auto.h"
+#endif
+
 #include <array>
 #include <climits>
 #include <cstring>
@@ -42,6 +46,12 @@ namespace pa_apus_crypto {
 namespace openssl {
 
 namespace {
+
+#ifndef APUS_GOST_ENGINE_VERSION
+#	error "APUS_GOST_ENGINE_VERSION must be defined by the build"
+#endif
+#define APUS_STRINGIFY_IMPL(value) #value
+#define APUS_STRINGIFY(value) APUS_STRINGIFY_IMPL(value)
 
 constexpr char CIPHER_FAILED[] = "OpenSSL cipher operation failed";
 constexpr char MAC_FAILED[] = "OpenSSL HMAC-SHA256 operation failed";
@@ -661,6 +671,10 @@ void cleanse_bytes(void *data, std::size_t size) noexcept {
 
 const char *openssl_version() noexcept {
 	return ::OpenSSL_version(OPENSSL_VERSION);
+}
+
+const char *gost_engine_version() noexcept {
+	return APUS_STRINGIFY(APUS_GOST_ENGINE_VERSION);
 }
 
 bool gost_available() noexcept {

@@ -20,7 +20,6 @@
 #include "pa_vhash.h"
 #include "pa_vobject.h"
 #include "pa_vstring.h"
-#include "pa_version.h"
 #include "pa_charset.h"
 #include "pa_charsets.h"
 #include "pa_base64.h"
@@ -724,7 +723,7 @@ static void _versions(Request& r, MethodParams&) {
 	HASH_PUT_CSTR(hash, "openssl",
 		new VString(pa_apus_crypto::openssl_version(), String::L_TAINTED));
 	HASH_PUT_CSTR(hash, "gostEngine",
-		new VString(PA_APUS_STR(APUS_GOST_ENGINE_VERSION), String::L_TAINTED));
+		new VString(pa_apus_crypto::gost_engine_version(), String::L_TAINTED));
 	r.write(result);
 }
 
