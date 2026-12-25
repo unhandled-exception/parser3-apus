@@ -35,6 +35,7 @@ function setup(): {
   mainOps: string;
   union: string;
   page: string;
+  callArgs: string;
   htmlComment: string;
 } {
   const dir = tmpDir();
@@ -72,7 +73,7 @@ function setup(): {
   const page = write(
     dir,
     'views/page.pt',
-    `#@base\n#@\n@pageMethod[]\n  $result[ok]\n@main[]\n  $title\n  $count\n  $tit\n  ^page\n  ^render[views/page.pt][$ti]\n  "#@"\n  #@\n`,
+    `#@base\n#@\n@pageMethod[]\n  $result[ok]\n@main[]\n  $title\n  $count\n  $tit\n  ^page\n  ^page[]\n  ^render[views/page.pt][$ti]\n  "#@"\n  #@\n`,
   );
   const mainOps = write(
     dir,
@@ -89,6 +90,58 @@ function setup(): {
     'union.p',
     `@USE\nitem.p\n@USE\nbase.p\n@CLASS\nUnionHolder\n@OPTIONS\nlocals\n\n@first[]\n  $self.any[^Item::create[x]]\n\n@second[]\n  $self.any[^BaseThing::create[]]\n\n@check[]\n  $self.any.\n  ^self.any.\n  $self.ghostField.\n\n@CLASS\nGhostOwner\n@OPTIONS\nlocals\n\n@other[]\n  $self.ghostField[^Item::create[]]\n`,
   );
+  const callArgs = write(
+    dir,
+    'call_args.p',
+    `@USE
+item.p
+@CLASS
+CallArgs
+@BASE
+BaseThing
+@OPTIONS
+locals
+
+@consume[aValue;aOptions]
+## aOptions.mode — режим.
+  $result[$aOptions.mode]
+  ^self.consume[1][$aOptions.]
+
+@run[aParam]
+  $lLocal[1]
+  $lList[^Item::create[one]]
+  ^self.consume[]
+  ^self.consume[ ]
+  ^self.consume[first;]
+  ^self.consume[first;second]
+  ^self.consume()
+  ^self.consume(first;)
+  ^self.consume(first;second)
+  ^self.consume[^self.consume[]]
+  ^self.consume[lLo]
+  ^self.consume[$lLo]
+  ^self.consume[^self.]
+  ^self.consume[first;^self.]
+  ^self.consume[first][]
+  ^self.consume[first][$.]
+  ^self.consume[first][$.mode[]]
+  ^self.$lMethod[]
+  ^self.[$lMethod][]
+  ^self.$lObj.method[]
+  ^render[views/page.pt][]
+  ^include[views/page.pt][]
+  ^self.router.assign[views/page.pt;]
+  ^Item::create[]
+  ^process{^self.consume[]}
+  ^eval(^self.consume[])
+  ^if(true){}
+  # ^self.consume[]
+  ^self.consume["hello"]
+  ^lList.foreach[k;v]{
+    ^self.consume[]
+  }
+`,
+  );
   const result = validateCatalog({ projectRoots: [dir], configDir: cfg });
   expect(result.errors).toEqual([]);
   return {
@@ -99,6 +152,7 @@ function setup(): {
     mainOps,
     union,
     page,
+    callArgs,
     htmlComment,
   };
 }
@@ -377,6 +431,87 @@ describe('completion', () => {
     expect(complete('  $self.stamp.')).toEqual(
       expect.arrayContaining(['iso-string', 'sql-string']),
     );
+  });
+
+  it('completes variables in empty call arguments with dollar insertion', () => {
+    const { ws, callArgs, page } = setup();
+    const expectVariables = (items: ReturnType<typeof getCompletions>) => {
+      const labels = items.map((item) => item.label);
+      expect(labels).toEqual(
+        expect.arrayContaining(['aParam', 'lLocal', 'self', 'baseField']),
+      );
+      expect(items.find((item) => item.label === 'lLocal')?.insertText).toBe('$lLocal');
+      expect(items.find((item) => item.label === 'self')?.insertText).toBe('$self');
+      expect(items.find((item) => item.label === 'baseField')?.insertText).toBe('$baseField');
+      expect(items.find((item) => item.label === 'aParam')?.detail).toBe('параметр');
+      expect(items.find((item) => item.label === 'lLocal')?.kind).toBe(CompletionItemKind.Variable);
+      expect(items.find((item) => item.label === 'baseField')?.kind).toBe(CompletionItemKind.Field);
+      return items;
+    };
+
+    expectVariables(atLineEnd(ws, callArgs, '  ^self.consume[]', -1));
+    expectVariables(atLineEnd(ws, callArgs, '  ^self.consume[ ]', -1));
+    expectVariables(atLineEnd(ws, callArgs, '  ^self.consume[first;]', -1));
+    expectVariables(atLineEnd(ws, callArgs, '  ^self.consume[first;second]', -7));
+    expectVariables(atLineEnd(ws, callArgs, '  ^self.consume()', -1));
+    expectVariables(atLineEnd(ws, callArgs, '  ^self.consume(first;)', -1));
+    expectVariables(atLineEnd(ws, callArgs, '  ^self.consume(first;second)', -7));
+    expectVariables(atLineEnd(ws, callArgs, '  ^self.consume[^self.consume[]]', -2));
+    expectVariables(atLineEnd(ws, callArgs, '  ^Item::create[]', -1));
+    const foreach = atLineEnd(ws, callArgs, '    ^self.consume[]', -1);
+    expect(foreach.map((item) => item.label)).toEqual(expect.arrayContaining(['k', 'v']));
+    expect(foreach.find((item) => item.label === 'k')?.insertText).toBe('$k');
+
+    const template = atLineEnd(ws, page, '  ^page[]', -1);
+    expect(template.map((item) => item.label)).toEqual(
+      expect.arrayContaining(['title', 'count']),
+    );
+    expect(template.find((item) => item.label === 'title')?.insertText).toBe('$title');
+
+    const optionEmpty = atLineEnd(ws, callArgs, '  ^self.consume[first][]', -1);
+    expect(optionEmpty.map((item) => item.label)).toEqual(
+      expect.arrayContaining(['lLocal', 'self']),
+    );
+    expect(optionEmpty.map((item) => item.label)).not.toContain('mode');
+    const optionDot = atLineEnd(ws, callArgs, '  ^self.consume[first][$.]', -1);
+    expect(optionDot.map((item) => item.label)).toContain('mode');
+    const optionReceiver = atLineEnd(ws, callArgs, '  ^self.consume[1][$aOptions.]', -1);
+    expect(optionReceiver.map((item) => item.label)).toContain('mode');
+
+    const typedDollar = atLineEnd(ws, callArgs, '  ^self.consume[$lLo]', -1);
+    expect(typedDollar.map((item) => item.label)).toContain('lLocal');
+    expect(typedDollar.find((item) => item.label === 'lLocal')?.insertText).toBeUndefined();
+
+    const typedCaret = atLineEnd(ws, callArgs, '  ^self.consume[^self.]', -1);
+    expect(typedCaret.map((item) => item.label)).toEqual(
+      expect.arrayContaining(['consume', 'run', 'baseMethod']),
+    );
+    expect(typedCaret.find((item) => item.label === 'consume')?.insertText).toBeUndefined();
+    const caretReceiver = atLineEnd(ws, callArgs, '  ^self.consume[first;^self.]', -1);
+    expect(caretReceiver.map((item) => item.label)).toEqual(
+      expect.arrayContaining(['consume', 'baseMethod']),
+    );
+
+    expect(atLineEnd(ws, callArgs, '  ^self.consume[lLo]', -1)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^self.consume[first;second]', -1)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^self.consume[first][$.mode[]]', -2)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^self.$lMethod[]', -1)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^self.[$lMethod][]', -1)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^self.$lObj.method[]', -1)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^render[views/page.pt][]', -1)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^include[views/page.pt][]', -1)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^self.router.assign[views/page.pt;]', -1)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^process{^self.consume[]}', -2)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^eval(^self.consume[])', -2)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^if(true){}', -1)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  # ^self.consume[]', 0)).toEqual([]);
+    expect(atLineEnd(ws, callArgs, '  ^self.consume["hello"]', -2)).toEqual([]);
+
+    const text = fs.readFileSync(callArgs, 'utf8');
+    const offset = text.indexOf('  ^self.consume[]\n') + '  ^self.consume['.length;
+    expect(
+      getCompletions(ws, uriOf(callArgs), offsetToPosition(text, offset), () => true),
+    ).toEqual([]);
   });
 
   it('invalidates template completion caches after document edits', async () => {

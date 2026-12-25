@@ -494,6 +494,25 @@ async function main() {
       );
     }
 
+    const callArgNeedle = '^self.consume[';
+    const callArgIndex = file.text.indexOf(callArgNeedle);
+    if (callArgIndex >= 0) {
+      const callArgPosition = offsetToPosition(
+        file.text,
+        callArgIndex + callArgNeedle.length,
+      );
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
+      const callArgumentItems = await measure(
+        'getCompletions(call argument)',
+        () => getCompletions(workspace, file.uri, callArgPosition),
+        repeats,
+      );
+      console.log(
+        `call argument completion counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; items=${callArgumentItems.length}`,
+      );
+    }
+
     const optionOffset = file.text.indexOf('$aOptions.');
     if (optionOffset >= 0) {
       const optionPosition = offsetToPosition(file.text, optionOffset + '$aOptions.'.length);

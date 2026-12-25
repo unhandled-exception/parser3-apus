@@ -15,6 +15,7 @@ describe('extension manifest', () => {
     };
     expect(manifest.contributes?.configurationDefaults?.['[parser3]']).toEqual({
       'editor.wordBasedSuggestions': 'off',
+      'editor.suggest.showWords': false,
     });
   });
 });
