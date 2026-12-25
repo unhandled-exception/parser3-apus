@@ -43,6 +43,14 @@ gh issue list --label area:lab --label ready-for-agent
 
 GitHub shares one number space across issues and PRs, so a bare `#42` may be either: resolve with `gh pr view 42` and fall back to `gh issue view 42`.
 
+## Grilling and implementation requests
+
+The source of truth is [`AGENTS.md`](../../AGENTS.md#grilling-and-implementation-requests).
+
+- A grilling or design discussion ends with creating one or more GitHub issues that record the agreed decisions, not with starting edits.
+- During grilling and immediately after it, do not edit code, tests or documentation unless the owner explicitly asks.
+- Work on a ticket starts only on the owner's explicit request to implement that ticket (or a list of tickets). The `ready-for-agent` label and the ticket itself do not count as a request.
+
 ## When a skill says "publish to the issue tracker"
 
 Create a GitHub issue.
