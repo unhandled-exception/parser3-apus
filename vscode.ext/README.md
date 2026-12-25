@@ -140,6 +140,12 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   (по индексу аргумента), для builtin/`apus/*` — из обогащённого каталога.
   Карточка показывает описание и значение по умолчанию; вложенные структуры
   и hash-контекст `render`/`include`/`router.assign` не разбираются.
+- Рефакторинги `Extract Method` и `Introduce Variable` (меню «Refactor…» и команды
+  «Parser3 APUS: Extract Method»/«Parser3 APUS: Introduce Variable»): только для обычного
+  `@method` в `.p`; выделение расширяется до полного выражения или операторов
+  с уведомлением, имя вводится диалогом и проверяется как при rename; локальные
+  объявляются в заголовке `@method[args][locals]` или работают при `@OPTIONS locals`.
+  Неподдерживаемые записи, несколько выходов и `^return`/`^throw` отклоняются с сообщением.
 - Rename (`F2`) переименовывает локальные переменные, параметры, переменные
   `foreach`, алиасы моделей, поля классов и ORM-ключи, свойства
   `@GET_*`/`@SET_*`, модульные свойства `assignModule`, методы вместе с
@@ -445,6 +451,13 @@ file.
   argument index); builtin/`apus/*` options come from the enriched catalog. The
   card shows the description and default value; nested structures and the
   `render`/`include`/`router.assign` hash context are not parsed.
+- `Extract Method` and `Introduce Variable` (the Refactor… menu and the
+  “Parser3 APUS: Extract Method”/“Parser3 APUS: Introduce Variable” commands): only for
+  a regular `@method` in a `.p` file; the selection expands to the full
+  expression or statements with a notice, the name is prompted and validated
+  like rename, and locals are declared in `@method[args][locals]` or used with
+  `@OPTIONS locals`. Unsupported writes, several outputs and `^return`/`^throw`
+  are rejected with a message.
 - Rename (`F2`) renames locals, parameters, `foreach` variables, model aliases,
   class fields and ORM keys, `@GET_*`/`@SET_*` properties, `assignModule` module
   properties, methods with overrides and statically resolved calls, and classes

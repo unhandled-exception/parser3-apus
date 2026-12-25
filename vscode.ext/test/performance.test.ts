@@ -15,6 +15,7 @@ import {
   getDefinition,
   getHover,
   getReferences,
+  getRefactorCodeActionsForFile,
   getRenameEdits,
   getSignatureHelp,
   localDiagnosticRuleSettings,
@@ -946,6 +947,19 @@ describe('representative workspace quick fixes', () => {
       expect(
         callArgumentCompletion.find((item) => item.label === 'aOptions')?.insertText,
       ).toBe('$aOptions');
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+
+      const refactorStart = text.indexOf('^self.collect[first;second]');
+      const refactorActions = getRefactorCodeActionsForFile(project, file, {
+        start: offsetToPosition(text, refactorStart),
+        end: offsetToPosition(text, refactorStart + '^self.collect[first;second]'.length),
+      });
+      expect(refactorActions.map((action) => action.title)).toEqual([
+        'Extract Method',
+        'Introduce Variable',
+      ]);
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();

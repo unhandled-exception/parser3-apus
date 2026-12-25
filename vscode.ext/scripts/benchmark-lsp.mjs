@@ -42,6 +42,7 @@ const {
   WorkspaceManager,
   collectDiagnostics,
   getCodeActionsForFile,
+  getRefactorCodeActionsForFile,
   getCompletions,
   getDefinition,
   getSignatureHelp,
@@ -598,6 +599,28 @@ async function main() {
       console.log(
         `codeAction counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${actions.length}`,
       );
+    }
+
+    if (typeof getRefactorCodeActionsForFile === 'function') {
+      const consumeStart = file.text.indexOf('@consume');
+      const refactorStart = file.text.indexOf('$result[ok]', consumeStart);
+      if (refactorStart >= 0) {
+        const refactorRange = {
+          start: offsetToPosition(file.text, refactorStart),
+          end: offsetToPosition(file.text, refactorStart + '$result[ok]'.length),
+        };
+        counters.collectDiagnostics = 0;
+        counters.buildVariableIndex = 0;
+        const refactorActions = await measure(
+          'getRefactorCodeActionsForFile(target)',
+          () => getRefactorCodeActionsForFile(project, file, refactorRange),
+        );
+        console.log(
+          `refactor code action counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${refactorActions.length}`,
+        );
+      }
+    } else {
+      console.log('getRefactorCodeActionsForFile unavailable (base revision)');
     }
 
     const implicitDiagnostic = diagnostics.find(

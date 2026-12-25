@@ -21,7 +21,7 @@ const diagnosticRules = [
 ];
 
 const README_MIN_LINES = 180;
-const README_MAX_LINES = 300;
+const README_MAX_LINES = 307;
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();

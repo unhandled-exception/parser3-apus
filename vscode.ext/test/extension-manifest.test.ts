@@ -18,4 +18,29 @@ describe('extension manifest', () => {
       'editor.suggest.showWords': false,
     });
   });
+
+  it('contributes Parser3 refactoring commands', () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(root, 'packages', 'extension', 'package.json'), 'utf8'),
+    ) as {
+      contributes?: {
+        commands?: Array<{ command: string; title: string; category?: string }>;
+      };
+    };
+    const commands = manifest.contributes?.commands ?? [];
+    expect(commands).toEqual(
+      expect.arrayContaining([
+        {
+          command: 'parser3-apus.extractMethod',
+          title: 'Extract Method',
+          category: 'Parser3 APUS',
+        },
+        {
+          command: 'parser3-apus.introduceVariable',
+          title: 'Introduce Variable',
+          category: 'Parser3 APUS',
+        },
+      ]),
+    );
+  });
 });
