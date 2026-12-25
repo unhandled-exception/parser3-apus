@@ -4,6 +4,8 @@
 
 **Дата:** 2026-12-23
 
+**Изменено 2026-12-25 (T8c, #520):** значение `decryptMethod` для `algo=3` — `gostDecrypt` (было `kuzDecrypt` в первой редакции ADR): ГОСТ реализован в `apus/crypto`, отдельного `apus/gost` нет.
+
 ## Контекст
 
 Публичные имена, которые создают классы `apus/*`, исторически писались через
@@ -52,7 +54,7 @@
 | `kdf_id` | `kdfID` |
 | `decrypt_method` | `decryptMethod` |
 
-Значения `decryptMethod`: `aesDecrypt`, `kuzDecrypt`, `none` (было
+Значения `decryptMethod`: `aesDecrypt`, `gostDecrypt`, `none` (было
 `aes-decrypt`, `kuz-decrypt`, `none`).
 
 ### `apus/legacy`

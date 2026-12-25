@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2753
+Content-Length: 2747
 
 Known GCM
 gcm: version=[1] algo=[gcm] algoID=[1] mode=[gcm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decryptMethod=[aesDecrypt]
@@ -7,8 +7,8 @@ Known CBC
 cbc: version=[1] algo=[cbc] algoID=[2] mode=[cbc] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[32] bodylen=[16] decryptMethod=[aesDecrypt]
 Known GCM text with charset
 charset: algo=[gcm] kdf=[hkdf-sha256] bits=[256] dtype=[text] charset=[WINDOWS-1251] ivlen=[12] taglen=[16] bodylen=[6] decryptMethod=[aesDecrypt]
-Future Kuznyechik-MGM
-kuz: version=[1] algo=[kuznyechik-mgm] algoID=[3] mode=[mgm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[16] bodylen=[3] decryptMethod=[kuzDecrypt]
+Kuznyechik-MGM
+kuz: version=[1] algo=[kuznyechik-mgm] algoID=[3] mode=[mgm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[16] bodylen=[3] decryptMethod=[gostDecrypt]
 Unknown algo and KDF
 unknown: version=[1] algo=[unknown] algoID=[9] mode=[unknown] kdf=[unknown] kdfID=[7] bits=[256] dtype=[string] charset=[] ivlen=[2] taglen=[2] bodylen=[2] decryptMethod=[none]
 File token

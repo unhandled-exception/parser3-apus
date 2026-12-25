@@ -1,0 +1,154 @@
+Content-Type: text/html
+Content-Length: 6156
+
+Known Kuznyechik-MGM envelope (independent fixture)
+Known: hello P3C
+Empty known: []
+Info: version=[1] algo=[kuznyechik-mgm] algoID=[3] mode=[mgm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[16] bodylen=[9] decryptMethod=[gostDecrypt]
+Availability
+Available: true
+Round trip
+Default encoding: url=[ok] no_pad=[ok] no_plus=[ok] no_slash=[ok]
+String: hello P3C
+Two encryptions: different
+Empty: []
+Explicit options: standard=[ok] no_dash=[ok] no_underscore=[ok] has_pad=[ok] hello P3C
+Taint
+Token tainted: tainted
+Escaped: &lt;b&gt;bold&lt;/b&gt;
+Result tainted: tainted
+Charsets
+Windows-1251: Привет
+UTF-8 explicit: Привет
+Unmappable: %F0%9F%98%80
+Text file: size=[14] text=[hello textfile]
+Binary
+Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
+Empty binary file: size=[0]
+Token file
+Text file token: hello P3C
+Binary file token: hello P3C
+Whitespace file token: hello P3C
+Format option: hello P3C
+Errors: tampering and validation
+Wrong secret: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
+Bad IV: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
+Bad tag: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
+Bad body: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
+Magic: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: bad P3C magic
+Version: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: unsupported P3C version 2; expected 1
+Algo: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: unknown P3C algorithm 9
+KDF: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: unknown P3C KDF 2
+Dtype: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: unknown P3C data type 9
+Bits: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: invalid P3C key size 128; expected 256 for KUZNYECHIK-MGM
+IV length: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: invalid P3C IV length 12; expected 16 for KUZNYECHIK-MGM
+Tag length: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: invalid P3C tag length 12; expected 16 for KUZNYECHIK-MGM
+Truncated: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: truncated P3C envelope: need 16 more bytes
+Base64: Exception type: base64.format,
+Source: gostDecrypt,
+Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
+Empty envelope: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: P3C envelope is empty
+Empty secret encrypt: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: secret must not be empty
+Empty secret decrypt: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: secret must not be empty
+GOST decrypt AES: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: unknown P3C algorithm 1
+Errors: options and data
+Array data: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: data must be string or file
+Hash data: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: data must be string or file
+Date data: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: data must be string or file
+Array token: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: token must be string or file
+Hash token: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: token must be string or file
+Mode option: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: called with invalid option
+Bits option: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: called with invalid option
+Algo option: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: called with invalid option
+Cipher option: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: called with invalid option
+AAD option: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: called with invalid option
+Format: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: only base64 or base64url format is supported
+Decrypt format: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: only base64 or base64url format is supported
+Decrypt option: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: called with invalid option
+Charset unknown: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: unknown charset
+Binary charset: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: apus/crypto: charset is not applicable to binary data
+Arity encrypt zero: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (0 present)
+Arity encrypt one: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (1 present)
+Arity encrypt four: Exception type: parser.runtime,
+Source: gostEncrypt,
+Comment: native method of 'apus/crypto' accepts maximum 3 parameter(s) (4 present)
+Arity decrypt zero: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (0 present)
+Arity decrypt one: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (1 present)
+Arity decrypt four: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: native method of 'apus/crypto' accepts maximum 3 parameter(s) (4 present)
+Availability args: Exception type: parser.runtime,
+Source: gostAvailable,
+Comment: native method of 'apus/crypto' accepts maximum 0 parameter(s) (1 present)

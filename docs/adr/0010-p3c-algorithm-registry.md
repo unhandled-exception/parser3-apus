@@ -4,6 +4,8 @@
 
 **Дата:** 2026-12-11
 
+**Изменено 2026-12-25 (T8c, #520):** `algo=3` реализован в `apus/crypto` как ГОСТ Кузнечик-MGM через провайдер `gost-engine`; отдельный класс `apus/gost`, вендорные примитивы `kuznechik`/`streebog` и собственная MGM не вводятся. Методы: `gostEncrypt`, `gostDecrypt`, `gostAvailable`, `versions`; `decryptMethod` для `algo=3` — `gostDecrypt`.
+
 **Изменено 2026-12-16:** имена значений `p3c-info` (`algo`, `mode`, `kdf`) приведены к строчным, чтобы их можно было передавать в опции методов шифрования; см. таблицу инспектора.
 
 **Изменено 2026-12-11:** `algo=3` переназначен под **KUZNYECHIK-MGM**;
@@ -70,19 +72,25 @@
 - Чужие ГОСТ-контейнеры (CryptoPro, 1С и т.п.) — **не** новый `magic` в P3C,
   а отдельный временный мост по образцу `apus/legacy` (T44).
 
-### API для ГОСТ (T8)
+### API для ГОСТ (T8, уточнено в T8c #520)
 
-- Отдельный класс: `^apus/gost:kuz-encrypt[data;secret;$.format[base64]
-  $.charset[...]]`, `kuz-decrypt[data;secret;$.format[base64]]`,
-  `kuz-genkey[]`, `digest[streebog-256|streebog-512;data;$.format[hex|base64|file]
-  $.hmac[key]]`.
-- `digest` повторяет `math:digest` по `data`/`$.format`/`$.hmac`.
-- Taint: `kuz-encrypt`/`kuz-decrypt` — tainted; `kuz-genkey`/`digest` — clean.
-- `$.cipher` не используется: в v1 поддерживается только Кузнечик; Магма —
-  отдельное будущее решение.
-- Гигиена памяти: производные ключи, plaintext и padded plaintext затираются по
+- Отдельного класса `apus/gost` нет: методы живут в `apus/crypto` и работают
+  через провайдер `gost-engine`.
+- Шифрование (`algo=3`, только Кузнечик-MGM):
+  `^apus/crypto:gostEncrypt[data;secret;$.format[base64url|base64]
+  $.charset[...]]`, `^apus/crypto:gostDecrypt[data;secret;$.format[base64url|base64]]`.
+  `data` — строка или `VFile`; результат tainted; `$.algo`/`$.cipher`/`$.mode`/`$.bits`
+  не вводятся, Магма — отдельное будущее решение.
+- `^apus/crypto:gostAvailable[]` — clean `bool`, проверяет ленивую загрузку
+  `gostprov` и наличие `kuznyechik-mgm`, `md_gost12_256`, `md_gost12_512`.
+- `^apus/crypto:versions[]` — hash с tainted `openssl` (runtime) и `gostEngine`
+  (build-time версия вендорного `gost-engine`).
+- Дайджест Стрибог (`digest`) и HMAC относятся к T8d; публичный метод
+  повторяет `math:digest` по `data`/`$.format[hex|base64|file]`/`$.hmac`.
+- Гигиена памяти: производные ключи, plaintext и временные буферы затираются по
   ADR 0013; реализация обязана провести классификацию secret/public и покрыть
-  secret-буферы guard'ами.
+  secret-буферы guard'ами. Внутренние копии ключей в провайдере — остаточный
+  риск ADR 0013.
 
 ### Инспектор `p3c-info` (T48)
 
@@ -91,14 +99,14 @@
 | Поле | Значения |
 |---|---|
 | `algo` | `gcm`, `cbc`, `kuznyechik-mgm`, `unknown` |
-| `algo_id` | `1`, `2`, `3`, `N` |
+| `algoID` | `1`, `2`, `3`, `N` |
 | `mode` | `gcm`, `cbc`, `mgm`, `unknown` |
 | `kdf` | `hkdf-sha256`, `unknown` |
-| `kdf_id` | `1`, `N` |
-| `decrypt_method` | `aes-decrypt` (1, 2), `kuz-decrypt` (3), `none` |
+| `kdfID` | `1`, `N` |
+| `decryptMethod` | `aesDecrypt` (1, 2), `gostDecrypt` (3), `none` |
 
 Неизвестные `algo`/`kdf` не ошибка: инспектор возвращает `unknown` и
-`decrypt_method=none`; ошибка — только битый base64, обрезка и невалидные
+`decryptMethod=none`; ошибка — только битый base64, обрезка и невалидные
 длины. Метаданные неаутентифицированы до успешного decrypt.
 
 ### Нумерация golden-тестов
@@ -128,10 +136,13 @@
   golden-тест, без изменения `magic`/`version`.
 - Старые сборки на новых конвертах дают `unknown P3C algorithm N`, а не
   «порченый конверт».
-- T8 добавляет вендорные `kuznechik` (MIT) и `streebog` (BSD-2), собственную
-  MGM и класс `apus/gost`; размер ≤ +250 KB. Табличные S-box не
-  constant-time — дисклеймер в доках, constant-time S-box — отдельный бюджет.
-- T48 (`p3c-info`) читает заголовок по этой таблице: `algo=3` →
-  `decrypt_method=kuz-decrypt`.
+- **Дополнение 2026-12-25 (T8c, #520).** Вместо вендорных `kuznechik`/`streebog`,
+  собственной MGM и класса `apus/gost` используется провайдер `gost-engine` из
+  ADR 0021; проверка заголовка и диспетчеризация в `pa_apus_crypto` идут через
+  таблицу `ALGO_SPECS` (длины IV/tag, допустимые `keybits`, integrity-схема,
+  decrypt-метод). Табличный S-box `gost-engine` не constant-time — дисклеймер
+  в документации; constant-time S-box — отдельный бюджет.
+- T48 (`p3cInfo`) читает заголовок по этой таблице: `algo=3` →
+  `decryptMethod=gostDecrypt`.
 - Глоссарий фиксирует три разных термина: **cipher**, **mode**,
   **algorithm id**; `algo` в коде всегда означает **algorithm id**.

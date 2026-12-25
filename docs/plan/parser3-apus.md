@@ -8,7 +8,7 @@
 - `^apus/crypto:aes-genkey[bits]` — base64url-секрет для кода/конфига;
 - конверт P3C — внутренний формат для at-rest шифрования (БД, диск, Parser3↔Parser3), без JSON-обвязки;
 - криптография — вендорный OpenSSL 3.5 (ADR 0021); Argon2id через `EVP_KDF` `ARGON2ID` (ADR 0004);
-- ГОСТ (`gost-encrypt`/`gost-decrypt`) — отдельный бэклог-тикет, не входит в v1.
+- ГОСТ (`gostEncrypt`/`gostDecrypt`, Кузнечик-MGM) и `digest`/Стрибог — T8c (#520) и T8d (#521); отдельного `apus/gost` нет.
 - Пароли: `genpassword` — v1.1 (T20, сделано); `argon2id-crypt` (T19, #19) — сделано, с T8e (#523) — OpenSSL `EVP_KDF` `ARGON2ID`. Код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
 
 ## Дизайн v1
@@ -36,11 +36,11 @@
   `P3C-AES-GCM-<bits>-v1`, `P3C-AES-CBC-ENC-<bits>-v1`, `P3C-AES-CBC-MAC-<bits>-v1`.
   `<bits>` в info не даёт 128- и 256-битным ключам быть префиксами одного HKDF-выхода.
 - Конверт: `magic "P3C" | version | algo | kdf | keybits | dtype | charsetlen | charset | ivlen | iv | taglen | tag | body`, затем base64.
-  - `version = 1`; `algo`: 1 GCM, 2 CBC; `kdf`: 1 HKDF-SHA256; `keybits`: 2 байта big-endian (128/192/256).
+  - `version = 1`; `algo`: 1 GCM, 2 CBC, 3 Кузнечик-MGM; `kdf`: 1 HKDF-SHA256; `keybits`: 2 байта big-endian (128/192/256 для AES, 256 для Кузнечика-MGM).
   - `dtype`: 1 `String`, 2 `VFile-text`, 3 `VFile-binary`.
   - `charsetlen`: 1 байт; 0 = UTF-8 для текста, для binary всегда 0; >0 — каноническое `Charset::NAME()`, максимум 63 байта.
   - Явный `$.charset[utf-8]` канонизируется в 0.
-  - `header` = `magic..taglen` включительно; GCM AAD = `header`; CBC HMAC = `header | ciphertext`.
+  - `header` = `magic..taglen` включительно; GCM и Кузнечик-MGM AAD = `header`; CBC HMAC = `header | ciphertext`.
 - `dtype` хранит тип входных данных `aes-encrypt`: `String`, `VFile-text` или `VFile-binary`; `aes-decrypt` возвращает тот же тип.
 - Кодировки: `$.charset` только у `aes-encrypt`; encrypt `source`→T (default UTF-8), decrypt T→`source`. `String`/`VFile-text` транскодируются, `VFile-binary` — нет. `$.charset` + binary → ошибка; неизвестная кодировка → исключение. Непереводимые символы кодируются нативно, как в `Charset::transcode`: `&#N;` для BMP и `%XX` на каждый байт UTF-8 вне BMP; адаптер их не нормализует.
 - GCM: nonce 12, tag 16.
@@ -258,7 +258,7 @@
 | T29 | `feature/<iid>-crypto-constants` | именованные константы AES/IV/ключа/пароля, `is_aes_bits`/`is_password_length`, пустые строки в `apus_crypto.C` |
 | T30 | `feature/<iid>-lint` | `tools/lint-apus.sh`, cppcheck + clang-tidy + ASan/UBSan, job `lint`; апстрим и `cifra` не линтуются |
 | T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `docs/agents/upstream-patch.md`; **on hold** — по особому распоряжению (T11 закрыт) |
-| T8 | `feature/<iid>-gost` | `apus/gost`: Кузнечик-MGM (RFC 9058) + Streebog-digest, `algo=3`, вендоринг `kuznechik`/`streebog`, свой MGM; отдельное решение, от T19 не зависит; вне очереди (запаркован) |
+| T8 | `feature/<iid>-gost` | ГОСТ в `apus/crypto`: вендоринг OpenSSL и `gost-engine` (T8b, #519, ADR 0021), Кузнечик-MGM (`gostEncrypt`/`gostDecrypt`, `algo=3`, `gostAvailable`, `versions`; T8c, #520), `digest`/Стрибог (T8d, #521, ещё не сделан), Argon2id через `EVP_KDF` (T8e, #523); отдельного `apus/gost` нет |
 | T9 | backlog | JWS HS256 / JWT sign+verify, отдельный класс `apus/jwt` |
 | T10 | backlog | JWE `dir` + `A256GCM`, отдельный класс `apus/jwt` |
 | T11 | `feature/<iid>-windows-ci` | Windows CI для crypto core: MSVC + MSYS2, MSVC-патчи `cifra` |
@@ -318,7 +318,7 @@
 | T79 | `feature/463-sync-upstream` | синхронизация с upstream `master` (`5960f1ef6`, 51 коммит с `70fcc092a`, tip от 2026-12-22, `v3.5.1-715-g5960f1ef6`, версия upstream остаётся `3.5.2rc`): merge-коммит с `Upstream:`-блоком, конфликт `parser3/ChangeLog` решён upstream-версией, `parser3/operators.*` возвращены к upstream, справочник классов форка перенесён в `docs/apus_operators.txt`/`.ru.txt` (включая временный `apus/legacy`), правило, что `ChangeLog` и `operators.*` остаются файлами upstream, закреплено в `AGENTS.md`, плане и `docs/agents/upstream-patch.md`, обновлены `CHANGELOG.md` и план (#463) |
 | T80 | `feature/507-release-0.5.0` | релиз `0.5.0`: `VERSION`, CHANGELOG, README (статус, «Релизы»), docker/README, план, тег `v0.5.0` без артефактов (#507) |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — независимое решение, от T19 не зависит; сейчас запаркован (вне очереди).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T73 (C++17) — done; T48 (`p3c-info`) — done; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — done (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) — done (`openssl-version`); T72 (#157) — done (OpenSSL RAND/memcmp/cleanse); T73 (#161) — done (C++17); T48 (#84) — done (`p3c-info`); T74 (#192, синхронизация с upstream `master`) — done; T75 (#194, релиз `0.4.0`) — done; T76 (#292, синхронизация с upstream `master`) — done; T77 (#359, синхронизация с upstream `master`) — done; T28 (#45, полная Windows-сборка) — done; T80 (#507, релиз `0.5.0`) — done.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — ГОСТ в `apus/crypto`: T8a–T8c и T8e сделаны (вендоринг, Кузнечик-MGM, Argon2id), T8d (`digest`/Стрибог, #521) ещё не сделан.** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T73 (C++17) — done; T48 (`p3c-info`) — done; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — done (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) — done (`openssl-version`); T72 (#157) — done (OpenSSL RAND/memcmp/cleanse); T73 (#161) — done (C++17); T48 (#84) — done (`p3c-info`); T74 (#192, синхронизация с upstream `master`) — done; T75 (#194, релиз `0.4.0`) — done; T76 (#292, синхронизация с upstream `master`) — done; T77 (#359, синхронизация с upstream `master`) — done; T28 (#45, полная Windows-сборка) — done; T80 (#507, релиз `0.5.0`) — done.
 
 ## Релизы
 
@@ -359,7 +359,7 @@
   18 коммитов, #442), T79 (`5960f1ef6`, 51 коммит, #463) и `master@7e6f31f4`
   (7 коммитов с `5960f1ef6`, #497), база остаётся `3.5.2rc`; source-only,
   annotated-тег `v0.5.0` на merge-коммите в `apus-dev`.
-- T8 — по отдельному решению.
+- T8 — по отдельному решению: T8a–T8c и T8e сделаны, T8d (`digest`/Стрибог, #521) ожидает реализации.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
   (`0.6.0-dev`), чтобы `apus-dev` не совпадал с тегом; `master` остаётся
   upstream-базой.

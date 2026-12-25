@@ -20,6 +20,7 @@
 #include "pa_vhash.h"
 #include "pa_vobject.h"
 #include "pa_vstring.h"
+#include "pa_version.h"
 #include "pa_charset.h"
 #include "pa_charsets.h"
 #include "pa_base64.h"
@@ -258,17 +259,21 @@ static void visit_options(HashStringValue &options_hash, Visitor visitor) {
 		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::OPTIONS_CHANGED);
 }
 
-/// Применяет опции aesEncrypt к настройкам и charset payload; значения
+/// Применяет опции шифрования к настройкам и charset payload; значения
 /// опций исполняются как код, поэтому хеш опций сверяется со снимком.
+/// allow_mode_bits выключен для gostEncrypt: $.mode и $.bits там запрещены.
 static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
 		apus_crypto_policy::Encrypt_options &options,
-		Charset *&payload_charset) {
+		Charset *&payload_charset, bool allow_mode_bits) {
 	visit_options(options_hash, [&](const Option_pair &option) {
 		const String::Body &key = option.key;
 		const std::string_view key_text(key.cstr(), key.length());
 		Value &value = apus_option_value(r, *option.value, APUS_CRYPTO_CLASS);
 		switch(apus_crypto_policy::classify_option(key_text)) {
 		case apus_crypto_policy::Option::Mode: {
+			if(!allow_mode_bits)
+				throw Exception(PARSER_RUNTIME, 0,
+					apus_crypto_policy::INVALID_OPTION);
 			const String &mode = value.as_string();
 			std::string_view mode_text(mode.cstr(), mode.length());
 			if(!apus_crypto_policy::apply_mode(mode_text, options))
@@ -276,6 +281,9 @@ static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
 			break;
 		}
 		case apus_crypto_policy::Option::Bits:
+			if(!allow_mode_bits)
+				throw Exception(PARSER_RUNTIME, 0,
+					apus_crypto_policy::INVALID_OPTION);
 			options.bits = option_int(value, apus_crypto_policy::BAD_BITS);
 			break;
 		case apus_crypto_policy::Option::Format: {
@@ -338,7 +346,7 @@ static void random_private_fill(unsigned char *buffer, std::size_t size, void *)
 
 // methods
 
-static void _aes_encrypt(Request& r, MethodParams& params) {
+static void encrypt_p3c(Request& r, MethodParams& params, bool gost) {
 	Value& data_value = params[0];
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 	std::string plaintext = get_data(data_value, r);
@@ -347,11 +355,16 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	bool is_text = dtype != Dtype::Binary;
 
 	apus_crypto_policy::Encrypt_options options;
+	if(gost) {
+		options.algo = pa_apus_crypto::AlgoId::KuznyechikMgm;
+		options.bits = pa_apus_crypto::AES_BITS_256;
+		options.iv_len = pa_apus_crypto::MGM_IV_BYTES;
+	}
 	Charset *payload_charset = &pa_UTF8_charset;
 
 	if(params.count() > 2)
 	if(HashStringValue *options_hash = params.as_hash(2))
-		apply_encrypt_options(r, *options_hash, options, payload_charset);
+		apply_encrypt_options(r, *options_hash, options, payload_charset, !gost);
 
 	if(!apus_crypto_policy::charset_allowed(is_text, options.charset_explicit))
 		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::CHARSET_WITH_BINARY);
@@ -379,6 +392,8 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	ScopedWipe key_guard(key);
 	try {
 		pa_apus_crypto::random_bytes(iv.data(), options.iv_len);
+		if(gost)
+			iv[0] &= 0x7f; // MGM ICN is 127 bits: the high bit stays zero
 		throw_if_interrupted(r);
 		std::string envelope = pa_apus_crypto::seal(input,
 			(const unsigned char *)(plaintext.empty() ? "" : plaintext.data()),
@@ -397,6 +412,14 @@ static void _aes_encrypt(Request& r, MethodParams& params) {
 	} catch(const Error &error) {
 		apus_crypto_fail(error);
 	}
+}
+
+static void _aes_encrypt(Request& r, MethodParams& params) {
+	encrypt_p3c(r, params, false);
+}
+
+static void _gost_encrypt(Request& r, MethodParams& params) {
+	encrypt_p3c(r, params, true);
 }
 
 static void _aes_genkey(Request& r, MethodParams& params) {
@@ -432,7 +455,8 @@ static void _genpassword(Request& r, MethodParams& params) {
 	}
 }
 
-static void _aes_decrypt(Request& r, MethodParams& params) {
+static void decrypt_p3c(Request& r, MethodParams& params,
+		pa_apus_crypto::Algo_filter filter) {
 	std::string raw_token = get_token(params[0], r);
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 
@@ -448,7 +472,7 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 	try {
 		throw_if_interrupted(r);
 		pa_apus_crypto::open_into(envelope,
-			(const unsigned char *)key.data(), key.size(), opened);
+			(const unsigned char *)key.data(), key.size(), opened, filter);
 	} catch(const Error &error) {
 		apus_crypto_fail(error);
 	}
@@ -486,6 +510,14 @@ static void _aes_decrypt(Request& r, MethodParams& params) {
 			file.set_binary(true, buffer, plaintext.size(), 0, 0, &r);
 		r.write(file);
 	}
+}
+
+static void _aes_decrypt(Request& r, MethodParams& params) {
+	decrypt_p3c(r, params, pa_apus_crypto::Algo_filter::Aes);
+}
+
+static void _gost_decrypt(Request& r, MethodParams& params) {
+	decrypt_p3c(r, params, pa_apus_crypto::Algo_filter::Gost);
 }
 
 
@@ -682,6 +714,20 @@ static void _openssl_version(Request& r, MethodParams&) {
 	r.write(*new VString(pa_apus_crypto::openssl_version()));
 }
 
+static void _gost_available(Request& r, MethodParams&) {
+	r.write(VBool::get(pa_apus_crypto::gost_available()));
+}
+
+static void _versions(Request& r, MethodParams&) {
+	VHash& result = *new VHash;
+	HashStringValue& hash = result.hash();
+	HASH_PUT_CSTR(hash, "openssl",
+		new VString(pa_apus_crypto::openssl_version(), String::L_TAINTED));
+	HASH_PUT_CSTR(hash, "gostEngine",
+		new VString(PA_APUS_STR(APUS_GOST_ENGINE_VERSION), String::L_TAINTED));
+	r.write(result);
+}
+
 // constructor
 
 MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
@@ -692,5 +738,9 @@ MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("argon2idCrypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
 	add_native_method("argon2idVerify", Method::CT_STATIC, _argon2id_verify, 2, 2);
 	add_native_method("opensslVersion", Method::CT_STATIC, _openssl_version, 0, 0);
+	add_native_method("versions", Method::CT_STATIC, _versions, 0, 0);
 	add_native_method("p3cInfo", Method::CT_STATIC, _p3c_info, 1, 1);
+	add_native_method("gostEncrypt", Method::CT_STATIC, _gost_encrypt, 2, 3);
+	add_native_method("gostDecrypt", Method::CT_STATIC, _gost_decrypt, 2, 3);
+	add_native_method("gostAvailable", Method::CT_STATIC, _gost_available, 0, 0);
 }

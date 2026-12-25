@@ -20,10 +20,22 @@
   `openssl/3.5.10 gost-engine/3.0.5`); версии берутся из имён вендорных
   архивов, сверяются с `OPENSSL_VERSION_STR` и проверяются в
   `unit/test_version` (#519).
+- `apus/crypto`: ГОСТ Кузнечик-MGM (`gostEncrypt`, `gostDecrypt`) в конверте
+  P3C `algo=3` (keybits 256, IV/tag 16, HKDF info
+  `P3C-GOST-KUZNYECHIK-MGM-256-v1`, AAD — заголовок) через вендорный
+  `gost-engine`; провайдер `gostprov` грузится лениво из каталога бинарника,
+  при недоступности — статическая `apus/crypto: GOST provider is not available`;
+  добавлены `gostAvailable[]` (clean `bool`) и `versions[]` (`openssl` и
+  `gostEngine`, оба tainted); unit-вектор Р 1323565.1.026-2019, golden
+  `apus-015-crypto-gost`, расширен `apus-010`; обновлены ADR 0010/0013/0020/0021,
+  `docs/crypto.md`, справочник operators, скилл и каталог VS Code (#520).
 
 ### Изменено
 
 - `apus/crypto`: `argon2idCrypt`/`argon2idVerify` переведены с вендорного reference Argon2 на OpenSSL `EVP_KDF` `ARGON2ID` из вендорного OpenSSL 3.5.10 (`threads=1`, `lanes=p`); вендорный `parser3/src/lib/argon2` удалён, PHC-формат, лимиты, taint и ошибки валидации не изменились, ошибка OpenSSL теперь статическая `apus/crypto: OpenSSL Argon2id operation failed` (#523, ADR 0004).
+- `p3cInfo`: `decryptMethod` для `algo=3` теперь `gostDecrypt` (было `kuzDecrypt`);
+  `aesDecrypt` по-прежнему принимает только AES-конверты, а `gostDecrypt` —
+  только Кузнечик-MGM (#520).
 
 - `^apus/crypto:aesDecrypt` принимает P3C token строкой или файлом (`VFile`),
   как `p3cInfo`; тип результата по-прежнему определяется `dtype` конверта.

@@ -27,7 +27,7 @@ Every issue carries at least one `area:*` label describing its primary area. Add
 | `area:vscode` | `vscode.ext/`: VS Code extension, LSP, parser, catalog and highlighting |
 | `area:skills` | `skills/parser3-apus`, `skills/parser3-pf2` and `skills/README.md` |
 | `area:lab` | `lab/`: argparse, net and the shared test harness |
-| `area:apus` | `apus/*` and fork-owned C++/Parser3 classes: `apus/cli`, `apus/gost`, crypto, JWS/JWT |
+| `area:apus` | `apus/*` and fork-owned C++/Parser3 classes: `apus/cli`, `apus/crypto`, `apus/jwt`, crypto, JWS/JWT |
 | `area:infra` | CI, `tools/`, releases, upstream sync and repository docs/agent conventions |
 
 Area labels are independent of triage roles (`needs-triage`, `ready-for-agent`, …) and of `on-hold`:

@@ -3,3 +3,14 @@ $v[^apus/crypto:opensslVersion[]]
 Prefix: ^if(^v.match[^^OpenSSL .+]){ok}{bad}
 $mask[^reflection:tainting[$v]]
 Tainted: ^if(^mask.match[^^0+\z][]){clean}{tainted}
+
+Versions
+$ver[^apus/crypto:versions[]]
+Openssl same: ^if($ver.openssl eq $v){same}{different}
+Gost engine: ^if(^ver.gostEngine.match[^^3\.0\.5\z][]){ok}{bad}
+Gost engine token: ^if(^env:PARSER_VERSION.match[gost-engine/3\.0\.5]){ok}{bad}
+$mask[^reflection:tainting[$ver.openssl]]
+Openssl tainted: ^if(^mask.match[^^0+\z][]){clean}{tainted}
+$mask[^reflection:tainting[$ver.gostEngine]]
+Gost engine tainted: ^if(^mask.match[^^0+\z][]){clean}{tainted}
+Arity one: ^try-catch{^apus/crypto:versions[x]}

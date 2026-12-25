@@ -499,7 +499,7 @@ static void test_validation() {
 	broken[3] = 2;
 	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_VERSION, "bad version");
 	broken = token;
-	broken[4] = 3;
+	broken[4] = 9;
 	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_ALGO, "bad algo");
 	broken = token;
 	broken[5] = 2;
@@ -601,9 +601,9 @@ static void test_error_messages() {
 		"version message");
 
 	broken = token;
-	broken[4] = 3;
+	broken[4] = 9;
 	check(message_contains(Error::Code::BAD_ALGO, broken, secret,
-		sizeof(secret) - 1, "algorithm 3", "algo message"),
+		sizeof(secret) - 1, "algorithm 9", "algo message"),
 		"algo message");
 
 	broken = token;

@@ -162,16 +162,11 @@ struct Algo_metadata {
 
 inline constexpr Algo_metadata p3c_algo_metadata(
 		pa_apus_crypto::AlgoId algo_id) noexcept {
-	switch(algo_id) {
-	case pa_apus_crypto::AlgoId::AesGcm:
-		return { "gcm", "gcm", "aesDecrypt" };
-	case pa_apus_crypto::AlgoId::AesCbcHmacSha256:
-		return { "cbc", "cbc", "aesDecrypt" };
-	case pa_apus_crypto::AlgoId::KuznyechikMgm:
-		return { "kuznyechik-mgm", "mgm", "kuzDecrypt" };
-	default:
+	const pa_apus_crypto::Algo_spec *spec =
+		pa_apus_crypto::find_algo_spec(algo_id);
+	if(!spec)
 		return { "unknown", "unknown", "none" };
-	}
+	return { spec->name, spec->mode, spec->decrypt_method };
 }
 
 inline constexpr const char *p3c_algo_name(

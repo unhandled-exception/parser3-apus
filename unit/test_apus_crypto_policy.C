@@ -84,7 +84,7 @@ int main() {
 	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::AesCbcHmacSha256,
 		pa_apus_crypto::KdfId::HkdfSha256), "aesDecrypt");
 	CHECK_STREQ(p3c_decrypt_method(pa_apus_crypto::AlgoId::KuznyechikMgm,
-		pa_apus_crypto::KdfId::HkdfSha256), "kuzDecrypt");
+		pa_apus_crypto::KdfId::HkdfSha256), "gostDecrypt");
 	CHECK_STREQ(p3c_decrypt_method(
 		static_cast<pa_apus_crypto::AlgoId>(9),
 		pa_apus_crypto::KdfId::HkdfSha256), "none");

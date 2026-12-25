@@ -11,6 +11,22 @@
 #include <array>
 #include <climits>
 #include <cstring>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#	ifndef NOMINMAX
+#		define NOMINMAX
+#	endif
+#	include <windows.h>
+#elif defined(__APPLE__)
+#	include <mach-o/dyld.h>
+#	include <cstdlib>
+#	include <limits.h>
+#else
+#	include <unistd.h>
+#endif
 
 #include <openssl/core_names.h>
 #include <openssl/crypto.h>
@@ -18,6 +34,7 @@
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
 #include <openssl/params.h>
+#include <openssl/provider.h>
 #include <openssl/rand.h>
 
 namespace pa_apus_crypto {
@@ -30,6 +47,8 @@ constexpr char CIPHER_FAILED[] = "OpenSSL cipher operation failed";
 constexpr char MAC_FAILED[] = "OpenSSL HMAC-SHA256 operation failed";
 constexpr char KDF_FAILED[] = "OpenSSL HKDF-SHA256 operation failed";
 constexpr char ARGON2_FAILED[] = "OpenSSL Argon2id operation failed";
+constexpr char GOST_PROVIDER_FAILED[] = "GOST provider is not available";
+constexpr char GOST_CIPHER_FAILED[] = "OpenSSL Kuznyechik-MGM operation failed";
 
 void clear_errors() noexcept {
 	ERR_clear_error();
@@ -38,6 +57,11 @@ void clear_errors() noexcept {
 [[noreturn]] void openssl_fail(const char *message) {
 	clear_errors();
 	throw Error(Error::Code::BACKEND_FAILED, message);
+}
+
+[[noreturn]] void provider_fail() {
+	clear_errors();
+	throw Error(Error::Code::PROVIDER_UNAVAILABLE, GOST_PROVIDER_FAILED);
 }
 
 template <typename T, void (*Release)(T *)>
@@ -58,6 +82,131 @@ using MacHandle = OpenSslHandle<EVP_MAC, EVP_MAC_free>;
 using MacContext = OpenSslHandle<EVP_MAC_CTX, EVP_MAC_CTX_free>;
 using KdfHandle = OpenSslHandle<EVP_KDF, EVP_KDF_free>;
 using KdfContext = OpenSslHandle<EVP_KDF_CTX, EVP_KDF_CTX_free>;
+
+/** Default provider search directory for the vendored GOST provider. */
+std::string default_provider_search_path() {
+#if defined(_WIN32)
+	std::vector<wchar_t> buffer(MAX_PATH);
+	DWORD length = 0;
+	for(;;) {
+		length = GetModuleFileNameW(nullptr, buffer.data(),
+			static_cast<DWORD>(buffer.size()));
+		if(length == 0)
+			return std::string();
+		if(static_cast<std::size_t>(length) < buffer.size())
+			break;
+		if(buffer.size() >= 32768)
+			return std::string();
+		buffer.resize(buffer.size() * 2);
+	}
+	int needed = WideCharToMultiByte(CP_UTF8, 0, buffer.data(),
+		static_cast<int>(length), nullptr, 0, nullptr, nullptr);
+	if(needed <= 0)
+		return std::string();
+	std::string full(static_cast<std::size_t>(needed), '\0');
+	WideCharToMultiByte(CP_UTF8, 0, buffer.data(),
+		static_cast<int>(length), full.data(), needed, nullptr, nullptr);
+	std::size_t slash = full.find_last_of("\\/");
+	if(slash == std::string::npos)
+		return std::string();
+	return full.substr(0, slash);
+#elif defined(__APPLE__)
+	uint32_t size = 4096;
+	std::vector<char> buffer(size);
+	if(_NSGetExecutablePath(buffer.data(), &size) != 0) {
+		buffer.resize(size);
+		if(_NSGetExecutablePath(buffer.data(), &size) != 0)
+			return std::string();
+	}
+	char resolved[PATH_MAX];
+	const char *path = realpath(buffer.data(), resolved) ? resolved : buffer.data();
+	std::string full(path);
+	std::size_t slash = full.find_last_of('/');
+	if(slash == std::string::npos)
+		return std::string();
+	return full.substr(0, slash) + "/lib";
+#else
+	std::vector<char> buffer(256);
+	for(;;) {
+		ssize_t length = readlink("/proc/self/exe", buffer.data(), buffer.size());
+		if(length < 0)
+			return std::string();
+		if(static_cast<std::size_t>(length) < buffer.size()) {
+			std::string full(buffer.data(), static_cast<std::size_t>(length));
+			std::size_t slash = full.find_last_of('/');
+			if(slash == std::string::npos)
+				return std::string();
+			return full.substr(0, slash) + "/lib";
+		}
+		buffer.resize(buffer.size() * 2);
+	}
+#endif
+}
+
+struct Gost_provider_state {
+	std::mutex mutex;
+	OSSL_PROVIDER *provider = nullptr;
+	OSSL_PROVIDER *default_provider = nullptr;
+};
+
+Gost_provider_state &gost_provider_state() noexcept {
+	static Gost_provider_state state;
+	return state;
+}
+
+bool gost_provider_load_locked(const char *search_dir) noexcept {
+	Gost_provider_state &state = gost_provider_state();
+	if(state.provider)
+		return true;
+	if(!search_dir || !*search_dir)
+		return false;
+	// Load the default provider before changing the module search path:
+	// auto-loading it afterwards looks in the provider directory.
+	if(!state.default_provider) {
+		state.default_provider = OSSL_PROVIDER_load(nullptr, "default");
+		if(!state.default_provider) {
+			clear_errors();
+			return false;
+		}
+	}
+	if(!OSSL_PROVIDER_set_default_search_path(nullptr, search_dir)) {
+		clear_errors();
+		return false;
+	}
+	OSSL_PROVIDER *provider = OSSL_PROVIDER_load(nullptr, "gostprov");
+	if(!provider) {
+		clear_errors();
+		return false;
+	}
+	EVP_CIPHER *cipher = EVP_CIPHER_fetch(nullptr, "kuznyechik-mgm", nullptr);
+	EVP_MD *md256 = EVP_MD_fetch(nullptr, "md_gost12_256", nullptr);
+	EVP_MD *md512 = EVP_MD_fetch(nullptr, "md_gost12_512", nullptr);
+	bool ok = cipher && md256 && md512;
+	EVP_CIPHER_free(cipher);
+	EVP_MD_free(md256);
+	EVP_MD_free(md512);
+	if(!ok) {
+		OSSL_PROVIDER_unload(provider);
+		clear_errors();
+		return false;
+	}
+	state.provider = provider;
+	return true;
+}
+
+bool ensure_gost_provider() noexcept {
+	try {
+		Gost_provider_state &state = gost_provider_state();
+		std::lock_guard<std::mutex> lock(state.mutex);
+		if(state.provider)
+			return true;
+		std::string search_dir = default_provider_search_path();
+		return gost_provider_load_locked(search_dir.c_str());
+	} catch(...) {
+		clear_errors();
+		return false;
+	}
+}
 
 const char *aes_cipher_name(std::size_t key_len, bool gcm) noexcept {
 	switch(key_len) {
@@ -80,6 +229,21 @@ EVP_CIPHER *fetch_aes_cipher(std::size_t key_len, bool gcm) noexcept {
 }
 
 } // namespace
+
+bool gost_provider_load(const char *search_dir) noexcept {
+	try {
+		Gost_provider_state &state = gost_provider_state();
+		std::lock_guard<std::mutex> lock(state.mutex);
+		return gost_provider_load_locked(search_dir);
+	} catch(...) {
+		clear_errors();
+		return false;
+	}
+}
+
+bool gost_provider_available() noexcept {
+	return ensure_gost_provider();
+}
 
 bool constant_time_equal(const void *a, const void *b, std::size_t size) noexcept {
 	return CRYPTO_memcmp(a, b, size) == 0;
@@ -347,6 +511,112 @@ void cbc_decrypt(const unsigned char *key, std::size_t key_len,
 		openssl_fail(CIPHER_FAILED);
 }
 
+namespace {
+
+EVP_CIPHER *fetch_gost_cipher() {
+	if(!ensure_gost_provider())
+		provider_fail();
+	EVP_CIPHER *cipher = EVP_CIPHER_fetch(nullptr, "kuznyechik-mgm", nullptr);
+	if(!cipher) {
+		clear_errors();
+		provider_fail();
+	}
+	return cipher;
+}
+
+} // namespace
+
+void mgm_encrypt(const unsigned char *key, std::size_t key_len,
+		const unsigned char *plaintext, std::size_t plaintext_len,
+		const unsigned char *aad, std::size_t aad_len,
+		const unsigned char *nonce, std::size_t nonce_len,
+		unsigned char *ciphertext, unsigned char *tag, std::size_t tag_len) {
+	if(key_len != KUZNYECHIK_KEY_BYTES || nonce_len != MGM_IV_BYTES
+			|| tag_len != MGM_TAG_BYTES
+			|| plaintext_len > (std::size_t)INT_MAX
+			|| aad_len > (std::size_t)INT_MAX
+			|| nonce_len > (std::size_t)INT_MAX
+			|| tag_len > (std::size_t)INT_MAX
+			|| (plaintext_len && !plaintext)
+			|| (aad_len && !aad) || !key || !nonce
+			|| (plaintext_len && !ciphertext) || !tag)
+		openssl_fail(GOST_CIPHER_FAILED);
+
+	CipherHandle cipher(fetch_gost_cipher());
+	CipherContext ctx(EVP_CIPHER_CTX_new());
+	if(!ctx.get()
+			|| !EVP_EncryptInit_ex2(ctx.get(), cipher.get(), nullptr, nullptr,
+				nullptr)
+			|| !EVP_EncryptInit_ex2(ctx.get(), nullptr, key, nonce, nullptr))
+		openssl_fail(GOST_CIPHER_FAILED);
+
+	int out_len = 0;
+	if(aad_len && !EVP_EncryptUpdate(ctx.get(), nullptr, &out_len, aad,
+			(int)aad_len))
+		openssl_fail(GOST_CIPHER_FAILED);
+	int written = 0;
+	if(plaintext_len && !EVP_EncryptUpdate(ctx.get(), ciphertext, &written,
+			plaintext, (int)plaintext_len))
+		openssl_fail(GOST_CIPHER_FAILED);
+	int final_len = 0;
+	unsigned char empty_sink = 0;
+	unsigned char *out = ciphertext ? ciphertext + written : &empty_sink;
+	if(!EVP_EncryptFinal_ex(ctx.get(), out, &final_len)
+			|| (std::size_t)written + (std::size_t)final_len != plaintext_len)
+		openssl_fail(GOST_CIPHER_FAILED);
+	if(!EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_AEAD_GET_TAG,
+			(int)tag_len, tag))
+		openssl_fail(GOST_CIPHER_FAILED);
+}
+
+bool mgm_decrypt(const unsigned char *key, std::size_t key_len,
+		const unsigned char *ciphertext, std::size_t ciphertext_len,
+		const unsigned char *aad, std::size_t aad_len,
+		const unsigned char *nonce, std::size_t nonce_len,
+		const unsigned char *tag, std::size_t tag_len,
+		unsigned char *plaintext) {
+	if(key_len != KUZNYECHIK_KEY_BYTES || nonce_len != MGM_IV_BYTES
+			|| tag_len != MGM_TAG_BYTES
+			|| ciphertext_len > (std::size_t)INT_MAX
+			|| aad_len > (std::size_t)INT_MAX
+			|| nonce_len > (std::size_t)INT_MAX
+			|| tag_len > (std::size_t)INT_MAX
+			|| (ciphertext_len && !ciphertext)
+			|| (aad_len && !aad) || !key || !nonce || !tag
+			|| (ciphertext_len && !plaintext))
+		openssl_fail(GOST_CIPHER_FAILED);
+
+	CipherHandle cipher(fetch_gost_cipher());
+	CipherContext ctx(EVP_CIPHER_CTX_new());
+	if(!ctx.get()
+			|| !EVP_DecryptInit_ex2(ctx.get(), cipher.get(), nullptr, nullptr,
+				nullptr)
+			|| !EVP_DecryptInit_ex2(ctx.get(), nullptr, key, nonce, nullptr))
+		openssl_fail(GOST_CIPHER_FAILED);
+
+	int out_len = 0;
+	if(aad_len && !EVP_DecryptUpdate(ctx.get(), nullptr, &out_len, aad,
+			(int)aad_len))
+		openssl_fail(GOST_CIPHER_FAILED);
+	int written = 0;
+	if(ciphertext_len && !EVP_DecryptUpdate(ctx.get(), plaintext, &written,
+			ciphertext, (int)ciphertext_len))
+		openssl_fail(GOST_CIPHER_FAILED);
+	if(!EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_AEAD_SET_TAG, (int)tag_len,
+			const_cast<unsigned char *>(tag)))
+		openssl_fail(GOST_CIPHER_FAILED);
+	int final_len = 0;
+	unsigned char empty_sink = 0;
+	unsigned char *out = plaintext ? plaintext + written : &empty_sink;
+	if(!EVP_DecryptFinal_ex(ctx.get(), out, &final_len)
+			|| (std::size_t)written + (std::size_t)final_len
+				!= ciphertext_len) {
+		clear_errors();
+		return false;
+	}
+	return true;
+}
+
 } // namespace openssl
 
 namespace {
@@ -383,6 +653,10 @@ void cleanse_bytes(void *data, std::size_t size) noexcept {
 
 const char *openssl_version() noexcept {
 	return ::OpenSSL_version(OPENSSL_VERSION);
+}
+
+bool gost_available() noexcept {
+	return openssl::gost_provider_available();
 }
 
 } // namespace pa_apus_crypto
