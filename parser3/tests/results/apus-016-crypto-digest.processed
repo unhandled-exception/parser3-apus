@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 1984
+Content-Length: 2680
 
 Parity with math:digest
 md5 hex : ok
@@ -15,18 +15,46 @@ sha512 hex : ok
 sha512 base64 : ok
 sha512 file : ok
 Data file
-md5 file data : ok
-sha256 file data : ok
+md5 file data hex : ok
+md5 file data base64 : ok
+md5 file data file : ok
+sha1 file data hex : ok
+sha1 file data base64 : ok
+sha1 file data file : ok
+sha256 file data hex : ok
+sha256 file data base64 : ok
+sha256 file data file : ok
+sha512 file data hex : ok
+sha512 file data base64 : ok
+sha512 file data file : ok
 HMAC with string key
 md5 hmac : ok
 sha1 hmac : ok
 sha256 hmac base64 : ok
 sha512 hmac : ok
+md5 hmac base64 : ok
+md5 hmac file format : ok
+sha1 hmac base64 : ok
+sha1 hmac file format : ok
+sha256 hmac file format : ok
+sha512 hmac base64 : ok
+sha512 hmac file format : ok
+md5 hmac empty : ok
+sha1 hmac empty : ok
 sha256 hmac empty : ok
+sha512 hmac empty : ok
 sha256 hmac empty var : ok
+md5 hmac empty file : ok
+sha512 hmac empty file : ok
+md5 hmac long : ok
+sha1 hmac long : ok
 sha256 hmac long : ok
 sha512 hmac long : ok
+md5 hmac long file : ok
+sha512 hmac long file : ok
 HMAC with file key
+md5 hmac file : ok
+sha1 hmac file : ok
 sha256 hmac file : ok
 sha512 hmac file : ok
 sha256 hmac file format : ok
