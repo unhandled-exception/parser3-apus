@@ -25,6 +25,38 @@ apus_version_suffix() {
 	printf '%s' "$suffix"
 }
 
+# Vendored component version from its archive name in lib_src/
+# (openssl-<ver>.tar.gz, gost-engine-<ver>.tar.gz). Exactly one archive must
+# exist; a stale archive alongside the new one fails loudly.
+apus_vendored_version() {
+	_label=$1
+	_prefix=$2
+	set +f
+	set -- "$ROOT/lib_src/$_prefix"*.tar.gz
+	set -f
+	if [ $# -ne 1 ] || [ ! -f "$1" ]; then
+		echo "apus: expected exactly one lib_src/$_prefix*.tar.gz for $_label" >&2
+		return 1
+	fi
+	_base=${1##*/}
+	_base=${_base#"$_prefix"}
+	_base=${_base%.tar.gz}
+	_base=${_base#v}
+	if [ -z "$_base" ]; then
+		echo "apus: cannot determine $_label version from ${1##*/}" >&2
+		return 1
+	fi
+	printf '%s' "$_base"
+}
+
+apus_openssl_version() {
+	apus_vendored_version "OpenSSL" "openssl-"
+}
+
+apus_gost_engine_version() {
+	apus_vendored_version "gost-engine" "gost-engine-"
+}
+
 # The suffix ends up inside configure/acsite strings and the -h output, so it
 # must stay a plain token. `name` names the offending variable in the message.
 apus_check_suffix() {

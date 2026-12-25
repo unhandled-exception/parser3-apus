@@ -3,6 +3,12 @@
 /* Define if building universal (internal helper macro) */
 #undef AC_APPLE_UNIVERSAL_BUILD
 
+/* vendored gost-engine version */
+#undef APUS_GOST_ENGINE_VERSION
+
+/* vendored OpenSSL version */
+#undef APUS_OPENSSL_VERSION
+
 /* using cygwin building environment */
 #undef CYGWIN
 
@@ -412,7 +418,7 @@
 /* has \$mail:received */
 #undef WITH_MAILRECEIVE
 
-/* use system OpenSSL crypto backend */
+/* use vendored OpenSSL */
 #undef WITH_OPENSSL
 
 /* has redis */

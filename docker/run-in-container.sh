@@ -29,7 +29,7 @@ cd /work
 export HOME=/work/home
 
 profile=$(./apus build --print-config) || { echo "cannot query apus build --print-config" >&2; exit 1; }
-flags=${profile#build: }
+flags=$(printf '%s\n' "$profile" | awk 'sub(/^build:[ \t]*/, "") { print; exit }')
 echo "--- apus build: ${flags:-no profile} ---"
 ./apus build
 
@@ -38,15 +38,24 @@ echo "--- binary ---"
 ls -l "$BIN"
 size "$BIN" || true
 
-if ! "$BIN" -h 2>&1 | grep -q ' openssl'; then
-	echo "version output has no 'openssl' feature token" >&2
+if ! "$BIN" -h 2>&1 | grep -q ' openssl/'; then
+	echo "version output has no 'openssl/' feature token" >&2
 	exit 1
 fi
-if ! ldd "$BIN" | grep -q 'libcrypto'; then
-	echo "$BIN does not link libcrypto dynamically" >&2
+if ! "$BIN" -h 2>&1 | grep -q ' gost-engine/'; then
+	echo "version output has no 'gost-engine/' feature token" >&2
 	exit 1
 fi
-echo "--- OpenSSL checks: version token and libcrypto OK ---"
+if ! ldd "$BIN" | grep -q '/work/bin/lib/libcrypto'; then
+	echo "$BIN does not load libcrypto from /work/bin/lib" >&2
+	ldd "$BIN" >&2
+	exit 1
+fi
+if [ ! -f /work/bin/lib/gostprov.so ]; then
+	echo "vendored gostprov.so is missing from /work/bin/lib" >&2
+	exit 1
+fi
+echo "--- OpenSSL checks: version tokens, libcrypto and gostprov OK ---"
 
 echo "--- summary ---"
 stat -c 'parser3_bytes: %s' "$BIN"

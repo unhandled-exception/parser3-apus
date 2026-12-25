@@ -147,13 +147,28 @@ assert_eq "$HARDENING_SUMMARY" "none" "freebsd summary"
 # probe; a real build prints the chosen hardening set before failing on the
 # missing sources.
 sandbox="$TMP_ROOT/repo"
-mkdir -p "$sandbox/tools"
+mkdir -p "$sandbox/tools" "$sandbox/lib_src"
 cp "$ROOT/apus" "$sandbox/apus"
 cp -R "$ROOT/tools/apus" "$sandbox/tools/apus"
 cp "$ROOT/VERSION" "$sandbox/VERSION"
+for archive in "$ROOT"/lib_src/openssl-*.tar.gz "$ROOT"/lib_src/gost-engine-*.tar.gz; do
+	: > "$sandbox/lib_src/${archive##*/}"
+done
+openssl_version=$(for archive in "$ROOT"/lib_src/openssl-*.tar.gz; do
+	name=${archive##*/}
+	name=${name#openssl-}
+	printf '%s' "${name%.tar.gz}"
+done)
+gost_engine_version=$(for archive in "$ROOT"/lib_src/gost-engine-*.tar.gz; do
+	name=${archive##*/}
+	name=${name#gost-engine-}
+	printf '%s' "${name%.tar.gz}"
+done)
+expected_config=$(printf 'build: \nopenssl: %s\ngost-engine: %s' \
+	"$openssl_version" "$gost_engine_version")
 
 assert_exit 0 env CC="$TMP_ROOT/fake-none" "$sandbox/apus" build --print-config
-assert_eq "$LAST_OUTPUT" "build: " "print-config unchanged without probe"
+assert_eq "$LAST_OUTPUT" "$expected_config" "print-config unchanged without probe"
 
 assert_exit 1 env CC="$TMP_ROOT/fake-none" "$sandbox/apus" build
 assert_contains "$LAST_OUTPUT" "hardening: " "build prints hardening set"

@@ -16,9 +16,11 @@ CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 
 OPENSSL_INCLUDES=
 OPENSSL_LINT=0
-if command -v pkg-config >/dev/null 2>&1; then
-	OPENSSL_INCLUDES=$(pkg-config --cflags openssl 2>/dev/null || true)
+if [ -z "${OPENSSL_DIR-}" ]; then
+	OPENSSL_DIR="$ROOT/lib/openssl"
+	sh "$ROOT/tools/apus/build-openssl.sh"
 fi
+OPENSSL_INCLUDES="-I$OPENSSL_DIR/include"
 if printf '#include <openssl/core_names.h>\n#include <openssl/err.h>\n#include <openssl/evp.h>\n#include <openssl/kdf.h>\n#include <openssl/params.h>\n#include <openssl/opensslv.h>\n#if OPENSSL_VERSION_NUMBER < 0x30000000L\n#error OpenSSL 3.0 required\n#endif\n' | ${CC:-cc} -E -x c - $OPENSSL_INCLUDES >/dev/null 2>&1; then
 	OPENSSL_LINT=1
 fi
@@ -64,7 +66,7 @@ CPPCHECK_C_FILES="unit/test_sha2.c"
 TIDY_FILES="$CORE_LIB_SOURCES
 $TEST_SOURCES"
 if [ "$OPENSSL_LINT" != 1 ]; then
-	echo "lint: OpenSSL >= 3.0 headers not found" >&2
+	echo "lint: vendored OpenSSL >= 3.0 headers not found in $OPENSSL_DIR/include" >&2
 	exit 1
 fi
 

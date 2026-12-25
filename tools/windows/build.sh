@@ -3,10 +3,11 @@
 #
 # Runs in the MSYS2 MINGW64 shell (or another MinGW-w64 environment with the
 # same /mingw64 prefix layout). System dependencies come from pacman:
-# openssl >= 3.0 (required by ADR 0015), pcre2, libxml2, libxslt and hiredis.
-# Boehm GC is not packaged for MINGW64, so its vendored sources from lib_src
-# are built statically into build/windows/lib/gc. rabbitmq-c (AMQP) is built
-# from lib_src/ with cmake.
+# pcre2, libxml2, libxslt and hiredis. OpenSSL and gost-engine are vendored in
+# lib_src/ and built by this script (cmake and perl are required), like the
+# Unix apus build. Boehm GC is not packaged for MINGW64, so its vendored
+# sources from lib_src are built statically into build/windows/lib/gc.
+# rabbitmq-c (AMQP) is built from lib_src/ with cmake.
 #
 # The tracked parser3/ tree is copied to build/windows/parser3; the binary is
 # build/windows/parser3/src/targets/cgi/parser3.exe.
@@ -27,6 +28,10 @@ die() {
 	exit 1
 }
 
+jobs=$JOBS
+LIB_SRC="$ROOT/lib_src"
+. "$ROOT/tools/apus/vendored.sh"
+
 usage() {
 	cat <<'EOF'
 Usage: tools/windows/build.sh [--help]
@@ -41,10 +46,10 @@ Environment:
   PARSER_VERSION_SUFFIX, PARSER_AUTHOR_SUFFIX, PARSER_COPYRIGHT_LINE
                          explicit branding overrides, as in apus build
 
-Requires MSYS2 packages: mingw-w64-x86_64-gcc, make, pkgconf,
-mingw-w64-x86_64-openssl, mingw-w64-x86_64-pcre2,
-mingw-w64-x86_64-libxml2, mingw-w64-x86_64-libxslt,
-mingw-w64-x86_64-hiredis, mingw-w64-x86_64-cmake.
+Requires MSYS2 packages: mingw-w64-x86_64-gcc, make, perl, pkgconf,
+mingw-w64-x86_64-pcre2, mingw-w64-x86_64-libxml2,
+mingw-w64-x86_64-libxslt, mingw-w64-x86_64-hiredis,
+mingw-w64-x86_64-cmake.
 EOF
 }
 
@@ -54,7 +59,7 @@ case "${1-}" in
 	*) die "unknown option: $1" ;;
 esac
 
-for tool in gcc g++ make tar awk; do
+for tool in gcc g++ make tar awk perl; do
 	command -v "$tool" >/dev/null 2>&1 || die "'$tool' not found; run inside the MSYS2 MINGW64 shell"
 done
 [ -x "$PREFIX/bin/gcc.exe" ] || [ -x "$PREFIX/bin/gcc" ] || die "'$PREFIX' is not a MinGW-w64 prefix; set MINGW_PREFIX"
@@ -62,40 +67,12 @@ case "$(gcc -dumpmachine 2>/dev/null || true)" in
 	*mingw*) ;;
 	*) die "gcc is not MinGW-w64; run inside the MSYS2 MINGW64 shell" ;;
 esac
-[ -f "$PREFIX/include/openssl/evp.h" ] || die "OpenSSL headers not found in '$PREFIX/include' (install mingw-w64-x86_64-openssl)"
 [ -f "$PREFIX/include/pcre2.h" ] || die "PCRE2 headers not found in '$PREFIX/include' (install mingw-w64-x86_64-pcre2)"
 [ -f "$PREFIX/include/libxml2/libxml/parser.h" ] || die "libxml2 headers not found in '$PREFIX/include/libxml2' (install mingw-w64-x86_64-libxml2)"
 [ -f "$PREFIX/include/libxslt/xslt.h" ] || die "libxslt headers not found in '$PREFIX/include' (install mingw-w64-x86_64-libxslt)"
 [ -f "$PREFIX/include/hiredis/hiredis.h" ] || die "hiredis headers not found in '$PREFIX/include/hiredis' (install mingw-w64-x86_64-hiredis)"
 command -v cmake >/dev/null 2>&1 || die "cmake not found (install mingw-w64-x86_64-cmake)"
 
-check_openssl() {
-	[ -f "$PREFIX/lib/libcrypto.dll.a" ] || [ -f "$PREFIX/lib/libcrypto.a" ] || [ -f "$PREFIX/lib/crypto.lib" ] || [ -f "$PREFIX/lib/libcrypto.lib" ] || die "OpenSSL import library not found in '$PREFIX/lib' (install mingw-w64-x86_64-openssl)"
-	probe=$(mktemp -d "${TMPDIR:-/tmp}/apus-openssl-probe.XXXXXX") || die "cannot create OpenSSL probe directory"
-	cat > "$probe/probe.c" <<'PROBE'
-#include <openssl/opensslv.h>
-#if OPENSSL_VERSION_NUMBER < 0x30000000L
-#error OpenSSL 3.0 or newer is required
-#endif
-PROBE
-	if ! gcc -E -I"$PREFIX/include" "$probe/probe.c" > "$probe/probe.out" 2>&1; then
-		cat "$probe/probe.out" >&2
-		rm -rf "$probe"
-		die "OpenSSL 3.0 or newer headers are required in '$PREFIX/include' (install mingw-w64-x86_64-openssl)"
-	fi
-	openssl_major=$(printf '' | gcc -dM -E -I"$PREFIX/include" -include openssl/opensslv.h - 2>/dev/null | awk '$2=="OPENSSL_VERSION_MAJOR"{print $3; exit}')
-	[ -n "$openssl_major" ] || { rm -rf "$probe"; die "cannot determine OpenSSL major version from '$PREFIX/include/openssl/opensslv.h'"; }
-	openssl_dll="$PREFIX/bin/libcrypto-${openssl_major}-x64.dll"
-	[ -f "$openssl_dll" ] || { rm -rf "$probe"; die "OpenSSL runtime DLL not found: $openssl_dll"; }
-	[ -x "$PREFIX/bin/openssl.exe" ] || { rm -rf "$probe"; die "OpenSSL CLI not found: $PREFIX/bin/openssl.exe"; }
-	if ! "$PREFIX/bin/openssl.exe" list -providers > "$probe/providers" 2>&1 || [ ! -s "$probe/providers" ]; then
-		cat "$probe/providers" >&2
-		rm -rf "$probe"
-		die "OpenSSL providers check failed (openssl list -providers)"
-	fi
-	rm -rf "$probe"
-}
-check_openssl
 
 mkdir -p "$BUILD"
 
@@ -174,6 +151,13 @@ apply_branding() {
 build_gc
 build_amqp
 
+echo "--- building vendored OpenSSL and gost-engine ---"
+vendored_build_openssl
+vendored_build_gost
+
+OPENSSL_VERSION=$(apus_openssl_version) || die "cannot determine vendored OpenSSL version"
+GOST_ENGINE_VERSION=$(apus_gost_engine_version) || die "cannot determine vendored gost-engine version"
+
 echo "--- copying parser3 ---"
 copy_parser3
 echo "--- adapting parser3 copy for MinGW ---"
@@ -187,6 +171,9 @@ CXXFLAGS="${CXXFLAGS:--g -O2} -std=c++17 -Wno-narrowing -DGC_NOT_DLL"
 CFLAGS="${CFLAGS:--g -O2} -DGC_NOT_DLL"
 
 echo "--- configuring parser3 ---"
+OPENSSL_DIR="$LIB/openssl" \
+APUS_OPENSSL_VERSION="$OPENSSL_VERSION" \
+APUS_GOST_ENGINE_VERSION="$GOST_ENGINE_VERSION" \
 CFLAGS="$CFLAGS" CXXFLAGS="$CXXFLAGS" ./configure \
 	--prefix="$BUILD/install" \
 	--with-gc="$LIB/gc/lib" \
@@ -204,11 +191,34 @@ make -j"$JOBS"
 
 binary="$TREE/src/targets/cgi/parser3.exe"
 [ -x "$binary" ] || die "parser3.exe was not built"
+binary_dir="$TREE/src/targets/cgi"
+
+# Windows layout: libcrypto and gostprov sit next to parser3.exe.
+libcrypto_dll=
+for candidate in "$LIB"/openssl/bin/libcrypto-*.dll; do
+	[ -f "$candidate" ] || continue
+	libcrypto_dll=$candidate
+	break
+done
+[ -n "$libcrypto_dll" ] || die "vendored libcrypto DLL not found under $LIB/openssl/bin"
+gost_dll=$(vendored_gost_artifact "$LIB/gost") || die "vendored gostprov DLL not found under $LIB/gost"
+case "$gost_dll" in
+	*.dll) ;;
+	*) die "vendored gost provider is not a Windows DLL: $gost_dll" ;;
+esac
+cp "$libcrypto_dll" "$binary_dir/${libcrypto_dll##*/}"
+cp "$gost_dll" "$binary_dir/${gost_dll##*/}"
+
 version_line=$("$binary" -h 2>&1 | head -n 1)
 case "$version_line" in
-	*" openssl"*) ;;
+	*" openssl/"*) ;;
 	*) die "parser3.exe was built without the openssl feature token: $version_line" ;;
+esac
+case "$version_line" in
+	*" gost-engine/"*) ;;
+	*) die "parser3.exe was built without the gost-engine feature token: $version_line" ;;
 esac
 echo "--- windows build done ---"
 echo "binary:  $binary"
+echo "runtime: $binary_dir/${libcrypto_dll##*/} $binary_dir/${gost_dll##*/}"
 echo "$version_line"

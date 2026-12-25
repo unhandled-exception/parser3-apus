@@ -87,6 +87,29 @@ cd parser3-apus && ./apus build && ./apus version
 
 Ожидается `<base>-apus-X.Y.Z`; CHANGELOG в checkout содержит секцию `X.Y.Z`.
 
+## CVE-политика OpenSSL и `gost-engine`
+
+Apus сам отслеживает security-релизы OpenSSL 3.5 LTS и `gost-engine`:
+системного OpenSSL в сборке нет, поэтому обновление вендорного архива —
+наша ответственность (ADR 0021).
+
+1. При выходе security-релиза OpenSSL 3.5 LTS или `gost-engine` скачать
+   новый upstream-архив, сверить сумму с опубликованной поставщиком и
+   заменить им старый архив в `lib_src/` (старый файл удалить, чтобы
+   `apus build` видел ровно один архив).
+2. Обновить `lib_src/SHA256SUMS`, таблицы в `lib_src/README.md` и
+   `lib_src/THIRD_PARTY_NOTICES.md`, а также упоминания версии в ADR 0021 и
+   `docs/crypto.md`. Для `gost-engine` при необходимости обновить коммит
+   `libprov` в `tools/apus/vendored.sh` и его архив.
+3. Прогнать `./apus build --verify` и тесты (`./apus test all`, Docker-стенд);
+   при изменении состава флагов или CMake-требований — повторить спайк и
+   обновить ADR 0021 и `tools/apus/vendored.sh`.
+4. Выпустить патч-релиз Apus по обычной процедуре (ADR 0012) и описать
+   обновление в `CHANGELOG.md` со ссылкой на CVE/релиз поставщика.
+
+Апдейты, не затрагивающие безопасность, выпускаются обычным PR в `apus-dev`
+и попадают в ближайший релиз.
+
 ## Расширение и сервер (`parser3-apus-code`, `parser3-apus-lsp`)
 
 Версионирование расширения, сервера и приватных workspace-пакетов описано
