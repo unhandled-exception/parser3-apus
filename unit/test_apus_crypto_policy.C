@@ -400,6 +400,43 @@ int main() {
 	CHECK_STREQ(argon2_status_message(Argon2_status::Incomplete),
 		ARGON2_INCOMPLETE_HASH_STRING);
 
+	// digest algorithms, formats and options
+	CHECK_EQ(classify_digest_algorithm("md5"),
+		pa_apus_crypto::Digest_algorithm::Md5);
+	CHECK_EQ(classify_digest_algorithm("sha1"),
+		pa_apus_crypto::Digest_algorithm::Sha1);
+	CHECK_EQ(classify_digest_algorithm("sha256"),
+		pa_apus_crypto::Digest_algorithm::Sha256);
+	CHECK_EQ(classify_digest_algorithm("sha512"),
+		pa_apus_crypto::Digest_algorithm::Sha512);
+	CHECK_EQ(classify_digest_algorithm("streebog-256"),
+		pa_apus_crypto::Digest_algorithm::Streebog256);
+	CHECK_EQ(classify_digest_algorithm("streebog-512"),
+		pa_apus_crypto::Digest_algorithm::Streebog512);
+	CHECK_EQ(classify_digest_algorithm("shaX"),
+		pa_apus_crypto::Digest_algorithm::Unknown);
+	CHECK_EQ(classify_digest_algorithm("STREEBOG-256"),
+		pa_apus_crypto::Digest_algorithm::Unknown);
+
+	Digest_format digest_format = Digest_format::Hex;
+	CHECK(classify_digest_format("hex", digest_format));
+	CHECK_EQ(digest_format, Digest_format::Hex);
+	CHECK(classify_digest_format("base64", digest_format));
+	CHECK_EQ(digest_format, Digest_format::Base64);
+	CHECK(classify_digest_format("file", digest_format));
+	CHECK_EQ(digest_format, Digest_format::File);
+	CHECK(!classify_digest_format("base64url", digest_format));
+	CHECK(!classify_digest_format("HEX", digest_format));
+
+	CHECK_EQ(classify_digest_option("format"), Digest_option::Format);
+	CHECK_EQ(classify_digest_option("hmac"), Digest_option::Hmac);
+	CHECK_EQ(classify_digest_option("mode"), Digest_option::Unknown);
+
+	CHECK_STREQ(BAD_DIGEST_ALGORITHM,
+		"apus/crypto: algorithm must be md5, sha1, sha256, sha512, streebog-256 or streebog-512");
+	CHECK_STREQ(BAD_DIGEST_FORMAT,
+		"apus/crypto: format must be hex, base64 or file");
+
 	// strict UTF-8 for passwords
 	CHECK(valid_utf8("password"));
 	CHECK(valid_utf8(std::string("\xd0\xbf\xd0\xb0\xd1\x80\xd0\xbe\xd0\xbb\xd1\x8c")));

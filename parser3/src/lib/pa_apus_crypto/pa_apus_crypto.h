@@ -147,6 +147,17 @@ enum class KdfId : std::uint8_t {
 	HkdfSha256 = 1
 };
 
+/** Hash algorithm for digest() and hmac(). */
+enum class Digest_algorithm : std::uint8_t {
+	Unknown = 0,
+	Md5,
+	Sha1,
+	Sha256,
+	Sha512,
+	Streebog256,
+	Streebog512
+};
+
 /** Optional decrypt filter for the public adapter methods. */
 enum class Algo_filter : std::uint8_t {
 	Any,
@@ -263,6 +274,23 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 	const unsigned char *salt, std::size_t salt_len,
 	const unsigned char *info, std::size_t info_len,
 	std::size_t output_len);
+
+/** Message digest via OpenSSL EVP_MD_fetch. Streebog algorithms require the
+	vendored GOST provider and fail with PROVIDER_UNAVAILABLE and the static
+	message "GOST provider is not available" when it cannot be loaded.
+	Throws Error with a static message on invalid input or OpenSSL failure. */
+std::string digest(Digest_algorithm algorithm,
+	const unsigned char *data, std::size_t data_len);
+
+/** HMAC (RFC 2104) over data with key using the fetched EVP_MD for the
+	chosen algorithm; works with default provider digests and gostprov
+	Streebog. Validation and errors match digest(). */
+std::string hmac(Digest_algorithm algorithm,
+	const unsigned char *key, std::size_t key_len,
+	const unsigned char *data, std::size_t data_len);
+
+inline constexpr char GOST_PROVIDER_UNAVAILABLE_MESSAGE[] =
+	"GOST provider is not available";
 
 /** Runtime OpenSSL version string, e.g. "OpenSSL 3.0.2 15 Mar 2022". */
 const char *openssl_version() noexcept;

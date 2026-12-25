@@ -23,6 +23,7 @@
 #include "pa_charset.h"
 #include "pa_charsets.h"
 #include "pa_base64.h"
+#include "pa_common.h"
 #include "pa_apus_crypto.h"
 #include "pa_apus_crypto_openssl.h"
 #include "apus_crypto_policy.h"
@@ -709,6 +710,92 @@ static void _argon_verify(Request& r, MethodParams& params) {
 	r.write(VBool::get(match));
 }
 
+static void write_digest_output(Request& r, const std::string &digest,
+		apus_crypto_policy::Digest_format format) {
+	switch(format) {
+	case apus_crypto_policy::Digest_format::Hex:
+		r.write(*new String(
+			hex_string((unsigned char *)digest.data(), digest.size(), false),
+			String::L_CLEAN));
+		break;
+	case apus_crypto_policy::Digest_format::Base64:
+		r.write(*new String(
+			pa_base64_encode(digest.data(), digest.size(), Base64Options(false)),
+			String::L_CLEAN));
+		break;
+	case apus_crypto_policy::Digest_format::File: {
+		VFile& result = *new VFile;
+		result.set_binary(false, pa_strdup(digest.data(), digest.size()),
+			digest.size());
+		r.write(result);
+		break;
+	}
+	}
+}
+
+static void _digest(Request& r, MethodParams& params) {
+	const String *algorithm_text = params[0].get_string();
+	pa_apus_crypto::Digest_algorithm algorithm = algorithm_text
+		? apus_crypto_policy::classify_digest_algorithm(
+			std::string_view(algorithm_text->cstr(), algorithm_text->length()))
+		: pa_apus_crypto::Digest_algorithm::Unknown;
+	if(algorithm == pa_apus_crypto::Digest_algorithm::Unknown)
+		throw Exception(PARSER_RUNTIME, 0,
+			apus_crypto_policy::BAD_DIGEST_ALGORITHM);
+
+	std::string data = get_data(params[1], r);
+	ScopedWipe data_guard(data);
+
+	apus_crypto_policy::Digest_format format =
+		apus_crypto_policy::Digest_format::Hex;
+	std::string hmac_key;
+	ScopedWipe hmac_key_guard(hmac_key);
+	bool has_hmac = false;
+
+	if(params.count() > 2)
+	if(HashStringValue *options_hash = params.as_hash(2))
+		visit_options(*options_hash, [&](const Option_pair &option) {
+			const String::Body &key = option.key;
+			const std::string_view key_text(key.cstr(), key.length());
+			Value &value = apus_option_value(r, *option.value,
+				APUS_CRYPTO_CLASS);
+			switch(apus_crypto_policy::classify_digest_option(key_text)) {
+			case apus_crypto_policy::Digest_option::Format: {
+				const String *format_value = value.get_string();
+				if(!format_value
+						|| !apus_crypto_policy::classify_digest_format(
+							std::string_view(format_value->cstr(),
+								format_value->length()), format))
+					throw Exception(PARSER_RUNTIME, 0,
+						apus_crypto_policy::BAD_DIGEST_FORMAT);
+				break;
+			}
+			case apus_crypto_policy::Digest_option::Hmac:
+				hmac_key = get_bytes_value(value, r, "hmac");
+				has_hmac = true;
+				break;
+			default:
+				throw Exception(PARSER_RUNTIME, 0,
+					apus_crypto_policy::INVALID_OPTION);
+			}
+		});
+
+	throw_if_interrupted(r);
+	std::string digest;
+	try {
+		digest = has_hmac
+			? pa_apus_crypto::hmac(algorithm,
+				(const unsigned char *)hmac_key.data(), hmac_key.size(),
+				(const unsigned char *)data.data(), data.size())
+			: pa_apus_crypto::digest(algorithm,
+				(const unsigned char *)data.data(), data.size());
+	} catch(const Error &error) {
+		apus_crypto_fail(error);
+	}
+	throw_if_interrupted(r);
+	write_digest_output(r, digest, format);
+}
+
 // static fields
 
 Value* VApusCrypto::get_element(const String& aname) {
@@ -734,6 +821,7 @@ Value* VApusCrypto::get_element(const String& aname) {
 MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("aesEncrypt", Method::CT_STATIC, _aes_encrypt, 2, 3);
 	add_native_method("aesDecrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
+	add_native_method("digest", Method::CT_STATIC, _digest, 2, 3);
 	add_native_method("genKey", Method::CT_STATIC, _genkey, 0, 1);
 	add_native_method("genPassword", Method::CT_STATIC, _genpassword, 0, 1);
 	add_native_method("argonCrypt", Method::CT_STATIC, _argon_crypt, 1, 2);

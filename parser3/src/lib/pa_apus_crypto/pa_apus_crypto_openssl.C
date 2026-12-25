@@ -55,6 +55,8 @@ namespace {
 
 constexpr char CIPHER_FAILED[] = "OpenSSL cipher operation failed";
 constexpr char MAC_FAILED[] = "OpenSSL HMAC-SHA256 operation failed";
+constexpr char DIGEST_FAILED[] = "OpenSSL digest operation failed";
+constexpr char HMAC_FAILED[] = "OpenSSL HMAC operation failed";
 constexpr char KDF_FAILED[] = "OpenSSL HKDF-SHA256 operation failed";
 constexpr char ARGON2_FAILED[] = "OpenSSL Argon2id operation failed";
 constexpr char GOST_PROVIDER_FAILED[] = "GOST provider is not available";
@@ -88,6 +90,8 @@ private:
 
 using CipherHandle = OpenSslHandle<EVP_CIPHER, EVP_CIPHER_free>;
 using CipherContext = OpenSslHandle<EVP_CIPHER_CTX, EVP_CIPHER_CTX_free>;
+using MdHandle = OpenSslHandle<EVP_MD, EVP_MD_free>;
+using MdContext = OpenSslHandle<EVP_MD_CTX, EVP_MD_CTX_free>;
 using MacHandle = OpenSslHandle<EVP_MAC, EVP_MAC_free>;
 using MacContext = OpenSslHandle<EVP_MAC_CTX, EVP_MAC_CTX_free>;
 using KdfHandle = OpenSslHandle<EVP_KDF, EVP_KDF_free>;
@@ -294,6 +298,88 @@ std::string hmac_sha256(const unsigned char *key, std::size_t key_len,
 			|| out_len != SHA256_BYTES)
 		openssl_fail(MAC_FAILED);
 	return std::string((const char *)out.data(), out_len);
+}
+
+namespace {
+
+std::string evp_digest_parts(const EVP_MD *md, const char *failure,
+		const unsigned char *first, std::size_t first_len,
+		const unsigned char *second, std::size_t second_len) {
+	if(!md || (first_len && !first) || (second_len && !second))
+		openssl_fail(failure);
+	int digest_size = EVP_MD_get_size(md);
+	if(digest_size <= 0)
+		openssl_fail(failure);
+	MdContext ctx(EVP_MD_CTX_new());
+	if(!ctx.get() || !EVP_DigestInit_ex2(ctx.get(), md, nullptr))
+		openssl_fail(failure);
+	if(first_len && !EVP_DigestUpdate(ctx.get(), first, first_len))
+		openssl_fail(failure);
+	if(second_len && !EVP_DigestUpdate(ctx.get(), second, second_len))
+		openssl_fail(failure);
+	std::string out(static_cast<std::size_t>(digest_size), '\0');
+	unsigned int out_len = 0;
+	if(!EVP_DigestFinal_ex(ctx.get(), (unsigned char *)&out[0], &out_len)
+			|| out_len != static_cast<unsigned int>(digest_size))
+		openssl_fail(failure);
+	return out;
+}
+
+} // namespace
+
+std::string digest(const char *md_name,
+		const unsigned char *data, std::size_t data_len) {
+	if(!md_name || (data_len && !data))
+		openssl_fail(DIGEST_FAILED);
+	MdHandle md(EVP_MD_fetch(nullptr, md_name, nullptr));
+	if(!md.get())
+		openssl_fail(DIGEST_FAILED);
+	return evp_digest_parts(md.get(), DIGEST_FAILED, data, data_len, nullptr, 0);
+}
+
+std::string hmac(const char *md_name,
+		const unsigned char *key, std::size_t key_len,
+		const unsigned char *data, std::size_t data_len) {
+	if(!md_name || (key_len && !key) || (data_len && !data))
+		openssl_fail(HMAC_FAILED);
+	MdHandle md(EVP_MD_fetch(nullptr, md_name, nullptr));
+	if(!md.get())
+		openssl_fail(HMAC_FAILED);
+	const int block_size = EVP_MD_get_block_size(md.get());
+	const int digest_size = EVP_MD_get_size(md.get());
+	if(block_size <= 0 || digest_size <= 0)
+		openssl_fail(HMAC_FAILED);
+
+	std::string key_hash;
+	ScopedWipe key_hash_guard(key_hash);
+	const unsigned char *actual_key = key;
+	std::size_t actual_key_len = key_len;
+	if(key_len > static_cast<std::size_t>(block_size)) {
+		key_hash = evp_digest_parts(md.get(), HMAC_FAILED, key, key_len,
+			nullptr, 0);
+		actual_key = (const unsigned char *)key_hash.data();
+		actual_key_len = key_hash.size();
+		if(actual_key_len != static_cast<std::size_t>(digest_size))
+			openssl_fail(HMAC_FAILED);
+	}
+
+	std::string block(static_cast<std::size_t>(block_size), '\0');
+	ScopedWipe block_guard(block);
+	std::memset(&block[0], 0x36, block.size());
+	for(std::size_t i = 0; i < actual_key_len; i++)
+		block[i] = static_cast<char>(static_cast<unsigned char>(block[i])
+			^ actual_key[i]);
+	std::string inner = evp_digest_parts(md.get(), HMAC_FAILED,
+		(const unsigned char *)block.data(), block.size(), data, data_len);
+	ScopedWipe inner_guard(inner);
+
+	std::memset(&block[0], 0x5c, block.size());
+	for(std::size_t i = 0; i < actual_key_len; i++)
+		block[i] = static_cast<char>(static_cast<unsigned char>(block[i])
+			^ actual_key[i]);
+	return evp_digest_parts(md.get(), HMAC_FAILED,
+		(const unsigned char *)block.data(), block.size(),
+		(const unsigned char *)inner.data(), inner.size());
 }
 
 std::string argon2id_hash(const unsigned char *password,

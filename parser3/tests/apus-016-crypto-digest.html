@@ -1,0 +1,100 @@
+@main[]
+$m1[012345678901234567890123456789012345678901234567890123456789012]
+$m2[^file::base64[binary;m2.bin;0eUg4uXy8OgsINHy8Ojh7uboIOLt8/boLCDi5f7y+iDxIOzu8P8g8fLw5evg7Ogg7eAg9fDg4fD7/yDv6/rq+yDI4+7w5eL7]]
+$bin[^file::create[binary data;$.mode[binary]]]
+$m2file[$m2]
+$keyfile[^file::create[keyfile;$.mode[text]]]
+$longkey[012345678901234567890123456789012345678901234567890123456789012345678901234]
+$empty[]
+
+Parity with math:digest
+^check[md5 hex;md5;$m1;$.format[hex]]
+^check[md5 base64;md5;$m1;$.format[base64]]
+^checkfile[md5 file;md5;$m1;$.format[file]]
+^check[sha1 hex;sha1;$m1;$.format[hex]]
+^check[sha1 base64;sha1;$m1;$.format[base64]]
+^checkfile[sha1 file;sha1;$m1;$.format[file]]
+^check[sha256 hex;sha256;$m1;$.format[hex]]
+^check[sha256 base64;sha256;$m1;$.format[base64]]
+^checkfile[sha256 file;sha256;$m1;$.format[file]]
+^check[sha512 hex;sha512;$m1;$.format[hex]]
+^check[sha512 base64;sha512;$m1;$.format[base64]]
+^checkfile[sha512 file;sha512;$m1;$.format[file]]
+
+Data file
+^check[md5 file data;md5;$bin;$.format[hex]]
+^check[sha256 file data;sha256;$bin;$.format[base64]]
+
+HMAC with string key
+^check[md5 hmac;md5;$m1;$.format[hex] $.hmac[pwd]]
+^check[sha1 hmac;sha1;$m1;$.format[hex] $.hmac[pwd]]
+^check[sha256 hmac base64;sha256;$m1;$.format[base64] $.hmac[pwd]]
+^check[sha512 hmac;sha512;$m1;$.format[hex] $.hmac[pwd]]
+^check[sha256 hmac empty;sha256;$m1;$.format[hex] $.hmac[]]
+^check[sha256 hmac empty var;sha256;$m1;$.format[hex] $.hmac[$empty]]
+^check[sha256 hmac long;sha256;$m1;$.format[hex] $.hmac[$longkey]]
+^check[sha512 hmac long;sha512;$m1;$.format[hex] $.hmac[$longkey$longkey]]
+
+HMAC with file key
+^check[sha256 hmac file;sha256;$m1;$.format[hex] $.hmac[$keyfile]]
+^check[sha512 hmac file;sha512;$m1;$.format[base64] $.hmac[$keyfile]]
+^checkfile[sha256 hmac file format;sha256;$m1;$.format[file] $.hmac[$keyfile]]
+
+Streebog RFC 6986
+$s256m1[^apus/crypto:digest[streebog-256;$m1]]
+$t[^reflection:tainting[$s256m1]]
+S256 M1: ^if($s256m1 eq '9d151eefd8590b89daa6ba6cb74af9275dd051026bb149a452fd84e5e57b5500'){ok}{bad}
+S256 M1 taint: ^if(^t.match[^^0+\z][]){clean}{tainted}
+S512 M1: ^if(^apus/crypto:digest[streebog-512;$m1] eq '1b54d01a4af5b9d5cc3d86d68d285462b19abc2475222f35c085122be4ba1ffa00ad30f8767b3a82384c6574f024c311e2a481332b08ef7f41797891c1646f48'){ok}{bad}
+S256 M2: ^if(^apus/crypto:digest[streebog-256;$m2] eq '9dd2fe4e90409e5da87f53976d7405b0c0cac628fc669a741d50063c557e8f50'){ok}{bad}
+S512 M2: ^if(^apus/crypto:digest[streebog-512;$m2] eq '1e88e62226bfca6f9994f1f2d51569e0daf8475a3b0fe61a5300eee46d961376035fe83549ada2b8620fcd7c496ce5b33f0cb9dddc2b6460143b03dabac9fb28'){ok}{bad}
+$sf[^apus/crypto:digest[streebog-512;$m2file;$.format[file]]]
+$st[^reflection:tainting[$sf.text]]
+S512 file: ^if(^sf.base64[$.wrap(false)] eq 'HojmIia/ym+ZlPHy1RVp4Nr4R1o7D+YaUwDu5G2WE3YDX+g1Sa2iuGIPzXxJbOWzPwy53dwrZGAUOwPausn7KA=='){ok}{bad}
+S512 file taint: ^if(^st.match[T]){tainted}{clean}
+
+HMAC-Streebog RFC 7836
+$hkey[^file::base64[binary;hkey.bin;AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=]]
+$ht[^file::base64[binary;ht.bin;ASa9uHgAryFDQUVlY3gBAA==]]
+HMAC256: ^if(^apus/crypto:digest[streebog-256;$ht;$.hmac[$hkey]] eq 'a1aa5f7de402d7b3d323f2991c8d4534013137010a83754fd0af6d7cd4922ed9'){ok}{bad}
+HMAC512: ^if(^apus/crypto:digest[streebog-512;$ht;$.hmac[$hkey]] eq 'a59bab22ecae19c65fbde6e5f4e9f5d8549d31f037f9df9b905500e171923a773d5f1530f2ed7e964cb2eedc29e9ad2f3afe93b2814f79f5000ffc0366c251e6'){ok}{bad}
+
+Errors
+Algo: ^try-catch{^apus/crypto:digest[LEAKCANARY-ALGO;$m1]}
+Format: ^try-catch{^apus/crypto:digest[md5;$m1;$.format[LEAKCANARY-FORMAT]]}
+Format bool: ^try-catch{^apus/crypto:digest[md5;$m1;$.format(true)]}
+Option: ^try-catch{^apus/crypto:digest[md5;$m1;$.LEAKCANARY[1]]}
+Data: ^try-catch{^apus/crypto:digest[md5;^array::create[x]]}
+Hmac: ^try-catch{^apus/crypto:digest[md5;$m1;$.hmac[^array::create[x]]]}
+Arity zero: ^try-catch{^apus/crypto:digest[]}
+Arity one: ^try-catch{^apus/crypto:digest[md5]}
+Arity four: ^try-catch{^apus/crypto:digest[md5;$m1;$.format[hex];extra]}
+Changed option: $h[$.format{^h.delete[format]hex}]
+^try-catch{^apus/crypto:digest[md5;$m1;$h]} count=[^h._count[]]
+
+@check[sLabel;sAlgo;sData;sOpts]
+$a[^apus/crypto:digest[$sAlgo;$sData;$sOpts]]
+$b[^math:digest[$sAlgo;$sData;$sOpts]]
+$ta[^reflection:tainting[$a]]
+$tb[^reflection:tainting[$b]]
+^if($a eq $b){
+	^if($ta eq $tb){
+		^if(^ta.match[T]){$sLabel : tainted}{$sLabel : ok}
+	}{
+		$sLabel : taint differs
+	}
+}{
+	$sLabel : bytes differ
+}
+
+@checkfile[sLabel;sAlgo;sData;sOpts]
+$a[^apus/crypto:digest[$sAlgo;$sData;$sOpts]]
+$b[^math:digest[$sAlgo;$sData;$sOpts]]
+$ja[^json:string[$a;$.file[base64]]]
+$jb[^json:string[$b;$.file[base64]]]
+$ta[^reflection:tainting[$a.text]]
+^if($ja eq $jb){
+	^if(^ta.match[T]){$sLabel : tainted}{$sLabel : ok}
+}{
+	$sLabel : bytes differ
+}

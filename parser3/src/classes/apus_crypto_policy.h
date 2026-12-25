@@ -30,6 +30,10 @@ inline constexpr const char *const OPTIONS_CHANGED =
 	"apus/crypto: options hash was changed by an option value";
 inline constexpr const char *const BAD_FORMAT =
 	"apus/crypto: only base64 or base64url format is supported";
+inline constexpr const char *const BAD_DIGEST_ALGORITHM =
+	"apus/crypto: algorithm must be md5, sha1, sha256, sha512, streebog-256 or streebog-512";
+inline constexpr const char *const BAD_DIGEST_FORMAT =
+	"apus/crypto: format must be hex, base64 or file";
 inline constexpr const char *const BAD_MODE = "apus/crypto: mode must be gcm or cbc";
 inline constexpr const char *const BAD_BITS =
 	"apus/crypto: bits must be 128, 192 or 256";
@@ -62,6 +66,62 @@ enum class Format : std::uint8_t {
 	Base64,
 	Base64Url
 };
+
+enum class Digest_format : std::uint8_t {
+	Hex,
+	Base64,
+	File
+};
+
+enum class Digest_option : std::uint8_t {
+	Unknown,
+	Format,
+	Hmac
+};
+
+inline constexpr pa_apus_crypto::Digest_algorithm classify_digest_algorithm(
+		std::string_view name) noexcept {
+	using Algorithm = pa_apus_crypto::Digest_algorithm;
+	if(name == "md5")
+		return Algorithm::Md5;
+	if(name == "sha1")
+		return Algorithm::Sha1;
+	if(name == "sha256")
+		return Algorithm::Sha256;
+	if(name == "sha512")
+		return Algorithm::Sha512;
+	if(name == "streebog-256")
+		return Algorithm::Streebog256;
+	if(name == "streebog-512")
+		return Algorithm::Streebog512;
+	return Algorithm::Unknown;
+}
+
+inline bool classify_digest_format(std::string_view value,
+		Digest_format &format) noexcept {
+	if(value == "hex") {
+		format = Digest_format::Hex;
+		return true;
+	}
+	if(value == "base64") {
+		format = Digest_format::Base64;
+		return true;
+	}
+	if(value == "file") {
+		format = Digest_format::File;
+		return true;
+	}
+	return false;
+}
+
+inline constexpr Digest_option classify_digest_option(
+		std::string_view key) noexcept {
+	if(key == "format")
+		return Digest_option::Format;
+	if(key == "hmac")
+		return Digest_option::Hmac;
+	return Digest_option::Unknown;
+}
 
 inline Format classify_format(std::string_view value) noexcept {
 	if(value == "base64")

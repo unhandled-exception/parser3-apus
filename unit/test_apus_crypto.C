@@ -835,6 +835,61 @@ static void check_message_is_data_free(const std::string &message,
 
 // The public error contract: messages name only fields, lengths and positions.
 // Secret, plaintext and the envelope itself must never be echoed.
+static void test_digest_and_hmac() {
+	const std::string message = "abc";
+	const struct {
+		Digest_algorithm algorithm;
+		const char *expected;
+	} vectors[] = {
+		{ Digest_algorithm::Md5,
+			"900150983cd24fb0d6963f7d28e17f72" },
+		{ Digest_algorithm::Sha1,
+			"a9993e364706816aba3e25717850c26c9cd0d89d" },
+		{ Digest_algorithm::Sha256,
+			"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" },
+		{ Digest_algorithm::Sha512,
+			"ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
+			"2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f" }
+	};
+	for(const auto &vector : vectors) {
+		std::string actual = to_hex(digest(vector.algorithm,
+			(const unsigned char *)message.data(), message.size()));
+		check(actual == vector.expected, "digest standard vector");
+	}
+
+	// RFC 4231 test case 1: 20-byte 0x0b key, data "Hi There".
+	const std::string rfc_key(20, (char)0x0b);
+	const std::string rfc_data = "Hi There";
+	check(to_hex(hmac(Digest_algorithm::Sha256,
+		(const unsigned char *)rfc_key.data(), rfc_key.size(),
+		(const unsigned char *)rfc_data.data(), rfc_data.size()))
+		== "b0344c61d8db38535ca8afceaf0bf12b"
+		   "881dc200c9833da726e9376c2e32cff7",
+		"HMAC-SHA256 RFC 4231 case 1");
+
+	// RFC 4231 test case 6: key longer than the SHA-256 block.
+	const std::string long_key(131, (char)0xaa);
+	const std::string long_data =
+		"Test Using Larger Than Block-Size Key - Hash Key First";
+	check(to_hex(hmac(Digest_algorithm::Sha256,
+		(const unsigned char *)long_key.data(), long_key.size(),
+		(const unsigned char *)long_data.data(), long_data.size()))
+		== "60e431591ee0b67f0d8a26aacbf5b77f"
+		   "8e0bc6213728c5140546040f0ee37f54",
+		"HMAC-SHA256 RFC 4231 case 6");
+
+	check(error_code([&] {
+		digest(Digest_algorithm::Unknown, (const unsigned char *)"x", 1);
+	}) == Error::Code::BAD_INPUT, "digest rejects unknown algorithm");
+	check(error_code([&] {
+		digest(Digest_algorithm::Sha256, nullptr, 1);
+	}) == Error::Code::BAD_INPUT, "digest rejects null data");
+	check(error_code([&] {
+		hmac(Digest_algorithm::Sha256, nullptr, 1,
+			(const unsigned char *)"x", 1);
+	}) == Error::Code::BAD_INPUT, "hmac rejects null key");
+}
+
 static void test_errors_carry_no_data() {
 	const std::string secret = "data-free-secret-MARKER";
 	const std::string plaintext = "data-free-plaintext-MARKER";
@@ -962,6 +1017,7 @@ int main() {
 	test_validation();
 	test_error_messages();
 	test_errors_carry_no_data();
+	test_digest_and_hmac();
 	test_openssl_wrappers();
 	test_genpassword();
 	if(failures) {
