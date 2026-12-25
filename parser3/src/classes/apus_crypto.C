@@ -62,9 +62,10 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 
 // helpers
 
-/// Returns VFile for VFile or a VObject with a file-like scalar; null for
-/// other types. VObject::as_vfile() reports a missing scalar as an upstream
-/// parser.runtime error, which maps to null for the class-level error text.
+/// Возвращает VFile для VFile или VObject с file-скаляром; для остальных
+/// типов — null. Отсутствие file-скаляра VObject::as_vfile() сообщает
+/// ошибкой parser.runtime апстрима, которую переводим в null, чтобы
+/// вызывающий код выдал статический текст ошибки класса.
 static VFile *try_file_value(Value& value) {
 	if(VFile *file = dynamic_cast<VFile *>(&value))
 		return file;
