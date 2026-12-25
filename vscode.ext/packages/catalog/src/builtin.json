@@ -816,7 +816,7 @@
               "optional": true
             }
           ],
-          "description": "decrypts a P3C envelope from a P3C token, returns tainted String, text file or binary file\nmode, key size, IV, tag and charset are read from envelope\nboth alphabets, whitespace and padding are accepted on read; other characters are not\nString with \\x00 is rejected; use a binary envelope",
+          "description": "decrypts a P3C envelope from a P3C token (string or file), returns tainted String, text file or binary file\nmode, key size, IV, tag and charset are read from envelope\nboth alphabets, whitespace and padding are accepted on read; other characters are not\nString with \\x00 is rejected; use a binary envelope",
           "options": [
             {
               "name": "format",
