@@ -40,3 +40,10 @@ Hash: ^try-catch{^apus/crypto:aesDecrypt[$.x[1];$secret]}
 Date: ^try-catch{^apus/crypto:aesDecrypt[^date::create(1970;5;9);$secret]}
 $badFile[^file::create[not-base64!;$.mode[text]]]
 Bad file base64: ^try-catch{^apus/crypto:aesDecrypt[$badFile;$secret]}
+$badObject[^BadToken::create[]]
+Object: ^try-catch{^apus/crypto:aesDecrypt[$badObject;$secret]}
+
+@CLASS
+BadToken
+
+@create[]

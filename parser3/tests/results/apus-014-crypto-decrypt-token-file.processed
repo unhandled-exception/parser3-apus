@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 822
+Content-Length: 933
 
 String token
 String: hello P3C
@@ -27,3 +27,6 @@ Comment: apus/crypto: token must be string or file
 Bad file base64: Exception type: base64.format,
 Source: aesDecrypt,
 Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
+Object: Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: token must be string or file

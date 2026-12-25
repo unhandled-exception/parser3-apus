@@ -143,7 +143,7 @@ AES — симметричный блочный шифр: он шифрует �
 
 Ошибки:
 
-- `data` не строка/файл — `apus/crypto: token must be string or file`;
+- `data` не строка/файл — статическая ошибка `apus/crypto: token must be string or file` (текст сохраняет имя `token`);
 - `$.format` не `base64url`/`base64` — `apus/crypto: only base64 or base64url format is supported`;
 - неизвестная опция — `apus/crypto: called with invalid option`;
 - `^break`/`^continue`/`^return` в значении опции — `apus/crypto: <skip> is not allowed in option value`;
