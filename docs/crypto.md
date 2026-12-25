@@ -25,7 +25,7 @@
 - Класс сравнивает CBC HMAC-тег и хеш Argon2id в `argon2idVerify` через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
 - До и после тяжёлых криптоопераций (`aesEncrypt`, `aesDecrypt`, `argon2idCrypt`, `argon2idVerify`) класс проверяет `SKIP_INTERRUPTED`: `$response:timeout` прерывает запрос после завершения операции; Argon2id и AES на прерываемые части не дробятся.
 - Wire-формат P3C, legacy `cbc-no-iv`, KAT/golden, taint и контракт затирания секретов (ADR 0013) не изменились.
-- В строке версии всегда есть токены `openssl/<ver>` и `gost-engine/<ver>` (`bin/parser3 -h`, `$env:PARSER_VERSION`), например `openssl/3.5.10 gost-engine/3.0.5`. Версии берутся из имён вендорных архивов; рантайм-доступность ГОСТ-провайдера по-прежнему показывает `gostAvailable[]` (T8c).
+- В строке версии всегда есть токены `openssl/<ver>` и `gost-engine/<ver>` (`bin/parser3 -h`, `$env:PARSER_VERSION`), например `openssl/3.5.10 gost-engine/3.0.5`. Версии берутся из имён вендорных архивов; рантайм-доступность ГОСТ-провайдера будет показывать `gostAvailable[]` (T8c).
 - Argon2id остаётся vendored reference Argon2 с `ARGON2_NO_THREADS` и PHC-строкой, а не `EVP_KDF`: Argon2 KDF появился в OpenSSL только в 3.2; перевод на `EVP_KDF` `ARGON2ID` — отдельный тикет T8e (ADR 0004).
 
 ### Windows (unit-сборки)
@@ -40,7 +40,7 @@ MSVC (`unit\build-msvc.cmd`):
 unit\build-msvc.cmd
 ```
 
-По умолчанию скрипт вызывает `tools\windows\build-openssl.cmd` и собирает vendored OpenSSL в `lib\openssl` (`include\`, `lib\libcrypto.lib`, `bin\libcrypto-3-x64.dll`); нужны MSVC-окружение (`vcvars`), `nmake`, `tar` и Perl. Скрипт ищет DLL `libcrypto-<major>-x64.dll` в `bin\`, а если её там нет — в `PATH`, копирует её к тестовым `.exe` и проверяет мажорную версию заголовков. Аргументы-переключатели (`openssl`, `OPENSSL=1`, `WITH_OPENSSL=1`) удалены.
+По умолчанию скрипт вызывает `tools\windows\build-openssl.cmd` и собирает vendored OpenSSL в `lib\openssl` (`include\`, `lib\libcrypto.lib`, `bin\libcrypto-3-x64.dll`); нужны MSVC-окружение (`vcvars`), `nmake`, `tar` и Perl; OpenSSL собирается с `no-asm` (без NASM). Скрипт ищет DLL `libcrypto-<major>-x64.dll` в `bin\`, а если её там нет — в `PATH`, копирует её к тестовым `.exe` и проверяет мажорную версию заголовков. Аргументы-переключатели (`openssl`, `OPENSSL=1`, `WITH_OPENSSL=1`) удалены.
 
 MinGW/MSYS2 (`unit/Makefile`):
 

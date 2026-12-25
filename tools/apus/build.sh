@@ -314,16 +314,6 @@ resolve_lto_flags
 
 ################################## Sources ##################################
 
-sha256_file() {
-	if command -v sha256sum >/dev/null 2>&1; then
-		sha256sum "$1" | awk '{print $1}'
-	elif command -v shasum >/dev/null 2>&1; then
-		shasum -a 256 "$1" | awk '{print $1}'
-	else
-		openssl dgst -sha256 "$1" | awk '{print $NF}'
-	fi
-}
-
 verify_sources() {
 	[ -f "$LIB_SRC/SHA256SUMS" ] || die "missing $LIB_SRC/SHA256SUMS"
 	bad=0
@@ -334,7 +324,7 @@ verify_sources() {
 			bad=1
 			continue
 		fi
-		actual=$(sha256_file "$LIB_SRC/$name")
+		actual=$(apus_sha256_file "$LIB_SRC/$name")
 		if [ "$actual" != "$sum" ]; then
 			echo "apus build: checksum mismatch for $name" >&2
 			echo "  expected $sum" >&2

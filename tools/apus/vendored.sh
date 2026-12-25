@@ -68,7 +68,7 @@ vendored_stamp_matches() {
 	[ -f "$1/.apus-version" ] && [ "$(tr -d '\r\n' < "$1/.apus-version")" = "$2" ]
 }
 
-vendored_sha256_file() {
+apus_sha256_file() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | awk '{print $1}'
 	elif command -v shasum >/dev/null 2>&1; then
@@ -91,7 +91,7 @@ vendored_verify_archive() {
 	[ -f "$LIB_SRC/$_name" ] || die "missing $LIB_SRC/$_name"
 	_expected=$(awk -v n="$_name" '$2 == n { print $1; exit }' "$LIB_SRC/SHA256SUMS")
 	[ -n "$_expected" ] || die "no checksum for $_name in $LIB_SRC/SHA256SUMS"
-	_actual=$(vendored_sha256_file "$LIB_SRC/$_name")
+	_actual=$(apus_sha256_file "$LIB_SRC/$_name")
 	[ "$_actual" = "$_expected" ] || die "checksum mismatch for $_name"
 }
 

@@ -100,7 +100,7 @@ Apus сам отслеживает security-релизы OpenSSL 3.5 LTS и `go
 2. Обновить `lib_src/SHA256SUMS`, таблицы в `lib_src/README.md` и
    `lib_src/THIRD_PARTY_NOTICES.md`, а также упоминания версии в ADR 0021 и
    `docs/crypto.md`. Для `gost-engine` при необходимости обновить коммит
-   `libprov` в `tools/apus/openssl-flags.txt` и его архив.
+   `libprov` в `tools/apus/vendored.sh` и его архив.
 3. Прогнать `./apus build --verify` и тесты (`./apus test all`, Docker-стенд);
    при изменении состава флагов или CMake-требований — повторить спайк и
    обновить ADR 0021 и `tools/apus/openssl-flags.txt`.

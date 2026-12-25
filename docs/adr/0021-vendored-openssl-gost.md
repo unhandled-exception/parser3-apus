@@ -38,6 +38,12 @@ Argon2 KDF и других нужных функций), а сборка с �
   копируется. Системный OpenSSL, `pkg-config` и `libssl-dev` не
   используются; `cmake` и `perl` обязательны всегда. Старые флаги
   `--with-openssl` и `--with-system-openssl` отвергаются с подсказкой.
+- **Windows и `no-asm`.** MSVC-помощник `tools/windows/build-openssl.cmd`
+  собирает OpenSSL с тем же набором алгоритмов и флагов из
+  `tools/apus/openssl-flags.txt`, но добавляет `no-asm`: в MSVC unit-сборке
+  нет NASM, ассемблерные оптимизации там не нужны. Это ограничение сборочной
+  площадки, а не отдельный профиль алгоритмов; MinGW-сборка использует общий
+  набор без `no-asm`.
 - **Сборка gost-engine.** CMake запускается с `OPENSSL_ROOT_DIR` на вендорный
   OpenSSL, `OPENSSL_ENGINES_DIR` (требуется CMake-проектом, даже при
   выключенном engine), `-DGOST_BUILD_ENGINE=OFF` и
@@ -96,7 +102,7 @@ Argon2 KDF и других нужных функций), а сборка с �
   (C++ `static_assert`, работает без запуска). `pa_version.h` формирует
   токены `openssl/<ver>` и `gost-engine/<ver>` (без префикса `v`), например
   `openssl/3.5.10 gost-engine/3.0.5`; они компиляционные и присутствуют
-  всегда. Рантайм-доступность ГОСТ-провайдера показывает отдельный
+  всегда. Рантайм-доступность ГОСТ-провайдера будет показывать отдельный
   `gostAvailable[]` (T8c). `--print-config` и `build/receipt.txt` фиксируют
   `openssl:` и `gost-engine:`.
 - **CVE-политика.** Apus сам отслеживает security-релизы OpenSSL 3.5 LTS:

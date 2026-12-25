@@ -18,6 +18,7 @@ if not defined OPENSSL_FLAGS (
 	echo build-openssl: cannot read tools\apus\openssl-flags.txt 1>&2
 	exit /b 1
 )
+set "OPENSSL_STAMP=%OPENSSL_VERSION% %OPENSSL_FLAGS%"
 
 set "OPENSSL_ARCHIVE="
 for %%F in ("%ROOT%\lib_src\openssl-*.tar.gz") do (
@@ -41,7 +42,7 @@ if "%OPENSSL_VERSION%"=="" (
 
 if exist "%PREFIX%\include\openssl\evp.h" (
 	if exist "%PREFIX%\lib\libcrypto.lib" if exist "%PREFIX%\bin\libcrypto-3-x64.dll" (
-		findstr /X /C:"%OPENSSL_VERSION%" "%PREFIX%\.apus-version" >nul 2>&1 && goto done
+		findstr /X /C:"%OPENSSL_STAMP%" "%PREFIX%\.apus-version" >nul 2>&1 && goto done
 	)
 )
 
@@ -88,7 +89,7 @@ if errorlevel 1 (
 )
 popd
 rmdir /s /q "%WORK%\openssl-%OPENSSL_VERSION%" 2>nul
-> "%PREFIX%\.apus-version" echo %OPENSSL_VERSION%
+> "%PREFIX%\.apus-version" echo %OPENSSL_STAMP%
 
 :done
 exit /b 0
