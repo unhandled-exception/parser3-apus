@@ -12,7 +12,6 @@ EXEEXT := $(if $(findstring mingw,$(TARGET_TRIPLET)),.exe)
 CRYPTO_DIR := $(PARSER)/src/lib/pa_apus_crypto
 MD5_DIR := $(PARSER)/src/lib/md5
 POLICY_DIR := $(PARSER)/src/classes
-ARGON2_DIR := $(PARSER)/src/lib/argon2
 
 # Vendored OpenSSL is built into lib/openssl from lib_src/.
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
@@ -48,7 +47,7 @@ OPENSSL_RPATH := -Wl,-rpath,$(abspath $(OPENSSL_LIBDIR))
 endif
 OPENSSL_LIBS := -L$(OPENSSL_LIBDIR) $(OPENSSL_RPATH) -lcrypto
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra
-CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) $(OPENSSL_VERSION_DEFINES) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
+CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) $(OPENSSL_VERSION_DEFINES) -I$(CRYPTO_DIR) -I$(POLICY_DIR)
 # Генерировать .d рядом с .o, подключать ниже.
 DEPFLAGS := -MMD -MP
 CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_openssl.o
@@ -60,21 +59,15 @@ CONFIG_CXXFLAGS := $(CXXFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include
 # via PA_DEBUG_DISABLE_GC and stub pa_fail_alloc in test_timer.C.
 PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-initializers -Wno-narrowing -DPA_DEBUG_DISABLE_GC
 
-# Argon2 reference implementation, portable path only, without pthreads.
-ARGON2_CFLAGS := $(CFLAGS) -DARGON2_NO_THREADS -I$(ARGON2_DIR)
-ARGON2_SRC := $(wildcard $(ARGON2_DIR)/*.c)
-ARGON2_OBJ := $(patsubst $(ARGON2_DIR)/%.c,$(BUILD)/argon2_%.o,$(ARGON2_SRC))
-
 # Add new binaries here. CORE_TESTS link pa_apus_crypto with OpenSSL;
 # simple C++ tests link only their own object; C tests (T39) go to C_TESTS.
-CORE_TESTS := test_apus_crypto test_vectors test_legacy test_wipe
+CORE_TESTS := test_apus_crypto test_vectors test_legacy test_wipe test_argon2
 SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_version
-ARGON2_TESTS := test_argon2
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))
 SIMPLE_CXX_TESTS += test_timer
 endif
-CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS) $(ARGON2_TESTS)
+CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS)
 # test_sha2* pin both transform paths of the vendored upstream pa_sha2:
 # an aliasing or word-load regression in either path shows up here.
 C_TESTS := test_sha2 test_sha2_unrolled
@@ -155,9 +148,6 @@ $(BENCH_BIN): $(CORE_OBJ) $(BUILD)/bench_apus_crypto.o | $(BIN_DIR)
 $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(SIMPLE_CXX_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^
 
-$(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(ARGON2_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(BUILD)/%.o $(ARGON2_OBJ) | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $@ $^
-
 $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(C_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(BUILD)/%.o | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^
 
@@ -185,9 +175,6 @@ $(BUILD)/test_timer.o: test_timer.C | $(BUILD)
 
 $(BUILD)/test_version.o: test_version.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
-
-$(BUILD)/argon2_%.o: $(ARGON2_DIR)/%.c | $(BUILD)
-	$(CC) $(DEPFLAGS) $(ARGON2_CFLAGS) -c -o $@ $<
 
 $(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto.C

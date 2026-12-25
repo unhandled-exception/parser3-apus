@@ -79,9 +79,9 @@ AES-GCM, AES-CBC, `aesEncrypt`, `aesDecrypt`, `aesGenKey`, `genPassword`,
 временный `apus/legacy` восстановлен для миграции старых данных. Публичные
 методы `apus/crypto` переименованы в camelCase (ADR 0020), старые
 kebab-имена удалены без алиасов. Криптография опирается на вендорный
-OpenSSL 3.5 LTS (3.5.10) и `gost-engine` v3.0.5 (ADR 0021); Argon2id остаётся
-vendored. Сборка идёт офлайн из `lib_src/` и не требует системного
-`libssl-dev`.
+OpenSSL 3.5 LTS (3.5.10) и `gost-engine` v3.0.5 (ADR 0021); Argon2id
+считается через OpenSSL `EVP_KDF` `ARGON2ID`. Сборка идёт офлайн из
+`lib_src/` и не требует системного `libssl-dev`.
 Экспериментальный класс на Parser3 `apusArgparse` (`lab/argparse/`) — порт
 публичного интерфейса Python `argparse`. Формат конверта P3C проверяют
 независимые реализации на Python/Go. Код не аудирован: в production не
@@ -193,7 +193,7 @@ git branch -u origin/apus-dev apus-dev
 есть токены `openssl/<ver>` и `gost-engine/<ver>`, например
 `openssl/3.5.10 gost-engine/3.0.5`; они формируются из версий вендорных
 архивов. `^apus/crypto:opensslVersion[]` возвращает runtime-версию вендорного
-OpenSSL. Argon2id остаётся vendored reference Argon2 до отдельного T8e.
+OpenSSL. Argon2id считается через OpenSSL `EVP_KDF` `ARGON2ID`.
 Подробности — в [`docs/crypto.md`](docs/crypto.md) и
 [ADR 0021](docs/adr/0021-vendored-openssl-gost.md).
 

@@ -38,3 +38,16 @@
 - Принимается только полная хеш-строка из пяти полей. Неполная строка (пустая, `$argon2id$`, без соли пароля или без хеша) получает статическую ошибку `apus/crypto: argon2id hash string must be complete`.
 - Битая строка (формат, алгоритм, версия, параметры вне диапазона) получает те же ошибки, что и `argon2id-crypt`. Если в неполной строке уже есть битое поле, ошибка битого поля важнее неполноты.
 - `argon2id-crypt` и его контракт с `math:crypt` не меняются.
+
+## Дополнение 2026-12-25 (#523): OpenSSL `EVP_KDF` `ARGON2ID`
+
+Решение «вендорить Argon2 навсегда» отменено после T8b (#519, ADR 0021):
+OpenSSL 3.5.10 вендорится, поэтому Argon2id считается через
+`EVP_KDF_fetch(NULL, "ARGON2ID", NULL)` с `version=0x13`, `threads=1`,
+`lanes=p`, `iter=t`, `memcost=m`; `OSSL_set_max_threads` не используется.
+Вендорный `parser3/src/lib/argon2` удалён. Ограничение Ubuntu 22.04 с
+OpenSSL 3.0.2 больше не действует. PHC-формат, лимиты, `v=19`, методы
+`argon2idCrypt`/`argon2idVerify`, taint и тексты ошибок не изменились; ошибка
+OpenSSL превращается в статическую
+`apus/crypto: OpenSSL Argon2id operation failed` без error stack. Разбор и
+сборка PHC-строки остаются в `apus_crypto_policy`.

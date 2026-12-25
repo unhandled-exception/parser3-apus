@@ -52,9 +52,10 @@ apus/crypto
         m 16384..2097152 КиБ и при генерации, и при валидации; рекомендованные профили:
         RFC 9106 SECOND (64 МиБ, t=3, p=4, по умолчанию) и FIRST (2 ГиБ, t=1, p=4);
         OWASP 46 МиБ/t=1/p=1 и 19 МиБ/t=2/p=1
-        собрано с ARGON2_NO_THREADS: p учитывается, но считается последовательно
+        OpenSSL EVP_KDF ARGON2ID с threads=1: p задаёт число полос (lanes), считается последовательно
         другие алгоритмы или v != 19 -> apus/crypto: only argon2id is supported / version must be 19
         неверные параметры -> apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
+        ошибка OpenSSL -> apus/crypto: OpenSSL Argon2id operation failed
     ^apus/crypto:argon2idVerify[пароль;phc]
         проверяет пароль по полной хеш-строке, возвращает bool; неверный пароль — false
         phc должен содержать все пять полей: $argon2id$v=19$m=..,t=..,p=..$соль$хеш

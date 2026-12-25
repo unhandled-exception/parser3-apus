@@ -100,8 +100,6 @@ root `CHANGELOG.md`, and fork reference documentation lives outside `parser3/`
 `docs/crypto.md` stays in the repository root for now and is **not** included.
 Move it to `parser3/docs/crypto.md` when it is ready to propose upstream.
 
-Argon2 (`parser3/src/lib/argon2/`, T19) is v1.1 and is not part of the v1 patch.
-
 ### Fork-only files inside `parser3/`
 
 `apus/legacy` (T44) is a temporary migration bridge and is **not** included, even

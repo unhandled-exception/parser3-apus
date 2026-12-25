@@ -29,6 +29,7 @@ namespace {
 constexpr char CIPHER_FAILED[] = "OpenSSL cipher operation failed";
 constexpr char MAC_FAILED[] = "OpenSSL HMAC-SHA256 operation failed";
 constexpr char KDF_FAILED[] = "OpenSSL HKDF-SHA256 operation failed";
+constexpr char ARGON2_FAILED[] = "OpenSSL Argon2id operation failed";
 
 void clear_errors() noexcept {
 	ERR_clear_error();
@@ -119,6 +120,53 @@ std::string hmac_sha256(const unsigned char *key, std::size_t key_len,
 			|| out_len != SHA256_BYTES)
 		openssl_fail(MAC_FAILED);
 	return std::string((const char *)out.data(), out_len);
+}
+
+std::string argon2id_hash(const unsigned char *password,
+		std::size_t password_len, const unsigned char *salt,
+		std::size_t salt_len, unsigned m_kib, unsigned iterations,
+		unsigned lanes, std::size_t hash_len,
+		const unsigned char *secret, std::size_t secret_len,
+		const unsigned char *ad, std::size_t ad_len) {
+	if((!password && password_len) || (!salt && salt_len)
+			|| (!secret && secret_len) || (!ad && ad_len))
+		openssl_fail(ARGON2_FAILED);
+
+	KdfHandle kdf(EVP_KDF_fetch(nullptr, "ARGON2ID", nullptr));
+	if(!kdf.get())
+		openssl_fail(ARGON2_FAILED);
+	KdfContext ctx(EVP_KDF_CTX_new(kdf.get()));
+	if(!ctx.get())
+		openssl_fail(ARGON2_FAILED);
+
+	const unsigned char *empty = (const unsigned char *)"";
+	unsigned version = 19;
+	unsigned threads = 1;
+	std::array<OSSL_PARAM, 10> params{};
+	params[0] = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_PASSWORD,
+		const_cast<unsigned char *>(password ? password : empty), password_len);
+	params[1] = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT,
+		const_cast<unsigned char *>(salt ? salt : empty), salt_len);
+	params[2] = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SECRET,
+		const_cast<unsigned char *>(secret ? secret : empty), secret_len);
+	params[3] = OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_ARGON2_AD,
+		const_cast<unsigned char *>(ad ? ad : empty), ad_len);
+	params[4] = OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_ARGON2_LANES, &lanes);
+	params[5] = OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_ITER, &iterations);
+	params[6] = OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_ARGON2_MEMCOST,
+		&m_kib);
+	params[7] = OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_ARGON2_VERSION,
+		&version);
+	params[8] = OSSL_PARAM_construct_uint(OSSL_KDF_PARAM_THREADS, &threads);
+	params[9] = OSSL_PARAM_construct_end();
+
+	std::string result(hash_len, '\0');
+	if(!EVP_KDF_derive(ctx.get(), (unsigned char *)result.data(), hash_len,
+			params.data())) {
+		wipe(result);
+		openssl_fail(ARGON2_FAILED);
+	}
+	return result;
 }
 
 std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,

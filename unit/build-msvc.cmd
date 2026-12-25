@@ -8,8 +8,7 @@ if not "%~1"=="" (
 	exit /b 1
 )
 
-set "INCLUDES=/Iparser3\src\lib\pa_apus_crypto /Iparser3\src\lib\argon2 /Iparser3\src\include /Iparser3\src\lib\md5 /Iparser3\src\classes /Iunit"
-set "ARGON2_OBJ=build\argon2.obj build\blake2b.obj build\core.obj build\encoding.obj build\ref.obj build\thread.obj"
+set "INCLUDES=/Iparser3\src\lib\pa_apus_crypto /Iparser3\src\include /Iparser3\src\lib\md5 /Iparser3\src\classes /Iunit"
 set "OPENSSL_DIR=%CD%\lib\openssl"
 call "%CD%\tools\windows\build-openssl.cmd"
 if errorlevel 1 exit /b 1
@@ -95,11 +94,6 @@ rem /WX включает -Werror для ядра crypto и C++-тестов.
 set "STRICT_CL_FLAGS=%OPENSSL_CL_FLAGS% /WX"
 set "OPENSSL_LINK="%OPENSSL_LIB%""
 
-cl /nologo /c /TC /O2 /W3 /DARGON2_NO_THREADS %INCLUDES% /Fo:build\ ^
- parser3\src\lib\argon2\argon2.c parser3\src\lib\argon2\blake2b.c parser3\src\lib\argon2\core.c ^
- parser3\src\lib\argon2\encoding.c parser3\src\lib\argon2\ref.c parser3\src\lib\argon2\thread.c
-if errorlevel 1 exit /b 1
-
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\pa_apus_crypto.obj parser3\src\lib\pa_apus_crypto\pa_apus_crypto.C
 if errorlevel 1 exit /b 1
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\pa_apus_crypto_openssl.obj parser3\src\lib\pa_apus_crypto\pa_apus_crypto_openssl.C
@@ -148,7 +142,9 @@ if errorlevel 1 exit /b 1
 
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_argon2.obj unit\test_argon2.C
 if errorlevel 1 exit /b 1
-link /nologo /OUT:build\test_argon2.exe build\test_argon2.obj %ARGON2_OBJ%
+link /nologo /OUT:build\test_argon2.exe %CRYPTO_OBJ% build\test_argon2.obj %OPENSSL_LINK%
+if errorlevel 1 exit /b 1
+call :check_openssl_binary build\test_argon2.exe
 if errorlevel 1 exit /b 1
 build\test_argon2.exe
 if errorlevel 1 exit /b 1
