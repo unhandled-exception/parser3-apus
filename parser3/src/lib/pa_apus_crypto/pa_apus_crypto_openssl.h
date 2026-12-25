@@ -71,6 +71,28 @@ void cbc_decrypt(const unsigned char *key, std::size_t key_len,
 	const unsigned char *iv, const unsigned char *ciphertext,
 	unsigned char *plaintext, std::size_t size);
 
+/** Load the vendored GOST provider from search_dir and verify that
+	Kuznyechik-MGM and the Streebog digests are available. Production resolves
+	search_dir from the executable directory; exposed for tests. Never throws;
+	clears the OpenSSL error stack on failure. */
+bool gost_provider_load(const char *search_dir) noexcept;
+bool gost_provider_available() noexcept;
+
+/** Kuznyechik-MGM encrypt/decrypt via the GOST provider. Header metadata is
+	passed as AAD. Decrypt returns false when authentication fails; provider
+	failures throw Error with a static message. */
+void mgm_encrypt(const unsigned char *key, std::size_t key_len,
+	const unsigned char *plaintext, std::size_t plaintext_len,
+	const unsigned char *aad, std::size_t aad_len,
+	const unsigned char *nonce, std::size_t nonce_len,
+	unsigned char *ciphertext, unsigned char *tag, std::size_t tag_len);
+bool mgm_decrypt(const unsigned char *key, std::size_t key_len,
+	const unsigned char *ciphertext, std::size_t ciphertext_len,
+	const unsigned char *aad, std::size_t aad_len,
+	const unsigned char *nonce, std::size_t nonce_len,
+	const unsigned char *tag, std::size_t tag_len,
+	unsigned char *plaintext);
+
 } // namespace openssl
 } // namespace pa_apus_crypto
 

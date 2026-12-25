@@ -158,6 +158,20 @@ if errorlevel 1 exit /b 1
 build\test_wipe.exe
 if errorlevel 1 exit /b 1
 
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_gost.obj unit\test_gost.C
+if errorlevel 1 exit /b 1
+link /nologo /OUT:build\test_gost.exe %CRYPTO_OBJ% build\test_gost.obj %OPENSSL_LINK%
+if errorlevel 1 exit /b 1
+call :check_openssl_binary build\test_gost.exe
+if errorlevel 1 exit /b 1
+build\test_gost.exe
+if "%errorlevel%"=="77" goto test_gost_skip
+if errorlevel 1 exit /b 1
+goto test_gost_done
+:test_gost_skip
+echo SKIP: test_gost (gostprov not built)
+:test_gost_done
+
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_version.obj unit\test_version.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_version.exe build\test_version.obj

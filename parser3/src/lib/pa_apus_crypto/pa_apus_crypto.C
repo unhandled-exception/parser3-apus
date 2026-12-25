@@ -113,6 +113,8 @@ std::string key_info(AlgoId algo, int bits, const char *purpose) {
 	char buffer[64];
 	if(algo == AlgoId::AesGcm)
 		snprintf(buffer, sizeof(buffer), "P3C-AES-GCM-%d-v1", bits);
+	else if(algo == AlgoId::KuznyechikMgm)
+		snprintf(buffer, sizeof(buffer), "P3C-GOST-KUZNYECHIK-MGM-256-v1");
 	else
 		snprintf(buffer, sizeof(buffer), "P3C-AES-CBC-%s-%d-v1",
 			purpose ? purpose : "", bits);
@@ -258,13 +260,11 @@ std::string genpassword(std::size_t length, RandomBytes fill, void *context) {
 	return result;
 }
 
-static std::string build_header(const Input &input, std::size_t tag_len) {
-	if(input.algo != AlgoId::AesGcm && input.algo != AlgoId::AesCbcHmacSha256)
-		fail(Error::Code::BAD_ALGO, "unknown P3C algorithm %d",
-			static_cast<int>(input.algo));
-	if(!is_aes_bits(input.bits))
+static std::string build_header(const Input &input, const Algo_spec &spec) {
+	if(!algo_allows_bits(spec, input.bits))
 		fail(Error::Code::BAD_KEYBITS,
-			"invalid P3C key size %d; expected 128, 192 or 256", input.bits);
+			"invalid P3C key size %d; expected %s", input.bits,
+			spec.keybits_expected);
 	if(!is_dtype(input.dtype))
 		fail(Error::Code::BAD_DTYPE, "unknown P3C data type %d",
 			static_cast<int>(input.dtype));
@@ -278,24 +278,27 @@ static std::string build_header(const Input &input, std::size_t tag_len) {
 	if(charset_len != 0 && !valid_charset_name(std::string(charset, charset_len)))
 		fail(Error::Code::BAD_CHARSET, INVALID_CHARSET_MESSAGE);
 
-	std::size_t iv_len = input.algo == AlgoId::AesGcm ? GCM_NONCE_BYTES : CBC_IV_BYTES;
-	if(!input.iv || input.iv_len != iv_len)
+	if(!input.iv || input.iv_len != spec.iv_bytes)
 		fail(Error::Code::BAD_IV,
-			"invalid P3C IV length %u; expected %u for GCM or %u for CBC",
-			(unsigned)input.iv_len, GCM_NONCE_BYTES, CBC_IV_BYTES);
+			"invalid P3C IV length %u; expected %s",
+			(unsigned)input.iv_len, spec.iv_expected);
+	if(spec.id == AlgoId::KuznyechikMgm
+			&& (static_cast<unsigned char>(input.iv[0]) & 0x80) != 0)
+		fail(Error::Code::BAD_IV,
+			"invalid P3C IV: MGM ICN high bit must be zero");
 
 	std::string header;
 	header.append((const char *)MAGIC.data(), MAGIC.size());
 	header.push_back(static_cast<char>(P3C_VERSION));
-	header.push_back(static_cast<char>(input.algo));
+	header.push_back(static_cast<char>(spec.id));
 	header.push_back(static_cast<char>(KdfId::HkdfSha256));
 	append_be16(header, static_cast<unsigned>(input.bits));
 	header.push_back(static_cast<char>(input.dtype));
 	header.push_back((char)charset_len);
 	header.append(charset, charset_len);
-	header.push_back((char)iv_len);
-	header.append((const char *)input.iv, iv_len);
-	header.push_back((char)tag_len);
+	header.push_back((char)input.iv_len);
+	header.append((const char *)input.iv, input.iv_len);
+	header.push_back((char)spec.tag_bytes);
 	return header;
 }
 
@@ -307,27 +310,40 @@ std::string seal(const Input &input,
 	if(!plaintext && plaintext_len)
 		fail(Error::Code::BAD_INPUT, "null plaintext with non-zero length");
 
-	bool gcm = input.algo == AlgoId::AesGcm;
-	std::size_t tag_len = gcm ? GCM_TAG_BYTES : CBC_HMAC_SHA256_TAG_BYTES;
-	std::string header = build_header(input, tag_len);
-	const char *info = gcm ? "GCM" : "ENC";
+	const Algo_spec *spec = find_algo_spec(input.algo);
+	if(!spec)
+		fail(Error::Code::BAD_ALGO, "unknown P3C algorithm %d",
+			static_cast<int>(input.algo));
+	std::string header = build_header(input, *spec);
+	const char *info = spec->id == AlgoId::AesGcm ? "GCM"
+		: spec->id == AlgoId::AesCbcHmacSha256 ? "ENC" : nullptr;
 	std::string enc_key = derive_key(secret, secret_len,
 		input.iv, input.iv_len, input.algo, input.bits, info);
 	ScopedWipe enc_key_guard(enc_key);
 
 	std::string body;
 	std::string tag;
-	if(gcm) {
+	if(spec->integrity == Integrity::Aead) {
 		body.resize(plaintext_len);
 		unsigned char dummy = 0;
-		std::array<unsigned char, GCM_TAG_BYTES> tag_bytes{};
-		openssl::gcm_encrypt((const unsigned char *)enc_key.data(), enc_key.size(),
-			plaintext ? plaintext : (const unsigned char *)"", plaintext_len,
-			(const unsigned char *)header.data(), header.size(),
-			input.iv, input.iv_len,
-			body.empty() ? &dummy : (unsigned char *)body.data(),
-			tag_bytes.data(), tag_bytes.size());
-		tag.assign((const char *)tag_bytes.data(), tag_bytes.size());
+		std::array<unsigned char, MGM_TAG_BYTES> tag_bytes{};
+		if(spec->id == AlgoId::AesGcm)
+			openssl::gcm_encrypt((const unsigned char *)enc_key.data(),
+				enc_key.size(),
+				plaintext ? plaintext : (const unsigned char *)"", plaintext_len,
+				(const unsigned char *)header.data(), header.size(),
+				input.iv, input.iv_len,
+				body.empty() ? &dummy : (unsigned char *)body.data(),
+				tag_bytes.data(), tag_bytes.size());
+		else
+			openssl::mgm_encrypt((const unsigned char *)enc_key.data(),
+				enc_key.size(),
+				plaintext ? plaintext : (const unsigned char *)"", plaintext_len,
+				(const unsigned char *)header.data(), header.size(),
+				input.iv, input.iv_len,
+				body.empty() ? &dummy : (unsigned char *)body.data(),
+				tag_bytes.data(), tag_bytes.size());
+		tag.assign((const char *)tag_bytes.data(), spec->tag_bytes);
 	} else {
 		std::string padded = pkcs7_pad(plaintext, plaintext_len);
 		ScopedWipe padded_guard(padded);
@@ -375,29 +391,6 @@ Header_prefix read_header_prefix(std::string_view envelope) {
 	return prefix;
 }
 
-struct Algo_layout {
-	std::size_t iv_bytes;
-	std::size_t tag_bytes;
-};
-
-const Algo_layout *algo_layout(AlgoId algo) noexcept {
-	static constexpr Algo_layout gcm = { GCM_NONCE_BYTES, GCM_TAG_BYTES };
-	static constexpr Algo_layout cbc = {
-		CBC_IV_BYTES, CBC_HMAC_SHA256_TAG_BYTES
-	};
-	static constexpr Algo_layout mgm = { MGM_IV_BYTES, MGM_TAG_BYTES };
-	switch(algo) {
-	case AlgoId::AesGcm:
-		return &gcm;
-	case AlgoId::AesCbcHmacSha256:
-		return &cbc;
-	case AlgoId::KuznyechikMgm:
-		return &mgm;
-	default:
-		return nullptr;
-	}
-}
-
 Header parse_header_after_prefix(std::string_view envelope,
 		const Header_prefix &prefix) {
 	Header parsed;
@@ -405,16 +398,13 @@ Header parse_header_after_prefix(std::string_view envelope,
 	parsed.version = prefix.version;
 	parsed.algo_id = prefix.algo_id;
 	parsed.kdf_id = prefix.kdf_id;
+	const Algo_spec *spec = find_algo_spec(parsed.algo_id);
 	std::string keybits = take_bytes(envelope, pos, 2);
 	parsed.bits = static_cast<int>(read_be16(keybits, 0));
-	if(parsed.algo_id == AlgoId::KuznyechikMgm) {
-		if(parsed.bits != AES_BITS_256)
-			fail(Error::Code::BAD_KEYBITS,
-				"invalid P3C key size %d; expected 256 for KUZNYECHIK-MGM",
-				parsed.bits);
-	} else if(is_aes_algo(parsed.algo_id) && !is_aes_bits(parsed.bits))
+	if(spec && !algo_allows_bits(*spec, parsed.bits))
 		fail(Error::Code::BAD_KEYBITS,
-			"invalid P3C key size %d; expected 128, 192 or 256", parsed.bits);
+			"invalid P3C key size %d; expected %s", parsed.bits,
+			spec->keybits_expected);
 	unsigned char dtype_byte = take_byte(envelope, pos);
 	parsed.dtype = static_cast<Dtype>(dtype_byte);
 	if(!is_dtype(parsed.dtype))
@@ -431,27 +421,20 @@ Header parse_header_after_prefix(std::string_view envelope,
 	if(parsed.charset == "UTF-8")
 		fail(Error::Code::BAD_CHARSET, "non-canonical UTF-8 charset name");
 	unsigned iv_len = take_byte(envelope, pos);
-	const Algo_layout *layout = algo_layout(parsed.algo_id);
-	if(layout && iv_len != layout->iv_bytes) {
-		if(is_aes_algo(parsed.algo_id))
-			fail(Error::Code::BAD_IV,
-				"invalid P3C IV length %u; expected %u for GCM or %u for CBC",
-				iv_len, GCM_NONCE_BYTES, CBC_IV_BYTES);
+	if(spec && iv_len != spec->iv_bytes)
 		fail(Error::Code::BAD_IV,
-			"invalid P3C IV length %u; expected %zu for KUZNYECHIK-MGM",
-			iv_len, layout->iv_bytes);
-	}
+			"invalid P3C IV length %u; expected %s", iv_len,
+			spec->iv_expected);
 	parsed.iv = take_bytes(envelope, pos, iv_len);
+	if(spec && spec->id == AlgoId::KuznyechikMgm && !parsed.iv.empty()
+			&& (static_cast<unsigned char>(parsed.iv[0]) & 0x80) != 0)
+		fail(Error::Code::BAD_IV,
+			"invalid P3C IV: MGM ICN high bit must be zero");
 	unsigned tag_len = take_byte(envelope, pos);
-	if(layout && tag_len != layout->tag_bytes) {
-		if(is_aes_algo(parsed.algo_id))
-			fail(Error::Code::BAD_TAG,
-				"invalid P3C tag length %u; expected %zu for GCM or %zu for CBC",
-				tag_len, GCM_TAG_BYTES, CBC_HMAC_SHA256_TAG_BYTES);
+	if(spec && tag_len != spec->tag_bytes)
 		fail(Error::Code::BAD_TAG,
-			"invalid P3C tag length %u; expected %zu for KUZNYECHIK-MGM",
-			tag_len, layout->tag_bytes);
-	}
+			"invalid P3C tag length %u; expected %s", tag_len,
+			spec->tag_expected);
 	parsed.header_len = pos;
 	parsed.tag = take_bytes(envelope, pos, tag_len);
 	parsed.body_len = envelope.size() - pos;
@@ -466,13 +449,19 @@ Header parse_header(std::string_view envelope) {
 }
 
 void open_into(const std::string &envelope,
-		const unsigned char *secret, std::size_t secret_len, Opened &result) {
+		const unsigned char *secret, std::size_t secret_len, Opened &result,
+		Algo_filter filter) {
 	if(!secret || secret_len == 0)
 		fail(Error::Code::EMPTY_SECRET, "secret must not be empty");
 
 	std::string_view envelope_view(envelope);
 	Header_prefix prefix = read_header_prefix(envelope_view);
-	if(!is_aes_algo(prefix.algo_id))
+	const Algo_spec *spec = find_algo_spec(prefix.algo_id);
+	bool filter_ok = filter == Algo_filter::Any
+		|| (filter == Algo_filter::Aes && is_aes_algo(prefix.algo_id))
+		|| (filter == Algo_filter::Gost
+			&& prefix.algo_id == AlgoId::KuznyechikMgm);
+	if(!spec || !filter_ok)
 		fail(Error::Code::BAD_ALGO, "unknown P3C algorithm %u",
 			static_cast<unsigned>(prefix.algo_id));
 	if(prefix.kdf_id != KdfId::HkdfSha256)
@@ -489,23 +478,38 @@ void open_into(const std::string &envelope,
 		envelope_view.substr(body_offset, header.body_len);
 	const unsigned char *iv_bytes =
 		reinterpret_cast<const unsigned char *>(header.iv.data());
-	const char *info = algo == AlgoId::AesGcm ? "GCM" : "ENC";
+	const char *info = spec->id == AlgoId::AesGcm ? "GCM"
+		: spec->id == AlgoId::AesCbcHmacSha256 ? "ENC" : nullptr;
 	std::string enc_key = derive_key(secret, secret_len,
 		iv_bytes, header.iv.size(), algo, bits, info);
 	ScopedWipe enc_key_guard(enc_key);
 
 	std::string plaintext;
 	ScopedWipe plaintext_guard(plaintext);
-	if(algo == AlgoId::AesGcm) {
+	if(spec->integrity == Integrity::Aead) {
 		plaintext.resize(body.size());
 		unsigned char dummy = 0;
-		bool ok = openssl::gcm_decrypt(
-			(const unsigned char *)enc_key.data(), enc_key.size(),
-			body.empty() ? &dummy : (const unsigned char *)body.data(), body.size(),
-			(const unsigned char *)header_bytes.data(), header_bytes.size(),
-			iv_bytes, header.iv.size(),
-			(const unsigned char *)header.tag.data(), header.tag.size(),
-			plaintext.empty() ? &dummy : (unsigned char *)plaintext.data());
+		const unsigned char *body_bytes =
+			body.empty() ? &dummy : (const unsigned char *)body.data();
+		unsigned char *plaintext_bytes =
+			plaintext.empty() ? &dummy : (unsigned char *)plaintext.data();
+		bool ok = false;
+		if(spec->id == AlgoId::AesGcm)
+			ok = openssl::gcm_decrypt(
+				(const unsigned char *)enc_key.data(), enc_key.size(),
+				body_bytes, body.size(),
+				(const unsigned char *)header_bytes.data(), header_bytes.size(),
+				iv_bytes, header.iv.size(),
+				(const unsigned char *)header.tag.data(), header.tag.size(),
+				plaintext_bytes);
+		else
+			ok = openssl::mgm_decrypt(
+				(const unsigned char *)enc_key.data(), enc_key.size(),
+				body_bytes, body.size(),
+				(const unsigned char *)header_bytes.data(), header_bytes.size(),
+				iv_bytes, header.iv.size(),
+				(const unsigned char *)header.tag.data(), header.tag.size(),
+				plaintext_bytes);
 		if(!ok)
 			fail(Error::Code::AUTH_FAILED, AUTH_FAILED_MESSAGE);
 	} else {

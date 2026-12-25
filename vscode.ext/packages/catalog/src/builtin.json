@@ -816,7 +816,7 @@
               "optional": true
             }
           ],
-          "description": "decrypts a P3C envelope from a P3C token (string or file), returns tainted String, text file or binary file\nmode, key size, IV, tag and charset are read from envelope\nboth alphabets, whitespace and padding are accepted on read; other characters are not\nString with \\x00 is rejected; use a binary envelope",
+          "description": "decrypts a P3C envelope from a P3C token (string or file), returns tainted String, text file or binary file\naccepts AES envelopes only (algo=1/2); use gostDecrypt for Kuznyechik-MGM (algo=3)\nmode, key size, IV, tag and charset are read from envelope\nboth alphabets, whitespace and padding are accepted on read; other characters are not\nString with \\x00 is rejected; use a binary envelope",
           "options": [
             {
               "name": "format",
@@ -944,6 +944,82 @@
           "optionsOpen": true
         },
         {
+          "name": "gostAvailable",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          },
+          "signature": "^apus/crypto:gostAvailable[]",
+          "parameters": [],
+          "description": "returns clean bool without exceptions; lazily loads gostprov and checks kuznyechik-mgm, md_gost12_256, md_gost12_512\nfalse when the provider is absent or incompatible; no path or OpenSSL error stack in the answer",
+          "optionsOpen": true
+        },
+        {
+          "name": "gostDecrypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          },
+          "signature": "^apus/crypto:gostDecrypt[data;secret[;options]]",
+          "parameters": [
+            {
+              "name": "data"
+            },
+            {
+              "name": "secret"
+            },
+            {
+              "name": "options",
+              "optional": true
+            }
+          ],
+          "description": "decrypts a GOST Kuznyechik-MGM P3C envelope (algo=3) from a P3C token (string or file)\nreturns tainted String, text file or binary file according to envelope dtype\nString with \\x00 is rejected; use a binary envelope\nwrong secret or tamper -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope\nunavailable provider -> apus/crypto: GOST provider is not available",
+          "options": [
+            {
+              "name": "format",
+              "description": "validates the option; both alphabets, whitespace and padding are accepted on read"
+            }
+          ],
+          "optionsOpen": false
+        },
+        {
+          "name": "gostEncrypt",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          },
+          "signature": "^apus/crypto:gostEncrypt[data;secret[;options]]",
+          "parameters": [
+            {
+              "name": "data"
+            },
+            {
+              "name": "secret"
+            },
+            {
+              "name": "options",
+              "optional": true
+            }
+          ],
+          "description": "encrypts string, text file or binary file with GOST Kuznyechik-MGM (algo=3); returns tainted P3C token\nsecret is normalized from source charset to UTF-8 before HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV)\nmode/bits/algo/cipher options are not accepted -> apus/crypto: called with invalid option\nIV/nonce is random 16 bytes (MGM ICN, high bit cleared); header is AAD; tag 16; empty plaintext is allowed\nprovider gostprov is loaded lazily from the binary directory; unavailable -> apus/crypto: GOST provider is not available\nString with \\x00 is rejected; encrypt such data as a binary file",
+          "options": [
+            {
+              "name": "format",
+              "description": "default base64url; base64 emits the standard alphabet with padding",
+              "defaultValue": "base64url"
+            },
+            {
+              "name": "charset",
+              "description": "payload charset, default UTF-8; not allowed for binary",
+              "defaultValue": "UTF-8"
+            }
+          ],
+          "optionsOpen": false
+        },
+        {
           "name": "opensslVersion",
           "callSyntax": "static",
           "arity": {
@@ -968,7 +1044,19 @@
               "name": "token"
             }
           ],
-          "description": "inspects P3C envelope metadata from a P3C token (string or file) without a secret or decryption\nreturns a hash: version, algo, algoID, mode, kdf, kdfID, bits, dtype, charset,\nivlen, taglen, bodylen, decryptMethod\nalgo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown\ndecryptMethod: aesDecrypt (1,2), kuzDecrypt (3), none; unknown algo/kdf are allowed\nmetadata is unauthenticated until decrypt with a secret; string fields are tainted, numbers are clean",
+          "description": "inspects P3C envelope metadata from a P3C token (string or file) without a secret or decryption\nreturns a hash: version, algo, algoID, mode, kdf, kdfID, bits, dtype, charset,\nivlen, taglen, bodylen, decryptMethod\nalgo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown\ndecryptMethod: aesDecrypt (1,2), gostDecrypt (3), none; unknown algo/kdf are allowed\nmetadata is unauthenticated until decrypt with a secret; string fields are tainted, numbers are clean",
+          "optionsOpen": true
+        },
+        {
+          "name": "versions",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 0
+          },
+          "signature": "^apus/crypto:versions[]",
+          "parameters": [],
+          "description": "returns hash with openssl (runtime OpenSSL version, same as opensslVersion) and gostEngine (build-time 3.0.5)\nboth values are tainted; gostEngine is the vendored source version because gost-engine v3.0.5 has no OSSL_PROV_PARAM_VERSION",
           "optionsOpen": true
         }
       ]

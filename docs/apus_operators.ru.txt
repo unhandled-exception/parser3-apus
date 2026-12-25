@@ -4,7 +4,7 @@ apus
     экспериментальные классы из lab/ (не входят в бинарник): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
 apus/crypto
-    статический класс Apus для AES-GCM/CBC и конвертов P3C; динамически инстанцировать его нельзя
+    статический класс Apus для AES-GCM/CBC, ГОСТ Кузнечик-MGM и конвертов P3C; динамически инстанцировать его нельзя
     ^apus/crypto:aesEncrypt[data;secret[;опции]]
         шифрует строку, текстовый или бинарный файл, возвращает tainted base64url
         secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256
@@ -17,10 +17,27 @@ apus/crypto
         String с \x00 отклоняется; такие данные шифруйте как бинарный файл
     ^apus/crypto:aesDecrypt[data;secret[;опции]]
         расшифровывает конверт P3C из P3C token (строки или файла), возвращает tainted String, текстовый или бинарный файл
+        принимает только AES-конверты (algo=1/2); Кузнечик-MGM (algo=3) расшифровывает gostDecrypt
         $.format[base64url|base64] проверяет значение опции
         режим, размер ключа, IV, tag и charset читаются из конверта
         на чтении допускаются оба алфавита, whitespace и padding; другие символы — нет
         String с \x00 отклоняется; используйте бинарный конверт
+    ^apus/crypto:gostEncrypt[data;secret[;опции]]
+        шифрует строку, текстовый или бинарный файл алгоритмом ГОСТ Кузнечик-MGM (algo=3); возвращает tainted P3C token
+        secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV)
+        $.format[base64url|base64] по умолчанию base64url; base64 — стандартный алфавит с padding
+        $.charset[charset] кодировка открытого текста, по умолчанию UTF-8; для binary запрещена
+        опции mode/bits/algo/cipher не принимаются -> apus/crypto: called with invalid option
+        IV/nonce — случайные 16 байт (MGM ICN, старший бит обнулён); заголовок — AAD; tag 16; пустой plaintext допустим
+        провайдер gostprov грузится лениво из каталога бинарника; недоступен -> apus/crypto: GOST provider is not available
+        String с \x00 отклоняется; такие данные шифруйте как бинарный файл
+    ^apus/crypto:gostDecrypt[data;secret[;опции]]
+        расшифровывает конверт P3C с ГОСТ Кузнечик-MGM (algo=3) из P3C token (строки или файла)
+        возвращает tainted String, текстовый или бинарный файл по dtype конверта
+        $.format[base64url|base64] проверяет значение опции; на чтении допускаются оба алфавита, whitespace и padding
+        String с \x00 отклоняется; используйте бинарный конверт
+        неверный secret или подмена -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope
+        провайдер недоступен -> apus/crypto: GOST provider is not available
     ^apus/crypto:aesGenKey[[bits]]
         возвращает clean base64url-секрет: 22 символа для 128, 32 для 192, 43 для 256
         bits по умолчанию 256
@@ -32,12 +49,18 @@ apus/crypto
     ^apus/crypto:opensslVersion[]
         возвращает tainted runtime-версию OpenSSL (OpenSSL_version), например OpenSSL 3.5.10 1 Dec 2026
         без compile-time строки, путей сборки, платформы, CPU и списков провайдеров/алгоритмов
+    ^apus/crypto:versions[]
+        возвращает hash с полями openssl (runtime-версия OpenSSL, совпадает с opensslVersion) и gostEngine (build-time 3.0.5)
+        оба значения tainted; gostEngine — версия вендорного исходника: gost-engine v3.0.5 не отдаёт OSSL_PROV_PARAM_VERSION
+    ^apus/crypto:gostAvailable[]
+        возвращает clean bool без исключений; лениво загружает gostprov и проверяет kuznyechik-mgm, md_gost12_256, md_gost12_512
+        false, если провайдер отсутствует или несовместим; путь и OpenSSL error stack в ответ не попадают
     ^apus/crypto:p3cInfo[токен]
         читает метаданные конверта P3C из P3C token (строки или файла) без секрета и расшифровки
         возвращает hash: version, algo, algoID, mode, kdf, kdfID, bits, dtype, charset,
         ivlen, taglen, bodylen, decryptMethod
         algo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown
-        decryptMethod: aesDecrypt (1,2), kuzDecrypt (3), none; неизвестные algo/kdf допустимы
+        decryptMethod: aesDecrypt (1,2), gostDecrypt (3), none; неизвестные algo/kdf допустимы
         метаданные неаутентифицированы до decrypt с секретом; строковые поля tainted, числовые clean
     ^apus/crypto:argon2idCrypt[пароль[$phc]]
         возвращает clean-хеш-строку Argon2id: $argon2id$v=19$m=..,t=..,p=..$соль$хеш
@@ -65,22 +88,27 @@ apus/crypto
         вычисленный хеш и пароль затираются (ADR 0013)
     конверт P3C: magic P3C (3) | version (1) | algo (1) | kdf (1) | keybits (2, BE) |
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
-        header — magic..taglen; GCM использует его как AAD, CBC HMAC покрывает header|ciphertext
-        GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32
+        header — magic..taglen; GCM и Кузнечик-MGM используют его как AAD, CBC HMAC покрывает header|ciphertext
+        GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32;
+        Кузнечик-MGM (algo=3): Кузнечик — ГОСТ Р 34.12-2015 (RFC 7801), MGM — Р 1323565.1.026-2019 (RFC 9058);
+        keybits 256, MGM ICN 16 байт (старший бит 0), tag 16, HKDF info P3C-GOST-KUZNYECHIK-MGM-256-v1
         P3C token по умолчанию base64url без padding, по запросу base64 с padding;
         чтение принимает оба алфавита
         неверный secret или подмена -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope;
         битый base64 -> base64.format с позицией, в комментарии указан конверт apus/crypto;
-        структурные ошибки (magic/version/algo/kdf/keybits/dtype/длины) содержат значение и ожидаемый диапазон, где применимо
+        структурные ошибки (magic/version/algo/kdf/keybits/dtype/длины) содержат значение и ожидаемый диапазон, где применимо;
+        недоступный ГОСТ-провайдер -> apus/crypto: GOST provider is not available
         значения опций исполняются как код; ^break/^continue/^return в них запрещены;
         изменение хеша опций -> apus/crypto: options hash was changed by an option value
         ошибки параметров и опций класса -> apus/crypto: <текст> (кроме системных number.format/unknown charset)
-    примеры (исполняемые: parser3/tests/apus-001-crypto-gcm.html … apus-004-crypto-charset-1251.html):
+    примеры (исполняемые: parser3/tests/apus-001-crypto-gcm.html … apus-004-crypto-charset-1251.html, apus-015-crypto-gost.html):
         $secret[^apus/crypto:aesGenKey[128]]
         $token[^apus/crypto:aesEncrypt[hello P3C;$secret;$.bits[128]]]
         ^apus/crypto:aesDecrypt[$token;$secret]
         $cbc[^apus/crypto:aesEncrypt[hello P3C;$secret;$.mode[cbc]]]
         $utf[^apus/crypto:aesEncrypt[Привет;$secret;$.charset[windows-1251]]]
+        $gost[^apus/crypto:gostEncrypt[hello P3C;$secret]]
+        ^apus/crypto:gostDecrypt[$gost;$secret]
 
 apus/legacy
     временный мост миграции для legacy ciphertext (aes-tool cbc-no-iv / pgcrypto encrypt()):

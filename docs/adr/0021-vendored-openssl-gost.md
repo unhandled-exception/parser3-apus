@@ -6,6 +6,18 @@
 
 **Заменяет:** [ADR 0015](0015-openssl-sole-crypto.md)
 
+**Дополнение 2026-12-25 (T8c, #520):** ГОСТ Кузнечик-MGM (Кузнечик —
+ГОСТ Р 34.12-2015, RFC 7801; MGM — Р 1323565.1.026-2019, RFC 9058) добавлен
+в `apus/crypto` через `gostprov`; провайдер загружается лениво на первом
+ГОСТ-вызове, путь в v1 — только от каталога бинарника (`OSSL_PROVIDER_set_default_search_path`
++ `OSSL_PROVIDER_load(NULL, "gostprov")`; `<dir>/lib` на Unix, каталог
+`parser3.exe` на Windows), `default` загружается перед сменой пути. При
+недоступном или несовместимом провайдере — статическая ошибка
+`apus/crypto: GOST provider is not available` без пути и OpenSSL error stack;
+`gostAvailable[]` возвращает `false`. `versions[]` отдаёт `openssl` (runtime)
+и `gostEngine` (build-time версия вендорного `gost-engine` без `v`: v3.0.5 не
+реализует `OSSL_PROV_PARAM_VERSION`); `opensslVersion[]` не изменился.
+
 ## Контекст
 
 ADR 0015 оставил OpenSSL обязательной системной зависимостью. Для T8 этого
@@ -102,9 +114,10 @@ Argon2 KDF и других нужных функций), а сборка с �
   (C++ `static_assert`, работает без запуска). `pa_version.h` формирует
   токены `openssl/<ver>` и `gost-engine/<ver>` (без префикса `v`), например
   `openssl/3.5.10 gost-engine/3.0.5`; они компиляционные и присутствуют
-  всегда. Рантайм-доступность ГОСТ-провайдера будет показывать отдельный
-  `gostAvailable[]` (T8c). `--print-config` и `build/receipt.txt` фиксируют
-  `openssl:` и `gost-engine:`.
+  всегда. Рантайм-доступность ГОСТ-провайдера показывает `gostAvailable[]`,
+  а `versions[]` отдаёт `openssl` (runtime) и `gostEngine` (build-time
+  `3.0.5`) как tainted-поля hash. `--print-config` и `build/receipt.txt`
+  фиксируют `openssl:` и `gost-engine:`.
 - **CVE-политика.** Apus сам отслеживает security-релизы OpenSSL 3.5 LTS:
   обновляет архив в `lib_src/`, пересчитывает `SHA256SUMS`, дополняет
   `lib_src/README.md` и уведомления, пересобирает и прогоняет тесты,
@@ -119,10 +132,12 @@ Argon2 KDF и других нужных функций), а сборка с �
   `libssl-dev` не нужен. Общий сборщик OpenSSL для Unix-инструментов —
   `tools/apus/build-openssl.sh` (флаги и штамп версии — в
   `tools/apus/openssl-flags.txt`).
-- **Границы T8b.** Публичные ГОСТ-методы (T8c) и `digest` (T8d) не входят;
-  существующие AES, legacy, `p3cInfo`, Argon2id и golden остаются зелёными.
-  T8e (#523) переводит Argon2id на `EVP_KDF` `ARGON2ID` из этого OpenSSL и
-  удаляет вендорный reference Argon2 (дополнение ADR 0004).
+- **Границы T8b.** Публичные ГОСТ-методы (T8c) и `digest` (T8d) не входили
+  в T8b; существующие AES, legacy, `p3cInfo`, Argon2id и golden остаются
+  зелёными. T8c (#520) добавляет ГОСТ Кузнечик-MGM в `apus/crypto` и
+  `versions[]`/`gostAvailable[]`; T8d (`digest`/Стрибог) остаётся отдельным
+  тикетом. T8e (#523) переводит Argon2id на `EVP_KDF` `ARGON2ID` из этого
+  OpenSSL и удаляет вендорный reference Argon2 (дополнение ADR 0004).
 
 ## Рассмотренные варианты
 

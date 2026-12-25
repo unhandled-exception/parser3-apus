@@ -1,0 +1,113 @@
+@main[]
+$secret[test-secret]
+
+Known Kuznyechik-MGM envelope (independent fixture)
+Known: ^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]
+Empty known: [^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENlKUXO4HXHwTgaMyyarf4o;$secret]]
+$kt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME]
+$ki[^apus/crypto:p3cInfo[$kt]]
+Info: version=[$ki.version] algo=[$ki.algo] algoID=[$ki.algoID] mode=[$ki.mode] kdf=[$ki.kdf] kdfID=[$ki.kdfID] bits=[$ki.bits] dtype=[$ki.dtype] charset=[$ki.charset] ivlen=[$ki.ivlen] taglen=[$ki.taglen] bodylen=[$ki.bodylen] decryptMethod=[$ki.decryptMethod]
+
+Availability
+$gok[^apus/crypto:gostAvailable[]]
+Available: ^if($gok){true}{false}
+
+Round trip
+$token[^apus/crypto:gostEncrypt[hello P3C;$secret]]
+Default encoding: url=[^if(^token.match[^^[A-Za-z0-9_-]+\z][]){ok}{bad}] no_pad=[^if(^token.match[=][]){bad}{ok}] no_plus=[^if(^token.match[[+]][]){bad}{ok}] no_slash=[^if(^token.match[[/]][]){bad}{ok}]
+String: ^apus/crypto:gostDecrypt[$token;$secret]
+$token2[^apus/crypto:gostEncrypt[hello P3C;$secret]]
+Two encryptions: ^if($token eq $token2){same}{different}
+$empty[^apus/crypto:gostEncrypt[;$secret]]
+Empty: [^apus/crypto:gostDecrypt[$empty;$secret]]
+$o[^apus/crypto:gostEncrypt[hello P3C;$secret;$.format[base64]]]
+Explicit options: standard=[^if(^o.match[^^[A-Za-z0-9+/]+=*\z][]){ok}{bad}] no_dash=[^if(^o.match[[-]][]){bad}{ok}] no_underscore=[^if(^o.match[[_]][]){bad}{ok}] has_pad=[^if(^o.match[=][]){ok}{bad}] ^apus/crypto:gostDecrypt[$o;$secret;$.format[base64]]
+
+Taint
+$mask[^reflection:tainting[$token]]
+Token tainted: ^if(^mask.match[^^0+\z][]){clean}{tainted}
+$html[^apus/crypto:gostEncrypt[<b>bold</b>;$secret]]
+Escaped: ^apus/crypto:gostDecrypt[$html;$secret]
+$plain[^apus/crypto:gostDecrypt[$token;$secret]]
+$mask[^reflection:tainting[$plain]]
+Result tainted: ^if(^mask.match[^^0+\z][]){clean}{tainted}
+
+Charsets
+$w[^apus/crypto:gostEncrypt[Привет;$secret;$.charset[windows-1251]]]
+Windows-1251: ^apus/crypto:gostDecrypt[$w;$secret]
+$u[^apus/crypto:gostEncrypt[Привет;$secret;$.charset[UTF-8]]]
+UTF-8 explicit: ^apus/crypto:gostDecrypt[$u;$secret]
+$unmappable[^apus/crypto:gostEncrypt[😀;$secret;$.charset[windows-1251]]]
+Unmappable: ^apus/crypto:gostDecrypt[$unmappable;$secret]
+$tf[^file::create[hello textfile;$.mode[text]]]
+$tw[^apus/crypto:gostEncrypt[$tf;$secret;$.charset[windows-1251]]]
+$td[^apus/crypto:gostDecrypt[$tw;$secret]]
+Text file: size=[$td.size] text=[$td.text]
+$dmask[^reflection:tainting[$td.text]]
+Text file tainted: ^if(^dmask.match[^^0+\z][]){clean}{tainted}
+
+Binary
+$bf[^file::create[hello binaryfile;$.mode[binary]]]
+$be[^apus/crypto:gostEncrypt[$bf;$secret]]
+$bd[^apus/crypto:gostDecrypt[$be;$secret]]
+Binary file: size=[$bd.size] md5=[^math:digest[md5;$bd]]
+$eb[^file::create[;$.mode[binary]]]
+$ebe[^apus/crypto:gostEncrypt[$eb;$secret]]
+$ebd[^apus/crypto:gostDecrypt[$ebe;$secret]]
+Empty binary file: size=[$ebd.size]
+
+Token file
+$tf[^file::create[$token;$.mode[text]]]
+Text file token: ^apus/crypto:gostDecrypt[$tf;$secret]
+$bf[^file::create[$token;$.mode[binary]]]
+Binary file token: ^apus/crypto:gostDecrypt[$bf;$secret]
+$wf[^file::create[  $token  ;$.mode[text]]]
+Whitespace file token: ^apus/crypto:gostDecrypt[$wf;$secret]
+$tfopt[^file::create[$token;$.mode[text]]]
+Format option: ^apus/crypto:gostDecrypt[$tfopt;$secret;$.format[base64url]]
+
+Errors: tampering and validation
+Wrong secret: ^try-catch{^apus/crypto:gostDecrypt[$kt;wrong]}
+Bad IV: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQICBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+Bad tag: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENWtuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+Bad body: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OxXO53xZUXKME;$secret]}
+Magic: ^try-catch{^apus/crypto:gostDecrypt[WDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+Version: ^try-catch{^apus/crypto:gostDecrypt[UDNDAgMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+Algo: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQkBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+KDF: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMCAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+Dtype: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQAJABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+Bits: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAIABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+IV length: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABAAwAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+IV high bit: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABCAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+Tag length: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PDNStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+Truncated: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PEA;$secret]}
+Base64: ^try-catch{^apus/crypto:gostDecrypt[not-base64!;$secret]}
+Empty envelope: ^try-catch{^apus/crypto:gostDecrypt[;$secret]}
+Empty secret encrypt: ^try-catch{^apus/crypto:gostEncrypt[x;]}
+Empty secret decrypt: ^try-catch{^apus/crypto:gostDecrypt[$kt;]}
+
+GOST decrypt AES: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==;$secret]}
+
+Errors: options and data
+Array data: ^try-catch{^apus/crypto:gostEncrypt[^array::create[x];$secret]}
+Hash data: ^try-catch{^apus/crypto:gostEncrypt[$.x[1];$secret]}
+Date data: ^try-catch{^apus/crypto:gostEncrypt[^date::create(1970;5;9);$secret]}
+Array token: ^try-catch{^apus/crypto:gostDecrypt[^array::create[x];$secret]}
+Hash token: ^try-catch{^apus/crypto:gostDecrypt[$.x[1];$secret]}
+Mode option: ^try-catch{^apus/crypto:gostEncrypt[x;$secret;$.mode[gcm]]}
+Bits option: ^try-catch{^apus/crypto:gostEncrypt[x;$secret;$.bits[256]]}
+Algo option: ^try-catch{^apus/crypto:gostEncrypt[x;$secret;$.algo[kuznyechik-mgm]]}
+Cipher option: ^try-catch{^apus/crypto:gostEncrypt[x;$secret;$.cipher[kuznyechik]]}
+AAD option: ^try-catch{^apus/crypto:gostEncrypt[x;$secret;$.aad[x]]}
+Format: ^try-catch{^apus/crypto:gostEncrypt[x;$secret;$.format[hex]]}
+Decrypt format: ^try-catch{^apus/crypto:gostDecrypt[$kt;$secret;$.format[hex]]}
+Decrypt option: ^try-catch{^apus/crypto:gostDecrypt[$kt;$secret;$.mode[gcm]]}
+Charset unknown: ^try-catch{^apus/crypto:gostEncrypt[x;$secret;$.charset[x-unknown]]}
+Binary charset: ^try-catch{^apus/crypto:gostEncrypt[$bf;$secret;$.charset[windows-1251]]}
+Arity encrypt zero: ^try-catch{^apus/crypto:gostEncrypt[]}
+Arity encrypt one: ^try-catch{^apus/crypto:gostEncrypt[x]}
+Arity encrypt four: ^try-catch{^apus/crypto:gostEncrypt[x;y;z;extra]}
+Arity decrypt zero: ^try-catch{^apus/crypto:gostDecrypt[]}
+Arity decrypt one: ^try-catch{^apus/crypto:gostDecrypt[x]}
+Arity decrypt four: ^try-catch{^apus/crypto:gostDecrypt[x;y;z;extra]}
+Availability args: ^try-catch{^apus/crypto:gostAvailable[x]}

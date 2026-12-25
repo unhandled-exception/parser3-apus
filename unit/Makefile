@@ -61,7 +61,7 @@ PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-in
 
 # Add new binaries here. CORE_TESTS link pa_apus_crypto with OpenSSL;
 # simple C++ tests link only their own object; C tests (T39) go to C_TESTS.
-CORE_TESTS := test_apus_crypto test_vectors test_legacy test_wipe test_argon2
+CORE_TESTS := test_apus_crypto test_vectors test_legacy test_wipe test_argon2 test_gost
 SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_version
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))

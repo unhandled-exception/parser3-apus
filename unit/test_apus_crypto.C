@@ -413,7 +413,7 @@ static void test_parse_header() {
 	check(cbc_header.header_len == 28, "header CBC length");
 	check(cbc_header.body_len == 16, "header CBC body length");
 
-	// Future Kuznyechik-MGM header: algo=3, 16-byte IV, 16-byte tag.
+	// Kuznyechik-MGM header: algo=3, 16-byte IV, 16-byte tag.
 	std::string kuz = from_hex(
 		"5033430103010100010010000102030405060708090a0b0c0d0e0f"
 		"10101112131415161718191a1b1c1d1e1f616263");
@@ -499,7 +499,7 @@ static void test_validation() {
 	broken[3] = 2;
 	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_VERSION, "bad version");
 	broken = token;
-	broken[4] = 3;
+	broken[4] = 9;
 	expect_error(broken, secret, sizeof(secret) - 1, Error::Code::BAD_ALGO, "bad algo");
 	broken = token;
 	broken[5] = 2;
@@ -601,9 +601,9 @@ static void test_error_messages() {
 		"version message");
 
 	broken = token;
-	broken[4] = 3;
+	broken[4] = 9;
 	check(message_contains(Error::Code::BAD_ALGO, broken, secret,
-		sizeof(secret) - 1, "algorithm 3", "algo message"),
+		sizeof(secret) - 1, "algorithm 9", "algo message"),
 		"algo message");
 
 	broken = token;

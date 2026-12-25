@@ -724,17 +724,27 @@ hygiene) перечислены в глобальном
 унаследованные upstream-имена и drop-in замена `apus/zfile` (следует стилю
 `file`) не меняются; подробности — в ADR 0020.
 
-- `apus/crypto`: `aesGenKey`, `aesEncrypt`, `aesDecrypt`, `argon2idCrypt`,
+- `apus/crypto`: `aesGenKey`, `aesEncrypt`, `aesDecrypt`, `gostEncrypt`,
+  `gostDecrypt`, `gostAvailable`, `versions`, `argon2idCrypt`,
   `argon2idVerify`, `genPassword`, `opensslVersion`, `p3cInfo`. Пример:
   ```parser3
   ^apus/crypto:aesGenKey[]
   ^apus/crypto:aesGenKey(256)
   ^apus/crypto:aesEncrypt[$data;$secret;$.mode[cbc] $.bits(256)]
+  ^apus/crypto:gostEncrypt[$data;$secret]
+  ^apus/crypto:gostDecrypt[$token;$secret]
   ```
+  ГОСТ Кузнечик-MGM (`algo=3`; Кузнечик — ГОСТ Р 34.12-2015, RFC 7801;
+  MGM — Р 1323565.1.026-2019, RFC 9058) работает через вендорный
+  OpenSSL-провайдер `gostprov`; `$.mode`/`$.bits`/`$.algo`/`$.cipher` у ГОСТ-методов нет,
+  результат tainted. `gostAvailable[]` — clean `bool`, `versions[]` — hash с
+  tainted `openssl` и `gostEngine`. Провайдер грузится лениво из каталога
+  бинарника; при недоступности — статическая `apus/crypto: GOST provider is not available`.
   `p3cInfo` возвращает ключи `algoID`, `kdfID`, `decryptMethod` и значения
-  `decryptMethod`: `aesDecrypt`, `kuzDecrypt`, `none`.
+  `decryptMethod`: `aesDecrypt`, `gostDecrypt`, `none`.
   Контракт decrypt-методов `apus/crypto`: токен передаётся строкой или
-  `VFile`, как в `p3cInfo`; тип результата определяет `dtype` конверта.
+  `VFile`, как в `p3cInfo`; тип результата определяет `dtype` конверта;
+  `aesDecrypt` принимает AES-конверты (`algo=1/2`), `gostDecrypt` — `algo=3`.
 - `apus/legacy`: временный мост `pgAESEncrypt` / `pgAESDecrypt` для
   миграции старых данных; старые `pg-aes-encrypt` / `pg-aes-decrypt` пока
   работают как молчаливые алиасы, но в текстах ошибок всегда канонические
@@ -768,7 +778,7 @@ hygiene) перечислены в глобальном
   префикса `apus/<class>: ` и с текстами, совместимыми с Python-эталоном.
 
 Secret hygiene (C++-правки форка, правило охватывает все C++-классы форка,
-включая `apus/gost` и будущие шифры/режимы):
+включая `apus/crypto` (AES, ГОСТ Кузнечик-MGM, Argon2id) и будущие шифры/режимы):
 
 - временные копии секретов (ключи, производные ключи, plaintext, пароли,
   base64-ключи) затирай на каждом выходе через `ScopedWipe`/`ScopedWipeBytes`

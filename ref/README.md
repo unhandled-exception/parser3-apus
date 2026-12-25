@@ -30,6 +30,13 @@ known-answer fixtures.
 | Python `argon2id_crypt`, `Crypto.argon2id_crypt`; Go `Argon2IDCrypt` | `^apus/crypto:argon2idCrypt` |
 | Python `argon2id_verify`, `Crypto.argon2id_verify`; Go `Argon2IDVerify` | `^apus/crypto:argon2idVerify` |
 | Python `Crypto.parse_envelope`; Go `ParseEnvelope` | `^apus/crypto:p3cInfo` (часть: метаданные) |
+| — (ГОСТ в референсах не реализован) | `^apus/crypto:gostEncrypt` |
+| — (ГОСТ в референсах не реализован) | `^apus/crypto:gostDecrypt` |
+| — (провайдер доступен только в Parser3) | `^apus/crypto:gostAvailable` |
+| — (версии сборки Parser3) | `^apus/crypto:versions` |
+
+ГОСТ Кузнечик-MGM проверяется unit-тестами и golden-тестом `apus-015` в Parser3;
+референсы Python/Go покрывают AES-путь и Argon2id.
 
 Публичные методы референсов с прямым аналогом несут комментарий
 `Parser3: ^apus/crypto:...` в исходниках Python и Go. При изменении публичного

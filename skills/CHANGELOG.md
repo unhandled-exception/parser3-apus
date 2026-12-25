@@ -6,6 +6,12 @@
 
 ### Добавлено
 
+- `parser3-apus`: `apus/crypto` — ГОСТ Кузнечик-MGM (Кузнечик — ГОСТ Р 34.12-2015,
+  RFC 7801; MGM — Р 1323565.1.026-2019, RFC 9058; `gostEncrypt`,
+  `gostDecrypt`, `algo=3`), `gostAvailable[]` и `versions[]`; провайдер
+  `gostprov` грузится лениво из каталога бинарника, при недоступности —
+  статическая ошибка `apus/crypto: GOST provider is not available`; `p3cInfo`
+  отдаёт `decryptMethod=gostDecrypt` для `algo=3`.
 - `parser3-apus`: коллекции при обходе и сортировке — key-maker, меняющий
   состав коллекции, теперь приводит к ошибке
   (`array|hash|table was changed by key-maker`),

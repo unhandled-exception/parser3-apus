@@ -5,7 +5,8 @@
 **Apus** — экспериментальный форк [Parser3](https://www.parser.ru/). Apus
 расширяет стандартную библиотеку языка новыми классами.
 Первый класс — `apus/crypto`:
-AES-128/192/256 (GCM/CBC), конверт P3C, HKDF-SHA256, генерация секретов и паролей.
+AES-128/192/256 (GCM/CBC), ГОСТ Кузнечик-MGM, конверт P3C, HKDF-SHA256,
+генерация секретов и паролей, Argon2id.
 
 Upstream — [репозиторий Parser3 на GitHub](https://github.com/artlebedev/parser3).
 Apus развивается как совместимый форк: основан на актуальных head-версиях
@@ -45,9 +46,10 @@ Apus добавляет новые публичные классы и не ме
 
 Классы, встроенные в бинарник, живут в namespace `apus/`:
 
-- [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, конверт P3C, HKDF-SHA256,
-  `aesGenKey`, `genPassword`, `argon2idCrypt`, `argon2idVerify`,
-  `opensslVersion`, `p3cInfo`.
+- [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, ГОСТ Кузнечик-MGM
+  (`gostEncrypt`, `gostDecrypt`), конверт P3C, HKDF-SHA256, `aesGenKey`,
+  `genPassword`, `argon2idCrypt`, `argon2idVerify`, `opensslVersion`,
+  `versions`, `gostAvailable`, `p3cInfo`.
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pgAESEncrypt`/`pgAESDecrypt` для миграции старых данных; будет удалён.
 
@@ -74,14 +76,16 @@ baseline и контроль размера.
 ## Статус
 
 **Apus 0.5.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`.
-AES-GCM, AES-CBC, `aesEncrypt`, `aesDecrypt`, `aesGenKey`, `genPassword`,
-`argon2idCrypt`, `argon2idVerify`, `opensslVersion` и `p3cInfo` работают;
-временный `apus/legacy` восстановлен для миграции старых данных. Публичные
-методы `apus/crypto` переименованы в camelCase (ADR 0020), старые
+AES-GCM, AES-CBC, ГОСТ Кузнечик-MGM, `aesEncrypt`, `aesDecrypt`,
+`gostEncrypt`, `gostDecrypt`, `aesGenKey`, `genPassword`, `argon2idCrypt`,
+`argon2idVerify`, `opensslVersion`, `versions`, `gostAvailable` и `p3cInfo`
+работают; временный `apus/legacy` восстановлен для миграции старых данных.
+Публичные методы `apus/crypto` переименованы в camelCase (ADR 0020), старые
 kebab-имена удалены без алиасов. Криптография опирается на вендорный
 OpenSSL 3.5 LTS (3.5.10) и `gost-engine` v3.0.5 (ADR 0021); Argon2id
-считается через OpenSSL `EVP_KDF` `ARGON2ID`. Сборка идёт офлайн из
-`lib_src/` и не требует системного `libssl-dev`.
+считается через OpenSSL `EVP_KDF` `ARGON2ID`, а `gostprov` загружается
+лениво на первом ГОСТ-вызове. Сборка идёт офлайн из `lib_src/` и не требует
+системного `libssl-dev`.
 Экспериментальный класс на Parser3 `apusArgparse` (`lab/argparse/`) — порт
 публичного интерфейса Python `argparse`. Формат конверта P3C проверяют
 независимые реализации на Python/Go. Код не аудирован: в production не
@@ -193,8 +197,11 @@ git branch -u origin/apus-dev apus-dev
 есть токены `openssl/<ver>` и `gost-engine/<ver>`, например
 `openssl/3.5.10 gost-engine/3.0.5`; они формируются из версий вендорных
 архивов. `^apus/crypto:opensslVersion[]` возвращает runtime-версию вендорного
-OpenSSL. Argon2id считается через OpenSSL `EVP_KDF` `ARGON2ID`.
-Подробности — в [`docs/crypto.md`](docs/crypto.md) и
+OpenSSL. Argon2id считается через OpenSSL `EVP_KDF` `ARGON2ID`; ГОСТ
+Кузнечик-MGM (Кузнечик — ГОСТ Р 34.12-2015, RFC 7801; MGM — Р 1323565.1.026-2019,
+RFC 9058) работает через лениво загружаемый `gostprov` из `bin/lib`
+(Windows — рядом с `parser3.exe`), `versions[]` возвращает runtime-версию
+OpenSSL и build-time версию `gost-engine`. Подробности — в [`docs/crypto.md`](docs/crypto.md) и
 [ADR 0021](docs/adr/0021-vendored-openssl-gost.md).
 
 В CI тот же набор задан явно в `.github/workflows/ci.yml` через
@@ -449,7 +456,7 @@ Claude Code и Codex в репозитории есть плагин-мани�
 - `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, camelCase публичных имён `apus/*`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, вендоринг OpenSSL и `gost-engine`, миграция legacy, релизы, версионирование расширения и скиллов).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
 - `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
-- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, вендорному OpenSSL, Windows и временному мосту `apus/legacy`.
+- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC, ГОСТ Кузнечик-MGM, Argon2id, вендорному OpenSSL и `gostprov`, Windows и временному мосту `apus/legacy`.
 - `docs/apus_operators.txt`, `docs/apus_operators.ru.txt` — справочник встроенных классов и методов форка в формате `operators` (включая временный `apus/legacy`); английская и русская версии.
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
 - `docs/parser3-bench.md` — бенчмарк Parser3: методика, опции, ограничения и базовый отчёт.
