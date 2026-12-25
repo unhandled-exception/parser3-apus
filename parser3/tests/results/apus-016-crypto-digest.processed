@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2681
+Content-Length: 2869
 
 Parity with math:digest
 md5 hex : ok
@@ -45,19 +45,26 @@ sha256 hmac empty : ok
 sha512 hmac empty : ok
 sha256 hmac empty var : ok
 md5 hmac empty file : ok
+sha1 hmac empty file : ok
+sha256 hmac empty file : ok
 sha512 hmac empty file : ok
 md5 hmac long : ok
 sha1 hmac long : ok
 sha256 hmac long : ok
 sha512 hmac long : ok
 md5 hmac long file : ok
+sha1 hmac long file : ok
+sha256 hmac long file : ok
 sha512 hmac long file : ok
 HMAC with file key
 md5 hmac file : ok
 sha1 hmac file : ok
 sha256 hmac file : ok
 sha512 hmac file : ok
+md5 hmac file format : ok
+sha1 hmac file format : ok
 sha256 hmac file format : ok
+sha512 hmac file format : ok
 Streebog RFC 6986
 S256 M1: ok
 S256 M1 taint: clean

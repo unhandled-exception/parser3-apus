@@ -55,12 +55,16 @@ HMAC with string key
 ^check[sha512 hmac empty;sha512;$m1;$.format[hex] $.hmac[]]
 ^check[sha256 hmac empty var;sha256;$m1;$.format[hex] $.hmac[$empty]]
 ^check[md5 hmac empty file;md5;$m1;$.format[hex] $.hmac[$emptykeyfile]]
+^check[sha1 hmac empty file;sha1;$m1;$.format[hex] $.hmac[$emptykeyfile]]
+^check[sha256 hmac empty file;sha256;$m1;$.format[base64] $.hmac[$emptykeyfile]]
 ^check[sha512 hmac empty file;sha512;$m1;$.format[base64] $.hmac[$emptykeyfile]]
 ^check[md5 hmac long;md5;$m1;$.format[hex] $.hmac[$longkey]]
 ^check[sha1 hmac long;sha1;$m1;$.format[hex] $.hmac[$longkey]]
 ^check[sha256 hmac long;sha256;$m1;$.format[hex] $.hmac[$longkey]]
 ^check[sha512 hmac long;sha512;$m1;$.format[hex] $.hmac[$longkey$longkey]]
 ^check[md5 hmac long file;md5;$m1;$.format[hex] $.hmac[$longkeyfile]]
+^check[sha1 hmac long file;sha1;$m1;$.format[hex] $.hmac[$longkeyfile]]
+^check[sha256 hmac long file;sha256;$m1;$.format[base64] $.hmac[$longkeyfile]]
 ^check[sha512 hmac long file;sha512;$m1;$.format[base64] $.hmac[$longkeyfile]]
 
 HMAC with file key
@@ -68,7 +72,10 @@ HMAC with file key
 ^check[sha1 hmac file;sha1;$m1;$.format[base64] $.hmac[$keyfile]]
 ^check[sha256 hmac file;sha256;$m1;$.format[hex] $.hmac[$keyfile]]
 ^check[sha512 hmac file;sha512;$m1;$.format[base64] $.hmac[$keyfile]]
+^checkfile[md5 hmac file format;md5;$m1;$.format[file] $.hmac[$keyfile]]
+^checkfile[sha1 hmac file format;sha1;$m1;$.format[file] $.hmac[$keyfile]]
 ^checkfile[sha256 hmac file format;sha256;$m1;$.format[file] $.hmac[$keyfile]]
+^checkfile[sha512 hmac file format;sha512;$m1;$.format[file] $.hmac[$keyfile]]
 
 Streebog RFC 6986
 $s256m1[^apus/crypto:digest[streebog-256;$m1]]
