@@ -90,7 +90,7 @@ meta() {
 
 sh "$ROOT/tools/apus/build-openssl.sh"
 if ! openssl_available; then
-	echo "bench-crypto: OpenSSL >= 3.0 is required (vendored lib/openssl is built automatically)" >&2
+	echo "bench-crypto: vendored OpenSSL is not available under lib/openssl" >&2
 	exit 1
 fi
 

@@ -55,17 +55,9 @@ finish() {
 	echo "$1: OK"
 }
 
-archive_version() {
-	_prefix=$1
-	for _archive in "$ROOT"/lib_src/"$_prefix"*.tar.gz; do
-		_name=${_archive##*/}
-		_name=${_name#"$_prefix"}
-		_name=${_name%.tar.gz}
-		printf '%s' "${_name#v}"
-	done
-}
+. "$ROOT/tools/apus/version.sh"
 
 expected_build_config() {
 	printf 'build: %s\nopenssl: %s\ngost-engine: %s' "$1" \
-		"$(archive_version openssl-)" "$(archive_version gost-engine-)"
+		"$(apus_openssl_version)" "$(apus_gost_engine_version)"
 }

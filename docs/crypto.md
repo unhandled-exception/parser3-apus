@@ -8,7 +8,7 @@
 
 ## OpenSSL
 
-Ядро `pa_apus_crypto` работает с вендорным OpenSSL **3.5.10** (ветка 3.5 LTS) и `gost-engine` v3.0.5 из `lib_src/` (см. [ADR 0021](adr/0021-vendored-openssl-gost.md)). Это единственная криптобиблиотека Apus: вендорную реализацию `cifra` удалили, а системный OpenSSL больше не ищется; флагов выбора crypto-библиотеки нет.
+Ядро `pa_apus_crypto` работает с вендорным OpenSSL **3.5.10** (ветка 3.5 LTS) и `gost-engine` v3.0.5 из `lib_src/` (см. [ADR 0021](adr/0021-vendored-openssl-gost.md)). OpenSSL — единственная криптобиблиотека Apus: вендорную реализацию `cifra` удалили, а системный OpenSSL больше не ищется; флагов выбора crypto-библиотеки нет.
 
 ### Сборка
 
@@ -26,7 +26,7 @@
 - До и после тяжёлых криптоопераций (`aesEncrypt`, `aesDecrypt`, `argon2idCrypt`, `argon2idVerify`) класс проверяет `SKIP_INTERRUPTED`: `$response:timeout` прерывает запрос после завершения операции; Argon2id и AES на прерываемые части не дробятся.
 - Wire-формат P3C, legacy `cbc-no-iv`, KAT/golden, taint и контракт затирания секретов (ADR 0013) не изменились.
 - В строке версии всегда есть токены `openssl/<ver>` и `gost-engine/<ver>` (`bin/parser3 -h`, `$env:PARSER_VERSION`), например `openssl/3.5.10 gost-engine/3.0.5`. Версии берутся из имён вендорных архивов; рантайм-доступность ГОСТ-провайдера будет показывать `gostAvailable[]` (T8c).
-- Argon2id остаётся vendored reference Argon2 с `ARGON2_NO_THREADS` и PHC-строкой, а не `EVP_KDF`: Argon2 KDF появился в OpenSSL только в 3.2; перевод на `EVP_KDF` `ARGON2ID` — отдельный тикет T8e (ADR 0004).
+- Argon2id остаётся vendored reference Argon2 с `ARGON2_NO_THREADS` и PHC-строкой, а не `EVP_KDF`: Argon2 KDF появился в OpenSSL только в 3.2; перевод на `EVP_KDF` `ARGON2ID` — отдельный тикет T8e (ADR 0004).
 
 ### Windows (unit-сборки)
 

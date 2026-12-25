@@ -67,7 +67,7 @@ CPPCHECK_C_FILES="unit/test_sha2.c"
 TIDY_FILES="$CORE_LIB_SOURCES
 $TEST_SOURCES"
 if [ "$OPENSSL_LINT" != 1 ]; then
-	echo "lint: vendored OpenSSL >= 3.0 headers not found in $OPENSSL_DIR/include" >&2
+	echo "lint: vendored OpenSSL headers not found in $OPENSSL_DIR/include" >&2
 	exit 1
 fi
 
