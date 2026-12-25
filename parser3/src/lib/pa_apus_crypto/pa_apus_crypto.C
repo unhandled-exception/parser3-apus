@@ -282,6 +282,10 @@ static std::string build_header(const Input &input, const Algo_spec &spec) {
 		fail(Error::Code::BAD_IV,
 			"invalid P3C IV length %u; expected %s",
 			(unsigned)input.iv_len, spec.iv_expected);
+	if(spec.id == AlgoId::KuznyechikMgm
+			&& (static_cast<unsigned char>(input.iv[0]) & 0x80) != 0)
+		fail(Error::Code::BAD_IV,
+			"invalid P3C IV: MGM ICN high bit must be zero");
 
 	std::string header;
 	header.append((const char *)MAGIC.data(), MAGIC.size());
@@ -422,6 +426,10 @@ Header parse_header_after_prefix(std::string_view envelope,
 			"invalid P3C IV length %u; expected %s", iv_len,
 			spec->iv_expected);
 	parsed.iv = take_bytes(envelope, pos, iv_len);
+	if(spec && spec->id == AlgoId::KuznyechikMgm && !parsed.iv.empty()
+			&& (static_cast<unsigned char>(parsed.iv[0]) & 0x80) != 0)
+		fail(Error::Code::BAD_IV,
+			"invalid P3C IV: MGM ICN high bit must be zero");
 	unsigned tag_len = take_byte(envelope, pos);
 	if(spec && tag_len != spec->tag_bytes)
 		fail(Error::Code::BAD_TAG,

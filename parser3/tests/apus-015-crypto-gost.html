@@ -43,6 +43,8 @@ $tf[^file::create[hello textfile;$.mode[text]]]
 $tw[^apus/crypto:gostEncrypt[$tf;$secret;$.charset[windows-1251]]]
 $td[^apus/crypto:gostDecrypt[$tw;$secret]]
 Text file: size=[$td.size] text=[$td.text]
+$dmask[^reflection:tainting[$td.text]]
+Text file tainted: ^if(^dmask.match[^^0+\z][]){clean}{tainted}
 
 Binary
 $bf[^file::create[hello binaryfile;$.mode[binary]]]
@@ -76,6 +78,7 @@ KDF: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMCAQABABAAAQIDBAUGBwgJCgsMDQ4PENS
 Dtype: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQAJABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
 Bits: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAIABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
 IV length: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABAAwAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
+IV high bit: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABCAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
 Tag length: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PDNStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]}
 Truncated: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PEA;$secret]}
 Base64: ^try-catch{^apus/crypto:gostDecrypt[not-base64!;$secret]}

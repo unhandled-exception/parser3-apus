@@ -141,7 +141,9 @@
   ADR 0021; проверка заголовка и диспетчеризация в `pa_apus_crypto` идут через
   таблицу `ALGO_SPECS` (длины IV/tag, допустимые `keybits`, integrity-схема,
   decrypt-метод). Табличный S-box `gost-engine` не constant-time — дисклеймер
-  в документации; constant-time S-box — отдельный бюджет.
+  в документации; constant-time S-box — отдельный бюджет. MGM-провайдер
+  пишет расшифровку в wiped scratch-буфер и проверяет tag на final: в результат
+  plaintext попадает только после успешной проверки.
 - T48 (`p3cInfo`) читает заголовок по этой таблице: `algo=3` →
   `decryptMethod=gostDecrypt`.
 - Глоссарий фиксирует три разных термина: **cipher**, **mode**,

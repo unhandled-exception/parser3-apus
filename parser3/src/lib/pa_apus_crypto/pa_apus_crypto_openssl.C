@@ -594,26 +594,34 @@ bool mgm_decrypt(const unsigned char *key, std::size_t key_len,
 			|| !EVP_DecryptInit_ex2(ctx.get(), nullptr, key, nonce, nullptr))
 		openssl_fail(GOST_CIPHER_FAILED);
 
+	// gost-engine writes decrypted bytes during update and verifies the MGM
+	// tag on final. Decrypt into a wiped scratch buffer so the caller's
+	// plaintext buffer is untouched until the tag is verified.
+	std::string scratch(ciphertext_len, '\0');
+	ScopedWipe scratch_guard(scratch);
 	int out_len = 0;
 	if(aad_len && !EVP_DecryptUpdate(ctx.get(), nullptr, &out_len, aad,
 			(int)aad_len))
 		openssl_fail(GOST_CIPHER_FAILED);
 	int written = 0;
-	if(ciphertext_len && !EVP_DecryptUpdate(ctx.get(), plaintext, &written,
+	unsigned char empty_sink = 0;
+	unsigned char *out = ciphertext_len
+		? reinterpret_cast<unsigned char *>(&scratch[0]) : &empty_sink;
+	if(ciphertext_len && !EVP_DecryptUpdate(ctx.get(), out, &written,
 			ciphertext, (int)ciphertext_len))
 		openssl_fail(GOST_CIPHER_FAILED);
 	if(!EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_AEAD_SET_TAG, (int)tag_len,
 			const_cast<unsigned char *>(tag)))
 		openssl_fail(GOST_CIPHER_FAILED);
 	int final_len = 0;
-	unsigned char empty_sink = 0;
-	unsigned char *out = plaintext ? plaintext + written : &empty_sink;
-	if(!EVP_DecryptFinal_ex(ctx.get(), out, &final_len)
+	if(!EVP_DecryptFinal_ex(ctx.get(), out + written, &final_len)
 			|| (std::size_t)written + (std::size_t)final_len
 				!= ciphertext_len) {
 		clear_errors();
 		return false;
 	}
+	if(ciphertext_len)
+		std::memcpy(plaintext, scratch.data(), ciphertext_len);
 	return true;
 }
 

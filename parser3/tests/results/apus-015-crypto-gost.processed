@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 6156
+Content-Length: 6317
 
 Known Kuznyechik-MGM envelope (independent fixture)
 Known: hello P3C
@@ -22,6 +22,7 @@ Windows-1251: Привет
 UTF-8 explicit: Привет
 Unmappable: %F0%9F%98%80
 Text file: size=[14] text=[hello textfile]
+Text file tainted: tainted
 Binary
 Binary file: size=[16] md5=[f449fed94406bf442c76c7141b185099]
 Empty binary file: size=[0]
@@ -64,6 +65,9 @@ Comment: apus/crypto: invalid P3C key size 128; expected 256 for KUZNYECHIK-MGM
 IV length: Exception type: parser.runtime,
 Source: gostDecrypt,
 Comment: apus/crypto: invalid P3C IV length 12; expected 16 for KUZNYECHIK-MGM
+IV high bit: Exception type: parser.runtime,
+Source: gostDecrypt,
+Comment: apus/crypto: invalid P3C IV: MGM ICN high bit must be zero
 Tag length: Exception type: parser.runtime,
 Source: gostDecrypt,
 Comment: apus/crypto: invalid P3C tag length 12; expected 16 for KUZNYECHIK-MGM

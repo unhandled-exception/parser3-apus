@@ -178,7 +178,7 @@ AES — симметричный блочный шифр: он шифрует �
 - `$.format` — `base64url` (по умолчанию) или `base64`, как у `aesEncrypt`.
 - `$.charset` — payload charset, по умолчанию UTF-8; для binary непустой charset запрещён. Значения опций исполняются как код с теми же правилами, что у `aesEncrypt`.
 - Опций `$.mode`, `$.bits`, `$.algo`, `$.cipher` и `$.aad` нет: любая неизвестная опция даёт `apus/crypto: called with invalid option`.
-- IV/nonce 16 байт генерирует OpenSSL `RAND_bytes()`; старший бит обнуляется (MGM ICN). Конверт содержит `algo=3`, `keybits=256`, `ivlen=16`, `taglen=16`; P3C-заголовок целиком передаётся как AAD, tag проверяется до возврата открытого текста. Пустой plaintext разрешён.
+- IV/nonce 16 байт генерирует OpenSSL `RAND_bytes()`; старший бит обнуляется (MGM ICN), а конверт с установленным старшим битом IV отклоняется как структурная ошибка. Конверт содержит `algo=3`, `keybits=256`, `ivlen=16`, `taglen=16`; P3C-заголовок целиком передаётся как AAD, tag проверяется до записи открытого текста в результат.
 - Возвращает tainted токен P3C в выбранной кодировке.
 
 Ошибки:
@@ -204,12 +204,12 @@ AES — симметричный блочный шифр: он шифрует �
 - `data` — токен P3C (строка или `VFile` с токеном); конверт должен иметь `algo=3`. Тип результата определяет `dtype` конверта: tainted `String`, текстовый или бинарный `VFile`.
 - `secret` — тот же непустой `secret`, что при шифровании.
 - `$.format` — `base64url` (по умолчанию) или `base64`; проверяется так же, как у `aesDecrypt`; на чтении принимаются оба алфавита, padding и whitespace.
-- Проверка заголовка и выбор алгоритма идут по таблице `algo`: длины IV/tag, допустимые `keybits` и integrity-схема заданы для каждого `algo`. Для `algo=3` ожидаются `keybits=256`, IV 16 байт и tag 16 байт; MGM tag проверяется до возврата открытого текста, неверный secret или подмена заголовка/body/tag дают обезличенную ошибку.
+- Проверка заголовка и выбор алгоритма идут по таблице `algo`: длины IV/tag, допустимые `keybits` и integrity-схема заданы для каждого `algo`. Для `algo=3` ожидаются `keybits=256`, IV 16 байт и tag 16 байт; MGM tag проверяется до записи открытого текста в результат (провайдер пишет расшифровку в затираемый scratch-буфер), неверный secret или подмена заголовка/body/tag дают обезличенную ошибку.
 - Пустой plaintext допустим; `String` с `\x00` в результате отклоняется.
 
 Ошибки:
 
-- те же ошибки base64/пустого/структурно битого конверта, что у `aesDecrypt`, с текстами для `algo=3`: `invalid P3C key size N; expected 256 for KUZNYECHIK-MGM`, `invalid P3C IV length N; expected 16 for KUZNYECHIK-MGM`, `invalid P3C tag length N; expected 16 for KUZNYECHIK-MGM`;
+- те же ошибки base64/пустого/структурно битого конверта, что у `aesDecrypt`, с текстами для `algo=3`: `invalid P3C key size N; expected 256 for KUZNYECHIK-MGM`, `invalid P3C IV length N; expected 16 for KUZNYECHIK-MGM`, `invalid P3C IV: MGM ICN high bit must be zero`, `invalid P3C tag length N; expected 16 for KUZNYECHIK-MGM`;
 - неверный `secret` или подмена — `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`;
 - провайдер недоступен — `apus/crypto: GOST provider is not available`;
 - `data` не строка/файл — `apus/crypto: token must be string or file`.
@@ -331,7 +331,7 @@ $v
 - пустой токен — `apus/crypto: P3C envelope is empty`;
 - обрезка заголовка/tag — `apus/crypto: truncated P3C envelope: ...`;
 - неверные `magic`/`version`/`keybits`/`dtype`/`charset` — структурные ошибки ядра с префиксом `apus/crypto:`;
-- неверные длины IV/tag для `algo=1/2/3` — `apus/crypto: invalid P3C IV length ...` / `apus/crypto: invalid P3C tag length ...` (для `algo=3` ожидается 16/16);
+- неверные длины IV/tag для `algo=1/2/3` — `apus/crypto: invalid P3C IV length ...` / `apus/crypto: invalid P3C tag length ...` (для `algo=3` ожидается 16/16; старший бит MGM ICN должен быть 0, иначе `apus/crypto: invalid P3C IV: MGM ICN high bit must be zero`);
 - неверный `bits` для `algo=3` — `apus/crypto: invalid P3C key size N; expected 256 for KUZNYECHIK-MGM`.
 
 Пример:
@@ -579,7 +579,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 - GCM: AAD — `header`; tag 16 байт.
 - CBC: HMAC-SHA256 по `header | ciphertext`; tag 32 байта; класс проверяет HMAC до расшифровки и снятия padding.
-- Кузнечик-MGM: AAD — `header`; tag 16 байт; keybits 256; HKDF info `P3C-GOST-KUZNYECHIK-MGM-256-v1`, salt = IV; MGM tag проверяется до возврата plaintext.
+- Кузнечик-MGM: AAD — `header`; tag 16 байт; keybits 256; HKDF info `P3C-GOST-KUZNYECHIK-MGM-256-v1`, salt = IV; MGM tag проверяется до записи plaintext в результат.
 - По умолчанию конверт уходит наружу в base64url без padding; `$.format[base64]` даёт стандартный алфавит с padding. При декодировании класс принимает оба алфавита (в том числе смешанные), whitespace и padding, но отвергает посторонние символы.
 - Структурные ошибки полей класс сообщает конкретно; подмена `body`/`tag`, структурно валидная подмена `header` или неверный secret дают обезличенное `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`.
 

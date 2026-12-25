@@ -186,6 +186,25 @@ static void test_p3c_mgm() {
 		}) == Error::Code::AUTH_FAILED);
 	}
 
+	// MGM ICN is 127 bits: the high bit of the first IV byte must be zero.
+	const std::size_t iv_offset =
+		header.header_len - 1 - header.iv.size();
+	std::string high_bit = token;
+	high_bit[iv_offset] = static_cast<char>(
+		static_cast<unsigned char>(high_bit[iv_offset]) | 0x80);
+	CHECK(error_code_for([&] { parse_header(high_bit); })
+		== Error::Code::BAD_IV);
+	CHECK(error_code_for([&] {
+		open(high_bit, secret, sizeof(secret) - 1);
+	}) == Error::Code::BAD_IV);
+	unsigned char iv_high[MGM_IV_BYTES] = { 0x80 };
+	Input high_iv = input;
+	high_iv.iv = iv_high;
+	CHECK(error_code_for([&] {
+		seal(high_iv, (const unsigned char *)"x", 1, secret,
+			sizeof(secret) - 1);
+	}) == Error::Code::BAD_IV);
+
 	Input bad_bits = input;
 	bad_bits.bits = AES_BITS_128;
 	CHECK(error_code_for([&] {
