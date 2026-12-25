@@ -910,6 +910,40 @@
           "optionsOpen": true
         },
         {
+          "name": "digest",
+          "callSyntax": "static",
+          "arity": {
+            "min": 2,
+            "max": 3
+          },
+          "signature": "^apus/crypto:digest[algorithm;data[;options]]",
+          "parameters": [
+            {
+              "name": "algorithm"
+            },
+            {
+              "name": "data"
+            },
+            {
+              "name": "options",
+              "optional": true
+            }
+          ],
+          "description": "computes message digest or HMAC (RFC 2104) over string or VFile data; returns clean result\nalgorithms: md5, sha1, sha256, sha512, streebog-256, streebog-512 (via EVP_MD_fetch names MD5, SHA1, SHA256, SHA512, md_gost12_256, md_gost12_512)\nmd5 and sha1 are weak, kept for parity with math:digest only; streebog-* use gostprov and fail closed with apus/crypto: GOST provider is not available\nunknown algorithm/format/option and wrong data/hmac types -> static apus/crypto: errors without echoing input\noption values are executed as code; ^break/^continue/^return are not allowed in them; a changed options hash is an error\nOpenSSL errors -> apus/crypto: OpenSSL digest operation failed / OpenSSL HMAC operation failed",
+          "options": [
+            {
+              "name": "format",
+              "description": "default hex (lowercase); base64 is standard alphabet with padding, no wrap; file is binary VFile",
+              "defaultValue": "hex"
+            },
+            {
+              "name": "hmac",
+              "description": "HMAC key string or VFile; empty key is allowed, keys longer than the block are hashed per RFC 2104"
+            }
+          ],
+          "optionsOpen": false
+        },
+        {
           "name": "genKey",
           "callSyntax": "static",
           "arity": {
