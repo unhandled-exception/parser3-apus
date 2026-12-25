@@ -41,7 +41,7 @@ locals
   $result[^self.documented[1]]
 
 @main[]
-  $x(^apus/crypto:aesGenKey[])
+  $x(^apus/crypto:genKey[])
 
 @objectRun[]
   $items[$.first[^HashItem::create[]]]

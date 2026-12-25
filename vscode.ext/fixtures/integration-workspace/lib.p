@@ -2,4 +2,4 @@
 Lib
 @run[a]
 ^void:sql{select 1}
-^apus/crypto:aesGenKey[]
+^apus/crypto:genKey[]

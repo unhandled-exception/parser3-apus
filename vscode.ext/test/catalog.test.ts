@@ -41,14 +41,25 @@ describe('catalog schema and validation', () => {
       'argon2id-verify',
       'openssl-version',
       'p3c-info',
+      'aesGenKey',
+      'p3cInfo',
+      'argon2idCrypt',
+      'argon2idVerify',
+      'opensslVersion',
+      'versions',
+      'gostAvailable',
     ]) {
       expect(cryptoMethodNames).not.toContain(oldName);
     }
     expect(crypto.methods).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'aesEncrypt', callSyntax: 'static', arity: { min: 2, max: 3 } }),
-        expect.objectContaining({ name: 'aesGenKey', callSyntax: 'static', arity: { min: 0, max: 1 } }),
-        expect.objectContaining({ name: 'p3cInfo', callSyntax: 'static', arity: { min: 1, max: 1 } }),
+        expect.objectContaining({ name: 'genKey', callSyntax: 'static', arity: { min: 0, max: 1 } }),
+        expect.objectContaining({ name: 'tokenInfo', callSyntax: 'static', arity: { min: 1, max: 1 } }),
+        expect.objectContaining({ name: 'argonCrypt', callSyntax: 'static', arity: { min: 1, max: 2 } }),
+        expect.objectContaining({ name: 'argonVerify', callSyntax: 'static', arity: { min: 2, max: 2 } }),
+        expect.objectContaining({ name: 'gostEncrypt', callSyntax: 'static', arity: { min: 2, max: 3 } }),
+        expect.objectContaining({ name: 'gostDecrypt', callSyntax: 'static', arity: { min: 2, max: 3 } }),
       ]),
     );
     const legacy = builtin.classes.find((c: { name: string }) => c.name === 'apus/legacy');
@@ -161,10 +172,10 @@ describe('catalog schema and validation', () => {
     );
     expect(aesEncrypt.optionsOpen).toBe(false);
 
-    const aesGenKey = crypto.methods.find((m: { name: string }) => m.name === 'aesGenKey');
-    expect(aesGenKey.signature).toBe('^apus/crypto:aesGenKey[[bits]]');
-    expect(aesGenKey.parameters).toEqual([{ name: 'bits', optional: true }]);
-    expect(aesGenKey.optionsOpen).toBe(true);
+    const genKey = crypto.methods.find((m: { name: string }) => m.name === 'genKey');
+    expect(genKey.signature).toBe('^apus/crypto:genKey[[bits]]');
+    expect(genKey.parameters).toEqual([{ name: 'bits', optional: true }]);
+    expect(genKey.optionsOpen).toBe(true);
 
     const legacy = builtin.classes.find((c: { name: string }) => c.name === 'apus/legacy');
     const pgEncrypt = legacy.methods.find((m: { name: string }) => m.name === 'pgAESEncrypt');
@@ -681,7 +692,7 @@ describe('catalog merging', () => {
         layer: {
           schemaVersion: 1,
           classes: [
-            { id: 'class.apus/crypto', name: 'apus/crypto', methods: [{ name: 'aesGenKey', callSyntax: 'static' }] },
+            { id: 'class.apus/crypto', name: 'apus/crypto', methods: [{ name: 'genKey', callSyntax: 'static' }] },
             { id: 'class.hash', name: 'hash', base: 'base', methods: [{ name: 'create', callSyntax: 'dynamic' }] },
           ],
           sqlRules: [
