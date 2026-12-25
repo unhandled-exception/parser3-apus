@@ -413,7 +413,7 @@ static void test_parse_header() {
 	check(cbc_header.header_len == 28, "header CBC length");
 	check(cbc_header.body_len == 16, "header CBC body length");
 
-	// Future Kuznyechik-MGM header: algo=3, 16-byte IV, 16-byte tag.
+	// Kuznyechik-MGM header: algo=3, 16-byte IV, 16-byte tag.
 	std::string kuz = from_hex(
 		"5033430103010100010010000102030405060708090a0b0c0d0e0f"
 		"10101112131415161718191a1b1c1d1e1f616263");

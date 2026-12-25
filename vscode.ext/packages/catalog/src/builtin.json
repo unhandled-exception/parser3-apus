@@ -1004,7 +1004,7 @@
               "optional": true
             }
           ],
-          "description": "encrypts string, text file or binary file with GOST Kuznyechik-MGM (algo=3); returns tainted P3C token\nsecret is normalized from source charset to UTF-8 before HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV)\nIV/nonce is random 16 bytes (MGM ICN, high bit cleared); header is AAD; tag 16; empty plaintext is allowed\nprovider gostprov is loaded lazily from the binary directory; unavailable -> apus/crypto: GOST provider is not available\nString with \\x00 is rejected; encrypt such data as a binary file",
+          "description": "encrypts string, text file or binary file with GOST Kuznyechik-MGM (algo=3); returns tainted P3C token\nsecret is normalized from source charset to UTF-8 before HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV)\nmode/bits/algo/cipher options are not accepted -> apus/crypto: called with invalid option\nIV/nonce is random 16 bytes (MGM ICN, high bit cleared); header is AAD; tag 16; empty plaintext is allowed\nprovider gostprov is loaded lazily from the binary directory; unavailable -> apus/crypto: GOST provider is not available\nString with \\x00 is rejected; encrypt such data as a binary file",
           "options": [
             {
               "name": "format",
@@ -1015,22 +1015,6 @@
               "name": "charset",
               "description": "payload charset, default UTF-8; not allowed for binary",
               "defaultValue": "UTF-8"
-            },
-            {
-              "name": "mode",
-              "description": "/"
-            },
-            {
-              "name": "bits",
-              "description": "/"
-            },
-            {
-              "name": "algo",
-              "description": "/"
-            },
-            {
-              "name": "cipher",
-              "description": "are not accepted -> apus/crypto: called with invalid option"
             }
           ],
           "optionsOpen": false

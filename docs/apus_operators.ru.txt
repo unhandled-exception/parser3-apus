@@ -27,7 +27,7 @@ apus/crypto
         secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV)
         $.format[base64url|base64] по умолчанию base64url; base64 — стандартный алфавит с padding
         $.charset[charset] кодировка открытого текста, по умолчанию UTF-8; для binary запрещена
-        $.mode/$.bits/$.algo/$.cipher не принимаются -> apus/crypto: called with invalid option
+        опции mode/bits/algo/cipher не принимаются -> apus/crypto: called with invalid option
         IV/nonce — случайные 16 байт (MGM ICN, старший бит обнулён); заголовок — AAD; tag 16; пустой plaintext допустим
         провайдер gostprov грузится лениво из каталога бинарника; недоступен -> apus/crypto: GOST provider is not available
         String с \x00 отклоняется; такие данные шифруйте как бинарный файл
