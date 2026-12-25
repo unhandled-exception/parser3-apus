@@ -145,6 +145,11 @@ jobs:
             cxx: clang++
     steps:
       - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-unit-${{ matrix.cc }}-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - name: Unit tests (${{ matrix.cc }})
         env:
           CC: ${{ matrix.cc }}
@@ -156,9 +161,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.core == 'true'
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-unit-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - name: Unit tests
         run: ./apus test unit
 
@@ -170,6 +180,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-harness-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - name: Harness shell tests
         run: ./apus test sh
 
@@ -199,6 +214,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-msvc-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build and run crypto unit tests (vendored OpenSSL)
         shell: cmd
@@ -211,6 +231,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-msys2-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
@@ -242,6 +267,11 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-lint-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - name: Install linters
         run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
       - name: Lint Apus C++
