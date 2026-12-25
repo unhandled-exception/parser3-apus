@@ -8,7 +8,7 @@
 
 ### Изменено
 
-- `^apus/crypto:aesDecrypt` принимает P3C-токен не только строкой, но и файлом
+- `^apus/crypto:aesDecrypt` принимает P3C token не только строкой, но и файлом
   (`VFile`), как `p3cInfo`; тип результата по-прежнему определяется `dtype`
   конверта, для другого типа аргумента ошибка
   `apus/crypto: token must be string or file` (#363).

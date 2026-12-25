@@ -527,6 +527,7 @@ func AESEncrypt(data, secret []byte, opts Options) (string, error) {
 
 // AESDecrypt разбирает, проверяет и расшифровывает P3C-токен.
 // Parser3: ^apus/crypto:aesDecrypt
+// В Parser3 токен можно передать строкой или VFile.
 func AESDecrypt(token string, secret []byte, sourceCharset string) ([]byte, string, error) {
 	return decrypt(token, secret, sourceCharset)
 }

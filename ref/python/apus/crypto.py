@@ -258,6 +258,7 @@ def _parse_header(data: bytes) -> dict:
 
 
 # Parser3: ^apus/crypto:aesDecrypt
+# В Parser3 токен можно передать строкой или VFile.
 def decrypt(
     token: str, secret: bytes, source_charset: str = "UTF-8"
 ) -> tuple[bytes, str]:
@@ -492,6 +493,7 @@ class Crypto:
                        source_charset=source_charset, dtype=dtype, iv=iv)
 
     # Parser3: ^apus/crypto:aesDecrypt
+    # В Parser3 токен можно передать строкой или VFile.
     def aes_decrypt(self, token: str, secret: bytes, source_charset: str = "UTF-8") -> tuple[bytes, str]:
         return decrypt(token, secret, source_charset=source_charset)
 
