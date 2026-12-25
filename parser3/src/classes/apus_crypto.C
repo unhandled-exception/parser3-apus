@@ -62,7 +62,10 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 
 // helpers
 
-static VFile *get_file_value(Value& value) {
+/// Returns VFile for VFile or a VObject with a file-like scalar; null for
+/// other types. VObject::as_vfile() reports a missing scalar as an upstream
+/// parser.runtime error, which maps to null for the class-level error text.
+static VFile *try_file_value(Value& value) {
 	if(VFile *file = dynamic_cast<VFile *>(&value))
 		return file;
 	if(!dynamic_cast<VObject *>(&value))
@@ -81,7 +84,7 @@ static std::string get_bytes_value(Value& value, Request& r,
 		const char *what) {
 	if(const String* string = value.get_string())
 		return apus_string_bytes_as_is(*string, r);
-	if(VFile *file = get_file_value(value))
+	if(VFile *file = try_file_value(value))
 		return std::string(file->value_ptr(), file->value_size());
 	throw Exception(PARSER_RUNTIME, 0,
 		"apus/crypto: %s must be string or file", what);
@@ -94,7 +97,7 @@ static std::string get_data(Value& value, Request& r) {
 static Dtype get_dtype(Value& value) {
 	if(value.get_string())
 		return Dtype::String;
-	VFile *file = get_file_value(value);
+	VFile *file = try_file_value(value);
 	if(!file)
 		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: data must be string or file");
 	return file->is_text_mode() ? Dtype::Text : Dtype::Binary;

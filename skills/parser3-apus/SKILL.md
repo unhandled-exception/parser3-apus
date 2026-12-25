@@ -733,8 +733,8 @@ hygiene) перечислены в глобальном
   ```
   `p3cInfo` возвращает ключи `algoID`, `kdfID`, `decryptMethod` и значения
   `decryptMethod`: `aesDecrypt`, `kuzDecrypt`, `none`.
-  Токен для `aesDecrypt` передаётся строкой или `VFile`, как в `p3cInfo`;
-  тип результата определяет `dtype` конверта.
+  Контракт decrypt-методов `apus/crypto`: токен передаётся строкой или
+  `VFile`, как в `p3cInfo`; тип результата определяет `dtype` конверта.
 - `apus/legacy`: временный мост `pgAESEncrypt` / `pgAESDecrypt` для
   миграции старых данных; старые `pg-aes-encrypt` / `pg-aes-decrypt` пока
   работают как молчаливые алиасы, но в текстах ошибок всегда канонические

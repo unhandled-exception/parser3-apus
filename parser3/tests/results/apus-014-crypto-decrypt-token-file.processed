@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 933
+Content-Length: 1072
 
 String token
 String: hello P3C
@@ -11,7 +11,9 @@ File token with options
 Format option: hello P3C
 Decrypt to file types from file token
 Text result: size=[14] text=[hello textfile]
+Text from binary token file: size=[14] text=[hello textfile]
 Binary result: size=[12] md5=[dd23acf509d22332450b23338f7b2359]
+Binary from text token file: size=[12] md5=[dd23acf509d22332450b23338f7b2359]
 Taint
 Result tainted: tainted
 Errors
