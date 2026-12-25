@@ -20,30 +20,30 @@ func TestArgon2Fixtures(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		phc, err := Argon2IDCrypt([]byte("correct horse battery staple"), c.template, nil)
+		phc, err := ArgonCrypt([]byte("correct horse battery staple"), c.template, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		if phc != c.phc {
 			t.Fatalf("%s: got %s", c.name, phc)
 		}
-		if !Argon2IDVerify([]byte("correct horse battery staple"), phc) {
+		if !ArgonVerify([]byte("correct horse battery staple"), phc) {
 			t.Fatalf("%s: verify failed", c.name)
 		}
-		if Argon2IDVerify([]byte("wrong password"), phc) {
+		if ArgonVerify([]byte("wrong password"), phc) {
 			t.Fatalf("%s: wrong password accepted", c.name)
 		}
 	}
 }
 
 func TestArgon2Errors(t *testing.T) {
-	if _, err := Argon2IDCrypt(nil, "", nil); err == nil {
+	if _, err := ArgonCrypt(nil, "", nil); err == nil {
 		t.Fatal("empty password accepted")
 	}
-	if _, err := Argon2IDCrypt([]byte{0xff}, "", nil); err == nil {
+	if _, err := ArgonCrypt([]byte{0xff}, "", nil); err == nil {
 		t.Fatal("invalid UTF-8 password accepted")
 	}
-	if _, err := Argon2IDCrypt([]byte("x"), "\u00a0$argon2id$v=19$m=19456,t=2,p=1", nil); err == nil {
+	if _, err := ArgonCrypt([]byte("x"), "\u00a0$argon2id$v=19$m=19456,t=2,p=1", nil); err == nil {
 		t.Fatal("NBSP-padded template accepted")
 	}
 	bad := []string{
@@ -54,7 +54,7 @@ func TestArgon2Errors(t *testing.T) {
 		"$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU$",
 	}
 	for _, template := range bad {
-		if _, err := Argon2IDCrypt([]byte("x"), template, nil); err == nil {
+		if _, err := ArgonCrypt([]byte("x"), template, nil); err == nil {
 			t.Fatalf("accepted %q", template)
 		}
 	}

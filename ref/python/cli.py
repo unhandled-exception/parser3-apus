@@ -194,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             _write_output(args.output, data)
         elif args.command == "argon2":
-            print(crypto.argon2id_crypt(args.password.encode("utf-8"), args.template))
+            print(crypto.argon_crypt(args.password.encode("utf-8"), args.template))
         else:
             cases = fixtures()
             with open(args.out, "w", encoding="utf-8") as handle:

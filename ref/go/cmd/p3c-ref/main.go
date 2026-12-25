@@ -136,7 +136,7 @@ func runArgon2(args []string) {
 	password := fs.String("password", "", "password")
 	template := fs.String("template", "", "PHC template")
 	_ = fs.Parse(args)
-	phc, err := apus.Argon2IDCrypt([]byte(*password), *template, nil)
+	phc, err := apus.ArgonCrypt([]byte(*password), *template, nil)
 	if err != nil {
 		fail(err.Error())
 	}

@@ -195,9 +195,9 @@ class CryptoTest(unittest.TestCase):
                 self.assertEqual(cipher.hex(), expected_hex)
                 self.assertEqual(aes_cbc_decrypt(key, iv, cipher), plain)
 
-    def test_aes_genkey(self):
+    def test_gen_key(self):
         for bits, length in ((128, 22), (192, 32), (256, 43)):
-            key = self.crypto.aes_genkey(bits)
+            key = self.crypto.gen_key(bits)
             self.assertEqual(len(key), length)
             self.assertRegex(key, r"^[A-Za-z0-9_-]+$")
 
@@ -234,38 +234,38 @@ class CryptoTest(unittest.TestCase):
             "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$"
             "gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU"
         )
-        phc = self.crypto.argon2id_crypt(b"correct horse battery staple", template)
+        phc = self.crypto.argon_crypt(b"correct horse battery staple", template)
         self.assertEqual(phc, expected)
-        self.assertTrue(self.crypto.argon2id_verify(b"correct horse battery staple", phc))
-        self.assertFalse(self.crypto.argon2id_verify(b"wrong password", phc))
+        self.assertTrue(self.crypto.argon_verify(b"correct horse battery staple", phc))
+        self.assertFalse(self.crypto.argon_verify(b"wrong password", phc))
 
     def test_argon2id_committed_fixtures(self):
         path = os.path.join(os.path.dirname(__file__), "..", "fixtures", "argon2.json")
         with open(path, encoding="utf-8") as handle:
             cases = json.load(handle)
         for case in cases:
-            phc = self.crypto.argon2id_crypt(case["password"].encode("utf-8"), case["template"])
+            phc = self.crypto.argon_crypt(case["password"].encode("utf-8"), case["template"])
             self.assertEqual(phc, case["phc"], case["name"])
-            self.assertTrue(self.crypto.argon2id_verify(case["password"].encode("utf-8"), phc))
+            self.assertTrue(self.crypto.argon_verify(case["password"].encode("utf-8"), phc))
 
     def test_argon2id_errors(self):
         with self.assertRaises(P3CError):
-            self.crypto.argon2id_crypt(b"")
+            self.crypto.argon_crypt(b"")
         with self.assertRaises(P3CError):
-            self.crypto.argon2id_crypt(b"x", "$argon2i$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw")
+            self.crypto.argon_crypt(b"x", "$argon2i$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw")
         with self.assertRaises(P3CError):
-            self.crypto.argon2id_crypt(b"x", "$argon2id$v=18$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw")
+            self.crypto.argon_crypt(b"x", "$argon2id$v=18$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw")
         with self.assertRaises(P3CError):
-            self.crypto.argon2id_crypt(b"x", "$argon2id$v=19$m=8192,t=2,p=1")
+            self.crypto.argon_crypt(b"x", "$argon2id$v=19$m=8192,t=2,p=1")
         with self.assertRaises(P3CError):
-            self.crypto.argon2id_crypt(b"x", (
+            self.crypto.argon_crypt(b"x", (
                 "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$"
                 "gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU$"
             ))
         with self.assertRaises(P3CError):
-            self.crypto.argon2id_crypt(b"\xff")
+            self.crypto.argon_crypt(b"\xff")
         with self.assertRaises(P3CError):
-            self.crypto.argon2id_crypt(b"x", "\u00a0$argon2id$v=19$m=19456,t=2,p=1")
+            self.crypto.argon_crypt(b"x", "\u00a0$argon2id$v=19$m=19456,t=2,p=1")
 
 
 if __name__ == "__main__":
