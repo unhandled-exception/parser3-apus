@@ -67,21 +67,12 @@ if "%OPENSSL_DLL_FOUND%"=="0" (
 	)
 )
 
-set "OPENSSL_ARCHIVE="
-for %%F in ("lib_src\openssl-*.tar.gz") do (
-	if defined OPENSSL_ARCHIVE (
-		echo build-msvc: expected exactly one lib_src\openssl-*.tar.gz 1>&2
-		exit /b 1
-	)
-	set "OPENSSL_ARCHIVE=%%~nxF"
-)
-if not defined OPENSSL_ARCHIVE (
-	echo build-msvc: lib_src\openssl-*.tar.gz not found 1>&2
+set "OPENSSL_VERSION="
+for /f "tokens=1" %%V in ('type "%OPENSSL_DIR%\.apus-version" 2^>nul') do if not defined OPENSSL_VERSION set "OPENSSL_VERSION=%%V"
+if not defined OPENSSL_VERSION (
+	echo build-msvc: cannot read OpenSSL version from "%OPENSSL_DIR%\.apus-version" 1>&2
 	exit /b 1
 )
-set "OPENSSL_VERSION=%OPENSSL_ARCHIVE:openssl-=%"
-set "OPENSSL_VERSION=%OPENSSL_VERSION:.tar.gz=%"
-if "%OPENSSL_VERSION:~0,1%"=="v" set "OPENSSL_VERSION=%OPENSSL_VERSION:~1%"
 set "GOST_ENGINE_ARCHIVE="
 for %%F in ("lib_src\gost-engine-*.tar.gz") do (
 	if defined GOST_ENGINE_ARCHIVE (

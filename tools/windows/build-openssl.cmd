@@ -18,7 +18,6 @@ if not defined OPENSSL_FLAGS (
 	echo build-openssl: cannot read tools\apus\openssl-flags.txt 1>&2
 	exit /b 1
 )
-set "OPENSSL_STAMP=%OPENSSL_VERSION% %OPENSSL_FLAGS%"
 
 set "OPENSSL_ARCHIVE="
 for %%F in ("%ROOT%\lib_src\openssl-*.tar.gz") do (
@@ -37,6 +36,20 @@ set "OPENSSL_VERSION=%OPENSSL_VERSION:.tar.gz=%"
 if "%OPENSSL_VERSION:~0,1%"=="v" set "OPENSSL_VERSION=%OPENSSL_VERSION:~1%"
 if "%OPENSSL_VERSION%"=="" (
 	echo build-openssl: cannot determine OpenSSL version from %OPENSSL_ARCHIVE% 1>&2
+	exit /b 1
+)
+
+set "OPENSSL_STAMP=%OPENSSL_VERSION% %OPENSSL_FLAGS%"
+set "EXPECTED_SHA256="
+for /f "tokens=1" %%A in ('findstr /L /C:"%OPENSSL_ARCHIVE%" "%ROOT%\lib_src\SHA256SUMS" 2^>nul') do if not defined EXPECTED_SHA256 set "EXPECTED_SHA256=%%A"
+if not defined EXPECTED_SHA256 (
+	echo build-openssl: no checksum for %OPENSSL_ARCHIVE% in lib_src\SHA256SUMS 1>&2
+	exit /b 1
+)
+set "ACTUAL_SHA256="
+for /f "usebackq delims=" %%H in (`perl "%ROOT%\tools\windows\sha256.pl" "%ROOT%\lib_src\%OPENSSL_ARCHIVE%"`) do set "ACTUAL_SHA256=%%H"
+if /I not "%ACTUAL_SHA256%"=="%EXPECTED_SHA256%" (
+	echo build-openssl: checksum mismatch for %OPENSSL_ARCHIVE% 1>&2
 	exit /b 1
 )
 

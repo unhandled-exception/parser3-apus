@@ -21,14 +21,13 @@ BUILD=${APUS_WINDOWS_BUILD:-"$ROOT/build/windows"}
 LIB="$BUILD/lib"
 SRC="$BUILD/src"
 TREE="$BUILD/parser3"
-JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
+jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
 
 die() {
 	echo "windows build: $*" >&2
 	exit 1
 }
 
-jobs=$JOBS
 LIB_SRC="$ROOT/lib_src"
 . "$ROOT/tools/apus/vendored.sh"
 
@@ -94,7 +93,7 @@ build_gc() {
 	CPPFLAGS="-DUSE_MMAP -DDONT_ADD_BYTE_AT_END -DALWAYS_SMALL_CLEAR_STACK" \
 		./configure --prefix="$LIB/gc" --disable-shared --with-pic --silent --disable-parallel-mark
 	echo "--- building gc ---"
-	make -j"$JOBS"
+	make -j"$jobs"
 	make install
 	rm -rf "$SRC"
 }
@@ -111,7 +110,7 @@ build_amqp() {
 		-DBUILD_TESTING=OFF \
 		-DENABLE_SSL_SUPPORT=OFF
 	echo "--- building rabbitmq-c ---"
-	cmake --build "$SRC/rabbitmq-c-build" --target install --parallel "$JOBS"
+	cmake --build "$SRC/rabbitmq-c-build" --target install --parallel "$jobs"
 	# On WIN32 rabbitmq-c names its static archive librabbitmq.<soversion>.a
 	# (with the MinGW lib prefix: liblibrabbitmq.4.a), while configure looks
 	# for librabbitmq.a.
@@ -187,7 +186,7 @@ CFLAGS="$CFLAGS" CXXFLAGS="$CXXFLAGS" ./configure \
 	--disable-safe-mode
 
 echo "--- building parser3 ---"
-make -j"$JOBS"
+make -j"$jobs"
 
 binary="$TREE/src/targets/cgi/parser3.exe"
 [ -x "$binary" ] || die "parser3.exe was not built"

@@ -9,7 +9,7 @@ assert_exit 0 "$ROOT/apus" build --help
 assert_contains "$LAST_OUTPUT" "--print-config" "build help"
 assert_contains "$LAST_OUTPUT" "--lto" "lto help"
 assert_contains "$LAST_OUTPUT" "Vendored OpenSSL" "openssl requirement help"
-assert_contains "$LAST_OUTPUT" "cmake is required" "cmake requirement help"
+assert_contains "$LAST_OUTPUT" "cmake and perl are required" "cmake requirement help"
 
 assert_exit 0 "$ROOT/apus" build --print-config
 assert_eq "$LAST_OUTPUT" "$(expected_build_config "")" "empty profile"

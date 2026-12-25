@@ -55,7 +55,7 @@ Usage: apus build [options] [configure options ...]
 
 Sources: lib_src/ (vendored, checksummed). Output: ./bin/parser3,
 ./bin/charsets, ./bin/auto.p.dist. Libraries are built into ./lib/<name>.
-Vendored OpenSSL and gost-engine are built from lib_src/; cmake is required.
+Vendored OpenSSL and gost-engine are built from lib_src/; cmake and perl are required.
 Runtime libraries land in <prefix>/bin/lib (Unix) next to parser3.
 
 buildall-compatible options:

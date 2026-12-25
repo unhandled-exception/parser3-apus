@@ -20,10 +20,7 @@ APUS_LIBPROV_ARCHIVE=libprov-d5d381f.tar.gz
 vendored_openssl_target() {
 	case "$(uname -s 2>/dev/null || echo unknown)" in
 		MINGW*|MSYS*|CYGWIN*)
-			case "$(uname -m 2>/dev/null || echo unknown)" in
-				i686|i386) printf '%s' mingw ;;
-				*) printf '%s' mingw64 ;;
-			esac
+			printf '%s' mingw64
 			;;
 		*) printf '' ;;
 	esac
@@ -41,8 +38,7 @@ vendored_openssl_artifact() {
 	for candidate in \
 		"$1/lib/libcrypto.so.3" \
 		"$1/lib/libcrypto.3.dylib" \
-		"$1/lib/libcrypto.dll.a" \
-		"$1/lib/libcrypto.a"; do
+		"$1/lib/libcrypto.dll.a"; do
 		if [ -f "$candidate" ]; then
 			printf '%s' "$candidate"
 			return 0

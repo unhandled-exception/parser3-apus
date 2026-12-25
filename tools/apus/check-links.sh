@@ -4,6 +4,9 @@
 # none of gc, pcre/pcre2, libxml2, libxslt, glib, gmime, rabbitmq-c or hiredis
 # may be resolved from the host at runtime.
 #
+# libcrypto is the deliberate runtime exception: it is loaded dynamically from
+# <binary-dir>/lib; `@` patterns enforce that contract.
+#
 # Usage: check-links.sh <binary> <pattern> [pattern ...]
 # Patterns are basic regular expressions matched case-insensitively against
 # `otool -L` / `ldd` output; escape dots (`libgc\.`) so that similar system
