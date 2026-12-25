@@ -146,28 +146,6 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 
 namespace {
 
-struct Digest_spec {
-	Digest_algorithm id;
-	const char *name;
-	bool gost;
-};
-
-constexpr Digest_spec DIGEST_SPECS[] = {
-	{ Digest_algorithm::Md5, "MD5", false },
-	{ Digest_algorithm::Sha1, "SHA1", false },
-	{ Digest_algorithm::Sha256, "SHA256", false },
-	{ Digest_algorithm::Sha512, "SHA512", false },
-	{ Digest_algorithm::Streebog256, "md_gost12_256", true },
-	{ Digest_algorithm::Streebog512, "md_gost12_512", true }
-};
-
-const Digest_spec *find_digest_spec(Digest_algorithm algorithm) noexcept {
-	for(const Digest_spec &spec : DIGEST_SPECS)
-		if(spec.id == algorithm)
-			return &spec;
-	return nullptr;
-}
-
 const Digest_spec &require_digest_spec(Digest_algorithm algorithm,
 		const unsigned char *data, std::size_t data_len,
 		const unsigned char *key, std::size_t key_len, bool hmac) {
@@ -191,7 +169,7 @@ std::string digest(Digest_algorithm algorithm,
 		const unsigned char *data, std::size_t data_len) {
 	const Digest_spec &spec = require_digest_spec(algorithm,
 		data, data_len, nullptr, 0, false);
-	return openssl::digest(spec.name, data, data_len);
+	return openssl::digest(spec.openssl_name, data, data_len);
 }
 
 std::string hmac(Digest_algorithm algorithm,
@@ -199,7 +177,7 @@ std::string hmac(Digest_algorithm algorithm,
 		const unsigned char *data, std::size_t data_len) {
 	const Digest_spec &spec = require_digest_spec(algorithm,
 		data, data_len, key, key_len, true);
-	return openssl::hmac(spec.name, key, key_len, data, data_len);
+	return openssl::hmac(spec.openssl_name, key, key_len, data, data_len);
 }
 
 std::string base64url_encode(const unsigned char *data, std::size_t size) {

@@ -71,6 +71,7 @@ HMAC with file key
 ^check[md5 hmac file;md5;$m1;$.format[hex] $.hmac[$keyfile]]
 ^check[sha1 hmac file;sha1;$m1;$.format[base64] $.hmac[$keyfile]]
 ^check[sha256 hmac file;sha256;$m1;$.format[hex] $.hmac[$keyfile]]
+^check[md5 hmac file data;md5;$bin;$.format[hex] $.hmac[pwd]]
 ^check[sha512 hmac file;sha512;$m1;$.format[base64] $.hmac[$keyfile]]
 ^checkfile[md5 hmac file format;md5;$m1;$.format[file] $.hmac[$keyfile]]
 ^checkfile[sha1 hmac file format;sha1;$m1;$.format[file] $.hmac[$keyfile]]

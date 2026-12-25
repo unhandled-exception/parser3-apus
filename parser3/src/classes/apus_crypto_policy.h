@@ -68,6 +68,7 @@ enum class Format : std::uint8_t {
 };
 
 enum class Digest_format : std::uint8_t {
+	Unknown,
 	Hex,
 	Base64,
 	File
@@ -81,37 +82,22 @@ enum class Digest_option : std::uint8_t {
 
 inline constexpr pa_apus_crypto::Digest_algorithm classify_digest_algorithm(
 		std::string_view name) noexcept {
-	using Algorithm = pa_apus_crypto::Digest_algorithm;
-	if(name == "md5")
-		return Algorithm::Md5;
-	if(name == "sha1")
-		return Algorithm::Sha1;
-	if(name == "sha256")
-		return Algorithm::Sha256;
-	if(name == "sha512")
-		return Algorithm::Sha512;
-	if(name == "streebog-256")
-		return Algorithm::Streebog256;
-	if(name == "streebog-512")
-		return Algorithm::Streebog512;
-	return Algorithm::Unknown;
+	for(const pa_apus_crypto::Digest_spec &spec
+			: pa_apus_crypto::DIGEST_SPECS)
+		if(name == spec.name)
+			return spec.id;
+	return pa_apus_crypto::Digest_algorithm::Unknown;
 }
 
-inline bool classify_digest_format(std::string_view value,
-		Digest_format &format) noexcept {
-	if(value == "hex") {
-		format = Digest_format::Hex;
-		return true;
-	}
-	if(value == "base64") {
-		format = Digest_format::Base64;
-		return true;
-	}
-	if(value == "file") {
-		format = Digest_format::File;
-		return true;
-	}
-	return false;
+inline constexpr Digest_format classify_digest_format(
+		std::string_view value) noexcept {
+	if(value == "hex")
+		return Digest_format::Hex;
+	if(value == "base64")
+		return Digest_format::Base64;
+	if(value == "file")
+		return Digest_format::File;
+	return Digest_format::Unknown;
 }
 
 inline constexpr Digest_option classify_digest_option(

@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2869
+Content-Length: 2893
 
 Parity with math:digest
 md5 hex : ok
@@ -60,6 +60,7 @@ HMAC with file key
 md5 hmac file : ok
 sha1 hmac file : ok
 sha256 hmac file : ok
+md5 hmac file data : ok
 sha512 hmac file : ok
 md5 hmac file format : ok
 sha1 hmac file format : ok

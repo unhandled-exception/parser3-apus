@@ -418,15 +418,11 @@ int main() {
 	CHECK_EQ(classify_digest_algorithm("STREEBOG-256"),
 		pa_apus_crypto::Digest_algorithm::Unknown);
 
-	Digest_format digest_format = Digest_format::Hex;
-	CHECK(classify_digest_format("hex", digest_format));
-	CHECK_EQ(digest_format, Digest_format::Hex);
-	CHECK(classify_digest_format("base64", digest_format));
-	CHECK_EQ(digest_format, Digest_format::Base64);
-	CHECK(classify_digest_format("file", digest_format));
-	CHECK_EQ(digest_format, Digest_format::File);
-	CHECK(!classify_digest_format("base64url", digest_format));
-	CHECK(!classify_digest_format("HEX", digest_format));
+	CHECK_EQ(classify_digest_format("hex"), Digest_format::Hex);
+	CHECK_EQ(classify_digest_format("base64"), Digest_format::Base64);
+	CHECK_EQ(classify_digest_format("file"), Digest_format::File);
+	CHECK_EQ(classify_digest_format("base64url"), Digest_format::Unknown);
+	CHECK_EQ(classify_digest_format("HEX"), Digest_format::Unknown);
 
 	CHECK_EQ(classify_digest_option("format"), Digest_option::Format);
 	CHECK_EQ(classify_digest_option("hmac"), Digest_option::Hmac);

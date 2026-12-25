@@ -761,11 +761,13 @@ static void _digest(Request& r, MethodParams& params) {
 				APUS_CRYPTO_CLASS);
 			switch(apus_crypto_policy::classify_digest_option(key_text)) {
 			case apus_crypto_policy::Digest_option::Format: {
-				const String *format_value = value.get_string();
-				if(!format_value
-						|| !apus_crypto_policy::classify_digest_format(
-							std::string_view(format_value->cstr(),
-								format_value->length()), format))
+				const String *format_text = value.get_string();
+				format = format_text
+					? apus_crypto_policy::classify_digest_format(
+						std::string_view(format_text->cstr(),
+							format_text->length()))
+					: apus_crypto_policy::Digest_format::Unknown;
+				if(format == apus_crypto_policy::Digest_format::Unknown)
 					throw Exception(PARSER_RUNTIME, 0,
 						apus_crypto_policy::BAD_DIGEST_FORMAT);
 				break;
