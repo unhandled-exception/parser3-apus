@@ -135,6 +135,16 @@
         "category": "Parser3 APUS"
       },
       {
+        "command": "parser3-apus.extractMethod",
+        "title": "Extract Method",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.introduceVariable",
+        "title": "Introduce Variable",
+        "category": "Parser3 APUS"
+      },
+      {
         "command": "parser3-apus.indentCommentAware",
         "title": "Indent Line (Parser3 comment-aware)",
         "category": "Parser3 APUS"

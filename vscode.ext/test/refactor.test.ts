@@ -2,14 +2,17 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { offsetToPosition, positionToOffset } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
-import type { WorkspaceEdit } from 'vscode-languageserver/node';
+import { CodeActionKind, type WorkspaceEdit } from 'vscode-languageserver/node';
 import {
   WorkspaceManager,
   getCodeActions,
+  getExtractMethodEdits,
+  getIntroduceVariableEdits,
   getPrepareRename,
+  getRefactorCodeActionsForFile,
   getRenameEdits,
 } from '../packages/server/src';
 
@@ -592,5 +595,653 @@ describe('rename', () => {
     expect(snippetAfter).toContain(
       '<div data-path="models/profile/accounts.p@aqlProfileCompanyAccounts">models/profile/accounts.p@aqlProfileCompanyAccounts</div>',
     );
+  });
+});
+
+function writeRefactorFile(root: string, relative: string, content: string): string {
+  const full = path.join(root, relative);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, content);
+  return full;
+}
+
+function rangeFromOffsets(text: string, start: number, end: number) {
+  return {
+    start: offsetToPosition(text, start),
+    end: offsetToPosition(text, end),
+  };
+}
+
+function rangeOfSnippet(text: string, snippet: string, occurrence = 0) {
+  let index = -1;
+  for (let i = 0; i <= occurrence; i++) {
+    index = text.indexOf(snippet, index + 1);
+    if (index < 0) throw new Error(`snippet not found: ${snippet}`);
+  }
+  return rangeFromOffsets(text, index, index + snippet.length);
+}
+
+function openRefactorWorkspace(files: Record<string, string>): {
+  dir: string;
+  ws: WorkspaceManager;
+} {
+  const dir = tmpDir();
+  const cfg = tmpDir();
+  for (const [relative, content] of Object.entries(files)) {
+    writeRefactorFile(dir, relative, content);
+  }
+  const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+  expect(loaded.errors).toEqual([]);
+  return { dir, ws: new WorkspaceManager([dir], loaded.snapshot) };
+}
+
+function applyRefactorResult(
+  ws: WorkspaceManager,
+  result:
+    | { edit: WorkspaceEdit; notice?: string }
+    | { error: string },
+): { text: string; notice?: string; error?: string } {
+  if ('error' in result) return { text: '', error: result.error };
+  const files = applyWorkspaceEdit(ws, result.edit);
+  return {
+    text: [...files.values()].join('\n'),
+    ...(result.notice ? { notice: result.notice } : {}),
+  };
+}
+
+describe('refactorings', () => {
+  it('extracts instance method into the same class with parameters in first-use order', () => {
+    const source = `@CLASS
+OrderOps
+@OPTIONS
+locals
+
+@run[aParam]
+  $lLocal[1]
+  $lOther[2]
+  $result[$lLocal]
+  ^self.send[$aParam;$lLocal;$lOther]
+
+@after[]
+  $result[ok]
+`;
+    const { ws } = openRefactorWorkspace({ 'order_ops.p': source });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('order_ops.p'))!.path;
+    const range = rangeOfSnippet(source, '^self.send[$aParam;$lLocal;$lOther]');
+    const result = getExtractMethodEdits(ws, uriOf(realFile), range, 'sendPart');
+    const applied = applyRefactorResult(ws, result);
+    expect(applied.error).toBeUndefined();
+    expect(applied.notice).toBeUndefined();
+    expect(applied.text).toContain('@sendPart[aParam;lLocal;lOther]\n  ^self.send[$aParam;$lLocal;$lOther]');
+    expect(applied.text).toContain('  ^self.sendPart[$aParam;$lLocal;$lOther]\n');
+    expect(applied.text.indexOf('@run[')).toBeLessThan(applied.text.indexOf('@sendPart['));
+    expect(applied.text.indexOf('@sendPart[')).toBeLessThan(applied.text.indexOf('@after[]'));
+  });
+
+  it('creates a returning method for a single external local assignment and handles static methods', () => {
+    const source = `@CLASS
+MathOps
+@OPTIONS
+locals
+
+@run[aParam]
+  $lLocal[$aParam + 1]
+  $result[$lLocal]
+
+@static:make[aParam]
+  $result[^MathOps:run[$aParam]]
+`;
+    const { ws } = openRefactorWorkspace({ 'math_ops.p': source });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('math_ops.p'))!.path;
+    const returnRange = rangeOfSnippet(source, '$lLocal[$aParam + 1]');
+    const returned = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(ws, uriOf(realFile), returnRange, 'calc'),
+    );
+    expect(returned.error).toBeUndefined();
+    expect(returned.text).toContain('  $lLocal[^self.calc[$aParam]]');
+    expect(returned.text).toContain('@calc[aParam]\n  $result[$aParam + 1]');
+
+    const staticRange = rangeOfSnippet(source, '$result[^MathOps:run[$aParam]]');
+    const staticResult = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(ws, uriOf(realFile), staticRange, 'makeHelper'),
+    );
+    expect(staticResult.error).toBeUndefined();
+    expect(staticResult.text).toContain('@static:makeHelper[aParam]');
+    expect(staticResult.text).toContain('$result[^MathOps:makeHelper[$aParam]]');
+    expect(staticResult.text).not.toContain('MathOps::makeHelper');
+  });
+
+  it('declares internal locals in the new method and expands imprecise selection', () => {
+    const source = `@CLASS
+LocalOps
+@OPTIONS
+locals
+
+@run[aParam]
+  ^self.first[$aParam]
+  $lTemp[$aParam + 1]
+  ^self.consume[$lTemp]
+`;
+    const plainSource = `@CLASS
+PlainLocalOps
+
+@plain[aParam]
+  ^self.first[$aParam]
+  $lTemp[$aParam + 1]
+  ^self.consume[$lTemp]
+`;
+    const { ws } = openRefactorWorkspace({
+      'local_ops.p': source,
+      'plain_local_ops.p': plainSource,
+    });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('local_ops.p'))!.path;
+    const plainFile = ws
+      .getProjects()[0]!
+      .getFiles()
+      .find((f) => f.path.endsWith('plain_local_ops.p'))!.path;
+    const blockStart = source.indexOf('^self.first[$aParam]');
+    const blockEnd = source.indexOf('^self.consume[$lTemp]') + '^self.consume[$lTemp]'.length;
+    const impreciseRange = rangeFromOffsets(source, blockStart - 2, blockEnd);
+    const result = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(ws, uriOf(realFile), impreciseRange, 'doPart'),
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.notice).toContain('расширено');
+    expect(result.text).toContain('@doPart[aParam]\n  ^self.first[$aParam]\n  $lTemp[$aParam + 1]\n  ^self.consume[$lTemp]');
+    expect(result.text).not.toContain('@doPart[aParam][lTemp]');
+
+    const plainBlockStart = plainSource.indexOf('^self.first[$aParam]');
+    const plainBlockEnd =
+      plainSource.indexOf('^self.consume[$lTemp]') + '^self.consume[$lTemp]'.length;
+    const plainResult = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(
+        ws,
+        uriOf(plainFile),
+        rangeFromOffsets(plainSource, plainBlockStart, plainBlockEnd),
+        'plainPart',
+      ),
+    );
+    expect(plainResult.error).toBeUndefined();
+    expect(plainResult.text).toContain(
+      '@plainPart[aParam]\n  ^self.first[$aParam]\n  $lTemp[$aParam + 1]\n  ^self.consume[$lTemp]',
+    );
+    expect(plainResult.text).toContain('  ^self.plainPart[$aParam]\n');
+    expect(plainResult.text).not.toContain('@plain[aParam][lTemp]');
+    expect(plainResult.text).not.toContain('@plainPart[aParam][lTemp]');
+  });
+
+  it('passes call receivers as parameters and keeps loop variables inside extracted foreach', () => {
+    const source = `@CLASS
+LoopOps
+@OPTIONS
+locals
+
+@run[aParam]
+  $lList[1]
+  ^lList.foreach[k;v]{
+    ^self.consume[$lList;$v]
+  }
+`;
+    const { ws } = openRefactorWorkspace({ 'loop_ops.p': source });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('loop_ops.p'))!.path;
+    const start = source.indexOf('^lList.foreach');
+    const end = source.indexOf('}') + 1;
+    const result = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(
+        ws,
+        uriOf(realFile),
+        rangeFromOffsets(source, start, end),
+        'loopPart',
+      ),
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.text).toContain('@loopPart[lList]\n  ^lList.foreach[k;v]{\n    ^self.consume[$lList;$v]\n  }');
+    expect(result.text).toContain('  ^self.loopPart[$lList]\n');
+    expect(result.text).not.toContain('@loopPart[lList;k;v]');
+  });
+
+  it('passes local property paths as parameters and keeps bare class members as-is', () => {
+    const source = `@CLASS
+PathOps
+@OPTIONS
+locals
+
+@GET_CSQL[]
+  $result[1]
+
+@run[]
+  $local[$self.make[]]
+  ^self.consume[$local.field]
+  $local.field[2]
+
+@member[]
+  ^CSQL.ping[]
+`;
+    const { ws } = openRefactorWorkspace({ 'path_ops.p': source });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('path_ops.p'))!.path;
+    const uri = uriOf(realFile);
+    const readResult = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(
+        ws,
+        uri,
+        rangeOfSnippet(source, '^self.consume[$local.field]'),
+        'readPart',
+      ),
+    );
+    expect(readResult.error).toBeUndefined();
+    expect(readResult.text).toContain('@readPart[local]\n  ^self.consume[$local.field]');
+    expect(readResult.text).toContain('^self.readPart[$local]');
+
+    const writeResult = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(ws, uri, rangeOfSnippet(source, '$local.field[2]'), 'writePart'),
+    );
+    expect(writeResult.error).toContain('внешние локальные');
+
+    const memberResult = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(ws, uri, rangeOfSnippet(source, '^CSQL.ping[]'), 'memberPart'),
+    );
+    expect(memberResult.error).toBeUndefined();
+    expect(memberResult.text).toContain('@memberPart[]\n  ^CSQL.ping[]');
+    expect(memberResult.text).toContain('  ^self.memberPart[]\n');
+  });
+
+  it('passes a bare receiver as parameter when a local shadows the class property', () => {
+    const source = `@CLASS
+ShadowOps
+@OPTIONS
+locals
+
+@GET_CSQL[]
+  $result[1]
+
+@run[]
+  $CSQL[^hash::create[]]
+  ^CSQL.ping[]
+`;
+    const { ws } = openRefactorWorkspace({ 'shadow_ops.p': source });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('shadow_ops.p'))!.path;
+    const result = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(
+        ws,
+        uriOf(realFile),
+        rangeOfSnippet(source, '^CSQL.ping[]'),
+        'shadowPart',
+      ),
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.text).toContain('@shadowPart[CSQL]\n  ^CSQL.ping[]');
+    expect(result.text).toContain('  ^self.shadowPart[$CSQL]\n');
+  });
+
+  it('keeps bare class fields and builtin context out of parameters and declares per-method locals', () => {
+    const fieldSource = `@CLASS
+FieldOps
+@OPTIONS
+locals
+
+@init[]
+  $self.field[1]
+
+@run[aParam]
+  ^self.consume[$field;$env;$form:name;$status:rusage;$aParam]
+
+@globalRun[aParam]
+  ^self.consume[$globalField;$aParam]
+`;
+    const localsSource = `@CLASS
+MethodLocalsOps
+
+@run[aParam][locals]
+  ^self.first[$aParam]
+  $lTemp[$aParam + 1]
+  ^self.consume[$lTemp]
+`;
+    const mainSource = `@main[]
+  $globalField[1]
+`;
+    const { ws } = openRefactorWorkspace({
+      'field_ops.p': fieldSource,
+      'method_locals_ops.p': localsSource,
+      'main.p': mainSource,
+    });
+    const fieldFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('field_ops.p'))!.path;
+    const fieldResult = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(
+        ws,
+        uriOf(fieldFile),
+        rangeOfSnippet(
+          fieldSource,
+          '^self.consume[$field;$env;$form:name;$status:rusage;$aParam]',
+        ),
+        'consumePart',
+      ),
+    );
+    expect(fieldResult.error).toBeUndefined();
+    expect(fieldResult.text).toContain(
+      '@consumePart[aParam]\n  ^self.consume[$field;$env;$form:name;$status:rusage;$aParam]',
+    );
+    expect(fieldResult.text).toContain('  ^self.consumePart[$aParam]\n');
+
+    const globalResult = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(
+        ws,
+        uriOf(fieldFile),
+        rangeOfSnippet(fieldSource, '^self.consume[$globalField;$aParam]'),
+        'globalPart',
+      ),
+    );
+    expect(globalResult.error).toBeUndefined();
+    expect(globalResult.text).toContain(
+      '@globalPart[aParam]\n  ^self.consume[$globalField;$aParam]',
+    );
+    expect(globalResult.text).toContain('  ^self.globalPart[$aParam]\n');
+
+    const localsFile = ws
+      .getProjects()[0]!
+      .getFiles()
+      .find((f) => f.path.endsWith('method_locals_ops.p'))!.path;
+    const localsResult = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(
+        ws,
+        uriOf(localsFile),
+        rangeFromOffsets(
+          localsSource,
+          localsSource.indexOf('^self.first'),
+          localsSource.indexOf('^self.consume[$lTemp]') + '^self.consume[$lTemp]'.length,
+        ),
+        'localsPart',
+      ),
+    );
+    expect(localsResult.error).toBeUndefined();
+    expect(localsResult.text).toContain(
+      '@localsPart[aParam][lTemp]\n  ^self.first[$aParam]\n  $lTemp[$aParam + 1]\n  ^self.consume[$lTemp]',
+    );
+  });
+
+  it('rejects unsafe Extract Method selections and name conflicts', () => {
+    const source = `@USE
+base_ops.p
+@CLASS
+ChildOps
+@BASE
+BaseOps
+@OPTIONS
+locals
+
+@run[aParam][lA;lB]
+  $lA[1]
+  $lB[2]
+  ^self.send[$aParam]
+  # ^self.send[$aParam]
+`;
+    const base = `@CLASS
+BaseOps
+@OPTIONS
+locals
+
+@existing[]
+  $result[ok]
+`;
+    const { ws } = openRefactorWorkspace({ 'child_ops.p': source, 'base_ops.p': base });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('child_ops.p'))!.path;
+    const uri = uriOf(realFile);
+
+    const multipleWrites = applyRefactorResult(
+      ws,
+      getExtractMethodEdits(
+        ws,
+        uri,
+        rangeFromOffsets(
+          source,
+          source.indexOf('$lA[1]'),
+          source.indexOf('$lB[2]') + '$lB[2]'.length,
+        ),
+        'part',
+      ),
+    );
+    expect(multipleWrites.error).toContain('несколькими выходящими значениями');
+
+    const earlyReturn = `@CLASS
+ReturnOps
+@run[]
+  ^return[1]
+  $result[2]
+`;
+    const { ws: ws2 } = openRefactorWorkspace({ 'return_ops.p': earlyReturn });
+    const returnFile = ws2
+      .getProjects()[0]!
+      .getFiles()
+      .find((f) => f.path.endsWith('return_ops.p'))!.path;
+    const returned = applyRefactorResult(
+      ws2,
+      getExtractMethodEdits(
+        ws2,
+        uriOf(returnFile),
+        rangeOfSnippet(earlyReturn, '^return[1]'),
+        'part',
+      ),
+    );
+    expect(returned.error).toContain('^return');
+
+    expect(
+      applyRefactorResult(
+        ws,
+        getExtractMethodEdits(
+          ws,
+          uri,
+          rangeOfSnippet(source, '^self.send[$aParam]'),
+          'existing',
+        ),
+      ).error,
+    ).toContain('Имя уже занято');
+    expect(
+      applyRefactorResult(
+        ws,
+        getExtractMethodEdits(
+          ws,
+          uri,
+          rangeOfSnippet(source, '^self.send[$aParam]'),
+          'bad name',
+        ),
+      ).error,
+    ).toContain('Недопустимое имя');
+  });
+
+  it('introduces a variable before the containing statement and in the selected branch only', () => {
+    const source = `@CLASS
+VarOps
+@OPTIONS
+locals
+
+@run[aParam]
+  $lLocal[1]
+  $result[$lLocal + $aParam]
+  $result[$lLocal + $aParam]
+
+@branch[$ok]
+  ^if($ok){
+    $result[$self.a + $self.b]
+  }{
+    $result[0]
+  }
+`;
+    const { ws } = openRefactorWorkspace({ 'var_ops.p': source });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('var_ops.p'))!.path;
+    const uri = uriOf(realFile);
+    const exprRange = rangeOfSnippet(source, '$lLocal + $aParam');
+    const result = applyRefactorResult(
+      ws,
+      getIntroduceVariableEdits(ws, uri, exprRange, 'lSum'),
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.text).toContain(
+      '  $lSum[$lLocal + $aParam]\n  $result[$lSum]\n  $result[$lLocal + $aParam]',
+    );
+    expect(result.text).not.toContain('@run[aParam][lSum]');
+
+    const branchRange = rangeOfSnippet(source, '$self.a + $self.b');
+    const branchResult = applyRefactorResult(
+      ws,
+      getIntroduceVariableEdits(ws, uri, branchRange, 'lBranch'),
+    );
+    expect(branchResult.error).toBeUndefined();
+    expect(branchResult.text).toContain(
+      '  ^if($ok){\n    $lBranch[$self.a + $self.b]\n    $result[$lBranch]\n  }',
+    );
+  });
+
+  it('expands an imprecise variable expression and adds a local header without @OPTIONS locals', () => {
+    const source = `@CLASS
+HeaderOps
+@run[aParam]
+  $lLocal[1]
+  $result[$lLocal + $aParam]
+
+@other[aParam][lFirst]
+  $result[$lFirst + $aParam]
+`;
+    const { ws } = openRefactorWorkspace({ 'header_ops.p': source });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('header_ops.p'))!.path;
+    const uri = uriOf(realFile);
+    const exprStart = source.indexOf('$lLocal + $aParam');
+    const partial = rangeFromOffsets(
+      source,
+      exprStart + 1,
+      source.indexOf('$aParam', exprStart) + 3,
+    );
+    const result = applyRefactorResult(
+      ws,
+      getIntroduceVariableEdits(ws, uri, partial, 'lSum'),
+    );
+    expect(result.error).toBeUndefined();
+    expect(result.notice).toContain('расширено');
+    expect(result.text).toContain('@run[aParam][lSum]');
+    expect(result.text).toContain('  $lSum[$lLocal + $aParam]\n  $result[$lSum]');
+
+    const range2 = rangeOfSnippet(source, '$lFirst + $aParam');
+    const result2 = applyRefactorResult(
+      ws,
+      getIntroduceVariableEdits(ws, uri, range2, 'lSecond'),
+    );
+    expect(result2.error).toBeUndefined();
+    expect(result2.text).toContain('@other[aParam][lFirst;lSecond]');
+    expect(result2.text).toContain('  $lSecond[$lFirst + $aParam]\n  $result[$lSecond]');
+  });
+
+  it('rejects bad Introduce Variable selections and names', () => {
+    const source = `@CLASS
+BadVar
+@OPTIONS
+locals
+
+@run[aParam]
+  $lLocal[1]
+  $result[$lLocal + $aParam]
+`;
+    const { ws } = openRefactorWorkspace({ 'bad_var.p': source });
+    const realFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('bad_var.p'))!.path;
+    const uri = uriOf(realFile);
+    expect(
+      applyRefactorResult(
+        ws,
+        getIntroduceVariableEdits(ws, uri, rangeOfSnippet(source, '$lLocal[1]'), 'lNew'),
+      ).error,
+    ).toContain('правую часть');
+    expect(
+      applyRefactorResult(
+        ws,
+        getIntroduceVariableEdits(
+          ws,
+          uri,
+          rangeOfSnippet(source, '$lLocal + $aParam'),
+          'aParam',
+        ),
+      ).error,
+    ).toContain('Имя уже занято');
+    expect(
+      applyRefactorResult(
+        ws,
+        getIntroduceVariableEdits(
+          ws,
+          uri,
+          rangeOfSnippet(source, '$lLocal + $aParam'),
+          'lLocal',
+        ),
+      ).error,
+    ).toContain('Имя уже занято');
+    expect(
+      applyRefactorResult(
+        ws,
+        getIntroduceVariableEdits(
+          ws,
+          uri,
+          rangeOfSnippet(source, '$lLocal + $aParam'),
+          '1bad',
+        ),
+      ).error,
+    ).toContain('Недопустимое имя');
+  });
+
+  it('offers RefactorExtract code actions only for non-empty .p method selections', () => {
+    const source = `@CLASS
+ActionOps
+@OPTIONS
+locals
+
+@run[aParam]
+  $result[$aParam]
+`;
+    const template = `@main[]
+  $result[ok]
+`;
+    const { ws } = openRefactorWorkspace({
+      'action_ops.p': source,
+      'views/page.pt': template,
+    });
+    const pFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('action_ops.p'))!.path;
+    const ptFile = ws.getProjects()[0]!.getFiles().find((f) => f.path.endsWith('page.pt'))!.path;
+    const project = ws.getProjects()[0]!;
+    const pIndexed = project.getFiles().find((f) => f.path.endsWith('action_ops.p'))!;
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    const actions = getRefactorCodeActionsForFile(
+      project,
+      pIndexed,
+      rangeOfSnippet(source, '$aParam'),
+    );
+    expect(getFiles).not.toHaveBeenCalled();
+    expect(getOrm).not.toHaveBeenCalled();
+    getFiles.mockRestore();
+    getOrm.mockRestore();
+    expect(actions.map((action) => action.title)).toEqual([
+      'Extract Method',
+      'Introduce Variable',
+    ]);
+    expect(actions.every((action) => action.kind === CodeActionKind.RefactorExtract)).toBe(true);
+    expect(actions[0]?.command?.command).toBe('parser3-apus.extractMethod');
+    expect(actions[1]?.command?.command).toBe('parser3-apus.introduceVariable');
+    expect(
+      getRefactorCodeActionsForFile(project, pIndexed, rangeFromOffsets(source, 5, 5)),
+    ).toEqual([]);
+    const ptIndexed = project.getFiles().find((f) => f.path.endsWith('page.pt'))!;
+    expect(
+      getRefactorCodeActionsForFile(
+        project,
+        ptIndexed,
+        rangeOfSnippet(template, '$result'),
+      ),
+    ).toEqual([]);
   });
 });

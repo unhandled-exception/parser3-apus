@@ -175,7 +175,7 @@ const CALL_VS_CONSTRUCT_PATTERN = /^(?:is[A-Z]|has[A-Z])/;
 
 const CLEAN_FUNCTION_NAMES = new Set(['md5', 'digest', 'uuid']);
 
-const BUILTIN_NAMES = new Set([
+export const BUILTIN_NAMES = new Set([
   'result',
   'self',
   'this',

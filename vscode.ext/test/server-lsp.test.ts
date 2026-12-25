@@ -2049,11 +2049,16 @@ describe('LSP server over stdio', () => {
           range: { start: { line: 9, character: 0 }, end: { line: 9, character: 1 } },
           context: { diagnostics: [] },
         })
-      ).result as Array<{ title: string; edit?: { changes: Record<string, any[]> } }>;
+      ).result as Array<{ title: string; kind?: string; edit?: { changes: Record<string, any[]> } }>;
       expect(actions.map((action) => action.title)).toEqual([
         'Заменить все «#» на «##» в методе',
         'Подавить правило «method-doc-marker» в классе',
+        'Extract Method',
+        'Introduce Variable',
       ]);
+      expect(actions.slice(2).every((action) => action.kind === 'refactor.extract')).toBe(
+        true,
+      );
       const quickFix = actions.find(
         (action) => action.title === 'Заменить все «#» на «##» в методе',
       );

@@ -25,7 +25,9 @@ import {
   findVariableTargetAt,
   mayHaveVariableAt,
 } from './variables';
+import type { WorkspaceEdit } from 'vscode-languageserver/node';
 import { foreachScopeVariable } from './foreach';
+import { RawEdit, toWorkspaceEdit } from './text-edits';
 import { CancellationCheck } from './util';
 
 export interface PrepareRenameResult {
@@ -34,21 +36,6 @@ export interface PrepareRenameResult {
 }
 
 export type RenameResult = { edit: WorkspaceEdit } | { error: string };
-
-interface WorkspaceEdit {
-  changes: Record<string, TextEdit[]>;
-}
-
-interface TextEdit {
-  range: TextRangeLocation['range'];
-  newText: string;
-}
-
-interface RawEdit {
-  file: IndexedFile;
-  range: Range;
-  newText: string;
-}
 
 type RenameDetection =
   | {
@@ -109,7 +96,7 @@ function renameEdit(edits: RawEdit[], isCancelled?: CancellationCheck): RenameRe
   return { edit: toWorkspaceEdit(edits) };
 }
 
-function isValidIdentifier(name: string): boolean {
+export function isValidIdentifier(name: string): boolean {
   return IDENTIFIER.test(name);
 }
 
@@ -810,6 +797,56 @@ function familyHasName(
   return false;
 }
 
+/** Проверяет конфликт имени метода, свойства или поля в классе и его предках. */
+export function hasClassNameMemberConflict(
+  project: ProjectIndex,
+  className: string,
+  name: string,
+  isCancelled?: CancellationCheck,
+): boolean {
+  if (project.getCompletionMethodNames(className).includes(name)) return true;
+  if (project.getKnownFieldNames(className).has(name)) return true;
+  for (const info of project.getCompletionClassOrder(className)) {
+    const catalogClass = project.getSnapshot().classByName.get(info.className);
+    if (catalogClass?.methods.some((method) => method.name === name)) return true;
+  }
+  const index = buildVariableIndex(project, isCancelled);
+  if (!index) return false;
+  const family = new Set<string>([
+    className,
+    ...project.getClassAncestors(className),
+    ...project.getClassMixins(className),
+  ]);
+  return familyHasName(project, index, family, name);
+}
+
+/** Проверяет конфликт нового локального имени с переменными метода. */
+export function hasMethodLocalNameConflict(
+  project: ProjectIndex,
+  file: IndexedFile,
+  method: MethodDeclaration,
+  name: string,
+  isCancelled?: CancellationCheck,
+): boolean {
+  if (name === 'result') return true;
+  if (method.parameters.some((parameter) => parameter.name === name)) return true;
+  if (method.locals.some((local) => local.name === name)) return true;
+  const index = buildVariableIndex(project, isCancelled);
+  if (!index) return false;
+  const key = `${method.range.start}:${method.range.end}:${method.className}:${method.name}`;
+  for (const sites of index.locals.values()) {
+    if (
+      sites.some(
+        (site) =>
+          site.file === file && site.methodKey === key && site.name === name,
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function collectLocalEdits(
   detection: Extract<RenameDetection, { kind: 'local' }>,
   newName: string,
@@ -1172,32 +1209,6 @@ function collectClassEdits(
     if (classNameRange) add(literal.file, classNameRange);
   }
   return edits;
-}
-
-function dedupeEdits(edits: RawEdit[]): RawEdit[] {
-  const seen = new Set<string>();
-  const out: RawEdit[] = [];
-  for (const edit of edits) {
-    const key = `${edit.file.path}|${edit.range.start}|${edit.range.end}|${edit.newText}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(edit);
-  }
-  return out;
-}
-
-function toWorkspaceEdit(edits: RawEdit[]): WorkspaceEdit {
-  const changes: Record<string, TextEdit[]> = {};
-  for (const edit of dedupeEdits(edits)) {
-    const uri = edit.file.uri;
-    const list = changes[uri] ?? [];
-    list.push({
-      range: rangeToLsp(edit.file, edit.range),
-      newText: edit.newText,
-    });
-    changes[uri] = list;
-  }
-  return { changes };
 }
 
 export function getPrepareRename(

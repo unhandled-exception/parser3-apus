@@ -424,6 +424,128 @@ async function clearLintDiagnosticsCommand(): Promise<void> {
   }
 }
 
+const REFACTOR_IDENTIFIER_RE =
+  /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/;
+
+interface RefactorRange {
+  start: { line: number; character: number };
+  end: { line: number; character: number };
+}
+
+interface RefactorTarget {
+  uri?: unknown;
+  range?: {
+    start?: { line?: unknown; character?: unknown };
+    end?: { line?: unknown; character?: unknown };
+  };
+}
+
+function validRefactorRange(range: RefactorRange): boolean {
+  return (
+    range.start.line >= 0 &&
+    range.start.character >= 0 &&
+    range.end.line >= 0 &&
+    range.end.character >= 0 &&
+    (range.start.line < range.end.line ||
+      (range.start.line === range.end.line &&
+        range.start.character < range.end.character))
+  );
+}
+
+function targetRange(uri: string, target: unknown): RefactorRange | undefined {
+  if (!target || typeof target !== 'object') return undefined;
+  const candidate = target as RefactorTarget;
+  if (candidate.uri !== uri || !candidate.range) return undefined;
+  const start = candidate.range.start;
+  const end = candidate.range.end;
+  if (
+    !start ||
+    !end ||
+    typeof start.line !== 'number' ||
+    typeof start.character !== 'number' ||
+    typeof end.line !== 'number' ||
+    typeof end.character !== 'number'
+  ) {
+    return undefined;
+  }
+  const range = {
+    start: { line: start.line, character: start.character },
+    end: { line: end.line, character: end.character },
+  };
+  return validRefactorRange(range) ? range : undefined;
+}
+
+async function runRefactorCommand(
+  kind: 'extractMethod' | 'introduceVariable',
+  target?: unknown,
+): Promise<void> {
+  if (!serverConfig().enabled) {
+    reportDisabledServer();
+    return;
+  }
+  const editor = vscode.window.activeTextEditor;
+  if (
+    !editor ||
+    editor.document.languageId !== 'parser3' ||
+    !editor.document.uri.path.toLowerCase().endsWith('.p')
+  ) {
+    const message = 'Parser3 APUS: откройте .p-файл Parser3 для рефакторинга.';
+    output.appendLine(`[warn] ${message}`);
+    void vscode.window.showErrorMessage(message);
+    return;
+  }
+  const uri = editor.document.uri.toString();
+  let range = targetRange(uri, target);
+  if (!range) {
+    const selection = editor.selection;
+    range = {
+      start: { line: selection.start.line, character: selection.start.character },
+      end: { line: selection.end.line, character: selection.end.character },
+    };
+    if (!validRefactorRange(range)) {
+      const message = 'Parser3 APUS: выделите фрагмент кода для рефакторинга.';
+      output.appendLine(`[warn] ${message}`);
+      void vscode.window.showErrorMessage(message);
+      return;
+    }
+  }
+  const name = await vscode.window.showInputBox({
+    prompt: kind === 'extractMethod' ? 'Имя нового метода' : 'Имя новой переменной',
+    validateInput: (value) =>
+      REFACTOR_IDENTIFIER_RE.test(value)
+        ? undefined
+        : 'Недопустимое имя идентификатора Parser3',
+  });
+  if (name === undefined) return;
+  await startClient();
+  const active = lifecycle?.client;
+  if (!active) {
+    output.appendLine('[error] языковой сервер не запущен');
+    return;
+  }
+  try {
+    const result = await active.client.sendRequest<{
+      applied: boolean;
+      error?: string;
+      notice?: string;
+    }>('parser3-apus/refactor', { uri, range, newName: name, kind });
+    if (!result?.applied) {
+      const message = result?.error ?? 'не удалось выполнить рефакторинг';
+      output.appendLine(`[warn] ${message}`);
+      void vscode.window.showErrorMessage(`Parser3 APUS: ${message}`);
+      return;
+    }
+    if (result.notice) {
+      output.appendLine(`[info] ${result.notice}`);
+      void vscode.window.showWarningMessage(result.notice);
+    }
+  } catch (err) {
+    const message = (err as Error).message ?? String(err);
+    output.appendLine(`[error] рефакторинг не удался: ${message}`);
+    void vscode.window.showErrorMessage(`Parser3 APUS: рефакторинг не удался: ${message}`);
+  }
+}
+
 async function runCommentAwareIndent(mode: IndentMode): Promise<void> {
   const standardCommand =
     mode === 'indent' ? 'editor.action.indentLines' : 'editor.action.outdentLines';
@@ -509,6 +631,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
     vscode.commands.registerCommand('parser3-apus.clearLintDiagnostics', async () => {
       await clearLintDiagnosticsCommand();
     }),
+    vscode.commands.registerCommand(
+      'parser3-apus.extractMethod',
+      async (target?: unknown) => {
+        await runRefactorCommand('extractMethod', target);
+      },
+    ),
+    vscode.commands.registerCommand(
+      'parser3-apus.introduceVariable',
+      async (target?: unknown) => {
+        await runRefactorCommand('introduceVariable', target);
+      },
+    ),
     vscode.commands.registerCommand('parser3-apus.indentCommentAware', async () => {
       await runCommentAwareIndent('indent');
     }),

@@ -32,6 +32,12 @@ import { getCompletionsForFile } from './completion';
 import { getSignatureHelpForFile } from './signature-help';
 import { getPrepareRename, getRenameEdits } from './rename';
 import {
+  getExtractMethodEdits,
+  getIntroduceVariableEdits,
+  getRefactorCodeActionsForFile,
+  type RefactorResult,
+} from './refactor';
+import {
   PublishedDiagnosticsSnapshot,
   getCodeActionsForFile,
   resolveCodeActionDiagnostics,
@@ -65,6 +71,24 @@ interface PublishDiagnosticsOptions extends SendDiagnosticsOptions {
 export interface ServerOptions {
   debounceMs?: number;
   watch?: boolean;
+}
+
+interface RefactorPosition {
+  line: number;
+  character: number;
+}
+
+function isRefactorPosition(value: unknown): value is RefactorPosition {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as { line?: unknown; character?: unknown };
+  return (
+    typeof candidate.line === 'number' &&
+    Number.isInteger(candidate.line) &&
+    candidate.line >= 0 &&
+    typeof candidate.character === 'number' &&
+    Number.isInteger(candidate.character) &&
+    candidate.character >= 0
+  );
 }
 
 function uriToWorkspacePath(uri: string): string | undefined {
@@ -758,7 +782,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           triggerCharacters: ['[', '(', ';'],
         },
         renameProvider: { prepareProvider: true },
-        codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
+        codeActionProvider: {
+          codeActionKinds: [CodeActionKind.QuickFix, CodeActionKind.RefactorExtract],
+        },
         documentLinkProvider: { resolveProvider: false },
         documentSymbolProvider: true,
         workspaceSymbolProvider: true,
@@ -1027,13 +1053,23 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
     if (token.isCancellationRequested) return [];
     const fresh = freshOpenDocument(uri, localFile.text);
-    return getCodeActionsForFile(
+    const actions = getCodeActionsForFile(
       fresh?.project,
       fresh?.file ?? localFile,
       params.range.start,
       diagnostics,
       () => token.isCancellationRequested,
     );
+    const located = workspace?.locate(uri);
+    const refactorProject = fresh?.project ?? located?.project;
+    if (!refactorProject) return actions;
+    const refactorActions = getRefactorCodeActionsForFile(
+      refactorProject,
+      fresh?.file ?? localFile,
+      params.range,
+      () => token.isCancellationRequested,
+    );
+    return [...actions, ...refactorActions];
   });
 
   connection.onDocumentHighlight(async (params, token) => {
@@ -1112,6 +1148,83 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     // Команды расширения выполняются в клиенте; на сервере выполнять нечего.
     return null;
   });
+
+  connection.onRequest(
+    'parser3-apus/refactor',
+    async (
+      params: unknown,
+      token,
+    ): Promise<{ applied: boolean; error?: string; notice?: string }> => {
+      await workspaceReady;
+      await ensureMetadataFresh();
+      if (token.isCancellationRequested) {
+        return { applied: false, error: 'Операция отменена' };
+      }
+      if (!workspace || !params || typeof params !== 'object') {
+        return { applied: false, error: 'Workspace не загружен' };
+      }
+      const payload = params as {
+        uri?: unknown;
+        range?: { start?: unknown; end?: unknown };
+        newName?: unknown;
+        kind?: unknown;
+      };
+      if (
+        typeof payload.uri !== 'string' ||
+        typeof payload.newName !== 'string' ||
+        !payload.range ||
+        !isRefactorPosition(payload.range.start) ||
+        !isRefactorPosition(payload.range.end)
+      ) {
+        return { applied: false, error: 'Некорректные параметры рефакторинга' };
+      }
+      const range = {
+        start: payload.range.start,
+        end: payload.range.end,
+      };
+      const cancel = () => token.isCancellationRequested;
+      const state = documents.ensureParsed(payload.uri);
+      if (state) {
+        workspace.updateOpenDocument(
+          payload.uri,
+          state.document.getText(),
+          state.parsed,
+        );
+      }
+      let result: RefactorResult;
+      if (payload.kind === 'extractMethod') {
+        result = getExtractMethodEdits(
+          workspace,
+          payload.uri,
+          range,
+          payload.newName,
+          cancel,
+        );
+      } else if (payload.kind === 'introduceVariable') {
+        result = getIntroduceVariableEdits(
+          workspace,
+          payload.uri,
+          range,
+          payload.newName,
+          cancel,
+        );
+      } else {
+        result = { error: 'Неизвестный вид рефакторинга' };
+      }
+      if ('error' in result) return { applied: false, error: result.error };
+      if (token.isCancellationRequested) {
+        return { applied: false, error: 'Операция отменена' };
+      }
+      const applied = await connection.workspace.applyEdit(result.edit);
+      if (!applied.applied) {
+        return { applied: false, error: 'Не удалось применить правки' };
+      }
+      return {
+        applied: true,
+        ...(result.notice ? { notice: result.notice } : {}),
+      };
+    },
+  );
 
   const clearLintDiagnostics = (): number => {
     const clearedUris = new Set<string>(workspaceScan.keys());

@@ -8,6 +8,7 @@ export * from './completion';
 export * from './signature-help';
 export * from './foreach';
 export * from './rename';
+export * from './refactor';
 export * from './code-actions';
 export * from './workspace-symbols';
 export * from './document-links';
