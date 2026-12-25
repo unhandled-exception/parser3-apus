@@ -401,14 +401,6 @@ lib_build() {
 
 ################################ Libraries ##################################
 
-build_openssl() {
-	vendored_build_openssl
-}
-
-build_gost_engine() {
-	vendored_build_gost
-}
-
 build_gc() (
 	set -eu
 	[ -f "$LIB/gc/lib/libgc.a" ] && return 0
@@ -698,13 +690,15 @@ build_parser() (
 		die "vendored libcrypto not found under $LIB/openssl"
 	gost_file=$(vendored_gost_artifact "$LIB/gost") ||
 		die "vendored gostprov not found under $LIB/gost"
-	cp "$libcrypto_file" "$PREFIX/bin/lib/${libcrypto_file##*/}"
-	cp "$gost_file" "$PREFIX/bin/lib/${gost_file##*/}"
+	libcrypto_name=${libcrypto_file##*/}
+	gost_name=${gost_file##*/}
+	cp "$libcrypto_file" "$PREFIX/bin/lib/$libcrypto_name"
+	cp "$gost_file" "$PREFIX/bin/lib/$gost_name"
 	if [ -n "$build_strip" ]; then
 		if [ "$(uname -s)" = Darwin ]; then
-			strip -x "$PREFIX/bin/lib/${libcrypto_file##*/}" "$PREFIX/bin/lib/${gost_file##*/}"
+			strip -x "$PREFIX/bin/lib/$libcrypto_name" "$PREFIX/bin/lib/$gost_name"
 		else
-			strip "$PREFIX/bin/lib/${libcrypto_file##*/}" "$PREFIX/bin/lib/${gost_file##*/}"
+			strip "$PREFIX/bin/lib/$libcrypto_name" "$PREFIX/bin/lib/$gost_name"
 		fi
 	fi
 
@@ -749,8 +743,8 @@ fi
 [ "$build_amqp" = bundled ] && build_amqp
 [ "$build_redis" = bundled ] && build_redis
 
-build_openssl
-build_gost_engine
+vendored_build_openssl
+vendored_build_gost
 
 build_parser
 
