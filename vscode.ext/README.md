@@ -88,40 +88,42 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   `^if`/`^eval` и SQL-контексты. Области (scope) семантических токенов
   сопоставлены с базовой палитрой для тем без semantic token colors;
   лексемы, которые базовая подсветка уже окрашивает, не дублируются.
-- Навигация: definition и references для классов, методов, переменных, полей
-  классов (включая ORM-поля из `addField`/`addFields`), свойств
-  `@GET_*`/`@SET_*`, модулей `assignModule` и переменных `foreach`; литеральные
-  пути `@USE`/`^use` и шаблонов работают как ссылки документа, а `^include`
-  находится как вызов проектного `@include`. Поддерживаются `classDef` в
-  `assignModule`, голые литералы `path@Class`/`path@Class::constructor`, ленивые
-  цепочки моделей PF2, `core` в
-  цепочках, статически известные типы свойств и результатов методов. Для
-  встроенных, `apus/*` и каталожных символов definition пуст, references
-  находят использования в workspace. Hover показывает сигнатуру или тип,
-  `##`-документацию, хвостовой комментарий заголовка метода и владельца или
-  происхождение из каталога. Поиск символов по проекту (`Cmd+T`/`Ctrl+T`) находит
-  классы, методы и поля классов; document highlight группирует переменные и
-  локальные переменные по методу, поля по классу, hash-ключи по конструкции,
-  методы по классу или получателю.
-- Шаблоны PF2 (`.pt`) моделируются отдельными классами шаблонов со своими
-  локальными переменными и методами. Поддерживаются директивы `#@base` и
-  `#@import`, разрешение методов через `#@import`, `#@base` и `^import[...]`,
-  литеральные пути в `^render[...]`, `^include[...]` и `$.template[...]`, ключи
-  контекста из `render`/`include`, `^router.assign`, `assignVar`/`assignVars`
-  и `pfController::templateDefaults`, переходы `CONTROLLER`, `ROOT`, `PARENT`
-  по графу `assignModule`, а также литеральный путь в `^router.assign` и
-  `^self.router.assign`, ведущий к методу-маршруту `@/path`/`@/path<get>`.
-  Rename контекстных переменных намеренно не поддерживается.
+- Навигация: definition и references для классов, методов, переменных, полей классов
+  (включая ORM-поля из `addField`/`addFields`), свойств `@GET_*`/`@SET_*`, модулей
+  `assignModule` и переменных `foreach`; литеральные пути `@USE`/`^use` и шаблонов
+  работают как ссылки документа, а `^include` находится как вызов проектного
+  `@include`. Поддерживаются `classDef` в `assignModule`, голые литералы
+  `path@Class`/`path@Class::constructor`, ленивые цепочки моделей PF2, `core` в
+  цепочках, статически известные типы свойств и результатов методов. Для встроенных,
+  `apus/*` и каталожных символов definition пуст, references находят использования
+  в workspace. Hover показывает сигнатуру или тип, `##`-документацию, хвостовой
+  комментарий заголовка метода и владельца или происхождение из каталога. Поиск
+  символов по проекту (`Cmd+T`/`Ctrl+T`) находит классы, методы и поля классов;
+  document highlight группирует переменные и локальные переменные по методу, поля по
+  классу, hash-ключи по конструкции, методы по классу или получателю.
+- Шаблоны PF2 (`.pt`) моделируются отдельными классами шаблонов со своими локальными
+  переменными и методами. Поддерживаются директивы `#@base` и `#@import`, разрешение
+  методов через `#@import`, `#@base` и `^import[...]`, литеральные пути
+  в `^render[...]`, `^include[...]` и `$.template[...]`, ключи контекста из
+  `render`/`include`, `^router.assign`, `assignVar`/`assignVars`
+  и `pfController::templateDefaults`, переходы `CONTROLLER`, `ROOT`, `PARENT` по
+  графу `assignModule`, а также литеральный путь в `^router.assign` и
+  `^self.router.assign`, ведущий к методу-маршруту `@/path`/`@/path<get>`. Rename
+  контекстных переменных намеренно не поддерживается.
 - Автодополнение (`Ctrl+Space` и автотриггеры `^`, `$`, `.`, `:`, `@`, `#`):
-  локальные переменные, параметры, переменные `foreach`, поля, свойства, модули
-  и методы с учётом предков, PF2-цепочек и шаблонов; для `MAIN` — встроенные
-  операторы, для `^Class:`/`^Class::` — статические методы и конструкторы,
-  после `@` и `#@` — директивы. Карточка показывает сигнатуру и `##`-описание;
-  LSP не предлагает подсказки для динамических получателей, комментариев
-  и строк, а hash-контекст `render`/`include`/`router.assign` не обрабатывает.
-  Встроенные word-based suggestions VS Code для языка `parser3` отключены
-  по умолчанию (`editor.wordBasedSuggestions: off`), поэтому подсказки даёт LSP;
-  настройку можно переопределить в `settings.json`.
+  локальные переменные, параметры, `foreach`-переменные, поля, свойства, модули
+  и методы с учётом предков, PF2-цепочек и шаблонов; `MAIN` — встроенные операторы,
+  `^Class:`/`^Class::` — статические методы и конструкторы, после `@` и `#@` —
+  директивы. Карточка показывает сигнатуру и `##`-описание. В пустом аргументе
+  вызова (`^method[|]`, `^method(a;|)` и т. п.) по `Ctrl+Space` подсказываются
+  параметры, локальные и `foreach`-переменные, `self`, поля и контекст шаблона; имя
+  вставляется с `$`. После `$`, `^`, `$.` поведение прежнее; в пустом
+  option-аргументе — только общие переменные, ключи опций — после `$.`
+  и `$aOptions.`, hash-литералы и code-блоки без подсказок. LSP молчит для
+  динамических получателей, комментариев, строк и hash-контекста
+  `render`/`include`/`router.assign`. Встроенные word-based suggestions VS Code для
+  `parser3` отключены (`editor.wordBasedSuggestions: off`,
+  `editor.suggest.showWords: false`), их даёт LSP; настройки — в `settings.json`.
 - Подсказки параметров (signature help, `Ctrl+Shift+Space`, триггеры `[`, `(`, `;`):
   сигнатуры методов проекта, builtin/`apus/*` из каталога, статических методов,
   конструкторов `^Class::create[...]` и операторов `MAIN` (`^if(...)`); активный
@@ -392,37 +394,41 @@ file.
 - Navigation: definition and references for classes, methods, variables, class
   fields (including ORM fields from `addField`/`addFields`), `@GET_*`/`@SET_*`
   properties, `assignModule` modules and `foreach` variables; literal paths of
-  `@USE`/`^use` and templates work as document links, and `^include` resolves as
-  a call to a project `@include`. Supported
-  constructs include `classDef` in `assignModule`, bare
-  `path@Class`/`path@Class::constructor` literals, PF2 lazy model chains, `core`
-  in chains, and statically known types of properties and method results.
-  Builtin, `apus/*` and catalog symbols have no definition; references find
-  workspace usages. Hover shows the signature or type, `##` documentation, the
-  trailing method-header comment, and the owner or catalog origin. Workspace
-  symbol search (`Cmd+T`/`Ctrl+T`) finds classes, methods and class fields;
-  document highlight groups variables and local variables by method, fields by
-  class, hash keys by enclosing construction, and methods by class or receiver.
+  `@USE`/`^use` and templates work as document links, and `^include` resolves as a
+  call to a project `@include`. Supported constructs include `classDef` in
+  `assignModule`, bare `path@Class`/`path@Class::constructor` literals, PF2 lazy
+  model chains, `core` in chains, and statically known types of properties and
+  method results. Builtin, `apus/*` and catalog symbols have no definition;
+  references find workspace usages. Hover shows the signature or type, `##`
+  documentation, the trailing method-header comment, and the owner or catalog
+  origin. Workspace symbol search (`Cmd+T`/`Ctrl+T`) finds classes, methods and
+  class fields; document highlight groups variables and local variables by method,
+  fields by class, hash keys by enclosing construction, and methods by class or
+  receiver.
 - PF2 templates (`.pt`) are modelled as separate template classes with their own
   local variables and methods. Supported features include `#@base` and `#@import`
   directives, method resolution through `#@import`, `#@base` and `^import[...]`,
-  literal paths in `^render[...]`, `^include[...]` and `$.template[...]`,
-  context keys from `render`/`include`, `^router.assign`,
-  `assignVar`/`assignVars` and `pfController::templateDefaults`, `CONTROLLER`,
-  `ROOT` and `PARENT` navigation through the `assignModule` graph, and a literal
-  path in `^router.assign` or `^self.router.assign` that leads to the route
-  method `@/path`/`@/path<get>`. Context variable rename is intentionally
-  unsupported.
-- Completion (`Ctrl+Space` and auto-triggers `^`, `$`, `.`, `:`, `@`, `#`):
-  locals, parameters, `foreach` variables, fields, properties, modules and
-  methods including ancestors, PF2 chains and templates; `MAIN` built-in
-  operators, `^Class:`/`^Class::` static methods and constructors, directives
-  after `@` and `#@`. The card shows the signature and `##` documentation;
-  the LSP does not offer suggestions for dynamic receivers, comments and
-  strings, and does not handle the `render`/`include`/`router.assign` hash
-  context. VS Code built-in word-based suggestions are disabled by default for
-  the `parser3` language (`editor.wordBasedSuggestions: off`), so suggestions
-  come from the LSP; the setting can be overridden in `settings.json`.
+  literal paths in `^render[...]`, `^include[...]` and `$.template[...]`, context
+  keys from `render`/`include`, `^router.assign`, `assignVar`/`assignVars` and
+  `pfController::templateDefaults`, `CONTROLLER`, `ROOT` and `PARENT` navigation
+  through the `assignModule` graph, and a literal path in `^router.assign` or
+  `^self.router.assign` that leads to the route method `@/path`/`@/path<get>`.
+  Context variable rename is intentionally unsupported.
+- Completion (`Ctrl+Space` and auto-triggers `^`, `$`, `.`, `:`, `@`, `#`): locals,
+  parameters, `foreach` variables, fields, properties, modules and methods including
+  ancestors, PF2 chains and templates; `MAIN` built-in operators,
+  `^Class:`/`^Class::` static methods and constructors, directives after `@` and
+  `#@`. The card shows the signature and `##` documentation. In an empty call
+  argument (`^method[|]`, `^method(a;|)`, etc.) `Ctrl+Space` suggests parameters,
+  local and `foreach` variables, `self`, fields and template context; inserted names
+  include `$`. After `$`, `^`, `$.` the existing behavior stays the same; empty
+  option arguments offer general variables only, while option keys remain after `$.`
+  and `$aOptions.`; hash literals and code blocks get no new suggestions. The LSP
+  stays silent for dynamic receivers, comments, strings and the
+  `render`/`include`/`router.assign` hash context. VS Code built-in word-based
+  suggestions for `parser3` are disabled (`editor.wordBasedSuggestions: off`,
+  `editor.suggest.showWords: false`), so suggestions come from the LSP; the settings
+  can be overridden in `settings.json`.
 - Parameter hints (signature help, `Ctrl+Shift+Space`, triggers `[`, `(`, `;`):
   signatures for project methods, builtin/`apus/*` catalog methods, static methods,
   constructors `^Class::create[...]` and `MAIN` operators (`^if(...)`); the active

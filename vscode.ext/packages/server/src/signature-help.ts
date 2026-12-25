@@ -108,17 +108,11 @@ function insideQuotedArgument(
   return quote !== undefined;
 }
 
-function activeParameterIndex(
+function activeArgumentPart(
   file: IndexedFile,
   hit: ArgumentHit,
   offset: number,
-): number {
-  let index = 0;
-  for (let i = 0; i < hit.argumentIndex; i++) {
-    index += splitTopLevelSemicolon(
-      argumentContent(file, hit.call.arguments[i]!),
-    ).length;
-  }
+): { parts: Array<{ text: string; start: number; end: number }>; partIndex: number } {
   const current = argumentContent(file, hit.argument);
   const localOffset = Math.min(
     Math.max(offset - hit.argument.contentRange.start, 0),
@@ -133,7 +127,43 @@ function activeParameterIndex(
     }
     partIndex = i;
   }
+  return { parts, partIndex };
+}
+
+function activeParameterIndex(
+  file: IndexedFile,
+  hit: ArgumentHit,
+  offset: number,
+): number {
+  let index = 0;
+  for (let i = 0; i < hit.argumentIndex; i++) {
+    index += splitTopLevelSemicolon(
+      argumentContent(file, hit.call.arguments[i]!),
+    ).length;
+  }
+  const { partIndex } = activeArgumentPart(file, hit, offset);
   return index + partIndex;
+}
+
+export interface ActiveCallArgument {
+  call: CallSite;
+  argument: CallArgument;
+  partStart: number;
+}
+
+export function findActiveCallArgument(
+  file: IndexedFile,
+  offset: number,
+): ActiveCallArgument | undefined {
+  const hit = findInnermostArgumentAt(file, offset);
+  if (!hit) return undefined;
+  const { parts, partIndex } = activeArgumentPart(file, hit, offset);
+  const part = parts[partIndex]!;
+  return {
+    call: hit.call,
+    argument: hit.argument,
+    partStart: hit.argument.contentRange.start + part.start,
+  };
 }
 
 function projectSignature(

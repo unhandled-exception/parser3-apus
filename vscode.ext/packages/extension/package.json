@@ -32,7 +32,8 @@
   "contributes": {
     "configurationDefaults": {
       "[parser3]": {
-        "editor.wordBasedSuggestions": "off"
+        "editor.wordBasedSuggestions": "off",
+        "editor.suggest.showWords": false
       }
     },
     "chatSkills": [

@@ -938,6 +938,18 @@ describe('representative workspace quick fixes', () => {
 
       const signatureOffset =
         text.indexOf('^self.collect[first;') + '^self.collect[first;'.length;
+      const callArgumentCompletion = getCompletions(
+        workspace,
+        pathToFileURL(targetPath).href,
+        offsetToPosition(text, signatureOffset),
+      );
+      expect(
+        callArgumentCompletion.find((item) => item.label === 'aOptions')?.insertText,
+      ).toBe('$aOptions');
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+
       const signatureHelp = getSignatureHelp(
         workspace,
         pathToFileURL(targetPath).href,

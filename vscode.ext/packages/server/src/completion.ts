@@ -33,6 +33,7 @@ import {
   classNameAt,
   methodKey,
 } from './variables';
+import { findActiveCallArgument } from './signature-help';
 import { CancellationCheck } from './util';
 
 const SKIPPED_TOKENS = new Set([
@@ -472,14 +473,24 @@ function directiveItems(names: string[], detailPrefix: string): CompletionItem[]
   }));
 }
 
+interface VariableItemsOptions {
+  includeTemplateContext?: boolean;
+  isCancelled?: CancellationCheck;
+  insertDollar?: boolean;
+}
+
 function variableItems(
   project: ProjectIndex,
   file: IndexedFile,
   offset: number,
   className: string,
-  includeTemplateContext = true,
-  isCancelled?: CancellationCheck,
+  options: VariableItemsOptions = {},
 ): CompletionItem[] {
+  const {
+    includeTemplateContext = true,
+    isCancelled,
+    insertDollar = false,
+  } = options;
   const items: CompletionItem[] = [];
   const seen = new Set<string>();
   let order = 0;
@@ -528,7 +539,35 @@ function variableItems(
       add(name, CompletionItemKind.Variable, 'контекстная переменная шаблона');
     }
   }
-  return sortCompletionItems(items);
+  const sorted = sortCompletionItems(items);
+  if (!insertDollar) return sorted;
+  return sorted.map((item) => ({
+    ...item,
+    insertText: `$${item.label}`,
+  }));
+}
+
+function hasDynamicCallReceiver(call: CallSite): boolean {
+  if (!CALL_TAIL_RE.test(call.methodName)) return true;
+  return (call.receiverSegments ?? []).some((segment) => !CALL_TAIL_RE.test(segment));
+}
+
+function callArgumentItems(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  isCancelled?: CancellationCheck,
+): CompletionItem[] {
+  const hit = findActiveCallArgument(file, offset);
+  if (!hit) return [];
+  if (hit.argument.syntax === 'curly' || insideRenderHash(file, offset)) return [];
+  if (hasDynamicCallReceiver(hit.call)) return [];
+  if (file.text.slice(hit.partStart, offset).trim() !== '') return [];
+  if (isCancelled?.()) return [];
+  return variableItems(project, file, offset, currentClassAt(file, offset), {
+    isCancelled,
+    insertDollar: true,
+  });
 }
 
 function parseVariableReceiver(
@@ -691,14 +730,10 @@ function completionContext(
     }
     const lastDot = raw.lastIndexOf('.');
     if (lastDot < 0) {
-      return variableItems(
-        project,
-        file,
-        offset,
-        currentClassAt(file, offset),
-        !renderHash,
+      return variableItems(project, file, offset, currentClassAt(file, offset), {
+        includeTemplateContext: !renderHash,
         isCancelled,
-      );
+      });
     }
     const rawReceiver = raw.slice(0, lastDot);
     const types = receiverTypes(project, file, offset, rawReceiver, offset - raw.length);
@@ -740,7 +775,9 @@ function completionContext(
   }
   if (caret >= 0) {
     const tail = linePrefix.slice(caret + 1);
-    if (!CALL_TAIL_RE.test(tail)) return [];
+    if (!CALL_TAIL_RE.test(tail)) {
+      return callArgumentItems(project, file, offset, isCancelled);
+    }
     const currentClass = currentClassAt(file, offset);
     const items: CompletionItem[] = [];
     const seen = new Set<string>();
@@ -773,7 +810,7 @@ function completionContext(
     }
     return sortCompletionItems(items);
   }
-  return [];
+  return callArgumentItems(project, file, offset, isCancelled);
 }
 
 export function getCompletionsForFile(
