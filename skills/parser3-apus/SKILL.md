@@ -8,7 +8,7 @@ description: >
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
   version: "0.8.0-dev"
-  updated: "2026-12-23"
+  updated: "2026-12-25"
 ---
 
 # Parser3: правила для агента
@@ -733,6 +733,8 @@ hygiene) перечислены в глобальном
   ```
   `p3cInfo` возвращает ключи `algoID`, `kdfID`, `decryptMethod` и значения
   `decryptMethod`: `aesDecrypt`, `kuzDecrypt`, `none`.
+  Контракт decrypt-методов `apus/crypto`: токен передаётся строкой или
+  `VFile`, как в `p3cInfo`; тип результата определяет `dtype` конверта.
 - `apus/legacy`: временный мост `pgAESEncrypt` / `pgAESDecrypt` для
   миграции старых данных; старые `pg-aes-encrypt` / `pg-aes-decrypt` пока
   работают как молчаливые алиасы, но в текстах ошибок всегда канонические

@@ -18,6 +18,7 @@
 #include "pa_vbool.h"
 #include "pa_vfile.h"
 #include "pa_vhash.h"
+#include "pa_vobject.h"
 #include "pa_vstring.h"
 #include "pa_charset.h"
 #include "pa_charsets.h"
@@ -61,15 +62,33 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 
 // helpers
 
+/// Возвращает VFile для VFile или VObject с file-скаляром; для остальных
+/// типов — null. Отсутствие file-скаляра VObject::as_vfile() сообщает
+/// ошибкой parser.runtime апстрима, которую переводим в null, чтобы
+/// вызывающий код выдал статический текст ошибки класса.
+static VFile *try_file_value(Value& value) {
+	if(VFile *file = dynamic_cast<VFile *>(&value))
+		return file;
+	if(!dynamic_cast<VObject *>(&value))
+		return 0;
+	try {
+		return value.as_vfile();
+	} catch(const Exception &error) {
+		if(strcmp(error.type(), PARSER_RUNTIME) == 0
+				&& strstr(error.comment(), "does not have file value"))
+			return 0;
+		throw;
+	}
+}
+
 static std::string get_bytes_value(Value& value, Request& r,
 		const char *what) {
 	if(const String* string = value.get_string())
 		return apus_string_bytes_as_is(*string, r);
-	VFile *file = value.as_vfile();
-	if(!file)
-		throw Exception(PARSER_RUNTIME, 0,
-			"apus/crypto: %s must be string or file", what);
-	return std::string(file->value_ptr(), file->value_size());
+	if(VFile *file = try_file_value(value))
+		return std::string(file->value_ptr(), file->value_size());
+	throw Exception(PARSER_RUNTIME, 0,
+		"apus/crypto: %s must be string or file", what);
 }
 
 static std::string get_data(Value& value, Request& r) {
@@ -79,7 +98,7 @@ static std::string get_data(Value& value, Request& r) {
 static Dtype get_dtype(Value& value) {
 	if(value.get_string())
 		return Dtype::String;
-	VFile *file = value.as_vfile();
+	VFile *file = try_file_value(value);
 	if(!file)
 		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: data must be string or file");
 	return file->is_text_mode() ? Dtype::Text : Dtype::Binary;
@@ -415,14 +434,13 @@ static void _genpassword(Request& r, MethodParams& params) {
 }
 
 static void _aes_decrypt(Request& r, MethodParams& params) {
-	const String& encoded = params.as_string(0, PARAMETER_MUST_BE_STRING);
+	std::string raw_token = get_token(params[0], r);
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 
 	if(params.count() > 2)
 	if(HashStringValue *options_hash = params.as_hash(2))
 		validate_decrypt_options(r, *options_hash);
 
-	std::string raw_token = apus_string_bytes_as_is(encoded, r);
 	std::string envelope = decode_envelope_token(raw_token);
 
 	std::string key = secret_utf8(secret, r);

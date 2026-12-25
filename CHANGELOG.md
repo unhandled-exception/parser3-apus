@@ -6,6 +6,14 @@
 
 ## [Не выпущено]
 
+### Изменено
+
+- `^apus/crypto:aesDecrypt` принимает P3C token строкой или файлом (`VFile`),
+  как `p3cInfo`; тип результата по-прежнему определяется `dtype` конверта.
+  Для недопустимого типа аргумента `aesDecrypt` и `p3cInfo` дают
+  `apus/crypto: token must be string or file`, а `aesEncrypt` —
+  `apus/crypto: data must be string or file` (#363).
+
 ## [0.5.0] - 2026-12-24
 
 ### Добавлено

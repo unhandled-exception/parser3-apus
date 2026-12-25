@@ -1,0 +1,34 @@
+Content-Type: text/html
+Content-Length: 1072
+
+String token
+String: hello P3C
+File token
+Text file: hello P3C
+Binary file: hello P3C
+Whitespace file: hello P3C
+File token with options
+Format option: hello P3C
+Decrypt to file types from file token
+Text result: size=[14] text=[hello textfile]
+Text from binary token file: size=[14] text=[hello textfile]
+Binary result: size=[12] md5=[dd23acf509d22332450b23338f7b2359]
+Binary from text token file: size=[12] md5=[dd23acf509d22332450b23338f7b2359]
+Taint
+Result tainted: tainted
+Errors
+Array: Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: token must be string or file
+Hash: Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: token must be string or file
+Date: Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: token must be string or file
+Bad file base64: Exception type: base64.format,
+Source: aesDecrypt,
+Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
+Object: Exception type: parser.runtime,
+Source: aesDecrypt,
+Comment: apus/crypto: token must be string or file
