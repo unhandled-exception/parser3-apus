@@ -83,6 +83,9 @@ apus_sha256_file() {
 
 vendored_verify_archive() {
 	_name=$1
+	case " ${APUS_VERIFIED_ARCHIVES-} " in
+		*" $_name "*) return 0 ;;
+	esac
 	[ -f "$LIB_SRC/SHA256SUMS" ] || die "missing $LIB_SRC/SHA256SUMS"
 	[ -f "$LIB_SRC/$_name" ] || die "missing $LIB_SRC/$_name"
 	_expected=$(awk -v n="$_name" '$2 == n { print $1; exit }' "$LIB_SRC/SHA256SUMS")

@@ -1,9 +1,10 @@
 #!/bin/sh
 # Build the vendored OpenSSL into lib/openssl.
 #
-# Shared by unit/Makefile, tools/lint-apus.sh, tools/bench-crypto.sh and
-# apus build. Uses the same archive, flags and stamp as the full build; it
-# does not build gost-engine (apus build does).
+# Shared by unit/Makefile, tools/lint-apus.sh and tools/bench-crypto.sh
+# through tools/apus/vendored.sh (apus build sources that file directly).
+# Uses the same archive, flags and stamp as the full build; it does not build
+# gost-engine.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)

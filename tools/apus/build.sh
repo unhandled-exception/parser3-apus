@@ -114,10 +114,6 @@ EOF
 # etc/auto.p; they must reach configure unexpanded.
 printf_confdir='$confdir'
 
-# Vendored component versions come from lib_src/ archive names.
-OPENSSL_VERSION=$(apus_openssl_version) || exit 1
-GOST_ENGINE_VERSION=$(apus_gost_engine_version) || exit 1
-
 # APUS_BUILD_OPTIONS is the only implicit source of flags, and it is explicit:
 # the harness or the user sets it. Explicit arguments still win by order.
 if [ -n "${APUS_BUILD_OPTIONS-}" ]; then
@@ -238,6 +234,8 @@ canonical_flags() {
 }
 
 if [ -n "$print_config" ]; then
+	OPENSSL_VERSION=$(apus_openssl_version) || exit 1
+	GOST_ENGINE_VERSION=$(apus_gost_engine_version) || exit 1
 	echo "build: $(canonical_flags)"
 	echo "openssl: $OPENSSL_VERSION"
 	echo "gost-engine: $GOST_ENGINE_VERSION"
@@ -250,6 +248,10 @@ if [ -n "$do_clean" ]; then
 	rm -rf "$PREFIX/bin/lib"
 	[ -n "$do_rebuild" ] || exit 0
 fi
+
+# Vendored component versions come from lib_src/ archive names.
+OPENSSL_VERSION=$(apus_openssl_version) || exit 1
+GOST_ENGINE_VERSION=$(apus_gost_engine_version) || exit 1
 
 CANON=$(canonical_flags)
 echo "--- apus build: ${CANON:-no profile} ---"
@@ -316,23 +318,14 @@ resolve_lto_flags
 
 verify_sources() {
 	[ -f "$LIB_SRC/SHA256SUMS" ] || die "missing $LIB_SRC/SHA256SUMS"
-	bad=0
-	while read -r sum name; do
+	verified=
+	while read -r _sum name; do
 		[ -n "$name" ] || continue
-		if [ ! -f "$LIB_SRC/$name" ]; then
-			echo "apus build: missing $LIB_SRC/$name" >&2
-			bad=1
-			continue
-		fi
-		actual=$(apus_sha256_file "$LIB_SRC/$name")
-		if [ "$actual" != "$sum" ]; then
-			echo "apus build: checksum mismatch for $name" >&2
-			echo "  expected $sum" >&2
-			echo "  actual   $actual" >&2
-			bad=1
-		fi
+		vendored_verify_archive "$name"
+		verified="$verified $name"
 	done < "$LIB_SRC/SHA256SUMS"
-	[ "$bad" = 0 ] || die "lib_src verification failed"
+	APUS_VERIFIED_ARCHIVES=$verified
+	export APUS_VERIFIED_ARCHIVES
 }
 
 unpack() {

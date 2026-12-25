@@ -8,7 +8,7 @@
 
 ## OpenSSL
 
-Ядро `pa_apus_crypto` работает с вендорным OpenSSL **3.5.10** (ветка 3.5 LTS) и `gost-engine` v3.0.5 из `lib_src/` (см. [ADR 0021](adr/0021-vendored-openssl-gost.md)). Это единственная криптобиблиотека Apus: системную реализацию `cifra` удалили, а системный OpenSSL больше не ищется; флагов выбора crypto-библиотеки нет.
+Ядро `pa_apus_crypto` работает с вендорным OpenSSL **3.5.10** (ветка 3.5 LTS) и `gost-engine` v3.0.5 из `lib_src/` (см. [ADR 0021](adr/0021-vendored-openssl-gost.md)). Это единственная криптобиблиотека Apus: вендорную реализацию `cifra` удалили, а системный OpenSSL больше не ищется; флагов выбора crypto-библиотеки нет.
 
 ### Сборка
 
