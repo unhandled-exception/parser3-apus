@@ -217,6 +217,7 @@ describe('hot path caches', () => {
     const project = new ProjectIndex(dir, loaded.snapshot);
     project.initialize();
     expect(project.getOrmFieldDeclarations().map((field) => field.name)).toEqual(['fieldA']);
+    expect(project.getDirectFieldNames('Base').has('fieldA')).toBe(true);
 
     const newText = '@CLASS\nBase\n@run[]\n  $result[ok]\n';
     await project.updateOpenDocumentAsync(
@@ -228,6 +229,7 @@ describe('hot path caches', () => {
     );
     await project.refreshMetadataAsync();
     expect(project.getOrmFieldDeclarations()).toEqual([]);
+    expect(project.getDirectFieldNames('Base').has('fieldA')).toBe(false);
   });
 
   it('does not run disabled diagnostics rules', () => {
@@ -811,6 +813,23 @@ describe('representative workspace quick fixes', () => {
       i % 2 === 0 ? '  $bulkField' : '  ${bulkField}',
     );
     const missingReads = Array.from({ length: 20 }, (_, i) => `  $lMissing${i}`);
+    const fieldTargetPath = path.join(dir, 'src', 'models', 'field_target.p');
+    fs.writeFileSync(
+      fieldTargetPath,
+      [
+        '@USE',
+        'orm.p',
+        '@CLASS',
+        'FieldTarget',
+        '@BASE',
+        'BaseModel',
+        '@OPTIONS',
+        'locals',
+        '@run[]',
+        '  $self.',
+        '',
+      ].join('\n'),
+    );
     const targetPath = path.join(dir, 'src', 'models', 'target.p');
     fs.writeFileSync(
       targetPath,
@@ -844,6 +863,7 @@ describe('representative workspace quick fixes', () => {
     const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
     const project = workspace.getProjects()[0]!;
     const file = project.getFile(targetPath)!;
+    const fieldTarget = project.getFile(fieldTargetPath)!;
     const diagnostics = collectDiagnostics({
       file,
       project,
@@ -898,6 +918,20 @@ describe('representative workspace quick fixes', () => {
         offsetToPosition(text, optionCallOffset),
       );
       expect(optionCallCompletion.map((item) => item.label)).toContain('pad');
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+
+      const fieldOffset = fieldTarget.text.indexOf('$self.') + '$self.'.length;
+      const fieldCompletion = getCompletions(
+        workspace,
+        pathToFileURL(fieldTargetPath).href,
+        offsetToPosition(fieldTarget.text, fieldOffset),
+      );
+      expect(fieldCompletion.length).toBeGreaterThan(2100);
+      expect(
+        fieldCompletion.find((item) => item.label === 'field0')?.labelDetails?.description,
+      ).toBe('BaseModel');
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();

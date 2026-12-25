@@ -247,7 +247,7 @@ describe('completion', () => {
     const legacyStatic = atLineEnd(ws, mainOps, '  ^apus/legacy:', 0);
     const legacyFallback = legacyStatic.find((c) => c.label === 'pg-aes-encrypt');
     expect(legacyFallback?.detail).toContain('аргументы: 2');
-    expect(legacyFallback?.documentation).toBeUndefined();
+    expect(legacyFallback?.documentation).toContain('Класс: apus/legacy');
 
     const fileStatic = atLineEnd(ws, mainOps, '  ^file:', 0);
     expect(fileStatic.map((c) => c.label)).toEqual(
