@@ -6,6 +6,8 @@
 
 **Изменено 2026-12-25 (T8c, #520):** значение `decryptMethod` для `algo=3` — `gostDecrypt` (было `kuzDecrypt` в первой редакции ADR): ГОСТ реализован в `apus/crypto`, отдельного `apus/gost` нет.
 
+**Изменено 2026-12-25 (#551):** методы `apus/crypto` переименованы в `genKey` (было `aesGenKey`), `tokenInfo` (было `p3cInfo`), `argonCrypt` (было `argon2idCrypt`), `argonVerify` (было `argon2idVerify`); методы `opensslVersion`, `versions` и `gostAvailable` удалены, версии и доступность провайдера отдаёт статическое поле `${apus/crypto:versions}` с полями `openssl`, `gostEngine` и `gostAvailable`. Старые имена удалены без алиасов.
+
 ## Контекст
 
 Публичные имена, которые создают классы `apus/*`, исторически писались через
@@ -20,7 +22,7 @@
   хешей-опций, поля объектов и ключи возвращаемых хешей), пишутся в
   lowerCamelCase.
 - Первая часть имени — в нижнем регистре, даже если это аббревиатура:
-  `aesEncrypt`, `p3cInfo`, `urlAutolinks`. Внутренние аббревиатуры — целиком
+  `aesEncrypt`, `tokenInfo`, `urlAutolinks`. Внутренние аббревиатуры — целиком
   прописными: `pgAESEncrypt`, `accountID`, `userUUID`, `algoID`.
 - Строковые значения, которые не являются именами кода (`cbc-no-iv`,
   `kuznyechik-mgm`, `base64url`, `streebog-256`, `bright-*`), не меняются.

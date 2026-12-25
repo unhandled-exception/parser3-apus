@@ -32,6 +32,17 @@
 
 ### Изменено
 
+- Ломающее изменение `apus/crypto`: методы `aesGenKey` → `genKey`,
+  `p3cInfo` → `tokenInfo`, `argon2idCrypt` → `argonCrypt`,
+  `argon2idVerify` → `argonVerify`; методы `opensslVersion`, `versions` и
+  `gostAvailable` удалены. Версии и доступность ГОСТ-провайдера отдаёт
+  статическое поле `${apus/crypto:versions}`: на каждое обращение оно
+  возвращает новый hash с tainted `openssl` и `gostEngine` и clean
+  `bool` `gostAvailable`, а чтение поля лениво загружает `gostprov`.
+  Старые имена удалены без алиасов; алгоритм Argon2id, PHC-формат, лимиты,
+  taint и тексты ошибок не изменились. Обновлены документация, скилл,
+  каталог VS Code, фикстуры, golden и юнит-тесты, комментарии `Parser3:`
+  в ref/ и референсы Python/Go (#551).
 - `apus/crypto`: `argon2idCrypt`/`argon2idVerify` переведены с вендорного reference Argon2 на OpenSSL `EVP_KDF` `ARGON2ID` из вендорного OpenSSL 3.5.10 (`threads=1`, `lanes=p`); вендорный `parser3/src/lib/argon2` удалён, PHC-формат, лимиты, taint и ошибки валидации не изменились, ошибка OpenSSL теперь статическая `apus/crypto: OpenSSL Argon2id operation failed` (#523, ADR 0004).
 - `p3cInfo`: `decryptMethod` для `algo=3` теперь `gostDecrypt` (было `kuzDecrypt`);
   `aesDecrypt` по-прежнему принимает только AES-конверты, а `gostDecrypt` —

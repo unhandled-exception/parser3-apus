@@ -718,18 +718,18 @@ hygiene) перечислены в глобальном
 Классы форка называются `apus/<class>` и вызываются методами с `/` в имени.
 Публичные имена, которые создают классы `apus/*` (методы, ключи опций, поля
 объектов и ключи возвращаемых хешей), пишутся в lowerCamelCase: первая часть в
-нижнем регистре даже для аббревиатур (`aesEncrypt`, `p3cInfo`), внутренние
+нижнем регистре даже для аббревиатур (`aesEncrypt`, `tokenInfo`), внутренние
 аббревиатуры прописными (`pgAESEncrypt`, `accountID`, `algoID`). Строковые
 значения форматов и алгоритмов (`cbc-no-iv`, `kuznyechik-mgm`, `base64url`),
 унаследованные upstream-имена и drop-in замена `apus/zfile` (следует стилю
 `file`) не меняются; подробности — в ADR 0020.
 
-- `apus/crypto`: `aesGenKey`, `aesEncrypt`, `aesDecrypt`, `gostEncrypt`,
-  `gostDecrypt`, `gostAvailable`, `versions`, `argon2idCrypt`,
-  `argon2idVerify`, `genPassword`, `opensslVersion`, `p3cInfo`. Пример:
+- `apus/crypto`: `aesEncrypt`, `aesDecrypt`, `genKey`, `genPassword`,
+  `argonCrypt`, `argonVerify`, `tokenInfo`, `gostEncrypt`, `gostDecrypt`;
+  статическое поле `${apus/crypto:versions}`. Пример:
   ```parser3
-  ^apus/crypto:aesGenKey[]
-  ^apus/crypto:aesGenKey(256)
+  ^apus/crypto:genKey[]
+  ^apus/crypto:genKey(256)
   ^apus/crypto:aesEncrypt[$data;$secret;$.mode[cbc] $.bits(256)]
   ^apus/crypto:gostEncrypt[$data;$secret]
   ^apus/crypto:gostDecrypt[$token;$secret]
@@ -737,13 +737,15 @@ hygiene) перечислены в глобальном
   ГОСТ Кузнечик-MGM (`algo=3`; Кузнечик — ГОСТ Р 34.12-2015, RFC 7801;
   MGM — Р 1323565.1.026-2019, RFC 9058) работает через вендорный
   OpenSSL-провайдер `gostprov`; `$.mode`/`$.bits`/`$.algo`/`$.cipher` у ГОСТ-методов нет,
-  результат tainted. `gostAvailable[]` — clean `bool`, `versions[]` — hash с
-  tainted `openssl` и `gostEngine`. Провайдер грузится лениво из каталога
-  бинарника; при недоступности — статическая `apus/crypto: GOST provider is not available`.
-  `p3cInfo` возвращает ключи `algoID`, `kdfID`, `decryptMethod` и значения
+  результат tainted. Статическое поле `${apus/crypto:versions}` на каждое
+  обращение возвращает новый hash: tainted `openssl` и `gostEngine`, clean
+  `bool` `gostAvailable`. Чтение поля лениво загружает `gostprov` из каталога
+  бинарника; путь провайдера в ответ и ошибки не попадает, при недоступности
+  ГОСТ-методы дают статическую `apus/crypto: GOST provider is not available`.
+  `tokenInfo` возвращает ключи `algoID`, `kdfID`, `decryptMethod` и значения
   `decryptMethod`: `aesDecrypt`, `gostDecrypt`, `none`.
   Контракт decrypt-методов `apus/crypto`: токен передаётся строкой или
-  `VFile`, как в `p3cInfo`; тип результата определяет `dtype` конверта;
+  `VFile`, как в `tokenInfo`; тип результата определяет `dtype` конверта;
   `aesDecrypt` принимает AES-конверты (`algo=1/2`), `gostDecrypt` — `algo=3`.
 - `apus/legacy`: временный мост `pgAESEncrypt` / `pgAESDecrypt` для
   миграции старых данных; старые `pg-aes-encrypt` / `pg-aes-decrypt` пока
