@@ -16,10 +16,11 @@
 `parser3.exe` на Windows), `default` загружается перед сменой пути. При
 недоступном или несовместимом провайдере — статическая ошибка
 `apus/crypto: GOST provider is not available` без пути и OpenSSL error stack.
-Поле `gostAvailable` хеша `${apus/crypto:versions}` возвращает
-`false`; поля `openssl` (runtime) и `gostEngine` (build-time версия вендорного
-`gost-engine` без `v`: v3.0.5 не реализует `OSSL_PROV_PARAM_VERSION`) — tainted
-значения hash. Метод `opensslVersion` удалён.
+Поле `gostAvailable` хеша `${apus/crypto:versions}` возвращает `false`, если
+провайдер недоступен или несовместим; поля `openssl` (runtime) и `gostEngine`
+(build-time версия вендорного `gost-engine` без `v`: v3.0.5 не реализует
+`OSSL_PROV_PARAM_VERSION`) — tainted-поля hash. Метод `opensslVersion`
+удалён.
 
 ## Контекст
 

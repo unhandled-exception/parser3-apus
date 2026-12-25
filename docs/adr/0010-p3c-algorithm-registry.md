@@ -6,7 +6,7 @@
 
 **Изменено 2026-12-25 (T8c, #520):** `algo=3` реализован в `apus/crypto` как ГОСТ Кузнечик-MGM через провайдер `gost-engine`; отдельный класс `apus/gost`, вендорные примитивы `kuznechik`/`streebog` и собственная MGM не вводятся. Методы: `gostEncrypt`, `gostDecrypt`, `gostAvailable`, `versions`; `decryptMethod` для `algo=3` — `gostDecrypt`.
 
-**Изменено 2026-12-25 (#551):** `versions` и `gostAvailable` — не методы, а поля статического поля `${apus/crypto:versions}` (`openssl`, `gostEngine`, `gostAvailable`); метод `opensslVersion` удалён. Инспектор переименован в `tokenInfo` (было `p3cInfo`).
+**Изменено 2026-12-25 (#551):** методы `versions`, `gostAvailable` и `opensslVersion` удалены: версии и доступность провайдера отдаёт статическое поле `${apus/crypto:versions}` с ключами `openssl`, `gostEngine` и `gostAvailable`. Инспектор переименован в `tokenInfo` (было `p3cInfo`).
 
 **Изменено 2026-12-16:** имена значений `p3c-info` (`algo`, `mode`, `kdf`) приведены к строчным, чтобы их можно было передавать в опции методов шифрования; см. таблицу инспектора.
 

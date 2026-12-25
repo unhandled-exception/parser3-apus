@@ -740,7 +740,7 @@ hygiene) перечислены в глобальном
   результат tainted. Статическое поле `${apus/crypto:versions}` на каждое
   обращение возвращает новый hash: tainted `openssl` и `gostEngine`, clean
   `bool` `gostAvailable`. Чтение поля лениво загружает `gostprov` из каталога
-  бинарника; путь провайдера в ответ и ошибки не попадает, при недоступности
+  бинарника. Путь провайдера не попадает ни в ответ, ни в ошибки; при недоступности
   ГОСТ-методы дают статическую `apus/crypto: GOST provider is not available`.
   `tokenInfo` возвращает ключи `algoID`, `kdfID`, `decryptMethod` и значения
   `decryptMethod`: `aesDecrypt`, `gostDecrypt`, `none`.

@@ -8,9 +8,9 @@
 
 - `parser3-apus`: `apus/crypto` — ГОСТ Кузнечик-MGM (Кузнечик — ГОСТ Р 34.12-2015,
   RFC 7801; MGM — Р 1323565.1.026-2019, RFC 9058; `gostEncrypt`,
-  `gostDecrypt`, `algo=3`), `gostAvailable[]` и `versions[]`; провайдер
+  `gostDecrypt`, `algo=3`), статическое поле `${apus/crypto:versions}`; провайдер
   `gostprov` грузится лениво из каталога бинарника, при недоступности —
-  статическая ошибка `apus/crypto: GOST provider is not available`; `p3cInfo`
+  статическая ошибка `apus/crypto: GOST provider is not available`; `tokenInfo`
   отдаёт `decryptMethod=gostDecrypt` для `algo=3`.
 - `parser3-apus`: коллекции при обходе и сортировке — key-maker, меняющий
   состав коллекции, теперь приводит к ошибке
@@ -54,13 +54,12 @@
   доступность провайдера отдаёт статическое поле `${apus/crypto:versions}`
   с полями `openssl`, `gostEngine` и `gostAvailable`.
 - `parser3-apus`: `^apus/crypto:aesDecrypt` принимает P3C token строкой или
-  `VFile` (как `p3cInfo`); тип результата определяет `dtype` конверта.
+  `VFile` (как `tokenInfo`); тип результата определяет `dtype` конверта.
 - `parser3-apus`: публичные имена `apus/*` — lowerCamelCase (аббревиатуры в
   начале имени в нижнем регистре, внутренние — прописными); методы
-  `apus/crypto` переименованы в `aesEncrypt`, `aesDecrypt`, `aesGenKey`,
-  `genPassword`, `argon2idCrypt`, `argon2idVerify`, `opensslVersion`,
-  `p3cInfo`; ключи
-  `p3cInfo` — `algoID`, `kdfID`, `decryptMethod`; у `apus/legacy` канонические
+  `apus/crypto` переименованы в `aesEncrypt`, `aesDecrypt`, `genKey`,
+  `genPassword`, `argonCrypt`, `argonVerify`, `tokenInfo`; ключи
+  `tokenInfo` — `algoID`, `kdfID`, `decryptMethod`; у `apus/legacy` канонические
   `pgAESEncrypt`/`pgAESDecrypt` и временные алиасы старых имён (ADR 0020).
 
 ## [0.7.0] - 2026-12-20
