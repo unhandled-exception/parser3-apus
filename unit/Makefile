@@ -1,4 +1,5 @@
 ROOT := ..
+REPO_ROOT := $(abspath $(ROOT))
 PARSER := $(ROOT)/parser3
 
 BUILD ?= build-openssl
@@ -28,9 +29,15 @@ $(error expected exactly one lib_src/gost-engine-*.tar.gz, found: $(GOST_ENGINE_
 endif
 OPENSSL_ARCHIVE := $(OPENSSL_ARCHIVES)
 GOST_ENGINE_ARCHIVE := $(GOST_ENGINE_ARCHIVES)
-OPENSSL_VERSION := $(patsubst openssl-%.tar.gz,%,$(notdir $(OPENSSL_ARCHIVE)))
-GOST_ENGINE_VERSION := $(patsubst gost-engine-%.tar.gz,%,$(notdir $(GOST_ENGINE_ARCHIVE)))
-OPENSSL_VERSION_DEFINES := -DAPUS_OPENSSL_VERSION=$(OPENSSL_VERSION:v%=%) -DAPUS_GOST_ENGINE_VERSION=$(GOST_ENGINE_VERSION:v%=%)
+OPENSSL_VERSION := $(shell ROOT="$(REPO_ROOT)" sh -c '. "$$ROOT/tools/apus/version.sh"; apus_openssl_version')
+GOST_ENGINE_VERSION := $(shell ROOT="$(REPO_ROOT)" sh -c '. "$$ROOT/tools/apus/version.sh"; apus_gost_engine_version')
+ifeq ($(strip $(OPENSSL_VERSION)),)
+$(error cannot determine OpenSSL version from lib_src/openssl-*.tar.gz)
+endif
+ifeq ($(strip $(GOST_ENGINE_VERSION)),)
+$(error cannot determine gost-engine version from lib_src/gost-engine-*.tar.gz)
+endif
+OPENSSL_VERSION_DEFINES := -DAPUS_OPENSSL_VERSION=$(OPENSSL_VERSION) -DAPUS_GOST_ENGINE_VERSION=$(GOST_ENGINE_VERSION)
 VENDOR_OPENSSL_STAMP := $(OPENSSL_DIR)/.apus-version
 VENDOR_OPENSSL_DEPS := $(OPENSSL_ARCHIVE) $(ROOT)/lib_src/SHA256SUMS \
 	$(ROOT)/tools/apus/build-openssl.sh $(ROOT)/tools/apus/vendored.sh \

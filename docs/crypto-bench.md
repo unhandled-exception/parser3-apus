@@ -69,9 +69,10 @@ make -C unit bench BENCH_ARGS='--sizes 0,64,1024 --repeats 3'
 `--repeats N`, `--warmup N`, `--help`. Скрипт `bench-crypto.sh` передаёт их
 OpenSSL-сборке с вендорным OpenSSL из `lib/openssl` (собирается на месте
 `tools/apus/build-openssl.sh`). Ошибка сборки или недоступность вендорного
-OpenSSL останавливает бенчмарк с явной ошибкой. В CI job `linux-amd64` запускает бенчмарк как
-информационный шаг без порогов и без влияния на статус проверки. В контейнере
-его запускает `PLATFORM=linux/amd64 ./docker/run-bench.sh`.
+OpenSSL останавливает бенчмарк с явной ошибкой. В CI job `linux-amd64`
+запускает бенчмарк как информационный шаг без порогов и без влияния на
+статус проверки. В контейнере его запускает
+`PLATFORM=linux/amd64 ./docker/run-bench.sh`.
 
 ## Эталонный прогон (исторический)
 

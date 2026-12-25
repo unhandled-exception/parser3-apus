@@ -116,10 +116,10 @@ parser3/        upstream Parser3 (единственное, что уходит 
 apus            входная точка: `apus build`, `apus test`, `apus --version`
 tools/          генерация тест-векторов, линтер, синхронизация upstream, чистка веток
 tools/apus/     команды `apus build`/`apus test` и их помощники
-tools/windows/  полная сборка Parser3 в MSYS2/MinGW (`build.sh`, `adapt-mingw.sh`,
+tools/windows/  полная сборка Parser3 в MSYS2/MinGW (`build.sh`, `adapt-mingw.sh`,
                 `build-openssl.cmd` для MSVC unit-сборок)
 lib_src/        вендорные архивы библиотек (включая OpenSSL, gost-engine, libprov)
-                + SHA256SUMS и уведомления (в git)
+                + SHA256SUMS и уведомления (в git)
 lib/            собранные библиотеки (gitignore)
 build/          распаковка, копия parser3, staging, receipt (gitignore)
 bin/            результат сборки: parser3, charsets, auto.p.dist (gitignore)
@@ -212,8 +212,9 @@ OpenSSL. Argon2id остаётся vendored reference Argon2 до отдельн
 
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`,
 `--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты)
-работают как раньше, остальные опции уходят в `configure`. Ключи `--with-system-openssl` и `--with-openssl` удалены: OpenSSL вендорится
-и всегда собирается из `lib_src/`.
+работают как раньше, остальные опции уходят в `configure`. Ключи
+`--with-system-openssl` и `--with-openssl` удалены: OpenSSL вендорится и
+всегда собирается из `lib_src/`.
 `--with-apache` и `--direct-download` намеренно не поддерживаются — см.
 `docs/adr/0006-hermetic-apus-build.md`.
 
