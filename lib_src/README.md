@@ -1,9 +1,9 @@
 # lib_src — vendored sources for bundled libraries
 
-Версии и набор библиотек совпадают с тем, что скачивает upstream
-`parser3/buildall` с зеркала `https://www.parser.ru/off-line/download/libs/`.
-Архивы положены в репозиторий, чтобы сборка Apus не зависела от сети и от
-доступности зеркала.
+Большинство архивов совпадают с тем, что скачивает upstream `parser3/buildall`
+с зеркала `https://www.parser.ru/off-line/download/libs/`; OpenSSL,
+`gost-engine` и `libprov` добавлены Apus отдельно (см. ниже). Архивы положены
+в репозиторий, чтобы сборка Apus не зависела от сети и от доступности зеркала.
 
 `SHA256SUMS` проверяется `./apus build` перед распаковкой. Все суммы сверены
 с оригинальными архивами поставщиков (GitHub Releases, download.gnome.org,
