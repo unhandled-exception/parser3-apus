@@ -373,7 +373,7 @@ describe('LSP server over stdio', () => {
       '@CLASS\nLib\n@run[a]\n$v[^hash::create[]]\n',
     );
     const mainFile = path.join(dir, 'main.p');
-    const mainText = '@USE\nlib.p\n@main[]\n^Lib:run[1]\n^apus/crypto:aesGenKey[]\n^void:sql{select 1}\n';
+    const mainText = '@USE\nlib.p\n@main[]\n^Lib:run[1]\n^apus/crypto:genKey[]\n^void:sql{select 1}\n';
     const documentText = `${mainText}# ^\n"$"\n@CLASS\nVarClass\n@OPTIONS\nlocals\n@run[]\n  $lTest[1]\n  $\n`;
     fs.writeFileSync(mainFile, documentText);
     const uri = pathToFileURL(mainFile).href;
@@ -445,7 +445,7 @@ describe('LSP server over stdio', () => {
       });
       expect(
         staticCompletion.result.map((item: { label: string }) => item.label),
-      ).toEqual(expect.arrayContaining(['aesGenKey', 'aesEncrypt']));
+      ).toEqual(expect.arrayContaining(['genKey', 'aesEncrypt']));
       const manualCompletion = await client.request('textDocument/completion', {
         textDocument: { uri },
         position: { line: 3, character: 1 },

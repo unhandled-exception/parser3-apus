@@ -62,8 +62,8 @@ Authentication failures are reported as a single generic error.
 
 ## Argon2id password hashing
 
-`argon2id_crypt(password, template=None)` returns a PHC string
-`$argon2id$v=19$m=M,t=T,p=P$<salt>$<hash>`. `argon2id_verify(password, phc)`
+`argon_crypt(password, template=None)` returns a PHC string
+`$argon2id$v=19$m=M,t=T,p=P$<salt>$<hash>`. `argon_verify(password, phc)`
 recomputes the string and compares it with the stored one in constant time.
 
 - No template or `$argon2id$`: defaults `m=65536` KiB (64 MiB), `t=3`, `p=4`,
@@ -80,7 +80,7 @@ recomputes the string and compares it with the stored one in constant time.
   `p` 1..8, salt 8..64 bytes, hash 16..64 bytes (decoded lengths).
 - PHC fields use standard base64 without padding and must be canonical;
   decimal parameters have no leading zeros; a full PHC does not end with `$`.
-- `argon2id_crypt` takes a third `salt` argument in Go (pass `nil` to
+- `argon_crypt` takes a third `salt` argument in Go (pass `nil` to
   generate; Python exposes it as keyword-only `salt`); it is only used when
   the template has no salt and exists for deterministic fixtures.
 - Only `argon2id` and `v=19` are accepted.

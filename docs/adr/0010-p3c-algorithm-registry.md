@@ -6,6 +6,8 @@
 
 **Изменено 2026-12-25 (T8c, #520):** `algo=3` реализован в `apus/crypto` как ГОСТ Кузнечик-MGM через провайдер `gost-engine`; отдельный класс `apus/gost`, вендорные примитивы `kuznechik`/`streebog` и собственная MGM не вводятся. Методы: `gostEncrypt`, `gostDecrypt`, `gostAvailable`, `versions`; `decryptMethod` для `algo=3` — `gostDecrypt`.
 
+**Изменено 2026-12-25 (#551):** методы `versions`, `gostAvailable` и `opensslVersion` удалены: версии и доступность провайдера отдаёт статическое поле `${apus/crypto:versions}` с ключами `openssl`, `gostEngine` и `gostAvailable`. Инспектор переименован в `tokenInfo` (было `p3cInfo`).
+
 **Изменено 2026-12-16:** имена значений `p3c-info` (`algo`, `mode`, `kdf`) приведены к строчным, чтобы их можно было передавать в опции методов шифрования; см. таблицу инспектора.
 
 **Изменено 2026-12-11:** `algo=3` переназначен под **KUZNYECHIK-MGM**;
@@ -84,10 +86,12 @@
   $.charset[...]]`, `^apus/crypto:gostDecrypt[data;secret;$.format[base64url|base64]]`.
   `data` — строка или `VFile`; результат tainted; `$.algo`/`$.cipher`/`$.mode`/`$.bits`
   не вводятся, Магма (ГОСТ Р 34.12-2015, RFC 8891) — отдельное будущее решение.
-- `^apus/crypto:gostAvailable[]` — clean `bool`, проверяет ленивую загрузку
-  `gostprov` и наличие `kuznyechik-mgm`, `md_gost12_256`, `md_gost12_512`.
-- `^apus/crypto:versions[]` — hash с tainted `openssl` (runtime) и `gostEngine`
-  (build-time версия вендорного `gost-engine`).
+- `${apus/crypto:versions}` — статическое поле: каждое обращение возвращает новый
+  hash с tainted `openssl` (runtime) и `gostEngine` (build-time версия
+  вендорного `gost-engine`) и clean `bool` `gostAvailable`, который проверяет
+  ленивую загрузку `gostprov` и наличие `kuznyechik-mgm`, `md_gost12_256`,
+  `md_gost12_512`. Чтение поля лениво загружает провайдер; метод
+  `opensslVersion` удалён.
 - Дайджест Стрибог (`digest`, ГОСТ Р 34.11-2012, RFC 6986) и HMAC относятся
   к T8d; публичный метод повторяет `math:digest`
   по `data`/`$.format[hex|base64|file]`/`$.hmac`.
@@ -96,7 +100,7 @@
   secret-буферы guard'ами. Внутренние копии ключей в провайдере — остаточный
   риск ADR 0013.
 
-### Инспектор `p3c-info` (T48)
+### Инспектор `tokenInfo` (T48, было `p3c-info`)
 
 Читает заголовок без секрета и расшифровки. Отображение значений:
 
@@ -148,7 +152,7 @@
   в документации; constant-time S-box — отдельный бюджет. MGM-провайдер
   расшифровывает в затираемый scratch-буфер и проверяет tag на финальном шаге:
   plaintext попадает в результат только после успешной проверки.
-- T48 (`p3cInfo`) читает заголовок по этой таблице: `algo=3` →
+- T48 (`tokenInfo`) читает заголовок по этой таблице: `algo=3` →
   `decryptMethod=gostDecrypt`.
 - Глоссарий фиксирует три разных термина: **cipher**, **mode**,
   **algorithm id**; `algo` в коде всегда означает **algorithm id**.

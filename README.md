@@ -47,9 +47,9 @@ Apus добавляет новые публичные классы и не ме
 Классы, встроенные в бинарник, живут в namespace `apus/`:
 
 - [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, ГОСТ Кузнечик-MGM
-  (`gostEncrypt`, `gostDecrypt`), конверт P3C, HKDF-SHA256, `aesGenKey`,
-  `genPassword`, `argon2idCrypt`, `argon2idVerify`, `opensslVersion`,
-  `versions`, `gostAvailable`, `p3cInfo`.
+  (`gostEncrypt`, `gostDecrypt`), конверт P3C, HKDF-SHA256, `genKey`,
+  `genPassword`, `argonCrypt`, `argonVerify`, поле `${apus/crypto:versions}`
+  и `tokenInfo`.
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pgAESEncrypt`/`pgAESDecrypt` для миграции старых данных; будет удалён.
 
@@ -77,11 +77,11 @@ baseline и контроль размера.
 
 **Apus 0.5.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`.
 AES-GCM, AES-CBC, ГОСТ Кузнечик-MGM, `aesEncrypt`, `aesDecrypt`,
-`gostEncrypt`, `gostDecrypt`, `aesGenKey`, `genPassword`, `argon2idCrypt`,
-`argon2idVerify`, `opensslVersion`, `versions`, `gostAvailable` и `p3cInfo`
-работают; временный `apus/legacy` восстановлен для миграции старых данных.
-Публичные методы `apus/crypto` переименованы в camelCase (ADR 0020), старые
-kebab-имена удалены без алиасов. Криптография опирается на вендорный
+`gostEncrypt`, `gostDecrypt`, `genKey`, `genPassword`, `argonCrypt`,
+`argonVerify`, `tokenInfo` и поле `${apus/crypto:versions}` работают;
+временный `apus/legacy` восстановлен для миграции старых данных. Публичные
+методы `apus/crypto` переименованы в camelCase (ADR 0020), старые имена
+удалены без алиасов. Криптография опирается на вендорный
 OpenSSL 3.5 LTS (3.5.10) и `gost-engine` v3.0.5 (ADR 0021); Argon2id
 считается через OpenSSL `EVP_KDF` `ARGON2ID`, а `gostprov` загружается
 лениво на первом ГОСТ-вызове. Сборка идёт офлайн из `lib_src/` и не требует
@@ -196,12 +196,7 @@ git branch -u origin/apus-dev apus-dev
 отвергаются. В строке версии (`bin/parser3 -h`, `$env:PARSER_VERSION`) всегда
 есть токены `openssl/<ver>` и `gost-engine/<ver>`, например
 `openssl/3.5.10 gost-engine/3.0.5`; они формируются из версий вендорных
-архивов. `^apus/crypto:opensslVersion[]` возвращает runtime-версию вендорного
-OpenSSL. Argon2id считается через OpenSSL `EVP_KDF` `ARGON2ID`; ГОСТ
-Кузнечик-MGM (Кузнечик — ГОСТ Р 34.12-2015, RFC 7801; MGM — Р 1323565.1.026-2019,
-RFC 9058) работает через лениво загружаемый `gostprov` из `bin/lib`
-(Windows — рядом с `parser3.exe`), `versions[]` возвращает runtime-версию
-OpenSSL и build-time версию `gost-engine`. Подробности — в [`docs/crypto.md`](docs/crypto.md) и
+архивов. Поле `${apus/crypto:versions}` возвращает runtime-версию вендорного OpenSSL, build-time версию `gost-engine` и доступность провайдера. Argon2id считается через OpenSSL `EVP_KDF` `ARGON2ID`; ГОСТ Кузнечик-MGM (Кузнечик — ГОСТ Р 34.12-2015, RFC 7801; MGM — Р 1323565.1.026-2019, RFC 9058) работает через лениво загружаемый `gostprov` из `bin/lib` (Windows — рядом с `parser3.exe`). Подробности — в [`docs/crypto.md`](docs/crypto.md) и
 [ADR 0021](docs/adr/0021-vendored-openssl-gost.md).
 
 В CI тот же набор задан явно в `.github/workflows/ci.yml` через

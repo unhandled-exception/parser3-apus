@@ -438,7 +438,7 @@ $private_email[$value]
   следует стилю `file`):
 
 ```parser3
-^apus/crypto:aesGenKey[]
+^apus/crypto:genKey[]
 ^apus/crypto:aesEncrypt[$data;$secret;
   $.mode[cbc]
   $.bits(256)

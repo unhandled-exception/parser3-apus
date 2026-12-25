@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2702
+Content-Length: 2699
 
 --- errors: secret, plaintext and ciphertext must not appear in the message
 Wrong secret GCM: type=[parser.runtime] source=[aesDecrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
@@ -18,5 +18,5 @@ Charset canary: type=[parser.runtime] source=[aesEncrypt] comment=[unknown chars
 Charset token: type=[parser.runtime] source=[aesEncrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
 Mode secret: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean
 Format secret: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
-Genkey secret: type=[parser.runtime] source=[aesGenKey] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Genkey secret: type=[parser.runtime] source=[genKey] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
 Genpassword length: type=[parser.runtime] source=[genPassword] comment=[apus/crypto: length must be 8..256] comment-leak=clean source-leak=clean

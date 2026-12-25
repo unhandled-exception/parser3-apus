@@ -259,23 +259,23 @@ func TestPublicAPI(t *testing.T) {
 	if err != nil || string(plain) != "hello" || dtype != "string" {
 		t.Fatalf("Decrypt: %v %q %q", err, plain, dtype)
 	}
-	env, err := ParseEnvelope(token)
+	env, err := TokenInfo(token)
 	if err != nil || env.Bits != 128 || env.Algo != algoGCM {
-		t.Fatalf("ParseEnvelope: %+v %v", env, err)
+		t.Fatalf("TokenInfo: %+v %v", env, err)
 	}
 	for bits, length := range map[int]int{128: 22, 192: 32, 256: 43} {
-		key, err := AESGenKey(bits)
+		key, err := GenKey(bits)
 		if err != nil || len(key) != length {
-			t.Fatalf("AESGenKey(%d): %q %v", bits, key, err)
+			t.Fatalf("GenKey(%d): %q %v", bits, key, err)
 		}
 		for _, c := range key {
 			if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
-				t.Fatalf("AESGenKey(%d): invalid char %q", bits, c)
+				t.Fatalf("GenKey(%d): invalid char %q", bits, c)
 			}
 		}
 	}
-	if _, err := AESGenKey(100); err == nil {
-		t.Fatal("AESGenKey(100) accepted")
+	if _, err := GenKey(100); err == nil {
+		t.Fatal("GenKey(100) accepted")
 	}
 }
 

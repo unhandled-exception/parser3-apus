@@ -6,6 +6,8 @@
 
 **Заменяет:** [ADR 0015](0015-openssl-sole-crypto.md)
 
+**Изменено 2026-12-25 (#551):** методы `versions`, `gostAvailable` и `opensslVersion` удалены: версии и доступность провайдера отдаёт статическое поле `${apus/crypto:versions}` с полями `openssl`, `gostEngine` и `gostAvailable`; чтение поля лениво загружает провайдер. Инспектор `p3cInfo` переименован в `tokenInfo`.
+
 **Дополнение 2026-12-25 (T8c, #520):** ГОСТ Кузнечик-MGM (Кузнечик —
 ГОСТ Р 34.12-2015, RFC 7801; MGM — Р 1323565.1.026-2019, RFC 9058) добавлен
 в `apus/crypto` через `gostprov`; провайдер загружается лениво на первом
@@ -13,10 +15,12 @@
 + `OSSL_PROVIDER_load(NULL, "gostprov")`; `<dir>/lib` на Unix, каталог
 `parser3.exe` на Windows), `default` загружается перед сменой пути. При
 недоступном или несовместимом провайдере — статическая ошибка
-`apus/crypto: GOST provider is not available` без пути и OpenSSL error stack;
-`gostAvailable[]` возвращает `false`. `versions[]` отдаёт `openssl` (runtime)
-и `gostEngine` (build-time версия вендорного `gost-engine` без `v`: v3.0.5 не
-реализует `OSSL_PROV_PARAM_VERSION`); `opensslVersion[]` не изменился.
+`apus/crypto: GOST provider is not available` без пути и OpenSSL error stack.
+Поле `gostAvailable` хеша `${apus/crypto:versions}` возвращает `false`, если
+провайдер недоступен или несовместим; поля `openssl` (runtime) и `gostEngine`
+(build-time версия вендорного `gost-engine` без `v`: v3.0.5 не реализует
+`OSSL_PROV_PARAM_VERSION`) — tainted-поля hash. Метод `opensslVersion`
+удалён.
 
 ## Контекст
 
@@ -114,9 +118,10 @@ Argon2 KDF и других нужных функций), а сборка с �
   (C++ `static_assert`, работает без запуска). `pa_version.h` формирует
   токены `openssl/<ver>` и `gost-engine/<ver>` (без префикса `v`), например
   `openssl/3.5.10 gost-engine/3.0.5`; они компиляционные и присутствуют
-  всегда. Рантайм-доступность ГОСТ-провайдера показывает `gostAvailable[]`,
-  а `versions[]` отдаёт `openssl` (runtime) и `gostEngine` (build-time
-  `3.0.5`) как tainted-поля hash. `--print-config` и `build/receipt.txt`
+  всегда. Доступность ГОСТ-провайдера и версии отдаёт статическое поле
+  `${apus/crypto:versions}`: `openssl` (runtime) и `gostEngine` (build-time
+  `3.0.5`) — tainted-поля hash, `gostAvailable` — clean `bool`; метод
+  `opensslVersion` удалён. `--print-config` и `build/receipt.txt`
   фиксируют `openssl:` и `gost-engine:`.
 - **CVE-политика.** Apus сам отслеживает security-релизы OpenSSL 3.5 LTS:
   обновляет архив в `lib_src/`, пересчитывает `SHA256SUMS`, дополняет
@@ -133,9 +138,9 @@ Argon2 KDF и других нужных функций), а сборка с �
   `tools/apus/build-openssl.sh` (флаги и штамп версии — в
   `tools/apus/openssl-flags.txt`).
 - **Границы T8b.** Публичные ГОСТ-методы (T8c) и `digest` (T8d) не входили
-  в T8b; существующие AES, legacy, `p3cInfo`, Argon2id и golden остаются
+  в T8b; существующие AES, legacy, `tokenInfo`, Argon2id и golden остаются
   зелёными. T8c (#520) добавляет ГОСТ Кузнечик-MGM в `apus/crypto` и
-  `versions[]`/`gostAvailable[]`; T8d (`digest`/Стрибог) остаётся отдельным
+  `${apus/crypto:versions}`; T8d (`digest`/Стрибог) остаётся отдельным
   тикетом. T8e (#523) переводит Argon2id на `EVP_KDF` `ARGON2ID` из этого
   OpenSSL и удаляет вендорный reference Argon2 (дополнение ADR 0004).
 

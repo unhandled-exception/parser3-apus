@@ -7,28 +7,28 @@ $utoken[UDNDAQkHAQABAAIKCwIMDQEC]
 $empty[]
 
 Known GCM
-$g[^apus/crypto:p3cInfo[$gtoken]]
+$g[^apus/crypto:tokenInfo[$gtoken]]
 gcm: version=[$g.version] algo=[$g.algo] algoID=[$g.algoID] mode=[$g.mode] kdf=[$g.kdf] kdfID=[$g.kdfID] bits=[$g.bits] dtype=[$g.dtype] charset=[$g.charset] ivlen=[$g.ivlen] taglen=[$g.taglen] bodylen=[$g.bodylen] decryptMethod=[$g.decryptMethod]
 
 Known CBC
-$c[^apus/crypto:p3cInfo[$ctoken]]
+$c[^apus/crypto:tokenInfo[$ctoken]]
 cbc: version=[$c.version] algo=[$c.algo] algoID=[$c.algoID] mode=[$c.mode] kdf=[$c.kdf] kdfID=[$c.kdfID] bits=[$c.bits] dtype=[$c.dtype] charset=[$c.charset] ivlen=[$c.ivlen] taglen=[$c.taglen] bodylen=[$c.bodylen] decryptMethod=[$c.decryptMethod]
 
 Known GCM text with charset
-$w[^apus/crypto:p3cInfo[$wtoken]]
+$w[^apus/crypto:tokenInfo[$wtoken]]
 charset: algo=[$w.algo] kdf=[$w.kdf] bits=[$w.bits] dtype=[$w.dtype] charset=[$w.charset] ivlen=[$w.ivlen] taglen=[$w.taglen] bodylen=[$w.bodylen] decryptMethod=[$w.decryptMethod]
 
 Kuznyechik-MGM
-$k[^apus/crypto:p3cInfo[$ktoken]]
+$k[^apus/crypto:tokenInfo[$ktoken]]
 kuz: version=[$k.version] algo=[$k.algo] algoID=[$k.algoID] mode=[$k.mode] kdf=[$k.kdf] kdfID=[$k.kdfID] bits=[$k.bits] dtype=[$k.dtype] charset=[$k.charset] ivlen=[$k.ivlen] taglen=[$k.taglen] bodylen=[$k.bodylen] decryptMethod=[$k.decryptMethod]
 
 Unknown algo and KDF
-$u[^apus/crypto:p3cInfo[$utoken]]
+$u[^apus/crypto:tokenInfo[$utoken]]
 unknown: version=[$u.version] algo=[$u.algo] algoID=[$u.algoID] mode=[$u.mode] kdf=[$u.kdf] kdfID=[$u.kdfID] bits=[$u.bits] dtype=[$u.dtype] charset=[$u.charset] ivlen=[$u.ivlen] taglen=[$u.taglen] bodylen=[$u.bodylen] decryptMethod=[$u.decryptMethod]
 
 File token
 $file[^file::create[$gtoken;$.mode[text]]]
-$fi[^apus/crypto:p3cInfo[$file]]
+$fi[^apus/crypto:tokenInfo[$file]]
 file: version=[$fi.version] algo=[$fi.algo] algoID=[$fi.algoID] mode=[$fi.mode] kdf=[$fi.kdf] kdfID=[$fi.kdfID] bits=[$fi.bits] dtype=[$fi.dtype] charset=[$fi.charset] ivlen=[$fi.ivlen] taglen=[$fi.taglen] bodylen=[$fi.bodylen] decryptMethod=[$fi.decryptMethod]
 
 Taint
@@ -68,19 +68,19 @@ $re_utf8[^apus/crypto:aesEncrypt[hello P3C;test-secret;$.mode[$g.mode] $.bits[$g
 reencrypted empty charset: ^apus/crypto:aesDecrypt[$re_utf8;test-secret]
 $bfile[^file::create[hello binary;$.mode[binary]]]
 $btoken[^apus/crypto:aesEncrypt[$bfile;test-secret]]
-$binfo[^apus/crypto:p3cInfo[$btoken]]
+$binfo[^apus/crypto:tokenInfo[$btoken]]
 $bre[^apus/crypto:aesEncrypt[$bfile;test-secret;$.mode[$binfo.mode] $.bits[$binfo.bits] $.charset[$binfo.charset]]]
 $bdec[^apus/crypto:aesDecrypt[$bre;test-secret]]
 reencrypted binary: size=[$bdec.size]
 
 Errors
-Base64: ^try-catch{^apus/crypto:p3cInfo[not-base64!]}
-Empty: ^try-catch{^apus/crypto:p3cInfo[$empty]}
-Truncated: ^try-catch{^apus/crypto:p3cInfo[UDNDAQEBAQABAA==]}
-Magic: ^try-catch{^apus/crypto:p3cInfo[UTNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
-Version: ^try-catch{^apus/crypto:p3cInfo[UDNDAgEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
-Charset length: ^try-catch{^apus/crypto:p3cInfo[UDNDAQEBAQAB/wwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
-IV length: ^try-catch{^apus/crypto:p3cInfo[UDNDAQEBAQABAAAAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
-Tag length: ^try-catch{^apus/crypto:p3cInfo[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsAJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
-No args: ^try-catch{^apus/crypto:p3cInfo[]}
-Two args: ^try-catch{^apus/crypto:p3cInfo[$gtoken;x]}
+Base64: ^try-catch{^apus/crypto:tokenInfo[not-base64!]}
+Empty: ^try-catch{^apus/crypto:tokenInfo[$empty]}
+Truncated: ^try-catch{^apus/crypto:tokenInfo[UDNDAQEBAQABAA==]}
+Magic: ^try-catch{^apus/crypto:tokenInfo[UTNDAQEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+Version: ^try-catch{^apus/crypto:tokenInfo[UDNDAgEBAQABAAwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+Charset length: ^try-catch{^apus/crypto:tokenInfo[UDNDAQEBAQAB/wwAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+IV length: ^try-catch{^apus/crypto:tokenInfo[UDNDAQEBAQABAAAAAQIDBAUGBwgJCgsQJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+Tag length: ^try-catch{^apus/crypto:tokenInfo[UDNDAQEBAQABAAwAAQIDBAUGBwgJCgsAJzY0NiSHI+ixEfbwIdZr7SIvSh5cYvdY9w==]}
+No args: ^try-catch{^apus/crypto:tokenInfo[]}
+Two args: ^try-catch{^apus/crypto:tokenInfo[$gtoken;x]}

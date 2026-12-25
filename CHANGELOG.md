@@ -25,21 +25,32 @@
   `P3C-GOST-KUZNYECHIK-MGM-256-v1`, AAD — заголовок) через вендорный
   `gost-engine`; провайдер `gostprov` грузится лениво из каталога бинарника,
   при недоступности — статическая `apus/crypto: GOST provider is not available`;
-  добавлены `gostAvailable[]` (clean `bool`) и `versions[]` (`openssl` и
-  `gostEngine`, оба tainted); unit-вектор Р 1323565.1.026-2019, golden
+  версии и доступность провайдера отдаёт `${apus/crypto:versions}`; unit-вектор
+  Р 1323565.1.026-2019, golden
   `apus-015-crypto-gost`, расширен `apus-010`; обновлены ADR 0010/0013/0020/0021,
   `docs/crypto.md`, справочник operators, скилл и каталог VS Code (#520).
 
 ### Изменено
 
-- `apus/crypto`: `argon2idCrypt`/`argon2idVerify` переведены с вендорного reference Argon2 на OpenSSL `EVP_KDF` `ARGON2ID` из вендорного OpenSSL 3.5.10 (`threads=1`, `lanes=p`); вендорный `parser3/src/lib/argon2` удалён, PHC-формат, лимиты, taint и ошибки валидации не изменились, ошибка OpenSSL теперь статическая `apus/crypto: OpenSSL Argon2id operation failed` (#523, ADR 0004).
-- `p3cInfo`: `decryptMethod` для `algo=3` теперь `gostDecrypt` (было `kuzDecrypt`);
+- Ломающее изменение `apus/crypto`: методы `aesGenKey` → `genKey`,
+  `p3cInfo` → `tokenInfo`, `argon2idCrypt` → `argonCrypt`,
+  `argon2idVerify` → `argonVerify`; методы `opensslVersion`, `versions` и
+  `gostAvailable` удалены. Версии и доступность ГОСТ-провайдера отдаёт
+  статическое поле `${apus/crypto:versions}`: на каждое обращение оно
+  возвращает новый hash с tainted `openssl` и `gostEngine` и clean
+  `bool` `gostAvailable`, а чтение поля лениво загружает `gostprov`.
+  Старые имена удалены без алиасов; алгоритм Argon2id, PHC-формат, лимиты,
+  taint и тексты ошибок не изменились. Обновлены документация, скилл,
+  каталог VS Code, фикстуры, golden и юнит-тесты, комментарии `Parser3:`
+  в ref/ и референсы Python/Go (#551).
+- `apus/crypto`: `argonCrypt`/`argonVerify` переведены с вендорного reference Argon2 на OpenSSL `EVP_KDF` `ARGON2ID` из вендорного OpenSSL 3.5.10 (`threads=1`, `lanes=p`); вендорный `parser3/src/lib/argon2` удалён, PHC-формат, лимиты, taint и ошибки валидации не изменились, ошибка OpenSSL теперь статическая `apus/crypto: OpenSSL Argon2id operation failed` (#523, ADR 0004).
+- `tokenInfo`: `decryptMethod` для `algo=3` теперь `gostDecrypt` (было `kuzDecrypt`);
   `aesDecrypt` по-прежнему принимает только AES-конверты, а `gostDecrypt` —
   только Кузнечик-MGM (#520).
 
 - `^apus/crypto:aesDecrypt` принимает P3C token строкой или файлом (`VFile`),
-  как `p3cInfo`; тип результата по-прежнему определяется `dtype` конверта.
-  Для недопустимого типа аргумента `aesDecrypt` и `p3cInfo` дают
+  как `tokenInfo`; тип результата по-прежнему определяется `dtype` конверта.
+  Для недопустимого типа аргумента `aesDecrypt` и `tokenInfo` дают
   `apus/crypto: token must be string or file`, а `aesEncrypt` —
   `apus/crypto: data must be string or file` (#363).
 

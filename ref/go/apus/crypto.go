@@ -537,9 +537,9 @@ func SecretBytes(secret, sourceCharset string) ([]byte, error) {
 	return fromUTF8String(secret, sourceCharset)
 }
 
-// AESGenKey возвращает clean base64url-секрет длины bits.
-// Parser3: ^apus/crypto:aesGenKey
-func AESGenKey(bits int) (string, error) {
+// GenKey возвращает clean base64url-секрет длины bits.
+// Parser3: ^apus/crypto:genKey
+func GenKey(bits int) (string, error) {
 	if !validBits(bits) {
 		return "", errors.New("bits must be 128, 192 or 256")
 	}
@@ -550,9 +550,9 @@ func AESGenKey(bits int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
-// ParseEnvelope разбирает base64 P3C-токен без расшифровки.
-// Parser3: ^apus/crypto:p3cInfo
-func ParseEnvelope(token string) (*Envelope, error) {
+// TokenInfo разбирает base64 P3C-токен без расшифровки.
+// Parser3: ^apus/crypto:tokenInfo
+func TokenInfo(token string) (*Envelope, error) {
 	raw, err := decodeToken(token)
 	if err != nil {
 		return nil, errors.New("invalid base64")

@@ -871,30 +871,13 @@
           "optionsOpen": false
         },
         {
-          "name": "aesGenKey",
-          "callSyntax": "static",
-          "arity": {
-            "min": 0,
-            "max": 1
-          },
-          "signature": "^apus/crypto:aesGenKey[[bits]]",
-          "parameters": [
-            {
-              "name": "bits",
-              "optional": true
-            }
-          ],
-          "description": "returns clean base64url secret: 22 chars for 128, 32 for 192, 43 for 256\nbits defaults to 256",
-          "optionsOpen": true
-        },
-        {
-          "name": "argon2idCrypt",
+          "name": "argonCrypt",
           "callSyntax": "static",
           "arity": {
             "min": 1,
             "max": 2
           },
-          "signature": "^apus/crypto:argon2idCrypt[password[$phc]]",
+          "signature": "^apus/crypto:argonCrypt[password[$phc]]",
           "parameters": [
             {
               "name": "password"
@@ -904,17 +887,17 @@
               "optional": true
             }
           ],
-          "description": "returns clean Argon2id hash string: $argon2id$v=19$m=..,t=..,p=..$salt$hash\npassword is normalized from source charset to UTF-8 but never trimmed; empty is an error\nthe optional hash string is trimmed at the edges and selects the mode:\nabsent or $argon2id$ -> defaults m=65536,t=3,p=4, hash 32, random salt 16\nparameters only     -> those parameters, hash 32, random salt 16\nparameters + salt   -> those parameters and salt, hash 32\nfull hash string    -> parameters, salt and hash length from the string, hash recomputed\ncompare the returned string with the stored one; use argon2idVerify for a constant-time check\nt 1..10, p 1..8, salt 8..64, hash 16..64 (decoded lengths)\nm 16384..2097152 KiB for generation and validation; recommended profiles:\nRFC 9106 SECOND (64 MiB, t=3, p=4, default) and FIRST (2 GiB, t=1, p=4);\nOWASP 46 MiB/t=1/p=1 and 19 MiB/t=2/p=1\nOpenSSL EVP_KDF ARGON2ID with threads=1: p is lanes, computed sequentially\nother algorithms or v != 19 -> apus/crypto: only argon2id is supported / version must be 19\nbad parameters -> apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64\nOpenSSL error -> apus/crypto: OpenSSL Argon2id operation failed",
+          "description": "returns clean Argon2id hash string: $argon2id$v=19$m=..,t=..,p=..$salt$hash\npassword is normalized from source charset to UTF-8 but never trimmed; empty is an error\nthe optional hash string is trimmed at the edges and selects the mode:\nabsent or $argon2id$ -> defaults m=65536,t=3,p=4, hash 32, random salt 16\nparameters only     -> those parameters, hash 32, random salt 16\nparameters + salt   -> those parameters and salt, hash 32\nfull hash string    -> parameters, salt and hash length from the string, hash recomputed\ncompare the returned string with the stored one; use argonVerify for a constant-time check\nt 1..10, p 1..8, salt 8..64, hash 16..64 (decoded lengths)\nm 16384..2097152 KiB for generation and validation; recommended profiles:\nRFC 9106 SECOND (64 MiB, t=3, p=4, default) and FIRST (2 GiB, t=1, p=4);\nOWASP 46 MiB/t=1/p=1 and 19 MiB/t=2/p=1\nOpenSSL EVP_KDF ARGON2ID with threads=1: p is lanes, computed sequentially\nother algorithms or v != 19 -> apus/crypto: only argon2id is supported / version must be 19\nbad parameters -> apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64\nOpenSSL error -> apus/crypto: OpenSSL Argon2id operation failed",
           "optionsOpen": true
         },
         {
-          "name": "argon2idVerify",
+          "name": "argonVerify",
           "callSyntax": "static",
           "arity": {
             "min": 2,
             "max": 2
           },
-          "signature": "^apus/crypto:argon2idVerify[password;phc]",
+          "signature": "^apus/crypto:argonVerify[password;phc]",
           "parameters": [
             {
               "name": "password"
@@ -923,7 +906,24 @@
               "name": "phc"
             }
           ],
-          "description": "checks password against a full phc string, returns bool; wrong password returns false\nphc must have all five fields: $argon2id$v=19$m=..,t=..,p=..$salt$hash\nincomplete phc (without password salt or hash) -> apus/crypto: argon2id hash string must be complete\nbroken phc -> the same errors as argon2idCrypt; password rules are the same\nrecomputes the hash with parameters and password salt from phc; compares via CRYPTO_memcmp\ncomputed hash and password are wiped (ADR 0013)",
+          "description": "checks password against a full phc string, returns bool; wrong password returns false\nphc must have all five fields: $argon2id$v=19$m=..,t=..,p=..$salt$hash\nincomplete phc (without password salt or hash) -> apus/crypto: argon2id hash string must be complete\nbroken phc -> the same errors as argonCrypt; password rules are the same\nrecomputes the hash with parameters and password salt from phc; compares via CRYPTO_memcmp\ncomputed hash and password are wiped (ADR 0013)",
+          "optionsOpen": true
+        },
+        {
+          "name": "genKey",
+          "callSyntax": "static",
+          "arity": {
+            "min": 0,
+            "max": 1
+          },
+          "signature": "^apus/crypto:genKey[[bits]]",
+          "parameters": [
+            {
+              "name": "bits",
+              "optional": true
+            }
+          ],
+          "description": "returns clean base64url secret: 22 chars for 128, 32 for 192, 43 for 256\nbits defaults to 256",
           "optionsOpen": true
         },
         {
@@ -940,19 +940,7 @@
               "optional": true
             }
           ],
-          "description": "returns clean password: 20 chars by default, 8..256 allowed\nalphabet: A-Z a-z 0-9 and !@#$%^*()-_=+[]{}:;,.?\nat least one upper, lower, digit and symbol; first char is always a letter\ngenerated from OpenSSL RAND (RAND_priv_bytes()); not a replacement for aesGenKey",
-          "optionsOpen": true
-        },
-        {
-          "name": "gostAvailable",
-          "callSyntax": "static",
-          "arity": {
-            "min": 0,
-            "max": 0
-          },
-          "signature": "^apus/crypto:gostAvailable[]",
-          "parameters": [],
-          "description": "returns clean bool without exceptions; lazily loads gostprov and checks kuznyechik-mgm, md_gost12_256, md_gost12_512\nfalse when the provider is absent or incompatible; no path or OpenSSL error stack in the answer",
+          "description": "returns clean password: 20 chars by default, 8..256 allowed\nalphabet: A-Z a-z 0-9 and !@#$%^*()-_=+[]{}:;,.?\nat least one upper, lower, digit and symbol; first char is always a letter\ngenerated from OpenSSL RAND (RAND_priv_bytes()); not a replacement for genKey",
           "optionsOpen": true
         },
         {
@@ -1020,43 +1008,19 @@
           "optionsOpen": false
         },
         {
-          "name": "opensslVersion",
-          "callSyntax": "static",
-          "arity": {
-            "min": 0,
-            "max": 0
-          },
-          "signature": "^apus/crypto:opensslVersion[]",
-          "parameters": [],
-          "description": "returns the tainted runtime OpenSSL version (OpenSSL_version), e.g. OpenSSL 3.5.10 1 Dec 2026\nexcludes compile-time string, build paths, platform, CPU and provider/algorithm lists",
-          "optionsOpen": true
-        },
-        {
-          "name": "p3cInfo",
+          "name": "tokenInfo",
           "callSyntax": "static",
           "arity": {
             "min": 1,
             "max": 1
           },
-          "signature": "^apus/crypto:p3cInfo[token]",
+          "signature": "^apus/crypto:tokenInfo[token]",
           "parameters": [
             {
               "name": "token"
             }
           ],
           "description": "inspects P3C envelope metadata from a P3C token (string or file) without a secret or decryption\nreturns a hash: version, algo, algoID, mode, kdf, kdfID, bits, dtype, charset,\nivlen, taglen, bodylen, decryptMethod\nalgo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown\ndecryptMethod: aesDecrypt (1,2), gostDecrypt (3), none; unknown algo/kdf are allowed\nmetadata is unauthenticated until decrypt with a secret; string fields are tainted, numbers are clean",
-          "optionsOpen": true
-        },
-        {
-          "name": "versions",
-          "callSyntax": "static",
-          "arity": {
-            "min": 0,
-            "max": 0
-          },
-          "signature": "^apus/crypto:versions[]",
-          "parameters": [],
-          "description": "returns hash with openssl (runtime OpenSSL version, same as opensslVersion) and gostEngine (build-time 3.0.5)\nboth values are tainted; gostEngine is the vendored source version because gost-engine v3.0.5 has no OSSL_PROV_PARAM_VERSION",
           "optionsOpen": true
         }
       ]

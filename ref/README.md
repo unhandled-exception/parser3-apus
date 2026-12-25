@@ -14,7 +14,7 @@ known-answer fixtures.
 - P3C envelope: заголовок, tag, body, известные конверты;
 - round-trip, tamper, charset, dtype, base64 (base64url по умолчанию, на
   чтении оба алфавита, whitespace и padding);
-- `aes_genkey` (длина/алфавит);
+- `gen_key` (длина/алфавит);
 - Argon2id: PHC-строка, дефолты/лимиты, проверка пароля; общие векторы в
   `fixtures/argon2.json` (OWASP 19 МиБ/2/1 и RFC SECOND 64 МиБ/3/4) сверяются
   между Python, Go и golden `apus-009` Parser3;
@@ -26,14 +26,14 @@ known-answer fixtures.
 |---|---|
 | Python `encrypt`, `Crypto.aes_encrypt`; Go `AESEncrypt` | `^apus/crypto:aesEncrypt` |
 | Python `decrypt`, `Crypto.aes_decrypt`; Go `AESDecrypt` | `^apus/crypto:aesDecrypt` (в Parser3 токен — строка или `VFile`) |
-| Python `Crypto.aes_genkey`; Go `AESGenKey` | `^apus/crypto:aesGenKey` |
-| Python `argon2id_crypt`, `Crypto.argon2id_crypt`; Go `Argon2IDCrypt` | `^apus/crypto:argon2idCrypt` |
-| Python `argon2id_verify`, `Crypto.argon2id_verify`; Go `Argon2IDVerify` | `^apus/crypto:argon2idVerify` |
-| Python `Crypto.parse_envelope`; Go `ParseEnvelope` | `^apus/crypto:p3cInfo` (часть: метаданные) |
+| Python `Crypto.gen_key`; Go `GenKey` | `^apus/crypto:genKey` |
+| Python `argon_crypt`, `Crypto.argon_crypt`; Go `ArgonCrypt` | `^apus/crypto:argonCrypt` |
+| Python `argon_verify`, `Crypto.argon_verify`; Go `ArgonVerify` | `^apus/crypto:argonVerify` |
+| Python `Crypto.token_info`; Go `TokenInfo` | `^apus/crypto:tokenInfo` (часть: метаданные) |
 | — (ГОСТ в референсах не реализован) | `^apus/crypto:gostEncrypt` |
 | — (ГОСТ в референсах не реализован) | `^apus/crypto:gostDecrypt` |
-| — (провайдер доступен только в Parser3) | `^apus/crypto:gostAvailable` |
-| — (версии сборки Parser3) | `^apus/crypto:versions` |
+| — (провайдер доступен только в Parser3) | `${apus/crypto:versions}.gostAvailable` |
+| — (версии сборки Parser3) | `${apus/crypto:versions}` |
 
 ГОСТ Кузнечик-MGM проверяется unit-тестами и golden-тестом `apus-015` в Parser3;
 референсы Python/Go покрывают AES-путь и Argon2id.
@@ -58,7 +58,7 @@ python3 -m venv .venv
 from apus import Crypto
 
 crypto = Crypto()
-secret = crypto.aes_genkey(128)
+secret = crypto.gen_key(128)
 
 token = crypto.aes_encrypt(
     b"hello", secret.encode(),
@@ -136,6 +136,6 @@ go build -mod=vendor -o p3c-ref ./cmd/p3c-ref
 - Это reference, а не production-библиотека: нет гарантий API и аудита.
 - P3C wire-format и CLI-флаги должны совпадать с Parser3; при изменении
   сначала обновляется `ref/SPEC.md`.
-- `aes_genkey` возвращает случайный секрет; тесты проверяют только длину и
+- `gen_key` возвращает случайный секрет; тесты проверяют только длину и
   алфавит.
 - Parser interop проверяется golden-тестами `parser3/tests/apus-*`.

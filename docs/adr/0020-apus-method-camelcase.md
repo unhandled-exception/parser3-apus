@@ -6,6 +6,8 @@
 
 **Изменено 2026-12-25 (T8c, #520):** значение `decryptMethod` для `algo=3` — `gostDecrypt` (было `kuzDecrypt` в первой редакции ADR): ГОСТ реализован в `apus/crypto`, отдельного `apus/gost` нет.
 
+**Изменено 2026-12-25 (#551):** методы `apus/crypto` переименованы в `genKey` (было `aesGenKey`), `tokenInfo` (было `p3cInfo`), `argonCrypt` (было `argon2idCrypt`), `argonVerify` (было `argon2idVerify`); методы `opensslVersion`, `versions` и `gostAvailable` удалены, версии и доступность провайдера отдаёт статическое поле `${apus/crypto:versions}` с полями `openssl`, `gostEngine` и `gostAvailable`. Старые имена удалены без алиасов.
+
 ## Контекст
 
 Публичные имена, которые создают классы `apus/*`, исторически писались через
@@ -20,7 +22,7 @@
   хешей-опций, поля объектов и ключи возвращаемых хешей), пишутся в
   lowerCamelCase.
 - Первая часть имени — в нижнем регистре, даже если это аббревиатура:
-  `aesEncrypt`, `p3cInfo`, `urlAutolinks`. Внутренние аббревиатуры — целиком
+  `aesEncrypt`, `tokenInfo`, `urlAutolinks`. Внутренние аббревиатуры — целиком
   прописными: `pgAESEncrypt`, `accountID`, `userUUID`, `algoID`.
 - Строковые значения, которые не являются именами кода (`cbc-no-iv`,
   `kuznyechik-mgm`, `base64url`, `streebog-256`, `bright-*`), не меняются.
@@ -37,16 +39,17 @@
 |---|---|
 | `aes-encrypt` | `aesEncrypt` |
 | `aes-decrypt` | `aesDecrypt` |
-| `aes-genkey` | `aesGenKey` |
+| `aes-genkey` | `genKey` |
 | `genpassword` | `genPassword` |
-| `argon2id-crypt` | `argon2idCrypt` |
-| `argon2id-verify` | `argon2idVerify` |
-| `openssl-version` | `opensslVersion` |
-| `p3c-info` | `p3cInfo` |
+| `argon2id-crypt` | `argonCrypt` |
+| `argon2id-verify` | `argonVerify` |
+| `p3c-info` | `tokenInfo` |
 
-Старые kebab-имена удаляются сразу, без алиасов.
+Старые kebab-имена удаляются сразу, без алиасов. Методы `opensslVersion` и
+`gostAvailable`, а также метод `versions` удалены в #551: версии и доступность
+провайдера отдаёт статическое поле `${apus/crypto:versions}`.
 
-Ключи возвращаемого хеша `p3cInfo`:
+Ключи возвращаемого хеша `tokenInfo`:
 
 | Было | Стало |
 |---|---|
@@ -91,7 +94,7 @@
 ## Последствия
 
 - Ломающее изменение для `apus/crypto`: старые kebab-имена удалены сразу,
-  ключи `p3cInfo` и значения `decryptMethod` переименованы. Изменение
+  ключи `tokenInfo` и значения `decryptMethod` переименованы. Изменение
   отражено в корневом `CHANGELOG.md`.
 - Вызовы `apus/legacy` со старыми именами продолжают работать через
   временные алиасы; ошибки всегда называют канонический `pgAESDecrypt`.
