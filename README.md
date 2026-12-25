@@ -198,7 +198,8 @@ git branch -u origin/apus-dev apus-dev
 `openssl/3.5.10 gost-engine/3.0.5`; они формируются из версий вендорных
 архивов. `^apus/crypto:opensslVersion[]` возвращает runtime-версию вендорного
 OpenSSL. Argon2id считается через OpenSSL `EVP_KDF` `ARGON2ID`; ГОСТ
-Кузнечик-MGM работает через лениво загружаемый `gostprov` из `bin/lib`
+Кузнечик-MGM (Кузнечик — ГОСТ Р 34.12-2015, RFC 7801; MGM — Р 1323565.1.026-2019,
+RFC 9058) работает через лениво загружаемый `gostprov` из `bin/lib`
 (Windows — рядом с `parser3.exe`), `versions[]` возвращает runtime-версию
 OpenSSL и build-time версию `gost-engine`. Подробности — в [`docs/crypto.md`](docs/crypto.md) и
 [ADR 0021](docs/adr/0021-vendored-openssl-gost.md).

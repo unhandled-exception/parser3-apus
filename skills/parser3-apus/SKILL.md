@@ -734,8 +734,9 @@ hygiene) перечислены в глобальном
   ^apus/crypto:gostEncrypt[$data;$secret]
   ^apus/crypto:gostDecrypt[$token;$secret]
   ```
-  ГОСТ Кузнечик-MGM (`algo=3`) работает через вендорный OpenSSL-провайдер
-  `gostprov`; `$.mode`/`$.bits`/`$.algo`/`$.cipher` у ГОСТ-методов нет,
+  ГОСТ Кузнечик-MGM (`algo=3`; Кузнечик — ГОСТ Р 34.12-2015, RFC 7801;
+  MGM — Р 1323565.1.026-2019, RFC 9058) работает через вендорный
+  OpenSSL-провайдер `gostprov`; `$.mode`/`$.bits`/`$.algo`/`$.cipher` у ГОСТ-методов нет,
   результат tainted. `gostAvailable[]` — clean `bool`, `versions[]` — hash с
   tainted `openssl` и `gostEngine`. Провайдер грузится лениво из каталога
   бинарника; при недоступности — статическая `apus/crypto: GOST provider is not available`.

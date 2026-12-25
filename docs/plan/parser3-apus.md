@@ -8,7 +8,7 @@
 - `^apus/crypto:aes-genkey[bits]` — base64url-секрет для кода/конфига;
 - конверт P3C — внутренний формат для at-rest шифрования (БД, диск, Parser3↔Parser3), без JSON-обвязки;
 - криптография — вендорный OpenSSL 3.5 (ADR 0021); Argon2id через `EVP_KDF` `ARGON2ID` (ADR 0004);
-- ГОСТ (`gostEncrypt`/`gostDecrypt`, Кузнечик-MGM) и `digest`/Стрибог — T8c (#520) и T8d (#521); отдельного `apus/gost` нет.
+- ГОСТ (`gostEncrypt`/`gostDecrypt`, Кузнечик-MGM: Кузнечик — ГОСТ Р 34.12-2015, RFC 7801; MGM — Р 1323565.1.026-2019, RFC 9058) и `digest`/Стрибог (ГОСТ Р 34.11-2012, RFC 6986) — T8c (#520) и T8d (#521); отдельного `apus/gost` нет.
 - Пароли: `genpassword` — v1.1 (T20, сделано); `argon2id-crypt` (T19, #19) — сделано, с T8e (#523) — OpenSSL `EVP_KDF` `ARGON2ID`. Код и документация живут в `parser3/`, состав патч-серии для upstream решается в T7.
 
 ## Дизайн v1

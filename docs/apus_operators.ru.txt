@@ -90,7 +90,8 @@ apus/crypto
          dtype (1) | charsetlen (1) | charset | ivlen (1) | iv | taglen (1) | tag | body
         header — magic..taglen; GCM и Кузнечик-MGM используют его как AAD, CBC HMAC покрывает header|ciphertext
         GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32;
-        Кузнечик-MGM (algo=3): keybits 256, MGM ICN 16 байт (старший бит 0), tag 16, HKDF info P3C-GOST-KUZNYECHIK-MGM-256-v1
+        Кузнечик-MGM (algo=3): Кузнечик — ГОСТ Р 34.12-2015 (RFC 7801), MGM — Р 1323565.1.026-2019 (RFC 9058);
+        keybits 256, MGM ICN 16 байт (старший бит 0), tag 16, HKDF info P3C-GOST-KUZNYECHIK-MGM-256-v1
         P3C token по умолчанию base64url без padding, по запросу base64 с padding;
         чтение принимает оба алфавита
         неверный secret или подмена -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope;

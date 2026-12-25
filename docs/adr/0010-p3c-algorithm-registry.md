@@ -47,7 +47,10 @@
   | 2 | AES-CBC + HMAC-SHA256 | 128/192/256 | 16 | 32 | HMAC по header + body |
   | 3 | ГОСТ Кузнечик-MGM | 256 | 16 | 16 | MGM tag, header — AAD |
 
-  `algo=4` не используется; Магма в v1 не входит. Для `algo=3` поле `iv` —
+  Нормативная основа: Кузнечик и Магма — ГОСТ Р 34.12-2015 (RFC 7801 и RFC 8891
+  соответственно), MGM — Р 1323565.1.026-2019 (RFC 9058), Стрибог —
+  ГОСТ Р 34.11-2012 (RFC 6986). `algo=4` не используется; Магма в v1 не входит.
+  Для `algo=3` поле `iv` —
   MGM ICN: 127 бит, старший бит обнулён, длина 16 байт.
 
 - `kdf = 1` (HKDF-SHA256) для всех алгоритмов, включая ГОСТ: P3C — at-rest
@@ -80,13 +83,14 @@
   `^apus/crypto:gostEncrypt[data;secret;$.format[base64url|base64]
   $.charset[...]]`, `^apus/crypto:gostDecrypt[data;secret;$.format[base64url|base64]]`.
   `data` — строка или `VFile`; результат tainted; `$.algo`/`$.cipher`/`$.mode`/`$.bits`
-  не вводятся, Магма — отдельное будущее решение.
+  не вводятся, Магма (ГОСТ Р 34.12-2015, RFC 8891) — отдельное будущее решение.
 - `^apus/crypto:gostAvailable[]` — clean `bool`, проверяет ленивую загрузку
   `gostprov` и наличие `kuznyechik-mgm`, `md_gost12_256`, `md_gost12_512`.
 - `^apus/crypto:versions[]` — hash с tainted `openssl` (runtime) и `gostEngine`
   (build-time версия вендорного `gost-engine`).
-- Дайджест Стрибог (`digest`) и HMAC относятся к T8d; публичный метод
-  повторяет `math:digest` по `data`/`$.format[hex|base64|file]`/`$.hmac`.
+- Дайджест Стрибог (`digest`, ГОСТ Р 34.11-2012, RFC 6986) и HMAC относятся
+  к T8d; публичный метод повторяет `math:digest`
+  по `data`/`$.format[hex|base64|file]`/`$.hmac`.
 - Гигиена памяти: производные ключи, plaintext и временные буферы затираются по
   ADR 0013; реализация обязана провести классификацию secret/public и покрыть
   secret-буферы guard'ами. Внутренние копии ключей в провайдере — остаточный

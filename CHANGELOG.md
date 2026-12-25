@@ -20,7 +20,7 @@
   `openssl/3.5.10 gost-engine/3.0.5`); версии берутся из имён вендорных
   архивов, сверяются с `OPENSSL_VERSION_STR` и проверяются в
   `unit/test_version` (#519).
-- `apus/crypto`: ГОСТ Кузнечик-MGM (`gostEncrypt`, `gostDecrypt`) в конверте
+- `apus/crypto`: ГОСТ Кузнечик-MGM (Кузнечик — ГОСТ Р 34.12-2015, RFC 7801; MGM — Р 1323565.1.026-2019, RFC 9058; `gostEncrypt`, `gostDecrypt`) в конверте
   P3C `algo=3` (keybits 256, IV/tag 16, HKDF info
   `P3C-GOST-KUZNYECHIK-MGM-256-v1`, AAD — заголовок) через вендорный
   `gost-engine`; провайдер `gostprov` грузится лениво из каталога бинарника,
