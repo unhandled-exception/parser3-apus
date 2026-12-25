@@ -2,7 +2,7 @@
 
 `apus/crypto` — статический класс Parser3 для аутентифицированного шифрования. Динамически инстанцировать его нельзя: `^apus/crypto::create[]` и `^apus/crypto:create[]` завершаются ошибкой, как у `math`.
 
-Класс поддерживает AES-GCM и AES-CBC с обязательной аутентификацией (encrypt-then-MAC) и ГОСТ Кузнечик-MGM (`gostEncrypt`, `gostDecrypt`), генерирует текстовые секреты `genKey`/`genPassword`, хеширует и проверяет пароли Argon2id (`argonCrypt`, `argonVerify`), сообщает версии OpenSSL и `gost-engine` и доступность провайдера (поле `${apus/crypto:versions}`), показывает заголовок конверта P3C по токену (`tokenInfo`).
+Класс поддерживает AES-GCM и AES-CBC с обязательной аутентификацией (encrypt-then-MAC) и ГОСТ Кузнечик-MGM (`gostEncrypt`, `gostDecrypt`), генерирует текстовые секреты `genKey`/`genPassword`, хеширует и проверяет пароли Argon2id (`argonCrypt`, `argonVerify`), считает дайджесты и HMAC, включая Стрибог-256/512 (`digest`), сообщает версии OpenSSL и `gost-engine` и доступность провайдера (поле `${apus/crypto:versions}`), показывает заголовок конверта P3C по токену (`tokenInfo`).
 
 Краткий справочник методов в формате `operators`: [`apus_operators.txt`](apus_operators.txt), [`apus_operators.ru.txt`](apus_operators.ru.txt).
 
@@ -102,7 +102,7 @@ AES — симметричный блочный шифр: он шифрует �
 
 Составное имя «ГОСТ Кузнечик-MGM» означает шифр Кузнечик по ГОСТ Р 34.12-2015 в режиме MGM по Р 1323565.1.026-2019, а не то, что MGM — стандарт ГОСТ.
 
-ГОСТ реализован через провайдер `gost-engine` v3.0.5, вендоренный вместе с OpenSSL; отдельного класса `apus/gost` нет. В v1 шифрование ГОСТ доступно только через `gostEncrypt`/`gostDecrypt`; опций `$.algo` и `$.cipher` нет, Магма (ГОСТ Р 34.12-2015, RFC 8891) не входит. S-box Кузнечика в `gost-engine` табличный и не constant-time: для сценариев с жёстким требованием к боковым каналам нужен отдельный constant-time бюджет.
+ГОСТ реализован через провайдер `gost-engine` v3.0.5, вендоренный вместе с OpenSSL; отдельного класса `apus/gost` нет. В v1 шифрование ГОСТ доступно только через `gostEncrypt`/`gostDecrypt`, хеширование — через `digest` с алгоритмами `streebog-256` и `streebog-512`; опций `$.algo` и `$.cipher` нет, Магма (ГОСТ Р 34.12-2015, RFC 8891) не входит. S-box Кузнечика в `gost-engine` табличный и не constant-time: для сценариев с жёстким требованием к боковым каналам нужен отдельный constant-time бюджет.
 
 ## Методы
 
@@ -228,6 +228,48 @@ AES — симметричный блочный шифр: он шифрует �
 - неверный `secret` или подмена — `apus/crypto: P3C authentication failed: wrong secret or tampered envelope`;
 - провайдер недоступен — `apus/crypto: GOST provider is not available`;
 - `data` не строка/файл — `apus/crypto: token must be string or file`.
+
+### `digest`
+
+```parser3
+^apus/crypto:digest[md5|sha1|sha256|sha512|streebog-256|streebog-512;
+                    data;
+                    $.format[hex|base64|file]
+                    $.hmac[key|file]]
+```
+
+Метод считает дайджест строки или файла и возвращает его в выбранном формате; с опцией `$.hmac` он вычисляет HMAC по RFC 2104.
+
+- `md5`, `sha1`, `sha256`, `sha512` берутся через OpenSSL `EVP_MD_fetch` с именами `MD5`, `SHA1`, `SHA256`, `SHA512`; `streebog-256` и `streebog-512` — это ГОСТ Р 34.11-2012 (RFC 6986) через `md_gost12_256` и `md_gost12_512` из провайдера `gostprov`. Стрибог-256/512 доступны лениво через `gostprov`; если провайдер отсутствует или несовместим, метод завершается ошибкой `apus/crypto: GOST provider is not available`.
+- `md5` и `sha1` сохранены для паритета с `math:digest` и совместимости; для паролей, подписей и новых протоколов они криптографически слабы — используйте `sha256`, `sha512` или Стрибог.
+- `data` — строка или `VFile`; байтовая семантика такая же, как у `math:digest` (`getData`): строка берётся сырыми байтами в source charset без транскодирования, файл — своим содержимым.
+- `$.format` — `hex` (по умолчанию, нижний регистр), `base64` (стандартный алфавит с padding, без переносов) или `file` (бинарный `VFile`). Результат clean во всех форматах, включая `file`.
+- `$.hmac` — ключ HMAC: строка или `VFile`. Пустой ключ допустим; ключ длиннее блока хеш-функции сначала хешируется по RFC 2104. HMAC реализован циклом RFC 2104 поверх fetched `EVP_MD`, поэтому одинаково работает с дайджестами default-провайдера OpenSSL и со Стрибогом из `gostprov` и не зависит от межпровайдерных особенностей `EVP_MAC`.
+- Значения `$.format` и `$.hmac` исполняются как код с теми же правилами, что у остальных методов: `^break`, `^continue` и `^return` запрещены, изменение хеша опций во время обработки даёт ошибку.
+- Неизвестные алгоритм, формат или опция отклоняются статическими сообщениями без эха пользовательского ввода. Порядок опций на результат не влияет.
+
+Ошибки:
+
+- неизвестный алгоритм или тип первого аргумента — `apus/crypto: algorithm must be md5, sha1, sha256, sha512, streebog-256 or streebog-512`;
+- неизвестный или нестроковый `$.format` — `apus/crypto: format must be hex, base64 or file`;
+- неизвестная опция — `apus/crypto: called with invalid option`;
+- `data` не строка/файл — `apus/crypto: data must be string or file`;
+- `$.hmac` не строка/файл — `apus/crypto: hmac must be string or file`;
+- `^break`/`^continue`/`^return` в значении опции — `apus/crypto: <skip> is not allowed in option value`;
+- изменение хеша опций — `apus/crypto: options hash was changed by an option value`;
+- провайдер `gostprov` недоступен для `streebog-*` — `apus/crypto: GOST provider is not available`;
+- ошибка OpenSSL при дайджесте — `apus/crypto: OpenSSL digest operation failed`;
+- ошибка OpenSSL при HMAC — `apus/crypto: OpenSSL HMAC operation failed`.
+
+Отличия от `math:digest`: `math:digest` поддерживает только `md5`, `sha1`, `sha256` и `sha512`, повторяет отклонённые алгоритм и формат в `Source`/`Comment` (`must be ...`), при неверном типе `data` или `$.hmac` отдаёт сообщение фреймворка (`parameter must be string or file`), а для `$.format[file]` возвращает tainted `VFile`. `apus/crypto:digest` поддерживает ещё и Стрибог, использует статические ошибки с префиксом `apus/crypto: ` без ввода пользователя и возвращает clean-результат во всех форматах; на `md5`/`sha1`/`sha256`/`sha512` байты результата и маска taint для hex/base64 совпадают с `math:digest`.
+
+Пример:
+
+```parser3
+$token[^apus/crypto:digest[sha256;hello]]
+$mac[^apus/crypto:digest[streebog-512;hello;$.hmac[key]]]
+$file[^apus/crypto:digest[sha512;hello;$.format[file]]]
+```
 
 ### `genKey`
 
@@ -405,7 +447,7 @@ $info.bodylen
 
 ### Данные в сообщениях об ошибках
 
-Сообщения `apus/crypto` и `apus/legacy` не содержат `secret`, открытый текст, шифротекст и токен P3C: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `genKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
+Сообщения `apus/crypto` и `apus/legacy` не содержат `secret`, открытый текст, шифротекст и токен P3C: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `genKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy`, `apus-016-crypto-digest` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
 
 ## Примеры
 

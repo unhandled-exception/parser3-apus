@@ -6,6 +6,11 @@
 
 ### Добавлено
 
+- `parser3-apus`: `apus/crypto:digest` — дайджесты `md5`, `sha1`, `sha256`,
+  `sha512` и Стрибог-256/512 (ГОСТ Р 34.11-2012, RFC 6986), HMAC по RFC 2104
+  с ключом строкой или `VFile`, форматы `hex`/`base64`/`file`;
+  `streebog-*` требуют `gostprov`, при недоступности — статическая ошибка
+  `apus/crypto: GOST provider is not available`.
 - `parser3-apus`: `apus/crypto` — ГОСТ Кузнечик-MGM (Кузнечик — ГОСТ Р 34.12-2015,
   RFC 7801; MGM — Р 1323565.1.026-2019, RFC 9058; `gostEncrypt`,
   `gostDecrypt`, `algo=3`), статическое поле `${apus/crypto:versions}`; провайдер

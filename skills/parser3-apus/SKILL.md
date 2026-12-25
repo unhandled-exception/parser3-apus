@@ -725,12 +725,14 @@ hygiene) перечислены в глобальном
 `file`) не меняются; подробности — в ADR 0020.
 
 - `apus/crypto`: `aesEncrypt`, `aesDecrypt`, `genKey`, `genPassword`,
-  `argonCrypt`, `argonVerify`, `tokenInfo`, `gostEncrypt`, `gostDecrypt`;
-  статическое поле `${apus/crypto:versions}`. Пример:
+  `digest`, `argonCrypt`, `argonVerify`, `tokenInfo`, `gostEncrypt`,
+  `gostDecrypt`; статическое поле `${apus/crypto:versions}`. Пример:
   ```parser3
   ^apus/crypto:genKey[]
   ^apus/crypto:genKey(256)
   ^apus/crypto:aesEncrypt[$data;$secret;$.mode[cbc] $.bits(256)]
+  ^apus/crypto:digest[sha256;$data]
+  ^apus/crypto:digest[streebog-512;$data;$.hmac[$key]]
   ^apus/crypto:gostEncrypt[$data;$secret]
   ^apus/crypto:gostDecrypt[$token;$secret]
   ```
@@ -742,8 +744,13 @@ hygiene) перечислены в глобальном
   `bool` `gostAvailable`. Чтение поля лениво загружает `gostprov` из каталога
   бинарника. Путь провайдера не попадает ни в ответ, ни в ошибки; при недоступности
   ГОСТ-методы дают статическую `apus/crypto: GOST provider is not available`.
-  `tokenInfo` возвращает ключи `algoID`, `kdfID`, `decryptMethod` и значения
-  `decryptMethod`: `aesDecrypt`, `gostDecrypt`, `none`.
+  `digest` поддерживает `md5`, `sha1`, `sha256`, `sha512`, `streebog-256`,
+  `streebog-512`, форматы `hex`/`base64`/`file` и HMAC (`$.hmac` ключом строкой
+  или `VFile`); результат clean, `md5`/`sha1` слабы и оставлены для
+  паритета с `math:digest`, `streebog-*` требуют `gostprov` и при его
+  недоступности дают статическую ошибку. `tokenInfo` возвращает ключи `algoID`,
+  `kdfID`, `decryptMethod` и значения `decryptMethod`: `aesDecrypt`,
+  `gostDecrypt`, `none`.
   Контракт decrypt-методов `apus/crypto`: токен передаётся строкой или
   `VFile`, как в `tokenInfo`; тип результата определяет `dtype` конверта;
   `aesDecrypt` принимает AES-конверты (`algo=1/2`), `gostDecrypt` — `algo=3`.

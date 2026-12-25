@@ -38,6 +38,15 @@ apus/crypto
         String с \x00 отклоняется; используйте бинарный конверт
         неверный secret или подмена -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope
         провайдер недоступен -> apus/crypto: GOST provider is not available
+    ^apus/crypto:digest[алгоритм;data[;опции]]
+        считает дайджест или HMAC (RFC 2104) по строке или VFile; возвращает clean-результат
+        алгоритмы: md5, sha1, sha256, sha512, streebog-256, streebog-512 (EVP_MD_fetch: MD5, SHA1, SHA256, SHA512, md_gost12_256, md_gost12_512)
+        md5 и sha1 слабы и оставлены для паритета с math:digest; streebog-* используют gostprov и при его недоступности дают apus/crypto: GOST provider is not available
+        $.format[hex|base64|file] по умолчанию hex (нижний регистр); base64 — стандартный алфавит с padding без переносов; file — бинарный VFile
+        $.hmac[key|file] ключ HMAC строкой или VFile; пустой ключ допустим, ключ длиннее блока хешируется по RFC 2104
+        неизвестные алгоритм/формат/опция и неверный тип data/hmac -> статические ошибки apus/crypto: без эха ввода
+        значения опций исполняются как код; ^break/^continue/^return в них запрещены; изменение хеша опций — ошибка
+        ошибки OpenSSL -> apus/crypto: OpenSSL digest operation failed / OpenSSL HMAC operation failed
     ^apus/crypto:genKey[[bits]]
         возвращает clean base64url-секрет: 22 символа для 128, 32 для 192, 43 для 256
         bits по умолчанию 256

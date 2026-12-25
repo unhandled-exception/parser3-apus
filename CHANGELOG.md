@@ -8,6 +8,7 @@
 
 ### Добавлено
 
+- `apus/crypto`: метод `digest` — дайджесты `md5`, `sha1`, `sha256`, `sha512` и Стрибог-256/512 (ГОСТ Р 34.11-2012, RFC 6986) через OpenSSL `EVP_MD_fetch` и HMAC по RFC 2104 поверх fetched `EVP_MD`; форматы `hex`/`base64`/`file`, ключ HMAC строкой или `VFile` (включая пустой и длиннее блока), `streebog-*` грузятся `gostprov` лениво и при его недоступности дают статическую ошибку `apus/crypto: GOST provider is not available`; clean-результат, статические ошибки по ADR 0008; golden `apus-016-crypto-digest`, unit-векторы RFC 6986 и RFC 7836, shell-тест недоступного провайдера; обновлены документация, справочник operators, скилл и каталог VS Code (#521).
 - Вендоринг OpenSSL 3.5.10 LTS и `gost-engine` v3.0.5 (с `libprov` под CC0)
   в `lib_src/`; `./apus build` собирает `libcrypto` и `gostprov` офлайн, без
   системного OpenSSL и `libssl-dev`, и кладёт runtime-библиотеки в `bin/lib`
