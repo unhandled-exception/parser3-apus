@@ -16,7 +16,7 @@ apus/crypto
         AES key is derived from secret by HKDF-SHA256; IV/nonce is random and stored in envelope
         String with \x00 is rejected; encrypt such data as a binary file
     ^apus/crypto:aesDecrypt[data;secret[;options]]
-        decrypts a P3C envelope from a P3C token, returns tainted String, text file or binary file
+        decrypts a P3C envelope from a P3C token (string or file), returns tainted String, text file or binary file
         $.format[base64url|base64] validates the option
         mode, key size, IV, tag and charset are read from envelope
         both alphabets, whitespace and padding are accepted on read; other characters are not

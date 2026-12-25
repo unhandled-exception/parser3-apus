@@ -1,0 +1,41 @@
+@main[]
+$secret[test-secret]
+$token[^apus/crypto:aesEncrypt[hello P3C;$secret]]
+
+String token
+String: ^apus/crypto:aesDecrypt[$token;$secret]
+
+File token
+$tf[^file::create[$token;$.mode[text]]]
+Text file: ^apus/crypto:aesDecrypt[$tf;$secret]
+$bf[^file::create[$token;$.mode[binary]]]
+Binary file: ^apus/crypto:aesDecrypt[$bf;$secret]
+$wf[^file::create[  $token  ;$.mode[text]]]
+Whitespace file: ^apus/crypto:aesDecrypt[$wf;$secret]
+
+File token with options
+$tfopt[^file::create[$token;$.mode[text]]]
+Format option: ^apus/crypto:aesDecrypt[$tfopt;$secret;$.format[base64url]]
+
+Decrypt to file types from file token
+$text[^file::create[hello textfile;$.mode[text]]]
+$textToken[^apus/crypto:aesEncrypt[$text;$secret]]
+$textTokenFile[^file::create[$textToken;$.mode[text]]]
+$textOut[^apus/crypto:aesDecrypt[$textTokenFile;$secret]]
+Text result: size=[$textOut.size] text=[$textOut.text]
+$bin[^file::create[hello binary;$.mode[binary]]]
+$binToken[^apus/crypto:aesEncrypt[$bin;$secret]]
+$binTokenFile[^file::create[$binToken;$.mode[binary]]]
+$binOut[^apus/crypto:aesDecrypt[$binTokenFile;$secret]]
+Binary result: size=[$binOut.size] md5=[^math:digest[md5;$binOut]]
+
+Taint
+$plain[^apus/crypto:aesDecrypt[$tf;$secret]]
+$mask[^reflection:tainting[$plain]]
+Result tainted: ^if(^mask.match[^^0+\z][]){clean}{tainted}
+
+Errors
+Array: ^try-catch{^apus/crypto:aesDecrypt[^array::create[x];$secret]}
+Hash: ^try-catch{^apus/crypto:aesDecrypt[$.x[1];$secret]}
+Date: ^try-catch{^apus/crypto:aesDecrypt[^date::create(1970;5;9);$secret]}
+Bad file base64: ^try-catch{^apus/crypto:aesDecrypt[^file::create[not-base64!;$.mode[text]];$secret]}

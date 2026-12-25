@@ -135,7 +135,7 @@ AES — симметричный блочный шифр: он шифрует �
 ^apus/crypto:aesDecrypt[data;secret;$.format[base64url|base64]]
 ```
 
-- `data` — токен P3C от `aesEncrypt`.
+- `data` — токен P3C от `aesEncrypt`: строка или `VFile` (текстовый или бинарный); содержимое файла — base64/base64url-токен, как у `p3cInfo`. Тип результата определяет `dtype` из конверта, а не тип аргумента.
 - `secret` — тот же непустой `secret`, что при шифровании.
 - `$.format` — `base64url` (по умолчанию) или `base64`. Метод проверяет значение, но при чтении принимает оба алфавита и padding, поэтому старые токены и копипаст из хранилища работают без флагов.
 - Конверт хранит режим, длину ключа, IV, tag и charset; `$.mode` у метода нет. Подмену служебных байтов класс распознаёт до аутентификации, подмена `body`/`tag` или неверный `secret` дают обезличенную ошибку.
@@ -143,6 +143,7 @@ AES — симметричный блочный шифр: он шифрует �
 
 Ошибки:
 
+- `data` не строка/файл — `apus/crypto: token must be string or file`;
 - `$.format` не `base64url`/`base64` — `apus/crypto: only base64 or base64url format is supported`;
 - неизвестная опция — `apus/crypto: called with invalid option`;
 - `^break`/`^continue`/`^return` в значении опции — `apus/crypto: <skip> is not allowed in option value`;

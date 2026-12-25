@@ -41,6 +41,8 @@
 
 ### Изменено
 
+- `parser3-apus`: `^apus/crypto:aesDecrypt` принимает P3C-токен строкой или
+  `VFile` (как `p3cInfo`); тип результата определяет `dtype` конверта.
 - `parser3-apus`: публичные имена `apus/*` — lowerCamelCase (аббревиатуры в
   начале имени в нижнем регистре, внутренние — прописными); методы
   `apus/crypto` переименованы в `aesEncrypt`, `aesDecrypt`, `aesGenKey`,

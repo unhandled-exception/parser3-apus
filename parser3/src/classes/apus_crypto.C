@@ -65,11 +65,10 @@ static std::string get_bytes_value(Value& value, Request& r,
 		const char *what) {
 	if(const String* string = value.get_string())
 		return apus_string_bytes_as_is(*string, r);
-	VFile *file = value.as_vfile();
-	if(!file)
-		throw Exception(PARSER_RUNTIME, 0,
-			"apus/crypto: %s must be string or file", what);
-	return std::string(file->value_ptr(), file->value_size());
+	if(VFile *file = dynamic_cast<VFile *>(&value))
+		return std::string(file->value_ptr(), file->value_size());
+	throw Exception(PARSER_RUNTIME, 0,
+		"apus/crypto: %s must be string or file", what);
 }
 
 static std::string get_data(Value& value, Request& r) {
@@ -415,14 +414,13 @@ static void _genpassword(Request& r, MethodParams& params) {
 }
 
 static void _aes_decrypt(Request& r, MethodParams& params) {
-	const String& encoded = params.as_string(0, PARAMETER_MUST_BE_STRING);
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 
 	if(params.count() > 2)
 	if(HashStringValue *options_hash = params.as_hash(2))
 		validate_decrypt_options(r, *options_hash);
 
-	std::string raw_token = apus_string_bytes_as_is(encoded, r);
+	std::string raw_token = get_token(params[0], r);
 	std::string envelope = decode_envelope_token(raw_token);
 
 	std::string key = secret_utf8(secret, r);
