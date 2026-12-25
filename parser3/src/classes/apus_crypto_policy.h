@@ -152,7 +152,7 @@ inline bool rejects_nul(pa_apus_crypto::Dtype dtype,
 		&& data.find('\0') != std::string_view::npos;
 }
 
-// p3cInfo metadata names from ADR 0010
+// tokenInfo metadata names from ADR 0010
 
 struct Algo_metadata {
 	const char *algo;
@@ -239,7 +239,7 @@ enum class Argon2_status : std::uint8_t {
 	Incomplete
 };
 
-/// Что адаптер должен вычислить для вызова argon2idCrypt или argon2idVerify.
+/// Что адаптер должен вычислить для вызова argonCrypt или argonVerify.
 struct Argon2_request {
 	unsigned m = ARGON2_DEFAULT_M_KIB;  ///< память, КиБ
 	unsigned t = ARGON2_DEFAULT_T;      ///< число итераций
@@ -248,7 +248,7 @@ struct Argon2_request {
 	std::size_t hash_len = ARGON2_DEFAULT_HASH_BYTES;
 	bool has_salt = false;  ///< false: сгенерировать ARGON2_SALT_BYTES байт
 	std::string salt;
-	std::string hash;       ///< декодированный хеш из строки для argon2idVerify
+	std::string hash;       ///< декодированный хеш из строки для argonVerify
 };
 
 constexpr bool ascii_is_space(char c) noexcept {
@@ -460,7 +460,7 @@ inline bool parse_argon2_params(std::string_view text, Argon2_request &request) 
 	return true;
 }
 
-/// Parse the optional hash string argument of argon2idCrypt. An empty string or a
+/// Parse the optional hash string argument of argonCrypt. An empty string or a
 /// bare "$argon2id$" means "defaults with a random salt".
 inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 		Argon2_request &request) {
@@ -539,7 +539,7 @@ inline Argon2_status parse_argon2_hash_string(std::string_view raw,
 	return Argon2_status::Ok;
 }
 
-/// Разбирает хеш-строку argon2idVerify. Принимается только полная PHC-строка
+/// Разбирает хеш-строку argonVerify. Принимается только полная PHC-строка
 /// из пяти полей; допустимый префикс без соли пароля или хеша даёт Incomplete.
 inline Argon2_status parse_argon2_verify_hash_string(std::string_view raw,
 		Argon2_request &request) {

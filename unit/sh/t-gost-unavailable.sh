@@ -21,7 +21,8 @@ cp "$ROOT/parser3/tests/results/auto.p" "$sandbox/tests/results/auto.p"
 
 cat > "$sandbox/tests/gost-unavailable.html" <<'EOF_HTML'
 @main[]
-$gok[^apus/crypto:gostAvailable[]]
+$ver[${apus/crypto:versions}]
+$gok[$ver.gostAvailable]
 Available: ^if($gok){true}{false}
 Encrypt: ^try-catch{^apus/crypto:gostEncrypt[x;secret]}
 Decrypt: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;test-secret]}

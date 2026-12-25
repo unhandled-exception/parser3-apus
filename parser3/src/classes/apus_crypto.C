@@ -421,7 +421,7 @@ static void _gost_encrypt(Request& r, MethodParams& params) {
 	encrypt_p3c(r, params, true);
 }
 
-static void _aes_genkey(Request& r, MethodParams& params) {
+static void _genkey(Request& r, MethodParams& params) {
 	int bits = parse_numeric_argument(params, r, DEFAULT_AES_BITS,
 		apus_crypto_policy::BAD_BITS, apus_crypto_policy::valid_bits);
 	std::size_t key_len = static_cast<std::size_t>(bits)
@@ -520,7 +520,7 @@ static void _gost_decrypt(Request& r, MethodParams& params) {
 }
 
 
-static void _p3c_info(Request& r, MethodParams& params) {
+static void _token_info(Request& r, MethodParams& params) {
 	std::string envelope = decode_envelope_token(get_token(params[0], r));
 	pa_apus_crypto::Header header;
 	try {
@@ -642,7 +642,7 @@ static void argon2_hash(const apus_crypto_policy::Argon2_request &request,
 	}
 }
 
-static void _argon2id_crypt(Request& r, MethodParams& params) {
+static void _argon_crypt(Request& r, MethodParams& params) {
 	Argon2_password password(
 		params.as_string(0, PARAMETER_MUST_BE_STRING), r);
 
@@ -685,7 +685,7 @@ static void _argon2id_crypt(Request& r, MethodParams& params) {
 		String::L_CLEAN));
 }
 
-static void _argon2id_verify(Request& r, MethodParams& params) {
+static void _argon_verify(Request& r, MethodParams& params) {
 	Argon2_password password(
 		params.as_string(0, PARAMETER_MUST_BE_STRING), r);
 	const String& hash_string =
@@ -709,22 +709,24 @@ static void _argon2id_verify(Request& r, MethodParams& params) {
 	r.write(VBool::get(match));
 }
 
-static void _openssl_version(Request& r, MethodParams&) {
-	r.write(*new VString(pa_apus_crypto::openssl_version()));
-}
+// static fields
 
-static void _gost_available(Request& r, MethodParams&) {
-	r.write(VBool::get(pa_apus_crypto::gost_available()));
-}
+Value* VApusCrypto::get_element(const String& aname) {
+	if(Value* result = VStateless_class::get_element(aname))
+		return result;
 
-static void _versions(Request& r, MethodParams&) {
-	VHash& result = *new VHash;
-	HashStringValue& hash = result.hash();
-	HASH_PUT_CSTR(hash, "openssl",
-		new VString(pa_apus_crypto::openssl_version(), String::L_TAINTED));
-	HASH_PUT_CSTR(hash, "gostEngine",
-		new VString(pa_apus_crypto::gost_engine_version(), String::L_TAINTED));
-	r.write(result);
+	if(aname == "versions") {
+		VHash& result = *new VHash;
+		HashStringValue& hash = result.hash();
+		HASH_PUT_CSTR(hash, "openssl",
+			new VString(pa_apus_crypto::openssl_version(), String::L_TAINTED));
+		HASH_PUT_CSTR(hash, "gostEngine",
+			new VString(pa_apus_crypto::gost_engine_version(), String::L_TAINTED));
+		HASH_PUT_CSTR(hash, "gostAvailable",
+			&VBool::get(pa_apus_crypto::gost_available()));
+		return &result;
+	}
+	return 0;
 }
 
 // constructor
@@ -732,14 +734,11 @@ static void _versions(Request& r, MethodParams&) {
 MApusCrypto::MApusCrypto(): Methoded("apus/crypto") {
 	add_native_method("aesEncrypt", Method::CT_STATIC, _aes_encrypt, 2, 3);
 	add_native_method("aesDecrypt", Method::CT_STATIC, _aes_decrypt, 2, 3);
-	add_native_method("aesGenKey", Method::CT_STATIC, _aes_genkey, 0, 1);
+	add_native_method("genKey", Method::CT_STATIC, _genkey, 0, 1);
 	add_native_method("genPassword", Method::CT_STATIC, _genpassword, 0, 1);
-	add_native_method("argon2idCrypt", Method::CT_STATIC, _argon2id_crypt, 1, 2);
-	add_native_method("argon2idVerify", Method::CT_STATIC, _argon2id_verify, 2, 2);
-	add_native_method("opensslVersion", Method::CT_STATIC, _openssl_version, 0, 0);
-	add_native_method("versions", Method::CT_STATIC, _versions, 0, 0);
-	add_native_method("p3cInfo", Method::CT_STATIC, _p3c_info, 1, 1);
+	add_native_method("argonCrypt", Method::CT_STATIC, _argon_crypt, 1, 2);
+	add_native_method("argonVerify", Method::CT_STATIC, _argon_verify, 2, 2);
+	add_native_method("tokenInfo", Method::CT_STATIC, _token_info, 1, 1);
 	add_native_method("gostEncrypt", Method::CT_STATIC, _gost_encrypt, 2, 3);
 	add_native_method("gostDecrypt", Method::CT_STATIC, _gost_decrypt, 2, 3);
-	add_native_method("gostAvailable", Method::CT_STATIC, _gost_available, 0, 0);
 }

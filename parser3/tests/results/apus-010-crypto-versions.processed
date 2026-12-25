@@ -1,0 +1,15 @@
+Content-Type: text/html
+Content-Length: 237
+
+Prefix: ok
+Openssl tainted: tainted
+Gost engine: ok
+Gost engine token: ok
+Gost engine tainted: tainted
+Available: true
+Available type: bool
+Fresh hash
+Mutated ignored: different
+Fresh openssl: ok
+Fresh engine: ok
+Fresh availability: true

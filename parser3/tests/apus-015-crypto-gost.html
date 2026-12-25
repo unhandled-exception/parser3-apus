@@ -5,11 +5,12 @@ Known Kuznyechik-MGM envelope (independent fixture)
 Known: ^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;$secret]
 Empty known: [^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENlKUXO4HXHwTgaMyyarf4o;$secret]]
 $kt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME]
-$ki[^apus/crypto:p3cInfo[$kt]]
+$ki[^apus/crypto:tokenInfo[$kt]]
 Info: version=[$ki.version] algo=[$ki.algo] algoID=[$ki.algoID] mode=[$ki.mode] kdf=[$ki.kdf] kdfID=[$ki.kdfID] bits=[$ki.bits] dtype=[$ki.dtype] charset=[$ki.charset] ivlen=[$ki.ivlen] taglen=[$ki.taglen] bodylen=[$ki.bodylen] decryptMethod=[$ki.decryptMethod]
 
 Availability
-$gok[^apus/crypto:gostAvailable[]]
+$ver[${apus/crypto:versions}]
+$gok[$ver.gostAvailable]
 Available: ^if($gok){true}{false}
 
 Round trip
@@ -110,4 +111,3 @@ Arity encrypt four: ^try-catch{^apus/crypto:gostEncrypt[x;y;z;extra]}
 Arity decrypt zero: ^try-catch{^apus/crypto:gostDecrypt[]}
 Arity decrypt one: ^try-catch{^apus/crypto:gostDecrypt[x]}
 Arity decrypt four: ^try-catch{^apus/crypto:gostDecrypt[x;y;z;extra]}
-Availability args: ^try-catch{^apus/crypto:gostAvailable[x]}

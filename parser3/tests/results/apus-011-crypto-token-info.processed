@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2747
+Content-Length: 2767
 
 Known GCM
 gcm: version=[1] algo=[gcm] algoID=[1] mode=[gcm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decryptMethod=[aesDecrypt]
@@ -34,32 +34,32 @@ reencrypted empty charset: hello P3C
 reencrypted binary: size=[12]
 Errors
 Base64: Exception type: base64.format,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
 Empty: Exception type: parser.runtime,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: apus/crypto: P3C envelope is empty
 Truncated: Exception type: parser.runtime,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: apus/crypto: truncated P3C envelope: need 1 more byte
 Magic: Exception type: parser.runtime,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: apus/crypto: bad P3C magic
 Version: Exception type: parser.runtime,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: apus/crypto: unsupported P3C version 2; expected 1
 Charset length: Exception type: parser.runtime,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: apus/crypto: P3C charset name is too long
 IV length: Exception type: parser.runtime,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: apus/crypto: invalid P3C IV length 0; expected 12 for GCM or 16 for CBC
 Tag length: Exception type: parser.runtime,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: apus/crypto: invalid P3C tag length 0; expected 16 for GCM or 32 for CBC
 No args: Exception type: parser.runtime,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: native method of 'apus/crypto' accepts minimum 1 parameter(s) (0 present)
 Two args: Exception type: parser.runtime,
-Source: p3cInfo,
+Source: tokenInfo,
 Comment: native method of 'apus/crypto' accepts maximum 1 parameter(s) (2 present)

@@ -1,0 +1,23 @@
+@main[]
+$ver[${apus/crypto:versions}]
+$v[$ver.openssl]
+Prefix: ^if(^v.match[^^OpenSSL .+]){ok}{bad}
+$mask[^reflection:tainting[$v]]
+Openssl tainted: ^if(^mask.match[^^0+\z][]){clean}{tainted}
+Gost engine: ^if(^ver.gostEngine.match[^^3\.0\.5\z][]){ok}{bad}
+Gost engine token: ^if(^env:PARSER_VERSION.match[gost-engine/3\.0\.5]){ok}{bad}
+$mask[^reflection:tainting[$ver.gostEngine]]
+Gost engine tainted: ^if(^mask.match[^^0+\z][]){clean}{tainted}
+$gok[$ver.gostAvailable]
+Available: ^if($gok){true}{false}
+Available type: $gok.CLASS_NAME
+
+Fresh hash
+$old[$ver.openssl]
+$ver.openssl[changed]
+$ver2[${apus/crypto:versions}]
+Mutated ignored: ^if($ver2.openssl eq changed){same}{different}
+Fresh openssl: ^if(^ver2.openssl.match[^^OpenSSL .+]){ok}{bad}
+Fresh engine: ^if(^ver2.gostEngine.match[^^3\.0\.5\z][]){ok}{bad}
+$gok2[$ver2.gostAvailable]
+Fresh availability: ^if($gok2){true}{false}

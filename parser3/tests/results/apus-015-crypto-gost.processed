@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 6317
+Content-Length: 6160
 
 Known Kuznyechik-MGM envelope (independent fixture)
 Known: hello P3C
@@ -153,6 +153,3 @@ Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (1 presen
 Arity decrypt four: Exception type: parser.runtime,
 Source: gostDecrypt,
 Comment: native method of 'apus/crypto' accepts maximum 3 parameter(s) (4 present)
-Availability args: Exception type: parser.runtime,
-Source: gostAvailable,
-Comment: native method of 'apus/crypto' accepts maximum 0 parameter(s) (1 present)

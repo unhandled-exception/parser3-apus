@@ -18,6 +18,7 @@ extern Methoded* apus_crypto_class;
 class VApusCrypto: public VStateless_class {
 public: // Value
 	override const char* type() const { return "apus/crypto"; }
+	override Value* get_element(const String& aname);
 
 public: // usage
 	VApusCrypto(): VStateless_class(apus_crypto_class) {}

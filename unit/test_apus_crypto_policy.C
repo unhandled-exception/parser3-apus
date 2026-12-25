@@ -306,7 +306,7 @@ int main() {
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32 + "$", req),
 		Argon2_status::BadFormat);
 
-	// argon2idVerify: принимается только полная PHC-строка из пяти полей
+	// argonVerify: принимается только полная PHC-строка из пяти полей
 	const std::string full_hash =
 		"$argon2id$v=19$m=65536,t=3,p=4$" + salt16 + "$" + hash32;
 	std::string hash32_bytes;
@@ -349,7 +349,7 @@ int main() {
 			Argon2_status::Incomplete);
 	}
 
-	// Битая строка получает тот же статус и текст, что в argon2idCrypt.
+	// Битая строка получает тот же статус и текст, что в argonCrypt.
 	struct BrokenHashString {
 		std::string text;
 		Argon2_status status = Argon2_status::BadFormat;

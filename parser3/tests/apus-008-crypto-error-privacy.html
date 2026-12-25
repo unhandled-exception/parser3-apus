@@ -26,7 +26,7 @@ Charset canary: ^check{^apus/crypto:aesEncrypt[x;$secret;$.charset[$charset]]}[$
 Charset token: ^check{^apus/crypto:aesEncrypt[x;$secret;$.charset[$token]]}[$token]
 Mode secret: ^check{^apus/crypto:aesEncrypt[x;$secret;$.mode[$secret]]}[$secret]
 Format secret: ^check{^apus/crypto:aesEncrypt[x;$secret;$.format[$secret]]}[$secret]
-Genkey secret: ^check{^apus/crypto:aesGenKey[$secret]}[$secret]
+Genkey secret: ^check{^apus/crypto:genKey[$secret]}[$secret]
 Genpassword length: ^check{^apus/crypto:genPassword[$length]}[$length]
 
 @check[jCode;jNeedle]
