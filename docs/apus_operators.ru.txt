@@ -16,14 +16,14 @@ apus/crypto
         ключ AES выводится из secret через HKDF-SHA256; IV/nonce случайный и хранится в конверте
         String с \x00 отклоняется; такие данные шифруйте как бинарный файл
     ^apus/crypto:aesDecrypt[data;secret[;опции]]
-        расшифровывает конверт P3C из P3C token (строки или файла), возвращает tainted String, текстовый или бинарный файл
+        расшифровывает конверт P3C из токена P3C (строки или файла), возвращает tainted String, текстовый или бинарный файл
         принимает только AES-конверты (algo=1/2); Кузнечик-MGM (algo=3) расшифровывает gostDecrypt
         $.format[base64url|base64] проверяет значение опции
         режим, размер ключа, IV, tag и charset читаются из конверта
         на чтении допускаются оба алфавита, whitespace и padding; другие символы — нет
         String с \x00 отклоняется; используйте бинарный конверт
     ^apus/crypto:gostEncrypt[data;secret[;опции]]
-        шифрует строку, текстовый или бинарный файл алгоритмом ГОСТ Кузнечик-MGM (algo=3); возвращает tainted P3C token
+        шифрует строку, текстовый или бинарный файл алгоритмом ГОСТ Кузнечик-MGM (algo=3); возвращает tainted токен P3C
         secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV)
         $.format[base64url|base64] по умолчанию base64url; base64 — стандартный алфавит с padding
         $.charset[charset] кодировка открытого текста, по умолчанию UTF-8; для binary запрещена
@@ -32,7 +32,7 @@ apus/crypto
         провайдер gostprov грузится лениво из каталога бинарника; недоступен -> apus/crypto: GOST provider is not available
         String с \x00 отклоняется; такие данные шифруйте как бинарный файл
     ^apus/crypto:gostDecrypt[data;secret[;опции]]
-        расшифровывает конверт P3C с ГОСТ Кузнечик-MGM (algo=3) из P3C token (строки или файла)
+        расшифровывает конверт P3C с ГОСТ Кузнечик-MGM (algo=3) из токена P3C (строки или файла)
         возвращает tainted String, текстовый или бинарный файл по dtype конверта
         $.format[base64url|base64] проверяет значение опции; на чтении допускаются оба алфавита, whitespace и padding
         String с \x00 отклоняется; используйте бинарный конверт
@@ -47,7 +47,7 @@ apus/crypto
         минимум одна заглавная, строчная, цифра и спецсимвол; первый символ — буква
         источник — OpenSSL RAND (RAND_priv_bytes()); не заменяет genKey
     ^apus/crypto:tokenInfo[токен]
-        читает метаданные конверта P3C из P3C token (строки или файла) без секрета и расшифровки
+        читает метаданные конверта P3C из токена P3C (строки или файла) без секрета и расшифровки
         возвращает hash: version, algo, algoID, mode, kdf, kdfID, bits, dtype, charset,
         ivlen, taglen, bodylen, decryptMethod
         algo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown
@@ -88,7 +88,7 @@ apus/crypto
         GCM: nonce 12, tag 16; CBC: IV 16, PKCS#7, HMAC-SHA256 tag 32;
         Кузнечик-MGM (algo=3): Кузнечик — ГОСТ Р 34.12-2015 (RFC 7801), MGM — Р 1323565.1.026-2019 (RFC 9058);
         keybits 256, MGM ICN 16 байт (старший бит 0), tag 16, HKDF info P3C-GOST-KUZNYECHIK-MGM-256-v1
-        P3C token по умолчанию base64url без padding, по запросу base64 с padding;
+        токен P3C по умолчанию base64url без padding, по запросу base64 с padding;
         чтение принимает оба алфавита
         неверный secret или подмена -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope;
         битый base64 -> base64.format с позицией, в комментарии указан конверт apus/crypto;

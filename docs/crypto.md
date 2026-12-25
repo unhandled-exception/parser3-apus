@@ -294,7 +294,7 @@ AES — симметричный блочный шифр: он шифрует �
 | `bodylen` | длина тела конверта в байтах |
 | `decryptMethod` | `aesDecrypt`, `gostDecrypt` или `none` |
 
-- Строковые поля (`algo`, `mode`, `kdf`, `dtype`, `charset`, `decryptMethod`) помечены как `L_TAINTED`, потому что пришли из недоверенного конверта; числовые поля остаются clean.
+- Строковые поля (`algo`, `mode`, `kdf`, `dtype`, `charset`, `decryptMethod`) помечены как `L_TAINTED`, потому что пришли из недоверенного токена P3C; числовые поля остаются clean.
 - Класс не считает неизвестные `algo`/`kdf` ошибкой: `algo`/`mode`/`kdf` получают значение `unknown`, `algoID`/`kdfID` — фактический номер из заголовка, `decryptMethod` — `none`.
 - Для `algo=3` (Кузнечик-MGM) метод возвращает `decryptMethod=gostDecrypt`; для `algo=1/2` — `aesDecrypt`.
 - Строчные значения `mode`/`bits`/`charset` передавайте обратно в `aesEncrypt`: `$.mode[$info.mode]`, `$.bits[$info.bits]`, `$.charset[$info.charset]` (пустой `charset` означает UTF-8).
