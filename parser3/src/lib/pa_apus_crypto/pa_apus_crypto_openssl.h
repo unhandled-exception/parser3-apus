@@ -45,14 +45,15 @@ std::string argon2id_hash(const unsigned char *password,
 std::string hmac_sha256(const unsigned char *key, std::size_t key_len,
 	std::string_view first_part, std::string_view second_part);
 
-/** Digest with EVP_MD_fetch(md_name). Throws Error with a static message on
-	invalid input or OpenSSL failure. */
+/** Дайджест через EVP_MD_fetch(md_name). При неверном вводе или ошибке
+	OpenSSL бросает Error со статическим сообщением. */
 std::string digest(const char *md_name,
 	const unsigned char *data, std::size_t data_len);
 
-/** HMAC per RFC 2104 over data with key, using EVP_MD_fetch(md_name); works
-	for default provider digests and gostprov Streebog without EVP_MAC.
-	Throws Error with a static message on invalid input or OpenSSL failure. */
+/** HMAC по RFC 2104 по data с ключом key через EVP_MD_fetch(md_name);
+	работает с дайджестами default-провайдера и со Стрибогом из gostprov
+	без EVP_MAC. При неверном вводе или ошибке OpenSSL бросает Error
+	со статическим сообщением. */
 std::string hmac(const char *md_name,
 	const unsigned char *key, std::size_t key_len,
 	const unsigned char *data, std::size_t data_len);

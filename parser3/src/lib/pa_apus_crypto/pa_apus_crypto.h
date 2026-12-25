@@ -147,7 +147,7 @@ enum class KdfId : std::uint8_t {
 	HkdfSha256 = 1
 };
 
-/** Hash algorithm for digest() and hmac(). */
+/** Алгоритм хеширования для digest() и hmac(). */
 enum class Digest_algorithm : std::uint8_t {
 	Unknown = 0,
 	Md5,
@@ -275,16 +275,17 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 	const unsigned char *info, std::size_t info_len,
 	std::size_t output_len);
 
-/** Message digest via OpenSSL EVP_MD_fetch. Streebog algorithms require the
-	vendored GOST provider and fail with PROVIDER_UNAVAILABLE and the static
-	message "GOST provider is not available" when it cannot be loaded.
-	Throws Error with a static message on invalid input or OpenSSL failure. */
+/** Дайджест через OpenSSL EVP_MD_fetch. Для Стрибога нужен вендорный
+	GOST-провайдер; если он не загружается, бросает Error с кодом
+	PROVIDER_UNAVAILABLE и статическим сообщением "GOST provider is not
+	available". При неверном вводе или ошибке OpenSSL бросает Error
+	со статическим сообщением. */
 std::string digest(Digest_algorithm algorithm,
 	const unsigned char *data, std::size_t data_len);
 
-/** HMAC (RFC 2104) over data with key using the fetched EVP_MD for the
-	chosen algorithm; works with default provider digests and gostprov
-	Streebog. Validation and errors match digest(). */
+/** HMAC (RFC 2104) по data с ключом key через fetched EVP_MD
+	выбранного алгоритма; работает с дайджестами default-провайдера и со
+	Стрибогом из gostprov. Проверки и ошибки как у digest(). */
 std::string hmac(Digest_algorithm algorithm,
 	const unsigned char *key, std::size_t key_len,
 	const unsigned char *data, std::size_t data_len);

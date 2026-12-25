@@ -290,5 +290,5 @@ int main() {
 	test_rfc1323565_vector();
 	test_p3c_mgm();
 	test_streebog();
-	TEST_DONE("gost kuznyechik-mgm");
+	TEST_DONE("gost kuznyechik-mgm, streebog");
 }
