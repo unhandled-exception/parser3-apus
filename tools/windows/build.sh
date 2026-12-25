@@ -95,6 +95,7 @@ build_gc() {
 	echo "--- building gc ---"
 	make -j"$jobs"
 	make install
+	cd "$ROOT"
 	rm -rf "$SRC"
 }
 
@@ -119,6 +120,7 @@ build_amqp() {
 		[ -n "$rabbitmq_lib" ] || die "rabbitmq-c did not install a static library"
 		cp "$rabbitmq_lib" "$LIB/amqp/lib/librabbitmq.a"
 	fi
+	cd "$ROOT"
 	rm -rf "$SRC"
 }
 

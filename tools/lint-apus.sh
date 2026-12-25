@@ -87,6 +87,7 @@ echo "--- cppcheck ---"
 for file in $CPPCHECK_FILES $CPPCHECK_C_FILES; do
 	echo "  $file"
 done
+CPPCHECK_FILES_NO_VERSION=$(printf '%s\n' "$CPPCHECK_FILES" | grep -v '^unit/test_version\.C$')
 # Intentional word splitting: paths and flags are plain words.
 $CPPCHECK --quiet --language=c++ --std=c++17 \
 	--enable=warning,performance,portability \
@@ -94,7 +95,16 @@ $CPPCHECK --quiet --language=c++ --std=c++17 \
 	--inline-suppr \
 	--error-exitcode=1 \
 	$CORE_INCLUDES $VERSION_DEFINES \
-	$CPPCHECK_FILES
+	$CPPCHECK_FILES_NO_VERSION
+# test_version.C includes pa_version.h; give cppcheck only src/include for it,
+# keeping upstream headers out of the other files.
+$CPPCHECK --quiet --language=c++ --std=c++17 \
+	--enable=warning,performance,portability \
+	--suppress=missingIncludeSystem \
+	--inline-suppr \
+	--error-exitcode=1 \
+	$CORE_INCLUDES -Iparser3/src/include $VERSION_DEFINES \
+	unit/test_version.C
 if [ -n "$CPPCHECK_C_FILES" ]; then
 	# test_sha2.c is C: clang-tidy runs on C++ files only (T83), so the C test
 	# is covered by cppcheck alone.
