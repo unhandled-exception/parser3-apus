@@ -77,8 +77,8 @@ cd vscode.ext && npm run test:all
 
 Пять пакетов (`root`, `extension`, `server`, `parser`, `catalog`) и
 `package-lock.json` меняются синхронно. На `apus-dev` манифесты держат
-dev-базу `0.7.0-dev`; локальный `npm run package:vsix` вычисляет версию
-`0.7.0-dev.YYYYMMDDHHMM.g<shortsha>[.dirty]` по UTC и подставляет её только в
+dev-базу `0.8.0-dev`; локальный `npm run package:vsix` вычисляет версию
+`0.8.0-dev.YYYYMMDDHHMM.g<shortsha>[.dirty]` по UTC и подставляет её только в
 собранные артефакты: VSIX manifest и встроенный сервер. Отслеживаемые файлы не
 меняются. Суффикс `.dirty` появляется при незакоммиченных изменениях в
 `vscode.ext/`. Чистая релизная версия `X.Y.Z` остаётся без dev-суффикса.
