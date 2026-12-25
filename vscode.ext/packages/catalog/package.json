@@ -1,6 +1,6 @@
 {
   "name": "@parser3-apus/catalog",
-  "version": "0.7.0",
+  "version": "0.8.0-dev",
   "license": "MIT",
   "private": true,
   "main": "dist/index.js",
