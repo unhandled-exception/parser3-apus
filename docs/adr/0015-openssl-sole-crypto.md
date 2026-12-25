@@ -1,8 +1,12 @@
 # OpenSSL обязателен, `cifra` удалена
 
-**Статус:** accepted
+**Статус:** superseded (заменён [ADR 0021](0021-vendored-openssl-gost.md))
 
 **Дата:** 2026-12-15
+
+**Дополнение от 2026-12-25 (T8b, ADR 0021):** OpenSSL 3.5 LTS и `gost-engine`
+вендорятся в `lib_src/` и собираются `apus build` офлайн; системный OpenSSL и
+`libssl-dev` больше не нужны. Решение ниже сохранено как история.
 
 ## Контекст
 

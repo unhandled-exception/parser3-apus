@@ -2,7 +2,7 @@
 
 > **Исторический результат (T69).** Это сравнение `cifra` и OpenSSL показало
 > существенное преимущество OpenSSL и стало причиной полного перехода Apus
-> на OpenSSL: `cifra` удалена, OpenSSL обязателен ([ADR 0015](adr/0015-openssl-sole-crypto.md)).
+> на OpenSSL: `cifra` удалена, OpenSSL обязателен ([ADR 0021](adr/0021-vendored-openssl-gost.md)).
 > Таблица ниже — архивный замер того времени; после удаления `cifra` она не
 > воспроизводится. Запускаемая часть бенчмарка теперь OpenSSL-only.
 
@@ -67,10 +67,12 @@ make -C unit bench BENCH_ARGS='--sizes 0,64,1024 --repeats 3'
 
 Опции бенчмарка: `--sizes LIST` (байты через запятую), `--iterations N|auto`,
 `--repeats N`, `--warmup N`, `--help`. Скрипт `bench-crypto.sh` передаёт их
-OpenSSL-сборке. Если OpenSSL ≥ 3.0 недоступен (нет headers/library), скрипт
-завершается с явной ошибкой. В CI job `linux-amd64` запускает бенчмарк как
-информационный шаг без порогов и без влияния на статус проверки. В контейнере
-его запускает `PLATFORM=linux/amd64 ./docker/run-bench.sh`.
+OpenSSL-сборке с вендорным OpenSSL из `lib/openssl` (собирается на месте
+`tools/apus/build-openssl.sh`). Ошибка сборки или недоступность вендорного
+OpenSSL останавливает бенчмарк с явной ошибкой. В CI job `linux-amd64`
+запускает бенчмарк как информационный шаг без порогов и без влияния на
+статус проверки. В контейнере его запускает
+`PLATFORM=linux/amd64 ./docker/run-bench.sh`.
 
 ## Эталонный прогон (исторический)
 

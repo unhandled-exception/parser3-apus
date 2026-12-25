@@ -712,12 +712,15 @@ COMPILE_APACHE_MODULE_TRUE
 APACHE_CFLAGS
 APACHE_INC
 APACHE
+OPENSSL_LIBS
+OPENSSL_INCLUDES
+APUS_GOST_ENGINE_VERSION
+APUS_OPENSSL_VERSION
+OPENSSL_DIR
 REDIS_LIBS
 REDIS_INCLUDES
 AMQP_LIBS
 AMQP_INCLUDES
-OPENSSL_LIBS
-OPENSSL_INCLUDES
 MIME_LIBS
 MIME_INCLUDES
 XML_LIBS
@@ -885,6 +888,9 @@ CPPFLAGS
 CCC
 CC
 CFLAGS
+OPENSSL_DIR
+APUS_OPENSSL_VERSION
+APUS_GOST_ENGINE_VERSION
 LT_SYS_LIBRARY_PATH
 CXXCPP'
 ac_subdirs_all='src/lib/ltdl'
@@ -1561,6 +1567,7 @@ Optional Packages:
                           RabbitMQ C library (librabbitmq) is installed
   --with-redis=DIR        DIR is the directory where
                           Redis C library (hiredis) is installed
+
   \"--with-sendmail=COMMAND\" forces this command to send mail.
                           example: \"--with-sendmail=/usr/sbin/sendmail -t\"
                           (makes parser ignore user-defined sendmail commands)
@@ -1589,6 +1596,11 @@ Some influential environment variables:
               you have headers in a nonstandard directory <include dir>
   CC          C compiler command
   CFLAGS      C compiler flags
+  OPENSSL_DIR vendored OpenSSL prefix with include/ and lib/
+  APUS_OPENSSL_VERSION
+              vendored OpenSSL version
+  APUS_GOST_ENGINE_VERSION
+              vendored gost-engine version
   LT_SYS_LIBRARY_PATH
               User-defined run-time library search path.
   CXXCPP      C++ preprocessor
@@ -7266,38 +7278,54 @@ fi
 
 
 
-# System OpenSSL >= 3.0 is mandatory as the sole crypto backend.
+
 # Check whether --with-openssl was given.
 if test ${with_openssl+y}
 then :
   withval=$with_openssl;
-    as_fn_error $? "--with-openssl is no longer supported: OpenSSL >= 3.0 is always required; remove the flag" "$LINENO" 5
+    as_fn_error $? "--with-openssl is no longer supported: OpenSSL is vendored from lib_src/ and built by apus build; remove the flag" "$LINENO" 5
+
 fi
+
 
 # Check whether --with-system-openssl was given.
 if test ${with_system_openssl+y}
 then :
   withval=$with_system_openssl;
-    as_fn_error $? "--with-system-openssl is no longer supported: OpenSSL >= 3.0 is always required; remove the flag" "$LINENO" 5
+    as_fn_error $? "--with-system-openssl is no longer supported: OpenSSL is vendored from lib_src/ and built by apus build; remove the flag" "$LINENO" 5
+
 fi
 
-OPENSSL_INCLUDES=""
-OPENSSL_LIBS=""
-if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists openssl; then
-    OPENSSL_INCLUDES=`pkg-config --cflags openssl`
-    OPENSSL_LIBS="`pkg-config --libs-only-L openssl` -lcrypto"
-else
-    OPENSSL_INCLUDES=""
-    OPENSSL_LIBS="-lcrypto"
+
+
+
+
+
+if test -z "$OPENSSL_DIR" || test ! -f "$OPENSSL_DIR/include/openssl/evp.h"; then
+    as_fn_error $? "OpenSSL is vendored from lib_src/ and built by apus build; OPENSSL_DIR must point at its prefix" "$LINENO" 5
 fi
-{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for OpenSSL >= 3.0" >&5
-printf %s "checking for OpenSSL >= 3.0... " >&6; }
+if test -z "$APUS_OPENSSL_VERSION" || test -z "$APUS_GOST_ENGINE_VERSION"; then
+    as_fn_error $? "APUS_OPENSSL_VERSION and APUS_GOST_ENGINE_VERSION must be set by apus build" "$LINENO" 5
+fi
+
+printf "%s\n" "#define APUS_OPENSSL_VERSION $APUS_OPENSSL_VERSION" >>confdefs.h
+
+
+printf "%s\n" "#define APUS_GOST_ENGINE_VERSION $APUS_GOST_ENGINE_VERSION" >>confdefs.h
+
+
+OPENSSL_INCLUDES="-I$OPENSSL_DIR/include"
+OPENSSL_LIBS="-L$OPENSSL_DIR/lib -lcrypto"
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for vendored OpenSSL $APUS_OPENSSL_VERSION" >&5
+printf %s "checking for vendored OpenSSL $APUS_OPENSSL_VERSION... " >&6; }
 SAVE_LIBS=$LIBS
 SAVE_CPPFLAGS=$CPPFLAGS
 LIBS="$OPENSSL_LIBS $LIBS"
 CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
+
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
+
 #include <openssl/core_names.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
@@ -7307,9 +7335,11 @@ CPPFLAGS="$OPENSSL_INCLUDES $CPPFLAGS"
 #if OPENSSL_VERSION_NUMBER < 0x30000000L
 #error OpenSSL 3.0 or newer is required
 #endif
+
 int
 main (void)
 {
+
 EVP_CIPHER *c = EVP_CIPHER_fetch(0, "AES-256-GCM", 0);
 EVP_KDF *k = EVP_KDF_fetch(0, "HKDF", 0);
 EVP_MAC *m = EVP_MAC_fetch(0, "HMAC", 0);
@@ -7318,27 +7348,89 @@ EVP_MD *d = EVP_MD_fetch(0, "SHA256", 0);
 (void)k;
 (void)m;
 (void)d;
+
   ;
   return 0;
 }
 _ACEOF
 if ac_fn_c_try_link "$LINENO"
 then :
-  { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+
+            { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
 printf "%s\n" "yes" >&6; }
-            printf "%s\n" "#define WITH_OPENSSL /**/" >>confdefs.h
+
+printf "%s\n" "#define WITH_OPENSSL /**/" >>confdefs.h
+
 
 else case e in #(
-  e) { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+  e)
+            { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
 printf "%s\n" "no" >&6; }
-            as_fn_error $? "OpenSSL >= 3.0 headers and libcrypto are required (install libssl-dev)" "$LINENO" 5
+            as_fn_error $? "vendored OpenSSL $APUS_OPENSSL_VERSION headers and libcrypto are required under OPENSSL_DIR" "$LINENO" 5
+
    ;;
 esac
 fi
 rm -f core conftest.err conftest.$ac_objext conftest.beam \
     conftest$ac_exeext conftest.$ac_ext
+
+{ printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking that OpenSSL headers match vendored $APUS_OPENSSL_VERSION" >&5
+printf %s "checking that OpenSSL headers match vendored $APUS_OPENSSL_VERSION... " >&6; }
+ac_ext=cpp
+ac_cpp='$CXXCPP $CPPFLAGS'
+ac_compile='$CXX -c $CXXFLAGS $CPPFLAGS conftest.$ac_ext >&5'
+ac_link='$CXX -o conftest$ac_exeext $CXXFLAGS $CPPFLAGS $LDFLAGS conftest.$ac_ext $LIBS >&5'
+ac_compiler_gnu=$ac_cv_cxx_compiler_gnu
+
+
+
+  cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#include <openssl/opensslv.h>
+constexpr bool apus_version_streq(const char *a, const char *b) {
+    return *a == *b && (*a == '\0' || apus_version_streq(a + 1, b + 1));
+}
+
+int
+main (void)
+{
+
+static_assert(apus_version_streq(OPENSSL_VERSION_STR, "$APUS_OPENSSL_VERSION"),
+    "OpenSSL headers version must match the vendored version");
+
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_cxx_try_compile "$LINENO"
+then :
+
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+printf "%s\n" "yes" >&6; }
+
+else case e in #(
+  e)
+    { printf "%s\n" "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf "%s\n" "no" >&6; }
+    as_fn_error $? "OpenSSL headers version does not match vendored $APUS_OPENSSL_VERSION" "$LINENO" 5
+
+   ;;
+esac
+fi
+rm -f core conftest.err conftest.$ac_objext conftest.beam conftest.$ac_ext
+
+ac_ext=c
+ac_cpp='$CPP $CPPFLAGS'
+ac_compile='$CC -c $CFLAGS $CPPFLAGS conftest.$ac_ext >&5'
+ac_link='$CC -o conftest$ac_exeext $CFLAGS $CPPFLAGS $LDFLAGS conftest.$ac_ext $LIBS >&5'
+ac_compiler_gnu=$ac_cv_c_compiler_gnu
+
 LIBS=$SAVE_LIBS
 CPPFLAGS=$SAVE_CPPFLAGS
+
+
+
 
 
 # Check whether --with-sendmail was given.

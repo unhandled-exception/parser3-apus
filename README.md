@@ -78,8 +78,10 @@ AES-GCM, AES-CBC, `aesEncrypt`, `aesDecrypt`, `aesGenKey`, `genPassword`,
 `argon2idCrypt`, `argon2idVerify`, `opensslVersion` и `p3cInfo` работают;
 временный `apus/legacy` восстановлен для миграции старых данных. Публичные
 методы `apus/crypto` переименованы в camelCase (ADR 0020), старые
-kebab-имена удалены без алиасов. Криптография опирается на обязательный
-системный OpenSSL ≥ 3.0 (ADR 0015), Argon2id остаётся vendored.
+kebab-имена удалены без алиасов. Криптография опирается на вендорный
+OpenSSL 3.5 LTS (3.5.10) и `gost-engine` v3.0.5 (ADR 0021); Argon2id остаётся
+vendored. Сборка идёт офлайн из `lib_src/` и не требует системного
+`libssl-dev`.
 Экспериментальный класс на Parser3 `apusArgparse` (`lab/argparse/`) — порт
 публичного интерфейса Python `argparse`. Формат конверта P3C проверяют
 независимые реализации на Python/Go. Код не аудирован: в production не
@@ -90,7 +92,7 @@ kebab-имена удалены без алиасов. Криптография 
 - Платформы: Linux — CI `linux/amd64` и Docker-стенд `linux/arm64`; macOS —
   нативная сборка вручную; Windows — полная сборка Parser3 в MSYS2/MinGW
   (`tools/windows/build.sh`, `parser3/tests/run_tests.cmd`) и unit-тесты
-  crypto core (`unit/build-msvc.cmd` / `unit/Makefile`), OpenSSL обязателен.
+  crypto core (`unit/build-msvc.cmd` / `unit/Makefile`) с вендорным OpenSSL.
 - `0.5.0` не включает upstream-патч (T7) — он остаётся отдельной задачей.
 - Устаревший `apus/legacy` удаляется только по явному решению владельца после
   миграции данных.
@@ -114,8 +116,10 @@ parser3/        upstream Parser3 (единственное, что уходит 
 apus            входная точка: `apus build`, `apus test`, `apus --version`
 tools/          генерация тест-векторов, линтер, синхронизация upstream, чистка веток
 tools/apus/     команды `apus build`/`apus test` и их помощники
-tools/windows/  полная сборка Parser3 в MSYS2/MinGW (`build.sh`, `adapt-mingw.sh`)
-lib_src/        вендорные архивы библиотек + SHA256SUMS (в git)
+tools/windows/  полная сборка Parser3 в MSYS2/MinGW (`build.sh`, `adapt-mingw.sh`,
+                `build-openssl.cmd` для MSVC unit-сборок)
+lib_src/        вендорные архивы библиотек (включая OpenSSL, gost-engine, libprov)
+                + SHA256SUMS и уведомления (в git)
 lib/            собранные библиотеки (gitignore)
 build/          распаковка, копия parser3, staging, receipt (gitignore)
 bin/            результат сборки: parser3, charsets, auto.p.dist (gitignore)
@@ -181,15 +185,17 @@ git branch -u origin/apus-dev apus-dev
 ./apus build --help   # все ключи, паритет с parser3/buildall
 ```
 
-Для сборки нужен системный OpenSSL ≥ 3.0: headers и `libcrypto` (на
-Debian/Ubuntu — пакет `libssl-dev`). `pkg-config`, если установлен, ищет flags.
-OpenSSL — единственная криптобиблиотека Apus (ADR 0015); прежние флаги
-`--with-system-openssl` и `--with-openssl` удалены и отвергаются. Бинарник
-динамически зависит от `libcrypto` (в Windows unit-сборках — от
-`libcrypto-<major>-x64.dll`), а токен `openssl` всегда есть в строке версии.
-Argon2id остаётся vendored reference Argon2. Подробности — в
-[`docs/crypto.md`](docs/crypto.md) и
-[ADR 0015](docs/adr/0015-openssl-sole-crypto.md).
+`./apus build` собирает вендорные OpenSSL 3.5.10 и `gost-engine` v3.0.5 из
+`lib_src/` (ADR 0021); системный OpenSSL и `libssl-dev` не нужны. `cmake` и
+`perl` обязательны всегда, сборка идёт офлайн и проверяет `SHA256SUMS`.
+Прежние флаги `--with-system-openssl` и `--with-openssl` удалены и
+отвергаются. В строке версии (`bin/parser3 -h`, `$env:PARSER_VERSION`) всегда
+есть токены `openssl/<ver>` и `gost-engine/<ver>`, например
+`openssl/3.5.10 gost-engine/3.0.5`; они формируются из версий вендорных
+архивов. `^apus/crypto:opensslVersion[]` возвращает runtime-версию вендорного
+OpenSSL. Argon2id остаётся vendored reference Argon2 до отдельного T8e.
+Подробности — в [`docs/crypto.md`](docs/crypto.md) и
+[ADR 0021](docs/adr/0021-vendored-openssl-gost.md).
 
 В CI тот же набор задан явно в `.github/workflows/ci.yml` через
 `APUS_BUILD_OPTIONS`; Linux-прогон один — `linux-amd64`.
@@ -198,12 +204,17 @@ Argon2id остаётся vendored reference Argon2. Подробности —
 `lib_src/SHA256SUMS`; сеть при сборке не нужна. Библиотеки собираются в
 `lib/<name>/`, Parser3 — в копии `build/parser3/`, которая обновляется
 инкрементально, поэтому `parser3/` остаётся чистым. Результат сборки —
-`bin/parser3`, `bin/charsets/` и `bin/auto.p.dist`.
+`bin/parser3`, `bin/charsets/`, `bin/auto.p.dist` и управляемый сборкой
+`bin/lib/`: на Unix там лежат `libcrypto.so.3` (macOS —
+`libcrypto.3.dylib`) и `gostprov.so`/`gostprov.dylib`, а RPATH бинарника
+указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `--prefix` переносит
+весь `bin/` целиком; `bin/charsets/` и `auto.p` сборка не трогает.
 
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`,
 `--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты)
 работают как раньше, остальные опции уходят в `configure`. Ключи
-`--with-system-openssl` и `--with-openssl` удалены: OpenSSL обязателен всегда.
+`--with-system-openssl` и `--with-openssl` удалены: OpenSSL вендорится и
+всегда собирается из `lib_src/`.
 `--with-apache` и `--direct-download` намеренно не поддерживаются — см.
 `docs/adr/0006-hermetic-apus-build.md`.
 
@@ -234,7 +245,8 @@ upstream `pa_memory.h`. Выбранный набор печатается в �
 в [ADR 0018](docs/adr/0018-hardening-flags.md) и
 [`docs/research/366-hardening-flags.md`](docs/research/366-hardening-flags.md).
 
-AMQP требует `cmake`. Для ручного запуска скопируйте `bin/auto.p.dist` в
+`cmake` нужен всегда: им собирается `gost-engine` (и `rabbitmq-c` при
+`--with-amqp`). Для ручного запуска скопируйте `bin/auto.p.dist` в
 `bin/auto.p` или передайте свой `-f config`.
 
 ### Windows (MSYS2/MinGW)
@@ -242,25 +254,26 @@ AMQP требует `cmake`. Для ручного запуска скопиру
 Полная сборка Parser3/Apus под Windows идёт в MSYS2 в окружении `MINGW64`:
 
 ```sh
-pacman -S --needed base-devel mingw-w64-x86_64-gcc mingw-w64-x86_64-openssl \
+pacman -S --needed base-devel mingw-w64-x86_64-gcc perl \
   mingw-w64-x86_64-pkgconf mingw-w64-x86_64-pcre2 mingw-w64-x86_64-libxml2 \
   mingw-w64-x86_64-libxslt mingw-w64-x86_64-hiredis mingw-w64-x86_64-cmake \
   diffutils
 ./tools/windows/build.sh
 ```
 
-Скрипт собирает Boehm GC и rabbitmq-c из `lib_src/` (пакетов
-`mingw-w64-x86_64-gc` и `mingw-w64-x86_64-rabbitmq-c` в репозитории MINGW64
-нет), берёт PCRE2, libxml2/libxslt, hiredis и OpenSSL ≥ 3.0 из `/mingw64` и
-собирает Parser3 в копии `build/windows/parser3`. Перед `configure` скрипт
-вызывает `tools/windows/adapt-mingw.sh`, который применяет MinGW-адаптацию
-только к этой копии и проверяет каждый ожидаемый шаблон; отслеживаемый
-`parser3/` остаётся чистым, кроме тестовых `run_tests.cmd` и
+Скрипт собирает Boehm GC, rabbitmq-c, OpenSSL 3.5 и `gost-engine` из
+`lib_src/` (пакетов `mingw-w64-x86_64-gc` и `mingw-w64-x86_64-rabbitmq-c` в
+репозитории MINGW64 нет), берёт PCRE2, libxml2/libxslt и hiredis из
+`/mingw64` и собирает Parser3 в копии `build/windows/parser3`. Перед
+`configure` скрипт вызывает `tools/windows/adapt-mingw.sh`, который применяет
+MinGW-адаптацию только к этой копии и проверяет каждый ожидаемый шаблон;
+отслеживаемый `parser3/` остаётся чистым, кроме тестовых `run_tests.cmd` и
 `cat-windows.sh` (ADR 0019). Бинарник —
-`build/windows/parser3/src/targets/cgi/parser3.exe`, токен `openssl` в
-строке версии обязателен. Safe mode отключён, как в MSVC-сборке: у Windows
-нет POSIX-владельцев файлов. Legacy-проекты VS2008 (`parser3.sln`, `.vcproj`)
-не используются.
+`build/windows/parser3/src/targets/cgi/parser3.exe`; рядом с ним лежат
+`libcrypto-3-x64.dll` и `gostprov.dll`, а в строке версии обязательны токены
+`openssl/<ver>` и `gost-engine/<ver>`. Safe mode отключён, как в MSVC-сборке:
+у Windows нет POSIX-владельцев файлов. Legacy-проекты VS2008 (`parser3.sln`,
+`.vcproj`) не используются.
 
 Тесты запускает `parser3/tests/run_tests.cmd` из MSYS2-оболочки:
 
@@ -280,8 +293,9 @@ DIFF_DIR="$(cygpath -w /usr/bin)" cmd //c run_tests.cmd
 из корня репозитория. Тесты ждут часовой пояс GMT+3.
 
 После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в
-системе), что bundled-библиотеки слинкованы статически. Если бинарник
-подтянул системную копию, сборка падает (`tools/apus/check-links.sh`).
+системе), что bundled-библиотеки слинкованы статически, а `libcrypto`
+загружается из `bin/lib`, а не из системы. Если контракт нарушен, сборка
+падает (`tools/apus/check-links.sh`).
 
 Docker-стенд запускает тот же `apus build` под linux/arm64; профиль тоже
 задают явно:
@@ -432,10 +446,10 @@ Claude Code и Codex в репозитории есть плагин-мани�
 
 - `docs/plan/parser3-apus.md` — требования, API, формат P3C и порядок тикетов.
 - `GLOSSARY.md` — доменные термины.
-- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, camelCase публичных имён `apus/*`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, OpenSSL как единственная криптобиблиотека, миграция legacy, релизы, версионирование расширения и скиллов).
+- `docs/adr/` — принятые решения (charset, AAD, HKDF, Argon2id, namespace `apus/`, camelCase публичных имён `apus/*`, тексты ошибок, гигиена секретов, уровни тестов, герметичная сборка, вендоринг OpenSSL и `gost-engine`, миграция legacy, релизы, версионирование расширения и скиллов).
 - `docs/agents/release.md` — чек-лист выпуска релиза.
 - `docs/agents/docs-style.md` — редакционная политика документации: скилл `ru-text`, принципы стиля, типографика, проверка текстов в `code-review` и правило двуязычных документов.
-- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, обязательному OpenSSL, Windows и временному мосту `apus/legacy`.
+- `docs/crypto.md` — пользовательская документация по AES-GCM/CBC/genkey, вендорному OpenSSL, Windows и временному мосту `apus/legacy`.
 - `docs/apus_operators.txt`, `docs/apus_operators.ru.txt` — справочник встроенных классов и методов форка в формате `operators` (включая временный `apus/legacy`); английская и русская версии.
 - `docs/crypto-bench.md` — исторический прогон `cifra` vs OpenSSL, который привёл к переходу на OpenSSL, и методика OpenSSL-only бенчмарка.
 - `docs/parser3-bench.md` — бенчмарк Parser3: методика, опции, ограничения и базовый отчёт.
@@ -451,9 +465,9 @@ GitHub Actions: `changes` вычисляет области `core`/`harness`/`li
 `vscode`/`catalog`/`windows` через `git diff --name-only`. Изменения
 `.github/workflows/**` включают все области, docs-only не запускает тяжёлые
 job'ы. Core-job'ы идут только при изменениях `core`: `unit-linux` (gcc + clang,
-без Docker), `unit-macos` (macOS, `test_timer`, OpenSSL из Homebrew),
-`linux/amd64` Docker, `reference`, Windows `windows-msvc` / `windows-msys2`
-для crypto unit-тестов (OpenSSL обязателен). `harness-sh` (shell-тесты
+без Docker), `unit-macos` (macOS, `test_timer`), `linux/amd64` Docker,
+`reference`, Windows `windows-msvc` / `windows-msys2` для crypto unit-тестов
+(OpenSSL собирается из `lib_src/`). `harness-sh` (shell-тесты
 `unit/sh/`) запускается при `core` или `harness`, `lint` (cppcheck, clang-tidy
 и ASan/UBSan для Apus-кода) — при `core` или `lint`. Для `skills` запускается
 `skills-check` (`unit/sh/t-skills-version.sh` и `unit/sh/t-project-skills.sh`,
@@ -479,8 +493,10 @@ job'ы. Core-job'ы идут только при изменениях `core`: `u
 
 - `parser3/` — GPLv2, см. `parser3/COPYING`.
 - Bundled-библиотеки `gc`, `pcre2`, `libxml2`, `libxslt`, `glib`, `gmime`,
-  `rabbitmq-c`, `hiredis` лежат в `lib_src/` исходниками под своими
-  лицензиями (см. `lib_src/README.md`); бинарных артефактов в репозитории нет.
+  `rabbitmq-c`, `hiredis`, а также OpenSSL (Apache-2.0), `gost-engine`
+  (Apache-2.0) и `libprov` (CC0-1.0) лежат в `lib_src/` исходниками под
+  своими лицензиями (см. `lib_src/README.md` и
+  `lib_src/THIRD_PARTY_NOTICES.md`); бинарных артефактов в репозитории нет.
 - `lab/` — MIT, см. `lab/LICENSE.md`; лицензия распространяется на все версии,
   включая прошлые. Сторонние компоненты и атрибуцию перечисляют
   `lab/THIRD_PARTY_NOTICES.md` и `lab/argparse/THIRD_PARTY_NOTICES.md`.

@@ -460,25 +460,31 @@ AC_SUBST(REDIS_INCLUDES)
 AC_SUBST(REDIS_LIBS)
 
 
-dnl System OpenSSL >= 3.0 is mandatory as the sole crypto backend.
-dnl Old explicit flags are parsed only to emit a clear error, not listed in --help.
+dnl Vendored OpenSSL is built by apus build / tools/windows/build.sh from
+dnl lib_src/; old system-OpenSSL flags stay rejected with a clear hint.
 AC_ARG_WITH([openssl], [], [
-    AC_MSG_ERROR([--with-openssl is no longer supported: OpenSSL >= 3.0 is always required; remove the flag])
+    AC_MSG_ERROR([--with-openssl is no longer supported: OpenSSL is vendored from lib_src/ and built by apus build; remove the flag])
 ])
 AC_ARG_WITH([system-openssl], [], [
-    AC_MSG_ERROR([--with-system-openssl is no longer supported: OpenSSL >= 3.0 is always required; remove the flag])
+    AC_MSG_ERROR([--with-system-openssl is no longer supported: OpenSSL is vendored from lib_src/ and built by apus build; remove the flag])
 ])
 
-OPENSSL_INCLUDES=""
-OPENSSL_LIBS=""
-if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists openssl; then
-    OPENSSL_INCLUDES=`pkg-config --cflags openssl`
-    OPENSSL_LIBS="`pkg-config --libs-only-L openssl` -lcrypto"
-else
-    OPENSSL_INCLUDES=""
-    OPENSSL_LIBS="-lcrypto"
+AC_ARG_VAR([OPENSSL_DIR], [vendored OpenSSL prefix with include/ and lib/])
+AC_ARG_VAR([APUS_OPENSSL_VERSION], [vendored OpenSSL version])
+AC_ARG_VAR([APUS_GOST_ENGINE_VERSION], [vendored gost-engine version])
+
+if test -z "$OPENSSL_DIR" || test ! -f "$OPENSSL_DIR/include/openssl/evp.h"; then
+    AC_MSG_ERROR([OpenSSL is vendored from lib_src/ and built by apus build; OPENSSL_DIR must point at its prefix])
 fi
-AC_MSG_CHECKING([for OpenSSL >= 3.0])
+if test -z "$APUS_OPENSSL_VERSION" || test -z "$APUS_GOST_ENGINE_VERSION"; then
+    AC_MSG_ERROR([APUS_OPENSSL_VERSION and APUS_GOST_ENGINE_VERSION must be set by apus build])
+fi
+AC_DEFINE_UNQUOTED([APUS_OPENSSL_VERSION], [$APUS_OPENSSL_VERSION], [vendored OpenSSL version])
+AC_DEFINE_UNQUOTED([APUS_GOST_ENGINE_VERSION], [$APUS_GOST_ENGINE_VERSION], [vendored gost-engine version])
+
+OPENSSL_INCLUDES="-I$OPENSSL_DIR/include"
+OPENSSL_LIBS="-L$OPENSSL_DIR/lib -lcrypto"
+AC_MSG_CHECKING([for vendored OpenSSL $APUS_OPENSSL_VERSION])
 SAVE_LIBS=$LIBS
 SAVE_CPPFLAGS=$CPPFLAGS
 LIBS="$OPENSSL_LIBS $LIBS"
@@ -504,11 +510,28 @@ EVP_MD *d = EVP_MD_fetch(0, "SHA256", 0);
 (void)d;
         ], [
             AC_MSG_RESULT(yes)
-            AC_DEFINE(WITH_OPENSSL,,use system OpenSSL)
+            AC_DEFINE(WITH_OPENSSL,,use vendored OpenSSL)
         ], [
             AC_MSG_RESULT(no)
-            AC_MSG_ERROR([OpenSSL >= 3.0 headers and libcrypto are required (install libssl-dev)])
+            AC_MSG_ERROR([vendored OpenSSL $APUS_OPENSSL_VERSION headers and libcrypto are required under OPENSSL_DIR])
         ])
+AC_MSG_CHECKING([that OpenSSL headers match vendored $APUS_OPENSSL_VERSION])
+AC_LANG_PUSH([C++])
+PA_TRY_COMPILE([
+#include <openssl/opensslv.h>
+constexpr bool apus_version_streq(const char *a, const char *b) {
+    return *a == *b && (*a == '\0' || apus_version_streq(a + 1, b + 1));
+}
+],[
+static_assert(apus_version_streq(OPENSSL_VERSION_STR, "$APUS_OPENSSL_VERSION"),
+    "OpenSSL headers version must match the vendored version");
+],[
+    AC_MSG_RESULT(yes)
+],[
+    AC_MSG_RESULT(no)
+    AC_MSG_ERROR([OpenSSL headers version does not match vendored $APUS_OPENSSL_VERSION])
+])
+AC_LANG_POP([C++])
 LIBS=$SAVE_LIBS
 CPPFLAGS=$SAVE_CPPFLAGS
 

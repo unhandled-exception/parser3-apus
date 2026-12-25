@@ -46,7 +46,16 @@
 #else
 #	define PA_FEATURE_MAILRECEIVE ""
 #endif
-// OpenSSL >= 3.0 is always required (ADR 0015), so the token is always present.
-#define PA_FEATURE_OPENSSL " openssl"
+// Vendored OpenSSL and gost-engine are always present (ADR 0021). Versions
+// arrive from the build as bare tokens and become feature tokens here.
+#ifndef APUS_OPENSSL_VERSION
+#	error "APUS_OPENSSL_VERSION must be defined by the build"
+#endif
+#ifndef APUS_GOST_ENGINE_VERSION
+#	error "APUS_GOST_ENGINE_VERSION must be defined by the build"
+#endif
+#define PA_APUS_STR_IMPL(value) #value
+#define PA_APUS_STR(value) PA_APUS_STR_IMPL(value)
+#define PA_FEATURE_OPENSSL " openssl/" PA_APUS_STR(APUS_OPENSSL_VERSION) " gost-engine/" PA_APUS_STR(APUS_GOST_ENGINE_VERSION)
 
 #define PARSER_VERSION_WITH_FEATURES PARSER_VERSION PA_FEATURE_SAFE_MODE PA_FEATURE_RESPONSE_TIMEOUT PA_FEATURE_XML PA_FEATURE_AMQP PA_FEATURE_REDIS PA_FEATURE_MAILRECEIVE PA_FEATURE_OPENSSL

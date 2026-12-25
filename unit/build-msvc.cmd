@@ -1,6 +1,6 @@
 @echo off
-rem OpenSSL >= 3.0 is required. Set OPENSSL_DIR to a prefix with include/ and
-rem lib/ (vcpkg, MSYS2 or another x64 build with the import library and DLL).
+rem OpenSSL is vendored: tools\windows\build-openssl.cmd builds lib\openssl
+rem from lib_src/ (headers, import library and DLL).
 setlocal EnableExtensions
 if not exist build mkdir build
 if not "%~1"=="" (
@@ -10,10 +10,9 @@ if not "%~1"=="" (
 
 set "INCLUDES=/Iparser3\src\lib\pa_apus_crypto /Iparser3\src\lib\argon2 /Iparser3\src\include /Iparser3\src\lib\md5 /Iparser3\src\classes /Iunit"
 set "ARGON2_OBJ=build\argon2.obj build\blake2b.obj build\core.obj build\encoding.obj build\ref.obj build\thread.obj"
-if "%OPENSSL_DIR%"=="" (
-	echo build-msvc: OPENSSL_DIR with include and lib directories is required 1>&2
-	exit /b 1
-)
+set "OPENSSL_DIR=%CD%\lib\openssl"
+call "%CD%\tools\windows\build-openssl.cmd"
+if errorlevel 1 exit /b 1
 if not exist "%OPENSSL_DIR%\include\openssl\evp.h" (
 	echo build-msvc: OpenSSL headers not found in "%OPENSSL_DIR%\include" 1>&2
 	exit /b 1
@@ -68,8 +67,30 @@ if "%OPENSSL_DLL_FOUND%"=="0" (
 	)
 )
 
+set "OPENSSL_VERSION="
+for /f "tokens=1" %%V in ('type "%OPENSSL_DIR%\.apus-version" 2^>nul') do if not defined OPENSSL_VERSION set "OPENSSL_VERSION=%%V"
+if not defined OPENSSL_VERSION (
+	echo build-msvc: cannot read OpenSSL version from "%OPENSSL_DIR%\.apus-version" 1>&2
+	exit /b 1
+)
+set "GOST_ENGINE_ARCHIVE="
+for %%F in ("lib_src\gost-engine-*.tar.gz") do (
+	if defined GOST_ENGINE_ARCHIVE (
+		echo build-msvc: expected exactly one lib_src\gost-engine-*.tar.gz 1>&2
+		exit /b 1
+	)
+	set "GOST_ENGINE_ARCHIVE=%%~nxF"
+)
+if not defined GOST_ENGINE_ARCHIVE (
+	echo build-msvc: lib_src\gost-engine-*.tar.gz not found 1>&2
+	exit /b 1
+)
+set "GOST_ENGINE_VERSION=%GOST_ENGINE_ARCHIVE:gost-engine-=%"
+set "GOST_ENGINE_VERSION=%GOST_ENGINE_VERSION:.tar.gz=%"
+if "%GOST_ENGINE_VERSION:~0,1%"=="v" set "GOST_ENGINE_VERSION=%GOST_ENGINE_VERSION:~1%"
+
 set "CRYPTO_OBJ=build\pa_apus_crypto.obj build\pa_apus_crypto_openssl.obj"
-set "OPENSSL_CL_FLAGS=/DWITH_OPENSSL /std:c++17 /I"%OPENSSL_DIR%\include""
+set "OPENSSL_CL_FLAGS=/DWITH_OPENSSL /std:c++17 /I"%OPENSSL_DIR%\include" /DAPUS_OPENSSL_VERSION=%OPENSSL_VERSION% /DAPUS_GOST_ENGINE_VERSION=%GOST_ENGINE_VERSION%"
 rem /WX включает -Werror для ядра crypto и C++-тестов.
 set "STRICT_CL_FLAGS=%OPENSSL_CL_FLAGS% /WX"
 set "OPENSSL_LINK="%OPENSSL_LIB%""

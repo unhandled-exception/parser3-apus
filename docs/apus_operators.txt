@@ -30,7 +30,7 @@ apus/crypto
         at least one upper, lower, digit and symbol; first char is always a letter
         generated from OpenSSL RAND (RAND_priv_bytes()); not a replacement for aesGenKey
     ^apus/crypto:opensslVersion[]
-        returns the tainted runtime OpenSSL version (OpenSSL_version), e.g. OpenSSL 3.0.2 15 Mar 2022
+        returns the tainted runtime OpenSSL version (OpenSSL_version), e.g. OpenSSL 3.5.10 1 Dec 2026
         excludes compile-time string, build paths, platform, CPU and provider/algorithm lists
     ^apus/crypto:p3cInfo[token]
         inspects P3C envelope metadata from a P3C token (string or file) without a secret or decryption

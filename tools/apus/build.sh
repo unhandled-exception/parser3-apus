@@ -6,7 +6,8 @@
 # Parser3 itself is configured and built in an incremental copy under
 # build/parser3/, so the tracked parser3/ tree stays pristine. The binary,
 # the charsets and the auto.p sample are installed into <prefix>/bin.
-# System OpenSSL >= 3.0 headers and libcrypto are required (libssl-dev).
+# Vendored OpenSSL 3.5 and gost-engine are built from lib_src/ (cmake is
+# required); no system OpenSSL headers or libcrypto are used.
 #
 # Parity: the buildall flags are accepted with the same meaning. Deliberate
 # deviations — no Apache module, no downloads at build time, no
@@ -46,20 +47,23 @@ die() {
 	exit 1
 }
 
+. "$ROOT/tools/apus/vendored.sh"
+
 usage() {
 	cat <<'EOF'
 Usage: apus build [options] [configure options ...]
 
 Sources: lib_src/ (vendored, checksummed). Output: ./bin/parser3,
 ./bin/charsets, ./bin/auto.p.dist. Libraries are built into ./lib/<name>.
-Requires system OpenSSL >= 3.0 headers and libcrypto (libssl-dev).
+Vendored OpenSSL and gost-engine are built from lib_src/; cmake and perl are required.
+Runtime libraries land in <prefix>/bin/lib (Unix) next to parser3.
 
 buildall-compatible options:
   --without-xml                 do not build/link bundled libxml2+libxslt
   --without-pcre2               use bundled PCRE1 instead of PCRE2
   --with-mailreceive            build bundled glib+gmime
   --with-system-mailreceive     link against the system gmime
-  --with-amqp                   build bundled rabbitmq-c (needs cmake)
+  --with-amqp                   build bundled rabbitmq-c
   --with-system-amqp            link against the system rabbitmq-c
   --with-redis                  build bundled hiredis
   --with-system-redis           link against the system hiredis
@@ -70,7 +74,7 @@ Not supported (deliberate deviation from buildall):
   --with-apache                 the Apache module is not built
   --direct-download             sources are vendored in lib_src/
   --with-openssl, --with-system-openssl
-                                removed: OpenSSL >= 3.0 is always required
+                                removed: OpenSSL is vendored and always built
 
 Apus options:
   -j, --jobs N                  parallel build jobs for bundled libraries
@@ -81,7 +85,8 @@ Apus options:
   --rebuild                     remove build/ and lib/, then build
   --verify                      rebuild bundled libraries from scratch
                                 (checksums are always verified)
-  --print-config                print the canonical "build:" line and exit
+  --print-config                print the canonical "build:" line and the
+                                vendored OpenSSL/gost-engine versions, then exit
   --lto                         enable LTO for the Parser3 C++ build only
                                 (GCC, Clang or Apple Clang; vendored
                                 libraries stay without LTO)
@@ -130,7 +135,7 @@ while [ $# -gt 0 ]; do
 		--with-redis) build_redis=bundled ;;
 		--with-system-redis) build_redis=system ;;
 		--with-openssl|--with-openssl=*|--with-system-openssl|--with-system-openssl=*)
-			die "$arg is no longer supported: system OpenSSL >= 3.0 is always required; remove the flag"
+			die "$arg is no longer supported: OpenSSL is vendored from lib_src/ and built by apus build; remove the flag"
 			;;
 		--strip) build_strip=1 ;;
 		--lto) build_lto=1 ;;
@@ -199,7 +204,7 @@ case "$PREFIX" in
 esac
 
 if [ -z "$jobs" ]; then
-	jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1)
+	jobs=$(apus_default_jobs)
 fi
 [ "$jobs" -ge 1 ] || die "--jobs needs a positive integer"
 
@@ -229,15 +234,24 @@ canonical_flags() {
 }
 
 if [ -n "$print_config" ]; then
+	OPENSSL_VERSION=$(apus_openssl_version) || exit 1
+	GOST_ENGINE_VERSION=$(apus_gost_engine_version) || exit 1
 	echo "build: $(canonical_flags)"
+	echo "openssl: $OPENSSL_VERSION"
+	echo "gost-engine: $GOST_ENGINE_VERSION"
 	exit 0
 fi
 
 if [ -n "$do_clean" ]; then
 	echo "--- cleaning $BUILD and $LIB ---"
 	rm -rf "$BUILD" "$LIB"
+	rm -rf "$PREFIX/bin/lib"
 	[ -n "$do_rebuild" ] || exit 0
 fi
+
+# Vendored component versions come from lib_src/ archive names.
+OPENSSL_VERSION=$(apus_openssl_version) || exit 1
+GOST_ENGINE_VERSION=$(apus_gost_engine_version) || exit 1
 
 CANON=$(canonical_flags)
 echo "--- apus build: ${CANON:-no profile} ---"
@@ -302,35 +316,16 @@ resolve_lto_flags
 
 ################################## Sources ##################################
 
-sha256_file() {
-	if command -v sha256sum >/dev/null 2>&1; then
-		sha256sum "$1" | awk '{print $1}'
-	elif command -v shasum >/dev/null 2>&1; then
-		shasum -a 256 "$1" | awk '{print $1}'
-	else
-		openssl dgst -sha256 "$1" | awk '{print $NF}'
-	fi
-}
-
 verify_sources() {
 	[ -f "$LIB_SRC/SHA256SUMS" ] || die "missing $LIB_SRC/SHA256SUMS"
-	bad=0
-	while read -r sum name; do
+	verified=
+	while read -r _sum name; do
 		[ -n "$name" ] || continue
-		if [ ! -f "$LIB_SRC/$name" ]; then
-			echo "apus build: missing $LIB_SRC/$name" >&2
-			bad=1
-			continue
-		fi
-		actual=$(sha256_file "$LIB_SRC/$name")
-		if [ "$actual" != "$sum" ]; then
-			echo "apus build: checksum mismatch for $name" >&2
-			echo "  expected $sum" >&2
-			echo "  actual   $actual" >&2
-			bad=1
-		fi
+		vendored_verify_archive "$name"
+		verified="$verified $name"
 	done < "$LIB_SRC/SHA256SUMS"
-	[ "$bad" = 0 ] || die "lib_src verification failed"
+	APUS_VERIFIED_ARCHIVES=$verified
+	export APUS_VERIFIED_ARCHIVES
 }
 
 unpack() {
@@ -564,10 +559,21 @@ build_parser() (
 	if [ -n "$build_lto" ]; then
 		link_flags="${link_flags:+$link_flags }$LTO_LDFLAGS"
 	fi
+	# Runtime libcrypto/gostprov live in bin/lib; keep $ORIGIN literal through
+	# Makefile ($$) and the shell (single quotes).
+	case "$(uname -s)" in
+		Darwin) rpath_flag='-Wl,-rpath,@loader_path/lib' ;;
+		*) rpath_flag="-Wl,-rpath,'\$\$ORIGIN/lib'" ;;
+	esac
+	link_flags="${link_flags:+$link_flags }$rpath_flag"
 	if [ -n "$link_flags" ]; then
 		LDFLAGS="${LDFLAGS:+$LDFLAGS }$link_flags"
 		export LDFLAGS
 	fi
+	OPENSSL_DIR="$LIB/openssl"
+	APUS_OPENSSL_VERSION=$OPENSSL_VERSION
+	APUS_GOST_ENGINE_VERSION=$GOST_ENGINE_VERSION
+	export OPENSSL_DIR APUS_OPENSSL_VERSION APUS_GOST_ENGINE_VERSION
 	export CXXFLAGS
 	copy_parser3
 	branding_env
@@ -614,6 +620,8 @@ build_parser() (
 	set +f
 
 	printf '%s\n' "flags: $(canonical_flags)" \
+		"openssl:$OPENSSL_VERSION" \
+		"gost-engine:$GOST_ENGINE_VERSION" \
 		"cxxflags:$CXXFLAGS" \
 		"cflags:${CFLAGS-}" \
 		"ldflags:${LDFLAGS-}" \
@@ -656,16 +664,38 @@ build_parser() (
 		mv "$PREFIX/bin/auto.p" "$PREFIX/bin/auto.p.dist"
 	fi
 
+	# Vendored runtime libraries: bin/lib is managed by the build; charsets/
+	# and auto.p are left alone.
+	echo "--- installing runtime libraries into $PREFIX/bin/lib ---"
+	rm -rf "$PREFIX/bin/lib"
+	mkdir -p "$PREFIX/bin/lib"
+	libcrypto_file=$(vendored_openssl_artifact "$LIB/openssl") ||
+		die "vendored libcrypto not found under $LIB/openssl"
+	gost_file=$(vendored_gost_artifact "$LIB/gost") ||
+		die "vendored gostprov not found under $LIB/gost"
+	libcrypto_name=${libcrypto_file##*/}
+	gost_name=${gost_file##*/}
+	cp "$libcrypto_file" "$PREFIX/bin/lib/$libcrypto_name"
+	cp "$gost_file" "$PREFIX/bin/lib/$gost_name"
+	if [ -n "$build_strip" ]; then
+		if [ "$(uname -s)" = Darwin ]; then
+			strip -x "$PREFIX/bin/lib/$libcrypto_name" "$PREFIX/bin/lib/$gost_name"
+		else
+			strip "$PREFIX/bin/lib/$libcrypto_name" "$PREFIX/bin/lib/$gost_name"
+		fi
+	fi
+
 	# Hermeticity check: the libraries we built ourselves must be linked
 	# statically. Patterns are BREs (dots escaped) so that e.g. libgcc_s does
-	# not look like libgc. System-* variants are not checked.
+	# not look like libgc. System-* variants are not checked. @libcrypto
+	# requires the dynamically linked libcrypto to resolve from bin/lib.
 	set -- "$PREFIX/bin/parser3" 'libgc\.' 'libpcre\.'
 	[ "$build_pcre" = pcre2 ] && set -- "$@" 'libpcre2-'
 	[ "$build_xml" = yes ] && set -- "$@" 'libxml2\.' 'libxslt\.' 'libexslt\.'
 	[ "$build_mail" = bundled ] && set -- "$@" 'libgmime-' 'libglib-2\.0\.'
 	[ "$build_amqp" = bundled ] && set -- "$@" 'librabbitmq\.'
 	[ "$build_redis" = bundled ] && set -- "$@" 'libhiredis\.'
-	set -- "$@" '+libcrypto'
+	set -- "$@" '@libcrypto'
 	sh "$ROOT/tools/apus/check-links.sh" "$@"
 )
 
@@ -673,7 +703,8 @@ build_parser() (
 
 command -v "$CC" >/dev/null 2>&1 || die "C compiler '$CC' not found"
 command -v make >/dev/null 2>&1 || die "make not found"
-[ "$build_amqp" = bundled ] && { command -v cmake >/dev/null 2>&1 || die "--with-amqp needs cmake"; }
+command -v cmake >/dev/null 2>&1 || die "cmake not found (required to build gost-engine)"
+command -v perl >/dev/null 2>&1 || die "perl not found (required to configure OpenSSL)"
 [ "$build_mail" = bundled ] && { command -v pkg-config >/dev/null 2>&1 || die "--with-mailreceive needs pkg-config"; }
 
 resolve_hardening_flags
@@ -695,6 +726,9 @@ fi
 [ "$build_amqp" = bundled ] && build_amqp
 [ "$build_redis" = bundled ] && build_redis
 
+vendored_build_openssl
+vendored_build_gost
+
 build_parser
 
 ################################## Receipt ##################################
@@ -703,6 +737,8 @@ mkdir -p "$BUILD"
 {
 	echo "version: $(apus_upstream_version)$(apus_version_suffix)"
 	echo "build: $(canonical_flags)"
+	echo "openssl: $OPENSSL_VERSION"
+	echo "gost-engine: $GOST_ENGINE_VERSION"
 	if [ -n "$build_lto" ]; then
 		echo "lto: $LTO_CXXFLAGS / $LTO_LDFLAGS"
 	fi

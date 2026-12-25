@@ -14,11 +14,14 @@ cd "$ROOT"
 CPPCHECK=${CPPCHECK:-cppcheck}
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 
-OPENSSL_INCLUDES=
+. "$ROOT/tools/apus/version.sh"
+OPENSSL_VERSION=$(apus_openssl_version) || exit 1
+GOST_ENGINE_VERSION=$(apus_gost_engine_version) || exit 1
+VERSION_DEFINES="-DAPUS_OPENSSL_VERSION=$OPENSSL_VERSION -DAPUS_GOST_ENGINE_VERSION=$GOST_ENGINE_VERSION"
+OPENSSL_DIR="$ROOT/lib/openssl"
+sh "$ROOT/tools/apus/build-openssl.sh"
+OPENSSL_INCLUDES="-I$OPENSSL_DIR/include"
 OPENSSL_LINT=0
-if command -v pkg-config >/dev/null 2>&1; then
-	OPENSSL_INCLUDES=$(pkg-config --cflags openssl 2>/dev/null || true)
-fi
 if printf '#include <openssl/core_names.h>\n#include <openssl/err.h>\n#include <openssl/evp.h>\n#include <openssl/kdf.h>\n#include <openssl/params.h>\n#include <openssl/opensslv.h>\n#if OPENSSL_VERSION_NUMBER < 0x30000000L\n#error OpenSSL 3.0 required\n#endif\n' | ${CC:-cc} -E -x c - $OPENSSL_INCLUDES >/dev/null 2>&1; then
 	OPENSSL_LINT=1
 fi
@@ -64,7 +67,7 @@ CPPCHECK_C_FILES="unit/test_sha2.c"
 TIDY_FILES="$CORE_LIB_SOURCES
 $TEST_SOURCES"
 if [ "$OPENSSL_LINT" != 1 ]; then
-	echo "lint: OpenSSL >= 3.0 headers not found" >&2
+	echo "lint: vendored OpenSSL headers not found in $OPENSSL_DIR/include" >&2
 	exit 1
 fi
 
@@ -84,14 +87,24 @@ echo "--- cppcheck ---"
 for file in $CPPCHECK_FILES $CPPCHECK_C_FILES; do
 	echo "  $file"
 done
+CPPCHECK_FILES_NO_VERSION=$(printf '%s\n' "$CPPCHECK_FILES" | grep -v '^unit/test_version\.C$')
 # Intentional word splitting: paths and flags are plain words.
 $CPPCHECK --quiet --language=c++ --std=c++17 \
 	--enable=warning,performance,portability \
 	--suppress=missingIncludeSystem \
 	--inline-suppr \
 	--error-exitcode=1 \
-	$CORE_INCLUDES \
-	$CPPCHECK_FILES
+	$CORE_INCLUDES $VERSION_DEFINES \
+	$CPPCHECK_FILES_NO_VERSION
+# test_version.C includes pa_version.h; give cppcheck only src/include for it,
+# keeping upstream headers out of the other files.
+$CPPCHECK --quiet --language=c++ --std=c++17 \
+	--enable=warning,performance,portability \
+	--suppress=missingIncludeSystem \
+	--inline-suppr \
+	--error-exitcode=1 \
+	$CORE_INCLUDES -Iparser3/src/include $VERSION_DEFINES \
+	unit/test_version.C
 if [ -n "$CPPCHECK_C_FILES" ]; then
 	# test_sha2.c is C: clang-tidy runs on C++ files only (T83), so the C test
 	# is covered by cppcheck alone.
@@ -107,7 +120,7 @@ fi
 echo "--- clang-tidy ---"
 for file in $TIDY_FILES; do
 	echo "  $file"
-	$CLANG_TIDY --quiet "$file" -- -std=c++17 $TIDY_INCLUDES
+	$CLANG_TIDY --quiet "$file" -- -std=c++17 $TIDY_INCLUDES $VERSION_DEFINES
 done
 
 echo "lint: OK"

@@ -1,4 +1,5 @@
 ROOT := ..
+REPO_ROOT := $(abspath $(ROOT))
 PARSER := $(ROOT)/parser3
 
 BUILD ?= build-openssl
@@ -13,26 +14,41 @@ MD5_DIR := $(PARSER)/src/lib/md5
 POLICY_DIR := $(PARSER)/src/classes
 ARGON2_DIR := $(PARSER)/src/lib/argon2
 
-# System OpenSSL >= 3.0 is required.
-# OPENSSL_DIR holds include/ and lib/; OPENSSL_LIBDIR overrides lib/.
-ifneq ($(strip $(OPENSSL_DIR)),)
+# Vendored OpenSSL is built into lib/openssl from lib_src/.
+UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
+OPENSSL_DIR := $(ROOT)/lib/openssl
 OPENSSL_CFLAGS := -I$(OPENSSL_DIR)/include
-OPENSSL_LIBDIR ?= $(OPENSSL_DIR)/lib
-else
-OPENSSL_CFLAGS := $(shell pkg-config --cflags openssl 2>/dev/null)
+OPENSSL_LIBDIR := $(OPENSSL_DIR)/lib
+OPENSSL_ARCHIVES := $(wildcard $(ROOT)/lib_src/openssl-*.tar.gz)
+GOST_ENGINE_ARCHIVES := $(wildcard $(ROOT)/lib_src/gost-engine-*.tar.gz)
+ifneq ($(words $(OPENSSL_ARCHIVES)),1)
+$(error expected exactly one lib_src/openssl-*.tar.gz, found: $(OPENSSL_ARCHIVES))
 endif
-ifneq ($(strip $(OPENSSL_LIBDIR)),)
-OPENSSL_LIBS := -L$(OPENSSL_LIBDIR) -lcrypto
-else
-OPENSSL_LIBS := $(shell pkg-config --libs-only-L openssl 2>/dev/null) -lcrypto
+ifneq ($(words $(GOST_ENGINE_ARCHIVES)),1)
+$(error expected exactly one lib_src/gost-engine-*.tar.gz, found: $(GOST_ENGINE_ARCHIVES))
 endif
-# Match the >= 3.0 gate in configure, build-msvc.cmd and tools/lint-apus.sh.
-OPENSSL_VERSION_OK := $(shell printf '\043include <openssl/opensslv.h>\n\043if OPENSSL_VERSION_NUMBER < 0x30000000L\n\043error OpenSSL 3.0 required\n\043endif\n' | $(CC) -E -x c - $(OPENSSL_CFLAGS) >/dev/null 2>&1 && echo yes)
-ifneq ($(OPENSSL_VERSION_OK),yes)
-$(error OpenSSL 3.0 or newer is required)
+OPENSSL_ARCHIVE := $(OPENSSL_ARCHIVES)
+GOST_ENGINE_ARCHIVE := $(GOST_ENGINE_ARCHIVES)
+OPENSSL_VERSION := $(shell ROOT="$(REPO_ROOT)" sh -c '. "$$ROOT/tools/apus/version.sh"; apus_openssl_version')
+GOST_ENGINE_VERSION := $(shell ROOT="$(REPO_ROOT)" sh -c '. "$$ROOT/tools/apus/version.sh"; apus_gost_engine_version')
+ifeq ($(strip $(OPENSSL_VERSION)),)
+$(error cannot determine OpenSSL version from lib_src/openssl-*.tar.gz)
 endif
+ifeq ($(strip $(GOST_ENGINE_VERSION)),)
+$(error cannot determine gost-engine version from lib_src/gost-engine-*.tar.gz)
+endif
+OPENSSL_VERSION_DEFINES := -DAPUS_OPENSSL_VERSION=$(OPENSSL_VERSION) -DAPUS_GOST_ENGINE_VERSION=$(GOST_ENGINE_VERSION)
+VENDOR_OPENSSL_STAMP := $(OPENSSL_DIR)/.apus-version
+VENDOR_OPENSSL_DEPS := $(OPENSSL_ARCHIVE) $(ROOT)/lib_src/SHA256SUMS \
+	$(ROOT)/tools/apus/build-openssl.sh $(ROOT)/tools/apus/vendored.sh \
+	$(ROOT)/tools/apus/version.sh $(ROOT)/tools/apus/openssl-flags.txt
+OPENSSL_RPATH :=
+ifneq (,$(filter Darwin Linux,$(UNAME_S)))
+OPENSSL_RPATH := -Wl,-rpath,$(abspath $(OPENSSL_LIBDIR))
+endif
+OPENSSL_LIBS := -L$(OPENSSL_LIBDIR) $(OPENSSL_RPATH) -lcrypto
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra
-CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
+CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) $(OPENSSL_VERSION_DEFINES) -I$(CRYPTO_DIR) -I$(POLICY_DIR) -I$(ARGON2_DIR)
 # Генерировать .d рядом с .o, подключать ниже.
 DEPFLAGS := -MMD -MP
 CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_openssl.o
@@ -54,7 +70,6 @@ ARGON2_OBJ := $(patsubst $(ARGON2_DIR)/%.c,$(BUILD)/argon2_%.o,$(ARGON2_SRC))
 CORE_TESTS := test_apus_crypto test_vectors test_legacy test_wipe
 SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_version
 ARGON2_TESTS := test_argon2
-UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))
 SIMPLE_CXX_TESTS += test_timer
@@ -118,8 +133,18 @@ bench: bench-build
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BIN_DIR):
+$(VENDOR_OPENSSL_STAMP): $(VENDOR_OPENSSL_DEPS)
+	sh $(ROOT)/tools/apus/build-openssl.sh
+	touch $@
+
+$(BIN_DIR): $(VENDOR_OPENSSL_STAMP)
 	mkdir -p $@
+	@if [ -n "$(EXEEXT)" ] && [ -d "$(OPENSSL_DIR)/bin" ]; then \
+		for dll in "$(OPENSSL_DIR)"/bin/libcrypto-*.dll; do \
+			[ -f "$$dll" ] || continue; \
+			cp "$$dll" $@/; \
+		done; \
+	fi
 
 $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(CORE_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(CORE_LIBS)
@@ -158,22 +183,22 @@ $(BUILD)/pa_os.o: $(PARSER)/src/main/pa_os.C | $(BUILD)
 $(BUILD)/test_timer.o: test_timer.C | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -c -o $@ $<
 
-$(BUILD)/test_version.o: test_version.C | $(BUILD)
+$(BUILD)/test_version.o: test_version.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
 
 $(BUILD)/argon2_%.o: $(ARGON2_DIR)/%.c | $(BUILD)
 	$(CC) $(DEPFLAGS) $(ARGON2_CFLAGS) -c -o $@ $<
 
-$(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C | $(BUILD)
+$(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto.C
 
-$(BUILD)/pa_apus_crypto_openssl.o: $(CRYPTO_DIR)/pa_apus_crypto_openssl.C | $(BUILD)
+$(BUILD)/pa_apus_crypto_openssl.o: $(CRYPTO_DIR)/pa_apus_crypto_openssl.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto_openssl.C
 
-$(BUILD)/%.o: %.C | $(BUILD)
+$(BUILD)/%.o: %.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c -o $@ $<
 
-$(BUILD)/%.o: %.c | $(BUILD)
+$(BUILD)/%.o: %.c $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CC) $(DEPFLAGS) $(CFLAGS) -c -o $@ $<
 
 -include $(wildcard $(BUILD)/*.d)

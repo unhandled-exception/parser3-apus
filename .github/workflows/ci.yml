@@ -145,8 +145,11 @@ jobs:
             cxx: clang++
     steps:
       - uses: actions/checkout@v7
-      - name: Install OpenSSL headers
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-unit-${{ matrix.cc }}-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - name: Unit tests (${{ matrix.cc }})
         env:
           CC: ${{ matrix.cc }}
@@ -158,13 +161,16 @@ jobs:
     needs: changes
     if: needs.changes.outputs.core == 'true'
     runs-on: macos-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      - name: Install OpenSSL
-        run: brew install openssl@3
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-unit-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - name: Unit tests
-        run: OPENSSL_DIR="$(brew --prefix openssl@3)" ./apus test unit
+        run: ./apus test unit
 
   # Shell tests for the harness: no Parser build, no Docker.
   harness-sh:
@@ -174,8 +180,11 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: Install OpenSSL headers
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-harness-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - name: Harness shell tests
         run: ./apus test sh
 
@@ -205,22 +214,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: ilammy/msvc-dev-cmd@v1
-      - name: Cache vcpkg packages
+      - name: Cache vendored OpenSSL build
         uses: actions/cache@v6.1.0
         with:
-          path: C:\vcpkg-cache
-          key: ${{ runner.os }}-vcpkg-openssl-x64-v1
-      - name: Install OpenSSL via vcpkg
-        shell: pwsh
-        env:
-          VCPKG_BINARY_SOURCES: clear;files,C:\vcpkg-cache,readwrite
-        run: |
-          $vcpkgRoot = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { 'C:\vcpkg' }
-          New-Item -ItemType Directory -Force C:\vcpkg-cache | Out-Null
-          & "$vcpkgRoot\vcpkg.exe" install openssl:x64-windows --clean-after-build
-          "OPENSSL_DIR=$vcpkgRoot\installed\x64-windows" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Build and run crypto unit tests (OpenSSL)
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-msvc-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build and run crypto unit tests (vendored OpenSSL)
         shell: cmd
         run: unit\build-msvc.cmd
 
@@ -231,12 +231,17 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-msys2-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
           update: true
-          install: mingw-w64-x86_64-gcc make mingw-w64-x86_64-openssl
-      - name: Build and run crypto unit tests (OpenSSL)
+          install: mingw-w64-x86_64-gcc make perl
+      - name: Build and run crypto unit tests (vendored OpenSSL)
         shell: msys2 {0}
         run: make -C unit test CC=gcc CXX=g++
 
@@ -262,8 +267,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-lint-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - name: Install linters
-        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy libssl-dev
+        run: sudo apt-get update && sudo apt-get install -y cppcheck clang-tidy
       - name: Lint Apus C++
         run: ./tools/lint-apus.sh
       - name: Sanitizers (unit)

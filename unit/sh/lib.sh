@@ -54,3 +54,10 @@ finish() {
 	fi
 	echo "$1: OK"
 }
+
+. "$ROOT/tools/apus/version.sh"
+
+expected_build_config() {
+	printf 'build: %s\nopenssl: %s\ngost-engine: %s' "$1" \
+		"$(apus_openssl_version)" "$(apus_gost_engine_version)"
+}
