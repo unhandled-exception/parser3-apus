@@ -140,7 +140,8 @@ static void empty_password_is_allowed_by_the_core() {
 static void openssl_failure_is_static() {
 	bool threw = false;
 	try {
-		hash_raw("secret", "", 16384, 1, 1, 32);
+		pa_apus_crypto::openssl::argon2id_hash(
+			(const unsigned char *)"secret", 6, nullptr, 16, 16384, 1, 1, 32);
 	} catch(const Error &error) {
 		threw = true;
 		CHECK(error.code == Error::Code::BACKEND_FAILED);
@@ -228,7 +229,7 @@ static void documented_profiles_parse() {
 }
 
 /// Проверочный парсер сохраняет хеш из строки, чтобы адаптер сравнил его
-/// с пересчитанным; фикстура из репозитория — независимый вход.
+/// с пересчитанным; фикстура из репозитория — независимый вход.
 static void verify_parse_and_recompute() {
 	const std::string phc =
 		"$argon2id$v=19$m=19456,t=2,p=1$"

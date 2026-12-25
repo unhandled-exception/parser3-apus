@@ -131,8 +131,6 @@ std::string argon2id_hash(const unsigned char *password,
 	if((!password && password_len) || (!salt && salt_len)
 			|| (!secret && secret_len) || (!ad && ad_len))
 		openssl_fail(ARGON2_FAILED);
-	if(hash_len > static_cast<std::size_t>(INT_MAX))
-		openssl_fail(ARGON2_FAILED);
 
 	KdfHandle kdf(EVP_KDF_fetch(nullptr, "ARGON2ID", nullptr));
 	if(!kdf.get())

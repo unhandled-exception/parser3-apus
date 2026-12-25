@@ -59,7 +59,6 @@ CONFIG_CXXFLAGS := $(CXXFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include
 # via PA_DEBUG_DISABLE_GC and stub pa_fail_alloc in test_timer.C.
 PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-initializers -Wno-narrowing -DPA_DEBUG_DISABLE_GC
 
-
 # Add new binaries here. CORE_TESTS link pa_apus_crypto with OpenSSL;
 # simple C++ tests link only their own object; C tests (T39) go to C_TESTS.
 CORE_TESTS := test_apus_crypto test_vectors test_legacy test_wipe test_argon2

@@ -13,7 +13,7 @@ lint="$ROOT/tools/lint-apus.sh"
 make_tests=$(
 	awk '
 		/^[[:space:]]*#/ { next }
-		/^[[:space:]]*(CORE_TESTS|SIMPLE_CXX_TESTS|ARGON2_TESTS|C_TESTS)[[:space:]]*[:+]?=/ {
+		/^[[:space:]]*(CORE_TESTS|SIMPLE_CXX_TESTS|C_TESTS)[[:space:]]*[:+]?=/ {
 			line = $0
 			sub(/^[^=]*=/, "", line)
 			while (line ~ /\\$/) {
