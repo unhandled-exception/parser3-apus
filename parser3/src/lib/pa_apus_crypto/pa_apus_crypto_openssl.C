@@ -59,7 +59,6 @@ constexpr char DIGEST_FAILED[] = "OpenSSL digest operation failed";
 constexpr char HMAC_FAILED[] = "OpenSSL HMAC operation failed";
 constexpr char KDF_FAILED[] = "OpenSSL HKDF-SHA256 operation failed";
 constexpr char ARGON2_FAILED[] = "OpenSSL Argon2id operation failed";
-constexpr char GOST_PROVIDER_FAILED[] = "GOST provider is not available";
 constexpr char GOST_CIPHER_FAILED[] = "OpenSSL Kuznyechik-MGM operation failed";
 
 void clear_errors() noexcept {
@@ -73,7 +72,7 @@ void clear_errors() noexcept {
 
 [[noreturn]] void provider_fail() {
 	clear_errors();
-	throw Error(Error::Code::PROVIDER_UNAVAILABLE, GOST_PROVIDER_FAILED);
+	throw Error(Error::Code::PROVIDER_UNAVAILABLE, GOST_PROVIDER_UNAVAILABLE_MESSAGE);
 }
 
 template <typename T, void (*Release)(T *)>
