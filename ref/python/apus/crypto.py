@@ -482,7 +482,7 @@ class Crypto:
     """P3C-реализация в стиле Parser для Python.
 
     Экземпляр не хранит состояние; методы повторяют ``apus/crypto:aesEncrypt``,
-    ``aesDecrypt``, ``genKey`` и другие методы Parser3.
+    ``aesDecrypt``, ``genKey`` и другие методы Parser3.
     """
 
     # Parser3: ^apus/crypto:aesEncrypt

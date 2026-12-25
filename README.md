@@ -49,7 +49,7 @@ Apus добавляет новые публичные классы и не ме
 - [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, ГОСТ Кузнечик-MGM
   (`gostEncrypt`, `gostDecrypt`), конверт P3C, HKDF-SHA256, `genKey`,
   `genPassword`, `argonCrypt`, `argonVerify`, поле `${apus/crypto:versions}`
-  и `tokenInfo`.
+  и `tokenInfo`.
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pgAESEncrypt`/`pgAESDecrypt` для миграции старых данных; будет удалён.
 

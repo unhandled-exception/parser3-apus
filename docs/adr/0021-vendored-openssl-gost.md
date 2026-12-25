@@ -16,9 +16,9 @@
 `parser3.exe` на Windows), `default` загружается перед сменой пути. При
 недоступном или несовместимом провайдере — статическая ошибка
 `apus/crypto: GOST provider is not available` без пути и OpenSSL error stack.
-Поле `gostAvailable` статического поля `${apus/crypto:versions}` возвращает
+Поле `gostAvailable` хеша `${apus/crypto:versions}` возвращает
 `false`; поля `openssl` (runtime) и `gostEngine` (build-time версия вендорного
-`gost-engine` без `v`: v3.0.5 не реализует `OSSL_PROV_PARAM_VERSION`) — tainted
+`gost-engine` без `v`: v3.0.5 не реализует `OSSL_PROV_PARAM_VERSION`) — tainted
 значения hash. Метод `opensslVersion` удалён.
 
 ## Контекст
@@ -119,7 +119,7 @@ Argon2 KDF и других нужных функций), а сборка с �
   `openssl/3.5.10 gost-engine/3.0.5`; они компиляционные и присутствуют
   всегда. Доступность ГОСТ-провайдера и версии отдаёт статическое поле
   `${apus/crypto:versions}`: `openssl` (runtime) и `gostEngine` (build-time
-  `3.0.5`) — tainted-поля hash, `gostAvailable` — clean `bool` поля; метод
+  `3.0.5`) — tainted-поля hash, `gostAvailable` — clean `bool`; метод
   `opensslVersion` удалён. `--print-config` и `build/receipt.txt`
   фиксируют `openssl:` и `gost-engine:`.
 - **CVE-политика.** Apus сам отслеживает security-релизы OpenSSL 3.5 LTS:

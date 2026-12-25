@@ -47,12 +47,12 @@
 
 ### Изменено
 
-- `parser3-apus`: `apus/crypto` — методы переименованы в `genKey` (было
+- `parser3-apus`: `apus/crypto` — методы переименованы в `genKey` (было
   `aesGenKey`), `tokenInfo` (было `p3cInfo`), `argonCrypt` (было
-  `argon2idCrypt`) и `argonVerify` (было `argon2idVerify`); методы
-  `opensslVersion`, `versions` и `gostAvailable` удалены, версии и
+  `argon2idCrypt`) и `argonVerify` (было `argon2idVerify`); методы
+  `opensslVersion`, `versions` и `gostAvailable` удалены, версии и 
   доступность провайдера отдаёт статическое поле `${apus/crypto:versions}`
-  с полями `openssl`, `gostEngine` и `gostAvailable`.
+  с полями `openssl`, `gostEngine` и `gostAvailable`.
 - `parser3-apus`: `^apus/crypto:aesDecrypt` принимает P3C token строкой или
   `VFile` (как `p3cInfo`); тип результата определяет `dtype` конверта.
 - `parser3-apus`: публичные имена `apus/*` — lowerCamelCase (аббревиатуры в
