@@ -100,8 +100,7 @@ root `CHANGELOG.md`, and fork reference documentation lives outside `parser3/`
 `docs/crypto.md` stays in the repository root for now and is **not** included.
 Move it to `parser3/docs/crypto.md` when it is ready to propose upstream.
 `docs/legacy.md` documents the fork-only `apus/legacy` bridge and is never
-included in the upstream patch; `docs/apus_operators*.txt`,
-`docs/apus-script.md` and `docs/development.md` also stay fork-only.
+included in the upstream patch.
 
 ### Fork-only files inside `parser3/`
 

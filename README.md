@@ -2,9 +2,9 @@
 
 # Apus
 
-**Apus** — форк [Parser3](https://www.parser.ru/) с расширенной стандартной библиотекой, инструментами разработки и сборкой через скрипт `./apus`. В форке есть встроенные классы `apus/*`, классы на Parser3 в `lab/`, расширение VS Code с LSP-сервером и агентские скиллы. Форк совместим с upstream: существующие публичные классы Parser3 сохраняют API, а новые встроенные классы живут в namespace `apus/`. Код Parser3 лежит в `parser3/`, в патч для [artlebedev/parser3](https://github.com/artlebedev/parser3) попадает только `parser3/`. История изменений — в [`CHANGELOG.md`](CHANGELOG.md). Криптографический код Apus не проходил внешнего аудита.
+**Apus** — форк [Parser3](https://www.parser.ru/) с расширенной стандартной библиотекой, инструментами разработки и сборкой через скрипт `./apus`. Форк совместим с upstream: существующие публичные классы Parser3 сохраняют API, а новые встроенные классы живут в namespace `apus/`. Код Parser3 лежит в `parser3/`, в патч для [artlebedev/parser3](https://github.com/artlebedev/parser3) попадает только `parser3/`. История изменений — в [`CHANGELOG.md`](CHANGELOG.md). Криптографический код Apus не проходил внешнего аудита.
 
-Сборка, тесты и версия доступны через скрипт `./apus` — единую входную точку Apus: команды `build`, `test`, `version` и `help` описаны в [`docs/apus-script.md`](docs/apus-script.md).
+Сборка, тесты и версия доступны через альтернативную систему сборки — скрипт `./apus`: команды `build`, `test`, `version` и `help` описаны в [`docs/apus-script.md`](docs/apus-script.md).
 
 ## Возможности
 
@@ -40,7 +40,7 @@
 
 ## Быстрый старт
 
-Новый чекаут релиза:
+Новый чекаут релиза `v0.6.0`:
 
 ```sh
 git clone --branch v0.6.0 https://github.com/unhandled-exception/parser3-apus.git
@@ -59,7 +59,7 @@ git checkout apus-dev
 ./apus version
 ```
 
-Для сборки нужны компилятор C/C++, `cmake`, `make` и `perl`; исходники вендорных библиотек лежат в `lib_src/`, сеть при сборке не нужна.
+Для сборки нужны компилятор C/C++, `cmake` и `perl`; исходники вендорных библиотек лежат в `lib_src/`, сеть при сборке не нужна.
 
 ## Сборка
 
@@ -73,7 +73,7 @@ git checkout apus-dev
 
 ## Обновление релиза
 
-Обновление существующего чекаута до релиза:
+Обновление существующего чекаута до релиза `v0.6.0`:
 
 ```sh
 git fetch --tags
@@ -134,9 +134,7 @@ GLOSSARY.md     доменные термины
 
 - `parser3/` — GPLv2, см. `parser3/COPYING`.
 - Вендорные библиотеки в `lib_src/` (включая OpenSSL и `gost-engine`) распространяются под своими лицензиями, см. `lib_src/README.md` и `lib_src/THIRD_PARTY_NOTICES.md`.
-- `lab/` — MIT, см. `lab/LICENSE.md` и `lab/THIRD_PARTY_NOTICES.md`.
-- `vscode.ext/` — MIT, см. `vscode.ext/LICENSE.md`; уведомления о зависимостях лежат в `vscode.ext/packages/extension/THIRD_PARTY_NOTICES.md` и `vscode.ext/packages/server/THIRD_PARTY_NOTICES.md`.
-- `skills/` — MIT, см. `skills/LICENSE.md`.
+- `lab/` и `vscode.ext/` — MIT, см. их `LICENSE.md` и `THIRD_PARTY_NOTICES.md`; `skills/` — MIT, см. `skills/LICENSE.md`.
 - `.opencode/skills/code-simplifier/` — сторонний скилл Anthropic под Apache-2.0, см. его `LICENSE`.
 - Остальные файлы репозитория (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) — GPLv2, полный текст в `LICENSE.md`. Подробнее — [ADR 0016](docs/adr/0016-mixed-licensing.md).
 

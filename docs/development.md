@@ -6,6 +6,7 @@
 
 - [Ветки и PR](#ветки-и-pr)
 - [Сборка](#сборка)
+  - [Отчёт сборки](#отчёт-сборки)
   - [Windows (MSYS2/MinGW)](#windows-msys2mingw)
   - [Docker](#docker)
   - [Проверка линковки и брендирование](#проверка-линковки-и-брендирование)
@@ -53,6 +54,10 @@ git branch -u origin/apus-dev apus-dev
 На macOS добавляется только `-fstack-protector-strong`: остальное включают SDK и libc++ по умолчанию, а ld64 не понимает `-z`. Vendored-библиотеки не усиливаются. `_GLIBCXX_ASSERTIONS` не включён из-за линковочной ловушки upstream `pa_memory.h`. Выбранный набор печатается в выводе сборки и пишется в `build/receipt.txt` строкой `hardening:`. Подробности, замеры и обоснование — в [ADR 0018](adr/0018-hardening-flags.md) и [`research/366-hardening-flags.md`](research/366-hardening-flags.md).
 
 `cmake` нужен всегда: им собирается `gost-engine` (и `rabbitmq-c` при `--with-amqp`). Для ручного запуска скопируйте `bin/auto.p.dist` в `bin/auto.p` или передайте свой `-f config`.
+
+### Отчёт сборки
+
+После сборки `apus build` пишет `build/receipt.txt`. Файл фиксирует версию (`version`), канонические флаги сборки (`build`), версии вендорных `openssl` и `gost-engine`, флаги `lto` (если включён), сводку `hardening`, число задач `jobs`, `prefix`, `uname`, первую строку версии компилятора `cc` и список `sources` из `lib_src/SHA256SUMS`. Строка `build:` совпадает с выводом `apus build --print-config` и используется в `docker/baseline*.txt`. Вендорные библиотеки собираются из `lib_src/`, их архивы сверяются по `SHA256SUMS`; состав и версии библиотек закреплены в `lib_src/README.md` и `lib_src/THIRD_PARTY_NOTICES.md`.
 
 ### Windows (MSYS2/MinGW)
 
@@ -159,7 +164,7 @@ npm run test:all          # check + integration + упаковка и прове
 
 ## CI
 
-GitHub Actions: `changes` вычисляет области `core`/`harness`/`lint`/`skills`/`vscode`/`catalog`/`windows` через `git diff --name-only`. Изменения `.github/workflows/**` включают все области, docs-only не запускает тяжёлые job'ы. Core-job'ы идут только при изменениях `core`: `unit-linux` (gcc + clang, без Docker), `unit-macos` (macOS, `test_timer`), `linux/amd64` Docker, `reference`, Windows `windows-msvc` / `windows-msys2` для crypto unit-тестов (OpenSSL собирается из `lib_src/`). `harness-sh` (shell-тесты `unit/sh/`) запускается при `core` или `harness`, `lint` (cppcheck, clang-tidy и ASan/UBSan для Apus-кода) — при `core` или `lint`. Для `skills` запускается `skills-check` (`unit/sh/t-skills-version.sh` и `unit/sh/t-project-skills.sh`, без сборки Parser3), для `vscode` — `vscode-check` (`npm run check`) и `vscode-integration` (Docker + `xvfb` + pinned VS Code), для `catalog` — `catalog-drift`. Единственный required status check — всегда запускаемый агрегатор `ci`: он падает при failed/cancelled job и считает skipped успешным. CI запускается только на PR (`opened`, `synchronize`, `reopened`): метки PR не перезапускают workflow, push в `apus-dev` не запускает CI (PR-CI проверяет merge-коммит).
+GitHub Actions: `changes` вычисляет области `core`/`harness`/`lint`/`skills`/`vscode`/`catalog`/`windows` через `git diff --name-only`. Изменения `.github/workflows/**` включают области `core`, `harness`, `lint`, `skills`, `vscode` и `catalog`; область `windows` дополнительно включают изменения `ci.yml`, `windows-full.yml`, Windows-путей из path-фильтра и diff-скан по Windows-макросам (см. ниже). Docs-only не запускает тяжёлые job'ы. Core-job'ы идут только при изменениях `core`: `unit-linux` (gcc + clang, без Docker), `unit-macos` (macOS, `test_timer`), `linux/amd64` Docker, `reference`, Windows `windows-msvc` / `windows-msys2` для crypto unit-тестов (OpenSSL собирается из `lib_src/`). `harness-sh` (shell-тесты `unit/sh/`) запускается при `core` или `harness`, `lint` (cppcheck, clang-tidy и ASan/UBSan для Apus-кода) — при `core` или `lint`. Для `skills` запускается `skills-check` (`unit/sh/t-skills-version.sh` и `unit/sh/t-project-skills.sh`, без сборки Parser3), для `vscode` — `vscode-check` (`npm run check`) и `vscode-integration` (Docker + `xvfb` + pinned VS Code), для `catalog` — `catalog-drift`. Единственный required status check — всегда запускаемый агрегатор `ci`: он падает при failed/cancelled job и считает skipped успешным. CI запускается только на PR (`opened`, `synchronize`, `reopened`): метки PR не перезапускают workflow, push в `apus-dev` не запускает CI (PR-CI проверяет merge-коммит).
 
 Полная Windows-сборка Parser3 вынесена в отдельный workflow `.github/workflows/windows-full.yml` (`windows-full`), а не в always-on часть. Workflow запускается по тегу `v*`, вручную (`workflow_dispatch`) и на PR с Windows-спецификой: path-фильтр (`.sln`, `.vcproj`, `*.cmd`, `*.bat`, `unit/build-msvc.cmd`, `tools/windows/`, сами workflow) или diff-скан по `_WIN32`/`WIN32`/`_MSC_VER`/`__MINGW`. На обычных core-PR job пропускается; в агрегаторе `ci` он учитывается как path-filtered (skipped — успех, падение при запуске — красный PR). Локально основной цикл — `linux/arm64` в Docker.
 

@@ -55,6 +55,8 @@
 - OpenSSL генерирует IV/nonce через `RAND_bytes()` и хранит его в конверте: 12 байт для GCM, 16 для CBC. Параметра `$.iv` нет. Пользовательского `$.aad` тоже нет: AAD — служебный заголовок P3C; ciphertext и tag также аутентифицируются.
 - В CBC класс добавляет PKCS#7 padding и HMAC-SHA256 (tag 32) по `header | ciphertext`. Класс проверяет HMAC до расшифровки и распаковки padding; сравнение идёт за постоянное время.
 
+Общие для методов исключения (ошибки опций и прерывание запроса) перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
+
 #### Исключения
 
 | Условие | type | comment |
@@ -62,20 +64,17 @@
 | `data` не строка и не файл | `parser.runtime` | `apus/crypto: data must be string or file` |
 | Строка `data` содержит NUL | `parser.runtime` | `apus/crypto: string contains \x00; save to a binary file first` |
 | Пустой `secret` | `parser.runtime` | `apus/crypto: secret must not be empty` |
-| Неизвестная опция | `parser.runtime` | `apus/crypto: called with invalid option` |
 | Строковый `$.mode` не `gcm` и не `cbc` | `parser.runtime` | `apus/crypto: mode must be gcm or cbc` |
 | Строковый `$.format` не `base64url` и не `base64` | `parser.runtime` | `apus/crypto: only base64 or base64url format is supported` |
 | `$.bits` — не строка, нечисловая строка или значение без строкового представления | `parser.runtime` | `apus/crypto: bits must be 128, 192 or 256` |
 | Числовой `$.bits` не 128, 192 или 256 | `parser.runtime` | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` |
 | Строковый `$.charset` — неизвестный charset | `parser.runtime` | `unknown charset` |
+| Имя charset из `$.charset` не проходит проверку заголовка P3C | `parser.runtime` | `apus/crypto: invalid P3C charset name` |
 | Непустой `$.charset` для binary-данных | `parser.runtime` | `apus/crypto: charset is not applicable to binary data` |
-| `^break`, `^continue` или `^return` в значении опции | `parser.runtime` | `apus/crypto: <skip> is not allowed in option value` (`<skip>` — `break`, `continue` или `return`) |
-| Хеш опций изменён во время выполнения значения | `parser.runtime` | `apus/crypto: options hash was changed by an option value` |
 | Ошибка OpenSSL RAND | `parser.runtime` | `apus/crypto: OpenSSL random generation failed` |
 | Ошибка OpenSSL HKDF | `parser.runtime` | `apus/crypto: OpenSSL HKDF-SHA256 operation failed` |
 | Ошибка OpenSSL шифрования | `parser.runtime` | `apus/crypto: OpenSSL cipher operation failed` |
 | Ошибка OpenSSL HMAC (только CBC) | `parser.runtime` | `apus/crypto: OpenSSL HMAC-SHA256 operation failed` |
-| Таймаут запроса во время выполнения или обработки опций | `parser.interrupted` | `response timeout (N s) exceeded` |
 
 ### aesDecrypt
 
@@ -94,15 +93,14 @@
 - Значения опций исполняются как код Parser3; исключения из этого кода пробрасываются без изменений.
 - При расшифровке класс отклоняет `String` с `\x00`; для таких данных используйте binary-контейнер.
 
+Общие для методов исключения (ошибки опций и прерывание запроса) перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
+
 #### Исключения
 
 | Условие | type | comment |
 |---|---|---|
 | `data` не строка и не файл | `parser.runtime` | `apus/crypto: token must be string or file` |
 | Строковый `$.format` не `base64url` и не `base64` | `parser.runtime` | `apus/crypto: only base64 or base64url format is supported` |
-| Неизвестная опция, включая `$.mode`, `$.bits` и `$.charset` | `parser.runtime` | `apus/crypto: called with invalid option` |
-| `^break`, `^continue` или `^return` в значении опции | `parser.runtime` | `apus/crypto: <skip> is not allowed in option value` |
-| Хеш опций изменён во время выполнения значения | `parser.runtime` | `apus/crypto: options hash was changed by an option value` |
 | Некорректный base64/base64url-токен | `base64.format` | `Invalid base64 char on position N is detected in apus/crypto envelope`; `Unexpected '=' on position N is detected in apus/crypto envelope`; `Unexpected end of chars in apus/crypto envelope` |
 | Пустой конверт после декодирования | `parser.runtime` | `apus/crypto: P3C envelope is empty` |
 | Пустой `secret` | `parser.runtime` | `apus/crypto: secret must not be empty` |
@@ -115,7 +113,6 @@
 | Ошибка OpenSSL HKDF | `parser.runtime` | `apus/crypto: OpenSSL HKDF-SHA256 operation failed` |
 | Ошибка OpenSSL шифрования | `parser.runtime` | `apus/crypto: OpenSSL cipher operation failed` |
 | Ошибка OpenSSL HMAC (CBC-конверт) | `parser.runtime` | `apus/crypto: OpenSSL HMAC-SHA256 operation failed` |
-| Таймаут запроса во время выполнения или обработки опций | `parser.interrupted` | `response timeout (N s) exceeded` |
 
 ### gostEncrypt
 
@@ -136,6 +133,8 @@
 - Опций `$.mode`, `$.bits`, `$.algo`, `$.cipher` и `$.aad` нет: любая из них даёт `apus/crypto: called with invalid option`.
 - IV/nonce 16 байт генерирует OpenSSL `RAND_bytes()`; старший бит обнуляется (MGM ICN), а конверт с установленным старшим битом IV отклоняется как структурная ошибка. Конверт содержит `algo=3`, `keybits=256`, `ivlen=16`, `taglen=16`; P3C-заголовок целиком передаётся как AAD, tag проверяется до записи открытого текста в результат.
 
+Общие для методов исключения (ошибки опций и прерывание запроса) перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
+
 #### Исключения
 
 | Условие | type | comment |
@@ -143,17 +142,14 @@
 | `data` не строка и не файл | `parser.runtime` | `apus/crypto: data must be string or file` |
 | Строка `data` содержит NUL | `parser.runtime` | `apus/crypto: string contains \x00; save to a binary file first` |
 | Пустой `secret` | `parser.runtime` | `apus/crypto: secret must not be empty` |
-| Неизвестная опция, включая `$.mode`, `$.bits`, `$.algo`, `$.cipher` и `$.aad` | `parser.runtime` | `apus/crypto: called with invalid option` |
 | Строковый `$.format` не `base64url` и не `base64` | `parser.runtime` | `apus/crypto: only base64 or base64url format is supported` |
 | Строковый `$.charset` — неизвестный charset | `parser.runtime` | `unknown charset` |
+| Имя charset из `$.charset` не проходит проверку заголовка P3C | `parser.runtime` | `apus/crypto: invalid P3C charset name` |
 | Непустой `$.charset` для binary-данных | `parser.runtime` | `apus/crypto: charset is not applicable to binary data` |
-| `^break`, `^continue` или `^return` в значении опции | `parser.runtime` | `apus/crypto: <skip> is not allowed in option value` |
-| Хеш опций изменён во время выполнения значения | `parser.runtime` | `apus/crypto: options hash was changed by an option value` |
 | Ошибка OpenSSL RAND | `parser.runtime` | `apus/crypto: OpenSSL random generation failed` |
 | Ошибка OpenSSL HKDF | `parser.runtime` | `apus/crypto: OpenSSL HKDF-SHA256 operation failed` |
 | Провайдер `gostprov` недоступен | `parser.runtime` | `apus/crypto: GOST provider is not available` |
 | Ошибка операции Кузнечик-MGM | `parser.runtime` | `apus/crypto: OpenSSL Kuznyechik-MGM operation failed` |
-| Таймаут запроса во время выполнения или обработки опций | `parser.interrupted` | `response timeout (N s) exceeded` |
 
 ### gostDecrypt
 
@@ -171,15 +167,14 @@
 - Значения опций исполняются как код Parser3; исключения из этого кода пробрасываются без изменений.
 - Пустой plaintext допустим; `String` с `\x00` в результате отклоняется.
 
+Общие для методов исключения (ошибки опций и прерывание запроса) перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
+
 #### Исключения
 
 | Условие | type | comment |
 |---|---|---|
 | `data` не строка и не файл | `parser.runtime` | `apus/crypto: token must be string or file` |
 | Строковый `$.format` не `base64url` и не `base64` | `parser.runtime` | `apus/crypto: only base64 or base64url format is supported` |
-| Неизвестная опция, включая `$.mode`, `$.bits` и `$.charset` | `parser.runtime` | `apus/crypto: called with invalid option` |
-| `^break`, `^continue` или `^return` в значении опции | `parser.runtime` | `apus/crypto: <skip> is not allowed in option value` |
-| Хеш опций изменён во время выполнения значения | `parser.runtime` | `apus/crypto: options hash was changed by an option value` |
 | Некорректный base64/base64url-токен | `base64.format` | `Invalid base64 char on position N is detected in apus/crypto envelope`; `Unexpected '=' on position N is detected in apus/crypto envelope`; `Unexpected end of chars in apus/crypto envelope` |
 | Пустой конверт после декодирования | `parser.runtime` | `apus/crypto: P3C envelope is empty` |
 | Пустой `secret` | `parser.runtime` | `apus/crypto: secret must not be empty` |
@@ -192,7 +187,6 @@
 | В расшифрованном `String` есть NUL | `parser.runtime` | `apus/crypto: decoded string contains \x00` |
 | Ошибка OpenSSL HKDF | `parser.runtime` | `apus/crypto: OpenSSL HKDF-SHA256 operation failed` |
 | Ошибка операции Кузнечик-MGM | `parser.runtime` | `apus/crypto: OpenSSL Kuznyechik-MGM operation failed` |
-| Таймаут запроса во время выполнения или обработки опций | `parser.interrupted` | `response timeout (N s) exceeded` |
 
 ### digest
 
@@ -223,21 +217,19 @@ $mac[^apus/crypto:digest[streebog-512;hello;$.hmac[key]]]
 $file[^apus/crypto:digest[sha512;hello;$.format[file]]]
 ```
 
+Общие для методов исключения (ошибки опций и прерывание запроса) перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
+
 #### Исключения
 
 | Условие | type | comment |
 |---|---|---|
 | Неизвестный алгоритм или первый аргумент не строка | `parser.runtime` | `apus/crypto: algorithm must be md5, sha1, sha256, sha512, streebog-256 or streebog-512` |
 | `$.format` не строка, не `hex`, не `base64` и не `file` | `parser.runtime` | `apus/crypto: format must be hex, base64 or file` |
-| Неизвестная опция | `parser.runtime` | `apus/crypto: called with invalid option` |
 | `data` не строка и не файл | `parser.runtime` | `apus/crypto: data must be string or file` |
 | `$.hmac` не строка и не файл | `parser.runtime` | `apus/crypto: hmac must be string or file` |
-| `^break`, `^continue` или `^return` в значении опции | `parser.runtime` | `apus/crypto: <skip> is not allowed in option value` |
-| Хеш опций изменён во время выполнения значения | `parser.runtime` | `apus/crypto: options hash was changed by an option value` |
 | Провайдер `gostprov` недоступен для `streebog-*` | `parser.runtime` | `apus/crypto: GOST provider is not available` |
 | Ошибка OpenSSL при дайджесте | `parser.runtime` | `apus/crypto: OpenSSL digest operation failed` |
 | Ошибка OpenSSL при HMAC | `parser.runtime` | `apus/crypto: OpenSSL HMAC operation failed` |
-| Таймаут запроса во время выполнения или обработки опций | `parser.interrupted` | `response timeout (N s) exceeded` |
 
 ### genKey
 
@@ -360,6 +352,8 @@ $info.bodylen
 - Выход — clean-строка. Другие алгоритмы (`argon2i`, `argon2d`, `$2y$`) и `v != 19` метод отвергает.
 - Argon2id считается через `EVP_KDF` `ARGON2ID` с `threads=1`: `p` задаёт число полос (`lanes`), но обходы идут последовательно в одном потоке. Результат совпадает с многопоточным Argon2id.
 
+Таймаут запроса описан в таблице [«Общие исключения методов»](#общие-исключения-методов).
+
 #### Исключения
 
 | Условие | type | comment |
@@ -373,7 +367,6 @@ $info.bodylen
 | Символ пароля не переводится в UTF-8 | `parser.runtime` | `apus/crypto: password cannot be converted from the source charset to UTF-8` |
 | Ошибка OpenSSL RAND при генерации соли | `parser.runtime` | `apus/crypto: OpenSSL random generation failed` |
 | Ошибка OpenSSL Argon2id | `parser.runtime` | `apus/crypto: OpenSSL Argon2id operation failed` |
-| Таймаут запроса во время выполнения | `parser.interrupted` | `response timeout (N s) exceeded` |
 
 ### argonVerify
 
@@ -388,6 +381,8 @@ $info.bodylen
 - Пароль нормализуется в UTF-8 по тем же правилам, что у `argonCrypt`; пустой пароль — исключение.
 - Параметры, соль пароля и длина хеша берутся из строки; хеш заново вычисляется и затирается после сравнения (ADR 0013).
 
+Таймаут запроса описан в таблице [«Общие исключения методов»](#общие-исключения-методов).
+
 #### Исключения
 
 | Условие | type | comment |
@@ -401,7 +396,6 @@ $info.bodylen
 | Пароль не UTF-8 при UTF-8 `source` | `parser.runtime` | `apus/crypto: password is not valid UTF-8` |
 | Символ пароля не переводится в UTF-8 | `parser.runtime` | `apus/crypto: password cannot be converted from the source charset to UTF-8` |
 | Ошибка OpenSSL Argon2id | `parser.runtime` | `apus/crypto: OpenSSL Argon2id operation failed` |
-| Таймаут запроса во время выполнения | `parser.interrupted` | `response timeout (N s) exceeded` |
 
 ## Поле `${apus/crypto:versions}`
 
@@ -527,9 +521,20 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 Адаптер добавляет префикс `apus/crypto: ` к своим сообщениям и к переведённым ошибкам ядра. Ошибки OpenSSL, включая ошибки загрузки/fetch и операций ГОСТ, переводятся в статический текст без OpenSSL error stack и пути к провайдеру (ADR 0008). Ошибки Parser3 (`unknown charset`, `base64.format`) сохраняют тип и базовый текст. `base64.format` получает контекст (`in apus/crypto envelope`), а `unknown charset` уходит без имени charset в `Source`. Если числовая опция получает нечисловую строку или значение без строкового представления (`bool`, `hash`, `array`, `date`), класс возвращает статическое сообщение класса; `number.format` для `$.bits` и длин больше не используется.
 
-В таблицах методов указаны `$exception.type` и `$exception.comment`; `$exception.source` равен имени вызванного метода. В строках с `apus/crypto: <skip> is not allowed in option value` под `<skip>` понимается `break`, `continue` или `return`. Ошибки фреймворка Parser3 о числе и типах параметров и форме вызова (например, `native method of 'apus/crypto' accepts ...`) возникают до входа в класс и в таблицы не входят. Ошибки из пользовательского кода в значении опции пробрасываются как есть и в таблицах не перечислены.
+В таблицах методов указаны `$exception.type` и `$exception.comment`; `$exception.source` равен имени вызванного метода. Ошибки фреймворка Parser3 о числе и типах параметров и форме вызова (например, `native method of 'apus/crypto' accepts ...`) возникают до входа в класс и в таблицы не входят. Ошибки из пользовательского кода в значении опции пробрасываются как есть и в таблицах не перечислены.
 
 Методы `aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`, `digest`, `argonCrypt` и `argonVerify` уважают прерывание запроса: при таймауте возникает исключение `parser.interrupted` с комментарием `response timeout (N s) exceeded`. У методов с опциями таймаут также может сработать во время выполнения кода значения опции.
+
+#### Общие исключения методов
+
+Эти ошибки общие для нескольких методов; в скобках указаны методы, к которым относится строка.
+
+| Условие | type | comment |
+|---|---|---|
+| Неизвестная или неподдерживаемая опция (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`, `digest`) | `parser.runtime` | `apus/crypto: called with invalid option` |
+| `^break`, `^continue` или `^return` в значении опции (методы с опциями) | `parser.runtime` | `apus/crypto: <skip> is not allowed in option value` (`<skip>` — `break`, `continue` или `return`) |
+| Хеш опций изменён во время выполнения значения (методы с опциями) | `parser.runtime` | `apus/crypto: options hash was changed by an option value` |
+| Таймаут запроса во время выполнения или обработки опций (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`, `digest`, `argonCrypt`, `argonVerify`) | `parser.interrupted` | `response timeout (N s) exceeded` |
 
 #### Ошибки конверта P3C
 
@@ -554,7 +559,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 #### Данные в сообщениях об ошибках
 
-Сообщения `apus/crypto` и `apus/legacy` не содержат `secret`, открытый текст, шифротекст и токен P3C: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `genKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy`, `apus-016-crypto-digest` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
+Сообщения `apus/crypto` не содержат `secret`, открытый текст, шифротекст и токен P3C: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `genKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy`, `apus-016-crypto-digest` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
 
 ### OpenSSL и gostprov
 
@@ -569,7 +574,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 - `./apus build` собирает вендорные OpenSSL 3.5.10 и `gost-engine` v3.0.5 из `lib_src/` (архивы сверяются по `SHA256SUMS`); системный OpenSSL и `libssl-dev` не нужны. `cmake` и `perl` обязательны всегда. Сборка идёт офлайн; версия OpenSSL в заголовках сверяется с версией вендорного архива (`OPENSSL_VERSION_STR`), а `configure` без `OPENSSL_DIR` из `apus build` завершается ошибкой — откатов и автоопределения нет. Описание остальных флагов сборки — в [`apus-script.md`](apus-script.md).
 - Production profile (`--strip --with-amqp --with-redis`) остаётся прежним, crypto-флаг в него не входит. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL вендорится и собирается всегда.
 - Runtime-раскладка на Unix: `bin/parser3` и `bin/lib/libcrypto.so.3` (macOS — `libcrypto.3.dylib`) + `bin/lib/gostprov.so` (`gostprov.dylib` на macOS); RPATH указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `libssl` собирается только для CMake `gost-engine` и в поставку не входит. `--prefix` переносит весь `bin/` целиком; `bin/charsets/` и `auto.p` сборка не трогает, `bin/lib/` управляется сборкой.
-- AES-GCM, AES-CBC и legacy `cbc-no-iv`, ГОСТ Кузнечик-MGM, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
+- AES-GCM, AES-CBC, ГОСТ Кузнечик-MGM, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
 - ГОСТ-провайдер `gostprov` загружается лениво на первом ГОСТ-вызове или при чтении `${apus/crypto:versions}`: `OSSL_PROVIDER_set_default_search_path` указывает на каталог бинарника (`<dir>/lib` на Unix, каталог `parser3.exe` на Windows), затем вызывается `OSSL_PROVIDER_load(NULL, "gostprov")`; перед сменой пути загружается провайдер `default`. Конфигурации в `auto.p` нет. На старте Parser3 провайдер не проверяется; при недоступном или несовместимом провайдере вызовы ГОСТ дают статическую ошибку `apus/crypto: GOST provider is not available` без пути и OpenSSL error stack, а поле `gostAvailable` хеша `${apus/crypto:versions}` возвращает `false`. Отсутствие файла `libcrypto` — ошибка загрузчика ОС.
 - Ошибка OpenSSL или fetch превращается в ошибку `apus/crypto` со статическим текстом (ADR 0008); OpenSSL error stack в сообщение не попадает.
 - Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `genKey`, паролей `genPassword` и солей `argonCrypt`, `RAND_bytes` для IV/nonce `aesEncrypt`/`gostEncrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
