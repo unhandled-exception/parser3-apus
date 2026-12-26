@@ -239,10 +239,17 @@ export class LlmGatewayImpl {
     try {
       void Promise.resolve(
         this.host.globalState.update(this.derivedIdentity.consentStoreKey, this.consentPayload(data)),
-      ).catch(() => {
-        this.consentStoreUnavailable = true;
-        this.emitStateChange('storageError');
-      });
+      )
+        .then(() => {
+          if (this.consentStoreUnavailable) {
+            this.consentStoreUnavailable = false;
+            this.emitStateChange('storageRecovered');
+          }
+        })
+        .catch(() => {
+          this.consentStoreUnavailable = true;
+          this.emitStateChange('storageError');
+        });
     } catch {
       this.consentStoreUnavailable = true;
       this.emitStateChange('storageError');
@@ -305,10 +312,17 @@ export class LlmGatewayImpl {
     try {
       void Promise.resolve(
         this.host.globalState.update(this.derivedIdentity.consentStoreKey, this.consentPayload(data)),
-      ).catch(() => {
-        this.consentStoreUnavailable = true;
-        this.emitStateChange('storageError');
-      });
+      )
+        .then(() => {
+          if (this.consentStoreUnavailable) {
+            this.consentStoreUnavailable = false;
+            this.emitStateChange('storageRecovered');
+          }
+        })
+        .catch(() => {
+          this.consentStoreUnavailable = true;
+          this.emitStateChange('storageError');
+        });
     } catch {
       this.consentStoreUnavailable = true;
       this.emitStateChange('storageError');
@@ -409,10 +423,18 @@ export class LlmGatewayImpl {
     const rawConsent = this.host.globalState.get(this.derivedIdentity.consentStoreKey);
     const parsedConsent = parseConsentStore(rawConsent, this.derivedIdentity.hostKey, { allowCorrupted: false });
     if (parsedConsent.ok && !parsedConsent.dirty) {
-      this.consent = parsedConsent.data;
+      if (JSON.stringify(this.consentPayload(parsedConsent.data)) !== JSON.stringify(this.consentPayload(this.consent))) {
+        this.consent = parsedConsent.data;
+        this.bumpEpoch('consentReload');
+      }
     } else {
       const empty: ConsentStoreData = { schemaVersion: 1, endpoints: [], inlineAutos: [] };
+      const changed =
+        (this.consent.endpoints ?? []).length > 0 ||
+        (this.consent.inlineAutos ?? []).length > 0 ||
+        this.consent.localDiscovery !== undefined;
       this.consent = empty;
+      if (changed) this.bumpEpoch('consentCorrupted');
       if (rawConsent !== undefined) this.tryCleanupConsentStore(empty);
     }
     const keyIndex = readKeyIndex(this.host);
@@ -905,7 +927,7 @@ export class LlmGatewayImpl {
     const ok = await this.persistConsent(next);
     this.pendingConsents.delete(pending.requestId);
     if (!ok) return { ok: false, code: 'consentStoreUnavailable' };
-    this.emitStateChange('consent');
+    this.bumpEpoch('consent');
     return { ok: true };
   }
 
@@ -1192,8 +1214,11 @@ export class LlmGatewayImpl {
         trusted: (this.syncTrust('manageKeys'), this.trusted),
         target: currentKeyTarget(this.derivedIdentity, this.settings),
         identity: this.derivedIdentity,
-        onKeyChanged: (cause, keyId) => {
-          const connectionId = this.connectionIdForKeyId(keyId) ?? this.settings.activeProfile?.connectionId;
+        onKeyChanged: (cause, keyId, removedConnectionId) => {
+          const connectionId =
+            removedConnectionId ??
+            this.connectionIdForKeyId(keyId) ??
+            this.settings.activeProfile?.connectionId;
           if (connectionId) {
             this.removeConsentRecords((record) => record.connectionId === connectionId);
           }

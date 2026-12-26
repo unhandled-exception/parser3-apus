@@ -207,7 +207,10 @@ export class KeyService {
   async removeKey(
     keyId: unknown,
     hostKey: string,
-  ): Promise<{ ok: true; removedKeyId: string } | { ok: false; code: 'keyIdInvalid' | 'keyStoreUnavailable' }> {
+  ): Promise<
+    | { ok: true; removedKeyId: string; connectionId: string }
+    | { ok: false; code: 'keyIdInvalid' | 'keyStoreUnavailable' }
+  > {
     if (!isValidKeyId(keyId)) return { ok: false, code: 'keyIdInvalid' };
     const index = readKeyIndex(this.host);
     const entry = index.data.keys.find(
@@ -226,7 +229,7 @@ export class KeyService {
     } catch {
       return { ok: false, code: 'keyStoreUnavailable' };
     }
-    return { ok: true, removedKeyId: keyId };
+    return { ok: true, removedKeyId: keyId, connectionId: entry.connectionId };
   }
 
   async getSecret(keyId: string): Promise<{ ok: true; key: string | null } | { ok: false; code: 'keyStoreUnavailable' }> {
@@ -249,7 +252,7 @@ export function createManageKeys(
     trusted: boolean;
     target?: CurrentKeyTarget;
     identity: HostIdentity;
-    onKeyChanged: (cause: 'set' | 'remove', keyId: string) => void;
+    onKeyChanged: (cause: 'set' | 'remove', keyId: string, connectionId?: string) => void;
     reportStorageError: () => void;
   },
   service: KeyService,
@@ -285,7 +288,7 @@ export function createManageKeys(
         if (result.code === 'keyStoreUnavailable') state.reportStorageError();
         return result;
       }
-      state.onKeyChanged('set', result.keyId);
+      state.onKeyChanged('set', result.keyId, result.target.connectionId);
       return { ok: true };
     },
     async removeKey(keyId: string) {
@@ -295,7 +298,7 @@ export function createManageKeys(
         if (result.code === 'keyStoreUnavailable') state.reportStorageError();
         return result;
       }
-      state.onKeyChanged('remove', result.removedKeyId);
+      state.onKeyChanged('remove', result.removedKeyId, result.connectionId);
       return { ok: true };
     },
     validateKey(key: string) {

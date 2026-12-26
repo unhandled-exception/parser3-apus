@@ -549,4 +549,3 @@ export function describeEndpointProfile(input: unknown): { ok: true; descriptor:
   }
   return { ok: true, descriptor: resolved.descriptor };
 }
-
