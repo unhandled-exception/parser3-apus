@@ -382,7 +382,7 @@ describe('LLM docsContext', () => {
     if (!context.ok) throw new Error('no target');
     const target = context.result.target;
     expect(handleValidateDocs(req, target, '## Summary\n## aOptions.used — ok.')).toEqual({
-      contractVersion: 1,
+      contractVersion: 2,
       ok: true,
       uri: req.file.uri,
       version: 1,

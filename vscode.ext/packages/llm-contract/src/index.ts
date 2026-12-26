@@ -1,18 +1,54 @@
 /** Версия LSP-контракта LLM-слоя. */
-export const LLM_CONTRACT_VERSION = 1;
+export const LLM_CONTRACT_VERSION = 2;
 
 /** Код LSP-ошибки при несовместимой версии контракта в params запроса. */
 export const LLM_UNSUPPORTED_CONTRACT_VERSION_CODE = -32010;
 
-export type ProviderId = 'deepseek' | 'ollama' | 'lmStudio' | 'llamaCpp' | 'custom';
+/** Тип провайдера задаёт протокол обмена (формат запросов и ответов); вендор задаётся пресетом. */
+export type ProviderId = 'openaiCompatible';
 
-export const PROVIDER_IDS: readonly ProviderId[] = Object.freeze([
+export const PROVIDER_IDS: readonly ProviderId[] = Object.freeze(['openaiCompatible']);
+
+/** Протокол обмена, который использует подключение. */
+export type ProviderProtocol = 'openaiChatCompletions';
+
+export const PROVIDER_PROTOCOLS: readonly ProviderProtocol[] = Object.freeze([
+  'openaiChatCompletions',
+]);
+
+/** Пресет подключения: только дефолты base URL, probe и capabilities. */
+export type ProviderPreset =
+  | 'deepseek'
+  | 'cloudRuEvolution'
+  | 'lmStudio'
+  | 'llamaCpp'
+  | 'ollama';
+
+export const PROVIDER_PRESETS: readonly ProviderPreset[] = Object.freeze([
   'deepseek',
-  'ollama',
+  'cloudRuEvolution',
   'lmStudio',
   'llamaCpp',
-  'custom',
+  'ollama',
 ]);
+
+export interface ConnectionCapabilities {
+  chat: boolean;
+  fim: boolean;
+  models: boolean;
+}
+
+/** Профиль подключения из пользовательских настроек. */
+export interface ConnectionProfile {
+  connectionId: string;
+  label: string;
+  protocol: ProviderProtocol;
+  preset?: ProviderPreset;
+  baseUrl: string;
+  model: string;
+  capabilities?: Partial<ConnectionCapabilities>;
+  fimMode?: FimMode;
+}
 
 export type LlmErrorKind =
   | 'auth'
@@ -69,6 +105,9 @@ export const MAX_DISCOVERY_BODY = 256 * 1024;
 export const MAX_MODELS_LOCAL = 50;
 export const MAX_MODELS_REMOTE = 200;
 export const MAX_MODEL_ID_LENGTH = 128;
+export const MAX_ENDPOINT_CONSENTS = 20;
+export const MAX_CONNECTION_ID_LENGTH = 64;
+export const MAX_CONNECTION_LABEL_LENGTH = 64;
 export const MAX_TOKENS_INLINE = 256;
 export const MAX_TOKENS_DOCS = 512;
 export const MAX_TOKENS_FIX = 1024;
@@ -706,6 +745,95 @@ export function llmCapabilities(): LlmCapabilities {
   };
 }
 
+function isOneOf<T extends string>(value: unknown, values: readonly T[]): value is T {
+  return typeof value === 'string' && (values as readonly string[]).includes(value);
+}
+
 export function isT3Reason(value: unknown): value is T3Reason {
-  return typeof value === 'string' && (T3_REASONS as readonly string[]).includes(value);
+  return isOneOf(value, T3_REASONS);
+}
+
+export function isProviderId(value: unknown): value is ProviderId {
+  return isOneOf(value, PROVIDER_IDS);
+}
+
+export function isProviderProtocol(value: unknown): value is ProviderProtocol {
+  return isOneOf(value, PROVIDER_PROTOCOLS);
+}
+
+export function isProviderPreset(value: unknown): value is ProviderPreset {
+  return isOneOf(value, PROVIDER_PRESETS);
+}
+
+const CONNECTION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+const CONTROL_CHARS_PATTERN = /[\u0000-\u001f\u007f]/;
+
+export function isConnectionId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_CONNECTION_ID_LENGTH &&
+    CONNECTION_ID_PATTERN.test(value)
+  );
+}
+
+const CONNECTION_PROFILE_KEYS = new Set([
+  'connectionId',
+  'label',
+  'protocol',
+  'preset',
+  'baseUrl',
+  'model',
+  'capabilities',
+  'fimMode',
+]);
+
+const CONNECTION_CAPABILITY_KEYS = new Set(['chat', 'fim', 'models']);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function isCleanString(value: unknown, maxLength: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= maxLength &&
+    !CONTROL_CHARS_PATTERN.test(value)
+  );
+}
+
+function isConnectionCapabilities(
+  value: unknown,
+): value is Partial<ConnectionCapabilities> {
+  if (!isPlainRecord(value)) return false;
+  for (const [key, capability] of Object.entries(value)) {
+    if (!CONNECTION_CAPABILITY_KEYS.has(key) || typeof capability !== 'boolean') {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function isConnectionProfile(value: unknown): value is ConnectionProfile {
+  if (!isPlainRecord(value)) return false;
+  for (const key of Object.keys(value)) {
+    if (!CONNECTION_PROFILE_KEYS.has(key)) return false;
+  }
+  if (
+    !isConnectionId(value.connectionId) ||
+    !isCleanString(value.label, MAX_CONNECTION_LABEL_LENGTH) ||
+    value.label.length === 0 ||
+    !isProviderProtocol(value.protocol) ||
+    (value.preset !== undefined && !isProviderPreset(value.preset)) ||
+    !isCleanString(value.baseUrl, MAX_URL_LENGTH) ||
+    (value.baseUrl === '' && value.preset === undefined) ||
+    !isCleanString(value.model, MAX_MODEL_ID_LENGTH) ||
+    (value.capabilities !== undefined && !isConnectionCapabilities(value.capabilities)) ||
+    (value.fimMode !== undefined && !isOneOf(value.fimMode, FIM_MODES))
+  ) {
+    return false;
+  }
+  return true;
 }
