@@ -6,6 +6,7 @@ import type {
   FimMode,
   ProviderPreset,
   ProviderProtocol,
+  ReasoningEffort,
 } from '@parser3-apus/llm-contract';
 import type {
   BuildErrorCode,
@@ -312,6 +313,7 @@ interface DescriptorBase {
   readonly isLoopback: boolean;
   readonly model?: string;
   readonly fimMode?: FimMode;
+  readonly reasoningEffort?: ReasoningEffort;
 }
 
 function buildDescriptor(
@@ -321,6 +323,7 @@ function buildDescriptor(
 ): ProviderDescriptor {
   return freezeDescriptor({
     ...base,
+    reasoningEffort: base.reasoningEffort ?? (base.preset === 'ollama' ? 'none' : undefined),
     auth: def?.auth ?? 'optional',
     paths: { ...(def?.paths ?? defaultLocalPaths()) },
     capabilities: capabilities ?? { ...(def?.capabilities ?? { chat: true, fim: false, models: true }) },
@@ -386,6 +389,7 @@ export function describeConnection(profile: ConnectionProfile): DescribeConnecti
       isLoopback: canonical.isLoopback,
       model: profile.model,
       fimMode: profile.fimMode,
+      reasoningEffort: profile.reasoningEffort,
     },
     def,
     capabilities,

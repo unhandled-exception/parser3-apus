@@ -104,6 +104,9 @@ function buildChatBody(
     stream: false,
   };
   if (descriptor.preset === 'deepseek') body.thinking = { type: 'disabled' };
+  else if (descriptor.reasoningEffort !== undefined) {
+    body.reasoning_effort = descriptor.reasoningEffort;
+  }
   const serialized = JSON.stringify(body);
   if (Buffer.byteLength(serialized, 'utf8') > MAX_REQUEST_BODY_BYTES) {
     return { ok: false, code: 'invalidRequest' };
@@ -259,7 +262,11 @@ function parseChoiceText(
     if (!isPlainRecord(message)) {
       return { ok: false, error: { kind: 'invalidResponse', subkind: 'missingContent' } };
     }
-    if (isNonEmptyValue(message.reasoning_content)) {
+    if (
+      isNonEmptyValue(message.reasoning) ||
+      isNonEmptyValue(message.thinking) ||
+      isNonEmptyValue(message.reasoning_content)
+    ) {
       return { ok: false, error: { kind: 'invalidResponse', subkind: 'unexpectedField' } };
     }
     if (isNonEmptyValue(message.tool_calls)) {
@@ -275,7 +282,11 @@ function parseChoiceText(
   if (typeof text !== 'string') {
     return { ok: false, error: { kind: 'invalidResponse', subkind: 'missingContent' } };
   }
-  if (text.length === 0 && !options.allowEmptyContent) {
+  if (field === 'message' && text.includes('<think>')) {
+    return { ok: false, error: { kind: 'invalidResponse', subkind: 'unexpectedField' } };
+  }
+  const empty = field === 'message' ? text.trim().length === 0 : text.length === 0;
+  if (empty && !options.allowEmptyContent) {
     return { ok: false, error: { kind: 'invalidResponse', subkind: 'empty' } };
   }
   const usage = parseOpenAiUsage(body.usage);

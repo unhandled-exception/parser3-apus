@@ -155,7 +155,12 @@ function tmpWorkspace(): string {
 }
 
 async function startServer(
-  handler: (req: http.IncomingMessage, res: http.ServerResponse, count: number) => void,
+  handler: (
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    count: number,
+    body: string,
+  ) => void,
 ): Promise<{ port: number; count: () => number; headers: () => http.IncomingHttpHeaders }> {
   let requests = 0;
   let lastHeaders: http.IncomingHttpHeaders = {};
@@ -164,7 +169,7 @@ async function startServer(
     lastHeaders = req.headers;
     const chunks: Buffer[] = [];
     req.on('data', (chunk: Buffer) => chunks.push(chunk));
-    req.on('end', () => handler(req, res, requests));
+    req.on('end', () => handler(req, res, requests, Buffer.concat(chunks).toString('utf8')));
   });
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -262,6 +267,13 @@ describe('llm gateway: manifest, identity, settings and status', () => {
       expect(properties[key], key).toMatchObject({ ...spec, scope: 'application' });
       expect(typeof properties[key]!.description, key).toBe('string');
     }
+    const connections = properties['parser3-apus.llm.connections'] as {
+      items?: { properties?: Record<string, Record<string, unknown>> };
+    };
+    expect(connections.items?.properties?.reasoningEffort).toEqual({
+      type: 'string',
+      enum: ['none', 'low', 'medium', 'high'],
+    });
     for (const setting of Object.values(properties)) {
       if (typeof setting === 'object' && 'description' in setting) {
         expect(String(setting.description)).toMatch(/^[\x20-\x7e]+$/);
@@ -320,6 +332,13 @@ describe('llm gateway: manifest, identity, settings and status', () => {
       ok: false,
       code: 'configError',
     });
+    const invalidReasoning = { ...localProfile(1234), reasoningEffort: 'max' };
+    expect(
+      await gateway.updateSettings({
+        connections: [invalidReasoning as never],
+        activeConnection: invalidReasoning.connectionId,
+      }),
+    ).toEqual({ ok: false, code: 'configError' });
     expect(await gateway.updateSettings({ language: 'de' as never })).toEqual({
       ok: false,
       code: 'configError',
@@ -717,6 +736,62 @@ describe('llm gateway: egress, context and send pipeline', () => {
     });
     expect(blocked).toEqual({ ok: false, code: 'secretDetected' });
     expect(server.count()).toBe(2);
+  });
+
+  it('passes reasoning_effort from the active profile and defaults Ollama to none', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const server = await startServer((_req, res, _count, body) => {
+      bodies.push(JSON.parse(body) as Record<string, unknown>);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }));
+    });
+    const cases: Array<{ profile: ConnectionProfile; expected: string | undefined }> = [
+      {
+        profile: { ...localProfile(server.port, 'explicit'), reasoningEffort: 'high' },
+        expected: 'high',
+      },
+      {
+        profile: {
+          connectionId: 'ollama-1',
+          label: 'Ollama',
+          protocol: 'openaiChatCompletions',
+          preset: 'ollama',
+          baseUrl: `http://127.0.0.1:${server.port}/`,
+          model: 'qwen2.5-coder:7b',
+        },
+        expected: 'none',
+      },
+      {
+        profile: localProfile(server.port, 'plain'),
+        expected: undefined,
+      },
+    ];
+    for (const entry of cases) {
+      const host = new FakeHost();
+      const gateway = createLlmGateway(host);
+      const { root, fileUrl } = setupWorkspace(host);
+      await gateway.updateSettings({
+        connections: [entry.profile],
+        activeConnection: entry.profile.connectionId,
+        enabled: true,
+      });
+      await grantEndpoint(gateway);
+      const prepared = gateway.prepareContext('docs', { uri: fileUrl, version: 1 }, [
+        fileItem(root, 'src/app.p'),
+      ]);
+      if (!prepared.ok) throw new Error('prepare failed');
+      const result = await gateway.sendChat(prepared.handle, {
+        messages: [{ role: 'user', parts: [{ kind: 'static', text: 'hi' }] }],
+      });
+      expect(result, entry.profile.connectionId).toMatchObject({ ok: true, text: 'ok' });
+    }
+    expect(bodies).toHaveLength(3);
+    expect(bodies[0]!.reasoning_effort).toBe('high');
+    expect(bodies[0]!.thinking).toBeUndefined();
+    expect(bodies[1]!.reasoning_effort).toBe('none');
+    expect(bodies[1]!.thinking).toBeUndefined();
+    expect(bodies[2]!.reasoning_effort).toBeUndefined();
+    expect(bodies[2]!.thinking).toBeUndefined();
   });
 
   it('retries one transient failure within the deadline and does not retry 429 or mid-response drops', async () => {

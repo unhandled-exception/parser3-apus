@@ -1,5 +1,5 @@
 /** Версия LSP-контракта LLM-слоя. */
-export const LLM_CONTRACT_VERSION = 2;
+export const LLM_CONTRACT_VERSION = 3;
 
 /** Код LSP-ошибки при несовместимой версии контракта в params запроса. */
 export const LLM_UNSUPPORTED_CONTRACT_VERSION_CODE = -32010;
@@ -32,6 +32,15 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = Object.freeze([
   'ollama',
 ]);
 
+export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high';
+
+export const REASONING_EFFORTS: readonly ReasoningEffort[] = Object.freeze([
+  'none',
+  'low',
+  'medium',
+  'high',
+]);
+
 export interface ConnectionCapabilities {
   chat: boolean;
   fim: boolean;
@@ -48,6 +57,7 @@ export interface ConnectionProfile {
   model: string;
   capabilities?: Partial<ConnectionCapabilities>;
   fimMode?: FimMode;
+  reasoningEffort?: ReasoningEffort;
 }
 
 export type LlmErrorKind =
@@ -779,6 +789,10 @@ export function isProviderPreset(value: unknown): value is ProviderPreset {
   return isOneOf(value, PROVIDER_PRESETS);
 }
 
+export function isReasoningEffort(value: unknown): value is ReasoningEffort {
+  return isOneOf(value, REASONING_EFFORTS);
+}
+
 const CONNECTION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 const CONTROL_CHARS_PATTERN = /[\u0000-\u001f\u007f]/;
 
@@ -800,6 +814,7 @@ const CONNECTION_PROFILE_KEYS = new Set([
   'model',
   'capabilities',
   'fimMode',
+  'reasoningEffort',
 ]);
 
 const CONNECTION_CAPABILITY_KEYS = new Set(['chat', 'fim', 'models']);
@@ -845,7 +860,8 @@ export function isConnectionProfile(value: unknown): value is ConnectionProfile 
     (value.baseUrl === '' && value.preset === undefined) ||
     !isCleanString(value.model, MAX_MODEL_ID_LENGTH) ||
     (value.capabilities !== undefined && !isConnectionCapabilities(value.capabilities)) ||
-    (value.fimMode !== undefined && !isOneOf(value.fimMode, FIM_MODES))
+    (value.fimMode !== undefined && !isOneOf(value.fimMode, FIM_MODES)) ||
+    (value.reasoningEffort !== undefined && !isReasoningEffort(value.reasoningEffort))
   ) {
     return false;
   }

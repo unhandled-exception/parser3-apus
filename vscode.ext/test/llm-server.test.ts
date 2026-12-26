@@ -152,7 +152,7 @@ describe('LLM custom LSP contract server integration', () => {
         workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
       });
       expect(init.result.capabilities.experimental.parser3ApusLlm).toEqual({
-        contractVersion: 2,
+        contractVersion: 3,
         fixWithAi: { ruleIds: FIX_RULE_IDS, parserSyntaxCodes: PARSER_SYNTAX_CODES },
       });
       client.notify('initialized', {});
@@ -163,7 +163,7 @@ describe('LLM custom LSP contract server integration', () => {
       const position = offsetToPosition(source, source.indexOf('@run') + 2);
 
       const trigger = await client.request(LLM_METHODS.docsTrigger, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri,
         version: 1,
         position,
@@ -173,7 +173,7 @@ describe('LLM custom LSP contract server integration', () => {
       expect(trigger.result.result.action).toBe('regenerate');
 
       const context = await client.request(LLM_METHODS.docsContext, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri,
         version: 1,
         position,
@@ -187,7 +187,7 @@ describe('LLM custom LSP contract server integration', () => {
       const newText = target.anchor.prefix + candidate + target.anchor.suffix;
 
       const validate = await client.request(LLM_METHODS.validateDocs, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri,
         version: 1,
         target,
@@ -197,7 +197,7 @@ describe('LLM custom LSP contract server integration', () => {
       expect(validate.result.result.valid).toBe(true);
 
       const validateEdit = await client.request(LLM_METHODS.validateDocsEdit, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri,
         version: 1,
         target,
@@ -207,7 +207,7 @@ describe('LLM custom LSP contract server integration', () => {
       expect(validateEdit.result.result.valid).toBe(true);
 
       const inline = await client.request(LLM_METHODS.inlineContext, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri,
         version: 1,
         position: offsetToPosition(source, source.indexOf('$result') + 2),
@@ -227,7 +227,7 @@ describe('LLM custom LSP contract server integration', () => {
         },
       };
       const fix = await client.request(LLM_METHODS.fixContext, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri,
         version: 1,
         diagnostic,
@@ -235,7 +235,7 @@ describe('LLM custom LSP contract server integration', () => {
       expect(fix.result.ok).toBe(true);
       expect(fix.result.result.target.kind).toBe('docsBlock');
       const fixEdit = await client.request(LLM_METHODS.validateCandidateEdit, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri,
         version: 1,
         diagnostic,
@@ -254,7 +254,7 @@ describe('LLM custom LSP contract server integration', () => {
       expect(publicationsAfter).toBe(publicationsBefore);
 
       const stale = await client.request(LLM_METHODS.docsTrigger, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri,
         version: 99,
         position,
@@ -268,7 +268,7 @@ describe('LLM custom LSP contract server integration', () => {
 
       const unknownUri = pathToFileURL(path.join(dir, 'missing.p')).href;
       const notOpen = await client.request(LLM_METHODS.docsTrigger, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri: unknownUri,
         version: 1,
         position,
@@ -280,7 +280,7 @@ describe('LLM custom LSP contract server integration', () => {
       });
 
       const invalidParams = await client.request(LLM_METHODS.docsContext, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri,
         version: 1,
       });
@@ -290,14 +290,14 @@ describe('LLM custom LSP contract server integration', () => {
       await openFile(client, pathToFileURL(path.join(dir, 'new.p')).href, source);
       const newUri = pathToFileURL(path.join(dir, 'new.p')).href;
       const indexNotReady = await client.request(LLM_METHODS.docsContext, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri: newUri,
         version: 1,
         position,
       });
       expect(indexNotReady.result.ok === false ? indexNotReady.result.reason : 'ok').toMatch(/^(indexNotReady|ok)$/);
       const inlineLocal = await client.request(LLM_METHODS.inlineContext, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri: newUri,
         version: 1,
         position: offsetToPosition(source, source.indexOf('$result') + 2),
@@ -312,6 +312,13 @@ describe('LLM custom LSP contract server integration', () => {
         position,
       });
       expect(badVersion.error.code).toBe(-32010);
+      const v2Version = await client.request(LLM_METHODS.docsTrigger, {
+        contractVersion: 2,
+        uri,
+        version: 1,
+        position,
+      });
+      expect(v2Version.error.code).toBe(-32010);
     } finally {
       await client.close();
     }
@@ -337,7 +344,7 @@ describe('LLM custom LSP contract server integration', () => {
       await openFile(client, outsideUri, source);
       for (const method of [LLM_METHODS.docsTrigger, LLM_METHODS.inlineContext]) {
         const response = await client.request(method, {
-          contractVersion: 2,
+          contractVersion: 3,
           uri: outsideUri,
           version: 1,
           position: offsetToPosition(source, source.indexOf('@run') + 2),
@@ -346,7 +353,7 @@ describe('LLM custom LSP contract server integration', () => {
         expect(response.result.reason).toBe('sourceNotAllowed');
       }
       const remote = await client.request(LLM_METHODS.inlineContext, {
-        contractVersion: 2,
+        contractVersion: 3,
         uri: 'vscode-remote://ssh-remote+host/path/a.p',
         version: 1,
         position: { line: 0, character: 0 },

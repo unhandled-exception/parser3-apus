@@ -430,7 +430,8 @@
                   "models": { "type": "boolean" }
                 }
               },
-              "fimMode": { "type": "string", "enum": ["deepseek-suffix", "ollama-qwen-suffix", "ollama-qwen-raw", "chat-fallback"] }
+              "fimMode": { "type": "string", "enum": ["deepseek-suffix", "ollama-qwen-suffix", "ollama-qwen-raw", "chat-fallback"] },
+              "reasoningEffort": { "type": "string", "enum": ["none", "low", "medium", "high"] }
             }
           }
         },
