@@ -296,6 +296,35 @@ describe('LLM validateCandidateEdit', () => {
     return list[0]!;
   }
 
+
+  it('allows completing a malformed @CLASS directive as a syntaxRange fix', () => {
+    const text = '@CLASS\n@run[]\n  $result[1]\n';
+    const fixture = createWorkspace({ 'icd.p': text });
+    const req = requestFor(fixture, 'icd.p');
+    const diagnostics = collectDiagnostics({
+      file: fixture.files.get('icd.p')!,
+      project: fixture.project,
+      rules: { ...DEFAULT_DIAGNOSTIC_RULES },
+    });
+    const diagnostic = diagnostics.find((item) => item.code === 'invalid-class-directive');
+    expect(diagnostic).toBeDefined();
+    if (!diagnostic) return;
+    const ref = {
+      source: 'parser3-apus' as const,
+      code: 'invalid-class-directive',
+      range: diagnostic.range,
+    };
+    const fix = handleFixContext(req, ref, undefined);
+    expect(fix.ok).toBe(true);
+    if (!fix.ok) return;
+    const allowed = fix.result.target.allowedEditRange;
+    const result = handleValidateCandidateEdit(req, ref, {
+      range: allowed,
+      newText: '@CLASS\nDemo',
+    });
+    expect(result.ok && result.result.valid, JSON.stringify(result)).toBe(true);
+  });
+
   it('validates docsOnly fixes via diagnostic and rejects scope/suppression/empty edits', () => {
     const fixture = createWorkspace({ 'a.p': docArgsText });
     const req = requestFor(fixture, 'a.p');

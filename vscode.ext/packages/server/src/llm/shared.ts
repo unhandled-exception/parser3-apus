@@ -468,6 +468,7 @@ function catalogProvenance(
   req: LlmRequestBase,
   owner: NormalizedClass,
 ): Pick<CatalogFact, 'source' | 'uri' | 'assetHash'> | undefined {
+  if (owner.origin === 'user') return undefined;
   const source =
     owner.origin === 'builtin' || owner.origin === 'apus'
       ? 'catalogBuiltin'
@@ -498,6 +499,7 @@ export function catalogFactForMethod(
     const visited = new Set<string>();
     while (current && !visited.has(current.name)) {
       visited.add(current.name);
+      if (current.origin === 'user') return undefined;
       const found = current.methods.find((candidate) => candidate.name === methodName);
       if (found) return { cls: current, method: found };
       current = current.base ? req.catalog.classByName.get(current.base) : undefined;

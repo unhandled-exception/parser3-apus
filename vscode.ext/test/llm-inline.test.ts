@@ -80,6 +80,8 @@ describe('LLM inlineContext eligibility', () => {
     expect(reasonOf(pt, 'html>', 1, 'page.pt')).toBe('markup');
     expect(reasonOf(pt, '<b>', 1, 'page.pt')).toBe('markup');
     expect(reasonOf(pt, '^if', 1, 'page.pt')).toBe('eligible');
+    expect(reasonOf('^if($a){x}', 'x', 0, 'page.pt')).toBe('eligible');
+    expect(reasonOf('@run[]\n<div>hello</div>\n', 'hello', 1, 'page.pt')).toBe('markup');
     expect(reasonOf(pt, '$a', 1, 'page.pt')).toBe('eligible');
     const emptyReq = untitledRequest('');
     const emptyResult = handleInlineContext(emptyReq, {

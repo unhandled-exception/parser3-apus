@@ -85,15 +85,12 @@ function tokenContainsInclusive(token: Token, offset: number): boolean {
 function templateMarkupTokens(parsed: ParseResult, tokens: Token[]): Set<Token> {
   const markup = new Set<Token>();
   if (!parsed.isTemplate) return markup;
-  const explicitMethods = parsed.symbols.methods.filter((method) => !method.implicitMain);
   const stack: string[] = [];
   for (const token of tokens) {
     if (token.kind === 'text') {
-      const insideExplicit = explicitMethods.some(
-        (method) => token.start >= method.range.start && token.end <= method.range.end,
-      );
-      const top = stack[stack.length - 1];
-      if (!insideExplicit && top !== '[' && top !== '(') markup.add(token);
+      const insideParser3 = stack.length > 0;
+      const htmlLike = /[<>]/.test(token.text);
+      if (!insideParser3 || htmlLike) markup.add(token);
     }
     if (token.kind !== 'punctuation') continue;
     const text = token.text;

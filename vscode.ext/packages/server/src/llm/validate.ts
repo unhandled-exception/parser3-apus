@@ -585,19 +585,27 @@ function pairDiagnostics(
 
 function declarationSummary(text: string): {
   classes: string[];
+  classDirectives: number;
   methods: string[];
   fields: number;
 } {
   const lines = splitTextLines(text);
   const classes: string[] = [];
   const methods: string[] = [];
+  let classDirectives = 0;
   let fields = 0;
   for (let index = 0; index < lines.length; index++) {
     const content = lines[index]!.content;
     if (/^\s*@CLASS\b/.test(content)) {
+      classDirectives++;
       let next = index + 1;
       while (next < lines.length && lines[next]!.content.trim() === '') next++;
-      if (next < lines.length) classes.push(lines[next]!.content.trim());
+      if (next < lines.length) {
+        const nameLine = lines[next]!.content.trim();
+        if (nameLine && !nameLine.startsWith('@') && !nameLine.startsWith('#')) {
+          classes.push(nameLine);
+        }
+      }
     }
     const methodMatch = /^\s*(?:static:)?@([^\s\[]+)/.exec(content);
     if (
@@ -608,7 +616,7 @@ function declarationSummary(text: string): {
     }
     fields += (content.match(/\baddFields?\s*\[/g) ?? []).length;
   }
-  return { classes, methods, fields };
+  return { classes, classDirectives, methods, fields };
 }
 
 function sameMultiSet(a: string[], b: string[]): boolean {
@@ -646,8 +654,11 @@ function validateDeclarationsAndBody(
   };
   const baseDecl = declarationSummary(req.file.text);
   const candDecl = declarationSummary(candidateText);
+  const classNamesChanged =
+    baseDecl.classDirectives !== candDecl.classDirectives ||
+    (!isSyntaxRange && !sameMultiSet(baseDecl.classes, candDecl.classes));
   if (
-    !sameMultiSet(baseDecl.classes, candDecl.classes) ||
+    classNamesChanged ||
     !sameMultiSet(baseDecl.methods, candDecl.methods) ||
     baseDecl.fields !== candDecl.fields
   ) {
