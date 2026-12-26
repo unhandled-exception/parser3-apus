@@ -76,7 +76,7 @@ Assets не прикладывать, флаг pre-release не ставить.
 релиза в `docs/plan` как `done` и закрыть issue релиза. В этом же PR обновить
 примеры, показывающие текущую версию `apus-dev` (`docs/development.md`, `docs/apus-script.md`,
 `docker/README.md`), а также `vscode.ext/packages/catalog/src/builtin-meta.json` генератором каталога
-(`npm run catalog:generate` в `vscode.ext/`); релизные примеры с тегом (`--branch vX.Y.Z`,
+(`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`); релизные примеры с тегом (`--branch vX.Y.Z`,
 `git checkout vX.Y.Z`) не трогать.
 
 ## 5. Проверка тега

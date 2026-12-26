@@ -127,7 +127,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
 ```
 
 - Golden-тесты Parser3 лежат в `parser3/tests`; известные падения окружения перечислены в `docker/known-failures-*.txt`.
-- C/C++ unit-тесты (`unit/`) собираются напрямую, без полной сборки Parser: `unit/test.h` — мини-фреймворк, `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг. Локально запускайте `make -C unit test` и `make -C unit check-sanitize` (ASan+UBSan); `./apus test unit` делает то же через общий диспетчер. Python/Go reference implementations проверяет отдельный CI job `reference`.
+- C/C++ unit-тесты (`unit/`) собираются напрямую, без полной сборки Parser: `unit/test.h` — мини-фреймворк, `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг. Локально запускайте `make -C unit test` (или `./apus test unit`) и `make -C unit check-sanitize` (или `./apus test sanitize`, ASan+UBSan). Python/Go reference implementations проверяет отдельный CI job `reference`.
 - Скрипт `unit/sh/t-unit-lists.sh` сверяет списки тестов в `unit/Makefile`, `unit/build-msvc.cmd` и `tools/lint-apus.sh`.
 - Coverage-отчёты: `unit/build-coverage/gcov.txt` и `*.gcov`; для адаптера — `build/parser3/src/classes/apus_crypto.C.gcov`. Цифры покрытия зависят от компилятора и платформы, сравнивать их между собой нельзя. Для отчёта `--html` нужен `gcovr`.
 - Команда `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` после сборки дополнительно запускает clang-tidy по `apus_*.C`, включая `apus_crypto.C` и `apus_legacy.C` (нужен compile DB); в CI то же делает job `linux/amd64`.
@@ -179,10 +179,10 @@ GitHub Actions: `changes` вычисляет области `core`/`harness`/`li
 
 Полный чек-лист — в [`agents/release.md`](agents/release.md); ниже — порядок действий.
 
-1. Релизный PR из `feature/<iid>-release-<X.Y.Z>` в `apus-dev`: `VERSION` = `X.Y.Z`, секция `[X.Y.Z] - <дата>` в `CHANGELOG.md` и новая пустая `[Не выпущено]` с ссылками сравнения, тег `vX.Y.Z` в блоках «Быстрый старт» и «Обновление релиза» README, `vscode.ext/packages/catalog/src/builtin-meta.json` генератором каталога (`npm run catalog:generate` в `vscode.ext/`), строка тикета в `docs/plan/parser3-apus.md`. До merge проверяют `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`, `unit/sh/t-release.sh`, `code-review` и CI PR.
+1. Релизный PR из `feature/<iid>-release-<X.Y.Z>` в `apus-dev`: `VERSION` = `X.Y.Z`, секция `[X.Y.Z] - <дата>` в `CHANGELOG.md` и новая пустая `[Не выпущено]` с ссылками сравнения, тег `vX.Y.Z` в блоках «Быстрый старт» и «Обновление релиза» README, `vscode.ext/packages/catalog/src/builtin-meta.json` генератором каталога (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`), строка тикета в `docs/plan/parser3-apus.md`. До merge проверяют `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`, `unit/sh/t-release.sh`, `code-review` и CI PR.
 2. После merge ставят annotated-тег `vX.Y.Z` на merge-коммит и пушат его. Тег запускает workflow `windows-full`; перед GitHub Release дожидаются зелёного прогона.
 3. GitHub Release публикуют с заголовком `Apus X.Y.Z` и телом из секции CHANGELOG плюс блок «Установка» (`git clone --branch vX.Y.Z`, `./apus build`, `./apus version`); assets и флаг pre-release не добавляют.
-4. Отдельный bump-PR поднимает `VERSION` до следующей `-dev`-версии по SemVer, обновляет примеры текущей dev-версии в `docs/development.md`, `docs/apus-script.md` и `docker/README.md`, `vscode.ext/packages/catalog/src/builtin-meta.json` генератором каталога (`npm run catalog:generate` в `vscode.ext/`), помечает строку релиза в `docs/plan` как `done` и закрывает issue релиза. Релизные примеры с тегом не трогают.
+4. Отдельный bump-PR поднимает `VERSION` до следующей `-dev`-версии по SemVer, обновляет примеры текущей dev-версии в `docs/development.md`, `docs/apus-script.md` и `docker/README.md`, `vscode.ext/packages/catalog/src/builtin-meta.json` генератором каталога (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`), помечает строку релиза в `docs/plan` как `done` и закрывает issue релиза. Релизные примеры с тегом не трогают.
 
 ## Самостоятельные upstream-патчи
 
