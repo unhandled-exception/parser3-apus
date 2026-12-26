@@ -1230,6 +1230,95 @@ describe('llm wizard: failure matrices, finish enable and seam boundaries', () =
     expect(host.inputs.some((input) => input.title === 'Choose LLM model')).toBe(false);
   });
 
+  it('sanitizes hostile model ids and connection labels in pickers and the finish summary', async () => {
+    const hostileId = '\u202e\u200b\u2028\u2029<img>$(cmd)';
+    const { ctx, gateway, host } = setup();
+    gateway.enabled = true;
+    gateway.probeResult = {
+      ok: true,
+      results: [
+        { runtime: 'ollama', status: 'ok', models: [{ id: hostileId }], truncated: false },
+      ],
+    };
+    let modelLabel = '';
+    host.quickPickHandler = (items, options) => {
+      if (options?.title?.startsWith('Configure LLM')) return 'local';
+      if (options?.title?.startsWith('Local model discovery')) {
+        const item = items.find((entry) => (entry.value as { kind?: string }).kind === 'model');
+        modelLabel = item?.label ?? '';
+        return item?.value;
+      }
+      if (options?.title === 'Reasoning effort') return 'none';
+      return undefined;
+    };
+    host.inputHandler = (options) => {
+      if (options.title?.includes('label')) return 'Bad <img> $(x)\u202e\u2028 label';
+      return undefined;
+    };
+    host.messageHandler = (kind, message) =>
+      message === 'LLM configuration complete.' ? 'close' : undefined;
+    await configureLlmWizard(ctx);
+    expect(modelLabel).not.toContain('\u202e');
+    expect(modelLabel).not.toContain('\u2028');
+    expect(modelLabel).not.toContain('<img>');
+    expect(modelLabel).not.toContain('$(');
+    const summary = host.messages.find((entry) => entry.message === 'LLM configuration complete.');
+    expect(summary?.options?.detail).not.toContain('<img>');
+    expect(summary?.options?.detail).not.toContain('$(');
+    expect(summary?.options?.detail).not.toContain('\u202e');
+    expect(summary?.options?.detail).not.toContain('\u2028');
+
+    const fallback = setup();
+    fallback.gateway.enabled = true;
+    fallback.gateway.probeResult = {
+      ok: true,
+      results: [
+        {
+          runtime: 'ollama',
+          status: 'ok',
+          models: [{ id: '\u202e\u200b\u2028' }],
+          truncated: false,
+        },
+      ],
+    };
+    let fallbackLabel = '';
+    let fallbackValue: unknown;
+    fallback.host.quickPickHandler = (items, options) => {
+      if (options?.title?.startsWith('Configure LLM')) return 'local';
+      if (options?.title?.startsWith('Local model discovery')) {
+        const item = items.find((entry) => (entry.value as { kind?: string }).kind === 'model');
+        fallbackLabel = item?.label ?? '';
+        fallbackValue = item?.value;
+        return undefined;
+      }
+      return undefined;
+    };
+    await configureLlmWizard(fallback.ctx);
+    expect(fallbackLabel).toBe('Ollama: (model)');
+    expect(fallbackValue).toEqual({
+      kind: 'model',
+      runtime: 'ollama',
+      model: '\u202e\u200b\u2028',
+    });
+    expect(fallback.events).not.toContain('endpointConsent');
+  });
+
+  it('aborts with settingsChanged when state changes during endpoint consent dialogs', async () => {
+    const { ctx, gateway, host, flows, events, staticMessages } = setup();
+    scriptDeepSeekAdd(host, gateway);
+    const original = flows.runEndpointConsentFlow.bind(flows);
+    flows.runEndpointConsentFlow = async (features, options) => {
+      gateway.enabled = false;
+      gateway.epoch += 1;
+      gateway.revision += 1;
+      return original(features, options);
+    };
+    await configureLlmWizard(ctx);
+    expect(staticMessages.at(-1)?.code).toBe('settingsChanged');
+    expect(events).not.toContain('sendModels');
+    expect(events).not.toContain('testConnection');
+  });
+
   it('keeps the wizard inside the bound T4a seam and wires hooks in extension activation', () => {
     const wizardSource = fs.readFileSync(
       path.resolve(__dirname, '../packages/extension/src/llm/ui/wizardModel.ts'),

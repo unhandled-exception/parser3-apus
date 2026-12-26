@@ -566,7 +566,7 @@ async function chooseLocalEndpoint(
     foundModels = true;
     for (const model of result.models) {
       items.push({
-        label: `${runtime.label}: ${ctx.sanitizeUiText(model.id, 64) || model.id}`,
+        label: `${runtime.label}: ${ctx.sanitizeUiText(model.id, 64) || '(model)'}`,
         description: result.truncated ? 'List truncated' : runtime.label,
         value: { kind: 'model', runtime: runtime.preset, model: model.id },
       });
@@ -698,7 +698,7 @@ async function modelStage(
     return promptManualModel(ctx, target, status.model);
   }
   const items: QuickPickItem<string>[] = models.models.map((model) => ({
-    label: ctx.sanitizeUiText(model.id, 64) || model.id,
+    label: ctx.sanitizeUiText(model.id, 64) || '(model)',
     description: models.truncated ? 'List truncated' : undefined,
     value: model.id,
   }));
@@ -923,6 +923,7 @@ async function runProfileWizard(ctx: LlmUiContextBase, input: ProfileWizardInput
   }
   const preConsent = checkTarget(ctx, target);
   if (!preConsent.ok) return;
+  const preConsentSnapshot = capturePreTarget(preConsent.status);
   const consent = await ctx.consentFlows.runEndpointConsentFlow([...ALL_FEATURES], {
     askInlineAuto: true,
   });
@@ -932,7 +933,11 @@ async function runProfileWizard(ctx: LlmUiContextBase, input: ProfileWizardInput
   }
   const afterConsent = stableTargetStatus(ctx, target);
   if (!afterConsent.ok) return;
-  if (!afterConsent.status.consent.endpoint) {
+  if (
+    afterConsent.status.enabled !== preConsentSnapshot.enabled ||
+    !samePreTargetFields(afterConsent.status, preConsentSnapshot) ||
+    !afterConsent.status.consent.endpoint
+  ) {
     ctx.showStaticMessage('warning', 'settingsChanged');
     return;
   }
@@ -1395,7 +1400,7 @@ export async function chooseLlmModelWizard(ctx: LlmChooseModelContext): Promise<
     return;
   }
   const items: QuickPickItem<string>[] = models.models.map((model) => ({
-    label: ctx.sanitizeUiText(model.id, 64) || model.id,
+    label: ctx.sanitizeUiText(model.id, 64) || '(model)',
     description: models.truncated ? 'List truncated' : undefined,
     value: model.id,
   }));
