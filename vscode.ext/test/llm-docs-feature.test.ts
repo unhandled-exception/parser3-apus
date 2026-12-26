@@ -30,7 +30,7 @@ import {
   type PipelineCancellationToken,
 } from '../packages/extension/src/llm/docs';
 import type { DisposableLike } from '../packages/extension/src/llm/ui/types';
-import { getHoverForFile } from '../packages/server/src';
+import { getHoverForFile, handleDocsContext, handleValidateDocs } from '../packages/server/src';
 import { createWorkspace, posOf, requestFor } from './llm-helpers';
 
 const URI = 'file:///workspace/src/app.p';
@@ -833,6 +833,40 @@ describe('llm docs feature integration and guards', () => {
     expect(dangerousValue).toContain('<img src=x onerror=1>');
     expect(dangerousValue).toContain('[x](command:run)');
     void requestFor(dangerous, 'b.p');
+  });
+
+  it('rejects arbitrary angle refs and HTML constructs with T3 doc.forbidden_construct but allows safe refs', () => {
+    const text = '@CLASS\nDemo\n@run[a]\n  $result[$a]\n';
+    const fixture = createWorkspace({ 'a.p': text });
+    const req = requestFor(fixture, 'a.p');
+    const context = handleDocsContext(req, posOf(text, '@run', 2), undefined);
+    if (!context.ok || !context.result) throw new Error('no docs context');
+    const target = context.result.target;
+    const rejected = [
+      '## Summary.\n## <identifier> — bad.',
+      '## Summary.\n## <script>alert(1)</script>',
+      '## Summary.\n## <iframe src=x>',
+      '## Summary.\n## <img src=x>',
+      '## Summary.\n## <exception onclick=1>',
+    ];
+    for (const candidate of rejected) {
+      const result = handleValidateDocs(req, target, candidate);
+      expect(result.ok, candidate).toBe(true);
+      if (!result.ok) continue;
+      expect(result.result.valid, candidate).toBe(false);
+      expect(
+        result.result.errors.map((entry) => entry.code),
+        candidate,
+      ).toContain('doc.forbidden_construct');
+    }
+    for (const candidate of [
+      '## Summary.\n## a — param.',
+      '## Summary.\n## Note: <hash> <exception> <exception.type> <a.b.c>.',
+      '## Summary.\n## Uses [all|not_found] [$.ok $.n] aOptions.x(false) {SQL}.',
+    ]) {
+      const result = handleValidateDocs(req, target, candidate);
+      expect(result.ok && result.result.valid, candidate).toBe(true);
+    }
   });
 
   it('keeps docs feature modules inside T6 boundaries and manifest triggers', () => {

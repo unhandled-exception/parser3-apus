@@ -58,6 +58,29 @@ const {
   handleValidateCandidateEdit,
 } = require(serverIndexPath);
 const buildVariableIndex = variablesModule.buildVariableIndex;
+
+function loadDocsAdapter() {
+  const sourcePath = path.join(extRoot, 'packages', 'extension', 'src', 'llm', 'docs', 'adapter.ts');
+  const contractPath = path.join(extRoot, 'packages', 'llm-contract', 'dist', 'index.js');
+  if (!fs.existsSync(sourcePath) || !fs.existsSync(contractPath)) return undefined;
+  const ts = require('typescript');
+  const Module = require('module');
+  const source = fs.readFileSync(sourcePath, 'utf8');
+  const output = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const filename = path.join(extRoot, 'scripts', 'benchmark-docs-adapter.cjs');
+  const loaded = new Module(filename);
+  loaded.filename = filename;
+  loaded.paths = Module._nodeModulePaths(path.dirname(filename));
+  const originalRequire = loaded.require.bind(loaded);
+  loaded.require = (id) => (id === '@parser3-apus/llm-contract' ? require(contractPath) : originalRequire(id));
+  loaded._compile(output, filename);
+  return loaded.exports;
+}
 const extraCounters = { getFiles: 0, getOrmFieldDeclarations: 0 };
 const originalGetFiles = ProjectIndex.prototype.getFiles;
 ProjectIndex.prototype.getFiles = function (...args) {
@@ -723,6 +746,50 @@ async function main() {
         console.log(
           `validateDocsEdit counters: ${counterText()}; valid=${validateDocsEdit.ok && validateDocsEdit.result.valid}`,
         );
+      }
+      const docsAdapter = loadDocsAdapter();
+      if (docsAdapter?.buildTemplates) {
+        const retryCodes = [
+          'doc.empty',
+          'doc.not_doc_line',
+          'doc.forbidden_construct',
+          'doc.control_char',
+          'doc.line_limit',
+          'doc.char_limit',
+          'doc.empty_summary',
+          'doc.unknown_param',
+          'doc.unknown_option',
+          'doc.duplicate_param',
+          'doc.duplicate_option',
+          'doc.class_line',
+          'edit.out_of_range',
+          'edit.scope_escape',
+          'edit.directive_change',
+          'edit.declaration_change',
+          'edit.new_parse_error',
+          'edit.new_diagnostic',
+          'edit.target_unresolved',
+          'edit.empty_body',
+          'edit.code_changed',
+          'edit.limit',
+          'edit.invalid_range',
+          'output.invalid',
+        ];
+        const templates = await measure(
+          'docs buildTemplates(all retry codes)',
+          () =>
+            docsAdapter.buildTemplates({
+              language: 'ru',
+              targetMeta: { kind: 'method' },
+              retryCodes: retryCodes.map((code) => ({ code })),
+            }),
+          repeats,
+        );
+        console.log(
+          `docs templates: system=${templates.system.length}, user=${templates.user.length}, total=${templates.system.length + templates.user.length}`,
+        );
+      } else {
+        console.log('docs buildTemplates unavailable');
       }
       const llmDiagnostic =
         diagnostics.find((item) => item.code === 'method-doc-args') ??

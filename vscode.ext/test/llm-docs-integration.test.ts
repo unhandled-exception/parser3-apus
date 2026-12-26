@@ -52,13 +52,14 @@ function item(input: {
   label: ContextItem['label'];
   text: string;
   uri?: string;
+  source?: ContextItem['source'];
   category?: ContextItem['category'];
   range?: ContextItem['range'];
 }): ContextItem {
   return {
     id: input.id,
     label: input.label,
-    source: 'workspace',
+    source: input.source ?? 'workspace',
     uri: input.uri ?? URI,
     ...(input.range ? { range: input.range } : {}),
     text: input.text,
@@ -268,6 +269,8 @@ class IntegrationGateway implements PipelineGateway {
   discarded: string[] = [];
   consumed: string[] = [];
   sendQueue: SendResult[] = [];
+  prepareError: { ok: false; code: string } | undefined;
+  currentUri = URI;
   nextToken = 1;
   preparedMeta?: readonly { id: string; label: ContextItem['label']; category: ContextItem['category'] }[];
 
@@ -291,8 +294,9 @@ class IntegrationGateway implements PipelineGateway {
     feature: string,
     _current: { uri: string; version: number },
     items: readonly ContextItem[],
-  ): { ok: true; handle: object } {
+  ): { ok: true; handle: object } | { ok: false; code: string } {
     this.prepareCalls.push({ feature, items });
+    if (this.prepareError) return this.prepareError;
     return { ok: true, handle: { id: `handle-${this.prepareCalls.length}` } };
   }
 
@@ -312,7 +316,7 @@ class IntegrationGateway implements PipelineGateway {
     if (!next) return { ok: false, code: 'endpointError' } as never;
     if (next.ok) {
       const token = `op-${this.nextToken++}`;
-      this.tokens.set(token, { uri: URI, version: 1, consumed: false });
+      this.tokens.set(token, { uri: this.currentUri, version: 1, consumed: false });
       return { ...next, operationToken: token as never };
     }
     return next;
@@ -352,6 +356,8 @@ function targetFor(
   kind: 'method' | 'class' | 'emptyDocPlaceholder',
   text: string,
 ): DocsTarget {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
   if (kind === 'class') {
     return {
       kind: 'class',
@@ -360,64 +366,99 @@ function targetFor(
       anchor: {
         mode: 'insertAfterClassName',
         editRange: range(2, 0, 2, 0),
-        lineEnding: '\n',
-        prefix: '\n',
-        suffix: '\n\n',
+        lineEnding: eol,
+        prefix: eol,
+        suffix: eol + eol,
       },
     };
   }
+  const signatureLine = lines.findIndex((line) => line.startsWith('@run'));
   if (kind === 'emptyDocPlaceholder') {
+    const placeholderLine = lines.findIndex(
+      (line, index) => index > signatureLine && line.trim() === '##',
+    );
     return {
       kind: 'emptyDocPlaceholder',
       symbolKind: 'method',
       symbolName: 'run',
       className: 'Demo',
-      symbolRange: range(2, 0, 4, 0),
+      symbolRange: range(signatureLine, 0, signatureLine + 2, 0),
       anchor: {
         mode: 'replacePlaceholder',
-        editRange: range(3, 0, 4, 0),
-        lineEnding: '\n',
+        editRange: range(placeholderLine, 0, placeholderLine + 1, 0),
+        lineEnding: eol,
         prefix: '',
-        suffix: '\n',
+        suffix: eol,
       },
     };
   }
-  const existing = text.includes('## Old.');
+  const oldDocsLine = lines.findIndex(
+    (line, index) => index > signatureLine && line.startsWith('## Old.'),
+  );
+  if (oldDocsLine >= 0) {
+    return {
+      kind: 'method',
+      symbolName: 'run',
+      className: 'Demo',
+      symbolRange: range(signatureLine, 0, oldDocsLine + 2, 0),
+      anchor: {
+        mode: 'replaceExistingDocs',
+        editRange: range(oldDocsLine, 0, oldDocsLine + 1, 0),
+        lineEnding: eol,
+        prefix: '',
+        suffix: eol,
+      },
+    };
+  }
+  if (text.endsWith(eol)) {
+    const editLine = signatureLine + 1;
+    return {
+      kind: 'method',
+      symbolName: 'run',
+      className: 'Demo',
+      symbolRange: range(signatureLine, 0, lines.length - 1, 0),
+      anchor: {
+        mode: 'insertAfterSignature',
+        editRange: range(editLine, 0, editLine, 0),
+        lineEnding: eol,
+        prefix: '',
+        suffix: eol,
+      },
+    };
+  }
+  const signatureLength = lines[signatureLine]!.length;
   return {
     kind: 'method',
     symbolName: 'run',
     className: 'Demo',
-    symbolRange: range(2, 0, existing ? 5 : 4, 0),
-    anchor: existing
-      ? {
-          mode: 'replaceExistingDocs',
-          editRange: range(3, 0, 4, 0),
-          lineEnding: '\n',
-          prefix: '',
-          suffix: '\n',
-        }
-      : {
-          mode: 'insertAfterSignature',
-          editRange: range(3, 0, 3, 0),
-          lineEnding: '\n',
-          prefix: '',
-          suffix: '\n',
-        },
+    symbolRange: range(signatureLine, 0, signatureLine, signatureLength),
+    anchor: {
+      mode: 'insertAfterSignature',
+      editRange: range(signatureLine, signatureLength, signatureLine, signatureLength),
+      lineEnding: eol,
+      prefix: eol,
+      suffix: '',
+    },
   };
 }
 
 function contextEnvelope(uri: string, version: number, target: DocsTarget) {
+  const source: ContextItem['source'] = uri.startsWith('untitled:') ? 'untitled' : 'workspace';
   const items = [
     item({
       id: 'target_signature',
       label: 'target_signature',
       text: '@run[a]',
+      uri,
+      source,
       range: target.symbolRange,
     }),
     item({
       id: 'file_path',
       label: 'file_path',
-      text: 'src/app.p',
+      text: uri.startsWith('untitled:') ? 'Untitled-1' : 'src/app.p',
+      uri,
+      source,
       category: 'file_paths',
     }),
   ];
@@ -466,6 +507,7 @@ function installDocsLsp(
     targetKind?: 'method' | 'class' | 'emptyDocPlaceholder';
     validateDocsQueue?: Array<ReturnType<typeof validateResult>>;
     validateEditQueue?: Array<ReturnType<typeof validateEditResult>>;
+    validateDocsErrorReason?: string;
     action?: 'generate' | 'regenerate';
     triggerPosition?: { line: number; character: number };
   } = {},
@@ -476,7 +518,7 @@ function installDocsLsp(
   const validateEdit = options.validateEditQueue ?? [validateEditResult(true)];
   const calls: string[] = [];
   const triggerLine = options.triggerPosition?.line ?? 2;
-  const triggerLineText = text.split('\n')[triggerLine] ?? '';
+  const triggerLineText = text.split(/\r?\n/)[triggerLine] ?? '';
   const triggerRange = range(triggerLine, 0, triggerLine, triggerLineText.length);
   host.lspHandler = (method, params) => {
     calls.push(method);
@@ -492,6 +534,15 @@ function installDocsLsp(
       return contextEnvelope(String(params.uri), Number(params.version), target);
     }
     if (method === 'parser3-apus/llm/validateDocs') {
+      if (options.validateDocsErrorReason) {
+        return {
+          contractVersion: LLM_CONTRACT_VERSION,
+          ok: false,
+          reason: options.validateDocsErrorReason,
+          uri: String(params.uri),
+          version: Number(params.version),
+        };
+      }
       const next = validateDocs.length > 1 ? validateDocs.shift()! : validateDocs[0]!;
       return envelope(String(params.uri), Number(params.version), next);
     }
@@ -508,11 +559,16 @@ function installDocsLsp(
   return { target, calls };
 }
 
-function setupIntegration(text: string, options: { version?: number } = {}) {
+function setupIntegration(
+  text: string,
+  options: { version?: number; uri?: string; status?: Partial<Status> } = {},
+) {
   const host = new IntegrationHost();
   const gateway = new IntegrationGateway();
-  const document = new FakeDocument(URI, text);
+  if (options.status) gateway.status = makeStatus(options.status);
+  const document = new FakeDocument(options.uri ?? URI, text);
   document.version = options.version ?? 1;
+  gateway.currentUri = document.uri;
   host.openDocument(document);
   let notifierErrors = 0;
   let notifierSuccesses: string[] = [];
@@ -652,6 +708,58 @@ describe('llm docs feature integration with real T5 pipeline', () => {
         response: '## Class docs.',
         probePosition: pos(1, 2),
       },
+      {
+        name: 'class without blank line',
+        text: '@CLASS\nDemo\n@BASE foo\n@run[]\n  $result[1]\n',
+        kind: 'class',
+        action: 'generate',
+        expectedTitle: 'Generate Documentation',
+        expectedRange: range(2, 0, 2, 0),
+        expectedNewText: '\n## Class docs.\n\n',
+        response: '## Class docs.',
+        probePosition: pos(1, 2),
+      },
+      {
+        name: 'class with multiple blank lines',
+        text: '@CLASS\nDemo\n\n\n@BASE foo\n@run[]\n  $result[1]\n',
+        kind: 'class',
+        action: 'generate',
+        expectedTitle: 'Generate Documentation',
+        expectedRange: range(2, 0, 2, 0),
+        expectedNewText: '\n## Class docs.\n\n',
+        response: '## Class docs.',
+        probePosition: pos(1, 2),
+      },
+      {
+        name: 'nolint anchor',
+        text: '@CLASS\nDemo\n@run[a]\n# nolint: method-doc-args\n  $result[$a]\n',
+        kind: 'method',
+        action: 'generate',
+        expectedTitle: 'Generate Documentation',
+        expectedRange: range(3, 0, 3, 0),
+        expectedNewText: '## Summary.\n## a — param.\n',
+        response: '## Summary.\n## a — param.',
+      },
+      {
+        name: 'CRLF anchor',
+        text: '@CLASS\r\nDemo\r\n@run[a]\r\n  $result[$a]\r\n',
+        kind: 'method',
+        action: 'generate',
+        expectedTitle: 'Generate Documentation',
+        expectedRange: range(3, 0, 3, 0),
+        expectedNewText: '## Summary.\r\n## a — param.\r\n',
+        response: '## Summary.\n## a — param.',
+      },
+      {
+        name: 'EOF without EOL',
+        text: '@CLASS\nDemo\n@run[a]',
+        kind: 'method',
+        action: 'generate',
+        expectedTitle: 'Generate Documentation',
+        expectedRange: range(2, 7, 2, 7),
+        expectedNewText: '\n## Summary.\n## a — param.',
+        response: '## Summary.\n## a — param.',
+      },
     ];
     for (const testCase of texts) {
       const setupResult = setupIntegration(testCase.text);
@@ -676,6 +784,14 @@ describe('llm docs feature integration with real T5 pipeline', () => {
       );
       expect(actions, testCase.name).toHaveLength(1);
       expect(actions[0]!.title, testCase.name).toBe(testCase.expectedTitle);
+      expect(
+        setupResult.host.lspCalls.filter((call) => call.method === 'parser3-apus/llm/docsTrigger'),
+        testCase.name,
+      ).toHaveLength(1);
+      expect(
+        setupResult.host.lspCalls.filter((call) => call.method === 'parser3-apus/llm/docsContext'),
+        testCase.name,
+      ).toHaveLength(0);
       const handler = actionHost.commandHandlers.get(GENERATE_DOCS_COMMAND)!;
       await handler(actions[0]!.command.arguments[0]);
       expect(setupResult.host.previewDiffs, testCase.name).toHaveLength(1);
@@ -795,4 +911,140 @@ describe('llm docs feature integration with real T5 pipeline', () => {
     expect(cancelled.host.previewDiffs).toHaveLength(0);
     expect(cancelled.host.appliedEdits).toHaveLength(0);
   });
+  it('supports untitled documents and refuses prepare/egress failures without network', async () => {
+    const untitledUri = 'untitled:Untitled-1';
+    const text = '@CLASS\nDemo\n@run[a]\n  $result[$a]\n';
+    const untitled = setupIntegration(text, { uri: untitledUri });
+    installDocsLsp(untitled.host, text, { action: 'generate' });
+    untitled.gateway.sendQueue.push({ ok: true, text: '## Summary.\n## a — param.' });
+    const actionHost = docsHost(untitled.pipeline, untitled.document);
+    const feature = registerDocsFeature({ host: actionHost.host });
+    const actions = await actionHost.actionHandler!(
+      {
+        uri: untitledUri,
+        version: 1,
+        instance: untitled.document.instance,
+        languageId: 'parser3',
+      },
+      range(2, 2, 2, 2),
+      {},
+    );
+    expect(actions).toHaveLength(1);
+    await actionHost.commandHandlers.get(GENERATE_DOCS_COMMAND)!(actions[0]!.command.arguments[0]);
+    expect(untitled.host.previewDiffs).toHaveLength(1);
+    expect(untitled.host.appliedEdits).toHaveLength(0);
+    expect(await untitled.pipeline.applyPreview()).toEqual({ status: 'applied' });
+    expect(untitled.host.appliedEdits).toHaveLength(1);
+    feature.dispose();
+    untitled.pipeline.dispose();
+
+    for (const code of ['sourceNotAllowed', 'filterFailed']) {
+      const refused = setupIntegration(text);
+      installDocsLsp(refused.host, text, { action: 'generate' });
+      refused.gateway.prepareError = { ok: false, code };
+      const refusedHost = docsHost(refused.pipeline, refused.document);
+      const refusedFeature = registerDocsFeature({ host: refusedHost.host });
+      const providerActions = await refusedHost.actionHandler!(
+        {
+          uri: URI,
+          version: 1,
+          instance: refused.document.instance,
+          languageId: 'parser3',
+        },
+        range(2, 2, 2, 2),
+        {},
+      );
+      expect(providerActions, code).toHaveLength(1);
+      await refusedHost.commandHandlers.get(GENERATE_DOCS_COMMAND)!(
+        providerActions[0]!.command.arguments[0],
+      );
+      expect(refused.gateway.sendCalls, code).toHaveLength(0);
+      expect(refused.host.previewDiffs, code).toHaveLength(0);
+      expect(refused.host.appliedEdits, code).toHaveLength(0);
+      expect(refused.notifierErrors(), code).toBe(1);
+      refusedFeature.dispose();
+      refused.pipeline.dispose();
+    }
+  });
+
+  it('maps optionModelUnavailable only from pipeline validation and all send/config/trust failures without edits', async () => {
+    const text = '@CLASS\nDemo\n@run[a]\n  $result[$a]\n';
+    const optionUnavailable = setupIntegration(text);
+    installDocsLsp(optionUnavailable.host, text, {
+      action: 'generate',
+      validateDocsErrorReason: 'optionModelUnavailable',
+    });
+    optionUnavailable.gateway.sendQueue.push({ ok: true, text: '## Summary.\n## a.opt — x.' });
+    const providerHost = docsHost(optionUnavailable.pipeline, optionUnavailable.document);
+    const optionFeature = registerDocsFeature({ host: providerHost.host });
+    const action = await providerHost.actionHandler!(
+      {
+        uri: URI,
+        version: 1,
+        instance: optionUnavailable.document.instance,
+        languageId: 'parser3',
+      },
+      range(2, 2, 2, 2),
+      {},
+    );
+    expect(action).toHaveLength(1);
+    await providerHost.commandHandlers.get(GENERATE_DOCS_COMMAND)!(action[0]!.command.arguments[0]);
+    expect(optionUnavailable.host.previewDiffs).toHaveLength(0);
+    expect(optionUnavailable.host.appliedEdits).toHaveLength(0);
+    expect(optionUnavailable.host.staticMessages.at(-1)).toMatchObject({
+      code: 'optionModelUnavailable',
+    });
+    optionFeature.dispose();
+    optionUnavailable.pipeline.dispose();
+
+    const sendErrors: SendResult[] = [
+      { ok: false, code: 'authRequired', kind: 'auth', status: 401 },
+      { ok: false, code: 'paymentRequired', kind: 'payment', status: 402 },
+      { ok: false, code: 'rateLimited', kind: 'rateLimit', status: 429 },
+      {
+        ok: false,
+        code: 'endpointError',
+        kind: 'server',
+        subkind: 'serverError',
+        status: 500,
+      },
+      { ok: false, code: 'secretDetected' },
+      { ok: false, code: 'configError' },
+    ];
+    for (const sendError of sendErrors) {
+      const setupResult = setupIntegration(text);
+      installDocsLsp(setupResult.host, text, { action: 'generate' });
+      setupResult.gateway.sendQueue.push(sendError);
+      const result = await setupResult.pipeline.runEdit(
+        docsAdapter,
+        { uri: URI, position: pos(2, 2) },
+        { expectedVersion: 1 },
+      );
+      const expectedCode = sendError.ok ? 'ok' : sendError.code;
+      expect(result, expectedCode).toEqual({ status: 'error', code: expectedCode });
+      expect(setupResult.host.previewDiffs, expectedCode).toHaveLength(0);
+      expect(setupResult.host.appliedEdits, expectedCode).toHaveLength(0);
+      expect(setupResult.notifierErrors(), expectedCode).toBeGreaterThanOrEqual(1);
+      setupResult.pipeline.dispose();
+    }
+
+    for (const [name, overrides, expectedCode] of [
+      ['configError', { configError: { code: 'connectionInvalid' } }, 'configError'],
+      ['untrusted', { trusted: false }, 'untrusted'],
+    ] as const) {
+      const setupResult = setupIntegration(text, { status: overrides });
+      installDocsLsp(setupResult.host, text, { action: 'generate' });
+      const result = await setupResult.pipeline.runEdit(
+        docsAdapter,
+        { uri: URI, position: pos(2, 2) },
+        { expectedVersion: 1 },
+      );
+      expect(result, name).toEqual({ status: 'skipped', code: expectedCode });
+      expect(setupResult.host.lspCalls, name).toHaveLength(0);
+      expect(setupResult.host.previewDiffs, name).toHaveLength(0);
+      expect(setupResult.host.appliedEdits, name).toHaveLength(0);
+      setupResult.pipeline.dispose();
+    }
+  });
+
 });
