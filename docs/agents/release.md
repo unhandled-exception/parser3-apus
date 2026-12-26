@@ -21,6 +21,7 @@ CHANGELOG и release notes ведутся на русском (как и пол�
   `parser3-base...vX.Y.Z`), `[Не выпущено] = vX.Y.Z...apus-dev`;
 - `README.md`: в блоках «Быстрый старт» и «Обновление релиза» заменить тег
   `vX.Y.Z` в строках `git clone --branch vX.Y.Z` и `git checkout vX.Y.Z`.
+- `vscode.ext/packages/catalog/src/builtin-meta.json`: обновить `apusVersion` генератором каталога (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`);
 - `docs/plan/parser3-apus.md`: строка тикета, порядок, блок «Релизы».
 
 Проверки до merge: `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`
@@ -74,7 +75,8 @@ Assets не прикладывать, флаг pre-release не ставить.
 на `apus-dev` совпадает с выпущенным тегом. После merge bump-PR — пометить строку
 релиза в `docs/plan` как `done` и закрыть issue релиза. В этом же PR обновить
 примеры, показывающие текущую версию `apus-dev` (`docs/development.md`, `docs/apus-script.md`,
-`docker/README.md`); релизные примеры с тегом (`--branch vX.Y.Z`,
+`docker/README.md`), а также `vscode.ext/packages/catalog/src/builtin-meta.json` генератором каталога
+(`npm run catalog:generate` в `vscode.ext/`); релизные примеры с тегом (`--branch vX.Y.Z`,
 `git checkout vX.Y.Z`) не трогать.
 
 ## 5. Проверка тега
