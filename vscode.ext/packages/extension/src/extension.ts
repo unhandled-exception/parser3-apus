@@ -18,6 +18,8 @@ import { createEditPipeline } from './llm/pipeline';
 import { createVscodePipelineHost } from './llm/pipeline/vscodePipelineHost';
 import type { EditPipeline } from './llm/pipeline';
 import { registerInlineProvider } from './llm/inline/provider/vscodeInlineAdapter';
+import { registerDocsFeature } from './llm/docs';
+import { createVscodeDocsActionHost } from './llm/docs/vscodeDocsActionHost';
 import type { DisposableLike } from './llm/ui/types';
 import { createVscodeUiHost } from './llm/ui/vscodeUiHost';
 import type { LlmUiRuntime } from './llm/ui';
@@ -56,6 +58,7 @@ let llmGateway: LlmGateway | undefined;
 let llmUiRuntime: LlmUiRuntime | undefined;
 let llmPipeline: EditPipeline | undefined;
 let llmInline: DisposableLike | undefined;
+let llmDocs: DisposableLike | undefined;
 let llmClientGeneration = 0;
 const llmClientListeners = new Set<() => void>();
 
@@ -679,6 +682,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
       onDidChangeClient: subscribeLlmClientChange,
     }),
   });
+  llmDocs = registerDocsFeature({
+    pipeline: llmPipeline,
+    runtime: uiRuntime,
+    host: createVscodeDocsActionHost({
+      pipeline: llmPipeline,
+      runtime: uiRuntime,
+    }),
+  });
   llmInline = registerInlineProvider({
     gateway: llmGateway,
     runtime: uiRuntime,
@@ -694,6 +705,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
     dispose: () => {
       llmInline?.dispose();
       llmInline = undefined;
+      llmDocs?.dispose();
+      llmDocs = undefined;
       llmUiRuntime?.dispose();
       llmUiRuntime = undefined;
       llmPipeline?.dispose();
@@ -777,6 +790,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
 export async function deactivate(): Promise<void> {
   llmInline?.dispose();
   llmInline = undefined;
+  llmDocs?.dispose();
+  llmDocs = undefined;
   llmUiRuntime?.dispose();
   llmUiRuntime = undefined;
   llmPipeline?.dispose();
