@@ -38,7 +38,14 @@ function renderOperations(
 ): boolean {
   lines.push('Allowed requests:');
   for (const op of operations) {
-    if (!exact(op.url, lines, `  ${op.method}`)) return false;
+    const safe = consentValue(op.url);
+    if (safe === null) return false;
+    if (op.operation === 'testConnection') {
+      const mode = op.method === 'GET' ? 'get-models' : 'post-chat';
+      lines.push(`  - testConnection (${mode}) ${op.method}: ${safe}`);
+    } else {
+      lines.push(`  - ${op.operation} ${op.method}: ${safe}`);
+    }
   }
   return true;
 }

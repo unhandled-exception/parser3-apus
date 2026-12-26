@@ -189,6 +189,7 @@ export function createConsentFlows(
     pending.delete(request);
     if (answer !== 'allow') {
       gateway.cancelConsent(request);
+      void host.showInformationMessage('Automatic inline completion was not enabled.');
       return { ok: false, reason: 'cancelled' };
     }
     if (disposed) {
@@ -574,6 +575,10 @@ export function createConsentFlows(
       const status = gateway.recheckState();
       if (!status.trusted) {
         helpers.showStaticMessage('warning', 'untrusted');
+        return;
+      }
+      if (!status.enabled) {
+        helpers.showStaticMessage('warning', 'disabled');
         return;
       }
       await promptSetKeyInternal({ provider: status.provider, serviceBase: status.serviceBase });
