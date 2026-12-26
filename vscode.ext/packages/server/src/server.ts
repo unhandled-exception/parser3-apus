@@ -69,7 +69,13 @@ import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { computeLocalSemanticTokens, computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
 import { relativePathInside } from './util';
-import { LlmRequestBase, RequestFile, errorEnvelope } from './llm/shared';
+import {
+  LlmRequestBase,
+  RequestFile,
+  errorEnvelope,
+  isPositionShape,
+  isRangeShape,
+} from './llm/shared';
 import { handleDocsContext, handleDocsTrigger } from './llm/docs';
 import { handleInlineContext } from './llm/inline';
 import { handleFixContext } from './llm/fix';
@@ -654,24 +660,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     return { ok: true, snapshot: result.snapshot };
   };
 
-  const validLlmPosition = (value: unknown): boolean => {
-    if (!value || typeof value !== 'object') return false;
-    const p = value as { line?: unknown; character?: unknown };
-    return (
-      typeof p.line === 'number' &&
-      typeof p.character === 'number' &&
-      Number.isInteger(p.line) &&
-      Number.isInteger(p.character) &&
-      p.line >= 0 &&
-      p.character >= 0
-    );
-  };
-
-  const validLlmRange = (value: unknown): boolean => {
-    if (!value || typeof value !== 'object') return false;
-    const r = value as { start?: unknown; end?: unknown };
-    return validLlmPosition(r.start) && validLlmPosition(r.end);
-  };
+  const validLlmPosition = isPositionShape;
+  const validLlmRange = isRangeShape;
 
   const requireLlmParams = (params: unknown): Record<string, unknown> => {
     if (

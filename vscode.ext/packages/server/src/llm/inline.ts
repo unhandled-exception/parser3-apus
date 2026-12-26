@@ -82,25 +82,21 @@ function tokenContainsInclusive(token: Token, offset: number): boolean {
   return offset >= token.start && offset <= token.end;
 }
 
-function templateMarkupToken(
-  parsed: ParseResult,
-  tokens: Token[],
-  token: Token,
-): boolean {
-  if (!parsed.isTemplate) return false;
-  if (token.kind !== 'text') return false;
-  const explicit = parsed.symbols.methods.find(
-    (method) =>
-      !method.implicitMain &&
-      token.start >= method.range.start &&
-      token.end <= method.range.end,
-  );
-  if (explicit) return false;
+function templateMarkupTokens(parsed: ParseResult, tokens: Token[]): Set<Token> {
+  const markup = new Set<Token>();
+  if (!parsed.isTemplate) return markup;
+  const explicitMethods = parsed.symbols.methods.filter((method) => !method.implicitMain);
   const stack: string[] = [];
-  for (const candidate of tokens) {
-    if (candidate.start >= token.start) break;
-    if (candidate.kind !== 'punctuation') continue;
-    const text = candidate.text;
+  for (const token of tokens) {
+    if (token.kind === 'text') {
+      const insideExplicit = explicitMethods.some(
+        (method) => token.start >= method.range.start && token.end <= method.range.end,
+      );
+      const top = stack[stack.length - 1];
+      if (!insideExplicit && top !== '[' && top !== '(') markup.add(token);
+    }
+    if (token.kind !== 'punctuation') continue;
+    const text = token.text;
     if (text === '[' || text === '(' || text === '{') {
       stack.push(text);
     } else if (text === ']' || text === ')' || text === '}') {
@@ -108,8 +104,7 @@ function templateMarkupToken(
       if (stack[stack.length - 1] === open) stack.pop();
     }
   }
-  const top = stack[stack.length - 1];
-  return top !== '[' && top !== '(';
+  return markup;
 }
 
 function methodSignatureSpan(
@@ -130,7 +125,7 @@ function findEligibilityReason(
   const parsed = req.file.parsed;
   const tokens = parsed.tokens;
   const lines = splitTextLines(req.file.text);
-  const position = { line: 0, character: 0 };
+  const markupTokens = templateMarkupTokens(parsed, tokens);
   // Позиция внутри ошибки парсера или error-токена.
   for (const error of parsed.errors) {
     if (offset >= error.start && offset <= error.end) return 'parseError';
@@ -201,7 +196,7 @@ function findEligibilityReason(
   for (const token of tokens) {
     if (!tokenContainsInclusive(token, offset)) continue;
     if (isMarkupToken(token)) return 'markup';
-    if (templateMarkupToken(parsed, tokens, token)) return 'markup';
+    if (markupTokens.has(token)) return 'markup';
   }
   // Позиция в конце документа или на границе токенов.
   if (offset === req.file.text.length) {
@@ -209,7 +204,7 @@ function findEligibilityReason(
     if (parsed.isTemplate) {
       const lastToken = tokens[tokens.length - 1];
       if (!lastToken) return 'markup';
-      if (isMarkupToken(lastToken) || templateMarkupToken(parsed, tokens, lastToken)) {
+      if (isMarkupToken(lastToken) || markupTokens.has(lastToken)) {
         return 'markup';
       }
     }
@@ -217,7 +212,7 @@ function findEligibilityReason(
   const token = tokens.find((candidate) => tokenContains(candidate, offset));
   if (token) {
     if (!ALLOWED_TOKEN_KINDS.has(token.kind)) return 'unsupported';
-    if (templateMarkupToken(parsed, tokens, token)) return 'markup';
+    if (markupTokens.has(token)) return 'markup';
     return undefined;
   }
   // Позиция на границе токена: проверяем, что не внутри запрещённой конструкции.
@@ -229,7 +224,7 @@ function findEligibilityReason(
   if (touching.kind === 'comment') return 'comment';
   if (touching.kind === 'directive' || touching.kind === 'directive-value') return 'directive';
   if (isMarkupToken(touching)) return 'markup';
-  if (templateMarkupToken(parsed, tokens, touching)) return 'markup';
+  if (markupTokens.has(touching)) return 'markup';
   if (!ALLOWED_TOKEN_KINDS.has(touching.kind)) return 'unsupported';
   return undefined;
 }

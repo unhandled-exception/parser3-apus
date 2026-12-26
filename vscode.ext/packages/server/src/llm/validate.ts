@@ -56,6 +56,7 @@ import {
   errorEnvelope,
   inRequestScope,
   isCancelled,
+  isRangeShape,
   methodBodySlice,
   methodSignatureText,
   okEnvelope,
@@ -103,16 +104,6 @@ function rangesEqual(a: Range, b: Range): boolean {
     a.end.line === b.end.line &&
     a.end.character === b.end.character
   );
-}
-
-function isRangeShape(value: unknown): value is Range {
-  if (!value || typeof value !== 'object') return false;
-  const range = value as { start?: { line?: unknown; character?: unknown }; end?: { line?: unknown; character?: unknown } };
-  const hasPosition = (position: { line?: unknown; character?: unknown } | undefined): boolean =>
-    !!position &&
-    typeof position.line === 'number' &&
-    typeof position.character === 'number';
-  return hasPosition(range.start) && hasPosition(range.end);
 }
 
 function finalizeIssues(entries: IssueEntry[]): {

@@ -114,64 +114,68 @@ export function lspRange(text: string, start: number, end: number): Range {
   };
 }
 
-export function isValidPosition(text: string, position: unknown): position is Position {
-  if (!position || typeof position !== 'object') return false;
-  const candidate = position as { line?: unknown; character?: unknown };
-  if (
-    typeof candidate.line !== 'number' ||
-    typeof candidate.character !== 'number' ||
-    !Number.isInteger(candidate.line) ||
-    !Number.isInteger(candidate.character) ||
-    candidate.line < 0 ||
-    candidate.character < 0
-  ) {
-    return false;
+export function isPositionShape(value: unknown): value is Position {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as { line?: unknown; character?: unknown };
+  return (
+    typeof candidate.line === 'number' &&
+    typeof candidate.character === 'number' &&
+    Number.isInteger(candidate.line) &&
+    Number.isInteger(candidate.character) &&
+    candidate.line >= 0 &&
+    candidate.character >= 0
+  );
+}
+
+export function isRangeShape(value: unknown): value is Range {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as { start?: unknown; end?: unknown };
+  return isPositionShape(candidate.start) && isPositionShape(candidate.end);
+}
+
+function offsetForPosition(text: string, position: Position): number | undefined {
+  let line = 0;
+  let lineStart = 0;
+  while (line < position.line) {
+    const newline = text.indexOf('\n', lineStart);
+    if (newline < 0) return undefined;
+    line++;
+    lineStart = newline + 1;
   }
-  const lines = text.split('\n');
-  if (candidate.line >= lines.length) return false;
-  const line = lines[candidate.line]!.replace(/\r$/, '');
-  return candidate.character <= line.length;
+  let lineEnd = text.indexOf('\n', lineStart);
+  if (lineEnd < 0) lineEnd = text.length;
+  if (lineEnd > lineStart && text[lineEnd - 1] === '\r') lineEnd--;
+  if (position.character > lineEnd - lineStart) return undefined;
+  return lineStart + position.character;
+}
+
+export function isValidPosition(text: string, position: unknown): position is Position {
+  return isPositionShape(position) && offsetForPosition(text, position) !== undefined;
 }
 
 export function positionOffsetStrict(text: string, position: Position): number | undefined {
-  if (!isValidPosition(text, position)) return undefined;
-  return positionToOffset(text, position);
-}
-
-export function isRangeInDocument(text: string, range: unknown): range is Range {
-  if (!range || typeof range !== 'object') return false;
-  const candidate = range as { start?: unknown; end?: unknown };
-  if (!isValidPosition(text, candidate.start) || !isValidPosition(text, candidate.end)) {
-    return false;
-  }
-  const start = positionOffsetStrict(text, candidate.start);
-  const end = positionOffsetStrict(text, candidate.end);
-  return start !== undefined && end !== undefined && start <= end;
-}
-
-export function rangeOffsets(
-  text: string,
-  range: Range,
-): { start: number; end: number } | undefined {
-  if (!isRangeInDocument(text, range)) return undefined;
-  const start = positionOffsetStrict(text, range.start)!;
-  const end = positionOffsetStrict(text, range.end)!;
-  return { start, end };
+  if (!isPositionShape(position)) return undefined;
+  return offsetForPosition(text, position);
 }
 
 export function rangeEndpointsLoose(
   text: string,
   range: unknown,
 ): { start: number; end: number } | undefined {
-  if (!range || typeof range !== 'object') return undefined;
-  const candidate = range as { start?: unknown; end?: unknown };
-  if (!isValidPosition(text, candidate.start) || !isValidPosition(text, candidate.end)) {
-    return undefined;
-  }
-  return {
-    start: positionOffsetStrict(text, candidate.start)!,
-    end: positionOffsetStrict(text, candidate.end)!,
-  };
+  if (!isRangeShape(range)) return undefined;
+  const start = offsetForPosition(text, range.start);
+  const end = offsetForPosition(text, range.end);
+  if (start === undefined || end === undefined) return undefined;
+  return { start, end };
+}
+
+export function rangeOffsets(
+  text: string,
+  range: Range,
+): { start: number; end: number } | undefined {
+  const offsets = rangeEndpointsLoose(text, range);
+  if (!offsets || offsets.start > offsets.end) return undefined;
+  return offsets;
 }
 
 export function rangesOverlap(

@@ -104,6 +104,33 @@ const MODEL_CHAIN_HIERARCHY_BASES = new Set([
   'pfModelTable',
   'pfModelChainMixin',
 ]);
+const LAZY_READ_ONLY_CACHE_FACTORIES: Record<string, () => unknown> = {
+  knownMemberNamesCache: () => new Map(),
+  knownFieldNamesCache: () => new Map(),
+  knownStorageFieldNamesCache: () => new Map(),
+  completionMethodNamesCache: () => new Map(),
+  templateContextNamesCache: () => new Map(),
+  templateEffectiveMethodCache: () => new Map(),
+  templateDefaultsCache: () => new Map(),
+  createFieldBindingsByMethod: () => new Map(),
+  methodReturnTypesCache: () => new Map(),
+  localStaticTypesCache: () => new Map(),
+  methodReturnInferenceStack: () => new Set(),
+  aliasInferenceStack: () => new Set(),
+  optionLiteralTrueKeys: () => new WeakMap(),
+  assignedPropertyTypes: () => new Map(),
+  constructorOptionFieldTypes: () => new Map(),
+  constructorOptionUnknownFields: () => new Map(),
+  constructorManagedFieldsByClass: () => new Map(),
+  foreachBindingsByFile: () => new Map(),
+  hashKeyDeclarationsByFile: () => new Map(),
+  variableClassTypes: () => new Map(),
+  ormFieldNamesByClass: () => new Map(),
+  coreDefinitions: () => [],
+  visibleFilesCache: () => undefined,
+  ormFieldDeclarationsCache: () => undefined,
+};
+
 const CLASS_DEF_LITERAL_RE =
   /^([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+\.p)@([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)(?:::[^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)?$/iu;
 
@@ -938,30 +965,9 @@ export class ProjectIndex {
 
 
   private resetLazyCaches(): void {
-    this.knownMemberNamesCache = new Map();
-    this.knownFieldNamesCache = new Map();
-    this.knownStorageFieldNamesCache = new Map();
-    this.completionMethodNamesCache = new Map();
-    this.templateContextNamesCache = new Map();
-    this.templateEffectiveMethodCache = new Map();
-    this.templateDefaultsCache = new Map();
-    this.createFieldBindingsByMethod = new Map();
-    this.methodReturnTypesCache = new Map();
-    this.localStaticTypesCache = new Map();
-    this.methodReturnInferenceStack = new Set();
-    this.aliasInferenceStack = new Set();
-    this.optionLiteralTrueKeys = new WeakMap();
-    this.assignedPropertyTypes = new Map();
-    this.constructorOptionFieldTypes = new Map();
-    this.constructorOptionUnknownFields = new Map();
-    this.constructorManagedFieldsByClass = new Map();
-    this.foreachBindingsByFile = new Map();
-    this.hashKeyDeclarationsByFile = new Map();
-    this.variableClassTypes = new Map();
-    this.ormFieldNamesByClass = new Map();
-    this.coreDefinitions = [];
-    this.visibleFilesCache = undefined;
-    this.ormFieldDeclarationsCache = undefined;
+    for (const [key, factory] of Object.entries(LAZY_READ_ONLY_CACHE_FACTORIES)) {
+      (this as unknown as Record<string, unknown>)[key] = factory();
+    }
     this.gitignore = new GitignoreMatcher(
       this.root,
       this.snapshot.project.useGitignore !== false,
@@ -978,62 +984,19 @@ export class ProjectIndex {
       return withRequestReadOnly(fn);
     }
     this.readOnlyActive = true;
-    const saved = {
-      knownMemberNamesCache: this.knownMemberNamesCache,
-      knownFieldNamesCache: this.knownFieldNamesCache,
-      knownStorageFieldNamesCache: this.knownStorageFieldNamesCache,
-      completionMethodNamesCache: this.completionMethodNamesCache,
-      templateContextNamesCache: this.templateContextNamesCache,
-      templateEffectiveMethodCache: this.templateEffectiveMethodCache,
-      templateDefaultsCache: this.templateDefaultsCache,
-      createFieldBindingsByMethod: this.createFieldBindingsByMethod,
-      methodReturnTypesCache: this.methodReturnTypesCache,
-      localStaticTypesCache: this.localStaticTypesCache,
-      methodReturnInferenceStack: this.methodReturnInferenceStack,
-      aliasInferenceStack: this.aliasInferenceStack,
-      optionLiteralTrueKeys: this.optionLiteralTrueKeys,
-      assignedPropertyTypes: this.assignedPropertyTypes,
-      constructorOptionFieldTypes: this.constructorOptionFieldTypes,
-      constructorOptionUnknownFields: this.constructorOptionUnknownFields,
-      constructorManagedFieldsByClass: this.constructorManagedFieldsByClass,
-      foreachBindingsByFile: this.foreachBindingsByFile,
-      hashKeyDeclarationsByFile: this.hashKeyDeclarationsByFile,
-      variableClassTypes: this.variableClassTypes,
-      ormFieldNamesByClass: this.ormFieldNamesByClass,
-      coreDefinitions: this.coreDefinitions,
-      visibleFilesCache: this.visibleFilesCache,
-      ormFieldDeclarationsCache: this.ormFieldDeclarationsCache,
-      gitignore: this.gitignore,
-    };
+    const saved = new Map<string, unknown>();
+    for (const key of Object.keys(LAZY_READ_ONLY_CACHE_FACTORIES)) {
+      saved.set(key, (this as unknown as Record<string, unknown>)[key]);
+    }
+    const savedGitignore = this.gitignore;
     try {
       this.resetLazyCaches();
       return withRequestReadOnly(fn);
     } finally {
-      this.knownMemberNamesCache = saved.knownMemberNamesCache;
-      this.knownFieldNamesCache = saved.knownFieldNamesCache;
-      this.knownStorageFieldNamesCache = saved.knownStorageFieldNamesCache;
-      this.completionMethodNamesCache = saved.completionMethodNamesCache;
-      this.templateContextNamesCache = saved.templateContextNamesCache;
-      this.templateEffectiveMethodCache = saved.templateEffectiveMethodCache;
-      this.templateDefaultsCache = saved.templateDefaultsCache;
-      this.createFieldBindingsByMethod = saved.createFieldBindingsByMethod;
-      this.methodReturnTypesCache = saved.methodReturnTypesCache;
-      this.localStaticTypesCache = saved.localStaticTypesCache;
-      this.methodReturnInferenceStack = saved.methodReturnInferenceStack;
-      this.aliasInferenceStack = saved.aliasInferenceStack;
-      this.optionLiteralTrueKeys = saved.optionLiteralTrueKeys;
-      this.assignedPropertyTypes = saved.assignedPropertyTypes;
-      this.constructorOptionFieldTypes = saved.constructorOptionFieldTypes;
-      this.constructorOptionUnknownFields = saved.constructorOptionUnknownFields;
-      this.constructorManagedFieldsByClass = saved.constructorManagedFieldsByClass;
-      this.foreachBindingsByFile = saved.foreachBindingsByFile;
-      this.hashKeyDeclarationsByFile = saved.hashKeyDeclarationsByFile;
-      this.variableClassTypes = saved.variableClassTypes;
-      this.ormFieldNamesByClass = saved.ormFieldNamesByClass;
-      this.coreDefinitions = saved.coreDefinitions;
-      this.visibleFilesCache = saved.visibleFilesCache;
-      this.ormFieldDeclarationsCache = saved.ormFieldDeclarationsCache;
-      this.gitignore = saved.gitignore;
+      for (const [key, value] of saved) {
+        (this as unknown as Record<string, unknown>)[key] = value;
+      }
+      this.gitignore = savedGitignore;
       this.readOnlyActive = false;
     }
   }
