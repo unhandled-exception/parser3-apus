@@ -96,6 +96,7 @@ class FakeWizardGateway {
   connections: ConnectionProfile[] = [];
   activeConnection = '';
   enabled = false;
+  inlineMode: 'off' | 'manual' | 'auto' = 'off';
   trusted = true;
   hostKey = 'local';
   hostLocation: Status['hostLocation'] = { kind: 'local' };
@@ -225,8 +226,8 @@ class FakeWizardGateway {
       model,
       ...(active ? { connectionId: active.connectionId, connectionLabel: active.label } : {}),
       ...(described?.ok ? { serviceBase: described.descriptor.serviceBase } : {}),
-      inlineMode: 'off',
-      effectiveInlineMode: 'off',
+      inlineMode: this.inlineMode,
+      effectiveInlineMode: this.inlineMode,
       modelEmpty: model.length === 0,
       keyRequired,
       keyPresent: this.keyPresent,
@@ -264,7 +265,7 @@ class FakeWizardGateway {
       model: active?.model ?? '',
       language: 'ru' as const,
       exclude: [] as string[],
-      inlineMode: 'off' as const,
+      inlineMode: this.inlineMode,
     };
   }
 
@@ -1304,19 +1305,56 @@ describe('llm wizard: failure matrices, finish enable and seam boundaries', () =
   });
 
   it('aborts with settingsChanged when state changes during endpoint consent dialogs', async () => {
-    const { ctx, gateway, host, flows, events, staticMessages } = setup();
-    scriptDeepSeekAdd(host, gateway);
-    const original = flows.runEndpointConsentFlow.bind(flows);
-    flows.runEndpointConsentFlow = async (features, options) => {
-      gateway.enabled = false;
-      gateway.epoch += 1;
-      gateway.revision += 1;
-      return original(features, options);
-    };
-    await configureLlmWizard(ctx);
-    expect(staticMessages.at(-1)?.code).toBe('settingsChanged');
-    expect(events).not.toContain('sendModels');
-    expect(events).not.toContain('testConnection');
+    const mutations: Array<[string, (gateway: FakeWizardGateway) => void]> = [
+      [
+        'disable',
+        (gateway) => {
+          gateway.enabled = false;
+          gateway.epoch += 1;
+          gateway.revision += 1;
+        },
+      ],
+      [
+        'model',
+        (gateway) => {
+          const profile = gateway.activeProfile()!;
+          profile.model = 'external-model';
+          gateway.epoch += 1;
+          gateway.revision += 1;
+        },
+      ],
+      [
+        'profile fields',
+        (gateway) => {
+          const profile = gateway.activeProfile()!;
+          profile.preset = undefined;
+          profile.baseUrl = 'https://api.deepseek.com/';
+          profile.reasoningEffort = 'high';
+          profile.fimMode = 'chat-fallback';
+          gateway.revision += 1;
+        },
+      ],
+      [
+        'inline mode',
+        (gateway) => {
+          gateway.inlineMode = 'manual';
+          gateway.revision += 1;
+        },
+      ],
+    ];
+    for (const [name, mutate] of mutations) {
+      const { ctx, gateway, host, flows, events, staticMessages } = setup();
+      scriptDeepSeekAdd(host, gateway);
+      const original = flows.runEndpointConsentFlow.bind(flows);
+      flows.runEndpointConsentFlow = async (features, options) => {
+        mutate(gateway);
+        return original(features, options);
+      };
+      await configureLlmWizard(ctx);
+      expect(staticMessages.at(-1)?.code, name).toBe('settingsChanged');
+      expect(events, name).not.toContain('sendModels');
+      expect(events, name).not.toContain('testConnection');
+    }
   });
 
   it('keeps the wizard inside the bound T4a seam and wires hooks in extension activation', () => {

@@ -6,6 +6,7 @@ import type {
   LlmFeature,
   ProviderPreset,
   ReasoningEffort,
+  Settings,
   Status,
 } from '@parser3-apus/llm-contract';
 import { formatHostLocation } from './status';
@@ -151,6 +152,33 @@ function sameConsent(
     status.consent.inlineAuto === consent.inlineAuto &&
     status.consent.localDiscovery === consent.localDiscovery
   );
+}
+
+function settingsFingerprint(settings: Settings): string {
+  return JSON.stringify({
+    enabled: settings.enabled,
+    activeConnection: settings.activeConnection,
+    connections: settings.connections.map((profile) => ({
+      connectionId: profile.connectionId,
+      label: profile.label,
+      protocol: profile.protocol,
+      preset: profile.preset,
+      baseUrl: profile.baseUrl,
+      model: profile.model,
+      capabilities: profile.capabilities
+        ? {
+            chat: profile.capabilities.chat,
+            fim: profile.capabilities.fim,
+            models: profile.capabilities.models,
+          }
+        : undefined,
+      fimMode: profile.fimMode,
+      reasoningEffort: profile.reasoningEffort,
+    })),
+    language: settings.language,
+    exclude: settings.exclude,
+    inlineMode: settings.inlineMode,
+  });
 }
 
 function checkPreTarget(
@@ -924,6 +952,7 @@ async function runProfileWizard(ctx: LlmUiContextBase, input: ProfileWizardInput
   const preConsent = checkTarget(ctx, target);
   if (!preConsent.ok) return;
   const preConsentSnapshot = capturePreTarget(preConsent.status);
+  const preConsentSettings = settingsFingerprint(ctx.gateway.readSettings());
   const consent = await ctx.consentFlows.runEndpointConsentFlow([...ALL_FEATURES], {
     askInlineAuto: true,
   });
@@ -936,6 +965,7 @@ async function runProfileWizard(ctx: LlmUiContextBase, input: ProfileWizardInput
   if (
     afterConsent.status.enabled !== preConsentSnapshot.enabled ||
     !samePreTargetFields(afterConsent.status, preConsentSnapshot) ||
+    settingsFingerprint(ctx.gateway.readSettings()) !== preConsentSettings ||
     !afterConsent.status.consent.endpoint
   ) {
     ctx.showStaticMessage('warning', 'settingsChanged');
