@@ -92,7 +92,7 @@ git branch --show-current
 | скиллы (`.opencode/*`, `skills/*`, `.claude-plugin/*`, `tools/skills-version.mjs`) | `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh` |
 | документация и русская проза | `ru-check` по изменённым текстам, сообщениям коммитов и тексту PR; локально: `unit/sh/t-release.sh` при изменении релизных строк README, ручная проверка ссылок и якорей, `npm run catalog:drift` в `vscode.ext/` при изменении `docs/apus_operators*.txt`, `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh` при изменении `skills/*` |
 
-Полные CI-проверки и тяжёлые сборки/тесты (`./apus test all`, Docker, Windows, `ref`, sanitize, lint) для правок только документации не нужны. Проверка документов выполняется локально через harness по списку выше; `ru-check` остаётся обязательным в `code-review`.
+Полные CI-проверки и тяжёлые сборки/тесты (`./apus test all`, Docker, Windows, `ref`, sanitize, lint) для правок только документации не нужны. Проверка документов выполняется локально по списку выше; `ru-check` остаётся обязательным в `code-review`.
 
 Workflow `.github/workflows/ci.yml` вычисляет области изменений по
 `git diff --name-only`.
@@ -175,7 +175,7 @@ GitHub CI используй только по необходимости и д
   `linux/amd64`);
 - разбор CI-специфичных сбоев.
 
-Для PR, которые меняют только документацию, полный CI не нужен: тяжёлые job'ы не запускай, а проверку документов выполняй локально через harness (см. раздел 4) и `ru-check` в `code-review`. Если path-фильтр CI сам запустил быстрые `skills` или `catalog` job'ы из-за изменений `skills/*` или `docs/apus_operators.txt`, это нормально; workflow ради документации не меняй.
+Для PR, которые меняют только документацию, полный CI не нужен: тяжёлые job’ы не запускай, а проверку документов выполняй локально (см. раздел 4) и `ru-check` в `code-review`. Если path-фильтр CI сам запустил быстрые `skills` или `catalog` job’ы из-за изменений `skills/*` или `docs/apus_operators.txt`, это нормально; workflow ради документации не меняй.
 
 CI запускается только на PR (`opened`, `synchronize`, `reopened`): метки PR
 не перезапускают workflow, push в `apus-dev` не запускает CI. Не меняй метки

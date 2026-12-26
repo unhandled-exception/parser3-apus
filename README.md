@@ -40,7 +40,7 @@
 
 ## Быстрый старт
 
-Новый чекаут релиза `v0.6.0`:
+Новый чекаут релиза:
 
 ```sh
 git clone --branch v0.6.0 https://github.com/unhandled-exception/parser3-apus.git
@@ -73,7 +73,7 @@ git checkout apus-dev
 
 ## Обновление релиза
 
-Обновление существующего чекаута до релиза `v0.6.0`:
+Обновление существующего чекаута до релиза:
 
 ```sh
 git fetch --tags

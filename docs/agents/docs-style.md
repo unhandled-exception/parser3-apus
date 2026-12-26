@@ -66,7 +66,7 @@ gh pr view <n> --json title,body
 - при изменении `skills/*` — `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh`;
 - `ru-check` по изменённым текстам, сообщениям коммитов и тексту PR — в рамках `code-review` (см. раздел «Проверка текстов в code-review»).
 
-Path-фильтр существующего CI может автоматически запустить быстрые `skills` или `catalog` job'ы при изменении `skills/*` или `docs/apus_operators.txt`; workflow ради документационных правок не меняют, тяжёлые job'ы не запускают.
+Path-фильтр существующего CI может автоматически запустить быстрые `skills` или `catalog` job’ы при изменении `skills/*` или `docs/apus_operators.txt`; workflow ради документационных правок не меняют, тяжёлые job’ы не запускают.
 
 ## Двуязычные документы
 
