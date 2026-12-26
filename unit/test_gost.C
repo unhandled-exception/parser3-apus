@@ -48,6 +48,17 @@ static void test_unavailable() {
 	CHECK_EQ(error_code("GOST provider is not available"),
 		Error::Code::PROVIDER_UNAVAILABLE);
 	CHECK_EQ(ERR_get_error(), 0ul);
+	CHECK_EQ(error_code_for([&] {
+		digest(Digest_algorithm::Streebog256,
+			(const unsigned char *)"x", 1);
+	}), Error::Code::PROVIDER_UNAVAILABLE);
+	CHECK_EQ(ERR_get_error(), 0ul);
+	CHECK_EQ(error_code_for([&] {
+		hmac(Digest_algorithm::Streebog512,
+			(const unsigned char *)"key", 3,
+			(const unsigned char *)"x", 1);
+	}), Error::Code::PROVIDER_UNAVAILABLE);
+	CHECK_EQ(ERR_get_error(), 0ul);
 }
 
 static bool load_test_provider() {
@@ -218,6 +229,56 @@ static void test_p3c_mgm() {
 		== "P3C-GOST-KUZNYECHIK-MGM-256-v1");
 }
 
+static void test_streebog() {
+	// RFC 6986 M1 and M2 vectors (byte order as emitted by EVP_MD).
+	const std::string m1 =
+		"012345678901234567890123456789012345678901234567890123456789012";
+	CHECK(to_hex(digest(Digest_algorithm::Streebog256,
+		(const unsigned char *)m1.data(), m1.size()))
+		== "9d151eefd8590b89daa6ba6cb74af927"
+		   "5dd051026bb149a452fd84e5e57b5500");
+	CHECK(to_hex(digest(Digest_algorithm::Streebog512,
+		(const unsigned char *)m1.data(), m1.size()))
+		== "1b54d01a4af5b9d5cc3d86d68d28546"
+		   "2b19abc2475222f35c085122be4ba1ffa"
+		   "00ad30f8767b3a82384c6574f024c311"
+		   "e2a481332b08ef7f41797891c1646f48");
+
+	const std::string m2 = from_hex(
+		"d1e520e2e5f2f0e82c20d1f2f0e8e1eee6e820e2edf3f6e82c20e2e5fef2"
+		"fa20f120eceef0ff20f1f2f0e5ebe0ece820ede020f5f0e0e1f0fbff20ef"
+		"ebfaeafb20c8e3eef0e5e2fb");
+	CHECK(to_hex(digest(Digest_algorithm::Streebog256,
+		(const unsigned char *)m2.data(), m2.size()))
+		== "9dd2fe4e90409e5da87f53976d7405b0"
+		   "c0cac628fc669a741d50063c557e8f50");
+	CHECK(to_hex(digest(Digest_algorithm::Streebog512,
+		(const unsigned char *)m2.data(), m2.size()))
+		== "1e88e62226bfca6f9994f1f2d51569e0"
+		   "daf8475a3b0fe61a5300eee46d961376"
+		   "035fe83549ada2b8620fcd7c496ce5b3"
+		   "3f0cb9dddc2b6460143b03dabac9fb28");
+
+	// RFC 7836 Appendix B HMAC_GOSTR3411_2012_256/512 vectors.
+	const std::string key = from_hex(
+		"000102030405060708090a0b0c0d0e0f"
+		"101112131415161718191a1b1c1d1e1f");
+	const std::string data = from_hex(
+		"0126bdb87800af214341456563780100");
+	CHECK(to_hex(hmac(Digest_algorithm::Streebog256,
+		(const unsigned char *)key.data(), key.size(),
+		(const unsigned char *)data.data(), data.size()))
+		== "a1aa5f7de402d7b3d323f2991c8d4534"
+		   "013137010a83754fd0af6d7cd4922ed9");
+	CHECK(to_hex(hmac(Digest_algorithm::Streebog512,
+		(const unsigned char *)key.data(), key.size(),
+		(const unsigned char *)data.data(), data.size()))
+		== "a59bab22ecae19c65fbde6e5f4e9f5d8"
+		   "549d31f037f9df9b905500e171923a77"
+		   "3d5f1530f2ed7e964cb2eedc29e9ad2f"
+		   "3afe93b2814f79f5000ffc0366c251e6");
+}
+
 int main() {
 	test_unavailable();
 	if(!load_test_provider()) {
@@ -228,5 +289,6 @@ int main() {
 	CHECK(gost_available());
 	test_rfc1323565_vector();
 	test_p3c_mgm();
-	TEST_DONE("gost kuznyechik-mgm");
+	test_streebog();
+	TEST_DONE("gost kuznyechik-mgm, streebog");
 }

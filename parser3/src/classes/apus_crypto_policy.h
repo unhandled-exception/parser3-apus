@@ -30,6 +30,10 @@ inline constexpr const char *const OPTIONS_CHANGED =
 	"apus/crypto: options hash was changed by an option value";
 inline constexpr const char *const BAD_FORMAT =
 	"apus/crypto: only base64 or base64url format is supported";
+inline constexpr const char *const BAD_DIGEST_ALGORITHM =
+	"apus/crypto: algorithm must be md5, sha1, sha256, sha512, streebog-256 or streebog-512";
+inline constexpr const char *const BAD_DIGEST_FORMAT =
+	"apus/crypto: format must be hex, base64 or file";
 inline constexpr const char *const BAD_MODE = "apus/crypto: mode must be gcm or cbc";
 inline constexpr const char *const BAD_BITS =
 	"apus/crypto: bits must be 128, 192 or 256";
@@ -62,6 +66,48 @@ enum class Format : std::uint8_t {
 	Base64,
 	Base64Url
 };
+
+enum class Digest_format : std::uint8_t {
+	Unknown,
+	Hex,
+	Base64,
+	File
+};
+
+enum class Digest_option : std::uint8_t {
+	Unknown,
+	Format,
+	Hmac
+};
+
+inline constexpr pa_apus_crypto::Digest_algorithm classify_digest_algorithm(
+		std::string_view name) noexcept {
+	for(const pa_apus_crypto::Digest_spec &spec
+			: pa_apus_crypto::DIGEST_SPECS)
+		if(name == spec.name)
+			return spec.id;
+	return pa_apus_crypto::Digest_algorithm::Unknown;
+}
+
+inline constexpr Digest_format classify_digest_format(
+		std::string_view value) noexcept {
+	if(value == "hex")
+		return Digest_format::Hex;
+	if(value == "base64")
+		return Digest_format::Base64;
+	if(value == "file")
+		return Digest_format::File;
+	return Digest_format::Unknown;
+}
+
+inline constexpr Digest_option classify_digest_option(
+		std::string_view key) noexcept {
+	if(key == "format")
+		return Digest_option::Format;
+	if(key == "hmac")
+		return Digest_option::Hmac;
+	return Digest_option::Unknown;
+}
 
 inline Format classify_format(std::string_view value) noexcept {
 	if(value == "base64")

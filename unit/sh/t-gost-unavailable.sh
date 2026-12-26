@@ -26,6 +26,7 @@ $gok[$ver.gostAvailable]
 Available: ^if($gok){true}{false}
 Encrypt: ^try-catch{^apus/crypto:gostEncrypt[x;secret]}
 Decrypt: ^try-catch{^apus/crypto:gostDecrypt[UDNDAQMBAQABABAAAQIDBAUGBwgJCgsMDQ4PENStuDIm0MIryCrXeumMn8OwXO53xZUXKME;test-secret]}
+Digest: ^try-catch{^apus/crypto:digest[streebog-256;data]}
 EOF_HTML
 
 cd "$sandbox/tests"
@@ -53,6 +54,11 @@ assert_contains "$LAST_OUTPUT" \
 Source: gostDecrypt,
 Comment: apus/crypto: GOST provider is not available" \
 	"gostDecrypt without provider"
+assert_contains "$LAST_OUTPUT" \
+	"Digest: Exception type: parser.runtime,
+Source: digest,
+Comment: apus/crypto: GOST provider is not available" \
+	"streebog digest without provider"
 case "$LAST_OUTPUT" in
 	*"$sandbox"*|*gostprov*) fail "provider path leaked into output: $LAST_OUTPUT" ;;
 esac

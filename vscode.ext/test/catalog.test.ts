@@ -55,6 +55,7 @@ describe('catalog schema and validation', () => {
       expect.arrayContaining([
         expect.objectContaining({ name: 'aesEncrypt', callSyntax: 'static', arity: { min: 2, max: 3 } }),
         expect.objectContaining({ name: 'genKey', callSyntax: 'static', arity: { min: 0, max: 1 } }),
+        expect.objectContaining({ name: 'digest', callSyntax: 'static', arity: { min: 2, max: 3 } }),
         expect.objectContaining({ name: 'tokenInfo', callSyntax: 'static', arity: { min: 1, max: 1 } }),
         expect.objectContaining({ name: 'argonCrypt', callSyntax: 'static', arity: { min: 1, max: 2 } }),
         expect.objectContaining({ name: 'argonVerify', callSyntax: 'static', arity: { min: 2, max: 2 } }),

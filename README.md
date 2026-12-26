@@ -6,7 +6,7 @@
 расширяет стандартную библиотеку языка новыми классами.
 Первый класс — `apus/crypto`:
 AES-128/192/256 (GCM/CBC), ГОСТ Кузнечик-MGM, конверт P3C, HKDF-SHA256,
-генерация секретов и паролей, Argon2id.
+генерация секретов и паролей, Argon2id, дайджесты и HMAC (`digest`).
 
 Upstream — [репозиторий Parser3 на GitHub](https://github.com/artlebedev/parser3).
 Apus развивается как совместимый форк: основан на актуальных head-версиях
@@ -48,8 +48,8 @@ Apus добавляет новые публичные классы и не ме
 
 - [`apus/crypto`](docs/crypto.md) — AES-GCM/AES-CBC, ГОСТ Кузнечик-MGM
   (`gostEncrypt`, `gostDecrypt`), конверт P3C, HKDF-SHA256, `genKey`,
-  `genPassword`, `argonCrypt`, `argonVerify`, поле `${apus/crypto:versions}`
-  и `tokenInfo`.
+  `genPassword`, `digest` (дайджесты и HMAC, включая Стрибог),
+  `argonCrypt`, `argonVerify`, поле `${apus/crypto:versions}` и `tokenInfo`.
 - [`apus/legacy`](docs/crypto.md#временный-мост-apuslegacy) — временный мост
   `pgAESEncrypt`/`pgAESDecrypt` для миграции старых данных; будет удалён.
 
@@ -77,8 +77,9 @@ baseline и контроль размера.
 
 **Apus 0.5.0** — текущий релиз, экспериментальный. База upstream — `3.5.2rc`.
 AES-GCM, AES-CBC, ГОСТ Кузнечик-MGM, `aesEncrypt`, `aesDecrypt`,
-`gostEncrypt`, `gostDecrypt`, `genKey`, `genPassword`, `argonCrypt`,
-`argonVerify`, `tokenInfo` и поле `${apus/crypto:versions}` работают;
+`gostEncrypt`, `gostDecrypt`, `genKey`, `genPassword`, `digest` (включая
+Стрибог-256/512 и HMAC), `argonCrypt`, `argonVerify`, `tokenInfo` и поле
+`${apus/crypto:versions}` работают;
 временный `apus/legacy` восстановлен для миграции старых данных. Публичные
 методы `apus/crypto` переименованы в camelCase (ADR 0020), старые имена
 удалены без алиасов. Криптография опирается на вендорный

@@ -147,6 +147,43 @@ enum class KdfId : std::uint8_t {
 	HkdfSha256 = 1
 };
 
+/** Алгоритм хеширования для digest() и hmac(). */
+enum class Digest_algorithm : std::uint8_t {
+	Unknown = 0,
+	Md5,
+	Sha1,
+	Sha256,
+	Sha512,
+	Streebog256,
+	Streebog512
+};
+
+/** Описание алгоритма digest(): публичное имя, имя для EVP_MD_fetch и
+	признак обязательного GOST-провайдера. */
+struct Digest_spec {
+	Digest_algorithm id;
+	const char *name;
+	const char *openssl_name;
+	bool gost;
+};
+
+inline constexpr Digest_spec DIGEST_SPECS[] = {
+	{ Digest_algorithm::Md5, "md5", "MD5", false },
+	{ Digest_algorithm::Sha1, "sha1", "SHA1", false },
+	{ Digest_algorithm::Sha256, "sha256", "SHA256", false },
+	{ Digest_algorithm::Sha512, "sha512", "SHA512", false },
+	{ Digest_algorithm::Streebog256, "streebog-256", "md_gost12_256", true },
+	{ Digest_algorithm::Streebog512, "streebog-512", "md_gost12_512", true }
+};
+
+inline constexpr const Digest_spec *find_digest_spec(
+		Digest_algorithm algorithm) noexcept {
+	for(const Digest_spec &spec : DIGEST_SPECS)
+		if(spec.id == algorithm)
+			return &spec;
+	return nullptr;
+}
+
 /** Optional decrypt filter for the public adapter methods. */
 enum class Algo_filter : std::uint8_t {
 	Any,
@@ -263,6 +300,24 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 	const unsigned char *salt, std::size_t salt_len,
 	const unsigned char *info, std::size_t info_len,
 	std::size_t output_len);
+
+/** Дайджест через OpenSSL EVP_MD_fetch. Для Стрибога нужен вендорный
+	GOST-провайдер; если он не загружается, бросает Error с кодом
+	PROVIDER_UNAVAILABLE и статическим сообщением «GOST provider is not
+	available». При неверном вводе или ошибке OpenSSL бросает Error
+	со статическим сообщением. */
+std::string digest(Digest_algorithm algorithm,
+	const unsigned char *data, std::size_t data_len);
+
+/** HMAC (RFC 2104) по data с ключом key через fetched EVP_MD
+	выбранного алгоритма; работает с дайджестами default-провайдера и со
+	Стрибогом из gostprov. Проверки и ошибки как у digest(). */
+std::string hmac(Digest_algorithm algorithm,
+	const unsigned char *key, std::size_t key_len,
+	const unsigned char *data, std::size_t data_len);
+
+inline constexpr char GOST_PROVIDER_UNAVAILABLE_MESSAGE[] =
+	"GOST provider is not available";
 
 /** Runtime OpenSSL version string, e.g. "OpenSSL 3.0.2 15 Mar 2022". */
 const char *openssl_version() noexcept;

@@ -38,6 +38,15 @@ apus/crypto
         String with \x00 is rejected; use a binary envelope
         wrong secret or tamper -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope
         unavailable provider -> apus/crypto: GOST provider is not available
+    ^apus/crypto:digest[algorithm;data[;options]]
+        computes message digest or HMAC (RFC 2104) over string or VFile data; returns clean result
+        algorithms: md5, sha1, sha256, sha512, streebog-256, streebog-512 (via EVP_MD_fetch names MD5, SHA1, SHA256, SHA512, md_gost12_256, md_gost12_512)
+        md5 and sha1 are weak, kept for parity with math:digest only; streebog-* use gostprov and fail closed with apus/crypto: GOST provider is not available
+        $.format[hex|base64|file] default hex (lowercase); base64 is standard alphabet with padding, no wrap; file is binary VFile
+        $.hmac[key|file] HMAC key string or VFile; empty key is allowed, keys longer than the block are hashed per RFC 2104
+        unknown algorithm/format/option and wrong data/hmac types -> static apus/crypto: errors without echoing input
+        option values are executed as code; ^break/^continue/^return are not allowed in them; a changed options hash is an error
+        OpenSSL errors -> apus/crypto: OpenSSL digest operation failed / OpenSSL HMAC operation failed
     ^apus/crypto:genKey[[bits]]
         returns clean base64url secret: 22 chars for 128, 32 for 192, 43 for 256
         bits defaults to 256

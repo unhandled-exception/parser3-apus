@@ -144,6 +144,42 @@ std::string hkdf_sha256(const unsigned char *secret, std::size_t secret_len,
 		info, info_len, output_len);
 }
 
+namespace {
+
+const Digest_spec &require_digest_spec(Digest_algorithm algorithm,
+		const unsigned char *data, std::size_t data_len,
+		const unsigned char *key, std::size_t key_len, bool hmac) {
+	const Digest_spec *spec = find_digest_spec(algorithm);
+	if(!spec)
+		fail(Error::Code::BAD_INPUT,
+			hmac ? "unknown HMAC algorithm" : "unknown digest algorithm");
+	if(data_len && !data)
+		fail(Error::Code::BAD_INPUT, "null data with non-zero length");
+	if(hmac && key_len && !key)
+		fail(Error::Code::BAD_INPUT, "null key with non-zero length");
+	if(spec->gost && !gost_available())
+		throw Error(Error::Code::PROVIDER_UNAVAILABLE,
+			GOST_PROVIDER_UNAVAILABLE_MESSAGE);
+	return *spec;
+}
+
+} // namespace
+
+std::string digest(Digest_algorithm algorithm,
+		const unsigned char *data, std::size_t data_len) {
+	const Digest_spec &spec = require_digest_spec(algorithm,
+		data, data_len, nullptr, 0, false);
+	return openssl::digest(spec.openssl_name, data, data_len);
+}
+
+std::string hmac(Digest_algorithm algorithm,
+		const unsigned char *key, std::size_t key_len,
+		const unsigned char *data, std::size_t data_len) {
+	const Digest_spec &spec = require_digest_spec(algorithm,
+		data, data_len, key, key_len, true);
+	return openssl::hmac(spec.openssl_name, key, key_len, data, data_len);
+}
+
 std::string base64url_encode(const unsigned char *data, std::size_t size) {
 	if(!data && size)
 		fail(Error::Code::BAD_INPUT, "null buffer with non-zero length");
