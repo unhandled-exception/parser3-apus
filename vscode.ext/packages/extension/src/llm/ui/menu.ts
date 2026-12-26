@@ -16,10 +16,10 @@ export function autoActive(status: Status): boolean {
 }
 
 export function menuEntries(status: Status, snoozed: boolean): MenuEntry[] {
-  const entries: MenuEntry[] = [
-    { id: 'configure', label: 'Configure LLM…' },
-    { id: 'switchConnection', label: 'Switch LLM Connection…' },
-  ];
+  const entries: MenuEntry[] = [{ id: 'configure', label: 'Configure LLM…' }];
+  if (status.enabled && status.trusted) {
+    entries.push({ id: 'switchConnection', label: 'Switch LLM Connection…' });
+  }
   if (status.enabled) {
     entries.push({ id: 'chooseModel', label: 'Choose Model…' });
     entries.push({ id: 'inlineMode', label: 'Inline Completion Mode…' });

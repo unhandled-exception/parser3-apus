@@ -544,12 +544,14 @@ export function createConsentFlows(
         description: `Active: ${currentConnection}`,
         value: '__set__',
       },
-      {
+    ];
+    if (status.enabled && status.trusted) {
+      items.push({
         label: 'Switch LLM Connection…',
         description: 'Choose another active connection before managing its key',
         value: '__switch__',
-      },
-    ];
+      });
+    }
     if (current) {
       items.push({
         label: 'Remove API key…',

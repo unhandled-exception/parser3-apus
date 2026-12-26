@@ -210,6 +210,7 @@ export function createLlmUiController(
       items.push({ label: 'Enable LLM', value: 'enable' });
     }
     items.push(
+      { label: 'Manage connections…', value: 'connections' },
       { label: 'Manage API Key…', value: 'key' },
       { label: 'Open LLM Settings', value: 'settings' },
       { label: 'Cancel', value: 'cancel' },
@@ -258,12 +259,106 @@ export function createLlmUiController(
       if (confirm === 'disable') await updateSettingsChecked({ enabled: false });
       return;
     }
+    if (picked === 'connections') {
+      await manageConnectionsBaseline();
+      return;
+    }
     if (picked === 'key') {
       await consentFlows.runManageApiKeyFlow();
       return;
     }
     if (picked === 'settings') {
       await host.openSettings('@ext:unhandled-exception.parser3-apus-code');
+    }
+  };
+
+  const manageConnectionsBaseline = async (): Promise<void> => {
+    const status = refreshInternal();
+    if (!status.trusted) {
+      showStaticMessage('warning', 'untrusted');
+      return;
+    }
+    const settings = gateway.readSettings();
+    const items = settings.connections.map((profile) => ({
+      label: sanitizeUiText(profile.label, 64) || sanitizeUiText(profile.connectionId, 64),
+      description: `${profile.connectionId}${profile.connectionId === settings.activeConnection ? ' · Active' : ''}`,
+      value: `profile:${profile.connectionId}`,
+    }));
+    items.push(
+      { label: 'Add connection…', description: '', value: 'add' },
+      { label: 'Remove connection…', description: '', value: 'remove' },
+      { label: 'Cancel', description: '', value: 'cancel' },
+    );
+    const picked = await host.showQuickPick(items, { title: 'LLM Connections' });
+    if (typeof picked !== 'string' || picked === 'cancel') return;
+    if (picked === 'add') {
+      const presetPick = await host.showQuickPick(
+        [
+          { label: 'DeepSeek', value: 'deepseek' as const },
+          { label: 'cloud.ru Evolution', value: 'cloudRuEvolution' as const },
+          { label: 'Ollama (127.0.0.1:11434)', value: 'ollama' as const },
+          { label: 'LM Studio (127.0.0.1:1234)', value: 'lmStudio' as const },
+          { label: 'llama.cpp (127.0.0.1:9931)', value: 'llamaCpp' as const },
+          { label: 'OpenAI-compatible endpoint', value: 'none' as const },
+        ],
+        { title: 'Add LLM connection: preset' },
+      );
+      if (typeof presetPick !== 'string') return;
+      const labelValue = await host.showInputBox({
+        title: 'Add LLM connection: label',
+        prompt: 'Connection label',
+        value: presetPick === 'none' ? 'Custom' : presetPick,
+        validateInput: (value) => (value.trim().length > 0 && value.length <= 64 ? undefined : 'Enter a label.'),
+      });
+      if (labelValue === undefined) return;
+      const baseUrlValue = await host.showInputBox({
+        title: 'Add LLM connection: base URL',
+        prompt:
+          presetPick === 'none'
+            ? 'HTTPS URL (or literal loopback HTTP)'
+            : 'Leave empty for the preset default, or enter an origin override',
+        value: '',
+      });
+      if (baseUrlValue === undefined) return;
+      const modelValue = await host.showInputBox({
+        title: 'Add LLM connection: model',
+        prompt: 'Model identifier (can be set later)',
+        value: '',
+      });
+      if (modelValue === undefined) return;
+      const connectionId = `conn-${Date.now().toString(36)}-${settings.connections.length + 1}`;
+      const profile = {
+        connectionId,
+        label: labelValue,
+        protocol: 'openaiChatCompletions' as const,
+        ...(presetPick !== 'none' ? { preset: presetPick } : {}),
+        baseUrl: baseUrlValue,
+        model: modelValue,
+      };
+      const ok = await updateSettingsChecked({
+        connections: [...settings.connections, profile],
+        activeConnection: connectionId,
+      });
+      if (!ok) showStaticMessage('error', 'configError');
+      return;
+    }
+    if (picked === 'remove') {
+      const removable = settings.connections.map((profile) => ({
+        label: sanitizeUiText(profile.label, 64) || profile.connectionId,
+        value: profile.connectionId,
+      }));
+      const chosen = await host.showQuickPick(removable, { title: 'Remove LLM connection' });
+      if (typeof chosen !== 'string') return;
+      const nextConnections = settings.connections.filter((profile) => profile.connectionId !== chosen);
+      const nextActive =
+        settings.activeConnection === chosen ? (nextConnections[0]?.connectionId ?? '') : settings.activeConnection;
+      await updateSettingsChecked({ connections: nextConnections, activeConnection: nextActive });
+      return;
+    }
+    if (picked.startsWith('profile:')) {
+      const connectionId = picked.slice('profile:'.length);
+      if (connectionId === settings.activeConnection) return;
+      await updateSettingsChecked({ activeConnection: connectionId });
     }
   };
 
@@ -475,6 +570,10 @@ export function createLlmUiController(
     const status = refreshInternal();
     if (!status.trusted) {
       showStaticMessage('warning', 'untrusted');
+      return;
+    }
+    if (!status.enabled) {
+      showStaticMessage('warning', 'disabled');
       return;
     }
     const settings = gateway.readSettings();

@@ -703,4 +703,67 @@ describe('llm ui: consent flows, keys and notifier', () => {
     ).toHaveLength(3);
     runtime.dispose();
   });
+
+  it('covers closed consent reasons, disabled key management, enable gating and revoke outcomes', async () => {
+    const gateway = new FakeGateway();
+    const host = new FakeUiHost();
+    const { runtime } = setup(gateway, host);
+    gateway.summary = {
+      ok: true,
+      summary: {
+        endpoint: {
+          provider: 'openaiCompatible',
+          serviceBase: 'http://127.0.0.1:11434/',
+          allowedOperations: endpointConsentDescriptor('http://127.0.0.1:11434/').allowedOperations,
+          allowedFeatures: ['docs'],
+          allowedCategories: ['current_code', 'semantic_context'],
+          createdAt: '2026-12-26T00:00:00.000Z',
+        },
+      },
+    };
+    await expect(runtime.consentFlows.runInlineAutoConsentFlow()).resolves.toEqual({
+      ok: false,
+      reason: 'endpointConsentRequired',
+    });
+    const originalDescriptor = gateway.getConsentDescriptor.bind(gateway);
+    gateway.getConsentDescriptor = () => ({ ok: false, code: 'configError' }) as never;
+    await expect(runtime.consentFlows.runLocalDiscoveryConsentFlow()).resolves.toEqual({
+      ok: false,
+      reason: 'descriptorUnavailable',
+    });
+    gateway.getConsentDescriptor = originalDescriptor;
+
+    gateway.status = makeStatus({ enabled: false, trusted: true });
+    gateway.emitState();
+    let labels: string[] = [];
+    host.quickPickResult = (items) => {
+      labels = items.map((item) => item.label);
+      return '__set__';
+    };
+    await runtime.consentFlows.runManageApiKeyFlow();
+    expect(labels).not.toContain('Switch LLM Connection…');
+    expect(gateway.calls).not.toContain('setKey');
+    expect(host.messageCalls.some((call) => call.message.includes('disabled'))).toBe(true);
+
+    gateway.updateCalls.length = 0;
+    await host.executeCommand('parser3-apus.llm.switchConnection');
+    expect(gateway.updateCalls).toHaveLength(0);
+
+    gateway.status = { ...makeStatus({ enabled: false, configError: { code: 'modelInvalid' } }), revision: 10 };
+    host.quickPickCalls.length = 0;
+    host.quickPickResult = () => 'cancel';
+    await host.executeCommand('parser3-apus.llm.configure');
+    const configureItems = host.quickPickCalls[0]!.items.map((item) => item.label);
+    expect(configureItems).not.toContain('Enable LLM');
+
+    gateway.status = { ...makeStatus(), revision: 11 };
+    gateway.revokeResult = { ok: true, changed: false };
+    host.messageResult = (message) => (message.includes('Revoke') ? 'revoke' : undefined);
+    await host.executeCommand('parser3-apus.llm.revokeAutoConsent');
+    expect(host.messageCalls.some((call) => call.message === 'Nothing to revoke.')).toBe(true);
+    gateway.revokeResult = { ok: false, code: 'consentStoreUnavailable' };
+    await host.executeCommand('parser3-apus.llm.revokeAutoConsent');
+    expect(host.messageCalls.some((call) => call.kind === 'error')).toBe(true);
+    runtime.dispose();
+  });
 });
