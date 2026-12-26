@@ -14,6 +14,9 @@ import {
   configureLlmWizard,
   createLlmUiController,
 } from './llm/ui';
+import { createEditPipeline } from './llm/pipeline';
+import { createVscodePipelineHost } from './llm/pipeline/vscodePipelineHost';
+import type { EditPipeline } from './llm/pipeline';
 import { createVscodeUiHost } from './llm/ui/vscodeUiHost';
 import type { LlmUiRuntime } from './llm/ui';
 import { configurationChangeEffects } from './configChanges';
@@ -49,6 +52,24 @@ interface ActiveClient {
 let lifecycle: ClientLifecycle<ActiveClient> | undefined;
 let llmGateway: LlmGateway | undefined;
 let llmUiRuntime: LlmUiRuntime | undefined;
+let llmPipeline: EditPipeline | undefined;
+let llmClientGeneration = 0;
+const llmClientListeners = new Set<() => void>();
+
+function notifyLlmClientChanged(): void {
+  for (const listener of [...llmClientListeners]) {
+    try {
+      listener();
+    } catch {
+      // Ошибка слушателя не должна ломать lifecycle.
+    }
+  }
+}
+
+function subscribeLlmClientChange(listener: () => void): { dispose(): void } {
+  llmClientListeners.add(listener);
+  return { dispose: () => llmClientListeners.delete(listener) };
+}
 let output: vscode.OutputChannel;
 let extensionContext: vscode.ExtensionContext;
 const outputLog: string[] = [];
@@ -162,7 +183,13 @@ function createClientLifecycle(): ClientLifecycle<ActiveClient> {
       });
     },
     onStarted: ({ label }) => {
+      llmClientGeneration += 1;
+      notifyLlmClientChanged();
       output.appendLine(`[info] language server started (${label})`);
+    },
+    onStopped: () => {
+      llmClientGeneration += 1;
+      notifyLlmClientChanged();
     },
     onStartError: (err) => {
       output.appendLine(`[error] failed to start language server: ${(err as Error).message}`);
@@ -633,10 +660,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
       chooseModel: chooseLlmModelWizard,
     },
   });
+  const uiRuntime = llmUiRuntime;
+  llmPipeline = createEditPipeline({
+    gateway: llmGateway,
+    notifier: uiRuntime.notifier,
+    showStaticMessage: (kind, code, actions) =>
+      uiRuntime.showStaticMessage(kind, code, actions),
+    host: createVscodePipelineHost({
+      getActiveClient: () => {
+        if (!serverConfig().enabled) return undefined;
+        const active = lifecycle?.client;
+        if (!active) return undefined;
+        return { client: active.client, generation: llmClientGeneration };
+      },
+      onDidChangeClient: subscribeLlmClientChange,
+    }),
+  });
   context.subscriptions.push({
     dispose: () => {
       llmUiRuntime?.dispose();
       llmUiRuntime = undefined;
+      llmPipeline?.dispose();
+      llmPipeline = undefined;
       llmGateway?.dispose();
       llmGateway = undefined;
     },
@@ -716,6 +761,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
 export async function deactivate(): Promise<void> {
   llmUiRuntime?.dispose();
   llmUiRuntime = undefined;
+  llmPipeline?.dispose();
+  llmPipeline = undefined;
   llmGateway?.dispose();
   llmGateway = undefined;
   await stopClient();
