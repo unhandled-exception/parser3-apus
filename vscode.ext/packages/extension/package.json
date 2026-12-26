@@ -224,6 +224,16 @@
         "category": "Parser3 APUS"
       },
       {
+        "command": "parser3-apus.llm.applyPreview",
+        "title": "Apply LLM Preview",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.discardPreview",
+        "title": "Discard LLM Preview",
+        "category": "Parser3 APUS"
+      },
+      {
         "command": "parser3-apus.llm.showMenu",
         "title": "Show LLM Actions",
         "category": "Parser3 APUS"
@@ -243,6 +253,8 @@
         { "command": "parser3-apus.llm.revokeAutoConsent", "when": "parser3-apus.llm.hasAutoConsent" },
         { "command": "parser3-apus.llm.revokeLocalDiscoveryConsent", "when": "parser3-apus.llm.hasLocalDiscoveryConsent" },
         { "command": "parser3-apus.llm.manageKey" },
+        { "command": "parser3-apus.llm.applyPreview", "when": "parser3-apus.llm.hasPreview" },
+        { "command": "parser3-apus.llm.discardPreview", "when": "parser3-apus.llm.hasPreview" },
         { "command": "parser3-apus.llm.showMenu", "when": "false" }
       ]
     },
