@@ -524,6 +524,10 @@ async function chooseLocalEndpoint(
       ctx.showStaticMessage('warning', 'operationInvalid');
       return undefined;
     }
+    if (consent.reason === 'descriptorUnavailable') {
+      showConfigError(ctx);
+      return undefined;
+    }
     ctx.showStaticMessage('error', 'storeUnavailable');
     return undefined;
   }

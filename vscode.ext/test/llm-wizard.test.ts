@@ -822,14 +822,21 @@ describe('llm wizard: add connection flows', () => {
   });
 
   it('fails closed on local discovery failures and probe errors', async () => {
-    for (const reason of ['untrusted', 'consentStale', 'busy', 'storeUnavailable', 'descriptorUnavailable'] as const) {
+    const localConsentFailures = [
+      ['untrusted', 'untrusted'],
+      ['consentStale', 'settingsChanged'],
+      ['busy', 'operationInvalid'],
+      ['storeUnavailable', 'storeUnavailable'],
+      ['descriptorUnavailable', 'configError'],
+    ] as const;
+    for (const [reason, expectedStatic] of localConsentFailures) {
       const { ctx, host, flows, events, staticMessages } = setup();
       flows.localDiscovery = { ok: false, reason };
       host.quickPickHandler = () => 'local';
       await configureLlmWizard(ctx);
       expect(events, reason).not.toContain('probeLocal');
       expect(host.quickPicks.some((entry) => entry.title === 'Local runtime'), reason).toBe(false);
-      expect(staticMessages.length, reason).toBeGreaterThan(0);
+      expect(staticMessages.at(-1)?.code, reason).toBe(expectedStatic);
     }
     const { ctx, host, gateway, events } = setup();
     host.quickPickHandler = () => 'local';
