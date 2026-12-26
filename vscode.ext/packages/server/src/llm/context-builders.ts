@@ -2,6 +2,7 @@ import { MethodDeclaration } from '@parser3-apus/parser';
 import type { ContextItem } from '@parser3-apus/llm-contract';
 import { MAX_ITEM_CHARS, MAX_ITEMS } from '@parser3-apus/llm-contract';
 import { splitTextLines } from '../doc-comments';
+import { parseDocReference } from '../doc-arg-core';
 import {
   IndexedFile,
   ProjectMethodDeclaration,
@@ -48,6 +49,21 @@ export function collectOptionModels(
         }
       } else if (isOptionParameterName(parameter.name)) {
         return { ok: false, items: [] };
+      } else {
+        const lines = splitTextLines(declaration.file.text);
+        const docs = docsForMethodFromLines(
+          lines,
+          declaration.method,
+          declaration.file.text,
+        );
+        if (
+          docs?.lines.some((line) => {
+            const ref = parseDocReference(line.content);
+            return ref?.kind === 'option' && ref.paramName === parameter.name;
+          })
+        ) {
+          return { ok: false, items: [] };
+        }
       }
       if (!model) continue;
       const keys = [...model.keys.keys()].sort();
