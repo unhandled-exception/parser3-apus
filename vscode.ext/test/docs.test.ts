@@ -70,6 +70,8 @@ describe('documentation policy', () => {
       '## Настройки',
       '## Каталог и SQL',
       '## LLM-помощник',
+      '## Настройка LLM',
+      '## Удалённая разработка',
       '## Команды',
       '## Ограничения',
     ]);
@@ -80,6 +82,8 @@ describe('documentation policy', () => {
       '## Settings',
       '## Catalog and SQL',
       '## LLM assistant',
+      '## LLM setup',
+      '## Remote development',
       '## Commands',
       '## Limitations',
     ]);

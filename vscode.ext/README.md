@@ -271,6 +271,33 @@ LLM-функции (`##`-документация, inline-подсказки и�
 - **Статус и команды:** `LanguageStatusItem` показывает готовность или ошибку; `Snooze Inline Completions` и `Cancel Snooze` подавляют только автоматические inline-запросы; `Show LLM Log` открывает приватный канал только с метаданными; `Show Last Prompt` показывает последний промпт только по явной команде.
 - **Включение и остаточные риски:** включить LLM можно до выбора модели и согласия, но сетевые запросы до согласия и ключа блокируются; Last Prompt можно скопировать или сохранить через редактор; смена hostname или контейнера меняет `hostKey`, старые согласия и ключи остаются в хранилищах ОС до ручной очистки; окна VS Code независимы по snooze и дедупу уведомлений.
 
+## Настройка LLM
+
+Мастер `Configure LLM` создаёт несколько профилей подключений, редактирует, удаляет и переключает их; активный профиль определяет все LLM-запросы. Профили и активное подключение хранятся в пользовательских настройках `parser3-apus.llm.connections` и `parser3-apus.llm.activeConnection`; общие настройки — `parser3-apus.llm.enabled`, `parser3-apus.llm.language`, `parser3-apus.llm.exclude` и `parser3-apus.inline.mode`. Значения из workspace игнорируются.
+
+- **Протокол и пресеты:** тип провайдера — `openaiCompatible` с протоколом `openaiChatCompletions`. Пресеты `deepseek` и `cloudRuEvolution` задают внешние endpoint и требуют API-ключ; `ollama`, `lmStudio` и `llamaCpp` работают с literal loopback; универсальный профиль без пресета сохраняет HTTPS base path (или literal loopback HTTP).
+- **Порядок мастера:** сначала показывается policy intro, затем выбор сценария (DeepSeek, Cloud.ru Evolution, локальный runtime или OpenAI-совместимый endpoint). До endpoint-согласия мастер не отправляет сетевых запросов: он вводит и канонизирует URL через ядро, записывает профиль и ключ в `SecretStorage` через gateway, затем запрашивает endpoint-согласие. Переключение активного подключения не отзывает согласия других профилей; изменение endpoint или пресета удаляет согласия этого подключения после подтверждения.
+- **Ключ и модель:** мастер вводит API-ключ в password-поле и передаёт его только как `Bearer` через gateway. DeepSeek без ключа и локальные runtime без ключа позволяют выбрать модель вручную; список моделей запрашивается после согласия и явного включения LLM. `Choose Model…` работает только для активного endpoint с согласием и не меняет endpoint, ключ или согласия.
+- **Reasoning:** поле `reasoningEffort` (`none`, `low`, `medium`, `high`) задаётся в мастере; для `ollama` по умолчанию выбирается `none`. Ответы с непустыми `reasoning`/`thinking`/`reasoning_content`, `<think>` или пробельным `content` отклоняются.
+- **Локальный discovery:** отдельное согласие разрешает GET-пробы `http://127.0.0.1:11434/api/tags`, `http://127.0.0.1:1234/v1/models` и `http://127.0.0.1:9931/v1/models` без ключа; затем следует явное включение LLM. Мастер группирует найденные модели по runtime; ручной ввод URL runtime доступен всегда. Endpoint-согласие требуется только перед модельными запросами, не для probe.
+- **Тест и завершение:** мастер запускает Test connection только после согласия, включения и ключа (если он нужен); ошибки не блокируют завершение. Итог показывает провайдера, origin без path, модель, host location и requested/effective inline mode; если LLM выключен и настроен, мастер ещё раз предлагает включить его явно.
+
+## Удалённая разработка
+
+Мастер, согласия и статус показывают host location (`Local` или `remoteName (host hostIdShort)`) без сырых hostname и имени пользователя. В remote-окне адрес `127.0.0.1` указывает на remote extension host или контейнер, а не на локальную машину.
+
+- **Модель на remote:** запустите Ollama, LM Studio или llama.cpp на удалённом хосте и разрешите local discovery; probe и последующие запросы идут внутри remote-окна.
+- **Явный SSH-проброс:** если модель остаётся локально, настройте `RemoteForward` только для нужного порта с явной привязкой к loopback:
+  ```
+  Host my-server
+    RemoteForward 127.0.0.1:11434 127.0.0.1:11434
+  ```
+  Без явной привязки при `GatewayPorts yes` порт может стать доступен другим машинам; проверьте занятость порта на remote и переподключитесь. Локальные Ollama и LM Studio часто работают без аутентификации, поэтому проброшенный порт становится доступен процессам и другим пользователям remote-хоста; пробрасывайте только нужный порт и только на доверенном remote, особенно осторожно в shared remote и Codespaces. Расширение не создаёт туннели и не меняет `ssh` config.
+- **Облачный endpoint:** DeepSeek и OpenAI-совместимый endpoint работают в remote-окне при доступном egress; base URL и ключ остаются в пользовательских настройках и `SecretStorage` remote-хоста.
+- **Containers, WSL и Codespaces:** расширение не пробрасывает порты автоматически; доступность зависит от настроек SSH, VS Code port forwarding и сети. В контейнере или Codespaces loopback указывает внутрь среды.
+- **TLS и прокси:** Node-клиент проверяет сертификаты по своим CA/trust roots (OS trust store не гарантируется); `NODE_EXTRA_CA_CERTS` может учитываться, но корпоративный MITM и прокси вне модели угроз. `http.proxy` и env-прокси не поддерживаются: при включённом proxy-режиме Node запросы завершаются ошибкой fail-closed. Автоматических обходов TLS нет.
+- **Остаточные риски:** смена hostname или контейнера меняет host key, поэтому старые ключи и согласия прежнего host key остаются в ОС и не видны в UI до ручной очистки; согласия и ключи хранятся отдельно для local и remote host.
+
 ## Команды
 
 - **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
@@ -593,6 +620,33 @@ LLM features (`##` documentation, inline suggestions and `Fix with AI`) are disa
 - **Keys:** `Manage API Key` stores the key in `SecretStorage` for the active connection; keys for other endpoints can only be removed manually.
 - **Status and commands:** `LanguageStatusItem` shows readiness or an error; `Snooze Inline Completions` and `Cancel Snooze` suppress automatic inline requests only; `Show LLM Log` opens a private channel with metadata only; `Show Last Prompt` shows the last prompt by explicit command only.
 - **Enabling and residual risks:** LLM can be enabled before choosing a model or granting consent, but network requests are blocked until consent and a key are present; Last Prompt can be copied or saved through the editor; changing the hostname or container changes `hostKey`, and old consents and keys remain in OS storage until removed manually; VS Code windows are independent for snooze and notification dedupe.
+
+## LLM setup
+
+The `Configure LLM` wizard creates, edits, removes and switches multiple connection profiles; the active profile determines every LLM request. Profiles and the active connection are stored in the user settings `parser3-apus.llm.connections` and `parser3-apus.llm.activeConnection`; shared settings are `parser3-apus.llm.enabled`, `parser3-apus.llm.language`, `parser3-apus.llm.exclude` and `parser3-apus.inline.mode`. Workspace values are ignored.
+
+- **Protocol and presets:** the provider type is `openaiCompatible` with the `openaiChatCompletions` protocol. Presets `deepseek` and `cloudRuEvolution` define external endpoints and require an API key; `ollama`, `lmStudio` and `llamaCpp` work over literal loopback; a universal profile without a preset preserves the HTTPS base path (or literal loopback HTTP).
+- **Wizard order:** the wizard shows policy intro first, then the scenario choice (DeepSeek, Cloud.ru Evolution, local runtime or an OpenAI-compatible endpoint). Before endpoint consent it sends no network requests: it enters and canonicalizes the URL through the core, writes the profile and the key into `SecretStorage` through the gateway, and then requests endpoint consent. Switching the active connection keeps consents of other profiles; changing an endpoint or preset removes consents of that connection after confirmation.
+- **Key and model:** the wizard enters the API key in a password field and passes it only as `Bearer` through the gateway. DeepSeek without a key and local runtimes without a key still allow manual model entry; the model list is requested after consent and explicit LLM enablement. `Choose Model…` works only for the active endpoint with consent and does not change the endpoint, key or consents.
+- **Reasoning:** the `reasoningEffort` field (`none`, `low`, `medium`, `high`) is set in the wizard; for `ollama` the default is `none`. Responses with non-empty `reasoning`/`thinking`/`reasoning_content`, `<think>` or whitespace-only `content` are rejected.
+- **Local discovery:** a separate consent allows GET probes `http://127.0.0.1:11434/api/tags`, `http://127.0.0.1:1234/v1/models` and `http://127.0.0.1:9931/v1/models` without a key; explicit LLM enablement follows. the wizard groups discovered models by runtime, and manual runtime URL entry is always available. Endpoint consent is required only before model requests, not for the probe.
+- **Test and finish:** the wizard runs Test connection only after consent, enablement and the key (when required); errors do not block finishing. The finish summary shows the provider, origin without path, model, host location and requested/effective inline mode; when LLM is disabled and configured, the wizard offers explicit enablement once more.
+
+## Remote development
+
+The wizard, consents and status show the host location (`Local` or `remoteName (host hostIdShort)`) without raw hostnames or usernames. In a remote window, `127.0.0.1` points to the remote extension host or container, not to your local machine.
+
+- **Model on the remote host:** run Ollama, LM Studio or llama.cpp on the remote host and allow local discovery; the probe and later requests run inside the remote window.
+- **Explicit SSH forwarding:** if the model stays local, configure `RemoteForward` for only the needed port with an explicit loopback bind:
+  ```
+  Host my-server
+    RemoteForward 127.0.0.1:11434 127.0.0.1:11434
+  ```
+  Without an explicit bind and with `GatewayPorts yes`, the port may be reachable by other machines; check that the port is free on the remote host and reconnect. Local Ollama and LM Studio often run without authentication, so the forwarded port becomes reachable by processes and other users of the remote host; forward only the needed port and only on a trusted remote, especially carefully on shared remotes and Codespaces. The extension does not create tunnels or edit `ssh` config.
+- **Cloud endpoint:** DeepSeek and an OpenAI-compatible endpoint work in the remote window when egress is available; the base URL and key stay in the user settings and `SecretStorage` of the remote host.
+- **Containers, WSL and Codespaces:** the extension does not forward ports automatically; availability depends on SSH settings, VS Code port forwarding and the network. In a container or Codespaces, loopback points inside the environment.
+- **TLS and proxy:** the Node client validates certificates against its own CA/trust roots (the OS trust store is not guaranteed); `NODE_EXTRA_CA_CERTS` may be honored, but corporate MITM and proxies are outside the threat model. `http.proxy` and env proxies are not supported: when the Node proxy mode is enabled, requests fail closed. There are no automatic TLS bypasses.
+- **Residual risks:** changing the hostname or container changes the host key, so old keys and consents of the previous host key remain in the OS and are not visible in the UI until manual cleanup; consents and keys are stored separately for local and remote hosts.
 
 ## Commands
 

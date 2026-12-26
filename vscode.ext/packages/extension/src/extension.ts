@@ -9,7 +9,11 @@ import {
 import { ClientLifecycle } from './clientLifecycle';
 import { createVscodeLlmGateway } from './llm/gateway/vscodeAdapter';
 import type { LlmGateway } from './llm/gateway';
-import { createLlmUiController } from './llm/ui';
+import {
+  chooseLlmModelWizard,
+  configureLlmWizard,
+  createLlmUiController,
+} from './llm/ui';
 import { createVscodeUiHost } from './llm/ui/vscodeUiHost';
 import type { LlmUiRuntime } from './llm/ui';
 import { configurationChangeEffects } from './configChanges';
@@ -624,6 +628,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
   llmUiRuntime = createLlmUiController({
     gateway: llmGateway,
     host: createVscodeUiHost(),
+    hooks: {
+      configureLlm: configureLlmWizard,
+      chooseModel: chooseLlmModelWizard,
+    },
   });
   context.subscriptions.push({
     dispose: () => {

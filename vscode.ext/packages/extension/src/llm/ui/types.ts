@@ -71,7 +71,9 @@ export type StaticMessageCode =
   | 'modelEmpty'
   | 'missingRequired'
   | 'notEligible'
-  | 'keyStoreUnavailable';
+  | 'keyStoreUnavailable'
+  | 'endpointError'
+  | 'operationInvalid';
 
 export interface DisposableLike {
   dispose(): void;

@@ -12,6 +12,7 @@
 
 ### Добавлено
 
+- Мастер `Configure LLM`: управление несколькими подключениями, пресеты DeepSeek и Cloud.ru Evolution, локальные runtime и OpenAI-совместимый endpoint, локальный discovery, выбор и ручной ввод модели, ключи через gateway, `reasoningEffort`, Remote guidance и тест подключения (#543).
 - LLM-ядро: строгий chat-контракт и управление reasoning в профиле подключения — поле `reasoningEffort` (`none|low|medium|high`), для Ollama по умолчанию `none`; строгий парсер отклоняет непустые `reasoning`/`thinking`/`reasoning_content`, тег `<think>` и `content` из одних пробельных символов; контракт v3 и manifest-схема обновлены (#568).
 - LLM-оболочка VS Code: языковой статус, команды `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`, `Snooze Inline Completions`/`Cancel Snooze`, `Show LLM Log`, `Show Last Prompt`, `Revoke LLM Consent`, `Revoke Auto Consent`, `Revoke Local Discovery Consent`, `Manage API Key`, нативные consent-экраны, notifier и snooze; канал и Last Prompt остаются приватными и содержат только метаданные (#542).
 
