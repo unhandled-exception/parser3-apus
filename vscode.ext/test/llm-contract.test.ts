@@ -7,10 +7,15 @@ import {
   FIX_RULE_IDS,
   LLM_CONTRACT_VERSION,
   LLM_UNSUPPORTED_CONTRACT_VERSION_CODE,
+  MAX_ENDPOINT_CONSENTS,
   MAX_RESPONSE_BYTES,
   PARSER_SYNTAX_CODES,
   PROBE_SET,
   PROBE_SET_VERSION,
+  PROVIDER_IDS,
+  PROVIDER_PRESETS,
+  PROVIDER_PROTOCOLS,
+  isConnectionProfile,
   llmCapabilities,
 } from '@parser3-apus/llm-contract';
 import { DIAGNOSTIC_RULE_IDS } from '../packages/server/src/diagnostics';
@@ -28,8 +33,19 @@ function parserErrorCodes(): string[] {
 
 describe('llm-contract', () => {
   it('keeps contract constants and capability allowlists in sync', () => {
-    expect(LLM_CONTRACT_VERSION).toBe(1);
+    expect(LLM_CONTRACT_VERSION).toBe(2);
     expect(LLM_UNSUPPORTED_CONTRACT_VERSION_CODE).toBe(-32010);
+    expect(MAX_ENDPOINT_CONSENTS).toBe(20);
+    expect(PROVIDER_IDS).toEqual(['openaiCompatible']);
+    expect(PROVIDER_IDS).not.toContain('custom');
+    expect(PROVIDER_PROTOCOLS).toEqual(['openaiChatCompletions']);
+    expect(PROVIDER_PRESETS).toEqual([
+      'deepseek',
+      'cloudRuEvolution',
+      'lmStudio',
+      'llamaCpp',
+      'ollama',
+    ]);
     expect(PROBE_SET_VERSION).toBe(1);
     expect(PROBE_SET).toEqual([
       'http://127.0.0.1:11434/api/tags',
@@ -59,7 +75,7 @@ describe('llm-contract', () => {
       expect(FIX_RULE_IDS).not.toContain(excluded);
     }
     expect(llmCapabilities()).toEqual({
-      contractVersion: 1,
+      contractVersion: 2,
       fixWithAi: {
         ruleIds: FIX_RULE_IDS,
         parserSyntaxCodes: PARSER_SYNTAX_CODES,
@@ -67,6 +83,68 @@ describe('llm-contract', () => {
     });
     expect(DATA_CATEGORIES).toContain('local_probe');
     expect(CONTEXT_LABELS).toContain('inline_scope');
+  });
+
+  it('validates the v2 connection profile schema fail-closed', () => {
+    const full = {
+      connectionId: 'work-deepseek',
+      label: 'Work DeepSeek',
+      provider: 'openaiCompatible',
+      protocol: 'openaiChatCompletions',
+      preset: 'deepseek',
+      baseUrl: 'https://api.deepseek.com/',
+      model: 'deepseek-chat',
+      capabilities: { chat: true, fim: true, models: true },
+      fimMode: 'suffix-api',
+    };
+    expect(isConnectionProfile(full)).toBe(true);
+    expect(
+      isConnectionProfile({
+        connectionId: 'local-qwen',
+        label: 'Local Qwen',
+        provider: 'openaiCompatible',
+        protocol: 'openaiChatCompletions',
+        preset: 'ollama',
+        baseUrl: '',
+        model: 'qwen2.5-coder:7b',
+      }),
+    ).toBe(true);
+    expect(
+      isConnectionProfile({
+        connectionId: 'gateway',
+        label: 'Gateway',
+        provider: 'openaiCompatible',
+        protocol: 'openaiChatCompletions',
+        baseUrl: 'https://gateway.example/openai/v1/',
+        model: '',
+      }),
+    ).toBe(true);
+
+    expect(isConnectionProfile({ ...full, provider: 'deepseek' })).toBe(false);
+    expect(isConnectionProfile({ ...full, provider: 'custom' })).toBe(false);
+    expect(isConnectionProfile({ ...full, protocol: 'openaiResponses' })).toBe(false);
+    expect(isConnectionProfile({ ...full, preset: 'custom' })).toBe(false);
+    expect(isConnectionProfile({ ...full, extra: true })).toBe(false);
+    expect(isConnectionProfile({ ...full, capabilities: { chat: 'yes' } })).toBe(false);
+    expect(isConnectionProfile({ ...full, capabilities: { unknown: true } })).toBe(false);
+    expect(isConnectionProfile({ ...full, fimMode: 'streaming' })).toBe(false);
+    expect(isConnectionProfile({ ...full, connectionId: '' })).toBe(false);
+    expect(isConnectionProfile({ ...full, connectionId: 'has space' })).toBe(false);
+    expect(isConnectionProfile({ ...full, label: '' })).toBe(false);
+    expect(isConnectionProfile({ ...full, label: 'bad\nlabel' })).toBe(false);
+    expect(isConnectionProfile({ ...full, model: 'x'.repeat(129) })).toBe(false);
+    expect(
+      isConnectionProfile({
+        ...full,
+        preset: undefined,
+        baseUrl: '',
+      }),
+    ).toBe(false);
+    const withoutProtocol: Record<string, unknown> = { ...full };
+    delete withoutProtocol.protocol;
+    expect(isConnectionProfile(withoutProtocol)).toBe(false);
+    expect(isConnectionProfile(null)).toBe(false);
+    expect(isConnectionProfile([])).toBe(false);
   });
 
   it('has no vscode or parser runtime dependencies in the contract package', () => {

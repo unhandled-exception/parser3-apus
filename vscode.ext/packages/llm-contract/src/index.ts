@@ -1,18 +1,59 @@
 /** Версия LSP-контракта LLM-слоя. */
-export const LLM_CONTRACT_VERSION = 1;
+export const LLM_CONTRACT_VERSION = 2;
 
 /** Код LSP-ошибки при несовместимой версии контракта в params запроса. */
 export const LLM_UNSUPPORTED_CONTRACT_VERSION_CODE = -32010;
 
-export type ProviderId = 'deepseek' | 'ollama' | 'lmStudio' | 'llamaCpp' | 'custom';
+/** Тип провайдера задаёт протокол обмена (формат запросов и ответов); вендор задаётся пресетом. */
+export type ProviderId = 'openaiCompatible';
 
-export const PROVIDER_IDS: readonly ProviderId[] = Object.freeze([
+export const PROVIDER_IDS: readonly ProviderId[] = Object.freeze(['openaiCompatible']);
+
+/** Протокол обмена, который использует подключение. */
+export type ProviderProtocol = 'openaiChatCompletions';
+
+export const PROVIDER_PROTOCOLS: readonly ProviderProtocol[] = Object.freeze([
+  'openaiChatCompletions',
+]);
+
+/** Пресет подключения: только дефолты base URL, probe и capabilities. */
+export type ProviderPreset =
+  | 'deepseek'
+  | 'cloudRuEvolution'
+  | 'lmStudio'
+  | 'llamaCpp'
+  | 'ollama';
+
+export const PROVIDER_PRESETS: readonly ProviderPreset[] = Object.freeze([
   'deepseek',
-  'ollama',
+  'cloudRuEvolution',
   'lmStudio',
   'llamaCpp',
-  'custom',
+  'ollama',
 ]);
+
+export const MAX_ENDPOINT_CONSENTS = 20;
+export const MAX_CONNECTION_ID_LENGTH = 64;
+export const MAX_CONNECTION_LABEL_LENGTH = 64;
+
+export interface ConnectionCapabilities {
+  chat: boolean;
+  fim: boolean;
+  models: boolean;
+}
+
+/** Профиль подключения из пользовательских настроек. */
+export interface ConnectionProfile {
+  connectionId: string;
+  label: string;
+  provider: ProviderId;
+  protocol: ProviderProtocol;
+  preset?: ProviderPreset;
+  baseUrl: string;
+  model: string;
+  capabilities?: Partial<ConnectionCapabilities>;
+  fimMode?: FimMode;
+}
 
 export type LlmErrorKind =
   | 'auth'
@@ -708,4 +749,107 @@ export function llmCapabilities(): LlmCapabilities {
 
 export function isT3Reason(value: unknown): value is T3Reason {
   return typeof value === 'string' && (T3_REASONS as readonly string[]).includes(value);
+}
+
+export function isProviderId(value: unknown): value is ProviderId {
+  return typeof value === 'string' && (PROVIDER_IDS as readonly string[]).includes(value);
+}
+
+export function isProviderProtocol(value: unknown): value is ProviderProtocol {
+  return (
+    typeof value === 'string' && (PROVIDER_PROTOCOLS as readonly string[]).includes(value)
+  );
+}
+
+export function isProviderPreset(value: unknown): value is ProviderPreset {
+  return (
+    typeof value === 'string' && (PROVIDER_PRESETS as readonly string[]).includes(value)
+  );
+}
+
+const CONNECTION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+const CONTROL_CHARS_PATTERN = /[\u0000-\u001f\u007f]/;
+
+export function isConnectionId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_CONNECTION_ID_LENGTH &&
+    CONNECTION_ID_PATTERN.test(value)
+  );
+}
+
+const CONNECTION_PROFILE_KEYS = new Set([
+  'connectionId',
+  'label',
+  'provider',
+  'protocol',
+  'preset',
+  'baseUrl',
+  'model',
+  'capabilities',
+  'fimMode',
+]);
+
+const CONNECTION_CAPABILITY_KEYS = new Set(['chat', 'fim', 'models']);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function hasControlChars(value: string): boolean {
+  return CONTROL_CHARS_PATTERN.test(value);
+}
+
+export function isConnectionProfile(value: unknown): value is ConnectionProfile {
+  if (!isPlainRecord(value)) return false;
+  for (const key of Object.keys(value)) {
+    if (!CONNECTION_PROFILE_KEYS.has(key)) return false;
+  }
+  if (!isConnectionId(value.connectionId)) return false;
+  if (
+    typeof value.label !== 'string' ||
+    value.label.length === 0 ||
+    value.label.length > MAX_CONNECTION_LABEL_LENGTH ||
+    hasControlChars(value.label)
+  ) {
+    return false;
+  }
+  if (!isProviderId(value.provider)) return false;
+  if (!isProviderProtocol(value.protocol)) return false;
+  if (value.preset !== undefined && !isProviderPreset(value.preset)) return false;
+  if (
+    typeof value.baseUrl !== 'string' ||
+    value.baseUrl.length > MAX_URL_LENGTH ||
+    hasControlChars(value.baseUrl) ||
+    (value.baseUrl === '' && value.preset === undefined)
+  ) {
+    return false;
+  }
+  if (
+    typeof value.model !== 'string' ||
+    value.model.length > MAX_MODEL_ID_LENGTH ||
+    hasControlChars(value.model)
+  ) {
+    return false;
+  }
+  if (value.capabilities !== undefined) {
+    if (!isPlainRecord(value.capabilities)) return false;
+    for (const [key, capability] of Object.entries(value.capabilities)) {
+      if (!CONNECTION_CAPABILITY_KEYS.has(key) || typeof capability !== 'boolean') {
+        return false;
+      }
+    }
+  }
+  if (value.fimMode !== undefined) {
+    if (
+      typeof value.fimMode !== 'string' ||
+      !(FIM_MODES as readonly string[]).includes(value.fimMode)
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
