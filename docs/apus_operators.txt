@@ -105,7 +105,7 @@ apus/crypto
         unavailable GOST provider -> apus/crypto: GOST provider is not available
         option values are executed as code; ^break/^continue/^return are not allowed in them;
         a changed options hash -> apus/crypto: options hash was changed by an option value
-        parameter and option errors of the class -> apus/crypto: <text> (except system number.format/unknown charset)
+        parameter and option errors of the class -> apus/crypto: <text> (except system unknown charset)
     examples (executable: parser3/tests/apus-001-crypto-gcm.html … apus-004-crypto-charset-1251.html, apus-015-crypto-gost.html):
         $secret[^apus/crypto:genKey[128]]
         $token[^apus/crypto:aesEncrypt[hello P3C;$secret;$.bits[128]]]

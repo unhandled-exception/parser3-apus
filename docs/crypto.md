@@ -61,7 +61,6 @@
 
 | Условие | type | comment |
 |---|---|---|
-| Строка `data` содержит NUL | `parser.runtime` | `apus/crypto: string contains \x00; save to a binary file first` |
 | Строковый `$.mode` не `gcm` и не `cbc` | `parser.runtime` | `apus/crypto: mode must be gcm or cbc` |
 | `$.bits` — не строка, нечисловая строка или значение без строкового представления | `parser.runtime` | `apus/crypto: bits must be 128, 192 or 256` |
 | Числовой `$.bits` не 128, 192 или 256 | `parser.runtime` | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` |
@@ -113,13 +112,9 @@
 - Опций `$.mode`, `$.bits`, `$.algo`, `$.cipher` и `$.aad` нет: любая из них даёт `apus/crypto: called with invalid option`.
 - IV/nonce 16 байт генерирует OpenSSL `RAND_bytes()`; старший бит обнуляется (MGM ICN), а конверт с установленным старшим битом IV отклоняется как структурная ошибка. Конверт содержит `algo=3`, `keybits=256`, `ivlen=16`, `taglen=16`; P3C-заголовок целиком передаётся как AAD, tag проверяется до записи открытого текста в результат.
 
-Общие для методов исключения перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
-
 #### Исключения
 
-| Условие | type | comment |
-|---|---|---|
-| Строка `data` содержит NUL | `parser.runtime` | `apus/crypto: string contains \x00; save to a binary file first` |
+Все исключения метода — общие; они перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
 
 ### gostDecrypt
 
@@ -309,20 +304,9 @@ $info.bodylen
 - Выход — clean-строка. Другие алгоритмы (`argon2i`, `argon2d`, `$2y$`) и `v != 19` метод отвергает.
 - Argon2id считается через `EVP_KDF` `ARGON2ID` с `threads=1`: `p` задаёт число полос (`lanes`), но обходы идут последовательно в одном потоке. Результат совпадает с многопоточным Argon2id.
 
-Общие для методов исключения перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
-
 #### Исключения
 
-| Условие | type | comment |
-|---|---|---|
-| Непустая строка с нераспознанным форматом PHC (в том числе не начинается с `$`) | `parser.runtime` | `apus/crypto: argon2id hash string must start with $argon2id$` |
-| Алгоритм не `argon2id` | `parser.runtime` | `apus/crypto: only argon2id is supported` |
-| `v != 19` | `parser.runtime` | `apus/crypto: argon2id version must be 19` |
-| Параметры вне лимитов | `parser.runtime` | `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64` |
-| Пустой пароль | `parser.runtime` | `apus/crypto: password must not be empty` |
-| Пароль не UTF-8 при UTF-8 `source` | `parser.runtime` | `apus/crypto: password is not valid UTF-8` |
-| Символ пароля не переводится в UTF-8 | `parser.runtime` | `apus/crypto: password cannot be converted from the source charset to UTF-8` |
-| Ошибка OpenSSL Argon2id | `parser.runtime` | `apus/crypto: OpenSSL Argon2id operation failed` |
+Все исключения метода — общие; они перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
 
 ### argonVerify
 
@@ -344,14 +328,6 @@ $info.bodylen
 | Условие | type | comment |
 |---|---|---|
 | Неполная хеш-строка: пустая, `$argon2id$`, без соли пароля или без хеша | `parser.runtime` | `apus/crypto: argon2id hash string must be complete` |
-| Непустая строка с нераспознанным форматом PHC (в том числе не начинается с `$`) | `parser.runtime` | `apus/crypto: argon2id hash string must start with $argon2id$` |
-| Алгоритм не `argon2id` | `parser.runtime` | `apus/crypto: only argon2id is supported` |
-| `v != 19` | `parser.runtime` | `apus/crypto: argon2id version must be 19` |
-| Параметры вне лимитов | `parser.runtime` | `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64` |
-| Пустой пароль | `parser.runtime` | `apus/crypto: password must not be empty` |
-| Пароль не UTF-8 при UTF-8 `source` | `parser.runtime` | `apus/crypto: password is not valid UTF-8` |
-| Символ пароля не переводится в UTF-8 | `parser.runtime` | `apus/crypto: password cannot be converted from the source charset to UTF-8` |
-| Ошибка OpenSSL Argon2id | `parser.runtime` | `apus/crypto: OpenSSL Argon2id operation failed` |
 
 ## Поле `${apus/crypto:versions}`
 
@@ -505,6 +481,15 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 | В расшифрованном `String` есть NUL (`aesDecrypt`, `gostDecrypt`) | `parser.runtime` | `apus/crypto: decoded string contains \x00` |
 | `data` не строка и не файл (`aesEncrypt`, `gostEncrypt`, `digest`) | `parser.runtime` | `apus/crypto: data must be string or file` |
 | `token` не строка и не файл (`aesDecrypt`, `gostDecrypt`, `tokenInfo`) | `parser.runtime` | `apus/crypto: token must be string or file` |
+| Строка `data` содержит NUL (`aesEncrypt`, `gostEncrypt`) | `parser.runtime` | `apus/crypto: string contains \x00; save to a binary file first` |
+| Непустая строка с нераспознанным форматом PHC, в том числе не начинается с `$` (`argonCrypt`, `argonVerify`) | `parser.runtime` | `apus/crypto: argon2id hash string must start with $argon2id$` |
+| Алгоритм не `argon2id` (`argonCrypt`, `argonVerify`) | `parser.runtime` | `apus/crypto: only argon2id is supported` |
+| `v != 19` (`argonCrypt`, `argonVerify`) | `parser.runtime` | `apus/crypto: argon2id version must be 19` |
+| Параметры Argon2id вне лимитов (`argonCrypt`, `argonVerify`) | `parser.runtime` | `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64` |
+| Пустой пароль (`argonCrypt`, `argonVerify`) | `parser.runtime` | `apus/crypto: password must not be empty` |
+| Пароль не UTF-8 при UTF-8 `source` (`argonCrypt`, `argonVerify`) | `parser.runtime` | `apus/crypto: password is not valid UTF-8` |
+| Символ пароля не переводится в UTF-8 (`argonCrypt`, `argonVerify`) | `parser.runtime` | `apus/crypto: password cannot be converted from the source charset to UTF-8` |
+| Ошибка OpenSSL Argon2id (`argonCrypt`, `argonVerify`) | `parser.runtime` | `apus/crypto: OpenSSL Argon2id operation failed` |
 
 #### Ошибки конверта P3C
 
@@ -543,7 +528,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 ./apus build --strip --with-amqp --with-redis
 ```
 
-- `./apus build` собирает вендорные OpenSSL 3.5.10 и `gost-engine` v3.0.5 из `lib_src/` (архивы сверяются по `SHA256SUMS`); системный OpenSSL и `libssl-dev` не нужны. `cmake` и `perl` обязательны всегда. Сборка идёт офлайн; версия OpenSSL в заголовках сверяется с версией вендорного архива (`OPENSSL_VERSION_STR`), а `configure` без `OPENSSL_DIR` из `apus build` завершается ошибкой — откатов и автоопределения нет. Описание остальных флагов сборки — в [`apus-script.md`](apus-script.md).
+- `./apus build` собирает вендорные OpenSSL 3.5.10 и `gost-engine` v3.0.5 из `lib_src/` (архивы сверяются по `SHA256SUMS`); системный OpenSSL и `libssl-dev` не нужны. `cmake`, `make` и `perl` обязательны всегда. Сборка идёт офлайн; версия OpenSSL в заголовках сверяется с версией вендорного архива (`OPENSSL_VERSION_STR`), а `configure` без `OPENSSL_DIR` из `apus build` завершается ошибкой — откатов и автоопределения нет. Описание остальных флагов сборки — в [`apus-script.md`](apus-script.md).
 - Production profile (`--strip --with-amqp --with-redis`) остаётся прежним, crypto-флаг в него не входит. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL вендорится и собирается всегда.
 - Runtime-раскладка на Unix: `bin/parser3` и `bin/lib/libcrypto.so.3` (macOS — `libcrypto.3.dylib`) + `bin/lib/gostprov.so` (`gostprov.dylib` на macOS); RPATH указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `libssl` собирается только для CMake `gost-engine` и в поставку не входит. `--prefix` переносит весь `bin/` целиком; каталог `bin/lib/` управляется сборкой.
 - AES-GCM, AES-CBC, ГОСТ Кузнечик-MGM, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.

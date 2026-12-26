@@ -105,7 +105,7 @@ apus/crypto
         недоступный ГОСТ-провайдер -> apus/crypto: GOST provider is not available
         значения опций исполняются как код; ^break/^continue/^return в них запрещены;
         изменение хеша опций -> apus/crypto: options hash was changed by an option value
-        ошибки параметров и опций класса -> apus/crypto: <текст> (кроме системных number.format/unknown charset)
+        ошибки параметров и опций класса -> apus/crypto: <текст> (кроме системной unknown charset)
     примеры (исполняемые: parser3/tests/apus-001-crypto-gcm.html … apus-004-crypto-charset-1251.html, apus-015-crypto-gost.html):
         $secret[^apus/crypto:genKey[128]]
         $token[^apus/crypto:aesEncrypt[hello P3C;$secret;$.bits[128]]]
