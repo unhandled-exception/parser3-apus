@@ -79,3 +79,14 @@ export function abortedSignalToken(signal: AbortSignal): {
     },
   };
 }
+
+export function linkCancellation(
+  token: PipelineCancellationToken,
+  cancel: () => void,
+): DisposableLike {
+  if (token.isCancellationRequested) {
+    cancel();
+    return { dispose: () => undefined };
+  }
+  return token.onCancellationRequested(cancel);
+}

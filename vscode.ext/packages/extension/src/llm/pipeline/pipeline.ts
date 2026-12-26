@@ -314,6 +314,12 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
   let disposed = false;
   let lastEpoch = gateway.getStatus().epoch;
   let lastClientGeneration = host.getActiveClient()?.generation ?? 0;
+  let cachedCapabilities:
+    | {
+        readonly generation: number;
+        readonly value: ReturnType<typeof validateLlmCapabilities>;
+      }
+    | undefined;
   const disposables: DisposableLike[] = [];
   const activeTimers = new Set<{ cancel: () => void }>();
 
@@ -465,10 +471,25 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
     if (affected) showFailure(code);
   };
 
+  const capabilitiesFor = (
+    active: ActivePipelineClient | undefined,
+  ): ReturnType<typeof validateLlmCapabilities> => {
+    if (!active) {
+      cachedCapabilities = undefined;
+      return validateLlmCapabilities(undefined);
+    }
+    if (cachedCapabilities?.generation === active.generation) {
+      return cachedCapabilities.value;
+    }
+    const value = validateLlmCapabilities(active.capabilities);
+    cachedCapabilities = { generation: active.generation, value };
+    return value;
+  };
+
   const buildGate = (feature: 'docs' | 'fix'): LlmFeatureGate => {
     const status = recheckRaw();
     const active: ActivePipelineClient | undefined = host.getActiveClient();
-    const caps = validateLlmCapabilities(active?.capabilities);
+    const caps = capabilitiesFor(active);
     const contractOk = Boolean(active) && isContractCompatible(caps);
     const enabled = status.enabled;
     const trusted = status.trusted;
@@ -1705,7 +1726,10 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
   );
   disposables.push(
     host.onDidChangeClient(() => {
-      if (!disposed) probeCache.clear();
+      if (!disposed) {
+        probeCache.clear();
+        cachedCapabilities = undefined;
+      }
     }),
   );
   const offState = gateway.onStateChange((change) => {

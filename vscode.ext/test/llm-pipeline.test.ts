@@ -41,7 +41,10 @@ import {
   type PipelineTextEdit,
   type RetryIssue,
 } from '../packages/extension/src/llm/pipeline';
-import { createCancellationTokenSource as createCancelSource } from '../packages/extension/src/llm/pipeline/cancellation';
+import {
+  createCancellationTokenSource as createCancelSource,
+  linkCancellation,
+} from '../packages/extension/src/llm/pipeline/cancellation';
 import { sanitizeReportEvent } from '../packages/extension/src/llm/gateway/logging';
 import type { DisposableLike, StaticMessageCode } from '../packages/extension/src/llm/ui';
 
@@ -2353,5 +2356,155 @@ describe('llm pipeline: generation change during runEdit', () => {
     expect(gateway.discarded).toEqual(['op-gen']);
     expect(host.previewDiffs).toHaveLength(0);
     expect(staticMessages.at(-1)?.code).toBe('llmUnavailable');
+  });
+});
+
+
+describe('llm pipeline: timeout, late response, cancellation bridge and cache', () => {
+  it('times out docsContext after LSP_CONTEXT_TIMEOUT_MS and ignores the late response', async () => {
+    const { host, gateway, pipeline, staticMessages } = setup();
+    let resolveLate: (value: unknown) => void = () => undefined;
+    host.lspHandler = () =>
+      new Promise((resolve) => {
+        resolveLate = resolve;
+      });
+    const pending = pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    await flushMicrotasks();
+    expect(host.timers).toHaveLength(1);
+    host.advance(5000);
+    await expect(pending).resolves.toEqual({ status: 'error', code: 'lspTimeout' });
+    expect(staticMessages.at(-1)?.code).toBe('lspTimeout');
+    expect(gateway.sendCalls).toHaveLength(0);
+    expect(host.previewDiffs).toHaveLength(0);
+    expect(host.timers).toHaveLength(0);
+    resolveLate(docsContextEnvelope());
+    await flushMicrotasks();
+    expect(host.previewDiffs).toHaveLength(0);
+    expect(gateway.sendCalls).toHaveLength(0);
+  });
+
+  it('times out validation after LSP_VALIDATE_TIMEOUT_MS and discards the operation token', async () => {
+    const { host, gateway, pipeline, staticMessages } = setup();
+    host.lspHandler = (method) => {
+      if (method === LLM_METHODS.docsContext) return docsContextEnvelope();
+      if (method === LLM_METHODS.validateDocs) return new Promise(() => undefined);
+      return errorEnvelope(SOURCE_URI, 1, 'invalidParams');
+    };
+    gateway.sendQueue.push(okSend());
+    const pending = pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    await flushMicrotasks();
+    await flushMicrotasks();
+    expect(gateway.sendCalls).toHaveLength(1);
+    host.advance(10000);
+    await expect(pending).resolves.toEqual({ status: 'error', code: 'lspTimeout' });
+    expect(staticMessages.at(-1)?.code).toBe('lspTimeout');
+    expect(gateway.discarded).toEqual(['op-1']);
+    expect(host.previewDiffs).toHaveLength(0);
+    expect(host.timers).toHaveLength(0);
+  });
+
+  it('times out during the retry validation and discards both tokens', async () => {
+    const { host, gateway, pipeline } = setup();
+    let validateCalls = 0;
+    host.lspHandler = (method) => {
+      if (method === LLM_METHODS.docsContext) return docsContextEnvelope();
+      if (method === LLM_METHODS.validateDocs) {
+        validateCalls += 1;
+        if (validateCalls === 1) {
+          return envelope(
+            SOURCE_URI,
+            1,
+            validateDocsResult(false, [{ code: 'doc.empty', message: 'bad' }]),
+          );
+        }
+        return new Promise(() => undefined);
+      }
+      return errorEnvelope(SOURCE_URI, 1, 'invalidParams');
+    };
+    gateway.sendQueue.push(okSend(), okSend());
+    const pending = pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    for (let i = 0; i < 12; i++) await flushMicrotasks();
+    expect(gateway.sendCalls).toHaveLength(2);
+    expect(validateCalls).toBe(2);
+    host.advance(10000);
+    await expect(pending).resolves.toEqual({ status: 'error', code: 'lspTimeout' });
+    expect(gateway.discarded).toEqual(['op-1', 'op-2']);
+    expect(gateway.tokens.size).toBe(0);
+    expect(host.previewDiffs).toHaveLength(0);
+    expect(host.timers).toHaveLength(0);
+  });
+
+  it('cancels an in-flight T3 request through the cancellation token during runEdit', async () => {
+    const { host, gateway, pipeline, staticMessages } = setup();
+    host.lspHandler = () => new Promise(() => undefined);
+    const source = createCancelSource();
+    const pending = pipeline.runEdit(
+      makeDocsAdapter(),
+      { uri: SOURCE_URI, position: position(2, 2) },
+      { token: source.token },
+    );
+    await flushMicrotasks();
+    expect(host.lspCalls).toHaveLength(1);
+    const requestToken = host.lspCalls[0]!.options.token;
+    expect(requestToken.isCancellationRequested).toBe(false);
+    source.cancel();
+    await expect(pending).resolves.toEqual({ status: 'cancelled', code: 'cancelled' });
+    expect(requestToken.isCancellationRequested).toBe(true);
+    expect(staticMessages).toEqual([]);
+    expect(gateway.sendCalls).toHaveLength(0);
+    expect(host.previewDiffs).toHaveLength(0);
+    expect(host.timers).toHaveLength(0);
+  });
+
+  it('bridges cancellation to the production cancellation source immediately and once', () => {
+    const source = createCancelSource();
+    let calls = 0;
+    const link = linkCancellation(source.token, () => {
+      calls += 1;
+    });
+    expect(calls).toBe(0);
+    source.cancel();
+    expect(calls).toBe(1);
+    source.cancel();
+    expect(calls).toBe(1);
+    link.dispose();
+
+    const already = createCancelSource();
+    already.cancel();
+    let immediate = 0;
+    const linkAlready = linkCancellation(already.token, () => {
+      immediate += 1;
+    });
+    expect(immediate).toBe(1);
+    linkAlready.dispose();
+  });
+
+  it('caches validated capabilities by client generation', () => {
+    const { host, pipeline } = setup();
+    host.activeClient = { generation: 1, capabilities: capabilities() };
+    expect(pipeline.getDocsGate().ok).toBe(true);
+    host.activeClient = { generation: 1, capabilities: { contractVersion: 0 } };
+    expect(pipeline.getDocsGate()).toMatchObject({
+      ok: true,
+      contractVersion: LLM_CONTRACT_VERSION,
+      fixWithAiValid: true,
+    });
+    host.activeClient = { generation: 2, capabilities: { contractVersion: 2 } };
+    expect(pipeline.getDocsGate()).toMatchObject({
+      ok: false,
+      contractVersion: 2,
+      reason: 'llmUnavailable',
+    });
+    host.activeClient = undefined;
+    expect(pipeline.getDocsGate()).toMatchObject({ ok: false, clientGeneration: 0 });
   });
 });

@@ -2,6 +2,7 @@ import * as crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
+import { linkCancellation } from './cancellation';
 import type { DisposableLike } from '../ui/types';
 import type {
   ActivePipelineClient,
@@ -245,14 +246,7 @@ export function createVscodePipelineHost(
       const active = options.getActiveClient();
       if (!active) throw new Error('LLM language client is unavailable');
       const cts = new vscode.CancellationTokenSource();
-      const subscribe = (token: PipelineCancellationToken): DisposableLike => {
-        if (token.isCancellationRequested) {
-          cts.cancel();
-          return { dispose: () => undefined };
-        }
-        return token.onCancellationRequested(() => cts.cancel());
-      };
-      const subscription = subscribe(requestOptions.token);
+      const subscription = linkCancellation(requestOptions.token, () => cts.cancel());
       try {
         return await active.client.sendRequest<unknown>(method, params, cts.token);
       } finally {
