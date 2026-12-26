@@ -7,6 +7,11 @@ import {
   ServerOptions,
 } from 'vscode-languageclient/node';
 import { ClientLifecycle } from './clientLifecycle';
+import { createVscodeLlmGateway } from './llm/gateway/vscodeAdapter';
+import type { LlmGateway } from './llm/gateway';
+import { createLlmUiController } from './llm/ui';
+import { createVscodeUiHost } from './llm/ui/vscodeUiHost';
+import type { LlmUiRuntime } from './llm/ui';
 import { configurationChangeEffects } from './configChanges';
 import { applyCommentAwareIndent, IndentMode } from './indent';
 import {
@@ -38,6 +43,8 @@ interface ActiveClient {
 }
 
 let lifecycle: ClientLifecycle<ActiveClient> | undefined;
+let llmGateway: LlmGateway | undefined;
+let llmUiRuntime: LlmUiRuntime | undefined;
 let output: vscode.OutputChannel;
 let extensionContext: vscode.ExtensionContext;
 const outputLog: string[] = [];
@@ -613,6 +620,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
   };
   context.subscriptions.push(output);
   lifecycle = createClientLifecycle();
+  llmGateway = createVscodeLlmGateway(context);
+  llmUiRuntime = createLlmUiController({
+    gateway: llmGateway,
+    host: createVscodeUiHost(),
+  });
+  context.subscriptions.push({
+    dispose: () => {
+      llmUiRuntime?.dispose();
+      llmUiRuntime = undefined;
+      llmGateway?.dispose();
+      llmGateway = undefined;
+    },
+  });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('parser3-apus.restartServer', async () => {
@@ -686,5 +706,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
 }
 
 export async function deactivate(): Promise<void> {
+  llmUiRuntime?.dispose();
+  llmUiRuntime = undefined;
+  llmGateway?.dispose();
+  llmGateway = undefined;
   await stopClient();
 }

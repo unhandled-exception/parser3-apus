@@ -955,6 +955,8 @@ export interface Status {
   readonly trusted: boolean;
   readonly provider: ProviderId;
   readonly model: string;
+  readonly connectionId?: string;
+  readonly connectionLabel?: string;
   readonly serviceBase?: string;
   readonly inlineMode: InlineMode;
   readonly effectiveInlineMode: InlineMode;

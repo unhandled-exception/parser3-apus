@@ -162,8 +162,90 @@
         "command": "parser3-apus.outdentCommentAware",
         "title": "Outdent Line (Parser3 comment-aware)",
         "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.configure",
+        "title": "Configure LLM",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.chooseModel",
+        "title": "Choose Model…",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.inlineMode",
+        "title": "Inline Completion Mode…",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.snoozeInline",
+        "title": "Snooze Inline Completions",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.cancelSnooze",
+        "title": "Cancel Snooze",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.showLog",
+        "title": "Show LLM Log",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.showLastPrompt",
+        "title": "Show Last Prompt",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.revokeConsent",
+        "title": "Revoke LLM Consent",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.revokeAutoConsent",
+        "title": "Revoke Auto Consent",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.revokeLocalDiscoveryConsent",
+        "title": "Revoke Local Discovery Consent",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.manageKey",
+        "title": "Manage API Key",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.switchConnection",
+        "title": "Switch LLM Connection…",
+        "category": "Parser3 APUS"
+      },
+      {
+        "command": "parser3-apus.llm.showMenu",
+        "title": "Show LLM Actions",
+        "category": "Parser3 APUS"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        { "command": "parser3-apus.llm.configure" },
+        { "command": "parser3-apus.llm.switchConnection", "when": "parser3-apus.llm.enabled && parser3-apus.llm.trusted" },
+        { "command": "parser3-apus.llm.chooseModel", "when": "parser3-apus.llm.enabled" },
+        { "command": "parser3-apus.llm.inlineMode", "when": "parser3-apus.llm.enabled" },
+        { "command": "parser3-apus.llm.snoozeInline", "when": "parser3-apus.llm.enabled && parser3-apus.llm.autoActive && !parser3-apus.llm.snoozed" },
+        { "command": "parser3-apus.llm.cancelSnooze", "when": "parser3-apus.llm.snoozed" },
+        { "command": "parser3-apus.llm.showLog" },
+        { "command": "parser3-apus.llm.showLastPrompt", "when": "parser3-apus.llm.enabled" },
+        { "command": "parser3-apus.llm.revokeConsent", "when": "parser3-apus.llm.hasConsent" },
+        { "command": "parser3-apus.llm.revokeAutoConsent", "when": "parser3-apus.llm.hasAutoConsent" },
+        { "command": "parser3-apus.llm.revokeLocalDiscoveryConsent", "when": "parser3-apus.llm.hasLocalDiscoveryConsent" },
+        { "command": "parser3-apus.llm.manageKey" },
+        { "command": "parser3-apus.llm.showMenu", "when": "false" }
+      ]
+    },
     "keybindings": [
       {
         "command": "parser3-apus.indentCommentAware",
