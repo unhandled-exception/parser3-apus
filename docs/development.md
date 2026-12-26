@@ -98,7 +98,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 
 После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в системе), что bundled-библиотеки слинкованы статически, а `libcrypto` загружается из `bin/lib`, а не из системы. Если контракт нарушен, сборка падает (`tools/apus/check-links.sh`).
 
-Нативная сборка по умолчанию брендирована как Apus; upstream-версию собирает `PARSER_VERSION_FORK=0 ./apus build`. В Docker и CI по умолчанию собирается upstream-версия; fork-версию включает `PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.6.0-dev`).
+Нативная сборка по умолчанию брендирована как Apus; upstream-версию собирает `PARSER_VERSION_FORK=0 ./apus build`. В Docker и CI по умолчанию собирается upstream-версия; fork-версию включает `PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.7.0-dev`).
 
 ## Синхронизация upstream
 
@@ -171,7 +171,7 @@ GitHub Actions: `changes` вычисляет области `core`/`harness`/`li
 ```
 
 - Тег `v<версия>` ставят на merge-коммит релизного PR с `VERSION = <версия>`. `master` — upstream-база, fork-коммиты туда не идут.
-- Сразу после тега `VERSION` поднимают до следующей `-dev`-версии (например, `0.6.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
+- Сразу после тега `VERSION` поднимают до следующей `-dev`-версии (например, `0.7.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
 - В версиях 0.x совместимость не гарантируется: ломающие изменения возможны в minor.
 - Команды установки и обновления релиза в README (`git clone --branch vX.Y.Z`, `git checkout vX.Y.Z`) обновляет релизный PR; обновление существующего чекаута до релиза и переход на текущий head описаны в README.
 

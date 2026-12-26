@@ -247,7 +247,7 @@ $file[^apus/crypto:digest[sha512;hello;$.format[file]]]
 | `mode` | `gcm`, `cbc`, `mgm` или `unknown` |
 | `kdf` | `hkdf-sha256` или `unknown` |
 | `kdfID` | `1` или `N` из заголовка |
-| `bits` | `128`, `192` или `256` |
+| `bits` | `128`, `192`, `256` или `N` из заголовка |
 | `dtype` | `string`, `text` или `binary` |
 | `charset` | имя charset из конверта или пустая строка |
 | `ivlen` | длина IV/nonce в байтах |
@@ -275,6 +275,8 @@ $info.algoID
 $info.decryptMethod
 $info.bodylen
 ```
+
+Общие для методов исключения перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).
 
 #### Исключения
 
