@@ -13,6 +13,7 @@ import {
   type CreateLlmUiControllerOptions,
   type DisposableLike,
   type LanguageStatusItemHandle,
+  type BoundLlmGateway,
   type LlmChooseModelContext,
   type LlmUiRuntime,
   type LlmWizardContext,
@@ -44,7 +45,6 @@ export function createLlmUiController(
 ): LlmUiRuntime {
   const { gateway, host, hooks } = options;
   const disposables: DisposableLike[] = [];
-  const commandHandlers = new Map<string, (...args: unknown[]) => unknown>();
   let disposed = false;
   let refreshing = false;
   let refreshAgain = false;
@@ -74,54 +74,65 @@ export function createLlmUiController(
           ? host.showWarningMessage(message, optionsForHost)
           : host.showInformationMessage(message, optionsForHost);
     void show.then((selected) => {
+      if (!selected) return;
       if (
-        selected &&
-        (selected === 'configure' ||
-          selected === 'manageKey' ||
-          selected === 'showLog' ||
-          selected === 'openSettings')
+        selected === 'configure' ||
+        selected === 'manageKey' ||
+        selected === 'showLog' ||
+        selected === 'openSettings'
       ) {
-        void host.executeCommand(ACTION_COMMANDS[selected]);
+        if (selected === 'openSettings') {
+          void host.openSettings('@ext:unhandled-exception.parser3-apus-code');
+        } else {
+          void host.executeCommand(ACTION_COMMANDS[selected]);
+        }
       }
     });
+  };
+
+  let lastAppliedRevision = -1;
+  let pendingRefresh = false;
+  const applyStatus = (status: Status, model: StatusModel): void => {
+    if (status.revision < lastAppliedRevision) return;
+    lastAppliedRevision = status.revision;
+    if (!model.autoActive && snooze.isSnoozed()) snooze.reset('state');
+    currentStatus = status;
+    currentModel = model;
+    if (model.visible) {
+      if (!statusItem) {
+        statusItem = host.createLanguageStatusItem(STATUS_ITEM_ID, { language: 'parser3' });
+        statusItem.name = 'Parser3 LLM';
+        statusItem.command = STATUS_ITEM_COMMAND;
+      }
+      statusItem.text = model.text;
+      statusItem.detail = model.detail;
+      statusItem.severity = stateSeverity(model.state);
+      statusItem.accessibilityInformation = { label: model.accessibilityLabel };
+    } else if (statusItem) {
+      statusItem.dispose();
+      statusItem = undefined;
+    }
+    const contexts = contextValues(status, model, snooze.isSnoozed());
+    for (const [key, value] of Object.entries(contexts)) {
+      void host.setContext(key, value);
+    }
   };
 
   const refreshInternal = (): Status => {
     if (disposed) return currentStatus;
     if (refreshing) {
-      refreshAgain = true;
+      pendingRefresh = true;
       return currentStatus;
     }
     refreshing = true;
-    let status = gateway.recheckState();
-    let model = deriveStatusModel(status, snooze.isSnoozed());
-    do {
-      refreshAgain = false;
-      if (!model.autoActive && snooze.isSnoozed()) snooze.reset('state');
-      status = gateway.recheckState();
-      model = deriveStatusModel(status, snooze.isSnoozed());
-      if (!model.autoActive && snooze.isSnoozed()) snooze.reset('state');
-      currentStatus = status;
-      currentModel = model;
-      if (model.visible) {
-        if (!statusItem) {
-          statusItem = host.createLanguageStatusItem(STATUS_ITEM_ID, { language: 'parser3' });
-          statusItem.command = STATUS_ITEM_COMMAND;
-        }
-        statusItem.text = model.text;
-        statusItem.detail = model.detail;
-        statusItem.severity = stateSeverity(model.state);
-        statusItem.accessibilityInformation = { label: model.accessibilityLabel };
-      } else if (statusItem) {
-        statusItem.dispose();
-        statusItem = undefined;
-      }
-      const contexts = contextValues(status, model, snooze.isSnoozed());
-      for (const [key, value] of Object.entries(contexts)) {
-        void host.setContext(key, value);
-      }
-      notifier.reset();
-    } while (refreshAgain && !disposed);
+    const first = gateway.recheckState();
+    applyStatus(first, deriveStatusModel(first, snooze.isSnoozed()));
+    if (pendingRefresh && !disposed) {
+      pendingRefresh = false;
+      const second = gateway.recheckState();
+      applyStatus(second, deriveStatusModel(second, snooze.isSnoozed()));
+    }
+    pendingRefresh = false;
     refreshing = false;
     return currentStatus;
   };
@@ -152,10 +163,29 @@ export function createLlmUiController(
     return true;
   };
 
+  const consentFlows = createConsentFlows(gateway, host, {
+    showStaticMessage: (kind, code) => showStaticMessage(kind, code),
+    refresh: refreshInternal,
+  });
+
+  const boundGateway: BoundLlmGateway = {
+    recheckState: () => gateway.recheckState(),
+    getStatus: () => gateway.getStatus(),
+    readSettings: () => gateway.readSettings(),
+    describeEndpoint: (profileOrProvider, baseUrl, preset) =>
+      gateway.describeEndpoint(profileOrProvider, baseUrl, preset),
+    validateModel: (model) => gateway.validateModel(model),
+    getConsentDescriptor: (profile) => gateway.getConsentDescriptor(profile),
+    updateSettings: (patch) => gateway.updateSettings(patch),
+    sendModels: (options) => gateway.sendModels(options),
+    testConnection: (options) => gateway.testConnection(options),
+    probeLocal: (options) => gateway.probeLocal(options),
+  };
+
   const ctx: LlmWizardContext = {
     host,
-    gateway,
-    consentFlows: undefined as never,
+    gateway: boundGateway,
+    consentFlows,
     notifier,
     snooze,
     showStaticMessage,
@@ -163,12 +193,6 @@ export function createLlmUiController(
     consentValue,
     refresh: refreshInternal,
   };
-
-  const consentFlows = createConsentFlows(gateway, host, {
-    showStaticMessage: (kind, code) => showStaticMessage(kind, code),
-    refresh: refreshInternal,
-  });
-  (ctx as { consentFlows: typeof consentFlows }).consentFlows = consentFlows;
 
   const configureBaseline = async (): Promise<void> => {
     const status = refreshInternal();
@@ -404,7 +428,7 @@ export function createLlmUiController(
       return;
     }
     if (!result.changed) {
-      showStaticMessage('info', 'noTarget');
+      void host.showInformationMessage('Nothing to revoke.');
     }
     refreshInternal();
   };
@@ -465,7 +489,6 @@ export function createLlmUiController(
   };
 
   const register = (id: string, handler: (...args: unknown[]) => unknown): void => {
-    commandHandlers.set(id, handler);
     disposables.push(host.registerCommand(id, handler));
   };
 
@@ -502,7 +525,9 @@ export function createLlmUiController(
   register(LLM_COMMANDS.switchConnection, async () => switchConnection());
 
   const offState = gateway.onStateChange(() => {
-    if (!disposed) refreshInternal();
+    if (disposed) return;
+    notifier.reset();
+    refreshInternal();
   });
   disposables.push({ dispose: () => offState() });
   disposables.push(
@@ -548,7 +573,6 @@ export function createLlmUiController(
       notifier.reset();
     },
   };
-  void commandHandlers;
   return runtime;
 }
 

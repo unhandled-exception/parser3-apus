@@ -59,7 +59,6 @@ const TEMPLATES: Record<string, StaticTemplate> = {
   invalidPosition: { text: 'The cursor position is invalid for this LLM action.', actions: [] },
   indexNotReady: { text: 'The project index is not ready yet.', actions: [] },
   optionModelUnavailable: { text: 'The option model is unavailable for this LLM action.', actions: [] },
-  filterFailedTypoNever: { text: '', actions: [] },
 };
 
 export function staticTemplate(code: StaticMessageCode | string, kind: 'info' | 'warning' | 'error'): StaticTemplate {

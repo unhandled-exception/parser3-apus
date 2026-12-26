@@ -28,6 +28,12 @@ export function createVscodeUiHost(): LlmUiHost {
     createLanguageStatusItem(id, selector): LanguageStatusItemHandle {
       const item = vscode.languages.createLanguageStatusItem(id, selector);
       return {
+        get name() {
+          return item.name;
+        },
+        set name(value: string | undefined) {
+          if (value !== undefined) item.name = value;
+        },
         get text() {
           return item.text;
         },

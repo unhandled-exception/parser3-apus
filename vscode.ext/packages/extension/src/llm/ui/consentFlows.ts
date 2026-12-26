@@ -157,7 +157,6 @@ export function createConsentFlows(
       categories.push('file_paths');
     }
     const begun = gateway.beginConsent('inlineAuto', {
-      features: ['inline_auto'],
       operations: ops.map((op) => op.operation),
       categories,
     } as never);
@@ -188,6 +187,10 @@ export function createConsentFlows(
     );
     pending.delete(request);
     if (answer !== 'allow') {
+      gateway.cancelConsent(request);
+      return { ok: false, reason: 'cancelled' };
+    }
+    if (disposed) {
       gateway.cancelConsent(request);
       return { ok: false, reason: 'cancelled' };
     }
@@ -249,7 +252,11 @@ export function createConsentFlows(
       const selected = await host.showQuickPick(
         FEATURES.map((feature) => ({
           label: feature,
-          description: FEATURE_CONTEXT_CONTRACT[feature].requiredConsentCategories.join(', '),
+          description: `Required categories: ${FEATURE_CONTEXT_CONTRACT[feature].requiredConsentCategories.join(', ')}`,
+          detail:
+            feature === 'inline_auto'
+              ? 'Requires a separate automatic inline consent after endpoint consent'
+              : undefined,
           picked: initialFeatures ? initialFeatures.includes(feature) : feature === 'docs',
           value: feature,
         })),
@@ -331,6 +338,10 @@ export function createConsentFlows(
       });
       pending.delete(request);
       if (answer !== 'allow') {
+        gateway.cancelConsent(request);
+        return { ok: false, reason: 'cancelled' };
+      }
+      if (disposed) {
         gateway.cancelConsent(request);
         return { ok: false, reason: 'cancelled' };
       }
@@ -428,6 +439,10 @@ export function createConsentFlows(
       });
       pending.delete(request);
       if (answer !== 'allow') {
+        gateway.cancelConsent(request);
+        return { ok: false, reason: 'cancelled' };
+      }
+      if (disposed) {
         gateway.cancelConsent(request);
         return { ok: false, reason: 'cancelled' };
       }

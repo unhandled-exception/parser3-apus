@@ -264,11 +264,11 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
 
 LLM-функции (`##`-документация, inline-подсказки и `Fix with AI`) отключены по умолчанию и не отправляют данные без явного согласия. Настройки `parser3-apus.llm.*` и `parser3-apus.inline.mode` хранятся только в пользовательских настройках (application scope); значения из workspace игнорируются, в Restricted Mode и до согласия сетевых запросов нет.
 
-- **Подключения:** команды `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`; профили подключений и активное подключение настраиваются в `Configure LLM`.
+- **Подключения:** команды `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`; список подключений и активное подключение хранятся в `parser3-apus.llm.connections` и `parser3-apus.llm.activeConnection`, а мастер `Configure LLM` управляет ими.
 - **Согласия:** нативные экраны показывают host location, подключение, workspace, canonical service base, методы и пути, функции и категории данных, `policyVersion`. Отдельные согласия: endpoint, автоматический inline и local discovery; отзыв — `Revoke LLM Consent`, `Revoke Auto Consent`, `Revoke Local Discovery Consent`.
 - **Ключи:** `Manage API Key` хранит ключ в `SecretStorage` для активного подключения; ключи других endpoint удаляются только вручную.
 - **Статус и команды:** `LanguageStatusItem` показывает готовность или ошибку; `Snooze Inline Completions` и `Cancel Snooze` подавляют только автоматические inline-запросы; `Show LLM Log` открывает приватный канал только с метаданными; `Show Last Prompt` показывает последний промпт только по явной команде.
-- **Остаточные риски:** Last Prompt можно скопировать или сохранить через редактор; смена hostname или контейнера меняет `hostKey`, старые согласия и ключи остаются в хранилищах ОС до ручной очистки.
+- **Включение и остаточные риски:** включить LLM можно до выбора модели и согласия, но сетевые запросы до согласия и ключа блокируются; Last Prompt можно скопировать или сохранить через редактор; смена hostname или контейнера меняет `hostKey`, старые согласия и ключи остаются в хранилищах ОС до ручной очистки; окна VS Code независимы по snooze и дедупу уведомлений.
 
 ## Команды
 
@@ -295,6 +295,7 @@ LLM-функции (`##`-документация, inline-подсказки и�
   включая результаты скана workspace; очистить результаты можно и из сводки
   Lint Workspace.
 - Канал вывода: **Parser3 APUS**.
+- **LLM-команды:** `parser3-apus.llm.configure`, `parser3-apus.llm.switchConnection`, `parser3-apus.llm.chooseModel`, `parser3-apus.llm.inlineMode`, `parser3-apus.llm.snoozeInline`, `parser3-apus.llm.cancelSnooze`, `parser3-apus.llm.showLog`, `parser3-apus.llm.showLastPrompt`, `parser3-apus.llm.revokeConsent`, `parser3-apus.llm.revokeAutoConsent`, `parser3-apus.llm.revokeLocalDiscoveryConsent`, `parser3-apus.llm.manageKey`.
 
 ## Ограничения
 
@@ -585,11 +586,11 @@ describe a custom SQL helper or wrapper in `.parser3-apus/catalog.json`:
 
 LLM features (`##` documentation, inline suggestions and `Fix with AI`) are disabled by default and send no data without explicit consent. Settings `parser3-apus.llm.*` and `parser3-apus.inline.mode` are stored only in user settings (application scope); workspace values are ignored, and Restricted Mode or missing consent means zero network requests.
 
-- **Connections:** commands `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`; connection profiles and the active connection are configured in `Configure LLM`.
+- **Connections:** commands `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`; saved connections and the active connection are stored in `parser3-apus.llm.connections` and `parser3-apus.llm.activeConnection`, and the `Configure LLM` wizard manages them.
 - **Consent:** native screens show host location, connection, workspace, canonical service base, methods and paths, features and data categories, `policyVersion`. Separate consents cover endpoint, automatic inline and local discovery; revoke with `Revoke LLM Consent`, `Revoke Auto Consent`, `Revoke Local Discovery Consent`.
-- **Keys:** `Manage API Key` stores the key in `SecretStorage` for the active connection; keys of other endpoints are removed manually only.
-- **Status and commands:** `LanguageStatusItem` shows readiness or an error; `Snooze Inline Completions` and `Cancel Snooze` suppress automatic inline requests only; `Show LLM Log` opens a metadata-only private channel; `Show Last Prompt` shows the last prompt by explicit command only.
-- **Residual risks:** Last Prompt can be copied or saved through the editor; renaming the hostname or container changes `hostKey`, and old consents and keys remain in OS storage until removed manually.
+- **Keys:** `Manage API Key` stores the key in `SecretStorage` for the active connection; keys for other endpoints can only be removed manually.
+- **Status and commands:** `LanguageStatusItem` shows readiness or an error; `Snooze Inline Completions` and `Cancel Snooze` suppress automatic inline requests only; `Show LLM Log` opens a private channel with metadata only; `Show Last Prompt` shows the last prompt by explicit command only.
+- **Enabling and residual risks:** LLM can be enabled before choosing a model or granting consent, but network requests are blocked until consent and a key are present; Last Prompt can be copied or saved through the editor; renaming the hostname or container changes `hostKey`, and old consents and keys remain in OS storage until removed manually; VS Code windows are independent for snooze and notification dedupe.
 
 ## Commands
 
@@ -615,6 +616,7 @@ LLM features (`##` documentation, inline suggestions and `Fix with AI`) are disa
   including workspace scan results; you can also clear results from the Lint
   Workspace summary.
 - Output channel: **Parser3 APUS**.
+- **LLM commands:** `parser3-apus.llm.configure`, `parser3-apus.llm.switchConnection`, `parser3-apus.llm.chooseModel`, `parser3-apus.llm.inlineMode`, `parser3-apus.llm.snoozeInline`, `parser3-apus.llm.cancelSnooze`, `parser3-apus.llm.showLog`, `parser3-apus.llm.showLastPrompt`, `parser3-apus.llm.revokeConsent`, `parser3-apus.llm.revokeAutoConsent`, `parser3-apus.llm.revokeLocalDiscoveryConsent`, `parser3-apus.llm.manageKey`.
 
 ## Limitations
 

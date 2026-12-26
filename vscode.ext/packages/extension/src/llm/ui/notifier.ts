@@ -20,11 +20,10 @@ const ACTION_LABELS: Record<StaticAction, string> = {
   showLog: 'Show LLM Log',
   openSettings: 'Open LLM Settings',
 };
-const ACTION_COMMANDS: Record<StaticAction, string> = {
+const ACTION_COMMANDS: Partial<Record<StaticAction, string>> = {
   configure: 'parser3-apus.llm.configure',
   manageKey: 'parser3-apus.llm.manageKey',
   showLog: 'parser3-apus.llm.showLog',
-  openSettings: 'parser3-apus.llm.configure',
 };
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -35,7 +34,9 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 export function sanitizeNotifierInput(raw: unknown): NotifierInput | undefined {
   if (!isPlainRecord(raw)) return undefined;
-  if (typeof raw.code !== 'string' || !GATEWAY_CODES.has(raw.code)) return undefined;
+  if (typeof raw.code !== 'string' || !GATEWAY_CODES.has(raw.code)) {
+    return { code: 'endpointError' as GatewayErrorCode };
+  }
   const dto: {
     code: GatewayErrorCode;
     kind?: NotifierInput['kind'];
@@ -73,7 +74,7 @@ export function createLlmUiNotifier(options: { readonly gateway: LlmGateway; rea
     if (dto.kind === 'aborted') return;
     const featureGroup = dto.kind ?? opts.feature;
     const errorClass = `${dto.code}:${dto.subkind ?? ''}:${dto.status ?? ''}`;
-    const key = `${statusKey()}\0${featureGroup}\0${errorClass}\0${opts.userInitiated ? 'user' : 'auto'}`;
+    const key = `${statusKey()}\0${opts.feature}\0${featureGroup}\0${errorClass}\0${opts.userInitiated ? 'user' : 'auto'}`;
     if (seen.has(key)) return;
     seen.add(key);
     const template = staticTemplate(dto.code, dto.code === 'authRequired' ? 'warning' : 'error');
@@ -84,11 +85,15 @@ export function createLlmUiNotifier(options: { readonly gateway: LlmGateway; rea
     const report = (): void => {
       if (dto.code === 'authRequired' || dto.code === 'rateLimited' || dto.code === 'paymentRequired') {
         void host.showWarningMessage(message, optionsForHost).then((selected) => {
-          if (selected && selected in ACTION_COMMANDS) void host.executeCommand(ACTION_COMMANDS[selected as StaticAction]);
+          if (!selected) return;
+          if (selected === 'openSettings') void host.openSettings('@ext:unhandled-exception.parser3-apus-code');
+          else if (selected in ACTION_COMMANDS) void host.executeCommand(ACTION_COMMANDS[selected as StaticAction]!);
         });
       } else {
         void host.showErrorMessage(message, optionsForHost).then((selected) => {
-          if (selected && selected in ACTION_COMMANDS) void host.executeCommand(ACTION_COMMANDS[selected as StaticAction]);
+          if (!selected) return;
+          if (selected === 'openSettings') void host.openSettings('@ext:unhandled-exception.parser3-apus-code');
+          else if (selected in ACTION_COMMANDS) void host.executeCommand(ACTION_COMMANDS[selected as StaticAction]!);
         });
       }
     };

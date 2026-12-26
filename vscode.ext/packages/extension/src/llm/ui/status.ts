@@ -69,7 +69,8 @@ export function deriveStatusModel(status: Status, snoozed: boolean): StatusModel
           ? 'LLM: Warning'
           : 'LLM: Ready';
   const provider = sanitizeUiText(status.provider, 64);
-  const detail = `${provider} · ${model} · ${host} · ${shortReason}`;
+  const connection = sanitizeUiText(status.connectionLabel || status.connectionId || '', 64);
+  const detail = `${provider} · ${connection ? `${connection} · ` : ''}${model} · ${host} · ${shortReason}`;
   return {
     visible: true,
     state,

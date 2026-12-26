@@ -489,11 +489,11 @@ describe('llm ui: controller, status item, commands and hooks', () => {
     expect(host.statusItems[0]!.command).toEqual({ title: 'Show LLM Actions', command: 'parser3-apus.llm.showMenu' });
     expect(host.context.get('parser3-apus.llm.hasPreview')).toBe(false);
 
-    gateway.status = makeStatus({ enabled: false });
+    gateway.status = { ...makeStatus({ enabled: false }), revision: 5 };
     gateway.emitState();
     expect(host.statusItems[0]!.disposed).toBe(true);
 
-    gateway.status = makeStatus({ trusted: false });
+    gateway.status = { ...makeStatus({ trusted: false }), revision: 6 };
     host.focus();
     const activeItem = host.statusItems.at(-1)!;
     expect(activeItem.disposed).toBe(false);
@@ -567,7 +567,9 @@ describe('llm ui: controller, status item, commands and hooks', () => {
     const configureLlm = vi.fn(async (ctx) => {
       expect(ctx.sanitizeUiText('<x>')).toBe('‹x›');
       expect(ctx.consentValue('https://a/')).toBe('https://a/');
-      expect(ctx.gateway).toBe(gateway);
+      expect((ctx.gateway as Record<string, unknown>).beginConsent).toBeUndefined();
+      expect((ctx.gateway as Record<string, unknown>).manageKeys).toBeUndefined();
+      expect(ctx.gateway.getStatus()).toBe(gateway.status);
     });
     const chooseModel = vi.fn(async () => undefined);
     const { runtime } = setup(gateway, host, { configureLlm, chooseModel });

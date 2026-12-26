@@ -110,6 +110,7 @@ export function buildPolicyIntroDetail(hostLocationText: string): string {
     'Parser3 APUS LLM assistant',
     `Host: ${hostLocationText}`,
     'No data is sent until you explicitly allow an endpoint and its operations.',
+    'Data categories: current code, semantic context, file paths, diagnostics; local probe is separate.',
     'Only provenance-checked workspace context is eligible; sensitive files and secrets are blocked.',
     'Prompts may be kept in memory only for the explicit Show Last Prompt command; logs contain metadata only.',
     'Global git-excludes are not read; TLS proxy/MITM is outside the threat model.',

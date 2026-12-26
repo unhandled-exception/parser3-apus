@@ -112,6 +112,7 @@ export interface InputBoxOptions {
 }
 
 export interface LanguageStatusItemHandle extends DisposableLike {
+  name?: string;
   text: string;
   detail?: string;
   command?: { readonly title: string; readonly command: string };
@@ -226,9 +227,23 @@ export interface ConsentFlows {
   dispose(): void;
 }
 
+export type BoundLlmGateway = Pick<
+  LlmGateway,
+  | 'recheckState'
+  | 'getStatus'
+  | 'readSettings'
+  | 'describeEndpoint'
+  | 'validateModel'
+  | 'getConsentDescriptor'
+  | 'updateSettings'
+  | 'sendModels'
+  | 'testConnection'
+  | 'probeLocal'
+>;
+
 export interface LlmUiContextBase {
   readonly host: LlmUiHost;
-  readonly gateway: LlmGateway;
+  readonly gateway: BoundLlmGateway;
   readonly consentFlows: ConsentFlows;
   readonly notifier: LlmUiNotifier;
   readonly snooze: InlineSnoozeService;

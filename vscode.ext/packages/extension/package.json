@@ -232,7 +232,7 @@
     "menus": {
       "commandPalette": [
         { "command": "parser3-apus.llm.configure" },
-        { "command": "parser3-apus.llm.switchConnection" },
+        { "command": "parser3-apus.llm.switchConnection", "when": "parser3-apus.llm.enabled && parser3-apus.llm.trusted" },
         { "command": "parser3-apus.llm.chooseModel", "when": "parser3-apus.llm.enabled" },
         { "command": "parser3-apus.llm.inlineMode", "when": "parser3-apus.llm.enabled" },
         { "command": "parser3-apus.llm.snoozeInline", "when": "parser3-apus.llm.enabled && parser3-apus.llm.autoActive && !parser3-apus.llm.snoozed" },

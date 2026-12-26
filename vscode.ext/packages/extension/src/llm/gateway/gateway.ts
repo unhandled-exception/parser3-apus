@@ -670,6 +670,7 @@ export class LlmGatewayImpl {
       trusted,
       provider: 'openaiCompatible',
       model: settings.model,
+      ...(settings.activeProfile ? { connectionId: settings.activeProfile.connectionId, connectionLabel: settings.activeProfile.label } : {}),
       ...(descriptor ? { serviceBase: descriptor.serviceBase } : {}),
       inlineMode: settings.inlineMode,
       effectiveInlineMode,
