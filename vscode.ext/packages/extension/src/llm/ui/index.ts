@@ -12,5 +12,6 @@ export {
   buildPolicyIntroDetail,
 } from './consentText';
 export { createConsentFlows } from './consentFlows';
+export { configureLlmWizard, chooseLlmModelWizard } from './wizardModel';
 export { LLM_COMMANDS } from './types';
 export type * from './types';
