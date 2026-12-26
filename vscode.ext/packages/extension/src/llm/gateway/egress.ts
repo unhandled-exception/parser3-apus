@@ -410,7 +410,7 @@ export function filterContextItems(
       return { ok: false, code: 'sourceNotAllowed' };
     }
     if (options.feature === 'inline_auto') {
-      // Auto inline does not run in untitled documents.
+      // Автоматический inline не запускается в untitled-документах.
       return { ok: false, code: 'sourceNotAllowed' };
     }
   } else {

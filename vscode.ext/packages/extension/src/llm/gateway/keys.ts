@@ -181,14 +181,13 @@ export class KeyService {
     try {
       await writeKeyIndex(this.host, { keys: nextKeys });
     } catch {
-      try {
-        if (existing) {
-          // best effort restore is impossible without the old secret; keep new secret and report failure
-        } else {
+      if (!existing) {
+        // Восстановить прежний секрет нельзя: удаляем новый секрет и сообщаем об ошибке.
+        try {
           await this.host.secrets.delete(target.keyId);
+        } catch {
+          // Игнорируем ошибку отката.
         }
-      } catch {
-        // ignore rollback failure
       }
       return { ok: false, code: 'keyStoreUnavailable' };
     }

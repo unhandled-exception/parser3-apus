@@ -1,5 +1,6 @@
 const SECRET_PATTERNS: readonly RegExp[] = Object.freeze([
   /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/,
+  /-----BEGIN PGP PRIVATE KEY BLOCK-----/,
   /\bAKIA[0-9A-Z]{16}\b/,
   /\bgh[pousr]_[A-Za-z0-9]{20,}\b/,
   /\bglpat-[A-Za-z0-9_-]{20,}\b/,
@@ -20,6 +21,7 @@ export function containsSecret(text: string): boolean {
 
 export function scanForSecrets(parts: readonly string[]): boolean {
   if (parts.length === 0) return false;
+  if (parts.reduce((sum, part) => sum + part.length, 0) > 200_000) return true;
   if (parts.some((part) => containsSecret(part))) return true;
   const rendered = parts.join('\n');
   if (containsSecret(rendered)) return true;

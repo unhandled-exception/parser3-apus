@@ -83,6 +83,9 @@ export interface GatewayHost {
   showLastPrompt(content: string | null): boolean;
   showStaticMessage?(text: string): void;
   getBuiltinCatalogHash?(): string | undefined;
+  onDidGrantWorkspaceTrust?(listener: () => void): () => void;
+  onDidChangeConfiguration?(listener: () => void): () => void;
+  onDidChangeWorkspaceFolders?(listener: () => void): () => void;
 }
 
 export interface ResolvedSettings {
@@ -106,6 +109,8 @@ export type StoredEndpointConsent = {
   readonly hostKey: string;
   readonly policyVersion: number;
   readonly provider: 'openaiCompatible';
+  readonly connectionId: string;
+  readonly protocol: 'openaiChatCompletions';
   readonly serviceBase: string;
   readonly allowedOperations: readonly EndpointOperationDescriptor[];
   readonly allowedFeatures: readonly LlmFeature[];
@@ -118,6 +123,8 @@ export type StoredInlineAutoConsent = {
   readonly hostKey: string;
   readonly policyVersion: number;
   readonly provider: 'openaiCompatible';
+  readonly connectionId: string;
+  readonly protocol: 'openaiChatCompletions';
   readonly serviceBase: string;
   readonly allowedOperations: readonly EndpointOperationDescriptor[];
   readonly allowedCategories: readonly DataCategory[];

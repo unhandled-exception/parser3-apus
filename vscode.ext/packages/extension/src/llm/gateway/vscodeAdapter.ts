@@ -142,6 +142,28 @@ export function createVscodeGatewayHost(
       void vscode.window.showInformationMessage(text);
     },
     getBuiltinCatalogHash,
+    onDidGrantWorkspaceTrust: (listener) => {
+      const disposable = vscode.workspace.onDidGrantWorkspaceTrust(() => listener());
+      context.subscriptions.push(disposable);
+      return () => disposable.dispose();
+    },
+    onDidChangeConfiguration: (listener) => {
+      const disposable = vscode.workspace.onDidChangeConfiguration((event) => {
+        if (
+          event.affectsConfiguration('parser3-apus.llm') ||
+          event.affectsConfiguration('parser3-apus.inline.mode')
+        ) {
+          listener();
+        }
+      });
+      context.subscriptions.push(disposable);
+      return () => disposable.dispose();
+    },
+    onDidChangeWorkspaceFolders: (listener) => {
+      const disposable = vscode.workspace.onDidChangeWorkspaceFolders(() => listener());
+      context.subscriptions.push(disposable);
+      return () => disposable.dispose();
+    },
   };
 }
 

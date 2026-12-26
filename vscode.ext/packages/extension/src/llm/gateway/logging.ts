@@ -181,6 +181,7 @@ export function sanitizeReportEvent(raw: unknown): ReportEvent | undefined {
 
 export interface LogMetadata {
   readonly hostKey: string;
+  readonly event?: ReportEventName;
   readonly provider: 'openaiCompatible';
   readonly origin?: string;
   readonly operation?: string;
@@ -203,6 +204,7 @@ export class LlmLogger {
 
   log(metadata: LogMetadata): void {
     const payload: Record<string, unknown> = {
+      ...(metadata.event ? { event: metadata.event } : {}),
       host: metadata.hostKey.startsWith('remote:') ? 'remote' : 'local',
       provider: metadata.provider,
       ...(metadata.origin ? { origin: metadata.origin } : {}),

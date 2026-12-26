@@ -23,14 +23,8 @@ import type {
   LlmFeature,
   LocalDiscoveryDescriptor,
   ProviderId,
-  ProviderPreset,
 } from '@parser3-apus/llm-contract';
-import {
-  describeConnection,
-  describePreset,
-  getLocalProbeSpecs,
-  resolveEndpoint,
-} from '../core';
+import { describeConnection, getLocalProbeSpecs, resolveEndpoint } from '../core';
 import type { ProviderDescriptor } from '../core';
 import type {
   ConsentStoreData,
@@ -142,6 +136,8 @@ export function validateStoredConsent(
       'hostKey',
       'policyVersion',
       'provider',
+      'connectionId',
+      'protocol',
       'serviceBase',
       'allowedOperations',
       'allowedFeatures',
@@ -151,6 +147,7 @@ export function validateStoredConsent(
     if (!hasExactKeys(value, keys)) return undefined;
     if (value.hostKey !== hostKey || value.policyVersion !== policyVersion) return undefined;
     if (value.provider !== 'openaiCompatible' || !isCleanString(value.serviceBase, 2048)) return undefined;
+    if (!isCleanString(value.connectionId, 64) || !isProviderProtocol(value.protocol)) return undefined;
     if (!validOperations(value.allowedOperations)) return undefined;
     if (!validUniqueList(value.allowedFeatures, LLM_FEATURES, 1)) return undefined;
     if (!validUniqueList(value.allowedCategories, CONSENT_CATEGORIES, 1)) return undefined;
@@ -168,6 +165,8 @@ export function validateStoredConsent(
       'hostKey',
       'policyVersion',
       'provider',
+      'connectionId',
+      'protocol',
       'serviceBase',
       'allowedOperations',
       'allowedCategories',
@@ -176,6 +175,7 @@ export function validateStoredConsent(
     if (!hasExactKeys(value, keys)) return undefined;
     if (value.hostKey !== hostKey || value.policyVersion !== policyVersion) return undefined;
     if (value.provider !== 'openaiCompatible' || !isCleanString(value.serviceBase, 2048)) return undefined;
+    if (!isCleanString(value.connectionId, 64) || !isProviderProtocol(value.protocol)) return undefined;
     if (!validOperations(value.allowedOperations, false)) return undefined;
     const ops = value.allowedOperations as EndpointOperationDescriptor[];
     if (ops.some((op) => op.operation !== 'chat' && op.operation !== 'fim')) return undefined;
@@ -274,32 +274,32 @@ export function operationsForDescriptor(descriptor: ProviderDescriptor): Endpoin
     const chat = resolveEndpoint(descriptor, 'chat');
     if (chat.ok) push('chat', chat.endpoint.method, chat.endpoint.pathname, chat.endpoint.url);
   }
-  if (descriptor.capabilities.fim && descriptor.paths.fim) {
+  if (descriptor.paths.fim) {
     const fim = resolveEndpoint(descriptor, 'fim');
     if (fim.ok) push('fim', fim.endpoint.method, fim.endpoint.pathname, fim.endpoint.url);
   }
   if (descriptor.capabilities.models) {
     const models = resolveEndpoint(descriptor, 'models');
-    if (models.ok) push('models', models.endpoint.method, models.endpoint.pathname, models.endpoint.url);
-    if (models.ok) push('testConnection', 'GET', models.endpoint.pathname, models.endpoint.url);
+    if (models.ok) {
+      push('models', models.endpoint.method, models.endpoint.pathname, models.endpoint.url);
+      push('testConnection', 'GET', models.endpoint.pathname, models.endpoint.url);
+    }
   }
   return operations;
 }
 
 export function buildEndpointDescriptor(
-  identity: HostIdentity,
   descriptor: ProviderDescriptor,
 ): EndpointDescriptor {
   const operations = operationsForDescriptor(descriptor);
   const features: EndpointFeatureDescriptor[] = LLM_FEATURES.map((feature) => {
     const contract = FEATURE_CONTEXT_CONTRACT[feature];
-    const allowedOps = new Set(contract.allowedCategories.includes('diagnostics') ? ['chat', 'fim'] : ['chat', 'fim']);
     return Object.freeze({
       feature,
       requiredCategories: Object.freeze([...contract.requiredConsentCategories]),
       operations: Object.freeze(
         operations
-          .filter((op) => (op.operation === 'chat' || op.operation === 'fim') && allowedOps.has(op.operation))
+          .filter((op) => op.operation === 'chat' || op.operation === 'fim')
           .map((op) => op.operation),
       ),
     });
@@ -349,7 +349,7 @@ export function buildConsentRequestDescriptor(
   const ops = selection.operations;
   const features = selection.features;
   const categories = selection.categories;
-  const endpoint = buildEndpointDescriptor(identity, descriptor);
+  const endpoint = buildEndpointDescriptor(descriptor);
   if (kind === 'endpoint') {
     if (
       !Array.isArray(ops) || ops.length === 0 ||
@@ -434,6 +434,8 @@ export function storedFromDescriptor(
   descriptor: EndpointConsentDescriptor | InlineAutoConsentDescriptor | LocalDiscoveryDescriptor,
   hostKey: string,
   createdAt: string,
+  connectionId: string,
+  protocol: 'openaiChatCompletions',
 ): StoredEndpointConsent | StoredInlineAutoConsent | StoredLocalDiscoveryConsent {
   if (descriptor.kind === 'endpoint') {
     return {
@@ -441,6 +443,8 @@ export function storedFromDescriptor(
       hostKey,
       policyVersion: descriptor.policyVersion,
       provider: descriptor.provider,
+      connectionId,
+      protocol,
       serviceBase: descriptor.serviceBase,
       allowedOperations: descriptor.allowedOperations,
       allowedFeatures: descriptor.allowedFeatures,
@@ -454,6 +458,8 @@ export function storedFromDescriptor(
       hostKey,
       policyVersion: descriptor.policyVersion,
       provider: descriptor.provider,
+      connectionId,
+      protocol,
       serviceBase: descriptor.serviceBase,
       allowedOperations: descriptor.allowedOperations,
       allowedCategories: descriptor.allowedCategories,
@@ -488,7 +494,7 @@ export function describeEndpointProfile(input: unknown): { ok: true; descriptor:
     label: profile.label ?? 'Descriptor',
     protocol: profile.protocol ?? 'openaiChatCompletions',
     ...(profile.preset !== undefined ? { preset: profile.preset } : {}),
-    baseUrl: profile.baseUrl ?? (profile.preset ? '' : ''),
+    baseUrl: profile.baseUrl ?? '',
     model: profile.model ?? '',
     ...(profile.capabilities !== undefined ? { capabilities: profile.capabilities } : {}),
     ...(profile.fimMode !== undefined ? { fimMode: profile.fimMode } : {}),
@@ -500,17 +506,3 @@ export function describeEndpointProfile(input: unknown): { ok: true; descriptor:
   return { ok: true, descriptor: resolved.descriptor };
 }
 
-export function presetDescriptor(preset?: ProviderPreset): ProviderDescriptor {
-  return preset ? describePreset(preset) : describePreset('deepseek');
-}
-
-export function consentOperationsForSelection(
-  descriptor: ProviderDescriptor,
-  operation: ConsentOperationName,
-  method: 'GET' | 'POST',
-  pathname: string,
-): EndpointOperationDescriptor | undefined {
-  return operationsForDescriptor(descriptor).find(
-    (entry) => entry.operation === operation && entry.method === method && entry.pathname === pathname,
-  );
-}
