@@ -500,7 +500,7 @@ export function docsForMethodFromLines(
   if (signatureLine < 0) return undefined;
   const signatureEndLine = signatureLine;
   const collected: TextLine[] = [];
-  // Доки после сигнатуры: первая серия ##-строк после строки сигнатуры.
+  // Документация после сигнатуры: первая серия ##-строк после строки сигнатуры.
   let index = signatureEndLine + 1;
   while (index < lines.length) {
     const line = lines[index]!;
@@ -517,7 +517,7 @@ export function docsForMethodFromLines(
     break;
   }
   if (collected.length === 0) {
-    // Legacy-доки над сигнатурой.
+    // Legacy-документация над сигнатурой.
     index = signatureLine - 1;
     while (index >= 0) {
       const line = lines[index]!;

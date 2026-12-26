@@ -296,7 +296,7 @@ function validateDocsLinesCore(
       if (index === 0 && /^## +$/.test(line)) {
         add('doc.empty_summary', 'Первая строка должна быть непустым описанием', 0, index);
       } else {
-        add('doc.not_doc_line', 'Строка не является корректной строкой ##-документации', 0, index);
+        add('doc.not_doc_line', 'Строка не соответствует формату ##-документации', 0, index);
       }
       continue;
     }
@@ -372,7 +372,7 @@ function validateDocsLinesCore(
       if (!optionSet.keys.has(optionKey)) {
         add(
           'doc.unknown_option',
-          `Документация опции «${optionIdentifier}» ссылается на несуществующую опцию`,
+          `Документация ссылается на несуществующую опцию «${optionIdentifier}»`,
           1,
           index,
           optionIdentifier,
@@ -833,7 +833,7 @@ function handleValidateDocsEditInner(
     }
   }
   if (anchorOffsets) {
-    // Директивы и code outside edit.range не должны меняться.
+    // Директивы и код вне edit.range не должны меняться.
     const baseDirectives = directiveSequence(req.file.text);
     const candDirectives = directiveSequence(candidateDocument);
     if (
@@ -985,7 +985,7 @@ function handleValidateCandidateEditInner(
     });
   }
   if (editOffsets.start > editOffsets.end) {
-    add('edit.invalid_range', 'Диапазон правки перевёрнут');
+    add('edit.invalid_range', 'Диапазон правки задан в обратном порядке');
   }
   if (edit.newText.length > MAX_FIX_OUTPUT_CHARS) {
     return errorEnvelope('limitExceeded', req.file.uri, req.file.version);
@@ -1013,7 +1013,7 @@ function handleValidateCandidateEditInner(
   if (target.kind === 'docsBlock') {
     const anchor = target.docAnchor;
     if (!rangesEqual(edit.range, anchor.editRange)) {
-      add('edit.scope_escape', 'Диапазон правки не совпадает с якорем документов');
+      add('edit.scope_escape', 'Диапазон правки не совпадает с якорем документации');
     }
     const parsedAnchor = parseAnchorNewText(anchor, edit.newText);
     if (!parsedAnchor.ok) {

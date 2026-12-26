@@ -420,7 +420,7 @@ function resolvedClassTarget(
   if (headerDocs.separated || headerDocs.multiplePlaceholders) {
     return { ok: false, reason: 'unsupportedSymbol' };
   }
-  // Доки после @BASE/@OPTIONS/@USE или метода — unsupported.
+  // Документация после @BASE/@OPTIONS/@USE или метода — unsupported.
   const headerEndOffset = classHeaderEndOffset(currentRequestFile(req), decl);
   const headerEndIndex = lines.findIndex((line) => line.start >= headerEndOffset);
   const headerEndLine = headerEndIndex < 0 ? lines.length : headerEndIndex;
@@ -429,7 +429,7 @@ function resolvedClassTarget(
       return { ok: false, reason: 'unsupportedSymbol' };
     }
   }
-  // Доки над @CLASS.
+  // Документация над @CLASS.
   let aboveStart = classLine - 1;
   while (aboveStart >= 0 && lines[aboveStart]!.content.startsWith('#')) {
     aboveStart--;
@@ -476,7 +476,7 @@ function resolvedClassTarget(
     !isPlaceholderRange(lines, headerDocs.cluster.first, headerDocs.cluster.last);
   const bothZones = !!aboveNonEmpty && headerHasNonEmpty;
   if (bothZones) return { ok: false, reason: 'unsupportedSymbol' };
-  // Проверяем разделённые доки в заголовке (cluster и placeholder одновременно).
+  // Проверяем разделённую документацию в заголовке (cluster и placeholder одновременно).
   if (headerHasNonEmpty && headerDocs.placeholder !== undefined) {
     return { ok: false, reason: 'unsupportedSymbol' };
   }
@@ -621,7 +621,7 @@ export function resolveDocsTargetAt(req: LlmRequestBase, offset: number): DocsTa
       if (offset >= start && offset <= end) unsupported = true;
     }
   }
-  // Позиция должна попадать в триггерные диапазоны (сигнатура/имя/доки/плейсхолдер).
+  // Позиция должна попадать в триггерные диапазоны (сигнатура/имя/документация/плейсхолдер).
   const matched = candidates
     .filter((candidate) =>
       candidate.triggerOffsets.some((range) => offset >= range.start && offset <= range.end),

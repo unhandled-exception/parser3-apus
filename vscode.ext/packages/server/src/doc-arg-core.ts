@@ -11,7 +11,7 @@ export interface DocLineReference {
   optionKey?: string;
   optionKeyStart?: number;
   optionKeyEnd?: number;
-  /** Первый Latin-идентификатор начинается с заглавной буквы. */
+  /** Первый латинский идентификатор начинается с заглавной буквы. */
   uppercaseStart: boolean;
 }
 
@@ -35,7 +35,7 @@ function isSpaceTab(ch: string | undefined): boolean {
   return ch === ' ' || ch === '\t';
 }
 
-/** Собирает Latin-идентификаторы внутри квадратных скобок строки документации. */
+/** Собирает латинские идентификаторы внутри квадратных скобок строки документации. */
 export function collectBracketIdentifiers(line: string): string[] {
   const names: string[] = [];
   let depth = 0;

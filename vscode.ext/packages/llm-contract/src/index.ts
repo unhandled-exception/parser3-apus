@@ -1,4 +1,4 @@
-/** Версия версионируемого LSP-контракта LLM-слоя. */
+/** Версия LSP-контракта LLM-слоя. */
 export const LLM_CONTRACT_VERSION = 1;
 
 /** Код LSP-ошибки при несовместимой версии контракта в params запроса. */
@@ -80,6 +80,7 @@ export const MAX_ITEM_CHARS = 8000;
 export const MAX_ITEMS = 64;
 export const MAX_DOCUMENT_CHARS = 1_000_000;
 export const MAX_INLINE_DOCUMENT_CHARS = 500_000;
+export const MAX_DOCUMENT_CHARS_INLINE = MAX_INLINE_DOCUMENT_CHARS;
 
 export const INLINE_AUTO_TIMEOUT_MS = 5000;
 export const INLINE_MANUAL_TIMEOUT_MS = 20000;
@@ -416,6 +417,8 @@ export interface ValidationIssue {
 }
 
 export const EXTRACTION_ISSUE_CODE = 'output.invalid' as const;
+export const ExtractionIssueCode = EXTRACTION_ISSUE_CODE;
+export type ExtractionIssueCode = typeof ExtractionIssueCode;
 
 export interface ExtractionIssue {
   code: typeof EXTRACTION_ISSUE_CODE;
