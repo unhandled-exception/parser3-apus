@@ -62,11 +62,11 @@ gh pr view <n> --json title,body
 
 - `unit/sh/t-release.sh` — если затронуты релизные строки README (скрипт проверяет их для выпущенной версии в `VERSION`);
 - ручная проверка ссылок и якорей в изменённых документах;
-- при изменении `docs/apus_operators*.txt` — drift-проверка каталога VS Code (`npm run catalog:drift` в `vscode.ext/`);
+- при изменении `docs/apus_operators*.txt` — drift-проверка каталога VS Code (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:drift`);
 - при изменении `skills/*` — `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh`;
 - `ru-check` по изменённым текстам, сообщениям коммитов и тексту PR — в рамках `code-review` (см. раздел «Проверка текстов в code-review»).
 
-Path-фильтр существующего CI может автоматически запустить быстрые `skills` или `catalog` job’ы при изменении `skills/*` или `docs/apus_operators.txt`; workflow ради документационных правок не меняют, тяжёлые job’ы не запускают.
+Path-фильтр существующего CI может автоматически запустить быстрые `skills` или `catalog` job’ы при изменении `skills/*` или `docs/apus_operators.txt`, а при изменении путей области `core` (`parser3/`, `lib_src/`, `docker/`, `tools/`, `unit/`, `ref/`, `VERSION`) — и тяжёлые job’ы. Workflow ради документационных правок не меняют; локально тяжёлые проверки для правок только документации не дублируют.
 
 ## Двуязычные документы
 
