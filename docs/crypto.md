@@ -25,7 +25,7 @@
   - [Argon2id](#argon2id)
   - [Формат P3C](#формат-p3c)
   - [Общие правила ошибок](#общие-правила-ошибок)
-  - [OpenSSL и gostprov](#openssl-и-gostprov)
+  - [OpenSSL и gostprov](#openssl-иgostprov)
   - [Ограничения v1](#ограничения-v1)
   - [Примеры](#примеры)
 
@@ -527,7 +527,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 #### Общие исключения методов
 
-Эти ошибки общие для нескольких методов; в скобках указаны методы, к которым относится строка.
+Ошибки в таблице общие для нескольких методов; в скобках указаны методы, к которым относится строка.
 
 | Условие | type | comment |
 |---|---|---|
@@ -538,7 +538,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 #### Ошибки конверта P3C
 
-Эти ошибки возникают при разборе токена в `aesDecrypt`, `gostDecrypt` и `tokenInfo`. Тексты приведены без вариантов, зависящих от алгоритма; в скобках указано, где вариант применим.
+Ошибки конверта P3C возникают при разборе токена в `aesDecrypt`, `gostDecrypt` и `tokenInfo`. Тексты приведены без вариантов, зависящих от алгоритма; в скобках указано, где вариант применим.
 
 | Условие | type | comment |
 |---|---|---|
@@ -557,11 +557,11 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 `tokenInfo` не проверяет `keybits`, длины IV и tag, если `algo` неизвестен; неизвестные `algo` и `kdf` для него не ошибка. `aesDecrypt` и `gostDecrypt` дополнительно отклоняют конверт с чужим или неизвестным `algo` (`apus/crypto: unknown P3C algorithm N`) и неизвестным `kdf` (`apus/crypto: unknown P3C KDF N`).
 
-#### Данные в сообщениях об ошибках
+#### Данные в сообщениях об ошибках
 
 Сообщения `apus/crypto` не содержат `secret`, открытый текст, шифротекст и токен P3C: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `genKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy`, `apus-016-crypto-digest` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
 
-### OpenSSL и gostprov
+### OpenSSL и gostprov
 
 Ядро `pa_apus_crypto` работает с вендорным OpenSSL **3.5.10** (ветка 3.5 LTS) и `gost-engine` v3.0.5 из `lib_src/` (см. [ADR 0021](adr/0021-vendored-openssl-gost.md)). OpenSSL — единственная криптобиблиотека Apus: вендорную реализацию `cifra` удалили, а системный OpenSSL больше не ищется; флагов выбора crypto-библиотеки нет.
 
@@ -573,7 +573,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 - `./apus build` собирает вендорные OpenSSL 3.5.10 и `gost-engine` v3.0.5 из `lib_src/` (архивы сверяются по `SHA256SUMS`); системный OpenSSL и `libssl-dev` не нужны. `cmake` и `perl` обязательны всегда. Сборка идёт офлайн; версия OpenSSL в заголовках сверяется с версией вендорного архива (`OPENSSL_VERSION_STR`), а `configure` без `OPENSSL_DIR` из `apus build` завершается ошибкой — откатов и автоопределения нет. Описание остальных флагов сборки — в [`apus-script.md`](apus-script.md).
 - Production profile (`--strip --with-amqp --with-redis`) остаётся прежним, crypto-флаг в него не входит. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL вендорится и собирается всегда.
-- Runtime-раскладка на Unix: `bin/parser3` и `bin/lib/libcrypto.so.3` (macOS — `libcrypto.3.dylib`) + `bin/lib/gostprov.so` (`gostprov.dylib` на macOS); RPATH указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `libssl` собирается только для CMake `gost-engine` и в поставку не входит. `--prefix` переносит весь `bin/` целиком; `bin/charsets/` и `auto.p` сборка не трогает, `bin/lib/` управляется сборкой.
+- Runtime-раскладка на Unix: `bin/parser3` и `bin/lib/libcrypto.so.3` (macOS — `libcrypto.3.dylib`) + `bin/lib/gostprov.so` (`gostprov.dylib` на macOS); RPATH указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `libssl` собирается только для CMake `gost-engine` и в поставку не входит. `--prefix` переносит весь `bin/` целиком; каталог `bin/lib/` управляется сборкой.
 - AES-GCM, AES-CBC, ГОСТ Кузнечик-MGM, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
 - ГОСТ-провайдер `gostprov` загружается лениво на первом ГОСТ-вызове или при чтении `${apus/crypto:versions}`: `OSSL_PROVIDER_set_default_search_path` указывает на каталог бинарника (`<dir>/lib` на Unix, каталог `parser3.exe` на Windows), затем вызывается `OSSL_PROVIDER_load(NULL, "gostprov")`; перед сменой пути загружается провайдер `default`. Конфигурации в `auto.p` нет. На старте Parser3 провайдер не проверяется; при недоступном или несовместимом провайдере вызовы ГОСТ дают статическую ошибку `apus/crypto: GOST provider is not available` без пути и OpenSSL error stack, а поле `gostAvailable` хеша `${apus/crypto:versions}` возвращает `false`. Отсутствие файла `libcrypto` — ошибка загрузчика ОС.
 - Ошибка OpenSSL или fetch превращается в ошибку `apus/crypto` со статическим текстом (ADR 0008); OpenSSL error stack в сообщение не попадает.

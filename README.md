@@ -2,9 +2,9 @@
 
 # Apus
 
-**Apus** — форк [Parser3](https://www.parser.ru/) с расширенной стандартной библиотекой, инструментами разработки и сборкой через скрипт `./apus`. Форк совместим с upstream: существующие публичные классы Parser3 сохраняют API, а новые встроенные классы живут в namespace `apus/`. Код Parser3 лежит в `parser3/`, в патч для [artlebedev/parser3](https://github.com/artlebedev/parser3) попадает только `parser3/`. История изменений — в [`CHANGELOG.md`](CHANGELOG.md). Криптографический код Apus не проходил внешнего аудита.
+**Apus** — форк [Parser3](https://www.parser.ru/) с расширенной стандартной библиотекой, инструментами разработки и сборкой через скрипт `./apus`. В форке есть встроенные классы `apus/*`, классы на Parser3 в `lab/`, расширение VS Code с LSP-сервером и агентские скиллы. Форк совместим с upstream: существующие публичные классы Parser3 сохраняют API, а новые встроенные классы живут в namespace `apus/`. Код Parser3 лежит в `parser3/`, в патч для [artlebedev/parser3](https://github.com/artlebedev/parser3) попадает только `parser3/`. История изменений — в [`CHANGELOG.md`](CHANGELOG.md). Криптографический код Apus не проходил внешнего аудита.
 
-Сборка, тесты и версия доступны через альтернативную систему сборки — скрипт `./apus`: команды `build`, `test`, `version` и `help` описаны в [`docs/apus-script.md`](docs/apus-script.md).
+Сборка, тесты и версия доступны через скрипт `./apus` — единую входную точку Apus: команды `build`, `test`, `version` и `help` описаны в [`docs/apus-script.md`](docs/apus-script.md).
 
 ## Возможности
 

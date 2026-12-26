@@ -4,20 +4,20 @@
 
 ## Содержание
 
-- [Ветки и PR](#ветки-и-pr)
+- [Ветки и PR](#ветки-иpr)
 - [Сборка](#сборка)
   - [Отчёт сборки](#отчёт-сборки)
   - [Windows (MSYS2/MinGW)](#windows-msys2mingw)
   - [Docker](#docker)
-  - [Проверка линковки и брендирование](#проверка-линковки-и-брендирование)
+  - [Проверка линковки и брендирование](#проверка-линковки-ибрендирование)
 - [Синхронизация upstream](#синхронизация-upstream)
 - [Тесты](#тесты)
-- [Расширение VS Code и скиллы](#расширение-vs-code-и-скиллы)
+- [Расширение VS Code и скиллы](#расширение-vs-code-искиллы)
 - [CI](#ci)
-- [Версионирование и релизы](#версионирование-и-релизы)
+- [Версионирование и релизы](#версионирование-ирелизы)
 - [Самостоятельные upstream-патчи](#самостоятельные-upstream-патчи)
 
-## Ветки и PR
+## Ветки и PR
 
 Интеграционная ветка форка — `apus-dev`, default-ветка GitHub. `master` — pristine-база upstream: коммиты форка туда не попадают. Любое изменение файлов репозитория (кода, тестов, документации, CI, инфраструктуры и релизных bump-PR) идёт только через PR из ветки `feature/<iid>-<slug>`, созданной от актуальной `apus-dev`. Прямых push в `apus-dev` и `master` нет, исключений для «мелочей» и для владельца тоже нет. Синхронизация upstream идёт через PR без исключений.
 
@@ -39,7 +39,7 @@ git branch -u origin/apus-dev apus-dev
 
 В CI тот же набор задан явно в `.github/workflows/ci.yml` через `APUS_BUILD_OPTIONS`; Linux-прогон один — `linux-amd64`.
 
-Исходники bundled-библиотек лежат в `lib_src/`, их проверяют по `lib_src/SHA256SUMS`; сеть при сборке не нужна. Библиотеки собираются в `lib/<name>/`, Parser3 — в копии `build/parser3/`, которая обновляется инкрементально, поэтому `parser3/` остаётся чистым. Результат сборки — `bin/parser3`, `bin/charsets/`, `bin/auto.p.dist` и управляемый сборкой `bin/lib/`: на Unix там лежат `libcrypto.so.3` (macOS — `libcrypto.3.dylib`) и `gostprov.so`/`gostprov.dylib`, а RPATH бинарника указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `--prefix` переносит весь `bin/` целиком; `bin/charsets/` и `auto.p` сборка не трогает.
+Исходники bundled-библиотек лежат в `lib_src/`, их проверяют по `lib_src/SHA256SUMS`; сеть при сборке не нужна. Библиотеки собираются в `lib/<name>/`, Parser3 — в копии `build/parser3/`, которая обновляется инкрементально, поэтому `parser3/` остаётся чистым. Результат сборки — `bin/parser3`, `bin/charsets/`, `bin/auto.p.dist` и управляемый сборкой `bin/lib/`: на Unix там лежат `libcrypto.so.3` (macOS — `libcrypto.3.dylib`) и `gostprov.so`/`gostprov.dylib`, а RPATH бинарника указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `--prefix` переносит весь `bin/` целиком; сборка заменяет `bin/parser3`, `bin/charsets/`, `bin/auto.p`/`bin/auto.p.dist` и `bin/lib/`, остальные файлы в `bin/` не трогает.
 
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`, `--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты) работают как раньше, остальные опции уходят в `configure`. Ключи `--with-system-openssl` и `--with-openssl` удалены: OpenSSL вендорится и всегда собирается из `lib_src/`. `--with-apache` и `--direct-download` намеренно не поддерживаются — см. [`adr/0006-hermetic-apus-build.md`](adr/0006-hermetic-apus-build.md).
 
@@ -94,11 +94,11 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 
 Локальные зеркала apt/Docker Hub подключаются опционально, см. [`../docker/README.md`](../docker/README.md). CI использует официальные дефолты.
 
-### Проверка линковки и брендирование
+### Проверка линковки и брендирование
 
 После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в системе), что bundled-библиотеки слинкованы статически, а `libcrypto` загружается из `bin/lib`, а не из системы. Если контракт нарушен, сборка падает (`tools/apus/check-links.sh`).
 
-Нативная сборка по умолчанию брендирована как Apus; upstream-версию собирает `PARSER_VERSION_FORK=0 ./apus build`. В Docker/CI всё наоборот: по умолчанию собирается upstream-версия, fork-версию включает `PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.6.0-dev`).
+Нативная сборка по умолчанию брендирована как Apus; upstream-версию собирает `PARSER_VERSION_FORK=0 ./apus build`. В Docker и CI по умолчанию собирается upstream-версия; fork-версию включает `PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.6.0-dev`).
 
 ## Синхронизация upstream
 
@@ -146,7 +146,7 @@ tools/sync-upstream.sh
 - `./tools/bench-parser3.sh` собирает и сравнивает варианты Parser3 по времени компиляции/выполнения, CPU, wall-clock, памяти и размеру бинарника (информационно, без порогов). Методика, опции и базовый отчёт описаны в [`parser3-bench.md`](parser3-bench.md).
 - Контроль размера: дельта к baseline ≤100 KiB. Для OpenSSL-профиля один набор baseline (`docker/baseline.txt` / `docker/baseline-x86_64.txt`).
 
-## Расширение VS Code и скиллы
+## Расширение VS Code и скиллы
 
 Расширение VS Code и LSP-сервер живут в `vscode.ext/` и описаны в [`../vscode.ext/README.md`](../vscode.ext/README.md); локальная сборка, фикстуры и CI — в [`../vscode.ext/DEVELOPMENT.md`](../vscode.ext/DEVELOPMENT.md).
 
@@ -170,7 +170,7 @@ GitHub Actions: `changes` вычисляет области `core`/`harness`/`li
 
 Правки только документации не требуют полных CI-проверок; локальный набор проверок описан в [`agents/docs-style.md`](agents/docs-style.md), раздел «Проверки правок документации».
 
-## Версионирование и релизы
+## Версионирование и релизы
 
 Релизы Apus выходят только в исходниках (source-only): бинарников, архивов и установщиков нет. Правила и обоснование — [ADR 0012](adr/0012-apus-releases.md), чек-лист выпуска — [`agents/release.md`](agents/release.md). Merge, тег и GitHub Release выполняются только по явной команде владельца.
 
@@ -184,6 +184,15 @@ GitHub Actions: `changes` вычисляет области `core`/`harness`/`li
 - Сразу после тега `VERSION` поднимают до следующей `-dev`-версии (например, `0.6.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
 - В версиях 0.x совместимость не гарантируется: ломающие изменения возможны в minor.
 - Команды установки и обновления релиза в README (`git clone --branch vX.Y.Z`, `git checkout vX.Y.Z`) обновляет релизный PR; обновление существующего чекаута на сервере и переход на текущий head описаны в README.
+
+### Процедура выпуска
+
+Полный чек-лист — в [`agents/release.md`](agents/release.md); ниже — порядок действий.
+
+1. Релизный PR из `feature/<iid>-release-<X.Y.Z>` в `apus-dev`: `VERSION` = `X.Y.Z`, секция `[X.Y.Z] - <дата>` в `CHANGELOG.md` и новая пустая `[Не выпущено]` с ссылками сравнения, тег `vX.Y.Z` в блоках «Быстрый старт» и «Обновление релиза» README, строка тикета в `docs/plan/parser3-apus.md`. До merge проверяют `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`, `unit/sh/t-release.sh`, `code-review` и CI PR.
+2. После merge ставят annotated-тег `vX.Y.Z` на merge-коммит и пушат его. Тег запускает workflow `windows-full`; перед GitHub Release дожидаются зелёного прогона.
+3. GitHub Release публикуют с заголовком `Apus X.Y.Z` и телом из секции CHANGELOG плюс блок «Установка» (`git clone --branch vX.Y.Z`, `./apus build`, `./apus version`); assets и флаг pre-release не добавляют.
+4. Отдельный bump-PR поднимает `VERSION` до следующей `-dev`-версии по SemVer, обновляет примеры текущей dev-версии в `docs/development.md` и `docker/README.md`, помечает строку релиза в `docs/plan` как `done` и закрывает issue релиза. Релизные примеры с тегом не трогают.
 
 ## Самостоятельные upstream-патчи
 

@@ -20,8 +20,7 @@ CHANGELOG и release notes ведутся на русском (как и пол�
   (`[X.Y.Z] = v<предыдущая>...vX.Y.Z`; для первого релиза —
   `parser3-base...vX.Y.Z`), `[Не выпущено] = vX.Y.Z...apus-dev`;
 - `README.md`: в блоках «Быстрый старт» и «Обновление релиза» заменить тег
-  `vX.Y.Z` в строках `git clone --branch vX.Y.Z` и `git checkout vX.Y.Z`;
-  статус и версионирование из README перенесены в `docs/development.md`;
+  `vX.Y.Z` в строках `git clone --branch vX.Y.Z` и `git checkout vX.Y.Z`.
 - `docs/plan/parser3-apus.md`: строка тикета, порядок, блок «Релизы».
 
 Проверки до merge: `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`

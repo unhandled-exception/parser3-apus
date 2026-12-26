@@ -11,7 +11,7 @@
   - [Опции buildall](#опции-buildall)
   - [Опции Apus](#опции-apus)
   - [Переменные окружения](#переменные-окружения)
-  - [Что получается в результате](#что-получается-в-результате)
+  - [Что получается в результате](#что-получается-врезультате)
 - [apus test](#apus-test)
   - [Селекторы](#селекторы)
   - [Примеры](#примеры-1)
@@ -87,14 +87,14 @@
 | `PARSER_VERSION_SUFFIX`, `PARSER_AUTHOR_SUFFIX`, `PARSER_COPYRIGHT_LINE` | Явные переопределения, как в сборках на основе `buildall`. |
 | `PARSER_SENDMAIL` | Команда sendmail, встроенная в Parser3. |
 
-### Что получается в результате
+### Что получается в результате
 
 - `bin/parser3`, `bin/charsets/`, `bin/auto.p.dist`;
 - `bin/lib/` — на Unix `libcrypto.so.3` (macOS — `libcrypto.3.dylib`) и `gostprov.so`/`gostprov.dylib`, на Windows `libcrypto-3-x64.dll` и `gostprov.dll` рядом с `parser3.exe`;
 - `build/parser3/` — рабочая копия исходников Parser3 и результаты конфигурации;
 - `build/receipt.txt` — параметры последней сборки.
 
-`--prefix` переносит весь `bin/` целиком; `bin/charsets/` и `auto.p` сборка не трогает. Для ручного запуска скопируйте `bin/auto.p.dist` в `bin/auto.p` или передайте свой `-f config`.
+`--prefix` переносит весь `bin/` целиком; сборка заменяет `bin/parser3`, `bin/charsets/`, `bin/auto.p`/`bin/auto.p.dist` и `bin/lib/`, остальные файлы в `bin/` не трогает. Пользовательский `auto.p` перезапишется при следующей сборке: храните конфиг отдельно и передавайте его через `-f config`.
 
 Подробности о hardening, LTO, Windows и Docker — в [`development.md`](development.md).
 
