@@ -36,6 +36,7 @@ import { IndexedFile, ProjectMethodDeclaration } from '../project';
 import { isOptionParameter, resolveOptionUsage } from '../options';
 import {
   collectBracketIdentifiers,
+  isReferenceProse,
   parseDocReference,
 } from '../doc-arg-core';
 import {
@@ -319,8 +320,8 @@ function validateDocsLinesCore(
       continue;
     }
     if (!reference) continue;
-    if (reference.uppercaseStart && !allowedNames.has(reference.paramName)) {
-      // Английская/русская проза с заглавной буквы не является ссылкой.
+    if (isReferenceProse(reference, allowedNames)) {
+      // Проза с заглавной буквы не является ссылкой.
       continue;
     }
     if (!allowedNames.has(reference.paramName)) {
