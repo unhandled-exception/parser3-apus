@@ -6,7 +6,7 @@ import { KEY_INDEX_KEY, KEY_ID_PREFIX } from './types';
 
 const KEY_PATTERN = /^[\x21-\x7e]+$/;
 const KEY_ID_PATTERN = /^parser3-apus\.llm\.key\.v1\.[0-9a-f]{64}$/;
-const KNOWN_KEY_KEYS = ['keyId', 'hostKey', 'provider', 'origin', 'keyIdSuffix'];
+const KNOWN_KEY_KEYS = ['keyId', 'hostKey', 'provider', 'connectionId', 'protocol', 'origin', 'keyIdSuffix'];
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
@@ -39,6 +39,10 @@ function validIndexEntry(value: unknown): value is KeyIndexEntry {
     typeof value.hostKey === 'string' &&
     value.hostKey.length > 0 &&
     value.provider === 'openaiCompatible' &&
+    typeof value.connectionId === 'string' &&
+    value.connectionId.length > 0 &&
+    typeof value.protocol === 'string' &&
+    value.protocol.length > 0 &&
     typeof value.origin === 'string' &&
     value.origin.length > 0 &&
     typeof value.keyIdSuffix === 'string' &&
@@ -82,6 +86,8 @@ export async function writeKeyIndex(host: GatewayHost, data: KeyIndexData): Prom
 export interface CurrentKeyTarget {
   readonly keyId: string;
   readonly provider: ProviderId;
+  readonly connectionId: string;
+  readonly protocol: string;
   readonly origin: string;
   readonly serviceBase: string;
   readonly keyIdSuffix: string;
@@ -102,6 +108,8 @@ export function currentKeyTarget(
   return {
     keyId,
     provider: 'openaiCompatible',
+    connectionId: descriptor.connectionId ?? 'default',
+    protocol: descriptor.protocol,
     origin: descriptor.origin,
     serviceBase: descriptor.serviceBase,
     keyIdSuffix: keyId.slice(-8),
@@ -175,6 +183,8 @@ export class KeyService {
       keyId: target.keyId,
       hostKey: options.identity.hostKey,
       provider: target.provider,
+      connectionId: target.connectionId,
+      protocol: target.protocol,
       origin: target.origin,
       keyIdSuffix: target.keyIdSuffix,
     });

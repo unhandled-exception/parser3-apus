@@ -922,4 +922,54 @@ describe('llm gateway: egress, context and send pipeline', () => {
     );
     expect(wrongLabel).toEqual({ ok: false, code: 'notEligible' });
   });
+
+  it('keeps consent per workspace and connection, deletes profile keys, and resets consent on key change', async () => {
+    const host = new FakeHost();
+    const gateway = createLlmGateway(host);
+    const { root } = setupWorkspace(host);
+    const profileA = localProfile(4558, 'conn-a');
+    const profileB = localProfile(4559, 'conn-b');
+    await gateway.updateSettings({
+      connections: [profileA, profileB],
+      activeConnection: 'conn-a',
+      enabled: true,
+    });
+    await grantEndpoint(gateway);
+    expect(gateway.getStatus().consent.endpoint).toBe(true);
+
+    await gateway.updateSettings({ activeConnection: 'conn-b' });
+    expect(gateway.getStatus().consent.endpoint).toBe(false);
+    await grantEndpoint(gateway);
+    expect(gateway.getStatus().consent.endpoint).toBe(true);
+    await gateway.updateSettings({ activeConnection: 'conn-a' });
+    expect(gateway.getStatus().consent.endpoint).toBe(true);
+    await gateway.updateSettings({ activeConnection: 'conn-b' });
+    expect(gateway.getStatus().consent.endpoint).toBe(true);
+
+    const rootB = tmpWorkspace();
+    host.roots.splice(0, host.roots.length, rootB);
+    expect(gateway.getStatus().consent.endpoint).toBe(false);
+    await grantEndpoint(gateway);
+    expect(gateway.getStatus().consent.endpoint).toBe(true);
+    host.roots.splice(0, host.roots.length, root);
+    expect(await gateway.revokeLLMConsent()).toEqual({ ok: true, changed: true });
+    expect(gateway.getStatus().consent.endpoint).toBe(false);
+    host.roots.splice(0, host.roots.length, rootB);
+    expect(gateway.getStatus().consent.endpoint).toBe(true);
+
+    host.roots.splice(0, host.roots.length, root);
+    const keys = gateway.manageKeys();
+    expect(await keys.setKey('valid-placeholder-key')).toEqual({ ok: true });
+    await gateway.updateSettings({ activeConnection: 'conn-b' });
+    await grantEndpoint(gateway);
+    const epochBefore = gateway.getStatus().epoch;
+    expect(await keys.setKey('valid-placeholder-key')).toEqual({ ok: true });
+    expect(gateway.getStatus().epoch).toBeGreaterThan(epochBefore);
+    expect(gateway.getStatus().consent.endpoint).toBe(false);
+
+    await gateway.updateSettings({ connections: [], activeConnection: '' });
+    const listed = keys.listKnownKeys();
+    expect(listed).toEqual({ ok: true, keys: [] });
+    expect(host.secretsMap.size).toBe(0);
+  });
 });

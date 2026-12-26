@@ -34,6 +34,7 @@ export const RETRY_JITTER_RATIO = 0.2;
 export const MIN_RETRY_REMAINING_MS = 1000;
 export const MAX_RETRY_AFTER_SECONDS = 60;
 export const MAX_CONNECTION_PROFILES = 50;
+export const MAX_ENDPOINT_CONSENTS = 20;
 
 export interface IdentityInput {
   readonly remoteName?: string;
@@ -107,6 +108,7 @@ export interface ResolvedSettings {
 export type StoredEndpointConsent = {
   readonly kind: 'endpoint';
   readonly hostKey: string;
+  readonly workspaceId: string;
   readonly policyVersion: number;
   readonly provider: 'openaiCompatible';
   readonly connectionId: string;
@@ -121,6 +123,7 @@ export type StoredEndpointConsent = {
 export type StoredInlineAutoConsent = {
   readonly kind: 'inlineAuto';
   readonly hostKey: string;
+  readonly workspaceId: string;
   readonly policyVersion: number;
   readonly provider: 'openaiCompatible';
   readonly connectionId: string;
@@ -141,8 +144,8 @@ export type StoredLocalDiscoveryConsent = {
 
 export interface ConsentStoreData {
   readonly schemaVersion: 1;
-  readonly endpoint?: StoredEndpointConsent;
-  readonly inlineAuto?: StoredInlineAutoConsent;
+  readonly endpoints?: readonly StoredEndpointConsent[];
+  readonly inlineAutos?: readonly StoredInlineAutoConsent[];
   readonly localDiscovery?: StoredLocalDiscoveryConsent;
 }
 
@@ -160,6 +163,8 @@ export interface KeyIndexEntry {
   readonly keyId: string;
   readonly hostKey: string;
   readonly provider: 'openaiCompatible';
+  readonly connectionId: string;
+  readonly protocol: string;
   readonly origin: string;
   readonly keyIdSuffix: string;
 }

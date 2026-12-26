@@ -1006,6 +1006,9 @@ export interface EndpointConsentDescriptor extends EndpointDescriptor {
   readonly kind: 'endpoint';
   readonly hostKey: string;
   readonly hostLocation: HostLocation;
+  readonly workspaceId: string;
+  readonly connectionId: string;
+  readonly protocol: ProviderProtocol;
   readonly allowedOperations: readonly EndpointOperationDescriptor[];
   readonly allowedFeatures: readonly LlmFeature[];
   readonly allowedCategories: readonly DataCategory[];
@@ -1015,6 +1018,9 @@ export interface InlineAutoConsentDescriptor {
   readonly kind: 'inlineAuto';
   readonly hostKey: string;
   readonly hostLocation: HostLocation;
+  readonly workspaceId: string;
+  readonly connectionId: string;
+  readonly protocol: ProviderProtocol;
   readonly provider: ProviderId;
   readonly serviceBase: string;
   readonly allowedOperations: readonly EndpointOperationDescriptor[];

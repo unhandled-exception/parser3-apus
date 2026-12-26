@@ -134,6 +134,7 @@ export function validateStoredConsent(
     const keys = [
       'kind',
       'hostKey',
+      'workspaceId',
       'policyVersion',
       'provider',
       'connectionId',
@@ -147,6 +148,7 @@ export function validateStoredConsent(
     if (!hasExactKeys(value, keys)) return undefined;
     if (value.hostKey !== hostKey || value.policyVersion !== policyVersion) return undefined;
     if (value.provider !== 'openaiCompatible' || !isCleanString(value.serviceBase, 2048)) return undefined;
+    if (!isCleanString(value.workspaceId, 128)) return undefined;
     if (!isCleanString(value.connectionId, 64) || !isProviderProtocol(value.protocol)) return undefined;
     if (!validOperations(value.allowedOperations)) return undefined;
     if (!validUniqueList(value.allowedFeatures, LLM_FEATURES, 1)) return undefined;
@@ -163,6 +165,7 @@ export function validateStoredConsent(
     const keys = [
       'kind',
       'hostKey',
+      'workspaceId',
       'policyVersion',
       'provider',
       'connectionId',
@@ -175,6 +178,7 @@ export function validateStoredConsent(
     if (!hasExactKeys(value, keys)) return undefined;
     if (value.hostKey !== hostKey || value.policyVersion !== policyVersion) return undefined;
     if (value.provider !== 'openaiCompatible' || !isCleanString(value.serviceBase, 2048)) return undefined;
+    if (!isCleanString(value.workspaceId, 128)) return undefined;
     if (!isCleanString(value.connectionId, 64) || !isProviderProtocol(value.protocol)) return undefined;
     if (!validOperations(value.allowedOperations, false)) return undefined;
     const ops = value.allowedOperations as EndpointOperationDescriptor[];
@@ -204,39 +208,61 @@ export function parseConsentStore(
   options: { allowCorrupted?: boolean } = {},
 ): { ok: true; data: ConsentStoreData; dirty: boolean } | { ok: false; corrupted: true } {
   if (raw === undefined) {
-    return { ok: true, data: { schemaVersion: CONSENT_SCHEMA_VERSION }, dirty: false };
+    return { ok: true, data: { schemaVersion: CONSENT_SCHEMA_VERSION, endpoints: [], inlineAutos: [] }, dirty: false };
   }
   if (!isPlainRecord(raw)) {
-    if (options.allowCorrupted) return { ok: true, data: { schemaVersion: CONSENT_SCHEMA_VERSION }, dirty: true };
+    if (options.allowCorrupted) return { ok: true, data: { schemaVersion: CONSENT_SCHEMA_VERSION, endpoints: [], inlineAutos: [] }, dirty: true };
     return { ok: false, corrupted: true };
   }
   for (const key of Object.keys(raw)) {
-    if (!['schemaVersion', 'endpoint', 'inlineAuto', 'localDiscovery'].includes(key)) {
-      if (options.allowCorrupted) return { ok: true, data: { schemaVersion: CONSENT_SCHEMA_VERSION }, dirty: true };
+    if (!['schemaVersion', 'endpoints', 'inlineAutos', 'localDiscovery'].includes(key)) {
+      if (options.allowCorrupted) return { ok: true, data: { schemaVersion: CONSENT_SCHEMA_VERSION, endpoints: [], inlineAutos: [] }, dirty: true };
       return { ok: false, corrupted: true };
     }
   }
   if (raw.schemaVersion !== CONSENT_SCHEMA_VERSION) {
-    if (options.allowCorrupted) return { ok: true, data: { schemaVersion: CONSENT_SCHEMA_VERSION }, dirty: true };
+    if (options.allowCorrupted) return { ok: true, data: { schemaVersion: CONSENT_SCHEMA_VERSION, endpoints: [], inlineAutos: [] }, dirty: true };
     return { ok: false, corrupted: true };
   }
-  const endpoint = raw.endpoint === undefined ? undefined : validateStoredConsent(raw.endpoint, hostKey);
-  const inlineAuto = raw.inlineAuto === undefined ? undefined : validateStoredConsent(raw.inlineAuto, hostKey);
+  let dirty = false;
+  const parseList = <T extends 'endpoint' | 'inlineAuto'>(
+    value: unknown,
+    kind: T,
+  ): Extract<StoredEndpointConsent | StoredInlineAutoConsent, { kind: T }>[] => {
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.length > 20) {
+      dirty = true;
+      return [];
+    }
+    const out: Extract<StoredEndpointConsent | StoredInlineAutoConsent, { kind: T }>[] = [];
+    const seen = new Set<string>();
+    for (const item of value) {
+      const validated = validateStoredConsent(item, hostKey);
+      if (!validated || validated.kind !== kind) {
+        dirty = true;
+        continue;
+      }
+      const key = `${validated.workspaceId}\0${validated.connectionId}\0${validated.protocol}\0${validated.serviceBase}`;
+      if (seen.has(key)) {
+        dirty = true;
+        continue;
+      }
+      seen.add(key);
+      out.push(validated as Extract<StoredEndpointConsent | StoredInlineAutoConsent, { kind: T }>);
+    }
+    return out;
+  };
+  const endpoints = parseList(raw.endpoints, 'endpoint');
+  const inlineAutos = parseList(raw.inlineAutos, 'inlineAuto');
   const localDiscovery =
     raw.localDiscovery === undefined ? undefined : validateStoredConsent(raw.localDiscovery, hostKey);
-  let dirty = false;
-  if (raw.endpoint !== undefined && !endpoint) dirty = true;
-  if (raw.inlineAuto !== undefined && !inlineAuto) dirty = true;
-  if (raw.localDiscovery !== undefined && !localDiscovery) dirty = true;
-  const data: {
-    schemaVersion: 1;
-    endpoint?: StoredEndpointConsent;
-    inlineAuto?: StoredInlineAutoConsent;
-    localDiscovery?: StoredLocalDiscoveryConsent;
-  } = { schemaVersion: CONSENT_SCHEMA_VERSION };
-  if (endpoint?.kind === 'endpoint') data.endpoint = endpoint;
-  if (inlineAuto?.kind === 'inlineAuto') data.inlineAuto = inlineAuto;
-  if (localDiscovery?.kind === 'localDiscovery') data.localDiscovery = localDiscovery;
+  if (raw.localDiscovery !== undefined && (!localDiscovery || localDiscovery.kind !== 'localDiscovery')) dirty = true;
+  const data: ConsentStoreData = {
+    schemaVersion: CONSENT_SCHEMA_VERSION,
+    endpoints,
+    inlineAutos,
+    ...(localDiscovery?.kind === 'localDiscovery' ? { localDiscovery } : {}),
+  };
   return { ok: true, data, dirty };
 }
 
@@ -245,7 +271,15 @@ export function inlineAutoValidForEndpoint(
   endpoint: StoredEndpointConsent | undefined,
 ): boolean {
   if (!auto || !endpoint) return false;
-  if (auto.provider !== endpoint.provider || auto.serviceBase !== endpoint.serviceBase) return false;
+  if (
+    auto.provider !== endpoint.provider ||
+    auto.serviceBase !== endpoint.serviceBase ||
+    auto.workspaceId !== endpoint.workspaceId ||
+    auto.connectionId !== endpoint.connectionId ||
+    auto.protocol !== endpoint.protocol
+  ) {
+    return false;
+  }
   if (!endpoint.allowedFeatures.includes('inline_auto')) return false;
   for (const op of auto.allowedOperations) {
     if (
@@ -336,6 +370,7 @@ export function buildConsentRequestDescriptor(
   kind: ConsentKind,
   descriptor: ProviderDescriptor,
   selection: unknown,
+  workspaceId: string,
 ):
   | { ok: true; descriptor: EndpointConsentDescriptor | InlineAutoConsentDescriptor | LocalDiscoveryDescriptor }
   | { ok: false; code: 'invalidConsentSelection' | 'operationNotAllowed' | 'categoryNotAllowed' } {
@@ -391,6 +426,9 @@ export function buildConsentRequestDescriptor(
       kind: 'endpoint',
       hostKey: identity.hostKey,
       hostLocation: identity.hostLocation,
+      workspaceId,
+      connectionId: descriptor.connectionId ?? '',
+      protocol: descriptor.protocol,
       allowedOperations: Object.freeze(chosenOps),
       allowedFeatures: Object.freeze([...chosenFeatures]),
       allowedCategories: Object.freeze([...chosenCats]),
@@ -421,6 +459,9 @@ export function buildConsentRequestDescriptor(
     kind: 'inlineAuto',
     hostKey: identity.hostKey,
     hostLocation: identity.hostLocation,
+    workspaceId,
+    connectionId: descriptor.connectionId ?? '',
+    protocol: descriptor.protocol,
     provider: 'openaiCompatible',
     serviceBase: descriptor.serviceBase,
     allowedOperations: Object.freeze(chosenOps),
@@ -434,6 +475,7 @@ export function storedFromDescriptor(
   descriptor: EndpointConsentDescriptor | InlineAutoConsentDescriptor | LocalDiscoveryDescriptor,
   hostKey: string,
   createdAt: string,
+  workspaceId: string,
   connectionId: string,
   protocol: 'openaiChatCompletions',
 ): StoredEndpointConsent | StoredInlineAutoConsent | StoredLocalDiscoveryConsent {
@@ -441,6 +483,7 @@ export function storedFromDescriptor(
     return {
       kind: 'endpoint',
       hostKey,
+      workspaceId,
       policyVersion: descriptor.policyVersion,
       provider: descriptor.provider,
       connectionId,
@@ -456,6 +499,7 @@ export function storedFromDescriptor(
     return {
       kind: 'inlineAuto',
       hostKey,
+      workspaceId,
       policyVersion: descriptor.policyVersion,
       provider: descriptor.provider,
       connectionId,

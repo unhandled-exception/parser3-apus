@@ -97,6 +97,7 @@ import type {
 } from './types';
 import {
   KEY_ID_PREFIX,
+  MAX_ENDPOINT_CONSENTS,
   MIN_RETRY_REMAINING_MS,
   RETRY_JITTER_RATIO,
   RETRY_PAUSE_MS,
@@ -204,6 +205,70 @@ export class LlmGatewayImpl {
     });
   }
 
+  private workspaceId(): string {
+    const roots = this.host
+      .getWorkspaceRoots()
+      .map((root) => root.replace(/\\/g, '/'))
+      .sort();
+    return sha256Hex(['parser3-apus.llm.workspace.v1', ...roots].join('\0'));
+  }
+
+  private consentPayload(data: ConsentStoreData): Record<string, unknown> {
+    return {
+      schemaVersion: 1,
+      endpoints: [...(data.endpoints ?? [])],
+      inlineAutos: [...(data.inlineAutos ?? [])],
+      ...(data.localDiscovery ? { localDiscovery: data.localDiscovery } : {}),
+    };
+  }
+
+  private sameEndpointKey(
+    a: StoredEndpointConsent | StoredInlineAutoConsent,
+    b: StoredEndpointConsent | StoredInlineAutoConsent,
+  ): boolean {
+    return (
+      a.workspaceId === b.workspaceId &&
+      a.connectionId === b.connectionId &&
+      a.protocol === b.protocol &&
+      a.serviceBase === b.serviceBase
+    );
+  }
+
+  private writeConsentDataAsync(data: ConsentStoreData): void {
+    try {
+      void Promise.resolve(
+        this.host.globalState.update(this.derivedIdentity.consentStoreKey, this.consentPayload(data)),
+      ).catch(() => {
+        this.consentStoreUnavailable = true;
+        this.emitStateChange('storageError');
+      });
+    } catch {
+      this.consentStoreUnavailable = true;
+      this.emitStateChange('storageError');
+    }
+  }
+
+  private removeConsentRecords(
+    predicate: (record: StoredEndpointConsent | StoredInlineAutoConsent) => boolean,
+  ): void {
+    const endpoints = (this.consent.endpoints ?? []).filter((record) => !predicate(record));
+    const inlineAutos = (this.consent.inlineAutos ?? []).filter((record) => !predicate(record));
+    if (
+      endpoints.length === (this.consent.endpoints ?? []).length &&
+      inlineAutos.length === (this.consent.inlineAutos ?? []).length
+    ) {
+      return;
+    }
+    const next: ConsentStoreData = {
+      schemaVersion: 1,
+      endpoints,
+      inlineAutos,
+      ...(this.consent.localDiscovery ? { localDiscovery: this.consent.localDiscovery } : {}),
+    };
+    this.consent = next;
+    this.writeConsentDataAsync(next);
+  }
+
   private initializeStores(): void {
     const raw = this.host.globalState.get(this.derivedIdentity.consentStoreKey);
     const parsed = parseConsentStore(raw, this.derivedIdentity.hostKey, { allowCorrupted: true });
@@ -213,11 +278,15 @@ export class LlmGatewayImpl {
       return;
     }
     let data = parsed.data;
-    if (data.inlineAuto && !inlineAutoValidForEndpoint(data.inlineAuto, data.endpoint)) {
-      data = { ...data, inlineAuto: undefined };
+    const endpoints = data.endpoints ?? [];
+    const validAutos = (data.inlineAutos ?? []).filter((auto) =>
+      endpoints.some((endpoint) => inlineAutoValidForEndpoint(auto, endpoint)),
+    );
+    if (validAutos.length !== (data.inlineAutos ?? []).length) {
+      data = { ...data, inlineAutos: validAutos };
       parsed.dirty = true;
     }
-    this.consent = data;
+    this.consent = { schemaVersion: 1, endpoints, inlineAutos: validAutos, ...(data.localDiscovery ? { localDiscovery: data.localDiscovery } : {}) };
     if (parsed.dirty || raw !== undefined) {
       const rawOk = parseConsentStore(raw, this.derivedIdentity.hostKey, { allowCorrupted: false });
       if (!rawOk.ok || rawOk.dirty) this.tryCleanupConsentStore(data);
@@ -234,12 +303,7 @@ export class LlmGatewayImpl {
   private tryCleanupConsentStore(data: ConsentStoreData): void {
     try {
       void Promise.resolve(
-        this.host.globalState.update(this.derivedIdentity.consentStoreKey, {
-          schemaVersion: 1,
-          ...(data.endpoint ? { endpoint: data.endpoint } : {}),
-          ...(data.inlineAuto ? { inlineAuto: data.inlineAuto } : {}),
-          ...(data.localDiscovery ? { localDiscovery: data.localDiscovery } : {}),
-        }),
+        this.host.globalState.update(this.derivedIdentity.consentStoreKey, this.consentPayload(data)),
       ).catch(() => {
         this.consentStoreUnavailable = true;
         this.emitStateChange('storageError');
@@ -320,6 +384,13 @@ export class LlmGatewayImpl {
     const rawConsent = this.host.globalState.get(this.derivedIdentity.consentStoreKey);
     const parsedConsent = parseConsentStore(rawConsent, this.derivedIdentity.hostKey, { allowCorrupted: false });
     if (parsedConsent.ok && !parsedConsent.dirty) this.consent = parsedConsent.data;
+    const keyIndex = readKeyIndex(this.host);
+    if (keyIndex.dirty) {
+      void writeKeyIndex(this.host, keyIndex.data).catch(() => {
+        this.keyStoreUnavailable = true;
+        this.emitStateChange('storageError');
+      });
+    }
     const reloaded = loadSettings(this.host);
     const comparable = (value: ResolvedSettings) =>
       JSON.stringify({
@@ -352,7 +423,7 @@ export class LlmGatewayImpl {
     }
     if (sameConnectionChanged) {
       this.bumpEpoch(cause, { clearLastPrompt: true, resetCooldown: true, resetAuthBlock: true });
-      this.removeEndpointConsentsNow();
+      this.removeConsentRecords((record) => record.connectionId === prevId);
       return;
     }
     if (endpointChanged) {
@@ -372,19 +443,10 @@ export class LlmGatewayImpl {
     }
     if (prev.inlineMode !== next.inlineMode) {
       if (prev.inlineMode === 'auto' && next.inlineMode !== 'auto') {
-        const nextConsent: ConsentStoreData = { ...this.consent, schemaVersion: 1, inlineAuto: undefined };
-        this.consent = nextConsent;
-        try {
-          void Promise.resolve(
-            this.host.globalState.update(this.derivedIdentity.consentStoreKey, nextConsent),
-          ).catch(() => {
-            this.consentStoreUnavailable = true;
-            this.emitStateChange('storageError');
-          });
-        } catch {
-          this.consentStoreUnavailable = true;
-          this.emitStateChange('storageError');
-        }
+        const workspaceId = this.workspaceId();
+        this.removeConsentRecords(
+          (record) => record.kind === 'inlineAuto' && record.workspaceId === workspaceId,
+        );
         this.bumpEpoch('inlineModeChanged', { clearLastPrompt: true });
         return;
       }
@@ -395,40 +457,58 @@ export class LlmGatewayImpl {
   }
 
   private removeEndpointConsentsNow(): void {
-    if (!this.consent.endpoint && !this.consent.inlineAuto) return;
-    const next: ConsentStoreData = {
-      schemaVersion: 1,
-      ...(this.consent.localDiscovery ? { localDiscovery: this.consent.localDiscovery } : {}),
-    };
-    this.consent = next;
-    try {
-      void Promise.resolve(
-        this.host.globalState.update(this.derivedIdentity.consentStoreKey, next),
-      ).catch(() => {
-        this.consentStoreUnavailable = true;
-        this.emitStateChange('storageError');
-      });
-    } catch {
-      this.consentStoreUnavailable = true;
-      this.emitStateChange('storageError');
-    }
+    const connectionId = this.settings.activeProfile?.connectionId;
+    if (!connectionId) return;
+    this.removeConsentRecords((record) => record.connectionId === connectionId);
   }
 
   private async persistConsent(next: ConsentStoreData): Promise<boolean> {
     try {
-      await this.host.globalState.update(this.derivedIdentity.consentStoreKey, {
+      await this.host.globalState.update(
+        this.derivedIdentity.consentStoreKey,
+        this.consentPayload(next),
+      );
+      this.consent = {
         schemaVersion: 1,
-        ...(next.endpoint ? { endpoint: next.endpoint } : {}),
-        ...(next.inlineAuto ? { inlineAuto: next.inlineAuto } : {}),
+        endpoints: [...(next.endpoints ?? [])],
+        inlineAutos: [...(next.inlineAutos ?? [])],
         ...(next.localDiscovery ? { localDiscovery: next.localDiscovery } : {}),
-      });
-      this.consent = next;
+      };
       this.consentStoreUnavailable = false;
       return true;
     } catch {
       this.consentStoreUnavailable = true;
       this.emitStateChange('storageError');
       return false;
+    }
+  }
+
+  private async removeKeysForConnections(connectionIds: readonly string[]): Promise<void> {
+    if (connectionIds.length === 0) return;
+    const index = readKeyIndex(this.host);
+    const remaining: KeyIndexEntry[] = [];
+    let changed = false;
+    for (const entry of index.data.keys) {
+      if (entry.hostKey !== this.derivedIdentity.hostKey || !connectionIds.includes(entry.connectionId)) {
+        remaining.push(entry);
+        continue;
+      }
+      try {
+        this.keyService.markOwnEvent(entry.keyId);
+        await this.host.secrets.delete(entry.keyId);
+        changed = true;
+      } catch {
+        this.keyStoreUnavailable = true;
+        this.emitStateChange('storageError');
+        remaining.push(entry);
+      }
+    }
+    if (!changed) return;
+    try {
+      await writeKeyIndex(this.host, { keys: remaining });
+    } catch {
+      this.keyStoreUnavailable = true;
+      this.emitStateChange('storageError');
     }
   }
 
@@ -444,16 +524,41 @@ export class LlmGatewayImpl {
     const prev = this.settings;
     this.settings = result.next;
     this.applySettingsTransition(prev, result.next, 'settings');
-    const values = result.values;
-    this.settingsWriteQueue = this.settingsWriteQueue
-      .catch(() => {})
-      .then(async () => {
-        if (Object.keys(values).length > 0) await this.host.updateGlobalSettings(values);
-      });
+    const prevById = new Map(prev.connections.map((profile) => [profile.connectionId, profile]));
+    const nextIds = new Set(result.next.connections.map((profile) => profile.connectionId));
+    const removedIds = prev.connections
+      .map((profile) => profile.connectionId)
+      .filter((id) => !nextIds.has(id));
+    const changedIds: string[] = [];
+    for (const profile of result.next.connections) {
+      const before = prevById.get(profile.connectionId);
+      if (
+        before &&
+        (before.baseUrl !== profile.baseUrl ||
+          before.preset !== profile.preset ||
+          before.protocol !== profile.protocol)
+      ) {
+        changedIds.push(profile.connectionId);
+      }
+    }
+    const go = async () => {
+      const values = result.values;
+      if (Object.keys(values).length > 0) {
+        await this.settingsWriteQueue.catch(() => {});
+        await this.host.updateGlobalSettings(values);
+      }
+    };
     try {
-      await this.settingsWriteQueue;
+      await go();
     } catch {
       return { ok: false, code: 'configError' };
+    }
+    if (changedIds.length > 0) {
+      this.removeConsentRecords((record) => changedIds.includes(record.connectionId));
+    }
+    if (removedIds.length > 0) {
+      this.removeConsentRecords((record) => removedIds.includes(record.connectionId));
+      await this.removeKeysForConnections(removedIds);
     }
     return { ok: true, status: this.getStatus() };
   }
@@ -525,23 +630,37 @@ export class LlmGatewayImpl {
   }
 
   private validEndpointConsent(): StoredEndpointConsent | undefined {
-    const endpoint = this.consent.endpoint;
     const descriptor = this.settings.descriptor;
-    if (!endpoint || !descriptor) return undefined;
-    if (endpoint.hostKey !== this.derivedIdentity.hostKey) return undefined;
-    if (endpoint.policyVersion !== LLM_POLICY_VERSION) return undefined;
-    if (endpoint.connectionId !== this.settings.activeProfile?.connectionId) return undefined;
-    if (endpoint.protocol !== descriptor.protocol) return undefined;
-    if (!consentRecordValidForEndpoint(endpoint, descriptor)) return undefined;
+    if (!descriptor) return undefined;
+    const connectionId = this.settings.activeProfile?.connectionId;
+    if (!connectionId) return undefined;
+    const workspaceId = this.workspaceId();
+    const endpoint = (this.consent.endpoints ?? []).find(
+      (record) =>
+        record.hostKey === this.derivedIdentity.hostKey &&
+        record.workspaceId === workspaceId &&
+        record.policyVersion === LLM_POLICY_VERSION &&
+        record.connectionId === connectionId &&
+        record.protocol === descriptor.protocol &&
+        consentRecordValidForEndpoint(record, descriptor),
+    );
     return endpoint;
   }
 
   private validInlineAutoConsent(endpoint: StoredEndpointConsent | undefined): StoredInlineAutoConsent | undefined {
-    const auto = this.consent.inlineAuto;
-    if (!auto || !endpoint) return undefined;
-    if (auto.hostKey !== this.derivedIdentity.hostKey || auto.policyVersion !== LLM_POLICY_VERSION) return undefined;
-    if (auto.connectionId !== endpoint.connectionId || auto.protocol !== endpoint.protocol) return undefined;
-    return inlineAutoValidForEndpoint(auto, endpoint) ? auto : undefined;
+    if (!endpoint) return undefined;
+    const workspaceId = this.workspaceId();
+    const auto = (this.consent.inlineAutos ?? []).find(
+      (record) =>
+        record.hostKey === this.derivedIdentity.hostKey &&
+        record.policyVersion === LLM_POLICY_VERSION &&
+        record.workspaceId === workspaceId &&
+        record.connectionId === endpoint.connectionId &&
+        record.protocol === endpoint.protocol &&
+        record.serviceBase === endpoint.serviceBase &&
+        inlineAutoValidForEndpoint(record, endpoint),
+    );
+    return auto;
   }
 
   private validLocalDiscoveryConsent(): StoredLocalDiscoveryConsent | undefined {
@@ -599,6 +718,9 @@ export class LlmGatewayImpl {
         kind: 'endpoint',
         hostKey: this.derivedIdentity.hostKey,
         hostLocation: this.derivedIdentity.hostLocation,
+        workspaceId: this.workspaceId(),
+        connectionId: this.settings.activeProfile?.connectionId ?? 'describe',
+        protocol: 'openaiChatCompletions' as const,
         allowedOperations: descriptor.operations,
         allowedFeatures: Object.freeze(['docs', 'inline_manual', 'inline_auto', 'fix'] as LlmFeature[]),
         allowedCategories: ALL_CATEGORIES,
@@ -620,11 +742,13 @@ export class LlmGatewayImpl {
       }
       descriptor = this.settings.descriptor;
     }
+    const workspaceId = this.workspaceId();
     const built = buildConsentRequestDescriptor(
       this.derivedIdentity,
       kind,
       descriptor ?? ({} as ProviderDescriptor),
       selection,
+      workspaceId,
     );
     if (!built.ok) return { ok: false, code: built.code };
     if (kind === 'inlineAuto') {
@@ -639,6 +763,7 @@ export class LlmGatewayImpl {
       built.descriptor,
       this.derivedIdentity.hostKey,
       createdAt,
+      workspaceId,
       this.settings.activeProfile?.connectionId ?? '',
       this.settings.descriptor?.protocol ?? 'openaiChatCompletions',
     );
@@ -697,21 +822,44 @@ export class LlmGatewayImpl {
         if (!endpoint.allowedCategories.includes(cat)) return { ok: false, code: 'categoryNotAllowed' };
       }
     }
+    if ('workspaceId' in pending.stored && pending.stored.workspaceId !== this.workspaceId()) {
+      return { ok: false, code: 'consentStale' };
+    }
     let next: ConsentStoreData;
+    const endpoints = [...(this.consent.endpoints ?? [])];
+    const inlineAutos = [...(this.consent.inlineAutos ?? [])];
     if (pending.stored.kind === 'endpoint') {
-      const auto = inlineAutoValidForEndpoint(this.consent.inlineAuto, pending.stored)
-        ? this.consent.inlineAuto
-        : undefined;
+      const existing = endpoints.some((record) => this.sameEndpointKey(record, pending.stored as StoredEndpointConsent));
+      if (!existing && endpoints.length >= MAX_ENDPOINT_CONSENTS) {
+        return { ok: false, code: 'invalidConsentSelection' };
+      }
+      const nextEndpoints = [
+        ...endpoints.filter((record) => !this.sameEndpointKey(record, pending.stored as StoredEndpointConsent)),
+        pending.stored,
+      ];
+      const nextAutos = inlineAutos
+        .filter((record) => !this.sameEndpointKey(record, pending.stored as StoredEndpointConsent))
+        .concat(
+          inlineAutos.filter(
+            (record) =>
+              this.sameEndpointKey(record, pending.stored as StoredEndpointConsent) &&
+              inlineAutoValidForEndpoint(record, pending.stored as StoredEndpointConsent),
+          ),
+        );
       next = {
         schemaVersion: 1,
-        endpoint: pending.stored,
-        ...(auto ? { inlineAuto: auto } : {}),
+        endpoints: nextEndpoints,
+        inlineAutos: nextAutos,
         ...(this.consent.localDiscovery ? { localDiscovery: this.consent.localDiscovery } : {}),
       };
     } else if (pending.stored.kind === 'inlineAuto') {
-      next = { ...this.consent, schemaVersion: 1, inlineAuto: pending.stored };
+      const nextAutos = [
+        ...inlineAutos.filter((record) => !this.sameEndpointKey(record, pending.stored as StoredInlineAutoConsent)),
+        pending.stored,
+      ];
+      next = { ...this.consent, schemaVersion: 1, endpoints, inlineAutos: nextAutos };
     } else {
-      next = { ...this.consent, schemaVersion: 1, localDiscovery: pending.stored };
+      next = { ...this.consent, schemaVersion: 1, endpoints, inlineAutos, localDiscovery: pending.stored };
     }
     const ok = await this.persistConsent(next);
     this.pendingConsents.delete(pending.requestId);
@@ -727,9 +875,16 @@ export class LlmGatewayImpl {
   }
 
   async revokeLLMConsent(): Promise<{ ok: true; changed: boolean } | { ok: false; code: 'consentStoreUnavailable' }> {
-    const changed = Boolean(this.consent.endpoint || this.consent.inlineAuto);
+    const workspaceId = this.workspaceId();
+    const endpoints = (this.consent.endpoints ?? []).filter((record) => record.workspaceId !== workspaceId);
+    const inlineAutos = (this.consent.inlineAutos ?? []).filter((record) => record.workspaceId !== workspaceId);
+    const changed =
+      endpoints.length !== (this.consent.endpoints ?? []).length ||
+      inlineAutos.length !== (this.consent.inlineAutos ?? []).length;
     const next: ConsentStoreData = {
       schemaVersion: 1,
+      endpoints,
+      inlineAutos,
       ...(this.consent.localDiscovery ? { localDiscovery: this.consent.localDiscovery } : {}),
     };
     const ok = await this.persistConsent(next);
@@ -743,8 +898,10 @@ export class LlmGatewayImpl {
   }
 
   async revokeAutoConsent(): Promise<{ ok: true; changed: boolean } | { ok: false; code: 'consentStoreUnavailable' }> {
-    const changed = Boolean(this.consent.inlineAuto);
-    const next: ConsentStoreData = { ...this.consent, schemaVersion: 1, inlineAuto: undefined };
+    const workspaceId = this.workspaceId();
+    const inlineAutos = (this.consent.inlineAutos ?? []).filter((record) => record.workspaceId !== workspaceId);
+    const changed = inlineAutos.length !== (this.consent.inlineAutos ?? []).length;
+    const next: ConsentStoreData = { ...this.consent, schemaVersion: 1, inlineAutos };
     const ok = await this.persistConsent(next);
     this.bumpEpoch('revokeAutoConsent', { clearLastPrompt: true });
     if (!ok) return { ok: false, code: 'consentStoreUnavailable' };
@@ -869,7 +1026,12 @@ export class LlmGatewayImpl {
       items,
       ...(contextFlags ? { contextFlags } : {}),
     });
-    if (!filtered.ok) return errorResult(filtered.code);
+    if (!filtered.ok) {
+      if (feature === 'inline_auto' && (filtered.code === 'sourceNotAllowed' || filtered.code === 'filterFailed')) {
+        return errorResult('notEligible');
+      }
+      return errorResult(filtered.code);
+    }
     const handleId = `handle-${this.host.random().toString(16).slice(2)}-${this.revision}`;
     const fingerprint = sha256Hex(
       JSON.stringify({
@@ -991,7 +1153,10 @@ export class LlmGatewayImpl {
         target: currentKeyTarget(this.derivedIdentity, this.settings),
         identity: this.derivedIdentity,
         onKeyChanged: (_cause, _keyId) => {
-          this.removeEndpointConsentsNow();
+          const connectionId = this.settings.activeProfile?.connectionId;
+          if (connectionId) {
+            this.removeConsentRecords((record) => record.connectionId === connectionId);
+          }
           this.bumpEpoch('keyChanged', {
             clearLastPrompt: true,
             resetAuthBlock: true,
@@ -1169,13 +1334,20 @@ export class LlmGatewayImpl {
     }
   }
 
-  private recheckForSending(request: HttpJsonRequest): ErrorResult | undefined {
+  private recheckBasicForNetwork(startEpoch?: number): ErrorResult | undefined {
     this.recheckState();
     if (!this.trusted) return errorResult('untrusted');
+    if (this.consentStoreUnavailable) return errorResult('consentStoreUnavailable');
     if (this.settings.configError) return errorResult('configError');
     if (!this.settings.enabled) return errorResult('disabled');
-    const descriptor = this.settings.descriptor;
-    if (!descriptor) return errorResult('configError');
+    if (!this.settings.descriptor) return errorResult('configError');
+    if (startEpoch !== undefined && this.epoch !== startEpoch) return errorResult('epochChanged');
+    return undefined;
+  }
+
+  private recheckForSending(request: HttpJsonRequest): ErrorResult | undefined {
+    const basic = this.recheckBasicForNetwork();
+    if (basic) return basic;
     const consent = this.validEndpointConsent();
     if (!consent) return errorResult('consentRequired');
     if (!consent.allowedOperations.some((op) => op.operation === request.operation && op.method === request.endpoint.method && op.pathname === request.endpoint.pathname)) {
@@ -1637,7 +1809,12 @@ export class LlmGatewayImpl {
     const startEpoch = this.epoch;
     const keyResult = await this.fetchKey(descriptor, false);
     if (!keyResult.ok) return keyResult.error;
-    if (this.epoch !== startEpoch) return errorResult('epochChanged');
+    const afterKey = this.recheckBasicForNetwork(startEpoch);
+    if (afterKey) return afterKey;
+    const consentAfterKey = this.validEndpointConsent();
+    if (!consentAfterKey) return errorResult('consentRequired');
+    const opAfterKey = this.checkConsentForSend(consentAfterKey, 'models', 'GET', endpoint.endpoint.pathname);
+    if (opAfterKey) return opAfterKey;
     if (options.signal?.aborted) return errorResult('cancelled');
     const loop = this.createLoopState(options.signal);
     try {
@@ -1695,7 +1872,14 @@ export class LlmGatewayImpl {
     const startEpoch = this.epoch;
     const keyResult = await this.fetchKey(descriptor, false);
     if (!keyResult.ok) return keyResult.error;
-    if (this.epoch !== startEpoch) return errorResult('epochChanged');
+    const afterKey = this.recheckBasicForNetwork(startEpoch);
+    if (afterKey) return afterKey;
+    const consentAfterKey = this.validEndpointConsent();
+    if (!consentAfterKey) return errorResult('consentRequired');
+    const grantAfterKey = consentAfterKey.allowedOperations.some(
+      (op) => op.operation === 'testConnection' && op.method === built.method && op.pathname === built.pathname,
+    );
+    if (!grantAfterKey) return errorResult('operationNotAllowed');
     if (options.signal?.aborted) return errorResult('cancelled');
     const loop = this.createLoopState(options.signal);
     try {
