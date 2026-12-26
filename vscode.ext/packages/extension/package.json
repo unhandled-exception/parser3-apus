@@ -14,6 +14,15 @@
   "engines": {
     "vscode": "^1.90.0"
   },
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Language features work; LLM features are disabled until the workspace is trusted."
+    }
+  },
   "categories": [
     "Programming Languages"
   ],
@@ -309,6 +318,66 @@
           ],
           "default": "warning",
           "description": "Diagnostic level for malformed or misplaced # nolint directives."
+        },
+        "parser3-apus.llm.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Enable LLM features for Parser3 APUS."
+        },
+        "parser3-apus.llm.connections": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "description": "Saved LLM connection profiles.",
+          "items": {
+            "type": "object",
+            "required": ["connectionId", "label", "protocol", "baseUrl", "model"],
+            "properties": {
+              "connectionId": { "type": "string" },
+              "label": { "type": "string" },
+              "protocol": { "type": "string", "enum": ["openaiChatCompletions"] },
+              "preset": { "type": "string", "enum": ["deepseek", "cloudRuEvolution", "lmStudio", "llamaCpp", "ollama"] },
+              "baseUrl": { "type": "string" },
+              "model": { "type": "string" },
+              "capabilities": {
+                "type": "object",
+                "properties": {
+                  "chat": { "type": "boolean" },
+                  "fim": { "type": "boolean" },
+                  "models": { "type": "boolean" }
+                }
+              },
+              "fimMode": { "type": "string", "enum": ["deepseek-suffix", "ollama-qwen-suffix", "ollama-qwen-raw", "chat-fallback"] }
+            }
+          }
+        },
+        "parser3-apus.llm.activeConnection": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "description": "Identifier of the active LLM connection profile."
+        },
+        "parser3-apus.llm.language": {
+          "type": "string",
+          "enum": ["ru", "en"],
+          "default": "ru",
+          "scope": "application",
+          "description": "Language of generated documentation and inline suggestions."
+        },
+        "parser3-apus.llm.exclude": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "scope": "application",
+          "description": "Workspace-relative glob patterns excluded from LLM context."
+        },
+        "parser3-apus.inline.mode": {
+          "type": "string",
+          "enum": ["off", "manual", "auto"],
+          "default": "off",
+          "scope": "application",
+          "description": "Inline completion mode."
         }
       }
     }

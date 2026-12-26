@@ -186,24 +186,22 @@ export const FIM_MODES: readonly FimMode[] = Object.freeze([
   'chat-fallback',
 ]);
 
-export interface TextPart {
-  type: 'text';
-  text: string;
-}
+export type TextPart =
+  | { readonly kind: 'static'; readonly text: string }
+  | { readonly kind: 'item'; readonly id: string };
 
 export interface ChatMessage {
-  role: 'system' | 'user' | 'assistant';
-  content: string | TextPart[];
+  readonly role: 'system' | 'user';
+  readonly parts: readonly TextPart[];
 }
 
 export interface ChatParts {
-  messages: ChatMessage[];
+  readonly messages: readonly ChatMessage[];
 }
 
 export interface FimParts {
-  prompt: string;
-  suffix?: string;
-  mode: FimMode;
+  readonly prompt: readonly TextPart[];
+  readonly suffix: readonly TextPart[];
 }
 
 export interface Position {
@@ -853,3 +851,342 @@ export function isConnectionProfile(value: unknown): value is ConnectionProfile 
   }
   return true;
 }
+
+
+export const LLM_POLICY_VERSION = 1;
+export const MAX_RETRY_AFTER_SECONDS = 60;
+export const MAX_EXCLUDE_ENTRIES = 200;
+export const MAX_EXCLUDE_PATTERN_LENGTH = 512;
+export const MAX_KNOWN_KEYS = 50;
+export const MAX_KEY_LENGTH = 4096;
+
+export type ConfigErrorCode =
+  | 'providerInvalid'
+  | 'baseUrlInvalid'
+  | 'excludeInvalid'
+  | 'modelInvalid'
+  | 'connectionInvalid'
+  | 'activeConnectionInvalid';
+
+export type GatewayErrorCode =
+  | 'untrusted'
+  | 'disabled'
+  | 'configError'
+  | 'modelRequired'
+  | 'consentRequired'
+  | 'consentStale'
+  | 'invalidConsentSelection'
+  | 'operationNotAllowed'
+  | 'categoryNotAllowed'
+  | 'requiredItemMissing'
+  | 'keyRequired'
+  | 'keyInvalid'
+  | 'keyStoreUnavailable'
+  | 'consentStoreUnavailable'
+  | 'keyIdInvalid'
+  | 'secretDetected'
+  | 'sourceNotAllowed'
+  | 'filterFailed'
+  | 'limitExceeded'
+  | 'notEligible'
+  | 'cancelled'
+  | 'epochChanged'
+  | 'operationInvalid'
+  | 'authRequired'
+  | 'paymentRequired'
+  | 'rateLimited'
+  | 'modelNotFound'
+  | 'endpointError';
+
+export interface ErrorResult {
+  readonly ok: false;
+  readonly code: GatewayErrorCode;
+  readonly kind?: LlmErrorKind;
+  readonly subkind?: LlmErrorSubkind;
+  readonly status?: number;
+  readonly retryAfterSeconds?: number;
+}
+
+export interface Usage {
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+  readonly totalTokens?: number;
+}
+
+export type OperationToken = string & { readonly __operationToken: unique symbol };
+
+export interface Settings {
+  readonly enabled: boolean;
+  readonly connections: readonly ConnectionProfile[];
+  readonly activeConnection: string;
+  readonly provider?: ProviderId;
+  readonly baseUrl?: string;
+  readonly model?: string;
+  readonly language: 'ru' | 'en';
+  readonly exclude: readonly string[];
+  readonly inlineMode: InlineMode;
+}
+
+export interface SettingsPatch {
+  readonly enabled?: boolean;
+  readonly connections?: readonly ConnectionProfile[];
+  readonly activeConnection?: string;
+  readonly provider?: ProviderId;
+  readonly baseUrl?: string;
+  readonly model?: string;
+  readonly language?: 'ru' | 'en';
+  readonly exclude?: readonly string[];
+  readonly inlineMode?: InlineMode;
+}
+
+export type HostLocation =
+  | { readonly kind: 'local' }
+  | { readonly kind: 'remote'; readonly remoteName: string; readonly hostIdShort: string };
+
+export interface ConsentStatus {
+  readonly endpoint: boolean;
+  readonly inlineAuto: boolean;
+  readonly localDiscovery: boolean;
+}
+
+export interface Status {
+  readonly hostKey: string;
+  readonly hostLocation: HostLocation;
+  readonly enabled: boolean;
+  readonly trusted: boolean;
+  readonly provider: ProviderId;
+  readonly model: string;
+  readonly serviceBase?: string;
+  readonly inlineMode: InlineMode;
+  readonly effectiveInlineMode: InlineMode;
+  readonly modelEmpty: boolean;
+  readonly keyRequired: boolean;
+  readonly keyPresent: boolean;
+  readonly configured: boolean;
+  readonly configError?: { readonly code: ConfigErrorCode };
+  readonly storageErrors?: {
+    readonly keyStoreUnavailable?: boolean;
+    readonly consentStoreUnavailable?: boolean;
+  };
+  readonly consent: ConsentStatus;
+  readonly authBlocked: boolean;
+  readonly cooldownRemainingMs: number;
+  readonly epoch: number;
+  readonly revision: number;
+}
+
+export type ConsentKind = 'endpoint' | 'inlineAuto' | 'localDiscovery';
+export type ConsentOperationName = 'chat' | 'fim' | 'models' | 'testConnection';
+
+export interface EndpointOperationDescriptor {
+  readonly operation: ConsentOperationName;
+  readonly method: 'GET' | 'POST';
+  readonly pathname: string;
+  readonly url: string;
+}
+
+export interface EndpointFeatureDescriptor {
+  readonly feature: LlmFeature;
+  readonly requiredCategories: readonly DataCategory[];
+  readonly operations: readonly ConsentOperationName[];
+}
+
+export interface EndpointDescriptor {
+  readonly provider: ProviderId;
+  readonly serviceBase: string;
+  readonly origin: string;
+  readonly basePath: string;
+  readonly isLoopback: boolean;
+  readonly operations: readonly EndpointOperationDescriptor[];
+  readonly features: readonly EndpointFeatureDescriptor[];
+  readonly policyVersion: number;
+}
+
+export interface EndpointConsentDescriptor extends EndpointDescriptor {
+  readonly kind: 'endpoint';
+  readonly hostKey: string;
+  readonly hostLocation: HostLocation;
+  readonly allowedOperations: readonly EndpointOperationDescriptor[];
+  readonly allowedFeatures: readonly LlmFeature[];
+  readonly allowedCategories: readonly DataCategory[];
+}
+
+export interface InlineAutoConsentDescriptor {
+  readonly kind: 'inlineAuto';
+  readonly hostKey: string;
+  readonly hostLocation: HostLocation;
+  readonly provider: ProviderId;
+  readonly serviceBase: string;
+  readonly allowedOperations: readonly EndpointOperationDescriptor[];
+  readonly allowedCategories: readonly DataCategory[];
+  readonly policyVersion: number;
+}
+
+export interface LocalDiscoveryProbeDescriptor {
+  readonly runtime: 'ollama' | 'lmStudio' | 'llamaCpp';
+  readonly url: string;
+}
+
+export interface LocalDiscoveryDescriptor {
+  readonly kind: 'localDiscovery';
+  readonly hostKey: string;
+  readonly hostLocation: HostLocation;
+  readonly probeSetVersion: number;
+  readonly policyVersion: number;
+  readonly probes: readonly LocalDiscoveryProbeDescriptor[];
+}
+
+export type ConsentDescriptor =
+  | EndpointConsentDescriptor
+  | InlineAutoConsentDescriptor
+  | LocalDiscoveryDescriptor;
+
+export interface ConsentRequest {
+  readonly requestId: string;
+  readonly descriptor: ConsentDescriptor;
+}
+
+export type TestConnectionMode = 'get-models' | 'post-chat';
+
+export type ConsentSelection =
+  | {
+      readonly features: readonly LlmFeature[];
+      readonly operations: readonly ConsentOperationName[];
+      readonly categories: readonly DataCategory[];
+      readonly testConnectionMode?: TestConnectionMode;
+    }
+  | Record<string, never>;
+
+export interface EndpointConsentSummary {
+  readonly provider: ProviderId;
+  readonly serviceBase: string;
+  readonly allowedOperations: readonly EndpointOperationDescriptor[];
+  readonly allowedFeatures: readonly LlmFeature[];
+  readonly allowedCategories: readonly DataCategory[];
+  readonly createdAt: string;
+}
+
+export interface InlineAutoConsentSummary {
+  readonly allowedOperations: readonly EndpointOperationDescriptor[];
+  readonly allowedCategories: readonly DataCategory[];
+  readonly createdAt: string;
+}
+
+export interface LocalDiscoveryConsentSummary {
+  readonly probeSetVersion: number;
+  readonly createdAt: string;
+}
+
+export interface ConsentSummary {
+  readonly endpoint?: EndpointConsentSummary;
+  readonly inlineAuto?: InlineAutoConsentSummary;
+  readonly localDiscovery?: LocalDiscoveryConsentSummary;
+}
+
+export interface PreparedItemMetadata {
+  readonly id: string;
+  readonly label: ContextLabel;
+  readonly category: DataCategory;
+  readonly truncated?: boolean;
+}
+
+export type PreparedContext = { readonly __preparedContext: unique symbol };
+
+export interface SendResultOk {
+  readonly ok: true;
+  readonly text: string;
+  readonly usage?: Usage;
+  readonly operationToken?: OperationToken;
+}
+export type SendResult = SendResultOk | ErrorResult;
+
+export type SendModelsResult =
+  | { readonly ok: true; readonly models: readonly { readonly id: string }[]; readonly truncated: boolean }
+  | ErrorResult;
+
+export interface LocalProbeItemResult {
+  readonly runtime: 'ollama' | 'lmStudio' | 'llamaCpp';
+  readonly status: 'ok' | 'unreachable' | 'invalidResponse' | 'timeout' | 'network' | 'tooLarge';
+  readonly models: readonly { readonly id: string }[];
+  readonly truncated: boolean;
+}
+
+export type ProbeLocalResult =
+  | { readonly ok: true; readonly results: readonly LocalProbeItemResult[] }
+  | ErrorResult;
+
+export type TestConnectionResult =
+  | { readonly ok: true; readonly mode: TestConnectionMode }
+  | ErrorResult;
+
+export interface KnownKeyInfo {
+  readonly keyId: string;
+  readonly hostKey: string;
+  readonly provider: ProviderId;
+  readonly origin: string;
+  readonly keyIdSuffix: string;
+  readonly isCurrent: boolean;
+}
+
+export type ManageKeys = {
+  listKnownKeys(): { ok: true; keys: KnownKeyInfo[] } | { ok: false; code: 'keyStoreUnavailable' };
+  setKey(key: string): Promise<
+    | { ok: true }
+    | { ok: false; code: 'keyInvalid' | 'keyStoreUnavailable' | 'configError' | 'untrusted' }
+  >;
+  removeKey(keyId: string): Promise<
+    { ok: true } | { ok: false; code: 'keyIdInvalid' | 'keyStoreUnavailable' }
+  >;
+  validateKey(key: string): { ok: true } | { ok: false; code: 'keyInvalid' };
+};
+
+export type PostprocessReason =
+  | 'raw_limit'
+  | 'fence'
+  | 'empty'
+  | 'repeat'
+  | 'limit'
+  | 'multiline'
+  | 'unbalanced';
+
+export type ReportEventCode =
+  | GatewayErrorCode
+  | ValidationIssueCode
+  | ExtractionIssueCode
+  | InlineReason
+  | T3Reason
+  | 'lspTimeout'
+  | 'contractError'
+  | 'llmUnavailable'
+  | 'documentChanged'
+  | 'settingsChanged'
+  | 'previewApplyFailed'
+  | 'cancelled'
+  | 'tooFrequent'
+  | PostprocessReason
+  | 'none';
+
+export type ReportEventName =
+  | 'llm_request'
+  | 'llm_retry'
+  | 'validation_failed'
+  | 'edit_preview'
+  | 'edit_applied'
+  | 'edit_discarded'
+  | 'inline_skip'
+  | 'inline_error';
+
+export interface ReportEvent {
+  readonly event: ReportEventName;
+  readonly feature: LlmFeature;
+  readonly status?: 'ok' | 'error' | 'skipped';
+  readonly code?: ReportEventCode;
+  readonly durationMs?: number;
+  readonly tokenCounts?: {
+    readonly input?: number;
+    readonly output?: number;
+    readonly total?: number;
+  };
+}
+
+export * from './path-policy.js';
