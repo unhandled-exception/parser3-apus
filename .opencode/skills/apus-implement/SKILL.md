@@ -90,7 +90,7 @@ git branch --show-current
 | `core` | `./apus test all` и `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` |
 | `vscode.ext` | `cd vscode.ext && npm run test:all` |
 | скиллы (`.opencode/*`, `skills/*`, `.claude-plugin/*`, `tools/skills-version.mjs`) | `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh` |
-| документация и русская проза | `ru-check` по изменённым текстам, сообщениям коммитов и тексту PR; локально через harness: `unit/sh/t-release.sh` при изменении релизных строк README, проверка ссылок и якорей, `npm run catalog:drift` в `vscode.ext/` при изменении `docs/apus_operators*.txt`, `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh` при изменении `skills/*` |
+| документация и русская проза | `ru-check` по изменённым текстам, сообщениям коммитов и тексту PR; локально: `unit/sh/t-release.sh` при изменении релизных строк README, ручная проверка ссылок и якорей, `npm run catalog:drift` в `vscode.ext/` при изменении `docs/apus_operators*.txt`, `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh` при изменении `skills/*` |
 
 Полные CI-проверки и тяжёлые сборки/тесты (`./apus test all`, Docker, Windows, `ref`, sanitize, lint) для правок только документации не нужны. Проверка документов выполняется локально через harness по списку выше; `ru-check` остаётся обязательным в `code-review`.
 

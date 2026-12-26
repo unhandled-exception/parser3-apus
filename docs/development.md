@@ -150,7 +150,7 @@ npm run test:all          # check + integration + упаковка и прове
 
 Скиллы для агентов лежат в `skills/`; установка, версионирование и источники истины описаны в [`../skills/README.md`](../skills/README.md). Тесты скиллов: `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh`.
 
-Перед PR выполните полный локальный прогон: `./apus test all` (если затронуты `core`/`catalog`) и `cd vscode.ext && npm run test:all` (если затронут `vscode.ext/`). Селектор `./apus test vscode` не добавляется.
+Перед PR выполните полный локальный прогон: `./apus test all` (если затронуты `core`/`catalog`) и `cd vscode.ext && npm run test:all` (если затронут `vscode.ext/`).
 
 ## CI
 

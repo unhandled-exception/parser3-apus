@@ -61,7 +61,6 @@
 
 | Условие | type | comment |
 |---|---|---|
-| `data` не строка и не файл | `parser.runtime` | `apus/crypto: data must be string or file` |
 | Строка `data` содержит NUL | `parser.runtime` | `apus/crypto: string contains \x00; save to a binary file first` |
 | Строковый `$.mode` не `gcm` и не `cbc` | `parser.runtime` | `apus/crypto: mode must be gcm or cbc` |
 | `$.bits` — не строка, нечисловая строка или значение без строкового представления | `parser.runtime` | `apus/crypto: bits must be 128, 192 or 256` |
@@ -90,9 +89,6 @@
 
 | Условие | type | comment |
 |---|---|---|
-| `data` не строка и не файл | `parser.runtime` | `apus/crypto: token must be string or file` |
-| Некорректный base64/base64url-токен | `base64.format` | `Invalid base64 char on position N is detected in apus/crypto envelope`; `Unexpected '=' on position N is detected in apus/crypto envelope`; `Unexpected end of chars in apus/crypto envelope` |
-| Пустой конверт после декодирования | `parser.runtime` | `apus/crypto: P3C envelope is empty` |
 | Неизвестный алгоритм или конверт не AES (в том числе `algo=3`) | `parser.runtime` | `apus/crypto: unknown P3C algorithm N` |
 | Неизвестный KDF | `parser.runtime` | `apus/crypto: unknown P3C KDF N` |
 | Структурно битый конверт или обрезка токена | `parser.runtime` | см. таблицу [«Ошибки конверта P3C»](#ошибки-конверта-p3c) |
@@ -123,7 +119,6 @@
 
 | Условие | type | comment |
 |---|---|---|
-| `data` не строка и не файл | `parser.runtime` | `apus/crypto: data must be string or file` |
 | Строка `data` содержит NUL | `parser.runtime` | `apus/crypto: string contains \x00; save to a binary file first` |
 
 ### gostDecrypt
@@ -148,9 +143,6 @@
 
 | Условие | type | comment |
 |---|---|---|
-| `data` не строка и не файл | `parser.runtime` | `apus/crypto: token must be string or file` |
-| Некорректный base64/base64url-токен | `base64.format` | `Invalid base64 char on position N is detected in apus/crypto envelope`; `Unexpected '=' on position N is detected in apus/crypto envelope`; `Unexpected end of chars in apus/crypto envelope` |
-| Пустой конверт после декодирования | `parser.runtime` | `apus/crypto: P3C envelope is empty` |
 | Неизвестный алгоритм или конверт не Кузнечик-MGM (в том числе `algo=1/2`) | `parser.runtime` | `apus/crypto: unknown P3C algorithm N` |
 | Неизвестный KDF | `parser.runtime` | `apus/crypto: unknown P3C KDF N` |
 | Структурно битый конверт или обрезка токена | `parser.runtime` | см. таблицу [«Ошибки конверта P3C»](#ошибки-конверта-p3c) |
@@ -193,7 +185,6 @@ $file[^apus/crypto:digest[sha512;hello;$.format[file]]]
 |---|---|---|
 | Неизвестный алгоритм или первый аргумент не строка | `parser.runtime` | `apus/crypto: algorithm must be md5, sha1, sha256, sha512, streebog-256 or streebog-512` |
 | `$.format` не строка, не `hex`, не `base64` и не `file` | `parser.runtime` | `apus/crypto: format must be hex, base64 or file` |
-| `data` не строка и не файл | `parser.runtime` | `apus/crypto: data must be string or file` |
 | `$.hmac` не строка и не файл | `parser.runtime` | `apus/crypto: hmac must be string or file` |
 | Ошибка OpenSSL при дайджесте | `parser.runtime` | `apus/crypto: OpenSSL digest operation failed` |
 | Ошибка OpenSSL при HMAC | `parser.runtime` | `apus/crypto: OpenSSL HMAC operation failed` |
@@ -294,9 +285,6 @@ $info.bodylen
 
 | Условие | type | comment |
 |---|---|---|
-| `token` не строка и не файл | `parser.runtime` | `apus/crypto: token must be string or file` |
-| Некорректный base64/base64url-токен | `base64.format` | `Invalid base64 char on position N is detected in apus/crypto envelope`; `Unexpected '=' on position N is detected in apus/crypto envelope`; `Unexpected end of chars in apus/crypto envelope` |
-| Пустой токен после декодирования | `parser.runtime` | `apus/crypto: P3C envelope is empty` |
 | Структурно битый конверт или обрезка токена | `parser.runtime` | см. таблицу [«Ошибки конверта P3C»](#ошибки-конверта-p3c); для неизвестного `algo` длины `keybits`, IV и tag не проверяются |
 
 ### argonCrypt
@@ -311,7 +299,7 @@ $info.bodylen
 
 Метод хеширует пароль в стиле `math:crypt`: второй аргумент — хеш-строка Argon2id, метод возвращает её же в полном виде. Для проверки сохранённого пароля используйте `argonVerify`. Хеш-строка самодостаточна: она несёт версию, параметры, соль пароля и хеш — `$argon2id$v=19$m=...,t=...,p=...$<соль>$<хеш>`. Стандартную форму такой строки называют PHC (Password Hashing Competition); её понимают другие реализации Argon2id, например PHP `password_verify`.
 
-- Без второго аргумента или со значением `$argon2id$` метод берёт параметры по умолчанию и случайную соль.
+- Без второго аргумента, с пустой или пробельной строкой либо со значением `$argon2id$` метод берёт параметры по умолчанию и случайную соль.
 - Неполная строка с параметрами без соли: метод берёт заданные параметры и случайную соль.
 - Неполная строка с солью без хеша: метод берёт заданные параметры и соль, длина хеша — 32 байта.
 - Полная хеш-строка: метод берёт параметры, соль и длину хеша из строки, пересчитывает хеш и возвращает полную строку.
@@ -327,7 +315,7 @@ $info.bodylen
 
 | Условие | type | comment |
 |---|---|---|
-| Формат PHC не распознан (в том числе строка не начинается с `$`) | `parser.runtime` | `apus/crypto: argon2id hash string must start with $argon2id$` |
+| Непустая строка с нераспознанным форматом PHC (в том числе не начинается с `$`) | `parser.runtime` | `apus/crypto: argon2id hash string must start with $argon2id$` |
 | Алгоритм не `argon2id` | `parser.runtime` | `apus/crypto: only argon2id is supported` |
 | `v != 19` | `parser.runtime` | `apus/crypto: argon2id version must be 19` |
 | Параметры вне лимитов | `parser.runtime` | `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64` |
@@ -356,7 +344,7 @@ $info.bodylen
 | Условие | type | comment |
 |---|---|---|
 | Неполная хеш-строка: пустая, `$argon2id$`, без соли пароля или без хеша | `parser.runtime` | `apus/crypto: argon2id hash string must be complete` |
-| Формат PHC не распознан (в том числе строка не начинается с `$`) | `parser.runtime` | `apus/crypto: argon2id hash string must start with $argon2id$` |
+| Непустая строка с нераспознанным форматом PHC (в том числе не начинается с `$`) | `parser.runtime` | `apus/crypto: argon2id hash string must start with $argon2id$` |
 | Алгоритм не `argon2id` | `parser.runtime` | `apus/crypto: only argon2id is supported` |
 | `v != 19` | `parser.runtime` | `apus/crypto: argon2id version must be 19` |
 | Параметры вне лимитов | `parser.runtime` | `apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64` |
@@ -515,6 +503,8 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 | Провайдер `gostprov` недоступен (`gostEncrypt`, `gostDecrypt`, `digest`) | `parser.runtime` | `apus/crypto: GOST provider is not available` |
 | Ошибка операции Кузнечик-MGM (`gostEncrypt`, `gostDecrypt`) | `parser.runtime` | `apus/crypto: OpenSSL Kuznyechik-MGM operation failed` |
 | В расшифрованном `String` есть NUL (`aesDecrypt`, `gostDecrypt`) | `parser.runtime` | `apus/crypto: decoded string contains \x00` |
+| `data` не строка и не файл (`aesEncrypt`, `gostEncrypt`, `digest`) | `parser.runtime` | `apus/crypto: data must be string or file` |
+| `token` не строка и не файл (`aesDecrypt`, `gostDecrypt`, `tokenInfo`) | `parser.runtime` | `apus/crypto: token must be string or file` |
 
 #### Ошибки конверта P3C
 
@@ -522,7 +512,9 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 | Условие | type | comment |
 |---|---|---|
-| Обрезка конверта в любом поле | `parser.runtime` | `apus/crypto: truncated P3C envelope: need 1 more byte`; `apus/crypto: truncated P3C envelope: need N more bytes` |
+| Токен не является корректным base64/base64url | `base64.format` | `Invalid base64 char on position N is detected in apus/crypto envelope`; `Unexpected '=' on position N is detected in apus/crypto envelope`; `Unexpected end of chars in apus/crypto envelope` |
+| Пустой токен или конверт после декодирования | `parser.runtime` | `apus/crypto: P3C envelope is empty` |
+| Обрезка заголовка или tag | `parser.runtime` | `apus/crypto: truncated P3C envelope: need 1 more byte`; `apus/crypto: truncated P3C envelope: need N more bytes` |
 | Неверный `magic` | `parser.runtime` | `apus/crypto: bad P3C magic` |
 | Неподдерживаемая версия | `parser.runtime` | `apus/crypto: unsupported P3C version N; expected 1` |
 | Неверный `keybits` для известного `algo` | `parser.runtime` | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` (AES); `apus/crypto: invalid P3C key size N; expected 256 for KUZNYECHIK-MGM` (`algo=3`) |
