@@ -160,7 +160,7 @@ interface LocalDiscoveryConsent {
 | `llm.exclude` change | отменить | инвалидировать | очистить | очистить | сохранить | сохранить |
 | `llm.language` change | отменить | инвалидировать | очистить | очистить | сохранить | сохранить |
 | `workspace.isTrusted=false` или Restricted | отменить; сбросить cooldown | инвалидировать | очистить | очистить | запись сохранить, запросы блокировать | сохранить |
-| Изменение `policyVersion`/`probeSetVersion` | отменить | инвалидировать | очистить | очистить | записи `endpoint`/`inlineAuto` при изменении `policyVersion` и `localDiscovery` при изменении `probeSetVersion` текущего `hostKey` удаляются | сохранить до Remove |
+| Изменение `policyVersion`/`probeSetVersion` | отменить | инвалидировать | очистить | очистить | записи `endpoint`/`inlineAuto` при изменении `policyVersion` и `localDiscovery` при изменении `probeSetVersion` текущего `hostKey` удаляются | сохранить до Remove |
 | workspace folders change | отменить | инвалидировать | очистить | очистить | сохранить | сохранить |
 | deactivate | отменить | закрыть и инвалидировать | очистить | очистить | сохранить | не удалять |
 
