@@ -15,7 +15,7 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { CallSite, ParseResult, parse } from '@parser3-apus/parser';
-import { CatalogManager, NormalizedSnapshot } from '@parser3-apus/catalog';
+import { CatalogManager, NormalizedSnapshot, mergeLayers } from '@parser3-apus/catalog';
 import {
   LLM_CONTRACT_VERSION,
   LLM_METHODS,
@@ -85,6 +85,7 @@ import {
   handleValidateDocsEdit,
 } from './llm/validate';
 
+const EMPTY_LLM_CATALOG = mergeLayers([]);
 const METADATA_REFRESH_DELAY_MS = 350;
 const INCREMENTAL_SYNC_DELAY_MS = 100;
 
@@ -522,7 +523,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   const buildLlmRequest = (
     snapshot: DocumentSnapshot,
-    mode: 'workspaceRequired' | 'inline',
+    mode: 'workspaceRequired' | 'inline' | 'documentLocal',
   ):
     | { ok: true; req: LlmRequestBase }
     | { ok: false; envelope: ReturnType<typeof errorEnvelope> } => {
@@ -626,7 +627,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       req: {
         file,
         ...(project !== undefined ? { project } : {}),
-        catalog,
+        catalog: catalog ?? EMPTY_LLM_CATALOG,
         local: project === undefined,
       },
     };
@@ -1568,7 +1569,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   const llmRequest = async <T>(
     params: Record<string, unknown>,
     token: { isCancellationRequested?: boolean },
-    mode: 'workspaceRequired' | 'inline',
+    mode: 'workspaceRequired' | 'inline' | 'documentLocal',
     run: (req: LlmRequestBase) => LlmEnvelope<T>,
   ): Promise<LlmEnvelope<T>> => {
     if (token.isCancellationRequested) {
@@ -1601,7 +1602,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (!validLlmPosition(payload.position)) {
       return invalidLlmParams(payload);
     }
-    return llmRequest(payload, token, 'workspaceRequired', (req) =>
+    return llmRequest(payload, token, 'documentLocal', (req) =>
       handleDocsTrigger(req, payload.position as Position),
     );
   });
