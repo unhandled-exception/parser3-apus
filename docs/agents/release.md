@@ -20,7 +20,7 @@ CHANGELOG и release notes ведутся на русском (как и пол�
   (`[X.Y.Z] = v<предыдущая>...vX.Y.Z`; для первого релиза —
   `parser3-base...vX.Y.Z`), `[Не выпущено] = vX.Y.Z...apus-dev`;
 - `README.md`: в блоках «Быстрый старт» и «Обновление релиза» заменить тег
-  `vX.Y.Z` в строках `git clone --branch vX.Y.Z` и `git checkout vX.Y.Z`.
+  `vX.Y.Z` в строках `git clone --branch vX.Y.Z` и `git checkout vX.Y.Z`;
 - `vscode.ext/packages/catalog/src/builtin-meta.json`: обновить `apusVersion` генератором каталога (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`);
 - `docs/plan/parser3-apus.md`: строка тикета, порядок, блок «Релизы».
 
