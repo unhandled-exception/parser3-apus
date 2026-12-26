@@ -258,7 +258,7 @@ $file[^apus/crypto:digest[sha512;hello;$.format[file]]]
 - Строковые поля (`algo`, `mode`, `kdf`, `dtype`, `charset`, `decryptMethod`) помечены как `L_TAINTED`, потому что пришли из недоверенного токена P3C; числовые поля остаются clean.
 - Класс не считает неизвестные `algo`/`kdf` ошибкой: `algo`/`mode`/`kdf` получают значение `unknown`, `algoID`/`kdfID` — фактический номер из заголовка, `decryptMethod` — `none`. Для неизвестного `algo` длины `keybits`, IV и tag не проверяются.
 - Для `algo=3` (Кузнечик-MGM) метод возвращает `decryptMethod=gostDecrypt`; для `algo=1/2` — `aesDecrypt`.
-- Строчные значения `mode`/`bits`/`charset` передавайте обратно в `aesEncrypt`: `$.mode[$info.mode]`, `$.bits[$info.bits]`, `$.charset[$info.charset]` (пустой `charset` означает UTF-8).
+- Значения `mode`, `bits` и `charset` из результата передавайте обратно в `aesEncrypt`: `$.mode[$info.mode]`, `$.bits[$info.bits]`, `$.charset[$info.charset]` (пустой `charset` означает UTF-8).
 - `token` — base64url/base64 `String` или `VFile` (текстовый или бинарный). Метод принимает оба алфавита, padding и whitespace.
 - Метод не расшифровывает тело конверта и не требует секрет.
 - ADR 0010: `decryptMethod` — только подсказка; подлинность заголовка подтверждает лишь успешный decrypt.
