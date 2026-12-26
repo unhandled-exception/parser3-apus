@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CONTEXT_LABELS,
   DATA_CATEGORIES,
+  FIM_MODES,
   FIX_RULE_IDS,
   LLM_CONTRACT_VERSION,
   LLM_UNSUPPORTED_CONTRACT_VERSION_CODE,
@@ -55,6 +56,12 @@ describe('llm-contract', () => {
       'http://127.0.0.1:11434/api/tags',
       'http://127.0.0.1:1234/v1/models',
       'http://127.0.0.1:9931/v1/models',
+    ]);
+    expect(FIM_MODES).toEqual([
+      'deepseek-suffix',
+      'ollama-qwen-suffix',
+      'ollama-qwen-raw',
+      'chat-fallback',
     ]);
     expect(MAX_RESPONSE_BYTES).toBe(1024 * 1024);
     expect([...PARSER_SYNTAX_CODES].sort()).toEqual(parserErrorCodes());
@@ -115,7 +122,7 @@ describe('llm-contract', () => {
       baseUrl: 'https://api.deepseek.com/',
       model: 'deepseek-chat',
       capabilities: { chat: true, fim: true, models: true },
-      fimMode: 'suffix-api',
+      fimMode: 'deepseek-suffix',
     };
     expect(isConnectionProfile(full)).toBe(true);
     expect(
@@ -145,6 +152,7 @@ describe('llm-contract', () => {
     expect(isConnectionProfile({ ...full, capabilities: { chat: 'yes' } })).toBe(false);
     expect(isConnectionProfile({ ...full, capabilities: { unknown: true } })).toBe(false);
     expect(isConnectionProfile({ ...full, fimMode: 'streaming' })).toBe(false);
+    expect(isConnectionProfile({ ...full, fimMode: 'suffix-api' })).toBe(false);
     expect(isConnectionProfile({ ...full, connectionId: '' })).toBe(false);
     expect(isConnectionProfile({ ...full, connectionId: 'has space' })).toBe(false);
     expect(isConnectionProfile({ ...full, label: '' })).toBe(false);

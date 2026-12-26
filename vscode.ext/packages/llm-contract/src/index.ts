@@ -76,9 +76,20 @@ export type LlmErrorSubkind =
   | 'dns'
   | 'connect'
   | 'certificate'
+  | 'tlsDisabled'
   | 'responseTooLarge'
+  | 'tooLarge'
   | 'invalidJson'
+  | 'invalidContentType'
+  | 'encodingUnsupported'
   | 'missingContent'
+  | 'empty'
+  | 'missingFinishReason'
+  | 'unexpectedField'
+  | 'proxyUnsupported'
+  | 'connectionReset'
+  | 'incompleteBody'
+  | 'httpStatus'
   | 'length'
   | 'contentFilter'
   | 'insufficientSystemResource'
@@ -162,11 +173,16 @@ export const DOCS_MAX_ERRORS = 50;
 export const MAX_FIX_OUTPUT_CHARS = 16000;
 export const MAX_TARGET_BODY_CHARS = 4000;
 
-export type FimMode = 'suffix-api' | 'raw-fim' | 'chat-fallback';
+export type FimMode =
+  | 'deepseek-suffix'
+  | 'ollama-qwen-suffix'
+  | 'ollama-qwen-raw'
+  | 'chat-fallback';
 
 export const FIM_MODES: readonly FimMode[] = Object.freeze([
-  'suffix-api',
-  'raw-fim',
+  'deepseek-suffix',
+  'ollama-qwen-suffix',
+  'ollama-qwen-raw',
   'chat-fallback',
 ]);
 
