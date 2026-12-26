@@ -17,6 +17,8 @@ import {
 import { createEditPipeline } from './llm/pipeline';
 import { createVscodePipelineHost } from './llm/pipeline/vscodePipelineHost';
 import type { EditPipeline } from './llm/pipeline';
+import { registerInlineProvider } from './llm/inline/provider/vscodeInlineAdapter';
+import type { DisposableLike } from './llm/ui/types';
 import { createVscodeUiHost } from './llm/ui/vscodeUiHost';
 import type { LlmUiRuntime } from './llm/ui';
 import { configurationChangeEffects } from './configChanges';
@@ -53,6 +55,7 @@ let lifecycle: ClientLifecycle<ActiveClient> | undefined;
 let llmGateway: LlmGateway | undefined;
 let llmUiRuntime: LlmUiRuntime | undefined;
 let llmPipeline: EditPipeline | undefined;
+let llmInline: DisposableLike | undefined;
 let llmClientGeneration = 0;
 const llmClientListeners = new Set<() => void>();
 
@@ -676,8 +679,21 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
       onDidChangeClient: subscribeLlmClientChange,
     }),
   });
+  llmInline = registerInlineProvider({
+    gateway: llmGateway,
+    runtime: uiRuntime,
+    getActiveClient: () => {
+      if (!serverConfig().enabled) return undefined;
+      const active = lifecycle?.client;
+      if (!active) return undefined;
+      return { client: active.client, generation: llmClientGeneration };
+    },
+    onDidChangeClient: subscribeLlmClientChange,
+  });
   context.subscriptions.push({
     dispose: () => {
+      llmInline?.dispose();
+      llmInline = undefined;
       llmUiRuntime?.dispose();
       llmUiRuntime = undefined;
       llmPipeline?.dispose();
@@ -759,6 +775,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
 }
 
 export async function deactivate(): Promise<void> {
+  llmInline?.dispose();
+  llmInline = undefined;
   llmUiRuntime?.dispose();
   llmUiRuntime = undefined;
   llmPipeline?.dispose();
