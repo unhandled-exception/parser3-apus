@@ -27,6 +27,7 @@ export interface VscodePipelineClient {
 
 export interface VscodePipelineHostOptions {
   readonly getActiveClient: () => VscodePipelineClient | undefined;
+  readonly onDidChangeClient?: (listener: () => void) => DisposableLike;
 }
 
 function llmCapabilitiesOf(client: LanguageClient): unknown {
@@ -57,7 +58,6 @@ export function createVscodePipelineHost(
 ): PipelineHost {
   let provider: ((uri: string) => string) | undefined;
   let providerDisposable: vscode.Disposable | undefined;
-  const previewContents = new Map<string, string>();
   const documentWrappers = new WeakMap<vscode.TextDocument, OpenPipelineDocument>();
 
   const wrapDocument = (document: vscode.TextDocument): OpenPipelineDocument => {
@@ -104,7 +104,7 @@ export function createVscodePipelineHost(
           {
             provideTextDocumentContent: (uri) => {
               const key = uri.toString();
-              return provider?.(key) ?? previewContents.get(key) ?? '';
+              return provider?.(key) ?? '';
             },
           },
         );
@@ -116,12 +116,6 @@ export function createVscodePipelineHost(
           providerDisposable = undefined;
         },
       };
-    },
-    setPreviewContent(uri: string, content: string): void {
-      previewContents.set(uri, content);
-    },
-    clearPreviewContent(uri: string): void {
-      previewContents.delete(uri);
     },
     async openPreviewDiff(preview: PipelinePreviewDiff): Promise<void> {
       await vscode.commands.executeCommand(
@@ -231,6 +225,9 @@ export function createVscodePipelineHost(
           if (sessionId) listener(sessionId);
         }
       });
+    },
+    onDidChangeClient(listener: () => void): DisposableLike {
+      return options.onDidChangeClient?.(listener) ?? { dispose: () => undefined };
     },
     getActiveClient(): ActivePipelineClient | undefined {
       const active = options.getActiveClient();

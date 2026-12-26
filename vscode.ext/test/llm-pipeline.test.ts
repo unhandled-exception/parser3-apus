@@ -281,7 +281,6 @@ class FakePipelineGateway implements PipelineGateway {
 class FakePipelineHost implements PipelineHost {
   readonly events: string[];
   documents = new Map<string, FakeDocument>();
-  readonly previewContents = new Map<string, string>();
   provider?: (uri: string) => string;
   readonly previewDiffs: PipelinePreviewDiff[] = [];
   readonly closedPreviews: PipelinePreviewDiff[] = [];
@@ -293,6 +292,7 @@ class FakePipelineHost implements PipelineHost {
     change: new Set<(uri: string) => void>(),
     close: new Set<(uri: string) => void>(),
     closeTab: new Set<(sessionId: string) => void>(),
+    client: new Set<() => void>(),
   };
   readonly lspCalls: Array<{ method: string; params: Record<string, unknown>; options: PipelineRequestOptions }> = [];
   activeClient: ActivePipelineClient | undefined = {
@@ -337,12 +337,8 @@ class FakePipelineHost implements PipelineHost {
     return { dispose: () => { if (this.provider === provider) this.provider = undefined; } };
   }
 
-  setPreviewContent(uri: string, content: string): void {
-    this.previewContents.set(uri, content);
-  }
-
-  clearPreviewContent(uri: string): void {
-    this.previewContents.delete(uri);
+  previewContent(uri: string): string {
+    return this.provider?.(uri) ?? '';
   }
 
   async openPreviewDiff(preview: PipelinePreviewDiff): Promise<void> {
@@ -417,6 +413,15 @@ class FakePipelineHost implements PipelineHost {
   onDidClosePreviewTab(listener: (sessionId: string) => void): DisposableLike {
     this.listeners.closeTab.add(listener);
     return { dispose: () => this.listeners.closeTab.delete(listener) };
+  }
+
+  onDidChangeClient(listener: () => void): DisposableLike {
+    this.listeners.client.add(listener);
+    return { dispose: () => this.listeners.client.delete(listener) };
+  }
+
+  emitClientChange(): void {
+    for (const listener of [...this.listeners.client]) listener();
   }
 
   getActiveClient(): ActivePipelineClient | undefined {
@@ -913,7 +918,11 @@ describe('llm pipeline: gates and docs trigger probe', () => {
       });
     const generationPending = pipeline.probeDocsTrigger(current, position(2, 5));
     await flushMicrotasks();
+    const generationToken = host.lspCalls.at(-1)!.options.token;
     host.activeClient = { generation: 6, capabilities: capabilities() };
+    host.emitClientChange();
+    expect(generationToken.isCancellationRequested).toBe(true);
+    await expect(generationPending).resolves.toEqual({ ok: false, code: 'llmUnavailable' });
     resolveLate(
       envelope(SOURCE_URI, 1, {
         available: true,
@@ -922,7 +931,7 @@ describe('llm pipeline: gates and docs trigger probe', () => {
         triggerRanges: [range(2, 0, 2, 7)],
       }),
     );
-    await expect(generationPending).resolves.toEqual({ ok: false, code: 'llmUnavailable' });
+    await flushMicrotasks();
     expect(host.timers).toHaveLength(0);
     gateway.status = makeStatus({ trusted: false });
     await expect(pipeline.probeDocsTrigger(current, position(2, 6))).resolves.toEqual({
@@ -1003,7 +1012,6 @@ describe('llm pipeline: runEdit docs/fix preview and apply', () => {
     });
     expect(gateway.consumed).toEqual(['op-1']);
     expect(gateway.peekOperation('op-1')).toBe(false);
-    expect(host.previewContents.size).toBe(0);
     expect(host.provider?.(preview.previewUri)).toBe('');
     expect(host.contexts.get(HAS_PREVIEW_CONTEXT)).toBe(false);
     expect(host.closedPreviews).toHaveLength(1);
@@ -1038,7 +1046,7 @@ describe('llm pipeline: runEdit docs/fix preview and apply', () => {
       },
     );
     expect(run).toEqual({ status: 'preview-opened' });
-    expect(docsBlock.host.previewContents.get(docsBlock.host.previewDiffs[0]!.previewUri)).toBe(
+    expect(docsBlock.host.previewContent(docsBlock.host.previewDiffs[0]!.previewUri)).toBe(
       '@CLASS\nDemo\n@run[a]\n## Summary.\n## a — param.\n  $result[1]\n',
     );
     expect(docsBlock.host.lspCalls.map((call) => call.method)).toEqual([
@@ -1352,7 +1360,7 @@ describe('llm pipeline: stale, cancellation, trust and preview lifecycle', () =>
     });
     expect(version.host.appliedEdits).toHaveLength(0);
     expect(version.gateway.discarded).toEqual(['op-1']);
-    expect(version.host.previewContents.size).toBe(0);
+    expect(version.host.previewContent(preview.previewUri)).toBe('');
 
     const reopen = setup();
     installHappyLsp(reopen.host, docsLspHandlers());
@@ -1404,7 +1412,7 @@ describe('llm pipeline: stale, cancellation, trust and preview lifecycle', () =>
     });
     expect(applyFail.host.appliedEdits).toHaveLength(1);
     expect(applyFail.host.contexts.get(HAS_PREVIEW_CONTEXT)).toBe(false);
-    expect(applyFail.host.previewContents.size).toBe(0);
+    expect(applyFail.host.previewContent(applyFail.host.previewDiffs[0]!.previewUri)).toBe('');
 
     const selfEdit = setup();
     installHappyLsp(selfEdit.host, docsLspHandlers());
@@ -1419,7 +1427,7 @@ describe('llm pipeline: stale, cancellation, trust and preview lifecycle', () =>
     });
     await expect(selfEdit.pipeline.applyPreview()).resolves.toEqual({ status: 'applied' });
     expect(selfEdit.host.contexts.get(HAS_PREVIEW_CONTEXT)).toBe(false);
-    expect(selfEdit.host.previewContents.size).toBe(0);
+    expect(selfEdit.host.previewContent(selfEdit.host.previewDiffs[0]!.previewUri)).toBe('');
   });
 
   it('invalidates previews on tab close, document events, gateway epoch and ephemeralCleared', async () => {
@@ -1863,7 +1871,6 @@ describe('llm pipeline: strict contract, seam texts, commands and dispose', () =
     expect(host.commands.has(APPLY_COMMAND)).toBe(false);
     expect(host.commands.has(DISCARD_COMMAND)).toBe(false);
     expect(host.contexts.get(HAS_PREVIEW_CONTEXT)).toBe(false);
-    expect(host.previewContents.size).toBe(0);
     expect(host.provider?.(preview.previewUri)).toBeUndefined();
     expect(gateway.discarded).toEqual(['op-1']);
     expect(host.closedPreviews).toHaveLength(1);
@@ -2030,7 +2037,7 @@ describe('llm pipeline: remaining contract and lifecycle edge cases', () => {
       return gateway.status;
     };
     expect(pipeline.getDocsGate().ok).toBe(true);
-    expect(host.previewContents.get(preview.previewUri)).toContain('## Summary.');
+    expect(host.previewContent(preview.previewUri)).toContain('## Summary.');
     expect(host.contexts.get(HAS_PREVIEW_CONTEXT)).toBe(true);
     gateway.status = makeStatus({ epoch: 2, revision: 6 });
     gateway.recheckState = () => {
@@ -2038,7 +2045,7 @@ describe('llm pipeline: remaining contract and lifecycle edge cases', () => {
       return gateway.status;
     };
     pipeline.getDocsGate();
-    expect(host.previewContents.size).toBe(0);
+    expect(host.previewContent(preview.previewUri)).toBe('');
     expect(host.contexts.get(HAS_PREVIEW_CONTEXT)).toBe(false);
     expect(gateway.discarded).toEqual(['op-1']);
     expect(staticMessages.at(-1)?.code).toBe('settingsChanged');
@@ -2313,7 +2320,7 @@ describe('llm pipeline: remaining contract and lifecycle edge cases', () => {
       });
       expect(result, entry.name).toEqual({ status: 'preview-opened' });
       const preview = host.previewDiffs[0]!;
-      expect(host.previewContents.get(preview.previewUri), entry.name).toBe(entry.expected);
+      expect(host.previewContent(preview.previewUri), entry.name).toBe(entry.expected);
       if (entry.name === 'eof') {
         expect(preview.previewUri).toContain('/Untitled-1');
         await expect(pipeline.applyPreview()).resolves.toEqual({ status: 'applied' });
@@ -2325,5 +2332,26 @@ describe('llm pipeline: remaining contract and lifecycle edge cases', () => {
       }
       expect(runtimeDoc.text).toBe(entry.text);
     }
+  });
+});
+
+
+describe('llm pipeline: generation change during runEdit', () => {
+  it('aborts with llmUnavailable and discards the token when the client generation changes after send', async () => {
+    const { host, gateway, pipeline, staticMessages } = setup();
+    installHappyLsp(host, docsLspHandlers());
+    gateway.sendQueue.push(async () => {
+      host.activeClient = { generation: 2, capabilities: capabilities() };
+      gateway.tokens.set('op-gen', { uri: SOURCE_URI, version: 1, consumed: false });
+      return { ok: true, text: '## Summary.\n## a — param.', operationToken: 'op-gen' as never };
+    });
+    const result = await pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    expect(result).toEqual({ status: 'skipped', code: 'llmUnavailable' });
+    expect(gateway.discarded).toEqual(['op-gen']);
+    expect(host.previewDiffs).toHaveLength(0);
+    expect(staticMessages.at(-1)?.code).toBe('llmUnavailable');
   });
 });

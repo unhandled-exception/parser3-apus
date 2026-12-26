@@ -633,9 +633,12 @@ async function requestContract(
   return new Promise((resolve) => {
     let settled = false;
     let timer: unknown;
+    let parentDisposable: DisposableLike = { dispose: () => undefined };
+    let clientDisposable: DisposableLike = { dispose: () => undefined };
     const cleanup = (): void => {
       if (timer !== undefined) context.host.clearTimeout(timer);
       timer = undefined;
+      clientDisposable.dispose();
       parentDisposable.dispose();
       source.dispose();
     };
@@ -647,11 +650,18 @@ async function requestContract(
       cleanup();
       resolve(result);
     };
-    let parentDisposable: DisposableLike = { dispose: () => undefined };
     parentDisposable = context.token.onCancellationRequested(() => {
       if (settled) return;
       source.cancel();
       finish({ ok: false, code: 'cancelled' });
+    });
+    clientDisposable = context.host.onDidChangeClient(() => {
+      if (settled) return;
+      const current = context.host.getActiveClient();
+      if (!current || current.generation !== generation) {
+        source.cancel();
+        finish({ ok: false, code: 'llmUnavailable' });
+      }
     });
     timer = context.host.setTimeout(() => {
       timer = undefined;

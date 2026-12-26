@@ -116,8 +116,6 @@ export interface PipelineHost {
     task: (progress: PipelineProgress, token: PipelineCancellationToken) => Promise<T>,
   ): Promise<T>;
   registerPreviewProvider(provider: (uri: string) => string): DisposableLike;
-  setPreviewContent(uri: string, content: string): void;
-  clearPreviewContent(uri: string): void;
   openPreviewDiff(preview: PipelinePreviewDiff): Promise<void>;
   closePreview(preview: PipelinePreviewDiff): Promise<void>;
   getOpenDocument(uri: string): OpenPipelineDocument | undefined;
@@ -140,6 +138,7 @@ export interface PipelineHost {
   onDidChangeDocument(listener: (uri: string) => void): DisposableLike;
   onDidCloseDocument(listener: (uri: string) => void): DisposableLike;
   onDidClosePreviewTab(listener: (sessionId: string) => void): DisposableLike;
+  onDidChangeClient(listener: () => void): DisposableLike;
   getActiveClient(): ActivePipelineClient | undefined;
   requestLsp(
     method: string,

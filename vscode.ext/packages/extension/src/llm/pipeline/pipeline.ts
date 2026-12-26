@@ -34,7 +34,6 @@ import {
   callValidateDocsEdit,
   docsAssembly,
   isContractCompatible,
-  lineSpans,
   parseCandidateEol,
   positionOffset,
   validateExtractionResult,
@@ -313,7 +312,6 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
   const instanceIds = new WeakMap<object, number>();
   let nextInstanceId = 1;
   let disposed = false;
-  let suppressOwnStateEvent = false;
   let lastEpoch = gateway.getStatus().epoch;
   let lastClientGeneration = host.getActiveClient()?.generation ?? 0;
   const disposables: DisposableLike[] = [];
@@ -361,14 +359,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
     }
   };
 
-  const recheckRaw = (): Status => {
-    suppressOwnStateEvent = true;
-    try {
-      return gateway.recheckState();
-    } finally {
-      suppressOwnStateEvent = false;
-    }
-  };
+  const recheckRaw = (): Status => gateway.recheckState();
 
   const cancelActiveRuns = (): void => {
     for (const active of [...activeTimers]) active.cancel();
@@ -420,11 +411,6 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
     session.state = 'closed';
     if (sessions.get(session.id) === session) sessions.delete(session.id);
     previewContents.delete(session.previewUri);
-    try {
-      host.clearPreviewContent(session.previewUri);
-    } catch {
-      // Игнорируем ошибку провайдера при очистке.
-    }
     if (options.closePreview) {
       try {
         void host.closePreview(session.preview).catch(() => undefined);
@@ -544,9 +530,15 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
     initialEpoch: number,
     language: 'ru' | 'en',
     cancel: PipelineCancellationToken,
+    initialGeneration: number,
   ): { readonly ok: true; readonly status: Status } | { readonly ok: false; readonly code: string } => {
     const docCheck = checkDocumentAlive(snapshot, cancel);
     if (!docCheck.ok) return docCheck;
+    const activeClient = host.getActiveClient();
+    if (!activeClient || activeClient.generation !== initialGeneration) {
+      showFailure('llmUnavailable');
+      return { ok: false, code: 'llmUnavailable' };
+    }
     const status = recheckAndSync();
     if (!status.trusted) {
       showFailure('untrusted');
@@ -726,6 +718,11 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
     }
     const initialEpoch = initialStatus.epoch;
     const language = gateway.readSettings().language;
+    const activeGeneration = host.getActiveClient()?.generation;
+    if (activeGeneration === undefined) {
+      showFailure('llmUnavailable');
+      return { status: 'skipped', code: 'llmUnavailable' };
+    }
     const snapshot = snapshotFromDocument(initialDoc);
 
     let activeToken: string | undefined;
@@ -798,6 +795,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
               initialEpoch,
               language,
               cancel.token,
+              activeGeneration,
             );
             if (!aliveAfterContext.ok) {
               return aliveAfterContext.code === 'cancelled'
@@ -838,6 +836,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
                   initialEpoch,
                   language,
                   cancel.token,
+                  activeGeneration,
                 );
                 if (!aliveRetry.ok) {
                   return aliveRetry.code === 'cancelled'
@@ -907,6 +906,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
                 initialEpoch,
                 language,
                 cancel.token,
+                activeGeneration,
               );
               if (!aliveAfterSend.ok) {
                 discardActiveToken();
@@ -965,6 +965,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
                     initialEpoch,
                     language,
                     cancel.token,
+                    activeGeneration,
                   );
                   if (!aliveAfterValidate.ok) {
                     discardActiveToken();
@@ -1010,6 +1011,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
                         initialEpoch,
                         language,
                         cancel.token,
+                        activeGeneration,
                       );
                       if (!aliveAfterEdit.ok) {
                         discardActiveToken();
@@ -1068,6 +1070,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
                       initialEpoch,
                       language,
                       cancel.token,
+                      activeGeneration,
                     );
                     if (!aliveAfterEdit.ok) {
                       discardActiveToken();
@@ -1113,6 +1116,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
                 initialEpoch,
                 language,
                 cancel.token,
+                activeGeneration,
               );
               if (!aliveBeforeRetry.ok) {
                 discardActiveToken();
@@ -1143,6 +1147,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
               initialEpoch,
               language,
               cancel.token,
+              activeGeneration,
             );
             if (!aliveBeforePreview.ok) {
               discardActiveToken();
@@ -1203,7 +1208,6 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
             sessions.set(sessionId, session);
             refreshHasPreview();
             try {
-              host.setPreviewContent(previewUri, previewText);
               await host.openPreviewDiff(preview);
             } catch {
               cleanupSession(session, {
@@ -1229,6 +1233,7 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
               initialEpoch,
               language,
               cancel.token,
+              activeGeneration,
             );
             if (!aliveAfterDiff.ok) {
               cleanupSession(session, {
@@ -1698,6 +1703,11 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
       if (!disposed) onPreviewTabClosed(sessionId);
     }),
   );
+  disposables.push(
+    host.onDidChangeClient(() => {
+      if (!disposed) probeCache.clear();
+    }),
+  );
   const offState = gateway.onStateChange((change) => {
     if (disposed) return;
     if (change.cause === 'ephemeralCleared') {
@@ -1712,10 +1722,6 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
       cancelActiveRuns();
       invalidateAllSessions('settingsChanged');
       invalidateProbeAll();
-      return;
-    }
-    if (!suppressOwnStateEvent) {
-      // Изменения без смены epoch не инвалидируют открытые preview.
     }
   });
   disposables.push({ dispose: offState });

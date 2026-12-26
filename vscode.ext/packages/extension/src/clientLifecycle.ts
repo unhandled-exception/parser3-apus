@@ -3,6 +3,7 @@ export interface ClientLifecycleOptions<T> {
   start(client: T): Promise<void>;
   stop(client: T): Promise<void>;
   onStarted?(client: T): void;
+  onStopped?(client: T): void;
   onStartError?(error: unknown): void;
   onStopError?(error: unknown): void;
 }
@@ -76,6 +77,8 @@ export class ClientLifecycle<T> {
       await this.options.stop(client);
     } catch (error) {
       this.options.onStopError?.(error);
+    } finally {
+      this.options.onStopped?.(client);
     }
   }
 }
