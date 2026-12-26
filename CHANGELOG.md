@@ -6,6 +6,8 @@
 
 ## [Не выпущено]
 
+## [0.6.0] - 2026-12-26
+
 ### Добавлено
 
 - `apus/crypto`: метод `digest` — дайджесты `md5`, `sha1`, `sha256`, `sha512`
@@ -526,7 +528,8 @@
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
-[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.5.0...apus-dev
+[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.6.0...apus-dev
+[0.6.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.2.0...v0.3.0
