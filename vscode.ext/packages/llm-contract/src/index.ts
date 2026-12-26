@@ -32,10 +32,6 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = Object.freeze([
   'ollama',
 ]);
 
-export const MAX_ENDPOINT_CONSENTS = 20;
-export const MAX_CONNECTION_ID_LENGTH = 64;
-export const MAX_CONNECTION_LABEL_LENGTH = 64;
-
 export interface ConnectionCapabilities {
   chat: boolean;
   fim: boolean;
@@ -46,7 +42,6 @@ export interface ConnectionCapabilities {
 export interface ConnectionProfile {
   connectionId: string;
   label: string;
-  provider: ProviderId;
   protocol: ProviderProtocol;
   preset?: ProviderPreset;
   baseUrl: string;
@@ -110,6 +105,9 @@ export const MAX_DISCOVERY_BODY = 256 * 1024;
 export const MAX_MODELS_LOCAL = 50;
 export const MAX_MODELS_REMOTE = 200;
 export const MAX_MODEL_ID_LENGTH = 128;
+export const MAX_ENDPOINT_CONSENTS = 20;
+export const MAX_CONNECTION_ID_LENGTH = 64;
+export const MAX_CONNECTION_LABEL_LENGTH = 64;
 export const MAX_TOKENS_INLINE = 256;
 export const MAX_TOKENS_DOCS = 512;
 export const MAX_TOKENS_FIX = 1024;
@@ -747,24 +745,24 @@ export function llmCapabilities(): LlmCapabilities {
   };
 }
 
+function isOneOf<T extends string>(value: unknown, values: readonly T[]): value is T {
+  return typeof value === 'string' && (values as readonly string[]).includes(value);
+}
+
 export function isT3Reason(value: unknown): value is T3Reason {
-  return typeof value === 'string' && (T3_REASONS as readonly string[]).includes(value);
+  return isOneOf(value, T3_REASONS);
 }
 
 export function isProviderId(value: unknown): value is ProviderId {
-  return typeof value === 'string' && (PROVIDER_IDS as readonly string[]).includes(value);
+  return isOneOf(value, PROVIDER_IDS);
 }
 
 export function isProviderProtocol(value: unknown): value is ProviderProtocol {
-  return (
-    typeof value === 'string' && (PROVIDER_PROTOCOLS as readonly string[]).includes(value)
-  );
+  return isOneOf(value, PROVIDER_PROTOCOLS);
 }
 
 export function isProviderPreset(value: unknown): value is ProviderPreset {
-  return (
-    typeof value === 'string' && (PROVIDER_PRESETS as readonly string[]).includes(value)
-  );
+  return isOneOf(value, PROVIDER_PRESETS);
 }
 
 const CONNECTION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
@@ -782,7 +780,6 @@ export function isConnectionId(value: unknown): value is string {
 const CONNECTION_PROFILE_KEYS = new Set([
   'connectionId',
   'label',
-  'provider',
   'protocol',
   'preset',
   'baseUrl',
@@ -799,8 +796,24 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
-function hasControlChars(value: string): boolean {
-  return CONTROL_CHARS_PATTERN.test(value);
+function isCleanString(value: unknown, maxLength: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= maxLength &&
+    !CONTROL_CHARS_PATTERN.test(value)
+  );
+}
+
+function isConnectionCapabilities(
+  value: unknown,
+): value is Partial<ConnectionCapabilities> {
+  if (!isPlainRecord(value)) return false;
+  for (const [key, capability] of Object.entries(value)) {
+    if (!CONNECTION_CAPABILITY_KEYS.has(key) || typeof capability !== 'boolean') {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function isConnectionProfile(value: unknown): value is ConnectionProfile {
@@ -808,48 +821,19 @@ export function isConnectionProfile(value: unknown): value is ConnectionProfile 
   for (const key of Object.keys(value)) {
     if (!CONNECTION_PROFILE_KEYS.has(key)) return false;
   }
-  if (!isConnectionId(value.connectionId)) return false;
   if (
-    typeof value.label !== 'string' ||
+    !isConnectionId(value.connectionId) ||
+    !isCleanString(value.label, MAX_CONNECTION_LABEL_LENGTH) ||
     value.label.length === 0 ||
-    value.label.length > MAX_CONNECTION_LABEL_LENGTH ||
-    hasControlChars(value.label)
+    !isProviderProtocol(value.protocol) ||
+    (value.preset !== undefined && !isProviderPreset(value.preset)) ||
+    !isCleanString(value.baseUrl, MAX_URL_LENGTH) ||
+    (value.baseUrl === '' && value.preset === undefined) ||
+    !isCleanString(value.model, MAX_MODEL_ID_LENGTH) ||
+    (value.capabilities !== undefined && !isConnectionCapabilities(value.capabilities)) ||
+    (value.fimMode !== undefined && !isOneOf(value.fimMode, FIM_MODES))
   ) {
     return false;
-  }
-  if (!isProviderId(value.provider)) return false;
-  if (!isProviderProtocol(value.protocol)) return false;
-  if (value.preset !== undefined && !isProviderPreset(value.preset)) return false;
-  if (
-    typeof value.baseUrl !== 'string' ||
-    value.baseUrl.length > MAX_URL_LENGTH ||
-    hasControlChars(value.baseUrl) ||
-    (value.baseUrl === '' && value.preset === undefined)
-  ) {
-    return false;
-  }
-  if (
-    typeof value.model !== 'string' ||
-    value.model.length > MAX_MODEL_ID_LENGTH ||
-    hasControlChars(value.model)
-  ) {
-    return false;
-  }
-  if (value.capabilities !== undefined) {
-    if (!isPlainRecord(value.capabilities)) return false;
-    for (const [key, capability] of Object.entries(value.capabilities)) {
-      if (!CONNECTION_CAPABILITY_KEYS.has(key) || typeof capability !== 'boolean') {
-        return false;
-      }
-    }
-  }
-  if (value.fimMode !== undefined) {
-    if (
-      typeof value.fimMode !== 'string' ||
-      !(FIM_MODES as readonly string[]).includes(value.fimMode)
-    ) {
-      return false;
-    }
   }
   return true;
 }

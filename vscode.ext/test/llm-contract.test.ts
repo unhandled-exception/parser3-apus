@@ -15,7 +15,11 @@ import {
   PROVIDER_IDS,
   PROVIDER_PRESETS,
   PROVIDER_PROTOCOLS,
+  isConnectionId,
   isConnectionProfile,
+  isProviderId,
+  isProviderPreset,
+  isProviderProtocol,
   llmCapabilities,
 } from '@parser3-apus/llm-contract';
 import { DIAGNOSTIC_RULE_IDS } from '../packages/server/src/diagnostics';
@@ -85,11 +89,27 @@ describe('llm-contract', () => {
     expect(CONTEXT_LABELS).toContain('inline_scope');
   });
 
+  it('exposes closed provider, protocol, preset and connectionId guards', () => {
+    expect(isProviderId('openaiCompatible')).toBe(true);
+    expect(isProviderId('custom')).toBe(false);
+    expect(isProviderId('deepseek')).toBe(false);
+    expect(isProviderProtocol('openaiChatCompletions')).toBe(true);
+    expect(isProviderProtocol('openaiResponses')).toBe(false);
+    expect(isProviderPreset('deepseek')).toBe(true);
+    expect(isProviderPreset('cloudRuEvolution')).toBe(true);
+    expect(isProviderPreset('custom')).toBe(false);
+    expect(isConnectionId('work-deepseek')).toBe(true);
+    expect(isConnectionId('local_qwen_2')).toBe(true);
+    expect(isConnectionId('')).toBe(false);
+    expect(isConnectionId('-leading')).toBe(false);
+    expect(isConnectionId('has space')).toBe(false);
+    expect(isConnectionId('x'.repeat(65))).toBe(false);
+  });
+
   it('validates the v2 connection profile schema fail-closed', () => {
     const full = {
       connectionId: 'work-deepseek',
       label: 'Work DeepSeek',
-      provider: 'openaiCompatible',
       protocol: 'openaiChatCompletions',
       preset: 'deepseek',
       baseUrl: 'https://api.deepseek.com/',
@@ -102,7 +122,6 @@ describe('llm-contract', () => {
       isConnectionProfile({
         connectionId: 'local-qwen',
         label: 'Local Qwen',
-        provider: 'openaiCompatible',
         protocol: 'openaiChatCompletions',
         preset: 'ollama',
         baseUrl: '',
@@ -113,15 +132,13 @@ describe('llm-contract', () => {
       isConnectionProfile({
         connectionId: 'gateway',
         label: 'Gateway',
-        provider: 'openaiCompatible',
         protocol: 'openaiChatCompletions',
         baseUrl: 'https://gateway.example/openai/v1/',
         model: '',
       }),
     ).toBe(true);
 
-    expect(isConnectionProfile({ ...full, provider: 'deepseek' })).toBe(false);
-    expect(isConnectionProfile({ ...full, provider: 'custom' })).toBe(false);
+    expect(isConnectionProfile({ ...full, provider: 'openaiCompatible' })).toBe(false);
     expect(isConnectionProfile({ ...full, protocol: 'openaiResponses' })).toBe(false);
     expect(isConnectionProfile({ ...full, preset: 'custom' })).toBe(false);
     expect(isConnectionProfile({ ...full, extra: true })).toBe(false);
