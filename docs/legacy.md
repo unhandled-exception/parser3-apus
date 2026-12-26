@@ -1,6 +1,6 @@
 # Класс `apus/legacy`
 
-`apus/legacy` — временный мост миграции для legacy ciphertext: данных, зашифрованных до Apus утилитой `aes-tool` (`encrypt -m cbc-no-iv -s base64`) или `pgcrypto` (`encrypt(..., 'aes-cbc/pad:pkcs')`). Класс статический, в бинарник встроен и предназначен только для чтения и записи таких данных; для новых данных используйте [`apus/crypto`](crypto.md).
+`apus/legacy` — временный мост миграции для legacy ciphertext: данных, зашифрованных до перехода на Apus утилитой `aes-tool` (`encrypt -m cbc-no-iv -s base64`) или `pgcrypto` (`encrypt(..., 'aes-cbc/pad:pkcs')`). Класс статический, в бинарник встроен и предназначен только для чтения и записи таких данных; для новых данных используйте [`apus/crypto`](crypto.md).
 
 Краткий справочник методов в формате `operators`: [`apus_operators.txt`](apus_operators.txt), [`apus_operators.ru.txt`](apus_operators.ru.txt).
 

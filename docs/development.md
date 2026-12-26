@@ -130,11 +130,11 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
 - C/C++ unit-тесты (`unit/`) собираются напрямую, без полной сборки Parser: `unit/test.h` — мини-фреймворк, `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг. Локально запускайте `make -C unit test` и `make -C unit check-sanitize` (ASan+UBSan); `./apus test unit` делает то же через общий диспетчер. Python/Go reference implementations проверяет отдельный CI job `reference`.
 - Скрипт `unit/sh/t-unit-lists.sh` сверяет списки тестов в `unit/Makefile`, `unit/build-msvc.cmd` и `tools/lint-apus.sh`.
 - Coverage-отчёты: `unit/build-coverage/gcov.txt` и `*.gcov`; для адаптера — `build/parser3/src/classes/apus_crypto.C.gcov`. Цифры покрытия зависят от компилятора и платформы, сравнивать их между собой нельзя. Для отчёта `--html` нужен `gcovr`.
-- Команда `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` после сборки дополнительно запускает clang-tidy по `apus_*.C`, включая `apus_crypto.C` и `apus_legacy.C` (нужен compile DB); в CI то же делает job `linux/amd64`.
+- Команда `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` после сборки дополнительно запускает clang-tidy по `apus_*.C`, включая `apus_crypto.C` и `apus_legacy.C` (нужен compile DB); в CI то же делает job `linux/amd64`.
 - Crypto golden: `parser3/tests/apus-NNN-crypto-*.html`.
 - `./tools/bench-crypto.sh` собирает и запускает OpenSSL-only бенчмарк `apus/crypto` (информационно, без порогов). Исторический сравнительный замер `cifra` vs OpenSSL и методика описаны в [`crypto-bench.md`](crypto-bench.md).
 - `./tools/bench-parser3.sh` собирает и сравнивает варианты Parser3 по времени компиляции/выполнения, CPU, wall-clock, памяти и размеру бинарника (информационно, без порогов). Методика, опции и базовый отчёт описаны в [`parser3-bench.md`](parser3-bench.md).
-- Контроль размера: дельта к baseline ≤100 KiB. Для OpenSSL-профиля по одному набору baseline на платформу: `docker/baseline.txt` (arm64) и `docker/baseline-x86_64.txt` (amd64).
+- Контроль размера: дельта к baseline ≤100 KiB. Для OpenSSL-профиля по одному набору baseline на платформу: `docker/baseline.txt` (arm64) и `docker/baseline-x86_64.txt` (amd64).
 
 ## Расширение VS Code и скиллы
 
@@ -156,7 +156,7 @@ npm run test:all          # check + integration + упаковка и прове
 
 GitHub Actions: `changes` вычисляет области `core`/`harness`/`lint`/`skills`/`vscode`/`catalog`/`windows` через `git diff --name-only`. Изменения `.github/workflows/**` включают области `core`, `harness`, `lint`, `skills`, `vscode` и `catalog`; область `windows` дополнительно включают изменения `ci.yml`, `windows-full.yml`, Windows-путей из path-фильтра и diff-скан по Windows-макросам (см. ниже). Правки только в `docs/` и README не включают тяжёлые области; изменения `parser3/`, `lib_src/`, `docker/`, `tools/apus/`, `unit/` (кроме `unit/sh/`), `ref/`, `apus` и `VERSION` включают `core` и запускают тяжёлые job’ы. Core-job’ы идут только при изменениях `core`: `unit-linux` (gcc + clang, без Docker), `unit-macos` (macOS, `test_timer`), `linux/amd64` Docker, `reference`, Windows `windows-msvc` / `windows-msys2` для crypto unit-тестов (OpenSSL собирается из `lib_src/`). `harness-sh` (shell-тесты `unit/sh/`) запускается при `core` или `harness`, `lint` (cppcheck и clang-tidy) — при `core` или `lint`; ASan/UBSan для Apus-кода выполняется в этом job только при `core`. Для `skills` запускается `skills-check` (`unit/sh/t-skills-version.sh` и `unit/sh/t-project-skills.sh`, без сборки Parser3), для `vscode` — `vscode-check` (`npm run check`) и `vscode-integration` (Docker + `xvfb` + pinned VS Code), для `catalog` — `catalog-drift`. Единственный required status check — всегда запускаемый агрегатор `ci`: он падает при failed/cancelled job и считает skipped успешным. CI запускается только на PR (`opened`, `synchronize`, `reopened`): метки PR не перезапускают workflow, push в `apus-dev` не запускает CI (PR-CI проверяет merge-коммит).
 
-Полная Windows-сборка Parser3 вынесена в отдельный workflow `.github/workflows/windows-full.yml` (`windows-full`), а не в always-on часть. Workflow запускается по тегу `v*`, вручную (`workflow_dispatch`) и на PR с Windows-спецификой: path-фильтр (`.sln`, `.vcproj`, `*.cmd`, `*.bat`, `unit/build-msvc.cmd`, `tools/windows/`, сами workflow) или diff-скан по `_WIN32`/`WIN32`/`_MSC_VER`/`__MINGW`. На обычных core-PR job пропускается; в агрегаторе `ci` он учитывается как path-filtered (skipped — успех, падение при запуске — красный PR). Локально основной цикл — `linux/arm64` в Docker.
+Полная Windows-сборка Parser3 вынесена в отдельный workflow `.github/workflows/windows-full.yml` (`windows-full`), а не в always-on часть. Workflow запускается по тегу `v*`, вручную (`workflow_dispatch`) и на PR с Windows-спецификой: path-фильтр (`.sln`, `.vcproj`, `*.cmd`, `*.bat`, `unit/build-msvc.cmd`, `tools/windows/`, `docker/known-failures-windows.txt`, `.gitattributes`, сами workflow) или diff-скан по `_WIN32`/`WIN32`/`_MSC_VER`/`__MINGW`. На обычных core-PR job пропускается; в агрегаторе `ci` он учитывается как path-filtered (skipped — успех, падение при запуске — красный PR). Локально основной цикл — `linux/arm64` в Docker.
 
 Правки только документации не требуют полных CI-проверок; локальный набор проверок описан в [`agents/docs-style.md`](agents/docs-style.md), раздел «Проверки правок документации».
 
@@ -173,7 +173,7 @@ GitHub Actions: `changes` вычисляет области `core`/`harness`/`li
 - Тег `v<версия>` ставят на merge-коммит релизного PR с `VERSION = <версия>`. `master` — upstream-база, fork-коммиты туда не идут.
 - Сразу после тега `VERSION` поднимают до следующей `-dev`-версии (например, `0.7.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
 - В версиях 0.x совместимость не гарантируется: ломающие изменения возможны в minor.
-- Команды установки и обновления релиза в README (`git clone --branch vX.Y.Z`, `git checkout vX.Y.Z`) обновляет релизный PR; обновление существующего чекаута до релиза и переход на текущий head описаны в README.
+- Команды установки и обновления релиза в README (`git clone --branch vX.Y.Z`, `git checkout vX.Y.Z`) обновляет релизный PR; обновление существующего чекаута до релиза и переход на текущий head описаны в README.
 
 ### Процедура выпуска
 
