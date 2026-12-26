@@ -529,7 +529,7 @@ export function catalogFactForClass(req: LlmRequestBase, className: string): Cat
 export function docsForMethodFromLines(
   lines: TextLine[],
   method: MethodDeclaration,
-  fileText?: string,
+  fileText: string,
 ): { text: string; start: number; end: number; lines: TextLine[] } | undefined {
   const signatureLine = lineIndexContaining(lines, method.range.start);
   if (signatureLine < 0) return undefined;
@@ -564,11 +564,12 @@ export function docsForMethodFromLines(
   if (collected.length === 0) return undefined;
   const first = collected[0]!;
   const last = collected[collected.length - 1]!;
+  const end = last.start + last.content.length;
   return {
     lines: collected,
     start: first.start,
-    end: last.start + last.content.length,
-    text: fileText ? fileText.slice(first.start, last.start + last.content.length) : textOf(collected, 0, collected.length - 1),
+    end,
+    text: fileText.slice(first.start, end),
   };
 }
 

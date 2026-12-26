@@ -44,7 +44,6 @@ import {
   positionOffsetStrict,
   rangeOffsets,
   truncateContextItem,
-  truncateText,
 } from './shared';
 
 const ALLOWED_TOKEN_KINDS = new Set([

@@ -195,15 +195,14 @@ export function computeFixTarget(
       })
       .pop();
     if (!found) return { ok: false, reason: 'targetNotFound' };
-    const diagnosticLine = lines.find(
+    const diagnosticLineIndex = lines.findIndex(
       (line) => baseline.range.start >= line.start && baseline.range.start <= line.end,
     );
+    const diagnosticLine =
+      diagnosticLineIndex >= 0 ? lines[diagnosticLineIndex] : undefined;
     const insideHeader = baseline.range.start < found.headerEnd;
     let allowedRange: ParserRange;
     if (insideHeader) {
-      const diagnosticLineIndex = lines.findIndex(
-        (line) => baseline.range.start >= line.start && baseline.range.start <= line.end,
-      );
       let segmentStart = diagnosticLineIndex;
       let segmentEnd = diagnosticLineIndex;
       while (

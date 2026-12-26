@@ -121,7 +121,6 @@ describe('LLM validateDocs grammar', () => {
     ]);
   });
 
-
   it('rejects mixed LF and CRLF line endings in candidate docs', () => {
     const { req, target } = targetFor(methodText);
     const mixed = handleValidateDocs(req, target, '## Summary.\r\n## a — param.\n');

@@ -287,7 +287,6 @@ describe('LLM docsContext', () => {
     expect(context.result.totalChars).toBe(total);
   });
 
-
   it('keeps range/text exact for CRLF slices and truncated items', () => {
     const crlf = '@CLASS\r\nDemo\r\n@run[a]\r\n## Old.\r\n## a — param.\r\n  $result[$a]\r\n';
     const fixture = createWorkspace({ 'c.p': crlf });

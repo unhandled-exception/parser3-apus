@@ -161,7 +161,6 @@ describe('LLM fixContext', () => {
     if (scope.ok) expect(scope.result.errors.map((item) => item.code)).toContain('edit.scope_escape');
   });
 
-
   it('excludes header docs from invalid-partial-option allowedEditRange', () => {
     const text = '@CLASS\nDemo\n## Class docs.\n@BASE foo\n@OPTIONS\npartial\n@run[]\n  $result[1]\n';
     const fixture = createWorkspace({ 'pc.p': text });
