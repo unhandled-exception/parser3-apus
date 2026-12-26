@@ -192,7 +192,7 @@ export class KeyService {
       await writeKeyIndex(this.host, { keys: nextKeys });
     } catch {
       if (!existing) {
-        // Восстановить прежний секрет нельзя: удаляем новый секрет и сообщаем об ошибке.
+        // Восстановить прежний секрет нельзя: удаляем новый секрет и сообщаем об ошибке.
         try {
           await this.host.secrets.delete(target.keyId);
         } catch {

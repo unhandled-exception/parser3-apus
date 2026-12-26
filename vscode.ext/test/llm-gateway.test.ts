@@ -472,6 +472,36 @@ describe('llm gateway: consent and keys', () => {
     expect(gateway.getStatus().consent.localDiscovery).toBe(false);
   });
 
+  it('fails closed when the consent store becomes corrupted and computes effective inline mode consistently', async () => {
+    const host = new FakeHost();
+    const gateway = createLlmGateway(host);
+    const profile = localProfile(4560);
+    await gateway.updateSettings({
+      connections: [profile],
+      activeConnection: profile.connectionId,
+      enabled: true,
+      inlineMode: 'auto',
+    });
+    await grantEndpoint(gateway, {
+      features: ['inline_auto'],
+      operations: ['chat'],
+      categories: ['current_code', 'semantic_context'],
+    });
+    expect(gateway.getStatus().effectiveInlineMode).toBe('off');
+    const auto = gateway.beginConsent('inlineAuto', {
+      operations: ['chat'],
+      categories: ['current_code', 'semantic_context'],
+    } as never);
+    if (auto.ok) expect(await gateway.confirmConsent(auto.request)).toEqual({ ok: true });
+    expect(gateway.getStatus().effectiveInlineMode).toBe('auto');
+
+    const identity = deriveHostIdentity(host.identity);
+    host.global.set(identity.consentStoreKey, { schemaVersion: 1, endpoints: 'bad' });
+    const status = gateway.recheckState();
+    expect(status.consent.endpoint).toBe(false);
+    expect(status.consent.inlineAuto).toBe(false);
+  });
+
   it('validates keys, stores them in SecretStorage with a non-secret index, and handles external changes', async () => {
     const host = new FakeHost();
     const gateway = createLlmGateway(host);
@@ -513,6 +543,9 @@ describe('llm gateway: consent and keys', () => {
     host.emitSecretChange(keyId);
     expect(gateway.getStatus().epoch).toBe(beforeEpoch + 1);
 
+    host.secretsMap.delete(keyId);
+    host.emitSecretChange(keyId);
+    await vi.waitFor(() => expect(gateway.getStatus().keyPresent).toBe(false));
     expect(await keys.removeKey('bad-id')).toEqual({ ok: false, code: 'keyIdInvalid' });
     expect(await keys.removeKey(keyId)).toEqual({ ok: true });
     expect(gateway.getStatus().keyPresent).toBe(false);
