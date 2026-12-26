@@ -5,6 +5,7 @@ import type {
   LlmErrorSubkind,
   ProviderPreset,
   ProviderProtocol,
+  ReasoningEffort,
   RequestBuildErrorCode,
 } from '@parser3-apus/llm-contract';
 
@@ -46,6 +47,7 @@ export interface ProviderDescriptor {
   readonly allowBasePathOverride: boolean;
   readonly model?: string;
   readonly fimMode?: FimMode;
+  readonly reasoningEffort?: ReasoningEffort;
 }
 
 export interface LlmError {

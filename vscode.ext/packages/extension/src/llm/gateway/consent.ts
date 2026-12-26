@@ -542,6 +542,9 @@ export function describeEndpointProfile(input: unknown): { ok: true; descriptor:
     model: profile.model ?? '',
     ...(profile.capabilities !== undefined ? { capabilities: profile.capabilities } : {}),
     ...(profile.fimMode !== undefined ? { fimMode: profile.fimMode } : {}),
+    ...(profile.reasoningEffort !== undefined
+      ? { reasoningEffort: profile.reasoningEffort }
+      : {}),
   };
   const resolved = describeConnection(candidate);
   if (!resolved.ok) {

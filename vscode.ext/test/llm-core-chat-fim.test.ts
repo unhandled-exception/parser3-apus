@@ -89,8 +89,66 @@ describe('llm core: chat, FIM and test connection adapters', () => {
           max_tokens: 256,
           temperature: 0.2,
           stream: false,
+          ...(preset === 'ollama' ? { reasoning_effort: 'none' } : {}),
         });
       }
+    }
+
+    const reasoningTargets = [
+      ...(['ollama', 'lmStudio', 'llamaCpp', 'cloudRuEvolution'] as const).map((preset) =>
+        descriptor({ preset, baseUrl: '', model: 'm', reasoningEffort: 'high' }),
+      ),
+      descriptor({
+        connectionId: 'gw-reasoning',
+        label: 'Gateway reasoning',
+        preset: undefined,
+        baseUrl: 'https://gateway.example/openai/v1/',
+        model: 'm',
+        reasoningEffort: 'high',
+      }),
+    ];
+    for (const target of reasoningTargets) {
+      const built = buildChatRequest(target, {
+        model: 'm',
+        messages: [{ role: 'user', content: 'hi' }],
+        maxTokens: 256,
+        temperature: 0.2,
+      });
+      expect(built.ok, target.preset ?? 'custom').toBe(true);
+      if (built.ok) {
+        expect(JSON.parse(built.serializedBody!), target.preset ?? 'custom').toMatchObject({
+          reasoning_effort: 'high',
+        });
+      }
+    }
+
+    const ollamaOverride = descriptor({
+      preset: 'ollama',
+      baseUrl: '',
+      model: 'm',
+      reasoningEffort: 'low',
+    });
+    const overridden = buildChatRequest(ollamaOverride, {
+      model: 'm',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(overridden.ok).toBe(true);
+    if (overridden.ok) {
+      expect(JSON.parse(overridden.serializedBody!)).toMatchObject({ reasoning_effort: 'low' });
+    }
+
+    const deepseekExplicit = buildChatRequest(
+      descriptor({ reasoningEffort: 'high' }),
+      {
+        model: 'deepseek-chat',
+        messages: [{ role: 'user', content: 'hi' }],
+      },
+    );
+    expect(deepseekExplicit.ok).toBe(true);
+    if (deepseekExplicit.ok) {
+      const body = JSON.parse(deepseekExplicit.serializedBody!) as Record<string, unknown>;
+      expect(body.thinking).toEqual({ type: 'disabled' });
+      expect(body.reasoning_effort).toBeUndefined();
     }
 
     const gateway = descriptor({
@@ -195,6 +253,19 @@ describe('llm core: chat, FIM and test connection adapters', () => {
         thinking: { type: 'disabled' },
       });
     }
+    const ollama = descriptor({ preset: 'ollama', baseUrl: '', model: 'qwen2.5-coder:7b' });
+    const ollamaChat = buildTestConnectionRequest(ollama, 'post-chat', 'qwen2.5-coder:7b');
+    expect(ollamaChat.ok).toBe(true);
+    if (ollamaChat.ok) {
+      expect(JSON.parse(ollamaChat.serializedBody!)).toEqual({
+        model: 'qwen2.5-coder:7b',
+        messages: [{ role: 'system', content: 'ping' }],
+        max_tokens: 1,
+        temperature: 0,
+        stream: false,
+        reasoning_effort: 'none',
+      });
+    }
     expect(buildTestConnectionRequest(target, 'post-chat', '')).toMatchObject({
       ok: false,
       code: 'invalidRequest',
@@ -245,15 +316,49 @@ describe('llm core: chat, FIM and test connection adapters', () => {
         { allowEmptyContent: true },
       ),
     ).toMatchObject({ ok: true, text: '' });
-    for (const field of ['reasoning_content', 'tool_calls', 'refusal']) {
-      const value = field === 'reasoning_content' ? 'thinking' : field === 'tool_calls' ? [{}] : 'no';
+    const forbiddenFields: Array<[string, unknown, unknown]> = [
+      ['reasoning', 'thinking', ''],
+      ['thinking', 'thinking', ''],
+      ['reasoning_content', 'thinking', ''],
+      ['tool_calls', [{}], []],
+      ['refusal', 'no', null],
+    ];
+    for (const [field, nonEmpty, empty] of forbiddenFields) {
       expect(
         parseChatResponse({
-          choices: [{ message: { content: 'x', [field]: value }, finish_reason: 'stop' }],
+          choices: [{ message: { content: 'x', [field]: nonEmpty }, finish_reason: 'stop' }],
         }),
         field,
       ).toMatchObject({ ok: false, error: { kind: 'invalidResponse', subkind: 'unexpectedField' } });
+      expect(
+        parseChatResponse({
+          choices: [{ message: { content: 'x', [field]: empty }, finish_reason: 'stop' }],
+        }),
+        `${field} empty`,
+      ).toEqual({ ok: true, text: 'x' });
     }
+    for (const content of ['<think>hidden', 'answer <think> hidden', '  <think>  ']) {
+      expect(
+        parseChatResponse({
+          choices: [{ message: { content }, finish_reason: 'stop' }],
+        }),
+        content,
+      ).toMatchObject({ ok: false, error: { kind: 'invalidResponse', subkind: 'unexpectedField' } });
+    }
+    for (const content of [' ', '\n\t  ', '   \n']) {
+      expect(
+        parseChatResponse({
+          choices: [{ message: { content }, finish_reason: 'stop' }],
+        }),
+        JSON.stringify(content),
+      ).toMatchObject({ ok: false, error: { kind: 'invalidResponse', subkind: 'empty' } });
+    }
+    expect(
+      parseChatResponse(
+        { choices: [{ message: { content: '   ' }, finish_reason: 'stop' }] },
+        { allowEmptyContent: true },
+      ),
+    ).toMatchObject({ ok: true, text: '   ' });
     expect(
       parseChatResponse({
         choices: [{ message: { content: 'x' }, finish_reason: 'stop' }],
@@ -263,6 +368,10 @@ describe('llm core: chat, FIM and test connection adapters', () => {
     expect(parseTextCompletionResponse({ choices: [{ text: 'abc', finish_reason: 'stop' }] })).toEqual({
       ok: true,
       text: 'abc',
+    });
+    expect(parseTextCompletionResponse({ choices: [{ text: '   ', finish_reason: 'stop' }] })).toEqual({
+      ok: true,
+      text: '   ',
     });
   });
 

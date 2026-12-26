@@ -16,11 +16,13 @@ import {
   PROVIDER_IDS,
   PROVIDER_PRESETS,
   PROVIDER_PROTOCOLS,
+  REASONING_EFFORTS,
   isConnectionId,
   isConnectionProfile,
   isProviderId,
   isProviderPreset,
   isProviderProtocol,
+  isReasoningEffort,
   llmCapabilities,
 } from '@parser3-apus/llm-contract';
 import { DIAGNOSTIC_RULE_IDS } from '../packages/server/src/diagnostics';
@@ -38,8 +40,9 @@ function parserErrorCodes(): string[] {
 
 describe('llm-contract', () => {
   it('keeps contract constants and capability allowlists in sync', () => {
-    expect(LLM_CONTRACT_VERSION).toBe(2);
+    expect(LLM_CONTRACT_VERSION).toBe(3);
     expect(LLM_UNSUPPORTED_CONTRACT_VERSION_CODE).toBe(-32010);
+    expect(REASONING_EFFORTS).toEqual(['none', 'low', 'medium', 'high']);
     expect(MAX_ENDPOINT_CONSENTS).toBe(20);
     expect(PROVIDER_IDS).toEqual(['openaiCompatible']);
     expect(PROVIDER_IDS).not.toContain('custom');
@@ -86,7 +89,7 @@ describe('llm-contract', () => {
       expect(FIX_RULE_IDS).not.toContain(excluded);
     }
     expect(llmCapabilities()).toEqual({
-      contractVersion: 2,
+      contractVersion: 3,
       fixWithAi: {
         ruleIds: FIX_RULE_IDS,
         parserSyntaxCodes: PARSER_SYNTAX_CODES,
@@ -111,9 +114,13 @@ describe('llm-contract', () => {
     expect(isConnectionId('-leading')).toBe(false);
     expect(isConnectionId('has space')).toBe(false);
     expect(isConnectionId('x'.repeat(65))).toBe(false);
+    expect(isReasoningEffort('none')).toBe(true);
+    expect(isReasoningEffort('high')).toBe(true);
+    expect(isReasoningEffort('max')).toBe(false);
+    expect(isReasoningEffort('')).toBe(false);
   });
 
-  it('validates the v2 connection profile schema fail-closed', () => {
+  it('validates the v3 connection profile schema fail-closed', () => {
     const full = {
       connectionId: 'work-deepseek',
       label: 'Work DeepSeek',
@@ -123,8 +130,12 @@ describe('llm-contract', () => {
       model: 'deepseek-chat',
       capabilities: { chat: true, fim: true, models: true },
       fimMode: 'deepseek-suffix',
+      reasoningEffort: 'high',
     };
     expect(isConnectionProfile(full)).toBe(true);
+    for (const reasoningEffort of REASONING_EFFORTS) {
+      expect(isConnectionProfile({ ...full, reasoningEffort }), reasoningEffort).toBe(true);
+    }
     expect(
       isConnectionProfile({
         connectionId: 'local-qwen',
@@ -153,6 +164,9 @@ describe('llm-contract', () => {
     expect(isConnectionProfile({ ...full, capabilities: { unknown: true } })).toBe(false);
     expect(isConnectionProfile({ ...full, fimMode: 'streaming' })).toBe(false);
     expect(isConnectionProfile({ ...full, fimMode: 'suffix-api' })).toBe(false);
+    expect(isConnectionProfile({ ...full, reasoningEffort: 'max' })).toBe(false);
+    expect(isConnectionProfile({ ...full, reasoningEffort: '' })).toBe(false);
+    expect(isConnectionProfile({ ...full, reasoningEffort: null })).toBe(false);
     expect(isConnectionProfile({ ...full, connectionId: '' })).toBe(false);
     expect(isConnectionProfile({ ...full, connectionId: 'has space' })).toBe(false);
     expect(isConnectionProfile({ ...full, label: '' })).toBe(false);

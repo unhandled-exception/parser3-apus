@@ -159,7 +159,16 @@ describe('llm core: URL contract and providers', () => {
       paths: { chat: 'v1/chat/completions', fim: 'api/generate', models: 'api/tags' },
       modelsParser: 'ollama',
       localOnly: true,
+      reasoningEffort: 'none',
     });
+    expect(deepseek.ok && deepseek.descriptor.reasoningEffort).toBeUndefined();
+    expect(custom.ok && custom.descriptor.reasoningEffort).toBeUndefined();
+    const explicitReasoning = describeConnection(profile({ reasoningEffort: 'medium' }));
+    expect(explicitReasoning.ok && explicitReasoning.descriptor.reasoningEffort).toBe('medium');
+    const ollamaOverride = describeConnection(
+      profile({ preset: 'ollama', baseUrl: '', model: 'qwen2.5-coder:7b', reasoningEffort: 'high' }),
+    );
+    expect(ollamaOverride.ok && ollamaOverride.descriptor.reasoningEffort).toBe('high');
     expect(
       describeConnection(profile({ preset: 'lmStudio', baseUrl: 'http://127.0.0.1:1235/' })),
     ).toMatchObject({ ok: true });
@@ -192,6 +201,12 @@ describe('llm core: URL contract and providers', () => {
       describeConnection({
         ...profile(),
         protocol: 'openaiResponses' as ConnectionProfile['protocol'],
+      }).ok,
+    ).toBe(false);
+    expect(
+      describeConnection({
+        ...profile(),
+        reasoningEffort: 'max' as ConnectionProfile['reasoningEffort'],
       }).ok,
     ).toBe(false);
   });
