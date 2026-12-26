@@ -609,7 +609,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     }
     const catalog: NormalizedSnapshot | undefined =
       project?.getSnapshot() ?? catalogManager?.getSnapshot();
-    if (!catalog) {
+    if (!catalog && mode === 'workspaceRequired') {
       return indexNotReady();
     }
     const file: RequestFile = {
