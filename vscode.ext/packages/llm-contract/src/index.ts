@@ -507,8 +507,13 @@ export const FEATURE_CONTEXT_CONTRACT: Readonly<
 > = Object.freeze({
   docs: Object.freeze({
     requiredConsentCategories: freezeCategories('current_code', 'semantic_context'),
-    requiredItems: freezeLabels('target_signature', 'class_header'),
-    conditionalRequiredItems: freezeLabels('target_docs', 'option_model'),
+    requiredItems: freezeLabels(),
+    conditionalRequiredItems: freezeLabels(
+      'target_signature',
+      'target_docs',
+      'class_header',
+      'option_model',
+    ),
     allowedCategories: freezeCategories('current_code', 'semantic_context', 'file_paths'),
     allowedLabels: freezeLabels(...DOCS_LABELS),
   }),

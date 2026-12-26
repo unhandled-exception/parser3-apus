@@ -80,8 +80,15 @@ describe('LLM read-only document snapshots', () => {
     expect(project.knownFieldNamesCache.size).toBe(0);
     expect(project.knownMemberNamesCache.size).toBe(0);
     const req = requestFor(fixture, 'a.p');
+    const updateDoc = vi.spyOn(project, 'updateOpenDocument');
+    const updateDocAsync = vi.spyOn(project, 'updateOpenDocumentAsync');
+    const refreshAsync = vi.spyOn(project, 'refreshMetadataAsync');
     const context = handleDocsContext(req, posOf(text, '@run', 2), undefined);
     expect(context.ok).toBe(true);
+    expect(updateDoc).not.toHaveBeenCalled();
+    expect(updateDocAsync).not.toHaveBeenCalled();
+    expect(refreshAsync).not.toHaveBeenCalled();
+    expect(project.overlays.size).toBe(0);
     expect(project.knownFieldNamesCache.size).toBe(0);
     expect(project.knownStorageFieldNamesCache.size).toBe(0);
     expect(project.methodReturnTypesCache.size).toBe(0);

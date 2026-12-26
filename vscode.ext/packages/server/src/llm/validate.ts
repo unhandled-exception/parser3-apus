@@ -57,6 +57,7 @@ import {
   inRequestScope,
   isCancelled,
   methodBodySlice,
+  methodSignatureText,
   okEnvelope,
   rangeEndpointsLoose,
   rangeOffsets,
@@ -199,6 +200,11 @@ function validateDocsLinesCore(
   if (typeof candidate !== 'string') {
     add('doc.empty', 'Документация не может быть пустой', 0);
     return finish();
+  }
+  const hasCrLf = candidate.includes('\r\n');
+  const withoutCrLf = candidate.replace(/\r\n/g, '');
+  if (hasCrLf && withoutCrLf.includes('\n')) {
+    add('doc.control_char', 'Смешанные переводы строк в ##-документации', 0);
   }
   const normalized = candidate.replace(/\r\n/g, '\n');
   const hasLoneCr = /\r/.test(normalized);
@@ -626,6 +632,7 @@ function validateDeclarationsAndBody(
   targetMethod: MethodDeclaration | undefined,
   targetClass: ClassDeclaration | undefined,
   isDocsOnly: boolean,
+  isSyntaxRange: boolean,
   baselineFile: IndexedFile,
   candidateFile: IndexedFile,
   candidateText: string,
@@ -692,6 +699,13 @@ function validateDeclarationsAndBody(
     if (!candidateTarget) {
       add('edit.declaration_change', 'Правка удаляет или переименовывает целевой метод');
       return;
+    }
+    if (
+      !isSyntaxRange &&
+      methodSignatureText(baselineFile, targetMethod) !==
+        methodSignatureText(candidateFile, candidateTarget)
+    ) {
+      add('edit.declaration_change', 'Правка меняет сигнатуру целевого метода');
     }
     const baseBody = methodBodySlice(baselineFile, targetMethod);
     const candBody = methodBodySlice(candidateFile, candidateTarget);
@@ -1058,6 +1072,7 @@ function handleValidateCandidateEditInner(
     targetResolution.method,
     targetResolution.classDecl,
     target.kind === 'docsBlock',
+    target.kind === 'syntaxRange',
     baseFile,
     candidateBuilt.file,
     candidateText,

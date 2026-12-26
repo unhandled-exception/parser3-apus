@@ -201,14 +201,32 @@ export function computeFixTarget(
     const insideHeader = baseline.range.start < found.headerEnd;
     let allowedRange: ParserRange;
     if (insideHeader) {
-      let allowedEnd = found.headerEnd;
+      const diagnosticLineIndex = lines.findIndex(
+        (line) => baseline.range.start >= line.start && baseline.range.start <= line.end,
+      );
+      let segmentStart = diagnosticLineIndex;
+      let segmentEnd = diagnosticLineIndex;
       while (
-        allowedEnd > found.start &&
-        (text[allowedEnd - 1] === '\n' || text[allowedEnd - 1] === '\r')
+        segmentStart > 0 &&
+        lines[segmentStart - 1]!.start >= found.start &&
+        !lines[segmentStart - 1]!.content.startsWith('##')
       ) {
-        allowedEnd--;
+        segmentStart--;
       }
-      allowedRange = { start: found.start, end: Math.max(found.start, allowedEnd) };
+      while (
+        segmentEnd + 1 < lines.length &&
+        lines[segmentEnd + 1]!.start < found.headerEnd &&
+        !lines[segmentEnd + 1]!.content.startsWith('##')
+      ) {
+        segmentEnd++;
+      }
+      while (segmentEnd > segmentStart && lines[segmentEnd]!.content.trim() === '') {
+        segmentEnd--;
+      }
+      allowedRange = {
+        start: lines[segmentStart]!.start,
+        end: lines[segmentEnd]!.start + lines[segmentEnd]!.content.length,
+      };
     } else if (diagnosticLine) {
       allowedRange = {
         start: diagnosticLine.start,

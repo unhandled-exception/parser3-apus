@@ -1584,10 +1584,6 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (token.isCancellationRequested) {
       throw new ResponseError(-32800, 'Request cancelled');
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    if (token.isCancellationRequested) {
-      throw new ResponseError(-32800, 'Request cancelled');
-    }
     const snapshotResult = getLlmSnapshot(params.uri, params.version);
     if (!snapshotResult.ok) return snapshotResult.envelope as LlmEnvelope<T>;
     const requestResult = buildLlmRequest(snapshotResult.snapshot, mode);

@@ -188,10 +188,44 @@ export function truncateText(text: string, maxChars: number): { text: string; tr
   if (text.length <= maxChars) return { text, truncated: false };
   let end = Math.max(0, maxChars);
   if (end > 0 && end < text.length) {
+    if (text[end - 1] === '\r' && text[end] === '\n') end -= 1;
     const code = text.charCodeAt(end - 1);
     if (code >= 0xd800 && code <= 0xdbff) end -= 1;
   }
   return { text: text.slice(0, end), truncated: true };
+}
+
+export function truncateContextItem(
+  item: ContextItem,
+  maxChars: number,
+): ContextItem | undefined {
+  const truncated = truncateText(item.text, maxChars);
+  if (!truncated.text) return undefined;
+  if (!item.range) {
+    return { ...item, text: truncated.text, truncated: true };
+  }
+  const start = item.range.start;
+  let line = start.line;
+  let character = start.character;
+  for (let index = 0; index < truncated.text.length; index++) {
+    const ch = truncated.text[index]!;
+    if (ch === '\n') {
+      line++;
+      character = 0;
+    } else if (ch === '\r') {
+      if (truncated.text[index + 1] === '\n') continue;
+      line++;
+      character = 0;
+    } else {
+      character++;
+    }
+  }
+  return {
+    ...item,
+    text: truncated.text,
+    range: { start, end: { line, character } },
+    truncated: true,
+  };
 }
 
 export function contextItem(input: {
@@ -495,6 +529,7 @@ export function catalogFactForClass(req: LlmRequestBase, className: string): Cat
 export function docsForMethodFromLines(
   lines: TextLine[],
   method: MethodDeclaration,
+  fileText?: string,
 ): { text: string; start: number; end: number; lines: TextLine[] } | undefined {
   const signatureLine = lineIndexContaining(lines, method.range.start);
   if (signatureLine < 0) return undefined;
@@ -533,7 +568,7 @@ export function docsForMethodFromLines(
     lines: collected,
     start: first.start,
     end: last.start + last.content.length,
-    text: textOf(collected, 0, collected.length - 1),
+    text: fileText ? fileText.slice(first.start, last.start + last.content.length) : textOf(collected, 0, collected.length - 1),
   };
 }
 
@@ -550,23 +585,4 @@ export function currentRequestFile(req: LlmRequestBase): IndexedFile {
     parse: req.file.parsed,
     external: false,
   };
-}
-
-export function isProvenanceSourceAllowed(
-  req: LlmRequestBase,
-  source: string,
-  uri: string,
-): boolean {
-  if (source === 'catalogUser') return false;
-  if (source === 'catalogBuiltin') return uri === 'parser3-apus-catalog://builtin';
-  if (source === 'catalogProject') {
-    return req.project
-      ? uri.startsWith(pathToFileURL(req.project.root).href)
-      : false;
-  }
-  if (source === 'untitled') return uri === req.file.uri;
-  if (source === 'workspace') {
-    return req.project ? uri.startsWith('file://') : req.file.source === 'workspace' && uri === req.file.uri;
-  }
-  return false;
 }

@@ -130,7 +130,7 @@ export function docsDocumentItem(
     source: current.source,
     uri: current.uri,
     range: lspRange(req.file.text, start, end),
-    text: resolved.docsText ?? '',
+    text: req.file.text.slice(start, end),
     category: 'current_code',
   });
 }
@@ -208,16 +208,16 @@ function handleDocsContextInner(
     const signature = signatureItem(req, file, method);
     mandatory.add(signature.id);
     items.push(signature);
-    const classHeader = (() => {
-      const decl = currentClassDecl(req, method.className);
-      return decl ? headerItemForClass(req, decl, 'class_header') : undefined;
-    })();
-    if (classHeader) items.push(classHeader);
     const docs = docsDocumentItem(req, resolved);
     if (docs) {
       mandatory.add(docs.id);
       items.push(docs);
     }
+    const classHeader = (() => {
+      const decl = currentClassDecl(req, method.className);
+      return decl ? headerItemForClass(req, decl, 'class_header') : undefined;
+    })();
+    if (classHeader) items.push(classHeader);
     const declaration: ProjectMethodDeclaration = { file, method };
     const optionModels = collectOptionModels(req, [declaration], { required: true });
     if (!optionModels.ok) {
@@ -241,17 +241,17 @@ function handleDocsContextInner(
     }
   } else if (resolved.classDecl) {
     const decl = resolved.classDecl;
+    const docs = docsDocumentItem(req, resolved);
+    if (docs) {
+      mandatory.add(docs.id);
+      items.push(docs);
+    }
     const header = headerItemForClass(req, decl, 'class_header');
     if (!header) {
       return errorEnvelope('noTarget', req.file.uri, req.file.version);
     }
     mandatory.add(header.id);
     items.push(header);
-    const docs = docsDocumentItem(req, resolved);
-    if (docs) {
-      mandatory.add(docs.id);
-      items.push(docs);
-    }
     const declarations = classMethodDeclarations(req, decl.name);
     const optionModels = collectOptionModels(req, declarations, { required: true });
     if (!optionModels.ok) {

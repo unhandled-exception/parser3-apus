@@ -43,6 +43,7 @@ import {
   okEnvelope,
   positionOffsetStrict,
   rangeOffsets,
+  truncateContextItem,
   truncateText,
 } from './shared';
 
@@ -387,22 +388,18 @@ function handleInlineContextInner(
   }
   // Префикс с нейтральной границей начала.
   const rawPrefixStart = Math.max(0, offset - maxPrefix);
-  const prefixStart = rawPrefixStart > 0
+  let prefixStart = rawPrefixStart > 0
     ? neutralPrefixStart(req, rawPrefixStart, offset)
     : rawPrefixStart;
-  let prefixText = text.slice(prefixStart, offset);
   let prefixTruncated = offset > maxPrefix || prefixStart > rawPrefixStart;
-  if (prefixText && prefixStart > 0) {
+  if (prefixStart > 0 && prefixStart < offset) {
     const code = text.charCodeAt(prefixStart);
     if (code >= 0xdc00 && code <= 0xdfff) {
-      prefixText = prefixText.slice(1);
+      prefixStart++;
       prefixTruncated = true;
     }
   }
-  if (prefixText.length > MAX_ITEM_CHARS) {
-    prefixText = truncateText(prefixText, MAX_ITEM_CHARS).text;
-    prefixTruncated = true;
-  }
+  const prefixText = text.slice(prefixStart, offset);
   // Суффикс режется с конца.
   let suffixEnd = Math.min(text.length, offset + maxSuffix);
   let suffixTruncated = suffixEnd < text.length;
@@ -466,9 +463,9 @@ function handleInlineContextInner(
     const maxForItem = Math.min(MAX_ITEM_CHARS, remaining);
     if (maxForItem <= 0) continue;
     if (item.text.length > maxForItem) {
-      const truncated = truncateText(item.text, maxForItem);
-      if (!truncated.text) continue;
-      items.push({ ...item, text: truncated.text, truncated: true });
+      const truncated = truncateContextItem(item, maxForItem);
+      if (!truncated) continue;
+      items.push(truncated);
       used += truncated.text.length;
     } else {
       items.push(item);
@@ -479,7 +476,10 @@ function handleInlineContextInner(
     prefix.text.length + suffix.text.length + items.reduce((sum, item) => sum + item.text.length, 0);
   return okEnvelope(req.file.uri, req.file.version, {
     eligible: true,
-    template: req.file.isTemplate,
+    template:
+      req.file.isTemplate ||
+      req.file.parsed.isTemplate ||
+      (req.file.source === 'untitled' && /(^|\n)#@[A-Za-z]/.test(req.file.text)),
     prefix,
     suffix,
     items,

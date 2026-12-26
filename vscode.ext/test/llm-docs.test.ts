@@ -287,6 +287,53 @@ describe('LLM docsContext', () => {
     expect(context.result.totalChars).toBe(total);
   });
 
+
+  it('keeps range/text exact for CRLF slices and truncated items', () => {
+    const crlf = '@CLASS\r\nDemo\r\n@run[a]\r\n## Old.\r\n## a — param.\r\n  $result[$a]\r\n';
+    const fixture = createWorkspace({ 'c.p': crlf });
+    const req = requestFor(fixture, 'c.p');
+    const context = handleDocsContext(req, posOf(crlf, '@run', 2), 120);
+    expect(context.ok).toBe(true);
+    if (!context.ok) return;
+    const { positionToOffset } = require('@parser3-apus/parser') as typeof import('@parser3-apus/parser');
+    for (const item of context.result.items) {
+      if (!item.range || item.uri !== req.file.uri) continue;
+      const start = positionToOffset(crlf, item.range.start);
+      const end = positionToOffset(crlf, item.range.end);
+      expect(crlf.slice(start, end), item.id).toBe(item.text);
+    }
+  });
+
+  it('validates assembled docs edits for class anchors, placeholders and CRLF', () => {
+    for (const eol of ['\n', '\r\n'] as const) {
+      const text = `@CLASS${eol}Demo${eol}${eol}@BASE foo${eol}@run[]${eol}  $result[1]${eol}`;
+      const fixture = createWorkspace({ 'cls.p': text });
+      const req = requestFor(fixture, 'cls.p');
+      const context = handleDocsContext(req, posOf(text, 'Demo', 1), undefined);
+      if (!context.ok || context.result.target.kind !== 'class') throw new Error('no class target');
+      const anchor = context.result.target.anchor;
+      expect(anchor.mode).toBe('insertAfterClassName');
+      const newText = anchorText(anchor, ['## Class docs.', '## Second line.']);
+      const result = handleValidateDocsEdit(req, context.result.target, {
+        range: anchor.editRange,
+        newText,
+      });
+      expect(result.ok && result.result.valid, eol === '\n' ? 'lf' : 'crlf').toBe(true);
+    }
+    const placeholder = '@CLASS\nDemo\n@run[a]\n##\n  $result[$a]\n';
+    const fixture = createWorkspace({ 'ph.p': placeholder });
+    const req = requestFor(fixture, 'ph.p');
+    const context = handleDocsContext(req, posOf(placeholder, '@run', 2), undefined);
+    if (!context.ok) throw new Error('no placeholder target');
+    const anchor = context.result.target.anchor;
+    const newText = anchor.prefix + '## Docs.\n## a — param.' + anchor.suffix;
+    const result = handleValidateDocsEdit(req, context.result.target, {
+      range: anchor.editRange,
+      newText,
+    });
+    expect(result.ok && result.result.valid).toBe(true);
+  });
+
   it('enforces maxChars for mandatory items and truncates optional items', () => {
     const fixture = createWorkspace({ 'a.p': text });
     const req = requestFor(fixture, 'a.p');

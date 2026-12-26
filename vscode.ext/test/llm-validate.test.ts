@@ -121,6 +121,17 @@ describe('LLM validateDocs grammar', () => {
     ]);
   });
 
+
+  it('rejects mixed LF and CRLF line endings in candidate docs', () => {
+    const { req, target } = targetFor(methodText);
+    const mixed = handleValidateDocs(req, target, '## Summary.\r\n## a — param.\n');
+    expect(mixed.ok).toBe(true);
+    if (mixed.ok) {
+      expect(mixed.result.valid).toBe(false);
+      expect(mixed.result.errors.map((item) => item.code)).toContain('doc.control_char');
+    }
+  });
+
   it('enforces class grammar and early limits with errorsTruncated', () => {
     const classText = '@CLASS\nDemo\n@BASE foo\n@run[]\n  $result[1]\n';
     const fixture = createWorkspace({ 'c.p': classText });

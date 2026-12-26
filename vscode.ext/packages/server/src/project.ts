@@ -951,6 +951,15 @@ export class ProjectIndex {
     this.methodReturnInferenceStack = new Set();
     this.aliasInferenceStack = new Set();
     this.optionLiteralTrueKeys = new WeakMap();
+    this.assignedPropertyTypes = new Map();
+    this.constructorOptionFieldTypes = new Map();
+    this.constructorOptionUnknownFields = new Map();
+    this.constructorManagedFieldsByClass = new Map();
+    this.foreachBindingsByFile = new Map();
+    this.hashKeyDeclarationsByFile = new Map();
+    this.variableClassTypes = new Map();
+    this.ormFieldNamesByClass = new Map();
+    this.coreDefinitions = [];
     this.visibleFilesCache = undefined;
     this.ormFieldDeclarationsCache = undefined;
     this.gitignore = new GitignoreMatcher(
@@ -983,6 +992,15 @@ export class ProjectIndex {
       methodReturnInferenceStack: this.methodReturnInferenceStack,
       aliasInferenceStack: this.aliasInferenceStack,
       optionLiteralTrueKeys: this.optionLiteralTrueKeys,
+      assignedPropertyTypes: this.assignedPropertyTypes,
+      constructorOptionFieldTypes: this.constructorOptionFieldTypes,
+      constructorOptionUnknownFields: this.constructorOptionUnknownFields,
+      constructorManagedFieldsByClass: this.constructorManagedFieldsByClass,
+      foreachBindingsByFile: this.foreachBindingsByFile,
+      hashKeyDeclarationsByFile: this.hashKeyDeclarationsByFile,
+      variableClassTypes: this.variableClassTypes,
+      ormFieldNamesByClass: this.ormFieldNamesByClass,
+      coreDefinitions: this.coreDefinitions,
       visibleFilesCache: this.visibleFilesCache,
       ormFieldDeclarationsCache: this.ormFieldDeclarationsCache,
       gitignore: this.gitignore,
@@ -1004,6 +1022,15 @@ export class ProjectIndex {
       this.methodReturnInferenceStack = saved.methodReturnInferenceStack;
       this.aliasInferenceStack = saved.aliasInferenceStack;
       this.optionLiteralTrueKeys = saved.optionLiteralTrueKeys;
+      this.assignedPropertyTypes = saved.assignedPropertyTypes;
+      this.constructorOptionFieldTypes = saved.constructorOptionFieldTypes;
+      this.constructorOptionUnknownFields = saved.constructorOptionUnknownFields;
+      this.constructorManagedFieldsByClass = saved.constructorManagedFieldsByClass;
+      this.foreachBindingsByFile = saved.foreachBindingsByFile;
+      this.hashKeyDeclarationsByFile = saved.hashKeyDeclarationsByFile;
+      this.variableClassTypes = saved.variableClassTypes;
+      this.ormFieldNamesByClass = saved.ormFieldNamesByClass;
+      this.coreDefinitions = saved.coreDefinitions;
       this.visibleFilesCache = saved.visibleFilesCache;
       this.ormFieldDeclarationsCache = saved.ormFieldDeclarationsCache;
       this.gitignore = saved.gitignore;

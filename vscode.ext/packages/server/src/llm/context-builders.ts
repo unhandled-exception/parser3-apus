@@ -16,6 +16,7 @@ import {
   catalogFactForClass,
   catalogFactForMethod,
   contextItem,
+  truncateContextItem,
   currentSourceUri,
   docsForMethodFromLines,
   lspRange,
@@ -45,6 +46,7 @@ export function collectOptionModels(
         isOption = isOptionParameter(req.project, declaration, index);
         if (isOption) {
           model = resolveOptionUsage(req.project, declaration, index);
+          if (!model) return { ok: false, items: [] };
         }
       } else if (isOptionParameterName(parameter.name)) {
         return { ok: false, items: [] };
@@ -120,6 +122,7 @@ export function collectCalleeItems(
   }
   const items: ContextItem[] = [];
   declarations.forEach((declaration, index) => {
+    if (items.length >= maxCallees) return;
     const signature = methodSignatureText(declaration.file, declaration.method);
     if (!signature) return;
     const lines = splitTextLines(declaration.file.text);
@@ -132,12 +135,13 @@ export function collectCalleeItems(
         source: 'workspace',
         uri: declaration.file.uri,
         range: lspRange(declaration.file.text, span.start, span.end),
-        text: declaration.file.text.slice(span.start, span.end).replace(/\r$/, ''),
+        text: declaration.file.text.slice(span.start, span.end),
         category: 'semantic_context',
       }),
     );
     if (options.inline) return;
-    const docs = docsForMethodFromLines(lines, declaration.method);
+    if (items.length >= maxCallees) return;
+    const docs = docsForMethodFromLines(lines, declaration.method, declaration.file.text);
     if (docs) {
       items.push(
         contextItem({
@@ -146,7 +150,7 @@ export function collectCalleeItems(
           source: 'workspace',
           uri: declaration.file.uri,
           range: lspRange(declaration.file.text, docs.start, docs.end),
-          text: docs.text,
+          text: declaration.file.text.slice(docs.start, docs.end),
           category: 'semantic_context',
         }),
       );
@@ -228,7 +232,7 @@ export function collectNeighborDocsItems(
   const items: ContextItem[] = [];
   for (const method of ordered) {
     if (items.length >= limit) break;
-    const docs = docsForMethodFromLines(lines, method);
+    const docs = docsForMethodFromLines(lines, method, file.text);
     if (!docs) continue;
     items.push(
       contextItem({
@@ -237,7 +241,7 @@ export function collectNeighborDocsItems(
         source: 'workspace',
         uri: file.uri,
         range: lspRange(file.text, docs.start, docs.end),
-        text: docs.text,
+        text: file.text.slice(docs.start, docs.end),
         category: 'semantic_context',
       }),
     );
@@ -253,6 +257,7 @@ export function collectClassMethodItems(
 ): ContextItem[] {
   const maxItems = options.maxItems ?? 32;
   const items: ContextItem[] = [];
+  let itemIndex = 0;
   if (!req.project) {
     for (const method of declFile.parse.symbols.methods) {
       if (method.implicitMain || method.className !== className) continue;
@@ -261,26 +266,26 @@ export function collectClassMethodItems(
       const sigRange = methodSignatureLineRange(declFile.text, method);
       items.push(
         contextItem({
-          id: `callee_signature:local:${method.name}`,
+          id: `callee_signature:local:${itemIndex++}`,
           label: 'callee_signature',
           source: currentSourceUri(req).source,
           uri: declFile.uri,
           range: lspRange(declFile.text, sigRange.start, sigRange.end),
-          text: declFile.text.slice(sigRange.start, sigRange.end).replace(/\r$/, ''),
+          text: declFile.text.slice(sigRange.start, sigRange.end),
           category: 'semantic_context',
         }),
       );
       if (items.length >= maxItems) return items;
-      const docs = docsForMethodFromLines(splitTextLines(declFile.text), method);
+      const docs = docsForMethodFromLines(splitTextLines(declFile.text), method, declFile.text);
       if (docs) {
         items.push(
           contextItem({
-            id: `callee_docs:local:${method.name}`,
+            id: `callee_docs:local:${itemIndex++}`,
             label: 'callee_docs',
             source: currentSourceUri(req).source,
             uri: declFile.uri,
             range: lspRange(declFile.text, docs.start, docs.end),
-            text: docs.text,
+            text: declFile.text.slice(docs.start, docs.end),
             category: 'semantic_context',
           }),
         );
@@ -300,27 +305,27 @@ export function collectClassMethodItems(
       const label = options.inline ? 'inline_callee' : 'callee_signature';
       items.push(
         contextItem({
-          id: `${label}:class:${name}`,
+          id: `${label}:class:${itemIndex++}`,
           label,
           source: 'workspace',
           uri: declaration.file.uri,
           range: lspRange(declaration.file.text, span.start, span.end),
-          text: declaration.file.text.slice(span.start, span.end).replace(/\r$/, ''),
+          text: declaration.file.text.slice(span.start, span.end),
           category: 'semantic_context',
         }),
       );
       if (items.length >= maxItems) return items;
       if (!options.inline) {
-        const docs = docsForMethodFromLines(lines, declaration.method);
+        const docs = docsForMethodFromLines(lines, declaration.method, declaration.file.text);
         if (docs) {
           items.push(
             contextItem({
-              id: `callee_docs:class:${name}`,
+              id: `callee_docs:class:${itemIndex++}`,
               label: 'callee_docs',
               source: 'workspace',
               uri: declaration.file.uri,
               range: lspRange(declaration.file.text, docs.start, docs.end),
-              text: docs.text,
+              text: declaration.file.text.slice(docs.start, docs.end),
               category: 'semantic_context',
             }),
           );
@@ -343,31 +348,37 @@ export function applyItemBudget(
   mandatoryIds: ReadonlySet<string>,
   maxChars: number,
 ): BudgetResult {
-  const mandatory = items.filter((item) => mandatoryIds.has(item.id));
-  const optional = items.filter((item) => !mandatoryIds.has(item.id));
-  if (mandatory.length > MAX_ITEMS) return { ok: false, items: [], totalChars: 0 };
+  if (items.length > MAX_ITEMS) return { ok: false, items: [], totalChars: 0 };
+  let mandatoryTotal = 0;
+  for (const item of items) {
+    if (!mandatoryIds.has(item.id)) continue;
+    if (item.text.length > MAX_ITEM_CHARS) return { ok: false, items: [], totalChars: 0 };
+    mandatoryTotal += item.text.length;
+  }
+  if (mandatoryTotal > maxChars) return { ok: false, items: [], totalChars: 0 };
+  let remainingOptional = maxChars - mandatoryTotal;
   let total = 0;
   const output: ContextItem[] = [];
-  for (const item of mandatory) {
-    if (item.text.length > MAX_ITEM_CHARS) return { ok: false, items: [], totalChars: 0 };
-    total += item.text.length;
-    if (total > maxChars) return { ok: false, items: [], totalChars: 0 };
-    output.push(item);
-  }
-  for (const item of optional) {
+  for (const item of items) {
+    if (mandatoryIds.has(item.id)) {
+      output.push(item);
+      total += item.text.length;
+      continue;
+    }
     if (output.length >= MAX_ITEMS) break;
-    const remaining = maxChars - total;
-    if (remaining <= 0) break;
-    const maxForItem = Math.min(MAX_ITEM_CHARS, remaining);
+    if (remainingOptional <= 0) continue;
+    const maxForItem = Math.min(MAX_ITEM_CHARS, remainingOptional);
+    if (maxForItem <= 0) continue;
     if (item.text.length > maxForItem) {
-      if (maxForItem <= 0) continue;
-      const truncated = truncateText(item.text, maxForItem);
-      if (!truncated.text) continue;
-      output.push({ ...item, text: truncated.text, truncated: true });
+      const truncated = truncateContextItem(item, maxForItem);
+      if (!truncated) continue;
+      output.push(truncated);
       total += truncated.text.length;
+      remainingOptional -= truncated.text.length;
     } else {
       output.push(item);
       total += item.text.length;
+      remainingOptional -= item.text.length;
     }
   }
   return { ok: true, items: output, totalChars: total };
@@ -407,7 +418,7 @@ export function signatureItem(
     source: current.source,
     uri: current.uri,
     range: lspRange(file.text, range.start, range.end),
-    text: file.text.slice(range.start, range.end).replace(/\r$/, ''),
+    text: file.text.slice(range.start, range.end),
     category: 'current_code',
   });
 }
