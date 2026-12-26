@@ -1,6 +1,6 @@
 # Редакционная политика документации
 
-Редакционная политика документации репозитория. Применяется к русской и английской прозе в пользовательских документах: корневых и пакетных `README.md`, `CHANGELOG.md`, `docs/crypto.md`, `docs/crypto-bench.md`, `docs/apus_operators.txt`, `docs/apus_operators.ru.txt`, `skills/README.md`, `docker/README.md`, `lab/**/README.md`, `upstream-patches/*.md`, `upstream-patches/*.textile` (синтаксис Textile, текст и типографика те же), `vscode.ext/README.md`, `vscode.ext/DEVELOPMENT.md` и `vscode.ext/**/README.md`.
+Редакционная политика документации репозитория. Применяется к русской и английской прозе в пользовательских документах: корневых и пакетных `README.md`, `CHANGELOG.md`, `docs/crypto.md`, `docs/legacy.md`, `docs/apus-script.md`, `docs/development.md`, `docs/crypto-bench.md`, `docs/apus_operators.txt`, `docs/apus_operators.ru.txt`, `skills/README.md`, `docker/README.md`, `lab/**/README.md`, `upstream-patches/*.md`, `upstream-patches/*.textile` (синтаксис Textile, текст и типографика те же), `vscode.ext/README.md`, `vscode.ext/DEVELOPMENT.md` и `vscode.ext/**/README.md`.
 
 ## Область применения
 
@@ -53,6 +53,20 @@ gh pr view <n> --json title,body
 ```
 
 Берите из `git diff` только добавленные и изменённые фрагменты прозы и передавайте их в `ru-check` как явный вход. Нужна полная проверка, потому что проектный гейт называет `ru-text`; триажа недостаточно. `ru-check` работает только на чтение и возвращает замечания с заменами. Исправьте замечания, повторите проверку и включите результат в итог `code-review`. Даже если документация не менялась, проверяйте минимум сообщения коммитов и заголовок с описанием PR.
+
+## Проверки правок документации
+
+Правка только документации не требует полных CI-проверок: тяжёлые сборки и тесты (`./apus test all`, Docker, Windows, `ref`, sanitize, lint) для неё не запускают. Полный CI нужен для PR, которые меняют код, сборку, тесты или инфраструктуру.
+
+Проверка самих документов выполняется локально:
+
+- `unit/sh/t-release.sh` — если затронуты релизные строки README (скрипт проверяет их для выпущенной версии в `VERSION`);
+- ручная проверка ссылок и якорей в изменённых документах;
+- при изменении `docs/apus_operators*.txt` — drift-проверка каталога VS Code (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:drift`);
+- при изменении `skills/*` — `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh`;
+- `ru-check` по изменённым текстам, сообщениям коммитов и тексту PR — в рамках `code-review` (см. раздел «Проверка текстов в code-review»).
+
+Path-фильтр существующего CI может автоматически запустить быстрые `skills` или `catalog` job’ы при изменении путей этих областей (например, `skills/*`, `.opencode/*`, `.claude-plugin/*`, `tools/skills-version.mjs`; `docs/apus_operators.txt`, `parser3/src/*`, `vscode.ext/packages/catalog/*`), а при изменении путей области `core` (например, `parser3/`, `lib_src/`, `docker/`, `tools/apus/`, `unit/` кроме `unit/sh/`, `ref/`, `apus`, `VERSION`) — и тяжёлые job’ы. Workflow ради документационных правок не меняют; локально тяжёлые проверки для правок только документации не дублируют.
 
 ## Двуязычные документы
 

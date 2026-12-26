@@ -1,4 +1,4 @@
-# lab/argparse: экспериментальный порт публичного интерфейса Python argparse на Parser3.
+# lab/argparse: порт публичного интерфейса Python argparse на Parser3.
 # Эталон поведения и текстов — Python 3.15.3. См. lab/argparse/README.md.
 #
 # Устройство класса apusArgparse:

@@ -1,7 +1,7 @@
 apus
     built-in classes and methods of the Apus fork
-    full user guide: docs/crypto.md; Russian version: docs/apus_operators.ru.txt
-    experimental classes from lab/ (not built into the binary): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
+    full user guide: docs/crypto.md; apus/legacy: docs/legacy.md; Russian version: docs/apus_operators.ru.txt
+    Parser3 classes from lab/ (not built into the binary): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
 apus/crypto
     static Apus class for AES-GCM/CBC, GOST Kuznyechik-MGM and P3C envelopes; cannot be instantiated
@@ -105,7 +105,7 @@ apus/crypto
         unavailable GOST provider -> apus/crypto: GOST provider is not available
         option values are executed as code; ^break/^continue/^return are not allowed in them;
         a changed options hash -> apus/crypto: options hash was changed by an option value
-        parameter and option errors of the class -> apus/crypto: <text> (except system number.format/unknown charset)
+        parameter and option errors of the class -> apus/crypto: <text> (except system error unknown charset)
     examples (executable: parser3/tests/apus-001-crypto-gcm.html … apus-004-crypto-charset-1251.html, apus-015-crypto-gost.html):
         $secret[^apus/crypto:genKey[128]]
         $token[^apus/crypto:aesEncrypt[hello P3C;$secret;$.bits[128]]]
@@ -132,4 +132,4 @@ apus/legacy
     string contains \x00; decoded string contains \x00;
     pgAESDecrypt failed: bad padding (wrong key or corrupted data);
     invalid base64 -> base64.format with the context in apus/legacy ciphertext
-    migration examples and details: docs/crypto.md
+    migration examples and details: docs/legacy.md

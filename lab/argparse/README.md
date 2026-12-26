@@ -1,6 +1,6 @@
 # lab/argparse — Python argparse на чистом Parser3
 
-Исследовательский эксперимент: публичный интерфейс Python `argparse` переписан на Parser3 без C++. Эталон поведения и золотых строк help/error — Python 3.15.3.
+Публичный интерфейс Python `argparse` переписан на Parser3 без C++. Эталон поведения и золотых строк help/error — Python 3.15.3.
 
 Класс `apusArgparse` живёт в `argparse.p`, демо и тесты лежат рядом.
 

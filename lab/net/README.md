@@ -1,6 +1,6 @@
 # lab/net — apusNet: regexp-разбор URL на Parser3
 
-`apusNet` — исследовательский класс: он разбирает URL на чистом Parser3 без
+`apusNet` разбирает URL на чистом Parser3 без
 внешних зависимостей. Regexp-подход сохранён, но разбор строже и полнее, чем у
 `pfString:parseURL`: legacy-полей (`netloc`, `options`, `nameless`) нет.
 

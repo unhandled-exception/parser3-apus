@@ -47,7 +47,7 @@ OpenSSL 3.5 LTS и `gost-engine` вендорятся как отдельные
 2. Положить архив в `lib_src/`, обновить `SHA256SUMS` и эту таблицу.
 3. Обновить версию и флаги сборки в `tools/apus/build.sh` — они повторяют
    `parser3/buildall`.
-4. Прогнать `./apus build --verify` и тесты (см. `README.md`). `--verify`
+4. Прогнать `./apus build --verify` и тесты (см. `docs/apus-script.md` и `docs/development.md`). `--verify`
    пересобирает библиотеки с нуля; контрольные суммы проверяются при каждом
    запуске сборки.
 
