@@ -14,9 +14,23 @@ import {
   createConnection,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { CallSite, ParseResult } from '@parser3-apus/parser';
-import { CatalogManager } from '@parser3-apus/catalog';
-import { DocumentManager } from './documents';
+import { CallSite, ParseResult, parse } from '@parser3-apus/parser';
+import { CatalogManager, NormalizedSnapshot, mergeLayers } from '@parser3-apus/catalog';
+import {
+  LLM_CONTRACT_VERSION,
+  LLM_METHODS,
+  LLM_UNSUPPORTED_CONTRACT_VERSION_CODE,
+  llmCapabilities,
+} from '@parser3-apus/llm-contract';
+import type {
+  DocsTarget,
+  FixDiagnosticRef,
+  InlineContextParams,
+  LlmEnvelope,
+  Position,
+  TextEdit,
+} from '@parser3-apus/llm-contract';
+import { DocumentManager, DocumentSnapshot } from './documents';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
   DiagnosticRuleSettings,
@@ -55,7 +69,23 @@ import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { computeLocalSemanticTokens, computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
 import { relativePathInside } from './util';
+import {
+  LlmRequestBase,
+  RequestFile,
+  errorEnvelope,
+  isPositionShape,
+  isRangeShape,
+} from './llm/shared';
+import { handleDocsContext, handleDocsTrigger } from './llm/docs';
+import { handleInlineContext } from './llm/inline';
+import { handleFixContext } from './llm/fix';
+import {
+  handleValidateCandidateEdit,
+  handleValidateDocs,
+  handleValidateDocsEdit,
+} from './llm/validate';
 
+const EMPTY_LLM_CATALOG = mergeLayers([]);
 const METADATA_REFRESH_DELAY_MS = 350;
 const INCREMENTAL_SYNC_DELAY_MS = 100;
 
@@ -467,6 +497,187 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       ? workspace
       : undefined;
 
+  const pathInsideAnyRoot = (fsPath: string): { root: string; relative: string } | undefined => {
+    const realPath = (() => {
+      try {
+        return fs.realpathSync.native(fsPath);
+      } catch {
+        return path.resolve(fsPath);
+      }
+    })();
+    for (const root of roots) {
+      const realRoot = (() => {
+        try {
+          return fs.realpathSync.native(root);
+        } catch {
+          return path.resolve(root);
+        }
+      })();
+      const rel = path.relative(realRoot, realPath);
+      if (rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel))) {
+        return { root: realRoot, relative: rel.split(path.sep).join('/') };
+      }
+    }
+    return undefined;
+  };
+
+  const buildLlmRequest = (
+    snapshot: DocumentSnapshot,
+    mode: 'workspaceRequired' | 'inline' | 'documentLocal',
+  ):
+    | { ok: true; req: LlmRequestBase }
+    | { ok: false; envelope: ReturnType<typeof errorEnvelope> } => {
+    const uri = snapshot.uri;
+    const notAllowed = () =>
+      ({ ok: false as const, envelope: errorEnvelope('sourceNotAllowed', uri, snapshot.version) });
+    const indexNotReady = () =>
+      ({ ok: false as const, envelope: errorEnvelope('indexNotReady', uri, snapshot.version) });
+    let source: 'workspace' | 'untitled';
+    let fsPath: string | undefined;
+    let displayPath: string;
+    let parsed = snapshot.parsed;
+    let isTemplate = parsed.isTemplate;
+    if (uri.startsWith('untitled:')) {
+      source = 'untitled';
+      displayPath = 'untitled';
+      if (!isTemplate && /(^|\n)#@[A-Za-z]/.test(snapshot.text)) {
+        parsed = parse(snapshot.text, { file: `${uri}.pt` });
+        isTemplate = true;
+      }
+    } else if (uri.startsWith('file://')) {
+      let url: URL;
+      try {
+        url = new URL(uri);
+      } catch {
+        return notAllowed();
+      }
+      if (
+        url.protocol !== 'file:' ||
+        url.host !== '' ||
+        url.username !== '' ||
+        url.password !== '' ||
+        url.search !== '' ||
+        url.hash !== ''
+      ) {
+        return notAllowed();
+      }
+      try {
+        fsPath = fileURLToPath(uri);
+      } catch {
+        return notAllowed();
+      }
+      const inside = pathInsideAnyRoot(fsPath);
+      if (!inside) return notAllowed();
+      source = 'workspace';
+      displayPath = inside.relative || 'file';
+    } else {
+      return notAllowed();
+    }
+    const usable = usableWorkspace();
+    let project: ProjectIndex | undefined;
+    if (source === 'workspace') {
+      if (mode === 'workspaceRequired' && !usable) {
+        return indexNotReady();
+      }
+      if (usable && fsPath) {
+        const located = usable.locate(uri);
+        const candidateProject = located.project;
+        if (candidateProject) {
+          const ignored = candidateProject.runReadOnly(() =>
+            candidateProject.isIgnoredPath(fsPath!),
+          );
+          if (ignored) return notAllowed();
+          const indexed = located.file ?? candidateProject.getFile(fsPath);
+          if (indexed?.external) return notAllowed();
+          if (mode === 'workspaceRequired') {
+            if (!indexed || indexed.text !== snapshot.text) {
+              return indexNotReady();
+            }
+            project = candidateProject;
+            displayPath = candidateProject.relativePathInside(indexed.path) ?? displayPath;
+          } else if (indexed && indexed.text === snapshot.text) {
+            project = candidateProject;
+            displayPath = candidateProject.relativePathInside(indexed.path) ?? displayPath;
+          }
+        } else if (mode === 'workspaceRequired') {
+          return indexNotReady();
+        }
+      }
+    }
+    if (source === 'workspace' && mode === 'workspaceRequired' && !project) {
+      return indexNotReady();
+    }
+    const catalog: NormalizedSnapshot | undefined =
+      project?.getSnapshot() ?? catalogManager?.getSnapshot();
+    if (!catalog && mode === 'workspaceRequired') {
+      return indexNotReady();
+    }
+    const file: RequestFile = {
+      uri,
+      version: snapshot.version,
+      text: snapshot.text,
+      parsed,
+      source,
+      ...(fsPath !== undefined ? { fsPath } : {}),
+      displayPath,
+      isTemplate,
+    };
+    return {
+      ok: true,
+      req: {
+        file,
+        ...(project !== undefined ? { project } : {}),
+        catalog: catalog ?? EMPTY_LLM_CATALOG,
+        local: project === undefined,
+      },
+    };
+  };
+
+  const getLlmSnapshot = (
+    uriInput: unknown,
+    versionInput: unknown,
+  ):
+    | { ok: true; snapshot: DocumentSnapshot }
+    | { ok: false; envelope: ReturnType<typeof errorEnvelope> } => {
+    const echoUri = typeof uriInput === 'string' ? uriInput : undefined;
+    if (
+      typeof uriInput !== 'string' ||
+      typeof versionInput !== 'number' ||
+      !Number.isInteger(versionInput) ||
+      versionInput < 0
+    ) {
+      return { ok: false, envelope: errorEnvelope('invalidParams', echoUri) };
+    }
+    const result = documents.snapshot(uriInput, versionInput);
+    if (result.status === 'notOpen') {
+      return { ok: false, envelope: errorEnvelope('documentNotOpen', uriInput) };
+    }
+    if (result.status === 'stale') {
+      return {
+        ok: false,
+        envelope: errorEnvelope('staleVersion', uriInput, result.currentVersion),
+      };
+    }
+    return { ok: true, snapshot: result.snapshot };
+  };
+
+  const validLlmPosition = isPositionShape;
+  const validLlmRange = isRangeShape;
+
+  const requireLlmParams = (params: unknown): Record<string, unknown> => {
+    if (
+      !params ||
+      typeof params !== 'object' ||
+      (params as { contractVersion?: unknown }).contractVersion !== LLM_CONTRACT_VERSION
+    ) {
+      throw new ResponseError(
+        LLM_UNSUPPORTED_CONTRACT_VERSION_CODE,
+        'Unsupported LLM contract version',
+      );
+    }
+    return params as Record<string, unknown>;
+  };
+
   const freshOpenDocument = (
     uri: string,
     text: string,
@@ -797,6 +1008,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             supported: true,
             changeNotifications: true,
           },
+        },
+        experimental: {
+          parser3ApusLlm: llmCapabilities(),
         },
       },
       serverInfo: {
@@ -1350,6 +1564,148 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       return result;
     },
   );
+
+
+  const llmRequest = async <T>(
+    params: Record<string, unknown>,
+    token: { isCancellationRequested?: boolean },
+    mode: 'workspaceRequired' | 'inline' | 'documentLocal',
+    run: (req: LlmRequestBase) => LlmEnvelope<T>,
+  ): Promise<LlmEnvelope<T>> => {
+    if (token.isCancellationRequested) {
+      throw new ResponseError(-32800, 'Request cancelled');
+    }
+    const snapshotResult = getLlmSnapshot(params.uri, params.version);
+    if (!snapshotResult.ok) return snapshotResult.envelope as LlmEnvelope<T>;
+    const requestResult = buildLlmRequest(snapshotResult.snapshot, mode);
+    if (!requestResult.ok) return requestResult.envelope as LlmEnvelope<T>;
+    const req = {
+      ...requestResult.req,
+      isCancelled: () => token.isCancellationRequested === true,
+    };
+    return run(req);
+  };
+
+  const invalidLlmParams = (payload: Record<string, unknown>) =>
+    errorEnvelope(
+      'invalidParams',
+      typeof payload.uri === 'string' ? payload.uri : undefined,
+    );
+  const isValidDiagnosticRef = (value: unknown): boolean =>
+    !!value &&
+    typeof value === 'object' &&
+    typeof (value as { code?: unknown }).code === 'string' &&
+    validLlmRange((value as { range?: unknown }).range);
+
+  connection.onRequest(LLM_METHODS.docsTrigger, async (params: unknown, token) => {
+    const payload = requireLlmParams(params);
+    if (!validLlmPosition(payload.position)) {
+      return invalidLlmParams(payload);
+    }
+    return llmRequest(payload, token, 'documentLocal', (req) =>
+      handleDocsTrigger(req, payload.position as Position),
+    );
+  });
+
+  connection.onRequest(LLM_METHODS.docsContext, async (params: unknown, token) => {
+    const payload = requireLlmParams(params);
+    if (
+      !validLlmPosition(payload.position) ||
+      (payload.maxChars !== undefined && typeof payload.maxChars !== 'number')
+    ) {
+      return invalidLlmParams(payload);
+    }
+    return llmRequest(payload, token, 'workspaceRequired', (req) =>
+      handleDocsContext(
+        req,
+        payload.position as Position,
+        payload.maxChars as number | undefined,
+      ),
+    );
+  });
+
+  connection.onRequest(LLM_METHODS.inlineContext, async (params: unknown, token) => {
+    const payload = requireLlmParams(params);
+    if (
+      !validLlmPosition(payload.position) ||
+      (payload.selection !== undefined && !validLlmRange(payload.selection))
+    ) {
+      return invalidLlmParams(payload);
+    }
+    return llmRequest(payload, token, 'inline', (req) =>
+      handleInlineContext(req, {
+        position: payload.position as Position,
+        ...(payload.selection !== undefined
+          ? { selection: payload.selection as InlineContextParams['selection'] }
+          : {}),
+        maxPrefixChars: payload.maxPrefixChars,
+        maxSuffixChars: payload.maxSuffixChars,
+        maxContextChars: payload.maxContextChars,
+      }),
+    );
+  });
+
+  connection.onRequest(LLM_METHODS.fixContext, async (params: unknown, token) => {
+    const payload = requireLlmParams(params);
+    if (
+      !isValidDiagnosticRef(payload.diagnostic) ||
+      (payload.maxChars !== undefined && typeof payload.maxChars !== 'number')
+    ) {
+      return invalidLlmParams(payload);
+    }
+    return llmRequest(payload, token, 'workspaceRequired', (req) =>
+      handleFixContext(
+        req,
+        payload.diagnostic as FixDiagnosticRef,
+        payload.maxChars as number | undefined,
+      ),
+    );
+  });
+
+  connection.onRequest(LLM_METHODS.validateDocs, async (params: unknown, token) => {
+    const payload = requireLlmParams(params);
+    if (!payload.target || typeof payload.target !== 'object' || typeof payload.candidate !== 'string') {
+      return invalidLlmParams(payload);
+    }
+    return llmRequest(payload, token, 'workspaceRequired', (req) =>
+      handleValidateDocs(req, payload.target, payload.candidate),
+    );
+  });
+
+  connection.onRequest(LLM_METHODS.validateDocsEdit, async (params: unknown, token) => {
+    const payload = requireLlmParams(params);
+    if (
+      !payload.target ||
+      typeof payload.target !== 'object' ||
+      !payload.edit ||
+      typeof payload.edit !== 'object' ||
+      !validLlmRange((payload.edit as { range?: unknown }).range)
+    ) {
+      return invalidLlmParams(payload);
+    }
+    return llmRequest(payload, token, 'workspaceRequired', (req) =>
+      handleValidateDocsEdit(req, payload.target as DocsTarget, payload.edit as TextEdit),
+    );
+  });
+
+  connection.onRequest(LLM_METHODS.validateCandidateEdit, async (params: unknown, token) => {
+    const payload = requireLlmParams(params);
+    if (
+      !isValidDiagnosticRef(payload.diagnostic) ||
+      !payload.edit ||
+      typeof payload.edit !== 'object' ||
+      !validLlmRange((payload.edit as { range?: unknown }).range)
+    ) {
+      return invalidLlmParams(payload);
+    }
+    return llmRequest(payload, token, 'workspaceRequired', (req) =>
+      handleValidateCandidateEdit(
+        req,
+        payload.diagnostic as FixDiagnosticRef,
+        payload.edit as TextEdit,
+      ),
+    );
+  });
 
   await connection.listen();
 }

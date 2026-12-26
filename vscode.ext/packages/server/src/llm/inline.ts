@@ -1,0 +1,486 @@
+import {
+  MethodDeclaration,
+  ParseResult,
+  Token,
+} from '@parser3-apus/parser';
+import type {
+  ContextItem,
+  InlineContextResult,
+  InlineReason,
+  LlmEnvelope,
+  Position,
+  Range,
+} from '@parser3-apus/llm-contract';
+import {
+  INLINE_DEFAULT_CONTEXT_CHARS,
+  INLINE_DEFAULT_PREFIX_CHARS,
+  INLINE_DEFAULT_SUFFIX_CHARS,
+  INLINE_MAX_CONTEXT_PARAM_CHARS,
+  INLINE_MAX_PREFIX_PARAM_CHARS,
+  INLINE_MAX_SUFFIX_PARAM_CHARS,
+  MAX_INLINE_DOCUMENT_CHARS,
+  MAX_ITEM_CHARS,
+  MAX_ITEMS,
+} from '@parser3-apus/llm-contract';
+import { splitTextLines } from '../doc-comments';
+import {
+  collectCalleeItems,
+  collectCatalogItems,
+  collectOptionModels,
+} from './context-builders';
+import {
+  LlmRequestBase,
+  contextItem,
+  currentIndexedFile,
+  classHeaderEndOffset,
+  currentSourceUri,
+  errorEnvelope,
+  filePathItem,
+  inRequestScope,
+  isCancelled,
+  lspRange,
+  methodSignatureText,
+  okEnvelope,
+  positionOffsetStrict,
+  rangeOffsets,
+  truncateContextItem,
+} from './shared';
+
+const ALLOWED_TOKEN_KINDS = new Set([
+  'text',
+  'whitespace',
+  'newline',
+  'variable',
+  'property',
+  'call-receiver',
+  'call-method',
+  'call-separator',
+  'punctuation',
+  'operator',
+  'keyword',
+  'number',
+  'escape',
+]);
+
+const MARKUP_TOKEN_KINDS = new Set([
+  'html-tag',
+  'html-attr',
+  'html-comment',
+  'html-script',
+  'html-style',
+]);
+
+function isMarkupToken(token: Token): boolean {
+  return MARKUP_TOKEN_KINDS.has(token.kind);
+}
+
+function tokenContains(token: Token, offset: number): boolean {
+  return offset >= token.start && offset < token.end;
+}
+
+function tokenContainsInclusive(token: Token, offset: number): boolean {
+  return offset >= token.start && offset <= token.end;
+}
+
+function templateMarkupTokens(parsed: ParseResult, tokens: Token[]): Set<Token> {
+  const markup = new Set<Token>();
+  if (!parsed.isTemplate) return markup;
+  const stack: string[] = [];
+  for (const token of tokens) {
+    if (token.kind === 'text') {
+      const insideParser3 = stack.length > 0;
+      const htmlLike = /[<>]/.test(token.text);
+      if (!insideParser3 || htmlLike) markup.add(token);
+    }
+    if (token.kind !== 'punctuation') continue;
+    const text = token.text;
+    if (text === '[' || text === '(' || text === '{') {
+      stack.push(text);
+    } else if (text === ']' || text === ')' || text === '}') {
+      const open = text === ']' ? '[' : text === ')' ? '(' : '{';
+      if (stack[stack.length - 1] === open) stack.pop();
+    }
+  }
+  return markup;
+}
+
+function methodSignatureSpan(
+  method: MethodDeclaration,
+  lines: ReturnType<typeof splitTextLines>,
+): { start: number; end: number } | undefined {
+  const line = lines.find(
+    (candidate) => method.range.start >= candidate.start && method.range.start < candidate.end,
+  );
+  if (!line) return undefined;
+  return { start: line.start, end: line.start + line.content.length };
+}
+
+function findEligibilityReason(
+  req: LlmRequestBase,
+  offset: number,
+): InlineReason | undefined {
+  const parsed = req.file.parsed;
+  const tokens = parsed.tokens;
+  const lines = splitTextLines(req.file.text);
+  const markupTokens = templateMarkupTokens(parsed, tokens);
+  // Позиция внутри ошибки парсера или error-токена.
+  for (const error of parsed.errors) {
+    if (offset >= error.start && offset <= error.end) return 'parseError';
+  }
+  for (const token of tokens) {
+    if (
+      token.kind === 'error' &&
+      ((offset >= token.start && offset <= token.end) ||
+        (token.start === token.end && offset === token.start))
+    ) {
+      return 'parseError';
+    }
+  }
+  // ^rem (включая вложенные аргументы/тело/комментарии/строки).
+  for (const call of parsed.symbols.calls) {
+    if (call.isRem && offset >= call.range.start && offset <= call.range.end) {
+      return 'rem';
+    }
+  }
+  // Директивы @/ #@ (включая многострочные значения).
+  for (const token of tokens) {
+    if (
+      (token.kind === 'directive' || token.kind === 'directive-value') &&
+      offset >= token.start &&
+      offset < token.end
+    ) {
+      return 'directive';
+    }
+  }
+  const line = lines.find((candidate) => offset >= candidate.start && offset <= candidate.end);
+  if (line && /^\s*#@/.test(line.content) && offset <= line.start + line.content.length) {
+    return 'directive';
+  }
+  // Комментарии.
+  for (const token of tokens) {
+    if (token.kind !== 'comment') continue;
+    if (token.text.endsWith('\n')) {
+      if (offset >= token.start && offset < token.end) return 'comment';
+    } else if (offset >= token.start && offset <= token.end) {
+      return 'comment';
+    }
+  }
+  // Объявления методов/классов и их заголовки.
+  for (const method of parsed.symbols.methods) {
+    if (method.implicitMain) continue;
+    const span = methodSignatureSpan(method, lines);
+    if (span && offset >= span.start && offset <= span.end) return 'declaration';
+  }
+  for (const token of tokens) {
+    if (
+      (token.kind === 'method-decl-prefix' ||
+        token.kind === 'method-decl-name' ||
+        token.kind === 'parameter' ||
+        token.kind === 'local') &&
+      offset >= token.start &&
+      offset <= token.end
+    ) {
+      return 'declaration';
+    }
+  }
+  // Строки.
+  for (const token of tokens) {
+    if (token.kind === 'string' && offset >= token.start && offset < token.end) {
+      return 'string';
+    }
+  }
+  // Разметка шаблона и HTML.
+  for (const token of tokens) {
+    if (!tokenContainsInclusive(token, offset)) continue;
+    if (isMarkupToken(token)) return 'markup';
+    if (markupTokens.has(token)) return 'markup';
+  }
+  // Позиция в конце документа или на границе токенов.
+  if (offset === req.file.text.length) {
+    if (req.file.text.length === 0) return 'unsupported';
+    if (parsed.isTemplate) {
+      const lastToken = tokens[tokens.length - 1];
+      if (!lastToken) return 'markup';
+      if (isMarkupToken(lastToken) || markupTokens.has(lastToken)) {
+        return 'markup';
+      }
+    }
+  }
+  const token = tokens.find((candidate) => tokenContains(candidate, offset));
+  if (token) {
+    if (!ALLOWED_TOKEN_KINDS.has(token.kind)) return 'unsupported';
+    if (markupTokens.has(token)) return 'markup';
+    return undefined;
+  }
+  // Позиция на границе токена: проверяем, что не внутри запрещённой конструкции.
+  const touching = tokens.find((candidate) => offset >= candidate.start && offset <= candidate.end);
+  if (!touching) {
+    return offset === 0 || offset === req.file.text.length ? undefined : 'unsupported';
+  }
+  if (touching.kind === 'string') return 'string';
+  if (touching.kind === 'comment') return 'comment';
+  if (touching.kind === 'directive' || touching.kind === 'directive-value') return 'directive';
+  if (isMarkupToken(touching)) return 'markup';
+  if (markupTokens.has(touching)) return 'markup';
+  if (!ALLOWED_TOKEN_KINDS.has(touching.kind)) return 'unsupported';
+  return undefined;
+}
+
+function neutralPrefixStart(
+  req: LlmRequestBase,
+  desired: number,
+  pos: number,
+): number {
+  if (desired <= 0) return 0;
+  let start = desired;
+  const parsed = req.file.parsed;
+  for (const token of parsed.tokens) {
+    if (token.start >= start) break;
+    if (
+      (token.kind === 'string' ||
+        token.kind === 'comment' ||
+        token.kind === 'directive' ||
+        token.kind === 'directive-value' ||
+        isMarkupToken(token)) &&
+      token.start < start &&
+      start < token.end
+    ) {
+      start = token.end;
+    }
+  }
+  for (const call of parsed.symbols.calls) {
+    if (call.isRem && call.range.start < start && start < call.range.end) {
+      start = call.range.end;
+    }
+  }
+  if (start > pos) return pos;
+  if (start > 0 && start < pos) {
+    const code = req.file.text.charCodeAt(start);
+    if (code >= 0xdc00 && code <= 0xdfff) start++;
+  }
+  return Math.min(pos, start);
+}
+
+function inlineScopeItem(req: LlmRequestBase, offset: number, prefixText: string): ContextItem {
+  const current = currentSourceUri(req);
+  const parsed = req.file.parsed;
+  const enclosing = parsed.enclosingMethod(offset);
+  let scopeText = '';
+  if (enclosing && !enclosing.implicitMain) {
+    scopeText = methodSignatureText(currentIndexedFile(req), enclosing);
+  } else if (!enclosing || enclosing.implicitMain) {
+    const lines = splitTextLines(req.file.text);
+    for (const decl of parsed.symbols.classes) {
+      const nameLine = lines.find(
+        (line) => decl.nameRange.start >= line.start && decl.nameRange.start < line.end,
+      );
+      const classLine = lines.find(
+        (line) => decl.range.start >= line.start && decl.range.start < line.end,
+      );
+      if (!nameLine || !classLine) continue;
+      const end = classHeaderEndOffset(currentIndexedFile(req), decl);
+      if (offset >= classLine.start && offset <= end) {
+        let trimmedEnd = end;
+        while (
+          trimmedEnd > classLine.start &&
+          (req.file.text[trimmedEnd - 1] === '\n' || req.file.text[trimmedEnd - 1] === '\r')
+        ) {
+          trimmedEnd--;
+        }
+        scopeText = req.file.text.slice(classLine.start, Math.max(classLine.start, trimmedEnd));
+        break;
+      }
+    }
+  }
+  if (scopeText && prefixText.includes(scopeText)) scopeText = '';
+  return contextItem({
+    id: 'inline_scope',
+    label: 'inline_scope',
+    source: current.source,
+    uri: current.uri,
+    text: scopeText,
+    category: 'current_code',
+  });
+}
+
+function parsePositiveLimit(
+  value: unknown,
+  fallback: number,
+  cap: number,
+): number | undefined {
+  if (value === undefined) return fallback;
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > cap
+  ) {
+    return undefined;
+  }
+  return value;
+}
+
+export interface InlineParamsInput {
+  position: Position;
+  selection?: Range;
+  maxPrefixChars?: unknown;
+  maxSuffixChars?: unknown;
+  maxContextChars?: unknown;
+}
+
+function handleInlineContextInner(
+  req: LlmRequestBase,
+  input: InlineParamsInput,
+): LlmEnvelope<InlineContextResult> {
+  const text = req.file.text;
+  if (text.length > MAX_INLINE_DOCUMENT_CHARS) {
+    return errorEnvelope('limitExceeded', req.file.uri, req.file.version);
+  }
+  const offset = positionOffsetStrict(text, input.position);
+  if (offset === undefined) {
+    return errorEnvelope('invalidPosition', req.file.uri, req.file.version);
+  }
+  const selectionOffsets =
+    input.selection !== undefined ? rangeOffsets(text, input.selection) : undefined;
+  if (input.selection !== undefined && !selectionOffsets) {
+    return errorEnvelope('invalidParams', req.file.uri, req.file.version);
+  }
+  const maxPrefix = parsePositiveLimit(
+    input.maxPrefixChars,
+    INLINE_DEFAULT_PREFIX_CHARS,
+    INLINE_MAX_PREFIX_PARAM_CHARS,
+  );
+  const maxSuffix = parsePositiveLimit(
+    input.maxSuffixChars,
+    INLINE_DEFAULT_SUFFIX_CHARS,
+    INLINE_MAX_SUFFIX_PARAM_CHARS,
+  );
+  const maxContext = parsePositiveLimit(
+    input.maxContextChars,
+    INLINE_DEFAULT_CONTEXT_CHARS,
+    INLINE_MAX_CONTEXT_PARAM_CHARS,
+  );
+  if (maxPrefix === undefined || maxSuffix === undefined || maxContext === undefined) {
+    return errorEnvelope('invalidParams', req.file.uri, req.file.version);
+  }
+  if (isCancelled(req)) return errorEnvelope('cancelled', req.file.uri, req.file.version);
+  if (selectionOffsets && selectionOffsets.start !== selectionOffsets.end) {
+    return okEnvelope(req.file.uri, req.file.version, {
+      eligible: false,
+      reason: 'selection',
+    });
+  }
+  const reason = findEligibilityReason(req, offset);
+  if (reason) {
+    return okEnvelope(req.file.uri, req.file.version, {
+      eligible: false,
+      reason,
+    });
+  }
+  // Префикс с нейтральной границей начала.
+  const rawPrefixStart = Math.max(0, offset - maxPrefix);
+  let prefixStart = rawPrefixStart > 0
+    ? neutralPrefixStart(req, rawPrefixStart, offset)
+    : rawPrefixStart;
+  let prefixTruncated = offset > maxPrefix || prefixStart > rawPrefixStart;
+  if (prefixStart > 0 && prefixStart < offset) {
+    const code = text.charCodeAt(prefixStart);
+    if (code >= 0xdc00 && code <= 0xdfff) {
+      prefixStart++;
+      prefixTruncated = true;
+    }
+  }
+  const prefixText = text.slice(prefixStart, offset);
+  // Суффикс режется с конца.
+  let suffixEnd = Math.min(text.length, offset + maxSuffix);
+  let suffixTruncated = suffixEnd < text.length;
+  if (
+    suffixEnd > offset &&
+    suffixEnd < text.length &&
+    text.charCodeAt(suffixEnd - 1) >= 0xd800 &&
+    text.charCodeAt(suffixEnd - 1) <= 0xdbff &&
+    text.charCodeAt(suffixEnd) >= 0xdc00 &&
+    text.charCodeAt(suffixEnd) <= 0xdfff
+  ) {
+    suffixEnd--;
+    suffixTruncated = true;
+  }
+  const suffixText = text.slice(offset, suffixEnd);
+  const current = currentSourceUri(req);
+  const prefix = contextItem({
+    id: 'inline_prefix',
+    label: 'inline_prefix',
+    source: current.source,
+    uri: current.uri,
+    range: lspRange(text, prefixStart, offset),
+    text: prefixText,
+    category: 'current_code',
+    ...(prefixTruncated ? { truncated: true } : {}),
+  });
+  const suffix = contextItem({
+    id: 'inline_suffix',
+    label: 'inline_suffix',
+    source: current.source,
+    uri: current.uri,
+    range: lspRange(text, offset, suffixEnd),
+    text: suffixText,
+    category: 'current_code',
+    ...(suffixTruncated ? { truncated: true } : {}),
+  });
+  const scope = inlineScopeItem(req, offset, prefixText);
+  if (scope.text.length > MAX_ITEM_CHARS) {
+    return errorEnvelope('limitExceeded', req.file.uri, req.file.version);
+  }
+  const items: ContextItem[] = [scope];
+  const enclosing = req.file.parsed.enclosingMethod(offset);
+  const file = currentIndexedFile(req);
+  let used = scope.text.length;
+  const optional: ContextItem[] = [];
+  if (enclosing && !enclosing.implicitMain && req.project) {
+    const declaration = { file, method: enclosing };
+    optional.push(...collectCalleeItems(req, file, enclosing, { inline: true }));
+    const optionModels = collectOptionModels(req, [declaration], {
+      required: false,
+      inline: true,
+    });
+    if (optionModels.ok) optional.push(...optionModels.items);
+    optional.push(...collectCatalogItems(req, file, enclosing, { inline: true }));
+  }
+  optional.push(filePathItem(req));
+  for (const item of optional) {
+    if (items.length >= MAX_ITEMS) break;
+    const remaining = maxContext - used;
+    if (remaining <= 0) break;
+    const maxForItem = Math.min(MAX_ITEM_CHARS, remaining);
+    if (maxForItem <= 0) continue;
+    if (item.text.length > maxForItem) {
+      const truncated = truncateContextItem(item, maxForItem);
+      if (!truncated) continue;
+      items.push(truncated);
+      used += truncated.text.length;
+    } else {
+      items.push(item);
+      used += item.text.length;
+    }
+  }
+  const totalChars =
+    prefix.text.length + suffix.text.length + items.reduce((sum, item) => sum + item.text.length, 0);
+  return okEnvelope(req.file.uri, req.file.version, {
+    eligible: true,
+    template:
+      req.file.isTemplate ||
+      req.file.parsed.isTemplate ||
+      (req.file.source === 'untitled' && /(^|\n)#@[A-Za-z]/.test(req.file.text)),
+    prefix,
+    suffix,
+    items,
+    totalChars,
+  });
+}
+
+export function handleInlineContext(
+  req: LlmRequestBase,
+  input: InlineParamsInput,
+): LlmEnvelope<InlineContextResult> {
+  return inRequestScope(req, () => handleInlineContextInner(req, input));
+}

@@ -37,6 +37,7 @@ import {
   CancellationCheck,
 } from './util';
 import { GitignoreMatcher } from './gitignore';
+import { withRequestReadOnly } from './request-scope';
 
 // Опции конструктора могут ссылаться на поля, выведенные на предыдущем
 // проходе, поэтому пересчитываем их несколько раз до стабилизации.
@@ -103,6 +104,33 @@ const MODEL_CHAIN_HIERARCHY_BASES = new Set([
   'pfModelTable',
   'pfModelChainMixin',
 ]);
+const LAZY_READ_ONLY_CACHE_FACTORIES: Record<string, () => unknown> = {
+  knownMemberNamesCache: () => new Map(),
+  knownFieldNamesCache: () => new Map(),
+  knownStorageFieldNamesCache: () => new Map(),
+  completionMethodNamesCache: () => new Map(),
+  templateContextNamesCache: () => new Map(),
+  templateEffectiveMethodCache: () => new Map(),
+  templateDefaultsCache: () => new Map(),
+  createFieldBindingsByMethod: () => new Map(),
+  methodReturnTypesCache: () => new Map(),
+  localStaticTypesCache: () => new Map(),
+  methodReturnInferenceStack: () => new Set(),
+  aliasInferenceStack: () => new Set(),
+  optionLiteralTrueKeys: () => new WeakMap(),
+  assignedPropertyTypes: () => new Map(),
+  constructorOptionFieldTypes: () => new Map(),
+  constructorOptionUnknownFields: () => new Map(),
+  constructorManagedFieldsByClass: () => new Map(),
+  foreachBindingsByFile: () => new Map(),
+  hashKeyDeclarationsByFile: () => new Map(),
+  variableClassTypes: () => new Map(),
+  ormFieldNamesByClass: () => new Map(),
+  coreDefinitions: () => [],
+  visibleFilesCache: () => undefined,
+  ormFieldDeclarationsCache: () => undefined,
+};
+
 const CLASS_DEF_LITERAL_RE =
   /^([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+\.p)@([^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)(?:::[^\s@:;=$^"'`{}()\[\]<>|?*,+&!%~]+)?$/iu;
 
@@ -749,6 +777,7 @@ export class ProjectIndex {
   private gitignore: GitignoreMatcher;
   private visibleFilesCache: IndexedFile[] | undefined;
   private ormFieldDeclarationsCache: OrmFieldDeclaration[] | undefined;
+  private readOnlyActive = false;
 
   private invalidateDerivedCaches(): void {
     this.visibleFilesCache = undefined;
@@ -932,6 +961,102 @@ export class ProjectIndex {
     if (existing) return existing;
     if (!this.isIgnoredPath(filePath)) return undefined;
     return this.loadFile(filePath, true);
+  }
+
+
+  private resetLazyCaches(): void {
+    for (const [key, factory] of Object.entries(LAZY_READ_ONLY_CACHE_FACTORIES)) {
+      (this as unknown as Record<string, unknown>)[key] = factory();
+    }
+    this.gitignore = new GitignoreMatcher(
+      this.root,
+      this.snapshot.project.useGitignore !== false,
+    );
+  }
+
+  /**
+   * Выполняет синхронную операцию, маршрутизируя ленивые кэши в
+   * request-local набор, который отбрасывается после завершения. Индекс и его
+   * persistent-кэши при этом не мутируются.
+   */
+  runReadOnly<T>(fn: () => T): T {
+    if (this.readOnlyActive) {
+      return withRequestReadOnly(fn);
+    }
+    this.readOnlyActive = true;
+    const saved = new Map<string, unknown>();
+    for (const key of Object.keys(LAZY_READ_ONLY_CACHE_FACTORIES)) {
+      saved.set(key, (this as unknown as Record<string, unknown>)[key]);
+    }
+    const savedGitignore = this.gitignore;
+    try {
+      this.resetLazyCaches();
+      return withRequestReadOnly(fn);
+    } finally {
+      for (const [key, value] of saved) {
+        (this as unknown as Record<string, unknown>)[key] = value;
+      }
+      this.gitignore = savedGitignore;
+      this.readOnlyActive = false;
+    }
+  }
+
+  private cloneRequestCollections(): ProjectIndex {
+    const fork = Object.create(ProjectIndex.prototype) as ProjectIndex;
+    const cloneNested = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.slice();
+      if (value instanceof Map) {
+        const map = new Map();
+        for (const [key, entry] of value) {
+          if (Array.isArray(entry)) map.set(key, entry.slice());
+          else if (entry instanceof Set) map.set(key, new Set(entry));
+          else if (entry instanceof Map) {
+            const inner = new Map();
+            for (const [innerKey, innerValue] of entry) {
+              inner.set(
+                innerKey,
+                Array.isArray(innerValue) ? innerValue.slice() : innerValue,
+              );
+            }
+            map.set(key, inner);
+          } else if (entry && typeof entry === 'object') {
+            map.set(key, { ...(entry as Record<string, unknown>) });
+          } else {
+            map.set(key, entry);
+          }
+        }
+        return map;
+      }
+      if (value instanceof Set) return new Set(value);
+      return value;
+    };
+    for (const key of Object.keys(this)) {
+      const value = (this as unknown as Record<string, unknown>)[key];
+      if (key === 'stats') {
+        (fork as unknown as Record<string, unknown>)[key] = { ...this.stats };
+      } else if (key === 'readOnlyActive') {
+        (fork as unknown as Record<string, unknown>)[key] = false;
+      } else {
+        (fork as unknown as Record<string, unknown>)[key] = cloneNested(value);
+      }
+    }
+    fork.resetLazyCaches();
+    return fork;
+  }
+
+  /**
+   * Request-local копия индекса с применённым overlay разбора кандидата.
+   * Исходный индекс, его файлы и кэши не меняются.
+   */
+  forkWithOverlay(uri: string, text: string, parsed: ParseResult): ProjectIndex {
+    const fork = this.cloneRequestCollections();
+    const filePath = canonicalUriPath(uri);
+    if (filePath) {
+      const existing = fork.files.get(filePath);
+      if (existing) fork.files.set(filePath, { ...existing });
+    }
+    fork.updateOpenDocument(uri, text, parsed);
+    return fork;
   }
 
   getSnapshot(): NormalizedSnapshot {

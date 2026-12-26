@@ -7,74 +7,15 @@ import {
 import { isNolintDirectiveLine } from './nolint-line';
 import { IndexedFile, ProjectIndex, ProjectMethodDeclaration } from './project';
 import { isOptionParameter, resolveOptionUsage } from './options';
+import {
+  collectBracketIdentifiers,
+  isReferenceProse,
+  parseDocReference,
+} from './doc-arg-core';
 
 export interface MethodDocArgsItem {
   range: Range;
   message: string;
-}
-
-interface ParsedDocLine {
-  paramName: string;
-  paramRange: Range;
-  kind: 'param' | 'option';
-  optionKey?: string;
-  optionKeyRange?: Range;
-}
-
-function isLatinIdentifierStart(code: number): boolean {
-  return (
-    (code >= 65 && code <= 90) ||
-    (code >= 97 && code <= 122) ||
-    code === 95
-  );
-}
-
-function isLatinIdentifierPart(code: number): boolean {
-  return isLatinIdentifierStart(code) || (code >= 48 && code <= 57);
-}
-
-function isOptionKeyPart(code: number): boolean {
-  return isLatinIdentifierPart(code) || code === 45;
-}
-
-function isSpaceTab(ch: string | undefined): boolean {
-  return ch === ' ' || ch === '\t';
-}
-
-function collectBracketIdentifiers(text: string): string[] {
-  const names: string[] = [];
-  let depth = 0;
-  let identifier = '';
-  const flush = (): void => {
-    if (identifier) {
-      names.push(identifier);
-      identifier = '';
-    }
-  };
-  for (let index = 0; index < text.length; index++) {
-    const code = text.charCodeAt(index);
-    if (text[index] === '[') {
-      flush();
-      depth++;
-      continue;
-    }
-    if (text[index] === ']') {
-      flush();
-      if (depth > 0) depth--;
-      continue;
-    }
-    if (depth === 0) continue;
-    if (isLatinIdentifierPart(code)) {
-      if (!identifier && !isLatinIdentifierStart(code)) {
-        continue;
-      }
-      identifier += text[index];
-      continue;
-    }
-    flush();
-  }
-  flush();
-  return names;
 }
 
 function methodDocLines(lines: TextLine[], method: MethodDeclaration): TextLine[] {
@@ -89,53 +30,6 @@ function methodDocLines(lines: TextLine[], method: MethodDeclaration): TextLine[
     result.push(line);
   }
   return result;
-}
-
-function parseDocLine(line: TextLine): ParsedDocLine | undefined {
-  const content = line.content;
-  let index = 2;
-  while (index < content.length && isSpaceTab(content[index])) index++;
-  const identStart = index;
-  if (index >= content.length || !isLatinIdentifierStart(content.charCodeAt(index))) {
-    return undefined;
-  }
-  index++;
-  while (index < content.length && isLatinIdentifierPart(content.charCodeAt(index))) index++;
-  const identEnd = index;
-  const paramName = content.slice(identStart, identEnd);
-  const paramRange: Range = {
-    start: line.start + identStart,
-    end: line.start + identEnd,
-  };
-  const immediate = content[index];
-  if (immediate === '.') {
-    const keyStart = index + 1;
-    let keyEnd = keyStart;
-    if (keyEnd >= content.length || !isLatinIdentifierPart(content.charCodeAt(keyEnd))) {
-      return undefined;
-    }
-    while (keyEnd < content.length && isOptionKeyPart(content.charCodeAt(keyEnd))) keyEnd++;
-    return {
-      paramName,
-      paramRange,
-      kind: 'option',
-      optionKey: content.slice(keyStart, keyEnd),
-      optionKeyRange: {
-        start: line.start + keyStart,
-        end: line.start + keyEnd,
-      },
-    };
-  }
-  if (immediate === '[' || immediate === '(') {
-    return { paramName, paramRange, kind: 'param' };
-  }
-  let separator = index;
-  while (separator < content.length && isSpaceTab(content[separator])) separator++;
-  const ch = content[separator];
-  if (ch === '—' || ch === '-' || ch === ':') {
-    return { paramName, paramRange, kind: 'param' };
-  }
-  return undefined;
 }
 
 export function methodDocArgsDiagnostics(
@@ -163,18 +57,24 @@ export function methodDocArgsDiagnostics(
     const declaration: ProjectMethodDeclaration = { file, method };
     const optionSets = new Map<number, ReturnType<typeof resolveOptionUsage>>();
     for (const line of docLines) {
-      const parsed = parseDocLine(line);
+      const parsed = parseDocReference(line.content);
       if (!parsed) continue;
+      if (isReferenceProse(parsed, allowedNames)) continue;
+      const paramRange: Range = {
+        start: line.start + parsed.paramNameStart,
+        end: line.start + parsed.paramNameEnd,
+      };
       if (!allowedNames.has(parsed.paramName)) {
         items.push({
-          range: parsed.paramRange,
+          range: paramRange,
           message: `Документация аргумента «${parsed.paramName}» ссылается на несуществующий параметр метода @${method.name}`,
         });
       }
       if (
         parsed.kind !== 'option' ||
         !parsed.optionKey ||
-        !parsed.optionKeyRange ||
+        parsed.optionKeyStart === undefined ||
+        parsed.optionKeyEnd === undefined ||
         !project
       ) {
         continue;
@@ -192,7 +92,10 @@ export function methodDocArgsDiagnostics(
       if (optionSet.open) continue;
       if (optionSet.keys.has(parsed.optionKey)) continue;
       items.push({
-        range: parsed.optionKeyRange,
+        range: {
+          start: line.start + parsed.optionKeyStart,
+          end: line.start + parsed.optionKeyEnd,
+        },
         message: `Описанная опция «${parsed.paramName}.${parsed.optionKey}» не читается и не пробрасывается методом @${method.name}`,
       });
     }

@@ -9,6 +9,8 @@ import { CompletionItem, CompletionItemKind } from 'vscode-languageserver/node';
 import { methodDocsAfterSignature } from './doc-comments';
 import { splitTopLevelSemicolon } from './foreach';
 import { cachedRegExp } from './util';
+import { isRequestReadOnly } from './request-scope';
+import { renderDocMarkdown } from './doc-render';
 import {
   IndexedFile,
   ProjectIndex,
@@ -69,7 +71,7 @@ function optionKeyItems(set: OptionSet): CompletionItem[] {
       ...(info.description || info.defaultValue
         ? { detail: info.description ?? `по умолчанию: ${info.defaultValue}` }
         : {}),
-      ...(documentation ? { documentation } : {}),
+      ...(documentation ? { documentation: renderDocMarkdown(documentation) } : {}),
     });
   }
   return items;
@@ -189,12 +191,13 @@ const optionDocsByParse = new WeakMap<ParseResult, Map<number, MethodOptionDocs>
 
 function methodOptionDocs(file: IndexedFile, method: MethodDeclaration): MethodOptionDocs {
   const parse = file.parse;
-  let byMethod = optionDocsByParse.get(parse);
-  if (!byMethod) {
+  const readOnly = isRequestReadOnly();
+  let byMethod = readOnly ? undefined : optionDocsByParse.get(parse);
+  if (!byMethod && !readOnly) {
     byMethod = new Map();
     optionDocsByParse.set(parse, byMethod);
   }
-  const cached = byMethod.get(method.nameRange.start);
+  const cached = byMethod?.get(method.nameRange.start);
   if (cached) return cached;
   const result: MethodOptionDocs = new Map();
   const lines = [...docsAboveMethod(file, method.range.start), ...docsAfterMethod(file, method)];
@@ -208,7 +211,7 @@ function methodOptionDocs(file: IndexedFile, method: MethodDeclaration): MethodO
     }
     mergeOptionInfo(options, parsed.info);
   }
-  byMethod.set(method.nameRange.start, result);
+  byMethod?.set(method.nameRange.start, result);
   return result;
 }
 
@@ -240,7 +243,7 @@ function hierarchyDeclarations(
   return result;
 }
 
-function isOptionParameterName(name: string): boolean {
+export function isOptionParameterName(name: string): boolean {
   return name === 'aOptions' || name === 'aSQLOptions' || name.endsWith('Options');
 }
 

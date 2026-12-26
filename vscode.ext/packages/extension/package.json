@@ -318,6 +318,7 @@
     "package": "node scripts/package.js"
   },
   "dependencies": {
+    "@parser3-apus/llm-contract": "0.8.0-dev",
     "vscode-languageclient": "^9.0.1"
   }
 }

@@ -16,10 +16,25 @@ export interface DocumentState {
 
 export type ParseCallback = (uri: string, text: string, parsed: ParseResult) => void;
 
+export interface DocumentSnapshot {
+  uri: string;
+  version: number;
+  text: string;
+  parsed: ParseResult;
+}
+
+export type DocumentSnapshotResult =
+  | { status: 'ok'; snapshot: DocumentSnapshot }
+  | { status: 'notOpen' }
+  | { status: 'stale'; currentVersion: number };
+
+const REQUEST_PARSE_CACHE_SIZE = 32;
+
 export class DocumentManager {
   private docs = new Map<string, DocumentState>();
   private debounceMs: number;
   private onParsed: ParseCallback;
+  private requestParseCache = new Map<string, { text: string; parsed: ParseResult }>();
 
   constructor(onParsed: ParseCallback, debounceMs = 40) {
     this.onParsed = onParsed;
@@ -53,6 +68,9 @@ export class DocumentManager {
     const state = this.docs.get(uri);
     if (state?.timer) clearTimeout(state.timer);
     this.docs.delete(uri);
+    for (const key of [...this.requestParseCache.keys()]) {
+      if (key.startsWith(`${uri}\0`)) this.requestParseCache.delete(key);
+    }
   }
 
   has(uri: string): boolean {
@@ -122,10 +140,42 @@ export class DocumentManager {
     });
   }
 
+  /**
+   * Не мутирующий снимок документа для LLM-запросов: не трогает таймеры,
+   * состояние и колбэк разбора. Единственный кэш — ограниченный parse-кэш по
+   * uri+version, который очищается при закрытии и dispose.
+   */
+  snapshot(uri: string, version: number): DocumentSnapshotResult {
+    const state = this.docs.get(uri);
+    if (!state) return { status: 'notOpen' };
+    if (state.version !== version) {
+      return { status: 'stale', currentVersion: state.version };
+    }
+    const text = state.document.getText();
+    const key = `${uri}\0${version}`;
+    const cached = this.requestParseCache.get(key);
+    if (cached && cached.text === text) {
+      this.requestParseCache.delete(key);
+      this.requestParseCache.set(key, cached);
+      return {
+        status: 'ok',
+        snapshot: { uri, version, text, parsed: cached.parsed },
+      };
+    }
+    const parsed = parse(text, { file: uri });
+    this.requestParseCache.set(key, { text, parsed });
+    if (this.requestParseCache.size > REQUEST_PARSE_CACHE_SIZE) {
+      const oldest = this.requestParseCache.keys().next().value;
+      if (oldest !== undefined) this.requestParseCache.delete(oldest);
+    }
+    return { status: 'ok', snapshot: { uri, version, text, parsed } };
+  }
+
   dispose(): void {
     for (const state of this.docs.values()) {
       if (state.timer) clearTimeout(state.timer);
     }
     this.docs.clear();
+    this.requestParseCache.clear();
   }
 }

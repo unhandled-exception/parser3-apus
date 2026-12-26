@@ -28,6 +28,7 @@
   "dependencies": {},
   "devDependencies": {
     "@parser3-apus/catalog": "0.8.0-dev",
+    "@parser3-apus/llm-contract": "0.8.0-dev",
     "@parser3-apus/parser": "0.8.0-dev",
     "vscode-languageserver": "^9.0.1",
     "vscode-languageserver-textdocument": "^1.0.12"

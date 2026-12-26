@@ -25,6 +25,7 @@ import {
 } from './route-targets';
 import { classDocsInHeader, methodDocsAfterSignature } from './doc-comments';
 import { CancellationCheck } from './util';
+import { renderDocMarkdown } from './doc-render';
 
 function markdownHover(
   code: string,
@@ -32,7 +33,7 @@ function markdownHover(
   meta: string[],
 ): Hover & { contents: MarkupContent } {
   const sections = [`\`\`\`parser3\n${code}\n\`\`\``];
-  if (docs) sections.push(docs);
+  if (docs) sections.push(renderDocMarkdown(docs));
   if (meta.length > 0) sections.push(meta.join('  \n'));
   const contents: MarkupContent = { kind: 'markdown', value: sections.join('\n\n') };
   return { contents };
