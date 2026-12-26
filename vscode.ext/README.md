@@ -260,6 +260,16 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
 }
 ```
 
+## LLM-помощник
+
+LLM-функции (`##`-документация, inline-подсказки и `Fix with AI`) отключены по умолчанию и не отправляют данные без явного согласия. Настройки `parser3-apus.llm.*` и `parser3-apus.inline.mode` хранятся только в пользовательских настройках (application scope); значения из workspace игнорируются, в Restricted Mode и до согласия сетевых запросов нет.
+
+- **Подключения:** команды `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`; профили подключений и активное подключение настраиваются в `Configure LLM`.
+- **Согласия:** нативные экраны показывают host location, подключение, workspace, canonical service base, методы и пути, функции и категории данных, `policyVersion`. Отдельные согласия: endpoint, автоматический inline и local discovery; отзыв — `Revoke LLM Consent`, `Revoke Auto Consent`, `Revoke Local Discovery Consent`.
+- **Ключи:** `Manage API Key` хранит ключ в `SecretStorage` для активного подключения; ключи других endpoint удаляются только вручную.
+- **Статус и команды:** `LanguageStatusItem` показывает готовность или ошибку; `Snooze Inline Completions` и `Cancel Snooze` подавляют только автоматические inline-запросы; `Show LLM Log` открывает приватный канал только с метаданными; `Show Last Prompt` показывает последний промпт только по явной команде.
+- **Остаточные риски:** Last Prompt можно скопировать или сохранить через редактор; смена hostname или контейнера меняет `hostKey`, старые согласия и ключи остаются в хранилищах ОС до ручной очистки.
+
 ## Команды
 
 - **Parser3 APUS: Restart Language Server** (`parser3-apus.restartServer`)
@@ -570,6 +580,16 @@ describe a custom SQL helper or wrapper in `.parser3-apus/catalog.json`:
   ]
 }
 ```
+
+## LLM assistant
+
+LLM features (`##` documentation, inline suggestions and `Fix with AI`) are disabled by default and send no data without explicit consent. Settings `parser3-apus.llm.*` and `parser3-apus.inline.mode` are stored only in user settings (application scope); workspace values are ignored, and Restricted Mode or missing consent means zero network requests.
+
+- **Connections:** commands `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`; connection profiles and the active connection are configured in `Configure LLM`.
+- **Consent:** native screens show host location, connection, workspace, canonical service base, methods and paths, features and data categories, `policyVersion`. Separate consents cover endpoint, automatic inline and local discovery; revoke with `Revoke LLM Consent`, `Revoke Auto Consent`, `Revoke Local Discovery Consent`.
+- **Keys:** `Manage API Key` stores the key in `SecretStorage` for the active connection; keys of other endpoints are removed manually only.
+- **Status and commands:** `LanguageStatusItem` shows readiness or an error; `Snooze Inline Completions` and `Cancel Snooze` suppress automatic inline requests only; `Show LLM Log` opens a metadata-only private channel; `Show Last Prompt` shows the last prompt by explicit command only.
+- **Residual risks:** Last Prompt can be copied or saved through the editor; renaming the hostname or container changes `hostKey`, and old consents and keys remain in OS storage until removed manually.
 
 ## Commands
 

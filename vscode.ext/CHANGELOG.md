@@ -10,6 +10,10 @@
 
 ## [Unreleased]
 
+### Добавлено
+
+- LLM-оболочка VS Code: языковой статус, команды `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`, `Snooze Inline Completions`/`Cancel Snooze`, `Show LLM Log`, `Show Last Prompt`, `Revoke LLM Consent`, `Revoke Auto Consent`, `Revoke Local Discovery Consent`, `Manage API Key`, нативные consent-экраны, notifier и snooze; канал и Last Prompt остаются приватными и metadata-only (#542).
+
 ### Изменено
 
 - Диагностика `method-doc-args` считает описательные строки, начинающиеся с заглавной латинской буквы (`Returns — ...`, `Возвращает ...`), обычной прозой и проверяет только ссылки на известные параметры или формы `param.option`/`param[...]`/`param(...)`; правило совпадает с read-only валидатором `##`-документации (#541).
