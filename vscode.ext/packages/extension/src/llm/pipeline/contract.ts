@@ -1,11 +1,11 @@
 import {
   CONTEXT_LABELS,
-  DATA_CATEGORIES,
   DOCS_MAX_ERRORS,
   EXTRACTION_ISSUE_CODE,
   FIX_RULE_IDS,
   LLM_CONTRACT_VERSION,
   LLM_METHODS,
+  LLM_UNSUPPORTED_CONTRACT_VERSION_CODE,
   MAX_DOCUMENT_CHARS,
   MAX_FIX_OUTPUT_CHARS,
   MAX_ITEM_CHARS,
@@ -34,6 +34,7 @@ import type {
   ValidationIssueCode,
 } from '@parser3-apus/llm-contract';
 import { createCancellationTokenSource } from './cancellation';
+import type { DisposableLike } from '../ui/types';
 import type { PipelineCancellationToken, PipelineHost, ValidatedContext } from './types';
 
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -70,6 +71,14 @@ const VALIDATION_CODES: readonly ValidationIssueCode[] = [
   'edit.invalid_range',
 ];
 const VALIDATION_CODE_SET = new Set<string>(VALIDATION_CODES);
+const ITEM_CATEGORIES = new Set<string>([
+  'current_code',
+  'semantic_context',
+  'file_paths',
+  'diagnostics',
+]);
+const URI_SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):/;
+const ALLOWED_URI_SCHEMES = new Set(['file', 'untitled', 'parser3-apus-catalog']);
 const DOC_KINDS = new Set(['method', 'class', 'emptyDocPlaceholder']);
 const FIX_KINDS = new Set(['method', 'class', 'docsBlock', 'syntaxRange']);
 const DOC_ANCHOR_MODES = new Set([
@@ -143,7 +152,7 @@ interface LineSpan {
   readonly end: number;
 }
 
-function lineSpans(text: string): LineSpan[] {
+export function lineSpans(text: string): LineSpan[] {
   const spans: LineSpan[] = [];
   let start = 0;
   while (true) {
@@ -158,7 +167,7 @@ function lineSpans(text: string): LineSpan[] {
   return spans;
 }
 
-function positionOffset(text: string, position: Position): number | undefined {
+export function positionOffset(text: string, position: Position): number | undefined {
   const spans = lineSpans(text);
   if (position.line < 0 || position.line >= spans.length) return undefined;
   const line = spans[position.line]!;
@@ -168,20 +177,21 @@ function positionOffset(text: string, position: Position): number | undefined {
   return line.start + position.character;
 }
 
+function parsePositionShape(raw: unknown): Position | undefined {
+  if (!isPlainRecord(raw) || !hasExactKeys(raw, ['line', 'character'])) return undefined;
+  if (!isBoundedInt(raw.line, 0, Number.MAX_SAFE_INTEGER)) return undefined;
+  if (!isBoundedInt(raw.character, 0, Number.MAX_SAFE_INTEGER)) return undefined;
+  return { line: raw.line, character: raw.character };
+}
+
 function validRange(
   value: unknown,
   text: string,
   allowZero = true,
 ): { readonly range: Range; readonly start: number; readonly end: number } | undefined {
   if (!isPlainRecord(value) || !hasExactKeys(value, ['start', 'end'])) return undefined;
-  const parsePosition = (raw: unknown): Position | undefined => {
-    if (!isPlainRecord(raw) || !hasExactKeys(raw, ['line', 'character'])) return undefined;
-    if (!isBoundedInt(raw.line, 0, Number.MAX_SAFE_INTEGER)) return undefined;
-    if (!isBoundedInt(raw.character, 0, Number.MAX_SAFE_INTEGER)) return undefined;
-    return { line: raw.line, character: raw.character };
-  };
-  const start = parsePosition(value.start);
-  const end = parsePosition(value.end);
+  const start = parsePositionShape(value.start);
+  const end = parsePositionShape(value.end);
   if (!start || !end) return undefined;
   const startOffset = positionOffset(text, start);
   const endOffset = positionOffset(text, end);
@@ -192,11 +202,10 @@ function validRange(
 }
 
 function validPosition(value: unknown, text: string): Position | undefined {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['line', 'character'])) return undefined;
-  if (!isBoundedInt(value.line, 0, Number.MAX_SAFE_INTEGER)) return undefined;
-  if (!isBoundedInt(value.character, 0, Number.MAX_SAFE_INTEGER)) return undefined;
-  const position = { line: value.line, character: value.character };
-  return positionOffset(text, position) === undefined ? undefined : position;
+  const position = parsePositionShape(value);
+  return position === undefined || positionOffset(text, position) === undefined
+    ? undefined
+    : position;
 }
 
 function validDocAnchor(value: unknown, text: string): DocAnchor | undefined {
@@ -439,8 +448,18 @@ function validContextItem(
   if (!isClosedString(value.label, new Set(CONTEXT_LABELS))) return undefined;
   if (!isClosedString(value.source, new Set(PROVENANCE_SOURCES))) return undefined;
   if (!isBoundedString(value.uri, 1, MAX_URL_LENGTH)) return undefined;
+  const scheme = URI_SCHEME.exec(value.uri)?.[1]?.toLowerCase();
+  if (!scheme || !ALLOWED_URI_SCHEMES.has(scheme)) return undefined;
+  if (value.source === 'untitled' && scheme !== 'untitled') return undefined;
+  if (value.source === 'catalogBuiltin' && scheme !== 'parser3-apus-catalog') return undefined;
+  if (
+    (value.source === 'workspace' || value.source === 'catalogProject' || value.source === 'external' || value.source === 'catalogUser') &&
+    scheme !== 'file'
+  ) {
+    return undefined;
+  }
   if (typeof value.text !== 'string' || value.text.length > MAX_ITEM_CHARS) return undefined;
-  if (!isClosedString(value.category, new Set(DATA_CATEGORIES))) return undefined;
+  if (!isClosedString(value.category, ITEM_CATEGORIES)) return undefined;
   if (value.assetHash !== undefined && (typeof value.assetHash !== 'string' || !ASSET_HASH.test(value.assetHash))) {
     return undefined;
   }
@@ -467,14 +486,8 @@ function validContextItem(
 
 function parseRangeShape(value: unknown): { range: Range } | undefined {
   if (!isPlainRecord(value) || !hasExactKeys(value, ['start', 'end'])) return undefined;
-  const parse = (raw: unknown): Position | undefined => {
-    if (!isPlainRecord(raw) || !hasExactKeys(raw, ['line', 'character'])) return undefined;
-    if (!isBoundedInt(raw.line, 0, Number.MAX_SAFE_INTEGER)) return undefined;
-    if (!isBoundedInt(raw.character, 0, Number.MAX_SAFE_INTEGER)) return undefined;
-    return { line: raw.line, character: raw.character };
-  };
-  const start = parse(value.start);
-  const end = parse(value.end);
+  const start = parsePositionShape(value.start);
+  const end = parsePositionShape(value.end);
   if (!start || !end) return undefined;
   if (start.line > end.line || (start.line === end.line && start.character > end.character)) {
     return undefined;
@@ -613,6 +626,10 @@ async function requestContract(
   if (!active) return { ok: false, code: 'llmUnavailable' };
   const generation = active.generation;
   const source = createCancellationTokenSource(context.token);
+  if (context.token.isCancellationRequested) {
+    source.dispose();
+    return { ok: false, code: 'cancelled' };
+  }
   return new Promise((resolve) => {
     let settled = false;
     let timer: unknown;
@@ -630,15 +647,12 @@ async function requestContract(
       cleanup();
       resolve(result);
     };
-    const parentDisposable = context.token.onCancellationRequested(() => {
+    let parentDisposable: DisposableLike = { dispose: () => undefined };
+    parentDisposable = context.token.onCancellationRequested(() => {
       if (settled) return;
       source.cancel();
       finish({ ok: false, code: 'cancelled' });
     });
-    if (context.token.isCancellationRequested) {
-      finish({ ok: false, code: 'cancelled' });
-      return;
-    }
     timer = context.host.setTimeout(() => {
       timer = undefined;
       source.cancel();
@@ -668,6 +682,10 @@ async function requestContract(
           /cancel/i.test(text)
         ) {
           finish({ ok: false, code: 'cancelled' });
+          return;
+        }
+        if (code === LLM_UNSUPPORTED_CONTRACT_VERSION_CODE) {
+          finish({ ok: false, code: 'llmUnavailable' });
           return;
         }
         finish({ ok: false, code: 'contractError' });

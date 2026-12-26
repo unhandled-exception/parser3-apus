@@ -34,7 +34,9 @@ import {
   callValidateDocsEdit,
   docsAssembly,
   isContractCompatible,
+  lineSpans,
   parseCandidateEol,
+  positionOffset,
   validateExtractionResult,
   validateLlmCapabilities,
 } from './contract';
@@ -189,33 +191,9 @@ function linkToken(
   return token.onCancellationRequested(() => source.cancel());
 }
 
-function lineSpans(text: string): Array<{ start: number; contentEnd: number }> {
-  const spans: Array<{ start: number; contentEnd: number }> = [];
-  let start = 0;
-  while (true) {
-    const newline = text.indexOf('\n', start);
-    const rawEnd = newline < 0 ? text.length : newline;
-    const contentEnd = rawEnd > start && text[rawEnd - 1] === '\r' ? rawEnd - 1 : rawEnd;
-    spans.push({ start, contentEnd });
-    if (newline < 0) break;
-    start = newline + 1;
-  }
-  return spans;
-}
-
-function offsetAt(text: string, position: Position): number | undefined {
-  const spans = lineSpans(text);
-  if (position.line < 0 || position.line >= spans.length) return undefined;
-  const line = spans[position.line]!;
-  if (position.character < 0 || position.character > line.contentEnd - line.start) {
-    return undefined;
-  }
-  return line.start + position.character;
-}
-
 function applyTextEdit(text: string, range: Range, newText: string): string | undefined {
-  const start = offsetAt(text, range.start);
-  const end = offsetAt(text, range.end);
+  const start = positionOffset(text, range.start);
+  const end = positionOffset(text, range.end);
   if (start === undefined || end === undefined || start > end) return undefined;
   return text.slice(0, start) + newText + text.slice(end);
 }
@@ -230,6 +208,7 @@ function safePreviewBasename(uri: string): string {
   let base = '';
   try {
     base = path.posix.basename(raw);
+    base = decodeURIComponent(base);
   } catch {
     base = '';
   }
@@ -237,8 +216,11 @@ function safePreviewBasename(uri: string): string {
     base === '' ||
     base === '.' ||
     base === '..' ||
-    base.length > 80 ||
-    !/^[A-Za-z0-9._-]+$/.test(base)
+    base.length > 120 ||
+    /[\u0000-\u001f\u007f-\u009f]/.test(base) ||
+    /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(base) ||
+    /[\u200b-\u200d\u2060\ufeff]/.test(base) ||
+    /[\u2028\u2029/\\]/.test(base)
   ) {
     return 'document';
   }
@@ -882,6 +864,9 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
               progress.report({ message: attempt === 0 ? 'Generating…' : 'Retrying…' });
               const sendStarted = host.now();
               const send = await gateway.sendChat(handle, parts, { signal: abort.signal });
+              if (send.ok && send.operationToken) {
+                activeToken = String(send.operationToken);
+              }
               const durationMs = Math.max(0, Math.round(host.now() - sendStarted));
               if (isCancelled()) return cancelled();
               if (!send.ok) {
@@ -1349,6 +1334,9 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
       return { status: 'skipped', code: 'operationInvalid' };
     }
     const status = recheckRaw();
+    if (session.state !== 'open') {
+      return { status: 'error', code: 'settingsChanged' };
+    }
     if (!status.trusted) {
       cleanupSession(session, { discardToken: true, closePreview: true, reportDiscarded: true, code: 'untrusted' });
       showFailure('untrusted');
@@ -1719,12 +1707,15 @@ export function createEditPipeline(options: CreateEditPipelineOptions): EditPipe
       invalidateProbeAll();
       return;
     }
-    if (suppressOwnStateEvent) return;
     if (change.epoch !== lastEpoch) {
       lastEpoch = change.epoch;
       cancelActiveRuns();
       invalidateAllSessions('settingsChanged');
       invalidateProbeAll();
+      return;
+    }
+    if (!suppressOwnStateEvent) {
+      // Изменения без смены epoch не инвалидируют открытые preview.
     }
   });
   disposables.push({ dispose: offState });

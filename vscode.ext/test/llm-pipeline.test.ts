@@ -5,6 +5,7 @@ import {
   FIX_RULE_IDS,
   LLM_CONTRACT_VERSION,
   LLM_METHODS,
+  LLM_UNSUPPORTED_CONTRACT_VERSION_CODE,
   PARSER_SYNTAX_CODES,
   type ChatParts,
   type ContextItem,
@@ -41,6 +42,7 @@ import {
   type RetryIssue,
 } from '../packages/extension/src/llm/pipeline';
 import { createCancellationTokenSource as createCancelSource } from '../packages/extension/src/llm/pipeline/cancellation';
+import { sanitizeReportEvent } from '../packages/extension/src/llm/gateway/logging';
 import type { DisposableLike, StaticMessageCode } from '../packages/extension/src/llm/ui';
 
 const SOURCE_URI = 'file:///workspace/src/app.p';
@@ -902,8 +904,28 @@ describe('llm pipeline: gates and docs trigger probe', () => {
     host.advance(5000);
     await expect(pending).resolves.toEqual({ ok: false, code: 'lspTimeout' });
     expect(token.isCancellationRequested).toBe(true);
+    expect(host.timers).toHaveLength(0);
+    host.activeClient = { generation: 5, capabilities: capabilities() };
+    let resolveLate: (value: unknown) => void = () => undefined;
+    host.lspHandler = () =>
+      new Promise((resolve) => {
+        resolveLate = resolve;
+      });
+    const generationPending = pipeline.probeDocsTrigger(current, position(2, 5));
+    await flushMicrotasks();
+    host.activeClient = { generation: 6, capabilities: capabilities() };
+    resolveLate(
+      envelope(SOURCE_URI, 1, {
+        available: true,
+        action: 'generate',
+        targetKind: 'method',
+        triggerRanges: [range(2, 0, 2, 7)],
+      }),
+    );
+    await expect(generationPending).resolves.toEqual({ ok: false, code: 'llmUnavailable' });
+    expect(host.timers).toHaveLength(0);
     gateway.status = makeStatus({ trusted: false });
-    await expect(pipeline.probeDocsTrigger(current, position(2, 5))).resolves.toEqual({
+    await expect(pipeline.probeDocsTrigger(current, position(2, 6))).resolves.toEqual({
       ok: false,
       code: 'untrusted',
     });
@@ -1565,6 +1587,20 @@ describe('llm pipeline: strict contract, seam texts, commands and dispose', () =
           result.items[1]!.range = range(2, 2, 1, 0);
         },
       ],
+      [
+        'local_probe item category',
+        (value) => {
+          const result = value.result as { items: Array<Record<string, unknown>> };
+          result.items[0]!.category = 'local_probe';
+        },
+      ],
+      [
+        'forbidden item uri scheme',
+        (value) => {
+          const result = value.result as { items: Array<Record<string, unknown>> };
+          result.items[0]!.uri = 'https://evil.example/a.p';
+        },
+      ],
     ];
     for (const [name, mutate] of cases) {
       const { host, gateway, pipeline, staticMessages } = setup();
@@ -1728,11 +1764,51 @@ describe('llm pipeline: strict contract, seam texts, commands and dispose', () =
     });
     expect(result).toEqual({ status: 'preview-opened' });
     const preview = hostile.host.previewDiffs[0]!;
-    expect(preview.title).toBe('Parser3 APUS LLM Preview: document');
-    expect(preview.previewUri).toContain('/session-1/document');
-    expect(preview.previewUri).not.toContain('%3C');
+    expect(preview.title).toBe('Parser3 APUS LLM Preview: <img>.p');
+    expect(preview.previewUri).toContain('/session-1/%3Cimg%3E.p');
+    expect(preview.previewUri).not.toContain('<img>');
     expect(hostile.host.provider?.(preview.previewUri)).toContain('## Summary.');
     expect(hostile.host.provider?.('parser3-apus-llm-preview:/session-9/document')).toBe('');
+
+    const unicode = setup();
+    const unicodeUri = 'file:///workspace/src/%D1%84%D0%B0%D0%B9%D0%BB%20one.p';
+    unicode.host.documents.clear();
+    unicode.host.documents.set(unicodeUri, {
+      uri: unicodeUri,
+      version: 1,
+      instance: {},
+      text: SOURCE_TEXT,
+    });
+    unicode.host.lspHandler = (method, params) => {
+      if (method === LLM_METHODS.docsContext) return docsContextEnvelope(unicodeUri, 1);
+      if (method === LLM_METHODS.validateDocs) {
+        return envelope(unicodeUri, 1, validateDocsResult());
+      }
+      if (method === LLM_METHODS.validateDocsEdit) {
+        return envelope(unicodeUri, 1, validateDocsEditResult());
+      }
+      return errorEnvelope(unicodeUri, 1, 'invalidParams');
+    };
+    const unicodeSend = unicode.gateway.sendChat.bind(unicode.gateway);
+    unicode.gateway.sendChat = async (handle, parts, opts) => {
+      const result = await unicodeSend(handle, parts, opts);
+      if (result.ok) {
+        const entry = unicode.gateway.tokens.get(String(result.operationToken));
+        if (entry) entry.uri = unicodeUri;
+      }
+      return result;
+    };
+    unicode.gateway.sendQueue.push({ ok: true, text: '## Summary.\n## a — param.' });
+    const unicodeResult = await unicode.pipeline.runEdit(makeDocsAdapter(), {
+      uri: unicodeUri,
+      position: position(2, 2),
+    });
+    expect(unicodeResult).toEqual({ status: 'preview-opened' });
+    const unicodePreview = unicode.host.previewDiffs[0]!;
+    expect(unicodePreview.title).toBe('Parser3 APUS LLM Preview: файл one.p');
+    expect(unicodePreview.previewUri).toContain(
+      `/${encodeURIComponent('файл one.p')}`,
+    );
 
     const badId = setup();
     installHappyLsp(badId.host, docsLspHandlers());
@@ -1890,5 +1966,364 @@ describe('llm pipeline: docsAssembly golden cases', () => {
     expect(gateway.discarded).toEqual(['op-1']);
     expect(host.previewDiffs).toHaveLength(0);
     expect(staticMessages.at(-1)?.code).toBe('settingsChanged');
+  });
+});
+
+describe('llm pipeline: remaining contract and lifecycle edge cases', () => {
+  it('maps -32010 unsupported contract version to llmUnavailable', async () => {
+    const { host, pipeline, staticMessages, gateway } = setup();
+    host.lspHandler = () => Promise.reject({ code: LLM_UNSUPPORTED_CONTRACT_VERSION_CODE });
+    const current: DocsProbeCurrent = {
+      uri: SOURCE_URI,
+      version: 1,
+      instance: host.documents.get(SOURCE_URI)!.instance,
+    };
+    await expect(pipeline.probeDocsTrigger(current, position(2, 2))).resolves.toEqual({
+      ok: false,
+      code: 'llmUnavailable',
+    });
+    installHappyLsp(host, {});
+    host.lspHandler = () => Promise.reject({ code: LLM_UNSUPPORTED_CONTRACT_VERSION_CODE });
+    gateway.sendQueue.push(okSend());
+    const result = await pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    expect(result).toEqual({ status: 'error', code: 'llmUnavailable' });
+    expect(staticMessages.at(-1)?.code).toBe('llmUnavailable');
+    expect(gateway.sendCalls).toHaveLength(0);
+  });
+
+  it('discards a token when cancellation wins the race after a successful send', async () => {
+    const { host, gateway, pipeline, staticMessages } = setup();
+    installHappyLsp(host, docsLspHandlers());
+    const source = createCancelSource();
+    gateway.sendQueue.push(async () => {
+      source.cancel();
+      gateway.tokens.set('op-race', { uri: SOURCE_URI, version: 1, consumed: false });
+      return { ok: true, text: '## Summary.', operationToken: 'op-race' as never };
+    });
+    const result = await pipeline.runEdit(
+      makeDocsAdapter(),
+      { uri: SOURCE_URI, position: position(2, 2) },
+      { token: source.token },
+    );
+    expect(result).toEqual({ status: 'cancelled', code: 'cancelled' });
+    expect(gateway.discarded).toContain('op-race');
+    expect(gateway.tokens.has('op-race')).toBe(false);
+    expect(host.previewDiffs).toHaveLength(0);
+    expect(staticMessages).toEqual([]);
+  });
+
+  it('does not close previews on same-epoch synchronous recheck emit, but closes on epoch emit', async () => {
+    const { host, gateway, pipeline, staticMessages } = setup();
+    installHappyLsp(host, docsLspHandlers());
+    gateway.sendQueue.push(okSend());
+    await pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    const preview = host.previewDiffs[0]!;
+    const original = gateway.recheckState.bind(gateway);
+    gateway.recheckState = () => {
+      gateway.emitState({ epoch: 1, cause: 'recheckSame', revision: 5 });
+      return gateway.status;
+    };
+    expect(pipeline.getDocsGate().ok).toBe(true);
+    expect(host.previewContents.get(preview.previewUri)).toContain('## Summary.');
+    expect(host.contexts.get(HAS_PREVIEW_CONTEXT)).toBe(true);
+    gateway.status = makeStatus({ epoch: 2, revision: 6 });
+    gateway.recheckState = () => {
+      gateway.emitState({ epoch: 2, cause: 'recheckEpoch', revision: 6 });
+      return gateway.status;
+    };
+    pipeline.getDocsGate();
+    expect(host.previewContents.size).toBe(0);
+    expect(host.contexts.get(HAS_PREVIEW_CONTEXT)).toBe(false);
+    expect(gateway.discarded).toEqual(['op-1']);
+    expect(staticMessages.at(-1)?.code).toBe('settingsChanged');
+    gateway.recheckState = original;
+  });
+
+  it('applies in synchronous order recheck -> live document -> consumeOperation -> applyEdit', async () => {
+    const { host, gateway, pipeline } = setup();
+    installHappyLsp(host, docsLspHandlers());
+    gateway.sendQueue.push(okSend());
+    await pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    const order: string[] = [];
+    const originalGet = host.getOpenDocument.bind(host);
+    host.getOpenDocument = (uri: string) => {
+      order.push('document');
+      return originalGet(uri);
+    };
+    const originalRecheck = gateway.recheckState.bind(gateway);
+    gateway.recheckState = () => {
+      order.push('recheck');
+      return originalRecheck();
+    };
+    const originalConsume = gateway.consumeOperation.bind(gateway);
+    gateway.consumeOperation = (token, target) => {
+      order.push('consume');
+      return originalConsume(token, target);
+    };
+    const originalApply = host.applyEdit.bind(host);
+    host.applyEdit = async (edit) => {
+      order.push('applyEdit');
+      return originalApply(edit);
+    };
+    await expect(pipeline.applyPreview()).resolves.toEqual({ status: 'applied' });
+    const relevant = order.filter((entry) =>
+      ['recheck', 'document', 'consume', 'applyEdit'].includes(entry),
+    );
+    expect(relevant.slice(-4)).toEqual(['recheck', 'document', 'consume', 'applyEdit']);
+  });
+
+  it('emits all six report events valid against the real T2 sanitizer', async () => {
+    const collect: ReportEvent[] = [];
+    const retry = setup();
+    // First validation fails once, then succeeds on retry.
+    installHappyLsp(retry.host, {
+      [LLM_METHODS.docsContext]: [docsContextEnvelope()],
+      [LLM_METHODS.validateDocs]: [
+        envelope(
+          SOURCE_URI,
+          1,
+          validateDocsResult(false, [{ code: 'doc.empty', message: 'bad' }]),
+        ),
+        envelope(SOURCE_URI, 1, validateDocsResult()),
+      ],
+      [LLM_METHODS.validateDocsEdit]: [envelope(SOURCE_URI, 1, validateDocsEditResult())],
+    });
+    retry.gateway.sendQueue.push(okSend(), okSend());
+    await retry.pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    await retry.pipeline.applyPreview();
+    collect.push(...retry.gateway.reportCalls);
+
+    const discard = setup();
+    installHappyLsp(discard.host, docsLspHandlers());
+    discard.gateway.sendQueue.push(okSend());
+    await discard.pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    await discard.pipeline.discardPreview();
+    collect.push(...discard.gateway.reportCalls);
+    const names = new Set(collect.map((event) => event.event));
+    expect(names).toEqual(
+      new Set([
+        'llm_request',
+        'llm_retry',
+        'validation_failed',
+        'edit_preview',
+        'edit_applied',
+        'edit_discarded',
+      ]),
+    );
+    for (const event of collect) {
+      expect(sanitizeReportEvent(event)).toEqual(event);
+    }
+  });
+
+  it('aborts before retry when epoch changes after first invalid validation', async () => {
+    const { host, gateway, pipeline, staticMessages } = setup();
+    let calls = 0;
+    installHappyLsp(host, {
+      [LLM_METHODS.docsContext]: [docsContextEnvelope()],
+      [LLM_METHODS.validateDocs]: () => {
+        calls += 1;
+        if (calls === 1) {
+          gateway.status = makeStatus({ epoch: 2, revision: 3 });
+          return envelope(
+            SOURCE_URI,
+            1,
+            validateDocsResult(false, [{ code: 'doc.empty', message: 'bad' }]),
+          );
+        }
+        return envelope(SOURCE_URI, 1, validateDocsResult());
+      },
+    });
+    gateway.sendQueue.push(okSend(), okSend());
+    const result = await pipeline.runEdit(makeDocsAdapter(), {
+      uri: SOURCE_URI,
+      position: position(2, 2),
+    });
+    expect(result).toEqual({ status: 'skipped', code: 'settingsChanged' });
+    expect(gateway.sendCalls).toHaveLength(1);
+    expect(gateway.discarded).toEqual(['op-1']);
+    expect(staticMessages.at(-1)?.code).toBe('settingsChanged');
+  });
+
+  it('aborts before retry when trust or version changes after the first invalid output', async () => {
+    for (const kind of ['trust', 'version'] as const) {
+      const { host, gateway, pipeline, staticMessages } = setup();
+      let calls = 0;
+      installHappyLsp(host, {
+        [LLM_METHODS.docsContext]: [docsContextEnvelope()],
+        [LLM_METHODS.validateDocs]: () => {
+          calls += 1;
+          if (calls === 1) {
+            if (kind === 'trust') {
+              gateway.status = makeStatus({ trusted: false, epoch: 2 });
+            } else {
+              const doc = host.documents.get(SOURCE_URI)!;
+              doc.version = 2;
+              doc.text = `${doc.text} `;
+            }
+            return envelope(
+              SOURCE_URI,
+              1,
+              validateDocsResult(false, [{ code: 'doc.empty', message: 'bad' }]),
+            );
+          }
+          return envelope(SOURCE_URI, 1, validateDocsResult());
+        },
+      });
+      gateway.sendQueue.push(okSend(), okSend());
+      const result = await pipeline.runEdit(makeDocsAdapter(), {
+        uri: SOURCE_URI,
+        position: position(2, 2),
+      });
+      expect(result, kind).toEqual({
+        status: 'skipped',
+        code: kind === 'trust' ? 'untrusted' : 'documentChanged',
+      });
+      expect(gateway.sendCalls, kind).toHaveLength(1);
+      expect(gateway.discarded, kind).toEqual(['op-1']);
+      expect(staticMessages.at(-1)?.code, kind).toBe(
+        kind === 'trust' ? 'untrusted' : 'documentChanged',
+      );
+    }
+  });
+
+  it('runs CRLF and EOF anchors through runEdit and applies an untitled document', async () => {
+    const cases: Array<{
+      readonly name: string;
+      readonly uri: string;
+      readonly text: string;
+      readonly anchor: Record<string, unknown>;
+      readonly editRange: ReturnType<typeof range>;
+      readonly symbolRange: ReturnType<typeof range>;
+      readonly expected: string;
+    }> = [
+      {
+        name: 'crlf',
+        uri: SOURCE_URI,
+        text: '@CLASS\r\nDemo\r\n@run[a]\r\n  $result[1]\r\n',
+        anchor: {
+          mode: 'insertAfterSignature',
+          editRange: range(3, 0, 3, 0),
+          lineEnding: '\r\n',
+          prefix: '',
+          suffix: '\r\n',
+        },
+        editRange: range(3, 0, 3, 0),
+        symbolRange: range(2, 0, 4, 0),
+        expected:
+          '@CLASS\r\nDemo\r\n@run[a]\r\n## Summary.\r\n## a — param.\r\n  $result[1]\r\n',
+      },
+      {
+        name: 'eof',
+        uri: 'untitled:Untitled-1',
+        text: '@CLASS\nDemo\n@run[a]',
+        anchor: {
+          mode: 'insertAfterSignature',
+          editRange: range(2, 7, 2, 7),
+          lineEnding: '\n',
+          prefix: '\n',
+          suffix: '',
+        },
+        editRange: range(2, 7, 2, 7),
+        symbolRange: range(2, 0, 2, 7),
+        expected: '@CLASS\nDemo\n@run[a]\n## Summary.\n## a — param.',
+      },
+    ];
+    for (const entry of cases) {
+      const { host, gateway, pipeline } = setup();
+      host.documents.clear();
+      host.documents.set(entry.uri, {
+        uri: entry.uri,
+        version: 1,
+        instance: {},
+        text: entry.text,
+      });
+      const items: ContextItem[] = [
+        {
+          id: 'target_signature',
+          label: 'target_signature',
+          source: entry.uri.startsWith('untitled:') ? 'untitled' : 'workspace',
+          uri: entry.uri,
+          range: range(2, 0, 2, 7),
+          text: '@run[a]',
+          category: 'current_code',
+        },
+        {
+          id: 'file_path',
+          label: 'file_path',
+          source: entry.uri.startsWith('untitled:') ? 'untitled' : 'workspace',
+          uri: entry.uri,
+          text: entry.uri.startsWith('untitled:') ? 'untitled' : 'src/app.p',
+          category: 'file_paths',
+        },
+      ];
+      const context = envelope(entry.uri, 1, {
+        target: {
+          kind: 'method',
+          symbolName: 'run',
+          className: 'Demo',
+          symbolRange: entry.symbolRange,
+          anchor: entry.anchor,
+        },
+        items,
+        totalChars: items.reduce((sum, item) => sum + item.text.length, 0),
+      });
+      const runtimeDoc = host.documents.get(entry.uri)!;
+      host.lspHandler = (method, params) => {
+        expect(params.uri).toBe(entry.uri);
+        if (method === LLM_METHODS.docsContext) return context;
+        if (method === LLM_METHODS.validateDocs) {
+          return envelope(entry.uri, 1, validateDocsResult());
+        }
+        if (method === LLM_METHODS.validateDocsEdit) {
+          expect((params.edit as { newText: string }).newText).toContain(
+            entry.anchor.lineEnding as string,
+          );
+          return envelope(entry.uri, 1, validateDocsEditResult());
+        }
+        return errorEnvelope(entry.uri, 1, 'invalidParams');
+      };
+      const originalSend = gateway.sendChat.bind(gateway);
+      gateway.sendChat = async (handle, parts, opts) => {
+        const result = await originalSend(handle, parts, opts);
+        if (result.ok) {
+          const tokenEntry = gateway.tokens.get(String(result.operationToken));
+          if (tokenEntry) tokenEntry.uri = entry.uri;
+        }
+        return result;
+      };
+      gateway.sendQueue.push({ ok: true, text: '## Summary.\n## a — param.' });
+      const result = await pipeline.runEdit(makeDocsAdapter(), {
+        uri: entry.uri,
+        position: position(2, 2),
+      });
+      expect(result, entry.name).toEqual({ status: 'preview-opened' });
+      const preview = host.previewDiffs[0]!;
+      expect(host.previewContents.get(preview.previewUri), entry.name).toBe(entry.expected);
+      if (entry.name === 'eof') {
+        expect(preview.previewUri).toContain('/Untitled-1');
+        await expect(pipeline.applyPreview()).resolves.toEqual({ status: 'applied' });
+        expect(host.appliedEdits[0]).toEqual({
+          uri: entry.uri,
+          range: entry.editRange,
+          newText: '\n## Summary.\n## a — param.',
+        });
+      }
+      expect(runtimeDoc.text).toBe(entry.text);
+    }
   });
 });
