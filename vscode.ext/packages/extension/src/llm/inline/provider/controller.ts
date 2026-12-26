@@ -24,7 +24,7 @@ import { InlineCancellationSource } from './cancellation';
 import { InlineCache } from './cache';
 import { InlineRateLimiter } from './rateLimit';
 import { parseInlineContextEnvelope, requestInlineContext } from './t3';
-import { isPlainRecord } from './validation';
+import { isPlainRecord } from '../validation';
 import type {
   InlineActiveClient,
   InlineClock,
@@ -66,7 +66,6 @@ interface StaticMessage {
 }
 
 interface ActiveEntry {
-  readonly id: number;
   readonly triggerKind: InlineTriggerKind;
   readonly uri: string;
   readonly cancelSource: InlineCancellationSource;
@@ -79,6 +78,25 @@ interface ActiveEntry {
   addCleanup(disposable: DisposableLike): void;
   finish(items: readonly InlineCompletionItemResult[]): void;
   cancel(): void;
+}
+
+function safeDispose(disposable: DisposableLike): void {
+  try {
+    disposable.dispose();
+  } catch {
+    // Игнорируем ошибку dispose.
+  }
+}
+
+function safeClearTimer(clock: InlineClock, entry: ActiveEntry): void {
+  if (!entry.hasTimer) return;
+  entry.hasTimer = false;
+  try {
+    clock.clearTimeout(entry.timer);
+  } catch {
+    // Игнорируем ошибку таймера.
+  }
+  entry.timer = undefined;
 }
 
 function copyPosition(position: Position): Position {
@@ -238,7 +256,6 @@ export function createInlineController(options: InlineControllerOptions): Inline
   const rateLimiter = new InlineRateLimiter();
   const disposables: DisposableLike[] = [];
   let disposed = false;
-  let requestSeq = 0;
   let active: ActiveEntry | undefined;
   let inRecheck = false;
 
@@ -276,27 +293,9 @@ export function createInlineController(options: InlineControllerOptions): Inline
     !entry.finished &&
     !entry.cancelSource.token.isCancellationRequested;
 
-  const clearEntryTimer = (entry: ActiveEntry): void => {
-    if (entry.hasTimer) {
-      entry.hasTimer = false;
-      try {
-        clock.clearTimeout(entry.timer);
-      } catch {
-        // Игнорируем ошибку таймера.
-      }
-      entry.timer = undefined;
-    }
-  };
-
   const disposeEntry = (entry: ActiveEntry): void => {
-    clearEntryTimer(entry);
-    for (const cleanup of entry.cleanups.splice(0)) {
-      try {
-        cleanup.dispose();
-      } catch {
-        // Игнорируем ошибку dispose.
-      }
-    }
+    safeClearTimer(clock, entry);
+    for (const cleanup of entry.cleanups.splice(0)) safeDispose(cleanup);
   };
 
   const cancelActive = (): void => {
@@ -392,12 +391,10 @@ export function createInlineController(options: InlineControllerOptions): Inline
     entry: ActiveEntry,
     items: readonly InlineCompletionItemResult[],
   ): void => {
-    if (!entry.finished) {
-      entry.finished = true;
-      disposeEntry(entry);
-      if (active === entry) active = undefined;
-      entry.finish(items);
-    }
+    if (entry.finished) return;
+    entry.finished = true;
+    if (active === entry) active = undefined;
+    entry.finish(items);
   };
 
   const finishWithStatic = (
@@ -418,6 +415,16 @@ export function createInlineController(options: InlineControllerOptions): Inline
       });
     }
     finishEntry(entry, []);
+  };
+
+  const failContract = (entry: ActiveEntry, snapshot: InlineStatusSnapshot): void => {
+    finishWithStatic(
+      entry,
+      snapshot,
+      snapshot.userInitiated,
+      { kind: 'error', code: 'contractError' },
+      'contractError',
+    );
   };
 
   const buildItem = (
@@ -458,6 +465,13 @@ export function createInlineController(options: InlineControllerOptions): Inline
         finishEntry(entry, []);
         return;
       }
+      if (!rateLimiter.canRequest(clock.now())) {
+        if (snapshot.userInitiated && !disposed) {
+          showStaticMessage('warning', 'tooFrequent');
+        }
+        finishEntry(entry, []);
+        return;
+      }
       const { uri, version, position, selection } = snapshot;
       const params: InlineContextParams = buildInlineContextParams({
         uri,
@@ -494,13 +508,7 @@ export function createInlineController(options: InlineControllerOptions): Inline
       }
       const parsed = parseInlineContextEnvelope(t3.raw, { uri, version });
       if (parsed.kind === 'invalid') {
-        finishWithStatic(
-          entry,
-          snapshot,
-          snapshot.userInitiated,
-          { kind: 'error', code: 'contractError' },
-          'contractError',
-        );
+        failContract(entry, snapshot);
         return;
       }
       if (parsed.kind === 't3Error') {
@@ -520,13 +528,7 @@ export function createInlineController(options: InlineControllerOptions): Inline
       }
       const contextResult = planInlineContext(parsed.envelope, { uri, version });
       if (contextResult.kind === 'error') {
-        finishWithStatic(
-          entry,
-          snapshot,
-          snapshot.userInitiated,
-          { kind: 'error', code: 'contractError' },
-          'contractError',
-        );
+        failContract(entry, snapshot);
         return;
       }
       if (contextResult.kind === 'skip') {
@@ -545,26 +547,14 @@ export function createInlineController(options: InlineControllerOptions): Inline
       try {
         capability = gateway.getFimCapability(snapshot.provider, snapshot.model);
       } catch {
-        finishWithStatic(
-          entry,
-          snapshot,
-          snapshot.userInitiated,
-          { kind: 'error', code: 'contractError' },
-          'contractError',
-        );
+        failContract(entry, snapshot);
         return;
       }
       if (
         !capability ||
         (capability.kind !== 'fim' && capability.kind !== 'chat')
       ) {
-        finishWithStatic(
-          entry,
-          snapshot,
-          snapshot.userInitiated,
-          { kind: 'error', code: 'contractError' },
-          'contractError',
-        );
+        failContract(entry, snapshot);
         return;
       }
       const budget = planInlineBudget({
@@ -574,13 +564,7 @@ export function createInlineController(options: InlineControllerOptions): Inline
         capabilityKind: capability.kind,
       });
       if (!budget.ok) {
-        finishWithStatic(
-          entry,
-          snapshot,
-          snapshot.userInitiated,
-          { kind: 'error', code: 'contractError' },
-          'contractError',
-        );
+        failContract(entry, snapshot);
         return;
       }
       if (!isActive(entry)) return;
@@ -615,13 +599,7 @@ export function createInlineController(options: InlineControllerOptions): Inline
       }
       const prepared = gateway.preparedItems(preparedResult.handle);
       if (!Array.isArray(prepared)) {
-        finishWithStatic(
-          entry,
-          snapshot,
-          snapshot.userInitiated,
-          { kind: 'error', code: 'contractError' },
-          'contractError',
-        );
+        failContract(entry, snapshot);
         return;
       }
       const prompt = planInlinePrompt({
@@ -683,13 +661,7 @@ export function createInlineController(options: InlineControllerOptions): Inline
           });
         }
       } catch {
-        finishWithStatic(
-          entry,
-          snapshot,
-          snapshot.userInitiated,
-          { kind: 'error', code: 'contractError' },
-          'contractError',
-        );
+        failContract(entry, snapshot);
         return;
       }
       if (!isActive(entry)) return;
@@ -732,13 +704,7 @@ export function createInlineController(options: InlineControllerOptions): Inline
         return;
       }
       if (typeof send.text !== 'string') {
-        finishWithStatic(
-          entry,
-          snapshot,
-          snapshot.userInitiated,
-          { kind: 'error', code: 'contractError' },
-          'contractError',
-        );
+        failContract(entry, snapshot);
         return;
       }
       const post = postprocessInline({
@@ -774,17 +740,7 @@ export function createInlineController(options: InlineControllerOptions): Inline
       });
       finishSuccess(entry, snapshot, post.text);
     } catch {
-      if (isActive(entry)) {
-        const message: StaticMessage = { kind: 'error', code: 'contractError' };
-        showStatic(message, snapshot.userInitiated);
-        reportEvent({
-          event: 'inline_error',
-          feature: snapshot.feature,
-          status: 'error',
-          code: 'contractError',
-        });
-        finishEntry(entry, []);
-      }
+      if (isActive(entry)) failContract(entry, snapshot);
     }
   };
 
@@ -803,16 +759,17 @@ export function createInlineController(options: InlineControllerOptions): Inline
     if (triggerKind === 'Automatic' && status.effectiveInlineMode !== 'auto') {
       return undefined;
     }
+    const effectiveMode = status.effectiveInlineMode;
     const feature: InlineFeature =
-      status.effectiveInlineMode === 'auto'
+      effectiveMode === 'auto'
         ? 'inline_auto'
-        : status.effectiveInlineMode === 'manual'
+        : effectiveMode === 'manual'
           ? 'inline_manual'
           : status.inlineMode === 'auto'
             ? 'inline_auto'
             : 'inline_manual';
     const isUntitled = request.document.isUntitled || request.document.uri.startsWith('untitled:');
-    if (isUntitled && feature === 'inline_auto') return undefined;
+    if (isUntitled && effectiveMode === 'auto') return undefined;
     const fail = (message: StaticMessage | undefined): undefined => {
       showStatic(message, userInitiated);
       return undefined;
@@ -895,7 +852,6 @@ export function createInlineController(options: InlineControllerOptions): Inline
   ): Promise<readonly InlineCompletionItemResult[]> => {
     if (disposed) return Promise.resolve([]);
     cancelActive();
-    const seq = ++requestSeq;
     let resolvePromise!: (items: readonly InlineCompletionItemResult[]) => void;
     const promise = new Promise<readonly InlineCompletionItemResult[]>((resolve) => {
       resolvePromise = resolve;
@@ -903,7 +859,6 @@ export function createInlineController(options: InlineControllerOptions): Inline
     const cancelSource = new InlineCancellationSource();
     const abort = new AbortController();
     const entry: ActiveEntry = {
-      id: seq,
       triggerKind:
         request.context.triggerKind === 'Invoke' ? 'Invoke' : 'Automatic',
       uri: request.document.uri,
@@ -915,26 +870,11 @@ export function createInlineController(options: InlineControllerOptions): Inline
       finished: false,
       cleanups: [],
       addCleanup(disposable) {
-        if (this.finished) disposable.dispose();
+        if (this.finished) safeDispose(disposable);
         else this.cleanups.push(disposable);
       },
       finish(items) {
-        for (const cleanup of this.cleanups.splice(0)) {
-          try {
-            cleanup.dispose();
-          } catch {
-            // Игнорируем ошибку dispose.
-          }
-        }
-        if (this.timer !== undefined) {
-          try {
-            clock.clearTimeout(this.timer);
-          } catch {
-            // Игнорируем ошибку таймера.
-          }
-          this.timer = undefined;
-          this.hasTimer = false;
-        }
+        disposeEntry(this);
         cancelSource.dispose();
         resolvePromise(items);
       },
@@ -942,22 +882,7 @@ export function createInlineController(options: InlineControllerOptions): Inline
         if (this.finished) return;
         this.cancelled = true;
         if (active === this) active = undefined;
-        if (this.hasTimer) {
-          this.hasTimer = false;
-          try {
-            clock.clearTimeout(this.timer);
-          } catch {
-            // Игнорируем ошибку таймера.
-          }
-          this.timer = undefined;
-        }
-        for (const cleanup of this.cleanups.splice(0)) {
-          try {
-            cleanup.dispose();
-          } catch {
-            // Игнорируем ошибку dispose.
-          }
-        }
+        disposeEntry(this);
         cancelSource.cancel();
         cancelSource.dispose();
         abort.abort();
@@ -1009,13 +934,6 @@ export function createInlineController(options: InlineControllerOptions): Inline
         return promise;
       }
       cache.delete(snapshot.cacheKey);
-    }
-    if (!rateLimiter.canRequest(clock.now())) {
-      if (snapshot.userInitiated && !disposed) {
-        showStaticMessage('warning', 'tooFrequent');
-      }
-      finishEntry(entry, []);
-      return promise;
     }
     const start = (): void => {
       if (!isActive(entry)) return;
@@ -1091,13 +1009,7 @@ export function createInlineController(options: InlineControllerOptions): Inline
       cancelActive();
       cache.clear();
       rateLimiter.reset();
-      for (const disposable of disposables.splice(0)) {
-        try {
-          disposable.dispose();
-        } catch {
-          // Игнорируем ошибку dispose слушателя.
-        }
-      }
+      for (const disposable of disposables.splice(0)) safeDispose(disposable);
     },
   };
 }

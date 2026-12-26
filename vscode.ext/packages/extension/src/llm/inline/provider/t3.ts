@@ -11,7 +11,7 @@ import type {
   T3Reason,
 } from '@parser3-apus/llm-contract';
 import { InlineCancellationSource } from './cancellation';
-import { hasExactKeys, isPlainRecord } from './validation';
+import { hasExactKeys, isPlainRecord } from '../validation';
 import type { InlineContextEnvelope } from '../types';
 import type { DisposableLike } from '../../ui/types';
 import type {
@@ -103,6 +103,26 @@ export function parseInlineContextEnvelope(
   return { kind: 'invalid' };
 }
 
+function requestErrorCode(
+  error: unknown,
+  parent: InlineCancellationToken,
+  source: InlineCancellationSource,
+): 'cancelled' | 'llmUnavailable' | 'contractError' {
+  const code = (error as { code?: unknown })?.code;
+  if (code === LLM_UNSUPPORTED_CONTRACT_VERSION_CODE) return 'llmUnavailable';
+  const text = error instanceof Error ? error.message : String(error);
+  if (
+    code === -32800 ||
+    code === 'RequestCancelled' ||
+    parent.isCancellationRequested ||
+    source.token.isCancellationRequested ||
+    /cancel/i.test(text)
+  ) {
+    return 'cancelled';
+  }
+  return 'contractError';
+}
+
 export function requestInlineContext(options: {
   readonly host: InlineHost;
   readonly clock: InlineClock;
@@ -178,20 +198,7 @@ export function requestInlineContext(options: {
         { token: source.token, timeoutMs: LSP_CONTEXT_TIMEOUT_MS },
       );
     } catch (error) {
-      const code = (error as { code?: unknown })?.code;
-      if (code === LLM_UNSUPPORTED_CONTRACT_VERSION_CODE) {
-        finish({ ok: false, code: 'llmUnavailable' });
-        return;
-      }
-      if (
-        code === -32800 ||
-        code === 'RequestCancelled' ||
-        /cancel/i.test(error instanceof Error ? error.message : String(error))
-      ) {
-        finish({ ok: false, code: 'cancelled' });
-        return;
-      }
-      finish({ ok: false, code: 'contractError' });
+      finish({ ok: false, code: requestErrorCode(error, token, source) });
       return;
     }
     Promise.resolve(request).then(
@@ -218,23 +225,7 @@ export function requestInlineContext(options: {
           finish({ ok: false, code: 'cancelled' });
           return;
         }
-        const code = (error as { code?: unknown })?.code;
-        if (code === LLM_UNSUPPORTED_CONTRACT_VERSION_CODE) {
-          finish({ ok: false, code: 'llmUnavailable' });
-          return;
-        }
-        const text = error instanceof Error ? error.message : String(error);
-        if (
-          code === -32800 ||
-          code === 'RequestCancelled' ||
-          token.isCancellationRequested ||
-          source.token.isCancellationRequested ||
-          /cancel/i.test(text)
-        ) {
-          finish({ ok: false, code: 'cancelled' });
-          return;
-        }
-        finish({ ok: false, code: 'contractError' });
+        finish({ ok: false, code: requestErrorCode(error, token, source) });
       },
     );
   });

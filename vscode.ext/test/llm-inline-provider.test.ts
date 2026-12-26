@@ -258,10 +258,6 @@ class FakeDocument implements InlineDocument {
     this.version = version;
   }
 
-  getText(): string {
-    return this.text;
-  }
-
   change(text: string): void {
     this.text = text;
     this.version += 1;
@@ -569,7 +565,6 @@ function setup(options: {
     now: () => Date.now(),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
-    random: () => 0.5,
   };
   const document = new FakeDocument(options.uri ?? URI, TEXT, 1);
   host.setActiveDocument(document, pos(3, 8), zeroRange(pos(3, 8)), options.eol ?? '\n');
@@ -2304,3 +2299,145 @@ describe('llm inline provider: snooze in-flight automatic', () => {
   });
 });
 
+
+describe('llm inline provider: untitled effective-off preflight and extra rate/snooze/schema checks', () => {
+  it('does not bypass preflight errors for untitled when requested auto is effective off', async () => {
+    const cases: Array<{
+      overrides: Partial<Status>;
+      expected: { kind: string; code: StaticMessageCode; actions?: readonly string[] };
+    }> = [
+      { overrides: { enabled: false }, expected: { kind: 'warning', code: 'disabled', actions: ['configure'] } },
+      { overrides: { trusted: false }, expected: { kind: 'error', code: 'untrusted' } },
+      { overrides: { configError: { code: 'connectionInvalid' } }, expected: { kind: 'error', code: 'configError' } },
+      {
+        overrides: { consent: { endpoint: false, inlineAuto: false, localDiscovery: false } },
+        expected: { kind: 'warning', code: 'consentRequired' },
+      },
+    ];
+    for (const testCase of cases) {
+      const manual = setup({
+        uri: UNTITLED_URI,
+        status: {
+          inlineMode: 'auto',
+          effectiveInlineMode: 'off',
+          ...testCase.overrides,
+        },
+        settings: { inlineMode: 'auto' },
+      });
+      expect(
+        await manual.controller.provideInlineCompletionItems(
+          providerRequest(manual, { triggerKind: 'Invoke' }),
+        ),
+        testCase.expected.code,
+      ).toEqual([]);
+      expect(manual.staticMessages, testCase.expected.code).toEqual([
+        { ...testCase.expected, actions: testCase.expected.actions },
+      ]);
+      expect(manual.host.lspCalls, testCase.expected.code).toHaveLength(0);
+
+      const automatic = setup({
+        uri: UNTITLED_URI,
+        status: {
+          inlineMode: 'auto',
+          effectiveInlineMode: 'off',
+          ...testCase.overrides,
+        },
+        settings: { inlineMode: 'auto' },
+      });
+      expect(
+        await automatic.controller.provideInlineCompletionItems(
+          providerRequest(automatic, { triggerKind: 'Automatic' }),
+        ),
+      ).toEqual([]);
+      expect(automatic.staticMessages).toEqual([]);
+    }
+  });
+
+  it('checks rate limit after Automatic debounce so a freed slot is usable', async () => {
+    vi.setSystemTime(0);
+    const auto = setup({
+      status: {
+        inlineMode: 'auto',
+        effectiveInlineMode: 'auto',
+        consent: { endpoint: true, inlineAuto: true, localDiscovery: false },
+      },
+      settings: { inlineMode: 'auto' },
+    });
+    for (let i = 0; i < 13; i++) {
+      auto.gateway.sendQueue.push({ ok: true, text: '$b[1]' });
+    }
+    for (let i = 0; i < INLINE_MAX_REQUESTS_PER_MINUTE; i++) {
+      auto.host.moveCursor(pos(0, i));
+      const pending = auto.controller.provideInlineCompletionItems(
+        providerRequest(auto, { triggerKind: 'Automatic' }),
+      );
+      await vi.advanceTimersByTimeAsync(INLINE_AUTO_DEBOUNCE_MS);
+      expect(await pending).toHaveLength(1);
+    }
+    expect(auto.host.lspCalls).toHaveLength(12);
+    await vi.advanceTimersByTimeAsync(60_000 - 3600);
+    auto.host.moveCursor(pos(0, 99));
+    const pending = auto.controller.provideInlineCompletionItems(
+      providerRequest(auto, { triggerKind: 'Automatic' }),
+    );
+    await vi.advanceTimersByTimeAsync(INLINE_AUTO_DEBOUNCE_MS);
+    expect(await pending).toHaveLength(1);
+    expect(auto.host.lspCalls).toHaveLength(13);
+    expect(auto.gateway.sendChatCalls).toHaveLength(13);
+  });
+
+  it('does not perform gateway or T3 work when snooze is cancelled without a call', async () => {
+    const auto = setup({
+      status: {
+        inlineMode: 'auto',
+        effectiveInlineMode: 'auto',
+        consent: { endpoint: true, inlineAuto: true, localDiscovery: false },
+      },
+      settings: { inlineMode: 'auto' },
+    });
+    const rechecks = auto.gateway.recheckCalls;
+    auto.snooze.snooze();
+    auto.snooze.cancel();
+    await flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(auto.host.lspCalls).toHaveLength(0);
+    expect(auto.gateway.prepareCalls).toHaveLength(0);
+    expect(auto.gateway.sendChatCalls).toHaveLength(0);
+    expect(auto.gateway.recheckCalls).toBe(rechecks);
+    expect(auto.staticMessages).toEqual([]);
+    expect(auto.notifier.errors).toEqual([]);
+  });
+
+  it('keeps reportEvent payloads within the closed schema and drops unknown/raw fields', () => {
+    const hostile = sanitizeReportEvent({
+      event: 'inline_error',
+      feature: 'inline_manual',
+      status: 'error',
+      code: 'not-a-closed-code',
+      raw: 'SENTINEL_RAW_PAYLOAD',
+    } as never);
+    expect(hostile).toBeDefined();
+    expect(hostile?.code).toBeUndefined();
+    expect(JSON.stringify(hostile)).not.toContain('SENTINEL_RAW_PAYLOAD');
+
+    const setupResult = setup();
+    setupResult.host.lspHandler = () => ({
+      contractVersion: LLM_CONTRACT_VERSION,
+      ok: false,
+      reason: 'invalidParams',
+    });
+    return setupResult.controller
+      .provideInlineCompletionItems(providerRequest(setupResult, { triggerKind: 'Invoke' }))
+      .then(() => {
+        expect(setupResult.gateway.reportEvents).toHaveLength(1);
+        const event = setupResult.gateway.reportEvents[0]!;
+        expect(sanitizeReportEvent(event)).toEqual(event);
+        expect(event).toEqual({
+          event: 'inline_error',
+          feature: 'inline_manual',
+          status: 'error',
+          code: 'invalidParams',
+        });
+      });
+  });
+});

@@ -26,7 +26,6 @@ export interface InlineClock {
   now(): number;
   setTimeout(fn: () => void, ms: number): unknown;
   clearTimeout(handle: unknown): void;
-  random(): number;
 }
 
 export interface InlineDocument {
@@ -34,7 +33,6 @@ export interface InlineDocument {
   readonly version: number;
   readonly instance: object;
   readonly isUntitled: boolean;
-  getText(): string;
 }
 
 export interface InlineActiveEditor {

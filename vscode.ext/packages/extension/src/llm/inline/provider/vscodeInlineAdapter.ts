@@ -74,7 +74,6 @@ export function registerInlineProvider(
       get version() {
         return document.version;
       },
-      getText: () => document.getText(),
     };
     documentWrappers.set(document, wrapper);
     return wrapper;
@@ -84,7 +83,6 @@ export function registerInlineProvider(
     now: () => performance.now(),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
-    random: () => Math.random(),
   };
 
   const host: InlineHost = {
@@ -139,9 +137,11 @@ export function registerInlineProvider(
       if (!active) throw new Error('LLM language client is unavailable');
       const cts = new vscode.CancellationTokenSource();
       const subscription = linkInlineCancellation(requestOptions.token, () => cts.cancel());
+      const timer = setTimeout(() => cts.cancel(), requestOptions.timeoutMs);
       try {
         return await active.client.sendRequest<unknown>(method, params, cts.token);
       } finally {
+        clearTimeout(timer);
         subscription.dispose();
         cts.dispose();
       }
