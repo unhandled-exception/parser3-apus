@@ -27,9 +27,10 @@ import type {
   FixDiagnosticRef,
   InlineContextParams,
   LlmEnvelope,
+  Position,
   TextEdit,
 } from '@parser3-apus/llm-contract';
-import { DocumentManager } from './documents';
+import { DocumentManager, DocumentSnapshot } from './documents';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
   DiagnosticRuleSettings,
@@ -68,7 +69,6 @@ import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { computeLocalSemanticTokens, computeSemanticTokens, semanticTokensLegend } from './semantic';
 import { packageVersion } from './version';
 import { relativePathInside } from './util';
-import { DocumentSnapshot } from './documents';
 import { LlmRequestBase, RequestFile, errorEnvelope } from './llm/shared';
 import { handleDocsContext, handleDocsTrigger } from './llm/docs';
 import { handleInlineContext } from './llm/inline';
@@ -515,7 +515,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   };
 
   const buildLlmRequest = (
-    snapshot: { uri: string; version: number; text: string; parsed: ParseResult },
+    snapshot: DocumentSnapshot,
     mode: 'workspaceRequired' | 'inline',
   ):
     | { ok: true; req: LlmRequestBase }
@@ -523,6 +523,8 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const uri = snapshot.uri;
     const notAllowed = () =>
       ({ ok: false as const, envelope: errorEnvelope('sourceNotAllowed', uri, snapshot.version) });
+    const indexNotReady = () =>
+      ({ ok: false as const, envelope: errorEnvelope('indexNotReady', uri, snapshot.version) });
     let source: 'workspace' | 'untitled';
     let fsPath: string | undefined;
     let displayPath: string;
@@ -568,7 +570,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     let project: ProjectIndex | undefined;
     if (source === 'workspace') {
       if (mode === 'workspaceRequired' && !usable) {
-        return { ok: false, envelope: errorEnvelope('indexNotReady', uri, snapshot.version) };
+        return indexNotReady();
       }
       if (usable && fsPath) {
         const located = usable.locate(uri);
@@ -582,7 +584,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           if (indexed?.external) return notAllowed();
           if (mode === 'workspaceRequired') {
             if (!indexed || indexed.text !== snapshot.text) {
-              return { ok: false, envelope: errorEnvelope('indexNotReady', uri, snapshot.version) };
+              return indexNotReady();
             }
             project = candidateProject;
             displayPath = candidateProject.relativePathInside(indexed.path) ?? displayPath;
@@ -591,17 +593,17 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
             displayPath = candidateProject.relativePathInside(indexed.path) ?? displayPath;
           }
         } else if (mode === 'workspaceRequired') {
-          return { ok: false, envelope: errorEnvelope('indexNotReady', uri, snapshot.version) };
+          return indexNotReady();
         }
       }
     }
     if (source === 'workspace' && mode === 'workspaceRequired' && !project) {
-      return { ok: false, envelope: errorEnvelope('indexNotReady', uri, snapshot.version) };
+      return indexNotReady();
     }
     const catalog: NormalizedSnapshot | undefined =
       project?.getSnapshot() ?? catalogManager?.getSnapshot();
     if (!catalog) {
-      return { ok: false, envelope: errorEnvelope('indexNotReady', uri, snapshot.version) };
+      return indexNotReady();
     }
     const file: RequestFile = {
       uri,
@@ -1597,31 +1599,39 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     return run(req);
   };
 
+  const invalidLlmParams = (payload: Record<string, unknown>) =>
+    errorEnvelope(
+      'invalidParams',
+      typeof payload.uri === 'string' ? payload.uri : undefined,
+    );
+  const isValidDiagnosticRef = (value: unknown): boolean =>
+    !!value &&
+    typeof value === 'object' &&
+    typeof (value as { code?: unknown }).code === 'string' &&
+    validLlmRange((value as { range?: unknown }).range);
+
   connection.onRequest(LLM_METHODS.docsTrigger, async (params: unknown, token) => {
     const payload = requireLlmParams(params);
     if (!validLlmPosition(payload.position)) {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
+      return invalidLlmParams(payload);
     }
     return llmRequest(payload, token, 'workspaceRequired', (req) =>
-      handleDocsTrigger(req, payload.position as InlineContextParams['position']),
+      handleDocsTrigger(req, payload.position as Position),
     );
   });
 
   connection.onRequest(LLM_METHODS.docsContext, async (params: unknown, token) => {
     const payload = requireLlmParams(params);
-    if (!validLlmPosition(payload.position)) {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
-    }
     if (
-      payload.maxChars !== undefined &&
-      typeof payload.maxChars !== 'number'
+      !validLlmPosition(payload.position) ||
+      (payload.maxChars !== undefined && typeof payload.maxChars !== 'number')
     ) {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
+      return invalidLlmParams(payload);
     }
     return llmRequest(payload, token, 'workspaceRequired', (req) =>
       handleDocsContext(
         req,
-        payload.position as InlineContextParams['position'],
+        payload.position as Position,
         payload.maxChars as number | undefined,
       ),
     );
@@ -1629,15 +1639,15 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   connection.onRequest(LLM_METHODS.inlineContext, async (params: unknown, token) => {
     const payload = requireLlmParams(params);
-    if (!validLlmPosition(payload.position)) {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
-    }
-    if (payload.selection !== undefined && !validLlmRange(payload.selection)) {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
+    if (
+      !validLlmPosition(payload.position) ||
+      (payload.selection !== undefined && !validLlmRange(payload.selection))
+    ) {
+      return invalidLlmParams(payload);
     }
     return llmRequest(payload, token, 'inline', (req) =>
       handleInlineContext(req, {
-        position: payload.position as InlineContextParams['position'],
+        position: payload.position as Position,
         ...(payload.selection !== undefined
           ? { selection: payload.selection as InlineContextParams['selection'] }
           : {}),
@@ -1651,15 +1661,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   connection.onRequest(LLM_METHODS.fixContext, async (params: unknown, token) => {
     const payload = requireLlmParams(params);
     if (
-      !payload.diagnostic ||
-      typeof payload.diagnostic !== 'object' ||
-      typeof (payload.diagnostic as { code?: unknown }).code !== 'string' ||
-      !validLlmRange((payload.diagnostic as { range?: unknown }).range)
+      !isValidDiagnosticRef(payload.diagnostic) ||
+      (payload.maxChars !== undefined && typeof payload.maxChars !== 'number')
     ) {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
-    }
-    if (payload.maxChars !== undefined && typeof payload.maxChars !== 'number') {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
+      return invalidLlmParams(payload);
     }
     return llmRequest(payload, token, 'workspaceRequired', (req) =>
       handleFixContext(
@@ -1673,7 +1678,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   connection.onRequest(LLM_METHODS.validateDocs, async (params: unknown, token) => {
     const payload = requireLlmParams(params);
     if (!payload.target || typeof payload.target !== 'object' || typeof payload.candidate !== 'string') {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
+      return invalidLlmParams(payload);
     }
     return llmRequest(payload, token, 'workspaceRequired', (req) =>
       handleValidateDocs(req, payload.target, payload.candidate),
@@ -1689,7 +1694,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       typeof payload.edit !== 'object' ||
       !validLlmRange((payload.edit as { range?: unknown }).range)
     ) {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
+      return invalidLlmParams(payload);
     }
     return llmRequest(payload, token, 'workspaceRequired', (req) =>
       handleValidateDocsEdit(req, payload.target as DocsTarget, payload.edit as TextEdit),
@@ -1699,15 +1704,12 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   connection.onRequest(LLM_METHODS.validateCandidateEdit, async (params: unknown, token) => {
     const payload = requireLlmParams(params);
     if (
-      !payload.diagnostic ||
-      typeof payload.diagnostic !== 'object' ||
-      typeof (payload.diagnostic as { code?: unknown }).code !== 'string' ||
-      !validLlmRange((payload.diagnostic as { range?: unknown }).range) ||
+      !isValidDiagnosticRef(payload.diagnostic) ||
       !payload.edit ||
       typeof payload.edit !== 'object' ||
       !validLlmRange((payload.edit as { range?: unknown }).range)
     ) {
-      return errorEnvelope('invalidParams', typeof payload.uri === 'string' ? payload.uri : undefined);
+      return invalidLlmParams(payload);
     }
     return llmRequest(payload, token, 'workspaceRequired', (req) =>
       handleValidateCandidateEdit(

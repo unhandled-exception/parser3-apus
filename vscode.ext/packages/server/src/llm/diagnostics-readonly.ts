@@ -3,13 +3,11 @@ import { Diagnostic } from 'vscode-languageserver/node';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
   DiagnosticRuleSettings,
-  LOCAL_DIAGNOSTIC_RULE_IDS,
   collectDiagnostics,
   localDiagnosticRuleSettings,
 } from '../diagnostics';
 import { IndexedFile, ProjectIndex } from '../project';
 import { withRequestReadOnly } from '../request-scope';
-import type { FixDiagnosticRef } from '@parser3-apus/llm-contract';
 import { FIX_RULE_IDS, PARSER_SYNTAX_CODES } from '@parser3-apus/llm-contract';
 import { LlmRequestBase, rangesOverlap } from './shared';
 
@@ -100,8 +98,4 @@ export function findBaselineDiagnosticAt(
   return pool.find(
     (candidate) => candidate.code === code && rangesOverlap(candidate.range, range),
   );
-}
-
-export function allLocalRuleIds(): ReadonlySet<string> {
-  return LOCAL_DIAGNOSTIC_RULE_IDS as ReadonlySet<string>;
 }

@@ -10,14 +10,13 @@ import type {
 } from '@parser3-apus/llm-contract';
 import { splitTextLines, TextLine, lineIndexContaining } from '../doc-comments';
 import { isNolintDirectiveLine } from '../nolint-line';
-import { IndexedFile } from '../project';
 import {
   LlmRequestBase,
   classHeaderEndOffset,
   classSymbolRange,
+  currentRequestFile,
   detectLineEnding,
   lspRange,
-  methodSignatureEndOffset,
   methodSymbolRange,
   textOf,
 } from './shared';
@@ -42,6 +41,13 @@ export type DocsTargetResolution =
 
 function isPlaceholderLine(line: TextLine): boolean {
   return /^##[ \t]*$/.test(line.content);
+}
+
+function isPlaceholderRange(lines: TextLine[], first: number, last: number): boolean {
+  for (let index = first; index <= last; index++) {
+    if (!isPlaceholderLine(lines[index]!)) return false;
+  }
+  return true;
 }
 
 function lineHasEol(text: string, line: TextLine): boolean {
@@ -101,7 +107,6 @@ interface DocsSearch {
 }
 
 function analyzeMethodDocZones(
-  text: string,
   lines: TextLine[],
   signatureLine: number,
 ): DocsSearch {
@@ -144,9 +149,6 @@ function analyzeMethodDocZones(
           if (!leadingAllowedNolint) sawNonDocComment = true;
         }
       }
-      if (!isComment) {
-        if (currentCluster) currentCluster = undefined;
-      }
     }
     // Собираем непустой кластер этого run.
     let index = start;
@@ -158,10 +160,7 @@ function analyzeMethodDocZones(
       const first = index;
       while (index <= end && lines[index]!.content.startsWith('##')) index++;
       const last = index - 1;
-      const allPlaceholder = lines
-        .slice(first, last + 1)
-        .every((line) => isPlaceholderLine(line));
-      if (!allPlaceholder) {
+      if (!isPlaceholderRange(lines, first, last)) {
         if (zone === 'above') {
           if (nonEmptyAbove) separatedDocs = true;
           nonEmptyAbove = { first, last };
@@ -174,27 +173,22 @@ function analyzeMethodDocZones(
   };
 
   // Комментарии над сигнатурой — только примыкающий непрерывный блок #-строк.
-  let aboveStart = signatureLine;
-  let aboveEnd = signatureLine - 1;
-  let index = signatureLine - 1;
-  while (index >= 0 && lines[index]!.content.startsWith('#')) {
-    index--;
+  let aboveStart = signatureLine - 1;
+  while (aboveStart >= 0 && lines[aboveStart]!.content.startsWith('#')) {
+    aboveStart--;
   }
-  aboveStart = index + 1;
-  if (aboveStart <= aboveEnd) {
-    inspectRun(aboveStart, aboveEnd, 'above');
+  aboveStart++;
+  if (aboveStart <= signatureLine - 1) {
+    inspectRun(aboveStart, signatureLine - 1, 'above');
   }
 
   // Комментарии после сигнатуры — непрерывный блок #-строк.
-  let afterStart = signatureLine + 1;
-  let afterEnd = afterStart - 1;
-  index = signatureLine + 1;
-  while (index < lines.length && lines[index]!.content.startsWith('#')) {
-    afterEnd = index;
-    index++;
+  let afterEnd = signatureLine;
+  while (afterEnd + 1 < lines.length && lines[afterEnd + 1]!.content.startsWith('#')) {
+    afterEnd++;
   }
-  if (afterStart <= afterEnd) {
-    inspectRun(afterStart, afterEnd, 'after');
+  if (signatureLine + 1 <= afterEnd) {
+    inspectRun(signatureLine + 1, afterEnd, 'after');
   }
 
   return {
@@ -290,7 +284,7 @@ function resolvedMethodTarget(
   if (signatureLine < 0) return { ok: false, reason: 'noTarget' };
   const signatureStartOffset = lines[signatureLine]!.start;
   const signatureEndOffset = lines[signatureLine]!.start + lines[signatureLine]!.content.length;
-  const zones = analyzeMethodDocZones(text, lines, signatureLine);
+  const zones = analyzeMethodDocZones(lines, signatureLine);
   if (
     zones.separatedDocs ||
     zones.multiplePlaceholders ||
@@ -364,7 +358,7 @@ function resolvedMethodTarget(
       );
     }
   }
-  const symbolRange = methodSymbolRange(currentFile(req), method, docsAboveStart);
+  const symbolRange = methodSymbolRange(currentRequestFile(req), method, docsAboveStart);
   const target: DocsTarget = docsIsPlaceholder
     ? {
         kind: 'emptyDocPlaceholder',
@@ -382,7 +376,7 @@ function resolvedMethodTarget(
         anchor: anchorInfo,
       };
   const triggerOffsets: ParserRange[] = [
-    { start: signatureStartOffset, end: Math.min(signatureLineObj.start + signatureLineObj.content.length, signatureEndOffset) },
+    { start: signatureStartOffset, end: signatureEndOffset },
   ];
   if (docsLines && docsLines.length > 0) {
     triggerOffsets.push({
@@ -412,16 +406,6 @@ function resolvedMethodTarget(
   };
 }
 
-function currentFile(req: LlmRequestBase): IndexedFile {
-  return {
-    path: req.file.fsPath ?? req.file.uri,
-    uri: req.file.uri,
-    text: req.file.text,
-    parse: req.file.parsed,
-    external: false,
-  };
-}
-
 function resolvedClassTarget(
   req: LlmRequestBase,
   lines: TextLine[],
@@ -437,31 +421,34 @@ function resolvedClassTarget(
     return { ok: false, reason: 'unsupportedSymbol' };
   }
   // Доки после @BASE/@OPTIONS/@USE или метода — unsupported.
-  const headerEndOffset = classHeaderEndOffset(currentFile(req), decl);
-  const headerEndLine =
-    lines.findIndex((line) => line.start >= headerEndOffset) < 0
-      ? lines.length
-      : lines.findIndex((line) => line.start >= headerEndOffset);
+  const headerEndOffset = classHeaderEndOffset(currentRequestFile(req), decl);
+  const headerEndIndex = lines.findIndex((line) => line.start >= headerEndOffset);
+  const headerEndLine = headerEndIndex < 0 ? lines.length : headerEndIndex;
   for (let index = headerBoundary; index < headerEndLine; index++) {
     if (lines[index]!.content.startsWith('##') && lines[index]!.content.trim()) {
       return { ok: false, reason: 'unsupportedSymbol' };
     }
   }
   // Доки над @CLASS.
-  let aboveStart = classLine;
-  let index = classLine - 1;
-  while (index >= 0 && lines[index]!.content.startsWith('#')) {
-    index--;
+  let aboveStart = classLine - 1;
+  while (aboveStart >= 0 && lines[aboveStart]!.content.startsWith('#')) {
+    aboveStart--;
   }
-  aboveStart = index + 1;
-  const aboveLines: TextLine[] = [];
-  for (let i = aboveStart; i < classLine; i++) aboveLines.push(lines[i]!);
+  aboveStart++;
   let aboveNonEmpty: { first: number; last: number } | undefined;
   let abovePlaceholder: number | undefined;
   let aboveSeparated = false;
   let aboveMultiplePlaceholders = false;
   {
     let current: { first: number; last: number } | undefined;
+    const flushCluster = (): void => {
+      if (!current) return;
+      if (!isPlaceholderRange(lines, current.first, current.last)) {
+        if (aboveNonEmpty) aboveSeparated = true;
+        aboveNonEmpty = { ...current };
+      }
+      current = undefined;
+    };
     for (let i = aboveStart; i < classLine; i++) {
       const line = lines[i]!;
       if (line.content.startsWith('##')) {
@@ -476,45 +463,21 @@ function resolvedClassTarget(
           abovePlaceholder = i;
         }
       } else {
-        if (current) {
-          const allPlaceholder = lines
-            .slice(current.first, current.last + 1)
-            .every((line) => isPlaceholderLine(line));
-          if (!allPlaceholder) {
-            if (aboveNonEmpty) aboveSeparated = true;
-            aboveNonEmpty = { ...current };
-          }
-          current = undefined;
-        }
+        flushCluster();
       }
     }
-    if (current) {
-      const allPlaceholder = lines
-        .slice(current.first, current.last + 1)
-        .every((line) => isPlaceholderLine(line));
-      if (!allPlaceholder) {
-        if (aboveNonEmpty) aboveSeparated = true;
-        aboveNonEmpty = { ...current };
-      }
-    }
+    flushCluster();
   }
   if (aboveSeparated || aboveMultiplePlaceholders) {
     return { ok: false, reason: 'unsupportedSymbol' };
   }
-  const hasHeaderNonEmpty = !!headerDocs.cluster &&
-    !lines
-      .slice(headerDocs.cluster.first, headerDocs.cluster.last + 1)
-      .every((line) => isPlaceholderLine(line));
-  const bothZones = !!aboveNonEmpty && hasHeaderNonEmpty;
+  const headerHasNonEmpty =
+    !!headerDocs.cluster &&
+    !isPlaceholderRange(lines, headerDocs.cluster.first, headerDocs.cluster.last);
+  const bothZones = !!aboveNonEmpty && headerHasNonEmpty;
   if (bothZones) return { ok: false, reason: 'unsupportedSymbol' };
   // Проверяем разделённые доки в заголовке (cluster и placeholder одновременно).
-  if (
-    headerDocs.cluster &&
-    headerDocs.placeholder !== undefined &&
-    !lines
-      .slice(headerDocs.cluster.first, headerDocs.cluster.last + 1)
-      .every((line) => isPlaceholderLine(line))
-  ) {
+  if (headerHasNonEmpty && headerDocs.placeholder !== undefined) {
     return { ok: false, reason: 'unsupportedSymbol' };
   }
   if (
@@ -533,7 +496,7 @@ function resolvedClassTarget(
   const nameLineObj = lines[nameLine]!;
   const lineEnding = lineEndingFor(text, nameLineObj);
   let docsCluster: { first: number; last: number } | undefined = aboveNonEmpty;
-  if (!docsCluster && headerDocs.cluster && hasHeaderNonEmpty) docsCluster = headerDocs.cluster;
+  if (!docsCluster && headerDocs.cluster && headerHasNonEmpty) docsCluster = headerDocs.cluster;
   let docsLines: TextLine[] | undefined;
   let docsIsPlaceholder = false;
   let anchorInfo: DocAnchor;
@@ -586,7 +549,7 @@ function resolvedClassTarget(
     : abovePlaceholder !== undefined
       ? lines[abovePlaceholder]!.start
       : undefined;
-  const symbolRange = classSymbolRange(currentFile(req), decl, docsAboveStart);
+  const symbolRange = classSymbolRange(currentRequestFile(req), decl, docsAboveStart);
   const target: DocsTarget = docsIsPlaceholder
     ? {
         kind: 'emptyDocPlaceholder',
@@ -603,11 +566,8 @@ function resolvedClassTarget(
       };
   const classStartLine = lines[Math.min(classLine, nameLine)]!;
   const nameStartOffset = classStartLine.start;
-  const nameEndOffset = Math.min(
-    lines[nameLine]!.start + lines[nameLine]!.content.length,
-    Math.max(decl.nameRange.end, lines[nameLine]!.start + lines[nameLine]!.content.length),
-  );
-  const triggerOffsets: ParserRange[] = [{ start: nameStartOffset, end: Math.max(nameEndOffset, nameStartOffset) }];
+  const nameEndOffset = lines[nameLine]!.start + lines[nameLine]!.content.length;
+  const triggerOffsets: ParserRange[] = [{ start: nameStartOffset, end: nameEndOffset }];
   if (docsLines && docsLines.length > 0) {
     triggerOffsets.push({
       start: docsLines[0]!.start,
@@ -657,7 +617,7 @@ export function resolveDocsTargetAt(req: LlmRequestBase, offset: number): DocsTa
     } else if (result.reason === 'unsupportedSymbol') {
       const line = lineIndexContaining(lines, decl.nameRange.start);
       const start = line >= 0 ? lines[Math.max(0, line - 5)]!.start : decl.range.start;
-      const end = classHeaderEndOffset(currentFile(req), decl);
+      const end = classHeaderEndOffset(currentRequestFile(req), decl);
       if (offset >= start && offset <= end) unsupported = true;
     }
   }
@@ -741,6 +701,5 @@ export function resolveDocsTargetByRequest(
 }
 
 export function targetPositionForValidation(target: DocsTarget): { line: number; character: number } {
-  if ('anchor' in target) return target.anchor.editRange.start;
-  return (target as { symbolRange: Range }).symbolRange.start;
+  return target.anchor.editRange.start;
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadCatalog } from '@parser3-apus/catalog';
-import type { DocAnchor, DocsTarget } from '@parser3-apus/llm-contract';
+import type { DocAnchor } from '@parser3-apus/llm-contract';
 import {
   handleDocsContext,
   handleDocsTrigger,

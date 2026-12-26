@@ -1,7 +1,4 @@
-import {
-  ClassDeclaration,
-  MethodDeclaration,
-} from '@parser3-apus/parser';
+import { ClassDeclaration } from '@parser3-apus/parser';
 import type {
   ContextItem,
   DocsContextResult,
@@ -13,7 +10,6 @@ import {
   DOCS_CONTEXT_DEFAULT_CHARS,
   DOCS_CONTEXT_MAX_CHARS,
   MAX_DOCUMENT_CHARS,
-  MAX_ITEM_CHARS,
 } from '@parser3-apus/llm-contract';
 import { splitTextLines } from '../doc-comments';
 import { ProjectMethodDeclaration } from '../project';
@@ -117,11 +113,11 @@ function classMethodDeclarations(
   return result;
 }
 
-function docsDocumentItem(
+export function docsDocumentItem(
   req: LlmRequestBase,
-  resolved: ResolvedDocsTarget,
+  resolved: ResolvedDocsTarget | undefined,
 ): ContextItem | undefined {
-  if (!resolved.docsLines || resolved.docsLines.length === 0) return undefined;
+  if (!resolved?.docsLines || resolved.docsLines.length === 0) return undefined;
   if (resolved.docsIsPlaceholder) return undefined;
   const lines = resolved.docsLines;
   const start = lines[0]!.start;
@@ -283,7 +279,6 @@ function handleDocsContextInner(
     totalChars: budget.totalChars,
   });
 }
-
 
 export function handleDocsTrigger(
   req: LlmRequestBase,

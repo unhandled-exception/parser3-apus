@@ -8,9 +8,7 @@ import {
   handleValidateDocs,
   handleValidateDocsEdit,
 } from '../packages/server/src';
-import type { DocAnchor } from '@parser3-apus/llm-contract';
 import {
-  applyLspEdit,
   cleanupTmpDirs,
   createWorkspace,
   posOf,

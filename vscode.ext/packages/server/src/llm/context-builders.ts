@@ -1,5 +1,5 @@
-import { MethodDeclaration, Range as ParserRange } from '@parser3-apus/parser';
-import type { ContextItem, Range } from '@parser3-apus/llm-contract';
+import { MethodDeclaration } from '@parser3-apus/parser';
+import type { ContextItem } from '@parser3-apus/llm-contract';
 import { MAX_ITEM_CHARS, MAX_ITEMS } from '@parser3-apus/llm-contract';
 import { splitTextLines } from '../doc-comments';
 import {
@@ -22,7 +22,6 @@ import {
   methodBodyText,
   methodSignatureLineRange,
   methodSignatureText,
-  textOf,
   truncateText,
 } from './shared';
 
@@ -60,12 +59,11 @@ export function collectOptionModels(
   if (lines.length === 0) return { ok: true, items: [] };
   const current = currentSourceUri(req);
   const label = options.inline ? 'inline_option' : 'option_model';
-  const id = options.inline ? 'inline_option' : 'option_model';
   return {
     ok: true,
     items: [
       contextItem({
-        id,
+        id: label,
         label,
         source: current.source,
         uri: current.uri,
@@ -80,6 +78,17 @@ function workspaceDeclaration(req: LlmRequestBase, decl: ProjectMethodDeclaratio
   if (!req.project) return false;
   if (decl.file.external) return false;
   return req.project.relativePathInside(decl.file.path) !== undefined;
+}
+
+function signatureSpan(file: IndexedFile, method: MethodDeclaration): { start: number; end: number } {
+  const lines = splitTextLines(file.text);
+  const signatureLineIndex = lines.findIndex(
+    (line) => method.range.start >= line.start && method.range.start < line.end,
+  );
+  const signatureStart =
+    signatureLineIndex >= 0 ? lines[signatureLineIndex]!.start : method.range.start;
+  const end = methodSignatureLineRange(file.text, method).end;
+  return { start: signatureStart, end };
 }
 
 export function collectCalleeItems(
@@ -114,11 +123,7 @@ export function collectCalleeItems(
     const signature = methodSignatureText(declaration.file, declaration.method);
     if (!signature) return;
     const lines = splitTextLines(declaration.file.text);
-    const sigLineIndex = lines.findIndex(
-      (line) => declaration.method.range.start >= line.start && declaration.method.range.start < line.end,
-    );
-    const sigLineStart = sigLineIndex >= 0 ? lines[sigLineIndex]!.start : declaration.method.range.start;
-    const sigEnd = methodSignatureLineRange(declaration.file.text, declaration.method).end;
+    const span = signatureSpan(declaration.file, declaration.method);
     const label = options.inline ? 'inline_callee' : 'callee_signature';
     items.push(
       contextItem({
@@ -126,8 +131,8 @@ export function collectCalleeItems(
         label,
         source: 'workspace',
         uri: declaration.file.uri,
-        range: lspRange(declaration.file.text, sigLineStart, sigEnd),
-        text: declaration.file.text.slice(sigLineStart, sigEnd).replace(/\r$/, ''),
+        range: lspRange(declaration.file.text, span.start, span.end),
+        text: declaration.file.text.slice(span.start, span.end).replace(/\r$/, ''),
         category: 'semantic_context',
       }),
     );
@@ -291,14 +296,7 @@ export function collectClassMethodItems(
       const signature = methodSignatureText(declaration.file, declaration.method);
       if (!signature) continue;
       const lines = splitTextLines(declaration.file.text);
-      const sigLineIndex = lines.findIndex(
-        (line) =>
-          declaration.method.range.start >= line.start &&
-          declaration.method.range.start < line.end,
-      );
-      const sigStart =
-        sigLineIndex >= 0 ? lines[sigLineIndex]!.start : declaration.method.range.start;
-      const sigEnd = methodSignatureLineRange(declaration.file.text, declaration.method).end;
+      const span = signatureSpan(declaration.file, declaration.method);
       const label = options.inline ? 'inline_callee' : 'callee_signature';
       items.push(
         contextItem({
@@ -306,8 +304,8 @@ export function collectClassMethodItems(
           label,
           source: 'workspace',
           uri: declaration.file.uri,
-          range: lspRange(declaration.file.text, sigStart, sigEnd),
-          text: declaration.file.text.slice(sigStart, sigEnd).replace(/\r$/, ''),
+          range: lspRange(declaration.file.text, span.start, span.end),
+          text: declaration.file.text.slice(span.start, span.end).replace(/\r$/, ''),
           category: 'semantic_context',
         }),
       );
@@ -394,33 +392,6 @@ export function targetBodyItem(
     category: 'current_code',
     ...(truncated.truncated ? { truncated: true } : {}),
   });
-}
-
-export function docsItemForLines(
-  req: LlmRequestBase,
-  id: string,
-  label: 'target_docs' | 'neighbor_docs' | 'callee_docs' | 'diagnostic',
-  text: string,
-  range: ParserRange,
-  category: 'current_code' | 'semantic_context' | 'diagnostics',
-): ContextItem {
-  const current = currentSourceUri(req);
-  return contextItem({
-    id,
-    label,
-    source: current.source,
-    uri: current.uri,
-    range: lspRange(req.file.text, range.start, range.end),
-    text,
-    category,
-  });
-}
-
-export function filePathWithBudget(
-  req: LlmRequestBase,
-  item: ContextItem,
-): ContextItem {
-  return item;
 }
 
 export function signatureItem(

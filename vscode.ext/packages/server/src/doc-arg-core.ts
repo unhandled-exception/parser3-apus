@@ -91,6 +91,12 @@ export function parseDocReference(content: string): DocLineReference | undefined
   while (index < content.length && isLatinIdentifierPart(content.charCodeAt(index))) index++;
   const identEnd = index;
   const paramName = content.slice(identStart, identEnd);
+  const base = {
+    paramName,
+    paramNameStart: identStart,
+    paramNameEnd: identEnd,
+    uppercaseStart,
+  };
   const immediate = content[index];
   if (immediate === '.') {
     const keyStart = index + 1;
@@ -101,35 +107,20 @@ export function parseDocReference(content: string): DocLineReference | undefined
     while (keyEnd < content.length && isOptionKeyPart(content.charCodeAt(keyEnd))) keyEnd++;
     return {
       kind: 'option',
-      paramName,
-      paramNameStart: identStart,
-      paramNameEnd: identEnd,
+      ...base,
       optionKey: content.slice(keyStart, keyEnd),
       optionKeyStart: keyStart,
       optionKeyEnd: keyEnd,
-      uppercaseStart,
     };
   }
   if (immediate === '[' || immediate === '(') {
-    return {
-      kind: 'param',
-      paramName,
-      paramNameStart: identStart,
-      paramNameEnd: identEnd,
-      uppercaseStart,
-    };
+    return { kind: 'param', ...base };
   }
   let separator = index;
   while (separator < content.length && isSpaceTab(content[separator])) separator++;
   const ch = content[separator];
   if (ch === '—' || ch === '-' || ch === ':') {
-    return {
-      kind: 'param',
-      paramName,
-      paramNameStart: identStart,
-      paramNameEnd: identEnd,
-      uppercaseStart,
-    };
+    return { kind: 'param', ...base };
   }
   return undefined;
 }

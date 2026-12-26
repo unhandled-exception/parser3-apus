@@ -1,4 +1,8 @@
-import { MethodDeclaration, Range as ParserRange } from '@parser3-apus/parser';
+import {
+  ClassDeclaration,
+  MethodDeclaration,
+  Range as ParserRange,
+} from '@parser3-apus/parser';
 import type {
   ContextItem,
   FixContextResult,
@@ -34,7 +38,7 @@ import {
   isAllowlistedFixCode,
   isParserSyntaxCode,
 } from './diagnostics-readonly';
-import { headerItemForClass } from './docs';
+import { docsDocumentItem, headerItemForClass } from './docs';
 import {
   LlmRequestBase,
   classHeaderEndOffset,
@@ -50,7 +54,6 @@ import {
   methodSymbolRange,
   okEnvelope,
   rangeOffsets,
-  rangesOverlap,
   truncateText,
 } from './shared';
 
@@ -60,7 +63,7 @@ export interface FixTargetResolution {
   baseline: BaselineDiagnostic;
   editableRange: ParserRange;
   method?: MethodDeclaration;
-  classDecl?: import('@parser3-apus/parser').ClassDeclaration;
+  classDecl?: ClassDeclaration;
   docsResolved?: ResolvedDocsTarget;
 }
 
@@ -276,9 +279,11 @@ export function computeFixTarget(
         method.range.start <= baseline.range.start &&
         method.range.end >= baseline.range.start,
     );
+  const lines = splitTextLines(text);
   const classDecl = file.parse.symbols.classes.find((decl) => {
-    const lines = splitTextLines(text);
-    const start = lines.find((line) => decl.range.start >= line.start && decl.range.start < line.end)?.start ?? decl.range.start;
+    const start =
+      lines.find((line) => decl.range.start >= line.start && decl.range.start < line.end)?.start ??
+      decl.range.start;
     const end = classHeaderEndOffset(file, decl);
     return baseline.range.start >= start && baseline.range.start <= end;
   });
@@ -305,26 +310,26 @@ export function computeFixTarget(
   };
 }
 
-function docsItemFromResolved(
+function targetBodySnippetItem(
   req: LlmRequestBase,
-  resolved: ResolvedDocsTarget | undefined,
-): ContextItem | undefined {
-  if (!resolved?.docsLines || resolved.docsLines.length === 0 || resolved.docsIsPlaceholder) {
-    return undefined;
-  }
-  const lines = resolved.docsLines;
-  const start = lines[0]!.start;
-  const last = lines[lines.length - 1]!;
-  const end = last.start + last.content.length;
+  file: IndexedFile,
+  editableRange: ParserRange,
+): ContextItem {
+  const text = req.file.text;
   const current = currentSourceUri(req);
+  const snippet = truncateText(
+    text.slice(editableRange.start, editableRange.end),
+    MAX_TARGET_BODY_CHARS,
+  );
   return contextItem({
-    id: 'target_docs',
-    label: 'target_docs',
+    id: 'target_body',
+    label: 'target_body',
     source: current.source,
     uri: current.uri,
-    range: lspRange(req.file.text, start, end),
-    text: resolved.docsText ?? '',
+    range: lspRange(file.text, editableRange.start, editableRange.start + snippet.text.length),
+    text: snippet.text,
     category: 'current_code',
+    ...(snippet.truncated ? { truncated: true } : {}),
   });
 }
 
@@ -395,7 +400,7 @@ function handleFixContextInner(
       mandatory.add(signature.id);
     }
     items.push(signature);
-    const docs = docsItemFromResolved(req, resolution.docsResolved);
+    const docs = docsDocumentItem(req, resolution.docsResolved);
     if (docs) {
       mandatory.add(docs.id);
       items.push(docs);
@@ -418,20 +423,7 @@ function handleFixContextInner(
       items.push(item);
     }
     if (target.kind === 'syntaxRange') {
-      const snippet = truncateText(
-        text.slice(editableRange.start, editableRange.end),
-        MAX_TARGET_BODY_CHARS,
-      );
-      targetBody = contextItem({
-        id: 'target_body',
-        label: 'target_body',
-        source: current.source,
-        uri: current.uri,
-        range: lspRange(file.text, editableRange.start, editableRange.start + snippet.text.length),
-        text: snippet.text,
-        category: 'current_code',
-        ...(snippet.truncated ? { truncated: true } : {}),
-      });
+      targetBody = targetBodySnippetItem(req, file, editableRange);
     } else {
       targetBody = targetBodyItem(req, file, method);
     }
@@ -453,7 +445,7 @@ function handleFixContextInner(
       mandatory.add(header.id);
       items.push(header);
     }
-    const docs = docsItemFromResolved(req, resolution.docsResolved);
+    const docs = docsDocumentItem(req, resolution.docsResolved);
     if (docs) {
       mandatory.add(docs.id);
       items.push(docs);
@@ -476,20 +468,7 @@ function handleFixContextInner(
     }
     items.push(...collectClassMethodItems(req, file, classDecl.name, { inline: false, maxItems: 32 }));
   } else {
-    const snippet = truncateText(
-      text.slice(editableRange.start, editableRange.end),
-      MAX_TARGET_BODY_CHARS,
-    );
-    targetBody = contextItem({
-      id: 'target_body',
-      label: 'target_body',
-      source: current.source,
-      uri: current.uri,
-      range: lspRange(file.text, editableRange.start, editableRange.start + snippet.text.length),
-      text: snippet.text,
-      category: 'current_code',
-      ...(snippet.truncated ? { truncated: true } : {}),
-    });
+    targetBody = targetBodySnippetItem(req, file, editableRange);
     items.push(targetBody);
   }
   items.push(filePathItem(req));
@@ -504,7 +483,6 @@ function handleFixContextInner(
     totalChars: budget.totalChars,
   });
 }
-
 
 export function handleFixContext(
   req: LlmRequestBase,

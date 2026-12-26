@@ -1,7 +1,6 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { pathToFileURL } from 'url';
 import { offsetToPosition, parse, positionToOffset } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
 import type { LlmRequestBase, RequestFile } from '../packages/server/src';

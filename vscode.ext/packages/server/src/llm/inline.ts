@@ -1,7 +1,6 @@
 import {
   MethodDeclaration,
   ParseResult,
-  Range as ParserRange,
   Token,
 } from '@parser3-apus/parser';
 import type {
@@ -21,6 +20,7 @@ import {
   INLINE_MAX_SUFFIX_PARAM_CHARS,
   MAX_INLINE_DOCUMENT_CHARS,
   MAX_ITEM_CHARS,
+  MAX_ITEMS,
 } from '@parser3-apus/llm-contract';
 import { splitTextLines } from '../doc-comments';
 import {
@@ -39,7 +39,6 @@ import {
   inRequestScope,
   isCancelled,
   lspRange,
-  methodSignatureEndOffset,
   methodSignatureText,
   okEnvelope,
   positionOffsetStrict,
@@ -62,6 +61,18 @@ const ALLOWED_TOKEN_KINDS = new Set([
   'number',
   'escape',
 ]);
+
+const MARKUP_TOKEN_KINDS = new Set([
+  'html-tag',
+  'html-attr',
+  'html-comment',
+  'html-script',
+  'html-style',
+]);
+
+function isMarkupToken(token: Token): boolean {
+  return MARKUP_TOKEN_KINDS.has(token.kind);
+}
 
 function tokenContains(token: Token, offset: number): boolean {
   return offset >= token.start && offset < token.end;
@@ -189,15 +200,7 @@ function findEligibilityReason(
   // Разметка шаблона и HTML.
   for (const token of tokens) {
     if (!tokenContainsInclusive(token, offset)) continue;
-    if (
-      token.kind === 'html-tag' ||
-      token.kind === 'html-attr' ||
-      token.kind === 'html-comment' ||
-      token.kind === 'html-script' ||
-      token.kind === 'html-style'
-    ) {
-      return 'markup';
-    }
+    if (isMarkupToken(token)) return 'markup';
     if (templateMarkupToken(parsed, tokens, token)) return 'markup';
   }
   // Позиция в конце документа или на границе токенов.
@@ -206,14 +209,7 @@ function findEligibilityReason(
     if (parsed.isTemplate) {
       const lastToken = tokens[tokens.length - 1];
       if (!lastToken) return 'markup';
-      if (
-        lastToken.kind === 'html-tag' ||
-        lastToken.kind === 'html-attr' ||
-        lastToken.kind === 'html-comment' ||
-        lastToken.kind === 'html-script' ||
-        lastToken.kind === 'html-style' ||
-        templateMarkupToken(parsed, tokens, lastToken)
-      ) {
+      if (isMarkupToken(lastToken) || templateMarkupToken(parsed, tokens, lastToken)) {
         return 'markup';
       }
     }
@@ -232,15 +228,7 @@ function findEligibilityReason(
   if (touching.kind === 'string') return 'string';
   if (touching.kind === 'comment') return 'comment';
   if (touching.kind === 'directive' || touching.kind === 'directive-value') return 'directive';
-  if (
-    touching.kind === 'html-tag' ||
-    touching.kind === 'html-attr' ||
-    touching.kind === 'html-comment' ||
-    touching.kind === 'html-script' ||
-    touching.kind === 'html-style'
-  ) {
-    return 'markup';
-  }
+  if (isMarkupToken(touching)) return 'markup';
   if (templateMarkupToken(parsed, tokens, touching)) return 'markup';
   if (!ALLOWED_TOKEN_KINDS.has(touching.kind)) return 'unsupported';
   return undefined;
@@ -261,11 +249,7 @@ function neutralPrefixStart(
         token.kind === 'comment' ||
         token.kind === 'directive' ||
         token.kind === 'directive-value' ||
-        token.kind === 'html-tag' ||
-        token.kind === 'html-attr' ||
-        token.kind === 'html-comment' ||
-        token.kind === 'html-script' ||
-        token.kind === 'html-style') &&
+        isMarkupToken(token)) &&
       token.start < start &&
       start < token.end
     ) {
@@ -364,11 +348,10 @@ function handleInlineContextInner(
   if (offset === undefined) {
     return errorEnvelope('invalidPosition', req.file.uri, req.file.version);
   }
-  if (input.selection !== undefined) {
-    const selection = rangeOffsets(text, input.selection);
-    if (!selection) {
-      return errorEnvelope('invalidParams', req.file.uri, req.file.version);
-    }
+  const selectionOffsets =
+    input.selection !== undefined ? rangeOffsets(text, input.selection) : undefined;
+  if (input.selection !== undefined && !selectionOffsets) {
+    return errorEnvelope('invalidParams', req.file.uri, req.file.version);
   }
   const maxPrefix = parsePositiveLimit(
     input.maxPrefixChars,
@@ -389,17 +372,11 @@ function handleInlineContextInner(
     return errorEnvelope('invalidParams', req.file.uri, req.file.version);
   }
   if (isCancelled(req)) return errorEnvelope('cancelled', req.file.uri, req.file.version);
-  if (input.selection !== undefined) {
-    const selection = rangeOffsets(text, input.selection)!;
-    if (selection.start !== selection.end) {
-      return okEnvelope(req.file.uri, req.file.version, {
-        eligible: false,
-        reason: 'selection',
-      });
-    }
-  }
-  if (req.file.source === 'workspace' && req.local && req.project === undefined) {
-    // Inline работает в локальном fallback-режиме без индекса; это допустимо.
+  if (selectionOffsets && selectionOffsets.start !== selectionOffsets.end) {
+    return okEnvelope(req.file.uri, req.file.version, {
+      eligible: false,
+      reason: 'selection',
+    });
   }
   const reason = findEligibilityReason(req, offset);
   if (reason) {
@@ -483,7 +460,7 @@ function handleInlineContextInner(
   }
   optional.push(filePathItem(req));
   for (const item of optional) {
-    if (items.length >= 64) break;
+    if (items.length >= MAX_ITEMS) break;
     const remaining = maxContext - used;
     if (remaining <= 0) break;
     const maxForItem = Math.min(MAX_ITEM_CHARS, remaining);
@@ -509,7 +486,6 @@ function handleInlineContextInner(
     totalChars,
   });
 }
-
 
 export function handleInlineContext(
   req: LlmRequestBase,

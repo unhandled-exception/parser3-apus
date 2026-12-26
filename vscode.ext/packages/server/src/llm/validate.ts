@@ -1,9 +1,16 @@
-import { ParseResult, Range as ParserRange, parse } from '@parser3-apus/parser';
+import {
+  ClassDeclaration,
+  MethodDeclaration,
+  ParseResult,
+  Range as ParserRange,
+  parse,
+} from '@parser3-apus/parser';
 import type {
   DocAnchor,
   DocsTarget,
   FixDiagnosticRef,
   LlmEnvelope,
+  Range,
   TextEdit,
   ValidateCandidateEditResult,
   ValidateDocsEditResult,
@@ -22,24 +29,19 @@ import {
   DOCS_SUMMARY_MAX_CHARS,
   MAX_DOCUMENT_CHARS,
   MAX_FIX_OUTPUT_CHARS,
-  PARSER_SYNTAX_CODES,
 } from '@parser3-apus/llm-contract';
-import { splitTextLines, TextLine } from '../doc-comments';
+import { splitTextLines } from '../doc-comments';
 import { isNolintDirectiveLine } from '../nolint-line';
 import { IndexedFile, ProjectMethodDeclaration } from '../project';
 import { isOptionParameter, resolveOptionUsage } from '../options';
-import { isRequestReadOnly } from '../request-scope';
 import {
   collectBracketIdentifiers,
   parseDocReference,
 } from '../doc-arg-core';
 import {
   BaselineDiagnostic,
-  BaselineDiagnostics,
   collectBaselineDiagnostics,
-  findBaselineDiagnosticAt,
   isAllowlistedFixCode,
-  isFixRuleCode,
   isParserSyntaxCode,
 } from './diagnostics-readonly';
 import {
@@ -49,7 +51,7 @@ import {
 import { computeFixTarget } from './fix';
 import {
   LlmRequestBase,
-  classSymbolRange,
+  currentRequestFile,
   errorEnvelope,
   inRequestScope,
   isCancelled,
@@ -59,7 +61,6 @@ import {
   rangeOffsets,
   rangesOverlap,
   safeIdentifier,
-  truncateText,
 } from './shared';
 
 interface IssueEntry {
@@ -80,6 +81,36 @@ function issue(
     ...(options.relativeLine !== undefined ? { relativeLine: options.relativeLine } : {}),
     ...(identifier ? { identifier } : {}),
   };
+}
+
+function pushIssue(
+  entries: IssueEntry[],
+  code: ValidationIssueCode,
+  message: string,
+  priority: number,
+  order: number,
+  options: { relativeLine?: number; identifier?: string } = {},
+): void {
+  entries.push({ issue: issue(code, message, options), priority, order });
+}
+
+function rangesEqual(a: Range, b: Range): boolean {
+  return (
+    a.start.line === b.start.line &&
+    a.start.character === b.start.character &&
+    a.end.line === b.end.line &&
+    a.end.character === b.end.character
+  );
+}
+
+function isRangeShape(value: unknown): value is Range {
+  if (!value || typeof value !== 'object') return false;
+  const range = value as { start?: { line?: unknown; character?: unknown }; end?: { line?: unknown; character?: unknown } };
+  const hasPosition = (position: { line?: unknown; character?: unknown } | undefined): boolean =>
+    !!position &&
+    typeof position.line === 'number' &&
+    typeof position.character === 'number';
+  return hasPosition(range.start) && hasPosition(range.end);
 }
 
 function finalizeIssues(entries: IssueEntry[]): {
@@ -127,7 +158,7 @@ function forbiddenConstruct(body: string): boolean {
 
 interface DocsGrammarTarget {
   kind: 'method' | 'class';
-  method?: import('@parser3-apus/parser').MethodDeclaration;
+  method?: MethodDeclaration;
   className?: string;
 }
 
@@ -140,14 +171,16 @@ function validateDocsLinesCore(
 ): DocsValidationOutcome {
   const entries: IssueEntry[] = [];
   let order = orderStart;
-  const add = (code: ValidationIssueCode, message: string, priority: number, relativeLine?: number, identifier?: string) => {
-    entries.push({
-      issue: issue(code, message, {
-        ...(relativeLine !== undefined ? { relativeLine } : {}),
-        ...(identifier !== undefined ? { identifier } : {}),
-      }),
-      priority,
-      order: order++,
+  const add = (
+    code: ValidationIssueCode,
+    message: string,
+    priority: number,
+    relativeLine?: number,
+    identifier?: string,
+  ): void => {
+    pushIssue(entries, code, message, priority, order++, {
+      ...(relativeLine !== undefined ? { relativeLine } : {}),
+      ...(identifier !== undefined ? { identifier } : {}),
     });
   };
   const finish = (): DocsValidationOutcome => {
@@ -386,7 +419,7 @@ function handleValidateDocsInner(
   if (!grammarTarget) {
     return errorEnvelope('noTarget', req.file.uri, req.file.version);
   }
-  const file = currentFile(req);
+  const file = currentRequestFile(req);
   const outcome = validateDocsLinesCore(req, file, grammarTarget, candidate);
   if (!outcome.ok) {
     return errorEnvelope(outcome.reason ?? 'optionModelUnavailable', req.file.uri, req.file.version);
@@ -398,43 +431,11 @@ function handleValidateDocsInner(
   });
 }
 
-function currentFile(req: LlmRequestBase): IndexedFile {
-  return {
-    path: req.file.fsPath ?? req.file.uri,
-    uri: req.file.uri,
-    text: req.file.text,
-    parse: req.file.parsed,
-    external: false,
-  };
-}
-
 function parseCandidateText(req: LlmRequestBase, text: string): ParseResult {
   const file = req.file.isTemplate
     ? req.file.fsPath ?? (req.file.uri.endsWith('.pt') ? req.file.uri : 'candidate.pt')
     : req.file.fsPath ?? req.file.uri;
   return parse(text, { file });
-}
-
-function buildCandidateProject(
-  req: LlmRequestBase,
-  newText: string,
-  candidateParsed: ParseResult,
-): { project?: import('../project').ProjectIndex; file: IndexedFile; parsed: ParseResult } {
-  if (req.file.source === 'workspace' && req.project) {
-    const fork = req.project.forkWithOverlay(req.file.uri, newText, candidateParsed);
-    const file = req.file.fsPath ? fork.getFile(req.file.fsPath) : undefined;
-    if (file) {
-      return { project: fork, file, parsed: file.parse };
-    }
-  }
-  const file: IndexedFile = {
-    path: req.file.fsPath ?? req.file.uri,
-    uri: req.file.uri,
-    text: newText,
-    parse: candidateParsed,
-    external: false,
-  };
-  return { file, parsed: candidateParsed };
 }
 
 function applyCandidateParsed(
@@ -621,8 +622,8 @@ function sameMultiSet(a: string[], b: string[]): boolean {
 
 function validateDeclarationsAndBody(
   req: LlmRequestBase,
-  targetMethod: import('@parser3-apus/parser').MethodDeclaration | undefined,
-  targetClass: import('@parser3-apus/parser').ClassDeclaration | undefined,
+  targetMethod: MethodDeclaration | undefined,
+  targetClass: ClassDeclaration | undefined,
   isDocsOnly: boolean,
   baselineFile: IndexedFile,
   candidateFile: IndexedFile,
@@ -635,11 +636,14 @@ function validateDeclarationsAndBody(
     message: string,
     relativeLine?: number,
   ): void => {
-    entries.push({
-      issue: issue(code, message, relativeLine !== undefined ? { relativeLine } : {}),
-      priority: 0,
-      order: nextOrder(),
-    });
+    pushIssue(
+      entries,
+      code,
+      message,
+      0,
+      nextOrder(),
+      relativeLine !== undefined ? { relativeLine } : {},
+    );
   };
   const baseDecl = declarationSummary(req.file.text);
   const candDecl = declarationSummary(candidateText);
@@ -710,19 +714,17 @@ function parseAnchorNewText(
 ):
   | { ok: true; candidateDoc: string }
   | { ok: false; code: ValidationIssueCode; message: string } {
-  if (!newText.startsWith(anchor.prefix) || !newText.endsWith(anchor.suffix)) {
-    return {
-      ok: false,
-      code: 'edit.scope_escape',
-      message: 'Текст правки не соответствует шаблону якоря документации',
-    };
-  }
-  if (newText.length < anchor.prefix.length + anchor.suffix.length) {
-    return {
-      ok: false,
-      code: 'edit.scope_escape',
-      message: 'Текст правки не соответствует шаблону якоря документации',
-    };
+  const escape = (code: ValidationIssueCode, message: string) =>
+    ({ ok: false as const, code, message });
+  if (
+    newText.length < anchor.prefix.length + anchor.suffix.length ||
+    !newText.startsWith(anchor.prefix) ||
+    !newText.endsWith(anchor.suffix)
+  ) {
+    return escape(
+      'edit.scope_escape',
+      'Текст правки не соответствует шаблону якоря документации',
+    );
   }
   const middle = newText.slice(
     anchor.prefix.length,
@@ -730,37 +732,24 @@ function parseAnchorNewText(
   );
   if (anchor.lineEnding === '\n') {
     if (middle.includes('\r')) {
-      return {
-        ok: false,
-        code: 'edit.code_changed',
-        message: 'Переводы строк правки не соответствуют якорю',
-      };
+      return escape('edit.code_changed', 'Переводы строк правки не соответствуют якорю');
     }
   } else {
     const stripped = middle.replace(/\r\n/g, '');
-    if (middle.includes('\r') && /(^|[^\r])\r(?!\n)/.test(middle)) {
-      return {
-        ok: false,
-        code: 'edit.code_changed',
-        message: 'Переводы строк правки не соответствуют якорю',
-      };
-    }
-    if (stripped.includes('\n')) {
-      return {
-        ok: false,
-        code: 'edit.code_changed',
-        message: 'Переводы строк правки не соответствуют якорю',
-      };
+    if (
+      (middle.includes('\r') && /(^|[^\r])\r(?!\n)/.test(middle)) ||
+      stripped.includes('\n')
+    ) {
+      return escape('edit.code_changed', 'Переводы строк правки не соответствуют якорю');
     }
   }
   const lines = middle === '' ? [] : middle.split(anchor.lineEnding);
   const expected = anchor.prefix + lines.join(anchor.lineEnding) + anchor.suffix;
   if (expected !== newText) {
-    return {
-      ok: false,
-      code: 'edit.code_changed',
-      message: 'Текст правки не соответствует шаблону якоря документации',
-    };
+    return escape(
+      'edit.code_changed',
+      'Текст правки не соответствует шаблону якоря документации',
+    );
   }
   return { ok: true, candidateDoc: lines.join('\n') };
 }
@@ -780,14 +769,7 @@ function handleValidateDocsEditInner(
     !edit ||
     typeof edit !== 'object' ||
     typeof edit.newText !== 'string' ||
-    !edit.range ||
-    typeof edit.range !== 'object' ||
-    !edit.range.start ||
-    typeof edit.range.start.line !== 'number' ||
-    typeof edit.range.start.character !== 'number' ||
-    !edit.range.end ||
-    typeof edit.range.end.line !== 'number' ||
-    typeof edit.range.end.character !== 'number'
+    !isRangeShape(edit.range)
   ) {
     return errorEnvelope('invalidParams', req.file.uri, req.file.version);
   }
@@ -805,18 +787,16 @@ function handleValidateDocsEditInner(
     priority = 0,
     relativeLine?: number,
   ): void => {
-    entries.push({
-      issue: issue(code, message, relativeLine !== undefined ? { relativeLine } : {}),
+    pushIssue(
+      entries,
+      code,
+      message,
       priority,
-      order: order++,
-    });
+      order++,
+      relativeLine !== undefined ? { relativeLine } : {},
+    );
   };
-  const rangeEq = (a: { start: { line: number; character: number }; end: { line: number; character: number } }, b: { start: { line: number; character: number }; end: { line: number; character: number } }): boolean =>
-    a.start.line === b.start.line &&
-    a.start.character === b.start.character &&
-    a.end.line === b.end.line &&
-    a.end.character === b.end.character;
-  if (!rangeEq(edit.range, targetAnchor.editRange)) {
+  if (!rangesEqual(edit.range, targetAnchor.editRange)) {
     add('edit.scope_escape', 'Диапазон правки не совпадает с якорем документации');
   }
   const anchorOffsets = rangeOffsets(req.file.text, targetAnchor.editRange);
@@ -843,7 +823,7 @@ function handleValidateDocsEditInner(
     candidateDoc = anchorParsed.candidateDoc;
     const grammarTarget = resolvedToGrammarTarget(resolution.resolved);
     if (grammarTarget) {
-      const file = currentFile(req);
+      const file = currentRequestFile(req);
       const outcome = validateDocsLinesCore(req, file, grammarTarget, candidateDoc, order);
       if (!outcome.ok) {
         return errorEnvelope(outcome.reason ?? 'optionModelUnavailable', req.file.uri, req.file.version);
@@ -865,7 +845,7 @@ function handleValidateDocsEditInner(
     // Baseline/candidate parse и диагностики.
     const candidateParsed = parseCandidateText(req, candidateDocument);
     const candidateBuilt = applyCandidateParsed(req, candidateDocument, candidateParsed);
-    const baseFile = currentFile(req);
+    const baseFile = currentRequestFile(req);
     const baselineDiags = collectBaselineDiagnostics(
       req,
       baseFile,
@@ -880,7 +860,6 @@ function handleValidateDocsEditInner(
       candidateDocument,
       candidateBuilt.parsed,
     );
-    const delta = edit.newText.length - (anchorOffsets.end - anchorOffsets.start);
     const parsePairs = pairDiagnostics(
       baselineDiags.parseErrors,
       candidateDiags.parseErrors,
@@ -888,7 +867,7 @@ function handleValidateDocsEditInner(
       anchorOffsets.end,
       edit.newText.length,
     );
-    for (const introduced of parsePairs.introduced) {
+    for (let count = parsePairs.introduced.length; count > 0; count--) {
       add(
         'edit.new_parse_error',
         'Правка вносит новую синтаксическую ошибку',
@@ -902,7 +881,7 @@ function handleValidateDocsEditInner(
       anchorOffsets.end,
       edit.newText.length,
     );
-    for (const introduced of rulePairs.introduced) {
+    for (let count = rulePairs.introduced.length; count > 0; count--) {
       add(
         'edit.new_diagnostic',
         'Правка вносит новую диагностику',
@@ -958,7 +937,7 @@ function handleValidateCandidateEditInner(
   if (!refOffsets) {
     return errorEnvelope('invalidRange', req.file.uri, req.file.version);
   }
-  const baseFile = currentFile(req);
+  const baseFile = currentRequestFile(req);
   const baselineDiags = collectBaselineDiagnostics(
     req,
     baseFile,
@@ -978,22 +957,16 @@ function handleValidateCandidateEditInner(
     priority = 0,
     relativeLine?: number,
   ): void => {
-    entries.push({
-      issue: issue(code, message, relativeLine !== undefined ? { relativeLine } : {}),
+    pushIssue(
+      entries,
+      code,
+      message,
       priority,
-      order: order++,
-    });
+      order++,
+      relativeLine !== undefined ? { relativeLine } : {},
+    );
   };
-  if (
-    !edit.range ||
-    typeof edit.range !== 'object' ||
-    !edit.range.start ||
-    typeof edit.range.start.line !== 'number' ||
-    typeof edit.range.start.character !== 'number' ||
-    !edit.range.end ||
-    typeof edit.range.end.line !== 'number' ||
-    typeof edit.range.end.character !== 'number'
-  ) {
+  if (!isRangeShape(edit.range)) {
     return errorEnvelope('invalidParams', req.file.uri, req.file.version);
   }
   const editOffsets = rangeEndpointsLoose(req.file.text, edit.range);
@@ -1039,15 +1012,7 @@ function handleValidateCandidateEditInner(
   }
   if (target.kind === 'docsBlock') {
     const anchor = target.docAnchor;
-    const rangeEq = (
-      a: { start: { line: number; character: number }; end: { line: number; character: number } },
-      b: { start: { line: number; character: number }; end: { line: number; character: number } },
-    ): boolean =>
-      a.start.line === b.start.line &&
-      a.start.character === b.start.character &&
-      a.end.line === b.end.line &&
-      a.end.character === b.end.character;
-    if (!rangeEq(edit.range, anchor.editRange)) {
+    if (!rangesEqual(edit.range, anchor.editRange)) {
       add('edit.scope_escape', 'Диапазон правки не совпадает с якорем документов');
     }
     const parsedAnchor = parseAnchorNewText(anchor, edit.newText);
@@ -1108,9 +1073,6 @@ function handleValidateCandidateEditInner(
   const baselinePool = isParserSyntaxCode(ref.code)
     ? baselineDiags.parseErrors
     : baselineDiags.ruleDiagnostics;
-  const candidatePool = isParserSyntaxCode(ref.code)
-    ? candidateDiags.parseErrors
-    : candidateDiags.ruleDiagnostics;
   const targetBaselineIndex = baselinePool.findIndex(
     (candidate) =>
       candidate.code === ref.code &&
@@ -1146,17 +1108,17 @@ function handleValidateCandidateEditInner(
     if (candParsedCount >= baseParsedCount) {
       add('edit.new_parse_error', 'Правка не уменьшает число синтаксических ошибок', 1);
     }
-    for (const introduced of rulePairs.introduced) {
+    for (let count = rulePairs.introduced.length; count > 0; count--) {
       add('edit.new_diagnostic', 'Правка вносит новую диагностику', 2);
     }
     introducedDiagnostics = rulePairs.introduced.length;
   } else {
     targetResolved =
       targetBaselineIndex >= 0 ? !rulePairs.baselinePaired[targetBaselineIndex] : false;
-    for (const introduced of parsePairs.introduced) {
+    for (let count = parsePairs.introduced.length; count > 0; count--) {
       add('edit.new_parse_error', 'Правка вносит новую синтаксическую ошибку', 1);
     }
-    for (const introduced of rulePairs.introduced) {
+    for (let count = rulePairs.introduced.length; count > 0; count--) {
       add('edit.new_diagnostic', 'Правка вносит новую диагностику', 2);
     }
     introducedDiagnostics = rulePairs.introduced.length;
@@ -1176,7 +1138,6 @@ function handleValidateCandidateEditInner(
     },
   });
 }
-
 
 export function handleValidateDocs(
   req: LlmRequestBase,

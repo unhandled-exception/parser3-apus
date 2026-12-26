@@ -18,7 +18,6 @@ export interface MethodDocArgsItem {
   message: string;
 }
 
-
 function methodDocLines(lines: TextLine[], method: MethodDeclaration): TextLine[] {
   const signatureLine = lineIndexContaining(lines, method.range.start);
   if (signatureLine < 0) return [];

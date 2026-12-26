@@ -9,7 +9,6 @@ import {
   ClassDeclaration,
   offsetToPosition,
   positionToOffset,
-  parse,
 } from '@parser3-apus/parser';
 import { NormalizedClass, NormalizedSnapshot, defaultBuiltinPath } from '@parser3-apus/catalog';
 import type {
@@ -17,7 +16,6 @@ import type {
   ContextLabel,
   DataCategory,
   ErrorEnvelope,
-  LlmEnvelope,
   OkEnvelope,
   Position,
   ProvenanceSource,
@@ -26,7 +24,7 @@ import type {
   ValidationIssue,
 } from '@parser3-apus/llm-contract';
 import { LLM_CONTRACT_VERSION } from '@parser3-apus/llm-contract';
-import { IndexedFile, ProjectIndex, ProjectMethodDeclaration } from '../project';
+import { IndexedFile, ProjectIndex } from '../project';
 import { TextLine, splitTextLines, lineIndexContaining } from '../doc-comments';
 import { withRequestReadOnly } from '../request-scope';
 
@@ -96,10 +94,6 @@ export function textOf(lines: TextLine[], startLine: number, endLine: number): s
   return parts.join('\n');
 }
 
-export function lineOfOffset(lines: TextLine[], offset: number): number {
-  return lineIndexContaining(lines, offset);
-}
-
 export function detectLineEnding(text: string, offset = 0): '\n' | '\r\n' {
   let index = text.indexOf('\n', offset);
   if (index < 0) index = text.indexOf('\n');
@@ -118,10 +112,6 @@ export function lspRange(text: string, start: number, end: number): Range {
     start: offsetToPosition(text, safeStart),
     end: offsetToPosition(text, safeEnd),
   };
-}
-
-export function lineContentRange(text: string, line: TextLine): ParserRange {
-  return { start: line.start, end: line.start + line.content.length };
 }
 
 export function isValidPosition(text: string, position: unknown): position is Position {
@@ -436,6 +426,28 @@ export interface CatalogFact {
   assetHash?: string;
 }
 
+function catalogProvenance(
+  req: LlmRequestBase,
+  owner: NormalizedClass,
+): Pick<CatalogFact, 'source' | 'uri' | 'assetHash'> | undefined {
+  const source =
+    owner.origin === 'builtin' || owner.origin === 'apus'
+      ? 'catalogBuiltin'
+      : 'catalogProject';
+  const uri =
+    source === 'catalogBuiltin'
+      ? 'parser3-apus-catalog://builtin'
+      : owner.sourceFile
+        ? pathToFileURL(owner.sourceFile).href
+        : req.project
+          ? pathToFileURL(path.join(req.project.root, '.parser3-apus', 'catalog.json')).href
+          : undefined;
+  if (!uri) return undefined;
+  const assetHash = source === 'catalogBuiltin' ? builtinCatalogAssetHash() : undefined;
+  if (source === 'catalogBuiltin' && !assetHash) return undefined;
+  return { source, uri, ...(assetHash ? { assetHash } : {}) };
+}
+
 export function catalogFactForMethod(
   req: LlmRequestBase,
   className: string,
@@ -455,53 +467,28 @@ export function catalogFactForMethod(
     return undefined;
   })();
   if (!method) return undefined;
-  const owner = method.cls;
-  const source = owner.origin === 'builtin' || owner.origin === 'apus' ? 'catalogBuiltin' : 'catalogProject';
-  const uri =
-    source === 'catalogBuiltin'
-      ? 'parser3-apus-catalog://builtin'
-      : owner.sourceFile
-        ? pathToFileURL(owner.sourceFile).href
-        : req.project
-          ? pathToFileURL(path.join(req.project.root, '.parser3-apus', 'catalog.json')).href
-          : undefined;
-  if (!uri) return undefined;
-  const assetHash = source === 'catalogBuiltin' ? builtinCatalogAssetHash() : undefined;
-  if (source === 'catalogBuiltin' && !assetHash) return undefined;
+  const provenance = catalogProvenance(req, method.cls);
+  if (!provenance) return undefined;
   const signature =
     method.method.signature ??
     `${method.cls.name}.${method.method.name}`;
   const description = method.method.description ? ` — ${method.method.description}` : '';
   return {
-    key: `${source}:${method.cls.id}:${method.method.name}`,
+    key: `${provenance.source}:${method.cls.id}:${method.method.name}`,
     text: `${signature}${description}`,
-    source,
-    uri,
-    ...(assetHash ? { assetHash } : {}),
+    ...provenance,
   };
 }
 
 export function catalogFactForClass(req: LlmRequestBase, className: string): CatalogFact | undefined {
   const cls = req.catalog.classByName.get(className);
   if (!cls || cls.origin === 'user') return undefined;
-  const source = cls.origin === 'builtin' || cls.origin === 'apus' ? 'catalogBuiltin' : 'catalogProject';
-  const uri =
-    source === 'catalogBuiltin'
-      ? 'parser3-apus-catalog://builtin'
-      : cls.sourceFile
-        ? pathToFileURL(cls.sourceFile).href
-        : req.project
-          ? pathToFileURL(path.join(req.project.root, '.parser3-apus', 'catalog.json')).href
-          : undefined;
-  if (!uri) return undefined;
-  const assetHash = source === 'catalogBuiltin' ? builtinCatalogAssetHash() : undefined;
-  if (source === 'catalogBuiltin' && !assetHash) return undefined;
+  const provenance = catalogProvenance(req, cls);
+  if (!provenance) return undefined;
   return {
-    key: `${source}:${cls.id}:class`,
+    key: `${provenance.source}:${cls.id}:class`,
     text: `${cls.name}${cls.base ? ` @BASE ${cls.base}` : ''}${cls.origin ? ` (${cls.origin})` : ''}`,
-    source,
-    uri,
-    ...(assetHash ? { assetHash } : {}),
+    ...provenance,
   };
 }
 
@@ -550,27 +537,19 @@ export function docsForMethodFromLines(
   };
 }
 
-export function errorSummary(
-  issues: ValidationIssue[],
-  max = 50,
-): { issues: ValidationIssue[]; truncated: boolean } {
-  if (issues.length <= max) return { issues, truncated: false };
-  return { issues: issues.slice(0, max), truncated: true };
-}
-
 export function safeIdentifier(value: string | undefined): string | undefined {
   if (!value || value.length < 1 || value.length > 64) return undefined;
   return /^[A-Za-z0-9_$.@-]+$/.test(value) ? value : undefined;
 }
 
-export function localParse(req: LlmRequestBase, text: string, file?: string): ParseResult {
-  return parse(text, { file: file ?? req.file.fsPath ?? req.file.uri });
-}
-
-export function isWorkspaceRootPath(req: LlmRequestBase, fsPath: string): boolean {
-  if (!req.project) return false;
-  const relative = req.project.relativePathInside(fsPath);
-  return relative !== undefined;
+export function currentRequestFile(req: LlmRequestBase): IndexedFile {
+  return {
+    path: req.file.fsPath ?? req.file.uri,
+    uri: req.file.uri,
+    text: req.file.text,
+    parse: req.file.parsed,
+    external: false,
+  };
 }
 
 export function isProvenanceSourceAllowed(

@@ -750,6 +750,7 @@ export class ProjectIndex {
   private gitignore: GitignoreMatcher;
   private visibleFilesCache: IndexedFile[] | undefined;
   private ormFieldDeclarationsCache: OrmFieldDeclaration[] | undefined;
+  private readOnlyActive = false;
 
   private invalidateDerivedCaches(): void {
     this.visibleFilesCache = undefined;
@@ -936,16 +937,38 @@ export class ProjectIndex {
   }
 
 
+  private resetLazyCaches(): void {
+    this.knownMemberNamesCache = new Map();
+    this.knownFieldNamesCache = new Map();
+    this.knownStorageFieldNamesCache = new Map();
+    this.completionMethodNamesCache = new Map();
+    this.templateContextNamesCache = new Map();
+    this.templateEffectiveMethodCache = new Map();
+    this.templateDefaultsCache = new Map();
+    this.createFieldBindingsByMethod = new Map();
+    this.methodReturnTypesCache = new Map();
+    this.localStaticTypesCache = new Map();
+    this.methodReturnInferenceStack = new Set();
+    this.aliasInferenceStack = new Set();
+    this.optionLiteralTrueKeys = new WeakMap();
+    this.visibleFilesCache = undefined;
+    this.ormFieldDeclarationsCache = undefined;
+    this.gitignore = new GitignoreMatcher(
+      this.root,
+      this.snapshot.project.useGitignore !== false,
+    );
+  }
+
   /**
    * Выполняет синхронную операцию, маршрутизируя ленивые кэши в
    * request-local набор, который отбрасывается после завершения. Индекс и его
    * persistent-кэши при этом не мутируются.
    */
   runReadOnly<T>(fn: () => T): T {
-    if ((this as unknown as { readOnlyActive?: boolean }).readOnlyActive) {
+    if (this.readOnlyActive) {
       return withRequestReadOnly(fn);
     }
-    (this as unknown as { readOnlyActive?: boolean }).readOnlyActive = true;
+    this.readOnlyActive = true;
     const saved = {
       knownMemberNamesCache: this.knownMemberNamesCache,
       knownFieldNamesCache: this.knownFieldNamesCache,
@@ -965,25 +988,7 @@ export class ProjectIndex {
       gitignore: this.gitignore,
     };
     try {
-      this.knownMemberNamesCache = new Map();
-      this.knownFieldNamesCache = new Map();
-      this.knownStorageFieldNamesCache = new Map();
-      this.completionMethodNamesCache = new Map();
-      this.templateContextNamesCache = new Map();
-      this.templateEffectiveMethodCache = new Map();
-      this.templateDefaultsCache = new Map();
-      this.createFieldBindingsByMethod = new Map();
-      this.methodReturnTypesCache = new Map();
-      this.localStaticTypesCache = new Map();
-      this.methodReturnInferenceStack = new Set();
-      this.aliasInferenceStack = new Set();
-      this.optionLiteralTrueKeys = new WeakMap();
-      this.visibleFilesCache = undefined;
-      this.ormFieldDeclarationsCache = undefined;
-      this.gitignore = new GitignoreMatcher(
-        this.root,
-        this.snapshot.project.useGitignore !== false,
-      );
+      this.resetLazyCaches();
       return withRequestReadOnly(fn);
     } finally {
       this.knownMemberNamesCache = saved.knownMemberNamesCache;
@@ -1002,7 +1007,7 @@ export class ProjectIndex {
       this.visibleFilesCache = saved.visibleFilesCache;
       this.ormFieldDeclarationsCache = saved.ormFieldDeclarationsCache;
       this.gitignore = saved.gitignore;
-      (this as unknown as { readOnlyActive?: boolean }).readOnlyActive = false;
+      this.readOnlyActive = false;
     }
   }
 
@@ -1035,7 +1040,6 @@ export class ProjectIndex {
       if (value instanceof Set) return new Set(value);
       return value;
     };
-    Object.assign(fork, this);
     for (const key of Object.keys(this)) {
       const value = (this as unknown as Record<string, unknown>)[key];
       if (key === 'stats') {
@@ -1046,25 +1050,7 @@ export class ProjectIndex {
         (fork as unknown as Record<string, unknown>)[key] = cloneNested(value);
       }
     }
-    fork.knownMemberNamesCache = new Map();
-    fork.knownFieldNamesCache = new Map();
-    fork.knownStorageFieldNamesCache = new Map();
-    fork.completionMethodNamesCache = new Map();
-    fork.templateContextNamesCache = new Map();
-    fork.templateEffectiveMethodCache = new Map();
-    fork.templateDefaultsCache = new Map();
-    fork.createFieldBindingsByMethod = new Map();
-    fork.methodReturnTypesCache = new Map();
-    fork.localStaticTypesCache = new Map();
-    fork.methodReturnInferenceStack = new Set();
-    fork.aliasInferenceStack = new Set();
-    fork.optionLiteralTrueKeys = new WeakMap();
-    fork.visibleFilesCache = undefined;
-    fork.ormFieldDeclarationsCache = undefined;
-    fork.gitignore = new GitignoreMatcher(
-      fork.root,
-      fork.snapshot.project.useGitignore !== false,
-    );
+    fork.resetLazyCaches();
     return fork;
   }
 
