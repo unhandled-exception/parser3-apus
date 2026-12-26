@@ -34,9 +34,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 export function sanitizeNotifierInput(raw: unknown): NotifierInput | undefined {
   if (!isPlainRecord(raw)) return undefined;
-  if (typeof raw.code !== 'string' || !GATEWAY_CODES.has(raw.code)) {
-    return { code: 'endpointError' as GatewayErrorCode };
-  }
+  if (typeof raw.code !== 'string' || !GATEWAY_CODES.has(raw.code)) return undefined;
   const dto: {
     code: GatewayErrorCode;
     kind?: NotifierInput['kind'];
@@ -69,7 +67,16 @@ export function createLlmUiNotifier(options: { readonly gateway: LlmGateway; rea
   };
   const reportError = (raw: unknown, opts: { feature: LlmFeature; userInitiated: boolean }): void => {
     const dto = sanitizeNotifierInput(raw);
-    if (!dto) return;
+    if (!dto) {
+      const key = `${statusKey()}\0${opts.feature}\0generic\0${opts.userInitiated ? 'user' : 'auto'}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const message = sanitizeUiText('The LLM operation failed.', 240);
+      void host.showErrorMessage(message, {
+        actions: [{ id: 'showLog', label: ACTION_LABELS.showLog }],
+      });
+      return;
+    }
     if (SILENT_CODES.has(dto.code)) return;
     if (dto.kind === 'aborted') return;
     const featureGroup = dto.kind ?? opts.feature;

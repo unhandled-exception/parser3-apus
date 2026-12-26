@@ -163,12 +163,36 @@ export interface InlineSnoozeService {
   reset(reason?: string): void;
 }
 
-export type ConsentFlowFailureReason =
+export type EndpointConsentFailureReason =
   | 'cancelled'
-  | 'subsetInvalid'
   | 'consentStale'
   | 'untrusted'
   | 'configError'
+  | 'busy'
+  | 'storeUnavailable';
+
+export type EndpointInlineAutoReason =
+  | 'endpointConsentRequired'
+  | 'cancelled'
+  | 'consentStale'
+  | 'untrusted'
+  | 'subsetInvalid'
+  | 'busy'
+  | 'storeUnavailable';
+
+export type InlineAutoConsentFailureReason =
+  | 'endpointConsentRequired'
+  | 'cancelled'
+  | 'consentStale'
+  | 'untrusted'
+  | 'subsetInvalid'
+  | 'busy'
+  | 'storeUnavailable';
+
+export type LocalDiscoveryFailureReason =
+  | 'cancelled'
+  | 'consentStale'
+  | 'untrusted'
   | 'busy'
   | 'storeUnavailable'
   | 'descriptorUnavailable';
@@ -178,23 +202,17 @@ export type EndpointConsentResult =
       readonly ok: true;
       readonly features: readonly LlmFeature[];
       readonly inlineAuto: 'granted' | 'declined' | 'notRequested' | 'failed';
-      readonly inlineAutoReason?: ConsentFlowFailureReason | 'endpointConsentRequired' | 'subsetInvalid';
+      readonly inlineAutoReason?: EndpointInlineAutoReason;
     }
-  | { readonly ok: false; readonly reason: ConsentFlowFailureReason };
+  | { readonly ok: false; readonly reason: EndpointConsentFailureReason };
 
 export type InlineAutoConsentResult =
   | { readonly ok: true; readonly granted: true }
-  | {
-      readonly ok: false;
-      readonly reason:
-        | ConsentFlowFailureReason
-        | 'endpointConsentRequired'
-        | 'subsetInvalid';
-    };
+  | { readonly ok: false; readonly reason: InlineAutoConsentFailureReason };
 
 export type LocalDiscoveryConsentResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: ConsentFlowFailureReason };
+  | { readonly ok: false; readonly reason: LocalDiscoveryFailureReason };
 
 export type PromptSetKeyResult =
   | { readonly ok: true }

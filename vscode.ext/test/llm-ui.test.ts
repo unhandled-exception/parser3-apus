@@ -646,7 +646,7 @@ describe('llm ui: consent flows, keys and notifier', () => {
     };
     host.inputResult = () => undefined;
     await runtime.consentFlows.runManageApiKeyFlow();
-    expect(offered).toEqual(['Set API key…']);
+    expect(offered).toEqual(['Set API key…', 'Switch LLM Connection…']);
     runtime.dispose();
   });
 

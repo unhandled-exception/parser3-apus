@@ -14,7 +14,10 @@ import { buildConsentDetail, buildPolicyIntroDetail } from './consentText';
 import { formatHostLocation } from './status';
 import { sanitizeUiText } from './sanitize';
 import type {
-  ConsentFlowFailureReason,
+  EndpointConsentFailureReason,
+  EndpointInlineAutoReason,
+  InlineAutoConsentFailureReason,
+  LocalDiscoveryFailureReason,
   ConsentFlows,
   EndpointConsentResult,
   InlineAutoConsentResult,
@@ -38,26 +41,27 @@ function activeProfile(status: Status, gateway: LlmGateway): ConnectionProfile |
   return settings.connections.find((profile) => profile.connectionId === settings.activeConnection);
 }
 
-function mapConsentError(
-  code: string,
-  kind: 'endpoint' | 'inlineAuto' | 'localDiscovery',
-): ConsentFlowFailureReason {
-  switch (code) {
-    case 'untrusted':
-      return 'untrusted';
-    case 'consentStale':
-      return 'consentStale';
-    case 'consentStoreUnavailable':
-      return 'storeUnavailable';
-    case 'operationNotAllowed':
-    case 'categoryNotAllowed':
-      return kind === 'inlineAuto' ? 'subsetInvalid' : 'configError';
-    case 'invalidConsentSelection':
-    case 'configError':
-      return kind === 'inlineAuto' ? 'subsetInvalid' : 'configError';
-    default:
-      return 'configError';
-  }
+function mapEndpointConsentError(code: string): EndpointConsentFailureReason {
+  if (code === 'untrusted') return 'untrusted';
+  if (code === 'consentStale') return 'consentStale';
+  if (code === 'consentStoreUnavailable') return 'storeUnavailable';
+  return 'configError';
+}
+
+function mapInlineAutoError(code: string): InlineAutoConsentFailureReason {
+  if (code === 'untrusted') return 'untrusted';
+  if (code === 'consentStale') return 'consentStale';
+  if (code === 'consentStoreUnavailable') return 'storeUnavailable';
+  if (code === 'operationNotAllowed' || code === 'categoryNotAllowed') return 'subsetInvalid';
+  if (code === 'invalidConsentSelection') return 'subsetInvalid';
+  return 'subsetInvalid';
+}
+
+function mapLocalDiscoveryError(code: string): LocalDiscoveryFailureReason {
+  if (code === 'untrusted') return 'untrusted';
+  if (code === 'consentStale') return 'consentStale';
+  if (code === 'consentStoreUnavailable') return 'storeUnavailable';
+  return 'storeUnavailable';
 }
 
 export function createConsentFlows(
@@ -158,7 +162,7 @@ export function createConsentFlows(
       categories,
     } as never);
     if (!begun.ok) {
-      const reason = mapConsentError(begun.code, 'inlineAuto');
+      const reason = mapInlineAutoError(begun.code);
       helpers.showStaticMessage('error', reason === 'untrusted' ? 'untrusted' : 'configError');
       return { ok: false, reason };
     }
@@ -169,7 +173,7 @@ export function createConsentFlows(
       gateway.cancelConsent(request);
       pending.delete(request);
       helpers.showStaticMessage('error', 'configError');
-      return { ok: false, reason: 'configError' };
+      return { ok: false, reason: 'subsetInvalid' };
     }
     const answer = await host.showInformationMessage(
       'Allow automatic inline completion for this endpoint?',
@@ -194,7 +198,7 @@ export function createConsentFlows(
     const confirmed = await gateway.confirmConsent(request);
     if (!confirmed.ok) {
       gateway.cancelConsent(request);
-      const reason = mapConsentError(confirmed.code, 'inlineAuto');
+      const reason = mapInlineAutoError(confirmed.code);
       helpers.showStaticMessage(
         'error',
         reason === 'untrusted' ? 'untrusted' : reason === 'storeUnavailable' ? 'storeUnavailable' : 'configError',
@@ -303,7 +307,7 @@ export function createConsentFlows(
         categories,
       } as never);
       if (!begun.ok) {
-        const reason = mapConsentError(begun.code, 'endpoint');
+        const reason = mapEndpointConsentError(begun.code);
         helpers.showStaticMessage(
           'error',
           reason === 'untrusted'
@@ -345,7 +349,7 @@ export function createConsentFlows(
       const confirmed = await gateway.confirmConsent(request);
       if (!confirmed.ok) {
         gateway.cancelConsent(request);
-        const reason = mapConsentError(confirmed.code, 'endpoint');
+        const reason = mapEndpointConsentError(confirmed.code);
         helpers.showStaticMessage(
           'error',
           reason === 'untrusted'
@@ -364,13 +368,7 @@ export function createConsentFlows(
           ? I
           : never
         : never = 'notRequested';
-      let inlineAutoReason:
-        | (EndpointConsentResult extends infer T
-            ? T extends { ok: true; inlineAutoReason?: infer R }
-              ? R
-              : never
-            : never)
-        | undefined = undefined;
+      let inlineAutoReason: EndpointInlineAutoReason | undefined = undefined;
       if (features.includes('inline_auto')) {
         if (after.consent.inlineAuto === true) {
           inlineAuto = 'granted';
@@ -413,7 +411,7 @@ export function createConsentFlows(
       }
       const begun = gateway.beginConsent('localDiscovery', {} as never);
       if (!begun.ok) {
-        const reason = mapConsentError(begun.code, 'localDiscovery');
+        const reason = mapLocalDiscoveryError(begun.code);
         helpers.showStaticMessage(
           'error',
           reason === 'untrusted'
@@ -446,7 +444,7 @@ export function createConsentFlows(
       const confirmed = await gateway.confirmConsent(request);
       if (!confirmed.ok) {
         gateway.cancelConsent(request);
-        const reason = mapConsentError(confirmed.code, 'localDiscovery');
+        const reason = mapLocalDiscoveryError(confirmed.code);
         helpers.showStaticMessage(
           'error',
           reason === 'untrusted'
@@ -533,18 +531,28 @@ export function createConsentFlows(
       helpers.showStaticMessage('error', 'keyStoreUnavailable');
       return;
     }
+    const status = gateway.recheckState();
+    const currentConnection = sanitizeUiText(
+      status.connectionLabel || status.connectionId || 'Active connection',
+      64,
+    );
     const current = listed.keys.find((key) => key.isCurrent);
     const items: { label: string; description?: string; value: string }[] = [
       {
         label: current ? 'Change API key…' : 'Set API key…',
-        description: 'Active LLM connection',
+        description: `Active: ${currentConnection}`,
         value: '__set__',
+      },
+      {
+        label: 'Switch LLM Connection…',
+        description: 'Choose another active connection before managing its key',
+        value: '__switch__',
       },
     ];
     if (current) {
       items.push({
         label: 'Remove API key…',
-        description: `${current.origin} · …${current.keyIdSuffix}`,
+        description: `${sanitizeUiText(current.origin, 80)} · …${current.keyIdSuffix}`,
         value: `remove:${current.keyId}`,
       });
     }
@@ -558,6 +566,10 @@ export function createConsentFlows(
     }
     const picked = await host.showQuickPick(items, { title: 'Manage API Key' });
     if (typeof picked !== 'string') return;
+    if (picked === '__switch__') {
+      await host.executeCommand('parser3-apus.llm.switchConnection');
+      return;
+    }
     if (picked === '__set__') {
       const status = gateway.recheckState();
       if (!status.trusted) {
