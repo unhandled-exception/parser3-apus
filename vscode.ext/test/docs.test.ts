@@ -21,7 +21,7 @@ const diagnosticRules = [
 ];
 
 const README_MIN_LINES = 180;
-const README_MAX_LINES = 370;
+const README_MAX_LINES = 430;
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
@@ -71,6 +71,7 @@ describe('documentation policy', () => {
       '## Каталог и SQL',
       '## LLM-помощник',
       '## Настройка LLM',
+      '## Inline-дополнения',
       '## LLM-правки: preview и применение',
       '## Удалённая разработка',
       '## Команды',
@@ -84,6 +85,7 @@ describe('documentation policy', () => {
       '## Catalog and SQL',
       '## LLM assistant',
       '## LLM setup',
+      '## Inline completions',
       '## LLM edits: preview and apply',
       '## Remote development',
       '## Commands',

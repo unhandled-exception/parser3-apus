@@ -12,6 +12,7 @@
 
 ### Добавлено
 
+- Inline-дополнения: `InlineCompletionItemProvider` для `parser3` с режимами `off`/`manual`/`auto`, эффективным режимом и согласиями, trailing debounce 300 мс, одним in-flight запросом, отменой и snooze только для `Automatic`, bounded LRU-кэшем на 20 записей, локальным лимитом 12 запросов в минуту, таймаутом T3 5 с, закрытой матрицей ошибок и подключением FIM/chat-fallback (#547).
 - LLM-правки: общий конвейер кандидата, валидации, read-only preview и явного apply через `parser3-apus-llm-preview`; один retry валидации, отмена, команды `Apply LLM Preview`/`Discard LLM Preview`, контекст `hasPreview` и защита версии/токена (#544).
 - Мастер `Configure LLM`: управление несколькими подключениями, пресеты DeepSeek и Cloud.ru Evolution, локальные runtime и OpenAI-совместимый endpoint, локальный discovery, выбор и ручной ввод модели, ключи через gateway, `reasoningEffort`, подсказки для удалённой работы и тест подключения (#543).
 - LLM-ядро: строгий chat-контракт и управление reasoning в профиле подключения — поле `reasoningEffort` (`none|low|medium|high`), для Ollama по умолчанию `none`; строгий парсер отклоняет непустые `reasoning`/`thinking`/`reasoning_content`, тег `<think>` и `content` из одних пробельных символов; контракт v3 и manifest-схема обновлены (#568).
