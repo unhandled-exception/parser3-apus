@@ -317,6 +317,9 @@ export class LlmGatewayImpl {
 
   recheckState(): Status {
     this.syncTrust('recheck');
+    const rawConsent = this.host.globalState.get(this.derivedIdentity.consentStoreKey);
+    const parsedConsent = parseConsentStore(rawConsent, this.derivedIdentity.hostKey, { allowCorrupted: false });
+    if (parsedConsent.ok && !parsedConsent.dirty) this.consent = parsedConsent.data;
     const reloaded = loadSettings(this.host);
     const comparable = (value: ResolvedSettings) =>
       JSON.stringify({
@@ -474,9 +477,11 @@ export class LlmGatewayImpl {
       !trusted || !enabled
         ? 'off'
         : settings.inlineMode === 'auto'
-          ? consent.inlineAuto && endpointConsent?.allowedFeatures.includes('inline_auto')
+          ? consent.endpoint && consent.inlineAuto && endpointConsent?.allowedFeatures.includes('inline_auto') && endpointConsent?.allowedFeatures.includes('inline_manual')
             ? 'auto'
-            : 'manual'
+            : consent.endpoint && endpointConsent?.allowedFeatures.includes('inline_manual')
+              ? 'manual'
+              : 'off'
           : settings.inlineMode;
     const configError = settings.configError;
     const configured =
@@ -751,6 +756,11 @@ export class LlmGatewayImpl {
     const next: ConsentStoreData = { ...this.consent, schemaVersion: 1, localDiscovery: undefined };
     const ok = await this.persistConsent(next);
     this.epoch += 1;
+    for (const state of [...this.inFlight]) {
+      state.detach();
+      state.controller.abort();
+      this.inFlight.delete(state);
+    }
     this.emitStateChange('revokeLocalDiscovery');
     if (!ok) return { ok: false, code: 'consentStoreUnavailable' };
     return { ok: true, changed };
@@ -1131,6 +1141,7 @@ export class LlmGatewayImpl {
       operation: request.operation,
       errorKind: firstError.kind,
       status: 'error',
+      durationMs: Math.max(0, Math.round(this.host.now() - start)),
     });
     const waited = await this.waitWithSignal(pause, state);
     if (!waited) return { ok: false, error: errorResult('cancelled') };
@@ -1288,6 +1299,8 @@ export class LlmGatewayImpl {
     const endpoint = this.validEndpointConsent();
     if (!endpoint) return errorResult('consentRequired');
     if (!endpoint.allowedFeatures.includes(handle.feature)) return errorResult('operationNotAllowed');
+    const blocked = this.checkEndpointBlocked(this.settings.descriptor);
+    if (blocked) return blocked;
     return undefined;
   }
 
@@ -1382,9 +1395,10 @@ export class LlmGatewayImpl {
     const requireKey = descriptor.auth === 'required';
     if (requireKey && !currentKeyTarget(this.derivedIdentity, this.settings)) return errorResult('keyRequired');
     const startEpoch = this.epoch;
+    const startGeneration = this.ephemeralGeneration;
     const keyResult = await this.fetchKey(descriptor, requireKey);
     if (!keyResult.ok) return keyResult.error;
-    if (this.epoch !== startEpoch) return errorResult('epochChanged');
+    if (this.epoch !== startEpoch || this.ephemeralGeneration !== startGeneration) return errorResult('epochChanged');
     if (this.consentStoreUnavailable) return errorResult('consentStoreUnavailable');
     const afterKey = this.recheckForSending({
       endpoint: chatEndpoint.endpoint,
@@ -1394,7 +1408,6 @@ export class LlmGatewayImpl {
     });
     if (afterKey) return afterKey;
     if (options.signal?.aborted) return errorResult('cancelled');
-    const startGeneration = this.ephemeralGeneration;
     const promptPayload = JSON.stringify({
       model: this.settings.model,
       messages: renderedMessages,
@@ -1448,6 +1461,7 @@ export class LlmGatewayImpl {
           }
         : undefined;
       this.logger.log({
+        event: 'llm_request',
         hostKey: this.derivedIdentity.hostKey,
         provider: 'openaiCompatible',
         origin: descriptor.origin,
@@ -1515,9 +1529,10 @@ export class LlmGatewayImpl {
     const requestClass: RequestClass =
       stored.feature === 'inline_auto' ? 'inline_auto' : 'inline_manual';
     const startEpoch = this.epoch;
+    const startGeneration = this.ephemeralGeneration;
     const keyResult = await this.fetchKey(descriptor, descriptor.auth === 'required');
     if (!keyResult.ok) return keyResult.error;
-    if (this.epoch !== startEpoch) return errorResult('epochChanged');
+    if (this.epoch !== startEpoch || this.ephemeralGeneration !== startGeneration) return errorResult('epochChanged');
     if (this.consentStoreUnavailable) return errorResult('consentStoreUnavailable');
     const afterKey = this.recheckForSending({
       endpoint: build.endpoint,
@@ -1527,7 +1542,6 @@ export class LlmGatewayImpl {
     });
     if (afterKey) return afterKey;
     if (options.signal?.aborted) return errorResult('cancelled');
-    const startGeneration = this.ephemeralGeneration;
     this.lastPrompt = JSON.stringify({
       model: this.settings.model,
       prompt: promptResult.text,
@@ -1587,6 +1601,7 @@ export class LlmGatewayImpl {
       this.cooldownUntil.set(descriptor.serviceBase, this.host.now() + seconds * 1000);
     }
     this.logger.log({
+      event: 'llm_request',
       hostKey: this.derivedIdentity.hostKey,
       provider: 'openaiCompatible',
       origin: descriptor.origin,

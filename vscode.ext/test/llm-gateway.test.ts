@@ -743,6 +743,8 @@ describe('llm gateway: egress, context and send pipeline', () => {
     expect(server.count()).toBe(3);
 
     mode = 'drop-mid';
+    await gateway.updateSettings({ enabled: false });
+    await gateway.updateSettings({ enabled: true });
     const preparedDrop = gateway.prepareContext('docs', { uri: fileUrl, version: 1 }, [
       fileItem(root, 'src/app.p'),
     ]);

@@ -176,6 +176,18 @@ function gitExcludeRules(
         } else if (!lstat.isDirectory()) {
           return { ok: false };
         }
+        const infoPath = path.join(gitDir, 'info');
+        const infoState = lstatOrMissing(infoPath);
+        if (infoState === 'error') return { ok: false };
+        if (infoState === 'ok') {
+          const infoStat = fs.lstatSync(infoPath);
+          if (infoStat.isSymbolicLink()) {
+            const realInfo = fs.realpathSync(infoPath);
+            if (!isInside(realInfo, rootReal, platform)) return { ok: false };
+          } else if (!infoStat.isDirectory()) {
+            return { ok: false };
+          }
+        }
         const excludePath = path.join(gitDir, 'info', 'exclude');
         const result = readRegularTextInsideRoot(excludePath, rootReal, platform, 256 * 1024);
         if (!result.ok) {
