@@ -286,6 +286,7 @@ export function createLlmUiController(
     }));
     items.push(
       { label: 'Add connection…', description: '', value: 'add' },
+      { label: 'Edit connection…', description: '', value: 'edit' },
       { label: 'Remove connection…', description: '', value: 'remove' },
       { label: 'Cancel', description: '', value: 'cancel' },
     );
@@ -340,6 +341,58 @@ export function createLlmUiController(
         activeConnection: connectionId,
       });
       if (!ok) showStaticMessage('error', 'configError');
+      return;
+    }
+    if (picked === 'edit') {
+      const choosable = settings.connections.map((profile) => ({
+        label: sanitizeUiText(profile.label, 64) || profile.connectionId,
+        description: profile.connectionId,
+        value: profile.connectionId,
+      }));
+      const chosen = await host.showQuickPick(choosable, { title: 'Edit LLM connection' });
+      if (typeof chosen !== 'string') return;
+      const existing = settings.connections.find((profile) => profile.connectionId === chosen);
+      if (!existing) return;
+      const presetPick = await host.showQuickPick(
+        [
+          { label: 'DeepSeek', value: 'deepseek' as const },
+          { label: 'cloud.ru Evolution', value: 'cloudRuEvolution' as const },
+          { label: 'Ollama (127.0.0.1:11434)', value: 'ollama' as const },
+          { label: 'LM Studio (127.0.0.1:1234)', value: 'lmStudio' as const },
+          { label: 'llama.cpp (127.0.0.1:9931)', value: 'llamaCpp' as const },
+          { label: 'OpenAI-compatible endpoint', value: 'none' as const },
+        ],
+        { title: `Edit LLM connection ${existing.connectionId}: preset` },
+      );
+      if (typeof presetPick !== 'string') return;
+      const labelValue = await host.showInputBox({
+        title: 'Edit LLM connection: label',
+        value: existing.label,
+        validateInput: (value) => (value.trim().length > 0 && value.length <= 64 ? undefined : 'Enter a label.'),
+      });
+      if (labelValue === undefined) return;
+      const baseUrlValue = await host.showInputBox({
+        title: 'Edit LLM connection: base URL',
+        value: existing.baseUrl,
+      });
+      if (baseUrlValue === undefined) return;
+      const modelValue = await host.showInputBox({
+        title: 'Edit LLM connection: model',
+        value: existing.model,
+      });
+      if (modelValue === undefined) return;
+      const updated = {
+        ...existing,
+        label: labelValue,
+        baseUrl: baseUrlValue,
+        model: modelValue,
+        ...(presetPick !== 'none' ? { preset: presetPick } : {}),
+      };
+      if (presetPick === 'none') delete (updated as { preset?: string }).preset;
+      const nextConnections = settings.connections.map((profile) =>
+        profile.connectionId === chosen ? updated : profile,
+      );
+      await updateSettingsChecked({ connections: nextConnections });
       return;
     }
     if (picked === 'remove') {

@@ -766,4 +766,84 @@ describe('llm ui: consent flows, keys and notifier', () => {
     expect(host.messageCalls.some((call) => call.kind === 'error')).toBe(true);
     runtime.dispose();
   });
+
+  it('asserts manifest commands/menus, consent call order, no network before consent and Last Prompt isolation', async () => {
+    const manifest = JSON.parse(
+      (await import('node:fs')).readFileSync(
+        new URL('../packages/extension/package.json', import.meta.url),
+        'utf8',
+      ),
+    ) as {
+      contributes?: {
+        commands?: Array<{ command: string; title: string; category?: string }>;
+        menus?: { commandPalette?: Array<{ command: string; when?: string }> };
+      };
+    };
+    const commands = manifest.contributes?.commands ?? [];
+    for (const id of [
+      'parser3-apus.llm.configure',
+      'parser3-apus.llm.chooseModel',
+      'parser3-apus.llm.inlineMode',
+      'parser3-apus.llm.snoozeInline',
+      'parser3-apus.llm.cancelSnooze',
+      'parser3-apus.llm.showLog',
+      'parser3-apus.llm.showLastPrompt',
+      'parser3-apus.llm.revokeConsent',
+      'parser3-apus.llm.revokeAutoConsent',
+      'parser3-apus.llm.revokeLocalDiscoveryConsent',
+      'parser3-apus.llm.manageKey',
+      'parser3-apus.llm.switchConnection',
+      'parser3-apus.llm.showMenu',
+    ]) {
+      expect(commands.find((entry) => entry.command === id), id).toMatchObject({
+        category: 'Parser3 APUS',
+      });
+    }
+    const palette = manifest.contributes?.menus?.commandPalette ?? [];
+    const whenOf = (id: string) => palette.find((entry) => entry.command === id)?.when;
+    expect(whenOf('parser3-apus.llm.chooseModel')).toBe('parser3-apus.llm.enabled');
+    expect(whenOf('parser3-apus.llm.showMenu')).toBe('false');
+    expect(whenOf('parser3-apus.llm.switchConnection')).toContain('parser3-apus.llm.enabled');
+    expect(whenOf('parser3-apus.llm.snoozeInline')).toContain('parser3-apus.llm.autoActive');
+
+    const gateway = new FakeGateway();
+    const host = new FakeUiHost();
+    const { runtime } = setup(gateway, host);
+    const order: string[] = [];
+    const originalQuick = host.showQuickPick.bind(host);
+    host.showQuickPick = async (items, options) => {
+      order.push('quickPick');
+      return originalQuick(items, options);
+    };
+    const originalBegin = gateway.beginConsent.bind(gateway);
+    gateway.beginConsent = (kind, selection) => {
+      order.push('beginConsent');
+      return originalBegin(kind, selection);
+    };
+    const originalConfirm = gateway.confirmConsent.bind(gateway);
+    gateway.confirmConsent = async (request) => {
+      order.push('confirmConsent');
+      return originalConfirm(request);
+    };
+    const originalMessage = host.showInformationMessage.bind(host);
+    host.showInformationMessage = async (message, options) => {
+      if (options?.modal) order.push('modal');
+      return originalMessage(message, options);
+    };
+    host.quickPickResult = (items) =>
+      items.some((item) => item.value === 'docs') ? ['docs'] : [];
+    host.messageResult = () => 'allow';
+    const beforeUpdates = gateway.updateCalls.length;
+    const beforeCalls = gateway.calls.length;
+    await runtime.consentFlows.runEndpointConsentFlow(['docs'], { askInlineAuto: false });
+    expect(order.slice(0, 4)).toEqual(['quickPick', 'quickPick', 'beginConsent', 'modal']);
+    expect(order.indexOf('modal')).toBeLessThan(order.indexOf('confirmConsent'));
+    expect(gateway.updateCalls.length).toBe(beforeUpdates);
+    expect(gateway.calls.slice(beforeCalls).some((call) => call.startsWith('send'))).toBe(false);
+
+    await host.executeCommand('parser3-apus.llm.showLastPrompt');
+    expect(gateway.calls).toContain('showLastPrompt');
+    expect(host.messageCalls.filter((call) => call.message.includes('Last Prompt'))).toHaveLength(0);
+    runtime.dispose();
+  });
 });
