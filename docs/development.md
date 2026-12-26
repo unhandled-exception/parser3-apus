@@ -122,16 +122,6 @@ tools/sync-upstream.sh
 Команды и селекторы `apus test` — в [`apus-script.md`](apus-script.md). Устройство и дополнительные детали:
 
 ```sh
-./apus test                # unit + sh, без Docker
-./apus test unit           # C/C++ unit (unit/)
-./apus test sh             # harness shell-тесты (unit/sh/)
-./apus test golden         # Parser golden; соберёт bin/parser3 при необходимости
-./apus test sanitize       # unit с ASan+UBSan
-./apus test lint           # cppcheck + clang-tidy
-./apus test ref            # Python/Go reference в Docker
-./apus test coverage unit  # локальное покрытие (не CI-гейт)
-./apus test all            # unit + sh + golden + ref + lint + sanitize
-
 ./docker/build.sh          # сборка + строгая проверка golden-тестов + size gate
 ./docker/baseline.sh       # baseline на apus-dev
 ```
@@ -192,7 +182,7 @@ GitHub Actions: `changes` вычисляет области `core`/`harness`/`li
 1. Релизный PR из `feature/<iid>-release-<X.Y.Z>` в `apus-dev`: `VERSION` = `X.Y.Z`, секция `[X.Y.Z] - <дата>` в `CHANGELOG.md` и новая пустая `[Не выпущено]` с ссылками сравнения, тег `vX.Y.Z` в блоках «Быстрый старт» и «Обновление релиза» README, строка тикета в `docs/plan/parser3-apus.md`. До merge проверяют `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`, `unit/sh/t-release.sh`, `code-review` и CI PR.
 2. После merge ставят annotated-тег `vX.Y.Z` на merge-коммит и пушат его. Тег запускает workflow `windows-full`; перед GitHub Release дожидаются зелёного прогона.
 3. GitHub Release публикуют с заголовком `Apus X.Y.Z` и телом из секции CHANGELOG плюс блок «Установка» (`git clone --branch vX.Y.Z`, `./apus build`, `./apus version`); assets и флаг pre-release не добавляют.
-4. Отдельный bump-PR поднимает `VERSION` до следующей `-dev`-версии по SemVer, обновляет примеры текущей dev-версии в `docs/development.md` и `docker/README.md`, помечает строку релиза в `docs/plan` как `done` и закрывает issue релиза. Релизные примеры с тегом не трогают.
+4. Отдельный bump-PR поднимает `VERSION` до следующей `-dev`-версии по SemVer, обновляет примеры текущей dev-версии в `docs/development.md`, `docs/apus-script.md` и `docker/README.md`, помечает строку релиза в `docs/plan` как `done` и закрывает issue релиза. Релизные примеры с тегом не трогают.
 
 ## Самостоятельные upstream-патчи
 

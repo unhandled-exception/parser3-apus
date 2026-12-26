@@ -48,7 +48,7 @@
 
 Метод расшифровывает legacy ciphertext из base64-токена и возвращает tainted строку с байтами как есть.
 
-- `data` — строка с legacy ciphertext в стандартном padded base64 без переносов.
+- `data` — строка с legacy ciphertext в стандартном padded base64; whitespace и переносы строк декодер допускает, посторонние символы отвергает.
 - `key` — raw key ровно 16, 24 или 32 байта; длина выбирает AES-128/192/256. HKDF не применяется.
 - `data`, `key` и результат — байты как есть, без транскодирования; `$.charset` не поддерживается.
 - Алиас `pg-aes-decrypt` вызывает этот же обработчик; исключения у алиаса те же, `$exception.source` равен имени вызываемого метода. Сообщение о плохом padding всегда называет `pgAESDecrypt`.
@@ -60,7 +60,7 @@
 | Некорректный base64-токен | `base64.format` | `Invalid base64 char on position N is detected in apus/legacy ciphertext`; `Unexpected '=' on position N is detected in apus/legacy ciphertext`; `Unexpected end of chars in apus/legacy ciphertext` |
 | Пустой ciphertext после декодирования | `parser.runtime` | `apus/legacy: ciphertext is empty` |
 | Длина `key` не 16, 24 или 32 байта | `parser.runtime` | `apus/legacy: key must be 16, 24 or 32 bytes, got N` |
-| Длина ciphertext не кратна 16 или равна 0 | `parser.runtime` | `apus/legacy: ciphertext length must be a non-zero multiple of 16, got N` |
+| Длина ciphertext не кратна 16 | `parser.runtime` | `apus/legacy: ciphertext length must be a non-zero multiple of 16, got N` |
 | Неверный `key` или повреждённый ciphertext (плохой padding) | `parser.runtime` | `apus/legacy: pgAESDecrypt failed: bad padding (wrong key or corrupted data)` |
 | В расшифрованной строке есть NUL | `parser.runtime` | `apus/legacy: decoded string contains \x00` |
 | Ошибка OpenSSL при расшифровке | `parser.runtime` | `apus/legacy: OpenSSL cipher operation failed` |
@@ -69,7 +69,7 @@
 
 ### Формат и правила данных
 
-- Формат: AES-CBC, **нулевой IV**, PKCS#7; конверт — только шифртекст в стандартном padded base64 (без переносов).
+- Формат: AES-CBC, **нулевой IV**, PKCS#7; результат шифрования — шифртекст в стандартном padded base64 без переносов, при расшифровке whitespace и переносы строк допускаются.
 - `key` — raw key: сырые байты ровно 16, 24 или 32; длина выбирает AES-128/192/256. Это не `secret`: класс не применяет здесь HKDF.
 - `data`, `key` и результат — **байты как есть**, без транскодирования (`$.charset` нет). Иначе транскодирование превратило бы байты `windows-1251`, зашифрованные утилитой, в `&#N;`.
 - Вывод детерминирован и **не имеет целостности**: одинаковый текст даёт одинаковый шифртекст, подмена не обнаруживается. Используйте класс только для миграции, не для новых данных.

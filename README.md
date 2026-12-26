@@ -134,7 +134,9 @@ GLOSSARY.md     доменные термины
 
 - `parser3/` — GPLv2, см. `parser3/COPYING`.
 - Вендорные библиотеки в `lib_src/` (включая OpenSSL и `gost-engine`) распространяются под своими лицензиями, см. `lib_src/README.md` и `lib_src/THIRD_PARTY_NOTICES.md`.
-- `lab/` и `vscode.ext/` — MIT, см. их `LICENSE.md` и `THIRD_PARTY_NOTICES.md`; `skills/` — MIT, см. `skills/LICENSE.md`.
+- `lab/` — MIT, см. `lab/LICENSE.md` и `lab/THIRD_PARTY_NOTICES.md`.
+- `vscode.ext/` — MIT, см. `vscode.ext/LICENSE.md`; уведомления о зависимостях лежат в `vscode.ext/packages/extension/THIRD_PARTY_NOTICES.md` и `vscode.ext/packages/server/THIRD_PARTY_NOTICES.md`.
+- `skills/` — MIT, см. `skills/LICENSE.md`.
 - `.opencode/skills/code-simplifier/` — сторонний скилл Anthropic под Apache-2.0, см. его `LICENSE`.
 - Остальные файлы репозитория (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) — GPLv2, полный текст в `LICENSE.md`. Подробнее — [ADR 0016](docs/adr/0016-mixed-licensing.md).
 

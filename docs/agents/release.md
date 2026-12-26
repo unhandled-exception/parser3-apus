@@ -73,7 +73,7 @@ Assets не прикладывать, флаг pre-release не ставить.
 эту линию, а не понижается до `0.1.1-dev`. Без этого `apus version`
 на `apus-dev` совпадает с выпущенным тегом. После merge bump-PR — пометить строку
 релиза в `docs/plan` как `done` и закрыть issue релиза. В этом же PR обновить
-примеры, показывающие текущую версию `apus-dev` (`docs/development.md`,
+примеры, показывающие текущую версию `apus-dev` (`docs/development.md`, `docs/apus-script.md`,
 `docker/README.md`); релизные примеры с тегом (`--branch vX.Y.Z`,
 `git checkout vX.Y.Z`) не трогать.
 
