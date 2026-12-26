@@ -32,7 +32,7 @@ Apus собирается герметичным `apus build` из вендор�
   `parser3/configure.ac`, никогда из git.
 - GitHub Release: заголовок `Apus X.Y.Z`, тело — секция CHANGELOG плюс блок
   «Установка» (sources only), без assets и **без** флага pre-release (0.x уже означает
-  экспериментальность, а флаг опустошил бы `/releases/latest`).
+  нестабильность API, а флаг опустошил бы `/releases/latest`).
 - Версионирование — SemVer; в 0.x ломающие изменения допустимы в minor.
 - Процедура выпуска — чек-лист `docs/agents/release.md`.
 
@@ -46,7 +46,7 @@ Apus собирается герметичным `apus build` из вендор�
 - **`VERSION` остаётся релизным на `apus-dev`.** Отклонено: `apus version` на
   `apus-dev` совпадал бы с тегом при другом коде.
 - **pre-release на GitHub.** Отклонено: единственный релиз исчез бы из
-  `/releases/latest`, а 0.x и так помечен экспериментальным.
+  `/releases/latest`, а 0.x и так означает нестабильный API.
 
 ## Последствия
 

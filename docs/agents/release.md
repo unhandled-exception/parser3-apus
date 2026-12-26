@@ -19,8 +19,9 @@ CHANGELOG и release notes ведутся на русском (как и пол�
   `[Не выпущено]`; ссылки на сравнение — от предыдущего тега
   (`[X.Y.Z] = v<предыдущая>...vX.Y.Z`; для первого релиза —
   `parser3-base...vX.Y.Z`), `[Не выпущено] = vX.Y.Z...apus-dev`;
-- `README.md`: статус, раздел «Релизы» с `--branch vX.Y.Z` и
-  `git checkout vX.Y.Z`, версионирование;
+- `README.md`: в блоках «Быстрый старт» и «Обновление релиза» заменить тег
+  `vX.Y.Z` в строках `git clone --branch vX.Y.Z` и `git checkout vX.Y.Z`;
+  статус и версионирование из README перенесены в `docs/development.md`;
 - `docs/plan/parser3-apus.md`: строка тикета, порядок, блок «Релизы».
 
 Проверки до merge: `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`
@@ -30,8 +31,8 @@ code-review (Standards + Spec) — LGTM, CI PR зелёный.
 ## 2. Тег
 
 После merge релизного PR (в старом клоне,
-переименованном из `devel`, сначала выполните рецепт из README, раздел
-«Ветки и PR»):
+переименованном из `devel`, сначала выполните рецепт из `docs/development.md`,
+раздел «Ветки и PR»):
 
 ```sh
 git switch apus-dev && git pull --ff-only
@@ -73,8 +74,9 @@ Assets не прикладывать, флаг pre-release не ставить.
 эту линию, а не понижается до `0.1.1-dev`. Без этого `apus version`
 на `apus-dev` совпадает с выпущенным тегом. После merge bump-PR — пометить строку
 релиза в `docs/plan` как `done` и закрыть issue релиза. В этом же PR обновить
-примеры, показывающие текущую версию `apus-dev` (`README.md`, `docker/README.md`);
-релизные примеры с тегом (`--branch vX.Y.Z`, `git checkout vX.Y.Z`) не трогать.
+примеры, показывающие текущую версию `apus-dev` (`docs/development.md`,
+`docker/README.md`); релизные примеры с тегом (`--branch vX.Y.Z`,
+`git checkout vX.Y.Z`) не трогать.
 
 ## 5. Проверка тега
 

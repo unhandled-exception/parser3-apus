@@ -73,7 +73,7 @@ Changes to extension or LSP hot paths (diagnostics, `codeAction`, hover, navigat
 
 ### Upstream sync
 
-Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `apus-dev`: it fetches upstream and stages a merge into the current branch with `merge.directoryRenames=true`. The script refuses to run on `apus-dev`, `master` and non-feature branches; it never commits or pushes. Resolve rename/delete conflicts, then commit, push and open a PR into `apus-dev`. Every sync also reviews the incoming upstream changes and the fork's divergence from the upstream tip per `docs/agents/upstream-sync.md`, and records the review in the sync PR. See `README.md`.
+Use `tools/sync-upstream.sh` in a `feature/<iid>-<slug>` branch created from `apus-dev`: it fetches upstream and stages a merge into the current branch with `merge.directoryRenames=true`. The script refuses to run on `apus-dev`, `master` and non-feature branches; it never commits or pushes. Resolve rename/delete conflicts, then commit, push and open a PR into `apus-dev`. Every sync also reviews the incoming upstream changes and the fork's divergence from the upstream tip per `docs/agents/upstream-sync.md`, and records the review in the sync PR. See `docs/development.md`.
 
 ### Questions
 
@@ -125,12 +125,12 @@ When mentioning a PR or issue in a reply to the owner, always include its full c
 
 ### Branch cleanup
 
-Delete a branch (local and remote) as soon as its result is merged into `apus-dev` or `master`. Remote branches are removed by GitHub (`delete_branch_on_merge`); locally run `tools/cleanup-branches.sh` — dry-run by default, `--apply` deletes merged local `feature/*` and `research/*` branches (by ancestry or patch-id for squash-merges). The script never touches `apus-dev`, `master`, the current branch or branches checked out in other worktrees, and never changes the remote. Delete `research/*` branches after their report is merged via a docs PR or the ticket is closed as unneeded. Never delete a branch with work in progress. See `README.md`.
+Delete a branch (local and remote) as soon as its result is merged into `apus-dev` or `master`. Remote branches are removed by GitHub (`delete_branch_on_merge`); locally run `tools/cleanup-branches.sh` — dry-run by default, `--apply` deletes merged local `feature/*` and `research/*` branches (by ancestry or patch-id for squash-merges). The script never touches `apus-dev`, `master`, the current branch or branches checked out in other worktrees, and never changes the remote. Delete `research/*` branches after their report is merged via a docs PR or the ticket is closed as unneeded. Never delete a branch with work in progress. See `docs/development.md`.
 
 ### Error texts
 
 - Public fork classes are named `apus/<class>` (`apus/crypto`, `apus/jwt`, …).
-- Experimental Parser3 classes under `lab/` (e.g. `apusArgparse`) are outside the `apus/` namespace and this error-text policy: plain Python-compatible texts without the `apus/<class>: ` prefix (ADR 0007, ADR 0008).
+- Parser3 classes under `lab/` (e.g. `apusArgparse`) are outside the `apus/` namespace and this error-text policy: plain Python-compatible texts without the `apus/<class>: ` prefix (ADR 0007, ADR 0008).
 - Every error comment authored by the class — its own and core errors translated by the adapter — starts with `apus/<class>: `. Parser3-wide errors keep their own type and text (next bullet) and are not prefixed.
 - Exception type is preserved; source is preserved unless the framework puts user data there. Parser3-wide errors (`unknown charset`, `base64.format`) keep their type and base text: `base64.format` gets appended context, `unknown charset` drops the charset name from `source`. Numeric options and arguments never echo their value: non-numeric input gets the class's static `apus/<class>: ...` message instead of `number.format`.
 - Arity errors come from the framework (`native method of '<class>' ...`, `Source: <method>`); do not duplicate `params.count() < min` checks in handlers.

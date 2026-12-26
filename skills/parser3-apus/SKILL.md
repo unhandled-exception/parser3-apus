@@ -8,7 +8,7 @@ description: >
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
   version: "0.8.0-dev"
-  updated: "2026-12-25"
+  updated: "2026-12-26"
 ---
 
 # Parser3: правила для агента
@@ -696,7 +696,7 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 ## Особенности репозитория `parser3-apus`
 
 В форке Parser3 новые встроенные классы живут в namespace `apus/*`;
-экспериментальные классы на Parser3 находятся в `lab/` (`apusArgparse`,
+классы на Parser3 находятся в `lab/` (`apusArgparse`,
 `apusNet`, раннер `lab/run_tests.p`) и не входят в бинарник. Тесты `lab/`
 пишутся на вендорном unittest, соглашения описаны в `lab/README.md`. Подробные
 правила репозитория (сборка, PR, коммиты с тикетом, error texts, secret
@@ -781,7 +781,7 @@ hygiene) перечислены в глобальном
 - ошибки arity выдаёт фреймворк (`native method of '<class>' ...`,
   `Source: <method>`), не дублируй проверки `params.count()` в методах.
 
-Экспериментальные классы `lab/*` (например, `apusArgparse`):
+Классы `lab/*` на Parser3 (например, `apusArgparse`):
 
 - не входят в namespace `apus/`, подключаются через `@USE`, ошибки — без
   префикса `apus/<class>: ` и с текстами, совместимыми с Python-эталоном.

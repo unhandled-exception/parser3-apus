@@ -9,7 +9,7 @@
 _Avoid_: Parser3 Apus, новый язык
 
 **apus/**:
-Namespace встроенных публичных классов, добавленных форком: `apus/crypto`, будущие `apus/jwt` и т.п. Один уровень; для Parser3 имя класса остаётся плоской строкой. Экспериментальные классы на Parser3 из `lab/` (например, `apusArgparse`) в namespace не входят.
+Namespace встроенных публичных классов, добавленных форком: `apus/crypto`, будущие `apus/jwt` и т.п. Один уровень; для Parser3 имя класса остаётся плоской строкой. Классы на Parser3 из `lab/` (например, `apusArgparse`) в namespace не входят.
 _Avoid_: префикс `apus-`, переименование upstream-классов
 
 **apus/crypto**:

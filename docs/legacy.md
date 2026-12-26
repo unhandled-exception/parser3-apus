@@ -1,0 +1,108 @@
+# Класс `apus/legacy`
+
+`apus/legacy` — временный мост миграции для legacy ciphertext: данных, зашифрованных до Apus утилитой `aes-tool` (`encrypt -m cbc-no-iv -s base64`) или `pgcrypto` (`encrypt(..., 'aes-cbc/pad:pkcs')`). Класс статический, в бинарник встроен и предназначен только для чтения и записи таких данных; для новых данных используйте [`apus/crypto`](crypto.md).
+
+Краткий справочник методов в формате `operators`: [`apus_operators.txt`](apus_operators.txt), [`apus_operators.ru.txt`](apus_operators.ru.txt).
+
+## Содержание
+
+- [Методы](#методы)
+  - [pgAESEncrypt](#pgaesencrypt)
+  - [pgAESDecrypt](#pgaesdecrypt)
+- [Детали](#детали)
+  - [Формат и правила данных](#формат-и-правила-данных)
+  - [Миграция на P3C](#миграция-на-p3c)
+  - [Ограничения и безопасность](#ограничения-и-безопасность)
+  - [Примеры](#примеры)
+
+## Методы
+
+В таблицах исключений указаны `$exception.type` и `$exception.comment`; `$exception.source` равен имени вызванного метода. Ошибки фреймворка Parser3 о числе и типах параметров и форме вызова в таблицы не входят.
+
+### pgAESEncrypt
+
+```parser3
+^apus/legacy:pgAESEncrypt[data;key]
+```
+
+Метод шифрует байты как legacy ciphertext: AES-CBC с нулевым IV, PKCS#7 padding и padded base64; возвращает tainted строку.
+
+- `data` — строка, байты которой берутся как есть, без транскодирования. Строка с `\x00` отклоняется; такие данные мигрируйте отдельным шагом.
+- `key` — raw key ровно 16, 24 или 32 байта; длина выбирает AES-128/192/256. HKDF не применяется.
+- Результат детерминирован: одинаковый вход даёт одинаковый шифртекст; проверки целостности нет.
+- Алиас `pg-aes-encrypt` вызывает этот же обработчик; исключения у алиаса те же, `$exception.source` равен имени вызываемого метода.
+
+#### Исключения
+
+| Условие | type | comment |
+|---|---|---|
+| Строка `data` содержит NUL | `parser.runtime` | `apus/legacy: string contains \x00` |
+| Длина `key` не 16, 24 или 32 байта | `parser.runtime` | `apus/legacy: key must be 16, 24 or 32 bytes, got N` |
+| Ошибка OpenSSL при шифровании | `parser.runtime` | `apus/legacy: OpenSSL cipher operation failed` |
+
+### pgAESDecrypt
+
+```parser3
+^apus/legacy:pgAESDecrypt[data;key]
+```
+
+Метод расшифровывает legacy ciphertext из base64-токена и возвращает tainted строку с байтами как есть.
+
+- `data` — строка с legacy ciphertext в стандартном padded base64 без переносов.
+- `key` — raw key ровно 16, 24 или 32 байта; длина выбирает AES-128/192/256. HKDF не применяется.
+- `data`, `key` и результат — байты как есть, без транскодирования; `$.charset` не поддерживается.
+- Алиас `pg-aes-decrypt` вызывает этот же обработчик; исключения у алиаса те же, `$exception.source` равен имени вызываемого метода. Сообщение о плохом padding всегда называет `pgAESDecrypt`.
+
+#### Исключения
+
+| Условие | type | comment |
+|---|---|---|
+| Некорректный base64-токен | `base64.format` | `Invalid base64 char on position N is detected in apus/legacy ciphertext`; `Unexpected '=' on position N is detected in apus/legacy ciphertext`; `Unexpected end of chars in apus/legacy ciphertext` |
+| Пустой ciphertext после декодирования | `parser.runtime` | `apus/legacy: ciphertext is empty` |
+| Длина `key` не 16, 24 или 32 байта | `parser.runtime` | `apus/legacy: key must be 16, 24 or 32 bytes, got N` |
+| Длина ciphertext не кратна 16 или равна 0 | `parser.runtime` | `apus/legacy: ciphertext length must be a non-zero multiple of 16, got N` |
+| Неверный `key` или повреждённый ciphertext (плохой padding) | `parser.runtime` | `apus/legacy: pgAESDecrypt failed: bad padding (wrong key or corrupted data)` |
+| В расшифрованной строке есть NUL | `parser.runtime` | `apus/legacy: decoded string contains \x00` |
+| Ошибка OpenSSL при расшифровке | `parser.runtime` | `apus/legacy: OpenSSL cipher operation failed` |
+
+## Детали
+
+### Формат и правила данных
+
+- Формат: AES-CBC, **нулевой IV**, PKCS#7; конверт — только шифртекст в стандартном padded base64 (без переносов).
+- `key` — raw key: сырые байты ровно 16, 24 или 32; длина выбирает AES-128/192/256. Это не `secret`: класс не применяет здесь HKDF.
+- `data`, `key` и результат — **байты как есть**, без транскодирования (`$.charset` нет). Иначе транскодирование превратило бы байты `windows-1251`, зашифрованные утилитой, в `&#N;`.
+- Вывод детерминирован и **не имеет целостности**: одинаковый текст даёт одинаковый шифртекст, подмена не обнаруживается. Используйте класс только для миграции, не для новых данных.
+- Старые имена `pg-aes-encrypt` и `pg-aes-decrypt` остаются молчаливыми алиасами; тексты ошибок всегда называют канонические имена `pgAESEncrypt`/`pgAESDecrypt`, кроме `$exception.source`.
+
+### Миграция на P3C
+
+```parser3
+# старые данные были байтами source charset (например, windows-1251)
+$plain[^apus/legacy:pgAESDecrypt[$legacy;$key]]
+$token[^apus/crypto:aesEncrypt[$plain;$secret;$.charset[windows-1251]]]
+
+# старые данные были UTF-8 байтами, source тоже UTF-8
+$text[^apus/legacy:pgAESDecrypt[$legacy;$key]]
+$token[^apus/crypto:aesEncrypt[$text;$secret]]
+```
+
+Если старые байты были UTF-8, а source — `windows-1251`, текст после `pgAESDecrypt` будет выглядеть как mojibake: у Parser3 нет публичного метода транскодирования произвольной строки. Поэтому такие записи мигрируют отдельным шагом (внешняя утилита или перезапись источника) и только затем шифруют через `aesEncrypt`.
+
+### Ограничения и безопасность
+
+- Класс не добавляет целостности и аутентификации: подмена шифртекста не обнаруживается, а одинаковый вход даёт одинаковый шифртекст.
+- Нулевой IV и отсутствие MAC исключают использование для новых данных; после миграции данные шифруют через [`apus/crypto`](crypto.md).
+- Сообщения об ошибках не содержат `data`, `key` и расшифрованный текст.
+
+### Примеры
+
+```parser3
+$key[0123456789abcdef]
+$legacy[^apus/legacy:pgAESEncrypt[hello pgcrypto;$key]]
+$plain[^apus/legacy:pgAESDecrypt[$legacy;$key]]
+
+# алиас
+$alias[^apus/legacy:pg-aes-encrypt[hello pgcrypto;$key]]
+$same[^if($alias eq $legacy){same}{different}]
+```

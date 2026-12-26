@@ -1,7 +1,7 @@
 @CLASS
 apusNet
 
-## Экспериментальный разбор URL на regexp: scheme, userinfo, host, port, path/query/fragment и params.
+## Разбор URL на regexp: scheme, userinfo, host, port, path/query/fragment и params.
 
 @OPTIONS
 locals

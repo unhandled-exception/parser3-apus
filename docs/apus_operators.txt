@@ -1,7 +1,7 @@
 apus
     built-in classes and methods of the Apus fork
-    full user guide: docs/crypto.md; Russian version: docs/apus_operators.ru.txt
-    experimental classes from lab/ (not built into the binary): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
+    full user guide: docs/crypto.md; apus/legacy: docs/legacy.md; Russian version: docs/apus_operators.ru.txt
+    Parser3 classes from lab/ (not built into the binary): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
 apus/crypto
     static Apus class for AES-GCM/CBC, GOST Kuznyechik-MGM and P3C envelopes; cannot be instantiated
@@ -132,4 +132,4 @@ apus/legacy
     string contains \x00; decoded string contains \x00;
     pgAESDecrypt failed: bad padding (wrong key or corrupted data);
     invalid base64 -> base64.format with the context in apus/legacy ciphertext
-    migration examples and details: docs/crypto.md
+    migration examples and details: docs/legacy.md

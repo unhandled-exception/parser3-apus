@@ -52,6 +52,8 @@
 
 ### Изменено
 
+- `parser3-apus`: классы `lab/*` больше не называются экспериментальными,
+  это «классы на Parser3».
 - `parser3-apus`: `apus/crypto` — методы переименованы в `genKey` (было
   `aesGenKey`), `tokenInfo` (было `p3cInfo`), `argonCrypt` (было
   `argon2idCrypt`) и `argonVerify` (было `argon2idVerify`); методы

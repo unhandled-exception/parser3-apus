@@ -1,7 +1,7 @@
 apus
     встроенные классы и методы форка Apus
-    полное руководство: docs/crypto.md; английская версия: docs/apus_operators.txt
-    экспериментальные классы из lab/ (не входят в бинарник): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
+    полное руководство: docs/crypto.md; apus/legacy: docs/legacy.md; английская версия: docs/apus_operators.txt
+    классы на Parser3 из lab/ (не входят в бинарник): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
 apus/crypto
     статический класс Apus для AES-GCM/CBC, ГОСТ Кузнечик-MGM и конвертов P3C; динамически инстанцировать его нельзя
@@ -132,4 +132,4 @@ apus/legacy
     string contains \x00; decoded string contains \x00;
     pgAESDecrypt failed: bad padding (wrong key or corrupted data);
     битый base64 -> base64.format с контекстом in apus/legacy ciphertext
-    примеры миграции и подробности: docs/crypto.md
+    примеры миграции и подробности: docs/legacy.md

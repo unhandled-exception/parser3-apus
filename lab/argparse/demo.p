@@ -1,4 +1,4 @@
-# Демо экспериментального argparse на Parser3.
+# Демо argparse на Parser3.
 
 @USE
 argparse.p
