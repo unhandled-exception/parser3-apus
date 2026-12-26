@@ -12,7 +12,7 @@
 
 ### Добавлено
 
-- LLM-оболочка VS Code: языковой статус, команды `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`, `Snooze Inline Completions`/`Cancel Snooze`, `Show LLM Log`, `Show Last Prompt`, `Revoke LLM Consent`, `Revoke Auto Consent`, `Revoke Local Discovery Consent`, `Manage API Key`, нативные consent-экраны, notifier и snooze; канал и Last Prompt остаются приватными и содержат только метаданные (#542).
+- LLM-оболочка VS Code: языковой статус, команды `Configure LLM`, `Switch LLM Connection…`, `Choose Model…`, `Inline Completion Mode…`, `Snooze Inline Completions`/`Cancel Snooze`, `Show LLM Log`, `Show Last Prompt`, `Revoke LLM Consent`, `Revoke Auto Consent`, `Revoke Local Discovery Consent`, `Manage API Key`, нативные consent-экраны, notifier и snooze; канал и Last Prompt остаются приватными и содержат только метаданные (#542).
 
 ### Изменено
 

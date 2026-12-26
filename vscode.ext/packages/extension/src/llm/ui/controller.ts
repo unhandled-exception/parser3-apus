@@ -203,14 +203,17 @@ export function createLlmUiController(
     const items = [
       { label: 'Configure endpoint consent…', value: 'consent' },
       { label: 'Set model…', value: 'model' },
-      {
-        label: status.enabled ? 'Disable LLM' : 'Enable LLM',
-        value: status.enabled ? 'disable' : 'enable',
-      },
+    ];
+    if (status.enabled) {
+      items.push({ label: 'Disable LLM', value: 'disable' });
+    } else if (status.trusted && !status.configError) {
+      items.push({ label: 'Enable LLM', value: 'enable' });
+    }
+    items.push(
       { label: 'Manage API Key…', value: 'key' },
       { label: 'Open LLM Settings', value: 'settings' },
       { label: 'Cancel', value: 'cancel' },
-    ];
+    );
     const picked = await host.showQuickPick(items, { title: 'Configure LLM' });
     if (typeof picked !== 'string' || picked === 'cancel') return;
     if (picked === 'consent') {
@@ -454,6 +457,9 @@ export function createLlmUiController(
     const picked = await host.showQuickPick(
       entries.map((entry) => ({
         label: entry.label,
+        ...(entry.id === 'inlineMode'
+          ? { detail: `requested: ${status.inlineMode}; effective: ${status.effectiveInlineMode}` }
+          : {}),
         value: entry.id,
       })),
       {

@@ -79,7 +79,7 @@ export function createConsentFlows(
   const acquire = (): boolean => {
     if (disposed) return false;
     if (activeFlow) {
-      helpers.showStaticMessage('warning', 'tooFrequent');
+      void host.showWarningMessage('Another LLM dialog is already open.');
       return false;
     }
     activeFlow = true;
@@ -132,29 +132,26 @@ export function createConsentFlows(
       helpers.showStaticMessage('error', 'operationNotAllowed');
       return { ok: false, reason: 'subsetInvalid' };
     }
-    const optional = await host.showQuickPick(
-      [
-        {
-          label: 'File paths',
-          description: 'Optional: include relative file paths in automatic inline requests',
-          picked: false,
-          value: 'file_paths' as DataCategory,
-        },
-      ],
-      {
-        title: 'Automatic inline completion consent: categories',
-        canPickMany: true,
-        placeHolder: 'Current code and semantic context are always required',
-      },
-    );
-    if (optional === undefined) return { ok: false, reason: 'cancelled' };
     const categories: DataCategory[] = ['current_code', 'semantic_context'];
-    const picked = Array.isArray(optional) ? optional : [optional];
-    if (
-      picked.includes('file_paths') &&
-      endpoint.allowedCategories.includes('file_paths')
-    ) {
-      categories.push('file_paths');
+    if (endpoint.allowedCategories.includes('file_paths')) {
+      const optional = await host.showQuickPick(
+        [
+          {
+            label: 'File paths',
+            description: 'Optional: include relative file paths in automatic inline requests',
+            picked: false,
+            value: 'file_paths' as DataCategory,
+          },
+        ],
+        {
+          title: 'Automatic inline completion consent: categories',
+          canPickMany: true,
+          placeHolder: 'Current code and semantic context are always required',
+        },
+      );
+      if (optional === undefined) return { ok: false, reason: 'cancelled' };
+      const picked = Array.isArray(optional) ? optional : [optional];
+      if (picked.includes('file_paths')) categories.push('file_paths');
     }
     const begun = gateway.beginConsent('inlineAuto', {
       operations: ops.map((op) => op.operation),
@@ -472,7 +469,7 @@ export function createConsentFlows(
     }
   };
 
-  const promptSetKey = async (options: PromptSetKeyOptions = {}): Promise<PromptSetKeyResult> => {
+  const promptSetKeyInternal = async (options: PromptSetKeyOptions = {}): Promise<PromptSetKeyResult> => {
     if (!trusted()) return { ok: false, reason: 'untrusted' };
     const before = gateway.recheckState();
     if (!before.trusted) {
@@ -530,7 +527,7 @@ export function createConsentFlows(
     return { ok: true };
   };
 
-  const runManageApiKeyFlow = async (): Promise<void> => {
+  const runManageApiKeyFlowInternal = async (): Promise<void> => {
     const listed = gateway.manageKeys().listKnownKeys();
     if (!listed.ok) {
       helpers.showStaticMessage('error', 'keyStoreUnavailable');
@@ -567,7 +564,7 @@ export function createConsentFlows(
         helpers.showStaticMessage('warning', 'untrusted');
         return;
       }
-      await promptSetKey({ provider: status.provider, serviceBase: status.serviceBase });
+      await promptSetKeyInternal({ provider: status.provider, serviceBase: status.serviceBase });
       return;
     }
     const keyId = picked.slice('remove:'.length);
@@ -593,8 +590,35 @@ export function createConsentFlows(
     helpers.refresh();
   };
 
+  const runPolicyIntroFlowGuarded = async (): Promise<boolean> => {
+    if (!acquire()) return false;
+    try {
+      return await runPolicyIntroFlow();
+    } finally {
+      release();
+    }
+  };
+
+  const promptSetKey = async (options: PromptSetKeyOptions = {}): Promise<PromptSetKeyResult> => {
+    if (!acquire()) return { ok: false, reason: 'cancelled' };
+    try {
+      return await promptSetKeyInternal(options);
+    } finally {
+      release();
+    }
+  };
+
+  const runManageApiKeyFlow = async (): Promise<void> => {
+    if (!acquire()) return;
+    try {
+      await runManageApiKeyFlowInternal();
+    } finally {
+      release();
+    }
+  };
+
   return {
-    runPolicyIntroFlow,
+    runPolicyIntroFlow: runPolicyIntroFlowGuarded,
     runEndpointConsentFlow,
     runInlineAutoConsentFlow,
     runLocalDiscoveryConsentFlow,

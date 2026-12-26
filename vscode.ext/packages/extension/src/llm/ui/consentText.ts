@@ -51,11 +51,20 @@ export function buildEndpointConsentDetail(descriptor: EndpointConsentDescriptor
   lines.push(`Provider: ${descriptor.provider}`);
   if (!exact(descriptor.serviceBase, lines, 'Service base')) return null;
   if (!renderOperations(descriptor.allowedOperations, lines)) return null;
-  lines.push('Features:');
+  lines.push('Features and data categories:');
   for (const feature of descriptor.allowedFeatures) {
+    const info = descriptor.features.find((entry) => entry.feature === feature);
     lines.push(`  - ${FEATURE_LABELS[feature]} (${feature})`);
+    if (info) {
+      lines.push(`    operations: ${info.operations.join(', ')}`);
+      lines.push(`    required categories: ${info.requiredCategories.map((cat) => CATEGORY_LABELS[cat]).join(', ')}`);
+    }
+    const featureCats = descriptor.allowedCategories.filter((cat) =>
+      info ? info.requiredCategories.includes(cat) || cat === 'file_paths' : true,
+    );
+    lines.push(`    allowed categories: ${featureCats.map((cat) => CATEGORY_LABELS[cat]).join(', ')}`);
   }
-  lines.push('Data categories:');
+  lines.push('All allowed data categories:');
   for (const cat of descriptor.allowedCategories) {
     lines.push(`  - ${CATEGORY_LABELS[cat]}`);
   }
@@ -88,11 +97,12 @@ export function buildInlineAutoConsentDetail(descriptor: InlineAutoConsentDescri
 export function buildLocalDiscoveryConsentDetail(descriptor: LocalDiscoveryDescriptor): string | null {
   const lines: string[] = [];
   lines.push(`Host: ${formatHostLocation(descriptor.hostLocation)}`);
-  lines.push('Local discovery sends GET requests only, without Authorization, keys or code:');
+  lines.push('Local discovery sends GET requests only, without Authorization, keys or code, even when a key is stored:');
   for (const probe of descriptor.probes) {
     if (!exact(probe.url, lines, `  ${probe.runtime}`)) return null;
   }
-  lines.push(`Data category: ${CATEGORY_LABELS.local_probe}`);
+  lines.push('Data category: local_probe (GET only, no code or key)');
+  lines.push(`Category label: ${CATEGORY_LABELS.local_probe}`);
   lines.push('Local ports and these requests are visible to processes on this host.');
   lines.push(`Probe set version: ${descriptor.probeSetVersion}`);
   lines.push(`Policy version: ${descriptor.policyVersion}`);

@@ -590,7 +590,7 @@ LLM features (`##` documentation, inline suggestions and `Fix with AI`) are disa
 - **Consent:** native screens show host location, connection, workspace, canonical service base, methods and paths, features and data categories, `policyVersion`. Separate consents cover endpoint, automatic inline and local discovery; revoke with `Revoke LLM Consent`, `Revoke Auto Consent`, `Revoke Local Discovery Consent`.
 - **Keys:** `Manage API Key` stores the key in `SecretStorage` for the active connection; keys for other endpoints can only be removed manually.
 - **Status and commands:** `LanguageStatusItem` shows readiness or an error; `Snooze Inline Completions` and `Cancel Snooze` suppress automatic inline requests only; `Show LLM Log` opens a private channel with metadata only; `Show Last Prompt` shows the last prompt by explicit command only.
-- **Enabling and residual risks:** LLM can be enabled before choosing a model or granting consent, but network requests are blocked until consent and a key are present; Last Prompt can be copied or saved through the editor; renaming the hostname or container changes `hostKey`, and old consents and keys remain in OS storage until removed manually; VS Code windows are independent for snooze and notification dedupe.
+- **Enabling and residual risks:** LLM can be enabled before choosing a model or granting consent, but network requests are blocked until consent and a key are present; Last Prompt can be copied or saved through the editor; changing the hostname or container changes `hostKey`, and old consents and keys remain in OS storage until removed manually; VS Code windows are independent for snooze and notification dedupe.
 
 ## Commands
 
