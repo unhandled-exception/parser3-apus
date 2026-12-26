@@ -73,7 +73,8 @@ export type StaticMessageCode =
   | 'notEligible'
   | 'keyStoreUnavailable'
   | 'endpointError'
-  | 'operationInvalid';
+  | 'operationInvalid'
+  | 'invalidConsentSelection';
 
 export interface DisposableLike {
   dispose(): void;

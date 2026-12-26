@@ -906,6 +906,8 @@ async function runProfileWizard(ctx: LlmUiContextBase, input: ProfileWizardInput
         showConfigError(ctx);
         return;
       }
+      // Отмена ввода, невалидный ключ или недоступное хранилище не записывают ключ:
+      // мастер продолжает ручной настройкой без сетевых шагов.
       const unchanged = checkTarget(ctx, target);
       if (!unchanged.ok) return;
       anchorTarget(target, unchanged.status);
@@ -940,9 +942,19 @@ async function runProfileWizard(ctx: LlmUiContextBase, input: ProfileWizardInput
       ctx.showStaticMessage('warning', 'settingsChanged');
       return;
     }
-    if (reason === 'endpointConsentRequired' && !afterConsent.status.consent.endpoint) {
-      ctx.showStaticMessage('warning', 'settingsChanged');
-      return;
+    if (reason === 'endpointConsentRequired') {
+      if (!afterConsent.status.consent.endpoint) {
+        ctx.showStaticMessage('warning', 'settingsChanged');
+        return;
+      }
+    } else if (reason === 'subsetInvalid') {
+      ctx.showStaticMessage('error', 'invalidConsentSelection');
+    } else if (reason === 'busy') {
+      ctx.showStaticMessage('warning', 'operationInvalid');
+    } else if (reason === 'storeUnavailable') {
+      ctx.showStaticMessage('error', 'storeUnavailable');
+    } else if (reason === 'cancelled') {
+      ctx.showStaticMessage('warning', 'consentRequired');
     }
   }
   anchorTarget(target, afterConsent.status);

@@ -769,6 +769,23 @@ describe('llm wizard: add connection flows', () => {
     });
   });
 
+  it('keeps explicit LLM enablement before probe when the later discovery choice is cancelled', async () => {
+    const { ctx, gateway, host, events } = setup();
+    host.quickPickHandler = (items, options) => {
+      if (options?.title?.startsWith('Configure LLM')) return 'local';
+      return undefined;
+    };
+    host.messageHandler = (kind, message) => {
+      if (message === 'Enable LLM now?') return 'enable';
+      return undefined;
+    };
+    await configureLlmWizard(ctx);
+    expect(gateway.enabled).toBe(true);
+    expect(events).toContain('probeLocal');
+    expect(events).not.toContain('endpointConsent');
+    expect(gateway.connections).toHaveLength(0);
+  });
+
   it('continues manual local path when discovery consent is cancelled and shows RemoteForward guidance in remote', async () => {
     const { ctx, gateway, host, flows, events } = setup();
     gateway.hostLocation = { kind: 'remote', remoteName: 'ssh-remote', hostIdShort: 'abcdef123456' };
@@ -1040,10 +1057,10 @@ describe('llm wizard: failure matrices, finish enable and seam boundaries', () =
       { reason: 'consentStale', expectedStatic: 'settingsChanged', continues: false },
       { reason: 'endpointConsentRequired', grantEndpoint: false, expectedStatic: 'settingsChanged', continues: false },
       { reason: 'endpointConsentRequired', grantEndpoint: true, continues: true },
-      { reason: 'subsetInvalid', continues: true },
-      { reason: 'busy', continues: true },
-      { reason: 'storeUnavailable', continues: true },
-      { reason: 'cancelled', continues: true },
+      { reason: 'subsetInvalid', expectedStatic: 'invalidConsentSelection', continues: true },
+      { reason: 'busy', expectedStatic: 'operationInvalid', continues: true },
+      { reason: 'storeUnavailable', expectedStatic: 'storeUnavailable', continues: true },
+      { reason: 'cancelled', expectedStatic: 'consentRequired', continues: true },
     ];
     for (const entry of cases) {
       const { ctx, gateway, host, flows, events, staticMessages } = setup();
