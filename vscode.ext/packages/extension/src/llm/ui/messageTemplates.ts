@@ -66,7 +66,7 @@ const TEMPLATES: Record<string, StaticTemplate> = {
 };
 
 export function staticTemplate(code: StaticMessageCode | string, kind: 'info' | 'warning' | 'error'): StaticTemplate {
-  const known = TEMPLATES[code];
+  const known = Object.prototype.hasOwnProperty.call(TEMPLATES, code) ? TEMPLATES[code] : undefined;
   if (known) return known;
   if (kind === 'error') {
     return { text: 'The LLM operation failed.', actions: ['showLog'] };

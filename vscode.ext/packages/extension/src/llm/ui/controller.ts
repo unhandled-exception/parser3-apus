@@ -402,6 +402,15 @@ export function createLlmUiController(
       }));
       const chosen = await host.showQuickPick(removable, { title: 'Remove LLM connection' });
       if (typeof chosen !== 'string') return;
+      const confirmed = await host.showWarningMessage('Remove LLM connection?', {
+        modal: true,
+        detail: 'The connection profile, its stored API key and its consent records will be removed.',
+        actions: [
+          { id: 'remove', label: 'Remove' },
+          { id: 'cancel', label: 'Cancel' },
+        ],
+      });
+      if (confirmed !== 'remove') return;
       const nextConnections = settings.connections.filter((profile) => profile.connectionId !== chosen);
       const nextActive =
         settings.activeConnection === chosen ? (nextConnections[0]?.connectionId ?? '') : settings.activeConnection;
@@ -470,23 +479,25 @@ export function createLlmUiController(
       showStaticMessage('warning', 'untrusted');
       return;
     }
+    const reason = deriveStatusModel(status, snooze.isSnoozed()).shortReason;
+    const modeDetail = `requested: ${status.inlineMode}; effective: ${status.effectiveInlineMode}; reason: ${reason}`;
     const items = [
       {
         label: 'Off',
         description: 'Disable inline completions',
-        detail: `requested: ${status.inlineMode}; effective: ${status.effectiveInlineMode}`,
+        detail: modeDetail,
         value: 'off' as const,
       },
       {
         label: 'Manual',
         description: 'Trigger inline completions explicitly',
-        detail: `requested: ${status.inlineMode}; effective: ${status.effectiveInlineMode}`,
+        detail: modeDetail,
         value: 'manual' as const,
       },
       {
         label: 'Automatic',
         description: 'Suggest completions automatically after a pause',
-        detail: `requested: ${status.inlineMode}; effective: ${status.effectiveInlineMode}`,
+        detail: modeDetail,
         value: 'auto' as const,
       },
     ];
@@ -606,7 +617,7 @@ export function createLlmUiController(
       entries.map((entry) => ({
         label: entry.label,
         ...(entry.id === 'inlineMode'
-          ? { detail: `requested: ${status.inlineMode}; effective: ${status.effectiveInlineMode}` }
+          ? { detail: `requested: ${status.inlineMode}; effective: ${status.effectiveInlineMode}; reason: ${model.shortReason}` }
           : {}),
         value: entry.id,
       })),

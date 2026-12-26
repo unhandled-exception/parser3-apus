@@ -801,10 +801,33 @@ describe('llm ui: consent flows, keys and notifier', () => {
     }
     const palette = manifest.contributes?.menus?.commandPalette ?? [];
     const whenOf = (id: string) => palette.find((entry) => entry.command === id)?.when;
+    const titleOf = (id: string) => commands.find((entry) => entry.command === id)?.title;
+    expect(titleOf('parser3-apus.llm.configure')).toBe('Configure LLM');
+    expect(titleOf('parser3-apus.llm.chooseModel')).toBe('Choose Model…');
+    expect(titleOf('parser3-apus.llm.inlineMode')).toBe('Inline Completion Mode…');
+    expect(titleOf('parser3-apus.llm.snoozeInline')).toBe('Snooze Inline Completions');
+    expect(titleOf('parser3-apus.llm.cancelSnooze')).toBe('Cancel Snooze');
+    expect(titleOf('parser3-apus.llm.showLog')).toBe('Show LLM Log');
+    expect(titleOf('parser3-apus.llm.showLastPrompt')).toBe('Show Last Prompt');
+    expect(titleOf('parser3-apus.llm.revokeConsent')).toBe('Revoke LLM Consent');
+    expect(titleOf('parser3-apus.llm.revokeAutoConsent')).toBe('Revoke Auto Consent');
+    expect(titleOf('parser3-apus.llm.revokeLocalDiscoveryConsent')).toBe('Revoke Local Discovery Consent');
+    expect(titleOf('parser3-apus.llm.manageKey')).toBe('Manage API Key');
+    expect(titleOf('parser3-apus.llm.switchConnection')).toBe('Switch LLM Connection…');
+    expect(titleOf('parser3-apus.llm.showMenu')).toBe('Show LLM Actions');
     expect(whenOf('parser3-apus.llm.chooseModel')).toBe('parser3-apus.llm.enabled');
+    expect(whenOf('parser3-apus.llm.inlineMode')).toBe('parser3-apus.llm.enabled');
+    expect(whenOf('parser3-apus.llm.showLastPrompt')).toBe('parser3-apus.llm.enabled');
+    expect(whenOf('parser3-apus.llm.cancelSnooze')).toBe('parser3-apus.llm.snoozed');
+    expect(whenOf('parser3-apus.llm.showLog')).toBeUndefined();
+    expect(whenOf('parser3-apus.llm.configure')).toBeUndefined();
+    expect(whenOf('parser3-apus.llm.manageKey')).toBeUndefined();
+    expect(whenOf('parser3-apus.llm.revokeConsent')).toBe('parser3-apus.llm.hasConsent');
+    expect(whenOf('parser3-apus.llm.revokeAutoConsent')).toBe('parser3-apus.llm.hasAutoConsent');
+    expect(whenOf('parser3-apus.llm.revokeLocalDiscoveryConsent')).toBe('parser3-apus.llm.hasLocalDiscoveryConsent');
     expect(whenOf('parser3-apus.llm.showMenu')).toBe('false');
-    expect(whenOf('parser3-apus.llm.switchConnection')).toContain('parser3-apus.llm.enabled');
-    expect(whenOf('parser3-apus.llm.snoozeInline')).toContain('parser3-apus.llm.autoActive');
+    expect(whenOf('parser3-apus.llm.switchConnection')).toBe('parser3-apus.llm.enabled && parser3-apus.llm.trusted');
+    expect(whenOf('parser3-apus.llm.snoozeInline')).toBe('parser3-apus.llm.enabled && parser3-apus.llm.autoActive && !parser3-apus.llm.snoozed');
 
     const gateway = new FakeGateway();
     const host = new FakeUiHost();
