@@ -12,6 +12,7 @@ import {
   SignatureInformation,
 } from 'vscode-languageserver/node';
 import { methodDocs, methodSignature } from './hover';
+import { renderDocMarkdown } from './doc-render';
 import { splitTopLevelSemicolon } from './foreach';
 import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { CancellationCheck, cachedRegExp } from './util';
@@ -177,7 +178,7 @@ function projectSignature(
   return {
     label: methodSignature(method, false),
     parameters,
-    ...(docs ? { documentation: docs } : {}),
+    ...(docs ? { documentation: renderDocMarkdown(docs) } : {}),
   };
 }
 
@@ -232,7 +233,7 @@ function catalogSignature(
   return {
     label,
     parameters,
-    ...(method.description ? { documentation: method.description } : {}),
+    ...(method.description ? { documentation: renderDocMarkdown(method.description) } : {}),
   };
 }
 

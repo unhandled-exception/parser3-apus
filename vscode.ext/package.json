@@ -8,8 +8,8 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w @parser3-apus/parser && npm run build -w @parser3-apus/catalog && npm run build -w parser3-apus-lsp && npm run build -w parser3-apus-code",
-    "typecheck": "tsc -b packages/parser packages/catalog packages/server && tsc -p packages/extension/tsconfig.json --noEmit",
+    "build": "npm run build -w @parser3-apus/llm-contract && npm run build -w @parser3-apus/parser && npm run build -w @parser3-apus/catalog && npm run build -w parser3-apus-lsp && npm run build -w parser3-apus-code",
+    "typecheck": "tsc -b packages/llm-contract packages/parser packages/catalog packages/server && tsc -p packages/extension/tsconfig.json --noEmit",
     "test:unit": "vitest run",
     "catalog:generate": "node packages/catalog/dist/generate-cli.js",
     "catalog:drift": "node packages/catalog/dist/drift-cli.js",
@@ -19,7 +19,7 @@
     "verify:bundle": "node scripts/verify-extension-bundle.mjs packages/extension/dist/extension.js",
     "check": "npm run build && npm run typecheck && npm run verify:bundle && npm run test:unit && npm run catalog:drift && npm run notices:drift",
     "benchmark:workspace": "node scripts/benchmark-workspace-index.mjs",
-    "benchmark:lsp": "tsc -b packages/parser packages/catalog packages/server && node scripts/benchmark-lsp.mjs",
+    "benchmark:lsp": "tsc -b packages/llm-contract packages/parser packages/catalog packages/server && node scripts/benchmark-lsp.mjs",
     "test:integration:local": "node scripts/run-integration.mjs",
     "test:integration": "node scripts/test-integration-docker.mjs",
     "test:all": "npm run check && npm run test:integration && npm run package:check",

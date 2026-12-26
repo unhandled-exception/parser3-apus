@@ -9,6 +9,7 @@ import {
 import type { MethodDefinition } from '@parser3-apus/catalog';
 import { CompletionItem, CompletionItemKind, Position } from 'vscode-languageserver/node';
 import { methodDocsAfterSignature } from './doc-comments';
+import { renderDocMarkdown } from './doc-render';
 import { collectForeachScopes, ForeachScope } from './foreach';
 import {
   bodyOptionItems,
@@ -167,7 +168,7 @@ function ownerDocumentation(
   const meta = [`Класс: ${owner}`];
   if (overridden) meta.push(`Переопределяет: ${overridden}`);
   const suffix = meta.join('\n');
-  return docs ? `${docs}\n\n${suffix}` : suffix;
+  return docs ? `${renderDocMarkdown(docs)}\n\n${suffix}` : suffix;
 }
 
 function compareCompletionItems(left: CompletionItem, right: CompletionItem): number {

@@ -5,9 +5,18 @@
     "outDir": "dist",
     "composite": true
   },
-  "include": ["src/**/*.ts"],
+  "include": [
+    "src/**/*.ts"
+  ],
   "references": [
-    { "path": "../parser" },
-    { "path": "../catalog" }
+    {
+      "path": "../parser"
+    },
+    {
+      "path": "../catalog"
+    },
+    {
+      "path": "../llm-contract"
+    }
   ]
 }

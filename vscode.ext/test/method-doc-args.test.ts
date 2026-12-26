@@ -149,6 +149,31 @@ describe('method-doc-args diagnostics', () => {
     expect(parseDiagnosticRuleSettings({ rules: { 'method-doc-args': 'information' } })['method-doc-args']).toBe('information');
   });
 
+  it('treats uppercase prose as plain text and validates known references only', () => {
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[aParam;AValue]',
+      '## aParam — параметр.',
+      '## AValue — параметр с заглавной.',
+      '## Returns — описание результата.',
+      '## Returns: двоеточие.',
+      '## Note — примечание.',
+      '## Возвращает строку.',
+      '## Unknown — не параметр, проза.',
+      '## aParam.opt — описание опции.',
+      '## aMissing — ошибка.',
+      '## aMissing.opt — ошибка параметра.',
+      '  $result[ok]',
+    ].join('\n');
+    const diagnostics = docArgDiagnostics(diagnose(text));
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([13, 14]);
+    expect(diagnostics[0]?.message).toContain('aMissing');
+    expect(diagnostics[1]?.message).toContain('aMissing');
+  });
+
   it('accepts nested aliases declared inside documentation square brackets', () => {
     const text = [
       '@CLASS',

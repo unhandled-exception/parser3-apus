@@ -37,6 +37,7 @@ import {
   CancellationCheck,
 } from './util';
 import { GitignoreMatcher } from './gitignore';
+import { withRequestReadOnly } from './request-scope';
 
 // Опции конструктора могут ссылаться на поля, выведенные на предыдущем
 // проходе, поэтому пересчитываем их несколько раз до стабилизации.
@@ -932,6 +933,154 @@ export class ProjectIndex {
     if (existing) return existing;
     if (!this.isIgnoredPath(filePath)) return undefined;
     return this.loadFile(filePath, true);
+  }
+
+
+  /**
+   * Выполняет синхронную операцию, маршрутизируя ленивые кэши в
+   * request-local набор, который отбрасывается после завершения. Индекс и его
+   * persistent-кэши при этом не мутируются.
+   */
+  runReadOnly<T>(fn: () => T): T {
+    if ((this as unknown as { readOnlyActive?: boolean }).readOnlyActive) {
+      return withRequestReadOnly(fn);
+    }
+    (this as unknown as { readOnlyActive?: boolean }).readOnlyActive = true;
+    const saved = {
+      knownMemberNamesCache: this.knownMemberNamesCache,
+      knownFieldNamesCache: this.knownFieldNamesCache,
+      knownStorageFieldNamesCache: this.knownStorageFieldNamesCache,
+      completionMethodNamesCache: this.completionMethodNamesCache,
+      templateContextNamesCache: this.templateContextNamesCache,
+      templateEffectiveMethodCache: this.templateEffectiveMethodCache,
+      templateDefaultsCache: this.templateDefaultsCache,
+      createFieldBindingsByMethod: this.createFieldBindingsByMethod,
+      methodReturnTypesCache: this.methodReturnTypesCache,
+      localStaticTypesCache: this.localStaticTypesCache,
+      methodReturnInferenceStack: this.methodReturnInferenceStack,
+      aliasInferenceStack: this.aliasInferenceStack,
+      optionLiteralTrueKeys: this.optionLiteralTrueKeys,
+      visibleFilesCache: this.visibleFilesCache,
+      ormFieldDeclarationsCache: this.ormFieldDeclarationsCache,
+      gitignore: this.gitignore,
+    };
+    try {
+      this.knownMemberNamesCache = new Map();
+      this.knownFieldNamesCache = new Map();
+      this.knownStorageFieldNamesCache = new Map();
+      this.completionMethodNamesCache = new Map();
+      this.templateContextNamesCache = new Map();
+      this.templateEffectiveMethodCache = new Map();
+      this.templateDefaultsCache = new Map();
+      this.createFieldBindingsByMethod = new Map();
+      this.methodReturnTypesCache = new Map();
+      this.localStaticTypesCache = new Map();
+      this.methodReturnInferenceStack = new Set();
+      this.aliasInferenceStack = new Set();
+      this.optionLiteralTrueKeys = new WeakMap();
+      this.visibleFilesCache = undefined;
+      this.ormFieldDeclarationsCache = undefined;
+      this.gitignore = new GitignoreMatcher(
+        this.root,
+        this.snapshot.project.useGitignore !== false,
+      );
+      return withRequestReadOnly(fn);
+    } finally {
+      this.knownMemberNamesCache = saved.knownMemberNamesCache;
+      this.knownFieldNamesCache = saved.knownFieldNamesCache;
+      this.knownStorageFieldNamesCache = saved.knownStorageFieldNamesCache;
+      this.completionMethodNamesCache = saved.completionMethodNamesCache;
+      this.templateContextNamesCache = saved.templateContextNamesCache;
+      this.templateEffectiveMethodCache = saved.templateEffectiveMethodCache;
+      this.templateDefaultsCache = saved.templateDefaultsCache;
+      this.createFieldBindingsByMethod = saved.createFieldBindingsByMethod;
+      this.methodReturnTypesCache = saved.methodReturnTypesCache;
+      this.localStaticTypesCache = saved.localStaticTypesCache;
+      this.methodReturnInferenceStack = saved.methodReturnInferenceStack;
+      this.aliasInferenceStack = saved.aliasInferenceStack;
+      this.optionLiteralTrueKeys = saved.optionLiteralTrueKeys;
+      this.visibleFilesCache = saved.visibleFilesCache;
+      this.ormFieldDeclarationsCache = saved.ormFieldDeclarationsCache;
+      this.gitignore = saved.gitignore;
+      (this as unknown as { readOnlyActive?: boolean }).readOnlyActive = false;
+    }
+  }
+
+  private cloneRequestCollections(): ProjectIndex {
+    const fork = Object.create(ProjectIndex.prototype) as ProjectIndex;
+    const cloneNested = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.slice();
+      if (value instanceof Map) {
+        const map = new Map();
+        for (const [key, entry] of value) {
+          if (Array.isArray(entry)) map.set(key, entry.slice());
+          else if (entry instanceof Set) map.set(key, new Set(entry));
+          else if (entry instanceof Map) {
+            const inner = new Map();
+            for (const [innerKey, innerValue] of entry) {
+              inner.set(
+                innerKey,
+                Array.isArray(innerValue) ? innerValue.slice() : innerValue,
+              );
+            }
+            map.set(key, inner);
+          } else if (entry && typeof entry === 'object') {
+            map.set(key, { ...(entry as Record<string, unknown>) });
+          } else {
+            map.set(key, entry);
+          }
+        }
+        return map;
+      }
+      if (value instanceof Set) return new Set(value);
+      return value;
+    };
+    Object.assign(fork, this);
+    for (const key of Object.keys(this)) {
+      const value = (this as unknown as Record<string, unknown>)[key];
+      if (key === 'stats') {
+        (fork as unknown as Record<string, unknown>)[key] = { ...this.stats };
+      } else if (key === 'readOnlyActive') {
+        (fork as unknown as Record<string, unknown>)[key] = false;
+      } else {
+        (fork as unknown as Record<string, unknown>)[key] = cloneNested(value);
+      }
+    }
+    fork.knownMemberNamesCache = new Map();
+    fork.knownFieldNamesCache = new Map();
+    fork.knownStorageFieldNamesCache = new Map();
+    fork.completionMethodNamesCache = new Map();
+    fork.templateContextNamesCache = new Map();
+    fork.templateEffectiveMethodCache = new Map();
+    fork.templateDefaultsCache = new Map();
+    fork.createFieldBindingsByMethod = new Map();
+    fork.methodReturnTypesCache = new Map();
+    fork.localStaticTypesCache = new Map();
+    fork.methodReturnInferenceStack = new Set();
+    fork.aliasInferenceStack = new Set();
+    fork.optionLiteralTrueKeys = new WeakMap();
+    fork.visibleFilesCache = undefined;
+    fork.ormFieldDeclarationsCache = undefined;
+    fork.gitignore = new GitignoreMatcher(
+      fork.root,
+      fork.snapshot.project.useGitignore !== false,
+    );
+    return fork;
+  }
+
+  /**
+   * Request-local копия индекса с применённым overlay разбора кандидата.
+   * Исходный индекс, его файлы и кэши не меняются.
+   */
+  forkWithOverlay(uri: string, text: string, parsed: ParseResult): ProjectIndex {
+    const fork = this.cloneRequestCollections();
+    const filePath = canonicalUriPath(uri);
+    if (filePath) {
+      const existing = fork.files.get(filePath);
+      if (existing) fork.files.set(filePath, { ...existing });
+    }
+    fork.updateOpenDocument(uri, text, parsed);
+    return fork;
   }
 
   getSnapshot(): NormalizedSnapshot {

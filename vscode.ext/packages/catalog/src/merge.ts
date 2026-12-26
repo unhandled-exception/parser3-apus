@@ -66,6 +66,7 @@ function freezeRule(rule: NormalizedSqlRule): NormalizedSqlRule {
 export interface LayerInput {
   origin: 'builtin' | 'user' | 'project';
   layer: CatalogLayer;
+  sourceFile?: string;
 }
 
 export function mergeLayers(layers: LayerInput[], warnings: string[] = []): NormalizedSnapshot {
@@ -85,7 +86,7 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
     useGitignore: true,
   };
 
-  for (const { origin, layer } of layers) {
+  for (const { origin, layer, sourceFile } of layers) {
     for (const cls of layer.classes ?? []) {
       const normalized: NormalizedClass = {
         ...cls,
@@ -97,6 +98,7 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
           ...(m.options ? { options: m.options.map((option) => ({ ...option })) } : {}),
         })),
         origin: originFor(origin, cls.name),
+        ...(sourceFile ? { sourceFile } : {}),
       };
       const existingByName = [...classMap.values()].find((c) => c.name === cls.name && c.id !== cls.id);
       if (existingByName) {
@@ -108,6 +110,7 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
       const normalized: NormalizedSqlRule = {
         ...rule,
         origin,
+        ...(sourceFile ? { sourceFile } : {}),
       };
       ruleMap.set(rule.id, normalized);
     }

@@ -73,7 +73,7 @@ export function loadCatalog(options: CatalogLoadOptions = {}): CatalogLoadResult
   } else {
     const builtin = validateLayer(builtinData, builtinPath);
     if (builtin.ok && builtin.value) {
-      layers.push({ origin: 'builtin', layer: builtin.value });
+      layers.push({ origin: 'builtin', layer: builtin.value, sourceFile: builtinPath });
     } else {
       errors.push(...builtin.errors);
     }
@@ -86,7 +86,7 @@ export function loadCatalog(options: CatalogLoadOptions = {}): CatalogLoadResult
     if (data === undefined) return;
     const result = validateLayer(data, file);
     if (result.ok && result.value) {
-      layers.push({ origin, layer: result.value });
+      layers.push({ origin, layer: result.value, sourceFile: file });
     } else {
       errors.push(...result.errors);
       warnings.push(`catalog layer rejected: ${file}`);
