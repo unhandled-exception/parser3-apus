@@ -680,8 +680,8 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 - Файлы: `^file::load[text|binary;path]`, `^file::create[text|binary;path;data]`,
   `^file::stat[path]`, `^file:dirname[path]`, `^file:basename[path]`,
   `^file:canonical[path]` (канонический веб-путь, как `$request:path`),
-  `^file::exec[...]`, `.save[...]` (`$.bom(true)` начинает новый или пустой
-  UTF-8-файл с BOM), `.text`, `.size`, `.md5[]`.
+  `^file::exec[...]`, `.save[...]` (`$.bom(true)` добавляет BOM в начало нового или
+  пустого UTF-8-файла), `.text`, `.size`, `.md5[]`.
 - Регулярки/математика: `^regex::create[pattern][flags]`,
   `^math:abs[]`, `^math:round[]`, `^math:floor[]`, `^math:ceiling[]`,
   `^math:md5[]`, `^math:uuid[]`, `^math:uuid7[]`, `^math:uid64[]`.
