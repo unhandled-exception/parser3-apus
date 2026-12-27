@@ -1,0 +1,7 @@
+Content-Type: text/html
+Content-Length: 77
+
+file-text-taint: tainted
+quote-at-0: yes
+hex-taint: clean
+base64-taint: clean

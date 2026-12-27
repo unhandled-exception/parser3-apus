@@ -58,6 +58,8 @@
 
 ### Изменено
 
+- `parser3-apus`: `apus/crypto:digest` с `$.format[file]` возвращает tainted
+  `VFile` (как `math:digest`), форматы `hex`/`base64` остаются clean.
 - `parser3-apus`: lab-классы на Parser3 подчиняются политике типов из ADR 0008:
   у `apusArgparse` пользовательский `type`-колбэк бросает
   `apus.argparse.type.invalid` (сообщение из `.comment`, а если он пуст — из

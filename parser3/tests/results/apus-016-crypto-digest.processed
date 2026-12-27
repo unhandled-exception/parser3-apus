@@ -1,44 +1,44 @@
 Content-Type: text/html
-Content-Length: 2991
+Content-Length: 3073
 
 Parity with math:digest
 md5 hex : ok
 md5 base64 : ok
-md5 file : ok
+md5 file : tainted
 sha1 hex : ok
 sha1 base64 : ok
-sha1 file : ok
+sha1 file : tainted
 sha256 hex : ok
 sha256 base64 : ok
-sha256 file : ok
+sha256 file : tainted
 sha512 hex : ok
 sha512 base64 : ok
-sha512 file : ok
+sha512 file : tainted
 Data file
 md5 file data hex : ok
 md5 file data base64 : ok
-md5 file data file : ok
+md5 file data file : tainted
 sha1 file data hex : ok
 sha1 file data base64 : ok
-sha1 file data file : ok
+sha1 file data file : tainted
 sha256 file data hex : ok
 sha256 file data base64 : ok
-sha256 file data file : ok
+sha256 file data file : tainted
 sha512 file data hex : ok
 sha512 file data base64 : ok
-sha512 file data file : ok
+sha512 file data file : tainted
 HMAC with string key
 md5 hmac : ok
 sha1 hmac : ok
 sha256 hmac base64 : ok
 sha512 hmac : ok
 md5 hmac base64 : ok
-md5 hmac file format : ok
+md5 hmac file format : tainted
 sha1 hmac base64 : ok
-sha1 hmac file format : ok
-sha256 hmac file format : ok
+sha1 hmac file format : tainted
+sha256 hmac file format : tainted
 sha512 hmac base64 : ok
-sha512 hmac file format : ok
+sha512 hmac file format : tainted
 md5 hmac empty : ok
 sha1 hmac empty : ok
 sha256 hmac empty : ok
@@ -62,10 +62,10 @@ sha1 hmac file : ok
 sha256 hmac file : ok
 md5 hmac file data : ok
 sha512 hmac file : ok
-md5 hmac file format : ok
-sha1 hmac file format : ok
-sha256 hmac file format : ok
-sha512 hmac file format : ok
+md5 hmac file format : tainted
+sha1 hmac file format : tainted
+sha256 hmac file format : tainted
+sha512 hmac file format : tainted
 Streebog RFC 6986
 S256 M1: ok
 S256 M1 taint: clean
@@ -73,7 +73,7 @@ S512 M1: ok
 S256 M2: ok
 S512 M2: ok
 S512 file: ok
-S512 file taint: clean
+S512 file taint: tainted
 HMAC-Streebog RFC 7836
 HMAC256: ok
 HMAC512: ok

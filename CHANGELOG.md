@@ -22,6 +22,12 @@
 
 ### Изменено
 
+- `apus/crypto:digest` с `$.format[file]` возвращает tainted `VFile` (как
+  `math:digest`), чтобы дайджест из недоверенных данных не попадал
+  в clean-контекст; `hex`/`base64` остаются clean. Добавлен golden
+  `apus-017-digest-file-taint`, обновлены `apus-016-crypto-digest`,
+  документация, справочник operators и скилл (#608).
+
 - Production profile теперь включает `--lto`: штатная и CI-сборка идут
   с `./apus build --strip --lto --with-amqp --with-redis`, LTO применяется
   только к C++-коду Parser3. Файлы `docker/baseline*.txt` получили новые
