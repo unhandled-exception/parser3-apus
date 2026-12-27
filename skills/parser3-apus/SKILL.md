@@ -8,7 +8,7 @@ description: >
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
   version: "0.8.0-dev"
-  updated: "2026-12-26"
+  updated: "2026-12-27"
 ---
 
 # Parser3: правила для агента
@@ -259,8 +259,10 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
     после проверок, и удаление элемента в `@GET` не ломает массив.
 - `^table.locate[column;value]` для отсутствующей ячейки возвращает пустую,
   как `$t.column`; `^table.select` с отрицательным `$.offset` считает
-  подходящие строки с конца; `table.save` с режимом `append` дописывает
-  перевод строки в файл без завершающего перевода перед новыми строками.
+  подходящие строки с конца; `table.save` с режимом `append` проверяет и
+  пишет файл под одной блокировкой, имена столбцов дописывает только в новый
+  или пустой файл (включая файл только с BOM), а в файл без завершающего
+  перевода строки добавляет перевод строки перед новыми строками.
   `^hash.intersects` с хешем только из `_default` не пересекается сам с собой;
   `^hash.select` и `^hash.reverse` возвращают прежний результат (оптимизация
   без изменения API). `^array.pop` и `^array.add` сохраняют правильное число
@@ -624,6 +626,13 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   комментарии и `;` после последнего оператора не считаются ещё одним запросом.
 - Taint сохраняется в срезах строк и в ячейках `table::create`/`table.append`:
   проверять можно через `^apply-taint[html;$value]` на значении ячейки.
+- В файловых путях tainted-фрагменты экранируются как `_XX`; что именно
+  кодируется, задаёт `$MAIN:TAINTED-FILE-PATH-SAFETY` в `@conf`: `none` не
+  экранирует ничего, `min` — `\` (вне Windows), `default` — ещё и
+  управляющие символы, `max` — дополнительно `/`, `\` (в том числе в 
+  Windows) и имя `..`. По умолчанию действует `default`; другое значение —
+  ошибка `$MAIN:TAINTED-FILE-PATH-SAFETY must be 'none', 'min', 'default' or
+  'max'`.
 - `^string:unescape` всегда возвращает tainted-результат, даже для чистого
   входа: декодирование не снимает taint (см. раздел про декодирование ниже).
 
@@ -670,7 +679,9 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   обработчики.
 - Файлы: `^file::load[text|binary;path]`, `^file::create[text|binary;path;data]`,
   `^file::stat[path]`, `^file:dirname[path]`, `^file:basename[path]`,
-  `^file::exec[...]`, `.save[...]`, `.text`, `.size`, `.md5[]`.
+  `^file:canonical[path]` (канонический веб-путь, как `$request:path`),
+  `^file::exec[...]`, `.save[...]` (`$.bom(true)` начинает новый или пустой
+  UTF-8-файл с BOM), `.text`, `.size`, `.md5[]`.
 - Регулярки/математика: `^regex::create[pattern][flags]`,
   `^math:abs[]`, `^math:round[]`, `^math:floor[]`, `^math:ceiling[]`,
   `^math:md5[]`, `^math:uuid[]`, `^math:uuid7[]`, `^math:uid64[]`.
