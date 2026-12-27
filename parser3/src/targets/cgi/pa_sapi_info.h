@@ -1,7 +1,7 @@
 #ifndef PA_SAPI_INFO_H
 #define PA_SAPI_INFO_H
 
-#define IDENT_PA_SAPI_INFO_H "$Id: pa_sapi_info.h,v 1.28 2026/12/13 22:47:48 moko Exp $"
+#define IDENT_PA_SAPI_INFO_H "$Id: pa_sapi_info.h,v 1.33 2026/12/25 19:19:52 moko Exp $"
 
 #include "pa_sapi.h"
 #include "pa_http.h"
@@ -117,8 +117,9 @@ public:
 
 	HTTPD_Connection &connection;
 	HashStringString env;
+	bool skip_body;
 
-	SAPI_Info_HTTPD(HTTPD_Connection &aconnection) : connection(aconnection) {}
+	SAPI_Info_HTTPD(HTTPD_Connection &aconnection) : connection(aconnection), skip_body(false) {}
 
 	void populate_env() {
 		String::Body host("localhost");
@@ -129,11 +130,18 @@ public:
 			String::Body value=header.value;
 
 			if(header.name == "HOST"){
+				const char *cvalue=value.cstr();
+				if(*cvalue=='.' || strpbrk(cvalue, "/\\") || strstr(cvalue, ".."))
+					throw Exception("httpd.request", 0, "invalid host '%s'", cvalue); // similar to apache and nginx
 				size_t port=value.pos(':');
-				if(port != STRING_NOT_FOUND)
-					value=value.mid(0, port);
-				host=value;
+				String::Body server_name=port != STRING_NOT_FOUND ? value.mid(0, port) : value; // SERVER_NAME is without the port
+				if(!server_name.is_empty())
+					host=server_name;
 			}
+
+			String::Body prev=env.get(name);
+			if(!prev.is_empty() && header.name != "HOST") // a repeated header
+				value=String::Body(pa_strcat(prev.cstr(), header.name == "COOKIE" ? "; " : ", ", value.cstr()));
 			env.put(name, value);
 		}
 
@@ -205,17 +213,31 @@ public:
 		} static lookup[] = {
 			{101, "Switching Protocols"},
 			{200, "OK"},
+			{201, "Created"},
+			{202, "Accepted"},
 			{204, "No Content"},
 			{206, "Partial Content"},
 			{301, "Moved Permanently"},
 			{302, "Found"},
+			{303, "See Other"},
 			{304, "Not Modified"},
+			{307, "Temporary Redirect"},
+			{308, "Permanent Redirect"},
 			{400, "Bad Request"},
 			{401, "Unauthorized"},
 			{403, "Forbidden"},
 			{404, "Not Found"},
+			{405, "Method Not Allowed"},
 			{408, "Request Timeout"},
+			{409, "Conflict"},
+			{410, "Gone"},
+			{412, "Precondition Failed"},
+			{413, "Content Too Large"},
+			{415, "Unsupported Media Type"},
 			{416, "Range Not Satisfiable"},
+			{422, "Unprocessable Content"},
+			{429, "Too Many Requests"},
+			{451, "Unavailable For Legal Reasons"},
 			{500, "Internal Server Error"},
 			{501, "Not Implemented"},
 			{502, "Bad Gateway"},
@@ -230,12 +252,14 @@ public:
 		return cur->message;
 	}
 
+	bool is_bodyless() { return http_response_code==204 || http_response_code==304; }
+
 	virtual void add_header(const char* dont_store_key, const char* dont_store_value) {
-		if(strcasecmp(dont_store_key, "location")==0)
+		if(strcasecmp(dont_store_key, "location")==0 && http_response_code==200) // the explicit status is kept
 			http_response_code=302;
 		if(strcasecmp(dont_store_key, HTTP_STATUS)==0)
 			http_response_code=atoi(dont_store_value);
-		else
+		else if(!is_bodyless() || strcasecmp(dont_store_key, HTTP_CONTENT_LENGTH)!=0)
 			headers << capitalize(dont_store_key) << ": " << pa_strdup(dont_store_value) << "\r\n";
 	}
 
@@ -244,11 +268,12 @@ public:
 		String result(http_response_code==101 ? "HTTP/1.1 " : "HTTP/1.0 ");
 		result << pa_itoa(http_response_code) << " " << status_message(http_response_code) << "\r\n" << headers << "\r\n";
 		send_body(result.cstr(), result.length());
+		skip_body=is_bodyless();
 		http_response_code=HEADERS_SENT;
 	}
 
 	virtual size_t send_body(const void *buf, size_t size) {
-		return connection.send_body(buf, size);
+		return skip_body ? size : connection.send_body(buf, size);
 	}
 
 	virtual void send_error(const char *exception_cstr, const char *status){

@@ -18,7 +18,7 @@
 #include "pa_base64.h"
 #include "pa_convert_utf.h"
 
-volatile const char * IDENT_PA_COMMON_C="$Id: pa_common.C,v 1.359 2026/12/23 13:29:28 moko Exp $" IDENT_PA_COMMON_H IDENT_PA_HASH_H IDENT_PA_INLINE_HASH_H IDENT_PA_ARRAY_H IDENT_PA_STACK_H;
+volatile const char * IDENT_PA_COMMON_C="$Id: pa_common.C,v 1.362 2026/12/26 01:08:28 moko Exp $" IDENT_PA_COMMON_H IDENT_PA_HASH_H IDENT_PA_INLINE_HASH_H IDENT_PA_ARRAY_H IDENT_PA_STACK_H;
 
 // defines for globals
 
@@ -332,8 +332,106 @@ char* backslashes_to_slashes(const char* path) {
 	return result;
 }
 
-const String& backslashes_to_slashes(const String& path) {
+THREAD_LOCAL Path_safety pa_path_safety=PATH_SAFETY_DEFAULT;
+
+static bool need_path_encode(const char* path, const char* s) {
+	switch(*s) {
+		case '\\':
+#ifdef WIN32
+			return pa_path_safety>=PATH_SAFETY_MAX;
+#else
+			return pa_path_safety>=PATH_SAFETY_MIN;
+#endif
+		case '/':
+			return pa_path_safety>=PATH_SAFETY_MAX;
+		case '.': {
+			if(pa_path_safety<PATH_SAFETY_MAX)
+				return false;
+			if(s>path && s[-1]=='.')
+				s--;
+			return s[1]=='.' && (s==path || strchr("/\\", s[-1])) && strchr("/\\", s[2]); // the whole name is '..', strchr finds the final 0 too
+		}
+		default:
+			return pa_path_safety>=PATH_SAFETY_DEFAULT && (unsigned char)*s<' ';
+	}
+}
+
+static const String& encode_tainted_path(const String& path) {
+	if(pa_path_safety==PATH_SAFETY_NONE || path.check_lang(String::L_AS_IS, 0, path.length()))
+		return path;
+
+	String* result=0;
+	size_t begin=0;
+	const char* cpath=path.cstr();
+	for(const char* s=cpath; *s; s++) {
+		size_t pos=s-cpath;
+		if(need_path_encode(cpath, s) && !path.check_lang(String::L_AS_IS, pos, 1)) {
+			if(!result)
+				result=new String;
+			char* encoded=new(PointerFreeGC) char[4];
+			encoded[0]='_';
+			encoded[1]=hex_digits[((unsigned char)*s) >> 4];
+			encoded[2]=hex_digits[((unsigned char)*s) & 0x0F];
+			encoded[3]=0;
+			*result << path.mid(begin, pos) << encoded;
+			begin=pos+1;
+		}
+	}
+	return result ? *result << path.mid(begin, path.length()) : path;
+}
+
+const String& backslashes_to_slashes(const String& apath) {
+	const String& path=encode_tainted_path(apath);
 	return path.pos('\\')==STRING_NOT_FOUND ? path : path.change_char('\\', '/');
+}
+
+#ifdef WIN32
+// windows opens the same file for name, name. and name::$DATA, spaces are ignored at the end of the path only
+static size_t file_name_length(const char* name, size_t length, bool last) {
+	size_t result=length;
+	for(size_t i=0; i+1<length; i++)
+		if(name[i]==':' && name[i+1]=='$') {
+			result=strcspn(name, ":");
+			break;
+		}
+	while(result && strchr(last ? ". :" : ".:", name[result-1]))
+		result--;
+	return result ? result : length; // ... is an ordinary name
+}
+#endif
+
+char* canonical_path(const char* apath) {
+	char* path=backslashes_to_slashes(apath);
+	if(*path!='/')
+		return path;
+
+	char* dst=path;
+	for(const char* src=path; *src; ) { // src is at '/'
+		size_t len=strcspn(++src, "/");
+		bool up=len==2 && src[0]=='.' && src[1]=='.';
+		if(up)
+			while(dst>path && *--dst!='/'); // not above the root
+		if(up || len==1 && *src=='.') {
+			src+=len;
+			len=0;
+		}
+		if(len || !*src) { // the last '/' is kept
+			*dst++='/';
+			memmove(dst, src, len);
+#ifdef WIN32
+			dst+=file_name_length(dst, len, !src[len]);
+#else
+			dst+=len;
+#endif
+			src+=len;
+		}
+	}
+	*dst=0;
+	return path;
+}
+
+char* uri_to_path(const char* uri) {
+	return canonical_path(unescape_chars(uri, strcspn(uri, "?"), &pa_UTF8_charset, UNESCAPE_DEFAULT));
 }
 
 size_t strpos(const char *str, const char *substr) {

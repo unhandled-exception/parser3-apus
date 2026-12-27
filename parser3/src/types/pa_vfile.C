@@ -13,7 +13,7 @@
 #include "pa_charsets.h"
 #include "pa_request.h"
 
-volatile const char * IDENT_PA_VFILE_C="$Id: pa_vfile.C,v 1.104 2026/12/22 01:14:47 moko Exp $" IDENT_PA_VFILE_H;
+volatile const char * IDENT_PA_VFILE_C="$Id: pa_vfile.C,v 1.108 2026/12/26 20:11:33 moko Exp $" IDENT_PA_VFILE_H;
 
 // externs
 
@@ -248,22 +248,22 @@ Charset* VFile::detect_binary_charset(Charset *charset, Value* content_type){
 
 void VFile::transcode(Charset* from_charset, Charset* to_charset){
 	Charset& source_charset=pa_thread_request().charsets.source();
-	String::C result=Charset::transcode(String::C(fvalue_ptr, fvalue_size), from_charset ? *from_charset : fcharset ? *fcharset : source_charset, to_charset ? *to_charset : source_charset);
+	String::C result=Charset::transcode(String::C(value_ptr(), fvalue_size), from_charset ? *from_charset : fcharset ? *fcharset : source_charset, to_charset ? *to_charset : source_charset);
 	fvalue_ptr=result.str;
 	fvalue_size=result.length;
 	ffields.put(size_name, new VInt(fvalue_size));
 	fcharset=to_charset; // an explicit one even if it is the source one: the bytes are not transcoded on output
 }
 
-void VFile::save(Request_charsets& charsets, const String& file_spec, bool is_text, bool do_append, Charset* asked_charset) {
+void VFile::save(Request_charsets& charsets, const String& file_spec, uint flags, Charset* asked_charset) {
 	if(fvalue_ptr) {
 		char* ptr=(char*)fvalue_ptr;
 		size_t size=fvalue_size;
 		Charset* charset=fcharset;
-		if(is_text && asked_charset && !fis_text_content) // transcoded as on loading a text: the BOM is skipped, the file is not changed
+		if((flags & PA_TEXT) && asked_charset && !fis_text_content) // transcoded as on loading a text: the BOM is skipped, the file is not changed
 			charset=pa_charsets.checkBOM(ptr, size, charset);
 		Request_charsets bytes_charsets(charset ? *charset : charsets.source(), charsets.client(), charsets.mail()); // text mode bytes can be not in the source charset
-		file_write(bytes_charsets, file_spec, ptr, size, is_text, do_append, asked_charset);
+		file_write(bytes_charsets, file_spec, ptr, size, flags, asked_charset);
 	} else
 		throw Exception(PARSER_RUNTIME, &file_spec, "saving stat-ed file");
 }

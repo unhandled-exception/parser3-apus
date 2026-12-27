@@ -3,13 +3,14 @@ HTTP/1.0 200 OK
 Content-Type: text/html; charset=UTF-8
 Server: Parser3
 Connection: close
-Content-Length: 159
+Content-Length: 203
 
 2+2 is 4
 {
+"HTTP_ACCEPT_LANGUAGE":"ru, en;q=0.7",
 "SERVER_NAME":"parser.ru",
 "REMOTE_ADDR":"127.0.0.1",
-"HTTP_HOST":"parser.ru",
+"HTTP_HOST":"parser.ru:8100",
 "SERVER_PORT":"8100",
 "REQUEST_URI":"\/",
 "REQUEST_METHOD":"GET"
@@ -820,4 +821,67 @@ Content-Length: 5
 Last-Modified: DATE GMT
 
 test.
+=============
+running test 060.txt
+HTTP/1.0 201 Created
+Content-Type: text/html; charset=UTF-8
+Server: Parser3
+Connection: close
+Location: /new/
+Content-Length: 60
+
+uri: "/created/?status=201"
+path: "/created/"
+"status"="201"
+=============
+running test 061.txt
+HTTP/1.0 204 No Content
+Content-Type: text/html; charset=UTF-8
+Server: Parser3
+Connection: close
+Location: /new/
+
+
+=============
+running test 062.txt
+HTTP/1.0 404 Not Found
+Content-Type: text/plain
+Server: Parser3
+Connection: close
+Content-Disposition: inline; filename="test.txt"; filename*=UTF-8''test.txt
+Accept-Ranges: bytes
+Content-Length: 15
+Last-Modified: DATE GMT
+
+test?test.test!
+=============
+running test 063.txt
+HTTP/1.0 400 Bad Request
+Content-Type: text/plain
+
+invalid host 'site.ru/../..'
+=============
+running test 064.txt
+HTTP/1.0 400 Bad Request
+Content-Type: text/plain
+
+invalid host '.git'
+=============
+running test 065.txt
+HTTP/1.0 200 OK
+Content-Type: text/html; charset=UTF-8
+Server: Parser3
+Connection: close
+Content-Length: 153
+
+2+2 is 4
+{
+"SERVER_NAME":"localhost",
+"REMOTE_ADDR":"127.0.0.1",
+"HTTP_HOST":":80",
+"SERVER_PORT":"8100",
+"REQUEST_URI":"\/",
+"REQUEST_METHOD":"GET"
+}
+{}
 =============

@@ -1,14 +1,13 @@
 Content-Type: text/html
-Content-Length: 1648
+Content-Length: 1630
 
-tainted backslash:
-	save, the whole name tainted: 460_dir/a.txt
+backslash:
+	save, the whole name as-is: 460_dir/a.txt
 	save, the directory tainted: 460_dir/b.txt
 	-f: yes
 	load: text
 	list: a.txt,b.txt
 	delete removes the directory: removed
-	the slash keeps the language of the backslash: json escapes it, as it does with any tainted one: /tests/<\/script>.gif
 	the name of a file is cut at the last separator: b.txt
 tainted path scheme:
 	file://: Exception: tainted path scheme
@@ -16,6 +15,9 @@ tainted path scheme:
 	partly tainted: Exception: tainted path scheme
 	tainted after the scheme: /tests/460.html
 	as-is: /tests/460.html
+optimized languages:
+	tainted scheme with clean text: Exception: tainted path scheme
+	clean backslash: /a/x.gif
 tainted file:// without errors:
 	-f of an existing file: no
 	-d of an existing directory: no
