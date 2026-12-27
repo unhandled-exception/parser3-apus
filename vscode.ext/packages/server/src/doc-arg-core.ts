@@ -23,7 +23,7 @@ function isLatinIdentifierStart(code: number): boolean {
   );
 }
 
-export function isLatinIdentifierPart(code: number): boolean {
+function isLatinIdentifierPart(code: number): boolean {
   return isLatinIdentifierStart(code) || (code >= 48 && code <= 57);
 }
 

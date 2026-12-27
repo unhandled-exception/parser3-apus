@@ -8,11 +8,11 @@ import {
   getCompletionsForFile,
   getHoverForFile,
   getSignatureHelpForFile,
-  renderDocMarkdown,
   WorkspaceManager,
   type IndexedFile,
   type ProjectIndex,
 } from '../packages/server/src';
+import { renderDocMarkdown } from '../packages/server/src/doc-render';
 
 const tmpDirs: string[] = [];
 

@@ -17,5 +17,3 @@ export * from './semantic';
 export * from './sql';
 export * from './diagnostics';
 export * from './lint-workspace';
-export * from './doc-render';
-export * from './doc-arg-core';
