@@ -21,7 +21,7 @@ T37 переименовал публичный класс в `apus/crypto` и �
 
 **Дополнение 2026-12-11 (T51).** Значения данных и опций не попадают в `source` ошибок apus-классов. `number.format` для `$.bits` и длин `aes-genkey`/`genpassword` заменён статическими `apus/crypto:`-сообщениями; `unknown charset` сохраняет базовый текст и получает тип `apus.crypto.charset.unknown`, имя charset в `source` не передаётся. Остальные чужие ошибки (`base64.format`) не меняются: они содержат только позицию.
 
-**Дополнение 2026-12-16 (#173).** Классы на Parser3 из `lab/` (например, `apusArgparse`) в бинарник не входят и вне области этой политики: их тексты ошибок Python-совместимые, без префикса `apus/<class>: `; namespace-исключение — ADR 0007.
+**Дополнение 2026-12-16 (#173), уточнено 2026-12-27 (#598).** Классы на Parser3 из `lab/` (`apusArgparse`, `apusNet`) в бинарник не входят. Они остаются вне namespace `apus/` (ADR 0007) и вне правила о префиксе `apus/<class>: `; их тексты ошибок и `source` по-прежнему Python-совместимы. Политика типов исключений из раздела [«Типы исключений»](#типы-исключений) на них распространяется; вендорный `lab/vendor/pf2/unittest.p` не трогаем, в нём типы `pf.test.*`. `apus.argparse.exit` — управляющее исключение выхода (аналог `SystemExit` в Python), а не ошибка: статус в `.source`, текст в `.comment`, запрет на данные в `.source` на него не распространяется.
 
 ## Типы исключений
 
@@ -35,6 +35,13 @@ T37 переименовал публичный класс в `apus/crypto` и �
 - Словарь `apus/crypto`: `apus.crypto.argument.invalid`, `apus.crypto.p3c.invalid`, `apus.crypto.p3c.authentication`, `apus.crypto.argon2id.invalid`, `apus.crypto.charset.unknown`, `apus.crypto.backend.failed`, `apus.crypto.backend.unavailable`.
 - Словарь `apus/legacy`: `apus.legacy.argument.invalid`, `apus.legacy.authentication`, `apus.legacy.backend.failed`.
 - Тексты комментариев и `source` при смене типа не меняются; временных алиасов старых `parser.runtime` нет.
+
+**Дополнение 2026-12-27 (#598).**
+
+- Классы на Parser3 из `lab/` подчиняются политике типов исключений ADR 0008; временных алиасов старых типов нет.
+- Словарь типов `apusArgparse`: `apus.argparse.type.invalid` — пользовательский `type`-колбэк отверг значение, argparse превращает исключение в ошибку разбора; сообщение берётся из `.comment`, а если он пуст — из `.source`.
+- `apus.argparse.exit` — управляющее исключение выхода, не ошибка и в словарь не входит; статус в `.source`, Python-совместимый текст в `.comment`.
+- У `apusNet` собственных исключений нет: невалидный, пустой или void-вход даёт `[]`.
 
 ## Рассмотренные варианты
 

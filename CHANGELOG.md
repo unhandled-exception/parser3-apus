@@ -8,6 +8,14 @@
 
 ### Изменено
 
+- `lab/argparse`: тип ошибки пользовательского `type`-колбэка
+  `apus.argparse.argumentTypeError` переименован в `apus.argparse.type.invalid`
+  без алиаса; сообщение берётся из `.comment`, а если он пуст — из
+  `.source`. Управляющее `apus.argparse.exit` не изменилось: статус
+  в `.source`, Python-совместимый текст в `.comment`. Типы собственных
+  исключений lab-классов приведены к стилю типов apus, правило закреплено
+  в ADR 0008, `AGENTS.md`, README модулей и скилле `parser3-apus` (#598).
+
 - Windows CI и локальная сборка переведены с MSYS2-окружения `MINGW64` (msvcrt) на `UCRT64` (UCRT). Job’ы `windows-msys2` и `windows-full` используют `msystem: UCRT64` и пакеты `mingw-w64-ucrt-x86_64-*`; `tools/windows/build.sh` по умолчанию берёт префикс `/ucrt64`, `docs/development.md` описывает окружение UCRT64. Ключ кэша OpenSSL в `platforms.yml` сменён на `...-ucrt64-openssl-...`, чтобы не восстанавливать сборку от MINGW64 (#596).
 
 - `apus/crypto` и `apus/legacy`: собственные исключения получили префиксные типы

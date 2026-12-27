@@ -1325,11 +1325,11 @@ locals
     ^try{
       $lValue[^lType[$aRaw]]
     }{
-      ^if($exception.type eq "apus.argparse.argumentTypeError"){
+      ^if($exception.type eq "apus.argparse.type.invalid"){
         $exception.handled(true)
-        $lMessage[$exception.source]
+        $lMessage[$exception.comment]
         ^if(!def $lMessage){
-          $lMessage[$exception.comment]
+          $lMessage[$exception.source]
         }
 
         ^self._failAction[$aAction;$lMessage]
