@@ -30,7 +30,9 @@ Parser3 — [`docs/parser3-bench.md`](../docs/parser3-bench.md).
 - В `/work` копируются `apus`, `bench`, `docker`, `lib_src`, `parser3`, `tools`,
   `.clang-tidy`, `VERSION` и (если есть) `unit`.
 - Библиотеки кэшируются между прогонами в `/work/lib`; `parser3/`, `build/`,
-  `bin/` и `home/` пересобираются каждый раз.
+  `bin/` и `home/` пересобираются каждый раз. В CI каталог `/work/lib`
+  монтируется с хоста через `WORK_LIB_DIR` и сохраняется между прогонами
+  через `actions/cache`.
 - Сеть при сборке не нужна: источники библиотек лежат в `lib_src/` и
   проверяются по `lib_src/SHA256SUMS`.
 
@@ -50,6 +52,8 @@ Parser3 — [`docs/parser3-bench.md`](../docs/parser3-bench.md).
 | `PLATFORM` | `linux/arm64` | платформа Docker |
 | `IMAGE` | `parser3-apus-build` | имя образа |
 | `WORK_VOLUME` | `parser3-apus-work` | volume с `/work`; включает кэш `/work/lib` |
+| `WORK_LIB_DIR` | unset | каталог на хосте, который монтируется в `/work/lib` поверх volume; `run-container.sh` создаёт его при отсутствии |
+| `DOCKER_BUILD_CACHE` | unset | `gha` собирает образ через `docker buildx build` с кэшем слоёв GitHub Actions (`type=gha`) и флагом `--load`; в CI включается в job `linux-amd64` |
 | `REF` | `apus-dev` | git-ref исходников для `baseline.sh` |
 | `BASELINE_FILE` | `docker/baseline-x86_64.txt` для amd64, `docker/baseline.txt` для arm64 | файл baseline для `baseline.sh` |
 

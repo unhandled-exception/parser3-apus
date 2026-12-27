@@ -30,10 +30,27 @@ echo "--- source ---"
 git -C "$ROOT" rev-parse HEAD
 git -C "$ROOT" status --porcelain
 
-docker build --platform "$PLATFORM" \
-	--build-arg BASE_IMAGE="$BASE_IMAGE" \
-	--build-arg APT_MIRROR="$APT_MIRROR" \
-	-t "$IMAGE" "$ROOT/docker"
+case "${DOCKER_BUILD_CACHE:-}" in
+	"")
+		docker build --platform "$PLATFORM" \
+			--build-arg BASE_IMAGE="$BASE_IMAGE" \
+			--build-arg APT_MIRROR="$APT_MIRROR" \
+			-t "$IMAGE" "$ROOT/docker"
+		;;
+	gha)
+		docker buildx build --platform "$PLATFORM" \
+			--build-arg BASE_IMAGE="$BASE_IMAGE" \
+			--build-arg APT_MIRROR="$APT_MIRROR" \
+			--cache-from=type=gha,scope=docker-build \
+			--cache-to=type=gha,mode=max,scope=docker-build \
+			--load \
+			-t "$IMAGE" "$ROOT/docker"
+		;;
+	*)
+		echo "unsupported DOCKER_BUILD_CACHE: $DOCKER_BUILD_CACHE" >&2
+		exit 1
+		;;
+esac
 
 "$ROOT/docker/run-container.sh" \
 	"$ROOT" "$WORK_VOLUME" "$IMAGE" "$PLATFORM"

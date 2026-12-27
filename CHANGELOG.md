@@ -8,6 +8,8 @@
 
 ### Изменено
 
+- PR CI разделён на Linux-прогон и платформенную стадию: `.github/workflows/ci.yml` на push в PR запускает Linux и быстрые проверки (`linux-amd64`, `unit-linux`, `lint`, `harness-sh`, `reference`, `vscode-*`, `catalog-drift`, `skills-check`), а Windows (`windows-msvc`, `windows-msys2`, `windows-full` при Windows-путях) и `unit-macos` вынесены в `.github/workflows/platforms.yml` и запускаются один раз на финальном HEAD перед merge через `workflow_dispatch`. Агрегатор `ci` остался единственным required check; правка `ci.yml` без Windows-путей не запускает `windows-full`. В `linux-amd64` образ собирается через buildx с кэшем слоёв GitHub Actions, а вендорные библиотеки кэшируются через `actions/cache`. `apus-implement` и `AGENTS.md` описывают локальный цикл ревью без промежуточных push, один финальный push, один финальный CI и платформенную стадию (#593).
+
 - Бенчмарки `apus/crypto` и Parser3 убраны из PR CI: шаги `Crypto benchmark`
   и `Parser3 benchmark` в job `linux-amd64` больше не запускаются, потому что
   были информационными и не влияли на статус проверки. Скрипты
