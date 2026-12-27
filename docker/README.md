@@ -5,7 +5,7 @@
 явно в CI и локально:
 
 ```
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
+APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/build.sh
 ```
 
 `apus build` собирает вендорный OpenSSL 3.5 и `gost-engine` из `lib_src/`
@@ -126,9 +126,9 @@ PARSER_VERSION_FORK=1 ./docker/build.sh
 ## baseline
 
 ```sh
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
+APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/baseline.sh
 PLATFORM=linux/amd64 BASELINE_FILE=docker/baseline-x86_64.txt \
-	APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
+	APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/baseline.sh
 ```
 
 `APUS_BUILD_OPTIONS` обязателен: baseline без явного профиля не имеет смысла.
@@ -143,7 +143,6 @@ baseline пишется, size gate пропускается. Baseline пишет
 
 `check-size.sh` выбирает baseline по совпадению `platform:` и `build:` с
 `apus build --print-config`. Если для платформы есть baseline только другого
-профиля, скрипт падает с требованием пересобрать baseline. LTO-профиль без
-своего baseline пропускает size gate с предупреждением и не сравнивается с
-обычным baseline. Лимит — `SIZE_DELTA_LIMIT=102400`. Пустой профиль
-пропускает size gate.
+профиля, скрипт падает с требованием пересобрать baseline; правило
+распространяется и на LTO-профиль. Лимит — `SIZE_DELTA_LIMIT=102400`. Пустой
+профиль пропускает size gate.

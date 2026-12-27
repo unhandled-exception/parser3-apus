@@ -101,7 +101,7 @@ jobs:
     timeout-minutes: 60
     env:
       # The production profile is explicit: apus build has no built-in default.
-      APUS_BUILD_OPTIONS: --strip --with-amqp --with-redis
+      APUS_BUILD_OPTIONS: --strip --lto --with-amqp --with-redis
     steps:
       - uses: actions/checkout@v7
       - name: Set up Docker Buildx

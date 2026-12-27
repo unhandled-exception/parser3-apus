@@ -43,7 +43,7 @@ git branch -u origin/apus-dev apus-dev
 
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`, `--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты) работают как раньше, остальные опции уходят в `configure`. Ключи `--with-system-openssl` и `--with-openssl` удалены: OpenSSL вендорится и всегда собирается из `lib_src/`. `--with-apache` и `--direct-download` намеренно не поддерживаются — см. [`adr/0006-hermetic-apus-build.md`](adr/0006-hermetic-apus-build.md).
 
-`--lto` включает LTO только для C++-кода Parser3; vendored-библиотеки остаются без LTO. Поддерживаются GCC и Clang на Linux и Apple Clang на macOS; `apus build` проверяет компиляцию и линковку и при отсутствии LTO или линкера падает с явной ошибкой. Флаг opt-in, отражается в `build:`, `--print-config`, `build/config-flags` и `build/receipt.txt`; без `--lto` поведение и production profile не меняются. LTO-профиль без своего baseline не сравнивается с обычным baseline в size gate. Сравнение вариантов: `./tools/bench-parser3.sh --variant "o2:-O2" --variant "o2-lto:-O2;--lto"`.
+`--lto` включает LTO только для C++-кода Parser3; vendored-библиотеки остаются без LTO. Поддерживаются GCC и Clang на Linux и Apple Clang на macOS; `apus build` проверяет компиляцию и линковку и при отсутствии LTO или линкера падает с явной ошибкой. Флаг входит в production profile и отражается в `build:`, `--print-config`, `build/config-flags` и `build/receipt.txt`. LTO-профиль сравнивается в size gate только со своим baseline с тем же `build:`. Сравнение вариантов: `./tools/bench-parser3.sh --variant "o2:-O2" --variant "o2-lto:-O2;--lto"`.
 
 На Linux `apus build` всегда добавляет hardening flags — независимо от профиля и без отдельной опции:
 
@@ -87,7 +87,7 @@ DIFF_DIR="$(cygpath -w /usr/bin)" cmd //c run_tests.cmd
 Docker-стенд запускает тот же `apus build` под linux/arm64; профиль тоже задают явно:
 
 ```sh
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
+APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/build.sh
 ```
 
 `--jobs N` работает для bundled-библиотек (включая `rabbitmq-c` через `cmake --parallel`); сам Parser3 собирается последовательно.
@@ -122,8 +122,8 @@ tools/sync-upstream.sh
 Команды и селекторы `apus test` — в [`apus-script.md`](apus-script.md). Устройство и дополнительные детали:
 
 ```sh
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
-APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
+APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/build.sh
+APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/baseline.sh
 ```
 
 - Golden-тесты Parser3 лежат в `parser3/tests`; известные падения окружения перечислены в `docker/known-failures-*.txt`.
@@ -134,7 +134,7 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/baseline.sh
 - Crypto golden: `parser3/tests/apus-NNN-crypto-*.html`.
 - `./tools/bench-crypto.sh` собирает и запускает OpenSSL-only бенчмарк `apus/crypto` (информационно, без порогов). Исторический сравнительный замер `cifra` vs OpenSSL и методика описаны в [`crypto-bench.md`](crypto-bench.md).
 - `./tools/bench-parser3.sh` собирает и сравнивает варианты Parser3 по времени компиляции/выполнения, CPU, wall-clock, памяти и размеру бинарника (информационно, без порогов). Методика, опции и базовый отчёт описаны в [`parser3-bench.md`](parser3-bench.md).
-- Контроль размера: дельта к baseline ≤100 KiB. Для OpenSSL-профиля по одному набору baseline на платформу: `docker/baseline.txt` (arm64) и `docker/baseline-x86_64.txt` (amd64).
+- Контроль размера: дельта к baseline ≤100 KiB. Для production profile по одному набору baseline на платформу: `docker/baseline.txt` (arm64) и `docker/baseline-x86_64.txt` (amd64).
 
 ## Расширение VS Code и скиллы
 

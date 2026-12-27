@@ -12,7 +12,7 @@ WORK_VOLUME=${WORK_VOLUME:-parser3-apus-work}
 # A baseline is a measurement of a specific profile, so require it explicitly:
 # apus build has no implicit profile and a baseline without one is meaningless.
 [ -n "${APUS_BUILD_OPTIONS-}" ] || {
-	echo "baseline: set APUS_BUILD_OPTIONS, e.g. '--strip --with-amqp --with-redis'" >&2
+	echo "baseline: set APUS_BUILD_OPTIONS, e.g. '--strip --lto --with-amqp --with-redis'" >&2
 	exit 1
 }
 export APUS_BUILD_OPTIONS

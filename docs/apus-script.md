@@ -25,7 +25,7 @@
 Профиля по умолчанию нет: `./apus build` без флагов делает обычную несжатую сборку без AMQP, Redis и mail. Production profile задают явно:
 
 ```sh
-./apus build --strip --with-amqp --with-redis
+./apus build --strip --lto --with-amqp --with-redis
 ```
 
 Сборка создаёт или обновляет копию исходников в `build/parser3/`, собирает библиотеки в `lib/<name>/` и устанавливает результат в `bin/` (или в каталог `--prefix`). Отслеживаемый каталог `parser3/` не изменяется.
@@ -34,7 +34,7 @@
 
 ```sh
 ./apus build                                      # минимальная сборка
-./apus build --strip --with-amqp --with-redis     # production profile
+./apus build --strip --lto --with-amqp --with-redis     # production profile
 ./apus build --help                               # все опции
 ./apus build -j 4                                 # параллельная сборка библиотек
 ./apus build --prefix /opt/apus                   # установка в другой каталог
