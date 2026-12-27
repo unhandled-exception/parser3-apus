@@ -1097,7 +1097,7 @@
               "name": "key"
             }
           ],
-          "description": "decrypts legacy ciphertext to bytes\ndo not use for untrusted tokens: AES-CBC with a null IV and no MAC enables a padding oracle if the exception type or message leaks (see docs/legacy.md)",
+          "description": "decrypts legacy ciphertext to bytes\ndo not use for untrusted tokens: AES-CBC with a null IV and no MAC lets attackers probe ciphertext through distinct padding errors visible outside (padding oracle; see docs/legacy.md)",
           "optionsOpen": true
         },
         {

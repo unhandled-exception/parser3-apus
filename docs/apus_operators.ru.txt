@@ -124,7 +124,7 @@ apus/legacy
         шифрует байты как legacy ciphertext: AES-CBC с нулевым IV, PKCS#7, padded base64
     ^apus/legacy:pgAESDecrypt[data;key]
         расшифровывает legacy ciphertext в байты
-        не используйте для недоверенных токенов: AES-CBC с нулевым IV без MAC допускает padding oracle при утечке типа или текста исключения (см. docs/legacy.md)
+        не используйте для недоверенных токенов: AES-CBC с нулевым IV без MAC позволяет подбирать шифртекст по разным ошибкам padding, если они видны снаружи (padding oracle; см. docs/legacy.md)
     старые kebab-имена pg-aes-encrypt и pg-aes-decrypt остаются молчаливыми алиасами до конца миграции
     key — raw key: ровно 16, 24 или 32 байта, выбирает AES-128/192/256; secret и HKDF не используются
     data, key и результат — байты как есть, без транскодирования ($.charset не поддерживается)

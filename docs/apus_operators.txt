@@ -124,7 +124,7 @@ apus/legacy
         encrypts bytes as legacy ciphertext: AES-CBC with null IV, PKCS#7, padded base64
     ^apus/legacy:pgAESDecrypt[data;key]
         decrypts legacy ciphertext to bytes
-        do not use for untrusted tokens: AES-CBC with a null IV and no MAC enables a padding oracle if the exception type or message leaks (see docs/legacy.md)
+        do not use for untrusted tokens: AES-CBC with a null IV and no MAC lets attackers probe ciphertext through distinct padding errors visible outside (padding oracle; see docs/legacy.md)
     old kebab names pg-aes-encrypt and pg-aes-decrypt remain silent aliases until migration ends
     key is a raw key: exactly 16, 24 or 32 bytes, selects AES-128/192/256; secret and HKDF are not used
     data, key and result are bytes as is, without transcoding ($.charset is not supported)
