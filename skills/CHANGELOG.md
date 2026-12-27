@@ -60,9 +60,9 @@
 
 - `parser3-apus`: `apus/crypto:digest` с `$.format[file]` возвращает tainted
   `VFile` (как `math:digest`), форматы `hex`/`base64` остаются clean.
-- `parser3-apus`: предупреждения misuse для `apus/legacy` (padding oracle,
+- `parser3-apus`: предупреждения о неверном использовании `apus/legacy` (padding oracle,
   только миграция, не для недоверенных токенов) и Argon2id
-  (`argonCrypt`/`argonVerify` принимают PHC-строку с `m` до 2 ГиБ;
+  (`argonCrypt`/`argonVerify` принимают хеш-строку Argon2id с `m` до 2 ГиБ;
   ограничивайте частоту и число одновременных проверок).
 - `parser3-apus`: lab-классы на Parser3 подчиняются политике типов из ADR 0008:
   у `apusArgparse` пользовательский `type`-колбэк бросает

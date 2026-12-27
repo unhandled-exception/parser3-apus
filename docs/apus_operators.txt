@@ -75,7 +75,7 @@ apus/crypto
         m 16384..2097152 KiB for generation and validation; recommended profiles:
         RFC 9106 SECOND (64 MiB, t=3, p=4, default) and FIRST (2 GiB, t=1, p=4);
         OWASP 46 MiB/t=1/p=1 and 19 MiB/t=2/p=1
-        do not accept PHC strings from untrusted sources without limiting rate and concurrent checks (m up to 2 GiB; see docs/crypto.md, Argon2id)
+        do not accept Argon2id hash strings from untrusted sources without limiting rate and concurrent checks (m up to 2 GiB; see docs/crypto.md, Argon2id)
         OpenSSL EVP_KDF ARGON2ID with threads=1: p is lanes, computed sequentially
         other algorithms or v != 19 -> apus/crypto: only argon2id is supported / version must be 19
         bad parameters -> apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64
@@ -87,7 +87,7 @@ apus/crypto
         broken phc -> the same errors as argonCrypt; password rules are the same
         recomputes the hash with parameters and password salt from phc; compares via CRYPTO_memcmp
         computed hash and password are wiped (ADR 0013)
-        parameters come from phc, including m up to 2 GiB; do not accept PHC strings from untrusted sources without limiting rate and concurrent checks
+        parameters come from the Argon2id hash string, including m up to 2 GiB; do not accept Argon2id hash strings from untrusted sources without limiting rate and concurrent checks
     ${apus/crypto:versions}
         static field returning a new hash on every access with openssl (runtime OpenSSL version, tainted),
         gostEngine (build-time 3.0.5, tainted) and gostAvailable (clean bool; lazily loads gostprov
