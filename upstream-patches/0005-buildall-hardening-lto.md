@@ -40,6 +40,7 @@
 - При отказе пробника `-D_FORTIFY_SOURCE=3` (обёртка `CC`, отклоняющая этот флаг) сборка печатает предупреждение, выбирает `-D_FORTIFY_SOURCE=2` и завершается успешно; при отказе обоих уровней печатает предупреждение об отключении FORTIFY, сохраняет `-fstack-protector-strong` и `-Wl,-z,relro,-z,now` и собирается.
 - Пользовательские флаги дополняются: при `CFLAGS='-O3 -g' CXXFLAGS='-O1' LDFLAGS='-Wl,--as-needed'` в выводе `-O3 -g -fstack-protector-strong`, `-O1 -fstack-protector-strong` и `-Wl,--as-needed -Wl,-z,relro,-z,now`; при пустых `CFLAGS`/`CXXFLAGS` используется `-g -O2`.
 - `./buildall --lto` с GCC 12 собирает с `-flto=auto -fno-fat-lto-objects` в `CXXFLAGS` и `-flto=auto` в `LDFLAGS`; `CC=clang CXX=clang++ ./buildall --lto` с clang 14.0.6 — с `-flto` в обоих; golden-тесты проходят с теми же 11 отличиями окружения.
+- Размер собранного `src/targets/cgi/parser3` без `--strip`: 19 081 816 байт в сборке по умолчанию, 15 936 784 байт с GCC LTO и 9 856 560 байт с Clang LTO.
 - Подставной `CXX`, сообщающий макросы GCC и падающий на линковке, завершает `./buildall --lto` с кодом 1 и сообщением `buildall: --lto: cannot compile and link ...; check the LTO linker plugin or remove --lto`.
 - `./buildall --with-build-warnings` собирается с предупреждением `"_FORTIFY_SOURCE" redefined` (остаётся уровень 2); `./buildall --help` перечисляет `--lto`.
 
