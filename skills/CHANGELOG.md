@@ -52,6 +52,11 @@
 
 ### Изменено
 
+- `parser3-apus`: синхронизация с upstream — `$MAIN:TAINTED-FILE-PATH-SAFETY`
+  (`none|min|default|max`) задаёт экранирование tainted-фрагментов в файловых
+  путях; `^table.save[append]` проверяет и пишет файл под одной блокировкой и 
+  добавляет имена столбцов только в новый или пустой файл; добавлены
+  `^file:canonical[path]` и `$.bom(true)` у `save`.
 - `parser3-apus`: классы `lab/*` больше не называются экспериментальными,
   это «классы на Parser3».
 - `parser3-apus`: `apus/crypto` — методы переименованы в `genKey` (было

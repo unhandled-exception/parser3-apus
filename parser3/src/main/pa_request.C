@@ -39,7 +39,7 @@
 #include "pa_varray.h"
 #include "pa_code_cache.h"
 
-volatile const char * IDENT_PA_REQUEST_C="$Id: pa_request.C,v 1.495 2026/12/23 13:29:28 moko Exp $" IDENT_PA_REQUEST_H IDENT_PA_REQUEST_CHARSETS_H IDENT_PA_REQUEST_INFO_H IDENT_PA_VCONSOLE_H;
+volatile const char * IDENT_PA_REQUEST_C="$Id: pa_request.C,v 1.505 2026/12/27 00:52:22 moko Exp $" IDENT_PA_REQUEST_H IDENT_PA_REQUEST_CHARSETS_H IDENT_PA_REQUEST_INFO_H IDENT_PA_VCONSOLE_H;
 
 // consts
 
@@ -109,6 +109,7 @@ static const String charsets_name("CHARSETS");
 static const String strict_vars_name("STRICT-VARS");
 static const String prototype_name("OBJECT-PROTOTYPE");
 static const String getter_protected_name("CLASS-GETTER-PROTECTED");
+static const String path_safety_name("TAINTED-FILE-PATH-SAFETY");
 static const String locals_name("LOCALS");
 static const String limits_name("LIMITS");
 static const String loop_limit_name("max_loop");
@@ -131,6 +132,7 @@ static const String response_body_file_name("file");
 
 static const String download_name_upper(DOWNLOAD_NAME_UPPER);
 static const String body_name_upper(BODY_NAME_UPPER);
+static const String status_name_upper("STATUS");
 
 // more static
 
@@ -200,8 +202,9 @@ Request::Request(SAPI_Info& asapi_info, Request_info& arequest_info, String::Lan
 	// private mime types
 	mime_types(0)
 {
-	// $json:array of the previous request handled by this thread
+	// defaults for a new request in this thread: $json:array and $MAIN:TAINTED-FILE-PATH-SAFETY
 	handle_array_default=true;
+	pa_path_safety=PATH_SAFETY_DEFAULT;
 
 	// file_no=0 => unknown
 	file_list+=String::Body("UNKNOWN");
@@ -315,6 +318,15 @@ static void load_charset(HashStringValue::key_type akey, HashStringValue::value_
 				throw Exception(PARSER_RUNTIME, 0, "$MAIN:" exception_name, name.cstr()); \
 		}
 
+static Path_safety path_safety(const String& value) {
+	const char* name=value.cstr();
+	if(!strcasecmp(name, "none")) return PATH_SAFETY_NONE;
+	if(!strcasecmp(name, "min")) return PATH_SAFETY_MIN;
+	if(!*name || !strcasecmp(name, "default")) return PATH_SAFETY_DEFAULT;
+	if(!strcasecmp(name, "max")) return PATH_SAFETY_MAX;
+	throw Exception(PARSER_RUNTIME, &value, "$MAIN:%s must be 'none', 'min', 'default' or 'max'", path_safety_name.cstr());
+}
+
 void Request::configure_admin(VStateless_class& conf_class) {
 	if(configure_admin_done)
 		throw Exception(PARSER_RUNTIME, 0, "parser already configured");
@@ -370,6 +382,9 @@ void Request::configure_admin(VStateless_class& conf_class) {
 			main_class.set_all_vars_local();
 	}, "%s must be bool");
 	VStateless_class::gall_vars_local=all_vars_local;
+
+	if(Value* option=conf_class.get_element(path_safety_name))
+		pa_path_safety=path_safety(option->as_string());
 
 	Value* limits=conf_class.get_element(limits_name);
 
@@ -689,7 +704,7 @@ void Request::use_file_directly(const String& file_spec, bool fail_on_file_absen
 
 		const char* after=target;
 		size_t drlen=strlen(request_info.document_root_path);
-		if(path_cmp(after, request_info.document_root_path, drlen)==0)
+		if(path_cmp(after, request_info.document_root_path, drlen)==0 && after[drlen]=='/')
 			after+=drlen; // to start from document_root/auto.p
 
 		while(const char* before=strchr(after, '/')) {
@@ -820,16 +835,8 @@ const String& Request::relative(const char* apath, const String& relative_name) 
 }
 
 const char* Request::uri_path() {
-	char* uri=pa_strdup(request_info.uri);
-	const char *result=uri;
-	lsplit(uri,'?');
-	if(result && *result)
-		result=unescape_chars(result, strlen(result), &pa_UTF8_charset, UNESCAPE_DEFAULT);
-	if(result && *result)
-		result=Charset::transcode(result, pa_UTF8_charset, charsets.source()).cstr();
-	if(result && *result)
-		return result;
-	return ""; // to match an empty URI in console mode
+	const char* path=uri_to_path(request_info.uri);
+	return *path ? Charset::transcode(path, pa_UTF8_charset, charsets.source()).cstr() : ""; // to match an empty URI in console mode
 }
 
 void Request_info::set_document_root(const char* adocument_root) {
@@ -935,7 +942,7 @@ struct Range
 
 static void parse_range(const String* s, Array<Range> &ar) {
 	const char *p = s->cstr();
-	if(s->starts_with("bytes="))
+	if(!pa_strncasecmp(p, "bytes="))
 		p += 6;
 	Range r;
 	while(*p){
@@ -1002,7 +1009,7 @@ static void send_range(struct stat& /*finfo*/, int f, const String& /*file_spec*
 static void output_pieces(Request& r, bool header_only, const String& filename, uint64_t content_length, Value& date, bool add_last_modified) {
 	SAPI::add_header_attribute(r.sapi_info, "accept-ranges", "bytes");
 
-	const char *range = SAPI::Env::get(r.sapi_info, "HTTP_RANGE");
+	const char *range = r.response.fields().get(status_name_upper) ? 0 : SAPI::Env::get(r.sapi_info, "HTTP_RANGE"); // the explicit status is kept
 
 	if(const char *if_range = range ? SAPI::Env::get(r.sapi_info, "HTTP_IF_RANGE") : 0)
 		if(strcmp(if_range, attributed_meaning_to_string(date, String::L_AS_IS, true).cstr()))
@@ -1060,7 +1067,7 @@ static void output_pieces(Request& r, bool header_only, const String& filename, 
 		SAPI::send_headers(r.sapi_info);
 	} else {
 		Send_range_action_info info = { &r, offset, part_length};
-		file_read_action_under_lock(r.full_disk_path(filename), "send", send_range, &info);
+		file_read_action_under_lock(filename, "send", send_range, &info);
 	}
 }
 
@@ -1075,7 +1082,7 @@ void Request::output_result(VFile* body_file, bool header_only, bool as_attachme
 	Value* vfile = body_file->fields().get(response_body_file_name);
 	Value* vname = body_file->fields().get(name_name);
 
-	const String* sfile = vfile ? &vfile->as_string() : NULL;
+	const String* sfile = vfile ? &full_disk_path(vfile->as_string()) : NULL;
 	const String* sname = vname ? &vname->as_string() : NULL;
 
 	if(sname && *sname == NONAME_DAT)
@@ -1111,6 +1118,11 @@ void Request::output_result(VFile* body_file, bool header_only, bool as_attachme
 		response.fields().put_dont_replace(content_type_name_upper, new VString(*new String(DEFAULT_CONTENT_TYPE)));
 	}
 
+	if(sfile)
+		if(Value* status = response.fields().get(status_name_upper))
+			if(atoi(attributed_meaning_to_string(*status, String::L_AS_IS).cstr())==200)
+				response.fields().remove(status_name_upper); // the default one, can be replaced with 206
+
 	// prepare header: $response:fields without :body, :download and :charset
 	Add_header_attribute_info info(*this);
 	response.fields().for_each<Add_header_attribute_info*>(add_header_attribute, &info);
@@ -1119,7 +1131,8 @@ void Request::output_result(VFile* body_file, bool header_only, bool as_attachme
 		// $response:[download|body][$.file[filespec]] -- optput specified file
 		uint64_t content_length=0;
 		time_t atime=0, mtime=0, ctime=0;
-		file_stat(full_disk_path(*sfile), content_length, atime, mtime, ctime);
+		if((file_stat(*sfile, content_length, atime, mtime, ctime) & S_IFMT)==S_IFDIR) // HEAD does not open the file
+			throw Exception("file.read", sfile, "read failed: %s (%d)", strerror(EISDIR), EISDIR);
 
 		VDate* vdate=0;
 		if(Value* v=body_file->fields().get("mdate")) {

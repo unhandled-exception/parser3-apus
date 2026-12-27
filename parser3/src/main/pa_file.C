@@ -17,7 +17,7 @@
 #include <direct.h>
 #endif
 
-volatile const char * IDENT_PA_FILE_C="$Id: pa_file.C,v 1.22 2026/12/14 01:06:31 moko Exp $" IDENT_PA_FILE_H;
+volatile const char * IDENT_PA_FILE_C="$Id: pa_file.C,v 1.31 2026/12/27 01:04:27 moko Exp $" IDENT_PA_FILE_H;
 
 // a tainted path scheme (file://, http:// or parser://) would be accepted
 //#define IGNORE_FILE_PREFIX_LANGUAGES
@@ -34,7 +34,8 @@ volatile const char * IDENT_PA_FILE_C="$Id: pa_file.C,v 1.22 2026/12/14 01:06:31
 #ifdef WIN32
 
 bool is_os_absolute_path(const String& path) {
-	return is_os_absolute_path(path.cstr());
+	return is_os_absolute_path(path.cstr())
+		&& (pa_path_safety!=PATH_SAFETY_MAX || path.check_lang(String::L_AS_IS, 0, 2 /* C: or \\ */));
 }
 
 bool is_os_absolute_path(const char* path) {
@@ -354,6 +355,9 @@ bool file_read_action_under_lock(const String& file_spec, const char* action_nam
 
 			check_safe_mode(finfo, file_spec, fname);
 
+			if((finfo.st_mode & S_IFMT)==S_IFDIR) // opened, but cannot be read
+				throw Exception("file.read", &file_spec, "read failed: %s (%d)", strerror(EISDIR), EISDIR);
+
 			action(finfo, f, file_spec, context);
 		} catch(...) {
 			pa_unlock(f);close(f);
@@ -384,14 +388,14 @@ void create_dir_for_file(const String& file_spec) {
 }
 
 bool file_write_action_under_lock(const String& file_spec, const char* action_name, File_write_action action, void *context,
-				bool as_text, bool do_append, bool do_block, bool fail_on_lock_problem) {
+				uint flags, bool do_block, bool fail_on_lock_problem) {
 
 	const char* fname=file_spec.taint_cstr(String::L_FILE_SPEC);
 	int f;
 	if(access(fname, W_OK)!=0) // no
 		create_dir_for_file(file_spec);
 
-	if((f=pa_open(fname, O_CREAT | O_RDWR | (as_text ? _O_TEXT : _O_BINARY) | (do_append ? O_APPEND : 0), 0664))>=0) { // not O_TRUNC: the file is cut after the action, see below
+	if((f=pa_open(fname, O_CREAT | O_RDWR | (flags & PA_TEXT ? _O_TEXT : _O_BINARY) | (flags & PA_APPEND ? O_APPEND : 0), 0664))>=0) { // not O_TRUNC: the file is cut after the action, see below
 		int pa_errno=do_block ? pa_lock_exclusive_blocking(f) : pa_lock_exclusive_nonblocking(f);
 		if(pa_errno!=0) {
 			Exception e("file.lock", &file_spec, "exclusive lock failed: %s (%d)%s", strerror(pa_errno), pa_errno, actual_filename(file_spec, fname));
@@ -409,13 +413,13 @@ bool file_write_action_under_lock(const String& file_spec, const char* action_na
 #endif
 			action(f, context);
 		} catch(...) {
-			if(!do_append)
+			if(!(flags & PA_APPEND))
 				PA_UNUSED int ignore_result=pa_ftruncate(f, pa_lseek(f, 0, SEEK_CUR)); // one cannot use O_TRUNC, read lower
 			pa_unlock(f);close(f);
 			rethrow;
 		}
 		
-		if(!do_append)
+		if(!(flags & PA_APPEND))
 			PA_UNUSED int ignore_result=pa_ftruncate(f, pa_lseek(f, 0, SEEK_CUR)); // O_TRUNC truncates even exclusevely write-locked file [thanks to Igor Milyakov <virtan@rotabanner.com> for discovering]
 		pa_unlock(f);close(f);
 		return true;
@@ -428,7 +432,9 @@ bool file_write_action_under_lock(const String& file_spec, const char* action_na
 struct File_write_action_info {
 	const char* str;
 	size_t length;
-	size_t empty_file_bom_length; // skipped if the file is not empty
+	bool append;
+	const char* bom; // skipped if the file is not empty
+	size_t header_length; // skipped if the file has a text, ends with the line break
 };
 #endif
 
@@ -439,17 +445,22 @@ static const char* bytes_left(size_t rest) {
 	return rest ? pa_strcat(", ", pa_uitoa(rest), " bytes left") : "";
 }
 
-static void file_write_action(int f, void *context) {
-	File_write_action_info& info=*static_cast<File_write_action_info *>(context);
+// no text in the file, only the BOM or nothing
+static bool is_empty_text(int f, uint64_t size) {
+	char buf[3];
+	if(size>sizeof(buf))
+		return false;
+	pa_lseek(f, 0, SEEK_SET);
+	ssize_t result=read(f, buf, sizeof(buf));
+	if(result<0)
+		return false;
+	char* body=buf;
+	size_t length=result;
+	Charsets::checkBOM(body, length, 0);
+	return !length;
+}
 
-	const char* data=info.str;
-	size_t left=info.length;
-
-	if(info.empty_file_bom_length && pa_lseek(f, 0, SEEK_END)>0){ // file is not empty
-		data+=info.empty_file_bom_length;
-		left-=info.empty_file_bom_length;
-	}
-
+static void file_write_data(int f, const char* data, size_t left) {
 	while(left) {
 		size_t portion=min(left, (size_t)FILE_WRITE_CHUNK_SIZE);
 		ssize_t written=write(f, data, portion);
@@ -462,39 +473,72 @@ static void file_write_action(int f, void *context) {
 	}
 }
 
+static void file_write_action(int f, void *context) {
+	File_write_action_info& info=*static_cast<File_write_action_info *>(context);
+
+	size_t skip=0;
+	int64_t size=info.append ? (int64_t)pa_lseek(f, 0, SEEK_END) : 0; // -1 for a pipe
+
+	if(size>0) {
+		if(info.header_length && !is_empty_text(f, size)) {
+			char last='\n';
+			pa_lseek(f, size-1, SEEK_SET);
+			PA_UNUSED ssize_t ignore_result=read(f, &last, 1);
+			skip=info.header_length-(last=='\n' ? 0 : 1); // a file without the last line break gets the one of the header
+		}
+	} else if(info.bom)
+		file_write_data(f, info.bom, strlen(info.bom));
+
+	file_write_data(f, info.str+skip, info.length-skip);
+}
+
 void file_write(
 				Request_charsets& charsets,
 				const String& file_spec,
 				const char* data,
 				size_t size,
-				bool as_text,
-				bool do_append,
-				Charset* asked_charset) {
+				uint flags,
+				Charset* asked_charset,
+				size_t header_length) {
 
-	size_t empty_file_bom_length=0;
+	const char* bom=0;
 
-	if(as_text && asked_charset){
+	if((flags & PA_TEXT) && asked_charset){
 		String::C body=String::C(data, size);
 		if(asked_charset==&pa_UTF16_charset){
-			body=Charsets::encodeUTF16(Charset::transcode(body, charsets.source(), pa_UTF8_charset), true /* with BOM */);
-			if(do_append)
-				empty_file_bom_length=2; // skipped if the file is not empty
-			as_text=false; // under Windows text mode would add \r
+			body=Charsets::encodeUTF16(Charset::transcode(body, charsets.source(), pa_UTF8_charset));
+			bom=UTF16_BOM;
+			flags&=~PA_TEXT; // under Windows text mode would add \r
 		} else
 			body=Charset::transcode(body, charsets.source(), *asked_charset);
 		data=body.str;
 		size=body.length;
 	};
 
-	File_write_action_info info={data, size, empty_file_bom_length};
+	if((flags & PA_BOM) && !bom){ // UTF-16 always has it
+		if(!(flags & PA_TEXT) || !(asked_charset ? *asked_charset : charsets.source()).isUTF8())
+			throw Exception(PARSER_RUNTIME, &file_spec, "bom option can be used with UTF-8 text only");
+		bom=UTF8_BOM;
+	}
+
+	if(bom) { // not twice, if the data starts with it
+		size_t length=strlen(bom);
+		if(size>=length && memcmp(data, bom, length)==0) {
+			data+=length;
+			size-=length;
+			if(header_length>=length)
+				header_length-=length;
+		}
+	}
+
+	File_write_action_info info={data, size, (flags & PA_APPEND)!=0, bom, header_length};
 
 	file_write_action_under_lock(
 		file_spec,
 		"write",
 		file_write_action,
 		&info,
-		as_text,
-		do_append);
+		flags);
 }
 
 static size_t get_dir(char* fname, size_t helper_length){
@@ -525,7 +569,7 @@ bool entry_exists(const String& file_spec) {
 static bool entry_ifdir(char *fname, bool need_dir) {
 	if(need_dir){
 		size_t size=strlen(fname);
-		while(size) {
+		while(size>1) { // the root is kept
 			char c=fname[size-1];
 			if(c=='/')
 				fname[--size]=0;
@@ -536,7 +580,7 @@ static bool entry_ifdir(char *fname, bool need_dir) {
 
 	struct stat finfo;
 	if(entry_exists(fname, &finfo)) {
-		bool is_dir=(finfo.st_mode&S_IFDIR) != 0;
+		bool is_dir=(finfo.st_mode & S_IFMT)==S_IFDIR;
 		return is_dir==need_dir;
 	}
 	return false;
@@ -606,7 +650,7 @@ void file_move(const String& old_spec, const String& new_spec, bool keep_empty_d
 			&old_spec, "rename to '%s' failed: %s (%d)%s", new_spec_cstr, strerror(errno), errno, actual_filename(old_spec, old_spec_cstr));
 
 	if(!keep_empty_dirs)
-		rmdir(old_spec, 1);
+		rmdir(old_spec.trim(String::TRIM_END, "/"), 1); // a directory can be moved as dir/
 }
 
 
@@ -646,20 +690,20 @@ bool file_executable(const String& file_spec) {
 	return access(file_spec.taint_cstr(String::L_FILE_SPEC), X_OK)==0;
 }
 
-bool file_stat(const String& file_spec, uint64_t& rsize, time_t& ratime, time_t& rmtime, time_t& rctime, bool fail_on_read_problem) {
+uint file_stat(const String& file_spec, uint64_t& rsize, time_t& ratime, time_t& rmtime, time_t& rctime, bool fail_on_read_problem) {
 	const char* fname=file_spec.taint_cstr(String::L_FILE_SPEC);
 	struct stat finfo;
 	if(pa_stat(fname, &finfo)!=0) {
 		if(fail_on_read_problem)
 			throw Exception("file.missing", &file_spec, "getting file size failed: %s (%d)%s", strerror(errno), errno, actual_filename(file_spec, fname));
 		else
-			return false;
+			return 0;
 	}
 	rsize=finfo.st_size;
 	ratime=(time_t)finfo.st_atime;
 	rmtime=(time_t)finfo.st_mtime;
 	rctime=(time_t)finfo.st_ctime;
-	return true;
+	return finfo.st_mode;
 }
 
 size_t check_file_size(uint64_t size, const String* file_spec){

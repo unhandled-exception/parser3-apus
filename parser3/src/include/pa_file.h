@@ -8,7 +8,7 @@
 #ifndef PA_FILE_H
 #define PA_FILE_H
 
-#define IDENT_PA_FILE_H "$Id: pa_file.h,v 1.10 2026/11/27 23:56:54 moko Exp $"
+#define IDENT_PA_FILE_H "$Id: pa_file.h,v 1.14 2026/12/27 00:52:22 moko Exp $"
 
 #include "pa_common.h"
 
@@ -40,6 +40,15 @@ FILE *pa_fopen(const char *pathname, const char *mode);
 #define pa_lseek lseek
 
 #endif
+
+/// $MAIN:TAINTED-FILE-PATH-SAFETY: what is encoded as _XX in tainted parts of file paths, each level adds to the previous one
+enum Path_safety {
+	PATH_SAFETY_NONE,
+	PATH_SAFETY_MIN, ///< '\', except for windows, where it always was a separator
+	PATH_SAFETY_DEFAULT, ///< control characters
+	PATH_SAFETY_MAX ///< '/', '\' everywhere and '..'
+};
+extern THREAD_LOCAL Path_safety pa_path_safety;
 
 /// the path should not be '/'-normalized yet, as \\server would become the web path //server
 #ifdef WIN32
@@ -121,6 +130,9 @@ File_read_result file_load(Request& r, const String& file_spec, bool as_text, Ha
 
 typedef void (*File_write_action)(int f, void *context);
 
+/// file writing flags
+enum { PA_TEXT=1, PA_APPEND=2, PA_BOM=4 /* UTF-8 BOM, in a new or empty file only */ };
+
 /**
 	lock specified file exclusively, do actions under lock.
 	throws an exception in case of problems
@@ -133,8 +145,7 @@ bool file_write_action_under_lock(
 				const char* action_name,
 				File_write_action action,
 				void *context,
-				bool as_text=false,
-				bool do_append=false,
+				uint flags=0,
 				bool do_block=true,
 				bool fail_on_lock_problem=true);
 
@@ -144,9 +155,9 @@ void file_write(
 				const String& file_spec,
 				const char* data,
 				size_t size,
-				bool as_text,
-				bool do_append=false,
-				Charset* asked_charset=0);
+				uint flags,
+				Charset* asked_charset=0,
+				size_t header_length=0); // the column names at the start of data, they are appended to a file without a text only
 
 // delete specified file; throws an exception in case of problems
 bool file_delete(const String& file_spec, bool fail_on_problem=true, bool keep_empty_dirs=false);
@@ -165,7 +176,7 @@ bool symlink_exists(const String& file_spec);
 const String* file_exist(const String& path, const String& name);
 bool file_executable(const String& file_spec);
 
-bool file_stat(const String& file_spec, uint64_t& rsize, time_t& ratime, time_t& rmtime, time_t& rctime, bool fail_on_read_problem=true);
+uint file_stat(const String& file_spec, uint64_t& rsize, time_t& ratime, time_t& rmtime, time_t& rctime, bool fail_on_read_problem=true); // st_mode, 0 on a problem
 size_t check_file_size(uint64_t size, const String* file_spec);
 
 size_t stdout_write(const void *buf, size_t size);

@@ -2206,6 +2206,22 @@
           "optionsOpen": true
         },
         {
+          "name": "canonical",
+          "callSyntax": "static",
+          "arity": {
+            "min": 1,
+            "max": 1
+          },
+          "signature": "^file:canonical[web path]",
+          "parameters": [
+            {
+              "name": "web path"
+            }
+          ],
+          "description": "web path in the canonical form, as $request:path is, it can be compared directly\n^file:canonical[../a/b/../c/./d.txt] => /a/c/d.txt",
+          "optionsOpen": true
+        },
+        {
           "name": "cgi",
           "callSyntax": "dynamic",
           "arity": {
@@ -2640,7 +2656,7 @@
             "min": 2,
             "max": 3
           },
-          "signature": "^file.save[text|binary;filename[;$.charset[which charset to save in] $.append(false)]]",
+          "signature": "^file.save[text|binary;filename[;$.charset[which charset to save in] $.append(false) $.bom(false)]]",
           "parameters": [
             {
               "name": "text"
@@ -2655,6 +2671,9 @@
             },
             {
               "name": "append"
+            },
+            {
+              "name": "bom"
             }
           ],
           "optionsOpen": false
@@ -5854,6 +5873,10 @@
             },
             {
               "name": "append"
+            },
+            {
+              "name": "bom",
+              "description": "starts a new or empty file with the UTF-8 BOM"
             }
           ],
           "optionsOpen": false
@@ -6367,7 +6390,7 @@
             "min": 1,
             "max": 3
           },
-          "signature": "^table.save[[nameless|append;]path[;options, see load]]",
+          "signature": "^table.save[[nameless|append;]path[;options, see load, $.bom(true)]]",
           "parameters": [
             {
               "name": "nameless",
@@ -6385,8 +6408,13 @@
               "optional": true
             }
           ],
-          "description": "saves the table to a file",
-          "optionsOpen": true
+          "description": "saves the table to a file, append adds the column names to a new or empty file only",
+          "options": [
+            {
+              "name": "bom"
+            }
+          ],
+          "optionsOpen": false
         },
         {
           "name": "select",

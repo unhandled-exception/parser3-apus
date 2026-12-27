@@ -25,7 +25,7 @@
 #include "pa_vregex.h"
 #include "pa_version.h"
 
-volatile const char * IDENT_FILE_C="$Id: file.C,v 1.326 2026/12/23 02:40:12 moko Exp $";
+volatile const char * IDENT_FILE_C="$Id: file.C,v 1.338 2026/12/27 00:44:36 moko Exp $";
 
 // defines
 
@@ -133,8 +133,7 @@ static const String::Body cdate_name("cdate");
 // methods
 
 static void _save(Request& r, MethodParams& params) {
-	bool do_append=false;
-	bool is_text=VFile::is_text_mode(params.as_string(0, MODE_MUST_BE_STRING));
+	uint flags=VFile::is_text_mode(params.as_string(0, MODE_MUST_BE_STRING)) ? PA_TEXT : 0;
 	const String& file_name=params.as_file_name(1);
 
 	Charset* asked_charset=0;
@@ -146,7 +145,13 @@ static void _save(Request& r, MethodParams& params) {
 				valid_options++;
 			}
 			if(Value* vappend=options->get(MODE_APPEND)){
-				do_append=r.process(*vappend).as_bool();
+				if(r.process(*vappend).as_bool())
+					flags|=PA_APPEND;
+				valid_options++;
+			}
+			if(Value* vbom=options->get(PA_BOM_NAME)){
+				if(r.process(*vbom).as_bool())
+					flags|=PA_BOM;
 				valid_options++;
 			}
 			if(valid_options != options->count())
@@ -154,7 +159,7 @@ static void _save(Request& r, MethodParams& params) {
 		}
 
 	// save
-	GET_SELF(r, VFile).save(r.charsets, r.full_disk_path(file_name), is_text, do_append, asked_charset);
+	GET_SELF(r, VFile).save(r.charsets, r.full_disk_path(file_name), flags, asked_charset);
 }
 
 static void _delete(Request& r, MethodParams& params) {
@@ -204,8 +209,8 @@ static void _rmdir(Request& r, MethodParams& params) {
 }
 
 static void _move(Request& r, MethodParams& params) {
-	Value& vfrom_file_name=params.as_no_junction(0, "from file name must not be code");
-	Value& vto_file_name=params.as_no_junction(1, "to file name must not be code");
+	const String& from_file_name=params.as_file_name(0);
+	const String& to_file_name=params.as_file_name(1);
 	bool keep_empty_dirs=false;
 
 	if(params.count()>2)
@@ -221,8 +226,8 @@ static void _move(Request& r, MethodParams& params) {
 
 	// move
 	file_move(
-		r.full_disk_path(vfrom_file_name.as_string()),
-		r.full_disk_path(vto_file_name.as_string()),
+		r.full_disk_path(from_file_name),
+		r.full_disk_path(to_file_name),
 		keep_empty_dirs);
 }
 
@@ -254,15 +259,15 @@ struct Copy_target_info {
 };
 #endif
 
-// the source is opened first: a missing one leaves the target untouched
-static void copy_open_target(struct stat&, int from_file, const String&, void *context) {
+// the source is opened first: a missing one or a directory leaves the target untouched
+static void copy_open_target(struct stat& /*finfo*/, int from_file, const String& /*from_spec*/, void *context) {
 	Copy_target_info& info=*static_cast<Copy_target_info *>(context);
-	file_write_action_under_lock(*info.to_spec, "copy", copy_process_target, &from_file, false /*as text*/, info.append);
+	file_write_action_under_lock(*info.to_spec, "copy", copy_process_target, &from_file, info.append ? PA_APPEND : 0);
 }
 
 static void _copy(Request& r, MethodParams& params) {
-	Value& vfrom_file_name=params.as_no_junction(0, "from file name must not be code");
-	Value& vto_file_name=params.as_no_junction(1, "to file name must not be code");
+	const String& from_file_name=params.as_file_name(0);
+	const String& to_file_name=params.as_file_name(1);
 
 	bool append=false;
 	if(params.count()>2)
@@ -276,8 +281,8 @@ static void _copy(Request& r, MethodParams& params) {
 				throw Exception(PARSER_RUNTIME, 0, CALLED_WITH_INVALID_OPTION);
 		}
 
-	String from_spec = r.full_disk_path(vfrom_file_name.as_string());
-	const String& to_spec = r.full_disk_path(vto_file_name.as_string());
+	String from_spec = r.full_disk_path(from_file_name);
+	const String& to_spec = r.full_disk_path(to_file_name);
 
 	Copy_target_info info={&to_spec, append};
 	file_read_action_under_lock(from_spec, "copy", copy_open_target, &info);
@@ -428,11 +433,11 @@ static void _create(Request& r, MethodParams& params) {
 }
 
 static void _stat(Request& r, MethodParams& params) {
-	const String& lfile_name=params.as_file_name(0);
+	const String& lfile_name=r.full_disk_path(params.as_file_name(0));
 
 	uint64_t size;
 	time_t atime, mtime, ctime;
-	file_stat(r.full_disk_path(lfile_name), size, atime, mtime, ctime);
+	file_stat(lfile_name, size, atime, mtime, ctime);
 	
 	VFile& self=GET_SELF(r, VFile);
 
@@ -861,8 +866,7 @@ static void _lock(Request& r, MethodParams& params) {
 			"lock",
 			lock_execute_body,
 			&info,
-			false /*as text*/,
-			true /*append: nothing is written, the file is not truncated*/);
+			PA_APPEND /*nothing is written, the file is not truncated*/);
 }
 
 static size_t afterlastslash(const String& str) {
@@ -877,8 +881,11 @@ static size_t afterlastslash(const String& str, size_t right) {
 
 // absolute web path or null when outside of document_root
 static const String* web_path(Request& r, const String& file_spec, bool fail_on_problem) {
-	if(file_spec.first_char()=='/') // already absolute, just changing backslashes
-		return &backslashes_to_slashes(file_spec);
+	if(file_spec.first_char()=='/') { // already absolute, just changing backslashes
+		const String& path=backslashes_to_slashes(file_spec);
+		if(path.first_char()=='/') // a tainted one can be encoded
+			return &path;
+	}
 
 	// /some/page.html: ^file:fullpath[a.gif] => /some/a.gif
 	const String* disk_path=fail_on_problem ? &r.full_disk_path(file_spec) : r.real_disk_path(file_spec);
@@ -909,6 +916,10 @@ static void _find(Request& r, MethodParams& params) {
 	else {
 		const String& name=backslashes_to_slashes(file_name);
 		file_spec=name.first_char()=='/' ? &name : &r.relative(r.uri_path(), name);
+
+		if(file_spec->first_char()!='/') // console mode: no uri to start from
+			if(const String* path=web_path(r, *file_spec, false))
+				file_spec=path;
 	}
 
 	if(file_spec) {
@@ -923,11 +934,25 @@ static void _find(Request& r, MethodParams& params) {
 		const String& dirname=file_spec->mid(0, last_slash!=STRING_NOT_FOUND?last_slash:0);
 		const String& basename=file_spec->mid(last_slash!=STRING_NOT_FOUND?last_slash+1:0, file_spec->length());
 
+		size_t left=0; // directories to pass by, as they are left by ..
 		size_t rpos=dirname.is_empty()?0:dirname.length()-1;
 		while((rpos=dirname.rskipchars("/", 0, rpos))!=STRING_NOT_FOUND){
 			size_t slash=dirname.strrchr('/', rpos);
 			if(slash==STRING_NOT_FOUND)
 				break;
+
+			// /a/b/../x: the next after /a/b/../ is /a/, not /a/b/
+			const String& name=dirname.mid(slash+1, rpos+1);
+			if(name=="..")
+				left++;
+			else if(left && name!=".")
+				left--;
+
+			rpos=slash;
+			bool root=dirname.rskipchars("/", 0, slash)==STRING_NOT_FOUND;
+			if(left && !root) // the document root is always checked
+				continue;
+
 			String test_name;
 			test_name << dirname.mid(0, slash+1);
 			test_name << basename;
@@ -935,7 +960,6 @@ static void _find(Request& r, MethodParams& params) {
 				r.write(test_name);
 				return;
 			}
-			rpos=slash;
 		}
 	}
 
@@ -1034,6 +1058,12 @@ static void _fullpath(Request& r, MethodParams& params) {
 
 static void _diskpath(Request& r, MethodParams& params) {
 	r.write(r.full_disk_path(params.as_file_spec(0)));
+}
+
+static void _canonical(Request& r, MethodParams& params) {
+	const String& path=params.as_file_spec(0);
+	const char* cpath=path.cstr();
+	r.write(*new String(canonical_path(*cpath=='/' ? cpath : pa_strcat("/", cpath)), path.check_lang(String::L_AS_IS, 0, path.length()) ? String::L_AS_IS : String::L_TAINTED));
 }
 
 static void _sql_string(Request& r, MethodParams&) {
@@ -1313,7 +1343,7 @@ MFile::MFile(): Methoded("file") {
 	add_native_method("create", Method::CT_DYNAMIC, _create, 1, 4);
 
 	// ^file.save[mode;file-name]
-	// ^file.save[mode;file-name; $.charset[...] $.append(false) ]
+	// ^file.save[mode;file-name; $.charset[...] $.append(false) $.bom(false) ]
 	add_native_method("save", Method::CT_DYNAMIC, _save, 2, 3);
 
 	// ^file:delete[file-name]
@@ -1372,6 +1402,8 @@ MFile::MFile(): Methoded("file") {
 	add_native_method("fullpath", Method::CT_STATIC, _fullpath, 1, 1);
 	// /some/page.html: ^file:diskpath[a.gif] => /document/root/some/a.gif, file:// and C:\ resolved as well
 	add_native_method("diskpath", Method::CT_STATIC, _diskpath, 1, 1);
+	// ^file:canonical[../a/b/../c/./d.txt] => /a/c/d.txt
+	add_native_method("canonical", Method::CT_STATIC, _canonical, 1, 1);
 
 	// ^file.sql-string[]
 	add_native_method("sql-string", Method::CT_DYNAMIC, _sql_string, 0, 0);
