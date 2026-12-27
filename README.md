@@ -52,7 +52,7 @@
 ```sh
 git clone --branch v0.6.0 https://github.com/unhandled-exception/parser3-apus.git
 cd parser3-apus
-./apus build --strip --with-amqp --with-redis
+./apus build --strip --lto --with-amqp --with-redis
 ./apus version
 ```
 
@@ -62,7 +62,7 @@ cd parser3-apus
 git clone https://github.com/unhandled-exception/parser3-apus.git
 cd parser3-apus
 git checkout apus-dev
-./apus build --strip --with-amqp --with-redis
+./apus build --strip --lto --with-amqp --with-redis
 ./apus version
 ```
 
@@ -71,9 +71,9 @@ git checkout apus-dev
 ## Сборка
 
 ```sh
-./apus build                                      # минимальная сборка
-./apus build --strip --with-amqp --with-redis     # production profile
-./apus build --help                               # все опции
+./apus build                                            # минимальная сборка
+./apus build --strip --lto --with-amqp --with-redis     # production profile
+./apus build --help                                     # все опции
 ```
 
 Скрипт собирает Parser3/Apus из вендорных исходников, включая OpenSSL 3.5.10 и `gost-engine` v3.0.5; системный OpenSSL и `libssl-dev` не нужны. Полное описание опций и переменных окружения — в [`docs/apus-script.md`](docs/apus-script.md).
@@ -85,7 +85,7 @@ git checkout apus-dev
 ```sh
 git fetch --tags
 git checkout v0.6.0
-./apus build --strip --with-amqp --with-redis
+./apus build --strip --lto --with-amqp --with-redis
 ./apus version
 ```
 
@@ -95,7 +95,7 @@ git checkout v0.6.0
 git fetch origin
 git checkout apus-dev
 git pull --ff-only
-./apus build --strip --with-amqp --with-redis
+./apus build --strip --lto --with-amqp --with-redis
 ./apus version
 ```
 

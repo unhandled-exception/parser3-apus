@@ -22,6 +22,12 @@
 
 ### Изменено
 
+- Production profile теперь включает `--lto`: штатная и CI-сборка идут
+  с `./apus build --strip --lto --with-amqp --with-redis`, LTO применяется
+  только к C++-коду Parser3. Файлы `docker/baseline*.txt` получили новые
+  метрики LTO-профиля, а size gate больше не пропускает LTO-профиль без
+  своего baseline (#603).
+
 - Standalone-патчи в `upstream-patches/` получили сквозную нумерацию:
   `0001-sha2-strict-aliasing` сохраняет номер `0001`, бывший
   `0001-macos-response-timeout` перенумерован

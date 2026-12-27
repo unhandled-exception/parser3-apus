@@ -16,7 +16,7 @@ chmod +x "$fakebin/docker"
 run_build() {
 	: > "$log"
 	assert_exit 0 env PATH="$fakebin:$PATH" DOCKER_LOG="$log" \
-		APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' "$@" \
+		APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' "$@" \
 		"$ROOT/docker/build.sh"
 	first_line=$(sed -n 1p "$log")
 }
@@ -34,7 +34,7 @@ assert_contains "$first_line" "--cache-to=type=gha,mode=max" "gha cache to"
 assert_contains "$first_line" "--load" "buildx loads the image"
 
 assert_exit 1 env PATH="$fakebin:$PATH" DOCKER_LOG="$log" \
-	APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' DOCKER_BUILD_CACHE=bogus \
+	APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' DOCKER_BUILD_CACHE=bogus \
 	"$ROOT/docker/build.sh"
 assert_contains "$LAST_OUTPUT" "unsupported DOCKER_BUILD_CACHE" "unsupported cache value rejected"
 

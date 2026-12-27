@@ -24,18 +24,17 @@ esac
 
 cat > "$sandbox/docker/baseline.txt" <<EOF
 platform: $platform
-build: --strip --with-amqp --with-redis
+build: --strip
 parser3_bytes: 1000
 EOF
 
 assert_exit 1 env SIZE_BUILD="--strip --with-amqp" \
 	sh "$sandbox/docker/check-size.sh" "$bin"
-assert_contains "$LAST_OUTPUT" "baseline build" "non-LTO mismatch still fails"
+assert_contains "$LAST_OUTPUT" "baseline build" "non-LTO mismatch fails"
 
-assert_exit 0 env SIZE_BUILD="--strip --lto --with-amqp --with-redis" \
+assert_exit 1 env SIZE_BUILD="--strip --lto --with-amqp --with-redis" \
 	sh "$sandbox/docker/check-size.sh" "$bin"
-assert_contains "$LAST_OUTPUT" "LTO" "LTO profile is not compared with non-LTO baseline"
-assert_contains "$LAST_OUTPUT" "skipping" "LTO profile skips size gate without baseline"
+assert_contains "$LAST_OUTPUT" "baseline build" "LTO without its own baseline fails"
 
 cat > "$sandbox/docker/baseline-lto.txt" <<EOF
 platform: $platform

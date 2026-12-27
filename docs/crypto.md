@@ -527,11 +527,11 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 #### Сборка
 
 ```sh
-./apus build --strip --with-amqp --with-redis
+./apus build --strip --lto --with-amqp --with-redis
 ```
 
 - `./apus build` собирает вендорные OpenSSL 3.5.10 и `gost-engine` v3.0.5 из `lib_src/` (архивы сверяются по `SHA256SUMS`); системный OpenSSL и `libssl-dev` не нужны. `cmake`, `make` и `perl` обязательны всегда. Сборка идёт офлайн; версия OpenSSL в заголовках сверяется с версией вендорного архива (`OPENSSL_VERSION_STR`), а `configure` без `OPENSSL_DIR` из `apus build` завершается ошибкой — откатов и автоопределения нет. Описание остальных флагов сборки — в [`apus-script.md`](apus-script.md).
-- Production profile (`--strip --with-amqp --with-redis`) остаётся прежним, crypto-флаг в него не входит. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL вендорится и собирается всегда.
+- Production profile (`--strip --lto --with-amqp --with-redis`) не содержит crypto-флага. Старые флаги `--with-system-openssl` и `--with-openssl` удалены: сборка отвергает их и подсказывает, что OpenSSL вендорится и собирается всегда.
 - Runtime-раскладка на Unix: `bin/parser3` и `bin/lib/libcrypto.so.3` (macOS — `libcrypto.3.dylib`) + `bin/lib/gostprov.so` (`gostprov.dylib` на macOS); RPATH указывает на `$ORIGIN/lib` (macOS — `@loader_path/lib`). `libssl` собирается только для CMake `gost-engine` и в поставку не входит. `--prefix` переносит весь `bin/` целиком; каталог `bin/lib/` управляется сборкой.
 - AES-GCM, AES-CBC, ГОСТ Кузнечик-MGM, HKDF-SHA256 и HMAC-SHA256 работают через OpenSSL EVP/fetch API (`EVP_CIPHER_fetch`, `EVP_KDF_fetch`, `EVP_MAC_fetch`, `NULL` propq); имя дайджеста `SHA256` передаётся в HKDF и HMAC строкой, без отдельного `EVP_MD_fetch`. Провайдеры и `openssl.cnf` настраивает OpenSSL; FIPS-специфичного кода в Apus нет.
 - ГОСТ-провайдер `gostprov` загружается лениво на первом ГОСТ-вызове или при чтении `${apus/crypto:versions}`: `OSSL_PROVIDER_set_default_search_path` указывает на каталог бинарника (`<dir>/lib` на Unix, каталог `parser3.exe` на Windows), затем вызывается `OSSL_PROVIDER_load(NULL, "gostprov")`; перед сменой пути загружается провайдер `default`. Конфигурации в `auto.p` нет. На старте Parser3 провайдер не проверяется; при недоступном или несовместимом провайдере вызовы ГОСТ дают статическую ошибку `apus/crypto: GOST provider is not available` без пути и OpenSSL error stack, а поле `gostAvailable` хеша `${apus/crypto:versions}` возвращает `false`. Отсутствие файла `libcrypto` — ошибка загрузчика ОС.

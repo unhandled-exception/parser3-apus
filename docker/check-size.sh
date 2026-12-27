@@ -6,9 +6,7 @@
 # Baseline lookup: docker/baseline*.txt files whose `platform:` and `build:`
 # match the current platform and `apus build --print-config`. No platform
 # baseline -> skip; a platform baseline for another profile -> fail with the
-# profile mismatch (rebuild baseline for the profile), except an LTO profile
-# without its own matching baseline: skip with a warning, never compare LTO
-# with a non-LTO baseline.
+# profile mismatch (rebuild baseline for the profile).
 set -eu
 
 HERE=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
@@ -49,12 +47,6 @@ if [ -z "$baseline" ]; then
 		echo "size: no baseline for $platform ($arch), skipping"
 		exit 0
 	fi
-	case " $current_build " in
-		*" --lto "*)
-			echo "size: no baseline for LTO profile [$current_build], skipping (LTO binary is not compared with non-LTO baseline)" >&2
-			exit 0
-			;;
-	esac
 	reference_build=$(awk 'sub(/^build:[ \t]*/, "") { print; exit }' "$first_platform_baseline")
 	echo "size: baseline build [$reference_build] != current build [$current_build]" >&2
 	echo "size: rebuild baseline for this profile" >&2

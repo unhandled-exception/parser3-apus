@@ -111,7 +111,7 @@ _Avoid_: эталон, вторая реализация
 ## Сборка
 
 **production profile**:
-Набор флагов `apus build` (`--strip --with-amqp --with-redis`), которым Parser3 собирается локально и в CI. Не дефолт: набор передаётся явно.
+Набор флагов `apus build` (`--strip --lto --with-amqp --with-redis`), которым Parser3 собирается локально и в CI. Не дефолт: набор передаётся явно.
 _Avoid_: prod build, release build, buildall profile
 
 **hardening flags**:
