@@ -6,12 +6,11 @@
 
 ## Активные патчи
 
-- [`0003-string-boundary-methods.patch`](./0003-string-boundary-methods.patch) —
-  описание: [`0003-string-boundary-methods.md`](./0003-string-boundary-methods.md),
-  для Redmine: [`0003-string-boundary-methods.textile`](./0003-string-boundary-methods.textile).
-- [`0004-new-delete-abort.patch`](./0004-new-delete-abort.patch) —
-  описание: [`0004-new-delete-abort.md`](./0004-new-delete-abort.md),
-  для Redmine: [`0004-new-delete-abort.textile`](./0004-new-delete-abort.textile).
+| Патч | О чём патч | Описание | Redmine |
+| --- | --- | --- | --- |
+| [0003-string-boundary-methods.patch](./0003-string-boundary-methods.patch) | Проверка и удаление префикса и суффикса строки | [0003-string-boundary-methods.md](./0003-string-boundary-methods.md) | [0003-string-boundary-methods.textile](./0003-string-boundary-methods.textile) |
+| [0004-new-delete-abort.patch](./0004-new-delete-abort.patch) | Сборка с `_GLIBCXX_ASSERTIONS` без ошибок линковки | [0004-new-delete-abort.md](./0004-new-delete-abort.md) | [0004-new-delete-abort.textile](./0004-new-delete-abort.textile) |
+| [0005-buildall-hardening-lto.patch](./0005-buildall-hardening-lto.patch) | Сборка Parser3 с hardening-флагами и LTO в buildall | [0005-buildall-hardening-lto.md](./0005-buildall-hardening-lto.md) | [0005-buildall-hardening-lto.textile](./0005-buildall-hardening-lto.textile) |
 
 ## История
 
