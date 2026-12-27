@@ -25,6 +25,8 @@ Commands:
             (apus build --help lists all options)
   test      run test suites: unit, sh, golden, ref, lint, sanitize
             (apus test --help lists selectors)
+  dist      package built bin/ into a release archive
+            (apus dist --help lists options)
   version   print the Apus version
   help      print this help
 
@@ -42,6 +44,9 @@ case "$cmd" in
 		;;
 	test)
 		exec sh "$ROOT/tools/apus/test.sh" "$@"
+		;;
+	dist)
+		exec sh "$ROOT/tools/apus/dist.sh" "$@"
 		;;
 	version|-v|--version)
 		version=$(apus_version) || exit 1

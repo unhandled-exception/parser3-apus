@@ -1,0 +1,28 @@
+# Baseline failures of full Parser3 on macOS arm64 (macos-latest),
+# built with the production profile (no mailreceive).
+# CI fails only on failures that are not listed here.
+# Format: <test number> <reason>
+# Tests must still produce outputs; a missing output is always a failure.
+# A different failure inside a listed test is not detected; remove entries when fixed.
+# An entry that passes is reported as FIXED and is not an error.
+
+# Platform/network baseline entries shared with the other allowlists.
+022 vcs: golden expects a CVS directory
+216 vcs: golden expects a CVS directory
+379 network: live www.parser.ru test server response differs from golden
+419 http: Last-Modified is checkout time
+461 fs: directory stat row differs
+490 build profile has no mailreceive: mail:parse unavailable
+493 build profile has no mailreceive: mail:parse unavailable
+
+# macOS-specific differences.
+019 gd: GIF image output differs on macOS
+264 exec: argv quoting differs with macOS sh
+305 inet: macOS resolver returns no IPv6 ::1 record for the test host
+370 exec: stdin/length handling differs on macOS
+389 inet: macOS resolver returns IPv4-mapped address for the test host
+441 exec: argv quoting differs with macOS sh
+448 status: macOS has no resource limits
+482 exec: argv quoting differs with macOS sh
+apus-016-crypto-digest file digest taint differs on macOS
+apus-017-digest-file-taint file taint differs on macOS

@@ -49,6 +49,19 @@ apus_vendored_version() {
 	printf '%s' "$_base"
 }
 
+# Release version for archive names: SemVer from VERSION (for example 0.7.0
+# or 0.7.0-dev), never the full <base>-apus-<version> string.
+apus_release_version() {
+	_version=$(tr -d '\r\n' < "$ROOT/VERSION")
+	[ -n "$_version" ] || { echo "VERSION is empty" >&2; return 1; }
+	if ! printf '%s\n' "$_version" |
+		grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+		echo "VERSION is not a SemVer release version: $_version" >&2
+		return 1
+	fi
+	printf '%s' "$_version"
+}
+
 apus_default_jobs() {
 	getconf _NPROCESSORS_ONLN 2>/dev/null ||
 		sysctl -n hw.ncpu 2>/dev/null ||

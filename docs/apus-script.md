@@ -1,8 +1,8 @@
 # Скрипт `apus`
 
-`./apus` — входная точка Apus для сборки, тестов и версии. Скрипт лежит в корне репозитория, работает из любого каталога и вызывает команды из `tools/apus/`.
+`./apus` — входная точка Apus для сборки, тестов, упаковки и версии. Скрипт лежит в корне репозитория, работает из любого каталога и вызывает команды из `tools/apus/`.
 
-Команды: `apus build`, `apus test`, `apus version`, `apus help`. Внутреннее устройство сборки и тестов описано в [`development.md`](development.md).
+Команды: `apus build`, `apus test`, `apus dist`, `apus version`, `apus help`. Внутреннее устройство сборки, упаковки и тестов описано в [`development.md`](development.md).
 
 ## Содержание
 
@@ -15,6 +15,9 @@
 - [apus test](#apus-test)
   - [Селекторы](#селекторы)
   - [Примеры](#примеры-1)
+- [apus dist](#apus-dist)
+  - [Опции](#опции)
+  - [Раскладка архива](#раскладка-архива)
 - [apus version](#apus-version)
 - [apus help](#apus-help)
 
@@ -137,6 +140,50 @@
 ```
 
 Сборка VS Code-расширения в `apus test` не входит: у `vscode.ext/` свои команды, см. [`vscode.ext/DEVELOPMENT.md`](../vscode.ext/DEVELOPMENT.md).
+
+## apus dist
+
+Упаковывает готовый результат сборки в релизный архив тем же скриптом, который
+использует release workflow:
+
+```sh
+./apus dist [--platform PLATFORM] [--input DIR] [--output DIR] [--strip]
+./apus dist --help
+```
+
+По умолчанию команда берёт `bin/` и пишет архив в `dist/`; имя файла —
+`apus-<X.Y.Z>-<platform>.<ext>`, версия — SemVer из `VERSION`, платформа по
+умолчанию определяется по хосту. Команда проверяет обязательные файлы
+входного каталога и падает, если какого-либо из них нет; лишние файлы `bin/`
+(например, `auto.p`, `parser3.log`, пользовательские скрипты) в архив не
+попадают. После создания проверяются верхний каталог, обязательные файлы и
+отсутствие путей вне него.
+
+### Опции
+
+| Опция | Что делает |
+|---|---|
+| `--platform NAME` | `linux-x86_64`, `macos-arm64` или `windows-ucrt64-x86_64`; по умолчанию платформа хоста. |
+| `--input DIR` | Готовый каталог сборки: `bin/` для Unix или плоский каталог с `parser3.exe` и DLL для Windows. |
+| `--output DIR` | Каталог для архива; по умолчанию `dist/`. |
+| `--strip` | Запустить `strip` для бинарника и вендорных библиотек или DLL перед упаковкой. |
+| `--help`, `-h` | Показать справку по `apus dist`. |
+
+### Раскладка архива
+
+Внутри — один верхний каталог `apus-<X.Y.Z>-<platform>/`:
+
+- Unix: `parser3`, `charsets/`, `auto.p.dist`, `lib/` с `libcrypto` и
+  `gostprov`, `LICENSE.md`, `THIRD_PARTY_NOTICES.md`;
+- Windows: `parser3.exe`, все несистемные runtime-DLL рядом в корне,
+  `charsets/`, `auto.p.dist`, `LICENSE.md`, `THIRD_PARTY_NOTICES.md` (без
+  каталога `lib/`).
+
+Для Windows входной каталог готовит `tools/windows/build.sh --lto --stage DIR`;
+на Unix входной каталог — результат `./apus build` (production profile
+включает `--strip`). Smoke-проверка распакованного архива выполняется
+скриптом `tools/apus/dist-smoke.sh`; правила релиза и матрица платформ — в
+[`agents/release.md`](agents/release.md) и [ADR 0022](adr/0022-apus-release-artifacts.md).
 
 ## apus version
 

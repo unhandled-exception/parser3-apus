@@ -1,0 +1,275 @@
+name: apus-release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apus-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate version and tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(tr -d '\r\n' < VERSION)"
+          if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "VERSION is not a SemVer release version: $version" >&2
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "tag $GITHUB_REF_NAME does not match VERSION $version" >&2
+              exit 1
+            fi
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version=$version event=$GITHUB_EVENT_NAME ref=$GITHUB_REF_NAME"
+
+  linux:
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      APUS_BUILD_OPTIONS: --strip --lto --with-amqp --with-redis
+      PARSER_VERSION_FORK: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and test linux-x86_64 in Debian bookworm
+        env:
+          DOCKER_BUILD_CACHE: gha
+          BASE_IMAGE: debian:bookworm-slim
+          PLATFORM: linux/amd64
+          WORK_VOLUME: ${{ runner.temp }}/apus-linux-work
+        run: |
+          set -eu
+          mkdir -p "$WORK_VOLUME"
+          ./docker/build.sh
+      - name: Run golden tests
+        run: |
+          set -eu
+          rm -rf bin
+          cp -R "${{ runner.temp }}/apus-linux-work/bin" bin
+          ./apus test golden
+      - name: Package linux-x86_64 archive
+        run: ./apus dist --platform linux-x86_64 --input bin --output dist --strip
+      - name: Smoke-test archive
+        run: |
+          sh tools/apus/dist-smoke.sh --platform linux-x86_64 \
+            --archive "dist/apus-${{ needs.meta.outputs.version }}-linux-x86_64.tar.gz"
+      - name: Upload linux archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-linux-x86_64
+          path: dist/apus-${{ needs.meta.outputs.version }}-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  macos:
+    needs: meta
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      PARSER_VERSION_FORK: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ensure cmake is available
+        run: |
+          set -eu
+          command -v cmake >/dev/null 2>&1 || brew install cmake
+      - name: Build and test macos-arm64
+        run: |
+          set -eu
+          ./apus build --strip --lto --with-amqp --with-redis
+          ./apus test golden
+      - name: Package macos-arm64 archive
+        run: ./apus dist --platform macos-arm64 --input bin --output dist --strip
+      - name: Smoke-test archive
+        run: |
+          sh tools/apus/dist-smoke.sh --platform macos-arm64 \
+            --archive "dist/apus-${{ needs.meta.outputs.version }}-macos-arm64.tar.gz"
+      - name: Upload macos archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-macos-arm64
+          path: dist/apus-${{ needs.meta.outputs.version }}-macos-arm64.tar.gz
+          if-no-files-found: error
+
+  windows:
+    needs: meta
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            base-devel
+            mingw-w64-ucrt-x86_64-gcc
+            perl
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-pcre2
+            mingw-w64-ucrt-x86_64-libxml2
+            mingw-w64-ucrt-x86_64-libxslt
+            mingw-w64-ucrt-x86_64-hiredis
+            mingw-w64-ucrt-x86_64-cmake
+            diffutils
+            zip
+            unzip
+      - name: Build and stage windows-ucrt64-x86_64
+        shell: msys2 {0}
+        run: ./tools/windows/build.sh --lto --stage build/release-input
+      - name: Set timezone to GMT+3
+        shell: pwsh
+        run: tzutil /s "Russian Standard Time"
+      - name: Run tests/run_tests.cmd and check-tests.sh
+        shell: msys2 {0}
+        run: |
+          set -eu
+          ROOT=$(pwd)
+          cd parser3/tests
+          export DIFF_DIR="$(cygpath -w /usr/bin)"
+          if ! cmd //c run_tests.cmd > /tmp/run_tests.log 2>&1; then
+            tail -50 /tmp/run_tests.log
+            exit 1
+          fi
+          tail -5 /tmp/run_tests.log
+          cd "$ROOT"
+          KNOWN_FAILURES="$ROOT/docker/known-failures-windows.txt" sh docker/check-tests.sh
+      - name: Package windows-ucrt64-x86_64 archive
+        shell: msys2 {0}
+        run: ./apus dist --platform windows-ucrt64-x86_64 --input build/release-input --output dist --strip
+      - name: Smoke-test archive without MSYS2/UCRT64 runtime
+        shell: msys2 {0}
+        run: |
+          set -eu
+          PATH="/usr/bin:/c/Windows/System32:/c/Windows"
+          export PATH
+          sh tools/apus/dist-smoke.sh --platform windows-ucrt64-x86_64 \
+            --archive "dist/apus-${{ needs.meta.outputs.version }}-windows-ucrt64-x86_64.zip"
+      - name: Upload windows archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-ucrt64-x86_64
+          path: dist/apus-${{ needs.meta.outputs.version }}-windows-ucrt64-x86_64.zip
+          if-no-files-found: error
+
+  checksums:
+    needs: [meta, linux, macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download release archives
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: release-*
+          merge-multiple: true
+      - name: Build SHA256SUMS
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          archives="apus-$VERSION-linux-x86_64.tar.gz apus-$VERSION-macos-arm64.tar.gz apus-$VERSION-windows-ucrt64-x86_64.zip"
+          for archive in $archives; do
+            [ -f "$archive" ] || { echo "missing release asset: $archive" >&2; exit 1; }
+          done
+          # shellcheck disable=SC2086
+          sha256sum $archives > SHA256SUMS
+          cat SHA256SUMS
+      - name: Upload SHA256SUMS
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-SHA256SUMS
+          path: dist/SHA256SUMS
+          if-no-files-found: error
+
+  publish:
+    needs: [meta, linux, macos, windows, checksums]
+    if: needs.meta.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download release assets
+        uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: release-*
+          merge-multiple: true
+      - name: Verify release assets
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -l
+          archives="apus-$VERSION-linux-x86_64.tar.gz apus-$VERSION-macos-arm64.tar.gz apus-$VERSION-windows-ucrt64-x86_64.zip"
+          for archive in $archives; do
+            [ -f "$archive" ] || { echo "missing release asset: $archive" >&2; exit 1; }
+          done
+          [ -f SHA256SUMS ] || { echo "missing SHA256SUMS" >&2; exit 1; }
+          sha256sum -c SHA256SUMS
+      - name: Build release notes
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          notes="$GITHUB_WORKSPACE/release-notes.md"
+          awk -v section="## [$VERSION]" '
+            index($0, section " - ") == 1 {f=1; next}
+            /^## \[/ || /^\[[^]]*\]: / {if(f)exit}
+            f' "$GITHUB_WORKSPACE/CHANGELOG.md" > "$notes"
+          [ -s "$notes" ] || { echo "CHANGELOG section for $VERSION is empty" >&2; exit 1; }
+          cat >> "$notes" <<EOF
+
+          ## Установка
+
+          Скачайте архив для своей платформы со страницы релиза и распакуйте:
+
+          - Linux x86_64: \`apus-$VERSION-linux-x86_64.tar.gz\`
+          - macOS arm64: \`apus-$VERSION-macos-arm64.tar.gz\`
+          - Windows x86_64 (UCRT64): \`apus-$VERSION-windows-ucrt64-x86_64.zip\`
+
+          Проверьте контрольные суммы по файлу \`SHA256SUMS\`.
+          EOF
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          gh release create "$tag" \
+            --title "Apus $VERSION" \
+            --notes-file "$GITHUB_WORKSPACE/release-notes.md" \
+            --verify-tag \
+            "dist/apus-$VERSION-linux-x86_64.tar.gz" \
+            "dist/apus-$VERSION-macos-arm64.tar.gz" \
+            "dist/apus-$VERSION-windows-ucrt64-x86_64.zip" \
+            dist/SHA256SUMS
