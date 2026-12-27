@@ -1,13 +1,25 @@
 # Changelog
 
 Все заметные изменения форка `parser3-apus`. Формат — Keep a Changelog,
-версии — SemVer. Релизы — source-only: тег в git и страница GitHub Release без
-бинарных артефактов (ADR 0012, `docs/agents/release.md`).
+версии — SemVer. Релизы публикуются с готовыми архивами для Linux, macOS и
+Windows (ADR 0022, `docs/agents/release.md`).
 
 ## [Не выпущено]
 
 ### Добавлено
 
+- Релизные артефакты Apus: команда `./apus dist` упаковывает готовый `bin/` в
+  архив с именем `apus-<X.Y.Z>-<platform>.<ext>`, а workflow
+  `.github/workflows/apus-release.yml` собирает архивы для `linux-x86_64`,
+  `macos-arm64` и `windows-ucrt64-x86_64` с production profile и `--lto`,
+  прогоняет тесты и smoke-проверку распакованных архивов, формирует
+  `SHA256SUMS` и по тегу `v*` создаёт GitHub Release с тремя архивами и
+  `SHA256SUMS`; `workflow_dispatch` собирает архивы и `SHA256SUMS` без
+  Release. Windows-сборка получила `--lto` и подготовку входных файлов для
+  упаковки, Linux собирается в `debian:bookworm-slim`, macOS — с
+  `MACOSX_DEPLOYMENT_TARGET=13.0`. README переведён на установку из архивов,
+  ADR 0012 переведён в статус superseded, добавлен ADR 0022, зафиксированы минимумы
+  glibc/`GLIBCXX` со ссылкой на #605 (#599).
 - Встроенный класс `string`: методы `startswith[prefix]` и `endswith[suffix]`
   проверяют начало и конец строки, а `removeprefix[prefix]` и
   `removesuffix[suffix]` удаляют одно вхождение префикса/суффикса (семантика

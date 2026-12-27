@@ -26,6 +26,7 @@ unit/build*/
 /bin/
 /build/
 /lib/
+/dist/
 
 # Local VS Code workspaces
 *.code-workspace

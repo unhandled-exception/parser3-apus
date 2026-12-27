@@ -73,6 +73,8 @@ pacman -S --needed base-devel mingw-w64-ucrt-x86_64-gcc perl \
 
 Скрипт собирает Boehm GC, rabbitmq-c, OpenSSL 3.5 и `gost-engine` из `lib_src/` (пакетов `mingw-w64-ucrt-x86_64-gc` и `mingw-w64-ucrt-x86_64-rabbitmq-c` в репозитории UCRT64 нет), берёт PCRE2, libxml2/libxslt и hiredis из `/ucrt64` и собирает Parser3 в копии `build/windows/parser3`. Перед `configure` скрипт вызывает `tools/windows/adapt-mingw.sh`, который применяет MinGW-адаптацию только к этой копии и проверяет каждый ожидаемый шаблон; отслеживаемый `parser3/` остаётся чистым, кроме тестовых `run_tests.cmd` и `cat-windows.sh` (ADR 0019). Бинарник — `build/windows/parser3/src/targets/cgi/parser3.exe`; рядом с ним лежат `libcrypto-3-x64.dll` и `gostprov.dll`, а в строке версии обязательны токены `openssl/<ver>` и `gost-engine/<ver>`. Safe mode отключён, как в MSVC-сборке: у Windows нет POSIX-владельцев файлов. Legacy-проекты VS2008 (`parser3.sln`, `.vcproj`) не используются.
 
+Флаг `--lto` включает LTO только для C++-кода Parser3 той же пробой компиляции, линковки и запуска, что и `apus build` (общий `tools/apus/lto.sh`): GCC получает `-flto=auto -fno-fat-lto-objects`, Clang — `-flto`, те же флаги уходят в линковку; вендорные библиотеки остаются без LTO. Флаг `--stage DIR` после сборки раскладывает входные файлы для `apus dist`: `parser3.exe`, вендорные `libcrypto` и `gostprov`, несистемные runtime-DLL из `/ucrt64/bin` (включая транзитивные зависимости), `charsets/` и `auto.p.dist`; release workflow вызывает `tools/windows/build.sh --lto --stage build/release-input`, затем `./apus dist --strip` очищает бинарник и DLL при упаковке.
+
 Тесты запускает `parser3/tests/run_tests.cmd` из MSYS2-оболочки:
 
 ```sh
@@ -126,7 +128,7 @@ APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/build.sh
 APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/baseline.sh
 ```
 
-- Golden-тесты Parser3 лежат в `parser3/tests`; известные падения окружения перечислены в `docker/known-failures-*.txt`.
+- Golden-тесты Parser3 лежат в `parser3/tests`; известные падения окружения перечислены в `docker/known-failures-*.txt` (для macOS arm64 — `docker/known-failures-arm64.txt`).
 - C/C++ unit-тесты (`unit/`) собираются напрямую, без полной сборки Parser: `unit/test.h` — мини-фреймворк, `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг. Локально запускайте `make -C unit test` (или `./apus test unit`) и `make -C unit check-sanitize` (или `./apus test sanitize`, ASan+UBSan). Python/Go reference implementations проверяет отдельный CI job `reference`.
 - Скрипт `unit/sh/t-unit-lists.sh` сверяет списки тестов в `unit/Makefile`, `unit/build-msvc.cmd` и `tools/lint-apus.sh`.
 - Coverage-отчёты: `unit/build-coverage/gcov.txt` и `*.gcov`; для адаптера — `build/parser3/src/classes/apus_crypto.C.gcov`. Цифры покрытия зависят от компилятора и платформы, сравнивать их между собой нельзя. Для отчёта `--html` нужен `gcovr`.
@@ -162,11 +164,36 @@ GitHub Actions: `changes` в `.github/workflows/ci.yml` вычисляет об
 
 Полная Windows-сборка Parser3 лежит в отдельном workflow `.github/workflows/windows-full.yml` (`windows-full`): он вызывается из `platforms.yml` при Windows-путях, запускается по тегу `v*` и вручную через `workflow_dispatch`. В агрегаторе `platforms` он учитывается как path-filtered (skipped — успех, падение при запуске — красный PR). Локально основной цикл — `linux/arm64` в Docker.
 
+Релизные архивы собирает отдельный workflow `.github/workflows/apus-release.yml`: он запускается по `push` тега `v*` и вручную через `workflow_dispatch`. Он не входит в PR CI: по тегу три параллельных job’а собирают архивы для `linux-x86_64` (Docker, `debian:bookworm-slim`), `macos-arm64` (нативный `macos-latest`, `MACOSX_DEPLOYMENT_TARGET=13.0`) и `windows-ucrt64-x86_64` (MSYS2/UCRT64), прогоняют тесты и smoke-проверку распакованных архивов, затем job `checksums` формирует `SHA256SUMS`. По тегу `v*` job `publish` создаёт GitHub Release с тремя архивами и `SHA256SUMS`; на `workflow_dispatch` публикация не выполняется. Подробности — в [`agents/release.md`](agents/release.md) и [ADR 0022](adr/0022-apus-release-artifacts.md).
+
 Правки только документации не требуют полных CI-проверок; локальный набор проверок описан в [`agents/docs-style.md`](agents/docs-style.md), раздел «Проверки правок документации».
 
 ## Версионирование и релизы
 
-Релизы Apus выходят только в исходниках (source-only): бинарников, архивов и установщиков нет. Правила и обоснование — [ADR 0012](adr/0012-apus-releases.md), чек-лист выпуска — [`agents/release.md`](agents/release.md). Merge, тег и GitHub Release выполняются только по явной команде владельца.
+Релизы Apus включают готовые архивы для `linux-x86_64`, `macos-arm64` и
+`windows-ucrt64-x86_64`; установка — скачать архив, распаковать и запустить
+`parser3`. Сборка из исходников остаётся документированной альтернативой.
+Правила и обоснование описаны в [ADR 0022](adr/0022-apus-release-artifacts.md)
+(ADR 0012 сохранён как superseded), чек-лист выпуска лежит в [`agents/release.md`](agents/release.md).
+Merge, тег и GitHub Release выполняются только по явной команде владельца.
+
+Локальная упаковка готового `bin/` — `./apus dist`; тот же скрипт
+`tools/apus/dist.sh` вызывает release workflow. Имя архива —
+`apus-<X.Y.Z>-<platform>.<ext>`, версия берётся из `VERSION` как SemVer, а не
+из полной строки версии. Внутри — один верхний каталог
+`apus-<X.Y.Z>-<platform>/` с бинарником, `charsets/`, `auto.p.dist`,
+runtime-библиотеками, `LICENSE.md` и `THIRD_PARTY_NOTICES.md`; исходники,
+`lab/`, документация и тесты не входят.
+
+Linux-архив требует glibc ≥ 2.34 и GLIBCXX ≥ 3.4.21:
+минимумы сняты `readelf --version-info` с собранного архива. Архив собран на
+Debian 12; проверка на российских дистрибутивах и формулировки о поддержке
+ведутся в #605, «поддерживается» пишется только для проверенных ОС.
+macOS-архив рассчитан на macOS 13+ (arm64), Windows-архив — на Windows 10+
+x86_64 с UCRT в составе ОС.
+Smoke-проверка распакованного архива проверяет `parser3 -h` с ожидаемой строкой
+версии, минимальный скрипт Parser3, `charsets/` и загрузку вендорных
+`libcrypto` и `gostprov` (`tools/apus/dist-smoke.sh`).
 
 Версия форка хранится в `VERSION` в формате SemVer, тег релиза — `v<версия>`. Строка версии собирается из `VERSION` и `parser3/configure.ac`, но не из git, поэтому архив без `.git` даёт то же значение:
 
@@ -177,15 +204,15 @@ GitHub Actions: `changes` в `.github/workflows/ci.yml` вычисляет об
 - Тег `v<версия>` ставят на merge-коммит релизного PR с `VERSION = <версия>`. `master` — upstream-база, fork-коммиты туда не идут.
 - Сразу после тега `VERSION` поднимают до следующей `-dev`-версии (например, `0.7.0-dev`), чтобы `apus-dev` не выдавал себя за выпущенный релиз.
 - В версиях 0.x совместимость не гарантируется: ломающие изменения возможны в minor.
-- Команды установки и обновления релиза в README (`git clone --branch vX.Y.Z`, `git checkout vX.Y.Z`) обновляет релизный PR; обновление существующего чекаута до релиза и переход на текущий head описаны в README.
+- Команды установки и обновления релиза из исходников в README (`git clone --branch vX.Y.Z`, `git checkout vX.Y.Z`) обновляет релизный PR; установка из архива и обновление существующего чекаута описаны в README.
 
 ### Процедура выпуска
 
 Полный чек-лист — в [`agents/release.md`](agents/release.md); ниже — порядок действий.
 
-1. Релизный PR из `feature/<iid>-release-<X.Y.Z>` в `apus-dev`: `VERSION` = `X.Y.Z`, секция `[X.Y.Z] - <дата>` в `CHANGELOG.md` и новая пустая `[Не выпущено]` с ссылками сравнения, тег `vX.Y.Z` в блоках «Быстрый старт» и «Обновление релиза» README, `vscode.ext/packages/catalog/src/builtin-meta.json` генератором каталога (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`), строка тикета в `docs/plan/parser3-apus.md`. До merge проверяют `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`, `unit/sh/t-release.sh`, `code-review` и CI PR.
-2. После merge ставят annotated-тег `vX.Y.Z` на merge-коммит и пушат его. Тег запускает workflow `windows-full`; перед GitHub Release дожидаются зелёного прогона.
-3. GitHub Release публикуют с заголовком `Apus X.Y.Z` и телом из секции CHANGELOG плюс блок «Установка» (`git clone --branch vX.Y.Z`, `./apus build`, `./apus version`); assets и флаг pre-release не добавляют.
+1. Релизный PR из `feature/<iid>-release-<X.Y.Z>` в `apus-dev`: `VERSION` = `X.Y.Z`, секция `[X.Y.Z] - <дата>` в `CHANGELOG.md` и новая пустая `[Не выпущено]` с ссылками сравнения, тег `vX.Y.Z` в блоках сборки из исходников и обновления релиза README, `vscode.ext/packages/catalog/src/builtin-meta.json` генератором каталога (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`), строка тикета в `docs/plan/parser3-apus.md`. До merge проверяют `./apus version` = `<base>-apus-X.Y.Z`, `./apus test`, `unit/sh/t-release.sh`, `code-review` и CI PR.
+2. После merge ставят annotated-тег `vX.Y.Z` на merge-коммит и пушат его. Тег запускает workflow `apus-release`: он собирает и проверяет три архива, после успеха всех платформ создаёт GitHub Release с release notes из `CHANGELOG.md`, блоком «Установка» и ассетами (три архива и `SHA256SUMS`); `windows-full` также запускается по тегу как независимая проверка Windows. Дождитесь зелёного `apus-release` и появления Release.
+3. Проверочная сборка без публикации запускается через `workflow_dispatch` workflow `apus-release`; Release при этом не создаётся.
 4. Отдельный bump-PR поднимает `VERSION` до следующей `-dev`-версии по SemVer, обновляет примеры текущей dev-версии в `docs/development.md`, `docs/apus-script.md` и `docker/README.md`, `vscode.ext/packages/catalog/src/builtin-meta.json` генератором каталога (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`), помечает строку релиза в `docs/plan` как `done` и закрывает issue релиза. Релизные примеры с тегом не трогают.
 
 ## Самостоятельные upstream-патчи

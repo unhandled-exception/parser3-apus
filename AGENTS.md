@@ -100,8 +100,9 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 ### Releases
 
-Policy — `docs/adr/0012-apus-releases.md`, procedure — `docs/agents/release.md`.
-Merge, tag and GitHub Release happen only on an explicit owner command.
+Policy — `docs/adr/0022-apus-release-artifacts.md` (ADR 0012 superseded),
+procedure — `docs/agents/release.md`. Merge, tag and GitHub Release happen
+only on an explicit owner command.
 
 ### Production hosts
 

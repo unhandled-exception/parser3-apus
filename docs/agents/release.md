@@ -1,7 +1,8 @@
 # Выпуск релиза Apus
 
-Релизы Apus — source-only: annotated-тег, секция в `CHANGELOG.md` и страница
-GitHub Release без assets. Правила и обоснование — ADR 0012. Merge, тег и
+Релизы Apus включают готовые архивы для Linux x86_64, macOS arm64 и Windows
+x86_64 (UCRT64); установка — скачать архив и распаковать. Правила и
+обоснование — ADR 0022 (ADR 0012 сохранён как superseded). Merge, тег и
 публикация Release выполняются **только по явной команде владельца**.
 
 CHANGELOG и release notes ведутся на русском (как и пользовательская
@@ -19,8 +20,10 @@ CHANGELOG и release notes ведутся на русском (как и пол�
   `[Не выпущено]`; ссылки на сравнение — от предыдущего тега
   (`[X.Y.Z] = v<предыдущая>...vX.Y.Z`; для первого релиза —
   `parser3-base...vX.Y.Z`), `[Не выпущено] = vX.Y.Z...apus-dev`;
-- `README.md`: в блоках «Быстрый старт» и «Обновление релиза» заменить тег
-  `vX.Y.Z` в строках `git clone --branch vX.Y.Z` и `git checkout vX.Y.Z`;
+- `README.md`: в блоке «Быстрый старт» заменить версию в именах архивов и
+  каталога, а в блоке «Сборка из исходников» и разделе «Обновление релиза» —
+  тег `vX.Y.Z` в строках `git clone --branch vX.Y.Z` и
+  `git checkout vX.Y.Z`;
 - `vscode.ext/packages/catalog/src/builtin-meta.json`: обновить `apusVersion` генератором каталога (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`);
 - `docs/plan/parser3-apus.md`: строка тикета, порядок, блок «Релизы».
 
@@ -43,28 +46,34 @@ git push origin vX.Y.Z
 Merge и тег делаются в один день: в CHANGELOG дата — день тега. Если тег в
 день merge невозможен, дата правится в релизном PR **до** merge; после merge
 дата не меняется, тег не переставляется. Тег `v*` запускает workflow
-`windows-full` (полная сборка Parser3 в MSYS2/UCRT64 и `run_tests.cmd`);
-дождитесь зелёного прогона перед созданием GitHub Release.
+`apus-release`: он собирает три архива с production profile и `--lto`,
+прогоняет тесты и smoke-проверку распакованных архивов и создаёт GitHub Release после
+успеха всех трёх платформ. Workflow `windows-full` также запускается по тегу и
+остаётся независимой полной проверкой Windows.
 
 ## 3. GitHub Release
 
+Release создаёт job `publish` workflow `apus-release` после успешных сборок,
+проверок всех трёх платформ и формирования `SHA256SUMS` job’ом `checksums`:
+
+- заголовок `Apus X.Y.Z`;
+- release notes — секция `[X.Y.Z]` из `CHANGELOG.md` и блок «Установка»;
+- ассеты — `apus-X.Y.Z-linux-x86_64.tar.gz`,
+  `apus-X.Y.Z-macos-arm64.tar.gz`,
+  `apus-X.Y.Z-windows-ucrt64-x86_64.zip` и `SHA256SUMS`;
+- без флага pre-release и без подписи артефактов.
+
+После push тега проверьте прогон:
+
 ```sh
-tag=vX.Y.Z
-version=${tag#v}
-awk -v section="## [$version]" '
-	index($0, section " - ") == 1 {f=1; next}
-	/^## \[/ || /^\[[^]]*\]: / {if(f)exit}
-	f' CHANGELOG.md > /tmp/notes.md
-cat >> /tmp/notes.md <<EOF
-
-## Установка
-
-Только исходники: \`git clone --branch $tag\`, \`./apus build\`, \`./apus version\`.
-EOF
-gh release create "$tag" --title "Apus ${tag#v}" --notes-file /tmp/notes.md --verify-tag
+gh run list --workflow apus-release --limit 1
+gh release view "vX.Y.Z"
 ```
 
-Assets не прикладывать, флаг pre-release не ставить.
+Проверочная сборка без создания Release запускается вручную
+(`workflow_dispatch` на нужной ветке или теге): workflow собирает три архива,
+прогоняет тесты и smoke-проверку, формирует `SHA256SUMS` и не создаёт
+Release. При падении любого job’а Release не создаётся.
 
 ## 4. Bump после релиза
 
@@ -79,9 +88,9 @@ Assets не прикладывать, флаг pre-release не ставить.
 (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:generate`); релизные примеры с тегом (`--branch vX.Y.Z`,
 `git checkout vX.Y.Z`) не трогать.
 
-## 5. Проверка тега
+## 5. Проверка релиза
 
-В чистом каталоге:
+В чистом каталоге сборка из исходников:
 
 ```sh
 git clone --branch vX.Y.Z https://github.com/unhandled-exception/parser3-apus.git
@@ -89,6 +98,15 @@ cd parser3-apus && ./apus build && ./apus version
 ```
 
 Ожидается `<base>-apus-X.Y.Z`; CHANGELOG в checkout содержит секцию `X.Y.Z`.
+
+Релизные архивы:
+
+1. Скачать со страницы GitHub Release три архива и `SHA256SUMS`.
+2. Проверить суммы: `sha256sum -c SHA256SUMS` (в каталоге с архивами).
+3. Распаковать архив своей платформы в чистый каталог и запустить
+   `./parser3 -h` (на Windows — `parser3.exe -h`): строка версии должна
+   содержать `<base>-apus-X.Y.Z`, а `charsets/` и `auto.p.dist` лежать рядом с
+   бинарником.
 
 ## CVE-политика OpenSSL и `gost-engine`
 
@@ -107,7 +125,7 @@ Apus сам отслеживает security-релизы OpenSSL 3.5 LTS и `go
 3. Прогнать `./apus build --verify` и тесты (`./apus test all`, Docker-стенд);
    при изменении состава флагов или CMake-требований — повторить спайк и
    обновить ADR 0021 и `tools/apus/openssl-flags.txt`.
-4. Выпустить патч-релиз Apus по обычной процедуре (ADR 0012) и описать
+4. Выпустить патч-релиз Apus по обычной процедуре (ADR 0022) и описать
    обновление в `CHANGELOG.md` со ссылкой на CVE/релиз поставщика.
 
 Апдейты, не затрагивающие безопасность, выпускаются обычным PR в `apus-dev`

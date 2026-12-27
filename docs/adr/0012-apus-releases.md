@@ -1,6 +1,6 @@
 # Релизы Apus: source-only, тег `vX.Y.Z` на `apus-dev`
 
-**Статус:** accepted
+**Статус:** superseded (заменён [ADR 0022](0022-apus-release-artifacts.md))
 
 **Дата:** 2026-12-11
 

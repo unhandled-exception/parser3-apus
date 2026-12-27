@@ -132,9 +132,9 @@ _Avoid_: bundled tarballs, скачанные при сборке
 
 ## Релизы
 
-**source-only релиз**:
-Релиз Apus без бинарных артефактов: annotated-тег, секция CHANGELOG и страница GitHub Release; ставится сборкой из исходников.
-_Avoid_: бинарный релиз, дистрибутив
+**релизный архив**:
+Готовый архив сборки Apus для платформы (`apus-<X.Y.Z>-<platform>.<ext>`) с бинарником, `charsets/`, `auto.p.dist`, runtime-библиотеками, `LICENSE.md` и `THIRD_PARTY_NOTICES.md`; публикуется ассетом GitHub Release вместе с `SHA256SUMS`.
+_Avoid_: source-only релиз, бинарный релиз, дистрибутив
 
 **bump**:
 Подъём `VERSION` до следующей `-dev`-версии отдельным PR после тега, чтобы `apus-dev` не совпадал с выпущенным релизом.

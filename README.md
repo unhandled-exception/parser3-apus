@@ -4,7 +4,7 @@
 
 **Apus** — форк [Parser3](https://www.parser.ru/) с расширенной стандартной библиотекой, инструментами разработки и сборкой через скрипт `./apus`. В форке есть встроенные классы `apus/*`, классы на Parser3 в `lab/`, расширение VS Code с LSP-сервером и агентские скиллы. Форк совместим с upstream: существующие публичные классы Parser3 сохраняют API, а новые встроенные классы живут в namespace `apus/`. Код Parser3 лежит в `parser3/`, в патч для [artlebedev/parser3](https://github.com/artlebedev/parser3) попадает только `parser3/`. История изменений — в [`CHANGELOG.md`](CHANGELOG.md). Криптографический код Apus не проходил внешнего аудита.
 
-Сборка, тесты и версия доступны через скрипт `./apus` — единую входную точку Apus: команды `build`, `test`, `version` и `help` описаны в [`docs/apus-script.md`](docs/apus-script.md).
+Сборка, тесты, упаковка и версия доступны через скрипт `./apus` — единую входную точку Apus: команды `build`, `test`, `dist`, `version` и `help` описаны в [`docs/apus-script.md`](docs/apus-script.md).
 
 ## Возможности
 
@@ -47,6 +47,35 @@
 
 ## Быстрый старт
 
+Скачайте готовый архив для своей платформы со страницы релизов:
+<https://github.com/unhandled-exception/parser3-apus/releases>. Имя файла —
+`apus-<X.Y.Z>-<platform>.<ext>`. В архиве лежат бинарник, `charsets/`,
+`auto.p.dist`, runtime-библиотеки, `LICENSE.md` и `THIRD_PARTY_NOTICES.md`.
+Контрольные суммы архивов — в `SHA256SUMS` на странице релиза.
+
+- Linux x86_64: `apus-<X.Y.Z>-linux-x86_64.tar.gz`; требуется glibc ≥
+  2.34 и GLIBCXX ≥ 3.4.21 (архив собран на Debian 12).
+- macOS arm64: `apus-<X.Y.Z>-macos-arm64.tar.gz`; требуется macOS 13+.
+- Windows x86_64: `apus-<X.Y.Z>-windows-ucrt64-x86_64.zip`; требуется Windows
+  10+.
+
+Linux и macOS (замените `X.Y.Z` на версию релиза):
+
+```sh
+tar -xzf apus-X.Y.Z-linux-x86_64.tar.gz
+cd apus-X.Y.Z-linux-x86_64
+./parser3 -h
+```
+
+Windows: распакуйте zip и запустите `parser3.exe`.
+
+Проверка на российских дистрибутивах Linux идёт в #605; в документации
+указаны измеренные минимумы glibc и `GLIBCXX`, а «поддерживается» пишется
+только для проверенных ОС.
+
+### Сборка из исходников
+
+Сборка из исходников — документированная альтернатива релизному архиву.
 Новый чекаут релиза:
 
 ```sh
@@ -80,7 +109,11 @@ git checkout apus-dev
 
 ## Обновление релиза
 
-Обновление существующего чекаута до релиза:
+Скачайте архив нового релиза со страницы релизов и распакуйте его в новый
+каталог; пользовательский `auto.p` и другие файлы конфигурации храните
+отдельно от архива.
+
+Обновление существующего чекаута из исходников до релиза:
 
 ```sh
 git fetch --tags
@@ -104,7 +137,7 @@ git pull --ff-only
 - [`CHANGELOG.md`](CHANGELOG.md) — история изменений Apus.
 - [`docs/crypto.md`](docs/crypto.md) — класс `apus/crypto`.
 - [`docs/legacy.md`](docs/legacy.md) — класс `apus/legacy`.
-- [`docs/apus-script.md`](docs/apus-script.md) — скрипт `apus`: сборка, тесты, версия.
+- [`docs/apus-script.md`](docs/apus-script.md) — скрипт `apus`: сборка, тесты, упаковка, версия.
 - [`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt), [`docs/apus_operators.txt`](docs/apus_operators.txt) — справочник встроенных классов и методов.
 - [`docs/development.md`](docs/development.md) — разработка: ветки и PR, сборка, тесты, CI, релизы.
 - [`vscode.ext/README.md`](vscode.ext/README.md) — расширение VS Code и LSP-сервер.
@@ -120,10 +153,10 @@ git pull --ff-only
 
 ```
 parser3/        upstream Parser3 (единственное, что уходит в upstream-патч)
-apus            входная точка: `apus build`, `apus test`, `apus --version`
+apus            входная точка: `apus build`, `apus test`, `apus dist`, `apus --version`
 tools/          сборка, тесты, линтер, синхронизация upstream, чистка веток
 lib_src/        вендорные архивы библиотек, SHA256SUMS и уведомления
-lib/, build/, bin/  локальные артефакты сборки (gitignore)
+lib/, build/, bin/, dist/  локальные артефакты сборки и упаковки (gitignore)
 docker/         сборка и тесты в Docker, baseline, known-failures
 unit/           C/C++ unit-тесты и shell-тесты harness
 ref/            reference implementations Python/Go формата P3C
@@ -145,7 +178,7 @@ GLOSSARY.md     доменные термины
 - `vscode.ext/` — MIT, см. `vscode.ext/LICENSE.md`; уведомления о зависимостях лежат в `vscode.ext/packages/extension/THIRD_PARTY_NOTICES.md` и `vscode.ext/packages/server/THIRD_PARTY_NOTICES.md`.
 - `skills/` — MIT, см. `skills/LICENSE.md`.
 - `.opencode/skills/code-simplifier/` — сторонний скилл Anthropic под Apache-2.0, см. его `LICENSE`.
-- Остальные файлы репозитория (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) — GPLv2, полный текст в `LICENSE.md`. Подробнее — [ADR 0016](docs/adr/0016-mixed-licensing.md).
+- Остальные файлы репозитория (`docker/`, `docs/`, `unit/`, `ref/`, `tools/`) — GPLv2, полный текст в `LICENSE.md`. В релизных архивах лежат `LICENSE.md` и `THIRD_PARTY_NOTICES.md`. Подробнее — [ADR 0016](docs/adr/0016-mixed-licensing.md).
 
 ## Авторы
 
