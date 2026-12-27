@@ -22,9 +22,10 @@
 
 ### Изменено
 
-- Standalone-патчи в `upstream-patches/` переведены на сквозную нумерацию:
-  `0001-sha2-strict-aliasing` и `0002-macos-response-timeout` сохраняют свои
-  номера в истории, активный патч переименован
+- Standalone-патчи в `upstream-patches/` получили сквозную нумерацию:
+  `0001-sha2-strict-aliasing` сохраняет номер `0001`, бывший
+  `0001-macos-response-timeout` перенумерован
+  в `0002-macos-response-timeout`, активный патч переименован
   в `0003-string-boundary-methods`; правило закреплено
   в `docs/agents/upstream-patch.md`. Добавлен standalone-патч
   `0004-new-delete-abort`: `new_disabled()` и `delete_disabled()` вызывают
