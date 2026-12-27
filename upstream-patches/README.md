@@ -6,7 +6,7 @@
 
 ## Активные патчи
 
-| Патч | О чём патч | Описание | Redmine |
+| Патч | О чём патч | Описание | Redmine |
 | --- | --- | --- | --- |
 | [0003-string-boundary-methods.patch](./0003-string-boundary-methods.patch) | Проверка и удаление префикса и суффикса строки | [0003-string-boundary-methods.md](./0003-string-boundary-methods.md) | [0003-string-boundary-methods.textile](./0003-string-boundary-methods.textile) |
 | [0004-new-delete-abort.patch](./0004-new-delete-abort.patch) | Сборка с `_GLIBCXX_ASSERTIONS` без ошибок линковки | [0004-new-delete-abort.md](./0004-new-delete-abort.md) | [0004-new-delete-abort.textile](./0004-new-delete-abort.textile) |
