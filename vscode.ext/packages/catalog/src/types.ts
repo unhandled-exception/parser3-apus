@@ -120,14 +120,10 @@ export interface CatalogLayer {
 
 export interface NormalizedClass extends ClassDefinition {
   origin: Origin;
-  /** Файл слоя, из которого взята запись (для provenance LLM-контракта). */
-  sourceFile?: string;
 }
 
 export interface NormalizedSqlRule extends SqlRule {
   origin: Origin;
-  /** Файл слоя, из которого взято правило. */
-  sourceFile?: string;
 }
 
 export interface NormalizedSnapshot {

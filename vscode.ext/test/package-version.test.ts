@@ -22,7 +22,6 @@ describe('package versioning', () => {
       'packages/server/package.json',
       'packages/parser/package.json',
       'packages/catalog/package.json',
-      'packages/llm-contract/package.json',
     ];
     const versions = manifests.map((rel) => ({
       rel,
@@ -40,10 +39,10 @@ describe('package versioning', () => {
       packages: Record<string, { version?: string; devDependencies?: Record<string, string> }>;
     };
     expect(lock.version).toBe(base);
-    for (const key of ['', 'packages/extension', 'packages/server', 'packages/parser', 'packages/catalog', 'packages/llm-contract']) {
+    for (const key of ['', 'packages/extension', 'packages/server', 'packages/parser', 'packages/catalog']) {
       expect(lock.packages[key].version, `lock ${key || 'root'}`).toBe(base);
     }
-    for (const dep of ['@parser3-apus/catalog', '@parser3-apus/parser', '@parser3-apus/llm-contract']) {
+    for (const dep of ['@parser3-apus/catalog', '@parser3-apus/parser']) {
       expect(lock.packages['packages/server'].devDependencies?.[dep], `lock ${dep}`).toBe(base);
       const serverPkg = JSON.parse(
         fs.readFileSync(path.join(root, 'packages/server/package.json'), 'utf8'),

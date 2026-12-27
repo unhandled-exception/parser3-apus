@@ -1,6 +1,6 @@
 /**
  * Общее чистое ядро разбора строк `##`-документации аргументов для
- * диагностики method-doc-args и read-only валидатора LLM-контракта.
+ * диагностики method-doc-args.
  */
 export interface DocLineReference {
   kind: 'param' | 'option';

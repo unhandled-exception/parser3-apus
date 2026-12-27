@@ -14,15 +14,6 @@
   "engines": {
     "vscode": "^1.90.0"
   },
-  "extensionKind": [
-    "workspace"
-  ],
-  "capabilities": {
-    "untrustedWorkspaces": {
-      "supported": "limited",
-      "description": "Language features work; LLM features are disabled until the workspace is trusted."
-    }
-  },
   "categories": [
     "Programming Languages"
   ],
@@ -162,108 +153,8 @@
         "command": "parser3-apus.outdentCommentAware",
         "title": "Outdent Line (Parser3 comment-aware)",
         "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.configure",
-        "title": "Configure LLM",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.chooseModel",
-        "title": "Choose Model…",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.inlineMode",
-        "title": "Inline Completion Mode…",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.snoozeInline",
-        "title": "Snooze Inline Completions",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.cancelSnooze",
-        "title": "Cancel Snooze",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.showLog",
-        "title": "Show LLM Log",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.showLastPrompt",
-        "title": "Show Last Prompt",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.revokeConsent",
-        "title": "Revoke LLM Consent",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.revokeAutoConsent",
-        "title": "Revoke Auto Consent",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.revokeLocalDiscoveryConsent",
-        "title": "Revoke Local Discovery Consent",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.manageKey",
-        "title": "Manage API Key",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.generateDocs",
-        "title": "Generate Documentation",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.switchConnection",
-        "title": "Switch LLM Connection…",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.applyPreview",
-        "title": "Apply LLM Preview",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.discardPreview",
-        "title": "Discard LLM Preview",
-        "category": "Parser3 APUS"
-      },
-      {
-        "command": "parser3-apus.llm.showMenu",
-        "title": "Show LLM Actions",
-        "category": "Parser3 APUS"
       }
     ],
-    "menus": {
-      "commandPalette": [
-        { "command": "parser3-apus.llm.configure" },
-        { "command": "parser3-apus.llm.switchConnection", "when": "parser3-apus.llm.enabled && parser3-apus.llm.trusted" },
-        { "command": "parser3-apus.llm.chooseModel", "when": "parser3-apus.llm.enabled" },
-        { "command": "parser3-apus.llm.inlineMode", "when": "parser3-apus.llm.enabled" },
-        { "command": "parser3-apus.llm.snoozeInline", "when": "parser3-apus.llm.enabled && parser3-apus.llm.autoActive && !parser3-apus.llm.snoozed" },
-        { "command": "parser3-apus.llm.cancelSnooze", "when": "parser3-apus.llm.snoozed" },
-        { "command": "parser3-apus.llm.showLog" },
-        { "command": "parser3-apus.llm.showLastPrompt", "when": "parser3-apus.llm.enabled" },
-        { "command": "parser3-apus.llm.revokeConsent", "when": "parser3-apus.llm.hasConsent" },
-        { "command": "parser3-apus.llm.revokeAutoConsent", "when": "parser3-apus.llm.hasAutoConsent" },
-        { "command": "parser3-apus.llm.revokeLocalDiscoveryConsent", "when": "parser3-apus.llm.hasLocalDiscoveryConsent" },
-        { "command": "parser3-apus.llm.manageKey" },
-        { "command": "parser3-apus.llm.generateDocs", "when": "editorLangId == parser3 && parser3-apus.llm.enabled && parser3-apus.llm.trusted" },
-        { "command": "parser3-apus.llm.applyPreview", "when": "parser3-apus.llm.hasPreview" },
-        { "command": "parser3-apus.llm.discardPreview", "when": "parser3-apus.llm.hasPreview" },
-        { "command": "parser3-apus.llm.showMenu", "when": "false" }
-      ]
-    },
     "keybindings": [
       {
         "command": "parser3-apus.indentCommentAware",
@@ -418,67 +309,6 @@
           ],
           "default": "warning",
           "description": "Diagnostic level for malformed or misplaced # nolint directives."
-        },
-        "parser3-apus.llm.enabled": {
-          "type": "boolean",
-          "default": false,
-          "scope": "application",
-          "description": "Enable LLM features for Parser3 APUS."
-        },
-        "parser3-apus.llm.connections": {
-          "type": "array",
-          "default": [],
-          "scope": "application",
-          "description": "Saved LLM connection profiles.",
-          "items": {
-            "type": "object",
-            "required": ["connectionId", "label", "protocol", "baseUrl", "model"],
-            "properties": {
-              "connectionId": { "type": "string" },
-              "label": { "type": "string" },
-              "protocol": { "type": "string", "enum": ["openaiChatCompletions"] },
-              "preset": { "type": "string", "enum": ["deepseek", "cloudRuEvolution", "lmStudio", "llamaCpp", "ollama"] },
-              "baseUrl": { "type": "string" },
-              "model": { "type": "string" },
-              "capabilities": {
-                "type": "object",
-                "properties": {
-                  "chat": { "type": "boolean" },
-                  "fim": { "type": "boolean" },
-                  "models": { "type": "boolean" }
-                }
-              },
-              "fimMode": { "type": "string", "enum": ["deepseek-suffix", "ollama-qwen-suffix", "ollama-qwen-raw", "chat-fallback"] },
-              "reasoningEffort": { "type": "string", "enum": ["none", "low", "medium", "high"] }
-            }
-          }
-        },
-        "parser3-apus.llm.activeConnection": {
-          "type": "string",
-          "default": "",
-          "scope": "application",
-          "description": "Identifier of the active LLM connection profile."
-        },
-        "parser3-apus.llm.language": {
-          "type": "string",
-          "enum": ["ru", "en"],
-          "default": "ru",
-          "scope": "application",
-          "description": "Language of generated documentation and inline suggestions."
-        },
-        "parser3-apus.llm.exclude": {
-          "type": "array",
-          "items": { "type": "string" },
-          "default": [],
-          "scope": "application",
-          "description": "Workspace-relative glob patterns excluded from LLM context."
-        },
-        "parser3-apus.inline.mode": {
-          "type": "string",
-          "enum": ["off", "manual", "auto"],
-          "default": "off",
-          "scope": "application",
-          "description": "Inline completion mode."
         }
       }
     }
@@ -488,7 +318,6 @@
     "package": "node scripts/package.js"
   },
   "dependencies": {
-    "@parser3-apus/llm-contract": "0.8.0-dev",
     "vscode-languageclient": "^9.0.1"
   }
 }

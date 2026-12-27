@@ -40,7 +40,6 @@ variablesModule.buildVariableIndex = (...args) => {
 };
 const {
   WorkspaceManager,
-  ProjectIndex,
   collectDiagnostics,
   getCodeActionsForFile,
   getRefactorCodeActionsForFile,
@@ -49,57 +48,8 @@ const {
   getSignatureHelp,
   lintWorkspace,
   DEFAULT_DIAGNOSTIC_RULES,
-  handleDocsTrigger,
-  handleDocsContext,
-  handleInlineContext,
-  handleFixContext,
-  handleValidateDocs,
-  handleValidateDocsEdit,
-  handleValidateCandidateEdit,
 } = require(serverIndexPath);
 const buildVariableIndex = variablesModule.buildVariableIndex;
-
-function loadDocsAdapter() {
-  const sourcePath = path.join(extRoot, 'packages', 'extension', 'src', 'llm', 'docs', 'adapter.ts');
-  const contractPath = path.join(extRoot, 'packages', 'llm-contract', 'dist', 'index.js');
-  if (!fs.existsSync(sourcePath) || !fs.existsSync(contractPath)) return undefined;
-  const ts = require('typescript');
-  const Module = require('module');
-  const source = fs.readFileSync(sourcePath, 'utf8');
-  const output = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
-  const filename = path.join(extRoot, 'scripts', 'benchmark-docs-adapter.cjs');
-  const loaded = new Module(filename);
-  loaded.filename = filename;
-  loaded.paths = Module._nodeModulePaths(path.dirname(filename));
-  const originalRequire = loaded.require.bind(loaded);
-  loaded.require = (id) => (id === '@parser3-apus/llm-contract' ? require(contractPath) : originalRequire(id));
-  loaded._compile(output, filename);
-  return loaded.exports;
-}
-const extraCounters = { getFiles: 0, getOrmFieldDeclarations: 0 };
-const originalGetFiles = ProjectIndex.prototype.getFiles;
-ProjectIndex.prototype.getFiles = function (...args) {
-  extraCounters.getFiles++;
-  return originalGetFiles.apply(this, args);
-};
-const originalGetOrm = ProjectIndex.prototype.getOrmFieldDeclarations;
-ProjectIndex.prototype.getOrmFieldDeclarations = function (...args) {
-  extraCounters.getOrmFieldDeclarations++;
-  return originalGetOrm.apply(this, args);
-};
-const resetCounters = () => {
-  counters.collectDiagnostics = 0;
-  counters.buildVariableIndex = 0;
-  extraCounters.getFiles = 0;
-  extraCounters.getOrmFieldDeclarations = 0;
-};
-const counterText = () =>
-  `collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}, getFiles=${extraCounters.getFiles}, getOrmFieldDeclarations=${extraCounters.getOrmFieldDeclarations}`;
 
 const repeats = Math.max(1, Number(process.env.BENCH_REPEATS || 3));
 const externalRoots = (process.env.BENCH_ROOTS || '')
@@ -671,163 +621,6 @@ async function main() {
       }
     } else {
       console.log('getRefactorCodeActionsForFile unavailable (base revision)');
-    }
-
-    if (typeof handleInlineContext === 'function') {
-      const llmPosition = offsetToPosition(
-        file.text,
-        file.text.indexOf('  $aOptions.') + 2,
-      );
-      const llmRequest = {
-        file: {
-          uri: file.uri,
-          version: 1,
-          text: file.text,
-          parsed: file.parse,
-          source: 'workspace',
-          fsPath: file.path,
-          displayPath: project.relativePathInside(file.path) ?? 'target.p',
-          isTemplate: file.parse.isTemplate,
-        },
-        project,
-        catalog: project.getSnapshot(),
-        local: false,
-      };
-      resetCounters();
-      const inlineContext = await measure(
-        'handleInlineContext(target)',
-        () => handleInlineContext(llmRequest, { position: llmPosition }),
-        repeats,
-      );
-      console.log(
-        `inlineContext counters: ${counterText()}; eligible=${inlineContext.ok && inlineContext.result.eligible}`,
-      );
-      resetCounters();
-      const docsTrigger = await measure(
-        'handleDocsTrigger(target)',
-        () => handleDocsTrigger(llmRequest, offsetToPosition(file.text, file.text.indexOf('@consume') + 2)),
-        repeats,
-      );
-      console.log(
-        `docsTrigger counters: ${counterText()}; available=${docsTrigger.ok && docsTrigger.result.available}`,
-      );
-      resetCounters();
-      const docsContext = await measure(
-        'handleDocsContext(target)',
-        () => handleDocsContext(llmRequest, offsetToPosition(file.text, file.text.indexOf('@consume') + 2), undefined),
-        repeats,
-      );
-      console.log(
-        `docsContext counters: ${counterText()}; ok=${docsContext.ok}; items=${docsContext.ok ? docsContext.result.items.length : 0}`,
-      );
-      if (docsContext.ok) {
-        const llmTarget = docsContext.result.target;
-        const candidate = '## Summary.\n## aOptions.opt0 — benchmark option.';
-        resetCounters();
-        const validateDocs = await measure(
-          'handleValidateDocs(target)',
-          () => handleValidateDocs(llmRequest, llmTarget, candidate),
-          repeats,
-        );
-        console.log(
-          `validateDocs counters: ${counterText()}; valid=${validateDocs.ok && validateDocs.result.valid}`,
-        );
-        const anchor = llmTarget.anchor;
-        const editNewText = anchor.prefix + candidate.split('\n').join(anchor.lineEnding) + anchor.suffix;
-        resetCounters();
-        const validateDocsEdit = await measure(
-          'handleValidateDocsEdit(target)',
-          () => handleValidateDocsEdit(llmRequest, llmTarget, {
-            range: anchor.editRange,
-            newText: editNewText,
-          }),
-          repeats,
-        );
-        console.log(
-          `validateDocsEdit counters: ${counterText()}; valid=${validateDocsEdit.ok && validateDocsEdit.result.valid}`,
-        );
-      }
-      const docsAdapter = loadDocsAdapter();
-      if (docsAdapter?.buildTemplates) {
-        const retryCodes = [
-          'doc.empty',
-          'doc.not_doc_line',
-          'doc.forbidden_construct',
-          'doc.control_char',
-          'doc.line_limit',
-          'doc.char_limit',
-          'doc.empty_summary',
-          'doc.unknown_param',
-          'doc.unknown_option',
-          'doc.duplicate_param',
-          'doc.duplicate_option',
-          'doc.class_line',
-          'edit.out_of_range',
-          'edit.scope_escape',
-          'edit.directive_change',
-          'edit.declaration_change',
-          'edit.new_parse_error',
-          'edit.new_diagnostic',
-          'edit.target_unresolved',
-          'edit.empty_body',
-          'edit.code_changed',
-          'edit.limit',
-          'edit.invalid_range',
-          'output.invalid',
-        ];
-        const templates = await measure(
-          'docs buildTemplates(all retry codes)',
-          () =>
-            docsAdapter.buildTemplates({
-              language: 'ru',
-              targetMeta: { kind: 'method' },
-              retryCodes: retryCodes.map((code) => ({ code })),
-            }),
-          repeats,
-        );
-        console.log(
-          `docs templates: system=${templates.system.length}, user=${templates.user.length}, total=${templates.system.length + templates.user.length}`,
-        );
-      } else {
-        console.log('docs buildTemplates unavailable');
-      }
-      const llmDiagnostic =
-        diagnostics.find((item) => item.code === 'method-doc-args') ??
-        diagnostics.find((item) => item.code === 'call-vs-construct') ??
-        diagnostics.find((item) => item.code === 'invalid-partial-option');
-      if (llmDiagnostic) {
-        const diagnosticRef = {
-          source: 'parser3-apus',
-          code: llmDiagnostic.code,
-          range: llmDiagnostic.range,
-        };
-        resetCounters();
-        const fixContext = await measure(
-          'handleFixContext(target)',
-          () => handleFixContext(llmRequest, diagnosticRef, undefined),
-          repeats,
-        );
-        console.log(
-          `fixContext counters: ${counterText()}; ok=${fixContext.ok}`,
-        );
-        if (fixContext.ok) {
-          const allowed = fixContext.result.target.allowedEditRange;
-          resetCounters();
-          const candidateEdit = await measure(
-            'handleValidateCandidateEdit(target)',
-            () => handleValidateCandidateEdit(llmRequest, diagnosticRef, {
-              range: allowed,
-              newText: ' ',
-            }),
-            repeats,
-          );
-          console.log(
-            `validateCandidateEdit counters: ${counterText()}; ok=${candidateEdit.ok}`,
-          );
-        }
-      } else {
-        console.log('LLM fix/validateCandidateEdit fixture diagnostics unavailable');
-      }
     }
 
     const implicitDiagnostic = diagnostics.find(
