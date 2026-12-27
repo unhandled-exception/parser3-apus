@@ -1,4 +1,4 @@
-# `0003-string-boundary-methods.patch`
+# Проверка и удаление префикса и суффикса строки
 
 **Проблема.** В классе `string` нет методов для проверки и удаления начала и конца строки. Проверка или удаление префикса/суффикса через `^string.pos`/`^string.rpos` требует сравнивать позицию с нулём или длиной строки и вручную строить срез, а регулярное выражение избыточно и медленнее. Особенно неудобно проверять префикс типа исключения в `$exception.type`, например `com.example.`.
 
@@ -104,6 +104,12 @@ $str[полигон]
 ^str.removesuffix[тест]
 Вернет: полигон
 ```
+
+**Ориентиры.**
+
+- [PEP 616](https://peps.python.org/pep-0616/) — спецификация `removeprefix` и `removesuffix` в Python; отдельного PEP для `startswith`/`endswith` нет.
+- Документация Python 3: [`str.startswith`](https://docs.python.org/3/library/stdtypes.html#str.startswith), [`str.endswith`](https://docs.python.org/3/library/stdtypes.html#str.endswith), [`str.removeprefix`](https://docs.python.org/3/library/stdtypes.html#str.removeprefix), [`str.removesuffix`](https://docs.python.org/3/library/stdtypes.html#str.removesuffix).
+- Реализация в CPython `v3.13.0`, файл `Objects/unicodeobject.c`: [`unicode_startswith`](https://github.com/python/cpython/blob/v3.13.0/Objects/unicodeobject.c#L13128), [`unicode_endswith`](https://github.com/python/cpython/blob/v3.13.0/Objects/unicodeobject.c#L13184), [`unicode_removeprefix`](https://github.com/python/cpython/blob/v3.13.0/Objects/unicodeobject.c#L12367), [`unicode_removesuffix`](https://github.com/python/cpython/blob/v3.13.0/Objects/unicodeobject.c#L12395).
 
 **Что не меняет.**
 

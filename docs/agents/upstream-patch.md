@@ -23,11 +23,14 @@ Small, independent fixes that are not part of the Apus patch live in
 - Each patch has two synced descriptions, Markdown and Textile; see
   **Patch descriptions** below.
 - `upstream-patches/README.md` has an active index and a history of retired
-  patches. The active index has one entry per patch linking the `.patch` file
-  and both descriptions. The history has one entry per retired patch with the
-  creation date and issue/PR link, the upstream outcome (commit link, date,
-  and how the accepted fix differs from our patch), and the removal date and
-  issue/PR link; it has no patch links.
+  patches, both as tables. The active table has the columns "Патч | О чём патч |
+  Описание | Redmine": one row per patch linking the `.patch` file and both
+  descriptions, where "О чём патч" is the patch's human-readable title. The
+  history table has the columns "Патч | О чём | Создан | Судьба в upstream |
+  Удалён": one row per retired patch with a short summary, the creation date
+  and issue/PR link, the upstream outcome (commit link, date, and how the
+  accepted fix differs from our patch), and the removal date and issue/PR
+  link; it has no patch links.
 - Add, retire or remove a patch, both descriptions and the README active
   index/history in the same feature PR; keep `.md` and `.textile` in sync;
   verify with `git am` that the patch applies to a clean upstream `master`,
@@ -45,6 +48,17 @@ Each standalone patch has two descriptions with the same facts and wording:
   upstream Redmine issue. Use Redmine Textile syntax: headings `h1.`/`h2.`,
   lists `*`, inline code `@...@` and code blocks
   `<pre><code>...</code></pre>`; do not leave Markdown syntax there.
+- The `h1` heading is a human-readable title, not the patch filename; the
+  filename (`NNNN-slug.*`) stays the technical identifier and is not renamed.
+  The same title is used in the "О чём патч" column of the README active table.
+- When a patch borrows semantics from another language or runtime, the
+  description has a "Sources" section («Ориентиры» in the Russian
+  descriptions) with links to primary sources: the PEP or language
+  specification, official language/library documentation, and implementation
+  references pinned to a version or tag (for example, CPython `v3.13.0`,
+  `Objects/unicodeobject.c`). State explicitly when no PEP exists for a
+  behavior. Link only to external primary sources, not to Apus, ADRs, fork
+  files or internal docs.
 
 Both descriptions cover the problem, changes, what stays unchanged, tests,
 verification commands and results, and the application command. Update them
