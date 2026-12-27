@@ -8,6 +8,13 @@
 
 ### Изменено
 
+- Бенчмарки `apus/crypto` и Parser3 убраны из PR CI: шаги `Crypto benchmark`
+  и `Parser3 benchmark` в job `linux-amd64` больше не запускаются, потому что
+  были информационными и не влияли на статус проверки. Скрипты
+  `tools/bench-crypto.sh` и `tools/bench-parser3.sh`, docker-обёртки,
+  фикстуры и shell-тесты сохранены для ручного запуска; обновлены
+  `docs/crypto-bench.md`, `docs/parser3-bench.md` и `docker/README.md` (#591).
+
 - Синхронизация с upstream [master@1f79c9d9](https://github.com/artlebedev/parser3/commit/1f79c9d945e3de72b8fd7fe5460dc8d5ddc76715)
   (48 коммитов с `7e6f31f4`, tip от 2026-12-27, `v3.5.1-770-g1f79c9d94`,
   версия upstream остаётся `3.5.2rc`). `$MAIN:TAINTED-FILE-PATH-SAFETY`

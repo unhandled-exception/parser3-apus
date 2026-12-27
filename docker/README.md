@@ -18,11 +18,11 @@ APUS_BUILD_OPTIONS='--strip --with-amqp --with-redis' ./docker/build.sh
 `APUS_BUILD_OPTIONS` скрипт предупреждает и собирает минимальный бинарник.
 Для amd64 передайте платформу и профиль:
 `PLATFORM=linux/amd64 APUS_BUILD_OPTIONS='...' ./docker/build.sh`.
-В CI набор задан в `.github/workflows/ci.yml` (`env:` на job `linux-amd64`);
-там же информационно запускаются OpenSSL-only бенчмарк и бенчмарк Parser3
-(`docker/run-bench-parser3.sh`). Подробнее об OpenSSL и Windows-контракте —
-[`docs/crypto.md`](../docs/crypto.md), о бенчмарке Parser3 —
-[`docs/parser3-bench.md`](../docs/parser3-bench.md).
+В CI набор задан в `.github/workflows/ci.yml` (`env:` на job `linux-amd64`).
+Бенчмарки в CI не запускаются; вручную их запускают через
+`docker/run-bench.sh` и `docker/run-bench-parser3.sh`. Подробнее об OpenSSL
+и Windows-контракте — [`docs/crypto.md`](../docs/crypto.md), о бенчмарке
+Parser3 — [`docs/parser3-bench.md`](../docs/parser3-bench.md).
 
 ## Что происходит в контейнере
 
