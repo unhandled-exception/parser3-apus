@@ -33,14 +33,14 @@
 ### Примеры
 
 ```sh
-./apus build                                      # минимальная сборка
+./apus build                                            # минимальная сборка
 ./apus build --strip --lto --with-amqp --with-redis     # production profile
-./apus build --help                               # все опции
-./apus build -j 4                                 # параллельная сборка библиотек
-./apus build --prefix /opt/apus                   # установка в другой каталог
-./apus build --rebuild                            # очистить build/ и lib/, затем собрать
-./apus build --print-config                       # параметры и версии без сборки
-./apus build --lto                                # LTO только для C++-кода Parser3
+./apus build --help                                     # все опции
+./apus build -j 4                                       # параллельная сборка библиотек
+./apus build --prefix /opt/apus                         # установка в другой каталог
+./apus build --rebuild                                  # очистить build/ и lib/, затем собрать
+./apus build --print-config                             # параметры и версии без сборки
+./apus build --lto                                      # LTO только для C++-кода Parser3
 ```
 
 ### Опции buildall

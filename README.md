@@ -71,9 +71,9 @@ git checkout apus-dev
 ## Сборка
 
 ```sh
-./apus build                                      # минимальная сборка
+./apus build                                            # минимальная сборка
 ./apus build --strip --lto --with-amqp --with-redis     # production profile
-./apus build --help                               # все опции
+./apus build --help                                     # все опции
 ```
 
 Скрипт собирает Parser3/Apus из вендорных исходников, включая OpenSSL 3.5.10 и `gost-engine` v3.0.5; системный OpenSSL и `libssl-dev` не нужны. Полное описание опций и переменных окружения — в [`docs/apus-script.md`](docs/apus-script.md).

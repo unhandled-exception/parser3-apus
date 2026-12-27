@@ -43,7 +43,7 @@ git branch -u origin/apus-dev apus-dev
 
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`, `--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты) работают как раньше, остальные опции уходят в `configure`. Ключи `--with-system-openssl` и `--with-openssl` удалены: OpenSSL вендорится и всегда собирается из `lib_src/`. `--with-apache` и `--direct-download` намеренно не поддерживаются — см. [`adr/0006-hermetic-apus-build.md`](adr/0006-hermetic-apus-build.md).
 
-`--lto` включает LTO только для C++-кода Parser3; vendored-библиотеки остаются без LTO. Поддерживаются GCC и Clang на Linux и Apple Clang на macOS; `apus build` проверяет компиляцию и линковку и при отсутствии LTO или линкера падает с явной ошибкой. Флаг входит в production profile и отражается в `build:`, `--print-config`, `build/config-flags` и `build/receipt.txt`. LTO-профиль сравнивается в size gate только со своим baseline с тем же `build:`. Сравнение вариантов: `./tools/bench-parser3.sh --variant "o2:-O2" --variant "o2-lto:-O2;--lto"`.
+`--lto` включает LTO только для C++-кода Parser3; vendored-библиотеки остаются без LTO. Поддерживаются GCC и Clang на Linux и Apple Clang на macOS; `apus build` проверяет компиляцию и линковку и при отсутствии LTO или линкера падает с явной ошибкой. Флаг входит в production profile и отражается в `build:`, `--print-config`, `build/config-flags` и `build/receipt.txt`. Size gate сравнивает сборку только с baseline с тем же `build:`. Сравнение вариантов: `./tools/bench-parser3.sh --variant "o2:-O2" --variant "o2-lto:-O2;--lto"`.
 
 На Linux `apus build` всегда добавляет hardening flags — независимо от профиля и без отдельной опции:
 
