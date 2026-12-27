@@ -8,9 +8,8 @@ import { findMethod as findCatalogMethod } from '@parser3-apus/catalog';
 import { CompletionItem, CompletionItemKind } from 'vscode-languageserver/node';
 import { methodDocsAfterSignature } from './doc-comments';
 import { splitTopLevelSemicolon } from './foreach';
-import { cachedRegExp } from './util';
-import { isRequestReadOnly } from './request-scope';
 import { renderDocMarkdown } from './doc-render';
+import { cachedRegExp } from './util';
 import {
   IndexedFile,
   ProjectIndex,
@@ -191,13 +190,12 @@ const optionDocsByParse = new WeakMap<ParseResult, Map<number, MethodOptionDocs>
 
 function methodOptionDocs(file: IndexedFile, method: MethodDeclaration): MethodOptionDocs {
   const parse = file.parse;
-  const readOnly = isRequestReadOnly();
-  let byMethod = readOnly ? undefined : optionDocsByParse.get(parse);
-  if (!byMethod && !readOnly) {
+  let byMethod = optionDocsByParse.get(parse);
+  if (!byMethod) {
     byMethod = new Map();
     optionDocsByParse.set(parse, byMethod);
   }
-  const cached = byMethod?.get(method.nameRange.start);
+  const cached = byMethod.get(method.nameRange.start);
   if (cached) return cached;
   const result: MethodOptionDocs = new Map();
   const lines = [...docsAboveMethod(file, method.range.start), ...docsAfterMethod(file, method)];
@@ -211,7 +209,7 @@ function methodOptionDocs(file: IndexedFile, method: MethodDeclaration): MethodO
     }
     mergeOptionInfo(options, parsed.info);
   }
-  byMethod?.set(method.nameRange.start, result);
+  byMethod.set(method.nameRange.start, result);
   return result;
 }
 
@@ -243,7 +241,7 @@ function hierarchyDeclarations(
   return result;
 }
 
-export function isOptionParameterName(name: string): boolean {
+function isOptionParameterName(name: string): boolean {
   return name === 'aOptions' || name === 'aSQLOptions' || name.endsWith('Options');
 }
 

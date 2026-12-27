@@ -1,6 +1,6 @@
 /**
  * Общее чистое ядро разбора строк `##`-документации аргументов для
- * диагностики method-doc-args и read-only валидатора LLM-контракта.
+ * диагностики method-doc-args.
  */
 export interface DocLineReference {
   kind: 'param' | 'option';
@@ -23,7 +23,7 @@ function isLatinIdentifierStart(code: number): boolean {
   );
 }
 
-export function isLatinIdentifierPart(code: number): boolean {
+function isLatinIdentifierPart(code: number): boolean {
   return isLatinIdentifierStart(code) || (code >= 48 && code <= 57);
 }
 
