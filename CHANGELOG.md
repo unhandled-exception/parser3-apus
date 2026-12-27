@@ -8,7 +8,7 @@
 
 ### Изменено
 
-- Windows CI и локальная сборка переведены с MSYS2-окружения `MINGW64` (msvcrt) на `UCRT64` (UCRT): job’ы `windows-msys2` и `windows-full` используют `msystem: UCRT64` и пакеты `mingw-w64-ucrt-x86_64-*`, `tools/windows/build.sh` по умолчанию берёт префикс `/ucrt64`, `docs/development.md` описывает окружение UCRT64. Ключ кэша OpenSSL в `platforms.yml` сменён на `...-ucrt64-openssl-...`, чтобы не восстанавливать сборку от MINGW64 (#596).
+- Windows CI и локальная сборка переведены с MSYS2-окружения `MINGW64` (msvcrt) на `UCRT64` (UCRT). Job’ы `windows-msys2` и `windows-full` используют `msystem: UCRT64` и пакеты `mingw-w64-ucrt-x86_64-*`; `tools/windows/build.sh` по умолчанию берёт префикс `/ucrt64`, `docs/development.md` описывает окружение UCRT64. Ключ кэша OpenSSL в `platforms.yml` сменён на `...-ucrt64-openssl-...`, чтобы не восстанавливать сборку от MINGW64 (#596).
 
 - `apus/crypto` и `apus/legacy`: собственные исключения получили префиксные типы
   `apus.<class>.<область>.<вид>` вместо `parser.runtime` — например,

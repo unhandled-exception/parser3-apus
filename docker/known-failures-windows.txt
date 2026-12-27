@@ -1,4 +1,4 @@
-# Known failures of full Parser3 on Windows (MSYS2/MinGW, x86_64).
+# Known failures of full Parser3 on Windows (MSYS2/UCRT64, x86_64).
 # CI fails only on failures that are not listed here.
 # Format: <test number> <reason>
 # Tests must still produce outputs; a missing output is always a failure.

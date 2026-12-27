@@ -43,7 +43,7 @@ git push origin vX.Y.Z
 Merge и тег делаются в один день: в CHANGELOG дата — день тега. Если тег в
 день merge невозможен, дата правится в релизном PR **до** merge; после merge
 дата не меняется, тег не переставляется. Тег `v*` запускает workflow
-`windows-full` (полная сборка Parser3 в MSYS2/MinGW и `run_tests.cmd`);
+`windows-full` (полная сборка Parser3 в MSYS2/UCRT64 и `run_tests.cmd`);
 дождитесь зелёного прогона перед созданием GitHub Release.
 
 ## 3. GitHub Release
