@@ -1,6 +1,6 @@
 {
   "name": "@parser3-apus/parser",
-  "version": "0.8.0-dev",
+  "version": "0.7.1",
   "license": "MIT",
   "private": true,
   "main": "dist/index.js",
