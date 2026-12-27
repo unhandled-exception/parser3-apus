@@ -6,7 +6,9 @@
 
 ## Активные патчи
 
-Сейчас активных патчей нет.
+- [`0001-string-boundary-methods.patch`](./0001-string-boundary-methods.patch) —
+  описание: [`0001-string-boundary-methods.md`](./0001-string-boundary-methods.md),
+  для Redmine: [`0001-string-boundary-methods.textile`](./0001-string-boundary-methods.textile).
 
 ## История
 

@@ -1,0 +1,77 @@
+Content-Type: text/html
+Content-Length: 1010
+
+1. startswith
+yes
+no
+no
+yes
+no
+yes
+yes
+no
+2. endswith
+yes
+no
+no
+yes
+no
+yes
+yes
+no
+3. arrays
+yes
+no
+yes
+yes
+yes
+yes
+no
+no
+yes
+yes
+4. coercion
+yes
+no
+yes
+no
+no
+yes
+yes
+yes
+yes
+yes
+Exception type: parser.runtime,
+Source: startswith,
+Comment: is 'hash', it has no string representation
+Exception type: parser.runtime,
+Source: endswith,
+Comment: is 'hash', it has no string representation
+Exception type: parser.runtime,
+Source: startswith,
+Comment: is 'array', it has no string representation
+Exception type: parser.runtime,
+Source: endswith,
+Comment: is 'hash', it has no string representation
+yes
+yes
+Exception type: parser.runtime,
+Source: startswith,
+Comment: is 'hash', it has no string representation
+Exception type: parser.runtime,
+Source: endswith,
+Comment: is 'array', it has no string representation
+Exception type: parser.runtime,
+Source: startswith,
+Comment: prefix must not be code (parameter #1 is 'junction')
+5. cyrillic and bytes
+yes
+yes
+no
+yes
+yes
+yes
+yes
+6. exception type example
+service
+service

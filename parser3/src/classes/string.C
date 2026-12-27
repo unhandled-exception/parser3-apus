@@ -832,6 +832,82 @@ static void _contains(Request& r, MethodParams& params) {
 	r.write(VBool::get(false));
 }
 
+static void _startswith(Request& r, MethodParams& params) {
+	Value& argument=params.as_no_junction(0, "prefix must not be code");
+
+	const String& string=GET_SELF(r, VString).string();
+	size_t length=string.length();
+
+	if(VArray* prefixes=dynamic_cast<VArray*>(&argument)) {
+		for(ArrayValue::Iterator i(prefixes->array()); i; i.next()) {
+			Value* value=i.value();
+			if(!value)
+				continue;
+			const String& prefix=value->as_string();
+			if(prefix.length()<=length && (prefix.is_empty() || string.mid(0, prefix.length())==prefix)) {
+				r.write(VBool::get(true));
+				return;
+			}
+		}
+		r.write(VBool::get(false));
+		return;
+	}
+
+	const String& prefix=argument.as_string();
+	r.write(VBool::get(prefix.length()<=length && (prefix.is_empty() || string.mid(0, prefix.length())==prefix)));
+}
+
+static void _endswith(Request& r, MethodParams& params) {
+	Value& argument=params.as_no_junction(0, "suffix must not be code");
+
+	const String& string=GET_SELF(r, VString).string();
+	size_t length=string.length();
+
+	if(VArray* suffixes=dynamic_cast<VArray*>(&argument)) {
+		for(ArrayValue::Iterator i(suffixes->array()); i; i.next()) {
+			Value* value=i.value();
+			if(!value)
+				continue;
+			const String& suffix=value->as_string();
+			if(suffix.length()<=length && (suffix.is_empty() || string.mid(length-suffix.length(), length)==suffix)) {
+				r.write(VBool::get(true));
+				return;
+			}
+		}
+		r.write(VBool::get(false));
+		return;
+	}
+
+	const String& suffix=argument.as_string();
+	r.write(VBool::get(suffix.length()<=length && (suffix.is_empty() || string.mid(length-suffix.length(), length)==suffix)));
+}
+
+// Python semantics: removeprefix/removesuffix take a single string; an array of affixes would be ambiguous when removing
+static void _removeprefix(Request& r, MethodParams& params) {
+	Value& argument=params.as_no_junction(0, "prefix must not be code");
+
+	const String& string=GET_SELF(r, VString).string();
+	const String& prefix=argument.as_string();
+	size_t prefix_length=prefix.length();
+	if(prefix_length && prefix_length<=string.length() && string.mid(0, prefix_length)==prefix)
+		r.write(string.mid(prefix_length, string.length()));
+	else
+		r.write(string);
+}
+
+static void _removesuffix(Request& r, MethodParams& params) {
+	Value& argument=params.as_no_junction(0, "suffix must not be code");
+
+	const String& string=GET_SELF(r, VString).string();
+	const String& suffix=argument.as_string();
+	size_t length=string.length();
+	size_t suffix_length=suffix.length();
+	if(suffix_length && suffix_length<=length && string.mid(length-suffix_length, length)==suffix)
+		r.write(string.mid(0, length-suffix_length));
+	else
+		r.write(string);
+}
+
 // constructor
 
 MString::MString(): Methoded("string") {
@@ -925,4 +1001,16 @@ MString::MString(): Methoded("string") {
 
 	// ^string.contains[key] for hash compatibility
 	add_native_method("contains", Method::CT_DYNAMIC, _contains, 1, 1);
+
+	// ^string.startswith[prefix]
+	add_native_method("startswith", Method::CT_DYNAMIC, _startswith, 1, 1);
+
+	// ^string.endswith[suffix]
+	add_native_method("endswith", Method::CT_DYNAMIC, _endswith, 1, 1);
+
+	// ^string.removeprefix[prefix]
+	add_native_method("removeprefix", Method::CT_DYNAMIC, _removeprefix, 1, 1);
+
+	// ^string.removesuffix[suffix]
+	add_native_method("removesuffix", Method::CT_DYNAMIC, _removesuffix, 1, 1);
 }

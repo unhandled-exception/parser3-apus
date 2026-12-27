@@ -133,3 +133,28 @@ apus/legacy
     pgAESDecrypt failed: bad padding (wrong key or corrupted data);
     invalid base64 -> base64.format with the context in apus/legacy ciphertext
     migration examples and details: docs/legacy.md
+
+string
+    fork additions to the built-in Parser3 string class; the existing API is unchanged
+    ^string.startswith[prefix]
+        returns bool: true if the string starts with prefix
+        exact case-sensitive bytewise comparison in the source charset
+        prefix is a string, a value with a string representation, or an array of them (true if any element matches)
+        empty prefix and empty array element always match; an empty array matches nothing
+        array elements are checked in order until the first match; the rest are not checked
+        code junctions are rejected; a hash or a value without a string representation is an error
+        undefined variable without STRICT-VARS behaves as an empty string; with STRICT-VARS it raises the standard Parser3 error
+    ^string.endswith[suffix]
+        returns bool: true if the string ends with suffix
+        same argument rules and comparison as startswith
+    ^string.removeprefix[prefix]
+        removes prefix from the start of the string (one occurrence); returns the original string if prefix is absent or empty
+        matching the entire string returns an empty string
+        exact case-sensitive bytewise comparison as in startswith
+        accepts a single string only, not an array: an array is ambiguous when removing, so Python semantics is kept
+        code junctions are rejected; a hash or an array is an error
+        undefined variable without STRICT-VARS behaves as an empty string; with STRICT-VARS it raises the standard Parser3 error
+    ^string.removesuffix[suffix]
+        removes suffix from the end of the string (one occurrence); returns the original string if suffix is absent or empty
+        matching the entire string returns an empty string
+        same argument rules and comparison as removeprefix

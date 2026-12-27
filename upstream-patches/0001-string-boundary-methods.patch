@@ -1,0 +1,511 @@
+From cc6fde69b502d7d11dffba6e078f06340b249357 Mon Sep 17 00:00:00 2001
+From: Oleg Volchkov <oleg@volchkov.net>
+Date: Sun, 27 Dec 2026 12:27:35 +0300
+Subject: [PATCH] string: add startswith, endswith, removeprefix and
+ removesuffix methods
+
+---
+ operators.ru.txt            | 22 ++++++++++
+ operators.txt               | 22 ++++++++++
+ src/classes/string.C        | 88 +++++++++++++++++++++++++++++++++++++
+ tests/900.html              | 88 +++++++++++++++++++++++++++++++++++++
+ tests/901.html              | 70 +++++++++++++++++++++++++++++
+ tests/results/900.processed | 77 ++++++++++++++++++++++++++++++++
+ tests/results/901.processed | 57 ++++++++++++++++++++++++
+ 7 files changed, 424 insertions(+)
+ create mode 100644 tests/900.html
+ create mode 100644 tests/901.html
+ create mode 100644 tests/results/900.processed
+ create mode 100644 tests/results/901.processed
+
+diff --git a/operators.ru.txt b/operators.ru.txt
+index a3f4172..33423b1 100644
+--- a/operators.ru.txt
++++ b/operators.ru.txt
+@@ -338,6 +338,28 @@ string
+         декодирование переданного из js или uri
+     ^строка.contains[ключ]
+         для совместимости с hash
++    ^строка.startswith[prefix]
++        проверяет, начинается ли строка с prefix, возвращает bool
++        точное регистрозависимое побайтовое сравнение в source-кодировке
++        prefix — строка, значение со строковым представлением или массив таких значений (совпадение по любому элементу)
++        пустой префикс и пустой элемент массива всегда совпадают; пустой массив не совпадает ни с чем
++        элементы массива проверяются по порядку до первого совпадения; остальные элементы не проверяются
++        junction-код запрещён; хеш или значение без строкового представления — ошибка
++        неопределённая переменная без STRICT-VARS ведёт себя как пустая строка; при STRICT-VARS — стандартная ошибка Parser3
++    ^строка.endswith[suffix]
++        проверяет, заканчивается ли строка на suffix, возвращает bool
++        правила аргумента и сравнения те же, что у startswith
++    ^строка.removeprefix[prefix]
++        удаляет prefix из начала строки (одно вхождение); возвращает исходную строку, если prefix не найден или пуст
++        при совпадении со всей строкой возвращается пустая строка
++        сравнение точное, регистрозависимое, побайтовое, как у startswith
++        принимает только одну строку, не массив: для массива неоднозначно, какой элемент удалять, поэтому сохранена семантика Python
++        junction-код запрещён; хеш или массив — ошибка
++        неопределённая переменная без STRICT-VARS ведёт себя как пустая строка; при STRICT-VARS — стандартная ошибка Parser3
++    ^строка.removesuffix[suffix]
++        удаляет suffix из конца строки (одно вхождение); возвращает исходную строку, если suffix не найден или пуст
++        при совпадении со всей строкой возвращается пустая строка
++        сравнение и правила аргумента те же, что у removeprefix
+ 
+ table
+     в выражении
+diff --git a/operators.txt b/operators.txt
+index 9c1496e..3f74c92 100644
+--- a/operators.txt
++++ b/operators.txt
+@@ -338,6 +338,28 @@ string
+         decoding passed from js or uri
+     ^string.contains[key]
+         for compatibility with hashtable
++    ^string.startswith[prefix]
++        checks whether the string starts with prefix, returns bool
++        exact case-sensitive bytewise comparison in the source charset
++        prefix can be a string, a value with a string representation, or an array of them (true if any matches)
++        empty prefix and empty array element always match; empty array matches nothing
++        array elements are checked in order until the first match; the rest are not checked
++        code junctions are rejected; a hash or a value without a string representation is an error
++        undefined variable without STRICT-VARS behaves as an empty string; with STRICT-VARS it is the standard Parser3 error
++    ^string.endswith[suffix]
++        checks whether the string ends with suffix, returns bool
++        same argument rules and comparison as startswith
++    ^string.removeprefix[prefix]
++        removes prefix from the start of the string (one occurrence); returns the original string if prefix is absent or empty
++        matching the entire string returns an empty string
++        exact case-sensitive bytewise comparison as in startswith
++        accepts a single string only, not an array: an array is ambiguous when removing, so Python semantics is kept
++        code junctions are rejected; a hash or an array is an error
++        undefined variable without STRICT-VARS behaves as an empty string; with STRICT-VARS it is the standard Parser3 error
++    ^string.removesuffix[suffix]
++        removes suffix from the end of the string (one occurrence); returns the original string if suffix is absent or empty
++        matching the entire string returns an empty string
++        same argument rules and comparison as removeprefix
+ 
+ table
+     in expression
+diff --git a/src/classes/string.C b/src/classes/string.C
+index 2edff7a..71a31b5 100644
+--- a/src/classes/string.C
++++ b/src/classes/string.C
+@@ -832,6 +832,82 @@ static void _contains(Request& r, MethodParams& params) {
+ 	r.write(VBool::get(false));
+ }
+ 
++static void _startswith(Request& r, MethodParams& params) {
++	Value& argument=params.as_no_junction(0, "prefix must not be code");
++
++	const String& string=GET_SELF(r, VString).string();
++	size_t length=string.length();
++
++	if(VArray* prefixes=dynamic_cast<VArray*>(&argument)) {
++		for(ArrayValue::Iterator i(prefixes->array()); i; i.next()) {
++			Value* value=i.value();
++			if(!value)
++				continue;
++			const String& prefix=value->as_string();
++			if(prefix.length()<=length && (prefix.is_empty() || string.mid(0, prefix.length())==prefix)) {
++				r.write(VBool::get(true));
++				return;
++			}
++		}
++		r.write(VBool::get(false));
++		return;
++	}
++
++	const String& prefix=argument.as_string();
++	r.write(VBool::get(prefix.length()<=length && (prefix.is_empty() || string.mid(0, prefix.length())==prefix)));
++}
++
++static void _endswith(Request& r, MethodParams& params) {
++	Value& argument=params.as_no_junction(0, "suffix must not be code");
++
++	const String& string=GET_SELF(r, VString).string();
++	size_t length=string.length();
++
++	if(VArray* suffixes=dynamic_cast<VArray*>(&argument)) {
++		for(ArrayValue::Iterator i(suffixes->array()); i; i.next()) {
++			Value* value=i.value();
++			if(!value)
++				continue;
++			const String& suffix=value->as_string();
++			if(suffix.length()<=length && (suffix.is_empty() || string.mid(length-suffix.length(), length)==suffix)) {
++				r.write(VBool::get(true));
++				return;
++			}
++		}
++		r.write(VBool::get(false));
++		return;
++	}
++
++	const String& suffix=argument.as_string();
++	r.write(VBool::get(suffix.length()<=length && (suffix.is_empty() || string.mid(length-suffix.length(), length)==suffix)));
++}
++
++// Python semantics: removeprefix/removesuffix take a single string; an array of affixes would be ambiguous when removing
++static void _removeprefix(Request& r, MethodParams& params) {
++	Value& argument=params.as_no_junction(0, "prefix must not be code");
++
++	const String& string=GET_SELF(r, VString).string();
++	const String& prefix=argument.as_string();
++	size_t prefix_length=prefix.length();
++	if(prefix_length && prefix_length<=string.length() && string.mid(0, prefix_length)==prefix)
++		r.write(string.mid(prefix_length, string.length()));
++	else
++		r.write(string);
++}
++
++static void _removesuffix(Request& r, MethodParams& params) {
++	Value& argument=params.as_no_junction(0, "suffix must not be code");
++
++	const String& string=GET_SELF(r, VString).string();
++	const String& suffix=argument.as_string();
++	size_t length=string.length();
++	size_t suffix_length=suffix.length();
++	if(suffix_length && suffix_length<=length && string.mid(length-suffix_length, length)==suffix)
++		r.write(string.mid(0, length-suffix_length));
++	else
++		r.write(string);
++}
++
+ // constructor
+ 
+ MString::MString(): Methoded("string") {
+@@ -925,4 +1001,16 @@ MString::MString(): Methoded("string") {
+ 
+ 	// ^string.contains[key] for hash compatibility
+ 	add_native_method("contains", Method::CT_DYNAMIC, _contains, 1, 1);
++
++	// ^string.startswith[prefix]
++	add_native_method("startswith", Method::CT_DYNAMIC, _startswith, 1, 1);
++
++	// ^string.endswith[suffix]
++	add_native_method("endswith", Method::CT_DYNAMIC, _endswith, 1, 1);
++
++	// ^string.removeprefix[prefix]
++	add_native_method("removeprefix", Method::CT_DYNAMIC, _removeprefix, 1, 1);
++
++	// ^string.removesuffix[suffix]
++	add_native_method("removesuffix", Method::CT_DYNAMIC, _removesuffix, 1, 1);
+ }
+diff --git a/tests/900.html b/tests/900.html
+new file mode 100644
+index 0000000..fbdf24d
+--- /dev/null
++++ b/tests/900.html
+@@ -0,0 +1,88 @@
++# ^string.startswith[prefix] and ^string.endswith[suffix]
++@main[]
++$request:charset[UTF-8]
++$response:charset[UTF-8]
++
++$s[com.example.service.foo.bar]
++$empty[]
++
++1. startswith
++^if(^s.startswith[com.example.]){yes}{no}
++^if(^s.startswith[org.example.]){yes}{no}
++^if(^s.startswith[COM.example.]){yes}{no}
++^if(^s.startswith[$s]){yes}{no}
++^if(^s.startswith[com.example.service.foo.bar.extra]){yes}{no}
++^if(^s.startswith[$empty]){yes}{no}
++^if(^empty.startswith[$empty]){yes}{no}
++^if(^empty.startswith[a]){yes}{no}
++
++2. endswith
++^if(^s.endswith[foo.bar]){yes}{no}
++^if(^s.endswith[service.]){yes}{no}
++^if(^s.endswith[FOO.BAR]){yes}{no}
++^if(^s.endswith[$s]){yes}{no}
++^if(^s.endswith[xcom.example.service.foo.bar]){yes}{no}
++^if(^s.endswith[$empty]){yes}{no}
++^if(^empty.endswith[$empty]){yes}{no}
++^if(^empty.endswith[a]){yes}{no}
++
++3. arrays
++^if(^s.startswith[^A[com.example;org.example]]){yes}{no}
++^if(^s.startswith[^A[foo;bar]]){yes}{no}
++^if(^s.endswith[^A[foo.bar;other]]){yes}{no}
++^if(^s.endswith[^A[foo;bar]]){yes}{no}
++^if(^s.startswith[^A[foo;$empty]]){yes}{no}
++^if(^s.endswith[^A[foo;$empty]]){yes}{no}
++^if(^s.startswith[^A[]]){yes}{no}
++^if(^s.endswith[^A[]]){yes}{no}
++$n(10)
++^if(^s.startswith[^A[$n;com.example]]){yes}{no}
++^if(^s.startswith[^A[foo;$s]]){yes}{no}
++
++4. coercion
++$num(10)
++$ten[10abc]
++$tenend[abc10]
++^if(^ten.startswith[10]){yes}{no}
++^if(^ten.endswith[10]){yes}{no}
++^if(^ten.startswith[$num]){yes}{no}
++^if(^ten.endswith[$num]){yes}{no}
++^if(^tenend.startswith[$num]){yes}{no}
++^if(^tenend.endswith[$num]){yes}{no}
++^if(^ten.startswith[^A[$num]]){yes}{no}
++^if(^tenend.endswith[^A[$num]]){yes}{no}
++^if(^s.startswith[$undefined]){yes}{no}
++^if(^s.endswith[$undefined]){yes}{no}
++$h[^hash::create[$.a[x]]]
++^try-catch{^s.startswith[$h]}
++^try-catch{^s.endswith[$h]}
++^try-catch{^s.startswith[^A[^A[x]]]}
++^try-catch{^s.endswith[^A[$h]]}
++^if(^s.startswith[^A[com.example;$h]]){yes}{no}
++^if(^s.endswith[^A[foo.bar;^A[x]]]){yes}{no}
++^try-catch{^s.startswith[^A[foo;$h]]}
++^try-catch{^s.endswith[^A[foo;^A[x]]]}
++^try-catch{^s.startswith{10}}
++
++5. cyrillic and bytes
++$ru[Привет мир]
++^if(^ru.startswith[Привет]){yes}{no}
++^if(^ru.endswith[мир]){yes}{no}
++^if(^ru.startswith[привет]){yes}{no}
++^if(^ru.startswith[Пр]){yes}{no}
++^if(^ru.endswith[ет мир]){yes}{no}
++$firstbyte[^string:base64[0A==]]
++$lastbyte[^string:base64[gA==]]
++^if(^ru.startswith[$firstbyte]){yes}{no}
++^if(^ru.endswith[$lastbyte]){yes}{no}
++
++6. exception type example
++$type[]
++^try{
++	^throw[com.example.service.foo;source;comment]
++}{
++	$exception.handled(true)
++	$type[$exception.type]
++}
++^if(^type.startswith[com.example.]){service}{other}
++^if(^type.startswith[^A[org.example;com.example.]]){service}{other}
+diff --git a/tests/901.html b/tests/901.html
+new file mode 100644
+index 0000000..fe73347
+--- /dev/null
++++ b/tests/901.html
+@@ -0,0 +1,70 @@
++# ^string.removeprefix[prefix] and ^string.removesuffix[suffix]
++@main[]
++$request:charset[UTF-8]
++$response:charset[UTF-8]
++
++$s[com.example.service.foo.bar]
++$empty[]
++
++1. removeprefix
++^s.removeprefix[com.example.]
++^s.removeprefix[org.example.]
++^s.removeprefix[com.example.service.foo.bar]
++^if(^s.removeprefix[$s] eq $empty){empty}{not}
++^if(^s.removeprefix[$empty] eq $s){same}{other}
++^if(^s.removeprefix[foo] eq $s){same}{other}
++^s.removeprefix[COM.example.]
++^s.removeprefix[com.example.service.foo.bar.extra]
++
++2. removesuffix
++^s.removesuffix[foo.bar]
++^s.removesuffix[org.example.]
++^s.removesuffix[com.example.service.foo.bar]
++^if(^s.removesuffix[$s] eq $empty){empty}{not}
++^if(^s.removesuffix[$empty] eq $s){same}{other}
++^if(^s.removesuffix[bar] eq $s){same}{other}
++^s.removesuffix[FOO.BAR]
++^s.removesuffix[xcom.example.service.foo.bar]
++
++3. only one occurrence
++$p[com.example.com.example.foo]
++^p.removeprefix[com.example.]
++$q[foo.bar.foo.bar]
++^q.removesuffix[.bar]
++
++4. coercion
++$num(10)
++$ten[10abc]
++$tenend[abc10]
++^ten.removeprefix[$num]
++^tenend.removesuffix[$num]
++^if(^s.removeprefix[$undefined] eq $s){same}{other}
++^if(^s.removesuffix[$undefined] eq $s){same}{other}
++
++5. errors
++$h[^hash::create[$.a[x]]]
++^try-catch{^s.removeprefix[$h]}
++^try-catch{^s.removesuffix[$h]}
++^try-catch{^s.removeprefix[^A[com.example]]}
++^try-catch{^s.removesuffix[^A[foo.bar]]}
++^try-catch{^s.removeprefix{10}}
++^try-catch{^s.removesuffix{10}}
++
++6. cyrillic and bytes
++$ru[Привет мир]
++prefix: ^if(^ru.removeprefix[Привет] eq ' мир'){yes}{no}
++suffix: ^if(^ru.removesuffix[мир] eq 'Привет '){yes}{no}
++prefix case: ^if(^ru.removeprefix[привет] eq $ru){same}{other}
++suffix case: ^if(^ru.removesuffix[МИР] eq $ru){same}{other}
++prefix space: ^if(^ru.removeprefix[Привет ] eq 'мир'){yes}{no}
++suffix space: ^if(^ru.removesuffix[ мир] eq 'Привет'){yes}{no}
++$firstbyte[^string:base64[0A==]]
++$rest[^ru.removeprefix[$firstbyte]]
++byte prefix: ^if(^rest.base64[] eq 'n9GA0LjQstC10YIg0LzQuNGA'){yes}{no}
++$lastbyte[^string:base64[gA==]]
++$head[^ru.removesuffix[$lastbyte]]
++byte suffix: ^if(^head.base64[] eq '0J/RgNC40LLQtdGCINC80LjR'){yes}{no}
++
++7. type prefix example
++$type[com.example.service.foo]
++^type.removeprefix[com.example.]
+diff --git a/tests/results/900.processed b/tests/results/900.processed
+new file mode 100644
+index 0000000..6aa5ad7
+--- /dev/null
++++ b/tests/results/900.processed
+@@ -0,0 +1,77 @@
++Content-Type: text/html
++Content-Length: 1010
++
++1. startswith
++yes
++no
++no
++yes
++no
++yes
++yes
++no
++2. endswith
++yes
++no
++no
++yes
++no
++yes
++yes
++no
++3. arrays
++yes
++no
++yes
++yes
++yes
++yes
++no
++no
++yes
++yes
++4. coercion
++yes
++no
++yes
++no
++no
++yes
++yes
++yes
++yes
++yes
++Exception type: parser.runtime,
++Source: startswith,
++Comment: is 'hash', it has no string representation
++Exception type: parser.runtime,
++Source: endswith,
++Comment: is 'hash', it has no string representation
++Exception type: parser.runtime,
++Source: startswith,
++Comment: is 'array', it has no string representation
++Exception type: parser.runtime,
++Source: endswith,
++Comment: is 'hash', it has no string representation
++yes
++yes
++Exception type: parser.runtime,
++Source: startswith,
++Comment: is 'hash', it has no string representation
++Exception type: parser.runtime,
++Source: endswith,
++Comment: is 'array', it has no string representation
++Exception type: parser.runtime,
++Source: startswith,
++Comment: prefix must not be code (parameter #1 is 'junction')
++5. cyrillic and bytes
++yes
++yes
++no
++yes
++yes
++yes
++yes
++6. exception type example
++service
++service
+\ No newline at end of file
+diff --git a/tests/results/901.processed b/tests/results/901.processed
+new file mode 100644
+index 0000000..54123b8
+--- /dev/null
++++ b/tests/results/901.processed
+@@ -0,0 +1,57 @@
++Content-Type: text/html
++Content-Length: 1205
++
++1. removeprefix
++service.foo.bar
++com.example.service.foo.bar
++empty
++same
++same
++com.example.service.foo.bar
++com.example.service.foo.bar
++2. removesuffix
++com.example.service.
++com.example.service.foo.bar
++empty
++same
++other
++com.example.service.foo.bar
++com.example.service.foo.bar
++3. only one occurrence
++com.example.foo
++foo.bar.foo
++4. coercion
++abc
++abc
++same
++same
++5. errors
++Exception type: parser.runtime,
++Source: removeprefix,
++Comment: is 'hash', it has no string representation
++Exception type: parser.runtime,
++Source: removesuffix,
++Comment: is 'hash', it has no string representation
++Exception type: parser.runtime,
++Source: removeprefix,
++Comment: is 'array', it has no string representation
++Exception type: parser.runtime,
++Source: removesuffix,
++Comment: is 'array', it has no string representation
++Exception type: parser.runtime,
++Source: removeprefix,
++Comment: prefix must not be code (parameter #1 is 'junction')
++Exception type: parser.runtime,
++Source: removesuffix,
++Comment: suffix must not be code (parameter #1 is 'junction')
++6. cyrillic and bytes
++prefix: yes
++suffix: yes
++prefix case: same
++suffix case: same
++prefix space: yes
++suffix space: yes
++byte prefix: yes
++byte suffix: yes
++7. type prefix example
++service.foo
+\ No newline at end of file
+-- 
+2.98.0
+

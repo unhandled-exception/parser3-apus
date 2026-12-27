@@ -1,0 +1,70 @@
+# ^string.removeprefix[prefix] and ^string.removesuffix[suffix]
+@main[]
+$request:charset[UTF-8]
+$response:charset[UTF-8]
+
+$s[com.example.service.foo.bar]
+$empty[]
+
+1. removeprefix
+^s.removeprefix[com.example.]
+^s.removeprefix[org.example.]
+^s.removeprefix[com.example.service.foo.bar]
+^if(^s.removeprefix[$s] eq $empty){empty}{not}
+^if(^s.removeprefix[$empty] eq $s){same}{other}
+^if(^s.removeprefix[foo] eq $s){same}{other}
+^s.removeprefix[COM.example.]
+^s.removeprefix[com.example.service.foo.bar.extra]
+
+2. removesuffix
+^s.removesuffix[foo.bar]
+^s.removesuffix[org.example.]
+^s.removesuffix[com.example.service.foo.bar]
+^if(^s.removesuffix[$s] eq $empty){empty}{not}
+^if(^s.removesuffix[$empty] eq $s){same}{other}
+^if(^s.removesuffix[bar] eq $s){same}{other}
+^s.removesuffix[FOO.BAR]
+^s.removesuffix[xcom.example.service.foo.bar]
+
+3. only one occurrence
+$p[com.example.com.example.foo]
+^p.removeprefix[com.example.]
+$q[foo.bar.foo.bar]
+^q.removesuffix[.bar]
+
+4. coercion
+$num(10)
+$ten[10abc]
+$tenend[abc10]
+^ten.removeprefix[$num]
+^tenend.removesuffix[$num]
+^if(^s.removeprefix[$undefined] eq $s){same}{other}
+^if(^s.removesuffix[$undefined] eq $s){same}{other}
+
+5. errors
+$h[^hash::create[$.a[x]]]
+^try-catch{^s.removeprefix[$h]}
+^try-catch{^s.removesuffix[$h]}
+^try-catch{^s.removeprefix[^A[com.example]]}
+^try-catch{^s.removesuffix[^A[foo.bar]]}
+^try-catch{^s.removeprefix{10}}
+^try-catch{^s.removesuffix{10}}
+
+6. cyrillic and bytes
+$ru[Привет мир]
+prefix: ^if(^ru.removeprefix[Привет] eq ' мир'){yes}{no}
+suffix: ^if(^ru.removesuffix[мир] eq 'Привет '){yes}{no}
+prefix case: ^if(^ru.removeprefix[привет] eq $ru){same}{other}
+suffix case: ^if(^ru.removesuffix[МИР] eq $ru){same}{other}
+prefix space: ^if(^ru.removeprefix[Привет ] eq 'мир'){yes}{no}
+suffix space: ^if(^ru.removesuffix[ мир] eq 'Привет'){yes}{no}
+$firstbyte[^string:base64[0A==]]
+$rest[^ru.removeprefix[$firstbyte]]
+byte prefix: ^if(^rest.base64[] eq 'n9GA0LjQstC10YIg0LzQuNGA'){yes}{no}
+$lastbyte[^string:base64[gA==]]
+$head[^ru.removesuffix[$lastbyte]]
+byte suffix: ^if(^head.base64[] eq '0J/RgNC40LLQtdGCINC80LjR'){yes}{no}
+
+7. type prefix example
+$type[com.example.service.foo]
+^type.removeprefix[com.example.]
