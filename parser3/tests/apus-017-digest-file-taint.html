@@ -1,0 +1,7 @@
+@main[]
+$user[^taint[payload268]]
+$d[^apus/crypto:digest[md5;$user;$.format[file]]]
+$t[$d.text]
+$mt[^reflection:tainting[$t]]
+file-text-taint: ^if(^mt.match[T]){tainted}{clean}
+quote-at-0: ^if(^t.pos[']==0){yes}{no}

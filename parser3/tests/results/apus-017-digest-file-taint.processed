@@ -1,0 +1,5 @@
+Content-Type: text/html
+Content-Length: 40
+
+file-text-taint: tainted
+quote-at-0: yes

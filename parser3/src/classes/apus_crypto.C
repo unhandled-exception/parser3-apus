@@ -746,7 +746,7 @@ static void write_digest_output(Request& r, const std::string &digest,
 		break;
 	case apus_crypto_policy::Digest_format::File: {
 		VFile& result = *new VFile;
-		result.set_binary(false, pa_strdup(digest.data(), digest.size()),
+		result.set_binary(true, pa_strdup(digest.data(), digest.size()),
 			digest.size());
 		r.write(result);
 		break;
