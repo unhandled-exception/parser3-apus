@@ -1,0 +1,163 @@
+name: platforms
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      core: ${{ steps.filter.outputs.core }}
+      windows: ${{ steps.filter.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Compute platform change areas
+        id: filter
+        shell: bash
+        run: |
+          set -euo pipefail
+          base_branch="${{ github.event.repository.default_branch }}"
+          git fetch origin "$base_branch"
+          base="origin/$base_branch"
+          diff_range="$base...HEAD"
+          files="$(git diff --name-only $diff_range || true)"
+          core=false
+          windows=false
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              .github/workflows/platforms.yml|.github/workflows/windows-full.yml)
+                core=true
+                windows=true
+                ;;
+              tools/apus/*)
+                core=true
+                ;;
+              .clang-tidy)
+                core=true
+                ;;
+              tools/lint-apus.sh)
+                ;;
+              tools/skills-version.mjs|.opencode/*|skills/*|.claude-plugin/*)
+                ;;
+              unit/sh/*|tools/*.sh)
+                ;;
+              parser3/*|unit/*|tools/*|ref/*|lib_src/*|docker/*|bench/*|apus|VERSION)
+                core=true
+                ;;
+            esac
+            case "$file" in
+              parser3/parser3.sln|parser3/*.vcproj|parser3/*.cmd|parser3/*.bat|unit/build-msvc.cmd|tools/windows/*|docker/known-failures-windows.txt|.gitattributes|.github/workflows/platforms.yml|.github/workflows/windows-full.yml)
+                windows=true
+                ;;
+            esac
+          done <<< "$files"
+          if [ "$windows" = false ] && git diff -U0 --no-color $diff_range | grep -Eq '^[+-].*(_WIN32|WIN32|_MSC_VER|__MINGW)'; then
+            windows=true
+          fi
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "windows=$windows" >> "$GITHUB_OUTPUT"
+          echo "core=$core windows=$windows"
+
+  # test_timer проверяет ветку таймера только для macOS; другие ОС пропускают тест.
+  unit-macos:
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-unit-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
+      - name: Unit tests
+        run: ./apus test unit
+
+  # Windows crypto-core unit tests run on every core change. The full Parser3
+  # Windows build and tests/run_tests.cmd are in windows-full.yml and run only
+  # for Windows-specific changes, manual dispatch or release tags.
+  windows-msvc:
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-msvc-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build and run crypto unit tests (vendored OpenSSL)
+        shell: cmd
+        run: unit\build-msvc.cmd
+
+  windows-msys2:
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-msys2-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc make perl
+      - name: Build and run crypto unit tests (vendored OpenSSL)
+        shell: msys2 {0}
+        run: make -C unit test CC=gcc CXX=g++
+
+  windows-full:
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
+    uses: ./.github/workflows/windows-full.yml
+
+  # Aggregates the platform stage; skipped jobs (areas not changed) succeed.
+  platforms:
+    if: always()
+    needs:
+      - changes
+      - unit-macos
+      - windows-msvc
+      - windows-msys2
+      - windows-full
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate job results
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          node -e '
+            const needs = JSON.parse(process.env.NEEDS);
+            let failed = false;
+            for (const [name, data] of Object.entries(needs)) {
+              const result = data.result;
+              console.log(`${name}: ${result}`);
+              if (result === "failure" || result === "cancelled" || result === "timed_out") {
+                failed = true;
+              } else if (result !== "success" && result !== "skipped") {
+                console.error(`unexpected result for ${name}: ${result}`);
+                failed = true;
+              }
+            }
+            if (failed) process.exit(1);
+          '

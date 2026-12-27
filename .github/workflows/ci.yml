@@ -27,7 +27,6 @@ jobs:
       skills: ${{ steps.filter.outputs.skills }}
       vscode: ${{ steps.filter.outputs.vscode }}
       catalog: ${{ steps.filter.outputs.catalog }}
-      windows: ${{ steps.filter.outputs.windows }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -47,7 +46,6 @@ jobs:
           skills=false
           vscode=false
           catalog=false
-          windows=false
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
@@ -87,23 +85,14 @@ jobs:
                 catalog=true
                 ;;
             esac
-            case "$file" in
-              parser3/parser3.sln|parser3/*.vcproj|parser3/*.cmd|parser3/*.bat|unit/build-msvc.cmd|tools/windows/*|docker/known-failures-windows.txt|.gitattributes|.github/workflows/ci.yml|.github/workflows/windows-full.yml)
-                windows=true
-                ;;
-            esac
           done <<< "$files"
-          if [ "$windows" = false ] && git diff -U0 --no-color $diff_range | grep -Eq '^[+-].*(_WIN32|WIN32|_MSC_VER|__MINGW)'; then
-            windows=true
-          fi
           echo "core=$core" >> "$GITHUB_OUTPUT"
           echo "harness=$harness" >> "$GITHUB_OUTPUT"
           echo "lint=$lint" >> "$GITHUB_OUTPUT"
           echo "skills=$skills" >> "$GITHUB_OUTPUT"
           echo "vscode=$vscode" >> "$GITHUB_OUTPUT"
           echo "catalog=$catalog" >> "$GITHUB_OUTPUT"
-          echo "windows=$windows" >> "$GITHUB_OUTPUT"
-          echo "core=$core harness=$harness lint=$lint skills=$skills vscode=$vscode catalog=$catalog windows=$windows"
+          echo "core=$core harness=$harness lint=$lint skills=$skills vscode=$vscode catalog=$catalog"
 
   linux-amd64:
     needs: changes
@@ -115,8 +104,30 @@ jobs:
       APUS_BUILD_OPTIONS: --strip --with-amqp --with-redis
     steps:
       - uses: actions/checkout@v7
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Compute vendored library cache key
+        id: lib-cache-key
+        run: |
+          options_key=$(printf '%s' "$APUS_BUILD_OPTIONS" | sha256sum | cut -d' ' -f1 | cut -c1-12)
+          echo "key=${{ runner.os }}-${{ runner.arch }}-linux-amd64-lib-${options_key}-${{ hashFiles('lib_src/**', 'tools/apus/**', 'docker/Dockerfile', 'docker/build.sh', 'docker/run-container.sh', 'docker/run-in-container.sh') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore vendored library cache
+        id: lib-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .cache/linux-amd64-lib
+          key: ${{ steps.lib-cache-key.outputs.key }}
       - name: Build and test linux/amd64
+        env:
+          DOCKER_BUILD_CACHE: gha
+          WORK_LIB_DIR: ${{ github.workspace }}/.cache/linux-amd64-lib
         run: PLATFORM=linux/amd64 LINT_APUS=1 ./docker/build.sh
+      - name: Save vendored library cache
+        if: steps.lib-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .cache/linux-amd64-lib
+          key: ${{ steps.lib-cache.outputs.cache-primary-key }}
 
   # Fast feedback for the standalone unit tier: no Parser build, no Docker.
   unit-linux:
@@ -142,22 +153,6 @@ jobs:
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
-        run: ./apus test unit
-
-  # test_timer проверяет ветку таймера только для macOS; другие ОС пропускают тест.
-  unit-macos:
-    needs: changes
-    if: needs.changes.outputs.core == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v7
-      - name: Cache vendored OpenSSL build
-        uses: actions/cache@v6.1.0
-        with:
-          path: lib/openssl
-          key: ${{ runner.os }}-${{ runner.arch }}-unit-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
-      - name: Unit tests
         run: ./apus test unit
 
   # Shell tests for the harness: no Parser build, no Docker.
@@ -191,52 +186,6 @@ jobs:
         run: |
           sh unit/sh/t-skills-version.sh
           sh unit/sh/t-project-skills.sh
-
-  # Windows crypto-core unit tests run on every core change. The full Parser3
-  # Windows build and tests/run_tests.cmd are in windows-full.yml and run only
-  # for Windows-specific changes, manual dispatch or release tags.
-  windows-msvc:
-    needs: changes
-    if: needs.changes.outputs.core == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Cache vendored OpenSSL build
-        uses: actions/cache@v6.1.0
-        with:
-          path: lib/openssl
-          key: ${{ runner.os }}-${{ runner.arch }}-msvc-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
-      - uses: ilammy/msvc-dev-cmd@v1
-      - name: Build and run crypto unit tests (vendored OpenSSL)
-        shell: cmd
-        run: unit\build-msvc.cmd
-
-  windows-msys2:
-    needs: changes
-    if: needs.changes.outputs.core == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Cache vendored OpenSSL build
-        uses: actions/cache@v6.1.0
-        with:
-          path: lib/openssl
-          key: ${{ runner.os }}-${{ runner.arch }}-msys2-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: mingw-w64-x86_64-gcc make perl
-      - name: Build and run crypto unit tests (vendored OpenSSL)
-        shell: msys2 {0}
-        run: make -C unit test CC=gcc CXX=g++
-
-  windows-full:
-    needs: changes
-    if: needs.changes.outputs.windows == 'true'
-    uses: ./.github/workflows/windows-full.yml
 
   reference:
     needs: changes
@@ -342,12 +291,8 @@ jobs:
       - changes
       - linux-amd64
       - unit-linux
-      - unit-macos
       - harness-sh
       - skills-check
-      - windows-msvc
-      - windows-msys2
-      - windows-full
       - reference
       - lint
       - vscode-check

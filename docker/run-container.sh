@@ -17,6 +17,10 @@ set -- \
 [ "${PARSER_VERSION_SUFFIX+set}" = set ] && set -- "$@" -e "PARSER_VERSION_SUFFIX=$PARSER_VERSION_SUFFIX"
 [ "${PARSER_AUTHOR_SUFFIX+set}" = set ] && set -- "$@" -e "PARSER_AUTHOR_SUFFIX=$PARSER_AUTHOR_SUFFIX"
 [ "${PARSER_COPYRIGHT_LINE+set}" = set ] && set -- "$@" -e "PARSER_COPYRIGHT_LINE=$PARSER_COPYRIGHT_LINE"
+if [ -n "${WORK_LIB_DIR:-}" ]; then
+	mkdir -p "$WORK_LIB_DIR"
+	set -- "$@" -v "$WORK_LIB_DIR:/work/lib"
+fi
 
 docker run --rm \
 	--platform "$PLATFORM" \
