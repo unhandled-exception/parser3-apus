@@ -34,6 +34,14 @@ Windows (ADR 0022, `docs/agents/release.md`).
 
 ### Изменено
 
+- Добавлен standalone-патч `0005-buildall-hardening-lto`: `buildall`
+  по умолчанию включает hardening для исходников Parser3 на Linux
+  (`-D_FORTIFY_SOURCE=3` с откатом до `=2` по пробнику,
+  `-fstack-protector-strong`, полный RELRO/BIND_NOW) и `-fstack-protector-strong`
+  на macOS, а флаг `--lto` включает LTO для C++ с пробником компиляции,
+  линковки и запуска; описания `.md`/`.textile` и индекс
+  `upstream-patches/README.md` обновлены (#606).
+
 - В `apusArgparse` и `apusNet` ручные проверки префиксов и суффиксов заменены
   методами `string` `startswith`, `endswith` и `removeprefix` из #590 без
   изменения поведения; в `lab/README.md` зафиксировано требование к Parser3:

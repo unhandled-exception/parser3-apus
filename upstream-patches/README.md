@@ -9,9 +9,12 @@
 - [`0003-string-boundary-methods.patch`](./0003-string-boundary-methods.patch) —
   описание: [`0003-string-boundary-methods.md`](./0003-string-boundary-methods.md),
   для Redmine: [`0003-string-boundary-methods.textile`](./0003-string-boundary-methods.textile).
-- [`0004-new-delete-abort.patch`](./0004-new-delete-abort.patch) —
+- [`0004-new-delete-abort.patch`](./0004-new-delete-abort.patch) —
   описание: [`0004-new-delete-abort.md`](./0004-new-delete-abort.md),
   для Redmine: [`0004-new-delete-abort.textile`](./0004-new-delete-abort.textile).
+- [`0005-buildall-hardening-lto.patch`](./0005-buildall-hardening-lto.patch) —
+  описание: [`0005-buildall-hardening-lto.md`](./0005-buildall-hardening-lto.md),
+  для Redmine: [`0005-buildall-hardening-lto.textile`](./0005-buildall-hardening-lto.textile).
 
 ## История
 

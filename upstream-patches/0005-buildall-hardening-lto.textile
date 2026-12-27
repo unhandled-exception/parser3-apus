@@ -1,0 +1,41 @@
+h1. 0005-buildall-hardening-lto.patch
+
+*Проблема.* @buildall@ собирает Parser3 с дефолтными @-g -O2@: нет защиты от переполнений буферов и подмены GOT, а межмодулевой оптимизации можно добиться только ручной настройкой @CFLAGS@/@CXXFLAGS@/@LDFLAGS@. Включать hardening и LTO вручную неудобно, а @buildall@ — штатный способ собрать Parser3 вместе с вендорными библиотеками.
+
+*Что меняет патч.*
+
+* @buildall@, Linux, без отдельного флага: @-D_FORTIFY_SOURCE=3@ (с пробником компилятора и откатом @=3 → =2 → без FORTIFY@ с предупреждением), @-fstack-protector-strong@ в @CFLAGS@ и @CXXFLAGS@, @-Wl,-z,relro,-z,now@ в @LDFLAGS@.
+* @buildall@, macOS: только @-fstack-protector-strong@ в @CFLAGS@ и @CXXFLAGS@ (SDK и libc++ уже включают FORTIFY, а @ld64@ не принимает @-z@).
+* Остальные ОС: набор флагов не меняется.
+* @buildall --lto@: явный флаг, по умолчанию выключен. GCC получает @-flto=auto -fno-fat-lto-objects@ в @CXXFLAGS@ и @-flto=auto@ в @LDFLAGS@; Clang — @-flto@ в @CXXFLAGS@ и @LDFLAGS@. Компилятор определяется по @CXX@ или первому найденному из @g++@, @c++@, @clang++@; перед сборкой выполняется пробник компиляции, линковки и запуска. Если LTO недоступно, @buildall@ завершается с явной ошибкой. Справка @--help@ перечисляет @--lto@.
+* Флаги добавляются в окружение @CFLAGS@, @CXXFLAGS@, @LDFLAGS@ только перед @./configure@ Parser3: существующие значения пользователя дополняются, пустые @CFLAGS@/@CXXFLAGS@ получают дефолт @-g -O2@; итоговый набор печатается в выводе сборки.
+* Hardening применяется только к исходникам Parser3: вендорные библиотеки собираются раньше со своими @CFLAGS@, кэш @lib/@ не меняется. LTO также получает только C++-код Parser3.
+* @--lto@ не меняет @CFLAGS@: C-исходники Parser3 собираются без LTO, флаги LTO получают @CXXFLAGS@ и итоговая линковка.
+
+*Обоснование флагов.*
+
+* @_FORTIFY_SOURCE@ подставляет проверки размеров буферов в вызовы glibc (@*_chk@) и ловит переполнения ещё до записи за границу. Уровень 3 использует динамический размер объекта (@__builtin_dynamic_object_size@) и покрывает больше случаев, чем уровень 2; пробник откатывается на 2 или отключает FORTIFY, если компилятор или glibc не поддерживают уровень при текущих флагах оптимизации.
+* @-fstack-protector-strong@ добавляет канарейку в функции со стековыми массивами и адресом локальных переменных и ловит переполнение стекового буфера при возврате.
+* @-Wl,-z,relro,-z,now@ включает полный RELRO: GOT и другие секции только для чтения становятся read-only после загрузки, а @BIND_NOW@ разрешает все символы заранее и не даёт подменить GOT в рантайме.
+* LTO (@-flto=auto@, @-flto@) даёт межмодулевой инлайнинг, удаление мёртвого кода и меньший размер бинарника. По умолчанию выключено: нужен LTO-плагин линкера, растёт время сборки и усложняется отладка.
+
+*Что не меняет.*
+
+* @configure.ac@ и сгенерированный @configure@ не меняются; самостоятельный @./configure --with-build-warnings@ остаётся прежним.
+* Конфликт с @buildall --with-build-warnings@: @configure.ac@ добавляет @-D_FORTIFY_SOURCE=2@ к @CXXFLAGS@ после @-D_FORTIFY_SOURCE=3@ из @buildall@; компилятор предупреждает о переопределении макроса, фактически остаётся уровень 2. Поведение @configure.ac@ в рамках патча не исправляется.
+* Публичный API Parser3, классы, формат данных и вендорные библиотеки не меняются.
+
+*Проверка.*
+
+* Патч применяется через @git am@ к чистому @artlebedev/parser3@ @master@ (@1f79c9d94@): команда @git am /path/to/0005-buildall-hardening-lto.patch@.
+* На Debian bookworm (GCC 12.2.0, glibc 2.36, контейнер linux/arm64) @./buildall@ без новых флагов собирает Parser3 с @CFLAGS=-g -O2 -D_FORTIFY_SOURCE=3 -fstack-protector-strong@, @CXXFLAGS@ с теми же флагами и @LDFLAGS=-Wl,-z,relro,-z,now@. @readelf -lW src/targets/cgi/parser3@ показывает @GNU_RELRO@, @readelf -d@ — @FLAGS BIND_NOW@, @nm -D@ — @__memcpy_chk@, @__snprintf_chk@, @__vsnprintf_chk@ и @__stack_chk_fail@.
+* Golden-тесты @make -C tests tests@ дают 482 выхода; 11 отличий от эталонов — известные отличия окружения контейнера (019, 022, 216, 305, 373, 379, 389, 419, 461, 490, 493), они совпадают с отличиями сборки без патча.
+* При отказе пробника @-D_FORTIFY_SOURCE=3@ (обёртка @CC@, отклоняющая этот флаг) сборка печатает предупреждение, выбирает @-D_FORTIFY_SOURCE=2@ и завершается успешно; при отказе обоих уровней печатает предупреждение об отключении FORTIFY, сохраняет @-fstack-protector-strong@ и @-Wl,-z,relro,-z,now@ и собирается.
+* Пользовательские флаги дополняются: при @CFLAGS='-O3 -g' CXXFLAGS='-O1' LDFLAGS='-Wl,--as-needed'@ в выводе @-O3 -g -fstack-protector-strong@, @-O1 -fstack-protector-strong@ и @-Wl,--as-needed -Wl,-z,relro,-z,now@; при пустых @CFLAGS@/@CXXFLAGS@ используется @-g -O2@.
+* @./buildall --lto@ с GCC 12 собирает с @-flto=auto -fno-fat-lto-objects@ в @CXXFLAGS@ и @-flto=auto@ в @LDFLAGS@; @CC=clang CXX=clang++ ./buildall --lto@ с clang 14.0.6 — с @-flto@ в обоих; golden-тесты проходят с теми же 11 отличиями окружения.
+* Подставной @CXX@, сообщающий макросы GCC и падающий на линковке, завершает @./buildall --lto@ с кодом 1 и сообщением @buildall: --lto: cannot compile and link ...; check the LTO linker plugin or remove --lto@.
+* @./buildall --with-build-warnings@ собирается с предупреждением @"_FORTIFY_SOURCE" redefined@ (остаётся уровень 2); @./buildall --help@ перечисляет @--lto@.
+
+*Применение.*
+
+<pre><code>git am /path/to/0005-buildall-hardening-lto.patch</code></pre>
