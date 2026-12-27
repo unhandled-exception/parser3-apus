@@ -158,6 +158,10 @@ if errorlevel 1 exit /b 1
 build\test_wipe.exe
 if errorlevel 1 exit /b 1
 
+rem unit\test_digest_wipe.C намеренно не собирается в Windows:
+rem перехват EVP_DigestFinal_ex из DLL OpenSSL ненадёжен.
+rem unit/Makefile собирает и запускает тест на macOS и Linux.
+
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_gost.obj unit\test_gost.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_gost.exe %CRYPTO_OBJ% build\test_gost.obj %OPENSSL_LINK%

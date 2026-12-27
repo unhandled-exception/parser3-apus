@@ -808,6 +808,7 @@ static void _digest(Request& r, MethodParams& params) {
 
 	throw_if_interrupted(r);
 	std::string digest;
+	ScopedWipe digest_guard(digest);
 	try {
 		digest = has_hmac
 			? pa_apus_crypto::hmac(algorithm,

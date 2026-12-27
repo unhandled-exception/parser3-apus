@@ -317,10 +317,12 @@ std::string evp_digest_parts(const EVP_MD *md, const char *failure,
 	if(second_len && !EVP_DigestUpdate(ctx.get(), second, second_len))
 		openssl_fail(failure);
 	std::string out(static_cast<std::size_t>(digest_size), '\0');
+	ScopedWipe out_guard(out);
 	unsigned int out_len = 0;
 	if(!EVP_DigestFinal_ex(ctx.get(), (unsigned char *)&out[0], &out_len)
 			|| out_len != static_cast<unsigned int>(digest_size))
 		openssl_fail(failure);
+	out_guard.dismiss();
 	return out;
 }
 

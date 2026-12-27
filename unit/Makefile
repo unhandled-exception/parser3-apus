@@ -62,6 +62,15 @@ PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-in
 # Add new binaries here. CORE_TESTS link pa_apus_crypto with OpenSSL;
 # simple C++ tests link only their own object; C tests (T39) go to C_TESTS.
 CORE_TESTS := test_apus_crypto test_vectors test_legacy test_wipe test_argon2 test_gost
+# Перехват EVP_DigestFinal_ex в test_digest_wipe опирается на POSIX-линковку;
+# на Windows тест пропущен с комментарием в build-msvc.cmd.
+TEST_DIGEST_WIPE_LDFLAGS :=
+ifneq (,$(filter Darwin Linux,$(UNAME_S)))
+CORE_TESTS += test_digest_wipe
+endif
+ifeq ($(UNAME_S),Darwin)
+TEST_DIGEST_WIPE_LDFLAGS := -Wl,-interposable
+endif
 SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_version
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))
@@ -140,7 +149,7 @@ $(BIN_DIR): $(VENDOR_OPENSSL_STAMP)
 	fi
 
 $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(CORE_TESTS))): $(BIN_DIR)/%$(EXEEXT): $(CORE_OBJ) $(BUILD)/%.o | $(BIN_DIR)
-	$(CXX) $(CXXFLAGS) -o $@ $^ $(CORE_LIBS)
+	$(CXX) $(CXXFLAGS) $(if $(filter test_digest_wipe,$*),$(TEST_DIGEST_WIPE_LDFLAGS)) -o $@ $^ $(CORE_LIBS)
 
 $(BENCH_BIN): $(CORE_OBJ) $(BUILD)/bench_apus_crypto.o | $(BIN_DIR)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(CORE_LIBS)

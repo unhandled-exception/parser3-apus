@@ -54,6 +54,7 @@ unit/test_apus_crypto_policy.C
 unit/test_argon2.C
 unit/test_wipe.C
 unit/test_gost.C
+unit/test_digest_wipe.C
 unit/test_version.C
 unit/bench_apus_crypto.C
 unit/test_timer.C"
