@@ -1,4 +1,4 @@
-h1. 0004-new-delete-abort.patch
+h1. Сборка с @_GLIBCXX_ASSERTIONS@ без ошибок линковки
 
 *Проблема.* В @src/include/pa_memory.h@ глобальные @operator new@/@operator new[]@ вызывают @new_disabled()@, а @operator delete@/@operator delete[]@ — @delete_disabled()@. Эти функции объявлены, но не определены: неопределённая ссылка на них намеренно ломает линковку при случайном использовании обычного @new@ или @delete@ в коде Parser3. Сборка с @-D_GLIBCXX_ASSERTIONS@ перестаёт линковаться: заголовки libstdc++ начинают обращаться к глобальному @operator new@ (например, в путях сообщений об ошибках утверждений), и ловушка срабатывает на корректном коде.
 
