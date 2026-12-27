@@ -1,0 +1,57 @@
+Content-Type: text/html
+Content-Length: 1205
+
+1. removeprefix
+service.foo.bar
+com.example.service.foo.bar
+empty
+same
+same
+com.example.service.foo.bar
+com.example.service.foo.bar
+2. removesuffix
+com.example.service.
+com.example.service.foo.bar
+empty
+same
+other
+com.example.service.foo.bar
+com.example.service.foo.bar
+3. only one occurrence
+com.example.foo
+foo.bar.foo
+4. coercion
+abc
+abc
+same
+same
+5. errors
+Exception type: parser.runtime,
+Source: removeprefix,
+Comment: is 'hash', it has no string representation
+Exception type: parser.runtime,
+Source: removesuffix,
+Comment: is 'hash', it has no string representation
+Exception type: parser.runtime,
+Source: removeprefix,
+Comment: is 'array', it has no string representation
+Exception type: parser.runtime,
+Source: removesuffix,
+Comment: is 'array', it has no string representation
+Exception type: parser.runtime,
+Source: removeprefix,
+Comment: prefix must not be code (parameter #1 is 'junction')
+Exception type: parser.runtime,
+Source: removesuffix,
+Comment: suffix must not be code (parameter #1 is 'junction')
+6. cyrillic and bytes
+prefix: yes
+suffix: yes
+prefix case: same
+suffix case: same
+prefix space: yes
+suffix space: yes
+byte prefix: yes
+byte suffix: yes
+7. type prefix example
+service.foo

@@ -1,0 +1,88 @@
+# ^string.startswith[prefix] and ^string.endswith[suffix]
+@main[]
+$request:charset[UTF-8]
+$response:charset[UTF-8]
+
+$s[com.example.service.foo.bar]
+$empty[]
+
+1. startswith
+^if(^s.startswith[com.example.]){yes}{no}
+^if(^s.startswith[org.example.]){yes}{no}
+^if(^s.startswith[COM.example.]){yes}{no}
+^if(^s.startswith[$s]){yes}{no}
+^if(^s.startswith[com.example.service.foo.bar.extra]){yes}{no}
+^if(^s.startswith[$empty]){yes}{no}
+^if(^empty.startswith[$empty]){yes}{no}
+^if(^empty.startswith[a]){yes}{no}
+
+2. endswith
+^if(^s.endswith[foo.bar]){yes}{no}
+^if(^s.endswith[service.]){yes}{no}
+^if(^s.endswith[FOO.BAR]){yes}{no}
+^if(^s.endswith[$s]){yes}{no}
+^if(^s.endswith[xcom.example.service.foo.bar]){yes}{no}
+^if(^s.endswith[$empty]){yes}{no}
+^if(^empty.endswith[$empty]){yes}{no}
+^if(^empty.endswith[a]){yes}{no}
+
+3. arrays
+^if(^s.startswith[^A[com.example;org.example]]){yes}{no}
+^if(^s.startswith[^A[foo;bar]]){yes}{no}
+^if(^s.endswith[^A[foo.bar;other]]){yes}{no}
+^if(^s.endswith[^A[foo;bar]]){yes}{no}
+^if(^s.startswith[^A[foo;$empty]]){yes}{no}
+^if(^s.endswith[^A[foo;$empty]]){yes}{no}
+^if(^s.startswith[^A[]]){yes}{no}
+^if(^s.endswith[^A[]]){yes}{no}
+$n(10)
+^if(^s.startswith[^A[$n;com.example]]){yes}{no}
+^if(^s.startswith[^A[foo;$s]]){yes}{no}
+
+4. coercion
+$num(10)
+$ten[10abc]
+$tenend[abc10]
+^if(^ten.startswith[10]){yes}{no}
+^if(^ten.endswith[10]){yes}{no}
+^if(^ten.startswith[$num]){yes}{no}
+^if(^ten.endswith[$num]){yes}{no}
+^if(^tenend.startswith[$num]){yes}{no}
+^if(^tenend.endswith[$num]){yes}{no}
+^if(^ten.startswith[^A[$num]]){yes}{no}
+^if(^tenend.endswith[^A[$num]]){yes}{no}
+^if(^s.startswith[$undefined]){yes}{no}
+^if(^s.endswith[$undefined]){yes}{no}
+$h[^hash::create[$.a[x]]]
+^try-catch{^s.startswith[$h]}
+^try-catch{^s.endswith[$h]}
+^try-catch{^s.startswith[^A[^A[x]]]}
+^try-catch{^s.endswith[^A[$h]]}
+^if(^s.startswith[^A[com.example;$h]]){yes}{no}
+^if(^s.endswith[^A[foo.bar;^A[x]]]){yes}{no}
+^try-catch{^s.startswith[^A[foo;$h]]}
+^try-catch{^s.endswith[^A[foo;^A[x]]]}
+^try-catch{^s.startswith{10}}
+
+5. cyrillic and bytes
+$ru[Привет мир]
+^if(^ru.startswith[Привет]){yes}{no}
+^if(^ru.endswith[мир]){yes}{no}
+^if(^ru.startswith[привет]){yes}{no}
+^if(^ru.startswith[Пр]){yes}{no}
+^if(^ru.endswith[ет мир]){yes}{no}
+$firstbyte[^string:base64[0A==]]
+$lastbyte[^string:base64[gA==]]
+^if(^ru.startswith[$firstbyte]){yes}{no}
+^if(^ru.endswith[$lastbyte]){yes}{no}
+
+6. exception type example
+$type[]
+^try{
+	^throw[com.example.service.foo;source;comment]
+}{
+	$exception.handled(true)
+	$type[$exception.type]
+}
+^if(^type.startswith[com.example.]){service}{other}
+^if(^type.startswith[^A[org.example;com.example.]]){service}{other}

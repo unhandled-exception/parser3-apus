@@ -5592,6 +5592,22 @@
           "optionsOpen": true
         },
         {
+          "name": "endswith",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          },
+          "signature": "^string.endswith[suffix]",
+          "parameters": [
+            {
+              "name": "suffix"
+            }
+          ],
+          "description": "returns bool: true if the string ends with suffix\nsame argument rules and comparison as startswith",
+          "optionsOpen": true
+        },
+        {
           "name": "format",
           "callSyntax": "dynamic",
           "arity": {
@@ -5788,6 +5804,38 @@
           "optionsOpen": true
         },
         {
+          "name": "removeprefix",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          },
+          "signature": "^string.removeprefix[prefix]",
+          "parameters": [
+            {
+              "name": "prefix"
+            }
+          ],
+          "description": "removes prefix from the start of the string (one occurrence); returns the original string if prefix is absent or empty\nmatching the entire string returns an empty string\nexact case-sensitive bytewise comparison as in startswith\naccepts a single string only, not an array: an array is ambiguous when removing, so Python semantics is kept\ncode junctions are rejected; a hash or an array is an error\nundefined variable without STRICT-VARS behaves as an empty string; with STRICT-VARS it raises the standard Parser3 error",
+          "optionsOpen": true
+        },
+        {
+          "name": "removesuffix",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          },
+          "signature": "^string.removesuffix[suffix]",
+          "parameters": [
+            {
+              "name": "suffix"
+            }
+          ],
+          "description": "removes suffix from the end of the string (one occurrence); returns the original string if suffix is absent or empty\nmatching the entire string returns an empty string\nsame argument rules and comparison as removeprefix",
+          "optionsOpen": true
+        },
+        {
           "name": "replace",
           "callSyntax": "dynamic",
           "arity": {
@@ -5934,6 +5982,22 @@
             }
           ],
           "optionsOpen": false
+        },
+        {
+          "name": "startswith",
+          "callSyntax": "dynamic",
+          "arity": {
+            "min": 1,
+            "max": 1
+          },
+          "signature": "^string.startswith[prefix]",
+          "parameters": [
+            {
+              "name": "prefix"
+            }
+          ],
+          "description": "returns bool: true if the string starts with prefix\nexact case-sensitive bytewise comparison in the source charset\nprefix is a string, a value with a string representation, or an array of them (true if any element matches)\nempty prefix and empty array element always match; an empty array matches nothing\narray elements are checked in order until the first match; the rest are not checked\ncode junctions are rejected; a hash or a value without a string representation is an error\nundefined variable without STRICT-VARS behaves as an empty string; with STRICT-VARS it raises the standard Parser3 error",
+          "optionsOpen": true
         },
         {
           "name": "trim",

@@ -17,6 +17,14 @@
 
 Краткий справочник сигнатур в формате `operators`: [`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt), [`docs/apus_operators.txt`](docs/apus_operators.txt).
 
+### Правки в классах ядра Parser3
+
+Форк точечно расширяет встроенные классы Parser3, не меняя существующий API. Такие правки входят в Apus-патч и предлагаются upstream отдельными патчами (см. [`upstream-patches/README.md`](upstream-patches/README.md)).
+
+| Класс | Что изменено | Документация |
+|---|---|---|
+| `string` | Добавлены `startswith`, `endswith`, `removeprefix` и `removesuffix` — проверка и удаление префикса/суффикса строки; `startswith`/`endswith` поддерживают массив вариантов | [`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt), [`docs/apus_operators.txt`](docs/apus_operators.txt) |
+
 ### Классы на Parser3
 
 Классы, написанные на самом Parser3, лежат в `lab/` — `apusArgparse` и `apusNet`. Они не входят в бинарник и подключаются через `@USE`. Описание, структура и запуск тестов — в [`lab/README.md`](lab/README.md).
