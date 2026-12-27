@@ -116,12 +116,12 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: lib/openssl
-          key: ${{ runner.os }}-${{ runner.arch }}-msys2-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-ucrt64-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
       - uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
-          install: mingw-w64-x86_64-gcc make perl
+          install: mingw-w64-ucrt-x86_64-gcc make perl
       - name: Build and run crypto unit tests (vendored OpenSSL)
         shell: msys2 {0}
         run: make -C unit test CC=gcc CXX=g++

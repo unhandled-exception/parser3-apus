@@ -7,7 +7,7 @@
 - [Ветки и PR](#ветки-иpr)
 - [Сборка](#сборка)
   - [Отчёт сборки](#отчёт-сборки)
-  - [Windows (MSYS2/MinGW)](#windows-msys2mingw)
+  - [Windows (MSYS2/UCRT64)](#windows-msys2ucrt64)
   - [Docker](#docker)
   - [Проверка линковки и брендирования](#проверка-линковки-ибрендирования)
 - [Синхронизация upstream](#синхронизация-upstream)
@@ -59,19 +59,19 @@ git branch -u origin/apus-dev apus-dev
 
 После сборки `apus build` пишет `build/receipt.txt`. Файл фиксирует версию (`version`), канонические флаги сборки (`build`), версии вендорных `openssl` и `gost-engine`, флаги `lto` (если включён), сводку `hardening`, число задач `jobs`, `prefix`, `uname`, первую строку версии компилятора `cc` и список `sources` из `lib_src/SHA256SUMS`. Строка `build:` совпадает с выводом `apus build --print-config` и используется в `docker/baseline*.txt`. Вендорные библиотеки собираются из `lib_src/`, их архивы сверяются по `SHA256SUMS`; состав и версии библиотек закреплены в `lib_src/README.md` и `lib_src/THIRD_PARTY_NOTICES.md`.
 
-### Windows (MSYS2/MinGW)
+### Windows (MSYS2/UCRT64)
 
-Полная сборка Parser3/Apus под Windows идёт в MSYS2 в окружении `MINGW64`:
+Полная сборка Parser3/Apus под Windows идёт в MSYS2 в окружении `UCRT64`:
 
 ```sh
-pacman -S --needed base-devel mingw-w64-x86_64-gcc perl \
-  mingw-w64-x86_64-pkgconf mingw-w64-x86_64-pcre2 mingw-w64-x86_64-libxml2 \
-  mingw-w64-x86_64-libxslt mingw-w64-x86_64-hiredis mingw-w64-x86_64-cmake \
+pacman -S --needed base-devel mingw-w64-ucrt-x86_64-gcc perl \
+  mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-pcre2 mingw-w64-ucrt-x86_64-libxml2 \
+  mingw-w64-ucrt-x86_64-libxslt mingw-w64-ucrt-x86_64-hiredis mingw-w64-ucrt-x86_64-cmake \
   diffutils
 ./tools/windows/build.sh
 ```
 
-Скрипт собирает Boehm GC, rabbitmq-c, OpenSSL 3.5 и `gost-engine` из `lib_src/` (пакетов `mingw-w64-x86_64-gc` и `mingw-w64-x86_64-rabbitmq-c` в репозитории MINGW64 нет), берёт PCRE2, libxml2/libxslt и hiredis из `/mingw64` и собирает Parser3 в копии `build/windows/parser3`. Перед `configure` скрипт вызывает `tools/windows/adapt-mingw.sh`, который применяет MinGW-адаптацию только к этой копии и проверяет каждый ожидаемый шаблон; отслеживаемый `parser3/` остаётся чистым, кроме тестовых `run_tests.cmd` и `cat-windows.sh` (ADR 0019). Бинарник — `build/windows/parser3/src/targets/cgi/parser3.exe`; рядом с ним лежат `libcrypto-3-x64.dll` и `gostprov.dll`, а в строке версии обязательны токены `openssl/<ver>` и `gost-engine/<ver>`. Safe mode отключён, как в MSVC-сборке: у Windows нет POSIX-владельцев файлов. Legacy-проекты VS2008 (`parser3.sln`, `.vcproj`) не используются.
+Скрипт собирает Boehm GC, rabbitmq-c, OpenSSL 3.5 и `gost-engine` из `lib_src/` (пакетов `mingw-w64-ucrt-x86_64-gc` и `mingw-w64-ucrt-x86_64-rabbitmq-c` в репозитории UCRT64 нет), берёт PCRE2, libxml2/libxslt и hiredis из `/ucrt64` и собирает Parser3 в копии `build/windows/parser3`. Перед `configure` скрипт вызывает `tools/windows/adapt-mingw.sh`, который применяет MinGW-адаптацию только к этой копии и проверяет каждый ожидаемый шаблон; отслеживаемый `parser3/` остаётся чистым, кроме тестовых `run_tests.cmd` и `cat-windows.sh` (ADR 0019). Бинарник — `build/windows/parser3/src/targets/cgi/parser3.exe`; рядом с ним лежат `libcrypto-3-x64.dll` и `gostprov.dll`, а в строке версии обязательны токены `openssl/<ver>` и `gost-engine/<ver>`. Safe mode отключён, как в MSVC-сборке: у Windows нет POSIX-владельцев файлов. Legacy-проекты VS2008 (`parser3.sln`, `.vcproj`) не используются.
 
 Тесты запускает `parser3/tests/run_tests.cmd` из MSYS2-оболочки:
 

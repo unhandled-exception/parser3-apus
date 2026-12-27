@@ -543,7 +543,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 #### Windows (unit-сборки)
 
-Полная сборка Parser3 под Windows в MSYS2/MinGW и запуск `run_tests.cmd` описаны в [`docs/development.md`](development.md#windows-msys2mingw).
+Полная сборка Parser3 под Windows в MSYS2/UCRT64 и запуск `run_tests.cmd` описаны в [`docs/development.md`](development.md#windows-msys2ucrt64).
 
 OpenSSL вендорится и на Windows: unit-сборки собирают его из `lib_src/` и не требуют системного OpenSSL.
 

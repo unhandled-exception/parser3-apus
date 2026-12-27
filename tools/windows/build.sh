@@ -1,11 +1,11 @@
 #!/bin/sh
-# Full Parser3/Apus build under MSYS2/MinGW.
+# Full Parser3/Apus build under MSYS2 (UCRT64).
 #
-# Runs in the MSYS2 MINGW64 shell (or another MinGW-w64 environment with the
-# same /mingw64 prefix layout). System dependencies come from pacman:
+# Runs in the MSYS2 UCRT64 shell (or another MinGW-w64 environment with the
+# same /ucrt64 prefix layout). System dependencies come from pacman:
 # pcre2, libxml2, libxslt and hiredis. OpenSSL and gost-engine are vendored in
 # lib_src/ and built by this script (cmake and perl are required), like the
-# Unix apus build. Boehm GC is not packaged for MINGW64, so its vendored
+# Unix apus build. Boehm GC is not packaged for UCRT64, so its vendored
 # sources from lib_src are built statically into build/windows/lib/gc.
 # rabbitmq-c (AMQP) is built from lib_src/ with cmake.
 #
@@ -16,7 +16,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 . "$ROOT/tools/apus/version.sh"
 
-PREFIX=${MINGW_PREFIX:-/mingw64}
+PREFIX=${MINGW_PREFIX:-/ucrt64}
 BUILD=${APUS_WINDOWS_BUILD:-"$ROOT/build/windows"}
 LIB="$BUILD/lib"
 SRC="$BUILD/src"
@@ -35,20 +35,20 @@ usage() {
 	cat <<'EOF'
 Usage: tools/windows/build.sh [--help]
 
-Builds full Parser3/Apus with MinGW-w64 under MSYS2.
+Builds full Parser3/Apus with MinGW-w64 under MSYS2 (UCRT64).
 
 Environment:
-  MINGW_PREFIX           system dependency prefix (default: /mingw64)
+  MINGW_PREFIX           system dependency prefix (default: /ucrt64)
   APUS_WINDOWS_BUILD     build directory (default: <repo>/build/windows)
   JOBS                   parallel make jobs (default: number of CPUs)
   PARSER_VERSION_FORK    default 1: brand the build as Apus
   PARSER_VERSION_SUFFIX, PARSER_AUTHOR_SUFFIX, PARSER_COPYRIGHT_LINE
                          explicit branding overrides, as in apus build
 
-Requires MSYS2 packages: mingw-w64-x86_64-gcc, make, perl, pkgconf,
-mingw-w64-x86_64-pcre2, mingw-w64-x86_64-libxml2,
-mingw-w64-x86_64-libxslt, mingw-w64-x86_64-hiredis,
-mingw-w64-x86_64-cmake.
+Requires MSYS2 packages: mingw-w64-ucrt-x86_64-gcc, make, perl, pkgconf,
+mingw-w64-ucrt-x86_64-pcre2, mingw-w64-ucrt-x86_64-libxml2,
+mingw-w64-ucrt-x86_64-libxslt, mingw-w64-ucrt-x86_64-hiredis,
+mingw-w64-ucrt-x86_64-cmake.
 EOF
 }
 
@@ -59,18 +59,18 @@ case "${1-}" in
 esac
 
 for tool in gcc g++ make tar awk perl; do
-	command -v "$tool" >/dev/null 2>&1 || die "'$tool' not found; run inside the MSYS2 MINGW64 shell"
+	command -v "$tool" >/dev/null 2>&1 || die "'$tool' not found; run inside the MSYS2 UCRT64 shell"
 done
 [ -x "$PREFIX/bin/gcc.exe" ] || [ -x "$PREFIX/bin/gcc" ] || die "'$PREFIX' is not a MinGW-w64 prefix; set MINGW_PREFIX"
 case "$(gcc -dumpmachine 2>/dev/null || true)" in
 	*mingw*) ;;
-	*) die "gcc is not MinGW-w64; run inside the MSYS2 MINGW64 shell" ;;
+	*) die "gcc is not MinGW-w64; run inside the MSYS2 UCRT64 shell" ;;
 esac
-[ -f "$PREFIX/include/pcre2.h" ] || die "PCRE2 headers not found in '$PREFIX/include' (install mingw-w64-x86_64-pcre2)"
-[ -f "$PREFIX/include/libxml2/libxml/parser.h" ] || die "libxml2 headers not found in '$PREFIX/include/libxml2' (install mingw-w64-x86_64-libxml2)"
-[ -f "$PREFIX/include/libxslt/xslt.h" ] || die "libxslt headers not found in '$PREFIX/include' (install mingw-w64-x86_64-libxslt)"
-[ -f "$PREFIX/include/hiredis/hiredis.h" ] || die "hiredis headers not found in '$PREFIX/include/hiredis' (install mingw-w64-x86_64-hiredis)"
-command -v cmake >/dev/null 2>&1 || die "cmake not found (install mingw-w64-x86_64-cmake)"
+[ -f "$PREFIX/include/pcre2.h" ] || die "PCRE2 headers not found in '$PREFIX/include' (install mingw-w64-ucrt-x86_64-pcre2)"
+[ -f "$PREFIX/include/libxml2/libxml/parser.h" ] || die "libxml2 headers not found in '$PREFIX/include/libxml2' (install mingw-w64-ucrt-x86_64-libxml2)"
+[ -f "$PREFIX/include/libxslt/xslt.h" ] || die "libxslt headers not found in '$PREFIX/include' (install mingw-w64-ucrt-x86_64-libxslt)"
+[ -f "$PREFIX/include/hiredis/hiredis.h" ] || die "hiredis headers not found in '$PREFIX/include/hiredis' (install mingw-w64-ucrt-x86_64-hiredis)"
+command -v cmake >/dev/null 2>&1 || die "cmake not found (install mingw-w64-ucrt-x86_64-cmake)"
 
 
 mkdir -p "$BUILD"
