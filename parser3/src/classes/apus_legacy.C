@@ -18,6 +18,7 @@
 #include "pa_base64.h"
 #include "pa_apus_crypto.h"
 #include "apus_string_bytes.h"
+#include "apus_legacy_policy.h"
 
 #undef override
 
@@ -43,14 +44,16 @@ DECLARE_CLASS_VAR(apus_legacy, new MApusLegacy);
 // helpers
 
 [[noreturn]] static void legacy_fail(const Error &error) {
-	throw Exception(PARSER_RUNTIME, 0, "apus/legacy: %s", error.message.c_str());
+	throw Exception(apus_legacy_policy::error_type(error.code), 0,
+		"apus/legacy: %s", error.message.c_str());
 }
 
 constexpr char BAD_PADDING_MESSAGE[] =
 	"apus/legacy: pgAESDecrypt failed: bad padding (wrong key or corrupted data)";
 
 [[noreturn]] static void legacy_padding_fail() {
-	throw Exception(PARSER_RUNTIME, 0, BAD_PADDING_MESSAGE);
+	throw Exception(apus_legacy_policy::TYPE_AUTHENTICATION, 0,
+		BAD_PADDING_MESSAGE);
 }
 
 // methods
@@ -65,7 +68,7 @@ static void _pg_aes_encrypt(Request& r, MethodParams& params) {
 	ScopedWipe key_guard(key);
 
 	if(plaintext.find('\0') != std::string::npos)
-		throw Exception(PARSER_RUNTIME, 0,
+		throw Exception(apus_legacy_policy::TYPE_ARGUMENT_INVALID, 0,
 			"apus/legacy: string contains \\x00");
 
 	try {
@@ -100,7 +103,7 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 		" in apus/legacy ciphertext");
 
 	if(!decoded || !decoded_size)
-		throw Exception(PARSER_RUNTIME, 0,
+		throw Exception(apus_legacy_policy::TYPE_ARGUMENT_INVALID, 0,
 			"apus/legacy: ciphertext is empty");
 
 	std::string key = apus_string_bytes_as_is(key_value, r);
@@ -119,7 +122,7 @@ static void _pg_aes_decrypt(Request& r, MethodParams& params) {
 	}
 
 	if(plaintext.find('\0') != std::string::npos)
-		throw Exception(PARSER_RUNTIME, 0,
+		throw Exception(apus_legacy_policy::TYPE_ARGUMENT_INVALID, 0,
 			"apus/legacy: decoded string contains \\x00");
 
 	r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),

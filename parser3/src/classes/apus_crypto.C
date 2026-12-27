@@ -45,6 +45,9 @@ volatile const char * IDENT_APUS_CRYPTO_C="$Id$" IDENT_PA_VAPUS_CRYPTO_H;
 constexpr int DEFAULT_AES_BITS = pa_apus_crypto::AES_BITS_256;
 constexpr int DEFAULT_PASSWORD_CHARS = 20;
 constexpr const char *const APUS_CRYPTO_CLASS = "apus/crypto";
+constexpr Apus_option_owner APUS_CRYPTO_OPTION_OWNER = {
+	APUS_CRYPTO_CLASS, apus_crypto_policy::TYPE_ARGUMENT_INVALID
+};
 
 // class
 
@@ -87,7 +90,7 @@ static std::string get_bytes_value(Value& value, Request& r,
 		return apus_string_bytes_as_is(*string, r);
 	if(VFile *file = try_file_value(value))
 		return std::string(file->value_ptr(), file->value_size());
-	throw Exception(PARSER_RUNTIME, 0,
+	throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 		"apus/crypto: %s must be string or file", what);
 }
 
@@ -100,7 +103,8 @@ static Dtype get_dtype(Value& value) {
 		return Dtype::String;
 	VFile *file = try_file_value(value);
 	if(!file)
-		throw Exception(PARSER_RUNTIME, 0, "apus/crypto: data must be string or file");
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+			"apus/crypto: data must be string or file");
 	return file->is_text_mode() ? Dtype::Text : Dtype::Binary;
 }
 
@@ -131,7 +135,7 @@ static std::string decode_envelope_token(const std::string &raw) {
 		" in apus/crypto envelope");
 
 	if(!decoded || !decoded_size)
-		throw Exception(PARSER_RUNTIME, 0,
+		throw Exception(apus_crypto_policy::TYPE_P3C_INVALID, 0,
 			"apus/crypto: P3C envelope is empty");
 	return std::string(decoded, decoded_size);
 }
@@ -148,14 +152,15 @@ static int parse_int_or_fail(const String &text, const char *message) {
 	int result = 0;
 	if(!apus_crypto_policy::parse_int(
 			std::string_view(text.cstr(), text.length()), result))
-		throw Exception(PARSER_RUNTIME, 0, "%s", message);
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+			"%s", message);
 	return result;
 }
 
 static int option_int(Value &value, const char *message) {
 	const String *text = value.get_string();
 	if(!text)
-		throw Exception(PARSER_RUNTIME, 0, message);
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0, message);
 	return parse_int_or_fail(*text, message);
 }
 
@@ -170,17 +175,19 @@ static int parse_numeric_argument(MethodParams &params, Request& r,
 			double value = params.as_double(0, message, r);
 			if(!(value >= INT_MIN && value <= INT_MAX)
 					|| value != static_cast<int>(value))
-				throw Exception(PARSER_RUNTIME, 0, message);
+				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+					message);
 			result = static_cast<int>(value);
 		} else if(const String *text = params[0].get_string()) {
 			if(!text->is_empty())
 				result = parse_int_or_fail(*text, message);
 		} else {
-			throw Exception(PARSER_RUNTIME, 0, message);
+			throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+				message);
 		}
 	}
 	if(!valid(result))
-		throw Exception(PARSER_RUNTIME, 0, message);
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0, message);
 	return result;
 }
 
@@ -191,7 +198,8 @@ static Charset& resolve_charset_no_source(const String &name) {
 		if(Charset *charset = pa_charsets.get_if_exists(name.cstr()))
 			return *charset;
 	}
-	throw Exception(PARSER_RUNTIME, 0, "unknown charset");
+	throw Exception(apus_crypto_policy::TYPE_CHARSET_UNKNOWN, 0,
+		"unknown charset");
 }
 
 /// Бросает parser.interrupted, если запрос прерван по таймауту.
@@ -256,7 +264,8 @@ static void visit_options(HashStringValue &options_hash, Visitor visitor) {
 	for(const Option_pair &option : snapshot)
 		visitor(option);
 	if(options_changed(options_hash, snapshot))
-		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::OPTIONS_CHANGED);
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+			apus_crypto_policy::OPTIONS_CHANGED);
 }
 
 /// Применяет опции шифрования к настройкам и charset payload; значения
@@ -268,21 +277,23 @@ static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
 	visit_options(options_hash, [&](const Option_pair &option) {
 		const String::Body &key = option.key;
 		const std::string_view key_text(key.cstr(), key.length());
-		Value &value = apus_option_value(r, *option.value, APUS_CRYPTO_CLASS);
+		Value &value = apus_option_value(r, *option.value,
+			APUS_CRYPTO_OPTION_OWNER);
 		switch(apus_crypto_policy::classify_option(key_text)) {
 		case apus_crypto_policy::Option::Mode: {
 			if(!allow_mode_bits)
-				throw Exception(PARSER_RUNTIME, 0,
+				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 					apus_crypto_policy::INVALID_OPTION);
 			const String &mode = value.as_string();
 			std::string_view mode_text(mode.cstr(), mode.length());
 			if(!apus_crypto_policy::apply_mode(mode_text, options))
-				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::BAD_MODE);
+				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+					apus_crypto_policy::BAD_MODE);
 			break;
 		}
 		case apus_crypto_policy::Option::Bits:
 			if(!allow_mode_bits)
-				throw Exception(PARSER_RUNTIME, 0,
+				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 					apus_crypto_policy::INVALID_OPTION);
 			options.bits = option_int(value, apus_crypto_policy::BAD_BITS);
 			break;
@@ -291,7 +302,8 @@ static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
 			std::string_view format_text(format.cstr(), format.length());
 			options.format = apus_crypto_policy::classify_format(format_text);
 			if(options.format == apus_crypto_policy::Format::Unknown)
-				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::BAD_FORMAT);
+				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+					apus_crypto_policy::BAD_FORMAT);
 			break;
 		}
 		case apus_crypto_policy::Option::Charset: {
@@ -306,7 +318,8 @@ static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
 			break;
 		}
 		default:
-			throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
+			throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+				apus_crypto_policy::INVALID_OPTION);
 		}
 	});
 }
@@ -321,23 +334,29 @@ static void validate_decrypt_options(Request &r,
 		switch(apus_crypto_policy::classify_option(key_text)) {
 		case apus_crypto_policy::Option::Format: {
 			const String &format =
-				apus_option_value(r, *option.value, APUS_CRYPTO_CLASS).as_string();
+				apus_option_value(r, *option.value,
+					APUS_CRYPTO_OPTION_OWNER).as_string();
 			// При чтении допускаются оба алфавита; опция лишь отвергает
 			// неизвестные значения.
 			if(apus_crypto_policy::classify_format(
 					std::string_view(format.cstr(), format.length()))
 					== apus_crypto_policy::Format::Unknown)
-				throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::BAD_FORMAT);
+				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+					apus_crypto_policy::BAD_FORMAT);
 			break;
 		}
 		default:
-			throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::INVALID_OPTION);
+			throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+				apus_crypto_policy::INVALID_OPTION);
 		}
 	});
 }
 
-[[noreturn]] static void apus_crypto_fail(const Error &error) {
-	throw Exception(PARSER_RUNTIME, 0, "apus/crypto: %s", error.message.c_str());
+[[noreturn]] static void apus_crypto_fail(const Error &error,
+		apus_crypto_policy::Error_site site =
+			apus_crypto_policy::Error_site::Generic) {
+	throw Exception(apus_crypto_policy::error_type(error.code, site), 0,
+		"apus/crypto: %s", error.message.c_str());
 }
 
 static void random_private_fill(unsigned char *buffer, std::size_t size, void *) {
@@ -367,7 +386,8 @@ static void encrypt_p3c(Request& r, MethodParams& params, bool gost) {
 		apply_encrypt_options(r, *options_hash, options, payload_charset, !gost);
 
 	if(!apus_crypto_policy::charset_allowed(is_text, options.charset_explicit))
-		throw Exception(PARSER_RUNTIME, 0, apus_crypto_policy::CHARSET_WITH_BINARY);
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+			apus_crypto_policy::CHARSET_WITH_BINARY);
 	if(is_text) {
 		std::string transcoded = transcode_bytes(plaintext,
 			r.charsets.source(), *payload_charset);
@@ -375,7 +395,7 @@ static void encrypt_p3c(Request& r, MethodParams& params, bool gost) {
 		plaintext.swap(transcoded);
 	}
 	if(apus_crypto_policy::rejects_nul(dtype, plaintext))
-		throw Exception(PARSER_RUNTIME, 0,
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 			"apus/crypto: string contains \\x00; save to a binary file first");
 
 	std::array<unsigned char, pa_apus_crypto::MAX_IV_BYTES> iv{};
@@ -410,7 +430,8 @@ static void encrypt_p3c(Request& r, MethodParams& params, bool gost) {
 			envelope.data(), envelope.size(), base64_options);
 		r.write(*new String(encoded, String::L_TAINTED));
 	} catch(const Error &error) {
-		apus_crypto_fail(error);
+		apus_crypto_fail(error,
+			apus_crypto_policy::Error_site::Encrypt_options);
 	}
 }
 
@@ -494,7 +515,7 @@ static void decrypt_p3c(Request& r, MethodParams& params,
 
 	if(opened.dtype == Dtype::String) {
 		if(apus_crypto_policy::rejects_nul(opened.dtype, plaintext))
-			throw Exception(PARSER_RUNTIME, 0,
+			throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 				"apus/crypto: decoded string contains \\x00");
 		r.write(*new String(pa_strdup(plaintext.data(), plaintext.size()),
 			String::L_TAINTED));
@@ -570,10 +591,10 @@ static void _token_info(Request& r, MethodParams& params) {
 [[noreturn]] static void argon2_status_fail(
 		apus_crypto_policy::Argon2_status status) {
 	if(status == apus_crypto_policy::Argon2_status::BadVersion)
-		throw Exception(PARSER_RUNTIME, 0,
+		throw Exception(apus_crypto_policy::TYPE_ARGON2ID_INVALID, 0,
 			"apus/crypto: argon2id version must be %u",
 			apus_crypto_policy::ARGON2_VERSION);
-	throw Exception(PARSER_RUNTIME, 0,
+	throw Exception(apus_crypto_policy::TYPE_ARGON2ID_INVALID, 0,
 		apus_crypto_policy::argon2_status_message(status));
 }
 
@@ -589,7 +610,7 @@ static std::string password_utf8_strict(const String &value, Request& r) {
 	if(source.isUTF8()) {
 		if(!apus_crypto_policy::valid_utf8(utf8)) {
 			wipe(utf8);
-			throw Exception(PARSER_RUNTIME, 0,
+			throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 				"apus/crypto: password is not valid UTF-8");
 		}
 		return utf8;
@@ -598,7 +619,7 @@ static std::string password_utf8_strict(const String &value, Request& r) {
 	ScopedWipe back_guard(back);
 	if(back != raw) {
 		wipe(utf8);
-		throw Exception(PARSER_RUNTIME, 0,
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 			"apus/crypto: password cannot be converted from the source "
 			"charset to UTF-8");
 	}
@@ -619,7 +640,7 @@ public:
 	Argon2_password(const String &value, Request& r)
 		: fpassword(password_utf8_strict(value, r)), fguard(fpassword) {
 		if(fpassword.empty())
-			throw Exception(PARSER_RUNTIME, 0,
+			throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 				apus_crypto_policy::ARGON2_EMPTY_PASSWORD);
 	}
 	const std::string &value() const noexcept { return fpassword; }
@@ -740,7 +761,7 @@ static void _digest(Request& r, MethodParams& params) {
 			std::string_view(algorithm_text->cstr(), algorithm_text->length()))
 		: pa_apus_crypto::Digest_algorithm::Unknown;
 	if(algorithm == pa_apus_crypto::Digest_algorithm::Unknown)
-		throw Exception(PARSER_RUNTIME, 0,
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 			apus_crypto_policy::BAD_DIGEST_ALGORITHM);
 
 	std::string data = get_data(params[1], r);
@@ -758,7 +779,7 @@ static void _digest(Request& r, MethodParams& params) {
 			const String::Body &key = option.key;
 			const std::string_view key_text(key.cstr(), key.length());
 			Value &value = apus_option_value(r, *option.value,
-				APUS_CRYPTO_CLASS);
+				APUS_CRYPTO_OPTION_OWNER);
 			switch(apus_crypto_policy::classify_digest_option(key_text)) {
 			case apus_crypto_policy::Digest_option::Format: {
 				const String *format_text = value.get_string();
@@ -768,7 +789,7 @@ static void _digest(Request& r, MethodParams& params) {
 							format_text->length()))
 					: apus_crypto_policy::Digest_format::Unknown;
 				if(format == apus_crypto_policy::Digest_format::Unknown)
-					throw Exception(PARSER_RUNTIME, 0,
+					throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 						apus_crypto_policy::BAD_DIGEST_FORMAT);
 				break;
 			}
@@ -780,7 +801,7 @@ static void _digest(Request& r, MethodParams& params) {
 				break;
 			}
 			default:
-				throw Exception(PARSER_RUNTIME, 0,
+				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 					apus_crypto_policy::INVALID_OPTION);
 			}
 		});

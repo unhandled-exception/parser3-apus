@@ -45,17 +45,17 @@ set -e
 [ "$status" -eq 0 ] || fail "parser3 exited $status: $LAST_OUTPUT"
 assert_contains "$LAST_OUTPUT" "Available: false" "gostAvailable without provider"
 assert_contains "$LAST_OUTPUT" \
-	"Encrypt: Exception type: parser.runtime,
+	"Encrypt: Exception type: apus.crypto.backend.unavailable,
 Source: gostEncrypt,
 Comment: apus/crypto: GOST provider is not available" \
 	"gostEncrypt without provider"
 assert_contains "$LAST_OUTPUT" \
-	"Decrypt: Exception type: parser.runtime,
+	"Decrypt: Exception type: apus.crypto.backend.unavailable,
 Source: gostDecrypt,
 Comment: apus/crypto: GOST provider is not available" \
 	"gostDecrypt without provider"
 assert_contains "$LAST_OUTPUT" \
-	"Digest: Exception type: parser.runtime,
+	"Digest: Exception type: apus.crypto.backend.unavailable,
 Source: digest,
 Comment: apus/crypto: GOST provider is not available" \
 	"streebog digest without provider"

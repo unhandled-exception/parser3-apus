@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 1072
+Content-Length: 1128
 
 String token
 String: hello P3C
@@ -17,18 +17,18 @@ Binary from text token file: size=[12] md5=[dd23acf509d22332450b23338f7b2359]
 Taint
 Result tainted: tainted
 Errors
-Array: Exception type: parser.runtime,
+Array: Exception type: apus.crypto.argument.invalid,
 Source: aesDecrypt,
 Comment: apus/crypto: token must be string or file
-Hash: Exception type: parser.runtime,
+Hash: Exception type: apus.crypto.argument.invalid,
 Source: aesDecrypt,
 Comment: apus/crypto: token must be string or file
-Date: Exception type: parser.runtime,
+Date: Exception type: apus.crypto.argument.invalid,
 Source: aesDecrypt,
 Comment: apus/crypto: token must be string or file
 Bad file base64: Exception type: base64.format,
 Source: aesDecrypt,
 Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
-Object: Exception type: parser.runtime,
+Object: Exception type: apus.crypto.argument.invalid,
 Source: aesDecrypt,
 Comment: apus/crypto: token must be string or file

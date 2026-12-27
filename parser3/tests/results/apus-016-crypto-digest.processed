@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2893
+Content-Length: 2991
 
 Parity with math:digest
 md5 hex : ok
@@ -78,22 +78,22 @@ HMAC-Streebog RFC 7836
 HMAC256: ok
 HMAC512: ok
 Errors
-Algo: Exception type: parser.runtime,
+Algo: Exception type: apus.crypto.argument.invalid,
 Source: digest,
 Comment: apus/crypto: algorithm must be md5, sha1, sha256, sha512, streebog-256 or streebog-512
-Format: Exception type: parser.runtime,
+Format: Exception type: apus.crypto.argument.invalid,
 Source: digest,
 Comment: apus/crypto: format must be hex, base64 or file
-Format bool: Exception type: parser.runtime,
+Format bool: Exception type: apus.crypto.argument.invalid,
 Source: digest,
 Comment: apus/crypto: format must be hex, base64 or file
-Option: Exception type: parser.runtime,
+Option: Exception type: apus.crypto.argument.invalid,
 Source: digest,
 Comment: apus/crypto: called with invalid option
-Data: Exception type: parser.runtime,
+Data: Exception type: apus.crypto.argument.invalid,
 Source: digest,
 Comment: apus/crypto: data must be string or file
-Hmac: Exception type: parser.runtime,
+Hmac: Exception type: apus.crypto.argument.invalid,
 Source: digest,
 Comment: apus/crypto: hmac must be string or file
 Arity zero: Exception type: parser.runtime,
@@ -105,7 +105,7 @@ Comment: native method of 'apus/crypto' accepts minimum 2 parameter(s) (1 presen
 Arity four: Exception type: parser.runtime,
 Source: digest,
 Comment: native method of 'apus/crypto' accepts maximum 3 parameter(s) (4 present)
-Changed option: Exception type: parser.runtime,
+Changed option: Exception type: apus.crypto.argument.invalid,
 Source: digest,
 Comment: apus/crypto: options hash was changed by an option value
 count=[0]

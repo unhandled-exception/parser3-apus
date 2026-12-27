@@ -17,7 +17,7 @@
 
 ## Методы
 
-В таблицах исключений указаны `$exception.type` и `$exception.comment`; `$exception.source` равен имени вызванного метода. Ошибки фреймворка Parser3 о числе и типах параметров и форме вызова в таблицы не входят.
+В таблицах исключений указаны `$exception.type` и `$exception.comment`; `$exception.source` равен имени вызванного метода. Собственные ошибки класса имеют типы `apus.legacy.<область>.<вид>`; некорректный base64 сохраняет тип ядра `base64.format` с контекстом в комментарии. Ошибки фреймворка Parser3 о числе и типах параметров и форме вызова в таблицы не входят.
 
 ### pgAESEncrypt
 
@@ -36,9 +36,9 @@
 
 | Условие | type | comment |
 |---|---|---|
-| Строка `data` содержит NUL | `parser.runtime` | `apus/legacy: string contains \x00` |
-| Длина `key` не 16, 24 или 32 байта | `parser.runtime` | `apus/legacy: key must be 16, 24 or 32 bytes, got N` |
-| Ошибка OpenSSL при шифровании | `parser.runtime` | `apus/legacy: OpenSSL cipher operation failed` |
+| Строка `data` содержит NUL | `apus.legacy.argument.invalid` | `apus/legacy: string contains \x00` |
+| Длина `key` не 16, 24 или 32 байта | `apus.legacy.argument.invalid` | `apus/legacy: key must be 16, 24 or 32 bytes, got N` |
+| Ошибка OpenSSL при шифровании | `apus.legacy.backend.failed` | `apus/legacy: OpenSSL cipher operation failed` |
 
 ### pgAESDecrypt
 
@@ -58,12 +58,12 @@
 | Условие | type | comment |
 |---|---|---|
 | Некорректный base64-токен | `base64.format` | `Invalid base64 char on position N is detected in apus/legacy ciphertext`; `Unexpected '=' on position N is detected in apus/legacy ciphertext`; `Unexpected end of chars in apus/legacy ciphertext` |
-| Пустой ciphertext после декодирования | `parser.runtime` | `apus/legacy: ciphertext is empty` |
-| Длина `key` не 16, 24 или 32 байта | `parser.runtime` | `apus/legacy: key must be 16, 24 or 32 bytes, got N` |
-| Длина ciphertext не кратна 16 | `parser.runtime` | `apus/legacy: ciphertext length must be a non-zero multiple of 16, got N` |
-| Неверный `key` или повреждённый ciphertext (плохой padding) | `parser.runtime` | `apus/legacy: pgAESDecrypt failed: bad padding (wrong key or corrupted data)` |
-| В расшифрованной строке есть NUL | `parser.runtime` | `apus/legacy: decoded string contains \x00` |
-| Ошибка OpenSSL при расшифровке | `parser.runtime` | `apus/legacy: OpenSSL cipher operation failed` |
+| Пустой ciphertext после декодирования | `apus.legacy.argument.invalid` | `apus/legacy: ciphertext is empty` |
+| Длина `key` не 16, 24 или 32 байта | `apus.legacy.argument.invalid` | `apus/legacy: key must be 16, 24 or 32 bytes, got N` |
+| Длина ciphertext не кратна 16 | `apus.legacy.argument.invalid` | `apus/legacy: ciphertext length must be a non-zero multiple of 16, got N` |
+| Неверный `key` или повреждённый ciphertext (плохой padding) | `apus.legacy.authentication` | `apus/legacy: pgAESDecrypt failed: bad padding (wrong key or corrupted data)` |
+| В расшифрованной строке есть NUL | `apus.legacy.argument.invalid` | `apus/legacy: decoded string contains \x00` |
+| Ошибка OpenSSL при расшифровке | `apus.legacy.backend.failed` | `apus/legacy: OpenSSL cipher operation failed` |
 
 ## Детали
 

@@ -1,22 +1,22 @@
 Content-Type: text/html
-Content-Length: 2699
+Content-Length: 2933
 
 --- errors: secret, plaintext and ciphertext must not appear in the message
-Wrong secret GCM: type=[parser.runtime] source=[aesDecrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
-Wrong secret CBC: type=[parser.runtime] source=[aesDecrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
+Wrong secret GCM: type=[apus.crypto.p3c.authentication] source=[aesDecrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
+Wrong secret CBC: type=[apus.crypto.p3c.authentication] source=[aesDecrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
 Base64: type=[base64.format] source=[aesDecrypt] comment=[Invalid base64 char on position 10 is detected in apus/crypto envelope] comment-leak=clean source-leak=clean
-Empty envelope: type=[parser.runtime] source=[aesDecrypt] comment=[apus/crypto: P3C envelope is empty] comment-leak=clean source-leak=clean
-Envelope charset: type=[parser.runtime] source=[aesDecrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
-Bits secret: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
-Bits plaintext: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
-Bits text: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
-Bits bool: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
-Bits hash: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
-Bits array: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
-Bits date: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
-Charset canary: type=[parser.runtime] source=[aesEncrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
-Charset token: type=[parser.runtime] source=[aesEncrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
-Mode secret: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean
-Format secret: type=[parser.runtime] source=[aesEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
-Genkey secret: type=[parser.runtime] source=[genKey] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
-Genpassword length: type=[parser.runtime] source=[genPassword] comment=[apus/crypto: length must be 8..256] comment-leak=clean source-leak=clean
+Empty envelope: type=[apus.crypto.p3c.invalid] source=[aesDecrypt] comment=[apus/crypto: P3C envelope is empty] comment-leak=clean source-leak=clean
+Envelope charset: type=[apus.crypto.charset.unknown] source=[aesDecrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
+Bits secret: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits plaintext: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits text: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits bool: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits hash: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits array: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Bits date: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Charset canary: type=[apus.crypto.charset.unknown] source=[aesEncrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
+Charset token: type=[apus.crypto.charset.unknown] source=[aesEncrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
+Mode secret: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean
+Format secret: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+Genkey secret: type=[apus.crypto.argument.invalid] source=[genKey] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
+Genpassword length: type=[apus.crypto.argument.invalid] source=[genPassword] comment=[apus/crypto: length must be 8..256] comment-leak=clean source-leak=clean

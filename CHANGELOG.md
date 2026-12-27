@@ -8,6 +8,17 @@
 
 ### Изменено
 
+- `apus/crypto` и `apus/legacy`: собственные исключения получили префиксные типы
+  `apus.<class>.<область>.<вид>` вместо `parser.runtime` — например,
+  `apus.crypto.p3c.authentication`, `apus.crypto.p3c.invalid`,
+  `apus.crypto.argument.invalid`, `apus.crypto.argon2id.invalid`,
+  `apus.crypto.charset.unknown`, `apus.crypto.backend.failed`,
+  `apus.crypto.backend.unavailable`, `apus.legacy.argument.invalid`,
+  `apus.legacy.authentication`, `apus.legacy.backend.failed`. Тексты
+  комментариев и `source` не изменились; `base64.format`, `parser.interrupted`
+  и ошибки фреймворка сохранили типы. Правило и словари закреплены в ADR 0008,
+  обновлены `AGENTS.md`, `docs/crypto.md`, `docs/legacy.md`, golden-тесты и unit-тесты (#589).
+
 - PR CI разделён на Linux-прогон и платформенную стадию: `.github/workflows/ci.yml` на push в PR запускает Linux и быстрые проверки (`linux-amd64`, `unit-linux`, `lint`, `harness-sh`, `reference`, `vscode-*`, `catalog-drift`, `skills-check`), а Windows (`windows-msvc`, `windows-msys2`, `windows-full` при Windows-путях) и `unit-macos` вынесены в `.github/workflows/platforms.yml` и запускаются один раз на финальном HEAD перед merge через `workflow_dispatch`. Агрегатор `ci` остался единственным required check; правка `ci.yml` без Windows-путей не запускает `windows-full`. В `linux-amd64` образ собирается через buildx с кэшем слоёв GitHub Actions, а вендорные библиотеки кэшируются через `actions/cache`. `apus-implement` и `AGENTS.md` описывают локальный цикл ревью без промежуточных push, один финальный push, один финальный CI и платформенную стадию (#593).
 
 - Бенчмарки `apus/crypto` и Parser3 убраны из PR CI: шаги `Crypto benchmark`

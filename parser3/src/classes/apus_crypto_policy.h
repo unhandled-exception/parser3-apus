@@ -24,6 +24,67 @@
 
 namespace apus_crypto_policy {
 
+// Типы исключений apus/crypto (ADR 0008).
+inline constexpr const char *const TYPE_ARGUMENT_INVALID =
+	"apus.crypto.argument.invalid";
+inline constexpr const char *const TYPE_P3C_INVALID =
+	"apus.crypto.p3c.invalid";
+inline constexpr const char *const TYPE_P3C_AUTHENTICATION =
+	"apus.crypto.p3c.authentication";
+inline constexpr const char *const TYPE_ARGON2ID_INVALID =
+	"apus.crypto.argon2id.invalid";
+inline constexpr const char *const TYPE_CHARSET_UNKNOWN =
+	"apus.crypto.charset.unknown";
+inline constexpr const char *const TYPE_BACKEND_FAILED =
+	"apus.crypto.backend.failed";
+inline constexpr const char *const TYPE_BACKEND_UNAVAILABLE =
+	"apus.crypto.backend.unavailable";
+
+/// Где возник код ошибки ядра: от этого зависит тип для ошибок параметров
+/// шифрования, которые ядро проверяет при сборке заголовка P3C.
+enum class Error_site : std::uint8_t {
+	Generic,
+	Encrypt_options
+};
+
+/// Переводит код ошибки ядра в публичный тип исключения apus/crypto.
+/// OK не бросается; коды вне switch (например, новый код ошибки) попадают
+/// в backend.failed.
+inline const char *error_type(pa_apus_crypto::Error::Code code,
+		Error_site site = Error_site::Generic) noexcept {
+	using Code = pa_apus_crypto::Error::Code;
+	if(site == Error_site::Encrypt_options
+			&& (code == Code::BAD_KEYBITS || code == Code::BAD_CHARSET))
+		return TYPE_ARGUMENT_INVALID;
+	switch(code) {
+	case Code::OK:
+		return "";
+	case Code::EMPTY_SECRET:
+	case Code::BAD_INPUT:
+	case Code::BAD_KEY_LEN:
+		return TYPE_ARGUMENT_INVALID;
+	case Code::BAD_MAGIC:
+	case Code::BAD_VERSION:
+	case Code::BAD_ALGO:
+	case Code::BAD_KDF:
+	case Code::BAD_KEYBITS:
+	case Code::BAD_DTYPE:
+	case Code::BAD_CHARSET:
+	case Code::BAD_IV:
+	case Code::BAD_TAG:
+	case Code::TRUNCATED:
+		return TYPE_P3C_INVALID;
+	case Code::AUTH_FAILED:
+	case Code::BAD_PADDING:
+		return TYPE_P3C_AUTHENTICATION;
+	case Code::BACKEND_FAILED:
+		return TYPE_BACKEND_FAILED;
+	case Code::PROVIDER_UNAVAILABLE:
+		return TYPE_BACKEND_UNAVAILABLE;
+	}
+	return TYPE_BACKEND_FAILED;
+}
+
 inline constexpr const char *const INVALID_OPTION =
 	"apus/crypto: called with invalid option";
 inline constexpr const char *const OPTIONS_CHANGED =

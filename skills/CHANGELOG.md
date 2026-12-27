@@ -52,6 +52,11 @@
 
 ### Изменено
 
+- `parser3-apus`: собственные исключения `apus/crypto` и `apus/legacy` получили
+  типы `apus.<class>.<область>.<вид>` (ADR 0008), например
+  `apus.crypto.p3c.authentication` и `apus.crypto.argument.invalid`;
+  `unknown charset` получает тип `apus.crypto.charset.unknown`,
+  `base64.format`, `parser.interrupted` и ошибки arity сохраняют свои типы.
 - `parser3-apus`: синхронизация с upstream — `$MAIN:TAINTED-FILE-PATH-SAFETY`
   (`none|min|default|max`) задаёт экранирование tainted-фрагментов в файловых
   путях; `^table.save[append]` проверяет и пишет файл под одной блокировкой и 
