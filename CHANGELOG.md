@@ -16,11 +16,20 @@
   `startswith`/`endswith` — строка или массив значений с ленивой проверкой до
   первого совпадения; пустой префикс/суффикс всегда совпадает, пустой массив
   даёт `false`. Методы входят в Apus-патч; для upstream подготовлен
-  standalone-патч `0001-string-boundary-methods`; golden-тесты
+  standalone-патч `0003-string-boundary-methods`; golden-тесты
   `parser3/tests/900.html` и `901.html`. Обновлены README, справочник
   operators, скилл и каталог VS Code (#590).
 
 ### Изменено
+
+- Standalone-патчи в `upstream-patches/` переведены на сквозную нумерацию:
+  `0001-sha2-strict-aliasing` и `0002-macos-response-timeout` сохраняют свои
+  номера в истории, активный патч переименован
+  в `0003-string-boundary-methods`; правило закреплено
+  в `docs/agents/upstream-patch.md`. Добавлен standalone-патч
+  `0004-new-delete-abort`: `new_disabled()` и `delete_disabled()` вызывают
+  `abort()` вместо неопределённой ссылки, что разблокирует сборку дерева
+  с `-D_GLIBCXX_ASSERTIONS`; C-аллокаторы сохраняют линковочные ловушки (#384).
 
 - `lab/argparse`: тип ошибки пользовательского `type`-колбэка
   `apus.argparse.argumentTypeError` переименован в `apus.argparse.type.invalid`

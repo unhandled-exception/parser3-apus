@@ -6,9 +6,12 @@
 
 ## Активные патчи
 
-- [`0001-string-boundary-methods.patch`](./0001-string-boundary-methods.patch) —
-  описание: [`0001-string-boundary-methods.md`](./0001-string-boundary-methods.md),
-  для Redmine: [`0001-string-boundary-methods.textile`](./0001-string-boundary-methods.textile).
+- [`0003-string-boundary-methods.patch`](./0003-string-boundary-methods.patch) —
+  описание: [`0003-string-boundary-methods.md`](./0003-string-boundary-methods.md),
+  для Redmine: [`0003-string-boundary-methods.textile`](./0003-string-boundary-methods.textile).
+- [`0004-new-delete-abort.patch`](./0004-new-delete-abort.patch) —
+  описание: [`0004-new-delete-abort.md`](./0004-new-delete-abort.md),
+  для Redmine: [`0004-new-delete-abort.textile`](./0004-new-delete-abort.textile).
 
 ## История
 
@@ -25,7 +28,7 @@
   в `Final`/`Last`, не меняя загрузку блоков в `Transform`. Удалён
   из репозитория 2026-12-12
   ([#116](https://github.com/unhandled-exception/parser3-apus/issues/116)).
-- **`0001-macos-response-timeout`** — создан 2026-12-18
+- **`0002-macos-response-timeout`** — создан 2026-12-18
   ([#290](https://github.com/unhandled-exception/parser3-apus/issues/290)).
   Отправлен в upstream (feature #1327). Upstream принял предложение
   2026-12-18T16:22:56Z коммитом

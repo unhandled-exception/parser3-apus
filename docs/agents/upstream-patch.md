@@ -17,6 +17,10 @@ Small, independent fixes that are not part of the Apus patch live in
 - Each patch is a standalone `git format-patch` file with paths relative to the
   Parser3 root (`src/...`); it contains no Apus paths, fork code, docs or
   infrastructure.
+- Patch numbers are sequential in creation order and never reused: a new patch
+  gets the next number after the highest number ever assigned, including
+  numbers of retired patches; a retired patch keeps its number in the history
+  and that number is never assigned again.
 - Each patch has two synced descriptions, Markdown and Textile; see
   **Patch descriptions** below.
 - `upstream-patches/README.md` has an active index and a history of retired
