@@ -39,7 +39,7 @@ apus/crypto
         wrong secret or tamper -> apus/crypto: P3C authentication failed: wrong secret or tampered envelope
         unavailable provider -> apus/crypto: GOST provider is not available
     ^apus/crypto:digest[algorithm;data[;options]]
-        computes message digest or HMAC (RFC 2104) over string or VFile data; hex/base64 clean, file tainted (like math:digest)
+        computes message digest or HMAC (RFC 2104) over string or VFile data; result: file format is tainted, hex/base64 are clean (like math:digest)
         algorithms: md5, sha1, sha256, sha512, streebog-256, streebog-512 (via EVP_MD_fetch names MD5, SHA1, SHA256, SHA512, md_gost12_256, md_gost12_512)
         md5 and sha1 are weak, kept for parity with math:digest only; streebog-* use gostprov and fail closed with apus/crypto: GOST provider is not available
         $.format[hex|base64|file] default hex (lowercase); base64 is standard alphabet with padding, no wrap; file is binary VFile

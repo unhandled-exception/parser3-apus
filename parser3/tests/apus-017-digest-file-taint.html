@@ -1,7 +1,15 @@
 @main[]
+# md5 от payload268 начинается с байта 0x27 ('): clean-результат в строковом
+# контексте мог бы дать неэкранированную кавычку.
 $user[^taint[payload268]]
-$d[^apus/crypto:digest[md5;$user;$.format[file]]]
-$t[$d.text]
-$mt[^reflection:tainting[$t]]
-file-text-taint: ^if(^mt.match[T]){tainted}{clean}
-quote-at-0: ^if(^t.pos[']==0){yes}{no}
+$fileDigest[^apus/crypto:digest[md5;$user;$.format[file]]]
+$fileText[$fileDigest.text]
+$fileTaint[^reflection:tainting[$fileText]]
+file-text-taint: ^if(^fileTaint.match[T]){tainted}{clean}
+quote-at-0: ^if(^fileText.pos[']==0){yes}{no}
+$hexDigest[^apus/crypto:digest[md5;$user;$.format[hex]]]
+$hexTaint[^reflection:tainting[$hexDigest]]
+hex-taint: ^if(^hexTaint.match[T]){tainted}{clean}
+$base64Digest[^apus/crypto:digest[md5;$user;$.format[base64]]]
+$base64Taint[^reflection:tainting[$base64Digest]]
+base64-taint: ^if(^base64Taint.match[T]){tainted}{clean}

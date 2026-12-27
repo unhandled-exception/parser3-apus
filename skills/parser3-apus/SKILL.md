@@ -772,9 +772,10 @@ hygiene) перечислены в глобальном
   ГОСТ-методы дают статическую `apus/crypto: GOST provider is not available`.
   `digest` поддерживает `md5`, `sha1`, `sha256`, `sha512`, `streebog-256`,
   `streebog-512`, форматы `hex`/`base64`/`file` и HMAC (`$.hmac` ключом строкой
-  или `VFile`); hex и base64 clean, file tainted (как `math:digest`), `md5`/`sha1` слабы и оставлены для
-  паритета с `math:digest`, `streebog-*` требуют `gostprov` и при его
-  недоступности дают статическую ошибку. `tokenInfo` возвращает ключи `algoID`,
+  или `VFile`); `hex` и `base64` clean, `file` tainted (как `math:digest`),
+  `md5`/`sha1` слабы и оставлены для паритета с `math:digest`, `streebog-*`
+  требуют `gostprov` и при его недоступности дают статическую ошибку.
+  `tokenInfo` возвращает ключи `algoID`,
   `kdfID`, `decryptMethod` и значения `decryptMethod`: `aesDecrypt`,
   `gostDecrypt`, `none`.
   Контракт decrypt-методов `apus/crypto`: токен передаётся строкой или
