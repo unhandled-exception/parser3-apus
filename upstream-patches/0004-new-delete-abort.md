@@ -4,7 +4,7 @@
 
 **Что меняет патч.**
 
-- `src/main/pa_memory.C`: определяет `new_disabled()` и `delete_disabled()`, обе функции вызывают `abort()`. После `abort()` функция `new_disabled()` возвращает `0`, как требует тип возврата; строка недостижима.
+- `src/main/pa_memory.C`: определяет `new_disabled()` и `delete_disabled()`; обе функции вызывают `abort()`. Возврат `0` в `new_disabled()` нужен только для типа возврата, оператор `return 0` недостижим.
 - Определяются только эти две функции. `calloc_disabled()`, `malloc_disabled()`, `realloc_disabled()`, `free_disabled()` и `strdup_disabled()` из `pa_memory.h` не определяются: `_GLIBCXX_ASSERTIONS` их не требует, а определения с `abort()` ослабили бы линковочные ловушки C-аллокаторов и скрыли бы случайные обходы GC до рантайма.
 - Компромисс: глобальные `operator new`/`operator delete` перестают ломать линковку и дают немедленный `abort()` в рантайме вместо неопределённой ссылки. Классовый `PA_Allocated::operator new` и размещающий `new(PointerFreeGC)` не меняются.
 
@@ -19,7 +19,7 @@
 - На Debian bookworm (GCC 12, glibc 2.36) с установленными `libgc-dev`, `libpcre2-dev`, `libxml2-dev`, `libxslt1-dev` дерево собирается с `./configure CXXFLAGS='-std=c++03 -g -O2 -D_GLIBCXX_ASSERTIONS'` и `make -j4`; линковка проходит.
 - `nm -u src/targets/cgi/parser3 | grep -E '_disabled$'` не находит неопределённых ссылок на `*_disabled`.
 - Golden-тесты `make -C tests tests` проходят без расхождений.
-- На macOS arm64 сборка с теми же `CXXFLAGS` также проходит: `PA_CHECK_REGULAR_ALLOC_UNAVAILABLE` отключает там ловушку, поэтому изменённые функции в линковке не участвуют; golden-тесты `001`, `185`, `477` и `478` совпадают с эталонами.
+- На macOS arm64 сборка с теми же `CXXFLAGS` также проходит: `PA_CHECK_REGULAR_ALLOC_UNAVAILABLE` отключает там ловушку, поэтому `new_disabled()` и `delete_disabled()` там не вызываются; golden-тесты `001`, `185`, `477` и `478` совпадают с эталонами.
 
 **Применение.**
 
