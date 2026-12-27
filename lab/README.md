@@ -5,6 +5,10 @@
 под MIT (см. [`LICENSE.md`](LICENSE.md)); атрибуция сторонних компонентов — в
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
+Классы `lab/*` требуют Parser3 из Apus с методами `string` из #590
+(`startswith`, `endswith`, `removeprefix`, `removesuffix`) — Apus 0.7.0+ или
+сборка `apus-dev`.
+
 ## Структура
 
 ```

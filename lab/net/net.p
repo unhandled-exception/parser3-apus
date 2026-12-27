@@ -145,7 +145,7 @@ static
     }
   }{
 #   Authority не найден: '//...' — ошибка; иначе opaque scheme:rest или relative.
-    ^if(^aURL.left(2) eq "//"){
+    ^if(^aURL.startswith[//]){
       ^return[$void]
     }
 
@@ -155,7 +155,7 @@ static
     $lScheme[]
     ^if($lOpaqueMatch){
       $lRest[$lOpaqueMatch.2]
-      ^if(^lRest.left(2) eq "//"){
+      ^if(^lRest.startswith[//]){
         ^return[$void]
       }
 
@@ -238,7 +238,7 @@ static
 ## Host authority: [IPv6] в скобках, IPv4 из 4 октетов или домен.
   $result[]
 
-  ^if(^aHostText.left(1) eq "["){
+  ^if(^aHostText.startswith[^[]){
     ^return[^self._isValidIPv6[^aHostText.mid(1;^aHostText.length[] - 2)]]
   }
 
@@ -264,10 +264,10 @@ static
     ^if(^lRight.pos[::] >= 0){
       ^return(false)
     }
-    ^if($lLeft ne "" && (^lLeft.left(1) eq ":" || ^lLeft.right(1) eq ":")){
+    ^if($lLeft ne "" && (^lLeft.startswith[:] || ^lLeft.endswith[:])){
       ^return(false)
     }
-    ^if($lRight ne "" && (^lRight.left(1) eq ":" || ^lRight.right(1) eq ":")){
+    ^if($lRight ne "" && (^lRight.startswith[:] || ^lRight.endswith[:])){
       ^return(false)
     }
   }
@@ -373,7 +373,7 @@ static
     }
 
     $lOct[^aHost.mid($lStart;$lDot - $lStart)]
-    ^if($lOct eq "" || ^lOct.length[] > 3 || (^lOct.length[] > 1 && ^lOct.left(1) eq "0")){
+    ^if($lOct eq "" || ^lOct.length[] > 3 || (^lOct.length[] > 1 && ^lOct.startswith[0])){
       ^return(false)
     }
 

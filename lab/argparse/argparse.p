@@ -112,7 +112,7 @@ locals
   }
 
   $lFirstName[$lNames.0]
-  $lIsPositional(^lFirstName.left(1) ne "-")
+  $lIsPositional(!^lFirstName.startswith[-])
 
   $lActionName[store]
   ^if(^lOptions.contains[action]){
@@ -655,11 +655,11 @@ locals
 @_isNegativeNumber[aArg] -> []
 ## Проверяет, похож ли аргумент на отрицательное число (Python regex ^-\d+$|^-\d*\.\d+$).
   $result[]
-  ^if(^aArg.left(1) ne "-"){
+  ^if(!^aArg.startswith[-]){
     ^return(false)
   }
 
-  $lRest[^aArg.mid(1)]
+  $lRest[^aArg.removeprefix[-]]
   ^if(^self._isAllDigits[$lRest]){
     ^return(true)
   }
@@ -712,7 +712,7 @@ locals
     ^return[]
   }
 
-  ^if(^aArg.left(1) ne "-"){
+  ^if(!^aArg.startswith[-]){
     ^return[]
   }
 
@@ -769,8 +769,7 @@ locals
 ## Ищет варианты опции для --long (с allowAbbrev) и коротких кластеров.
 ## Возвращает хеш одного кандидата, массив кандидатов или пустой массив.
   $result[^A[]]
-  $lArgLeftTwo[^aArg.left(2)]
-  $lTwoDashes($lArgLeftTwo eq "--")
+  $lTwoDashes(^aArg.startswith[--])
   $lParts[^self._splitEquals[$aArg]]
   $lPrefix[$lParts.prefix]
   $lSep[$lParts.sep]
@@ -779,9 +778,8 @@ locals
   $lEmpty[]
   ^if($lTwoDashes){
     ^if($self._allowAbbrev){
-      $lPrefixLength(^lPrefix.length[])
       ^self._optionActions.foreach[k;v]{
-        ^if(^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
+        ^if(^k.startswith[$lPrefix]){
           ^result.append[^self._optionTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
@@ -789,12 +787,11 @@ locals
   }{
     $lShortPrefix[^aArg.left(2)]
     $lShortExplicit[^aArg.mid(2)]
-    $lPrefixLength(^lPrefix.length[])
     ^self._optionActions.foreach[k;v]{
       ^if($k eq $lShortPrefix){
         ^result.append[^self._optionTuple[$v;$k;$lEmpty;$lShortExplicit]]
       }{
-        ^if($self._allowAbbrev && ^k.length[] >= $lPrefixLength && ^k.left($lPrefixLength) eq $lPrefix){
+        ^if($self._allowAbbrev && ^k.startswith[$lPrefix]){
           ^result.append[^self._optionTuple[$v;$k;$lSep;$lExplicit]]
         }
       }
@@ -1265,9 +1262,9 @@ locals
             $lSep[none]
             $lExplicit[]
           }{
-            ^if(^lExplicit.left(1) eq "="){
+            ^if(^lExplicit.startswith[=]){
               $lSep[=]
-              $lExplicit[^lExplicit.mid(1)]
+              $lExplicit[^lExplicit.removeprefix[=]]
             }{
               $lSep[]
             }
@@ -1366,7 +1363,7 @@ locals
 
     $lLower[^lTrimmed.lower[]]
     $lUnsigned[$lLower]
-    ^if(^lUnsigned.left(1) eq "+" || ^lUnsigned.left(1) eq "-"){
+    ^if(^lUnsigned.startswith[^A[+;-]]){
       $lUnsigned[^lUnsigned.mid(1)]
     }
 

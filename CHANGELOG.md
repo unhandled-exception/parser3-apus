@@ -34,6 +34,11 @@ Windows (ADR 0022, `docs/agents/release.md`).
 
 ### Изменено
 
+- В `apusArgparse` и `apusNet` ручные проверки префиксов и суффиксов заменены
+  методами `string` `startswith`, `endswith` и `removeprefix` из #590 без
+  изменения поведения; в `lab/README.md` зафиксировано требование к Parser3:
+  Apus 0.7.0+ или сборка `apus-dev` (#602).
+
 - `apus/crypto:digest` с `$.format[file]` возвращает tainted `VFile` (как
   `math:digest`), чтобы дайджест из недоверенных данных не попадал
   в clean-контекст; `hex`/`base64` остаются clean. Добавлен golden
