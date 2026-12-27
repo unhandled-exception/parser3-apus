@@ -550,18 +550,9 @@ prog: error: argument --bad: custom bad
 @testCustomTypeCommentFallback[]
 ## Сообщение apus.argparse.type.invalid берётся из comment, если он задан.
   $lHelper[^apusArgparseTestHelper::create[]]
-  $lFn[$lHelper.rejectWithComment]
+  $lFn[$lHelper.rejectCommentOnly]
   ^self.parser.addArgument[--bad;$.type[$lFn]]
-  $lResult[^hash::create[]]
-
-  ^try{
-    ^self.parser.parseArgs[^A[--bad;x]]
-  }{
-    $exception.handled(true)
-    $lResult.type[$exception.type]
-    $lResult.source[$exception.source]
-    $lResult.comment[$exception.comment]
-  }
+  $lResult[^self.parseExit[^A[--bad;x]]]
 
   ^self.assertEq[$lResult.type;apus.argparse.exit]
   ^self.assertEq[$lResult.source;2]
@@ -569,20 +560,12 @@ prog: error: argument --bad: custom bad
 prog: error: argument --bad: comment only
 ]
 
-@testCustomTypeLegacyTypePropagates[]
+@testCustomTypeOldTypePropagates[]
 ## Старый тип apus.argparse.argumentTypeError больше не перехватывается и пробрасывается как есть.
   $lHelper[^apusArgparseTestHelper::create[]]
-  $lFn[$lHelper.rejectLegacy]
+  $lFn[$lHelper.rejectOldType]
   ^self.parser.addArgument[--bad;$.type[$lFn]]
-  $lResult[^hash::create[]]
-
-  ^try{
-    ^self.parser.parseArgs[^A[--bad;x]]
-  }{
-    $exception.handled(true)
-    $lResult.type[$exception.type]
-    $lResult.source[$exception.source]
-  }
+  $lResult[^self.parseExit[^A[--bad;x]]]
 
   ^self.assertEq[$lResult.type;apus.argparse.argumentTypeError]
   ^self.assertEq[$lResult.source;legacy bad]
@@ -879,11 +862,11 @@ locals
 ## Тестовый error-callback: бросает apus.argparse.type.invalid с "custom bad".
   ^throw[apus.argparse.type.invalid;custom bad]
 
-@rejectWithComment[aValue]
+@rejectCommentOnly[aValue]
 ## Тестовый error-callback: бросает apus.argparse.type.invalid с сообщением только в comment.
   ^throw[$.type[apus.argparse.type.invalid] $.comment[comment only]]
 
-@rejectLegacy[aValue]
+@rejectOldType[aValue]
 ## Тестовый error-callback: бросает старый тип apus.argparse.argumentTypeError.
   ^throw[apus.argparse.argumentTypeError;legacy bad]
 
