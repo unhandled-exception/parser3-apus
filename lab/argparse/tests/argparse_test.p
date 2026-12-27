@@ -547,6 +547,46 @@ prog: error: boom
 prog: error: argument --bad: custom bad
 ]
 
+@testCustomTypeCommentFallback[]
+## Сообщение apus.argparse.type.invalid берётся из comment, если он задан.
+  $lHelper[^apusArgparseTestHelper::create[]]
+  $lFn[$lHelper.rejectWithComment]
+  ^self.parser.addArgument[--bad;$.type[$lFn]]
+  $lResult[^hash::create[]]
+
+  ^try{
+    ^self.parser.parseArgs[^A[--bad;x]]
+  }{
+    $exception.handled(true)
+    $lResult.type[$exception.type]
+    $lResult.source[$exception.source]
+    $lResult.comment[$exception.comment]
+  }
+
+  ^self.assertEq[$lResult.type;apus.argparse.exit]
+  ^self.assertEq[$lResult.source;2]
+  ^self.assertEq[$lResult.comment;usage: prog [--bad BAD]
+prog: error: argument --bad: comment only
+]
+
+@testCustomTypeLegacyTypePropagates[]
+## Старый тип apus.argparse.argumentTypeError больше не перехватывается и пробрасывается как есть.
+  $lHelper[^apusArgparseTestHelper::create[]]
+  $lFn[$lHelper.rejectLegacy]
+  ^self.parser.addArgument[--bad;$.type[$lFn]]
+  $lResult[^hash::create[]]
+
+  ^try{
+    ^self.parser.parseArgs[^A[--bad;x]]
+  }{
+    $exception.handled(true)
+    $lResult.type[$exception.type]
+    $lResult.source[$exception.source]
+  }
+
+  ^self.assertEq[$lResult.type;apus.argparse.argumentTypeError]
+  ^self.assertEq[$lResult.source;legacy bad]
+
 @testLongHelpWrapping[]
 ## Длинный help переносится по ширине 78 с выравниванием колонки.
   ^self.parser.addArgument[--foo;$.help[this is a long help text that should wrap around the limit of the help formatter because it is definitely longer than eighty characters in total]]
@@ -836,8 +876,16 @@ locals
   $result($lValue + 1)
 
 @reject[aValue]
-## Тестовый error-callback: бросает apus.argparse.argumentTypeError с "custom bad".
-  ^throw[apus.argparse.argumentTypeError;custom bad]
+## Тестовый error-callback: бросает apus.argparse.type.invalid с "custom bad".
+  ^throw[apus.argparse.type.invalid;custom bad]
+
+@rejectWithComment[aValue]
+## Тестовый error-callback: бросает apus.argparse.type.invalid с сообщением только в comment.
+  ^throw[$.type[apus.argparse.type.invalid] $.comment[comment only]]
+
+@rejectLegacy[aValue]
+## Тестовый error-callback: бросает старый тип apus.argparse.argumentTypeError.
+  ^throw[apus.argparse.argumentTypeError;legacy bad]
 
 @explode[aValue]
 ## Тестовый error-callback: бросает "boom" для exception-пути error[].
