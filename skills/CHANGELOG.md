@@ -52,9 +52,9 @@
 
 ### Изменено
 
-- `parser3-apus`: lab-классы на Parser3 подчиняются политике типов ADR 0008:
-  у `apusArgparse` пользовательский `type`-колбэк бросает
-  `apus.argparse.type.invalid` (сообщение из `.comment`, а если он пуст — из
+- `parser3-apus`: lab-классы на Parser3 подчиняются политике типов из ADR 0008:
+  у `apusArgparse` пользовательский `type`-колбэк бросает
+  `apus.argparse.type.invalid` (сообщение из `.comment`, а если он пуст — из
   `.source`), `apus.argparse.exit` остаётся управляющим исключением выхода;
   тексты ошибок остаются Python-совместимыми без префикса `apus/<class>: `.
 - `parser3-apus`: собственные исключения `apus/crypto` и `apus/legacy` получили

@@ -198,7 +198,7 @@ $lParsePort[$lPortParser.parse]
 ]
 ```
 
-Исключение `apus.argparse.type.invalid` становится ошибкой разбора: сообщение берётся из `.comment`, а если он пуст — из `.source`. Остальные исключения парсер пробрасывает как есть.
+Исключение `apus.argparse.type.invalid` становится ошибкой разбора: сообщение берётся из `.comment`, а если он пуст — из `.source`. Остальные исключения парсер пробрасывает как есть.
 
 ### Разбор аргументов
 
@@ -281,8 +281,8 @@ CLI-скрипт обрабатывает исключение так (прим�
 
 | Тип | Что покрывает |
 |---|---|
-| `apus.argparse.type.invalid` | пользовательский `type`-колбэк отверг значение; argparse превращает исключение в ошибку разбора, сообщение берётся из `.comment`, а если он пуст — из `.source` |
-| `apus.argparse.exit` | управляющее исключение выхода (не ошибка): help/version, `error[]`/`exit[]`, ошибки разбора; статус в `.source`, Python-текст в `.comment` |
+| `apus.argparse.type.invalid` | пользовательский `type`-колбэк отверг значение; argparse превращает исключение в ошибку разбора, сообщение берётся из `.comment`, а если он пуст — из `.source` |
+| `apus.argparse.exit` | управляющее исключение выхода (не ошибка): help/version, `error[]`/`exit[]`, ошибки разбора; статус в `.source`, Python-совместимый текст в `.comment` |
 
 ## Итерация 1
 
@@ -315,7 +315,7 @@ $.action[storeTrue] $.addHelp[...] ...]`.
 - `addArgument` принимает один или несколько завершающих хешей-опций и объединяет их поля. Это расширение относительно одного `kwargs`-хеша в Python; оно нужно для синтаксиса примера через `;`.
 - `Namespace` — P3-хеш (раздел «Разбор аргументов»); `parseKnownArgs` возвращает массив, а не Python-кортеж.
 - `parseArgs` и `parseKnownArgs` не печатают и не завершают процесс; `printHelp` и `printUsage` возвращают строку. `stderr` в P3 нет.
-- Ошибки, help и version идут через `apus.argparse.exit` (раздел «Форматирование, вывод и ошибки»), а не через `SystemExit`; `error[]` и `exit[]` — публичные методы с той же семантикой исключения. В первоначальном описании тикета типы назывались `apusArgparse.exit` и `apusArgparse.argumentTypeError`; по ходу работы их переименовали в `apus.argparse.*`, а в #598 второй тип привели к стилю типов apus — `apus.argparse.type.invalid`.
+- Ошибки, help и version идут через `apus.argparse.exit` (раздел «Форматирование, вывод и ошибки»), а не через `SystemExit`; `error[]` и `exit[]` — публичные методы с той же семантикой исключения. В первоначальном описании тикета типы назывались `apusArgparse.exit` и `apusArgparse.argumentTypeError`; по ходу работы их переименовали в `apus.argparse.*`, а в #598 второй тип привели к стилю типов apus — `apus.argparse.type.invalid`.
 - Тексты ошибок совместимы с Python и идут без префикса `apus/<class>: ` — из ADR 0008 лаборатория применяет только политику типов исключений.
 - Формат help/usage совпадает с Python 3.15.3 на характерных случаях (см. золотые тесты), но побайтовую точность не гарантирует: перенос длинной usage-строки, difflib-подсказки `suggest_on_error` в `invalid choice` и цвета пока не реализованы. В description/epilog/help парсер подставляет только `%(prog)s`; остальные `%(поле)s` action пока не раскрываются.
 - Повторное объявление option-string в парсере — ошибка времени объявления: `apus.argparse.exit` со статусом 2 и телом `argument <option-string>: conflicting option string: <option-string>`, как в CPython. Разные option-string с одним `dest` не конфликтуют; `conflictHandler=resolve` — в роадмапе i5.
