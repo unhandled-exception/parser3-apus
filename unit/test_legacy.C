@@ -1,4 +1,5 @@
 #include "pa_apus_crypto.h"
+#include "apus_legacy_policy.h"
 
 #include <string>
 
@@ -117,6 +118,24 @@ int main() {
 			bad_padding++;
 	}
 	CHECK(bad_padding > 200);
+
+	// Типы исключений (ADR 0008).
+	CHECK_STREQ(apus_legacy_policy::TYPE_ARGUMENT_INVALID,
+		"apus.legacy.argument.invalid");
+	CHECK_STREQ(apus_legacy_policy::TYPE_AUTHENTICATION,
+		"apus.legacy.authentication");
+	CHECK_STREQ(apus_legacy_policy::TYPE_BACKEND_FAILED,
+		"apus.legacy.backend.failed");
+	CHECK_STREQ(apus_legacy_policy::error_type(Error::Code::BAD_KEY_LEN),
+		apus_legacy_policy::TYPE_ARGUMENT_INVALID);
+	CHECK_STREQ(apus_legacy_policy::error_type(Error::Code::BAD_INPUT),
+		apus_legacy_policy::TYPE_ARGUMENT_INVALID);
+	CHECK_STREQ(apus_legacy_policy::error_type(Error::Code::BAD_PADDING),
+		apus_legacy_policy::TYPE_AUTHENTICATION);
+	CHECK_STREQ(apus_legacy_policy::error_type(Error::Code::BACKEND_FAILED),
+		apus_legacy_policy::TYPE_BACKEND_FAILED);
+	CHECK_STREQ(apus_legacy_policy::error_type(Error::Code::PROVIDER_UNAVAILABLE),
+		apus_legacy_policy::TYPE_BACKEND_FAILED);
 
 	TEST_DONE("legacy cbc-no-iv");
 	return 0;

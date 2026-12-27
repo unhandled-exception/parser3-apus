@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 6160
+Content-Length: 6569
 
 Known Kuznyechik-MGM envelope (independent fixture)
 Known: hello P3C
@@ -32,107 +32,107 @@ Binary file token: hello P3C
 Whitespace file token: hello P3C
 Format option: hello P3C
 Errors: tampering and validation
-Wrong secret: Exception type: parser.runtime,
+Wrong secret: Exception type: apus.crypto.p3c.authentication,
 Source: gostDecrypt,
 Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
-Bad IV: Exception type: parser.runtime,
+Bad IV: Exception type: apus.crypto.p3c.authentication,
 Source: gostDecrypt,
 Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
-Bad tag: Exception type: parser.runtime,
+Bad tag: Exception type: apus.crypto.p3c.authentication,
 Source: gostDecrypt,
 Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
-Bad body: Exception type: parser.runtime,
+Bad body: Exception type: apus.crypto.p3c.authentication,
 Source: gostDecrypt,
 Comment: apus/crypto: P3C authentication failed: wrong secret or tampered envelope
-Magic: Exception type: parser.runtime,
+Magic: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: bad P3C magic
-Version: Exception type: parser.runtime,
+Version: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: unsupported P3C version 2; expected 1
-Algo: Exception type: parser.runtime,
+Algo: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: unknown P3C algorithm 9
-KDF: Exception type: parser.runtime,
+KDF: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: unknown P3C KDF 2
-Dtype: Exception type: parser.runtime,
+Dtype: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: unknown P3C data type 9
-Bits: Exception type: parser.runtime,
+Bits: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: invalid P3C key size 128; expected 256 for KUZNYECHIK-MGM
-IV length: Exception type: parser.runtime,
+IV length: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: invalid P3C IV length 12; expected 16 for KUZNYECHIK-MGM
-IV high bit: Exception type: parser.runtime,
+IV high bit: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: invalid P3C IV: MGM ICN high bit must be zero
-Tag length: Exception type: parser.runtime,
+Tag length: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: invalid P3C tag length 12; expected 16 for KUZNYECHIK-MGM
-Truncated: Exception type: parser.runtime,
+Truncated: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: truncated P3C envelope: need 16 more bytes
 Base64: Exception type: base64.format,
 Source: gostDecrypt,
 Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
-Empty envelope: Exception type: parser.runtime,
+Empty envelope: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: P3C envelope is empty
-Empty secret encrypt: Exception type: parser.runtime,
+Empty secret encrypt: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: secret must not be empty
-Empty secret decrypt: Exception type: parser.runtime,
+Empty secret decrypt: Exception type: apus.crypto.argument.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: secret must not be empty
-GOST decrypt AES: Exception type: parser.runtime,
+GOST decrypt AES: Exception type: apus.crypto.p3c.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: unknown P3C algorithm 1
 Errors: options and data
-Array data: Exception type: parser.runtime,
+Array data: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: data must be string or file
-Hash data: Exception type: parser.runtime,
+Hash data: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: data must be string or file
-Date data: Exception type: parser.runtime,
+Date data: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: data must be string or file
-Array token: Exception type: parser.runtime,
+Array token: Exception type: apus.crypto.argument.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: token must be string or file
-Hash token: Exception type: parser.runtime,
+Hash token: Exception type: apus.crypto.argument.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: token must be string or file
-Mode option: Exception type: parser.runtime,
+Mode option: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: called with invalid option
-Bits option: Exception type: parser.runtime,
+Bits option: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: called with invalid option
-Algo option: Exception type: parser.runtime,
+Algo option: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: called with invalid option
-Cipher option: Exception type: parser.runtime,
+Cipher option: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: called with invalid option
-AAD option: Exception type: parser.runtime,
+AAD option: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: called with invalid option
-Format: Exception type: parser.runtime,
+Format: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: only base64 or base64url format is supported
-Decrypt format: Exception type: parser.runtime,
+Decrypt format: Exception type: apus.crypto.argument.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: only base64 or base64url format is supported
-Decrypt option: Exception type: parser.runtime,
+Decrypt option: Exception type: apus.crypto.argument.invalid,
 Source: gostDecrypt,
 Comment: apus/crypto: called with invalid option
-Charset unknown: Exception type: parser.runtime,
+Charset unknown: Exception type: apus.crypto.charset.unknown,
 Source: gostEncrypt,
 Comment: unknown charset
-Binary charset: Exception type: parser.runtime,
+Binary charset: Exception type: apus.crypto.argument.invalid,
 Source: gostEncrypt,
 Comment: apus/crypto: charset is not applicable to binary data
 Arity encrypt zero: Exception type: parser.runtime,

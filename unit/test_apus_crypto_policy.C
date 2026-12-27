@@ -443,5 +443,42 @@ int main() {
 	CHECK(!valid_utf8(std::string("\xed\xa0\x80")));       // surrogate
 	CHECK(!valid_utf8(std::string("\xf4\x90\x80\x80")));  // above U+10FFFF
 
+	// Типы исключений (ADR 0008).
+	CHECK_STREQ(TYPE_ARGUMENT_INVALID, "apus.crypto.argument.invalid");
+	CHECK_STREQ(TYPE_P3C_INVALID, "apus.crypto.p3c.invalid");
+	CHECK_STREQ(TYPE_P3C_AUTHENTICATION, "apus.crypto.p3c.authentication");
+	CHECK_STREQ(TYPE_ARGON2ID_INVALID, "apus.crypto.argon2id.invalid");
+	CHECK_STREQ(TYPE_CHARSET_UNKNOWN, "apus.crypto.charset.unknown");
+	CHECK_STREQ(TYPE_BACKEND_FAILED, "apus.crypto.backend.failed");
+	CHECK_STREQ(TYPE_BACKEND_UNAVAILABLE, "apus.crypto.backend.unavailable");
+
+	using Code = pa_apus_crypto::Error::Code;
+	CHECK_STREQ(error_type(Code::EMPTY_SECRET), TYPE_ARGUMENT_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_INPUT), TYPE_ARGUMENT_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_KEY_LEN), TYPE_ARGUMENT_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_MAGIC), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_VERSION), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_ALGO), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_KDF), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_KEYBITS), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_DTYPE), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_CHARSET), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_IV), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_TAG), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::TRUNCATED), TYPE_P3C_INVALID);
+	CHECK_STREQ(error_type(Code::AUTH_FAILED), TYPE_P3C_AUTHENTICATION);
+	CHECK_STREQ(error_type(Code::BAD_PADDING), TYPE_P3C_AUTHENTICATION);
+	CHECK_STREQ(error_type(Code::BACKEND_FAILED), TYPE_BACKEND_FAILED);
+	CHECK_STREQ(error_type(Code::PROVIDER_UNAVAILABLE),
+		TYPE_BACKEND_UNAVAILABLE);
+	// Ошибки опций шифрования ядро проверяет при сборке заголовка P3C:
+	// тип зависит от места вызова (Error_site).
+	CHECK_STREQ(error_type(Code::BAD_KEYBITS, Error_site::Encrypt_options),
+		TYPE_ARGUMENT_INVALID);
+	CHECK_STREQ(error_type(Code::BAD_CHARSET, Error_site::Encrypt_options),
+		TYPE_ARGUMENT_INVALID);
+	CHECK_STREQ(error_type(Code::AUTH_FAILED, Error_site::Encrypt_options),
+		TYPE_P3C_AUTHENTICATION);
+
 	TEST_DONE("apus/crypto policy");
 }

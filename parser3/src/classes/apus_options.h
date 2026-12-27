@@ -17,6 +17,12 @@ static inline void apus_throw_if_interrupted(Request &r) {
 		r.throw_interrupted();
 }
 
+/// Класс-владелец опции и тип его ошибки для текста и исключения.
+struct Apus_option_owner {
+	const char *class_name;
+	const char *exception_type;
+};
+
 /// Имя пропуска для текста ошибки обработки опций.
 static inline const char *apus_skip_name(Request::Skip skip) noexcept {
 	switch(skip) {
@@ -32,14 +38,14 @@ static inline const char *apus_skip_name(Request::Skip skip) noexcept {
 /// класса. SKIP_INTERRUPTED передаётся штатному обработчику таймаута.
 /// Инвариант: к моменту throw skip уже сброшен.
 static inline Value& apus_option_value(Request &r, Value &value,
-		const char *class_name) {
+		const Apus_option_owner &owner) {
 	Value &result = r.process(value);
 	apus_throw_if_interrupted(r);
 	const Request::Skip skip = r.get_skip();
 	if(skip != Request::SKIP_NOTHING) {
 		r.set_skip(Request::SKIP_NOTHING);
-		throw Exception(PARSER_RUNTIME, 0,
-			"%s: %s is not allowed in option value", class_name,
+		throw Exception(owner.exception_type, 0,
+			"%s: %s is not allowed in option value", owner.class_name,
 			apus_skip_name(skip));
 	}
 	return result;
