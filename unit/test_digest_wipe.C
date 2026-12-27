@@ -10,6 +10,7 @@
 #include <openssl/evp.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 
@@ -20,7 +21,7 @@ namespace {
 constexpr unsigned char MARKER = 0xAB;
 constexpr std::size_t DIGEST_BYTES = 32; // SHA-256
 
-enum class Failure_mode {
+enum class Failure_mode : std::uint8_t {
 	Return_error,
 	Short_length
 };
