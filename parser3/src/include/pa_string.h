@@ -355,6 +355,8 @@ public:
 		CORD body;
 
 #ifdef HASH_CODE_CACHING
+		// 64-bit hash keeps Body at 32 bytes on 64-bit platforms; on 32-bit
+		// platforms its alignment can add 4-8 bytes (checked by test_apus_string_body).
 		mutable HashCode hash_code;
 #define INIT_HASH_CODE(c) ,hash_code(c)
 #define ZERO_HASH_CODE hash_code=0;
