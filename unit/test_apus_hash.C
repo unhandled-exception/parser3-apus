@@ -374,8 +374,9 @@ static void test_string_hash_lifecycle() {
 	CHECK_EQ(hash.count(), 0);
 	CHECK_EQ(hash.capacity(), 5);
 	CHECK(!hash.contains(String::Body("renamed")));
-	CHECK(!hash.put("fresh", (void *)7));
-	CHECK_EQ(hash.get("fresh"), (void *)7);
+	int fresh_value=0;
+	CHECK(!hash.put("fresh", &fresh_value));
+	CHECK_EQ(hash.get("fresh"), &fresh_value);
 }
 
 int main() {
