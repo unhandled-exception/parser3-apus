@@ -147,7 +147,7 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
 	unsigned int saved = 0;
 	int state = 0;
 	
-	uchar *abc_rank = options.abc == base64_alphabet ? gmime_base64_rank : gmime_base64_rank_url_safe;
+	uchar *abc_rank = options.abc && options.abc[62] == '-' ? gmime_base64_rank_url_safe : gmime_base64_rank;
 
 	/* convert 4 base64 bytes to 3 normal bytes */
 	while (inptr < inend) {
