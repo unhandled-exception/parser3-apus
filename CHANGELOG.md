@@ -5,6 +5,16 @@
 релизная публикация для macOS arm64 временно приостановлена (ADR 0022,
 `docs/agents/release.md`).
 
+## [Не выпущено]
+
+### Изменено
+
+- Добавлен standalone-патч `0006-base64-signed-overflow`: в `pa_base64_decode`
+  накопитель `saved` стал `unsigned int` и сбрасывается после группы
+  и паддинга, что устраняет переполнение `signed int` и неверное декодирование
+  base64 в сборке с LTO; описания `.md`/`.textile` и индекс
+  `upstream-patches/README.md` обновлены (#631).
+
 ## [0.7.0] - 2026-12-28
 
 ### Добавлено
@@ -667,6 +677,7 @@
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
+[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.7.0...apus-dev
 [0.7.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.4.0...v0.5.0
