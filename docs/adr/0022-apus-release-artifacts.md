@@ -4,6 +4,17 @@
 
 **Дата:** 2026-12-27
 
+**Примечание (2026-12-28):** релизная публикация для macOS arm64 временно
+приостановлена, начиная с Apus 0.7.0: `apus-release` собирает и публикует
+только `linux-x86_64` и `windows-ucrt64-x86_64`; `unit-macos` в `platforms.yml`
+сохраняется, но его отмена со стороны GitHub из-за нехватки macOS-раннеров не блокирует
+платформенную стадию, а падение тестов блокирует. Сборка и упаковка macOS (`apus build`,
+`./apus dist --platform macos-arm64`, smoke-тест и `known-failures-arm64`)
+сохраняются. Перед каждым релизом владелец решает, пытаться ли выпускать
+версию для macOS; невозможность сборки macOS не блокирует релиз Linux и
+Windows. Если macOS включается в релиз по решению владельца, её сборка
+запускается отдельно и не входит в `needs` job’ов `checksums` и `publish`.
+
 ## Контекст
 
 ADR 0012 закрепил source-only релизы: пользователь собирал Parser3/Apus из
@@ -15,8 +26,9 @@ profile включает hardening и `--lto`.
 
 ## Решение
 
-- Три платформы: `linux-x86_64` и `macos-arm64` в `.tar.gz`,
-  `windows-ucrt64-x86_64` в `.zip`. Имя файла —
+- Платформы: `linux-x86_64` и `macos-arm64` в `.tar.gz`,
+  `windows-ucrt64-x86_64` в `.zip`; релизная публикация для macOS arm64 временно
+  приостановлена (см. примечание). Имя файла —
   `apus-<X.Y.Z>-<platform>.<ext>`, версия — SemVer из `VERSION`, а не полная
   строка `<base>-apus-<X.Y.Z>`.
 - Внутри — один верхний каталог `apus-<X.Y.Z>-<platform>/`. На Unix там лежат
@@ -31,7 +43,8 @@ profile включает hardening и `--lto`.
   `--strip --lto --with-amqp --with-redis`; вендорные библиотеки остаются без
   LTO. Linux собирается в закреплённом `debian:bookworm-slim` (glibc 2.36)
   через `docker/build.sh`; macOS — нативная arm64-сборка на `macos-latest` с
-  `MACOSX_DEPLOYMENT_TARGET=13.0`; Windows — MSYS2/UCRT64 и
+  `MACOSX_DEPLOYMENT_TARGET=13.0` (job временно убран из релизного workflow,
+  см. примечание); Windows — MSYS2/UCRT64 и
   `tools/windows/build.sh --lto`, бинарник и DLL очищаются `strip` при
   упаковке.
 - Linux-архив требует glibc ≥ 2.34 и GLIBCXX ≥ 3.4.21:
@@ -41,11 +54,14 @@ profile включает hardening и `--lto`.
   о поддержке ведутся отдельно в #605; «поддерживается» пишется только для проверенных ОС.
 - Локальная упаковка — `./apus dist` поверх готового `bin/`; общий скрипт
   `tools/apus/dist.sh` используют команда и release workflow.
-- `.github/workflows/apus-release.yml`: `push` тега `v*` собирает три архива и
-  `SHA256SUMS`, прогоняет тесты и smoke-проверку распакованных архивов и создаёт GitHub
+- `.github/workflows/apus-release.yml`: `push` тега `v*` собирает архивы Linux
+  и Windows (macOS — только если владелец решил пытаться выпускать macOS и отдельным PR
+  вернул её в релиз) и `SHA256SUMS`,
+  прогоняет тесты и smoke-проверку распакованных архивов и создаёт GitHub
   Release с release notes из `CHANGELOG.md` и блоком «Установка»;
   `workflow_dispatch` делает проверочную сборку без Release. Release создаётся
-  только после успеха всех трёх платформ; подпись артефактов не делается.
+  только после успеха всех собираемых платформ; сборка macOS не блокирует
+  Release Linux и Windows; подпись артефактов не делается.
 - ADR 0012 переведён в статус superseded. Правила тега `vX.Y.Z` на
   merge-коммите, bump `VERSION` и SemVer из ADR 0012 сохраняются.
 
@@ -58,7 +74,7 @@ profile включает hardening и `--lto`.
 - **Нативные пакеты deb/rpm и другие архитектуры.** Отложено: вне текущей
   матрицы; `linux-aarch64` и «Эльбрус» — отдельные задачи.
 - **Отдельный ручной `gh release create`.** Отклонено: workflow создаёт
-  Release только после успешных сборок и проверок всех трёх платформ.
+  Release только после успешных сборок и проверок всех собираемых платформ.
 
 ## Последствия
 

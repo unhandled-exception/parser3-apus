@@ -84,37 +84,6 @@ jobs:
           path: dist/apus-${{ needs.meta.outputs.version }}-linux-x86_64.tar.gz
           if-no-files-found: error
 
-  macos:
-    needs: meta
-    runs-on: macos-latest
-    timeout-minutes: 60
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
-      PARSER_VERSION_FORK: "1"
-    steps:
-      - uses: actions/checkout@v7
-      - name: Ensure cmake is available
-        run: |
-          set -eu
-          command -v cmake >/dev/null 2>&1 || brew install cmake
-      - name: Build and test macos-arm64
-        run: |
-          set -eu
-          ./apus build --strip --lto --with-amqp --with-redis
-          ./apus test golden
-      - name: Package macos-arm64 archive
-        run: ./apus dist --platform macos-arm64 --input bin --output dist --strip
-      - name: Smoke-test archive
-        run: |
-          sh tools/apus/dist-smoke.sh --platform macos-arm64 \
-            --archive "dist/apus-${{ needs.meta.outputs.version }}-macos-arm64.tar.gz"
-      - name: Upload macos archive
-        uses: actions/upload-artifact@v7
-        with:
-          name: release-macos-arm64
-          path: dist/apus-${{ needs.meta.outputs.version }}-macos-arm64.tar.gz
-          if-no-files-found: error
-
   windows:
     needs: meta
     runs-on: windows-latest
@@ -177,7 +146,7 @@ jobs:
           if-no-files-found: error
 
   checksums:
-    needs: [meta, linux, macos, windows]
+    needs: [meta, linux, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -193,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          archives="apus-$VERSION-linux-x86_64.tar.gz apus-$VERSION-macos-arm64.tar.gz apus-$VERSION-windows-ucrt64-x86_64.zip"
+          archives="apus-$VERSION-linux-x86_64.tar.gz apus-$VERSION-windows-ucrt64-x86_64.zip"
           for archive in $archives; do
             [ -f "$archive" ] || { echo "missing release asset: $archive" >&2; exit 1; }
           done
@@ -208,7 +177,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [meta, linux, macos, windows, checksums]
+    needs: [meta, linux, windows, checksums]
     if: needs.meta.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -229,7 +198,7 @@ jobs:
           set -euo pipefail
           cd dist
           ls -l
-          archives="apus-$VERSION-linux-x86_64.tar.gz apus-$VERSION-macos-arm64.tar.gz apus-$VERSION-windows-ucrt64-x86_64.zip"
+          archives="apus-$VERSION-linux-x86_64.tar.gz apus-$VERSION-windows-ucrt64-x86_64.zip"
           for archive in $archives; do
             [ -f "$archive" ] || { echo "missing release asset: $archive" >&2; exit 1; }
           done
@@ -253,8 +222,9 @@ jobs:
           Скачайте архив для своей платформы со страницы релиза и распакуйте:
 
           - Linux x86_64: \`apus-$VERSION-linux-x86_64.tar.gz\`
-          - macOS arm64: \`apus-$VERSION-macos-arm64.tar.gz\`
           - Windows x86_64 (UCRT64): \`apus-$VERSION-windows-ucrt64-x86_64.zip\`
+
+          Релизная публикация для macOS arm64 временно приостановлена.
 
           Проверьте контрольные суммы по файлу \`SHA256SUMS\`.
           EOF
@@ -270,6 +240,5 @@ jobs:
             --notes-file "$GITHUB_WORKSPACE/release-notes.md" \
             --verify-tag \
             "dist/apus-$VERSION-linux-x86_64.tar.gz" \
-            "dist/apus-$VERSION-macos-arm64.tar.gz" \
             "dist/apus-$VERSION-windows-ucrt64-x86_64.zip" \
             dist/SHA256SUMS

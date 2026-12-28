@@ -70,6 +70,8 @@ jobs:
           echo "core=$core windows=$windows"
 
   # test_timer проверяет ветку таймера только для macOS; другие ОС пропускают тест.
+  # GitHub may cancel queued macOS jobs when arm64 runners are unavailable;
+  # the aggregator reports such cancellation as a warning, not a blocker.
   unit-macos:
     needs: changes
     if: needs.changes.outputs.core == 'true'
@@ -152,6 +154,10 @@ jobs:
             for (const [name, data] of Object.entries(needs)) {
               const result = data.result;
               console.log(`${name}: ${result}`);
+              if (name === "unit-macos" && result === "cancelled") {
+                console.warn("unit-macos: cancelled (GitHub runner shortage); not a blocker");
+                continue;
+              }
               if (result === "failure" || result === "cancelled" || result === "timed_out") {
                 failed = true;
               } else if (result !== "success" && result !== "skipped") {
