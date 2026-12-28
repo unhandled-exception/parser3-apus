@@ -258,7 +258,9 @@ verify_archive() {
 	case "$platform" in
 		windows-*)
 			command -v unzip >/dev/null 2>&1 || die "unzip is required to verify a Windows archive"
-			unzip -Z1 "$archive" > "$_entries" || die "cannot list archive: $archive"
+			_raw="$tmp/entries.raw"
+			unzip -Z1 "$archive" > "$_raw" || die "cannot list archive: $archive"
+			tr -d '\r' < "$_raw" > "$_entries" || die "cannot list archive: $archive"
 			;;
 		*)
 			tar -tzf "$archive" > "$_entries" || die "cannot list archive: $archive"
