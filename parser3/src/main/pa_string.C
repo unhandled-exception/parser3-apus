@@ -375,10 +375,16 @@ int CORD_batched_len(const char c, CORD_length_info* info){
 	return 0;
 }
 
+// UTF-8 length depends only on the bytes of Body, so it is cached on Body.
+// Any body mutation resets utf8_length via ZERO_UTF8_LENGTH.
 size_t String::length(Charset& charset) const {
 	if(charset.isUTF8()){
+		size_t cached=body.cached_utf8_length();
+		if(cached!=UTF8_LENGTH_UNKNOWN)
+			return cached;
 		CORD_length_info info = {0, 0};
 		body.for_each<CORD_length_info *>(CORD_batched_len, CORD_batched_len, &info);
+		body.cache_utf8_length(info.len);
 		return info.len;
 	} else
 		return body.length();

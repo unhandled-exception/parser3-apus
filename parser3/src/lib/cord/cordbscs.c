@@ -291,7 +291,10 @@ CORD CORD_cat(CORD x, CORD y)
 
 #ifdef CORD_CAT_OPTIMIZATION
 void CORD_concatenation_protect(CORD x){
-	if(IS_RW_CONCATENATION(x))
+	/* A flat C string is recognized by its nonzero first byte; its second
+	   byte may look like a CONCAT_HDR value (0x01/0x03), so never treat a
+	   string as a concatenation node here. */
+	if(x && !CORD_IS_STRING(x) && IS_RW_CONCATENATION(x))
 		((struct Concatenation*)x)->header = CONCAT_HDR_RO;
 }
 

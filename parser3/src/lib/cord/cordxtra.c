@@ -106,17 +106,30 @@ int CORD_batched_fill_proc(const char*  s, void * client_data)
     register size_t count = d -> count;
     register size_t max = d -> len;
     register char * buf = d -> buf;
-    register const char*  t = s;
-    
-    while((buf[count] = *t++) != '\0') {
-        count++;
-        if (count >= max) {
-            d -> count = count;
-            return(1);
-        }
+    register size_t avail = count < max ? max - count : 0;
+    const char* nul;
+    register size_t len;
+
+    if (avail == 0) {
+        d -> count = count;
+        return(1);
     }
+    /* Never read past the requested available length: s may point to a
+       non-NUL-terminated slice backed by String::C(data, len). */
+    nul = (const char*)memchr(s, '\0', avail);
+    len = nul ? (size_t)(nul - s) : avail;
+    if (len)
+        memcpy(buf + count, s, len);
+    count += len;
     d -> count = count;
-    return(0);
+    if (nul) {
+        /* Match the historical CORD_fill_buf behavior: terminate the copied
+           prefix, but do not count the NUL as a written character. */
+        if (count < max)
+            buf[count] = '\0';
+        return(0);
+    }
+    return(1);
 }
 
 /* Fill buf with len characters starting at i.  			*/
@@ -227,7 +240,18 @@ char * CORD_to_char_star(CORD x, size_t len)
     result = GC_MALLOC_ATOMIC(len + 1);
     
     if (result == 0) OUT_OF_MEMORY;
-    CORD_fill_buf(x, 0, len, result);
+    if (x != CORD_EMPTY && CORD_IS_STRING(x)) {
+        /* The flat CORD may be a String::C slice whose len is shorter than the
+           underlying C string, so search for NUL only within len. */
+        const char* xs=(const char*)x;
+        const char* nul=(const char*)memchr(xs, '\0', len);
+        size_t copy_len = nul ? (size_t)(nul - xs) : len;
+        if (copy_len)
+            memcpy(result, xs, copy_len);
+        if (copy_len < len)
+            memset(result + copy_len, 0, len - copy_len);
+    } else
+        CORD_fill_buf(x, 0, len, result);
     result[len] = '\0';
     return(result);
 }
@@ -348,6 +372,35 @@ size_t CORD_rchr(CORD x, size_t i, int c)
     }
 }
 
+/* Bounded substring search for flat CORD strings. memmem is used only where
+   it is declared without special feature macros; otherwise the memchr loop
+   guarantees reads stay within hay[0..hay_len). */
+static const char* cord_find_bounded(const char* hay, size_t hay_len, const char* needle, size_t needle_len)
+{
+    if (needle_len == 0)
+        return(hay);
+    if (needle_len > hay_len)
+        return(0);
+#if (defined(__GLIBC__) && defined(_GNU_SOURCE)) || defined(__APPLE__) || \
+    defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__) || \
+    defined(__DragonFly__)
+    return((const char*)memmem(hay, hay_len, needle, needle_len));
+#else
+    {
+        const char* last = hay + hay_len - needle_len;
+        const char* p = hay;
+        while (p && p <= last) {
+            p = (const char*)memchr(p, needle[0], (size_t)(last - p) + 1);
+            if (p && memcmp(p, needle, needle_len) == 0)
+                return(p);
+            if (p)
+                p++;
+        }
+        return(0);
+    }
+#endif
+}
+
 /* Find the first occurrence of s in x at position start or later.	*/
 /* This uses an asymptotically poor algorithm, which should typically 	*/
 /* perform acceptably.  We compare the first few characters directly,	*/
@@ -369,6 +422,16 @@ size_t CORD_str(CORD x, size_t start, CORD s, size_t xlen)
     register size_t match_pos;
     
     if (s == CORD_EMPTY) return(start);
+    if (x != CORD_EMPTY && CORD_IS_STRING(x) && CORD_IS_STRING(s)) {
+        const char* xs=(const char*)x;
+        const char* ss=(const char*)s;
+        size_t slen=strlen(ss);
+        const char* found;
+        if (xlen < start || xlen - start < slen) return(CORD_NOT_FOUND);
+        found=cord_find_bounded(xs + start, xlen - start, ss, slen);
+        if (found) return((size_t)(found - xs));
+        return(CORD_NOT_FOUND);
+    }
     if (CORD_IS_STRING(s)) {
         s_start = s;
         slen = strlen(s);

@@ -9,6 +9,7 @@
 
 ### Изменено
 
+- Строковое ядро Parser3: добавлены стенды `strings`/`alloc` с GC-режимами и отчёт #645; ускорены `change_case`, charset-транскодинг, taint/escape и строковые операции (#645–#648, #650). По итогам security-ревью исправлены переполнение буфера при экранировании невалидного UTF-8 и в `change_case`, потеря NUL-экранирования в `file-spec`/`regex`/`parser-code`, неограниченное чтение в `CORD_to_char_star`/`CORD_batched_fill_proc` и порча плоской CORD-строки с байтом заголовка в `CORD_concatenation_protect`; добавлены golden `apus-018`–`apus-021`, unit-тесты и локальный дифференциальный фаззинг (около 88 тыс. входов) (#645–#648, #650).
 - Standalone-патч `0004-new-delete-abort` выведен из активных после отказа
   upstream: ловушка `new_disabled()` намеренная, а чистый upstream собирается
   с `-D_GLIBCXX_ASSERTIONS` без патча; флаг в `apus build` окончательно не

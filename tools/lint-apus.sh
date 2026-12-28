@@ -51,6 +51,8 @@ unit/test_vectors.C
 unit/test_legacy.C
 unit/test_framework.C
 unit/test_apus_crypto_policy.C
+unit/test_apus_utf8.C
+unit/test_apus_string_body.C
 unit/test_argon2.C
 unit/test_wipe.C
 unit/test_gost.C
@@ -122,7 +124,17 @@ fi
 echo "--- clang-tidy ---"
 for file in $TIDY_FILES; do
 	echo "  $file"
-	$CLANG_TIDY --quiet "$file" -- -std=c++17 $TIDY_INCLUDES $VERSION_DEFINES
+	case "$file" in
+		unit/test_apus_string_body.C)
+			# pa_string.h needs the standalone unit config (HAVE_CONFIG_H),
+			# not pa_config_fixed.h which is for Windows/MSVC.
+			$CLANG_TIDY --quiet "$file" -- -std=c++17 -DHAVE_CONFIG_H -Iunit/config \
+				-Iparser3/src/include $CORE_INCLUDES $OPENSSL_INCLUDES $VERSION_DEFINES
+			;;
+		*)
+			$CLANG_TIDY --quiet "$file" -- -std=c++17 $TIDY_INCLUDES $VERSION_DEFINES
+			;;
+	esac
 done
 
 echo "lint: OK"

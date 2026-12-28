@@ -1,0 +1,19 @@
+Content-Type: text/html
+Content-Length: 285
+
+js1: [%uD804%uDC3F]
+js2: [%uD7BF%uDF81]
+js3: [%uD7B8%uDC40]
+js4: [%u083F]
+js5: [%u0000]
+upper-f0: [ð]
+lower-f0: [ð]
+upper-e2: [â€]
+lower-fc: [ü]
+<hr />
+json1: [\uD804\uDC3F]
+json2: [\uD7BF\uDF81]
+json3: [\uD7B8\uDC40]
+json4: [\u083F]
+json5: [\u0000]
+source-after-taint: [%uD7BF%uDF81]

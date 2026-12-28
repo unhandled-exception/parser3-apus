@@ -34,6 +34,8 @@ mkdir -p "$fixtures"
 printf '@conf[filespec]\n' > "$fixtures/auto.p"
 printf '@main[]\n' > "$fixtures/compile.html"
 printf '@main[]\n' > "$fixtures/runtime.html"
+printf '@main[]\n' > "$fixtures/strings.html"
+printf '@main[]\n' > "$fixtures/alloc.html"
 
 fake_bin="$TMP_ROOT/fake-parser3"
 cat > "$fake_bin" <<'EOF'
@@ -41,6 +43,8 @@ cat > "$fake_bin" <<'EOF'
 case "$PATH_TRANSLATED" in
 	*/compile.html) printf 'BENCH metric_s=0.010\n' ;;
 	*/runtime.html) printf 'BENCH metric_s=0.200\n' ;;
+	*/strings.html) printf 'BENCH upper=0.300\nBENCH metric_s=0.300\n' ;;
+	*/alloc.html) printf 'BENCH gc_off=0.400\nBENCH metric_s=0.400\n' ;;
 	*) echo "unexpected fixture: $PATH_TRANSLATED" >&2; exit 1 ;;
 esac
 EOF
@@ -62,5 +66,19 @@ assert_contains "$LAST_OUTPUT" "rss_kb_spread" "rss spread column"
 assert_contains "$LAST_OUTPUT" "binary_bytes" "binary size column"
 assert_contains "$LAST_OUTPUT" "compile" "compile scenario"
 assert_contains "$LAST_OUTPUT" "runtime" "runtime scenario"
+assert_contains "$LAST_OUTPUT" "strings" "strings scenario"
+assert_contains "$LAST_OUTPUT" "alloc" "alloc scenario"
+
+legacy="$TMP_ROOT/legacy-fixtures"
+mkdir -p "$legacy"
+printf '@conf[filespec]\n' > "$legacy/auto.p"
+printf '@main[]\n' > "$legacy/compile.html"
+printf '@main[]\n' > "$legacy/runtime.html"
+assert_exit 0 "$ROOT/tools/bench-parser3.sh" \
+	--fixtures "$legacy" \
+	--binary "test:$fake_bin" \
+	--repeats 1 --warmup 0
+assert_contains "$LAST_OUTPUT" "compile" "legacy compile scenario"
+assert_contains "$LAST_OUTPUT" "runtime" "legacy runtime scenario"
 
 finish bench-parser3
