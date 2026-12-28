@@ -357,12 +357,16 @@ public:
 
 	/// remove all elements
 	void clear() {
-		Pair **old_refs=refs;
-		allocates_index=0;
-		allocated=Hash_allocates[allocates_index];
+		if(allocates_index==0) {
+			memset(refs, 0, sizeof(Pair*)*allocated);
+		} else {
+			Pair **old_refs=refs;
+			allocates_index=0;
+			allocated=Hash_allocates[allocates_index];
+			refs=new(PointerGC) Pair*[allocated];
+			operator delete[](old_refs);
+		}
 		fpairs_count=0;
-		refs=new(PointerGC) Pair*[allocated];
-		operator delete[](old_refs);
 		HASH_ORDER_CLEAR();
 	}
 

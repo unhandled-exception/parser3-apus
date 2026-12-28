@@ -1,13 +1,11 @@
 /** @file
 	Parser: keyed SipHash-2-4 helpers.
 
-	Copyright (c) 2001-2026 Art. Lebedev Studio (https://www.artlebedev.com)
+	Copyright (c) 2026 Oleg Volchkov (https://unhandled-exception.ru)
 */
 
 #ifndef PA_SIPHASH_H
 #define PA_SIPHASH_H
-
-#define IDENT_PA_SIPHASH_H "$Id$"
 
 #include "pa_types.h"
 

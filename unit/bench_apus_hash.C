@@ -64,17 +64,21 @@ public:
 		int value;
 	};
 
-	OpenIndex() : mask(0), live(0), probes(0) {}
+	OpenIndex() : mask(0) {}
 
 	void build(const std::vector<Item> &items, double &avg_probe) {
+		nodes=items;
 		size_t capacity=1;
 		while(capacity<items.size()*2)
 			capacity<<=1;
 		slots.assign(capacity, -1);
 		mask=capacity-1;
-		live=0;
-		for(size_t i=0; i<items.size(); i++)
-			insert(items[i], i, probes);
+		for(size_t i=0; i<items.size(); i++){
+			size_t slot=items[i].key.code&mask;
+			while(slots[slot]>=0)
+				slot=(slot+1)&mask;
+			slots[slot]=static_cast<int>(i);
+		}
 		avg_probe=0;
 		for(size_t i=0; i<items.size(); i++){
 			unsigned long p=0;
@@ -101,33 +105,10 @@ public:
 		}
 	}
 
-	void clear_nodes() {
-		nodes.clear();
-	}
-
-	void add_node(const Item &item, size_t index) {
-		if(index==nodes.size())
-			nodes.push_back(item);
-		else if(index<nodes.size())
-			nodes[index]=item;
-	}
-
-	void insert(const Item &item, size_t index, unsigned long &probe_count) {
-		size_t slot=item.key.code&mask;
-		while(slots[slot]>=0){
-			slot=(slot+1)&mask;
-			probe_count++;
-		}
-		slots[slot]=static_cast<int>(index);
-		live++;
-	}
-
 private:
 	std::vector<Item> nodes;
 	std::vector<int> slots;
 	size_t mask;
-	size_t live;
-	unsigned long probes;
 };
 
 static void bench_ordered_hash(size_t n, int repeats) {
@@ -186,9 +167,6 @@ static void bench_open_index(size_t n, int repeats) {
 	unsigned long long checksum=0;
 	for(int repeat=0; repeat<repeats; repeat++){
 		OpenIndex index;
-		index.clear_nodes();
-		for(size_t i=0; i<n; i++)
-			index.add_node(items[i], i);
 		index.build(items, avg_probe);
 
 		double start=now_ms();
