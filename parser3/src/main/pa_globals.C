@@ -44,10 +44,7 @@ static bool hash_key_initialized=false;
 void pa_hash_init() {
 	if(hash_key_initialized)
 		return;
-	uint64_t key[2];
-	random_secure(key, sizeof(key));
-	hash_key[0]=key[0];
-	hash_key[1]=key[1];
+	random_secure(hash_key, sizeof(hash_key));
 	hash_key_initialized=true;
 }
 

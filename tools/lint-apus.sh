@@ -134,7 +134,7 @@ for file in $TIDY_FILES; do
 			;;
 		unit/test_apus_hash.C)
 			$CLANG_TIDY --quiet "$file" -- -std=c++17 -DHAVE_CONFIG_H -Iunit/config \
-				-DPA_DEBUG_DISABLE_GC -DPA_CHECK_REGULAR_ALLOC_UNAVAILABLE \
+				-DPA_DEBUG_DISABLE_GC \
 				-Iparser3/src/include $CORE_INCLUDES $OPENSSL_INCLUDES $VERSION_DEFINES
 			;;
 		*)

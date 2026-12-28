@@ -51,12 +51,6 @@ static double now_ms() {
 	return duration<double, std::milli>(steady_clock::now().time_since_epoch()).count();
 }
 
-struct ChainNode {
-	Key key;
-	int value;
-	ChainNode *next;
-};
-
 class OpenIndex {
 public:
 	struct Item {

@@ -52,7 +52,13 @@ static void test_copy_keeps_cache() {
 	CHECK_EQ(copy.cached_utf8_length(), 3u);
 }
 
+static void test_64bit_layout() {
+	if(sizeof(void *) == 8)
+		CHECK_EQ(sizeof(String::Body), sizeof(void *) * 4);
+}
+
 int main() {
+	test_64bit_layout();
 	test_initial_state();
 	test_mutators_invalidate_cache();
 	test_empty_append_keeps_cache();

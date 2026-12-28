@@ -117,6 +117,7 @@ public:
 		allocates_index=0;
 		allocated=Hash_allocates[allocates_index];
 		fpairs_count=0;
+		active_iterators=0;
 		refs=new(PointerGC) Pair*[allocated];
 		HASH_ORDER_CLEAR();
 	}
@@ -125,6 +126,7 @@ public:
 		allocates_index=source.allocates_index;
 		allocated=source.allocated;
 		fpairs_count=source.fpairs_count;
+		active_iterators=0;
 		refs=new(PointerGC) Pair*[allocated];
 		// clone & rehash
 #ifdef HASH_ORDER
@@ -381,6 +383,9 @@ protected:
 	/// stored pairs total (including those by links)
 	int fpairs_count;
 
+	/// active iterators, used to defer shrink in bucket-order builds
+	mutable int active_iterators;
+
 	/// pair storage
 	class Pair: public PA_Allocated {
 	public:
@@ -462,6 +467,10 @@ protected:
 
 	/// shrink when load drops below 1/8, keeping hysteresis against growth
 	void shrink_if_needed() {
+#ifndef HASH_ORDER
+		if(active_iterators)
+			return;
+#endif
 		int target=allocates_index;
 		while(target>0 && fpairs_count<=(int)(Hash_allocates[target]/8))
 			target--;
@@ -568,9 +577,9 @@ public:
 
 	/// get associated [value] by the [key], optimized
 	V get(const char *key) const {
-		const size_t length=key ? strlen(key) : 0;
-		const HashCode code=pa_siphash24(key ? key : "", length, pa_hash_key());
-		const CORD cord_key=(key && *key) ? (CORD)key : 0;
+		const String::Body body(key);
+		const CORD cord_key=body.get_cord();
+		const HashCode code=body.get_hash_code();
 		int index=(int)(code%(HashCode)this->allocated);
 		for(Pair *pair=this->refs[index]; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,cord_key)==0)
@@ -809,7 +818,12 @@ public:
 	public:
 #ifdef HASH_ORDER
 		Iterator(const HASH_STRING<V>& ahash): fhash(ahash) {
+			++fhash.active_iterators;
 			fcurrent=fhash.first;
+		}
+
+		~Iterator() {
+			--fhash.active_iterators;
 		}
 
 		void next() {
@@ -817,10 +831,15 @@ public:
 		}
 #else
 		Iterator(const HASH_STRING<V>& ahash): fhash(ahash) {
+			++fhash.active_iterators;
 			fcurrent=0;
 			for(i=0; i<fhash.allocated; i++)
 				if (fcurrent=fhash.refs[i])
 					break;
+		}
+
+		~Iterator() {
+			--fhash.active_iterators;
 		}
 
 		void next() {
@@ -860,7 +879,12 @@ public:
 		Pair *fcurrent;
 	public:
 		ReverseIterator(const HASH_STRING<V>& ahash): fhash(ahash) {
+			++fhash.active_iterators;
 			fcurrent=fhash.last_pair();
+		}
+
+		~ReverseIterator() {
+			--fhash.active_iterators;
 		}
 
 		void prev() {

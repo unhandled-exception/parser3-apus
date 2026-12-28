@@ -24,12 +24,13 @@
   $o.a[1]
   $o.b[2]
   $o.c[3]
-  cur-next: ^o.foreach[k;v]{^if($k eq a){^o.delete[a]^o.delete[b]}$v}[,]
+  cur-next: ^o.foreach[k;v]{^visitCurNext[$k;$v;$o]}[,]
+
   $o2[^hash::create[]]
   $o2.a[1]
   $o2.b[2]
   $o2.c[3]
-  next-cur: ^o2.foreach[k;v]{^if($k eq a){^o2.delete[b]^o2.delete[a]}$v}[,]
+  next-cur: ^o2.foreach[k;v]{^visitNextCur[$k;$v;$o2]}[,]
 
   $big[^hash::create[]]
   ^for[i](0;1999){
@@ -37,6 +38,7 @@
     $big.[$k]($i)
   }
   before: ^big._count[]
+
   ^for[i](0;1998){
     $k[k${i}]
     ^big.delete[$k]
@@ -71,3 +73,17 @@
   json: ^parsed._count[] $parsed.k0 $parsed.k99
   $keys[^parsed._keys[]]
   keys-count: ^keys.count[]
+
+@visitCurNext[k;v;o]
+  ^if($k eq 'a'){
+    ^o.delete[a]
+    ^o.delete[b]
+  }
+  $result[$v]
+
+@visitNextCur[k;v;o]
+  ^if($k eq 'a'){
+    ^o.delete[b]
+    ^o.delete[a]
+  }
+  $result[$v]

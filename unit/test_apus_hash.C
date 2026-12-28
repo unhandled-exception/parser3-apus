@@ -81,19 +81,15 @@ static void test_siphash_is_keyed() {
 	CHECK(pa_siphash24("same", 4, test_key) != pa_siphash24("same", 4, other_key));
 }
 
-class ProbeHash: public OrderedHash<int, int> {
-	typedef OrderedHash<int, int> Base;
-	std::vector<Pair *> detached;
-public:
-	~ProbeHash() {
-		for(size_t i=0; i<detached.size(); i++)
-			delete detached[i];
-	}
+template<typename Base>
+class ProbeTable: public Base {
+protected:
+	std::vector<typename Base::Pair *> detached;
 
 	void record_removed(int key) {
 		const HashCode code=hash_code(key);
-		int index=(int)(code%(HashCode)allocated);
-		for(Pair *pair=refs[index]; pair; pair=pair->link)
+		int index=(int)(code%(HashCode)this->allocated);
+		for(typename Base::Pair *pair=this->refs[index]; pair; pair=pair->link)
 			if(pair->code==code && pair->key==key) {
 				detached.push_back(pair);
 				return;
@@ -101,21 +97,30 @@ public:
 	}
 
 	void record_all() {
-		for(int i=0; i<allocated; i++)
-			for(Pair *pair=refs[i]; pair; pair=pair->link)
+		for(int i=0; i<this->allocated; i++)
+			for(typename Base::Pair *pair=this->refs[i]; pair; pair=pair->link)
 				detached.push_back(pair);
+	}
+
+public:
+	~ProbeTable() {
+		for(size_t i=0; i<detached.size(); i++)
+			delete detached[i];
 	}
 
 	bool remove_key(int key) {
 		record_removed(key);
-		return remove(key);
+		return Base::remove(key);
 	}
 
 	void clear_and_record() {
 		record_all();
-		clear();
+		Base::clear();
 	}
+};
 
+class ProbeHash: public ProbeTable<OrderedHash<int, int> > {
+public:
 	int capacity() const { return allocated; }
 
 	int max_chain() const {
@@ -266,41 +271,7 @@ static void test_fixed_seed_distribution() {
 	CHECK(hash.probes(1234)<=4);
 }
 
-class ProbeUnorderedHash: public Hash<int, int> {
-	typedef Hash<int, int> Base;
-	std::vector<Pair *> detached;
-public:
-	~ProbeUnorderedHash() {
-		for(size_t i=0; i<detached.size(); i++)
-			delete detached[i];
-	}
-
-	void record_removed(int key) {
-		const HashCode code=hash_code(key);
-		int index=(int)(code%(HashCode)allocated);
-		for(Pair *pair=refs[index]; pair; pair=pair->link)
-			if(pair->code==code && pair->key==key) {
-				detached.push_back(pair);
-				return;
-			}
-	}
-
-	void record_all() {
-		for(int i=0; i<allocated; i++)
-			for(Pair *pair=refs[i]; pair; pair=pair->link)
-				detached.push_back(pair);
-	}
-
-	bool remove_key(int key) {
-		record_removed(key);
-		return Base::remove(key);
-	}
-
-	void clear_and_record() {
-		record_all();
-		Base::clear();
-	}
-};
+using ProbeUnorderedHash=ProbeTable<Hash<int, int> >;
 
 static void test_unordered_hash() {
 	ProbeUnorderedHash hash;

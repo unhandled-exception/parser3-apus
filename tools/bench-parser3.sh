@@ -394,27 +394,18 @@ run_one() {
 	_ro_out="$TMP_ROOT/out-$_ro_name-${_ro_scenario}"
 	_ro_err="$TMP_ROOT/err-$_ro_name-${_ro_scenario}"
 	rm -f "$_ro_out" "$_ro_err"
+	set -- \
+		TZ=Europe/Moscow \
+		SERVER_SOFTWARE=bench \
+		PATH_TRANSLATED="$fixtures/$_ro_scenario.html" \
+		PATH_INFO="/bench/parser3/${_ro_scenario}.html" \
+		SCRIPT_NAME="/bench/parser3/${_ro_scenario}.html" \
+		CGI_PARSER_CONFIG="$fixtures/auto.p"
 	if [ "$_ro_scenario" = "hash-form" ]; then
 		_ro_query=$(awk 'BEGIN { for (i = 0; i < 2000; i++) printf "%sfield%d=%d", (i ? "&" : ""), i, i }')
-		TZ=Europe/Moscow \
-		SERVER_SOFTWARE=bench \
-		REQUEST_METHOD=GET \
-		GATEWAY_INTERFACE=CGI/1.1 \
-		QUERY_STRING="$_ro_query" \
-		PATH_TRANSLATED="$fixtures/$_ro_scenario.html" \
-		PATH_INFO="/bench/parser3/${_ro_scenario}.html" \
-		SCRIPT_NAME="/bench/parser3/${_ro_scenario}.html" \
-		CGI_PARSER_CONFIG="$fixtures/auto.p" \
-		"$runner_bin" "$_ro_out" "$_ro_err" "$_ro_bin"
-	else
-		TZ=Europe/Moscow \
-		SERVER_SOFTWARE=bench \
-		PATH_TRANSLATED="$fixtures/$_ro_scenario.html" \
-		PATH_INFO="/bench/parser3/${_ro_scenario}.html" \
-		SCRIPT_NAME="/bench/parser3/${_ro_scenario}.html" \
-		CGI_PARSER_CONFIG="$fixtures/auto.p" \
-		"$runner_bin" "$_ro_out" "$_ro_err" "$_ro_bin"
+		set -- REQUEST_METHOD=GET GATEWAY_INTERFACE=CGI/1.1 QUERY_STRING="$_ro_query" "$@"
 	fi
+	env "$@" "$runner_bin" "$_ro_out" "$_ro_err" "$_ro_bin"
 }
 
 echo "=== Parser3 benchmark ==="
