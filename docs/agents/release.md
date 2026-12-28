@@ -169,11 +169,18 @@ Apus сам отслеживает security-релизы OpenSSL 3.5 LTS и `go
 
 - пять `package.json` (`vscode.ext/package.json`, `packages/extension`,
   `packages/server`, `packages/parser`, `packages/catalog`) и
-  `vscode.ext/package-lock.json`: dev-база `X.Y.Z-dev` → `X.Y.Z`;
+  `vscode.ext/package-lock.json`: dev-база `X.Y.Z-dev` → `X.Y.Z`; при
+  патч-релизе с более высокой dev-линии манифесты переводятся в целевую
+  патч-версию, а bump-PR после релиза возвращает прежнюю dev-линию;
 - `vscode.ext/CHANGELOG.md`: `[Unreleased]` → `[X.Y.Z] - <дата>`, новый
   `[Unreleased]` не добавляется — его создаёт первый после релиза PR, который
   меняет расширение;
 - при необходимости версии `@parser3-apus/*` в зависимостях `packages/server`.
+
+В упаковку VSIX попадают `SKILL.md` из `skills/` как есть, включая dev-суффикс
+`metadata.version` (например, `0.9.0-dev`). Релиз расширения не требует
+предварительного релиза скиллов: пустой релиз скиллов ради чистой метки версии
+не делается.
 
 Проверки до merge: `cd vscode.ext && npm run check` зелёный, `code-review`
 LGTM, CI PR зелёный.
