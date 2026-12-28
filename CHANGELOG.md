@@ -4,7 +4,7 @@
 версии — SemVer. Релизы публикуются с готовыми архивами для Linux, macOS и
 Windows (ADR 0022, `docs/agents/release.md`).
 
-## [Не выпущено]
+## [0.7.0] - 2026-12-28
 
 ### Добавлено
 
@@ -52,6 +52,14 @@ Windows (ADR 0022, `docs/agents/release.md`).
   в clean-контекст; `hex`/`base64` остаются clean. Добавлен golden
   `apus-017-digest-file-taint`, обновлены `apus-016-crypto-digest`,
   документация, справочник operators и скилл (#608).
+
+- Временные буферы `apus/crypto:digest` и HMAC затираются на путях
+  ошибок (#609).
+
+- В `docs/legacy.md`, `docs/crypto.md`, справочник operators и скилл добавлены
+  предупреждения о неверном использовании `apus/legacy` (padding oracle,
+  только миграция, не для недоверенных токенов) и об ограничении частоты
+  и числа одновременных проверок Argon2id (#610).
 
 - Production profile теперь включает `--lto`: штатная и CI-сборка идут
   с `./apus build --strip --lto --with-amqp --with-redis`, LTO применяется
@@ -641,7 +649,7 @@ Windows (ADR 0022, `docs/agents/release.md`).
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
-[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.6.0...apus-dev
+[0.7.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.3.0...v0.4.0

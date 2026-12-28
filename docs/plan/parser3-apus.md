@@ -323,8 +323,9 @@
 | T79 | `feature/463-sync-upstream` | синхронизация с upstream `master` (`5960f1ef6`, 51 коммит с `70fcc092a`, tip от 2026-12-22, `v3.5.1-715-g5960f1ef6`, версия upstream остаётся `3.5.2rc`): merge-коммит с `Upstream:`-блоком, конфликт `parser3/ChangeLog` решён upstream-версией, `parser3/operators.*` возвращены к upstream, справочник классов форка перенесён в `docs/apus_operators.txt`/`.ru.txt` (включая временный `apus/legacy`), правило, что `ChangeLog` и `operators.*` остаются файлами upstream, закреплено в `AGENTS.md`, плане и `docs/agents/upstream-patch.md`, обновлены `CHANGELOG.md` и план (#463) |
 | T80 | `feature/507-release-0.5.0` | релиз `0.5.0`: `VERSION`, CHANGELOG, README (статус, «Релизы»), docker/README, план, тег `v0.5.0` без артефактов (#507) |
 | T81 | `feature/573-release-0.6.0` | релиз `0.6.0`: `VERSION`, CHANGELOG, README (статус, «Релизы»), docker/README, план, тег `v0.6.0` без артефактов (#573) |
+| T82 | `feature/624-release-0.7.0` | релиз `0.7.0`: `VERSION`, CHANGELOG, README («Быстрый старт» и теги), `builtin-meta.json`, план, первый релиз с архивами (ADR 0022); тег `v0.7.0` (#624) |
 
-Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — ГОСТ в `apus/crypto`: T8a–T8e сделаны (вендоринг, Кузнечик-MGM, `digest`/Стрибог, Argon2id), API закреплён (#551).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T73 (C++17) — done; T48 (`p3c-info`) — done; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — done (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) — done (`openssl-version`); T72 (#157) — done (OpenSSL RAND/memcmp/cleanse); T73 (#161) — done (C++17); T48 (#84) — done (`p3c-info`); T74 (#192, синхронизация с upstream `master`) — done; T75 (#194, релиз `0.4.0`) — done; T76 (#292, синхронизация с upstream `master`) — done; T77 (#359, синхронизация с upstream `master`) — done; T28 (#45, полная Windows-сборка) — done; T80 (#507, релиз `0.5.0`) — done; T81 (#573, релиз `0.6.0`) — done.
+Порядок v1: T1 (done) → T16 (done) → T22 (done) → T15 (done) → T21 (done) → T18 (done) → T2 (done) → T17 (done) → T3 (done) → T4 (done) → T5 (done) → T23 (done) → T24 (done) → T25 (done) → T14 (done) → T6 (done) → T26 (done) → T27 (done) → T11 (done). **T7 — on hold, по особому распоряжению владельца.** v1.1: T20 (done); T19 (argon2id, #19) — done; T29/T30 (done). **T8 — ГОСТ в `apus/crypto`: T8a–T8e сделаны (вендоринг, Кузнечик-MGM, `digest`/Стрибог, Argon2id), API закреплён (#551).** T9–T10 — после upstream-патча, отдельными циклами. T36 — инфраструктура сборки, до следующих фич. T37 — переименование в `apus/crypto`. T42 — унификация ошибок `apus/crypto` до T38. T38 → T39/T40/T41/T43 (done). T45 (ADR 0010) — done. T44 (legacy-мост) — done. T46 — синхронизация плана (done). T49 (ADR: Кузнечик-MGM + правило golden) — done; T47 (lint) — done. T50 (релиз `0.1.0`) — done; T51 (ошибки без данных) — done; T52 (гигиена секретов) — done; T53 (патч-релиз `0.1.1`) — done; T12 — fixed upstream (`7db25fb8`), fork-фикс снят в T54 (done); T54 (синхронизация с upstream `master`) — done; T73 (C++17) — done; T48 (`p3c-info`) — done; T55 (раскладка apus-классов, #118) — done; T56 (удаление временного моста, #120) — done; T57 (восстановление временного моста, #123) — done; T58 (синхронизация с upstream `master`, #129) — done; T60 (релиз `0.2.0`) — done. **OpenSSL crypto backend:** T62 (#138) — done; T63 (#139) — done; T64 (#140) — done; T65 (#141) — done; T66 (#142) — done; T67 (#143) — done (документация); T68 (#144) — done (бенчмарк `cifra` vs OpenSSL); T69 (#145) — done (OpenSSL обязателен, `cifra` удалена); T70 (#153) — done (релиз `0.3.0`); T71 (#156) — done (`openssl-version`); T72 (#157) — done (OpenSSL RAND/memcmp/cleanse); T73 (#161) — done (C++17); T48 (#84) — done (`p3c-info`); T74 (#192, синхронизация с upstream `master`) — done; T75 (#194, релиз `0.4.0`) — done; T76 (#292, синхронизация с upstream `master`) — done; T77 (#359, синхронизация с upstream `master`) — done; T28 (#45, полная Windows-сборка) — done; T80 (#507, релиз `0.5.0`) — done; T81 (#573, релиз `0.6.0`) — done; T82 (#624, релиз `0.7.0`).
 
 ## Релизы
 
@@ -375,11 +376,25 @@
   `${apus/crypto:versions}` вместо методов версий (#551); `aesDecrypt`
   принимает токен строкой или файлом (#363); source-only, annotated-тег
   `v0.6.0` на merge-коммите в `apus-dev`.
+- `0.7.0` — релиз (T82) от 2026-12-28, впервые с готовыми архивами
+  (ADR 0022, #599): `./apus dist` и `apus-release` публикуют архивы для
+  Linux x86_64, macOS arm64 и Windows UCRT64 x86_64 с `SHA256SUMS`; методы
+  `string` `startswith`/`endswith`/`removeprefix`/`removesuffix` (#590);
+  `lab/*` переведены на методы `string` (#602); tainted `apus/crypto:digest[file]` (#608);
+  затирание буферов digest/HMAC на путях ошибок (#609); предупреждения о неверном использовании в документации (#610);
+  production profile с `--lto` (#603);
+  standalone-патч `0005-buildall-hardening-lto` (#606); сквозная нумерация
+  standalone-патчей и `0004-new-delete-abort` (#384); типы исключений `apus/*`
+  и `lab/*` (#589, #598); Windows CI и сборка в UCRT64 (#596); PR CI с 
+  отдельной платформенной стадией (#593); бенчмарки убраны из PR CI (#591);
+  синхронизация с upstream `master@1f79c9d9` (#586); annotated-тег `v0.7.0`
+  на merge-коммите в `apus-dev`.
 - После каждого тега `VERSION` поднимается до следующей `-dev`-версии
   (`0.7.0-dev`), чтобы `apus-dev` не совпадал с тегом; `master` остаётся
   upstream-базой.
-- Площадка — GitHub Releases: notes = секция CHANGELOG + блок «Установка», assets
-  нет, pre-release не ставится. Процедура — `docs/agents/release.md`.
+- Площадка — GitHub Releases: notes = секция CHANGELOG + блок «Установка»,
+  ассеты — три архива и `SHA256SUMS`, pre-release не ставится (ADR 0022).
+  Процедура — `docs/agents/release.md`.
 
 ## Бэклог: JWT/JWS/JWE
 

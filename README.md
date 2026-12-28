@@ -53,17 +53,17 @@
 `auto.p.dist`, runtime-библиотеки, `LICENSE.md` и `THIRD_PARTY_NOTICES.md`.
 Контрольные суммы архивов — в `SHA256SUMS` на странице релиза.
 
-- Linux x86_64: `apus-<X.Y.Z>-linux-x86_64.tar.gz`; требуется glibc ≥
+- Linux x86_64: `apus-0.7.0-linux-x86_64.tar.gz`; требуется glibc ≥
   2.34 и GLIBCXX ≥ 3.4.21 (архив собран на Debian 12).
-- macOS arm64: `apus-<X.Y.Z>-macos-arm64.tar.gz`; требуется macOS 13+.
-- Windows x86_64: `apus-<X.Y.Z>-windows-ucrt64-x86_64.zip`; требуется Windows
+- macOS arm64: `apus-0.7.0-macos-arm64.tar.gz`; требуется macOS 13+.
+- Windows x86_64: `apus-0.7.0-windows-ucrt64-x86_64.zip`; требуется Windows
   10+.
 
-Linux и macOS (замените `X.Y.Z` на версию релиза):
+Linux и macOS:
 
 ```sh
-tar -xzf apus-X.Y.Z-linux-x86_64.tar.gz
-cd apus-X.Y.Z-linux-x86_64
+tar -xzf apus-0.7.0-linux-x86_64.tar.gz
+cd apus-0.7.0-linux-x86_64
 ./parser3 -h
 ```
 
@@ -79,7 +79,7 @@ Windows: распакуйте zip и запустите `parser3.exe`.
 Новый чекаут релиза:
 
 ```sh
-git clone --branch v0.6.0 https://github.com/unhandled-exception/parser3-apus.git
+git clone --branch v0.7.0 https://github.com/unhandled-exception/parser3-apus.git
 cd parser3-apus
 ./apus build --strip --lto --with-amqp --with-redis
 ./apus version
@@ -117,7 +117,7 @@ git checkout apus-dev
 
 ```sh
 git fetch --tags
-git checkout v0.6.0
+git checkout v0.7.0
 ./apus build --strip --lto --with-amqp --with-redis
 ./apus version
 ```
