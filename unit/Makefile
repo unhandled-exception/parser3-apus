@@ -198,16 +198,16 @@ $(BUILD)/test_apus_utf8.o: test_apus_utf8.C | $(BUILD)
 $(BUILD)/test_apus_string_body.o: test_apus_string_body.C | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -c -o $@ $<
 
-HASH_BENCH_FLAGS := -DPA_DEBUG_DISABLE_GC -Wno-missing-field-initializers
+HASH_TEST_FLAGS := -DPA_DEBUG_DISABLE_GC -Wno-missing-field-initializers
 ifneq ($(UNAME_S),Darwin)
-HASH_BENCH_FLAGS += -DPA_CHECK_REGULAR_ALLOC_UNAVAILABLE
+HASH_TEST_FLAGS += -DPA_CHECK_REGULAR_ALLOC_UNAVAILABLE
 endif
 
 $(BUILD)/test_apus_hash.o: test_apus_hash.C | $(BUILD)
-	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) $(HASH_BENCH_FLAGS) -c -o $@ $<
+	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) $(HASH_TEST_FLAGS) -c -o $@ $<
 
 $(BUILD)/bench_apus_hash.o: bench_apus_hash.C | $(BUILD)
-	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) $(HASH_BENCH_FLAGS) -c -o $@ $<
+	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) $(HASH_TEST_FLAGS) -c -o $@ $<
 
 $(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto.C

@@ -1,5 +1,7 @@
 #include <climits>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #include <vector>
 
@@ -19,6 +21,27 @@ const uint64_t *pa_hash_key() {
 
 void *pa_fail_alloc(const char*, size_t) {
 	std::abort();
+}
+
+
+extern "C" int CORD_cmp(CORD a, CORD b);
+
+extern "C" int CORD_cmp(CORD a, CORD b) {
+	const char *sa=(const char *)a;
+	const char *sb=(const char *)b;
+	if(!sa)
+		sa="";
+	if(!sb)
+		sb="";
+	return std::strcmp(sa, sb);
+}
+
+HashCode String::Body::get_hash_code() const {
+	const char *text=(const char *)get_cord();
+	uint code=0;
+	if(text && *text)
+		generic_hash_code(code, text);
+	return code ? (HashCode)code : 1;
 }
 
 static void test_siphash_reference_vectors() {
@@ -290,6 +313,71 @@ static void test_unordered_hash() {
 	CHECK_EQ(hash.count(), 0);
 }
 
+class ProbeStringHash: public OrderedHashString<void *> {
+	typedef OrderedHashString<void *> Base;
+	std::vector<Pair *> detached;
+public:
+	~ProbeStringHash() {
+		for(size_t i=0; i<detached.size(); i++)
+			delete detached[i];
+	}
+
+	int capacity() const { return allocated; }
+
+	bool remove_key(const String::Body &key) {
+		const HashCode code=key.get_hash_code();
+		const CORD cord_key=key.get_cord();
+		int index=(int)(code%(HashCode)allocated);
+		for(Pair *pair=refs[index]; pair; pair=pair->link)
+			if(pair->code==code && CORD_cmp(pair->key, cord_key)==0) {
+				detached.push_back(pair);
+				break;
+			}
+		return Base::remove(key);
+	}
+
+	void clear_and_record() {
+		for(int i=0; i<allocated; i++)
+			for(Pair *pair=refs[i]; pair; pair=pair->link)
+				detached.push_back(pair);
+		Base::clear();
+	}
+};
+
+static void test_string_hash_lifecycle() {
+	char keys[1000][16];
+	for(int i=0; i<1000; i++)
+		snprintf(keys[i], sizeof(keys[i]), "key%d", i);
+
+	ProbeStringHash hash;
+	for(int i=0; i<1000; i++)
+		CHECK(!hash.put(String::Body(keys[i]), (void *)(size_t)(i+1)));
+	CHECK_EQ(hash.count(), 1000);
+	const int grown_capacity=hash.capacity();
+	CHECK(grown_capacity>1000);
+	CHECK_EQ(hash.get(String::Body("key42")), (void *)(size_t)43);
+	CHECK_EQ(hash.get("key42"), (void *)(size_t)43);
+
+	for(int i=0; i<998; i++)
+		CHECK(hash.remove_key(String::Body(keys[i])));
+	CHECK_EQ(hash.count(), 2);
+	CHECK(hash.capacity()<grown_capacity);
+	CHECK(hash.capacity()<=19);
+	CHECK_EQ(hash.get("key998"), (void *)(size_t)999);
+	CHECK(hash.contains(String::Body("key999")));
+
+	hash.rename(String::Body("key998"), String::Body("renamed"));
+	CHECK(!hash.contains(String::Body("key998")));
+	CHECK_EQ(hash.get("renamed"), (void *)(size_t)999);
+
+	hash.clear_and_record();
+	CHECK_EQ(hash.count(), 0);
+	CHECK_EQ(hash.capacity(), 5);
+	CHECK(!hash.contains(String::Body("renamed")));
+	CHECK(!hash.put("fresh", (void *)7));
+	CHECK_EQ(hash.get("fresh"), (void *)7);
+}
+
 int main() {
 	test_siphash_reference_vectors();
 	test_siphash_streaming();
@@ -300,5 +388,6 @@ int main() {
 	test_foreach_delete_semantics();
 	test_fixed_seed_distribution();
 	test_unordered_hash();
+	test_string_hash_lifecycle();
 	TEST_DONE("apus hash");
 }

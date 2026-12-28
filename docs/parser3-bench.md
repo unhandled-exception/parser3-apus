@@ -196,7 +196,7 @@ allocation-heavy цикл в семи режимах: с выключенны�
 ## Хеш-таблицы и классы
 
 Базовая линия снята на `apus-dev` `c7ea4898f` (merge #651, 2026-12-28),
-бинарник собран командой `./apus build` без профиля; результат — keyed
+бинарник собран командой `./apus build` без профиля; результат — keyed
 `SipHash-2-4` с исправлениями lifecycle (тикет
 [#652](https://github.com/unhandled-exception/parser3-apus/issues/652)).
 Окружение: Apple Silicon (`Darwin 27.3.0 arm64`), Apple clang 21.0.0

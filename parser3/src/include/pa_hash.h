@@ -117,7 +117,9 @@ public:
 		allocates_index=0;
 		allocated=Hash_allocates[allocates_index];
 		fpairs_count=0;
+#ifndef HASH_ORDER
 		active_iterators=0;
+#endif
 		refs=new(PointerGC) Pair*[allocated];
 		HASH_ORDER_CLEAR();
 	}
@@ -126,14 +128,16 @@ public:
 		allocates_index=source.allocates_index;
 		allocated=source.allocated;
 		fpairs_count=source.fpairs_count;
+#ifndef HASH_ORDER
 		active_iterators=0;
+#endif
 		refs=new(PointerGC) Pair*[allocated];
 		// clone & rehash
 #ifdef HASH_ORDER
 		HASH_ORDER_CLEAR();
 		for(Pair *pair=source.first; pair; pair=pair->next)
 		{
-			int index=(int)(pair->code%(HashCode)allocated);
+			int index=bucket_index(pair->code);
 			Pair **ref=&refs[index];
 			HASH_NEW_PAIR(pair->code, pair->key, pair->value);
 		}
@@ -168,7 +172,7 @@ public:
 		}
 
 		HashCode code=hash_code(key);
-		int index=(int)(code%(HashCode)allocated);
+		int index=bucket_index(code);
 		Pair **ref=&refs[index];
 		for(Pair *pair=*ref; pair; pair=pair->link)
 			if(pair->code==code && pair->key==key) {
@@ -179,7 +183,7 @@ public:
 
 		if(is_full()) {
 			expand();
-			index=(int)(code%(HashCode)allocated);
+			index=bucket_index(code);
 			ref=&refs[index];
 		}
 
@@ -192,7 +196,7 @@ public:
 	/// remove the [key] @returns existed or not
 	bool remove(K key) {
 		HashCode code=hash_code(key);
-		int index=(int)(code%(HashCode)allocated);
+		int index=bucket_index(code);
 		for(Pair **ref=&refs[index]; *ref; ref=&(*ref)->link){
 			Pair *pair=*ref;
 			if(pair->code==code && pair->key==key) {
@@ -209,7 +213,7 @@ public:
 	/// return true if key exists
 	bool contains(K key){
 		HashCode code=hash_code(key);
-		int index=(int)(code%(HashCode)allocated);
+		int index=bucket_index(code);
 		for(Pair *pair=refs[index]; pair; pair=pair->link){
 			if(pair->code==code && pair->key==key)
 				return true;
@@ -221,7 +225,7 @@ public:
 	/// get associated [value] by the [key]
 	V get(K key) const {
 		HashCode code=hash_code(key);
-		int index=(int)(code%(HashCode)allocated);
+		int index=bucket_index(code);
 		for(Pair *pair=refs[index]; pair; pair=pair->link)
 			if(pair->code==code && pair->key==key)
 				return pair->value;
@@ -283,7 +287,7 @@ public:
 			return false;
 		}
 		HashCode code=hash_code(key);
-		int index=(int)(code%(HashCode)allocated);
+		int index=bucket_index(code);
 		for(Pair *pair=refs[index]; pair; pair=pair->link)
 			if(pair->code==code && pair->key==key) {
 				// found a pair with the same key, replacing
@@ -303,7 +307,7 @@ public:
 		}
 
 		HashCode code=hash_code(key);
-		int index=(int)(code%(HashCode)allocated);
+		int index=bucket_index(code);
 		Pair **ref=&refs[index];
 		for(Pair *pair=*ref; pair; pair=pair->link)
 			if(pair->code==code && pair->key==key) {
@@ -313,7 +317,7 @@ public:
 
 		if(is_full()) {
 			expand();
-			index=(int)(code%(HashCode)allocated);
+			index=bucket_index(code);
 			ref=&refs[index];
 		}
 
@@ -386,15 +390,30 @@ protected:
 	/// stored pairs total (including those by links)
 	int fpairs_count;
 
+#ifndef HASH_ORDER
 	/// active iterators, used to defer shrink in bucket-order builds
 	mutable int active_iterators;
+#endif
 
 	class Iteration_guard {
 		const HASH& fhash;
 	public:
-		explicit Iteration_guard(const HASH& ahash) : fhash(ahash) { ++fhash.active_iterators; }
-		~Iteration_guard() { --fhash.active_iterators; }
+		explicit Iteration_guard(const HASH& ahash) : fhash(ahash) {
+#ifndef HASH_ORDER
+			++fhash.active_iterators;
+#endif
+		}
+		~Iteration_guard() {
+#ifndef HASH_ORDER
+			--fhash.active_iterators;
+#endif
+		}
 	};
+
+	/// bucket index for the current allocation size
+	int bucket_index(HashCode code) const {
+		return (int)(code%(HashCode)allocated);
+	}
 
 	/// pair storage
 	class Pair: public PA_Allocated {
@@ -515,7 +534,7 @@ public:
 
 		CORD key=str.get_cord();
 		HashCode code=str.get_hash_code();
-		int index=(int)(code%(HashCode)this->allocated);
+		int index=this->bucket_index(code);
 		Pair **ref=&this->refs[index];
 		for(Pair *pair=*ref; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,key)==0) {
@@ -526,7 +545,7 @@ public:
 
 		if(this->is_full()) {
 			this->expand();
-			index=(int)(code%(HashCode)this->allocated);
+			index=this->bucket_index(code);
 			ref=&this->refs[index];
 		}
 
@@ -544,7 +563,7 @@ public:
 	bool remove(K str) {
 		CORD key=str.get_cord();
 		HashCode code=str.get_hash_code();
-		int index=(int)(code%(HashCode)this->allocated);
+		int index=this->bucket_index(code);
 		for(Pair **ref=&this->refs[index]; *ref; ref=&(*ref)->link){
 			Pair *pair=*ref;
 			if(pair->code==code && CORD_cmp(pair->key,key)==0) {
@@ -562,7 +581,7 @@ public:
 	bool contains(K str){
 		CORD key=str.get_cord();
 		HashCode code=str.get_hash_code();
-		int index=(int)(code%(HashCode)this->allocated);
+		int index=this->bucket_index(code);
 		for(Pair *pair=this->refs[index]; pair; pair=pair->link){
 			if(pair->code==code && CORD_cmp(pair->key,key)==0)
 				return true;
@@ -575,7 +594,7 @@ public:
 	V get(K str) const {
 		CORD key=str.get_cord();
 		HashCode code=str.get_hash_code();
-		int index=(int)(code%(HashCode)this->allocated);
+		int index=this->bucket_index(code);
 		for(Pair *pair=this->refs[index]; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,key)==0)
 				return pair->value;
@@ -588,7 +607,7 @@ public:
 		const String::Body body(key);
 		const CORD cord_key=body.get_cord();
 		const HashCode code=body.get_hash_code();
-		int index=(int)(code%(HashCode)this->allocated);
+		int index=this->bucket_index(code);
 		for(Pair *pair=this->refs[index]; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,cord_key)==0)
 				return pair->value;
@@ -605,7 +624,7 @@ public:
 
 		CORD key=str.get_cord();
 		HashCode code=str.get_hash_code();
-		int index=(int)(code%(HashCode)this->allocated);
+		int index=this->bucket_index(code);
 		for(Pair *pair=this->refs[index]; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,key)==0) {
 				// found a pair with the same key, replacing
@@ -626,7 +645,7 @@ public:
 
 		CORD key=str.get_cord();
 		HashCode code=str.get_hash_code();
-		int index=(int)(code%(HashCode)this->allocated);
+		int index=this->bucket_index(code);
 		Pair **ref=&this->refs[index];
 		for(Pair *pair=*ref; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,key)==0) {
@@ -636,7 +655,7 @@ public:
 
 		if(this->is_full()) {
 			this->expand();
-			index=(int)(code%(HashCode)this->allocated);
+			index=this->bucket_index(code);
 			ref=&this->refs[index];
 		}
 
@@ -658,7 +677,7 @@ public:
 			return;
 
 		// do not remove the target when the source key does not exist
-		int index_from=(int)(code_from%(HashCode)this->allocated);
+		int index_from=this->bucket_index(code_from);
 		bool found=false;
 		for(Pair *pair=this->refs[index_from]; pair; pair=pair->link)
 			if(pair->code==code_from && CORD_cmp(pair->key,key_from)==0) {
@@ -670,7 +689,7 @@ public:
 
 		remove(to);
 
-		index_from=(int)(code_from%(HashCode)this->allocated);
+		index_from=this->bucket_index(code_from);
 		for(Pair **ref=&this->refs[index_from]; *ref; ref=&(*ref)->link){
 			Pair *pair=*ref;
 			if(pair->code==code_from && CORD_cmp(pair->key,key_from)==0) {
@@ -682,7 +701,7 @@ public:
 				(CORD &)(pair->key)=key_to;
 
 				// link to the to key, hash order left intact
-				int index_to=(int)(code_to%(HashCode)this->allocated);
+				int index_to=this->bucket_index(code_to);
 				pair->link=this->refs[index_to];
 				this->refs[index_to]=pair;
 				return;
@@ -747,41 +766,21 @@ public:
 	}
 
 	/// iterate over all pairs
-	template<typename I> void for_each(void callback(const String::Body&, V, I), I info) const {
-		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
-		HASH_FOR_EACH
-			callback(pair->key, pair->value, info);
-	}
-
-	template<typename I> void for_each(void callback(String::Body, V, I), I info) const {
+	template<typename I, typename Callback> void for_each(Callback callback, I info) const {
 		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(pair->key, pair->value, info);
 	}
 
 	/// iterate over all pairs
-	template<typename I> void for_each_ref(void callback(const String::Body&, V&, I), I info) const {
-		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
-		HASH_FOR_EACH
-			callback(pair->key, pair->value, info);
-	}
-
-	template<typename I> void for_each_ref(void callback(String::Body, V&, I), I info) const {
+	template<typename I, typename Callback> void for_each_ref(Callback callback, I info) const {
 		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(pair->key, pair->value, info);
 	}
 
 	/// iterate over all pairs until condition becomes true, return that element
-	template<typename I> V first_that(bool callback(const String::Body&, V, I), I info) const {
-		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
-		HASH_FOR_EACH
-			if(callback(pair->key, pair->value, info))
-				return pair->value;
-		return V(0);
-	}
-
-	template<typename I> V first_that(bool callback(String::Body, V, I), I info) const {
+	template<typename I, typename Callback> V first_that(Callback callback, I info) const {
 		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			if(callback(pair->key, pair->value, info))
@@ -796,7 +795,7 @@ public:
 		if(code_from==code_to && from==to)
 			return;
 
-		int index_from=(int)(code_from%(HashCode)this->allocated);
+		int index_from=this->bucket_index(code_from);
 		bool found=false;
 		for(Pair *pair=this->refs[index_from]; pair; pair=pair->link)
 			if(pair->code==code_from && pair->key==from) {
@@ -808,14 +807,14 @@ public:
 
 		this->remove(to);
 
-		index_from=(int)(code_from%(HashCode)this->allocated);
+		index_from=this->bucket_index(code_from);
 		for(Pair **ref=&this->refs[index_from]; *ref; ref=&(*ref)->link){
 			Pair *pair=*ref;
 			if(pair->code==code_from && pair->key==from) {
 				*ref=pair->link;
 				pair->code=code_to;
 				(String::Body &)(pair->key)=to;
-				int index_to=(int)(code_to%(HashCode)this->allocated);
+				int index_to=this->bucket_index(code_to);
 				pair->link=this->refs[index_to];
 				this->refs[index_to]=pair;
 				return;
@@ -835,12 +834,7 @@ public:
 	public:
 #ifdef HASH_ORDER
 		Iterator(const HASH_STRING<V>& ahash): fhash(ahash) {
-			++fhash.active_iterators;
 			fcurrent=fhash.first;
-		}
-
-		~Iterator() {
-			--fhash.active_iterators;
 		}
 
 		void next() {
@@ -896,12 +890,7 @@ public:
 		Pair *fcurrent;
 	public:
 		ReverseIterator(const HASH_STRING<V>& ahash): fhash(ahash) {
-			++fhash.active_iterators;
 			fcurrent=fhash.last_pair();
-		}
-
-		~ReverseIterator() {
-			--fhash.active_iterators;
 		}
 
 		void prev() {
