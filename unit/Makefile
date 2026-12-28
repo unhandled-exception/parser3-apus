@@ -199,10 +199,10 @@ $(BUILD)/test_apus_string_body.o: test_apus_string_body.C | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/test_apus_hash.o: test_apus_hash.C | $(BUILD)
-	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -Wno-missing-field-initializers -c -o $@ $<
+	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -DPA_CHECK_REGULAR_ALLOC_UNAVAILABLE -Wno-missing-field-initializers -c -o $@ $<
 
 $(BUILD)/bench_apus_hash.o: bench_apus_hash.C | $(BUILD)
-	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -Wno-missing-field-initializers -c -o $@ $<
+	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -DPA_CHECK_REGULAR_ALLOC_UNAVAILABLE -Wno-missing-field-initializers -c -o $@ $<
 
 $(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -c -o $@ $(CRYPTO_DIR)/pa_apus_crypto.C
