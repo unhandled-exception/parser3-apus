@@ -168,6 +168,30 @@ if command -v zip >/dev/null 2>&1 && command -v unzip >/dev/null 2>&1; then
 	case "$win_listing" in
 		*parser3.log*|*"/lib/"*) fail "windows archive must not include extra files or lib/" ;;
 	esac
+	# MSYS2 unzip -Z1 prints CRLF; the archive checks must strip the CR.
+	crlf_bin="$TMP_ROOT/crlfbin"
+	crlf_raw="$TMP_ROOT/crlf-unzip.out"
+	real_unzip=$(command -v unzip)
+	mkdir -p "$crlf_bin"
+	cat > "$crlf_bin/unzip" <<EOF
+#!/bin/sh
+if [ "\${1-}" = "-Z1" ]; then
+	"$real_unzip" "\$@" > "$crlf_raw"
+	status=\$?
+	if [ "\$status" -ne 0 ]; then
+		rm -f "$crlf_raw"
+		exit "\$status"
+	fi
+	awk '{ printf "%s\r\n", \$0 }' "$crlf_raw"
+	rm -f "$crlf_raw"
+else
+	exec "$real_unzip" "\$@"
+fi
+EOF
+	chmod +x "$crlf_bin/unzip"
+	assert_exit 0 env PATH="$crlf_bin:$PATH" "$ROOT/apus" dist \
+		--platform windows-ucrt64-x86_64 --input "$win_input" \
+		--output "$TMP_ROOT/win-crlf-dist"
 else
 	echo "dist: zip/unzip not found, Windows archive checks skipped" >&2
 fi
