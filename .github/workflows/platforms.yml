@@ -69,8 +69,23 @@ jobs:
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
           echo "core=$core windows=$windows"
 
-  # unit-macos временно исключён из платформенной стадии вместе с релизной
-  # публикацией macOS (см. docs/agents/release.md).
+  # test_timer проверяет ветку таймера только для macOS; другие ОС пропускают тест.
+  # GitHub may cancel queued macOS jobs when arm64 runners are unavailable;
+  # the aggregator reports such cancellation as a warning, not a blocker.
+  unit-macos:
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Cache vendored OpenSSL build
+        uses: actions/cache@v6.1.0
+        with:
+          path: lib/openssl
+          key: ${{ runner.os }}-${{ runner.arch }}-unit-openssl-${{ hashFiles('lib_src/openssl-*.tar.gz', 'tools/apus/openssl-flags.txt') }}
+      - name: Unit tests
+        run: ./apus test unit
 
   # Windows crypto-core unit tests run on every core change. The full Parser3
   # Windows build and tests/run_tests.cmd are in windows-full.yml and run only
@@ -123,6 +138,7 @@ jobs:
     if: always()
     needs:
       - changes
+      - unit-macos
       - windows-msvc
       - windows-msys2
       - windows-full
@@ -138,6 +154,10 @@ jobs:
             for (const [name, data] of Object.entries(needs)) {
               const result = data.result;
               console.log(`${name}: ${result}`);
+              if (name === "unit-macos" && result === "cancelled") {
+                console.warn("unit-macos: cancelled (GitHub runner shortage); not a blocker");
+                continue;
+              }
               if (result === "failure" || result === "cancelled" || result === "timed_out") {
                 failed = true;
               } else if (result !== "success" && result !== "skipped") {

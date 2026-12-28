@@ -19,9 +19,10 @@
   Release. Windows-сборка получила `--lto` и подготовку входных файлов для
   упаковки, Linux собирается в `debian:bookworm-slim`; релизная публикация
   для macOS arm64 временно приостановлена: job `macos` с
-  `MACOSX_DEPLOYMENT_TARGET=13.0` убран из `apus-release`, `unit-macos` — из
-  `platforms.yml`, локальные `apus build` и `./apus dist --platform macos-arm64`
-  сохраняются. Возврат macOS в релиз — отдельным PR по решению владельца;
+  `MACOSX_DEPLOYMENT_TARGET=13.0` убран из `apus-release`; `unit-macos` остаётся
+  в `platforms.yml`, но его отмена со стороны GitHub из-за нехватки macOS-раннеров не
+  блокирует платформенную стадию (реальное падение тестов блокирует);
+  локальные `apus build` и `./apus dist --platform macos-arm64` сохраняются. Возврат macOS в релиз — отдельным PR по решению владельца;
   перед каждым релизом владелец решает, пытаться ли выпускать macOS; если
   macOS включена в релиз, её сборка не блокирует релиз Linux и Windows. README переведён на установку из архивов,
   ADR 0012 переведён в статус superseded, добавлен ADR 0022, зафиксированы минимумы

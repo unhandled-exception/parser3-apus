@@ -8,7 +8,9 @@ macOS arm64 временно приостановлена. Перед кажды
 невозможность сборки для macOS не блокирует релиз Linux и Windows. Сборка и
 упаковка macOS (`apus build`, `./apus dist --platform macos-arm64`, smoke-тест и
 `known-failures-arm64`) сохраняются для будущего возврата; job `macos` в
-`apus-release` и `unit-macos` в `platforms` временно исключены. Правила и обоснование — ADR 0022
+`apus-release` временно исключён, а `unit-macos` остаётся в `platforms`: его
+отмена со стороны GitHub из-за нехватки macOS-раннеров не блокирует
+платформенную стадию, а реальное падение тестов по-прежнему блокирует. Правила и обоснование — ADR 0022
 (ADR 0012 сохранён как superseded). Merge, тег и публикация Release выполняются
 **только по явной команде владельца**.
 
@@ -78,7 +80,7 @@ Release создаёт job `publish` workflow `apus-release` после успе
 - ассеты — `apus-X.Y.Z-linux-x86_64.tar.gz`,
   `apus-X.Y.Z-windows-ucrt64-x86_64.zip` и `SHA256SUMS`; если macOS включена
   в релиз по решению владельца и её сборка прошла, архив
-  `apus-X.Y.Z-macos-arm64.tar.gz` и его строка в `SHA256SUMS` добавляются
+  `apus-X.Y.Z-macos-arm64.tar.gz` и его строка в `SHA256SUMS` добавляются
   последующим шагом;
 - без флага pre-release и без подписи артефактов.
 
