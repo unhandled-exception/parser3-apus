@@ -2176,10 +2176,10 @@
               "name": "url-safe"
             },
             {
-              "name": "strict"
+              "name": "content-type"
             },
             {
-              "name": "content-type"
+              "name": "strict"
             }
           ],
           "optionsOpen": true
