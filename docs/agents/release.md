@@ -16,10 +16,12 @@ CHANGELOG и release notes ведутся на русском (как и пол�
 механика — никакой функциональности:
 
 - `VERSION` = `X.Y.Z` (без `-dev`);
-- `CHANGELOG.md`: `[Не выпущено]` → `[X.Y.Z] - <дата>`, сверху новый пустой
-  `[Не выпущено]`; ссылки на сравнение — от предыдущего тега
+- `CHANGELOG.md`: `[Не выпущено]` → `[X.Y.Z] - <дата>`, пустой
+  `[Не выпущено]` не добавляется; ссылки на сравнение — от предыдущего тега
   (`[X.Y.Z] = v<предыдущая>...vX.Y.Z`; для первого релиза —
-  `parser3-base...vX.Y.Z`), `[Не выпущено] = vX.Y.Z...apus-dev`;
+  `parser3-base...vX.Y.Z`). Новый раздел `[Не выпущено]` и ссылку
+  `[Не выпущено] = vX.Y.Z...apus-dev` добавляет первый после релиза PR,
+  который меняет Apus;
 - `README.md`: в блоке «Быстрый старт» заменить версию в именах архивов и
   каталога, а в блоке «Сборка из исходников» и разделе «Обновление релиза» —
   тег `vX.Y.Z` в строках `git clone --branch vX.Y.Z` и
@@ -147,8 +149,9 @@ Apus сам отслеживает security-релизы OpenSSL 3.5 LTS и `go
 - пять `package.json` (`vscode.ext/package.json`, `packages/extension`,
   `packages/server`, `packages/parser`, `packages/catalog`) и
   `vscode.ext/package-lock.json`: dev-база `X.Y.Z-dev` → `X.Y.Z`;
-- `vscode.ext/CHANGELOG.md`: `[Unreleased]` → `[X.Y.Z] - <дата>`, сверху
-  новый пустой `[Unreleased]`;
+- `vscode.ext/CHANGELOG.md`: `[Unreleased]` → `[X.Y.Z] - <дата>`, новый
+  `[Unreleased]` не добавляется — его создаёт первый после релиза PR, который
+  меняет расширение;
 - при необходимости версии `@parser3-apus/*` в зависимостях `packages/server`.
 
 Проверки до merge: `cd vscode.ext && npm run check` зелёный, `code-review`
@@ -190,8 +193,9 @@ git push origin code-vX.Y.Z
 Выполняется только по явной команде владельца. Ветка `feature/<iid>-release-skills-<X.Y.Z>`
 от `apus-dev`:
 
-- `skills/CHANGELOG.md`: `[Unreleased]` → `[X.Y.Z] - <дата>`, сверху новый
-  пустой `[Unreleased]`;
+- `skills/CHANGELOG.md`: `[Unreleased]` → `[X.Y.Z] - <дата>`, новый
+  `[Unreleased]` не добавляется — его создаёт первый после релиза PR, который
+  меняет скилл;
 - `skills/package.json`: версия dev-линии → `X.Y.Z`;
 - `node tools/skills-version.mjs --write` обновляет `metadata.version` в обоих
   `SKILL.md` и версии в `.claude-plugin/plugin.json` и

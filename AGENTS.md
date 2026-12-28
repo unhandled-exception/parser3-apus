@@ -38,7 +38,8 @@ section.
 
 When changing `apus/*` or Parser3 behavior/semantics documented by a skill,
 update the affected `SKILL.md`, set its `metadata.updated` date and add an entry
-under `[Unreleased]` in `skills/CHANGELOG.md` in the same PR. Do not bump
+under `[Unreleased]` in `skills/CHANGELOG.md` in the same PR (create the section
+if it does not exist). Do not bump
 `metadata.version` in ordinary PRs: both skills share the version from
 `skills/package.json`, and only an explicit owner release changes it
 (`node tools/skills-version.mjs --write` syncs `SKILL.md` and
