@@ -3,6 +3,7 @@
 **Статус:** accepted
 
 **Дата:** 2026-12-20
+**Обновлено:** 2026-12-28
 
 ## Контекст
 
@@ -20,11 +21,11 @@ Debian bookworm, в отличие от Ubuntu, не включает hardening
 `new_disabled()` в upstream `parser3/src/include/pa_memory.h` намеренная:
 чистый upstream с `_GLIBCXX_ASSERTIONS` собирается, а сборка форка падает
 из-за `std::string` со стандартным аллокатором в криптоадаптерах
-(`apus_crypto.C`, `apus_string_bytes.h`). Standalone-патч `0004-new-delete-abort`
-upstream отклонил 28 декабря 2026 года: `abort()` переносит ошибку на этап
-исполнения, а ловушка должна работать на этапе линковки. На macOS платформа
-уже включает `FORTIFY_SOURCE=2`, stack protector basic и libc++ hardening,
-а ld64 отвергает `-Wl,-z,...`.
+(`apus_crypto.C`, `apus_legacy.C`, `apus_string_bytes.h`). Standalone-патч
+`0004-new-delete-abort` upstream отклонил 28 декабря 2026 года: `abort()`
+переносит ошибку на этап исполнения, а ловушка должна работать на этапе
+линковки. На macOS платформа уже включает `FORTIFY_SOURCE=2`, stack
+protector basic и libc++ hardening, а ld64 отвергает `-Wl,-z,...`.
 
 ## Решение
 
