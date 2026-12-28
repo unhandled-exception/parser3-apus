@@ -1,8 +1,9 @@
 # Changelog
 
 Все заметные изменения форка `parser3-apus`. Формат — Keep a Changelog,
-версии — SemVer. Релизы публикуются с готовыми архивами для Linux, macOS и
-Windows (ADR 0022, `docs/agents/release.md`).
+версии — SemVer. Релизы публикуются с готовыми архивами для Linux и Windows;
+релизная публикация для macOS arm64 временно приостановлена (ADR 0022,
+`docs/agents/release.md`).
 
 ## [0.7.0] - 2026-12-28
 
@@ -10,16 +11,21 @@ Windows (ADR 0022, `docs/agents/release.md`).
 
 - Релизные артефакты Apus: команда `./apus dist` упаковывает готовый `bin/` в
   архив с именем `apus-<X.Y.Z>-<platform>.<ext>`, а workflow
-  `.github/workflows/apus-release.yml` собирает архивы для `linux-x86_64`,
-  `macos-arm64` и `windows-ucrt64-x86_64` с production profile и `--lto`,
+  `.github/workflows/apus-release.yml` собирает архивы для `linux-x86_64` и
+  `windows-ucrt64-x86_64` с production profile и `--lto`,
   прогоняет тесты и smoke-проверку распакованных архивов, формирует
-  `SHA256SUMS` и по тегу `v*` создаёт GitHub Release с тремя архивами и
+  `SHA256SUMS` и по тегу `v*` создаёт GitHub Release с двумя архивами и
   `SHA256SUMS`; `workflow_dispatch` собирает архивы и `SHA256SUMS` без
   Release. Windows-сборка получила `--lto` и подготовку входных файлов для
-  упаковки, Linux собирается в `debian:bookworm-slim`, macOS — с
-  `MACOSX_DEPLOYMENT_TARGET=13.0`. README переведён на установку из архивов,
+  упаковки, Linux собирается в `debian:bookworm-slim`; релизная публикация
+  для macOS arm64 временно приостановлена: job `macos` с
+  `MACOSX_DEPLOYMENT_TARGET=13.0` убран из `apus-release`, `unit-macos` — из
+  `platforms.yml`, локальные `apus build` и `./apus dist --platform macos-arm64`
+  сохраняются. Возврат macOS в релиз — отдельным PR по решению владельца;
+  перед каждым релизом владелец решает, пытаться ли выпускать macOS; если
+  macOS включена в релиз, её сборка не блокирует релиз Linux и Windows. README переведён на установку из архивов,
   ADR 0012 переведён в статус superseded, добавлен ADR 0022, зафиксированы минимумы
-  glibc/`GLIBCXX` со ссылкой на #605 (#599).
+  glibc/`GLIBCXX` со ссылкой на #605 (#599, #632).
 - Встроенный класс `string`: методы `startswith[prefix]` и `endswith[suffix]`
   проверяют начало и конец строки, а `removeprefix[prefix]` и
   `removesuffix[suffix]` удаляют одно вхождение префикса/суффикса (семантика
@@ -126,6 +132,13 @@ Windows (ADR 0022, `docs/agents/release.md`).
   250 байт и отказ от ключей с пробелами и переводами строк. Обновлены
   upstream-тесты (включая 489, console/003–004 и httpd/060–065),
   `operators*.txt`, скилл и каталог VS Code (#586).
+
+### Исправлено
+
+- В `pa_base64_decode` сдвиг `saved` на длинных base64-строках сделан
+  беззнаковым с явным сбросом после группы и паддинга; это устраняет
+  переполнение `signed int` и неверное декодирование в Windows-сборке с
+  `--lto` (#629).
 
 ## [0.6.0] - 2026-12-26
 

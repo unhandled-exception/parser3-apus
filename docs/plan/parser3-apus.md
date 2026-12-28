@@ -378,7 +378,12 @@
   `v0.6.0` на merge-коммите в `apus-dev`.
 - `0.7.0` — релиз (T82) от 2026-12-28, впервые с готовыми архивами
   (ADR 0022, #599): `./apus dist` и `apus-release` публикуют архивы для
-  Linux x86_64, macOS arm64 и Windows UCRT64 x86_64 с `SHA256SUMS`; методы
+  Linux x86_64 и Windows UCRT64 x86_64 с `SHA256SUMS`; релизная публикация
+  для macOS arm64 временно приостановлена. Возврат macOS в релиз — отдельным PR по решению
+  владельца; перед каждым релизом владелец решает, пытаться ли выпускать macOS;
+  если macOS включена в релиз, её сборка не блокирует релиз;
+  `unit-macos` временно исключён из `platforms`; исправлено переполнение
+  `signed int` в `pa_base64_decode` (#629); методы
   `string` `startswith`/`endswith`/`removeprefix`/`removesuffix` (#590);
   `lab/*` переведены на методы `string` (#602); tainted `apus/crypto:digest[file]` (#608);
   затирание буферов digest/HMAC на путях ошибок (#609); предупреждения о неверном использовании в документации (#610);
@@ -393,7 +398,8 @@
   (`0.7.0-dev`), чтобы `apus-dev` не совпадал с тегом; `master` остаётся
   upstream-базой.
 - Площадка — GitHub Releases: notes = секция CHANGELOG + блок «Установка»,
-  ассеты — три архива и `SHA256SUMS`, pre-release не ставится (ADR 0022).
+  ассеты — два архива (Linux и Windows) и `SHA256SUMS`, pre-release не ставится
+  (ADR 0022); macOS включается только по решению владельца.
   Процедура — `docs/agents/release.md`.
 
 ## Бэклог: JWT/JWS/JWE

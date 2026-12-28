@@ -55,11 +55,12 @@
 
 - Linux x86_64: `apus-0.7.0-linux-x86_64.tar.gz`; требуется glibc ≥
   2.34 и GLIBCXX ≥ 3.4.21 (архив собран на Debian 12).
-- macOS arm64: `apus-0.7.0-macos-arm64.tar.gz`; требуется macOS 13+.
 - Windows x86_64: `apus-0.7.0-windows-ucrt64-x86_64.zip`; требуется Windows
   10+.
 
-Linux и macOS:
+Релизная публикация для macOS arm64 временно приостановлена.
+
+Linux:
 
 ```sh
 tar -xzf apus-0.7.0-linux-x86_64.tar.gz
