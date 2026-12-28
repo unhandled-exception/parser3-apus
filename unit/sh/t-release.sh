@@ -17,24 +17,37 @@ case "$version" in
 	*) released=1 ;;
 esac
 
+# Dots are regex metacharacters; the version ends up in grep -E patterns.
+escaped=$(printf '%s' "$version" | sed 's/\./\\./g')
 top=$(sed -n '/^## /{p;q;}' CHANGELOG.md)
-assert_eq "$top" "## [Не выпущено]" "changelog top section"
 
 # A released VERSION must be documented as a dated section with its own
 # compare link, and README must show how to check the matching tag out.
 if [ "$released" -eq 1 ]; then
-	# Dots are regex metacharacters; the version ends up in grep -E patterns.
-	escaped=$(printf '%s' "$version" | sed 's/\./\\./g')
-	grep -Eq "^## \[$escaped\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md ||
-		fail "CHANGELOG: no dated [$version] section"
+	printf '%s\n' "$top" | grep -Eq "^## \[$escaped\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" ||
+		fail "CHANGELOG: top section is not dated [$version]"
 	grep -q "^\[$escaped\]: http" CHANGELOG.md ||
 		fail "CHANGELOG: no [$version] compare link"
-	grep -q "^\[Не выпущено\]: .*v$escaped\.\.\.apus-dev\$" CHANGELOG.md ||
-		fail "CHANGELOG: [Не выпущено] compare link does not start at v$version"
 	grep -Fq -- "--branch v$version" README.md ||
 		fail "README: no --branch v$version clone instructions"
 	grep -Fq -- "git checkout v$version" README.md ||
 		fail "README: no v$version checkout instructions"
+else
+	printf '%s\n' "$top" |
+		grep -Eq '^## (\[Не выпущено\]|\[[0-9]+\.[0-9]+\.[0-9]+\] - [0-9]{4}-[0-9]{2}-[0-9]{2})$' ||
+		fail "CHANGELOG: top section is neither [Не выпущено] nor a released version"
+fi
+
+# The unreleased section appears only when it has changes, together with its
+# compare link; a release does not recreate it empty.
+if grep -q '^## \[Не выпущено\]' CHANGELOG.md; then
+	if [ "$released" -eq 1 ]; then
+		grep -Eq "^\[Не выпущено\]: .*/compare/v$escaped\.\.\.apus-dev\$" CHANGELOG.md ||
+			fail "CHANGELOG: [Не выпущено] compare link does not start at v$version"
+	else
+		grep -Eq '^\[Не выпущено\]: .*/compare/v[0-9]+\.[0-9]+\.[0-9]+\.\.\.apus-dev$' CHANGELOG.md ||
+			fail "CHANGELOG: [Не выпущено] compare link is missing or malformed"
+	fi
 fi
 
 finish release
