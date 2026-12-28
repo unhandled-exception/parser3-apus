@@ -24,11 +24,9 @@ void *pa_fail_alloc(const char*, size_t) {
 }
 
 
-extern "C" int CORD_cmp(CORD a, CORD b);
-
-extern "C" int CORD_cmp(CORD a, CORD b) {
-	const char *sa=(const char *)a;
-	const char *sb=(const char *)b;
+extern "C" int CORD_cmp(CORD x, CORD y) {
+	const char *sa=(const char *)x;
+	const char *sb=(const char *)y;
 	if(!sa)
 		sa="";
 	if(!sb)
@@ -349,26 +347,27 @@ static void test_string_hash_lifecycle() {
 	for(int i=0; i<1000; i++)
 		snprintf(keys[i], sizeof(keys[i]), "key%d", i);
 
+	char values[1000];
 	ProbeStringHash hash;
 	for(int i=0; i<1000; i++)
-		CHECK(!hash.put(String::Body(keys[i]), (void *)(size_t)(i+1)));
+		CHECK(!hash.put(String::Body(keys[i]), &values[i]));
 	CHECK_EQ(hash.count(), 1000);
 	const int grown_capacity=hash.capacity();
 	CHECK(grown_capacity>1000);
-	CHECK_EQ(hash.get(String::Body("key42")), (void *)(size_t)43);
-	CHECK_EQ(hash.get("key42"), (void *)(size_t)43);
+	CHECK_EQ(hash.get(String::Body("key42")), &values[42]);
+	CHECK_EQ(hash.get("key42"), &values[42]);
 
 	for(int i=0; i<998; i++)
 		CHECK(hash.remove_key(String::Body(keys[i])));
 	CHECK_EQ(hash.count(), 2);
 	CHECK(hash.capacity()<grown_capacity);
 	CHECK(hash.capacity()<=19);
-	CHECK_EQ(hash.get("key998"), (void *)(size_t)999);
+	CHECK_EQ(hash.get("key998"), &values[998]);
 	CHECK(hash.contains(String::Body("key999")));
 
 	hash.rename(String::Body("key998"), String::Body("renamed"));
 	CHECK(!hash.contains(String::Body("key998")));
-	CHECK_EQ(hash.get("renamed"), (void *)(size_t)999);
+	CHECK_EQ(hash.get("renamed"), &values[998]);
 
 	hash.clear_and_record();
 	CHECK_EQ(hash.count(), 0);
