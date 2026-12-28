@@ -36,6 +36,10 @@ printf '@main[]\n' > "$fixtures/compile.html"
 printf '@main[]\n' > "$fixtures/runtime.html"
 printf '@main[]\n' > "$fixtures/strings.html"
 printf '@main[]\n' > "$fixtures/alloc.html"
+printf '@main[]\n' > "$fixtures/hash.html"
+printf '@main[]\n' > "$fixtures/hash-adv.html"
+printf '@main[]\n' > "$fixtures/hash-form.html"
+printf '@main[]\n' > "$fixtures/classes.html"
 
 fake_bin="$TMP_ROOT/fake-parser3"
 cat > "$fake_bin" <<'EOF'
@@ -45,6 +49,16 @@ case "$PATH_TRANSLATED" in
 	*/runtime.html) printf 'BENCH metric_s=0.200\n' ;;
 	*/strings.html) printf 'BENCH upper=0.300\nBENCH metric_s=0.300\n' ;;
 	*/alloc.html) printf 'BENCH gc_off=0.400\nBENCH metric_s=0.400\n' ;;
+	*/hash.html) printf 'BENCH hash_insert=0.500\nBENCH metric_s=0.500\n' ;;
+	*/hash-adv.html) printf 'BENCH adv_insert=0.600\nBENCH metric_s=0.600\n' ;;
+	*/hash-form.html)
+		case "$QUERY_STRING" in
+			*field0=0*field1999=1999*) ;;
+			*) echo "unexpected query string" >&2; exit 1 ;;
+		esac
+		printf 'BENCH form_refill=0.700\nBENCH metric_s=0.700\n'
+		;;
+	*/classes.html) printf 'BENCH class_create=0.800\nBENCH metric_s=0.800\n' ;;
 	*) echo "unexpected fixture: $PATH_TRANSLATED" >&2; exit 1 ;;
 esac
 EOF
@@ -68,6 +82,10 @@ assert_contains "$LAST_OUTPUT" "compile" "compile scenario"
 assert_contains "$LAST_OUTPUT" "runtime" "runtime scenario"
 assert_contains "$LAST_OUTPUT" "strings" "strings scenario"
 assert_contains "$LAST_OUTPUT" "alloc" "alloc scenario"
+assert_contains "$LAST_OUTPUT" "hash" "hash scenario"
+assert_contains "$LAST_OUTPUT" "hash-adv" "hash-adv scenario"
+assert_contains "$LAST_OUTPUT" "hash-form" "hash-form scenario"
+assert_contains "$LAST_OUTPUT" "classes" "classes scenario"
 
 legacy="$TMP_ROOT/legacy-fixtures"
 mkdir -p "$legacy"

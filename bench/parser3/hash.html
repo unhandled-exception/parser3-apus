@@ -1,0 +1,180 @@
+@main[]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+  $total(0)
+  $n(6000)
+  $m(3000)
+  $h[^hash::create[]]
+
+  $r0[$status:rusage]
+  $i(0)
+  ^while($i<$n){
+    $k[key${i}]
+    $h.[$k]($i)
+    $i($i+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_insert=$d
+
+  $r0[$status:rusage]
+  $sum(0)
+  $round(0)
+  ^while($round<30){
+    $i(0)
+    ^while($i<$n){
+      $k[key${i}]
+      $sum($sum+$h.[$k])
+      $i($i+1)
+    }
+    $round($round+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_lookup=$d
+
+  $r0[$status:rusage]
+  $missing(0)
+  $round(0)
+  ^while($round<30){
+    $i(0)
+    ^while($i<$n){
+      $k[absent${i}]
+      ^if(^h.contains[$k]){
+        $missing($missing+1)
+      }
+      $i($i+1)
+    }
+    $round($round+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_miss=$d
+
+  $r0[$status:rusage]
+  $round(0)
+  ^while($round<15){
+    $i(0)
+    ^while($i<$m){
+      $k[key${i}]
+      $h.[$k]($i+$n)
+      $i($i+1)
+    }
+    $round($round+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_update=$d
+
+  $r0[$status:rusage]
+  $sum(0)
+  $round(0)
+  ^while($round<25){
+    ^h.foreach[fk;fv]{
+      $sum($sum+$fv)
+    }
+    $round($round+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_foreach=$d
+
+  $r0[$status:rusage]
+  $round(0)
+  ^while($round<25){
+    $copy[^hash::create[$h]]
+    $copy_count(^copy._count[])
+    $round($round+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_copy=$d
+
+  $r0[$status:rusage]
+  $i(0)
+  ^while($i<$m){
+    $k[key${i}]
+    ^h.delete[$k]
+    $i($i+1)
+  }
+  $after_delete(^h._count[])
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_delete=$d
+
+  $r0[$status:rusage]
+  $i(0)
+  ^while($i<300){
+    $k[key${i}]
+    $h.[$k]($i)
+    $i($i+1)
+  }
+  ^h.delete[]
+  $after_clear(^h._count[])
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_clear=$d
+
+  $s[^hash::create[]]
+  ^for[i](0;1499){
+    $k[key${i}]
+    $s.[$k]($i)
+  }
+  $r0[$status:rusage]
+  ^s.sort[sk;sv]($sv)
+  $first_key($s.0)
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_sort=$d
+
+  $mut[^hash::create[]]
+  ^for[i](0;1999){
+    $k[key${i}]
+    $mut.[$k]($i)
+  }
+  $r0[$status:rusage]
+  ^mut.foreach[mk;mv]{
+    ^if($mv%2 eq 0){
+      ^mut.delete[$mk]
+    }
+  }
+  $mut_count(^mut._count[])
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_foreach_delete=$d
+
+  $source[^hash::create[]]
+  ^for[i](0;511){
+    $k[key${i}]
+    $source.[$k]($i)
+  }
+  $json[^json:string[$source]]
+  $r0[$status:rusage]
+  $sum(0)
+  $round(0)
+  ^while($round<20){
+    $parsed[^json:parse[$json]]
+    $i(0)
+    ^while($i<256){
+      $k[key${i}]
+      $sum($sum+$parsed.[$k])
+      $i($i+1)
+    }
+    $round($round+1)
+  }
+  $r1[$status:rusage]
+  $d($r1.tv_sec-$r0.tv_sec+($r1.tv_usec-$r0.tv_usec)/1000000)
+  $total($total+$d)
+  BENCH hash_json=$d
+
+  BENCH metric_s=$total

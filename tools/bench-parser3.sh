@@ -34,8 +34,8 @@ Output columns:
   rss_kb_median, rss_kb_spread, binary_bytes
 
 metric_ms is the internal time reported by the fixture: compile time
-for scenario 'compile' and execution time for scenarios 'runtime',
-'strings' and 'alloc'. spread is max - min over timed samples.
+for scenario 'compile' and execution time for the other scenarios.
+spread is max - min over timed samples.
 
 Environment:
   CC, CXX             compiler commands; CXXFLAGS is set per variant
@@ -242,7 +242,7 @@ fi
 for scenario in $scenarios; do
 	[ -f "$fixtures/$scenario.html" ] || die "fixtures directory '$fixtures' is missing $scenario.html"
 done
-for scenario in strings alloc; do
+for scenario in strings alloc hash hash-adv hash-form classes; do
 	if [ -f "$fixtures/$scenario.html" ]; then
 		scenarios="$scenarios $scenario"
 	fi
@@ -394,13 +394,27 @@ run_one() {
 	_ro_out="$TMP_ROOT/out-$_ro_name-${_ro_scenario}"
 	_ro_err="$TMP_ROOT/err-$_ro_name-${_ro_scenario}"
 	rm -f "$_ro_out" "$_ro_err"
-	TZ=Europe/Moscow \
-	SERVER_SOFTWARE=bench \
-	PATH_TRANSLATED="$fixtures/$_ro_scenario.html" \
-	PATH_INFO="/bench/parser3/${_ro_scenario}.html" \
-	SCRIPT_NAME="/bench/parser3/${_ro_scenario}.html" \
-	CGI_PARSER_CONFIG="$fixtures/auto.p" \
-	"$runner_bin" "$_ro_out" "$_ro_err" "$_ro_bin"
+	if [ "$_ro_scenario" = "hash-form" ]; then
+		_ro_query=$(awk 'BEGIN { for (i = 0; i < 2000; i++) printf "%sfield%d=%d", (i ? "&" : ""), i, i }')
+		TZ=Europe/Moscow \
+		SERVER_SOFTWARE=bench \
+		REQUEST_METHOD=GET \
+		GATEWAY_INTERFACE=CGI/1.1 \
+		QUERY_STRING="$_ro_query" \
+		PATH_TRANSLATED="$fixtures/$_ro_scenario.html" \
+		PATH_INFO="/bench/parser3/${_ro_scenario}.html" \
+		SCRIPT_NAME="/bench/parser3/${_ro_scenario}.html" \
+		CGI_PARSER_CONFIG="$fixtures/auto.p" \
+		"$runner_bin" "$_ro_out" "$_ro_err" "$_ro_bin"
+	else
+		TZ=Europe/Moscow \
+		SERVER_SOFTWARE=bench \
+		PATH_TRANSLATED="$fixtures/$_ro_scenario.html" \
+		PATH_INFO="/bench/parser3/${_ro_scenario}.html" \
+		SCRIPT_NAME="/bench/parser3/${_ro_scenario}.html" \
+		CGI_PARSER_CONFIG="$fixtures/auto.p" \
+		"$runner_bin" "$_ro_out" "$_ro_err" "$_ro_bin"
+	fi
 }
 
 echo "=== Parser3 benchmark ==="
