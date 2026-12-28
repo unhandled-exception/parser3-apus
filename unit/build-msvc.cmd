@@ -154,6 +154,13 @@ if errorlevel 1 exit /b 1
 build\test_apus_string_body.exe
 if errorlevel 1 exit /b 1
 
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /DPA_DEBUG_DISABLE_GC /Fo:build\test_apus_hash.obj unit\test_apus_hash.C
+if errorlevel 1 exit /b 1
+link /nologo /OUT:build\test_apus_hash.exe build\test_apus_hash.obj
+if errorlevel 1 exit /b 1
+build\test_apus_hash.exe
+if errorlevel 1 exit /b 1
+
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_argon2.obj unit\test_argon2.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_argon2.exe %CRYPTO_OBJ% build\test_argon2.obj %OPENSSL_LINK%

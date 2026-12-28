@@ -14,6 +14,7 @@
 #include "pa_memory.h"
 #include "pa_types.h"
 #include "pa_string.h"
+#include "pa_siphash.h"
 
 const int HASH_ALLOCATES_COUNT=29;
 
@@ -55,11 +56,9 @@ inline void generic_hash_code(uint& result, const char* buf, size_t size) {
 	}
 }
 
-/// simple hash code of int. used by EXIF mapping
-inline uint hash_code(int self) {
-	uint result=0;
-	generic_hash_code(result, (const char*)&self, sizeof(self));
-	return result;
+/// keyed hash code of int. used by EXIF mapping
+inline HashCode hash_code(int self) {
+	return pa_siphash24(&self, sizeof(self), pa_hash_key());
 }
 
 #endif // PA_HASH_H
@@ -115,8 +114,9 @@ public:
 	typedef V value_type;
 
 	HASH() { 
-		allocated=Hash_allocates[allocates_index=0];
-		fpairs_count=fused_refs=0;
+		allocates_index=0;
+		allocated=Hash_allocates[allocates_index];
+		fpairs_count=0;
 		refs=new(PointerGC) Pair*[allocated];
 		HASH_ORDER_CLEAR();
 	}
@@ -124,7 +124,6 @@ public:
 	HASH(const HASH& source) {
 		allocates_index=source.allocates_index;
 		allocated=source.allocated;
-		fused_refs=source.fused_refs;
 		fpairs_count=source.fpairs_count;
 		refs=new(PointerGC) Pair*[allocated];
 		// clone & rehash
@@ -132,7 +131,7 @@ public:
 		HASH_ORDER_CLEAR();
 		for(Pair *pair=source.first; pair; pair=pair->next)
 		{
-			uint index=pair->code%allocated;
+			int index=(int)(pair->code%(HashCode)allocated);
 			Pair **ref=&refs[index];
 			HASH_NEW_PAIR(pair->code, pair->key, pair->value);
 		}
@@ -165,11 +164,9 @@ public:
 			remove(key);
 			return false;
 		}
-		if(is_full()) 
-			expand();
 
-		uint code=hash_code(key);
-		uint index=code%allocated;
+		HashCode code=hash_code(key);
+		int index=(int)(code%(HashCode)allocated);
 		Pair **ref=&refs[index];
 		for(Pair *pair=*ref; pair; pair=pair->link)
 			if(pair->code==code && pair->key==key) {
@@ -177,10 +174,14 @@ public:
 				pair->value=value;
 				return true;
 			}
-		
+
+		if(is_full()) {
+			expand();
+			index=(int)(code%(HashCode)allocated);
+			ref=&refs[index];
+		}
+
 		// proper pair not found -- create&link_in new pair
-		if(!*ref) // root cell were fused_refs?
-			fused_refs++; // not, we'll use it and record the fact
 		HASH_NEW_PAIR(code, key, value);
 		fpairs_count++;
 		return false;
@@ -188,22 +189,14 @@ public:
 
 	/// remove the [key] @returns existed or not
 	bool remove(K key) {
-		uint code=hash_code(key);
-		uint index=code%allocated;
+		HashCode code=hash_code(key);
+		int index=(int)(code%(HashCode)allocated);
 		for(Pair **ref=&refs[index]; *ref; ref=&(*ref)->link){
 			Pair *pair=*ref;
 			if(pair->code==code && pair->key==key) {
 				// found a pair with the same key
-				Pair *next=pair->link;
-#ifdef HASH_ORDER
-				*(pair->prev)=pair->next;
-				if(pair->next)
-					pair->next->prev=pair->prev;
-				else
-					last=pair->prev;
-#endif
-				*ref=next;
-				--fpairs_count;
+				unlink_pair(ref, pair);
+				shrink_if_needed();
 				return true;
 			}
 		}
@@ -213,8 +206,8 @@ public:
 
 	/// return true if key exists
 	bool contains(K key){
-		uint code=hash_code(key);
-		uint index=code%allocated;
+		HashCode code=hash_code(key);
+		int index=(int)(code%(HashCode)allocated);
 		for(Pair *pair=refs[index]; pair; pair=pair->link){
 			if(pair->code==code && pair->key==key)
 				return true;
@@ -225,8 +218,8 @@ public:
 
 	/// get associated [value] by the [key]
 	V get(K key) const {
-		uint code=hash_code(key);
-		uint index=code%allocated;
+		HashCode code=hash_code(key);
+		int index=(int)(code%(HashCode)allocated);
 		for(Pair *pair=refs[index]; pair; pair=pair->link)
 			if(pair->code==code && pair->key==key)
 				return pair->value;
@@ -287,8 +280,8 @@ public:
 			remove(key);
 			return false;
 		}
-		uint code=hash_code(key);
-		uint index=code%allocated;
+		HashCode code=hash_code(key);
+		int index=(int)(code%(HashCode)allocated);
 		for(Pair *pair=refs[index]; pair; pair=pair->link)
 			if(pair->code==code && pair->key==key) {
 				// found a pair with the same key, replacing
@@ -306,11 +299,9 @@ public:
 			remove(key);
 			return false;
 		}
-		if(is_full()) 
-			expand();
 
-		uint code=hash_code(key);
-		uint index=code%allocated;
+		HashCode code=hash_code(key);
+		int index=(int)(code%(HashCode)allocated);
 		Pair **ref=&refs[index];
 		for(Pair *pair=*ref; pair; pair=pair->link)
 			if(pair->code==code && pair->key==key) {
@@ -318,9 +309,13 @@ public:
 				return true;
 			}
 
+		if(is_full()) {
+			expand();
+			index=(int)(code%(HashCode)allocated);
+			ref=&refs[index];
+		}
+
 		// proper pair not found -- create&link_in new pair
-		if(!*ref) // root cell were fused_refs?
-			fused_refs++; // not, we'll use it and record the fact
 		HASH_NEW_PAIR(code, key, value);
 		fpairs_count++;
 		return false;
@@ -362,8 +357,12 @@ public:
 
 	/// remove all elements
 	void clear() {
-		memset(refs, 0, sizeof(*refs)*allocated);
-		fpairs_count=fused_refs=0;
+		Pair **old_refs=refs;
+		allocates_index=0;
+		allocated=Hash_allocates[allocates_index];
+		fpairs_count=0;
+		refs=new(PointerGC) Pair*[allocated];
+		operator delete[](old_refs);
 		HASH_ORDER_CLEAR();
 	}
 
@@ -372,11 +371,8 @@ protected:
 	/// the index of [allocated] in [Hash_allocates]
 	int allocates_index;
 
-	/// number of allocated pairs
+	/// number of allocated buckets
 	int allocated;
-
-	/// used pairs
-	int fused_refs;
 
 	/// stored pairs total (including those by links)
 	int fpairs_count;
@@ -384,7 +380,7 @@ protected:
 	/// pair storage
 	class Pair: public PA_Allocated {
 	public:
-		uint code;
+		HashCode code;
 		K key;
 		V value;
 		Pair *link;
@@ -392,10 +388,10 @@ protected:
 		Pair **prev;
 		Pair *next;
 
-		Pair(uint acode, K akey, V avalue, Pair *alink, Pair **aprev) : code(acode), key(akey), value(avalue), link(alink), 
+		Pair(HashCode acode, K akey, V avalue, Pair *alink, Pair **aprev) : code(acode), key(akey), value(avalue), link(alink),
 			prev(aprev), next(0) { *aprev=this; }
 #else
-		Pair(uint acode, K akey, V avalue, Pair *alink) : code(acode), key(akey), value(avalue), link(alink) {}
+		Pair(HashCode acode, K akey, V avalue, Pair *alink) : code(acode), key(akey), value(avalue), link(alink) {}
 #endif
 	} **refs;
 
@@ -404,42 +400,69 @@ protected:
 	Pair **last;
 #endif
 
-	/// filled to threshold (THRESHOLD_PERCENT=75), needs expanding
-	bool is_full() { return fused_refs + allocated/4 >= allocated; }
+	/// filled to threshold (75%), needs expanding
+	bool is_full() const { return fpairs_count + allocated/4 >= allocated; }
 
-	/// allocate larger buffer & rehash
-	void expand() {
-		if(fpairs_count < allocated/2) { // most pairs were removed, but fused_refs still counts them: there is enough room
-			fused_refs=0;
-			for(int index=0; index<allocated; index++)
-				if(refs[index])
-					fused_refs++;
-			return;
-		}
+	/// unlink a pair from its bucket and insertion-order list
+	void unlink_pair(Pair **ref, Pair *pair) {
+		Pair *next=pair->link;
+#ifdef HASH_ORDER
+		*(pair->prev)=pair->next;
+		if(pair->next)
+			pair->next->prev=pair->prev;
+		else
+			last=pair->prev;
+#endif
+		*ref=next;
+		--fpairs_count;
+	}
 
+	/// rehash buckets into a different allocation size, keeping Pair nodes and order
+	void rehash_to(int new_allocates_index) {
 		int old_allocated=allocated;
 		Pair **old_refs=refs;
 
-		if (allocates_index<HASH_ALLOCATES_COUNT-1) allocates_index++;
-		// allocated bigger refs array
-		allocated=Hash_allocates[allocates_index];
-		refs=new(PointerGC) Pair*[allocated];
+		int new_allocated=(int)Hash_allocates[new_allocates_index];
+		if((size_t)new_allocated > (size_t)-1/sizeof(Pair*)) {
+			pa_fail_alloc("allocate hash table", (size_t)new_allocated);
+			return;
+		}
+		Pair **new_refs=new(PointerGC) Pair*[new_allocated];
 
 		// rehash
-		Pair **old_ref=old_refs;
 		for(int old_index=0; old_index<old_allocated; old_index++)
-			for(Pair *pair=*old_ref++; pair; ) {
+			for(Pair *pair=old_refs[old_index]; pair; ) {
 				Pair *next=pair->link;
 
-				uint new_index=pair->code%allocated;
-				Pair **new_ref=&refs[new_index];
-				pair->link=*new_ref;
-				*new_ref=pair;
+				int new_index=(int)(pair->code%(HashCode)new_allocated);
+				pair->link=new_refs[new_index];
+				new_refs[new_index]=pair;
 
 				pair=next;
 			}
 
 		operator delete[](old_refs);
+		refs=new_refs;
+		allocated=new_allocated;
+		allocates_index=new_allocates_index;
+	}
+
+	/// allocate larger buffer & rehash
+	void expand() {
+		if(allocates_index>=HASH_ALLOCATES_COUNT-1) {
+			pa_fail_alloc("hash table capacity", (size_t)allocated);
+			return;
+		}
+		rehash_to(allocates_index+1);
+	}
+
+	/// shrink when load drops below 1/8, keeping hysteresis against growth
+	void shrink_if_needed() {
+		int target=allocates_index;
+		while(target>0 && fpairs_count<=(int)(Hash_allocates[target]/8))
+			target--;
+		if(target<allocates_index)
+			rehash_to(target);
 	}
 
 private: //disabled
@@ -468,13 +491,10 @@ public:
 			remove(str);
 			return false;
 		}
-		if(this->is_full()) 
-			this->expand();
 
 		CORD key=str.get_cord();
-
-		uint code=str.get_hash_code();
-		uint index=code % this->allocated;
+		HashCode code=str.get_hash_code();
+		int index=(int)(code%(HashCode)this->allocated);
 		Pair **ref=&this->refs[index];
 		for(Pair *pair=*ref; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,key)==0) {
@@ -483,9 +503,13 @@ public:
 				return true;
 			}
 
+		if(this->is_full()) {
+			this->expand();
+			index=(int)(code%(HashCode)this->allocated);
+			ref=&this->refs[index];
+		}
+
 		// proper pair not found -- create&link_in new pair
-		if(!*ref) // root cell were fused_refs?
-			this->fused_refs++; // not, we'll use it and record the fact
 		HASH_NEW_PAIR(code, key, value);
 		this->fpairs_count++;
 		return false;
@@ -498,22 +522,14 @@ public:
 	/// remove the [key] @returns existed or not
 	bool remove(K str) {
 		CORD key=str.get_cord();
-		uint code=str.get_hash_code();
-		uint index=code % this->allocated;
+		HashCode code=str.get_hash_code();
+		int index=(int)(code%(HashCode)this->allocated);
 		for(Pair **ref=&this->refs[index]; *ref; ref=&(*ref)->link){
 			Pair *pair=*ref;
 			if(pair->code==code && CORD_cmp(pair->key,key)==0) {
 				// found a pair with the same key
-				Pair *next=pair->link;
-#ifdef HASH_ORDER
-				*(pair->prev)=pair->next;
-				if(pair->next)
-					pair->next->prev=pair->prev;
-				else
-					this->last=pair->prev;
-#endif
-				*ref=next;
-				--this->fpairs_count;
+				this->unlink_pair(ref, pair);
+				this->shrink_if_needed();
 				return true;
 			}
 		}
@@ -524,8 +540,8 @@ public:
 	/// return true if key exists
 	bool contains(K str){
 		CORD key=str.get_cord();
-		uint code=str.get_hash_code();
-		uint index=code % this->allocated;
+		HashCode code=str.get_hash_code();
+		int index=(int)(code%(HashCode)this->allocated);
 		for(Pair *pair=this->refs[index]; pair; pair=pair->link){
 			if(pair->code==code && CORD_cmp(pair->key,key)==0)
 				return true;
@@ -537,8 +553,8 @@ public:
 	/// get associated [value] by the [key]
 	V get(K str) const {
 		CORD key=str.get_cord();
-		uint code=str.get_hash_code();
-		uint index=code % this->allocated;
+		HashCode code=str.get_hash_code();
+		int index=(int)(code%(HashCode)this->allocated);
 		for(Pair *pair=this->refs[index]; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,key)==0)
 				return pair->value;
@@ -548,15 +564,12 @@ public:
 
 	/// get associated [value] by the [key], optimized
 	V get(const char *key) const {
-		uint code=0;
-		if(key && *key){
-			generic_hash_code(code, key);
-		} else {
-			key=0;
-		}
-		uint index=code % this->allocated;
+		const size_t length=key ? strlen(key) : 0;
+		const HashCode code=pa_siphash24(key ? key : "", length, pa_hash_key());
+		const CORD cord_key=(key && *key) ? (CORD)key : 0;
+		int index=(int)(code%(HashCode)this->allocated);
 		for(Pair *pair=this->refs[index]; pair; pair=pair->link)
-			if(pair->code==code && CORD_cmp(pair->key,(CORD)key)==0)
+			if(pair->code==code && CORD_cmp(pair->key,cord_key)==0)
 				return pair->value;
 
 		return V((const char *)0);
@@ -570,8 +583,8 @@ public:
 		}
 
 		CORD key=str.get_cord();
-		uint code=str.get_hash_code();
-		uint index=code % this->allocated;
+		HashCode code=str.get_hash_code();
+		int index=(int)(code%(HashCode)this->allocated);
 		for(Pair *pair=this->refs[index]; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,key)==0) {
 				// found a pair with the same key, replacing
@@ -589,12 +602,10 @@ public:
 			remove(str);
 			return false;
 		}
-		if(this->is_full()) 
-			this->expand();
 
 		CORD key=str.get_cord();
-		uint code=str.get_hash_code();
-		uint index=code % this->allocated;
+		HashCode code=str.get_hash_code();
+		int index=(int)(code%(HashCode)this->allocated);
 		Pair **ref=&this->refs[index];
 		for(Pair *pair=*ref; pair; pair=pair->link)
 			if(pair->code==code && CORD_cmp(pair->key,key)==0) {
@@ -602,9 +613,13 @@ public:
 				return true;
 			}
 
+		if(this->is_full()) {
+			this->expand();
+			index=(int)(code%(HashCode)this->allocated);
+			ref=&this->refs[index];
+		}
+
 		// proper pair not found -- create&link_in new pair
-		if(!*ref) // root cell were fused_refs?
-			this->fused_refs++; // not, we'll use it and record the fact
 		HASH_NEW_PAIR(code, key, value);
 		this->fpairs_count++;
 		return false;
@@ -613,35 +628,41 @@ public:
 	/// rename $.from[] to $.to[]
 	void rename(K from, K to) {
 		CORD key_from=from.get_cord();
-		uint code_from=from.get_hash_code();
-		uint index_from=code_from % this->allocated;
+		HashCode code_from=from.get_hash_code();
 
 		CORD key_to=to.get_cord();
-		uint code_to=to.get_hash_code();
-		uint index_to=code_to % this->allocated;
+		HashCode code_to=to.get_hash_code();
 
-		if(code_from == code_to && CORD_cmp(key_from, key_to)==0)
+		if(code_from==code_to && CORD_cmp(key_from, key_to)==0)
 			return;
 
+		// do not remove the target when the source key does not exist
+		int index_from=(int)(code_from%(HashCode)this->allocated);
+		bool found=false;
+		for(Pair *pair=this->refs[index_from]; pair; pair=pair->link)
+			if(pair->code==code_from && CORD_cmp(pair->key,key_from)==0) {
+				found=true;
+				break;
+			}
+		if(!found)
+			return;
+
+		remove(to);
+
+		index_from=(int)(code_from%(HashCode)this->allocated);
 		for(Pair **ref=&this->refs[index_from]; *ref; ref=&(*ref)->link){
 			Pair *pair=*ref;
 			if(pair->code==code_from && CORD_cmp(pair->key,key_from)==0) {
-				// found a pair with the required key
-
 				// remove it from the from key first
-				Pair *next=pair->link;
-				*ref=next;
-
-				// to simplify code
-				remove(to);
+				*ref=pair->link;
 
 				// change pair key
 				pair->code=code_to;
 				(CORD &)(pair->key)=key_to;
 
 				// link to the to key, hash order left intact
-				if(!(pair->link=this->refs[index_to])) // root was unused?
-					this->fused_refs++; // we've used it and record the fact
+				int index_to=(int)(code_to%(HashCode)this->allocated);
+				pair->link=this->refs[index_to];
 				this->refs[index_to]=pair;
 				return;
 			}

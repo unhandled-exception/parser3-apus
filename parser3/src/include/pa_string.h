@@ -14,6 +14,7 @@
 #include "pa_types.h"
 #include "pa_int.h"
 #include "pa_array.h"
+#include "pa_siphash.h"
 
 extern "C" { // cord's author forgot to do that
 #define CORD_NO_IO
@@ -354,9 +355,7 @@ public:
 		CORD body;
 
 #ifdef HASH_CODE_CACHING
-		// cached hash code is not reseted on write operations as test shows 
-		// that string body does not change after it is stored as a hash key
-		mutable uint hash_code;
+		mutable HashCode hash_code;
 #define INIT_HASH_CODE(c) ,hash_code(c)
 #define ZERO_HASH_CODE hash_code=0;
 #else
@@ -387,7 +386,7 @@ public:
 
 		Body(): body(CORD_EMPTY) INIT_HASH_CODE(0) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
 		explicit Body(const char *abody): body(AS_CORD(abody)) INIT_HASH_CODE(0) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
-		explicit Body(CORD abody, uint ahash_code): body(abody) INIT_HASH_CODE(ahash_code) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
+		explicit Body(CORD abody, HashCode ahash_code): body(abody) INIT_HASH_CODE(ahash_code) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
 		explicit Body(C ac): body(AS_CORD(ac.str)) INIT_HASH_CODE(0) INIT_LENGTH(ac.length) INIT_UTF8_LENGTH {}
 		explicit Body(CORD abody): body(abody) INIT_HASH_CODE(0) INIT_LENGTH(0) INIT_UTF8_LENGTH {
 #ifdef CORD_CAT_OPTIMIZATION
@@ -415,7 +414,7 @@ public:
 		bool operator! () const { return is_empty(); }
 
 		inline CORD get_cord() const { return body; }
-		uint get_hash_code() const;
+		HashCode get_hash_code() const;
 
 		size_t cached_utf8_length() const { return utf8_length; }
 		void cache_utf8_length(size_t alength) const { utf8_length=alength; }
@@ -456,6 +455,7 @@ public:
 					string_length=known_length;
 #endif
 				}
+				ZERO_HASH_CODE
 				ZERO_UTF8_LENGTH
 			}
 		}
@@ -463,8 +463,8 @@ public:
 			if(known_length)
 				append_know_length(pa_strdup(str, known_length), known_length);
 		}
-		void append(char c) { ZERO_LENGTH ZERO_UTF8_LENGTH body=CORD_cat_char(body, c); }
-		Body& operator << (const Body src) { ZERO_LENGTH ZERO_UTF8_LENGTH body=CORD_cat(body, src.body); return *this; }
+		void append(char c) { ZERO_LENGTH ZERO_HASH_CODE ZERO_UTF8_LENGTH body=CORD_cat_char(body, c); }
+		Body& operator << (const Body src) { ZERO_LENGTH ZERO_HASH_CODE ZERO_UTF8_LENGTH body=CORD_cat(body, src.body); return *this; }
 
 		Body& operator << (const char* str) { append_know_length(str, strlen(str)); return *this; }
 
@@ -755,7 +755,7 @@ private: //disabled
 
 #ifndef HASH_CODE_CACHING
 /// simple hash code of string. used by Hash
-inline uint hash_code(const String::Body self) {
+inline HashCode hash_code(const String::Body self) {
 	return self.get_hash_code();
 }
 #endif

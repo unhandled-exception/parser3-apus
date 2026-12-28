@@ -1,0 +1,73 @@
+@main[]
+  $request:charset[UTF-8]
+  $response:charset[UTF-8]
+
+  $h[^hash::create[]]
+  $h.alpha[1]
+  $h.beta[2]
+  $h.gamma[3]
+  order: ^h.foreach[k;v]{$k}[,]
+  rename-existing: ^h.rename[beta;alpha] ^json:string[$h]
+  rename-missing: ^h.rename[missing;alpha] ^json:string[$h]
+  rename-new: ^h.rename[gamma;delta] ^json:string[$h]
+  contains: ^if(^h.contains[alpha]){yes}{no} ^if(^h.contains[gamma]){yes}{no}
+
+  $old[^hash::create[]]
+  $c1[ 0]
+  $c2[! ]
+  $old.[$c1][space-zero]
+  $old.[$c2][bang-space]
+  ^if($old.[$c1] eq 'space-zero' && $old.[$c2] eq 'bang-space'){both}{collision}
+  ^old.foreach[k;v]{$k=$v}[,]
+
+  $o[^hash::create[]]
+  $o.a[1]
+  $o.b[2]
+  $o.c[3]
+  cur-next: ^o.foreach[k;v]{^if($k eq a){^o.delete[a]^o.delete[b]}$v}[,]
+  $o2[^hash::create[]]
+  $o2.a[1]
+  $o2.b[2]
+  $o2.c[3]
+  next-cur: ^o2.foreach[k;v]{^if($k eq a){^o2.delete[b]^o2.delete[a]}$v}[,]
+
+  $big[^hash::create[]]
+  ^for[i](0;1999){
+    $k[k${i}]
+    $big.[$k]($i)
+  }
+  before: ^big._count[]
+  ^for[i](0;1998){
+    $k[k${i}]
+    ^big.delete[$k]
+  }
+  after: ^big._count[]
+  remaining: ^big.foreach[k;v]{$k=$v}[,]
+  miss: ^if(^big.contains[k0]){bad}{ok}
+
+  ^big.delete[]
+  cleared: ^big._count[]
+  $big.x[42]
+  ^big.sort[k;v]($v)
+  after-clear: ^big.foreach[k;v]{$k=$v}[,]
+
+  $s[^hash::create[]]
+  $s.c[3]
+  $s.a[1]
+  $s.b[2]
+  before-sort: ^s.foreach[k;v]{$k}[,]
+  ^s.sort[k;v]($v)
+  after-sort: ^s.foreach[k;v]{$k}[,]
+  reversed: ^json:string[^s.reverse[]]
+  selected: ^json:string[^s.select[k;v]($v>1)]
+
+  $j[^hash::create[]]
+  ^for[i](0;99){
+    $k[k${i}]
+    $j.[$k]($i)
+  }
+  $json[^json:string[$j]]
+  $parsed[^json:parse[$json]]
+  json: ^parsed._count[] $parsed.k0 $parsed.k99
+  $keys[^parsed._keys[]]
+  keys-count: ^keys.count[]

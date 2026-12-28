@@ -1,0 +1,40 @@
+Content-Type: text/html
+Content-Length: 455
+
+order: alpha,beta,gamma
+rename-existing: {
+"alpha":"2",
+"gamma":"3"
+}
+rename-missing: {
+"alpha":"2",
+"gamma":"3"
+}
+rename-new: {
+"alpha":"2",
+"delta":"3"
+}
+contains: yes no
+both
+0=space-zero,! =bang-space
+cur-next: 1,2,3
+next-cur: 1,3
+before: 2000
+after: 1
+remaining: k1999=1999
+miss: ok
+cleared: 0
+after-clear: x=42
+before-sort: c,a,b
+after-sort: a,b,c
+reversed: {
+"c":"3",
+"b":"2",
+"a":"1"
+}
+selected: {
+"b":"2",
+"c":"3"
+}
+json: 100 0 99
+keys-count: 100

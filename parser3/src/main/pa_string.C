@@ -214,33 +214,37 @@ String::Body String::Body::trim(String::Trim_kind kind, const char* chars, size_
 	return mid(start, new_length);
 }
 
-static int CORD_batched_iter_fn_generic_hash_code(char c, void * client_data) {
-	uint& result=*static_cast<uint*>(client_data);
-	generic_hash_code(result, c);
+static int CORD_iter_fn_siphash(char c, void * client_data) {
+	PaSipHash& state=*static_cast<PaSipHash*>(client_data);
+	state.update(&c, 1);
 	return 0;
 }
 
-static int CORD_batched_iter_fn_generic_hash_code(const char*  s, void * client_data) {
-	uint& result=*static_cast<uint*>(client_data);
-	generic_hash_code(result, s);
+static int CORD_batched_iter_fn_siphash(const char* s, void * client_data) {
+	PaSipHash& state=*static_cast<PaSipHash*>(client_data);
+	state.update(s, strlen(s));
 	return 0;
 }
 
-uint String::Body::get_hash_code() const {
+HashCode String::Body::get_hash_code() const {
 #ifdef HASH_CODE_CACHING
 	if(hash_code)
 		return hash_code;
-#else
-	uint hash_code=0;
 #endif
-	if (body && CORD_IS_STRING(body)){
-		generic_hash_code(hash_code, (const char *)body);
+	PaSipHash state(pa_hash_key());
+	if(body && CORD_IS_STRING(body)){
+		state.update((const char *)body, strlen((const char *)body));
 	} else {
 		CORD_iter5(body, 0,
-			CORD_batched_iter_fn_generic_hash_code, 
-			CORD_batched_iter_fn_generic_hash_code, &hash_code);
+			CORD_iter_fn_siphash,
+			CORD_batched_iter_fn_siphash, &state);
 	}
-	return hash_code;
+	const HashCode result=state.final();
+#ifdef HASH_CODE_CACHING
+	if(result)
+		hash_code=result;
+#endif
+	return result;
 }
 
 struct CORD_pos_info {

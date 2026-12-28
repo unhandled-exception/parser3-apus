@@ -32,7 +32,7 @@ public:
 
 	V get(const String& name) const {
 		const String::Body& nb = name;
-		const uint hash = nb.get_hash_code();
+		const HashCode hash = nb.get_hash_code();
 		int i = hash % PA_INLINE_HASH_N;
 
 		// Optimized first, >50% hits
@@ -49,7 +49,7 @@ public:
 
 	bool put(const String& name, V value) {
 		const String::Body& nb = name;
-		const uint hash = nb.get_hash_code();
+		const HashCode hash = nb.get_hash_code();
 		int i = hash % PA_INLINE_HASH_N;
 
 		// Optimized first
@@ -68,7 +68,7 @@ public:
 
 	bool put_replaced(const String& name, V value) {
 		const String::Body& nb = name;
-		const uint hash = nb.get_hash_code();
+		const HashCode hash = nb.get_hash_code();
 		int i = hash % PA_INLINE_HASH_N;
 
 		// Optimized first
