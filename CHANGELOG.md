@@ -14,6 +14,12 @@
   и паддинга, что устраняет переполнение `signed int` и неверное декодирование
   base64 в сборке с LTO; описания `.md`/`.textile` и индекс
   `upstream-patches/README.md` обновлены (#631).
+- Синхронизация с upstream [master@8e90facf](https://github.com/artlebedev/parser3/commit/8e90facf6f53cc24d6ff7c5382ceac2ffd64b5e3)
+  (2 коммита с `1f79c9d9`, tip от 2026-12-27, версия upstream остаётся
+  `3.5.2rc`). `^math:convert[;$.format[file]]` с пустым входом возвращает
+  пустой бинарный tainted-файл. `^file::base64[encoded; $.content-type[...] $.pad(bool) $.strict(bool) $.url-safe(bool)]`
+  принимает опции без режима и имени файла; исправлены `operators*.txt`
+  и тесты `389`/`397` (#640).
 
 ## [0.7.0] - 2026-12-28
 
