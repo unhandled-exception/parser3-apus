@@ -144,7 +144,7 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
 	uchar *outptr = out;
 	const uchar *inend = in + inlen;
 
-	int saved = 0;
+	unsigned int saved = 0;
 	int state = 0;
 	
 	uchar *abc_rank = options.abc == base64_alphabet ? gmime_base64_rank : gmime_base64_rank_url_safe;
@@ -184,6 +184,7 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
 					*outptr++ = (uchar)(saved >> 2);
 				}
 				state = 0;
+				saved = 0;
 				break;
 			default:
 				saved = (saved << 6) | c;
@@ -193,6 +194,7 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
 					*outptr++ = (uchar)(saved >> 8);
 					*outptr++ = (uchar)(saved);
 					state = 0;
+					saved = 0;
 				}
 		}
 	}
