@@ -386,7 +386,7 @@ public:
 
 		Body(): body(CORD_EMPTY) INIT_HASH_CODE(0) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
 		explicit Body(const char *abody): body(AS_CORD(abody)) INIT_HASH_CODE(0) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
-		explicit Body(CORD abody, HashCode ahash_code): body(abody) INIT_HASH_CODE(ahash_code) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
+		explicit Body(CORD abody, HashCode ahash_code): body(abody) INIT_HASH_CODE(ahash_code) INIT_LENGTH(0) INIT_UTF8_LENGTH { (void)ahash_code; }
 		explicit Body(C ac): body(AS_CORD(ac.str)) INIT_HASH_CODE(0) INIT_LENGTH(ac.length) INIT_UTF8_LENGTH {}
 		explicit Body(CORD abody): body(abody) INIT_HASH_CODE(0) INIT_LENGTH(0) INIT_UTF8_LENGTH {
 #ifdef CORD_CAT_OPTIMIZATION

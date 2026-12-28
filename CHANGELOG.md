@@ -9,6 +9,7 @@
 
 ### Изменено
 
+- Ядро Parser3: хеш-таблицы (`HASH`/`HASH_STRING`) переведены на keyed `SipHash-2-4` с 64-битным кодом и секретом процесса, исправлены порядок `expand()`, учёт удалений, shrink и `clear`; наблюдаемая семантика и порядок вставки сохранены. Добавлены сценарии `hash`, `hash-adv`, `hash-form`, `classes` в `bench/parser3`, микробенч `bench-hash`, unit-тест `unit/test_apus_hash.C` и golden `apus-022-hash.html`; замена цепочек на open addressing по замерам не внедряется (#652).
 - Строковое ядро Parser3: добавлены стенды `strings`/`alloc` с GC-режимами и отчёт #645; ускорены `change_case`, charset-транскодинг, taint/escape и строковые операции (#645–#648, #650). По итогам security-ревью исправлены переполнение буфера при экранировании невалидного UTF-8 и в `change_case`, потеря NUL-экранирования в `file-spec`/`regex`/`parser-code`, неограниченное чтение в `CORD_to_char_star`/`CORD_batched_fill_proc` и порча плоской CORD-строки с байтом заголовка в `CORD_concatenation_protect`; добавлены golden `apus-018`–`apus-021`, unit-тесты и локальный дифференциальный фаззинг (около 88 тыс. входов) (#645–#648, #650).
 - Standalone-патч `0004-new-delete-abort` выведен из активных после отказа
   upstream: ловушка `new_disabled()` намеренная, а чистый upstream собирается

@@ -87,9 +87,10 @@ TESTS := $(CXX_TESTS) $(C_TESTS)
 BIN_DIR := $(BUILD)/bin
 BIN_TESTS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(TESTS)))
 BENCH_BIN := $(BIN_DIR)/bench_apus_crypto$(EXEEXT)
+BENCH_HASH_BIN := $(BIN_DIR)/bench_apus_hash$(EXEEXT)
 BENCH_ARGS ?=
 
-.PHONY: all test bench bench-build check-sanitize coverage coverage-build clean
+.PHONY: all test bench bench-build bench-hash check-sanitize coverage coverage-build clean
 
 COVERAGE_DIR ?= build-coverage
 COVERAGE_FLAGS ?= --coverage
@@ -131,6 +132,12 @@ bench-build: $(BENCH_BIN)
 
 bench: bench-build
 	$(BENCH_BIN) $(BENCH_ARGS)
+
+$(BENCH_HASH_BIN): $(BUILD)/bench_apus_hash.o | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) -o $@ $^
+
+bench-hash: $(BENCH_HASH_BIN)
+	$(BENCH_HASH_BIN) $(BENCH_ARGS)
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -192,6 +199,9 @@ $(BUILD)/test_apus_string_body.o: test_apus_string_body.C | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/test_apus_hash.o: test_apus_hash.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -Wno-missing-field-initializers -c -o $@ $<
+
+$(BUILD)/bench_apus_hash.o: bench_apus_hash.C | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -Wno-missing-field-initializers -c -o $@ $<
 
 $(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)

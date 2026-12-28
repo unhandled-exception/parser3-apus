@@ -231,6 +231,23 @@ static void test_fixed_seed_distribution() {
 	CHECK(hash.probes(1234)<=4);
 }
 
+static void test_unordered_hash() {
+	Hash<int, int> hash;
+	for(int i=0; i<100; i++)
+		CHECK(!hash.put(i, i+1));
+	CHECK_EQ(hash.count(), 100);
+	CHECK_EQ(hash.get(42), 43);
+	CHECK(hash.contains(99));
+	CHECK(!hash.contains(100));
+	CHECK(hash.put(42, 143));
+	CHECK_EQ(hash.get(42), 143);
+	CHECK(hash.remove(42));
+	CHECK(!hash.contains(42));
+	CHECK_EQ(hash.count(), 99);
+	hash.clear();
+	CHECK_EQ(hash.count(), 0);
+}
+
 int main() {
 	test_siphash_reference_vectors();
 	test_siphash_streaming();
@@ -240,5 +257,6 @@ int main() {
 	test_lifecycle_clear();
 	test_foreach_delete_semantics();
 	test_fixed_seed_distribution();
+	test_unordered_hash();
 	TEST_DONE("apus hash");
 }
