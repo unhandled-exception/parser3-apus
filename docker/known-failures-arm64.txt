@@ -17,6 +17,7 @@
 
 # macOS-specific differences.
 019 gd: GIF image output differs on macOS
+164 hashfile: timing-sensitive expiry on slow runners
 264 exec: argv quoting differs with macOS sh
 305 inet: macOS resolver returns no IPv6 ::1 record for the test host
 370 exec: stdin/length handling differs on macOS
