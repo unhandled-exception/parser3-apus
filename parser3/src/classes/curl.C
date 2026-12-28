@@ -345,7 +345,7 @@ struct CurlInfo : public PA_Allocated{
 	CurlInfo(CURLINFO aid, OptionType atype): id(aid), type(atype) {}
 };
 
-class CurlInfoHash: public OrderedHashString<CurlInfo*> {
+class CurlInfoHash: public HASH_STRING<CurlInfo*> {
 public:
 	CurlInfoHash() {
 #define	CURL_INF(type, name) put(str_lower(#name),new CurlInfo(CURLINFO_##name, CurlInfo::type));

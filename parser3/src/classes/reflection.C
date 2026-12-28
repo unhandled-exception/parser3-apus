@@ -127,7 +127,7 @@ static void _create(Request& r, MethodParams& params) {
 
 static void _classes(Request& r, MethodParams&) {
 	VHash& result=*new VHash;
-	for(OrderedHashString<VStateless_class*>::Iterator i(r.classes()); i; i.next()){
+	for(HASH_STRING<VStateless_class*>::Iterator i(r.classes()); i; i.next()){
 		result.hash().put(i.key(), i.value()->get_methods().count()>0 ? new VString(class_type_methoded) : VVoid::get() );
 	}
 	r.write(result);

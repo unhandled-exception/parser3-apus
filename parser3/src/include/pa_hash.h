@@ -224,7 +224,7 @@ public:
 			if(pair->code==code && pair->key==key)
 				return pair->value;
 		
-		return V(0);
+		return V();
 	}
 
 #ifdef HASH_ORDER
@@ -352,7 +352,7 @@ public:
 		HASH_FOR_EACH
 			if(callback(pair->key, pair->value, info))
 				return pair->value;
-		return V(0);
+		return V();
 	}
 
 	/// remove all elements
@@ -705,6 +705,93 @@ public:
 template<typename V> class HASH_STRING: public HASH<const String::Body,V>{
 public:
 	typedef typename HASH<const String::Body,V>::Pair Pair;
+
+	bool put(const String::Body &str, V value) {
+		return HASH<const String::Body,V>::put(str, value);
+	}
+
+	bool put(const char *str, V value) {
+		return HASH<const String::Body,V>::put(String::Body(str), value);
+	}
+
+	V get(const String::Body &str) const {
+		return HASH<const String::Body,V>::get(str);
+	}
+
+	V get(const char *key) const {
+		return HASH<const String::Body,V>::get(String::Body(key));
+	}
+
+	/// iterate over all pairs
+	template<typename I> void for_each(void callback(const String::Body&, V, I), I info) const {
+		HASH_FOR_EACH
+			callback(pair->key, pair->value, info);
+	}
+
+	template<typename I> void for_each(void callback(String::Body, V, I), I info) const {
+		HASH_FOR_EACH
+			callback(pair->key, pair->value, info);
+	}
+
+	/// iterate over all pairs
+	template<typename I> void for_each_ref(void callback(const String::Body&, V&, I), I info) const {
+		HASH_FOR_EACH
+			callback(pair->key, pair->value, info);
+	}
+
+	template<typename I> void for_each_ref(void callback(String::Body, V&, I), I info) const {
+		HASH_FOR_EACH
+			callback(pair->key, pair->value, info);
+	}
+
+	/// iterate over all pairs until condition becomes true, return that element
+	template<typename I> V first_that(bool callback(const String::Body&, V, I), I info) const {
+		HASH_FOR_EACH
+			if(callback(pair->key, pair->value, info))
+				return pair->value;
+		return V(0);
+	}
+
+	template<typename I> V first_that(bool callback(String::Body, V, I), I info) const {
+		HASH_FOR_EACH
+			if(callback(pair->key, pair->value, info))
+				return pair->value;
+		return V(0);
+	}
+
+	/// rename $.from[] to $.to[]
+	void rename(const String::Body &from, const String::Body &to) {
+		HashCode code_from=hash_code(from);
+		HashCode code_to=hash_code(to);
+		if(code_from==code_to && from==to)
+			return;
+
+		int index_from=(int)(code_from%(HashCode)this->allocated);
+		bool found=false;
+		for(Pair *pair=this->refs[index_from]; pair; pair=pair->link)
+			if(pair->code==code_from && pair->key==from) {
+				found=true;
+				break;
+			}
+		if(!found)
+			return;
+
+		this->remove(to);
+
+		index_from=(int)(code_from%(HashCode)this->allocated);
+		for(Pair **ref=&this->refs[index_from]; *ref; ref=&(*ref)->link){
+			Pair *pair=*ref;
+			if(pair->code==code_from && pair->key==from) {
+				*ref=pair->link;
+				pair->code=code_to;
+				(String::Body &)(pair->key)=to;
+				int index_to=(int)(code_to%(HashCode)this->allocated);
+				pair->link=this->refs[index_to];
+				this->refs[index_to]=pair;
+				return;
+			}
+		}
+	}
 
 #endif //HASH_CODE_CACHING
 

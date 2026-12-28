@@ -143,7 +143,7 @@ private:
 	///@{ core data
 
 	/// classes
-	OrderedHashString<VStateless_class*> fclasses;
+	HASH_STRING<VStateless_class*> fclasses;
 
 	/// already used files to avoid cyclic uses
 	HashString<bool> used_files;
@@ -205,7 +205,7 @@ public:
 	~Request();
 
 	/// global classes
-	OrderedHashString<VStateless_class*>& classes() { return fclasses; }
+	HASH_STRING<VStateless_class*>& classes() { return fclasses; }
 	VStateless_class* get_class(const String& name);
 	VStateless_class& get_class_ref(const String& name);
 	void put_class(VStateless_class *aclass){ classes().put(aclass->type(), aclass); }
