@@ -41,6 +41,9 @@ volatile const char * IDENT_PA_GLOBALS_C="$Id: pa_globals.C,v 1.224 2026/10/30 0
 static uint64_t hash_key[2];
 static bool hash_key_initialized=false;
 
+// String::Body caches hash codes, so the key is generated once per process image
+// before the first hash. CGI, Apache and ISAPI initialize it after fork; httpd
+// PARALLEL workers inherit the parent key together with inherited hash caches.
 void pa_hash_init() {
 	if(hash_key_initialized)
 		return;
