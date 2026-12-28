@@ -161,6 +161,50 @@ Silicon (`Darwin 27.2.0 arm64`), Apple clang 21.0.0 (`clang-2100.4.1.1`).
 
 | variant | scenario | metric_ms_median | metric_ms_spread | wall_ms_median | wall_ms_spread | cpu_ms_median | cpu_ms_spread | rss_kb_median | rss_kb_spread | binary_bytes |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `base` | `compile` | 7,072 | 2,210 | 14,886 | 6,909 | 11,653 | 3,953 | 20 128 | 32 | 3 537 688 |
+| `base` | `runtime` | 33,950 | 3,097 | 42,742 | 2,866 | 39,759 | 2,643 | 41 680 | 16 | 3 537 688 |
+| `base` | `strings` | 725,261 | 8,158 | 1049,805 | 11,741 | 1038,406 | 12,173 | 454 672 | 48 | 3 537 688 |
+
+Сценарий `strings` содержит ASCII-, кириллические и смешанные короткие и
+длинные строки. После групп операций стенд печатает отдельные строки
+`BENCH gc_*` для режимов GC на смешанной строковой нагрузке; в `metric_s` эти
+замеры не входят.
+
+Разбивка по группам и выводы профилирования записаны в [`research/645-string-perf.md`](research/645-string-perf.md).
+Порогов в CI для сценария `strings` нет.
+
+## Allocation-heavy сценарий и режимы GC
+
+Сценарий `alloc` (`bench/parser3/alloc.html`) выполняет один и тот же
+allocation-heavy цикл в семи режимах: с выключенным GC, с явным
+`^memory:compact[]` каждые 3000 итераций и с `^memory:auto-compact[1..5]`.
+Сценарий печатает `BENCH metric_s=` (сумма семи режимов), отдельные времена
+режимов, паузы и число сборок, а также счётчики `$status:memory` (`used`,
+`free`, `ever_allocated_since_compact`, `ever_allocated_since_start`).
+
+Базовая линия снята на том же окружении и той же базе командой
+`./tools/bench-parser3.sh --binary base:./bin/parser3 --repeats 3 --warmup 1`:
+
+| variant | scenario | metric_ms_median | metric_ms_spread | wall_ms_median | wall_ms_spread | cpu_ms_median | cpu_ms_spread | rss_kb_median | rss_kb_spread | binary_bytes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `base` | `alloc` | 513,762 | 3,827 | 586,007 | 13,367 | 578,188 | 12,310 | 102 384 | 16 | 3 537 688 |
+
+Разбивка по режимам GC, замеры памяти и выводы go/no-go — в
+[`research/645-string-perf.md`](research/645-string-perf.md). Порогов в CI для
+сценария `alloc` нет.
+
+## Хеш-таблицы и классы
+
+Базовая линия снята на `apus-dev` `c7ea4898f` (merge #651, 2026-12-28),
+бинарник собран командой `./apus build` без профиля; результат — keyed
+`SipHash-2-4` с исправлениями lifecycle (тикет
+[#652](https://github.com/unhandled-exception/parser3-apus/issues/652)).
+Окружение: Apple Silicon (`Darwin 27.3.0 arm64`), Apple clang 21.0.0
+(`clang-2100.5.3.3`). Команда:
+`./tools/bench-parser3.sh --binary base:<бинарник c7ea4898f> --binary keyed:./bin/parser3 --repeats 5 --warmup 1`.
+
+| variant | scenario | metric_ms_median | metric_ms_spread | wall_ms_median | wall_ms_spread | cpu_ms_median | cpu_ms_spread | rss_kb_median | rss_kb_spread | binary_bytes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `base` | `compile` | 6,870 | 0,205 | 13,358 | 1,911 | 10,972 | 0,793 | 21 024 | 16 | 3 554 808 |
 | `base` | `runtime` | 36,068 | 2,894 | 45,928 | 3,022 | 41,272 | 3,004 | 44 992 | 32 | 3 554 808 |
 | `base` | `strings` | 261,056 | 15,646 | 409,566 | 15,193 | 397,346 | 20,956 | 378 640 | 16 | 3 554 808 |
@@ -178,8 +222,8 @@ Silicon (`Darwin 27.2.0 arm64`), Apple clang 21.0.0 (`clang-2100.4.1.1`).
 | `keyed` | `hash-form` | 81,390 | 4,289 | 100,635 | 4,729 | 94,132 | 4,635 | 96 208 | 32 | 3 557 512 |
 | `keyed` | `classes` | 173,285 | 5,594 | 196,663 | 5,263 | 190,436 | 6,688 | 192 496 | 48 | 3 557 512 |
 
-Сценарий `hash` ускорился примерно на 21%, `hash-adv` — на 72%; остальные
-сценарии изменились в пределах 1–3% и разброса повторов. Ключи `hash-adv`
+Сценарий `hash` ускорился примерно на 20%, `hash-adv` — на 73%; остальные
+сценарии изменились в пределах 5% (часть — в пределах разброса повторов). Ключи `hash-adv`
 подобраны под старую незасолённую функцию; после перехода на keyed `SipHash`
 они распределяются как обычные. Порогов в CI нет.
 
