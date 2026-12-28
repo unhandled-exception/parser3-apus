@@ -195,11 +195,13 @@ allocation-heavy цикл в семи режимах: с выключенны�
 
 ## Хеш-таблицы и классы
 
-Базовая линия и результат keyed `SipHash-2-4` с исправлениями lifecycle
-(тикет [#652](https://github.com/unhandled-exception/parser3-apus/issues/652)).
+Базовая линия снята на `apus-dev` `c7ea4898f` (merge #651, 2026-12-28),
+бинарник собран командой `./apus build` без профиля; результат — keyed
+`SipHash-2-4` с исправлениями lifecycle (тикет
+[#652](https://github.com/unhandled-exception/parser3-apus/issues/652)).
 Окружение: Apple Silicon (`Darwin 27.3.0 arm64`), Apple clang 21.0.0
 (`clang-2100.5.3.3`). Команда:
-`./tools/bench-parser3.sh --binary base:<до #652> --binary keyed:./bin/parser3 --repeats 5 --warmup 1`.
+`./tools/bench-parser3.sh --binary base:<бинарник c7ea4898f> --binary keyed:./bin/parser3 --repeats 5 --warmup 1`.
 
 | variant | scenario | metric_ms_median | metric_ms_spread | wall_ms_median | wall_ms_spread | cpu_ms_median | cpu_ms_spread | rss_kb_median | rss_kb_spread | binary_bytes |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|

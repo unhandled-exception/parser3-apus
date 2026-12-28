@@ -75,15 +75,19 @@
   keys-count: ^keys.count[]
 
 @visitCurNext[k;v;o]
+
   ^if($k eq 'a'){
     ^o.delete[a]
     ^o.delete[b]
   }
+
   $result[$v]
 
 @visitNextCur[k;v;o]
+
   ^if($k eq 'a'){
     ^o.delete[b]
     ^o.delete[a]
   }
+
   $result[$v]

@@ -33,47 +33,29 @@ public:
 
 	V get(const String& name) const {
 		const String::Body& nb = name;
-		const HashCode hash = nb.get_hash_code();
-		int i = (int)(hash % PA_INLINE_HASH_N);
-
-		for(int n = 0; n < PA_PROBE_LIMIT; n++) {
-			if(!fkeys[i])
-				break;
-			if(fkeys[i]->get_hash_code() == hash && *fkeys[i] == nb)
-				return fvalues[i];
-			if(n < PA_PROBE_LIMIT-1){
-				if(++i >= PA_INLINE_HASH_N)
-					i = 0;
-			}
-		}
+		const int slot = find_slot(nb, nb.get_hash_code());
+		if(slot >= 0)
+			return fvalues[slot];
 		return foverflow ? foverflow->get(name) : 0;
 	}
 
 	bool put(const String& name, V value) {
 		const String::Body& nb = name;
 		const HashCode hash = nb.get_hash_code();
-		int i = (int)(hash % PA_INLINE_HASH_N);
-
-		for(int n = 0; n < PA_PROBE_LIMIT; n++) {
-			if(!fkeys[i])
-				break;
-			if(fkeys[i]->get_hash_code() == hash && *fkeys[i] == nb) {
-				fvalues[i] = value;
-				return true;
-			}
-			if(n < PA_PROBE_LIMIT-1){
-				if(++i >= PA_INLINE_HASH_N)
-					i = 0;
-			}
+		int empty_slot = -1;
+		const int slot = find_slot(nb, hash, &empty_slot);
+		if(slot >= 0) {
+			fvalues[slot] = value;
+			return true;
 		}
 
 		if(foverflow)
 			return foverflow->put(name, value);
 
-		if(!fkeys[i]) {
-			fkeys[i] = &nb;
-			fvalues[i] = value;
-			forder[forder_count++] = (unsigned char)i;
+		if(empty_slot >= 0) {
+			fkeys[empty_slot] = &nb;
+			fvalues[empty_slot] = value;
+			forder[forder_count++] = (unsigned char)empty_slot;
 			return false;
 		}
 
@@ -83,20 +65,10 @@ public:
 
 	bool put_replaced(const String& name, V value) {
 		const String::Body& nb = name;
-		const HashCode hash = nb.get_hash_code();
-		int i = (int)(hash % PA_INLINE_HASH_N);
-
-		for(int n = 0; n < PA_PROBE_LIMIT; n++) {
-			if(!fkeys[i])
-				break;
-			if(fkeys[i]->get_hash_code() == hash && *fkeys[i] == nb) {
-				fvalues[i] = value;
-				return true;
-			}
-			if(n < PA_PROBE_LIMIT-1){
-				if(++i >= PA_INLINE_HASH_N)
-					i = 0;
-			}
+		const int slot = find_slot(nb, nb.get_hash_code());
+		if(slot >= 0) {
+			fvalues[slot] = value;
+			return true;
 		}
 		return foverflow ? foverflow->put_replaced(name, value) : false;
 	}
@@ -111,6 +83,26 @@ public:
 	}
 
 private:
+	int find_slot(const String::Body& nb, HashCode hash, int *empty_slot = 0) const {
+		if(empty_slot)
+			*empty_slot = -1;
+		int i = (int)(hash % PA_INLINE_HASH_N);
+		for(int n = 0; n < PA_PROBE_LIMIT; n++) {
+			if(!fkeys[i]) {
+				if(empty_slot)
+					*empty_slot = i;
+				return -1;
+			}
+			if(fkeys[i]->get_hash_code() == hash && *fkeys[i] == nb)
+				return i;
+			if(n < PA_PROBE_LIMIT-1){
+				if(++i >= PA_INLINE_HASH_N)
+					i = 0;
+			}
+		}
+		return -1;
+	}
+
 	HASH_STRING<V>* foverflow;
 	const String::Body* fkeys[PA_INLINE_HASH_N];  // NULL=empty, initialized in constructor
 	V fvalues[PA_INLINE_HASH_N];

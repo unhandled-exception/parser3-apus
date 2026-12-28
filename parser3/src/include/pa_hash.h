@@ -339,18 +339,21 @@ public:
 
 	/// iterate over all pairs
 	template<typename I> void for_each(void callback(K, V, I), I info) const {
+		Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(pair->key, pair->value, info);
 	}
 
 	/// iterate over all pairs
 	template<typename I> void for_each_ref(void callback(K, V&, I), I info) const {
+		Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(pair->key, pair->value, info);
 	}
 
 	/// iterate over all pairs until condition becomes true, return that element
 	template<typename I> V first_that(bool callback(K, V, I), I info) const {
+		Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			if(callback(pair->key, pair->value, info))
 				return pair->value;
@@ -385,6 +388,13 @@ protected:
 
 	/// active iterators, used to defer shrink in bucket-order builds
 	mutable int active_iterators;
+
+	class Iteration_guard {
+		const HASH& fhash;
+	public:
+		explicit Iteration_guard(const HASH& ahash) : fhash(ahash) { ++fhash.active_iterators; }
+		~Iteration_guard() { --fhash.active_iterators; }
+	};
 
 	/// pair storage
 	class Pair: public PA_Allocated {
@@ -458,10 +468,8 @@ protected:
 
 	/// allocate larger buffer & rehash
 	void expand() {
-		if(allocates_index>=HASH_ALLOCATES_COUNT-1) {
-			pa_fail_alloc("hash table capacity", (size_t)allocated);
+		if(allocates_index>=HASH_ALLOCATES_COUNT-1)
 			return;
-		}
 		rehash_to(allocates_index+1);
 	}
 
@@ -695,18 +703,21 @@ public:
 
 	/// iterate over all pairs
 	template<typename I> void for_each(void callback(K, V, I), I info) const {
+		typename HASH<const CORD,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(String::Body(pair->key, pair->code), pair->value, info);
 	}
 
 	/// iterate over all pairs
 	template<typename I> void for_each_ref(void callback(K, V&, I), I info) const {
+		typename HASH<const CORD,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(String::Body(pair->key, pair->code), pair->value, info);
 	}
 
 	/// iterate over all pairs until condition becomes true, return that element
 	template<typename I> V first_that(bool callback(K, V, I), I info) const {
+		typename HASH<const CORD,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			if(callback(String::Body(pair->key, pair->code), pair->value, info))
 				return pair->value;
@@ -737,28 +748,33 @@ public:
 
 	/// iterate over all pairs
 	template<typename I> void for_each(void callback(const String::Body&, V, I), I info) const {
+		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(pair->key, pair->value, info);
 	}
 
 	template<typename I> void for_each(void callback(String::Body, V, I), I info) const {
+		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(pair->key, pair->value, info);
 	}
 
 	/// iterate over all pairs
 	template<typename I> void for_each_ref(void callback(const String::Body&, V&, I), I info) const {
+		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(pair->key, pair->value, info);
 	}
 
 	template<typename I> void for_each_ref(void callback(String::Body, V&, I), I info) const {
+		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			callback(pair->key, pair->value, info);
 	}
 
 	/// iterate over all pairs until condition becomes true, return that element
 	template<typename I> V first_that(bool callback(const String::Body&, V, I), I info) const {
+		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			if(callback(pair->key, pair->value, info))
 				return pair->value;
@@ -766,6 +782,7 @@ public:
 	}
 
 	template<typename I> V first_that(bool callback(String::Body, V, I), I info) const {
+		typename HASH<const String::Body,V>::Iteration_guard guard(*this);
 		HASH_FOR_EACH
 			if(callback(pair->key, pair->value, info))
 				return pair->value;
