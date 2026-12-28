@@ -9,6 +9,11 @@
 
 ### Изменено
 
+- Standalone-патч `0004-new-delete-abort` выведен из активных после отказа
+  upstream: ловушка `new_disabled()` намеренная, а чистый upstream собирается
+  с `-D_GLIBCXX_ASSERTIONS` без патча; флаг в `apus build` окончательно не
+  включается, код криптоадаптеров остаётся на `std::string`. ADR 0018,
+  `docs/development.md`, план и исследование 366 исправлены (#644).
 - Добавлен standalone-патч `0006-base64-signed-overflow`: в `pa_base64_decode`
   накопитель `saved` стал `unsigned int` и сбрасывается после группы
   и паддинга, что устраняет переполнение `signed int` и неверное декодирование

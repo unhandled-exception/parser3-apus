@@ -51,7 +51,7 @@ git branch -u origin/apus-dev apus-dev
 - `-fstack-protector-strong` — защитный маркер (canary) на стеке в функциях с локальными буферами;
 - `-Wl,-z,relro,-z,now` — полный RELRO: GOT становится read-only после связывания.
 
-На macOS добавляется только `-fstack-protector-strong`: остальное включают SDK и libc++ по умолчанию, а ld64 не понимает `-z`. Vendored-библиотеки не усиливаются. `_GLIBCXX_ASSERTIONS` не включён из-за линковочной ловушки upstream `pa_memory.h`. Выбранный набор печатается в выводе сборки и пишется в `build/receipt.txt` строкой `hardening:`. Подробности, замеры и обоснование — в [ADR 0018](adr/0018-hardening-flags.md) и [`research/366-hardening-flags.md`](research/366-hardening-flags.md).
+На macOS добавляется только `-fstack-protector-strong`: остальное включают SDK и libc++ по умолчанию, а ld64 не понимает `-z`. Vendored-библиотеки не усиливаются. `_GLIBCXX_ASSERTIONS` не включён (окончательно, ADR 0018): ловушка upstream `pa_memory.h` намеренная, а криптоадаптеры форка сознательно используют `std::string` со стандартным аллокатором ради гигиены секретов (ADR 0013). Выбранный набор печатается в выводе сборки и пишется в `build/receipt.txt` строкой `hardening:`. Подробности, замеры и обоснование — в [ADR 0018](adr/0018-hardening-flags.md) и [`research/366-hardening-flags.md`](research/366-hardening-flags.md).
 
 `cmake` нужен всегда: им собирается `gost-engine` (и `rabbitmq-c` при `--with-amqp`). Для ручного запуска скопируйте `bin/auto.p.dist` в `bin/auto.p` или передайте свой `-f config`.
 
