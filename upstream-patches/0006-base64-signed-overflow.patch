@@ -1,0 +1,46 @@
+From d94a0b4b71868ff65391e742547648311e49d2eb Mon Sep 17 00:00:00 2001
+From: Oleg Volchkov <oleg@volchkov.net>
+Date: Mon, 28 Dec 2026 10:50:00 +0300
+Subject: [PATCH] base64: avoid signed overflow of the decoder accumulator
+
+saved is shifted left by 6 bits per input character and was not reset
+after a completed group or padding, so signed int overflow is undefined
+behavior on strings longer than one group; with LTO the compiler can
+miscompile decoding. Make saved unsigned and reset it after a group
+and after padding.
+---
+ src/main/pa_base64.C | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/src/main/pa_base64.C b/src/main/pa_base64.C
+index 38170755..b5506ac5 100644
+--- a/src/main/pa_base64.C
++++ b/src/main/pa_base64.C
+@@ -144,7 +144,7 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
+ 	uchar *outptr = out;
+ 	const uchar *inend = in + inlen;
+ 
+-	int saved = 0;
++	unsigned int saved = 0;
+ 	int state = 0;
+ 	
+ 	uchar *abc_rank = options.abc == base64_alphabet ? gmime_base64_rank : gmime_base64_rank_url_safe;
+@@ -184,6 +184,7 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
+ 					*outptr++ = (uchar)(saved >> 2);
+ 				}
+ 				state = 0;
++				saved = 0;
+ 				break;
+ 			default:
+ 				saved = (saved << 6) | c;
+@@ -193,6 +194,7 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
+ 					*outptr++ = (uchar)(saved >> 8);
+ 					*outptr++ = (uchar)(saved);
+ 					state = 0;
++					saved = 0;
+ 				}
+ 		}
+ 	}
+-- 
+2.98.0
+
