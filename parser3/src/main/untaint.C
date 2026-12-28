@@ -26,97 +26,81 @@ extern "C" { // author forgot to do that
 
 // defines
 
-#undef CORD_ec_append
-// redefining to intercept flushes and implement whitespace optimization
-// of all consequent white space chars leaving only first one
-#define CORD_ec_append(x, c) \
-    {  \
-	bool skip=false; \
-	if(optimize) switch(c) { \
-	case ' ': case '\n': case '\t': \
-		if(whitespace) \
-			skip=true; /*skipping subsequent*/ \
-		else \
-			whitespace=true; \
-		break; \
-	default: \
-		whitespace=false; \
-		break; \
-	} \
-	if(!skip) { \
-		if ((x)[0].ec_bufptr == (x)[0].ec_buf + CORD_BUFSZ) { \
-	  		CORD_ec_flush_buf(x); \
-		} \
-		*((x)[0].ec_bufptr)++ = (c); \
-	} \
-    }
+// 256-bit byte-class masks for untaint languages.
+// Bit 0 is included where the old strchr-based checks escaped NUL too.
+// Keeping these masks in sync with escape_*_special() is part of the taint contract.
+static const uint64_t html_special_bits[4]={ 0x500000C400000000ULL, 0, 0, 0 }; // & > < " '
+static const uint64_t xml_special_bits[4]={ 0x500000C4FFFFD9FFULL, 0, 0, 0 }; // html + control bytes except \t \n \r
+static const uint64_t js_special_bits[4]={ 0x500000C400002400ULL, 0x0000000010000000ULL, 0, 0x8000000400000000ULL }; // \n \r " ' < > & \ 0xE2 0xFF
+static const uint64_t json_special_bits[4]={ 0x00008004FFFFFFFFULL, 0x0000000010000000ULL, 0, 0x0000000400000000ULL }; // control bytes, " \ / and 0xE2
+static const uint64_t http_header_special_bits[4]={ 0x0000000000002400ULL, 0, 0, 0 }; // \n \r
+static const uint64_t file_spec_special_bits[4]={ 0xD400040400000001ULL, 0x1000000000000000ULL, 0, 0 }; // NUL, * ? " < > | :
+static const uint64_t regex_special_bits[4]={ 0x80006F1000000001ULL, 0x3800000078000000ULL, 0, 0 }; // NUL, \ ^ $ . [ ] | ( ) ? * + { } -
+static const uint64_t parser_code_special_bits[4]={ 0x0C00031C00000001ULL, 0x2800000068000001ULL, 0, 0 }; // NUL, ^ $ ; @ ( ) [ ] { } : # "
+static const uint64_t uri_special_bits[4]={ 0xFC001BFFFFFFFFFFULL, 0xF800000178000001ULL, 0xFFFFFFFFFFFFFFFFULL, 0xFFFFFFFFFFFFFFFFULL }; // everything except alnum and _ - . / *
 
-#define escape_fragment(action) \
-	for(; fragment_length--; CORD_next(info->pos)) { \
-		char c=CORD_pos_fetch(info->pos); \
-		action \
+static inline bool special_in(const uint64_t bits[4], unsigned char c) {
+	return (bits[c >> 6] >> (c & 63)) & 1;
+}
+
+// Append one byte; with whitespace optimization, consecutive whitespace collapses to the first one.
+static inline void append_untaint_char(CORD_ec x, bool optimize, bool& whitespace, char c) {
+	bool skip=false;
+	if(optimize) switch(c) {
+	case ' ': case '\n': case '\t':
+		if(whitespace)
+			skip=true; /*skipping subsequent*/
+		else
+			whitespace=true;
+		break;
+	default:
+		whitespace=false;
+		break;
 	}
-
-#define encode(need_encode_func, prefix, otherwise)  \
-	if(need_encode_func(c)) { \
-		CORD_ec_append(info->result, prefix); \
-		to_hex(c); \
-	} else \
-		CORD_ec_append(info->result, otherwise);
-
-#define to_hex(c) \
-	{ \
-		CORD_ec_append(info->result, hex_digits[((unsigned char)c) >> 4]); \
-		CORD_ec_append(info->result, hex_digits[((unsigned char)c) & 0x0F]); \
+	if(!skip) {
+		if(x[0].ec_bufptr == x[0].ec_buf + CORD_BUFSZ)
+			CORD_ec_flush_buf(x);
+		*(x[0].ec_bufptr)++=c;
 	}
-
-#define to_char(c)  { CORD_ec_append(info->result, c); whitespace=false; }
-#define to_string(s)  { CORD_ec_append_cord(info->result, (CORD)(s)); whitespace=false; }
-#define _default CORD_ec_append(info->result, c)
-
-/// \u2028 and \u2029 (line/paragraph separators) and the next ones in utf-8 as \u20XX: they end a js string, see bug #1023;
-/// other bytes after 0xE2 are not taken here, so the loop escapes them as usual
-#define escape_u20XX { \
-	size_t index=CORD_pos_to_index(info->pos); \
-	unsigned char c2; \
-	if(info->charsets && info->charsets->source().isUTF8() && fragment_length>=2 \
-		&& (unsigned char)info->body->fetch(index+1)==0x80 \
-		&& (c2=(unsigned char)info->body->fetch(index+2))>=0xA8 && c2<=0xAF){ \
-		to_string("\\u20"); \
-		to_hex(c2-0x80); \
-		CORD_next(info->pos); \
-		CORD_next(info->pos); \
-		fragment_length-=2; \
-	} else { \
-		_default; \
-	} \
 }
 
-inline bool need_file_encode(unsigned char c){
-	// russian letters and space ENABLED
-	// encoding only these...
-	return strchr(
-			"*?\"<>|"
-			":" // on windows it is also a file stream; '\' is a path separator everywhere since #1300
-			, c)!=0;
+// Append a safe raw fragment without per-byte checks when whitespace optimization is off.
+static inline void append_untaint_raw(CORD_ec x, bool optimize, bool& whitespace, const char* s, size_t len) {
+	if(!optimize) {
+		while(len) {
+			size_t avail=(size_t)(x[0].ec_buf + CORD_BUFSZ - x[0].ec_bufptr);
+			if(!avail) {
+				CORD_ec_flush_buf(x);
+				continue;
+			}
+			size_t take=avail<len ? avail : len;
+			memcpy(x[0].ec_bufptr, s, take);
+			x[0].ec_bufptr+=take;
+			s+=take;
+			len-=take;
+		}
+		return;
+	}
+	for(; len--; s++)
+		append_untaint_char(x, optimize, whitespace, *s);
 }
 
-#ifdef WIN32
-#define is_drive_colon(c) (c==':' && CORD_pos_to_index(info->pos)==1) // C:\path
-#else
-#define is_drive_colon(c) false
-#endif
-
-inline bool need_uri_encode(unsigned char c){
-	return !(pa_isalnum(c) || strchr("_-./*", c));
+// Appends a NUL-terminated literal; literals reset whitespace state.
+static inline void append_untaint_literal(CORD_ec x, bool& whitespace, const char* s) {
+	size_t len=strlen(s);
+	size_t avail=(size_t)(x[0].ec_buf + CORD_BUFSZ - x[0].ec_bufptr);
+	if(len<=avail) {
+		memcpy(x[0].ec_bufptr, s, len);
+		x[0].ec_bufptr+=len;
+	} else
+		CORD_ec_append_cord(x, (CORD)s);
+	whitespace=false;
 }
 
-inline bool need_regex_escape(unsigned char c){
-	return strchr("\\^$.[]|()?*+{}-", c)!=0;
-}
-
-inline bool need_parser_code_escape(unsigned char c){
-	return strchr("^$;@()[]{}:#\"", c)!=0;
+// Appends two lowercase hex digits through the normal whitespace rules.
+static inline void append_untaint_hex(CORD_ec x, bool optimize, bool& whitespace, unsigned char c) {
+	append_untaint_char(x, optimize, whitespace, hex_digits[c >> 4]);
+	append_untaint_char(x, optimize, whitespace, hex_digits[c & 0x0F]);
 }
 
 // String
@@ -263,12 +247,6 @@ String& String::append_to(String& dest, Language ilang, bool forced) const {
 	return dest;
 }
 
-inline void ec_append(CORD_ec& result, bool& optimize, bool& whitespace, CORD_pos pos, size_t size) {
-	while(size--) {
-		CORD_ec_append(result, CORD_pos_fetch(pos));
-		CORD_next(pos);
-	}
-}
 inline void pa_CORD_pos_advance(CORD_pos pos, size_t n) {
 	while(true) {
 		long avail=CORD_pos_chars_left(pos);
@@ -305,6 +283,224 @@ struct Cstr_to_string_body_block_info {
 };
 #endif
 
+typedef size_t (*Fragment_special_handler)(Cstr_to_string_body_block_info* info, bool optimize, bool& whitespace,
+	unsigned char c, size_t index, size_t chars_after);
+
+/// \u2028 and \u2029 (line/paragraph separators) and the next ones in utf-8 as \u20XX: they end a js string, see bug #1023;
+/// other bytes after 0xE2 are not taken here, so the loop escapes them as usual
+static size_t escape_u20xx(Cstr_to_string_body_block_info* info, bool optimize, bool& whitespace,
+		unsigned char c, size_t index, size_t chars_after) {
+	unsigned char c2;
+	if(info->charsets && info->charsets->source().isUTF8() && chars_after>=2
+		&& (unsigned char)info->body->fetch(index+1)==0x80
+		&& (c2=(unsigned char)info->body->fetch(index+2))>=0xA8 && c2<=0xAF) {
+		append_untaint_literal(info->result, whitespace, "\\u20");
+		append_untaint_hex(info->result, optimize, whitespace, c2-0x80);
+		return 2;
+	}
+	append_untaint_char(info->result, optimize, whitespace, (char)c);
+	return 0;
+}
+
+static bool append_html_entity(CORD_ec result, bool& whitespace, unsigned char c) {
+	switch(c) {
+	case '&': append_untaint_literal(result, whitespace, "&amp;"); return true;
+	case '>': append_untaint_literal(result, whitespace, "&gt;"); return true;
+	case '<': append_untaint_literal(result, whitespace, "&lt;"); return true;
+	case '"': append_untaint_literal(result, whitespace, "&quot;"); return true;
+	case '\'': append_untaint_literal(result, whitespace, "&apos;"); return true;
+	default: return false;
+	}
+}
+
+static size_t escape_html_special(Cstr_to_string_body_block_info* info, bool, bool& whitespace,
+		unsigned char c, size_t, size_t) {
+	append_html_entity(info->result, whitespace, c);
+	return 0;
+}
+
+static size_t escape_xml_special(Cstr_to_string_body_block_info* info, bool optimize, bool& whitespace,
+		unsigned char c, size_t, size_t) {
+	if(append_html_entity(info->result, whitespace, c))
+		return 0;
+	// fixing it, so that libxml would not result in fatal error parsing text,
+	// though it really violates standard; replace bad char with '!'
+	append_untaint_char(info->result, optimize, whitespace, '!');
+	whitespace=false;
+	return 0;
+}
+
+static size_t escape_js_special(Cstr_to_string_body_block_info* info, bool optimize, bool& whitespace,
+		unsigned char c, size_t index, size_t chars_after) {
+	switch(c) {
+	case '\n': append_untaint_literal(info->result, whitespace, "\\n"); break;
+	case '"': append_untaint_literal(info->result, whitespace, "\\x22"); break;
+	case '\'': append_untaint_literal(info->result, whitespace, "\\x27"); break;
+	case '<': append_untaint_literal(info->result, whitespace, "\\x3C"); break;
+	case '>': append_untaint_literal(info->result, whitespace, "\\x3E"); break;
+	case '&': append_untaint_literal(info->result, whitespace, "\\x26"); break;
+	case '\\': append_untaint_literal(info->result, whitespace, "\\\\"); break;
+	case 0xFF: append_untaint_literal(info->result, whitespace, "\\\xFF"); break;
+	case '\r': append_untaint_literal(info->result, whitespace, "\\r"); break;
+	case 0xE2: return escape_u20xx(info, optimize, whitespace, c, index, chars_after);
+	}
+	return 0;
+}
+
+static size_t escape_json_special(Cstr_to_string_body_block_info* info, bool optimize, bool& whitespace,
+		unsigned char c, size_t index, size_t chars_after) {
+	switch(c) {
+	case '\n': append_untaint_literal(info->result, whitespace, "\\n"); break;
+	case '"': append_untaint_literal(info->result, whitespace, "\\\""); break;
+	case '\\': append_untaint_literal(info->result, whitespace, "\\\\"); break;
+	case '/': append_untaint_literal(info->result, whitespace, "\\/"); break;
+	case '\t': append_untaint_literal(info->result, whitespace, "\\t"); break;
+	case '\r': append_untaint_literal(info->result, whitespace, "\\r"); break;
+	case '\b': append_untaint_literal(info->result, whitespace, "\\b"); break;
+	case '\f': append_untaint_literal(info->result, whitespace, "\\f"); break;
+	case 0xE2: return escape_u20xx(info, optimize, whitespace, c, index, chars_after);
+	default:
+		append_untaint_literal(info->result, whitespace, "\\u00");
+		append_untaint_hex(info->result, optimize, whitespace, c);
+		break;
+	}
+	return 0;
+}
+
+static size_t escape_http_header_special(Cstr_to_string_body_block_info* info, bool, bool& whitespace,
+		unsigned char, size_t, size_t) {
+	append_untaint_literal(info->result, whitespace, " ");
+	return 0;
+}
+
+static size_t escape_file_spec_special(Cstr_to_string_body_block_info* info, bool optimize, bool& whitespace,
+		unsigned char c, size_t index, size_t) {
+#ifdef WIN32
+	if(c==':' && index==1) { // C:\path
+		append_untaint_char(info->result, optimize, whitespace, (char)c);
+		return 0;
+	}
+#else
+	(void)index;
+#endif
+	append_untaint_char(info->result, optimize, whitespace, '_');
+	append_untaint_hex(info->result, optimize, whitespace, c);
+	return 0;
+}
+
+static size_t escape_regex_special(Cstr_to_string_body_block_info* info, bool optimize, bool& whitespace,
+		unsigned char c, size_t, size_t) {
+	append_untaint_char(info->result, optimize, whitespace, '\\');
+	whitespace=false;
+	append_untaint_char(info->result, optimize, whitespace, (char)c);
+	return 0;
+}
+
+static size_t escape_parser_code_special(Cstr_to_string_body_block_info* info, bool optimize, bool& whitespace,
+		unsigned char c, size_t, size_t) {
+	append_untaint_char(info->result, optimize, whitespace, '^');
+	whitespace=false;
+	append_untaint_char(info->result, optimize, whitespace, (char)c);
+	return 0;
+}
+
+// Walks fragment_length characters of the current CORD: safe runs are copied
+// in batches, special bytes go through handler; multi-byte u20XX escapes may
+// consume extra source characters and restart the current chunk.
+static void escape_fragment_chunks(Cstr_to_string_body_block_info* info, size_t fragment_length,
+		bool optimize, bool& whitespace, const uint64_t special_bits[4], Fragment_special_handler handler) {
+	while(fragment_length) {
+		long avail=CORD_pos_chars_left(info->pos);
+		if(avail<=0) {
+			char c=CORD_pos_fetch(info->pos);
+			unsigned char uc=(unsigned char)c;
+			if(special_in(special_bits, uc)) {
+				size_t index=CORD_pos_to_index(info->pos);
+				size_t used=1+handler(info, optimize, whitespace, uc, index, fragment_length-1);
+				pa_CORD_pos_advance(info->pos, used);
+				fragment_length-=used;
+			} else {
+				append_untaint_char(info->result, optimize, whitespace, c);
+				CORD_next(info->pos);
+				fragment_length--;
+			}
+			continue;
+		}
+		size_t n=(size_t)avail<fragment_length ? (size_t)avail : fragment_length;
+		const char* p=CORD_pos_cur_char_addr(info->pos);
+		size_t index=CORD_pos_to_index(info->pos);
+		size_t i=0;
+		bool restarted=false;
+		while(i<n) {
+			size_t start=i;
+			while(i<n && !special_in(special_bits, (unsigned char)p[i]))
+				i++;
+			if(i>start)
+				append_untaint_raw(info->result, optimize, whitespace, p+start, i-start);
+			if(i<n) {
+				unsigned char c=(unsigned char)p[i];
+				size_t extra=handler(info, optimize, whitespace, c, index+i, fragment_length-i-1);
+				if(extra) {
+					size_t used=i+1+extra;
+					pa_CORD_pos_advance(info->pos, used);
+					fragment_length-=used;
+					restarted=true;
+					break;
+				}
+				i++;
+			}
+		}
+		if(!restarted) {
+			pa_CORD_pos_advance(info->pos, n);
+			fragment_length-=n;
+		}
+	}
+}
+
+// Fast path for clean/as-is fragments: with whitespace optimization off,
+// whole CORD slices are appended directly; otherwise whitespace rules apply.
+static void append_clean_piece(Cstr_to_string_body_block_info* info, size_t fragment_length,
+		bool optimize, bool& whitespace) {
+	if(!fragment_length)
+		return;
+	if(!optimize) {
+		const String::Body piece=info->body->mid(info->fragment_begin, fragment_length);
+		CORD_ec_append_cord(info->result, piece.get_cord());
+		pa_CORD_pos_advance(info->pos, fragment_length);
+		return;
+	}
+	while(fragment_length) {
+		long avail=CORD_pos_chars_left(info->pos);
+		if(avail<=0) {
+			append_untaint_char(info->result, optimize, whitespace, CORD_pos_fetch(info->pos));
+			CORD_next(info->pos);
+			fragment_length--;
+			continue;
+		}
+		size_t n=(size_t)avail<fragment_length ? (size_t)avail : fragment_length;
+		append_untaint_raw(info->result, optimize, whitespace, CORD_pos_cur_char_addr(info->pos), n);
+		pa_CORD_pos_advance(info->pos, n);
+		fragment_length-=n;
+	}
+}
+
+// Percent-encodes the already transcoded, NUL-terminated fragment for output charset.
+static void escape_uri_output(Cstr_to_string_body_block_info* info, const char* src,
+		bool optimize, bool& whitespace) {
+	while(*src) {
+		const char* start=src;
+		while(*src && !special_in(uri_special_bits, (unsigned char)*src))
+			src++;
+		if(src>start)
+			append_untaint_raw(info->result, optimize, whitespace, start, src-start);
+		if(*src) {
+			unsigned char c=(unsigned char)*src++;
+			append_untaint_char(info->result, optimize, whitespace, '%');
+			append_untaint_hex(info->result, optimize, whitespace, c);
+		}
+	}
+}
+
 // @todo: replace info->body->mid with something that uses info->pos
 int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, Cstr_to_string_body_block_info* info) {
 	bool& whitespace=info->whitespace;
@@ -326,16 +522,12 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		// for ^process{body} evaluation
 
 		// tainted, untaint language: as-is
-		ec_append(info->result, optimize, whitespace, info->pos, fragment_length);
+		append_clean_piece(info, fragment_length, optimize, whitespace);
 		break;
 	case String::L_FILE_SPEC:
 		// tainted, untaint language: file [name]
-		{
-			escape_fragment(
-				if(is_drive_colon(c)) { _default; } else
-				encode(need_file_encode, '_', c); 
-			);
-		}
+		escape_fragment_chunks(info, fragment_length, optimize, whitespace,
+			file_spec_special_bits, escape_file_spec_special);
 		break;
 	case String::L_URI:
 		// tainted, untaint language: uri
@@ -347,18 +539,13 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			if(info->charsets)
 				output=Charset::transcode(output, info->charsets->source(), info->charsets->client());
 
-			char c;
-			for(const char* src=output.str; (c=*src++); )
-				encode(need_uri_encode, '%', c);
+			escape_uri_output(info, output.str, optimize, whitespace);
 		}
 		break;
 	case String::L_HTTP_HEADER:
 		// tainted, untaint language: http-field-content-text
-		escape_fragment(switch(c) {
-			case '\n': 
-			case '\r': to_string(" ");  break;
-			default: _default; break;
-		});
+		escape_fragment_chunks(info, fragment_length, optimize, whitespace,
+			http_header_special_bits, escape_http_header_special);
 		break;
 	case String::L_MAIL_HEADER:
 		// tainted, untaint language: mail-header
@@ -370,9 +557,10 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			// skip source [we use recoded version]
 			pa_CORD_pos_advance(info->pos, mail_size);
 
-			to_string(pa_mail_header_encode(String::C(mail_ptr, mail_size), info->charsets->source(), 0)); // the bytes are in the source charset
+			append_untaint_literal(info->result, whitespace,
+				pa_mail_header_encode(String::C(mail_ptr, mail_size), info->charsets->source(), 0)); // the bytes are in the source charset
 		} else
-			ec_append(info->result, optimize, whitespace, info->pos, fragment_length);
+			append_clean_piece(info, fragment_length, optimize, whitespace);
 		break;
 	case String::L_SQL:
 		// tainted, untaint language: sql
@@ -381,7 +569,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			// skip source [we use recoded version]
 			pa_CORD_pos_advance(info->pos, fragment_length);
 
-			to_string(info->connection->quote(fragment_str, fragment_length));
+			append_untaint_literal(info->result, whitespace, info->connection->quote(fragment_str, fragment_length));
 		} else {
 			info->exception="untaint in SQL language failed - no connection specified";
 			info->fragment_begin=fragment_end;
@@ -390,70 +578,22 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		break;
 	case String::L_JS:
 		// quotes, < > & as \xXX: safe both inside <script> and in a quoted html attribute
-		escape_fragment(switch(c) {
-			case '\n': to_string("\\n");  break;
-			case '"': to_string("\\x22");  break;
-			case '\'': to_string("\\x27");  break;
-			case '<': to_string("\\x3C");  break;
-			case '>': to_string("\\x3E");  break;
-			case '&': to_string("\\x26");  break;
-			case '\\': to_string("\\\\");  break;
-			case '\xFF': to_string("\\\xFF");  break;
-			case '\r': to_string("\\r");  break;
-			case '\xE2': escape_u20XX; break;
-			default: _default; break;
-		});
+		escape_fragment_chunks(info, fragment_length, optimize, whitespace,
+			js_special_bits, escape_js_special);
 		break;
 	case String::L_XML:
 		// [2]    Char    ::=    #x9 | #xA | #xD | [#x20-#xD7FF] | [#xE000-#xFFFD] | [#x10000-#x10FFFF] 
-		escape_fragment(switch(c) {
-			case '\x20':
-			case '\x9':
-			case '\xA':
-			case '\xD': // this is usually removed on input
-				_default; 
-				break;
-			case '&': to_string("&amp;");  break;
-			case '>': to_string("&gt;");  break;
-			case '<': to_string("&lt;");  break;
-			case '"': to_string("&quot;");  break;
-			case '\'': to_string("&apos;");  break;
-			default: 
-				if(((unsigned char)c)<0x20) {
-					// fixing it, so that libxml would not result
-					// in fatal error parsing text
-					// though it really violates standard.
-					// to indicate there were an error
-					// replace bad char not to it's code, 
-					// which we can do,
-					// but rather to '!' to show that input were actually
-					// invalid.
-					// life: shows that MSIE can somehow garble form values
-					// so that they contain these chars.
-					to_char('!'); 
-				} else {
-					_default; 
-				}
-				break;
-		});
+		escape_fragment_chunks(info, fragment_length, optimize, whitespace,
+			xml_special_bits, escape_xml_special);
 		break;
 	case String::L_HTML:
-		escape_fragment(switch(c) {
-			case '&': to_string("&amp;");  break;
-			case '>': to_string("&gt;");  break;
-			case '<': to_string("&lt;");  break;
-			case '"': to_string("&quot;");  break;
-			case '\'': to_string("&apos;");  break;
-			default: _default; break;
-		});
+		escape_fragment_chunks(info, fragment_length, optimize, whitespace,
+			html_special_bits, escape_html_special);
 		break;
 	case String::L_REGEX:
 		// tainted, untaint language: regex
-		escape_fragment(
-			if(need_regex_escape(c))
-				to_char('\\')
-			_default;
-		);
+		escape_fragment_chunks(info, fragment_length, optimize, whitespace,
+			regex_special_bits, escape_regex_special);
 		break;
 	case String::L_JSON:
 		// tainted, untaint language: json <http://json.org/>
@@ -461,30 +601,14 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		{
 			if(info->charsets==NULL || info->charsets->client().isUTF8()){
 				// escaping to \uXXXX is not needed
-				escape_fragment(switch((unsigned char)c) {
-					case '\n': to_string("\\n");  break;
-					case '"' : to_string("\\\""); break;
-					case '\\': to_string("\\\\"); break;
-					case '/' : to_string("\\/");  break;
-					case '\t': to_string("\\t");  break;
-					case '\r': to_string("\\r");  break;
-					case '\b': to_string("\\b");  break;
-					case '\f': to_string("\\f");  break;
-					case 0xE2: escape_u20XX; break;
-					default: 
-						if((unsigned char)c < 0x20){
-							to_string("\\u00");
-							to_hex(c);
-						} else {
-							_default;
-						}
-						break;
-				});
+				escape_fragment_chunks(info, fragment_length, optimize, whitespace,
+					json_special_bits, escape_json_special);
 			} else {
 				const char *fragment_str=info->body->mid(info->fragment_begin, fragment_length).cstr();
 				// skip source [we use recoded version]
 				pa_CORD_pos_advance(info->pos, fragment_length);
-				to_string(Charset::escape_JSON(String::C(fragment_str, fragment_length), info->charsets->source()).str);
+				append_untaint_literal(info->result, whitespace,
+					Charset::escape_JSON(String::C(fragment_str, fragment_length), info->charsets->source()).str);
 			}
 		}
 		break;
@@ -494,17 +618,15 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			const char *fragment_str=info->body->mid(info->fragment_begin, fragment_length).cstr();
 			// skip source [we use recoded version]
 			pa_CORD_pos_advance(info->pos, fragment_length);
-			to_string(Charset::escape(String::C(fragment_str, fragment_length), info->charsets->source()).str);
+			append_untaint_literal(info->result, whitespace,
+				Charset::escape(String::C(fragment_str, fragment_length), info->charsets->source()).str);
 		} else
-			ec_append(info->result, optimize, whitespace, info->pos, fragment_length);
+			append_clean_piece(info, fragment_length, optimize, whitespace);
 		break;
 	case String::L_PARSER_CODE:
 		// for auto-untaint in process
-		escape_fragment(
-			if(need_parser_code_escape(c))
-				to_char('^');
-			_default;
-		);
+		escape_fragment_chunks(info, fragment_length, optimize, whitespace,
+			parser_code_special_bits, escape_parser_code_special);
 		break;
 	default: // corrupted ^cache file or memcached value
 		info->exception="unknown untaint language";

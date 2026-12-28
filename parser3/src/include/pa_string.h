@@ -374,15 +374,22 @@ public:
 #define ZERO_LENGTH
 #endif
 
+		// Cached UTF-8 character count; UTF8_LENGTH_UNKNOWN means not calculated yet.
+		// Every Body mutator must reset it with ZERO_UTF8_LENGTH.
+		mutable size_t utf8_length;
+#define UTF8_LENGTH_UNKNOWN ((size_t)-1)
+#define INIT_UTF8_LENGTH ,utf8_length(UTF8_LENGTH_UNKNOWN)
+#define ZERO_UTF8_LENGTH utf8_length=UTF8_LENGTH_UNKNOWN;
+
 	public:
 
 		void dump() const;
 
-		Body(): body(CORD_EMPTY) INIT_HASH_CODE(0) INIT_LENGTH(0) {}
-		explicit Body(const char *abody): body(AS_CORD(abody)) INIT_HASH_CODE(0) INIT_LENGTH(0) {}
-		explicit Body(CORD abody, uint ahash_code): body(abody) INIT_HASH_CODE(ahash_code) INIT_LENGTH(0) {}
-		explicit Body(C ac): body(AS_CORD(ac.str)) INIT_HASH_CODE(0) INIT_LENGTH(ac.length) {}
-		explicit Body(CORD abody): body(abody) INIT_HASH_CODE(0) INIT_LENGTH(0) {
+		Body(): body(CORD_EMPTY) INIT_HASH_CODE(0) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
+		explicit Body(const char *abody): body(AS_CORD(abody)) INIT_HASH_CODE(0) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
+		explicit Body(CORD abody, uint ahash_code): body(abody) INIT_HASH_CODE(ahash_code) INIT_LENGTH(0) INIT_UTF8_LENGTH {}
+		explicit Body(C ac): body(AS_CORD(ac.str)) INIT_HASH_CODE(0) INIT_LENGTH(ac.length) INIT_UTF8_LENGTH {}
+		explicit Body(CORD abody): body(abody) INIT_HASH_CODE(0) INIT_LENGTH(0) INIT_UTF8_LENGTH {
 #ifdef CORD_CAT_OPTIMIZATION
 			assert(!body // no body
 				|| *body // ordinary string
@@ -403,12 +410,15 @@ public:
 
 		static Body uitoa(size_t aindex);
 
-		void clear() { ZERO_LENGTH ZERO_HASH_CODE body=CORD_EMPTY; }
+		void clear() { ZERO_LENGTH ZERO_HASH_CODE ZERO_UTF8_LENGTH body=CORD_EMPTY; }
 
 		bool operator! () const { return is_empty(); }
 
 		inline CORD get_cord() const { return body; }
 		uint get_hash_code() const;
+
+		size_t cached_utf8_length() const { return utf8_length; }
+		void cache_utf8_length(size_t alength) const { utf8_length=alength; }
 
 		// never null
 		const char* cstr() const {
@@ -446,14 +456,15 @@ public:
 					string_length=known_length;
 #endif
 				}
+				ZERO_UTF8_LENGTH
 			}
 		}
 		void append_strdup_know_length(const char* str, size_t known_length) {
 			if(known_length)
 				append_know_length(pa_strdup(str, known_length), known_length);
 		}
-		void append(char c) { ZERO_LENGTH body=CORD_cat_char(body, c); }
-		Body& operator << (const Body src) { ZERO_LENGTH body=CORD_cat(body, src.body); return *this; }
+		void append(char c) { ZERO_LENGTH ZERO_UTF8_LENGTH body=CORD_cat_char(body, c); }
+		Body& operator << (const Body src) { ZERO_LENGTH ZERO_UTF8_LENGTH body=CORD_cat(body, src.body); return *this; }
 
 		Body& operator << (const char* str) { append_know_length(str, strlen(str)); return *this; }
 
@@ -619,6 +630,15 @@ public:
 	/// x starts with this
 	bool this_starts(const char* x) const {
 		return Body(x).ncmp(0/*x_begin*/, body, 0/*y_begin*/, length())==0;
+	}
+	// Byte-for-byte prefix/suffix comparison without creating a temporary String.
+	bool starts_with(const String& prefix) const {
+		size_t len=prefix.length();
+		return len<=length() && body.ncmp(0, prefix.body, 0, len)==0;
+	}
+	bool ends_with(const String& suffix) const {
+		size_t len=suffix.length();
+		return len<=length() && body.ncmp(length()-len, suffix.body, 0, len)==0;
 	}
 
 	String& append_to(String& dest) const;

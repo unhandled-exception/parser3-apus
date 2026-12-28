@@ -1,0 +1,56 @@
+Content-Type: text/html
+Content-Length: 1282
+
+len: [31]
+mid: [ивет, мир! Hello 012]
+left: [Привет, ми]
+right: [23456789 😀]
+pos: [8]
+pos-offset: [8]
+pos-miss: [-1]
+startswith: yes
+endswith: yes
+removeprefix: [, мир! Hello 0123456789 😀]
+removesuffix: [Привет, мир! Hello 0123456789 ]
+startswith-empty: yes
+endswith-empty: yes
+removeprefix-miss: [Привет, мир! Hello 0123456789 😀]
+removesuffix-miss: [Привет, мир! Hello 0123456789 😀]
+<hr />
+bad-len: [9]
+bad-mid: [�a�]
+bad-right: [€�]
+bad-pos: [4]
+leg-len: [1]
+leg-mid: [������]
+long-len: [490]
+long-pos: [487]
+long-pos-miss: [-1]
+long-startswith: yes
+<hr />
+acc-len: [32]
+acc-text: [01234567891011121314151617181920]
+removeprefix-empty: [Привет, мир! Hello 0123456789 😀]
+removesuffix-empty: [Привет, мир! Hello 0123456789 😀]
+pos-cord-offset: [487]
+pos-cord-miss: [-1]
+sur-len: [1]
+sur-mid: [���]
+sur-upper: [���]
+pos-empty: [-1]
+pos-offset-past: [-1]
+bad-startswith: yes
+bad-endswith: no
+leg-startswith: yes
+startswith-long: no
+endswith-long: no
+startswith-array: yes
+endswith-array: yes
+pos-boundary-before: [8]
+pos-boundary-at: [8]
+pos-boundary-after: [-1]
+mix-len: [59]
+mix-mid: [. При]
+mix-right: [ 😀 хвост]
+mix-pos: [45]
+mix-left: [The quick brown fox jumps over the lazy dog. Пр]
