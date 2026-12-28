@@ -202,7 +202,7 @@ allocation-heavy цикл в семи режимах: с выключенны�
 `./tools/bench-parser3.sh --binary base:<до #652> --binary keyed:./bin/parser3 --repeats 5 --warmup 1`.
 
 | variant | scenario | metric_ms_median | metric_ms_spread | wall_ms_median | wall_ms_spread | cpu_ms_median | cpu_ms_spread | rss_kb_median | rss_kb_spread | binary_bytes |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `base` | `compile` | 7,193 | 1,730 | 13,121 | 2,838 | 10,829 | 2,039 | 21 008 | 32 | 3 554 808 |
 | `base` | `runtime` | 33,407 | 0,655 | 40,510 | 0,663 | 37,992 | 0,432 | 44 992 | 16 | 3 554 808 |
 | `base` | `strings` | 260,366 | 0,936 | 402,257 | 3,474 | 393,841 | 0,077 | 378 640 | 32 | 3 554 808 |

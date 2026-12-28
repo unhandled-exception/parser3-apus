@@ -1,6 +1,8 @@
 #include <climits>
 #include <cstdlib>
 
+#include <vector>
+
 #include "pa_common.h"
 #include "pa_siphash.h"
 
@@ -80,7 +82,40 @@ static void test_siphash_is_keyed() {
 }
 
 class ProbeHash: public OrderedHash<int, int> {
+	typedef OrderedHash<int, int> Base;
+	std::vector<Pair *> detached;
 public:
+	~ProbeHash() {
+		for(size_t i=0; i<detached.size(); i++)
+			delete detached[i];
+	}
+
+	void record_removed(int key) {
+		const HashCode code=hash_code(key);
+		int index=(int)(code%(HashCode)allocated);
+		for(Pair *pair=refs[index]; pair; pair=pair->link)
+			if(pair->code==code && pair->key==key) {
+				detached.push_back(pair);
+				return;
+			}
+	}
+
+	void record_all() {
+		for(int i=0; i<allocated; i++)
+			for(Pair *pair=refs[i]; pair; pair=pair->link)
+				detached.push_back(pair);
+	}
+
+	bool remove_key(int key) {
+		record_removed(key);
+		return remove(key);
+	}
+
+	void clear_and_record() {
+		record_all();
+		clear();
+	}
+
 	int capacity() const { return allocated; }
 
 	int max_chain() const {
@@ -145,7 +180,7 @@ static void test_lifecycle_delete_shrink_and_order() {
 	CHECK_EQ(hash.count(), 1000);
 
 	for(int i=0; i<998; i++)
-		CHECK(hash.remove(i));
+		CHECK(hash.remove_key(i));
 
 	CHECK_EQ(hash.count(), 2);
 	CHECK(hash.capacity()<grown_capacity);
@@ -181,7 +216,7 @@ static void test_lifecycle_clear() {
 		hash.put(i, i+1);
 	CHECK(hash.capacity()>1000);
 
-	hash.clear();
+	hash.clear_and_record();
 	CHECK_EQ(hash.count(), 0);
 	CHECK_EQ(hash.capacity(), 5);
 
@@ -203,10 +238,10 @@ static void test_foreach_delete_semantics() {
 
 	void *current=first_case.first_pair();
 	CHECK_EQ(first_case.pair_key(current), 1);
-	first_case.remove(1);
+	first_case.remove_key(1);
 	void *deleted_next=first_case.pair_next(current);
 	CHECK_EQ(first_case.pair_key(deleted_next), 2);
-	first_case.remove(2);
+	first_case.remove_key(2);
 	CHECK_EQ(first_case.pair_next(current), deleted_next);
 	CHECK_EQ(first_case.pair_key(first_case.pair_next(deleted_next)), 3);
 
@@ -215,8 +250,8 @@ static void test_foreach_delete_semantics() {
 	second_case.put(2, 2);
 	second_case.put(3, 3);
 	current=second_case.first_pair();
-	second_case.remove(2);
-	second_case.remove(1);
+	second_case.remove_key(2);
+	second_case.remove_key(1);
 	CHECK_EQ(second_case.pair_key(second_case.pair_next(current)), 3);
 }
 
@@ -231,8 +266,44 @@ static void test_fixed_seed_distribution() {
 	CHECK(hash.probes(1234)<=4);
 }
 
+class ProbeUnorderedHash: public Hash<int, int> {
+	typedef Hash<int, int> Base;
+	std::vector<Pair *> detached;
+public:
+	~ProbeUnorderedHash() {
+		for(size_t i=0; i<detached.size(); i++)
+			delete detached[i];
+	}
+
+	void record_removed(int key) {
+		const HashCode code=hash_code(key);
+		int index=(int)(code%(HashCode)allocated);
+		for(Pair *pair=refs[index]; pair; pair=pair->link)
+			if(pair->code==code && pair->key==key) {
+				detached.push_back(pair);
+				return;
+			}
+	}
+
+	void record_all() {
+		for(int i=0; i<allocated; i++)
+			for(Pair *pair=refs[i]; pair; pair=pair->link)
+				detached.push_back(pair);
+	}
+
+	bool remove_key(int key) {
+		record_removed(key);
+		return Base::remove(key);
+	}
+
+	void clear_and_record() {
+		record_all();
+		Base::clear();
+	}
+};
+
 static void test_unordered_hash() {
-	Hash<int, int> hash;
+	ProbeUnorderedHash hash;
 	for(int i=0; i<100; i++)
 		CHECK(!hash.put(i, i+1));
 	CHECK_EQ(hash.count(), 100);
@@ -241,10 +312,10 @@ static void test_unordered_hash() {
 	CHECK(!hash.contains(100));
 	CHECK(hash.put(42, 143));
 	CHECK_EQ(hash.get(42), 143);
-	CHECK(hash.remove(42));
+	CHECK(hash.remove_key(42));
 	CHECK(!hash.contains(42));
 	CHECK_EQ(hash.count(), 99);
-	hash.clear();
+	hash.clear_and_record();
 	CHECK_EQ(hash.count(), 0);
 }
 
