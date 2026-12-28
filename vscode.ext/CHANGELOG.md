@@ -12,7 +12,8 @@
 
 ### Изменено
 
-- Встроенный каталог синхронизирован с Apus 0.7.0: добавлены методы `string.startswith`, `string.endswith`, `string.removeprefix` и `string.removesuffix`, обновлены описания и предупреждения `apus/crypto`; `apusVersion` в метаданных каталога — `0.8.0-dev` (текущая dev-линия Apus). Встроенные скиллы обновлены до содержимого 0.8.0.
+- Встроенный каталог синхронизирован с Apus 0.7.0: добавлены методы `string.startswith`, `string.endswith`, `string.removeprefix` и `string.removesuffix`, обновлены описания и предупреждения `apus/crypto`; `apusVersion` в метаданных каталога — `0.8.0-dev` (текущая dev-линия Apus).
+- Встроенные скиллы обновлены до содержимого 0.8.0.
 
 ## [0.7.1] - 2026-12-27
 
