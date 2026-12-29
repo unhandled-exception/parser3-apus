@@ -7,6 +7,10 @@
 #ifndef PA_SIPHASH_H
 #define PA_SIPHASH_H
 
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
 #include "pa_types.h"
 
 typedef uint64_t HashCode;

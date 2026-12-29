@@ -5,7 +5,7 @@ cd "$ROOT"
 CXX=${CXX:-c++}
 
 case_dir="$TMP_ROOT/hash-configs"
-mkdir -p "$case_dir/order" "$case_dir/cache"
+mkdir -p "$case_dir/order" "$case_dir/cache" "$case_dir/both"
 
 # Небольшой модуль, использующий оба варианта хеш-таблиц из pa_common.h.
 cat > "$case_dir/probe.C" <<'EOF'
@@ -159,5 +159,12 @@ assert_exit 0 "$CXX" -std=c++17 -Wall -Wextra -Werror \
 	-DHAVE_CONFIG_H -Iunit/config -I"$case_dir/cache" -Iparser3/src/include \
 	-DPA_DEBUG_DISABLE_GC -o "$case_dir/probe-cache" "$case_dir/probe.C"
 assert_exit 0 "$case_dir/probe-cache"
+
+# Сборка без обоих флагов: копии pa_common/pa_hash/pa_string должны быть вместе.
+cp "$case_dir/order/pa_common.h" "$case_dir/cache/pa_string.h" parser3/src/include/pa_hash.h "$case_dir/both/"
+assert_exit 0 "$CXX" -std=c++17 -Wall -Wextra -Werror \
+	-DHAVE_CONFIG_H -Iunit/config -I"$case_dir/both" -Iparser3/src/include \
+	-DPA_DEBUG_DISABLE_GC -o "$case_dir/probe-both" "$case_dir/probe.C"
+assert_exit 0 "$case_dir/probe-both"
 
 finish hash-configs

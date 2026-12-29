@@ -36,10 +36,9 @@ extern "C" int CORD_cmp(CORD x, CORD y) {
 
 HashCode String::Body::get_hash_code() const {
 	const char *text=(const char *)get_cord();
-	uint code=0;
-	if(text && *text)
-		generic_hash_code(code, text);
-	return code ? (HashCode)code : 1;
+	if(!text)
+		text="";
+	return pa_siphash24(text, std::strlen(text), test_key);
 }
 
 static void test_siphash_reference_vectors() {
@@ -100,6 +99,7 @@ static void test_siphash_is_keyed() {
 		0x1716151413121110ULL
 	};
 	CHECK(pa_siphash24("same", 4, test_key) != pa_siphash24("same", 4, other_key));
+	CHECK_EQ(String::Body("same").get_hash_code(), pa_siphash24("same", 4, test_key));
 }
 
 template<typename Base>
