@@ -21,10 +21,12 @@
   политики `apus_crypto_policy` и криптоядра на `String`/`gc_allocator`,
   а форк не меняет `pa_memory.h` в upstream (#662).
 - Добавлен standalone-патч `0006-base64-signed-overflow`: в `pa_base64_decode`
-  накопитель `saved` стал `unsigned int` и сбрасывается после группы
-  и паддинга, что устраняет переполнение `signed int` и неверное декодирование
-  base64 в сборке с LTO; описания `.md`/`.textile` и индекс
-  `upstream-patches/README.md` обновлены (#631).
+  накопитель `saved` объявлен как `unsigned int` и сбрасывается после группы
+  и паддинга, а таблица алфавита выбирается по символу в позиции 62
+  (`options.abc[62] == '-'`), а не по сравнению указателей; патч устраняет
+  переполнение `signed int` и неверное декодирование base64 в сборке с LTO;
+  описания `.md`/`.textile` и индекс `upstream-patches/README.md` обновлены
+  (#631, #634).
 - Синхронизация с upstream [master@8e90facf](https://github.com/artlebedev/parser3/commit/8e90facf6f53cc24d6ff7c5382ceac2ffd64b5e3)
   (2 коммита с `1f79c9d9`, tip от 2026-12-27, версия upstream остаётся
   `3.5.2rc`). `^math:convert[;$.format[file]]` с пустым входом возвращает
