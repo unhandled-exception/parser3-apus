@@ -43,7 +43,7 @@ git branch -u origin/apus-dev apus-dev
 
 Ключи `buildall` (`--without-xml`, `--without-pcre2`, `--with-mailreceive`, `--with-amqp`, `--with-redis`, `--strip` и их `--with-system-*` варианты) работают как раньше, остальные опции уходят в `configure`. Ключи `--with-system-openssl` и `--with-openssl` удалены: OpenSSL вендорится и всегда собирается из `lib_src/`. `--with-apache` и `--direct-download` намеренно не поддерживаются — см. [`adr/0006-hermetic-apus-build.md`](adr/0006-hermetic-apus-build.md).
 
-`--lto` включает LTO только для C++-кода Parser3; vendored-библиотеки остаются без LTO. Поддерживаются GCC и Clang на Linux и Apple Clang на macOS; `apus build` проверяет компиляцию и линковку и при отсутствии LTO или линкера падает с явной ошибкой. Флаг входит в production profile и отражается в `build:`, `--print-config`, `build/config-flags` и `build/receipt.txt`; при сборке с `--lto` в строку версии (`parser3 -h`, `$env:PARSER_VERSION`) добавляется токен `lto` перед `openssl/<ver>` (`configure` получает `APUS_LTO=1`), без флага токена нет. Size gate сравнивает сборку только с baseline с тем же `build:`. Сравнение вариантов: `./tools/bench-parser3.sh --variant "o2:-O2" --variant "o2-lto:-O2;--lto"`.
+`--lto` включает LTO только для C++-кода Parser3; vendored-библиотеки остаются без LTO. Поддерживаются GCC и Clang на Linux и Apple Clang на macOS; `apus build` проверяет компиляцию и линковку и при отсутствии LTO или линкера падает с явной ошибкой. Флаг входит в production profile и отражается в `build:`, `--print-config`, `build/config-flags` и `build/receipt.txt`; при сборке с `--lto` в строку версии (`parser3 -h`, `$env:PARSER_VERSION`) добавляется токен `lto` перед `openssl/<ver>` (`configure` получает `APUS_LTO=1`), без флага токена нет. Size gate сравнивает сборку только с baseline с тем же `build:`. Сравнение вариантов: `./tools/bench-parser3.sh --variant "o2:-O2" --variant "o2-lto:-O2;--lto"`.
 
 На Linux `apus build` всегда добавляет hardening flags — независимо от профиля и без отдельной опции:
 
@@ -98,7 +98,7 @@ APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/build.sh
 
 ### Проверка линковки и брендирования
 
-После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в системе), что bundled-библиотеки слинкованы статически, а `libcrypto` загружается из `bin/lib`, а не из системы. Если контракт нарушен, сборка падает (`tools/apus/check-links.sh`). На Linux `tools/apus/check-openssl-abi.sh` дополнительно сверяет, что вендорная `libcrypto.so.3` экспортирует все OpenSSL-символы, которых требует системная `libssl.so.3`; проверка входит в CI и Docker-сборку, а release smoke загружает системный `libcurl` через `^curl:version[]`.
+После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в системе), что bundled-библиотеки слинкованы статически, а `libcrypto` загружается из `bin/lib`, а не из системы. Если контракт нарушен, сборка падает (`tools/apus/check-links.sh`). На Linux `tools/apus/check-openssl-abi.sh` дополнительно сверяет, что вендорная `libcrypto.so.3` экспортирует все OpenSSL-символы, которых требует системная `libssl.so.3`; проверка входит в CI и Docker-сборку, а release smoke загружает системный `libcurl` через `^curl:version[]`.
 
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию собирает `PARSER_VERSION_FORK=0 ./apus build`. В Docker и CI по умолчанию собирается upstream-версия; fork-версию включает `PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.8.0-dev`).
 

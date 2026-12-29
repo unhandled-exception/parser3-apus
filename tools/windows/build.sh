@@ -236,13 +236,11 @@ cd "$TREE"
 CXXFLAGS="${CXXFLAGS:--g -O2} -std=c++17 -Wno-narrowing -DGC_NOT_DLL"
 CFLAGS="${CFLAGS:--g -O2} -DGC_NOT_DLL"
 link_flags=${LDFLAGS-}
+APUS_LTO=$build_lto
 if [ -n "$build_lto" ]; then
 	CXXFLAGS="$CXXFLAGS $LTO_CXXFLAGS"
 	link_flags="${link_flags:+$link_flags }$LTO_LDFLAGS"
-	APUS_LTO=1
 	echo "--- lto: $LTO_CXXFLAGS / $LTO_LDFLAGS ---"
-else
-	APUS_LTO=
 fi
 
 echo "--- configuring parser3 ---"
@@ -296,7 +294,7 @@ case "$version_line" in
 esac
 if [ -n "$build_lto" ]; then
 	case "$version_line" in
-		*" lto "*|*" lto"*) ;;
+		*" lto "*) ;;
 		*) die "parser3.exe was built without the lto feature token: $version_line" ;;
 	esac
 fi

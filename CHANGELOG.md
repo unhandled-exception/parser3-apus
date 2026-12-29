@@ -9,22 +9,22 @@
 
 ### Исправлено
 
-- Вендорная `libcrypto.so.3` снова собирается с полным экспортируемым ABI
+- Вендорная `libcrypto.so.3` снова собирается с полным экспортируемым ABI
   OpenSSL 3.x (`shared no-tests no-apps no-docs`): компактный набор с
-  `no-ocsp` и другими `no-*` подменял системную `libcrypto` для
-  `dlopen`-нутой системной `libssl.so.3` из `libcurl` и ломал `^curl`
+  `no-ocsp` и другими `no-*` подменял системную `libcrypto` для загружаемой
+  через `dlopen` системной `libssl.so.3` из `libcurl` и ломал `^curl`
   ошибкой `undefined symbol: OCSP_RESPID_free, version OPENSSL_3.0`.
-  Добавлены проверка ABI в CI (`tools/apus/check-openssl-abi.sh`),
-  smoke-проверка загрузки системного `libcurl` в `dist-smoke.sh`, правило в
-  ADR 0021 и обновлены `lib_src/README.md`, `tools/apus/vendored.sh` (#671).
+  Добавлены проверка ABI в CI (`tools/apus/check-openssl-abi.sh`),
+  smoke-проверка загрузки системного `libcurl` в `dist-smoke.sh`, правило в
+  ADR 0021 и обновлены `lib_src/README.md`, `tools/apus/vendored.sh` (#671).
 
 ### Изменено
 
-- При сборке с `--lto` в строку версии (`parser3 -h`, `$env:PARSER_VERSION`)
+- При сборке с `--lto` в строку версии (`parser3 -h`, `$env:PARSER_VERSION`)
   добавляется токен `lto` перед `openssl/<ver>`; `apus build --lto` и
   `tools/windows/build.sh --lto` передают `configure` `APUS_LTO=1`, без
-  флага токена нет. `dist-smoke.sh` требует `lto` в релизных архивах,
-  `unit/test_version.C` проверяет согласованность макроса и токена (#671).
+  флага токена нет. `dist-smoke.sh` требует `lto` в релизных архивах,
+  `unit/test_version.C` проверяет согласованность макроса и токена (#671).
 
 ## [0.7.1] - 2026-12-29
 
