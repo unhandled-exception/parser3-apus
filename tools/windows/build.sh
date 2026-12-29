@@ -296,6 +296,10 @@ if [ -n "$build_lto" ]; then
 		*" lto "*) ;;
 		*) die "parser3.exe was built without the lto feature token: $version_line" ;;
 	esac
+else
+	case "$version_line" in
+		*" lto "*) die "parser3.exe was built with the lto feature token without --lto: $version_line" ;;
+	esac
 fi
 copy_runtime_dll_pattern() {
 	_pattern=$1

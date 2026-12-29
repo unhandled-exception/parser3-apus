@@ -1,2 +1,3 @@
 # Full exported OpenSSL 3.x ABI: symbol-removing flags are forbidden (ADR 0021, #671).
+# Format: one flags line; full-line comments start with #.
 shared no-tests no-apps no-docs
