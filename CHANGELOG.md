@@ -14,6 +14,12 @@
   с `-D_GLIBCXX_ASSERTIONS` без патча; флаг в `apus build` окончательно не
   включается, код криптоадаптеров остаётся на `std::string`. ADR 0018,
   `docs/development.md`, план и исследование 366 исправлены (#644).
+- Правило об отказе от `_GLIBCXX_ASSERTIONS` зафиксировано в `AGENTS.md`,
+  ADR 0018, `docs/development.md`, `docs/research/366-hardening-flags.md`,
+  `docs/plan/parser3-apus.md` и `upstream-patches/README.md`: отклонены
+  локальный `PA_CHECK_REGULAR_ALLOC_UNAVAILABLE` и переход криптоадаптеров,
+  политики `apus_crypto_policy` и криптоядра на `String`/`gc_allocator`,
+  а форк не меняет `pa_memory.h` в upstream (#662).
 - Добавлен standalone-патч `0006-base64-signed-overflow`: в `pa_base64_decode`
   накопитель `saved` стал `unsigned int` и сбрасывается после группы
   и паддинга, что устраняет переполнение `signed int` и неверное декодирование

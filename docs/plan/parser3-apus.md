@@ -424,7 +424,7 @@ P3C и JWT не дублируют друг друга:
 
 ## Закрытые решения
 
-- `_GLIBCXX_ASSERTIONS`: standalone-патч `0004-new-delete-abort` отклонён upstream 28 декабря 2026 года и выведен из активных; флаг окончательно не включается, криптоадаптеры остаются на `std::string` (ADR 0018, ADR 0013, #644).
+- `_GLIBCXX_ASSERTIONS`: standalone-патч `0004-new-delete-abort` отклонён upstream 28 декабря 2026 года и выведен из активных; вариант upstream с `PA_CHECK_REGULAR_ALLOC_UNAVAILABLE` в `apus_crypto.C`/`apus_legacy.C` тоже отклонён, флаг окончательно не включается, криптоадаптеры остаются на `std::string` (ADR 0018, ADR 0013, #644, #662).
 - Q30: тип результата `aes-decrypt` — вариант (a). Конверт хранит `dtype` (`String`/`VFile-binary`/`VFile-text`), `decrypt` возвращает тот же тип; вывод помечается tainted.
 - Taint: `aes-encrypt` и `aes-decrypt` помечают результат как `L_TAINTED`/`set_binary(true, ...)`, как `^string:base64`.
 - Q31: публичной функции `validate` нет. Строгий `parse_envelope()` внутри `aes-decrypt`; невалидный конверт → исключение. Тесты на битые конверты обязательны.
