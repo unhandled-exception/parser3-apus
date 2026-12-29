@@ -366,7 +366,12 @@ public:
 
 	/// remove all elements
 	void clear() {
-		if(allocates_index==0) {
+#ifdef HASH_ORDER
+		bool keep_refs=allocates_index==0;
+#else
+		bool keep_refs=allocates_index==0 || active_iterators;
+#endif
+		if(keep_refs) {
 			memset(refs, 0, sizeof(Pair*)*allocated);
 		} else {
 			Pair **old_refs=refs;
@@ -740,7 +745,7 @@ public:
 		HASH_FOR_EACH
 			if(callback(String::Body(pair->key, pair->code), pair->value, info))
 				return pair->value;
-		return V(0);
+		return V();
 	}
 
 #else //HASH_CODE_CACHING
@@ -785,7 +790,7 @@ public:
 		HASH_FOR_EACH
 			if(callback(pair->key, pair->value, info))
 				return pair->value;
-		return V(0);
+		return V();
 	}
 
 	/// rename $.from[] to $.to[]
@@ -853,6 +858,11 @@ public:
 			--fhash.active_iterators;
 		}
 
+	private:
+		Iterator(const Iterator&);
+		Iterator& operator=(const Iterator&);
+
+	public:
 		void next() {
 			if(fcurrent=fcurrent->link)
 				return;

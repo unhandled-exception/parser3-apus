@@ -30,7 +30,7 @@ Charsets pa_charsets;
 
 // methods
 
-Charsets::Charsets() {
+void Charsets::init() {
 	put(pa_UTF8_charset.NAME(), &pa_UTF8_charset);
 	put(latin1_charset.NAME(), &latin1_charset);
 	put("US-ASCII", &latin1_charset);

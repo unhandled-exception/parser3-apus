@@ -23,7 +23,8 @@
 class Charsets: public HashString<Charset*> {
 public:
 
-	Charsets();
+	/// registers built-in charsets; called from pa_globals_init after the hash key is ready
+	void init();
 
 	Charset& get(String::Body ANAME);
 	Charset& get_direct(const char *ANAME);

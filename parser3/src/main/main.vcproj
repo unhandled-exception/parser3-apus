@@ -257,6 +257,9 @@
 			RelativePath=".\pa_globals.C">
 		</File>
 		<File
+			RelativePath=".\pa_hash_key.C">
+		</File>
+		<File
 			RelativePath="..\include\pa_globals.h">
 		</File>
 		<File
@@ -267,6 +270,9 @@
 		</File>
 		<File
 			RelativePath="..\include\pa_hash.h">
+		</File>
+		<File
+			RelativePath="..\include\pa_siphash.h">
 		</File>
 		<File
 			RelativePath="..\include\pa_inline_hash.h">

@@ -21,8 +21,7 @@ extern "C" {
 #include "pa_sapi.h"
 #include "pa_xml_io.h"
 #include "pa_common.h"
-#include "pa_siphash.h"
-#include "pa_random.h"
+#include "pa_charsets.h"
 #include "pa_symbols.h"
 
 #include "pa_cache_managers.h"
@@ -37,25 +36,6 @@ volatile const char * IDENT_PA_GLOBALS_C="$Id: pa_globals.C,v 1.224 2026/10/30 0
 //#define PA_DEBUG_XML_GC_MEMORY
 
 // globals
-
-static uint64_t hash_key[2];
-static bool hash_key_initialized=false;
-
-// String::Body caches hash codes, so the key is generated once per process image
-// before the first hash. CGI, Apache and ISAPI initialize it after fork; httpd
-// PARALLEL workers inherit the parent key together with inherited hash caches.
-void pa_hash_init() {
-	if(hash_key_initialized)
-		return;
-	random_secure(hash_key, sizeof(hash_key));
-	hash_key_initialized=true;
-}
-
-const uint64_t *pa_hash_key() {
-	if(!hash_key_initialized)
-		pa_hash_init();
-	return hash_key;
-}
 
 short hex_value[0x100] = {
 	  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
@@ -269,8 +249,13 @@ void pa_globals_init() {
 	GC_set_abort_func(pa_GC_abort_func);
 #endif
 
-	// keyed hash secret; random_secure throws if the CSPRNG is unavailable
+	// keyed hash secret; random_secure throws if the CSPRNG is unavailable.
+	// Must run before any table is filled: String::Body caches hash codes,
+	// so the key is generated once per process. CGI, Apache and ISAPI call
+	// pa_globals_init after fork; httpd PARALLEL children inherit the parent
+	// key together with inherited hash caches.
 	pa_hash_init();
+	pa_charsets.init();
 
 	// init socks
 	pa_socks_init();
