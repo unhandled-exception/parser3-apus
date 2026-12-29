@@ -183,6 +183,13 @@ if errorlevel 1 exit /b 1
 build\test_version.exe
 if errorlevel 1 exit /b 1
 
+cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_version_lto.obj unit\test_version_lto.C
+if errorlevel 1 exit /b 1
+link /nologo /OUT:build\test_version_lto.exe build\test_version_lto.obj
+if errorlevel 1 exit /b 1
+build\test_version_lto.exe
+if errorlevel 1 exit /b 1
+
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %OPENSSL_CL_FLAGS% /Fo:build\pa_os.obj parser3\src\main\pa_os.C
 if errorlevel 1 exit /b 1
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_timer.obj unit\test_timer.C

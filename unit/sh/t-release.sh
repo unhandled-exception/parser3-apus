@@ -22,10 +22,16 @@ escaped=$(printf '%s' "$version" | sed 's/\./\\./g')
 top=$(sed -n '/^## /{p;q;}' CHANGELOG.md)
 
 # A released VERSION must be documented as a dated section with its own
-# compare link, and README must show how to check the matching tag out.
+# compare link, and README must show how to check the matching tag out. The
+# first post-release PR may add [Не выпущено] above it before VERSION is
+# bumped to the next -dev line.
 if [ "$released" -eq 1 ]; then
-	printf '%s\n' "$top" | grep -Eq "^## \[$escaped\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" ||
-		fail "CHANGELOG: top section is not dated [$version]"
+	if ! printf '%s\n' "$top" | grep -Eq "^## \[$escaped\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$"; then
+		printf '%s\n' "$top" | grep -Fxq '## [Не выпущено]' ||
+			fail "CHANGELOG: top section is neither [Не выпущено] nor dated [$version]"
+		grep -Eq "^## \[$escaped\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md ||
+			fail "CHANGELOG: no dated section [$version]"
+	fi
 	grep -q "^\[$escaped\]: http" CHANGELOG.md ||
 		fail "CHANGELOG: no [$version] compare link"
 	grep -Fq -- "--branch v$version" README.md ||

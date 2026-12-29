@@ -5,13 +5,19 @@
 # The tracked archives in lib_src/ are never patched; the provider sources are
 # assembled from lib_src/ archives into a disposable build directory.
 #
-# The OpenSSL flag set is the compact profile confirmed by the T8b spike
-# (docs/adr/0021-vendored-openssl-gost.md): EC family, threads/thread-pool,
-# secure-memory, DSO/module, Argon2 and BLAKE2 stay enabled; TLS/service
-# features and optional algorithms are disabled. no-deprecated breaks
-# gost-engine v3.0.5 (EC_KEY is gone), so deprecated stays enabled. no-engine
-# and no-legacy are compatible with the provider-only gost build.
-APUS_OPENSSL_FLAGS=$(cat "$ROOT/tools/apus/openssl-flags.txt")
+# The OpenSSL flag set keeps the full exported OpenSSL 3.x ABI
+# (docs/adr/0021-vendored-openssl-gost.md): only build-time reductions
+# (no-tests/no-apps/no-docs) are allowed. The vendored libcrypto.so.3 shares
+# its SONAME with the system libcrypto, so symbol-removing flags break system
+# libraries such as libssl.so.3 loaded through dlopen (for example libcurl).
+APUS_OPENSSL_FLAGS=$(awk '
+	{
+		sub(/#.*/, "")
+		for (i = 1; i <= NF; i++)
+			printf "%s%s", (n++ ? " " : ""), $i
+	}
+	END { if (n) print "" }
+' "$ROOT/tools/apus/openssl-flags.txt")
 
 # libprov v3.0.5 submodule commit (provider-corner/libprov).
 APUS_LIBPROV_COMMIT=d5d381f71c90fe0c91f861784b715b189554f1f2

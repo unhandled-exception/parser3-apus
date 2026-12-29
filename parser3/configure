@@ -714,6 +714,7 @@ APACHE_INC
 APACHE
 OPENSSL_LIBS
 OPENSSL_INCLUDES
+APUS_LTO
 APUS_GOST_ENGINE_VERSION
 APUS_OPENSSL_VERSION
 OPENSSL_DIR
@@ -891,6 +892,7 @@ CFLAGS
 OPENSSL_DIR
 APUS_OPENSSL_VERSION
 APUS_GOST_ENGINE_VERSION
+APUS_LTO
 LT_SYS_LIBRARY_PATH
 CXXCPP'
 ac_subdirs_all='src/lib/ltdl'
@@ -1601,6 +1603,7 @@ Some influential environment variables:
               vendored OpenSSL version
   APUS_GOST_ENGINE_VERSION
               vendored gost-engine version
+  APUS_LTO    set by apus build when LTO is enabled
   LT_SYS_LIBRARY_PATH
               User-defined run-time library search path.
   CXXCPP      C++ preprocessor
@@ -7313,6 +7316,11 @@ printf "%s\n" "#define APUS_OPENSSL_VERSION $APUS_OPENSSL_VERSION" >>confdefs.h
 
 printf "%s\n" "#define APUS_GOST_ENGINE_VERSION $APUS_GOST_ENGINE_VERSION" >>confdefs.h
 
+if test -n "$APUS_LTO"; then
+
+printf "%s\n" "#define APUS_LTO 1" >>confdefs.h
+
+fi
 
 OPENSSL_INCLUDES="-I$OPENSSL_DIR/include"
 OPENSSL_LIBS="-L$OPENSSL_DIR/lib -lcrypto"

@@ -13,7 +13,7 @@ set "PREFIX=%ROOT%\lib\openssl"
 set "PREFIX_FLAG=%PREFIX:\=/%"
 
 set "OPENSSL_FLAGS="
-for /f "usebackq delims=" %%L in ("%ROOT%\tools\apus\openssl-flags.txt") do set "OPENSSL_FLAGS=%%L"
+for /f "usebackq eol=# delims=" %%L in ("%ROOT%\tools\apus\openssl-flags.txt") do set "OPENSSL_FLAGS=%%L"
 if not defined OPENSSL_FLAGS (
 	echo build-openssl: cannot read tools\apus\openssl-flags.txt 1>&2
 	exit /b 1

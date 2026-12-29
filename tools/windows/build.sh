@@ -246,6 +246,7 @@ echo "--- configuring parser3 ---"
 OPENSSL_DIR="$LIB/openssl" \
 APUS_OPENSSL_VERSION="$OPENSSL_VERSION" \
 APUS_GOST_ENGINE_VERSION="$GOST_ENGINE_VERSION" \
+APUS_LTO="$build_lto" \
 CFLAGS="$CFLAGS" CXXFLAGS="$CXXFLAGS" LDFLAGS="$link_flags" ./configure \
 	--prefix="$BUILD/install" \
 	--with-gc="$LIB/gc/lib" \
@@ -290,6 +291,16 @@ case "$version_line" in
 	*" gost-engine/"*) ;;
 	*) die "parser3.exe was built without the gost-engine feature token: $version_line" ;;
 esac
+if [ -n "$build_lto" ]; then
+	case "$version_line" in
+		*" lto "*) ;;
+		*) die "parser3.exe was built without the lto feature token: $version_line" ;;
+	esac
+else
+	case "$version_line" in
+		*" lto "*) die "parser3.exe was built with the lto feature token without --lto: $version_line" ;;
+	esac
+fi
 copy_runtime_dll_pattern() {
 	_pattern=$1
 	_found=

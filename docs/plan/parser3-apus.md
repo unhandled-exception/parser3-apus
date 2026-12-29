@@ -260,7 +260,7 @@
 | T7 | `feature/<iid>-upstream` | `upstream-proposal` от `parser3-base`, патч-серия `--relative=parser3`; проверить исключения из `docs/agents/upstream-patch.md`; **on hold** — по особому распоряжению (T11 закрыт) |
 | T8 | — | зонтик: ГОСТ в `apus/crypto` и вендоринг OpenSSL; T8a–T8e закрыты, API закреплён в #551 (done) |
 | T8a | — | `apus/crypto`: токен из файла в decrypt-методах (`aesDecrypt` и `gostDecrypt` принимают строку или `VFile`, общий `get_token`); done (#363) |
-| T8b | — | вендоринг OpenSSL 3.5.10 + `gost-engine` v3.0.5, компактная сборка, `bin/lib` (Unix) / DLL рядом с `.exe` (Windows), отказ от системного OpenSSL, стандартные имена библиотек, токены версий `openssl/<ver>` и `gost-engine/<ver>`, ADR 0021 и CVE-политика; done (#519) |
+| T8b | — | вендоринг OpenSSL 3.5.10 + `gost-engine` v3.0.5, `bin/lib` (Unix) / DLL рядом с `.exe` (Windows), отказ от системного OpenSSL, стандартные имена библиотек, токены версий `openssl/<ver>` и `gost-engine/<ver>`, ADR 0021 и CVE-политика; полный ABI `libcrypto` вместо компактного набора (#671); done (#519) |
 | T8c | — | ГОСТ Кузнечик-MGM в `apus/crypto`: `gostEncrypt`/`gostDecrypt`, P3C `algo=3`, `tokenInfo.decryptMethod=gostDecrypt`, ленивый провайдер и ошибки OpenSSL; done (#520) |
 | T8d | — | `apus/crypto:digest`: паритет с `math:digest` (`md5`/`sha1`/`sha256`/`sha512`) + `streebog-256`/`streebog-512`, HMAC поверх `EVP_MD`, golden-сравнение с `math:digest`; done (#521) |
 | T8e | — | `apus/crypto`: Argon2id на OpenSSL `EVP_KDF` `ARGON2ID`, удаление вендорного `parser3/src/lib/argon2`, `threads=1` на первом шаге, контракт PHC/лимитов/ошибок без изменений; done (#523) |

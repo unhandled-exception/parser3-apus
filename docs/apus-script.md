@@ -77,7 +77,7 @@
 | `--rebuild` | Удалить `build/`, `lib/` и `$PREFIX/bin/lib`, затем собрать. |
 | `--verify` | Пересобрать вендорные библиотеки с нуля (контрольные суммы проверяются всегда). |
 | `--print-config` | Вывести строку `build:` и версии вендорных OpenSSL и `gost-engine`, затем выйти. |
-| `--lto` | Включить LTO только для C++-сборки Parser3; вендорные библиотеки собираются без LTO. |
+| `--lto` | Включить LTO только для C++-сборки Parser3; вендорные библиотеки собираются без LTO, в строку версии добавляется токен `lto`. |
 
 Остальные аргументы передаются в `parser3/configure`, например `--disable-safe-mode`. Опции, которыми управляет `apus build`, передать нельзя: `--sysconfdir`, `--datadir`, `--datarootdir`, `--libdir`, `--bindir`, `--sbindir`, `--libexecdir`, `--exec-prefix`, `--with-gc`, `--with-pcre`, `--with-xml`, `--with-mailreceive=`, `--with-amqp=`, `--with-redis=`, `--disable-shared`, `--enable-shared`, `--with-pic`, `--with-included-ltdl`.
 

@@ -8,6 +8,16 @@
 
 **Изменено 2026-12-25 (#551):** методы `versions`, `gostAvailable` и `opensslVersion` удалены: версии и доступность провайдера отдаёт статическое поле `${apus/crypto:versions}` с полями `openssl`, `gostEngine` и `gostAvailable`; чтение поля лениво загружает провайдер. Инспектор `p3cInfo` переименован в `tokenInfo`.
 
+**Дополнение 2026-12-29 (#671):** вендорная `libcrypto.so.3` собирается с
+`shared no-tests no-apps no-docs`, то есть с полным экспортируемым ABI
+OpenSSL 3.x; флаги, вырезающие символы или функциональность, запрещены.
+Компактный набор с `no-ocsp` и другими `no-*` ломал системную
+`libssl.so.3`, которую через `dlopen` загружает системный `libcurl`: она
+делит SONAME `libcrypto.so.3` с вендорной и при загрузке получает её вместо
+системной (`undefined symbol: OCSP_RESPID_free, version OPENSSL_3.0`).
+`no-asm` остаётся только в MSVC-помощнике; раскладка `bin/lib` и `gostprov`
+не меняются. Совместимость ABI проверяет `tools/apus/check-openssl-abi.sh`.
+
 **Дополнение 2026-12-25 (T8c, #520):** ГОСТ Кузнечик-MGM (Кузнечик —
 ГОСТ Р 34.12-2015, RFC 7801; MGM — Р 1323565.1.026-2019, RFC 9058) добавлен
 в `apus/crypto` через `gostprov`; провайдер загружается лениво на первом
@@ -47,9 +57,9 @@ Argon2 KDF и других нужных функций), а сборка с �
 - **Лицензии.** OpenSSL и `gost-engine` распространяются под Apache-2.0,
   `libprov` — под CC0-1.0. Это отдельные вендоренные компоненты, а не смена
   лицензии дерева: границы и уведомления дополнены в ADR 0016.
-- **Сборка OpenSSL.** `./apus build` собирает OpenSSL из архива с `shared`,
-  `no-tests no-apps no-docs` и компактным набором флагов (ниже); в поставку
-  входит только `libcrypto`. `libssl` собирается только потому, что её
+- **Сборка OpenSSL.** `./apus build` собирает OpenSSL из архива с
+  `shared no-tests no-apps no-docs` (полный ABI, ниже); в поставку входит
+  только `libcrypto`. `libssl` собирается только потому, что её
   требует `find_package(OpenSSL)` у CMake `gost-engine`, и в `bin/lib` не
   копируется. Системный OpenSSL, `pkg-config` и `libssl-dev` не
   используются; `cmake` и `perl` обязательны всегда. Старые флаги
@@ -66,24 +76,24 @@ Argon2 KDF и других нужных функций), а сборка с �
   `-DGOST_BUILD_PROVIDER=ON`; собирается цель `gost_prov`. Без
   `no-apps` OpenSSL CLI не создаётся, поэтому `OPENSSL_PROGRAM-NOTFOUND` в
   выводе CMake ожидаем; сборке и загрузке провайдера CLI не нужен.
-- **Компактный набор флагов OpenSSL.**
+- **Набор флагов OpenSSL.**
 
   ```
   shared no-tests no-apps no-docs
-  no-dtls no-ssl3 no-tls1 no-tls1_1 no-tls1_3 no-srtp no-quic
-  no-srp no-ct no-comp no-ocsp no-cmp no-ts no-http no-sock no-dgram no-sctp
-  no-aria no-bf no-camellia no-cast no-des no-idea no-md4 no-mdc2
-  no-rc2 no-rc4 no-rc5 no-rmd160 no-seed no-whirlpool no-sm2 no-sm3 no-sm4
-  no-chacha no-poly1305 no-siv no-ocb no-dh no-dsa no-psk
-  no-async no-ui-console no-engine no-legacy no-weak-ssl-ciphers
   ```
 
-  Остаются включёнными EC-семейство целиком (`ec`, `ec2m`, `ecdh`, `ecdsa`, `ecx`), потоки и
-  thread-pool, secure-memory, DSO/module (нужны для загрузки `gostprov`),
-  `argon2` и `blake2` (Argon2id, T8e), а также AES, SHA-2/HMAC/HKDF и RAND для
-  существующего `apus/crypto`. `no-deprecated` не применяется: на
-  gost-engine v3.0.5 он ломает сборку (`EC_KEY` и `NID_grasshopper_ctr`
-  недоступны). `no-engine` и `no-legacy` с провайдером совместимы.
+  Вендорная `libcrypto.so.3` сохраняет полный экспортируемый ABI OpenSSL 3.x.
+  Её SONAME совпадает с системной `libcrypto.so.3`, поэтому она должна
+  экспортировать все OpenSSL-символы, которые запрашивают системные
+  библиотеки, загружаемые в процесс через `dlopen` (прежде всего системная
+  `libssl.so.3` из `libcurl`).
+  Флаги, вырезающие символы или функциональность (`no-ocsp`, `no-srp`,
+  `no-dtls`, `no-engine`, `no-legacy`, `no-*` алгоритмов и т. п.), запрещены.
+  Включены EC-семейство целиком, потоки и thread-pool, secure-memory,
+  DSO/module (нужны для загрузки `gostprov`), `argon2` и `blake2` (Argon2id,
+  T8e), AES, SHA-2/HMAC/HKDF, RAND и полный набор TLS/OCSP/engine API.
+  Флаг `no-deprecated` не применяется отдельно: на gost-engine v3.0.5 он
+  ломает сборку, `EC_KEY` и `NID_grasshopper_ctr` недоступны.
 - **Спайк T8b (Linux/arm64, Debian 12, gcc 12).** Сборка OpenSSL заняла
   около 36 с, `gost_prov` — около 3 с. После `strip`:
 
@@ -98,8 +108,9 @@ Argon2 KDF и других нужных функций), а сборка с �
   gost-engine 10 проходят; `test_pkcs12_rfc9337-with-provider` падает с
   `cipher has no object identifier` и на минимальном наборе флагов тоже
   (особенность OpenSSL 3.5.10 с провайдерным шифром, не следствие
-  компактного набора). `no-deprecated` подтверждённо ломает сборку;
-  `no-engine` и `no-legacy` оставлены в наборе.
+  компактного набора). `no-deprecated` подтверждённо ломает сборку. Спайк
+  сравнивал компактный набор; компактный набор отклонён дополнением #671,
+  в текущем наборе только `shared no-tests no-apps no-docs`.
 - **Раскладка.** Unix: `bin/parser3`, `bin/lib/libcrypto.so.3` (macOS —
   `libcrypto.3.dylib`) и `bin/lib/gostprov.so` (macOS — `gostprov.dylib`);
   RPATH бинарника — `$ORIGIN/lib` (`@loader_path/lib` на macOS), install
@@ -159,9 +170,16 @@ Argon2 KDF и других нужных функций), а сборка с �
   провайдера, а поставка с `bin/lib` и RPATH проще и проверяемее.
 - **Включить `no-deprecated` ради размера.** Отклонено: спайк показал, что
   gost-engine v3.0.5 не собирается без deprecated API.
-- **Убрать `no-engine` и/или `no-legacy` на всякий случай.** Оставлены
-  выключенными: спайк подтвердил сборку провайдера, загрузку и 10 из 11
-  тестов gost-engine; включение вернуло бы неиспользуемый код в размер.
+- **Убрать `no-engine` и/или `no-legacy` на всякий случай (спайк T8b).**
+  В спайке оставлены выключенными: он подтвердил сборку провайдера, загрузку
+  и 10 из 11 тестов gost-engine; включение вернуло бы неиспользуемый код в
+  размер. Дополнение #671 отклонило весь компактный набор, поэтому в текущем
+  наборе оба флага не применяются.
+- **Компактный набор флагов `no-*` ради размера.** Отклонён (#671): SONAME
+  вендорной `libcrypto.so.3` совпадает с системной, поэтому она подменяет её
+  для системных библиотек, загружаемых через `dlopen`; из-за вырезанных
+  `no-ocsp` символов системная `libssl.so.3` из `libcurl` падает при загрузке.
+  Цена полного ABI — около 1,7 МБ `libcrypto` после `strip` (таблица спайка).
 
 ## Последствия
 
@@ -170,6 +188,10 @@ Argon2 KDF и других нужных функций), а сборка с �
   кэше `lib/openssl`.
 - `libssl` и `gost-engine` engine-режим не поставляются; в поставке только
   `libcrypto` и `gostprov`.
+- Вендорная `libcrypto.so.3` сохраняет полный экспортируемый ABI OpenSSL 3.x
+  и совместима с системными библиотеками, рассчитанными на
+  `libssl.so.3`/`libcrypto.so.3`; после `strip` `libcrypto` занимает около
+  5,8 МБ.
 - Обновление OpenSSL 3.5 LTS — замена архива и `SHA256SUMS`, затем `./apus
   build --verify` и тесты; security-обновления выходят патч-релизом Apus.
 - Уведомления о лицензиях и границы смешанного лицензирования описаны в

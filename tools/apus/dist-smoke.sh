@@ -17,7 +17,8 @@ usage() {
 Usage: tools/apus/dist-smoke.sh --platform PLATFORM --archive FILE
 
 Extracts the archive into a temporary directory and checks the expected
-version, charsets, a minimal Parser3 script and the vendored crypto libraries.
+version, charsets, a minimal Parser3 script, the vendored crypto libraries and
+(on Linux) that the system libcurl loads against the vendored libcrypto.
 EOF
 }
 
@@ -129,6 +130,10 @@ case "$help" in
 	*" gost-engine/"*) ;;
 	*) die "parser3 -h has no gost-engine/ feature token" ;;
 esac
+case "$help" in
+	*" lto "*) ;;
+	*) die "parser3 -h has no lto feature token" ;;
+esac
 
 printf 'ok\n' > "$dir/smoke-minimal.p"
 if ! minimal=$(cd "$dir" && "$bin" smoke-minimal.p 2>&1); then
@@ -147,6 +152,25 @@ fi
 case "$crypto" in
 	*gost-ok*) ;;
 	*) die "vendored crypto provider did not load: $crypto" ;;
+esac
+
+case "$platform" in
+	linux-x86_64)
+		cat > "$dir/smoke-curl.p" <<'SCRIPT'
+^curl:version[]
+SCRIPT
+		if ! curl_version=$(cd "$dir" && "$bin" smoke-curl.p 2>&1); then
+			die "curl smoke script failed: $curl_version"
+		fi
+		case "$curl_version" in
+			*"libcurl/"*) ;;
+			*) die "curl smoke did not load system libcurl: $curl_version" ;;
+		esac
+		case "$curl_version" in
+			*"OpenSSL/"*) ;;
+			*) die "curl smoke loaded libcurl without OpenSSL: $curl_version" ;;
+		esac
+		;;
 esac
 
 echo "smoke: OK ($platform)"
