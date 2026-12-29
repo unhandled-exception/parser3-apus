@@ -71,7 +71,7 @@ endif
 ifeq ($(UNAME_S),Darwin)
 TEST_DIGEST_WIPE_LDFLAGS := -Wl,-interposable
 endif
-SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_apus_utf8 test_apus_string_body test_apus_hash test_version
+SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_apus_utf8 test_apus_string_body test_apus_hash test_pa_hash_key test_version
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))
 SIMPLE_CXX_TESTS += test_timer
@@ -170,6 +170,7 @@ $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(C_TESTS))): $(BIN_DIR)/%$(EXEEXT
 $(BIN_DIR)/test_sha2$(EXEEXT): $(BUILD)/pa_sha2.o
 $(BIN_DIR)/test_sha2_unrolled$(EXEEXT): $(BUILD)/pa_sha2_uni.o
 $(BIN_DIR)/test_timer$(EXEEXT): $(BUILD)/pa_os.o
+$(BIN_DIR)/test_pa_hash_key$(EXEEXT): $(BUILD)/pa_hash_key.o
 
 $(BUILD)/pa_sha2.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
 	$(CC) $(DEPFLAGS) $(SHA2_CFLAGS) -c -o $@ $<
@@ -204,6 +205,12 @@ HASH_TEST_FLAGS += -DPA_CHECK_REGULAR_ALLOC_UNAVAILABLE
 endif
 
 $(BUILD)/test_apus_hash.o: test_apus_hash.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) $(HASH_TEST_FLAGS) -c -o $@ $<
+
+$(BUILD)/pa_hash_key.o: $(PARSER)/src/main/pa_hash_key.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) $(HASH_TEST_FLAGS) -c -o $@ $<
+
+$(BUILD)/test_pa_hash_key.o: test_pa_hash_key.C | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) $(HASH_TEST_FLAGS) -c -o $@ $<
 
 $(BUILD)/bench_apus_hash.o: bench_apus_hash.C | $(BUILD)

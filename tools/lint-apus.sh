@@ -54,6 +54,7 @@ unit/test_apus_crypto_policy.C
 unit/test_apus_utf8.C
 unit/test_apus_string_body.C
 unit/test_apus_hash.C
+unit/test_pa_hash_key.C
 unit/test_argon2.C
 unit/test_wipe.C
 unit/test_gost.C
@@ -132,9 +133,9 @@ for file in $TIDY_FILES; do
 			$CLANG_TIDY --quiet "$file" -- -std=c++17 -DHAVE_CONFIG_H -Iunit/config \
 				-Iparser3/src/include $CORE_INCLUDES $OPENSSL_INCLUDES $VERSION_DEFINES
 			;;
-		unit/test_apus_hash.C)
+		unit/test_apus_hash.C|unit/test_pa_hash_key.C)
 			$CLANG_TIDY --quiet "$file" -- -std=c++17 -DHAVE_CONFIG_H -Iunit/config \
-				-DPA_DEBUG_DISABLE_GC \
+				-DPA_DEBUG_DISABLE_GC -Iunit \
 				-Iparser3/src/include $CORE_INCLUDES $OPENSSL_INCLUDES $VERSION_DEFINES
 			;;
 		*)
