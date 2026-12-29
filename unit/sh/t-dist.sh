@@ -204,7 +204,7 @@ cat > "$smoke_input/parser3" <<EOF
 #!/bin/sh
 case "\${1-}" in
 	-h)
-		echo "Parser/$base-apus-$version (compiled on test) safe-mode xml openssl/3.5.10 gost-engine/3.0.5"
+		echo "Parser/$base-apus-$version (compiled on test) safe-mode xml mail lto openssl/3.5.10 gost-engine/3.0.5"
 		exit 0
 		;;
 esac
@@ -228,6 +228,32 @@ assert_exit 0 sh "$ROOT/tools/apus/dist-smoke.sh" --platform linux-x86_64 --arch
 assert_contains "$LAST_OUTPUT" "smoke: OK" "smoke success"
 assert_exit 1 env FAKE_CURL_FAIL=1 sh "$ROOT/tools/apus/dist-smoke.sh" --platform linux-x86_64 --archive "$smoke_archive"
 assert_contains "$LAST_OUTPUT" "curl smoke" "smoke curl failure rejected"
+
+# Release archives are built with --lto, so the lto feature token is required.
+no_lto_input="$TMP_ROOT/smoke-no-lto-bin"
+make_unix_input "$no_lto_input"
+cat > "$no_lto_input/parser3" <<EOF
+#!/bin/sh
+case "\${1-}" in
+	-h)
+		echo "Parser/$base-apus-$version (compiled on test) safe-mode xml openssl/3.5.10 gost-engine/3.0.5"
+		exit 0
+		;;
+esac
+if grep -q 'curl:version' "\$1" 2>/dev/null; then
+	echo "libcurl/8.0.0 OpenSSL/3.0.0"
+elif grep -q gostAvailable "\$1" 2>/dev/null; then
+	echo gost-ok
+else
+	echo ok
+fi
+EOF
+chmod +x "$no_lto_input/parser3"
+no_lto_out="$TMP_ROOT/smoke-no-lto-dist"
+assert_exit 0 "$ROOT/apus" dist --platform linux-x86_64 --input "$no_lto_input" --output "$no_lto_out"
+no_lto_archive="$no_lto_out/apus-$version-linux-x86_64.tar.gz"
+assert_exit 1 sh "$ROOT/tools/apus/dist-smoke.sh" --platform linux-x86_64 --archive "$no_lto_archive"
+assert_contains "$LAST_OUTPUT" "lto" "smoke missing lto token rejected"
 
 # A missing required file makes the smoke check fail.
 broken="$TMP_ROOT/broken.tar.gz"

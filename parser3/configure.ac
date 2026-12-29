@@ -472,6 +472,7 @@ AC_ARG_WITH([system-openssl], [], [
 AC_ARG_VAR([OPENSSL_DIR], [vendored OpenSSL prefix with include/ and lib/])
 AC_ARG_VAR([APUS_OPENSSL_VERSION], [vendored OpenSSL version])
 AC_ARG_VAR([APUS_GOST_ENGINE_VERSION], [vendored gost-engine version])
+AC_ARG_VAR([APUS_LTO], [set by apus build when LTO is enabled])
 
 if test -z "$OPENSSL_DIR" || test ! -f "$OPENSSL_DIR/include/openssl/evp.h"; then
     AC_MSG_ERROR([OpenSSL is vendored from lib_src/ and built by apus build; OPENSSL_DIR must point at its prefix])
@@ -481,6 +482,9 @@ if test -z "$APUS_OPENSSL_VERSION" || test -z "$APUS_GOST_ENGINE_VERSION"; then
 fi
 AC_DEFINE_UNQUOTED([APUS_OPENSSL_VERSION], [$APUS_OPENSSL_VERSION], [vendored OpenSSL version])
 AC_DEFINE_UNQUOTED([APUS_GOST_ENGINE_VERSION], [$APUS_GOST_ENGINE_VERSION], [vendored gost-engine version])
+if test -n "$APUS_LTO"; then
+    AC_DEFINE([APUS_LTO], [1], [LTO is enabled for the Parser3 C++ build])
+fi
 
 OPENSSL_INCLUDES="-I$OPENSSL_DIR/include"
 OPENSSL_LIBS="-L$OPENSSL_DIR/lib -lcrypto"

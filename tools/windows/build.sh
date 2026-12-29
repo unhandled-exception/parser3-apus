@@ -239,13 +239,17 @@ link_flags=${LDFLAGS-}
 if [ -n "$build_lto" ]; then
 	CXXFLAGS="$CXXFLAGS $LTO_CXXFLAGS"
 	link_flags="${link_flags:+$link_flags }$LTO_LDFLAGS"
+	APUS_LTO=1
 	echo "--- lto: $LTO_CXXFLAGS / $LTO_LDFLAGS ---"
+else
+	APUS_LTO=
 fi
 
 echo "--- configuring parser3 ---"
 OPENSSL_DIR="$LIB/openssl" \
 APUS_OPENSSL_VERSION="$OPENSSL_VERSION" \
 APUS_GOST_ENGINE_VERSION="$GOST_ENGINE_VERSION" \
+APUS_LTO="$APUS_LTO" \
 CFLAGS="$CFLAGS" CXXFLAGS="$CXXFLAGS" LDFLAGS="$link_flags" ./configure \
 	--prefix="$BUILD/install" \
 	--with-gc="$LIB/gc/lib" \
@@ -290,6 +294,12 @@ case "$version_line" in
 	*" gost-engine/"*) ;;
 	*) die "parser3.exe was built without the gost-engine feature token: $version_line" ;;
 esac
+if [ -n "$build_lto" ]; then
+	case "$version_line" in
+		*" lto "*|*" lto"*) ;;
+		*) die "parser3.exe was built without the lto feature token: $version_line" ;;
+	esac
+fi
 copy_runtime_dll_pattern() {
 	_pattern=$1
 	_found=

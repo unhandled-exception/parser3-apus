@@ -130,6 +130,10 @@ case "$help" in
 	*" gost-engine/"*) ;;
 	*) die "parser3 -h has no gost-engine/ feature token" ;;
 esac
+case "$help" in
+	*" lto "*) ;;
+	*) die "parser3 -h has no lto feature token" ;;
+esac
 
 printf 'ok\n' > "$dir/smoke-minimal.p"
 if ! minimal=$(cd "$dir" && "$bin" smoke-minimal.p 2>&1); then

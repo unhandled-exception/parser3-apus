@@ -46,6 +46,20 @@ if ! "$BIN" -h 2>&1 | grep -q ' gost-engine/'; then
 	echo "version output has no 'gost-engine/' feature token" >&2
 	exit 1
 fi
+case " $flags " in
+	*" --lto "*)
+		if ! "$BIN" -h 2>&1 | grep -q ' lto '; then
+			echo "version output has no 'lto' feature token for --lto build" >&2
+			exit 1
+		fi
+		;;
+	*)
+		if "$BIN" -h 2>&1 | grep -q ' lto '; then
+			echo "version output has 'lto' feature token without --lto" >&2
+			exit 1
+		fi
+		;;
+esac
 if ! ldd "$BIN" | grep -q '/work/bin/lib/libcrypto'; then
 	echo "$BIN does not load libcrypto from /work/bin/lib" >&2
 	ldd "$BIN" >&2

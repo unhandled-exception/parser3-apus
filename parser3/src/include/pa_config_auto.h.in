@@ -6,6 +6,9 @@
 /* vendored gost-engine version */
 #undef APUS_GOST_ENGINE_VERSION
 
+/* LTO is enabled for the Parser3 C++ build */
+#undef APUS_LTO
+
 /* vendored OpenSSL version */
 #undef APUS_OPENSSL_VERSION
 

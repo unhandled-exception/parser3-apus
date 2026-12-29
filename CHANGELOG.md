@@ -18,6 +18,14 @@
   smoke-проверка загрузки системного `libcurl` в `dist-smoke.sh`, правило в
   ADR 0021 и обновлены `lib_src/README.md`, `tools/apus/vendored.sh` (#671).
 
+### Изменено
+
+- При сборке с `--lto` в строку версии (`parser3 -h`, `$env:PARSER_VERSION`)
+  добавляется токен `lto` перед `openssl/<ver>`; `apus build --lto` и
+  `tools/windows/build.sh --lto` передают `configure` `APUS_LTO=1`, без
+  флага токена нет. `dist-smoke.sh` требует `lto` в релизных архивах,
+  `unit/test_version.C` проверяет согласованность макроса и токена (#671).
+
 ## [0.7.1] - 2026-12-29
 
 ### Изменено
