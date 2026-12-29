@@ -1,22 +1,26 @@
-From d94a0b4b71868ff65391e742547648311e49d2eb Mon Sep 17 00:00:00 2001
+From 989d3b0db16061aaeafa049fe36b57fa33bb2404 Mon Sep 17 00:00:00 2001
 From: Oleg Volchkov <oleg@volchkov.net>
-Date: Mon, 28 Dec 2026 10:50:00 +0300
-Subject: [PATCH] base64: avoid signed overflow of the decoder accumulator
+Date: Tue, 29 Dec 2026 10:03:45 +0300
+Subject: [PATCH] base64: fix decoder overflow and alphabet selection
 
 saved is shifted left by 6 bits per input character and was not reset
 after a completed group or padding, so signed int overflow is undefined
-behavior on strings longer than one group; with LTO the compiler can
-miscompile decoding. Make saved unsigned and reset it after a group
-and after padding.
+behavior on strings longer than one group. Make saved unsigned and reset
+it after a group and after padding.
+
+The rank table is also chosen by comparing the options.abc pointer with
+base64_alphabet. Under GCC LTO on Windows this comparison can be folded
+incorrectly, so URL-safe input is decoded with the standard alphabet or
+vice versa. Detect the URL-safe alphabet by its 62nd character instead.
 ---
- src/main/pa_base64.C | 4 +++-
- 1 file changed, 3 insertions(+), 1 deletion(-)
+ src/main/pa_base64.C | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
 
 diff --git a/src/main/pa_base64.C b/src/main/pa_base64.C
-index 38170755..b5506ac5 100644
+index 381707554..b7db95a90 100644
 --- a/src/main/pa_base64.C
 +++ b/src/main/pa_base64.C
-@@ -144,7 +144,7 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
+@@ -144,10 +144,10 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
  	uchar *outptr = out;
  	const uchar *inend = in + inlen;
  
@@ -24,7 +28,11 @@ index 38170755..b5506ac5 100644
 +	unsigned int saved = 0;
  	int state = 0;
  	
- 	uchar *abc_rank = options.abc == base64_alphabet ? gmime_base64_rank : gmime_base64_rank_url_safe;
+-	uchar *abc_rank = options.abc == base64_alphabet ? gmime_base64_rank : gmime_base64_rank_url_safe;
++	uchar *abc_rank = options.abc[62] == '-' ? gmime_base64_rank_url_safe : gmime_base64_rank;
+ 
+ 	/* convert 4 base64 bytes to 3 normal bytes */
+ 	while (inptr < inend) {
 @@ -184,6 +184,7 @@ size_t pa_base64_decode(const uchar *in, size_t inlen, uchar *out, Base64Options
  					*outptr++ = (uchar)(saved >> 2);
  				}
