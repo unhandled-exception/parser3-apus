@@ -55,7 +55,8 @@ if [ ! -f /work/bin/lib/gostprov.so ]; then
 	echo "vendored gostprov.so is missing from /work/bin/lib" >&2
 	exit 1
 fi
-echo "--- OpenSSL checks: version tokens, libcrypto and gostprov OK ---"
+sh /work/tools/apus/check-openssl-abi.sh /work/bin/lib/libcrypto.so.3
+echo "--- OpenSSL checks: version tokens, libcrypto ABI and gostprov OK ---"
 
 echo "--- summary ---"
 stat -c 'parser3_bytes: %s' "$BIN"

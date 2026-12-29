@@ -5,6 +5,19 @@
 релизная публикация для macOS arm64 временно приостановлена (ADR 0022,
 `docs/agents/release.md`).
 
+## [Не выпущено]
+
+### Исправлено
+
+- Вендорная `libcrypto.so.3` снова собирается с полным экспортируемым ABI
+  OpenSSL 3.x (`shared no-tests no-apps no-docs`): компактный набор с
+  `no-ocsp` и другими `no-*` подменял системную `libcrypto` для
+  `dlopen`-нутой системной `libssl.so.3` из `libcurl` и ломал `^curl`
+  ошибкой `undefined symbol: OCSP_RESPID_free, version OPENSSL_3.0`.
+  Добавлены проверка ABI в CI (`tools/apus/check-openssl-abi.sh`),
+  smoke-проверка загрузки системного `libcurl` в `dist-smoke.sh`, правило в
+  ADR 0021 и обновлены `lib_src/README.md`, `tools/apus/vendored.sh` (#671).
+
 ## [0.7.1] - 2026-12-29
 
 ### Изменено
@@ -696,6 +709,7 @@
   после миграции данных `cbc-no-iv`/pgcrypto; для новых данных используйте
   `apus/crypto:aes-encrypt`.
 
+[Не выпущено]: https://github.com/unhandled-exception/parser3-apus/compare/v0.7.1...apus-dev
 [0.7.1]: https://github.com/unhandled-exception/parser3-apus/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/unhandled-exception/parser3-apus/compare/v0.5.0...v0.6.0

@@ -73,6 +73,12 @@ jobs:
           ./apus test golden
       - name: Package linux-x86_64 archive
         run: ./apus dist --platform linux-x86_64 --input bin --output dist --strip
+      - name: Ensure system libcurl for smoke
+        run: |
+          if ! /sbin/ldconfig -p | grep -q 'libcurl\.so\.4'; then
+            sudo apt-get update
+            sudo apt-get install -y curl
+          fi
       - name: Smoke-test archive
         run: |
           sh tools/apus/dist-smoke.sh --platform linux-x86_64 \

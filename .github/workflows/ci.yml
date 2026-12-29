@@ -154,6 +154,8 @@ jobs:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
         run: ./apus test unit
+      - name: Check vendored libcrypto ABI against system libssl
+        run: sh tools/apus/check-openssl-abi.sh lib/openssl/lib/libcrypto.so.3
 
   # Shell tests for the harness: no Parser build, no Docker.
   harness-sh:

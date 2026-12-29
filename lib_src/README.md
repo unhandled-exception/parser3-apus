@@ -29,9 +29,13 @@ xmlsoft.org, SourceForge, GitHub) — см. таблицу ниже.
 
 OpenSSL 3.5 LTS и `gost-engine` вендорятся как отдельные компоненты (ADR 0021):
 
-- `openssl-3.5.10.tar.gz` — исходники OpenSSL 3.5.10. Apus собирает только
-  `libcrypto` (в поставку `libssl` не входит; она нужна только CMake
-  `gost-engine`), с флагами из `tools/apus/openssl-flags.txt`.
+- `openssl-3.5.10.tar.gz` — исходники OpenSSL 3.5.10. Apus собирает только
+  `libcrypto` (в поставку `libssl` не входит; она нужна только CMake
+  `gost-engine`), с флагами `shared no-tests no-apps no-docs` из
+  `tools/apus/openssl-flags.txt`. Вендорная `libcrypto.so.3` обязана сохранять
+  полный экспортируемый ABI OpenSSL 3.x: её SONAME совпадает с системной, и
+  она обслуживает системную `libssl.so.3`, загружаемую через `dlopen`
+  (например, из `libcurl`); флаги, вырезающие символы, запрещены (ADR 0021).
 - `gost-engine-3.0.5.tar.gz` — исходники `gost-engine` v3.0.5. Его CMake
   требует подкаталог `libprov`, поэтому `libprov-d5d381f.tar.gz` распаковывается
   в `libprov` распакованного дерева `engine-3.0.5` при сборке. Исходники не

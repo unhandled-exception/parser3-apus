@@ -208,7 +208,13 @@ case "\${1-}" in
 		exit 0
 		;;
 esac
-if grep -q gostAvailable "\$1" 2>/dev/null; then
+if grep -q 'curl:version' "\$1" 2>/dev/null; then
+	if [ "\${FAKE_CURL_FAIL-}" = 1 ]; then
+		echo "failed to load curl library: undefined symbol" >&2
+		exit 1
+	fi
+	echo "libcurl/8.0.0 OpenSSL/3.0.0"
+elif grep -q gostAvailable "\$1" 2>/dev/null; then
 	echo gost-ok
 else
 	echo ok
@@ -220,6 +226,8 @@ assert_exit 0 "$ROOT/apus" dist --platform linux-x86_64 --input "$smoke_input" -
 smoke_archive="$smoke_out/apus-$version-linux-x86_64.tar.gz"
 assert_exit 0 sh "$ROOT/tools/apus/dist-smoke.sh" --platform linux-x86_64 --archive "$smoke_archive"
 assert_contains "$LAST_OUTPUT" "smoke: OK" "smoke success"
+assert_exit 1 env FAKE_CURL_FAIL=1 sh "$ROOT/tools/apus/dist-smoke.sh" --platform linux-x86_64 --archive "$smoke_archive"
+assert_contains "$LAST_OUTPUT" "curl smoke" "smoke curl failure rejected"
 
 # A missing required file makes the smoke check fail.
 broken="$TMP_ROOT/broken.tar.gz"
