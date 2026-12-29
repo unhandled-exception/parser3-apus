@@ -148,6 +148,18 @@ Delete a branch (local and remote) as soon as its result is merged into `apus-de
 - Public names that `apus/*` classes define — methods, option hash keys, object fields and returned hash keys — use lowerCamelCase: the first part is lowercase even for abbreviations (`aesEncrypt`, `tokenInfo`), inner abbreviations are uppercase (`pgAESEncrypt`, `accountID`); format/algorithm string values, inherited upstream names and drop-in replacements such as `apus/zfile` keep their spelling (`docs/adr/0020-apus-method-camelcase.md`).
 - When a public `apus/*` API changes, update the `Parser3: ^apus/<class>:<method>` comments in `ref/python` and `ref/go` and the mapping table in `ref/README.md` in the same PR.
 
+### Build hardening
+
+`_GLIBCXX_ASSERTIONS` is not enabled in `apus build` and the fork does not
+pursue it (ADR 0018). Do not patch `parser3/src/include/pa_memory.h` or
+`new_disabled()`/`delete_disabled()`, do not define
+`PA_CHECK_REGULAR_ALLOC_UNAVAILABLE` in fork translation units, and do not add
+a standalone upstream patch for this. Do not move crypto adapters, policy, or
+the crypto core to Parser3 `String` or `gc_allocator<char>` either: adapters
+keep `std::string` with the standard allocator (ADR 0013). Revisit only if
+upstream changes the `pa_memory.h` policy or the project decides to enable the
+flag, in a separate ticket that revises ADR 0018 and ADR 0013.
+
 ### Secret hygiene
 
 - Temporary copies of secret material — secret/raw key, derived keys (PRK, enc/mac keys), plaintext and padded plaintext, passwords, the base64 form of a generated key — are wiped on every exit with `ScopedWipe`/`ScopedWipeBytes` from `pa_apus_crypto.h`.
