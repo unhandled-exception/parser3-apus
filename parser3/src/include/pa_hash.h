@@ -492,6 +492,10 @@ protected:
 
 	/// allocate larger buffer & rehash
 	void expand() {
+#ifndef HASH_ORDER
+		if(active_iterators)
+			return;
+#endif
 		if(allocates_index>=HASH_ALLOCATES_COUNT-1)
 			return;
 		rehash_to(allocates_index+1);

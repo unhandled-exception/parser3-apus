@@ -15,7 +15,7 @@ void random_secure(void *buffer, size_t size) {
 		bytes[i]=(unsigned char)(0x10+i);
 }
 
-// pa_hash_key.C links without pa_exception.C in the standalone unit build.
+// В отдельной unit-сборке pa_hash_key.C линкуется без pa_exception.C.
 Exception::Exception(): ftype(0), fproblem_source(0), fcomment(0) {}
 
 Exception::Exception(const char *atype, const String*, const char *acomment, ...):

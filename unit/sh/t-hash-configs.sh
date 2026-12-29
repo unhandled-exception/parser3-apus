@@ -47,8 +47,22 @@ static const char *const keys[]={
 	"k0", "k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8", "k9"
 };
 
-static void clear_during_iteration(const String::Body &, void *, HashString<void *> *hash) {
+static void clear_during_iteration(const String::Body &, void *, HASH_STRING<void *> *hash) {
 	hash->clear();
+}
+
+struct Insert_ctx {
+	HASH_STRING<void *> *hash;
+	const char *const *names;
+	int next;
+	int limit;
+};
+
+static void insert_during_iteration(const String::Body &, void *, Insert_ctx *ctx) {
+	if(ctx->next>=ctx->limit)
+		return;
+	ctx->hash->put(String::Body(ctx->names[ctx->next]), (void *)(size_t)(ctx->next+1));
+	ctx->next++;
 }
 
 int main() {
@@ -58,7 +72,7 @@ int main() {
 	if(!hash.remove(1) || hash.contains(1))
 		return 2;
 
-	HashString<void *> strings;
+	HASH_STRING<void *> strings;
 	if(strings.put(String::Body("key"), (void *)1)
 		|| strings.get("key")!=(void *)1)
 		return 3;
@@ -75,7 +89,7 @@ int main() {
 		return 7;
 
 	// clear() во время for_each не должен освобождать массив, по которому идёт обход.
-	HashString<void *> iterated;
+	HASH_STRING<void *> iterated;
 	for(int i=0; i<10; i++)
 		if(iterated.put(String::Body(keys[i]), (void *)(size_t)(i+1)))
 			return 8;
@@ -83,12 +97,12 @@ int main() {
 	if(iterated.count()!=0 || iterated.contains(String::Body("k0")))
 		return 9;
 
-	HashString<void *> iter2;
+	HASH_STRING<void *> iter2;
 	for(int i=0; i<10; i++)
 		if(iter2.put(String::Body(keys[i]), (void *)(size_t)(i+1)))
 			return 10;
 	{
-		HashString<void *>::Iterator it(iter2);
+		HASH_STRING<void *>::Iterator it(iter2);
 		if(!it)
 			return 11;
 		iter2.clear();
@@ -97,6 +111,19 @@ int main() {
 	}
 	if(iter2.count()!=0)
 		return 12;
+
+	// Вставка во время for_each не должна перестраивать массив под обходом.
+	HASH_STRING<void *> growing;
+	for(int i=0; i<3; i++)
+		if(growing.put(String::Body(keys[i]), (void *)(size_t)(i+1)))
+			return 13;
+	Insert_ctx ctx={&growing, keys, 3, 10};
+	growing.for_each(insert_during_iteration, &ctx);
+	if(ctx.next<6 || growing.count()!=ctx.next)
+		return 14;
+	for(int i=0; i<ctx.next; i++)
+		if(growing.get(String::Body(keys[i]))!=(void *)(size_t)(i+1))
+			return 15;
 	return 0;
 }
 EOF
