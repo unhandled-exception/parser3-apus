@@ -98,7 +98,7 @@ APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/build.sh
 
 ### Проверка линковки и брендирования
 
-После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в системе), что bundled-библиотеки слинкованы статически, а `libcrypto` загружается из `bin/lib`, а не из системы. Если контракт нарушен, сборка падает (`tools/apus/check-links.sh`). На Linux `tools/apus/check-openssl-abi.sh` дополнительно сверяет, что вендорная `libcrypto.so.3` экспортирует все OpenSSL-символы, которых требует системная `libssl.so.3`; проверка входит в CI и Docker-сборку, а release smoke загружает системный `libcurl` через `^curl:version[]`.
+После установки `apus build` проверяет через `otool -L`/`ldd` (где они есть в системе), что bundled-библиотеки слинкованы статически, а `libcrypto` загружается из `bin/lib`, а не из системы. Если контракт нарушен, сборка падает (`tools/apus/check-links.sh`). На Linux `tools/apus/check-openssl-abi.sh` дополнительно сверяет, что вендорная `libcrypto.so.3` экспортирует все OpenSSL-символы, которых требует системная `libssl.so.3`; проверка входит в CI и Docker-сборку, а Linux-вариант release smoke загружает системный `libcurl` с OpenSSL через `^curl:version[]`.
 
 Нативная сборка по умолчанию брендирована как Apus; upstream-версию собирает `PARSER_VERSION_FORK=0 ./apus build`. В Docker и CI по умолчанию собирается upstream-версия; fork-версию включает `PARSER_VERSION_FORK=1 ./docker/build.sh` (`3.5.2rc-apus-0.8.0-dev`).
 

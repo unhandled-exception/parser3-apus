@@ -29,6 +29,8 @@ assert_contains "$LAST_OUTPUT" "expected exactly one" "missing archive is explic
 mkdir -p "$TMP_ROOT/stamp"
 assert_exit 0 sh -c 'ROOT=$1; . "$1/tools/apus/vendored.sh"; printf "%s\n" "3.5.10 flags" > "$2/.apus-version"; vendored_stamp_matches "$2" "3.5.10 flags"' sh "$ROOT" "$TMP_ROOT/stamp"
 assert_exit 1 sh -c 'ROOT=$1; . "$1/tools/apus/vendored.sh"; vendored_stamp_matches "$2" "3.5.10 other"' sh "$ROOT" "$TMP_ROOT/stamp"
+assert_exit 0 sh -c 'ROOT=$1; . "$1/tools/apus/vendored.sh"; printf "%s" "$APUS_OPENSSL_FLAGS"' sh "$ROOT"
+assert_eq "$LAST_OUTPUT" "shared no-tests no-apps no-docs" "OpenSSL flags ignore comments"
 
 fakebin="$TMP_ROOT/fakebin"
 mkdir -p "$fakebin" "$TMP_ROOT/bin"

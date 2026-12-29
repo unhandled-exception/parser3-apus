@@ -540,7 +540,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 - Случайные значения приходят только из OpenSSL RAND: `RAND_priv_bytes` для ключей `genKey`, паролей `genPassword` и солей `argonCrypt`, `RAND_bytes` для IV/nonce `aesEncrypt`/`gostEncrypt`. При ошибке RAND класс возвращает `apus/crypto: OpenSSL random generation failed` без OpenSSL error stack.
 - Класс сравнивает CBC HMAC-тег и хеш Argon2id в `argonVerify` через `CRYPTO_memcmp`, а `wipe`/`wipe_bytes` зачищают память через `OPENSSL_cleanse` (ADR 0013).
 - До и после тяжёлых криптоопераций (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`, `argonCrypt`, `argonVerify`) класс проверяет `SKIP_INTERRUPTED`: `$response:timeout` прерывает запрос после завершения операции; Argon2id, AES и Кузнечик-MGM на прерываемые части не дробятся.
-- В строке версии всегда есть токены `openssl/<ver>` и `gost-engine/<ver>` (`bin/parser3 -h`, `$env:PARSER_VERSION`), например `openssl/3.5.10 gost-engine/3.0.5`. Версии берутся из имён вендорных архивов. Поле `${apus/crypto:versions}` возвращает оба значения в полях `openssl` (runtime-строка) и `gostEngine` (build-time версия вендорного `gost-engine`, без префикса `v`): `gost-engine` v3.0.5 не отдаёт версию через `OSSL_PROV_PARAM_VERSION`, а доступность провайдера показывает поле `gostAvailable`.
+- В строке версии всегда есть токены `openssl/<ver>` и `gost-engine/<ver>` (`bin/parser3 -h`, `$env:PARSER_VERSION`), например `openssl/3.5.10 gost-engine/3.0.5`; при сборке с `--lto` перед `openssl/<ver>` добавляется токен `lto`. Версии берутся из имён вендорных архивов. Поле `${apus/crypto:versions}` возвращает оба значения в полях `openssl` (runtime-строка) и `gostEngine` (build-time версия вендорного `gost-engine`, без префикса `v`): `gost-engine` v3.0.5 не отдаёт версию через `OSSL_PROV_PARAM_VERSION`, а доступность провайдера показывает поле `gostAvailable`.
 
 #### Windows (unit-сборки)
 
@@ -569,7 +569,7 @@ Makefile собирает вендорный OpenSSL в `lib/openssl` чере�
 - линковка обычная динамическая через import library: `LoadLibrary`/`GetProcAddress` не используются, fallback нет;
 - `libcrypto-<major>-x64.dll` должна лежать рядом с тестовым `.exe` или в `PATH`; без неё загрузчик ОС вернёт ошибку;
 - мажорная версия DLL должна совпадать с заголовками (для OpenSSL 3 — `libcrypto-3-x64.dll`); unit-тест сверяет runtime major с compile-time `OPENSSL_VERSION_MAJOR` и версию с `OPENSSL_VERSION_STR`;
-- токены `openssl/<ver>` и `gost-engine/<ver>` в версии присутствуют всегда;
+- токены `openssl/<ver>` и `gost-engine/<ver>` в версии присутствуют всегда; при сборке с `--lto` к ним добавляется токен `lto`;
 - полная сборка `tools/windows/build.sh` кладёт `libcrypto-3-x64.dll` и `gostprov.dll` рядом с `parser3.exe`; провайдер ищется в каталоге executable (`<exe dir>/gostprov.dll`), а unit-тест `test_gost` проверяет вектор Кузнечик-MGM, когда `lib/gost` собран, и печатает `SKIP` в unit-сборке без провайдера.
 
 Подробности решений — в [ADR 0021](adr/0021-vendored-openssl-gost.md), [ADR 0006](adr/0006-hermetic-apus-build.md) (вендорные библиотеки) и [ADR 0013](adr/0013-secret-hygiene.md) (гигиена секретов). Исторический сравнительный замер `cifra` vs OpenSSL и методика — в [`docs/crypto-bench.md`](crypto-bench.md).

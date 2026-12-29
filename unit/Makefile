@@ -71,7 +71,7 @@ endif
 ifeq ($(UNAME_S),Darwin)
 TEST_DIGEST_WIPE_LDFLAGS := -Wl,-interposable
 endif
-SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_version
+SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_version test_version_lto
 # The timer unit compiles on POSIX hosts; MinGW/MSVC use different branches.
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))
 SIMPLE_CXX_TESTS += test_timer
@@ -183,6 +183,9 @@ $(BUILD)/test_timer.o: test_timer.C | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -c -o $@ $<
 
 $(BUILD)/test_version.o: test_version.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
+
+$(BUILD)/test_version_lto.o: test_version_lto.C test_version.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
 
 $(BUILD)/pa_apus_crypto.o: $(CRYPTO_DIR)/pa_apus_crypto.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)

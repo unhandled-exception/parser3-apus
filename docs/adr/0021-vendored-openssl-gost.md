@@ -91,9 +91,9 @@ Argon2 KDF и других нужных функций), а сборка с �
   `no-dtls`, `no-engine`, `no-legacy`, `no-*` алгоритмов и т. п.), запрещены.
   Включены EC-семейство целиком, потоки и thread-pool, secure-memory,
   DSO/module (нужны для загрузки `gostprov`), `argon2` и `blake2` (Argon2id,
-  T8e), AES, SHA-2/HMAC/HKDF, RAND и полный набор TLS/OCSP/engine API;
-  `no-deprecated` не применяется (это отдельный запрет: на gost-engine v3.0.5
-  он ломает сборку, `EC_KEY` и `NID_grasshopper_ctr` недоступны).
+  T8e), AES, SHA-2/HMAC/HKDF, RAND и полный набор TLS/OCSP/engine API.
+  Флаг `no-deprecated` не применяется отдельно: на gost-engine v3.0.5 он
+  ломает сборку, `EC_KEY` и `NID_grasshopper_ctr` недоступны.
 - **Спайк T8b (Linux/arm64, Debian 12, gcc 12).** Сборка OpenSSL заняла
   около 36 с, `gost_prov` — около 3 с. После `strip`:
 
@@ -109,8 +109,8 @@ Argon2 KDF и других нужных функций), а сборка с �
   `cipher has no object identifier` и на минимальном наборе флагов тоже
   (особенность OpenSSL 3.5.10 с провайдерным шифром, не следствие
   компактного набора). `no-deprecated` подтверждённо ломает сборку. Спайк
-  сравнивал компактный набор; он отклонён дополнением #671, в текущем наборе
-  только `shared no-tests no-apps no-docs`.
+  сравнивал компактный набор; компактный набор отклонён дополнением #671,
+  в текущем наборе только `shared no-tests no-apps no-docs`.
 - **Раскладка.** Unix: `bin/parser3`, `bin/lib/libcrypto.so.3` (macOS —
   `libcrypto.3.dylib`) и `bin/lib/gostprov.so` (macOS — `gostprov.dylib`);
   RPATH бинарника — `$ORIGIN/lib` (`@loader_path/lib` на macOS), install

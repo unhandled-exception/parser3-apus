@@ -236,7 +236,6 @@ cd "$TREE"
 CXXFLAGS="${CXXFLAGS:--g -O2} -std=c++17 -Wno-narrowing -DGC_NOT_DLL"
 CFLAGS="${CFLAGS:--g -O2} -DGC_NOT_DLL"
 link_flags=${LDFLAGS-}
-APUS_LTO=$build_lto
 if [ -n "$build_lto" ]; then
 	CXXFLAGS="$CXXFLAGS $LTO_CXXFLAGS"
 	link_flags="${link_flags:+$link_flags }$LTO_LDFLAGS"
@@ -247,7 +246,7 @@ echo "--- configuring parser3 ---"
 OPENSSL_DIR="$LIB/openssl" \
 APUS_OPENSSL_VERSION="$OPENSSL_VERSION" \
 APUS_GOST_ENGINE_VERSION="$GOST_ENGINE_VERSION" \
-APUS_LTO="$APUS_LTO" \
+APUS_LTO="$build_lto" \
 CFLAGS="$CFLAGS" CXXFLAGS="$CXXFLAGS" LDFLAGS="$link_flags" ./configure \
 	--prefix="$BUILD/install" \
 	--with-gc="$LIB/gc/lib" \

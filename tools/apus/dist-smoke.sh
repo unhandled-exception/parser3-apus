@@ -166,6 +166,10 @@ SCRIPT
 			*"libcurl/"*) ;;
 			*) die "curl smoke did not load system libcurl: $curl_version" ;;
 		esac
+		case "$curl_version" in
+			*"OpenSSL/"*) ;;
+			*) die "curl smoke loaded libcurl without OpenSSL: $curl_version" ;;
+		esac
 		;;
 esac
 

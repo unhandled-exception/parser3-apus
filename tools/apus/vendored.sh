@@ -10,7 +10,14 @@
 # (no-tests/no-apps/no-docs) are allowed. The vendored libcrypto.so.3 shares
 # its SONAME with the system libcrypto, so symbol-removing flags break system
 # libraries such as libssl.so.3 loaded through dlopen (for example libcurl).
-APUS_OPENSSL_FLAGS=$(cat "$ROOT/tools/apus/openssl-flags.txt")
+APUS_OPENSSL_FLAGS=$(awk '
+	{
+		sub(/#.*/, "")
+		for (i = 1; i <= NF; i++)
+			printf "%s%s", (n++ ? " " : ""), $i
+	}
+	END { if (n) print "" }
+' "$ROOT/tools/apus/openssl-flags.txt")
 
 # libprov v3.0.5 submodule commit (provider-corner/libprov).
 APUS_LIBPROV_COMMIT=d5d381f71c90fe0c91f861784b715b189554f1f2

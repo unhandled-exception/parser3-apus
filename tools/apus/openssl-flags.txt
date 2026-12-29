@@ -1,1 +1,2 @@
+# Full exported OpenSSL 3.x ABI: symbol-removing flags are forbidden (ADR 0021, #671).
 shared no-tests no-apps no-docs
