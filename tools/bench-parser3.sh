@@ -34,8 +34,8 @@ Output columns:
   rss_kb_median, rss_kb_spread, binary_bytes
 
 metric_ms is the internal time reported by the fixture: compile time
-for scenario 'compile' and execution time for scenarios 'runtime',
-'strings' and 'alloc'. spread is max - min over timed samples.
+for scenario 'compile' and execution time for scenario 'runtime'.
+spread is max - min over timed samples.
 
 Environment:
   CC, CXX             compiler commands; CXXFLAGS is set per variant
@@ -149,7 +149,6 @@ add_binary_spec() {
 }
 
 fixtures="$ROOT/bench/parser3"
-scenarios="compile runtime"
 repeats=3
 warmup=1
 variants_given=0
@@ -238,14 +237,8 @@ if [ "$variants_given" -eq 0 ] && [ "$binaries_given" -eq 0 ]; then
 fi
 
 [ -d "$fixtures" ] || die "fixtures directory not found: $fixtures"
-[ -f "$fixtures/auto.p" ] || die "fixtures directory '$fixtures' is missing auto.p"
-for scenario in $scenarios; do
-	[ -f "$fixtures/$scenario.html" ] || die "fixtures directory '$fixtures' is missing $scenario.html"
-done
-for scenario in strings alloc; do
-	if [ -f "$fixtures/$scenario.html" ]; then
-		scenarios="$scenarios $scenario"
-	fi
+for fixture in auto.p compile.html runtime.html; do
+	[ -f "$fixtures/$fixture" ] || die "fixtures directory '$fixtures' is missing $fixture"
 done
 fixtures=$(CDPATH= cd -- "$fixtures" && pwd)
 
@@ -386,11 +379,6 @@ run_one() {
 	_ro_name=$1
 	_ro_bin=$2
 	_ro_scenario=$3
-	# Snapshot binaries live outside bin/; keep runtime libraries next to them
-	# so @loader_path/lib ($ORIGIN/lib) resolves for the temporary copies.
-	if [ ! -d "$TMP_ROOT/lib" ] && [ -d "$ROOT/bin/lib" ]; then
-		cp -R "$ROOT/bin/lib" "$TMP_ROOT/lib" || die "cannot copy runtime libraries"
-	fi
 	_ro_out="$TMP_ROOT/out-$_ro_name-${_ro_scenario}"
 	_ro_err="$TMP_ROOT/err-$_ro_name-${_ro_scenario}"
 	rm -f "$_ro_out" "$_ro_err"
@@ -434,7 +422,7 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 	[ -x "$bin" ] || die "binary for variant '$name' is not executable: $bin"
 	bin_bytes=$(wc -c < "$bin" | tr -d ' ')
 
-	for scenario in $scenarios; do
+	for scenario in compile runtime; do
 		echo "--- measuring $name / $scenario" >&2
 		sample=0
 		total_samples=$((warmup + repeats))

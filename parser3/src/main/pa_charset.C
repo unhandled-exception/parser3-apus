@@ -6,7 +6,6 @@
 */
 
 #include "pa_charset.h"
-#include "pa_apus_utf8.h"
 #include "pa_charsets.h"
 #include "pa_file.h"
 
@@ -124,8 +123,6 @@ Charset::Charset(Request_charsets* acharsets, const String::Body ANAME, const St
 	FNAME(ANAME),
 	FNAME_CSTR(ANAME.cstrm()) {
 
-	memset(&tables, 0, sizeof(tables));
-
 	if(afile_spec) {
 		fisUTF8=false;
 		load_definition(*acharsets, *afile_spec);
@@ -213,7 +210,6 @@ void Charset::load_definition(Request_charsets& acharsets, const String& afile_s
 
 	// sort by the Unicode code point
 	sort_ToTable();
-	prepare_tables();
 }
 
 // built-in ISO-8859-1: the byte is the Unicode code point
@@ -234,7 +230,6 @@ void Charset::load_latin1() {
 		tables.toTable[c].extCh=(XMLByte)c;
 	}
 	tables.toTableSize=0x100;
-	prepare_tables();
 }
 
 static int sort_cmp_Trans_rec_intCh(const void *a, const void *b) {
@@ -247,101 +242,23 @@ void Charset::sort_ToTable() {
 	qsort(tables.toTable, tables.toTableSize, sizeof(*tables.toTable), sort_cmp_Trans_rec_intCh);
 }
 
-// multiplicative hash for Tables::TO_HASH_SIZE (1024) slots
-static inline uint to_hash_slot(XMLCh c) {
-	return (c * 2654435761u) >> 22;
-}
+// @todo: precache for spedup searching
+static XMLByte xlatOneTo(const XMLCh toXlat, const Charset::Tables& tables, XMLByte not_found) {
+	int lo = 0;
+	int hi = tables.toTableSize - 1;
+	while(lo<=hi) {
+		// Calc the mid point of the low and high offset.
+		const unsigned int i = (lo + hi) / 2;
 
-static const XMLByte gFirstByteMark[7] = {
-	0x00, 0x00, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC
-};
-
-// Builds a linear-probing hash from unicode to single-byte charset values.
-// Zero keys are reserved for empty slots; key 0 cannot be mapped to a byte.
-static void prepare_to_hash(const Charset::Tables::Rec* toTable, uint size, Charset::Tables::Rec* toHash) {
-	memset(toHash, 0, sizeof(Charset::Tables::Rec)*Charset::Tables::TO_HASH_SIZE);
-	for(uint i=0; i<size; i++) {
-		XMLCh key=toTable[i].intCh;
-		if(!key)
-			continue;
-		uint slot=to_hash_slot(key);
-		while(toHash[slot].intCh && toHash[slot].intCh!=key)
-			slot=(slot+1)&(Charset::Tables::TO_HASH_SIZE-1);
-		if(!toHash[slot].intCh) {
-			toHash[slot].intCh=key;
-			toHash[slot].extCh=toTable[i].extCh;
-		}
-	}
-}
-
-// ASCII fast paths are safe only when every non-NUL ASCII byte maps to itself.
-// NUL is handled separately as the string terminator by callers.
-static XMLByte prepare_ascii_identity(const XMLCh* fromTable) {
-	for(uint b=1; b<0x80; b++)
-		if(fromTable[b]!=b)
-			return 0;
-	return 1;
-}
-
-// Precomputes the UTF-8 encoding for each source byte of a single-byte charset.
-// Invalid or zero mappings become the replacement character '?'.
-static void prepare_utf8_records(const XMLCh* fromTable, Charset::Tables::Utf8_rec* utf8) {
-	for(uint b=0; b<0x100; b++) {
-		Charset::Tables::Utf8_rec& rec=utf8[b];
-		uint curVal=fromTable[b];
-		if(!curVal || curVal>0x7FFFFFFF) {
-			rec.bytes[0]='?';
-			rec.length=1;
-			continue;
-		}
-
-		uint len;
-		if(curVal<0x80)
-			len=1;
-		else if(curVal<0x800)
-			len=2;
-		else if(curVal<0x10000)
-			len=3;
-		else if(curVal<0x200000)
-			len=4;
-		else if(curVal<0x4000000)
-			len=5;
+		XMLCh cur=tables.toTable[i].intCh;
+		if(toXlat==cur)
+			return tables.toTable[i].extCh;
+		if(toXlat>cur)
+			lo = i+1;
 		else
-			len=6;
-
-		XMLByte* p=rec.bytes+len;
-		switch(len) {
-			case 6: *--p=XMLByte((curVal | 0x80UL) & 0xBFUL); curVal>>=6;
-				[[fallthrough]];
-			case 5: *--p=XMLByte((curVal | 0x80UL) & 0xBFUL); curVal>>=6;
-				[[fallthrough]];
-			case 4: *--p=XMLByte((curVal | 0x80UL) & 0xBFUL); curVal>>=6;
-				[[fallthrough]];
-			case 3: *--p=XMLByte((curVal | 0x80UL) & 0xBFUL); curVal>>=6;
-				[[fallthrough]];
-			case 2: *--p=XMLByte((curVal | 0x80UL) & 0xBFUL); curVal>>=6;
-				[[fallthrough]];
-			case 1: *--p=XMLByte(curVal | gFirstByteMark[len]);
-		}
-		rec.length=len;
+			hi = i-1;
 	}
-}
-
-void Charset::prepare_tables() {
-	prepare_to_hash(tables.toTable, tables.toTableSize, tables.toHash);
-	tables.ascii_identity=prepare_ascii_identity(tables.fromTable);
-	prepare_utf8_records(tables.fromTable, tables.utf8);
-}
-
-static inline XMLByte xlatOneTo(const XMLCh toXlat, const Charset::Tables& tables, XMLByte not_found) {
-	if(!toXlat)
-		return 0;
-	uint slot=to_hash_slot(toXlat);
-	while(tables.toHash[slot].intCh) {
-		if(tables.toHash[slot].intCh==toXlat)
-			return tables.toHash[slot].extCh;
-		slot=(slot+1)&(Charset::Tables::TO_HASH_SIZE-1);
-	}
+	
 	return not_found;
 }
 
@@ -366,6 +283,14 @@ String::C Charset::transcode(const String::C src, const Charset& source_charset,
 //
 //  gUTFBytes
 //      A list of counts of trailing bytes for each initial byte in the input.
+//
+//  gUTFOffsets
+//      A list of values to offset each result char type, according to how
+//      many source bytes when into making it.
+//
+//  gFirstByteMark
+//      A list of values to mask onto the first byte of an encoded sequence,
+//      indexed by the number of bytes used to create the sequence.
 // ---------------------------------------------------------------------------
 static const XMLByte gUTFBytes[0x100] = {
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
@@ -386,6 +311,14 @@ static const XMLByte gUTFBytes[0x100] = {
     ,   3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5
 };
 
+static const uint gUTFOffsets[6] = {
+	0, 0x3080, 0xE2080, 0x3C82080, 0xFA082080, 0x82082080
+};
+
+static const XMLByte gFirstByteMark[7] = {
+	0x00, 0x00, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC
+};
+
 static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill, int& toFillLen, const Charset::Tables& tables) {
 	const XMLByte* srcPtr=srcData;
 	const XMLByte* srcEnd=srcData+srcLen;
@@ -393,31 +326,61 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
 	XMLByte* outEnd=toFill+toFillLen;
 
 	while(srcPtr<srcEnd) {
-		if(tables.ascii_identity && *srcPtr && *srcPtr<0x80) {
-			const XMLByte* run=srcPtr;
-			while(run<srcEnd && *run && *run<0x80)
-				run++;
-			size_t len=(size_t)(run-srcPtr);
-			size_t avail=(size_t)(outEnd-outPtr);
-			if(len>avail) {
-				if(avail)
-					memcpy(outPtr, srcPtr, avail);
-				outPtr+=avail;
-				srcPtr+=avail;
-				break;
-			}
-			memcpy(outPtr, srcPtr, len);
-			outPtr+=len;
-			srcPtr+=len;
+		uint curVal = tables.fromTable[*srcPtr];
+		if(!curVal) {
+			// use the replacement character
+			*outPtr++= '?';
+			srcPtr++;
 			continue;
 		}
 
-		const Charset::Tables::Utf8_rec& rec=tables.utf8[*srcPtr];
-		if(outPtr+rec.length>outEnd)
+		// Figure out how many bytes we need
+		unsigned int encodedBytes;
+		if(curVal<0x80)
+			encodedBytes = 1;
+		else if(curVal<0x800)
+			encodedBytes = 2;
+		else if(curVal<0x10000)
+			encodedBytes = 3;
+		else if(curVal<0x200000)
+			encodedBytes = 4;
+		else if(curVal<0x4000000)
+			encodedBytes = 5;
+		else if(curVal<= 0x7FFFFFFF)
+			encodedBytes = 6;
+		else {
+			// use the replacement character
+			*outPtr++= '?';
+			srcPtr++;
+			continue;
+		}
+
+		//  If we cannot fully get this char into the output buffer
+		if (outPtr + encodedBytes > outEnd)
 			break;
-		memcpy(outPtr, rec.bytes, rec.length);
-		outPtr+=rec.length;
+		
+		// We can do it, so update the source index
 		srcPtr++;
+		
+		//  And spit out the bytes. We spit them out in reverse order
+		//  here, so bump up the output pointer and work down as we go.
+		outPtr+= encodedBytes;
+		switch(encodedBytes) {
+			case 6: *--outPtr = XMLByte((curVal | 0x80UL) & 0xBFUL);
+				curVal>>= 6;
+			case 5: *--outPtr = XMLByte((curVal | 0x80UL) & 0xBFUL);
+				curVal>>= 6;
+			case 4: *--outPtr = XMLByte((curVal | 0x80UL) & 0xBFUL);
+				curVal>>= 6;
+			case 3: *--outPtr = XMLByte((curVal | 0x80UL) & 0xBFUL);
+				curVal>>= 6;
+			case 2: *--outPtr = XMLByte((curVal | 0x80UL) & 0xBFUL);
+				curVal>>= 6;
+			case 1: *--outPtr = XMLByte(curVal | gFirstByteMark[encodedBytes]);
+		}
+		
+		// Add the encoded bytes back in again to indicate we've eaten them
+		outPtr+= encodedBytes;
 	}
 	
 	// Update the bytes eaten
@@ -465,7 +428,20 @@ static int transcodeFromUTF8(const XMLByte* srcData, int& srcLen, XMLByte* toFil
 			break;
 		
 		// Looks ok, so lets build up the value
-		uint tmpVal=pa_apus_utf8::decode_bytes(srcPtr, trailingBytes);
+		uint tmpVal=0;
+		switch(trailingBytes) {
+		case 5: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 4: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 3: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 2: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 1: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 0: tmpVal+=*srcPtr++;
+			break;
+			
+		default:
+			throw Exception(0, 0, "transcodeFromUTF8 error: wrong trailingBytes value(%d)", trailingBytes); // never
+		}
+		tmpVal-=gUTFOffsets[trailingBytes];
 		
 		//  If it will fit into a single char, then put it in or &#decimal;
 		//  if the charset has no such char. Otherwise %XX of its bytes
@@ -473,23 +449,12 @@ static int transcodeFromUTF8(const XMLByte* srcData, int& srcLen, XMLByte* toFil
 			if(XMLByte xlat=xlatOneTo(tmpVal, tables, 0))
 				*outPtr++=xlat;
 			else {
-				*outPtr++='&';
-				*outPtr++='#';
-				char digits[10];
-				int n=0;
-				uint val=tmpVal;
-				do {
-					digits[n++]=(char)('0'+val%10);
-					val/=10;
-				} while(val);
-				while(n)
-					*outPtr++=(XMLByte)digits[--n];
-				*outPtr++=';';
+				outPtr+=sprintf((char *)outPtr, "&#%u;", tmpVal); // &#decimal;
 			}
 		} else {
 			const XMLByte* recoverPtr=srcPtr-trailingBytes-1;
 			for(uint i=0; i<=trailingBytes; i++)
-				outPtr=append_hex_8(outPtr, *recoverPtr++, "%");
+				outPtr+=sprintf((char*)outPtr, "%%%02X", *recoverPtr++);
 		}
 	}
 	
@@ -510,12 +475,15 @@ of ocetes consumed.
 	return 0;
 }
 
-// Length of the leading ASCII run that needs no %XX escaping in Charset::escape().
-static inline size_t escape_safe_run(const XMLByte* p, const XMLByte* end){
-	const XMLByte* start=p;
-	while(p<end && *p && *p<0x80 && !pa_apus_utf8::need_escape(*p))
-		p++;
-	return (size_t)(p-start);
+static bool need_escape(XMLByte c){
+	return
+		!(
+			(c<=127)
+			&& (
+				pa_isalnum((unsigned char)c)
+				|| strchr("*@-_+./", c)!=0
+			)
+		);
 }
 
 // read one UTF8 char and return length of this char (in bytes)
@@ -537,7 +505,18 @@ static unsigned int readUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd, 
 		return 0; // not enough bytes in source string for reading
 	}
 
-	UTF8Char=pa_apus_utf8::decode_bytes(srcPtr, trailingBytes);
+	uint tmpVal=0;
+	switch(trailingBytes){
+		case 5: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 4: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 3: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 2: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 1: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 0: tmpVal+=*srcPtr++;
+	}
+
+	tmpVal-=gUTFOffsets[trailingBytes];
+	UTF8Char=tmpVal;
 
 	return trailingBytes+1;
 }
@@ -547,19 +526,7 @@ static unsigned int skipUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd){
 	if(!srcPtr || !*srcPtr || srcPtr>=srcEnd)
 		return 0;
 
-	if(*srcPtr<0x80) {
-		srcPtr++;
-		return 1;
-	}
-
-	// Legacy behavior counts by gUTFBytes, but never move the pointer past
-	// srcEnd on a truncated sequence (avoiding out-of-range pointer arithmetic).
-	size_t avail=(size_t)(srcEnd-srcPtr);
 	unsigned int trailingBytes=gUTFBytes[*srcPtr]+1;
-	if(trailingBytes>avail) {
-		srcPtr=srcEnd;
-		return (unsigned int)avail;
-	}
 	srcPtr+=trailingBytes;
 
 	return trailingBytes;
@@ -593,38 +560,12 @@ static unsigned int readChar(const XMLByte*& srcPtr, const XMLByte* srcEnd, XMLB
 
 size_t Charset::calc_escaped_length_UTF8(XMLByte* src, size_t src_length){
 	size_t dest_length=0;
-	const XMLByte* p=src;
-	const XMLByte* end=src+src_length;
 
-	while(p<end && *p){
-		if(*p<=127){
-			size_t run=escape_safe_run(p, end);
-			if(run){
-				dest_length+=run;
-				p+=run;
-				continue;
-			}
-			dest_length+=3; // %XX
-			p++;
-			continue;
-		}
-
-		unsigned int trailingBytes=gUTFBytes[*p];
-		if(p+trailingBytes>=end)
-			break;
-
-		unsigned int char_size=trailingBytes+1;
-		if(char_size==1)
-			dest_length+=3; // high byte without continuation: %XX
-		else {
-			// A malformed sequence may decode above U+FFFF even for a 2-3 byte
-			// lead; append_hex_utf16() then writes a 12-byte surrogate pair.
-			// Length calculation must decode the same way as escape_UTF8().
-			const XMLByte* q=p;
-			uint tmpVal=pa_apus_utf8::decode_bytes(q, trailingBytes);
-			dest_length+=tmpVal>0xFFFF ? 12 : 6; // %uXXXX or a surrogate pair
-		}
-		p+=char_size;
+	for(UTF8_string_iterator i(src, src_length); i.has_next(); ){
+		if(i.getCharSize()==1)
+			dest_length+=!need_escape(i.getFirstByte())?1/*as-is*/:3/*%XX*/;
+		else
+			dest_length+=i.getCharSize()>3 ? 12 : 6; // %uXXXX or a surrogate pair
 	}
 
 	return dest_length;
@@ -636,23 +577,9 @@ size_t Charset::calc_escaped_length(const XMLByte* src, size_t src_length, const
 	XMLCh UTF8_char;
 	size_t dest_length=0;
 
-	while(src<src_end && *src){
-		if(tables.ascii_identity && *src<0x80){
-			size_t run=escape_safe_run(src, src_end);
-			if(run){
-				dest_length+=run;
-				src+=run;
-				continue;
-			}
-			dest_length+=3; // %XX
-			src++;
-			continue;
-		}
-		uint char_size=readChar(src, src_end, first_byte, UTF8_char, tables);
-		if(!char_size)
-			break;
+	while(uint char_size=readChar(src, src_end, first_byte, UTF8_char, tables)){
 		if(char_size==1)
-			dest_length+=(!first_byte/*replacement char '?'*/ || !pa_apus_utf8::need_escape(first_byte))?1:3/*'%XX'*/;
+			dest_length+=(!first_byte/*replacement char '?'*/ || !need_escape(first_byte))?1:3/*'%XX'*/;
 		else
 			dest_length+=char_size>3 ? 12 : 6; // %uXXXX or a surrogate pair
 	}
@@ -677,7 +604,7 @@ size_t Charset::calc_escaped_length(const String::C src, const Charset& source_c
 #define escape_char(dest_ptr, char_size, first_byte, UTF8_char) \
 	if(char_size==1) \
 		if(first_byte){ \
-			if(pa_apus_utf8::need_escape(first_byte)) \
+			if(need_escape(first_byte)) \
 				dest_ptr=append_hex_8(dest_ptr, first_byte, "%");  /* %XX */ \
 			else \
 				*dest_ptr++=first_byte; /*as is*/ \
@@ -689,41 +616,11 @@ size_t Charset::calc_escaped_length(const String::C src, const Charset& source_c
 
 size_t Charset::escape_UTF8(const XMLByte* src, size_t src_length, XMLByte* dest) {
 	XMLByte* dest_ptr=dest;
-	const XMLByte* p=src;
-	const XMLByte* end=src+src_length;
 
-	while(p<end && *p){
-		XMLByte first_byte=*p;
-		if(first_byte<=127){
-			size_t run=escape_safe_run(p, end);
-			if(run){
-				memcpy(dest_ptr, p, run);
-				dest_ptr+=run;
-				p+=run;
-				continue;
-			}
-			dest_ptr=append_hex_8(dest_ptr, first_byte, "%"); /* %XX */
-			p++;
-			continue;
-		}
-
-		unsigned int trailingBytes=gUTFBytes[first_byte];
-		if(p+trailingBytes>=end)
-			break;
-
-		unsigned int char_size=trailingBytes+1;
-		if(char_size==1){
-			dest_ptr=append_hex_8(dest_ptr, first_byte, "%"); /* %XX */
-			p++;
-			continue;
-		}
-
-		const XMLByte* q=p;
-		uint tmpVal=pa_apus_utf8::decode_bytes(q, trailingBytes);
-		dest_ptr=append_hex_utf16(dest_ptr, tmpVal, "%u"); /* %uXXXX */
-		p+=char_size;
-	}
-
+	// loop until we either run out of input data
+	for(UTF8_string_iterator i((XMLByte *)src, src_length); i.has_next(); )
+		escape_char(dest_ptr, i.getCharSize(), i.getFirstByte(), i.next())
+	
 	return dest_ptr - dest;
 }
 
@@ -733,25 +630,10 @@ size_t Charset::escape(const XMLByte* src, size_t src_length, XMLByte* dest, con
 
 	XMLByte first_byte;
 	XMLCh UTF8_char;
+	uint char_size;
 
-	while(src<src_end && *src){
-		if(tables.ascii_identity && *src<0x80){
-			size_t run=escape_safe_run(src, src_end);
-			if(run){
-				memcpy(dest_ptr, src, run);
-				dest_ptr+=run;
-				src+=run;
-				continue;
-			}
-			dest_ptr=append_hex_8(dest_ptr, *src, "%"); /* %XX */
-			src++;
-			continue;
-		}
-		uint char_size=readChar(src, src_end, first_byte, UTF8_char, tables);
-		if(!char_size)
-			break;
+	while(char_size=readChar(src, src_end, first_byte, UTF8_char, tables))
 		escape_char(dest_ptr, char_size, first_byte, UTF8_char)
-	}
 
 	return dest_ptr - dest;
 }
@@ -788,48 +670,19 @@ String& Charset::escape(const String& src, const Charset& source_charset) {
 	return *new String(escape((String::Body)src, source_charset), String::L_CLEAN);
 }
 
-// Length of the leading ASCII run that needs no JSON escaping.
-static inline size_t json_safe_run(const XMLByte* p, const XMLByte* end){
-	const XMLByte* start=p;
-	while(p<end && *p && *p<0x80 && *p>=0x20 && !pa_apus_utf8::need_json_escape(*p))
-		p++;
-	return (size_t)(p-start);
+inline bool need_json_escape(unsigned char c){
+	return strchr("\n\"\\/\t\r\b\f", c)!=0;
 }
 
 size_t Charset::calc_JSON_escaped_length_UTF8(XMLByte* src, size_t src_length){
 	size_t dest_length=0;
-	const XMLByte* p=src;
-	const XMLByte* end=src+src_length;
 
-	while(p<end && *p){
-		if(*p<=127){
-			size_t run=json_safe_run(p, end);
-			if(run){
-				dest_length+=run;
-				p+=run;
-				continue;
-			}
-			XMLByte first_byte=*p;
-			dest_length+=pa_apus_utf8::need_json_escape(first_byte) ? 2 : (first_byte < 0x20 && first_byte /* 0 replacement char is '?' */) ? 6 : 1;
-			p++;
-			continue;
-		}
-
-		unsigned int trailingBytes=gUTFBytes[*p];
-		if(p+trailingBytes>=end)
-			break;
-
-		unsigned int char_size=trailingBytes+1;
-		if(char_size==1)
-			dest_length+=1; // a high byte without continuation is treated as one character
-		else {
-			// Match escape_JSON_UTF8(): malformed 2-3 byte sequences may decode
-			// above U+FFFF and be written as a 12-byte surrogate pair.
-			const XMLByte* q=p;
-			uint tmpVal=pa_apus_utf8::decode_bytes(q, trailingBytes);
-			dest_length+=tmpVal>0xFFFF ? 12 : 6; // \uXXXX or a surrogate pair
-		}
-		p+=char_size;
+	for(UTF8_string_iterator i(src, src_length); i.has_next(); ){
+		if(i.getCharSize()==1){
+			XMLByte first_byte=i.getFirstByte();
+			dest_length+=need_json_escape(first_byte) ? 2 : (first_byte < 0x20 && first_byte /* 0 replacement char is '?' */) ? 6 : 1;
+		} else
+			dest_length+=i.getCharSize()>3 ? 12 : 6; // \uXXXX or a surrogate pair
 	}
 
 	return dest_length;
@@ -841,20 +694,9 @@ size_t Charset::calc_JSON_escaped_length(const XMLByte* src, size_t src_length, 
 	XMLCh UTF8_char;
 	size_t dest_length=0;
 
-	while(src<src_end && *src){
-		if(tables.ascii_identity && *src<0x80){
-			size_t run=json_safe_run(src, src_end);
-			if(run){
-				dest_length+=run;
-				src+=run;
-				continue;
-			}
-		}
-		uint char_size=readChar(src, src_end, first_byte, UTF8_char, tables);
-		if(!char_size)
-			break;
+	while(uint char_size=readChar(src, src_end, first_byte, UTF8_char, tables)){
 		if(char_size==1)
-			dest_length+=pa_apus_utf8::need_json_escape(first_byte) ? 2 : (first_byte < 0x20 && first_byte /* 0 replacement char is '?' */) ? 6 : 1;
+			dest_length+=need_json_escape(first_byte) ? 2 : (first_byte < 0x20 && first_byte /* 0 replacement char is '?' */) ? 6 : 1;
 		else
 			dest_length+=char_size>3 ? 12 : 6; // \uXXXX or a surrogate pair
 	}
@@ -897,52 +739,10 @@ size_t Charset::calc_JSON_escaped_length(const String::C src, const Charset& sou
 
 size_t Charset::escape_JSON_UTF8(const XMLByte* src, size_t src_length, XMLByte* dest) {
 	XMLByte* dest_ptr=dest;
-	const XMLByte* p=src;
-	const XMLByte* end=src+src_length;
 
-	while(p<end && *p){
-		XMLByte first_byte=*p;
-		if(first_byte<=127){
-			size_t run=json_safe_run(p, end);
-			if(run){
-				memcpy(dest_ptr, p, run);
-				dest_ptr+=run;
-				p+=run;
-				continue;
-			}
-			switch(first_byte){
-				case '\n': *dest_ptr++='\\'; *dest_ptr++='n';  break;
-				case '"' : *dest_ptr++='\\'; *dest_ptr++='"';  break;
-				case '\\': *dest_ptr++='\\'; *dest_ptr++='\\'; break;
-				case '/' : *dest_ptr++='\\'; *dest_ptr++='/';  break;
-				case '\t': *dest_ptr++='\\'; *dest_ptr++='t';  break;
-				case '\r': *dest_ptr++='\\'; *dest_ptr++='r';  break;
-				case '\b': *dest_ptr++='\\'; *dest_ptr++='b';  break;
-				case '\f': *dest_ptr++='\\'; *dest_ptr++='f';  break;
-				default  : if(first_byte < 0x20) dest_ptr=append_hex_16(dest_ptr, first_byte, "\\u");
-							else *dest_ptr++=first_byte;
-			}
-			p++;
-			continue;
-		}
-
-		unsigned int trailingBytes=gUTFBytes[first_byte];
-		if(p+trailingBytes>=end)
-			break;
-
-		unsigned int char_size=trailingBytes+1;
-		if(char_size==1){
-			// a high byte without continuation is treated as one character
-			*dest_ptr++=first_byte;
-			p++;
-			continue;
-		}
-
-		const XMLByte* q=p;
-		uint tmpVal=pa_apus_utf8::decode_bytes(q, trailingBytes);
-		dest_ptr=append_hex_utf16(dest_ptr, tmpVal, "\\u"); // \uXXXX
-		p+=char_size;
-	}
+	// loop until we either run out of input data
+	for(UTF8_string_iterator i((XMLByte *)src, src_length); i.has_next(); )
+		escape_char_JSON(dest_ptr, i.getCharSize(), i.getFirstByte(), i.next())
 
 	return dest_ptr - dest;
 }
@@ -953,22 +753,10 @@ size_t Charset::escape_JSON(const XMLByte* src, size_t src_length, XMLByte* dest
 
 	XMLByte first_byte;
 	XMLCh UTF8_char;
+	uint char_size;
 
-	while(src<src_end && *src){
-		if(tables.ascii_identity && *src<0x80){
-			size_t run=json_safe_run(src, src_end);
-			if(run){
-				memcpy(dest_ptr, src, run);
-				dest_ptr+=run;
-				src+=run;
-				continue;
-			}
-		}
-		uint char_size=readChar(src, src_end, first_byte, UTF8_char, tables);
-		if(!char_size)
-			break;
+	while(char_size=readChar(src, src_end, first_byte, UTF8_char, tables))
 		escape_char_JSON(dest_ptr, char_size, first_byte, UTF8_char)
-	}
 
 	return dest_ptr - dest;
 }
@@ -1012,8 +800,10 @@ const String::C Charset::transcodeToUTF8(const String::C src) const {
 	int dest_length=0;
 	const XMLByte* srcPtr=(XMLByte*)src.str;
 	const XMLByte* srcEnd=srcPtr+src_length;
-	while(srcPtr<srcEnd && *srcPtr)
-		dest_length+=tables.utf8[*srcPtr++].length;
+ 	XMLByte firstByte;
+ 	XMLCh UTF8Char;
+	while(uint charSize=readChar(srcPtr, srcEnd, firstByte, UTF8Char, tables))
+		dest_length+=charSize;
 #else
 	int dest_length=src_length*6; // so that surly enough (max utf8 seq len=6) but too memory-hungry
 #endif
@@ -1034,7 +824,7 @@ const String::C Charset::transcodeToUTF8(const String::C src) const {
 	return String::C((char*)dest_body, dest_length);
 }
 
-static XMLCh change_case_UTF8_slow(const XMLCh src, const Charset::UTF8CaseTable& table) {
+static XMLCh change_case_UTF8(const XMLCh src, const Charset::UTF8CaseTable& table) {
 	int lo = 0;
 	int hi = table.size - 1;
 	while(lo<=hi) {
@@ -1054,96 +844,32 @@ static XMLCh change_case_UTF8_slow(const XMLCh src, const Charset::UTF8CaseTable
 	return src;
 }
 
-// Direct BMP lookup tables for UTF8CaseToUpper/Lower. Function-local static
-// initialization is thread-safe in C++17; the slow binary search remains as fallback.
-struct Utf8_case_fast {
-	static const uint DIRECT_LIMIT=0x10000;
-
-	XMLByte ascii_upper[256];
-	XMLByte ascii_lower[256];
-	XMLCh direct_upper[DIRECT_LIMIT];
-	XMLCh direct_lower[DIRECT_LIMIT];
-
-	Utf8_case_fast() {
-		for(int i=0; i<256; i++)
-			ascii_upper[i]=ascii_lower[i]=(XMLByte)i;
-		for(uint i=0; i<DIRECT_LIMIT; i++)
-			direct_upper[i]=direct_lower[i]=(XMLCh)i;
-		// store_UTF8(0) writes the replacement character
-		ascii_upper[0]=ascii_lower[0]='?';
-
-		for(uint i=0; i<UTF8CaseToUpper.size; i++) {
-			XMLCh from=UTF8CaseToUpper.records[i].from;
-			XMLCh to=UTF8CaseToUpper.records[i].to;
-			if(from<0x80)
-				ascii_upper[from]=(XMLByte)to;
-			if(from<DIRECT_LIMIT)
-				direct_upper[from]=to;
-		}
-		for(uint i=0; i<UTF8CaseToLower.size; i++) {
-			XMLCh from=UTF8CaseToLower.records[i].from;
-			XMLCh to=UTF8CaseToLower.records[i].to;
-			if(from<0x80)
-				ascii_lower[from]=(XMLByte)to;
-			if(from<DIRECT_LIMIT)
-				direct_lower[from]=to;
-		}
-	}
-};
-
-static const Utf8_case_fast& utf8_case_fast() {
-	static Utf8_case_fast fast;
-	return fast;
-}
-
-struct Utf8_case_lookup {
-	const XMLByte* ascii;
-	const XMLCh* direct;
-};
-
-static Utf8_case_lookup utf8_case_lookup(const Charset::UTF8CaseTable& table) {
-	if(&table==&UTF8CaseToUpper) {
-		const Utf8_case_fast& fast=utf8_case_fast();
-		return {fast.ascii_upper, fast.direct_upper};
-	}
-	if(&table==&UTF8CaseToLower) {
-		const Utf8_case_fast& fast=utf8_case_fast();
-		return {fast.ascii_lower, fast.direct_lower};
-	}
-	return {0, 0};
-}
-
-static XMLCh change_case_UTF8(XMLCh src, const Charset::UTF8CaseTable& table) {
-	Utf8_case_lookup lookup=utf8_case_lookup(table);
-	return lookup.direct && src<Utf8_case_fast::DIRECT_LIMIT ? lookup.direct[src] : change_case_UTF8_slow(src, table);
-}
-
-// Number of bytes store_UTF8() will emit (1 for NUL/out-of-range replacement).
-static unsigned int stored_UTF8_length(XMLCh src){
-	if(!src || src>0x7FFFFFFF)
-		return 1;
-	if(src<0x80)
-		return 1;
-	if(src<0x800)
-		return 2;
-	if(src<0x10000)
-		return 3;
-	if(src<0x200000)
-		return 4;
-	if(src<0x4000000)
-		return 5;
-	return 6;
-}
-
 static void store_UTF8(XMLCh src, XMLByte*& outPtr){
-	if(!src || src>0x7FFFFFFF) {
+	if(!src) {
 		// use the replacement character
 		*outPtr++= '?';
 		return;
 	}
 
 	// Figure out how many bytes we need
-	unsigned int encodedBytes=stored_UTF8_length(src);
+	unsigned int encodedBytes;
+	if(src<0x80)
+		encodedBytes = 1;
+	else if(src<0x800)
+		encodedBytes = 2;
+	else if(src<0x10000)
+		encodedBytes = 3;
+	else if(src<0x200000)
+		encodedBytes = 4;
+	else if(src<0x4000000)
+		encodedBytes = 5;
+	else if(src<= 0x7FFFFFFF)
+		encodedBytes = 6;
+	else {
+		// use the replacement character
+		*outPtr++= '?';
+		return;
+	}
 
 	//  And spit out the bytes. We spit them out in reverse order
 	//  here, so bump up the output pointer and work down as we go.
@@ -1176,47 +902,42 @@ void change_case_UTF8(const XMLByte* srcData, size_t srcLen, XMLByte* toFill, si
 	XMLByte* outPtr=toFill;
 	XMLByte* outEnd=toFill+toFillLen;
 
-	const Utf8_case_lookup lookup=utf8_case_lookup(table);
-
 	//  We now loop until we either run out of input data, or room to store
 	while ((srcPtr < srcEnd) && (outPtr < outEnd)) {
 		// Get the next leading byte out
 		const XMLByte firstByte =* srcPtr;
 
 		if(firstByte<=127) {
-			if(lookup.ascii)
-				*outPtr++=lookup.ascii[firstByte];
-			else
-				change_case_UTF8(firstByte, outPtr, table);
+			change_case_UTF8(firstByte, outPtr, table);
 			srcPtr++;
 			continue;
 		}
 		
 		// See how many trailing src bytes this sequence is going to require
 		const unsigned int trailingBytes = gUTFBytes[firstByte];
-
-		// Truncated sequence at the end: stop before decode_bytes() can read
-		// past srcEnd; the unchanged tail stays in the in-place buffer.
-		if((size_t)(srcEnd-srcPtr)<=trailingBytes)
-			break;
-
+		
 		// Looks ok, so lets build up the value
-		uint tmpVal=pa_apus_utf8::decode_bytes(srcPtr, trailingBytes);
+		uint tmpVal=0;
+		switch(trailingBytes) {
+		case 5: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 4: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 3: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 2: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 1: tmpVal+=*srcPtr++; tmpVal<<=6;
+		case 0: tmpVal+=*srcPtr++;
+			break;
+			
+		default:
+			throw Exception(0, 0, "change_case_UTF8 error: wrong trailingBytes value(%d)", trailingBytes);
+		}
+		tmpVal-=gUTFOffsets[trailingBytes];
 		
 		//  If it will fit into a single char, then change its case
-		if(!(tmpVal & 0xFFFF0000)) {
-			XMLCh converted=change_case_UTF8(tmpVal, table);
-			if((size_t)(outEnd-outPtr)<stored_UTF8_length(converted))
-				throw Exception(0, 0, "change_case_UTF8 error: end pointers do not match");
-			store_UTF8(converted, outPtr);
-		} else {
-			// the case table is 16-bit, the chars after U+FFFF (emoji) are kept as-is
-			const size_t char_size=(size_t)trailingBytes+1;
-			if((size_t)(outEnd-outPtr)<char_size)
-				throw Exception(0, 0, "change_case_UTF8 error: end pointers do not match");
-			for(const XMLByte* from=srcPtr-char_size; from<srcPtr; )
+		if(!(tmpVal & 0xFFFF0000))
+			change_case_UTF8(tmpVal, outPtr, table);
+		else // the case table is 16-bit, the chars after U+FFFF (emoji) are kept as-is
+			for(const XMLByte* from=srcPtr-trailingBytes-1; from<srcPtr; )
 				*outPtr++=*from++;
-		}
 	}
 	
 	if(srcPtr!=outPtr)
@@ -1239,12 +960,11 @@ const String::C Charset::transcodeFromUTF8(const String::C src) const {
 #ifdef PRECALCULATE_DEST_LENGTH
 	int dest_length=0;
 	for(UTF8_string_iterator i((XMLByte *)src.str, src_length); i.has_next(); ){
-		XMLCh c=i.next();
-		dest_length += ( c & 0xFFFF0000 )
+		dest_length += ( i.next() & 0xFFFF0000 )
 						? 3*i.getCharSize()						// %XX for each byte
-						: ( xlatOneTo(c, tables, 0) != 0 )
+						: ( xlatOneTo(i.next(), tables, 0) != 0 )
 							? 1									// can convert it to a single char
-							: 3+getDecNumLength(c);				// print char as &#XX;, &#XXX;, &#XXXX; or &#XXXXX;
+							: 3+getDecNumLength( i.next() );	// print char as &#XX;, &#XXX;, &#XXXX; or &#XXXXX;
 	}
 #else
 	// so that surly enough, "&#XXX;" has max ratio (huh? 8 bytes needed for '&#XXXXX;')
@@ -1519,99 +1239,31 @@ int Charset::strcmp_utf8(const String& a, const String& b, const Charset& source
 	return strcmp_utf8(transcode(a.cstr(), source_charset, pa_UTF8_charset).cstr(), transcode(b.cstr(), source_charset, pa_UTF8_charset).cstr());
 }
 
-// Converts a UTF-8 character position to a byte offset.
-// Valid ASCII/UTF-8 sequences use SWAR/valid_step fast paths; invalid or
-// truncated sequences fall back to the legacy skipUTF8Char() semantics.
 size_t getUTF8BytePos(const XMLByte* srcBegin, const XMLByte* srcEnd, size_t charPos){
 	const XMLByte* ptr=srcBegin;
-	while(charPos && ptr<srcEnd) {
-		if(!*ptr)
-			break;
-		if(*ptr<0x80) {
-			size_t run=pa_apus_utf8::ascii_run_length(ptr, srcEnd, charPos);
-			ptr+=run;
-			charPos-=run;
-			continue;
-		}
-		unsigned step=pa_apus_utf8::valid_step(ptr, srcEnd);
-		if(!step) {
-			while(charPos-- && skipUTF8Char(ptr, srcEnd));
-			return ptr-srcBegin;
-		}
-		ptr+=step;
-		charPos--;
-	}
+	while(charPos-- && skipUTF8Char(ptr, srcEnd));
 
 	return ptr-srcBegin;
 }
 
-static void fail_byte_pos_conversion(){
-	throw Exception(0, 0, "Error conversion byte pos to char pos");
-}
-
-// Converts a byte offset to a UTF-8 character position; same fallback contract
-// as getUTF8BytePos() preserves behavior on invalid/legacy UTF-8.
 size_t getUTF8CharPos(const XMLByte* srcBegin, const XMLByte* srcEnd, size_t bytePos){
 	size_t charPos=0;
 	const XMLByte* ptr=srcBegin;
 	const XMLByte* ptrEnd=srcBegin+bytePos;
-	while(ptr<srcEnd) {
-		if(!*ptr)
-			fail_byte_pos_conversion();
-		if(*ptr<0x80) {
-			size_t run=pa_apus_utf8::ascii_run_length(ptr, srcEnd, ptr<=ptrEnd ? (size_t)(ptrEnd-ptr) : 0);
-			ptr+=run;
-			charPos+=run;
-			if(ptr<srcEnd && *ptr && *ptr<0x80) {
-				ptr++;
-				if(ptr>ptrEnd)
-					return charPos;
-				charPos++;
-			}
-			continue;
-		}
-		unsigned step=pa_apus_utf8::valid_step(ptr, srcEnd);
-		if(!step) {
-			while(skipUTF8Char(ptr, srcEnd)) {
-				if(ptr>ptrEnd)
-					return charPos;
-				charPos++;
-			}
-			fail_byte_pos_conversion();
-		}
-		ptr+=step;
+	while(skipUTF8Char(ptr, srcEnd)){
 		if(ptr>ptrEnd)
 			return charPos;
 		charPos++;
 	}
 
 	// scan till end but position in bytes still too low
-	fail_byte_pos_conversion();
+	throw Exception(0, 0, "Error conversion byte pos to char pos");
 }
 
-// Counts UTF-8 characters, using an ASCII SWAR fast path and strict validation
-// for multibyte sequences; invalid/legacy bytes keep the skipUTF8Char() count.
 size_t lengthUTF8(const XMLByte* srcBegin, const XMLByte* srcEnd){
-	const XMLByte* ptr=srcBegin;
 	size_t size=0;
-	while(ptr<srcEnd) {
-		if(!*ptr)
-			break;
-		if(*ptr<0x80) {
-			size_t run=pa_apus_utf8::ascii_run_length(ptr, srcEnd, (size_t)(srcEnd-ptr));
-			ptr+=run;
-			size+=run;
-			continue;
-		}
-		unsigned step=pa_apus_utf8::valid_step(ptr, srcEnd);
-		if(!step) {
-			while(skipUTF8Char(ptr, srcEnd))
-				size++;
-			return size;
-		}
-		ptr+=step;
+	while(skipUTF8Char(srcBegin, srcEnd))
 		size++;
-	}
 
 	return size;
 }

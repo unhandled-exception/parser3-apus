@@ -89,7 +89,6 @@ private:
 	void load_definition(Request_charsets& charsets, const String& afile_spec);
 	void load_latin1();
 	void sort_ToTable();
-	void prepare_tables();
 
 	const String::C transcodeToUTF8(const String::C src) const;
 	const String::C transcodeFromUTF8(const String::C src) const;
@@ -105,23 +104,9 @@ public:
 			XMLByte extCh;
 		};
 
-		// Precomputed UTF-8 encoding of each source byte of a single-byte charset.
-		struct Utf8_rec {
-			XMLByte bytes[6];
-			XMLByte length;
-		};
-
-		enum { TO_HASH_SIZE = 1024 };
-
 		XMLCh fromTable[0x100];
 		Rec toTable[MAX_CHARSET_UNI_CODES];
 		uint toTableSize;
-
-		Utf8_rec utf8[0x100];
-		// Linear-probing hash for xlatOneTo(); zero intCh marks an empty slot.
-		Rec toHash[TO_HASH_SIZE];
-		// Nonzero when every non-NUL ASCII byte maps to itself.
-		XMLByte ascii_identity;
 	};
 
 	struct UTF8CaseTable {

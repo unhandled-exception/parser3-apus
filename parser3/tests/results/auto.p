@@ -3,19 +3,6 @@ $CHARSETS[
 	$.windows-1251[../etc/parser3.charsets/windows-1251.cfg]
 ]
 
-^if($env:PATH_TRANSLATED eq 'apus-019-string-charsets.html'){
-	$CHARSETS[
-		$.cp866[../etc/parser3.charsets/cp866.cfg]
-		$.koi8-r[../etc/parser3.charsets/koi8-r.cfg]
-		$.koi8-u[../etc/parser3.charsets/koi8-u.cfg]
-		$.windows-1250[../etc/parser3.charsets/windows-1250.cfg]
-		$.windows-1251[../etc/parser3.charsets/windows-1251.cfg]
-		$.windows-1254[../etc/parser3.charsets/windows-1254.cfg]
-		$.windows-1257[../etc/parser3.charsets/windows-1257.cfg]
-		$.x-mac-cyrillic[../etc/parser3.charsets/x-mac-cyrillic.cfg]
-	]
-}
-
 $CLASS_PATH[^table::create{path
 /
 /tests

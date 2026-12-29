@@ -836,6 +836,7 @@ static void _startswith(Request& r, MethodParams& params) {
 	Value& argument=params.as_no_junction(0, "prefix must not be code");
 
 	const String& string=GET_SELF(r, VString).string();
+	size_t length=string.length();
 
 	if(VArray* prefixes=dynamic_cast<VArray*>(&argument)) {
 		for(ArrayValue::Iterator i(prefixes->array()); i; i.next()) {
@@ -843,7 +844,7 @@ static void _startswith(Request& r, MethodParams& params) {
 			if(!value)
 				continue;
 			const String& prefix=value->as_string();
-			if(string.starts_with(prefix)) {
+			if(prefix.length()<=length && (prefix.is_empty() || string.mid(0, prefix.length())==prefix)) {
 				r.write(VBool::get(true));
 				return;
 			}
@@ -853,13 +854,14 @@ static void _startswith(Request& r, MethodParams& params) {
 	}
 
 	const String& prefix=argument.as_string();
-	r.write(VBool::get(string.starts_with(prefix)));
+	r.write(VBool::get(prefix.length()<=length && (prefix.is_empty() || string.mid(0, prefix.length())==prefix)));
 }
 
 static void _endswith(Request& r, MethodParams& params) {
 	Value& argument=params.as_no_junction(0, "suffix must not be code");
 
 	const String& string=GET_SELF(r, VString).string();
+	size_t length=string.length();
 
 	if(VArray* suffixes=dynamic_cast<VArray*>(&argument)) {
 		for(ArrayValue::Iterator i(suffixes->array()); i; i.next()) {
@@ -867,7 +869,7 @@ static void _endswith(Request& r, MethodParams& params) {
 			if(!value)
 				continue;
 			const String& suffix=value->as_string();
-			if(string.ends_with(suffix)) {
+			if(suffix.length()<=length && (suffix.is_empty() || string.mid(length-suffix.length(), length)==suffix)) {
 				r.write(VBool::get(true));
 				return;
 			}
@@ -877,7 +879,7 @@ static void _endswith(Request& r, MethodParams& params) {
 	}
 
 	const String& suffix=argument.as_string();
-	r.write(VBool::get(string.ends_with(suffix)));
+	r.write(VBool::get(suffix.length()<=length && (suffix.is_empty() || string.mid(length-suffix.length(), length)==suffix)));
 }
 
 // Python semantics: removeprefix/removesuffix take a single string; an array of affixes would be ambiguous when removing
@@ -887,7 +889,7 @@ static void _removeprefix(Request& r, MethodParams& params) {
 	const String& string=GET_SELF(r, VString).string();
 	const String& prefix=argument.as_string();
 	size_t prefix_length=prefix.length();
-	if(prefix_length && string.starts_with(prefix))
+	if(prefix_length && prefix_length<=string.length() && string.mid(0, prefix_length)==prefix)
 		r.write(string.mid(prefix_length, string.length()));
 	else
 		r.write(string);
@@ -900,7 +902,7 @@ static void _removesuffix(Request& r, MethodParams& params) {
 	const String& suffix=argument.as_string();
 	size_t length=string.length();
 	size_t suffix_length=suffix.length();
-	if(suffix_length && string.ends_with(suffix))
+	if(suffix_length && suffix_length<=length && string.mid(length-suffix_length, length)==suffix)
 		r.write(string.mid(0, length-suffix_length));
 	else
 		r.write(string);
