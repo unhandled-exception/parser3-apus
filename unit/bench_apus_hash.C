@@ -1,8 +1,8 @@
 /** @file
-	Microbenchmark of the Parser3 hash table index and a simple open-addressed
-	index with cached 64-bit keyed hash codes.
+	Микробенчмарк индекса хеш-таблицы Parser3 и простого open-addressed
+	индекса с закэшированными 64-битными кодами keyed-хеша.
 
-	Not part of the unit test gate: run with `make -C unit bench-hash`.
+	Не входит в unit-тесты: запуск через `make -C unit bench-hash`.
 */
 
 #include <climits>
