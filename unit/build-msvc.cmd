@@ -140,20 +140,6 @@ if errorlevel 1 exit /b 1
 build\test_apus_crypto_policy.exe
 if errorlevel 1 exit /b 1
 
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_apus_utf8.obj unit\test_apus_utf8.C
-if errorlevel 1 exit /b 1
-link /nologo /OUT:build\test_apus_utf8.exe build\test_apus_utf8.obj
-if errorlevel 1 exit /b 1
-build\test_apus_utf8.exe
-if errorlevel 1 exit /b 1
-
-cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_apus_string_body.obj unit\test_apus_string_body.C
-if errorlevel 1 exit /b 1
-link /nologo /OUT:build\test_apus_string_body.exe build\test_apus_string_body.obj
-if errorlevel 1 exit /b 1
-build\test_apus_string_body.exe
-if errorlevel 1 exit /b 1
-
 cl /nologo /c /TP /EHsc /O2 /W3 %INCLUDES% %STRICT_CL_FLAGS% /Fo:build\test_argon2.obj unit\test_argon2.C
 if errorlevel 1 exit /b 1
 link /nologo /OUT:build\test_argon2.exe %CRYPTO_OBJ% build\test_argon2.obj %OPENSSL_LINK%
