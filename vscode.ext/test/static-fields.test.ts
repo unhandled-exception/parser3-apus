@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { offsetToPosition } from '@parser3-apus/parser';
+import { offsetToPosition, positionToOffset } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
@@ -281,11 +281,9 @@ describe('static fields', () => {
     const refs = getReferences(ws, uri, posOf(file, '$Child:assigned', 1, 7), true);
     const texts = refs.map((loc) => {
       const target = ws.locate(loc.uri).file!;
-      const start = offsetToPosition(target.text, 0);
-      void start;
       return target.text.slice(
-        offsetToPositionToOffset(target.text, loc.range.start),
-        offsetToPositionToOffset(target.text, loc.range.end),
+        positionToOffset(target.text, loc.range.start),
+        positionToOffset(target.text, loc.range.end),
       );
     });
     expect(texts.filter((text) => text === 'assigned').length).toBe(4);
@@ -377,13 +375,3 @@ describe('static fields', () => {
     expect(staticFieldTokens.length).toBe(3);
   });
 });
-
-function offsetToPositionToOffset(text: string, position: { line: number; character: number }): number {
-  let line = 0;
-  let offset = 0;
-  while (line < position.line && offset < text.length) {
-    if (text[offset] === '\n') line++;
-    offset++;
-  }
-  return Math.min(text.length, offset + position.character);
-}

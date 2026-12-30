@@ -316,8 +316,6 @@ export interface StaticFieldAssignment {
 export interface StaticFieldTarget {
   /** Класс, в котором поле определено (или объявлено в каталоге). */
   className: string;
-  /** Класс, через который запрошено поле (с учётом BASE/наследования). */
-  resolvedClassName: string;
   fieldName: string;
   origin: 'project' | 'catalog';
   explicit: boolean;
@@ -328,7 +326,6 @@ export interface StaticFieldTarget {
   catalogField?: StaticFieldDefinition;
   catalogClass?: NormalizedClass;
   types: StaticValue[];
-  fieldsOpen: boolean;
 }
 
 export interface StaticFieldOccurrenceHit {
@@ -3651,15 +3648,13 @@ export class ProjectIndex {
   private findCatalogStaticField(
     className: string,
     fieldName: string,
-  ): { cls: NormalizedClass; field: StaticFieldDefinition; fieldsOpen: boolean } | undefined {
+  ): { cls: NormalizedClass; field: StaticFieldDefinition } | undefined {
     let cls = this.snapshot.classByName.get(className);
-    let fieldsOpen = !!cls?.fieldsOpen;
     const visited = new Set<string>();
     while (cls && !visited.has(cls.name)) {
       visited.add(cls.name);
-      if (cls.fieldsOpen) fieldsOpen = true;
       const field = cls.fields?.find((entry) => entry.name === fieldName);
-      if (field) return { cls, field, fieldsOpen };
+      if (field) return { cls, field };
       cls = cls.base ? this.snapshot.classByName.get(cls.base) : undefined;
     }
     return undefined;
@@ -3668,7 +3663,6 @@ export class ProjectIndex {
   private resolveStaticFieldInClasses(
     candidateClasses: string[],
     fieldName: string,
-    resolvedClassName: string,
   ): StaticFieldTarget | undefined {
     for (const candidate of candidateClasses) {
       const explicit = this.findExplicitProperty(candidate, fieldName);
@@ -3682,7 +3676,6 @@ export class ProjectIndex {
         ]);
         return {
           className: ownerClassName,
-          resolvedClassName,
           fieldName,
           origin: 'project',
           explicit: true,
@@ -3691,7 +3684,6 @@ export class ProjectIndex {
           assignments: data.assignments,
           exportedFields: data.exportedFields,
           types,
-          fieldsOpen: false,
         };
       }
       const data = this.staticAssignmentData(candidate, fieldName);
@@ -3700,7 +3692,6 @@ export class ProjectIndex {
         const ownerTypes = this.fieldTypesByClass.get(ownerClassName)?.get(fieldName) ?? [];
         return {
           className: ownerClassName,
-          resolvedClassName,
           fieldName,
           origin: 'project',
           explicit: false,
@@ -3709,14 +3700,12 @@ export class ProjectIndex {
           assignments: data.assignments,
           exportedFields: data.exportedFields,
           types: this.dedupeStaticValues([...data.types, ...ownerTypes]),
-          fieldsOpen: false,
         };
       }
       const catalog = this.findCatalogStaticField(candidate, fieldName);
       if (catalog) {
         return {
           className: catalog.cls.name,
-          resolvedClassName,
           fieldName,
           origin: 'catalog',
           explicit: false,
@@ -3727,7 +3716,6 @@ export class ProjectIndex {
           catalogField: catalog.field,
           catalogClass: catalog.cls,
           types: this.catalogFieldStaticValues(catalog.field),
-          fieldsOpen: catalog.fieldsOpen,
         };
       }
     }
@@ -3735,7 +3723,7 @@ export class ProjectIndex {
   }
 
   resolveStaticFieldByName(className: string, fieldName: string): StaticFieldTarget | undefined {
-    return this.resolveStaticFieldInClasses([className], fieldName, className);
+    return this.resolveStaticFieldInClasses([className], fieldName);
   }
 
   resolveStaticField(
@@ -3744,11 +3732,7 @@ export class ProjectIndex {
   ): StaticFieldTarget | undefined {
     const candidates = this.getStaticFieldClassNames(file, occurrence.className, occurrence.range.start);
     if (candidates.length === 0) return undefined;
-    return this.resolveStaticFieldInClasses(
-      candidates,
-      occurrence.fieldName,
-      candidates[0]!,
-    );
+    return this.resolveStaticFieldInClasses(candidates, occurrence.fieldName);
   }
 
   staticFieldFromClassVariable(

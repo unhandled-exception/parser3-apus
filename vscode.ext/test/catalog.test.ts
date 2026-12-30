@@ -215,7 +215,10 @@ describe('catalog schema and validation', () => {
     const additionsDocs = `demo\n    $demo:plain\n        type hash\n        key count int\n        key name string\ndocs_only\n    fields open\n    $docs_only:value\n        type string\nform\n    fields open\n`;
     fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), upstreamDocs);
     fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.txt'), additionsDocs);
-    fs.writeFileSync(path.join(dir, 'docs', 'apus_operators.txt'), `${'demo\n    $demo:extra\n        type bool\n'}`);
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'apus_operators.txt'),
+      'demo\n    $demo:extra\n        type bool\n',
+    );
     const layer = JSON.parse(generateBuiltinSource(dir));
     const demo = layer.classes.find((c: { name: string }) => c.name === 'demo');
     expect(demo.fields).toEqual([

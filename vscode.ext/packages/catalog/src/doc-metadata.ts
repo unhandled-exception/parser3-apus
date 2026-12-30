@@ -894,31 +894,26 @@ function staticFieldType(value: string | undefined): StaticFieldType | undefined
 }
 
 function cleanFieldRemainder(rest: string): string | undefined {
-  let value = rest;
   // Хвостовой путь после поля (`$form:elements.field`) и группы-примеры
   // (`$response:body[DATA]`) не входят в описание.
   let cursor = 0;
-  while (cursor < value.length) {
-    const ch = value[cursor]!;
+  while (cursor < rest.length) {
+    const ch = rest[cursor]!;
     if (ch === '.') {
       cursor++;
-      while (cursor < value.length && /[A-Za-z0-9_-]/.test(value[cursor]!)) cursor++;
+      while (cursor < rest.length && /[A-Za-z0-9_-]/.test(rest[cursor]!)) cursor++;
       continue;
     }
     if (ch === '[' || ch === '(' || ch === '{') {
-      const close = findBalanced(value, cursor);
+      const close = findBalanced(rest, cursor);
       if (close < 0) break;
       cursor = close + 1;
       continue;
     }
     break;
   }
-  const trimmedRest = value.slice(cursor).trim();
-  if (!trimmedRest) return undefined;
-  if (!/^[A-Za-zВ-Яа-яЁё]/.test(value[cursor] ?? '') && value[cursor] !== undefined) {
-    return cleanOptionDescription(trimmedRest);
-  }
-  return cleanOptionDescription(value.slice(cursor).trim());
+  const description = rest.slice(cursor).trim();
+  return description ? cleanOptionDescription(description) : undefined;
 }
 
 export function parseOperatorStaticFields(
