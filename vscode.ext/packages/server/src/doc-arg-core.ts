@@ -35,6 +35,8 @@ function isSpaceTab(ch: string | undefined): boolean {
   return ch === ' ' || ch === '\t';
 }
 
+const URL_START = /^(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|mailto:|www\.)/i;
+
 /** Собирает латинские идентификаторы внутри квадратных скобок строки документации. */
 export function collectBracketIdentifiers(line: string): string[] {
   const names: string[] = [];
@@ -81,6 +83,7 @@ export function parseDocReference(content: string): DocLineReference | undefined
   if (content[index] !== '#' || content[index + 1] !== '#') return undefined;
   index += 2;
   while (index < content.length && isSpaceTab(content[index])) index++;
+  if (URL_START.test(content.slice(index))) return undefined;
   const identStart = index;
   if (index >= content.length || !isLatinIdentifierStart(content.charCodeAt(index))) {
     return undefined;

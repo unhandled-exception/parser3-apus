@@ -149,6 +149,31 @@ describe('method-doc-args diagnostics', () => {
     expect(parseDiagnosticRuleSettings({ rules: { 'method-doc-args': 'information' } })['method-doc-args']).toBe('information');
   });
 
+  it('treats URL lines as prose and keeps checking parameter references', () => {
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[aKnown]',
+      '## https://www.sqlite.org/schematab.html',
+      '## http://example.com/path',
+      '## mailto:user@example.com',
+      '## www.example.com/docs',
+      '## aKnown — см. https://example.com.',
+      '## aMissing — см. https://example.com.',
+      '## aMissing: описание через двоеточие.',
+      '## aKnown.opt — известный параметр.',
+      '## aMissing.opt — нет такого параметра.',
+      '  $result[ok]',
+    ].join('\n');
+    const diagnostics = docArgDiagnostics(diagnose(text));
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([10, 11, 13]);
+    expect(diagnostics[0]?.message).toContain('aMissing');
+    expect(diagnostics[1]?.message).toContain('aMissing');
+    expect(diagnostics[2]?.message).toContain('aMissing');
+  });
+
   it('treats uppercase prose as plain text and validates known references only', () => {
     const text = [
       '@CLASS',
