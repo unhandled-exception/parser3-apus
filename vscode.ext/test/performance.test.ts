@@ -1185,6 +1185,7 @@ describe('option-key call hot path', () => {
         ...repeatedLocalCalls,
         ...repeatedLiteralCalls,
         '  ^self.consume[$.unknownBench(1)]',
+        '  ^self.consume[$.otp0(1)]',
         '  $result[ok]',
         '@forward[]',
         '  $lForward[$.opt0(1) $.localExtra(2)]',
@@ -1210,12 +1211,16 @@ describe('option-key call hot path', () => {
     const callSites = (fs.readFileSync(targetPath, 'utf8').match(/\^self\./g) ?? []).length;
     try {
       const diagnostics = collectDiagnostics({ file, project, rules });
-      const messages = diagnostics
-        .filter((diagnostic) => diagnostic.code === 'option-key')
-        .map((diagnostic) => diagnostic.message);
-      expect(messages).toHaveLength(1);
+      const optionDiagnostics = diagnostics.filter(
+        (diagnostic) => diagnostic.code === 'option-key',
+      );
+      const messages = optionDiagnostics.map((diagnostic) => diagnostic.message);
+      expect(messages).toHaveLength(2);
       expect(messages[0]).toContain('Ключ «unknownBench»');
       expect(messages[0]).toContain('допустимые: opt0, opt1, opt2');
+      expect(messages[1]).toContain('Ключ «otp0»');
+      expect(messages[1]).toContain('; возможно, имелось в виду «opt0»');
+      expect(optionDiagnostics[1]?.data).toMatchObject({ suggestion: 'opt0' });
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();

@@ -208,7 +208,7 @@ function setup(): {
       'locals',
       '',
       '@run[aOptions]',
-      '## aOptions.limit — лимит.',
+      '## aOptions.limit — лимит.',
       '  $aOptions.lmit[1]',
       '  $self.model[^Model::create[]]',
       '  ^self.model.new[$.IsAdmin(true)]',
@@ -708,6 +708,160 @@ describe('option-key diagnostics for call option arguments', () => {
     const diagnostics = diagnose(ws, bodyChecks);
     expect(diagnostics.some((item) => item.message.includes('документированной опцией'))).toBe(true);
     expect(diagnostics.some((item) => item.message.includes('данных ORM'))).toBe(true);
+  });
+
+  it('adds typo suggestions to literal call keys and local hash messages', async () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '  $aOptions.limit',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $lOpts[$.limti(1)]',
+        '  ^Target:method[$lOpts]',
+        '  ^Target:method[$.limti(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 10]);
+    expect(diagnostics[0]?.message).toContain(
+      '; возможно, имелось в виду «limit»',
+    );
+    expect(
+      (diagnostics[0]?.data as { suggestion?: string } | undefined)?.suggestion,
+    ).toBeUndefined();
+    expect(diagnostics[1]?.message).toContain(
+      '; возможно, имелось в виду «limit»',
+    );
+    expect(
+      (diagnostics[1]?.data as { suggestion?: string } | undefined)?.suggestion,
+    ).toBe('limit');
+    const localActions = actionsAt(ws, caller, diagnostics[0]!, diagnostics);
+    expect(
+      localActions.some((action) => action.title.startsWith('Заменить на «')),
+    ).toBe(false);
+    const literalActions = actionsAt(ws, caller, diagnostics[1]!, diagnostics);
+    const replace = literalActions.find((action) => action.title === 'Заменить на «limit»');
+    expect(replace).toBeDefined();
+    expect(
+      replace?.edit?.changes?.[pathToFileURL(fs.realpathSync(caller)).href]?.[0],
+    ).toMatchObject({ newText: 'limit' });
+  });
+
+  it('adds suggestions and quick fixes for documented options and ORM keys', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const model = write(
+      dir,
+      'model.p',
+      [
+        '@CLASS',
+        'Item',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  ^self.addFields[',
+        '    $.login[$.dbField[login]]',
+        '    $.limit[$.dbField[limit]]',
+        '    $.status[$.dbField[status]]',
+        '  ]',
+        '@defaults[]',
+        '  $self._defaultOrderBy[$.limti[asc]]',
+        '  $self._defaultGroupBy[$.statsu]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'model.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[aOptions]',
+        '## aOptions.limit — лимит.',
+        '  $aOptions.lmit[1]',
+        '  $self.model[^Item::create[]]',
+        '  ^self.model.new[$.logn(1)]',
+        '  ^self.model.modify[$id][$.limti(1)]',
+        '  ^self.model.shift[$status][$id][$.statsu(1)]',
+        '  ^self.model.modifyAll[$filter][$.logni(1)]',
+        '  ^self.model.all[$filter][$.orderBy[$.limti[asc]] $.groupBy[$.logni[asc]]]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const callerDiagnostics = diagnose(ws, caller);
+    const modelDiagnostics = diagnose(ws, model);
+    expect(callerDiagnostics).toHaveLength(7);
+    expect(modelDiagnostics).toHaveLength(2);
+    const expectSuggestion = (
+      filePath: string,
+      diagnostics: Diagnostic[],
+      key: string,
+      suggestion: string,
+    ): void => {
+      const diagnostic = diagnostics.find(
+        (item) =>
+          item.message.includes(`«${key}»`) &&
+          (item.data as { suggestion?: string } | undefined)?.suggestion === suggestion,
+      );
+      expect(diagnostic, `${key} -> ${suggestion}`).toBeDefined();
+      const actions = actionsAt(ws, filePath, diagnostic!, diagnostics);
+      const replace = actions.find(
+        (action) => action.title === `Заменить на «${suggestion}»`,
+      );
+      expect(replace, `${key} quick fix`).toBeDefined();
+      expect(
+        replace?.edit?.changes?.[pathToFileURL(fs.realpathSync(filePath)).href]?.[0],
+      ).toMatchObject({ newText: suggestion });
+    };
+    expectSuggestion(caller, callerDiagnostics, 'aOptions.lmit', 'limit');
+    expectSuggestion(caller, callerDiagnostics, 'logn', 'login');
+    expectSuggestion(caller, callerDiagnostics, 'limti', 'limit');
+    expectSuggestion(caller, callerDiagnostics, 'statsu', 'status');
+    expectSuggestion(caller, callerDiagnostics, 'logni', 'login');
+    expectSuggestion(model, modelDiagnostics, 'limti', 'limit');
+    expectSuggestion(model, modelDiagnostics, 'statsu', 'status');
+    expect(callerDiagnostics.some((item) => item.message.includes('Ключ orderBy «limti»'))).toBe(true);
+    expect(callerDiagnostics.some((item) => item.message.includes('Ключ groupBy «logni»'))).toBe(true);
   });
 
   it('supports nolint and suppression quick fixes', async () => {
