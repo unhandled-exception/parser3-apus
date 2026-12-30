@@ -136,4 +136,3 @@ apus/legacy
     pgAESDecrypt failed: bad padding (wrong key or corrupted data);
     битый base64 -> base64.format с контекстом in apus/legacy ciphertext
     примеры миграции и подробности: docs/legacy.md
-
