@@ -1099,6 +1099,27 @@
           "description": "inspects P3C envelope metadata from a P3C token (string or file) without a secret or decryption\nreturns a hash: version, algo, algoID, mode, kdf, kdfID, bits, dtype, charset,\nivlen, taglen, bodylen, decryptMethod\nalgo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown\ndecryptMethod: aesDecrypt (1,2), gostDecrypt (3), none; unknown algo/kdf are allowed\nmetadata is unauthenticated until decrypt with a secret; string fields are tainted, numbers are clean",
           "optionsOpen": true
         }
+      ],
+      "fields": [
+        {
+          "name": "versions",
+          "description": "static field returning a new hash on every access with openssl (runtime OpenSSL version, tainted),\ngostEngine (build-time 3.0.5, tainted) and gostAvailable (clean bool; lazily loads gostprov\nand checks kuznyechik-mgm, md_gost12_256, md_gost12_512; false when absent or incompatible)\nreading the field lazily loads the provider; no provider path or OpenSSL error stack in the answer",
+          "type": "hash",
+          "keys": [
+            {
+              "name": "gostAvailable",
+              "type": "bool"
+            },
+            {
+              "name": "gostEngine",
+              "type": "string"
+            },
+            {
+              "name": "openssl",
+              "type": "string"
+            }
+          ]
+        }
       ]
     },
     {
@@ -1726,6 +1747,33 @@
           "optionsOpen": true
         }
       ]
+    },
+    {
+      "id": "class.console",
+      "name": "console",
+      "methods": [],
+      "fields": [
+        {
+          "name": "line",
+          "description": "read/write string"
+        },
+        {
+          "name": "timeout"
+        }
+      ],
+      "fieldsOpen": false
+    },
+    {
+      "id": "class.cookie",
+      "name": "cookie",
+      "methods": [],
+      "fields": [
+        {
+          "name": "fields",
+          "description": "hash with all cookies"
+        }
+      ],
+      "fieldsOpen": true
     },
     {
       "id": "class.curl",
@@ -2678,6 +2726,22 @@
       ]
     },
     {
+      "id": "class.env",
+      "name": "env",
+      "methods": [],
+      "fields": [
+        {
+          "name": "PARSER_VERSION",
+          "description": "parser version"
+        },
+        {
+          "name": "fields",
+          "description": "hash with environment variables"
+        }
+      ],
+      "fieldsOpen": true
+    },
+    {
       "id": "class.file",
       "name": "file",
       "methods": [
@@ -3381,7 +3445,38 @@
     {
       "id": "class.form",
       "name": "form",
-      "methods": []
+      "methods": [],
+      "fields": [
+        {
+          "name": "elements",
+          "description": "array with all values of the field - both string and file"
+        },
+        {
+          "name": "fields",
+          "description": "hash with all form fields"
+        },
+        {
+          "name": "files",
+          "description": "hash with file-type field values, keys - 0, 1, ..., value - file"
+        },
+        {
+          "name": "imap",
+          "description": "a hash with keys 'x' and 'y' with ?1,2 suffixes when using server-side image map"
+        },
+        {
+          "name": "nameless",
+          "description": "field with a value from a nameless parameter \"?value&...\", \"...&value&...\", \"...&value\""
+        },
+        {
+          "name": "qtail",
+          "description": "string with the value after the second \"?xxxxx\" if there was no ',' [imap]"
+        },
+        {
+          "name": "tables",
+          "description": "table with one column \"field\" containing the values for multiple entries"
+        }
+      ],
+      "fieldsOpen": true
     },
     {
       "id": "class.hash",
@@ -5425,6 +5520,11 @@
           ],
           "optionsOpen": false
         }
+      ],
+      "fields": [
+        {
+          "name": "PI"
+        }
       ]
     },
     {
@@ -6196,6 +6296,58 @@
       ]
     },
     {
+      "id": "class.request",
+      "name": "request",
+      "methods": [],
+      "fields": [
+        {
+          "name": "argv",
+          "description": "hash with command-line parameters. keys 0, 1, ... [0 - name of the processed file]"
+        },
+        {
+          "name": "body",
+          "description": "POST-request body as text"
+        },
+        {
+          "name": "body-charset",
+          "description": "POST-request encoding"
+        },
+        {
+          "name": "body-file",
+          "description": "POST-request body as a file"
+        },
+        {
+          "name": "charset",
+          "description": "the source document encoding\nused in upper/lower and match[][i]\nWARNING: you must set $request/response:charset before using form class fields"
+        },
+        {
+          "name": "document-root",
+          "description": "directory relative to which paths are considered in parser, default = $env:DOCUMENT_ROOT"
+        },
+        {
+          "name": "headers",
+          "description": "hash with request headers (without HTTP_ prefix)"
+        },
+        {
+          "name": "method",
+          "description": "request method (GET|POST|PUT)"
+        },
+        {
+          "name": "path",
+          "description": "/a b/"
+        },
+        {
+          "name": "query",
+          "description": "name=some%20value"
+        },
+        {
+          "name": "uri",
+          "description": "/a%20b/?name=value"
+        }
+      ],
+      "fieldsOpen": false
+    },
+    {
       "id": "class.response",
       "name": "response",
       "methods": [
@@ -6219,7 +6371,69 @@
           },
           "optionsOpen": true
         }
-      ]
+      ],
+      "fields": [
+        {
+          "name": "body",
+          "description": "replaces the standard response"
+        },
+        {
+          "name": "charset",
+          "description": "client encoding, i.e.:\n1) from which $form: fields will be transcoded after retrieval from browser\n2) into which the document will be transcoded before sending to browser\n3) into which URI language text will be transcoded\ndoes not add anything to content-type; if needed, do it manually\nWARNING: you must set $request/response:charset before using form class fields"
+        },
+        {
+          "name": "download",
+          "description": "replaces the standard response, sets a flag causing the browser to suggest download"
+        },
+        {
+          "name": "headers",
+          "description": "accumulated fields"
+        },
+        {
+          "name": "status"
+        }
+      ],
+      "fieldsOpen": true
+    },
+    {
+      "id": "class.status",
+      "name": "status",
+      "methods": [],
+      "fields": [
+        {
+          "name": "log-filename",
+          "description": "path to parser3.log error log"
+        },
+        {
+          "name": "memory",
+          "description": "hash\nused\nincludes some pages that were allocated but never written\nfree\never_allocated_since_compact\nreturn the number of bytes allocated since the last collection\never_allocated_since_start\nreturn the total number of bytes [EVER(c)PAF] allocated in this process,\nnever decreases"
+        },
+        {
+          "name": "mode",
+          "description": "working mode, cgi|console|mail|httpd|apache|isapi"
+        },
+        {
+          "name": "pid",
+          "description": "process id"
+        },
+        {
+          "name": "rusage",
+          "description": "hash\nutime user time used\nstime system time used\nmaxrss max resident set size\nixrss integral shared text memory size\nidrss integral unshared data size\nisrss integral unshared stack size\ntv_sec\ntv_usec\n$s[$status:rusage]\n^s.tv_sec.format[%.0f].^s.tv_usec.format[%06.0f]"
+        },
+        {
+          "name": "sql",
+          "description": "cache table\nurl    time"
+        },
+        {
+          "name": "stylesheet",
+          "description": "cache table\nfile    time"
+        },
+        {
+          "name": "tid",
+          "description": "thread id"
+        }
+      ],
+      "fieldsOpen": false
     },
     {
       "id": "class.string",

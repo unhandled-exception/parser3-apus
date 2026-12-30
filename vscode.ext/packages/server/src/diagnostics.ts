@@ -771,6 +771,7 @@ function undefinedLocalDiagnostics(
     const info = infos.get(methodKey(method));
     const name = occurrence.rawName;
     if (BUILTIN_NAMES.has(name)) continue;
+    if (occurrence.rawName === 'CLASS' && occurrence.propertyChain.length > 0) continue;
     if (occurrence.nameRange.end < text.length && text[occurrence.nameRange.end] === ':') {
       continue;
     }
@@ -814,6 +815,7 @@ function implicitSelfDiagnostics(
     const info = infos.get(methodKey(method));
     const name = occurrence.rawName;
     if (BUILTIN_NAMES.has(name)) continue;
+    if (occurrence.rawName === 'CLASS' && occurrence.propertyChain.length > 0) continue;
     if (occurrence.nameRange.end < text.length && text[occurrence.nameRange.end] === ':') {
       continue;
     }

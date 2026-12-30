@@ -548,6 +548,162 @@ function variableItems(
   }));
 }
 
+function staticValueDetail(types: StaticValue[]): string | undefined {
+  const parts: string[] = [];
+  for (const type of types) {
+    if (type.kind === 'class') {
+      if (!parts.includes(type.className)) parts.push(type.className);
+    } else if (type.kind === 'primitive') {
+      if (!parts.includes(type.name)) parts.push(type.name);
+    } else if (!parts.includes('hash')) {
+      parts.push('hash');
+    }
+  }
+  return parts.length > 0 ? parts.join(' | ') : 'поле';
+}
+
+function staticFieldItems(project: ProjectIndex, classNames: string[]): CompletionItem[] {
+  const items: CompletionItem[] = [];
+  const seen = new Set<string>();
+  let order = 0;
+  for (const className of classNames) {
+    for (const name of project.getStaticFieldNames(className)) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      const target = project.resolveStaticFieldByName(className, name);
+      let documentation: string | undefined;
+      if (target?.origin === 'catalog') {
+        documentation = target.catalogField?.description;
+      } else if (target?.explicit) {
+        const declaration = target.getters[0] ?? target.setters[0];
+        if (declaration) documentation = methodDocs(declaration.file, declaration.method);
+      } else if (target && target.assignments[0]) {
+        documentation = docsAbove(target.assignments[0].file, target.assignments[0].range.start);
+      }
+      const detail = staticValueDetail(target?.types ?? []);
+      items.push({
+        label: name,
+        kind:
+          target?.explicit
+            ? CompletionItemKind.Property
+            : CompletionItemKind.Field,
+        detail,
+        ...(documentation ? { documentation: renderDocMarkdown(documentation) } : {}),
+        sortText: `0:${String(order++).padStart(6, '0')}`,
+      });
+    }
+  }
+  return items;
+}
+
+interface StaticFieldCompletionParse {
+  kind: 'head' | 'path';
+  className: string;
+  fieldName?: string;
+  path?: string[];
+}
+
+function parseStaticFieldCompletion(linePrefix: string): StaticFieldCompletionParse | undefined {
+  const dollar = linePrefix.lastIndexOf('$');
+  if (dollar < 0) return undefined;
+  const tail = linePrefix.slice(dollar);
+  const bracedHead =
+    /^\$\{([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_/-]*):([A-Za-zА-Яа-яЁё_0-9-]*)$/.exec(tail);
+  if (bracedHead) {
+    return { kind: 'head', className: bracedHead[1]! };
+  }
+  const plainHead =
+    /^\$([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_-]*):([A-Za-zА-Яа-яЁё_0-9-]*)$/.exec(tail);
+  if (plainHead) {
+    return { kind: 'head', className: plainHead[1]! };
+  }
+  const bracedPath =
+    /^\$\{([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_/-]*):([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_-]*)\}((?:\.[A-Za-zА-Яа-яЁё0-9_-]*)*)$/.exec(
+      tail,
+    );
+  const plainPath =
+    /^\$([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_-]*):([A-Za-zА-Яа-яЁё_][A-Za-zА-Яа-яЁё0-9_-]*)((?:\.[A-Za-zА-Яа-яЁё0-9_-]*)*)$/.exec(
+      tail,
+    );
+  const match = bracedPath ?? plainPath;
+  if (!match) return undefined;
+  const rest = match[3] ?? '';
+  if (!rest.includes('.')) return undefined;
+  const parts = rest.slice(1).split('.');
+  const completeParts = rest.endsWith('.') ? parts : parts.slice(0, -1);
+  return {
+    kind: 'path',
+    className: match[1]!,
+    fieldName: match[2]!,
+    path: completeParts.filter((part) => part.length > 0),
+  };
+}
+
+function staticFieldPathCompletionItems(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  parsed: StaticFieldCompletionParse,
+): CompletionItem[] {
+  const contextClass = currentClassAt(file, offset);
+  const classNames =
+    parsed.className === 'BASE'
+      ? project.getStaticFieldClassNames(file, 'BASE', offset)
+      : [parsed.className];
+  const items: CompletionItem[] = [];
+  const seen = new Set<string>();
+  let order = 0;
+  for (const className of classNames) {
+    const types = project.getStaticFieldPathTypes(
+      contextClass,
+      className,
+      parsed.fieldName ?? '',
+      parsed.path ?? [],
+    );
+    const classNamesForTypes = classesFromTypes(types);
+    for (const type of types) {
+      if (type.kind !== 'hash') continue;
+      for (const entry of type.entries ?? []) {
+        if (seen.has(entry.name)) continue;
+        seen.add(entry.name);
+        items.push({
+          label: entry.name,
+          kind: CompletionItemKind.Property,
+          detail: staticValueDetail(entry.valueTypes ?? []),
+          sortText: `0:${String(order++).padStart(6, '0')}`,
+        });
+      }
+    }
+    if (classNamesForTypes.length > 0) {
+      const memberItems: CompletionItem[] = [];
+      classNamesForTypes.forEach((classNameForType, typeIndex) => {
+        const classOrder = project.getCompletionClassOrder(classNameForType);
+        addFieldMembers(
+          project,
+          [classNameForType],
+          memberItems,
+          seen,
+          MEMBER_SORT_GROUP,
+          [classOrder],
+          typeIndex,
+        );
+        addMethodsForClasses(
+          project,
+          [classNameForType],
+          'instance',
+          memberItems,
+          seen,
+          MEMBER_SORT_GROUP,
+          [classOrder],
+          typeIndex,
+        );
+      });
+      items.push(...memberItems);
+    }
+  }
+  return sortCompletionItems(items);
+}
+
 function hasDynamicCallReceiver(call: CallSite): boolean {
   if (!CALL_TAIL_RE.test(call.methodName)) return true;
   return (call.receiverSegments ?? []).some((segment) => !CALL_TAIL_RE.test(segment));
@@ -711,6 +867,18 @@ function completionContext(
 
   const directive = DIRECTIVE_LINE_RE.exec(linePrefix);
   if (directive) return directiveItems(DIRECTIVES, '@');
+
+  const staticFieldCompletion = parseStaticFieldCompletion(linePrefix);
+  if (staticFieldCompletion) {
+    if (staticFieldCompletion.kind === 'head') {
+      const classNames =
+        staticFieldCompletion.className === 'BASE'
+          ? project.getStaticFieldClassNames(file, 'BASE', offset)
+          : [staticFieldCompletion.className];
+      return sortCompletionItems(staticFieldItems(project, classNames));
+    }
+    return staticFieldPathCompletionItems(project, file, offset, staticFieldCompletion);
+  }
 
   const dollarMatch = DOLLAR_CHAIN_RE.exec(linePrefix);
   if (dollarMatch) {

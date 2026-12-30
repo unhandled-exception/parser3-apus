@@ -6,8 +6,15 @@ import {
   DocumentedMethodMetadata,
   extractCommentSignatures,
   parseOperatorDocsFiles,
+  parseOperatorStaticFieldsFiles,
 } from './doc-metadata';
-import { CatalogLayer, CallSyntax, MethodDefinition, SqlRule } from './types';
+import {
+  CatalogLayer,
+  CallSyntax,
+  MethodDefinition,
+  SqlRule,
+  StaticFieldDefinition,
+} from './types';
 
 const KNOWN_NUMERIC_MACROS: Record<string, number> = {
   MAX_REDIS_COMMAND_PARAMS: 10000,
@@ -709,7 +716,14 @@ export function generateBuiltinCatalog(
 
   const classMap = new Map<
     string,
-    { id: string; name: string; base?: string; methods: MethodDefinition[] }
+    {
+      id: string;
+      name: string;
+      base?: string;
+      methods: MethodDefinition[];
+      fields?: StaticFieldDefinition[];
+      fieldsOpen?: boolean;
+    }
   >();
   for (const { name, rc } of records) {
     let methods: MethodDefinition[] = [];
@@ -773,12 +787,6 @@ export function generateBuiltinCatalog(
     }
   }
 
-  const knownClasses = new Set(classMap.keys());
-  const lookup: DocsLookup = {
-    knownClasses,
-    hasMethod: (className, methodName) =>
-      classMap.get(className)?.methods.some((method) => method.name === methodName) === true,
-  };
   const readOptional = (relative: string): string => {
     try {
       return fs.readFileSync(path.join(root, relative), 'utf8');
@@ -786,6 +794,60 @@ export function generateBuiltinCatalog(
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return '';
       throw err;
     }
+  };
+  const docFiles =
+    options.includeDocumentation !== false
+      ? [
+          readOptional(path.join('parser3', 'operators.txt')),
+          readOptional(path.join('docs', 'operators_additions.txt')),
+          readOptional(path.join('docs', 'apus_operators.txt')),
+        ]
+      : [];
+  const staticFieldsMetadata = parseOperatorStaticFieldsFiles(docFiles);
+  for (const className of staticFieldsMetadata.keys()) {
+    if (!classMap.has(className)) {
+      classMap.set(className, {
+        id: `class.${className}`,
+        name: className,
+        methods: [],
+        fields: [],
+        fieldsOpen: false,
+      });
+    }
+  }
+  const dynamicStaticFields: Record<string, string[]> = {
+    cookie: ['name'],
+    env: ['variable'],
+    form: ['field'],
+    response: ['field'],
+  };
+  for (const [className, metadata] of staticFieldsMetadata) {
+    const cls = classMap.get(className);
+    if (!cls) continue;
+    const dynamic = new Set(metadata.fieldsOpen ? (dynamicStaticFields[className] ?? []) : []);
+    const fields: StaticFieldDefinition[] = metadata.fields
+      .filter((field) => !dynamic.has(field.name))
+      .map((field) => ({
+        name: field.name,
+        ...(field.description ? { description: field.description } : {}),
+        ...(field.type ? { type: field.type } : {}),
+        ...(field.keys && field.keys.length > 0
+          ? {
+              keys: [...field.keys].sort((a, b) =>
+                a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+              ),
+            }
+          : {}),
+      }))
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    if (fields.length > 0) cls.fields = fields;
+    if (metadata.fieldsOpen) cls.fieldsOpen = true;
+  }
+  const knownClasses = new Set(classMap.keys());
+  const lookup: DocsLookup = {
+    knownClasses,
+    hasMethod: (className, methodName) =>
+      classMap.get(className)?.methods.some((method) => method.name === methodName) === true,
   };
   const findMethod = (key: string): MethodDefinition | undefined => {
     const [className, methodName] = key.split('\0');
@@ -815,14 +877,7 @@ export function generateBuiltinCatalog(
   const compareKeys = ([a]: [string, unknown], [b]: [string, unknown]): number =>
     a < b ? -1 : a > b ? 1 : 0;
   if (options.includeDocumentation !== false) {
-    const docMetadata = parseOperatorDocsFiles(
-      [
-        readOptional(path.join('parser3', 'operators.txt')),
-        readOptional(path.join('docs', 'operators_additions.txt')),
-        readOptional(path.join('docs', 'apus_operators.txt')),
-      ],
-      lookup,
-    );
+    const docMetadata = parseOperatorDocsFiles(docFiles, lookup);
     const commentMetadata = new Map<string, DocumentedMethodMetadata>();
     for (const [file, data] of sourceByFile) {
       if (!file.endsWith('.C')) continue;

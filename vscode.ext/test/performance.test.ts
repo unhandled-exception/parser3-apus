@@ -855,6 +855,9 @@ describe('representative workspace quick fixes', () => {
         ...missingReads,
         '  $aOptions.',
         '  ^string.base64[$.pad]',
+        '  $TargetModel:staticValue[1]',
+        '  $result2[$TargetModel:staticValue]',
+        '  $gost[${apus/crypto:versions}.gostAvailable]',
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -971,6 +974,21 @@ describe('representative workspace quick fixes', () => {
       );
       expect(signatureHelp?.signatures[0]?.label).toBe('@collect[aKey;aValue]');
       expect(signatureHelp?.activeParameter).toBe(1);
+
+      const staticFieldOffset =
+        text.indexOf('$TargetModel:staticValue', text.indexOf('$result2[$TargetModel')) +
+        '$TargetModel:'.length;
+      const staticFieldPosition = offsetToPosition(text, staticFieldOffset);
+      expect(getHover(workspace, pathToFileURL(targetPath).href, staticFieldPosition)).toBeTruthy();
+      expect(getDefinition(workspace, pathToFileURL(targetPath).href, staticFieldPosition)).toHaveLength(1);
+      const staticCompletionOffset =
+        text.indexOf('${apus/crypto:', text.indexOf('$gost')) + '${apus/crypto:'.length;
+      const staticCompletion = getCompletions(
+        workspace,
+        pathToFileURL(targetPath).href,
+        offsetToPosition(text, staticCompletionOffset),
+      );
+      expect(staticCompletion.map((item) => item.label)).toContain('versions');
       expect(project.getStats()).toEqual(before);
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();

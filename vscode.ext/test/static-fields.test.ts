@@ -1,0 +1,523 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { pathToFileURL } from 'url';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { offsetToPosition, parse, positionToOffset } from '@parser3-apus/parser';
+import { validateCatalog } from '@parser3-apus/catalog';
+import {
+  DEFAULT_DIAGNOSTIC_RULES,
+  SEMANTIC_TOKEN_MODIFIERS,
+  SEMANTIC_TOKEN_TYPES,
+  WorkspaceManager,
+  collectDiagnostics,
+  computeSemanticTokens,
+  getCompletions,
+  getDefinition,
+  getHover,
+  getPrepareRename,
+  getReferences,
+  getRenameEdits,
+} from '../packages/server/src';
+
+const tmpDirs: string[] = [];
+const CLASS_SEPARATOR = '#'.padEnd(99, '-');
+
+function tmpDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-static-fields-'));
+  tmpDirs.push(dir);
+  return fs.realpathSync(dir);
+}
+
+afterEach(() => {
+  for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function setupProject(files: Record<string, string>): {
+  dir: string;
+  ws: WorkspaceManager;
+  paths: Record<string, string>;
+} {
+  const parent = tmpDir();
+  const dir = path.join(parent, 'project');
+  const cfg = path.join(parent, 'cfg');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(cfg, { recursive: true });
+  const paths: Record<string, string> = {};
+  for (const [name, content] of Object.entries(files)) {
+    const full = path.join(dir, name);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+    paths[name] = full;
+  }
+  const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+  expect(loaded.errors).toEqual([]);
+  const ws = new WorkspaceManager([dir], loaded.snapshot);
+  return { dir, ws, paths };
+}
+
+function uriOf(file: string): string {
+  return pathToFileURL(fs.realpathSync(file)).href;
+}
+
+function posOf(file: string, needle: string, occurrence = 0, delta = 0) {
+  const text = fs.readFileSync(file, 'utf8');
+  let index = -1;
+  for (let i = 0; i <= occurrence; i++) {
+    index = text.indexOf(needle, index + 1);
+    if (index < 0) throw new Error(`needle not found: ${needle}`);
+  }
+  return offsetToPosition(text, index + delta);
+}
+
+function hoverText(
+  ws: WorkspaceManager,
+  file: string,
+  needle: string,
+  occurrence = 0,
+  delta = 0,
+): string | undefined {
+  const hover = getHover(ws, uriOf(file), posOf(file, needle, occurrence, delta));
+  if (!hover) return undefined;
+  return typeof hover.contents === 'string' ? hover.contents : hover.contents.value;
+}
+
+function completionLabels(
+  ws: WorkspaceManager,
+  file: string,
+  needle: string,
+  endOffset = needle.length,
+): string[] {
+  const text = fs.readFileSync(file, 'utf8');
+  const index = text.indexOf(needle);
+  if (index < 0) throw new Error(`needle not found: ${needle}`);
+  return getCompletions(ws, uriOf(file), offsetToPosition(text, index + endOffset)).map(
+    (item) => item.label,
+  );
+}
+
+function decodeTokens(fileText: string, data: number[]) {
+  const lines = fileText.split('\n');
+  const result: Array<{ line: number; type: string; modifiers: string[]; text: string }> = [];
+  let line = 0;
+  let character = 0;
+  for (let i = 0; i < data.length; i += 5) {
+    const deltaLine = data[i]!;
+    const deltaStart = data[i + 1]!;
+    const length = data[i + 2]!;
+    const typeIndex = data[i + 3]!;
+    const mask = data[i + 4]!;
+    line += deltaLine;
+    character = deltaLine === 0 ? character + deltaStart : deltaStart;
+    result.push({
+      line,
+      type: SEMANTIC_TOKEN_TYPES[typeIndex]!,
+      modifiers: SEMANTIC_TOKEN_MODIFIERS.filter((_, idx) => mask & (1 << idx)),
+      text: lines[line]!.slice(character, character + length),
+    });
+  }
+  return result;
+}
+
+describe('static fields', () => {
+  it('resolves builtin catalog fields: hover, completion, references and semantic tokens', () => {
+    const { ws, paths } = setupProject({
+      'main.p': [
+        '@main[]',
+        '  $result[${apus/crypto:versions}]',
+        '  $gost[${apus/crypto:versions}.gostAvailable]',
+        '  $versions[${apus/crypto:versions}]',
+        '',
+      ].join('\n'),
+      'other.p': ['@main[]', '  ${apus/crypto:versions}', ''].join('\n'),
+      'types.p': [
+        '@CLASS',
+        'StaticType',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $lValue[${apus/crypto:versions}.gostAvailable]',
+        '',
+        '  $result[$lValue]',
+        '',
+      ].join('\n'),
+    });
+    const main = paths['main.p']!;
+    const other = paths['other.p']!;
+    const fieldHover = hoverText(ws, main, 'versions');
+    expect(fieldHover).toContain('hash');
+    expect(fieldHover).toContain('static field');
+    const keyHover = hoverText(ws, main, 'gostAvailable');
+    expect(keyHover).toContain('bool');
+    expect(hoverText(ws, paths['types.p']!, '$lValue', 1, 1)).toContain('bool');
+    expect(completionLabels(ws, main, '${apus/crypto:')).toContain('versions');
+    expect(completionLabels(ws, main, '${apus/crypto:versions}.')).toEqual(
+      expect.arrayContaining(['gostAvailable', 'gostEngine', 'openssl']),
+    );
+    const refs = getReferences(ws, uriOf(main), posOf(main, 'versions'), true);
+    expect(refs).toHaveLength(5);
+    expect(getDefinition(ws, uriOf(main), posOf(main, 'versions'))).toEqual([]);
+    expect(getPrepareRename(ws, uriOf(main), posOf(main, 'versions'))).toBeNull();
+    expect(
+      getRenameEdits(ws, uriOf(main), posOf(main, 'versions'), 'renamed'),
+    ).toMatchObject({ error: expect.any(String) });
+    const uri = uriOf(main);
+    const { file, project } = ws.locate(uri);
+    expect(file && project).toBeTruthy();
+    const data = computeSemanticTokens(file!, project!, ws.getSnapshot());
+    const tokens = decodeTokens(file!.text, data);
+    expect(tokens.find((t) => t.text === 'apus/crypto' && t.type === 'class')).toBeDefined();
+    const versions = tokens.find((t) => t.text === 'versions');
+    expect(versions).toMatchObject({ type: 'property' });
+    expect(versions?.modifiers).toContain('static');
+    expect(
+      tokens.find((t) => t.text === 'gostAvailable' && t.type === 'property'),
+    ).toBeDefined();
+    expect(getReferences(ws, uriOf(other), posOf(other, 'versions'), true)).toHaveLength(5);
+  });
+
+  it('offers dynamic fields for open classes and hides dynamic placeholders', () => {
+    const { ws, paths } = setupProject({
+      'main.p': ['@main[]', '  $f[${form:fields}]', '  $f2[${form:nameless}]', ''].join('\n'),
+    });
+    const main = paths['main.p']!;
+    expect(completionLabels(ws, main, '${form:')).toEqual(
+      expect.arrayContaining(['fields', 'nameless', 'qtail', 'imap']),
+    );
+    expect(completionLabels(ws, main, '${form:')).not.toContain('field');
+    expect(hoverText(ws, main, 'fields')).toContain('hash with all form fields');
+  });
+
+  it('resolves project static fields, BASE, inheritance, hover, definition, references and rename', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'Parent',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@GET_shared[]',
+        '## Общее свойство.',
+        '  $result[shared]',
+        '',
+        CLASS_SEPARATOR,
+        '',
+        '@CLASS',
+        'Child',
+        '',
+        '@BASE',
+        'Parent',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@init[]',
+        '  $Child:assigned[42]',
+        '  $Child:hashField[^hash::create[$.a[1]]]',
+        '',
+        '@run[]',
+        '  $self.assigned[1]',
+        '  $self.shared[2]',
+        '',
+        '  $result[$Child:assigned]',
+        '  $result2[${Child:assigned}]',
+        '  $result3[${BASE:shared}]',
+        '  $result6[$Child:shared]',
+        '  $result4[$CLASS.assigned]',
+        '  $result5[$Child:hashField.a]',
+        '',
+      ].join('\n'),
+      'complete.p': [
+        '@CLASS',
+        'CompParent',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@GET_shared[]',
+        '  $result[ok]',
+        '',
+        CLASS_SEPARATOR,
+        '',
+        '@CLASS',
+        'CompChild',
+        '',
+        '@BASE',
+        'CompParent',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@init[]',
+        '  $CompChild:assigned[42]',
+        '',
+        '@run[]',
+        '  $CompChild:',
+        '  ${CompChild:',
+        '  $BASE:',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    const uri = uriOf(file);
+    const { file: indexed, project } = ws.locate(uri);
+    expect(indexed && project).toBeTruthy();
+    const diagnostics = collectDiagnostics({
+      file: indexed!,
+      project: project!,
+      rules: DEFAULT_DIAGNOSTIC_RULES,
+    });
+    expect(diagnostics.map((d) => d.code)).not.toContain('undefined-local');
+    expect(diagnostics.map((d) => d.code)).not.toContain('implicit-self-field');
+    expect(hoverText(ws, file, '$Child:assigned', 1, 7)).toContain('int');
+    expect(hoverText(ws, file, '$Child:assigned', 1, 7)).toContain('статическое поле');
+    expect(hoverText(ws, file, '$Child:shared', 0, 7)).toContain('свойство');
+    expect(hoverText(ws, file, 'BASE:shared', 0, 5)).toContain('свойство');
+    expect(hoverText(ws, file, '$Child:hashField', 0, 7)).toContain('hash');
+    expect(hoverText(ws, file, 'hashField.a', 0, 10)).toContain('int');
+    const complete = paths['complete.p']!;
+    expect(completionLabels(ws, complete, '$CompChild:')).toEqual(
+      expect.arrayContaining(['assigned', 'shared']),
+    );
+    expect(completionLabels(ws, complete, '${CompChild:')).toEqual(
+      expect.arrayContaining(['assigned', 'shared']),
+    );
+    expect(completionLabels(ws, complete, '$BASE:')).toContain('shared');
+    const assignedDefinition = getDefinition(ws, uri, posOf(file, '$Child:assigned', 0, 7));
+    expect(assignedDefinition).toHaveLength(1);
+    const assignmentOffset = fs.readFileSync(file, 'utf8').indexOf('assigned[42]');
+    expect(assignedDefinition[0]?.range.start).toEqual(
+      offsetToPosition(fs.readFileSync(file, 'utf8'), assignmentOffset),
+    );
+    const sharedDefinition = getDefinition(ws, uri, posOf(file, '$Child:shared', 0, 7));
+    expect(sharedDefinition).toHaveLength(1);
+    const baseSharedDefinition = getDefinition(ws, uri, posOf(file, 'BASE:shared', 0, 5));
+    expect(baseSharedDefinition[0]?.range.start).toEqual(
+      offsetToPosition(fs.readFileSync(file, 'utf8'), fs.readFileSync(file, 'utf8').indexOf('GET_shared')),
+    );
+    const classAssignedDefinition = getDefinition(
+      ws,
+      uri,
+      posOf(file, '$CLASS.assigned', 0, 7),
+    );
+    expect(classAssignedDefinition).toHaveLength(1);
+    const refs = getReferences(ws, uri, posOf(file, '$Child:assigned', 1, 7), true);
+    const texts = refs.map((loc) => {
+      const target = ws.locate(loc.uri).file!;
+      return target.text.slice(
+        positionToOffset(target.text, loc.range.start),
+        positionToOffset(target.text, loc.range.end),
+      );
+    });
+    expect(texts.filter((text) => text === 'assigned').length).toBe(4);
+    expect(refs.length).toBe(4);
+    const rename = getRenameEdits(ws, uri, posOf(file, '$Child:assigned', 0, 7), 'renamedValue');
+    expect(rename).toHaveProperty('edit');
+    const edit = (rename as { edit: { changes?: Record<string, unknown[]> } }).edit;
+    const edits = edit.changes?.[uri] ?? [];
+    expect(edits).toHaveLength(4);
+    const allText = JSON.stringify(edit);
+    expect(allText).toContain('renamedValue');
+  });
+
+  it('renames a property with GET_ together with static, BASE, CLASS and instance references', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'Parent',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@GET_shared[]',
+        '  $result[shared]',
+        '',
+        CLASS_SEPARATOR,
+        '',
+        '@CLASS',
+        'Child',
+        '',
+        '@BASE',
+        'Parent',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $self.shared[1]',
+        '',
+        '  $result[$Child:shared]',
+        '  $result2[${BASE:shared}]',
+        '  $result3[$CLASS.shared]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    const uri = uriOf(file);
+    const hover = hoverText(ws, file, '$Child:shared', 0, 7);
+    expect(hover).toContain('@GET_shared');
+    const rename = getRenameEdits(ws, uri, posOf(file, '$Child:shared', 0, 7), 'value');
+    expect(rename).toHaveProperty('edit');
+    const edits = (rename as { edit: { changes?: Record<string, Array<{ newText: string }>> } }).edit
+      .changes?.[uri] ?? [];
+    expect(edits.filter((edit) => edit.newText === 'GET_value')).toHaveLength(1);
+    expect(edits.filter((edit) => edit.newText === 'value').length).toBeGreaterThanOrEqual(4);
+    const refs = getReferences(ws, uri, posOf(file, '$Child:shared', 0, 7), true);
+    expect(refs.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('serves static-field definition, hover and completion without variable index or file scans', () => {
+    const { ws, paths } = setupProject({
+      'main.p': [
+        '@CLASS',
+        'Guard',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@init[]',
+        '  $Guard:value[1]',
+        '',
+        '@run[]',
+        '  $result[$Guard:value]',
+        '  ${apus/crypto:',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['main.p']!;
+    const uri = uriOf(file);
+    const { project } = ws.locate(uri);
+    const getFiles = vi.spyOn(project!, 'getFiles');
+    const resolveVariable = vi.spyOn(project!, 'resolveVariablePropertySegment');
+    expect(hoverText(ws, file, '$Guard:value', 1, 7)).toContain('int');
+    expect(getDefinition(ws, uri, posOf(file, '$Guard:value', 1, 7))).toHaveLength(1);
+    expect(completionLabels(ws, file, '${apus/crypto:')).toContain('versions');
+    expect(getFiles).not.toHaveBeenCalled();
+    expect(resolveVariable).not.toHaveBeenCalled();
+  });
+
+  it('invalidates static assignment and type indexes on a structural edit', async () => {
+    const { ws, paths } = setupProject({
+      'main.p': [
+        '@CLASS',
+        'Mutable',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@init[]',
+        '  $Mutable:value[1]',
+        '',
+        '@run[]',
+        '  $result[$Mutable:value]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['main.p']!;
+    const uri = uriOf(file);
+    const { project } = ws.locate(uri);
+    expect(hoverText(ws, file, '$Mutable:value', 1, 9)).toContain('int');
+    const original = fs.readFileSync(file, 'utf8');
+    const edited = original.replace('$Mutable:value[1]', '$Mutable:value("text")');
+    await ws.updateOpenDocumentAsync(uri, edited, parse(edited, { file }));
+    expect(project!.getStats().metadataRebuilds).toBeGreaterThan(0);
+    expect(hoverText(ws, file, '$Mutable:value', 1, 9)).toContain('string');
+    expect(getDefinition(ws, uri, posOf(file, '$Mutable:value', 1, 9))).toHaveLength(1);
+    await ws.refreshMetadataAsync();
+    expect(hoverText(ws, file, '$Mutable:value', 1, 9)).toContain('string');
+  });
+
+  it('resolves static fields from mixins and braced ${CLASS.field}', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'pfChainMixin',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@GET_mixed[]',
+        '  $result[mixed]',
+        '',
+        '@init[]',
+        '  $pfChainMixin:mixedAssigned[7]',
+        '',
+        CLASS_SEPARATOR,
+        '',
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self]',
+        '',
+        '@run[]',
+        '  $result[$Host:mixed]',
+        '  $result2[${CLASS.mixedAssigned}]',
+        '  $Host:',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    const uri = uriOf(file);
+    expect(hoverText(ws, file, '$Host:mixed', 0, 7)).toContain('@GET_mixed');
+    expect(hoverText(ws, file, '${CLASS.mixedAssigned}', 0, 9)).toContain('int');
+    const mixedDefinition = getDefinition(ws, uri, posOf(file, '$Host:mixed', 0, 7));
+    expect(mixedDefinition[0]?.range.start).toEqual(
+      offsetToPosition(fs.readFileSync(file, 'utf8'), fs.readFileSync(file, 'utf8').indexOf('GET_mixed')),
+    );
+    const assignedDefinition = getDefinition(
+      ws,
+      uri,
+      posOf(file, '${CLASS.mixedAssigned}', 0, 9),
+    );
+    expect(assignedDefinition).toHaveLength(1);
+    expect(completionLabels(ws, file, '$Host:')).toEqual(
+      expect.arrayContaining(['mixed', 'mixedAssigned']),
+    );
+  });
+
+  it('classifies ${Class:field} semantic tokens and $CLASS.field path', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'Holder',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@init[]',
+        '  $Holder:field[1]',
+        '',
+        '@run[]',
+        '  $result[${Holder:field}]',
+        '  $result2[$CLASS.field]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    const uri = uriOf(file);
+    const { file: indexed, project } = ws.locate(uri);
+    const tokens = decodeTokens(
+      indexed!.text,
+      computeSemanticTokens(indexed!, project!, ws.getSnapshot()),
+    );
+    const classTokens = tokens.filter((token) => token.text === 'Holder' && token.type === 'class');
+    expect(classTokens.length).toBeGreaterThanOrEqual(2);
+    expect(tokens.filter((token) => token.text === 'field' && token.type === 'property')).toHaveLength(3);
+    const classToken = tokens.find((token) => token.text === 'CLASS' && token.type === 'class');
+    expect(classToken).toBeDefined();
+    const staticFieldTokens = tokens.filter(
+      (token) =>
+        token.text === 'field' &&
+        token.type === 'property' &&
+        token.modifiers.includes('static'),
+    );
+    expect(staticFieldTokens.length).toBe(3);
+  });
+});

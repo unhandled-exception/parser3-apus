@@ -27,7 +27,7 @@ ${foo-bar}
 $hash.[$key].x
 $array.($i)
 $request:uri
-$CLASS:field
+$CLASS.field
 ^if($a <b && $c){ok}{no}
 ^for[i](0;4){loop}
 ^table::sql{select * from t where id = $i}

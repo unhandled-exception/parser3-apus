@@ -89,6 +89,10 @@ apus/crypto
         вычисленный хеш и пароль затираются (ADR 0013)
         параметры берутся из хеш-строки Argon2id, включая m до 2 ГиБ; не принимайте хеш-строки Argon2id из недоверенных источников без ограничения частоты и числа одновременных проверок
     ${apus/crypto:versions}
+        type hash
+        key openssl string
+        key gostEngine string
+        key gostAvailable bool
         статическое поле: на каждое обращение возвращает новый hash с полями openssl (runtime-версия OpenSSL, tainted),
         gostEngine (build-time 3.0.5, tainted) и gostAvailable (clean bool: лениво загружает gostprov
         и проверяет kuznyechik-mgm, md_gost12_256, md_gost12_512; false, если провайдер отсутствует или несовместим)

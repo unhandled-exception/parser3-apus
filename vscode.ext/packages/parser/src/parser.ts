@@ -14,6 +14,7 @@ import {
   ParseResult,
   ParserError,
   Range,
+  StaticFieldOccurrence,
   Symbols,
   TemplateDirective,
   Token,
@@ -144,6 +145,14 @@ function isExpressionIdentChar(ch: string | undefined): boolean {
 
 type NameMode = 'simple' | 'expression' | 'braced';
 
+interface StaticFieldHead {
+  className: string;
+  classRange: Range;
+  fieldName: string;
+  fieldRange: Range;
+  braced: boolean;
+}
+
 function nameModeForEnv(env: 'text' | 'code' | 'expression'): NameMode {
   return env === 'expression' ? 'expression' : 'simple';
 }
@@ -193,6 +202,7 @@ export class Parser {
     useCalls: [],
     includeCalls: [],
     variables: [],
+    staticFields: [],
   };
   private readonly isTemplate: boolean;
   private readonly templateClassName: string;
@@ -828,6 +838,25 @@ export class Parser {
     this.closeNode(node, this.pos);
   }
 
+  private parseStaticFieldHead(
+    mode: NameMode,
+    className: string,
+    classRange: Range,
+    braced: boolean,
+  ): StaticFieldHead | undefined {
+    if (this.pos >= this.n || this.text[this.pos] !== ':') return undefined;
+    if (!this.isVariableNameChar(mode, this.text[this.pos + 1])) return undefined;
+    const colonPos = this.pos;
+    this.pos++;
+    this.emit('punctuation', colonPos, colonPos + 1, ':');
+    const fieldStart = this.pos;
+    this.scanVariableName(mode);
+    const fieldName = this.text.slice(fieldStart, this.pos);
+    const fieldRange: Range = { start: fieldStart, end: this.pos };
+    this.emit('property', fieldStart, this.pos, 'static-field');
+    return { className, classRange, fieldName, fieldRange, braced };
+  }
+
   private parseDollar(
     env: 'text' | 'code' | 'expression',
     mode: NameMode = nameModeForEnv(env),
@@ -840,6 +869,7 @@ export class Parser {
     let nameRange: Range | undefined;
     const propertyChain: string[] = [];
     const propertyNameRanges: Range[] = [];
+    let staticField: StaticFieldHead | undefined;
 
     if (this.pos < this.n && this.text[this.pos] === '{') {
       // `${...}` задаёт явную границу пути имени, аналогичную `$...`.
@@ -856,6 +886,9 @@ export class Parser {
           nameRange = { start: nameStart, end: this.pos };
           this.emit('variable', nameStart, this.pos);
         }
+      }
+      if (rawName && nameRange) {
+        staticField = this.parseStaticFieldHead('braced', rawName, nameRange, true);
       }
       this.parseVariablePath(env, 'braced', propertyChain, propertyNameRanges);
       if (this.text[this.pos] === '}') {
@@ -882,6 +915,9 @@ export class Parser {
           this.emit('variable', nameStart, this.pos);
         }
       }
+      if (rawName && nameRange) {
+        staticField = this.parseStaticFieldHead(mode, rawName, nameRange, false);
+      }
     }
 
     // Читаем цепочку компонентов пути: .field, .[$key], .($expr), .$var, :scope
@@ -899,7 +935,37 @@ export class Parser {
     }
     const end = this.pos;
     node.end = end;
-    if (rawName || propertyChain.length > 0) {
+    if (staticField) {
+      if (!isPut) node.type = 'StaticFieldExpression';
+      node.rawName = staticField.className;
+      node.detail = {
+        rawName: staticField.className,
+        className: staticField.className,
+        classRange: staticField.classRange,
+        fieldName: staticField.fieldName,
+        fieldRange: staticField.fieldRange,
+        braced: staticField.braced,
+        staticField: true,
+        propertyChain,
+        isPut,
+        putKind,
+        env,
+      };
+      const occurrenceRange: Range = { start, end: node.end };
+      const occ: StaticFieldOccurrence = {
+        className: staticField.className,
+        classRange: staticField.classRange,
+        fieldName: staticField.fieldName,
+        fieldRange: staticField.fieldRange,
+        braced: staticField.braced,
+        range: occurrenceRange,
+        kind: isPut ? 'write' : 'read',
+        propertyChain,
+        propertyNameRanges,
+        node,
+      };
+      this.symbols.staticFields.push(occ);
+    } else if (rawName || propertyChain.length > 0) {
       const variableName = rawName || 'self';
       node.rawName = variableName;
       node.detail = {

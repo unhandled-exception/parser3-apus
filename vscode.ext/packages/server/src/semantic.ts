@@ -301,6 +301,19 @@ function addBaseSemanticTokens(
     if (cat && (cat.origin === 'builtin' || cat.origin === 'apus')) mods.push('defaultLibrary');
     add(trimRange(text, ref.nameRange), 'class', mods, 10);
   }
+  for (const field of parse.symbols.staticFields) {
+    const mods: SemanticModifier[] = [];
+    const cat = snapshot?.classByName.get(field.className);
+    if (cat && (cat.origin === 'builtin' || cat.origin === 'apus')) mods.push('defaultLibrary');
+    add(trimRange(text, field.classRange), 'class', mods, 11);
+    add(field.fieldRange, 'property', ['static'], 11);
+  }
+  for (const occurrence of parse.symbols.variables) {
+    if (occurrence.rawName !== 'CLASS' || occurrence.propertyChain.length === 0) continue;
+    add(trimRange(text, occurrence.nameRange), 'class', [], 11);
+    const fieldRange = occurrence.propertyNameRanges[0];
+    if (fieldRange) add(fieldRange, 'property', ['static'], 11);
+  }
   for (const call of parse.symbols.calls) {
     if (call.isRem) {
       add(call.range, 'comment', [], 100);

@@ -3,6 +3,7 @@ import {
   ClassDeclaration,
   MethodDeclaration,
   Range,
+  StaticFieldOccurrence,
   VariableOccurrence,
   positionToOffset,
 } from '@parser3-apus/parser';
@@ -61,6 +62,14 @@ type RenameDetection =
       placeholder: string;
       className: string;
       propertyName: string;
+    }
+  | {
+      kind: 'static-field';
+      file: IndexedFile;
+      range: Range;
+      placeholder: string;
+      className: string;
+      fieldName: string;
     }
   | {
       kind: 'module';
@@ -292,6 +301,76 @@ function detectRename(
     };
   }
 
+  const staticHit = project.findStaticFieldHitAt(file, offset);
+  if (staticHit) {
+    const { occurrence, part } = staticHit;
+    if (part === 'class') {
+      const className =
+        project.getStaticFieldClassNames(file, occurrence.className, occurrence.range.start)[0] ??
+        occurrence.className;
+      if (project.findClassDeclarations(className).length > 0) {
+        return {
+          kind: 'class',
+          file,
+          range: occurrence.classRange,
+          placeholder: className,
+          className,
+        };
+      }
+      return undefined;
+    }
+    if (part === 'field') {
+      const target = project.resolveStaticField(file, occurrence);
+      if (!target || target.origin !== 'project') return undefined;
+      if (target.explicit) {
+        const declaration = target.getters[0] ?? target.setters[0];
+        return {
+          kind: 'property',
+          file,
+          range: occurrence.fieldRange,
+          placeholder: target.fieldName,
+          className: declaration?.method.className ?? target.className,
+          propertyName: target.fieldName,
+        };
+      }
+      return {
+        kind: 'static-field',
+        file,
+        range: occurrence.fieldRange,
+        placeholder: target.fieldName,
+        className: target.className,
+        fieldName: target.fieldName,
+      };
+    }
+    const segmentIndex = staticHit.segmentIndex ?? 0;
+    const range = occurrence.propertyNameRanges[segmentIndex];
+    if (!range) return undefined;
+    const resolution = project.resolveStaticFieldPathSegment(file, occurrence, segmentIndex);
+    const property = propertyFromResolution(resolution);
+    if (property) {
+      return {
+        kind: 'property',
+        file,
+        range,
+        placeholder: property.propertyName,
+        className: property.className,
+        propertyName: property.propertyName,
+      };
+    }
+    if (resolution.fields.length > 0) {
+      const target = resolution.fields[0]!;
+      return {
+        kind: 'field',
+        file,
+        range,
+        placeholder: target.fieldName,
+        className: target.className,
+        fieldName: target.fieldName,
+      };
+    }
+    return undefined;
+  }
+
   const propertyHit = variablePropertyAt(file, offset);
   if (propertyHit) {
     const { occurrence, index: segmentIndex } = propertyHit;
@@ -365,6 +444,9 @@ function detectRename(
 
   const nameOccurrence = variableNameOccurrenceAt(file, offset);
   if (nameOccurrence) {
+    if (nameOccurrence.rawName === 'CLASS' && nameOccurrence.propertyChain.length > 0) {
+      return undefined;
+    }
     const occurrenceName = nameOccurrence.rawName || nameOccurrence.name;
     if (nameOccurrence.rawName !== 'self' && occurrenceName) {
       const variable = variableTargetAt(project, file, offset, isCancelled);
@@ -965,6 +1047,58 @@ function collectFieldEdits(
   return edits;
 }
 
+function visitStaticFieldUses(
+  project: ProjectIndex,
+  file: IndexedFile,
+  visit: (
+    fieldName: string,
+    target: ReturnType<ProjectIndex['resolveStaticField']>,
+    range: Range,
+  ) => void,
+): void {
+  const handle = (occurrence: StaticFieldOccurrence, range: Range): void => {
+    if (project.isDynamicOffset(file, occurrence.range.start)) return;
+    visit(
+      occurrence.fieldName,
+      project.resolveStaticField(file, occurrence),
+      range,
+    );
+  };
+  for (const occurrence of file.parse.symbols.staticFields) {
+    handle(occurrence, occurrence.fieldRange);
+  }
+  for (const occurrence of file.parse.symbols.variables) {
+    const synthetic = project.staticFieldFromClassVariable(file, occurrence);
+    if (synthetic) handle(synthetic, synthetic.fieldRange);
+  }
+}
+
+function collectStaticFieldEdits(
+  project: ProjectIndex,
+  family: Set<string>,
+  fieldName: string,
+  newName: string,
+  isCancelled?: CancellationCheck,
+): RawEdit[] {
+  const edits: RawEdit[] = [];
+  const seen = new Set<string>();
+  const add = (file: IndexedFile, range: Range): void => {
+    const key = `${file.path}|${range.start}|${range.end}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    edits.push({ file, range, newText: newName });
+  };
+  for (const file of project.getFiles()) {
+    if (isCancelled?.()) return [];
+    visitStaticFieldUses(project, file, (name, target, range) => {
+      if (name !== fieldName) return;
+      if (!target || target.origin !== 'project' || !family.has(target.className)) return;
+      add(file, range);
+    });
+  }
+  return edits;
+}
+
 function methodDeclMatchesFamily(
   project: ProjectIndex,
   family: Set<string>,
@@ -1004,6 +1138,12 @@ function collectPropertyEdits(
         add(file, method.nameRange, `SET_${newName}`);
       }
     }
+    visitStaticFieldUses(project, file, (name, target, range) => {
+      if (name !== propertyName) return;
+      if (!target || target.origin !== 'project' || !target.explicit) return;
+      if (!family.has(target.className)) return;
+      add(file, range);
+    });
   }
   for (const file of project.getFiles()) {
     if (isCancelled?.()) return [];
@@ -1293,7 +1433,13 @@ export function getRenameEdits(
     if (!index) return cancelledRename();
     const family = classFamily(project, [detection.className], isCancelled);
     if (
-      familyHasName(project, index, family, newName, detection.propertyName)
+      familyHasName(project, index, family, newName, detection.propertyName) ||
+      (newName !== detection.propertyName &&
+        [...family].some((cls) =>
+          project
+            .getStaticFieldNames(cls)
+            .includes(newName),
+        ))
     ) {
       return { error: 'Имя уже занято в области видимости' };
     }
@@ -1303,6 +1449,29 @@ export function getRenameEdits(
         index,
         detection.className,
         detection.propertyName,
+        newName,
+        isCancelled,
+      ),
+      isCancelled,
+    );
+  }
+  if (detection.kind === 'static-field') {
+    const family = classFamily(project, [detection.className], isCancelled);
+    if (
+      newName !== detection.fieldName &&
+      [...family].some(
+        (cls) =>
+          project.getStaticFieldNames(cls).includes(newName) ||
+          project.getKnownFieldNames(cls).has(newName),
+      )
+    ) {
+      return { error: 'Имя уже занято в области видимости' };
+    }
+    return renameEdit(
+      collectStaticFieldEdits(
+        project,
+        family,
+        detection.fieldName,
         newName,
         isCancelled,
       ),

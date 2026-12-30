@@ -13,8 +13,10 @@ import {
   IndexedFile,
   ProjectIndex,
   ProjectMethodDeclaration,
+  StaticFieldTarget,
   StaticValue,
   WorkspaceManager,
+  staticFieldPropertyResolution,
   staticValueClasses,
 } from './project';
 import { buildVariableIndex, classNameAt, findVariableTargetAt } from './variables';
@@ -353,6 +355,31 @@ function describeResolution(
   return undefined;
 }
 
+function describeStaticFieldHover(
+  project: ProjectIndex,
+  target: StaticFieldTarget,
+  code: string,
+): Hover {
+  if (target.origin === 'project') {
+    if (target.explicit) {
+      return describeExplicitProperty(project, staticFieldPropertyResolution(target))!;
+    }
+    const first = target.assignments[0] ?? target.exportedFields[0];
+    const docs = first ? docsAbove(first.file, first.range.start) : undefined;
+    return markdownHover(code, docs, [
+      ...metaLine('Тип', typeSummary(target.types)),
+      `Владелец: ${target.className}`,
+      'Область: статическое поле',
+    ]);
+  }
+  const field = target.catalogField;
+  return markdownHover(code, field?.description, [
+    ...metaLine('Тип', typeSummary(target.types)),
+    `Класс: ${target.className}`,
+    `Происхождение: каталог (${target.catalogClass?.origin ?? 'builtin'})`,
+  ]);
+}
+
 function describeResolutionHover(
   project: ProjectIndex,
   resolution: ChainSegmentResolution,
@@ -558,6 +585,40 @@ function hoverForFile(
     );
   }
 
+  const staticHit = project.findStaticFieldHitAt(file, offset);
+  if (staticHit) {
+    const { occurrence, part } = staticHit;
+    if (part === 'class') {
+      const className =
+        project.getStaticFieldClassNames(file, occurrence.className, occurrence.range.start)[0] ??
+        occurrence.className;
+      return describeClass(project, className) ?? null;
+    }
+    if (part === 'field') {
+      const target = project.resolveStaticField(file, occurrence);
+      if (!target) return null;
+      const code =
+        occurrence.className === 'BASE'
+          ? `BASE:${occurrence.fieldName}`
+          : `${occurrence.className}:${occurrence.fieldName}`;
+      return describeStaticFieldHover(project, target, code);
+    }
+    const segmentIndex = staticHit.segmentIndex ?? 0;
+    const resolution = project.resolveStaticFieldPathSegment(file, occurrence, segmentIndex);
+    const segment = occurrence.propertyChain[segmentIndex] ?? '';
+    const code =
+      occurrence.className === 'BASE'
+        ? `BASE:${occurrence.fieldName}.${segment}`
+        : `${occurrence.className}:${occurrence.fieldName}.${segment}`;
+    const described =
+      describeResolution(project, resolution) ??
+      describeResolutionHover(project, resolution, code);
+    if (described) return described;
+    return markdownHover(code, undefined, [
+      ...metaLine('Тип', typeSummary(resolution.types)),
+    ]);
+  }
+
   const ormDeclaration = project.findOrmFieldDeclarationAt(file, offset);
   if (ormDeclaration) {
     return (
@@ -627,6 +688,10 @@ function hoverForFile(
         project.getCoreTypesForOccurrence(file, occurrence),
       );
       if (coreHover) return coreHover;
+    }
+    if (occurrence.rawName === 'CLASS' && occurrence.propertyChain.length > 0) {
+      const owner = classNameAt(file.parse, occurrence.range.start);
+      return owner ? (describeClass(project, owner) ?? null) : null;
     }
     if (isCancelled?.()) return null;
     const hover = describeOccurrence(
