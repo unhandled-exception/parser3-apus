@@ -8,6 +8,8 @@ const LEGITIMATE_NEIGHBOR_PAIRS = new Set([
   'port\0post',
   'stime\0utime',
 ]);
+const WORD_PATTERN = /[\p{L}\p{N}]+/gu;
+const NUMBERED_KEY_PATTERN = /^(.*?)(\d+)$/;
 
 function lowerByCodePoints(text: string): string {
   let result = '';
@@ -19,7 +21,7 @@ function codePointLength(text: string): number {
   return [...text].length;
 }
 
-function editDistanceNormalized(a: string, b: string): number {
+function editDistanceLower(a: string, b: string): number {
   const left = Array.from(a);
   const right = Array.from(b);
   const rows = left.length;
@@ -67,12 +69,13 @@ function editDistanceNormalized(a: string, b: string): number {
 
 /** Истинное unrestricted-расстояние Дамерау–Левинштейна по lower-case кодовым точкам. */
 export function editDistance(a: string, b: string): number {
-  return editDistanceNormalized(lowerByCodePoints(a), lowerByCodePoints(b));
+  return editDistanceLower(lowerByCodePoints(a), lowerByCodePoints(b));
 }
 
-function trigramsNormalized(lowerText: string): Map<string, number> {
+function trigramsLower(lowerText: string): Map<string, number> {
   const result = new Map<string, number>();
-  const words = lowerText.match(/[\p{L}\p{N}]+/gu) ?? [];
+  WORD_PATTERN.lastIndex = 0;
+  const words = lowerText.match(WORD_PATTERN) ?? [];
   for (const word of words) {
     const padded = `  ${word} `;
     const chars = Array.from(padded);
@@ -86,12 +89,14 @@ function trigramsNormalized(lowerText: string): Map<string, number> {
 
 /** pg-подобные триграммы: слова из букв/цифр, lower, padding `"  " + word + " "`. */
 export function trigrams(text: string): Map<string, number> {
-  return trigramsNormalized(lowerByCodePoints(text));
+  return trigramsLower(lowerByCodePoints(text));
 }
 
-function similarityNormalized(aLower: string, bLower: string): number {
-  const left = new Set(trigramsNormalized(aLower).keys());
-  const right = new Set(trigramsNormalized(bLower).keys());
+function trigramSetLower(lowerText: string): Set<string> {
+  return new Set(trigramsLower(lowerText).keys());
+}
+
+function jaccardSimilarity(left: Set<string>, right: Set<string>): number {
   if (left.size === 0 || right.size === 0) return 0;
   let intersection = 0;
   for (const trigram of left) {
@@ -100,13 +105,13 @@ function similarityNormalized(aLower: string, bLower: string): number {
   return intersection / (left.size + right.size - intersection);
 }
 
-/** Jaccard по множествам уникальных pg-триграмм; при пустом множестве — 0. */
-export function similarity(a: string, b: string): number {
-  return similarityNormalized(lowerByCodePoints(a), lowerByCodePoints(b));
+function similarityLower(aLower: string, bLower: string): number {
+  return jaccardSimilarity(trigramSetLower(aLower), trigramSetLower(bLower));
 }
 
-export function trigramSimilarity(a: string, b: string): number {
-  return similarity(a, b);
+/** Jaccard по множествам уникальных pg-триграмм; при пустом множестве — 0. */
+export function similarity(a: string, b: string): number {
+  return similarityLower(lowerByCodePoints(a), lowerByCodePoints(b));
 }
 
 function normalizedPair(left: string, right: string): string {
@@ -123,8 +128,8 @@ function isLegitimateNeighborNormalized(key: string, candidate: string): boolean
   ) {
     return true;
   }
-  const keyNumber = /^(.*?)(\d+)$/.exec(key);
-  const candidateNumber = /^(.*?)(\d+)$/.exec(candidate);
+  const keyNumber = NUMBERED_KEY_PATTERN.exec(key);
+  const candidateNumber = NUMBERED_KEY_PATTERN.exec(candidate);
   return !!(
     keyNumber &&
     candidateNumber &&
@@ -142,6 +147,7 @@ export function isLegitimateNeighborPair(left: string, right: string): boolean {
 
 interface RankedCandidate {
   candidate: string;
+  lower: string;
   length: number;
   similarity?: number;
 }
@@ -149,8 +155,9 @@ interface RankedCandidate {
 /**
  * Возвращает единственную уверенную подсказку или undefined.
  * Точное совпадение после casefold важнее нечёткого поиска; при равенстве
- * кандидатов выбор по триграммам возможен только для длинных ключей с
- * отрывом лучшего кандидата не меньше 0,15.
+ * кандидатов выбор по триграммам возможен только для ключа и кандидатов
+ * длиной от 8 символов, при сходстве лучшего кандидата не меньше 0,5 и
+ * отрыве от следующего не меньше 0,15.
  */
 export function suggestOptionKey(
   key: string,
@@ -166,6 +173,8 @@ export function suggestOptionKey(
   if (caseMatches.length === 1) return caseMatches[0];
 
   const keyLength = codePointLength(keyLower);
+  let keyTrigrams: Set<string> | undefined;
+  const keyTrigramSet = (): Set<string> => (keyTrigrams ??= trigramSetLower(keyLower));
   const distanceOne: RankedCandidate[] = [];
   const distanceTwo: RankedCandidate[] = [];
   for (const candidate of unique) {
@@ -173,18 +182,22 @@ export function suggestOptionKey(
     const candidateLength = codePointLength(candidateLower);
     if (keyLength < 3 || candidateLength < 3) continue;
     if (Math.abs(keyLength - candidateLength) > 2) continue;
-    const distance = editDistanceNormalized(keyLower, candidateLower);
+    const distance = editDistanceLower(keyLower, candidateLower);
     if (distance !== 1 && distance !== 2) continue;
     if (isLegitimateNeighborNormalized(keyLower, candidateLower)) continue;
     if (distance === 1) {
-      distanceOne.push({ candidate, length: candidateLength });
+      distanceOne.push({ candidate, lower: candidateLower, length: candidateLength });
       continue;
     }
     if (keyLength < 8 || candidateLength < 8) continue;
-    const trigramScore = similarityNormalized(keyLower, candidateLower);
+    const trigramScore = jaccardSimilarity(
+      keyTrigramSet(),
+      trigramSetLower(candidateLower),
+    );
     if (trigramScore < 0.5) continue;
     distanceTwo.push({
       candidate,
+      lower: candidateLower,
       length: candidateLength,
       similarity: trigramScore,
     });
@@ -195,7 +208,10 @@ export function suggestOptionKey(
 
   if (keyLength < 8 || ranked.some((entry) => entry.length < 8)) return undefined;
   for (const entry of ranked) {
-    entry.similarity ??= similarityNormalized(keyLower, lowerByCodePoints(entry.candidate));
+    entry.similarity ??= jaccardSimilarity(
+      keyTrigramSet(),
+      trigramSetLower(entry.lower),
+    );
   }
   ranked.sort((left, right) => (right.similarity ?? 0) - (left.similarity ?? 0));
   const best = ranked[0]!;

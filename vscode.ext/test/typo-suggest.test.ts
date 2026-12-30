@@ -7,7 +7,6 @@ import {
   isLegitimateNeighborPair,
   similarity,
   suggestOptionKey,
-  trigramSimilarity,
   trigrams,
 } from '../packages/server/src/typo-suggest';
 
@@ -78,7 +77,6 @@ describe('typo-suggest pg trigrams', () => {
     expect(similarity('hello', 'world')).toBe(0);
     expect(similarity('---', '...')).toBe(0);
     expect(similarity('', 'hello')).toBe(0);
-    expect(trigramSimilarity('hello', 'hallo')).toBeCloseTo(1 / 3, 10);
   });
 });
 
