@@ -1459,7 +1459,7 @@ function optionKeyDiagnostics(
     for (const { call: candidateCall, argIndex } of variableCalls) {
       const candidateModel = callOptionModel(candidateCall, argIndex);
       if (!candidateModel.applicable) continue;
-      if (candidateModel.options.open) {
+      if (candidateModel.options.open || !candidateModel.explicitContract) {
         accepted.open = true;
         continue;
       }

@@ -1,6 +1,6 @@
 apus
     встроенные классы и методы форка Apus, а также уточнения и закрытые наборы опций для встроенных классов Parser3
-    маркеры overlay: `options closed` закрывает открытый набор опций upstream; `description override` заменяет описание метода upstream
+    маркеры overlay: `options closed` закрывает открытый набор опций upstream; `options only` сохраняет сигнатуру и параметры upstream; `description override` заменяет описание метода upstream
     полное руководство: docs/crypto.md; apus/legacy: docs/legacy.md; английская версия: docs/apus_operators.txt
     классы на Parser3 из lab/ (не входят в бинарник): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
@@ -165,6 +165,7 @@ string
 
 amqp
     ^amqp.publish[message]
+        options only
         $.content_type[string] свойство сообщения content_type
         $.content_encoding[string] свойство сообщения content_encoding
         $.delivery_mode[1|2] режим доставки: 1 — без сохранения, 2 — с сохранением
@@ -173,23 +174,28 @@ amqp
         $.reply_to[string] очередь для ответа
         options closed
     ^amqp.consume[queue]
+        options only
         options closed
 
 array
     ^array.join[array or any hash]
+        options only
         $.limit(n) максимум элементов для добавления
         $.offset(n) сколько элементов пропустить
         options closed
     ^array.select[key;value](expression)
+        options only
         $.limit(n) максимум выбранных элементов
         $.reverse(bool) обходить массив в обратном порядке
         options closed
     ^array::sql{query}
+        options only
         $.bind[hash] значения для плейсхолдеров запроса, см. table::sql
         options closed
 
 curl
     ^curl:load[options]
+        options only
         description override
         загружает файл с удалённого сервера; принимаются только перечисленные ниже опции (имена в нижнем регистре без префикса CURLOPT_)
         $.url[http://URL] URL для загрузки
@@ -215,6 +221,7 @@ curl
         $.http_version[]
         options closed
     ^curl:options[options]
+        options only
         description override
         задаёт опции для последующих вызовов ^curl:load в сессии; путь к libcurl указывается до его загрузки; принимаются только перечисленные ниже опции (имена в нижнем регистре без префикса CURLOPT_)
         $.url[] $.interface[] $.localport[] $.port[] $.verbose[] $.stderr[]
@@ -234,6 +241,7 @@ curl
 
 date
     ^date:iso-string[]
+        options only
         $.ms(false) показывать миллисекунды (.000)
         $.colon(true) двоеточие в смещении часового пояса; false печатает +0300
         $.z(true) печатать Z для UTC; false печатает +00:00
@@ -241,6 +249,7 @@ date
 
 file
     ^file::load[text|binary;filename[;name][;options]]
+        options only
         $.limit[n] прочитать не более n байт локального файла
         $.offset[n] начать чтение локального файла со смещения n
         $.separator[char] принимается для совместимости с опциями загрузки таблиц
@@ -260,39 +269,49 @@ file
         $.password[string] пароль HTTP-аутентификации
         options closed
     ^file::create[content]
+        options only
         $.to-charset[charset] перекодировать текст в указанную кодировку
         $.from-charset[charset] исходная кодировка текста
         options closed
     ^file:delete[filename]
+        options only
         $.keep-empty-dirs[bool] сохранять опустевшие родительские каталоги
         $.exception[bool] бросать исключение, если файл отсутствует (по умолчанию true)
         options closed
     ^file:move[oldfilename;newfilename]
+        options only
         $.keep-empty-dirs[bool] сохранять опустевшие исходные каталоги после переноса
         options closed
     ^file:list[path]
+        options only
         $.exception[bool] бросать исключение при ошибках доступа к файлам
         options closed
     ^file::sql{query}
+        options only
         $.limit[n] максимум строк
         $.offset[n] сколько строк пропустить
         options closed
     ^file:base64[data]
+        options only
         options closed
     ^file::exec[[text|binary;]filename]
+        options only
         $.stdin[text|file] стандартный ввод; пустое значение отключает автоматическую передачу HTTP POST
         $.charset[charset] кодировка значений окружения и аргументов
         ...
     ^file::cgi[[text|binary;]filename]
+        options only
         $.stdin[text|file] стандартный ввод; пустое значение отключает автоматическую передачу HTTP POST
         $.charset[charset] кодировка значений окружения и аргументов
         ...
 
 hash
     ^hash::sql{query}
+        options only
         $.bind[hash] значения для плейсхолдеров запроса, см. table::sql
         options closed
     ^hash.select[key;value](expression)
+        options only
         $.limit(n) максимум выбранных элементов
         $.reverse(bool) обходить хеш в обратном порядке
         $.default(bool) копировать значение по умолчанию в результат
@@ -300,6 +319,7 @@ hash
 
 image
     ^image::measure[DATA]
+        options only
         $.exif(bool) читать метаданные EXIF из JPEG
         $.xmp(bool) читать метаданные XMP
         $.xmp-charset[charset] кодировка для разбора XMP
@@ -308,8 +328,10 @@ image
 
 json
     ^json:parse[json-string]
+        options only
         options closed
     ^json:string[system or user object]
+        options only
         $.one-line(false) печатать JSON в одну строку без отступов и переводов строк
         $.array[object|array|compact] формат массивов, по умолчанию object
         любой другой ключ со значением-методом из трёх параметров — пользовательский обработчик типа
@@ -317,9 +339,11 @@ json
 
 MAIN
     ^process[value]
+        options only
         $.replace[bool] разрешить замену классов при компиляции кода
         options closed
     ^use[filename]
+        options only
         $.origin[filename] имя исходного файла для относительного поиска и диагностик
         $.replace[bool] разрешить замену классов при загрузке файла
         $.main[bool] также загружать auto.p от корня документа до каталога файла
@@ -327,29 +351,35 @@ MAIN
 
 reflection
     ^reflection:methods[class_name]
+        options only
         $.reverse(bool) возвращать методы в обратном порядке
         options closed
 
 table
     ^table.save[path]
+        options only
         $.separator[char] разделитель столбцов, по умолчанию TAB
         $.encloser[char] обрамление столбцов
         options closed
     ^table.join[table]
+        options only
         $.reverse(bool) добавлять строки в обратном порядке
         options closed
     ^table.select(expression)
+        options only
         $.limit(n) максимум выбранных строк
         $.offset[n] сколько строк пропустить; отрицательное значение считается от конца
         $.reverse(bool) обходить таблицу в обратном порядке
         options closed
     ^table.csv-string[]
+        options only
         $.separator[char] разделитель столбцов, по умолчанию TAB
         $.encloser[char] обрамление столбцов
         options closed
 
 xdoc
     ^xdoc.file[options]
+        options only
         $.charset[charset] кодировка вывода; нельзя вместе с encoding
         $.encoding[charset] кодировка вывода; нельзя вместе с charset
         $.method[xml|html|text] метод вывода
@@ -361,6 +391,7 @@ xdoc
         $.name[filename] имя результирующего файла
         options closed
     ^xdoc.save[filename]
+        options only
         $.charset[charset] кодировка вывода; нельзя вместе с encoding
         $.encoding[charset] кодировка вывода; нельзя вместе с charset
         $.method[xml|html|text] метод вывода
@@ -371,6 +402,7 @@ xdoc
         $.media-type[string] media type результата
         options closed
     ^xdoc.string[]
+        options only
         $.charset[charset] кодировка вывода; нельзя вместе с encoding
         $.encoding[charset] кодировка вывода; нельзя вместе с charset
         $.method[xml|html|text] метод вывода
@@ -383,5 +415,6 @@ xdoc
 
 mail
     ^mail:send[message]
+        options only
         любой дополнительный ключ (например cc, bcc, reply-to или произвольный заголовок) трактуется как заголовок письма
         ...

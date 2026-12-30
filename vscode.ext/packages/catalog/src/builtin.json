@@ -395,12 +395,6 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^use[filename]",
-          "parameters": [
-            {
-              "name": "filename"
-            }
-          ],
           "options": [
             {
               "name": "origin",
@@ -1585,18 +1579,6 @@
             "min": 3,
             "max": 4
           },
-          "signature": "^array.select[key;value](expression)",
-          "parameters": [
-            {
-              "name": "key"
-            },
-            {
-              "name": "value"
-            },
-            {
-              "name": "expression"
-            }
-          ],
           "options": [
             {
               "name": "limit",
@@ -1607,7 +1589,22 @@
               "description": "traverse the array in reverse order"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": false,
+          "signature": "^array.select[index;value](bool-condition)[options hash]",
+          "parameters": [
+            {
+              "name": "index"
+            },
+            {
+              "name": "value"
+            },
+            {
+              "name": "bool-condition"
+            },
+            {
+              "name": "options hash"
+            }
+          ]
         },
         {
           "name": "set",
@@ -3676,18 +3673,6 @@
             "min": 3,
             "max": 4
           },
-          "signature": "^hash.select[key;value](expression)",
-          "parameters": [
-            {
-              "name": "key"
-            },
-            {
-              "name": "value"
-            },
-            {
-              "name": "expression"
-            }
-          ],
           "options": [
             {
               "name": "limit",
@@ -3703,7 +3688,22 @@
               "defaultValue": "value"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": false,
+          "signature": "^hash.select[key;value](bool-condition)[options hash]",
+          "parameters": [
+            {
+              "name": "key"
+            },
+            {
+              "name": "value"
+            },
+            {
+              "name": "bool-condition"
+            },
+            {
+              "name": "options hash"
+            }
+          ]
         },
         {
           "name": "set",
@@ -4246,12 +4246,6 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^image::measure[DATA]",
-          "parameters": [
-            {
-              "name": "DATA"
-            }
-          ],
           "options": [
             {
               "name": "exif",
@@ -4270,7 +4264,13 @@
               "description": "allow measuring MP4/MOV video files"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": false,
+          "signature": "^image:measure[DATA]",
+          "parameters": [
+            {
+              "name": "DATA"
+            }
+          ]
         },
         {
           "name": "pixel",
@@ -6878,8 +6878,6 @@
             "min": 0,
             "max": 2
           },
-          "signature": "^table.csv-string[]",
-          "parameters": [],
           "options": [
             {
               "name": "separator",
@@ -6891,7 +6889,9 @@
               "description": "column encloser"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": false,
+          "signature": "^table.csv-string[]",
+          "parameters": []
         },
         {
           "name": "delete",
@@ -7210,12 +7210,6 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^table.select(expression)",
-          "parameters": [
-            {
-              "name": "expression"
-            }
-          ],
           "options": [
             {
               "name": "limit",
@@ -7230,7 +7224,13 @@
               "description": "traverse the table in reverse order"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": false,
+          "signature": "^table.select(expression)",
+          "parameters": [
+            {
+              "name": "expression"
+            }
+          ]
         },
         {
           "name": "set",
@@ -7477,12 +7477,6 @@
             "min": 0,
             "max": 1
           },
-          "signature": "^xdoc.file[options]",
-          "parameters": [
-            {
-              "name": "options"
-            }
-          ],
           "options": [
             {
               "name": "charset",
@@ -7521,7 +7515,9 @@
               "description": "name of the resulting file"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": false,
+          "signature": "^xdoc.file[]",
+          "parameters": []
         },
         {
           "name": "getElementById",
@@ -7573,12 +7569,6 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^xdoc.save[filename]",
-          "parameters": [
-            {
-              "name": "filename"
-            }
-          ],
           "options": [
             {
               "name": "charset",
@@ -7613,7 +7603,16 @@
               "description": "output media type"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": false,
+          "signature": "^xdoc.save[some.xml]",
+          "parameters": [
+            {
+              "name": "some"
+            },
+            {
+              "name": "xml"
+            }
+          ]
         },
         {
           "name": "set",
@@ -7631,8 +7630,6 @@
             "min": 0,
             "max": 1
           },
-          "signature": "^xdoc.string[]",
-          "parameters": [],
           "options": [
             {
               "name": "charset",
@@ -7667,7 +7664,9 @@
               "description": "output media type"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": false,
+          "signature": "^xdoc.string[]",
+          "parameters": []
         },
         {
           "name": "transform",

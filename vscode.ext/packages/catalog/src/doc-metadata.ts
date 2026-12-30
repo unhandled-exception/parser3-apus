@@ -35,6 +35,7 @@ interface MethodBuilder {
   openMarker: boolean;
   closedMarker: boolean;
   descriptionOverride: boolean;
+  optionsOnly: boolean;
 }
 
 const DOC_OPTION_DEFAULT_RU = /по\s+умолчанию\s*[:=]?\s*([^\s;,.)]+)/iu;
@@ -47,6 +48,7 @@ const DOC_OPEN_MARKER =
 const PURE_OPEN_MARKER = /^(?:etc\.?|и\s+т\.?\s*[пд]\.?|и\s+др\.?|\.\.\.)$/iu;
 const PURE_CLOSED_MARKER = /^(?:options\s+closed|closed\s+options)$/iu;
 const PURE_DESCRIPTION_OVERRIDE_MARKER = /^description\s+override$/iu;
+const PURE_OPTIONS_ONLY_MARKER = /^options\s+only$/iu;
 const PLACEHOLDER_CLASSES = new Set(['name', 'node', 'pattern']);
 const METHOD_INDENT = 4;
 const MAX_SIGNATURE_OPTION_INDENT = 8;
@@ -542,6 +544,7 @@ export function parseOperatorDocs(
         openMarker: false,
         closedMarker: false,
         descriptionOverride: false,
+        optionsOnly: false,
       };
       builders.set(key, builder);
     }
@@ -602,6 +605,11 @@ export function parseOperatorDocs(
         }
         if (PURE_DESCRIPTION_OVERRIDE_MARKER.test(line)) {
           builder.descriptionOverride = true;
+          currentOption = undefined;
+          continue;
+        }
+        if (PURE_OPTIONS_ONLY_MARKER.test(line)) {
+          builder.optionsOnly = true;
           currentOption = undefined;
           continue;
         }
@@ -716,8 +724,8 @@ export function parseOperatorDocs(
       });
     }
     const metadata: DocumentedMethodMetadata = {
-      ...(builder.signature ? { signature: builder.signature } : {}),
-      ...(builder.parameters ? { parameters: builder.parameters } : {}),
+      ...(!builder.optionsOnly && builder.signature ? { signature: builder.signature } : {}),
+      ...(!builder.optionsOnly && builder.parameters ? { parameters: builder.parameters } : {}),
       ...(builder.descriptionParts.length > 0
         ? { description: builder.descriptionParts.join('\n') }
         : {}),

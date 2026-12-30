@@ -930,7 +930,10 @@ export function resolveCallOptionModel(
   const resolved = project.resolveCall(file, call);
   if (resolved.projectDeclarations.length > 0) {
     for (const target of resolved.projectDeclarations) {
-      if (!target.method.parameters[argIndex]) continue;
+      if (!target.method.parameters[argIndex]) {
+        explicitContract = false;
+        continue;
+      }
       if (!isOptionParameter(project, target, argIndex)) {
         explicitContract = false;
         continue;

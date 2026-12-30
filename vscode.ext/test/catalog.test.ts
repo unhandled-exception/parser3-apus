@@ -459,11 +459,12 @@ describe('catalog schema and validation', () => {
     );
     fs.writeFileSync(
       path.join(dir, 'docs', 'apus_operators.txt'),
-      `demo\n    ^demo.run[options]\n        description override\n        new description\n        $.second[] second option\n        $.first[] first option\n        options closed\n`,
+      `demo\n    ^demo.run[]\n        options only\n        description override\n        new description\n        $.second[] second option\n        $.first[] first option\n        options closed\n`,
     );
     const layer = JSON.parse(generateBuiltinSource(dir));
     const demo = layer.classes.find((c: { name: string }) => c.name === 'demo');
     const run = demo.methods.find((m: { name: string }) => m.name === 'run');
+    expect(run.signature).toBe('^demo.run[options]');
     expect(run.description).toBe('new description');
     expect(run.options).toEqual(
       expect.arrayContaining([
