@@ -10,7 +10,7 @@ import {
   trigrams,
 } from '../packages/server/src/typo-suggest';
 
-// Канонические векторы синхронизированы с контрактом `apus/string` (#501).
+// Канонические векторы синхронизированы с контрактом `apus/string` (#501).
 function trigramCounts(text: string): Record<string, number> {
   return Object.fromEntries(trigrams(text));
 }

@@ -208,7 +208,7 @@ function setup(): {
       'locals',
       '',
       '@run[aOptions]',
-      '## aOptions.limit — лимит.',
+      '## aOptions.limit — лимит.',
       '  $aOptions.lmit[1]',
       '  $self.model[^Model::create[]]',
       '  ^self.model.new[$.IsAdmin(true)]',
@@ -723,7 +723,7 @@ describe('option-key diagnostics for call option arguments', () => {
         'locals',
         '',
         '@method[aOptions]',
-        '## aOptions.limit — лимит.',
+        '## aOptions.limit — лимит.',
         '  $aOptions.limit',
         '  $result[ok]',
         '',
@@ -754,13 +754,13 @@ describe('option-key diagnostics for call option arguments', () => {
     const diagnostics = diagnose(ws, caller);
     expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 10]);
     expect(diagnostics[0]?.message).toContain(
-      '; возможно, имелось в виду «limit»',
+      '; возможно, имелось в виду «limit»',
     );
     expect(
       (diagnostics[0]?.data as { suggestion?: string } | undefined)?.suggestion,
     ).toBeUndefined();
     expect(diagnostics[1]?.message).toContain(
-      '; возможно, имелось в виду «limit»',
+      '; возможно, имелось в виду «limit»',
     );
     expect(
       (diagnostics[1]?.data as { suggestion?: string } | undefined)?.suggestion,

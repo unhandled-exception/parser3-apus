@@ -1,6 +1,6 @@
 /**
- * Нечёткий поиск опечаток в ключах опций: истинное unrestricted-расстояние
- * Дамерау–Левинштейна и pg-подобные триграммы из контракта #501.
+ * Нечёткий поиск опечаток в ключах опций: истинное unrestricted-расстояние
+ * Дамерау–Левинштейна и pg-подобные триграммы из контракта #501.
  */
 
 const LEGITIMATE_NEIGHBOR_PAIRS = new Set([
@@ -45,8 +45,8 @@ function editDistanceLower(a: string, b: string): number {
   for (let i = 1; i <= rows; i++) {
     let lastMatchColumn = 0;
     for (let j = 1; j <= cols; j++) {
-      const previousRow = lastRow.get(right[j - 1]!) ?? 0;
-      const previousColumn = lastMatchColumn;
+      const lastMatchRow = lastRow.get(right[j - 1]!) ?? 0;
+      const previousMatchColumn = lastMatchColumn;
       let cost = 1;
       if (left[i - 1] === right[j - 1]) {
         cost = 0;
@@ -56,10 +56,10 @@ function editDistanceLower(a: string, b: string): number {
         dp[i]![j]! + cost,
         dp[i + 1]![j]! + 1,
         dp[i]![j + 1]! + 1,
-        dp[previousRow]![previousColumn]! +
-          (i - previousRow - 1) +
+        dp[lastMatchRow]![previousMatchColumn]! +
+          (i - lastMatchRow - 1) +
           1 +
-          (j - previousColumn - 1),
+          (j - previousMatchColumn - 1),
       );
     }
     lastRow.set(left[i - 1]!, i);
@@ -109,7 +109,7 @@ function similarityLower(aLower: string, bLower: string): number {
   return jaccardSimilarity(trigramSetLower(aLower), trigramSetLower(bLower));
 }
 
-/** Jaccard по множествам уникальных pg-триграмм; при пустом множестве — 0. */
+/** Jaccard по множествам уникальных pg-триграмм; при пустом множестве — 0. */
 export function similarity(a: string, b: string): number {
   return similarityLower(lowerByCodePoints(a), lowerByCodePoints(b));
 }
@@ -155,9 +155,9 @@ interface RankedCandidate {
 /**
  * Возвращает единственную уверенную подсказку или undefined.
  * Точное совпадение после casefold важнее нечёткого поиска; при равенстве
- * кандидатов выбор по триграммам возможен только для ключа и кандидатов
- * длиной от 8 символов, при сходстве лучшего кандидата не меньше 0,5 и
- * отрыве от следующего не меньше 0,15.
+ * кандидатов выбор по триграммам возможен только для ключа и кандидатов
+ * длиной от 8 символов, при сходстве лучшего кандидата не меньше 0,5 и отрыве
+ * от следующего не меньше 0,15.
  */
 export function suggestOptionKey(
   key: string,

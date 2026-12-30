@@ -1392,7 +1392,7 @@ function optionKeyDiagnostics(
     suggestion?: string,
   ): string =>
     `Ключ «${key}» не принимается методом @${methodName}; допустимые: ${allowedText}${
-      suggestion ? `; возможно, имелось в виду «${suggestion}»` : ''
+      suggestion ? `; возможно, имелось в виду «${suggestion}»` : ''
     }`;
   const callModelCache = new Map<string, ReturnType<typeof resolveCallOptionModel>>();
   const callOptionModel = (call: CallSite, argIndex: number) => {
