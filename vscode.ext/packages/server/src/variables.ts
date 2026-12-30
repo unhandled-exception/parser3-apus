@@ -397,7 +397,7 @@ function buildFileContribution(
 
   for (const call of parsed.symbols.calls) {
     if (checkCancelled()) return undefined;
-    if (call.callSyntax !== 'method' || !call.receiverRange) continue;
+    if (call.callSyntax !== 'method' || !call.receiverRange || call.staticField) continue;
     if (!call.receiverSegments || call.receiverSegments.length !== 1) continue;
     if (project.isDynamicOffset(file, call.range.start)) continue;
     const rawReceiver = call.receiverSegments[0];
@@ -648,6 +648,7 @@ export function mayHaveVariableAt(file: IndexedFile, offset: number): boolean {
   for (const call of file.parse.symbols.calls) {
     if (
       call.callSyntax === 'method' &&
+      !call.staticField &&
       call.receiverRange &&
       call.receiverSegments &&
       call.receiverSegments.length === 1 &&

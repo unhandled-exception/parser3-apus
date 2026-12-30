@@ -407,6 +407,90 @@ describe('parser', () => {
     expect(result.symbols.variables.some((v) => v.rawName === 'Class')).toBe(false);
   });
 
+  it('parses method calls on static field values separately from static methods', () => {
+    const text = [
+      '@main[]',
+      '  ^request:post-charset.lower[]',
+      '  ^Holder:field.path.method[1]',
+      '  ^MAIN:MIME-TYPES.locate[]',
+      '  ^Class:method[]',
+      '  ^Class:field[]',
+      '  ^Class::create[]',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const byMethod = (name: string) =>
+      result.symbols.calls.find((call) => call.methodName === name)!;
+
+    const builtin = byMethod('lower');
+    expect(builtin).toMatchObject({
+      callSyntax: 'method',
+      separator: '.',
+      className: 'request',
+      receiverName: 'request:post-charset',
+      receiverSegments: ['post-charset'],
+      receiverKind: 'object',
+    });
+    expect(builtin.staticField).toMatchObject({
+      className: 'request',
+      fieldName: 'post-charset',
+      propertyChain: [],
+    });
+    expect(text.slice(builtin.methodRange.start, builtin.methodRange.end)).toBe('lower');
+    expect(
+      text.slice(
+        builtin.staticField!.classRange.start,
+        builtin.staticField!.classRange.end,
+      ),
+    ).toBe('request');
+    expect(
+      text.slice(builtin.staticField!.fieldRange.start, builtin.staticField!.fieldRange.end),
+    ).toBe('post-charset');
+    expect(
+      result.symbols.staticFields.some(
+        (field) => field.className === 'request' && field.fieldName === 'post-charset',
+      ),
+    ).toBe(true);
+
+    const pathCall = byMethod('method');
+    expect(pathCall).toMatchObject({
+      callSyntax: 'method',
+      className: 'Holder',
+      receiverSegments: ['field', 'path'],
+      receiverKind: 'object',
+    });
+    expect(pathCall.staticField).toMatchObject({
+      className: 'Holder',
+      fieldName: 'field',
+      propertyChain: ['path'],
+    });
+
+    const mainCall = byMethod('locate');
+    expect(mainCall).toMatchObject({
+      callSyntax: 'method',
+      className: 'MAIN',
+      receiverSegments: ['MIME-TYPES'],
+      receiverKind: 'object',
+    });
+    expect(mainCall.staticField).toMatchObject({
+      className: 'MAIN',
+      fieldName: 'MIME-TYPES',
+      propertyChain: [],
+    });
+
+    const staticCalls = result.symbols.calls.filter(
+      (call) => call.className === 'Class' && call.methodName !== 'create',
+    );
+    expect(staticCalls).toHaveLength(2);
+    expect(staticCalls.every((call) => call.callSyntax === 'static')).toBe(true);
+    expect(staticCalls.every((call) => call.staticField === undefined)).toBe(true);
+    const constructor = result.symbols.calls.find((call) => call.methodName === 'create')!;
+    expect(constructor).toMatchObject({ callSyntax: 'constructor', className: 'Class' });
+    expect(constructor.staticField).toBeUndefined();
+  });
+
   it('follows Parser3 hyphen rules for unbraced names in expressions, strings and text', () => {
     const text = [
       '@main[]',

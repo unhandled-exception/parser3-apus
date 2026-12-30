@@ -290,7 +290,7 @@ function callSegmentRangeAt(
 
 function callReceiverAt(file: IndexedFile, offset: number): CallSite | undefined {
   for (const call of file.parse.symbols.calls) {
-    if (call.callSyntax !== 'method' || !call.receiverRange) continue;
+    if (call.callSyntax !== 'method' || !call.receiverRange || call.staticField) continue;
     if (call.receiverSegments?.length !== 1) continue;
     if (offset >= call.receiverRange.start && offset <= call.receiverRange.end) {
       return call;
@@ -315,7 +315,13 @@ function collectCoreSites(
   for (const file of project.getFiles()) {
     if (isCancelled?.()) return [];
     for (const call of file.parse.symbols.calls) {
-      if (!call.receiverSegments || call.receiverSegments.length === 0) continue;
+      if (
+        call.staticField ||
+        !call.receiverSegments ||
+        call.receiverSegments.length === 0
+      ) {
+        continue;
+      }
       if (project.isDynamicOffset(file, call.range.start)) continue;
       const owner = call.enclosingMethod?.className;
       for (let i = 0; i < call.receiverSegments.length; i++) {
@@ -797,7 +803,13 @@ function collectResolutionReferences(
       }
     }
     for (const call of file.parse.symbols.calls) {
-      if (!call.receiverSegments || call.receiverSegments.length !== 1) continue;
+      if (
+        call.staticField ||
+        !call.receiverSegments ||
+        call.receiverSegments.length !== 1
+      ) {
+        continue;
+      }
       if (!call.receiverRange) continue;
       if (project.isDynamicOffset(file, call.range.start)) continue;
       const candidate = project.resolveBareReceiverProperty(file, call);
@@ -1455,7 +1467,7 @@ function collectReferences(
         if (binding === target) locations.push(locationAt(candidateFile, range));
       }
       for (const call of candidateFile.parse.symbols.calls) {
-        if (!call.receiverSegments) continue;
+        if (call.staticField || !call.receiverSegments) continue;
         if (call.receiverSegments.length === 1 && call.receiverRange) {
           const resolution = project.resolveBareReceiverProperty(candidateFile, call);
           if (resolution?.modules.some((entry) => entry.binding === target)) {

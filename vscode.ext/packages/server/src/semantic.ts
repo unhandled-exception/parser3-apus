@@ -1,4 +1,5 @@
 import {
+  CallSite,
   OptionEntry,
   Range,
   Token,
@@ -176,6 +177,27 @@ function finalizeSemanticTokens(
   return data;
 }
 
+function callMethodModifiers(
+  file: IndexedFile,
+  call: CallSite,
+  project: ProjectIndex | undefined,
+  snapshot: NormalizedSnapshot | undefined,
+): SemanticModifier[] {
+  const methodMods: SemanticModifier[] = [];
+  if (project && snapshot) {
+    const resolved = project.resolveCall(file, call);
+    if (resolved.catalogDefaultLibrary) methodMods.push('defaultLibrary');
+    else if (call.callSyntax === 'main') {
+      const cat = snapshot.classByName.get('MAIN');
+      if (cat && cat.methods.some((m) => m.name === call.methodName)) {
+        methodMods.push('defaultLibrary');
+      }
+    }
+  }
+  if (call.callSyntax === 'static') methodMods.push('static');
+  return methodMods;
+}
+
 function addBaseSemanticTokens(
   file: IndexedFile,
   add: (
@@ -299,22 +321,19 @@ function addBaseSemanticTokens(
     if (cat && (cat.origin === 'builtin' || cat.origin === 'apus')) mods.push('defaultLibrary');
     add(trimRange(text, ref.nameRange), 'class', mods, 10);
   }
-  for (const field of parse.symbols.staticFields) {
-    const mods: SemanticModifier[] = [];
-    const cat = snapshot?.classByName.get(field.className);
-    if (cat && (cat.origin === 'builtin' || cat.origin === 'apus')) mods.push('defaultLibrary');
-    add(trimRange(text, field.classRange), 'class', mods, 11);
-    add(field.fieldRange, 'property', ['static'], 11);
-  }
-  for (const occurrence of parse.symbols.variables) {
-    if (occurrence.rawName !== 'CLASS' || occurrence.propertyChain.length === 0) continue;
-    add(trimRange(text, occurrence.nameRange), 'class', [], 11);
-    const fieldRange = occurrence.propertyNameRanges[0];
-    if (fieldRange) add(fieldRange, 'property', ['static'], 11);
-  }
   for (const call of parse.symbols.calls) {
     if (call.isRem) {
       add(call.range, 'comment', [], 100);
+      continue;
+    }
+    if (call.staticField) {
+      const methodMods = callMethodModifiers(file, call, project, snapshot);
+      add(trimRange(text, call.staticField.classRange), 'variable', [], 10);
+      add(call.staticField.fieldRange, 'property', [], 10);
+      for (const range of call.staticField.propertyNameRanges) {
+        add(range, 'property', [], 10);
+      }
+      add(call.methodRange, 'method', methodMods, 10);
       continue;
     }
     const head = { start: call.range.start, end: call.methodRange.end };
@@ -322,19 +341,7 @@ function addBaseSemanticTokens(
       add(head, 'keyword', [], 10);
       continue;
     }
-    const methodMods: SemanticModifier[] = [];
-    if (project && snapshot) {
-      const resolved = project.resolveCall(file, call);
-      if (resolved.catalogDefaultLibrary) methodMods.push('defaultLibrary');
-      else if (call.callSyntax === 'main') {
-        const cat = snapshot.classByName.get('MAIN');
-        if (cat && cat.methods.some((m) => m.name === call.methodName)) {
-          methodMods.push('defaultLibrary');
-        }
-      }
-    }
-    if (call.callSyntax === 'static') methodMods.push('static');
-    add(head, 'method', methodMods, 10);
+    add(head, 'method', callMethodModifiers(file, call, project, snapshot), 10);
   }
 }
 

@@ -89,15 +89,19 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 - Семантические токены LSP используют стандартные типы и не требуют
   собственной темы: подсвечиваются классы, методы, параметры, переменные,
   свойства, директивы `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`, управляющие вызовы
-  `^if`/`^eval`, статические поля `$Class:field`/`${Class:field}` и
-  SQL-контексты. Области (scope) семантических токенов
-  сопоставлены с базовой палитрой для тем без semantic token colors;
-  лексемы, которые базовая подсветка уже окрашивает, не дублируются.
+  `^if`/`^eval`, SQL-контексты и вызовы методов у значений статических полей
+  `^Class:field[.path].method[...]`. Обращения к статическим полям
+  `$Class:field`, `${Class:field}` и `$CLASS.field` остаются базовыми
+  `variable`/`property` без специального `class`, `static` и `defaultLibrary`.
+  Области (scope) семантических токенов сопоставлены с базовой палитрой для тем
+  без semantic token colors; лексемы, которые базовая подсветка уже окрашивает,
+  не дублируются.
 - Навигация: definition и references для классов, методов, переменных, полей классов
   (включая ORM-поля из `addField`/`addFields`), свойств `@GET_*`/`@SET_*`, модулей
   `assignModule`, переменных `foreach` и статических полей
   `$Class:field`/`${Class:field}`, `$BASE:field` и `$CLASS.field` (без definition и
-  rename у встроенных); литеральные пути `@USE`/`^use` и шаблонов
+  rename у встроенных), а вызовы `^Class:field[.path].method[...]` разрешаются
+  по типу статического поля; литеральные пути `@USE`/`^use` и шаблонов
   работают как ссылки документа, а `^include` находится как вызов проектного
   `@include`. Поддерживаются `classDef` в `assignModule`, голые литералы
   `path@Class`/`path@Class::constructor`, ленивые цепочки моделей PF2, `core` в
@@ -122,7 +126,8 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   и методы с учётом предков, PF2-цепочек и шаблонов; `MAIN` — встроенные операторы,
   `^Class:`/`^Class::` — статические методы и конструкторы, после `@` и `#@` —
   директивы; после `$Class:`, `${Class:`, `$BASE:` предлагаются статические поля
-  класса, после `${Class:field}.` — ключи hash-поля. Карточка показывает
+  класса, после `${Class:field}.` — ключи hash-поля, после
+  `^Class:field[.path].` — методы типа статического поля. Карточка показывает
   сигнатуру и `##`-описание. В пустом аргументе
   вызова (`^method[|]`, `^method(a;|)` и т. п.) по `Ctrl+Space` подсказываются
   параметры, локальные и `foreach`-переменные, `self`, поля и контекст шаблона; имя
@@ -406,11 +411,12 @@ file.
   with `[Period]`.
 - LSP semantic tokens use standard types only and need no custom theme: classes,
   methods, parameters, variables, properties, `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`
-  directives, control calls `^if`/`^eval`, static fields `$Class:field`/`${Class:field}`
-  and SQL contexts are highlighted.
+  directives, control calls `^if`/`^eval`, SQL contexts and method calls on static
+  field values `^Class:field[.path].method[...]` are highlighted. Static field
+  accesses `$Class:field`, `${Class:field}` and `$CLASS.field` stay plain
+  `variable`/`property` without special `class`, `static` or `defaultLibrary`.
   Semantic token scopes map to the basic palette for themes without semantic token
-  colors;
-  lexemes already colored by basic highlighting are not duplicated.
+  colors; lexemes already colored by basic highlighting are not duplicated.
 - Navigation: definition and references for classes, methods, variables, class
   fields (including ORM fields from `addField`/`addFields`), `@GET_*`/`@SET_*`
   properties, `assignModule` modules, `foreach` variables, static fields
@@ -420,7 +426,8 @@ file.
   call to a project `@include`. Supported constructs include `classDef` in
   `assignModule`, bare `path@Class`/`path@Class::constructor` literals, PF2 lazy
   model chains, `core` in chains, and statically known types of properties and
-  method results. Builtin, `apus/*` and catalog symbols have no definition;
+  method results; calls `^Class:field[.path].method[...]` resolve through the
+  static field type. Builtin, `apus/*` and catalog symbols have no definition;
   references find workspace usages. Hover shows the signature or type, `##`
   documentation, the trailing method-header comment, and the owner or catalog
   origin. Workspace symbol search (`Cmd+T`/`Ctrl+T`) finds classes, methods and
@@ -441,7 +448,8 @@ file.
   ancestors, PF2 chains and templates; `MAIN` built-in operators,
   `^Class:`/`^Class::` static methods and constructors, directives after `@` and
   `#@`; after `$Class:`, `${Class:`, `$BASE:` static class fields are suggested,
-  after `${Class:field}.` — hash keys. The card shows the signature and `##`
+  after `${Class:field}.` — hash keys, after `^Class:field[.path].` — methods of
+  the static field type. The card shows the signature and `##`
   documentation. In an empty call
   argument (`^method[|]`, `^method(a;|)`, etc.) `Ctrl+Space` suggests parameters,
   local and `foreach` variables, `self`, fields and template context; inserted names

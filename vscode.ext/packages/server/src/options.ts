@@ -817,6 +817,7 @@ function resolveCatalogCall(
   }
   if (
     call.callSyntax === 'method' &&
+    !call.staticField &&
     call.receiverSegments &&
     call.receiverSegments.length === 1
   ) {

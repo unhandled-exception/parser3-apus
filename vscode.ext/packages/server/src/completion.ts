@@ -58,6 +58,9 @@ const DOLLAR_CHAIN_RE = new RegExp(
 const CALL_TAIL_RE = new RegExp(`^[${IDENT}0-9_./:-]*$`);
 const CONSTRUCTOR_CALL_RE = new RegExp(`^([${IDENT}][${IDENT}0-9_/-]*)::([${IDENT}0-9_-]*)$`);
 const STATIC_CALL_RE = new RegExp(`^([${IDENT}][${IDENT}0-9_/-]*):([${IDENT}0-9_-]*)$`);
+const STATIC_FIELD_RECEIVER_RE = new RegExp(
+  `^([${IDENT}][${IDENT}0-9_/-]*):([${IDENT}][${IDENT}0-9_-]*)((?:\\.[${IDENT}0-9_-]+)*)$`,
+);
 const OPTION_RECEIVER_RE = new RegExp(
   `^\\$([${IDENT}][${IDENT}0-9_-]*)\\.[${IDENT}0-9_-]*$`,
 );
@@ -383,6 +386,16 @@ function addFieldMembers(
 
 function classesFromTypes(types: StaticValue[]): string[] {
   return staticValueClasses(types).map((value) => value.className);
+}
+
+function completionTypeNames(types: StaticValue[]): string[] {
+  const names = new Set<string>();
+  for (const type of types) {
+    if (type.kind === 'class') names.add(type.className);
+    else if (type.kind === 'primitive') names.add(type.name);
+    else names.add('hash');
+  }
+  return [...names];
 }
 
 function currentClassAt(file: IndexedFile, offset: number): string {
@@ -798,6 +811,43 @@ function receiverTypes(
   return types;
 }
 
+function parseStaticFieldReceiver(
+  receiver: string,
+): { className: string; fieldName: string; path: string[] } | undefined {
+  const match = STATIC_FIELD_RECEIVER_RE.exec(receiver);
+  if (!match) return undefined;
+  return {
+    className: match[1]!,
+    fieldName: match[2]!,
+    path: match[3] ? match[3].slice(1).split('.') : [],
+  };
+}
+
+function staticFieldReceiverTypes(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  receiver: { className: string; fieldName: string; path: string[] },
+): StaticValue[] {
+  const classNames =
+    receiver.className === 'BASE'
+      ? project.getStaticFieldClassNames(file, 'BASE', offset)
+      : [receiver.className];
+  const contextClass = currentClassAt(file, offset);
+  const types: StaticValue[] = [];
+  for (const className of classNames) {
+    types.push(
+      ...project.getStaticFieldPathTypes(
+        contextClass,
+        className,
+        receiver.fieldName,
+        receiver.path,
+      ),
+    );
+  }
+  return types;
+}
+
 function callReceiverTypes(
   project: ProjectIndex,
   file: IndexedFile,
@@ -969,9 +1019,15 @@ function completionContext(
     if (lastDot >= 0) {
       const receiver = tail.slice(0, lastDot);
       if (!receiver) return [];
-      const types = callReceiverTypes(project, file, offset, tail, receiver);
+      const staticFieldReceiver = parseStaticFieldReceiver(receiver);
+      const types = staticFieldReceiver
+        ? staticFieldReceiverTypes(project, file, offset, staticFieldReceiver)
+        : callReceiverTypes(project, file, offset, tail, receiver);
       if (types.length === 0) return [];
-      addMethodsForClasses(project, classesFromTypes(types), 'instance', items, seen);
+      const methodClassNames = staticFieldReceiver
+        ? completionTypeNames(types)
+        : classesFromTypes(types);
+      addMethodsForClasses(project, methodClassNames, 'instance', items, seen);
       return sortCompletionItems(items);
     }
     if (currentClass) {

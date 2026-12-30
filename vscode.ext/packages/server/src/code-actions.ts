@@ -209,7 +209,7 @@ function propertyAccessAt(
     };
   }
   const callHit = project.findCallAt(file, offset);
-  if (callHit?.part === 'receiver') {
+  if (callHit?.part === 'receiver' && !callHit.call.staticField) {
     const call = callHit.call;
     if (call.receiverSegments && call.receiverSegments.length >= 2) {
       const segment = project.findChainSegmentAt(file, call, offset);

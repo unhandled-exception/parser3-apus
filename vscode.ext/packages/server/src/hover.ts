@@ -709,7 +709,7 @@ function hoverForFile(
     if (callHit.part === 'method') {
       return describeCall(project, file, callHit.call) ?? null;
     }
-    if (callHit.part === 'receiver') {
+    if (callHit.part === 'receiver' && !callHit.call.staticField) {
       if (callHit.call.receiverSegments && callHit.call.receiverSegments.length >= 2) {
         const segment = project.findChainSegmentAt(file, callHit.call, offset);
         if (segment !== undefined) {
