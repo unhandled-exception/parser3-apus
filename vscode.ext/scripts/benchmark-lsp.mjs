@@ -46,7 +46,9 @@ const {
   getCompletions,
   getDefinition,
   getDocumentLinks,
+  getHover,
   getSignatureHelp,
+  computeSemanticTokens,
   lintWorkspace,
   DEFAULT_DIAGNOSTIC_RULES,
 } = require(serverIndexPath);
@@ -178,6 +180,7 @@ function createSyntheticWorkspace() {
       '@staticBench[]',
       '  $result[$AuthModel:staticBench]',
       '  $gost[${apus/crypto:versions}.gostAvailable]',
+      '  ^AuthModel:staticBench.inc[]',
       '',
     ].join('\n'),
   );
@@ -570,6 +573,12 @@ async function main() {
       () => lintWorkspace(workspace, DEFAULT_DIAGNOSTIC_RULES, () => false),
       1,
     );
+    const semanticTokens = await measure(
+      'computeSemanticTokens(target)',
+      () => computeSemanticTokens(file, project, workspace.getSnapshot()),
+      repeats,
+    );
+    console.log(`target semantic tokens: ${semanticTokens.length / 5}`);
 
     await measure('buildVariableIndex (first)', () => buildVariableIndex(project), 1);
     await measure('buildVariableIndex (repeat)', () => buildVariableIndex(project), repeats);
@@ -657,6 +666,16 @@ async function main() {
       console.log(
         `static field completion counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; items=${staticItems.length}`,
       );
+      const staticMethodOffset =
+        file.text.indexOf('^AuthModel:staticBench.', staticBenchOffset) +
+        '^AuthModel:staticBench.'.length;
+      const staticMethodPosition = offsetToPosition(file.text, staticMethodOffset);
+      const staticHover = await measure(
+        'getHover(static field method)',
+        () => getHover(workspace, file.uri, staticMethodPosition),
+        repeats,
+      );
+      console.log(`static field method hover: ${staticHover ? 'yes' : 'no'}`);
     }
 
     if (fixture.commandTargetPath) {

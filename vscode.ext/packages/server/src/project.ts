@@ -7308,6 +7308,7 @@ export class ProjectIndex {
   private bareReceiverName(call: CallSite): string | undefined {
     if (
       call.callSyntax !== 'method' ||
+      call.staticField ||
       !call.receiverSegments ||
       call.receiverSegments.length !== 1
     ) {
@@ -7375,6 +7376,9 @@ export class ProjectIndex {
   }
 
   private resolveCallBaseTypes(file: IndexedFile, call: CallSite): StaticValue[] {
+    if (call.staticField) {
+      return this.resolveStaticField(file, call.staticField)?.types ?? [];
+    }
     const first = call.receiverSegments?.[0];
     if (!first) return [];
     const normalized = first.startsWith('$') ? first.slice(1) : first;
@@ -7793,12 +7797,13 @@ export class ProjectIndex {
     }
 
     // Вызов метода на получателе: ^var.method[...] / ^obj.method[...].
-    if (call.receiverSegments && call.receiverSegments.length >= 2) {
+    const receiverSegments = call.receiverSegments ?? [];
+    if (call.staticField || receiverSegments.length >= 2) {
       const owner =
         call.enclosingMethod?.className ?? this.classNameAtParse(file, call.range.start);
       let receiverTypes = this.resolveCallBaseTypes(file, call);
-      for (let i = 1; i < call.receiverSegments.length; i++) {
-        const propName = call.receiverSegments[i]!;
+      for (let i = 1; i < receiverSegments.length; i++) {
+        const propName = receiverSegments[i]!;
         const resolution = this.resolvePropertyOnTypes(receiverTypes, propName, owner);
         receiverTypes = resolution.types;
         if (receiverTypes.length === 0) break;
@@ -7806,12 +7811,14 @@ export class ProjectIndex {
       const chainClasses = new Set<string>();
       for (const value of receiverTypes) {
         if (value.kind === 'class') chainClasses.add(value.className);
+        else if (call.staticField && value.kind === 'primitive') chainClasses.add(value.name);
+        else if (call.staticField && value.kind === 'hash') chainClasses.add('hash');
       }
-      if (chainClasses.size === 0) {
+      if (chainClasses.size === 0 && !call.staticField) {
         for (const className of this.resolveChainClasses(
           file,
           call,
-          call.receiverSegments.slice(1),
+          receiverSegments.slice(1),
         )) {
           chainClasses.add(className);
         }
@@ -7821,7 +7828,11 @@ export class ProjectIndex {
         const declarations: ProjectMethodDeclaration[] = [];
         const seen = new Set<string>();
         for (const className of finalClasses) {
-          for (const declaration of this.findMethodDeclarations(className, call.methodName)) {
+          const candidates = [
+            ...this.findMethodDeclarations(className, call.methodName),
+            ...(call.staticField ? lookupMixinDeclarations(className, call.methodName) : []),
+          ];
+          for (const declaration of candidates) {
             const key = `${declaration.file.path}|${declaration.method.nameRange.start}|${declaration.method.nameRange.end}`;
             if (seen.has(key)) continue;
             seen.add(key);
@@ -7838,8 +7849,9 @@ export class ProjectIndex {
         }
         return result;
       }
+      if (call.staticField) return result;
     }
-    if (call.receiverSegments && call.receiverSegments.length === 1) {
+    if (!call.staticField && call.receiverSegments && call.receiverSegments.length === 1) {
       const receiver = call.receiverSegments[0];
       if (receiver === 'self' || receiver === '$self' || receiver === 'this' || receiver === '$this') {
         const owner = this.enclosingClassOf(file, call);

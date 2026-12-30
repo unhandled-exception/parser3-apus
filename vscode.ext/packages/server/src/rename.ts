@@ -1026,7 +1026,7 @@ function collectFieldEdits(
           const range = callSegmentRangeAt(file, call, i);
           if (range) add(file, range);
         }
-      } else if (call.receiverSegments?.length === 1 && call.receiverRange) {
+      } else if (!call.staticField && call.receiverSegments?.length === 1 && call.receiverRange) {
         const resolution = project.resolveBareReceiverProperty(file, call);
         if (resolution) {
           if (fieldMatch(resolution)) add(file, call.receiverRange);
@@ -1189,7 +1189,7 @@ function collectPropertyEdits(
           const range = callSegmentRangeAt(file, call, i);
           if (range) add(file, range);
         }
-      } else if (call.receiverSegments?.length === 1 && call.receiverRange) {
+      } else if (!call.staticField && call.receiverSegments?.length === 1 && call.receiverRange) {
         const resolution = project.resolveBareReceiverProperty(file, call);
         if (resolution && methodDeclMatchesFamily(family, propertyName, resolution)) {
           add(file, call.receiverRange);
@@ -1257,7 +1257,7 @@ function collectModuleEdits(
           const range = callSegmentRangeAt(file, call, i);
           if (range) add(file, range);
         }
-      } else if (call.receiverSegments?.length === 1 && call.receiverRange) {
+      } else if (!call.staticField && call.receiverSegments?.length === 1 && call.receiverRange) {
         const resolution = project.resolveBareReceiverProperty(file, call);
         if (
           resolution?.modules.some((entry) => bindingId(entry.binding) === targetId)

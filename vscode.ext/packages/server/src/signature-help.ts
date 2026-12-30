@@ -241,7 +241,11 @@ function catalogFallbackForCall(
   project: ProjectIndex,
   call: CallSite,
 ): ReturnType<typeof findCatalogMethod> {
-  if (call.callSyntax !== 'method' || call.receiverSegments?.length !== 1) {
+  if (
+    call.callSyntax !== 'method' ||
+    call.staticField ||
+    call.receiverSegments?.length !== 1
+  ) {
     return undefined;
   }
   const receiver = call.receiverSegments[0]!;

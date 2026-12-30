@@ -18,6 +18,7 @@ import {
   getPrepareRename,
   getReferences,
   getRenameEdits,
+  getSignatureHelp,
 } from '../packages/server/src';
 
 const tmpDirs: string[] = [];
@@ -168,10 +169,14 @@ describe('static fields', () => {
     expect(file && project).toBeTruthy();
     const data = computeSemanticTokens(file!, project!, ws.getSnapshot());
     const tokens = decodeTokens(file!.text, data);
-    expect(tokens.find((t) => t.text === 'apus/crypto' && t.type === 'class')).toBeDefined();
+    expect(tokens.find((t) => t.text === 'apus/crypto' && t.type === 'class')).toBeUndefined();
+    expect(
+      tokens.find((t) => t.text === 'apus/crypto' && t.type === 'variable'),
+    ).toBeDefined();
     const versions = tokens.find((t) => t.text === 'versions');
     expect(versions).toMatchObject({ type: 'property' });
-    expect(versions?.modifiers).toContain('static');
+    expect(versions?.modifiers).not.toContain('static');
+    expect(versions?.modifiers).not.toContain('defaultLibrary');
     expect(
       tokens.find((t) => t.text === 'gostAvailable' && t.type === 'property'),
     ).toBeDefined();
@@ -482,7 +487,7 @@ describe('static fields', () => {
     );
   });
 
-  it('classifies ${Class:field} semantic tokens and $CLASS.field path', () => {
+  it('keeps base variable/property tokens for ${Class:field}, $Class:field and $CLASS.field', () => {
     const { ws, paths } = setupProject({
       'classes.p': [
         '@CLASS',
@@ -507,17 +512,254 @@ describe('static fields', () => {
       indexed!.text,
       computeSemanticTokens(indexed!, project!, ws.getSnapshot()),
     );
-    const classTokens = tokens.filter((token) => token.text === 'Holder' && token.type === 'class');
-    expect(classTokens.length).toBeGreaterThanOrEqual(2);
+    expect(tokens.filter((token) => token.text === 'Holder' && token.type === 'class')).toHaveLength(1);
+    expect(tokens.some((token) => token.text === 'Holder' && token.type === 'variable')).toBe(true);
     expect(tokens.filter((token) => token.text === 'field' && token.type === 'property')).toHaveLength(3);
-    const classToken = tokens.find((token) => token.text === 'CLASS' && token.type === 'class');
-    expect(classToken).toBeDefined();
-    const staticFieldTokens = tokens.filter(
+    expect(tokens.some((token) => token.text === 'CLASS' && token.type === 'variable')).toBe(true);
+    expect(tokens.some((token) => token.text === 'CLASS' && token.type === 'class')).toBe(false);
+    const modifiedStaticFields = tokens.filter(
       (token) =>
         token.text === 'field' &&
         token.type === 'property' &&
-        token.modifiers.includes('static'),
+        (token.modifiers.includes('static') || token.modifiers.includes('defaultLibrary')),
     );
-    expect(staticFieldTokens.length).toBe(3);
+    expect(modifiedStaticFields).toEqual([]);
+  });
+
+  it('does not apply class/static/defaultLibrary tokens to static field accesses or calls', () => {
+    const { ws, paths } = setupProject({
+      'main.p': [
+        '@main[]',
+        '  $request:document-root',
+        '  ${apus/crypto:versions}',
+        '  $result[$request:document-root]',
+        '  ^request:post-charset.lower[]',
+        '  ^response:charset.lower[]',
+        '  ^request:document-root.match[foo]',
+        '  ^env:PARSER_VERSION.match[foo]',
+        '  ^math:PI.mul(2)',
+        '  ^xnode:ELEMENT_NODE.inc[]',
+        '  ^form:fields.foreach[]',
+        '  ^status:log-filename.replace[x;y]',
+        '  ^Holder:field.path.lower[]',
+        '  ^MAIN:MIME-TYPES.locate[]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['main.p']!;
+    const uri = uriOf(file);
+    const { file: indexed, project } = ws.locate(uri);
+    const tokens = decodeTokens(
+      indexed!.text,
+      computeSemanticTokens(indexed!, project!, ws.getSnapshot()),
+    );
+    const lineTokens = (line: number) =>
+      tokens.filter((token) => token.line === line).map((token) => [token.type, token.text]);
+    expect(lineTokens(1)).toEqual([
+      ['variable', 'request'],
+      ['property', 'document-root'],
+    ]);
+    expect(lineTokens(2)).toEqual([
+      ['variable', 'apus/crypto'],
+      ['property', 'versions'],
+    ]);
+    expect(lineTokens(3)).toEqual([
+      ['variable', 'result'],
+      ['variable', 'request'],
+      ['property', 'document-root'],
+    ]);
+    expect(lineTokens(4)).toEqual([
+      ['variable', 'request'],
+      ['property', 'post-charset'],
+      ['method', 'lower'],
+    ]);
+    expect(lineTokens(5)).toEqual([
+      ['variable', 'response'],
+      ['property', 'charset'],
+      ['method', 'lower'],
+    ]);
+    expect(lineTokens(6)).toEqual([
+      ['variable', 'request'],
+      ['property', 'document-root'],
+      ['method', 'match'],
+    ]);
+    expect(lineTokens(7)).toEqual([
+      ['variable', 'env'],
+      ['property', 'PARSER_VERSION'],
+      ['method', 'match'],
+    ]);
+    expect(lineTokens(8)).toEqual([
+      ['variable', 'math'],
+      ['property', 'PI'],
+      ['method', 'mul'],
+    ]);
+    expect(lineTokens(9)).toEqual([
+      ['variable', 'xnode'],
+      ['property', 'ELEMENT_NODE'],
+      ['method', 'inc'],
+    ]);
+    expect(lineTokens(10)).toEqual([
+      ['variable', 'form'],
+      ['property', 'fields'],
+      ['method', 'foreach'],
+    ]);
+    expect(lineTokens(11)).toEqual([
+      ['variable', 'status'],
+      ['property', 'log-filename'],
+      ['method', 'replace'],
+    ]);
+    expect(lineTokens(12)).toEqual([
+      ['variable', 'Holder'],
+      ['property', 'field'],
+      ['property', 'path'],
+      ['method', 'lower'],
+    ]);
+    expect(lineTokens(13)).toEqual([
+      ['variable', 'MAIN'],
+      ['property', 'MIME-TYPES'],
+      ['method', 'locate'],
+    ]);
+    expect(
+      tokens.some(
+        (token) =>
+          token.type === 'class' ||
+          token.modifiers.includes('static') ||
+          token.modifiers.includes('defaultLibrary'),
+      ),
+    ).toBe(false);
+  });
+
+  it('resolves methods, signatures, completion and rename on static field values', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'Box',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@lower[]',
+        '  $result[lower]',
+        '',
+        '@consume[aOptions]',
+        '## aOptions.benchOption — benchmark option.',
+        '  $result[ok]',
+        '',
+        CLASS_SEPARATOR,
+        '',
+        '@CLASS',
+        'Holder',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@init[]',
+        '  $Holder:box[^Box::create[]]',
+        '  $Holder:text["Hello"]',
+        '  $Holder:nested[^hash::create[$.box[^Box::create[]]]]',
+        '',
+        '@run[]',
+        '  ^Holder:box.lower[]',
+        '  ^Holder:nested.box.lower[]',
+        '  ^Holder:text.lower[]',
+        '  ^Holder:box.consume[$.benchOptio[1]]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    const uri = uriOf(file);
+    const text = fs.readFileSync(file, 'utf8');
+    const lowerPrefix = '^Holder:box.'.length;
+    expect(hoverText(ws, file, '^Holder:box.lower', 0, '^Holder:'.length)).toContain('Box');
+    expect(hoverText(ws, file, '^Holder:box.lower', 0, lowerPrefix)).toContain('lower');
+    expect(
+      hoverText(ws, file, '^Holder:nested.box.lower', 0, '^Holder:nested.box.'.length),
+    ).toContain('lower');
+    const fieldDefinition = getDefinition(
+      ws,
+      uri,
+      posOf(file, '^Holder:box.lower', 0, '^Holder:'.length),
+    );
+    expect(fieldDefinition).toHaveLength(1);
+    expect(fieldDefinition[0]?.range.start).toEqual(
+      offsetToPosition(
+        text,
+        text.indexOf('$Holder:box[^Box::create[]]') + '$Holder:'.length,
+      ),
+    );
+    const fieldRefs = getReferences(
+      ws,
+      uri,
+      posOf(file, '^Holder:box.lower', 0, '^Holder:'.length),
+      true,
+    );
+    expect(fieldRefs.length).toBeGreaterThanOrEqual(2);
+    const fieldRename = getRenameEdits(
+      ws,
+      uri,
+      posOf(file, '^Holder:box.lower', 0, '^Holder:'.length),
+      'renamedBox',
+    );
+    expect(fieldRename).toHaveProperty('edit');
+    const fieldEdits =
+      (
+        fieldRename as {
+          edit: { changes?: Record<string, Array<{ newText: string }>> };
+        }
+      ).edit.changes?.[uri] ?? [];
+    expect(fieldEdits.filter((edit) => edit.newText === 'renamedBox').length).toBeGreaterThanOrEqual(
+      2,
+    );
+    const definition = getDefinition(ws, uri, posOf(file, '^Holder:box.lower', 0, lowerPrefix));
+    expect(definition).toHaveLength(1);
+    expect(definition[0]?.range.start).toEqual(
+      offsetToPosition(text, text.indexOf('@lower[]') + 1),
+    );
+    const refs = getReferences(ws, uri, posOf(file, '^Holder:box.lower', 0, lowerPrefix), true);
+    expect(refs.length).toBeGreaterThanOrEqual(3);
+    const rename = getRenameEdits(
+      ws,
+      uri,
+      posOf(file, '^Holder:box.lower', 0, lowerPrefix),
+      'renamed',
+    );
+    expect(rename).toHaveProperty('edit');
+    const edits =
+      (rename as { edit: { changes?: Record<string, Array<{ newText: string }>> } }).edit.changes?.[
+        uri
+      ] ?? [];
+    expect(edits.filter((edit) => edit.newText === 'renamed').length).toBeGreaterThanOrEqual(3);
+    const signaturePosition = posOf(
+      file,
+      '^Holder:box.lower[]',
+      0,
+      '^Holder:box.lower['.length,
+    );
+    const signature = getSignatureHelp(ws, uri, signaturePosition);
+    expect(signature?.signatures[0]?.label).toContain('lower');
+    expect(completionLabels(ws, file, '^Holder:box.')).toContain('lower');
+    const textPrefix = '^Holder:text.'.length;
+    expect(hoverText(ws, file, '^Holder:text.lower', 0, textPrefix)).toContain('lower');
+    expect(completionLabels(ws, file, '^Holder:text.')).toContain('lower');
+    const textSignature = getSignatureHelp(
+      ws,
+      uri,
+      posOf(file, '^Holder:text.lower[]', 0, '^Holder:text.lower['.length),
+    );
+    expect(textSignature?.signatures[0]?.label).toContain('lower');
+    const { file: indexed, project } = ws.locate(uri);
+    const diagnostics = collectDiagnostics({
+      file: indexed!,
+      project: project!,
+      rules: DEFAULT_DIAGNOSTIC_RULES,
+    });
+    expect(diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'option-key',
+          data: { suggestion: 'benchOption' },
+        }),
+      ]),
+    );
   });
 });

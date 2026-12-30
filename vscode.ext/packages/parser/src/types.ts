@@ -162,6 +162,8 @@ export interface CallSite {
   node: CstNode;
   /** Объявление метода, лексически содержащее этот вызов (для origin в ^use). */
   enclosingMethod?: MethodDeclaration | undefined;
+  /** Получатель-статическое поле для вызова `^Class:field[.path].method[...]`. */
+  staticField?: StaticFieldOccurrence | undefined;
 }
 
 export interface IncludeDirective {

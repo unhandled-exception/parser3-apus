@@ -1230,6 +1230,7 @@ export class Parser {
     let receiverName: string | undefined;
     let receiverRange: Range | undefined;
     let receiverSegments: string[] | undefined;
+    let staticField: StaticFieldOccurrence | undefined;
     let methodPart: Part;
     let receiverParts: Part[] = [];
 
@@ -1241,18 +1242,61 @@ export class Parser {
       receiverParts = parts.slice(0, colonIndex).filter((p) => p.kind === 'segment');
       const clsStart = receiverParts[0]?.start ?? start + 1;
       const clsEnd = receiverParts[receiverParts.length - 1]?.end ?? clsStart;
-      className = receiverParts.map((p) => p.text).join('.');
+      const resolvedClassName = receiverParts.map((p) => p.text).join('.');
+      className = resolvedClassName;
       classRange = { start: clsStart, end: clsEnd };
       receiverName = className;
       receiverRange = classRange;
       receiverSegments = receiverParts.map((p) => p.text);
-      methodPart =
-        parts.slice(colonIndex + 1).find((p) => p.kind === 'segment') ?? {
+      const afterColon = parts.slice(colonIndex + 1);
+      const lastDotIndex = afterColon
+        .map((p) => p.kind === 'sep' && p.text === '.')
+        .lastIndexOf(true);
+      const fieldAndPathParts =
+        lastDotIndex > 0
+          ? afterColon.slice(0, lastDotIndex).filter((p) => p.kind === 'segment')
+          : [];
+      const methodAfterDot =
+        lastDotIndex > 0
+          ? afterColon.slice(lastDotIndex + 1).find((p) => p.kind === 'segment')
+          : undefined;
+      if (sep.text === ':' && fieldAndPathParts.length > 0 && methodAfterDot) {
+        separator = '.';
+        callSyntax = 'method';
+        receiverKind = 'object';
+        const [fieldPart, ...pathParts] = fieldAndPathParts;
+        const fieldName = fieldPart!.text;
+        const fieldRange = { start: fieldPart!.start, end: fieldPart!.end };
+        const propertyChain = pathParts.map((part) => part.text);
+        const propertyNameRanges = pathParts.map((part) => ({
+          start: part.start,
+          end: part.end,
+        }));
+        const lastReceiverPart = fieldAndPathParts[fieldAndPathParts.length - 1]!;
+        receiverRange = { start: clsStart, end: lastReceiverPart.end };
+        receiverSegments = [fieldName, ...propertyChain];
+        receiverName = `${resolvedClassName}:${receiverSegments.join('.')}`;
+        staticField = {
+          className: resolvedClassName,
+          classRange: { start: clsStart, end: clsEnd },
+          fieldName,
+          fieldRange,
+          braced: false,
+          range: receiverRange,
+          kind: 'read',
+          propertyChain,
+          propertyNameRanges,
+          node,
+        };
+        methodPart = methodAfterDot;
+      } else {
+        methodPart = afterColon.find((p) => p.kind === 'segment') ?? {
           kind: 'segment',
           text: '',
           start: sep.end,
           end: sep.end,
         };
+      }
     } else if (parts.some((p) => p.kind === 'sep' && p.text === '.')) {
       const lastSep = parts.map((p) => p.kind === 'sep' && p.text === '.').lastIndexOf(true);
       const before = parts.slice(0, lastSep).filter((p) => p.kind === 'segment');
@@ -1366,8 +1410,10 @@ export class Parser {
       isRem: receiverKind === 'main' && methodName === 'rem',
       node,
       enclosingMethod: this.currentMethod,
+      staticField,
     };
     this.symbols.calls.push(call);
+    if (staticField) this.symbols.staticFields.push(staticField);
 
     if (className && classRange) {
       const ref: ClassReference = {
