@@ -5838,7 +5838,12 @@ export class ProjectIndex {
       .filter((child): child is CstNode => !!child);
     if (nodeChildren.length !== 1) return undefined;
     const expression = nodeChildren[0]!;
-    if (expression.type !== 'VariableExpression') return undefined;
+    if (
+      expression.type !== 'VariableExpression' &&
+      expression.type !== 'StaticFieldExpression'
+    ) {
+      return undefined;
+    }
     // Алиас — только `$var` в круглых, квадратных или фигурных скобках,
     // без операторов и другого содержимого. Иначе `$x($x+2)` считается
     // алиасом на предыдущий `$x`, и вывод типов уходит
@@ -5869,6 +5874,21 @@ export class ProjectIndex {
       (occurrence) =>
         occurrence.range.start === node.start && occurrence.range.end === node.end,
     );
+  }
+
+  private inferStaticFieldExpressionTypes(modelFile: IndexedFile, node: CstNode): StaticValue[] {
+    const occurrence = modelFile.parse.symbols.staticFields.find(
+      (candidate) => candidate.node === node,
+    );
+    if (!occurrence) return [];
+    if (occurrence.propertyChain.length === 0) {
+      return this.resolveStaticField(modelFile, occurrence)?.types ?? [];
+    }
+    return this.resolveStaticFieldPathSegment(
+      modelFile,
+      occurrence,
+      occurrence.propertyChain.length - 1,
+    ).types;
   }
 
   private inferTypesOfVariableExpression(
@@ -5985,6 +6005,10 @@ export class ProjectIndex {
     }
     const aliasNode = this.aliasExpressionNode(putNode);
     if (aliasNode) {
+      if (aliasNode.type === 'StaticFieldExpression') {
+        const staticTypes = this.inferStaticFieldExpressionTypes(file, aliasNode);
+        if (staticTypes.length > 0) return staticTypes;
+      }
       const expressionOccurrence = this.variableOccurrenceForNode(file, aliasNode);
       if (expressionOccurrence) {
         return this.inferVariableExpressionStaticTypes(file, expressionOccurrence);

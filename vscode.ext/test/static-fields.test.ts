@@ -130,6 +130,18 @@ describe('static fields', () => {
         '',
       ].join('\n'),
       'other.p': ['@main[]', '  ${apus/crypto:versions}', ''].join('\n'),
+      'types.p': [
+        '@CLASS',
+        'StaticType',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $lValue[${apus/crypto:versions}.gostAvailable]',
+        '  $result[$lValue]',
+        '',
+      ].join('\n'),
     });
     const main = paths['main.p']!;
     const other = paths['other.p']!;
@@ -138,12 +150,13 @@ describe('static fields', () => {
     expect(fieldHover).toContain('static field');
     const keyHover = hoverText(ws, main, 'gostAvailable');
     expect(keyHover).toContain('bool');
+    expect(hoverText(ws, paths['types.p']!, '$lValue', 1, 1)).toContain('bool');
     expect(completionLabels(ws, main, '${apus/crypto:')).toContain('versions');
     expect(completionLabels(ws, main, '${apus/crypto:versions}.')).toEqual(
       expect.arrayContaining(['gostAvailable', 'gostEngine', 'openssl']),
     );
     const refs = getReferences(ws, uriOf(main), posOf(main, 'versions'), true);
-    expect(refs).toHaveLength(4);
+    expect(refs).toHaveLength(5);
     expect(getDefinition(ws, uriOf(main), posOf(main, 'versions'))).toEqual([]);
     expect(getPrepareRename(ws, uriOf(main), posOf(main, 'versions'))).toBeNull();
     expect(
@@ -161,7 +174,7 @@ describe('static fields', () => {
     expect(
       tokens.find((t) => t.text === 'gostAvailable' && t.type === 'property'),
     ).toBeDefined();
-    expect(getReferences(ws, uriOf(other), posOf(other, 'versions'), true)).toHaveLength(4);
+    expect(getReferences(ws, uriOf(other), posOf(other, 'versions'), true)).toHaveLength(5);
   });
 
   it('offers dynamic fields for open classes and hides dynamic placeholders', () => {
