@@ -323,6 +323,120 @@ describe('parser', () => {
     ).toBe(true);
   });
 
+  it('parses braced names with hyphen and slash in expressions and paths', () => {
+    const text = [
+      '@main[]',
+      '  ^if(!def ${self.some-option}){${self.some-option}}',
+      '  ^if(${x:foo-bar}){ok}',
+      '  ^if(${self.$sub-name}){ok}',
+      '  ${foo-bar}',
+      '  ${apus/crypto:versions}',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const occurrences = result.symbols.variables;
+    const find = (slice: string, rawName: string) => {
+      const found = occurrences.find(
+        (v) => v.rawName === rawName && text.slice(v.range.start, v.range.end) === slice,
+      );
+      expect(found, `${slice} ${rawName}`).toBeDefined();
+      return found!;
+    };
+    const selfSome = find('${self.some-option}', 'self');
+    expect(selfSome.propertyChain).toEqual(['some-option']);
+    expect(
+      text.slice(selfSome.propertyNameRanges[0].start, selfSome.propertyNameRanges[0].end),
+    ).toBe('some-option');
+    expect(find('${foo-bar}', 'foo-bar').propertyChain).toEqual([]);
+    const classField = find('${apus/crypto:versions}', 'apus/crypto');
+    expect(classField.propertyChain).toEqual(['versions']);
+    expect(text.slice(classField.nameRange.start, classField.nameRange.end)).toBe('apus/crypto');
+    expect(
+      text.slice(classField.propertyNameRanges[0].start, classField.propertyNameRanges[0].end),
+    ).toBe('versions');
+    expect(find('${x:foo-bar}', 'x').propertyChain).toEqual(['foo-bar']);
+    expect(find('$sub-name', 'sub-name').propertyChain).toEqual([]);
+  });
+
+  it('follows Parser3 hyphen rules for unbraced names in expressions, strings and text', () => {
+    const text = [
+      '@main[]',
+      '  ^if($foo-bar){ok}',
+      '  ^if("$foo-bar"){ok}',
+      '  ^if($x:foo-bar){ok}',
+      '  $foo-bar',
+      '  $x:foo-bar',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const tokensBetween = (start: number, end: number) =>
+      result.tokens
+        .filter((t) => t.start >= start && t.end <= end)
+        .map((t) => [t.kind, t.text]);
+    const expressionFooStart = text.indexOf('$foo-bar');
+    expect(tokensBetween(expressionFooStart, expressionFooStart + '$foo-bar'.length)).toEqual([
+      ['punctuation', '$'],
+      ['variable', 'foo'],
+      ['operator', '-'],
+      ['text', 'bar'],
+    ]);
+    const stringVariableStart = text.indexOf('"$foo-bar"') + 1;
+    const stringVariable = result.symbols.variables.find(
+      (v) => v.range.start === stringVariableStart,
+    );
+    expect(stringVariable?.rawName).toBe('foo-bar');
+    expect(stringVariable?.propertyChain).toEqual([]);
+    const expressionColonStart = text.indexOf('$x:foo-bar');
+    const expressionColon = result.symbols.variables.find(
+      (v) => v.range.start === expressionColonStart,
+    );
+    expect(expressionColon?.rawName).toBe('x');
+    expect(expressionColon?.propertyChain).toEqual(['foo']);
+    expect(
+      tokensBetween(expressionColonStart, expressionColonStart + '$x:foo-bar'.length),
+    ).toEqual([
+      ['punctuation', '$'],
+      ['variable', 'x'],
+      ['punctuation', ':'],
+      ['property', 'foo'],
+      ['operator', '-'],
+      ['text', 'bar'],
+    ]);
+    const codeFooStart = text.lastIndexOf('$foo-bar');
+    const codeFoo = result.symbols.variables.find((v) => v.range.start === codeFooStart);
+    expect(codeFoo?.rawName).toBe('foo-bar');
+    expect(codeFoo?.propertyChain).toEqual([]);
+    const codeColonStart = text.lastIndexOf('$x:foo-bar');
+    const codeColon = result.symbols.variables.find((v) => v.range.start === codeColonStart);
+    expect(codeColon?.rawName).toBe('x');
+    expect(codeColon?.propertyChain).toEqual(['foo-bar']);
+  });
+
+  it('parses braced names fixture without errors', () => {
+    const text = read('braced-names.p');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+  });
+
+  it('recovers from an unterminated braced variable at the line end', () => {
+    const text = ['@main[]', '  ${foo-bar', '  $ok[1]', ''].join('\n');
+    const result = parse(text);
+    expect(result.errors).toHaveLength(1);
+    const error = result.errors[0]!;
+    expect(error.code).toBe('unterminated-variable');
+    expect(error.start).toBe(text.indexOf('${'));
+    expect(error.end).toBe(text.indexOf('\n', text.indexOf('${')));
+    expect(
+      result.symbols.variables.some((v) => v.rawName === 'ok' && v.kind === 'write'),
+    ).toBe(true);
+    assertLossless(text, result);
+  });
+
   it('supports vars, dynamic paths and escape syntax', () => {
     const text = read('basic.p');
     const result = parse(text);
