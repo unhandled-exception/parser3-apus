@@ -559,7 +559,7 @@ describe('catalog schema and validation', () => {
     fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.ru.txt'), additionsRu);
 
     const generated = generateOperatorsDocs(dir);
-    expect(generated).toEqual(generateOperatorsDocs(dir));
+    const repeated = generateOperatorsDocs(dir);
     expect(generated.map((file) => file.relativePath)).toEqual([
       'docs/operators.txt',
       'docs/operators.ru.txt',
@@ -590,6 +590,8 @@ describe('catalog schema and validation', () => {
     ].join('\n');
     expect(generated[0]!.content).toBe(expectedEn);
     expect(generated[1]!.content).toBe(expectedRu);
+    expect(repeated[0]!.content).toBe(expectedEn);
+    expect(repeated[1]!.content).toBe(expectedRu);
   });
 
   it('detects operators docs drift for upstream, additions and generated files', () => {

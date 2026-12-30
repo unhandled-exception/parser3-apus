@@ -29,7 +29,7 @@ function ensureTrailingNewline(text: string): string {
   return text.endsWith('\n') ? text : `${text}\n`;
 }
 
-export function combineOperatorsDocs(upstream: string, additions: string): string {
+function combineOperatorsDocs(upstream: string, additions: string): string {
   const body = additions.replace(/^\n+/, '');
   return `${ensureTrailingNewline(upstream)}\n${ensureTrailingNewline(body)}`;
 }

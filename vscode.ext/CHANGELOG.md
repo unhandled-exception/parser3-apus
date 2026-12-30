@@ -19,6 +19,7 @@
 ### Изменено
 
 - Проведён аудит опций встроенных классов и обновлён встроенный каталог: добавлены пропущенные опции `array:sql`/`hash:sql` (`bind`), `file:sql` (`limit`, `offset`), `file:list` (`exception`), `MAIN:process` (`replace`), `amqp:publish` (свойства сообщения), `curl:load` и `curl:options` (закрытый набор из 76 ключей), уточнены наборы опций `file`, `table`, `image`, `date`, `json`, `xdoc`, `reflection` и других классов; для методов с явной проверкой набора опций выставлена закрытая модель, для `mail:send`, `file:exec` и `file:cgi` — открытая; в `json:string` сохранена открытая модель для пользовательских обработчиков типов (#674).
+- Каталог и команды `catalog:generate`/`catalog:drift` переведены на новую раскладку справочника операторов: сгенерированные `docs/operators.txt`/`.ru.txt` собираются из `parser3/operators.*` и `docs/operators_additions.*`, а drift-проверка контролирует и их актуальность (#678).
 
 ## [0.7.2] - 2026-12-29
 
