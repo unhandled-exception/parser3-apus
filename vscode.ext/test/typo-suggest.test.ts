@@ -142,6 +142,9 @@ describe('typo-suggest candidate ranking', () => {
         'XbcdefghijklmY',
       ]),
     ).toBeUndefined();
+    expect(
+      suggestOptionKey('abcdefgh', ['abcdefghZ', 'abcdefg']),
+    ).toBeUndefined();
   });
 
   it('prefers distance one over distance two even when the latter has better trigrams', () => {
