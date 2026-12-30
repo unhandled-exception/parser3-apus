@@ -1441,12 +1441,12 @@ function optionKeyDiagnostics(
   };
   const acceptedVariableKeysCache = new Map<
     MethodDeclaration,
-    Map<string, { keys: Set<string>; open: boolean }>
+    Map<string, { keys: Set<string>; uncontracted: boolean }>
   >();
   const acceptedVariableKeys = (
     method: MethodDeclaration,
     variableName: string,
-  ): { keys: Set<string>; open: boolean } => {
+  ): { keys: Set<string>; uncontracted: boolean } => {
     let byVariable = acceptedVariableKeysCache.get(method);
     if (!byVariable) {
       byVariable = new Map();
@@ -1454,13 +1454,13 @@ function optionKeyDiagnostics(
     }
     const cached = byVariable.get(variableName);
     if (cached) return cached;
-    const accepted = { keys: new Set<string>(), open: false };
+    const accepted = { keys: new Set<string>(), uncontracted: false };
     const variableCalls = variableCallsFor(method).get(variableName) ?? [];
     for (const { call: candidateCall, argIndex } of variableCalls) {
       const candidateModel = callOptionModel(candidateCall, argIndex);
       if (!candidateModel.applicable) continue;
       if (candidateModel.options.open || !candidateModel.explicitContract) {
-        accepted.open = true;
+        accepted.uncontracted = true;
         continue;
       }
       for (const key of candidateModel.options.keys.keys()) accepted.keys.add(key);
@@ -1525,7 +1525,7 @@ function optionKeyDiagnostics(
         .sort();
       if (candidates.length === 0) continue;
       const accepted = acceptedVariableKeys(method, variableName);
-      if (accepted.open) continue;
+      if (accepted.uncontracted) continue;
       for (const key of candidates) {
         if (accepted.keys.has(key)) continue;
         items.push({
