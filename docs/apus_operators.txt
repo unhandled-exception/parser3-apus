@@ -1,6 +1,6 @@
 apus
     built-in classes and methods of the Apus fork
-    full user guide: docs/crypto.md; apus/legacy: docs/legacy.md; built-in Parser3 operators with fork additions: docs/operators.txt; Russian version: docs/apus_operators.ru.txt
+    full user guide: docs/crypto.md; apus/legacy: docs/legacy.md; Russian version: docs/apus_operators.ru.txt
     Parser3 classes from lab/ (not built into the binary): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
 apus/crypto

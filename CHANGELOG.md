@@ -30,10 +30,10 @@
   состояниях (#671).
 - Справочник операторов разделён: `docs/apus_operators.*` содержит только
   классы и методы форка, `docs/operators_additions.*` — уточнения, закрытые
-  наборы опций и добавления для встроенных классов, а `docs/operators.*`
-  генерируется из `parser3/operators.*` и `docs/operators_additions.*`.
-  Команды `catalog:generate` и `catalog:drift` работают с новой раскладкой
-  и проверяют актуальность сгенерированных файлов (#678).
+  наборы опций и добавления для встроенных классов. Генератор каталога
+  читает `parser3/operators.txt`, `docs/operators_additions.txt` и
+  `docs/apus_operators.txt`, а `npm run catalog:drift` проверяет актуальность
+  `builtin.json` (#678).
 
 ## [0.7.1] - 2026-12-29
 

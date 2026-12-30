@@ -1,6 +1,6 @@
 apus
     встроенные классы и методы форка Apus
-    полное руководство: docs/crypto.md; apus/legacy: docs/legacy.md; встроенные операторы Parser3 с дополнениями форка: docs/operators.ru.txt; английская версия: docs/apus_operators.txt
+    полное руководство: docs/crypto.md; apus/legacy: docs/legacy.md; английская версия: docs/apus_operators.txt
     классы на Parser3 из lab/ (не входят в бинарник): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
 apus/crypto

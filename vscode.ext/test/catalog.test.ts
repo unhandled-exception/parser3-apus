@@ -5,10 +5,8 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CatalogManager,
-  checkOperatorsDocsDrift,
   generateBuiltinCatalog,
   generateBuiltinSource,
-  generateOperatorsDocs,
   loadCatalog,
   mergeLayers,
   validateCatalog,
@@ -542,96 +540,6 @@ describe('catalog schema and validation', () => {
     expect(generateBuiltinSource(path.resolve(root, '..'))).toBe(
       generateBuiltinSource(path.resolve(root, '..')),
     );
-  });
-
-  it('generates full operators docs from upstream and additions deterministically', () => {
-    const dir = tmpDir();
-    fs.mkdirSync(path.join(dir, 'parser3'), { recursive: true });
-    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
-    const upstream = 'upstream\n    ^demo.run[]\n        old\n';
-    const additions = 'Apus additions for built-in Parser3 classes\n\ndemo\n    ^demo.run[]\n        new\n';
-    const upstreamRu = 'upstream ru\n    ^demo.run[]\n        старое\n';
-    const additionsRu =
-      'Дополнения Apus для встроенных классов Parser3\n\ndemo\n    ^demo.run[]\n        новое\n';
-    fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), upstream);
-    fs.writeFileSync(path.join(dir, 'parser3', 'operators.ru.txt'), upstreamRu);
-    fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.txt'), additions);
-    fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.ru.txt'), additionsRu);
-
-    const generated = generateOperatorsDocs(dir);
-    const repeated = generateOperatorsDocs(dir);
-    expect(generated.map((file) => file.relativePath)).toEqual([
-      'docs/operators.txt',
-      'docs/operators.ru.txt',
-    ]);
-    const expectedEn = [
-      'upstream',
-      '    ^demo.run[]',
-      '        old',
-      '',
-      'Apus additions for built-in Parser3 classes',
-      '',
-      'demo',
-      '    ^demo.run[]',
-      '        new',
-      '',
-    ].join('\n');
-    const expectedRu = [
-      'upstream ru',
-      '    ^demo.run[]',
-      '        старое',
-      '',
-      'Дополнения Apus для встроенных классов Parser3',
-      '',
-      'demo',
-      '    ^demo.run[]',
-      '        новое',
-      '',
-    ].join('\n');
-    expect(generated[0]!.content).toBe(expectedEn);
-    expect(generated[1]!.content).toBe(expectedRu);
-    expect(repeated[0]!.content).toBe(expectedEn);
-    expect(repeated[1]!.content).toBe(expectedRu);
-  });
-
-  it('detects operators docs drift for upstream, additions and generated files', () => {
-    const setup = () => {
-      const dir = tmpDir();
-      fs.mkdirSync(path.join(dir, 'parser3'), { recursive: true });
-      fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
-      fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), 'upstream\n');
-      fs.writeFileSync(path.join(dir, 'parser3', 'operators.ru.txt'), 'upstream ru\n');
-      fs.writeFileSync(
-        path.join(dir, 'docs', 'operators_additions.txt'),
-        'Apus additions\n\ndemo\n    ^demo.run[]\n        new\n',
-      );
-      fs.writeFileSync(
-        path.join(dir, 'docs', 'operators_additions.ru.txt'),
-        'Дополнения Apus\n\ndemo\n    ^demo.run[]\n        новое\n',
-      );
-      for (const file of generateOperatorsDocs(dir)) {
-        fs.writeFileSync(path.join(dir, file.relativePath), file.content);
-      }
-      return dir;
-    };
-
-    const clean = setup();
-    expect(checkOperatorsDocsDrift(clean)).toEqual([]);
-
-    const changedUpstream = setup();
-    fs.appendFileSync(path.join(changedUpstream, 'parser3', 'operators.txt'), 'changed\n');
-    expect(checkOperatorsDocsDrift(changedUpstream)).toEqual(['docs/operators.txt']);
-
-    const changedAdditions = setup();
-    fs.appendFileSync(
-      path.join(changedAdditions, 'docs', 'operators_additions.ru.txt'),
-      'изменено\n',
-    );
-    expect(checkOperatorsDocsDrift(changedAdditions)).toEqual(['docs/operators.ru.txt']);
-
-    const staleGenerated = setup();
-    fs.writeFileSync(path.join(staleGenerated, 'docs', 'operators.txt'), 'stale\n');
-    expect(checkOperatorsDocsDrift(staleGenerated)).toEqual(['docs/operators.txt']);
   });
 
   it('reports schema errors with JSON pointers and rejects unknown fields, duplicates and bad regex', () => {

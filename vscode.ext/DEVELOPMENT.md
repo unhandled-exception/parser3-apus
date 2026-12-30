@@ -52,16 +52,13 @@ cd vscode.ext && npm run test:all
   на синтетическом workspace (после `npm run build`; число файлов задаётся
   `BENCH_FILES`, `BENCH_IGNORED`, `BENCH_SUFFIX_QUERIES`);
 - `npm run catalog:generate` — перегенерировать
-  `packages/catalog/src/builtin.json` и `../docs/operators.txt`/`.ru.txt`:
+  `packages/catalog/src/builtin.json`:
   структура берётся из `../parser3/src/classes/*.C` и `../parser3/src/types/*.h`,
   сигнатуры, описания и опции — из `../parser3/operators.txt`,
   `../docs/operators_additions.txt` и `../docs/apus_operators.txt`;
-  `../docs/operators.*` собираются из `../parser3/operators.*` и
-  `../docs/operators_additions.*`; запасная сигнатура — из комментариев
-  `// ^...` над `add_native_method`.
-- `npm run catalog:drift` — упасть, если закоммиченный builtin-снимок или
-  сгенерированные `docs/operators.*` расходятся с C++-регистрациями и
-  документацией.
+  запасная сигнатура — из комментариев `// ^...` над `add_native_method`.
+- `npm run catalog:drift` — упасть, если закоммиченный builtin-снимок
+  расходится с C++-регистрациями и документацией.
 - `npm run catalog:validate -- --workspace <dir>` — проверить
   пользовательский/проектные слои каталога.
 - `npm run notices:generate` — перегенерировать `THIRD_PARTY_NOTICES.md` в

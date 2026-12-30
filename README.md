@@ -140,7 +140,6 @@ git pull --ff-only
 - [`docs/legacy.md`](docs/legacy.md) — класс `apus/legacy`.
 - [`docs/apus-script.md`](docs/apus-script.md) — скрипт `apus`: сборка, тесты, упаковка, версия.
 - [`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt), [`docs/apus_operators.txt`](docs/apus_operators.txt) — справочник классов и методов форка Apus.
-- [`docs/operators.ru.txt`](docs/operators.ru.txt), [`docs/operators.txt`](docs/operators.txt) — полный справочник операторов Parser3 с дополнениями форка.
 - [`docs/development.md`](docs/development.md) — разработка: ветки и PR, сборка, тесты, CI, релизы.
 - [`vscode.ext/README.md`](vscode.ext/README.md) — расширение VS Code и LSP-сервер.
 - [`skills/README.md`](skills/README.md) — скиллы для агентов.

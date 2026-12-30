@@ -9,4 +9,3 @@ export {
   generateBuiltinMeta,
   SQL_PRESETS,
 } from './generate';
-export { checkOperatorsDocsDrift, generateOperatorsDocs } from './operators-docs';

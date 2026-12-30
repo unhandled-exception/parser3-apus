@@ -6,7 +6,7 @@
 
 - Применяйте политику к новым и изменённым текстам и к ключевым пользовательским документам из списка выше.
 - Исторические документы вне списка требуют отдельной задачи; политика не переписывает такие документы.
-- Исключения: `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, `GLOSSARY.md`, мета-документы агентов (`AGENTS.md`, `docs/agents/*`, кроме `docs/agents/docs-style.md`), скиллы Parser3 в `skills/parser3-*`, сгенерированные данные (в том числе `docs/operators.txt` и `docs/operators.ru.txt`), исторические `docs/research/*`, `docs/plan/*` и принятые ADR. История `CHANGELOG.md` не переписывается; новые записи следуют политике.
+- Исключения: `LICENSE.md`, `THIRD_PARTY_NOTICES.md`, `GLOSSARY.md`, мета-документы агентов (`AGENTS.md`, `docs/agents/*`, кроме `docs/agents/docs-style.md`), скиллы Parser3 в `skills/parser3-*`, сгенерированные данные, исторические `docs/research/*`, `docs/plan/*` и принятые ADR. История `CHANGELOG.md` не переписывается; новые записи следуют политике.
 - Не переписывайте код-блоки, команды, адреса ссылок, имена файлов, идентификаторы и процитированные тексты третьих лиц.
 
 ## Метод и скилл
@@ -62,11 +62,11 @@ gh pr view <n> --json title,body
 
 - `unit/sh/t-release.sh` — если затронуты релизные строки README (скрипт проверяет их для выпущенной версии в `VERSION`);
 - ручная проверка ссылок и якорей в изменённых документах;
-- при изменении `docs/apus_operators*.txt`, `docs/operators*.txt` или `parser3/operators*.txt` — drift-проверка каталога VS Code (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:drift`);
+- при изменении `docs/apus_operators*.txt`, `docs/operators_additions*.txt` или `parser3/operators*.txt` — drift-проверка каталога VS Code (`cd vscode.ext && npm ci && npm run build -w @parser3-apus/catalog && npm run catalog:drift`);
 - при изменении `skills/*` — `sh unit/sh/t-skills-version.sh && sh unit/sh/t-project-skills.sh`;
 - `ru-check` по изменённым текстам, сообщениям коммитов и тексту PR — в рамках `code-review` (см. раздел «Проверка текстов в code-review»).
 
-Path-фильтр существующего CI может автоматически запустить быстрые `skills` или `catalog` job’ы при изменении путей этих областей (например, `skills/*`, `.opencode/*`, `.claude-plugin/*`, `tools/skills-version.mjs`; `docs/apus_operators*.txt`, `docs/operators*.txt`, `parser3/operators*.txt`, `parser3/src/*`, `vscode.ext/packages/catalog/*`), а при изменении путей области `core` (например, `parser3/`, `lib_src/`, `docker/`, `tools/apus/`, `unit/` кроме `unit/sh/`, `ref/`, `apus`, `VERSION`) — и тяжёлые job’ы. Workflow ради документационных правок не меняют; локально тяжёлые проверки для правок только документации не дублируют.
+Path-фильтр существующего CI может автоматически запустить быстрые `skills` или `catalog` job’ы при изменении путей этих областей (например, `skills/*`, `.opencode/*`, `.claude-plugin/*`, `tools/skills-version.mjs`; `docs/apus_operators*.txt`, `docs/operators_additions*.txt`, `parser3/operators*.txt`, `parser3/src/*`, `vscode.ext/packages/catalog/*`), а при изменении путей области `core` (например, `parser3/`, `lib_src/`, `docker/`, `tools/apus/`, `unit/` кроме `unit/sh/`, `ref/`, `apus`, `VERSION`) — и тяжёлые job’ы. Workflow ради документационных правок не меняют; локально тяжёлые проверки для правок только документации не дублируют.
 
 ## Двуязычные документы
 

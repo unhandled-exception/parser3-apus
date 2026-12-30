@@ -1,7 +1,7 @@
 Дополнения Apus для встроенных классов Parser3
     уточнения, закрытые наборы опций и добавления форка для встроенных классов Parser3
     маркеры overlay: `options closed` закрывает открытый набор опций upstream; `options only` сохраняет сигнатуру и параметры upstream; `description override` заменяет описание метода upstream
-    источник для сгенерированного docs/operators.ru.txt; английская версия: docs/operators_additions.txt
+    английская версия: docs/operators_additions.txt
 
 string
     правки форка во встроенном классе Parser3 string; существующий API не меняется
