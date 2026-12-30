@@ -89,6 +89,10 @@ apus/crypto
         computed hash and password are wiped (ADR 0013)
         parameters come from the Argon2id hash string, including m up to 2 GiB; do not accept Argon2id hash strings from untrusted sources without limiting rate and concurrent checks
     ${apus/crypto:versions}
+        type hash
+        key openssl string
+        key gostEngine string
+        key gostAvailable bool
         static field returning a new hash on every access with openssl (runtime OpenSSL version, tainted),
         gostEngine (build-time 3.0.5, tainted) and gostAvailable (clean bool; lazily loads gostprov
         and checks kuznyechik-mgm, md_gost12_256, md_gost12_512; false when absent or incompatible)

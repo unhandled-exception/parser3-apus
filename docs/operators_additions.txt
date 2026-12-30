@@ -1,6 +1,7 @@
 Apus additions for built-in Parser3 classes
     clarifications, closed option sets and fork additions for built-in Parser3 classes
     overlay markers: `options closed` closes an upstream open option set; `options only` keeps upstream signature and parameters; `description override` replaces the upstream method description
+    static field markers: `type <type>` sets the field type; `key <name> [type]` adds a hash key; `fields open` marks a class with dynamic field names
     Russian version: docs/operators_additions.ru.txt
 
 string
@@ -283,3 +284,15 @@ mail
         options only
         any additional key (for example cc, bcc, reply-to or a custom header) is treated as an email header
         ...
+
+cookie
+    fields open
+
+env
+    fields open
+
+form
+    fields open
+
+response
+    fields open

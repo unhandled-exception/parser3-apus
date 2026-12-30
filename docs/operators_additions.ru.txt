@@ -1,6 +1,7 @@
 Дополнения Apus для встроенных классов Parser3
     уточнения, закрытые наборы опций и добавления форка для встроенных классов Parser3
     маркеры overlay: `options closed` закрывает открытый набор опций upstream; `options only` сохраняет сигнатуру и параметры upstream; `description override` заменяет описание метода upstream
+    маркеры статических полей: `type <type>` задаёт тип поля; `key <name> [type]` добавляет ключ hash; `fields open` помечает класс с динамическими именами полей
     английская версия: docs/operators_additions.txt
 
 string
@@ -283,3 +284,15 @@ mail
         options only
         любой дополнительный ключ (например cc, bcc, reply-to или произвольный заголовок) трактуется как заголовок письма
         ...
+
+cookie
+    fields open
+
+env
+    fields open
+
+form
+    fields open
+
+response
+    fields open

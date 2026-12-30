@@ -145,10 +145,135 @@ describe('catalog schema and validation', () => {
       );
     const expected = structure(cppOnly.classes as StructuralClass[] | undefined);
     const actual = structure(builtin.classes as StructuralClass[]);
-    expect([...actual.keys()].sort()).toEqual([...expected.keys()].sort());
+    const extraClasses = [...actual.keys()].filter((name) => !expected.has(name)).sort();
+    expect([...actual.keys()].filter((name) => expected.has(name)).sort()).toEqual(
+      [...expected.keys()].sort(),
+    );
+    expect(extraClasses).toEqual(['console', 'cookie', 'env', 'request', 'status']);
     for (const [className, classShape] of actual) {
+      if (extraClasses.includes(className)) {
+        expect(classShape.methods, className).toEqual([]);
+        continue;
+      }
       expect(classShape, className).toEqual(expected.get(className));
     }
+  });
+
+  it('documents static fields, hash keys and fieldsOpen from all doc sources', () => {
+    const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
+    const crypto = builtin.classes.find((c: { name: string }) => c.name === 'apus/crypto');
+    expect(crypto.fields).toEqual([
+      expect.objectContaining({
+        name: 'versions',
+        type: 'hash',
+        keys: [
+          { name: 'gostAvailable', type: 'bool' },
+          { name: 'gostEngine', type: 'string' },
+          { name: 'openssl', type: 'string' },
+        ],
+        description: expect.stringContaining('static field'),
+      }),
+    ]);
+    const math = builtin.classes.find((c: { name: string }) => c.name === 'math');
+    expect(math.fields.map((f: { name: string }) => f.name)).toEqual(['PI']);
+    const status = builtin.classes.find((c: { name: string }) => c.name === 'status');
+    expect(status.fields.map((f: { name: string }) => f.name)).toEqual([
+      'log-filename',
+      'memory',
+      'mode',
+      'pid',
+      'rusage',
+      'sql',
+      'stylesheet',
+      'tid',
+    ]);
+    const form = builtin.classes.find((c: { name: string }) => c.name === 'form');
+    expect(form.fieldsOpen).toBe(true);
+    const formNames = form.fields.map((f: { name: string }) => f.name);
+    expect(formNames).toEqual(['elements', 'fields', 'files', 'imap', 'nameless', 'qtail', 'tables']);
+    const cookie = builtin.classes.find((c: { name: string }) => c.name === 'cookie');
+    expect(cookie.fieldsOpen).toBe(true);
+    expect(cookie.fields.map((f: { name: string }) => f.name)).toEqual(['fields']);
+    const response = builtin.classes.find((c: { name: string }) => c.name === 'response');
+    expect(response.fieldsOpen).toBe(true);
+    expect(response.fields.map((f: { name: string }) => f.name)).not.toContain('field');
+    const env = builtin.classes.find((c: { name: string }) => c.name === 'env');
+    expect(env.fieldsOpen).toBe(true);
+    expect(env.fields.map((f: { name: string }) => f.name)).toEqual(['PARSER_VERSION', 'fields']);
+  });
+
+  it('extracts field metadata markers and creates classes present only in docs', () => {
+    const dir = tmpDir();
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'classes'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'types'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'parser3', 'src', 'classes', 'demo.C'),
+      `class MDemo: public Methoded {\npublic:\n\tMDemo();\n};\n\nDECLARE_CLASS_VAR(demo, new MDemo);\n\nMDemo::MDemo(): Methoded("demo") {\n}\n\nclass MTable: public Methoded {\npublic:\n\tMTable();\n};\n\nDECLARE_CLASS_VAR(table, new MTable);\n\nMTable::MTable(): Methoded("table") {\n\tadd_native_method("set", Method::CT_DYNAMIC, _set, 1, 3);\n\tadd_native_method("create", Method::CT_DYNAMIC, _create, 1, 3);\n}\n`,
+    );
+    const upstreamDocs = `demo\n    $demo:plain\n        plain description\n    $form:field\n    $form:fields\n        hash with all fields\n`;
+    const additionsDocs = `demo\n    $demo:plain\n        type hash\n        key count int\n        key name string\ndocs_only\n    fields open\n    $docs_only:value\n        type string\nform\n    fields open\n`;
+    fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), upstreamDocs);
+    fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.txt'), additionsDocs);
+    fs.writeFileSync(path.join(dir, 'docs', 'apus_operators.txt'), `${'demo\n    $demo:extra\n        type bool\n'}`);
+    const layer = JSON.parse(generateBuiltinSource(dir));
+    const demo = layer.classes.find((c: { name: string }) => c.name === 'demo');
+    expect(demo.fields).toEqual([
+      {
+        name: 'extra',
+        type: 'bool',
+      },
+      {
+        name: 'plain',
+        description: 'plain description',
+        type: 'hash',
+        keys: [
+          { name: 'count', type: 'int' },
+          { name: 'name', type: 'string' },
+        ],
+      },
+    ]);
+    const docsOnly = layer.classes.find((c: { name: string }) => c.name === 'docs_only');
+    expect(docsOnly).toMatchObject({
+      methods: [],
+      fieldsOpen: true,
+      fields: [{ name: 'value', type: 'string' }],
+    });
+    expect(docsOnly.fields[0].description).toBeUndefined();
+    const form = layer.classes.find((c: { name: string }) => c.name === 'form');
+    expect(form).toMatchObject({
+      methods: [],
+      fieldsOpen: true,
+      fields: [{ name: 'fields', description: 'hash with all fields' }],
+    });
+  });
+
+  it('validates static field metadata in catalog layers', () => {
+    const valid = validateLayer({
+      schemaVersion: 1,
+      classes: [
+        {
+          id: 'class.demo',
+          name: 'demo',
+          methods: [],
+          fieldsOpen: true,
+          fields: [{ name: 'versions', type: 'hash', keys: [{ name: 'ok', type: 'bool' }] }],
+        },
+      ],
+    });
+    expect(valid.ok).toBe(true);
+    const invalid = validateLayer({
+      schemaVersion: 1,
+      classes: [
+        {
+          id: 'class.demo',
+          name: 'demo',
+          methods: [],
+          fields: [{ name: 'versions', type: 'invalid' }],
+        },
+      ],
+    });
+    expect(invalid.ok).toBe(false);
   });
 
   it('enriches builtin and apus methods with documented signatures, descriptions and options', () => {

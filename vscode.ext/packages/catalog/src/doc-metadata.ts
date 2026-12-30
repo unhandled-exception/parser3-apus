@@ -3,6 +3,8 @@ import {
   MethodDefinition,
   MethodOptionDefinition,
   MethodParameterDefinition,
+  StaticFieldKeyDefinition,
+  StaticFieldType,
 } from './types';
 
 export type DocumentedMethodMetadata = Pick<
@@ -13,6 +15,18 @@ export type DocumentedMethodMetadata = Pick<
 export interface DocsLookup {
   knownClasses: ReadonlySet<string>;
   hasMethod(className: string, methodName: string): boolean;
+}
+
+export interface DocumentedStaticFieldMetadata {
+  name: string;
+  description?: string;
+  type?: StaticFieldType;
+  keys?: StaticFieldKeyDefinition[];
+}
+
+export interface DocumentedStaticFieldsMetadata {
+  fields: DocumentedStaticFieldMetadata[];
+  fieldsOpen?: boolean;
 }
 
 interface SignatureOccurrence {
@@ -840,6 +854,214 @@ export function parseOperatorDocsFiles(
       const existing = result.get(key);
       result.set(key, existing ? mergeDocumentedMetadata(existing, metadata) : metadata);
     }
+  }
+  return result;
+}
+
+const STATIC_FIELD_TYPES: ReadonlySet<string> = new Set([
+  'string',
+  'bool',
+  'int',
+  'double',
+  'hash',
+  'array',
+  'table',
+  'file',
+  'void',
+]);
+const FIELD_HEAD_RE = /^\$\{?([A-Za-z_][A-Za-z0-9_/-]*):([A-Za-z_][A-Za-z0-9_-]*)/;
+const FIELD_CLASS_RE = /^[A-Za-z_][A-Za-z0-9/_-]*$/;
+const FIELD_TYPE_MARKER_RE = /^type\s+([A-Za-z]+)$/i;
+const FIELD_KEY_MARKER_RE = /^key\s+([A-Za-z0-9_-]+)(?:\s+([A-Za-z]+))?$/i;
+const FIELDS_OPEN_MARKER_RE = /^fields\s+open$/i;
+
+interface StaticFieldBuilder {
+  name: string;
+  descriptionParts: string[];
+  type?: StaticFieldType;
+  keys: Map<string, StaticFieldKeyDefinition>;
+}
+
+interface StaticClassFieldsBuilder {
+  fields: Map<string, StaticFieldBuilder>;
+  fieldsOpen: boolean;
+}
+
+function staticFieldType(value: string | undefined): StaticFieldType | undefined {
+  if (!value) return undefined;
+  const normalized = value.toLowerCase();
+  return STATIC_FIELD_TYPES.has(normalized) ? (normalized as StaticFieldType) : undefined;
+}
+
+function cleanFieldRemainder(rest: string): string | undefined {
+  let value = rest;
+  // Хвостовой путь после поля (`$form:elements.field`) и группы-примеры
+  // (`$response:body[DATA]`) не входят в описание.
+  let cursor = 0;
+  while (cursor < value.length) {
+    const ch = value[cursor]!;
+    if (ch === '.') {
+      cursor++;
+      while (cursor < value.length && /[A-Za-z0-9_-]/.test(value[cursor]!)) cursor++;
+      continue;
+    }
+    if (ch === '[' || ch === '(' || ch === '{') {
+      const close = findBalanced(value, cursor);
+      if (close < 0) break;
+      cursor = close + 1;
+      continue;
+    }
+    break;
+  }
+  const trimmedRest = value.slice(cursor).trim();
+  if (!trimmedRest) return undefined;
+  if (!/^[A-Za-zВ-Яа-яЁё]/.test(value[cursor] ?? '') && value[cursor] !== undefined) {
+    return cleanOptionDescription(trimmedRest);
+  }
+  return cleanOptionDescription(value.slice(cursor).trim());
+}
+
+export function parseOperatorStaticFields(
+  text: string,
+): Map<string, DocumentedStaticFieldsMetadata> {
+  const builders = new Map<string, StaticClassFieldsBuilder>();
+  const getClass = (className: string): StaticClassFieldsBuilder => {
+    let builder = builders.get(className);
+    if (!builder) {
+      builder = { fields: new Map(), fieldsOpen: false };
+      builders.set(className, builder);
+    }
+    return builder;
+  };
+  const getField = (
+    className: string,
+    fieldName: string,
+  ): StaticFieldBuilder => {
+    const cls = getClass(className);
+    let field = cls.fields.get(fieldName);
+    if (!field) {
+      field = { name: fieldName, descriptionParts: [], keys: new Map() };
+      cls.fields.set(fieldName, field);
+    }
+    return field;
+  };
+  const lines = text.split(/\r?\n/);
+  let currentClass: string | undefined;
+  let currentField: StaticFieldBuilder | undefined;
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    const indent = leadingIndent(rawLine);
+    if (indent === 0) {
+      currentField = undefined;
+      if (
+        FIELD_CLASS_RE.test(trimmed) &&
+        trimmed !== 'operators' &&
+        trimmed !== 'операторы'
+      ) {
+        currentClass = trimmed;
+      } else {
+        currentClass = undefined;
+      }
+      continue;
+    }
+    if (indent <= METHOD_INDENT) {
+      currentField = undefined;
+      if (FIELDS_OPEN_MARKER_RE.test(trimmed)) {
+        if (currentClass) getClass(currentClass).fieldsOpen = true;
+        continue;
+      }
+      const match = FIELD_HEAD_RE.exec(trimmed);
+      if (!match || !currentClass) continue;
+      const className = match[1]!;
+      const fieldName = match[2]!;
+      const field = getField(className, fieldName);
+      const description = cleanFieldRemainder(trimmed.slice(match[0].length));
+      if (description) appendUniqueDescription(field.descriptionParts, description);
+      currentField = field;
+      continue;
+    }
+    if (!currentField) continue;
+    if (FIELDS_OPEN_MARKER_RE.test(trimmed)) {
+      if (currentClass) getClass(currentClass).fieldsOpen = true;
+      continue;
+    }
+    const typeMatch = FIELD_TYPE_MARKER_RE.exec(trimmed);
+    if (typeMatch) {
+      const type = staticFieldType(typeMatch[1]);
+      if (type) currentField.type = type;
+      continue;
+    }
+    const keyMatch = FIELD_KEY_MARKER_RE.exec(trimmed);
+    if (keyMatch) {
+      const key: StaticFieldKeyDefinition = { name: keyMatch[1]! };
+      const type = staticFieldType(keyMatch[2]);
+      if (type) key.type = type;
+      currentField.keys.set(key.name, key);
+      continue;
+    }
+    appendUniqueDescription(currentField.descriptionParts, trimmed);
+  }
+  const result = new Map<string, DocumentedStaticFieldsMetadata>();
+  for (const [className, builder] of builders) {
+    const fields: DocumentedStaticFieldMetadata[] = [];
+    for (const field of builder.fields.values()) {
+      const keys = [...field.keys.values()];
+      fields.push({
+        name: field.name,
+        ...(field.descriptionParts.length > 0
+          ? { description: field.descriptionParts.join('\n') }
+          : {}),
+        ...(field.type ? { type: field.type } : {}),
+        ...(keys.length > 0 ? { keys } : {}),
+      });
+    }
+    result.set(className, {
+      fields,
+      ...(builder.fieldsOpen ? { fieldsOpen: true } : {}),
+    });
+  }
+  return result;
+}
+
+export function parseOperatorStaticFieldsFiles(
+  files: readonly string[],
+): Map<string, DocumentedStaticFieldsMetadata> {
+  const merged = new Map<
+    string,
+    { fields: Map<string, DocumentedStaticFieldMetadata>; fieldsOpen?: boolean }
+  >();
+  for (const text of files) {
+    if (!text) continue;
+    for (const [className, metadata] of parseOperatorStaticFields(text)) {
+      let target = merged.get(className);
+      if (!target) {
+        target = { fields: new Map() };
+        merged.set(className, target);
+      }
+      if (metadata.fieldsOpen) target.fieldsOpen = true;
+      for (const field of metadata.fields) {
+        const existing = target.fields.get(field.name);
+        if (!existing) {
+          target.fields.set(field.name, { ...field, ...(field.keys ? { keys: field.keys.slice() } : {}) });
+          continue;
+        }
+        if (field.description && !existing.description) existing.description = field.description;
+        if (field.type) existing.type = field.type;
+        if (field.keys) {
+          const keys = new Map((existing.keys ?? []).map((key) => [key.name, key]));
+          for (const key of field.keys) keys.set(key.name, { ...key });
+          existing.keys = [...keys.values()];
+        }
+      }
+    }
+  }
+  const result = new Map<string, DocumentedStaticFieldsMetadata>();
+  for (const [className, entry] of merged) {
+    result.set(className, {
+      fields: [...entry.fields.values()],
+      ...(entry.fieldsOpen ? { fieldsOpen: true } : {}),
+    });
   }
   return result;
 }

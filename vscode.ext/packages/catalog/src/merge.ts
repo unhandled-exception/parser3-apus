@@ -30,6 +30,16 @@ function freezeClass(cls: NormalizedClass): NormalizedClass {
     Object.freeze(m);
   }
   Object.freeze(cls.methods);
+  if (cls.fields) {
+    for (const field of cls.fields) {
+      if (field.keys) {
+        for (const key of field.keys) Object.freeze(key);
+        Object.freeze(field.keys);
+      }
+      Object.freeze(field);
+    }
+    Object.freeze(cls.fields);
+  }
   return Object.freeze(cls);
 }
 
@@ -96,6 +106,16 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
             : {}),
           ...(m.options ? { options: m.options.map((option) => ({ ...option })) } : {}),
         })),
+        ...(cls.fields
+          ? {
+              fields: cls.fields.map((field) => ({
+                ...field,
+                ...(field.keys
+                  ? { keys: field.keys.map((key) => ({ ...key })) }
+                  : {}),
+              })),
+            }
+          : {}),
         origin: originFor(origin, cls.name),
       };
       const existingByName = [...classMap.values()].find((c) => c.name === cls.name && c.id !== cls.id);

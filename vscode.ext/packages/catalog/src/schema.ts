@@ -1,5 +1,16 @@
 export const DIALECTS = ['any', 'mysql', 'postgres', 'sqlite', 'ansi', 'oracle', 'mssql'] as const;
 export const CALL_SYNTAXES = ['static', 'dynamic', 'any'] as const;
+export const STATIC_FIELD_TYPE_NAMES = [
+  'string',
+  'bool',
+  'int',
+  'double',
+  'hash',
+  'array',
+  'table',
+  'file',
+  'void',
+] as const;
 export const SQL_FRAGMENTS = [
   'where',
   'having',
@@ -36,6 +47,32 @@ export const catalogSchema = {
           name: { type: 'string', minLength: 1 },
           base: { type: 'string', minLength: 1 },
           disabled: { type: 'boolean' },
+          fieldsOpen: { type: 'boolean' },
+          fields: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['name'],
+              properties: {
+                name: { type: 'string', minLength: 1 },
+                description: { type: 'string', minLength: 1 },
+                type: { enum: STATIC_FIELD_TYPE_NAMES },
+                keys: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['name'],
+                    properties: {
+                      name: { type: 'string', minLength: 1 },
+                      type: { enum: STATIC_FIELD_TYPE_NAMES },
+                    },
+                  },
+                },
+              },
+            },
+          },
           methods: {
             type: 'array',
             items: {

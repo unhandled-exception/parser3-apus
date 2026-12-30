@@ -27,11 +27,38 @@ export interface MethodDefinition {
   optionsOpen?: boolean;
 }
 
+export const STATIC_FIELD_TYPES = [
+  'string',
+  'bool',
+  'int',
+  'double',
+  'hash',
+  'array',
+  'table',
+  'file',
+  'void',
+] as const;
+export type StaticFieldType = (typeof STATIC_FIELD_TYPES)[number];
+
+export interface StaticFieldKeyDefinition {
+  name: string;
+  type?: StaticFieldType;
+}
+
+export interface StaticFieldDefinition {
+  name: string;
+  description?: string;
+  type?: StaticFieldType;
+  keys?: StaticFieldKeyDefinition[];
+}
+
 export interface ClassDefinition {
   id: string;
   name: string;
   base?: string;
   methods: MethodDefinition[];
+  fields?: StaticFieldDefinition[];
+  fieldsOpen?: boolean;
   disabled?: boolean;
 }
 
