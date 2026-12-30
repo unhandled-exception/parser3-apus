@@ -3,6 +3,7 @@ import {
   MethodDefinition,
   MethodOptionDefinition,
   MethodParameterDefinition,
+  STATIC_FIELD_TYPES,
   StaticFieldKeyDefinition,
   StaticFieldType,
 } from './types';
@@ -858,17 +859,7 @@ export function parseOperatorDocsFiles(
   return result;
 }
 
-const STATIC_FIELD_TYPES: ReadonlySet<string> = new Set([
-  'string',
-  'bool',
-  'int',
-  'double',
-  'hash',
-  'array',
-  'table',
-  'file',
-  'void',
-]);
+const STATIC_FIELD_TYPE_SET: ReadonlySet<string> = new Set(STATIC_FIELD_TYPES);
 const FIELD_HEAD_RE = /^\$\{?([A-Za-z_][A-Za-z0-9_/-]*):([A-Za-z_][A-Za-z0-9_-]*)\}?/;
 const FIELD_CLASS_RE = /^[A-Za-z_][A-Za-z0-9/_-]*$/;
 const FIELD_TYPE_MARKER_RE = /^type\s+([A-Za-z]+)$/i;
@@ -890,7 +881,7 @@ interface StaticClassFieldsBuilder {
 function staticFieldType(value: string | undefined): StaticFieldType | undefined {
   if (!value) return undefined;
   const normalized = value.toLowerCase();
-  return STATIC_FIELD_TYPES.has(normalized) ? (normalized as StaticFieldType) : undefined;
+  return STATIC_FIELD_TYPE_SET.has(normalized) ? (normalized as StaticFieldType) : undefined;
 }
 
 function cleanFieldRemainder(rest: string): string | undefined {

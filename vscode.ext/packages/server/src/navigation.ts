@@ -933,7 +933,7 @@ function staticFieldReferencesAt(
   const target = project.resolveStaticField(file, hit.occurrence);
   if (!target) return [];
   const locations: TextRangeLocation[] = [];
-  const sites = project.findStaticFieldOccurrences(target, { isCancelled });
+  const sites = project.findStaticFieldOccurrences(target, isCancelled);
   if (isCancelled?.()) return [];
   for (const site of sites) {
     if (

@@ -1,16 +1,7 @@
+import { STATIC_FIELD_TYPES } from './types';
+
 export const DIALECTS = ['any', 'mysql', 'postgres', 'sqlite', 'ansi', 'oracle', 'mssql'] as const;
 export const CALL_SYNTAXES = ['static', 'dynamic', 'any'] as const;
-export const STATIC_FIELD_TYPE_NAMES = [
-  'string',
-  'bool',
-  'int',
-  'double',
-  'hash',
-  'array',
-  'table',
-  'file',
-  'void',
-] as const;
 export const SQL_FRAGMENTS = [
   'where',
   'having',
@@ -57,7 +48,7 @@ export const catalogSchema = {
               properties: {
                 name: { type: 'string', minLength: 1 },
                 description: { type: 'string', minLength: 1 },
-                type: { enum: STATIC_FIELD_TYPE_NAMES },
+                type: { enum: STATIC_FIELD_TYPES },
                 keys: {
                   type: 'array',
                   items: {
@@ -66,7 +57,7 @@ export const catalogSchema = {
                     required: ['name'],
                     properties: {
                       name: { type: 'string', minLength: 1 },
-                      type: { enum: STATIC_FIELD_TYPE_NAMES },
+                      type: { enum: STATIC_FIELD_TYPES },
                     },
                   },
                 },

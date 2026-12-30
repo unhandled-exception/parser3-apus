@@ -3827,19 +3827,6 @@ export class ProjectIndex {
     return [...names].sort();
   }
 
-  isStaticFieldClassOpen(className: string): boolean {
-    let catalogClass = this.snapshot.classByName.get(className);
-    const visited = new Set<string>();
-    while (catalogClass && !visited.has(catalogClass.name)) {
-      visited.add(catalogClass.name);
-      if (catalogClass.fieldsOpen) return true;
-      catalogClass = catalogClass.base
-        ? this.snapshot.classByName.get(catalogClass.base)
-        : undefined;
-    }
-    return false;
-  }
-
   resolveStaticFieldPathSegment(
     file: IndexedFile,
     occurrence: StaticFieldOccurrence,
@@ -3886,12 +3873,19 @@ export class ProjectIndex {
 
   findStaticFieldOccurrences(
     target: StaticFieldTarget,
-    options: { readsOnly?: boolean; isCancelled?: CancellationCheck } = {},
+    isCancelled?: CancellationCheck,
   ): Array<{ file: IndexedFile; range: Range; kind: 'read' | 'write' }> {
     const result: Array<{ file: IndexedFile; range: Range; kind: 'read' | 'write' }> = [];
+    const resolveCache = new Map<string, StaticFieldTarget | undefined>();
     const matches = (file: IndexedFile, occurrence: StaticFieldOccurrence): boolean => {
       if (occurrence.fieldName !== target.fieldName) return false;
-      const resolved = this.resolveStaticField(file, occurrence);
+      const owner = this.classNameAtParse(file, occurrence.range.start);
+      const key = `${occurrence.className}|${occurrence.fieldName}|${owner}`;
+      let resolved = resolveCache.get(key);
+      if (!resolveCache.has(key)) {
+        resolved = this.resolveStaticField(file, occurrence);
+        resolveCache.set(key, resolved);
+      }
       if (!resolved || resolved.origin !== target.origin) return false;
       if (target.origin === 'project') return resolved.className === target.className;
       return (
@@ -3900,9 +3894,8 @@ export class ProjectIndex {
       );
     };
     for (const file of this.getFiles()) {
-      if (options.isCancelled?.()) return [];
+      if (isCancelled?.()) return [];
       for (const occurrence of file.parse.symbols.staticFields) {
-        if (options.readsOnly && occurrence.kind === 'write') continue;
         if (this.isDynamicOffset(file, occurrence.range.start)) continue;
         if (!matches(file, occurrence)) continue;
         result.push({ file, range: occurrence.fieldRange, kind: occurrence.kind });
@@ -3910,7 +3903,6 @@ export class ProjectIndex {
       for (const occurrence of file.parse.symbols.variables) {
         const synthetic = this.staticFieldFromClassVariable(file, occurrence);
         if (!synthetic) continue;
-        if (options.readsOnly && synthetic.kind === 'write') continue;
         if (this.isDynamicOffset(file, synthetic.range.start)) continue;
         if (!matches(file, synthetic)) continue;
         result.push({ file, range: synthetic.fieldRange, kind: synthetic.kind });
