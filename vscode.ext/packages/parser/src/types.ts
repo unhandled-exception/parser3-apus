@@ -209,6 +209,21 @@ export interface VariableOccurrence {
   node: CstNode;
 }
 
+/** Обращение к статическому полю `$Class:field` или `${Class:field}`. */
+export interface StaticFieldOccurrence {
+  className: string;
+  classRange: Range;
+  fieldName: string;
+  fieldRange: Range;
+  braced: boolean;
+  range: Range;
+  kind: 'read' | 'write';
+  /** Путь после поля (например, `gostAvailable` для `${apus/crypto:versions}.gostAvailable`). */
+  propertyChain: string[];
+  propertyNameRanges: Range[];
+  node: CstNode;
+}
+
 export interface Symbols {
   classes: ClassDeclaration[];
   classReferences: ClassReference[];
@@ -219,6 +234,7 @@ export interface Symbols {
   useCalls: UseCall[];
   includeCalls: IncludeCall[];
   variables: VariableOccurrence[];
+  staticFields: StaticFieldOccurrence[];
 }
 
 export interface ParseResult {
