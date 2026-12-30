@@ -98,10 +98,24 @@ suite('Parser3 APUS extension integration', function () {
       'non-Parser3 falls back to standard indentation',
     );
     const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
+    const allowedKeys = new Set([
+      'cmd+[BracketRight]',
+      'cmd+[BracketLeft]',
+      'ctrl+[BracketRight]',
+      'ctrl+[BracketLeft]',
+      'cmd+[Period]',
+      'ctrl+[Period]',
+    ]);
     for (const binding of pkg.contributes.keybindings) {
       assert.ok(binding.when.includes('editorLangId == parser3'));
-      assert.ok(binding.key === 'cmd+]' || binding.key === 'cmd+[' || binding.key === 'ctrl+]' || binding.key === 'ctrl+[');
-      if (binding.key.startsWith('cmd+')) {
+      assert.ok(allowedKeys.has(binding.key), `unexpected keybinding: ${binding.key}`);
+      if (binding.mac !== undefined) assert.ok(allowedKeys.has(binding.mac));
+      if (binding.command === 'editor.action.quickFix') {
+        assert.strictEqual(binding.key, 'ctrl+[Period]');
+        assert.strictEqual(binding.mac, 'cmd+[Period]');
+        assert.ok(binding.when.includes('editorHasCodeActionsProvider'));
+        assert.ok(binding.when.includes('!editorReadonly'));
+      } else if (binding.key.startsWith('cmd+')) {
         assert.ok(binding.when.includes('isMac'));
       } else {
         assert.ok(binding.when.includes('!isMac'));

@@ -126,14 +126,26 @@ describe('comment-aware indentation', () => {
       ]),
     );
     const bindings = pkg.contributes.keybindings;
-    expect(bindings.some((b: { command: string; key: string }) => b.command === 'parser3-apus.indentCommentAware' && b.key === 'cmd+]')).toBe(true);
-    expect(bindings.some((b: { command: string; key: string }) => b.command === 'parser3-apus.outdentCommentAware' && b.key === 'cmd+[')).toBe(true);
-    expect(bindings.some((b: { command: string; key: string }) => b.command === 'parser3-apus.indentCommentAware' && b.key === 'ctrl+]')).toBe(true);
-    expect(bindings.some((b: { command: string; key: string }) => b.command === 'parser3-apus.outdentCommentAware' && b.key === 'ctrl+[')).toBe(true);
+    expect(bindings.some((b: { command: string; key: string }) => b.command === 'parser3-apus.indentCommentAware' && b.key === 'cmd+[BracketRight]')).toBe(true);
+    expect(bindings.some((b: { command: string; key: string }) => b.command === 'parser3-apus.outdentCommentAware' && b.key === 'cmd+[BracketLeft]')).toBe(true);
+    expect(bindings.some((b: { command: string; key: string }) => b.command === 'parser3-apus.indentCommentAware' && b.key === 'ctrl+[BracketRight]')).toBe(true);
+    expect(bindings.some((b: { command: string; key: string }) => b.command === 'parser3-apus.outdentCommentAware' && b.key === 'ctrl+[BracketLeft]')).toBe(true);
+    const quickFix = bindings.find(
+      (b: { command: string; key: string }) =>
+        b.command === 'editor.action.quickFix' && b.key === 'ctrl+[Period]',
+    );
+    expect(quickFix?.mac).toBe('cmd+[Period]');
+    expect(quickFix?.when).toContain('editorTextFocus');
+    expect(quickFix?.when).toContain('editorHasCodeActionsProvider');
+    expect(quickFix?.when).toContain('!editorReadonly');
     for (const binding of bindings) {
       expect(binding.when).toContain('editorLangId == parser3');
       expect(binding.key).not.toBe('tab');
       expect(binding.key).not.toBe('shift+tab');
+      expect(binding.key).not.toBe('cmd+]');
+      expect(binding.key).not.toBe('cmd+[');
+      expect(binding.key).not.toBe('ctrl+]');
+      expect(binding.key).not.toBe('ctrl+[');
     }
   });
 });
