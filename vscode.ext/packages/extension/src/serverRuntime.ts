@@ -5,7 +5,7 @@ export interface ServerInvocationOptions {
   bundledServerPath: string;
   execPath: string;
   env: NodeJS.ProcessEnv;
-  electronVersion?: string;
+  electronVersion?: string | undefined;
 }
 
 export interface ServerInvocation {

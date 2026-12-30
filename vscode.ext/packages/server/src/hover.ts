@@ -491,7 +491,7 @@ function describeCall(
 }
 
 export interface HoverOptions {
-  isCancelled?: CancellationCheck;
+  isCancelled?: CancellationCheck | undefined;
   useVariableIndex?: boolean;
 }
 

@@ -52,7 +52,7 @@ type SymbolAt =
   | { kind: 'method-call'; call: CallSite }
   | { kind: 'method-decl'; method: MethodDeclaration }
   | { kind: 'chain-property'; call: CallSite; segment: number }
-  | { kind: 'use-path'; range: Range; rawPath?: string; edgeTarget?: string }
+  | { kind: 'use-path'; range: Range; rawPath?: string | undefined; edgeTarget?: string }
   | { kind: 'none' };
 
 function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number): SymbolAt {

@@ -148,20 +148,20 @@ export interface OptionEntry {
 export interface CallSite {
   methodName: string;
   methodRange: Range;
-  className?: string;
-  classRange?: Range;
-  receiverName?: string;
-  receiverRange?: Range;
-  receiverSegments?: string[];
+  className?: string | undefined;
+  classRange?: Range | undefined;
+  receiverName?: string | undefined;
+  receiverRange?: Range | undefined;
+  receiverSegments?: string[] | undefined;
   receiverKind: 'class' | 'variable' | 'object' | 'main';
-  separator?: ':' | '::' | '.';
+  separator?: ':' | '::' | '.' | undefined;
   callSyntax: 'static' | 'constructor' | 'method' | 'main';
   range: Range;
   arguments: CallArgument[];
   isRem: boolean;
   node: CstNode;
   /** Объявление метода, лексически содержащее этот вызов (для origin в ^use). */
-  enclosingMethod?: MethodDeclaration;
+  enclosingMethod?: MethodDeclaration | undefined;
 }
 
 export interface IncludeDirective {

@@ -217,7 +217,7 @@ const JSON_HTML_MESSAGE =
 
 export interface DiagnosticsContext {
   file: IndexedFile;
-  project?: ProjectIndex;
+  project?: ProjectIndex | undefined;
   rules: DiagnosticRuleSettings;
   isCancelled?: CancellationCheck;
 }

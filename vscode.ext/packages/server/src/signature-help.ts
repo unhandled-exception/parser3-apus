@@ -26,7 +26,7 @@ const SKIPPED_TOKEN_KINDS = new Set([
 ]);
 
 export interface SignatureHelpOptions {
-  isCancelled?: CancellationCheck;
+  isCancelled?: CancellationCheck | undefined;
 }
 
 interface ArgumentHit {
