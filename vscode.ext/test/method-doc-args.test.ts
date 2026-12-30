@@ -149,6 +149,30 @@ describe('method-doc-args diagnostics', () => {
     expect(parseDiagnosticRuleSettings({ rules: { 'method-doc-args': 'information' } })['method-doc-args']).toBe('information');
   });
 
+  it('ignores result documentation lines with and without explicit locals', () => {
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@withExplicit[aParam][locals;result]',
+      '## result[$.comment[] <$.badPhone(bool)>] — результат операции.',
+      '## result.foo — опция результата.',
+      '## result — результат.',
+      '## aMissing — отсутствует.',
+      '  $result[ok]',
+      '@withoutExplicit[aParam]',
+      '## result[$.comment[]] — результат операции.',
+      '## result.foo — опция результата.',
+      '## result — результат.',
+      '## aMissing — отсутствует.',
+      '  $result[ok]',
+    ].join('\n');
+    const diagnostics = docArgDiagnostics(diagnose(text));
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([8, 14]);
+    expect(diagnostics.every((item) => item.message.includes('aMissing'))).toBe(true);
+  });
+
   it('treats URL lines as prose and keeps checking parameter references', () => {
     const text = [
       '@CLASS',
