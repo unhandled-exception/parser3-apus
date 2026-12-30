@@ -59,6 +59,8 @@ export function methodDocArgsDiagnostics(
     for (const line of docLines) {
       const parsed = parseDocReference(line.content);
       if (!parsed) continue;
+      // result — специальная локальная переменная метода, а не параметр.
+      if (parsed.paramName === 'result') continue;
       if (isReferenceProse(parsed, allowedNames)) continue;
       const paramRange: Range = {
         start: line.start + parsed.paramNameStart,
