@@ -85,12 +85,13 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 - Семантические токены LSP используют стандартные типы и не требуют
   собственной темы: подсвечиваются классы, методы, параметры, переменные,
   свойства, директивы `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`, управляющие вызовы
-  `^if`/`^eval` и SQL-контексты. Области (scope) семантических токенов
+  `^if`/`^eval`, статические поля `$Class:field`/`${Class:field}` и SQL-контексты. Области (scope) семантических токенов
   сопоставлены с базовой палитрой для тем без semantic token colors;
   лексемы, которые базовая подсветка уже окрашивает, не дублируются.
 - Навигация: definition и references для классов, методов, переменных, полей классов
   (включая ORM-поля из `addField`/`addFields`), свойств `@GET_*`/`@SET_*`, модулей
-  `assignModule` и переменных `foreach`; литеральные пути `@USE`/`^use` и шаблонов
+  `assignModule`, переменных `foreach` и статических полей `$Class:field`/`${Class:field}`,
+  `$BASE:field` и `$CLASS.field` (без definition и rename у встроенных); литеральные пути `@USE`/`^use` и шаблонов
   работают как ссылки документа, а `^include` находится как вызов проектного
   `@include`. Поддерживаются `classDef` в `assignModule`, голые литералы
   `path@Class`/`path@Class::constructor`, ленивые цепочки моделей PF2, `core` в
@@ -114,7 +115,8 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   локальные переменные, параметры, `foreach`-переменные, поля, свойства, модули
   и методы с учётом предков, PF2-цепочек и шаблонов; `MAIN` — встроенные операторы,
   `^Class:`/`^Class::` — статические методы и конструкторы, после `@` и `#@` —
-  директивы. Карточка показывает сигнатуру и `##`-описание. В пустом аргументе
+  директивы; после `$Class:`, `${Class:`, `$BASE:` предлагаются статические поля
+  класса, после `${Class:field}.` — ключи hash-поля. Карточка показывает сигнатуру и `##`-описание. В пустом аргументе
   вызова (`^method[|]`, `^method(a;|)` и т. п.) по `Ctrl+Space` подсказываются
   параметры, локальные и `foreach`-переменные, `self`, поля и контекст шаблона; имя
   вставляется с `$`. После `$`, `^`, `$.` поведение прежнее; в пустом
@@ -149,8 +151,10 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 - Rename (`F2`) переименовывает локальные переменные, параметры, переменные
   `foreach`, алиасы моделей, поля классов и ORM-ключи, свойства
   `@GET_*`/`@SET_*`, модульные свойства `assignModule`, методы вместе с
-  override и статически разрешёнными вызовами, а также классы с `@CLASS`,
-  ссылками и `classDef`. Недопустимые имена и конфликты в области видимости
+  override и статически разрешёнными вызовами, классы с `@CLASS`,
+  ссылками и `classDef`, а также статические поля проекта: поле с `@GET_*`/`@SET_*`
+  переименовывается как общее свойство, поле, заданное только присваиванием
+  `$Class:field[...]`, — только в статических обращениях. Недопустимые имена и конфликты в области видимости
   отклоняются с сообщением на русском языке.
 
 ## Настройки
@@ -390,13 +394,14 @@ file.
   `parser3-apus.indent.commentAware`, and `Tab`/`Shift+Tab` are not overridden.
 - LSP semantic tokens use standard types only and need no custom theme: classes,
   methods, parameters, variables, properties, `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`
-  directives, control calls `^if`/`^eval`, and SQL contexts are highlighted.
+  directives, control calls `^if`/`^eval`, static fields `$Class:field`/`${Class:field}` and SQL contexts are highlighted.
   Semantic token scopes map to the basic palette for themes without semantic token
   colors;
   lexemes already colored by basic highlighting are not duplicated.
 - Navigation: definition and references for classes, methods, variables, class
   fields (including ORM fields from `addField`/`addFields`), `@GET_*`/`@SET_*`
-  properties, `assignModule` modules and `foreach` variables; literal paths of
+  properties, `assignModule` modules, `foreach` variables, static fields `$Class:field`/`${Class:field}`,
+  `$BASE:field` and `$CLASS.field` (builtin fields have no definition or rename); literal paths of
   `@USE`/`^use` and templates work as document links, and `^include` resolves as a
   call to a project `@include`. Supported constructs include `classDef` in
   `assignModule`, bare `path@Class`/`path@Class::constructor` literals, PF2 lazy
@@ -421,7 +426,7 @@ file.
   parameters, `foreach` variables, fields, properties, modules and methods including
   ancestors, PF2 chains and templates; `MAIN` built-in operators,
   `^Class:`/`^Class::` static methods and constructors, directives after `@` and
-  `#@`. The card shows the signature and `##` documentation. In an empty call
+  `#@`; after `$Class:`, `${Class:`, `$BASE:` static class fields are suggested, after `${Class:field}.` — hash keys. The card shows the signature and `##` documentation. In an empty call
   argument (`^method[|]`, `^method(a;|)`, etc.) `Ctrl+Space` suggests parameters,
   local and `foreach` variables, `self`, fields and template context; inserted names
   include `$`. After `$`, `^`, `$.` the existing behavior stays the same; empty
@@ -457,8 +462,8 @@ file.
   are rejected with a message.
 - Rename (`F2`) renames locals, parameters, `foreach` variables, model aliases,
   class fields and ORM keys, `@GET_*`/`@SET_*` properties, `assignModule` module
-  properties, methods with overrides and statically resolved calls, and classes
-  with `@CLASS`, references and `classDef`. Invalid names and scope conflicts are
+  properties, methods with overrides and statically resolved calls, classes
+  with `@CLASS`, references, `classDef` and project static fields (`@GET_*`/`@SET_*` — as a shared property, `$Class:field[...]` assignment-only — in static uses only). Invalid names and scope conflicts are
   rejected with a Russian message.
 
 ## Settings
