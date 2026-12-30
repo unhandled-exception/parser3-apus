@@ -334,6 +334,25 @@ export interface StaticFieldOccurrenceHit {
   segmentIndex?: number;
 }
 
+export function staticFieldPropertyResolution(
+  target: StaticFieldTarget,
+): ChainSegmentResolution {
+  return {
+    core: false,
+    modules: [],
+    getters: target.getters,
+    setters: target.setters,
+    exportedFields: target.exportedFields,
+    fields: [],
+    unresolvedFields: [],
+    hashKeys: [],
+    methods: [],
+    explicit: true,
+    explicitName: target.fieldName,
+    types: target.types,
+  };
+}
+
 export interface OrmFieldDeclaration {
   file: IndexedFile;
   className: string;
@@ -2550,27 +2569,8 @@ export class ProjectIndex {
       }
     }
     for (const file of sortedFiles) {
-      for (const field of file.parse.symbols.staticFields) {
-        if (field.kind !== 'write' || !field.fieldName) continue;
-        const targets = this.staticFieldWriteTargetClasses(file, field);
-        for (const className of targets) {
-          this.addStaticAssignment(className, field.fieldName, file, field.fieldRange);
-        }
-      }
-      for (const occurrence of file.parse.symbols.variables) {
-        if (
-          occurrence.kind !== 'write' ||
-          occurrence.rawName !== 'CLASS' ||
-          occurrence.propertyChain.length !== 1
-        ) {
-          continue;
-        }
-        const fieldName = occurrence.propertyChain[0];
-        const range = occurrence.propertyNameRanges[0];
-        if (!fieldName || !range) continue;
-        const className = this.classNameAtParse(file, occurrence.range.start);
-        if (!className || className === 'MAIN') continue;
-        this.addStaticAssignment(className, fieldName, file, range);
+      for (const write of this.staticFieldWriteEntries(file)) {
+        this.addStaticAssignment(write.className, write.fieldName, write.file, write.range);
       }
     }
     const primitiveTypes = new Set([
@@ -2797,48 +2797,21 @@ export class ProjectIndex {
           this.dedupeStaticValues([...existing, ...types]),
         );
       }
-      for (const field of file.parse.symbols.staticFields) {
-        if (field.kind !== 'write' || !field.fieldName) continue;
+      for (const write of this.staticFieldWriteEntries(file)) {
         const types = this.normalizeKnownClassPrimitives(
-          this.inferStaticTypesOfPut(file, field.node),
+          this.inferStaticTypesOfPut(file, write.node),
         );
         if (types.length === 0) continue;
-        for (const className of this.staticFieldWriteTargetClasses(file, field)) {
-          let byField = this.staticFieldTypesByClass.get(className);
-          if (!byField) {
-            byField = new Map();
-            this.staticFieldTypesByClass.set(className, byField);
-          }
-          const existing = byField.get(field.fieldName) ?? [];
-          byField.set(
-            field.fieldName,
-            this.dedupeStaticValues([...existing, ...types]),
-          );
-        }
-      }
-      for (const occurrence of file.parse.symbols.variables) {
-        if (
-          occurrence.kind !== 'write' ||
-          occurrence.rawName !== 'CLASS' ||
-          occurrence.propertyChain.length !== 1
-        ) {
-          continue;
-        }
-        const fieldName = occurrence.propertyChain[0];
-        if (!fieldName) continue;
-        const className = this.classNameAtParse(file, occurrence.range.start);
-        if (!className || className === 'MAIN') continue;
-        const types = this.normalizeKnownClassPrimitives(
-          this.inferStaticTypesOfPut(file, occurrence.node),
-        );
-        if (types.length === 0) continue;
-        let byField = this.staticFieldTypesByClass.get(className);
+        let byField = this.staticFieldTypesByClass.get(write.className);
         if (!byField) {
           byField = new Map();
-          this.staticFieldTypesByClass.set(className, byField);
+          this.staticFieldTypesByClass.set(write.className, byField);
         }
-        const existing = byField.get(fieldName) ?? [];
-        byField.set(fieldName, this.dedupeStaticValues([...existing, ...types]));
+        const existing = byField.get(write.fieldName) ?? [];
+        byField.set(
+          write.fieldName,
+          this.dedupeStaticValues([...existing, ...types]),
+        );
       }
     }
     for (let pass = 0; pass < MAX_CONSTRUCTOR_OPTION_PASSES; pass++) {
@@ -3571,11 +3544,46 @@ export class ProjectIndex {
     byField.set(fieldName, list);
   }
 
-  private staticFieldWriteTargetClasses(file: IndexedFile, field: StaticFieldOccurrence): string[] {
-    if (field.className === 'BASE') {
-      return this.getStaticFieldClassNames(file, 'BASE', field.range.start);
+  private *staticFieldWriteEntries(file: IndexedFile): Generator<{
+    className: string;
+    fieldName: string;
+    range: Range;
+    file: IndexedFile;
+    node: CstNode;
+  }> {
+    for (const field of file.parse.symbols.staticFields) {
+      if (field.kind !== 'write' || !field.fieldName) continue;
+      const classNames =
+        field.className === 'BASE'
+          ? this.getStaticFieldClassNames(file, 'BASE', field.range.start)
+          : field.className
+            ? [field.className]
+            : [];
+      for (const className of classNames) {
+        yield {
+          className,
+          fieldName: field.fieldName,
+          range: field.fieldRange,
+          file,
+          node: field.node,
+        };
+      }
     }
-    return field.className ? [field.className] : [];
+    for (const occurrence of file.parse.symbols.variables) {
+      if (
+        occurrence.kind !== 'write' ||
+        occurrence.rawName !== 'CLASS' ||
+        occurrence.propertyChain.length !== 1
+      ) {
+        continue;
+      }
+      const fieldName = occurrence.propertyChain[0];
+      const range = occurrence.propertyNameRanges[0];
+      if (!fieldName || !range) continue;
+      const className = this.classNameAtParse(file, occurrence.range.start);
+      if (!className || className === 'MAIN') continue;
+      yield { className, fieldName, range, file, node: occurrence.node };
+    }
   }
 
   getStaticFieldClassNames(file: IndexedFile, rawClassName: string, offset: number): string[] {

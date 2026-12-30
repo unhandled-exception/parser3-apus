@@ -8,9 +8,11 @@ import {
 import {
   IndexedFile,
   ProjectIndex,
+  StaticFieldTarget,
   TextRangeLocation,
   WorkspaceManager,
   locationAt,
+  staticFieldPropertyResolution,
   staticValueClasses,
 } from './project';
 import { CancellationCheck, compareLocations } from './util';
@@ -823,7 +825,7 @@ function collectResolutionReferences(
 
 function staticFieldTargetDefinitionLocations(
   project: ProjectIndex,
-  target: NonNullable<ReturnType<ProjectIndex['resolveStaticField']>>,
+  target: StaticFieldTarget,
 ): TextRangeLocation[] {
   if (target.origin !== 'project') return [];
   if (target.explicit) {
@@ -918,9 +920,7 @@ function staticFieldReferencesAt(
     }
     if (!resolutionHasTargets(resolution)) return [];
     const index =
-      resolution.fields.length > 0 || resolution.explicit
-        ? buildVariableIndex(project, isCancelled)
-        : undefined;
+      resolution.fields.length > 0 ? buildVariableIndex(project, isCancelled) : undefined;
     if (resolution.fields.length > 0 && !index) return [];
     return collectResolutionReferences(
       project,
@@ -950,25 +950,11 @@ function staticFieldReferencesAt(
     if (target.explicit) {
       const index = buildVariableIndex(project, isCancelled);
       if (!index) return [];
-      const resolution: ReturnType<ProjectIndex['resolveClassProperty']> = {
-        core: false,
-        modules: [],
-        getters: target.getters,
-        setters: target.setters,
-        exportedFields: target.exportedFields,
-        fields: [],
-        unresolvedFields: [],
-        hashKeys: [],
-        methods: [],
-        explicit: true,
-        explicitName: target.fieldName,
-        types: target.types,
-      };
       locations.push(
         ...collectResolutionReferences(
           project,
           index,
-          resolution,
+          staticFieldPropertyResolution(target),
           includeDeclaration,
           isCancelled,
         ),

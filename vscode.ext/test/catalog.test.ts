@@ -174,6 +174,8 @@ describe('catalog schema and validation', () => {
         description: expect.stringContaining('static field'),
       }),
     ]);
+    expect(crypto.fields[0].description.startsWith('static field')).toBe(true);
+    expect(crypto.fields[0].description).not.toContain('}');
     const math = builtin.classes.find((c: { name: string }) => c.name === 'math');
     expect(math.fields.map((f: { name: string }) => f.name)).toEqual(['PI']);
     const status = builtin.classes.find((c: { name: string }) => c.name === 'status');

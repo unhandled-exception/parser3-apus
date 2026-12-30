@@ -3,6 +3,7 @@ import {
   ClassDeclaration,
   MethodDeclaration,
   Range,
+  StaticFieldOccurrence,
   VariableOccurrence,
   positionToOffset,
 } from '@parser3-apus/parser';
@@ -1046,6 +1047,32 @@ function collectFieldEdits(
   return edits;
 }
 
+function visitStaticFieldUses(
+  project: ProjectIndex,
+  file: IndexedFile,
+  visit: (
+    fieldName: string,
+    target: ReturnType<ProjectIndex['resolveStaticField']>,
+    range: Range,
+  ) => void,
+): void {
+  const handle = (occurrence: StaticFieldOccurrence, range: Range): void => {
+    if (project.isDynamicOffset(file, occurrence.range.start)) return;
+    visit(
+      occurrence.fieldName,
+      project.resolveStaticField(file, occurrence),
+      range,
+    );
+  };
+  for (const occurrence of file.parse.symbols.staticFields) {
+    handle(occurrence, occurrence.fieldRange);
+  }
+  for (const occurrence of file.parse.symbols.variables) {
+    const synthetic = project.staticFieldFromClassVariable(file, occurrence);
+    if (synthetic) handle(synthetic, synthetic.fieldRange);
+  }
+}
+
 function collectStaticFieldEdits(
   project: ProjectIndex,
   family: Set<string>,
@@ -1063,21 +1090,11 @@ function collectStaticFieldEdits(
   };
   for (const file of project.getFiles()) {
     if (isCancelled?.()) return [];
-    for (const occurrence of file.parse.symbols.staticFields) {
-      if (occurrence.fieldName !== fieldName) continue;
-      if (project.isDynamicOffset(file, occurrence.range.start)) continue;
-      const target = project.resolveStaticField(file, occurrence);
-      if (!target || target.origin !== 'project' || !family.has(target.className)) continue;
-      add(file, occurrence.fieldRange);
-    }
-    for (const occurrence of file.parse.symbols.variables) {
-      const synthetic = project.staticFieldFromClassVariable(file, occurrence);
-      if (!synthetic || synthetic.fieldName !== fieldName) continue;
-      if (project.isDynamicOffset(file, synthetic.range.start)) continue;
-      const target = project.resolveStaticField(file, synthetic);
-      if (!target || target.origin !== 'project' || !family.has(target.className)) continue;
-      add(file, synthetic.fieldRange);
-    }
+    visitStaticFieldUses(project, file, (name, target, range) => {
+      if (name !== fieldName) return;
+      if (!target || target.origin !== 'project' || !family.has(target.className)) return;
+      add(file, range);
+    });
   }
   return edits;
 }
@@ -1121,23 +1138,12 @@ function collectPropertyEdits(
         add(file, method.nameRange, `SET_${newName}`);
       }
     }
-    for (const occurrence of file.parse.symbols.staticFields) {
-      if (occurrence.fieldName !== propertyName) continue;
-      if (project.isDynamicOffset(file, occurrence.range.start)) continue;
-      const target = project.resolveStaticField(file, occurrence);
-      if (!target || target.origin !== 'project' || !target.explicit) continue;
-      if (!family.has(target.className)) continue;
-      add(file, occurrence.fieldRange);
-    }
-    for (const occurrence of file.parse.symbols.variables) {
-      const synthetic = project.staticFieldFromClassVariable(file, occurrence);
-      if (!synthetic || synthetic.fieldName !== propertyName) continue;
-      if (project.isDynamicOffset(file, synthetic.range.start)) continue;
-      const target = project.resolveStaticField(file, synthetic);
-      if (!target || target.origin !== 'project' || !target.explicit) continue;
-      if (!family.has(target.className)) continue;
-      add(file, synthetic.fieldRange);
-    }
+    visitStaticFieldUses(project, file, (name, target, range) => {
+      if (name !== propertyName) return;
+      if (!target || target.origin !== 'project' || !target.explicit) return;
+      if (!family.has(target.className)) return;
+      add(file, range);
+    });
   }
   for (const file of project.getFiles()) {
     if (isCancelled?.()) return [];

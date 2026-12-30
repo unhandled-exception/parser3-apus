@@ -869,7 +869,7 @@ const STATIC_FIELD_TYPES: ReadonlySet<string> = new Set([
   'file',
   'void',
 ]);
-const FIELD_HEAD_RE = /^\$\{?([A-Za-z_][A-Za-z0-9_/-]*):([A-Za-z_][A-Za-z0-9_-]*)/;
+const FIELD_HEAD_RE = /^\$\{?([A-Za-z_][A-Za-z0-9_/-]*):([A-Za-z_][A-Za-z0-9_-]*)\}?/;
 const FIELD_CLASS_RE = /^[A-Za-z_][A-Za-z0-9/_-]*$/;
 const FIELD_TYPE_MARKER_RE = /^type\s+([A-Za-z]+)$/i;
 const FIELD_KEY_MARKER_RE = /^key\s+([A-Za-z0-9_-]+)(?:\s+([A-Za-z]+))?$/i;
@@ -918,7 +918,9 @@ function cleanFieldRemainder(rest: string): string | undefined {
 
 export function parseOperatorStaticFields(
   text: string,
+  options: { markers?: boolean } = {},
 ): Map<string, DocumentedStaticFieldsMetadata> {
+  const allowMarkers = options.markers !== false;
   const builders = new Map<string, StaticClassFieldsBuilder>();
   const getClass = (className: string): StaticClassFieldsBuilder => {
     let builder = builders.get(className);
@@ -962,7 +964,7 @@ export function parseOperatorStaticFields(
     }
     if (indent <= METHOD_INDENT) {
       currentField = undefined;
-      if (FIELDS_OPEN_MARKER_RE.test(trimmed)) {
+      if (allowMarkers && FIELDS_OPEN_MARKER_RE.test(trimmed)) {
         if (currentClass) getClass(currentClass).fieldsOpen = true;
         continue;
       }
@@ -977,23 +979,25 @@ export function parseOperatorStaticFields(
       continue;
     }
     if (!currentField) continue;
-    if (FIELDS_OPEN_MARKER_RE.test(trimmed)) {
-      if (currentClass) getClass(currentClass).fieldsOpen = true;
-      continue;
-    }
-    const typeMatch = FIELD_TYPE_MARKER_RE.exec(trimmed);
-    if (typeMatch) {
-      const type = staticFieldType(typeMatch[1]);
-      if (type) currentField.type = type;
-      continue;
-    }
-    const keyMatch = FIELD_KEY_MARKER_RE.exec(trimmed);
-    if (keyMatch) {
-      const key: StaticFieldKeyDefinition = { name: keyMatch[1]! };
-      const type = staticFieldType(keyMatch[2]);
-      if (type) key.type = type;
-      currentField.keys.set(key.name, key);
-      continue;
+    if (allowMarkers) {
+      if (FIELDS_OPEN_MARKER_RE.test(trimmed)) {
+        if (currentClass) getClass(currentClass).fieldsOpen = true;
+        continue;
+      }
+      const typeMatch = FIELD_TYPE_MARKER_RE.exec(trimmed);
+      if (typeMatch) {
+        const type = staticFieldType(typeMatch[1]);
+        if (type) currentField.type = type;
+        continue;
+      }
+      const keyMatch = FIELD_KEY_MARKER_RE.exec(trimmed);
+      if (keyMatch) {
+        const key: StaticFieldKeyDefinition = { name: keyMatch[1]! };
+        const type = staticFieldType(keyMatch[2]);
+        if (type) key.type = type;
+        currentField.keys.set(key.name, key);
+        continue;
+      }
     }
     appendUniqueDescription(currentField.descriptionParts, trimmed);
   }
@@ -1026,9 +1030,12 @@ export function parseOperatorStaticFieldsFiles(
     string,
     { fields: Map<string, DocumentedStaticFieldMetadata>; fieldsOpen?: boolean }
   >();
-  for (const text of files) {
+  for (let index = 0; index < files.length; index++) {
+    const text = files[index]!;
     if (!text) continue;
-    for (const [className, metadata] of parseOperatorStaticFields(text)) {
+    for (const [className, metadata] of parseOperatorStaticFields(text, {
+      markers: index > 0,
+    })) {
       let target = merged.get(className);
       if (!target) {
         target = { fields: new Map() };

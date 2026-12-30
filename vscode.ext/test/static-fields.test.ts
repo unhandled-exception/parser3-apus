@@ -2,8 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { afterEach, describe, expect, it } from 'vitest';
-import { offsetToPosition, positionToOffset } from '@parser3-apus/parser';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { offsetToPosition, parse, positionToOffset } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
@@ -335,6 +335,109 @@ describe('static fields', () => {
     expect(edits.filter((edit) => edit.newText === 'value').length).toBeGreaterThanOrEqual(4);
     const refs = getReferences(ws, uri, posOf(file, '$Child:shared', 0, 7), true);
     expect(refs.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('serves static-field definition, hover and completion without variable index or file scans', () => {
+    const { ws, paths } = setupProject({
+      'main.p': [
+        '@CLASS',
+        'Guard',
+        '@OPTIONS',
+        'locals',
+        '@init[]',
+        '  $Guard:value[1]',
+        '@run[]',
+        '  $result[$Guard:value]',
+        '  ${apus/crypto:',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['main.p']!;
+    const uri = uriOf(file);
+    const { project } = ws.locate(uri);
+    const getFiles = vi.spyOn(project!, 'getFiles');
+    const resolveVariable = vi.spyOn(project!, 'resolveVariablePropertySegment');
+    expect(hoverText(ws, file, '$Guard:value', 1, 7)).toContain('int');
+    expect(getDefinition(ws, uri, posOf(file, '$Guard:value', 1, 7))).toHaveLength(1);
+    expect(completionLabels(ws, file, '${apus/crypto:')).toContain('versions');
+    expect(getFiles).not.toHaveBeenCalled();
+    expect(resolveVariable).not.toHaveBeenCalled();
+  });
+
+  it('invalidates static assignment and type indexes on a structural edit', async () => {
+    const { ws, paths } = setupProject({
+      'main.p': [
+        '@CLASS',
+        'Mutable',
+        '@OPTIONS',
+        'locals',
+        '@init[]',
+        '  $Mutable:value[1]',
+        '@run[]',
+        '  $result[$Mutable:value]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['main.p']!;
+    const uri = uriOf(file);
+    const { project } = ws.locate(uri);
+    expect(hoverText(ws, file, '$Mutable:value', 1, 9)).toContain('int');
+    const original = fs.readFileSync(file, 'utf8');
+    const edited = original.replace('$Mutable:value[1]', '$Mutable:value("text")');
+    await ws.updateOpenDocumentAsync(uri, edited, parse(edited, { file }));
+    expect(project!.getStats().metadataRebuilds).toBeGreaterThan(0);
+    expect(hoverText(ws, file, '$Mutable:value', 1, 9)).toContain('string');
+    expect(getDefinition(ws, uri, posOf(file, '$Mutable:value', 1, 9))).toHaveLength(1);
+    await ws.refreshMetadataAsync();
+    expect(hoverText(ws, file, '$Mutable:value', 1, 9)).toContain('string');
+  });
+
+  it('resolves static fields from mixins and braced ${CLASS.field}', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'pfChainMixin',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@GET_mixed[]',
+        '  $result[mixed]',
+        '',
+        '@init[]',
+        '  $pfChainMixin:mixedAssigned[7]',
+        '',
+        '@CLASS',
+        'Host',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self]',
+        '',
+        '@run[]',
+        '  $result[$Host:mixed]',
+        '  $result2[${CLASS.mixedAssigned}]',
+        '  $Host:',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    const uri = uriOf(file);
+    expect(hoverText(ws, file, '$Host:mixed', 0, 7)).toContain('@GET_mixed');
+    expect(hoverText(ws, file, '${CLASS.mixedAssigned}', 0, 9)).toContain('int');
+    const mixedDefinition = getDefinition(ws, uri, posOf(file, '$Host:mixed', 0, 7));
+    expect(mixedDefinition[0]?.range.start).toEqual(
+      offsetToPosition(fs.readFileSync(file, 'utf8'), fs.readFileSync(file, 'utf8').indexOf('GET_mixed')),
+    );
+    const assignedDefinition = getDefinition(
+      ws,
+      uri,
+      posOf(file, '${CLASS.mixedAssigned}', 0, 9),
+    );
+    expect(assignedDefinition).toHaveLength(1);
+    expect(completionLabels(ws, file, '$Host:')).toEqual(
+      expect.arrayContaining(['mixed', 'mixedAssigned']),
+    );
   });
 
   it('classifies ${Class:field} semantic tokens and $CLASS.field path', () => {

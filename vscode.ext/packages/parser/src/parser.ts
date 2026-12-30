@@ -145,6 +145,14 @@ function isExpressionIdentChar(ch: string | undefined): boolean {
 
 type NameMode = 'simple' | 'expression' | 'braced';
 
+interface StaticFieldHead {
+  className: string;
+  classRange: Range;
+  fieldName: string;
+  fieldRange: Range;
+  braced: boolean;
+}
+
 function nameModeForEnv(env: 'text' | 'code' | 'expression'): NameMode {
   return env === 'expression' ? 'expression' : 'simple';
 }
@@ -835,13 +843,7 @@ export class Parser {
     className: string,
     classRange: Range,
     braced: boolean,
-  ): {
-    className: string;
-    classRange: Range;
-    fieldName: string;
-    fieldRange: Range;
-    braced: boolean;
-  } | undefined {
+  ): StaticFieldHead | undefined {
     if (this.pos >= this.n || this.text[this.pos] !== ':') return undefined;
     if (!this.isVariableNameChar(mode, this.text[this.pos + 1])) return undefined;
     const colonPos = this.pos;
@@ -867,15 +869,7 @@ export class Parser {
     let nameRange: Range | undefined;
     const propertyChain: string[] = [];
     const propertyNameRanges: Range[] = [];
-    let staticField:
-      | {
-          className: string;
-          classRange: Range;
-          fieldName: string;
-          fieldRange: Range;
-          braced: boolean;
-        }
-      | undefined;
+    let staticField: StaticFieldHead | undefined;
 
     if (this.pos < this.n && this.text[this.pos] === '{') {
       // `${...}` задаёт явную границу пути имени, аналогичную `$...`.

@@ -13,8 +13,10 @@ import {
   IndexedFile,
   ProjectIndex,
   ProjectMethodDeclaration,
+  StaticFieldTarget,
   StaticValue,
   WorkspaceManager,
+  staticFieldPropertyResolution,
   staticValueClasses,
 } from './project';
 import { buildVariableIndex, classNameAt, findVariableTargetAt } from './variables';
@@ -355,25 +357,12 @@ function describeResolution(
 
 function describeStaticFieldHover(
   project: ProjectIndex,
-  target: NonNullable<ReturnType<ProjectIndex['resolveStaticField']>>,
+  target: StaticFieldTarget,
   code: string,
 ): Hover {
   if (target.origin === 'project') {
     if (target.explicit) {
-      return describeExplicitProperty(project, {
-        core: false,
-        modules: [],
-        getters: target.getters,
-        setters: target.setters,
-        exportedFields: target.exportedFields,
-        fields: [],
-        unresolvedFields: [],
-        hashKeys: [],
-        methods: [],
-        explicit: true,
-        explicitName: target.fieldName,
-        types: target.types,
-      })!;
+      return describeExplicitProperty(project, staticFieldPropertyResolution(target))!;
     }
     const first = target.assignments[0] ?? target.exportedFields[0];
     const docs = first ? docsAbove(first.file, first.range.start) : undefined;

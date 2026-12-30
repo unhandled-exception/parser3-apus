@@ -1103,7 +1103,7 @@
       "fields": [
         {
           "name": "versions",
-          "description": "}\nstatic field returning a new hash on every access with openssl (runtime OpenSSL version, tainted),\ngostEngine (build-time 3.0.5, tainted) and gostAvailable (clean bool; lazily loads gostprov\nand checks kuznyechik-mgm, md_gost12_256, md_gost12_512; false when absent or incompatible)\nreading the field lazily loads the provider; no provider path or OpenSSL error stack in the answer",
+          "description": "static field returning a new hash on every access with openssl (runtime OpenSSL version, tainted),\ngostEngine (build-time 3.0.5, tainted) and gostAvailable (clean bool; lazily loads gostprov\nand checks kuznyechik-mgm, md_gost12_256, md_gost12_512; false when absent or incompatible)\nreading the field lazily loads the provider; no provider path or OpenSSL error stack in the answer",
           "type": "hash",
           "keys": [
             {
