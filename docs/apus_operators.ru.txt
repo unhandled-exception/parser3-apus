@@ -192,15 +192,15 @@ curl
     ^curl:load[options]
         description override
         загружает файл с удалённого сервера; принимаются только перечисленные ниже опции (имена в нижнем регистре без префикса CURLOPT_)
-        $.url[http://URL] URL to load
-        $.timeout[N] timeout in seconds
-        $.ssl_verifypeer[bool] verify the peer certificate
-        $.mode[text|binary] type of the created file
-        $.name[filename] name of the created file
-        $.content-type[...] content type of the created file
-        $.charset[charset] request charset
-        $.response-charset[charset] response charset
-        $.library[libcurl.so.4] libcurl library path
+        $.url[http://URL] URL для загрузки
+        $.timeout[N] таймаут в секундах
+        $.ssl_verifypeer[bool] проверять сертификат узла
+        $.mode[text|binary] тип создаваемого файла
+        $.name[filename] имя создаваемого файла
+        $.content-type[...] content type создаваемого файла
+        $.charset[charset] кодировка запроса
+        $.response-charset[charset] кодировка ответа
+        $.library[libcurl.so.4] путь к библиотеке libcurl
         $.interface[] $.localport[] $.port[] $.verbose[] $.stderr[] $.maxfilesize[]
         $.httpauth[] $.userpwd[] $.username[] $.password[] $.useragent[] $.referer[]
         $.autoreferer[] $.encoding[] $.accept_encoding[] $.followlocation[] $.unrestricted_auth[] $.ipresolve[]
@@ -311,8 +311,9 @@ json
         options closed
     ^json:string[system or user object]
         $.one-line(false) печатать JSON в одну строку без отступов и переводов строк
-        $.array[object|array|compact] формат массивов, по умолчанию object
-        options closed
+        $.array[object|array|compact] формат массивов, по умолчанию object
+        любой другой ключ со значением-методом из трёх параметров — пользовательский обработчик типа
+        ...
 
 MAIN
     ^process[value]

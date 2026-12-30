@@ -1390,26 +1390,38 @@ function optionKeyDiagnostics(
     }
     return model;
   };
+  // Кеши ниже живут один вызов optionKeyDiagnostics: при следующем пересчёте диагностик они создаются заново.
   const localKeysByMethod = new Map<MethodDeclaration, Map<string, OptionSet>>();
   const parameterKeysCache = new Map<string, OptionSet | undefined>();
+  let callsByMethod: Map<MethodDeclaration, CallSite[]> | undefined;
   const variableCallsCache = new Map<
     MethodDeclaration,
     Map<string, Array<{ call: CallSite; argIndex: number }>>
   >();
+  const methodCalls = (method: MethodDeclaration): CallSite[] => {
+    if (!callsByMethod) {
+      callsByMethod = new Map();
+      for (const call of parsed.symbols.calls) {
+        if (!call.methodName) continue;
+        const owner = parsed.enclosingMethod(call.range.start);
+        if (!owner) continue;
+        let entries = callsByMethod.get(owner);
+        if (!entries) {
+          entries = [];
+          callsByMethod.set(owner, entries);
+        }
+        entries.push(call);
+      }
+    }
+    return callsByMethod.get(method) ?? [];
+  };
   const variableCallsFor = (
     method: MethodDeclaration,
   ): Map<string, Array<{ call: CallSite; argIndex: number }>> => {
-    let byVariable = variableCallsCache.get(method);
-    if (byVariable) return byVariable;
-    byVariable = new Map();
-    for (const candidateCall of parsed.symbols.calls) {
-      if (!candidateCall.methodName) continue;
-      if (
-        candidateCall.range.start < method.range.start ||
-        candidateCall.range.end > method.range.end
-      ) {
-        continue;
-      }
+    const cached = variableCallsCache.get(method);
+    if (cached) return cached;
+    const byVariable = new Map<string, Array<{ call: CallSite; argIndex: number }>>();
+    for (const candidateCall of methodCalls(method)) {
       const ranges = callArgumentRanges(file, candidateCall);
       for (let argIndex = 0; argIndex < ranges.length; argIndex++) {
         if (isRenderHashArgument(candidateCall, argIndex)) continue;
