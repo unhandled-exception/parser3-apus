@@ -7,15 +7,11 @@ import {
   CstNode,
   ClassDeclaration,
   ClassReference,
-  IncludeCall,
-  IncludeDirective,
   MethodDeclaration,
   OptionEntry,
   ParseResult,
   Range,
   StaticFieldOccurrence,
-  TemplateDirective,
-  UseCall,
   VariableOccurrence,
   isTemplateFilePath,
   offsetToPosition,
@@ -386,10 +382,6 @@ function emptySegmentResolution(): ChainSegmentResolution {
   };
 }
 
-export interface WorkspaceContext {
-  snapshot: NormalizedSnapshot;
-}
-
 function toUri(filePath: string): string {
   return pathToFileURL(filePath).href;
 }
@@ -554,10 +546,6 @@ function extractClassPathMutationInfo(
     if (event.info.hasDynamic) hasDynamic = true;
   }
   return { entries, hasDynamic };
-}
-
-export function extractClassPathLiterals(text: string): string[] {
-  return extractClassPathMutationInfo(text, parse(text)).entries;
 }
 
 export function isRouterAssignCall(call: CallSite): boolean {
@@ -725,8 +713,6 @@ export class ProjectIndex {
   private suffixIndex = new Map<string, Set<string>>();
   private parseCache = new Map<string, { text: string; parse: ParseResult }>();
   private overlays = new Map<string, { uri: string; text: string; parse: ParseResult }>();
-  private indexInclude: string[] = [];
-  private indexExclude: string[] = [];
   private indexConfigKey = '';
   private classPathSourcePaths = new Set<string>();
   private hasDynamicClassPathMutation = false;
@@ -1005,10 +991,6 @@ export class ProjectIndex {
     return { ...this.stats };
   }
 
-  getDocumentRoot(): string {
-    return this.documentRoot;
-  }
-
   needsFullReloadForPath(filePath: string): boolean {
     const canonical = canonicalPath(filePath);
     return (
@@ -1107,8 +1089,6 @@ export class ProjectIndex {
     const settings = this.snapshot.project;
     const include = settings.include ?? [];
     const exclude = settings.exclude ?? [];
-    this.indexInclude = [...include];
-    this.indexExclude = [...exclude];
     const candidates: string[] = [];
     yield* this.walkProjectSteps(this.root, true, (full, entry) => {
       if (entry.isDirectory()) return;
@@ -2234,10 +2214,6 @@ export class ProjectIndex {
       }
     }
     return false;
-  }
-
-  private rebuildSymbols(): void {
-    runStepsSync(this.rebuildSymbolsSteps());
   }
 
   private *rebuildSymbolsSteps(): Generator<void, void, void> {
@@ -4096,68 +4072,6 @@ export class ProjectIndex {
     return targets;
   }
 
-  resolveChainPropertyGetters(
-    file: IndexedFile,
-    call: CallSite,
-    segmentIndex: number,
-  ): ProjectMethodDeclaration[] {
-    if (
-      !call.receiverSegments ||
-      segmentIndex < 1 ||
-      segmentIndex >= call.receiverSegments.length
-    ) {
-      return [];
-    }
-    const parentClasses = this.resolveChainClasses(
-      file,
-      call,
-      call.receiverSegments.slice(1, segmentIndex),
-    );
-    const getterName = `GET_${call.receiverSegments[segmentIndex]}`;
-    const declarations: ProjectMethodDeclaration[] = [];
-    const seen = new Set<string>();
-    for (const parent of parentClasses) {
-      for (const declaration of this.findMethodDeclarations(parent, getterName)) {
-        const key = `${declaration.file.path}|${declaration.method.nameRange.start}|${declaration.method.nameRange.end}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        declarations.push(declaration);
-      }
-    }
-    return declarations;
-  }
-
-  resolveChainExportedField(
-    file: IndexedFile,
-    call: CallSite,
-    segmentIndex: number,
-  ): Array<{ file: IndexedFile; range: Range }> {
-    if (
-      !call.receiverSegments ||
-      segmentIndex < 1 ||
-      segmentIndex >= call.receiverSegments.length
-    ) {
-      return [];
-    }
-    const parentClasses = this.resolveChainClasses(
-      file,
-      call,
-      call.receiverSegments.slice(1, segmentIndex),
-    );
-    const fieldName = call.receiverSegments[segmentIndex];
-    const locations: Array<{ file: IndexedFile; range: Range }> = [];
-    const seen = new Set<string>();
-    for (const parent of parentClasses) {
-      const binding = this.collectExportedFieldBindings(parent).get(fieldName);
-      if (!binding) continue;
-      const key = `${binding.file.path}|${binding.range.start}|${binding.range.end}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      locations.push(binding);
-    }
-    return locations;
-  }
-
   updateOpenDocument(uri: string, text: string, parsed: ParseResult): void {
     runStepsSync(this.updateOpenDocumentSteps(uri, text, parsed));
   }
@@ -4268,10 +4182,6 @@ export class ProjectIndex {
     ) {
       yield* this.rebuildSymbolsSteps();
     }
-  }
-
-  removeOpenDocumentOverride(uri: string): void {
-    runStepsSync(this.removeOpenDocumentOverrideSteps(uri));
   }
 
   async removeOpenDocumentOverrideAsync(
@@ -8208,11 +8118,6 @@ export class WorkspaceManager {
     this.refreshAllFiles();
   }
 
-  updateSnapshots(getSnapshot: (root: string) => NormalizedSnapshot): void {
-    for (const project of this.projects) project.updateSnapshot(getSnapshot(project.root));
-    this.refreshAllFiles();
-  }
-
   async updateSnapshotsAsync(
     getSnapshot: (root: string) => NormalizedSnapshot,
     isCancelled?: CancellationCheck,
@@ -8332,16 +8237,6 @@ export class WorkspaceManager {
     return changed;
   }
 
-  closeDocument(uri: string): void {
-    const filePath = canonicalUriPath(uri);
-    if (!filePath) return;
-    const project = this.findProjectForPath(filePath);
-    if (project) {
-      project.removeOpenDocumentOverride(uri);
-      this.refreshAllFiles();
-    }
-  }
-
   async closeDocumentAsync(uri: string, isCancelled?: CancellationCheck): Promise<void> {
     const filePath = canonicalUriPath(uri);
     if (!filePath) return;
@@ -8350,11 +8245,6 @@ export class WorkspaceManager {
       await project.removeOpenDocumentOverrideAsync(uri, isCancelled);
       this.refreshAllFiles();
     }
-  }
-
-  getTextForUri(uri: string): string | undefined {
-    const file = this.findFileByUri(uri);
-    return file?.text;
   }
 
   getFileForUri(uri: string): IndexedFile | undefined {

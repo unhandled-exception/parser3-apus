@@ -48,7 +48,7 @@ if (require.main === module) {
       if (result.code !== 0) process.exitCode = result.code;
     })
     .catch((err) => {
-      process.stderr.write((err as Error).stack ?? String(err) + '\n');
+      process.stderr.write(((err as Error).stack ?? String(err)) + '\n');
       process.exitCode = 1;
     });
 }

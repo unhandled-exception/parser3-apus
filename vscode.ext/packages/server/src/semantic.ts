@@ -1,7 +1,5 @@
 import {
-  CallSite,
   OptionEntry,
-  ParseResult,
   Range,
   Token,
   offsetToPosition,

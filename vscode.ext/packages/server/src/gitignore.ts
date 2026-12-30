@@ -25,7 +25,7 @@ function trimTrailingSpaces(line: string): string {
   return line.slice(0, end);
 }
 
-function globToRegExp(pattern: string): RegExp {
+function gitignorePatternToRegExp(pattern: string): RegExp {
   let out = '';
   let i = 0;
   while (i < pattern.length) {
@@ -136,7 +136,7 @@ function parseGitignore(text: string, baseDepth: number): GitignoreRule[] {
       negated,
       directoryOnly,
       matchesFullPath: anchored || line.includes('/'),
-      regex: globToRegExp(line),
+      regex: gitignorePatternToRegExp(line),
     });
   }
   return rules;

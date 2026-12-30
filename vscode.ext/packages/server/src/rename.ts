@@ -1,6 +1,5 @@
 import {
   CallSite,
-  ClassDeclaration,
   MethodDeclaration,
   Range,
   StaticFieldOccurrence,
@@ -15,7 +14,6 @@ import {
   ProjectMethodDeclaration,
   TextRangeLocation,
   WorkspaceManager,
-  locationAt,
   rangeToLsp,
 } from './project';
 import {
@@ -1100,7 +1098,6 @@ function collectStaticFieldEdits(
 }
 
 function methodDeclMatchesFamily(
-  project: ProjectIndex,
   family: Set<string>,
   propName: string,
   resolution: ChainSegmentResolution,
@@ -1166,7 +1163,7 @@ function collectPropertyEdits(
       if (occurrence.propertyChain.length > 0) {
         for (let i = 0; i < occurrence.propertyChain.length; i++) {
           const resolution = project.resolveVariablePropertySegment(file, occurrence, i);
-          if (!methodDeclMatchesFamily(project, family, propertyName, resolution)) continue;
+          if (!methodDeclMatchesFamily(family, propertyName, resolution)) continue;
           const range = occurrence.propertyNameRanges[i];
           if (range) add(file, range);
         }
@@ -1188,13 +1185,13 @@ function collectPropertyEdits(
       if (call.receiverSegments && call.receiverSegments.length >= 2) {
         for (let i = 1; i < call.receiverSegments.length; i++) {
           const resolution = project.resolveCallChainSegment(file, call, i);
-          if (!methodDeclMatchesFamily(project, family, propertyName, resolution)) continue;
+          if (!methodDeclMatchesFamily(family, propertyName, resolution)) continue;
           const range = callSegmentRangeAt(file, call, i);
           if (range) add(file, range);
         }
       } else if (call.receiverSegments?.length === 1 && call.receiverRange) {
         const resolution = project.resolveBareReceiverProperty(file, call);
-        if (resolution && methodDeclMatchesFamily(project, family, propertyName, resolution)) {
+        if (resolution && methodDeclMatchesFamily(family, propertyName, resolution)) {
           add(file, call.receiverRange);
         }
       }
@@ -1533,14 +1530,4 @@ export function getRenameEdits(
     );
   }
   return { error: 'Символ не поддерживает переименование' };
-}
-
-export function renameTargetLocation(
-  workspace: WorkspaceManager,
-  uri: string,
-  position: { line: number; character: number },
-  isCancelled?: CancellationCheck,
-): TextRangeLocation | undefined {
-  const detection = detectRename(workspace, uri, position, isCancelled);
-  return detection ? locationAt(detection.file, detection.range) : undefined;
 }

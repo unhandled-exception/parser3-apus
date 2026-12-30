@@ -67,10 +67,6 @@ export class DocumentManager {
     return this.docs.get(uri)?.document.getText();
   }
 
-  getDocument(uri: string): TextDocument | undefined {
-    return this.docs.get(uri)?.document;
-  }
-
   private schedule(state: DocumentState): void {
     if (state.timer) clearTimeout(state.timer);
     const generation = ++state.generation;
@@ -103,23 +99,6 @@ export class DocumentManager {
       this.parseState(state);
     }
     return { document: state.document, parsed: state.parsed! };
-  }
-
-  /** Дождаться срабатывания таймера дебаунса (используется в тестах). */
-  waitForScheduled(uri: string): Promise<void> {
-    const state = this.docs.get(uri);
-    if (!state || !state.timer) return Promise.resolve();
-    return new Promise((resolve) => {
-      const generation = state.generation;
-      const check = (): void => {
-        if (!this.docs.has(uri) || state.generation !== generation || !state.timer) {
-          resolve();
-          return;
-        }
-        setTimeout(check, 5);
-      };
-      setTimeout(check, 5);
-    });
   }
 
   dispose(): void {

@@ -90,7 +90,6 @@ function variableScopeKey(
   methodInfos: Map<string, MethodVariableInfo>,
   name: string,
   offset: number,
-  text: string,
 ): string {
   const info = localInfoAt(parsed, methodInfos, offset);
   if (info?.localNames.has(name)) return `local:${info.key}:${name}`;
@@ -200,7 +199,6 @@ function addVariableEntries(
     }
 
     if (occurrence.propertyChain.length > 0) {
-      const fieldName = occurrence.propertyChain[0]!;
       const fieldRange = occurrence.propertyNameRanges[0];
       if (!fieldRange) continue;
       const baseScope = variableScopeKey(
@@ -208,7 +206,6 @@ function addVariableEntries(
         methodInfos,
         occurrence.rawName,
         occurrence.range.start,
-        text,
       );
       entries.push({
         category: 'variable',
@@ -222,7 +219,7 @@ function addVariableEntries(
 
     const name = occurrence.rawName;
     const nameRange = occurrence.nameRange;
-    const scopeKey = variableScopeKey(parsed, methodInfos, name, occurrence.range.start, text);
+    const scopeKey = variableScopeKey(parsed, methodInfos, name, occurrence.range.start);
     entries.push({
       category: 'variable',
       scopeKey,

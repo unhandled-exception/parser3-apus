@@ -6,7 +6,6 @@ import {
   NormalizedSqlRule,
   Origin,
   ProjectSettings,
-  SqlRule,
   SqlSettings,
 } from './types';
 
@@ -186,15 +185,6 @@ export function mergeLayers(layers: LayerInput[], warnings: string[] = []): Norm
     warnings: [...warnings],
   };
   return Object.freeze(snapshot);
-}
-
-export function isRuleActive(rule: SqlRule): boolean {
-  return rule.disabled !== true;
-}
-
-export function findClass(snapshot: NormalizedSnapshot, name: string): NormalizedClass | undefined {
-  const cls = snapshot.classByName.get(name);
-  return cls && cls.disabled !== true ? cls : undefined;
 }
 
 export function findMethod(

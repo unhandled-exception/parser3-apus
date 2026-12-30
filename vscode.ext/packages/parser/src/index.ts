@@ -46,10 +46,6 @@ export function positionToOffset(text: string, position: Position): number {
   return Math.min(text.length, offset + Math.max(0, position.character));
 }
 
-export function flattenTokens(result: ParseResult) {
-  return result.tokens;
-}
-
 export function tokenAt(result: ParseResult, offset: number) {
   // Токены отсортированы по смещению; бинарный поиск.
   let lo = 0;

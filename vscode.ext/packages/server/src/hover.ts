@@ -146,7 +146,6 @@ function describeClass(project: ProjectIndex, name: string): Hover | undefined {
 }
 
 function describeMethodDeclaration(
-  project: ProjectIndex,
   file: IndexedFile,
   method: MethodDeclaration,
 ): Hover & { contents: MarkupContent } {
@@ -157,12 +156,11 @@ function describeMethodDeclaration(
 }
 
 function describeMethodDeclarations(
-  project: ProjectIndex,
   declarations: ProjectMethodDeclaration[],
 ): Hover | undefined {
   if (declarations.length === 0) return undefined;
   const hovers = declarations.map((declaration) =>
-    describeMethodDeclaration(project, declaration.file, declaration.method),
+    describeMethodDeclaration(declaration.file, declaration.method),
   );
   if (hovers.length === 1) return hovers[0];
   return {
@@ -179,7 +177,6 @@ function describeRouteTarget(
   hit: RouteTargetHit,
 ): Hover | undefined {
   return describeMethodDeclarations(
-    project,
     resolveRouteMethodDeclarations(project, file, hit),
   );
 }
@@ -214,7 +211,6 @@ function describeCatalogMethod(
 }
 
 function describeModuleBinding(
-  project: ProjectIndex,
   modules: ChainSegmentResolution['modules'],
 ): Hover | undefined {
   const target = modules[0];
@@ -230,7 +226,6 @@ function describeModuleBinding(
 }
 
 function describeExplicitProperty(
-  project: ProjectIndex,
   resolution: ChainSegmentResolution,
 ): Hover | undefined {
   const declaration = resolution.getters[0] ?? resolution.setters[0];
@@ -279,7 +274,7 @@ function describeField(
   if (explicit) {
     const getters = explicit.getters;
     const setters = explicit.setters;
-    return describeExplicitProperty(project, {
+    return describeExplicitProperty({
       core: false,
       modules: [],
       getters,
@@ -316,14 +311,14 @@ function describeResolution(
   project: ProjectIndex,
   resolution: ChainSegmentResolution,
 ): Hover | undefined {
-  if (resolution.explicit) return describeExplicitProperty(project, resolution);
+  if (resolution.explicit) return describeExplicitProperty(resolution);
   if (resolution.core) {
     return markdownHover('$self.core', undefined, [
       ...metaLine('Тип', typeSummary(resolution.types)),
       'Вид: поле core модели',
     ]);
   }
-  if (resolution.modules.length > 0) return describeModuleBinding(project, resolution.modules);
+  if (resolution.modules.length > 0) return describeModuleBinding(resolution.modules);
   if (resolution.fields.length > 0) {
     const described: Array<{ hover: Hover; className: string }> = [];
     for (const field of resolution.fields) {
@@ -343,7 +338,7 @@ function describeResolution(
   }
   if (resolution.hashKeys.length > 0) return describeHashKeys(resolution);
   if (resolution.methods.length > 0) {
-    return describeMethodDeclarations(project, resolution.methods);
+    return describeMethodDeclarations(resolution.methods);
   }
   if (resolution.catalogMethod) {
     return describeCatalogMethod(
@@ -356,13 +351,12 @@ function describeResolution(
 }
 
 function describeStaticFieldHover(
-  project: ProjectIndex,
   target: StaticFieldTarget,
   code: string,
 ): Hover {
   if (target.origin === 'project') {
     if (target.explicit) {
-      return describeExplicitProperty(project, staticFieldPropertyResolution(target))!;
+      return describeExplicitProperty(staticFieldPropertyResolution(target))!;
     }
     const first = target.assignments[0] ?? target.exportedFields[0];
     const docs = first ? docsAbove(first.file, first.range.start) : undefined;
@@ -397,7 +391,6 @@ function describeResolutionHover(
 }
 
 function describeForeachVariable(
-  project: ProjectIndex,
   binding: ForeachBindingInfo,
   variable: ForeachBindingInfo['scope']['key'],
 ): Hover | undefined {
@@ -412,7 +405,7 @@ function describeForeachVariable(
   ]);
 }
 
-function describeAlias(project: ProjectIndex, name: string, classes: string[]): Hover | undefined {
+function describeAlias(name: string, classes: string[]): Hover | undefined {
   if (classes.length === 0) return undefined;
   return markdownHover(`$${name}`, undefined, [
     `Тип: ${classes.join(' | ')}`,
@@ -437,14 +430,13 @@ function describeOccurrence(
   );
   if (foreachBinding) {
     return describeForeachVariable(
-      project,
       foreachBinding.binding,
       foreachBinding.variable,
     );
   }
   if (useVariableIndex) {
     const aliasClasses = project.getAliasTargetClasses(file, occurrence, isCancelled);
-    if (aliasClasses.length > 0) return describeAlias(project, name, aliasClasses);
+    if (aliasClasses.length > 0) return describeAlias(name, aliasClasses);
   }
   const index = useVariableIndex ? buildVariableIndex(project, isCancelled) : undefined;
   if (isCancelled?.()) return undefined;
@@ -485,7 +477,7 @@ function describeCall(
   const resolved = project.resolveCall(file, call);
   if (resolved.projectDeclarations.length > 0) {
     const declaration = resolved.projectDeclarations[0]!;
-    return describeMethodDeclaration(project, declaration.file, declaration.method);
+    return describeMethodDeclaration(declaration.file, declaration.method);
   }
   if (resolved.catalogClass && resolved.catalogMethod) {
     return describeCatalogMethod(
@@ -601,7 +593,7 @@ function hoverForFile(
         occurrence.className === 'BASE'
           ? `BASE:${occurrence.fieldName}`
           : `${occurrence.className}:${occurrence.fieldName}`;
-      return describeStaticFieldHover(project, target, code);
+      return describeStaticFieldHover(target, code);
     }
     const segmentIndex = staticHit.segmentIndex ?? 0;
     const resolution = project.resolveStaticFieldPathSegment(file, occurrence, segmentIndex);
@@ -639,7 +631,7 @@ function hoverForFile(
   const foreachDeclaration = project.getForeachDeclarationAt(file, offset);
   if (foreachDeclaration) {
     return (
-      describeForeachVariable(project, foreachDeclaration.binding, foreachDeclaration.variable) ??
+      describeForeachVariable(foreachDeclaration.binding, foreachDeclaration.variable) ??
       null
     );
   }
@@ -762,7 +754,7 @@ function hoverForFile(
 
   for (const method of file.parse.symbols.methods) {
     if (offset >= method.nameRange.start && offset <= method.nameRange.end) {
-      return describeMethodDeclaration(project, file, method);
+      return describeMethodDeclaration(file, method);
     }
   }
   for (const decl of file.parse.symbols.classes) {
@@ -776,7 +768,7 @@ function hoverForFile(
         const resolved = project.resolveCall(file, ref.callSite);
         if (resolved.projectDeclarations.length > 0) {
           const declaration = resolved.projectDeclarations[0]!;
-          return describeMethodDeclaration(project, declaration.file, declaration.method);
+          return describeMethodDeclaration(declaration.file, declaration.method);
         }
         if (resolved.catalogClass && resolved.catalogMethod) {
           return (

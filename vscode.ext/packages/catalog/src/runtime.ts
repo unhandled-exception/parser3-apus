@@ -211,10 +211,6 @@ export class CatalogManager {
     return this.currentErrors;
   }
 
-  getWarnings(): string[] {
-    return [...this.snapshot.warnings];
-  }
-
   subscribe(listener: CatalogListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
