@@ -39,6 +39,7 @@ import {
 } from './options';
 import type { OptionSet } from './options';
 import { CancellationCheck } from './util';
+import { suggestOptionKey } from './typo-suggest';
 
 export type DiagnosticRuleId =
   | 'undefined-local'
@@ -1087,42 +1088,6 @@ export function damerauLevenshtein(a: string, b: string): number {
   return dp[a.length][b.length];
 }
 
-function typoSuggestion(key: string, candidates: Iterable<string>): string | undefined {
-  let best: { candidate: string; distance: number } | undefined;
-  for (const candidate of candidates) {
-    if (candidate === key) return undefined;
-    if (
-      candidate === `${key}s` ||
-      key === `${candidate}s` ||
-      candidate === `${key}es` ||
-      key === `${candidate}es`
-    ) {
-      continue;
-    }
-    const keyNumber = /^(.*?)(\d+)$/.exec(key);
-    const candidateNumber = /^(.*?)(\d+)$/.exec(candidate);
-    if (keyNumber && candidateNumber && keyNumber[1] === candidateNumber[1]) {
-      continue;
-    }
-    // stime/utime — легальные соседние поля ресурсов, не опечатка.
-    if (
-      (key === 'stime' && candidate === 'utime') ||
-      (key === 'utime' && candidate === 'stime')
-    ) {
-      continue;
-    }
-    if (candidate.toLowerCase() === key.toLowerCase()) {
-      return candidate;
-    }
-    if (key.length < 3 || candidate.length < 3) continue;
-    const distance = damerauLevenshtein(key, candidate);
-    if (distance <= 1 && (!best || distance < best.distance)) {
-      best = { candidate, distance };
-    }
-  }
-  return best?.candidate;
-}
-
 function documentedOptionsForMethod(parsed: ParseResult, text: string, method: MethodDeclaration): Map<string, Set<string>> {
   const result = new Map<string, Set<string>>();
   const headerEnd = text.indexOf('\n', method.range.start);
@@ -1229,7 +1194,7 @@ function compareOptionKey(
   }
   const fields = model.fields;
   if (fields.size === 0 || fields.has(key)) return;
-  const suggestion = typoSuggestion(key, fields);
+  const suggestion = suggestOptionKey(key, fields);
   if (!suggestion) return;
   items.push({
     range,
@@ -1318,7 +1283,7 @@ function optionKeyDiagnostics(
       const range = occurrence.propertyNameRanges[0];
       if (!key || !range) continue;
       if (keys.has(key)) continue;
-      const suggestion = typoSuggestion(key, keys);
+      const suggestion = suggestOptionKey(key, keys);
       if (!suggestion) continue;
       items.push({
         range,
@@ -1420,8 +1385,15 @@ function optionKeyDiagnostics(
     }
   }
 
-  const callKeyMessage = (key: string, methodName: string, allowedText: string): string =>
-    `Ключ «${key}» не принимается методом @${methodName}; допустимые: ${allowedText}`;
+  const callKeyMessage = (
+    key: string,
+    methodName: string,
+    allowedText: string,
+    suggestion?: string,
+  ): string =>
+    `Ключ «${key}» не принимается методом @${methodName}; допустимые: ${allowedText}${
+      suggestion ? `; возможно, имелось в виду «${suggestion}»` : ''
+    }`;
   const callModelCache = new Map<string, ReturnType<typeof resolveCallOptionModel>>();
   const callOptionModel = (call: CallSite, argIndex: number) => {
     const cacheKey = `${call.range.start}|${argIndex}`;
@@ -1534,10 +1506,10 @@ function optionKeyDiagnostics(
       if (literalKeys.length > 0) {
         for (const entry of literalKeys) {
           if (allowedSet.has(entry.key)) continue;
-          const suggestion = typoSuggestion(entry.key, allowed);
+          const suggestion = suggestOptionKey(entry.key, allowed);
           items.push({
             range: entry.range,
-            message: callKeyMessage(entry.key, call.methodName, allowedText),
+            message: callKeyMessage(entry.key, call.methodName, allowedText, suggestion),
             ...(suggestion ? { data: { suggestion } } : {}),
           });
         }
@@ -1573,9 +1545,10 @@ function optionKeyDiagnostics(
       if (accepted.uncontracted) continue;
       for (const key of candidates) {
         if (accepted.keys.has(key)) continue;
+        const suggestion = suggestOptionKey(key, allowed);
         items.push({
           range,
-          message: callKeyMessage(key, call.methodName, allowedText),
+          message: callKeyMessage(key, call.methodName, allowedText, suggestion),
         });
       }
     }

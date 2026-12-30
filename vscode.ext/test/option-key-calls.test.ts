@@ -710,6 +710,73 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(diagnostics.some((item) => item.message.includes('данных ORM'))).toBe(true);
   });
 
+  it('adds typo suggestions to literal call keys and local hash messages', async () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '  $aOptions.limit',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $lOpts[$.limti(1)]',
+        '  ^Target:method[$lOpts]',
+        '  ^Target:method[$.limti(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 10]);
+    expect(diagnostics[0]?.message).toContain(
+      '; возможно, имелось в виду «limit»',
+    );
+    expect(
+      (diagnostics[0]?.data as { suggestion?: string } | undefined)?.suggestion,
+    ).toBeUndefined();
+    expect(diagnostics[1]?.message).toContain(
+      '; возможно, имелось в виду «limit»',
+    );
+    expect(
+      (diagnostics[1]?.data as { suggestion?: string } | undefined)?.suggestion,
+    ).toBe('limit');
+    const localActions = actionsAt(ws, caller, diagnostics[0]!, diagnostics);
+    expect(
+      localActions.some((action) => action.title.startsWith('Заменить на «')),
+    ).toBe(false);
+    const literalActions = actionsAt(ws, caller, diagnostics[1]!, diagnostics);
+    const replace = literalActions.find((action) => action.title === 'Заменить на «limit»');
+    expect(replace).toBeDefined();
+    expect(
+      replace?.edit?.changes?.[pathToFileURL(fs.realpathSync(caller)).href]?.[0],
+    ).toMatchObject({ newText: 'limit' });
+  });
+
   it('supports nolint and suppression quick fixes', async () => {
     const { ws, wrapper } = setup();
     const text = fs.readFileSync(wrapper, 'utf8');

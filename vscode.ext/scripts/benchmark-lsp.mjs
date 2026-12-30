@@ -110,7 +110,13 @@ function createSyntheticWorkspace() {
     );
   }
   callOptionChecks.unshift('  $lCallOpts[$.opt0(1) $.opt1(2) $.opt2(3)]');
-  callOptionChecks.push('  ^self.consume[$.unknownBench(1)]');
+  callOptionChecks.push(
+    '  ^self.consume[$.unknownBench(1)]',
+    '  ^self.consume[$.otp0(1)]',
+    '  ^curl:options[$.http_versoin(1)]',
+    '  ^self.sut.new[$.fiel0(1)]',
+    '  $aOptions.benchOptio',
+  );
   const extraDocs = [];
   for (let i = 0; i < 20; i++) {
     extraDocs.push(`@doc${i}[]`, `# old marker ${i}`, '  $result[ok]');
@@ -527,8 +533,11 @@ async function main() {
       () => collectDiagnostics({ file, project, rules: optionKeyRules }),
       repeats,
     );
+    const optionKeySuggestions = optionKeyDiagnostics.filter(
+      (diagnostic) => diagnostic.data?.suggestion,
+    ).length;
     console.log(
-      `option-key diagnostics: ${optionKeyDiagnostics.length}; buildVariableIndex=${counters.buildVariableIndex}`,
+      `option-key diagnostics: ${optionKeyDiagnostics.length}; suggestions=${optionKeySuggestions}; buildVariableIndex=${counters.buildVariableIndex}`,
     );
     const missingSignRules = { ...DEFAULT_DIAGNOSTIC_RULES };
     for (const key of Object.keys(missingSignRules)) missingSignRules[key] = 'off';
