@@ -13,6 +13,7 @@ import {
   getCodeActionsForFile,
   getCompletions,
   getDefinition,
+  getDocumentLinks,
   getHover,
   getReferences,
   getRefactorCodeActionsForFile,
@@ -268,6 +269,55 @@ describe('hot path caches', () => {
     for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
     expect(collectDiagnostics({ file, project, rules })).toEqual([]);
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+describe('document links hot path', () => {
+  it('resolves open-document links without metadata rebuilds or project scans', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(path.join(dir, 'lib'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const targetPath = path.join(dir, 'lib', 'target.p');
+    fs.writeFileSync(targetPath, '@CLASS\nTarget\n');
+    const filePath = path.join(dir, 'sub', 'main.p');
+    const text = [
+      '@CLASS',
+      'Main',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  ^use[lib/target.p]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(filePath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const uri = pathToFileURL(filePath).href;
+    const edited = text.replace('$result[ok]', '$result[ok ]');
+    await workspace.updateOpenDocumentAsync(
+      uri,
+      edited,
+      parse(edited, { file: filePath }),
+      undefined,
+      false,
+    );
+    const before = project.getStats();
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const file = project.getFile(filePath)!;
+    const expectedTarget = pathToFileURL(fs.realpathSync(targetPath)).href;
+    for (let i = 0; i < 3; i++) {
+      expect(getDocumentLinks(file, project)).toEqual([
+        expect.objectContaining({ target: expectedTarget }),
+      ]);
+    }
+    expect(project.getStats()).toEqual(before);
+    expect(getFiles).not.toHaveBeenCalled();
   });
 });
 

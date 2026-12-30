@@ -2546,6 +2546,81 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('returns project-resolved document links immediately after editing @OPTIONS locals', async () => {
+    const dir = tmpDir();
+    const targetFile = path.join(dir, 'lib', 'target.p');
+    fs.mkdirSync(path.dirname(targetFile), { recursive: true });
+    fs.writeFileSync(targetFile, '@CLASS\nTarget\n');
+    const mainFile = path.join(dir, 'sub', 'main.p');
+    fs.mkdirSync(path.dirname(mainFile), { recursive: true });
+    const withLocals = [
+      '@CLASS',
+      'Main',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  ^use[lib/target.p]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(mainFile, withLocals);
+    const uri = pathToFileURL(mainFile).href;
+    const targetUri = pathToFileURL(fs.realpathSync(targetFile)).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text: withLocals },
+      });
+      await client.request('workspace/symbol', { query: '' });
+      const expectTargetLink = async () => {
+        const response = await client.request('textDocument/documentLink', {
+          textDocument: { uri },
+        });
+        expect(response.result).toEqual([
+          expect.objectContaining({ target: targetUri }),
+        ]);
+      };
+      await expectTargetLink();
+
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 2 },
+        contentChanges: [
+          {
+            range: {
+              start: { line: 2, character: 0 },
+              end: { line: 4, character: 0 },
+            },
+            text: '',
+          },
+        ],
+      });
+      await expectTargetLink();
+
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 3 },
+        contentChanges: [
+          {
+            range: {
+              start: { line: 2, character: 0 },
+              end: { line: 2, character: 0 },
+            },
+            text: '@OPTIONS\nlocals\n',
+          },
+        ],
+      });
+      await expectTargetLink();
+    } finally {
+      await client.close();
+    }
+  });
+
   it('streams workspace lint diagnostics and throttled progress before the final response', async () => {
     const dir = tmpDir();
     const files = ['a.p', 'b.p', 'c.p'];

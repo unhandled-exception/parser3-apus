@@ -2,7 +2,7 @@
 
 This document defines how changes in `vscode.ext/` keep the extension and the embedded language server fast on large PF2 workspaces (for example `aquila2-git + pf2`). It applies to the extension host code, the LSP server, the Parser3 parser and the project index.
 
-Hot paths are diagnostics, `textDocument/codeAction`, hover, navigation, rename, semantic tokens, workspace indexing, metadata updates, `publishDiagnostics`, and anything called from those paths.
+Hot paths are diagnostics, `textDocument/codeAction`, hover, navigation, `textDocument/documentLink`, rename, semantic tokens, workspace indexing, metadata updates, `publishDiagnostics`, and anything called from those paths.
 
 ## Before changing a hot path
 
@@ -17,7 +17,7 @@ Hot paths are diagnostics, `textDocument/codeAction`, hover, navigation, rename,
    BENCH_TARGET="/path/to/aquila2-git/app/models/profile/auth.p" \
    npm run benchmark:lsp
    ```
-2. Use the same machine, Node version and repeats for the before/after runs. Record the benchmark output in the PR description.
+2. Use the same machine, Node version and repeats for the before/after runs. Record the numbers in the PR description as a Markdown table with columns `Метрика | До (apus-dev) | После`, preceded by the environment line; include the changed path's metrics and result counts when the fix changes the result. Do not replace the table with bullet lists or prose; the extension PR format is in `vscode.ext/DEVELOPMENT.md`.
 3. If the change adds a new algorithmic path, add its metric to `vscode.ext/scripts/benchmark-lsp.mjs` and to the synthetic fixture before optimizing it.
 
 A PR that changes a hot path without before/after numbers is not ready for review.
@@ -55,7 +55,7 @@ The representative synthetic fixture from `benchmark:lsp` belongs in tests as we
 
 ## Review checklist
 
-- [ ] Baseline and after numbers from `benchmark:lsp` are in the PR description.
+- [ ] Baseline and after numbers from `benchmark:lsp` are in the PR description as a table.
 - [ ] No repeated I/O, path normalisation, regex compilation or full project scan inside a request/edit loop.
 - [ ] New or changed caches have an owner, invalidation trigger and invalidation test.
 - [ ] Deterministic counter/spy tests cover the new hot path.

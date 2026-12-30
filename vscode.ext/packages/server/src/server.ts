@@ -1096,16 +1096,24 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     );
   });
 
-  connection.onDocumentLinks(async (params) => {
-    const state = documents.ensureParsed(params.textDocument.uri);
+  connection.onDocumentLinks(async (params, token) => {
+    const uri = params.textDocument.uri;
+    // VS Code запрашивает ссылки сразу после правки. Без ожидания обновления
+    // workspace локальный fallback не найдёт пути через classPath и суффиксы.
+    if (!documents.ensureParsed(uri)) return [];
+    if (token.isCancellationRequested) return [];
+    await workspaceReady;
+    if (token.isCancellationRequested) return [];
+    await ensureMetadataFresh();
+    if (token.isCancellationRequested) return [];
+    if (isIgnoredDocument(uri)) return [];
+    const state = documents.ensureParsed(uri);
     if (!state) return [];
-    if (isIgnoredDocument(params.textDocument.uri)) return [];
     const text = state.document.getText();
-    const localFile = localFileFor(params.textDocument.uri, text, state.parsed);
-    const fresh = freshOpenDocument(params.textDocument.uri, text);
+    const fresh = freshOpenDocument(uri, text);
     if (fresh) return getDocumentLinks(fresh.file, fresh.project);
-    const project = workspace?.locate(params.textDocument.uri).project;
-    return getLocalDocumentLinks(localFile, project?.getDocumentRoot());
+    if (workspace?.locate(uri).project) return [];
+    return getLocalDocumentLinks(localFileFor(uri, text, state.parsed));
   });
 
   connection.onDocumentSymbol(async (params) => {

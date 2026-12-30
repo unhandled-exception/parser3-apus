@@ -45,6 +45,7 @@ const {
   getRefactorCodeActionsForFile,
   getCompletions,
   getDefinition,
+  getDocumentLinks,
   getSignatureHelp,
   lintWorkspace,
   DEFAULT_DIAGNOSTIC_RULES,
@@ -136,7 +137,7 @@ function createSyntheticWorkspace() {
     'src/models/auth.p',
     [
       '@USE',
-      'orm.p',
+      'models/orm.p',
       '@CLASS',
       'AuthModel',
       '@OPTIONS',
@@ -165,6 +166,9 @@ function createSyntheticWorkspace() {
       '# single marker',
       '  $result[ok]',
       ...extraDocs,
+      '@links[]',
+      '  ^use[models/bench_core.p]',
+      '  $result[ok]',
       '@staticBench[]',
       '  $result[$AuthModel:staticBench]',
       '  $gost[${apus/crypto:versions}.gostAvailable]',
@@ -348,22 +352,28 @@ async function runLspEditFlow(roots, targetPath) {
   });
   child.stderr.on('data', () => {});
 
-  const send = (method, params) => {
-    const id =
-      method === 'initialize' || method === 'shutdown' ? nextId++ : undefined;
-    const payload = JSON.stringify({
-      jsonrpc: '2.0',
-      ...(id !== undefined ? { id } : {}),
-      method,
-      params,
-    });
-    const promise = new Promise((resolve) => {
-      if (id !== undefined) pending.set(id, resolve);
-    });
+  const writeMessage = (message) => {
+    const payload = JSON.stringify({ jsonrpc: '2.0', ...message });
     child.stdin.write(
       `Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`,
     );
+  };
+  const notify = (method, params) => writeMessage({ method, params });
+  const request = (method, params) => {
+    const id = nextId++;
+    const promise = new Promise((resolve) => pending.set(id, resolve));
+    writeMessage({ id, method, params });
     return promise;
+  };
+  const requestDocumentLinks = async (uri) => {
+    const started = performance.now();
+    const response = await request('textDocument/documentLink', {
+      textDocument: { uri },
+    });
+    return {
+      elapsedMs: performance.now() - started,
+      links: Array.isArray(response.result) ? response.result : [],
+    };
   };
 
   const waitFor = async (predicate, timeout = 30000) => {
@@ -388,22 +398,27 @@ async function runLspEditFlow(roots, targetPath) {
   };
 
   try {
-    await send('initialize', {
+    await request('initialize', {
       processId: null,
       rootUri: null,
       capabilities: {},
       initializationOptions: { diagnostics: { rules: DEFAULT_DIAGNOSTIC_RULES } },
       workspaceFolders: roots.map((root) => ({ uri: pathToFileURL(root).href, name: 'root' })),
     });
-    send('initialized', {});
-    send('textDocument/didOpen', {
+    notify('initialized', {});
+    notify('textDocument/didOpen', {
       textDocument: { uri, languageId: 'parser3', version: 1, text: original },
     });
     await waitFor(() => diagnosticsByUri.has(uri));
+    await request('workspace/symbol', { query: '' });
+    const settledLinks = await requestDocumentLinks(uri);
+    console.log(
+      `LSP documentLink settled: ${settledLinks.elapsedMs.toFixed(1)} ms; links=${settledLinks.links.length}`,
+    );
 
     const beforeEdit = publicationCounts.get(uri) ?? 0;
     const started = performance.now();
-    send('textDocument/didChange', {
+    notify('textDocument/didChange', {
       textDocument: { uri, version: 2 },
       contentChanges: [{ text: updated }],
     });
@@ -414,13 +429,25 @@ async function runLspEditFlow(roots, targetPath) {
     console.log(
       `LSP didChange → first publish: ${firstPublishMs.toFixed(1)} ms; publications for edit: ${editPublishCount}`,
     );
+
+    const withoutLocals = updated.replace('@OPTIONS\nlocals\n', '');
+    const structuralStarted = performance.now();
+    notify('textDocument/didChange', {
+      textDocument: { uri, version: 3 },
+      contentChanges: [{ text: withoutLocals }],
+    });
+    const structuralLinks = await requestDocumentLinks(uri);
+    const structuralMs = performance.now() - structuralStarted;
+    console.log(
+      `LSP documentLink after @OPTIONS locals removal: ${structuralMs.toFixed(1)} ms; links=${structuralLinks.links.length}`,
+    );
   } finally {
     try {
       await Promise.race([
-        send('shutdown', null),
+        request('shutdown', null),
         new Promise((resolve) => setTimeout(resolve, 500)),
       ]);
-      send('exit', null);
+      notify('exit', null);
     } catch {
       // игнорируем ошибки остановки
     }
@@ -480,6 +507,14 @@ async function main() {
       () => collectDiagnostics({ file, project, rules: DEFAULT_DIAGNOSTIC_RULES }),
     );
     console.log(`target diagnostics: ${diagnostics.length}`);
+    if (typeof getDocumentLinks === 'function') {
+      const documentLinks = await measure(
+        'getDocumentLinks(target)',
+        () => getDocumentLinks(file, project),
+        repeats,
+      );
+      console.log(`target document links: ${documentLinks.length}`);
+    }
     const optionKeyRules = { ...DEFAULT_DIAGNOSTIC_RULES };
     for (const key of Object.keys(optionKeyRules)) optionKeyRules[key] = 'off';
     optionKeyRules['option-key'] = 'warning';
