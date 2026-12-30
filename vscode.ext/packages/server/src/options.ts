@@ -25,6 +25,9 @@ export interface OptionKeyInfo {
 export interface OptionSet {
   keys: Map<string, OptionKeyInfo>;
   open: boolean;
+  hasDocumentedOptions: boolean;
+  literalKeys: Set<string>;
+  consumedKeys: Set<string>;
 }
 
 interface OptionResolutionContext {
@@ -33,7 +36,13 @@ interface OptionResolutionContext {
 }
 
 function emptyOptionSet(): OptionSet {
-  return { keys: new Map(), open: false };
+  return {
+    keys: new Map(),
+    open: false,
+    hasDocumentedOptions: false,
+    literalKeys: new Set(),
+    consumedKeys: new Set(),
+  };
 }
 
 function mergeOptionInfo(target: Map<string, OptionKeyInfo>, info: OptionKeyInfo): void {
@@ -54,7 +63,13 @@ function mergeOptionSet(target: OptionSet, source: OptionSet): void {
 function cloneOptionSet(set: OptionSet): OptionSet {
   const keys = new Map<string, OptionKeyInfo>();
   for (const info of set.keys.values()) keys.set(info.name, { ...info });
-  return { keys, open: set.open };
+  return {
+    keys,
+    open: set.open,
+    hasDocumentedOptions: set.hasDocumentedOptions,
+    literalKeys: new Set(set.literalKeys),
+    consumedKeys: new Set(set.consumedKeys),
+  };
 }
 
 function optionKeyItems(set: OptionSet): CompletionItem[] {
@@ -514,6 +529,7 @@ function resolveOptionSetInternal(
           const docs = methodOptionDocs(candidate.file, candidate.method);
           const options = docs.get(candidateParam.name);
           if (!options) continue;
+          result.hasDocumentedOptions = true;
           for (const info of options.values()) mergeOptionInfo(result.keys, info);
         }
       }
@@ -578,6 +594,14 @@ function analyzeMethodBody(
     if (state.result.keys.has(name)) return;
     state.result.keys.set(name, { name });
   };
+  const addLiteralKey = (name: string): void => {
+    addKey(name);
+    if (name && name !== '$') state.result.literalKeys.add(name);
+  };
+  const addConsumedKey = (name: string): void => {
+    addKey(name);
+    if (name && name !== '$') state.result.consumedKeys.add(name);
+  };
 
   const markOpen = (): void => {
     state.result.open = true;
@@ -587,6 +611,8 @@ function analyzeMethodBody(
     let changed = false;
     const beforeAliases = state.aliases.size;
     const beforeKeys = state.result.keys.size;
+    const beforeLiteralKeys = state.result.literalKeys.size;
+    const beforeConsumedKeys = state.result.consumedKeys.size;
     const beforeOpen = state.result.open;
 
     for (const variable of variables) {
@@ -594,7 +620,9 @@ function analyzeMethodBody(
       const names = trackedNames();
       if (!names.has(rawName)) continue;
       if (variable.propertyChain.length > 0) {
-        addKey(variable.propertyChain[0]!);
+        const key = variable.propertyChain[0]!;
+        if (variable.kind === 'write') addLiteralKey(key);
+        else addConsumedKey(key);
         continue;
       }
       if (variable.kind !== 'write' && variable.range.end > variable.nameRange.end) {
@@ -610,7 +638,9 @@ function analyzeMethodBody(
       const rhs = writeRhsText(file, write);
       if (write.propertyChain.length > 0) {
         if (names.has(targetName)) {
-          addKey(write.propertyChain[0]!);
+          const key = write.propertyChain[0]!;
+          if (write.kind === 'write') addLiteralKey(key);
+          else addConsumedKey(key);
         } else if (containsWholeReference(rhs, names)) {
           markOpen();
         }
@@ -677,14 +707,14 @@ function analyzeMethodBody(
             state.aliases.add(targetName);
             changed = true;
           }
-          for (const keyName of literalKeys) addKey(keyName);
+          for (const keyName of literalKeys) addLiteralKey(keyName);
           if (hasUnknown) markOpen();
         }
         continue;
       }
       if (rhsTrim.startsWith('$.')) {
         if (targetIsTracked) {
-          for (const keyName of extractHashLiteralKeys(rhsTrim)) addKey(keyName);
+          for (const keyName of extractHashLiteralKeys(rhsTrim)) addLiteralKey(keyName);
         }
         continue;
       }
@@ -723,23 +753,23 @@ function analyzeMethodBody(
         if (overOptions) {
           markOpen();
         } else if (trackedReceiver && trackedReceiver.length > 1) {
-          addKey(normalizeReceiver(trackedReceiver[1]!));
+          addConsumedKey(normalizeReceiver(trackedReceiver[1]!));
         }
         continue;
       }
       if (trackedReceiver) {
         if (trackedReceiver.length > 1) {
-          addKey(normalizeReceiver(trackedReceiver[1]!));
+          addConsumedKey(normalizeReceiver(trackedReceiver[1]!));
         } else if (call.methodName === 'contains') {
           const argument = callArgumentRanges(file, call)[0];
           const text = argument ? file.text.slice(argument.start, argument.end).trim() : '';
           if (OPTION_KEY_RE.test(text)) {
-            addKey(text);
+            addConsumedKey(text);
           } else if (text) {
             markOpen();
           }
         } else if (call.methodName) {
-          addKey(call.methodName);
+          addConsumedKey(call.methodName);
         }
         continue;
       }
@@ -762,6 +792,8 @@ function analyzeMethodBody(
     if (
       state.aliases.size !== beforeAliases ||
       state.result.keys.size !== beforeKeys ||
+      state.result.literalKeys.size !== beforeLiteralKeys ||
+      state.result.consumedKeys.size !== beforeConsumedKeys ||
       state.result.open !== beforeOpen
     ) {
       changed = true;
@@ -879,6 +911,7 @@ function callSiteTargetOptions(
 export interface CallOptionModel {
   applicable: boolean;
   options: OptionSet;
+  explicitContract: boolean;
 }
 
 export function resolveCallOptionModel(
@@ -889,6 +922,7 @@ export function resolveCallOptionModel(
 ): CallOptionModel {
   const options = emptyOptionSet();
   let applicable = false;
+  let explicitContract = true;
   const resolution: OptionResolutionContext = {
     visiting: new Set(),
     memo: new Map(),
@@ -896,26 +930,40 @@ export function resolveCallOptionModel(
   const resolved = project.resolveCall(file, call);
   if (resolved.projectDeclarations.length > 0) {
     for (const target of resolved.projectDeclarations) {
-      if (!target.method.parameters[argIndex]) continue;
-      if (!isOptionParameter(project, target, argIndex)) continue;
+      if (!target.method.parameters[argIndex]) {
+        explicitContract = false;
+        continue;
+      }
+      if (!isOptionParameter(project, target, argIndex)) {
+        explicitContract = false;
+        continue;
+      }
       applicable = true;
-      mergeOptionSet(
-        options,
-        resolveOptionSetInternal(project, target, argIndex, resolution),
-      );
+      const targetOptions = resolveOptionSetInternal(project, target, argIndex, resolution);
+      if (!targetOptions.hasDocumentedOptions) explicitContract = false;
+      mergeOptionSet(options, targetOptions);
     }
-    return { applicable, options };
+  } else {
+    const found = resolveCatalogCall(project, call, resolved);
+    if (found && catalogOptionArgumentIndex(found.method) === argIndex) {
+      applicable = true;
+      mergeCatalogOptionSet(options, found.method);
+      explicitContract = found.method.optionsOpen === false;
+    } else {
+      explicitContract = false;
+    }
   }
-  const found = resolveCatalogCall(project, call, resolved);
-  if (found && catalogOptionArgumentIndex(found.method) === argIndex) {
-    applicable = true;
-    mergeCatalogOptionSet(options, found.method);
-  }
-  return { applicable, options };
+  return {
+    applicable,
+    options,
+    explicitContract: applicable && explicitContract && !options.open,
+  };
 }
 
 interface LocalHashState {
   keys: Set<string>;
+  literalKeys: Set<string>;
+  consumedKeys: Set<string>;
   open: boolean;
   touched: boolean;
 }
@@ -947,7 +995,13 @@ function computeLocalHashKeys(
   const stateFor = (name: string): LocalHashState => {
     let state = states.get(name);
     if (!state) {
-      state = { keys: new Set(), open: false, touched: false };
+      state = {
+        keys: new Set(),
+        literalKeys: new Set(),
+        consumedKeys: new Set(),
+        open: false,
+        touched: false,
+      };
       states.set(name, state);
     }
     return state;
@@ -957,15 +1011,17 @@ function computeLocalHashKeys(
     memo: new Map(),
   };
   const declaration: ProjectMethodDeclaration = { file, method };
-  const parameterState = (name: string): { keys: Set<string>; open: boolean } | undefined => {
+  const parameterState = (name: string): OptionSet | undefined => {
     const paramIndex = method.parameters.findIndex((parameter) => parameter.name === name);
     if (paramIndex < 0) return undefined;
     if (!isOptionParameter(project, declaration, paramIndex)) return undefined;
-    const set = resolveOptionSetInternal(project, declaration, paramIndex, resolution);
-    return { keys: new Set(set.keys.keys()), open: set.open };
+    return resolveOptionSetInternal(project, declaration, paramIndex, resolution);
   };
   const addKeysFromLiteral = (state: LocalHashState, rhs: string): void => {
-    for (const key of extractHashLiteralKeys(rhs)) state.keys.add(key);
+    for (const key of extractHashLiteralKeys(rhs)) {
+      state.keys.add(key);
+      state.literalKeys.add(key);
+    }
     state.touched = true;
   };
   for (let pass = 0; pass < MAX_ANALYSIS_PASSES; pass++) {
@@ -975,6 +1031,8 @@ function computeLocalHashKeys(
       if (!target) continue;
       const state = stateFor(target);
       const beforeKeys = state.keys.size;
+      const beforeLiteralKeys = state.literalKeys.size;
+      const beforeConsumedKeys = state.consumedKeys.size;
       const beforeOpen = state.open;
       const beforeTouched = state.touched;
       const rhs = writeRhsText(file, write).trim();
@@ -983,13 +1041,17 @@ function computeLocalHashKeys(
         if (sourceLocal) {
           if (!sourceLocal.touched) return false;
           for (const key of sourceLocal.keys) state.keys.add(key);
+          for (const key of sourceLocal.literalKeys) state.literalKeys.add(key);
+          for (const key of sourceLocal.consumedKeys) state.consumedKeys.add(key);
           if (sourceLocal.open) state.open = true;
           state.touched = true;
           return true;
         }
         const parameter = parameterState(sourceName);
         if (!parameter) return false;
-        for (const key of parameter.keys) state.keys.add(key);
+        for (const key of parameter.keys.keys()) state.keys.add(key);
+        for (const key of parameter.literalKeys) state.literalKeys.add(key);
+        for (const key of parameter.consumedKeys) state.consumedKeys.add(key);
         if (parameter.open) state.open = true;
         state.touched = true;
         return true;
@@ -1046,6 +1108,8 @@ function computeLocalHashKeys(
       }
       if (
         state.keys.size !== beforeKeys ||
+        state.literalKeys.size !== beforeLiteralKeys ||
+        state.consumedKeys.size !== beforeConsumedKeys ||
         state.open !== beforeOpen ||
         state.touched !== beforeTouched
       ) {
@@ -1056,18 +1120,40 @@ function computeLocalHashKeys(
       if (variable.propertyChain.length === 0) continue;
       const state = states.get(variable.rawName);
       if (!state || !state.touched) continue;
+      const key = variable.propertyChain[0]!;
       const before = state.keys.size;
-      state.keys.add(variable.propertyChain[0]!);
-      if (state.keys.size !== before) changed = true;
+      const beforeLiteral = state.literalKeys.size;
+      const beforeConsumed = state.consumedKeys.size;
+      state.keys.add(key);
+      if (variable.kind === 'write') state.literalKeys.add(key);
+      else state.consumedKeys.add(key);
+      if (
+        state.keys.size !== before ||
+        state.literalKeys.size !== beforeLiteral ||
+        state.consumedKeys.size !== beforeConsumed
+      ) {
+        changed = true;
+      }
     }
     if (!changed) break;
   }
+  const localDocs = methodOptionDocs(file, method);
   const result = new Map<string, OptionSet>();
   for (const [name, state] of states) {
     if (!state.touched) continue;
+    const documentedKeys = localDocs.get(name);
+    if (documentedKeys) {
+      for (const key of documentedKeys.keys()) state.consumedKeys.add(key);
+    }
     const keys = new Map<string, OptionKeyInfo>();
     for (const key of state.keys) keys.set(key, { name: key });
-    result.set(name, { keys, open: state.open });
+    result.set(name, {
+      keys,
+      open: state.open,
+      hasDocumentedOptions: false,
+      literalKeys: state.literalKeys,
+      consumedKeys: state.consumedKeys,
+    });
   }
   return result;
 }

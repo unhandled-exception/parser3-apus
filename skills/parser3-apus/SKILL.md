@@ -8,7 +8,7 @@ description: >
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
   version: "0.9.0-dev"
-  updated: "2026-12-27"
+  updated: "2026-12-30"
 ---
 
 # Parser3: правила для агента
@@ -673,7 +673,9 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   `.unix-timestamp[]`, `.roll[...]`. При ошибке `.roll[TZ;...]` не меняет `TZ`.
 - JSON: `^json:parse[$json]` (опции `depth`, `double`, `int`, `distinct`,
   `taint`, `object`, `array`), `^json:string[$v]` (опции `indent`, `table`,
-  `date`, `skip-unknown`). В `^json:string` `_default`-обработчик получает
+  `date`, `skip-unknown`, `one-line`, `array`, а также произвольный ключ
+  со ссылкой на метод из трёх параметров для своего типа).
+  В `^json:string` `_default`-обработчик получает
   текущий отступ в `$options.indent`, может менять сериализуемый массив; поля
   файла и их вложенные значения передаются на уровень глубже и проходят через
   обработчики.
@@ -703,6 +705,11 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 - AMQP: `^amqp::create[...]`, `.publish[...]`: `$.priority`,
   `$.delivery_mode` и `$.timestamp`, заданные кодом, обрабатываются как
   остальные опции; повторный `create` на уже подключённом объекте — ошибка.
+- curl: `^curl:load` и `^curl:options` принимают закрытый набор из 76 ключей:
+  70 имён `CURLOPT_*` в нижнем регистре без префикса (например, `url`,
+  `timeout_ms`, `ssl_verifypeer`, `http_version`) и собственные `library`,
+  `name`, `content-type`, `mode`, `charset`, `response-charset`; неизвестный
+  ключ даёт ошибку `called with invalid option`, а не передаётся в libcurl.
 
 ## Особенности репозитория `parser3-apus`
 

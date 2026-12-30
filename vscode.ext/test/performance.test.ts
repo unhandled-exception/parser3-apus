@@ -1080,15 +1080,29 @@ describe('option-key call hot path', () => {
         '@OPTIONS',
         'locals',
         '@consume[aOptions]',
+        '## aOptions.opt0 — опция 0.',
+        '## aOptions.opt1 — опция 1.',
+        '## aOptions.opt2 — опция 2.',
         '  $aOptions.opt0',
         '  $aOptions.opt1',
         '  $aOptions.opt2',
+        '  $result[ok]',
+        '@acceptExtra[aOptions]',
+        '## aOptions.opt0 — опция 0.',
+        '## aOptions.localExtra — дополнительная опция.',
+        '  $aOptions.opt0',
+        '  $aOptions.localExtra',
         '  $result[ok]',
         '@run[]',
         '  $lBenchOpts[$.opt0(1) $.opt1(2) $.opt2(3)]',
         ...repeatedLocalCalls,
         ...repeatedLiteralCalls,
         '  ^self.consume[$.unknownBench(1)]',
+        '  $result[ok]',
+        '@forward[]',
+        '  $lForward[$.opt0(1) $.localExtra(2)]',
+        ...Array.from({ length: 10 }, () => '  ^self.consume[$lForward]'),
+        ...Array.from({ length: 10 }, () => '  ^self.acceptExtra[$lForward]'),
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -1105,6 +1119,8 @@ describe('option-key call hot path', () => {
     const getFiles = vi.spyOn(project, 'getFiles');
     const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
     const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    const resolveCall = vi.spyOn(project, 'resolveCall');
+    const callSites = (fs.readFileSync(targetPath, 'utf8').match(/\^self\./g) ?? []).length;
     try {
       const diagnostics = collectDiagnostics({ file, project, rules });
       const messages = diagnostics
@@ -1116,10 +1132,12 @@ describe('option-key call hot path', () => {
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();
+      expect(resolveCall.mock.calls.length).toBeLessThanOrEqual(callSites);
     } finally {
       getFiles.mockRestore();
       getFields.mockRestore();
       getOrm.mockRestore();
+      resolveCall.mockRestore();
     }
   });
 });

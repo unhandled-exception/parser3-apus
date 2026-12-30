@@ -236,6 +236,10 @@
             },
             {
               "name": "lineno"
+            },
+            {
+              "name": "replace",
+              "description": "allow replacing classes while compiling the code"
             }
           ],
           "optionsOpen": false
@@ -391,7 +395,21 @@
             "min": 1,
             "max": 2
           },
-          "optionsOpen": true
+          "options": [
+            {
+              "name": "origin",
+              "description": "origin file name for relative search and error locations"
+            },
+            {
+              "name": "replace",
+              "description": "allow replacing classes while loading the file"
+            },
+            {
+              "name": "main",
+              "description": "also load auto.p files from document root to the file directory"
+            }
+          ],
+          "optionsOpen": false
         },
         {
           "name": "while",
@@ -495,7 +513,7 @@
               "name": "callback"
             }
           ],
-          "optionsOpen": true
+          "optionsOpen": false
         },
         {
           "name": "create",
@@ -690,6 +708,30 @@
             },
             {
               "name": "headers"
+            },
+            {
+              "name": "content_type",
+              "description": "message content type property"
+            },
+            {
+              "name": "content_encoding",
+              "description": "message content encoding property"
+            },
+            {
+              "name": "delivery_mode",
+              "description": "non-persistent (1) or persistent (2) delivery mode"
+            },
+            {
+              "name": "priority",
+              "description": "message priority"
+            },
+            {
+              "name": "correlation_id",
+              "description": "correlation identifier property"
+            },
+            {
+              "name": "reply_to",
+              "description": "reply queue name property"
             }
           ],
           "optionsOpen": false
@@ -1395,7 +1437,17 @@
             }
           ],
           "description": "appends elements from another array or hash to the end of the array",
-          "optionsOpen": true
+          "options": [
+            {
+              "name": "limit",
+              "description": "maximum number of elements to add"
+            },
+            {
+              "name": "offset",
+              "description": "number of elements to skip"
+            }
+          ],
+          "optionsOpen": false
         },
         {
           "name": "keys",
@@ -1527,6 +1579,17 @@
             "min": 3,
             "max": 4
           },
+          "options": [
+            {
+              "name": "limit",
+              "description": "maximum number of selected elements"
+            },
+            {
+              "name": "reverse",
+              "description": "traverse the array in reverse order"
+            }
+          ],
+          "optionsOpen": false,
           "signature": "^array.select[index;value](bool-condition)[options hash]",
           "parameters": [
             {
@@ -1541,8 +1604,7 @@
             {
               "name": "options hash"
             }
-          ],
-          "optionsOpen": true
+          ]
         },
         {
           "name": "set",
@@ -1616,6 +1678,10 @@
             },
             {
               "name": "type"
+            },
+            {
+              "name": "bind",
+              "description": "variables for query placeholders, see table::sql"
             }
           ],
           "optionsOpen": false
@@ -1690,20 +1756,244 @@
           },
           "signature": "^curl:load[[\n$.url[http://URL]\n$.timeout(N)\n$.ssl_verifypeer(0)\n$.mode[text|binary]\n]]",
           "parameters": [],
-          "description": "downloads a file from a remote server, can be called multiple times within one session;\nany libcurl option can be specified, option names in lowercase without the CURLOPT_ prefix",
+          "description": "downloads a file from a remote server; only the options listed below are accepted (lowercase names without the CURLOPT_ prefix)",
           "options": [
             {
-              "name": "url"
+              "name": "url",
+              "description": "URL to load"
             },
             {
-              "name": "timeout"
+              "name": "timeout",
+              "description": "timeout in seconds"
             },
             {
-              "name": "ssl_verifypeer"
+              "name": "ssl_verifypeer",
+              "description": "verify the peer certificate"
             },
             {
               "name": "mode",
               "description": "type of the created file"
+            },
+            {
+              "name": "name",
+              "description": "name of the created file"
+            },
+            {
+              "name": "content-type",
+              "description": "content type of the created file"
+            },
+            {
+              "name": "charset",
+              "description": "request charset"
+            },
+            {
+              "name": "response-charset",
+              "description": "response charset"
+            },
+            {
+              "name": "library",
+              "description": "libcurl library path"
+            },
+            {
+              "name": "interface"
+            },
+            {
+              "name": "localport"
+            },
+            {
+              "name": "port"
+            },
+            {
+              "name": "verbose"
+            },
+            {
+              "name": "stderr"
+            },
+            {
+              "name": "maxfilesize"
+            },
+            {
+              "name": "httpauth"
+            },
+            {
+              "name": "userpwd"
+            },
+            {
+              "name": "username"
+            },
+            {
+              "name": "password"
+            },
+            {
+              "name": "useragent"
+            },
+            {
+              "name": "referer"
+            },
+            {
+              "name": "autoreferer"
+            },
+            {
+              "name": "encoding"
+            },
+            {
+              "name": "accept_encoding"
+            },
+            {
+              "name": "followlocation"
+            },
+            {
+              "name": "unrestricted_auth"
+            },
+            {
+              "name": "ipresolve"
+            },
+            {
+              "name": "resolve"
+            },
+            {
+              "name": "post"
+            },
+            {
+              "name": "httpget"
+            },
+            {
+              "name": "nobody"
+            },
+            {
+              "name": "customrequest"
+            },
+            {
+              "name": "postfields"
+            },
+            {
+              "name": "copypostfields"
+            },
+            {
+              "name": "httppost"
+            },
+            {
+              "name": "httpheader"
+            },
+            {
+              "name": "cookie"
+            },
+            {
+              "name": "cookielist"
+            },
+            {
+              "name": "cookiesession"
+            },
+            {
+              "name": "ignore_content_length"
+            },
+            {
+              "name": "http_content_decoding"
+            },
+            {
+              "name": "http_transfer_decoding"
+            },
+            {
+              "name": "maxredirs"
+            },
+            {
+              "name": "postredir"
+            },
+            {
+              "name": "range"
+            },
+            {
+              "name": "timeout_ms"
+            },
+            {
+              "name": "low_speed_limit"
+            },
+            {
+              "name": "low_speed_time"
+            },
+            {
+              "name": "maxconnects"
+            },
+            {
+              "name": "proxy"
+            },
+            {
+              "name": "proxyport"
+            },
+            {
+              "name": "proxytype"
+            },
+            {
+              "name": "httpproxytunnel"
+            },
+            {
+              "name": "proxyuserpwd"
+            },
+            {
+              "name": "proxyauth"
+            },
+            {
+              "name": "fresh_connect"
+            },
+            {
+              "name": "forbid_reuse"
+            },
+            {
+              "name": "connecttimeout"
+            },
+            {
+              "name": "connecttimeout_ms"
+            },
+            {
+              "name": "failonerror"
+            },
+            {
+              "name": "sslcert"
+            },
+            {
+              "name": "sslcerttype"
+            },
+            {
+              "name": "sslkey"
+            },
+            {
+              "name": "sslkeytype"
+            },
+            {
+              "name": "keypasswd"
+            },
+            {
+              "name": "sslengine"
+            },
+            {
+              "name": "sslengine_default"
+            },
+            {
+              "name": "issuercert"
+            },
+            {
+              "name": "crlfile"
+            },
+            {
+              "name": "cainfo"
+            },
+            {
+              "name": "capath"
+            },
+            {
+              "name": "ssl_verifyhost"
+            },
+            {
+              "name": "ssl_cipher_list"
+            },
+            {
+              "name": "ssl_sessionid_cache"
+            },
+            {
+              "name": "sslversion"
+            },
+            {
+              "name": "http_version"
             }
           ],
           "optionsOpen": false
@@ -1717,16 +2007,238 @@
           },
           "signature": "^curl:options[[\n$.library[libcurl.so.4]\n$.charset[UTF-8]\n]]",
           "parameters": [],
-          "description": "subsequent ^curl:load calls inherit the specified options, the path to libcurl must be set before using curl",
+          "description": "sets options for subsequent ^curl:load calls inside a session; the libcurl library must be set before it is loaded; only the options listed below are accepted (lowercase names without the CURLOPT_ prefix)",
           "options": [
             {
               "name": "library"
             },
             {
               "name": "charset"
+            },
+            {
+              "name": "url"
+            },
+            {
+              "name": "interface"
+            },
+            {
+              "name": "localport"
+            },
+            {
+              "name": "port"
+            },
+            {
+              "name": "verbose"
+            },
+            {
+              "name": "stderr"
+            },
+            {
+              "name": "maxfilesize"
+            },
+            {
+              "name": "httpauth"
+            },
+            {
+              "name": "userpwd"
+            },
+            {
+              "name": "username"
+            },
+            {
+              "name": "password"
+            },
+            {
+              "name": "useragent"
+            },
+            {
+              "name": "referer"
+            },
+            {
+              "name": "autoreferer"
+            },
+            {
+              "name": "encoding"
+            },
+            {
+              "name": "accept_encoding"
+            },
+            {
+              "name": "followlocation"
+            },
+            {
+              "name": "unrestricted_auth"
+            },
+            {
+              "name": "ipresolve"
+            },
+            {
+              "name": "resolve"
+            },
+            {
+              "name": "post"
+            },
+            {
+              "name": "httpget"
+            },
+            {
+              "name": "nobody"
+            },
+            {
+              "name": "customrequest"
+            },
+            {
+              "name": "postfields"
+            },
+            {
+              "name": "copypostfields"
+            },
+            {
+              "name": "httppost"
+            },
+            {
+              "name": "httpheader"
+            },
+            {
+              "name": "cookie"
+            },
+            {
+              "name": "cookielist"
+            },
+            {
+              "name": "cookiesession"
+            },
+            {
+              "name": "ignore_content_length"
+            },
+            {
+              "name": "http_content_decoding"
+            },
+            {
+              "name": "http_transfer_decoding"
+            },
+            {
+              "name": "maxredirs"
+            },
+            {
+              "name": "postredir"
+            },
+            {
+              "name": "range"
+            },
+            {
+              "name": "timeout"
+            },
+            {
+              "name": "timeout_ms"
+            },
+            {
+              "name": "low_speed_limit"
+            },
+            {
+              "name": "low_speed_time"
+            },
+            {
+              "name": "maxconnects"
+            },
+            {
+              "name": "proxy"
+            },
+            {
+              "name": "proxyport"
+            },
+            {
+              "name": "proxytype"
+            },
+            {
+              "name": "httpproxytunnel"
+            },
+            {
+              "name": "proxyuserpwd"
+            },
+            {
+              "name": "proxyauth"
+            },
+            {
+              "name": "fresh_connect"
+            },
+            {
+              "name": "forbid_reuse"
+            },
+            {
+              "name": "connecttimeout"
+            },
+            {
+              "name": "connecttimeout_ms"
+            },
+            {
+              "name": "failonerror"
+            },
+            {
+              "name": "sslcert"
+            },
+            {
+              "name": "sslcerttype"
+            },
+            {
+              "name": "sslkey"
+            },
+            {
+              "name": "sslkeytype"
+            },
+            {
+              "name": "keypasswd"
+            },
+            {
+              "name": "sslengine"
+            },
+            {
+              "name": "sslengine_default"
+            },
+            {
+              "name": "issuercert"
+            },
+            {
+              "name": "crlfile"
+            },
+            {
+              "name": "cainfo"
+            },
+            {
+              "name": "capath"
+            },
+            {
+              "name": "ssl_verifypeer"
+            },
+            {
+              "name": "ssl_verifyhost"
+            },
+            {
+              "name": "ssl_cipher_list"
+            },
+            {
+              "name": "ssl_sessionid_cache"
+            },
+            {
+              "name": "sslversion"
+            },
+            {
+              "name": "http_version"
+            },
+            {
+              "name": "name"
+            },
+            {
+              "name": "content-type"
+            },
+            {
+              "name": "mode"
+            },
+            {
+              "name": "response-charset"
             }
           ],
-          "optionsOpen": true
+          "optionsOpen": false
         },
         {
           "name": "session",
@@ -1864,7 +2376,21 @@
           "signature": "^date.iso-string[]",
           "parameters": [],
           "description": "2001-03-23T12:32:23+03\niso-string for now",
-          "optionsOpen": true
+          "options": [
+            {
+              "name": "ms",
+              "description": "show milliseconds (.000)"
+            },
+            {
+              "name": "colon",
+              "description": "use a colon in the timezone offset; false prints +0300"
+            },
+            {
+              "name": "z",
+              "description": "print Z for UTC; false prints +00:00"
+            }
+          ],
+          "optionsOpen": false
         },
         {
           "name": "last-day",
@@ -2182,7 +2708,7 @@
               "name": "strict"
             }
           ],
-          "optionsOpen": true
+          "optionsOpen": false
         },
         {
           "name": "basename",
@@ -2263,6 +2789,16 @@
             }
           ],
           "description": "any argument can be string or array of strings\nthe returned header is split into $fields\n$status\n$stderr",
+          "options": [
+            {
+              "name": "stdin",
+              "description": "standard input; empty disables automatic HTTP POST data"
+            },
+            {
+              "name": "charset",
+              "description": "charset of the environment values and arguments"
+            }
+          ],
           "optionsOpen": true
         },
         {
@@ -2336,9 +2872,17 @@
             },
             {
               "name": "mode"
+            },
+            {
+              "name": "to-charset",
+              "description": "transcode text content to the charset"
+            },
+            {
+              "name": "from-charset",
+              "description": "source charset of text content"
             }
           ],
-          "optionsOpen": true
+          "optionsOpen": false
         },
         {
           "name": "delete",
@@ -2353,7 +2897,18 @@
               "name": "filename"
             }
           ],
-          "optionsOpen": true
+          "options": [
+            {
+              "name": "keep-empty-dirs",
+              "description": "keep parent directories left empty after deletion"
+            },
+            {
+              "name": "exception",
+              "description": "raise an exception if the file is missing (default true)",
+              "defaultValue": "true"
+            }
+          ],
+          "optionsOpen": false
         },
         {
           "name": "dirname",
@@ -2441,9 +2996,13 @@
             {
               "name": "stdin",
               "description": "if empty, disables automatic passing of HTTP-POST data"
+            },
+            {
+              "name": "charset",
+              "description": "charset of the environment values and arguments"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": true
         },
         {
           "name": "find",
@@ -2544,6 +3103,10 @@
             },
             {
               "name": "stat"
+            },
+            {
+              "name": "exception",
+              "description": "raise an exception on file access problems"
             }
           ],
           "optionsOpen": false
@@ -2576,7 +3139,77 @@
               "optional": true
             }
           ],
-          "optionsOpen": true
+          "options": [
+            {
+              "name": "limit",
+              "description": "read at most n bytes from a local file"
+            },
+            {
+              "name": "offset",
+              "description": "start reading from byte offset n in a local file"
+            },
+            {
+              "name": "separator",
+              "description": "accepted for compatibility with table load options"
+            },
+            {
+              "name": "encloser",
+              "description": "accepted for compatibility with table load options"
+            },
+            {
+              "name": "charset",
+              "description": "charset of the loaded text file or request"
+            },
+            {
+              "name": "method",
+              "description": "HTTP method"
+            },
+            {
+              "name": "enctype",
+              "description": "HTTP form enctype"
+            },
+            {
+              "name": "form",
+              "description": "HTTP form fields"
+            },
+            {
+              "name": "body",
+              "description": "HTTP request body"
+            },
+            {
+              "name": "timeout",
+              "description": "HTTP timeout"
+            },
+            {
+              "name": "headers",
+              "description": "HTTP request headers"
+            },
+            {
+              "name": "cookies",
+              "description": "HTTP cookies"
+            },
+            {
+              "name": "any-status",
+              "description": "allow HTTP status other than 200"
+            },
+            {
+              "name": "omit-post-charset",
+              "description": "do not add charset to the POST content type"
+            },
+            {
+              "name": "response-charset",
+              "description": "HTTP response charset"
+            },
+            {
+              "name": "user",
+              "description": "HTTP authentication user"
+            },
+            {
+              "name": "password",
+              "description": "HTTP authentication password"
+            }
+          ],
+          "optionsOpen": false
         },
         {
           "name": "lock",
@@ -2626,7 +3259,13 @@
             }
           ],
           "description": "can rename and move files and directories, but not across disk boundaries\nthe existing file is replaced, as well as the empty directory if a directory is moved\ndirectories for dest are created with 775 permissions\nsource directory is removed if empty after move",
-          "optionsOpen": true
+          "options": [
+            {
+              "name": "keep-empty-dirs",
+              "description": "keep source directories left empty after the move"
+            }
+          ],
+          "optionsOpen": false
         },
         {
           "name": "rmdir",
@@ -2698,6 +3337,14 @@
             },
             {
               "name": "content-type"
+            },
+            {
+              "name": "limit",
+              "description": "maximum number of rows"
+            },
+            {
+              "name": "offset",
+              "description": "number of rows to skip"
             }
           ],
           "optionsOpen": false
@@ -3026,6 +3673,22 @@
             "min": 3,
             "max": 4
           },
+          "options": [
+            {
+              "name": "limit",
+              "description": "maximum number of selected elements"
+            },
+            {
+              "name": "reverse",
+              "description": "traverse the hash in reverse order"
+            },
+            {
+              "name": "default",
+              "description": "copy the default value to the result",
+              "defaultValue": "value"
+            }
+          ],
+          "optionsOpen": false,
           "signature": "^hash.select[key;value](bool-condition)[options hash]",
           "parameters": [
             {
@@ -3040,8 +3703,7 @@
             {
               "name": "options hash"
             }
-          ],
-          "optionsOpen": true
+          ]
         },
         {
           "name": "set",
@@ -3110,6 +3772,10 @@
             },
             {
               "name": "type"
+            },
+            {
+              "name": "bind",
+              "description": "variables for query placeholders, see table::sql"
             }
           ],
           "optionsOpen": false
@@ -3580,13 +4246,31 @@
             "min": 1,
             "max": 2
           },
+          "options": [
+            {
+              "name": "exif",
+              "description": "read EXIF metadata from JPEG"
+            },
+            {
+              "name": "xmp",
+              "description": "read XMP metadata"
+            },
+            {
+              "name": "xmp-charset",
+              "description": "charset for XMP metadata parsing"
+            },
+            {
+              "name": "video",
+              "description": "allow measuring MP4/MOV video files"
+            }
+          ],
+          "optionsOpen": false,
           "signature": "^image:measure[DATA]",
           "parameters": [
             {
               "name": "DATA"
             }
-          ],
-          "optionsOpen": true
+          ]
         },
         {
           "name": "pixel",
@@ -4101,7 +4785,7 @@
               "description": "sets the transformation language for all result strings"
             }
           ],
-          "optionsOpen": true
+          "optionsOpen": false
         },
         {
           "name": "string",
@@ -4116,7 +4800,7 @@
               "name": "system or user object"
             }
           ],
-          "description": "serializes a system or user object into a json-string",
+          "description": "serializes a system or user object into a json-string\nany other key whose value is a method with three parameters is a custom type handler",
           "options": [
             {
               "name": "skip-unknown",
@@ -4155,9 +4839,18 @@
             {
               "name": "void",
               "description": "undefined value will be output as null (default) or as an empty string"
+            },
+            {
+              "name": "one-line",
+              "description": "print JSON without newlines and indentation"
+            },
+            {
+              "name": "array",
+              "description": "format for arrays, default object",
+              "defaultValue": "object"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": true
         }
       ]
     },
@@ -4190,7 +4883,7 @@
           },
           "signature": "^mail:send[$.header-field[] $.charset[mail encoding] $.body[if body is not a string, but a hash, a multipart email is sent]]",
           "parameters": [],
-          "description": "if charset is specified, the email is transcoded to this charset\ncontent-type.charset does not affect transcoding\nafter the part name a # number can follow\nif charset is specified, the email is transcoded to that charset\ncontent-type.charset does not affect transcoding\nafter the part name, an integer can follow, parts go in numerical order.\nif body is a string, then it's just the email text, no attachments.\nif body is a hash, then these are parts, text blocks first, then attachments\nthis is the old format, supported for backward compatibility\nif the part name begins with \"text\", it's a text block.\nif the part name begins with \"file\", it's an attachment, format:\n$file[$.format[uue|base64] $.value[DATA] $.name[user-file-name]]\nimportant: for multipart do not specify content-type",
+          "description": "if charset is specified, the email is transcoded to this charset\ncontent-type.charset does not affect transcoding\nafter the part name a # number can follow\nif charset is specified, the email is transcoded to that charset\ncontent-type.charset does not affect transcoding\nafter the part name, an integer can follow, parts go in numerical order.\nif body is a string, then it's just the email text, no attachments.\nif body is a hash, then these are parts, text blocks first, then attachments\nthis is the old format, supported for backward compatibility\nif the part name begins with \"text\", it's a text block.\nif the part name begins with \"file\", it's an attachment, format:\n$file[$.format[uue|base64] $.value[DATA] $.name[user-file-name]]\nimportant: for multipart do not specify content-type\nany additional key (for example cc, bcc, reply-to or a custom header) is treated as an email header",
           "options": [
             {
               "name": "options",
@@ -4234,7 +4927,7 @@
               "name": "header-field"
             }
           ],
-          "optionsOpen": false
+          "optionsOpen": true
         }
       ]
     },
@@ -5313,7 +6006,13 @@
             }
           ],
           "description": "a hash with a list of methods of the specified class, values are strings 'native' or 'parser'",
-          "optionsOpen": true
+          "options": [
+            {
+              "name": "reverse",
+              "description": "return methods in reverse order"
+            }
+          ],
+          "optionsOpen": false
         },
         {
           "name": "mixin",
@@ -6179,9 +6878,20 @@
             "min": 0,
             "max": 2
           },
+          "options": [
+            {
+              "name": "separator",
+              "description": "column separator, default TAB",
+              "defaultValue": "TAB"
+            },
+            {
+              "name": "encloser",
+              "description": "column encloser"
+            }
+          ],
+          "optionsOpen": false,
           "signature": "^table.csv-string[]",
-          "parameters": [],
-          "optionsOpen": true
+          "parameters": []
         },
         {
           "name": "delete",
@@ -6312,6 +7022,10 @@
             },
             {
               "name": "offset"
+            },
+            {
+              "name": "reverse",
+              "description": "join rows in reverse order"
             }
           ],
           "optionsOpen": false
@@ -6476,6 +7190,15 @@
           "options": [
             {
               "name": "bom"
+            },
+            {
+              "name": "separator",
+              "description": "column separator, default TAB",
+              "defaultValue": "TAB"
+            },
+            {
+              "name": "encloser",
+              "description": "column encloser"
             }
           ],
           "optionsOpen": false
@@ -6487,13 +7210,27 @@
             "min": 1,
             "max": 2
           },
+          "options": [
+            {
+              "name": "limit",
+              "description": "maximum number of selected rows"
+            },
+            {
+              "name": "offset",
+              "description": "number of rows to skip; a negative offset counts from the end"
+            },
+            {
+              "name": "reverse",
+              "description": "traverse the table in reverse order"
+            }
+          ],
+          "optionsOpen": false,
           "signature": "^table.select(expression)",
           "parameters": [
             {
               "name": "expression"
             }
-          ],
-          "optionsOpen": true
+          ]
         },
         {
           "name": "set",
@@ -6740,9 +7477,47 @@
             "min": 0,
             "max": 1
           },
+          "options": [
+            {
+              "name": "charset",
+              "description": "output encoding; cannot be used together with encoding"
+            },
+            {
+              "name": "encoding",
+              "description": "output encoding; cannot be used together with charset"
+            },
+            {
+              "name": "method",
+              "description": "output method"
+            },
+            {
+              "name": "version",
+              "description": "output version"
+            },
+            {
+              "name": "omit-xml-declaration",
+              "description": "omit the XML declaration"
+            },
+            {
+              "name": "standalone",
+              "description": "standalone document declaration"
+            },
+            {
+              "name": "indent",
+              "description": "indent output"
+            },
+            {
+              "name": "media-type",
+              "description": "output media type"
+            },
+            {
+              "name": "name",
+              "description": "name of the resulting file"
+            }
+          ],
+          "optionsOpen": false,
           "signature": "^xdoc.file[]",
-          "parameters": [],
-          "optionsOpen": true
+          "parameters": []
         },
         {
           "name": "getElementById",
@@ -6794,6 +7569,41 @@
             "min": 1,
             "max": 2
           },
+          "options": [
+            {
+              "name": "charset",
+              "description": "output encoding; cannot be used together with encoding"
+            },
+            {
+              "name": "encoding",
+              "description": "output encoding; cannot be used together with charset"
+            },
+            {
+              "name": "method",
+              "description": "output method"
+            },
+            {
+              "name": "version",
+              "description": "output version"
+            },
+            {
+              "name": "omit-xml-declaration",
+              "description": "omit the XML declaration"
+            },
+            {
+              "name": "standalone",
+              "description": "standalone document declaration"
+            },
+            {
+              "name": "indent",
+              "description": "indent output"
+            },
+            {
+              "name": "media-type",
+              "description": "output media type"
+            }
+          ],
+          "optionsOpen": false,
           "signature": "^xdoc.save[some.xml]",
           "parameters": [
             {
@@ -6802,8 +7612,7 @@
             {
               "name": "xml"
             }
-          ],
-          "optionsOpen": true
+          ]
         },
         {
           "name": "set",
@@ -6821,9 +7630,43 @@
             "min": 0,
             "max": 1
           },
+          "options": [
+            {
+              "name": "charset",
+              "description": "output encoding; cannot be used together with encoding"
+            },
+            {
+              "name": "encoding",
+              "description": "output encoding; cannot be used together with charset"
+            },
+            {
+              "name": "method",
+              "description": "output method"
+            },
+            {
+              "name": "version",
+              "description": "output version"
+            },
+            {
+              "name": "omit-xml-declaration",
+              "description": "omit the XML declaration"
+            },
+            {
+              "name": "standalone",
+              "description": "standalone document declaration"
+            },
+            {
+              "name": "indent",
+              "description": "indent output"
+            },
+            {
+              "name": "media-type",
+              "description": "output media type"
+            }
+          ],
+          "optionsOpen": false,
           "signature": "^xdoc.string[]",
-          "parameters": [],
-          "optionsOpen": true
+          "parameters": []
         },
         {
           "name": "transform",

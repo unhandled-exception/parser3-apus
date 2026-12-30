@@ -1,5 +1,6 @@
 apus
-    built-in classes and methods of the Apus fork
+    built-in classes and methods of the Apus fork, plus clarifications and closed option sets for built-in Parser3 classes
+    overlay markers: `options closed` closes an upstream open option set; `options only` keeps upstream signature and parameters; `description override` replaces the upstream method description
     full user guide: docs/crypto.md; apus/legacy: docs/legacy.md; Russian version: docs/apus_operators.ru.txt
     Parser3 classes from lab/ (not built into the binary): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
@@ -161,3 +162,259 @@ string
         removes suffix from the end of the string (one occurrence); returns the original string if suffix is absent or empty
         matching the entire string returns an empty string
         same argument rules and comparison as removeprefix
+
+amqp
+    ^amqp.publish[message]
+        options only
+        $.content_type[string] message content type property
+        $.content_encoding[string] message content encoding property
+        $.delivery_mode[1|2] non-persistent (1) or persistent (2) delivery mode
+        $.priority[0..9] message priority
+        $.correlation_id[string] correlation identifier property
+        $.reply_to[string] reply queue name property
+        options closed
+    ^amqp.consume[queue]
+        options only
+        options closed
+
+array
+    ^array.join[array or any hash]
+        options only
+        $.limit(n) maximum number of elements to add
+        $.offset(n) number of elements to skip
+        options closed
+    ^array.select[key;value](expression)
+        options only
+        $.limit(n) maximum number of selected elements
+        $.reverse(bool) traverse the array in reverse order
+        options closed
+    ^array::sql{query}
+        options only
+        $.bind[hash] variables for query placeholders, see table::sql
+        options closed
+
+curl
+    ^curl:load[options]
+        options only
+        description override
+        downloads a file from a remote server; only the options listed below are accepted (lowercase names without the CURLOPT_ prefix)
+        $.url[http://URL] URL to load
+        $.timeout[N] timeout in seconds
+        $.ssl_verifypeer[bool] verify the peer certificate
+        $.mode[text|binary] type of the created file
+        $.name[filename] name of the created file
+        $.content-type[...] content type of the created file
+        $.charset[charset] request charset
+        $.response-charset[charset] response charset
+        $.library[libcurl.so.4] libcurl library path
+        $.interface[] $.localport[] $.port[] $.verbose[] $.stderr[] $.maxfilesize[]
+        $.httpauth[] $.userpwd[] $.username[] $.password[] $.useragent[] $.referer[]
+        $.autoreferer[] $.encoding[] $.accept_encoding[] $.followlocation[] $.unrestricted_auth[] $.ipresolve[]
+        $.resolve[] $.post[] $.httpget[] $.nobody[] $.customrequest[] $.postfields[]
+        $.copypostfields[] $.httppost[] $.httpheader[] $.cookie[] $.cookielist[] $.cookiesession[]
+        $.ignore_content_length[] $.http_content_decoding[] $.http_transfer_decoding[] $.maxredirs[] $.postredir[] $.range[]
+        $.timeout_ms[] $.low_speed_limit[] $.low_speed_time[] $.maxconnects[] $.proxy[] $.proxyport[]
+        $.proxytype[] $.httpproxytunnel[] $.proxyuserpwd[] $.proxyauth[] $.fresh_connect[] $.forbid_reuse[]
+        $.connecttimeout[] $.connecttimeout_ms[] $.failonerror[] $.sslcert[] $.sslcerttype[] $.sslkey[]
+        $.sslkeytype[] $.keypasswd[] $.sslengine[] $.sslengine_default[] $.issuercert[] $.crlfile[]
+        $.cainfo[] $.capath[] $.ssl_verifyhost[] $.ssl_cipher_list[] $.ssl_sessionid_cache[] $.sslversion[]
+        $.http_version[]
+        options closed
+    ^curl:options[options]
+        options only
+        description override
+        sets options for subsequent ^curl:load calls inside a session; the libcurl library must be set before it is loaded; only the options listed below are accepted (lowercase names without the CURLOPT_ prefix)
+        $.url[] $.interface[] $.localport[] $.port[] $.verbose[] $.stderr[]
+        $.maxfilesize[] $.httpauth[] $.userpwd[] $.username[] $.password[] $.useragent[]
+        $.referer[] $.autoreferer[] $.encoding[] $.accept_encoding[] $.followlocation[] $.unrestricted_auth[]
+        $.ipresolve[] $.resolve[] $.post[] $.httpget[] $.nobody[] $.customrequest[]
+        $.postfields[] $.copypostfields[] $.httppost[] $.httpheader[] $.cookie[] $.cookielist[]
+        $.cookiesession[] $.ignore_content_length[] $.http_content_decoding[] $.http_transfer_decoding[] $.maxredirs[] $.postredir[]
+        $.range[] $.timeout[] $.timeout_ms[] $.low_speed_limit[] $.low_speed_time[] $.maxconnects[]
+        $.proxy[] $.proxyport[] $.proxytype[] $.httpproxytunnel[] $.proxyuserpwd[] $.proxyauth[]
+        $.fresh_connect[] $.forbid_reuse[] $.connecttimeout[] $.connecttimeout_ms[] $.failonerror[] $.sslcert[]
+        $.sslcerttype[] $.sslkey[] $.sslkeytype[] $.keypasswd[] $.sslengine[] $.sslengine_default[]
+        $.issuercert[] $.crlfile[] $.cainfo[] $.capath[] $.ssl_verifypeer[] $.ssl_verifyhost[]
+        $.ssl_cipher_list[] $.ssl_sessionid_cache[] $.sslversion[] $.http_version[] $.library[] $.name[]
+        $.content-type[] $.mode[] $.charset[] $.response-charset[]
+        options closed
+
+date
+    ^date:iso-string[]
+        options only
+        $.ms(false) show milliseconds (.000)
+        $.colon(true) use a colon in the timezone offset; false prints +0300
+        $.z(true) print Z for UTC; false prints +00:00
+        options closed
+
+file
+    ^file::load[text|binary;filename[;name][;options]]
+        options only
+        $.limit[n] read at most n bytes from a local file
+        $.offset[n] start reading from byte offset n in a local file
+        $.separator[char] accepted for compatibility with table load options
+        $.encloser[char] accepted for compatibility with table load options
+        $.charset[charset] charset of the loaded text file or request
+        $.method[GET|POST|...] HTTP method
+        $.enctype[...] HTTP form enctype
+        $.form[hash] HTTP form fields
+        $.body[...] HTTP request body
+        $.timeout[seconds] HTTP timeout
+        $.headers[hash] HTTP request headers
+        $.cookies[table|hash] HTTP cookies
+        $.any-status[bool] allow HTTP status other than 200
+        $.omit-post-charset[bool] do not add charset to the POST content type
+        $.response-charset[charset] HTTP response charset
+        $.user[string] HTTP authentication user
+        $.password[string] HTTP authentication password
+        options closed
+    ^file::create[content]
+        options only
+        $.to-charset[charset] transcode text content to the charset
+        $.from-charset[charset] source charset of text content
+        options closed
+    ^file:delete[filename]
+        options only
+        $.keep-empty-dirs[bool] keep parent directories left empty after deletion
+        $.exception[bool] raise an exception if the file is missing (default true)
+        options closed
+    ^file:move[oldfilename;newfilename]
+        options only
+        $.keep-empty-dirs[bool] keep source directories left empty after the move
+        options closed
+    ^file:list[path]
+        options only
+        $.exception[bool] raise an exception on file access problems
+        options closed
+    ^file::sql{query}
+        options only
+        $.limit[n] maximum number of rows
+        $.offset[n] number of rows to skip
+        options closed
+    ^file:base64[data]
+        options only
+        options closed
+    ^file::exec[[text|binary;]filename]
+        options only
+        $.stdin[text|file] standard input; empty disables automatic HTTP POST data
+        $.charset[charset] charset of the environment values and arguments
+        ...
+    ^file::cgi[[text|binary;]filename]
+        options only
+        $.stdin[text|file] standard input; empty disables automatic HTTP POST data
+        $.charset[charset] charset of the environment values and arguments
+        ...
+
+hash
+    ^hash::sql{query}
+        options only
+        $.bind[hash] variables for query placeholders, see table::sql
+        options closed
+    ^hash.select[key;value](expression)
+        options only
+        $.limit(n) maximum number of selected elements
+        $.reverse(bool) traverse the hash in reverse order
+        $.default(bool) copy the default value to the result
+        options closed
+
+image
+    ^image::measure[DATA]
+        options only
+        $.exif(bool) read EXIF metadata from JPEG
+        $.xmp(bool) read XMP metadata
+        $.xmp-charset[charset] charset for XMP metadata parsing
+        $.video(bool) allow measuring MP4/MOV video files
+        options closed
+
+json
+    ^json:parse[json-string]
+        options only
+        options closed
+    ^json:string[system or user object]
+        options only
+        $.one-line(false) print JSON without newlines and indentation
+        $.array[object|array|compact] format for arrays, default object
+        any other key whose value is a method with three parameters is a custom type handler
+        ...
+
+MAIN
+    ^process[value]
+        options only
+        $.replace[bool] allow replacing classes while compiling the code
+        options closed
+    ^use[filename]
+        options only
+        $.origin[filename] origin file name for relative search and error locations
+        $.replace[bool] allow replacing classes while loading the file
+        $.main[bool] also load auto.p files from document root to the file directory
+        options closed
+
+reflection
+    ^reflection:methods[class_name]
+        options only
+        $.reverse(bool) return methods in reverse order
+        options closed
+
+table
+    ^table.save[path]
+        options only
+        $.separator[char] column separator, default TAB
+        $.encloser[char] column encloser
+        options closed
+    ^table.join[table]
+        options only
+        $.reverse(bool) join rows in reverse order
+        options closed
+    ^table.select(expression)
+        options only
+        $.limit(n) maximum number of selected rows
+        $.offset[n] number of rows to skip; a negative offset counts from the end
+        $.reverse(bool) traverse the table in reverse order
+        options closed
+    ^table.csv-string[]
+        options only
+        $.separator[char] column separator, default TAB
+        $.encloser[char] column encloser
+        options closed
+
+xdoc
+    ^xdoc.file[options]
+        options only
+        $.charset[charset] output encoding; cannot be used together with encoding
+        $.encoding[charset] output encoding; cannot be used together with charset
+        $.method[xml|html|text] output method
+        $.version[nmtoken] output version
+        $.omit-xml-declaration[yes|no] omit the XML declaration
+        $.standalone[yes|no] standalone document declaration
+        $.indent[yes|no] indent output
+        $.media-type[string] output media type
+        $.name[filename] name of the resulting file
+        options closed
+    ^xdoc.save[filename]
+        options only
+        $.charset[charset] output encoding; cannot be used together with encoding
+        $.encoding[charset] output encoding; cannot be used together with charset
+        $.method[xml|html|text] output method
+        $.version[nmtoken] output version
+        $.omit-xml-declaration[yes|no] omit the XML declaration
+        $.standalone[yes|no] standalone document declaration
+        $.indent[yes|no] indent output
+        $.media-type[string] output media type
+        options closed
+    ^xdoc.string[]
+        options only
+        $.charset[charset] output encoding; cannot be used together with encoding
+        $.encoding[charset] output encoding; cannot be used together with charset
+        $.method[xml|html|text] output method
+        $.version[nmtoken] output version
+        $.omit-xml-declaration[yes|no] omit the XML declaration
+        $.standalone[yes|no] standalone document declaration
+        $.indent[yes|no] indent output
+        $.media-type[string] output media type
+        options closed
+
+mail
+    ^mail:send[message]
+        options only
+        any additional key (for example cc, bcc, reply-to or a custom header) is treated as an email header
+        ...

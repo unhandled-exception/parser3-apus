@@ -8,7 +8,7 @@ import {
 export type DocumentedMethodMetadata = Pick<
   MethodDefinition,
   'signature' | 'parameters' | 'description' | 'options' | 'optionsOpen'
->;
+> & { optionsClosed?: boolean; descriptionOverride?: boolean };
 
 export interface DocsLookup {
   knownClasses: ReadonlySet<string>;
@@ -33,6 +33,9 @@ interface MethodBuilder {
   descriptionParts: string[];
   options: Map<string, Omit<MethodOptionDefinition, 'name'>>;
   openMarker: boolean;
+  closedMarker: boolean;
+  descriptionOverride: boolean;
+  optionsOnly: boolean;
 }
 
 const DOC_OPTION_DEFAULT_RU = /по\s+умолчанию\s*[:=]?\s*([^\s;,.)]+)/iu;
@@ -43,6 +46,9 @@ const DOC_OPTION_DEFAULT_EN_SIMPLE =
 const DOC_OPEN_MARKER =
   /(?:и\s+т\.?\s*[пд]\.?|и\s+др\.?|\betc\.?|\band\s+so\s+on\b|(?:^|[\s\[])(?:\.\.\.)(?=$|[\s\]\)}]))/iu;
 const PURE_OPEN_MARKER = /^(?:etc\.?|и\s+т\.?\s*[пд]\.?|и\s+др\.?|\.\.\.)$/iu;
+const PURE_CLOSED_MARKER = /^(?:options\s+closed|closed\s+options)$/iu;
+const PURE_DESCRIPTION_OVERRIDE_MARKER = /^description\s+override$/iu;
+const PURE_OPTIONS_ONLY_MARKER = /^options\s+only$/iu;
 const PLACEHOLDER_CLASSES = new Set(['name', 'node', 'pattern']);
 const METHOD_INDENT = 4;
 const MAX_SIGNATURE_OPTION_INDENT = 8;
@@ -536,6 +542,9 @@ export function parseOperatorDocs(
         descriptionParts: [],
         options: new Map(),
         openMarker: false,
+        closedMarker: false,
+        descriptionOverride: false,
+        optionsOnly: false,
       };
       builders.set(key, builder);
     }
@@ -586,6 +595,21 @@ export function parseOperatorDocs(
         const indent = leadingIndent(rawLine);
         if (PURE_OPEN_MARKER.test(line)) {
           builder.openMarker = true;
+          currentOption = undefined;
+          continue;
+        }
+        if (PURE_CLOSED_MARKER.test(line)) {
+          builder.closedMarker = true;
+          currentOption = undefined;
+          continue;
+        }
+        if (PURE_DESCRIPTION_OVERRIDE_MARKER.test(line)) {
+          builder.descriptionOverride = true;
+          currentOption = undefined;
+          continue;
+        }
+        if (PURE_OPTIONS_ONLY_MARKER.test(line)) {
+          builder.optionsOnly = true;
           currentOption = undefined;
           continue;
         }
@@ -700,13 +724,15 @@ export function parseOperatorDocs(
       });
     }
     const metadata: DocumentedMethodMetadata = {
-      ...(builder.signature ? { signature: builder.signature } : {}),
-      ...(builder.parameters ? { parameters: builder.parameters } : {}),
+      ...(!builder.optionsOnly && builder.signature ? { signature: builder.signature } : {}),
+      ...(!builder.optionsOnly && builder.parameters ? { parameters: builder.parameters } : {}),
       ...(builder.descriptionParts.length > 0
         ? { description: builder.descriptionParts.join('\n') }
         : {}),
       ...(options.length > 0 ? { options } : {}),
-      optionsOpen: builder.openMarker || options.length === 0,
+      optionsOpen: builder.closedMarker ? false : builder.openMarker || options.length === 0,
+      ...(builder.closedMarker ? { optionsClosed: true } : {}),
+      ...(builder.descriptionOverride ? { descriptionOverride: true } : {}),
     };
     result.set(key, metadata);
   }
@@ -770,12 +796,12 @@ function mergeDocumentedMetadata(
     if (next.parameters) result.parameters = next.parameters;
   }
   if (next.description) {
-    result.description = result.description
-      ? result.description.includes(next.description)
-        ? result.description
-        : `${result.description}\n${next.description}`
-      : next.description;
+    result.description =
+      next.descriptionOverride || !result.description || result.description.includes(next.description)
+        ? next.description
+        : `${result.description}\n${next.description}`;
   }
+  if (next.descriptionOverride) result.descriptionOverride = true;
   if (next.options) {
     const options = new Map(
       (result.options ?? []).map((option) => [option.name, { ...option }]),
@@ -791,8 +817,12 @@ function mergeDocumentedMetadata(
     }
     result.options = [...options.values()];
   }
-  if (next.optionsOpen) result.optionsOpen = true;
-  if (result.optionsOpen === undefined && next.optionsOpen !== undefined) {
+  if (next.optionsClosed) {
+    result.optionsClosed = true;
+    result.optionsOpen = false;
+  } else if (next.optionsOpen) {
+    result.optionsOpen = true;
+  } else if (result.optionsOpen === undefined && next.optionsOpen !== undefined) {
     result.optionsOpen = next.optionsOpen;
   }
   return result;
