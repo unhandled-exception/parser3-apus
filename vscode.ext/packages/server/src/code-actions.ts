@@ -730,7 +730,7 @@ function specificDiagnosticQuickFixes(
         },
       });
     }
-  } else if (code === 'untainted-json-html') {
+  } else if (code === 'untainted-html') {
     const call = file.parse.symbols.calls.find(
       (candidate) =>
         candidate.range.start === range.start &&

@@ -516,6 +516,39 @@ async function main() {
       () => collectDiagnostics({ file, project, rules: DEFAULT_DIAGNOSTIC_RULES }),
     );
     console.log(`target diagnostics: ${diagnostics.length}`);
+    const untaintedPath = path.join(fixture.roots[0], 'src/untainted.pt');
+    const untaintedText = [
+      '@main[aData]',
+      '  $lStrPeriod[^lPeriod.sql-string[^date.sql-string[date]]]',
+      '  $lTotalStat.[${lStrPeriod}_2]',
+      '  $lRaw[^json:string[$aData]]',
+      '  $lHash[^hash::create[]]',
+      '  $lHash.[$lRaw]',
+      '  <pre>^json:string[$aData]</pre>',
+      '  <script>^json:string[$aData]</script>',
+      '  <style>^json:string[$aData]</style>',
+      '  ^include[part.p;$lRaw]',
+      '',
+    ].join('\n');
+    const untaintedFile = {
+      path: untaintedPath,
+      uri: pathToFileURL(untaintedPath).href,
+      text: untaintedText,
+      parse: parse(untaintedText, { file: untaintedPath }),
+      external: false,
+    };
+    const untaintedRules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(untaintedRules)) untaintedRules[key] = 'off';
+    untaintedRules['untainted-html'] = 'warning';
+    untaintedRules['untainted-json-html'] = 'warning';
+    const untaintedDiagnostics = await measure(
+      'collectDiagnostics(untainted-html fixture)',
+      () => collectDiagnostics({ file: untaintedFile, rules: untaintedRules }),
+      repeats,
+    );
+    console.log(
+      `untainted-html fixture diagnostics: ${untaintedDiagnostics.length}`,
+    );
     if (typeof getDocumentLinks === 'function') {
       const documentLinks = await measure(
         'getDocumentLinks(target)',

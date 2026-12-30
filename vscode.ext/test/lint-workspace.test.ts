@@ -17,7 +17,7 @@ const ALL_DIAGNOSTIC_RULES = [
   'missing-locals',
   'invalid-partial-option',
   'option-key',
-  'untainted-json-html',
+  'untainted-html',
   'call-vs-construct',
   'method-doc-marker',
   'method-doc-args',

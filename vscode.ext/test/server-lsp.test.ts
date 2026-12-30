@@ -31,7 +31,7 @@ const ALL_DIAGNOSTIC_RULES = [
   'missing-locals',
   'invalid-partial-option',
   'option-key',
-  'untainted-json-html',
+  'untainted-html',
   'call-vs-construct',
   'method-doc-marker',
   'method-doc-args',
@@ -2221,7 +2221,7 @@ describe('LSP server over stdio', () => {
     }
   });
 
-  it('publishes untainted-json-html diagnostics only for clean output in HTML', async () => {
+  it('publishes untainted-html diagnostics only for json output in HTML', async () => {
     const dir = tmpDir();
     const file = path.join(dir, 'page.pt');
     const text = [
@@ -2259,7 +2259,7 @@ describe('LSP server over stdio', () => {
         processId: null,
         rootUri: null,
         capabilities: {},
-        initializationOptions: { diagnostics: { rules: onlyRule('untainted-json-html') } },
+        initializationOptions: { diagnostics: { rules: onlyRule('untainted-html') } },
         workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
       });
       client.notify('initialized', {});
@@ -2276,7 +2276,7 @@ describe('LSP server over stdio', () => {
       });
       const diagnostics = await client.waitForDiagnostics(
         uri,
-        (items) => items.filter((item) => item.code === 'untainted-json-html').length >= 5,
+        (items) => items.filter((item) => item.code === 'untainted-html').length >= 5,
       );
       expect(diagnostics.map((item: any) => item.range.start.line)).toEqual([
         4, 5, 8, 9, 10,
@@ -3411,7 +3411,7 @@ describe('LSP server over stdio', () => {
         'implicit-self-field': 'off',
         'missing-locals': 'warning',
         'option-key': 'off',
-        'untainted-json-html': 'off',
+        'untainted-html': 'off',
         'call-vs-construct': 'warning',
         'method-doc-marker': 'off',
       };
@@ -3719,9 +3719,10 @@ describe('LSP server over stdio', () => {
 
       const pageDiagnostics = await client.waitForDiagnostics(
         pageUri,
-        (items) => items.filter((item) => item.code === 'untainted-json-html').length >= 3,
+        (items) => items.filter((item) => item.code === 'untainted-html').length >= 1,
       );
-      expect(pageDiagnostics).toHaveLength(3);
+      expect(pageDiagnostics).toHaveLength(1);
+      expect(pageDiagnostics[0].range.start.line).toBe(1);
       const pageActions = await actionAt(pageUri, pageDiagnostics[0].range.start);
       const taintAction = pageActions.find((a) => a.title === 'Обернуть в ^taint[html]');
       expect(taintAction?.edit?.changes[pageUri][0].newText).toBe(
@@ -3729,16 +3730,12 @@ describe('LSP server over stdio', () => {
       );
       const mathActions = await actionAt(pageUri, posOf(pageText, '^math:md5'));
       expect(
-        mathActions
-          .find((a) => a.title === 'Обернуть в ^taint[html]')
-          ?.edit?.changes[pageUri][0].newText,
-      ).toBe('^taint[html][^math:md5[$aData]]');
+        mathActions.find((a) => a.title === 'Обернуть в ^taint[html]'),
+      ).toBeUndefined();
       const dateActions = await actionAt(pageUri, posOf(pageText, '^lNow.sql-string', 1));
       expect(
-        dateActions
-          .find((a) => a.title === 'Обернуть в ^taint[html]')
-          ?.edit?.changes[pageUri][0].newText,
-      ).toBe('^taint[html][^lNow.sql-string[]]');
+        dateActions.find((a) => a.title === 'Обернуть в ^taint[html]'),
+      ).toBeUndefined();
     } finally {
       await client.close();
     }
@@ -3785,7 +3782,7 @@ describe('LSP server over stdio', () => {
               'implicit-self-field': 'off',
               'missing-locals': 'off',
               'option-key': 'off',
-              'untainted-json-html': 'off',
+              'untainted-html': 'off',
               'call-vs-construct': 'warning',
               'method-doc-marker': 'off',
             },
@@ -3879,7 +3876,7 @@ describe('LSP server over stdio', () => {
               'implicit-self-field': 'off',
               'missing-locals': 'off',
               'option-key': 'off',
-              'untainted-json-html': 'off',
+              'untainted-html': 'off',
               'call-vs-construct': 'information',
               'method-doc-marker': 'off',
             },
@@ -3917,7 +3914,7 @@ describe('LSP server over stdio', () => {
               'implicit-self-field': 'off',
               'missing-locals': 'off',
               'option-key': 'off',
-              'untainted-json-html': 'off',
+              'untainted-html': 'off',
               'call-vs-construct': 'off',
               'method-doc-marker': 'off',
             },
@@ -3961,7 +3958,7 @@ describe('diagnostic settings', () => {
       'missing-locals': 'warning' as const,
       'invalid-partial-option': 'warning' as const,
       'option-key': 'off' as const,
-      'untainted-json-html': 'warning' as const,
+      'untainted-html': 'warning' as const,
       'call-vs-construct': 'information' as const,
       'method-doc-marker': 'off' as const,
       'nolint-directive': 'warning' as const,
@@ -3983,7 +3980,7 @@ describe('diagnostic settings', () => {
       'missing-locals': 'warning',
       'invalid-partial-option': 'warning',
       'option-key': 'warning',
-      'untainted-json-html': 'warning',
+      'untainted-html': 'warning',
       'call-vs-construct': 'information',
       'method-doc-marker': 'off',
       'nolint-directive': 'warning',

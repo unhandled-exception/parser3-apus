@@ -266,7 +266,7 @@
           "default": "warning",
           "description": "Diagnostic level for typos in documented options and ORM field keys."
         },
-        "parser3-apus.diagnostics.untainted-json-html": {
+        "parser3-apus.diagnostics.untainted-html": {
           "type": "string",
           "enum": [
             "off",

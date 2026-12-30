@@ -199,7 +199,7 @@ describe('quick fixes for # nolint directives', () => {
       'Demo',
       '# nolint: option-key',
       '# nolint: bogus',
-      '# nolint: untainted-json-html',
+      '# nolint: untainted-html',
       '@OPTIONS',
       'locals',
       '@run[]',
@@ -215,7 +215,7 @@ describe('quick fixes for # nolint directives', () => {
     const result = applyAction(text, classAction!);
     expect(result).toContain('# nolint: option-key\n');
     expect(result).toContain('# nolint: bogus\n');
-    expect(result).toContain('# nolint: untainted-json-html, undefined-local\n');
+    expect(result).toContain('# nolint: untainted-html, undefined-local\n');
   });
 
   it('inserts a class directive at the end of the header and keeps malformed directives', () => {
@@ -282,51 +282,51 @@ describe('quick fixes for # nolint directives', () => {
 
   it('offers a file fix for implicit main templates after leading comments', () => {
     const text = ['# Заголовок шаблона', '', '<div>^json:string[$data]</div>'].join('\n');
-    const diagnostics = diagnose(text, 'page.pt', onlyRules('untainted-json-html'));
-    const diagnostic = diagnosticOf(diagnostics, 'untainted-json-html');
+    const diagnostics = diagnose(text, 'page.pt', onlyRules('untainted-html'));
+    const diagnostic = diagnosticOf(diagnostics, 'untainted-html');
     const actions = actionsAt(text, diagnostic, diagnostics, 'page.pt');
     const nolint = actions.filter((action) => action.title.startsWith('Подавить правило'));
     expect(nolint.map((action) => action.title)).toEqual([
-      'Подавить правило «untainted-json-html» в файле',
+      'Подавить правило «untainted-html» в файле',
     ]);
     const result = applyAction(text, nolint[0]!);
     expect(result).toBe(
       [
         '# Заголовок шаблона',
         '',
-        '# nolint: untainted-json-html',
+        '# nolint: untainted-html',
         '<div>^json:string[$data]</div>',
       ].join('\n'),
     );
     expect(
-      diagnose(result, 'page.pt', onlyRules('untainted-json-html')).filter(
-        (item) => item.code === 'untainted-json-html',
+      diagnose(result, 'page.pt', onlyRules('untainted-html')).filter(
+        (item) => item.code === 'untainted-html',
       ),
     ).toEqual([]);
   });
 
   it('offers method and file scopes for explicit main in a template', () => {
     const text = ['@main[aData]', '<div>^json:string[$aData]</div>'].join('\n');
-    const settings = onlyRules('untainted-json-html');
+    const settings = onlyRules('untainted-html');
     const diagnostics = diagnose(text, 'page.pt', settings);
-    const diagnostic = diagnosticOf(diagnostics, 'untainted-json-html');
+    const diagnostic = diagnosticOf(diagnostics, 'untainted-html');
     const actions = actionsAt(text, diagnostic, diagnostics, 'page.pt');
     const nolint = actions.filter((action) => action.title.startsWith('Подавить правило'));
     expect(nolint.map((action) => action.title)).toEqual([
-      'Подавить правило «untainted-json-html» в методе',
-      'Подавить правило «untainted-json-html» в файле',
+      'Подавить правило «untainted-html» в методе',
+      'Подавить правило «untainted-html» в файле',
     ]);
     const fileResult = applyAction(text, nolint[1]!);
     expect(fileResult).toBe(
       [
-        '# nolint: untainted-json-html',
+        '# nolint: untainted-html',
         '@main[aData]',
         '<div>^json:string[$aData]</div>',
       ].join('\n'),
     );
     expect(
       diagnose(fileResult, 'page.pt', settings).filter(
-        (item) => item.code === 'untainted-json-html',
+        (item) => item.code === 'untainted-html',
       ),
     ).toEqual([]);
   });
@@ -537,9 +537,9 @@ describe('quick fixes for # nolint directives', () => {
       '@OPTIONS',
       'locals',
     ].join('\n');
-    const settings = onlyRules('untainted-json-html');
+    const settings = onlyRules('untainted-html');
     const diagnostics = diagnose(text, 'snippet.p', settings);
-    const diagnostic = diagnosticOf(diagnostics, 'untainted-json-html');
+    const diagnostic = diagnosticOf(diagnostics, 'untainted-html');
     const actions = actionsAt(text, diagnostic, diagnostics);
     expect(nolintTitles(actions)).toEqual([]);
   });
