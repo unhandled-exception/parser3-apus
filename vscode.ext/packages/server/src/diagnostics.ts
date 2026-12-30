@@ -1458,8 +1458,11 @@ function optionKeyDiagnostics(
     const variableCalls = variableCallsFor(method).get(variableName) ?? [];
     for (const { call: candidateCall, argIndex } of variableCalls) {
       const candidateModel = callOptionModel(candidateCall, argIndex);
-      if (!candidateModel.applicable) continue;
-      if (candidateModel.options.open || !candidateModel.explicitContract) {
+      if (
+        !candidateModel.applicable ||
+        candidateModel.options.open ||
+        !candidateModel.explicitContract
+      ) {
         accepted.uncontracted = true;
         continue;
       }

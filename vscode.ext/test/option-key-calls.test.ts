@@ -567,6 +567,9 @@ describe('option-key diagnostics for call option arguments', () => {
         '  $aOptions.known',
         '  $result[ok]',
         '',
+        '@plain[data]',
+        '  $result[ok]',
+        '',
       ].join('\n'),
     );
     const caller = write(
@@ -584,6 +587,12 @@ describe('option-key diagnostics for call option arguments', () => {
         '  $lOpts[$.allowed(1) $.extraForUndocumented(2)]',
         '  ^Helper:documented[$lOpts]',
         '  ^Helper:undocumented[$lOpts]',
+        '  $lOther[$.allowed(1) $.extraForPlain(2)]',
+        '  ^Helper:documented[$lOther]',
+        '  ^Helper:plain[$lOther]',
+        '  $lUnknown[$.allowed(1) $.extraForUnknown(2)]',
+        '  ^Helper:documented[$lUnknown]',
+        '  ^unknown:helper[$lUnknown]',
         '  $result[ok]',
         '',
       ].join('\n'),
