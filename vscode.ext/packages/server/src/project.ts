@@ -3456,8 +3456,8 @@ export class ProjectIndex {
       for (const name of this.modulesByClass.get(cls)?.keys() ?? []) names.add(name);
       for (const name of this.declaredPropertyNamesByClass.get(cls) ?? []) names.add(name);
     }
-    for (const declaration of this.ormFields) {
-      if (classChain.includes(declaration.className)) names.add(declaration.name);
+    for (const cls of classChain) {
+      for (const name of this.ormFieldNamesByClass.get(cls) ?? []) names.add(name);
     }
     return names;
   }

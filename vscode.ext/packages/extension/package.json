@@ -280,6 +280,16 @@
           "default": "warning",
           "description": "Diagnostic level for known collection/string methods written without ^ (construct instead of call)."
         },
+        "parser3-apus.diagnostics.missing-variable-sign": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "warning",
+          "description": "Diagnostic level for string literals that match a visible variable path but omit $."
+        },
         "parser3-apus.diagnostics.method-doc-marker": {
           "type": "string",
           "enum": [

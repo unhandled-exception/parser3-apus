@@ -70,6 +70,7 @@ const DIAGNOSTIC_RULE_IDS = [
   'option-key',
   'untainted-json-html',
   'call-vs-construct',
+  'missing-variable-sign',
   'method-doc-marker',
   'method-doc-args',
   'nolint-directive',

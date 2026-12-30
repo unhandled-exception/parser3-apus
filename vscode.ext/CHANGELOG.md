@@ -12,6 +12,7 @@
 
 ### Добавлено
 
+- Диагностика `missing-variable-sign`: строковые литералы в аргументах, присваиваниях, хеш-значениях и выражениях, совпадающие с путём видимой переменной, подсвечиваются с quick fix «Добавить `$`»; позиции имён caller-хелперов, итераторов, reflection и неразрешённые вызовы исключены (#684).
 - Поддержка статических полей `$Class:field` и `${Class:field}` (включая имена классов с `/` и путь после поля): парсер хранит класс, поле, диапазоны и braced-форму отдельно от переменных; проект разрешает поля из `@GET_*`/`@SET_*`, присваиваний `$Class:field[...]`, наследования и миксинов, а каталог — из трёх справочников операторов (`parser3/operators.txt`, `docs/operators_additions.txt`, `docs/apus_operators.txt`). `$BASE:field` и `$CLASS.field` разрешаются через предка и текущий класс; работают hover, definition, references, rename, семантические токены и дополнение после `$Class:`, `${Class:`, `$BASE:` и `${Class:field}.` по ключам hash; `${apus/crypto:versions}` типизируется как hash с ключами `gostAvailable`, `gostEngine` и `openssl`. Динамические классы (`form`, `env`, `cookie`, `response`) помечены `fieldsOpen`, ложные `undefined-local` и `implicit-self-field` для статических обращений не выдаются (#679).
 
 ### Исправлено
