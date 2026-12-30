@@ -175,9 +175,6 @@ function createSyntheticWorkspace() {
       '@links[]',
       '  ^use[models/bench_core.p]',
       '  $result[ok]',
-      '@missingSign[aOptions]',
-      '  $aOptions.flag[1]',
-      '  $result[aOptions.flag]',
       '@staticBench[]',
       '  $result[$AuthModel:staticBench]',
       '  $gost[${apus/crypto:versions}.gostAvailable]',
@@ -538,18 +535,6 @@ async function main() {
     ).length;
     console.log(
       `option-key diagnostics: ${optionKeyDiagnostics.length}; suggestions=${optionKeySuggestions}; buildVariableIndex=${counters.buildVariableIndex}`,
-    );
-    const missingSignRules = { ...DEFAULT_DIAGNOSTIC_RULES };
-    for (const key of Object.keys(missingSignRules)) missingSignRules[key] = 'off';
-    missingSignRules['missing-variable-sign'] = 'warning';
-    counters.buildVariableIndex = 0;
-    const missingSignDiagnostics = await measure(
-      'collectDiagnostics missing-variable-sign(target)',
-      () => collectDiagnostics({ file, project, rules: missingSignRules }),
-      repeats,
-    );
-    console.log(
-      `missing-variable-sign diagnostics: ${missingSignDiagnostics.length}; buildVariableIndex=${counters.buildVariableIndex}`,
     );
     if (fixture.passThroughPath) {
       const passProject = workspace.findProjectForPath(fixture.passThroughPath);

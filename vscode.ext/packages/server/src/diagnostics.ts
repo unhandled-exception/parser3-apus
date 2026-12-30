@@ -3,7 +3,6 @@ import {
   CallSite,
   ClassDeclaration,
   MethodDeclaration,
-  CstNode,
   ParseResult,
   Range,
   VariableOccurrence,
@@ -49,7 +48,6 @@ export type DiagnosticRuleId =
   | 'option-key'
   | 'untainted-json-html'
   | 'call-vs-construct'
-  | 'missing-variable-sign'
   | 'method-doc-marker'
   | 'method-doc-args'
   | 'nolint-directive';
@@ -66,7 +64,6 @@ export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
   'option-key',
   'untainted-json-html',
   'call-vs-construct',
-  'missing-variable-sign',
   'method-doc-marker',
   'method-doc-args',
   'nolint-directive',
@@ -80,7 +77,6 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'option-key': 'warning',
   'untainted-json-html': 'warning',
   'call-vs-construct': 'warning',
-  'missing-variable-sign': 'warning',
   'method-doc-marker': 'warning',
   'method-doc-args': 'warning',
   'nolint-directive': 'warning',
@@ -91,7 +87,6 @@ export const LOCAL_DIAGNOSTIC_RULE_IDS: ReadonlySet<DiagnosticRuleId> = new Set(
   'invalid-partial-option',
   'option-key',
   'untainted-json-html',
-  'missing-variable-sign',
   'method-doc-marker',
   'method-doc-args',
   'nolint-directive',
@@ -181,9 +176,6 @@ const CALL_VS_CONSTRUCT_PATTERN = /^(?:is[A-Z]|has[A-Z])/;
 
 const CLEAN_FUNCTION_NAMES = new Set(['md5', 'digest', 'uuid']);
 
-const MISSING_VARIABLE_PATH =
-  /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*(?:\.[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)*$/;
-const MISSING_VARIABLE_AMBIGUOUS_AFTER = /[A-Za-z0-9_\u0080-\uFFFF.$:-]/;
 const CALL_NAME_LIST =
   /^\s*(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)?\s*(?:;\s*(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)?\s*)?$/;
 export const BUILTIN_NAMES = new Set([
@@ -216,22 +208,6 @@ const CONTROL_FLOW_CALLS = new Set([
   'switch',
   'case',
   'try',
-]);
-
-const LOCAL_BUILTIN_CALL_NAMES = new Set([
-  ...CONTROL_FLOW_CALLS,
-  'return',
-  'break',
-  'continue',
-  'throw',
-  'eval',
-  'process',
-  'unsafe',
-  'rem',
-  'use',
-  'include',
-  'taint',
-  'apply-taint',
 ]);
 
 const JSON_HTML_MESSAGE =
@@ -1909,455 +1885,6 @@ function callVsConstructDiagnostics(
   return items;
 }
 
-function mergeRanges(ranges: Range[]): Range[] {
-  if (ranges.length <= 1) return ranges;
-  const sorted = [...ranges].sort((left, right) => left.start - right.start || left.end - right.end);
-  const merged: Range[] = [];
-  for (const range of sorted) {
-    const last = merged[merged.length - 1];
-    if (last && range.start <= last.end) {
-      if (range.end > last.end) last.end = range.end;
-    } else {
-      merged.push({ ...range });
-    }
-  }
-  return merged;
-}
-
-function rangeInsideMerged(ranges: Range[], start: number, end: number): boolean {
-  let low = 0;
-  let high = ranges.length - 1;
-  while (low <= high) {
-    const middle = (low + high) >> 1;
-    const range = ranges[middle]!;
-    if (end <= range.start) {
-      high = middle - 1;
-    } else if (start >= range.end) {
-      low = middle + 1;
-    } else {
-      return start >= range.start && end <= range.end;
-    }
-  }
-  return false;
-}
-
-function missingVariableCodeRanges(parsed: ParseResult): {
-  square: Range[];
-  expression: Range[];
-} {
-  const square: Range[] = [];
-  const expression: Range[] = [];
-  const addConstructor = (node: CstNode): void => {
-    const construct = node.children
-      .map((child) => child.node)
-      .find(
-        (child): child is CstNode =>
-          !!child &&
-          (child.type === 'RoundConstructor' ||
-            child.type === 'SquareConstructor' ||
-            child.type === 'CurlyConstructor'),
-      );
-    if (!construct) return;
-    const inner: Range = {
-      start: construct.start + 1,
-      end: Math.max(construct.start + 1, construct.end - 1),
-    };
-    if (construct.type === 'SquareConstructor') square.push(inner);
-    else if (construct.type === 'RoundConstructor') expression.push(inner);
-  };
-  for (const call of parsed.symbols.calls) {
-    for (const argument of call.arguments) {
-      if (argument.syntax === 'square') square.push(argument.contentRange);
-      else if (argument.syntax === 'round') expression.push(argument.contentRange);
-    }
-  }
-  for (const occurrence of parsed.symbols.variables) {
-    if (occurrence.node.detail?.isPut) addConstructor(occurrence.node);
-  }
-  for (const occurrence of parsed.symbols.staticFields) {
-    if (occurrence.node.detail?.isPut) addConstructor(occurrence.node);
-  }
-  return {
-    square: mergeRanges(square),
-    expression: mergeRanges(expression),
-  };
-}
-
-interface MissingVariableCandidate {
-  range: Range;
-  literal: string;
-}
-
-function collectMissingVariableCandidates(file: IndexedFile): MissingVariableCandidate[] {
-  const { square, expression } = missingVariableCodeRanges(file.parse);
-  const tokens = file.parse.tokens;
-  const candidates: MissingVariableCandidate[] = [];
-  for (let index = 0; index < tokens.length; index++) {
-    const token = tokens[index]!;
-    if (token.kind !== 'text') continue;
-    let start = token.start;
-    let end = token.end;
-    if (rangeInsideMerged(square, start, end)) {
-      const literal = file.text.slice(start, end);
-      if (MISSING_VARIABLE_PATH.test(literal)) {
-        candidates.push({ range: { start, end }, literal });
-      }
-      continue;
-    }
-    if (!rangeInsideMerged(expression, start, end)) continue;
-    let lastIndex = index;
-    while (lastIndex + 1 < tokens.length) {
-      const next = tokens[lastIndex + 1]!;
-      if (next.start !== end || next.kind !== 'text') break;
-      if (!rangeInsideMerged(expression, next.start, next.end)) break;
-      if (rangeInsideMerged(square, next.start, next.end)) break;
-      end = next.end;
-      lastIndex++;
-    }
-    const literal = file.text.slice(start, end);
-    if (MISSING_VARIABLE_PATH.test(literal)) {
-      candidates.push({ range: { start, end }, literal });
-    }
-    index = lastIndex;
-  }
-  return candidates;
-}
-
-function missingVariableBuiltinSkipRanges(
-  file: IndexedFile,
-  parsed: ParseResult,
-): Range[] {
-  const ranges: Range[] = [];
-  const text = file.text;
-  const isNameList = (range: Range): boolean =>
-    CALL_NAME_LIST.test(text.slice(range.start, range.end));
-  for (const call of parsed.symbols.calls) {
-    const method = call.methodName;
-    if (call.callSyntax === 'static' && call.className === 'reflection' && method === 'is') {
-      for (const argument of call.arguments) {
-        if (argument.syntax !== 'curly') ranges.push(argument.contentRange);
-      }
-      continue;
-    }
-    if (method === 'for' && (call.receiverKind === 'main' || call.callSyntax === 'method')) {
-      const first = call.arguments[0];
-      if (first?.syntax === 'square' && isNameList(first.contentRange)) {
-        ranges.push(first.contentRange);
-      }
-    }
-    if (method === 'ifdef' || method === 'ifndef') {
-      const first = call.arguments[0];
-      if (first?.syntax === 'square' && isNameList(first.contentRange)) {
-        ranges.push(first.contentRange);
-      }
-    }
-    if (method === 'sort' || method === 'select') {
-      const namesArg = call.arguments[0];
-      const bodyArg = call.arguments[1];
-      if (
-        namesArg?.syntax === 'square' &&
-        bodyArg &&
-        (bodyArg.syntax === 'round' || bodyArg.syntax === 'curly') &&
-        isNameList(namesArg.contentRange)
-      ) {
-        ranges.push(namesArg.contentRange);
-      }
-    }
-    const genericAllowed =
-      method === 'foreach' ||
-      (!CONTROL_FLOW_CALLS.has(method) &&
-        !['ifdef', 'ifndef', 'process', 'eval', 'unsafe'].includes(method));
-    if (!genericAllowed) continue;
-    for (let index = 1; index < call.arguments.length; index++) {
-      const namesArg = call.arguments[index - 1];
-      const bodyArg = call.arguments[index];
-      if (!namesArg || !bodyArg) continue;
-      if (namesArg.syntax !== 'square' || bodyArg.syntax !== 'curly') continue;
-      if (isNameList(namesArg.contentRange)) ranges.push(namesArg.contentRange);
-    }
-  }
-  return mergeRanges(ranges);
-}
-
-interface MissingVariableCallerSlots {
-  indexes: Set<number>;
-  literals: Set<string>;
-}
-
-function missingVariableCallerSlots(declaration: {
-  file: IndexedFile;
-  method: MethodDeclaration;
-}): MissingVariableCallerSlots {
-  const indexes = new Set<number>();
-  const literals = new Set<string>();
-  const method = declaration.method;
-  if (method.parameters.length === 0) return { indexes, literals };
-  const parameterIndexes = new Map(
-    method.parameters.map((parameter, index) => [parameter.name, index] as const),
-  );
-  const binding = callerVariableBindingForMethod(declaration);
-  for (const name of binding.params) {
-    const index = parameterIndexes.get(name);
-    if (index !== undefined) indexes.add(index);
-  }
-  for (const literal of binding.literals) literals.add(literal);
-  const text = declaration.file.text;
-  for (const call of declaration.file.parse.symbols.calls) {
-    if (call.range.start < method.range.start || call.range.end > method.range.end) continue;
-    if (
-      call.callSyntax !== 'static' ||
-      call.className !== 'reflection' ||
-      call.methodName !== 'is'
-    ) {
-      continue;
-    }
-    const first = call.arguments[0];
-    if (!first || first.syntax === 'curly') continue;
-    const raw = text.slice(first.contentRange.start, first.contentRange.end);
-    for (const part of splitTopLevelSemicolon(raw)) {
-      const name = parseSimpleVariableName(part.text) ?? part.text.trim();
-      const index = parameterIndexes.get(name);
-      if (index !== undefined) indexes.add(index);
-    }
-  }
-  return { indexes, literals };
-}
-
-function missingVariableReplacement(text: string, range: Range, literal: string): string {
-  const after = text[range.end];
-  const ambiguousAfter = !!after && MISSING_VARIABLE_AMBIGUOUS_AFTER.test(after);
-  const needsBraces =
-    literal.split('.').some((segment) => segment.includes('-')) || ambiguousAfter;
-  return needsBraces ? `\${${literal}}` : `$${literal}`;
-}
-
-interface LocalMethodDeclaration {
-  file: IndexedFile;
-  method: MethodDeclaration;
-}
-
-function localMethodDeclarationsForCall(
-  file: IndexedFile,
-  parsed: ParseResult,
-  call: CallSite,
-): LocalMethodDeclaration[] {
-  const methods: MethodDeclaration[] = [];
-  const addFromClass = (className: string | undefined): void => {
-    if (!className) return;
-    for (const method of parsed.symbols.methods) {
-      if (method.implicitMain || method.className !== className || method.name !== call.methodName) {
-        continue;
-      }
-      methods.push(method);
-    }
-  };
-  const enclosing = parsed.enclosingMethod(call.range.start);
-  const enclosingClass = enclosing && !enclosing.implicitMain ? enclosing.className : undefined;
-  if (call.callSyntax === 'main') {
-    addFromClass(enclosingClass);
-    addFromClass('MAIN');
-  } else if (call.callSyntax === 'method') {
-    const receiver = call.receiverSegments?.[0] ?? call.receiverName;
-    if (receiver === 'self' || receiver === 'this' || receiver === 'aThis') {
-      addFromClass(enclosingClass);
-    }
-  } else {
-    addFromClass(call.className);
-  }
-  const unique = new Map<number, MethodDeclaration>();
-  for (const method of methods) unique.set(method.range.start, method);
-  return [...unique.values()].map((method) => ({ file, method }));
-}
-
-function missingVariableSignDiagnostics(
-  file: IndexedFile,
-  project: ProjectIndex | undefined,
-  parsed: ParseResult,
-  infos: Map<string, MethodLocalInfo>,
-  isCancelled?: CancellationCheck,
-): RuleItem[] {
-  const candidates = collectMissingVariableCandidates(file);
-  if (candidates.length === 0) return [];
-  const text = file.text;
-  const builtinSkip = missingVariableBuiltinSkipRanges(file, parsed);
-  const callSlices = new Map<CallSite, FlattenedCallArgument[]>();
-  const resolutions = new Map<CallSite, ReturnType<ProjectIndex['resolveCall']>>();
-  const callerSlots = new Map<string, MissingVariableCallerSlots>();
-  const classFields = new Map<string, Set<string>>();
-  const variablePathsByMethod = new Map<string, Set<string>>();
-  let variablesIndexed = false;
-  const addPath = (paths: Map<string, Set<string>>, key: string, path: string): void => {
-    if (!path) return;
-    let set = paths.get(key);
-    if (!set) {
-      set = new Set<string>();
-      paths.set(key, set);
-    }
-    set.add(path);
-  };
-  const ensureVariablesIndexed = (): void => {
-    if (variablesIndexed) return;
-    variablesIndexed = true;
-    for (const occurrence of parsed.symbols.variables) {
-      const method = parsed.enclosingMethod(occurrence.range.start);
-      if (!method || !occurrence.rawName) continue;
-      const key = methodKey(method);
-      addPath(variablePathsByMethod, key, [occurrence.rawName, ...occurrence.propertyChain].join('.'));
-      if (
-        ['self', 'this', 'aThis'].includes(occurrence.rawName) &&
-        occurrence.propertyChain.length > 0
-      ) {
-        addPath(variablePathsByMethod, key, occurrence.propertyChain.join('.'));
-        addPath(variablePathsByMethod, key, occurrence.propertyChain[0]!);
-      }
-    }
-  };
-  const fieldsForClass = (className: string): Set<string> => {
-    let names = classFields.get(className);
-    if (names) return names;
-    names = new Set<string>();
-    if (project) {
-      for (const name of project.getKnownFieldNames(className)) names.add(name);
-    }
-    for (const method of parsed.symbols.methods) {
-      if (method.className !== className) continue;
-      if (method.name.startsWith('GET_') || method.name.startsWith('SET_')) {
-        names.add(method.name.slice(4));
-      }
-    }
-    for (const occurrence of parsed.symbols.variables) {
-      if (!['self', 'this', 'aThis'].includes(occurrence.rawName)) continue;
-      if (occurrence.propertyChain.length > 0) names.add(occurrence.propertyChain[0]!);
-    }
-    classFields.set(className, names);
-    return names;
-  };
-  const visiblePaths = new Map<string, Set<string>>();
-  const visiblePathsFor = (method: MethodDeclaration): Set<string> => {
-    const key = methodKey(method);
-    let paths = visiblePaths.get(key);
-    if (paths) return paths;
-    paths = new Set<string>();
-    const info = infos.get(key);
-    if (info) {
-      for (const name of info.localNames) paths.add(name);
-      for (const name of info.declaredNames) paths.add(name);
-    }
-    ensureVariablesIndexed();
-    for (const path of variablePathsByMethod.get(key) ?? []) paths.add(path);
-    if (method.className) {
-      for (const name of fieldsForClass(method.className)) paths.add(name);
-    }
-    for (const name of BUILTIN_NAMES) paths.add(name);
-    paths.add('CLASS');
-    visiblePaths.set(key, paths);
-    return paths;
-  };
-  const globalFields = new Map<string, boolean>();
-  const isKnownGlobalField = (name: string): boolean => {
-    if (!project) return false;
-    let known = globalFields.get(name);
-    if (known === undefined) {
-      known = project.isKnownGlobalField(name);
-      globalFields.set(name, known);
-    }
-    return known;
-  };
-  const declarationBlocks = (
-    declarations: LocalMethodDeclaration[],
-    containing: FlattenedCallArgument[],
-  ): boolean => {
-    for (const declaration of declarations) {
-      const key = `${declaration.file.path}|${declaration.method.range.start}:${declaration.method.range.end}`;
-      let slots = callerSlots.get(key);
-      if (!slots) {
-        slots = missingVariableCallerSlots(declaration);
-        callerSlots.set(key, slots);
-      }
-      for (const slice of containing) {
-        if (slice.syntax === 'curly') continue;
-        if (slots.indexes.has(slice.index)) return true;
-        if (slice.text && slots.literals.has(slice.text)) return true;
-      }
-    }
-    return false;
-  };
-  const items: RuleItem[] = [];
-  for (const candidate of candidates) {
-    if (isCancelled?.()) break;
-    const method = parsed.enclosingMethod(candidate.range.start);
-    if (!method) continue;
-    const visible = visiblePathsFor(method).has(candidate.literal) ||
-      (!candidate.literal.includes('.') && isKnownGlobalField(candidate.literal));
-    if (!visible) continue;
-    if (rangeInsideMerged(builtinSkip, candidate.range.start, candidate.range.end)) continue;
-    let blocked = false;
-    for (const call of parsed.symbols.calls) {
-      if (candidate.range.start < call.range.start || candidate.range.end > call.range.end) {
-        continue;
-      }
-      let slices = callSlices.get(call);
-      if (!slices) {
-        slices = flattenCallArguments(file, call);
-        callSlices.set(call, slices);
-      }
-      const containing = slices.filter(
-        (slice) =>
-          candidate.range.start >= slice.range.start &&
-          candidate.range.end <= slice.range.end,
-      );
-      if (containing.length === 0) continue;
-      if (project) {
-        let resolution = resolutions.get(call);
-        if (!resolution) {
-          resolution = project.resolveCall(file, call);
-          resolutions.set(call, resolution);
-        }
-        if (resolution.projectDeclarations.length > 0) {
-          if (declarationBlocks(resolution.projectDeclarations, containing)) {
-            blocked = true;
-            break;
-          }
-          continue;
-        }
-        if (
-          resolution.catalogClass ||
-          resolution.catalogMethod ||
-          (call.callSyntax === 'main' && LOCAL_BUILTIN_CALL_NAMES.has(call.methodName))
-        ) {
-          continue;
-        }
-      } else if (
-        call.callSyntax === 'main' &&
-        LOCAL_BUILTIN_CALL_NAMES.has(call.methodName)
-      ) {
-        continue;
-      } else {
-        const declarations = localMethodDeclarationsForCall(file, parsed, call);
-        if (declarations.length > 0) {
-          if (declarationBlocks(declarations, containing)) {
-            blocked = true;
-            break;
-          }
-          continue;
-        }
-      }
-      if (containing.some((slice) => slice.syntax !== 'curly')) {
-        blocked = true;
-        break;
-      }
-    }
-    if (blocked) continue;
-    const suggestion = missingVariableReplacement(text, candidate.range, candidate.literal);
-    items.push({
-      range: candidate.range,
-      message: `Строковый литерал «${candidate.literal}» совпадает с переменной $${candidate.literal}; возможно, пропущен $`,
-      data: { suggestion },
-    });
-  }
-  return items;
-}
-
 export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   const { file, project, rules, isCancelled } = context;
   const parsed = file.parse;
@@ -2409,9 +1936,6 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     untaintedJsonHtmlDiagnostics(file, project),
   );
   emitRule('call-vs-construct', () => callVsConstructDiagnostics(file, project));
-  emitRule('missing-variable-sign', () =>
-    missingVariableSignDiagnostics(file, project, parsed, localInfos(), isCancelled),
-  );
   emitRule('method-doc-marker', () => methodDocMarkerDiagnostics(file));
   emitRule('method-doc-args', () => methodDocArgsDiagnostics(file, project));
   emitRule('nolint-directive', () => nolintInfo().diagnostics);

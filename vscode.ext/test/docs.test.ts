@@ -15,7 +15,6 @@ const diagnosticRules = [
   'option-key',
   'untainted-json-html',
   'call-vs-construct',
-  'missing-variable-sign',
   'method-doc-marker',
   'method-doc-args',
   'nolint-directive',

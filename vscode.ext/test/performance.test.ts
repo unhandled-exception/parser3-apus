@@ -200,7 +200,6 @@ describe('hot path caches', () => {
     expect(local['undefined-local']).toBe('off');
     expect(local['implicit-self-field']).toBe('off');
     expect(local['call-vs-construct']).toBe('off');
-    expect(local['missing-variable-sign']).toBe('warning');
     expect(local['option-key']).toBe('warning');
     expect(local['method-doc-marker']).toBe('warning');
     expect(local['method-doc-args']).toBe('warning');
@@ -900,8 +899,6 @@ describe('representative workspace quick fixes', () => {
         '@run[aOptions]',
         '## aOptions.knownOption — известная опция.',
         '  $self.bulkField[1]',
-        '  $lMissingSign.var[1]',
-        '  $result[lMissingSign.var]',
         '  ^self.collect[first;second]',
         ...implicitReads,
         ...optionCalls,
@@ -930,28 +927,11 @@ describe('representative workspace quick fixes', () => {
     expect(diagnostics.length).toBeGreaterThanOrEqual(50);
     const implicit = diagnostics.filter((item) => item.code === 'implicit-self-field');
     expect(implicit).toHaveLength(30);
-    const missingSign = diagnostics.filter((item) => item.code === 'missing-variable-sign');
-    expect(missingSign).toHaveLength(1);
-    expect(missingSign[0]?.message).toContain('lMissingSign.var');
-
     const before = project.getStats();
     const getFiles = vi.spyOn(project, 'getFiles');
     const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
     const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
     try {
-      const missingSignActions = getCodeActionsForFile(
-        project,
-        file,
-        missingSign[0]!.range.start,
-        diagnostics,
-      );
-      expect(
-        missingSignActions.find((action) => action.title === 'Добавить $'),
-      ).toBeDefined();
-      expect(getFiles).not.toHaveBeenCalled();
-      expect(getOrm).not.toHaveBeenCalled();
-      expect(getFields).not.toHaveBeenCalled();
-
       const actions = getCodeActionsForFile(
         project,
         file,

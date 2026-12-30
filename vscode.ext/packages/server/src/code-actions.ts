@@ -733,20 +733,6 @@ function specificDiagnosticQuickFixes(
         },
       });
     }
-  } else if (code === 'missing-variable-sign') {
-    const suggestion = suggestionFromDiagnostic(diagnostic);
-    if (suggestion) {
-      actions.push({
-        title: 'Добавить $',
-        kind: CodeActionKind.QuickFix,
-        diagnostics: [diagnostic],
-        edit: {
-          changes: {
-            [file.uri]: [TextEdit.replace(rangeToLsp(file, range), suggestion)],
-          },
-        },
-      });
-    }
   } else if (code === 'untainted-json-html') {
     const call = file.parse.symbols.calls.find(
       (candidate) =>
