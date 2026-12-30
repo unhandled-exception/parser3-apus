@@ -7,6 +7,7 @@ import {
   extractCommentSignatures,
   parseOperatorDocsFiles,
 } from './doc-metadata';
+import { splitCombinedOperatorsDocs } from './operators-docs';
 import { CatalogLayer, CallSyntax, MethodDefinition, SqlRule } from './types';
 
 const KNOWN_NUMERIC_MACROS: Record<string, number> = {
@@ -817,7 +818,7 @@ export function generateBuiltinCatalog(
   if (options.includeDocumentation !== false) {
     const docMetadata = parseOperatorDocsFiles(
       [
-        readOptional(path.join('parser3', 'operators.txt')),
+        ...splitCombinedOperatorsDocs(readOptional(path.join('docs', 'operators.txt'))),
         readOptional(path.join('docs', 'apus_operators.txt')),
       ],
       lookup,

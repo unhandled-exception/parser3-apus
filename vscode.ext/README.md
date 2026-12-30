@@ -207,13 +207,11 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 и других файлах проекта.
 
 Встроенный слой `builtin.json` генерируется из исходников и документации:
-состав, арность и `callSyntax` берутся из C++-исходников
-(`parser3/src/classes` и `parser3/src/types`), а сигнатуры, параметры, описания
-и документированные опции — из `parser3/operators.txt` и
-`docs/apus_operators.txt`; комментарии `// ^...` над `add_native_method`
-служат запасным источником сигнатуры. Hover по методу каталога показывает
-сигнатуру и описание; `npm run catalog:drift` проверяет актуальность
-`builtin.json`.
+состав, арность и `callSyntax` берутся из C++-исходников (`parser3/src/classes` и `parser3/src/types`), а сигнатуры,
+параметры, описания и документированные опции — из `docs/operators.txt` и `docs/apus_operators.txt`;
+комментарии `// ^...` над `add_native_method` служат запасным источником сигнатуры.
+`docs/operators.txt` и `docs/operators.ru.txt` генерируются из `parser3/operators.*` и `docs/operators_additions.*`.
+Hover по методу каталога показывает сигнатуру и описание; `npm run catalog:drift` проверяет актуальность `builtin.json` и сгенерированных `docs/operators.*`.
 
 Поле `project.useGitignore` (по умолчанию `true`) исключает файлы, покрытые
 `.gitignore` в корне папки workspace и во вложенных каталогах, по полным
@@ -519,12 +517,12 @@ automatically extracted from `^CLASS_PATH.append`/`$CLASS_PATH` in `auto.p`
 and other project files.
 
 The built-in `builtin.json` layer is generated from sources and documentation:
-class/method structure, arity and `callSyntax` come from C++ sources
-(`parser3/src/classes` and `parser3/src/types`), while signatures, parameters,
-descriptions and documented options come from `parser3/operators.txt` and
-`docs/apus_operators.txt`; `// ^...` comments above `add_native_method`
-serve as a signature fallback. Hover on a catalog method shows the signature and
-description; `npm run catalog:drift` checks that `builtin.json` is up to date.
+class/method structure, arity and `callSyntax` come from C++ sources (`parser3/src/classes` and
+`parser3/src/types`), while signatures, parameters, descriptions and documented options come from
+`docs/operators.txt` and `docs/apus_operators.txt`; `// ^...` comments above `add_native_method` serve as a
+signature fallback. `docs/operators.txt` and `docs/operators.ru.txt` are generated from
+`parser3/operators.*` and `docs/operators_additions.*`. Hover on a catalog method shows the signature and
+description; `npm run catalog:drift` checks that `builtin.json` and generated `docs/operators.*` are up to date.
 
 The `project.useGitignore` field (default `true`) excludes files covered by
 `.gitignore` in the workspace folder root and nested directories using full git

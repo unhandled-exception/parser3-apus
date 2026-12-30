@@ -5,10 +5,14 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CatalogManager,
+  checkOperatorsDocsDrift,
+  combineOperatorsDocs,
   generateBuiltinCatalog,
   generateBuiltinSource,
+  generateOperatorsDocs,
   loadCatalog,
   mergeLayers,
+  splitCombinedOperatorsDocs,
   validateCatalog,
   validateLayer,
 } from '@parser3-apus/catalog';
@@ -373,13 +377,13 @@ describe('catalog schema and validation', () => {
       path.join(dir, 'parser3', 'src', 'classes', 'foo.C'),
       `class MFoo: public Methoded {\npublic:\n\tMFoo();\n};\n\nDECLARE_CLASS_VAR(foo, new MFoo);\n\nMFoo::MFoo(): Methoded("foo") {\n\t// ^foo.bar[a;b]\n\tadd_native_method("bar", Method::CT_DYNAMIC, _bar, 1, 2);\n\t// ^foo.baz[[x]] описание baz\n\tadd_native_method("baz", Method::CT_DYNAMIC, _baz, 0, 1);\n\t// ^foo.commentonly[a;b]\n\tadd_native_method("commentonly", Method::CT_DYNAMIC, _commentonly, 1, 2);\n\tadd_native_method("vararg", Method::CT_DYNAMIC, _vararg, 1, 10000);\n\tadd_native_method("multi", Method::CT_DYNAMIC, _multi, 0, 1);\n\tadd_native_method("repeat", Method::CT_DYNAMIC, _repeat, 1, 10000);\n\tadd_native_method("apusdoc", Method::CT_DYNAMIC, _apusdoc, 1, 1);\n\tadd_native_method("openopt", Method::CT_DYNAMIC, _openopt, 0, 0);\n\tadd_native_method("qux", Method::CT_DYNAMIC, _qux, 0, 0);\n}\n\nclass MTable: public Methoded {\npublic:\n\tMTable();\n};\n\nDECLARE_CLASS_VAR(table, new MTable);\n\nMTable::MTable(): Methoded("table") {\n\tadd_native_method("create", Method::CT_DYNAMIC, _create, 1, 3);\n\tadd_native_method("set", Method::CT_DYNAMIC, _set, 1, 3);\n}\n`,
     );
+    const upstreamDocs = `operators\n    ^ghost[] не должно попасть в каталог\n\nfoo\n    ^foo.bar[a;b][[$.limit(1)]]\n        описание bar\n        $.limit[value] default 1 ограничение\n            подробнее о лимите\n        etc\n    ^foo.vararg[a;*rest]\n        вариадический метод\n    ^foo.repeat[a;value...]\n        вариадический метод из документации\n    ^foo.multi[\n        $.first(true)  первый флаг\n                       вторая строка флага\n    ]\n        многострочный метод\n    ^other.qux[]\n        чужой класс не должен привязаться\n    ^foo.ghost[]\n        фантомный метод\n`;
+    const additionsDocs = `apus_operators_additions\n    test additions\n\nfoo\n    ^foo.bar[a;b]\n        apus bar\n        $.extra[value] default x\n    ^foo.apusdoc[value]\n        apus описание\n        $.mode[gcm|cbc] default gcm\n    ^foo.openopt[]\n        открытая опция\n        $.mode[] и т. д.\n`;
+    fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), upstreamDocs);
+    fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.txt'), additionsDocs);
     fs.writeFileSync(
-      path.join(dir, 'parser3', 'operators.txt'),
-      `operators\n    ^ghost[] не должно попасть в каталог\n\nfoo\n    ^foo.bar[a;b][[$.limit(1)]]\n        описание bar\n        $.limit[value] default 1 ограничение\n            подробнее о лимите\n        etc\n    ^foo.vararg[a;*rest]\n        вариадический метод\n    ^foo.repeat[a;value...]\n        вариадический метод из документации\n    ^foo.multi[\n        $.first(true)  первый флаг\n                       вторая строка флага\n    ]\n        многострочный метод\n    ^other.qux[]\n        чужой класс не должен привязаться\n    ^foo.ghost[]\n        фантомный метод\n`,
-    );
-    fs.writeFileSync(
-      path.join(dir, 'docs', 'apus_operators.txt'),
-      `foo\n    ^foo.bar[a;b]\n        apus bar\n        $.extra[value] default x\n    ^foo.apusdoc[value]\n        apus описание\n        $.mode[gcm|cbc] default gcm\n    ^foo.openopt[]\n        открытая опция\n        $.mode[] и т. д.\n`,
+      path.join(dir, 'docs', 'operators.txt'),
+      combineOperatorsDocs(upstreamDocs, additionsDocs),
     );
     const generated = generateBuiltinSource(dir);
     const layer = JSON.parse(generated);
@@ -453,13 +457,13 @@ describe('catalog schema and validation', () => {
       path.join(dir, 'parser3', 'src', 'classes', 'demo.C'),
       `class MDemo: public Methoded {\npublic:\n\tMDemo();\n};\n\nDECLARE_CLASS_VAR(demo, new MDemo);\n\nMDemo::MDemo(): Methoded("demo") {\n\tadd_native_method("run", Method::CT_DYNAMIC, _run, 0, 1);\n}\n\nclass MTable: public Methoded {\npublic:\n\tMTable();\n};\n\nDECLARE_CLASS_VAR(table, new MTable);\n\nMTable::MTable(): Methoded("table") {\n\tadd_native_method("create", Method::CT_DYNAMIC, _create, 1, 3);\n\tadd_native_method("set", Method::CT_DYNAMIC, _set, 1, 3);\n}\n`,
     );
+    const upstreamDocs = `demo\n    ^demo.run[options]\n        old description\n        $.first[]\n        ...\n`;
+    const additionsDocs = `apus_operators_additions\n    test additions\n\ndemo\n    ^demo.run[]\n        options only\n        description override\n        new description\n        $.second[] second option\n        $.first[] first option\n        options closed\n`;
+    fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), upstreamDocs);
+    fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.txt'), additionsDocs);
     fs.writeFileSync(
-      path.join(dir, 'parser3', 'operators.txt'),
-      `demo\n    ^demo.run[options]\n        old description\n        $.first[]\n        ...\n`,
-    );
-    fs.writeFileSync(
-      path.join(dir, 'docs', 'apus_operators.txt'),
-      `demo\n    ^demo.run[]\n        options only\n        description override\n        new description\n        $.second[] second option\n        $.first[] first option\n        options closed\n`,
+      path.join(dir, 'docs', 'operators.txt'),
+      combineOperatorsDocs(upstreamDocs, additionsDocs),
     );
     const layer = JSON.parse(generateBuiltinSource(dir));
     const demo = layer.classes.find((c: { name: string }) => c.name === 'demo');
@@ -541,6 +545,79 @@ describe('catalog schema and validation', () => {
     expect(generateBuiltinSource(path.resolve(root, '..'))).toBe(
       generateBuiltinSource(path.resolve(root, '..')),
     );
+  });
+
+  it('generates full operators docs from upstream and additions deterministically', () => {
+    const dir = tmpDir();
+    fs.mkdirSync(path.join(dir, 'parser3'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    const upstream = 'upstream\n    ^demo.run[]\n        old\n';
+    const additions = 'apus_operators_additions\n    test additions\n\ndemo\n    ^demo.run[]\n        new\n';
+    const upstreamRu = 'upstream ru\n    ^demo.run[]\n        старое\n';
+    const additionsRu = 'apus_operators_additions\n    тестовые дополнения\n\ndemo\n    ^demo.run[]\n        новое\n';
+    fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), upstream);
+    fs.writeFileSync(path.join(dir, 'parser3', 'operators.ru.txt'), upstreamRu);
+    fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.txt'), additions);
+    fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.ru.txt'), additionsRu);
+
+    const generated = generateOperatorsDocs(dir);
+    expect(generated).toEqual(generateOperatorsDocs(dir));
+    expect(generated.map((file) => file.relativePath)).toEqual([
+      'docs/operators.txt',
+      'docs/operators.ru.txt',
+    ]);
+    const expectedEn = combineOperatorsDocs(upstream, additions);
+    const expectedRu = combineOperatorsDocs(upstreamRu, additionsRu);
+    expect(generated[0]!.content).toBe(expectedEn);
+    expect(generated[1]!.content).toBe(expectedRu);
+    expect(splitCombinedOperatorsDocs(expectedEn)).toEqual([upstream, additions]);
+    expect(splitCombinedOperatorsDocs(expectedRu)).toEqual([upstreamRu, additionsRu]);
+  });
+
+  it('detects operators docs drift for upstream, additions and generated files', () => {
+    const setup = () => {
+      const dir = tmpDir();
+      fs.mkdirSync(path.join(dir, 'parser3'), { recursive: true });
+      fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), 'upstream\n');
+      fs.writeFileSync(path.join(dir, 'parser3', 'operators.ru.txt'), 'upstream ru\n');
+      fs.writeFileSync(
+        path.join(dir, 'docs', 'operators_additions.txt'),
+        'apus_operators_additions\n    additions\n',
+      );
+      fs.writeFileSync(
+        path.join(dir, 'docs', 'operators_additions.ru.txt'),
+        'apus_operators_additions\n    дополнения\n',
+      );
+      for (const file of generateOperatorsDocs(dir)) {
+        fs.writeFileSync(path.join(dir, file.relativePath), file.content);
+      }
+      return dir;
+    };
+
+    const clean = setup();
+    expect(checkOperatorsDocsDrift(clean)).toEqual([]);
+
+    const changedUpstream = setup();
+    fs.appendFileSync(path.join(changedUpstream, 'parser3', 'operators.txt'), 'changed\n');
+    expect(checkOperatorsDocsDrift(changedUpstream).map((item) => item.relativePath)).toEqual([
+      'docs/operators.txt',
+    ]);
+
+    const changedAdditions = setup();
+    fs.appendFileSync(
+      path.join(changedAdditions, 'docs', 'operators_additions.ru.txt'),
+      'изменено\n',
+    );
+    expect(checkOperatorsDocsDrift(changedAdditions).map((item) => item.relativePath)).toEqual([
+      'docs/operators.ru.txt',
+    ]);
+
+    const staleGenerated = setup();
+    fs.writeFileSync(path.join(staleGenerated, 'docs', 'operators.txt'), 'stale\n');
+    expect(checkOperatorsDocsDrift(staleGenerated).map((item) => item.relativePath)).toEqual([
+      'docs/operators.txt',
+    ]);
   });
 
   it('reports schema errors with JSON pointers and rejects unknown fields, duplicates and bad regex', () => {
