@@ -158,25 +158,31 @@
     "keybindings": [
       {
         "command": "parser3-apus.indentCommentAware",
-        "key": "cmd+]",
-        "mac": "cmd+]",
+        "key": "cmd+[BracketRight]",
+        "mac": "cmd+[BracketRight]",
         "when": "editorTextFocus && isMac && editorLangId == parser3 && config.parser3-apus.indent.commentAware"
       },
       {
         "command": "parser3-apus.outdentCommentAware",
-        "key": "cmd+[",
-        "mac": "cmd+[",
+        "key": "cmd+[BracketLeft]",
+        "mac": "cmd+[BracketLeft]",
         "when": "editorTextFocus && isMac && editorLangId == parser3 && config.parser3-apus.indent.commentAware"
       },
       {
         "command": "parser3-apus.indentCommentAware",
-        "key": "ctrl+]",
+        "key": "ctrl+[BracketRight]",
         "when": "editorTextFocus && !isMac && editorLangId == parser3 && config.parser3-apus.indent.commentAware"
       },
       {
         "command": "parser3-apus.outdentCommentAware",
-        "key": "ctrl+[",
+        "key": "ctrl+[BracketLeft]",
         "when": "editorTextFocus && !isMac && editorLangId == parser3 && config.parser3-apus.indent.commentAware"
+      },
+      {
+        "command": "editor.action.quickFix",
+        "key": "ctrl+[Period]",
+        "mac": "cmd+[Period]",
+        "when": "editorTextFocus && editorLangId == parser3 && editorHasCodeActionsProvider && !editorReadonly"
       }
     ],
     "configuration": {

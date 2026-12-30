@@ -78,10 +78,14 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
   (`lineComment: { "comment": "#", "noIndent": true }`, `blockComment` не
   объявлен) ставит `#` в колонку 0; inline-комментарии `#` добавляются
   вручную, а `^rem{...}` подсвечивается как `comment`. Comment-aware отступы
-  (`Cmd+]`/`Cmd+[` на macOS, `Ctrl+]`/`Ctrl+[` на Windows/Linux) сохраняют
-  маркеры `#`, `##`, `###` в колонке 0, учитывают отступ после `# ` и `## `,
-  не трогают `#@...` и декоративные линейки; настройка —
-  `parser3-apus.indent.commentAware`, `Tab`/`Shift+Tab` не переопределяются.
+  (`Cmd+]`/`Cmd+[` на macOS, `Ctrl+]`/`Ctrl+[` на Windows/Linux — независимо
+  от раскладки клавиатуры) сохраняют маркеры `#`, `##`, `###` в колонке 0,
+  учитывают отступ после `# ` и `## `, не трогают `#@...` и декоративные
+  линейки; настройка — `parser3-apus.indent.commentAware`,
+  `Tab`/`Shift+Tab` не переопределяются. Quick Fix для Parser3
+  (`Cmd+.`/`Ctrl+.`) тоже привязан скан-кодом `[Period]` и работает в любой
+  раскладке; для других языков это встроенный биндинг VS Code, его можно
+  переопределить в `keybindings.json` через `[Period]`.
 - Семантические токены LSP используют стандартные типы и не требуют
   собственной темы: подсвечиваются классы, методы, параметры, переменные,
   свойства, директивы `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`, управляющие вызовы
@@ -392,10 +396,14 @@ file.
   (`lineComment: { "comment": "#", "noIndent": true }`, `blockComment` is not
   declared) put `#` in column 0; inline `#` comments are added manually, and
   `^rem{...}` is highlighted as `comment`. Comment-aware indentation
-  (`Cmd+]`/`Cmd+[` on macOS, `Ctrl+]`/`Ctrl+[` on Windows/Linux) keeps `#`,
-  `##` and `###` markers in column 0, indents after `# ` and `## `, and leaves
-  `#@...` and decorative rules alone; the setting is
-  `parser3-apus.indent.commentAware`, and `Tab`/`Shift+Tab` are not overridden.
+  (`Cmd+]`/`Cmd+[` on macOS, `Ctrl+]`/`Ctrl+[` on Windows/Linux, regardless
+  of keyboard layout) keeps `#`, `##` and `###` markers in column 0, indents
+  after `# ` and `## `, and leaves `#@...` and decorative rules alone; the
+  setting is `parser3-apus.indent.commentAware`, and `Tab`/`Shift+Tab` are not
+  overridden. The Parser3 Quick Fix shortcut (`Cmd+.`/`Ctrl+.`) also uses the
+  `[Period]` scan code and works in any layout; for other languages VS Code's
+  built-in binding is unchanged and can be overridden in `keybindings.json`
+  with `[Period]`.
 - LSP semantic tokens use standard types only and need no custom theme: classes,
   methods, parameters, variables, properties, `@CLASS`/`@USE`/`@BASE`/`@OPTIONS`
   directives, control calls `^if`/`^eval`, static fields `$Class:field`/`${Class:field}`
