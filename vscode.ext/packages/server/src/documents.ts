@@ -11,7 +11,7 @@ export interface DocumentState {
   parsed?: ParseResult;
   dirty: boolean;
   generation: number;
-  timer?: NodeJS.Timeout;
+  timer?: NodeJS.Timeout | undefined;
 }
 
 export type ParseCallback = (uri: string, text: string, parsed: ParseResult) => void;

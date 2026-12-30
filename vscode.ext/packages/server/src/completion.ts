@@ -87,7 +87,7 @@ function foreachScopesFor(file: IndexedFile): ForeachScope[] {
 }
 
 interface CompletionOptions {
-  isCancelled?: CancellationCheck;
+  isCancelled?: CancellationCheck | undefined;
 }
 
 function docsAbove(file: IndexedFile, offset: number): string | undefined {
@@ -476,7 +476,7 @@ function directiveItems(names: string[], detailPrefix: string): CompletionItem[]
 
 interface VariableItemsOptions {
   includeTemplateContext?: boolean;
-  isCancelled?: CancellationCheck;
+  isCancelled?: CancellationCheck | undefined;
   insertDollar?: boolean;
 }
 
@@ -548,7 +548,7 @@ function variableItems(
   }));
 }
 
-function staticValueDetail(types: StaticValue[]): string | undefined {
+function staticValueDetail(types: StaticValue[]): string {
   const parts: string[] = [];
   for (const type of types) {
     if (type.kind === 'class') {

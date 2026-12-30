@@ -34,7 +34,7 @@ interface ActiveClient {
   client: LanguageClient;
   label: string;
   commandLine: string;
-  process?: cp.ChildProcess;
+  process?: cp.ChildProcess | undefined;
 }
 
 let lifecycle: ClientLifecycle<ActiveClient> | undefined;

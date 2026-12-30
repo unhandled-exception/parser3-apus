@@ -100,7 +100,7 @@ function stripComments(source: string): string {
 
 interface MacroDef {
   name: string;
-  params?: string[];
+  params?: string[] | undefined;
   body: string;
 }
 

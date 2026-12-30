@@ -168,7 +168,7 @@ export interface TemplateContextKey {
   name: string;
   range: Range;
   hitRange: Range;
-  targetPath?: string;
+  targetPath?: string | undefined;
 }
 
 export interface TemplateRenderSite {
@@ -8252,7 +8252,7 @@ export class WorkspaceManager {
   }
 
   /** Разрешить file URI в его текст и проект. */
-  locate(uri: string): { file?: IndexedFile; project?: ProjectIndex } {
+  locate(uri: string): { file?: IndexedFile; project?: ProjectIndex | undefined } {
     const file = this.findFileByUri(uri);
     if (!file) {
       const canonical = canonicalUriPath(uri);

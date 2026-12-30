@@ -131,7 +131,7 @@ function isSqlBranchCall(node: CstNode): boolean {
 
 export interface BuildProjectionOptions {
   /** Имена переменных, строковые значения которых проецируются как SQL. */
-  resultVariables?: readonly string[];
+  resultVariables?: readonly string[] | undefined;
 }
 
 /**
