@@ -2,7 +2,7 @@
 
 This document defines how changes in `vscode.ext/` keep the extension and the embedded language server fast on large PF2 workspaces (for example `aquila2-git + pf2`). It applies to the extension host code, the LSP server, the Parser3 parser and the project index.
 
-Hot paths are diagnostics, `textDocument/codeAction`, hover, navigation, rename, semantic tokens, workspace indexing, metadata updates, `publishDiagnostics`, and anything called from those paths.
+Hot paths are diagnostics, `textDocument/codeAction`, hover, navigation, `textDocument/documentLink`, rename, semantic tokens, workspace indexing, metadata updates, `publishDiagnostics`, and anything called from those paths.
 
 ## Before changing a hot path
 
