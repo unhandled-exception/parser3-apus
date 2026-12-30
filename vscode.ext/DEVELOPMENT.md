@@ -52,9 +52,10 @@ cd vscode.ext && npm run test:all
   на синтетическом workspace (после `npm run build`; число файлов задаётся
   `BENCH_FILES`, `BENCH_IGNORED`, `BENCH_SUFFIX_QUERIES`);
 - `npm run catalog:generate` — перегенерировать
-  `packages/catalog/src/builtin.json`: структура берётся из
-  `../parser3/src/classes/*.C` и `../parser3/src/types/*.h`, сигнатуры,
-  описания и опции — из `../parser3/operators.txt` и `../docs/apus_operators.txt`,
+  `packages/catalog/src/builtin.json`:
+  структура берётся из `../parser3/src/classes/*.C` и `../parser3/src/types/*.h`,
+  сигнатуры, описания и опции — из `../parser3/operators.txt`,
+  `../docs/operators_additions.txt` и `../docs/apus_operators.txt`;
   запасная сигнатура — из комментариев `// ^...` над `add_native_method`.
 - `npm run catalog:drift` — упасть, если закоммиченный builtin-снимок
   расходится с C++-регистрациями и документацией.

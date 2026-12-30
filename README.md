@@ -15,7 +15,7 @@
 | `apus/crypto` | Аутентифицированное шифрование AES-GCM и AES-CBC, ГОСТ Кузнечик-MGM, конверт P3C, HKDF-SHA256, дайджесты и HMAC, включая Стрибог-256/512, Argon2id, генерация секретов и паролей, `tokenInfo`, поле `${apus/crypto:versions}` | [`docs/crypto.md`](docs/crypto.md) |
 | `apus/legacy` | Временный мост миграции legacy ciphertext: `pgAESEncrypt` и `pgAESDecrypt` для данных `aes-tool` и `pgcrypto` | [`docs/legacy.md`](docs/legacy.md) |
 
-Краткий справочник сигнатур в формате `operators`: [`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt), [`docs/apus_operators.txt`](docs/apus_operators.txt).
+Справочники в формате `operators`: [`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt), [`docs/apus_operators.txt`](docs/apus_operators.txt) — классы и методы форка Apus; [`docs/operators_additions.ru.txt`](docs/operators_additions.ru.txt), [`docs/operators_additions.txt`](docs/operators_additions.txt) — уточнения, закрытые наборы опций и добавления встроенных классов.
 
 ### Правки в классах ядра Parser3
 
@@ -23,7 +23,7 @@
 
 | Класс | Что изменено | Документация |
 |---|---|---|
-| `string` | Добавлены `startswith`, `endswith`, `removeprefix` и `removesuffix` — проверка и удаление префикса/суффикса строки; `startswith`/`endswith` поддерживают массив вариантов | [`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt), [`docs/apus_operators.txt`](docs/apus_operators.txt) |
+| `string` | Добавлены `startswith`, `endswith`, `removeprefix` и `removesuffix` — проверка и удаление префикса/суффикса строки; `startswith`/`endswith` поддерживают массив вариантов | [`docs/operators_additions.ru.txt`](docs/operators_additions.ru.txt), [`docs/operators_additions.txt`](docs/operators_additions.txt) |
 
 ### Классы на Parser3
 
@@ -139,7 +139,8 @@ git pull --ff-only
 - [`docs/crypto.md`](docs/crypto.md) — класс `apus/crypto`.
 - [`docs/legacy.md`](docs/legacy.md) — класс `apus/legacy`.
 - [`docs/apus-script.md`](docs/apus-script.md) — скрипт `apus`: сборка, тесты, упаковка, версия.
-- [`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt), [`docs/apus_operators.txt`](docs/apus_operators.txt) — справочник встроенных классов и методов.
+- [`docs/apus_operators.ru.txt`](docs/apus_operators.ru.txt), [`docs/apus_operators.txt`](docs/apus_operators.txt) — справочник классов и методов форка Apus.
+- [`docs/operators_additions.ru.txt`](docs/operators_additions.ru.txt), [`docs/operators_additions.txt`](docs/operators_additions.txt) — уточнения, закрытые наборы опций и добавления встроенных классов Parser3.
 - [`docs/development.md`](docs/development.md) — разработка: ветки и PR, сборка, тесты, CI, релизы.
 - [`vscode.ext/README.md`](vscode.ext/README.md) — расширение VS Code и LSP-сервер.
 - [`skills/README.md`](skills/README.md) — скиллы для агентов.

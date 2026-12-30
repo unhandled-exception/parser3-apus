@@ -818,6 +818,7 @@ export function generateBuiltinCatalog(
     const docMetadata = parseOperatorDocsFiles(
       [
         readOptional(path.join('parser3', 'operators.txt')),
+        readOptional(path.join('docs', 'operators_additions.txt')),
         readOptional(path.join('docs', 'apus_operators.txt')),
       ],
       lookup,

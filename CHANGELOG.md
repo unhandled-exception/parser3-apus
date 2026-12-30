@@ -28,6 +28,12 @@
   (релизные архивы собираются с `--lto`); `unit/test_version.C` и
   `unit/test_version_lto.C` проверяют согласованность макроса и токена в обоих
   состояниях (#671).
+- Справочник операторов разделён: `docs/apus_operators.*` содержит только
+  классы и методы форка, `docs/operators_additions.*` — уточнения, закрытые
+  наборы опций и добавления для встроенных классов. Генератор каталога
+  читает `parser3/operators.txt`, `docs/operators_additions.txt` и
+  `docs/apus_operators.txt`, а `npm run catalog:drift` проверяет актуальность
+  `builtin.json` (#678).
 
 ## [0.7.1] - 2026-12-29
 
