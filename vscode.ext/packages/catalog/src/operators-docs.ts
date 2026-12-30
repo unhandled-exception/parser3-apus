@@ -1,8 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-export const OPERATORS_ADDITIONS_HEADER = 'apus_operators_additions';
-
 interface OperatorsDocsTarget {
   relativePath: string;
   upstreamPath: string;
@@ -36,20 +34,10 @@ export function combineOperatorsDocs(upstream: string, additions: string): strin
   return `${ensureTrailingNewline(upstream)}\n${ensureTrailingNewline(body)}`;
 }
 
-export function splitCombinedOperatorsDocs(text: string): string[] {
-  const marker = `\n${OPERATORS_ADDITIONS_HEADER}\n`;
-  const index = text.indexOf(marker);
-  if (index < 0) return [text];
-  return [text.slice(0, index), text.slice(index + 1)];
-}
-
 export function generateOperatorsDocs(root: string): OperatorsDocsFile[] {
   return OPERATORS_DOCS_TARGETS.map(({ relativePath, upstreamPath, additionsPath }) => {
     const upstream = fs.readFileSync(path.join(root, upstreamPath), 'utf8');
     const additions = fs.readFileSync(path.join(root, additionsPath), 'utf8');
-    if (!additions.startsWith(`${OPERATORS_ADDITIONS_HEADER}\n`)) {
-      throw new Error(`${additionsPath} must start with "${OPERATORS_ADDITIONS_HEADER}"`);
-    }
     return { relativePath, content: combineOperatorsDocs(upstream, additions) };
   });
 }

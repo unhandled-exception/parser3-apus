@@ -13,7 +13,5 @@ export {
   checkOperatorsDocsDrift,
   combineOperatorsDocs,
   generateOperatorsDocs,
-  OPERATORS_ADDITIONS_HEADER,
-  splitCombinedOperatorsDocs,
 } from './operators-docs';
 export type { OperatorsDocsFile } from './operators-docs';

@@ -54,8 +54,7 @@ cd vscode.ext && npm run test:all
 - `npm run catalog:generate` — перегенерировать
   `packages/catalog/src/builtin.json` и `../docs/operators.txt`/`.ru.txt`:
   структура берётся из `../parser3/src/classes/*.C` и `../parser3/src/types/*.h`,
-  сигнатуры, описания и опции — из `../docs/operators.txt` и
-  `../docs/apus_operators.txt`, а `../docs/operators.*` собираются из
+  сигнатуры, описания и опции — из `../parser3/operators.txt`, `../docs/operators_additions.txt` и `../docs/apus_operators.txt`, а `../docs/operators.*` собираются из
   `../parser3/operators.*` и `../docs/operators_additions.*`; запасная
   сигнатура — из комментариев `// ^...` над `add_native_method`.
 - `npm run catalog:drift` — упасть, если закоммиченный builtin-снимок или

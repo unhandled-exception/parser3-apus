@@ -1529,8 +1529,8 @@ MAIN
 
 $Id: operators.ru.txt,v 1.283 2026/12/27 13:47:40 moko Exp $
 
-apus_operators_additions
-    уточнения, закрытые наборы опций и статические поля для встроенных классов Parser3
+Дополнения Apus для встроенных классов Parser3
+    уточнения, закрытые наборы опций и добавления форка для встроенных классов Parser3
     маркеры overlay: `options closed` закрывает открытый набор опций upstream; `options only` сохраняет сигнатуру и параметры upstream; `description override` заменяет описание метода upstream
     источник для сгенерированного docs/operators.ru.txt; английская версия: docs/operators_additions.txt
 

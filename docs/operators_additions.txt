@@ -1,5 +1,5 @@
-apus_operators_additions
-    clarifications, closed option sets and static fields for built-in Parser3 classes
+Apus additions for built-in Parser3 classes
+    clarifications, closed option sets and fork additions for built-in Parser3 classes
     overlay markers: `options closed` closes an upstream open option set; `options only` keeps upstream signature and parameters; `description override` replaces the upstream method description
     source for generated docs/operators.txt; Russian version: docs/operators_additions.ru.txt
 
