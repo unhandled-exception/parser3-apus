@@ -3,7 +3,6 @@ import {
   CallSite,
   ClassDeclaration,
   ClassReference,
-  CstChild,
   CstNode,
   IncludeCall,
   IncludeDirective,
@@ -555,7 +554,7 @@ export class Parser {
       }
       if (ch === '^') {
         this.emitLiteralSegment(segmentStart, this.pos, env === 'text');
-        this.parseCaret(env === 'curly' || env === 'square' ? 'code' : 'text');
+        this.parseCaret();
         segmentStart = this.pos;
         continue;
       }
@@ -658,7 +657,7 @@ export class Parser {
         continue;
       }
       if (ch === '^') {
-        this.parseCaret('expression');
+        this.parseCaret();
         continue;
       }
       if (ch === '"' || ch === "'") {
@@ -810,7 +809,7 @@ export class Parser {
     while (this.pos < this.n) {
       const ch = this.text[this.pos];
       if (ch === '^') {
-        this.parseCaret('expression');
+        this.parseCaret();
         continue;
       }
       if (ch === '$') {
@@ -1098,7 +1097,7 @@ export class Parser {
     return node;
   }
 
-  private parseCaret(env: 'text' | 'code' | 'expression'): void {
+  private parseCaret(): void {
     const start = this.pos;
     // Сначала экранирования: ^^, ^$, ^;, ^{, ^}, ^#HH, ...
     const next = this.text[this.pos + 1];

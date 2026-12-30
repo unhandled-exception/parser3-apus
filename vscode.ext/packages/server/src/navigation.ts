@@ -387,7 +387,6 @@ function collectCoreReferences(
 
 function coreCallAt(
   project: ProjectIndex,
-  file: IndexedFile,
   call: CallSite,
   segment: number,
 ): boolean {
@@ -397,19 +396,6 @@ function coreCallAt(
   if (normalized !== 'core') return false;
   const owner = call.enclosingMethod?.className;
   return !!owner && project.isModelChainClass(owner);
-}
-
-function variableTargetAt(
-  project: ProjectIndex,
-  file: IndexedFile,
-  offset: number,
-  isCancelled?: CancellationCheck,
-): { index: VariableIndex; target: VariableTarget } | undefined {
-  if (!mayHaveVariableAt(file, offset)) return undefined;
-  const index = buildVariableIndex(project, isCancelled);
-  if (!index) return undefined;
-  const target = findVariableTargetAt(index, file, offset);
-  return target ? { index, target } : undefined;
 }
 
 function classReferences(
@@ -506,7 +492,6 @@ function occurrenceRoleAt(file: IndexedFile, offset: number): 'read' | 'write' {
 }
 
 function explicitDefinitionLocations(
-  project: ProjectIndex,
   resolution: ReturnType<ProjectIndex['resolveClassProperty']>,
   role: 'read' | 'write',
 ): TextRangeLocation[] {
@@ -602,7 +587,7 @@ function propertyResolutionDefinitionLocations(
 ): TextRangeLocation[] | undefined {
   if (resolution.explicit) {
     return dedupeLocationsOrdered(
-      explicitDefinitionLocations(project, resolution, 'read'),
+      explicitDefinitionLocations(resolution, 'read'),
     );
   }
   if (!resolutionHasTargets(resolution)) return undefined;
@@ -824,7 +809,6 @@ function collectResolutionReferences(
 }
 
 function staticFieldTargetDefinitionLocations(
-  project: ProjectIndex,
   target: StaticFieldTarget,
 ): TextRangeLocation[] {
   if (target.origin !== 'project') return [];
@@ -866,7 +850,7 @@ function staticFieldDefinitionsAt(
   if (hit.part === 'field') {
     const target = project.resolveStaticField(file, hit.occurrence);
     if (!target) return [];
-    return staticFieldTargetDefinitionLocations(project, target);
+    return staticFieldTargetDefinitionLocations(target);
   }
   const resolution = project.resolveStaticFieldPathSegment(
     file,
@@ -874,7 +858,7 @@ function staticFieldDefinitionsAt(
     hit.segmentIndex ?? 0,
   );
   if (resolution.explicit) {
-    return dedupeLocations(explicitDefinitionLocations(project, resolution, 'read'));
+    return dedupeLocations(explicitDefinitionLocations(resolution, 'read'));
   }
   if (!resolutionHasTargets(resolution)) return [];
   const index = resolution.fields.length > 0 ? buildVariableIndex(project, isCancelled) : undefined;
@@ -1125,7 +1109,7 @@ function collectDefinition(
         propertyHit.index === propertyHit.occurrence.propertyChain.length - 1
           ? 'write'
           : 'read';
-      return dedupeLocations(explicitDefinitionLocations(project, resolution, role));
+      return dedupeLocations(explicitDefinitionLocations(resolution, role));
     }
     if (resolutionHasTargets(resolution)) {
       return dedupeLocationsOrdered(
@@ -1165,7 +1149,7 @@ function collectDefinition(
       const resolution = project.resolveClassProperty(parts.className, parts.name);
       if (resolution.explicit) {
         return dedupeLocations(
-          explicitDefinitionLocations(project, resolution, occurrenceRoleAt(file, offset)),
+          explicitDefinitionLocations(resolution, occurrenceRoleAt(file, offset)),
         );
       }
     }
@@ -1244,7 +1228,7 @@ function collectDefinition(
     if (coreTargets.length > 0) {
       return coreLocationsForClassesOrFallback(project, coreTargets);
     }
-    if (coreCallAt(project, file, symbol.call, symbol.segment)) {
+    if (coreCallAt(project, symbol.call, symbol.segment)) {
       return dedupeLocations(coreDefinitionLocations(project));
     }
     const resolution = project.resolveCallChainSegment(
@@ -1669,7 +1653,7 @@ function collectReferences(
         collectCoreReferences(project, includeDeclaration, coreTargets, isCancelled),
       );
     }
-    if (coreCallAt(project, file, symbol.call, symbol.segment)) {
+    if (coreCallAt(project, symbol.call, symbol.segment)) {
       return dedupeLocations(collectCoreReferences(project, includeDeclaration, undefined, isCancelled));
     }
     const resolution = project.resolveCallChainSegment(

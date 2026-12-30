@@ -320,7 +320,6 @@ function parseParameterGroup(
         nextVariadic = false;
         continue;
       }
-      const start = i;
       while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_/-]/.test(content[i]!)) i++;
       while (i < content.length && /\s/.test(content[i]!)) i++;
       if (content[i] === '[' || content[i] === '(' || content[i] === '{') {

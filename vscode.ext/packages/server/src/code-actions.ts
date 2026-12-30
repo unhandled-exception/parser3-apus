@@ -42,9 +42,6 @@ import { CancellationCheck } from './util';
 const BASE_DIRECTIVE_PATTERN = /^@BASE(?:\s|$)/;
 const OPTIONS_DIRECTIVE_PATTERN = /^@OPTIONS(?:\s|$)/;
 
-export const DIAGNOSTIC_QUICK_FIX_RULES: ReadonlySet<DiagnosticRuleId> =
-  SUPPRESSIBLE_RULES;
-
 export interface PublishedDiagnosticsSnapshot {
   diagnostics: Diagnostic[];
   text?: string;
@@ -857,20 +854,6 @@ function diagnosticQuickFixes(
     if (isCancelled?.()) return [];
   }
   return actions;
-}
-
-export function getDiagnosticCodeActions(
-  file: IndexedFile,
-  diagnostics: Diagnostic[],
-  position: { line: number; character: number },
-  isCancelled?: CancellationCheck,
-): CodeAction[] {
-  return diagnosticQuickFixes(
-    file,
-    diagnostics,
-    positionToOffset(file.text, position),
-    isCancelled,
-  );
 }
 
 function hasPropertyAccessCandidate(file: IndexedFile, offset: number): boolean {
