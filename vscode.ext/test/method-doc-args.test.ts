@@ -241,6 +241,39 @@ describe('method-doc-args diagnostics', () => {
     expect(docArgDiagnostics(diagnoseWorkspace(ws, filePath, onlyRules('option-key')))).toEqual([]);
   });
 
+  it('treats options forwarded to base and helper calls as used', () => {
+    const { ws, filePath } = setupWorkspace(
+      [
+        '@CLASS',
+        'Base',
+        '@OPTIONS',
+        'locals',
+        '@__init__[aThis;aOptions]',
+        '## aOptions.export — опция базы.',
+        '  $aOptions.export',
+        '  $result[ok]',
+        '',
+        '@CLASS',
+        'Derived',
+        '@BASE',
+        'Base',
+        '@OPTIONS',
+        'locals',
+        '@__init__[aThis;aOptions]',
+        '## aOptions.export — пробрасывается в базу.',
+        '## aOptions.own — читается.',
+        '## aOptions.unused — не используется.',
+        '  ^BASE:__init__[$aThis;$aOptions]',
+        '  $aOptions.own',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const diagnostics = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([18]);
+    expect(diagnostics[0]?.message).toContain('aOptions.unused');
+  });
+
   it('accepts options read through method calls on option values', () => {
     const { ws, filePath } = setupWorkspace(
       [

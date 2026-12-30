@@ -258,7 +258,7 @@ describe('option-key diagnostics for call option arguments', () => {
     const callDiagnostics = diagnostics.filter(
       (item) => item.message.includes('не принимается методом'),
     );
-    expect(callDiagnostics).toHaveLength(7);
+    expect(callDiagnostics).toHaveLength(5);
     const byLine = (line: number) =>
       callDiagnostics.find((item) => item.range.start.line === line)!;
     expect(byLine(24).message).toBe(
@@ -271,41 +271,34 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(
       replace?.edit?.changes?.[pathToFileURL(fs.realpathSync(wrapper)).href]?.[0],
     ).toMatchObject({ newText: 'limit' });
-    expect(byLine(31).message).toBe(
-      'Ключ «anything» не принимается методом @emptyClosed; допустимые: —',
-    );
     expect(diagnostics.some((item) => item.range.start.line === 28)).toBe(false);
+    expect(diagnostics.some((item) => item.range.start.line === 31)).toBe(false);
   });
 
-  it('checks tracked locals and parameters at every call site', () => {
+  it('checks locally introduced literal keys in locals and aliases at every call site', () => {
     const { ws, wrapper } = setup();
     const text = fs.readFileSync(wrapper, 'utf8');
     const diagnostics = diagnose(ws, wrapper).filter(
       (item) => item.message.includes('не принимается методом'),
     );
     const lines = diagnostics.map((item) => item.range.start.line);
-    expect(lines).toEqual([9, 13, 14, 20, 24, 25, 31]);
+    expect(lines).toEqual([13, 14, 20, 24, 25]);
     expect(diagnostics[0]?.message).toBe(
-      'Ключ «otherKey» не принимается методом @method; допустимые: limit, where',
-    );
-    expect(diagnostics[1]?.message).toBe(
       'Ключ «badKey» не принимается методом @method; допустимые: limit, where',
     );
-    expect(diagnostics[2]?.message).toBe(diagnostics[1]?.message);
+    expect(diagnostics[1]?.message).toBe(diagnostics[0]?.message);
     const bodyLine = text.split('\n')[13]!;
     expect(
       bodyLine.slice(
-        diagnostics[1]!.range.start.character,
-        diagnostics[1]!.range.end.character,
+        diagnostics[0]!.range.start.character,
+        diagnostics[0]!.range.end.character,
       ),
     ).toBe('$lOpts');
-    expect(diagnostics[3]?.message).toBe(
+    expect(diagnostics[2]?.message).toBe(
       'Ключ «badAlias» не принимается методом @method; допустимые: limit, where',
     );
-    expect(diagnostics[4]?.message).toContain('Ключ «bogus»');
-    expect(diagnostics[5]?.message).toContain('Ключ «limti»');
-    expect(diagnostics[6]?.message).toContain('Ключ «anything»');
-    expect(diagnostics[6]?.message).toContain('допустимые: —');
+    expect(diagnostics[3]?.message).toContain('Ключ «bogus»');
+    expect(diagnostics[4]?.message).toContain('Ключ «limti»');
   });
 
   it('accepts keys read through method calls on option values in the target method', () => {
@@ -321,6 +314,8 @@ describe('option-key diagnostics for call option arguments', () => {
         'locals',
         '',
         '@parallelChunks[aOptions]',
+        '## aOptions.all(false) — обрабатывать все.',
+        '## aOptions.monthes — месяцы.',
         '  ^if(^aOptions.all.bool(false)){$result[all]}',
         '  ^if(^aOptions.contains[monthes]){$result[monthes]}',
         '  $result[ok]',
@@ -353,6 +348,268 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(diagnostics[0]?.message).toBe(
       'Ключ «bogus» не принимается методом @parallelChunks; допустимые: all, monthes',
     );
+  });
+
+  it('does not reject keys handled by enclosing methods or other callees on pass-through', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'base.p',
+      [
+        '@CLASS',
+        'Base',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@__init__[aThis;aOptions]',
+        '## aOptions.export — экспорт миксина.',
+        '  $aOptions.export',
+        '  $result[ok]',
+        '',
+        '@create[aOptions]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const derived = write(
+      dir,
+      'derived.p',
+      [
+        '@USE',
+        'base.p',
+        '@CLASS',
+        'Derived',
+        '@BASE',
+        'Base',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@__init__[aThis;aOptions]',
+        '## aOptions.exportFields — экспортируемые поля.',
+        '## aOptions.exportModulesProperty(false) — отдавать модули.',
+        '  ^BASE:__init__[$aThis;$aOptions]',
+        '  $self._exportFields[^hash::create[$aOptions.exportFields]]',
+        '  ^if(^aOptions.exportModulesProperty.bool(false)){$result[ok]}',
+        '  $result[ok]',
+        '',
+        '@create[aOptions]',
+        '## aOptions.ownOption — собственная опция.',
+        '  $aOptions.ownOption',
+        '  ^BASE:create[$aOptions]',
+        '  $result[ok]',
+        '',
+        '@_format[aValue;aOptions]',
+        '## aOptions.skipSummaFraction — без дробной части.',
+        '  $result[^aOptions.skipSummaFraction.bool(false)]',
+        '',
+        '@print[aRequest;aOptions]',
+        '## aOptions.fontSize — размер шрифта.',
+        '## aOptions.hideAccounts — скрыть счета.',
+        '  $lFontSize[^ifdef[$aOptions.fontSize]{20pt}]',
+        '  ^if($aOptions.hideAccounts){$result[ok]}',
+        '  $result[^self._format[1;$aOptions]]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    expect(
+      diagnose(ws, derived).filter((item) => item.message.includes('не принимается методом')),
+    ).toEqual([]);
+  });
+
+  it('reports only locally introduced keys not consumed locally or accepted by a recipient', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'helper.p',
+      [
+        '@CLASS',
+        'Helper',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@takeFoo[aOptions]',
+        '## aOptions.foo — ключ foo.',
+        '  $result[^aOptions.foo.int(0)]',
+        '',
+        '@takeBar[aOptions]',
+        '## aOptions.bar — ключ bar.',
+        '  $result[^aOptions.bar.int(0)]',
+        '',
+        '@takeNothing[aOptions]',
+        '## aOptions.allowed — разрешенный ключ.',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'helper.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $lShared[$.foo(1) $.bar(2) $.own(3)]',
+        '  $lShared.own',
+        '  ^Helper:takeFoo[$lShared]',
+        '  ^Helper:takeBar[$lShared]',
+        '  $lBad[$.foo(1) $.bad(2)]',
+        '  $lBad.foo',
+        '  ^Helper:takeFoo[$lBad]',
+        '  ^Helper:takeNothing[$lBad]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([14, 15]);
+    expect(diagnostics.every((item) => item.message.includes('Ключ «bad»'))).toBe(true);
+  });
+
+  it('reports mutated parameter literals and respects documented local keys', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '  $result[^aOptions.limit.int(0)]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@mutate[aOptions]',
+        '  $aOptions.newKey[1]',
+        '  ^Target:method[$aOptions]',
+        '  $result[ok]',
+        '',
+        '@documentedLocal[]',
+        '## lOpts.documentedKey — документированная опция локального хеша.',
+        '  $lOpts[$.documentedKey(1) $.badUnread(2)]',
+        '  ^Target:method[$lOpts]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 15]);
+    expect(diagnostics[0]?.message).toContain('Ключ «newKey» не принимается методом @method');
+    expect(diagnostics[1]?.message).toContain('Ключ «badUnread» не принимается методом @method');
+  });
+
+  it('does not reject keys for undocumented option parameters', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'plain.p',
+      [
+        '@CLASS',
+        'Plain',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@undocumented[aOptions]',
+        '  $aOptions.known',
+        '  $result[ok]',
+        '',
+        '@documented[aOptions]',
+        '## aOptions.allowed — разрешенный ключ.',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'plain.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Plain:undocumented[$.anything(1)]',
+        '  ^Plain:documented[$.bogus(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.range.start.line).toBe(9);
+    expect(diagnostics[0]?.message).toBe(
+      'Ключ «bogus» не принимается методом @documented; допустимые: allowed',
+    );
+  });
+
+  it('checks literal keys against the audited builtin catalog options', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const caller = write(
+      dir,
+      'builtin_options.p',
+      [
+        '@CLASS',
+        'BuiltinOptions',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $lText[value]',
+        '  $lJson[^json:string[$lText;$.one-line(true) $.array[compact] $.customType[$lHandler]]]',
+        '  $lParsed[^json:parse[$lText;$.depthh(1)]]',
+        '  $lCurl[^curl:load[$.url[http://example.com] $.http_version[1.1]]]',
+        '  ^curl:options[$.library[libcurl.so] $.http_version[1.1]]',
+        '  ^curl:options[$.bogus[1]]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([8, 11]);
+    expect(diagnostics[0]?.message).toContain('Ключ «depthh» не принимается методом @parse');
+    expect(diagnostics[1]?.message).toContain('Ключ «bogus» не принимается методом @options');
   });
 
   it('unions partial receiver candidates and skips open candidate sets', () => {

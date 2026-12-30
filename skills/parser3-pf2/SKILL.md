@@ -8,7 +8,7 @@ description: >
   Parser3 — в скилле parser3-apus.
 metadata:
   version: "0.9.0-dev"
-  updated: "2026-12-19"
+  updated: "2026-12-30"
 ---
 
 # PF2: правила для агента
@@ -40,6 +40,10 @@ taint, locals, `$caller`, `^process`, `^try`/`^throw`, reflection и т.д.)
   разбирается); только для временного комментирования блоков.
 - Конструктор `@create[aOptions]` вызывает базовый:
   `^BASE:create[$aOptions]` (или `^BASE:create[$aOptions.tableName;$aOptions]`).
+- Полный хеш `aOptions` пробрасывай по цепочке вызовов и в
+  `^BASE:create[$aOptions]`: каждый уровень документирует и читает свои ключи
+  (`## aOptions.<key>`), а не требует, чтобы каждый вызываемый метод принимал
+  весь хеш.
 - `@static:method[...]` и классы с `@OPTIONS static` вызываются статически:
   `^pfAssert:isTrue[...]`, `^pfString:parseClassDef[...]`.
 - Если метод возвращает одно значение, задай дефолт в `$result[...]` и

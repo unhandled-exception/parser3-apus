@@ -173,6 +173,39 @@ function createSyntheticWorkspace() {
     'src/models/bench_core.p',
     ['@CLASS', 'BenchCore', '@ping[]', '  $result[ok]', ''].join('\n'),
   );
+  const passThroughCalls = [];
+  for (let i = 0; i < 20; i++) {
+    passThroughCalls.push('  ^self.consume[$lForward]', '  ^self.acceptExtra[$lForward]');
+  }
+  const passThroughPath = path.join(root, 'src/models/pass_through.p');
+  writeFile(
+    root,
+    'src/models/pass_through.p',
+    [
+      '@CLASS',
+      'PassThrough',
+      '@OPTIONS',
+      'locals',
+      '@consume[aOptions]',
+      '## aOptions.opt0 — benchmark option.',
+      '## aOptions.opt1 — benchmark option.',
+      '  $aOptions.opt0',
+      '  $aOptions.opt1',
+      '  $result[ok]',
+      '@acceptExtra[aOptions]',
+      '## aOptions.opt0 — benchmark option.',
+      '## aOptions.localExtra — benchmark option.',
+      '  $aOptions.opt0',
+      '  $aOptions.localExtra',
+      '  $result[ok]',
+      '@run[]',
+      '  $lForward[$.opt0(1) $.localExtra(2)]',
+      ...passThroughCalls,
+      '  $result[ok]',
+      '',
+    ].join('\n'),
+  );
+
   writeFile(
     root,
     'src/commands/bench_command.p',
@@ -214,6 +247,7 @@ function createSyntheticWorkspace() {
     roots: [root],
     snapshot: loaded.snapshot,
     targetPath: path.join(root, 'src/models/auth.p'),
+    passThroughPath,
     commandTargetPath: path.join(root, 'src/commands/bench_command.p'),
     cleanup: () => fs.rmSync(parent, { recursive: true, force: true }),
     files,
@@ -454,6 +488,18 @@ async function main() {
     console.log(
       `option-key diagnostics: ${optionKeyDiagnostics.length}; buildVariableIndex=${counters.buildVariableIndex}`,
     );
+    if (fixture.passThroughPath) {
+      const passProject = workspace.findProjectForPath(fixture.passThroughPath);
+      const passFile = passProject?.getFile(fixture.passThroughPath);
+      if (passProject && passFile) {
+        const passDiagnostics = await measure(
+          'collectDiagnostics option-key(pass-through)',
+          () => collectDiagnostics({ file: passFile, project: passProject, rules: optionKeyRules }),
+          repeats,
+        );
+        console.log(`pass-through option-key diagnostics: ${passDiagnostics.length}`);
+      }
+    }
     await measure(
       'collectDiagnostics(all files)',
       () => {

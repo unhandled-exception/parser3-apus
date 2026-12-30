@@ -1,5 +1,6 @@
 apus
-    встроенные классы и методы форка Apus
+    встроенные классы и методы форка Apus, а также уточнения и закрытые наборы опций для встроенных классов Parser3
+    маркеры overlay: `options closed` закрывает открытый набор опций upstream; `description override` заменяет описание метода upstream
     полное руководство: docs/crypto.md; apus/legacy: docs/legacy.md; английская версия: docs/apus_operators.txt
     классы на Parser3 из lab/ (не входят в бинарник): lab/argparse/README.md (apusArgparse), lab/net/README.md (apusNet)
 
@@ -161,3 +162,225 @@ string
         удаляет suffix из конца строки (одно вхождение); возвращает исходную строку, если suffix не найден или пуст
         при совпадении со всей строкой возвращается пустая строка
         сравнение и правила аргумента те же, что у removeprefix
+
+amqp
+    ^amqp.publish[message]
+        $.content_type[string] свойство сообщения content_type
+        $.content_encoding[string] свойство сообщения content_encoding
+        $.delivery_mode[1|2] режим доставки: 1 — без сохранения, 2 — с сохранением
+        $.priority[0..9] приоритет сообщения
+        $.correlation_id[string] свойство сообщения correlation_id
+        $.reply_to[string] очередь для ответа
+        options closed
+    ^amqp.consume[queue]
+        options closed
+
+array
+    ^array.join[array or any hash]
+        $.limit(n) максимум элементов для добавления
+        $.offset(n) сколько элементов пропустить
+        options closed
+    ^array.select[key;value](expression)
+        $.limit(n) максимум выбранных элементов
+        $.reverse(bool) обходить массив в обратном порядке
+        options closed
+    ^array::sql{query}
+        $.bind[hash] значения для плейсхолдеров запроса, см. table::sql
+        options closed
+
+curl
+    ^curl:load[options]
+        description override
+        загружает файл с удалённого сервера; принимаются только перечисленные ниже опции (имена в нижнем регистре без префикса CURLOPT_)
+        $.url[http://URL] URL to load
+        $.timeout[N] timeout in seconds
+        $.ssl_verifypeer[bool] verify the peer certificate
+        $.mode[text|binary] type of the created file
+        $.name[filename] name of the created file
+        $.content-type[...] content type of the created file
+        $.charset[charset] request charset
+        $.response-charset[charset] response charset
+        $.library[libcurl.so.4] libcurl library path
+        $.interface[] $.localport[] $.port[] $.verbose[] $.stderr[] $.maxfilesize[]
+        $.httpauth[] $.userpwd[] $.username[] $.password[] $.useragent[] $.referer[]
+        $.autoreferer[] $.encoding[] $.accept_encoding[] $.followlocation[] $.unrestricted_auth[] $.ipresolve[]
+        $.resolve[] $.post[] $.httpget[] $.nobody[] $.customrequest[] $.postfields[]
+        $.copypostfields[] $.httppost[] $.httpheader[] $.cookie[] $.cookielist[] $.cookiesession[]
+        $.ignore_content_length[] $.http_content_decoding[] $.http_transfer_decoding[] $.maxredirs[] $.postredir[] $.range[]
+        $.timeout_ms[] $.low_speed_limit[] $.low_speed_time[] $.maxconnects[] $.proxy[] $.proxyport[]
+        $.proxytype[] $.httpproxytunnel[] $.proxyuserpwd[] $.proxyauth[] $.fresh_connect[] $.forbid_reuse[]
+        $.connecttimeout[] $.connecttimeout_ms[] $.failonerror[] $.sslcert[] $.sslcerttype[] $.sslkey[]
+        $.sslkeytype[] $.keypasswd[] $.sslengine[] $.sslengine_default[] $.issuercert[] $.crlfile[]
+        $.cainfo[] $.capath[] $.ssl_verifyhost[] $.ssl_cipher_list[] $.ssl_sessionid_cache[] $.sslversion[]
+        $.http_version[]
+        options closed
+    ^curl:options[options]
+        description override
+        задаёт опции для последующих вызовов ^curl:load в сессии; путь к libcurl указывается до его загрузки; принимаются только перечисленные ниже опции (имена в нижнем регистре без префикса CURLOPT_)
+        $.url[] $.interface[] $.localport[] $.port[] $.verbose[] $.stderr[]
+        $.maxfilesize[] $.httpauth[] $.userpwd[] $.username[] $.password[] $.useragent[]
+        $.referer[] $.autoreferer[] $.encoding[] $.accept_encoding[] $.followlocation[] $.unrestricted_auth[]
+        $.ipresolve[] $.resolve[] $.post[] $.httpget[] $.nobody[] $.customrequest[]
+        $.postfields[] $.copypostfields[] $.httppost[] $.httpheader[] $.cookie[] $.cookielist[]
+        $.cookiesession[] $.ignore_content_length[] $.http_content_decoding[] $.http_transfer_decoding[] $.maxredirs[] $.postredir[]
+        $.range[] $.timeout[] $.timeout_ms[] $.low_speed_limit[] $.low_speed_time[] $.maxconnects[]
+        $.proxy[] $.proxyport[] $.proxytype[] $.httpproxytunnel[] $.proxyuserpwd[] $.proxyauth[]
+        $.fresh_connect[] $.forbid_reuse[] $.connecttimeout[] $.connecttimeout_ms[] $.failonerror[] $.sslcert[]
+        $.sslcerttype[] $.sslkey[] $.sslkeytype[] $.keypasswd[] $.sslengine[] $.sslengine_default[]
+        $.issuercert[] $.crlfile[] $.cainfo[] $.capath[] $.ssl_verifypeer[] $.ssl_verifyhost[]
+        $.ssl_cipher_list[] $.ssl_sessionid_cache[] $.sslversion[] $.http_version[] $.library[] $.name[]
+        $.content-type[] $.mode[] $.charset[] $.response-charset[]
+        options closed
+
+date
+    ^date:iso-string[]
+        $.ms(false) показывать миллисекунды (.000)
+        $.colon(true) двоеточие в смещении часового пояса; false печатает +0300
+        $.z(true) печатать Z для UTC; false печатает +00:00
+        options closed
+
+file
+    ^file::load[text|binary;filename[;name][;options]]
+        $.limit[n] прочитать не более n байт локального файла
+        $.offset[n] начать чтение локального файла со смещения n
+        $.separator[char] принимается для совместимости с опциями загрузки таблиц
+        $.encloser[char] принимается для совместимости с опциями загрузки таблиц
+        $.charset[charset] кодировка загружаемого текстового файла или запроса
+        $.method[GET|POST|...] HTTP-метод
+        $.enctype[...] enctype формы HTTP
+        $.form[hash] поля HTTP-формы
+        $.body[...] тело HTTP-запроса
+        $.timeout[seconds] таймаут HTTP
+        $.headers[hash] HTTP-заголовки запроса
+        $.cookies[table|hash] HTTP-cookie
+        $.any-status[bool] принимать HTTP-статус, отличный от 200
+        $.omit-post-charset[bool] не добавлять charset в content type POST
+        $.response-charset[charset] кодировка ответа HTTP
+        $.user[string] пользователь HTTP-аутентификации
+        $.password[string] пароль HTTP-аутентификации
+        options closed
+    ^file::create[content]
+        $.to-charset[charset] перекодировать текст в указанную кодировку
+        $.from-charset[charset] исходная кодировка текста
+        options closed
+    ^file:delete[filename]
+        $.keep-empty-dirs[bool] сохранять опустевшие родительские каталоги
+        $.exception[bool] бросать исключение, если файл отсутствует (по умолчанию true)
+        options closed
+    ^file:move[oldfilename;newfilename]
+        $.keep-empty-dirs[bool] сохранять опустевшие исходные каталоги после переноса
+        options closed
+    ^file:list[path]
+        $.exception[bool] бросать исключение при ошибках доступа к файлам
+        options closed
+    ^file::sql{query}
+        $.limit[n] максимум строк
+        $.offset[n] сколько строк пропустить
+        options closed
+    ^file:base64[data]
+        options closed
+    ^file::exec[[text|binary;]filename]
+        $.stdin[text|file] стандартный ввод; пустое значение отключает автоматическую передачу HTTP POST
+        $.charset[charset] кодировка значений окружения и аргументов
+        ...
+    ^file::cgi[[text|binary;]filename]
+        $.stdin[text|file] стандартный ввод; пустое значение отключает автоматическую передачу HTTP POST
+        $.charset[charset] кодировка значений окружения и аргументов
+        ...
+
+hash
+    ^hash::sql{query}
+        $.bind[hash] значения для плейсхолдеров запроса, см. table::sql
+        options closed
+    ^hash.select[key;value](expression)
+        $.limit(n) максимум выбранных элементов
+        $.reverse(bool) обходить хеш в обратном порядке
+        $.default(bool) копировать значение по умолчанию в результат
+        options closed
+
+image
+    ^image::measure[DATA]
+        $.exif(bool) читать метаданные EXIF из JPEG
+        $.xmp(bool) читать метаданные XMP
+        $.xmp-charset[charset] кодировка для разбора XMP
+        $.video(bool) разрешить измерение видео MP4/MOV
+        options closed
+
+json
+    ^json:parse[json-string]
+        options closed
+    ^json:string[system or user object]
+        $.one-line(false) печатать JSON в одну строку без отступов и переводов строк
+        $.array[object|array|compact] формат массивов, по умолчанию object
+        options closed
+
+MAIN
+    ^process[value]
+        $.replace[bool] разрешить замену классов при компиляции кода
+        options closed
+    ^use[filename]
+        $.origin[filename] имя исходного файла для относительного поиска и диагностик
+        $.replace[bool] разрешить замену классов при загрузке файла
+        $.main[bool] также загружать auto.p от корня документа до каталога файла
+        options closed
+
+reflection
+    ^reflection:methods[class_name]
+        $.reverse(bool) возвращать методы в обратном порядке
+        options closed
+
+table
+    ^table.save[path]
+        $.separator[char] разделитель столбцов, по умолчанию TAB
+        $.encloser[char] обрамление столбцов
+        options closed
+    ^table.join[table]
+        $.reverse(bool) добавлять строки в обратном порядке
+        options closed
+    ^table.select(expression)
+        $.limit(n) максимум выбранных строк
+        $.offset[n] сколько строк пропустить; отрицательное значение считается от конца
+        $.reverse(bool) обходить таблицу в обратном порядке
+        options closed
+    ^table.csv-string[]
+        $.separator[char] разделитель столбцов, по умолчанию TAB
+        $.encloser[char] обрамление столбцов
+        options closed
+
+xdoc
+    ^xdoc.file[options]
+        $.charset[charset] кодировка вывода; нельзя вместе с encoding
+        $.encoding[charset] кодировка вывода; нельзя вместе с charset
+        $.method[xml|html|text] метод вывода
+        $.version[nmtoken] версия вывода
+        $.omit-xml-declaration[yes|no] опустить объявление XML
+        $.standalone[yes|no] объявление standalone
+        $.indent[yes|no] форматировать вывод с отступами
+        $.media-type[string] media type результата
+        $.name[filename] имя результирующего файла
+        options closed
+    ^xdoc.save[filename]
+        $.charset[charset] кодировка вывода; нельзя вместе с encoding
+        $.encoding[charset] кодировка вывода; нельзя вместе с charset
+        $.method[xml|html|text] метод вывода
+        $.version[nmtoken] версия вывода
+        $.omit-xml-declaration[yes|no] опустить объявление XML
+        $.standalone[yes|no] объявление standalone
+        $.indent[yes|no] форматировать вывод с отступами
+        $.media-type[string] media type результата
+        options closed
+    ^xdoc.string[]
+        $.charset[charset] кодировка вывода; нельзя вместе с encoding
+        $.encoding[charset] кодировка вывода; нельзя вместе с charset
+        $.method[xml|html|text] метод вывода
+        $.version[nmtoken] версия вывода
+        $.omit-xml-declaration[yes|no] опустить объявление XML
+        $.standalone[yes|no] объявление standalone
+        $.indent[yes|no] форматировать вывод с отступами
+        $.media-type[string] media type результата
+        options closed
+
+mail
+    ^mail:send[message]
+        любой дополнительный ключ (например cc, bcc, reply-to или произвольный заголовок) трактуется как заголовок письма
+        ...

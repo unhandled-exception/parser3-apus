@@ -198,19 +198,25 @@ describe('catalog schema and validation', () => {
     );
     expect(table.methods.find((m: { name: string }) => m.name === 'rename').optionsOpen).toBe(true);
     const fileClass = builtin.classes.find((c: { name: string }) => c.name === 'file');
-    expect(fileClass.methods.find((m: { name: string }) => m.name === 'exec').optionsOpen).toBe(false);
+    expect(fileClass.methods.find((m: { name: string }) => m.name === 'exec')).toMatchObject({
+      optionsOpen: true,
+      options: expect.arrayContaining([
+        expect.objectContaining({ name: 'stdin' }),
+        expect.objectContaining({ name: 'charset' }),
+      ]),
+    });
     const hashClass = builtin.classes.find((c: { name: string }) => c.name === 'hash');
     expect(hashClass.methods.find((m: { name: string }) => m.name === 'rename').optionsOpen).toBe(
       true,
     );
     const amqpClass = builtin.classes.find((c: { name: string }) => c.name === 'amqp');
     expect(amqpClass.methods.find((m: { name: string }) => m.name === 'consume').optionsOpen).toBe(
-      true,
+      false,
     );
 
     const jsonClass = builtin.classes.find((c: { name: string }) => c.name === 'json');
     const jsonString = jsonClass.methods.find((m: { name: string }) => m.name === 'string');
-    expect(jsonString.optionsOpen).toBe(false);
+    expect(jsonString.optionsOpen).toBe(true);
     expect(jsonString.options.find((o: { name: string }) => o.name === 'date')).toEqual(
       expect.objectContaining({ defaultValue: 'sql-string' }),
     );
@@ -220,6 +226,12 @@ describe('catalog schema and validation', () => {
     expect(jsonString.options.find((o: { name: string }) => o.name === 'file')).not.toHaveProperty(
       'defaultValue',
     );
+    expect(jsonString.options.map((o: { name: string }) => o.name)).toEqual(
+      expect.arrayContaining(['one-line', 'array']),
+    );
+    expect(jsonString.description).toContain('custom type handler');
+    const jsonParse = jsonClass.methods.find((m: { name: string }) => m.name === 'parse');
+    expect(jsonParse.optionsOpen).toBe(false);
 
     const arrayClass = builtin.classes.find((c: { name: string }) => c.name === 'array');
     const arraySql = arrayClass.methods.find((m: { name: string }) => m.name === 'sql');
@@ -293,6 +305,63 @@ describe('catalog schema and validation', () => {
         }
       }
     }
+  });
+
+  it('keeps the catalog option audit complete for built-in classes', () => {
+    const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
+    const method = (className: string, methodName: string) =>
+      builtin.classes
+        .find((cls: { name: string }) => cls.name === className)
+        .methods.find((m: { name: string }) => m.name === methodName);
+    const expectations: Array<[string, string, boolean, string[]]> = [
+      ['json', 'string', true, ['one-line', 'array']],
+      ['json', 'parse', false, []],
+      ['array', 'sql', false, ['bind']],
+      ['hash', 'sql', false, ['bind']],
+      ['file', 'sql', false, ['limit', 'offset']],
+      ['file', 'list', false, ['exception']],
+      ['MAIN', 'process', false, ['replace']],
+      ['amqp', 'publish', false, ['content_type', 'content_encoding', 'delivery_mode', 'priority', 'correlation_id', 'reply_to']],
+      ['amqp', 'consume', false, []],
+      ['curl', 'load', false, ['url', 'http_version', 'ssl_verifypeer', 'response-charset']],
+      ['curl', 'options', false, ['url', 'library', 'charset', 'http_version', 'name', 'mode']],
+      ['date', 'iso-string', false, ['ms', 'colon', 'z']],
+      ['file', 'create', false, ['to-charset', 'from-charset']],
+      ['file', 'delete', false, ['keep-empty-dirs', 'exception']],
+      ['file', 'move', false, ['keep-empty-dirs']],
+      ['file', 'exec', true, ['stdin', 'charset']],
+      ['file', 'cgi', true, ['stdin', 'charset']],
+      ['file', 'load', false, ['method', 'form', 'headers', 'any-status', 'response-charset', 'password']],
+      ['array', 'join', false, ['limit', 'offset']],
+      ['array', 'select', false, ['limit', 'reverse']],
+      ['hash', 'select', false, ['limit', 'reverse', 'default']],
+      ['image', 'measure', false, ['exif', 'xmp', 'xmp-charset', 'video']],
+      ['MAIN', 'use', false, ['origin', 'replace', 'main']],
+      ['reflection', 'methods', false, ['reverse']],
+      ['table', 'save', false, ['separator', 'encloser', 'bom']],
+      ['table', 'join', false, ['limit', 'offset', 'reverse']],
+      ['table', 'select', false, ['limit', 'offset', 'reverse']],
+      ['table', 'csv-string', false, ['separator', 'encloser']],
+      ['xdoc', 'file', false, ['name', 'media-type', 'charset']],
+      ['xdoc', 'save', false, ['media-type', 'encoding']],
+      ['xdoc', 'string', false, ['method', 'omit-xml-declaration']],
+      ['mail', 'send', true, ['from', 'to', 'subject', 'body']],
+    ];
+    for (const [className, methodName, optionsOpen, keys] of expectations) {
+      const entry = method(className, methodName);
+      expect(entry, `${className}:${methodName}`).toBeDefined();
+      expect(entry.optionsOpen, `${className}:${methodName}`).toBe(optionsOpen);
+      const actual = (entry.options ?? []).map((o: { name: string }) => o.name);
+      for (const key of keys) {
+        expect(actual, `${className}:${methodName}`).toContain(key);
+      }
+    }
+    const curlLoad = method('curl', 'load');
+    const curlOptions = method('curl', 'options');
+    expect(curlLoad.options).toHaveLength(76);
+    expect(curlOptions.options).toHaveLength(76);
+    expect(curlLoad.description).not.toContain('any libcurl option');
+    expect(curlOptions.optionsOpen).toBe(false);
   });
 
   it('generates documented metadata from fixture docs, uses comment fallback and ignores phantom methods', () => {
@@ -373,6 +442,36 @@ describe('catalog schema and validation', () => {
     expect(qux.signature).toBeUndefined();
     expect(qux.optionsOpen).toBe(true);
     expect(foo.methods.map((m: { name: string }) => m.name)).not.toContain('ghost');
+  });
+
+  it('closes upstream open option sets and overrides descriptions from the fork overlay', () => {
+    const dir = tmpDir();
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'classes'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'types'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'parser3', 'src', 'classes', 'demo.C'),
+      `class MDemo: public Methoded {\npublic:\n\tMDemo();\n};\n\nDECLARE_CLASS_VAR(demo, new MDemo);\n\nMDemo::MDemo(): Methoded("demo") {\n\tadd_native_method("run", Method::CT_DYNAMIC, _run, 0, 1);\n}\n\nclass MTable: public Methoded {\npublic:\n\tMTable();\n};\n\nDECLARE_CLASS_VAR(table, new MTable);\n\nMTable::MTable(): Methoded("table") {\n\tadd_native_method("create", Method::CT_DYNAMIC, _create, 1, 3);\n\tadd_native_method("set", Method::CT_DYNAMIC, _set, 1, 3);\n}\n`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'parser3', 'operators.txt'),
+      `demo\n    ^demo.run[options]\n        old description\n        $.first[]\n        ...\n`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'apus_operators.txt'),
+      `demo\n    ^demo.run[options]\n        description override\n        new description\n        $.second[] second option\n        $.first[] first option\n        options closed\n`,
+    );
+    const layer = JSON.parse(generateBuiltinSource(dir));
+    const demo = layer.classes.find((c: { name: string }) => c.name === 'demo');
+    const run = demo.methods.find((m: { name: string }) => m.name === 'run');
+    expect(run.description).toBe('new description');
+    expect(run.options).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ name: 'first', description: 'first option' }),
+        expect.objectContaining({ name: 'second', description: 'second option' }),
+      ]),
+    );
+    expect(run.optionsOpen).toBe(false);
   });
 
   it('validates method metadata in overlays and freezes it on merge', () => {

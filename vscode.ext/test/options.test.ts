@@ -7,7 +7,7 @@ import { CompletionItemKind } from 'vscode-languageserver/node';
 import { offsetToPosition, parse } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
 import { WorkspaceManager, getCompletions } from '../packages/server/src';
-import { resolveOptionSet } from '../packages/server/src/options';
+import { resolveCallOptionModel, resolveOptionSet } from '../packages/server/src/options';
 
 const tmpDirs: string[] = [];
 
@@ -539,6 +539,34 @@ describe('option completion', () => {
     expect(limit?.documentation).toContain('По умолчанию: 25');
     expect(labels(endOf(ws, calls, '^OptModel:run[aName;$.', 0))).toEqual(
       expect.arrayContaining(['addedDoc', 'limit']),
+    );
+  });
+
+  it('keeps documented contracts separate from usage-only option models', () => {
+    const { ws, calls } = setup();
+    const { file, project } = ws.locate(uriOf(calls));
+    expect(file).toBeDefined();
+    expect(project).toBeDefined();
+    const callByPrefix = (prefix: string) =>
+      file!.parse.symbols.calls.find((call) =>
+        file!.text.slice(call.range.start, call.range.start + prefix.length) === prefix,
+      );
+    const documentedCall = callByPrefix('^OptModel:run[');
+    expect(documentedCall).toBeDefined();
+    const documentedModel = resolveCallOptionModel(project!, file!, documentedCall!, 1);
+    expect(documentedModel.applicable).toBe(true);
+    expect(documentedModel.explicitContract).toBe(true);
+    expect([...documentedModel.options.keys.keys()]).toEqual(
+      expect.arrayContaining(['limit', 'where', 'docRead']),
+    );
+
+    const usageCall = callByPrefix('^OptModel:methodCalls[');
+    expect(usageCall).toBeDefined();
+    const usageModel = resolveCallOptionModel(project!, file!, usageCall!, 0);
+    expect(usageModel.applicable).toBe(true);
+    expect(usageModel.explicitContract).toBe(false);
+    expect([...usageModel.options.keys.keys()]).toEqual(
+      expect.arrayContaining(['boolKey', 'intKey', 'aliasKey']),
     );
   });
 
