@@ -16,4 +16,4 @@ export {
   OPERATORS_ADDITIONS_HEADER,
   splitCombinedOperatorsDocs,
 } from './operators-docs';
-export type { OperatorsDocsDrift, OperatorsDocsFile } from './operators-docs';
+export type { OperatorsDocsFile } from './operators-docs';

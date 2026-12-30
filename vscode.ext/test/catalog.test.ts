@@ -600,24 +600,18 @@ describe('catalog schema and validation', () => {
 
     const changedUpstream = setup();
     fs.appendFileSync(path.join(changedUpstream, 'parser3', 'operators.txt'), 'changed\n');
-    expect(checkOperatorsDocsDrift(changedUpstream).map((item) => item.relativePath)).toEqual([
-      'docs/operators.txt',
-    ]);
+    expect(checkOperatorsDocsDrift(changedUpstream)).toEqual(['docs/operators.txt']);
 
     const changedAdditions = setup();
     fs.appendFileSync(
       path.join(changedAdditions, 'docs', 'operators_additions.ru.txt'),
       'изменено\n',
     );
-    expect(checkOperatorsDocsDrift(changedAdditions).map((item) => item.relativePath)).toEqual([
-      'docs/operators.ru.txt',
-    ]);
+    expect(checkOperatorsDocsDrift(changedAdditions)).toEqual(['docs/operators.ru.txt']);
 
     const staleGenerated = setup();
     fs.writeFileSync(path.join(staleGenerated, 'docs', 'operators.txt'), 'stale\n');
-    expect(checkOperatorsDocsDrift(staleGenerated).map((item) => item.relativePath)).toEqual([
-      'docs/operators.txt',
-    ]);
+    expect(checkOperatorsDocsDrift(staleGenerated)).toEqual(['docs/operators.txt']);
   });
 
   it('reports schema errors with JSON pointers and rejects unknown fields, duplicates and bad regex', () => {

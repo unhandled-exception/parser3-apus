@@ -22,9 +22,7 @@ if (catalogDrift || operatorsDrift.length > 0) {
   }
   if (operatorsDrift.length > 0) {
     console.error(
-      `operators docs drift detected (${operatorsDrift
-        .map((item) => item.relativePath)
-        .join(', ')}): run \`npm run catalog:generate\` in vscode.ext/ and commit docs/operators.txt and docs/operators.ru.txt`,
+      `operators docs drift detected (${operatorsDrift.join(', ')}): run \`npm run catalog:generate\` in vscode.ext/ and commit docs/operators.txt and docs/operators.ru.txt`,
     );
   }
   process.exit(1);

@@ -27,12 +27,6 @@ export interface OperatorsDocsFile {
   content: string;
 }
 
-export interface OperatorsDocsDrift {
-  relativePath: string;
-  expected: string;
-  actual: string;
-}
-
 function ensureTrailingNewline(text: string): string {
   return text.endsWith('\n') ? text : `${text}\n`;
 }
@@ -60,14 +54,12 @@ export function generateOperatorsDocs(root: string): OperatorsDocsFile[] {
   });
 }
 
-export function checkOperatorsDocsDrift(root: string): OperatorsDocsDrift[] {
-  const drift: OperatorsDocsDrift[] = [];
+export function checkOperatorsDocsDrift(root: string): string[] {
+  const drift: string[] = [];
   for (const file of generateOperatorsDocs(root)) {
     const target = path.join(root, file.relativePath);
     const actual = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '';
-    if (actual !== file.content) {
-      drift.push({ relativePath: file.relativePath, expected: file.content, actual });
-    }
+    if (actual !== file.content) drift.push(file.relativePath);
   }
   return drift;
 }
