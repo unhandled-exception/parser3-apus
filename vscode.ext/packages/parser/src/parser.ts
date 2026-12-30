@@ -142,6 +142,31 @@ function isExpressionIdentChar(ch: string | undefined): boolean {
   return isIdentLikeChar(ch, false);
 }
 
+type NameMode = 'simple' | 'expression' | 'braced';
+
+function nameModeForEnv(env: 'text' | 'code' | 'expression'): NameMode {
+  return env === 'expression' ? 'expression' : 'simple';
+}
+
+// Внутри `${...}` Parser3 (LS_VAR_NAME_CURLY) читает имя до разделителей
+// пути и вложенных конструкций; перевод строки ограничивает восстановление
+// незакрытой `${`.
+function isBracedNameChar(ch: string | undefined): boolean {
+  if (!ch) return false;
+  const code = ch.charCodeAt(0);
+  // LF, CR, $, (, ., :, [, }
+  return (
+    code !== 10 &&
+    code !== 13 &&
+    code !== 36 &&
+    code !== 40 &&
+    code !== 46 &&
+    code !== 58 &&
+    code !== 91 &&
+    code !== 125
+  );
+}
+
 function isWordBoundary(ch: string | undefined): boolean {
   return !ch || !isIdentChar(ch);
 }
@@ -779,7 +804,9 @@ export class Parser {
         continue;
       }
       if (ch === '$') {
-        this.parseDollar('expression');
+        // В строке внутри выражения имя переменной читается по правилам
+        // простого имени: дефис остаётся частью имени.
+        this.parseDollar('expression', 'simple');
         continue;
       }
       if (ch === quote) {
@@ -801,7 +828,10 @@ export class Parser {
     this.closeNode(node, this.pos);
   }
 
-  private parseDollar(env: 'text' | 'code' | 'expression'): void {
+  private parseDollar(
+    env: 'text' | 'code' | 'expression',
+    mode: NameMode = nameModeForEnv(env),
+  ): void {
     const start = this.pos;
     const node = this.openNode('VariableExpression', start);
     this.emit('punctuation', this.pos, this.pos + 1, '$');
@@ -820,14 +850,14 @@ export class Parser {
         nameRange = { start: this.pos, end: this.pos };
       } else {
         const nameStart = this.pos;
-        while (this.pos < this.n && this.isVariableNameChar(env, this.text[this.pos])) this.pos++;
+        this.scanVariableName('braced');
         rawName = this.text.slice(nameStart, this.pos);
         if (this.pos > nameStart) {
           nameRange = { start: nameStart, end: this.pos };
           this.emit('variable', nameStart, this.pos);
         }
       }
-      this.parseVariablePath(env, propertyChain, propertyNameRanges, true);
+      this.parseVariablePath(env, 'braced', propertyChain, propertyNameRanges);
       if (this.text[this.pos] === '}') {
         this.emit('punctuation', this.pos, this.pos + 1);
         this.pos++;
@@ -845,7 +875,7 @@ export class Parser {
         rawName = 'self';
         nameRange = { start: this.pos, end: this.pos };
       } else {
-        while (this.pos < this.n && this.isVariableNameChar(env, this.text[this.pos])) this.pos++;
+        this.scanVariableName(mode);
         rawName = this.text.slice(nameStart, this.pos);
         if (this.pos > nameStart) {
           nameRange = { start: nameStart, end: this.pos };
@@ -855,7 +885,7 @@ export class Parser {
     }
 
     // Читаем цепочку компонентов пути: .field, .[$key], .($expr), .$var, :scope
-    this.parseVariablePath(env, propertyChain, propertyNameRanges, false);
+    this.parseVariablePath(env, mode, propertyChain, propertyNameRanges);
 
     // Конструкция сразу после переменной означает put/присваивание.
     let isPut = false;
@@ -896,16 +926,35 @@ export class Parser {
     this.closeNode(node, end);
   }
 
-  private isVariableNameChar(env: 'text' | 'code' | 'expression', ch: string | undefined): boolean {
-    return env === 'expression' ? isExpressionIdentChar(ch) : isIdentChar(ch);
+  private isVariableNameChar(mode: NameMode, ch: string | undefined): boolean {
+    if (mode === 'expression') return isExpressionIdentChar(ch);
+    if (mode === 'braced') return isBracedNameChar(ch);
+    return isIdentChar(ch);
+  }
+
+  private scanVariableName(mode: NameMode): void {
+    while (this.pos < this.n && this.isVariableNameChar(mode, this.text[this.pos])) this.pos++;
+  }
+
+  private readPropertySegment(
+    mode: NameMode,
+    propertyChain: string[],
+    propertyNameRanges: Range[],
+  ): void {
+    const start = this.pos;
+    this.scanVariableName(mode);
+    propertyChain.push(this.text.slice(start, this.pos));
+    propertyNameRanges.push({ start, end: this.pos });
+    this.emit('property', start, this.pos);
   }
 
   private parseVariablePath(
     env: 'text' | 'code' | 'expression',
+    mode: NameMode,
     propertyChain: string[],
     propertyNameRanges: Range[],
-    braced: boolean,
   ): void {
+    const braced = mode === 'braced';
     while (this.pos < this.n) {
       const ch = this.text[this.pos];
       if (braced && ch === '}') break;
@@ -924,38 +973,29 @@ export class Parser {
         }
         if (next === '$') {
           this.emit('punctuation', dotPos, dotPos + 1, '.');
-          this.parseDollar(env);
+          this.parseDollar(env, mode);
           continue;
         }
-        if (isIdentChar(next) || isExpressionIdentChar(next)) {
+        if (this.isVariableNameChar(mode, next)) {
           this.emit('punctuation', dotPos, dotPos + 1, '.');
-          const fieldStart = this.pos;
-          while (this.pos < this.n && this.isVariableNameChar(env, this.text[this.pos])) this.pos++;
-          if (this.pos > fieldStart) {
-            const fieldName = this.text.slice(fieldStart, this.pos);
-            propertyChain.push(fieldName);
-            propertyNameRanges.push({ start: fieldStart, end: this.pos });
-            this.emit('property', fieldStart, this.pos);
-            continue;
-          }
+          this.readPropertySegment(mode, propertyChain, propertyNameRanges);
           continue;
         }
         this.emit('punctuation', dotPos, dotPos + 1, '.');
         continue;
       }
-      if (ch === ':' && (isIdentChar(this.text[this.pos + 1]) || this.text[this.pos + 1] === '$')) {
+      if (
+        ch === ':' &&
+        (this.isVariableNameChar(mode, this.text[this.pos + 1]) ||
+          this.text[this.pos + 1] === '$')
+      ) {
         const colonPos = this.pos;
         this.pos++;
         this.emit('punctuation', colonPos, colonPos + 1, ':');
         if (this.text[this.pos] === '$') {
-          this.parseDollar(env);
+          this.parseDollar(env, mode);
         } else {
-          const fieldStart = this.pos;
-          while (this.pos < this.n && isIdentChar(this.text[this.pos])) this.pos++;
-          const fieldName = this.text.slice(fieldStart, this.pos);
-          propertyChain.push(fieldName);
-          propertyNameRanges.push({ start: fieldStart, end: this.pos });
-          this.emit('property', fieldStart, this.pos);
+          this.readPropertySegment(mode, propertyChain, propertyNameRanges);
         }
         continue;
       }
