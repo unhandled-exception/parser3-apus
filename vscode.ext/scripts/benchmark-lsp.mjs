@@ -143,6 +143,7 @@ function createSyntheticWorkspace() {
       'locals',
       '@create[]',
       '  $self.sut[^BaseModel::create[]]',
+      '  $AuthModel:staticBench[1]',
       '@consume[aOptions]',
       '## aOptions.opt0 — benchmark option.',
       '## aOptions.opt1 — benchmark option.',
@@ -164,6 +165,9 @@ function createSyntheticWorkspace() {
       '# single marker',
       '  $result[ok]',
       ...extraDocs,
+      '@staticBench[]',
+      '  $result[$AuthModel:staticBench]',
+      '  $gost[${apus/crypto:versions}.gostAvailable]',
       '',
     ].join('\n'),
   );
@@ -572,6 +576,42 @@ async function main() {
       );
       console.log(
         `option completion counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; items=${optionItems.length}`,
+      );
+    }
+
+    const staticBenchOffset = file.text.indexOf('@staticBench');
+    if (staticBenchOffset >= 0) {
+      const staticFieldOffset =
+        file.text.indexOf('$AuthModel:staticBench', staticBenchOffset) +
+        '$AuthModel:'.length;
+      const staticDefinitionPosition = offsetToPosition(file.text, staticFieldOffset);
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
+      const staticDefinitions = await measure(
+        'getDefinition(static field)',
+        () => getDefinition(workspace, file.uri, staticDefinitionPosition),
+        repeats,
+      );
+      console.log(
+        `static field definition targets: ${staticDefinitions.length}; buildVariableIndex=${counters.buildVariableIndex}`,
+      );
+      const staticCompletionOffset =
+        file.text.indexOf('${apus/crypto:', staticBenchOffset) +
+        '${apus/crypto:'.length;
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
+      const staticItems = await measure(
+        'getCompletions(static field)',
+        () =>
+          getCompletions(
+            workspace,
+            file.uri,
+            offsetToPosition(file.text, staticCompletionOffset),
+          ),
+        repeats,
+      );
+      console.log(
+        `static field completion counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; items=${staticItems.length}`,
       );
     }
 

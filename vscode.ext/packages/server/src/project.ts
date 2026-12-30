@@ -13,6 +13,7 @@ import {
   OptionEntry,
   ParseResult,
   Range,
+  StaticFieldOccurrence,
   TemplateDirective,
   UseCall,
   VariableOccurrence,
@@ -21,7 +22,13 @@ import {
   parse,
   templateClassNameForFile,
 } from '@parser3-apus/parser';
-import { NormalizedSnapshot, findMethod as findCatalogMethod } from '@parser3-apus/catalog';
+import {
+  NormalizedClass,
+  NormalizedSnapshot,
+  StaticFieldDefinition,
+  StaticFieldType,
+  findMethod as findCatalogMethod,
+} from '@parser3-apus/catalog';
 import {
   ForeachScope,
   ForeachVariableBinding,
@@ -251,8 +258,8 @@ interface LiteralOptionInjection {
 
 export interface HashEntryInfo {
   name: string;
-  file: IndexedFile;
-  range: Range;
+  file?: IndexedFile;
+  range?: Range;
   valueTypes?: StaticValue[];
 }
 
@@ -299,6 +306,35 @@ export interface ChainSegmentResolution {
   explicit: boolean;
   explicitName?: string;
   types: StaticValue[];
+}
+
+export interface StaticFieldAssignment {
+  file: IndexedFile;
+  range: Range;
+}
+
+export interface StaticFieldTarget {
+  /** Класс, в котором поле определено (или объявлено в каталоге). */
+  className: string;
+  /** Класс, через который запрошено поле (с учётом BASE/наследования). */
+  resolvedClassName: string;
+  fieldName: string;
+  origin: 'project' | 'catalog';
+  explicit: boolean;
+  getters: ProjectMethodDeclaration[];
+  setters: ProjectMethodDeclaration[];
+  assignments: StaticFieldAssignment[];
+  exportedFields: Array<{ file: IndexedFile; range: Range }>;
+  catalogField?: StaticFieldDefinition;
+  catalogClass?: NormalizedClass;
+  types: StaticValue[];
+  fieldsOpen: boolean;
+}
+
+export interface StaticFieldOccurrenceHit {
+  occurrence: StaticFieldOccurrence;
+  part: 'class' | 'field' | 'property';
+  segmentIndex?: number;
 }
 
 export interface OrmFieldDeclaration {
@@ -719,6 +755,8 @@ export class ProjectIndex {
     Map<string, { file: IndexedFile; range: Range; variableName?: string }>
   >();
   private fieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
+  private staticAssignmentsByClass = new Map<string, Map<string, StaticFieldAssignment[]>>();
+  private staticFieldTypesByClass = new Map<string, Map<string, StaticValue[]>>();
   private assignedFieldsByClass = new Map<string, Set<string>>();
   private declaredPropertyNamesByClass = new Map<string, Set<string>>();
   private dynamicPropertyClasses = new Set<string>();
@@ -2451,6 +2489,8 @@ export class ProjectIndex {
     this.modulesByClass.clear();
     this.exportedFieldsByClass.clear();
     this.fieldTypesByClass.clear();
+    this.staticAssignmentsByClass.clear();
+    this.staticFieldTypesByClass.clear();
     this.assignedFieldsByClass.clear();
     this.declaredPropertyNamesByClass.clear();
     this.dynamicPropertyClasses.clear();
@@ -2510,6 +2550,30 @@ export class ProjectIndex {
           this.assignedFieldsByClass.set(className, fields);
         }
         fields.add(fieldName);
+      }
+    }
+    for (const file of sortedFiles) {
+      for (const field of file.parse.symbols.staticFields) {
+        if (field.kind !== 'write' || !field.fieldName) continue;
+        const targets = this.staticFieldWriteTargetClasses(file, field);
+        for (const className of targets) {
+          this.addStaticAssignment(className, field.fieldName, file, field.fieldRange);
+        }
+      }
+      for (const occurrence of file.parse.symbols.variables) {
+        if (
+          occurrence.kind !== 'write' ||
+          occurrence.rawName !== 'CLASS' ||
+          occurrence.propertyChain.length !== 1
+        ) {
+          continue;
+        }
+        const fieldName = occurrence.propertyChain[0];
+        const range = occurrence.propertyNameRanges[0];
+        if (!fieldName || !range) continue;
+        const className = this.classNameAtParse(file, occurrence.range.start);
+        if (!className || className === 'MAIN') continue;
+        this.addStaticAssignment(className, fieldName, file, range);
       }
     }
     const primitiveTypes = new Set([
@@ -2735,6 +2799,49 @@ export class ProjectIndex {
           fieldName,
           this.dedupeStaticValues([...existing, ...types]),
         );
+      }
+      for (const field of file.parse.symbols.staticFields) {
+        if (field.kind !== 'write' || !field.fieldName) continue;
+        const types = this.normalizeKnownClassPrimitives(
+          this.inferStaticTypesOfPut(file, field.node),
+        );
+        if (types.length === 0) continue;
+        for (const className of this.staticFieldWriteTargetClasses(file, field)) {
+          let byField = this.staticFieldTypesByClass.get(className);
+          if (!byField) {
+            byField = new Map();
+            this.staticFieldTypesByClass.set(className, byField);
+          }
+          const existing = byField.get(field.fieldName) ?? [];
+          byField.set(
+            field.fieldName,
+            this.dedupeStaticValues([...existing, ...types]),
+          );
+        }
+      }
+      for (const occurrence of file.parse.symbols.variables) {
+        if (
+          occurrence.kind !== 'write' ||
+          occurrence.rawName !== 'CLASS' ||
+          occurrence.propertyChain.length !== 1
+        ) {
+          continue;
+        }
+        const fieldName = occurrence.propertyChain[0];
+        if (!fieldName) continue;
+        const className = this.classNameAtParse(file, occurrence.range.start);
+        if (!className || className === 'MAIN') continue;
+        const types = this.normalizeKnownClassPrimitives(
+          this.inferStaticTypesOfPut(file, occurrence.node),
+        );
+        if (types.length === 0) continue;
+        let byField = this.staticFieldTypesByClass.get(className);
+        if (!byField) {
+          byField = new Map();
+          this.staticFieldTypesByClass.set(className, byField);
+        }
+        const existing = byField.get(fieldName) ?? [];
+        byField.set(fieldName, this.dedupeStaticValues([...existing, ...types]));
       }
     }
     for (let pass = 0; pass < MAX_CONSTRUCTOR_OPTION_PASSES; pass++) {
@@ -3302,6 +3409,7 @@ export class ProjectIndex {
 
   private addHashKeyDeclarations(entries: HashEntryInfo[]): void {
     for (const entry of entries) {
+      if (!entry.file || !entry.range) continue;
       let list = this.hashKeyDeclarationsByFile.get(entry.file.path);
       if (!list) {
         list = [];
@@ -3310,8 +3418,8 @@ export class ProjectIndex {
       const exists = list.some(
         (existing) =>
           existing.name === entry.name &&
-          existing.range.start === entry.range.start &&
-          existing.range.end === entry.range.end,
+          existing.range?.start === entry.range?.start &&
+          existing.range?.end === entry.range?.end,
       );
       if (!exists) list.push(entry);
     }
@@ -3344,7 +3452,10 @@ export class ProjectIndex {
   findHashKeyDeclarationAt(file: IndexedFile, offset: number): HashEntryInfo | undefined {
     const entries = this.hashKeyDeclarationsByFile.get(file.path);
     if (!entries) return undefined;
-    return entries.find((entry) => offset >= entry.range.start && offset <= entry.range.end);
+    return entries.find(
+      (entry) =>
+        entry.range !== undefined && offset >= entry.range.start && offset <= entry.range.end,
+    );
   }
 
   private classLineage(className: string): string[] {
@@ -3436,6 +3547,384 @@ export class ProjectIndex {
 
   hasDynamicProperties(className: string): boolean {
     return this.classLineage(className).some((cls) => this.dynamicPropertyClasses.has(cls));
+  }
+
+  private addStaticAssignment(
+    className: string,
+    fieldName: string,
+    file: IndexedFile,
+    range: Range,
+  ): void {
+    let byField = this.staticAssignmentsByClass.get(className);
+    if (!byField) {
+      byField = new Map();
+      this.staticAssignmentsByClass.set(className, byField);
+    }
+    const list = byField.get(fieldName) ?? [];
+    if (
+      !list.some(
+        (entry) =>
+          entry.file === file &&
+          entry.range.start === range.start &&
+          entry.range.end === range.end,
+      )
+    ) {
+      list.push({ file, range });
+    }
+    byField.set(fieldName, list);
+  }
+
+  private staticFieldWriteTargetClasses(file: IndexedFile, field: StaticFieldOccurrence): string[] {
+    if (field.className === 'BASE') {
+      return this.getStaticFieldClassNames(file, 'BASE', field.range.start);
+    }
+    return field.className ? [field.className] : [];
+  }
+
+  getStaticFieldClassNames(file: IndexedFile, rawClassName: string, offset: number): string[] {
+    if (rawClassName !== 'BASE') return rawClassName ? [rawClassName] : [];
+    const owner = this.classNameAtParse(file, offset);
+    if (!owner) return [];
+    const bases = this.getClassBases(owner);
+    if (bases.length > 0) return bases;
+    const catalogBase = this.snapshot.classByName.get(owner)?.base;
+    return catalogBase ? [catalogBase] : [];
+  }
+
+  private staticAssignmentData(
+    className: string,
+    fieldName: string,
+  ): {
+    ownerClassName?: string;
+    assignments: StaticFieldAssignment[];
+    exportedFields: Array<{ file: IndexedFile; range: Range }>;
+    types: StaticValue[];
+  } {
+    const assignments: StaticFieldAssignment[] = [];
+    const exportedFields: Array<{ file: IndexedFile; range: Range }> = [];
+    const types: StaticValue[] = [];
+    let ownerClassName: string | undefined;
+    const seenAssignments = new Set<string>();
+    for (const cls of this.classLineage(className)) {
+      const list = this.staticAssignmentsByClass.get(cls)?.get(fieldName);
+      if (list && list.length > 0) {
+        ownerClassName ??= cls;
+        for (const assignment of list) {
+          const key = `${assignment.file.path}|${assignment.range.start}|${assignment.range.end}`;
+          if (seenAssignments.has(key)) continue;
+          seenAssignments.add(key);
+          assignments.push(assignment);
+        }
+      }
+      const fieldTypes = this.staticFieldTypesByClass.get(cls)?.get(fieldName);
+      if (fieldTypes && fieldTypes.length > 0) types.push(...fieldTypes);
+      const exported = this.exportedFieldsByClass.get(cls)?.get(fieldName);
+      if (exported) {
+        ownerClassName ??= cls;
+        exportedFields.push({ file: exported.file, range: exported.range });
+      }
+    }
+    return {
+      ...(ownerClassName ? { ownerClassName } : {}),
+      assignments,
+      exportedFields,
+      types: this.dedupeStaticValues(types),
+    };
+  }
+
+  private staticPrimitiveValue(type: StaticFieldType): StaticValue {
+    return { kind: 'primitive', name: type };
+  }
+
+  private catalogFieldStaticValues(field: StaticFieldDefinition): StaticValue[] {
+    if (!field.type) return [];
+    if (field.type === 'hash') {
+      const entries: HashEntryInfo[] = (field.keys ?? []).map((key) => ({
+        name: key.name,
+        ...(key.type ? { valueTypes: [this.staticPrimitiveValue(key.type)] } : {}),
+      }));
+      return [{ kind: 'hash', ...(entries.length > 0 ? { entries } : {}) }];
+    }
+    return [this.staticPrimitiveValue(field.type)];
+  }
+
+  private findCatalogStaticField(
+    className: string,
+    fieldName: string,
+  ): { cls: NormalizedClass; field: StaticFieldDefinition; fieldsOpen: boolean } | undefined {
+    let cls = this.snapshot.classByName.get(className);
+    let fieldsOpen = !!cls?.fieldsOpen;
+    const visited = new Set<string>();
+    while (cls && !visited.has(cls.name)) {
+      visited.add(cls.name);
+      if (cls.fieldsOpen) fieldsOpen = true;
+      const field = cls.fields?.find((entry) => entry.name === fieldName);
+      if (field) return { cls, field, fieldsOpen };
+      cls = cls.base ? this.snapshot.classByName.get(cls.base) : undefined;
+    }
+    return undefined;
+  }
+
+  private resolveStaticFieldInClasses(
+    candidateClasses: string[],
+    fieldName: string,
+    resolvedClassName: string,
+  ): StaticFieldTarget | undefined {
+    for (const candidate of candidateClasses) {
+      const explicit = this.findExplicitProperty(candidate, fieldName);
+      if (explicit) {
+        const declaration = explicit.getters[0] ?? explicit.setters[0];
+        const ownerClassName = declaration?.method.className ?? candidate;
+        const data = this.staticAssignmentData(candidate, fieldName);
+        const types = this.dedupeStaticValues([
+          ...data.types,
+          ...explicit.getters.flatMap((getter) => this.inferMethodReturnTypes(getter)),
+        ]);
+        return {
+          className: ownerClassName,
+          resolvedClassName,
+          fieldName,
+          origin: 'project',
+          explicit: true,
+          getters: explicit.getters,
+          setters: explicit.setters,
+          assignments: data.assignments,
+          exportedFields: data.exportedFields,
+          types,
+          fieldsOpen: false,
+        };
+      }
+      const data = this.staticAssignmentData(candidate, fieldName);
+      if (data.assignments.length > 0 || data.exportedFields.length > 0) {
+        const ownerClassName = data.ownerClassName ?? candidate;
+        const ownerTypes = this.fieldTypesByClass.get(ownerClassName)?.get(fieldName) ?? [];
+        return {
+          className: ownerClassName,
+          resolvedClassName,
+          fieldName,
+          origin: 'project',
+          explicit: false,
+          getters: [],
+          setters: [],
+          assignments: data.assignments,
+          exportedFields: data.exportedFields,
+          types: this.dedupeStaticValues([...data.types, ...ownerTypes]),
+          fieldsOpen: false,
+        };
+      }
+      const catalog = this.findCatalogStaticField(candidate, fieldName);
+      if (catalog) {
+        return {
+          className: catalog.cls.name,
+          resolvedClassName,
+          fieldName,
+          origin: 'catalog',
+          explicit: false,
+          getters: [],
+          setters: [],
+          assignments: [],
+          exportedFields: [],
+          catalogField: catalog.field,
+          catalogClass: catalog.cls,
+          types: this.catalogFieldStaticValues(catalog.field),
+          fieldsOpen: catalog.fieldsOpen,
+        };
+      }
+    }
+    return undefined;
+  }
+
+  resolveStaticFieldByName(className: string, fieldName: string): StaticFieldTarget | undefined {
+    return this.resolveStaticFieldInClasses([className], fieldName, className);
+  }
+
+  resolveStaticField(
+    file: IndexedFile,
+    occurrence: Pick<StaticFieldOccurrence, 'className' | 'fieldName' | 'range'>,
+  ): StaticFieldTarget | undefined {
+    const candidates = this.getStaticFieldClassNames(file, occurrence.className, occurrence.range.start);
+    if (candidates.length === 0) return undefined;
+    return this.resolveStaticFieldInClasses(
+      candidates,
+      occurrence.fieldName,
+      candidates[0]!,
+    );
+  }
+
+  staticFieldFromClassVariable(
+    file: IndexedFile,
+    occurrence: VariableOccurrence,
+  ): StaticFieldOccurrence | undefined {
+    if (occurrence.rawName !== 'CLASS' || occurrence.propertyChain.length === 0) return undefined;
+    const className = this.classNameAtParse(file, occurrence.range.start);
+    if (!className) return undefined;
+    const fieldName = occurrence.propertyChain[0];
+    const fieldRange = occurrence.propertyNameRanges[0];
+    if (!fieldName || !fieldRange) return undefined;
+    return {
+      className,
+      classRange: occurrence.nameRange,
+      fieldName,
+      fieldRange,
+      braced: false,
+      range: occurrence.range,
+      kind: occurrence.kind === 'write' ? 'write' : 'read',
+      propertyChain: occurrence.propertyChain.slice(1),
+      propertyNameRanges: occurrence.propertyNameRanges.slice(1),
+      node: occurrence.node,
+    };
+  }
+
+  findStaticFieldHitAt(file: IndexedFile, offset: number): StaticFieldOccurrenceHit | undefined {
+    let best: { hit: StaticFieldOccurrenceHit; length: number } | undefined;
+    const consider = (hit: StaticFieldOccurrenceHit, range: Range): void => {
+      const length = range.end - range.start;
+      if (!best || length < best.length) best = { hit, length };
+    };
+    for (const occurrence of file.parse.symbols.staticFields) {
+      if (offset >= occurrence.classRange.start && offset <= occurrence.classRange.end) {
+        consider({ occurrence, part: 'class' }, occurrence.classRange);
+      }
+      if (offset >= occurrence.fieldRange.start && offset <= occurrence.fieldRange.end) {
+        consider({ occurrence, part: 'field' }, occurrence.fieldRange);
+      }
+      for (let i = 0; i < occurrence.propertyNameRanges.length; i++) {
+        const range = occurrence.propertyNameRanges[i]!;
+        if (offset >= range.start && offset <= range.end) {
+          consider({ occurrence, part: 'property', segmentIndex: i }, range);
+        }
+      }
+    }
+    for (const occurrence of file.parse.symbols.variables) {
+      const synthetic = this.staticFieldFromClassVariable(file, occurrence);
+      if (!synthetic) continue;
+      if (offset >= synthetic.fieldRange.start && offset <= synthetic.fieldRange.end) {
+        consider({ occurrence: synthetic, part: 'field' }, synthetic.fieldRange);
+      }
+      for (let i = 0; i < synthetic.propertyNameRanges.length; i++) {
+        const range = synthetic.propertyNameRanges[i]!;
+        if (offset >= range.start && offset <= range.end) {
+          consider({ occurrence: synthetic, part: 'property', segmentIndex: i }, range);
+        }
+      }
+    }
+    return best?.hit;
+  }
+
+  getStaticFieldNames(className: string): string[] {
+    const names = new Set<string>();
+    for (const cls of this.classLineage(className)) {
+      for (const methodName of this.methodsByClass.get(cls)?.keys() ?? []) {
+        if (methodName.startsWith('GET_') || methodName.startsWith('SET_')) {
+          names.add(methodName.slice(4));
+        }
+      }
+      for (const name of this.staticAssignmentsByClass.get(cls)?.keys() ?? []) names.add(name);
+      for (const name of this.staticFieldTypesByClass.get(cls)?.keys() ?? []) names.add(name);
+      for (const name of this.exportedFieldsByClass.get(cls)?.keys() ?? []) names.add(name);
+    }
+    let catalogClass = this.snapshot.classByName.get(className);
+    const visited = new Set<string>();
+    while (catalogClass && !visited.has(catalogClass.name)) {
+      visited.add(catalogClass.name);
+      for (const field of catalogClass.fields ?? []) names.add(field.name);
+      catalogClass = catalogClass.base
+        ? this.snapshot.classByName.get(catalogClass.base)
+        : undefined;
+    }
+    return [...names].sort();
+  }
+
+  isStaticFieldClassOpen(className: string): boolean {
+    let catalogClass = this.snapshot.classByName.get(className);
+    const visited = new Set<string>();
+    while (catalogClass && !visited.has(catalogClass.name)) {
+      visited.add(catalogClass.name);
+      if (catalogClass.fieldsOpen) return true;
+      catalogClass = catalogClass.base
+        ? this.snapshot.classByName.get(catalogClass.base)
+        : undefined;
+    }
+    return false;
+  }
+
+  resolveStaticFieldPathSegment(
+    file: IndexedFile,
+    occurrence: StaticFieldOccurrence,
+    segmentIndex: number,
+  ): ChainSegmentResolution {
+    if (segmentIndex < 0 || segmentIndex >= occurrence.propertyChain.length) {
+      return emptySegmentResolution();
+    }
+    const target = this.resolveStaticField(file, occurrence);
+    if (!target) return emptySegmentResolution();
+    const contextClass = this.classNameAtParse(file, occurrence.range.start);
+    let types = target.types;
+    for (let i = 0; i <= segmentIndex; i++) {
+      const propName = occurrence.propertyChain[i]!;
+      const resolution = this.resolvePropertyOnTypes(
+        types,
+        propName,
+        contextClass,
+        i === occurrence.propertyChain.length - 1 && occurrence.kind !== 'write',
+      );
+      if (i === segmentIndex) return resolution;
+      types = resolution.types;
+      if (types.length === 0) return emptySegmentResolution();
+    }
+    return emptySegmentResolution();
+  }
+
+  getStaticFieldPathTypes(
+    contextClassName: string,
+    className: string,
+    fieldName: string,
+    path: string[],
+  ): StaticValue[] {
+    const target = this.resolveStaticFieldByName(className, fieldName);
+    if (!target) return [];
+    let types = target.types;
+    for (const propName of path) {
+      if (types.length === 0) break;
+      const resolution = this.resolvePropertyOnTypes(types, propName, contextClassName, false);
+      types = resolution.types;
+    }
+    return types;
+  }
+
+  findStaticFieldOccurrences(
+    target: StaticFieldTarget,
+    options: { readsOnly?: boolean; isCancelled?: CancellationCheck } = {},
+  ): Array<{ file: IndexedFile; range: Range; kind: 'read' | 'write' }> {
+    const result: Array<{ file: IndexedFile; range: Range; kind: 'read' | 'write' }> = [];
+    const matches = (file: IndexedFile, occurrence: StaticFieldOccurrence): boolean => {
+      if (occurrence.fieldName !== target.fieldName) return false;
+      const resolved = this.resolveStaticField(file, occurrence);
+      if (!resolved || resolved.origin !== target.origin) return false;
+      if (target.origin === 'project') return resolved.className === target.className;
+      return (
+        resolved.catalogClass?.name === target.catalogClass?.name &&
+        resolved.catalogField?.name === target.catalogField?.name
+      );
+    };
+    for (const file of this.getFiles()) {
+      if (options.isCancelled?.()) return [];
+      for (const occurrence of file.parse.symbols.staticFields) {
+        if (options.readsOnly && occurrence.kind === 'write') continue;
+        if (this.isDynamicOffset(file, occurrence.range.start)) continue;
+        if (!matches(file, occurrence)) continue;
+        result.push({ file, range: occurrence.fieldRange, kind: occurrence.kind });
+      }
+      for (const occurrence of file.parse.symbols.variables) {
+        const synthetic = this.staticFieldFromClassVariable(file, occurrence);
+        if (!synthetic) continue;
+        if (options.readsOnly && synthetic.kind === 'write') continue;
+        if (this.isDynamicOffset(file, synthetic.range.start)) continue;
+        if (!matches(file, synthetic)) continue;
+        result.push({ file, range: synthetic.fieldRange, kind: synthetic.kind });
+      }
+    }
+    return result;
   }
 
   resolveClassProperty(className: string, propName: string): ChainSegmentResolution {
@@ -3995,7 +4484,7 @@ export class ProjectIndex {
     for (const value of values) {
       if (value.kind !== 'hash' || !value.entries) continue;
       for (const entry of value.entries) {
-        if (entry.file.path === filePath && !seenEntries.has(entry)) {
+        if (entry.file?.path === filePath && entry.range && !seenEntries.has(entry)) {
           seenEntries.add(entry);
           entry.range = mapRange(entry.range);
         }
@@ -5179,7 +5668,7 @@ export class ProjectIndex {
   private staticValueKey(value: StaticValue): string {
     if (value.kind === 'class') return `class:${value.className}`;
     if (value.kind === 'primitive') return `primitive:${value.name}`;
-    return `hash:${value.entries ? value.entries.map((e) => `${e.file.path}:${e.range.start}:${e.range.end}`).join(',') : '?'}`;
+    return `hash:${value.entries ? value.entries.map((e) => `${e.file?.path ?? ''}:${e.range?.start ?? ''}:${e.range?.end ?? ''}`).join(',') : '?'}`;
   }
 
   private dedupeStaticValues(values: StaticValue[]): StaticValue[] {
@@ -5290,6 +5779,7 @@ export class ProjectIndex {
         file,
         arg.optionEntries ?? [],
       )) {
+        if (!entry.range) continue;
         const key = `${entry.range.start}:${entry.range.end}`;
         if (seen.has(key)) continue;
         seen.add(key);

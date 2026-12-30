@@ -582,7 +582,7 @@ function resolutionDefinitionLocations(
     }
   }
   for (const key of resolution.hashKeys) {
-    locations.push(locationAt(key.file, key.range));
+    if (key.file && key.range) locations.push(locationAt(key.file, key.range));
   }
   for (const method of resolution.methods) {
     locations.push(locationAt(method.file, method.method.nameRange));
@@ -651,11 +651,16 @@ function resolutionMatches(
   }
   if (clicked.hashKeys.length > 0) {
     const ids = new Set(
-      clicked.hashKeys.map((entry) => `${entry.file.path}|${entry.range.start}|${entry.range.end}`),
+      clicked.hashKeys
+        .filter((entry) => entry.file && entry.range)
+        .map((entry) => `${entry.file!.path}|${entry.range!.start}|${entry.range!.end}`),
     );
     if (
-      candidate.hashKeys.some((entry) =>
-        ids.has(`${entry.file.path}|${entry.range.start}|${entry.range.end}`),
+      candidate.hashKeys.some(
+        (entry) =>
+          entry.file &&
+          entry.range &&
+          ids.has(`${entry.file.path}|${entry.range.start}|${entry.range.end}`),
       )
     ) {
       return true;
@@ -736,7 +741,7 @@ function collectResolutionReferences(
       locations.push(locationAt(field.file, field.range));
     }
     for (const key of resolution.hashKeys) {
-      locations.push(locationAt(key.file, key.range));
+      if (key.file && key.range) locations.push(locationAt(key.file, key.range));
     }
     for (const method of resolution.methods) {
       locations.push(locationAt(method.file, method.method.nameRange));
@@ -816,6 +821,167 @@ function collectResolutionReferences(
   return dedupeLocations(locations);
 }
 
+function staticFieldTargetDefinitionLocations(
+  project: ProjectIndex,
+  target: NonNullable<ReturnType<ProjectIndex['resolveStaticField']>>,
+): TextRangeLocation[] {
+  if (target.origin !== 'project') return [];
+  if (target.explicit) {
+    return dedupeLocations(
+      [...target.getters, ...target.setters].map((declaration) =>
+        locationAt(declaration.file, declaration.method.nameRange),
+      ),
+    );
+  }
+  return dedupeLocations([
+    ...target.assignments.map((assignment) => locationAt(assignment.file, assignment.range)),
+    ...target.exportedFields.map((field) => locationAt(field.file, field.range)),
+  ]);
+}
+
+function staticFieldDefinitionsAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] | undefined {
+  const hit = project.findStaticFieldHitAt(file, offset);
+  if (!hit) return undefined;
+  if (hit.part === 'class') {
+    const classNames = project.getStaticFieldClassNames(
+      file,
+      hit.occurrence.className,
+      hit.occurrence.range.start,
+    );
+    return dedupeLocations(
+      classNames.flatMap((className) =>
+        project
+          .findClassDeclarations(className)
+          .map((declaration) => locationAt(declaration.file, declaration.decl.nameRange)),
+      ),
+    );
+  }
+  if (hit.part === 'field') {
+    const target = project.resolveStaticField(file, hit.occurrence);
+    if (!target) return [];
+    return staticFieldTargetDefinitionLocations(project, target);
+  }
+  const resolution = project.resolveStaticFieldPathSegment(
+    file,
+    hit.occurrence,
+    hit.segmentIndex ?? 0,
+  );
+  if (resolution.explicit) {
+    return dedupeLocations(explicitDefinitionLocations(project, resolution, 'read'));
+  }
+  if (!resolutionHasTargets(resolution)) return [];
+  const index = resolution.fields.length > 0 ? buildVariableIndex(project, isCancelled) : undefined;
+  if (resolution.fields.length > 0 && !index) return [];
+  return dedupeLocationsOrdered(
+    resolutionDefinitionLocations(project, index, resolution, isCancelled),
+  );
+}
+
+function staticFieldReferencesAt(
+  project: ProjectIndex,
+  file: IndexedFile,
+  offset: number,
+  includeDeclaration: boolean,
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] | undefined {
+  const hit = project.findStaticFieldHitAt(file, offset);
+  if (!hit) return undefined;
+  if (hit.part === 'class') {
+    const classNames = project.getStaticFieldClassNames(
+      file,
+      hit.occurrence.className,
+      hit.occurrence.range.start,
+    );
+    return classReferences(project, classNames, includeDeclaration, isCancelled);
+  }
+  if (hit.part === 'property') {
+    const resolution = project.resolveStaticFieldPathSegment(
+      file,
+      hit.occurrence,
+      hit.segmentIndex ?? 0,
+    );
+    if (resolution.explicit) {
+      const index = buildVariableIndex(project, isCancelled);
+      if (!index) return [];
+      return collectResolutionReferences(
+        project,
+        index,
+        resolution,
+        includeDeclaration,
+        isCancelled,
+      );
+    }
+    if (!resolutionHasTargets(resolution)) return [];
+    const index =
+      resolution.fields.length > 0 || resolution.explicit
+        ? buildVariableIndex(project, isCancelled)
+        : undefined;
+    if (resolution.fields.length > 0 && !index) return [];
+    return collectResolutionReferences(
+      project,
+      index,
+      resolution,
+      includeDeclaration,
+      isCancelled,
+    );
+  }
+  const target = project.resolveStaticField(file, hit.occurrence);
+  if (!target) return [];
+  const locations: TextRangeLocation[] = [];
+  const sites = project.findStaticFieldOccurrences(target, { isCancelled });
+  if (isCancelled?.()) return [];
+  for (const site of sites) {
+    if (
+      !includeDeclaration &&
+      target.origin === 'project' &&
+      !target.explicit &&
+      site.kind === 'write'
+    ) {
+      continue;
+    }
+    locations.push(locationAt(site.file, site.range));
+  }
+  if (target.origin === 'project') {
+    if (target.explicit) {
+      const index = buildVariableIndex(project, isCancelled);
+      if (!index) return [];
+      const resolution: ReturnType<ProjectIndex['resolveClassProperty']> = {
+        core: false,
+        modules: [],
+        getters: target.getters,
+        setters: target.setters,
+        exportedFields: target.exportedFields,
+        fields: [],
+        unresolvedFields: [],
+        hashKeys: [],
+        methods: [],
+        explicit: true,
+        explicitName: target.fieldName,
+        types: target.types,
+      };
+      locations.push(
+        ...collectResolutionReferences(
+          project,
+          index,
+          resolution,
+          includeDeclaration,
+          isCancelled,
+        ),
+      );
+    } else if (includeDeclaration) {
+      for (const field of target.exportedFields) {
+        locations.push(locationAt(field.file, field.range));
+      }
+    }
+  }
+  return locations;
+}
+
 function collectDefinition(
   workspace: WorkspaceManager,
   uri: string,
@@ -877,6 +1043,8 @@ function collectDefinition(
     }
     return [];
   }
+  const staticDefinitions = staticFieldDefinitionsAt(project, file, offset, isCancelled);
+  if (staticDefinitions) return dedupeLocations(staticDefinitions);
   const bareReceiverCall = callReceiverAt(file, offset);
   const bareReceiverResolution = bareReceiverCall
     ? project.resolveBareReceiverProperty(file, bareReceiverCall)
@@ -1201,6 +1369,14 @@ function collectReferences(
     }
     return [];
   }
+  const staticReferences = staticFieldReferencesAt(
+    project,
+    file,
+    offset,
+    includeDeclaration,
+    isCancelled,
+  );
+  if (staticReferences) return dedupeLocations(staticReferences);
   const bareReceiverCall = callReceiverAt(file, offset);
   const bareReceiverResolution = bareReceiverCall
     ? project.resolveBareReceiverProperty(file, bareReceiverCall)
