@@ -33,6 +33,7 @@ const ALL_DIAGNOSTIC_RULES = [
   'option-key',
   'untainted-json-html',
   'call-vs-construct',
+  'missing-variable-sign',
   'method-doc-marker',
   'method-doc-args',
   'nolint-directive',
@@ -3963,6 +3964,7 @@ describe('diagnostic settings', () => {
       'option-key': 'off' as const,
       'untainted-json-html': 'warning' as const,
       'call-vs-construct': 'information' as const,
+      'missing-variable-sign': 'warning' as const,
       'method-doc-marker': 'off' as const,
       'nolint-directive': 'warning' as const,
     };
@@ -3985,6 +3987,7 @@ describe('diagnostic settings', () => {
       'option-key': 'warning',
       'untainted-json-html': 'warning',
       'call-vs-construct': 'information',
+      'missing-variable-sign': 'warning',
       'method-doc-marker': 'off',
       'nolint-directive': 'warning',
     });
