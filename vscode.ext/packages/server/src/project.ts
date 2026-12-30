@@ -3880,7 +3880,7 @@ export class ProjectIndex {
     const matches = (file: IndexedFile, occurrence: StaticFieldOccurrence): boolean => {
       if (occurrence.fieldName !== target.fieldName) return false;
       const owner = this.classNameAtParse(file, occurrence.range.start);
-      const key = `${occurrence.className}|${occurrence.fieldName}|${owner}`;
+      const key = `${occurrence.className}\0${occurrence.fieldName}\0${owner}`;
       let resolved = resolveCache.get(key);
       if (!resolveCache.has(key)) {
         resolved = this.resolveStaticField(file, occurrence);
@@ -5876,16 +5876,36 @@ export class ProjectIndex {
     );
   }
 
-  private inferStaticFieldExpressionTypes(modelFile: IndexedFile, node: CstNode): StaticValue[] {
-    const occurrence = modelFile.parse.symbols.staticFields.find(
-      (candidate) => candidate.node === node,
-    );
-    if (!occurrence) return [];
+  private inferStaticFieldExpressionTypes(file: IndexedFile, node: CstNode): StaticValue[] {
+    const detail = node.detail as
+      | {
+          staticField?: boolean;
+          className?: string;
+          fieldName?: string;
+          classRange?: Range;
+          fieldRange?: Range;
+          braced?: boolean;
+          propertyChain?: string[];
+        }
+      | undefined;
+    if (!detail?.staticField || !detail.className || !detail.fieldName) return [];
+    const occurrence: StaticFieldOccurrence = {
+      className: detail.className,
+      classRange: detail.classRange ?? { start: node.start, end: node.start },
+      fieldName: detail.fieldName,
+      fieldRange: detail.fieldRange ?? { start: node.start, end: node.end },
+      braced: detail.braced === true,
+      range: { start: node.start, end: node.end },
+      kind: 'read',
+      propertyChain: detail.propertyChain ?? [],
+      propertyNameRanges: [],
+      node,
+    };
     if (occurrence.propertyChain.length === 0) {
-      return this.resolveStaticField(modelFile, occurrence)?.types ?? [];
+      return this.resolveStaticField(file, occurrence)?.types ?? [];
     }
     return this.resolveStaticFieldPathSegment(
-      modelFile,
+      file,
       occurrence,
       occurrence.propertyChain.length - 1,
     ).types;
