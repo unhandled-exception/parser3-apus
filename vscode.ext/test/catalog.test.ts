@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   CatalogManager,
   checkOperatorsDocsDrift,
-  combineOperatorsDocs,
   generateBuiltinCatalog,
   generateBuiltinSource,
   generateOperatorsDocs,
@@ -382,10 +381,6 @@ describe('catalog schema and validation', () => {
     fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), upstreamDocs);
     fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.txt'), additionsDocs);
     fs.writeFileSync(path.join(dir, 'docs', 'apus_operators.txt'), apusOperatorsDocs);
-    fs.writeFileSync(
-      path.join(dir, 'docs', 'operators.txt'),
-      combineOperatorsDocs(upstreamDocs, additionsDocs),
-    );
     const generated = generateBuiltinSource(dir);
     const layer = JSON.parse(generated);
     const foo = layer.classes.find((c: { name: string }) => c.name === 'foo');
@@ -467,10 +462,6 @@ describe('catalog schema and validation', () => {
     const additionsDocs = `demo\n    ^demo.run[]\n        options only\n        description override\n        new description\n        $.second[] second option\n        $.first[] first option\n        options closed\n`;
     fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), upstreamDocs);
     fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.txt'), additionsDocs);
-    fs.writeFileSync(
-      path.join(dir, 'docs', 'operators.txt'),
-      combineOperatorsDocs(upstreamDocs, additionsDocs),
-    );
     const layer = JSON.parse(generateBuiltinSource(dir));
     const demo = layer.classes.find((c: { name: string }) => c.name === 'demo');
     const run = demo.methods.find((m: { name: string }) => m.name === 'run');

@@ -5,7 +5,6 @@ import { generateOperatorsDocs } from './operators-docs';
 
 const repoRoot = path.resolve(__dirname, '..', '..', '..', '..');
 const srcDir = path.join(__dirname, '..', 'src');
-// Сначала собираем полный справочник: из него читает документацию каталог.
 for (const file of generateOperatorsDocs(repoRoot)) {
   const target = path.join(repoRoot, file.relativePath);
   fs.mkdirSync(path.dirname(target), { recursive: true });
