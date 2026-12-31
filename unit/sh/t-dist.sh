@@ -148,6 +148,101 @@ for bad_stage in / "$ROOT" "$ROOT/" "$ROOT/parser3" "$ROOT/build" "$ROOT/build/w
 	assert_contains "$LAST_OUTPUT" "--stage" "unsafe stage rejected: $bad_stage"
 done
 
+# Invalid --stage values are rejected before any mkdir and create no stray
+# directories, including in a fresh repository without build/.
+stage_root="$TMP_ROOT/windows-stage-root"
+mkdir -p "$stage_root/tools/windows" "$stage_root/tools/apus"
+cp "$ROOT/tools/windows/build.sh" "$ROOT/tools/windows/copy-parser3.sh" "$stage_root/tools/windows/"
+cp "$ROOT/tools/apus/version.sh" "$ROOT/tools/apus/vendored.sh" \
+	"$ROOT/tools/apus/lto.sh" "$ROOT/tools/apus/openssl-flags.txt" \
+	"$stage_root/tools/apus/"
+for bad_stage in / "$TMP_ROOT" "$stage_root" "$stage_root/" "$stage_root/parser3" \
+	"$stage_root/build" "$stage_root/build/windows" "$stage_root/build//windows" \
+	"$stage_root/build/../x" "$stage_root/./x" "$stage_root/../outside"; do
+	assert_exit 1 sh "$stage_root/tools/windows/build.sh" --stage "$bad_stage"
+	assert_contains "$LAST_OUTPUT" "--stage" "sandbox stage rejected: $bad_stage"
+	[ ! -e "$stage_root/build" ] || fail "--stage created build/ for $bad_stage"
+	[ ! -e "$stage_root/parser3" ] || fail "--stage created parser3/ for $bad_stage"
+	[ ! -e "$TMP_ROOT/outside" ] || fail "--stage created outside directory for $bad_stage"
+done
+assert_exit 1 sh -c 'cd "$1" && sh tools/windows/build.sh --stage ../outside' sh "$stage_root"
+assert_contains "$LAST_OUTPUT" "--stage" "relative .. stage rejected"
+[ ! -e "$TMP_ROOT/outside" ] || fail "relative --stage created outside directory"
+
+# Existing symlinks in --stage are rejected and their targets are untouched.
+stage_victim="$TMP_ROOT/stage-victim"
+mkdir -p "$stage_victim"
+printf 'keep\n' > "$stage_victim/file.txt"
+ln -s "$stage_victim" "$stage_root/build"
+assert_exit 1 sh "$stage_root/tools/windows/build.sh" --stage "$stage_root/build"
+assert_contains "$LAST_OUTPUT" "--stage" "build symlink rejected"
+[ -f "$stage_victim/file.txt" ] || fail "build symlink target was modified"
+rm -f "$stage_root/build"
+mkdir -p "$stage_root/build"
+ln -s "$stage_victim" "$stage_root/build/link"
+assert_exit 1 sh "$stage_root/tools/windows/build.sh" --stage "$stage_root/build/link"
+assert_contains "$LAST_OUTPUT" "symlink" "final symlink stage rejected"
+[ -f "$stage_victim/file.txt" ] || fail "final symlink target was modified"
+ln -s / "$stage_root/build/rootlink"
+assert_exit 1 sh "$stage_root/tools/windows/build.sh" --stage "$stage_root/build/rootlink"
+assert_contains "$LAST_OUTPUT" "symlink" "root symlink stage rejected"
+rm -rf "$stage_root/build"
+printf 'not a directory\n' > "$stage_root/build"
+assert_exit 1 sh "$stage_root/tools/windows/build.sh" --stage "$stage_root/build/stage"
+assert_contains "$LAST_OUTPUT" "is not a directory" "build file as stage parent rejected"
+rm -f "$stage_root/build"
+
+# Windows copy_parser3 overlays parser3/ and rejects symlink or non-directory.
+windows_copy_root="$TMP_ROOT/windows-copy-root"
+mkdir -p "$windows_copy_root/parser3/sub" "$windows_copy_root/build/parser3/sub"
+printf 'one\n' > "$windows_copy_root/parser3/a.txt"
+printf 'two\n' > "$windows_copy_root/parser3/sub/b.txt"
+printf 'object\n' > "$windows_copy_root/build/parser3/sub/b.o"
+assert_exit 0 env ROOT="$windows_copy_root" BUILD="$windows_copy_root/build" \
+	TREE="$windows_copy_root/build/parser3" sh -c \
+	'. "$1"; die() { echo "die: $*" >&2; exit 1; }; copy_parser3' sh \
+	"$ROOT/tools/windows/copy-parser3.sh"
+assert_eq "$(cat "$windows_copy_root/build/parser3/a.txt")" "one" "windows copy a.txt"
+assert_eq "$(cat "$windows_copy_root/build/parser3/sub/b.o")" "object" "windows copy keeps object file"
+
+rm -rf "$windows_copy_root/build/parser3"
+ln -s "$TMP_ROOT" "$windows_copy_root/build/parser3"
+assert_exit 1 env ROOT="$windows_copy_root" BUILD="$windows_copy_root/build" \
+	TREE="$windows_copy_root/build/parser3" sh -c \
+	'. "$1"; die() { echo "die: $*" >&2; exit 1; }; copy_parser3' sh \
+	"$ROOT/tools/windows/copy-parser3.sh"
+assert_contains "$LAST_OUTPUT" "is not a directory" "windows copy symlink rejected"
+
+rm -f "$windows_copy_root/build/parser3"
+printf 'not a directory\n' > "$windows_copy_root/build/parser3"
+assert_exit 1 env ROOT="$windows_copy_root" BUILD="$windows_copy_root/build" \
+	TREE="$windows_copy_root/build/parser3" sh -c \
+	'. "$1"; die() { echo "die: $*" >&2; exit 1; }; copy_parser3' sh \
+	"$ROOT/tools/windows/copy-parser3.sh"
+assert_contains "$LAST_OUTPUT" "is not a directory" "windows copy regular file rejected"
+
+# A failing tar extraction is reported and the temporary archive is removed.
+rm -f "$windows_copy_root/build/parser3"
+real_tar=$(command -v tar)
+tar_fail_bin="$TMP_ROOT/tar-fail-bin"
+mkdir -p "$tar_fail_bin"
+cat > "$tar_fail_bin/tar" <<EOF
+#!/bin/sh
+case "\${1-}" in
+	-xf) exit 1 ;;
+esac
+exec "$real_tar" "\$@"
+EOF
+chmod +x "$tar_fail_bin/tar"
+assert_exit 1 env PATH="$tar_fail_bin:$PATH" ROOT="$windows_copy_root" \
+	BUILD="$windows_copy_root/build" TREE="$windows_copy_root/build/parser3" sh -c \
+	'. "$1"; die() { echo "die: $*" >&2; exit 1; }; copy_parser3' sh \
+	"$ROOT/tools/windows/copy-parser3.sh"
+assert_contains "$LAST_OUTPUT" "cannot copy parser3/ into" "windows copy tar failure reported"
+if [ -e "$windows_copy_root/build/parser3.tar" ]; then
+	fail "windows copy left temporary tar archive"
+fi
+
 if command -v zip >/dev/null 2>&1 && command -v unzip >/dev/null 2>&1; then
 	win_input="$TMP_ROOT/win-bin"
 	win_out="$TMP_ROOT/win-dist"

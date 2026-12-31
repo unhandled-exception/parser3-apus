@@ -30,9 +30,29 @@ die() {
 	exit 1
 }
 
+# Resolve an absolute path through its deepest existing ancestor without
+# resolving the final component, so a missing directory or a symlinked prefix
+# still compares against the real repository root.
+resolve_stage_parent() {
+	_path=$1
+	_tail=
+	while [ ! -d "$_path" ]; do
+		_name=$(basename "$_path")
+		_tail="/${_name}${_tail}"
+		_path=$(dirname "$_path")
+	done
+	_path=$(cd "$_path" && pwd -P) || return 1
+	if [ "$_path" = / ]; then
+		printf '%s' "${_tail:-/}"
+	else
+		printf '%s' "${_path}${_tail}"
+	fi
+}
+
 LIB_SRC="$ROOT/lib_src"
 . "$ROOT/tools/apus/vendored.sh"
 . "$ROOT/tools/apus/lto.sh"
+. "$ROOT/tools/windows/copy-parser3.sh"
 
 usage() {
 	cat <<'EOF'
@@ -80,31 +100,30 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-case "$stage_dir" in
-	"") ;;
-	/*) ;;
-	*) stage_dir="$(pwd)/$stage_dir" ;;
-esac
-
 if [ -n "$stage_dir" ]; then
-	mkdir -p "$ROOT/build"
 	case "$stage_dir" in
 		/*) ;;
 		*) stage_dir="$(pwd)/$stage_dir" ;;
 	esac
+	stage_dir=$(printf '%s' "$stage_dir" | sed 's|//*|/|g')
 	while [ "$stage_dir" != / ] && [ "${stage_dir%/}" != "$stage_dir" ]; do
 		stage_dir=${stage_dir%/}
 	done
-	stage_dir=$(printf '%s' "$stage_dir" | sed 's|//*|/|g')
 	[ "$stage_dir" != / ] || die "--stage must not be the filesystem root"
 	case "/$stage_dir/" in
 		*"/../"*|*"/./"*) die "--stage must not contain . or .. components" ;;
 	esac
 	stage_parent=$(dirname "$stage_dir")
 	stage_name=$(basename "$stage_dir")
-	[ -d "$stage_parent" ] || die "--stage parent directory not found: $stage_parent"
-	stage_parent=$(cd "$stage_parent" && pwd -P) || die "cannot resolve --stage parent: $stage_parent"
-	stage_dir="${stage_parent%/}/$stage_name"
+	stage_parent=$(resolve_stage_parent "$stage_parent") || die "--stage cannot be resolved"
+	case "$stage_parent" in
+		/) stage_dir="/$stage_name" ;;
+		*) stage_dir="$stage_parent/$stage_name" ;;
+	esac
+	[ "$stage_dir" != / ] || die "--stage must not be the filesystem root"
+	if [ -L "$stage_dir" ]; then
+		die "--stage must not be a symlink: $stage_dir"
+	fi
 	root_real=$(cd "$ROOT" && pwd -P)
 	case "$root_real/" in
 		"$stage_dir/"*) die "--stage must not be the repository root or its ancestor" ;;
@@ -120,6 +139,17 @@ if [ -n "$stage_dir" ]; then
 			esac
 			;;
 	esac
+	stage_parent=$(dirname "$stage_dir")
+	if [ ! -d "$stage_parent" ]; then
+		if [ "$stage_parent" = "$root_real/build" ] &&
+			[ ! -e "$stage_parent" ] && [ ! -L "$stage_parent" ]; then
+			:
+		elif [ "$stage_parent" = "$root_real/build" ]; then
+			die "$stage_parent is not a directory"
+		else
+			die "--stage parent directory not found: $stage_parent"
+		fi
+	fi
 fi
 
 for tool in gcc g++ make tar awk perl; do
@@ -141,6 +171,9 @@ resolve_lto_flags
 mkdir -p "$BUILD"
 
 unpack() {
+	for archive in "$@"; do
+		vendored_verify_archive "$archive"
+	done
 	rm -rf "$SRC"
 	mkdir -p "$SRC"
 	for archive in "$@"; do
@@ -187,18 +220,6 @@ build_amqp() {
 	fi
 	cd "$ROOT"
 	rm -rf "$SRC"
-}
-
-copy_parser3() {
-	mkdir -p "$TREE"
-	tar_file="$BUILD/parser3.tar"
-	if ( cd "$ROOT/parser3" && tar -cf - . ) > "$tar_file"; then
-		tar -xf "$tar_file" -C "$TREE"
-	else
-		rm -f "$tar_file"
-		die "cannot copy parser3/ into $TREE"
-	fi
-	rm -f "$tar_file"
 }
 
 apply_branding() {
