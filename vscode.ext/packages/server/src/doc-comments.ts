@@ -119,17 +119,27 @@ export function methodSignature(method: MethodDeclaration, includeLocals = true)
   return signature;
 }
 
+const UPPERCASE_UNICODE_LETTER_START_RE = /^\p{Lu}/u;
+
 function singleHashMarkerLines(lines: TextLine[]): TextLine[] {
   return lines.filter(
     (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
   );
 }
 
-export function methodDocMarkerFixLines(
+export function isMethodDocMarkerStrictClass(
   file: IndexedFile,
   method: MethodDeclaration,
-): TextLine[] {
-  return singleHashMarkerLines(leadingMethodCommentLines(file, method));
+  classPrefixes: readonly string[],
+): boolean {
+  if (classPrefixes.length === 0) return false;
+  if (!file.parse.symbols.classes.some((decl) => decl.name === method.className)) {
+    return false;
+  }
+  return classPrefixes.some((prefix) => {
+    if (!prefix || !method.className.startsWith(prefix)) return false;
+    return UPPERCASE_UNICODE_LETTER_START_RE.test(method.className.slice(prefix.length));
+  });
 }
 
 export function methodDocMarkerLines(

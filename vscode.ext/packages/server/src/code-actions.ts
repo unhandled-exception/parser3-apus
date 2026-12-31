@@ -27,6 +27,7 @@ import {
   findVariableTargetAt,
 } from './variables';
 import {
+  DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
   DiagnosticRuleId,
   DiagnosticRuleSettings,
   SUPPRESSIBLE_RULES,
@@ -34,7 +35,7 @@ import {
   damerauLevenshtein,
   diagnosticRuleSettingsFor,
 } from './diagnostics';
-import { methodDocMarkerFixLines } from './doc-comments';
+import { isMethodDocMarkerStrictClass, methodDocMarkerLines } from './doc-comments';
 import { getNolintQuickFixInsertions } from './nolint';
 import type { NolintZoneKind } from './nolint';
 import { CancellationCheck } from './util';
@@ -654,6 +655,7 @@ function specificDiagnosticQuickFixes(
   diagnostics: Diagnostic[],
   code: DiagnosticRuleId,
   range: Range,
+  methodDocMarkerClassPrefixes?: readonly string[],
 ): CodeAction[] {
   const actions: CodeAction[] = [];
   if (code === 'undefined-local') {
@@ -757,7 +759,12 @@ function specificDiagnosticQuickFixes(
       });
     }
   } else if (code === 'method-doc-marker') {
-    const action = methodDocMarkerQuickFix(file, diagnostic, range);
+    const action = methodDocMarkerQuickFix(
+      file,
+      diagnostic,
+      range,
+      methodDocMarkerClassPrefixes,
+    );
     if (action) actions.push(action);
   }
   return actions;
@@ -767,11 +774,16 @@ function methodDocMarkerQuickFix(
   file: IndexedFile,
   diagnostic: Diagnostic,
   range: Range,
+  methodDocMarkerClassPrefixes: readonly string[] = DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
 ): CodeAction | undefined {
   if (file.text.slice(range.start, range.end) !== '#') return undefined;
   const method = file.parse.enclosingMethod(range.start);
   if (!method || method.implicitMain) return undefined;
-  const markerLines = methodDocMarkerFixLines(file, method);
+  const markerLines = methodDocMarkerLines(
+    file,
+    method,
+    isMethodDocMarkerStrictClass(file, method, methodDocMarkerClassPrefixes),
+  );
   if (!markerLines.some((line) => line.start === range.start)) return undefined;
   return {
     title:
@@ -836,6 +848,7 @@ function diagnosticQuickFixes(
   diagnostics: Diagnostic[],
   offset: number,
   isCancelled?: CancellationCheck,
+  methodDocMarkerClassPrefixes?: readonly string[],
 ): CodeAction[] {
   const actions: CodeAction[] = [];
   const seen = new Set<string>();
@@ -850,7 +863,16 @@ function diagnosticQuickFixes(
     const code = diagnostic.code;
     if (!SUPPRESSIBLE_RULES.has(code as DiagnosticRuleId)) continue;
     const rule = code as DiagnosticRuleId;
-    actions.push(...specificDiagnosticQuickFixes(file, diagnostic, diagnostics, rule, range));
+    actions.push(
+      ...specificDiagnosticQuickFixes(
+        file,
+        diagnostic,
+        diagnostics,
+        rule,
+        range,
+        methodDocMarkerClassPrefixes,
+      ),
+    );
     if (isCancelled?.()) return [];
     actions.push(...nolintDiagnosticQuickFixes(file, diagnostic, rule, range, isCancelled));
     if (isCancelled?.()) return [];
@@ -913,11 +935,18 @@ export function getCodeActionsForFile(
   position: { line: number; character: number },
   diagnostics: Diagnostic[] = [],
   isCancelled?: CancellationCheck,
+  methodDocMarkerClassPrefixes?: readonly string[],
 ): CodeAction[] {
   if (isCancelled?.()) return [];
   const offset = positionToOffset(file.text, position);
   if (project?.isDynamicOffset(file, offset)) return [];
-  const quickFixes = diagnosticQuickFixes(file, diagnostics, offset, isCancelled);
+  const quickFixes = diagnosticQuickFixes(
+    file,
+    diagnostics,
+    offset,
+    isCancelled,
+    methodDocMarkerClassPrefixes,
+  );
   if (isCancelled?.()) return [];
   if (quickFixes.length > 0) return quickFixes;
   const semantic = project
@@ -932,9 +961,17 @@ export function getCodeActions(
   position: { line: number; character: number },
   diagnostics: Diagnostic[] = [],
   isCancelled?: CancellationCheck,
+  methodDocMarkerClassPrefixes?: readonly string[],
 ): CodeAction[] {
   if (isCancelled?.()) return [];
   const { file, project } = workspace.locate(uri);
   if (!file || !project) return [];
-  return getCodeActionsForFile(project, file, position, diagnostics, isCancelled);
+  return getCodeActionsForFile(
+    project,
+    file,
+    position,
+    diagnostics,
+    isCancelled,
+    methodDocMarkerClassPrefixes,
+  );
 }

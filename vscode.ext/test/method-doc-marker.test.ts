@@ -5,6 +5,7 @@ import {
   DEFAULT_DIAGNOSTIC_RULES,
   DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
   DiagnosticRuleSettings,
+  getCodeActionsForFile,
   IndexedFile,
   parseMethodDocMarkerClassPrefixes,
 } from '../packages/server/src';
@@ -76,7 +77,7 @@ describe('method-doc-marker', () => {
   });
 
   it('diagnoses a pure # block in classes matching default strict prefixes', () => {
-    for (const className of ['pfClass', 'pfSQLTable', 'aqlProfileCore', 'pfЁлка']) {
+    for (const className of ['pfClass', 'pfSQLTable', 'aqlProfileCore', 'pfЁлка', 'pf𐐀Class']) {
       const text = [
         '@CLASS',
         className,
@@ -138,6 +139,65 @@ describe('method-doc-marker', () => {
     const diagnostics = diagnose(text);
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.range.start.line).toBe(5);
+  });
+
+  it('does not offer a marker quick fix for a stale diagnostic in a non-strict pure # block', () => {
+    const text = [
+      '@CLASS',
+      'Demo',
+      '@m[]',
+      '# Комментарий.',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const file = fileOf(text);
+    const stale = {
+      range: {
+        start: { line: 3, character: 0 },
+        end: { line: 3, character: 1 },
+      },
+      severity: 2 as const,
+      code: 'method-doc-marker',
+      source: 'parser3-apus',
+      message: 'В документации метода @m используйте «##» вместо одиночного «#»',
+    };
+    const actions = getCodeActionsForFile(
+      undefined,
+      file,
+      { line: 3, character: 0 },
+      [stale],
+      undefined,
+      ['pf', 'aql'],
+    );
+    expect(actions.some((action) => action.title.includes('Заменить'))).toBe(false);
+
+    const customText = [
+      '@CLASS',
+      'customDemo',
+      '@m[]',
+      '# Комментарий.',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const customFile = fileOf(customText);
+    const withCustom = getCodeActionsForFile(
+      undefined,
+      customFile,
+      { line: 3, character: 0 },
+      [stale],
+      undefined,
+      ['custom'],
+    );
+    expect(withCustom.some((action) => action.title.includes('Заменить'))).toBe(true);
+    const withPf = getCodeActionsForFile(
+      undefined,
+      customFile,
+      { line: 3, character: 0 },
+      [stale],
+      undefined,
+      ['pf'],
+    );
+    expect(withPf.some((action) => action.title.includes('Заменить'))).toBe(false);
   });
 
   it('parses strict class prefixes from settings with defaults and normalization', () => {

@@ -24,7 +24,7 @@ import {
   ProjectIndex,
   StaticValue,
 } from './project';
-import { methodDocMarkerLines } from './doc-comments';
+import { isMethodDocMarkerStrictClass, methodDocMarkerLines } from './doc-comments';
 import { analyzeNolint } from './nolint';
 import { methodDocArgsDiagnostics } from './method-doc-args';
 import {
@@ -115,8 +115,6 @@ export const SUPPRESSIBLE_RULES: ReadonlySet<DiagnosticRuleId> = new Set(
 );
 
 export const DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES: readonly string[] = ['pf', 'aql'];
-
-const UPPERCASE_UNICODE_LETTER_RE = /\p{Lu}/u;
 
 export function normalizeMethodDocMarkerClassPrefixes(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -971,25 +969,18 @@ function methodDocMarkerDiagnostics(
   classPrefixes: readonly string[],
 ): RuleItem[] {
   const items: RuleItem[] = [];
-  const declaredClasses = new Set(file.parse.symbols.classes.map((decl) => decl.name));
   const strictByClass = new Map<string, boolean>();
-  const isStrict = (className: string): boolean => {
-    let strict = strictByClass.get(className);
-    if (strict !== undefined) return strict;
-    strict =
-      classPrefixes.length > 0 &&
-      declaredClasses.has(className) &&
-      classPrefixes.some((prefix) => {
-        if (!prefix || !className.startsWith(prefix)) return false;
-        const next = className[prefix.length];
-        return next !== undefined && UPPERCASE_UNICODE_LETTER_RE.test(next);
-      });
-    strictByClass.set(className, strict);
+  const isStrict = (method: MethodDeclaration): boolean => {
+    let strict = strictByClass.get(method.className);
+    if (strict === undefined) {
+      strict = isMethodDocMarkerStrictClass(file, method, classPrefixes);
+      strictByClass.set(method.className, strict);
+    }
     return strict;
   };
   for (const method of file.parse.symbols.methods) {
     if (method.implicitMain) continue;
-    for (const line of methodDocMarkerLines(file, method, isStrict(method.className))) {
+    for (const line of methodDocMarkerLines(file, method, isStrict(method))) {
       items.push({
         range: { start: line.start, end: line.start + 1 },
         message: `В документации метода @${method.name} используйте «##» вместо одиночного «#»`,
