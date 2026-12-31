@@ -36,21 +36,45 @@ version_suffix=${PARSER_VERSION_SUFFIX-}
 author_suffix=${PARSER_AUTHOR_SUFFIX-}
 copyright_line=${PARSER_COPYRIGHT_LINE-}
 
+# Count literal occurrences of <needle> in <file>.
+count_occurrences() {
+	awk -v needle="$2" '
+		{
+			line = $0
+			while ((i = index(line, needle)) > 0) {
+				count++
+				line = substr(line, i + length(needle))
+			}
+		}
+		END { print count + 0 }
+	' "$1"
+}
+
 # Replace <needle> with <needle><suffix> using index()/substr() so that sed
 # replacement metacharacters (&, |, \) in the suffix cannot corrupt the line.
+# The anchor must occur exactly once: upstream changes fail loudly instead of
+# silently skipping branding (see ADR 0019).
 append_after() {
 	file=$1
 	needle=$2
 	suffix=$3
 	awk -v needle="$needle" -v suffix="$suffix" '
 		{
-			i = index($0, needle)
-			if (i > 0)
-				print substr($0, 1, i - 1) needle suffix substr($0, i + length(needle))
-			else
-				print
+			line = $0
+			out = ""
+			while ((i = index(line, needle)) > 0) {
+				count++
+				out = out substr(line, 1, i - 1) needle suffix
+				line = substr(line, i + length(needle))
+			}
+			print out line
 		}
-	' "$file" > "$file.apus.tmp"
+		END { if (count != 1) exit 1 }
+	' "$file" > "$file.apus.tmp" || {
+		rm -f "$file.apus.tmp"
+		echo "patch-branding: $file: expected 1 occurrence of \"$needle\"" >&2
+		exit 1
+	}
 	mv "$file.apus.tmp" "$file"
 }
 
@@ -77,6 +101,11 @@ fi
 # comment in 195 source files stays as it is (see ADR 0005).
 if [ -n "$author_suffix" ]; then
 	author_needle='"Authors: Konstantin Morshnev <moko@design.ru>, Alexandr Petrosian <paf@design.ru>'
+	author_matches=$(count_occurrences src/targets/cgi/parser3.C "$author_needle")
+	if [ "$author_matches" -ne 1 ]; then
+		echo "patch-branding: src/targets/cgi/parser3.C: expected 1 occurrence of the Authors anchor" >&2
+		exit 1
+	fi
 	if grep -qF "${author_needle}${author_suffix}" src/targets/cgi/parser3.C; then
 		echo "--- authors already branded ---"
 	else
@@ -86,12 +115,18 @@ if [ -n "$author_suffix" ]; then
 fi
 
 if [ -n "$copyright_line" ]; then
+	copyright_anchor='"Copyright [(]c[)] [0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9] Art[.] Lebedev Studio'
+	copyright_matches=$(awk -v re="$copyright_anchor" '$0 ~ re { n++ } END { print n + 0 }' src/targets/cgi/parser3.C)
+	if [ "$copyright_matches" -ne 1 ]; then
+		echo "patch-branding: src/targets/cgi/parser3.C: expected 1 occurrence of the Copyright anchor" >&2
+		exit 1
+	fi
 	if grep -qF "$copyright_line" src/targets/cgi/parser3.C; then
 		echo "--- copyright already branded ---"
 	else
-		awk -v line="$copyright_line" '
+		awk -v line="$copyright_line" -v re="$copyright_anchor" '
 			{ print }
-			/"Copyright \(c\) 2001-2026 Art\. Lebedev Studio/ { print "\t\t\"" line "\\n\"" }
+			$0 ~ re { print "\t\t\"" line "\\n\"" }
 		' src/targets/cgi/parser3.C > src/targets/cgi/parser3.C.apus.tmp
 		mv src/targets/cgi/parser3.C.apus.tmp src/targets/cgi/parser3.C
 		echo "--- copyright: +${copyright_line} ---"

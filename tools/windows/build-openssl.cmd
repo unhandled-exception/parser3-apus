@@ -41,7 +41,7 @@ if "%OPENSSL_VERSION%"=="" (
 
 set "OPENSSL_STAMP=%OPENSSL_VERSION% %OPENSSL_FLAGS%"
 set "EXPECTED_SHA256="
-for /f "tokens=1" %%A in ('findstr /L /C:"%OPENSSL_ARCHIVE%" "%ROOT%\lib_src\SHA256SUMS" 2^>nul') do if not defined EXPECTED_SHA256 set "EXPECTED_SHA256=%%A"
+for /f "tokens=1,2" %%A in ('findstr /L /C:"%OPENSSL_ARCHIVE%" "%ROOT%\lib_src\SHA256SUMS" 2^>nul') do if /I "%%B"=="%OPENSSL_ARCHIVE%" if not defined EXPECTED_SHA256 set "EXPECTED_SHA256=%%A"
 if not defined EXPECTED_SHA256 (
 	echo build-openssl: no checksum for %OPENSSL_ARCHIVE% in lib_src\SHA256SUMS 1>&2
 	exit /b 1
@@ -71,13 +71,13 @@ if exist "%PREFIX%" rmdir /s /q "%PREFIX%"
 set "WORK=%ROOT%\build\vendor"
 if exist "%WORK%\openssl-%OPENSSL_VERSION%" rmdir /s /q "%WORK%\openssl-%OPENSSL_VERSION%"
 if not exist "%WORK%" mkdir "%WORK%"
-tar -xf "%ROOT%\lib_src\openssl-%OPENSSL_VERSION%.tar.gz" -C "%WORK%"
+tar -xf "%ROOT%\lib_src\%OPENSSL_ARCHIVE%" -C "%WORK%"
 if errorlevel 1 (
-	echo build-openssl: cannot unpack openssl-%OPENSSL_VERSION%.tar.gz 1>&2
+	echo build-openssl: cannot unpack %OPENSSL_ARCHIVE% 1>&2
 	exit /b 1
 )
 if not exist "%WORK%\openssl-%OPENSSL_VERSION%" (
-	echo build-openssl: openssl-%OPENSSL_VERSION%.tar.gz did not contain openssl-%OPENSSL_VERSION% 1>&2
+	echo build-openssl: %OPENSSL_ARCHIVE% did not contain openssl-%OPENSSL_VERSION% 1>&2
 	exit /b 1
 )
 

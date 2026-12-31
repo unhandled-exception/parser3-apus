@@ -67,17 +67,17 @@ done
 TMP_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/apus-parser3-bench.XXXXXX") || exit 1
 orig_bin="$TMP_ROOT/orig-parser3"
 had_orig=0
-built_any=0
+build_started=0
 
 cleanup() {
 	status=$?
 	trap - 0
-	if [ "$built_any" -eq 1 ]; then
-		if [ "$had_orig" -eq 1 ]; then
-			cp -p "$orig_bin" "$ROOT/bin/parser3" 2>/dev/null || true
-		else
-			rm -f "$ROOT/bin/parser3"
-		fi
+	if [ "$had_orig" -eq 1 ]; then
+		# Restore the saved binary even if the build failed after partially
+		# replacing bin/parser3.
+		cp -p "$orig_bin" "$ROOT/bin/parser3" 2>/dev/null || true
+	elif [ "$build_started" -eq 1 ]; then
+		rm -f "$ROOT/bin/parser3"
 	fi
 	rm -rf "$TMP_ROOT"
 	exit "$status"
@@ -408,6 +408,7 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 	if [ "$kind" = build ]; then
 		echo "--- building $name (CXXFLAGS=$cxxflags${build_args:+ args=$build_args})" >&2
 		build_log="$TMP_ROOT/build-$name.log"
+		build_started=1
 		if ! ( run_build "$cxxflags" "$build_args" "$build_log" ); then
 			cat "$build_log" >&2
 			die "build failed for variant '$name'"
@@ -415,7 +416,6 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 		[ -x "$ROOT/bin/parser3" ] || die "apus build did not produce bin/parser3 for variant '$name'"
 		bin="$TMP_ROOT/bin-$name"
 		cp "$ROOT/bin/parser3" "$bin" || die "cannot save binary for variant '$name'"
-		built_any=1
 	else
 		bin=$payload
 	fi
