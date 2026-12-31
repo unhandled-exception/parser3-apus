@@ -61,8 +61,8 @@ shared fork headers such as `apus_string_bytes.h` or `apus_crypto_policy.h`,
 fork-only libraries and golden `apus-*` tests) are our code: change them
 freely in the fork C++ style.
 
-Upstream-owned files (`classes.C`, `pa_request.C`, `pa_random.*`,
-`Makefile.am`/`Makefile.in`, `configure.ac`, `pa_vfile.*` and similar) may be
+Upstream-owned files (`classes.C`, `pa_request.C`, `configure.ac`,
+`Makefile.am`/`Makefile.in`, `pa_vfile.*` and similar) may be
 edited only when necessary:
 
 - registration of fork classes and includes;

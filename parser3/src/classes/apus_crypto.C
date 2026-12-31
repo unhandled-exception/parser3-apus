@@ -590,10 +590,6 @@ static void _token_info(Request& r, MethodParams& params) {
 
 [[noreturn]] static void argon2_status_fail(
 		apus_crypto_policy::Argon2_status status) {
-	if(status == apus_crypto_policy::Argon2_status::BadVersion)
-		throw Exception(apus_crypto_policy::TYPE_ARGON2ID_INVALID, 0,
-			"apus/crypto: argon2id version must be %u",
-			apus_crypto_policy::ARGON2_VERSION);
 	throw Exception(apus_crypto_policy::TYPE_ARGON2ID_INVALID, 0,
 		apus_crypto_policy::argon2_status_message(status));
 }

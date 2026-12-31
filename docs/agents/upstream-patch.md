@@ -103,10 +103,9 @@ Only files under `parser3/`, for example:
 
 - `parser3/src/lib/pa_apus_crypto/`
 - `parser3/src/classes/apus_crypto.C`, `parser3/src/types/pa_vapus_crypto.h`, `parser3/src/types/Makefile.am`
-- `parser3/src/classes/classes.C`, `parser3/src/classes/Makefile.am`, `parser3/src/classes/classes.vcproj`
-- `parser3/src/include/pa_random.h`, `parser3/src/main/pa_random.C`
+- `parser3/src/classes/classes.C`, `parser3/src/classes/Makefile.am`
 - `parser3/src/lib/Makefile.am`
-- `parser3/src/targets/cgi/Makefile.am`, `parser3/src/targets/apache/Makefile.am`, `parser3/src/targets/isapi/Makefile.am`
+- `parser3/src/targets/cgi/Makefile.am`, `parser3/src/targets/apache/Makefile.am`
 - `parser3/tests/` — golden vectors and examples
 
 `parser3/ChangeLog`, `parser3/operators.txt` and `parser3/operators.ru.txt`

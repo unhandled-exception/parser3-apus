@@ -514,7 +514,6 @@ EVP_MD *d = EVP_MD_fetch(0, "SHA256", 0);
 (void)d;
         ], [
             AC_MSG_RESULT(yes)
-            AC_DEFINE(WITH_OPENSSL,,use vendored OpenSSL)
         ], [
             AC_MSG_RESULT(no)
             AC_MSG_ERROR([vendored OpenSSL $APUS_OPENSSL_VERSION headers and libcrypto are required under OPENSSL_DIR])

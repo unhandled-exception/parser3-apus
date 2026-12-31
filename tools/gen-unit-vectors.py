@@ -39,13 +39,6 @@ def envelope_raw(case: dict) -> bytes | None:
         raise
 
 
-def mode_bits(case: dict, raw: bytes | None) -> tuple[str, int]:
-    if raw and len(raw) >= 8:
-        mode = "cbc" if raw[4] == 2 else "gcm"
-        return mode, int.from_bytes(raw[6:8], "big")
-    return case.get("mode", "gcm"), case.get("bits", 0)
-
-
 CHARSETS = {
     "UTF-8": "utf-8",
     "WINDOWS-1251": "cp1251",
@@ -78,17 +71,11 @@ def main() -> None:
         "#ifndef PA_UNIT_VECTORS_H",
         "#define PA_UNIT_VECTORS_H",
         "",
-        "#include <cstddef>",
-        "",
         "struct UnitFixture {",
         "\tconst char *name;",
-        "\tconst char *mode;",
-        "\tint bits;",
         "\tconst char *charset;",
-        "\tconst char *source_charset;",
         "\tconst char *dtype;",
         "\tconst char *secret;",
-        "\tconst char *iv_hex;",
         "\tconst char *envelope_hex;",
         "\tconst char *payload_hex;",
         "\tbool error;",
@@ -98,18 +85,13 @@ def main() -> None:
     ]
     for case in cases:
         raw = envelope_raw(case)
-        mode, bits = mode_bits(case, raw)
         lines.append(
-            "\t{ %s, %s, %d, %s, %s, %s, %s, %s, %s, %s, %s },"
+            "\t{ %s, %s, %s, %s, %s, %s, %s },"
             % (
                 c_string(case["name"]),
-                c_string(mode),
-                bits,
                 c_string(case["charset"]),
-                c_string(case["source_charset"]),
                 c_string(case["dtype"]),
                 c_string(case["secret"]),
-                c_string(case.get("iv", "")),
                 c_string(raw.hex() if raw else ""),
                 c_string(payload_hex(case)),
                 "true" if case.get("error") else "false",
@@ -117,8 +99,6 @@ def main() -> None:
         )
     lines += [
         "};",
-        "",
-        "inline constexpr std::size_t UNIT_FIXTURE_COUNT = sizeof(UNIT_FIXTURES) / sizeof(UNIT_FIXTURES[0]);",
         "",
         "#endif",
         "",

@@ -47,7 +47,7 @@ OPENSSL_RPATH := -Wl,-rpath,$(abspath $(OPENSSL_LIBDIR))
 endif
 OPENSSL_LIBS := -L$(OPENSSL_LIBDIR) $(OPENSSL_RPATH) -lcrypto
 CFLAGS := -std=gnu99 -O2 -Wall -Wextra
-CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror -DWITH_OPENSSL $(OPENSSL_CFLAGS) $(OPENSSL_VERSION_DEFINES) -I$(CRYPTO_DIR) -I$(POLICY_DIR)
+CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -Werror $(OPENSSL_CFLAGS) $(OPENSSL_VERSION_DEFINES) -I$(CRYPTO_DIR) -I$(POLICY_DIR)
 # Генерировать .d рядом с .o, подключать ниже.
 DEPFLAGS := -MMD -MP
 CORE_OBJ := $(BUILD)/pa_apus_crypto.o $(BUILD)/pa_apus_crypto_openssl.o

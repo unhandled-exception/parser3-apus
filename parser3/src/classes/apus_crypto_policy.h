@@ -319,8 +319,11 @@ inline constexpr const char *const ARGON2_EMPTY_PASSWORD =
 	"apus/crypto: password must not be empty";
 inline constexpr const char *const ARGON2_INCOMPLETE_HASH_STRING =
 	"apus/crypto: argon2id hash string must be complete";
-
 inline constexpr unsigned ARGON2_VERSION = 19;
+inline constexpr const char *const ARGON2_VERSION_MESSAGE =
+	"apus/crypto: argon2id version must be 19";
+static_assert(ARGON2_VERSION == 19,
+	"update ARGON2_VERSION_MESSAGE together with ARGON2_VERSION");
 inline constexpr unsigned ARGON2_DEFAULT_M_KIB = 65536;
 inline constexpr unsigned ARGON2_DEFAULT_T = 3;
 inline constexpr unsigned ARGON2_DEFAULT_P = 4;
@@ -679,8 +682,7 @@ inline const char *argon2_status_message(Argon2_status status) noexcept {
 	case Argon2_status::BadAlgorithm:
 		return "apus/crypto: only argon2id is supported";
 	case Argon2_status::BadVersion:
-		// The adapter formats this one with ARGON2_VERSION.
-		return "apus/crypto: argon2id version is not supported";
+		return ARGON2_VERSION_MESSAGE;
 	case Argon2_status::BadParams:
 		return "apus/crypto: argon2id parameters are out of range: m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64";
 	case Argon2_status::Incomplete:
