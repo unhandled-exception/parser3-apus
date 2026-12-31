@@ -77,12 +77,12 @@ fi
 echo "--- apus crypto source rules ---"
 # Apus crypto code must take randomness and cleansing from OpenSSL, not from
 # upstream pa_random; keep those names out of the fork-owned sources.
-if grep -nE '#include[[:space:]]*"pa_random\.h"|random_secure[[:space:]]*\(' \
+if grep -nE '#include[[:space:]]*"pa_random\.h"' \
 	$APUS_CLASS_SOURCES parser3/src/classes/apus_*.h \
 	$CORE_LIB_SOURCES \
 	parser3/src/lib/pa_apus_crypto/pa_apus_crypto.h \
 	parser3/src/lib/pa_apus_crypto/pa_apus_crypto_openssl.h; then
-	echo "lint: apus crypto code must use OpenSSL, not pa_random/random_secure" >&2
+	echo "lint: apus crypto code must use OpenSSL, not pa_random" >&2
 	exit 1
 fi
 

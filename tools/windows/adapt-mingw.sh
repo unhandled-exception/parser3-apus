@@ -111,7 +111,7 @@ replace_all_msc_token src/main/pa_exec.C 4
 replace_all_msc_token src/main/pa_file.C 4
 replace_all_msc_token src/main/pa_http.C 1
 replace_all_msc_token src/main/pa_os.C 3
-replace_all_msc_token src/main/pa_random.C 3
+replace_all_msc_token src/main/pa_random.C 2
 replace_all_msc_token src/main/pa_socks.C 1
 replace_all_msc_token src/main/pa_threads.C 1
 replace_all_msc_token src/targets/cgi/pa_sapi_info.h 1

@@ -399,6 +399,8 @@ int main() {
 		"apus/crypto: argon2id hash string must be complete");
 	CHECK_STREQ(argon2_status_message(Argon2_status::Incomplete),
 		ARGON2_INCOMPLETE_HASH_STRING);
+	CHECK_STREQ(argon2_status_message(Argon2_status::BadVersion),
+		"apus/crypto: argon2id version must be 19");
 
 	// digest algorithms, formats and options
 	CHECK_EQ(classify_digest_algorithm("md5"),
