@@ -110,6 +110,23 @@ locals
       $.query[q=1]
       $.params[^self.params[^A[$.name[q] $.value[1] $.hasEquals[true]]]]
     ]];
+    $.name[schemeless long port] $.url[example.com:100000/path?q=1#frag] $.expected[^self.expected[example.com:100000/path?q=1#frag;authority;
+      $.host[example.com]
+      $.path[/path]
+      $.query[q=1]
+      $.fragment[frag]
+      $.params[^self.params[^A[$.name[q] $.value[1] $.hasEquals[true]]]]
+    ]];
+    $.name[schemeless all-zero port] $.url[example.com:000000/path] $.expected[^self.expected[example.com:000000/path;authority;
+      $.host[example.com]
+      $.path[/path]
+    ]];
+    $.name[schemeless huge port] $.url[example.com:999999999999999999999999999/path?q=1] $.expected[^self.expected[example.com:999999999999999999999999999/path?q=1;authority;
+      $.host[example.com]
+      $.path[/path]
+      $.query[q=1]
+      $.params[^self.params[^A[$.name[q] $.value[1] $.hasEquals[true]]]]
+    ]];
     $.name[IPv4 loopback] $.url[http://127.0.0.1/] $.expected[^self.expected[http://127.0.0.1/;authority;
       $.scheme[http]
       $.host[127.0.0.1]
@@ -181,6 +198,60 @@ locals
       $.scheme[https]
       $.host[example.com]
       $.path[/]
+    ]];
+    $.name[port leading zeros] $.url[https://example.com:00080/] $.expected[^self.expected[https://example.com:00080/;authority;
+      $.scheme[https]
+      $.host[example.com]
+      $.port[80]
+      $.path[/]
+    ]];
+    $.name[port long with components] $.url[https://example.com:100000/path?x=1#frag] $.expected[^self.expected[https://example.com:100000/path?x=1#frag;authority;
+      $.scheme[https]
+      $.host[example.com]
+      $.path[/path]
+      $.query[x=1]
+      $.fragment[frag]
+      $.params[^self.params[^A[$.name[x] $.value[1] $.hasEquals[true]]]]
+    ]];
+    $.name[port overflow with components] $.url[https://example.com:65536/path?x=1#frag] $.expected[^self.expected[https://example.com:65536/path?x=1#frag;authority;
+      $.scheme[https]
+      $.host[example.com]
+      $.path[/path]
+      $.query[x=1]
+      $.fragment[frag]
+      $.params[^self.params[^A[$.name[x] $.value[1] $.hasEquals[true]]]]
+    ]];
+    $.name[port all zeros] $.url[https://example.com:000000/path?x=1#frag] $.expected[^self.expected[https://example.com:000000/path?x=1#frag;authority;
+      $.scheme[https]
+      $.host[example.com]
+      $.path[/path]
+      $.query[x=1]
+      $.fragment[frag]
+      $.params[^self.params[^A[$.name[x] $.value[1] $.hasEquals[true]]]]
+    ]];
+    $.name[port huge digits] $.url[https://example.com:999999999999999999999999999/path] $.expected[^self.expected[https://example.com:999999999999999999999999999/path;authority;
+      $.scheme[https]
+      $.host[example.com]
+      $.path[/path]
+    ]];
+    $.name[port leading zeros over max] $.url[https://example.com:00000000000000065536/path] $.expected[^self.expected[https://example.com:00000000000000065536/path;authority;
+      $.scheme[https]
+      $.host[example.com]
+      $.path[/path]
+    ]];
+    $.name[port max with components] $.url[https://example.com:65535/path?x=1#frag] $.expected[^self.expected[https://example.com:65535/path?x=1#frag;authority;
+      $.scheme[https]
+      $.host[example.com]
+      $.port[65535]
+      $.path[/path]
+      $.query[x=1]
+      $.fragment[frag]
+      $.params[^self.params[^A[$.name[x] $.value[1] $.hasEquals[true]]]]
+    ]];
+    $.name[IPv6 long port] $.url[https://[::1]:100000/a] $.expected[^self.expected[https://[::1]:100000/a;authority;
+      $.scheme[https]
+      $.host[[::1]]
+      $.path[/a]
     ]];
     $.name[userinfo does not change host] $.url[https://trusted.com@evil.com/] $.expected[^self.expected[https://trusted.com@evil.com/;authority;
       $.scheme[https]

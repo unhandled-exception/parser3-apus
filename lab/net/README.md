@@ -79,7 +79,8 @@ $r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(
   `host`/`port` пустые, остальное разбирается в `path`/`query`/`fragment`.
 - `/path`, `foo/bar`, `?q=1`, `#hash` — `kind=relative`.
 - Schemeless `example.com:8080/path`: если после `:` идут цифры — эвристика
-  host:port (`kind=authority`), иначе `scheme:rest` (`kind=opaque`).
+  host:port (`kind=authority`) независимо от их длины, иначе `scheme:rest`
+  (`kind=opaque`).
 - `params`: одна строка на параметр в порядке появления; дубликаты имён
   сохраняются; разделители `&` и `;`; пустые куски пропускаются; `?flag` →
   `hasEquals=false`, `?flag=` → `hasEquals=true`.
@@ -99,7 +100,10 @@ $r[^apusNet:parseURL[https://example.com/?em=user%2Btag%40example.com][$.decode(
 - IP-литералы валидируются fail-closed: IPv4 — 4 октета `0..255` без ведущих нулей; IPv6 — compressed/full/IPv4-mapped формы, не больше одного `::`, 1–8 групп hex, IPv4-хвост только последним.
 - `user`/`password` заполняются только из userinfo `authority`; без `:` в
   userinfo `password` пуст.
-- `port` — либо пустая строка, либо каноническая строка числа `1..65535`.
+- `port` — либо пустая строка, либо каноническая строка числа `1..65535`;
+  разбор принимает любое число цифр и снимает ведущие нули, а порт вне
+  диапазона (включая `:000000` и `:100000`) даёт пустой `port` при
+  разобранном authority.
 - `path`, `query`, `fragment` — сырые компоненты без ведущих `?`/`#`, без
   пробелов и control chars.
 - `params` — таблица с колонками `name;value;hasEquals`; строки идут в порядке
