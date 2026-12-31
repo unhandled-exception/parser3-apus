@@ -35,7 +35,12 @@ import {
   damerauLevenshtein,
   diagnosticRuleSettingsFor,
 } from './diagnostics';
-import { isMethodDocMarkerStrictClass, methodDocMarkerLines } from './doc-comments';
+import {
+  isMethodDocMarkerStrictClass,
+  lineIndexContaining,
+  methodDocMarkerLines,
+  splitTextLines,
+} from './doc-comments';
 import { getNolintQuickFixInsertions } from './nolint';
 import type { NolintZoneKind } from './nolint';
 import { CancellationCheck } from './util';
@@ -649,6 +654,32 @@ function implicitSelfBulkQuickFix(
   };
 }
 
+function deleteCommentLineQuickFix(
+  file: IndexedFile,
+  diagnostic: Diagnostic,
+  range: Range,
+): CodeAction | undefined {
+  const lines = splitTextLines(file.text);
+  const lineIndex = lineIndexContaining(lines, range.start);
+  if (lineIndex < 0) return undefined;
+  const line = lines[lineIndex]!;
+  const hasNewline = line.end > line.start + line.content.length;
+  const previous = !hasNewline && lineIndex > 0 ? lines[lineIndex - 1]! : undefined;
+  const start = previous ? previous.start + previous.content.length : line.start;
+  return {
+    title: 'Удалить строку комментария',
+    kind: CodeActionKind.QuickFix,
+    diagnostics: [diagnostic],
+    edit: {
+      changes: {
+        [file.uri]: [
+          TextEdit.replace(rangeToLsp(file, { start, end: line.end }), ''),
+        ],
+      },
+    },
+  };
+}
+
 function specificDiagnosticQuickFixes(
   file: IndexedFile,
   diagnostic: Diagnostic,
@@ -733,6 +764,10 @@ function specificDiagnosticQuickFixes(
           },
         },
       });
+    }
+    if (code === 'method-doc-args') {
+      const deletion = deleteCommentLineQuickFix(file, diagnostic, range);
+      if (deletion) actions.push(deletion);
     }
   } else if (code === 'untainted-html') {
     const call = file.parse.symbols.calls.find(
