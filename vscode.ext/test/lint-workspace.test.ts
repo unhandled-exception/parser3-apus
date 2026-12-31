@@ -4,6 +4,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { validateCatalog } from '@parser3-apus/catalog';
 import {
+  DEFAULT_DIAGNOSTIC_RULES,
   lintWorkspace,
   WorkspaceLintProgress,
   WorkspaceManager,
@@ -11,18 +12,7 @@ import {
 
 const tmpDirs: string[] = [];
 
-const ALL_DIAGNOSTIC_RULES = [
-  'undefined-local',
-  'implicit-self-field',
-  'missing-locals',
-  'invalid-partial-option',
-  'option-key',
-  'untainted-html',
-  'call-vs-construct',
-  'method-doc-marker',
-  'method-doc-args',
-  'nolint-directive',
-];
+const ALL_DIAGNOSTIC_RULES = Object.keys(DEFAULT_DIAGNOSTIC_RULES);
 
 function onlyRule(rule: string): Record<string, string> {
   const rules: Record<string, string> = {};
