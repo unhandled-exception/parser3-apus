@@ -25,7 +25,7 @@ import {
   findRouteTargetAt,
   resolveRouteMethodDeclarations,
 } from './route-targets';
-import { classDocsInHeader, methodDocsAfterSignature } from './doc-comments';
+import { classDocsInHeader, docsAbove, methodDocs, methodSignature } from './doc-comments';
 import { CancellationCheck } from './util';
 import { renderDocMarkdown } from './doc-render';
 
@@ -66,57 +66,10 @@ function metaLine(label: string, value: string | undefined): string[] {
   return value ? [`${label}: ${value}`] : [];
 }
 
-function docsAbove(file: IndexedFile, offset: number): string | undefined {
-  const before = file.text.slice(0, offset);
-  const lineIndex = before.split(/\r?\n/).length - 1;
-  const lines = file.text.split(/\r?\n/);
-  const collected: string[] = [];
-  let index = lineIndex - 1;
-  while (index >= 0) {
-    const trimmed = lines[index]!.trim();
-    if (!trimmed.startsWith('##')) break;
-    collected.unshift(trimmed.replace(/^##\s?/, ''));
-    index--;
-  }
-  return collected.length > 0 ? collected.join('\n') : undefined;
-}
-
-function trailingMethodComment(file: IndexedFile, method: MethodDeclaration): string | undefined {
-  if (!method.headerCommentRange) return undefined;
-  const raw = file.text
-    .slice(method.headerCommentRange.start, method.headerCommentRange.end)
-    .trim()
-    .replace(/^#+\s?/, '')
-    .trim();
-  return raw || undefined;
-}
-
-export function methodDocs(file: IndexedFile, method: MethodDeclaration): string | undefined {
-  const above = docsAbove(file, method.range.start);
-  const after = methodDocsAfterSignature(file, method);
-  const trailing = trailingMethodComment(file, method);
-  return [above, after, trailing].filter((part): part is string => !!part).join('\n') || undefined;
-}
-
 function classDocs(file: IndexedFile, decl: ClassDeclaration): string | undefined {
   const above = docsAbove(file, decl.range.start);
   const inHeader = classDocsInHeader(file, decl);
   return [above, inHeader].filter((part): part is string => !!part).join('\n') || undefined;
-}
-
-export function methodSignature(method: MethodDeclaration, includeLocals = true): string {
-  const parameters = method.parameters
-    .map((parameter) => (parameter.raw || parameter.name).trim())
-    .join(';');
-  const prefix = method.isStatic ? 'static:' : '';
-  let signature = `@${prefix}${method.rawName || method.name}[${parameters}]`;
-  if (includeLocals && method.locals.length > 0) {
-    const locals = method.locals
-      .map((local) => (local.raw || local.name).trim())
-      .join(';');
-    signature += `[${locals}]`;
-  }
-  return signature;
 }
 
 function classSignature(decl: ClassDeclaration): string {

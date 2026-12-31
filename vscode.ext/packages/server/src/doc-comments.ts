@@ -66,8 +66,57 @@ export function leadingMethodCommentLines(
   return result;
 }
 
+const DOC_PREFIX_RE = /^##\s?/;
+const HEADER_COMMENT_PREFIX_RE = /^#+\s?/;
+
 function stripDocMarker(line: string): string {
-  return line.trim().replace(/^##\s?/, '');
+  return line.trim().replace(DOC_PREFIX_RE, '');
+}
+
+export function docsAbove(file: IndexedFile, offset: number): string | undefined {
+  const collected: string[] = [];
+  let lineEnd = file.text.lastIndexOf('\n', Math.max(0, offset - 1));
+  while (lineEnd >= 0) {
+    const lineStart = file.text.lastIndexOf('\n', lineEnd - 1) + 1;
+    const trimmed = file.text.slice(lineStart, lineEnd).trim();
+    if (!trimmed.startsWith('##')) break;
+    collected.unshift(trimmed.replace(DOC_PREFIX_RE, ''));
+    if (lineStart === 0) break;
+    lineEnd = lineStart - 1;
+  }
+  return collected.length > 0 ? collected.join('\n') : undefined;
+}
+
+function trailingMethodComment(file: IndexedFile, method: MethodDeclaration): string | undefined {
+  if (!method.headerCommentRange) return undefined;
+  const raw = file.text
+    .slice(method.headerCommentRange.start, method.headerCommentRange.end)
+    .trim()
+    .replace(HEADER_COMMENT_PREFIX_RE, '')
+    .trim();
+  return raw || undefined;
+}
+
+export function methodDocs(file: IndexedFile, method: MethodDeclaration): string | undefined {
+  const above = docsAbove(file, method.range.start);
+  const after = methodDocsAfterSignature(file, method);
+  const trailing = trailingMethodComment(file, method);
+  return [above, after, trailing].filter((part): part is string => !!part).join('\n') || undefined;
+}
+
+export function methodSignature(method: MethodDeclaration, includeLocals = true): string {
+  const parameters = method.parameters
+    .map((parameter) => (parameter.raw || parameter.name).trim())
+    .join(';');
+  const prefix = method.isStatic ? 'static:' : '';
+  let signature = `@${prefix}${method.rawName || method.name}[${parameters}]`;
+  if (includeLocals && method.locals.length > 0) {
+    const locals = method.locals
+      .map((local) => (local.raw || local.name).trim())
+      .join(';');
+    signature += `[${locals}]`;
+  }
+  return signature;
 }
 
 export function methodDocMarkerLines(

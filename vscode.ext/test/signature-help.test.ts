@@ -183,11 +183,18 @@ describe('signature help', () => {
     for (const needle of [
       '^self.combined[^[a^]b^];second]',
       '^self.combined[^@^"^:^#41;second]',
-      '^self.combined[a^(b^)c;second]',
     ]) {
       expect(signatureAt(ws, uri, text, needle, needle.indexOf(';second') + 1).activeParameter).toBe(1);
-      expect(signatureAt(ws, uri, text, needle, needle.indexOf('[') + 2).activeParameter).toBe(0);
+      expect(signatureAt(ws, uri, text, needle, needle.indexOf('[') + 2)).toBeNull();
     }
+    const groupedEscape = '^self.combined[a^(b^)c;second]';
+    expect(
+      signatureAt(ws, uri, text, groupedEscape, groupedEscape.indexOf(';second') + 1)
+        .activeParameter,
+    ).toBe(1);
+    expect(
+      signatureAt(ws, uri, text, groupedEscape, groupedEscape.indexOf('^(') + 1),
+    ).toBeNull();
 
     const interpolation = '^self.combined[^^($prefix|^string.mid($i;1))+^$;second]';
     const nestedMid = signatureAt(
@@ -258,6 +265,13 @@ describe('signature help', () => {
         expect(result.activeParameter!).toBeGreaterThanOrEqual(0);
       }
     }
+  });
+
+  it('returns no signature help inside an escape token', () => {
+    const { ws, demo, text } = openFixture('f38');
+    const uri = uriOf(demo);
+    const call = '^self.combined[a^;b;second]';
+    expect(signatureAt(ws, uri, text, call, call.indexOf('^;') + 1)).toBeNull();
   });
 
   it('handles incomplete calls and the current argument group', () => {

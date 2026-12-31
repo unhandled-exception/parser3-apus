@@ -149,7 +149,7 @@ function fieldKey(className: string, name: string): string {
   return `field:${className}|${name}`;
 }
 
-function parseFieldKey(key: string): { className: string; name: string } | undefined {
+export function parseFieldKey(key: string): { className: string; name: string } | undefined {
   const prefix = 'field:';
   if (!key.startsWith(prefix)) return undefined;
   const rest = key.slice(prefix.length);
