@@ -534,25 +534,32 @@ bool gcm_decrypt(const unsigned char *key, std::size_t key_len,
 			|| !EVP_DecryptInit_ex2(ctx.get(), nullptr, key, nonce, nullptr))
 		openssl_fail(CIPHER_FAILED);
 
+	// Расшифровываем во временный затираемый буфер: plaintext вызывающего
+	// не меняется до проверки tag (тот же контракт, что у mgm_decrypt).
+	std::string scratch(ciphertext_len, '\0');
+	ScopedWipe scratch_guard(scratch);
 	int out_len = 0;
 	if(aad_len && !EVP_DecryptUpdate(ctx.get(), nullptr, &out_len, aad,
 			(int)aad_len))
 		openssl_fail(CIPHER_FAILED);
 	int written = 0;
 	unsigned char empty_sink = 0;
-	if(ciphertext_len && !EVP_DecryptUpdate(ctx.get(), plaintext, &written,
+	unsigned char *out = ciphertext_len
+		? reinterpret_cast<unsigned char *>(&scratch[0]) : &empty_sink;
+	if(ciphertext_len && !EVP_DecryptUpdate(ctx.get(), out, &written,
 			ciphertext, (int)ciphertext_len))
 		openssl_fail(CIPHER_FAILED);
 	if(!EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_GCM_SET_TAG, (int)tag_len,
 			const_cast<unsigned char *>(tag)))
 		openssl_fail(CIPHER_FAILED);
 	int final_len = 0;
-	unsigned char *out = plaintext ? plaintext + written : &empty_sink;
-	if(!EVP_DecryptFinal_ex(ctx.get(), out, &final_len)
+	if(!EVP_DecryptFinal_ex(ctx.get(), out + written, &final_len)
 			|| (std::size_t)written + (std::size_t)final_len != ciphertext_len) {
 		clear_errors();
 		return false;
 	}
+	if(ciphertext_len)
+		std::memcpy(plaintext, scratch.data(), ciphertext_len);
 	return true;
 }
 

@@ -65,20 +65,30 @@ DECLARE_CLASS_VAR(apus_crypto, new MApusCrypto);
 
 // helpers
 
+/// VObject::as_vfile() сообщает об отсутствии file-результата у скаляра
+/// ошибкой parser.runtime апстрима. Адаптер отличает этот случай от ошибок
+/// самого getter'а только по этому контракту; golden apus-014 закрепляет
+/// file-скаляр, не-file скаляр и проброс ошибки getter'а.
+static bool missing_file_scalar(const Exception &error) {
+	return strcmp(error.type(), PARSER_RUNTIME) == 0
+		&& strstr(error.comment(), "does not have file value");
+}
+
 /// Возвращает VFile для VFile или VObject с file-скаляром; для остальных
-/// типов — null. Отсутствие file-скаляра VObject::as_vfile() сообщает
-/// ошибкой parser.runtime апстрима, которую переводим в null, чтобы
-/// вызывающий код выдал статический текст ошибки класса.
+/// типов — null. Если скаляр есть, но вернул не файл, сохраняем ошибку
+/// класса у вызывающего; ошибки самого getter'а пробрасываются.
 static VFile *try_file_value(Value& value) {
 	if(VFile *file = dynamic_cast<VFile *>(&value))
 		return file;
-	if(!dynamic_cast<VObject *>(&value))
+	VObject *object = dynamic_cast<VObject *>(&value);
+	if(!object)
+		return 0;
+	if(!object->get_class()->get_scalar(*object))
 		return 0;
 	try {
-		return value.as_vfile();
+		return object->as_vfile();
 	} catch(const Exception &error) {
-		if(strcmp(error.type(), PARSER_RUNTIME) == 0
-				&& strstr(error.comment(), "does not have file value"))
+		if(missing_file_scalar(error))
 			return 0;
 		throw;
 	}
@@ -115,6 +125,12 @@ static std::string transcode_bytes(const std::string &data,
 	String::C result = Charset::transcode(
 		String::C(data.data(), data.size()), source, dest);
 	return std::string(result.str, result.length);
+}
+
+static HashStringValue *optional_options_hash(MethodParams &params) {
+	if(params.count() <= 2)
+		return 0;
+	return params.as_hash(2);
 }
 
 static std::string get_token(Value& value, Request& r) {
@@ -421,8 +437,7 @@ static void encrypt_p3c(Request& r, MethodParams& params, bool gost) {
 	}
 	Charset *payload_charset = &pa_UTF8_charset;
 
-	if(params.count() > 2)
-	if(HashStringValue *options_hash = params.as_hash(2))
+	if(HashStringValue *options_hash = optional_options_hash(params))
 		apply_encrypt_options(r, *options_hash, options, payload_charset, !gost);
 
 	if(!apus_crypto_policy::charset_allowed(is_text, options.charset_explicit))
@@ -521,8 +536,7 @@ static void decrypt_p3c(Request& r, MethodParams& params,
 	std::string raw_token = get_token(params[0], r);
 	const String& secret = params.as_string(1, PARAMETER_MUST_BE_STRING);
 
-	if(params.count() > 2)
-	if(HashStringValue *options_hash = params.as_hash(2))
+	if(HashStringValue *options_hash = optional_options_hash(params))
 		validate_decrypt_options(r, *options_hash);
 
 	std::string envelope = decode_envelope_token(raw_token);
@@ -767,6 +781,10 @@ static void write_digest_output(Request& r, const std::string &digest,
 		r.write(result);
 		break;
 	}
+	case apus_crypto_policy::Digest_format::Unknown:
+	default:
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+			apus_crypto_policy::BAD_DIGEST_FORMAT);
 	}
 }
 
@@ -789,8 +807,7 @@ static void _digest(Request& r, MethodParams& params) {
 	ScopedWipe hmac_key_guard(hmac_key);
 	bool has_hmac = false;
 
-	if(params.count() > 2)
-	if(HashStringValue *options_hash = params.as_hash(2))
+	if(HashStringValue *options_hash = optional_options_hash(params))
 		visit_options(*options_hash, [&](const Option_pair &option) {
 			const String::Body &key = option.key;
 			const std::string_view key_text(key.cstr(), key.length());

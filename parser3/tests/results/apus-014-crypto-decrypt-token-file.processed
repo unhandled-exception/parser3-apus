@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 1128
+Content-Length: 1393
 
 String token
 String: hello P3C
@@ -32,3 +32,10 @@ Comment: Invalid base64 char on position 10 is detected in apus/crypto envelope
 Object: Exception type: apus.crypto.argument.invalid,
 Source: aesDecrypt,
 Comment: apus/crypto: token must be string or file
+Object file scalar: hello P3C
+Object string scalar: Exception type: apus.crypto.argument.invalid,
+Source: aesDecrypt,
+Comment: apus/crypto: token must be string or file
+Object scalar error: Exception type: parser.runtime,
+Source: scalarSource,
+Comment: scalar boom
