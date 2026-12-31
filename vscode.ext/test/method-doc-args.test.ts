@@ -286,7 +286,7 @@ describe('method-doc-args diagnostics', () => {
     const diagnostics = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
     expect(diagnostics.map((item) => item.range.start.line)).toEqual([11]);
     expect(diagnostics[0]?.message).toContain('aOptions.unused');
-    expect(diagnostics[0]?.message).toContain('не читается');
+    expect(diagnostics[0]?.message).toContain('не читает и не пробрасывает');
     expect(docArgDiagnostics(diagnoseWorkspace(ws, filePath, onlyRules('option-key')))).toEqual([]);
   });
 
@@ -470,7 +470,7 @@ describe('method-doc-args diagnostics', () => {
     expect(variadic[1]?.data).toEqual({ suggestion: 'aSQLOptions' });
   });
 
-  it('suggests and quick-fixes documented option typos without changing the message', () => {
+  it('suggests and quick-fixes documented option typos with active-voice message', () => {
     const { ws, filePath } = setupWorkspace(
       [
         '@CLASS',
@@ -487,7 +487,7 @@ describe('method-doc-args diagnostics', () => {
     const diagnostics = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.message).toBe(
-      'Описанная опция «aOptions.ussd» не читается и не пробрасывается методом @closed',
+      'Метод @closed не читает и не пробрасывает опцию из комментария «aOptions.ussd»',
     );
     expect(diagnostics[0]?.data).toEqual({ suggestion: 'used' });
     const text = fs.readFileSync(filePath, 'utf8');
