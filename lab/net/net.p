@@ -32,7 +32,7 @@ static
   $lDigitMap[0123456789]
 
   ^if(!^self._urlRegexes.contains[authority]){
-    $self._urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]{1,5}))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
+    $self._urlRegexes.authority[^regex::create[^^(?:([A-Za-z][A-Za-z0-9+.-]*):)?//(?:([^^/?#@\s\\\x00-\x1f\x7f]*)@)?(\[[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*\]|[^^/?#@\s\\:\[\]\x00-\x1f\x7f]+)(?::([0-9]+))?(/[^^?#\s\x00-\x1f\x7f]*)?(?:\?([^^#\s\x00-\x1f\x7f]*))?(?:\#([^^\s\x00-\x1f\x7f]*))?^$][xi]]
   }
 
   ^if(!^self._urlRegexes.contains[relative]){
@@ -124,13 +124,7 @@ static
     $result.host[$lHostText]
 
 #   Порт берём только из диапазона 1..65535; невалидный порт оставляем пустым.
-
-    ^if(def $lMatched.4 && $lMatched.4 ne ""){
-      $lPortValue(^lMatched.4.int(0))
-      ^if($lPortValue >= 1 && $lPortValue <= 65535){
-        $result.port[${lPortValue}]
-      }
-    }
+    $result.port[^self._canonicalPort[$lMatched.4]]
 
     ^if(def $lMatched.5){
       $result.path[$lMatched.5]
@@ -179,6 +173,35 @@ static
   }
 
   $result.params[^self._parseParams[$result.query]($lDecode)]
+
+@_canonicalPort[aPortText] -> []
+## Каноническое значение порта 1..65535 или пусто; ведущие нули снимаются,
+## перед int длина ограничивается пятью цифрами, чтобы не было переполнения.
+  $result[]
+
+  ^if(!def $aPortText || $aPortText eq ""){
+    ^return[]
+  }
+
+  $lStart(0)
+  $lLength(^aPortText.length[])
+  ^while($lStart < $lLength && ^aPortText.mid($lStart;1) eq "0"){
+    ^lStart.inc[]
+  }
+
+  ^if($lStart >= $lLength){
+    ^return[]
+  }
+
+  $lDigits[^aPortText.mid($lStart)]
+  ^if(^lDigits.length[] > 5){
+    ^return[]
+  }
+
+  $lPortValue(^lDigits.int(0))
+  ^if($lPortValue >= 1 && $lPortValue <= 65535){
+    $result[${lPortValue}]
+  }
 
 @_parseParams[aQuery;aDecode] -> [table]
 ## Разбирает query слева направо: параметры по '&' и ';', пустые куски пропускаются.
