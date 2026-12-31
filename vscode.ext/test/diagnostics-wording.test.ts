@@ -116,6 +116,15 @@ describe('diagnostic wording', () => {
         '@noDocs[aOptions]',
         '  $result[ok]',
         '',
+        '@custom[aQueryOptions]',
+        '  $aQueryOptions.known',
+        '  $result[ok]',
+        '',
+        '@relay[aFirewall;aOptions]',
+        '## aOptions.docOnly — не читается и не пробрасывается.',
+        '  ^Firewall:print_firewall[$aFirewall;$aOptions]',
+        '  $result[ok]',
+        '',
         '@open[aOptions]',
         '  $self._saved[$aOptions]',
         '  $result[ok]',
@@ -123,6 +132,8 @@ describe('diagnostic wording', () => {
         '@run[$firewall;$accentedIP]',
         '  ^Firewall:print_firewall[$firewall;$.showNewButton(true) $.accentedIP[$accentedIP]]',
         '  ^Firewall:noDocs[$.anything(1)]',
+        '  ^Firewall:custom[$.anything(1)]',
+        '  ^Firewall:relay[$firewall;$.docOnly(1)]',
         '  ^Firewall:open[$.anything(1)]',
         '  $result[ok]',
         '',
@@ -132,8 +143,10 @@ describe('diagnostic wording', () => {
     expect(diagnostics.map((diagnostic) => diagnostic.message)).toEqual([
       'Метод @print_firewall не принимает опцию «aOptions.accentedIP»; допустимые опции: aOptions.showNewButton',
       'Метод @noDocs не принимает опцию «aOptions.anything»; допустимые опции: —',
+      'Метод @custom не принимает опцию «aQueryOptions.anything»; допустимые опции: aQueryOptions.known',
+      'Метод @relay не принимает опцию «aOptions.docOnly»; допустимые опции: aOptions.showNewButton',
     ]);
-    expect(diagnostics.map((diagnostic) => diagnostic.range.start.line)).toEqual([19, 20]);
+    expect(diagnostics.map((diagnostic) => diagnostic.range.start.line)).toEqual([28, 29, 30, 31]);
   });
 
   it('uses active voice for ORM field and option-key messages', () => {

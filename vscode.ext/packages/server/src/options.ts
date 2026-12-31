@@ -490,7 +490,7 @@ function resolveOptionSetInternal(
           for (const info of options.values()) mergeOptionInfo(result.keys, info);
         }
       }
-      analyzeMethodBody(project, member, parameter.name, result, context);
+      analyzeMethodBody(project, member, parameter.name, result, context, includeDocs);
     }
     context.memo.set(memoKey, cloneOptionSet(result));
     return result;
@@ -535,6 +535,7 @@ function analyzeMethodBody(
   paramName: string,
   result: OptionSet,
   resolution: OptionResolutionContext,
+  includeDocs: boolean,
 ): void {
   const file = declaration.file;
   const method = declaration.method;
@@ -740,7 +741,15 @@ function analyzeMethodBody(
         const range = argumentRanges[index]!;
         const text = file.text.slice(range.start, range.end).trim();
         if (isWholeVariableReference(text, names)) {
-          transferOptionArgument(project, file, call, index, state.result, resolution);
+          transferOptionArgument(
+            project,
+            file,
+            call,
+            index,
+            state.result,
+            resolution,
+            includeDocs,
+          );
           continue;
         }
         const masked = maskRegularNestedCalls(file, call, range, calls);
@@ -817,6 +826,7 @@ function mergeCallTargetOptions(
   resolution: OptionResolutionContext,
   result: OptionSet,
   openOnUnresolved: boolean,
+  includeDocs: boolean,
 ): void {
   const resolved = project.resolveCall(file, call);
   if (resolved.projectDeclarations.length > 0) {
@@ -828,7 +838,7 @@ function mergeCallTargetOptions(
       }
       mergeOptionSet(
         result,
-        resolveOptionSetInternal(project, target, argIndex, resolution),
+        resolveOptionSetInternal(project, target, argIndex, resolution, includeDocs),
       );
     }
     return;
@@ -852,8 +862,18 @@ function transferOptionArgument(
   argIndex: number,
   result: OptionSet,
   resolution: OptionResolutionContext,
+  includeDocs: boolean,
 ): void {
-  mergeCallTargetOptions(project, file, call, argIndex, resolution, result, true);
+  mergeCallTargetOptions(
+    project,
+    file,
+    call,
+    argIndex,
+    resolution,
+    result,
+    true,
+    includeDocs,
+  );
 }
 
 function callSiteTargetOptions(
@@ -864,7 +884,7 @@ function callSiteTargetOptions(
   resolution: OptionResolutionContext,
 ): OptionSet {
   const result = emptyOptionSet();
-  mergeCallTargetOptions(project, file, call, argIndex, resolution, result, false);
+  mergeCallTargetOptions(project, file, call, argIndex, resolution, result, false, true);
   return result;
 }
 
