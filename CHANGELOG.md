@@ -21,6 +21,11 @@
 
 ### Изменено
 
+- `apus/crypto`: нестроковые значения `$.mode`, `$.format` и `$.charset`
+  (а также `$.format` в `aesDecrypt`/`gostDecrypt`) отклоняются с ошибкой
+  `apus.crypto.argument.invalid` и статическими сообщениями класса вместо
+  `parser.runtime`; для `$.charset` добавлено сообщение
+  `apus/crypto: charset must be a string` (#706).
 - `apus/crypto` строго нормализует `secret` из исходной кодировки в UTF-8:
   невалидный UTF-8 и непереводимые байты отклоняются с ошибкой
   `apus.crypto.argument.invalid` и статическим сообщением без значения

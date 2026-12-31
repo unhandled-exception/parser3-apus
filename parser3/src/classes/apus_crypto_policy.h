@@ -96,6 +96,8 @@ inline constexpr const char *const BAD_DIGEST_ALGORITHM =
 inline constexpr const char *const BAD_DIGEST_FORMAT =
 	"apus/crypto: format must be hex, base64 or file";
 inline constexpr const char *const BAD_MODE = "apus/crypto: mode must be gcm or cbc";
+inline constexpr const char *const BAD_CHARSET =
+	"apus/crypto: charset must be a string";
 inline constexpr const char *const BAD_BITS =
 	"apus/crypto: bits must be 128, 192 or 256";
 inline constexpr const char *const BAD_LENGTH = "apus/crypto: length must be 8..256";

@@ -194,6 +194,27 @@ static int option_int(Value &value, const char *message) {
 	return parse_int_or_fail(*text, message);
 }
 
+/// Строковое значение опции; значение без строкового представления
+/// отклоняется статическим сообщением класса без эха типа и значения.
+static const String &option_string(Value &value, const char *message) {
+	const String *text = value.get_string();
+	if(!text)
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+			"%s", message);
+	return *text;
+}
+
+static apus_crypto_policy::Format option_format(Value &value) {
+	const String &format = option_string(value,
+		apus_crypto_policy::BAD_FORMAT);
+	apus_crypto_policy::Format parsed = apus_crypto_policy::classify_format(
+		std::string_view(format.cstr(), format.length()));
+	if(parsed == apus_crypto_policy::Format::Unknown)
+		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+			apus_crypto_policy::BAD_FORMAT);
+	return parsed;
+}
+
 /// Необязательный числовой аргумент метода: пустая строка берёт значение
 /// по умолчанию, значение типа `double` должно быть целым, значения без
 /// строкового представления класс отклоняет.
@@ -314,7 +335,8 @@ static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
 			if(!allow_mode_bits)
 				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 					apus_crypto_policy::INVALID_OPTION);
-			const String &mode = value.as_string();
+			const String &mode = option_string(value,
+				apus_crypto_policy::BAD_MODE);
 			std::string_view mode_text(mode.cstr(), mode.length());
 			if(!apus_crypto_policy::apply_mode(mode_text, options))
 				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
@@ -327,17 +349,12 @@ static void apply_encrypt_options(Request &r, HashStringValue &options_hash,
 					apus_crypto_policy::INVALID_OPTION);
 			options.bits = option_int(value, apus_crypto_policy::BAD_BITS);
 			break;
-		case apus_crypto_policy::Option::Format: {
-			const String &format = value.as_string();
-			std::string_view format_text(format.cstr(), format.length());
-			options.format = apus_crypto_policy::classify_format(format_text);
-			if(options.format == apus_crypto_policy::Format::Unknown)
-				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
-					apus_crypto_policy::BAD_FORMAT);
+		case apus_crypto_policy::Option::Format:
+			options.format = option_format(value);
 			break;
-		}
 		case apus_crypto_policy::Option::Charset: {
-			const String &charset_value = value.as_string();
+			const String &charset_value = option_string(value,
+				apus_crypto_policy::BAD_CHARSET);
 			if(charset_value.is_empty()) {
 				options.charset_explicit = false;
 				payload_charset = &pa_UTF8_charset;
@@ -362,19 +379,12 @@ static void validate_decrypt_options(Request &r,
 		const String::Body &key = option.key;
 		const std::string_view key_text(key.cstr(), key.length());
 		switch(apus_crypto_policy::classify_option(key_text)) {
-		case apus_crypto_policy::Option::Format: {
-			const String &format =
-				apus_option_value(r, *option.value,
-					APUS_CRYPTO_OPTION_OWNER).as_string();
+		case apus_crypto_policy::Option::Format:
 			// При чтении допускаются оба алфавита; опция лишь отвергает
 			// неизвестные значения.
-			if(apus_crypto_policy::classify_format(
-					std::string_view(format.cstr(), format.length()))
-					== apus_crypto_policy::Format::Unknown)
-				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
-					apus_crypto_policy::BAD_FORMAT);
+			(void)option_format(apus_option_value(r, *option.value,
+				APUS_CRYPTO_OPTION_OWNER));
 			break;
-		}
 		default:
 			throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
 				apus_crypto_policy::INVALID_OPTION);

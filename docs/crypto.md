@@ -61,7 +61,7 @@
 
 | Условие | type | comment |
 |---|---|---|
-| Строковый `$.mode` не `gcm` и не `cbc` | `apus.crypto.argument.invalid` | `apus/crypto: mode must be gcm or cbc` |
+| `$.mode` не строка, не `gcm` и не `cbc` | `apus.crypto.argument.invalid` | `apus/crypto: mode must be gcm or cbc` |
 | `$.bits` — не строка, нечисловая строка или значение без строкового представления | `apus.crypto.argument.invalid` | `apus/crypto: bits must be 128, 192 or 256` |
 | Числовой `$.bits` не 128, 192 или 256 | `apus.crypto.argument.invalid` | `apus/crypto: invalid P3C key size N; expected 128, 192 or 256` |
 
@@ -473,7 +473,8 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 | Пустой `secret` (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: secret must not be empty` |
 | Невалидный UTF-8 `secret` при UTF-8 `source` (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: secret is not valid UTF-8` |
 | Символ `secret` не переводится в UTF-8 (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: secret cannot be converted from the source charset to UTF-8` |
-| Строковый `$.format` не `base64url` и не `base64` (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: only base64 or base64url format is supported` |
+| `$.format` не строка, не `base64url` и не `base64` (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: only base64 or base64url format is supported` |
+| `$.charset` не строка (`aesEncrypt`, `gostEncrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: charset must be a string` |
 | Непустой `$.charset` для binary-данных (`aesEncrypt`, `gostEncrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: charset is not applicable to binary data` |
 | Имя charset из `$.charset` не проходит проверку заголовка P3C (`aesEncrypt`, `gostEncrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: invalid P3C charset name` |
 | Неизвестный charset в `$.charset` или в конверте (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.charset.unknown` | `unknown charset` |
@@ -521,7 +522,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 #### Данные в сообщениях об ошибках
 
-Сообщения `apus/crypto` не содержат `secret`, открытый текст, шифротекст и токен P3C: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `genKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy`, `apus-016-crypto-digest`, `apus-018-crypto-secret-strict` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
+Сообщения `apus/crypto` не содержат `secret`, открытый текст, шифротекст и токен P3C: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `genKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Нестроковые значения строковых опций (`$.mode`, `$.format`, `$.charset`) класс также отклоняет статическими сообщениями: тип и значение пользователя в текст не попадают. Инвариант закрепляют golden `apus-008-crypto-error-privacy`, `apus-016-crypto-digest`, `apus-018-crypto-secret-strict` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
 
 ### OpenSSL и gostprov
 
