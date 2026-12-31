@@ -8,6 +8,8 @@
 
 **Изменено 2026-12-25 (#551):** методы `apus/crypto` переименованы в `genKey` (было `aesGenKey`), `tokenInfo` (было `p3cInfo`), `argonCrypt` (было `argon2idCrypt`), `argonVerify` (было `argon2idVerify`); методы `opensslVersion`, `versions` и `gostAvailable` удалены, версии и доступность провайдера отдаёт статическое поле `${apus/crypto:versions}` с полями `openssl`, `gostEngine` и `gostAvailable`. Старые имена удалены без алиасов.
 
+**Изменено 2026-12-31 (#707):** ключи `tokenInfo` `ivlen`, `taglen`, `bodylen` переименованы в `ivLen`, `tagLen`, `bodyLen`; старые имена удалены без алиасов.
+
 ## Контекст
 
 Публичные имена, которые создают классы `apus/*`, исторически писались через
@@ -56,6 +58,9 @@
 | `algo_id` | `algoID` |
 | `kdf_id` | `kdfID` |
 | `decrypt_method` | `decryptMethod` |
+| `ivlen` | `ivLen` |
+| `taglen` | `tagLen` |
+| `bodylen` | `bodyLen` |
 
 Значения `decryptMethod`: `aesDecrypt`, `gostDecrypt`, `none` (было
 `aes-decrypt`, `kuz-decrypt`, `none`).

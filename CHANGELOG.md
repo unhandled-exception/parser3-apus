@@ -21,6 +21,9 @@
 
 ### Изменено
 
+- `apus/crypto:tokenInfo` возвращает ключи `ivLen`, `tagLen` и `bodyLen`
+  вместо `ivlen`, `taglen` и `bodylen` (ADR 0020); старые ключи удалены
+  без алиасов (#707).
 - `apus/crypto`: нестроковые значения `$.mode`, `$.format` и `$.charset`
   (а также `$.format` в `aesDecrypt`/`gostDecrypt`) отклоняются с ошибкой
   `apus.crypto.argument.invalid` и статическими сообщениями класса вместо

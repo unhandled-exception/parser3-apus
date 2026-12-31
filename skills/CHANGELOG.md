@@ -14,6 +14,8 @@
 
 ### Изменено
 
+- `parser3-apus`: ключи `apus/crypto:tokenInfo` `ivlen`, `taglen`, `bodylen`
+  переименованы в `ivLen`, `tagLen`, `bodyLen` без алиасов.
 - `parser3-apus`: `apus/crypto` отклоняет нестроковые `$.mode`, `$.format`
   и `$.charset` с ошибкой `apus.crypto.argument.invalid` и статическим
   сообщением без эха ввода.

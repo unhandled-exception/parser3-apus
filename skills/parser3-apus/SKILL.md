@@ -789,9 +789,9 @@ hygiene) перечислены в глобальном
   и непереводимые байты отклоняются с ошибкой
   `apus.crypto.argument.invalid` и статическим сообщением без значения
   секрета.
-  `tokenInfo` возвращает ключи `algoID`,
-  `kdfID`, `decryptMethod` и значения `decryptMethod`: `aesDecrypt`,
-  `gostDecrypt`, `none`.
+  `tokenInfo` возвращает ключи `algoID`, `kdfID`, `ivLen`, `tagLen`, `bodyLen`,
+  `decryptMethod` и значения `decryptMethod`: `aesDecrypt`, `gostDecrypt`,
+  `none`.
   Контракт decrypt-методов `apus/crypto`: токен передаётся строкой или
   `VFile`, как в `tokenInfo`; тип результата определяет `dtype` конверта;
   `aesDecrypt` принимает AES-конверты (`algo=1/2`), `gostDecrypt` — `algo=3`.
