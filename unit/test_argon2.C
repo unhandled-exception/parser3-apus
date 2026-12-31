@@ -27,6 +27,22 @@ static std::string bytes(int size, unsigned char value) {
 	return std::string((std::size_t)size, (char)value);
 }
 
+static bool heavy_argon2_enabled() {
+	static const char *const name = "APUS_TEST_ARGON2_HEAVY";
+#ifdef _MSC_VER
+	char *value = 0;
+	std::size_t size = 0;
+	if(_dupenv_s(&value, &size, name) != 0 || !value)
+		return false;
+	bool enabled = std::strcmp(value, "1") == 0;
+	std::free(value);
+	return enabled;
+#else
+	const char *value = std::getenv(name);
+	return value && std::strcmp(value, "1") == 0;
+#endif
+}
+
 static std::string hash_raw(const std::string &password,
 		const std::string &salt, unsigned m, unsigned t, unsigned p,
 		std::size_t hash_len, const std::string *secret = nullptr,
@@ -217,8 +233,7 @@ static void recommended_profiles() {
 
 	for(std::size_t i = 0; i < sizeof(profiles) / sizeof(profiles[0]); i++)
 		check_profile(profiles[i]);
-	const char *heavy_env = std::getenv("APUS_TEST_ARGON2_HEAVY");
-	if(heavy_env && std::strcmp(heavy_env, "1") == 0)
+	if(heavy_argon2_enabled())
 		check_profile(heavy);
 	else
 		printf("note: %s skipped; set APUS_TEST_ARGON2_HEAVY=1 to run\n",
