@@ -19,7 +19,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 Диагностики публикуются при открытии и изменении документа, включая
 `untitled`-буферы. Синтаксические ошибки разбора всегда имеют уровень `error`;
 десять правил настраиваются через `parser3-apus.diagnostics.*` (уровни `off`,
-`warning`, `information`; по умолчанию `warning`). Источник диагностик —
+`warning`, `information`; по умолчанию `warning`), а `parser3-apus.diagnostics.method-doc-marker-class-prefixes` — список префиксов. Источник диагностик —
 `parser3-apus`, код правила совпадает с ID правила.
 
 ### Диагностики
@@ -33,11 +33,12 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `option-key` | Опечатка в ключе документированной опции `## aOptions.<name>`, в ключах ORM (`new`, `modify`, `shift`, `modifyAll`), а также в `orderBy`, `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` (в том числе в вызовах `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate`). В option-аргументах вызовов методов ключ проверяется только по явно закрытому контракту (`## <param>.<key>` или закрытая модель каталога). Полный хеш опций можно пробрасывать по цепочке вызовов: ключи, обработанные вызывающим методом или принятые другим получателем, не считаются ошибкой; для локального хеша проверяются только локально добавленные литеральные ключи, не обработанные никем. Подсказка опечатки сравнивает ключи без учёта регистра по истинному расстоянию Дамерау–Левенштейна (одна правка для ключей длиной от 3 символов, две — от 8 символов при сходстве триграмм не ниже 0,5); при равенстве минимальных дистанций триграммы учитываются только тогда, когда и ключ, и кандидаты длиной от 8 символов, сходство лучшего кандидата не ниже 0,5, а он опережает следующий по сходству не меньше чем на 0,15, иначе подсказки нет. | Множественное число (`section`/`sections`, `date`/`dates`), числовые суффиксы (`field1`/`field2`), легитимные соседние пары (`stime`/`utime`, `host`/`vhost`, `port`/`post`), поля миксинов, классы с `@GET_DEFAULT`; открытый набор опций, модели без явной документации опций, пробрасываемые ключи и hash-контекст `render`/`include`/`router.assign`. | Заменить литеральный ключ на подсказанный; для локального хеша показывается только диагностика. |
 | `untainted-html` | Результат `^json:string` не экранируется автоматически при выводе в HTML в шаблоне `.pt` или HTML-строке без `^taint[html]`/`^apply-taint[html]`; чтения внутри динамических частей имён, условия управляющих вызовов и содержимое `<script>`/`<style>` не считаются выводом. | Обёртка `^taint[html]`/`^apply-taint[html]` подавляет правило; обычные аргументы вызовов остаются потенциальным выводом. | Обернуть вывод в `^taint[html]`. |
 | `call-vs-construct` | Метод коллекции или строки, записанный без `^`, когда тип получателя известен и у этого типа есть такой метод. | — | Нет в v1: точка вставки `^` в цепочках нетривиальна и меняет семантику выражения; список имён следует шпаргалке встроенных классов `skills/parser3-apus/SKILL.md`. |
-| `method-doc-marker` | Одиночный `#` в ведущем непрерывном блоке комментариев после сигнатуры: по умолчанию только если в блоке уже есть `##`; для методов класса, имя которого начинается с префикса настройки `parser3-apus.diagnostics.method-doc-marker-class-prefixes` и идущей после него заглавной буквы Unicode, строгий режим ловит и чисто `#`-блок. | Пустые строки, отступленный `#`, директивы `#@` и `# nolint`; чисто `#`-блоки вне строгих классов. | Заменить на `##` все ведущие `#`-строки документации метода. |
+| `method-doc-marker` | Одиночный `#` в ведущем непрерывном блоке комментариев после сигнатуры: по умолчанию только если в блоке уже есть `##`; для методов класса, имя которого начинается с префикса настройки `parser3-apus.diagnostics.method-doc-marker-class-prefixes` и идущей после него заглавной буквы Unicode, строгий режим ловит и чисто `#`-блок. | Пустая строка обрывает блок; отступленный `#`, директивы `#@` и `# nolint`; чисто `#`-блоки вне строгих классов. | Заменить на `##` все ведущие `#`-строки документации метода. |
 | `method-doc-args` | Ссылка в документации аргумента указывает на несуществующий параметр метода или описывает опцию `## <param>.<key>`, которая не читается и не пробрасывается по модели опций. Для опечатки в имени параметра (включая ошибку регистра в первой букве) и в ключе закрытой опции сообщение или данные диагностики содержат подсказку, если алгоритм #675 нашёл единственного уверенного кандидата; кандидатами для параметра служат только объявленные параметры и `aOptions`/`aSQLOptions` у variadic-метода. | Строки с `$`/`^`/`@`/кириллицей, описательные строки с заглавной латинской или кириллической буквы (например, `Returns — ...`), если имя не совпадает с параметром без учёта регистра, URL-строки с URI-схемой (`https://`, `http://` и т.п.), `mailto:` или `www.`, строки с именем `result` (`## result[...]`, `## result.foo`), вложенные имена из `[...]`, вариадический `*aConds` с `aOptions`/`aSQLOptions`; проверка неиспользуемой опции молчит при открытом наборе. | «Заменить на „…“» для подсказанного параметра или ключа опции; подавление через `# nolint` (метод, класс или файл). |
 | `nolint-directive` | Ошибочная или неуместная директива `# nolint`: неизвестный или отсутствующий ID, `all` в списке, `nolint-directive` в списке, директива вне разрешённой зоны. | Ошибки парсера и `nolint-directive` не подавляются. | — |
 
-Быстрые исправления по курсору создают недостающие методы `@GET_*`/`@SET_*` для обращений к свойствам и добавляют `@USE` для уникального файла класса
+Быстрые исправления по курсору создают недостающие методы `@GET_*`/`@SET_*`
+для обращений к свойствам и добавляют `@USE` для уникального файла класса
 проекта, недостижимого из текущего файла.
 
 ### Директивы `# nolint`
@@ -171,8 +172,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 
 ## Настройки
 
-Каждая настройка `parser3-apus.diagnostics.*` принимает `off`, `warning` или
-`information`; по умолчанию `warning`.
+Настройки уровней правил `parser3-apus.diagnostics.*` принимают `off`, `warning` или `information`; по умолчанию `warning`.
 
 | Настройка | По умолчанию | Описание |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.diagnostics.untainted-html` | `warning` | Уровень правила `untainted-html`. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Уровень правила `call-vs-construct`. |
 | `parser3-apus.diagnostics.method-doc-marker` | `warning` | Уровень правила `method-doc-marker`. |
-| `parser3-apus.diagnostics.method-doc-marker-class-prefixes` | `["pf", "aql"]` | Префиксы классов для строгого режима `method-doc-marker`: имя класса должно начинаться с префикса и заглавной буквы Unicode; пустой список отключает строгий режим. |
+| `parser3-apus.diagnostics.method-doc-marker-class-prefixes` | `["pf", "aql"]` | Префиксы классов для строгого режима `method-doc-marker`: имя класса должно начинаться с префикса и заглавной буквы Unicode; пробелы по краям обрезаются, пустые элементы игнорируются, пустой список отключает строгий режим. |
 | `parser3-apus.diagnostics.method-doc-args` | `warning` | Уровень правила `method-doc-args`. |
 | `parser3-apus.diagnostics.nolint-directive` | `warning` | Уровень правила `nolint-directive`. |
 
@@ -356,11 +356,12 @@ rule ID.
 | `option-key` | Typo in a documented `## aOptions.<name>` option key, in ORM keys (`new`, `modify`, `shift`, `modifyAll`), or in `orderBy`, `groupBy`, `_defaultOrderBy`, `_defaultGroupBy` keys (including in `all`, `select`, `delete`, `shift`, `modifyAll`, `aggregate` calls). In method call option arguments the key is checked only against an explicitly closed contract (`## <param>.<key>` or a closed catalog model). A full options hash may be forwarded through a call chain: keys handled by the calling method or accepted by another recipient are not errors; for a local hash only locally added literal keys left unhandled are checked. Typo suggestions compare keys case-insensitively using true unrestricted Damerau–Levenshtein distance (one edit for keys of at least 3 characters, two for keys of at least 8 characters with trigram similarity at least 0.5); when several keys share the minimum distance, trigrams are used only when both the key and all candidates have at least 8 characters, the best candidate reaches a similarity of at least 0.5, and it leads the next one by at least 0.15, otherwise there is none. | Plurals (`section`/`sections`, `date`/`dates`), numeric suffixes (`field1`/`field2`), legitimate neighbor pairs (`stime`/`utime`, `host`/`vhost`, `port`/`post`), mixin fields, classes with `@GET_DEFAULT`; open option sets, models without explicit option documentation, forwarded keys and the `render`/`include`/`router.assign` hash context. | Replace the literal key with the suggested one; a local hash gets the diagnostic only. |
 | `untainted-html` | The `^json:string` result is not escaped automatically when output into HTML in a `.pt` template or an HTML string without `^taint[html]`/`^apply-taint[html]`; reads inside dynamic name parts, control-flow conditions, and `<script>`/`<style>` contents are not treated as output. | The `^taint[html]`/`^apply-taint[html]` wrapper suppresses the rule; ordinary call arguments remain potential output. | Wrap the output in `^taint[html]`. |
 | `call-vs-construct` | Collection or string method written without `^` when the receiver type is known and that type has the method. | — | None in v1: the insertion point of `^` in chains is nontrivial and changes expression semantics; the name list follows the built-in classes cheat sheet in `skills/parser3-apus/SKILL.md`. |
-| `method-doc-marker` | Single `#` in the leading contiguous comment block after the signature: by default only when the block already contains `##`; for methods of a class whose name starts with a prefix from `parser3-apus.diagnostics.method-doc-marker-class-prefixes` and an uppercase Unicode letter, strict mode also catches a pure `#` block. | Blank lines, indented `#`, `#@` and `# nolint` directives; pure `#` blocks outside strict classes. | Replace all leading `#` documentation lines of the method with `##`. |
+| `method-doc-marker` | Single `#` in the leading contiguous comment block after the signature: by default only when the block already contains `##`; for methods of a class whose name starts with a prefix from `parser3-apus.diagnostics.method-doc-marker-class-prefixes` and an uppercase Unicode letter, strict mode also catches a pure `#` block. | A blank line ends the block; indented `#`, `#@` and `# nolint` directives; pure `#` blocks outside strict classes. | Replace all leading `#` documentation lines of the method with `##`. |
 | `method-doc-args` | An argument documentation reference points to a nonexistent method parameter or documents an option `## <param>.<key>` that is neither read nor forwarded by the option model. For a typo in a parameter name (including a wrong case in the first letter) or in a closed option key, the message or diagnostic data carries a suggestion when algorithm #675 finds a single confident candidate; parameter candidates are only declared parameters and `aOptions`/`aSQLOptions` for variadic methods. | Lines starting with `$`/`^`/`@`/Cyrillic, descriptive lines starting with an uppercase Latin or Cyrillic letter (for example, `Returns — ...`) unless the name matches a parameter case-insensitively, URL lines with a URI scheme (`https://`, `http://`, etc.), `mailto:`, or `www.`, `result` lines (`## result[...]`, `## result.foo`), nested names from `[...]`, variadic `*aConds` with `aOptions`/`aSQLOptions`; the unused-option check is silent for an open set. | Replace the parameter or option key with the suggested value; suppress with `# nolint` (method, class or file). |
 | `nolint-directive` | Malformed or misplaced `# nolint` directive: unknown or missing ID, `all` in the list, `nolint-directive` in the list, directive outside an allowed zone. | Parser errors and `nolint-directive` are never suppressed. | — |
 
-Cursor quick fixes create missing `@GET_*`/`@SET_*` methods for property accesses and add `@USE` for a unique project class file not reachable from the current
+Cursor quick fixes create missing `@GET_*`/`@SET_*` methods for property accesses
+and add `@USE` for a unique project class file not reachable from the current
 file.
 
 ### `# nolint` directives
@@ -493,8 +494,7 @@ file.
 
 ## Settings
 
-Each `parser3-apus.diagnostics.*` setting accepts `off`, `warning` or
-`information`; `warning` is the default.
+Rule level settings under `parser3-apus.diagnostics.*` accept `off`, `warning` or `information`; `warning` is the default.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -510,7 +510,7 @@ Each `parser3-apus.diagnostics.*` setting accepts `off`, `warning` or
 | `parser3-apus.diagnostics.untainted-html` | `warning` | Level for the `untainted-html` rule. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Level for the `call-vs-construct` rule. |
 | `parser3-apus.diagnostics.method-doc-marker` | `warning` | Level for the `method-doc-marker` rule. |
-| `parser3-apus.diagnostics.method-doc-marker-class-prefixes` | `["pf", "aql"]` | Class name prefixes for strict `method-doc-marker` mode: the class name must start with a prefix plus an uppercase Unicode letter; an empty list disables strict mode. |
+| `parser3-apus.diagnostics.method-doc-marker-class-prefixes` | `["pf", "aql"]` | Class name prefixes for strict `method-doc-marker` mode: the class name must start with a prefix plus an uppercase Unicode letter; surrounding whitespace is trimmed, empty values are ignored, an empty list disables strict mode. |
 | `parser3-apus.diagnostics.method-doc-args` | `warning` | Level for the `method-doc-args` rule. |
 | `parser3-apus.diagnostics.nolint-directive` | `warning` | Level for the `nolint-directive` rule. |
 

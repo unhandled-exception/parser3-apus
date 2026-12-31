@@ -1078,6 +1078,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       params.range.start,
       diagnostics,
       () => token.isCancellationRequested,
+      methodDocMarkerClassPrefixes,
     );
     const located = workspace?.locate(uri);
     const refactorProject = fresh?.project ?? located?.project;
