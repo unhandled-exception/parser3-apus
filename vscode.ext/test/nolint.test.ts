@@ -61,7 +61,7 @@ describe('nolint directives', () => {
       '@OPTIONS',
       'locals',
       '@run[]',
-      '# nolint: untainted-json-html',
+      '# nolint: untainted-html',
       '  $result[$missing]',
       '  $outer[<pre>$inner[^json:string[$aData]]</pre>]',
     ].join('\n');
@@ -73,7 +73,7 @@ describe('nolint directives', () => {
       '@CLASS',
       'Demo',
       '#nolint: undefined-local',
-      '# nolint: untainted-json-html',
+      '# nolint: untainted-html',
       '@OPTIONS',
       'locals',
       '@run[]',
@@ -84,10 +84,10 @@ describe('nolint directives', () => {
   });
 
   it('suppresses implicit main and template files from the file header', () => {
-    const mainText = ['# nolint: untainted-json-html', '<div>^json:string[$data]</div>'].join('\n');
+    const mainText = ['# nolint: untainted-html', '<div>^json:string[$data]</div>'].join('\n');
     expect(diagnose(mainText)).toEqual([]);
     const templateText = [
-      '# nolint: untainted-json-html',
+      '# nolint: untainted-html',
       '<div>^json:string[$data]</div>',
     ].join('\n');
     expect(diagnose(templateText, 'page.pt')).toEqual([]);
@@ -280,7 +280,7 @@ describe('nolint directives', () => {
     ].join('\n');
     const diagnostics = diagnose(text);
     expect(diagnostics.filter((item) => item.code === 'nolint-directive')).toEqual([]);
-    expect(diagnostics.filter((item) => item.code === 'untainted-json-html')).toHaveLength(1);
+    expect(diagnostics.filter((item) => item.code === 'untainted-html')).toHaveLength(1);
   });
 
   it('recognizes the nolint-directive setting', () => {

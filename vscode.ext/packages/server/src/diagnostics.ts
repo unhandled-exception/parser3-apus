@@ -46,7 +46,7 @@ export type DiagnosticRuleId =
   | 'missing-locals'
   | 'invalid-partial-option'
   | 'option-key'
-  | 'untainted-json-html'
+  | 'untainted-html'
   | 'call-vs-construct'
   | 'method-doc-marker'
   | 'method-doc-args'
@@ -62,7 +62,7 @@ export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
   'missing-locals',
   'invalid-partial-option',
   'option-key',
-  'untainted-json-html',
+  'untainted-html',
   'call-vs-construct',
   'method-doc-marker',
   'method-doc-args',
@@ -75,7 +75,7 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'missing-locals': 'warning',
   'invalid-partial-option': 'warning',
   'option-key': 'warning',
-  'untainted-json-html': 'warning',
+  'untainted-html': 'warning',
   'call-vs-construct': 'warning',
   'method-doc-marker': 'warning',
   'method-doc-args': 'warning',
@@ -86,7 +86,7 @@ export const LOCAL_DIAGNOSTIC_RULE_IDS: ReadonlySet<DiagnosticRuleId> = new Set(
   'missing-locals',
   'invalid-partial-option',
   'option-key',
-  'untainted-json-html',
+  'untainted-html',
   'method-doc-marker',
   'method-doc-args',
   'nolint-directive',
@@ -174,8 +174,6 @@ const CALL_VS_CONSTRUCT_METHOD_NAMES = new Set([
 
 const CALL_VS_CONSTRUCT_PATTERN = /^(?:is[A-Z]|has[A-Z])/;
 
-const CLEAN_FUNCTION_NAMES = new Set(['md5', 'digest', 'uuid']);
-
 const CALL_NAME_LIST =
   /^\s*(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)?\s*(?:;\s*(?:[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*)?\s*)?$/;
 export const BUILTIN_NAMES = new Set([
@@ -210,10 +208,8 @@ const CONTROL_FLOW_CALLS = new Set([
   'try',
 ]);
 
-const JSON_HTML_MESSAGE =
-  'Чистый результат ^json:string в HTML не экранируется; оберните его в ^taint[html][…] или ^apply-taint[html][…]';
-
-
+const UNTAINTED_HTML_MESSAGE =
+  'Результат ^json:string не экранируется автоматически при выводе в HTML; оберните его в ^taint[html][…] или ^apply-taint[html][…], если в данных может быть разметка';
 
 export interface DiagnosticsContext {
   file: IndexedFile;
@@ -358,19 +354,110 @@ function isDynamicOccurrence(occurrence: VariableOccurrence, text: string): bool
 
 const DYNAMIC_INDEX_PREFIX = /[.:]\s*(?:[\[(]|\$?$)/;
 
+function isInsideDynamicRange(
+  occurrences: VariableOccurrence[],
+  text: string,
+  range: Range,
+): boolean {
+  for (const outer of occurrences) {
+    if (outer.range.start >= range.start) continue;
+    if (outer.range.end < range.end) continue;
+    const prefix = text.slice(outer.range.start, range.start);
+    if (DYNAMIC_INDEX_PREFIX.test(prefix)) return true;
+  }
+  return false;
+}
+
 function isInsideDynamicIndex(
   occurrence: VariableOccurrence,
   occurrences: VariableOccurrence[],
   text: string,
 ): boolean {
-  for (const outer of occurrences) {
-    if (outer === occurrence) continue;
-    if (outer.range.start >= occurrence.range.start) continue;
-    if (outer.range.end < occurrence.range.end) continue;
-    const prefix = text.slice(outer.range.start, occurrence.range.start);
-    if (DYNAMIC_INDEX_PREFIX.test(prefix)) return true;
+  return isInsideDynamicRange(occurrences, text, occurrence.range);
+}
+
+const SCRIPT_STYLE_TAG_RE = /<\s*(\/?)\s*(script|style)\b[^>]*>/gi;
+const DYNAMIC_NAME_MARKER_RE = /[.:]\s*[\[($]/g;
+
+function mergeRanges(ranges: Range[]): Range[] {
+  const sorted = [...ranges].sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged: Range[] = [];
+  for (const range of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && range.start <= last.end) {
+      last.end = Math.max(last.end, range.end);
+    } else {
+      merged.push({ start: range.start, end: range.end });
+    }
+  }
+  return merged;
+}
+
+function rangeContainsOffset(ranges: Range[], offset: number): boolean {
+  let low = 0;
+  let high = ranges.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const range = ranges[middle]!;
+    if (offset < range.start) high = middle - 1;
+    else if (offset >= range.end) low = middle + 1;
+    else return true;
   }
   return false;
+}
+
+function rangesContainRange(ranges: Range[], target: Range): boolean {
+  let low = 0;
+  let high = ranges.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const range = ranges[middle]!;
+    if (target.start < range.start) high = middle - 1;
+    else if (target.start >= range.end) low = middle + 1;
+    else return range.start <= target.start && range.end >= target.end;
+  }
+  return false;
+}
+
+function collectScriptStyleRanges(text: string): Range[] {
+  const ranges: Range[] = [];
+  SCRIPT_STYLE_TAG_RE.lastIndex = 0;
+  let open: { tag: string; start: number } | undefined;
+  let match: RegExpExecArray | null;
+  while ((match = SCRIPT_STYLE_TAG_RE.exec(text))) {
+    const tag = match[2]!.toLowerCase();
+    if (match[1] === '/') {
+      if (open?.tag === tag) {
+        ranges.push({ start: open.start, end: match.index });
+        open = undefined;
+      }
+    } else {
+      open = { tag, start: SCRIPT_STYLE_TAG_RE.lastIndex };
+    }
+  }
+  if (open) ranges.push({ start: open.start, end: text.length });
+  return mergeRanges(ranges);
+}
+
+function collectDynamicNameRanges(parsed: ParseResult, text: string): Range[] {
+  const ranges: Range[] = [];
+  for (const occurrence of parsed.symbols.variables) {
+    const slice = text.slice(occurrence.range.start, occurrence.range.end);
+    DYNAMIC_NAME_MARKER_RE.lastIndex = 0;
+    const match = DYNAMIC_NAME_MARKER_RE.exec(slice);
+    if (match) {
+      ranges.push({
+        start: occurrence.range.start + match.index,
+        end: occurrence.range.end,
+      });
+    }
+  }
+  return mergeRanges(ranges);
+}
+
+interface HtmlOutputContext {
+  scriptStyleRanges: Range[];
+  dynamicNameRanges: Range[];
 }
 
 function isDynamicAt(parsed: ParseResult, project: ProjectIndex | undefined, file: IndexedFile, offset: number): boolean {
@@ -1533,111 +1620,11 @@ function optionKeyDiagnostics(
   return items;
 }
 
-function putConstructText(file: IndexedFile, occurrence: VariableOccurrence): string | undefined {
-  const construct = occurrence.node.children
-    .map((child) => child.node)
-    .find((node): node is NonNullable<typeof node> => !!node && /Constructor$/.test(node.type));
-  if (!construct) return undefined;
-  return file.text.slice(construct.start + 1, Math.max(construct.start + 1, construct.end - 1)).trim();
-}
-
-function isDateConstructText(content: string | undefined): boolean {
-  return !!content && /^\^date(?:::|:)/.test(content);
-}
-
-function receiverIsDate(
-  file: IndexedFile,
-  project: ProjectIndex | undefined,
-  call: CallSite,
-): boolean {
-  const segments = call.receiverSegments;
-  if (!segments || segments.length === 0) return false;
-  const first = segments[0]!;
-  const normalized = first.startsWith('$') ? first.slice(1) : first;
-  const method = file.parse.enclosingMethod(call.range.start);
-  if (['self', 'this', 'aThis'].includes(normalized)) {
-    if (segments.length !== 2) return false;
-    const className = method?.className;
-    if (!className || !project) return false;
-    const classes = classHierarchyAndMixins(project, [className]);
-    const searchFiles: IndexedFile[] = [];
-    for (const cls of classes) {
-      for (const decl of project.findClassDeclarations(cls)) {
-        if (!searchFiles.includes(decl.file)) searchFiles.push(decl.file);
-      }
-    }
-    const fieldName = segments[1]!;
-    let latestSameMethod: VariableOccurrence | undefined;
-    for (const candidateFile of searchFiles) {
-      for (const occurrence of candidateFile.parse.symbols.variables) {
-        if (occurrence.kind !== 'write') continue;
-        const occurrenceMethod = candidateFile.parse.enclosingMethod(
-          occurrence.range.start,
-        );
-        if (!occurrenceMethod || !classes.has(occurrenceMethod.className)) continue;
-        if (
-          !['self', 'this', 'aThis'].includes(occurrence.rawName) ||
-          occurrence.propertyChain.length !== 1 ||
-          occurrence.propertyChain[0] !== fieldName
-        ) {
-          continue;
-        }
-        if (candidateFile === file && occurrenceMethod === method) {
-          if (occurrence.range.end > call.range.start) continue;
-          if (!latestSameMethod || occurrence.range.start > latestSameMethod.range.start) {
-            latestSameMethod = occurrence;
-          }
-          continue;
-        }
-        if (isDateConstructText(putConstructText(candidateFile, occurrence))) return true;
-      }
-    }
-    return (
-      !!latestSameMethod &&
-      isDateConstructText(putConstructText(file, latestSameMethod))
-    );
-  }
-  if (segments.length !== 1 || !method) return false;
-  let latest: VariableOccurrence | undefined;
-  for (const occurrence of file.parse.symbols.variables) {
-    if (occurrence.kind !== 'write' || occurrence.rawName !== normalized) continue;
-    if (occurrence.propertyChain.length !== 0) continue;
-    if (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end) {
-      continue;
-    }
-    if (occurrence.range.end > call.range.start) continue;
-    if (!latest || occurrence.range.start > latest.range.start) latest = occurrence;
-  }
-  return !!latest && isDateConstructText(putConstructText(file, latest));
-}
-
-function isCleanFunctionCall(
-  call: CallSite,
-  file: IndexedFile,
-  project: ProjectIndex | undefined,
-): boolean {
-  if (call.callSyntax === 'static') {
-    if (call.className === 'json' && call.methodName === 'string') return true;
-    if (call.className === 'math' && CLEAN_FUNCTION_NAMES.has(call.methodName)) return true;
-  }
-  return (
-    call.callSyntax === 'method' &&
-    call.methodName === 'sql-string' &&
-    receiverIsDate(file, project, call)
-  );
-}
-
 function isJsonStringCall(call: CallSite): boolean {
   return (
     call.callSyntax === 'static' &&
     call.className === 'json' &&
     call.methodName === 'string'
-  );
-}
-
-function isFullAssignmentRhs(file: IndexedFile, write: VariableOccurrence, call: CallSite): boolean {
-  return (
-    putConstructText(file, write) === file.text.slice(call.range.start, call.range.end)
   );
 }
 
@@ -1780,6 +1767,7 @@ function variableReadsInOutput(
   method: MethodDeclaration,
   assignmentStart: number,
   template: boolean,
+  outputContext: HtmlOutputContext,
 ): boolean {
   for (const occurrence of parsed.symbols.variables) {
     if (occurrence.rawName !== variableName || occurrence.kind !== 'read') continue;
@@ -1788,7 +1776,13 @@ function variableReadsInOutput(
     if (occurrence.range.start < method.range.start || occurrence.range.end > method.range.end) {
       continue;
     }
-    if (isDynamicOccurrence(occurrence, text)) continue;
+    if (
+      isDynamicOccurrence(occurrence, text) ||
+      rangesContainRange(outputContext.dynamicNameRanges, occurrence.range) ||
+      rangeContainsOffset(outputContext.scriptStyleRanges, occurrence.range.start)
+    ) {
+      continue;
+    }
     if (template) {
       if (readIsOutputInTemplate(parsed, occurrence)) return true;
       continue;
@@ -1798,7 +1792,7 @@ function variableReadsInOutput(
   return false;
 }
 
-function untaintedJsonHtmlDiagnostics(
+function untaintedHtmlDiagnostics(
   file: IndexedFile,
   project: ProjectIndex | undefined,
 ): RuleItem[] {
@@ -1806,10 +1800,16 @@ function untaintedJsonHtmlDiagnostics(
   const parsed = file.parse;
   const text = file.text;
   const template = parsed.isTemplate;
+  const outputContext: HtmlOutputContext = {
+    scriptStyleRanges: collectScriptStyleRanges(text),
+    dynamicNameRanges: collectDynamicNameRanges(parsed, text),
+  };
   for (const call of parsed.symbols.calls) {
-    if (!isCleanFunctionCall(call, file, project)) continue;
+    if (!isJsonStringCall(call)) continue;
     if (isDynamicAt(parsed, project, file, call.range.start)) continue;
     if (hasTaintAncestor(parsed, call)) continue;
+    if (rangeContainsOffset(outputContext.scriptStyleRanges, call.range.start)) continue;
+    if (rangesContainRange(outputContext.dynamicNameRanges, call.range)) continue;
     const callRange: Range = {
       start: call.range.start,
       end: call.methodRange.end,
@@ -1822,7 +1822,6 @@ function untaintedJsonHtmlDiagnostics(
     if (inRoundCondition) continue;
     const write = enclosingWriteForCall(parsed, call);
     if (write) {
-      if (!isJsonStringCall(call) && !isFullAssignmentRhs(file, write, call)) continue;
       const method = parsed.enclosingMethod(call.range.start);
       if (!method) continue;
       const html = enclosingConstructHasHtml(parsed, text, write.range);
@@ -1835,13 +1834,13 @@ function untaintedJsonHtmlDiagnostics(
           method,
           write.range.end,
           template,
+          outputContext,
         );
-      if (output) items.push({ range: callRange, message: JSON_HTML_MESSAGE });
+      if (output) items.push({ range: callRange, message: UNTAINTED_HTML_MESSAGE });
       continue;
     }
-    if (!isJsonStringCall(call)) continue;
     if (template || enclosingConstructHasHtml(parsed, text, call.range)) {
-      items.push({ range: callRange, message: JSON_HTML_MESSAGE });
+      items.push({ range: callRange, message: UNTAINTED_HTML_MESSAGE });
     }
   }
   return items;
@@ -1932,8 +1931,8 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     invalidPartialOptionDiagnostics(file, project),
   );
   emitRule('option-key', () => optionKeyDiagnostics(file, project));
-  emitRule('untainted-json-html', () =>
-    untaintedJsonHtmlDiagnostics(file, project),
+  emitRule('untainted-html', () =>
+    untaintedHtmlDiagnostics(file, project),
   );
   emitRule('call-vs-construct', () => callVsConstructDiagnostics(file, project));
   emitRule('method-doc-marker', () => methodDocMarkerDiagnostics(file));

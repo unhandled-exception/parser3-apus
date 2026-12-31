@@ -68,7 +68,7 @@ const DIAGNOSTIC_RULE_IDS = [
   'missing-locals',
   'invalid-partial-option',
   'option-key',
-  'untainted-json-html',
+  'untainted-html',
   'call-vs-construct',
   'method-doc-marker',
   'method-doc-args',
