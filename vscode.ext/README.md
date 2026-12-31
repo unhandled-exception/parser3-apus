@@ -19,7 +19,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 Диагностики публикуются при открытии и изменении документа, включая
 `untitled`-буферы. Синтаксические ошибки разбора всегда имеют уровень `error`;
 десять правил настраиваются через `parser3-apus.diagnostics.*` (уровни `off`,
-`warning`, `information`; по умолчанию `warning`), а `parser3-apus.diagnostics.method-doc-marker-class-prefixes` — список префиксов. Источник диагностик —
+`warning`, `information`; по умолчанию `warning`), а `parser3-apus.diagnostics.method-doc-marker-class-prefixes` — список префиксов. Источник диагностик —
 `parser3-apus`, код правила совпадает с ID правила.
 
 ### Диагностики
