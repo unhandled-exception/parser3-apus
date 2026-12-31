@@ -488,7 +488,7 @@ describe('method-doc-args diagnostics', () => {
     const diagnostics = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.message).toBe(
-      'Метод @closed не читает и\u00a0не пробрасывает опцию из комментария «aOptions.ussd»',
+      'Метод @closed не читает и\u00a0не пробрасывает опцию из комментария «aOptions.ussd»; возможно, имелось в\u00a0виду «used»',
     );
     expect(diagnostics[0]?.data).toEqual({ suggestion: 'used' });
     const text = fs.readFileSync(filePath, 'utf8');
@@ -502,6 +502,56 @@ describe('method-doc-args diagnostics', () => {
     const fix = actions.find((action) => action.title === 'Заменить на «used»');
     expect(fix).toBeDefined();
     expect(applyAction(text, fix!)).toContain('## aOptions.used — опечатка.');
+  });
+
+  it('shows the option typo suggestion in the message and keeps it without a suggestion', () => {
+    const { ws, filePath } = setupWorkspace(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@closed[aOptions]',
+        '## aOptions.leftJoin — используется.',
+        '## aOptions.lefJoin — опечатка.',
+        '## aOptions.zzzz — без подсказки.',
+        '  $aOptions.leftJoin',
+        '  $result[ok]',
+      ].join('\n'),
+    );
+    const diagnostics = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics[0]?.message).toBe(
+      'Метод @closed не читает и\u00a0не пробрасывает опцию из комментария «aOptions.lefJoin»; возможно, имелось в\u00a0виду «leftJoin»',
+    );
+    expect(diagnostics[0]?.data).toEqual({ suggestion: 'leftJoin' });
+    expect(diagnostics[1]?.message).toBe(
+      'Метод @closed не читает и\u00a0не пробрасывает опцию из комментария «aOptions.zzzz»',
+    );
+    expect(diagnostics[1]?.data).toBeUndefined();
+  });
+
+  it('puts the commented handler reason before the option typo suggestion', () => {
+    const { ws, filePath } = setupWorkspace(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@closed[aOptions]',
+        '## aOptions.showNewButton — активная.',
+        '## aOptions.showNewButon — опечатка в закомментированном.',
+        '  $aOptions.showNewButton',
+        '# $aOptions.showNewButon',
+        '  $result[ok]',
+      ].join('\n'),
+    );
+    const diagnostics = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toBe(
+      'Метод @closed не читает и\u00a0не пробрасывает опцию из комментария «aOptions.showNewButon»; код обработки опции в\u00a0методе закомментирован; возможно, имелось в\u00a0виду «showNewButton»',
+    );
+    expect(diagnostics[0]?.data).toEqual({ suggestion: 'showNewButton' });
   });
 
   it('suppresses suggested parameter typos with nolint as before', () => {

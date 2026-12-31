@@ -24,6 +24,10 @@ export interface MethodDocArgsItem {
   data?: { suggestion: string };
 }
 
+function suggestionNote(suggestion: string | undefined): string {
+  return suggestion ? `; возможно, имелось в\u00a0виду «${suggestion}»` : '';
+}
+
 function methodDocLines(lines: TextLine[], method: MethodDeclaration): TextLine[] {
   const signatureLine = lineIndexContaining(lines, method.range.start);
   if (signatureLine < 0) return [];
@@ -87,9 +91,7 @@ export function methodDocArgsDiagnostics(
         const suggestion = suggestIdentifier(parsed.paramName, suggestionCandidates);
         items.push({
           range: paramRange,
-          message: `Документация аргумента «${parsed.paramName}» указывает на несуществующий параметр метода @${method.name}${
-            suggestion ? `; возможно, имелось в виду «${suggestion}»` : ''
-          }`,
+          message: `Документация аргумента «${parsed.paramName}» указывает на несуществующий параметр метода @${method.name}${suggestionNote(suggestion)}`,
           ...(suggestion ? { data: { suggestion } } : {}),
         });
       }
@@ -121,7 +123,7 @@ export function methodDocArgsDiagnostics(
           start: line.start + parsed.optionKeyStart,
           end: line.start + parsed.optionKeyEnd,
         },
-        message: `Метод @${method.name} не читает и\u00a0не пробрасывает опцию из комментария «${parsed.paramName}.${parsed.optionKey}»${commented ? COMMENTED_OPTION_HANDLER_REASON : ''}`,
+        message: `Метод @${method.name} не читает и\u00a0не пробрасывает опцию из комментария «${parsed.paramName}.${parsed.optionKey}»${commented ? COMMENTED_OPTION_HANDLER_REASON : ''}${suggestionNote(suggestion)}`,
         ...(suggestion ? { data: { suggestion } } : {}),
       });
     }
