@@ -401,6 +401,116 @@ describe('method-doc-args diagnostics', () => {
     expect(docArgDiagnostics(diagnose(classSuppressed))).toEqual([]);
   });
 
+  it('suggests and quick-fixes parameter typos, uppercase starts and keeps prose', () => {
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[aConds;aOP]',
+      '## aOp[AND|OR|NOT]',
+      '## AConds — uppercase typo.',
+      '## aCnds — missing letter.',
+      '## aOPp — extra letter.',
+      '## Returns — prose.',
+      '## zzz — no confident suggestion.',
+      '  $result[ok]',
+    ].join('\n');
+    const diagnostics = docArgDiagnostics(diagnose(text));
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([5, 6, 7, 8, 10]);
+    expect(diagnostics[0]?.message).toContain('; возможно, имелось в\u00a0виду «aOP»');
+    expect(diagnostics[0]?.data).toEqual({ suggestion: 'aOP' });
+    expect(diagnostics[1]?.message).toContain('; возможно, имелось в\u00a0виду «aConds»');
+    expect(diagnostics[1]?.data).toEqual({ suggestion: 'aConds' });
+    expect(diagnostics[2]?.message).toContain('; возможно, имелось в\u00a0виду «aConds»');
+    expect(diagnostics[3]?.message).toContain('; возможно, имелось в\u00a0виду «aOP»');
+    expect(diagnostics[3]?.data).toEqual({ suggestion: 'aOP' });
+    expect(diagnostics[4]?.message).not.toContain('возможно');
+    expect(diagnostics[4]?.data).toBeUndefined();
+    const actions = actionsAt(text, diagnostics[0]!, diagnostics);
+    const fix = actions.find((action) => action.title === 'Заменить на «aOP»');
+    expect(fix).toBeDefined();
+    expect(applyAction(text, fix!)).toContain('## aOP[AND|OR|NOT]');
+    const uppercaseFix = actionsAt(text, diagnostics[1]!, diagnostics).find(
+      (action) => action.title === 'Заменить на «aConds»',
+    );
+    expect(applyAction(text, uppercaseFix!)).toContain('## aConds — uppercase typo.');
+  });
+
+  it('does not use nested aliases as typo candidates and suggests variadic options', () => {
+    const nestedText = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@nested[aFields]',
+      '## aFields[$.fieldName[fieldOptions ...]] — описание вложенных.',
+      '## fieldNmae — вложенное имя.',
+      '## FieldName — проза с заглавной.',
+      '  $result[ok]',
+    ].join('\n');
+    const nested = docArgDiagnostics(diagnose(nestedText));
+    expect(nested).toHaveLength(1);
+    expect(nested[0]?.message).toContain('fieldNmae');
+    expect(nested[0]?.message).not.toContain('возможно');
+    expect(nested[0]?.data).toBeUndefined();
+    const variadicText = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@aggregate[*aConds]',
+      '## aOptons.limit — опечатка параметра.',
+      '## aSQLOptons.where — опечатка параметра.',
+      '  $result[ok]',
+    ].join('\n');
+    const variadic = docArgDiagnostics(diagnose(variadicText));
+    expect(variadic).toHaveLength(2);
+    expect(variadic[0]?.data).toEqual({ suggestion: 'aOptions' });
+    expect(variadic[1]?.data).toEqual({ suggestion: 'aSQLOptions' });
+  });
+
+  it('suggests and quick-fixes documented option typos without changing the message', () => {
+    const { ws, filePath } = setupWorkspace(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@closed[aOptions]',
+        '## aOptions.used — используется.',
+        '## aOptions.ussd — опечатка.',
+        '  $aOptions.used',
+        '  $result[ok]',
+      ].join('\n'),
+    );
+    const diagnostics = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toBe(
+      'Описанная опция «aOptions.ussd» не читается и не пробрасывается методом @closed',
+    );
+    expect(diagnostics[0]?.data).toEqual({ suggestion: 'used' });
+    const text = fs.readFileSync(filePath, 'utf8');
+    const actions = actionsAt(text, diagnostics[0]!, diagnostics);
+    const fix = actions.find((action) => action.title === 'Заменить на «used»');
+    expect(fix).toBeDefined();
+    expect(applyAction(text, fix!)).toContain('## aOptions.used — опечатка.');
+  });
+
+  it('suppresses suggested parameter typos with nolint as before', () => {
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '# nolint: method-doc-args',
+      '@OPTIONS',
+      'locals',
+      '@run[aConds;aOP]',
+      '## aOp — опечатка.',
+      '  $result[ok]',
+    ].join('\n');
+    expect(docArgDiagnostics(diagnose(text))).toEqual([]);
+  });
+
   it('offers the file suppression scope in a template without a class', () => {
     const text = ['@run[aKnown]', '## aMissing — отсутствует.', '  $result[ok]'].join('\n');
     const diagnostics = docArgDiagnostics(diagnose(text, onlyRules('method-doc-args')));

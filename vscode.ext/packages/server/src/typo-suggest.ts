@@ -1,6 +1,7 @@
 /**
- * Нечёткий поиск опечаток в ключах опций: истинное unrestricted-расстояние
- * Дамерау–Левинштейна и pg-подобные триграммы из контракта #501.
+ * Нечёткий поиск опечаток в идентификаторах (ключах опций и параметрах):
+ * истинное unrestricted-расстояние Дамерау–Левинштейна и pg-подобные
+ * триграммы из контракта #501.
  */
 
 const LEGITIMATE_NEIGHBOR_PAIRS = new Set([
@@ -155,43 +156,43 @@ interface RankedCandidate {
 /**
  * Возвращает единственную уверенную подсказку или undefined.
  * Точное совпадение после casefold важнее нечёткого поиска; при равенстве
- * кандидатов выбор по триграммам возможен только для ключа и кандидатов
+ * кандидатов выбор по триграммам возможен только для идентификатора и кандидатов
  * длиной от 8 символов, при сходстве лучшего кандидата не меньше 0,5 и отрыве
  * от следующего не меньше 0,15.
  */
-export function suggestOptionKey(
-  key: string,
+export function suggestIdentifier(
+  identifier: string,
   candidates: Iterable<string>,
 ): string | undefined {
   const unique = [...new Set(candidates)];
-  if (unique.includes(key)) return undefined;
-  const keyLower = lowerByCodePoints(key);
+  if (unique.includes(identifier)) return undefined;
+  const identifierLower = lowerByCodePoints(identifier);
   const caseMatches = unique.filter(
-    (candidate) => lowerByCodePoints(candidate) === keyLower,
+    (candidate) => lowerByCodePoints(candidate) === identifierLower,
   );
   if (caseMatches.length > 1) return undefined;
   if (caseMatches.length === 1) return caseMatches[0];
 
-  const keyLength = codePointLength(keyLower);
-  let keyTrigrams: Set<string> | undefined;
-  const keyTrigramSet = (): Set<string> => (keyTrigrams ??= trigramSetLower(keyLower));
+  const identifierLength = codePointLength(identifierLower);
+  let identifierTrigrams: Set<string> | undefined;
+  const identifierTrigramSet = (): Set<string> => (identifierTrigrams ??= trigramSetLower(identifierLower));
   const distanceOne: RankedCandidate[] = [];
   const distanceTwo: RankedCandidate[] = [];
   for (const candidate of unique) {
     const candidateLower = lowerByCodePoints(candidate);
     const candidateLength = codePointLength(candidateLower);
-    if (keyLength < 3 || candidateLength < 3) continue;
-    if (Math.abs(keyLength - candidateLength) > 2) continue;
-    const distance = editDistanceLower(keyLower, candidateLower);
+    if (identifierLength < 3 || candidateLength < 3) continue;
+    if (Math.abs(identifierLength - candidateLength) > 2) continue;
+    const distance = editDistanceLower(identifierLower, candidateLower);
     if (distance !== 1 && distance !== 2) continue;
-    if (isLegitimateNeighborNormalized(keyLower, candidateLower)) continue;
+    if (isLegitimateNeighborNormalized(identifierLower, candidateLower)) continue;
     if (distance === 1) {
       distanceOne.push({ candidate, lower: candidateLower, length: candidateLength });
       continue;
     }
-    if (keyLength < 8 || candidateLength < 8) continue;
+    if (identifierLength < 8 || candidateLength < 8) continue;
     const trigramScore = jaccardSimilarity(
-      keyTrigramSet(),
+      identifierTrigramSet(),
       trigramSetLower(candidateLower),
     );
     if (trigramScore < 0.5) continue;
@@ -206,10 +207,10 @@ export function suggestOptionKey(
   if (ranked.length === 0) return undefined;
   if (ranked.length === 1) return ranked[0]!.candidate;
 
-  if (keyLength < 8 || ranked.some((entry) => entry.length < 8)) return undefined;
+  if (identifierLength < 8 || ranked.some((entry) => entry.length < 8)) return undefined;
   for (const entry of ranked) {
     entry.similarity ??= jaccardSimilarity(
-      keyTrigramSet(),
+      identifierTrigramSet(),
       trigramSetLower(entry.lower),
     );
   }
@@ -221,4 +222,12 @@ export function suggestOptionKey(
   if (bestSimilarity < 0.5) return undefined;
   if (bestSimilarity - nextSimilarity < 0.15) return undefined;
   return best.candidate;
+}
+
+/** Подсказка для ключа опции: общий алгоритм `suggestIdentifier`. */
+export function suggestOptionKey(
+  key: string,
+  candidates: Iterable<string>,
+): string | undefined {
+  return suggestIdentifier(key, candidates);
 }

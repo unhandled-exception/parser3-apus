@@ -21,6 +21,8 @@ import {
   getSignatureHelp,
   localDiagnosticRuleSettings,
 } from '../packages/server/src';
+import * as variables from '../packages/server/src/variables';
+import * as diagnosticsModule from '../packages/server/src/diagnostics';
 
 const tmpDirs: string[] = [];
 
@@ -1095,6 +1097,82 @@ describe('method-doc-args hot path', () => {
     } finally {
       getFiles.mockRestore();
       getOrm.mockRestore();
+    }
+  });
+
+  it('serves typo suggestions and quick fixes without project scans', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    const targetPath = path.join(dir, 'doc_args_typos.p');
+    const text = [
+      '@CLASS',
+      'DocArgsHot',
+      '@OPTIONS',
+      'locals',
+      '@run[aConds;aOptions;aOP]',
+      '## aOp[AND|OR|NOT]',
+      '## aOptions.used — читается.',
+      '## aOptions.ussd — опечатка.',
+      '## aConds — существующий.',
+      '  $aOptions.used',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(targetPath, text);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const file = project.getFile(targetPath)!;
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['method-doc-args'] = 'warning';
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
+    try {
+      const diagnostics = collectDiagnostics({ file, project, rules }).filter(
+        (diagnostic) => diagnostic.code === 'method-doc-args',
+      );
+      expect(diagnostics).toHaveLength(2);
+      expect(diagnostics[0]?.data).toEqual({ suggestion: 'aOP' });
+      expect(diagnostics[1]?.data).toEqual({ suggestion: 'used' });
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+      const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
+      const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
+      try {
+        const actions = getCodeActionsForFile(
+          project,
+          file,
+          diagnostics[0]!.range.start,
+          diagnostics,
+        );
+        expect(actions.some((action) => action.title === 'Заменить на «aOP»')).toBe(true);
+        const optionActions = getCodeActionsForFile(
+          project,
+          file,
+          diagnostics[1]!.range.start,
+          diagnostics,
+        );
+        expect(optionActions.some((action) => action.title === 'Заменить на «used»')).toBe(true);
+        expect(collectSpy).not.toHaveBeenCalled();
+        expect(buildVariableIndex).not.toHaveBeenCalled();
+        expect(getFiles).not.toHaveBeenCalled();
+        expect(getOrm).not.toHaveBeenCalled();
+        expect(getFields).not.toHaveBeenCalled();
+      } finally {
+        collectSpy.mockRestore();
+        buildVariableIndex.mockRestore();
+      }
+    } finally {
+      getFiles.mockRestore();
+      getOrm.mockRestore();
+      getFields.mockRestore();
     }
   });
 });
