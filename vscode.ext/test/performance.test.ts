@@ -1190,6 +1190,9 @@ describe('method-doc-args hot path', () => {
       expect(diagnostics).toHaveLength(2);
       expect(diagnostics[0]?.data).toEqual({ suggestion: 'aOP' });
       expect(diagnostics[1]?.data).toEqual({ suggestion: 'used' });
+      expect(diagnostics[1]?.message).toContain(
+        '; возможно, имелось в\u00a0виду «used»',
+      );
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();
