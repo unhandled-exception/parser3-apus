@@ -16,9 +16,9 @@ import {
 import { CallSite, ParseResult } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
+import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES } from './class-prefixes';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
-  DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
   DiagnosticRuleSettings,
   collectDiagnostics,
   localDiagnosticRuleSettings,

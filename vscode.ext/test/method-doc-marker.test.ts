@@ -77,7 +77,15 @@ describe('method-doc-marker', () => {
   });
 
   it('diagnoses a pure # block in classes matching default strict prefixes', () => {
-    for (const className of ['pfClass', 'pfSQLTable', 'aqlProfileCore', 'pfЁлка', 'pf𐐀Class']) {
+    for (const className of [
+      'pfClass',
+      'pfSQLTable',
+      'aqlProfileCore',
+      'apusClass',
+      'apusЁлка',
+      'pfЁлка',
+      'pf𐐀Class',
+    ]) {
       const text = [
         '@CLASS',
         className,
@@ -93,7 +101,7 @@ describe('method-doc-marker', () => {
   });
 
   it('does not enable strict mode for names without prefix + uppercase Unicode letter', () => {
-    for (const className of ['pf2foo', 'pfoo', 'pf', 'PfClass']) {
+    for (const className of ['pf2foo', 'pfoo', 'pf', 'PfClass', 'apusfoo', 'apus', 'ApusClass']) {
       const text = [
         '@CLASS',
         className,
@@ -119,6 +127,17 @@ describe('method-doc-marker', () => {
     expect(diagnose(custom, 'snippet.p', ['pf'])).toEqual([]);
     const pf = ['@CLASS', 'pfDemo', '@m[]', '# Комментарий.', '  $result[ok]', ''].join('\n');
     expect(diagnose(pf, 'snippet.p', [])).toEqual([]);
+    const apus = [
+      '@CLASS',
+      'apusDemo',
+      '@m[]',
+      '# Комментарий.',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    expect(diagnose(apus)).toHaveLength(1);
+    expect(diagnose(apus, 'snippet.p', ['custom'])).toEqual([]);
+    expect(diagnose(apus, 'snippet.p', ['apus'])).toHaveLength(1);
   });
 
   it('ignores blank lines, #@ directives and nolint directive lines when classifying a block', () => {
@@ -198,11 +217,28 @@ describe('method-doc-marker', () => {
       ['pf'],
     );
     expect(withPf.some((action) => action.title.includes('Заменить'))).toBe(false);
+
+    const apusText = [
+      '@CLASS',
+      'apusDemo',
+      '@m[]',
+      '# Комментарий.',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const apusFile = fileOf(apusText);
+    const withDefault = getCodeActionsForFile(
+      undefined,
+      apusFile,
+      { line: 3, character: 0 },
+      [stale],
+    );
+    expect(withDefault.some((action) => action.title.includes('Заменить'))).toBe(true);
   });
 
   it('parses strict class prefixes from settings with defaults and normalization', () => {
-    expect([...DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES]).toEqual(['pf', 'aql']);
-    expect(parseMethodDocMarkerClassPrefixes(undefined)).toEqual(['pf', 'aql']);
+    expect([...DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES]).toEqual(['pf', 'aql', 'apus']);
+    expect(parseMethodDocMarkerClassPrefixes(undefined)).toEqual(['pf', 'aql', 'apus']);
     expect(
       parseMethodDocMarkerClassPrefixes({ diagnostics: { rules: {} } }, ['custom']),
     ).toEqual(['custom']);

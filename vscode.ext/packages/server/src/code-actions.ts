@@ -26,8 +26,8 @@ import {
   buildVariableIndex,
   findVariableTargetAt,
 } from './variables';
+import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES } from './class-prefixes';
 import {
-  DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
   DiagnosticRuleId,
   DiagnosticRuleSettings,
   SUPPRESSIBLE_RULES,

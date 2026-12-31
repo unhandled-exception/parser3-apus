@@ -25,6 +25,7 @@ import {
   StaticValue,
 } from './project';
 import { callParameterRanges } from './call-parameters';
+import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES } from './class-prefixes';
 import { isMethodDocMarkerStrictClass, methodDocMarkerLines } from './doc-comments';
 import { analyzeNolint } from './nolint';
 import { isNolintDirectiveLine } from './nolint-line';
@@ -118,8 +119,6 @@ export function localDiagnosticRuleSettings(
 export const SUPPRESSIBLE_RULES: ReadonlySet<DiagnosticRuleId> = new Set(
   DIAGNOSTIC_RULE_IDS.filter((rule) => rule !== 'nolint-directive'),
 );
-
-export const DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES: readonly string[] = ['pf', 'aql'];
 
 export function normalizeMethodDocMarkerClassPrefixes(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];

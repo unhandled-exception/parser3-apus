@@ -118,6 +118,7 @@ describe('comment-aware indentation', () => {
     expect(props['parser3-apus.diagnostics.method-doc-marker-class-prefixes'].default).toEqual([
       'pf',
       'aql',
+      'apus',
     ]);
     expect(props['parser3-apus.diagnostics.method-doc-args'].default).toBe('warning');
     expect(props['parser3-apus.diagnostics.nolint-directive'].default).toBe('warning');

@@ -1,8 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES as EXTENSION_CLASS_PREFIXES } from '../packages/extension/src/classPrefixes';
 import { DIAGNOSTIC_RULE_IDS as EXTENSION_DIAGNOSTIC_RULE_IDS } from '../packages/extension/src/diagnosticRules';
-import { DIAGNOSTIC_RULE_IDS as SERVER_DIAGNOSTIC_RULE_IDS } from '../packages/server/src';
+import {
+  DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES as SERVER_CLASS_PREFIXES,
+  DIAGNOSTIC_RULE_IDS as SERVER_DIAGNOSTIC_RULE_IDS,
+} from '../packages/server/src';
 
 const root = path.resolve(__dirname, '..');
 
@@ -42,6 +46,23 @@ describe('extension manifest', () => {
     expect([...EXTENSION_DIAGNOSTIC_RULE_IDS].sort()).toEqual(
       [...SERVER_DIAGNOSTIC_RULE_IDS].sort(),
     );
+  });
+
+  it('keeps class prefix defaults in sync across extension, server and manifest', () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(root, 'packages', 'extension', 'package.json'), 'utf8'),
+    ) as {
+      contributes?: {
+        configuration?: { properties?: Record<string, { default?: unknown }> };
+      };
+    };
+    const settingDefault =
+      manifest.contributes?.configuration?.properties?.[
+        'parser3-apus.diagnostics.method-doc-marker-class-prefixes'
+      ]?.default;
+    expect([...EXTENSION_CLASS_PREFIXES]).toEqual(['pf', 'aql', 'apus']);
+    expect([...SERVER_CLASS_PREFIXES]).toEqual([...EXTENSION_CLASS_PREFIXES]);
+    expect(settingDefault).toEqual([...EXTENSION_CLASS_PREFIXES]);
   });
 
   it('contributes Parser3 refactoring commands', () => {
