@@ -140,10 +140,40 @@ static std::string decode_envelope_token(const std::string &raw) {
 	return std::string(decoded, decoded_size);
 }
 
-static std::string secret_utf8(const String &secret, Request& r) {
-	std::string raw = apus_string_bytes_as_is(secret, r);
+/// Strictly normalize text from the source charset to UTF-8: unmappable
+/// bytes would be replaced with '?', so different inputs could give the same
+/// UTF-8 bytes; reject them instead.
+static std::string text_utf8_strict(const String &value, Request& r,
+		const char *invalid_utf8_message,
+		const char *convert_message) {
+	std::string raw = apus_string_bytes_as_is(value, r);
 	ScopedWipe raw_guard(raw);
-	return transcode_bytes(raw, r.charsets.source(), pa_UTF8_charset);
+	Charset& source = r.charsets.source();
+	std::string utf8 = transcode_bytes(raw, source, pa_UTF8_charset);
+	try {
+		if(source.isUTF8()) {
+			if(!apus_crypto_policy::valid_utf8(utf8))
+				throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+					"%s", invalid_utf8_message);
+			return utf8;
+		}
+		std::string back = transcode_bytes(utf8, pa_UTF8_charset, source);
+		ScopedWipe back_guard(back);
+		if(back != raw)
+			throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
+				"%s", convert_message);
+		return utf8;
+	} catch(...) {
+		wipe(utf8);
+		throw;
+	}
+}
+
+static std::string secret_utf8_strict(const String &secret, Request& r) {
+	return text_utf8_strict(secret, r,
+		"apus/crypto: secret is not valid UTF-8",
+		"apus/crypto: secret cannot be converted from the source charset "
+		"to UTF-8");
 }
 
 /// Parse a numeric option without letting its text reach an exception source:
@@ -408,7 +438,7 @@ static void encrypt_p3c(Request& r, MethodParams& params, bool gost) {
 	input.iv = iv.data();
 	input.iv_len = options.iv_len;
 
-	std::string key = secret_utf8(secret, r);
+	std::string key = secret_utf8_strict(secret, r);
 	ScopedWipe key_guard(key);
 	try {
 		pa_apus_crypto::random_bytes(iv.data(), options.iv_len);
@@ -487,7 +517,7 @@ static void decrypt_p3c(Request& r, MethodParams& params,
 
 	std::string envelope = decode_envelope_token(raw_token);
 
-	std::string key = secret_utf8(secret, r);
+	std::string key = secret_utf8_strict(secret, r);
 	ScopedWipe key_guard(key);
 	pa_apus_crypto::Opened opened;
 	try {
@@ -594,32 +624,12 @@ static void _token_info(Request& r, MethodParams& params) {
 		apus_crypto_policy::argon2_status_message(status));
 }
 
-/// Password bytes that the source charset maps to UTF-8 byte for byte.
-/// Unmappable bytes would be replaced with '?', so two different passwords
-/// would hash the same; reject them instead. For a UTF-8 source the bytes
-/// are checked directly, because transcoding is an identity there.
+/// Password bytes normalized strictly for Argon2id.
 static std::string password_utf8_strict(const String &value, Request& r) {
-	std::string raw = apus_string_bytes_as_is(value, r);
-	ScopedWipe raw_guard(raw);
-	Charset& source = r.charsets.source();
-	std::string utf8 = transcode_bytes(raw, source, pa_UTF8_charset);
-	if(source.isUTF8()) {
-		if(!apus_crypto_policy::valid_utf8(utf8)) {
-			wipe(utf8);
-			throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
-				"apus/crypto: password is not valid UTF-8");
-		}
-		return utf8;
-	}
-	std::string back = transcode_bytes(utf8, pa_UTF8_charset, source);
-	ScopedWipe back_guard(back);
-	if(back != raw) {
-		wipe(utf8);
-		throw Exception(apus_crypto_policy::TYPE_ARGUMENT_INVALID, 0,
-			"apus/crypto: password cannot be converted from the source "
-			"charset to UTF-8");
-	}
-	return utf8;
+	return text_utf8_strict(value, r,
+		"apus/crypto: password is not valid UTF-8",
+		"apus/crypto: password cannot be converted from the source charset "
+		"to UTF-8");
 }
 
 /// Hash string as UTF-8: it is ASCII, but travels in the source charset like

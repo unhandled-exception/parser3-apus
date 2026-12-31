@@ -46,7 +46,7 @@
 Метод шифрует строку или файл и возвращает tainted токен P3C в выбранной кодировке.
 
 - `data` — строка или файл. Строку и текстовый файл класс шифрует как текст, бинарный файл — как binary.
-- `secret` — непустая строка. Класс нормализует `secret` из `source` в UTF-8 и выводит ключ через HKDF-SHA256.
+- `secret` — непустая строка. Класс строго нормализует `secret` из `source` в UTF-8: невалидный UTF-8 при `source` = UTF-8 и непереводимые байты для другой исходной кодировки отклоняются с `apus.crypto.argument.invalid` и статическим сообщением без значения `secret`; ключ выводится через HKDF-SHA256.
 - `$.mode` — `gcm` (по умолчанию) или `cbc`; подробнее — в разделе [Устройство шифрования](#устройство-шифрования).
 - `$.bits` — размер ключа AES: `128`, `192` или `256`; по умолчанию `256`. Блок AES всегда 128 бит. Значение передаётся строкой или числом; значение без строкового представления (`bool`, `hash`, `array`, `date`) отклоняется с `apus/crypto: bits must be 128, 192 or 256`.
 - `$.format` — `base64url` (по умолчанию) или `base64`. `base64url` использует алфавит `A-Za-z0-9-_` без padding, поэтому токен безопасен в URL, cookie и JSON; `base64` использует стандартный алфавит `+/` с padding и подходит для обмена с внешними системами.
@@ -106,7 +106,7 @@
 Метод шифрует строку или файл алгоритмом ГОСТ Кузнечик-MGM и возвращает tainted токен P3C в выбранной кодировке.
 
 - `data` — строка или файл; строка и текстовый файл шифруются как текст, бинарный файл — как binary. Тип входных данных записывается в `dtype` конверта, как у `aesEncrypt`.
-- `secret` — непустая строка; нормализуется из `source` в UTF-8, ключ выводится через HKDF-SHA256.
+- `secret` — непустая строка; строго нормализуется из `source` в UTF-8 (невалидный UTF-8 и непереводимые байты отклоняются, как у `aesEncrypt`), ключ выводится через HKDF-SHA256.
 - `$.format` — `base64url` (по умолчанию) или `base64`, как у `aesEncrypt`.
 - `$.charset` — payload charset, по умолчанию UTF-8; для binary непустой charset запрещён. Значения опций исполняются как код; исключения из этого кода пробрасываются без изменений.
 - Опций `$.mode`, `$.bits`, `$.algo`, `$.cipher` и `$.aad` нет: любая из них даёт `apus/crypto: called with invalid option`.
@@ -471,6 +471,8 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 | Хеш опций изменён во время выполнения значения (методы с опциями) | `apus.crypto.argument.invalid` | `apus/crypto: options hash was changed by an option value` |
 | Таймаут запроса во время выполнения или обработки опций (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`, `digest`, `argonCrypt`, `argonVerify`) | `parser.interrupted` | `response timeout (N s) exceeded` |
 | Пустой `secret` (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: secret must not be empty` |
+| Невалидный UTF-8 `secret` при UTF-8 `source` (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: secret is not valid UTF-8` |
+| Символ `secret` не переводится в UTF-8 (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: secret cannot be converted from the source charset to UTF-8` |
 | Строковый `$.format` не `base64url` и не `base64` (`aesEncrypt`, `aesDecrypt`, `gostEncrypt`, `gostDecrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: only base64 or base64url format is supported` |
 | Непустой `$.charset` для binary-данных (`aesEncrypt`, `gostEncrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: charset is not applicable to binary data` |
 | Имя charset из `$.charset` не проходит проверку заголовка P3C (`aesEncrypt`, `gostEncrypt`) | `apus.crypto.argument.invalid` | `apus/crypto: invalid P3C charset name` |
@@ -519,7 +521,7 @@ charsetlen | charset | ivlen | iv | taglen | tag | body
 
 #### Данные в сообщениях об ошибках
 
-Сообщения `apus/crypto` не содержат `secret`, открытый текст, шифротекст и токен P3C: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `genKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy`, `apus-016-crypto-digest` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
+Сообщения `apus/crypto` не содержат `secret`, открытый текст, шифротекст и токен P3C: только имена полей, числа (версия, длины, позиция base64) и статические подсказки. Значения опций и аргументов не попадают в текст как есть: нечисловые строки получают статическое сообщение, а числовые, но недопустимые значения могут называться (например, `invalid P3C key size 512`). `unknown charset` сохраняет тип и базовый текст без имени в `Source`. Класс строго разбирает строковые значения числовых опций и аргументов (`$.bits`, длина `genKey`/`genPassword`): принимает только десятичные цифры с необязательным `-`; пробелы, `+` и hex-запись отвергает. Parser3 приводит числовые значения к десятичной строке, поэтому hex-литерал `0x80` означает 128, а `128.5` отклоняется. Значение без строкового представления (`bool`, `hash`, `array`, `date`) класс не приводит к числу: `$.bits` получает статическое сообщение `apus/crypto: bits must be 128, 192 or 256`. Инвариант закрепляют golden `apus-008-crypto-error-privacy`, `apus-016-crypto-digest`, `apus-018-crypto-secret-strict` и юнит `test_errors_carry_no_data` в `unit/test_apus_crypto.C`.
 
 ### OpenSSL и gostprov
 

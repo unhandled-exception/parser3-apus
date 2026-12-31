@@ -7,7 +7,7 @@ apus/crypto
     статический класс Apus для AES-GCM/CBC, ГОСТ Кузнечик-MGM и конвертов P3C; динамически инстанцировать его нельзя
     ^apus/crypto:aesEncrypt[data;secret[;опции]]
         шифрует строку, текстовый или бинарный файл, возвращает tainted base64url
-        secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256
+        secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256; непереводимые байты и невалидный UTF-8 отклоняются с ошибкой apus.crypto.argument.invalid без значения secret
         $.mode[gcm|cbc] по умолчанию gcm
         $.bits(128|192|256) размер ключа AES, по умолчанию 256
         $.format[base64url|base64] по умолчанию base64url (без padding, безопасен в URL/JSON);
@@ -24,7 +24,7 @@ apus/crypto
         String с \x00 отклоняется; используйте бинарный конверт
     ^apus/crypto:gostEncrypt[data;secret[;опции]]
         шифрует строку, текстовый или бинарный файл алгоритмом ГОСТ Кузнечик-MGM (algo=3); возвращает tainted токен P3C
-        secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV)
+        secret нормализуется из source-кодировки в UTF-8 перед HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV); непереводимые байты и невалидный UTF-8 отклоняются с ошибкой apus.crypto.argument.invalid без значения secret
         $.format[base64url|base64] по умолчанию base64url; base64 — стандартный алфавит с padding
         $.charset[charset] кодировка открытого текста, по умолчанию UTF-8; для binary запрещена
         опции mode/bits/algo/cipher не принимаются -> apus/crypto: called with invalid option
