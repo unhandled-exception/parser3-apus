@@ -1,4 +1,5 @@
 #include "pa_apus_crypto.h"
+#include "pa_apus_crypto_openssl.h"
 
 #include <cstddef>
 #include <cstdio>
@@ -717,6 +718,37 @@ static void test_openssl_wrappers() {
 	cleanse_bytes(a, sizeof(a));
 	check(a[0] == 0 && a[1] == 0 && a[2] == 0 && a[3] == 0,
 		"cleanse zeroes the buffer");
+
+	const unsigned char key[16] = {
+		0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
+		0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff
+	};
+	const unsigned char nonce[12] = {
+		0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
+		0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c
+	};
+	const unsigned char aad[3] = { 0xaa, 0xbb, 0xcc };
+	const unsigned char plaintext[5] = { 'h', 'e', 'l', 'l', 'o' };
+	unsigned char ciphertext[sizeof(plaintext)] = {};
+	unsigned char tag[16] = {};
+	openssl::gcm_encrypt(key, sizeof(key), plaintext, sizeof(plaintext),
+		aad, sizeof(aad), nonce, sizeof(nonce), ciphertext, tag, sizeof(tag));
+	unsigned char decrypted[sizeof(plaintext)] = {};
+	check(openssl::gcm_decrypt(key, sizeof(key), ciphertext, sizeof(ciphertext),
+		aad, sizeof(aad), nonce, sizeof(nonce), tag, sizeof(tag), decrypted),
+		"gcm decrypt succeeds");
+	check(std::memcmp(decrypted, plaintext, sizeof(plaintext)) == 0,
+		"gcm decrypt restores plaintext");
+	unsigned char sentinel[sizeof(plaintext)];
+	std::memset(sentinel, 0x5a, sizeof(sentinel));
+	unsigned char untouched[sizeof(plaintext)];
+	std::memcpy(untouched, sentinel, sizeof(sentinel));
+	tag[0] ^= 1;
+	check(!openssl::gcm_decrypt(key, sizeof(key), ciphertext, sizeof(ciphertext),
+		aad, sizeof(aad), nonce, sizeof(nonce), tag, sizeof(tag), untouched),
+		"gcm decrypt rejects tampered tag");
+	check(std::memcmp(untouched, sentinel, sizeof(sentinel)) == 0,
+		"gcm decrypt leaves plaintext untouched on auth failure");
 }
 
 static void test_genpassword() {
