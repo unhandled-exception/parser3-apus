@@ -1153,6 +1153,9 @@ describe('method-doc-args hot path', () => {
           diagnostics,
         );
         expect(actions.some((action) => action.title === 'Заменить на «aOP»')).toBe(true);
+        expect(
+          actions.some((action) => action.title === 'Удалить строку комментария'),
+        ).toBe(true);
         const optionActions = getCodeActionsForFile(
           project,
           file,
@@ -1160,6 +1163,9 @@ describe('method-doc-args hot path', () => {
           diagnostics,
         );
         expect(optionActions.some((action) => action.title === 'Заменить на «used»')).toBe(true);
+        expect(
+          optionActions.some((action) => action.title === 'Удалить строку комментария'),
+        ).toBe(true);
         expect(collectSpy).not.toHaveBeenCalled();
         expect(buildVariableIndex).not.toHaveBeenCalled();
         expect(getFiles).not.toHaveBeenCalled();

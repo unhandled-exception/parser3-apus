@@ -4,6 +4,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'url';
 import { parse, positionToOffset } from '@parser3-apus/parser';
+import { CodeActionKind } from 'vscode-languageserver/node';
 import type { CodeAction, Diagnostic } from 'vscode-languageserver/node';
 import { validateCatalog } from '@parser3-apus/catalog';
 import {
@@ -522,8 +523,164 @@ describe('method-doc-args diagnostics', () => {
       diagnose(text, onlyRules('method-doc-args')),
     );
     expect(actions.map((action) => action.title)).toEqual([
+      'Удалить строку комментария',
       'Подавить правило «method-doc-args» в методе',
       'Подавить правило «method-doc-args» в файле',
     ]);
+  });
+
+  it('offers delete-line quick fix after suggestion and before nolint for a missing parameter', () => {
+    const text = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[aConds;aOP]',
+      '## aConds — существующий.',
+      '## aOp — опечатка с описанием.',
+      '## aOP — ещё один.',
+      '  $result[ok]',
+    ].join('\n');
+    const diagnostics = docArgDiagnostics(diagnose(text));
+    expect(diagnostics).toHaveLength(1);
+    const actions = actionsAt(text, diagnostics[0]!, diagnose(text));
+    expect(actions.map((action) => action.title)).toEqual([
+      'Заменить на «aOP»',
+      'Удалить строку комментария',
+      'Подавить правило «method-doc-args» в методе',
+      'Подавить правило «method-doc-args» в классе',
+    ]);
+    const deletion = actions.find((action) => action.title === 'Удалить строку комментария')!;
+    expect(deletion.kind).toBe(CodeActionKind.QuickFix);
+    expect(deletion.isPreferred).toBeUndefined();
+    expect(deletion.diagnostics).toEqual([diagnostics[0]]);
+    expect(applyAction(text, deletion)).toBe(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@run[aConds;aOP]',
+        '## aConds — существующий.',
+        '## aOP — ещё один.',
+        '  $result[ok]',
+      ].join('\n'),
+    );
+  });
+
+  it('offers delete-line quick fix without a suggestion and for an unused option', () => {
+    const missingText = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[aKnown]',
+      '## zzz — без подсказки.',
+      '  $result[ok]',
+    ].join('\n');
+    const missing = docArgDiagnostics(diagnose(missingText));
+    expect(missing).toHaveLength(1);
+    const missingActions = actionsAt(missingText, missing[0]!, diagnose(missingText));
+    expect(missingActions.map((action) => action.title)).toEqual([
+      'Удалить строку комментария',
+      'Подавить правило «method-doc-args» в методе',
+      'Подавить правило «method-doc-args» в классе',
+    ]);
+    expect(applyAction(missingText, missingActions[0]!)).toBe(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@run[aKnown]',
+        '  $result[ok]',
+      ].join('\n'),
+    );
+
+    const { ws, filePath } = setupWorkspace(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@closed[aOptions]',
+        '## aOptions.used — используется.',
+        '## aOptions.zzzz — лишняя.',
+        '  $aOptions.used',
+        '  $result[ok]',
+      ].join('\n'),
+    );
+    const unused = docArgDiagnostics(diagnoseWorkspace(ws, filePath));
+    expect(unused).toHaveLength(1);
+    const text = fs.readFileSync(filePath, 'utf8');
+    const unusedActions = actionsAt(text, unused[0]!, unused);
+    expect(unusedActions.map((action) => action.title)).toEqual([
+      'Удалить строку комментария',
+      'Подавить правило «method-doc-args» в методе',
+      'Подавить правило «method-doc-args» в классе',
+    ]);
+    expect(applyAction(text, unusedActions[0]!)).toBe(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@closed[aOptions]',
+        '## aOptions.used — используется.',
+        '  $aOptions.used',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('deletes only the diagnosed CRLF line and handles the last line without a trailing newline', () => {
+    const crlfText = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[aKnown]',
+      '## aKnown — существующий.',
+      '## aMissing — удалить.',
+      '  $result[ok]',
+      '',
+    ].join('\r\n');
+    const crlfDiagnostics = docArgDiagnostics(diagnose(crlfText));
+    expect(crlfDiagnostics).toHaveLength(1);
+    const crlfActions = actionsAt(crlfText, crlfDiagnostics[0]!, crlfDiagnostics);
+    const crlfDeletion = crlfActions.find(
+      (action) => action.title === 'Удалить строку комментария',
+    )!;
+    expect(applyAction(crlfText, crlfDeletion)).toBe(
+      [
+        '@CLASS',
+        'DocArgs',
+        '@OPTIONS',
+        'locals',
+        '@run[aKnown]',
+        '## aKnown — существующий.',
+        '  $result[ok]',
+        '',
+      ].join('\r\n'),
+    );
+
+    const lastText = [
+      '@CLASS',
+      'DocArgs',
+      '@OPTIONS',
+      'locals',
+      '@run[aKnown]',
+      '## aMissing — последняя строка.',
+    ].join('\n');
+    const lastDiagnostics = docArgDiagnostics(diagnose(lastText));
+    expect(lastDiagnostics).toHaveLength(1);
+    const lastActions = actionsAt(lastText, lastDiagnostics[0]!, lastDiagnostics);
+    const lastDeletion = lastActions.find(
+      (action) => action.title === 'Удалить строку комментария',
+    )!;
+    expect(applyAction(lastText, lastDeletion)).toBe(
+      ['@CLASS', 'DocArgs', '@OPTIONS', 'locals', '@run[aKnown]'].join('\n'),
+    );
   });
 });
