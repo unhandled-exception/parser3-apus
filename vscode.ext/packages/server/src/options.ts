@@ -908,8 +908,13 @@ export function resolveCallOptionModel(
       applicable = true;
       // При нескольких декларациях префикс задаёт первая применимая.
       optionPrefix ??= `${target.method.parameters[argIndex]!.name}.`;
-      const targetOptions = resolveOptionSetInternal(project, target, argIndex, resolution);
-      if (!targetOptions.hasDocumentedOptions) explicitContract = false;
+      const targetOptions = resolveOptionSetInternal(
+        project,
+        target,
+        argIndex,
+        resolution,
+        false,
+      );
       mergeOptionSet(options, targetOptions);
     }
   } else {

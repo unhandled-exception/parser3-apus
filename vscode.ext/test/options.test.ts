@@ -556,9 +556,10 @@ describe('option completion', () => {
     const documentedModel = resolveCallOptionModel(project!, file!, documentedCall!, 1);
     expect(documentedModel.applicable).toBe(true);
     expect(documentedModel.explicitContract).toBe(true);
-    expect([...documentedModel.options.keys.keys()]).toEqual(
-      expect.arrayContaining(['limit', 'where', 'docRead']),
-    );
+    const documentedKeys = [...documentedModel.options.keys.keys()];
+    expect(documentedKeys).toContain('docRead');
+    expect(documentedKeys).not.toContain('limit');
+    expect(documentedKeys).not.toContain('where');
 
     const usageCall = callByPrefix('^OptModel:methodCalls[');
     expect(usageCall).toBeDefined();
