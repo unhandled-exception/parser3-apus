@@ -116,7 +116,7 @@ export function methodDocArgsDiagnostics(
           start: line.start + parsed.optionKeyStart,
           end: line.start + parsed.optionKeyEnd,
         },
-        message: `Описанная опция «${parsed.paramName}.${parsed.optionKey}» не читается и не пробрасывается методом @${method.name}`,
+        message: `Метод @${method.name} не читает и\u00a0не пробрасывает опцию из комментария «${parsed.paramName}.${parsed.optionKey}»`,
         ...(suggestion ? { data: { suggestion } } : {}),
       });
     }
