@@ -1244,12 +1244,17 @@ describe('option-key call hot path', () => {
         '  $aOptions.opt0',
         '  $aOptions.localExtra',
         '  $result[ok]',
+        '@commented[aOptions]',
+        '## aOptions.skipHeader — закомментированный обработчик.',
+        '# $aOptions.skipHeader',
+        '  $result[ok]',
         '@run[]',
         '  $lBenchOpts[$.opt0(1) $.opt1(2) $.opt2(3)]',
         ...repeatedLocalCalls,
         ...repeatedLiteralCalls,
         '  ^self.consume[$.unknownBench(1)]',
         '  ^self.consume[$.otp0(1)]',
+        '  ^self.commented[$.skipHeader(1)]',
         '  $result[ok]',
         '@forward[]',
         '  $lForward[$.opt0(1) $.localExtra(2)]',
@@ -1279,12 +1284,14 @@ describe('option-key call hot path', () => {
         (diagnostic) => diagnostic.code === 'option-key',
       );
       const messages = optionDiagnostics.map((diagnostic) => diagnostic.message);
-      expect(messages).toHaveLength(2);
+      expect(messages).toHaveLength(3);
       expect(messages[0]).toContain('Метод @consume не принимает опцию «aOptions.unknownBench»');
       expect(messages[0]).toContain('допустимые опции: aOptions.opt0, aOptions.opt1, aOptions.opt2');
       expect(messages[1]).toContain('«aOptions.otp0»');
       expect(messages[1]).toContain('; возможно, имелось в виду «aOptions.opt0»');
       expect(optionDiagnostics[1]?.data).toMatchObject({ suggestion: 'opt0' });
+      expect(messages[2]).toContain('«aOptions.skipHeader»');
+      expect(messages[2]).toContain('код обработки опции в методе закомментирован');
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();

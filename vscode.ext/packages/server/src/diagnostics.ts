@@ -32,6 +32,7 @@ import {
   isRenderHashArgument,
   literalHashOptionKeys,
   parseSimpleVariableName,
+  COMMENTED_OPTION_HANDLER_REASON,
   resolveCallOptionModel,
   resolveLocalVariableHashKeys,
   resolveVariableHashKeys,
@@ -1481,8 +1482,11 @@ function optionKeyDiagnostics(
     optionPrefix: string,
     allowedText: string,
     suggestion?: string,
+    commented = false,
   ): string =>
     `Метод @${methodName} не принимает опцию «${optionPrefix}${key}»; допустимые опции: ${allowedText}${
+      commented ? COMMENTED_OPTION_HANDLER_REASON : ''
+    }${
       suggestion ? `; возможно, имелось в\u00a0виду «${optionPrefix}${suggestion}»` : ''
     }`;
   const callModelCache = new Map<string, ReturnType<typeof resolveCallOptionModel>>();
@@ -1605,7 +1609,14 @@ function optionKeyDiagnostics(
           const suggestion = suggestOptionKey(entry.key, allowed);
           items.push({
             range: entry.range,
-            message: callKeyMessage(entry.key, call.methodName, optionPrefix, allowedText, suggestion),
+            message: callKeyMessage(
+              entry.key,
+              call.methodName,
+              optionPrefix,
+              allowedText,
+              suggestion,
+              model.options.commentedKeys.has(entry.key),
+            ),
             ...(suggestion ? { data: { suggestion } } : {}),
           });
         }
@@ -1644,7 +1655,14 @@ function optionKeyDiagnostics(
         const suggestion = suggestOptionKey(key, allowed);
         items.push({
           range,
-          message: callKeyMessage(key, call.methodName, optionPrefix, allowedText, suggestion),
+          message: callKeyMessage(
+            key,
+            call.methodName,
+            optionPrefix,
+            allowedText,
+            suggestion,
+            model.options.commentedKeys.has(key),
+          ),
         });
       }
     }
