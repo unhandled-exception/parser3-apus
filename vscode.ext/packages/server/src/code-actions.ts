@@ -663,14 +663,9 @@ function deleteCommentLineQuickFix(
   const lineIndex = lineIndexContaining(lines, range.start);
   if (lineIndex < 0) return undefined;
   const line = lines[lineIndex]!;
-  let start = line.start;
-  let end = line.end;
   const hasNewline = line.end > line.start + line.content.length;
-  if (!hasNewline && lineIndex > 0) {
-    const previous = lines[lineIndex - 1]!;
-    start = previous.start + previous.content.length;
-    end = line.end;
-  }
+  const previous = !hasNewline && lineIndex > 0 ? lines[lineIndex - 1]! : undefined;
+  const start = previous ? previous.start + previous.content.length : line.start;
   return {
     title: 'Удалить строку комментария',
     kind: CodeActionKind.QuickFix,
@@ -678,7 +673,7 @@ function deleteCommentLineQuickFix(
     edit: {
       changes: {
         [file.uri]: [
-          TextEdit.replace(rangeToLsp(file, { start, end }), ''),
+          TextEdit.replace(rangeToLsp(file, { start, end: line.end }), ''),
         ],
       },
     },
