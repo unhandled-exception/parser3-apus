@@ -139,7 +139,7 @@ enum class AlgoId : std::uint8_t {
 	KuznyechikMgm = 3
 };
 
-inline constexpr bool is_aes_algo(AlgoId algo) noexcept {
+constexpr bool is_aes_algo(AlgoId algo) noexcept {
 	return algo == AlgoId::AesGcm || algo == AlgoId::AesCbcHmacSha256;
 }
 
@@ -176,7 +176,7 @@ inline constexpr Digest_spec DIGEST_SPECS[] = {
 	{ Digest_algorithm::Streebog512, "streebog-512", "md_gost12_512", true }
 };
 
-inline constexpr const Digest_spec *find_digest_spec(
+constexpr const Digest_spec *find_digest_spec(
 		Digest_algorithm algorithm) noexcept {
 	for(const Digest_spec &spec : DIGEST_SPECS)
 		if(spec.id == algorithm)
@@ -234,14 +234,14 @@ inline constexpr Algo_spec ALGO_SPECS[] = {
 		"16 for KUZNYECHIK-MGM" }
 };
 
-inline constexpr const Algo_spec *find_algo_spec(AlgoId id) noexcept {
+constexpr const Algo_spec *find_algo_spec(AlgoId id) noexcept {
 	for(const Algo_spec &spec : ALGO_SPECS)
 		if(spec.id == id)
 			return &spec;
 	return nullptr;
 }
 
-inline constexpr bool algo_allows_bits(const Algo_spec &spec,
+constexpr bool algo_allows_bits(const Algo_spec &spec,
 		int bits) noexcept {
 	switch(bits) {
 	case AES_BITS_128:

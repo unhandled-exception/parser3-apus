@@ -103,6 +103,7 @@ vendored_verify_archive() {
 vendored_build_openssl() (
 	set -eu
 	version=$(apus_openssl_version) || exit 1
+	archive=$(apus_openssl_archive) || exit 1
 	prefix=$(vendored_openssl_prefix)
 	stamp_value="$version $APUS_OPENSSL_FLAGS"
 	if vendored_stamp_matches "$prefix" "$stamp_value" &&
@@ -110,15 +111,15 @@ vendored_build_openssl() (
 		vendored_openssl_artifact "$prefix" >/dev/null; then
 		return 0
 	fi
-	vendored_verify_archive "openssl-$version.tar.gz"
+	vendored_verify_archive "$archive"
 
 	src_dir="openssl-$version"
 	work="$BUILD/vendor"
 	rm -rf "$prefix" "$work/$src_dir"
 	mkdir -p "$work"
-	echo "--- unpacking openssl-$version.tar.gz ---"
-	tar -xzf "$LIB_SRC/openssl-$version.tar.gz" -C "$work"
-	[ -d "$work/$src_dir" ] || die "openssl-$version.tar.gz did not contain $src_dir/"
+	echo "--- unpacking $archive ---"
+	tar -xzf "$LIB_SRC/$archive" -C "$work"
+	[ -d "$work/$src_dir" ] || die "$archive did not contain $src_dir/"
 
 	(
 		cd "$work/$src_dir"
@@ -152,13 +153,14 @@ vendored_build_openssl() (
 vendored_build_gost() (
 	set -eu
 	version=$(apus_gost_engine_version) || exit 1
+	archive=$(apus_gost_engine_archive) || exit 1
 	prefix=$(vendored_gost_prefix)
 	stamp_value="$version $APUS_LIBPROV_COMMIT $APUS_OPENSSL_FLAGS"
 	if vendored_stamp_matches "$prefix" "$stamp_value" &&
 		vendored_gost_artifact "$prefix" >/dev/null; then
 		return 0
 	fi
-	vendored_verify_archive "gost-engine-$version.tar.gz"
+	vendored_verify_archive "$archive"
 	vendored_verify_archive "$APUS_LIBPROV_ARCHIVE"
 
 	src_dir="engine-$version"
@@ -168,10 +170,10 @@ vendored_build_gost() (
 	rm -rf "$prefix" "$work/$src_dir" "$work/$libprov_dir" "$build"
 	mkdir -p "$work"
 
-	echo "--- unpacking gost-engine-$version.tar.gz and $APUS_LIBPROV_ARCHIVE ---"
-	tar -xzf "$LIB_SRC/gost-engine-$version.tar.gz" -C "$work"
+	echo "--- unpacking $archive and $APUS_LIBPROV_ARCHIVE ---"
+	tar -xzf "$LIB_SRC/$archive" -C "$work"
 	tar -xzf "$LIB_SRC/$APUS_LIBPROV_ARCHIVE" -C "$work"
-	[ -d "$work/$src_dir" ] || die "gost-engine-$version.tar.gz did not contain $src_dir/"
+	[ -d "$work/$src_dir" ] || die "$archive did not contain $src_dir/"
 	[ -d "$work/$libprov_dir" ] || die "$APUS_LIBPROV_ARCHIVE did not contain $libprov_dir/"
 	rm -rf "$work/$src_dir/libprov"
 	mv "$work/$libprov_dir" "$work/$src_dir/libprov"

@@ -141,7 +141,7 @@ enum class Digest_option : std::uint8_t {
 	Hmac
 };
 
-inline constexpr pa_apus_crypto::Digest_algorithm classify_digest_algorithm(
+constexpr pa_apus_crypto::Digest_algorithm classify_digest_algorithm(
 		std::string_view name) noexcept {
 	for(const pa_apus_crypto::Digest_spec &spec
 			: pa_apus_crypto::DIGEST_SPECS)
@@ -150,7 +150,7 @@ inline constexpr pa_apus_crypto::Digest_algorithm classify_digest_algorithm(
 	return pa_apus_crypto::Digest_algorithm::Unknown;
 }
 
-inline constexpr Digest_format classify_digest_format(
+constexpr Digest_format classify_digest_format(
 		std::string_view value) noexcept {
 	if(value == "hex")
 		return Digest_format::Hex;
@@ -161,7 +161,7 @@ inline constexpr Digest_format classify_digest_format(
 	return Digest_format::Unknown;
 }
 
-inline constexpr Digest_option classify_digest_option(
+constexpr Digest_option classify_digest_option(
 		std::string_view key) noexcept {
 	if(key == "format")
 		return Digest_option::Format;
@@ -267,7 +267,7 @@ struct Algo_metadata {
 	const char *decrypt_method;
 };
 
-inline constexpr Algo_metadata p3c_algo_metadata(
+constexpr Algo_metadata p3c_algo_metadata(
 		pa_apus_crypto::AlgoId algo_id) noexcept {
 	const pa_apus_crypto::Algo_spec *spec =
 		pa_apus_crypto::find_algo_spec(algo_id);
@@ -276,23 +276,23 @@ inline constexpr Algo_metadata p3c_algo_metadata(
 	return { spec->name, spec->mode, spec->decrypt_method };
 }
 
-inline constexpr const char *p3c_algo_name(
+constexpr const char *p3c_algo_name(
 		pa_apus_crypto::AlgoId algo_id) noexcept {
 	return p3c_algo_metadata(algo_id).algo;
 }
 
-inline constexpr const char *p3c_mode_name(
+constexpr const char *p3c_mode_name(
 		pa_apus_crypto::AlgoId algo_id) noexcept {
 	return p3c_algo_metadata(algo_id).mode;
 }
 
-inline constexpr const char *p3c_kdf_name(
+constexpr const char *p3c_kdf_name(
 		pa_apus_crypto::KdfId kdf_id) noexcept {
 	return kdf_id == pa_apus_crypto::KdfId::HkdfSha256
 		? "hkdf-sha256" : "unknown";
 }
 
-inline constexpr const char *p3c_dtype_name(
+constexpr const char *p3c_dtype_name(
 		pa_apus_crypto::Dtype dtype) noexcept {
 	switch(dtype) {
 	case pa_apus_crypto::Dtype::String:
@@ -305,7 +305,7 @@ inline constexpr const char *p3c_dtype_name(
 	return "unknown";
 }
 
-inline constexpr const char *p3c_decrypt_method(
+constexpr const char *p3c_decrypt_method(
 		pa_apus_crypto::AlgoId algo_id,
 		pa_apus_crypto::KdfId kdf_id) noexcept {
 	if(kdf_id != pa_apus_crypto::KdfId::HkdfSha256)

@@ -2,6 +2,9 @@
 # Smoke-check an extracted release archive.
 #
 # Usage: tools/apus/dist-smoke.sh --platform PLATFORM --archive FILE
+#
+# On Linux the curl check verifies that the system libcurl loads and reports
+# OpenSSL; the full vendored libcrypto ABI check is tools/apus/check-openssl-abi.sh.
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
@@ -17,8 +20,9 @@ usage() {
 Usage: tools/apus/dist-smoke.sh --platform PLATFORM --archive FILE
 
 Extracts the archive into a temporary directory and checks the expected
-version, charsets, a minimal Parser3 script, the vendored crypto libraries and
-(on Linux) that the system libcurl loads against the vendored libcrypto.
+version, charsets, a minimal Parser3 script and the vendored crypto libraries.
+On Linux it also checks that the system libcurl loads and reports OpenSSL; the
+full vendored libcrypto ABI check is tools/apus/check-openssl-abi.sh.
 EOF
 }
 

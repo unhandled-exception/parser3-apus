@@ -210,7 +210,7 @@ static void throw_if_interrupted(Request &r) {
 /// Пара ключ/значение опции, снятая до исполнения кода её значения.
 struct Option_pair {
 	String::Body key;
-	Value *value;
+	Value *value = nullptr;
 };
 
 /// Снимок пар опций в GC-памяти Parser3: значение опции может изменить хеш,

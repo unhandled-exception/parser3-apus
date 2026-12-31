@@ -25,10 +25,11 @@ apus_version_suffix() {
 	printf '%s' "$suffix"
 }
 
-# Vendored component version from its archive name in lib_src/
-# (openssl-<ver>.tar.gz, gost-engine-<ver>.tar.gz). Exactly one archive must
-# exist; a stale archive alongside the new one fails loudly.
-apus_vendored_version() {
+# Vendored component archive name in lib_src/ (openssl-<ver>.tar.gz,
+# gost-engine-<ver>.tar.gz), including an optional leading v in <ver>.
+# Exactly one archive must exist; a stale archive alongside the new one fails
+# loudly.
+apus_vendored_archive() {
 	_label=$1
 	_prefix=$2
 	set +f
@@ -38,12 +39,21 @@ apus_vendored_version() {
 		echo "apus: expected exactly one lib_src/$_prefix*.tar.gz for $_label" >&2
 		return 1
 	fi
-	_base=${1##*/}
-	_base=${_base#"$_prefix"}
+	printf '%s' "${1##*/}"
+}
+
+# Vendored component version from its archive name in lib_src/. The version
+# never includes the leading v of the archive name, while unpack and checksum
+# paths use apus_vendored_archive directly.
+apus_vendored_version() {
+	_label=$1
+	_prefix=$2
+	_archive=$(apus_vendored_archive "$_label" "$_prefix") || return 1
+	_base=${_archive#"$_prefix"}
 	_base=${_base%.tar.gz}
 	_base=${_base#v}
 	if [ -z "$_base" ]; then
-		echo "apus: cannot determine $_label version from ${1##*/}" >&2
+		echo "apus: cannot determine $_label version from $_archive" >&2
 		return 1
 	fi
 	printf '%s' "$_base"
@@ -62,14 +72,30 @@ apus_release_version() {
 	printf '%s' "$_version"
 }
 
+_apus_valid_jobs() {
+	case "$1" in
+		''|*[!0-9]*) return 1 ;;
+	esac
+	[ "$1" -gt 0 ] 2>/dev/null
+}
+
 apus_default_jobs() {
-	getconf _NPROCESSORS_ONLN 2>/dev/null ||
-		sysctl -n hw.ncpu 2>/dev/null ||
-		echo 1
+	_jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)
+	_apus_valid_jobs "$_jobs" || _jobs=$(sysctl -n hw.ncpu 2>/dev/null || true)
+	_apus_valid_jobs "$_jobs" || _jobs=1
+	printf '%s' "$_jobs"
+}
+
+apus_openssl_archive() {
+	apus_vendored_archive "OpenSSL" "openssl-"
 }
 
 apus_openssl_version() {
 	apus_vendored_version "OpenSSL" "openssl-"
+}
+
+apus_gost_engine_archive() {
+	apus_vendored_archive "gost-engine" "gost-engine-"
 }
 
 apus_gost_engine_version() {

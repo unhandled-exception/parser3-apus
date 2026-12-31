@@ -63,4 +63,44 @@ assert_contains "$LAST_OUTPUT" "binary_bytes" "binary size column"
 assert_contains "$LAST_OUTPUT" "compile" "compile scenario"
 assert_contains "$LAST_OUTPUT" "runtime" "runtime scenario"
 
+# A failed build after a partial replacement of bin/parser3 still restores the
+# binary saved before the run.
+sandbox="$TMP_ROOT/bench-root"
+mkdir -p "$sandbox/tools" "$sandbox/bin"
+cp "$ROOT/tools/bench-parser3.sh" "$sandbox/tools/"
+printf 'original binary\n' > "$sandbox/bin/parser3"
+chmod +x "$sandbox/bin/parser3"
+cat > "$sandbox/apus" <<'EOF'
+#!/bin/sh
+root=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+mkdir -p "$root/bin"
+printf 'partial binary\n' > "$root/bin/parser3"
+echo "fake build failed" >&2
+exit 1
+EOF
+chmod +x "$sandbox/apus"
+assert_exit 1 "$sandbox/tools/bench-parser3.sh" \
+	--fixtures "$fixtures" \
+	--variant "broken:-O2" \
+	--repeats 1 --warmup 0
+assert_contains "$LAST_OUTPUT" "build failed" "failed build reported"
+assert_eq "$(cat "$sandbox/bin/parser3")" "original binary" "original bin/parser3 restored after failed build"
+
+# An early error before the build loop must not remove an existing binary.
+assert_exit 1 "$sandbox/tools/bench-parser3.sh" \
+	--fixtures "$TMP_ROOT/no-such-fixtures" \
+	--variant "broken:-O2" \
+	--repeats 1 --warmup 0
+assert_eq "$(cat "$sandbox/bin/parser3")" "original binary" "existing bin/parser3 survives early error"
+
+# Without a saved binary, a failed build must not leave a partial bin/parser3.
+rm -f "$sandbox/bin/parser3"
+assert_exit 1 "$sandbox/tools/bench-parser3.sh" \
+	--fixtures "$fixtures" \
+	--variant "broken:-O2" \
+	--repeats 1 --warmup 0
+if [ -e "$sandbox/bin/parser3" ]; then
+	fail "partial bin/parser3 left after failed build without saved binary"
+fi
+
 finish bench-parser3

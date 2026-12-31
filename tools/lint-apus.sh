@@ -123,7 +123,7 @@ fi
 echo "--- clang-tidy ---"
 for file in $TIDY_FILES; do
 	echo "  $file"
-	$CLANG_TIDY --quiet "$file" -- -std=c++17 $TIDY_INCLUDES $VERSION_DEFINES
+	$CLANG_TIDY --quiet --warnings-as-errors='*' "$file" -- -std=c++17 $TIDY_INCLUDES $VERSION_DEFINES
 done
 
 echo "lint: OK"

@@ -53,7 +53,49 @@ lint_tests=$(
 	shell_var "$lint" TEST_SOURCES
 	shell_var "$lint" CPPCHECK_C_FILES
 )
-msvc_sources=$(tr '\\' '/' < "$msvc")
+# Извлекать пути исходников только из фактических команд компиляции:
+# комментарии и прочие упоминания теста не являются сборкой.
+extract_msvc_sources() {
+	awk '
+		{
+			if (tolower($0) !~ /^[[:space:]]*(call[[:space:]]+)?cl(\.exe)?[[:space:]]/)
+				next
+			line = $0
+			while (match(line, /unit[\\\/]test_[A-Za-z0-9_]+\.(C|c)/)) {
+				source = substr(line, RSTART, RLENGTH)
+				gsub(/\\/, "/", source)
+				print source
+				line = substr(line, RSTART + RLENGTH)
+			}
+		}
+	'
+}
+
+msvc_sources=$(tr -d '\r' < "$msvc" | extract_msvc_sources | sort -u)
+# Осознанные исключения Windows-сборки (см. комментарий в `build-msvc.cmd`).
+msvc_excluded="unit/test_digest_wipe.C"
+
+# Самопроверка разбора: комментарии и echo не считаются сборкой, команда cl — считается.
+synthetic_sources=$(
+	printf '%s\n' \
+		'rem unit\test_comment.C' \
+		'REM unit\test_comment_upper.C' \
+		'@rem unit\test_atrem.C' \
+		':: unit\test_colons.C' \
+		'echo unit\test_echo.C' \
+		'cl /c /TP unit\test_compiled.C' \
+		'CL /nologo /c unit\test_compiled_upper.C' |
+		extract_msvc_sources | sort -u
+)
+for not_built in comment comment_upper atrem colons echo; do
+	case "$synthetic_sources" in
+		*"unit/test_$not_built.C"*) fail "non-build line is taken as a build command: $not_built" ;;
+	esac
+done
+for built in compiled compiled_upper; do
+	printf '%s\n' "$synthetic_sources" | grep -Fx "unit/test_$built.C" >/dev/null ||
+		fail "compile command source is not detected: $built"
+done
 
 has_word() {
 	printf '%s\n' "$2" | grep -Eq "(^|[[:space:]])$1([[:space:]]|$)"
@@ -69,7 +111,12 @@ for source in "$ROOT"/unit/test_*.C "$ROOT"/unit/test_*.c; do
 	rel="unit/$base"
 	stem=${base%.*}
 	has_word "$stem" "$make_tests" || fail "$rel is not listed in unit/Makefile"
-	printf '%s\n' "$msvc_sources" | grep -F "$rel" >/dev/null || fail "$rel is not listed in unit/build-msvc.cmd"
+	if ! has_line "$rel" "$msvc_sources"; then
+		case " $msvc_excluded " in
+			*" $rel "*) ;;
+			*) fail "$rel is not listed in unit/build-msvc.cmd" ;;
+		esac
+	fi
 	has_line "$rel" "$lint_tests" || fail "$rel is not listed in tools/lint-apus.sh"
 done
 

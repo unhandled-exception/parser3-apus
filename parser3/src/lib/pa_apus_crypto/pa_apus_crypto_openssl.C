@@ -265,8 +265,8 @@ bool constant_time_equal(const void *a, const void *b, std::size_t size) noexcep
 std::string hmac_sha256(const unsigned char *key, std::size_t key_len,
 		std::string_view first_part, std::string_view second_part) {
 	if((!key && key_len)
-			|| (!first_part.data() && first_part.size())
-			|| (!second_part.data() && second_part.size()))
+			|| (!first_part.data() && !first_part.empty())
+			|| (!second_part.data() && !second_part.empty()))
 		openssl_fail(MAC_FAILED);
 
 	MacHandle mac(EVP_MAC_fetch(nullptr, "HMAC", nullptr));
@@ -283,10 +283,10 @@ std::string hmac_sha256(const unsigned char *key, std::size_t key_len,
 	if(!EVP_MAC_init(ctx.get(), key ? key : (const unsigned char *)"",
 			key_len, params.data()))
 		openssl_fail(MAC_FAILED);
-	if(first_part.size() && !EVP_MAC_update(ctx.get(),
+	if(!first_part.empty() && !EVP_MAC_update(ctx.get(),
 			(const unsigned char *)first_part.data(), first_part.size()))
 		openssl_fail(MAC_FAILED);
-	if(second_part.size() && !EVP_MAC_update(ctx.get(),
+	if(!second_part.empty() && !EVP_MAC_update(ctx.get(),
 			(const unsigned char *)second_part.data(), second_part.size()))
 		openssl_fail(MAC_FAILED);
 
