@@ -6,6 +6,25 @@
 
 using namespace apus_crypto_policy;
 
+static const char *expected_argon2_message(Argon2_status status) {
+	switch(status) {
+	case Argon2_status::Ok:
+		return "";
+	case Argon2_status::BadAlgorithm:
+		return "apus/crypto: only argon2id is supported";
+	case Argon2_status::BadVersion:
+		return "apus/crypto: argon2id version must be 19";
+	case Argon2_status::BadParams:
+		return "apus/crypto: argon2id parameters are out of range: "
+			"m 16384..2097152 KiB; t 1..10; p 1..8; salt 8..64; hash 16..64";
+	case Argon2_status::Incomplete:
+		return "apus/crypto: argon2id hash string must be complete";
+	case Argon2_status::BadFormat:
+	default:
+		return "apus/crypto: argon2id hash string must start with $argon2id$";
+	}
+}
+
 int main() {
 	CHECK_EQ(classify_option("mode"), Option::Mode);
 	CHECK_EQ(classify_option("bits"), Option::Bits);
@@ -392,7 +411,7 @@ int main() {
 		CHECK_EQ(crypt_status, broken.status);
 		CHECK_EQ(verify_status, crypt_status);
 		CHECK_STREQ(argon2_status_message(verify_status),
-			argon2_status_message(crypt_status));
+			expected_argon2_message(broken.status));
 	}
 
 	CHECK_STREQ(ARGON2_INCOMPLETE_HASH_STRING,

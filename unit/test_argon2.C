@@ -167,21 +167,25 @@ static bool enough_memory(unsigned m_kib) {
 }
 
 /// Every recommended profile must hash and verify through the adapter path.
+/// The 2 GiB RFC 9106 FIRST RECOMMENDED profile is opt-in: it is too heavy for
+/// the default unit run, while its template stays covered by
+/// documented_profiles_parse().
 static void recommended_profiles() {
 	static const Profile profiles[] = {
 		{"RFC 9106 SECOND RECOMMENDED (default)", 65536, 3, 4},
-		{"RFC 9106 FIRST RECOMMENDED", 2097152, 1, 4},
 		{"OWASP 46 MiB", 47104, 1, 1},
 		{"OWASP 19 MiB", 19456, 2, 1}
+	};
+	static const Profile heavy = {
+		"RFC 9106 FIRST RECOMMENDED (heavy)", 2097152, 1, 4
 	};
 	const std::string salt = bytes(16, 0x02);
 	const std::string salt64 = argon2_base64_encode(salt);
 
-	for(std::size_t i = 0; i < sizeof(profiles) / sizeof(profiles[0]); i++) {
-		const Profile &profile = profiles[i];
+	auto check_profile = [&](const Profile &profile) {
 		if(!enough_memory(profile.m)) {
 			printf("note: %s skipped, not enough memory\n", profile.name);
-			continue;
+			return;
 		}
 		char partial_text[128];
 		std::snprintf(partial_text, sizeof(partial_text),
@@ -207,8 +211,18 @@ static void recommended_profiles() {
 		CHECK_EQ(check.t, profile.t);
 		CHECK_EQ(check.p, profile.p);
 		CHECK_EQ(check.hash_len, (std::size_t)32);
-		CHECK(hash_with("recommended", check, check.salt) == hash_string_field(full));
-	}
+		CHECK(hash_with("recommended", check, check.salt)
+			== hash_string_field(full));
+	};
+
+	for(std::size_t i = 0; i < sizeof(profiles) / sizeof(profiles[0]); i++)
+		check_profile(profiles[i]);
+	const char *heavy_env = std::getenv("APUS_TEST_ARGON2_HEAVY");
+	if(heavy_env && std::strcmp(heavy_env, "1") == 0)
+		check_profile(heavy);
+	else
+		printf("note: %s skipped; set APUS_TEST_ARGON2_HEAVY=1 to run\n",
+			heavy.name);
 }
 
 /// The literal templates documented in docs/crypto.md must stay parseable.

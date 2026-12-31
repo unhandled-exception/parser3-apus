@@ -45,6 +45,9 @@
   `sanitize`, `all`. Default — `unit sh`, без Docker и без сборки Parser.
   `golden` собирает `bin/parser3`, если его нет. `all` = `unit sh golden ref
   lint sanitize`; `ref` требует Docker, `golden` — собранный Parser.
+- Тяжёлый профиль Argon2id `m=2` ГиБ в `unit/test_argon2.C` запускается только
+  при `APUS_TEST_ARGON2_HEAVY=1`; обычный unit-прогон проверяет быстрые
+  профили и парсинг/валидацию тяжёлого шаблона.
 - Тест, неприменимый на платформе, печатает `SKIP` и завершается кодом 77;
   `make -C unit test` и `./apus test` трактуют 77 как skip, а не падение.
 - `./apus test --verbose` стримит вывод; без него вывод команд копится в
