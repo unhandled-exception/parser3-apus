@@ -277,6 +277,9 @@ describe('option-key diagnostics for call option arguments', () => {
     const replace = actions.find((action) => action.title === 'Заменить на «limit»');
     expect(replace).toBeDefined();
     expect(
+      actions.some((action) => action.title === 'Удалить строку комментария'),
+    ).toBe(false);
+    expect(
       replace?.edit?.changes?.[pathToFileURL(fs.realpathSync(wrapper)).href]?.[0],
     ).toMatchObject({ newText: 'limit' });
     expect(diagnostics.some((item) => item.range.start.line === 28)).toBe(false);

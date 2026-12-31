@@ -582,6 +582,26 @@ async function main() {
     console.log(
       `method-doc-args fixture diagnostics: ${methodDocDiagnostics.length}`,
     );
+    const methodDocQuickFixDiagnostic =
+      methodDocDiagnostics.find((diagnostic) => diagnostic.data?.suggestion) ??
+      methodDocDiagnostics[0];
+    if (methodDocQuickFixDiagnostic) {
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
+      const actions = await measure(
+        'getCodeActionsForFile(method-doc-args fixture)',
+        () =>
+          getCodeActionsForFile(
+            undefined,
+            methodDocFile,
+            methodDocQuickFixDiagnostic.range.start,
+            methodDocDiagnostics,
+          ),
+      );
+      console.log(
+        `method-doc-args codeAction counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${actions.length}`,
+      );
+    }
     if (typeof getDocumentLinks === 'function') {
       const documentLinks = await measure(
         'getDocumentLinks(target)',

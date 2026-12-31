@@ -493,6 +493,12 @@ describe('method-doc-args diagnostics', () => {
     expect(diagnostics[0]?.data).toEqual({ suggestion: 'used' });
     const text = fs.readFileSync(filePath, 'utf8');
     const actions = actionsAt(text, diagnostics[0]!, diagnostics);
+    expect(actions.map((action) => action.title)).toEqual([
+      'Заменить на «used»',
+      'Удалить строку комментария',
+      'Подавить правило «method-doc-args» в методе',
+      'Подавить правило «method-doc-args» в классе',
+    ]);
     const fix = actions.find((action) => action.title === 'Заменить на «used»');
     expect(fix).toBeDefined();
     expect(applyAction(text, fix!)).toContain('## aOptions.used — опечатка.');
