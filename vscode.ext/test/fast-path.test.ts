@@ -210,7 +210,7 @@ describe('fast hover and quick fix paths', () => {
       severity: 2,
       code: 'method-doc-marker',
       source: 'parser3-apus',
-      message: 'В документации метода @m используйте «##» вместо одиночного «#»',
+      message: 'В документации метода @m используйте «##» вместо одиночного «#»',
     };
     const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
     try {

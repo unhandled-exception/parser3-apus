@@ -155,7 +155,7 @@ describe('nolint directives', () => {
 
   it.each([
     ['bogus', '# nolint: bogus', 'bogus'],
-    ['empty list', '# nolint:', 'Пустой'],
+    ['empty list', '# nolint:', 'нет списка правил'],
     ['missing commas', '# nolint: undefined-local option-key', 'запят'],
     ['all', '# nolint: all', 'all'],
     ['nolint-directive id', '# nolint: nolint-directive', 'nolint-directive'],
@@ -188,6 +188,42 @@ describe('nolint directives', () => {
     expect(
       diagnostics.filter((item) => item.code === 'undefined-local'),
     ).toHaveLength(1);
+  });
+
+  it('uses active voice for directive syntax and zone messages', () => {
+    const messages = (directiveLine: string, afterCode = false) => {
+      const lines = [
+        '@CLASS',
+        'Demo',
+        ...(afterCode ? [] : [directiveLine]),
+        '@OPTIONS',
+        'locals',
+        '@run[]',
+        ...(afterCode ? ['  $lValue[1]', directiveLine] : []),
+        '  $result[$missing]',
+      ];
+      return diagnose(lines.join('\n'))
+        .filter((item) => item.code === 'nolint-directive')
+        .map((item) => item.message);
+    };
+    expect(messages('# nolint:')).toEqual([
+      'В\u00a0директиве nolint после «:» нет списка правил',
+    ]);
+    expect(messages('# nolint: undefined-local,,option-key')).toEqual([
+      'Директива nolint содержит пустой ID правила',
+    ]);
+    expect(messages('# nolint: undefined-local option-key')).toEqual([
+      'Разделите правила в\u00a0директиве nolint запятыми: «undefined-local option-key»',
+    ]);
+    expect(messages('# nolint: nolint-directive')).toEqual([
+      'Директива nolint не подавляет правило «nolint-directive»',
+    ]);
+    expect(messages('# nolint: bogus')).toEqual([
+      'Директива nolint ссылается на неизвестное правило «bogus»',
+    ]);
+    expect(messages('# nolint: undefined-local', true)).toEqual([
+      'Директива nolint не действует: разместите её в\u00a0заголовке класса, ведущей зоне метода или в\u00a0начале файла до первой строки кода',
+    ]);
   });
 
   it('never suppresses nolint-directive or parser errors', () => {

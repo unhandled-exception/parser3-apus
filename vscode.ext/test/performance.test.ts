@@ -1280,10 +1280,10 @@ describe('option-key call hot path', () => {
       );
       const messages = optionDiagnostics.map((diagnostic) => diagnostic.message);
       expect(messages).toHaveLength(2);
-      expect(messages[0]).toContain('Ключ «unknownBench»');
-      expect(messages[0]).toContain('допустимые: opt0, opt1, opt2');
-      expect(messages[1]).toContain('Ключ «otp0»');
-      expect(messages[1]).toContain('; возможно, имелось в виду «opt0»');
+      expect(messages[0]).toContain('Метод @consume не принимает опцию «aOptions.unknownBench»');
+      expect(messages[0]).toContain('допустимые опции: aOptions.opt0, aOptions.opt1, aOptions.opt2');
+      expect(messages[1]).toContain('«aOptions.otp0»');
+      expect(messages[1]).toContain('; возможно, имелось в виду «aOptions.opt0»');
       expect(optionDiagnostics[1]?.data).toMatchObject({ suggestion: 'opt0' });
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();

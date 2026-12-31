@@ -876,6 +876,8 @@ export interface CallOptionModel {
   applicable: boolean;
   options: OptionSet;
   explicitContract: boolean;
+  /** Префикс ключей опций: имя параметра-хеша с точкой или `$.` для встроенных методов. */
+  optionPrefix: string;
 }
 
 export function resolveCallOptionModel(
@@ -887,6 +889,7 @@ export function resolveCallOptionModel(
   const options = emptyOptionSet();
   let applicable = false;
   let explicitContract = true;
+  let optionPrefix: string | undefined;
   const resolution: OptionResolutionContext = {
     visiting: new Set(),
     memo: new Map(),
@@ -903,6 +906,8 @@ export function resolveCallOptionModel(
         continue;
       }
       applicable = true;
+      // При нескольких декларациях префикс задаёт первая применимая.
+      optionPrefix ??= `${target.method.parameters[argIndex]!.name}.`;
       const targetOptions = resolveOptionSetInternal(project, target, argIndex, resolution);
       if (!targetOptions.hasDocumentedOptions) explicitContract = false;
       mergeOptionSet(options, targetOptions);
@@ -911,6 +916,8 @@ export function resolveCallOptionModel(
     const found = resolveCatalogCall(project, call, resolved);
     if (found && catalogOptionArgumentIndex(found.method) === argIndex) {
       applicable = true;
+      const optionParameter = found.method.parameters?.[argIndex];
+      optionPrefix = optionParameter ? `${optionParameter.name}.` : undefined;
       mergeCatalogOptionSet(options, found.method);
       explicitContract = found.method.optionsOpen === false;
     } else {
@@ -921,6 +928,7 @@ export function resolveCallOptionModel(
     applicable,
     options,
     explicitContract: applicable && explicitContract && !options.open,
+    optionPrefix: optionPrefix ?? '$.',
   };
 }
 

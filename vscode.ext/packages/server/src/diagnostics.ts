@@ -896,7 +896,7 @@ function undefinedLocalDiagnostics(
     if (project?.isKnownGlobalField(name)) continue;
     items.push({
       range: occurrence.nameRange,
-      message: `Локальная переменная «$${name}» не объявлена в методе @${method.name}; Parser3 молча подставит void, поле или junction`,
+      message: `В\u00a0методе @${method.name} нет локальной переменной «$${name}»; Parser3 молча подставит void, поле или junction`,
     });
   }
   return items;
@@ -934,7 +934,7 @@ function implicitSelfDiagnostics(
     if (!members.has(name)) continue;
     items.push({
       range: occurrence.nameRange,
-      message: `Неявное чтение «$${name}» в классе с @OPTIONS locals: без локального присваивания имя берётся из $self; укажите «$self.${name}» явно`,
+      message: `Метод читает «$${name}» из $self: в\u00a0классе с\u00a0@OPTIONS locals нет локального присваивания; укажите «$self.${name}» явно`,
     });
   }
   return items;
@@ -959,7 +959,7 @@ function methodDocMarkerDiagnostics(
     for (const line of methodDocMarkerLines(file, method, isStrict(method))) {
       items.push({
         range: { start: line.start, end: line.start + 1 },
-        message: `В документации метода @${method.name} используйте «##» вместо одиночного «#»`,
+        message: `В\u00a0документации метода @${method.name} используйте «##» вместо одиночного «#»`,
       });
     }
   }
@@ -1250,13 +1250,17 @@ function optionKeyModelInfo(
   return info;
 }
 
+type OptionKeyContext =
+  | { kind: 'orm-field' }
+  | { kind: 'key'; label: string };
+
 function compareOptionKey(
   project: ProjectIndex,
   classes: Iterable<string>,
   key: string,
   range: Range,
   items: RuleItem[],
-  kindLabel: string,
+  context: OptionKeyContext,
   modelCache: OptionKeyModelCache,
 ): void {
   const model = optionKeyModelInfo(project, classes, modelCache);
@@ -1273,9 +1277,13 @@ function compareOptionKey(
   if (fields.size === 0 || fields.has(key)) return;
   const suggestion = suggestOptionKey(key, fields);
   if (!suggestion) return;
+  const message =
+    context.kind === 'orm-field'
+      ? `Поле ORM «${key}» отсутствует в\u00a0модели; возможно, имелось в\u00a0виду «${suggestion}»`
+      : `Ключ ${context.label} «${key}» отсутствует в\u00a0полях модели; возможно, имелось в\u00a0виду «${suggestion}»`;
   items.push({
     range,
-    message: `Ключ ${kindLabel} «${key}» не найден в полях модели; возможно, имелось в виду «${suggestion}»`,
+    message,
     data: { suggestion },
   });
 }
@@ -1414,7 +1422,7 @@ function optionKeyDiagnostics(
             entry.key,
             entry.keyRange,
             items,
-            'данных ORM',
+            { kind: 'orm-field' },
             modelCache,
           );
         }
@@ -1426,7 +1434,7 @@ function optionKeyDiagnostics(
               nested.key,
               nested.keyRange,
               items,
-              entry.key === 'orderBy' ? 'orderBy' : 'groupBy',
+              { kind: 'key', label: entry.key === 'orderBy' ? 'orderBy' : 'groupBy' },
               modelCache,
             );
           }
@@ -1458,7 +1466,10 @@ function optionKeyDiagnostics(
         key,
         range,
         items,
-        prop === '_defaultOrderBy' ? '_defaultOrderBy' : '_defaultGroupBy',
+        {
+          kind: 'key',
+          label: prop === '_defaultOrderBy' ? '_defaultOrderBy' : '_defaultGroupBy',
+        },
         modelCache,
       );
     }
@@ -1467,11 +1478,12 @@ function optionKeyDiagnostics(
   const callKeyMessage = (
     key: string,
     methodName: string,
+    optionPrefix: string,
     allowedText: string,
     suggestion?: string,
   ): string =>
-    `Ключ «${key}» не принимается методом @${methodName}; допустимые: ${allowedText}${
-      suggestion ? `; возможно, имелось в виду «${suggestion}»` : ''
+    `Метод @${methodName} не принимает опцию «${optionPrefix}${key}»; допустимые опции: ${allowedText}${
+      suggestion ? `; возможно, имелось в\u00a0виду «${optionPrefix}${suggestion}»` : ''
     }`;
   const callModelCache = new Map<string, ReturnType<typeof resolveCallOptionModel>>();
   const callOptionModel = (call: CallSite, argIndex: number) => {
@@ -1582,14 +1594,18 @@ function optionKeyDiagnostics(
       if (!model.applicable || model.options.open || !model.explicitContract) continue;
       const allowed = [...model.options.keys.keys()].sort();
       const allowedSet = new Set(allowed);
-      const allowedText = allowed.length > 0 ? allowed.join(', ') : '—';
+      const optionPrefix = model.optionPrefix;
+      const allowedText =
+        allowed.length > 0
+          ? allowed.map((option) => `${optionPrefix}${option}`).join(', ')
+          : '—';
       if (literalKeys.length > 0) {
         for (const entry of literalKeys) {
           if (allowedSet.has(entry.key)) continue;
           const suggestion = suggestOptionKey(entry.key, allowed);
           items.push({
             range: entry.range,
-            message: callKeyMessage(entry.key, call.methodName, allowedText, suggestion),
+            message: callKeyMessage(entry.key, call.methodName, optionPrefix, allowedText, suggestion),
             ...(suggestion ? { data: { suggestion } } : {}),
           });
         }
@@ -1628,7 +1644,7 @@ function optionKeyDiagnostics(
         const suggestion = suggestOptionKey(key, allowed);
         items.push({
           range,
-          message: callKeyMessage(key, call.methodName, allowedText, suggestion),
+          message: callKeyMessage(key, call.methodName, optionPrefix, allowedText, suggestion),
         });
       }
     }
@@ -1915,7 +1931,7 @@ function callVsConstructDiagnostics(
     if (shouldSkipOccurrence(parsed, project, file, occurrence, text)) continue;
     items.push({
       range,
-      message: `Метод «${methodName}» записан без «^»: это конструкт поля, а не вызов; проверка не выполняется. Используйте «^…${methodName}…»`,
+      message: `Запись «${methodName}» без «^»\u00a0— это присваивание полю или ключу хеша, а\u00a0не вызов: метод не выполнится. Используйте «^…${methodName}…»`,
     });
   }
   return items;
