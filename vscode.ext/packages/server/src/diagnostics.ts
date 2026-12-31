@@ -137,9 +137,6 @@ export function parseMethodDocMarkerClassPrefixes(
     object.diagnostics && typeof object.diagnostics === 'object'
       ? (object.diagnostics as Record<string, unknown>)
       : object;
-  if (!Object.prototype.hasOwnProperty.call(source, 'methodDocMarkerClassPrefixes')) {
-    return [...base];
-  }
   const value = source.methodDocMarkerClassPrefixes;
   if (!Array.isArray(value)) return [...base];
   return normalizeMethodDocMarkerClassPrefixes(value);
@@ -1982,12 +1979,13 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     untaintedHtmlDiagnostics(file, project),
   );
   emitRule('call-vs-construct', () => callVsConstructDiagnostics(file, project));
-  const methodDocMarkerClassPrefixes =
-    context.methodDocMarkerClassPrefixes === undefined
-      ? DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES
-      : normalizeMethodDocMarkerClassPrefixes(context.methodDocMarkerClassPrefixes);
   emitRule('method-doc-marker', () =>
-    methodDocMarkerDiagnostics(file, methodDocMarkerClassPrefixes),
+    methodDocMarkerDiagnostics(
+      file,
+      context.methodDocMarkerClassPrefixes === undefined
+        ? DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES
+        : normalizeMethodDocMarkerClassPrefixes(context.methodDocMarkerClassPrefixes),
+    ),
   );
   emitRule('method-doc-args', () => methodDocArgsDiagnostics(file, project));
   emitRule('nolint-directive', () => nolintInfo().diagnostics);

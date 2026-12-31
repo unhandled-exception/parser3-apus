@@ -119,13 +119,17 @@ export function methodSignature(method: MethodDeclaration, includeLocals = true)
   return signature;
 }
 
+function singleHashMarkerLines(lines: TextLine[]): TextLine[] {
+  return lines.filter(
+    (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
+  );
+}
+
 export function methodDocMarkerCandidateLines(
   file: IndexedFile,
   method: MethodDeclaration,
 ): TextLine[] {
-  return leadingMethodCommentLines(file, method).filter(
-    (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
-  );
+  return singleHashMarkerLines(leadingMethodCommentLines(file, method));
 }
 
 export function methodDocMarkerLines(
@@ -135,9 +139,7 @@ export function methodDocMarkerLines(
 ): TextLine[] {
   const leading = leadingMethodCommentLines(file, method);
   if (!strict && !leading.some((line) => line.content.startsWith('##'))) return [];
-  return leading.filter(
-    (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
-  );
+  return singleHashMarkerLines(leading);
 }
 
 export function methodDocsAfterSignature(
