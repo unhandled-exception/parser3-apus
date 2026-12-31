@@ -66,13 +66,81 @@ def canonical_charset(name: str) -> str:
     return key
 
 
+def normalize_charset(name: str) -> str:
+    """Пустой charset означает UTF-8 по умолчанию, как $.charset[] в Parser3."""
+    return "UTF-8" if name == "" else canonical_charset(name)
+
+
+def _decode_utf8_replace(data: bytes) -> str:
+    """Декодирует UTF-8 как range в Go: один U+FFFD на невалидный байт."""
+    out: list[str] = []
+    index = 0
+    size = len(data)
+    while index < size:
+        byte = data[index]
+        if byte < 0x80:
+            out.append(chr(byte))
+            index += 1
+            continue
+        if 0xC2 <= byte <= 0xDF:
+            need = 2
+        elif 0xE0 <= byte <= 0xEF:
+            need = 3
+        elif 0xF0 <= byte <= 0xF4:
+            need = 4
+        else:
+            out.append("\ufffd")
+            index += 1
+            continue
+        if index + need <= size:
+            try:
+                out.append(data[index : index + need].decode("utf-8"))
+                index += need
+                continue
+            except UnicodeDecodeError:
+                pass
+        out.append("\ufffd")
+        index += 1
+    return "".join(out)
+
+
 def transcode(data: bytes, source: str, dest: str) -> bytes:
-    source = canonical_charset(source)
-    dest = canonical_charset(dest)
+    source = normalize_charset(source)
+    dest = normalize_charset(dest)
     if source == dest:
         return data
-    text = data.decode(charset_codec(source), errors="replace")
+    if source == "UTF-8":
+        text = _decode_utf8_replace(data)
+    else:
+        text = data.decode(charset_codec(source), errors="replace")
     return text.encode(charset_codec(dest), errors="replace")
+
+
+def secret_utf8(secret: bytes, source_charset: str) -> bytes:
+    """Строго переводит secret из source charset в UTF-8.
+
+    Невалидный UTF-8 при UTF-8 source и байты, не проходящие обратный
+    перевод, — ошибка, как в адаптере Parser3 (#705).
+    """
+    source = normalize_charset(source_charset)
+    if source == "UTF-8":
+        try:
+            secret.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise P3CError("secret is not valid UTF-8") from exc
+        return secret
+    try:
+        text = secret.decode(charset_codec(source), errors="strict")
+        back = text.encode(charset_codec(source), errors="strict")
+    except (UnicodeDecodeError, UnicodeEncodeError) as exc:
+        raise P3CError(
+            "secret cannot be converted from the source charset to UTF-8"
+        ) from exc
+    if back != secret:
+        raise P3CError(
+            "secret cannot be converted from the source charset to UTF-8"
+        )
+    return text.encode("utf-8")
 
 
 def hkdf_sha256(ikm: bytes, salt: bytes, info: bytes, length: int) -> bytes:
@@ -98,7 +166,7 @@ def _build_header(
     if dtype == DTYPE_BINARY:
         charset_bytes = b""
     else:
-        charset = canonical_charset(charset)
+        charset = normalize_charset(charset)
         charset_bytes = b"" if charset == "UTF-8" else charset.encode("ascii")
     if len(charset_bytes) > 63:
         raise P3CError("charset name is too long")
@@ -144,7 +212,7 @@ def encrypt(
     secret: bytes,
     mode: str = "gcm",
     bits: int = 256,
-    charset: str = "UTF-8",
+    charset: str = "",
     source_charset: str = "UTF-8",
     dtype: str = "string",
     iv: bytes | None = None,
@@ -159,14 +227,17 @@ def encrypt(
         raise P3CError("dtype must be string, text or binary")
 
     dtype_id = DTYPES[dtype]
-    secret_utf8 = transcode(secret, source_charset, "UTF-8")
+    secret_key = secret_utf8(secret, source_charset)
 
     if dtype_id == DTYPE_BINARY:
-        if canonical_charset(charset) != "UTF-8":
+        if charset != "":
             raise P3CError("charset is not applicable to binary data")
         payload = data
+        header_charset = ""
     else:
-        payload = transcode(data, source_charset, charset)
+        payload_charset = normalize_charset(charset)
+        payload = transcode(data, source_charset, payload_charset)
+        header_charset = payload_charset
 
     algo = ALGO_GCM if mode == "gcm" else ALGO_CBC
     iv_len = GCM_IV_LEN if algo == ALGO_GCM else CBC_IV_LEN
@@ -175,15 +246,15 @@ def encrypt(
         iv = os.urandom(iv_len)
     if len(iv) != iv_len:
         raise P3CError(f"iv must be {iv_len} bytes for {mode}")
-    header = _build_header(algo, bits, dtype_id, charset, iv, tag_len)
+    header = _build_header(algo, bits, dtype_id, header_charset, iv, tag_len)
 
     if algo == ALGO_GCM:
-        key = hkdf_sha256(secret_utf8, iv, _key_info(algo, bits), bits // 8)
+        key = hkdf_sha256(secret_key, iv, _key_info(algo, bits), bits // 8)
         sealed = AESGCM(key).encrypt(iv, payload, header)
         body, tag = sealed[:-GCM_TAG_LEN], sealed[-GCM_TAG_LEN:]
     else:
-        enc_key = hkdf_sha256(secret_utf8, iv, _key_info(algo, bits, "ENC"), bits // 8)
-        mac_key = hkdf_sha256(secret_utf8, iv, _key_info(algo, bits, "MAC"), bits // 8)
+        enc_key = hkdf_sha256(secret_key, iv, _key_info(algo, bits, "ENC"), bits // 8)
+        mac_key = hkdf_sha256(secret_key, iv, _key_info(algo, bits, "MAC"), bits // 8)
         padder = padding.PKCS7(128).padder()
         padded = padder.update(payload) + padder.finalize()
         encryptor = Cipher(algorithms.AES(enc_key), modes.CBC(iv)).encryptor()
@@ -227,13 +298,19 @@ def _parse_header(data: bytes) -> dict:
     charset_bytes, pos = _read(data, pos, charset_len[0], "charset")
     if dtype[0] == DTYPE_BINARY and charset_len[0] != 0:
         raise P3CError("binary data must not carry a charset")
+    charset = ""
     if dtype[0] != DTYPE_BINARY and charset_len[0] != 0:
         try:
-            charset = canonical_charset(charset_bytes.decode("ascii"))
-        except (UnicodeDecodeError, P3CError) as exc:
-            raise P3CError("unknown charset") from exc
-    else:
-        charset = "UTF-8"
+            charset = charset_bytes.decode("ascii")
+        except UnicodeDecodeError as exc:
+            raise P3CError("invalid P3C charset name") from exc
+        if any(not (("A" <= ch <= "Z") or ("0" <= ch <= "9") or ch == "-")
+               for ch in charset):
+            raise P3CError("invalid P3C charset name")
+        if charset == "UTF-8":
+            raise P3CError("non-canonical UTF-8 charset name")
+        if charset not in CHARSETS:
+            raise P3CError("unknown charset")
     iv_len, pos = _read(data, pos, 1, "ivlen")
     expected_iv = GCM_IV_LEN if algo[0] == ALGO_GCM else CBC_IV_LEN
     if iv_len[0] != expected_iv:
@@ -266,12 +343,12 @@ def decrypt(
         raise P3CError("secret must not be empty")
     data = decode_token(token)
     header = _parse_header(data)
-    secret_utf8 = transcode(secret, source_charset, "UTF-8")
+    secret_key = secret_utf8(secret, source_charset)
 
     try:
         if header["algo"] == ALGO_GCM:
             key = hkdf_sha256(
-                secret_utf8,
+                secret_key,
                 header["iv"],
                 _key_info(header["algo"], header["bits"]),
                 header["bits"] // 8,
@@ -281,13 +358,13 @@ def decrypt(
             )
         else:
             enc_key = hkdf_sha256(
-                secret_utf8,
+                secret_key,
                 header["iv"],
                 _key_info(header["algo"], header["bits"], "ENC"),
                 header["bits"] // 8,
             )
             mac_key = hkdf_sha256(
-                secret_utf8,
+                secret_key,
                 header["iv"],
                 _key_info(header["algo"], header["bits"], "MAC"),
                 header["bits"] // 8,
@@ -311,9 +388,6 @@ def decrypt(
     return transcode(payload, header["charset"], source_charset), DTYPE_NAMES[
         header["dtype"]
     ]
-
-
-hkdf = hkdf_sha256  # алиас для совместимости с тестами и инструментами
 
 
 @dataclass
@@ -487,7 +561,7 @@ class Crypto:
 
     # Parser3: ^apus/crypto:aesEncrypt
     def aes_encrypt(self, data: bytes, secret: bytes, mode: str = "gcm", bits: int = 256,
-                    charset: str = "UTF-8", source_charset: str = "UTF-8",
+                    charset: str = "", source_charset: str = "UTF-8",
                     dtype: str = "string", iv: bytes | None = None) -> str:
         return encrypt(data, secret, mode=mode, bits=bits, charset=charset,
                        source_charset=source_charset, dtype=dtype, iv=iv)
@@ -509,16 +583,6 @@ class Crypto:
         raw = decode_token(token)
         header = _parse_header(raw)
         return Envelope(**header)
-
-    def build_header(self, algo: int, bits: int, dtype: int, charset: str,
-                     iv: bytes, tag_len: int) -> bytes:
-        return _build_header(algo, bits, dtype, charset, iv, tag_len)
-
-    def build_envelope(self, header: bytes, tag: bytes, body: bytes) -> str:
-        return encode_token(header + tag + body)
-
-    def derive_key(self, secret: bytes, salt: bytes, info: bytes, length: int) -> bytes:
-        return hkdf_sha256(secret, salt, info, length)
 
     # Parser3: ^apus/crypto:argonCrypt
     def argon_crypt(self, password: bytes, template: str | None = None,

@@ -99,7 +99,7 @@
     "name": "cbc-256-binary",
     "mode": "cbc",
     "bits": 256,
-    "charset": "UTF-8",
+    "charset": "",
     "source_charset": "UTF-8",
     "dtype": "binary",
     "secret": "test-secret",
@@ -231,6 +231,24 @@
     "dtype": "string",
     "secret": "test-secret",
     "token": "!!!",
+    "error": true
+  },
+  {
+    "name": "neg-lowercase-charset",
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAQACDHdpbmRvd3MtMTI1MQwQERITFBUWFxgZGhsQBoZ1gWzz8EPFsr4e6k4b-6qhvOgp7A",
+    "error": true
+  },
+  {
+    "name": "neg-utf8-header-charset",
+    "charset": "UTF-8",
+    "source_charset": "UTF-8",
+    "dtype": "string",
+    "secret": "test-secret",
+    "token": "UDNDAQEBAQABBVVURi04DAABAgMEBQYHCAkKCxAnNjQ2JIcj6LER9vAh1mvtIi9KHlxi91j3",
     "error": true
   }
 ]

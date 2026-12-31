@@ -72,7 +72,7 @@ int main() {
 			failures++;
 		}
 	}
-	if(positives != 9 || negatives != 13 || skipped != 1) {
+	if(positives != 9 || negatives != 15 || skipped != 1) {
 		fprintf(stderr, "FAIL: unexpected fixture counts: %zu positives, %zu negatives, %zu skipped\n",
 			positives, negatives, skipped);
 		failures++;
