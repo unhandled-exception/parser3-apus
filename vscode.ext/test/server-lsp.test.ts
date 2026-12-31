@@ -7,6 +7,7 @@ import { offsetToPosition } from '@parser3-apus/parser';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SymbolKind } from 'vscode-languageserver/node';
 import {
+  DEFAULT_DIAGNOSTIC_RULES,
   DocumentManager,
   parseDiagnosticRuleSettings,
 } from '../packages/server/src';
@@ -25,18 +26,7 @@ afterEach(() => {
   for (const dir of tmpDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const ALL_DIAGNOSTIC_RULES = [
-  'undefined-local',
-  'implicit-self-field',
-  'missing-locals',
-  'invalid-partial-option',
-  'option-key',
-  'untainted-html',
-  'call-vs-construct',
-  'method-doc-marker',
-  'method-doc-args',
-  'nolint-directive',
-];
+const ALL_DIAGNOSTIC_RULES = Object.keys(DEFAULT_DIAGNOSTIC_RULES);
 
 function onlyRule(rule: string, level = 'warning'): Record<string, string> {
   const rules: Record<string, string> = {};

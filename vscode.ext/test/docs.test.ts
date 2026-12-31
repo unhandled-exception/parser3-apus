@@ -9,6 +9,7 @@ const changelogPath = path.join(root, 'CHANGELOG.md');
 
 const diagnosticRules = [
   'undefined-local',
+  'commented-assignment',
   'implicit-self-field',
   'missing-locals',
   'invalid-partial-option',
@@ -21,7 +22,7 @@ const diagnosticRules = [
 ];
 
 const README_MIN_LINES = 180;
-const README_MAX_LINES = 320;
+const README_MAX_LINES = 322;
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();

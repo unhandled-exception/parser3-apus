@@ -27,6 +27,7 @@ import {
 import { callParameterRanges } from './call-parameters';
 import { isMethodDocMarkerStrictClass, methodDocMarkerLines } from './doc-comments';
 import { analyzeNolint } from './nolint';
+import { isNolintDirectiveLine } from './nolint-line';
 import { methodDocArgsDiagnostics } from './method-doc-args';
 import {
   isRenderHashArgument,
@@ -44,6 +45,7 @@ import { methodKey } from './variables';
 
 export type DiagnosticRuleId =
   | 'undefined-local'
+  | 'commented-assignment'
   | 'implicit-self-field'
   | 'missing-locals'
   | 'invalid-partial-option'
@@ -60,6 +62,7 @@ export type DiagnosticRuleSettings = Record<DiagnosticRuleId, DiagnosticRuleLeve
 
 export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
   'undefined-local',
+  'commented-assignment',
   'implicit-self-field',
   'missing-locals',
   'invalid-partial-option',
@@ -73,6 +76,7 @@ export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
 
 export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'undefined-local': 'warning',
+  'commented-assignment': 'warning',
   'implicit-self-field': 'warning',
   'missing-locals': 'warning',
   'invalid-partial-option': 'warning',
@@ -839,11 +843,15 @@ function undefinedLocalDiagnostics(
   file: IndexedFile,
   project: ProjectIndex | undefined,
   infos: Map<string, MethodLocalInfo>,
+  callerScopesProvider?: () => CallerScope[],
 ): RuleItem[] {
   if (file.parse.isTemplate) return [];
   const items: RuleItem[] = [];
   const parsed = file.parse;
   const text = file.text;
+  const callerScopes = callerScopesProvider
+    ? callerScopesProvider()
+    : callerScopesForFile(file, project, parsed);
   const knownMembers = new Map<string, Set<string>>();
   const membersFor = (className: string): Set<string> => {
     if (!project) return new Set();
@@ -854,7 +862,6 @@ function undefinedLocalDiagnostics(
     }
     return set;
   };
-  const callerScopes = callerScopesForFile(file, project, parsed);
   for (const occurrence of parsed.symbols.variables) {
     if (occurrence.kind !== 'read') continue;
     if (occurrence.rawName === 'self' || !occurrence.rawName) continue;
@@ -898,6 +905,215 @@ function undefinedLocalDiagnostics(
     items.push({
       range: occurrence.nameRange,
       message: `В\u00a0методе @${method.name} нет локальной переменной «$${name}»; Parser3 молча подставит void, поле или junction`,
+    });
+  }
+  return items;
+}
+
+function isVariableNameStart(code: number): boolean {
+  return (
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95 ||
+    code >= 0x80
+  );
+}
+
+function isVariableNameChar(code: number): boolean {
+  return (
+    isVariableNameStart(code) ||
+    (code >= 48 && code <= 57) ||
+    code === 45
+  );
+}
+
+function commentedAssignmentsForMethod(
+  file: IndexedFile,
+  method: MethodDeclaration,
+): Map<string, number> {
+  const assignments = new Map<string, number>();
+  const tokens = file.parse.tokens;
+  let low = 0;
+  let high = tokens.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (tokens[middle]!.start < method.range.start) low = middle + 1;
+    else high = middle;
+  }
+  for (let index = low; index < tokens.length; index++) {
+    const token = tokens[index]!;
+    if (token.start > method.range.end) break;
+    if (token.kind !== 'comment') continue;
+    if (token.role !== 'line' && token.role !== 'expression') continue;
+    if (token.end > method.range.end) continue;
+    const content = token.text.replace(/[\r\n]+$/, '');
+    if (content.startsWith('##')) continue;
+    if (isNolintDirectiveLine(content)) continue;
+    for (let i = 0; i < content.length; i++) {
+      const ch = content[i];
+      if (ch === '"' || ch === "'") {
+        const isLetter = (code: number): boolean =>
+          (code >= 65 && code <= 90) ||
+          (code >= 97 && code <= 122) ||
+          code >= 0x80;
+        const previous = i > 0 ? content.charCodeAt(i - 1) : undefined;
+        const next = i + 1 < content.length ? content.charCodeAt(i + 1) : undefined;
+        if (
+          previous !== undefined &&
+          next !== undefined &&
+          isLetter(previous) &&
+          isLetter(next)
+        ) {
+          continue;
+        }
+        let close = -1;
+        for (let j = i + 1; j < content.length; j++) {
+          if (content[j] === '^' || content[j] === '\\') {
+            j++;
+            continue;
+          }
+          if (content[j] === ch) {
+            close = j;
+            break;
+          }
+        }
+        if (close >= 0) {
+          i = close;
+          continue;
+        }
+      }
+      if (ch !== '$') continue;
+      if (i > 0 && content[i - 1] === '$') continue;
+      let name = '';
+      let after = i + 1;
+      if (content[after] === '{') {
+        const close = content.indexOf('}', after + 1);
+        if (close < 0) continue;
+        const inner = content.slice(after + 1, close);
+        if (!inner || !isVariableNameStart(inner.charCodeAt(0))) continue;
+        let valid = true;
+        for (let j = 1; j < inner.length; j++) {
+          if (!isVariableNameChar(inner.charCodeAt(j))) {
+            valid = false;
+            break;
+          }
+        }
+        if (!valid) continue;
+        name = inner;
+        after = close + 1;
+      } else if (after < content.length && isVariableNameStart(content.charCodeAt(after))) {
+        let end = after + 1;
+        while (end < content.length && isVariableNameChar(content.charCodeAt(end))) end++;
+        name = content.slice(after, end);
+        after = end;
+      } else {
+        continue;
+      }
+      if (content[after] !== '[' && content[after] !== '(') continue;
+      if (!assignments.has(name)) {
+        assignments.set(name, token.start + i);
+      }
+    }
+  }
+  return assignments;
+}
+
+function commentedAssignmentDiagnostics(
+  file: IndexedFile,
+  project: ProjectIndex | undefined,
+  infos: Map<string, MethodLocalInfo>,
+  callerScopesProvider?: () => CallerScope[],
+): RuleItem[] {
+  const items: RuleItem[] = [];
+  const parsed = file.parse;
+  const text = file.text;
+  let callerScopes: CallerScope[] | undefined;
+  const getCallerScopes = (): CallerScope[] =>
+    (callerScopes ??=
+      callerScopesProvider ? callerScopesProvider() : callerScopesForFile(file, project, parsed));
+  let lineStarts: number[] | undefined;
+  const lineNumberAt = (offset: number): number => {
+    if (!lineStarts) {
+      lineStarts = [0];
+      for (let index = 0; index < text.length; index++) {
+        if (text[index] === '\n') lineStarts.push(index + 1);
+      }
+    }
+    let low = 0;
+    let high = lineStarts.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (lineStarts[middle]! <= offset) low = middle;
+      else high = middle - 1;
+    }
+    return low + 1;
+  };
+  const knownMembers = new Map<string, Set<string>>();
+  const membersFor = (className: string): Set<string> => {
+    if (!project) return new Set();
+    let set = knownMembers.get(className);
+    if (!set) {
+      set = project.getKnownMemberNames(className);
+      knownMembers.set(className, set);
+    }
+    return set;
+  };
+  const assignmentsByMethod = new Map<MethodDeclaration, Map<string, number>>();
+  const assignmentsFor = (method: MethodDeclaration): Map<string, number> => {
+    let assignments = assignmentsByMethod.get(method);
+    if (!assignments) {
+      assignments = commentedAssignmentsForMethod(file, method);
+      assignmentsByMethod.set(method, assignments);
+    }
+    return assignments;
+  };
+  for (const occurrence of parsed.symbols.variables) {
+    if (occurrence.kind !== 'read') continue;
+    if (!occurrence.rawName || occurrence.rawName === 'self' || occurrence.rawName === 'this') {
+      continue;
+    }
+    if (shouldSkipBaseOccurrence(parsed, project, file, occurrence, text)) continue;
+    const method = parsed.enclosingMethod(occurrence.range.start);
+    if (!method) continue;
+    if (!method.allVarsLocal && method.locals.length === 0) continue;
+    const name = occurrence.rawName;
+    if (BUILTIN_NAMES.has(name)) continue;
+    if (name === 'CLASS' && occurrence.propertyChain.length > 0) continue;
+    if (occurrence.nameRange.end < text.length && text[occurrence.nameRange.end] === ':') {
+      continue;
+    }
+    if (method.parameters.some((parameter) => parameter.name === name)) continue;
+    const commentedOffset = assignmentsFor(method).get(name);
+    if (commentedOffset === undefined) continue;
+    if (
+      getCallerScopes().some(
+        (scope) =>
+          scope.name === name &&
+          occurrence.range.start >= scope.range.start &&
+          occurrence.range.end <= scope.range.end,
+      )
+    ) {
+      continue;
+    }
+    const commentedLine = lineNumberAt(commentedOffset);
+    const info = infos.get(methodKey(method));
+    if (info?.writeRanges.has(name)) continue;
+    const declaredLocal = method.locals.some((local) => local.name === name);
+    if (!declaredLocal && info?.localNames.has(name)) continue;
+    if (!declaredLocal) {
+      if (!method.implicitMain && membersFor(method.className).has(name)) continue;
+      if (project?.isKnownGlobalField(name)) continue;
+    }
+    if (
+      project
+        ? project.hasDynamicProperties(method.className)
+        : hasDynamicPropertiesInFile(parsed, method.className)
+    ) {
+      continue;
+    }
+    items.push({
+      range: occurrence.nameRange,
+      message: `Переменная «$${name}» присвоена только в\u00a0закомментированном коде (строка ${commentedLine}); Parser3 подставит void`,
     });
   }
   return items;
@@ -1991,9 +2207,44 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     );
     diagnostics.push(...ruleDiagnostics(file, rule, rules[rule], visible));
   };
-  emitRule('undefined-local', () =>
-    undefinedLocalDiagnostics(file, project, localInfos()),
-  );
+  let callerScopesCache: CallerScope[] | undefined;
+  const callerScopesProvider = (): CallerScope[] =>
+    (callerScopesCache ??= callerScopesForFile(file, project, parsed));
+  let commentedAssignmentItemsCache: RuleItem[] | undefined;
+  const commentedAssignmentItems = (): RuleItem[] => {
+    if (!commentedAssignmentItemsCache) {
+      commentedAssignmentItemsCache = commentedAssignmentDiagnostics(
+        file,
+        project,
+        localInfos(),
+        callerScopesProvider,
+      );
+    }
+    return commentedAssignmentItemsCache;
+  };
+  const visibleCommentedAssignments = (): RuleItem[] => {
+    if (rules['commented-assignment'] === 'off') return [];
+    return commentedAssignmentItems().filter(
+      (item) => !nolintInfo().isSuppressed('commented-assignment', item.range.start),
+    );
+  };
+  emitRule('undefined-local', () => {
+    const items = undefinedLocalDiagnostics(
+      file,
+      project,
+      localInfos(),
+      callerScopesProvider,
+    );
+    const hidden = visibleCommentedAssignments();
+    if (hidden.length === 0) return items;
+    const hiddenRanges = new Set(
+      hidden.map((item) => `${item.range.start}:${item.range.end}`),
+    );
+    return items.filter(
+      (item) => !hiddenRanges.has(`${item.range.start}:${item.range.end}`),
+    );
+  });
+  emitRule('commented-assignment', commentedAssignmentItems);
   emitRule('implicit-self-field', () =>
     implicitSelfDiagnostics(file, project, localInfos()),
   );

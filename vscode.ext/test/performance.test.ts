@@ -200,6 +200,7 @@ describe('hot path caches', () => {
   it('uses an explicit local-only rule set for local diagnostics', () => {
     const local = localDiagnosticRuleSettings(DEFAULT_DIAGNOSTIC_RULES);
     expect(local['undefined-local']).toBe('off');
+    expect(local['commented-assignment']).toBe('off');
     expect(local['implicit-self-field']).toBe('off');
     expect(local['call-vs-construct']).toBe('off');
     expect(local['option-key']).toBe('warning');
@@ -272,6 +273,55 @@ describe('hot path caches', () => {
     expect(collectDiagnostics({ file, project, rules })).toEqual([]);
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
   });
+
+  it('checks commented assignments without project scans or ORM lookups', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    for (let i = 0; i < 20; i++) {
+      fs.writeFileSync(
+        path.join(dir, `file${i}.p`),
+        `@CLASS\nCase${i}\n@run[]\n  $result[ok]\n`,
+      );
+    }
+    const commentLines = Array.from({ length: 2000 }, (_, i) => `# $lVar${i}[1]`);
+    const targetPath = path.join(dir, 'target.p');
+    fs.writeFileSync(
+      targetPath,
+      [
+        '@CLASS',
+        'LocalVars',
+        '@OPTIONS',
+        'locals',
+        '@run[]',
+        ...commentLines,
+        '  $result[$lVar0]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const project = new ProjectIndex(dir, loaded.snapshot);
+    project.initialize();
+    const file = project.getFile(targetPath)!;
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['commented-assignment'] = 'warning';
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    try {
+      const diagnostics = collectDiagnostics({ file, project, rules });
+      expect(diagnostics.map((item) => item.code)).toEqual(['commented-assignment']);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+    } finally {
+      getFiles.mockRestore();
+      getOrm.mockRestore();
+    }
+  });
+
 });
 
 describe('document links hot path', () => {

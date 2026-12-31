@@ -8,6 +8,7 @@ import {
 } from 'vscode-languageclient/node';
 import { ClientLifecycle } from './clientLifecycle';
 import { configurationChangeEffects } from './configChanges';
+import { DIAGNOSTIC_RULE_IDS } from './diagnosticRules';
 import { applyCommentAwareIndent, IndentMode } from './indent';
 import {
   buildServerInvocation,
@@ -61,19 +62,6 @@ function serverConfig(): { enabled: boolean; serverPath: string | null } {
 function bundledServerPath(): string {
   return extensionContext.asAbsolutePath(path.join('dist', 'server.js'));
 }
-
-const DIAGNOSTIC_RULE_IDS = [
-  'undefined-local',
-  'implicit-self-field',
-  'missing-locals',
-  'invalid-partial-option',
-  'option-key',
-  'untainted-html',
-  'call-vs-construct',
-  'method-doc-marker',
-  'method-doc-args',
-  'nolint-directive',
-] as const;
 
 const DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES = ['pf', 'aql'];
 
