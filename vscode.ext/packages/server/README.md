@@ -38,7 +38,7 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
 проблемного токена и уровень важности. По умолчанию все девять настраиваемых
 правил включены на уровне `warning`; настройки передаются
 в `initializationOptions` в виде
-`{ "diagnostics": { "rules": { "<rule>": "off" | "warning" | "information" }, "methodDocMarkerClassPrefixes": ["pf", "aql"] } }`
+`{ "diagnostics": { "rules": { "<rule>": "off" | "warning" | "information" }, "methodDocMarkerClassPrefixes": ["pf", "aql", "apus"] } }`
 и обновляются уведомлением `workspace/didChangeConfiguration` с той же формой
 `settings`. Необязательный `methodDocMarkerClassPrefixes` задаёт префиксы
 классов для строгого режима проверки маркеров документации; пустой список

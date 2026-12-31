@@ -6,6 +6,7 @@ import {
   LanguageClientOptions,
   ServerOptions,
 } from 'vscode-languageclient/node';
+import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES } from './classPrefixes';
 import { ClientLifecycle } from './clientLifecycle';
 import { configurationChangeEffects } from './configChanges';
 import { DIAGNOSTIC_RULE_IDS } from './diagnosticRules';
@@ -62,8 +63,6 @@ function serverConfig(): { enabled: boolean; serverPath: string | null } {
 function bundledServerPath(): string {
   return extensionContext.asAbsolutePath(path.join('dist', 'server.js'));
 }
-
-const DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES = ['pf', 'aql'];
 
 function diagnosticRuleSettings(): Record<string, string> {
   const config = getConfig();

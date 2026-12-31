@@ -190,7 +190,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.diagnostics.untainted-html` | `warning` | Уровень правила `untainted-html`. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Уровень правила `call-vs-construct`. |
 | `parser3-apus.diagnostics.method-doc-marker` | `warning` | Уровень правила `method-doc-marker`. |
-| `parser3-apus.diagnostics.method-doc-marker-class-prefixes` | `["pf", "aql"]` | Префиксы классов для строгого режима `method-doc-marker`: имя класса должно начинаться с префикса и заглавной буквы Unicode; пробелы по краям обрезаются, пустые элементы игнорируются, пустой список отключает строгий режим. |
+| `parser3-apus.diagnostics.method-doc-marker-class-prefixes` | `["pf", "aql", "apus"]` | Префиксы классов для строгого режима `method-doc-marker`: имя класса должно начинаться с префикса и заглавной буквы Unicode; пробелы по краям обрезаются, пустые элементы игнорируются, пустой список отключает строгий режим. |
 | `parser3-apus.diagnostics.method-doc-args` | `warning` | Уровень правила `method-doc-args`. |
 | `parser3-apus.diagnostics.nolint-directive` | `warning` | Уровень правила `nolint-directive`. |
 
@@ -514,7 +514,7 @@ Rule level settings under `parser3-apus.diagnostics.*` accept `off`, `warning` o
 | `parser3-apus.diagnostics.untainted-html` | `warning` | Level for the `untainted-html` rule. |
 | `parser3-apus.diagnostics.call-vs-construct` | `warning` | Level for the `call-vs-construct` rule. |
 | `parser3-apus.diagnostics.method-doc-marker` | `warning` | Level for the `method-doc-marker` rule. |
-| `parser3-apus.diagnostics.method-doc-marker-class-prefixes` | `["pf", "aql"]` | Class name prefixes for strict `method-doc-marker` mode: the class name must start with a prefix plus an uppercase Unicode letter; surrounding whitespace is trimmed, empty values are ignored, an empty list disables strict mode. |
+| `parser3-apus.diagnostics.method-doc-marker-class-prefixes` | `["pf", "aql", "apus"]` | Class name prefixes for strict `method-doc-marker` mode: the class name must start with a prefix plus an uppercase Unicode letter; surrounding whitespace is trimmed, empty values are ignored, an empty list disables strict mode. |
 | `parser3-apus.diagnostics.method-doc-args` | `warning` | Level for the `method-doc-args` rule. |
 | `parser3-apus.diagnostics.nolint-directive` | `warning` | Level for the `nolint-directive` rule. |
 

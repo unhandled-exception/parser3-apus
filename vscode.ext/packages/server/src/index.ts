@@ -15,5 +15,6 @@ export * from './document-links';
 export * from './highlight';
 export * from './semantic';
 export * from './sql';
+export * from './class-prefixes';
 export * from './diagnostics';
 export * from './lint-workspace';
