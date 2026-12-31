@@ -25,7 +25,6 @@ export interface OptionKeyInfo {
 export interface OptionSet {
   keys: Map<string, OptionKeyInfo>;
   open: boolean;
-  hasDocumentedOptions: boolean;
   literalKeys: Set<string>;
   consumedKeys: Set<string>;
 }
@@ -39,7 +38,6 @@ function emptyOptionSet(): OptionSet {
   return {
     keys: new Map(),
     open: false,
-    hasDocumentedOptions: false,
     literalKeys: new Set(),
     consumedKeys: new Set(),
   };
@@ -66,7 +64,6 @@ function cloneOptionSet(set: OptionSet): OptionSet {
   return {
     keys,
     open: set.open,
-    hasDocumentedOptions: set.hasDocumentedOptions,
     literalKeys: new Set(set.literalKeys),
     consumedKeys: new Set(set.consumedKeys),
   };
@@ -490,11 +487,10 @@ function resolveOptionSetInternal(
           const docs = methodOptionDocs(candidate.file, candidate.method);
           const options = docs.get(candidateParam.name);
           if (!options) continue;
-          result.hasDocumentedOptions = true;
           for (const info of options.values()) mergeOptionInfo(result.keys, info);
         }
       }
-      analyzeMethodBody(project, member, parameter.name, result, context);
+      analyzeMethodBody(project, member, parameter.name, result, context, includeDocs);
     }
     context.memo.set(memoKey, cloneOptionSet(result));
     return result;
@@ -539,6 +535,7 @@ function analyzeMethodBody(
   paramName: string,
   result: OptionSet,
   resolution: OptionResolutionContext,
+  includeDocs: boolean,
 ): void {
   const file = declaration.file;
   const method = declaration.method;
@@ -744,7 +741,15 @@ function analyzeMethodBody(
         const range = argumentRanges[index]!;
         const text = file.text.slice(range.start, range.end).trim();
         if (isWholeVariableReference(text, names)) {
-          transferOptionArgument(project, file, call, index, state.result, resolution);
+          transferOptionArgument(
+            project,
+            file,
+            call,
+            index,
+            state.result,
+            resolution,
+            includeDocs,
+          );
           continue;
         }
         const masked = maskRegularNestedCalls(file, call, range, calls);
@@ -821,6 +826,7 @@ function mergeCallTargetOptions(
   resolution: OptionResolutionContext,
   result: OptionSet,
   openOnUnresolved: boolean,
+  includeDocs: boolean,
 ): void {
   const resolved = project.resolveCall(file, call);
   if (resolved.projectDeclarations.length > 0) {
@@ -832,7 +838,7 @@ function mergeCallTargetOptions(
       }
       mergeOptionSet(
         result,
-        resolveOptionSetInternal(project, target, argIndex, resolution),
+        resolveOptionSetInternal(project, target, argIndex, resolution, includeDocs),
       );
     }
     return;
@@ -856,8 +862,18 @@ function transferOptionArgument(
   argIndex: number,
   result: OptionSet,
   resolution: OptionResolutionContext,
+  includeDocs: boolean,
 ): void {
-  mergeCallTargetOptions(project, file, call, argIndex, resolution, result, true);
+  mergeCallTargetOptions(
+    project,
+    file,
+    call,
+    argIndex,
+    resolution,
+    result,
+    true,
+    includeDocs,
+  );
 }
 
 function callSiteTargetOptions(
@@ -868,7 +884,7 @@ function callSiteTargetOptions(
   resolution: OptionResolutionContext,
 ): OptionSet {
   const result = emptyOptionSet();
-  mergeCallTargetOptions(project, file, call, argIndex, resolution, result, false);
+  mergeCallTargetOptions(project, file, call, argIndex, resolution, result, false, true);
   return result;
 }
 
@@ -908,8 +924,13 @@ export function resolveCallOptionModel(
       applicable = true;
       // При нескольких декларациях префикс задаёт первая применимая.
       optionPrefix ??= `${target.method.parameters[argIndex]!.name}.`;
-      const targetOptions = resolveOptionSetInternal(project, target, argIndex, resolution);
-      if (!targetOptions.hasDocumentedOptions) explicitContract = false;
+      const targetOptions = resolveOptionSetInternal(
+        project,
+        target,
+        argIndex,
+        resolution,
+        false,
+      );
       mergeOptionSet(options, targetOptions);
     }
   } else {
@@ -1122,7 +1143,6 @@ function computeLocalHashKeys(
     result.set(name, {
       keys,
       open: state.open,
-      hasDocumentedOptions: false,
       literalKeys: state.literalKeys,
       consumedKeys: state.consumedKeys,
     });

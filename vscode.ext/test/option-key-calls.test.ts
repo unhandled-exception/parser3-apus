@@ -154,10 +154,12 @@ function setup(): {
       '',
       '@pick[aOptions]',
       '## aOptions.alpha — часть A.',
+      '  $aOptions.alpha',
       '  $result[ok]',
       '',
       '@pickOpen[aOptions]',
       '## aOptions.gamma — часть A.',
+      '  $aOptions.gamma',
       '  $result[ok]',
       '',
       '@pickMixed[aOptions]',
@@ -177,6 +179,7 @@ function setup(): {
       '',
       '@pick[aOptions]',
       '## aOptions.beta — часть B.',
+      '  $aOptions.beta',
       '  $result[ok]',
       '',
       '@pickOpen[aOptions]',
@@ -266,7 +269,7 @@ describe('option-key diagnostics for call option arguments', () => {
     const callDiagnostics = diagnostics.filter(
       (item) => item.message.includes('не принимает опцию'),
     );
-    expect(callDiagnostics).toHaveLength(5);
+    expect(callDiagnostics).toHaveLength(6);
     const byLine = (line: number) =>
       callDiagnostics.find((item) => item.range.start.line === line)!;
     expect(byLine(24).message).toBe(
@@ -283,7 +286,9 @@ describe('option-key diagnostics for call option arguments', () => {
       replace?.edit?.changes?.[pathToFileURL(fs.realpathSync(wrapper)).href]?.[0],
     ).toMatchObject({ newText: 'limit' });
     expect(diagnostics.some((item) => item.range.start.line === 28)).toBe(false);
-    expect(diagnostics.some((item) => item.range.start.line === 31)).toBe(false);
+    expect(byLine(31).message).toBe(
+      'Метод @emptyClosed не принимает опцию «aOptions.anything»; допустимые опции: —',
+    );
   });
 
   it('checks locally introduced literal keys in locals and aliases at every call site', () => {
@@ -293,7 +298,7 @@ describe('option-key diagnostics for call option arguments', () => {
       (item) => item.message.includes('не принимает опцию'),
     );
     const lines = diagnostics.map((item) => item.range.start.line);
-    expect(lines).toEqual([13, 14, 20, 24, 25]);
+    expect(lines).toEqual([13, 14, 20, 24, 25, 31]);
     expect(diagnostics[0]?.message).toBe(
       'Метод @method не принимает опцию «aOptions.badKey»; допустимые опции: aOptions.limit, aOptions.where',
     );
@@ -326,10 +331,12 @@ describe('option-key diagnostics for call option arguments', () => {
         '',
         '@query[aSQLOptions]',
         '## aSQLOptions.limit(10) — лимит.',
+        '  $aSQLOptions.limit',
         '  $result[ok]',
         '',
         '@other[aQueryOptions]',
         '## aQueryOptions.limit(10) — лимит.',
+        '  $aQueryOptions.limit',
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -633,6 +640,7 @@ describe('option-key diagnostics for call option arguments', () => {
         '',
         '@documented[aOptions]',
         '## aOptions.allowed — разрешённый ключ.',
+        '  $aOptions.allowed',
         '  $result[ok]',
         '',
         '@undocumented[aOptions]',
@@ -672,10 +680,17 @@ describe('option-key diagnostics for call option arguments', () => {
     const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
-    expect(diagnose(ws, caller)).toEqual([]);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 10]);
+    expect(diagnostics[0]?.message).toBe(
+      'Метод @documented не принимает опцию «aOptions.extraForUndocumented»; допустимые опции: aOptions.allowed',
+    );
+    expect(diagnostics[1]?.message).toBe(
+      'Метод @undocumented не принимает опцию «aOptions.extraForUndocumented»; допустимые опции: aOptions.known',
+    );
   });
 
-  it('does not reject keys for undocumented option parameters', () => {
+  it('checks undocumented option parameters by actual usage', () => {
     const dir = tmpDir();
     const cfg = tmpDir();
     write(
@@ -719,10 +734,14 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]?.range.start.line).toBe(9);
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics[0]?.range.start.line).toBe(8);
     expect(diagnostics[0]?.message).toBe(
-      'Метод @documented не принимает опцию «aOptions.bogus»; допустимые опции: aOptions.allowed',
+      'Метод @undocumented не принимает опцию «aOptions.anything»; допустимые опции: aOptions.known',
+    );
+    expect(diagnostics[1]?.range.start.line).toBe(9);
+    expect(diagnostics[1]?.message).toBe(
+      'Метод @documented не принимает опцию «aOptions.bogus»; допустимые опции: —',
     );
   });
 

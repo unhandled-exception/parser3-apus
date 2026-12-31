@@ -643,6 +643,7 @@ describe('static fields', () => {
         '',
         '@consume[aOptions]',
         '## aOptions.benchOption — benchmark option.',
+        '  $aOptions.benchOption',
         '  $result[ok]',
         '',
         CLASS_SEPARATOR,
