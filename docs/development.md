@@ -130,6 +130,7 @@ APUS_BUILD_OPTIONS='--strip --lto --with-amqp --with-redis' ./docker/baseline.sh
 
 - Golden-тесты Parser3 лежат в `parser3/tests`; известные падения окружения перечислены в `docker/known-failures-*.txt` (для macOS arm64 — `docker/known-failures-arm64.txt`).
 - C/C++ unit-тесты (`unit/`) собираются напрямую, без полной сборки Parser: `unit/test.h` — мини-фреймворк, `unit/config/pa_config_auto.h` — тестовый POSIX-конфиг. Локально запускайте `make -C unit test` (или `./apus test unit`) и `make -C unit check-sanitize` (или `./apus test sanitize`, ASan+UBSan). Python/Go reference implementations проверяет отдельный CI job `reference`.
+- Тяжёлый профиль Argon2id `m=2` ГиБ в `unit/test_argon2.C` запускается только при `APUS_TEST_ARGON2_HEAVY=1`; обычный `make -C unit test` проверяет быстрые профили и парсинг/валидацию тяжёлого шаблона.
 - Скрипт `unit/sh/t-unit-lists.sh` сверяет списки тестов в `unit/Makefile`, `unit/build-msvc.cmd` и `tools/lint-apus.sh`.
 - Coverage-отчёты: `unit/build-coverage/gcov.txt` и `*.gcov`; для адаптера — `build/parser3/src/classes/apus_crypto.C.gcov`. Цифры покрытия зависят от компилятора и платформы, сравнивать их между собой нельзя. Для отчёта `--html` нужен `gcovr`.
 - Команда `PLATFORM=linux/arm64 LINT_APUS=1 ./docker/build.sh` после сборки дополнительно запускает clang-tidy по `apus_*.C`, включая `apus_crypto.C` и `apus_legacy.C` (нужен compile DB); в CI то же делает job `linux/amd64`.
