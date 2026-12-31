@@ -264,15 +264,15 @@ describe('option-key diagnostics for call option arguments', () => {
     const { ws, wrapper } = setup();
     const diagnostics = diagnose(ws, wrapper);
     const callDiagnostics = diagnostics.filter(
-      (item) => item.message.includes('не принимается методом'),
+      (item) => item.message.includes('не принимает опцию'),
     );
     expect(callDiagnostics).toHaveLength(5);
     const byLine = (line: number) =>
       callDiagnostics.find((item) => item.range.start.line === line)!;
     expect(byLine(24).message).toBe(
-      'Ключ «bogus» не принимается методом @method; допустимые: limit, where',
+      'Метод @method не принимает опцию «aOptions.bogus»; допустимые опции: aOptions.limit, aOptions.where',
     );
-    expect(byLine(25).message).toContain('Ключ «limti» не принимается методом @method');
+    expect(byLine(25).message).toContain('Метод @method не принимает опцию «aOptions.limti»');
     const actions = actionsAt(ws, wrapper, byLine(25), diagnostics);
     const replace = actions.find((action) => action.title === 'Заменить на «limit»');
     expect(replace).toBeDefined();
@@ -290,12 +290,12 @@ describe('option-key diagnostics for call option arguments', () => {
     const { ws, wrapper } = setup();
     const text = fs.readFileSync(wrapper, 'utf8');
     const diagnostics = diagnose(ws, wrapper).filter(
-      (item) => item.message.includes('не принимается методом'),
+      (item) => item.message.includes('не принимает опцию'),
     );
     const lines = diagnostics.map((item) => item.range.start.line);
     expect(lines).toEqual([13, 14, 20, 24, 25]);
     expect(diagnostics[0]?.message).toBe(
-      'Ключ «badKey» не принимается методом @method; допустимые: limit, where',
+      'Метод @method не принимает опцию «aOptions.badKey»; допустимые опции: aOptions.limit, aOptions.where',
     );
     expect(diagnostics[1]?.message).toBe(diagnostics[0]?.message);
     const bodyLine = text.split('\n')[13]!;
@@ -306,10 +306,79 @@ describe('option-key diagnostics for call option arguments', () => {
       ),
     ).toBe('$lOpts');
     expect(diagnostics[2]?.message).toBe(
-      'Ключ «badAlias» не принимается методом @method; допустимые: limit, where',
+      'Метод @method не принимает опцию «aOptions.badAlias»; допустимые опции: aOptions.limit, aOptions.where',
     );
-    expect(diagnostics[3]?.message).toContain('Ключ «bogus»');
-    expect(diagnostics[4]?.message).toContain('Ключ «limti»');
+    expect(diagnostics[3]?.message).toContain('«aOptions.bogus»');
+    expect(diagnostics[4]?.message).toContain('«aOptions.limti»');
+  });
+
+  it('prints the option parameter prefix and active voice in call messages', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'sql_target.p',
+      [
+        '@CLASS',
+        'SqlTarget',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@query[aSQLOptions]',
+        '## aSQLOptions.limit(10) — лимит.',
+        '  $result[ok]',
+        '',
+        '@other[aQueryOptions]',
+        '## aQueryOptions.limit(10) — лимит.',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'sql_caller.p',
+      [
+        '@USE',
+        'sql_target.p',
+        '@CLASS',
+        'SqlCaller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^SqlTarget:query[$.limti(1)]',
+        '  ^SqlTarget:other[$.limti(1)]',
+        '  ^apus/crypto:aesEncrypt[$lData;$lSecret;$.bogus(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(3);
+    const byMethod = (method: string) =>
+      diagnostics.find((diagnostic) => diagnostic.message.includes(`@${method} `))!;
+    expect(byMethod('query').message).toBe(
+      'Метод @query не принимает опцию «aSQLOptions.limti»; допустимые опции: aSQLOptions.limit; возможно, имелось в виду «aSQLOptions.limit»',
+    );
+    expect(
+      (byMethod('query').data as { suggestion?: string } | undefined)?.suggestion,
+    ).toBe('limit');
+    expect(byMethod('other').message).toBe(
+      'Метод @other не принимает опцию «aQueryOptions.limti»; допустимые опции: aQueryOptions.limit; возможно, имелось в виду «aQueryOptions.limit»',
+    );
+    expect(byMethod('aesEncrypt').message).toContain(
+      'Метод @aesEncrypt не принимает опцию «options.bogus»',
+    );
+    expect(byMethod('aesEncrypt').message).toContain('допустимые опции: options.bits');
+    const actions = actionsAt(ws, caller, byMethod('query'), diagnostics);
+    const replace = actions.find((action) => action.title === 'Заменить на «limit»');
+    expect(replace).toBeDefined();
+    expect(
+      replace?.edit?.changes?.[pathToFileURL(fs.realpathSync(caller)).href]?.[0]?.range,
+    ).toEqual(byMethod('query').range);
   });
 
   it('accepts keys read through method calls on option values in the target method', () => {
@@ -357,7 +426,7 @@ describe('option-key diagnostics for call option arguments', () => {
     const diagnostics = diagnose(ws, caller);
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.message).toBe(
-      'Ключ «bogus» не принимается методом @parallelChunks; допустимые: all, monthes',
+      'Метод @parallelChunks не принимает опцию «aOptions.bogus»; допустимые опции: aOptions.all, aOptions.monthes',
     );
   });
 
@@ -437,7 +506,7 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     expect(
-      diagnose(ws, derived).filter((item) => item.message.includes('не принимается методом')),
+      diagnose(ws, derived).filter((item) => item.message.includes('не принимает опцию')),
     ).toEqual([]);
   });
 
@@ -496,7 +565,7 @@ describe('option-key diagnostics for call option arguments', () => {
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
     expect(diagnostics.map((item) => item.range.start.line)).toEqual([14, 15]);
-    expect(diagnostics.every((item) => item.message.includes('Ключ «bad»'))).toBe(true);
+    expect(diagnostics.every((item) => item.message.includes('«aOptions.bad»'))).toBe(true);
   });
 
   it('reports mutated parameter literals and respects documented local keys', () => {
@@ -546,8 +615,8 @@ describe('option-key diagnostics for call option arguments', () => {
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
     expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 15]);
-    expect(diagnostics[0]?.message).toContain('Ключ «newKey» не принимается методом @method');
-    expect(diagnostics[1]?.message).toContain('Ключ «badUnread» не принимается методом @method');
+    expect(diagnostics[0]?.message).toContain('Метод @method не принимает опцию «aOptions.newKey»');
+    expect(diagnostics[1]?.message).toContain('Метод @method не принимает опцию «aOptions.badUnread»');
   });
 
   it('skips local key checks when another recipient has no explicit contract', () => {
@@ -653,7 +722,7 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.range.start.line).toBe(9);
     expect(diagnostics[0]?.message).toBe(
-      'Ключ «bogus» не принимается методом @documented; допустимые: allowed',
+      'Метод @documented не принимает опцию «aOptions.bogus»; допустимые опции: aOptions.allowed',
     );
   });
 
@@ -685,8 +754,8 @@ describe('option-key diagnostics for call option arguments', () => {
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
     expect(diagnostics.map((item) => item.range.start.line)).toEqual([8, 11]);
-    expect(diagnostics[0]?.message).toContain('Ключ «depthh» не принимается методом @parse');
-    expect(diagnostics[1]?.message).toContain('Ключ «bogus» не принимается методом @options');
+    expect(diagnostics[0]?.message).toContain('Метод @parse не принимает опцию «$.depthh»');
+    expect(diagnostics[1]?.message).toContain('Метод @options не принимает опцию «$.bogus»');
   });
 
   it('unions partial receiver candidates and skips open candidate sets', () => {
@@ -694,7 +763,7 @@ describe('option-key diagnostics for call option arguments', () => {
     const diagnostics = diagnose(ws, calls);
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.message).toBe(
-      'Ключ «bogus» не принимается методом @pick; допустимые: alpha, beta',
+      'Метод @pick не принимает опцию «aOptions.bogus»; допустимые опции: aOptions.alpha, aOptions.beta',
     );
   });
 
@@ -710,7 +779,7 @@ describe('option-key diagnostics for call option arguments', () => {
     const { ws, bodyChecks } = setup();
     const diagnostics = diagnose(ws, bodyChecks);
     expect(diagnostics.some((item) => item.message.includes('документированной опцией'))).toBe(true);
-    expect(diagnostics.some((item) => item.message.includes('данных ORM'))).toBe(true);
+    expect(diagnostics.some((item) => item.message.includes('Поле ORM'))).toBe(true);
   });
 
   it('adds typo suggestions to literal call keys and local hash messages', async () => {
@@ -757,13 +826,13 @@ describe('option-key diagnostics for call option arguments', () => {
     const diagnostics = diagnose(ws, caller);
     expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 10]);
     expect(diagnostics[0]?.message).toContain(
-      '; возможно, имелось в виду «limit»',
+      '; возможно, имелось в виду «aOptions.limit»',
     );
     expect(
       (diagnostics[0]?.data as { suggestion?: string } | undefined)?.suggestion,
     ).toBeUndefined();
     expect(diagnostics[1]?.message).toContain(
-      '; возможно, имелось в виду «limit»',
+      '; возможно, имелось в виду «aOptions.limit»',
     );
     expect(
       (diagnostics[1]?.data as { suggestion?: string } | undefined)?.suggestion,
@@ -871,7 +940,7 @@ describe('option-key diagnostics for call option arguments', () => {
     const { ws, wrapper } = setup();
     const text = fs.readFileSync(wrapper, 'utf8');
     const diagnostics = diagnose(ws, wrapper);
-    const target = diagnostics.find((item) => item.message.includes('Ключ «bogus»'))!;
+    const target = diagnostics.find((item) => item.message.includes('«aOptions.bogus»'))!;
     const actions = actionsAt(ws, wrapper, target, diagnostics);
     expect(actions.map((action) => action.title)).toEqual(
       expect.arrayContaining([

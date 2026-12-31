@@ -169,7 +169,7 @@ describe('call parameters integration', () => {
     const { dir, ws } = openWorkspace({ 'target.p': target, 'caller.p': caller });
     const diagnostics = diagnose(ws, path.join(dir, 'caller.p'), 'option-key');
     expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]?.message).toContain('Ключ «limti» не принимается методом @consume');
+    expect(diagnostics[0]?.message).toContain('Метод @consume не принимает опцию «aOptions.limti»');
   });
 
   it('checks ORM option keys equally in [a;b] and [a][b] forms', () => {
@@ -243,7 +243,7 @@ describe('call parameters integration', () => {
     const diagnostics = diagnose(ws, path.join(dir, 'caller.p'), 'option-key');
     expect(diagnostics).toHaveLength(2);
     for (const diagnostic of diagnostics) {
-      expect(diagnostic.message).toContain('Ключ «limti» не принимается методом @consume');
+      expect(diagnostic.message).toContain('Метод @consume не принимает опцию «aOptions.limti»');
       expect((diagnostic.data as { suggestion?: string } | undefined)?.suggestion).toBe('limit');
     }
   });

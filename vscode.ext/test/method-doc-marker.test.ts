@@ -159,7 +159,7 @@ describe('method-doc-marker', () => {
       severity: 2 as const,
       code: 'method-doc-marker',
       source: 'parser3-apus',
-      message: 'В документации метода @m используйте «##» вместо одиночного «#»',
+      message: 'В документации метода @m используйте «##» вместо одиночного «#»',
     };
     const actions = getCodeActionsForFile(
       undefined,

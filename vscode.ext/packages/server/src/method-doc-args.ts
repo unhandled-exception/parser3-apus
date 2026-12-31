@@ -83,7 +83,7 @@ export function methodDocArgsDiagnostics(
         const suggestion = suggestIdentifier(parsed.paramName, suggestionCandidates);
         items.push({
           range: paramRange,
-          message: `Документация аргумента «${parsed.paramName}» ссылается на несуществующий параметр метода @${method.name}${
+          message: `Документация аргумента «${parsed.paramName}» указывает на несуществующий параметр метода @${method.name}${
             suggestion ? `; возможно, имелось в виду «${suggestion}»` : ''
           }`,
           ...(suggestion ? { data: { suggestion } } : {}),
