@@ -6,7 +6,7 @@ import {
 } from '@parser3-apus/parser';
 import { findMethod as findCatalogMethod } from '@parser3-apus/catalog';
 import { CompletionItem, CompletionItemKind } from 'vscode-languageserver/node';
-import { methodDocsAfterSignature } from './doc-comments';
+import { docsAbove, methodDocsAfterSignature } from './doc-comments';
 import { splitTopLevelSemicolon } from './foreach';
 import { renderDocMarkdown } from './doc-render';
 import { cachedRegExp } from './util';
@@ -178,27 +178,6 @@ function parseOptionDocLine(
   };
 }
 
-function docsAboveMethod(file: IndexedFile, offset: number): string[] {
-  const text = file.text;
-  const lines: string[] = [];
-  let lineEnd = text.lastIndexOf('\n', Math.max(0, offset - 1));
-  while (lineEnd >= 0) {
-    const lineStart = text.lastIndexOf('\n', lineEnd - 1) + 1;
-    const trimmed = text.slice(lineStart, lineEnd).trim();
-    if (!trimmed.startsWith('##')) break;
-    lines.unshift(trimmed);
-    if (lineStart === 0) break;
-    lineEnd = lineStart - 1;
-  }
-  return lines;
-}
-
-function docsAfterMethod(file: IndexedFile, method: MethodDeclaration): string[] {
-  const docs = methodDocsAfterSignature(file, method);
-  if (!docs) return [];
-  return docs.split('\n').map((line) => `## ${line}`);
-}
-
 type MethodOptionDocs = Map<string, Map<string, OptionKeyInfo>>;
 
 const optionDocsByParse = new WeakMap<ParseResult, Map<number, MethodOptionDocs>>();
@@ -213,7 +192,12 @@ function methodOptionDocs(file: IndexedFile, method: MethodDeclaration): MethodO
   const cached = byMethod.get(method.nameRange.start);
   if (cached) return cached;
   const result: MethodOptionDocs = new Map();
-  const lines = [...docsAboveMethod(file, method.range.start), ...docsAfterMethod(file, method)];
+  const above = docsAbove(file, method.range.start);
+  const after = methodDocsAfterSignature(file, method);
+  const lines = [
+    ...(above ? above.split('\n') : []),
+    ...(after ? after.split('\n') : []),
+  ];
   for (const line of lines) {
     const parsed = parseOptionDocLine(line);
     if (!parsed) continue;

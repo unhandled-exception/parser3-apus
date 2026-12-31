@@ -1,9 +1,7 @@
 import {
-  CallSite,
   MethodDeclaration,
   Range,
   StaticFieldOccurrence,
-  VariableOccurrence,
   positionToOffset,
 } from '@parser3-apus/parser';
 import {
@@ -23,7 +21,13 @@ import {
   classNameAt,
   findVariableTargetAt,
   mayHaveVariableAt,
+  parseFieldKey,
 } from './variables';
+import {
+  callSegmentRangeAt,
+  variableNameOccurrenceAt,
+  variablePropertyAt,
+} from './positions';
 import type { WorkspaceEdit } from 'vscode-languageserver/node';
 import { foreachScopeVariable } from './foreach';
 import { RawEdit, toWorkspaceEdit } from './text-edits';
@@ -118,70 +122,6 @@ function variableTargetAt(
   if (!index) return undefined;
   const target = findVariableTargetAt(index, file, offset);
   return target ? { index, target } : undefined;
-}
-
-function variablePropertyAt(
-  file: IndexedFile,
-  offset: number,
-): { occurrence: VariableOccurrence; index: number } | undefined {
-  for (const occurrence of file.parse.symbols.variables) {
-    for (let i = 0; i < occurrence.propertyNameRanges.length; i++) {
-      const range = occurrence.propertyNameRanges[i]!;
-      if (offset >= range.start && offset <= range.end) {
-        return { occurrence, index: i };
-      }
-    }
-  }
-  return undefined;
-}
-
-function variableNameOccurrenceAt(
-  file: IndexedFile,
-  offset: number,
-): VariableOccurrence | undefined {
-  let best: VariableOccurrence | undefined;
-  for (const occurrence of file.parse.symbols.variables) {
-    const range = occurrence.nameRange;
-    if (range.start === range.end) continue;
-    if (offset < range.start || offset > range.end) continue;
-    if (
-      !best ||
-      range.end - range.start < best.nameRange.end - best.nameRange.start
-    ) {
-      best = occurrence;
-    }
-  }
-  return best;
-}
-
-function parseFieldKey(key: string): { className: string; name: string } | undefined {
-  const prefix = 'field:';
-  if (!key.startsWith(prefix)) return undefined;
-  const rest = key.slice(prefix.length);
-  const separator = rest.indexOf('|');
-  if (separator < 0) return undefined;
-  return { className: rest.slice(0, separator), name: rest.slice(separator + 1) };
-}
-
-function callSegmentRangeAt(
-  file: IndexedFile,
-  call: CallSite,
-  index: number,
-): Range | undefined {
-  if (!call.receiverSegments || !call.receiverRange) return undefined;
-  const segment = call.receiverSegments[index];
-  if (!segment) return undefined;
-  let cursor = call.receiverRange.start;
-  for (let i = 0; i <= index; i++) {
-    const part = call.receiverSegments[i];
-    if (!part) return undefined;
-    const start = file.text.indexOf(part, cursor);
-    if (start < 0 || start >= call.receiverRange.end) return undefined;
-    const end = start + part.length;
-    if (i === index) return { start, end };
-    cursor = end;
-  }
-  return undefined;
 }
 
 function declarationRangeAt(

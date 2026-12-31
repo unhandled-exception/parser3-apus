@@ -39,6 +39,7 @@ import {
 import type { OptionSet } from './options';
 import { CancellationCheck } from './util';
 import { suggestOptionKey } from './typo-suggest';
+import { methodKey } from './variables';
 
 export type DiagnosticRuleId =
   | 'undefined-local'
@@ -514,10 +515,6 @@ interface MethodLocalInfo {
   localNames: Set<string>;
   declaredNames: Set<string>;
   writeRanges: Map<string, Range[]>;
-}
-
-function methodKey(method: MethodDeclaration): string {
-  return `${method.range.start}:${method.range.end}:${method.className}:${method.name}`;
 }
 
 function collectSelectBindings(parsed: ParseResult, text: string): ForeachScope[] {

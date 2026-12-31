@@ -1,6 +1,5 @@
 import {
   CallSite,
-  MethodDeclaration,
   ParseResult,
   positionToOffset,
   Range,
@@ -8,7 +7,7 @@ import {
 } from '@parser3-apus/parser';
 import type { MethodDefinition } from '@parser3-apus/catalog';
 import { CompletionItem, CompletionItemKind, Position } from 'vscode-languageserver/node';
-import { methodDocsAfterSignature } from './doc-comments';
+import { docsAbove, methodDocs, methodSignature } from './doc-comments';
 import { renderDocMarkdown } from './doc-render';
 import { collectForeachScopes, ForeachScope } from './foreach';
 import {
@@ -35,16 +34,8 @@ import {
   methodKey,
 } from './variables';
 import { findActiveCallArgument } from './signature-help';
+import { insideSkippedToken } from './positions';
 import { CancellationCheck } from './util';
-
-const SKIPPED_TOKENS = new Set([
-  'comment',
-  'html-comment',
-  'string',
-  'html-script',
-  'html-style',
-  'escape',
-]);
 
 const DIRECTIVES = ['CLASS', 'USE', 'BASE', 'OPTIONS'];
 const TEMPLATE_DIRECTIVES = ['base', 'import'];
@@ -67,9 +58,6 @@ const OPTION_RECEIVER_RE = new RegExp(
 const OPTION_TAIL_RE = new RegExp(
   `^([${IDENT}][${IDENT}0-9_-]*)\\.[${IDENT}0-9_-]*$`,
 );
-const DOC_PREFIX_RE = /^##\s?/;
-const HEADER_COMMENT_PREFIX_RE = /^#+\s?/;
-
 const methodInfosByParse = new WeakMap<ParseResult, Map<string, MethodVariableInfo>>();
 const foreachScopesByParse = new WeakMap<ParseResult, ForeachScope[]>();
 
@@ -91,52 +79,6 @@ function foreachScopesFor(file: IndexedFile): ForeachScope[] {
 
 interface CompletionOptions {
   isCancelled?: CancellationCheck | undefined;
-}
-
-function docsAbove(file: IndexedFile, offset: number): string | undefined {
-  const collected: string[] = [];
-  let lineEnd = file.text.lastIndexOf('\n', Math.max(0, offset - 1));
-  while (lineEnd >= 0) {
-    const lineStart = file.text.lastIndexOf('\n', lineEnd - 1) + 1;
-    const trimmed = file.text.slice(lineStart, lineEnd).trim();
-    if (!trimmed.startsWith('##')) break;
-    collected.unshift(trimmed.replace(DOC_PREFIX_RE, ''));
-    if (lineStart === 0) break;
-    lineEnd = lineStart - 1;
-  }
-  return collected.length > 0 ? collected.join('\n') : undefined;
-}
-
-function trailingComment(file: IndexedFile, method: MethodDeclaration): string | undefined {
-  if (!method.headerCommentRange) return undefined;
-  const raw = file.text
-    .slice(method.headerCommentRange.start, method.headerCommentRange.end)
-    .trim()
-    .replace(HEADER_COMMENT_PREFIX_RE, '')
-    .trim();
-  return raw || undefined;
-}
-
-function methodDocs(file: IndexedFile, method: MethodDeclaration): string | undefined {
-  const parts = [
-    docsAbove(file, method.range.start),
-    methodDocsAfterSignature(file, method),
-    trailingComment(file, method),
-  ].filter((part): part is string => !!part);
-  return parts.length > 0 ? parts.join('\n') : undefined;
-}
-
-function methodSignature(method: MethodDeclaration): string {
-  const parameters = method.parameters
-    .map((parameter) => (parameter.raw || parameter.name).trim())
-    .join(';');
-  const prefix = method.isStatic ? 'static:' : '';
-  let signature = `@${prefix}${method.rawName || method.name}[${parameters}]`;
-  if (method.locals.length > 0) {
-    const locals = method.locals.map((local) => (local.raw || local.name).trim()).join(';');
-    signature += `[${locals}]`;
-  }
-  return signature;
 }
 
 const ALPHA_SERVICE_RE = /^_+/;
@@ -400,22 +342,6 @@ function completionTypeNames(types: StaticValue[]): string[] {
 
 function currentClassAt(file: IndexedFile, offset: number): string {
   return classNameAt(file.parse, offset);
-}
-
-function insideSkippedToken(file: IndexedFile, offset: number): boolean {
-  const tokens = file.parse.tokens;
-  let low = 0;
-  let high = tokens.length - 1;
-  while (low <= high) {
-    const middle = (low + high) >> 1;
-    const token = tokens[middle]!;
-    if (offset < token.start) high = middle - 1;
-    else if (offset > token.end) low = middle + 1;
-    else {
-      return offset > token.start && SKIPPED_TOKENS.has(token.kind);
-    }
-  }
-  return false;
 }
 
 function insideCommentOrString(linePrefix: string): boolean {

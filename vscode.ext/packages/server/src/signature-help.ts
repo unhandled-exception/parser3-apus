@@ -11,19 +11,12 @@ import {
   SignatureHelp,
   SignatureInformation,
 } from 'vscode-languageserver/node';
-import { methodDocs, methodSignature } from './hover';
+import { methodDocs, methodSignature } from './doc-comments';
+import { insideSkippedToken } from './positions';
 import { renderDocMarkdown } from './doc-render';
 import { splitTopLevelSemicolon } from './foreach';
 import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { CancellationCheck, cachedRegExp } from './util';
-
-const SKIPPED_TOKEN_KINDS = new Set([
-  'comment',
-  'html-comment',
-  'string',
-  'html-script',
-  'html-style',
-]);
 
 export interface SignatureHelpOptions {
   isCancelled?: CancellationCheck | undefined;
@@ -34,22 +27,6 @@ interface ArgumentHit {
   argumentIndex: number;
   argument: CallArgument;
   span: number;
-}
-
-function insideSkippedToken(file: IndexedFile, offset: number): boolean {
-  const tokens = file.parse.tokens;
-  let low = 0;
-  let high = tokens.length - 1;
-  while (low <= high) {
-    const middle = (low + high) >> 1;
-    const token = tokens[middle]!;
-    if (offset < token.start) high = middle - 1;
-    else if (offset > token.end) low = middle + 1;
-    else {
-      return offset > token.start && SKIPPED_TOKEN_KINDS.has(token.kind);
-    }
-  }
-  return false;
 }
 
 function findInnermostArgumentAt(

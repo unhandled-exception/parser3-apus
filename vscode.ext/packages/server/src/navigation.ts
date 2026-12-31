@@ -18,6 +18,11 @@ import {
 import { CancellationCheck, compareLocations } from './util';
 import { findRouteTargetAt, resolveRouteMethodDeclarations } from './route-targets';
 import {
+  callSegmentRangeAt,
+  variableNameOccurrenceAt,
+  variablePropertyAt,
+} from './positions';
+import {
   VariableIndex,
   VariableTarget,
   buildVariableIndex,
@@ -118,37 +123,6 @@ function classifyOffset(project: ProjectIndex, file: IndexedFile, offset: number
   return { kind: 'none' };
 }
 
-function variablePropertyAt(
-  file: IndexedFile,
-  offset: number,
-): { occurrence: VariableOccurrence; index: number } | undefined {
-  for (const occurrence of file.parse.symbols.variables) {
-    for (let i = 0; i < occurrence.propertyNameRanges.length; i++) {
-      const range = occurrence.propertyNameRanges[i]!;
-      if (offset >= range.start && offset <= range.end) {
-        return { occurrence, index: i };
-      }
-    }
-  }
-  return undefined;
-}
-
-function variableNameAt(file: IndexedFile, offset: number): VariableOccurrence | undefined {
-  let best: VariableOccurrence | undefined;
-  for (const occurrence of file.parse.symbols.variables) {
-    const range = occurrence.nameRange;
-    if (range.start === range.end) continue;
-    if (offset < range.start || offset > range.end) continue;
-    if (
-      !best ||
-      range.end - range.start < best.nameRange.end - best.nameRange.start
-    ) {
-      best = occurrence;
-    }
-  }
-  return best;
-}
-
 function moduleVariablePropertyAt(
   project: ProjectIndex,
   file: IndexedFile,
@@ -206,7 +180,7 @@ function coreLocationsForClassesOrFallback(
 }
 
 function coreOccurrenceAt(file: IndexedFile, offset: number): VariableOccurrence | undefined {
-  const nameOccurrence = variableNameAt(file, offset);
+  const nameOccurrence = variableNameOccurrenceAt(file, offset);
   if (nameOccurrence?.rawName === 'core') return nameOccurrence;
   const propertyHit = variablePropertyAt(file, offset);
   if (propertyHit && propertyHit.index === 0) {
@@ -265,27 +239,6 @@ function isLocalVariableAt(file: IndexedFile, occurrence: VariableOccurrence): b
     );
   }
   return false;
-}
-
-function callSegmentRangeAt(
-  file: IndexedFile,
-  call: CallSite,
-  index: number,
-): Range | undefined {
-  if (!call.receiverSegments || !call.receiverRange) return undefined;
-  const segment = call.receiverSegments[index];
-  if (!segment) return undefined;
-  let cursor = call.receiverRange.start;
-  for (let i = 0; i <= index; i++) {
-    const part = call.receiverSegments[i];
-    if (!part) return undefined;
-    const start = file.text.indexOf(part, cursor);
-    if (start < 0 || start >= call.receiverRange.end) return undefined;
-    const end = start + part.length;
-    if (i === index) return { start, end };
-    cursor = end;
-  }
-  return undefined;
 }
 
 function callReceiverAt(file: IndexedFile, offset: number): CallSite | undefined {
@@ -1129,7 +1082,7 @@ function collectDefinition(
       );
     }
   }
-  const variableName = variableNameAt(file, offset);
+  const variableName = variableNameOccurrenceAt(file, offset);
   if (variableName && variableName.rawName !== 'self') {
     const aliasClasses = project.getAliasTargetClasses(file, variableName, isCancelled);
     if (aliasClasses.length > 0) {
