@@ -62,7 +62,7 @@ apus/crypto
     ^apus/crypto:tokenInfo[token]
         inspects P3C envelope metadata from a P3C token (string or file) without a secret or decryption
         returns a hash: version, algo, algoID, mode, kdf, kdfID, bits, dtype, charset,
-        ivlen, taglen, bodylen, decryptMethod
+        ivLen, tagLen, bodyLen, decryptMethod
         algo: gcm|cbc|kuznyechik-mgm|unknown; mode: gcm|cbc|mgm|unknown; kdf: hkdf-sha256|unknown
         decryptMethod: aesDecrypt (1,2), gostDecrypt (3), none; unknown algo/kdf are allowed
         metadata is unauthenticated until decrypt with a secret; string fields are tainted, numbers are clean

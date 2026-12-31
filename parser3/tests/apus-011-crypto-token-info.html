@@ -8,28 +8,28 @@ $empty[]
 
 Known GCM
 $g[^apus/crypto:tokenInfo[$gtoken]]
-gcm: version=[$g.version] algo=[$g.algo] algoID=[$g.algoID] mode=[$g.mode] kdf=[$g.kdf] kdfID=[$g.kdfID] bits=[$g.bits] dtype=[$g.dtype] charset=[$g.charset] ivlen=[$g.ivlen] taglen=[$g.taglen] bodylen=[$g.bodylen] decryptMethod=[$g.decryptMethod]
+gcm: version=[$g.version] algo=[$g.algo] algoID=[$g.algoID] mode=[$g.mode] kdf=[$g.kdf] kdfID=[$g.kdfID] bits=[$g.bits] dtype=[$g.dtype] charset=[$g.charset] ivLen=[$g.ivLen] tagLen=[$g.tagLen] bodyLen=[$g.bodyLen] decryptMethod=[$g.decryptMethod]
 
 Known CBC
 $c[^apus/crypto:tokenInfo[$ctoken]]
-cbc: version=[$c.version] algo=[$c.algo] algoID=[$c.algoID] mode=[$c.mode] kdf=[$c.kdf] kdfID=[$c.kdfID] bits=[$c.bits] dtype=[$c.dtype] charset=[$c.charset] ivlen=[$c.ivlen] taglen=[$c.taglen] bodylen=[$c.bodylen] decryptMethod=[$c.decryptMethod]
+cbc: version=[$c.version] algo=[$c.algo] algoID=[$c.algoID] mode=[$c.mode] kdf=[$c.kdf] kdfID=[$c.kdfID] bits=[$c.bits] dtype=[$c.dtype] charset=[$c.charset] ivLen=[$c.ivLen] tagLen=[$c.tagLen] bodyLen=[$c.bodyLen] decryptMethod=[$c.decryptMethod]
 
 Known GCM text with charset
 $w[^apus/crypto:tokenInfo[$wtoken]]
-charset: algo=[$w.algo] kdf=[$w.kdf] bits=[$w.bits] dtype=[$w.dtype] charset=[$w.charset] ivlen=[$w.ivlen] taglen=[$w.taglen] bodylen=[$w.bodylen] decryptMethod=[$w.decryptMethod]
+charset: algo=[$w.algo] kdf=[$w.kdf] bits=[$w.bits] dtype=[$w.dtype] charset=[$w.charset] ivLen=[$w.ivLen] tagLen=[$w.tagLen] bodyLen=[$w.bodyLen] decryptMethod=[$w.decryptMethod]
 
 Kuznyechik-MGM
 $k[^apus/crypto:tokenInfo[$ktoken]]
-kuz: version=[$k.version] algo=[$k.algo] algoID=[$k.algoID] mode=[$k.mode] kdf=[$k.kdf] kdfID=[$k.kdfID] bits=[$k.bits] dtype=[$k.dtype] charset=[$k.charset] ivlen=[$k.ivlen] taglen=[$k.taglen] bodylen=[$k.bodylen] decryptMethod=[$k.decryptMethod]
+kuz: version=[$k.version] algo=[$k.algo] algoID=[$k.algoID] mode=[$k.mode] kdf=[$k.kdf] kdfID=[$k.kdfID] bits=[$k.bits] dtype=[$k.dtype] charset=[$k.charset] ivLen=[$k.ivLen] tagLen=[$k.tagLen] bodyLen=[$k.bodyLen] decryptMethod=[$k.decryptMethod]
 
 Unknown algo and KDF
 $u[^apus/crypto:tokenInfo[$utoken]]
-unknown: version=[$u.version] algo=[$u.algo] algoID=[$u.algoID] mode=[$u.mode] kdf=[$u.kdf] kdfID=[$u.kdfID] bits=[$u.bits] dtype=[$u.dtype] charset=[$u.charset] ivlen=[$u.ivlen] taglen=[$u.taglen] bodylen=[$u.bodylen] decryptMethod=[$u.decryptMethod]
+unknown: version=[$u.version] algo=[$u.algo] algoID=[$u.algoID] mode=[$u.mode] kdf=[$u.kdf] kdfID=[$u.kdfID] bits=[$u.bits] dtype=[$u.dtype] charset=[$u.charset] ivLen=[$u.ivLen] tagLen=[$u.tagLen] bodyLen=[$u.bodyLen] decryptMethod=[$u.decryptMethod]
 
 File token
 $file[^file::create[$gtoken;$.mode[text]]]
 $fi[^apus/crypto:tokenInfo[$file]]
-file: version=[$fi.version] algo=[$fi.algo] algoID=[$fi.algoID] mode=[$fi.mode] kdf=[$fi.kdf] kdfID=[$fi.kdfID] bits=[$fi.bits] dtype=[$fi.dtype] charset=[$fi.charset] ivlen=[$fi.ivlen] taglen=[$fi.taglen] bodylen=[$fi.bodylen] decryptMethod=[$fi.decryptMethod]
+file: version=[$fi.version] algo=[$fi.algo] algoID=[$fi.algoID] mode=[$fi.mode] kdf=[$fi.kdf] kdfID=[$fi.kdfID] bits=[$fi.bits] dtype=[$fi.dtype] charset=[$fi.charset] ivLen=[$fi.ivLen] tagLen=[$fi.tagLen] bodyLen=[$fi.bodyLen] decryptMethod=[$fi.decryptMethod]
 
 Taint
 $m[^reflection:tainting[$w.algo]]
@@ -52,12 +52,15 @@ $m[^reflection:tainting[$g.kdfID]]
 kdfID: ^if(^m.match[^^0+\z][]){clean}{tainted}
 $m[^reflection:tainting[$g.bits]]
 bits: ^if(^m.match[^^0+\z][]){clean}{tainted}
-$m[^reflection:tainting[$g.ivlen]]
-ivlen: ^if(^m.match[^^0+\z][]){clean}{tainted}
-$m[^reflection:tainting[$g.taglen]]
-taglen: ^if(^m.match[^^0+\z][]){clean}{tainted}
-$m[^reflection:tainting[$g.bodylen]]
-bodylen: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.ivLen]]
+ivLen: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.tagLen]]
+tagLen: ^if(^m.match[^^0+\z][]){clean}{tainted}
+$m[^reflection:tainting[$g.bodyLen]]
+bodyLen: ^if(^m.match[^^0+\z][]){clean}{tainted}
+old ivlen: ^if(def $g.ivlen){present}{absent}
+old taglen: ^if(def $g.taglen){present}{absent}
+old bodylen: ^if(def $g.bodylen){present}{absent}
 
 Round-trip with info values
 $re[^apus/crypto:aesEncrypt[hello P3C;test-secret;$.mode[$c.mode] $.bits[$c.bits]]]

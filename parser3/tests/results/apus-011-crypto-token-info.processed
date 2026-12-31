@@ -1,18 +1,18 @@
 Content-Type: text/html
-Content-Length: 2830
+Content-Length: 2887
 
 Known GCM
-gcm: version=[1] algo=[gcm] algoID=[1] mode=[gcm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decryptMethod=[aesDecrypt]
+gcm: version=[1] algo=[gcm] algoID=[1] mode=[gcm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivLen=[12] tagLen=[16] bodyLen=[9] decryptMethod=[aesDecrypt]
 Known CBC
-cbc: version=[1] algo=[cbc] algoID=[2] mode=[cbc] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[32] bodylen=[16] decryptMethod=[aesDecrypt]
+cbc: version=[1] algo=[cbc] algoID=[2] mode=[cbc] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivLen=[16] tagLen=[32] bodyLen=[16] decryptMethod=[aesDecrypt]
 Known GCM text with charset
-charset: algo=[gcm] kdf=[hkdf-sha256] bits=[256] dtype=[text] charset=[WINDOWS-1251] ivlen=[12] taglen=[16] bodylen=[6] decryptMethod=[aesDecrypt]
+charset: algo=[gcm] kdf=[hkdf-sha256] bits=[256] dtype=[text] charset=[WINDOWS-1251] ivLen=[12] tagLen=[16] bodyLen=[6] decryptMethod=[aesDecrypt]
 Kuznyechik-MGM
-kuz: version=[1] algo=[kuznyechik-mgm] algoID=[3] mode=[mgm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[16] bodylen=[3] decryptMethod=[gostDecrypt]
+kuz: version=[1] algo=[kuznyechik-mgm] algoID=[3] mode=[mgm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivLen=[16] tagLen=[16] bodyLen=[3] decryptMethod=[gostDecrypt]
 Unknown algo and KDF
-unknown: version=[1] algo=[unknown] algoID=[9] mode=[unknown] kdf=[unknown] kdfID=[7] bits=[256] dtype=[string] charset=[] ivlen=[2] taglen=[2] bodylen=[2] decryptMethod=[none]
+unknown: version=[1] algo=[unknown] algoID=[9] mode=[unknown] kdf=[unknown] kdfID=[7] bits=[256] dtype=[string] charset=[] ivLen=[2] tagLen=[2] bodyLen=[2] decryptMethod=[none]
 File token
-file: version=[1] algo=[gcm] algoID=[1] mode=[gcm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[12] taglen=[16] bodylen=[9] decryptMethod=[aesDecrypt]
+file: version=[1] algo=[gcm] algoID=[1] mode=[gcm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivLen=[12] tagLen=[16] bodyLen=[9] decryptMethod=[aesDecrypt]
 Taint
 algo: tainted
 mode: tainted
@@ -24,9 +24,12 @@ version: clean
 algoID: clean
 kdfID: clean
 bits: clean
-ivlen: clean
-taglen: clean
-bodylen: clean
+ivLen: clean
+tagLen: clean
+bodyLen: clean
+old ivlen: absent
+old taglen: absent
+old bodylen: absent
 Round-trip with info values
 reencrypted: hello P3C
 reencrypted charset: hello P3C

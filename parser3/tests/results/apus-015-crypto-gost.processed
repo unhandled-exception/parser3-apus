@@ -4,7 +4,7 @@ Content-Length: 6569
 Known Kuznyechik-MGM envelope (independent fixture)
 Known: hello P3C
 Empty known: []
-Info: version=[1] algo=[kuznyechik-mgm] algoID=[3] mode=[mgm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivlen=[16] taglen=[16] bodylen=[9] decryptMethod=[gostDecrypt]
+Info: version=[1] algo=[kuznyechik-mgm] algoID=[3] mode=[mgm] kdf=[hkdf-sha256] kdfID=[1] bits=[256] dtype=[string] charset=[] ivLen=[16] tagLen=[16] bodyLen=[9] decryptMethod=[gostDecrypt]
 Availability
 Available: true
 Round trip

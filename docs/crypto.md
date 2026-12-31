@@ -250,9 +250,9 @@ $file[^apus/crypto:digest[sha512;hello;$.format[file]]]
 | `bits` | `128`, `192`, `256` или `N` из заголовка |
 | `dtype` | `string`, `text` или `binary` |
 | `charset` | имя charset из конверта или пустая строка |
-| `ivlen` | длина IV/nonce в байтах |
-| `taglen` | длина tag в байтах |
-| `bodylen` | длина тела конверта в байтах |
+| `ivLen` | длина IV/nonce в байтах |
+| `tagLen` | длина tag в байтах |
+| `bodyLen` | длина тела конверта в байтах |
 | `decryptMethod` | `aesDecrypt`, `gostDecrypt` или `none` |
 
 - Строковые поля (`algo`, `mode`, `kdf`, `dtype`, `charset`, `decryptMethod`) помечены как `L_TAINTED`, потому что пришли из недоверенного токена P3C; числовые поля остаются clean.
@@ -273,7 +273,7 @@ $info[^apus/crypto:tokenInfo[$token]]
 $info.algo
 $info.algoID
 $info.decryptMethod
-$info.bodylen
+$info.bodyLen
 ```
 
 Общие для методов исключения перечислены в таблице [«Общие исключения методов»](#общие-исключения-методов).

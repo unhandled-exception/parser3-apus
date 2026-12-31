@@ -616,11 +616,11 @@ static void _token_info(Request& r, MethodParams& params) {
 	HASH_PUT_CSTR(hash, "charset",
 		new VString(*new String(pa_strdup(header.charset.data(),
 			header.charset.size()), String::L_TAINTED)));
-	HASH_PUT_CSTR(hash, "ivlen",
+	HASH_PUT_CSTR(hash, "ivLen",
 		new VInt(static_cast<pa_wint>(header.iv.size())));
-	HASH_PUT_CSTR(hash, "taglen",
+	HASH_PUT_CSTR(hash, "tagLen",
 		new VInt(static_cast<pa_wint>(header.tag.size())));
-	HASH_PUT_CSTR(hash, "bodylen",
+	HASH_PUT_CSTR(hash, "bodyLen",
 		new VInt(static_cast<pa_wint>(header.body_len)));
 	HASH_PUT_CSTR(hash, "decryptMethod",
 		new VString(apus_crypto_policy::p3c_decrypt_method(
