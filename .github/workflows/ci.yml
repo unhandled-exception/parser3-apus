@@ -105,7 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
       - name: Compute vendored library cache key
         id: lib-cache-key
         run: |
@@ -181,7 +181,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Skills checks
@@ -226,7 +226,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -247,9 +247,9 @@ jobs:
       - name: Read pinned VS Code version
         id: version
         run: echo "version=$(cat vscode.ext/docker/vscode-version.txt)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Build integration image (pinned VS Code + xvfb)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: vscode.ext/docker
           file: vscode.ext/docker/Dockerfile
@@ -273,7 +273,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
