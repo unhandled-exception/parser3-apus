@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 2933
+Content-Length: 7704
 
 --- errors: secret, plaintext and ciphertext must not appear in the message
 Wrong secret GCM: type=[apus.crypto.p3c.authentication] source=[aesDecrypt] comment=[apus/crypto: P3C authentication failed: wrong secret or tampered envelope] comment-leak=clean source-leak=clean
@@ -17,6 +17,34 @@ Bits date: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus
 Charset canary: type=[apus.crypto.charset.unknown] source=[aesEncrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
 Charset token: type=[apus.crypto.charset.unknown] source=[aesEncrypt] comment=[unknown charset] comment-leak=clean source-leak=clean
 Mode secret: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean
+Mode bool: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean
+Mode hash: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean
+Mode array: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean
+Mode date: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: mode must be gcm or cbc] comment-leak=clean source-leak=clean
 Format secret: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+Format bool: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+Format hash: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+Format array: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+Format date: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+Charset bool: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: charset must be a string] comment-leak=clean source-leak=clean
+Charset hash: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: charset must be a string] comment-leak=clean source-leak=clean
+Charset array: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: charset must be a string] comment-leak=clean source-leak=clean
+Charset date: type=[apus.crypto.argument.invalid] source=[aesEncrypt] comment=[apus/crypto: charset must be a string] comment-leak=clean source-leak=clean
+Decrypt format bool: type=[apus.crypto.argument.invalid] source=[aesDecrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+Decrypt format hash: type=[apus.crypto.argument.invalid] source=[aesDecrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+Decrypt format array: type=[apus.crypto.argument.invalid] source=[aesDecrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+Decrypt format date: type=[apus.crypto.argument.invalid] source=[aesDecrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+GOST format bool: type=[apus.crypto.argument.invalid] source=[gostEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+GOST format hash: type=[apus.crypto.argument.invalid] source=[gostEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+GOST format array: type=[apus.crypto.argument.invalid] source=[gostEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+GOST format date: type=[apus.crypto.argument.invalid] source=[gostEncrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+GOST charset bool: type=[apus.crypto.argument.invalid] source=[gostEncrypt] comment=[apus/crypto: charset must be a string] comment-leak=clean source-leak=clean
+GOST charset hash: type=[apus.crypto.argument.invalid] source=[gostEncrypt] comment=[apus/crypto: charset must be a string] comment-leak=clean source-leak=clean
+GOST charset array: type=[apus.crypto.argument.invalid] source=[gostEncrypt] comment=[apus/crypto: charset must be a string] comment-leak=clean source-leak=clean
+GOST charset date: type=[apus.crypto.argument.invalid] source=[gostEncrypt] comment=[apus/crypto: charset must be a string] comment-leak=clean source-leak=clean
+GOST decrypt format bool: type=[apus.crypto.argument.invalid] source=[gostDecrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+GOST decrypt format hash: type=[apus.crypto.argument.invalid] source=[gostDecrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+GOST decrypt format array: type=[apus.crypto.argument.invalid] source=[gostDecrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
+GOST decrypt format date: type=[apus.crypto.argument.invalid] source=[gostDecrypt] comment=[apus/crypto: only base64 or base64url format is supported] comment-leak=clean source-leak=clean
 Genkey secret: type=[apus.crypto.argument.invalid] source=[genKey] comment=[apus/crypto: bits must be 128, 192 or 256] comment-leak=clean source-leak=clean
 Genpassword length: type=[apus.crypto.argument.invalid] source=[genPassword] comment=[apus/crypto: length must be 8..256] comment-leak=clean source-leak=clean

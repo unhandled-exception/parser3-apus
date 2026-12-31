@@ -14,6 +14,9 @@
 
 ### Изменено
 
+- `parser3-apus`: `apus/crypto` отклоняет нестроковые `$.mode`, `$.format`
+  и `$.charset` с ошибкой `apus.crypto.argument.invalid` и статическим
+  сообщением без эха ввода.
 - `parser3-apus`: `apus/crypto` строго нормализует `secret` из `source` в UTF-8;
   невалидный UTF-8 и непереводимые байты отклоняются с ошибкой
   `apus.crypto.argument.invalid` и статическим сообщением без значения
