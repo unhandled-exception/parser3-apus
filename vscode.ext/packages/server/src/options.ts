@@ -10,6 +10,7 @@ import { docsAbove, methodDocsAfterSignature } from './doc-comments';
 import { renderDocMarkdown } from './doc-render';
 import { callParameterRanges } from './call-parameters';
 import { cachedRegExp } from './util';
+import { isNolintDirectiveLine } from './nolint-line';
 import {
   IndexedFile,
   ProjectIndex,
@@ -27,6 +28,7 @@ export interface OptionSet {
   open: boolean;
   literalKeys: Set<string>;
   consumedKeys: Set<string>;
+  commentedKeys: Set<string>;
 }
 
 interface OptionResolutionContext {
@@ -40,6 +42,7 @@ function emptyOptionSet(): OptionSet {
     open: false,
     literalKeys: new Set(),
     consumedKeys: new Set(),
+    commentedKeys: new Set(),
   };
 }
 
@@ -66,6 +69,7 @@ function cloneOptionSet(set: OptionSet): OptionSet {
     open: set.open,
     literalKeys: new Set(set.literalKeys),
     consumedKeys: new Set(set.consumedKeys),
+    commentedKeys: new Set(set.commentedKeys),
   };
 }
 
@@ -102,6 +106,8 @@ const SIMPLE_VARIABLE_RE =
   /^\$(?:\{([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*)\}|([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*))$/u;
 const CATALOG_OPTION_PARAMETER_RE = /^(?:a(?:sql)?)?options$/i;
 const OPTION_KEY_RE = /^[A-Za-z0-9_-]+$/;
+export const COMMENTED_OPTION_HANDLER_REASON =
+  '; код обработки опции в\u00a0методе закомментирован';
 const MAX_ANALYSIS_PASSES = 5;
 
 function readBalanced(text: string, openIndex: number): { content: string; end: number } | undefined {
@@ -529,6 +535,98 @@ interface MethodAnalysisState {
   result: OptionSet;
 }
 
+function optionKeysInComment(content: string, names: string[]): Set<string> {
+  const keys = new Set<string>();
+  const skipSpace = (from: number): number => {
+    let index = from;
+    while (content[index] === ' ' || content[index] === '\t') index++;
+    return index;
+  };
+  const readKey = (from: number): { key: string; end: number } | undefined => {
+    let index = from;
+    while (index < content.length && isOptionKeyCharCode(content.charCodeAt(index))) index++;
+    if (index === from) return undefined;
+    return { key: content.slice(from, index), end: index };
+  };
+  const containsKey = (pos: number): { key: string; end: number } | undefined => {
+    let index = skipSpace(pos + 'contains'.length);
+    if (content[index] !== '[' && content[index] !== '(' && content[index] !== '{') {
+      return undefined;
+    }
+    index = skipSpace(index + 1);
+    if (content[index] === '"' || content[index] === "'") index++;
+    return readKey(index);
+  };
+  for (let i = 0; i < content.length; i++) {
+    const ch = content[i];
+    if (ch !== '$' && ch !== '^') continue;
+    let pos = i + 1;
+    if (content[pos] === '{') {
+      const close = content.indexOf('}', pos + 1);
+      if (close < 0) continue;
+      const candidate = content.slice(pos + 1, close);
+      if (!names.includes(candidate)) continue;
+      pos = close + 1;
+    } else {
+      const name = names.find((candidate) => content.startsWith(candidate, pos));
+      if (!name) continue;
+      pos += name.length;
+    }
+    if (content[pos] !== '.') continue;
+    pos++;
+    if (content.startsWith('contains', pos)) {
+      const parsedContains = containsKey(pos);
+      if (parsedContains) {
+        keys.add(parsedContains.key);
+        i = parsedContains.end - 1;
+        continue;
+      }
+      const afterContains = skipSpace(pos + 'contains'.length);
+      if (content[afterContains] === '[' || content[afterContains] === '(' || content[afterContains] === '{') {
+        continue;
+      }
+    }
+    const parsed = readKey(pos);
+    if (parsed) {
+      keys.add(parsed.key);
+      i = parsed.end - 1;
+    }
+  }
+  return keys;
+}
+
+function commentedOptionKeys(
+  file: IndexedFile,
+  method: MethodDeclaration,
+  names: Set<string>,
+): Set<string> {
+  const keys = new Set<string>();
+  const orderedNames = [...names]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  if (orderedNames.length === 0) return keys;
+  const tokens = file.parse.tokens;
+  let low = 0;
+  let high = tokens.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (tokens[middle]!.start < method.range.start) low = middle + 1;
+    else high = middle;
+  }
+  for (let index = low; index < tokens.length; index++) {
+    const token = tokens[index]!;
+    if (token.start > method.range.end) break;
+    if (token.kind !== 'comment') continue;
+    if (token.role !== 'line' && token.role !== 'expression') continue;
+    if (token.end > method.range.end) continue;
+    const content = token.text.replace(/[\r\n]+$/, '');
+    if (content.startsWith('##')) continue;
+    if (isNolintDirectiveLine(content)) continue;
+    for (const key of optionKeysInComment(content, orderedNames)) keys.add(key);
+  }
+  return keys;
+}
+
 function analyzeMethodBody(
   project: ProjectIndex,
   declaration: ProjectMethodDeclaration,
@@ -768,6 +866,9 @@ function analyzeMethodBody(
     }
     if (!changed) break;
   }
+  for (const key of commentedOptionKeys(file, method, trackedNames())) {
+    state.result.commentedKeys.add(key);
+  }
 }
 
 function resolveCatalogCall(
@@ -932,6 +1033,7 @@ export function resolveCallOptionModel(
         false,
       );
       mergeOptionSet(options, targetOptions);
+      for (const key of targetOptions.commentedKeys) options.commentedKeys.add(key);
     }
   } else {
     const found = resolveCatalogCall(project, call, resolved);
@@ -1145,6 +1247,7 @@ function computeLocalHashKeys(
       open: state.open,
       literalKeys: state.literalKeys,
       consumedKeys: state.consumedKeys,
+      commentedKeys: new Set(),
     });
   }
   return result;

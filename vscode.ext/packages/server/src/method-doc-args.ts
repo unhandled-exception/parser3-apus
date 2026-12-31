@@ -6,7 +6,11 @@ import {
 } from './doc-comments';
 import { isNolintDirectiveLine } from './nolint-line';
 import { IndexedFile, ProjectIndex, ProjectMethodDeclaration } from './project';
-import { isOptionParameter, resolveOptionUsage } from './options';
+import {
+  COMMENTED_OPTION_HANDLER_REASON,
+  isOptionParameter,
+  resolveOptionUsage,
+} from './options';
 import { suggestIdentifier } from './typo-suggest';
 import {
   collectBracketIdentifiers,
@@ -111,12 +115,13 @@ export function methodDocArgsDiagnostics(
       if (optionSet.open) continue;
       if (optionSet.keys.has(parsed.optionKey)) continue;
       const suggestion = suggestIdentifier(parsed.optionKey, optionSet.keys.keys());
+      const commented = optionSet.commentedKeys.has(parsed.optionKey);
       items.push({
         range: {
           start: line.start + parsed.optionKeyStart,
           end: line.start + parsed.optionKeyEnd,
         },
-        message: `Метод @${method.name} не читает и\u00a0не пробрасывает опцию из комментария «${parsed.paramName}.${parsed.optionKey}»`,
+        message: `Метод @${method.name} не читает и\u00a0не пробрасывает опцию из комментария «${parsed.paramName}.${parsed.optionKey}»${commented ? COMMENTED_OPTION_HANDLER_REASON : ''}`,
         ...(suggestion ? { data: { suggestion } } : {}),
       });
     }

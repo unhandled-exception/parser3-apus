@@ -115,6 +115,7 @@ function createSyntheticWorkspace() {
   callOptionChecks.push(
     '  ^self.consume[$.unknownBench(1)]',
     '  ^self.consume[$.otp0(1)]',
+    '  ^self.commented[$.skipHeader(1)]',
     '  ^curl:options[$.http_versoin(1)]',
     '  ^self.sut.new[$.fiel0(1)]',
     '  $aOptions.benchOptio',
@@ -160,6 +161,10 @@ function createSyntheticWorkspace() {
       '  $aOptions.opt0',
       '  $aOptions.opt1',
       '  $aOptions.opt2',
+      '  $result[ok]',
+      '@commented[aOptions]',
+      '## aOptions.skipHeader — benchmark option.',
+      '# $aOptions.skipHeader',
       '  $result[ok]',
       '@run[aOptions]',
       '## aOptions.benchOption — benchmark option.',
