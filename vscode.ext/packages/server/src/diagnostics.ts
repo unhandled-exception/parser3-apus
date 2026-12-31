@@ -116,6 +116,8 @@ export const SUPPRESSIBLE_RULES: ReadonlySet<DiagnosticRuleId> = new Set(
 
 export const DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES: readonly string[] = ['pf', 'aql'];
 
+const UPPERCASE_UNICODE_LETTER_RE = /\p{Lu}/u;
+
 export function normalizeMethodDocMarkerClassPrefixes(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const prefixes: string[] = [];
@@ -969,17 +971,18 @@ function methodDocMarkerDiagnostics(
   classPrefixes: readonly string[],
 ): RuleItem[] {
   const items: RuleItem[] = [];
+  const declaredClasses = new Set(file.parse.symbols.classes.map((decl) => decl.name));
   const strictByClass = new Map<string, boolean>();
   const isStrict = (className: string): boolean => {
     let strict = strictByClass.get(className);
     if (strict !== undefined) return strict;
     strict =
       classPrefixes.length > 0 &&
-      file.parse.symbols.classes.some((decl) => decl.name === className) &&
+      declaredClasses.has(className) &&
       classPrefixes.some((prefix) => {
         if (!prefix || !className.startsWith(prefix)) return false;
         const next = className[prefix.length];
-        return next !== undefined && /\p{Lu}/u.test(next);
+        return next !== undefined && UPPERCASE_UNICODE_LETTER_RE.test(next);
       });
     strictByClass.set(className, strict);
     return strict;
@@ -1982,9 +1985,7 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   emitRule('method-doc-marker', () =>
     methodDocMarkerDiagnostics(
       file,
-      context.methodDocMarkerClassPrefixes === undefined
-        ? DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES
-        : normalizeMethodDocMarkerClassPrefixes(context.methodDocMarkerClassPrefixes),
+      context.methodDocMarkerClassPrefixes ?? DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
     ),
   );
   emitRule('method-doc-args', () => methodDocArgsDiagnostics(file, project));

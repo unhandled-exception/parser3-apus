@@ -41,8 +41,8 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
 `{ "diagnostics": { "rules": { "<rule>": "off" | "warning" | "information" }, "methodDocMarkerClassPrefixes": ["pf", "aql"] } }`
 и обновляются уведомлением `workspace/didChangeConfiguration` с той же формой
 `settings`. Необязательный `methodDocMarkerClassPrefixes` задаёт префиксы
-классов для строгого режима проверки маркеров документации; пустой список его
-отключает.
+классов для строгого режима проверки маркеров документации; пустой список
+отключает строгий режим.
 
 Описание правил, исключений, быстрых исправлений и директив `# nolint` — в
 [разделе «Проверки и быстрые исправления»](../../README.md#проверки-и-быстрые-исправления)

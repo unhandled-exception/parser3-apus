@@ -34,7 +34,7 @@ import {
   damerauLevenshtein,
   diagnosticRuleSettingsFor,
 } from './diagnostics';
-import { methodDocMarkerCandidateLines } from './doc-comments';
+import { methodDocMarkerFixLines } from './doc-comments';
 import { getNolintQuickFixInsertions } from './nolint';
 import type { NolintZoneKind } from './nolint';
 import { CancellationCheck } from './util';
@@ -771,7 +771,7 @@ function methodDocMarkerQuickFix(
   if (file.text.slice(range.start, range.end) !== '#') return undefined;
   const method = file.parse.enclosingMethod(range.start);
   if (!method || method.implicitMain) return undefined;
-  const markerLines = methodDocMarkerCandidateLines(file, method);
+  const markerLines = methodDocMarkerFixLines(file, method);
   if (!markerLines.some((line) => line.start === range.start)) return undefined;
   return {
     title:

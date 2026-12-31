@@ -125,7 +125,7 @@ function singleHashMarkerLines(lines: TextLine[]): TextLine[] {
   );
 }
 
-export function methodDocMarkerCandidateLines(
+export function methodDocMarkerFixLines(
   file: IndexedFile,
   method: MethodDeclaration,
 ): TextLine[] {
