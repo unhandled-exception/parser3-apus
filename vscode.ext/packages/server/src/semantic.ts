@@ -95,6 +95,20 @@ function layerPriority(origin: string): number {
   return 1;
 }
 
+function parameterForCatalogIndex(
+  call: CallSite,
+  index: number,
+  matches: (parameter: CallSite['parameters'][number]) => boolean,
+): CallSite['parameters'][number] | undefined {
+  const direct = call.parameters[index];
+  if (direct && matches(direct)) return direct;
+  const argument = call.arguments[index];
+  if (!argument) return undefined;
+  return call.parameters.find(
+    (parameter) => parameter.argument === argument && matches(parameter),
+  );
+}
+
 function receiverSpecificity(receiver: { kind: string }): number {
   if (receiver.kind === 'class' || receiver.kind === 'object' || receiver.kind === 'main') return 2;
   return 1;
@@ -479,50 +493,70 @@ export function computeSemanticTokens(
             return true;
           })();
           if (!receiverMatches) continue;
-          const arg = call.arguments[match.body.argumentIndex];
-          if (!arg) continue;
-          if (match.body.syntax === 'code-block' && arg.syntax !== 'curly') continue;
-          if (match.body.syntax === 'square' && arg.syntax !== 'square') continue;
-          if (
-            match.body.syntax === 'string' &&
-            !(arg.syntax === 'square' || arg.syntax === 'round')
-          ) {
-            continue;
-          }
-          if (match.body.syntax === 'either' && !['curly', 'square', 'round'].includes(arg.syntax)) {
-            continue;
-          }
+          const bodySyntax = match.body.syntax;
+          const primary = parameterForCatalogIndex(
+            call,
+            match.body.argumentIndex,
+            (parameter) => {
+              if (bodySyntax === 'code-block') return parameter.syntax === 'curly';
+              if (bodySyntax === 'square') return parameter.syntax === 'square';
+              if (bodySyntax === 'string') {
+                return parameter.syntax === 'square' || parameter.syntax === 'round';
+              }
+              return ['curly', 'square', 'round'].includes(parameter.syntax);
+            },
+          );
+          if (!primary) continue;
           if (match.body.guard) {
-            const guardArg = call.arguments[match.body.guard.argumentIndex];
-            if (
-              !guardArg ||
-              !guardArg.isLiteral ||
-              guardArg.literalText === undefined ||
-              !match.body.guard.values.includes(guardArg.literalText.trim())
-            ) {
-              continue;
+            const guard = match.body.guard;
+            const guardParameter = parameterForCatalogIndex(
+              call,
+              guard.argumentIndex,
+              (parameter) =>
+                parameter.literalText !== undefined &&
+                guard.values.includes(parameter.literalText.trim()),
+            );
+            if (!guardParameter) continue;
+          }
+          const bodyParameters = [primary];
+          if (
+            match.body.syntax === 'square' &&
+            (primary.optionEntries?.length ?? 0) === 0
+          ) {
+            for (let index = primary.index + 1; index < call.parameters.length; index++) {
+              const next = call.parameters[index]!;
+              if (next.syntax !== 'square' || (next.optionEntries?.length ?? 0) > 0) break;
+              bodyParameters.push(next);
             }
           }
           if (match.body.requireSqlLike) {
-            const bodyProjection = buildProjection(parse, arg.contentRange.start, arg.contentRange.end);
+            const sqlLike = bodyParameters.some((parameter) =>
+              looksLikeSqlSelectList(
+                buildProjection(parse, parameter.contentRange.start, parameter.contentRange.end),
+              ),
+            );
             if (
-              !looksLikeSqlSelectList(bodyProjection) &&
+              !sqlLike &&
               !callHasSqlOptionEntries(call, sqlOptionKeysByMethod.get(call.methodName) ?? new Set())
             ) {
               continue;
             }
           }
-          catalogMatchedBodyRanges.add(`${arg.contentRange.start}:${arg.contentRange.end}`);
-          addRegion(arg.contentRange.start, arg.contentRange.end, {
-            start: arg.contentRange.start,
-            end: arg.contentRange.end,
-            dialect: rule.sql.dialect ?? defaultDialect,
-            mode: rule.sql.mode,
-            originPriority: layerPriority(rule.origin),
-            specificity: receiverSpecificity(rec),
-            confidencePriority: rule.confidence === 'exact' ? 2 : 1,
-            source: rule.id,
-          });
+          for (const parameter of bodyParameters) {
+            catalogMatchedBodyRanges.add(
+              `${parameter.contentRange.start}:${parameter.contentRange.end}`,
+            );
+            addRegion(parameter.contentRange.start, parameter.contentRange.end, {
+              start: parameter.contentRange.start,
+              end: parameter.contentRange.end,
+              dialect: rule.sql.dialect ?? defaultDialect,
+              mode: rule.sql.mode,
+              originPriority: layerPriority(rule.origin),
+              specificity: receiverSpecificity(rec),
+              confidencePriority: rule.confidence === 'exact' ? 2 : 1,
+              source: rule.id,
+            });
+          }
         }
       } else {
         const match = rule.match;
@@ -560,13 +594,13 @@ export function computeSemanticTokens(
       for (const call of parse.symbols.calls) {
         const heuristic = matchHeuristicSql(call, parse);
         if (!heuristic) continue;
-        const arg = call.arguments[heuristic.argumentIndex];
-        if (!arg) continue;
-        const key = `${arg.contentRange.start}:${arg.contentRange.end}`;
+        const parameter = call.parameters[heuristic.argumentIndex];
+        if (!parameter) continue;
+        const key = `${parameter.contentRange.start}:${parameter.contentRange.end}`;
         if (catalogMatchedBodyRanges.has(key) || regions.has(key)) continue;
-        addRegion(arg.contentRange.start, arg.contentRange.end, {
-          start: arg.contentRange.start,
-          end: arg.contentRange.end,
+        addRegion(parameter.contentRange.start, parameter.contentRange.end, {
+          start: parameter.contentRange.start,
+          end: parameter.contentRange.end,
           dialect: defaultDialect,
           mode: heuristic.mode,
           originPriority: 0,
@@ -613,10 +647,10 @@ export function computeLocalSemanticTokens(file: IndexedFile): number[] {
   for (const call of parse.symbols.calls) {
     const heuristic = matchHeuristicSql(call, parse);
     if (!heuristic) continue;
-    const arg = call.arguments[heuristic.argumentIndex];
-    if (!arg) continue;
-    const start = arg.contentRange.start;
-    const end = arg.contentRange.end;
+    const parameter = call.parameters[heuristic.argumentIndex];
+    if (!parameter) continue;
+    const start = parameter.contentRange.start;
+    const end = parameter.contentRange.end;
     if (end <= start) continue;
     const projection = buildProjection(parse, start, end);
     for (const token of lexSqlProjection(projection, 'any')) {

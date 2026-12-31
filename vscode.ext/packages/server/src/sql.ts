@@ -577,10 +577,10 @@ export function matchHeuristicSql(call: CallSite, parseResult: ParseResult): Heu
   if (['create', 'append', 'push', 'insert'].includes(methodLower) && call.callSyntax === 'constructor') {
     return undefined;
   }
-  // Только вызов, тело которого (аргумент 0) — code-блок.
-  const argIndex = call.arguments[0]?.syntax === 'curly' ? 0 : -1;
+  // Только вызов, тело которого (параметр 0) — code-блок.
+  const argIndex = call.parameters[0]?.syntax === 'curly' ? 0 : -1;
   if (argIndex < 0) return undefined;
-  const arg = call.arguments[argIndex];
+  const arg = call.parameters[argIndex]!;
   const projection = buildProjection(parseResult, arg.contentRange.start, arg.contentRange.end);
   const prefixUnits = projection.units.slice(0, projection.firstHole);
   let prefix = '';

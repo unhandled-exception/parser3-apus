@@ -74,5 +74,10 @@
   { "id": "sql-apply-taint-other-call-hole", "code": "^apply-taint[sql][SELECT x FROM t ^self.other{UPDATE y}]", "sql": true, "keywords": ["select", "from"], "forbidKeywords": ["update"] },
   { "id": "sql-branch-separator", "code": "^apply-taint[sql][SELECT x FROM t WHERE ^if($a){UP}{DATE}]", "sql": true, "keywords": ["select", "from", "where"], "forbidKeywords": ["update"] },
   { "id": "sql-false-router-assign-where", "code": "^router.assign[$.where[(short|full)]]", "sql": false },
-  { "id": "sql-false-compile-pattern-where", "code": "^compilePattern[$.where[x]]", "sql": false }
+  { "id": "sql-false-compile-pattern-where", "code": "^compilePattern[$.where[x]]", "sql": false },
+  { "id": "sql-apply-taint-sql-semicolon", "code": "^apply-taint[sql;SELECT id FROM users WHERE active = 1]", "sql": true, "keywords": ["select", "from", "where"] },
+  { "id": "sql-pf2-as-context-round", "code": "^self.asContext(\"where\"){ $a = $b AND $c = 1 }", "sql": true, "keywords": ["and"], "tokens": [{ "type": "operator", "text": "=" }] },
+  { "id": "sql-pf2-as-context-round-other-not-sql", "code": "^self.asContext(\"other\"){ SELECT 1 }", "sql": false },
+  { "id": "sql-pf2-orm-aggregate-split-groups", "code": "^ct.aggregate[_fields(id)][count(*) as cnt][$.groupBy[$.id[]]]", "sql": true, "keywords": ["as"] },
+  { "id": "sql-lib-legacy-split-before-body", "code": "^oSql.sql[x;table]{SELECT * FROM t}[$.limit(10)]", "sql": true, "keywords": ["select", "from"] }
 ]

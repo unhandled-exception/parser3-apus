@@ -1,4 +1,4 @@
-import { CallSite, ParseResult, Range } from '@parser3-apus/parser';
+import { CallParameter, CallSite, ParseResult, Range } from '@parser3-apus/parser';
 
 export interface ForeachVariableBinding {
   name: string;
@@ -15,50 +15,17 @@ export interface ForeachScope {
 
 const FOREACH_NAME = /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/;
 
-export function splitTopLevelSemicolon(text: string): Array<{ text: string; start: number; end: number }> {
-  const parts: Array<{ text: string; start: number; end: number }> = [];
-  let start = 0;
-  let depth = 0;
-  let quote: string | undefined;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (ch === '^') {
-      i++;
-      continue;
-    }
-    if (quote) {
-      if (ch === quote) quote = undefined;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
-    if (ch === '(' || ch === '[' || ch === '{') depth++;
-    else if (ch === ')' || ch === ']' || ch === '}') depth = Math.max(0, depth - 1);
-    else if (ch === ';' && depth === 0) {
-      parts.push({ text: text.slice(start, i), start, end: i });
-      start = i + 1;
-    }
-  }
-  parts.push({ text: text.slice(start), start, end: text.length });
-  return parts;
-}
-
-function trimmedBinding(
-  baseOffset: number,
-  part: { text: string; start: number; end: number },
+export function parameterVariableBinding(
+  text: string,
+  parameter: CallParameter,
   kind: 'key' | 'value',
 ): ForeachVariableBinding | undefined {
-  const trimmed = part.text.trim();
+  const raw = text.slice(parameter.range.start, parameter.range.end);
+  const trimmed = raw.trim();
   if (!trimmed || !FOREACH_NAME.test(trimmed)) return undefined;
-  const leading = part.text.length - part.text.trimStart().length;
-  const start = baseOffset + part.start + leading;
-  return {
-    name: trimmed,
-    range: { start, end: start + trimmed.length },
-    kind,
-  };
+  const leading = raw.length - raw.trimStart().length;
+  const start = parameter.range.start + leading;
+  return { name: trimmed, range: { start, end: start + trimmed.length }, kind };
 }
 
 export function collectForeachScopes(parsed: ParseResult, text: string): ForeachScope[] {
@@ -66,20 +33,23 @@ export function collectForeachScopes(parsed: ParseResult, text: string): Foreach
   for (const call of parsed.symbols.calls) {
     if (call.methodName !== 'foreach' || call.callSyntax !== 'method') continue;
     if (!call.receiverSegments || call.receiverSegments.length === 0) continue;
-    if (call.arguments.length < 2) continue;
-    const namesArg = call.arguments[0]!;
-    const bodyArg = call.arguments[1]!;
-    if (namesArg.syntax !== 'square' || bodyArg.syntax !== 'curly') continue;
-    const namesText = text.slice(namesArg.contentRange.start, namesArg.contentRange.end);
-    const parts = splitTopLevelSemicolon(namesText);
-    const key = trimmedBinding(namesArg.contentRange.start, parts[0]!, 'key');
-    const value = parts[1]
-      ? trimmedBinding(namesArg.contentRange.start, parts[1], 'value')
+    const bodyIndex = call.parameters.findIndex(
+      (parameter) => parameter.syntax === 'curly',
+    );
+    if (bodyIndex < 0) continue;
+    const body = call.parameters[bodyIndex]!;
+    const names = call.parameters
+      .slice(0, bodyIndex)
+      .filter((parameter) => parameter.syntax === 'square');
+    if (names.length === 0) continue;
+    const key = names[0] ? parameterVariableBinding(text, names[0], 'key') : undefined;
+    const value = names[1]
+      ? parameterVariableBinding(text, names[1], 'value')
       : undefined;
     if (!key && !value) continue;
     scopes.push({
       call,
-      bodyRange: bodyArg.contentRange,
+      bodyRange: body.contentRange,
       ...(key ? { key } : {}),
       ...(value ? { value } : {}),
     });

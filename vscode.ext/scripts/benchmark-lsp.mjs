@@ -549,6 +549,34 @@ async function main() {
     console.log(
       `untainted-html fixture diagnostics: ${untaintedDiagnostics.length}`,
     );
+    const taintPath = path.join(fixture.roots[0], 'src/untainted_taint.pt');
+    const taintText = [
+      '@main[aData]',
+      '  $lStr[^taint[^json:string[$aData;$.indent(true)]]]',
+      '  <div>$lStr</div>',
+      '  <div>^taint[html;$lData]</div>',
+      '  <div>^taint[html][^json:string[$aData]]</div>',
+      '  <div>^taint[$lData]</div>',
+      '  <div>^apply-taint[html][^json:string[$aData]]</div>',
+      '  <div>^untaint[html]{^json:string[$aData]}</div>',
+      '  <div>^taint[html]{^json:string[$aData]}</div>',
+      '',
+    ].join('\n');
+    const taintFile = {
+      path: taintPath,
+      uri: pathToFileURL(taintPath).href,
+      text: taintText,
+      parse: parse(taintText, { file: taintPath }),
+      external: false,
+    };
+    const taintDiagnostics = await measure(
+      'collectDiagnostics(untainted-html taint fixture)',
+      () => collectDiagnostics({ file: taintFile, rules: untaintedRules }),
+      repeats,
+    );
+    console.log(
+      `untainted-html taint fixture diagnostics: ${taintDiagnostics.length}`,
+    );
     const methodDocPath = path.join(fixture.roots[0], 'src/method_doc_bench.p');
     const methodDocText = [
       '@CLASS',

@@ -16,7 +16,7 @@ import { findMethod as findCatalogMethod } from '@parser3-apus/catalog';
 import {
   ForeachScope,
   collectForeachScopes,
-  splitTopLevelSemicolon,
+  parameterVariableBinding,
 } from './foreach';
 import {
   IndexedFile,
@@ -24,11 +24,11 @@ import {
   ProjectIndex,
   StaticValue,
 } from './project';
+import { callParameterRanges } from './call-parameters';
 import { isMethodDocMarkerStrictClass, methodDocMarkerLines } from './doc-comments';
 import { analyzeNolint } from './nolint';
 import { methodDocArgsDiagnostics } from './method-doc-args';
 import {
-  callArgumentRanges,
   isRenderHashArgument,
   literalHashOptionKeys,
   parseSimpleVariableName,
@@ -237,8 +237,9 @@ const CONTROL_FLOW_CALLS = new Set([
   'try',
 ]);
 
-const UNTAINTED_HTML_MESSAGE =
-  'Результат ^json:string не экранируется автоматически при выводе в HTML; оберните его в ^taint[html][…] или ^apply-taint[html][…], если в данных может быть разметка';
+function untaintedHtmlMessage(callHead: string): string {
+  return `Результат ${callHead} попадает в HTML без экранирования; оберните его в ^taint[…] или ^taint[html][…], если в данных может быть разметка`;
+}
 
 export interface DiagnosticsContext {
   file: IndexedFile;
@@ -551,30 +552,22 @@ function collectSelectBindings(parsed: ParseResult, text: string): ForeachScope[
   for (const call of parsed.symbols.calls) {
     if (call.methodName !== 'select' || call.callSyntax !== 'method') continue;
     if (!call.receiverSegments || call.receiverSegments.length === 0) continue;
-    if (call.arguments.length < 2) continue;
-    const namesArg = call.arguments[0];
-    const bodyArg = call.arguments[1];
-    if (!namesArg || !bodyArg) continue;
-    if (namesArg.syntax !== 'square' || bodyArg.syntax !== 'round') continue;
-    const namesText = text.slice(namesArg.contentRange.start, namesArg.contentRange.end);
-    const parts = splitTopLevelSemicolon(namesText);
-    const binding = (index: number, kind: 'key' | 'value') => {
-      const part = parts[index];
-      if (!part) return undefined;
-      const trimmed = part.text.trim();
-      if (!trimmed || !/^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(trimmed)) {
-        return undefined;
-      }
-      const leading = part.text.length - part.text.trimStart().length;
-      const start = namesArg.contentRange.start + part.start + leading;
-      return { name: trimmed, range: { start, end: start + trimmed.length }, kind };
-    };
-    const key = binding(0, 'key');
-    const value = binding(1, 'value');
+    const body = call.parameters.find((parameter) => parameter.syntax === 'round');
+    if (!body) continue;
+    const names = call.parameters
+      .filter(
+        (parameter) => parameter.syntax === 'square' && parameter.index < body.index,
+      )
+      .slice(0, 2);
+    if (names.length === 0) continue;
+    const key = names[0] ? parameterVariableBinding(text, names[0], 'key') : undefined;
+    const value = names[1]
+      ? parameterVariableBinding(text, names[1], 'value')
+      : undefined;
     if (!key && !value) continue;
     scopes.push({
       call,
-      bodyRange: bodyArg.contentRange,
+      bodyRange: body.contentRange,
       ...(key ? { key } : {}),
       ...(value ? { value } : {}),
     });
@@ -627,12 +620,9 @@ function collectMethodLocalInfos(
         (call.receiverKind === 'main' && call.methodName === 'for') ||
         (call.callSyntax === 'method' && call.methodName === 'for')
       ) {
-        const arg = call.arguments[0];
-        if (arg && arg.syntax === 'square') {
-          const raw = text
-            .slice(arg.contentRange.start, arg.contentRange.end)
-            .trim();
-          const name = splitTopLevelSemicolon(raw)[0]?.text.trim();
+        const parameter = call.parameters[0];
+        if (parameter && parameter.syntax === 'square') {
+          const name = text.slice(parameter.range.start, parameter.range.end).trim();
           if (name && /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(name)) {
             localNames.add(name);
             if (!writeRanges.has(name)) writeRanges.set(name, []);
@@ -643,19 +633,31 @@ function collectMethodLocalInfos(
         !CONTROL_FLOW_CALLS.has(call.methodName) &&
         !['ifdef', 'ifndef', 'process', 'eval', 'unsafe'].includes(call.methodName)
       ) {
-        for (let i = 1; i < call.arguments.length; i++) {
-          const bodyArg = call.arguments[i];
-          const namesArg = call.arguments[i - 1];
-          if (!bodyArg || !namesArg) continue;
-          if (bodyArg.syntax !== 'curly' || namesArg.syntax !== 'square') continue;
-          const raw = text.slice(namesArg.contentRange.start, namesArg.contentRange.end);
-          if (!CALL_NAME_LIST.test(raw)) continue;
-          for (const part of splitTopLevelSemicolon(raw)) {
-            const name = part.text.trim();
-            if (!name) continue;
-            localNames.add(name);
-            if (!writeRanges.has(name)) writeRanges.set(name, []);
+        // Список имён перед code-блоком — ключ и значение, как в foreach;
+        // прежний CALL_NAME_LIST принимал не более двух имён. Предел общий
+        // для `[a;b]` и `[a][b]`, длинный список аргументов имён не задаёт.
+        const names: string[] = [];
+        let squareRun = 0;
+        for (const parameter of call.parameters) {
+          if (parameter.syntax === 'square') {
+            const name = text.slice(parameter.range.start, parameter.range.end).trim();
+            if (CALL_NAME_LIST.test(name)) {
+              squareRun++;
+              if (name) names.push(name);
+            } else {
+              names.length = 0;
+              squareRun = 0;
+            }
+            continue;
           }
+          if (parameter.syntax === 'curly' && squareRun > 0 && squareRun <= 2) {
+            for (const name of names) {
+              localNames.add(name);
+              if (!writeRanges.has(name)) writeRanges.set(name, []);
+            }
+          }
+          names.length = 0;
+          squareRun = 0;
         }
       }
     }
@@ -707,14 +709,11 @@ function hasDynamicPropertiesInFile(parsed: ParseResult, className: string): boo
     ) {
       continue;
     }
-    const arg = call.arguments[0];
-    const rawLiteral = arg?.literalText;
-    const literal = rawLiteral
-      ? splitTopLevelSemicolon(rawLiteral)[0]?.text.trim()
-      : undefined;
+    const parameter = call.parameters[0];
+    const literal = parameter?.literalText?.trim();
     if (
-      !arg ||
-      (arg.syntax !== 'square' && arg.syntax !== 'curly') ||
+      !parameter ||
+      (parameter.syntax !== 'square' && parameter.syntax !== 'curly') ||
       !literal ||
       !/^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(literal)
     ) {
@@ -786,35 +785,12 @@ interface FlattenedCallArgument {
 }
 
 function flattenCallArguments(file: IndexedFile, call: CallSite): FlattenedCallArgument[] {
-  const result: FlattenedCallArgument[] = [];
-  for (const argument of call.arguments) {
-    if (argument.syntax === 'curly') {
-      const raw = file.text.slice(argument.contentRange.start, argument.contentRange.end);
-      const text = raw.trim();
-      const leading = raw.length - raw.trimStart().length;
-      const start = argument.contentRange.start + leading;
-      result.push({
-        index: result.length,
-        text,
-        syntax: 'curly',
-        range: { start, end: start + text.length },
-      });
-      continue;
-    }
-    const raw = file.text.slice(argument.contentRange.start, argument.contentRange.end);
-    for (const part of splitTopLevelSemicolon(raw)) {
-      const text = part.text.trim();
-      const leading = part.text.length - part.text.trimStart().length;
-      const start = argument.contentRange.start + part.start + leading;
-      result.push({
-        index: result.length,
-        text,
-        syntax: argument.syntax,
-        range: { start, end: start + text.length },
-      });
-    }
-  }
-  return result;
+  return call.parameters.map((parameter) => ({
+    index: parameter.index,
+    text: file.text.slice(parameter.range.start, parameter.range.end),
+    syntax: parameter.syntax,
+    range: parameter.range,
+  }));
 }
 
 function callerScopesForFile(
@@ -1335,9 +1311,12 @@ function hasDefaultGetterInFile(parsed: ParseResult, className: string): boolean
         continue;
       }
       if (call.methodName !== 'assignModule') continue;
-      for (const arg of call.arguments) {
-        if (arg.syntax !== 'square') continue;
-        const content = parsed.text.slice(arg.contentRange.start, arg.contentRange.end);
+      for (const parameter of call.parameters) {
+        if (parameter.syntax !== 'square') continue;
+        const content = parsed.text.slice(
+          parameter.contentRange.start,
+          parameter.contentRange.end,
+        );
         const at = content.lastIndexOf('@');
         const moduleClass = (at >= 0 ? content.slice(at + 1) : content)
           .split('::')[0]!
@@ -1426,10 +1405,9 @@ function optionKeyDiagnostics(
       call.methodName,
     );
     if (dataIndex === undefined && !isOrderCall) continue;
-    for (let argIndex = 0; argIndex < call.arguments.length; argIndex++) {
-      const arg = call.arguments[argIndex]!;
-      for (const entry of arg.optionEntries ?? []) {
-        if (dataIndex !== undefined && argIndex === dataIndex) {
+    for (const parameter of call.parameters) {
+      for (const entry of parameter.optionEntries ?? []) {
+        if (dataIndex !== undefined && parameter.index >= dataIndex) {
           compareOptionKey(
             project,
             receiverClasses,
@@ -1537,10 +1515,11 @@ function optionKeyDiagnostics(
     if (cached) return cached;
     const byVariable = new Map<string, Array<{ call: CallSite; argIndex: number }>>();
     for (const candidateCall of methodCalls(method)) {
-      const ranges = callArgumentRanges(file, candidateCall);
-      for (let argIndex = 0; argIndex < ranges.length; argIndex++) {
+      for (const parameter of candidateCall.parameters) {
+        if (parameter.syntax === 'curly') continue;
+        const argIndex = parameter.index;
         if (isRenderHashArgument(candidateCall, argIndex)) continue;
-        const argText = text.slice(ranges[argIndex]!.start, ranges[argIndex]!.end).trim();
+        const argText = text.slice(parameter.range.start, parameter.range.end).trim();
         const name = parseSimpleVariableName(argText);
         if (!name) continue;
         let entries = byVariable.get(name);
@@ -1588,7 +1567,7 @@ function optionKeyDiagnostics(
   };
   for (const call of parsed.symbols.calls) {
     if (!call.methodName) continue;
-    const argumentRanges = callArgumentRanges(file, call);
+    const argumentRanges = callParameterRanges(call);
     for (let argIndex = 0; argIndex < argumentRanges.length; argIndex++) {
       if (isRenderHashArgument(call, argIndex)) continue;
       const range = argumentRanges[argIndex]!;
@@ -1667,13 +1646,23 @@ function isJsonStringCall(call: CallSite): boolean {
 }
 
 function isHtmlTaintCall(call: CallSite): boolean {
-  if (call.methodName !== 'taint' && call.methodName !== 'apply-taint') return false;
-  const first = call.arguments[0];
-  if (!first || first.syntax !== 'square') return false;
-  const literal = first.literalText
-    ? splitTopLevelSemicolon(first.literalText)[0]?.text.trim()
-    : undefined;
-  return literal === 'html';
+  if (
+    call.receiverKind !== 'main' ||
+    call.callSyntax !== 'main' ||
+    call.methodName !== 'taint'
+  ) {
+    return false;
+  }
+  const parameters = call.parameters;
+  if (parameters.length === 1) {
+    return parameters[0]!.syntax === 'square';
+  }
+  if (parameters.length === 2) {
+    const [language, value] = parameters;
+    if (language!.syntax !== 'square' || value!.syntax !== 'square') return false;
+    return language!.literalText?.trim() === 'html';
+  }
+  return false;
 }
 
 function isInsideCallArgument(
@@ -1681,11 +1670,11 @@ function isInsideCallArgument(
   range: Range,
   syntax?: 'round' | 'square' | 'curly',
 ): boolean {
-  return call.arguments.some(
-    (argument) =>
-      (!syntax || argument.syntax === syntax) &&
-      argument.range.start <= range.start &&
-      argument.range.end >= range.end,
+  return call.parameters.some(
+    (parameter) =>
+      (!syntax || parameter.syntax === syntax) &&
+      parameter.contentRange.start <= range.start &&
+      parameter.contentRange.end >= range.end,
   );
 }
 
@@ -1763,6 +1752,27 @@ function enclosingCallForRange(parsed: ParseResult, range: Range): CallSite | un
   return best;
 }
 
+function readIsInsideSuppressingCall(
+  parsed: ParseResult,
+  occurrence: VariableOccurrence,
+): boolean {
+  for (const call of parsed.symbols.calls) {
+    if (call.range.start > occurrence.range.start || call.range.end < occurrence.range.end) {
+      continue;
+    }
+    if (isHtmlTaintCall(call) && isInsideCallArgument(call, occurrence.range)) {
+      return true;
+    }
+    if (
+      CONTROL_FLOW_CALLS.has(call.methodName) &&
+      isInsideCallArgument(call, occurrence.range, 'round')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function readIsOutputInTemplate(
   parsed: ParseResult,
   occurrence: VariableOccurrence,
@@ -1778,24 +1788,7 @@ function readIsOutputInTemplate(
   ) {
     return false;
   }
-  for (const call of parsed.symbols.calls) {
-    if (call.range.start > occurrence.range.start || call.range.end < occurrence.range.end) {
-      continue;
-    }
-    if (
-      isHtmlTaintCall(call) &&
-      isInsideCallArgument(call, occurrence.range)
-    ) {
-      return false;
-    }
-    if (
-      CONTROL_FLOW_CALLS.has(call.methodName) &&
-      isInsideCallArgument(call, occurrence.range, 'round')
-    ) {
-      return false;
-    }
-  }
-  return true;
+  return !readIsInsideSuppressingCall(parsed, occurrence);
 }
 
 function variableReadsInOutput(
@@ -1825,6 +1818,7 @@ function variableReadsInOutput(
       if (readIsOutputInTemplate(parsed, occurrence)) return true;
       continue;
     }
+    if (readIsInsideSuppressingCall(parsed, occurrence)) continue;
     if (enclosingConstructHasHtml(parsed, text, occurrence.range)) return true;
   }
   return false;
@@ -1852,6 +1846,9 @@ function untaintedHtmlDiagnostics(
       start: call.range.start,
       end: call.methodRange.end,
     };
+    const message = untaintedHtmlMessage(
+      text.slice(callRange.start, callRange.end),
+    );
     const enclosing = enclosingCallForRange(parsed, call.range);
     const inRoundCondition =
       !!enclosing &&
@@ -1874,11 +1871,13 @@ function untaintedHtmlDiagnostics(
           template,
           outputContext,
         );
-      if (output) items.push({ range: callRange, message: UNTAINTED_HTML_MESSAGE });
+      if (output) {
+        items.push({ range: callRange, message });
+      }
       continue;
     }
     if (template || enclosingConstructHasHtml(parsed, text, call.range)) {
-      items.push({ range: callRange, message: UNTAINTED_HTML_MESSAGE });
+      items.push({ range: callRange, message });
     }
   }
   return items;

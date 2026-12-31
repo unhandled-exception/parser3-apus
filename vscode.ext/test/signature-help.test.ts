@@ -240,8 +240,8 @@ describe('signature help', () => {
     ).toBe(2);
 
     const quoted = '^self.combined["a;b";second]';
-    expect(signatureAt(ws, uri, text, quoted, quoted.indexOf('a;b') + 1)).toBeNull();
-    expect(signatureAt(ws, uri, text, quoted, quoted.indexOf(';second') + 1)!.activeParameter).toBe(1);
+    expect(signatureAt(ws, uri, text, quoted, quoted.indexOf('a;b') + 1)?.activeParameter).toBe(0);
+    expect(signatureAt(ws, uri, text, quoted, quoted.indexOf(';second') + 1)!.activeParameter).toBe(2);
 
     const emptyArg = '^self.combined[first;;v]';
     expect(signatureAt(ws, uri, text, emptyArg, emptyArg.indexOf(';;') + 1)!.activeParameter).toBe(1);
