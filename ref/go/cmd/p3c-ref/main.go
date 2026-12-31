@@ -65,7 +65,7 @@ func runEncrypt(args []string) {
 	fs := flag.NewFlagSet("encrypt", flag.ExitOnError)
 	mode := fs.String("mode", "gcm", "gcm or cbc")
 	bits := fs.Int("bits", 256, "128, 192 or 256")
-	charset := fs.String("charset", "UTF-8", "payload charset")
+	charset := fs.String("charset", "", "payload charset (empty means UTF-8)")
 	sourceCharset := fs.String("source-charset", "UTF-8", "input charset")
 	dtype := fs.String("dtype", "string", "string, text or binary")
 	secret := fs.String("secret", "", "secret text")
@@ -84,7 +84,7 @@ func runEncrypt(args []string) {
 			fail("--iv must be hex")
 		}
 	}
-	secretBytes, err := apus.SecretBytes(*secret, *sourceCharset)
+	secretBytes, err := apus.EncodeSecret(*secret, *sourceCharset)
 	if err != nil {
 		fail(err.Error())
 	}
@@ -114,7 +114,7 @@ func runDecrypt(args []string) {
 	if *secret == "" {
 		fail("secret must not be empty")
 	}
-	secretBytes, err := apus.SecretBytes(*secret, *sourceCharset)
+	secretBytes, err := apus.EncodeSecret(*secret, *sourceCharset)
 	if err != nil {
 		fail(err.Error())
 	}
@@ -179,7 +179,7 @@ func runFixtures(args []string) {
 	}
 	add("gcm-256-text-1251", "gcm", 256, "WINDOWS-1251", "text", "101112131415161718191a1b", "Привет")
 	add("cbc-256-text-1251", "cbc", 256, "WINDOWS-1251", "text", "101112131415161718191a1b1c1d1e1f", "Привет")
-	add("cbc-256-binary", "cbc", 256, "UTF-8", "binary", "202122232425262728292a2b2c2d2e2f", "\x00\x01\x02\xff")
+	add("cbc-256-binary", "cbc", 256, "", "binary", "202122232425262728292a2b2c2d2e2f", "\x00\x01\x02\xff")
 
 	addNegative := func(name, token string) {
 		cases = append(cases, fixture{
@@ -224,6 +224,18 @@ func runFixtures(args []string) {
 	addNegative("neg-truncated", base64.RawURLEncoding.EncodeToString(baseRaw[:len(baseRaw)-1]))
 	addNegative("neg-extra-byte", base64.RawURLEncoding.EncodeToString(append(append([]byte{}, baseRaw...), 0)))
 	addNegative("neg-invalid-base64", "!!!")
+
+	text1251 := tokenByName("gcm-256-text-1251")
+	textRaw, _ := apus.DecodeToken(text1251)
+	lower := append([]byte{}, textRaw...)
+	copy(lower[10:22], []byte("windows-1251"))
+	addNegative("neg-lowercase-charset", base64.RawURLEncoding.EncodeToString(lower))
+
+	utf8Header := append([]byte{}, baseRaw[:10]...)
+	utf8Header = append(utf8Header, []byte("UTF-8")...)
+	utf8Header = append(utf8Header, baseRaw[10:]...)
+	utf8Header[9] = 5
+	addNegative("neg-utf8-header-charset", base64.RawURLEncoding.EncodeToString(utf8Header))
 
 	out, err := json.MarshalIndent(cases, "", "  ")
 	if err != nil {

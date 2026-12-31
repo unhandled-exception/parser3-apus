@@ -1,7 +1,11 @@
+import contextlib
+import io
 import json
 import os
+import tempfile
 import unittest
 
+import apus.crypto as crypto_module
 from apus.crypto import (
     Crypto, P3CError, aes_cbc_decrypt, aes_cbc_encrypt,
     aes_gcm_decrypt, aes_gcm_encrypt, decode_token, encode_token, hkdf_sha256,
@@ -114,8 +118,104 @@ class CryptoTest(unittest.TestCase):
         self.assertEqual(dtype, "binary")
 
     def test_binary_rejects_charset(self):
+        for charset in ("WINDOWS-1251", "UTF-8", "utf-8"):
+            with self.subTest(charset=charset):
+                with self.assertRaises(P3CError):
+                    self._encrypt(b"x", charset=charset, dtype="binary")
+
+    def test_empty_charset_is_utf8(self):
+        implicit = self._encrypt("Привет".encode("utf-8"), dtype="text")
+        explicit = self._encrypt("Привет".encode("utf-8"), charset="UTF-8", dtype="text")
+        self.assertEqual(implicit, explicit)
+
+    def test_header_charset_must_be_canonical(self):
+        token = self._encrypt(
+            "Привет".encode("utf-8"), charset="WINDOWS-1251",
+            source_charset="UTF-8", dtype="text")
+
+        raw = self._raw(token)
+        raw[10:22] = b"windows-1251"
         with self.assertRaises(P3CError):
-            self._encrypt(b"x", charset="WINDOWS-1251", dtype="binary")
+            self.crypto.token_info(self._token(raw))
+
+        raw = self._raw(self._encrypt())
+        raw[9] = 5
+        raw[10:10] = b"UTF-8"
+        with self.assertRaises(P3CError):
+            self.crypto.token_info(self._token(raw))
+
+    def test_token_info_and_unknown_headers(self):
+        token = self._encrypt()
+        info = self.crypto.token_info(token)
+        self.assertEqual(info.charset, "")
+        self.assertEqual(info.algo, 1)
+        raw = self._raw(token)
+        for offset in (4, 5):
+            broken = bytearray(raw)
+            broken[offset] = 3 if offset == 4 else 2
+            with self.subTest(offset=offset):
+                with self.assertRaises(P3CError):
+                    self.crypto.token_info(self._token(broken))
+
+    def test_secret_strict(self):
+        with self.assertRaises(P3CError):
+            self.crypto.aes_encrypt(b"x", b"\xff", iv=self.iv_gcm)
+        with self.assertRaises(P3CError):
+            self.crypto.aes_encrypt(
+                b"x", b"\x98", source_charset="WINDOWS-1251", iv=self.iv_gcm)
+        secret = "Привет".encode("cp1251")
+        token = self.crypto.aes_encrypt(
+            b"hello", secret, source_charset="WINDOWS-1251", iv=self.iv_gcm)
+        plain, _ = self.crypto.aes_decrypt(
+            token, secret, source_charset="WINDOWS-1251")
+        self.assertEqual(plain, b"hello")
+        with self.assertRaises(P3CError):
+            self.crypto.aes_decrypt(
+                token, b"\x98", source_charset="WINDOWS-1251")
+
+    def test_dead_helpers_removed(self):
+        for name in ("build_header", "build_envelope", "derive_key"):
+            self.assertFalse(hasattr(Crypto, name))
+        self.assertFalse(hasattr(crypto_module, "hkdf"))
+
+    def test_cli_missing_input_file(self):
+        missing = os.path.join(tempfile.gettempdir(), "no-such-apus-ref-input-file")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            status = cli.main([
+                "encrypt", "--secret", "test-secret",
+                "--in", missing, "--out", "-",
+            ])
+        self.assertEqual(status, 1)
+        self.assertIn("p3c:", stderr.getvalue())
+
+    def test_cli_secret_strict_and_empty_source_charset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = os.path.join(tmp, "plain.bin")
+            out = os.path.join(tmp, "token.b64")
+            with open(src, "wb") as handle:
+                handle.write(b"x")
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                status = cli.main([
+                    "encrypt", "--secret", "a🙂",
+                    "--source-charset", "WINDOWS-1251",
+                    "--in", src, "--out", out,
+                ])
+            self.assertEqual(status, 1)
+            self.assertIn("p3c:", stderr.getvalue())
+            status = cli.main([
+                "encrypt", "--secret", "test-secret",
+                "--source-charset", "", "--in", src, "--out", out,
+            ])
+            self.assertEqual(status, 0)
+
+    def test_invalid_utf8_source_became_question_marks(self):
+        token = self._encrypt(
+            b"\xe2\x82", charset="WINDOWS-1251",
+            source_charset="UTF-8", dtype="text")
+        decoded, _ = self.crypto.aes_decrypt(token, self.secret)
+        self.assertEqual(decoded, b"??")
 
     def test_unmappable_charset_replaced(self):
         plaintext = "a🙂".encode("utf-8")

@@ -43,7 +43,7 @@ known-answer fixtures.
 Публичные методы референсов с прямым аналогом несут комментарий
 `Parser3: ^apus/crypto:...` в исходниках Python и Go. При изменении публичного
 API `apus/*` в том же PR обновляйте эти комментарии и таблицу; вспомогательные
-функции (`aes_gcm_*`, `build_header`, `build_envelope` и т. п.) не размечаются.
+функции (`aes_gcm_*` и т. п.) не размечаются.
 
 ## Python
 
@@ -138,6 +138,14 @@ go build -mod=vendor -o p3c-ref ./cmd/p3c-ref
 - Это reference, а не production-библиотека: нет гарантий API и аудита.
 - P3C wire-format и CLI-флаги должны совпадать с Parser3; при изменении
   сначала обновляется `ref/SPEC.md`.
+- `TokenInfo` и `token_info` используют строгий разбор заголовка и отвергают
+  неизвестные `algo`/`kdf`, тогда как Parser3 `tokenInfo` возвращает для них
+  `unknown` с номерами из заголовка; при `charsetlen = 0` обе реализации
+  возвращают пустую строку `charset`, как Parser3 `tokenInfo`.
+- Пустая строка `charset` означает UTF-8 по умолчанию; для `binary` любой
+  непустой `charset` (включая явный `UTF-8`) отвергается, как в Parser3.
+- Референсы строго переводят `secret` из `source charset` в UTF-8
+  и отклоняют невалидный UTF-8 и непереводимые байты, как Parser3.
 - `gen_key` возвращает случайный секрет; тесты проверяют только длину и
   алфавит.
 - Parser interop проверяется golden-тестами `parser3/tests/apus-*`.
