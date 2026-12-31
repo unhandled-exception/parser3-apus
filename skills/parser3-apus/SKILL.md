@@ -8,7 +8,7 @@ description: >
   ванильным upstream Parser3 достаточно сказать «только ванильный Parser3».
 metadata:
   version: "0.9.0-dev"
-  updated: "2026-12-30"
+  updated: "2026-12-31"
 ---
 
 # Parser3: правила для агента
@@ -782,6 +782,10 @@ hygiene) перечислены в глобальном
   или `VFile`); `hex` и `base64` clean, `file` tainted (как `math:digest`),
   `md5`/`sha1` слабы и оставлены для паритета с `math:digest`, `streebog-*`
   требуют `gostprov` и при его недоступности дают статическую ошибку.
+  Секрет строго нормализуется из `source` в UTF-8: невалидный UTF-8
+  и непереводимые байты отклоняются с ошибкой
+  `apus.crypto.argument.invalid` и статическим сообщением без значения
+  секрета.
   `tokenInfo` возвращает ключи `algoID`,
   `kdfID`, `decryptMethod` и значения `decryptMethod`: `aesDecrypt`,
   `gostDecrypt`, `none`.

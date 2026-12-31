@@ -7,7 +7,7 @@ apus/crypto
     static Apus class for AES-GCM/CBC, GOST Kuznyechik-MGM and P3C envelopes; cannot be instantiated
     ^apus/crypto:aesEncrypt[data;secret[;options]]
         encrypts string, text file or binary file, returns tainted base64url
-        secret is normalized from source charset to UTF-8 before HKDF-SHA256
+        secret is normalized from source charset to UTF-8 before HKDF-SHA256; unmappable bytes and invalid UTF-8 are rejected with apus.crypto.argument.invalid without the secret value
         $.mode[gcm|cbc] default gcm
         $.bits(128|192|256) AES key size, default 256
         $.format[base64url|base64] default base64url (no padding, URL/JSON safe);
@@ -24,7 +24,7 @@ apus/crypto
         String with \x00 is rejected; use a binary envelope
     ^apus/crypto:gostEncrypt[data;secret[;options]]
         encrypts string, text file or binary file with GOST Kuznyechik-MGM (algo=3); returns tainted P3C token
-        secret is normalized from source charset to UTF-8 before HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV)
+        secret is normalized from source charset to UTF-8 before HKDF-SHA256 (info P3C-GOST-KUZNYECHIK-MGM-256-v1, salt = IV); unmappable bytes and invalid UTF-8 are rejected with apus.crypto.argument.invalid without the secret value
         $.format[base64url|base64] default base64url; base64 emits the standard alphabet with padding
         $.charset[charset] payload charset, default UTF-8; not allowed for binary
         mode/bits/algo/cipher options are not accepted -> apus/crypto: called with invalid option
