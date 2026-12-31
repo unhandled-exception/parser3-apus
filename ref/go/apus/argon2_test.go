@@ -1,37 +1,41 @@
 package apus
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
 
 func TestArgon2Fixtures(t *testing.T) {
-	cases := []struct {
-		name     string
-		template string
-		phc      string
-	}{
-		{
-			name:     "owasp-19m-t2-p1",
-			template: "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw",
-			phc:      "$argon2id$v=19$m=19456,t=2,p=1$AAECAwQFBgcICQoLDA0ODw$gYJZtjEAJqjg26xdLmknq8/bB7MiWPrE9hsYuA+SkIU",
-		},
-		{
-			name:     "rfc-second-64m-t3-p4",
-			template: "$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0ODw",
-			phc:      "$argon2id$v=19$m=65536,t=3,p=4$AAECAwQFBgcICQoLDA0ODw$hTsnKkTbFCHAKWJmmlXrCZTzyrOF7RxMeSU+7hm6tJ4",
-		},
+	data, err := os.ReadFile("../../fixtures/argon2.json")
+	if err != nil {
+		t.Fatalf("read fixtures: %v", err)
+	}
+	var cases []struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+		Template string `json:"template"`
+		PHC      string `json:"phc"`
+	}
+	if err := json.Unmarshal(data, &cases); err != nil {
+		t.Fatalf("parse fixtures: %v", err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("no argon2 fixtures")
 	}
 	for _, c := range cases {
-		phc, err := ArgonCrypt([]byte("correct horse battery staple"), c.template, nil)
+		phc, err := ArgonCrypt([]byte(c.Password), c.Template, nil)
 		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
+			t.Fatalf("%s: %v", c.Name, err)
 		}
-		if phc != c.phc {
-			t.Fatalf("%s: got %s", c.name, phc)
+		if phc != c.PHC {
+			t.Fatalf("%s: got %s", c.Name, phc)
 		}
-		if !ArgonVerify([]byte("correct horse battery staple"), phc) {
-			t.Fatalf("%s: verify failed", c.name)
+		if !ArgonVerify([]byte(c.Password), phc) {
+			t.Fatalf("%s: verify failed", c.Name)
 		}
 		if ArgonVerify([]byte("wrong password"), phc) {
-			t.Fatalf("%s: wrong password accepted", c.name)
+			t.Fatalf("%s: wrong password accepted", c.Name)
 		}
 	}
 }

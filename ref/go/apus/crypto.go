@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"crypto/hkdf"
 	"golang.org/x/text/encoding"
@@ -96,12 +97,19 @@ func newAESGCM(key []byte) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
+func normalizeCharset(name string) (string, error) {
+	if name == "" {
+		return "UTF-8", nil
+	}
+	return canonicalCharset(name)
+}
+
 func transcode(data []byte, source, dest string) ([]byte, error) {
-	source, err := canonicalCharset(source)
+	source, err := normalizeCharset(source)
 	if err != nil {
 		return nil, err
 	}
-	dest, err = canonicalCharset(dest)
+	dest, err = normalizeCharset(dest)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +129,7 @@ func transcode(data []byte, source, dest string) ([]byte, error) {
 	return encodeUTF8To(utf8Data, dest)
 }
 
-func encodeUTF8To(data []byte, dest string) ([]byte, error) {
+func encodeUTF8(data []byte, dest string, replace bool) ([]byte, error) {
 	enc, ok := charsets[dest]
 	if !ok {
 		return nil, fmt.Errorf("unknown charset: %s", dest)
@@ -130,23 +138,45 @@ func encodeUTF8To(data []byte, dest string) ([]byte, error) {
 	for _, r := range string(data) {
 		piece, _, err := transform.Bytes(enc.NewEncoder(), []byte(string(r)))
 		if err != nil {
-			out = append(out, '?')
-			continue
+			if replace {
+				out = append(out, '?')
+				continue
+			}
+			return nil, err
 		}
 		out = append(out, piece...)
 	}
 	return out, nil
 }
 
-func fromUTF8String(value, charset string) ([]byte, error) {
-	charset, err := canonicalCharset(charset)
+func encodeUTF8Strict(data []byte, dest string) ([]byte, error) {
+	return encodeUTF8(data, dest, false)
+}
+
+func secretUTF8(secret []byte, sourceCharset string) ([]byte, error) {
+	source, err := normalizeCharset(sourceCharset)
 	if err != nil {
 		return nil, err
 	}
-	if charset == "UTF-8" {
-		return []byte(value), nil
+	if source == "UTF-8" {
+		if !utf8.Valid(secret) {
+			return nil, errors.New("secret is not valid UTF-8")
+		}
+		return secret, nil
 	}
-	return encodeUTF8To([]byte(value), charset)
+	utf8Data, _, err := transform.Bytes(charsets[source].NewDecoder(), secret)
+	if err != nil {
+		return nil, errors.New("secret cannot be converted from the source charset to UTF-8")
+	}
+	back, err := encodeUTF8Strict(utf8Data, source)
+	if err != nil || !bytes.Equal(back, secret) {
+		return nil, errors.New("secret cannot be converted from the source charset to UTF-8")
+	}
+	return utf8Data, nil
+}
+
+func encodeUTF8To(data []byte, dest string) ([]byte, error) {
+	return encodeUTF8(data, dest, true)
 }
 
 func keyInfo(algo, bits int, purpose string) string {
@@ -163,7 +193,7 @@ func derive(secret, salt []byte, info string, length int) ([]byte, error) {
 func buildHeader(algo, bits, dtype int, charset string, iv []byte, tagLen int) ([]byte, error) {
 	var charsetBytes []byte
 	if dtype != dtypeBinary {
-		canonical, err := canonicalCharset(charset)
+		canonical, err := normalizeCharset(charset)
 		if err != nil {
 			return nil, err
 		}
@@ -210,17 +240,13 @@ func encrypt(data, secret []byte, opts options) (string, error) {
 	} else if opts.mode != "gcm" {
 		return "", errors.New("mode must be gcm or cbc")
 	}
-	secretUTF8, err := transcode(secret, opts.sourceCharset, "UTF-8")
+	secretKey, err := secretUTF8(secret, opts.sourceCharset)
 	if err != nil {
 		return "", err
 	}
 	payload := data
 	if dtype == dtypeBinary {
-		canonical, err := canonicalCharset(opts.charset)
-		if err != nil {
-			return "", err
-		}
-		if canonical != "UTF-8" {
+		if opts.charset != "" {
 			return "", errors.New("charset is not applicable to binary data")
 		}
 	} else {
@@ -245,7 +271,7 @@ func encrypt(data, secret []byte, opts options) (string, error) {
 	}
 	var body, tag []byte
 	if algo == algoGCM {
-		key, err := derive(secretUTF8, iv, keyInfo(algo, opts.bits, ""), opts.bits/8)
+		key, err := derive(secretKey, iv, keyInfo(algo, opts.bits, ""), opts.bits/8)
 		if err != nil {
 			return "", err
 		}
@@ -257,11 +283,11 @@ func encrypt(data, secret []byte, opts options) (string, error) {
 		body = sealed[:len(sealed)-gcmTagLen]
 		tag = sealed[len(sealed)-gcmTagLen:]
 	} else {
-		encKey, err := derive(secretUTF8, iv, keyInfo(algo, opts.bits, "ENC"), opts.bits/8)
+		encKey, err := derive(secretKey, iv, keyInfo(algo, opts.bits, "ENC"), opts.bits/8)
 		if err != nil {
 			return "", err
 		}
-		macKey, err := derive(secretUTF8, iv, keyInfo(algo, opts.bits, "MAC"), opts.bits/8)
+		macKey, err := derive(secretKey, iv, keyInfo(algo, opts.bits, "MAC"), opts.bits/8)
 		if err != nil {
 			return "", err
 		}
@@ -350,13 +376,21 @@ func parseHeader(data []byte) (*parsedHeader, error) {
 	if header.dtype == dtypeBinary && len(charsetBytes) != 0 {
 		return nil, errors.New("binary data must not carry a charset")
 	}
-	header.charset = "UTF-8"
+	header.charset = ""
 	if len(charsetBytes) > 0 {
-		canonical, err := canonicalCharset(string(charsetBytes))
-		if err != nil {
+		for _, b := range charsetBytes {
+			if !((b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-') {
+				return nil, errors.New("invalid P3C charset name")
+			}
+		}
+		charset := string(charsetBytes)
+		if charset == "UTF-8" {
+			return nil, errors.New("non-canonical UTF-8 charset name")
+		}
+		if _, ok := charsets[charset]; !ok {
 			return nil, errors.New("unknown charset")
 		}
-		header.charset = canonical
+		header.charset = charset
 	}
 	ivLen, err := take(1, "ivlen")
 	if err != nil {
@@ -430,13 +464,13 @@ func decrypt(token string, secret []byte, sourceCharset string) ([]byte, string,
 	if err != nil {
 		return nil, "", err
 	}
-	secretUTF8, err := transcode(secret, sourceCharset, "UTF-8")
+	secretKey, err := secretUTF8(secret, sourceCharset)
 	if err != nil {
 		return nil, "", err
 	}
 	var payload []byte
 	if header.algo == algoGCM {
-		key, err := derive(secretUTF8, header.iv, keyInfo(header.algo, header.bits, ""), header.bits/8)
+		key, err := derive(secretKey, header.iv, keyInfo(header.algo, header.bits, ""), header.bits/8)
 		if err != nil {
 			return nil, "", err
 		}
@@ -450,11 +484,11 @@ func decrypt(token string, secret []byte, sourceCharset string) ([]byte, string,
 			return nil, "", errors.New("authentication failed")
 		}
 	} else {
-		encKey, err := derive(secretUTF8, header.iv, keyInfo(header.algo, header.bits, "ENC"), header.bits/8)
+		encKey, err := derive(secretKey, header.iv, keyInfo(header.algo, header.bits, "ENC"), header.bits/8)
 		if err != nil {
 			return nil, "", err
 		}
-		macKey, err := derive(secretUTF8, header.iv, keyInfo(header.algo, header.bits, "MAC"), header.bits/8)
+		macKey, err := derive(secretKey, header.iv, keyInfo(header.algo, header.bits, "MAC"), header.bits/8)
 		if err != nil {
 			return nil, "", err
 		}
@@ -532,9 +566,30 @@ func AESDecrypt(token string, secret []byte, sourceCharset string) ([]byte, stri
 	return decrypt(token, secret, sourceCharset)
 }
 
-// SecretBytes нормализует текстовый secret из sourceCharset в UTF-8.
-func SecretBytes(secret, sourceCharset string) ([]byte, error) {
-	return fromUTF8String(secret, sourceCharset)
+// SecretBytes строго нормализует байты secret из sourceCharset в UTF-8:
+// невалидный UTF-8 при UTF-8 source и непереводимые байты — ошибка.
+func SecretBytes(secret []byte, sourceCharset string) ([]byte, error) {
+	return secretUTF8(secret, sourceCharset)
+}
+
+// EncodeSecret строго кодирует UTF-8-строку CLI в байты sourceCharset, чтобы
+// передать её secret с тем же SourceCharset в AESEncrypt/AESDecrypt.
+func EncodeSecret(value, sourceCharset string) ([]byte, error) {
+	charset, err := normalizeCharset(sourceCharset)
+	if err != nil {
+		return nil, err
+	}
+	if !utf8.ValidString(value) {
+		return nil, errors.New("secret is not valid UTF-8")
+	}
+	if charset == "UTF-8" {
+		return []byte(value), nil
+	}
+	out, err := encodeUTF8Strict([]byte(value), charset)
+	if err != nil {
+		return nil, errors.New("secret cannot be converted from the source charset to UTF-8")
+	}
+	return out, nil
 }
 
 // GenKey возвращает clean base64url-секрет длины bits.

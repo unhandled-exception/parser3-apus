@@ -1,8 +1,8 @@
 # P3C reference specification
 
-Byte-level contract for the Python and Go reference implementations. This file
-must not diverge from `docs/plan/parser3-apus.md`; if it does, fix the plan
-first.
+Byte-level contract for the Python and Go reference implementations. This
+file is normative and supersedes the historical `docs/plan/parser3-apus.md`
+where they differ.
 
 ## Envelope
 
@@ -49,8 +49,11 @@ Reject when any of these holds:
 - keybits not in {128, 192, 256};
 - dtype not in {1, 2, 3};
 - `charsetlen > 63`, or the header is shorter than declared;
-- text (`dtype` 1/2) with unknown charset; binary (`dtype` 3) with
-  `charsetlen != 0`;
+- text (`dtype` 1/2) with a non-zero charset field that is not the canonical
+  uppercase supported name (`WINDOWS-1251`, `KOI8-R`, `CP866`,
+  `X-MAC-CYRILLIC`), including lowercase names and explicit `UTF-8` (UTF-8 is
+  stored as `charsetlen = 0`);
+- binary (`dtype` 3) with `charsetlen != 0`;
 - `ivlen` != 12 (GCM) / 16 (CBC);
 - `taglen` != 16 (GCM) / 32 (CBC);
 - extra bytes after the declared body are treated as part of the body and fail
@@ -59,6 +62,14 @@ Reject when any of these holds:
 - invalid base64.
 
 Authentication failures are reported as a single generic error.
+
+## Token inspection
+
+Python `Crypto.token_info` and Go `TokenInfo` use the same strict header parser
+as decrypt and therefore reject unknown `algo`/`kdf`. Parser3 `tokenInfo` is
+lenient and reports unknown values as `unknown` with their numeric IDs; this
+reference difference is intentional. Both references return an empty
+`charset` string for `charsetlen = 0`, matching Parser3 `tokenInfo`.
 
 ## Argon2id password hashing
 
@@ -91,8 +102,10 @@ identical to a parallel one. Shared fixtures live in `ref/fixtures/argon2.json`
 
 ## Secret and keys
 
-`secret` is text. It is transcoded from `source charset` to UTF-8 before use.
-An empty secret is an error.
+`secret` is text. It is transcoded strictly from `source charset` to UTF-8
+before use: invalid UTF-8 for a UTF-8 source and bytes that do not map
+reversibly from the source charset are errors, as in Parser3 (#705). An empty
+secret is an error.
 
 ```
 IKM  = UTF-8(secret)
@@ -109,8 +122,11 @@ the KDF.
 ## Charset
 
 `charsetlen = 0` means UTF-8 for text; for binary it is always 0. A non-zero
-`charset` is the canonical uppercase name (`Charset::NAME()` in Parser3), e.g.
-`WINDOWS-1251`. Explicit `UTF-8` is canonicalized to `charsetlen = 0`.
+header charset is the canonical uppercase name (`Charset::NAME()` in Parser3),
+e.g. `WINDOWS-1251`; explicit `UTF-8` and non-canonical spellings are rejected
+on read. The API option `charset` accepts an empty string as UTF-8/default (as
+Parser3 `$.charset[]`); for binary any non-empty `charset`, including explicit
+`UTF-8`, is rejected.
 
 Encrypt (text): transcode plaintext from `source charset` to payload charset;
 store the payload charset. Decrypt (text): transcode plaintext from payload
@@ -118,10 +134,11 @@ charset to `source charset`. Binary data is never transcoded.
 
 Reference implementations support `UTF-8`, `WINDOWS-1251`, `KOI8-R`, `CP866`
 and `X-MAC-CYRILLIC`. `KOI8-U` is intentionally unsupported because the Python
-and Go tables disagree at `0xAE/0xBE`. Reference implementations replace
-unmappable characters with `?` as a simple deterministic placeholder. Parser3
-itself uses its native `Charset::transcode` behaviour (`&#N;` for BMP,
-`%XX` per UTF-8 byte outside BMP), so interop fixtures avoid unmappable text.
+and Go tables disagree at `0xAE/0xBE`. Invalid bytes in the source charset
+decode to one U+FFFD (`ef bf bd` in UTF-8) per invalid byte, and characters
+that cannot be encoded in the destination charset are replaced with `?`. Parser3 itself uses its
+native `Charset::transcode` behaviour (`&#N;` for BMP, `%XX` per UTF-8 byte
+outside BMP), so interop fixtures avoid unmappable text.
 
 ## dtype
 

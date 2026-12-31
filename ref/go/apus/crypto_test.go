@@ -141,7 +141,7 @@ func TestCharset1251(t *testing.T) {
 
 func TestBinary(t *testing.T) {
 	payload := []byte{0x00, 0x01, 0x02, 0xff}
-	opts := options{mode: "cbc", bits: 256, charset: "UTF-8", sourceCharset: "UTF-8", dtype: "binary", iv: fixedIV("cbc")}
+	opts := options{mode: "cbc", bits: 256, charset: "", sourceCharset: "UTF-8", dtype: "binary", iv: fixedIV("cbc")}
 	token := mustEncrypt(t, payload, opts)
 	plain, dtype, err := decrypt(token, []byte("test-secret"), "UTF-8")
 	if err != nil || !bytes.Equal(plain, payload) || dtype != "binary" {
@@ -150,9 +150,11 @@ func TestBinary(t *testing.T) {
 }
 
 func TestBinaryRejectsCharset(t *testing.T) {
-	opts := options{mode: "gcm", bits: 256, charset: "WINDOWS-1251", sourceCharset: "UTF-8", dtype: "binary", iv: fixedIV("gcm")}
-	if _, err := encrypt([]byte("x"), []byte("test-secret"), opts); err == nil {
-		t.Fatal("binary accepted a non-UTF-8 charset")
+	for _, charset := range []string{"WINDOWS-1251", "UTF-8", "utf-8"} {
+		opts := options{mode: "gcm", bits: 256, charset: charset, sourceCharset: "UTF-8", dtype: "binary", iv: fixedIV("gcm")}
+		if _, err := encrypt([]byte("x"), []byte("test-secret"), opts); err == nil {
+			t.Fatalf("binary accepted explicit charset %q", charset)
+		}
 	}
 }
 
@@ -260,7 +262,7 @@ func TestPublicAPI(t *testing.T) {
 		t.Fatalf("Decrypt: %v %q %q", err, plain, dtype)
 	}
 	env, err := TokenInfo(token)
-	if err != nil || env.Bits != 128 || env.Algo != algoGCM {
+	if err != nil || env.Bits != 128 || env.Algo != algoGCM || env.Charset != "" {
 		t.Fatalf("TokenInfo: %+v %v", env, err)
 	}
 	for bits, length := range map[int]int{128: 22, 192: 32, 256: 43} {
@@ -276,6 +278,91 @@ func TestPublicAPI(t *testing.T) {
 	}
 	if _, err := GenKey(100); err == nil {
 		t.Fatal("GenKey(100) accepted")
+	}
+}
+
+func TestEmptyCharsetIsUTF8(t *testing.T) {
+	base := options{mode: "gcm", bits: 256, charset: "UTF-8", sourceCharset: "UTF-8", dtype: "text", iv: fixedIV("gcm")}
+	implicit := base
+	implicit.charset = ""
+	if got, want := mustEncrypt(t, []byte("Привет"), implicit), mustEncrypt(t, []byte("Привет"), base); got != want {
+		t.Fatalf("empty charset token differs from UTF-8: %q vs %q", got, want)
+	}
+}
+
+func TestHeaderCharsetMustBeCanonical(t *testing.T) {
+	opts := options{mode: "gcm", bits: 256, charset: "WINDOWS-1251", sourceCharset: "UTF-8", dtype: "text", iv: fixedIV("gcm")}
+	raw := mustDecode(t, mustEncrypt(t, []byte("Привет"), opts))
+
+	lower := append([]byte{}, raw...)
+	copy(lower[10:22], []byte("windows-1251"))
+	if _, err := TokenInfo(base64.RawURLEncoding.EncodeToString(lower)); err == nil {
+		t.Fatal("lowercase header charset accepted")
+	}
+
+	utf8Opts := opts
+	utf8Opts.charset = "UTF-8"
+	raw = mustDecode(t, mustEncrypt(t, []byte("x"), utf8Opts))
+	explicit := append([]byte{}, raw[:10]...)
+	explicit = append(explicit, []byte("UTF-8")...)
+	explicit = append(explicit, raw[10:]...)
+	explicit[9] = 5
+	if _, err := TokenInfo(base64.RawURLEncoding.EncodeToString(explicit)); err == nil {
+		t.Fatal("explicit UTF-8 header charset accepted")
+	}
+}
+
+func TestTokenInfoUnknownAlgoAndKDFRejected(t *testing.T) {
+	opts := options{mode: "gcm", bits: 256, charset: "", sourceCharset: "UTF-8", dtype: "string", iv: fixedIV("gcm")}
+	raw := mustDecode(t, mustEncrypt(t, []byte("hello"), opts))
+	for name, mutation := range map[string][2]int{
+		"algo": {4, 3},
+		"kdf":  {5, 2},
+	} {
+		broken := append([]byte{}, raw...)
+		broken[mutation[0]] = byte(mutation[1])
+		if _, err := TokenInfo(base64.RawURLEncoding.EncodeToString(broken)); err == nil {
+			t.Fatalf("TokenInfo accepted unknown %s", name)
+		}
+	}
+}
+
+func TestSecretBytesStrict(t *testing.T) {
+	cp1251 := []byte{0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2} // "Привет" в windows-1251
+	got, err := SecretBytes(cp1251, "WINDOWS-1251")
+	if err != nil || string(got) != "Привет" {
+		t.Fatalf("SecretBytes cp1251: %q %v", got, err)
+	}
+	if _, err := SecretBytes([]byte{0xff}, "UTF-8"); err == nil {
+		t.Fatal("invalid UTF-8 secret accepted")
+	}
+	if _, err := SecretBytes([]byte{0x98}, "WINDOWS-1251"); err == nil {
+		t.Fatal("unmappable cp1251 secret accepted")
+	}
+	opts := options{mode: "gcm", bits: 256, charset: "", sourceCharset: "WINDOWS-1251", dtype: "string", iv: fixedIV("gcm")}
+	token, err := encrypt([]byte("hello"), cp1251, opts)
+	if err != nil {
+		t.Fatalf("cp1251 secret encrypt: %v", err)
+	}
+	if _, _, err := decrypt(token, cp1251, "WINDOWS-1251"); err != nil {
+		t.Fatalf("cp1251 secret decrypt: %v", err)
+	}
+	encoded, err := EncodeSecret("Привет", "WINDOWS-1251")
+	if err != nil || !bytes.Equal(encoded, []byte{0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2}) {
+		t.Fatalf("EncodeSecret: %x %v", encoded, err)
+	}
+	if _, err := EncodeSecret("a🙂", "WINDOWS-1251"); err == nil {
+		t.Fatal("EncodeSecret accepted unmappable secret")
+	}
+	if encoded, err := EncodeSecret("test-secret", ""); err != nil || string(encoded) != "test-secret" {
+		t.Fatalf("EncodeSecret empty charset: %q %v", encoded, err)
+	}
+}
+
+func TestInvalidUTF8SourceBecameQuestionMarks(t *testing.T) {
+	got, err := transcode([]byte{0xe2, 0x82}, "UTF-8", "WINDOWS-1251")
+	if err != nil || string(got) != "??" {
+		t.Fatalf("invalid UTF-8 transcode: %q %v", got, err)
 	}
 }
 
