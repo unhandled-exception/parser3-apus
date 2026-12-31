@@ -112,6 +112,13 @@ describe('comment-aware indentation', () => {
     expect(props['parser3-apus.diagnostics.untainted-html'].default).toBe('warning');
     expect(props['parser3-apus.diagnostics.untainted-json-html']).toBeUndefined();
     expect(props['parser3-apus.diagnostics.method-doc-marker'].default).toBe('warning');
+    expect(props['parser3-apus.diagnostics.method-doc-marker-class-prefixes'].type).toBe(
+      'array',
+    );
+    expect(props['parser3-apus.diagnostics.method-doc-marker-class-prefixes'].default).toEqual([
+      'pf',
+      'aql',
+    ]);
     expect(props['parser3-apus.diagnostics.method-doc-args'].default).toBe('warning');
     expect(props['parser3-apus.diagnostics.nolint-directive'].default).toBe('warning');
     expect(Object.keys(props).some((key) => key.includes('sql'))).toBe(false);

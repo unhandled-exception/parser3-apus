@@ -334,7 +334,7 @@ describe('quick fixes for # nolint directives', () => {
   it('fixes all method doc markers at once and offers only class/file nolint scopes', () => {
     const text = [
       '@CLASS',
-      'Demo',
+      'pfDemo',
       '@m[]',
       '# Первая строка.',
       '# nolint: option-key',
@@ -364,7 +364,7 @@ describe('quick fixes for # nolint directives', () => {
     expect(fixed).toBe(
       [
         '@CLASS',
-        'Demo',
+        'pfDemo',
         '@m[]',
         '## Первая строка.',
         '# nolint: option-key',
@@ -396,17 +396,67 @@ describe('quick fixes for # nolint directives', () => {
     expect(singleFixed).toContain('@m[]\n# Первая строка.');
   });
 
-  it('does not offer a method nolint scope for method-doc-marker in a .p without class/file zone', () => {
-    const text = ['@main[]', '# Комментарий.', '  $result[ok]'].join('\n');
+  it('offers a file nolint scope without a method scope for method-doc-marker in a classless .p', () => {
+    const text = [
+      '@main[]',
+      '## Документация.',
+      '# Комментарий.',
+      '  $result[ok]',
+    ].join('\n');
     const settings = onlyRules('method-doc-marker');
     const diagnostics = diagnose(text, 'main.p', settings);
     const diagnostic = diagnosticOf(diagnostics, 'method-doc-marker');
     const actions = actionsAt(text, diagnostic, diagnostics, 'main.p');
-    expect(actions.map((action) => action.title)).toEqual(['Заменить «#» на «##»']);
+    expect(actions.map((action) => action.title)).toEqual([
+      'Заменить «#» на «##»',
+      'Подавить правило «method-doc-marker» в файле',
+    ]);
+    const fileFix = actions.find(
+      (action) => action.title === 'Подавить правило «method-doc-marker» в файле',
+    )!;
+    const fixed = applyAction(text, fileFix);
+    expect(fixed).toBe(
+      [
+        '# nolint: method-doc-marker',
+        '@main[]',
+        '## Документация.',
+        '# Комментарий.',
+        '  $result[ok]',
+      ].join('\n'),
+    );
+    expect(
+      diagnose(fixed, 'main.p', settings).filter((item) => item.code === 'method-doc-marker'),
+    ).toEqual([]);
+  });
+
+  it('offers a file nolint scope for other rules in a classless .p with explicit main', () => {
+    const text = ['@main[aParam]', '  $result[$missing]'].join('\n');
+    const diagnostics = diagnose(text, 'main.p');
+    const diagnostic = diagnosticOf(diagnostics, 'undefined-local');
+    const actions = actionsAt(text, diagnostic, diagnostics, 'main.p');
+    expect(nolintTitles(actions)).toEqual([
+      'Подавить правило «undefined-local» в методе',
+      'Подавить правило «undefined-local» в файле',
+    ]);
+    const fileFix = actions.find(
+      (action) => action.title === 'Подавить правило «undefined-local» в файле',
+    )!;
+    const fixed = applyAction(text, fileFix);
+    expect(fixed).toBe(
+      ['# nolint: undefined-local', '@main[aParam]', '  $result[$missing]'].join('\n'),
+    );
+    expect(
+      diagnose(fixed, 'main.p').filter((item) => item.code === 'undefined-local'),
+    ).toEqual([]);
   });
 
   it('offers a file nolint scope for method-doc-marker in a template without class', () => {
-    const text = ['@run[]', '# Комментарий.', '  $result[ok]'].join('\n');
+    const text = [
+      '@run[]',
+      '## Документация.',
+      '# Комментарий.',
+      '  $result[ok]',
+    ].join('\n');
     const settings = onlyRules('method-doc-marker');
     const diagnostics = diagnose(text, 'page.pt', settings);
     const diagnostic = diagnosticOf(diagnostics, 'method-doc-marker');

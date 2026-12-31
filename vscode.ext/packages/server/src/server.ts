@@ -18,10 +18,12 @@ import { CatalogManager } from '@parser3-apus/catalog';
 import { DocumentManager } from './documents';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
+  DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
   DiagnosticRuleSettings,
   collectDiagnostics,
   localDiagnosticRuleSettings,
   parseDiagnosticRuleSettings,
+  parseMethodDocMarkerClassPrefixes,
 } from './diagnostics';
 import { getDocumentLinks, getLocalDocumentLinks } from './document-links';
 import { getDocumentHighlights } from './highlight';
@@ -150,6 +152,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   let workspace: WorkspaceManager | undefined;
   let roots: string[] = [];
   let diagnosticRules: DiagnosticRuleSettings = { ...DEFAULT_DIAGNOSTIC_RULES };
+  let methodDocMarkerClassPrefixes: string[] = [
+    ...DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
+  ];
   let workspaceScan = new Map<string, Diagnostic[]>();
   const publishedDiagnostics = new Map<string, PublishedDiagnosticsSnapshot>();
   const sendDiagnostics = (
@@ -268,6 +273,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         collectDiagnostics({
           file,
           rules: localDiagnosticRuleSettings(diagnosticRules),
+          methodDocMarkerClassPrefixes,
         }),
         { text: content, onlyIfChanged },
       );
@@ -279,6 +285,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         file: located.file,
         project: located.project,
         rules: diagnosticRules,
+        methodDocMarkerClassPrefixes,
       }),
       { text: located.file.text, onlyIfChanged },
     );
@@ -315,7 +322,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const file = localFileFor(uri, content, parseResult);
     sendDiagnostics(
       uri,
-      collectDiagnostics({ file, rules: localDiagnosticRules() }),
+      collectDiagnostics({
+        file,
+        rules: localDiagnosticRules(),
+        methodDocMarkerClassPrefixes,
+      }),
       { text: content },
     );
   };
@@ -340,6 +351,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         file: located.file,
         project: located.project,
         rules: diagnosticRules,
+        methodDocMarkerClassPrefixes,
       });
       next.set(uri, diagnostics);
       sendDiagnostics(uri, diagnostics);
@@ -696,6 +708,9 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
   connection.onInitialize(async (params: InitializeParams): Promise<InitializeResult> => {
     roots = rootPathsFromInitialize(params);
     diagnosticRules = parseDiagnosticRuleSettings(params.initializationOptions);
+    methodDocMarkerClassPrefixes = parseMethodDocMarkerClassPrefixes(
+      params.initializationOptions,
+    );
     const watch = options.watch !== false;
     catalogManager = new CatalogManager({
       projectRoots: roots,
@@ -818,6 +833,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     const settings = change.settings as Record<string, unknown> | null | undefined;
     if (!settings || typeof settings !== 'object' || !('diagnostics' in settings)) return;
     diagnosticRules = parseDiagnosticRuleSettings(settings, diagnosticRules);
+    methodDocMarkerClassPrefixes = parseMethodDocMarkerClassPrefixes(
+      settings,
+      methodDocMarkerClassPrefixes,
+    );
     await workspaceReady;
     republishAllDiagnostics();
     refreshWorkspaceScanDiagnostics();
@@ -1049,6 +1068,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       publishedDiagnostics.get(uri),
       diagnosticRules,
       () => token.isCancellationRequested,
+      methodDocMarkerClassPrefixes,
     );
     if (token.isCancellationRequested) return [];
     const fresh = freshOpenDocument(uri, localFile.text);
@@ -1298,6 +1318,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
         file,
         ...(project ? { project } : {}),
         rules: diagnosticRules,
+        methodDocMarkerClassPrefixes,
       });
       sendDiagnostics(uri, diagnostics);
       workspaceScan = new Map([[uri, diagnostics]]);
@@ -1338,6 +1359,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           onProgress: (progress) => {
             void connection.sendNotification(WORKSPACE_LINT_PROGRESS_NOTIFICATION, progress);
           },
+          methodDocMarkerClassPrefixes,
         },
       );
       if (result.cancelled) {

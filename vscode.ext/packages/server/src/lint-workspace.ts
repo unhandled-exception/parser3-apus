@@ -41,6 +41,7 @@ export interface WorkspaceLintOptions {
   yieldToEventLoop?: () => Promise<void>;
   now?: () => number;
   progressIntervalMs?: number;
+  methodDocMarkerClassPrefixes?: readonly string[];
 }
 
 export const WORKSPACE_LINT_PROGRESS_NOTIFICATION = 'parser3-apus/lintWorkspaceProgress';
@@ -156,6 +157,9 @@ export async function lintWorkspace(
         file: target.file,
         project: target.project,
         rules,
+        ...(options.methodDocMarkerClassPrefixes
+          ? { methodDocMarkerClassPrefixes: options.methodDocMarkerClassPrefixes }
+          : {}),
       }),
     };
     folders[target.folderIndex].files.push(result);

@@ -119,11 +119,23 @@ export function methodSignature(method: MethodDeclaration, includeLocals = true)
   return signature;
 }
 
-export function methodDocMarkerLines(
+export function methodDocMarkerCandidateLines(
   file: IndexedFile,
   method: MethodDeclaration,
 ): TextLine[] {
   return leadingMethodCommentLines(file, method).filter(
+    (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
+  );
+}
+
+export function methodDocMarkerLines(
+  file: IndexedFile,
+  method: MethodDeclaration,
+  strict = false,
+): TextLine[] {
+  const leading = leadingMethodCommentLines(file, method);
+  if (!strict && !leading.some((line) => line.content.startsWith('##'))) return [];
+  return leading.filter(
     (line) => !line.content.startsWith('##') && !line.content.startsWith('#@'),
   );
 }

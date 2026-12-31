@@ -1968,7 +1968,7 @@ describe('LSP server over stdio', () => {
     const file = path.join(dir, 'docs.p');
     const text = [
       '@CLASS',
-      'DocMarker',
+      'pfDocMarker',
       '@OPTIONS',
       'locals',
       '@documented[aParam]',
@@ -1996,7 +1996,13 @@ describe('LSP server over stdio', () => {
     ].join('\n');
     fs.writeFileSync(file, text);
     const templateFile = path.join(dir, 'page.pt');
-    const templateText = ['@run[]', '# Комментарий шаблона.', '  $x[1]', ''].join('\n');
+    const templateText = [
+      '@run[]',
+      '## Документация шаблона.',
+      '# Комментарий шаблона.',
+      '  $x[1]',
+      '',
+    ].join('\n');
     fs.writeFileSync(templateFile, templateText);
     const uri = pathToFileURL(file).href;
     const templateUri = pathToFileURL(templateFile).href;
@@ -2041,7 +2047,7 @@ describe('LSP server over stdio', () => {
         (items) => items.some((item) => item.code === 'method-doc-marker'),
       );
       expect(templateDiagnostics.map((item: any) => item.range.start)).toEqual([
-        { line: 1, character: 0 },
+        { line: 2, character: 0 },
       ]);
       const actions = (
         await client.request('textDocument/codeAction', {
@@ -2081,7 +2087,7 @@ describe('LSP server over stdio', () => {
       const templateActions = (
         await client.request('textDocument/codeAction', {
           textDocument: { uri: templateUri },
-          range: { start: { line: 1, character: 0 }, end: { line: 1, character: 1 } },
+          range: { start: { line: 2, character: 0 }, end: { line: 2, character: 1 } },
           context: { diagnostics: [] },
         })
       ).result as Array<{ title: string; edit?: { changes: Record<string, any[]> } }>;
@@ -2101,6 +2107,81 @@ describe('LSP server over stdio', () => {
           },
         }),
       ]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('updates method-doc-marker strict prefixes on configuration change', async () => {
+    const dir = tmpDir();
+    const file = path.join(dir, 'custom.p');
+    const text = [
+      '@CLASS',
+      'customDemo',
+      '@m[]',
+      '# Комментарий.',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(file, text);
+    const uri = pathToFileURL(file).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: {
+          diagnostics: {
+            rules: onlyRule('method-doc-marker'),
+            methodDocMarkerClassPrefixes: ['custom'],
+          },
+        },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      const diagnostics = await client.waitForDiagnostics(uri, (items) =>
+        items.some((item: any) => item.code === 'method-doc-marker'),
+      );
+      expect(
+        diagnostics
+          .filter((item: any) => item.code === 'method-doc-marker')
+          .map((item: any) => item.range.start),
+      ).toEqual([{ line: 3, character: 0 }]);
+
+      client.notify('workspace/didChangeConfiguration', {
+        settings: {
+          diagnostics: {
+            rules: onlyRule('method-doc-marker'),
+            methodDocMarkerClassPrefixes: [],
+          },
+        },
+      });
+      const cleared = await client.waitForDiagnostics(
+        uri,
+        (items) => !items.some((item: any) => item.code === 'method-doc-marker'),
+      );
+      expect(cleared.filter((item: any) => item.code === 'method-doc-marker')).toEqual([]);
+
+      client.notify('workspace/didChangeConfiguration', {
+        settings: {
+          diagnostics: {
+            rules: onlyRule('method-doc-marker'),
+            methodDocMarkerClassPrefixes: ['custom'],
+          },
+        },
+      });
+      const restored = await client.waitForDiagnostics(uri, (items) =>
+        items.some((item: any) => item.code === 'method-doc-marker'),
+      );
+      expect(
+        restored
+          .filter((item: any) => item.code === 'method-doc-marker')
+          .map((item: any) => item.range.start),
+      ).toEqual([{ line: 3, character: 0 }]);
     } finally {
       await client.close();
     }
@@ -2468,7 +2549,7 @@ describe('LSP server over stdio', () => {
     const otherFile = path.join(dir, 'other.p');
     const editedText = [
       '@CLASS',
-      'Edited',
+      'pfEdited',
       '@OPTIONS',
       'locals',
       '@run[]',
@@ -2478,7 +2559,7 @@ describe('LSP server over stdio', () => {
     ].join('\n');
     const otherText = [
       '@CLASS',
-      'Other',
+      'pfOther',
       '@run[]',
       '# other marker',
       '  $result[ok]',
@@ -3200,7 +3281,7 @@ describe('LSP server over stdio', () => {
     const dir = tmpDir();
     const text = [
       '@CLASS',
-      'LocalFast',
+      'pfLocalFast',
       '@run[]',
       '# marker',
       '  $result[ok]',

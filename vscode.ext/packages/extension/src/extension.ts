@@ -75,6 +75,8 @@ const DIAGNOSTIC_RULE_IDS = [
   'nolint-directive',
 ] as const;
 
+const DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES = ['pf', 'aql'];
+
 function diagnosticRuleSettings(): Record<string, string> {
   const config = getConfig();
   const rules: Record<string, string> = {};
@@ -84,6 +86,29 @@ function diagnosticRuleSettings(): Record<string, string> {
   return rules;
 }
 
+function diagnosticMethodDocMarkerClassPrefixes(): string[] {
+  const config = getConfig();
+  const raw = config.get<unknown>('diagnostics.method-doc-marker-class-prefixes');
+  if (!Array.isArray(raw)) return [...DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES];
+  const prefixes: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const prefix = item.trim();
+    if (prefix && !prefixes.includes(prefix)) prefixes.push(prefix);
+  }
+  return prefixes;
+}
+
+function diagnosticSettings(): {
+  rules: Record<string, string>;
+  methodDocMarkerClassPrefixes: string[];
+} {
+  return {
+    rules: diagnosticRuleSettings(),
+    methodDocMarkerClassPrefixes: diagnosticMethodDocMarkerClassPrefixes(),
+  };
+}
+
 function languageClientOptions(): LanguageClientOptions {
   return {
     documentSelector: [
@@ -91,7 +116,7 @@ function languageClientOptions(): LanguageClientOptions {
       { scheme: 'untitled', language: 'parser3' },
     ],
     initializationOptions: {
-      diagnostics: { rules: diagnosticRuleSettings() },
+      diagnostics: diagnosticSettings(),
     },
     outputChannel: output,
     traceOutputChannel: output,
@@ -664,7 +689,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Parser
         const active = lifecycle?.client;
         if (active) {
           await active.client.sendNotification('workspace/didChangeConfiguration', {
-            settings: { diagnostics: { rules: diagnosticRuleSettings() } },
+            settings: { diagnostics: diagnosticSettings() },
           });
         }
       }

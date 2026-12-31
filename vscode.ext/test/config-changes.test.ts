@@ -32,5 +32,13 @@ describe('extension configuration changes', () => {
       restartServer: false,
       updateDiagnostics: true,
     });
+    expect(
+      configurationChangeEffects(
+        affectsSections(['parser3-apus.diagnostics.method-doc-marker-class-prefixes']),
+      ),
+    ).toEqual({
+      restartServer: false,
+      updateDiagnostics: true,
+    });
   });
 });

@@ -34,7 +34,7 @@ import {
   damerauLevenshtein,
   diagnosticRuleSettingsFor,
 } from './diagnostics';
-import { methodDocMarkerLines } from './doc-comments';
+import { methodDocMarkerCandidateLines } from './doc-comments';
 import { getNolintQuickFixInsertions } from './nolint';
 import type { NolintZoneKind } from './nolint';
 import { CancellationCheck } from './util';
@@ -65,6 +65,7 @@ export function resolveCodeActionDiagnostics(
   published: PublishedDiagnosticsSnapshot | undefined,
   rules: DiagnosticRuleSettings,
   isCancelled?: CancellationCheck,
+  methodDocMarkerClassPrefixes?: readonly string[],
 ): Diagnostic[] {
   const diagnostics = new Map<string, Diagnostic>();
   const addDiagnostic = (diagnostic: Diagnostic): void => {
@@ -84,6 +85,7 @@ export function resolveCodeActionDiagnostics(
     for (const diagnostic of collectDiagnostics({
       file,
       rules: fallbackRules,
+      ...(methodDocMarkerClassPrefixes ? { methodDocMarkerClassPrefixes } : {}),
       ...(isCancelled ? { isCancelled } : {}),
     })) {
       addDiagnostic(diagnostic);
@@ -769,7 +771,7 @@ function methodDocMarkerQuickFix(
   if (file.text.slice(range.start, range.end) !== '#') return undefined;
   const method = file.parse.enclosingMethod(range.start);
   if (!method || method.implicitMain) return undefined;
-  const markerLines = methodDocMarkerLines(file, method);
+  const markerLines = methodDocMarkerCandidateLines(file, method);
   if (!markerLines.some((line) => line.start === range.start)) return undefined;
   return {
     title:

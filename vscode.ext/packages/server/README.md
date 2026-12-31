@@ -38,9 +38,11 @@ references, `documentHighlight`, `documentLink`, `workspace/symbol`,
 проблемного токена и уровень важности. По умолчанию все девять настраиваемых
 правил включены на уровне `warning`; настройки передаются
 в `initializationOptions` в виде
-`{ "diagnostics": { "rules": { "<rule>": "off" | "warning" | "information" } } }`
+`{ "diagnostics": { "rules": { "<rule>": "off" | "warning" | "information" }, "methodDocMarkerClassPrefixes": ["pf", "aql"] } }`
 и обновляются уведомлением `workspace/didChangeConfiguration` с той же формой
-`settings`.
+`settings`. Необязательный `methodDocMarkerClassPrefixes` задаёт префиксы
+классов для строгого режима проверки маркеров документации; пустой список его
+отключает.
 
 Описание правил, исключений, быстрых исправлений и директив `# nolint` — в
 [разделе «Проверки и быстрые исправления»](../../README.md#проверки-и-быстрые-исправления)

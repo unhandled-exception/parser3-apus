@@ -114,6 +114,37 @@ export const SUPPRESSIBLE_RULES: ReadonlySet<DiagnosticRuleId> = new Set(
   DIAGNOSTIC_RULE_IDS.filter((rule) => rule !== 'nolint-directive'),
 );
 
+export const DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES: readonly string[] = ['pf', 'aql'];
+
+export function normalizeMethodDocMarkerClassPrefixes(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const prefixes: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const prefix = item.trim();
+    if (prefix && !prefixes.includes(prefix)) prefixes.push(prefix);
+  }
+  return prefixes;
+}
+
+export function parseMethodDocMarkerClassPrefixes(
+  raw: unknown,
+  base: readonly string[] = DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES,
+): string[] {
+  if (!raw || typeof raw !== 'object') return [...base];
+  const object = raw as Record<string, unknown>;
+  const source =
+    object.diagnostics && typeof object.diagnostics === 'object'
+      ? (object.diagnostics as Record<string, unknown>)
+      : object;
+  if (!Object.prototype.hasOwnProperty.call(source, 'methodDocMarkerClassPrefixes')) {
+    return [...base];
+  }
+  const value = source.methodDocMarkerClassPrefixes;
+  if (!Array.isArray(value)) return [...base];
+  return normalizeMethodDocMarkerClassPrefixes(value);
+}
+
 // Seed из «Короткой шпаргалки встроенных классов» skills/parser3-apus/SKILL.md
 // плюс семейства проверок contains/is*/has*. При добавлении метода в шпаргалку
 // обнови эту копию в сервере.
@@ -216,6 +247,7 @@ export interface DiagnosticsContext {
   file: IndexedFile;
   project?: ProjectIndex | undefined;
   rules: DiagnosticRuleSettings;
+  methodDocMarkerClassPrefixes?: readonly string[];
   isCancelled?: CancellationCheck;
 }
 
@@ -935,14 +967,32 @@ function implicitSelfDiagnostics(
   return items;
 }
 
-function methodDocMarkerDiagnostics(file: IndexedFile): RuleItem[] {
+function methodDocMarkerDiagnostics(
+  file: IndexedFile,
+  classPrefixes: readonly string[],
+): RuleItem[] {
   const items: RuleItem[] = [];
+  const strictByClass = new Map<string, boolean>();
+  const isStrict = (className: string): boolean => {
+    let strict = strictByClass.get(className);
+    if (strict !== undefined) return strict;
+    strict =
+      classPrefixes.length > 0 &&
+      file.parse.symbols.classes.some((decl) => decl.name === className) &&
+      classPrefixes.some((prefix) => {
+        if (!prefix || !className.startsWith(prefix)) return false;
+        const next = className[prefix.length];
+        return next !== undefined && /\p{Lu}/u.test(next);
+      });
+    strictByClass.set(className, strict);
+    return strict;
+  };
   for (const method of file.parse.symbols.methods) {
     if (method.implicitMain) continue;
-    for (const line of methodDocMarkerLines(file, method)) {
+    for (const line of methodDocMarkerLines(file, method, isStrict(method.className))) {
       items.push({
         range: { start: line.start, end: line.start + 1 },
-        message: `Документация метода «@${method.name}» должна начинаться с «##», а не с одиночного «#»`,
+        message: `В документации метода @${method.name} используйте «##» вместо одиночного «#»`,
       });
     }
   }
@@ -1932,7 +1982,13 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     untaintedHtmlDiagnostics(file, project),
   );
   emitRule('call-vs-construct', () => callVsConstructDiagnostics(file, project));
-  emitRule('method-doc-marker', () => methodDocMarkerDiagnostics(file));
+  const methodDocMarkerClassPrefixes =
+    context.methodDocMarkerClassPrefixes === undefined
+      ? DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES
+      : normalizeMethodDocMarkerClassPrefixes(context.methodDocMarkerClassPrefixes);
+  emitRule('method-doc-marker', () =>
+    methodDocMarkerDiagnostics(file, methodDocMarkerClassPrefixes),
+  );
   emitRule('method-doc-args', () => methodDocArgsDiagnostics(file, project));
   emitRule('nolint-directive', () => nolintInfo().diagnostics);
   return diagnostics;

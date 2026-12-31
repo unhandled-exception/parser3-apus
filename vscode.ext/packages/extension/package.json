@@ -296,6 +296,17 @@
           "default": "warning",
           "description": "Diagnostic level for method documentation comments that start with a single # instead of ##."
         },
+        "parser3-apus.diagnostics.method-doc-marker-class-prefixes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "pf",
+            "aql"
+          ],
+          "description": "Class name prefixes for strict method documentation marker checking: a class matches when its name starts with a prefix followed by an uppercase Unicode letter. An empty array disables strict mode."
+        },
         "parser3-apus.diagnostics.method-doc-args": {
           "type": "string",
           "enum": [
