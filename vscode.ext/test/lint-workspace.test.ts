@@ -179,6 +179,26 @@ describe('streaming workspace lint', () => {
     ]);
   });
 
+  it('passes strict method-doc-marker class prefixes to workspace lint', async () => {
+    const workspace = await setupWorkspace({
+      'custom.p': ['@CLASS', 'customDemo', '@m[]', '# Комментарий.', '  $result[ok]'].join('\n'),
+      'pf.p': ['@CLASS', 'pfDemo', '@m[]', '# Комментарий.', '  $result[ok]'].join('\n'),
+    });
+    const result = await lintWorkspace(
+      workspace,
+      onlyRule('method-doc-marker'),
+      () => false,
+      { methodDocMarkerClassPrefixes: ['custom'] },
+    );
+    const diagnosticsByFile = new Map(
+      result.folders[0].files.map((file) => [file.relativePath, file.diagnostics] as const),
+    );
+    expect(diagnosticsByFile.get('custom.p')?.map((item) => item.code)).toEqual([
+      'method-doc-marker',
+    ]);
+    expect(diagnosticsByFile.get('pf.p')).toEqual([]);
+  });
+
   it('treats cancellation requested during the last file as cancelled', async () => {
     const workspace = await setupWorkspace({
       'a.p': badText('A'),

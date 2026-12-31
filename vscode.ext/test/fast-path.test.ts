@@ -75,7 +75,7 @@ function createWorkspace() {
   const filePath = path.join(dir, 'doc.p');
   const text = [
     '@CLASS',
-    'Doc',
+    'pfDoc',
     '@m[]',
     '# old marker',
     '  $result[ok]',
@@ -210,7 +210,7 @@ describe('fast hover and quick fix paths', () => {
       severity: 2,
       code: 'method-doc-marker',
       source: 'parser3-apus',
-      message: 'Документация метода «@m» должна начинаться с «##», а не с одиночного «#»',
+      message: 'В документации метода @m используйте «##» вместо одиночного «#»',
     };
     const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
     try {

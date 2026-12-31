@@ -179,7 +179,7 @@ function collectNolintZones(
     }
   }
 
-  if (classes.length === 0 && (parsed.isTemplate || !parsed.hasExplicitMethods)) {
+  if (classes.length === 0) {
     const firstCodeLine = firstCodeLineIndex(lines, 0);
     const zone: NolintZone = {
       kind: 'file',
