@@ -7,6 +7,7 @@ import {
 import { isNolintDirectiveLine } from './nolint-line';
 import { IndexedFile, ProjectIndex, ProjectMethodDeclaration } from './project';
 import { isOptionParameter, resolveOptionUsage } from './options';
+import { suggestIdentifier } from './typo-suggest';
 import {
   collectBracketIdentifiers,
   isReferenceProse,
@@ -16,6 +17,7 @@ import {
 export interface MethodDocArgsItem {
   range: Range;
   message: string;
+  data?: { suggestion: string };
 }
 
 function methodDocLines(lines: TextLine[], method: MethodDeclaration): TextLine[] {
@@ -50,10 +52,16 @@ export function methodDocArgsDiagnostics(
     const variadic = method.parameters.some((parameter) => parameter.kind === 'variadic');
     const allowedNames = new Set(parameterNames);
     for (const name of nestedNames) allowedNames.add(name);
+    const suggestionCandidates = new Set(parameterNames);
     if (variadic) {
-      allowedNames.add('aOptions');
-      allowedNames.add('aSQLOptions');
+      for (const name of ['aOptions', 'aSQLOptions']) {
+        allowedNames.add(name);
+        suggestionCandidates.add(name);
+      }
     }
+    const lowerSuggestionNames = new Set(
+      [...suggestionCandidates].map((name) => name.toLowerCase()),
+    );
     const declaration: ProjectMethodDeclaration = { file, method };
     const optionSets = new Map<number, ReturnType<typeof resolveOptionUsage>>();
     for (const line of docLines) {
@@ -61,15 +69,24 @@ export function methodDocArgsDiagnostics(
       if (!parsed) continue;
       // result — специальная локальная переменная метода, а не параметр.
       if (parsed.paramName === 'result') continue;
-      if (isReferenceProse(parsed, allowedNames)) continue;
+      if (
+        isReferenceProse(parsed, allowedNames) &&
+        !lowerSuggestionNames.has(parsed.paramName.toLowerCase())
+      ) {
+        continue;
+      }
       const paramRange: Range = {
         start: line.start + parsed.paramNameStart,
         end: line.start + parsed.paramNameEnd,
       };
       if (!allowedNames.has(parsed.paramName)) {
+        const suggestion = suggestIdentifier(parsed.paramName, suggestionCandidates);
         items.push({
           range: paramRange,
-          message: `Документация аргумента «${parsed.paramName}» ссылается на несуществующий параметр метода @${method.name}`,
+          message: `Документация аргумента «${parsed.paramName}» ссылается на несуществующий параметр метода @${method.name}${
+            suggestion ? `; возможно, имелось в виду «${suggestion}»` : ''
+          }`,
+          ...(suggestion ? { data: { suggestion } } : {}),
         });
       }
       if (
@@ -93,12 +110,14 @@ export function methodDocArgsDiagnostics(
       }
       if (optionSet.open) continue;
       if (optionSet.keys.has(parsed.optionKey)) continue;
+      const suggestion = suggestIdentifier(parsed.optionKey, optionSet.keys.keys());
       items.push({
         range: {
           start: line.start + parsed.optionKeyStart,
           end: line.start + parsed.optionKeyEnd,
         },
         message: `Описанная опция «${parsed.paramName}.${parsed.optionKey}» не читается и не пробрасывается методом @${method.name}`,
+        ...(suggestion ? { data: { suggestion } } : {}),
       });
     }
   }

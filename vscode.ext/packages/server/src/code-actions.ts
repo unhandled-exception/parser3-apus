@@ -716,7 +716,7 @@ function specificDiagnosticQuickFixes(
         },
       });
     }
-  } else if (code === 'option-key') {
+  } else if (code === 'option-key' || code === 'method-doc-args') {
     const suggestion = suggestionFromDiagnostic(diagnostic);
     if (suggestion) {
       actions.push({

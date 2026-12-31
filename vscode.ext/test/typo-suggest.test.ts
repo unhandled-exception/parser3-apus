@@ -6,6 +6,7 @@ import {
   editDistance,
   isLegitimateNeighborPair,
   similarity,
+  suggestIdentifier,
   suggestOptionKey,
   trigrams,
 } from '../packages/server/src/typo-suggest';
@@ -154,6 +155,15 @@ describe('typo-suggest candidate ranking', () => {
         'abcdefghijklmX',
       ]),
     ).toBe('abcdefghijklmX');
+  });
+
+  it('offers generic identifier suggestions with the same ranking rules', () => {
+    expect(suggestIdentifier('aOp', ['aOP'])).toBe('aOP');
+    expect(suggestIdentifier('aCnds', ['aConds'])).toBe('aConds');
+    expect(suggestIdentifier('aCodns', ['aConds'])).toBe('aConds');
+    expect(suggestIdentifier('ab', ['ac'])).toBeUndefined();
+    expect(suggestIdentifier('section', ['sections'])).toBeUndefined();
+    expect(suggestIdentifier('abcdefgh', ['abcdefgX', 'abXdefgh'])).toBeUndefined();
   });
 
   it('never suggests a valid key among its own candidate set', () => {

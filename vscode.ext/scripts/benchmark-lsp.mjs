@@ -549,6 +549,39 @@ async function main() {
     console.log(
       `untainted-html fixture diagnostics: ${untaintedDiagnostics.length}`,
     );
+    const methodDocPath = path.join(fixture.roots[0], 'src/method_doc_bench.p');
+    const methodDocText = [
+      '@CLASS',
+      'DocArgsBench',
+      '@OPTIONS',
+      'locals',
+      '@run[aConds;aOP;aKnown]',
+      '## aOp[AND|OR|NOT]',
+      '## AConds — uppercase typo.',
+      '## aKnown — known.',
+      '## aConds — known.',
+      '## Returns — prose.',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const methodDocFile = {
+      path: methodDocPath,
+      uri: pathToFileURL(methodDocPath).href,
+      text: methodDocText,
+      parse: parse(methodDocText, { file: methodDocPath }),
+      external: false,
+    };
+    const methodDocRules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(methodDocRules)) methodDocRules[key] = 'off';
+    methodDocRules['method-doc-args'] = 'warning';
+    const methodDocDiagnostics = await measure(
+      'collectDiagnostics(method-doc-args fixture)',
+      () => collectDiagnostics({ file: methodDocFile, rules: methodDocRules }),
+      repeats,
+    );
+    console.log(
+      `method-doc-args fixture diagnostics: ${methodDocDiagnostics.length}`,
+    );
     if (typeof getDocumentLinks === 'function') {
       const documentLinks = await measure(
         'getDocumentLinks(target)',
