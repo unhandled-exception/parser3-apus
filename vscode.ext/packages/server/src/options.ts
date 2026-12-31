@@ -25,7 +25,6 @@ export interface OptionKeyInfo {
 export interface OptionSet {
   keys: Map<string, OptionKeyInfo>;
   open: boolean;
-  hasDocumentedOptions: boolean;
   literalKeys: Set<string>;
   consumedKeys: Set<string>;
 }
@@ -39,7 +38,6 @@ function emptyOptionSet(): OptionSet {
   return {
     keys: new Map(),
     open: false,
-    hasDocumentedOptions: false,
     literalKeys: new Set(),
     consumedKeys: new Set(),
   };
@@ -66,7 +64,6 @@ function cloneOptionSet(set: OptionSet): OptionSet {
   return {
     keys,
     open: set.open,
-    hasDocumentedOptions: set.hasDocumentedOptions,
     literalKeys: new Set(set.literalKeys),
     consumedKeys: new Set(set.consumedKeys),
   };
@@ -490,7 +487,6 @@ function resolveOptionSetInternal(
           const docs = methodOptionDocs(candidate.file, candidate.method);
           const options = docs.get(candidateParam.name);
           if (!options) continue;
-          result.hasDocumentedOptions = true;
           for (const info of options.values()) mergeOptionInfo(result.keys, info);
         }
       }
@@ -1127,7 +1123,6 @@ function computeLocalHashKeys(
     result.set(name, {
       keys,
       open: state.open,
-      hasDocumentedOptions: false,
       literalKeys: state.literalKeys,
       consumedKeys: state.consumedKeys,
     });
