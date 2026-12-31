@@ -1,5 +1,6 @@
 import {
   CallArgument,
+  CallParameter,
   CallSite,
   MethodDeclaration,
   positionToOffset,
@@ -14,7 +15,6 @@ import {
 import { methodDocs, methodSignature } from './doc-comments';
 import { insideSkippedToken } from './positions';
 import { renderDocMarkdown } from './doc-render';
-import { splitTopLevelSemicolon } from './foreach';
 import { IndexedFile, ProjectIndex, WorkspaceManager } from './project';
 import { CancellationCheck, cachedRegExp } from './util';
 
@@ -55,72 +55,29 @@ function findInnermostArgumentAt(
   return best;
 }
 
-function argumentContent(file: IndexedFile, argument: CallArgument): string {
-  return file.text.slice(argument.contentRange.start, argument.contentRange.end);
-}
-
-function insideQuotedArgument(
-  file: IndexedFile,
+function activeParameterForHit(
   hit: ArgumentHit,
   offset: number,
-): boolean {
-  if (hit.argument.syntax === 'round') return false;
-  const content = argumentContent(file, hit.argument);
-  const localOffset = Math.min(
-    Math.max(offset - hit.argument.contentRange.start, 0),
-    content.length,
+): CallParameter | undefined {
+  const parameters = hit.call.parameters.filter(
+    (parameter) => parameter.argumentIndex === hit.argumentIndex,
   );
-  let quote: string | undefined;
-  for (let i = 0; i < localOffset; i++) {
-    const ch = content[i]!;
-    if (ch === '^') {
-      i++;
-      continue;
-    }
-    if (quote) {
-      if (ch === quote) quote = undefined;
-      continue;
-    }
-    if (ch === '"' || ch === "'") quote = ch;
+  if (parameters.length === 0) return undefined;
+  for (const parameter of parameters) {
+    if (offset <= parameter.contentRange.end) return parameter;
   }
-  return quote !== undefined;
-}
-
-function activeArgumentPart(
-  file: IndexedFile,
-  hit: ArgumentHit,
-  offset: number,
-): { parts: Array<{ text: string; start: number; end: number }>; partIndex: number } {
-  const current = argumentContent(file, hit.argument);
-  const localOffset = Math.min(
-    Math.max(offset - hit.argument.contentRange.start, 0),
-    current.length,
-  );
-  const parts = splitTopLevelSemicolon(current);
-  let partIndex = 0;
-  for (let i = 0; i < parts.length; i++) {
-    if (localOffset <= parts[i]!.end) {
-      partIndex = i;
-      break;
-    }
-    partIndex = i;
-  }
-  return { parts, partIndex };
+  return parameters[parameters.length - 1];
 }
 
 function activeParameterIndex(
-  file: IndexedFile,
   hit: ArgumentHit,
   offset: number,
 ): number {
-  let index = 0;
-  for (let i = 0; i < hit.argumentIndex; i++) {
-    index += splitTopLevelSemicolon(
-      argumentContent(file, hit.call.arguments[i]!),
-    ).length;
-  }
-  const { partIndex } = activeArgumentPart(file, hit, offset);
-  return index + partIndex;
+  const parameter = activeParameterForHit(hit, offset);
+  if (parameter) return parameter.index;
+  return hit.call.parameters.filter(
+    (candidate) => candidate.argumentIndex < hit.argumentIndex,
+  ).length;
 }
 
 export interface ActiveCallArgument {
@@ -135,12 +92,11 @@ export function findActiveCallArgument(
 ): ActiveCallArgument | undefined {
   const hit = findInnermostArgumentAt(file, offset);
   if (!hit) return undefined;
-  const { parts, partIndex } = activeArgumentPart(file, hit, offset);
-  const part = parts[partIndex]!;
+  const parameter = activeParameterForHit(hit, offset);
   return {
     call: hit.call,
-    argument: hit.argument,
-    partStart: hit.argument.contentRange.start + part.start,
+    argument: parameter?.argument ?? hit.argument,
+    partStart: parameter?.contentRange.start ?? hit.argument.contentRange.start,
   };
 }
 
@@ -281,10 +237,9 @@ export function getSignatureHelpForFile(
   if (insideSkippedToken(file, offset)) return null;
   const hit = findInnermostArgumentAt(file, offset);
   if (!hit) return null;
-  if (insideQuotedArgument(file, hit, offset)) return null;
   const signatures = resolveSignatures(project, file, hit.call);
   if (options.isCancelled?.() || signatures.length === 0) return null;
-  const activeParameter = activeParameterIndex(file, hit, offset);
+  const activeParameter = activeParameterIndex(hit, offset);
   let activeSignature = 0;
   if (signatures.length > 1) {
     const matching = signatures.findIndex(

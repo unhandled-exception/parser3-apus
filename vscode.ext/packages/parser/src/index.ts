@@ -11,6 +11,7 @@ export {
 export {
   CLASS_OPTIONS,
   Parser,
+  groupContentParts,
   parse,
   templateClassNameForFile,
   isTemplateFilePath,

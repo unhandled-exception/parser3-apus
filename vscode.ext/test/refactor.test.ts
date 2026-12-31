@@ -1140,6 +1140,67 @@ HeaderOps
     expect(result2.text).toContain('  $lSecond[$lFirst + $aParam]\n  $result[$lSecond]');
   });
 
+  it('uses call parameter boundaries for Introduce Variable', () => {
+    const source = `@CLASS
+ArgExtract
+@OPTIONS
+locals
+
+@helper[aFirst;aSecond]
+  $result[$aFirst $aSecond]
+
+@run[aParam]
+  $lOne[1]
+  $result[^self.helper[$lOne + $aParam;$aParam]]
+`;
+    for (const call of [
+      '^self.helper[$lOne + $aParam;$aParam]',
+      '^self.helper[$lOne + $aParam][$aParam]',
+    ]) {
+      const text = source.replace('^self.helper[$lOne + $aParam;$aParam]', call);
+      const { ws } = openRefactorWorkspace({ 'arg_extract.p': text });
+      const file = ws.getProjects()[0]!.getFiles().find((candidate) =>
+        candidate.path.endsWith('arg_extract.p'),
+      )!.path;
+      const result = applyRefactorResult(
+        ws,
+        getIntroduceVariableEdits(ws, uriOf(file), rangeOfSnippet(text, '$lOne + $aParam'), 'lSum'),
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.text).toContain('$lSum[$lOne + $aParam]');
+      expect(result.text).toContain(call.replace('[$lOne + $aParam', '[$lSum'));
+    }
+    const quoted = source.replace(
+      '^self.helper[$lOne + $aParam;$aParam]',
+      '^self.helper["a;b";$aParam]',
+    );
+    const { ws } = openRefactorWorkspace({ 'arg_quotes.p': quoted });
+    const file = ws.getProjects()[0]!.getFiles().find((candidate) =>
+      candidate.path.endsWith('arg_quotes.p'),
+    )!.path;
+    const failed = getIntroduceVariableEdits(
+      ws,
+      uriOf(file),
+      rangeOfSnippet(quoted, '"a;b"'),
+      'lStr',
+    );
+    expect('error' in failed && failed.error).toContain('Выделите одно выражение');
+    const round = source.replace(
+      '^self.helper[$lOne + $aParam;$aParam]',
+      '^self.helper("a;b";$aParam)',
+    );
+    const roundWs = openRefactorWorkspace({ 'arg_round.p': round });
+    const roundFile = roundWs.ws.getProjects()[0]!.getFiles().find((candidate) =>
+      candidate.path.endsWith('arg_round.p'),
+    )!.path;
+    const roundResult = applyRefactorResult(
+      roundWs.ws,
+      getIntroduceVariableEdits(roundWs.ws, uriOf(roundFile), rangeOfSnippet(round, '"a;b"'), 'lStr'),
+    );
+    expect(roundResult.error).toBeUndefined();
+    expect(roundResult.text).toContain('$lStr["a;b"]');
+  });
+
   it('rejects bad Introduce Variable selections and names', () => {
     const source = `@CLASS
 BadVar

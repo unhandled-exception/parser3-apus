@@ -1587,4 +1587,111 @@ describe('cooperative workspace indexing', () => {
     const workspace = await WorkspaceManager.create([dir], snapshot);
     expect(workspace.getProjects()[0].getFiles()).toHaveLength(fileCount);
   });
+
+
+});
+
+describe('untainted-html hot path', () => {
+  it('checks untainted-html and wraps with ^taint[…] on a representative workspace', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(path.join(dir, 'src', 'models'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    for (let i = 0; i < 40; i++) {
+      fs.writeFileSync(
+        path.join(dir, 'src', `file${i}.p`),
+        `@CLASS\nCase${i}\n@run[]\n  $result[ok]\n`,
+      );
+    }
+    const fieldLines = Array.from(
+      { length: 2100 },
+      (_, i) => `    $.field${i}[$.label[Field ${i}]]`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'src', 'models', 'orm.p'),
+      [
+        '@CLASS',
+        'BaseModel',
+        '@OPTIONS',
+        'locals',
+        '@create[]',
+        '  ^self.addFields[',
+        ...fieldLines,
+        '  ]',
+        '',
+      ].join('\n'),
+    );
+    const plainJsonLines = Array.from(
+      { length: 20 },
+      (_, i) => `  <pre>^json:string[$aData] ${i}</pre>`,
+    );
+    const targetPath = path.join(dir, 'page.pt');
+    fs.writeFileSync(
+      targetPath,
+      [
+        '@main[aData]',
+        '  $lStr[^taint[^json:string[$aData;$.indent(true)]]]',
+        '<div>$lStr</div>',
+        '  <div>^taint[html;$lData]</div>',
+        '  <div>^taint[html][^json:string[$aData]]</div>',
+        '  <div>^taint[$lData]</div>',
+        ...plainJsonLines,
+        '  <div>^apply-taint[html][^json:string[$aData]]</div>',
+        '  <div>^untaint[html]{^json:string[$aData]}</div>',
+        '  <div>^taint[html]{^json:string[$aData]}</div>',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    expect(project.getOrmFieldDeclarations().length).toBe(2100);
+    const file = project.getFile(targetPath)!;
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['untainted-html'] = 'warning';
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
+    try {
+      const diagnostics = collectDiagnostics({ file, project, rules });
+      expect(diagnostics.map((item) => item.code)).toEqual(
+        Array.from({ length: diagnostics.length }, () => 'untainted-html'),
+      );
+      expect(diagnostics).toHaveLength(23);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+      const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
+      const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
+      try {
+        const actions = getCodeActionsForFile(
+          project,
+          file,
+          diagnostics[0]!.range.start,
+          diagnostics,
+        );
+        const wrap = actions.find(
+          (action) => action.title === 'Обернуть в\u00a0^taint[…]',
+        );
+        expect(wrap).toBeDefined();
+        const edits = Object.values(wrap?.edit?.changes ?? {})[0] ?? [];
+        expect(edits[0]?.newText).toBe('^taint[^json:string[$aData]]');
+        expect(collectSpy).not.toHaveBeenCalled();
+        expect(buildVariableIndex).not.toHaveBeenCalled();
+        expect(getFiles).not.toHaveBeenCalled();
+        expect(getOrm).not.toHaveBeenCalled();
+        expect(getFields).not.toHaveBeenCalled();
+      } finally {
+        collectSpy.mockRestore();
+        buildVariableIndex.mockRestore();
+      }
+    } finally {
+      getFiles.mockRestore();
+      getOrm.mockRestore();
+      getFields.mockRestore();
+    }
+  });
 });

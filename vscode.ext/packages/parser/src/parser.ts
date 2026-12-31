@@ -1,5 +1,6 @@
 import {
   CallArgument,
+  CallParameter,
   CallSite,
   ClassDeclaration,
   ClassReference,
@@ -30,6 +31,106 @@ import {
 } from './char-classes';
 
 const ESCAPABLE = new Set(['^', '$', ';', '@', '(', ')', '[', ']', '{', '}', '"', ':', '#']);
+
+const NON_LITERAL_TOKEN_KINDS = new Set<TokenKind>([
+  'variable',
+  'property',
+  'call-method',
+  'call-receiver',
+  'call-separator',
+  'escape',
+  'punctuation',
+  'comment',
+]);
+
+function collectNodeSeparators(node: CstNode, syntax: CallArgument['syntax']): number[] {
+  const separators: number[] = [];
+  const collectTextSemicolons = (token: Token): void => {
+    for (let i = 0; i < token.text.length; i++) {
+      if (token.text[i] === ';') separators.push(token.start + i);
+    }
+  };
+  const collectCurly = (current: CstNode): void => {
+    for (const child of current.children) {
+      if (child.node) {
+        if (child.node.type === 'CodeBlock') collectCurly(child.node);
+        continue;
+      }
+      const token = child.token;
+      if (!token) continue;
+      if (token.kind === 'text') collectTextSemicolons(token);
+    }
+  };
+  if (syntax === 'curly') {
+    collectCurly(node);
+    return separators;
+  }
+  for (const child of node.children) {
+    const token = child.token;
+    if (!token) continue;
+    if (syntax === 'round') {
+      if (token.kind === 'punctuation' && token.text === ';') separators.push(token.start);
+    } else if (token.kind === 'text') {
+      collectTextSemicolons(token);
+    }
+  }
+  return separators;
+}
+
+function nodeContentParts(
+  contentStart: number,
+  contentEnd: number,
+  separators: number[],
+): Range[] {
+  const parts: Range[] = [];
+  let partStart = contentStart;
+  for (const separator of separators) {
+    parts.push({ start: partStart, end: separator });
+    partStart = separator + 1;
+  }
+  parts.push({ start: partStart, end: contentEnd });
+  return parts;
+}
+
+function findGroupNode(
+  node: CstNode,
+  start: number,
+  end: number,
+): { node: CstNode; syntax: CallArgument['syntax'] } | undefined {
+  if (node.start === start && node.end === end) {
+    const detailSyntax = node.detail?.syntax;
+    if (node.type === 'ArgumentGroup' && (detailSyntax === 'round' || detailSyntax === 'square' || detailSyntax === 'curly')) {
+      return { node, syntax: detailSyntax };
+    }
+    if (node.type === 'RoundConstructor' || node.type === 'ExpressionGroup') {
+      return { node, syntax: 'round' };
+    }
+    if (node.type === 'SquareConstructor') return { node, syntax: 'square' };
+    if (node.type === 'CurlyConstructor' || node.type === 'CodeBlock') {
+      return { node, syntax: 'curly' };
+    }
+  }
+  for (const child of node.children) {
+    if (!child.node) continue;
+    if (child.node.end <= start || child.node.start >= end) continue;
+    const found = findGroupNode(child.node, start, end);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Разбивает содержимое скобочной группы на части по `;` по грамматике параметров. */
+export function groupContentParts(parseResult: ParseResult, range: Range): Range[] | undefined {
+  const found = findGroupNode(parseResult.root, range.start, range.end);
+  if (!found || found.node.end - found.node.start < 2) return undefined;
+  const contentStart = found.node.start + 1;
+  const contentEnd = found.node.end - 1;
+  return nodeContentParts(
+    contentStart,
+    contentEnd,
+    collectNodeSeparators(found.node, found.syntax),
+  );
+}
 
 const WORD_OPERATORS = new Set([
   'true',
@@ -1407,6 +1508,7 @@ export class Parser {
       callSyntax,
       range: { start, end },
       arguments: args,
+      parameters: this.collectCallParameters(args),
       isRem: receiverKind === 'main' && methodName === 'rem',
       node,
       enclosingMethod: this.currentMethod,
@@ -1480,16 +1582,96 @@ export class Parser {
     return arg;
   }
 
+  private collectCallParameters(args: CallArgument[]): CallParameter[] {
+    if (
+      args.length === 1 &&
+      args[0]!.syntax === 'square' &&
+      args[0]!.contentRange.start === args[0]!.contentRange.end
+    ) {
+      return [];
+    }
+    const parameters: CallParameter[] = [];
+    for (let argumentIndex = 0; argumentIndex < args.length; argumentIndex++) {
+      const argument = args[argumentIndex]!;
+      const parts = nodeContentParts(
+        argument.contentRange.start,
+        argument.contentRange.end,
+        collectNodeSeparators(argument.node, argument.syntax),
+      );
+      for (const contentRange of parts) {
+        const raw = this.text.slice(contentRange.start, contentRange.end);
+        const trimmed = raw.trim();
+        const leading = raw.length - raw.trimStart().length;
+        const range: Range = {
+          start: contentRange.start + leading,
+          end: contentRange.start + leading + trimmed.length,
+        };
+        const literal = this.extractParameterLiteral(range, argument.syntax);
+        const optionEntries = argument.optionEntries?.filter(
+          (entry) =>
+            entry.keyRange.start >= contentRange.start &&
+            entry.keyRange.end <= contentRange.end,
+        );
+        parameters.push({
+          index: parameters.length,
+          argumentIndex,
+          argument,
+          syntax: argument.syntax,
+          range,
+          contentRange,
+          ...(literal !== undefined ? { literalText: literal } : {}),
+          ...(optionEntries && optionEntries.length > 0 ? { optionEntries } : {}),
+        });
+      }
+    }
+    return parameters;
+  }
+
+  private tokensOverlapping(range: Range): Token[] {
+    let lo = 0;
+    let hi = this.tokens.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.tokens[mid]!.end <= range.start) lo = mid + 1;
+      else hi = mid;
+    }
+    const result: Token[] = [];
+    for (let i = lo; i < this.tokens.length; i++) {
+      const token = this.tokens[i]!;
+      if (token.start >= range.end) break;
+      result.push(token);
+    }
+    return result;
+  }
+
+  private extractParameterLiteral(
+    range: Range,
+    syntax: CallArgument['syntax'],
+  ): string | undefined {
+    const raw = this.text.slice(range.start, range.end);
+    const inside = this.tokensOverlapping(range);
+    if (syntax === 'round') {
+      if (raw.length < 2) return undefined;
+      const quote = raw[0];
+      if ((quote !== '"' && quote !== "'") || raw[raw.length - 1] !== quote) {
+        return undefined;
+      }
+      if (inside.length === 0 || inside.some((token) => token.kind !== 'string')) {
+        return undefined;
+      }
+      return raw.slice(1, -1);
+    }
+    for (const token of inside) {
+      if (NON_LITERAL_TOKEN_KINDS.has(token.kind)) return undefined;
+    }
+    return raw;
+  }
+
   private extractLiteralContent(range: Range): string | undefined {
     const inside = this.tokens.filter((t) => t.start >= range.start && t.end <= range.end);
     if (inside.length === 0) return '';
-    for (const t of inside) {
-      if (t.kind === 'variable' || t.kind === 'property' || t.kind === 'call-method' ||
-          t.kind === 'call-receiver' || t.kind === 'call-separator' || t.kind === 'escape' ||
-          t.kind === 'punctuation') {
-        return undefined;
-      }
-      if (t.kind === 'comment') return undefined;
+    for (const token of inside) {
+      if (NON_LITERAL_TOKEN_KINDS.has(token.kind)) return undefined;
     }
     return this.text.slice(range.start, range.end);
   }
@@ -1554,7 +1736,7 @@ export class Parser {
   }
 
   private recordUseCall(call: CallSite): void {
-    const first = call.arguments[0];
+    const first = call.parameters[0];
     let literal = false;
     let path: string | undefined;
     let pathRange: Range | undefined;
@@ -1562,10 +1744,7 @@ export class Parser {
     let originPath: string | undefined;
     let originRange: Range | undefined;
     if (first) {
-      // Первый параметр заканчивается на semicolon верхнего уровня внутри группы.
-      const semi = this.findTopLevelSemicolon(first.contentRange.start, first.contentRange.end);
-      const segEnd = semi >= 0 ? semi : first.contentRange.end;
-      const segRange = { start: first.contentRange.start, end: segEnd };
+      const segRange = first.contentRange;
       const inside = this.tokens.filter((t) => t.start >= segRange.start && t.end <= segRange.end);
       const hasDynamic = inside.some(
         (t) =>
@@ -1581,7 +1760,7 @@ export class Parser {
         literal = true;
         pathRange = segRange;
         // Сохраняем строку как есть; ^use разрешает литеральное значение как написано.
-        path = this.text.slice(first.contentRange.start, segEnd);
+        path = this.text.slice(segRange.start, segRange.end);
       }
       // Ищем запись опции $.origin[...] среди записей опций и других аргументов.
       for (const arg of call.arguments) {
@@ -1614,16 +1793,12 @@ export class Parser {
   }
 
   private recordIncludeCall(call: CallSite): void {
-    const first = call.arguments[0];
+    const first = call.parameters[0];
     let literal = false;
     let path: string | undefined;
     let pathRange: Range | undefined;
     if (first) {
-      const semi = this.findTopLevelSemicolon(first.contentRange.start, first.contentRange.end);
-      const segRange = {
-        start: first.contentRange.start,
-        end: semi >= 0 ? semi : first.contentRange.end,
-      };
+      const segRange = first.contentRange;
       const inside = this.tokens.filter((t) => t.start >= segRange.start && t.end <= segRange.end);
       const hasDynamic = inside.some(
         (t) =>
@@ -1648,30 +1823,6 @@ export class Parser {
       callSite: call,
     };
     this.symbols.includeCalls.push(include);
-  }
-
-  private findTopLevelSemicolon(start: number, end: number): number {
-    let depth = 0;
-    let quote: string | undefined;
-    for (let i = start; i < end; i++) {
-      const ch = this.text[i];
-      if (ch === '^' && i + 1 < end) {
-        i++;
-        continue;
-      }
-      if (quote) {
-        if (ch === quote) quote = undefined;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        quote = ch;
-        continue;
-      }
-      if (ch === '(' || ch === '[' || ch === '{') depth++;
-      else if (ch === ')' || ch === ']' || ch === '}') depth--;
-      else if (ch === ';' && depth === 0) return i;
-    }
-    return -1;
   }
 
   private isInsideConditional(offset: number): boolean {

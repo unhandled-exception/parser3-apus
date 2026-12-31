@@ -133,6 +133,24 @@ export interface CallArgument {
   stringValue?: string;
 }
 
+export interface CallParameter {
+  /** Индекс параметра в общем списке параметров вызова. */
+  index: number;
+  /** Индекс группы-аргумента, из которой происходит параметр. */
+  argumentIndex: number;
+  argument: CallArgument;
+  /** Вид скобочной группы параметра. */
+  syntax: CallArgument['syntax'];
+  /** Диапазон значения параметра без крайних пробелов. */
+  range: Range;
+  /** Диапазон части группы до `;`-разделителя, включая крайние пробелы. */
+  contentRange: Range;
+  /** Литеральный текст параметра без интерполяции. */
+  literalText?: string;
+  /** Записи опций группы, ключи которых лежат внутри этого параметра. */
+  optionEntries?: OptionEntry[];
+}
+
 export interface OptionEntry {
   key: string;
   keyRange: Range;
@@ -157,7 +175,10 @@ export interface CallSite {
   separator?: ':' | '::' | '.' | undefined;
   callSyntax: 'static' | 'constructor' | 'method' | 'main';
   range: Range;
+  /** Группы-аргументы (`[...]`, `(...)`, `{...}`) в порядке записи. */
   arguments: CallArgument[];
+  /** Параметры вызова — части групп, разделённые `;` верхнего уровня. */
+  parameters: CallParameter[];
   isRem: boolean;
   node: CstNode;
   /** Объявление метода, лексически содержащее этот вызов (для origin в ^use). */

@@ -7,8 +7,8 @@ import {
 import { findMethod as findCatalogMethod } from '@parser3-apus/catalog';
 import { CompletionItem, CompletionItemKind } from 'vscode-languageserver/node';
 import { docsAbove, methodDocsAfterSignature } from './doc-comments';
-import { splitTopLevelSemicolon } from './foreach';
 import { renderDocMarkdown } from './doc-render';
+import { callParameterRanges } from './call-parameters';
 import { cachedRegExp } from './util';
 import {
   IndexedFile,
@@ -294,29 +294,6 @@ function mergeCatalogOptionSet(
 export function parseSimpleVariableName(text: string): string | undefined {
   const match = SIMPLE_VARIABLE_RE.exec(text.trim());
   return match?.[1] ?? match?.[2];
-}
-
-export function callArgumentRanges(file: IndexedFile, call: CallSite): Range[] {
-  if (call.arguments.length === 0) return [];
-  if (call.arguments.length === 1) {
-    const argument = call.arguments[0]!;
-    const content = file.text.slice(argument.contentRange.start, argument.contentRange.end);
-    const ranges: Range[] = [];
-    for (const part of splitTopLevelSemicolon(content)) {
-      const trimmed = part.text.trim();
-      const leading = part.text.length - part.text.trimStart().length;
-      const start = argument.contentRange.start + part.start + leading;
-      ranges.push({ start, end: start + trimmed.length });
-    }
-    return ranges;
-  }
-  return call.arguments.map((argument) => {
-    const content = file.text.slice(argument.contentRange.start, argument.contentRange.end);
-    const trimmed = content.trim();
-    const leading = content.length - content.trimStart().length;
-    const start = argument.contentRange.start + leading;
-    return { start, end: start + trimmed.length };
-  });
 }
 
 function normalizeReceiver(segment: string): string {
@@ -645,7 +622,7 @@ function analyzeMethodBody(
         continue;
       }
       if (rhsCall && isHashOperation(rhsCall, ['create'])) {
-        const argTexts = callArgumentRanges(file, rhsCall).map((range) =>
+        const argTexts = callParameterRanges(rhsCall).map((range) =>
           file.text.slice(range.start, range.end).trim(),
         );
         const copyRef = argTexts.length === 1
@@ -664,7 +641,7 @@ function analyzeMethodBody(
         continue;
       }
       if (rhsCall && isHashOperation(rhsCall, ['union', 'add'])) {
-        const argTexts = callArgumentRanges(file, rhsCall).map((range) =>
+        const argTexts = callParameterRanges(rhsCall).map((range) =>
           file.text.slice(range.start, range.end).trim(),
         );
         let hasTracked = false;
@@ -723,17 +700,19 @@ function analyzeMethodBody(
           ? call.receiverSegments
           : undefined;
       if (call.methodName === 'foreach') {
-        let overOptions = trackedReceiver?.length === 1;
-        const firstArgument = call.arguments[0];
-        if (!overOptions && firstArgument) {
-          const content = file.text.slice(
-            firstArgument.contentRange.start,
-            firstArgument.contentRange.end,
+        const bodyIndex = call.parameters.findIndex(
+          (parameter) => parameter.syntax === 'curly',
+        );
+        const namesParameters =
+          bodyIndex >= 0 ? call.parameters.slice(0, bodyIndex) : call.parameters;
+        const overOptions =
+          trackedReceiver?.length === 1 ||
+          namesParameters.some((parameter) =>
+            isWholeVariableReference(
+              file.text.slice(parameter.range.start, parameter.range.end),
+              names,
+            ),
           );
-          overOptions = splitTopLevelSemicolon(content).some((part) =>
-            !!isWholeVariableReference(part.text, names),
-          );
-        }
         if (overOptions) {
           markOpen();
         } else if (trackedReceiver && trackedReceiver.length > 1) {
@@ -745,7 +724,7 @@ function analyzeMethodBody(
         if (trackedReceiver.length > 1) {
           addConsumedKey(normalizeReceiver(trackedReceiver[1]!));
         } else if (call.methodName === 'contains') {
-          const argument = callArgumentRanges(file, call)[0];
+          const argument = callParameterRanges(call)[0];
           const text = argument ? file.text.slice(argument.start, argument.end).trim() : '';
           if (OPTION_KEY_RE.test(text)) {
             addConsumedKey(text);
@@ -760,7 +739,7 @@ function analyzeMethodBody(
       if (isHashOperation(call, ['create', 'union', 'add'])) {
         continue;
       }
-      const argumentRanges = callArgumentRanges(file, call);
+      const argumentRanges = callParameterRanges(call);
       for (let index = 0; index < argumentRanges.length; index++) {
         const range = argumentRanges[index]!;
         const text = file.text.slice(range.start, range.end).trim();
@@ -1053,7 +1032,7 @@ function computeLocalHashKeys(
       } else {
         const rhsCall = outerCallInRange(calls, write.nameRange.end, write.range.end);
         if (rhsCall && isHashOperation(rhsCall, ['create'])) {
-          const argTexts = callArgumentRanges(file, rhsCall).map((range) =>
+          const argTexts = callParameterRanges(rhsCall).map((range) =>
             file.text.slice(range.start, range.end).trim(),
           );
           if (argTexts.length === 0 || (argTexts.length === 1 && argTexts[0] === '')) {
@@ -1070,7 +1049,7 @@ function computeLocalHashKeys(
             state.touched = true;
           }
         } else if (rhsCall && isHashOperation(rhsCall, ['union', 'add'])) {
-          const argTexts = callArgumentRanges(file, rhsCall).map((range) =>
+          const argTexts = callParameterRanges(rhsCall).map((range) =>
             file.text.slice(range.start, range.end).trim(),
           );
           state.touched = true;
@@ -1184,7 +1163,7 @@ export function findCallSiteOptionHit(
   let best: CallSiteOptionHit | undefined;
   for (const call of file.parse.symbols.calls) {
     if (!call.methodName || offset < call.range.start || offset > call.range.end) continue;
-    const ranges = callArgumentRanges(file, call);
+    const ranges = callParameterRanges(call);
     for (let index = 0; index < ranges.length; index++) {
       const range = ranges[index]!;
       if (offset < range.start || offset > range.end) continue;

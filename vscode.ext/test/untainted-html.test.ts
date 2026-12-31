@@ -102,11 +102,11 @@ describe('untainted-html diagnostic', () => {
     expect(diagnostics.map((item) => item.code)).toEqual(['untainted-html', 'untainted-html']);
     expect(diagnostics.map((item) => item.range.start.line)).toEqual([1, 2]);
     for (const diagnostic of diagnostics) {
-      expect(diagnostic.message).toContain('^json:string');
+      expect(diagnostic.message).toBe(
+        'Результат ^json:string попадает в\u00a0HTML без экранирования; оберните его в\u00a0^taint[…] или ^taint[html][…], если в\u00a0данных может быть разметка',
+      );
       expect(diagnostic.message).not.toContain('Чистый');
-      expect(diagnostic.message).toContain('^taint[html][…]');
-      expect(diagnostic.message).toContain('^apply-taint[html][…]');
-      expect(diagnostic.message).toContain('если в\u00a0данных может быть разметка');
+      expect(diagnostic.message).not.toContain('^apply-taint[html]');
     }
   });
 
@@ -120,10 +120,10 @@ describe('untainted-html diagnostic', () => {
       diagnostic.range.start,
       diagnostics,
     );
-    const fix = actions.find((action) => action.title === 'Обернуть в\u00a0^taint[html]');
+    const fix = actions.find((action) => action.title === 'Обернуть в\u00a0^taint[…]');
     expect(fix).toBeDefined();
     expect(applyAction(text, fix!)).toContain(
-      '<pre>^taint[html][^json:string[$aData]]</pre>',
+      '<pre>^taint[^json:string[$aData]]</pre>',
     );
 
     const safe = ['@main[aData]', '<pre>^date.sql-string[^date::now[]]</pre>', ''].join(
@@ -192,6 +192,42 @@ describe('untainted-html diagnostic', () => {
     expect(diagnostics[0]!.range.start.line).toBe(1);
   });
 
+  it('suppresses taint wrappers inside HTML strings in non-template files', () => {
+    for (const line of [
+      '  $result[<div>^taint[$lRaw]</div>]',
+      '  $result[<div>^taint[html;$lRaw]</div>]',
+      '  $result[<div>^taint[html][$lRaw]</div>]',
+    ]) {
+      const text = [
+        '@CLASS',
+        'Page',
+        '@OPTIONS',
+        'locals',
+        '@run[aData]',
+        '  $lRaw[^json:string[$aData]]',
+        line,
+        '',
+      ].join('\n');
+      expect(diagnose(text, 'snippet.p'), line.trim()).toEqual([]);
+    }
+  });
+
+  it('does not suppress taint methods on objects or classes', () => {
+    const objectText = [
+      '@main[aData]',
+      '  $lObj[^hash::create[]]',
+      '<div>^lObj.taint[^json:string[$aData]]</div>',
+      '',
+    ].join('\n');
+    expect(diagnose(objectText)).toHaveLength(1);
+    const classText = [
+      '@main[aData]',
+      '<div>^Class:taint[^json:string[$aData]]</div>',
+      '',
+    ].join('\n');
+    expect(diagnose(classText)).toHaveLength(1);
+  });
+
   it('keeps the HTML-string warning for non-template files', () => {
     const text = [
       '@CLASS',
@@ -204,4 +240,46 @@ describe('untainted-html diagnostic', () => {
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.code).toBe('untainted-html');
   });
+
+  it('suppresses ^taint[...] without language and ^taint[html][...] wrappers', () => {
+    const text = [
+      '@main[aData;aValue]',
+      '  $lStr[^taint[^json:string[$aData;$.indent(true)]]]',
+      '<div>$lStr</div>',
+      '  $lRaw[^json:string[$aData]]',
+      '<div>^taint[html;$lRaw]</div>',
+      '<div>^taint[html][^json:string[$aData]]</div>',
+      '<div>^taint[html; ^json:string[$aData]]</div>',
+      '<div>^taint[$lRaw]</div>',
+      '<div>^taint[^json:string[$aValue]]</div>',
+      '',
+    ].join('\n');
+    expect(diagnose(text)).toEqual([]);
+  });
+
+  it('does not suppress curly, round, bare-language and apply-taint forms', () => {
+    for (const line of [
+      '  ^taint[html]{^json:string[$aData]}',
+      '  ^taint[]{^json:string[$aData]}',
+      '  ^taint[as-is][^json:string[$aData]]',
+      '  ^taint[js][^json:string[$aData]]',
+      '  ^untaint[html]{^json:string[$aData]}',
+      '  ^apply-taint[html][^json:string[$aData]]',
+    ]) {
+      const text = ['@main[aData]', line, ''].join('\n');
+      const diagnostics = diagnose(text);
+      expect(diagnostics, line.trim()).toHaveLength(1);
+      expect(diagnostics[0]?.code).toBe('untainted-html');
+    }
+    const round = [
+      '@main[aData]',
+      '  $lRaw[^json:string[$aData]]',
+      '  ^taint[html]($lRaw)',
+      '',
+    ].join('\n');
+    const diagnostics = diagnose(round);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.range.start.line).toBe(1);
+  });
+
 });

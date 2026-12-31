@@ -1,6 +1,5 @@
 import { CallSite, Range } from '@parser3-apus/parser';
 import {
-  findTopLevelSemicolonInText,
   isDynamicLiteralTokenKind,
   isRouterAssignCall,
   type IndexedFile,
@@ -23,26 +22,19 @@ export function findRouterAssignTargetInCall(
   call: CallSite,
 ): RouteTargetHit | undefined {
   if (!isRouterAssignCall(call)) return undefined;
-  const routeArgument = call.arguments[0];
-  if (!routeArgument || routeArgument.syntax !== 'square') return undefined;
+  const routeParameter = call.parameters[0];
+  const target = call.parameters[1];
+  if (
+    !routeParameter ||
+    !target ||
+    routeParameter.syntax !== 'square' ||
+    target.syntax !== 'square'
+  ) {
+    return undefined;
+  }
   const text = file.text;
-  const firstSemicolon = findTopLevelSemicolonInText(
-    text,
-    routeArgument.contentRange.start,
-    routeArgument.contentRange.end,
-    false,
-  );
-  if (firstSemicolon < 0) return undefined;
-  const secondSemicolon = findTopLevelSemicolonInText(
-    text,
-    firstSemicolon + 1,
-    routeArgument.contentRange.end,
-    false,
-  );
-  let start = firstSemicolon + 1;
-  let end = secondSemicolon >= 0 ? secondSemicolon : routeArgument.contentRange.end;
-  while (start < end && /\s/.test(text[start]!)) start++;
-  while (end > start && /\s/.test(text[end - 1]!)) end--;
+  const start = target.range.start;
+  const end = target.range.end;
   for (const token of file.parse.tokens) {
     if (token.end <= start || token.start >= end) continue;
     if (isDynamicLiteralTokenKind(token.kind)) return undefined;

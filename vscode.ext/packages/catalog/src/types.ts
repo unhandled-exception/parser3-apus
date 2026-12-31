@@ -71,6 +71,7 @@ export interface CallReceiver {
 }
 
 export interface CallBodyGuard {
+  /** 0-based индекс параметра вызова; при несовпадении вида скобок — параметр группы с этим индексом. */
   argumentIndex: number;
   values: string[];
 }
@@ -81,6 +82,7 @@ export interface CallSqlMatch {
   methods: string[];
   callSyntax?: Array<'static' | 'constructor' | 'method' | 'main'>;
   body: {
+    /** 0-based индекс параметра вызова; при несовпадении вида скобок — параметр группы с этим индексом. */
     argumentIndex: number;
     syntax: 'code-block' | 'string' | 'either' | 'square';
     guard?: CallBodyGuard;

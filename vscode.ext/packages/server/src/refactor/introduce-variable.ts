@@ -1,5 +1,4 @@
-import { positionToOffset } from '@parser3-apus/parser';
-import { splitTopLevelSemicolon } from '../foreach';
+import { groupContentParts, positionToOffset } from '@parser3-apus/parser';
 import {
   IndexedFile,
   TextRangeLocation,
@@ -92,6 +91,63 @@ function expandTokenBoundaries(
   return { start, end };
 }
 
+function statementParts(file: IndexedFile, fallback: TextSpan): TextSpan[] {
+  const text = file.text;
+  const start = fallback.start;
+  const end = fallback.end;
+  const skipped = [
+    ...file.parse.symbols.calls.map((call) => call.range),
+    ...file.parse.symbols.variables.map((occurrence) => occurrence.range),
+  ]
+    .filter((range) => range.start > start && range.end <= end)
+    .sort((a, b) => a.start - b.start);
+  const parts: TextSpan[] = [];
+  let partStart = start;
+  let quote: string | undefined;
+  let skipIndex = 0;
+  let offset = start;
+  while (offset < end) {
+    while (skipIndex < skipped.length && skipped[skipIndex]!.end <= offset) skipIndex++;
+    const skip = skipped[skipIndex];
+    if (skip && skip.start <= offset && offset < skip.end) {
+      offset = skip.end;
+      continue;
+    }
+    const ch = text[offset]!;
+    if (ch === '^' && offset + 1 < end) {
+      offset += 2;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) quote = undefined;
+      offset++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      offset++;
+      continue;
+    }
+    if (ch === ';') {
+      parts.push({ start: partStart, end: offset });
+      partStart = offset + 1;
+    }
+    offset++;
+  }
+  parts.push({ start: partStart, end });
+  return parts;
+}
+
+function containerParts(
+  file: IndexedFile,
+  group: BracketGroup | undefined,
+  fallback: TextSpan,
+): TextSpan[] {
+  if (!group) return statementParts(file, fallback);
+  const parts = groupContentParts(file.parse, { start: group.start, end: group.end });
+  return parts ?? [{ start: group.contentStart, end: group.contentEnd }];
+}
+
 function findExpressionPart(
   file: IndexedFile,
   body: MethodBody,
@@ -123,14 +179,10 @@ function findExpressionPart(
       end: containerGroup.contentEnd,
     };
   }
-  const content = file.text.slice(container.start, container.end);
-  const parts = splitTopLevelSemicolon(content);
   let matched: { start: number; end: number } | undefined;
-  for (const part of parts) {
-    const start = container.start + part.start;
-    const end = container.start + part.end;
-    if (start <= selection.start && selection.end <= end) {
-      matched = { start, end };
+  for (const part of containerParts(file, containerGroup, container)) {
+    if (part.start <= selection.start && selection.end <= part.end) {
+      matched = part;
       break;
     }
   }

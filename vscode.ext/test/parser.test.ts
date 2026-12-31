@@ -785,3 +785,124 @@ describe('parser', () => {
     expect(include.path).toBe('lib/inc.p');
   });
 });
+
+describe('call parameters', () => {
+  const callsOf = (source: string): ReturnType<typeof parse>['symbols']['calls'] =>
+    parse(`@main[]\n  ${source}\n`).symbols.calls;
+
+  const paramSummary = (source: string) => {
+    const call = callsOf(source).find((c) => c.methodName === 'm')!;
+    const text = `@main[]\n  ${source}\n`;
+    return call.parameters.map((parameter) => ({
+      syntax: parameter.syntax,
+      text: text.slice(parameter.range.start, parameter.range.end),
+      raw: text.slice(parameter.contentRange.start, parameter.contentRange.end),
+      literal: parameter.literalText,
+      argumentIndex: parameter.argumentIndex,
+      index: parameter.index,
+    }));
+  };
+
+  it('splits all bracket groups by top-level semicolons', () => {
+    expect(paramSummary('^m[a;b][c;d]').map((p) => [p.syntax, p.text])).toEqual([
+      ['square', 'a'],
+      ['square', 'b'],
+      ['square', 'c'],
+      ['square', 'd'],
+    ]);
+    expect(paramSummary('^m[a][b;c]').map((p) => [p.syntax, p.text])).toEqual([
+      ['square', 'a'],
+      ['square', 'b'],
+      ['square', 'c'],
+    ]);
+    expect(paramSummary('^m(a;b)[c]').map((p) => [p.syntax, p.text])).toEqual([
+      ['round', 'a'],
+      ['round', 'b'],
+      ['square', 'c'],
+    ]);
+    expect(paramSummary('^m{then;else}').map((p) => [p.syntax, p.text])).toEqual([
+      ['curly', 'then'],
+      ['curly', 'else'],
+    ]);
+    expect(paramSummary('^m[a;b;c]')).toHaveLength(3);
+    expect(paramSummary('^m[a;b;c]').map((p) => p.argumentIndex)).toEqual([0, 0, 0]);
+    expect(paramSummary('^m[a;b][c]').map((p) => p.index)).toEqual([0, 1, 2]);
+  });
+
+  it('handles empty groups, lone brackets and trailing parameters', () => {
+    expect(paramSummary('^m[]')).toEqual([]);
+    expect(paramSummary('^m[;]').map((p) => [p.syntax, p.text])).toEqual([
+      ['square', ''],
+      ['square', ''],
+    ]);
+    expect(paramSummary('^m[a;]').map((p) => p.text)).toEqual(['a', '']);
+    expect(paramSummary('^m[x][]').map((p) => p.text)).toEqual(['x', '']);
+    expect(paramSummary('^m{}').map((p) => [p.syntax, p.text])).toEqual([['curly', '']]);
+    expect(paramSummary('^m{;}').map((p) => [p.syntax, p.text])).toEqual([
+      ['curly', ''],
+      ['curly', ''],
+    ]);
+  });
+
+  it('derives parameters for mixed empty bracket groups', () => {
+    expect(paramSummary('^m[][]').map((p) => [p.syntax, p.text])).toEqual([
+      ['square', ''],
+      ['square', ''],
+    ]);
+    expect(paramSummary('^m[]()').map((p) => [p.syntax, p.text])).toEqual([
+      ['square', ''],
+      ['round', ''],
+    ]);
+    expect(paramSummary('^m[]{}').map((p) => [p.syntax, p.text])).toEqual([
+      ['square', ''],
+      ['curly', ''],
+    ]);
+    expect(paramSummary('^m[;]')).toHaveLength(2);
+  });
+
+  it('keeps quotes ordinary in square/curly and protective in round groups', () => {
+    expect(paramSummary('^m["a;b";c]').map((p) => p.text)).toEqual(['"a', 'b"', 'c']);
+    expect(paramSummary('^m{"a;b"}').map((p) => p.text)).toEqual(['"a', 'b"']);
+    expect(paramSummary('^m("a;b";c)').map((p) => p.text)).toEqual(['"a;b"', 'c']);
+  });
+
+  it('respects escapes and nested calls when splitting', () => {
+    expect(paramSummary('^m[a^;b;c]').map((p) => p.text)).toEqual(['a^;b', 'c']);
+    expect(paramSummary('^m(a^;b;c)').map((p) => p.text)).toEqual(['a^;b', 'c']);
+    expect(paramSummary('^m[^f[a;b];c]').map((p) => p.text)).toEqual(['^f[a;b]', 'c']);
+    expect(paramSummary('^m(^f[a;b];c)').map((p) => p.text)).toEqual(['^f[a;b]', 'c']);
+    expect(paramSummary('^m[^regex::create[\\s*;g];;v]').map((p) => p.text)).toEqual([
+      '^regex::create[\\s*;g]',
+      '',
+      'v',
+    ]);
+  });
+
+  it('keeps spaces inside groups and ends the call at a space between groups', () => {
+    const parsed = paramSummary('^m[ html ]');
+    expect(parsed[0]?.text).toBe('html');
+    expect(parsed[0]?.raw).toBe(' html ');
+    expect(parsed[0]?.literal).toBe('html');
+    const source = '@main[]\n  ^m[x] [y]\n';
+    const result = parse(source);
+    const call = result.symbols.calls.find((c) => c.methodName === 'm')!;
+    expect(call.parameters.map((p) => source.slice(p.range.start, p.range.end))).toEqual(['x']);
+    expect(source.slice(call.range.start, call.range.end)).toBe('^m[x]');
+  });
+
+  it('derives literal text and option entries per parameter', () => {
+    const text = '@main[]\n  ^m["a";$.b(1)]\n  ^taint[html;$v]\n  ^m("where")\n';
+    const result = parse(text);
+    const mCalls = result.symbols.calls.filter((c) => c.methodName === 'm');
+    const options = mCalls[0]!.parameters[1]!;
+    expect(options.optionEntries?.map((entry) => entry.key)).toEqual(['b']);
+    expect(mCalls[0]!.parameters[0]!.optionEntries).toBeUndefined();
+    const taint = result.symbols.calls.find((c) => c.methodName === 'taint')!;
+    expect(taint.parameters.map((p) => [p.syntax, text.slice(p.range.start, p.range.end), p.literalText])).toEqual([
+      ['square', 'html', 'html'],
+      ['square', '$v', undefined],
+    ]);
+    const round = mCalls[1]!.parameters;
+    expect(round.map((p) => p.literalText)).toEqual(['where']);
+  });
+});

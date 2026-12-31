@@ -10,9 +10,9 @@ import { CompletionItem, CompletionItemKind, Position } from 'vscode-languageser
 import { docsAbove, methodDocs, methodSignature } from './doc-comments';
 import { renderDocMarkdown } from './doc-render';
 import { collectForeachScopes, ForeachScope } from './foreach';
+import { callParameterRanges } from './call-parameters';
 import {
   bodyOptionItems,
-  callArgumentRanges,
   callSiteOptionItems,
   findCallSiteOptionHit,
   isRenderCall,
@@ -394,7 +394,7 @@ function insideRenderHash(file: IndexedFile, offset: number): boolean {
   for (const call of file.parse.symbols.calls) {
     if (offset < call.range.start || offset > call.range.end) continue;
     if (!isRenderCall(call)) continue;
-    const ranges = callArgumentRanges(file, call);
+    const ranges = callParameterRanges(call);
     for (let index = 0; index < ranges.length; index++) {
       const range = ranges[index]!;
       if (offset < range.start || offset > range.end) continue;

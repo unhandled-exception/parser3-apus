@@ -2,7 +2,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import {
-  CallArgument,
   CallSite,
   CstNode,
   ClassDeclaration,
@@ -31,7 +30,6 @@ import {
   collectForeachScopes,
   findForeachDeclarationAt,
   findForeachVariableAt,
-  splitTopLevelSemicolon,
 } from './foreach';
 import {
   compareLocations,
@@ -40,6 +38,7 @@ import {
   CancellationCheck,
 } from './util';
 import { GitignoreMatcher } from './gitignore';
+import { nonEmptyCallParameterRanges } from './call-parameters';
 
 // Опции конструктора могут ссылаться на поля, выведенные на предыдущем
 // проходе, поэтому пересчитываем их несколько раз до стабилизации.
@@ -510,10 +509,10 @@ function extractClassPathMutationInfo(
     if (!segments || segments.length !== 1) continue;
     if (segments[0]!.replace(/^\$/, '') !== 'CLASS_PATH') continue;
     const entries: string[] = [];
-    let hasDynamic = call.arguments.length === 0;
-    for (const argument of call.arguments) {
+    let hasDynamic = call.parameters.length === 0;
+    for (const parameter of call.parameters) {
       const info = classPathInfoFromLiteralContent(
-        text.slice(argument.contentRange.start, argument.contentRange.end),
+        text.slice(parameter.contentRange.start, parameter.contentRange.end),
       );
       entries.push(...info.entries);
       if (info.hasDynamic) hasDynamic = true;
@@ -568,37 +567,6 @@ const DYNAMIC_LITERAL_TOKEN_KINDS = new Set([
 
 export function isDynamicLiteralTokenKind(kind: string): boolean {
   return DYNAMIC_LITERAL_TOKEN_KINDS.has(kind);
-}
-
-export function findTopLevelSemicolonInText(
-  text: string,
-  start: number,
-  end: number,
-  honorQuotes = true,
-): number {
-  let depth = 0;
-  let quote: string | undefined;
-  for (let i = start; i < end; i++) {
-    const ch = text[i];
-    if (ch === '^' && i + 1 < end) {
-      i++;
-      continue;
-    }
-    if (honorQuotes) {
-      if (quote) {
-        if (ch === quote) quote = undefined;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        quote = ch;
-        continue;
-      }
-    }
-    if (ch === '(' || ch === '[' || ch === '{') depth++;
-    else if (ch === ')' || ch === ']' || ch === '}') depth--;
-    else if (ch === ';' && depth === 0) return i;
-  }
-  return -1;
 }
 
 interface LiteralTextSegment {
@@ -663,22 +631,19 @@ function parseTemplatePathSegment(
   };
 }
 
-/** Разбирает литеральный путь шаблона из первого аргумента render/include. */
+/** Разбирает литеральный путь шаблона из первого параметра render/include. */
 function parseCallTemplatePathArgument(
   file: IndexedFile,
   call: CallSite,
-): { parsed: TemplatePathSegment; semi: number; first: CallArgument } | undefined {
-  const first = call.arguments[0];
+): { parsed: TemplatePathSegment; contextEntries: OptionEntry[] } | undefined {
+  const first = call.parameters[0];
   if (!first) return undefined;
-  const semi = findTopLevelSemicolonInText(
-    file.text,
-    first.contentRange.start,
-    first.contentRange.end,
-  );
-  const segmentEnd = semi >= 0 ? semi : first.contentRange.end;
-  const parsed = parseTemplatePathSegment(file, first.contentRange.start, segmentEnd, true);
+  const parsed = parseTemplatePathSegment(file, first.range.start, first.range.end, true);
   if (!parsed) return undefined;
-  return { parsed, semi, first };
+  const contextEntries = call.parameters
+    .slice(1)
+    .flatMap((parameter) => parameter.optionEntries ?? []);
+  return { parsed, contextEntries };
 }
 
 function templateEdgeKind(kind: TemplatePathKind): IncludeEdgeKind {
@@ -1714,7 +1679,7 @@ export class ProjectIndex {
         (receiver?.length === 1 &&
           ['self', '$self', 'this', '$this'].includes(receiver[0]!));
       if (!receiverOk) continue;
-      const first = call.arguments[0];
+      const first = call.parameters[0];
       if (!first) continue;
       const method = call.enclosingMethod ?? file.parse.enclosingMethod(call.range.start);
       const className = method?.className ?? this.classNameAtParse(file, call.range.start);
@@ -1725,21 +1690,11 @@ export class ProjectIndex {
         this.assignVarKeysByClass.set(className, list);
       }
       if (call.methodName === 'assignVars') {
-        for (const entry of first.optionEntries ?? []) {
+        for (const entry of call.parameters.flatMap((parameter) => parameter.optionEntries ?? [])) {
           list.push(this.templateContextKey(file, entry));
         }
       } else {
-        const semi = findTopLevelSemicolonInText(
-          file.text,
-          first.contentRange.start,
-          first.contentRange.end,
-        );
-        const segmentEnd = semi >= 0 ? semi : first.contentRange.end;
-        const literal = literalTemplateSegment(
-          file,
-          first.contentRange.start,
-          segmentEnd,
-        );
+        const literal = literalTemplateSegment(file, first.range.start, first.range.end);
         if (!literal) continue;
         const name = literal.text.trim();
         if (!/^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(name)) continue;
@@ -2071,8 +2026,6 @@ export class ProjectIndex {
   private collectContextKeysFromEntries(
     file: IndexedFile,
     entries: OptionEntry[] | undefined,
-    start: number,
-    end: number,
   ): TemplateContextKey[] {
     const keys: TemplateContextKey[] = [];
     const seen = new Set<string>();
@@ -2083,7 +2036,6 @@ export class ProjectIndex {
       keys.push(this.templateContextKey(file, entry));
     };
     for (const entry of entries ?? []) {
-      if (entry.keyRange.start < start || entry.keyRange.start > end) continue;
       if (entry.key === 'context') {
         for (const child of entry.entries ?? []) add(child);
       } else {
@@ -2102,25 +2054,12 @@ export class ProjectIndex {
       if (call.methodName === 'render' || call.methodName === 'include') {
         const templateArgument = parseCallTemplatePathArgument(file, call);
         if (!templateArgument) continue;
-        const { parsed, semi, first } = templateArgument;
+        const { parsed, contextEntries } = templateArgument;
         const targetPath = this.resolveTemplatePath(file.path, parsed.path);
-        let keys: TemplateContextKey[] = [];
-        if (semi >= 0) {
-          keys = this.collectContextKeysFromEntries(
-            file,
-            first.optionEntries,
-            semi + 1,
-            first.contentRange.end,
-          );
-        } else if (call.arguments[1]) {
-          const second = call.arguments[1];
-          keys = this.collectContextKeysFromEntries(
-            file,
-            second.optionEntries,
-            second.contentRange.start,
-            second.contentRange.end,
-          );
-        }
+        const keys: TemplateContextKey[] = this.collectContextKeysFromEntries(
+          file,
+          contextEntries,
+        );
         keys.push(...this.collectControllerContextKeys(controllerClass));
         for (const key of keys) key.targetPath = targetPath;
         sites.push({
@@ -2400,37 +2339,17 @@ export class ProjectIndex {
     file: IndexedFile,
     call: CallSite,
   ): ChainModuleBinding | undefined {
-    const arg0 = call.arguments[0];
-    if (!arg0) return undefined;
-    const firstText = file.text.slice(arg0.contentRange.start, arg0.contentRange.end);
-    let name = '';
-    let nameRange: Range | undefined;
-    let classDefRaw = '';
-    let classDefStart = arg0.contentRange.start;
-    if (call.arguments.length >= 2) {
-      const nameRangeCandidate = this.trimmedRange(arg0.contentRange.start, firstText);
-      if (!nameRangeCandidate) return undefined;
-      name = file.text.slice(nameRangeCandidate.start, nameRangeCandidate.end);
-      nameRange = nameRangeCandidate;
-      const arg1 = call.arguments[1];
-      classDefStart = arg1.contentRange.start;
-      classDefRaw = file.text.slice(arg1.contentRange.start, arg1.contentRange.end);
-    } else {
-      const parts = splitTopLevelSemicolon(firstText);
-      if (parts.length < 2) return undefined;
-      const namePart = parts[0]!;
-      const classPart = parts[1]!;
-      const nameRangeCandidate = this.trimmedRange(
-        arg0.contentRange.start + namePart.start,
-        namePart.text,
-      );
-      if (!nameRangeCandidate) return undefined;
-      name = file.text.slice(nameRangeCandidate.start, nameRangeCandidate.end);
-      nameRange = nameRangeCandidate;
-      classDefStart = arg0.contentRange.start + classPart.start;
-      classDefRaw = classPart.text;
-    }
-    if (!name || !classDefRaw.trim()) return undefined;
+    const nameParameter = call.parameters[0];
+    const classDefParameter = call.parameters[1];
+    if (!nameParameter || !classDefParameter) return undefined;
+    const name = file.text.slice(nameParameter.range.start, nameParameter.range.end);
+    if (!name) return undefined;
+    const classDefStart = classDefParameter.contentRange.start;
+    const classDefRaw = file.text.slice(
+      classDefParameter.contentRange.start,
+      classDefParameter.contentRange.end,
+    );
+    if (!classDefRaw.trim()) return undefined;
     if (name.includes('$') || name.includes('^')) return undefined;
     if (classDefRaw.includes('$') || classDefRaw.includes('^')) return undefined;
     const classDef = this.parseClassDef(classDefRaw, classDefStart, file);
@@ -2439,7 +2358,7 @@ export class ProjectIndex {
       name,
       className: classDef.className,
       file,
-      range: nameRange ?? call.methodRange,
+      range: nameParameter.range,
       classDef,
     };
   }
@@ -2449,8 +2368,11 @@ export class ProjectIndex {
     call: CallSite,
   ): Array<{ name: string; range: Range; variableName?: string }> {
     const fields = new Map<string, { range: Range; variableName?: string }>();
-    for (const arg of call.arguments) {
-      const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
+    for (const parameter of call.parameters) {
+      const text = file.text.slice(
+        parameter.contentRange.start,
+        parameter.contentRange.end,
+      );
       const exportIndex = text.indexOf('exportFields');
       if (exportIndex < 0) continue;
       const regex = /\$\.([A-Za-z_][A-Za-z0-9_-]*)\s*\[/g;
@@ -2458,7 +2380,8 @@ export class ProjectIndex {
       const slice = text.slice(exportIndex);
       while ((match = regex.exec(slice)) !== null) {
         if (match[1] === 'exportFields') continue;
-        const start = arg.contentRange.start + exportIndex + match.index;
+        const start =
+          parameter.contentRange.start + exportIndex + match.index;
         const valueStart = match.index + match[0].length;
         const valueEnd = slice.indexOf(']', valueStart);
         const rawValue = valueEnd >= 0 ? slice.slice(valueStart, valueEnd).trim() : '';
@@ -2637,14 +2560,11 @@ export class ProjectIndex {
             ['defProperty', 'defReadProperty', 'defReadWriteProperty'].includes(
               call.enclosingMethod.name,
             );
-          const arg = call.arguments[0];
-          const rawLiteral = arg?.literalText;
-          const literal = rawLiteral
-            ? splitTopLevelSemicolon(rawLiteral)[0]?.text.trim()
-            : undefined;
+          const parameter = call.parameters[0];
+          const literal = parameter?.literalText?.trim();
           if (
-            arg &&
-            (arg.syntax === 'square' || arg.syntax === 'curly') &&
+            parameter &&
+            (parameter.syntax === 'square' || parameter.syntax === 'curly') &&
             literal &&
             /^[A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\u0080-\uFFFF-]*$/.test(literal)
           ) {
@@ -4279,17 +4199,17 @@ export class ProjectIndex {
         (call.callSyntax === 'static' &&
           (call.className === 'pfChainMixin' || call.className === 'pfModelChainMixin') &&
           call.methodName === 'mixin');
-      const argumentsSignature = call.arguments
-        .map((arg) => {
-          const options = (arg.optionEntries ?? [])
+      const argumentsSignature = call.parameters
+        .map((parameter) => {
+          const options = (parameter.optionEntries ?? [])
             .map((entry) => this.metadataOptionSignature(file, entry))
             .join(',');
-          const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-          const valueType = this.inferLiteralValueType(text, arg.syntax) ?? '';
+          const text = file.text.slice(parameter.range.start, parameter.range.end);
+          const valueType = this.inferLiteralValueType(text, parameter.syntax) ?? '';
           const rawLiteral = includeLiteral
-            ? (arg.literalText ?? arg.stringValue ?? text.trim())
+            ? (parameter.literalText ?? text.trim())
             : '';
-          return `${arg.syntax}|${options}|${valueType}|${rawLiteral}`;
+          return `${parameter.syntax}|${options}|${valueType}|${rawLiteral}`;
         })
         .join(';');
       parts.push(
@@ -4600,15 +4520,18 @@ export class ProjectIndex {
           }
         }
       } else if (call.methodName === 'addField') {
-        const arg = call.arguments[0];
-        if (!arg) continue;
-        const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-        const parts = splitTopLevelSemicolon(text);
-        const first = parts[0];
-        if (!first) continue;
-        const base = arg.contentRange.start + first.start;
-        const range = this.trimmedRange(base, first.text);
-        if (!range) continue;
+        const parameter = call.parameters[0];
+        if (!parameter) continue;
+        const literal = parameter.literalText;
+        if (literal === undefined) continue;
+        const raw = file.text.slice(
+          parameter.contentRange.start,
+          parameter.contentRange.end,
+        );
+        const offset = raw.indexOf(literal);
+        if (offset < 0) continue;
+        const start = parameter.contentRange.start + offset;
+        const range = { start, end: start + literal.length };
         const name = file.text.slice(range.start, range.end);
         if (!/^[A-Za-z_][A-Za-z0-9_-]*$/.test(name)) continue;
         add(ownerClass, name, range);
@@ -6136,14 +6059,9 @@ export class ProjectIndex {
           unknownReturn = true;
           continue;
         }
-        const arg = call.arguments[0];
-        if (!arg) continue;
-        const range = this.trimmedRange(
-          arg.contentRange.start,
-          file.text.slice(arg.contentRange.start, arg.contentRange.end),
-        );
-        if (!range) continue;
-        const types = this.inferExpressionRangeTypes(file, range);
+        const parameter = call.parameters[0];
+        if (!parameter || parameter.range.end <= parameter.range.start) continue;
+        const types = this.inferExpressionRangeTypes(file, parameter.range);
         if (types.length === 0) {
           unknownReturn = true;
           continue;
@@ -6314,30 +6232,6 @@ export class ProjectIndex {
     }
     this.createFieldBindingsByMethod.set(key, bindings);
     return bindings;
-  }
-
-  private collectCallArgumentRanges(file: IndexedFile, call: CallSite): Range[] {
-    if (call.arguments.length === 0) return [];
-    if (call.arguments.length === 1) {
-      const arg = call.arguments[0]!;
-      const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-      const parts = splitTopLevelSemicolon(text);
-      const ranges: Range[] = [];
-      for (const part of parts) {
-        const range = this.trimmedRange(arg.contentRange.start + part.start, part.text);
-        if (range) ranges.push(range);
-      }
-      return ranges;
-    }
-    const ranges: Range[] = [];
-    for (const arg of call.arguments) {
-      const range = this.trimmedRange(
-        arg.contentRange.start,
-        file.text.slice(arg.contentRange.start, arg.contentRange.end),
-      );
-      if (range) ranges.push(range);
-    }
-    return ranges;
   }
 
   private mergeOptionTypes(
@@ -6531,14 +6425,7 @@ export class ProjectIndex {
     if (!receiver) return undefined;
     const normalized = receiver.startsWith('$') ? receiver.slice(1) : receiver;
     if (!['self', 'this', 'aThis'].includes(normalized)) return undefined;
-    const parts: Range[] = [];
-    for (const arg of call.arguments) {
-      const text = file.text.slice(arg.contentRange.start, arg.contentRange.end);
-      for (const part of splitTopLevelSemicolon(text)) {
-        const range = this.trimmedRange(arg.contentRange.start + part.start, part.text);
-        if (range) parts.push(range);
-      }
-    }
+    const parts: Range[] = nonEmptyCallParameterRanges(call);
     for (let index = 0; index < parts.length; index++) {
       const range = parts[index]!;
       const raw = file.text.slice(range.start, range.end);
@@ -6617,7 +6504,7 @@ export class ProjectIndex {
     target: PendingFieldTypeMap,
     targetClassName: string,
   ): void {
-    const ranges = this.collectCallArgumentRanges(file, call);
+    const ranges = nonEmptyCallParameterRanges(call);
     if (ranges.length < 2) return;
     const optionsRange = ranges[1]!;
     const options = this.forwardedBaseArgumentOptions(
@@ -6661,7 +6548,7 @@ export class ProjectIndex {
       return;
     }
     const argTypesByParam: ConstructorArgOptions = new Map();
-    const ranges = this.collectCallArgumentRanges(file, call);
+    const ranges = nonEmptyCallParameterRanges(call);
     ranges.forEach((range, index) => {
       argTypesByParam.set(index, this.callArgumentOptionTypes(file, call, range));
     });
@@ -6754,15 +6641,9 @@ export class ProjectIndex {
         candidate.range.end <= range.end,
     );
     if (hashCreate) {
-      const innerArg = hashCreate.arguments[0];
-      if (innerArg) {
-        const innerRange = this.trimmedRange(
-          innerArg.contentRange.start,
-          file.text.slice(innerArg.contentRange.start, innerArg.contentRange.end),
-        );
-        const innerVar = innerRange
-          ? this.variableOccurrenceAtRange(file, innerRange)
-          : undefined;
+      const innerParameter = hashCreate.parameters[0];
+      if (innerParameter && innerParameter.range.end > innerParameter.range.start) {
+        const innerVar = this.variableOccurrenceAtRange(file, innerParameter.range);
         if (innerVar && innerVar.propertyChain.length === 0) {
           const paramIndex = paramIndexByName.get(innerVar.rawName);
           if (paramIndex !== undefined) forwardParam(paramIndex);
@@ -6846,7 +6727,7 @@ export class ProjectIndex {
         continue;
       }
       const baseArgTypes: ConstructorArgOptions = new Map();
-      const baseRanges = this.collectCallArgumentRanges(file, call);
+      const baseRanges = nonEmptyCallParameterRanges(call);
       baseRanges.forEach((range, index) => {
         baseArgTypes.set(
           index,

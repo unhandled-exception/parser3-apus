@@ -778,7 +778,7 @@ function specificDiagnosticQuickFixes(
     if (call) {
       const original = file.text.slice(call.range.start, call.range.end);
       actions.push({
-        title: 'Обернуть в ^taint[html]',
+        title: 'Обернуть в ^taint[…]',
         kind: CodeActionKind.QuickFix,
         diagnostics: [diagnostic],
         edit: {
@@ -786,7 +786,7 @@ function specificDiagnosticQuickFixes(
             [file.uri]: [
               TextEdit.replace(
                 rangeToLsp(file, call.range),
-                `^taint[html][${original}]`,
+                `^taint[${original}]`,
               ),
             ],
           },

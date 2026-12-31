@@ -3805,17 +3805,17 @@ describe('LSP server over stdio', () => {
       expect(pageDiagnostics).toHaveLength(1);
       expect(pageDiagnostics[0].range.start.line).toBe(1);
       const pageActions = await actionAt(pageUri, pageDiagnostics[0].range.start);
-      const taintAction = pageActions.find((a) => a.title === 'Обернуть в ^taint[html]');
+      const taintAction = pageActions.find((a) => a.title === 'Обернуть в ^taint[…]');
       expect(taintAction?.edit?.changes[pageUri][0].newText).toBe(
-        '^taint[html][^json:string[$aData]]',
+        '^taint[^json:string[$aData]]',
       );
       const mathActions = await actionAt(pageUri, posOf(pageText, '^math:md5'));
       expect(
-        mathActions.find((a) => a.title === 'Обернуть в ^taint[html]'),
+        mathActions.find((a) => a.title === 'Обернуть в ^taint[…]'),
       ).toBeUndefined();
       const dateActions = await actionAt(pageUri, posOf(pageText, '^lNow.sql-string', 1));
       expect(
-        dateActions.find((a) => a.title === 'Обернуть в ^taint[html]'),
+        dateActions.find((a) => a.title === 'Обернуть в ^taint[…]'),
       ).toBeUndefined();
     } finally {
       await client.close();
