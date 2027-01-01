@@ -4,7 +4,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'url';
 import { validateCatalog } from '@parser3-apus/catalog';
-import { parse } from '@parser3-apus/parser';
+import { offsetToPosition, parse } from '@parser3-apus/parser';
 import type { CodeAction, Diagnostic } from 'vscode-languageserver/node';
 import {
   collectDiagnostics,
@@ -1086,6 +1086,16 @@ describe('option-key comments and local hash ordering', () => {
         '  $lExpr[$.limit(# $.commentBogus(6)',
         '1)]',
         '  ^Target:method[$lExpr]',
+        '  $lCreate[^hash::create[$.limit(1)',
+        '# $.commentCreate(7)',
+        '  ]]',
+        '  ^Target:method[$lCreate]',
+        '  $lUnion[$.limit(1)]',
+        '  $lUnion[^hash::add[$lUnion;$.limit(2)',
+        '# $.commentUnion(8)',
+        '  ]]',
+        '  ^Target:method[$lUnion]',
+        '  ^Target:method[$.bareUnknown]',
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -1094,12 +1104,32 @@ describe('option-key comments and local hash ordering', () => {
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
-    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics).toHaveLength(3);
     expect(diagnostics[0]?.message).toBe(
       'Метод @method не принимает опцию «aOptions.bogusFallback»; допустимые опции: aOptions.a, aOptions.limit',
     );
     expect(diagnostics[1]?.message).toContain('«aOptions.limt»');
     expect(diagnostics[1]?.message).toContain('; возможно, имелось в виду «aOptions.limit»');
+    expect(diagnostics[2]?.message).toContain('«aOptions.bareUnknown»');
+    const callerText = fs.readFileSync(caller, 'utf8');
+    const located = ws.locate(pathToFileURL(fs.realpathSync(caller)).href);
+    const commentPosition = offsetToPosition(
+      callerText,
+      callerText.indexOf('$.limt') + '$.'.length + 1,
+    );
+    const commentActions = getCodeActionsForFile(
+      located.project,
+      located.file!,
+      commentPosition,
+      diagnostics,
+    );
+    expect(
+      commentActions.some(
+        (action) =>
+          action.title.startsWith('Заменить на «limit»') ||
+          action.title === 'Удалить строку комментария',
+      ),
+    ).toBe(false);
   });
 
   it('keeps indented hash lines as real keys according to Parser3 tokens', () => {

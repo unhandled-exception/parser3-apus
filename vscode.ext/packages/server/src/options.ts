@@ -454,8 +454,25 @@ function scanTopLevelHashKeys(
   return keys;
 }
 
-function extractHashLiteralKeys(text: string): string[] {
-  return scanTopLevelHashKeys(text).map((entry) => entry.key);
+function literalKeysWithComments(
+  file: IndexedFile,
+  text: string,
+  start: number,
+): string[] {
+  return scanTopLevelHashKeys(
+    text,
+    start,
+    commentRangesIn(file, { start, end: start + text.length }),
+  ).map((entry) => entry.key);
+}
+
+function trimmedArgInfo(
+  file: IndexedFile,
+  range: Range,
+): { text: string; start: number } {
+  const raw = file.text.slice(range.start, range.end);
+  const leading = raw.length - raw.trimStart().length;
+  return { text: raw.trim(), start: range.start + leading };
 }
 
 export function literalHashOptionKeys(file: IndexedFile, range: Range): LiteralHashKey[] {
@@ -526,13 +543,6 @@ function writeRhsInfo(
     }
   }
   return { text, start };
-}
-
-function writeRhsText(file: IndexedFile, occurrence: {
-  nameRange: Range;
-  range: Range;
-}): string {
-  return writeRhsInfo(file, occurrence).text;
 }
 
 function isHashOperation(call: CallSite, names: string[]): boolean {
@@ -848,7 +858,10 @@ function analyzeMethodBody(
       const targetName = write.rawName;
       const targetIsTracked =
         names.has(targetName) && write.propertyChain.length === 0;
-      const rhs = writeRhsText(file, write);
+      const rhsInfo = writeRhsInfo(file, write);
+      const rhs = rhsInfo.text;
+      const rhsTrimStart =
+        rhsInfo.start + (rhs.length - rhs.trimStart().length);
       if (write.propertyChain.length > 0) {
         if (names.has(targetName)) {
           const key = write.propertyChain[0]!;
@@ -897,13 +910,15 @@ function analyzeMethodBody(
         continue;
       }
       if (rhsCall && isHashOperation(rhsCall, ['union', 'add'])) {
-        const argTexts = callParameterRanges(rhsCall).map((range) =>
-          file.text.slice(range.start, range.end).trim(),
+        const argInfos = callParameterRanges(rhsCall).map((range) =>
+          trimmedArgInfo(file, range),
         );
+        const argTexts = argInfos.map((info) => info.text);
         let hasTracked = false;
         let hasUnknown = false;
         const literalKeys: string[] = [];
-        for (const text of argTexts) {
+        for (let argIndex = 0; argIndex < argTexts.length; argIndex++) {
+          const text = argTexts[argIndex]!;
           if (isDirectParamFieldsArgument(text, paramName)) {
             pendingParamFieldsOpen = true;
             continue;
@@ -912,7 +927,7 @@ function analyzeMethodBody(
             hasTracked = true;
             continue;
           }
-          const keys = extractHashLiteralKeys(text);
+          const keys = literalKeysWithComments(file, text, argInfos[argIndex]!.start);
           if (keys.length > 0 && text.trimStart().startsWith('$.')) {
             literalKeys.push(...keys);
             continue;
@@ -935,7 +950,9 @@ function analyzeMethodBody(
       }
       if (rhsTrim.startsWith('$.')) {
         if (targetIsTracked) {
-          for (const keyName of extractHashLiteralKeys(rhsTrim)) addLiteralKey(keyName);
+          for (const keyName of literalKeysWithComments(file, rhsTrim, rhsTrimStart)) {
+            addLiteralKey(keyName);
+          }
         }
         continue;
       }
@@ -1387,9 +1404,10 @@ function computeLocalHashKeys(
       } else {
         const rhsCall = outerCallInRange(calls, write.nameRange.end, write.range.end);
         if (rhsCall && isHashOperation(rhsCall, ['create'])) {
-          const argTexts = callParameterRanges(rhsCall).map((range) =>
-            file.text.slice(range.start, range.end).trim(),
+          const argInfos = callParameterRanges(rhsCall).map((range) =>
+            trimmedArgInfo(file, range),
           );
+          const argTexts = argInfos.map((info) => info.text);
           if (argTexts.length === 0 || (argTexts.length === 1 && argTexts[0] === '')) {
             state.touched = true;
           } else if (argTexts.length === 1 && variableReferenceName(argTexts[0]!)) {
@@ -1398,23 +1416,23 @@ function computeLocalHashKeys(
               state.touched = true;
             }
           } else if (argTexts.length === 1 && argTexts[0]!.startsWith('$.')) {
-            addKeysFromLiteral(state, argTexts[0]!);
+            addKeysFromLiteral(state, argTexts[0]!, argInfos[0]!.start);
           } else {
             state.open = true;
             state.touched = true;
           }
         } else if (rhsCall && isHashOperation(rhsCall, ['union', 'add'])) {
-          const argTexts = callParameterRanges(rhsCall).map((range) =>
-            file.text.slice(range.start, range.end).trim(),
+          const argInfos = callParameterRanges(rhsCall).map((range) =>
+            trimmedArgInfo(file, range),
           );
           state.touched = true;
-          for (const argText of argTexts) {
-            const sourceName = variableReferenceName(argText);
+          for (const info of argInfos) {
+            const sourceName = variableReferenceName(info.text);
             if (sourceName) {
               if (!copyFrom(sourceName)) state.open = true;
-            } else if (argText.startsWith('$.')) {
-              addKeysFromLiteral(state, argText);
-            } else if (argText) {
+            } else if (info.text.startsWith('$.')) {
+              addKeysFromLiteral(state, info.text, info.start);
+            } else if (info.text) {
               state.open = true;
             }
           }
