@@ -519,32 +519,27 @@ export function parameterOptionEntries(
   parameter: CallParameter,
 ): ParameterOptionEntry[] {
   const range = parameter.range;
+  const rawParameter = file.text.slice(range.start, range.end);
+  if (!rawParameter.includes('$.')) return [];
   const expected = scanTopLevelHashKeys(
     file.text.slice(range.start, range.end),
     range.start,
     commentRangesIn(file, range),
   );
   const entries = parameter.optionEntries ?? [];
-  const signature = (keys: Array<{ key: string; start: number; end: number }>): string =>
-    keys
-      .map((entry) => `${entry.key}@${entry.start}-${entry.end}`)
-      .sort()
-      .join('|');
-  const expectedSignature = signature(
-    expected.map((entry) => ({
-      key: entry.key,
-      start: entry.range.start,
-      end: entry.range.end,
-    })),
-  );
-  const entrySignature = signature(
-    entries.map((entry) => ({
-      key: entry.key,
-      start: entry.keyRange.start,
-      end: entry.keyRange.end,
-    })),
-  );
-  if (expected.length > 0 && expectedSignature === entrySignature) return entries;
+  if (expected.length > 0) {
+    const allMatched =
+      expected.length === entries.length &&
+      expected.every((literal) =>
+        entries.some(
+          (entry) =>
+            entry.key === literal.key &&
+            entry.keyRange.start === literal.range.start &&
+            entry.keyRange.end === literal.range.end,
+        ),
+      );
+    if (allMatched) return entries;
+  }
   if (expected.length === 0 && entries.length === 0) return [];
   return expected.map((entry) => {
     const matched = entries.find(
@@ -1340,7 +1335,7 @@ interface LocalHashPolicy {
   eventOffsets: number[];
   controlFlowCovers: (range: Range) => boolean;
   enclosingControlFlowEnd: (offset: number) => number | undefined;
-  callReceivesVariable: (call: CallSite, variableName: string) => number[];
+  callReceivesVariable: (call: CallSite, variableName: string) => boolean;
 }
 
 const localHashPolicyByMethod = new WeakMap<MethodDeclaration, LocalHashPolicy>();
@@ -1371,16 +1366,18 @@ function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHas
     }
     return covered;
   };
-  const callReceivesVariable = (call: CallSite, variableName: string): number[] => {
-    const indices: number[] = [];
+  const callParameterNames = new Map<CallSite, string[]>();
+  for (const call of calls) {
+    const names: string[] = [];
     for (const parameter of call.parameters) {
       if (isRenderHashArgument(call, parameter.index)) continue;
-      if (parameterSimpleVariableName(file, parameter) === variableName) {
-        indices.push(parameter.index);
-      }
+      const name = parameterSimpleVariableName(file, parameter);
+      if (name) names.push(name);
     }
-    return indices;
-  };
+    callParameterNames.set(call, names);
+  }
+  const callReceivesVariable = (call: CallSite, variableName: string): boolean =>
+    callParameterNames.get(call)?.includes(variableName) ?? false;
   const localNames = new Set<string>();
   const events = new Set<number>();
   for (const variable of variables) {
@@ -1404,27 +1401,33 @@ function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHas
     }
   }
   for (const call of calls) {
-    const receivesLocal = call.parameters.some((parameter) => {
-      if (isRenderHashArgument(call, parameter.index)) return false;
-      const name = parameterSimpleVariableName(file, parameter);
-      return !!name && localNames.has(name);
-    });
-    if (receivesLocal && controlFlowCovers(call.range)) events.add(call.range.end);
+    const names = callParameterNames.get(call) ?? [];
+    if (
+      LOCAL_HASH_CONTROL_FLOW.has(call.methodName) &&
+      names.some((name) => localNames.has(name))
+    ) {
+      events.add(call.range.end);
+    }
   }
   const policy: LocalHashPolicy = {
     variables,
     calls,
     eventOffsets: [...events].sort((left, right) => left - right),
     controlFlowCovers,
-    enclosingControlFlowEnd: (offset: number) => {
-      let end: number | undefined;
-      for (const call of controlFlowCalls) {
-        if (call.range.start <= offset && call.range.end >= offset) {
-          end = end === undefined ? call.range.end : Math.max(end, call.range.end);
+    enclosingControlFlowEnd: (() => {
+      const cache = new Map<number, number | undefined>();
+      return (offset: number) => {
+        if (cache.has(offset)) return cache.get(offset);
+        let end: number | undefined;
+        for (const call of controlFlowCalls) {
+          if (call.range.start <= offset && call.range.end >= offset) {
+            end = end === undefined ? call.range.end : Math.max(end, call.range.end);
+          }
         }
-      }
-      return end;
-    },
+        cache.set(offset, end);
+        return end;
+      };
+    })(),
     callReceivesVariable,
   };
   localHashPolicyByMethod.set(method, policy);
@@ -1643,8 +1646,12 @@ function computeLocalHashKeys(
       }
     }
     for (const call of calls) {
-      if (policy.callReceivesVariable(call, name).length === 0) continue;
-      if (policy.controlFlowCovers(call.range)) open = true;
+      if (
+        policy.callReceivesVariable(call, name) &&
+        LOCAL_HASH_CONTROL_FLOW.has(call.methodName)
+      ) {
+        open = true;
+      }
     }
     if (open) state.open = true;
   }

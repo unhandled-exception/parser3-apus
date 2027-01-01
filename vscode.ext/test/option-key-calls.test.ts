@@ -1243,6 +1243,56 @@ describe('option-key comments and local hash ordering', () => {
     expect(diagnostics[0]?.message).toContain('«aOptions.indentedKey»');
   });
 
+  it('keeps known closed contracts checked inside branches and loops', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.foo(1)]',
+        '  ^if($flag){',
+        '    ^Target:methodAC[$l]',
+        '  }',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics.every((item) => item.message.includes('«aOptions.foo»'))).toBe(true);
+  });
+
   it('opens local hash checks after unknown or open recipients and keeps earlier warnings', () => {
     const dir = tmpDir();
     const cfg = tmpDir();
@@ -1519,7 +1569,7 @@ describe('option-key cache invalidation after edits', () => {
       '  $l.b[2]',
       '  ^Target:methodAC[$l]',
       '  ^Target:methodAC[',
-      '# $.commentBogus(1)',
+      '    $.commentBogus(1)',
       '    $.a(1)',
       '  ]',
       '  $result[ok]',
@@ -1533,8 +1583,14 @@ describe('option-key cache invalidation after edits', () => {
       false,
     );
     const diagnostics = diagnose(ws, caller);
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]?.message).toContain('«aOptions.b»');
+    expect(diagnostics).toHaveLength(2);
+    const messages = diagnostics.map((item) => item.message);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('«aOptions.b»'),
+        expect.stringContaining('«aOptions.commentBogus»'),
+      ]),
+    );
   });
 });
 
