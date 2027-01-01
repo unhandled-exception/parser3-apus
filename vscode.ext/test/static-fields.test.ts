@@ -1082,7 +1082,7 @@ describe('static fields', () => {
     });
     expect(diagnostics.map((diagnostic) => diagnostic.code)).not.toContain('undefined-local');
   });
-  it('renames exported fields from usage and static access and keeps plain hash keys', async () => {
+  it('renames exported fields from usage and static access and keeps plain hash keys', () => {
     const { ws, paths } = setupProject({
       'mixin.p': [
         '@CLASS',
@@ -1114,18 +1114,11 @@ describe('static fields', () => {
     const mixinFile = paths['mixin.p']!;
     const userFile = paths['user.p']!;
     const userUri = uriOf(userFile);
+    const mixinUri = uriOf(mixinFile);
     const userText = fs.readFileSync(userFile, 'utf8');
     const tenantOffset = userText.indexOf('$self.host.tenant') + '$self.host.'.length;
     const tenantPosition = offsetToPosition(userText, tenantOffset);
-    const prepared = getPrepareRename(ws, userUri, tenantPosition);
-    expect(prepared).toEqual({
-      range: {
-        start: tenantPosition,
-        end: offsetToPosition(userText, tenantOffset + 'tenant'.length),
-      },
-      placeholder: 'tenant',
-    });
-    const apply = (
+    const applyRename = (
       result: ReturnType<typeof getRenameEdits>,
     ): Map<string, string> => {
       expect('error' in result).toBe(false);
@@ -1144,37 +1137,41 @@ describe('static fields', () => {
           const end = positionToOffset(text, edit.range.end);
           text = `${text.slice(0, start)}${edit.newText}${text.slice(end)}`;
         }
-        out.set(path.basename(target.path), text);
+        out.set(uri, text);
       }
       return out;
     };
+    const editedTexts = (result: ReturnType<typeof getRenameEdits>) => {
+      expect('error' in result).toBe(false);
+      if ('error' in result) return [];
+      return Object.values(result.edit.changes ?? {})
+        .flat()
+        .map((edit) => edit.newText);
+    };
+
+    expect(getPrepareRename(ws, userUri, tenantPosition)).toEqual({
+      range: {
+        start: tenantPosition,
+        end: offsetToPosition(userText, tenantOffset + 'tenant'.length),
+      },
+      placeholder: 'tenant',
+    });
     const renamed = getRenameEdits(ws, userUri, tenantPosition, 'renamed');
-    expect('error' in renamed).toBe(false);
-    if ('error' in renamed) throw new Error(renamed.error);
-    for (const edits of Object.values(renamed.edit.changes ?? {})) {
-      for (const edit of edits) {
-        expect(edit.newText).toBe('renamed');
-      }
-    }
-    const applied = apply(renamed);
-    expect(applied.get('mixin.p')).toContain('$.exportFields[$.renamed[secret]]');
-    expect(applied.get('user.p')).toContain('$self.host.renamed');
-    expect(applied.get('user.p')).toContain('$Host:renamed');
-    expect(applied.get('user.p')).toContain('$lHash[$.tenant[1]]');
-    const editedUser = renamed.edit.changes?.[userUri] ?? [];
-    expect(editedUser).toHaveLength(2);
-    expect(
-      editedUser.map((edit) =>
-        userText.slice(
-          positionToOffset(userText, edit.range.start),
-          positionToOffset(userText, edit.range.end),
-        ),
+    expect(editedTexts(renamed)).toEqual(['renamed', 'renamed', 'renamed']);
+    expect(renamed.edit.changes?.[mixinUri]).toHaveLength(1);
+    expect(renamed.edit.changes?.[userUri]).toHaveLength(2);
+    const userEdits = (renamed.edit.changes?.[userUri] ?? []).map((edit) =>
+      userText.slice(
+        positionToOffset(userText, edit.range.start),
+        positionToOffset(userText, edit.range.end),
       ),
-    ).toEqual(expect.arrayContaining(['tenant', 'tenant']));
-    const editedMixin = Object.values(renamed.edit.changes ?? {}).find(
-      (edits) => edits.length > 0 && edits[0]?.newText === 'renamed',
     );
-    expect(editedMixin).toBeDefined();
+    expect(userEdits).toEqual(['tenant', 'tenant']);
+    const applied = applyRename(renamed);
+    expect(applied.get(mixinUri)).toContain('$.exportFields[$.renamed[secret]]');
+    expect(applied.get(userUri)).toContain('$self.host.renamed');
+    expect(applied.get(userUri)).toContain('$Host:renamed');
+    expect(applied.get(userUri)).toContain('$lHash[$.tenant[1]]');
 
     const staticOffset = userText.indexOf('$Host:tenant') + '$Host:'.length;
     const staticPosition = offsetToPosition(userText, staticOffset);
@@ -1186,13 +1183,16 @@ describe('static fields', () => {
       placeholder: 'tenant',
     });
     const staticRenamed = getRenameEdits(ws, userUri, staticPosition, 'renamedStatic');
-    expect('error' in staticRenamed).toBe(false);
-    if ('error' in staticRenamed) throw new Error(staticRenamed.error);
-    const staticApplied = apply(staticRenamed);
-    expect(staticApplied.get('mixin.p')).toContain('$.exportFields[$.renamedStatic[secret]]');
-    expect(staticApplied.get('user.p')).toContain('$self.host.renamedStatic');
-    expect(staticApplied.get('user.p')).toContain('$Host:renamedStatic');
-    expect(staticApplied.get('user.p')).toContain('$lHash[$.tenant[1]]');
+    expect(editedTexts(staticRenamed)).toEqual([
+      'renamedStatic',
+      'renamedStatic',
+      'renamedStatic',
+    ]);
+    const staticApplied = applyRename(staticRenamed);
+    expect(staticApplied.get(mixinUri)).toContain('$.exportFields[$.renamedStatic[secret]]');
+    expect(staticApplied.get(userUri)).toContain('$self.host.renamedStatic');
+    expect(staticApplied.get(userUri)).toContain('$Host:renamedStatic');
+    expect(staticApplied.get(userUri)).toContain('$lHash[$.tenant[1]]');
   });
 
   it('scopes exported field rename to inherited binding and rejects family conflicts', () => {
@@ -1247,54 +1247,74 @@ describe('static fields', () => {
     const file = paths['hosts.p']!;
     const uri = uriOf(file);
     const text = fs.readFileSync(file, 'utf8');
-    const inheritedStart = text.indexOf('@CLASS\nInheritedHost');
-    const inheritedPosition = offsetToPosition(
-      text,
-      inheritedStart + text.slice(inheritedStart).indexOf('$self.baseField') + '$self.'.length,
-    );
-    const renameTexts = (result: ReturnType<typeof getRenameEdits>) => {
+    const lines = text.split('\n');
+    const lineNumberAt = (index: number) => text.slice(0, index).split('\n').length - 1;
+    const renameEdits = (result: ReturnType<typeof getRenameEdits>) => {
       expect('error' in result).toBe(false);
       if ('error' in result) return [];
-      return Object.values(result.edit.changes ?? {})
-        .flat()
-        .map((edit) =>
-          text.slice(
-            positionToOffset(text, edit.range.start),
-            positionToOffset(text, edit.range.end),
-          ),
-        );
+      return Object.values(result.edit.changes ?? {}).flat();
     };
+    const editedNames = (result: ReturnType<typeof getRenameEdits>) =>
+      renameEdits(result).map((edit) =>
+        text.slice(
+          positionToOffset(text, edit.range.start),
+          positionToOffset(text, edit.range.end),
+        ),
+      );
+    const editedLineTexts = (result: ReturnType<typeof getRenameEdits>) =>
+      renameEdits(result).map((edit) => lines[edit.range.start.line]);
+
+    const inheritedStart = text.indexOf('@CLASS\nInheritedHost');
+    const inheritedUsage = text.indexOf('$self.baseField', inheritedStart);
+    const inheritedPosition = offsetToPosition(text, inheritedUsage + '$self.'.length);
     const baseRename = getRenameEdits(ws, uri, inheritedPosition, 'newBaseField');
-    const baseEdits = baseRename as { edit: { changes?: Record<string, Array<{ range: import('vscode-languageserver/node').Range; newText: string }>> } };
-    expect('error' in baseRename).toBe(false);
-    const baseChanges = Object.values(baseEdits.edit.changes ?? {}).flat();
-    expect(baseChanges).toHaveLength(2);
-    expect(renameTexts(baseRename)).toEqual(['baseField', 'baseField']);
-    const lines = baseChanges.map((edit) => edit.range.start.line).sort((a, b) => a - b);
-    expect(lines).toEqual([5, 29]);
+    expect(editedNames(baseRename)).toEqual(['baseField', 'baseField']);
+    expect(
+      renameEdits(baseRename)
+        .map((edit) => edit.range.start.line)
+        .sort((a, b) => a - b),
+    ).toEqual(
+      [
+        lineNumberAt(text.indexOf('exportFields[$.baseField[baseSecret]')),
+        lineNumberAt(inheritedUsage),
+      ].sort((a, b) => a - b),
+    );
+    expect(editedLineTexts(baseRename)).toEqual(
+      expect.arrayContaining([
+        lines[lineNumberAt(text.indexOf('exportFields[$.baseField[baseSecret]'))],
+        '  $result[$self.baseField]',
+      ]),
+    );
+    expect(editedLineTexts(baseRename)).not.toContain(
+      lines[lineNumberAt(text.indexOf('exportFields[$.baseField[ownSecret]'))],
+    );
 
     const overrideStart = text.indexOf('@CLASS\nOverrideHost');
-    const overrideUsageOffset =
-      overrideStart + text.slice(overrideStart).indexOf('$self.baseField') + '$self.'.length;
+    const overrideUsage = text.indexOf('$self.baseField', overrideStart);
     const overrideRename = getRenameEdits(
       ws,
       uri,
-      offsetToPosition(text, overrideUsageOffset),
+      offsetToPosition(text, overrideUsage + '$self.'.length),
       'ownField',
     );
-    const overrideEdits = Object.values(
-      (overrideRename as { edit?: { changes?: Record<string, Array<{ range: import('vscode-languageserver/node').Range }>> } })
-        .edit?.changes ?? {},
-    ).flat();
-    expect(overrideEdits).toHaveLength(2);
-    expect(overrideEdits.map((edit) => edit.range.start.line).sort((a, b) => a - b)).toEqual([40, 42]);
+    expect(editedNames(overrideRename)).toEqual(['baseField', 'baseField']);
+    expect(
+      renameEdits(overrideRename)
+        .map((edit) => edit.range.start.line)
+        .sort((a, b) => a - b),
+    ).toEqual(
+      [
+        lineNumberAt(text.indexOf('exportFields[$.baseField[ownSecret]')),
+        lineNumberAt(overrideUsage),
+      ].sort((a, b) => a - b),
+    );
 
-    expect(
-      getRenameEdits(ws, uri, inheritedPosition, 'shared'),
-    ).toMatchObject({ error: expect.any(String) });
-    expect(
-      getRenameEdits(ws, uri, inheritedPosition, 'run'),
-    ).toMatchObject({ error: expect.any(String) });
+    expect(getRenameEdits(ws, uri, inheritedPosition, 'shared')).toMatchObject({
+      error: expect.any(String),
+    });
+    expect(getRenameEdits(ws, uri, inheritedPosition, 'run')).toMatchObject({
+      error: expect.any(String),
+    });
   });
 
   it('does not treat BASE or CLASS keywords as static field class references', () => {

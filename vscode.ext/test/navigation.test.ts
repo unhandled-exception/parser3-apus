@@ -5,7 +5,7 @@ import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { offsetToPosition, parse, positionToOffset } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
-import { SymbolKind } from 'vscode-languageserver/node';
+import { SymbolKind, type Location } from 'vscode-languageserver/node';
 import {
   WorkspaceManager,
   getDefinition,
@@ -1275,13 +1275,22 @@ describe('navigation', () => {
     );
     const ws = openWorkspace(dir, cfg);
     const hostText = fs.readFileSync(host, 'utf8');
-    const refTexts = (locations: Array<{ uri: string; range: any }>) =>
+    const refTexts = (locations: Location[]) =>
       locations.map((location) => {
         const target = ws.findFileByUri(location.uri)!;
         const start = positionToOffset(target.text, location.range.start);
         const end = positionToOffset(target.text, location.range.end);
         return `${path.basename(target.path)}:${target.text.slice(start, end)}`;
       });
+    const uniqueCount = (locations: Location[]) =>
+      new Set(
+        locations.map(
+          (location) =>
+            `${location.uri}:${location.range.start.line}:${location.range.start.character}`,
+        ),
+      ).size;
+    const lineOf = (needle: string) =>
+      hostText.slice(0, hostText.indexOf(needle)).split('\n').length - 1;
 
     const pathRefs = refs(ws, host, 'models/alpha_target.p', 1, 2);
     expect(pathRefs).toHaveLength(3);
@@ -1293,17 +1302,16 @@ describe('navigation', () => {
     ]);
 
     const classRefs = refs(ws, host, '@ModImpl', 0, 2);
-    expect(classRefs).toHaveLength(new Set(classRefs.map((location) => `${location.uri}:${location.range.start.line}:${location.range.start.character}`)).size);
+    expect(uniqueCount(classRefs)).toBe(classRefs.length);
     expect(refTexts(classRefs)).toEqual(
       expect.arrayContaining(['alpha_target.p:ModImpl', 'host.p:ModImpl']),
     );
     expect(refTexts(classRefs).filter((text) => text === 'alpha_target.p:ModImpl')).toHaveLength(1);
     expect(refTexts(classRefs).filter((text) => text === 'host.p:ModImpl').length).toBeGreaterThanOrEqual(2);
+    expect(classRefs.some((location) => location.uri === uriOf(moduleImpl))).toBe(true);
 
     const nameRefs = refs(ws, host, 'first;', 0, 0);
-    expect(nameRefs).toHaveLength(
-      new Set(nameRefs.map((location) => `${location.uri}:${location.range.start.line}:${location.range.start.character}`)).size,
-    );
+    expect(uniqueCount(nameRefs)).toBe(nameRefs.length);
     expect(refTexts(nameRefs)).toEqual(
       expect.arrayContaining(['host.p:first', 'host.p:first', 'host.p:first']),
     );
@@ -1312,9 +1320,9 @@ describe('navigation', () => {
       .map((location) => location.range.start.line);
     expect(hostLines).toEqual(
       expect.arrayContaining([
-        hostText.slice(0, hostText.indexOf('assignModule[first;')).split('\n').length - 1,
-        hostText.slice(0, hostText.indexOf('^self.first.run')).split('\n').length - 1,
-        hostText.slice(0, hostText.indexOf('$self.first.name')).split('\n').length - 1,
+        lineOf('assignModule[first;'),
+        lineOf('^self.first.run'),
+        lineOf('$self.first.name'),
       ]),
     );
     const withoutDecl = getReferences(ws, uriOf(host), posOf(host, 'first;', 0, 0), false);

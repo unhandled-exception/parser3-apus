@@ -164,10 +164,7 @@ function classDefPathReferences(
   }
   for (const literal of project.getClassDefLiterals(isCancelled)) {
     if (isCancelled?.()) return [];
-    if (
-      literal.classDef.targetPath === targetPath &&
-      literal.classDef.pathRange
-    ) {
+    if (literal.classDef.targetPath === targetPath && literal.classDef.pathRange) {
       locations.push(locationAt(literal.file, literal.classDef.pathRange));
     }
   }
@@ -1389,11 +1386,8 @@ function collectReferences(
       return classReferences(project, [literalHit.literal.classDef.className], includeDeclaration, isCancelled);
     }
     if (literalHit.part === 'path') {
-      return classDefPathReferences(
-        project,
-        literalHit.literal.targetFile.path,
-        isCancelled,
-      );
+      const targetPath = literalHit.literal.classDef.targetPath;
+      return targetPath ? classDefPathReferences(project, targetPath, isCancelled) : [];
     }
     return [];
   }

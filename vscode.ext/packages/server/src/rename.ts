@@ -172,6 +172,22 @@ function exportedFieldNameRange(binding: ExportedFieldBinding): Range {
   };
 }
 
+function exportedFieldDetection(
+  file: IndexedFile,
+  range: Range,
+  target: Pick<ExportedFieldBinding, 'className' | 'fieldName'>,
+): RenameDetection {
+  return {
+    kind: 'field',
+    file,
+    range,
+    placeholder: target.fieldName,
+    className: target.className,
+    fieldName: target.fieldName,
+    exported: true,
+  };
+}
+
 function detectRename(
   workspace: WorkspaceManager,
   uri: string,
@@ -291,15 +307,7 @@ function detectRename(
         };
       }
       if (target.assignments.length === 0 && target.exportedFields.length > 0) {
-        return {
-          kind: 'field',
-          file,
-          range: fieldRange,
-          placeholder: target.fieldName,
-          className: target.className,
-          fieldName: target.fieldName,
-          exported: true,
-        };
+        return exportedFieldDetection(file, fieldRange, target);
       }
       return {
         kind: 'static-field',
@@ -337,16 +345,7 @@ function detectRename(
       };
     }
     if (resolution.exportedFields.length > 0) {
-      const target = resolution.exportedFields[0]!;
-      return {
-        kind: 'field',
-        file,
-        range,
-        placeholder: target.fieldName,
-        className: target.className,
-        fieldName: target.fieldName,
-        exported: true,
-      };
+      return exportedFieldDetection(file, range, resolution.exportedFields[0]!);
     }
     return undefined;
   }
@@ -659,16 +658,7 @@ function detectRename(
             };
           }
           if (resolution.exportedFields.length > 0 && range) {
-            const target = resolution.exportedFields[0]!;
-            return {
-              kind: 'field',
-              file,
-              range,
-              placeholder: target.fieldName,
-              className: target.className,
-              fieldName: target.fieldName,
-              exported: true,
-            };
+            return exportedFieldDetection(file, range, resolution.exportedFields[0]!);
           }
         }
       }
@@ -700,16 +690,11 @@ function detectRename(
               };
             }
             if (resolution.exportedFields.length > 0) {
-              const target = resolution.exportedFields[0]!;
-              return {
-                kind: 'field',
+              return exportedFieldDetection(
                 file,
-                range: call.receiverRange,
-                placeholder: target.fieldName,
-                className: target.className,
-                fieldName: target.fieldName,
-                exported: true,
-              };
+                call.receiverRange,
+                resolution.exportedFields[0]!,
+              );
             }
             const fieldTarget =
               resolution.fields[0] ?? resolution.unresolvedFields[0];
@@ -882,7 +867,7 @@ function familyHasName(
   for (const cls of family) {
     if (project.findExplicitProperty(cls, name)) return true;
     if (project.findModuleBinding(cls, name)) return true;
-    if (project.getExportedFields(cls).includes(name)) return true;
+    if (project.getExportedFieldBindings(cls).has(name)) return true;
     if (project.getCompletionMethodNames(cls).includes(name)) return true;
     if (project.findOrmFieldDeclarations(cls, name).length > 0) return true;
     if (
@@ -984,7 +969,11 @@ function collectFieldEdits(
 ): RawEdit[] {
   const family = classFamily(project, [className], isCancelled);
   const edits: RawEdit[] = [];
+  const seen = new Set<string>();
   const add = (file: IndexedFile, range: Range): void => {
+    const key = `${file.path}|${range.start}|${range.end}`;
+    if (seen.has(key)) return;
+    seen.add(key);
     edits.push({ file, range, newText: newName });
   };
   if (exportedTarget) {
