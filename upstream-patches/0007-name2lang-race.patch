@@ -1,0 +1,45 @@
+From 0b586a5f992f653ceb4f9c2c80ac48e3351c8ce5 Mon Sep 17 00:00:00 2001
+From: Oleg Volchkov <oleg@volchkov.net>
+Date: Fri, 1 Jan 2027 10:30:06 +0300
+Subject: [PATCH] untaint: synchronize lazy Name2lang_hash initialization
+
+Name2lang_hash::instance() creates the static taint language table
+without synchronization. Parser3 handles requests concurrently in
+threads (built-in httpd in threaded mode), and String::name2lang() is
+called while processing a request. Two threads reaching instance() for
+the first time can both observe singleton==NULL, construct the table
+twice, and race on the pointer and the table fields: data race and
+undefined behavior, up to reading a partially initialized table.
+
+Guard the lazy initialization with SYNCHRONIZED (global_mutex), like
+other lazily initialized caches in Parser3. The invalid taint language
+exception is thrown in String::name2lang() after instance() returns, so
+it stays outside the lock. Behavior, error texts and public API do not
+change.
+---
+ src/main/untaint.C | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/main/untaint.C b/src/main/untaint.C
+index 759ba094d..4ba80c754 100644
+--- a/src/main/untaint.C
++++ b/src/main/untaint.C
+@@ -17,6 +17,7 @@ volatile const char * IDENT_UNTAINT_C="$Id: untaint.C,v 1.187 2026/12/25 03:23:4
+ #include "pa_common.h"
+ #include "pa_charset.h"
+ #include "pa_request_charsets.h"
++#include "pa_threads.h"
+ 
+ extern "C" { // author forgot to do that
+ #include "../lib/cord/include/ec.h"
+@@ -621,6 +622,7 @@ public:
+ 	}
+ 
+ 	static Name2lang_hash &instance(){
++		SYNCHRONIZED; // guards the first initialization, the next calls only check singleton. Never shut down: the next request needs it
+ 		static Name2lang_hash *singleton=NULL;
+ 		if(!singleton)
+ 			singleton=new Name2lang_hash;
+-- 
+2.98.0
+

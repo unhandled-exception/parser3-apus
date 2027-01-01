@@ -11,6 +11,7 @@
 | [0003-string-boundary-methods.patch](./0003-string-boundary-methods.patch) | Проверка и удаление префикса и суффикса строки | [0003-string-boundary-methods.md](./0003-string-boundary-methods.md) | [0003-string-boundary-methods.textile](./0003-string-boundary-methods.textile) |
 | [0005-buildall-hardening-lto.patch](./0005-buildall-hardening-lto.patch) | Сборка Parser3 с hardening-флагами и LTO в buildall | [0005-buildall-hardening-lto.md](./0005-buildall-hardening-lto.md) | [0005-buildall-hardening-lto.textile](./0005-buildall-hardening-lto.textile) |
 | [0006-base64-signed-overflow.patch](./0006-base64-signed-overflow.patch) | Исправление переполнения signed int и выбора алфавита при декодировании base64 | [0006-base64-signed-overflow.md](./0006-base64-signed-overflow.md) | [0006-base64-signed-overflow.textile](./0006-base64-signed-overflow.textile) |
+| [0007-name2lang-race.patch](./0007-name2lang-race.patch) | Гонка ленивой инициализации таблицы имён taint-языков при параллельных запросах | [0007-name2lang-race.md](./0007-name2lang-race.md) | [0007-name2lang-race.textile](./0007-name2lang-race.textile) |
 
 ## История
 

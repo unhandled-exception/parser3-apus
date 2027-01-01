@@ -17,6 +17,7 @@ volatile const char * IDENT_UNTAINT_C="$Id: untaint.C,v 1.187 2026/12/25 03:23:4
 #include "pa_common.h"
 #include "pa_charset.h"
 #include "pa_request_charsets.h"
+#include "pa_threads.h"
 
 extern "C" { // author forgot to do that
 #include "../lib/cord/include/ec.h"
@@ -621,6 +622,7 @@ public:
 	}
 
 	static Name2lang_hash &instance(){
+		SYNCHRONIZED; // guards the first initialization, the next calls only check singleton. Never shut down: the next request needs it
 		static Name2lang_hash *singleton=NULL;
 		if(!singleton)
 			singleton=new Name2lang_hash;
