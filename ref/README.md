@@ -33,7 +33,7 @@ known-answer fixtures.
 | — (хеши и HMAC в референсах не реализованы) | `^apus/crypto:digest` |
 | — (ГОСТ в референсах не реализован) | `^apus/crypto:gostEncrypt` |
 | — (ГОСТ в референсах не реализован) | `^apus/crypto:gostDecrypt` |
-| — (провайдер доступен только в Parser3) | `${apus/crypto:versions}.gostAvailable` |
+| — (провайдер доступен только в Parser3) | `${apus/crypto:versions.gostAvailable}` |
 | — (версии сборки Parser3) | `${apus/crypto:versions}` |
 
 ГОСТ Кузнечик-MGM и Стрибог проверяются unit-тестами и golden-тестами

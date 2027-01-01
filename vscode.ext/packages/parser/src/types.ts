@@ -241,7 +241,7 @@ export interface StaticFieldOccurrence {
   braced: boolean;
   range: Range;
   kind: 'read' | 'write';
-  /** Путь после поля (например, `gostAvailable` для `${apus/crypto:versions}.gostAvailable`). */
+  /** Путь после поля (например, `gostAvailable` для `${apus/crypto:versions.gostAvailable}`). */
   propertyChain: string[];
   propertyNameRanges: Range[];
   node: CstNode;

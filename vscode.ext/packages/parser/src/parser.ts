@@ -970,8 +970,10 @@ export class Parser {
     const propertyChain: string[] = [];
     const propertyNameRanges: Range[] = [];
     let staticField: StaticFieldHead | undefined;
+    let bracedSyntax = false;
 
     if (this.pos < this.n && this.text[this.pos] === '{') {
+      bracedSyntax = true;
       // `${...}` задаёт явную границу пути имени, аналогичную `$...`.
       this.emit('punctuation', this.pos, this.pos + 1);
       this.pos++;
@@ -1020,18 +1022,20 @@ export class Parser {
       }
     }
 
-    // Читаем цепочку компонентов пути: .field, .[$key], .($expr), .$var, :scope
-    this.parseVariablePath(env, mode, propertyChain, propertyNameRanges);
-
-    // Конструкция сразу после переменной означает put/присваивание.
     let isPut = false;
     let putKind: 'round' | 'square' | 'curly' | undefined;
-    const ch = this.text[this.pos];
-    if (ch === '(' || ch === '[' || ch === '{') {
-      isPut = true;
-      node.type = 'PutExpression';
-      putKind = ch === '(' ? 'round' : ch === '[' ? 'square' : 'curly';
-      this.parseConstructGroup(ch);
+    if (!bracedSyntax) {
+      // Читаем цепочку компонентов пути: .field, .[$key], .($expr), .$var, :scope
+      this.parseVariablePath(env, mode, propertyChain, propertyNameRanges);
+
+      // Конструкция сразу после переменной означает put/присваивание.
+      const ch = this.text[this.pos];
+      if (ch === '(' || ch === '[' || ch === '{') {
+        isPut = true;
+        node.type = 'PutExpression';
+        putKind = ch === '(' ? 'round' : ch === '[' ? 'square' : 'curly';
+        this.parseConstructGroup(ch);
+      }
     }
     const end = this.pos;
     node.end = end;
