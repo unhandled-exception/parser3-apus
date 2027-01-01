@@ -163,7 +163,7 @@ cat > "$TMP_ROOT/dup-parser3" <<'EOF'
 #!/bin/sh
 case "$PATH_TRANSLATED" in
 	*/compile.html|*/runtime.html) printf 'BENCH metric_s=0.010\n' ;;
-	*/dup.html) printf 'BENCH dup=0.1 dup=0.2\nBENCH metric_s=0.020\n' ;;
+	*/dup.html) printf 'BENCH dup=0.1\nBENCH dup=0.2\nBENCH metric_s=0.020\n' ;;
 	*) exit 1 ;;
 esac
 EOF
@@ -217,6 +217,62 @@ assert_exit 2 "$ROOT/tools/bench-parser3.sh" \
 	--binary "test:$fake_bin" \
 	--repeats 1 --warmup 0
 assert_contains "$LAST_OUTPUT" "invalid scenario name" "invalid discovered scenario name rejected"
+
+libbin="$TMP_ROOT/libbin"
+mkdir -p "$libbin/lib"
+printf 'marker\n' > "$libbin/lib/marker"
+cat > "$libbin/parser3" <<'EOF'
+#!/bin/sh
+[ -f "$(dirname "$0")/lib/marker" ] || {
+	echo "missing runtime library" >&2
+	exit 9
+}
+case "$PATH_TRANSLATED" in
+	*/compile.html) printf 'BENCH metric_s=0.010\n' ;;
+	*/runtime.html) printf 'BENCH metric_s=0.020\n' ;;
+	*) exit 1 ;;
+esac
+EOF
+chmod +x "$libbin/parser3"
+assert_exit 0 "$ROOT/tools/bench-parser3.sh" \
+	--fixtures "$fixtures" \
+	--scenario compile --scenario runtime \
+	--binary "libtest:$libbin/parser3" \
+	--repeats 1 --warmup 0
+assert_contains "$LAST_OUTPUT" "runtime" "external binary receives sibling lib"
+
+malformed="$TMP_ROOT/malformed-fixtures"
+mkdir -p "$malformed"
+printf '@conf[filespec]\n' > "$malformed/auto.p"
+for name in compile runtime nometric badmetric emptybench; do
+	printf '@main[]\n' > "$malformed/$name.html"
+done
+cat > "$TMP_ROOT/malformed-parser3" <<'EOF'
+#!/bin/sh
+case "$PATH_TRANSLATED" in
+	*/compile.html|*/runtime.html) printf 'BENCH metric_s=0.010\n' ;;
+	*/nometric.html) printf 'BENCH foo=1\n' ;;
+	*/badmetric.html) printf 'BENCH metric_s=abc\n' ;;
+	*/emptybench.html) printf 'BENCH\n' ;;
+	*) exit 1 ;;
+esac
+EOF
+chmod +x "$TMP_ROOT/malformed-parser3"
+assert_exit 1 "$ROOT/tools/bench-parser3.sh" \
+	--fixtures "$malformed" --scenario nometric \
+	--binary "test:$TMP_ROOT/malformed-parser3" \
+	--repeats 1 --warmup 0
+assert_contains "$LAST_OUTPUT" "produced no BENCH metric_s" "missing metric_s rejected"
+assert_exit 1 "$ROOT/tools/bench-parser3.sh" \
+	--fixtures "$malformed" --scenario badmetric \
+	--binary "test:$TMP_ROOT/malformed-parser3" \
+	--repeats 1 --warmup 0
+assert_contains "$LAST_OUTPUT" "invalid BENCH metric" "non-numeric metric_s rejected"
+assert_exit 1 "$ROOT/tools/bench-parser3.sh" \
+	--fixtures "$malformed" --scenario emptybench \
+	--binary "test:$TMP_ROOT/malformed-parser3" \
+	--repeats 1 --warmup 0
+assert_contains "$LAST_OUTPUT" "invalid BENCH metric" "empty BENCH line rejected"
 
 legacy="$TMP_ROOT/legacy-fixtures"
 mkdir -p "$legacy"

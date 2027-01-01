@@ -298,9 +298,16 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 	if [ "$kind" = binary ]; then
 		[ -f "$payload" ] && [ -x "$payload" ] || die "binary for variant '$name' is not executable: $payload"
 		# Snapshot external binaries before any variant build overwrites
-		# bin/parser3; the caller may pass ./bin/parser3 as a baseline.
-		_payload="$TMP_ROOT/input-$name"
-		cp "$payload" "$_payload" || die "cannot copy binary for variant '$name': $payload"
+		# bin/parser3; keep runtime libraries next to the snapshot so
+		# @loader_path/lib ($ORIGIN/lib) resolves for --binary too.
+		_src=$payload
+		_dir="$TMP_ROOT/binary-$name"
+		mkdir -p "$_dir" || die "cannot create snapshot directory for variant '$name'"
+		_payload="$_dir/parser3"
+		cp "$_src" "$_payload" || die "cannot copy binary for variant '$name': $_src"
+		if [ -d "$(dirname "$_src")/lib" ]; then
+			cp -R "$(dirname "$_src")/lib" "$_dir/lib" || die "cannot copy runtime libraries for variant '$name'"
+		fi
 		payload=$_payload
 	fi
 	printf '%s|%s|%s|%s|%s\n' "$name" "$kind" "$payload" "$cxxflags" "$build_args" >> "$ready_file"
@@ -428,11 +435,6 @@ run_one() {
 	_ro_name=$1
 	_ro_bin=$2
 	_ro_scenario=$3
-	# Snapshot binaries live outside bin/; keep runtime libraries next to them
-	# so @loader_path/lib ($ORIGIN/lib) resolves for the temporary copies.
-	if [ ! -d "$TMP_ROOT/lib" ] && [ -d "$ROOT/bin/lib" ]; then
-		cp -R "$ROOT/bin/lib" "$TMP_ROOT/lib" || die "cannot copy runtime libraries"
-	fi
 	_ro_out="$TMP_ROOT/out-$_ro_name-${_ro_scenario}"
 	_ro_err="$TMP_ROOT/err-$_ro_name-${_ro_scenario}"
 	rm -f "$_ro_out" "$_ro_err"
@@ -471,8 +473,13 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 			die "build failed for variant '$name'"
 		fi
 		[ -x "$ROOT/bin/parser3" ] || die "apus build did not produce bin/parser3 for variant '$name'"
-		bin="$TMP_ROOT/bin-$name"
+		bin_dir="$TMP_ROOT/build-$name"
+		mkdir -p "$bin_dir" || die "cannot create binary directory for variant '$name'"
+		bin="$bin_dir/parser3"
 		cp "$ROOT/bin/parser3" "$bin" || die "cannot save binary for variant '$name'"
+		if [ -d "$ROOT/bin/lib" ]; then
+			cp -R "$ROOT/bin/lib" "$bin_dir/lib" || die "cannot copy runtime libraries for variant '$name'"
+		fi
 	else
 		bin=$payload
 	fi
