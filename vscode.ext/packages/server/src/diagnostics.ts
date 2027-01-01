@@ -32,9 +32,11 @@ import { analyzeNolint } from './nolint';
 import { isNolintDirectiveLine } from './nolint-line';
 import { methodDocArgsDiagnostics } from './method-doc-args';
 import {
+  isHashOperation,
   isRenderHashArgument,
   literalHashOptionKeys,
   localHashStateOffset,
+  parameterSimpleVariableName,
   parameterOptionEntries,
   parseSimpleVariableName,
   COMMENTED_OPTION_HANDLER_REASON,
@@ -1557,20 +1559,6 @@ function hasDefaultGetterInFile(parsed: ParseResult, className: string): boolean
   return false;
 }
 
-function isHashOptionOperation(call: CallSite): boolean {
-  const receiver =
-    call.className ??
-    (call.callSyntax === 'method' && call.receiverSegments?.length === 1
-      ? call.receiverSegments[0]!.replace(/^\$/, '')
-      : undefined);
-  return (
-    receiver === 'hash' &&
-    (call.methodName === 'create' ||
-      call.methodName === 'union' ||
-      call.methodName === 'add')
-  );
-}
-
 function optionKeyDiagnostics(
   file: IndexedFile,
   project: ProjectIndex | undefined,
@@ -1800,9 +1788,8 @@ function optionKeyDiagnostics(
         if (parameter.syntax === 'curly') continue;
         const argIndex = parameter.index;
         if (isRenderHashArgument(candidateCall, argIndex)) continue;
-        if (isHashOptionOperation(candidateCall)) continue;
-        const argText = text.slice(parameter.range.start, parameter.range.end).trim();
-        const name = parseSimpleVariableName(argText);
+        if (isHashOperation(candidateCall, ['create', 'union', 'add'])) continue;
+        const name = parameterSimpleVariableName(file, parameter);
         if (!name) continue;
         let entries = byVariable.get(name);
         if (!entries) {

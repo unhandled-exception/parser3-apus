@@ -528,11 +528,11 @@ function writeRhsInfo(
   file: IndexedFile,
   occurrence: { nameRange: Range; range: Range },
 ): { text: string; start: number } {
-  const rawStart = occurrence.nameRange.end;
-  const raw = file.text.slice(rawStart, occurrence.range.end);
-  const leading = raw.length - raw.trimStart().length;
-  let start = rawStart + leading;
-  let text = raw.trim();
+  const base = trimmedArgInfo(file, {
+    start: occurrence.nameRange.end,
+    end: occurrence.range.end,
+  });
+  let { text, start } = base;
   for (const [open, close] of [['[', ']'], ['(', ')'], ['{', '}']] as const) {
     if (text[0] === open && text.endsWith(close)) {
       text = text.slice(1, -1);
@@ -543,7 +543,7 @@ function writeRhsInfo(
   return { text, start };
 }
 
-function isHashOperation(call: CallSite, names: string[]): boolean {
+export function isHashOperation(call: CallSite, names: string[]): boolean {
   const receiver =
     call.className ??
     (call.callSyntax === 'method' && call.receiverSegments?.length === 1
@@ -1292,6 +1292,16 @@ function variableReferenceName(text: string): string | undefined {
   return match?.[1];
 }
 
+export function parameterSimpleVariableName(
+  file: IndexedFile,
+  parameter: CallParameter,
+): string | undefined {
+  if (parameter.syntax === 'curly') return undefined;
+  return parseSimpleVariableName(
+    file.text.slice(parameter.range.start, parameter.range.end).trim(),
+  );
+}
+
 interface LocalHashPolicy {
   variables: VariableOccurrence[];
   calls: CallSite[];
@@ -1331,10 +1341,8 @@ function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHas
   const callReceivesVariable = (call: CallSite, variableName: string): number[] => {
     const indices: number[] = [];
     for (const parameter of call.parameters) {
-      if (parameter.syntax === 'curly') continue;
       if (isRenderHashArgument(call, parameter.index)) continue;
-      const argumentText = file.text.slice(parameter.range.start, parameter.range.end).trim();
-      if (parseSimpleVariableName(argumentText) === variableName) {
+      if (parameterSimpleVariableName(file, parameter) === variableName) {
         indices.push(parameter.index);
       }
     }
@@ -1364,12 +1372,8 @@ function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHas
   }
   for (const call of calls) {
     const receivesLocal = call.parameters.some((parameter) => {
-      if (parameter.syntax === 'curly' || isRenderHashArgument(call, parameter.index)) {
-        return false;
-      }
-      const name = parseSimpleVariableName(
-        file.text.slice(parameter.range.start, parameter.range.end).trim(),
-      );
+      if (isRenderHashArgument(call, parameter.index)) return false;
+      const name = parameterSimpleVariableName(file, parameter);
       return !!name && localNames.has(name);
     });
     if (receivesLocal && controlFlowCovers(call.range)) events.add(call.range.end);
@@ -1460,6 +1464,8 @@ function computeLocalHashKeys(
       const beforeOpen = state.open;
       const beforeTouched = state.touched;
       const rhsInfo = writeRhsInfo(file, write);
+      const rhsStart =
+        rhsInfo.start + (rhsInfo.text.length - rhsInfo.text.trimStart().length);
       const rhs = rhsInfo.text.trim();
       const copyFrom = (sourceName: string): boolean => {
         const sourceLocal = localNames.has(sourceName) ? states.get(sourceName) : undefined;
@@ -1526,7 +1532,7 @@ function computeLocalHashKeys(
             }
           }
         } else if (rhs.startsWith('$.')) {
-          addKeysFromLiteral(state, rhsInfo.text, rhsInfo.start);
+          addKeysFromLiteral(state, rhs, rhsStart);
         } else {
           state.open = true;
           state.touched = true;
