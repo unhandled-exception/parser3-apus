@@ -540,6 +540,7 @@ function hoverForFile(
       return describeClass(project, className) ?? null;
     }
     if (part === 'field') {
+      if (occurrence.dynamic || !occurrence.fieldName) return null;
       const target = project.resolveStaticField(file, occurrence);
       if (!target) return null;
       const code =
@@ -548,6 +549,7 @@ function hoverForFile(
           : `${occurrence.className}:${occurrence.fieldName}`;
       return describeStaticFieldHover(target, code);
     }
+    if (occurrence.dynamic || !occurrence.fieldName) return null;
     const segmentIndex = staticHit.segmentIndex ?? 0;
     const resolution = project.resolveStaticFieldPathSegment(file, occurrence, segmentIndex);
     const segment = occurrence.propertyChain[segmentIndex] ?? '';

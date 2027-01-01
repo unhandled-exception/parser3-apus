@@ -387,7 +387,9 @@ describe('static fields', () => {
         '  $Guard:value[1]',
         '',
         '@run[]',
+        '  $field[1]',
         '  $result[$Guard:value]',
+        '  $result2[$Guard:$field]',
         '  ${apus/crypto:',
         '',
       ].join('\n'),
@@ -399,9 +401,12 @@ describe('static fields', () => {
     const resolveVariable = vi.spyOn(project!, 'resolveVariablePropertySegment');
     expect(hoverText(ws, file, '$Guard:value', 1, 7)).toContain('int');
     expect(getDefinition(ws, uri, posOf(file, '$Guard:value', 1, 7))).toHaveLength(1);
+    expect(hoverText(ws, file, '$Guard:$field', 0, 2)).toContain('@CLASS Guard');
+    expect(getDefinition(ws, uri, posOf(file, '$Guard:$field', 0, 2))).toHaveLength(1);
     expect(completionLabels(ws, file, '${apus/crypto:')).toContain('versions');
     expect(getFiles).not.toHaveBeenCalled();
     expect(resolveVariable).not.toHaveBeenCalled();
+    expect(hoverText(ws, file, '$Guard:$field', 0, 9)).toContain('локальная переменная');
   });
 
   it('invalidates static assignment and type indexes on a structural edit', async () => {
@@ -785,5 +790,213 @@ describe('static fields', () => {
         }),
       ]),
     );
+  });
+  it('navigates dynamic static fields without resolving them as literal fields', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'Holder',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@init[]',
+        '  $Holder:field[1]',
+        '',
+        '@run[]',
+        '  $field[name]',
+        '  $result[$Holder:$field]',
+        '  $result2[$Holder:field]',
+        '  $result3[$Holder:$field.sub]',
+        '  $result4[$Holder:$field[x]]',
+        '  $result5[$Holder:$field:seg]',
+        '  $result6[$Holder:$field.$b]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    const uri = uriOf(file);
+    const text = fs.readFileSync(file, 'utf8');
+    expect(hoverText(ws, file, '$Holder:$field', 0, 2)).toContain('@CLASS Holder');
+    expect(hoverText(ws, file, '$Holder:$field', 0, 9)).toContain('локальная переменная');
+    expect(hoverText(ws, file, '$Holder:$field.sub', 0, 16)).toBeUndefined();
+
+    const classDef = getDefinition(ws, uri, posOf(file, '$Holder:$field', 0, 2));
+    expect(classDef).toHaveLength(1);
+    expect(classDef[0]?.range.start).toEqual({ line: 1, character: 0 });
+    const classRefs = getReferences(ws, uri, posOf(file, '$Holder:$field', 0, 2), true);
+    expect(classRefs.map((location) => location.range.start.line)).toEqual(
+      expect.arrayContaining([1, 7, 11, 12, 13, 14, 15, 16]),
+    );
+    const renameClass = getRenameEdits(ws, uri, posOf(file, '$Holder:$field', 0, 2), 'Renamed');
+    expect(renameClass).toHaveProperty('edit');
+    const classEdits =
+      (renameClass as { edit: { changes?: Record<string, Array<{ range: import('vscode-languageserver/node').Range }>> } })
+        .edit.changes?.[uri] ?? [];
+    expect(classEdits.length).toBeGreaterThanOrEqual(8);
+    for (const edit of classEdits) {
+      const start = positionToOffset(text, edit.range.start);
+      const end = positionToOffset(text, edit.range.end);
+      expect(text.slice(start, end)).toBe('Holder');
+    }
+
+    const fieldDef = getDefinition(ws, uri, posOf(file, '$Holder:$field', 0, 9));
+    expect(fieldDef).toHaveLength(1);
+    expect(fieldDef[0]?.range.start.line).toBe(10);
+    const fieldRefs = getReferences(ws, uri, posOf(file, '$Holder:$field', 0, 9), true);
+    expect(fieldRefs.map((location) => location.range.start.line)).toEqual([10, 11, 13, 14, 15, 16]);
+    const renameField = getRenameEdits(ws, uri, posOf(file, '$Holder:$field', 0, 9), 'newField');
+    expect(renameField).toHaveProperty('edit');
+    const fieldEdits =
+      (renameField as { edit: { changes?: Record<string, Array<{ range: import('vscode-languageserver/node').Range }>> } })
+        .edit.changes?.[uri] ?? [];
+    expect(fieldEdits).toHaveLength(6);
+    for (const edit of fieldEdits) {
+      const start = positionToOffset(text, edit.range.start);
+      const end = positionToOffset(text, edit.range.end);
+      expect(text.slice(start, end)).toBe('field');
+    }
+
+    expect(hoverText(ws, file, '$Holder:field', 0, 9)).toContain('статическое поле');
+    const literalRefs = getReferences(ws, uri, posOf(file, '$Holder:field', 0, 9), true);
+    expect(literalRefs.map((location) => location.range.start.line)).toEqual([7, 12]);
+    const renameLiteral = getRenameEdits(ws, uri, posOf(file, '$Holder:field', 0, 9), 'renamedField');
+    const literalEdits =
+      (renameLiteral as { edit: { changes?: Record<string, Array<{ range: import('vscode-languageserver/node').Range }>> } })
+        .edit.changes?.[uri] ?? [];
+    expect(literalEdits).toHaveLength(2);
+    for (const edit of literalEdits) {
+      const start = positionToOffset(text, edit.range.start);
+      const end = positionToOffset(text, edit.range.end);
+      expect(text.slice(start, end)).toBe('field');
+    }
+    expect(getDefinition(ws, uri, posOf(file, '$Holder:$field.sub', 0, 16))).toEqual([]);
+    expect(getReferences(ws, uri, posOf(file, '$Holder:$field.sub', 0, 16), true)).toEqual([]);
+
+    const { file: indexed, project } = ws.locate(uri);
+    const tokens = decodeTokens(
+      indexed!.text,
+      computeSemanticTokens(indexed!, project!, ws.getSnapshot()),
+    );
+    const dynamicLine = tokens.filter((token) => token.line === 11 && token.text === 'field');
+    expect(dynamicLine).toEqual([
+      expect.objectContaining({ type: 'variable' }),
+    ]);
+    const dynamicClass = tokens.filter((token) => token.line === 11 && token.text === 'Holder');
+    expect(dynamicClass).toEqual([expect.objectContaining({ type: 'variable' })]);
+    expect(
+      tokens.some(
+        (token) =>
+          token.line === 11 &&
+          token.text === 'field' &&
+          (token.modifiers.includes('static') || token.modifiers.includes('defaultLibrary')),
+      ),
+    ).toBe(false);
+  });
+
+  it('keeps dynamic property writes on the outer hash and renames the key variable', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'Values',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $key[name]',
+        '  $hash[^hash::create[]]',
+        '  $hash.$key[value]',
+        '  $result[$hash]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    const uri = uriOf(file);
+    const text = fs.readFileSync(file, 'utf8');
+    const { file: indexed, project } = ws.locate(uri);
+    const hashWrite = indexed!.parse.symbols.variables.find(
+      (variable) =>
+        variable.rawName === 'hash' &&
+        text.slice(variable.range.start, variable.range.end) === '$hash.$key[value]',
+    )!;
+    expect(hashWrite).toMatchObject({ kind: 'write', propertyChain: [] });
+    const keyRead = indexed!.parse.symbols.variables.find(
+      (variable) =>
+        variable.rawName === 'key' &&
+        text.slice(variable.range.start, variable.range.end) === '$key',
+    )!;
+    expect(keyRead.kind).toBe('read');
+    expect(keyRead.propertyChain).toEqual([]);
+    expect(hoverText(ws, file, '$hash.$key[value]', 0, 10)).toContain('локальная переменная');
+    const refs = getReferences(ws, uri, posOf(file, '$hash.$key[value]', 0, 10), true);
+    expect(refs.map((location) => location.range.start.line)).toEqual([7, 9]);
+    const rename = getRenameEdits(ws, uri, posOf(file, '$hash.$key[value]', 0, 10), 'newKey');
+    const edits =
+      (rename as { edit: { changes?: Record<string, Array<{ range: import('vscode-languageserver/node').Range }>> } })
+        .edit.changes?.[uri] ?? [];
+    expect(edits).toHaveLength(2);
+    for (const edit of edits) {
+      const start = positionToOffset(text, edit.range.start);
+      const end = positionToOffset(text, edit.range.end);
+      expect(text.slice(start, end)).toBe('key');
+    }
+    const diagnostics = collectDiagnostics({
+      file: indexed!,
+      project: project!,
+      rules: DEFAULT_DIAGNOSTIC_RULES,
+    });
+    expect(diagnostics.map((diagnostic) => diagnostic.code)).not.toContain('undefined-local');
+  });
+  it('does not treat BASE or CLASS keywords as static field class references', () => {
+    const { ws, paths } = setupProject({
+      'classes.p': [
+        '@CLASS',
+        'Base',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@GET_field[]',
+        '  $result[ok]',
+        '',
+        CLASS_SEPARATOR,
+        '',
+        '@CLASS',
+        'Child',
+        '',
+        '@BASE',
+        'Base',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $field[1]',
+        '  $result[$BASE:field]',
+        '  $result2[$BASE:$field]',
+        '  $result3[$Child:field]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['classes.p']!;
+    const uri = uriOf(file);
+    const text = fs.readFileSync(file, 'utf8');
+    const refs = getReferences(ws, uri, posOf(file, '@CLASS\nBase', 0, 8), true);
+    for (const ref of refs) {
+      const start = positionToOffset(text, ref.range.start);
+      const end = positionToOffset(text, ref.range.end);
+      expect(text.slice(start, end)).not.toBe('BASE');
+    }
+    const rename = getRenameEdits(ws, uri, posOf(file, '@CLASS\nBase', 0, 8), 'Renamed');
+    const edits =
+      (rename as { edit: { changes?: Record<string, Array<{ range: import('vscode-languageserver/node').Range }>> } })
+        .edit.changes?.[uri] ?? [];
+    expect(edits).toHaveLength(2);
+    for (const edit of edits) {
+      const start = positionToOffset(text, edit.range.start);
+      const end = positionToOffset(text, edit.range.end);
+      expect(text.slice(start, end)).toBe('Base');
+    }
   });
 });

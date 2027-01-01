@@ -343,7 +343,7 @@ function addBaseSemanticTokens(
     if (call.staticField) {
       const methodMods = callMethodModifiers(file, call, project, snapshot);
       add(trimRange(text, call.staticField.classRange), 'variable', [], 10);
-      add(call.staticField.fieldRange, 'property', [], 10);
+      if (call.staticField.fieldRange) add(call.staticField.fieldRange, 'property', [], 10);
       for (const range of call.staticField.propertyNameRanges) {
         add(range, 'property', [], 10);
       }

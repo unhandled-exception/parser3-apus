@@ -248,8 +248,9 @@ type NameMode = 'simple' | 'expression' | 'braced';
 interface StaticFieldHead {
   className: string;
   classRange: Range;
-  fieldName: string;
-  fieldRange: Range;
+  dynamic: boolean;
+  fieldName?: string;
+  fieldRange?: Range;
   braced: boolean;
 }
 
@@ -983,27 +984,34 @@ export class Parser {
   }
 
   private parseStaticFieldHead(
+    env: 'text' | 'code' | 'expression',
     mode: NameMode,
     className: string,
     classRange: Range,
     braced: boolean,
   ): StaticFieldHead | undefined {
     if (this.pos >= this.n || this.text[this.pos] !== ':') return undefined;
-    if (!this.isVariableNameChar(mode, this.text[this.pos + 1])) return undefined;
+    const next = this.text[this.pos + 1];
+    if (next !== '$' && !this.isVariableNameChar(mode, next)) return undefined;
     const colonPos = this.pos;
     this.pos++;
     this.emit('punctuation', colonPos, colonPos + 1, ':');
+    if (this.text[this.pos] === '$') {
+      this.parseDollar(env, mode, true);
+      return { className, classRange, dynamic: true, braced };
+    }
     const fieldStart = this.pos;
     this.scanVariableName(mode);
     const fieldName = this.text.slice(fieldStart, this.pos);
     const fieldRange: Range = { start: fieldStart, end: this.pos };
     this.emit('property', fieldStart, this.pos, 'static-field');
-    return { className, classRange, fieldName, fieldRange, braced };
+    return { className, classRange, dynamic: false, fieldName, fieldRange, braced };
   }
 
   private parseDollar(
     env: 'text' | 'code' | 'expression',
     mode: NameMode = nameModeForEnv(env),
+    dynamicSegment = false,
   ): void {
     const start = this.pos;
     const node = this.openNode('VariableExpression', start);
@@ -1033,8 +1041,8 @@ export class Parser {
           this.emit('variable', nameStart, this.pos);
         }
       }
-      if (rawName && nameRange) {
-        staticField = this.parseStaticFieldHead('braced', rawName, nameRange, true);
+      if (rawName && nameRange && !dynamicSegment) {
+        staticField = this.parseStaticFieldHead(env, 'braced', rawName, nameRange, true);
       }
       this.parseVariablePath(env, 'braced', propertyChain, propertyNameRanges);
       if (this.text[this.pos] === '}') {
@@ -1061,24 +1069,26 @@ export class Parser {
           this.emit('variable', nameStart, this.pos);
         }
       }
-      if (rawName && nameRange) {
-        staticField = this.parseStaticFieldHead(mode, rawName, nameRange, false);
+      if (rawName && nameRange && !dynamicSegment) {
+        staticField = this.parseStaticFieldHead(env, mode, rawName, nameRange, false);
       }
     }
 
     let isPut = false;
     let putKind: 'round' | 'square' | 'curly' | undefined;
     if (!bracedSyntax) {
-      // Читаем цепочку компонентов пути: .field, .[$key], .($expr), .$var, :scope
-      this.parseVariablePath(env, mode, propertyChain, propertyNameRanges);
+      if (!dynamicSegment) {
+        // Читаем цепочку компонентов пути: .field, .[$key], .($expr), .$var, :scope
+        this.parseVariablePath(env, mode, propertyChain, propertyNameRanges);
 
-      // Конструкция сразу после переменной означает put/присваивание.
-      const ch = this.text[this.pos];
-      if (ch === '(' || ch === '[' || ch === '{') {
-        isPut = true;
-        node.type = 'PutExpression';
-        putKind = ch === '(' ? 'round' : ch === '[' ? 'square' : 'curly';
-        this.parseConstructGroup(ch);
+        // Конструкция сразу после переменной означает put/присваивание.
+        const ch = this.text[this.pos];
+        if (ch === '(' || ch === '[' || ch === '{') {
+          isPut = true;
+          node.type = 'PutExpression';
+          putKind = ch === '(' ? 'round' : ch === '[' ? 'square' : 'curly';
+          this.parseConstructGroup(ch);
+        }
       }
     }
     const end = this.pos;
@@ -1090,6 +1100,7 @@ export class Parser {
         rawName: staticField.className,
         className: staticField.className,
         classRange: staticField.classRange,
+        dynamic: staticField.dynamic,
         fieldName: staticField.fieldName,
         fieldRange: staticField.fieldRange,
         braced: staticField.braced,
@@ -1103,8 +1114,9 @@ export class Parser {
       const occ: StaticFieldOccurrence = {
         className: staticField.className,
         classRange: staticField.classRange,
-        fieldName: staticField.fieldName,
-        fieldRange: staticField.fieldRange,
+        dynamic: staticField.dynamic,
+        ...(staticField.fieldName !== undefined ? { fieldName: staticField.fieldName } : {}),
+        ...(staticField.fieldRange !== undefined ? { fieldRange: staticField.fieldRange } : {}),
         braced: staticField.braced,
         range: occurrenceRange,
         kind: isPut ? 'write' : 'read',
@@ -1134,6 +1146,7 @@ export class Parser {
         propertyChain,
         propertyNameRanges,
         node,
+        ...(dynamicSegment ? { dynamicSegment: true } : {}),
       };
       this.symbols.variables.push(occ);
     }
@@ -1187,7 +1200,7 @@ export class Parser {
         }
         if (next === '$') {
           this.emit('punctuation', dotPos, dotPos + 1, '.');
-          this.parseDollar(env, mode);
+          this.parseDollar(env, mode, true);
           continue;
         }
         if (this.isVariableNameChar(mode, next)) {
@@ -1207,7 +1220,7 @@ export class Parser {
         this.pos++;
         this.emit('punctuation', colonPos, colonPos + 1, ':');
         if (this.text[this.pos] === '$') {
-          this.parseDollar(env, mode);
+          this.parseDollar(env, mode, true);
         } else {
           this.readPropertySegment(mode, propertyChain, propertyNameRanges);
         }
@@ -1428,6 +1441,7 @@ export class Parser {
         staticField = {
           className: resolvedClassName,
           classRange: { start: clsStart, end: clsEnd },
+          dynamic: false,
           fieldName,
           fieldRange,
           braced: false,

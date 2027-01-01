@@ -424,6 +424,175 @@ describe('parser', () => {
     expect(result.symbols.variables.some((v) => v.rawName === 'Class')).toBe(false);
   });
 
+  it('attributes writes through dynamic property segments to the outer base variable', () => {
+    const text = [
+      '@main[]',
+      '  $hash.$key[value]',
+      '  $caller.$aVarName[]',
+      '  $hash.$key.foo',
+      '  ${v.$sub}',
+      '  ${v.$sub.foo}',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const vars = result.symbols.variables;
+    const at = (slice: string, rawName: string) => {
+      const found = vars.find(
+        (variable) =>
+          variable.rawName === rawName && text.slice(variable.range.start, variable.range.end) === slice,
+      );
+      expect(found, `${slice} ${rawName}`).toBeDefined();
+      return found!;
+    };
+
+    const key = at('$key', 'key');
+    expect(key.kind).toBe('read');
+    expect(key.propertyChain).toEqual([]);
+    expect(key.node.type).toBe('VariableExpression');
+    const hash = at('$hash.$key[value]', 'hash');
+    expect(hash.kind).toBe('write');
+    expect(hash.propertyChain).toEqual([]);
+    expect(hash.node.type).toBe('PutExpression');
+    expect(at('$aVarName', 'aVarName').kind).toBe('read');
+    const caller = at('$caller.$aVarName[]', 'caller');
+    expect(caller.kind).toBe('write');
+    expect(caller.node.type).toBe('PutExpression');
+
+    const dynamicKey = vars.find(
+      (variable) =>
+        variable.rawName === 'key' && variable.range.start > hash.range.end,
+    )!;
+    expect(dynamicKey.kind).toBe('read');
+    expect(dynamicKey.propertyChain).toEqual([]);
+    const hashRead = at('$hash.$key.foo', 'hash');
+    expect(hashRead.kind).toBe('read');
+    expect(hashRead.propertyChain).toEqual(['foo']);
+    expect(text.slice(hashRead.propertyNameRanges[0]!.start, hashRead.propertyNameRanges[0]!.end)).toBe('foo');
+    expect(dynamicKey.node.type).toBe('VariableExpression');
+    expect(at('$sub', 'sub').propertyChain).toEqual([]);
+    const braced = at('${v.$sub}', 'v');
+    expect(braced.kind).toBe('read');
+    expect(braced.propertyChain).toEqual([]);
+    const continued = at('${v.$sub.foo}', 'v');
+    expect(continued.propertyChain).toEqual(['foo']);
+    const continuedSub = vars.find(
+      (variable) => variable.rawName === 'sub' && variable.range.start > braced.range.end,
+    )!;
+    expect(continuedSub.propertyChain).toEqual([]);
+  });
+
+  it('models dynamic static field names while keeping the field variable read', () => {
+    const text = [
+      '@main[]',
+      '  $Class:$field',
+      '  $MAIN:$f[42]',
+      '  $Class:$field.sub',
+      '  $Class:$field[x]',
+      '  $Class:$field:seg',
+      '  $Class:$field.$b',
+      '  ${Class:$field.path}',
+      '  $Class:field',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const staticAt = (slice: string) => {
+      const found = result.symbols.staticFields.find(
+        (field) => text.slice(field.range.start, field.range.end) === slice,
+      );
+      expect(found, slice).toBeDefined();
+      return found!;
+    };
+    const varsIn = (slice: string) => {
+      const field = staticAt(slice);
+      return result.symbols.variables.filter(
+        (variable) => variable.range.start >= field.range.start && variable.range.end <= field.range.end,
+      );
+    };
+    const read = staticAt('$Class:$field');
+    expect(read).toMatchObject({ className: 'Class', dynamic: true, kind: 'read', propertyChain: [] });
+    expect(read.fieldName).toBeUndefined();
+    expect(read.fieldRange).toBeUndefined();
+    expect(text.slice(read.classRange.start, read.classRange.end)).toBe('Class');
+    expect(varsIn('$Class:$field')).toHaveLength(1);
+    expect(varsIn('$Class:$field')[0]).toMatchObject({
+      rawName: 'field',
+      kind: 'read',
+      propertyChain: [],
+    });
+    expect(text.slice(varsIn('$Class:$field')[0]!.range.start, varsIn('$Class:$field')[0]!.range.end)).toBe(
+      '$field',
+    );
+
+    const write = staticAt('$MAIN:$f[42]');
+    expect(write).toMatchObject({ className: 'MAIN', dynamic: true, kind: 'write' });
+    expect(varsIn('$MAIN:$f[42]')).toHaveLength(1);
+    expect(varsIn('$MAIN:$f[42]')[0]).toMatchObject({
+      rawName: 'f',
+      kind: 'read',
+      propertyChain: [],
+    });
+
+    const path = staticAt('$Class:$field.sub');
+    expect(path).toMatchObject({ dynamic: true, kind: 'read', propertyChain: ['sub'] });
+    expect(varsIn('$Class:$field.sub')[0]!.propertyChain).toEqual([]);
+    expect(staticAt('$Class:$field[x]')).toMatchObject({ dynamic: true, kind: 'write' });
+    expect(varsIn('$Class:$field[x]')[0]!.kind).toBe('read');
+    expect(staticAt('$Class:$field:seg')).toMatchObject({ dynamic: true, propertyChain: ['seg'] });
+    const dynamicProp = staticAt('$Class:$field.$b');
+    expect(dynamicProp).toMatchObject({ dynamic: true, propertyChain: [] });
+    expect(
+      varsIn('$Class:$field.$b').some(
+        (variable) => variable.rawName === 'b' && variable.kind === 'read',
+      ),
+    ).toBe(true);
+    const braced = staticAt('${Class:$field.path}');
+    expect(braced).toMatchObject({ dynamic: true, braced: true, propertyChain: ['path'] });
+    expect(text.slice(braced.range.start, braced.range.end)).toBe('${Class:$field.path}');
+
+    const literal = staticAt('$Class:field');
+    expect(literal).toMatchObject({ dynamic: false, fieldName: 'field', kind: 'read' });
+    expect(text.slice(literal.fieldRange!.start, literal.fieldRange!.end)).toBe('field');
+
+    const callText = '@main[]\n  ^MAIN:$f.upper[]\n';
+    const callResult = parse(callText);
+    expect(callResult.errors).toEqual([]);
+    assertLossless(callText, callResult);
+    const call = callResult.symbols.calls.find((candidate) => candidate.methodName === 'upper')!;
+    expect(call.staticField).toMatchObject({ className: 'MAIN', dynamic: false, fieldName: '$f' });
+  });
+
+  it('keeps the $f value unchanged by a dynamic static field write', () => {
+    const text = [
+      '@main[]',
+      '  $f[name]',
+      '  $MAIN:$f[42]',
+      '  $result[$f]',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const f = result.symbols.variables.filter((variable) => variable.rawName === 'f');
+    expect(
+      f.map((variable) => [variable.kind, text.slice(variable.range.start, variable.range.end)]),
+    ).toEqual([
+      ['write', '$f[name]'],
+      ['read', '$f'],
+      ['read', '$f'],
+    ]);
+    const mainWrite = result.symbols.staticFields.find(
+      (field) => text.slice(field.range.start, field.range.end) === '$MAIN:$f[42]',
+    )!;
+    expect(mainWrite).toMatchObject({ className: 'MAIN', dynamic: true, kind: 'write' });
+    expect(f[1]!.range.start).toBeGreaterThan(mainWrite.range.start);
+    expect(f[1]!.range.end).toBeLessThan(mainWrite.range.end);
+    expect(f[2]!.range.start).toBeGreaterThan(mainWrite.range.end);
+  });
+
   it('stops braced variable and static references at the closing brace', () => {
     const text = [
       '@main[]',
