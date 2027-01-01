@@ -1,6 +1,7 @@
 export const DIAGNOSTIC_RULE_IDS = [
   'undefined-local',
   'commented-assignment',
+  'commented-code',
   'implicit-self-field',
   'missing-locals',
   'invalid-partial-option',
@@ -11,3 +12,21 @@ export const DIAGNOSTIC_RULE_IDS = [
   'method-doc-args',
   'nolint-directive',
 ] as const;
+
+export const DEFAULT_DIAGNOSTIC_RULE_LEVELS: Record<
+  (typeof DIAGNOSTIC_RULE_IDS)[number],
+  'off' | 'warning' | 'information'
+> = {
+  'undefined-local': 'warning',
+  'commented-assignment': 'warning',
+  'commented-code': 'information',
+  'implicit-self-field': 'warning',
+  'missing-locals': 'warning',
+  'invalid-partial-option': 'warning',
+  'option-key': 'warning',
+  'untainted-html': 'warning',
+  'call-vs-construct': 'warning',
+  'method-doc-marker': 'warning',
+  'method-doc-args': 'warning',
+  'nolint-directive': 'warning',
+};

@@ -852,6 +852,76 @@ async function main() {
       );
       console.log(`target document links: ${documentLinks.length}`);
     }
+    const commentedCodePath = path.join(fixture.roots[0], 'src/commented_code_bench.p');
+    const commentedCodeLines = [];
+    for (let i = 0; i < 80; i++) {
+      commentedCodeLines.push(
+        '# ^self.consume[value]',
+        `# $lValue${i}[${i}]`,
+        '# Комментарий с прозой.',
+        '',
+      );
+    }
+    for (let i = 0; i < 20; i++) {
+      commentedCodeLines.push(
+        '# Прозаический комментарий.',
+        '# Ещё одна строка без кода.',
+        '',
+      );
+    }
+    for (let i = 0; i < 10; i++) {
+      commentedCodeLines.push(
+        '# nolint: commented-code',
+        '# ^self.consume[value]',
+        `# $lMarker${i}[${i}]`,
+        '',
+      );
+    }
+    const commentedCodeText = [
+      '@CLASS',
+      'CommentedCodeBench',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      ...commentedCodeLines,
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const commentedCodeFile = {
+      path: commentedCodePath,
+      uri: pathToFileURL(commentedCodePath).href,
+      text: commentedCodeText,
+      parse: parse(commentedCodeText, { file: commentedCodePath }),
+      external: false,
+    };
+    const commentedCodeRules = benchmarkRuleSettings(
+      DEFAULT_DIAGNOSTIC_RULES,
+      BENCHMARK_RULE_SETS.commentedCode,
+    );
+    const commentedCodeDiagnostics = await measure(
+      'collectDiagnostics(commented-code fixture)',
+      () => collectDiagnostics({ file: commentedCodeFile, rules: commentedCodeRules }),
+      repeats,
+    );
+    console.log(`commented-code diagnostics: ${commentedCodeDiagnostics.length}`);
+    if (commentedCodeDiagnostics[0]) {
+      counters.collectDiagnostics = 0;
+      counters.buildVariableIndex = 0;
+      const actions = await measure(
+        'getCodeActionsForFile(commented-code fixture)',
+        () =>
+          getCodeActionsForFile(
+            undefined,
+            commentedCodeFile,
+            commentedCodeDiagnostics[0].range.start,
+            commentedCodeDiagnostics,
+          ),
+        repeats,
+      );
+      console.log(
+        `commented-code codeAction counters: collectDiagnostics=${counters.collectDiagnostics}, buildVariableIndex=${counters.buildVariableIndex}; actions=${actions.length}`,
+      );
+    }
     const optionKeyRules = benchmarkRuleSettings(
       DEFAULT_DIAGNOSTIC_RULES,
       BENCHMARK_RULE_SETS.optionKey,

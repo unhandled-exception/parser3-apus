@@ -42,6 +42,7 @@ import {
   splitTextLines,
 } from './doc-comments';
 import { getNolintQuickFixInsertions } from './nolint';
+import { commentedCodeMarkerInsertion } from './commented-code';
 import type { NolintZoneKind } from './nolint';
 import { CancellationCheck } from './util';
 
@@ -793,6 +794,25 @@ function specificDiagnosticQuickFixes(
         },
       });
     }
+  } else if (code === 'commented-code') {
+    const insertion = commentedCodeMarkerInsertion(file, range);
+    if (insertion) {
+      actions.push({
+        title: 'Пометить как намеренный комментарий',
+        kind: CodeActionKind.QuickFix,
+        diagnostics: [diagnostic],
+        edit: {
+          changes: {
+            [file.uri]: [
+              TextEdit.replace(
+                rangeToLsp(file, { start: insertion.offset, end: insertion.offset }),
+                insertion.newText,
+              ),
+            ],
+          },
+        },
+      });
+    }
   } else if (code === 'method-doc-marker') {
     const action = methodDocMarkerQuickFix(
       file,
@@ -909,8 +929,10 @@ function diagnosticQuickFixes(
       ),
     );
     if (isCancelled?.()) return [];
-    actions.push(...nolintDiagnosticQuickFixes(file, diagnostic, rule, range, isCancelled));
-    if (isCancelled?.()) return [];
+    if (rule !== 'commented-code') {
+      actions.push(...nolintDiagnosticQuickFixes(file, diagnostic, rule, range, isCancelled));
+      if (isCancelled?.()) return [];
+    }
   }
   return actions;
 }

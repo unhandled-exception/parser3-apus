@@ -31,6 +31,7 @@ import { isMethodDocMarkerStrictClass, methodDocMarkerLines } from './doc-commen
 import { analyzeNolint } from './nolint';
 import { isNolintDirectiveLine } from './nolint-line';
 import { methodDocArgsDiagnostics } from './method-doc-args';
+import { commentedCodeDiagnostics } from './commented-code';
 import {
   isHashOperation,
   isRenderHashArgument,
@@ -54,6 +55,7 @@ import { methodKey } from './variables';
 export type DiagnosticRuleId =
   | 'undefined-local'
   | 'commented-assignment'
+  | 'commented-code'
   | 'implicit-self-field'
   | 'missing-locals'
   | 'invalid-partial-option'
@@ -71,6 +73,7 @@ export type DiagnosticRuleSettings = Record<DiagnosticRuleId, DiagnosticRuleLeve
 export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
   'undefined-local',
   'commented-assignment',
+  'commented-code',
   'implicit-self-field',
   'missing-locals',
   'invalid-partial-option',
@@ -85,6 +88,7 @@ export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
 export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'undefined-local': 'warning',
   'commented-assignment': 'warning',
+  'commented-code': 'information',
   'implicit-self-field': 'warning',
   'missing-locals': 'warning',
   'invalid-partial-option': 'warning',
@@ -98,6 +102,7 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
 
 export const LOCAL_DIAGNOSTIC_RULE_IDS: ReadonlySet<DiagnosticRuleId> = new Set([
   'missing-locals',
+  'commented-code',
   'invalid-partial-option',
   'option-key',
   'untainted-html',
@@ -2251,7 +2256,10 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     message: error.message,
   }));
   let nolint: ReturnType<typeof analyzeNolint> | undefined;
-  const nolintInfo = () => (nolint ??= analyzeNolint(file, SUPPRESSIBLE_RULES));
+  const nolintInfo = () =>
+    (nolint ??= analyzeNolint(file, SUPPRESSIBLE_RULES, {
+      commentedCode: rules['commented-code'] !== 'off',
+    }));
   const emitRule = (rule: DiagnosticRuleId, compute: () => RuleItem[]) => {
     if (rules[rule] === 'off' || isCancelled?.()) return;
     const items = compute();
@@ -2299,6 +2307,7 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
     );
   });
   emitRule('commented-assignment', commentedAssignmentItems);
+  emitRule('commented-code', () => commentedCodeDiagnostics(file));
   emitRule('implicit-self-field', () =>
     implicitSelfDiagnostics(file, project, localInfos()),
   );

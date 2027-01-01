@@ -4,7 +4,8 @@ import {
   splitTextLines,
   TextLine,
 } from './doc-comments';
-import { nolintDirectiveRest } from './nolint-line';
+import { isCommentedCodeBlockMarkerLine, nolintDirectiveRest } from './nolint-line';
+import { analyzeCommentedCode } from './commented-code';
 import { IndexedFile } from './project';
 import type { DiagnosticRuleId } from './diagnostics';
 
@@ -221,10 +222,14 @@ function directiveRestAt(
 export function analyzeNolint(
   file: IndexedFile,
   knownRules: ReadonlySet<DiagnosticRuleId>,
+  options?: { commentedCode?: boolean },
 ): NolintAnalysis {
   const lines = splitTextLines(file.text);
   const { allowed } = collectNolintZones(file, lines);
   const commentStarts = lineCommentStarts(file);
+  const commentedCode =
+    options?.commentedCode === false ? undefined : analyzeCommentedCode(file);
+  const blockMarkerLines = commentedCode?.markerLineIndexes;
 
   const diagnostics: NolintDiagnostic[] = [];
   const scopes: ScopeRange[] = [];
@@ -232,6 +237,11 @@ export function analyzeNolint(
     const line = lines[index]!;
     const rest = directiveRestAt(file, line, commentStarts);
     if (rest === undefined) continue;
+    const isCommentedCodeMarker = isCommentedCodeBlockMarkerLine(line.content);
+    const isBlockMarker =
+      blockMarkerLines?.has(index) === true ||
+      (isCommentedCodeMarker && !allowed.has(index));
+    if (isBlockMarker && isCommentedCodeMarker) continue;
     const lineRange: Range = {
       start: line.start,
       end: line.start + line.content.length,
@@ -254,6 +264,15 @@ export function analyzeNolint(
       ranges: zone.ranges,
       ids: parsedState.ids,
     });
+  }
+  if (commentedCode) {
+    for (const block of commentedCode.blocks) {
+      if (!block.suppressed) continue;
+      scopes.push({
+        ranges: [block.range],
+        ids: new Set<DiagnosticRuleId>(['commented-code']),
+      });
+    }
   }
 
   return {
@@ -301,6 +320,7 @@ export function getNolintQuickFixInsertions(
   const commentStarts = lineCommentStarts(file);
   const newline = file.text.includes('\r\n') ? '\r\n' : '\n';
   const directive = `# nolint: ${rule}`;
+  const blockMarkerLines = analyzeCommentedCode(file).markerLineIndexes;
   const containing = zones
     .filter((zone) =>
       zone.ranges.some((range) => offset >= range.start && offset < range.end),
@@ -319,6 +339,7 @@ export function getNolintQuickFixInsertions(
     let hasAllDirective = false;
     let anchorIndex = zone.lineStart - 1;
     for (let index = zone.lineStart; index < zone.lineEnd; index++) {
+      if (blockMarkerLines.has(index)) continue;
       const line = lines[index]!;
       if (zone.kind === 'class' && line.content.trim() !== '') anchorIndex = index;
       const rest = directiveRestAt(file, line, commentStarts);

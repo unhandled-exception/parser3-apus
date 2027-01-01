@@ -47,7 +47,7 @@ const builtinSqlRuleIds = uniqueSorted(
 );
 
 const README_MIN_LINES = 180;
-const README_MAX_LINES = 322;
+const README_MAX_LINES = 326;
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();
