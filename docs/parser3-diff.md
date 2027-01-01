@@ -220,6 +220,23 @@ path-modes: none min default max
 - при находке oracle в `base` и `current` она остаётся `pre-existing` и должна
   быть закрыта отдельным тикетом до приёмки оптимизации.
 
+## Итоговая проверка после фиксов эпика
+
+После закрытия #809, #810, #811, #813, #815, #824, #829, #830 и #831 harness
+на одном бинарнике (`--seed 767 --random-cases 8`) даёт:
+
+- `differential: OK (results=3229, divergences=0)`;
+- `security-oracle: findings=70 (pre-existing=70, new=0)`:
+  JS/JSON при не-UTF-8 client charset (40 JS, 16 JSON, 2 JSON с потерей
+  хвоста) и regex с заменой NUL на `?` (12);
+- `sanitizer-check: OK`, режимы `none min default max` пройдены.
+
+Находки для UTF-8 source/client в JS/JSON закрыты в #824; оставшиеся
+`pre-existing` относятся к пути с не-UTF-8 client charset (не меняется
+по условию #824) и к неэкранированной замене NUL на `?` в regex
+(вне среза #824). Новых находок oracle и расхождений `differential`
+относительно предыдущего состояния нет.
+
 ## Ограничения
 
 - Harness работает с POSIX-окружением (macOS/Linux) и локально собранными
