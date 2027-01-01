@@ -27,6 +27,15 @@
 
 ### Исправлено
 
+- `CORD_concatenation_protect()` снова проверяет
+  `x && !CORD_IS_STRING(x) && IS_RW_CONCATENATION(x)`: плоские CORD-строки
+  с байтом `0x01` во второй позиции больше не воспринимаются как RW-узлы
+  и не портятся, `CORD_EMPTY` безопасен. `CORD_cat(CORD_EMPTY, строка)`
+  сохраняет строку, настоящие RW-узлы по-прежнему переводятся в read-only.
+  Снята пометка `#810` в `test_apus_string_core`; из `docs/parser3-diff.md`
+  убрано ограничение oracle для `cord_headers` и добавлено ожидаемое
+  изменение; добавлен standalone-патч `0015-cord-concatenation-protect`
+  с описаниями `.md`/`.textile` и строкой README (#810).
 - `Charset::calc_escaped_length_UTF8()`/`calc_JSON_escaped_length_UTF8()`
   учитывают фактический размер записи `escape`/`escape_JSON`: для malformed
   последовательностей, декодируемых выше U+FFFF, резервируется 12 байт под
