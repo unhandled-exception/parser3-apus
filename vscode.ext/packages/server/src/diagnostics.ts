@@ -1902,9 +1902,19 @@ function isConditionArgument(call: CallSite, range: Range): boolean {
     return true;
   }
   return (
+    call.receiverKind === 'main' &&
+    call.callSyntax === 'main' &&
     (call.methodName === 'switch' || call.methodName === 'case') &&
     isInsideCallArgument(call, range, 'square')
   );
+}
+
+function isInsideConditionArgument(parsed: ParseResult, range: Range): boolean {
+  for (const call of parsed.symbols.calls) {
+    if (call.range.start > range.start || call.range.end < range.end) continue;
+    if (isConditionArgument(call, range)) return true;
+  }
+  return false;
 }
 
 function isHtmlTaintCall(call: CallSite): boolean {
@@ -1997,23 +2007,6 @@ function enclosingWriteForCall(
   return best;
 }
 
-function enclosingCallForRange(parsed: ParseResult, range: Range): CallSite | undefined {
-  let best: CallSite | undefined;
-  for (const call of parsed.symbols.calls) {
-    if (call.range.start > range.start || call.range.end < range.end) continue;
-    if (
-      call.range.start === range.start &&
-      call.range.end === range.end
-    ) {
-      continue;
-    }
-    if (!best || call.range.end - call.range.start < best.range.end - best.range.start) {
-      best = call;
-    }
-  }
-  return best;
-}
-
 function readIsInsideSuppressingCall(
   parsed: ParseResult,
   occurrence: VariableOccurrence,
@@ -2025,7 +2018,7 @@ function readIsInsideSuppressingCall(
     if (isHtmlTaintCall(call) && isInsideCallArgument(call, occurrence.range)) {
       return true;
     }
-    if (isConditionArgument(call, occurrence.range)) return true;
+    if (isInsideConditionArgument(parsed, occurrence.range)) return true;
   }
   return false;
 }
@@ -2106,8 +2099,7 @@ function untaintedHtmlDiagnostics(
     const message = untaintedHtmlMessage(
       text.slice(callRange.start, callRange.end),
     );
-    const enclosing = enclosingCallForRange(parsed, call.range);
-    if (enclosing && isConditionArgument(enclosing, call.range)) continue;
+    if (isInsideConditionArgument(parsed, call.range)) continue;
     const write = enclosingWriteForCall(parsed, call);
     if (write) {
       const method = parsed.enclosingMethod(call.range.start);

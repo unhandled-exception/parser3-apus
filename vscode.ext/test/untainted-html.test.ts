@@ -184,6 +184,8 @@ describe('untainted-html diagnostic', () => {
       '  ^case[$lRaw]{one}',
       '  ^switch[^json:string[$aData]]{^case[1]{one}}',
       '  ^case[^json:string[$aData]]{one}',
+      '  ^switch[^string:trim[^json:string[$aData]]]{^case[1]{one}}',
+      '  ^case[^string:trim[^json:string[$aData]]]{one}',
       '',
     ].join('\n');
     expect(diagnose(safe)).toEqual([]);
@@ -194,6 +196,10 @@ describe('untainted-html diagnostic', () => {
       [null, '  ^case[1]{^json:string[$aData]}'],
       [null, '  ^switch[1]{^json:string[$aData]}'],
       ['$lRaw', '  ^hash.foreach[$k;$lRaw]{ok}'],
+      ['$lRaw', '  <div>^Foo:switch[$lRaw]</div>'],
+      [null, '  <div>^Foo:switch[^json:string[$aData]]</div>'],
+      ['$lRaw', '  ^lObj.switch[$lRaw]'],
+      [null, '  ^lObj.case[^json:string[$aData]]'],
     ] as const;
     for (const [assignment, usage] of cases) {
       const text = [
