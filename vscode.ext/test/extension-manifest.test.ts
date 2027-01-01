@@ -2,8 +2,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES as EXTENSION_CLASS_PREFIXES } from '../packages/extension/src/classPrefixes';
-import { DIAGNOSTIC_RULE_IDS as EXTENSION_DIAGNOSTIC_RULE_IDS } from '../packages/extension/src/diagnosticRules';
 import {
+  DEFAULT_DIAGNOSTIC_RULE_LEVELS as EXTENSION_DIAGNOSTIC_DEFAULTS,
+  DIAGNOSTIC_RULE_IDS as EXTENSION_DIAGNOSTIC_RULE_IDS,
+} from '../packages/extension/src/diagnosticRules';
+import {
+  DEFAULT_DIAGNOSTIC_RULES as SERVER_DIAGNOSTIC_DEFAULTS,
   DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES as SERVER_CLASS_PREFIXES,
   DIAGNOSTIC_RULE_IDS as SERVER_DIAGNOSTIC_RULE_IDS,
 } from '../packages/server/src';
@@ -46,6 +50,21 @@ describe('extension manifest', () => {
     expect([...EXTENSION_DIAGNOSTIC_RULE_IDS].sort()).toEqual(
       [...SERVER_DIAGNOSTIC_RULE_IDS].sort(),
     );
+  });
+
+  it('keeps diagnostic rule defaults in sync across extension, server and manifest', () => {
+    expect(EXTENSION_DIAGNOSTIC_DEFAULTS).toEqual(SERVER_DIAGNOSTIC_DEFAULTS);
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(root, 'packages', 'extension', 'package.json'), 'utf8'),
+    ) as {
+      contributes?: {
+        configuration?: { properties?: Record<string, { default?: unknown }> };
+      };
+    };
+    const properties = manifest.contributes?.configuration?.properties ?? {};
+    for (const [rule, level] of Object.entries(SERVER_DIAGNOSTIC_DEFAULTS)) {
+      expect(properties[`parser3-apus.diagnostics.${rule}`]?.default).toBe(level);
+    }
   });
 
   it('keeps class prefix defaults in sync across extension, server and manifest', () => {

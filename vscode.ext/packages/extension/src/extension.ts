@@ -9,7 +9,7 @@ import {
 import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES } from './classPrefixes';
 import { ClientLifecycle } from './clientLifecycle';
 import { configurationChangeEffects } from './configChanges';
-import { DIAGNOSTIC_RULE_IDS } from './diagnosticRules';
+import { DEFAULT_DIAGNOSTIC_RULE_LEVELS, DIAGNOSTIC_RULE_IDS } from './diagnosticRules';
 import { applyCommentAwareIndent, IndentMode } from './indent';
 import {
   buildServerInvocation,
@@ -68,7 +68,7 @@ function diagnosticRuleSettings(): Record<string, string> {
   const config = getConfig();
   const rules: Record<string, string> = {};
   for (const id of DIAGNOSTIC_RULE_IDS) {
-    rules[id] = config.get<string>(`diagnostics.${id}`, 'warning');
+    rules[id] = config.get<string>(`diagnostics.${id}`, DEFAULT_DIAGNOSTIC_RULE_LEVELS[id]);
   }
   return rules;
 }

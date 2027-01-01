@@ -204,6 +204,7 @@ describe('hot path caches', () => {
     const local = localDiagnosticRuleSettings(DEFAULT_DIAGNOSTIC_RULES);
     expect(local['undefined-local']).toBe('off');
     expect(local['commented-assignment']).toBe('off');
+    expect(local['commented-code']).toBe('information');
     expect(local['implicit-self-field']).toBe('off');
     expect(local['call-vs-construct']).toBe('off');
     expect(local['option-key']).toBe('warning');
@@ -1611,6 +1612,103 @@ describe('option-key call hot path', () => {
       getFields.mockRestore();
       getOrm.mockRestore();
       resolveCall.mockRestore();
+    }
+  });
+});
+
+describe('commented-code hot path', () => {
+  it('checks representative blocks without project scans and quick-fixes without rebuilds', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    for (let i = 0; i < 30; i++) {
+      fs.writeFileSync(
+        path.join(dir, `file${i}.p`),
+        `@CLASS\nCase${i}\n@run[]\n  $result[ok]\n`,
+      );
+    }
+    const commentedLines: string[] = [];
+    for (let i = 0; i < 80; i++) {
+      commentedLines.push(
+        '# ^self.consume[value]',
+        `# $lValue${i}[${i}]`,
+        '# Комментарий с прозой.',
+        '',
+      );
+    }
+    for (let i = 0; i < 20; i++) {
+      commentedLines.push('# Прозаический комментарий.', '# Ещё одна строка без кода.', '');
+    }
+    for (let i = 0; i < 10; i++) {
+      commentedLines.push(
+        '# nolint: commented-code',
+        '# ^self.consume[value]',
+        `# $lMarker${i}[${i}]`,
+        '',
+      );
+    }
+    const targetPath = path.join(dir, 'commented_bench.p');
+    fs.writeFileSync(
+      targetPath,
+      [
+        '@CLASS',
+        'CommentedCodeBench',
+        '@OPTIONS',
+        'locals',
+        '@run[]',
+        ...commentedLines,
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const file = project.getFile(targetPath)!;
+    const rules = { ...DEFAULT_DIAGNOSTIC_RULES };
+    for (const key of Object.keys(rules) as Array<keyof typeof rules>) rules[key] = 'off';
+    rules['commented-code'] = 'information';
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getFields = vi.spyOn(project, 'getKnownStorageFieldNames');
+    const getOrm = vi.spyOn(project, 'getOrmFieldDeclarations');
+    try {
+      const diagnostics = collectDiagnostics({ file, project, rules });
+      const commentedDiagnostics = diagnostics.filter(
+        (diagnostic) => diagnostic.code === 'commented-code',
+      );
+      expect(commentedDiagnostics).toHaveLength(80);
+      expect(commentedDiagnostics.every((diagnostic) => diagnostic.severity === 3)).toBe(true);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getFields).not.toHaveBeenCalled();
+      expect(getOrm).not.toHaveBeenCalled();
+      const collectSpy = vi.spyOn(diagnosticsModule, 'collectDiagnostics');
+      const buildVariableIndex = vi.spyOn(variables, 'buildVariableIndex');
+      try {
+        const actions = getCodeActionsForFile(
+          project,
+          file,
+          commentedDiagnostics[0]!.range.start,
+          diagnostics,
+        );
+        expect(actions.map((action) => action.title)).toEqual([
+          'Пометить как намеренный комментарий',
+        ]);
+        expect(collectSpy).not.toHaveBeenCalled();
+        expect(buildVariableIndex).not.toHaveBeenCalled();
+        expect(getFiles).not.toHaveBeenCalled();
+        expect(getFields).not.toHaveBeenCalled();
+        expect(getOrm).not.toHaveBeenCalled();
+      } finally {
+        collectSpy.mockRestore();
+        buildVariableIndex.mockRestore();
+      }
+    } finally {
+      getFiles.mockRestore();
+      getFields.mockRestore();
+      getOrm.mockRestore();
     }
   });
 });

@@ -18,8 +18,8 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 
 Диагностики публикуются при открытии и изменении документа, включая
 `untitled`-буферы. Синтаксические ошибки разбора всегда имеют уровень `error`;
-одиннадцать правил настраиваются через `parser3-apus.diagnostics.*` (уровни `off`,
-`warning`, `information`; по умолчанию `warning`), а `parser3-apus.diagnostics.method-doc-marker-class-prefixes` — список префиксов. Источник диагностик —
+двенадцать правил настраиваются через `parser3-apus.diagnostics.*` (уровни `off`,
+`warning`, `information`; по умолчанию `warning`, у `commented-code` — `information`), а `parser3-apus.diagnostics.method-doc-marker-class-prefixes` — список префиксов. Источник диагностик —
 `parser3-apus`, код правила совпадает с ID правила.
 
 ### Диагностики
@@ -28,6 +28,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | --- | --- | --- | --- |
 | `undefined-local` | Чтение `$name`, которого нет среди параметров, локальных переменных, полей и методов класса, в методе с параметрами или локальными переменными либо в классе с `@OPTIONS locals`. | Шаблоны; динамические имена `$[expr]`, `$$name`, `^self.[$name]`; динамические сегменты пути `.[…]`, `.($expr)`, `.$sub` и переменные внутри них (база перед сегментом проверяется); код `^process`/`^eval`; `$match`, `$exception`, `$caller`, `$CSQL`, `$core`; переменные `foreach` и циклов; классы с динамическим `defProperty`/`defReadProperty`/`defReadWriteProperty`. | Заменить опечатку на ближайшую локальную переменную или параметр. |
 | `commented-assignment` | Чтение `$var` в методе или шаблоне, где переменная присвоена только в закомментированном коде (`# $var[...]` или `# $var(...)`), а активного присваивания нет: Parser3 подставит void. | Активное присваивание в любом месте метода или шаблона; параметры, поля, `$result`, `$self` и встроенные переменные; `##`-документация, `# nolint` и код вне локального контекста. Если правило отключено или подавлено через `# nolint`, такое чтение снова проверяет `undefined-local`. | Нет. |
+| `commented-code` | Блок подряд идущих `#`-комментариев в первой колонке с кодом Parser3 (вызовы `^name[...]`, переменные `$var[...]`/`$.key[...]`/`$self.x[...]`, объявления `@method[...]` и структурные операторы или строки из скобок), если в нём не меньше одного якоря, не меньше двух code-like строк и их доля среди непустых строк блока не меньше 0,5. | `##`-документация, хвостовые и expression-комментарии, комментарии внутри `^rem`, HTML-комментарии, `#` после отступа и проза без якорей; блоки, подавленные `# nolint: commented-code` на первой или последней строке блока либо ведущей зоной nolint. | «Пометить как намеренный комментарий» вставляет `# nolint: commented-code` первой строкой блока; общих nolint-исправлений у правила нет. |
 | `implicit-self-field` | Неявное чтение известного поля или модуля в классе с `@OPTIONS locals`, когда имя не объявлено и не присвоено раньше в методе. | Шаблоны; junction-методы; `$CSQL`, `$core`; явные чтения `@GET_*`/`@SET_*`; динамические сегменты пути `.[…]`, `.($expr)`, `.$sub` и переменные внутри них (база перед сегментом проверяется). | Добавить `$self.` перед именем; при нескольких таких чтениях одной переменной в методе заменить все диагностированные чтения одним действием. |
 | `missing-locals` | Класс без `@OPTIONS locals`, в методах которого есть присваивания `$lName` или циклы `^for`. | — | Добавить `@OPTIONS locals`. |
 | `invalid-partial-option` | Нарушение правил `partial`: в новом классе `partial` после метода, `@BASE` или `@USE`; в существующем — другие опции перед `partial` или повторный `partial` после переоткрытия; переоткрытие класса без `partial`. Сообщения повторяют upstream: `'partial' option should be used straight after @CLASS` и `can't append methods to '<name>' - the class wasn't marked as partial`. | В новом классе `partial` допустим после `locals`, `static`, `dynamic`. | — |
@@ -54,6 +55,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 - `# nolint: undefined-local, option-key` подавляет только перечисленные правила;
   ID разделяются запятыми, `all` не допускается.
 - Вложенные подавления складываются; ошибки парсера и `nolint-directive` не подавляются.
+- `# nolint: commented-code` на первой или последней строке блока комментариев подавляет только этот блок (маркер разделяет блоки) и не действует как зонная директива; общих nolint-исправлений у правила нет.
 - Быстрое исправление по диагностике подавляемого правила добавляет
   `# nolint: <rule-id>` в подходящую объемлющую зону (метод, класс или файл)
   и дописывает ID в существующую директиву со списком в той же зоне. Для
@@ -173,7 +175,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 
 ## Настройки
 
-Настройки уровней правил `parser3-apus.diagnostics.*` принимают `off`, `warning` или `information`; по умолчанию `warning`.
+Настройки уровней правил `parser3-apus.diagnostics.*` принимают `off`, `warning` или `information`; по умолчанию `warning`, у `commented-code` — `information`.
 
 | Настройка | По умолчанию | Описание |
 | --- | --- | --- |
@@ -183,6 +185,7 @@ Parser3 (`onLanguage:parser3`) и запускает один языковой 
 | `parser3-apus.indent.commentAware` | `true` | Включает comment-aware отступы. |
 | `parser3-apus.diagnostics.undefined-local` | `warning` | Уровень правила `undefined-local`. |
 | `parser3-apus.diagnostics.commented-assignment` | `warning` | Уровень правила `commented-assignment`. |
+| `parser3-apus.diagnostics.commented-code` | `information` | Уровень правила `commented-code`. |
 | `parser3-apus.diagnostics.implicit-self-field` | `warning` | Уровень правила `implicit-self-field`. |
 | `parser3-apus.diagnostics.missing-locals` | `warning` | Уровень правила `missing-locals`. |
 | `parser3-apus.diagnostics.invalid-partial-option` | `warning` | Уровень правила `invalid-partial-option`. |
@@ -305,7 +308,7 @@ SQL-фрагментами тела методов PF2 (`_all*`/`join*Model` и�
 ## Ограничения
 
 - Нет диагностик неразрешённых ссылок; диагностики покрывают синтаксические
-  ошибки и одиннадцать правил выше.
+  ошибки и двенадцать правил выше.
 - Расширение не разрешает динамические имена и получатели и код `^process`/`^eval`.
   Литеральные мутации `CLASS_PATH` из файлов проекта (`^CLASS_PATH.append{...}`/`[...]`,
   `$CLASS_PATH[...]`, включая табличные литералы, `^if` и методы) учитываются:
@@ -342,9 +345,9 @@ live in
 ## Diagnostics and quick fixes
 
 Diagnostics are published on document open and change, including `untitled`
-buffers. Parser syntax errors are always `error`; eleven rules are configured via
+buffers. Parser syntax errors are always `error`; twelve rules are configured via
 `parser3-apus.diagnostics.*` (`off`, `warning`, `information`; `warning` by
-default). The diagnostic source is `parser3-apus`, and the rule code matches the
+default, `commented-code` is `information`). The diagnostic source is `parser3-apus`, and the rule code matches the
 rule ID.
 
 ### Diagnostics
@@ -353,6 +356,7 @@ rule ID.
 | --- | --- | --- | --- |
 | `undefined-local` | Read of `$name` missing from parameters, local variables, class fields and methods, in a method with parameters or locals or in a class with `@OPTIONS locals`. | Templates; dynamic names `$[expr]`, `$$name`, `^self.[$name]`; dynamic path segments `.[…]`, `.($expr)`, `.$sub` and variables inside them (the base before a segment is checked); `^process`/`^eval` code; `$match`, `$exception`, `$caller`, `$CSQL`, `$core`; `foreach` and loop variables; classes with dynamic `defProperty`/`defReadProperty`/`defReadWriteProperty`. | Replace the typo with the nearest local variable or parameter. |
 | `commented-assignment` | Read of `$var` in a method or template where the variable is assigned only in commented code (`# $var[...]` or `# $var(...)`) and there is no active assignment: Parser3 substitutes void. | Active assignment anywhere in the method or template; parameters, fields, `$result`, `$self` and built-ins; `##` documentation, `# nolint` and code outside local scope. If the rule is off or suppressed via `# nolint`, such a read is checked by `undefined-local` again. | None. |
+| `commented-code` | A block of consecutive column-1 `#` comments containing Parser3 code (calls `^name[...]`, variables `$var[...]`/`$.key[...]`/`$self.x[...]`, declarations `@method[...]` and structural operators or bracket-only lines) when it has at least one anchor, at least two code-like lines and a code-like share of at least 0.5 among non-empty block lines. | `##` documentation, trailing and expression comments, comments inside `^rem`, HTML comments, indented `#` and prose without anchors; blocks suppressed by `# nolint: commented-code` on the first or last block line or by a nolint leading zone. | Mark as intentional comment inserts `# nolint: commented-code` as the first block line; the rule has no generic nolint quick fixes. |
 | `implicit-self-field` | Implicit read of a known field or module in a class with `@OPTIONS locals` when the name is not declared or assigned earlier in the method. | Templates; junction methods; `$CSQL`, `$core`; explicit `@GET_*`/`@SET_*` reads; dynamic path segments `.[…]`, `.($expr)`, `.$sub` and variables inside them (the base before a segment is checked). | Add `$self.` before the name; when a method has several such reads of one variable, replace all diagnosed reads in one action. |
 | `missing-locals` | Class without `@OPTIONS locals` whose methods contain `$lName` assignments or `^for` loops. | — | Add `@OPTIONS locals`. |
 | `invalid-partial-option` | Violation of the `partial` rules: in a new class, `partial` after a method, `@BASE` or `@USE`; in an existing class, other options before `partial` or a repeated `partial` after reopening; reopening a class without `partial`. Messages repeat upstream: `'partial' option should be used straight after @CLASS` and `can't append methods to '<name>' - the class wasn't marked as partial`. | In a new class, `partial` is allowed after `locals`, `static`, `dynamic`. | — |
@@ -379,6 +383,7 @@ file.
 - `# nolint: undefined-local, option-key` suppresses only the listed rules; IDs are
   comma-separated, `all` is not allowed.
 - Nested suppressions combine; parser errors and `nolint-directive` are never suppressed.
+- `# nolint: commented-code` on the first or last line of a comment block suppresses only that block (the marker splits blocks) and does not act as a zone directive; the rule has no generic nolint quick fixes.
 - A diagnostic quick fix on a suppressible rule adds `# nolint: <rule-id>` to a
   suitable enclosing zone (method, class or file) and appends the ID to an
   existing rule-list directive in the same zone. For `method-doc-marker`, the
@@ -497,7 +502,7 @@ file.
 
 ## Settings
 
-Rule level settings under `parser3-apus.diagnostics.*` accept `off`, `warning` or `information`; `warning` is the default.
+Rule level settings under `parser3-apus.diagnostics.*` accept `off`, `warning` or `information`; `warning` is the default, and `commented-code` is `information`.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -507,6 +512,7 @@ Rule level settings under `parser3-apus.diagnostics.*` accept `off`, `warning` o
 | `parser3-apus.indent.commentAware` | `true` | Enables comment-aware indentation. |
 | `parser3-apus.diagnostics.undefined-local` | `warning` | Level for the `undefined-local` rule. |
 | `parser3-apus.diagnostics.commented-assignment` | `warning` | Level for the `commented-assignment` rule. |
+| `parser3-apus.diagnostics.commented-code` | `information` | Level for the `commented-code` rule. |
 | `parser3-apus.diagnostics.implicit-self-field` | `warning` | Level for the `implicit-self-field` rule. |
 | `parser3-apus.diagnostics.missing-locals` | `warning` | Level for the `missing-locals` rule. |
 | `parser3-apus.diagnostics.invalid-partial-option` | `warning` | Level for the `invalid-partial-option` rule. |
@@ -630,7 +636,7 @@ describe a custom SQL helper or wrapper in `.parser3-apus/catalog.json`:
 ## Limitations
 
 - There are no unresolved-reference diagnostics; diagnostics cover parser syntax
-  errors and the eleven rules above.
+  errors and the twelve rules above.
 - The extension does not resolve dynamic names or receivers, or `^process`/`^eval` code.
   Literal `CLASS_PATH` mutations in project files (`^CLASS_PATH.append{...}`/`[...]`,
   `$CLASS_PATH[...]`, including table literals, `^if` and methods) are taken into

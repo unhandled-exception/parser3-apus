@@ -3,6 +3,7 @@ export const BENCHMARK_RULE_SETS = {
   untainted: ['untainted-html'],
   methodDoc: ['method-doc-args'],
   optionKey: ['option-key'],
+  commentedCode: ['commented-code'],
 };
 
 /** Собирает настройки правил: все выключены, перечисленные включены на warning. */

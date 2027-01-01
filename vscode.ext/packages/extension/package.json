@@ -236,6 +236,16 @@
           "default": "warning",
           "description": "Diagnostic level for local variables assigned only in commented Parser3 code."
         },
+        "parser3-apus.diagnostics.commented-code": {
+          "type": "string",
+          "enum": [
+            "off",
+            "warning",
+            "information"
+          ],
+          "default": "information",
+          "description": "Diagnostic level for blocks of commented-out Parser3 code."
+        },
         "parser3-apus.diagnostics.implicit-self-field": {
           "type": "string",
           "enum": [
