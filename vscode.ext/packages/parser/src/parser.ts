@@ -43,6 +43,27 @@ const NON_LITERAL_TOKEN_KINDS = new Set<TokenKind>([
   'comment',
 ]);
 
+export interface LiteralCallParameterValue {
+  text: string;
+  range: Range;
+}
+
+/**
+ * Литеральное значение параметра вызова: для round-строки снимает внешние
+ * кавычки и сужает диапазон до содержимого без внешних пробелов. Для square,
+ * curly и нелитеральных выражений возвращает `undefined`.
+ */
+export function literalCallParameterValue(
+  parameter: CallParameter,
+): LiteralCallParameterValue | undefined {
+  if (parameter.syntax !== 'round' || parameter.literalText === undefined) return undefined;
+  if (parameter.range.end - parameter.range.start < 2) return undefined;
+  return {
+    text: parameter.literalText,
+    range: { start: parameter.range.start + 1, end: parameter.range.end - 1 },
+  };
+}
+
 function collectNodeSeparators(node: CstNode, syntax: CallArgument['syntax']): number[] {
   const separators: number[] = [];
   const collectTextSemicolons = (token: Token): void => {
@@ -1824,6 +1845,27 @@ export class Parser {
     return entries;
   }
 
+  private literalCallPath(parameter: CallParameter): { path: string; range: Range } | undefined {
+    if (parameter.syntax === 'round') {
+      const literal = literalCallParameterValue(parameter);
+      return literal ? { path: literal.text, range: literal.range } : undefined;
+    }
+    const segRange = parameter.contentRange;
+    const inside = this.tokens.filter((t) => t.start >= segRange.start && t.end <= segRange.end);
+    const hasDynamic = inside.some(
+      (t) =>
+        t.kind === 'variable' ||
+        t.kind === 'property' ||
+        t.kind === 'call-method' ||
+        t.kind === 'call-receiver' ||
+        t.kind === 'call-separator' ||
+        t.kind === 'escape' ||
+        t.kind === 'comment',
+    );
+    if (hasDynamic) return undefined;
+    return { path: this.text.slice(segRange.start, segRange.end), range: segRange };
+  }
+
   private recordUseCall(call: CallSite): void {
     const first = call.parameters[0];
     let literal = false;
@@ -1833,23 +1875,11 @@ export class Parser {
     let originPath: string | undefined;
     let originRange: Range | undefined;
     if (first) {
-      const segRange = first.contentRange;
-      const inside = this.tokens.filter((t) => t.start >= segRange.start && t.end <= segRange.end);
-      const hasDynamic = inside.some(
-        (t) =>
-          t.kind === 'variable' ||
-          t.kind === 'property' ||
-          t.kind === 'call-method' ||
-          t.kind === 'call-receiver' ||
-          t.kind === 'call-separator' ||
-          t.kind === 'escape' ||
-          t.kind === 'comment',
-      );
-      if (!hasDynamic) {
+      const literalPath = this.literalCallPath(first);
+      if (literalPath) {
         literal = true;
-        pathRange = segRange;
-        // Сохраняем строку как есть; ^use разрешает литеральное значение как написано.
-        path = this.text.slice(segRange.start, segRange.end);
+        path = literalPath.path;
+        pathRange = literalPath.range;
       }
       // Ищем запись опции $.origin[...] среди записей опций и других аргументов.
       for (const arg of call.arguments) {
@@ -1887,22 +1917,11 @@ export class Parser {
     let path: string | undefined;
     let pathRange: Range | undefined;
     if (first) {
-      const segRange = first.contentRange;
-      const inside = this.tokens.filter((t) => t.start >= segRange.start && t.end <= segRange.end);
-      const hasDynamic = inside.some(
-        (t) =>
-          t.kind === 'variable' ||
-          t.kind === 'property' ||
-          t.kind === 'call-method' ||
-          t.kind === 'call-receiver' ||
-          t.kind === 'call-separator' ||
-          t.kind === 'escape' ||
-          t.kind === 'comment',
-      );
-      if (!hasDynamic) {
+      const literalPath = this.literalCallPath(first);
+      if (literalPath) {
         literal = true;
-        pathRange = segRange;
-        path = this.text.slice(segRange.start, segRange.end);
+        path = literalPath.path;
+        pathRange = literalPath.range;
       }
     }
     const include: IncludeCall = {

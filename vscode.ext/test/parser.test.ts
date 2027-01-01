@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
-import { parse, tokenAt } from '@parser3-apus/parser';
+import { literalCallParameterValue, parse, tokenAt } from '@parser3-apus/parser';
 
 const fixtures = path.resolve(__dirname, '..', 'fixtures', 'parser');
 const read = (name: string): string => fs.readFileSync(path.join(fixtures, name), 'utf8');
@@ -991,6 +991,86 @@ describe('parser', () => {
       '^#41',
       '^#',
     ]);
+  });
+
+  it('strips quotes from round literal paths in ^use and ^include', () => {
+    const text = [
+      '@main[]',
+      '  ^use("lib.p")',
+      '  ^use( "spaced.p" )',
+      '  ^use[mylib.p]',
+      '  ^use[ lib.p ]',
+      '  ^include("child.pt")',
+      '  ^include[child.pt]',
+      '  ^include["child.pt"]',
+      '  ^include[ lib.pt ]',
+      '  ^use($path)',
+      '  ^use(^get[])',
+      '  ^include($path)',
+      '  ^include(^get[])',
+      '',
+    ].join('\n');
+    const result = parse(text);
+    expect(result.errors).toEqual([]);
+    assertLossless(text, result);
+    const uses = result.symbols.useCalls;
+    expect(uses[0]).toMatchObject({ literal: true, path: 'lib.p' });
+    expect(
+      text.slice(uses[0]!.pathRange!.start, uses[0]!.pathRange!.end),
+    ).toBe('lib.p');
+    expect(uses[1]).toMatchObject({ literal: true, path: 'spaced.p' });
+    expect(text.slice(uses[1]!.pathRange!.start, uses[1]!.pathRange!.end)).toBe('spaced.p');
+    expect(uses[2]).toMatchObject({ literal: true, path: 'mylib.p' });
+    expect(text.slice(uses[2]!.pathRange!.start, uses[2]!.pathRange!.end)).toBe('mylib.p');
+    expect(uses[3]).toMatchObject({ literal: true, path: ' lib.p ' });
+    expect(text.slice(uses[3]!.pathRange!.start, uses[3]!.pathRange!.end)).toBe(' lib.p ');
+    expect(uses[4]).toMatchObject({ literal: false });
+    expect(uses[4]!.path).toBeUndefined();
+    expect(uses[4]!.pathRange).toBeUndefined();
+    expect(uses[5]).toMatchObject({ literal: false });
+    expect(uses[5]!.path).toBeUndefined();
+
+    const includes = result.symbols.includeCalls;
+    expect(includes[0]).toMatchObject({ literal: true, path: 'child.pt' });
+    expect(text.slice(includes[0]!.pathRange!.start, includes[0]!.pathRange!.end)).toBe(
+      'child.pt',
+    );
+    expect(includes[1]).toMatchObject({ literal: true, path: 'child.pt' });
+    expect(includes[2]).toMatchObject({ literal: true, path: '"child.pt"' });
+    expect(text.slice(includes[2]!.pathRange!.start, includes[2]!.pathRange!.end)).toBe(
+      '"child.pt"',
+    );
+    expect(includes[3]).toMatchObject({ literal: true, path: ' lib.pt ' });
+    expect(text.slice(includes[3]!.pathRange!.start, includes[3]!.pathRange!.end)).toBe(
+      ' lib.pt ',
+    );
+    expect(includes[4]).toMatchObject({ literal: false });
+    expect(includes[4]!.path).toBeUndefined();
+    expect(includes[5]).toMatchObject({ literal: false });
+    expect(includes[5]!.path).toBeUndefined();
+
+    const spacedText = '@main[]\n  ^use( "lib.p" )\n';
+    const spaced = parse(spacedText);
+    const literal = literalCallParameterValue(spaced.symbols.calls[0]!.parameters[0]!);
+    expect(literal).toEqual({
+      text: 'lib.p',
+      range: {
+        start: spacedText.indexOf('lib.p'),
+        end: spacedText.indexOf('lib.p') + 'lib.p'.length,
+      },
+    });
+    const square = parse('@main[]\n  ^use[ "lib.p" ]\n');
+    expect(
+      literalCallParameterValue(square.symbols.calls[0]!.parameters[0]!),
+    ).toBeUndefined();
+    const originText = '@main[]\n  ^use("lib.p"; $.origin("other.p"))\n';
+    const origin = parse(originText);
+    expect(origin.symbols.useCalls[0]).toMatchObject({
+      literal: true,
+      path: 'lib.p',
+      originLiteral: true,
+    });
+    expect(origin.symbols.useCalls[0]!.originPath).toBeUndefined();
   });
 
   it('extracts ^use / ^include literal paths and dynamic markers', () => {

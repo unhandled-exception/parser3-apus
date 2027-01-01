@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import {
+  CallParameter,
   CallSite,
   CstNode,
   ClassDeclaration,
@@ -13,6 +14,7 @@ import {
   StaticFieldOccurrence,
   VariableOccurrence,
   isTemplateFilePath,
+  literalCallParameterValue,
   offsetToPosition,
   parse,
   templateClassNameForFile,
@@ -609,8 +611,17 @@ function parseTemplatePathSegment(
   start: number,
   end: number,
   requirePt: boolean,
+  parameter?: CallParameter,
 ): TemplatePathSegment | undefined {
-  const literal = literalTemplateSegment(file, start, end);
+  let literal: LiteralTextSegment | undefined;
+  if (parameter) {
+    const round = literalCallParameterValue(parameter);
+    literal = round
+      ? { start: round.range.start, end: round.range.end, text: round.text }
+      : literalTemplateSegment(file, parameter.range.start, parameter.range.end);
+  } else {
+    literal = literalTemplateSegment(file, start, end);
+  }
   if (!literal) return undefined;
   let path = literal.text;
   let functionName: string | undefined;
@@ -638,7 +649,13 @@ function parseCallTemplatePathArgument(
 ): { parsed: TemplatePathSegment; contextEntries: OptionEntry[] } | undefined {
   const first = call.parameters[0];
   if (!first) return undefined;
-  const parsed = parseTemplatePathSegment(file, first.range.start, first.range.end, true);
+  const parsed = parseTemplatePathSegment(
+    file,
+    first.range.start,
+    first.range.end,
+    true,
+    first,
+  );
   if (!parsed) return undefined;
   const contextEntries = call.parameters
     .slice(1)
