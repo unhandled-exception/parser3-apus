@@ -119,11 +119,10 @@ Oracle реализован в самом harness и работает по к�
   `as-is`/`clean`; для `optimized-html`/`optimized-xml` действуют те же
   правила экранирования;
 - все 256 байт, malformed/legacy/surrogate/truncated UTF-8; NUL подаётся через
-  `^string:unescape[uri;...]` и с #831 сохраняется; `unescape_<id>` для входа
-  с NUL в середине пока фиксирует pre-existing #830 (служебный `file::create`
-  в протоколе теряет хвост после NUL при untaint `as-is`), а языковой контракт
-  с NUL проверяется на тех же входах и показывает pre-existing дефекты
-  #809/#813/#824 (NUL/хвост, JSON/XML/file-spec, валидность UTF-8);
+  `^string:unescape[uri;...]`, с #831 сохраняется в unescape, а с #830
+  untaint сохраняет хвост и применяет представление NUL по языкам; оставшиеся
+  находки — pre-existing дефекты #809/#810/#813/#824/#829 (валидность UTF-8,
+  CORD-заголовки, NUL в escape/transcode при не-UTF-8 charset-ах);
 - для `json`/`js` вывод должен быть валидным UTF-8 (требование #824);
   сырые невалидные байты и `0xFF` в JS/JSON — находка;
 - `as-is`/`clean` сравниваются с входом побайтово; для `file-spec` проверяется
@@ -212,10 +211,10 @@ path-modes: none min default max
   в C++-стенде #766.
 - L_HTTP_COOKIE проверяется через публичные заголовки `Set-Cookie` и
   `HTTP_COOKIE`, а не прямым доступом к языку.
-- С #831 строку с NUL можно получить публично через `^string:unescape`, поэтому
-  NUL-контракт языков стал видим в oracle; до исправления #830 служебный
-  `file::create` в протоколе (untaint `as-is`) ещё теряет хвост после NUL в
-  середине строки, что и видно в находках `unescape_<id>`.
+- С #831 строку с NUL можно получить публично через `^string:unescape`, а с #830
+  untaint сохраняет NUL и хвост; оставшиеся находки oracle относятся к
+  pre-existing дефектам #809/#810/#813/#824/#829 (невалидный UTF-8,
+  CORD-заголовки, NUL в escape/transcode при не-UTF-8 charset-ах).
 - `unescape_<id>` на входе с байтами CORD-заголовков (`cord_headers`)
   фиксирует pre-existing #810: `0x01` во втором байте плоской строки
   превращается в `0x03`.

@@ -1697,40 +1697,57 @@ static void test_nul_contract() {
 	CHECK_EQ(bytes(body), nul);
 	CHECK_EQ(body.get_hash_code(), body.get_hash_code());
 
-	// Языки с определённым экранированием NUL сохраняют и экранирование, и хвост.
+	// NUL и хвост сохраняются для языков контракта #830; не-UTF-8 JSON и cookie с charsets — #813/#829.
 	CHECK_EQ(untainted(nul, String::L_JSON, &cs), std::string("A\\u0000B"));
 	CHECK_EQ(untainted(nul, String::L_XML, &cs), std::string("A!B"));
 	CHECK_EQ(untainted(nul, String::L_FILE_SPEC, &cs), std::string("A_00B"));
+	CHECK_EQ(untainted(nul, String::L_HTTP_COOKIE, 0), std::string("A%00B"));
+	CHECK_EQ(untainted(nul, String::L_MAIL_HEADER, 0), std::string("A?B"));
+	CHECK_EQ(untainted(nul, String::L_AS_IS, 0), std::string("A\0B", 3));
+	CHECK_EQ(untainted(nul, String::L_URI, 0), std::string("A%00B"));
+	CHECK_EQ(untainted(nul, static_cast<String::Language>(String::L_HTTP_COOKIE|String::L_OPTIMIZE_BIT), 0), std::string("A%00B"));
+	CHECK_EQ(untainted(nul, static_cast<String::Language>(String::L_AS_IS|String::L_OPTIMIZE_BIT), &cs), std::string("A\0B", 3));
+	CHECK_EQ(untainted(nul, static_cast<String::Language>(String::L_HTML|String::L_OPTIMIZE_BIT), &cs), std::string("A?B"));
+	CHECK_EQ(untainted(nul, static_cast<String::Language>(String::L_XML|String::L_OPTIMIZE_BIT), &cs), std::string("A!B"));
 
-	// Текущее поведение до исправления #813: raw-языки обрывают вывод на NUL;
-	// regex/parser-code оставляют экранирующий префикс, но теряют NUL и хвост.
+	// path safety по умолчанию кодирует управляющий NUL как _00 и сохраняет хвост.
+	Path_safety saved_path_safety=pa_path_safety;
+	pa_path_safety=PATH_SAFETY_DEFAULT;
+	String path_source(body, String::L_TAINTED);
+	CHECK_EQ(bytes(backslashes_to_slashes(path_source)), std::string("A_00B"));
+	pa_path_safety=saved_path_safety;
+
 	Test_sql_environment sql;
 	struct Nul_case {
 		String::Language lang;
-		const char* expected;
+		std::string expected;
 		bool sql;
 	};
 	static const Nul_case nul_cases[]={
-		{ String::L_HTML, "A", false },
+		{ String::L_CLEAN, std::string("A\0B", 3), false },
+		{ String::L_AS_IS, std::string("A\0B", 3), false },
+		{ String::L_HTML, "A?B", false },
 		{ String::L_XML, "A!B", false },
 		{ String::L_JSON, "A\\u0000B", false },
-		{ String::L_JS, "A", false },
-		{ String::L_URI, "A", false },
-		{ String::L_REGEX, "A\\", false },
-		{ String::L_PARSER_CODE, "A^", false },
+		{ String::L_JS, "A\\x00B", false },
+		{ String::L_URI, "A%00B", false },
+		{ String::L_REGEX, "A?B", false },
+		{ String::L_PARSER_CODE, "A?B", false },
 		{ String::L_FILE_SPEC, "A_00B", false },
-		{ String::L_HTTP_HEADER, "A", false },
-		{ String::L_MAIL_HEADER, "A", false },
-		{ String::L_HTTP_COOKIE, "A", false },
-		{ String::L_AS_IS, "A", false },
-		{ String::L_SQL, "A", true }
+		{ String::L_HTTP_HEADER, "A?B", false },
+		{ String::L_MAIL_HEADER, "A?B", false },
+		{ String::L_SQL, "A?B", true }
 	};
 	String nul_source=make_cord_string(nul, String::L_TAINTED);
 	for(size_t i=0; i<sizeof(nul_cases)/sizeof(nul_cases[0]); i++) {
 		SQL_Connection* connection=nul_cases[i].sql ? &sql.connection : 0;
 		std::string out=bytes(nul_source.cstr_to_string_body_untaint(nul_cases[i].lang, connection, &cs));
-		CHECK_EQ(out, std::string(nul_cases[i].expected));
+		CHECK_EQ(out, nul_cases[i].expected);
+		String::Language optimized=static_cast<String::Language>(nul_cases[i].lang|String::L_OPTIMIZE_BIT);
+		out=bytes(nul_source.cstr_to_string_body_untaint(optimized, connection, &cs));
+		CHECK_EQ(out, nul_cases[i].expected);
 	}
+	CHECK_EQ(untainted(std::string("a  \0  b", 7), static_cast<String::Language>(String::L_AS_IS|String::L_OPTIMIZE_BIT), &cs), std::string("a \0 b", 5));
 
 	// Charset::escape/escape_JSON и transcode тоже обрывают NUL до #813;
 	// escape-путь с ведущим A безопасен и фиксирует это текущее поведение.

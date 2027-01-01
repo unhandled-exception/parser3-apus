@@ -421,11 +421,11 @@ void CORD_ec_flush_buf(CORD_ec x)
     if (s == 0) OUT_OF_MEMORY;
     memcpy(s, x[0].ec_buf, len);
     s[len] = '\0';
-    if (*s) {
-        x[0].ec_cord = CORD_cat_char_star(x[0].ec_cord, s, len);
-    } else {
+    if (memchr(s, 0, len)) {
         CORD chunk = CORD_from_fn(CORD_ec_buf_char, s, len);
         x[0].ec_cord = x[0].ec_cord ? CORD_cat(x[0].ec_cord, chunk) : chunk;
+    } else {
+        x[0].ec_cord = CORD_cat_char_star(x[0].ec_cord, s, len);
     }
     x[0].ec_bufptr = x[0].ec_buf;
 }

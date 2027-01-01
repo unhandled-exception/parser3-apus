@@ -1,38 +1,41 @@
-From 1b334eedb126fae49cd5450f0d76f16474daf362 Mon Sep 17 00:00:00 2001
+From 46e80839e5fe44e61f3a7fd8125e5b1bff3191d5 Mon Sep 17 00:00:00 2001
 From: Oleg Volchkov <oleg@volchkov.net>
-Date: Fri, 1 Jan 2027 20:42:00 +0300
-Subject: [PATCH] string: keep NUL bytes and length in unescape_chars() result
+Date: Fri, 1 Jan 2027 20:58:26 +0300
+Subject: [PATCH] string: keep NUL bytes in unescape, paths and untaint
 
 unescape_chars() returns a char* without a length, so callers treat the
-result as a C string. When the input contains %00 or a decoded NUL
-byte, the NUL and the tail after it are lost. _unescape() also checks
-*unescaped instead of the length, dropping results with a leading NUL,
-and _js_unescape() creates a String from the C string.
-
-String bodies in a flat CORD cannot hold NUL bytes; a flat CORD is
-recognized by its non-NUL first byte, and CORD_cat_char_star() returns
-the buffer as a plain C string. Keep NUL bytes in function-backed
-CORDs via CORD_from_fn(): add pa_body_from_chars() and use it for
-String consumers. Body::cstr() must not cache a flat copy containing
-NUL, and CORD_ec_flush_buf() must build a function node for a chunk
-starting with NUL.
-
-Pass the unescaped length from all unescape_chars() callers:
+result as a C string and lose NUL bytes and the tail after them.
+String bodies in a flat CORD cannot hold NUL bytes; keep NUL bytes in
+function-backed CORDs via CORD_from_fn(): add pa_body_from_chars() and
+use it for String consumers, do not cache a flat copy containing NUL in
+Body::cstr(), and build a function node in CORD_ec_flush_buf() for any
+flushed chunk with NUL. Pass the unescaped length from all callers:
 ^string:unescape, ^string:js-unescape, request cookies, Set-Cookie and
 form input. ParseFormInput passes the lengths of the name and value,
 AppendFormEntry no longer truncates the value at the first NUL, and
 uri_to_path() keeps C-string path semantics for canonical_path().
+
+untaint keeps NUL and its tail in all languages: UTF-8 JSON escapes
+\u0000, XML !, file-spec _00, JS \x00, URI and cookie without charsets
+%00, HTML/HTTP-header/mail-header/SQL/regex/parser-code replace NUL
+with ?, as-is/clean/optimized-as-is keep raw NUL, optimized-html/xml use
+the HTML/XML rules. Iterate the URI loop by length, replace NUL before
+SQL quote(), make pa_mail_header_strdup()/pa_mail_header_encode()
+length-aware with NUL replaced by ?, and iterate encode_tainted_path()
+by length so NUL and control bytes are encoded as _XX with the tail
+preserved.
 ---
- src/classes/string.C    | 14 ++++++++------
- src/include/pa_common.h |  8 +++++++-
- src/include/pa_string.h |  4 +++-
- src/lib/cord/cordxtra.c | 12 +++++++++++-
- src/main/pa_common.C    | 16 ++++++++++++++--
- src/main/pa_http.C      | 10 ++++++----
- src/types/pa_vcookie.C  |  8 ++++++--
- src/types/pa_vform.C    | 31 ++++++++++++++++++++-----------
+ src/classes/string.C    | 14 ++++++----
+ src/include/pa_common.h |  8 +++++-
+ src/include/pa_string.h |  4 ++-
+ src/lib/cord/cordxtra.c | 12 +++++++-
+ src/main/pa_common.C    | 31 +++++++++++++++------
+ src/main/pa_http.C      | 10 ++++---
+ src/main/untaint.C      | 61 +++++++++++++++++++++++++++++------------
+ src/types/pa_vcookie.C  |  8 ++++--
+ src/types/pa_vform.C    | 31 +++++++++++++--------
  src/types/pa_vform.h    |  2 +-
- 9 files changed, 76 insertions(+), 29 deletions(-)
+ 10 files changed, 129 insertions(+), 52 deletions(-)
 
 diff --git a/src/classes/string.C b/src/classes/string.C
 index 2edff7a..d8f3b60 100644
@@ -101,7 +104,7 @@ index c1b70ae..d3bed86 100644
  			}
  #endif
 diff --git a/src/lib/cord/cordxtra.c b/src/lib/cord/cordxtra.c
-index 96ad54b..fba164b 100644
+index 96ad54b..edf2acf 100644
 --- a/src/lib/cord/cordxtra.c
 +++ b/src/lib/cord/cordxtra.c
 @@ -406,6 +406,11 @@ size_t CORD_str(CORD x, size_t start, CORD s, size_t xlen)
@@ -121,17 +124,17 @@ index 96ad54b..fba164b 100644
      memcpy(s, x[0].ec_buf, len);
      s[len] = '\0';
 -    x[0].ec_cord = CORD_cat_char_star(x[0].ec_cord, s, len);
-+    if (*s) {
-+        x[0].ec_cord = CORD_cat_char_star(x[0].ec_cord, s, len);
-+    } else {
++    if (memchr(s, 0, len)) {
 +        CORD chunk = CORD_from_fn(CORD_ec_buf_char, s, len);
 +        x[0].ec_cord = x[0].ec_cord ? CORD_cat(x[0].ec_cord, chunk) : chunk;
++    } else {
++        x[0].ec_cord = CORD_cat_char_star(x[0].ec_cord, s, len);
 +    }
      x[0].ec_bufptr = x[0].ec_buf;
  }
  
 diff --git a/src/main/pa_common.C b/src/main/pa_common.C
-index cafd8c2..ceaae82 100644
+index cafd8c2..f92fd0b 100644
 --- a/src/main/pa_common.C
 +++ b/src/main/pa_common.C
 @@ -223,8 +223,18 @@ enum EscapeState {
@@ -163,6 +166,17 @@ index cafd8c2..ceaae82 100644
  	*dst=0; // zero-termination
  	return s;
  }
+@@ -363,8 +375,8 @@ static const String& encode_tainted_path(const String& path) {
+ 	String* result=0;
+ 	size_t begin=0;
+ 	const char* cpath=path.cstr();
+-	for(const char* s=cpath; *s; s++) {
+-		size_t pos=s-cpath;
++	for(size_t pos=0; pos<path.length(); pos++) {
++		const char* s=cpath+pos;
+ 		if(need_path_encode(cpath, s) && !path.check_lang(String::L_AS_IS, pos, 1)) {
+ 			if(!result)
+ 				result=new String;
 @@ -431,7 +443,7 @@ char* canonical_path(const char* apath) {
  }
  
@@ -172,6 +186,31 @@ index cafd8c2..ceaae82 100644
  }
  
  size_t strpos(const char *str, const char *substr) {
+@@ -800,9 +812,9 @@ private:
+ /// copy of a header text with CR and LF replaced by spaces
+ char *pa_mail_header_strdup(String::C text){
+ 	char *result=pa_strdup(text.str, text.length);
+-	for(char *c=result; *c; c++)
+-		if(*c=='\r' || *c=='\n')
+-			*c=' '; // can't start a new header line
++	for(size_t i=0; i<text.length; i++)
++		if(result[i]=='\r' || result[i]=='\n')
++			result[i]=' '; // can't start a new header line
+ 	return result;
+ }
+ 
+@@ -814,7 +826,10 @@ char *pa_mail_header_strdup(String::C text){
+ 	MAIL_HEADER_WHOLE: all the text is encoded if it has a char to encode [quoted parameter, display name]
+ */
+ const char *pa_mail_header_encode(String::C atext, Charset& charset, size_t column, Mail_header_encode_options options){
+-	const char *text=pa_mail_header_strdup(atext);
++	char *text=pa_mail_header_strdup(atext);
++	for(size_t i=0; i<atext.length; i++)
++		if(!text[i])
++			text[i]='?'; // NUL can't be in a header text
+ 	const char *text_end=text+atext.length;
+ 
+ 	Mail_header_writer header(charset, column, (options & MAIL_HEADER_FOLD)!=0);
 diff --git a/src/main/pa_http.C b/src/main/pa_http.C
 index 382ffd4..6ecff09 100644
 --- a/src/main/pa_http.C
@@ -193,6 +232,126 @@ index 382ffd4..6ecff09 100644
  
  				if(first_pair) {
  					// name + value
+diff --git a/src/main/untaint.C b/src/main/untaint.C
+index 759ba09..7a324da 100644
+--- a/src/main/untaint.C
++++ b/src/main/untaint.C
+@@ -347,9 +347,15 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 			if(info->charsets)
+ 				output=Charset::transcode(output, info->charsets->source(), info->charsets->client());
+ 
+-			char c;
+-			for(const char* src=output.str; (c=*src++); )
++			const char* output_end=output.str+output.length;
++			for(const char* src=output.str; src<output_end; src++) {
++				char c=*src;
++				if(!c) {
++					to_string("%00");
++					continue;
++				}
+ 				encode(need_uri_encode, '%', c);
++			}
+ 		}
+ 		break;
+ 	case String::L_HTTP_HEADER:
+@@ -357,6 +363,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 		escape_fragment(switch(c) {
+ 			case '\n': 
+ 			case '\r': to_string(" ");  break;
++			case '\0': to_char('?'); break;
+ 			default: _default; break;
+ 		});
+ 		break;
+@@ -371,13 +378,21 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 			pa_CORD_pos_advance(info->pos, mail_size);
+ 
+ 			to_string(pa_mail_header_encode(String::C(mail_ptr, mail_size), info->charsets->source(), 0)); // the bytes are in the source charset
+-		} else
+-			ec_append(info->result, optimize, whitespace, info->pos, fragment_length);
++		} else {
++			escape_fragment(switch(c) {
++				case '\0': to_char('?'); break;
++				default: _default; break;
++			});
++		}
+ 		break;
+ 	case String::L_SQL:
+ 		// tainted, untaint language: sql
+ 		if(info->connection) {
+-			const char *fragment_str=info->body->mid(info->fragment_begin, fragment_length).cstr();
++			const String::Body fragment=info->body->mid(info->fragment_begin, fragment_length);
++			char *fragment_str=pa_strdup(fragment.cstr(), fragment_length);
++			for(size_t i=0; i<fragment_length; i++)
++				if(!fragment_str[i])
++					fragment_str[i]='?';
+ 			// skip source [we use recoded version]
+ 			pa_CORD_pos_advance(info->pos, fragment_length);
+ 
+@@ -400,6 +415,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 			case '\\': to_string("\\\\");  break;
+ 			case '\xFF': to_string("\\\xFF");  break;
+ 			case '\r': to_string("\\r");  break;
++			case '\0': to_string("\\x00");  break;
+ 			case '\xE2': escape_u20XX; break;
+ 			default: _default; break;
+ 		});
+@@ -444,16 +460,20 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 			case '<': to_string("&lt;");  break;
+ 			case '"': to_string("&quot;");  break;
+ 			case '\'': to_string("&apos;");  break;
++			case '\0': to_char('?'); break;
+ 			default: _default; break;
+ 		});
+ 		break;
+ 	case String::L_REGEX:
+ 		// tainted, untaint language: regex
+-		escape_fragment(
+-			if(need_regex_escape(c))
+-				to_char('\\')
+-			_default;
+-		);
++		escape_fragment(switch(c) {
++			case '\0': to_char('?'); break;
++			default:
++				if(need_regex_escape(c))
++					to_char('\\');
++				_default;
++				break;
++		});
+ 		break;
+ 	case String::L_JSON:
+ 		// tainted, untaint language: json <http://json.org/>
+@@ -495,16 +515,23 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length,
+ 			// skip source [we use recoded version]
+ 			pa_CORD_pos_advance(info->pos, fragment_length);
+ 			to_string(Charset::escape(String::C(fragment_str, fragment_length), info->charsets->source()).str);
+-		} else
+-			ec_append(info->result, optimize, whitespace, info->pos, fragment_length);
++		} else {
++			escape_fragment(switch(c) {
++				case '\0': to_string("%00"); break;
++				default: _default; break;
++			});
++		}
+ 		break;
+ 	case String::L_PARSER_CODE:
+ 		// for auto-untaint in process
+-		escape_fragment(
+-			if(need_parser_code_escape(c))
+-				to_char('^');
+-			_default;
+-		);
++		escape_fragment(switch(c) {
++			case '\0': to_char('?'); break;
++			default:
++				if(need_parser_code_escape(c))
++					to_char('^');
++				_default;
++				break;
++		});
+ 		break;
+ 	default: // corrupted ^cache file or memcached value
+ 		info->exception="unknown untaint language";
 diff --git a/src/types/pa_vcookie.C b/src/types/pa_vcookie.C
 index 59e18e2..5ee8e43 100644
 --- a/src/types/pa_vcookie.C

@@ -351,9 +351,15 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			if(info->charsets)
 				output=Charset::transcode(output, info->charsets->source(), info->charsets->client());
 
-			char c;
-			for(const char* src=output.str; (c=*src++); )
+			const char* output_end=output.str+output.length;
+			for(const char* src=output.str; src<output_end; src++) {
+				char c=*src;
+				if(!c) {
+					to_string("%00");
+					continue;
+				}
 				encode(need_uri_encode, '%', c);
+			}
 		}
 		break;
 	case String::L_HTTP_HEADER:
@@ -361,6 +367,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 		escape_fragment(switch(c) {
 			case '\n': 
 			case '\r': to_string(" ");  break;
+			case '\0': to_char('?'); break;
 			default: _default; break;
 		});
 		break;
@@ -375,13 +382,21 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			pa_CORD_pos_advance(info->pos, mail_size);
 
 			to_string(pa_mail_header_encode(String::C(mail_ptr, mail_size), info->charsets->source(), 0)); // the bytes are in the source charset
-		} else
-			ec_append(info->result, optimize, whitespace, info->pos, fragment_length);
+		} else {
+			escape_fragment(switch(c) {
+				case '\0': to_char('?'); break;
+				default: _default; break;
+			});
+		}
 		break;
 	case String::L_SQL:
 		// tainted, untaint language: sql
 		if(info->connection) {
-			const char *fragment_str=info->body->mid(info->fragment_begin, fragment_length).cstr();
+			const String::Body fragment=info->body->mid(info->fragment_begin, fragment_length);
+			char *fragment_str=pa_strdup(fragment.cstr(), fragment_length);
+			for(size_t i=0; i<fragment_length; i++)
+				if(!fragment_str[i])
+					fragment_str[i]='?';
 			// skip source [we use recoded version]
 			pa_CORD_pos_advance(info->pos, fragment_length);
 
@@ -404,6 +419,7 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			case '\\': to_string("\\\\");  break;
 			case '\xFF': to_string("\\\xFF");  break;
 			case '\r': to_string("\\r");  break;
+			case '\0': to_string("\\x00");  break;
 			case '\xE2': escape_u20XX; break;
 			default: _default; break;
 		});
@@ -448,16 +464,20 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			case '<': to_string("&lt;");  break;
 			case '"': to_string("&quot;");  break;
 			case '\'': to_string("&apos;");  break;
+			case '\0': to_char('?'); break;
 			default: _default; break;
 		});
 		break;
 	case String::L_REGEX:
 		// tainted, untaint language: regex
-		escape_fragment(
-			if(need_regex_escape(c))
-				to_char('\\')
-			_default;
-		);
+		escape_fragment(switch(c) {
+			case '\0': to_char('?'); break;
+			default:
+				if(need_regex_escape(c))
+					to_char('\\');
+				_default;
+				break;
+		});
 		break;
 	case String::L_JSON:
 		// tainted, untaint language: json <http://json.org/>
@@ -499,16 +519,23 @@ int cstr_to_string_body_block(String::Language to_lang, size_t fragment_length, 
 			// skip source [we use recoded version]
 			pa_CORD_pos_advance(info->pos, fragment_length);
 			to_string(Charset::escape(String::C(fragment_str, fragment_length), info->charsets->source()).str);
-		} else
-			ec_append(info->result, optimize, whitespace, info->pos, fragment_length);
+		} else {
+			escape_fragment(switch(c) {
+				case '\0': to_string("%00"); break;
+				default: _default; break;
+			});
+		}
 		break;
 	case String::L_PARSER_CODE:
 		// for auto-untaint in process
-		escape_fragment(
-			if(need_parser_code_escape(c))
-				to_char('^');
-			_default;
-		);
+		escape_fragment(switch(c) {
+			case '\0': to_char('?'); break;
+			default:
+				if(need_parser_code_escape(c))
+					to_char('^');
+				_default;
+				break;
+		});
 		break;
 	default: // corrupted ^cache file or memcached value
 		info->exception="unknown untaint language";
