@@ -1243,6 +1243,51 @@ describe('option-key comments and local hash ordering', () => {
     expect(diagnostics[0]?.message).toContain('«aOptions.indentedKey»');
   });
 
+  it('checks Unicode option keys documented for a non-Options parameter', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOpts]',
+        '## aOpts.ключ — ключ.',
+        '  $aOpts.ключ',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Target:method[$.ключ(1) $.богус(2)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('«aOpts.богус»');
+    expect(diagnostics[0]?.message).toContain('допустимые опции: aOpts.ключ');
+  });
+
   it('keeps known closed contracts checked inside branches and loops', () => {
     const dir = tmpDir();
     const cfg = tmpDir();
@@ -1291,6 +1336,346 @@ describe('option-key comments and local hash ordering', () => {
     const diagnostics = diagnose(ws, caller);
     expect(diagnostics).toHaveLength(2);
     expect(diagnostics.every((item) => item.message.includes('«aOptions.foo»'))).toBe(true);
+  });
+
+  it('keeps a known closed contract checked inside a loop without local writes', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.foo(1)]',
+        '  ^foreach[$items;item]{',
+        '    ^Target:methodAC[$l]',
+        '  }',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('«aOptions.foo»');
+  });
+
+  it('recognizes a braced closed recipient wrapped in comments', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAB[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.b — ключ b.',
+        '  $aOptions.a',
+        '  $aOptions.b',
+        '  $result[ok]',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.a(1) $.b(2)]',
+        '  ^Target:methodAB[',
+        '    ${l}',
+        '# хвостовой комментарий',
+        '  ]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(0);
+  });
+
+  it('recognizes an open recipient wrapped in leading and trailing comments', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+        '@openMethod[aOptions]',
+        '## aOptions.known — известная опция.',
+        '  $self._saved[$aOptions]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.a(1) $.foo(2)]',
+        '  ^Target:openMethod[',
+        '# старые опции',
+        '    $l',
+        '  ]',
+        '  ^Target:methodAC[',
+        '    $l',
+        '# хвостовой комментарий',
+        '  ]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(0);
+  });
+
+  it('recognizes comments around variables in aliases and hash operations', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+        '@relay[aOptions]',
+        '  ^foreach[$aOptions',
+        '# комментарий',
+        '    ;item',
+        '  ]{$result[ok]}',
+        '  $result[ok]',
+        '',
+        '@commentOnly[aOptions]',
+        '  $self._saved[1',
+        '# $aOptions',
+        '  ]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.foo(1)]',
+        '  $alias[$l',
+        '# alias comment',
+        '  ]',
+        '  ^Target:methodAC[$alias]',
+        '  $create[^hash::create[$l',
+        '# create comment',
+        '  ]]',
+        '  ^Target:methodAC[$create]',
+        '  $union[^hash::union[$l',
+        '# union comment',
+        '  ]]',
+        '  ^Target:methodAC[$union]',
+        '  $add[^hash::add[$l',
+        '# add comment',
+        '  ]]',
+        '  ^Target:methodAC[$add]',
+        '  ^Target:relay[$.foo(1)]',
+        '  ^Target:commentOnly[$.foo(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(5);
+    expect(diagnostics.every((item) => item.message.includes('«aOptions.foo»'))).toBe(true);
+  });
+
+  it('recognizes braced variables in aliases and hash operations', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.foo(1)]',
+        '  $alias[${l}]',
+        '  ^Target:methodAC[$alias]',
+        '  $create[^hash::create[${l}]]',
+        '  ^Target:methodAC[$create]',
+        '  $union[^hash::union[${l}]]',
+        '  ^Target:methodAC[$union]',
+        '  $add[^hash::add[${l}]]',
+        '  ^Target:methodAC[$add]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(4);
+    expect(diagnostics.every((item) => item.message.includes('«aOptions.foo»'))).toBe(true);
+  });
+
+  it('ignores emoji option keys and accepts astral letters', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.a — ключ.',
+        '  $aOptions.a',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Target:method[$.😀(1) $.𐐀(2) $.a(3)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('«aOptions.𐐀»');
+    expect(diagnostics[0]?.message).not.toContain('😀');
   });
 
   it('opens local hash checks after unknown or open recipients and keeps earlier warnings', () => {
@@ -1455,7 +1840,7 @@ describe('option-key comments and local hash ordering', () => {
         '  $result[ok]',
         '',
         '@dynamic[]',
-        '  $l[$.a(1)]',
+        '  $l[$.b(1)]',
         '  $l.$key[2]',
         '  ^Target:methodAC[$l]',
         '  $result[ok]',
@@ -1463,6 +1848,30 @@ describe('option-key comments and local hash ordering', () => {
         '@dynamicRead[]',
         '  $l[$.a(1) $.b(2)]',
         '  $target[$l.$key]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@dynamicBracedDot[]',
+        '  $l[$.b(1)]',
+        '  ${l.$key}[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@dynamicBracedParen[]',
+        '  $l[$.b(1)]',
+        '  ${l.($key)}[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@dynamicBracedBracket[]',
+        '  $l[$.b(1)]',
+        '  ${l.[$key]}[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@dynamicReadBraced[]',
+        '  $l[$.a(1) $.b(2)]',
+        '  $target[${l.$key}]',
         '  ^Target:methodAC[$l]',
         '  $result[ok]',
         '',

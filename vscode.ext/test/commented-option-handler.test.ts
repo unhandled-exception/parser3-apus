@@ -107,6 +107,41 @@ describe('commented option handler diagnostics', () => {
     ]);
   });
 
+  it('stops a commented option key before typographic spaces and dashes', () => {
+    const { dir, ws } = openWorkspace({
+      'target.p': [
+        '@CLASS',
+        'Users',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '  $aOptions.limit',
+        '# $aOptions.skipHeader\u00a0— не выводить заголовок.',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+      'caller.p': [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Users:method[$.skipHeader(1)]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    });
+    const diagnostics = diagnose(ws, path.join(dir, 'caller.p'), 'option-key');
+    expect(diagnostics.map((item) => item.message)).toEqual([
+      'Метод @method не принимает опцию «aOptions.skipHeader»; допустимые опции: aOptions.limit; код обработки опции в методе закомментирован',
+    ]);
+  });
+
   it('prefers active usage over a commented mention', () => {
     const { dir, ws } = openWorkspace({
       'target.p': [
