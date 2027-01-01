@@ -769,6 +769,10 @@ async function main() {
       '## aKnown — known.',
       '## aConds — known.',
       '## Returns — prose.',
+      '## storeTrue: флаг.',
+      '## store-опция',
+      '## dest-правило',
+      '## create[] без опций',
       '  $result[ok]',
       '',
     ].join('\n');
