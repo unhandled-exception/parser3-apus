@@ -433,7 +433,7 @@ char CORD_nul_func(size_t i, void * client_data)
 }
 
 #ifdef CORD_CHARS_CACHE
-static char* cord_chars_cache[256][15]={0};
+static char* cord_chars_cache[256][16]={0};
 #endif
 
 CORD CORD_chars(char c, size_t i)
