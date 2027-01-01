@@ -41,6 +41,10 @@
   с `$.origin` и `$.main(true)`, формы `^date::create`, динамический ключ
   `$.[$key][$value]`, опции `^json:string`; исправлена формулировка
   про `apus/<class>`.
+- `parser3-pf2`: исправлены примеры многострочной группы и контроллера
+  (`assignModule` с `$.sql[$aOptions.sql]`); уточнено описание
+  `assignModule`, `parseClassDef` и `@OPTIONS locals`; описаны ленивая
+  форма `^self.assert` и порядок поиска шаблонов с `/` и `./`.
 
 ## [0.8.0] - 2026-12-28
 
