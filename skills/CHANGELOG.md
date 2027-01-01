@@ -32,6 +32,16 @@
   `apus.crypto.argument.invalid` и статическим сообщением без значения
   секрета.
 
+### Исправлено
+
+- `parser3-apus`: исправлены условные `^break`/`^continue`, вызов
+  reflection-junction, сигнатуры `array.select`/`array.sort`, пример `^process`,
+  описание `^untaint[html]`, контракт `tokenInfo` (полный список ключей и
+  предупреждение о неаутентифицированных метаданных), поиск пути `^use`
+  с `$.origin` и `$.main(true)`, формы `^date::create`, динамический ключ
+  `$.[$key][$value]`, опции `^json:string`; исправлена формулировка
+  про `apus/<class>`.
+
 ## [0.8.0] - 2026-12-28
 
 ### Добавлено
