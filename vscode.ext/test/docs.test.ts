@@ -23,6 +23,8 @@ const RUSSIAN_COUNTS = [
   'десять',
   'одиннадцать',
   'двенадцать',
+  'тринадцать',
+  'четырнадцать',
 ];
 const ENGLISH_COUNTS = [
   'zero',
@@ -38,6 +40,8 @@ const ENGLISH_COUNTS = [
   'ten',
   'eleven',
   'twelve',
+  'thirteen',
+  'fourteen',
 ];
 const builtinCatalog = JSON.parse(
   fs.readFileSync(path.join(root, 'packages', 'catalog', 'src', 'builtin.json'), 'utf8'),
@@ -47,7 +51,7 @@ const builtinSqlRuleIds = uniqueSorted(
 );
 
 const README_MIN_LINES = 180;
-const README_MAX_LINES = 326;
+const README_MAX_LINES = 330;
 
 function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort();

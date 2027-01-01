@@ -4,6 +4,8 @@ export const BENCHMARK_RULE_SETS = {
   methodDoc: ['method-doc-args'],
   optionKey: ['option-key'],
   commentedCode: ['commented-code'],
+  unreachableCode: ['unreachable-code'],
+  unusedLocal: ['unused-local'],
 };
 
 /** Собирает настройки правил: все выключены, перечисленные включены на warning. */

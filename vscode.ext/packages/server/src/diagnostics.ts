@@ -32,6 +32,7 @@ import { analyzeNolint } from './nolint';
 import { isNolintDirectiveLine } from './nolint-line';
 import { methodDocArgsDiagnostics } from './method-doc-args';
 import { commentedCodeDiagnostics } from './commented-code';
+import { unreachableCodeDiagnostics, unusedLocalDiagnostics } from './dead-code';
 import {
   isHashOperation,
   isRenderHashArgument,
@@ -56,6 +57,8 @@ export type DiagnosticRuleId =
   | 'undefined-local'
   | 'commented-assignment'
   | 'commented-code'
+  | 'unreachable-code'
+  | 'unused-local'
   | 'implicit-self-field'
   | 'missing-locals'
   | 'invalid-partial-option'
@@ -74,6 +77,8 @@ export const DIAGNOSTIC_RULE_IDS: DiagnosticRuleId[] = [
   'undefined-local',
   'commented-assignment',
   'commented-code',
+  'unreachable-code',
+  'unused-local',
   'implicit-self-field',
   'missing-locals',
   'invalid-partial-option',
@@ -89,6 +94,8 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
   'undefined-local': 'warning',
   'commented-assignment': 'warning',
   'commented-code': 'information',
+  'unreachable-code': 'warning',
+  'unused-local': 'information',
   'implicit-self-field': 'warning',
   'missing-locals': 'warning',
   'invalid-partial-option': 'warning',
@@ -103,6 +110,8 @@ export const DEFAULT_DIAGNOSTIC_RULES: DiagnosticRuleSettings = {
 export const LOCAL_DIAGNOSTIC_RULE_IDS: ReadonlySet<DiagnosticRuleId> = new Set([
   'missing-locals',
   'commented-code',
+  'unreachable-code',
+  'unused-local',
   'invalid-partial-option',
   'option-key',
   'untainted-html',
@@ -2308,6 +2317,8 @@ export function collectDiagnostics(context: DiagnosticsContext): Diagnostic[] {
   });
   emitRule('commented-assignment', commentedAssignmentItems);
   emitRule('commented-code', () => commentedCodeDiagnostics(file));
+  emitRule('unreachable-code', () => unreachableCodeDiagnostics(file));
+  emitRule('unused-local', () => unusedLocalDiagnostics(file));
   emitRule('implicit-self-field', () =>
     implicitSelfDiagnostics(file, project, localInfos()),
   );
