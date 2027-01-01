@@ -4245,6 +4245,13 @@ export class ProjectIndex {
         `K:${call.callSyntax}|${call.className ?? ''}|${call.methodName}|${call.receiverKind}|${call.receiverName ?? ''}|${(call.receiverSegments ?? []).join('.')}|${call.separator ?? ''}|${call.isRem ? 1 : 0}|${argumentsSignature}`,
       );
     }
+    for (const field of parsed.symbols.staticFields) {
+      const putType =
+        field.kind === 'write' ? (this.inferPutType(file, field.node) ?? '') : '';
+      parts.push(
+        `SF:${field.className}|${field.dynamic ? 1 : 0}|${field.fieldName ?? ''}|${field.kind}|${field.propertyChain.join('.')}|${putType}`,
+      );
+    }
     for (const occurrence of parsed.symbols.variables) {
       if (insideOrmCall(occurrence.range)) continue;
       const method = parsed.enclosingMethod(occurrence.range.start);
@@ -4270,6 +4277,7 @@ export class ProjectIndex {
     if (this.metadataSignature(previousFile) !== this.metadataSignature(file)) {
       return false;
     }
+    this.templateDefaultsCache.clear();
     this.updateTemplateMetadataForFile(file);
     this.updateClassDefLiteralsForFile(file);
     this.updateFileModulesAndExportedFields(file);
@@ -4280,11 +4288,6 @@ export class ProjectIndex {
     this.updateFileForeachBindings(file);
     this.invalidateKnownCachesForClasses(ormChangedClasses);
     this.invalidateInferenceCachesForFile(file.path);
-    for (const [controllerClass, cached] of this.templateDefaultsCache) {
-      if (cached.keys.some((key) => key.file.path === file.path)) {
-        this.templateDefaultsCache.delete(controllerClass);
-      }
-    }
     return true;
   }
 
@@ -4368,6 +4371,28 @@ export class ProjectIndex {
         this.remapHashValueRanges(values, file.path, mapRange, seenEntries);
       }
     }
+    for (const byField of this.staticFieldTypesByClass.values()) {
+      for (const values of byField.values()) {
+        this.remapHashValueRanges(values, file.path, mapRange, seenEntries);
+      }
+    }
+    for (const byField of this.staticAssignmentsByClass.values()) {
+      for (const assignments of byField.values()) {
+        for (const assignment of assignments) {
+          if (assignment.file.path === file.path) {
+            assignment.range = mapRange(assignment.range);
+          }
+        }
+      }
+    }
+    for (const entries of this.hashKeyDeclarationsByFile.values()) {
+      for (const entry of entries) {
+        if (entry.file?.path === file.path && entry.range && !seenEntries.has(entry)) {
+          seenEntries.add(entry);
+          entry.range = mapRange(entry.range);
+        }
+      }
+    }
     for (const values of this.assignedPropertyTypes.values()) {
       this.remapHashValueRanges(values, file.path, mapRange, seenEntries);
     }
@@ -4390,10 +4415,35 @@ export class ProjectIndex {
     this.templateFileByClass.set(className, filePath);
   }
 
+  private controllerClassesContributedByFile(file: IndexedFile): Set<string> {
+    const classes = new Set<string>();
+    for (const [className, keys] of this.assignVarKeysByClass) {
+      if (keys.some((key) => key.file.path === file.path)) classes.add(className);
+    }
+    for (const method of file.parse.symbols.methods) {
+      if (method.name === 'templateDefaults') classes.add(method.className);
+    }
+    return classes;
+  }
+
+  private expandControllerDescendants(seeds: Set<string>): Set<string> {
+    const result = new Set(seeds);
+    if (seeds.size === 0) return result;
+    for (const className of this.classDeclsByName.keys()) {
+      if (result.has(className)) continue;
+      if (this.getClassAncestors(className).some((cls) => seeds.has(cls))) {
+        result.add(className);
+      }
+    }
+    return result;
+  }
+
   private updateTemplateMetadataForFile(file: IndexedFile): void {
     this.completionMethodNamesCache.clear();
     this.templateContextNamesCache.clear();
+    this.templateDefaultsCache.clear();
     const filePath = file.path;
+    const previousControllers = this.controllerClassesContributedByFile(file);
     if (this.isTemplateFile(file)) {
       const className = templateClassNameForFile(filePath);
       this.registerTemplateClass(filePath, className);
@@ -4413,10 +4463,25 @@ export class ProjectIndex {
     this.updateTemplatePathRefsForFile(file);
     this.removeAssignVarKeysForFile(filePath);
     if (!this.isTemplateFile(file)) this.collectAssignVarKeys(file);
-    this.templateRenderSites = this.templateRenderSites.filter(
-      (site) => site.file.path !== filePath,
+    const affectedControllers = this.expandControllerDescendants(
+      new Set([
+        ...previousControllers,
+        ...this.controllerClassesContributedByFile(file),
+      ]),
     );
-    this.templateRenderSites.push(...this.collectTemplateRenderSites(file));
+    const siteFiles = new Set<string>([filePath]);
+    for (const site of this.templateRenderSites) {
+      if (site.controllerClass && affectedControllers.has(site.controllerClass)) {
+        siteFiles.add(site.file.path);
+      }
+    }
+    this.templateRenderSites = this.templateRenderSites.filter(
+      (site) => !siteFiles.has(site.file.path),
+    );
+    for (const siteFilePath of siteFiles) {
+      const siteFile = this.files.get(siteFilePath);
+      if (siteFile) this.templateRenderSites.push(...this.collectTemplateRenderSites(siteFile));
+    }
     this.rebuildTemplateControllerClasses();
   }
 
@@ -4646,6 +4711,9 @@ export class ProjectIndex {
       if (!occurrence.node) continue;
       const entries = this.extractHashEntriesFromPutNode(file, occurrence.node);
       this.addHashKeyDeclarations(entries);
+    }
+    for (const field of file.parse.symbols.staticFields) {
+      this.addHashKeyDeclarations(this.extractHashEntriesFromPutNode(file, field.node));
     }
     for (const call of file.parse.symbols.calls) {
       if (

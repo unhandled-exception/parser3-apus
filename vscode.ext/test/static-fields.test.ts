@@ -440,6 +440,140 @@ describe('static fields', () => {
     expect(hoverText(ws, file, '$Mutable:value', 1, 9)).toContain('string');
   });
 
+  it('keeps incremental static field results equal to a full metadata refresh', async () => {
+    const { ws, paths } = setupProject({
+      'main.p': [
+        '@CLASS',
+        'Mutable',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@init[]',
+        '  $Mutable:value[1]',
+        '  $Mutable:hash[^hash::create[$.key[1]]]',
+        '  $Mutable:squareHash[$.squareKey[1]]',
+        '',
+        '@run[]',
+        '  $result[$Mutable:value]',
+        '  $result2[$Mutable:hash.key]',
+        '  $result3[$Mutable:squareHash.squareKey]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['main.p']!;
+    const uri = uriOf(file);
+    const { project } = ws.locate(uri);
+    const currentText = () => ws.locate(uri).file?.text ?? fs.readFileSync(file, 'utf8');
+    const positionIn = (text: string, needle: string, occurrence = 0, delta = 0) => {
+      let index = -1;
+      for (let i = 0; i <= occurrence; i++) {
+        index = text.indexOf(needle, index + 1);
+        if (index < 0) throw new Error(`needle not found: ${needle}`);
+      }
+      return offsetToPosition(text, index + delta);
+    };
+    const hashDeclaration = (needle: string) => {
+      const indexed = ws.locate(uri).file!;
+      const keyOffset = indexed.text.indexOf(needle) + 2;
+      return project!.findHashKeyDeclarationAt(indexed, keyOffset);
+    };
+    const queries = () => {
+      const text = currentText();
+      return {
+        valueHover: hoverTextAt(text, '$Mutable:value', 1, 9),
+        hashHover: hoverTextAt(text, '$Mutable:hash.key', 0, 15),
+        valueDefinition: getDefinition(ws, uri, positionIn(text, '$Mutable:value', 1, 9)),
+        valueReferences: getReferences(
+          ws,
+          uri,
+          positionIn(text, '$Mutable:value', 1, 9),
+          true,
+        ),
+        hashDefinition: getDefinition(ws, uri, positionIn(text, '$Mutable:hash.key', 0, 15)),
+        hashDeclaration: hashDeclaration('$.key')?.range ?? null,
+        squareHashHover: hoverTextAt(text, '$Mutable:squareHash.squareKey', 0, 24),
+        squareHashDefinition: getDefinition(
+          ws,
+          uri,
+          positionIn(text, '$Mutable:squareHash.squareKey', 0, 24),
+        ),
+        squareHashDeclaration: hashDeclaration('$.squareKey')?.range ?? null,
+      };
+    };
+    const hoverTextAt = (text: string, needle: string, occurrence: number, delta: number) => {
+      const hover = getHover(ws, uri, positionIn(text, needle, occurrence, delta));
+      if (!hover) return undefined;
+      return typeof hover.contents === 'string' ? hover.contents : hover.contents.value;
+    };
+    expect(hoverTextAt(currentText(), '$Mutable:value', 1, 9)).toContain('int');
+    expect(hoverTextAt(currentText(), '$Mutable:hash.key', 0, 15)).toContain('int');
+    expect(hashDeclaration('$.key')).toBeDefined();
+    expect(hashDeclaration('$.squareKey')).toBeDefined();
+    expect(hoverTextAt(currentText(), '$Mutable:squareHash.squareKey', 0, 24)).toContain('int');
+
+    const original = fs.readFileSync(file, 'utf8');
+    const shifted = original.replace('@CLASS\nMutable\n', '@CLASS\nMutable\n# shifted\n');
+    const rebuildsBeforeShift = project!.getStats().metadataRebuilds;
+    await ws.updateOpenDocumentAsync(
+      uri,
+      shifted,
+      parse(shifted, { file }),
+      undefined,
+      false,
+    );
+    expect(project!.getStats().metadataRebuilds).toBe(rebuildsBeforeShift);
+    const incrementalShift = queries();
+    expect(
+      shifted.slice(
+        hashDeclaration('$.key')!.range!.start,
+        hashDeclaration('$.key')!.range!.end,
+      ),
+    ).toBe('key');
+    expect(
+      shifted.slice(
+        hashDeclaration('$.squareKey')!.range!.start,
+        hashDeclaration('$.squareKey')!.range!.end,
+      ),
+    ).toBe('squareKey');
+    await ws.refreshMetadataAsync();
+    expect(queries()).toEqual(incrementalShift);
+
+    const retypedHash = shifted.replace(
+      '$Mutable:squareHash[$.squareKey[1]]',
+      '$Mutable:squareHash[$.squareKey("text")]',
+    );
+    await ws.updateOpenDocumentAsync(
+      uri,
+      retypedHash,
+      parse(retypedHash, { file }),
+      undefined,
+      false,
+    );
+    expect(project!.getStats().metadataRebuilds).toBeGreaterThan(rebuildsBeforeShift);
+    expect(
+      hoverTextAt(currentText(), '$Mutable:squareHash.squareKey', 0, 24),
+    ).toContain('string');
+    await ws.refreshMetadataAsync();
+    expect(
+      hoverTextAt(currentText(), '$Mutable:squareHash.squareKey', 0, 24),
+    ).toContain('string');
+
+    const retyped = retypedHash.replace('$Mutable:value[1]', '$Mutable:value("text")');
+    await ws.updateOpenDocumentAsync(
+      uri,
+      retyped,
+      parse(retyped, { file }),
+      undefined,
+      false,
+    );
+    expect(project!.getStats().metadataRebuilds).toBeGreaterThan(rebuildsBeforeShift);
+    expect(hoverTextAt(currentText(), '$Mutable:value', 1, 9)).toContain('string');
+    const incrementalRetype = queries();
+    await ws.refreshMetadataAsync();
+    expect(queries()).toEqual(incrementalRetype);
+  });
+
   it('completes static field paths inside braces and not after the closing brace', () => {
     const { ws, paths } = setupProject({
       'classes.p': [

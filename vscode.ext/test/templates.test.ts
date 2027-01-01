@@ -552,6 +552,280 @@ describe('PF2 templates', () => {
     );
   });
 
+  it('updates template controller key ranges incrementally on whitespace shifts', async () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const write = (relative: string, text: string): string => {
+      const file = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    };
+    const rootCtrl = write(
+      'app/controllers/root.p',
+      [
+        '@CLASS',
+        'RootCtrl',
+        '@create[]',
+        '  ^self.assignVars[',
+        '    $.title[Title]',
+        '  ]',
+        '@templateDefaults[]',
+        '  $result[',
+        '    $.defaultTitle[Default]',
+        '  ]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'app/controllers/child.p',
+      [
+        '@USE',
+        'controllers/root.p',
+        '@CLASS',
+        'ChildCtrl',
+        '@BASE',
+        'RootCtrl',
+        '@action[]',
+        '  ^render[views/child.pt]',
+        '@routerAction[]',
+        '  ^router.assign[/route;$.render[$.template[views/router.pt]]]',
+        '',
+      ].join('\n'),
+    );
+    const childTemplate = write(
+      'app/views/child.pt',
+      '@main[]\n  $result[$title + $defaultTitle]\n',
+    );
+    const routerTemplate = write(
+      'app/views/router.pt',
+      '@main[]\n  $result[$title]\n',
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const project = ws.getProjects()[0]!;
+    const rootUri = uriOf(rootCtrl);
+    const currentRootText = () => ws.locate(rootUri).file?.text ?? fs.readFileSync(rootCtrl, 'utf8');
+    const titleRefs = () => {
+      const text = currentRootText();
+      const offset = text.indexOf('$.title') + '$.'.length;
+      return locations(getReferences(ws, rootUri, offsetToPosition(text, offset), true));
+    };
+    const initialTitle = locations(def(ws, childTemplate, '$title', 0, 0));
+    const initialDefault = locations(def(ws, childTemplate, '$defaultTitle', 0, 0));
+    expect(initialTitle).toEqual([['root.p', 4]]);
+    expect(initialDefault).toEqual([['root.p', 8]]);
+    expect(locations(def(ws, routerTemplate, '$title', 0, 0))).toEqual([['root.p', 4]]);
+    const initialRefs = titleRefs();
+    expect(initialRefs).toEqual(
+      expect.arrayContaining([
+        ['root.p', 4],
+        ['child.pt', 1],
+        ['router.pt', 1],
+      ]),
+    );
+
+    const original = fs.readFileSync(rootCtrl, 'utf8');
+    const shifted = `# shifted\n${original}`;
+    const rebuildsBefore = project.getStats().metadataRebuilds;
+    await ws.updateOpenDocumentAsync(
+      rootUri,
+      shifted,
+      parse(shifted, { file: rootCtrl }),
+      undefined,
+      false,
+    );
+    expect(project.getStats().metadataRebuilds).toBe(rebuildsBefore);
+    const incremental = {
+      title: locations(def(ws, childTemplate, '$title', 0, 0)),
+      defaultTitle: locations(def(ws, childTemplate, '$defaultTitle', 0, 0)),
+      routerTitle: locations(def(ws, routerTemplate, '$title', 0, 0)),
+      refs: titleRefs(),
+    };
+    expect(incremental.title).toEqual([['root.p', 5]]);
+    expect(incremental.defaultTitle).toEqual([['root.p', 9]]);
+    expect(incremental.routerTitle).toEqual([['root.p', 5]]);
+    expect(incremental.refs).toEqual(
+      expect.arrayContaining([
+        ['root.p', 5],
+        ['child.pt', 1],
+        ['router.pt', 1],
+      ]),
+    );
+    expect(incremental.refs).not.toContainEqual(['root.p', 4]);
+    await ws.refreshMetadataAsync();
+    expect({
+      title: locations(def(ws, childTemplate, '$title', 0, 0)),
+      defaultTitle: locations(def(ws, childTemplate, '$defaultTitle', 0, 0)),
+      routerTitle: locations(def(ws, routerTemplate, '$title', 0, 0)),
+      refs: titleRefs(),
+    }).toEqual(incremental);
+  });
+
+  it('updates descendant render sites when a base controller gains its first assignVars', async () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const write = (relative: string, text: string): string => {
+      const file = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    };
+    const rootCtrl = write(
+      'app/controllers/root.p',
+      ['@CLASS', 'RootCtrl', '@action[]', '  $result[ok]', ''].join('\n'),
+    );
+    write(
+      'app/controllers/child.p',
+      [
+        '@USE',
+        'controllers/root.p',
+        '@CLASS',
+        'ChildCtrl',
+        '@BASE',
+        'RootCtrl',
+        '@action[]',
+        '  ^render[views/child.pt]',
+        '',
+      ].join('\n'),
+    );
+    const childTemplate = write('app/views/child.pt', '@main[]\n  $result[$title]\n');
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const rootUri = uriOf(rootCtrl);
+    expect(locations(def(ws, childTemplate, '$title', 0, 0))).toEqual([]);
+
+    const edited = [
+      '@CLASS',
+      'RootCtrl',
+      '@action[]',
+      '  ^self.assignVars[',
+      '    $.title[Title]',
+      '  ]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    await ws.updateOpenDocumentAsync(
+      rootUri,
+      edited,
+      parse(edited, { file: rootCtrl }),
+      undefined,
+      false,
+    );
+    const incremental = {
+      title: locations(def(ws, childTemplate, '$title', 0, 0)),
+    };
+    expect(incremental.title).toEqual([['root.p', 4]]);
+    await ws.refreshMetadataAsync();
+    expect({
+      title: locations(def(ws, childTemplate, '$title', 0, 0)),
+    }).toEqual(incremental);
+  });
+
+  it('moves assignVar between controllers incrementally with descendants', async () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const write = (relative: string, text: string): string => {
+      const file = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    };
+    const separator = '#'.padEnd(99, '-');
+    const controller = write(
+      'app/controllers/main.p',
+      [
+        '@CLASS',
+        'CtrlA',
+        '@action[]',
+        '  ^self.assignVar[title;Title]',
+        '  $result[ok]',
+        '',
+        separator,
+        '',
+        '@CLASS',
+        'CtrlB',
+        '@action[]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'app/controllers/child_a.p',
+      [
+        '@USE',
+        'controllers/main.p',
+        '@CLASS',
+        'ChildA',
+        '@BASE',
+        'CtrlA',
+        '@action[]',
+        '  ^render[views/a.pt]',
+        '',
+      ].join('\n'),
+    );
+    write(
+      'app/controllers/child_b.p',
+      [
+        '@USE',
+        'controllers/main.p',
+        '@CLASS',
+        'ChildB',
+        '@BASE',
+        'CtrlB',
+        '@action[]',
+        '  ^render[views/b.pt]',
+        '',
+      ].join('\n'),
+    );
+    const templateA = write('app/views/a.pt', '@main[]\n  $result[$title]\n');
+    const templateB = write('app/views/b.pt', '@main[]\n  $result[$title]\n');
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const project = ws.getProjects()[0]!;
+    expect(locations(def(ws, templateA, '$title', 0, 0))).toEqual([['main.p', 3]]);
+    expect(locations(def(ws, templateB, '$title', 0, 0))).toEqual([]);
+
+    const edited = [
+      '@CLASS',
+      'CtrlA',
+      '@action[]',
+      '  $result[ok]',
+      '',
+      separator,
+      '',
+      '@CLASS',
+      'CtrlB',
+      '@action[]',
+      '  ^self.assignVar[title;Title]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    const rebuildsBefore = project.getStats().metadataRebuilds;
+    await ws.updateOpenDocumentAsync(
+      uriOf(controller),
+      edited,
+      parse(edited, { file: controller }),
+      undefined,
+      false,
+    );
+    expect(project.getStats().metadataRebuilds).toBe(rebuildsBefore);
+    const incremental = {
+      a: locations(def(ws, templateA, '$title', 0, 0)),
+      b: locations(def(ws, templateB, '$title', 0, 0)),
+    };
+    expect(incremental.a).toEqual([]);
+    expect(incremental.b).toEqual([['main.p', 10]]);
+    await ws.refreshMetadataAsync();
+    expect({
+      a: locations(def(ws, templateA, '$title', 0, 0)),
+      b: locations(def(ws, templateB, '$title', 0, 0)),
+    }).toEqual(incremental);
+  });
+
   it('resolves PF2 templateDefaults, CONTROLLER/ROOT chains and link helpers per concrete controller', () => {
     const dir = tmpDir();
     const cfg = tmpDir();
