@@ -7,11 +7,15 @@ import {
 import {
   ChainModuleBinding,
   ChainSegmentResolution,
+  ExportedFieldBinding,
   IndexedFile,
   ProjectIndex,
   ProjectMethodDeclaration,
   TextRangeLocation,
   WorkspaceManager,
+  exportedFieldBindingKey,
+  exportedFieldNameRange,
+  exportedFieldWinner,
   rangeToLsp,
 } from './project';
 import {
@@ -51,6 +55,14 @@ type RenameDetection =
     }
   | {
       kind: 'field';
+      file: IndexedFile;
+      range: Range;
+      placeholder: string;
+      className: string;
+      fieldName: string;
+    }
+  | {
+      kind: 'exported-field';
       file: IndexedFile;
       range: Range;
       placeholder: string;
@@ -155,6 +167,30 @@ function propertyFromResolution(
   };
 }
 
+function exportedFieldDetection(
+  file: IndexedFile,
+  range: Range,
+  target: Pick<ExportedFieldBinding, 'className' | 'fieldName'>,
+): RenameDetection {
+  return {
+    kind: 'exported-field',
+    file,
+    range,
+    placeholder: target.fieldName,
+    className: target.className,
+    fieldName: target.fieldName,
+  };
+}
+
+function exportedFieldFromResolution(
+  file: IndexedFile,
+  range: Range,
+  resolution: ChainSegmentResolution,
+): RenameDetection | undefined {
+  const target = resolution.exportedFields[0];
+  return target ? exportedFieldDetection(file, range, target) : undefined;
+}
+
 function detectRename(
   workspace: WorkspaceManager,
   uri: string,
@@ -207,6 +243,15 @@ function detectRename(
       };
     }
     return undefined;
+  }
+
+  const exportedDeclaration = project.findExportedFieldDeclarationAt(file, offset);
+  if (exportedDeclaration) {
+    return exportedFieldDetection(
+      file,
+      exportedFieldNameRange(exportedDeclaration),
+      exportedDeclaration,
+    );
   }
 
   const ormDeclaration = project.findOrmFieldDeclarationAt(file, offset);
@@ -273,6 +318,10 @@ function detectRename(
           propertyName: target.fieldName,
         };
       }
+      const exported = exportedFieldWinner(target);
+      if (exported) {
+        return exportedFieldDetection(file, fieldRange, exported);
+      }
       return {
         kind: 'static-field',
         file,
@@ -308,6 +357,8 @@ function detectRename(
         fieldName: target.fieldName,
       };
     }
+    const exported = exportedFieldFromResolution(file, range, resolution);
+    if (exported) return exported;
     return undefined;
   }
 
@@ -356,6 +407,8 @@ function detectRename(
           fieldName: target.fieldName,
         };
       }
+      const exported = exportedFieldFromResolution(file, range, resolution);
+      if (exported) return exported;
     }
     if (resolution.methods.length > 0) {
       return {
@@ -606,6 +659,10 @@ function detectRename(
               fieldName: target.fieldName,
             };
           }
+          if (range) {
+            const exported = exportedFieldFromResolution(file, range, resolution);
+            if (exported) return exported;
+          }
         }
       }
       if (call.receiverSegments?.length === 1 && call.receiverRange) {
@@ -635,6 +692,12 @@ function detectRename(
                 binding: target.binding,
               };
             }
+            const exported = exportedFieldFromResolution(
+              file,
+              call.receiverRange,
+              resolution,
+            );
+            if (exported) return exported;
             const fieldTarget =
               resolution.fields[0] ?? resolution.unresolvedFields[0];
             if (fieldTarget) {
@@ -806,6 +869,8 @@ function familyHasName(
   for (const cls of family) {
     if (project.findExplicitProperty(cls, name)) return true;
     if (project.findModuleBinding(cls, name)) return true;
+    if (project.getExportedFieldBindings(cls).has(name)) return true;
+    if (project.getCompletionMethodNames(cls).includes(name)) return true;
     if (project.findOrmFieldDeclarations(cls, name).length > 0) return true;
     if (
       [...index.fields.keys()].some((key) => {
@@ -901,28 +966,52 @@ function collectFieldEdits(
   className: string,
   fieldName: string,
   newName: string,
+  mode: 'field' | 'exported-field',
   isCancelled?: CancellationCheck,
 ): RawEdit[] {
-  const family = classFamily(project, [className], isCancelled);
+  const exportedTarget = mode === 'exported-field';
+  const family = exportedTarget
+    ? new Set<string>()
+    : classFamily(project, [className], isCancelled);
   const edits: RawEdit[] = [];
+  const seen = new Set<string>();
   const add = (file: IndexedFile, range: Range): void => {
+    const key = exportedFieldBindingKey({ file, range });
+    if (seen.has(key)) return;
+    seen.add(key);
     edits.push({ file, range, newText: newName });
   };
-  for (const declaration of project.getOrmFieldDeclarations(isCancelled)) {
-    if (isCancelled?.()) return [];
-    if (declaration.name === fieldName && family.has(declaration.className)) {
-      add(declaration.file, declaration.range);
+  const exportedDeclarations = exportedTarget
+    ? project.getExportedFieldDeclarations(className, fieldName)
+    : [];
+  const exportedKeys = new Set(exportedDeclarations.map(exportedFieldBindingKey));
+  if (exportedTarget) {
+    for (const binding of exportedDeclarations) {
+      add(binding.file, exportedFieldNameRange(binding));
+    }
+  } else {
+    for (const declaration of project.getOrmFieldDeclarations(isCancelled)) {
+      if (isCancelled?.()) return [];
+      if (declaration.name === fieldName && family.has(declaration.className)) {
+        add(declaration.file, declaration.range);
+      }
     }
   }
+  const exportedMatch = (resolution: ChainSegmentResolution): boolean =>
+    resolution.exportedFields.some((field) =>
+      exportedKeys.has(exportedFieldBindingKey(field)),
+    );
   const fieldMatch = (resolution: ChainSegmentResolution): boolean =>
-    resolution.fields.some(
-      (target) => target.fieldName === fieldName && family.has(target.className),
-    ) ||
-    (resolution.methods.length === 0 &&
-      !resolution.catalogMethod &&
-      resolution.unresolvedFields.some(
-        (target) => target.fieldName === fieldName && family.has(target.className),
-      ));
+    exportedTarget
+      ? exportedMatch(resolution)
+      : resolution.fields.some(
+          (target) => target.fieldName === fieldName && family.has(target.className),
+        ) ||
+        (resolution.methods.length === 0 &&
+          !resolution.catalogMethod &&
+          resolution.unresolvedFields.some(
+            (target) => target.fieldName === fieldName && family.has(target.className),
+          ));
   for (const file of project.getFiles()) {
     if (isCancelled?.()) return [];
     for (const occurrence of file.parse.symbols.variables) {
@@ -931,9 +1020,18 @@ function collectFieldEdits(
         continue;
       }
       if (occurrence.rawName === 'self') {
+        if (exportedTarget) {
+          for (let i = 0; i < occurrence.propertyChain.length; i++) {
+            const resolution = project.resolveVariablePropertySegment(file, occurrence, i);
+            if (!exportedMatch(resolution)) continue;
+            const range = occurrence.propertyNameRanges[i];
+            if (range) add(file, range);
+          }
+          continue;
+        }
         if (occurrence.propertyChain[0] !== fieldName) continue;
-        const className = classNameAt(file.parse, occurrence.range.start);
-        if (!family.has(className)) continue;
+        const occurrenceClass = classNameAt(file.parse, occurrence.range.start);
+        if (!family.has(occurrenceClass)) continue;
         const range = occurrence.propertyNameRanges[0];
         if (range) add(file, range);
         continue;
@@ -982,6 +1080,17 @@ function collectFieldEdits(
           }
         }
       }
+    }
+    if (exportedTarget) {
+      visitStaticFieldUses(project, file, (name, target, range) => {
+        if (name !== fieldName) return;
+        if (!target || target.origin !== 'project') return;
+        const winner = exportedFieldWinner(target);
+        if (!winner || !exportedKeys.has(exportedFieldBindingKey(winner))) {
+          return;
+        }
+        add(file, range);
+      });
     }
   }
   return edits;
@@ -1355,12 +1464,17 @@ export function getRenameEdits(
     }
     return renameEdit(collectLocalEdits(detection, newName, isCancelled), isCancelled);
   }
-  if (detection.kind === 'field') {
+  if (detection.kind === 'field' || detection.kind === 'exported-field') {
     const index = buildVariableIndex(project, isCancelled);
     if (!index) return cancelledRename();
     const family = classFamily(project, [detection.className], isCancelled);
     if (
-      familyHasName(project, index, family, newName, detection.fieldName)
+      familyHasName(project, index, family, newName, detection.fieldName) ||
+      (detection.kind === 'exported-field' &&
+        newName !== detection.fieldName &&
+        [...family].some((cls) =>
+          project.getStaticFieldNames(cls).includes(newName),
+        ))
     ) {
       return { error: 'Имя уже занято в области видимости' };
     }
@@ -1371,6 +1485,7 @@ export function getRenameEdits(
         detection.className,
         detection.fieldName,
         newName,
+        detection.kind,
         isCancelled,
       ),
       isCancelled,

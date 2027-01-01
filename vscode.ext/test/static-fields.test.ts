@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Range, TextEdit } from 'vscode-languageserver/node';
 import { offsetToPosition, parse, positionToOffset } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
 import {
@@ -81,6 +82,44 @@ function hoverText(
   const hover = getHover(ws, uriOf(file), posOf(file, needle, occurrence, delta));
   if (!hover) return undefined;
   return typeof hover.contents === 'string' ? hover.contents : hover.contents.value;
+}
+
+function requireRenameChanges(
+  result: ReturnType<typeof getRenameEdits>,
+): Record<string, TextEdit[]> {
+  expect('error' in result).toBe(false);
+  if ('error' in result) throw new Error(result.error);
+  return result.edit.changes ?? {};
+}
+
+function rangeText(text: string, range: Range): string {
+  return text.slice(
+    positionToOffset(text, range.start),
+    positionToOffset(text, range.end),
+  );
+}
+
+function applyRenameResult(
+  ws: WorkspaceManager,
+  result: ReturnType<typeof getRenameEdits>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [uri, edits] of Object.entries(requireRenameChanges(result))) {
+    const target = ws.findFileByUri(uri)!;
+    let text = target.text;
+    const sorted = [...edits].sort(
+      (left, right) =>
+        positionToOffset(text, right.range.start) -
+        positionToOffset(text, left.range.start),
+    );
+    for (const edit of sorted) {
+      const start = positionToOffset(text, edit.range.start);
+      const end = positionToOffset(text, edit.range.end);
+      text = `${text.slice(0, start)}${edit.newText}${text.slice(end)}`;
+    }
+    out.set(uri, text);
+  }
+  return out;
 }
 
 function completionLabels(
@@ -1082,6 +1121,638 @@ describe('static fields', () => {
     });
     expect(diagnostics.map((diagnostic) => diagnostic.code)).not.toContain('undefined-local');
   });
+  it('renames exported fields from usage and static access and keeps plain hash keys', () => {
+    const { ws, paths } = setupProject({
+      'mixin.p': [
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.tenant[secret]]]',
+        '',
+        '@init[]',
+        '  $self.secret[1]',
+        '',
+      ].join('\n'),
+      'user.p': [
+        '@USE',
+        'mixin.p',
+        '',
+        '@CLASS',
+        'User',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  $self.host[^Host::create[]]',
+        '',
+        '@run[]',
+        '  $result[$self.host.tenant]',
+        '  $result2[$Host:tenant]',
+        '  $lHash[$.tenant[1]]',
+        '',
+      ].join('\n'),
+    });
+    const mixinFile = paths['mixin.p']!;
+    const userFile = paths['user.p']!;
+    const userUri = uriOf(userFile);
+    const mixinUri = uriOf(mixinFile);
+    const userText = fs.readFileSync(userFile, 'utf8');
+    const tenantOffset = userText.indexOf('$self.host.tenant') + '$self.host.'.length;
+    const tenantPosition = offsetToPosition(userText, tenantOffset);
+    const editedTexts = (result: ReturnType<typeof getRenameEdits>) =>
+      Object.values(requireRenameChanges(result))
+        .flat()
+        .map((edit) => edit.newText);
+
+    const staticOffset = userText.indexOf('$Host:tenant') + '$Host:'.length;
+    const staticPosition = offsetToPosition(userText, staticOffset);
+    expect(getPrepareRename(ws, userUri, tenantPosition)).toEqual({
+      range: {
+        start: tenantPosition,
+        end: offsetToPosition(userText, tenantOffset + 'tenant'.length),
+      },
+      placeholder: 'tenant',
+    });
+    const exportedRefs = getReferences(ws, userUri, tenantPosition, true);
+    const exportedRefsFromStatic = getReferences(ws, userUri, staticPosition, true);
+    const locationKeys = (locations: ReturnType<typeof getReferences>) =>
+      locations
+        .map(
+          (location) =>
+            `${location.uri}:${location.range.start.line}:${location.range.start.character}-${location.range.end.line}:${location.range.end.character}`,
+        )
+        .sort();
+    expect(exportedRefs).toHaveLength(3);
+    expect(locationKeys(exportedRefs)).toEqual(locationKeys(exportedRefsFromStatic));
+    const mixinText = fs.readFileSync(mixinFile, 'utf8');
+    expect(
+      exportedRefs
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          const prefix = location.uri === mixinUri ? 'mixin' : 'user';
+          return `${prefix}:${location.range.start.line}:${rangeText(target.text, location.range)}`;
+        })
+        .sort(),
+    ).toEqual(
+      [
+        `mixin:${offsetToPosition(mixinText, mixinText.indexOf('$.tenant')).line}:$.tenant`,
+        `user:${tenantPosition.line}:tenant`,
+        `user:${staticPosition.line}:tenant`,
+      ].sort(),
+    );
+    expect(getReferences(ws, userUri, tenantPosition, false)).toHaveLength(2);
+
+    const declarationNameOffset = mixinText.indexOf('$.tenant') + '$.'.length;
+    const declarationNameRange = {
+      start: offsetToPosition(mixinText, declarationNameOffset),
+      end: offsetToPosition(mixinText, declarationNameOffset + 'tenant'.length),
+    };
+    const declarationPosition = offsetToPosition(mixinText, declarationNameOffset + 1);
+    expect(getPrepareRename(ws, mixinUri, declarationPosition)).toEqual({
+      range: declarationNameRange,
+      placeholder: 'tenant',
+    });
+    const declarationStart = offsetToPosition(mixinText, mixinText.indexOf('$.tenant'));
+    const declarationEnd = offsetToPosition(
+      mixinText,
+      mixinText.indexOf('$.tenant') + '$.tenant'.length,
+    );
+    const declarationKey = `${mixinUri}:${declarationStart.line}:${declarationStart.character}-${declarationEnd.line}:${declarationEnd.character}`;
+    expect(locationKeys(getReferences(ws, mixinUri, declarationPosition, true))).toEqual(
+      locationKeys(exportedRefs),
+    );
+    expect(locationKeys(getReferences(ws, mixinUri, declarationPosition, false))).toEqual(
+      locationKeys(exportedRefs).filter((key) => key !== declarationKey),
+    );
+    const hashKeyPosition = offsetToPosition(
+      userText,
+      userText.indexOf('$lHash[$.tenant') + '$lHash[$.'.length + 1,
+    );
+    const hashKeyRefs = getReferences(ws, userUri, hashKeyPosition, true);
+    expect(hashKeyRefs).toHaveLength(1);
+    expect(hashKeyRefs.every((location) => location.uri === userUri)).toBe(true);
+    const declarationRenamed = getRenameEdits(
+      ws,
+      mixinUri,
+      declarationPosition,
+      'renamedDecl',
+    );
+    const declarationApplied = applyRenameResult(ws, declarationRenamed);
+    expect(declarationApplied.get(mixinUri)).toContain(
+      '$.exportFields[$.renamedDecl[secret]]',
+    );
+    expect(declarationApplied.get(userUri)).toContain('$self.host.renamedDecl');
+    expect(declarationApplied.get(userUri)).toContain('$Host:renamedDecl');
+    expect(declarationApplied.get(userUri)).toContain('$lHash[$.tenant[1]]');
+
+    const renamed = getRenameEdits(ws, userUri, tenantPosition, 'renamed');
+    expect(editedTexts(renamed)).toEqual(['renamed', 'renamed', 'renamed']);
+    expect(renamed.edit.changes?.[mixinUri]).toHaveLength(1);
+    expect(renamed.edit.changes?.[userUri]).toHaveLength(2);
+    const userEdits = (renamed.edit.changes?.[userUri] ?? []).map((edit) =>
+      rangeText(userText, edit.range),
+    );
+    expect(userEdits).toEqual(['tenant', 'tenant']);
+    const applied = applyRenameResult(ws, renamed);
+    expect(applied.get(mixinUri)).toContain('$.exportFields[$.renamed[secret]]');
+    expect(applied.get(userUri)).toContain('$self.host.renamed');
+    expect(applied.get(userUri)).toContain('$Host:renamed');
+    expect(applied.get(userUri)).toContain('$lHash[$.tenant[1]]');
+
+    expect(getPrepareRename(ws, userUri, staticPosition)).toEqual({
+      range: {
+        start: staticPosition,
+        end: offsetToPosition(userText, staticOffset + 'tenant'.length),
+      },
+      placeholder: 'tenant',
+    });
+    const staticRenamed = getRenameEdits(ws, userUri, staticPosition, 'renamedStatic');
+    expect(editedTexts(staticRenamed)).toEqual([
+      'renamedStatic',
+      'renamedStatic',
+      'renamedStatic',
+    ]);
+    const staticApplied = applyRenameResult(ws, staticRenamed);
+    expect(staticApplied.get(mixinUri)).toContain('$.exportFields[$.renamedStatic[secret]]');
+    expect(staticApplied.get(userUri)).toContain('$self.host.renamedStatic');
+    expect(staticApplied.get(userUri)).toContain('$Host:renamedStatic');
+    expect(staticApplied.get(userUri)).toContain('$lHash[$.tenant[1]]');
+  });
+
+  it('scopes exported field rename to inherited binding and rejects family conflicts', () => {
+    const { ws, paths } = setupProject({
+      'hosts.p': [
+        '@CLASS',
+        'BaseHost',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.baseField[baseSecret] $.shared[sharedSecret]]]',
+        '  $self.plain[1]',
+        '  ^self.assignModule[linked;LinkedModule]',
+        '',
+        '@init[]',
+        '  $BaseHost:staticThing[1]',
+        '',
+        '@run[]',
+        '  $result[ok]',
+        '  $result2[$BaseHost:baseField]',
+        '',
+        CLASS_SEPARATOR,
+        '',
+        '@CLASS',
+        'OtherHost',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.baseField[otherSecret]]]',
+        '',
+        '@run[]',
+        '  $result[$self.baseField]',
+        '',
+        CLASS_SEPARATOR,
+        '',
+        '@CLASS',
+        'InheritedHost',
+        '',
+        '@BASE',
+        'BaseHost',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $result[$self.baseField]',
+        '',
+        CLASS_SEPARATOR,
+        '',
+        '@CLASS',
+        'OverrideHost',
+        '',
+        '@BASE',
+        'BaseHost',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.baseField[ownSecret]]]',
+        '',
+        '@run[]',
+        '  $result[$self.baseField]',
+        '  $result2[$OverrideHost:baseField]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['hosts.p']!;
+    const uri = uriOf(file);
+    const text = fs.readFileSync(file, 'utf8');
+    const lines = text.split('\n');
+    const lineNumberAt = (index: number) => text.slice(0, index).split('\n').length - 1;
+    const renameEdits = (result: ReturnType<typeof getRenameEdits>) =>
+      Object.values(requireRenameChanges(result)).flat();
+    const editedNames = (result: ReturnType<typeof getRenameEdits>) =>
+      renameEdits(result).map((edit) => rangeText(text, edit.range));
+    const editedLineNumbers = (result: ReturnType<typeof getRenameEdits>) =>
+      renameEdits(result)
+        .map((edit) => edit.range.start.line)
+        .sort((a, b) => a - b);
+    const editedLineTexts = (result: ReturnType<typeof getRenameEdits>) =>
+      renameEdits(result).map((edit) => lines[edit.range.start.line]);
+
+    const otherStart = text.indexOf('@CLASS\nOtherHost');
+    const otherUsage = text.indexOf('$self.baseField', otherStart);
+    const baseDeclaration = lineNumberAt(
+      text.indexOf('exportFields[$.baseField[baseSecret]'),
+    );
+    const baseStaticUsage = lineNumberAt(
+      text.indexOf('$BaseHost:baseField', text.indexOf('@CLASS\nBaseHost')),
+    );
+    const inheritedStart = text.indexOf('@CLASS\nInheritedHost');
+    const inheritedUsage = text.indexOf('$self.baseField', inheritedStart);
+    const inheritedUsageLine = lineNumberAt(inheritedUsage);
+    const inheritedPosition = offsetToPosition(
+      text,
+      inheritedUsage + '$self.'.length,
+    );
+    const baseRename = getRenameEdits(ws, uri, inheritedPosition, 'newBaseField');
+    expect(editedNames(baseRename)).toEqual(['baseField', 'baseField', 'baseField']);
+    expect(editedLineNumbers(baseRename)).toEqual(
+      [baseDeclaration, baseStaticUsage, inheritedUsageLine].sort((a, b) => a - b),
+    );
+    expect(editedLineTexts(baseRename)).toEqual(
+      expect.arrayContaining([
+        lines[baseDeclaration],
+        '  $result2[$BaseHost:baseField]',
+        '  $result[$self.baseField]',
+      ]),
+    );
+
+    const overrideStart = text.indexOf('@CLASS\nOverrideHost');
+    const overrideUsage = text.indexOf('$self.baseField', overrideStart);
+    const overrideRename = getRenameEdits(
+      ws,
+      uri,
+      offsetToPosition(text, overrideUsage + '$self.'.length),
+      'ownField',
+    );
+    const overrideDeclaration = lineNumberAt(
+      text.indexOf('exportFields[$.baseField[ownSecret]'),
+    );
+    const overrideUsageLine = lineNumberAt(overrideUsage);
+    const overrideStaticLine = lineNumberAt(
+      text.indexOf('$OverrideHost:baseField', overrideStart),
+    );
+    expect(editedNames(overrideRename)).toEqual([
+      'baseField',
+      'baseField',
+      'baseField',
+      'baseField',
+      'baseField',
+      'baseField',
+    ]);
+    expect(editedLineNumbers(overrideRename)).toEqual(
+      [
+        baseDeclaration,
+        baseStaticUsage,
+        inheritedUsageLine,
+        overrideDeclaration,
+        overrideStaticLine,
+        overrideUsageLine,
+      ].sort((a, b) => a - b),
+    );
+    expect(editedLineNumbers(overrideRename)).not.toContain(
+      lineNumberAt(text.indexOf('exportFields[$.baseField[otherSecret]')),
+    );
+    expect(editedLineNumbers(overrideRename)).not.toContain(
+      lineNumberAt(otherUsage),
+    );
+
+    const refSummary = (locations: ReturnType<typeof getReferences>) =>
+      locations
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          return `${location.uri === uri ? 'hosts.p' : path.basename(target.path)}:${location.range.start.line}:${rangeText(target.text, location.range)}`;
+        })
+        .sort();
+    const baseStaticPosition = offsetToPosition(
+      text,
+      text.indexOf('$BaseHost:baseField', text.indexOf('@CLASS\nBaseHost')) +
+        '$BaseHost:'.length +
+        1,
+    );
+    const baseRefs = refSummary(getReferences(ws, uri, baseStaticPosition, true));
+    expect(baseRefs).toEqual(
+      [
+        `hosts.p:${baseDeclaration}:$.baseField`,
+        `hosts.p:${baseStaticUsage}:baseField`,
+        `hosts.p:${inheritedUsageLine}:baseField`,
+      ].sort(),
+    );
+    expect(
+      refSummary(getReferences(ws, uri, inheritedPosition, true)),
+    ).toEqual(baseRefs);
+    const overrideStaticPosition = offsetToPosition(
+      text,
+      text.indexOf('$OverrideHost:baseField', overrideStart) +
+        '$OverrideHost:'.length +
+        1,
+    );
+    const overrideRefs = refSummary(
+      getReferences(ws, uri, overrideStaticPosition, true),
+    );
+    expect(overrideRefs).toEqual(
+      [
+        `hosts.p:${overrideDeclaration}:$.baseField`,
+        `hosts.p:${overrideStaticLine}:baseField`,
+        `hosts.p:${overrideUsageLine}:baseField`,
+      ].sort(),
+    );
+    // References показывают выигравший binding override, а rename по r3/r4
+    // дополнительно обновляет одноимённые объявления предков.
+    expect(
+      refSummary(
+        getReferences(
+          ws,
+          uri,
+          offsetToPosition(text, overrideUsage + '$self.'.length),
+          true,
+        ),
+      ),
+    ).toEqual(overrideRefs);
+
+    for (const name of ['shared', 'run', 'linked', 'plain', 'staticThing']) {
+      expect(getRenameEdits(ws, uri, inheritedPosition, name)).toEqual({
+        error: 'Имя уже занято в области видимости',
+      });
+    }
+  });
+
+  it('keeps explicit @GET_ property priority over exported field in references', () => {
+    const { ws, paths } = setupProject({
+      'host.p': [
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.field[secret]]]',
+        '  $self.secret[1]',
+        '',
+        '@GET_field[]',
+        '  $result[1]',
+        '',
+        '@run[]',
+        '  $result[$self.field]',
+        '  $result2[$Host:field]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['host.p']!;
+    const text = fs.readFileSync(file, 'utf8');
+    const uri = uriOf(file);
+    const summary = (locations: ReturnType<typeof getReferences>) =>
+      locations
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          return `${location.range.start.line}:${rangeText(target.text, location.range)}`;
+        })
+        .sort();
+    const staticPosition = offsetToPosition(
+      text,
+      text.indexOf('$Host:field') + '$Host:'.length + 1,
+    );
+    const selfUsageLine = offsetToPosition(
+      text,
+      text.indexOf('$self.field'),
+    ).line;
+    const staticUsageLine = offsetToPosition(
+      text,
+      text.indexOf('$Host:field'),
+    ).line;
+    const getterLine = offsetToPosition(text, text.indexOf('@GET_field')).line;
+    expect(summary(getReferences(ws, uri, staticPosition, true))).toEqual(
+      [
+        `${getterLine}:GET_field`,
+        `${selfUsageLine}:field`,
+        `${staticUsageLine}:field`,
+      ].sort(),
+    );
+    const declarationNameOffset = text.indexOf('$.field') + '$.'.length;
+    const declarationPosition = offsetToPosition(text, declarationNameOffset + 1);
+    expect(getPrepareRename(ws, uri, declarationPosition)).toEqual({
+      range: {
+        start: offsetToPosition(text, declarationNameOffset),
+        end: offsetToPosition(text, declarationNameOffset + 'field'.length),
+      },
+      placeholder: 'field',
+    });
+    expect(summary(getReferences(ws, uri, declarationPosition, true))).toEqual(
+      [`${offsetToPosition(text, text.indexOf('$.field')).line}:$.field`],
+    );
+    expect(getReferences(ws, uri, declarationPosition, false)).toEqual([]);
+    const declarationRenamed = getRenameEdits(
+      ws,
+      uri,
+      declarationPosition,
+      'renamedField',
+    );
+    const applied = applyRenameResult(ws, declarationRenamed).get(uri)!;
+    expect(applied).toContain('$.exportFields[$.renamedField[secret]]');
+    expect(applied).toContain('@GET_field[]');
+    expect(applied).toContain('$result[$self.field]');
+    expect(applied).toContain('$result2[$Host:field]');
+    expect(applied).not.toContain('$.field');
+  });
+
+  it('renames exported field with static assignment from static access', () => {
+    const { ws, paths } = setupProject({
+      'host.p': [
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.f[secret]]]',
+        '',
+        '@init[]',
+        '  $Host:f[1]',
+        '',
+        '@run[]',
+        '  $self.f[2]',
+        '  $result[$Host:f]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['host.p']!;
+    const text = fs.readFileSync(file, 'utf8');
+    const uri = uriOf(file);
+    const staticNameOffset = text.indexOf('$Host:f') + '$Host:'.length;
+    const staticPosition = offsetToPosition(text, staticNameOffset + 1);
+    expect(getPrepareRename(ws, uri, staticPosition)).toEqual({
+      range: {
+        start: offsetToPosition(text, staticNameOffset),
+        end: offsetToPosition(text, staticNameOffset + 'f'.length),
+      },
+      placeholder: 'f',
+    });
+    const renamed = getRenameEdits(ws, uri, staticPosition, 'g');
+    const applied = applyRenameResult(ws, renamed);
+    const hostText = applied.get(uri)!;
+    expect(hostText).toContain('$.exportFields[$.g[secret]]');
+    expect(hostText).toContain('$Host:g[1]');
+    expect(hostText).toContain('$self.g[2]');
+    expect(hostText).toContain('$result[$Host:g]');
+    expect(hostText).not.toContain('$.f');
+  });
+
+  it('renames exported field declared through chain mixin provider', () => {
+    const { ws, paths } = setupProject({
+      'pf_chain_mixin.p': [
+        '@CLASS',
+        'pfChainMixin',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.mixinField[mixinSecret]]]',
+        '',
+        '@init[]',
+        '  $self.mixinSecret[1]',
+        '',
+      ].join('\n'),
+      'host.p': [
+        '@USE',
+        'pf_chain_mixin.p',
+        '',
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.own[ownSecret]]]',
+        '',
+        '@run[]',
+        '  $result[$self.mixinField]',
+        '  $result2[$self.own]',
+        '',
+      ].join('\n'),
+    });
+    const hostFile = paths['host.p']!;
+    const mixinFile = paths['pf_chain_mixin.p']!;
+    const hostText = fs.readFileSync(hostFile, 'utf8');
+    const mixinOffset = hostText.indexOf('$self.mixinField') + '$self.'.length;
+    const mixinPosition = offsetToPosition(hostText, mixinOffset);
+    expect(getPrepareRename(ws, uriOf(hostFile), mixinPosition)).toEqual({
+      range: {
+        start: mixinPosition,
+        end: offsetToPosition(hostText, mixinOffset + 'mixinField'.length),
+      },
+      placeholder: 'mixinField',
+    });
+    const renamed = getRenameEdits(
+      ws,
+      uriOf(hostFile),
+      mixinPosition,
+      'renamedMixin',
+    );
+    const applied = applyRenameResult(ws, renamed);
+    expect(applied.get(uriOf(mixinFile))).toContain(
+      '$.exportFields[$.renamedMixin[mixinSecret]]',
+    );
+    expect(applied.get(uriOf(hostFile))).toContain('$self.renamedMixin');
+    expect(applied.get(uriOf(hostFile))).toContain('$self.own');
+  });
+
+  it('invalidates exported field declaration index after incremental edit', async () => {
+    const { ws, paths } = setupProject({
+      'host.p': [
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^pfChainMixin:mixin[$self;$.exportFields[$.field[secret]]]',
+        '  $self.secret[1]',
+        '',
+        '@run[]',
+        '  $result[$self.field]',
+        '',
+      ].join('\n'),
+    });
+    const file = paths['host.p']!;
+    const uri = uriOf(file);
+    const { project } = ws.locate(uri);
+    expect(project).toBeTruthy();
+    const currentText = () => ws.locate(uri).file?.text ?? fs.readFileSync(file, 'utf8');
+    const refsAt = (needle: string, delta: number) => {
+      const text = currentText();
+      return getReferences(
+        ws,
+        uri,
+        offsetToPosition(text, text.indexOf(needle) + delta),
+        true,
+      )
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          return `${location.range.start.line}:${rangeText(target.text, location.range)}`;
+        })
+        .sort();
+    };
+    const original = fs.readFileSync(file, 'utf8');
+    expect(refsAt('$self.field', '$self.'.length)).toEqual(
+      ['7:$.field', '11:field'].sort(),
+    );
+
+    const shifted = original.replace('@CLASS\nHost\n', '@CLASS\nHost\n# shifted\n');
+    const rebuildsBeforeShift = project!.getStats().metadataRebuilds;
+    await ws.updateOpenDocumentAsync(
+      uri,
+      shifted,
+      parse(shifted, { file }),
+      undefined,
+      false,
+    );
+    expect(project!.getStats().metadataRebuilds).toBe(rebuildsBeforeShift);
+    const shiftedRefs = refsAt('$self.field', '$self.'.length);
+    expect(shiftedRefs).toEqual(['8:$.field', '12:field'].sort());
+    await ws.refreshMetadataAsync();
+    expect(refsAt('$self.field', '$self.'.length)).toEqual(shiftedRefs);
+
+    const renamed = shifted
+      .replace('$.exportFields[$.field[secret]]', '$.exportFields[$.next[secret]]')
+      .replace('$self.field', '$self.next');
+    await ws.updateOpenDocumentAsync(
+      uri,
+      renamed,
+      parse(renamed, { file }),
+      undefined,
+      false,
+    );
+    const renamedRefs = refsAt('$self.next', '$self.'.length);
+    expect(renamedRefs).toEqual(['8:$.next', '12:next'].sort());
+    await ws.refreshMetadataAsync();
+    expect(refsAt('$self.next', '$self.'.length)).toEqual(renamedRefs);
+  });
+
   it('does not treat BASE or CLASS keywords as static field class references', () => {
     const { ws, paths } = setupProject({
       'classes.p': [

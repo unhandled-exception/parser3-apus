@@ -3,9 +3,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { offsetToPosition, parse } from '@parser3-apus/parser';
+import { offsetToPosition, parse, positionToOffset } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
-import { SymbolKind } from 'vscode-languageserver/node';
+import { SymbolKind, type Location } from 'vscode-languageserver/node';
 import {
   WorkspaceManager,
   getDefinition,
@@ -1239,6 +1239,161 @@ describe('navigation', () => {
     });
     expect(links.some((l) => l.target === uriOf(pathOnly))).toBe(true);
     expect(links.some((l) => l.target === uriOf(classOnly))).toBe(true);
+  });
+
+  it('F18b: resolves references on assignModule classDef, path and module name', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const write = (relative: string, text: string): string => {
+      const file = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    };
+    const moduleImpl = write(
+      'models/alpha_target.p',
+      ['@CLASS', 'ModImpl', '', '@run[]', '  $result[ok]', ''].join('\n'),
+    );
+    const otherImpl = write(
+      'other/alpha_target.p',
+      ['@CLASS', 'OtherImpl', '', '@run[]', '  $result[ok]', ''].join('\n'),
+    );
+    const host = write(
+      'host.p',
+      [
+        '@USE',
+        'models/alpha_target.p',
+        '',
+        '@CLASS',
+        'Host',
+        '',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@create[]',
+        '  ^self.assignModule[first;models/alpha_target.p@ModImpl]',
+        '  ^self.assignModule[second;models/alpha_target.p]',
+        '  ^sink[models/alpha_target.p@ModImpl]',
+        '  ^otherSink[other/alpha_target.p@OtherImpl]',
+        '',
+        '@run[]',
+        '  $result[^self.first.run[]]',
+        '  $result2[$self.first.name]',
+        '',
+      ].join('\n'),
+    );
+    const ws = openWorkspace(dir, cfg);
+    const hostText = fs.readFileSync(host, 'utf8');
+    const moduleText = fs.readFileSync(moduleImpl, 'utf8');
+    const offsetOfOccurrence = (text: string, needle: string, occurrence: number): number => {
+      let index = -1;
+      for (let i = 0; i <= occurrence; i++) {
+        index = text.indexOf(needle, index + 1);
+        if (index < 0) throw new Error(`needle not found: ${needle}`);
+      }
+      return index;
+    };
+    const locationKey = (
+      file: string,
+      text: string,
+      offset: number,
+      length: number,
+    ): string => {
+      const start = offsetToPosition(text, offset);
+      const end = offsetToPosition(text, offset + length);
+      const target = ws.findFileByUri(uriOf(file))!;
+      return `${path.basename(target.path)}:${start.line}:${start.character}-${end.line}:${end.character}`;
+    };
+    const refKeys = (locations: Location[]): string[] =>
+      locations
+        .map((location) => {
+          const target = ws.findFileByUri(location.uri)!;
+          return `${path.basename(target.path)}:${location.range.start.line}:${location.range.start.character}-${location.range.end.line}:${location.range.end.character}`;
+        })
+        .sort();
+    const uniqueCount = (locations: Location[]): number =>
+      new Set(refKeys(locations)).size;
+
+    const modulePath = 'models/alpha_target.p';
+    const expectedPathKeys = [1, 2, 3]
+      .map((occurrence) =>
+        locationKey(
+          host,
+          hostText,
+          offsetOfOccurrence(hostText, modulePath, occurrence),
+          modulePath.length,
+        ),
+      )
+      .sort();
+    const pathRefs = refs(ws, host, modulePath, 1, 2);
+    expect(refKeys(pathRefs)).toEqual(expectedPathKeys);
+    expect(uniqueCount(pathRefs)).toBe(pathRefs.length);
+    const literalPathRefs = refs(ws, host, modulePath, 3, 2);
+    expect(refKeys(literalPathRefs)).toEqual(expectedPathKeys);
+    expect(
+      refKeys(
+        getReferences(
+          ws,
+          uriOf(host),
+          posOf(host, modulePath, 1, 2),
+          false,
+        ),
+      ),
+    ).toEqual(expectedPathKeys);
+    expect(pathRefs.some((location) => location.uri === uriOf(otherImpl))).toBe(false);
+
+    const expectedClassKeys = [
+      locationKey(moduleImpl, moduleText, moduleText.indexOf('ModImpl'), 'ModImpl'.length),
+      ...[0, 1].map((occurrence) =>
+        locationKey(
+          host,
+          hostText,
+          offsetOfOccurrence(hostText, '@ModImpl', occurrence) + 1,
+          'ModImpl'.length,
+        ),
+      ),
+    ].sort();
+    const classRefs = refs(ws, host, '@ModImpl', 0, 2);
+    expect(refKeys(classRefs)).toEqual(expectedClassKeys);
+    expect(uniqueCount(classRefs)).toBe(classRefs.length);
+    expect(refKeys(refs(ws, host, '@ModImpl', 1, 2))).toEqual(expectedClassKeys);
+
+    const expectedNameKeys = [0, 1, 2]
+      .map((occurrence) =>
+        locationKey(
+          host,
+          hostText,
+          offsetOfOccurrence(hostText, 'first', occurrence),
+          'first'.length,
+        ),
+      )
+      .sort();
+    const nameRefs = refs(ws, host, 'first;', 0, 0);
+    expect(refKeys(nameRefs)).toEqual(expectedNameKeys);
+    expect(uniqueCount(nameRefs)).toBe(nameRefs.length);
+    expect(
+      refKeys(
+        getReferences(
+          ws,
+          uriOf(host),
+          offsetToPosition(
+            hostText,
+            offsetOfOccurrence(hostText, 'first', 1) + 1,
+          ),
+          true,
+        ),
+      ),
+    ).toEqual(expectedNameKeys);
+    const declarationKey = locationKey(
+      host,
+      hostText,
+      offsetOfOccurrence(hostText, 'first', 0),
+      'first'.length,
+    );
+    const withoutDecl = getReferences(ws, uriOf(host), posOf(host, 'first;', 0, 0), false);
+    expect(refKeys(withoutDecl)).toEqual(
+      expectedNameKeys.filter((key) => key !== declarationKey),
+    );
   });
 
   it('F19: resolves core via pfModelChainMixin and builds root models from assignModule', () => {

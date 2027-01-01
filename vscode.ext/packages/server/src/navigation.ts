@@ -2,15 +2,21 @@ import {
   CallSite,
   MethodDeclaration,
   Range,
+  StaticFieldOccurrence,
   VariableOccurrence,
   positionToOffset,
 } from '@parser3-apus/parser';
 import {
+  ChainModuleBinding,
+  ExportedFieldBinding,
   IndexedFile,
   ProjectIndex,
   StaticFieldTarget,
   TextRangeLocation,
   WorkspaceManager,
+  exportedFieldBindingKey,
+  exportedFieldResolution,
+  exportedFieldWinner,
   locationAt,
   staticFieldPropertyResolution,
   staticValueClasses,
@@ -147,6 +153,74 @@ function modulePropertyLocations(
     locations.push(locationAt(decl.file, decl.decl.nameRange));
   }
   return locations;
+}
+
+function classDefPathReferences(
+  project: ProjectIndex,
+  targetPath: string,
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] {
+  // Путь ссылается на файл, а не на объявление символа, поэтому includeDeclaration
+  // не фильтрует path-локации.
+  const locations: TextRangeLocation[] = [];
+  const sources = [
+    ...project
+      .getModuleBindings(isCancelled)
+      .map((binding) => ({ file: binding.file, classDef: binding.classDef })),
+    ...project
+      .getClassDefLiterals(isCancelled)
+      .map((literal) => ({ file: literal.file, classDef: literal.classDef })),
+  ];
+  for (const { file, classDef } of sources) {
+    if (isCancelled?.()) return [];
+    if (classDef?.targetPath === targetPath && classDef.pathRange) {
+      locations.push(locationAt(file, classDef.pathRange));
+    }
+  }
+  return dedupeLocations(locations);
+}
+
+function moduleBindingReferences(
+  project: ProjectIndex,
+  target: ChainModuleBinding,
+  includeDeclaration: boolean,
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] {
+  const locations: TextRangeLocation[] = [];
+  if (includeDeclaration) locations.push(locationAt(target.file, target.range));
+  for (const candidateFile of project.getFiles()) {
+    if (isCancelled?.()) return [];
+    for (const occurrence of candidateFile.parse.symbols.variables) {
+      if (occurrence.rawName !== 'self' || occurrence.propertyChain.length === 0) continue;
+      const range = occurrence.propertyNameRanges[0];
+      const name = occurrence.propertyChain[0];
+      if (!range || !name) continue;
+      if (project.isDynamicOffset(candidateFile, range.start)) continue;
+      const className = classNameAt(candidateFile.parse, occurrence.range.start);
+      const binding = project.findModuleBinding(className, name);
+      if (binding === target) locations.push(locationAt(candidateFile, range));
+    }
+    for (const call of candidateFile.parse.symbols.calls) {
+      if (call.staticField || !call.receiverSegments) continue;
+      if (call.receiverSegments.length === 1 && call.receiverRange) {
+        const resolution = project.resolveBareReceiverProperty(candidateFile, call);
+        if (resolution?.modules.some((entry) => entry.binding === target)) {
+          locations.push(locationAt(candidateFile, call.receiverRange));
+        }
+        continue;
+      }
+      if (call.receiverSegments.length < 2) continue;
+      const resolved = project.resolveChainPropertyTargets(candidateFile, call, 1);
+      if (!resolved.some((entry) => entry.binding === target)) continue;
+      const range = call.receiverRange;
+      const segment = call.receiverSegments[1];
+      if (!range || !segment) continue;
+      const start = candidateFile.text.indexOf(segment, range.start);
+      if (start < 0) continue;
+      locations.push(locationAt(candidateFile, { start, end: start + segment.length }));
+    }
+  }
+  return dedupeLocations(locations);
 }
 
 function coreDefinitionLocations(project: ProjectIndex): TextRangeLocation[] {
@@ -747,6 +821,7 @@ function collectResolutionReferences(
         ) {
           continue;
         }
+        if (project.findExportedFieldDeclarationAt(file, range.start)) continue;
         const candidate = project.resolveVariablePropertySegment(file, occurrence, i);
         if (!resolutionMatches(project, resolution, candidate)) continue;
         locations.push(locationAt(file, range));
@@ -775,6 +850,27 @@ function collectResolutionReferences(
       const candidate = project.resolveBareReceiverProperty(file, call);
       if (!candidate || !resolutionMatches(project, resolution, candidate)) continue;
       locations.push(locationAt(file, call.receiverRange));
+    }
+    if (resolution.exportedFields.length > 0) {
+      const exportedIds = new Set(resolution.exportedFields.map(exportedFieldBindingKey));
+      const matchesExported = (target: StaticFieldTarget | undefined): boolean => {
+        const winner = exportedFieldWinner(target);
+        return winner ? exportedIds.has(exportedFieldBindingKey(winner)) : false;
+      };
+      const visitStatic = (occurrence: StaticFieldOccurrence, range: Range): void => {
+        if (occurrence.dynamic || !occurrence.fieldName) return;
+        if (project.isDynamicOffset(file, occurrence.range.start)) return;
+        if (!matchesExported(project.resolveStaticField(file, occurrence))) return;
+        locations.push(locationAt(file, range));
+      };
+      for (const occurrence of file.parse.symbols.staticFields) {
+        if (!occurrence.fieldRange) continue;
+        visitStatic(occurrence, occurrence.fieldRange);
+      }
+      for (const occurrence of file.parse.symbols.variables) {
+        const synthetic = project.staticFieldFromClassVariable(file, occurrence);
+        if (synthetic?.fieldRange) visitStatic(synthetic, synthetic.fieldRange);
+      }
     }
   }
   return dedupeLocations(locations);
@@ -840,6 +936,21 @@ function staticFieldDefinitionsAt(
   );
 }
 
+function collectExportedResolutionReferences(
+  project: ProjectIndex,
+  winner: ExportedFieldBinding,
+  includeDeclaration: boolean,
+  isCancelled?: CancellationCheck,
+): TextRangeLocation[] {
+  return collectResolutionReferences(
+    project,
+    undefined,
+    exportedFieldResolution([winner]),
+    includeDeclaration,
+    isCancelled,
+  );
+}
+
 function staticFieldReferencesAt(
   project: ProjectIndex,
   file: IndexedFile,
@@ -888,6 +999,15 @@ function staticFieldReferencesAt(
   }
   const target = project.resolveStaticField(file, hit.occurrence);
   if (!target) return [];
+  const winner = exportedFieldWinner(target);
+  if (winner && target.assignments.length === 0) {
+    return collectExportedResolutionReferences(
+      project,
+      winner,
+      includeDeclaration,
+      isCancelled,
+    );
+  }
   const locations: TextRangeLocation[] = [];
   const sites = project.findStaticFieldOccurrences(target, isCancelled);
   if (isCancelled?.()) return [];
@@ -915,10 +1035,15 @@ function staticFieldReferencesAt(
           isCancelled,
         ),
       );
-    } else if (includeDeclaration) {
-      for (const field of target.exportedFields) {
-        locations.push(locationAt(field.file, field.range));
-      }
+    } else if (winner) {
+      locations.push(
+        ...collectExportedResolutionReferences(
+          project,
+          winner,
+          includeDeclaration,
+          isCancelled,
+        ),
+      );
     }
   }
   return locations;
@@ -1303,11 +1428,26 @@ function collectReferences(
       project.getTemplateContextReferenceLocations(templateSymbol.key, includeDeclaration),
     );
   }
-  if (project.findModuleClassDefAt(file, offset)) return [];
+  const pathReferences = (targetPath: string | undefined): TextRangeLocation[] =>
+    targetPath ? classDefPathReferences(project, targetPath, isCancelled) : [];
+  const moduleDef = project.findModuleClassDefAt(file, offset);
+  if (moduleDef) {
+    const binding = moduleDef.binding;
+    if (moduleDef.part === 'class') {
+      return classReferences(project, [binding.className], includeDeclaration, isCancelled);
+    }
+    if (moduleDef.part === 'path') {
+      return pathReferences(binding.classDef?.targetPath);
+    }
+    return moduleBindingReferences(project, binding, includeDeclaration, isCancelled);
+  }
   const literalHit = project.findClassDefLiteralAt(file, offset);
   if (literalHit) {
     if (literalHit.part === 'class') {
       return classReferences(project, [literalHit.literal.classDef.className], includeDeclaration, isCancelled);
+    }
+    if (literalHit.part === 'path') {
+      return pathReferences(literalHit.literal.classDef.targetPath);
     }
     return [];
   }
@@ -1373,6 +1513,18 @@ function collectReferences(
       ),
     );
   }
+  const exportedDeclaration = project.findExportedFieldDeclarationAt(file, offset);
+  if (exportedDeclaration) {
+    return dedupeLocations(
+      collectResolutionReferences(
+        project,
+        index,
+        exportedFieldResolution([exportedDeclaration]),
+        includeDeclaration,
+        isCancelled,
+      ),
+    );
+  }
   const hashDeclaration = project.findHashKeyDeclarationAt(file, offset);
   if (hashDeclaration) {
     const variableIndex = index ?? buildVariableIndex(project, isCancelled);
@@ -1411,42 +1563,12 @@ function collectReferences(
   }
   const moduleProperty = moduleVariablePropertyAt(project, file, offset);
   if (moduleProperty?.binding) {
-    const target = moduleProperty.binding;
-    const locations: TextRangeLocation[] = [];
-    if (includeDeclaration) locations.push(locationAt(target.file, target.range));
-    for (const candidateFile of project.getFiles()) {
-      if (isCancelled?.()) return [];
-      for (const occurrence of candidateFile.parse.symbols.variables) {
-        if (occurrence.rawName !== 'self' || occurrence.propertyChain.length === 0) continue;
-        const range = occurrence.propertyNameRanges[0];
-        const name = occurrence.propertyChain[0];
-        if (!range || !name) continue;
-        if (project.isDynamicOffset(candidateFile, range.start)) continue;
-        const className = classNameAt(candidateFile.parse, occurrence.range.start);
-        const binding = project.findModuleBinding(className, name);
-        if (binding === target) locations.push(locationAt(candidateFile, range));
-      }
-      for (const call of candidateFile.parse.symbols.calls) {
-        if (call.staticField || !call.receiverSegments) continue;
-        if (call.receiverSegments.length === 1 && call.receiverRange) {
-          const resolution = project.resolveBareReceiverProperty(candidateFile, call);
-          if (resolution?.modules.some((entry) => entry.binding === target)) {
-            locations.push(locationAt(candidateFile, call.receiverRange));
-          }
-          continue;
-        }
-        if (call.receiverSegments.length < 2) continue;
-        const resolved = project.resolveChainPropertyTargets(candidateFile, call, 1);
-        if (!resolved.some((entry) => entry.binding === target)) continue;
-        const range = call.receiverRange;
-        const segment = call.receiverSegments[1];
-        if (!range || !segment) continue;
-        const start = candidateFile.text.indexOf(segment, range.start);
-        if (start < 0) continue;
-        locations.push(locationAt(candidateFile, { start, end: start + segment.length }));
-      }
-    }
-    return dedupeLocations(locations);
+    return moduleBindingReferences(
+      project,
+      moduleProperty.binding,
+      includeDeclaration,
+      isCancelled,
+    );
   }
   const propertyHit = variablePropertyAt(file, offset);
   if (propertyHit) {

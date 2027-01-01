@@ -815,6 +815,138 @@ describe('core option resolution hot path', () => {
   });
 });
 
+describe('assignModule and exported fields hot path', () => {
+  it('resolves assignModule references and exported field rename without extra scans', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(path.join(dir, 'models'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'models', 'mod.p'),
+      ['@CLASS', 'ModImpl', '', '@run[]', '  $result[ok]', ''].join('\n'),
+    );
+    const fillerFields = Array.from(
+      { length: 100 },
+      (_, index) => `    $.field${index}[]`,
+    ).join('\n');
+    for (let i = 0; i < 21; i++) {
+      fs.writeFileSync(
+        path.join(dir, `filler${i}.p`),
+        [
+          '@CLASS',
+          `Filler${i}`,
+          '',
+          '@OPTIONS',
+          'locals',
+          '',
+          '@create[]',
+          '  ^self.addFields[',
+          fillerFields,
+          '  ]',
+          '',
+        ].join('\n'),
+      );
+    }
+    const hostPath = path.join(dir, 'host.p');
+    const hostText = [
+      '@USE',
+      'models/mod.p',
+      '',
+      '@CLASS',
+      'Host',
+      '',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@create[]',
+      '  ^pfChainMixin:mixin[$self;$.exportFields[$.tenant[secret]]]',
+      '  ^self.assignModule[first;models/mod.p@ModImpl]',
+      '  ^sink[models/mod.p@ModImpl]',
+      '',
+      '@run[]',
+      '  $result[$self.tenant]',
+      '  $result2[^self.first.run[]]',
+      '  $result3[$Host:tenant]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(hostPath, hostText);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = new WorkspaceManager([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    expect(project.getOrmFieldDeclarations().length).toBeGreaterThan(2000);
+    const hostFile = project.getFile(hostPath)!;
+    const uri = pathToFileURL(hostPath).href;
+    const positionOf = (needle: string, delta = 0) =>
+      offsetToPosition(hostFile.text, hostFile.text.indexOf(needle) + delta);
+    const before = project.getStats();
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getModuleBindings = vi.spyOn(project, 'getModuleBindings');
+    const getClassDefLiterals = vi.spyOn(project, 'getClassDefLiterals');
+    try {
+      const pathRefs = getReferences(
+        workspace,
+        uri,
+        positionOf('first;models/mod.p', 'first;'.length + 2),
+        true,
+      );
+      expect(pathRefs).toHaveLength(2);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getModuleBindings).toHaveBeenCalled();
+      expect(getClassDefLiterals).toHaveBeenCalledTimes(1);
+
+      getFiles.mockClear();
+      const nameRefs = getReferences(
+        workspace,
+        uri,
+        positionOf('first;'),
+        true,
+      );
+      expect(nameRefs.length).toBeGreaterThanOrEqual(2);
+      expect(getFiles).toHaveBeenCalledTimes(1);
+
+      getFiles.mockClear();
+      const exportedRefs = getReferences(
+        workspace,
+        uri,
+        positionOf('$self.tenant', '$self.'.length),
+        true,
+      );
+      expect(exportedRefs).toHaveLength(3);
+      expect(getFiles).toHaveBeenCalledTimes(2);
+      expect(project.getStats()).toEqual(before);
+
+      getFiles.mockClear();
+      const renamePosition = positionOf('$self.tenant', '$self.'.length);
+      const rename = getRenameEdits(
+        workspace,
+        uri,
+        renamePosition,
+        'newTenant',
+      );
+      expect('edit' in rename).toBe(true);
+      expect(getFiles).toHaveBeenCalledTimes(3);
+      expect(project.getStats()).toEqual(before);
+
+      getFiles.mockClear();
+      const repeatedRename = getRenameEdits(
+        workspace,
+        uri,
+        renamePosition,
+        'newTenantAgain',
+      );
+      expect('edit' in repeatedRename).toBe(true);
+      expect(getFiles).toHaveBeenCalledTimes(3);
+      expect(project.getStats()).toEqual(before);
+    } finally {
+      getFiles.mockRestore();
+      getModuleBindings.mockRestore();
+      getClassDefLiterals.mockRestore();
+    }
+  });
+});
+
 describe('conditional constructor field hot path', () => {
   it('completes field methods without metadata rebuilds or project scans', async () => {
     const parent = tmpDir();

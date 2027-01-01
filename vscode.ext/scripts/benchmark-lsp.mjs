@@ -202,6 +202,28 @@ function createSyntheticWorkspace() {
     'src/models/bench_core.p',
     ['@CLASS', 'BenchCore', '@ping[]', '  $result[ok]', ''].join('\n'),
   );
+
+  const moduleHostPath = path.join(root, 'src/module_host.p');
+  writeFile(
+    root,
+    'src/module_host.p',
+    [
+      '@CLASS',
+      'ModuleHost',
+      '',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@create[]',
+      '  ^pfChainMixin:mixin[$self;$.exportFields[$.exported[secret]]]',
+      '  ^self.assignModule[coreMod;models/bench_core.p@BenchCore]',
+      '',
+      '@run[]',
+      '  $result[^self.coreMod.ping[]]',
+      '  $result2[$self.exported]',
+      '',
+    ].join('\n'),
+  );
   const passThroughCalls = [];
   for (let i = 0; i < 20; i++) {
     passThroughCalls.push('  ^self.consume[$lForward]', '  ^self.acceptExtra[$lForward]');
@@ -345,6 +367,7 @@ function createSyntheticWorkspace() {
     parserEdgePath: path.join(root, 'src/parser_edges.p'),
     dynamicPath: path.join(root, 'src/dynamic_paths.p'),
     commandTargetPath: path.join(root, 'src/commands/bench_command.p'),
+    moduleHostPath,
     cleanup: () => fs.rmSync(parent, { recursive: true, force: true }),
     files,
   };
@@ -1164,6 +1187,64 @@ async function main() {
       }
     }
     console.log(`workspace symbols (${symbolQuery || 'all'}): ${workspaceSymbols.length}`);
+
+    if (fixture.moduleHostPath) {
+      const moduleHostProject = workspace.findProjectForPath(fixture.moduleHostPath);
+      const moduleHostFile = moduleHostProject?.getFile(fixture.moduleHostPath);
+      if (moduleHostProject && moduleHostFile) {
+        const moduleNameOffset = moduleHostFile.text.indexOf('coreMod');
+        if (moduleNameOffset >= 0) {
+          const moduleNamePosition = offsetToPosition(moduleHostFile.text, moduleNameOffset + 1);
+          const moduleRefs = await measure(
+            'getReferences(assignModule)',
+            () => getReferences(workspace, moduleHostFile.uri, moduleNamePosition, true),
+            repeats,
+          );
+          if (moduleRefs.length === 0) {
+            throw new Error('benchmark getReferences(assignModule) returned no results');
+          }
+          console.log(`assignModule references: ${moduleRefs.length}`);
+        }
+        const exportedUsageOffset = moduleHostFile.text.indexOf('$self.exported');
+        if (exportedUsageOffset >= 0) {
+          const exportedPosition = offsetToPosition(
+            moduleHostFile.text,
+            exportedUsageOffset + '$self.'.length,
+          );
+          const exportedRefs = await measure(
+            'getReferences(exported field)',
+            () => getReferences(workspace, moduleHostFile.uri, exportedPosition, true),
+            repeats,
+          );
+          if (exportedRefs.length === 0) {
+            throw new Error('benchmark getReferences(exported field) returned no results');
+          }
+          console.log(`exported field references: ${exportedRefs.length}`);
+          const exportedRename = await measure(
+            'getRenameEdits(exported field)',
+            () =>
+              getRenameEdits(
+                workspace,
+                moduleHostFile.uri,
+                exportedPosition,
+                'renamedExported',
+              ),
+            repeats,
+          );
+          const exportedRenameEdits =
+            'edit' in exportedRename && exportedRename.edit.changes
+              ? Object.values(exportedRename.edit.changes).reduce(
+                  (sum, edits) => sum + edits.length,
+                  0,
+                )
+              : 0;
+          if (exportedRenameEdits === 0) {
+            throw new Error('benchmark getRenameEdits(exported field) returned no edits');
+          }
+          console.log(`exported field rename edits: ${exportedRenameEdits}`);
+        }
+      }
+    }
 
     if (fixture.commandTargetPath) {
       const commandProject = workspace.findProjectForPath(fixture.commandTargetPath);
