@@ -5,6 +5,7 @@ import {
   OptionEntry,
   ParseResult,
   Range,
+  VariableOccurrence,
 } from '@parser3-apus/parser';
 import { findMethod as findCatalogMethod } from '@parser3-apus/catalog';
 import { CompletionItem, CompletionItemKind } from 'vscode-languageserver/node';
@@ -1294,21 +1295,107 @@ function variableReferenceName(text: string): string | undefined {
   return match?.[1];
 }
 
+interface LocalHashPolicy {
+  variables: VariableOccurrence[];
+  calls: CallSite[];
+  eventOffsets: number[];
+  controlFlowCovers: (range: Range) => boolean;
+  callReceivesVariable: (call: CallSite, variableName: string) => number[];
+}
+
+const localHashPolicyByMethod = new WeakMap<MethodDeclaration, LocalHashPolicy>();
+
+function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHashPolicy {
+  const cached = localHashPolicyByMethod.get(method);
+  if (cached) return cached;
+  const inMethod = (start: number, end: number): boolean =>
+    start >= method.range.start && end <= method.range.end;
+  const variables = file.parse.symbols.variables.filter((variable) =>
+    inMethod(variable.range.start, variable.range.end),
+  );
+  const calls = file.parse.symbols.calls.filter((call) =>
+    inMethod(call.range.start, call.range.end),
+  );
+  const controlFlowCalls = calls.filter((call) =>
+    LOCAL_HASH_CONTROL_FLOW.has(call.methodName),
+  );
+  const coverageCache = new Map<number, boolean>();
+  const controlFlowCovers = (range: Range): boolean => {
+    let covered = coverageCache.get(range.start);
+    if (covered === undefined) {
+      covered = controlFlowCalls.some(
+        (call) => call.range.start <= range.start && call.range.end >= range.end,
+      );
+      coverageCache.set(range.start, covered);
+    }
+    return covered;
+  };
+  const callReceivesVariable = (call: CallSite, variableName: string): number[] => {
+    const indices: number[] = [];
+    for (const parameter of call.parameters) {
+      if (parameter.syntax === 'curly') continue;
+      if (isRenderHashArgument(call, parameter.index)) continue;
+      const argumentText = file.text.slice(parameter.range.start, parameter.range.end).trim();
+      if (parseSimpleVariableName(argumentText) === variableName) {
+        indices.push(parameter.index);
+      }
+    }
+    return indices;
+  };
+  const localNames = new Set<string>();
+  const events = new Set<number>();
+  for (const variable of variables) {
+    if (
+      variable.kind === 'write' &&
+      variable.propertyChain.length === 0 &&
+      variable.rawName !== 'self' &&
+      variable.rawName !== 'this'
+    ) {
+      localNames.add(variable.rawName);
+      events.add(variable.range.start);
+    }
+  }
+  for (const variable of variables) {
+    if (variable.propertyChain.length > 0 && localNames.has(variable.rawName)) {
+      events.add(variable.range.start);
+    }
+  }
+  for (const call of calls) {
+    const receivesLocal = call.parameters.some((parameter) => {
+      if (parameter.syntax === 'curly' || isRenderHashArgument(call, parameter.index)) {
+        return false;
+      }
+      const name = parseSimpleVariableName(
+        file.text.slice(parameter.range.start, parameter.range.end).trim(),
+      );
+      return !!name && localNames.has(name);
+    });
+    if (receivesLocal && controlFlowCovers(call.range)) events.add(call.range.start);
+  }
+  const policy: LocalHashPolicy = {
+    variables,
+    calls,
+    eventOffsets: [...events].sort((left, right) => left - right),
+    controlFlowCovers,
+    callReceivesVariable,
+  };
+  localHashPolicyByMethod.set(method, policy);
+  return policy;
+}
+
 function computeLocalHashKeys(
   project: ProjectIndex,
   file: IndexedFile,
   method: MethodDeclaration,
   offset?: number,
 ): Map<string, OptionSet> {
-  const inMethod = (range: Range): boolean =>
-    range.start >= method.range.start &&
-    range.end <= method.range.end &&
-    (offset === undefined || range.start < offset);
-  const variables = file.parse.symbols.variables.filter((variable) => inMethod(variable.range));
-  const allCalls = file.parse.symbols.calls.filter(
-    (call) => call.range.start >= method.range.start && call.range.end <= method.range.end,
+  const policy = localHashPolicy(file, method);
+  const variables = policy.variables.filter(
+    (variable) => offset === undefined || variable.range.start < offset,
   );
-  const calls = allCalls.filter((call) => offset === undefined || call.range.start < offset);
+  const calls = policy.calls.filter(
+    (call) => offset === undefined || call.range.start < offset,
+  );
   const writes = variables.filter(
     (variable) =>
       variable.kind === 'write' &&
@@ -1474,32 +1561,6 @@ function computeLocalHashKeys(
     }
     if (!changed) break;
   }
-  const controlFlowCalls = allCalls.filter((call) =>
-    LOCAL_HASH_CONTROL_FLOW.has(call.methodName),
-  );
-  const coverageCache = new Map<number, boolean>();
-  const controlFlowCovers = (range: Range): boolean => {
-    let covered = coverageCache.get(range.start);
-    if (covered === undefined) {
-      covered = controlFlowCalls.some(
-        (call) => call.range.start <= range.start && call.range.end >= range.end,
-      );
-      coverageCache.set(range.start, covered);
-    }
-    return covered;
-  };
-  const callReceivesVariable = (call: CallSite, variableName: string): number[] => {
-    const indices: number[] = [];
-    for (const parameter of call.parameters) {
-      if (parameter.syntax === 'curly') continue;
-      if (isRenderHashArgument(call, parameter.index)) continue;
-      const argumentText = file.text.slice(parameter.range.start, parameter.range.end).trim();
-      if (parseSimpleVariableName(argumentText) === variableName) {
-        indices.push(parameter.index);
-      }
-    }
-    return indices;
-  };
   for (const [name, state] of states) {
     if (!state.touched) continue;
     let open = false;
@@ -1507,7 +1568,7 @@ function computeLocalHashKeys(
       if (write.rawName !== name) continue;
       if (
         hasDynamicLocalKeyAccess(file, write) ||
-        controlFlowCovers(write.range)
+        policy.controlFlowCovers(write.range)
       ) {
         open = true;
       }
@@ -1515,13 +1576,16 @@ function computeLocalHashKeys(
     for (const variable of variables) {
       if (variable.rawName !== name) continue;
       if (hasDynamicLocalKeyAccess(file, variable)) open = true;
-      if (variable.propertyChain.length > 0 && controlFlowCovers(variable.range)) {
+      if (
+        variable.propertyChain.length > 0 &&
+        policy.controlFlowCovers(variable.range)
+      ) {
         open = true;
       }
     }
     for (const call of calls) {
-      if (callReceivesVariable(call, name).length === 0) continue;
-      if (controlFlowCovers(call.range)) open = true;
+      if (policy.callReceivesVariable(call, name).length === 0) continue;
+      if (policy.controlFlowCovers(call.range)) open = true;
     }
     if (open) state.open = true;
   }
@@ -1546,59 +1610,8 @@ function computeLocalHashKeys(
   return result;
 }
 
-const localHashEventsByMethod = new WeakMap<MethodDeclaration, number[]>();
-
 function localHashEventOffsets(file: IndexedFile, method: MethodDeclaration): number[] {
-  const cached = localHashEventsByMethod.get(method);
-  if (cached) return cached;
-  const inMethod = (start: number, end: number): boolean =>
-    start >= method.range.start && end <= method.range.end;
-  const variables = file.parse.symbols.variables.filter((variable) =>
-    inMethod(variable.range.start, variable.range.end),
-  );
-  const localNames = new Set<string>();
-  const events = new Set<number>();
-  for (const variable of variables) {
-    if (
-      variable.kind === 'write' &&
-      variable.propertyChain.length === 0 &&
-      variable.rawName !== 'self' &&
-      variable.rawName !== 'this'
-    ) {
-      localNames.add(variable.rawName);
-      events.add(variable.range.start);
-    }
-  }
-  for (const variable of variables) {
-    if (variable.propertyChain.length > 0 && localNames.has(variable.rawName)) {
-      events.add(variable.range.start);
-    }
-  }
-  const allCalls = file.parse.symbols.calls.filter((call) =>
-    inMethod(call.range.start, call.range.end),
-  );
-  const controlFlowCalls = allCalls.filter((call) =>
-    LOCAL_HASH_CONTROL_FLOW.has(call.methodName),
-  );
-  const controlFlowCovers = (range: Range): boolean =>
-    controlFlowCalls.some(
-      (call) => call.range.start <= range.start && call.range.end >= range.end,
-    );
-  for (const call of allCalls) {
-    const receivesLocal = call.parameters.some((parameter) => {
-      if (parameter.syntax === 'curly' || isRenderHashArgument(call, parameter.index)) {
-        return false;
-      }
-      const name = parseSimpleVariableName(
-        file.text.slice(parameter.range.start, parameter.range.end).trim(),
-      );
-      return !!name && localNames.has(name);
-    });
-    if (receivesLocal && controlFlowCovers(call.range)) events.add(call.range.start);
-  }
-  const sorted = [...events].sort((left, right) => left - right);
-  localHashEventsByMethod.set(method, sorted);
-  return sorted;
+  return localHashPolicy(file, method).eventOffsets;
 }
 
 export function localHashStateOffset(
