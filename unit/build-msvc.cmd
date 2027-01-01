@@ -218,6 +218,53 @@ link /nologo /OUT:build\test_sha2_unrolled.exe build\pa_sha2_uni.obj build\test_
 if errorlevel 1 exit /b 1
 build\test_sha2_unrolled.exe
 if errorlevel 1 exit /b 1
+rem Автономный стенд строкового ядра: настоящие исходники Parser3 (String,
+rem charset, CORD, untaint) с PA_DEBUG_DISABLE_GC, unit-конфигом и стабом pcre2.
+set "STRING_INCLUDES=%INCLUDES% /Iparser3\src\main /Iparser3\src\types /Iparser3\src\sql /Iparser3\src\lib\punycode /Iparser3\src\lib\cord\include /Iunit\config"
+set "STRING_CORE_DEFINES=/DHAVE_CONFIG_H /DWIN32 /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /DPA_DEBUG_DISABLE_GC /DPCRE2_STATIC"
+set "STRING_CORE_CXX_FLAGS=/nologo /c /TP /EHsc /std:c++17 /O2 /W3 /Gy /utf-8 %STRING_INCLUDES% %STRING_CORE_DEFINES%"
+set "STRING_CORE_C_FLAGS=/nologo /c /TC /O2 /W3 /Gy /utf-8 %STRING_INCLUDES% %STRING_CORE_DEFINES%"
+set "STRING_CORE_OBJ=build\pa_string.obj build\pa_charset.obj build\pa_charsets.obj build\untaint.obj build\pa_exception.obj build\pa_common.obj build\pa_int.obj build\pa_base64.obj build\pa_threads.obj build\pa_dictionary.obj build\cordbscs.obj build\cordxtra.obj build\pa_pcre_chartables.obj build\pa_pcre_valid_utf8.obj build\pa_convert_utf.obj"
+
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\pa_string.obj parser3\src\main\pa_string.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\pa_charset.obj parser3\src\main\pa_charset.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\pa_charsets.obj parser3\src\main\pa_charsets.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\untaint.obj parser3\src\main\untaint.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\pa_exception.obj parser3\src\main\pa_exception.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\pa_common.obj parser3\src\main\pa_common.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\pa_int.obj parser3\src\main\pa_int.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\pa_base64.obj parser3\src\main\pa_base64.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\pa_threads.obj parser3\src\main\pa_threads.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /Fo:build\pa_dictionary.obj parser3\src\main\pa_dictionary.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_C_FLAGS% /Fo:build\cordbscs.obj parser3\src\lib\cord\cordbscs.c
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_C_FLAGS% /Fo:build\cordxtra.obj parser3\src\lib\cord\cordxtra.c
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_C_FLAGS% /Fo:build\pa_pcre_chartables.obj parser3\src\lib\pcre\pa_pcre_chartables.c
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_C_FLAGS% /Fo:build\pa_pcre_valid_utf8.obj parser3\src\lib\pcre\pa_pcre_valid_utf8.c
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_C_FLAGS% /Fo:build\pa_convert_utf.obj parser3\src\lib\punycode\pa_convert_utf.c
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /WX /Fo:build\test_apus_string_core.obj unit\test_apus_string_core.C
+if errorlevel 1 exit /b 1
+cl %STRING_CORE_CXX_FLAGS% /WX /Fo:build\string_core_support.obj unit\string_core_support.C
+if errorlevel 1 exit /b 1
+link /nologo /OUT:build\test_apus_string_core.exe /OPT:REF build\test_apus_string_core.obj build\string_core_support.obj %STRING_CORE_OBJ%
+if errorlevel 1 exit /b 1
+build\test_apus_string_core.exe
+if errorlevel 1 exit /b 1
+
 exit /b 0
 
 :check_openssl_binary

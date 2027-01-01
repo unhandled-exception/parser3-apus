@@ -7,6 +7,17 @@
 
 ## [Не выпущено]
 
+### Добавлено
+
+- Характеризационный стенд строкового ядра `test_apus_string_core` в `unit/`
+  собирает настоящие исходники Parser3 (`String`/`Body`, `Languages`,
+  charset-ы, CORD, `untaint`, escape) с `PA_DEBUG_DISABLE_GC` и проверяет
+  матрицу языков, все 256 байт, malformed/legacy UTF-8, NUL, CORD-разрывы,
+  charset-ы, ошибки, кэши хеша и отсутствие утечек состояния. Добавлены
+  golden-тесты `apus-022`–`apus-024`, сборка в POSIX и MSVC, проверка
+  `tools/lint-apus.sh`, ASan+UBSan и локальный `make -C unit check-tsan`
+  (#766).
+
 ### Исправлено
 
 - Выход за границы кэша `CORD_chars`: `cord_chars_cache` объявлен как

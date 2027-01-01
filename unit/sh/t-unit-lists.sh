@@ -13,7 +13,7 @@ lint="$ROOT/tools/lint-apus.sh"
 make_tests=$(
 	awk '
 		/^[[:space:]]*#/ { next }
-		/^[[:space:]]*(CORE_TESTS|SIMPLE_CXX_TESTS|C_TESTS)[[:space:]]*[:+]?=/ {
+		/^[[:space:]]*(CORE_TESTS|SIMPLE_CXX_TESTS|STRING_CORE_TESTS|C_TESTS)[[:space:]]*[:+]?=/ {
 			line = $0
 			sub(/^[^=]*=/, "", line)
 			while (line ~ /\\$/) {
@@ -118,6 +118,16 @@ for source in "$ROOT"/unit/test_*.C "$ROOT"/unit/test_*.c; do
 		esac
 	fi
 	has_line "$rel" "$lint_tests" || fail "$rel is not listed in tools/lint-apus.sh"
+done
+
+# Общие вспомогательные файлы стенда должны быть перечислены во всех трёх местах.
+msvc_no_cr=$(tr -d '\r' < "$msvc")
+for support in unit/string_core_support.C; do
+	[ -f "$ROOT/$support" ] || fail "$support is missing"
+	grep -Fq "${support#unit/}" "$makefile" || fail "$support is not listed in unit/Makefile"
+	msvc_support=$(printf '%s' "$support" | tr '/' '\\')
+	printf '%s\n' "$msvc_no_cr" | grep -Fq "$msvc_support" || fail "$support is not listed in unit/build-msvc.cmd"
+	grep -Fq "$support" "$lint" || fail "$support is not listed in tools/lint-apus.sh"
 done
 
 finish unit-lists

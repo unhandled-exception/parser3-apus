@@ -59,6 +59,40 @@ CONFIG_CXXFLAGS := $(CXXFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include
 # via PA_DEBUG_DISABLE_GC and stub pa_fail_alloc in test_timer.C.
 PA_OS_CXXFLAGS := $(filter-out -Werror,$(CONFIG_CXXFLAGS)) -Wno-missing-field-initializers -Wno-narrowing -DPA_DEBUG_DISABLE_GC
 
+STRING_CORE_INCLUDES := -I$(PARSER)/src/main -I$(PARSER)/src/types -I$(PARSER)/src/classes -I$(PARSER)/src/sql -I$(PARSER)/src/lib/punycode -I$(PARSER)/src/lib/cord/include
+# vptr-санитайзер отключён: VRegex из pa_string.C не входит в цель, а RTTI
+# для него в этом линке недоступен. STL-контейнеры и std::thread в стенде
+# используют обычные new/delete; на Linux/MinGW их закрывает pa_memory.h,
+# поэтому туда добавляется string_core_alloc.C с заменой глобального allocator
+# (на macOS/MSVC pa_memory.h ловушку уже отключает).
+STRING_CORE_CXXFLAGS := $(filter-out -Werror,$(CXXFLAGS)) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include $(STRING_CORE_INCLUDES) -DPA_DEBUG_DISABLE_GC -Wno-deprecated-declarations -Wno-unused-parameter -ffunction-sections -fdata-sections -fno-sanitize=vptr
+STRING_CORE_CFLAGS := $(CFLAGS) -DHAVE_CONFIG_H -Iconfig -I$(PARSER)/src/include $(STRING_CORE_INCLUDES) -DPA_DEBUG_DISABLE_GC -ffunction-sections -fdata-sections
+STRING_CORE_LDFLAGS :=
+ifeq ($(UNAME_S),Darwin)
+STRING_CORE_LDFLAGS += -Wl,-dead_strip -pthread
+else
+STRING_CORE_LDFLAGS += -Wl,--gc-sections -pthread
+endif
+STRING_CORE_CXXFLAGS += -pthread
+# MinGW: без MS-раскладки битовых полей sizeof(Languages)==sizeof(CORD), а
+# WIN32 включает те же ветки путей, что в полной Windows-сборке.
+ifneq (,$(findstring mingw,$(TARGET_TRIPLET)))
+STRING_CORE_CXXFLAGS += -mno-ms-bitfields -DWIN32
+endif
+STRING_CORE_CXX_NAMES := pa_string pa_charset pa_charsets untaint pa_exception pa_common pa_int pa_base64 pa_threads pa_dictionary
+STRING_CORE_OBJS := $(addprefix $(BUILD)/,$(addsuffix .o,$(STRING_CORE_CXX_NAMES))) \
+	$(BUILD)/cordbscs.o $(BUILD)/cordxtra.o \
+	$(BUILD)/pa_pcre_chartables.o $(BUILD)/pa_pcre_valid_utf8.o \
+	$(BUILD)/pa_convert_utf.o
+ifneq ($(UNAME_S),Darwin)
+STRING_CORE_OBJS += $(BUILD)/string_core_alloc.o
+# Инлайновая ловушка operator new из pa_memory.h иначе подставляется в тест
+# до линковки и не даёт замене из string_core_alloc.o перехватить вызовы.
+STRING_CORE_TEST_FLAGS := -fno-inline
+else
+STRING_CORE_TEST_FLAGS :=
+endif
+
 # Add new binaries here. CORE_TESTS link pa_apus_crypto with OpenSSL;
 # simple C++ tests link only their own object; C tests (T39) go to C_TESTS.
 CORE_TESTS := test_apus_crypto test_vectors test_legacy test_wipe test_argon2 test_gost
@@ -76,7 +110,10 @@ SIMPLE_CXX_TESTS := test_framework test_apus_crypto_policy test_version test_ver
 ifneq (,$(filter Darwin Linux,$(UNAME_S)))
 SIMPLE_CXX_TESTS += test_timer
 endif
-CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS)
+# Стенд строкового ядра линкует настоящие строковые, charset-, CORD- и untaint-
+# исходники Parser3 с выключенным GC и минимальным набором заглушек.
+STRING_CORE_TESTS := test_apus_string_core
+CXX_TESTS := $(CORE_TESTS) $(SIMPLE_CXX_TESTS) $(STRING_CORE_TESTS)
 # test_sha2* pin both transform paths of the vendored upstream pa_sha2:
 # an aliasing or word-load regression in either path shows up here.
 C_TESTS := test_sha2 test_sha2_unrolled
@@ -89,11 +126,13 @@ BIN_TESTS := $(addprefix $(BIN_DIR)/,$(addsuffix $(EXEEXT),$(TESTS)))
 BENCH_BIN := $(BIN_DIR)/bench_apus_crypto$(EXEEXT)
 BENCH_ARGS ?=
 
-.PHONY: all test bench bench-build check-sanitize coverage coverage-build clean
+.PHONY: all test bench bench-build check-sanitize check-tsan coverage coverage-build clean
 
 COVERAGE_DIR ?= build-coverage
 COVERAGE_FLAGS ?= --coverage
 SANITIZE_DIR ?= build-sanitize
+TSAN_DIR ?= build-tsan
+TSAN_FLAGS ?= -fsanitize=thread -fno-omit-frame-pointer -g -O1
 
 all: $(BIN_TESTS)
 
@@ -118,6 +157,13 @@ check-sanitize:
 	$(MAKE) test BUILD=$(SANITIZE_DIR) \
 		CFLAGS="$(CFLAGS) $(SANITIZE_FLAGS)" \
 		CXXFLAGS="$(CXXFLAGS) $(SANITIZE_FLAGS)"
+
+# ThreadSanitizer — локальная проверка кэшей и конкурентности, не CI-гейт.
+check-tsan:
+	rm -rf $(TSAN_DIR)
+	$(MAKE) test BUILD=$(TSAN_DIR) \
+		CFLAGS="$(CFLAGS) $(TSAN_FLAGS)" \
+		CXXFLAGS="$(CXXFLAGS) $(TSAN_FLAGS)"
 
 coverage-build:
 	$(MAKE) test BUILD=$(COVERAGE_DIR) \
@@ -164,6 +210,9 @@ $(BIN_DIR)/test_sha2$(EXEEXT): $(BUILD)/pa_sha2.o
 $(BIN_DIR)/test_sha2_unrolled$(EXEEXT): $(BUILD)/pa_sha2_uni.o
 $(BIN_DIR)/test_timer$(EXEEXT): $(BUILD)/pa_os.o
 
+$(BIN_DIR)/test_apus_string_core$(EXEEXT): $(BUILD)/test_apus_string_core.o $(BUILD)/string_core_support.o $(STRING_CORE_OBJS) | $(BIN_DIR)
+	$(CXX) $(CXXFLAGS) $(STRING_CORE_LDFLAGS) -o $@ $(BUILD)/test_apus_string_core.o $(BUILD)/string_core_support.o $(STRING_CORE_OBJS)
+
 $(BUILD)/pa_sha2.o: $(MD5_DIR)/pa_sha2.c | $(BUILD)
 	$(CC) $(DEPFLAGS) $(SHA2_CFLAGS) -c -o $@ $<
 
@@ -181,6 +230,27 @@ $(BUILD)/pa_os.o: $(PARSER)/src/main/pa_os.C | $(BUILD)
 
 $(BUILD)/test_timer.o: test_timer.C | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CONFIG_CXXFLAGS) -DPA_DEBUG_DISABLE_GC -c -o $@ $<
+
+$(BUILD)/test_apus_string_core.o: test_apus_string_core.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(STRING_CORE_CXXFLAGS) $(STRING_CORE_TEST_FLAGS) -c -o $@ $<
+
+$(BUILD)/string_core_support.o: string_core_support.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(STRING_CORE_CXXFLAGS) -c -o $@ $<
+
+$(addprefix $(BUILD)/,$(addsuffix .o,$(STRING_CORE_CXX_NAMES))): $(BUILD)/%.o: $(PARSER)/src/main/%.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(STRING_CORE_CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/cordbscs.o $(BUILD)/cordxtra.o: $(BUILD)/%.o: $(PARSER)/src/lib/cord/%.c | $(BUILD)
+	$(CC) $(DEPFLAGS) $(STRING_CORE_CFLAGS) -c -o $@ $<
+
+$(BUILD)/pa_pcre_chartables.o $(BUILD)/pa_pcre_valid_utf8.o: $(BUILD)/%.o: $(PARSER)/src/lib/pcre/%.c | $(BUILD)
+	$(CC) $(DEPFLAGS) $(STRING_CORE_CFLAGS) -c -o $@ $<
+
+$(BUILD)/pa_convert_utf.o: $(PARSER)/src/lib/punycode/pa_convert_utf.c | $(BUILD)
+	$(CC) $(DEPFLAGS) $(STRING_CORE_CFLAGS) -c -o $@ $<
+
+$(BUILD)/string_core_alloc.o: string_core_alloc.C | $(BUILD)
+	$(CXX) $(DEPFLAGS) $(STRING_CORE_CXXFLAGS) -c -o $@ $<
 
 $(BUILD)/test_version.o: test_version.C $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 	$(CXX) $(DEPFLAGS) $(CXXFLAGS) -I$(PARSER)/src/include -c -o $@ $<
@@ -204,4 +274,4 @@ $(BUILD)/%.o: %.c $(VENDOR_OPENSSL_STAMP) | $(BUILD)
 
 # $(TESTS) clears bare test binaries left by builds before #73.
 clean:
-	rm -rf $(BUILD) build build-openssl $(SANITIZE_DIR) build-bench-openssl $(COVERAGE_DIR) $(TESTS)
+	rm -rf $(BUILD) build build-openssl $(SANITIZE_DIR) $(TSAN_DIR) build-bench-openssl $(COVERAGE_DIR) $(TESTS)

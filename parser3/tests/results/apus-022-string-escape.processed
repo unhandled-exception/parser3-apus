@@ -1,0 +1,123 @@
+Set-Cookie: cp=%u041F%u0440%u0438%u0432%u0435%u0442%20%3Ctag%3E; path=/
+Set-Cookie: gold=%u041F%u0440%u0438%u0432%u0435%u0442%20%3Ctag%3E%26%22%27%0A; path=/
+Content-Type: text/html
+Content-Length: 12033
+
+html: [Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b\;@()[]{}:#`	
+]
+<hr />
+xml: [Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b\;@()[]{}:#`	
+!!!]
+<hr />
+js: [Привет, мир! \x3Ctag\x3E\x26\x22\x27 a/b\\;@()[]{}:#`	\n\r]
+<hr />
+json: [Привет, мир! <tag>&\"' a\/b\\;@()[]{}:#`\t\n\r\b\f\u0001]
+<hr />
+uri: [%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%5C%3B%40%28%29%5B%5D%7B%7D%3A%23%60%09%0A%0D%08%0C%01]
+<hr />
+file: [Привет, мир! _3Ctag_3E&_22' a/b\;@()[]{}_3A#`	
+]
+<hr />
+regex: [Привет, мир! <tag>&"' a/b\\;@\(\)\[\]\{\}:#`	
+]
+<hr />
+parser: [Привет, мир! <tag>&^"' a/b\^;^@^(^)^[^]^{^}^:^#`	
+]
+<hr />
+header: [Привет, мир! <tag>&"' a/b\;@()[]{}:#`	  ]
+<hr />
+<hr />
+js-escape: [%u041F%u0440%u0438%u0432%u0435%u0442%2C%20%u043C%u0438%u0440%21%20%3Ctag%3E%26%22%27%20a/b%5C%3B@%28%29%5B%5D%7B%7D%3A%23%60%09%0A%0D%08%0C%01]
+<hr />
+u2028: [\u2028]
+u2029: [\u2029]
+u20-bad: [‰]
+u20-short: [�]
+<hr />
+optimized-html: [a b	c
+d ]
+optimized-as-is: [a b	c
+d ]
+optimized-xml: [a b	c
+d ]
+<hr />
+js-bad: [%80%81a%82%u0439%83%84%u20AC%85]
+html-bad: [��a�й��€�]
+<hr />
+js-legacy: [%u0000]
+html-legacy: [������]
+<hr />
+empty html: []
+empty xml: []
+empty js: []
+empty json: []
+empty uri: []
+empty file: []
+empty regex: []
+empty parser: []
+empty header: []
+<hr />
+js-u20-cord: [\u2028]
+json-u20-cord: [\u2028]
+mail: [=?UTF-8?B?0J/RgNC40LLQtdGC?=]
+<hr />
+nonutf8-js-escape: [%u0420%u045F%u0421%u0402%u0420%u0451%u0420%u0406%u0420%u00B5%u0421%u201A%20%3Ctag%3E%26%22%27%0A%09]
+nonutf8-json: [\u0420\u045F\u0421\u0402\u0420\u0451\u0420\u0406\u0420\u00B5\u0421\u201A <tag>&\"'\n\t]
+<hr />
+cookie-out: [Привет <tag>&"'
+]
+<hr />
+long-html: [Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+Привет, мир! &lt;tag&gt;&amp;&quot;&apos; a/b	
+]
+long-json: [Привет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\nПривет, мир! <tag>&\"' a\/b\t\n]
+long-uri: [%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82%2C%20%D0%BC%D0%B8%D1%80%21%20%3Ctag%3E%26%22%27%20a/b%09%0A]
+long-js: [Привет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\nПривет, мир! \x3Ctag\x3E\x26\x22\x27 a/b	\n]
+<hr />
+json-utf8-bad: [��a�\u0439��\u20AC�]
+json-utf8-leg: [\u0000]
+<hr />
+clean: [<>&"']
+<hr />
+sql-no-conn: Exception type: ,
+Source: apply-taint,
+Comment: untaint in SQL language failed - no connection specified

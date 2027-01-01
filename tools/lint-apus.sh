@@ -58,11 +58,19 @@ unit/test_digest_wipe.C
 unit/test_version.C
 unit/test_version_lto.C
 unit/bench_apus_crypto.C
-unit/test_timer.C"
+unit/test_timer.C
+unit/test_apus_string_core.C"
+STRING_CORE_LINT_SOURCES="unit/test_apus_string_core.C
+unit/string_core_support.C
+unit/string_core_alloc.C"
 CPPCHECK_FILES="$APUS_CLASS_SOURCES
 $CORE_LIB_SOURCES
 $TEST_SOURCES"
 CPPCHECK_C_FILES="unit/test_sha2.c"
+# Автономный тест строкового ядра включает настоящие заголовки Parser3 и
+# unit-конфиг (GC off, стаб pcre2.h), поэтому проверяется отдельно от crypto-тестов.
+STRING_CORE_CPPCHECK_INCLUDES="-Iparser3/src/main -Iparser3/src/types -Iparser3/src/classes -Iparser3/src/sql -Iparser3/src/lib/punycode -Iparser3/src/lib/cord/include -Iparser3/src/include"
+STRING_CORE_DEFINES="-DHAVE_CONFIG_H -Iunit/config -DPA_DEBUG_DISABLE_GC"
 
 # clang-tidy needs a full compile command; the Parser class adapter needs the
 # generated Parser3 headers, so it is linted inside the Docker build with
@@ -90,7 +98,7 @@ echo "--- cppcheck ---"
 for file in $CPPCHECK_FILES $CPPCHECK_C_FILES; do
 	echo "  $file"
 done
-CPPCHECK_FILES_NO_VERSION=$(printf '%s\n' "$CPPCHECK_FILES" | grep -Ev '^unit/test_version(_lto)?\.C$')
+CPPCHECK_FILES_STANDALONE=$(printf '%s\n' "$CPPCHECK_FILES" | grep -Ev '^unit/(test_version(_lto)?|test_apus_string_core)\.C$')
 # Intentional word splitting: paths and flags are plain words.
 $CPPCHECK --quiet --language=c++ --std=c++17 \
 	--enable=warning,performance,portability \
@@ -98,7 +106,7 @@ $CPPCHECK --quiet --language=c++ --std=c++17 \
 	--inline-suppr \
 	--error-exitcode=1 \
 	$CORE_INCLUDES $VERSION_DEFINES \
-	$CPPCHECK_FILES_NO_VERSION
+	$CPPCHECK_FILES_STANDALONE
 # test_version.C and its LTO variant include pa_version.h; give cppcheck only
 # src/include for them, keeping upstream headers out of the other files.
 $CPPCHECK --quiet --language=c++ --std=c++17 \
@@ -119,11 +127,27 @@ if [ -n "$CPPCHECK_C_FILES" ]; then
 		$CPPCHECK_C_INCLUDES \
 		$CPPCHECK_C_FILES
 fi
+# Заголовки upstream Parser3 включаются только для типов; их прежние
+# предупреждения не входят в lint-статус форка, как и у crypto-цели.
+$CPPCHECK --quiet --language=c++ --std=c++17 \
+	--enable=warning,performance,portability \
+	--suppress=missingIncludeSystem \
+	--suppress='*:*parser3/*' \
+	--inline-suppr \
+	--error-exitcode=1 \
+	$STRING_CORE_DEFINES $STRING_CORE_CPPCHECK_INCLUDES \
+	$STRING_CORE_LINT_SOURCES
 
 echo "--- clang-tidy ---"
-for file in $TIDY_FILES; do
+TIDY_FILES_NO_STRING_CORE=$(printf '%s\n' "$TIDY_FILES" | grep -Ev '^unit/test_apus_string_core\.C$')
+for file in $TIDY_FILES_NO_STRING_CORE; do
 	echo "  $file"
 	$CLANG_TIDY --quiet --warnings-as-errors='*' "$file" -- -std=c++17 $TIDY_INCLUDES $VERSION_DEFINES
+done
+echo "--- clang-tidy (string core) ---"
+for file in $STRING_CORE_LINT_SOURCES; do
+	echo "  $file"
+	$CLANG_TIDY --quiet --header-filter='^unit/' --warnings-as-errors='*' "$file" -- -std=c++17 $STRING_CORE_DEFINES $STRING_CORE_CPPCHECK_INCLUDES
 done
 
 echo "lint: OK"

@@ -1,0 +1,1979 @@
+#include <algorithm>
+#include <atomic>
+#include <cctype>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "pa_common.h"
+#include "pa_string.h"
+#include "pa_dictionary.h"
+#include "pa_exception.h"
+#include "pa_file.h"
+#include "pa_request_charsets.h"
+#include "pa_sql_connection.h"
+// Закрытые calc_* из pa_charset.h открываются только в этом тестовом TU,
+// чтобы сверить расчётную длину с фактической без правки production-заголовка.
+#define private public
+#include "pa_charset.h"
+#undef private
+#include "pa_charsets.h"
+#include "test.h"
+
+#ifdef NDEBUG
+#error "apus string core unit requires assertions enabled"
+#endif
+
+#if defined(__SANITIZE_ADDRESS__)
+#define APUS_ASAN_BUILD 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define APUS_ASAN_BUILD 1
+#endif
+#endif
+
+#ifdef APUS_ASAN_BUILD
+// Автономная цель гоняет Parser3 с PA_DEBUG_DISABLE_GC, поэтому выделения
+// намеренно живут до завершения процесса. LeakSanitizer сообщал бы о каждом
+// таком выделении; проверки памяти ASan и UBSan остаются включены.
+extern "C" int __lsan_is_turned_off() {
+	return 1;
+}
+#endif
+
+extern "C" int CORD_batched_fill_proc(const char* s, void* client_data);
+
+struct Cord_fill_data {
+	size_t len;
+	size_t count;
+	char* buf;
+};
+
+#ifdef _MSC_VER
+#define APUS_PARSER3_DIR "parser3"
+#else
+#define APUS_PARSER3_DIR "../parser3"
+#endif
+
+static std::string bytes(const String& value) {
+	const char* data=value.cstr();
+	return std::string(data, value.length());
+}
+
+static std::string bytes(const String::Body& value) {
+	return std::string(value.cstr(), value.length());
+}
+
+static std::string visible_langs(const String& value) {
+	char* raw=value.visualize_langs();
+	std::string result(raw ? raw : "");
+	pa_free(raw);
+	return result;
+}
+
+static std::string repeat_char(char c, size_t length) {
+	return std::string(length, c);
+}
+
+static char cord_char(size_t index, void* client) {
+	return (*static_cast<const std::string*>(client))[index];
+}
+
+static String make_cord_string(const std::string& input, String::Language lang) {
+	if(input.empty())
+		return String();
+	if(input.find('\0')==std::string::npos)
+		return String(String::Body(CORD_from_char_star(input.c_str())), lang);
+	return String(String::Body(CORD_from_fn(cord_char, const_cast<std::string*>(&input), input.size())), lang);
+}
+
+static String make_rope_string(const std::string& input, String::Language lang) {
+	if(input.size()<2)
+		return make_cord_string(input, lang);
+	size_t middle=input.size()/2;
+	std::string left=input.substr(0, middle);
+	std::string right=input.substr(middle);
+	CORD rope=CORD_cat(CORD_from_char_star(left.c_str()), CORD_from_char_star(right.c_str()));
+	return String(String::Body(rope), lang);
+}
+
+static std::string untainted(const std::string& input, String::Language lang,
+		Request_charsets* charsets=0) {
+	String source=make_cord_string(input, String::L_TAINTED);
+	String::Body result=source.cstr_to_string_body_untaint(lang, 0, charsets);
+	return bytes(result);
+}
+
+static const std::string malformed_utf8[]={
+	std::string("\xD0", 1), std::string("\xE2\x80", 2),
+	std::string("\xF0\x9F\x98", 3), std::string("\xEF\xFF\xFF", 3),
+	std::string("\xC0\x80", 2), std::string("\xED\xA0\x80", 3),
+	std::string("\xF8\x88\x80\x80\x80", 5), std::string("\xFC\x84\x80\x80\x80\x80", 6)
+};
+
+static void load_config_charset(Request_charsets& charsets, const char* name) {
+	std::string path=std::string(APUS_PARSER3_DIR) + "/etc/parser3.charsets/" + name + ".cfg";
+	String specification(path.c_str());
+	pa_charsets.load_charset(charsets, String::Body(name), specification);
+}
+
+static const char* const accepted_language_names[]={
+	"clean", "as-is", "optimized-as-is", "file-spec", "http-header",
+	"mail-header", "uri", "sql", "js", "xml", "optimized-xml",
+	"html", "optimized-html", "regex", "parser-code", "json"
+};
+static const size_t accepted_language_names_count=sizeof(accepted_language_names)/sizeof(accepted_language_names[0]);
+
+static void test_language_names() {
+	for(size_t i=0; i<accepted_language_names_count; i++) {
+		String name(accepted_language_names[i]);
+		String::Language lang=String::name2lang(name);
+		CHECK(lang!=0);
+		const char* back=String::lang2name(lang);
+		CHECK(back!=0);
+		if(back)
+			CHECK_STREQ(back, accepted_language_names[i]);
+	}
+	try {
+		String bad("no-such-language");
+		String::name2lang(bad);
+		CHECK(false);
+	} catch(const Exception& e) {
+		CHECK_STREQ(e.type(), PARSER_RUNTIME);
+		CHECK_STREQ(e.comment(), "invalid taint language");
+		CHECK(e.problem_source()!=0);
+	}
+	CHECK_EQ(String::lang2name(String::L_HTTP_COOKIE), static_cast<const char*>(0));
+	CHECK_EQ(String::lang2name(static_cast<String::Language>(0))!=0, false);
+}
+
+static void test_string_core() {
+	String text("  Привет, мир! Hello, world!  ");
+	CHECK_EQ(text.length(), std::strlen("  Привет, мир! Hello, world!  "));
+	CHECK_EQ(bytes(text.trim()), std::string("Привет, мир! Hello, world!"));
+	CHECK_EQ(bytes(text.trim(String::TRIM_START)), std::string("Привет, мир! Hello, world!  "));
+	CHECK_EQ(bytes(text.trim(String::TRIM_END)), std::string("  Привет, мир! Hello, world!"));
+	CHECK_EQ(bytes(text.trim(String::TRIM_BOTH, " ")), std::string("Привет, мир! Hello, world!"));
+
+	String value("a,b,,c");
+	CHECK_EQ(value.pos("b"), 2u);
+	CHECK_EQ(value.pos("missing"), STRING_NOT_FOUND);
+	CHECK_EQ(value.pos(',', 3), 3u);
+	CHECK_EQ(bytes(value.mid(1, 4)), std::string(",b,"));
+	CHECK_EQ(bytes(value.mid(1, 5)), std::string(",b,,"));
+
+	ArrayString pieces;
+	value.split(pieces, 0, ",");
+	CHECK_EQ(pieces.count(), 4u);
+	if(pieces.count()==4) {
+		CHECK_EQ(bytes(*pieces.get(0)), std::string("a"));
+		CHECK_EQ(bytes(*pieces.get(1)), std::string("b"));
+		CHECK_EQ(bytes(*pieces.get(2)), std::string(""));
+		CHECK_EQ(bytes(*pieces.get(3)), std::string("c"));
+	}
+
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	CHECK_EQ(String("Привет").length(utf8), 6u);
+	CHECK_EQ(bytes(String("привет Мир").change_case(utf8, String::CC_UPPER)), std::string("ПРИВЕТ МИР"));
+	CHECK_EQ(bytes(String("ПРИВЕТ Мир").change_case(utf8, String::CC_LOWER)), std::string("привет мир"));
+	CHECK_EQ(bytes(String("Привет").mid(utf8, 1, 4)), std::string("рив"));
+	CHECK_EQ(bytes(String("Привет").mid(utf8, 1, 5)), std::string("риве"));
+
+	String::Body body("0123456789");
+	CHECK_EQ(body.length(), 10u);
+	CHECK_EQ(bytes(body.mid(2, 4)), std::string("2345"));
+	CHECK_EQ(body.pos("45"), 4u);
+	CHECK_EQ(bytes(body.trim()), std::string("0123456789"));
+}
+
+static void test_body_and_cord() {
+	String::Body a("hello");
+	String::Body b(" world");
+	String::Body joined=a;
+	joined<<b;
+	CHECK_EQ(bytes(joined), std::string("hello world"));
+	CHECK_EQ(bytes(joined.mid(3, 5)), std::string("lo wo"));
+	CHECK_EQ(joined.pos("world"), 6u);
+	CHECK(joined.get_hash_code()!=0);
+	uint first=joined.get_hash_code();
+	CHECK_EQ(first, joined.get_hash_code());
+	String::Body copy(joined);
+	CHECK_EQ(copy.get_hash_code(), first);
+	CHECK_EQ(copy.length(), joined.length());
+
+	// Плоские строки с байтами, похожими на заголовки CORD, остаются данными.
+	static const char flat[]={ 'x', 0x01, 'y', 0x03, 'z', 0 };
+	String::Body header_bytes(String::C(flat, sizeof(flat)-1));
+	CHECK_EQ(header_bytes.length(), 5u);
+	CHECK_EQ(bytes(header_bytes), std::string(flat, 5));
+	CHECK_EQ(header_bytes.pos("y"), 2u);
+	CHECK_EQ(bytes(header_bytes.mid(1, 4)), std::string(flat+1, 4));
+
+	CORD cat=CORD_cat(a.get_cord(), b.get_cord());
+	String::Body from_cord(cat);
+	CHECK_EQ(bytes(from_cord), std::string("hello world"));
+	CHECK_EQ(CORD_len(cat), 11u);
+	CHECK_STREQ(CORD_to_const_char_star(cat, CORD_len(cat)), "hello world");
+}
+
+static void test_charsets() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& latin1=pa_charsets.get_direct("ISO-8859-1");
+	Request_charsets charsets(utf8, utf8, utf8);
+	load_config_charset(charsets, "windows-1251");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+
+	String::C source("Привет", std::strlen("Привет"));
+	String::C encoded=Charset::transcode(source, utf8, win1251);
+	CHECK_EQ(encoded.length, 6u);
+	String::C decoded=Charset::transcode(encoded, win1251, utf8);
+	CHECK_EQ(std::string(decoded.str, decoded.length), std::string("Привет"));
+	CHECK_EQ(std::string(latin1.NAME().cstr()), std::string("ISO-8859-1"));
+
+	static const char* more[]={ "cp866", "koi8-r", "koi8-u", "windows-1250", "windows-1254", "windows-1257", "x-mac-cyrillic" };
+	for(size_t i=0; i<sizeof(more)/sizeof(more[0]); i++)
+		load_config_charset(charsets, more[i]);
+	for(size_t i=0; i<sizeof(more)/sizeof(more[0]); i++) {
+		Charset& charset=pa_charsets.get(String::Body(more[i]));
+		String word("Hello, 123!");
+		String::C out=Charset::transcode(String::C("Hello, 123!", 11), utf8, charset);
+		String::C back=Charset::transcode(out, charset, utf8);
+		CHECK_EQ(std::string(back.str, back.length), std::string("Hello, 123!"));
+		CHECK_EQ(word.length(charset), 11u);
+	}
+
+	try {
+		pa_charsets.get(String::Body("no-such-charset"));
+		CHECK(false);
+	} catch(const Exception& e) {
+		CHECK_STREQ(e.comment(), "unknown charset");
+		CHECK_STREQ(e.type(), PARSER_RUNTIME);
+	}
+
+	String special("a<b&c>\"'");
+	String::C escaped_string=Charset::escape(String::C(special.cstr(), special.length()), utf8);
+	CHECK_EQ(std::string(escaped_string.str, escaped_string.length), std::string("a%3Cb%26c%3E%22%27"));
+	String::C escaped_json=Charset::escape_JSON(String::C(special.cstr(), special.length()), utf8);
+	CHECK(std::string(escaped_json.str, escaped_json.length).find("\\\"")!=std::string::npos);
+}
+
+static void test_taint_and_languages() {
+	String raw("ab", String::L_CLEAN);
+	String tainted("cd", String::L_TAINTED);
+	String joined(raw);
+	joined.append(tainted, String::L_AS_IS);
+	String out;
+	tainted.append_to(out, String::L_HTML);
+	CHECK_EQ(bytes(out), std::string("cd"));
+	CHECK_STREQ(joined.visualize_langs(), "00AA");
+	CHECK(joined.check_lang(String::L_CLEAN, 0, 2));
+	CHECK(joined.check_lang(String::L_HTML, 0, 2));
+	CHECK(!tainted.check_lang(String::L_AS_IS, 0, 2));
+
+	String html("<b>&", String::L_TAINTED);
+	String::Body escaped=html.cstr_to_string_body_untaint(String::L_HTML, 0, 0);
+	CHECK_EQ(bytes(escaped), std::string("&lt;b&gt;&amp;"));
+	String as_is("x<y", String::L_TAINTED);
+	CHECK_EQ(bytes(as_is.cstr_to_string_body_untaint(String::L_AS_IS, 0, 0)), std::string("x<y"));
+
+}
+
+// Структурная проверка JSON-экранирования; валидность UTF-8 входных байтов
+// и поведение 0xFF отслеживаются в #824.
+static bool valid_json_string(const std::string& s) {
+	for(size_t i=0; i<s.size(); i++) {
+		unsigned char c=(unsigned char)s[i];
+		if(c<0x20 || c=='"')
+			return false;
+		if(c!='\\')
+			continue;
+		if(++i>=s.size())
+			return false;
+		char e=s[i];
+		if(e=='u') {
+			if(i+4>=s.size())
+				return false;
+			for(int j=1; j<=4; j++)
+				if(!std::isxdigit((unsigned char)s[i+j]))
+					return false;
+			i+=4;
+		} else if(!std::strchr("\"\\/bfnrt", e))
+			return false;
+	}
+	return true;
+}
+
+static bool valid_html_escaped(const std::string& s) {
+	for(size_t i=0; i<s.size(); i++) {
+		char c=s[i];
+		if(c=='<' || c=='>' || c=='"' || c=='\'')
+			return false;
+		if(c=='&') {
+			size_t rest=s.find(';', i);
+			if(rest==std::string::npos)
+				return false;
+			std::string entity=s.substr(i, rest-i+1);
+			if(entity!="&amp;" && entity!="&lt;" && entity!="&gt;" && entity!="&quot;" && entity!="&apos;" && entity.compare(0,2,"&#")!=0)
+				return false;
+			i=rest;
+		}
+	}
+	return true;
+}
+
+// Байт 0xFF untaint.L_JS выдаёт как '\' + 0xFF (untaint.C case '\xFF'):
+// оракул проверяет структурные escape-последовательности и принимает это
+// текущее поведение #824 до отдельного исправления.
+static bool js_safe(const std::string& s) {
+	for(size_t i=0; i<s.size(); i++) {
+		unsigned char c=static_cast<unsigned char>(s[i]);
+		if(c=='<' || c=='>' || c=='&' || c=='"' || c=='\'' || c=='\n' || c=='\r')
+			return false;
+		if(c==0xE2 && i+2<s.size() && static_cast<unsigned char>(s[i+1])==0x80
+			&& (static_cast<unsigned char>(s[i+2])==0xA8 || static_cast<unsigned char>(s[i+2])==0xA9))
+			return false;
+		if(c!='\\')
+			continue;
+		if(++i>=s.size())
+			return false;
+		char e=s[i];
+		if(e=='\\' || e=='n' || e=='r')
+			continue;
+		if(e=='x') {
+			if(i+2>=s.size() || !std::isxdigit((unsigned char)s[i+1]) || !std::isxdigit((unsigned char)s[i+2]))
+				return false;
+			i+=2;
+			continue;
+		}
+		if(e=='u') {
+			if(i+4>=s.size() || !std::isxdigit((unsigned char)s[i+1]) || !std::isxdigit((unsigned char)s[i+2])
+				|| !std::isxdigit((unsigned char)s[i+3]) || !std::isxdigit((unsigned char)s[i+4]))
+				return false;
+			i+=4;
+			continue;
+		}
+		if(static_cast<unsigned char>(e)==0xFF)
+			continue;
+		return false;
+	}
+	return true;
+}
+
+static bool regex_escaped(const std::string& s) {
+	for(size_t i=0; i<s.size(); ) {
+		char c=s[i++];
+		if(c=='\\') {
+			if(i>=s.size())
+				return false;
+			i++;
+			continue;
+		}
+		if(std::strchr("\\^$.[]|()?*+{}-", c))
+			return false;
+	}
+	return true;
+}
+
+static bool parser_code_escaped(const std::string& s) {
+	for(size_t i=0; i<s.size(); ) {
+		char c=s[i++];
+		if(c=='^') {
+			if(i>=s.size())
+				return false;
+			i++;
+			continue;
+		}
+		if(std::strchr("^$;@()[]{}:#\"", c))
+			return false;
+	}
+	return true;
+}
+
+static bool file_spec_safe(const std::string& s) {
+	for(size_t i=0; i<s.size(); i++) {
+		char c=s[i];
+		if(std::strchr("*?\"<>|", c))
+			return false;
+		if(c==':') {
+#ifdef WIN32
+			if(i==1)
+				continue;
+#endif
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool http_header_safe(const std::string& s) {
+	return s.find('\r')==std::string::npos && s.find('\n')==std::string::npos;
+}
+
+static bool sql_quotes_balanced(const std::string& s) {
+	for(size_t i=0; i<s.size(); i++) {
+		if(s[i]!='\'')
+			continue;
+		if(i+1>=s.size() || s[i+1]!='\'')
+			return false;
+		i++;
+	}
+	return true;
+}
+
+static bool uri_safe(const std::string& s) {
+	for(size_t i=0; i<s.size(); i++) {
+		unsigned char c=(unsigned char)s[i];
+		if(c=='%' && i+2<s.size() && std::isxdigit((unsigned char)s[i+1]) && std::isxdigit((unsigned char)s[i+2])) {
+			i+=2;
+			continue;
+		}
+		if(!(pa_isalnum(c) || std::strchr("_-./*", c)!=0))
+			return false;
+	}
+	return true;
+}
+
+static bool valid_percent_output(const std::string& s);
+
+static bool language_oracle_ok(String::Language lang, const std::string& input, const std::string& out) {
+	switch(static_cast<String::Language>(lang & ~String::L_OPTIMIZE_BIT)) {
+	case String::L_HTML:
+	case String::L_XML:
+		return valid_html_escaped(out);
+	case String::L_JSON:
+		return valid_json_string(out);
+	case String::L_JS:
+		return js_safe(out);
+	case String::L_URI:
+		return uri_safe(out);
+	case String::L_REGEX:
+		return regex_escaped(out);
+	case String::L_PARSER_CODE:
+		return parser_code_escaped(out);
+	case String::L_FILE_SPEC:
+		return file_spec_safe(out);
+	case String::L_HTTP_HEADER:
+		return http_header_safe(out);
+	case String::L_HTTP_COOKIE:
+		return valid_percent_output(out);
+	case String::L_SQL:
+		return sql_quotes_balanced(out);
+	case String::L_MAIL_HEADER:
+		return http_header_safe(out) && !out.empty();
+	case String::L_AS_IS:
+	case String::L_CLEAN:
+	case String::L_TAINTED:
+		return out==input;
+	default:
+		return false;
+	}
+}
+
+static void test_security_oracle() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Request_charsets charsets(utf8, utf8, utf8);
+	static const String::Language langs[]={ String::L_HTML, String::L_XML, String::L_JSON, String::L_JS, String::L_URI, String::L_REGEX, String::L_PARSER_CODE, String::L_FILE_SPEC, String::L_HTTP_HEADER, String::L_AS_IS };
+	static const char* dangerous="<>&\"'\\\n\r\t";
+	for(size_t l=0; l<sizeof(langs)/sizeof(langs[0]); l++) {
+		std::string input(dangerous);
+		std::string out=untainted(input, langs[l], &charsets);
+		CHECK(language_oracle_ok(langs[l], input, out));
+	}
+
+	for(int byte=1; byte<=255; byte++) {
+		std::string input;
+		input.push_back('A');
+		input.push_back((char)byte);
+		CHECK(language_oracle_ok(String::L_URI, input, untainted(input, String::L_URI, &charsets)));
+		CHECK(language_oracle_ok(String::L_JSON, input, untainted(input, String::L_JSON, &charsets)));
+	}
+
+#ifdef WIN32
+	CHECK_EQ(untainted("a: b*?", String::L_FILE_SPEC, &charsets), std::string("a: b_2A_3F"));
+#else
+	CHECK_EQ(untainted("a: b*?", String::L_FILE_SPEC, &charsets), std::string("a_3A b_2A_3F"));
+#endif
+	CHECK_EQ(untainted("a\r\nb", String::L_HTTP_HEADER, &charsets), std::string("a  b"));
+	CHECK_EQ(untainted("^$;@()[]{}:#\"", String::L_PARSER_CODE, &charsets).find("^^"), size_t(0));
+	CHECK(untainted("\\^$.[]|()?*+{}-", String::L_REGEX, &charsets).find("\\\\^")!=std::string::npos);
+	CHECK_EQ(untainted("a\x01\x03z", String::L_AS_IS, &charsets), std::string("a\x01\x03z", 4));
+
+	// NUL не должен пропадать: он экранируется там, где язык это определяет.
+	std::string nul("A\0B", 3);
+	std::string json=untainted(nul, String::L_JSON, &charsets);
+	CHECK(json.find("\\u0000")!=std::string::npos || json.find("\\u00")!=std::string::npos);
+
+	// SQL без соединения падает с определённым сообщением.
+	String sql_input("a'b", String::L_TAINTED);
+	try {
+		sql_input.cstr_to_string_body_untaint(String::L_SQL, 0, &charsets);
+		CHECK(false);
+	} catch(const Exception& e) {
+		CHECK_STREQ(e.comment(), "untaint in SQL language failed - no connection specified");
+	}
+
+	// file-spec и режимы безопасности путей.
+	String path("a/../b\\c");
+	pa_path_safety=PATH_SAFETY_NONE;
+	CHECK_EQ(bytes(backslashes_to_slashes(path)), std::string("a/../b/c"));
+	pa_path_safety=PATH_SAFETY_DEFAULT;
+	CHECK_EQ(bytes(backslashes_to_slashes(path)), std::string("a/../b/c"));
+	pa_path_safety=PATH_SAFETY_MAX;
+	String tainted_path("a/../b\\c", String::L_TAINTED);
+	CHECK_EQ(bytes(backslashes_to_slashes(tainted_path)).find("_2F"), size_t(1));
+	pa_path_safety=PATH_SAFETY_DEFAULT;
+}
+
+static void test_shared_data_and_state() {
+	CHECK_EQ(String::Empty.length(), 0u);
+	CHECK_EQ(bytes(String::Empty), std::string(""));
+	String first("one");
+	String second("two");
+	String copy;
+	copy<<first;
+	CHECK_EQ(bytes(copy), std::string("one"));
+	CHECK_EQ(bytes(second), std::string("two"));
+	for(int i=0; i<100; i++) {
+		String scratch("scratch");
+		scratch<<copy;
+		CHECK_EQ(bytes(scratch), std::string("scratchone"));
+	}
+	CHECK_EQ(bytes(String::Empty), std::string(""));
+	CHECK_EQ(bytes(first), std::string("one"));
+	CHECK_EQ(bytes(copy), std::string("one"));
+}
+
+static void test_utf8_matrix_and_caches() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	struct Utf8_sample {
+		const char* text;
+		bool truncated_at_end;
+	};
+	static const Utf8_sample samples[]={
+		{ "", false }, { "ascii", false }, { "Привет", false }, { "😀", false },
+		{ "\xD0", true }, { "\xE2\x80", true }, { "\xF0\x9F\x98", true },
+		{ "\xED\xA0\x80", false }, { "\xF8\x88\x80\x80\x80", false },
+		{ "\xFC\x84\x80\x80\x80\x80", false },
+		{ "?", false }, { "%XX", false }, { "%uD83D", false },
+		{ "&#72;", false }, { "A\x01\x03B", false }
+	};
+	for(size_t i=0; i<sizeof(samples)/sizeof(samples[0]); i++) {
+		std::string input(samples[i].text);
+		// Обрезанные в конце образцы затронуты дефектом границ skipUTF8Char #815;
+		// байтовые операции и change_case для них всё равно проверяются.
+		const bool truncated_at_end=samples[i].truncated_at_end;
+		for(int form=0; form<2; form++) {
+			String value=form ? make_rope_string(input, String::L_CLEAN) : make_cord_string(input, String::L_CLEAN);
+			size_t len1;
+			if(truncated_at_end) {
+				len1=input.size();
+				CHECK_EQ(value.length(), len1);
+			} else {
+				len1=value.length(utf8);
+				size_t len2=value.length(utf8);
+				CHECK_EQ(len1, len2);
+				CHECK_EQ(bytes(value.mid(utf8, 0, len1)), input);
+			}
+			CHECK_EQ(bytes(value.trim()), input);
+			CHECK_EQ(value.pos(input.c_str()), 0u);
+			std::string upper=bytes(value.change_case(utf8, String::CC_UPPER));
+			std::string lower=bytes(value.change_case(utf8, String::CC_LOWER));
+			CHECK_EQ(bytes(value.change_case(utf8, String::CC_LOWER)), lower);
+			CHECK_EQ(bytes(value.change_case(utf8, String::CC_UPPER)), upper);
+			String::Body copy(String::C(value.cstr(), value.length()));
+			uint code=copy.get_hash_code();
+			CHECK_EQ(code, copy.get_hash_code());
+			copy.append('!');
+			uint after=copy.get_hash_code();
+			if(code)
+				CHECK_EQ(after, code);
+			else
+				CHECK(after!=0); // нулевой хеш считается отсутствием кэша
+		}
+	}
+
+	// Astral-символы с регистром (Deseret U+10400) остаются как есть:
+	// таблицы change_case UTF-16 не покрывают кодовые точки выше U+FFFF.
+	String astral_cased("𐐀𐐨");
+	CHECK_EQ(astral_cased.length(utf8), 2u);
+	CHECK_EQ(bytes(astral_cased.change_case(utf8, String::CC_UPPER)), bytes(astral_cased));
+	CHECK_EQ(bytes(astral_cased.change_case(utf8, String::CC_LOWER)), bytes(astral_cased));
+
+	// Кэши сбрасываются при изменении Body.
+	String::Body body("cache");
+	CHECK_EQ(body.length(), 5u);
+	body.append('d');
+	CHECK_EQ(bytes(body), std::string("cached"));
+	body.clear();
+	CHECK_EQ(body.length(), 0u);
+
+}
+
+static void test_more_languages_and_whitespace() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Request_charsets cs(utf8, utf8, utf8);
+	std::string mail=untainted("Привет, мир", String::L_MAIL_HEADER, &cs);
+	CHECK(!mail.empty());
+	std::string optimized=untainted("a  \n b", static_cast<String::Language>(String::L_HTML|String::L_OPTIMIZE_BIT), &cs);
+	CHECK_EQ(optimized, std::string("a b"));
+	String::Body empty=String("", String::L_TAINTED).cstr_to_string_body_untaint(String::L_HTML, 0, &cs);
+	CHECK_EQ(bytes(empty), std::string(""));
+}
+
+class Test_sql_driver: public SQL_Driver {
+public:
+	int api_version() { return SQL_DRIVER_API_VERSION; }
+	const char* initialize(char*) { return 0; }
+	void connect(char*, SQL_Driver_services&, void**) {}
+	void disconnect(void*) {}
+	void commit(void*) {}
+	void rollback(void*) {}
+	bool ping(void*) { return true; }
+	const char* quote(void*, const char* str, unsigned int length) {
+		std::string escaped;
+		for(unsigned int i=0; i<length; i++) {
+			escaped+=str[i];
+			if(str[i]=='\'')
+				escaped+='\'';
+		}
+		return pa_strdup(escaped.c_str(), escaped.size());
+	}
+	void query(void*, const char*, size_t, Placeholder*, unsigned long, unsigned long, SQL_Driver_query_event_handlers&) {}
+};
+
+const String& SQL_Driver_services_impl::url_without_login() const {
+	return *furl;
+}
+
+void SQL_Driver_services_impl::transcode(const char* src, size_t src_length,
+		const char*& dst, size_t& dst_length,
+		const char*, const char*) {
+	dst=src;
+	dst_length=src_length;
+}
+
+struct Test_sql_environment {
+	Test_sql_driver driver;
+	String url;
+	SQL_Connection connection;
+	Test_sql_environment(): url("sql://test"), connection(url, driver, "UTF-8", "/") {}
+};
+
+static void test_string_extended() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	String empty;
+	CHECK(empty.is_empty());
+	CHECK_EQ(empty.length(), 0u);
+	CHECK_STREQ(empty.cstr(), "");
+	CHECK_EQ(empty.first_char(), 0);
+	CHECK_EQ(empty.last_char(), 0);
+	CHECK_EQ(bytes(empty), std::string(""));
+	CHECK(empty == String());
+	CHECK(!(empty != String("")));
+
+	String abc("abc", String::L_CLEAN);
+	CHECK_EQ(abc.length(), 3u);
+	CHECK_STREQ(abc.cstr(), "abc");
+	CHECK_EQ(abc.first_char(), 'a');
+	CHECK_EQ(abc.last_char(), 'c');
+	CHECK(abc == "abc");
+	CHECK(abc != "abd");
+	CHECK(String("abc") == String("abc"));
+	CHECK(String("abc") < String("abd"));
+	CHECK(String("abd") > String("abc"));
+	CHECK(String("abc") <= String("abc"));
+	CHECK(String("abc") >= String("abc"));
+
+	String built("ab", String::L_CLEAN);
+	built.append_help_length("cd", 0, String::L_HTML);
+	built.append_know_length("ef", 2, String::L_URI);
+	built.append_strdup("gh", 0, String::L_JSON);
+	built<<"ij";
+	CHECK_EQ(bytes(built), std::string("abcdefghij"));
+	CHECK_EQ(visible_langs(built), std::string("00HHUUSSAA"));
+	CHECK(built.check_lang(String::L_URI, 4, 2));
+	CHECK(!built.check_lang(String::L_HTML, 6, 1));
+
+	String bounds("abcdef");
+	CHECK_EQ(bytes(bounds.mid(0, 0)), std::string(""));
+	CHECK_EQ(bytes(bounds.mid(2, 100)), std::string("cdef"));
+	CHECK_EQ(bytes(bounds.mid(4, 2)), std::string(""));
+	CHECK_EQ(bytes(bounds.mid(6, 8)), std::string(""));
+	CHECK_EQ(bytes(bounds.mid(6, 6)), std::string(""));
+	CHECK_EQ(bytes(bounds.mid(100, 200)), std::string(""));
+	CHECK_EQ(bounds.pos('a'), 0u);
+	CHECK_EQ(bounds.pos('f'), 5u);
+	CHECK_EQ(bounds.pos('z'), STRING_NOT_FOUND);
+	CHECK_EQ(bounds.pos('a', 1), STRING_NOT_FOUND);
+	CHECK_EQ(bounds.pos(String::Body("")), STRING_NOT_FOUND);
+	CHECK_EQ(bounds.pos(String::Body("cd")), 2u);
+	CHECK_EQ(bounds.strrchr('c'), 2u);
+	CHECK_EQ(bounds.strrchr('z'), STRING_NOT_FOUND);
+	String repeated("ababa");
+	CHECK_EQ(repeated.rpos(utf8, String("ba"), 4), 3u);
+	CHECK_EQ(repeated.rpos(utf8, String("ba"), 2), 1u);
+	CHECK_EQ(repeated.rpos(utf8, String("ba"), 0), STRING_NOT_FOUND);
+	CHECK_EQ(repeated.rpos(utf8, String("zz"), 4), STRING_NOT_FOUND);
+	CHECK_EQ(repeated.rpos(utf8, String(""), 4), STRING_NOT_FOUND);
+	CHECK_EQ(repeated.rpos(utf8, String("ababa"), 10), 0u);
+	CHECK_EQ(String("abc").starts_with("ab"), true);
+	CHECK_EQ(String("abc").this_starts("abcd"), true);
+	CHECK_EQ(String("abc").strrpbrk("ac"), 2u);
+	CHECK_EQ(String("xxabcxx").rskipchars("x", 0, 6), 4u);
+
+	size_t trim_start=0, trim_length=0;
+	String::Body trim_body("xxabcxx");
+	String::Body trim_result=trim_body.trim(String::TRIM_BOTH, "x", &trim_start, &trim_length);
+	CHECK_EQ(bytes(trim_result), std::string("abc"));
+	CHECK_EQ(trim_start, 2u);
+	CHECK_EQ(trim_length, 3u);
+	String slow_trim("🙂abc🙂");
+	CHECK_EQ(bytes(slow_trim.trim(String::TRIM_BOTH, "🙂", &utf8)), std::string("abc"));
+	CHECK_EQ(bytes(slow_trim.trim(String::TRIM_START, "🙂", &utf8)), std::string("abc🙂"));
+	CHECK_EQ(bytes(slow_trim.trim(String::TRIM_END, "🙂", &utf8)), std::string("🙂abc"));
+	CHECK_EQ(bytes(String("🙂🙂").trim(String::TRIM_BOTH, "🙂", &utf8)), std::string(""));
+	CHECK_EQ(bytes(String("  abc  ").trim()), std::string("abc"));
+	CHECK_EQ(bytes(String("").trim()), std::string(""));
+	CHECK_EQ(bytes(String("abc").trim(String::TRIM_BOTH, "abc")), std::string(""));
+	CHECK_EQ(bytes(String("abc").trim(String::TRIM_START, "x")), std::string("abc"));
+	CHECK_EQ(bytes(String("abc").trim(String::TRIM_END, "x")), std::string("abc"));
+
+	String::Body cached("x");
+	CHECK_EQ(cached.length(), 1u);
+	cached.append_know_length("yz", 2);
+	CHECK_EQ(bytes(cached), std::string("xyz"));
+	CHECK_EQ(cached.length(), 3u);
+	CHECK_STREQ(cached.cstr(), "xyz");
+	cached.clear();
+	CHECK_EQ(cached.length(), 0u);
+	cached<<"q";
+	CHECK_EQ(bytes(cached), std::string("q"));
+
+	XMLByte in_bytes[]={ 'a', 'b' };
+	XMLByte out_bytes[2]={ 0, 0 };
+	change_case_UTF8(in_bytes, 2, out_bytes, 2, UTF8CaseToUpper);
+	CHECK_EQ(out_bytes[0], 'A');
+	CHECK_EQ(out_bytes[1], 'B');
+	XMLByte tiny[1]={ 0 };
+	change_case_UTF8(in_bytes, 2, tiny, 1, UTF8CaseToUpper);
+	CHECK_EQ(tiny[0], 'A'); // цикл останавливается на outEnd, хвост не меняется
+
+	String escaped_src("a<b>");
+	CHECK_EQ(bytes(escaped_src.escape(utf8)), bytes(Charset::escape(escaped_src, utf8)));
+	CHECK_EQ(bytes(String().escape(utf8)), std::string(""));
+}
+
+static void test_languages_invariants() {
+	String::Languages empty_langs;
+	CHECK(empty_langs.invariant(0));
+	CHECK(!empty_langs.invariant(1));
+	CHECK_EQ(empty_langs.count(), 0u);
+	CHECK(empty_langs.visualize()==0);
+
+	String::Languages simple(String::L_HTML);
+	CHECK(simple.invariant(0));
+	CHECK(simple.invariant(7));
+	CHECK_EQ(simple.count(), 1u);
+	CHECK(simple.opt.lang==String::L_HTML);
+	CHECK(simple.check_lang(String::L_HTML, 0, 1));
+	CHECK(simple.check_lang(String::L_HTML, 100, 1));
+	CHECK(!simple.check_lang(String::L_AS_IS, 0, 1));
+	CHECK(simple.check_lang(String::L_UNSPECIFIED, 0, 1));
+	CHECK(simple.visualize()==0);
+
+	String mixed("ab", String::L_CLEAN);
+	CHECK_EQ(visible_langs(mixed), std::string("00"));
+	CHECK(!mixed.is_not_just_lang());
+	CHECK_EQ(mixed.just_lang(), String::L_CLEAN);
+	CHECK(mixed.check_lang(String::L_HTML, 0, 2));
+	mixed.append(String("cd", String::L_TAINTED), String::L_HTML);
+	CHECK_EQ(visible_langs(mixed), std::string("00HH"));
+	CHECK(mixed.is_not_just_lang());
+	CHECK(mixed.check_lang(String::L_HTML, 0, 4));
+	CHECK(mixed.check_lang(String::L_CLEAN, 0, 2));
+	CHECK(!mixed.check_lang(String::L_CLEAN, 0, 3));
+	CHECK(!mixed.check_lang(String::L_AS_IS, 2, 2));
+	mixed.append(String("<x>", String::L_TAINTED), String::L_JSON, true);
+	CHECK_EQ(bytes(mixed), std::string("abcd<x>"));
+	CHECK_EQ(visible_langs(mixed), std::string("00HHSSS"));
+	CHECK(mixed.check_lang(String::L_JSON, 4, 3));
+	CHECK(!mixed.check_lang(String::L_HTML, 4, 3));
+
+	String opt_clean("a ", String::L_CLEAN);
+	String opt_tainted("b ", String::L_TAINTED);
+	String opt_html("c", String::L_HTML);
+	String opt_dest;
+	opt_clean.append_to(opt_dest, static_cast<String::Language>(String::L_HTML|String::L_OPTIMIZE_BIT));
+	opt_tainted.append_to(opt_dest, static_cast<String::Language>(String::L_HTML|String::L_OPTIMIZE_BIT));
+	opt_html.append_to(opt_dest, static_cast<String::Language>(String::L_HTML|String::L_OPTIMIZE_BIT));
+	CHECK_EQ(bytes(opt_dest), std::string("a b c"));
+	CHECK_EQ(visible_langs(opt_dest), std::string("\xB0\xB0\xC8\xC8H", 5));
+
+	String mixed_src("x", String::L_CLEAN);
+	mixed_src.append(String("y", String::L_HTML), String::L_AS_IS);
+	mixed_src<<String("z", String::L_TAINTED);
+	String optimized;
+	mixed_src.append_to(optimized, static_cast<String::Language>(String::L_JSON|String::L_OPTIMIZE_BIT));
+	CHECK_EQ(bytes(optimized), std::string("xyz"));
+	CHECK_EQ(visible_langs(optimized), std::string("\xB0H\xD3", 3));
+
+	String forced_dest;
+	mixed_src.append_to(forced_dest, String::L_AS_IS, true);
+	CHECK_EQ(bytes(forced_dest), std::string("xyz"));
+	CHECK_EQ(visible_langs(forced_dest), std::string("AAA"));
+
+	String optimized_lang("x", static_cast<String::Language>(String::L_HTML|String::L_OPTIMIZE_BIT));
+	CHECK(optimized_lang.check_lang(String::L_HTML, 0, 1));
+	CHECK(!optimized_lang.check_lang(String::L_AS_IS, 0, 1));
+
+	CHECK_EQ(visible_langs(String()), std::string(""));
+	CHECK_EQ(visible_langs(String("", String::L_TAINTED)), std::string(""));
+
+	// Каждое принимаемое имя языка назначается смешанной строке и проверяется.
+	for(size_t i=0; i<accepted_language_names_count; i++) {
+		String::Language lang=String::name2lang(String(accepted_language_names[i]));
+		CHECK(lang!=0);
+		String::Languages one(lang);
+		CHECK(one.invariant(0));
+		CHECK(one.invariant(5));
+		CHECK_EQ(one.count(), 1u);
+		CHECK(one.check_lang(lang, 0, 1));
+		String tainted("abc", String::L_TAINTED);
+		String dest("x", String::L_CLEAN);
+		tainted.append_to(dest, lang);
+		CHECK_EQ(bytes(dest), std::string("xabc"));
+		CHECK_EQ(visible_langs(dest).size(), dest.length());
+		CHECK(dest.check_lang(lang, 1, 3));
+		CHECK(tainted.check_lang(String::L_TAINTED, 0, 3));
+		CHECK_EQ(visible_langs(tainted), std::string("TTT"));
+		String optimized("q", static_cast<String::Language>(lang|String::L_OPTIMIZE_BIT));
+		CHECK_EQ(optimized.just_lang(), static_cast<String::Language>(lang|String::L_OPTIMIZE_BIT));
+		CHECK(optimized.check_lang(lang, 0, 1));
+		String empty_tainted("", String::L_TAINTED);
+		String untouched;
+		empty_tainted.append_to(untouched, lang);
+		CHECK(untouched.is_empty());
+	}
+
+	// Внутренний язык cookie участвует в Languages/append_to/check_lang отдельно.
+	String::Languages cookie_lang(String::L_HTTP_COOKIE);
+	CHECK(cookie_lang.invariant(0));
+	CHECK_EQ(cookie_lang.count(), 1u);
+	CHECK(cookie_lang.check_lang(String::L_HTTP_COOKIE, 0, 1));
+	String cookie_src("abc", String::L_TAINTED);
+	String cookie_dest("x", String::L_CLEAN);
+	cookie_src.append_to(cookie_dest, String::L_HTTP_COOKIE);
+	CHECK_EQ(bytes(cookie_dest), std::string("xabc"));
+	CHECK_EQ(visible_langs(cookie_dest), std::string("0CCC"));
+	CHECK(cookie_dest.check_lang(String::L_HTTP_COOKIE, 1, 3));
+	CHECK(!cookie_dest.check_lang(String::L_AS_IS, 1, 3));
+	String cookie_optimized("q", static_cast<String::Language>(String::L_HTTP_COOKIE|String::L_OPTIMIZE_BIT));
+	CHECK(cookie_optimized.check_lang(String::L_HTTP_COOKIE, 0, 1));
+	CHECK(!cookie_optimized.check_lang(String::L_AS_IS, 0, 1));
+}
+
+static String make_mixed_string() {
+	String result("ab", String::L_CLEAN);
+	result.append(String("cd", String::L_HTML), String::L_AS_IS);
+	result.append(String("ef", String::L_TAINTED), String::L_JSON);
+	return result;
+}
+
+static void test_language_operations() {
+	String mixed=make_mixed_string();
+	CHECK_EQ(bytes(mixed), std::string("abcdef"));
+	CHECK_EQ(visible_langs(mixed), std::string("00HHSS"));
+	CHECK_EQ(bytes(mixed.mid(1, 5)), std::string("bcde"));
+	CHECK_EQ(visible_langs(mixed.mid(1, 5)), std::string("0HHS"));
+	CHECK_EQ(mixed.pos(String("cd"), 0, String::L_HTML), 2u);
+	CHECK_EQ(mixed.pos(String("cd"), 0, String::L_CLEAN), STRING_NOT_FOUND);
+	CHECK_EQ(mixed.pos(String("ef"), 0, String::L_JSON), 4u);
+	CHECK_EQ(mixed.pos(String("ef"), 0, String::L_HTML), STRING_NOT_FOUND);
+	CHECK_EQ(mixed.pos(String("cd"), 0, String::L_HTML), 2u);
+	CHECK_EQ(mixed.pos(String::Body("zz"), 0, String::L_HTML), STRING_NOT_FOUND);
+
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	CHECK_EQ(bytes(mixed.mid(utf8, 1, 5)), std::string("bcde"));
+	CHECK_EQ(visible_langs(mixed.mid(utf8, 1, 5)), std::string("0HHS"));
+
+	String mixed_utf8("аб", String::L_CLEAN);
+	mixed_utf8.append(String("вг", String::L_HTML), String::L_AS_IS);
+	CHECK_EQ(visible_langs(mixed_utf8), std::string("0000HHHH"));
+	CHECK_EQ(mixed_utf8.pos(utf8, String("вг"), 0), 2u);
+	CHECK_EQ(mixed_utf8.pos(utf8, String("вг"), 1, String::L_HTML), 2u);
+	CHECK_EQ(mixed_utf8.pos(utf8, String("вг"), 0, String::L_CLEAN), STRING_NOT_FOUND);
+	CHECK_EQ(mixed_utf8.pos(utf8, String("zz"), 0), STRING_NOT_FOUND);
+
+	String trim_mixed("  ab", String::L_CLEAN);
+	trim_mixed.append(String("cd  ", String::L_TAINTED), String::L_HTML);
+	CHECK_EQ(bytes(trim_mixed.trim()), std::string("abcd"));
+	CHECK_EQ(visible_langs(trim_mixed.trim()), std::string("00HH"));
+
+	// split сохраняет языки фрагментов и учитывает фильтр языка.
+	String split_src("ab,", String::L_CLEAN);
+	split_src.append(String("cd,", String::L_HTML), String::L_AS_IS);
+	split_src.append(String("ef", String::L_TAINTED), String::L_JSON);
+	ArrayString pieces;
+	split_src.split(pieces, 0, ",");
+	CHECK_EQ(pieces.count(), 3u);
+	if(pieces.count()==3) {
+		CHECK_EQ(bytes(*pieces.get(0)), std::string("ab"));
+		CHECK_EQ(visible_langs(*pieces.get(0)), std::string("00"));
+		CHECK_EQ(bytes(*pieces.get(1)), std::string("cd"));
+		CHECK_EQ(visible_langs(*pieces.get(1)), std::string("HH"));
+		CHECK_EQ(bytes(*pieces.get(2)), std::string("ef"));
+		CHECK_EQ(visible_langs(*pieces.get(2)), std::string("SS"));
+	}
+	ArrayString string_delim_pieces;
+	split_src.split(string_delim_pieces, 0, String(","));
+	CHECK_EQ(string_delim_pieces.count(), 3u);
+	ArrayString filtered_pieces;
+	split_src.split(filtered_pieces, 0, String(","), String::L_HTML);
+	CHECK_EQ(filtered_pieces.count(), 3u);
+
+	String filter_src("a,", String::L_CLEAN);
+	filter_src.append(String("b,c", String::L_HTML), String::L_AS_IS);
+	ArrayString all_parts;
+	filter_src.split(all_parts, 0, String(","));
+	CHECK_EQ(all_parts.count(), 3u);
+	ArrayString clean_parts;
+	filter_src.split(clean_parts, 0, String(","), String::L_CLEAN);
+	CHECK_EQ(clean_parts.count(), 2u);
+	if(clean_parts.count()==2) {
+		CHECK_EQ(bytes(*clean_parts.get(0)), std::string("a"));
+		CHECK_EQ(bytes(*clean_parts.get(1)), std::string("b,c"));
+		CHECK_EQ(visible_langs(*clean_parts.get(0)), std::string("0"));
+		CHECK_EQ(visible_langs(*clean_parts.get(1)), std::string("HHH"));
+	}
+	ArrayString html_parts;
+	filter_src.split(html_parts, 0, String(","), String::L_HTML);
+	CHECK_EQ(html_parts.count(), 3u);
+
+	String abc_for_split("abc");
+	ArrayString empty_delim_char;
+	abc_for_split.split(empty_delim_char, 0, "");
+	CHECK_EQ(empty_delim_char.count(), 1u);
+	if(empty_delim_char.count()==1)
+		CHECK_EQ(bytes(*empty_delim_char.get(0)), std::string("abc"));
+	ArrayString empty_delim_string;
+	abc_for_split.split(empty_delim_string, 0, String(""));
+	CHECK_EQ(empty_delim_string.count(), 1u);
+	if(empty_delim_string.count()==1)
+		CHECK_EQ(bytes(*empty_delim_string.get(0)), std::string("abc"));
+
+	String replace_src("ab,", String::L_CLEAN);
+	replace_src.append(String("cd,", String::L_HTML), String::L_AS_IS);
+	replace_src.append(String("ef", String::L_TAINTED), String::L_JSON);
+	String comma(","), pipe("|");
+	Dictionary replace_pipe(comma, pipe);
+	const String& replaced=replace_src.replace(replace_pipe);
+	CHECK_EQ(bytes(replaced), std::string("ab|cd|ef"));
+	CHECK_EQ(visible_langs(replaced), std::string("000HH0SS"));
+	String missing("missing"), x("x");
+	CHECK_EQ(bytes(replace_src.replace(Dictionary(missing, x))), bytes(replace_src));
+	String cd("cd"), empty_to("");
+	Dictionary delete_cd(cd, empty_to);
+	CHECK_EQ(bytes(replace_src.replace(delete_cd)), std::string("ab,,ef"));
+	String empty_from("");
+	Dictionary bad_dict(empty_from, x);
+	CHECK_EQ(bad_dict.count(), 0u);
+
+	String case_src("привет", String::L_CLEAN);
+	case_src.append(String(" мир", String::L_TAINTED), String::L_HTML);
+	std::string before_langs=visible_langs(case_src);
+	String& upper=case_src.change_case(utf8, String::CC_UPPER);
+	CHECK_EQ(bytes(upper), std::string("ПРИВЕТ МИР"));
+	CHECK_EQ(visible_langs(upper), before_langs);
+	String& lower=upper.change_case(utf8, String::CC_LOWER);
+	CHECK_EQ(bytes(lower), std::string("привет мир"));
+	CHECK_EQ(visible_langs(lower), before_langs);
+
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	String cyr_lower("привет", String::L_CLEAN);
+	String& cyr_lower_1251=Charset::transcode(cyr_lower, utf8, win1251);
+	String cyr_upper_1251=cyr_lower_1251.change_case(win1251, String::CC_UPPER);
+	CHECK_EQ(bytes(Charset::transcode(cyr_upper_1251, win1251, utf8)), std::string("ПРИВЕТ"));
+	String cyr_lower_again=cyr_upper_1251.change_case(win1251, String::CC_LOWER);
+	CHECK_EQ(bytes(Charset::transcode(cyr_lower_again, win1251, utf8)), std::string("привет"));
+	CHECK(bytes(String().change_case(utf8, String::CC_UPPER)).empty());
+	CHECK(bytes(String().change_case(win1251, String::CC_LOWER)).empty());
+
+	String changed=String("a-b-c").change_char('-', '+');
+	CHECK_EQ(bytes(changed), std::string("a+b+c"));
+
+	String serialized_src=make_mixed_string();
+	serialized_src.append(String("Привет", String::L_TAINTED), String::L_HTML);
+	String::Cm packed=serialized_src.serialize(0);
+	CHECK(packed.length>0);
+	String restored;
+	CHECK(restored.deserialize(0, packed.str, packed.length));
+	CHECK_EQ(bytes(restored), bytes(serialized_src));
+	CHECK_EQ(visible_langs(restored), visible_langs(serialized_src));
+	String truncated;
+	CHECK(!truncated.deserialize(0, packed.str, packed.length-1));
+	String too_short;
+	CHECK(!too_short.deserialize(0, packed.str, 0));
+	CHECK(!too_short.deserialize(packed.length, packed.str, packed.length));
+	std::string bad_terminator(packed.str, packed.length);
+	bad_terminator[sizeof(size_t)+serialized_src.length()]='X';
+	String bad_terminated;
+	CHECK(!bad_terminated.deserialize(0, &bad_terminator[0], bad_terminator.size()));
+}
+
+static void test_cord_extended() {
+	// Кэш коротких строк включает длину 15 и не выходит за границы кэша.
+	for(size_t i=1; i<=15; i++) {
+		CORD first=CORD_chars('a', i);
+		CORD second=CORD_chars('a', i);
+		CHECK(CORD_IS_STRING(first));
+		CHECK_EQ(first, second);
+		CHECK_EQ(CORD_len(first), i);
+		for(size_t k=0; k<i; k++)
+			CHECK_EQ(CORD_fetch(first, k), 'a');
+	}
+	String long_chars(String::Body(CORD_chars('b', 20)), String::L_CLEAN);
+	CHECK_EQ(bytes(long_chars), repeat_char('b', 20));
+
+	// Плоские строки с байтами заголовка CORD остаются обычными данными.
+	static const char header1[]={ 'x', 0x01, 'y', 0 };
+	static const char header3[]={ 'x', 0x03, 'y', 0 };
+	static const char starts1[]={ 0x01, 0x01, 'y', 0 };
+	static const char starts3[]={ 0x03, 0x01, 'y', 0 };
+	CORD flat1=CORD_from_char_star(header1);
+	CORD flat3=CORD_from_char_star(header3);
+	CORD starts1_cord=CORD_from_char_star(starts1);
+	CORD starts3_cord=CORD_from_char_star(starts3);
+	// Плоские строки с байтами заголовка отслеживаются в #810.
+	CHECK_EQ(std::string((const char*)flat1), std::string(header1));
+	CHECK_EQ(std::string((const char*)flat3), std::string(header3));
+	CHECK_EQ(std::string((const char*)starts1_cord), std::string(starts1));
+	CHECK_EQ(std::string((const char*)starts3_cord), std::string(starts3));
+
+	// Настоящие узлы конкатенации защищаются, их содержимое не меняется.
+	std::string left40=repeat_char('a', 40), right40=repeat_char('b', 40);
+	CORD cat40=CORD_cat(CORD_from_char_star(left40.c_str()), CORD_from_char_star(right40.c_str()));
+	CHECK(!CORD_IS_STRING(cat40));
+	CHECK_EQ(CORD_len(cat40), 80u);
+	CORD_concatenation_protect(cat40);
+	CHECK_EQ(std::string(CORD_to_const_char_star(cat40, CORD_len(cat40))), left40+right40);
+	CHECK_EQ(cat40[1], 3);
+	CORD appended=CORD_cat(cat40, CORD_from_char_star("!"));
+	CHECK_EQ(std::string(CORD_to_const_char_star(cat40, CORD_len(cat40))), left40+right40);
+	CHECK_EQ(std::string(CORD_to_const_char_star(appended, CORD_len(appended))), left40+right40+"!");
+
+	// CORD_to_char_star работает с плоскими, составными, substr- и fn-CORD.
+	CORD flat=CORD_from_char_star("hello");
+	CHECK_STREQ(CORD_to_const_char_star(flat, 0), "hello");
+	char* copy=CORD_to_char_star(flat, 3);
+	CHECK_STREQ(copy, "hel");
+	CHECK_EQ(copy[3], '\0');
+	char* full=CORD_to_char_star(flat, 0);
+	CHECK_STREQ(full, "hello");
+	CORD sub=CORD_substr(CORD_from_char_star("0123456789"), 3, 4, 0);
+	CHECK_STREQ(CORD_to_char_star(sub, 0), "3456");
+	std::string fn_source("function");
+	CORD fn=CORD_from_fn(cord_char, &fn_source, fn_source.size());
+	CHECK_STREQ(CORD_to_char_star(fn, 0), "function");
+	CHECK_STREQ(CORD_to_char_star(fn, 4), "func");
+	CHECK_STREQ(CORD_to_const_char_star(0, 0), "");
+
+	// Прямой CORD_batched_fill_proc: точное копирование, обрезка и пустой вход.
+	char buffer[16];
+	memset(buffer, '?', sizeof(buffer));
+	Cord_fill_data fill={6, 0, buffer};
+	CHECK_EQ(CORD_batched_fill_proc("abcdef", &fill), 1);
+	CHECK_EQ(fill.count, 6u);
+	CHECK_EQ(std::string(buffer, 6), std::string("abcdef"));
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={3, 0, buffer};
+	CHECK_EQ(CORD_batched_fill_proc("abcdef", &fill), 1);
+	CHECK_EQ(fill.count, 3u);
+	CHECK_EQ(std::string(buffer, 3), std::string("abc"));
+	CHECK_EQ(buffer[3], '?');
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={6, 0, buffer};
+	CHECK_EQ(CORD_batched_fill_proc("", &fill), 0);
+	CHECK_EQ(fill.count, 0u);
+
+	// Поведение при нулевом лимите отслеживается в #811; здесь не вызывается.
+
+	// Границы CORD_str и поиск через границы узлов.
+	CORD abc=CORD_from_char_star("abc");
+	CORD def=CORD_from_char_star("def");
+	CORD rope=CORD_cat(abc, def);
+	CORD needle=CORD_from_char_star("cde");
+	CHECK_EQ(CORD_str(rope, 0, needle, 6), 2u);
+	CHECK_EQ(CORD_str(rope, 0, CORD_from_char_star("def"), 5), CORD_NOT_FOUND);
+	CHECK_EQ(CORD_str(rope, 2, CORD_from_char_star("ef"), 6), 4u);
+	CHECK_EQ(CORD_str(rope, 6, CORD_from_char_star("x"), 6), CORD_NOT_FOUND);
+	CHECK_EQ(CORD_str(rope, 7, CORD_from_char_star("x"), 6), CORD_NOT_FOUND);
+	CHECK_EQ(CORD_str(rope, 10, CORD_EMPTY, 6), 10u);
+	CHECK_EQ(CORD_str(rope, 0, CORD_from_char_star(""), 6), 0u);
+	CHECK_EQ(CORD_str(flat, 0, CORD_from_char_star("ll"), 5), 2u);
+	CHECK_EQ(CORD_str(flat, 0, CORD_from_char_star("lo"), 4), CORD_NOT_FOUND);
+	CHECK_EQ(CORD_str(CORD_cat(starts1_cord, def), 0, CORD_from_char_star("yde"), 6), 2u);
+	CHECK_EQ(CORD_str(CORD_from_fn(cord_char, &fn_source, 3), 0, CORD_from_char_star("n"), 3), 2u);
+
+	CHECK_EQ(CORD_ncmp(rope, 2, CORD_from_char_star("cde"), 0, 3), 0);
+	CHECK(CORD_cmp(abc, def)<0);
+	CHECK(CORD_cmp(abc, abc)==0);
+
+	// Детерминированные случайные rope-структуры.
+	uint32_t seed=0x12345678u;
+	std::vector<std::string> chunks;
+	for(size_t i=0; i<8; i++) {
+		std::string chunk;
+		for(size_t k=0; k<=i; k++) {
+			seed=seed*1664525u+1013904223u;
+			chunk.push_back((char)('a'+(seed>>24)%26));
+		}
+		chunks.push_back(chunk);
+	}
+	for(int round=0; round<80; round++) {
+		std::string expected;
+		CORD rope_part=CORD_EMPTY;
+		for(size_t i=0; i<chunks.size(); i++) {
+			seed=seed*1664525u+1013904223u;
+			if((seed>>28)%3==0)
+				continue;
+			expected+=chunks[i];
+			if(!rope_part)
+				rope_part=CORD_from_char_star(chunks[i].c_str());
+			else
+				rope_part=CORD_cat(rope_part, CORD_from_char_star(chunks[i].c_str()));
+		}
+		CHECK_EQ(CORD_len(rope_part), expected.size());
+		if(!expected.empty()) {
+			CORD mid=CORD_substr(rope_part, 1, expected.size()>3 ? expected.size()-2 : expected.size()-1, CORD_len(rope_part));
+			std::string expected_mid=expected.substr(1, expected.size()>3 ? expected.size()-2 : expected.size()-1);
+			CHECK_EQ(std::string(CORD_to_const_char_star(mid, CORD_len(mid))), expected_mid);
+			CHECK_STREQ(CORD_to_char_star(rope_part, 0), expected.c_str());
+			std::string needle=expected.substr(expected.size()/2, std::min<size_t>(2, expected.size()-expected.size()/2));
+			if(!needle.empty())
+				CHECK_EQ(CORD_str(rope_part, 0, CORD_from_char_star(needle.c_str()), CORD_len(rope_part)), expected.find(needle));
+		}
+	}
+}
+
+static bool valid_percent_output(const std::string& s) {
+	for(size_t i=0; i<s.size(); i++) {
+		unsigned char c=(unsigned char)s[i];
+		if(c=='%') {
+			if(i+2<s.size() && std::isxdigit((unsigned char)s[i+1]) && std::isxdigit((unsigned char)s[i+2])) {
+				i+=2;
+				continue;
+			}
+			if(i+5<s.size() && s[i+1]=='u'
+				&& std::isxdigit((unsigned char)s[i+2]) && std::isxdigit((unsigned char)s[i+3])
+				&& std::isxdigit((unsigned char)s[i+4]) && std::isxdigit((unsigned char)s[i+5])) {
+				i+=5;
+				continue;
+			}
+			return false;
+		}
+		if(c>127 || !(pa_isalnum(c) || std::strchr("*@-_+./", c)))
+			return false;
+	}
+	return true;
+}
+
+static void test_charset_extended() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& latin1=pa_charsets.get_direct("ISO-8859-1");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	Request_charsets cs(utf8, utf8, utf8);
+
+	static const char* configs[]={
+		"cp866", "koi8-r", "koi8-u", "windows-1250", "windows-1251",
+		"windows-1254", "windows-1257", "x-mac-cyrillic"
+	};
+	for(size_t i=0; i<sizeof(configs)/sizeof(configs[0]); i++)
+		load_config_charset(cs, configs[i]);
+
+	CHECK(pa_charsets.get_if_exists("UTF-8")==&utf8);
+	CHECK(pa_charsets.get_if_exists("ISO-8859-1")==&latin1);
+	CHECK(pa_charsets.get_if_exists("no-such")==0);
+	CHECK_EQ(std::string(pa_charsets.get_direct("US-ASCII").NAME().cstr()), std::string("ISO-8859-1"));
+	try {
+		pa_charsets.get_direct("NO-SUCH");
+		CHECK(false);
+	} catch(const Exception& e) {
+		CHECK_STREQ(e.comment(), "unknown charset");
+		CHECK_STREQ(e.type(), PARSER_RUNTIME);
+		CHECK(e.problem_source()!=0);
+	}
+
+	// Все настроенные charset-ы обратимо переводят ASCII и ожидаемую кириллицу.
+	for(size_t i=0; i<sizeof(configs)/sizeof(configs[0]); i++) {
+		Charset& charset=pa_charsets.get(String::Body(configs[i]));
+		std::string ascii="Hello, 123!";
+		String::C utf8_ascii(ascii.data(), ascii.size());
+		String::C encoded=Charset::transcode(utf8_ascii, utf8, charset);
+		CHECK_EQ(std::string(encoded.str, encoded.length), ascii);
+		String::C back=Charset::transcode(encoded, charset, utf8);
+		CHECK_EQ(std::string(back.str, back.length), ascii);
+		bool cyrillic=!strcmp(configs[i], "cp866") || !strcmp(configs[i], "koi8-r")
+			|| !strcmp(configs[i], "koi8-u") || !strcmp(configs[i], "windows-1251")
+			|| !strcmp(configs[i], "x-mac-cyrillic");
+		if(cyrillic) {
+			std::string privet="Привет";
+			String::C source(privet.data(), privet.size());
+			String::C enc=Charset::transcode(source, utf8, charset);
+			CHECK_EQ(enc.length, 6u);
+			String::C dec=Charset::transcode(enc, charset, utf8);
+			CHECK_EQ(std::string(dec.str, dec.length), privet);
+		}
+	}
+
+	// Все 256 байт каждого однобайтного charset-а переводятся детерминированно.
+	std::string all_bytes;
+	// Байт 0 обрезается как NUL в readChar, отслеживается в #813.
+	for(int b=1; b<256; b++)
+		all_bytes.push_back((char)b);
+	for(size_t i=0; i<sizeof(configs)/sizeof(configs[0]); i++) {
+		Charset& charset=pa_charsets.get(String::Body(configs[i]));
+		String::C all_utf8=Charset::transcode(String::C(all_bytes.data(), all_bytes.size()), charset, utf8);
+		CHECK(all_utf8.length>=all_bytes.size());
+		String::C all_utf8_again=Charset::transcode(String::C(all_bytes.data(), all_bytes.size()), charset, utf8);
+		CHECK_EQ(all_utf8.length, all_utf8_again.length);
+		if(all_utf8.length==all_utf8_again.length)
+			CHECK(std::memcmp(all_utf8.str, all_utf8_again.str, all_utf8.length)==0);
+		std::string sample="Привет <tag> 😀";
+		String::C all_encoded=Charset::transcode(String::C(sample.data(), sample.size()), utf8, charset);
+		CHECK(all_encoded.length>0);
+		String::C all_decoded=Charset::transcode(all_encoded, charset, utf8);
+		CHECK(all_decoded.length>0);
+	}
+
+	// Transcode невалидного UTF-8 детерминирован и не переполняет буфер.
+	for(size_t i=0; i<sizeof(malformed_utf8)/sizeof(malformed_utf8[0]); i++) {
+		String::C src(malformed_utf8[i].data(), malformed_utf8[i].size());
+		String::C encoded=Charset::transcode(src, utf8, win1251);
+		String::C encoded_again=Charset::transcode(src, utf8, win1251);
+		CHECK_EQ(encoded.length, encoded_again.length);
+		if(encoded.length==encoded_again.length)
+			CHECK(std::memcmp(encoded.str, encoded_again.str, encoded.length)==0);
+		String::C roundtrip=Charset::transcode(encoded, win1251, utf8);
+		String::C roundtrip_again=Charset::transcode(encoded, win1251, utf8);
+		CHECK_EQ(roundtrip.length, roundtrip_again.length);
+		if(roundtrip.length==roundtrip_again.length)
+			CHECK(std::memcmp(roundtrip.str, roundtrip_again.str, roundtrip.length)==0);
+	}
+
+	// Перегрузки transcode для String/ArrayString/HashStringBody и быстрый путь того же charset-а.
+	String cyr("Привет", String::L_TAINTED);
+	String& win=Charset::transcode(cyr, utf8, pa_charsets.get_direct("WINDOWS-1251"));
+	CHECK_EQ(win.length(), 6u);
+	CHECK_EQ(visible_langs(win), std::string("000000"));
+	String& back=Charset::transcode(win, pa_charsets.get_direct("WINDOWS-1251"), utf8);
+	CHECK_EQ(bytes(back), std::string("Привет"));
+	String::Body cyr_body("Привет");
+	CHECK_EQ(bytes(Charset::transcode(cyr_body, utf8, win1251)), bytes(win));
+	CHECK_EQ(bytes(Charset::transcode(String::Body("abc"), utf8, utf8)), std::string("abc"));
+	CHECK_EQ(bytes(Charset::transcode(String("abc"), utf8, utf8)), std::string("abc"));
+	CHECK(bytes(Charset::transcode(String(""), utf8, win1251)).empty());
+	CHECK_EQ(Charset::transcode(String::C("", 0), utf8, win1251).length, 0u);
+	String* arr_first=new String("Привет", String::L_CLEAN);
+	String* arr_second=new String("abc", String::L_CLEAN);
+	ArrayString arr;
+	arr+=arr_first;
+	arr+=arr_second;
+	Charset::transcode(arr, utf8, win1251);
+	CHECK_EQ(bytes(*arr.get(0)), bytes(win));
+	CHECK_EQ(bytes(*arr.get(1)), std::string("abc"));
+	Charset::transcode(arr, win1251, utf8);
+	CHECK_EQ(bytes(*arr.get(0)), std::string("Привет"));
+	HashStringString map;
+	map.put(String::Body("key"), String::Body("Привет"));
+	Charset::transcode(map, utf8, win1251);
+	CHECK_EQ(bytes(map.get(String::Body("key"))), bytes(win));
+	Charset::transcode(map, win1251, utf8);
+	CHECK_EQ(bytes(map.get(String::Body("key"))), std::string("Привет"));
+
+	// Кодирование UTF-16 и определение BOM.
+	String::C one("A", 1);
+	String::C utf16=Charsets::encodeUTF16(one);
+	CHECK_EQ(utf16.length, 2u);
+	CHECK_EQ(utf16.str[0], 'A');
+	CHECK_EQ(utf16.str[1], '\0');
+	std::string privet="Привет";
+	String::C cyr16=Charsets::encodeUTF16(String::C(privet.data(), privet.size()));
+	CHECK_EQ(cyr16.length, 12u);
+	CHECK_EQ(cyr16.str[0], 0x1F); // U+041F в little endian
+	CHECK_EQ(cyr16.str[1], 0x04);
+
+	char bom8[]={ (char)0xEF, (char)0xBB, (char)0xBF, 'a', 0 };
+	char* bom8_ptr=bom8;
+	size_t bom8_len=4;
+	CHECK(Charsets::checkBOM(bom8_ptr, bom8_len, 0)==&utf8);
+	CHECK_EQ(bom8_len, 1u);
+	CHECK_STREQ(bom8_ptr, "a");
+	char bom16[]={ (char)0xFF, (char)0xFE, 'A', 0, 0, 0 };
+	char* bom16_ptr=bom16;
+	size_t bom16_len=4;
+	Charset* detected=Charsets::checkBOM(bom16_ptr, bom16_len, 0);
+	CHECK(detected==&utf8);
+	CHECK_EQ(bom16_len, 1u);
+	CHECK_STREQ(bom16_ptr, "A");
+	char plain[]={ 'a', 'b', 0 };
+	char* plain_ptr=plain;
+	size_t plain_len=2;
+	CHECK(Charsets::checkBOM(plain_ptr, plain_len, &latin1)==&latin1);
+	CHECK_EQ(plain_len, 2u);
+	CHECK_STREQ(plain_ptr, "ab");
+
+	// Порядок сравнения UTF-8 с кириллицей и правилами sort_after.
+	CHECK_EQ(Charset::strcmp_utf8("", ""), 0);
+	CHECK(Charset::strcmp_utf8("a", "b")<0);
+	CHECK(Charset::strcmp_utf8("А", "Б")<0);
+	CHECK(Charset::strcmp_utf8("Е", "Ё")<0);
+	CHECK(Charset::strcmp_utf8("ё", "ж")<0);
+	CHECK(Charset::strcmp_utf8("abc", "abc")==0);
+	CHECK(Charset::strcmp_utf8(String("А"), String("Б"), utf8)<0);
+	String win_a("А", String::L_CLEAN);
+	String win_b("Б", String::L_CLEAN);
+	String win_a_enc=Charset::transcode(win_a, utf8, win1251);
+	String win_b_enc=Charset::transcode(win_b, utf8, win1251);
+	CHECK(Charset::strcmp_utf8(win_a_enc, win_b_enc, win1251)<0);
+
+	// store_Char для UTF-8 и однобайтных charset-ов.
+	XMLByte stored[32];
+	XMLByte* store_ptr=stored;
+	utf8.store_Char(store_ptr, 'A', '?');
+	utf8.store_Char(store_ptr, 0x041F, '?');
+	utf8.store_Char(store_ptr, 0, '?');
+	CHECK_EQ(static_cast<size_t>(store_ptr-stored), 4u);
+	CHECK_EQ(stored[0], 'A');
+	CHECK_EQ(stored[1], 0xD0);
+	CHECK_EQ(stored[2], 0x9F);
+	CHECK_EQ(stored[3], '?');
+	store_ptr=stored;
+	latin1.store_Char(store_ptr, 0xE9, '?');
+	latin1.store_Char(store_ptr, 0x041F, '?');
+	CHECK_EQ(static_cast<size_t>(store_ptr-stored), 2u);
+	CHECK_EQ(stored[0], 0xE9);
+	CHECK_EQ(stored[1], '?');
+
+	// Свойства Charset::escape/escape_JSON на всех байтах и невалидном входе.
+	for(int source_kind=0; source_kind<2; source_kind++) {
+		Charset& source_charset=source_kind ? pa_charsets.get_direct("WINDOWS-1251") : utf8;
+		// Байт 0 отдельно проверяется в test_nul_contract с учётом #813.
+		for(int byte=1; byte<256; byte++) {
+			// Полные невалидные UTF-8 для escape отслеживаются в #809.
+			if(!source_kind && byte>=0xC0 && byte<=0xDF)
+				continue;
+			std::string input("A", 1);
+			input.push_back((char)byte);
+			input.push_back('B');
+			String::C source(input.data(), input.size());
+			String::C escaped=Charset::escape(source, source_charset);
+			CHECK(valid_percent_output(std::string(escaped.str, escaped.length)));
+			String::C json=Charset::escape_JSON(source, source_charset);
+			CHECK(valid_json_string(std::string(json.str, json.length)));
+		}
+	}
+
+	// Невалидный UTF-8 для escape отслеживается в #809; байты не-UTF-8 проверяются сейчас.
+	Charset& source_charset=pa_charsets.get_direct("WINDOWS-1251");
+	for(size_t i=0; i<sizeof(malformed_utf8)/sizeof(malformed_utf8[0]); i++) {
+		try {
+			String::C source(malformed_utf8[i].data(), malformed_utf8[i].size());
+			String::C escaped=Charset::escape(source, source_charset);
+			CHECK(valid_percent_output(std::string(escaped.str, escaped.length)));
+			String::C json=Charset::escape_JSON(source, source_charset);
+			CHECK(valid_json_string(std::string(json.str, json.length)));
+		} catch(const Exception& e) {
+			CHECK(false);
+		}
+	}
+
+	CHECK_EQ(bytes(Charset::escape(String("a<b&c>\"'"), utf8)), std::string("a%3Cb%26c%3E%22%27"));
+	CHECK_EQ(bytes(Charset::escape_JSON(String("a\n\"\\/\t\r\b\f"), utf8)), std::string("a\\n\\\"\\\\\\/\\t\\r\\b\\f"));
+	CHECK_EQ(bytes(Charset::escape(String("😀"), utf8)), std::string("%uD83D%uDE00"));
+	CHECK_EQ(bytes(Charset::escape_JSON(String("😀"), utf8)), std::string("\\uD83D\\uDE00"));
+	// calc_escaped_length/calc_JSON_escaped_length задают размер буфера ровно по
+	// этим входам; проверяем совпадение расчётной и фактической длины.
+	CHECK_EQ(bytes(Charset::escape(String("é"), utf8)), std::string("%u00E9"));
+	CHECK_EQ(bytes(Charset::escape_JSON(String("é"), utf8)), std::string("\\u00E9"));
+	CHECK_EQ(bytes(Charset::escape(String("€"), utf8)), std::string("%u20AC"));
+	CHECK_EQ(bytes(Charset::escape_JSON(String("€"), utf8)), std::string("\\u20AC"));
+	CHECK_EQ(bytes(Charset::escape(String("A\x01"), utf8)), std::string("A%01"));
+	CHECK_EQ(bytes(Charset::escape_JSON(String("A\x01"), utf8)), std::string("A\\u0001"));
+	String privet_for_escape("Привет");
+	String& privet_win=Charset::transcode(privet_for_escape, utf8, win1251);
+	String::C privet_win_c(privet_win.cstr(), privet_win.length());
+	CHECK_EQ(Charset::escape(privet_win_c, win1251).length, 36u);
+	CHECK_EQ(Charset::escape_JSON(privet_win_c, win1251).length, 36u);
+	CHECK_EQ(bytes(Charset::escape(String(""), utf8)), std::string(""));
+	CHECK_EQ(bytes(Charset::escape_JSON(String(""), utf8)), std::string(""));
+	CHECK_EQ(bytes(Charset::escape(String::Body("a<b"), utf8)), std::string("a%3Cb"));
+	CHECK_EQ(bytes(Charset::escape_JSON(String::Body("a<b"), utf8)), std::string("a<b"));
+	CHECK_EQ(bytes(Charset::escape_JSON(String::Body(""), utf8)), std::string(""));
+	// Полные невалидные 2/3-байтные последовательности, переполняющие escape,
+	// отслеживаются в #809; legacy 5–6-байтные здесь укладываются в 12 байт.
+	static const std::string legacy_escape[]={
+		std::string("\xF8\x88\x80\x80\x80", 5), std::string("\xFC\x84\x80\x80\x80\x80", 6)
+	};
+	for(size_t i=0; i<sizeof(legacy_escape)/sizeof(legacy_escape[0]); i++) {
+		String::C src(legacy_escape[i].data(), legacy_escape[i].size());
+		String::C escaped=Charset::escape(src, utf8);
+		CHECK(valid_percent_output(std::string(escaped.str, escaped.length)));
+		String::C json=Charset::escape_JSON(src, utf8);
+		CHECK(valid_json_string(std::string(json.str, json.length)));
+	}
+}
+
+static void test_charset_calc_lengths() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	static const char* utf8_samples[]={
+		"", "ASCII", "é", "€", "😀", "A\x01", "Привет"
+	};
+	for(size_t i=0; i<sizeof(utf8_samples)/sizeof(utf8_samples[0]); i++) {
+		std::string sample(utf8_samples[i]);
+		String::C src(sample.data(), sample.size());
+		size_t calc_escape=Charset::calc_escaped_length(src, utf8);
+		String::C escaped=Charset::escape(src, utf8);
+		CHECK_EQ(calc_escape, escaped.length);
+		size_t calc_json=Charset::calc_JSON_escaped_length(src, utf8);
+		String::C escaped_json=Charset::escape_JSON(src, utf8);
+		CHECK_EQ(calc_json, escaped_json.length);
+	}
+	std::string win_bytes;
+	for(int byte=1; byte<256; byte++)
+		win_bytes.push_back((char)byte);
+	String::C win_src(win_bytes.data(), win_bytes.size());
+	CHECK_EQ(Charset::calc_escaped_length(win_src, win1251), Charset::escape(win_src, win1251).length);
+	CHECK_EQ(Charset::calc_JSON_escaped_length(win_src, win1251), Charset::escape_JSON(win_src, win1251).length);
+}
+
+static void test_security_oracle_extended() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	Request_charsets cs(utf8, utf8, utf8);
+	Request_charsets cs1251(utf8, win1251, utf8);
+
+	Test_sql_environment sql;
+
+	static const String::Language langs[]={
+		String::L_HTML, String::L_XML, String::L_JSON, String::L_JS, String::L_URI,
+		String::L_SQL, String::L_REGEX, String::L_PARSER_CODE, String::L_FILE_SPEC,
+		String::L_HTTP_HEADER, String::L_MAIL_HEADER, String::L_HTTP_COOKIE, String::L_AS_IS
+	};
+	static const String::Language all_langs[]={
+		String::L_HTML, String::L_XML, String::L_JSON, String::L_JS, String::L_URI,
+		String::L_SQL, String::L_REGEX, String::L_PARSER_CODE, String::L_FILE_SPEC,
+		String::L_HTTP_HEADER, String::L_MAIL_HEADER, String::L_HTTP_COOKIE, String::L_AS_IS,
+		String::L_CLEAN,
+		static_cast<String::Language>(String::L_HTML|String::L_OPTIMIZE_BIT),
+		static_cast<String::Language>(String::L_XML|String::L_OPTIMIZE_BIT),
+		static_cast<String::Language>(String::L_AS_IS|String::L_OPTIMIZE_BIT)
+	};
+	static const char dangerous[]="<>&\"'\\\n\r\t;@()[]{}:#";
+	for(size_t l=0; l<sizeof(langs)/sizeof(langs[0]); l++) {
+		String::Language lang=langs[l];
+		std::string input(dangerous);
+		SQL_Connection* connection=lang==String::L_SQL ? &sql.connection : 0;
+		String source=make_cord_string(input, String::L_TAINTED);
+		std::string out=bytes(source.cstr_to_string_body_untaint(lang, connection, &cs));
+		CHECK(language_oracle_ok(lang, input, out));
+	}
+
+	// Все 256 байт во всех контекстах инъекций (NUL проверяется отдельно ниже,
+	// полный невалидный UTF-8 для escape отслеживается в #809).
+	for(int byte=1; byte<=255; byte++) {
+		std::string input;
+		input.push_back('A');
+		input.push_back((char)byte);
+		input.push_back('B');
+		for(size_t l=0; l<sizeof(all_langs)/sizeof(all_langs[0]); l++) {
+			String::Language lang=all_langs[l];
+			if((lang&~String::L_OPTIMIZE_BIT)==String::L_HTTP_COOKIE && byte>=0xC0 && byte<=0xDF)
+				continue; // #809
+			SQL_Connection* connection=lang==String::L_SQL ? &sql.connection : 0;
+			String source=make_cord_string(input, String::L_TAINTED);
+			std::string out=bytes(source.cstr_to_string_body_untaint(lang, connection, &cs));
+			CHECK(language_oracle_ok(lang, input, out));
+		}
+	}
+
+	// #824: untaint не валидирует UTF-8: JS превращает 0xFF в '\' + 0xFF,
+	// JSON оставляет 0xFF сырым; стенд явно фиксирует это текущее поведение.
+	std::string ff_input("AXB");
+	ff_input[1]=(char)0xFF;
+	std::string ff_js("A\\");
+	ff_js.push_back((char)0xFF);
+	ff_js.push_back('B');
+	CHECK_EQ(untainted(ff_input, String::L_JS, &cs), ff_js);
+	CHECK_EQ(untainted(ff_input, String::L_JSON, &cs), ff_input);
+
+	// Обрезанный, legacy 5–6-байтный, surrogate и overlong UTF-8 безопасны.
+	for(size_t i=0; i<sizeof(malformed_utf8)/sizeof(malformed_utf8[0]); i++) {
+		const std::string& input=malformed_utf8[i];
+		for(size_t l=0; l<sizeof(all_langs)/sizeof(all_langs[0]); l++) {
+			String::Language lang=all_langs[l];
+			if((lang&~String::L_OPTIMIZE_BIT)==String::L_HTTP_COOKIE && (i==3 || i==5))
+				continue; // Charset::escape на невалидном UTF-8 — #809
+			SQL_Connection* connection=lang==String::L_SQL ? &sql.connection : 0;
+			String source=make_cord_string(input, String::L_TAINTED);
+			std::string out=bytes(source.cstr_to_string_body_untaint(lang, connection, &cs));
+			CHECK(language_oracle_ok(lang, input, out));
+		}
+	}
+
+	// NUL-экранирование проверяется в test_nul_contract.
+
+	// file-spec и режимы безопасности путей.
+	CHECK_EQ(untainted("ab: c*?", String::L_FILE_SPEC, &cs), std::string("ab_3A c_2A_3F"));
+#ifdef WIN32
+	CHECK_EQ(untainted("C:\\path", String::L_FILE_SPEC, &cs), std::string("C:\\path"));
+#else
+	CHECK_EQ(untainted("C:\\path", String::L_FILE_SPEC, &cs), std::string("C_3A\\path"));
+#endif
+	CHECK_EQ(untainted("a\r\nb", String::L_HTTP_HEADER, &cs), std::string("a  b"));
+	CHECK_EQ(untainted("\\^$.[]|()?*+{}-", String::L_REGEX, &cs), std::string("\\\\\\^\\$\\.\\[\\]\\|\\(\\)\\?\\*\\+\\{\\}\\-"));
+	CHECK_EQ(untainted("^$;@()[]{}:#\"", String::L_PARSER_CODE, &cs).find("^^"), size_t(0));
+	String quote_source("a''b", String::L_TAINTED);
+	CHECK_EQ(bytes(quote_source.cstr_to_string_body_untaint(String::L_SQL, &sql.connection, &cs)), std::string("a''''b"));
+
+	// SQL без соединения падает с определённым сообщением.
+	String sql_input("a'b", String::L_TAINTED);
+	try {
+		sql_input.cstr_to_string_body_untaint(String::L_SQL, 0, &cs);
+		CHECK(false);
+	} catch(const Exception& e) {
+		CHECK_STREQ(e.comment(), "untaint in SQL language failed - no connection specified");
+	}
+
+	// Экранирование SQL через драйвер удваивает одинарные кавычки.
+	String::Body sql_quoted=sql_input.cstr_to_string_body_untaint(String::L_SQL, &sql.connection, &cs);
+	CHECK_EQ(bytes(sql_quoted), std::string("a''b"));
+
+	// mail-header выдаёт одну строку заголовка для не-ASCII и управляющих данных.
+	std::string mail=untainted("Привет, мир\r\nX: y", String::L_MAIL_HEADER, &cs);
+	CHECK(!mail.empty());
+	CHECK(http_header_safe(mail));
+	CHECK(mail.find("=?UTF-8?B?")!=std::string::npos);
+
+	// При не-UTF-8 клиентском charset путь Charset::escape/escape_JSON даёт валидный вывод.
+	// U+2028/U+2029 не остаются сырыми в JS/JSON-выводе.
+	CHECK_EQ(untainted("\xE2\x80\xA8", String::L_JS, &cs), std::string("\\u2028"));
+	CHECK_EQ(untainted("\xE2\x80\xA9", String::L_JSON, &cs), std::string("\\u2029"));
+
+	std::string utf8_out=untainted("Привет <tag>\"'", String::L_JSON, &cs1251);
+	CHECK(valid_json_string(utf8_out));
+	CHECK(utf8_out.find("\\u")!=std::string::npos);
+	CHECK_EQ(untainted("Привет <tag>\"'", String::L_HTML, &cs1251), std::string("Привет &lt;tag&gt;&quot;&apos;"));
+
+	// file-spec и режимы безопасности путей: точное документированное кодирование по режимам.
+	String path("a/../b\\c\x01", String::L_TAINTED);
+	pa_path_safety=PATH_SAFETY_NONE;
+	CHECK_EQ(bytes(backslashes_to_slashes(path)), std::string("a/../b/c\x01"));
+	pa_path_safety=PATH_SAFETY_MIN;
+#ifdef WIN32
+	CHECK_EQ(bytes(backslashes_to_slashes(path)), std::string("a/../b/c\x01"));
+#else
+	CHECK_EQ(bytes(backslashes_to_slashes(path)), std::string("a/../b_5Cc\x01"));
+#endif
+	pa_path_safety=PATH_SAFETY_DEFAULT;
+#ifdef WIN32
+	CHECK_EQ(bytes(backslashes_to_slashes(path)), std::string("a/../b/c_01"));
+#else
+	CHECK_EQ(bytes(backslashes_to_slashes(path)), std::string("a/../b_5Cc_01"));
+#endif
+	pa_path_safety=PATH_SAFETY_MAX;
+	CHECK_EQ(bytes(backslashes_to_slashes(path)), std::string("a_2F_2E_2E_2Fb_5Cc_01"));
+	pa_path_safety=PATH_SAFETY_DEFAULT;
+	String clean_path("a/../b\\c", String::L_CLEAN);
+	pa_path_safety=PATH_SAFETY_MAX;
+	CHECK_EQ(bytes(backslashes_to_slashes(clean_path)), std::string("a/../b/c"));
+	pa_path_safety=PATH_SAFETY_DEFAULT;
+
+	// Все байты в file-spec и режимах TAINTED-FILE-PATH-SAFETY.
+	for(int byte=1; byte<=255; byte++) {
+		std::string raw("a");
+		raw.push_back((char)byte);
+		raw.push_back('b');
+		String tainted_path(raw.c_str(), String::L_TAINTED);
+		std::string normalized=raw;
+		for(size_t k=0; k<normalized.size(); k++)
+			if(normalized[k]=='\\')
+				normalized[k]='/';
+		pa_path_safety=PATH_SAFETY_NONE;
+		CHECK_EQ(bytes(backslashes_to_slashes(tainted_path)), normalized);
+		pa_path_safety=PATH_SAFETY_MIN;
+		std::string out=bytes(backslashes_to_slashes(tainted_path));
+		CHECK(out.find('\\')==std::string::npos);
+		if(byte=='\\') {
+#ifndef WIN32
+			CHECK_EQ(out, std::string("a_5Cb"));
+#endif
+		} else
+			CHECK_EQ(out, normalized);
+		pa_path_safety=PATH_SAFETY_DEFAULT;
+		out=bytes(backslashes_to_slashes(tainted_path));
+		CHECK(out.find('\\')==std::string::npos);
+		for(size_t k=0; k<out.size(); k++)
+			CHECK(static_cast<unsigned char>(out[k])>=0x20 || out[k]=='_');
+		if(static_cast<unsigned char>(byte)<0x20)
+			CHECK(out.find('_')!=std::string::npos);
+#ifndef WIN32
+		if(byte=='\\')
+			CHECK(out.find("_5C")!=std::string::npos);
+#endif
+		pa_path_safety=PATH_SAFETY_MAX;
+		out=bytes(backslashes_to_slashes(tainted_path));
+		CHECK(out.find('/')==std::string::npos && out.find('\\')==std::string::npos);
+		CHECK(out.find("..")==std::string::npos);
+		for(size_t k=0; k<out.size(); k++)
+			CHECK(static_cast<unsigned char>(out[k])>=0x20 || out[k]=='_');
+		if(byte=='/')
+			CHECK_EQ(out, std::string("a_2Fb"));
+		if(byte=='\\')
+			CHECK_EQ(out, std::string("a_5Cb"));
+		if(static_cast<unsigned char>(byte)<0x20)
+			CHECK(out.find('_')!=std::string::npos);
+	}
+	pa_path_safety=PATH_SAFETY_DEFAULT;
+
+	// Безопасность сохраняется для пар source/client charset-ов и языков.
+	Charset& latin1=pa_charsets.get_direct("ISO-8859-1");
+	Charset* charsets[]={ &utf8, &latin1, &win1251 };
+	std::string inputs[3];
+	inputs[0]="Привет <tag>&\"'\\\n\r\t;@()[]{}:# /..\\\x01 😀";
+	inputs[1]="Caf\xE9 <tag>&\"'\\\n\r\t;@()[]{}:# /..\\\x01";
+	inputs[2]="\xCF\xF0\xE8\xE2\xE5\xF2 <tag>&\"'\\\n\r\t;@()[]{}:# /..\\\x01";
+	for(size_t si=0; si<3; si++) {
+		for(size_t ci=0; ci<3; ci++) {
+			Request_charsets pair(*charsets[si], *charsets[ci], *charsets[si]);
+			for(size_t l=0; l<sizeof(langs)/sizeof(langs[0]); l++) {
+				String::Language lang=langs[l];
+				SQL_Connection* connection=lang==String::L_SQL ? &sql.connection : 0;
+				String source=make_cord_string(inputs[si], String::L_TAINTED);
+				std::string out=bytes(source.cstr_to_string_body_untaint(lang, connection, &pair));
+				CHECK(language_oracle_ok(lang, inputs[si], out));
+			}
+		}
+	}
+}
+static void test_taint_conversion() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Request_charsets cs(utf8, utf8, utf8);
+	String dangerous("a<b&c>\"'", String::L_CLEAN);
+	CHECK_EQ(bytes(dangerous.cstr_to_string_body_taint(String::L_HTML, 0, &cs)),
+		std::string("a&lt;b&amp;c&gt;&quot;&apos;"));
+	CHECK_EQ(bytes(dangerous.cstr_to_string_body_taint(String::L_JSON, 0, &cs)),
+		std::string("a<b&c>\\\"'"));
+	CHECK_EQ(bytes(String("Привет", String::L_CLEAN).cstr_to_string_body_taint(String::L_URI, 0, &cs)),
+		std::string("%D0%9F%D1%80%D0%B8%D0%B2%D0%B5%D1%82"));
+	CHECK_STREQ(String("x<y", String::L_TAINTED).untaint_cstr(String::L_HTML, 0, &cs), "x&lt;y");
+	Test_sql_environment sql;
+	CHECK_STREQ(String("a'b", String::L_TAINTED).taint_cstr(String::L_SQL, &sql.connection, &cs), "a''b");
+	try {
+		dangerous.cstr_to_string_body_taint(String::L_SQL, 0, &cs);
+		CHECK(false);
+	} catch(const Exception& e) {
+		CHECK_STREQ(e.comment(), "untaint in SQL language failed - no connection specified");
+	}
+	CHECK_EQ(bytes(String().cstr_to_string_body_taint(String::L_HTML, 0, &cs)), std::string(""));
+}
+
+static void test_nul_contract() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	Request_charsets cs(utf8, utf8, utf8);
+	std::string nul("A\0B", 3);
+	String hold=make_cord_string(nul, String::L_CLEAN);
+	CHECK_EQ(hold.length(), 3u);
+	CHECK_EQ(bytes(hold), nul);
+	CHECK(hold.check_lang(String::L_CLEAN, 0, 3));
+	String::Body body(CORD_from_fn(cord_char, const_cast<std::string*>(&nul), nul.size()));
+	CHECK_EQ(body.length(), 3u);
+	CHECK_EQ(bytes(body), nul);
+	CHECK_EQ(body.get_hash_code(), body.get_hash_code());
+
+	// Языки с определённым экранированием NUL сохраняют и экранирование, и хвост.
+	CHECK_EQ(untainted(nul, String::L_JSON, &cs), std::string("A\\u0000B"));
+	CHECK_EQ(untainted(nul, String::L_XML, &cs), std::string("A!B"));
+	CHECK_EQ(untainted(nul, String::L_FILE_SPEC, &cs), std::string("A_00B"));
+
+	// Текущее поведение до исправления #813: raw-языки обрывают вывод на NUL;
+	// regex/parser-code оставляют экранирующий префикс, но теряют NUL и хвост.
+	Test_sql_environment sql;
+	struct Nul_case {
+		String::Language lang;
+		const char* expected;
+		bool sql;
+	};
+	static const Nul_case nul_cases[]={
+		{ String::L_HTML, "A", false },
+		{ String::L_XML, "A!B", false },
+		{ String::L_JSON, "A\\u0000B", false },
+		{ String::L_JS, "A", false },
+		{ String::L_URI, "A", false },
+		{ String::L_REGEX, "A\\", false },
+		{ String::L_PARSER_CODE, "A^", false },
+		{ String::L_FILE_SPEC, "A_00B", false },
+		{ String::L_HTTP_HEADER, "A", false },
+		{ String::L_MAIL_HEADER, "A", false },
+		{ String::L_HTTP_COOKIE, "A", false },
+		{ String::L_AS_IS, "A", false },
+		{ String::L_SQL, "A", true }
+	};
+	String nul_source=make_cord_string(nul, String::L_TAINTED);
+	for(size_t i=0; i<sizeof(nul_cases)/sizeof(nul_cases[0]); i++) {
+		SQL_Connection* connection=nul_cases[i].sql ? &sql.connection : 0;
+		std::string out=bytes(nul_source.cstr_to_string_body_untaint(nul_cases[i].lang, connection, &cs));
+		CHECK_EQ(out, std::string(nul_cases[i].expected));
+	}
+
+	// Charset::escape/escape_JSON и transcode тоже обрывают NUL до #813;
+	// escape-путь с ведущим A безопасен и фиксирует это текущее поведение.
+	String::C nul_c(nul.data(), nul.size());
+	String::C escaped=Charset::escape(nul_c, utf8);
+	CHECK_EQ(std::string(escaped.str, escaped.length), std::string("A"));
+	String::C escaped_json=Charset::escape_JSON(nul_c, utf8);
+	CHECK_EQ(std::string(escaped_json.str, escaped_json.length), std::string("A"));
+	String::C escaped_win=Charset::escape(nul_c, win1251);
+	CHECK_EQ(std::string(escaped_win.str, escaped_win.length), std::string("A"));
+	String::C escaped_win_json=Charset::escape_JSON(nul_c, win1251);
+	CHECK_EQ(std::string(escaped_win_json.str, escaped_win_json.length), std::string("A"));
+}
+static void test_shared_data_and_state_extended() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	Charset& win1251=pa_charsets.get_direct("WINDOWS-1251");
+	Request_charsets cs(utf8, utf8, utf8);
+	Request_charsets cs_win(win1251, utf8, utf8);
+
+	CHECK_EQ(bytes(String::Empty), std::string(""));
+	CHECK_EQ(String::Empty.length(), 0u);
+	String copy(String::Empty);
+	CHECK(copy.is_empty());
+	String scratch=copy;
+	scratch<<"abc";
+	CHECK_EQ(bytes(String::Empty), std::string(""));
+	CHECK_EQ(bytes(copy), std::string(""));
+	CHECK_EQ(bytes(scratch), std::string("abc"));
+
+	// Алиасы независимы, общие данные CORD не изменяются.
+	String first("shared");
+	String alias(first);
+	String other("other");
+	alias<<"-tail";
+	CHECK_EQ(bytes(first), std::string("shared"));
+	CHECK_EQ(bytes(other), std::string("other"));
+	CHECK_EQ(bytes(alias), std::string("shared-tail"));
+
+	String::Body body("cache");
+	String::Body body_copy(body);
+	uint initial_hash=body.get_hash_code();
+	CHECK_EQ(body_copy.get_hash_code(), initial_hash);
+	body.append('d');
+	CHECK_EQ(bytes(body), std::string("cached"));
+	CHECK_EQ(bytes(body_copy), std::string("cache"));
+	CHECK_EQ(body_copy.get_hash_code(), initial_hash);
+	// Кэш хеша намеренно не сбрасывается append-операциями (см. pa_string.h):
+	// после append возвращается прежний хеш; clear() его сбрасывает.
+	CHECK_EQ(body.get_hash_code(), initial_hash);
+	String::Body fresh_append("cache");
+	fresh_append.append('d');
+	String::Body cached_value("cached");
+	CHECK_EQ(fresh_append.get_hash_code(), cached_value.get_hash_code());
+	body.clear();
+	CHECK_EQ(body.length(), 0u);
+	body.append_know_length("cache", 5);
+	CHECK_EQ(body.get_hash_code(), initial_hash);
+
+	// Плоские строки с байтами заголовка в body и languages CORD остаются данными.
+	static const char header_flat[]={ 0x01, 0x03, 'x', 0x01, 0x03, 0 };
+	String::Body header_body(String::C(header_flat, 5));
+	CHECK_EQ(bytes(header_body), std::string(header_flat, 5));
+	CHECK_EQ(header_body.pos("x"), 2u);
+	CHECK_EQ(bytes(header_body.mid(1, 4)), std::string(header_flat+1, 4));
+	String header_string(String::C(header_flat, 5), String::L_HTML);
+	CHECK_EQ(bytes(header_string), std::string(header_flat, 5));
+	CHECK(header_string.check_lang(String::L_HTML, 0, 5));
+	String mixed_header(String::C(header_flat, 5), String::L_CLEAN);
+	mixed_header.append(String("tail", String::L_TAINTED), String::L_HTML);
+	CHECK_EQ(bytes(mixed_header), std::string(header_flat, 5)+"tail");
+	CHECK_EQ(visible_langs(mixed_header), std::string("00000HHHH"));
+	CHECK(mixed_header.check_lang(String::L_CLEAN, 0, 5));
+	CHECK(!mixed_header.check_lang(String::L_CLEAN, 0, 9));
+	CHECK(mixed_header.check_lang(String::L_HTML, 0, 9));
+	String mixed_header_slice=mixed_header.mid(1, 7);
+	CHECK_EQ(bytes(mixed_header_slice), std::string(header_flat+1, 4)+"ta");
+	CHECK_EQ(visible_langs(mixed_header_slice), std::string("0000HH"));
+
+	// Нет утечки состояния между charset-ами, языками и запросами.
+	std::string html1=untainted("<a>&\"'", String::L_HTML, &cs);
+	std::string html2=untainted("<a>&\"'", String::L_HTML, &cs_win);
+	std::string html3=untainted("<a>&\"'", String::L_HTML, &cs);
+	CHECK_EQ(html1, html2);
+	CHECK_EQ(html1, html3);
+	std::string json1=untainted("Привет", String::L_JSON, &cs);
+	CHECK_EQ(untainted("Привет", String::L_JSON, &cs_win).empty(), false);
+	CHECK_EQ(untainted("Привет", String::L_JSON, &cs), json1);
+	String& escape1=Charset::escape(String("a<b"), utf8);
+	String& escape2=Charset::escape(String("a<b"), win1251);
+	String& escape3=Charset::escape(String("a<b"), utf8);
+	CHECK_EQ(bytes(escape1), bytes(escape3));
+	CHECK(escape2.length()>0);
+	String case1=String("привет").change_case(utf8, String::CC_UPPER);
+	String case2=String("привет").change_case(utf8, String::CC_UPPER);
+	CHECK_EQ(bytes(case1), bytes(case2));
+	CHECK_EQ(std::string(String::lang2name(String::name2lang(String("html")))), std::string("html"));
+
+	Charset& latin1=pa_charsets.get_direct("ISO-8859-1");
+	std::vector<const char*> name_pointers;
+	std::vector<std::string> name_texts;
+	for(size_t i=0; i<accepted_language_names_count; i++) {
+		String::Language lang=String::name2lang(String(accepted_language_names[i]));
+		const char* name=String::lang2name(lang);
+		name_pointers.push_back(name);
+		name_texts.push_back(name ? name : "");
+	}
+	Charset* snapshot_charsets[]={ &utf8, &latin1, &win1251 };
+	std::string snapshot_bytes;
+	for(int byte=1; byte<256; byte++)
+		snapshot_bytes.push_back((char)byte);
+	std::vector<std::string> charset_baselines;
+	for(size_t i=0; i<sizeof(snapshot_charsets)/sizeof(snapshot_charsets[0]); i++) {
+		String::C src(snapshot_bytes.data(), snapshot_bytes.size());
+		String::C out=Charset::transcode(src, *snapshot_charsets[i], utf8);
+		charset_baselines.push_back(std::string(out.str, out.length));
+	}
+	Request_charsets pairs[]={
+		Request_charsets(utf8, utf8, utf8),
+		Request_charsets(utf8, win1251, win1251),
+		Request_charsets(win1251, utf8, win1251)
+	};
+	static const String::Language state_langs[]={
+		String::L_HTML, String::L_XML, String::L_JSON, String::L_JS, String::L_URI,
+		String::L_REGEX, String::L_PARSER_CODE, String::L_FILE_SPEC,
+		String::L_HTTP_HEADER, String::L_MAIL_HEADER, String::L_HTTP_COOKIE, String::L_AS_IS
+	};
+	std::string state_input="<>&\"'\\\n\r\t;@()[]{}:# abc 123 /..\\\x01";
+	const size_t pair_count=sizeof(pairs)/sizeof(pairs[0]);
+	const size_t lang_count=sizeof(state_langs)/sizeof(state_langs[0]);
+	String state_source=make_cord_string(state_input, String::L_TAINTED);
+	std::vector<std::string> baselines(pair_count*lang_count);
+	for(size_t p=0; p<pair_count; p++)
+		for(size_t l=0; l<lang_count; l++)
+			baselines[p*lang_count+l]=bytes(state_source.cstr_to_string_body_untaint(state_langs[l], 0, &pairs[p]));
+	String source("A<B&'C", String::L_TAINTED);
+	std::string source_before=bytes(source);
+	std::string source_langs_before=visible_langs(source);
+	int charset_count_before=pa_charsets.count();
+	for(int round=0; round<10; round++) {
+		for(size_t p=0; p<pair_count; p++) {
+			for(size_t l=lang_count; l-- > 0; ) {
+				String::Language lang=state_langs[l];
+				std::string out=bytes(state_source.cstr_to_string_body_untaint(lang, 0, &pairs[p]));
+				if(out!=baselines[p*lang_count+l]) {
+					CHECK_EQ(out, baselines[p*lang_count+l]);
+					break;
+				}
+			}
+		}
+		CHECK_EQ(bytes(latin1.NAME()), std::string("ISO-8859-1"));
+	}
+	CHECK_EQ(bytes(source), source_before);
+	CHECK_EQ(visible_langs(source), source_langs_before);
+	CHECK_EQ(pa_charsets.count(), charset_count_before);
+	CHECK(pa_charsets.get_if_exists("UTF-8")==&utf8);
+	CHECK(pa_charsets.get_if_exists("ISO-8859-1")==&latin1);
+	for(size_t i=0; i<accepted_language_names_count; i++) {
+		String::Language lang=String::name2lang(String(accepted_language_names[i]));
+		const char* name=String::lang2name(lang);
+		CHECK(name==name_pointers[i]);
+		CHECK_EQ(std::string(name ? name : ""), name_texts[i]);
+	}
+	for(size_t i=0; i<sizeof(snapshot_charsets)/sizeof(snapshot_charsets[0]); i++) {
+		String::C src(snapshot_bytes.data(), snapshot_bytes.size());
+		String::C out=Charset::transcode(src, *snapshot_charsets[i], utf8);
+		CHECK_EQ(std::string(out.str, out.length), charset_baselines[i]);
+	}
+}
+
+// Запускается первым в main, чтобы потоки одновременно выполняли первую
+// ленивую инициализацию Name2lang_hash и другие кэши.
+static void test_threaded_caches() {
+	Charset& utf8=pa_charsets.get_direct("UTF-8");
+	const size_t thread_count=4;
+	std::atomic<size_t> ready(0);
+	std::atomic<bool> go(false);
+	std::vector<int> ok(thread_count, 0);
+	std::vector<std::thread> threads;
+	for(size_t t=0; t<thread_count; t++) {
+		threads.emplace_back([&, t]() {
+			ready.fetch_add(1);
+			while(!go.load())
+				std::this_thread::yield();
+			bool good=true;
+			for(int round=0; round<200 && good; round++) {
+				for(size_t i=0; i<accepted_language_names_count; i++) {
+					String name(accepted_language_names[i]);
+					String::Language lang=String::name2lang(name);
+					if(!lang || !String::lang2name(lang) || strcmp(String::lang2name(lang), accepted_language_names[i])!=0)
+						good=false;
+				}
+				String value("привет Мир");
+				String& upper=value.change_case(utf8, String::CC_UPPER);
+				if(bytes(upper)!=std::string("ПРИВЕТ МИР"))
+					good=false;
+				String::Body body("hash");
+				if(body.get_hash_code()!=String::Body("hash").get_hash_code())
+					good=false;
+			}
+			ok[t]=good ? 1 : 0;
+		});
+	}
+	while(ready.load()<thread_count)
+		std::this_thread::yield();
+	go.store(true);
+	for(size_t t=0; t<threads.size(); t++)
+		threads[t].join();
+	for(size_t t=0; t<ok.size(); t++)
+		CHECK_EQ(ok[t], 1);
+}
+
+static void run_test(const char* name, void (*fn)()) {
+	try {
+		fn();
+	} catch(const Exception& e) {
+		apus_test::report_failure(__FILE__, __LINE__, (std::string(name) + ": exception " + (e.type() ? e.type() : "") + ": " + (e.comment() ? e.comment() : "")).c_str());
+	} catch(const std::exception& e) {
+		apus_test::report_failure(__FILE__, __LINE__, (std::string(name) + ": std::exception " + e.what()).c_str());
+	} catch(...) {
+		apus_test::report_failure(__FILE__, __LINE__, (std::string(name) + ": unknown exception").c_str());
+	}
+}
+
+int main() {
+	run_test("threaded_caches", test_threaded_caches);
+	run_test("language_names", test_language_names);
+	run_test("string_core", test_string_core);
+	run_test("string_extended", test_string_extended);
+	run_test("body_and_cord", test_body_and_cord);
+	run_test("cord_extended", test_cord_extended);
+	run_test("charsets", test_charsets);
+	run_test("charset_extended", test_charset_extended);
+	run_test("charset_calc_lengths", test_charset_calc_lengths);
+	run_test("taint_and_languages", test_taint_and_languages);
+	run_test("languages_invariants", test_languages_invariants);
+	run_test("language_operations", test_language_operations);
+	run_test("security_oracle", test_security_oracle);
+	run_test("security_oracle_extended", test_security_oracle_extended);
+	run_test("taint_conversion", test_taint_conversion);
+	run_test("nul_contract", test_nul_contract);
+	run_test("shared_data_and_state", test_shared_data_and_state);
+	run_test("shared_data_and_state_extended", test_shared_data_and_state_extended);
+	run_test("utf8_matrix_and_caches", test_utf8_matrix_and_caches);
+	run_test("more_languages_and_whitespace", test_more_languages_and_whitespace);
+	TEST_DONE("apus string core");
+}
