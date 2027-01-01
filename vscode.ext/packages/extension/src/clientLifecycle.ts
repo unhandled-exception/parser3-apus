@@ -2,7 +2,7 @@ export interface ClientLifecycleOptions<T> {
   create(): T;
   start(client: T): Promise<void>;
   stop(client: T): Promise<void>;
-  onStarted?(client: T): void;
+  onStarted?(client: T): void | Promise<void>;
   onStartError?(error: unknown): void;
   onStopError?(error: unknown): void;
 }
@@ -54,7 +54,7 @@ export class ClientLifecycle<T> {
     try {
       client = this.options.create();
       await this.options.start(client);
-      this.options.onStarted?.(client);
+      await this.options.onStarted?.(client);
       this.active = client;
     } catch (error) {
       if (client !== undefined) {

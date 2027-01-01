@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ClientLifecycle } from '../packages/extension/src/clientLifecycle';
-
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
+import { deferred } from './deferred';
 
 describe('client lifecycle', () => {
   it('coalesces concurrent starts into one client', async () => {
@@ -87,6 +80,31 @@ describe('client lifecycle', () => {
 
     expect(events).toEqual(['start:1', 'stop:1', 'start:2']);
     expect(lifecycle.client).toBe(2);
+  });
+
+  it('awaits async onStarted before exposing the active client', async () => {
+    const gate = deferred();
+    const events: string[] = [];
+    const lifecycle = new ClientLifecycle({
+      create: () => 1,
+      start: async (id) => {
+        events.push(`start:${id}`);
+      },
+      stop: async (id) => {
+        events.push(`stop:${id}`);
+      },
+      onStarted: async (id) => {
+        events.push(`onStarted:${id}`);
+        await gate.promise;
+      },
+    });
+    const starting = lifecycle.start();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(events).toEqual(['start:1', 'onStarted:1']);
+    expect(lifecycle.client).toBeUndefined();
+    gate.resolve();
+    await starting;
+    expect(lifecycle.client).toBe(1);
   });
 
   it('cleans up a failed start and can start again', async () => {

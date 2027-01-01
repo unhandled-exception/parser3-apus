@@ -234,7 +234,10 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
 
   const refreshSemanticTokens = (): void => {
     try {
-      connection.languages.semanticTokens.refresh?.();
+      const refresh = connection.languages.semanticTokens.refresh?.();
+      void Promise.resolve(refresh).catch(() => {
+        // Клиент может не поддерживать refresh или ещё не зарегистрировать обработчик.
+      });
     } catch {
       // Клиент может не поддерживать refresh.
     }
