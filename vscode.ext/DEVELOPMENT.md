@@ -94,7 +94,7 @@ PR в `apus-dev` открывается из ветки `feature/<iid>-<slug>` 
 (например, число ссылок):
 
 ```text
-Окружение: macOS arm64, Node v26.15.1, `BENCH_REPEATS=3`, синтетический workspace (148 файлов), `npm run benchmark:lsp`.
+Окружение: macOS arm64, Node v26.15.1, `BENCH_REPEATS=3`, синтетический workspace (151 файл), `npm run benchmark:lsp`.
 
 | Метрика | До (`apus-dev`) | После |
 | --- | ---: | ---: |

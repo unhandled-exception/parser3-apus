@@ -5,6 +5,7 @@ import os from 'os';
 import path from 'path';
 import { createRequire } from 'module';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { BENCHMARK_RULE_SETS, benchmarkRuleSettings } from './benchmark-lsp-rules.mjs';
 
 const require = createRequire(import.meta.url);
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -46,8 +47,12 @@ const {
   getCompletions,
   getDefinition,
   getDocumentLinks,
+  getDocumentHighlights,
   getHover,
+  getReferences,
+  getRenameEdits,
   getSignatureHelp,
+  getWorkspaceSymbols,
   computeSemanticTokens,
   lintWorkspace,
   DEFAULT_DIAGNOSTIC_RULES,
@@ -689,10 +694,10 @@ async function main() {
       parse: parse(untaintedText, { file: untaintedPath }),
       external: false,
     };
-    const untaintedRules = { ...DEFAULT_DIAGNOSTIC_RULES };
-    for (const key of Object.keys(untaintedRules)) untaintedRules[key] = 'off';
-    untaintedRules['untainted-html'] = 'warning';
-    untaintedRules['untainted-json-html'] = 'warning';
+    const untaintedRules = benchmarkRuleSettings(
+      DEFAULT_DIAGNOSTIC_RULES,
+      BENCHMARK_RULE_SETS.untainted,
+    );
     const untaintedDiagnostics = await measure(
       'collectDiagnostics(untainted-html fixture)',
       () => collectDiagnostics({ file: untaintedFile, rules: untaintedRules }),
@@ -751,9 +756,10 @@ async function main() {
       parse: parse(methodDocText, { file: methodDocPath }),
       external: false,
     };
-    const methodDocRules = { ...DEFAULT_DIAGNOSTIC_RULES };
-    for (const key of Object.keys(methodDocRules)) methodDocRules[key] = 'off';
-    methodDocRules['method-doc-args'] = 'warning';
+    const methodDocRules = benchmarkRuleSettings(
+      DEFAULT_DIAGNOSTIC_RULES,
+      BENCHMARK_RULE_SETS.methodDoc,
+    );
     const methodDocDiagnostics = await measure(
       'collectDiagnostics(method-doc-args fixture)',
       () => collectDiagnostics({ file: methodDocFile, rules: methodDocRules }),
@@ -790,9 +796,10 @@ async function main() {
       );
       console.log(`target document links: ${documentLinks.length}`);
     }
-    const optionKeyRules = { ...DEFAULT_DIAGNOSTIC_RULES };
-    for (const key of Object.keys(optionKeyRules)) optionKeyRules[key] = 'off';
-    optionKeyRules['option-key'] = 'warning';
+    const optionKeyRules = benchmarkRuleSettings(
+      DEFAULT_DIAGNOSTIC_RULES,
+      BENCHMARK_RULE_SETS.optionKey,
+    );
     counters.buildVariableIndex = 0;
     const optionKeyDiagnostics = await measure(
       'collectDiagnostics option-key(target)',
@@ -955,6 +962,208 @@ async function main() {
       );
       console.log(`static field method hover: ${staticHover ? 'yes' : 'no'}`);
     }
+
+    const ordinaryCandidates = [];
+    const addOrdinaryCandidate = (offset, label) => {
+      if (offset === undefined || offset < 0) return;
+      ordinaryCandidates.push({
+        label,
+        position: offsetToPosition(file.text, offset),
+      });
+    };
+    const consumeOffset = file.text.indexOf('^self.consume[');
+    if (consumeOffset >= 0) {
+      addOrdinaryCandidate(consumeOffset + '^self.'.length, 'call');
+    }
+    for (const call of file.parse.symbols.calls.slice(0, 20)) {
+      addOrdinaryCandidate(call.methodRange.start + 1, `call ${call.methodName}`);
+    }
+    for (const decl of file.parse.symbols.classes.slice(0, 10)) {
+      addOrdinaryCandidate(decl.nameRange.start + 1, `class ${decl.name}`);
+    }
+    for (const method of file.parse.symbols.methods.slice(0, 20)) {
+      if (method.nameRange.end > method.nameRange.start) {
+        addOrdinaryCandidate(method.nameRange.start + 1, `method ${method.name}`);
+      }
+    }
+    let ordinaryTarget;
+    for (const candidate of ordinaryCandidates) {
+      if (getDefinition(workspace, file.uri, candidate.position).length === 0) continue;
+      if (!getHover(workspace, file.uri, candidate.position)) continue;
+      ordinaryTarget = candidate;
+      break;
+    }
+    if (!ordinaryTarget) {
+      if (externalRoots.length > 0) {
+        console.warn('benchmark warning: no resolvable ordinary symbol in target; skipping definition/hover');
+      } else {
+        throw new Error('benchmark ordinary getDefinition/getHover target not found');
+      }
+    } else {
+      const ordinaryDefinitions = await measure(
+        'getDefinition(ordinary)',
+        () => getDefinition(workspace, file.uri, ordinaryTarget.position),
+        repeats,
+      );
+      if (ordinaryDefinitions.length === 0) {
+        throw new Error('benchmark getDefinition(ordinary) returned no results');
+      }
+      console.log(`ordinary definition (${ordinaryTarget.label}) targets: ${ordinaryDefinitions.length}`);
+      const ordinaryHover = await measure(
+        'getHover(ordinary)',
+        () => getHover(workspace, file.uri, ordinaryTarget.position),
+        repeats,
+      );
+      if (!ordinaryHover) {
+        throw new Error('benchmark getHover(ordinary) returned no hover');
+      }
+      console.log(`ordinary hover (${ordinaryTarget.label}): yes`);
+    }
+
+    let referenceTarget;
+    const ormPath = path.join(fixture.roots[0], 'src/models/orm.p');
+    const ormFile = workspace.findProjectForPath(ormPath)?.getFile(ormPath);
+    if (ormFile && ormFile.text.includes('BaseModel')) {
+      const classOffset = ormFile.text.indexOf('BaseModel');
+      referenceTarget = {
+        file: ormFile,
+        label: 'BaseModel',
+        position: offsetToPosition(ormFile.text, classOffset + 1),
+      };
+    } else {
+      const classDecl = file.parse.symbols.classes[0];
+      const methodDecl =
+        file.parse.symbols.methods.find((method) => !method.implicitMain) ??
+        file.parse.symbols.methods[0];
+      const range = classDecl?.nameRange ?? methodDecl?.nameRange;
+      if (range && range.end > range.start) {
+        referenceTarget = {
+          file,
+          label: classDecl?.name ?? methodDecl?.name ?? 'symbol',
+          position: offsetToPosition(file.text, range.start + 1),
+        };
+      }
+    }
+    if (!referenceTarget) {
+      if (externalRoots.length > 0) {
+        console.warn('benchmark warning: no symbol in target; skipping references/rename');
+      } else {
+        throw new Error('benchmark getReferences/getRenameEdits target not found');
+      }
+    } else {
+      const references = await measure(
+        'getReferences(symbol)',
+        () =>
+          getReferences(
+            workspace,
+            referenceTarget.file.uri,
+            referenceTarget.position,
+            true,
+          ),
+        repeats,
+      );
+      if (references.length === 0) {
+        if (externalRoots.length > 0) {
+          console.warn(`benchmark warning: getReferences(${referenceTarget.label}) returned no results`);
+        } else {
+          throw new Error('benchmark getReferences(symbol) returned no results');
+        }
+      }
+      console.log(`${referenceTarget.label} references: ${references.length}`);
+      const rename = await measure(
+        'getRenameEdits(symbol)',
+        () =>
+          getRenameEdits(
+            workspace,
+            referenceTarget.file.uri,
+            referenceTarget.position,
+            `${referenceTarget.label}BenchRenamed`,
+          ),
+        repeats,
+      );
+      const renameEdits =
+        'edit' in rename && rename.edit.changes
+          ? Object.values(rename.edit.changes).reduce((sum, edits) => sum + edits.length, 0)
+          : 0;
+      if (renameEdits === 0) {
+        if (externalRoots.length > 0) {
+          console.warn(`benchmark warning: getRenameEdits(${referenceTarget.label}) returned no edits`);
+        } else {
+          throw new Error('benchmark getRenameEdits(symbol) returned no edits');
+        }
+      }
+      console.log(`${referenceTarget.label} rename edits: ${renameEdits}`);
+    }
+
+    const resolveHighlightCall = (call) => project.resolveCall(file, call);
+    const foreachScopes = project.getForeachBindings(file).map((binding) => binding.scope);
+    const highlightCandidates = [];
+    const callOptsOffset = file.text.indexOf('$lCallOpts');
+    if (callOptsOffset >= 0) highlightCandidates.push(callOptsOffset + 1);
+    for (const occurrence of file.parse.symbols.variables.slice(0, 50)) {
+      if (occurrence.nameRange.end > occurrence.nameRange.start) {
+        highlightCandidates.push(occurrence.nameRange.start);
+      }
+    }
+    for (const method of file.parse.symbols.methods.slice(0, 10)) {
+      if (method.nameRange.end > method.nameRange.start) {
+        highlightCandidates.push(method.nameRange.start);
+      }
+    }
+    let highlightPosition;
+    for (const offset of highlightCandidates) {
+      const position = offsetToPosition(file.text, offset);
+      const probe = getDocumentHighlights(
+        file.parse,
+        file.text,
+        position,
+        resolveHighlightCall,
+        foreachScopes,
+      );
+      if (probe && probe.length > 0) {
+        highlightPosition = position;
+        break;
+      }
+    }
+    if (!highlightPosition) {
+      if (externalRoots.length > 0) {
+        console.warn('benchmark warning: no highlightable symbol in target; skipping highlights');
+      } else {
+        throw new Error('benchmark getDocumentHighlights target not found');
+      }
+    } else {
+      const highlights = await measure(
+        'getDocumentHighlights(ordinary)',
+        () =>
+          getDocumentHighlights(
+            file.parse,
+            file.text,
+            highlightPosition,
+            resolveHighlightCall,
+            foreachScopes,
+          ),
+        repeats,
+      );
+      if (!highlights || highlights.length === 0) {
+        throw new Error('benchmark getDocumentHighlights(ordinary) returned no results');
+      }
+      console.log(`ordinary highlights: ${highlights.length}`);
+    }
+
+    const symbolQuery = file.parse.symbols.classes[0]?.name ?? '';
+    const workspaceSymbols = await measure(
+      'getWorkspaceSymbols',
+      () => getWorkspaceSymbols(workspace, symbolQuery),
+      repeats,
+    );
+    if (workspaceSymbols.length === 0) {
+      if (externalRoots.length > 0) {
+        console.warn(`benchmark warning: getWorkspaceSymbols(${symbolQuery || 'all'}) returned no results`);
+      } else {
+        throw new Error('benchmark getWorkspaceSymbols returned no results');
+      }
+    }
+    console.log(`workspace symbols (${symbolQuery || 'all'}): ${workspaceSymbols.length}`);
 
     if (fixture.commandTargetPath) {
       const commandProject = workspace.findProjectForPath(fixture.commandTargetPath);
