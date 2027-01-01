@@ -241,6 +241,8 @@ const CONTROL_FLOW_CALLS = new Set([
   'try',
 ]);
 
+const SWITCH_CASE_CALLS = new Set(['switch', 'case']);
+
 function untaintedHtmlMessage(callHead: string): string {
   return `Результат ${callHead} попадает в HTML без экранирования; оберните его в ^taint[…] или ^taint[html][…], если в данных может быть разметка`;
 }
@@ -1894,7 +1896,7 @@ function isJsonStringCall(call: CallSite): boolean {
   );
 }
 
-function isConditionArgument(call: CallSite, range: Range): boolean {
+function isConditionCallArgument(call: CallSite, range: Range): boolean {
   if (
     CONTROL_FLOW_CALLS.has(call.methodName) &&
     isInsideCallArgument(call, range, 'round')
@@ -1904,15 +1906,15 @@ function isConditionArgument(call: CallSite, range: Range): boolean {
   return (
     call.receiverKind === 'main' &&
     call.callSyntax === 'main' &&
-    (call.methodName === 'switch' || call.methodName === 'case') &&
+    SWITCH_CASE_CALLS.has(call.methodName) &&
     isInsideCallArgument(call, range, 'square')
   );
 }
 
-function isInsideConditionArgument(parsed: ParseResult, range: Range): boolean {
+function isInsideConditionCallArgument(parsed: ParseResult, range: Range): boolean {
   for (const call of parsed.symbols.calls) {
     if (call.range.start > range.start || call.range.end < range.end) continue;
-    if (isConditionArgument(call, range)) return true;
+    if (isConditionCallArgument(call, range)) return true;
   }
   return false;
 }
@@ -2011,6 +2013,7 @@ function readIsInsideSuppressingCall(
   parsed: ParseResult,
   occurrence: VariableOccurrence,
 ): boolean {
+  if (isInsideConditionCallArgument(parsed, occurrence.range)) return true;
   for (const call of parsed.symbols.calls) {
     if (call.range.start > occurrence.range.start || call.range.end < occurrence.range.end) {
       continue;
@@ -2018,7 +2021,6 @@ function readIsInsideSuppressingCall(
     if (isHtmlTaintCall(call) && isInsideCallArgument(call, occurrence.range)) {
       return true;
     }
-    if (isInsideConditionArgument(parsed, occurrence.range)) return true;
   }
   return false;
 }
@@ -2099,7 +2101,7 @@ function untaintedHtmlDiagnostics(
     const message = untaintedHtmlMessage(
       text.slice(callRange.start, callRange.end),
     );
-    if (isInsideConditionArgument(parsed, call.range)) continue;
+    if (isInsideConditionCallArgument(parsed, call.range)) continue;
     const write = enclosingWriteForCall(parsed, call);
     if (write) {
       const method = parsed.enclosingMethod(call.range.start);
