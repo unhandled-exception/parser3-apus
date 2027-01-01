@@ -1135,17 +1135,26 @@ static void test_cord_extended() {
 	CORD flat3=CORD_from_char_star(header3);
 	CORD starts1_cord=CORD_from_char_star(starts1);
 	CORD starts3_cord=CORD_from_char_star(starts3);
-	// Плоские строки с байтами заголовка отслеживаются в #810.
+	CORD_concatenation_protect(CORD_EMPTY);
+	CORD_concatenation_protect(flat1);
+	CORD_concatenation_protect(flat3);
+	CORD_concatenation_protect(starts1_cord);
+	CORD_concatenation_protect(starts3_cord);
 	CHECK_EQ(std::string((const char*)flat1), std::string(header1));
 	CHECK_EQ(std::string((const char*)flat3), std::string(header3));
 	CHECK_EQ(std::string((const char*)starts1_cord), std::string(starts1));
 	CHECK_EQ(std::string((const char*)starts3_cord), std::string(starts3));
+	CORD unconverted=CORD_from_char_star(header1);
+	CORD empty_cat=CORD_cat(CORD_EMPTY, unconverted);
+	CHECK_EQ(std::string((const char*)unconverted), std::string(header1));
+	CHECK_EQ(std::string((const char*)empty_cat), std::string(header1));
 
 	// Настоящие узлы конкатенации защищаются, их содержимое не меняется.
 	std::string left40=repeat_char('a', 40), right40=repeat_char('b', 40);
 	CORD cat40=CORD_cat(CORD_from_char_star(left40.c_str()), CORD_from_char_star(right40.c_str()));
 	CHECK(!CORD_IS_STRING(cat40));
 	CHECK_EQ(CORD_len(cat40), 80u);
+	CHECK_EQ(cat40[1], 1);
 	CORD_concatenation_protect(cat40);
 	CHECK_EQ(std::string(CORD_to_const_char_star(cat40, CORD_len(cat40))), left40+right40);
 	CHECK_EQ(cat40[1], 3);

@@ -291,7 +291,7 @@ CORD CORD_cat(CORD x, CORD y)
 
 #ifdef CORD_CAT_OPTIMIZATION
 void CORD_concatenation_protect(CORD x){
-	if(IS_RW_CONCATENATION(x))
+	if(x && !CORD_IS_STRING(x) && IS_RW_CONCATENATION(x))
 		((struct Concatenation*)x)->header = CONCAT_HDR_RO;
 }
 
