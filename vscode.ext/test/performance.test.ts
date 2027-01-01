@@ -815,6 +815,92 @@ describe('core option resolution hot path', () => {
   });
 });
 
+describe('assignModule and exported fields hot path', () => {
+  it('resolves assignModule references and exported field rename without extra scans', () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'project');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(path.join(dir, 'models'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'models', 'mod.p'),
+      ['@CLASS', 'ModImpl', '@run[]', '  $result[ok]', ''].join('\n'),
+    );
+    for (let i = 0; i < 20; i++) {
+      fs.writeFileSync(
+        path.join(dir, `filler${i}.p`),
+        `@CLASS\nFiller${i}\n@run[]\n  $result[ok]\n`,
+      );
+    }
+    const hostPath = path.join(dir, 'host.p');
+    const hostText = [
+      '@USE',
+      'models/mod.p',
+      '@CLASS',
+      'Host',
+      '@OPTIONS',
+      'locals',
+      '@create[]',
+      '  ^pfChainMixin:mixin[$self;$.exportFields[$.tenant[secret]]]',
+      '  ^self.assignModule[first;models/mod.p@ModImpl]',
+      '  ^sink[models/mod.p@ModImpl]',
+      '@run[]',
+      '  $result[$self.tenant]',
+      '  $result2[^self.first.run[]]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(hostPath, hostText);
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const workspace = new WorkspaceManager([dir], loaded.snapshot);
+    const project = workspace.getProjects()[0]!;
+    const hostFile = project.getFile(hostPath)!;
+    const uri = pathToFileURL(hostPath).href;
+    const positionOf = (needle: string, delta = 0) =>
+      offsetToPosition(hostFile.text, hostFile.text.indexOf(needle) + delta);
+    const before = project.getStats();
+    const getFiles = vi.spyOn(project, 'getFiles');
+    const getModuleBindings = vi.spyOn(project, 'getModuleBindings');
+    const getClassDefLiterals = vi.spyOn(project, 'getClassDefLiterals');
+    try {
+      const pathRefs = getReferences(
+        workspace,
+        uri,
+        positionOf('first;models/mod.p', 'first;'.length + 2),
+        true,
+      );
+      expect(pathRefs).toHaveLength(2);
+      expect(getFiles).not.toHaveBeenCalled();
+      expect(getModuleBindings).toHaveBeenCalled();
+      expect(getClassDefLiterals).toHaveBeenCalledTimes(1);
+
+      getFiles.mockClear();
+      const nameRefs = getReferences(
+        workspace,
+        uri,
+        positionOf('first;'),
+        true,
+      );
+      expect(nameRefs.length).toBeGreaterThanOrEqual(2);
+      expect(getFiles).toHaveBeenCalledTimes(1);
+
+      getFiles.mockClear();
+      const rename = getRenameEdits(
+        workspace,
+        uri,
+        positionOf('$self.tenant', '$self.'.length),
+        'newTenant',
+      );
+      expect('edit' in rename).toBe(true);
+      expect(project.getStats()).toEqual(before);
+    } finally {
+      getFiles.mockRestore();
+      getModuleBindings.mockRestore();
+      getClassDefLiterals.mockRestore();
+    }
+  });
+});
+
 describe('conditional constructor field hot path', () => {
   it('completes field methods without metadata rebuilds or project scans', async () => {
     const parent = tmpDir();
