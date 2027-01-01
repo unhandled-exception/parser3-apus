@@ -17,14 +17,8 @@ metadata:
 taint, locals, `$caller`, `^process`, `^try`/`^throw`, reflection и т.д.)
 смотри в скилле `parser3-apus`.
 
-Не выдумывай сигнатуры методов и классов: читай `##`-комментарии и сигнатуры в
-исходниках класса перед использованием. Источники истины:
-
-- [репозиторий PF2](https://github.com/unhandled-exception/pf2) — README,
-  [документация](https://github.com/unhandled-exception/pf2/tree/master/docs)
-  и исходники классов с комментариями;
-- [документация Parser3](https://www.parser.ru/docs/lang/) и
-  [адаптированная документация](https://github.com/Spearance/Parser-3-Documentation).
+Не выдумывай сигнатуры методов и классов: читай `##`-комментарии и сигнатуры в
+исходниках класса перед использованием.
 
 ## Соглашения PF2
 
@@ -129,9 +123,9 @@ $aOptions[^hash::create[$aOptions]]
 `^aOptions.flag.bool(true)` безопасны и читаются лучше, чем ручные проверки
 `contains` с `def`.
 
-При точечной правке метода с вызовом `cleanMethodArgument` замени этот вызов в
+При точечной правке метода с вызовом `cleanMethodArgument` замени этот вызов в
 том методе по правилам выше, но не вычищай приём по всему файлу без отдельной
-задачи: на ревью это замечание, а не блокер.
+задачи.
 
 ## Документирование классов и методов
 
@@ -194,10 +188,9 @@ locals
   массово переписывать старый код.
 - Для приватных методов `-> [...]` полезен там, где результат — хеш с полями
   (`-> [$.ok $.n]`), а не только в прозе.
-- Контракт и все опции публичного метода должны быть в `##` рядом с кодом;
-  README/docs — для обзора и примеров, чтобы таблицы опций не расходились с
-  реализацией. Примеры вызовов и формы результата (`## result[...]`) можно
-  писать прямо в `##`.
+- Контракт и все опции публичного метода должны быть в `##` рядом с кодом.
+  Примеры вызовов и формы результата (`## result[...]`) можно писать прямо в
+  `##`.
 
 ## `pfClass` и базовые хелперы
 
@@ -284,10 +277,8 @@ locals
 `widget`, `primary`, `sequence`, `skipOnInsert`/`skipOnUpdate`/`skipOnSelect`.
 Выборка и изменение: `all`, `one`, `new`, `modify`, `newOrModify`, `delete`,
 `modifyAll`, `deleteAll`, `count`, `aggregate` — см. `##`-комментарии класса.
-`select` — алиас `aggregate`, создаваемый в `@create`
-([`sql_table.p`](https://github.com/unhandled-exception/pf2/blob/master/lib/sql/models/sql_table.p)). Метод
-`fetch` есть у `pfUsersModel`
-([`auth.p`](https://github.com/unhandled-exception/pf2/blob/master/lib/web/auth.p)) и моделей приложений, а не у `pfSQLTable`/`pfModelTable`.
+`select` — алиас `aggregate`, создаваемый в `@create`. Метод `fetch` есть у
+`pfUsersModel` и моделей приложений; у `pfSQLTable`/`pfModelTable` его нет.
 
 В `aggregate` SQL-поля/выражения идут отдельными аргументами через `;`, а
 последняя группа `[...]` — хеш опций. Поля и опции пиши по одному на строку;
@@ -413,8 +404,7 @@ $lRows[^CSQL.table{
   пути `/admin/posts` сначала `@/admin/posts<get>` (имя HTTP-метода запроса;
   для POST — `@/admin/posts<post>`), затем `@/admin/posts`; для корня —
   `@/INDEX<get>`, `@/<get>`, `@/INDEX`, `@/`; запасной вариант: `@/DEFAULT`.
-  Имя экшна и HTTP-метод приводятся к нижнему регистру (`makeActionNames` в
-  [`controllers.p`](https://github.com/unhandled-exception/pf2/blob/master/lib/web/controllers.p)).
+  Имя экшна и HTTP-метод приводятся к нижнему регистру (`makeActionNames`).
 - Для статических путей `^router.assign` не нужен.
 - Два метода на один URL: `@/admin/posts<get>` и `@/admin/posts<post>`.
   Суффикс `<post>` ставят там, где важно ограничить метод; GET обычно без
@@ -573,5 +563,4 @@ locals
 | `pfCache` | файловый кеш | `code`, `data`, `deleteKey` |
 | `pfSQLSecurityCrypt` | SQL-шифрование/подписи | `encrypt`, `decrypt`, `signString`, `makeToken`, `parseAndValidateToken` |
 
-Подробности и точные сигнатуры — в `##`-комментариях соответствующих классов
-на [GitHub PF2](https://github.com/unhandled-exception/pf2).
+Подробности и точные сигнатуры — в `##`-комментариях соответствующих классов.
