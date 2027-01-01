@@ -27,6 +27,19 @@
 
 ### Исправлено
 
+- `skipUTF8Char()`, `lengthUTF8()`, `getUTF8BytePos()` и `getUTF8CharPos()`
+  больше не читают за границей `srcEnd` на обрезанном в конце UTF-8:
+  проверка границы и длины последовательности выполняется до доступа
+  к байту, неполная последовательность не считается символом,
+  `String::length(utf8)`/`mid`/`right` работают с префиксом до неё,
+  `pos`/`rpos` при совпадении только внутри обрезанного хвоста возвращают
+  `STRING_NOT_FOUND`, а `getUTF8CharPos` по-прежнему бросает
+  `Error conversion byte pos to char pos`. `skipUTF8Char` больше не считает
+  NUL концом строки. Добавлены `test_utf8_truncated_bounds`, обновлены
+  `test_utf8_matrix_and_caches`, golden `apus-019-string-json-malformed-utf8`
+  и `docs/parser3-diff.md`, добавлен
+  standalone-патч `0013-skip-utf8-bounds`, его описания `.md`/`.textile`
+  и строка в `upstream-patches/README.md` (#815).
 - `Charset::escape`/`escape_JSON` согласованы с расчётом на NUL:
   `need_json_escape()` не считает NUL управляющим JSON-символом, поэтому
   `calc_JSON_escaped_length` для UTF-8 и однобайтных charset-ов равна

@@ -1,5 +1,5 @@
 Content-Type: text/html; charset=UTF-8
-Content-Length: 10459
+Content-Length: 10283
 
 <pre>$str[ab&quot;"cd&amp;&ef] [10]</pre>
 ^str.left[]: error<br />
@@ -277,19 +277,17 @@ $str[о сколько нам открытий чудных...10.11.2005] [42]
 9: '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] same as mid<br />
 10: '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] same as mid<br />
 11: '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] '%80%81a%82%D0%B9%83%84%E2%82%AC%85' [9] same as mid<br />
-<pre>a%E2%82%AC%E2%80 [3]</pre>
+<pre>a%E2%82%AC%E2%80 [2]</pre>
 0: '' [0] '' [0] same as mid<br />
-1: 'a' [1] '%E2%80' [1] same as mid<br />
-2: 'a%E2%82%AC' [2] '%E2%82%AC%E2%80' [2] same as mid<br />
-3: 'a%E2%82%AC%E2%80' [3] 'a%E2%82%AC%E2%80' [3] same as mid<br />
-4: 'a%E2%82%AC%E2%80' [3] 'a%E2%82%AC%E2%80' [3] same as mid<br />
-5: 'a%E2%82%AC%E2%80' [3] 'a%E2%82%AC%E2%80' [3] same as mid<br />
-<pre>%D0%B9%F0%9F [2]</pre>
+1: 'a' [1] '%E2%82%AC' [1] same as mid<br />
+2: 'a%E2%82%AC' [2] 'a%E2%82%AC' [2] same as mid<br />
+3: 'a%E2%82%AC' [2] 'a%E2%82%AC' [2] same as mid<br />
+4: 'a%E2%82%AC' [2] 'a%E2%82%AC' [2] same as mid<br />
+<pre>%D0%B9%F0%9F [1]</pre>
 0: '' [0] '' [0] same as mid<br />
-1: '%D0%B9' [1] '%F0%9F' [1] same as mid<br />
-2: '%D0%B9%F0%9F' [2] '%D0%B9%F0%9F' [2] same as mid<br />
-3: '%D0%B9%F0%9F' [2] '%D0%B9%F0%9F' [2] same as mid<br />
-4: '%D0%B9%F0%9F' [2] '%D0%B9%F0%9F' [2] same as mid<br />
+1: '%D0%B9' [1] '%D0%B9' [1] same as mid<br />
+2: '%D0%B9' [1] '%D0%B9' [1] same as mid<br />
+3: '%D0%B9' [1] '%D0%B9' [1] same as mid<br />
 <pre>abcdefghijkl%D0a [13]</pre>
 0: '' [0] '' [0] same as mid<br />
 1: 'a' [1] '%D0a' [1] same as mid<br />

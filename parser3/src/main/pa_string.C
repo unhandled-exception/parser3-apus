@@ -445,6 +445,7 @@ String& String::mid(Charset& charset, size_t from, size_t to) const {
 // n in characters, not in bytes (it's important for utf-8)
 const String& String::right(Charset& charset, size_t n) const {
 	size_t self_length=body.length();
+	size_t end=self_length;
 	size_t from;
 
 	if(charset.isUTF8()){
@@ -462,11 +463,20 @@ const String& String::right(Charset& charset, size_t n) const {
 				break;
 		}
 		size_t count=lengthUTF8(sync, src_end);
+		end=(sync-src_begin)+getUTF8BytePos(sync, src_end, count);
 		from=(sync-src_begin)+(count>n ? getUTF8BytePos(sync, src_end, count-n) : 0);
 	} else
 		from=self_length>n ? self_length-n : 0;
 
-	return from ? mid(from, self_length) : *this;
+	return from ? mid(from, end) : (end==self_length ? *this : mid(0, end));
+}
+
+static size_t getUTF8CharPosOrNotFound(const XMLByte* srcPtr, const XMLByte* srcEnd, size_t bytePos) {
+	try {
+		return getUTF8CharPos(srcPtr, srcEnd, bytePos);
+	} catch(const Exception&) {
+		return STRING_NOT_FOUND;
+	}
 }
 
 size_t String::pos(const String::Body substr, size_t this_offset, Language lang) const {
@@ -500,7 +510,7 @@ size_t String::pos(Charset& charset, const String& substr, size_t this_offset, L
 		size_t result=pos(substr.body, this_offset, lang);
 		return (result==CORD_NOT_FOUND)
 			? STRING_NOT_FOUND
-			: getUTF8CharPos(srcPtr, srcEnd, result); // convert 'result' from 'bytes' to 'characters'
+			: getUTF8CharPosOrNotFound(srcPtr, srcEnd, result); // convert 'result' from 'bytes' to 'characters'
 	} else {
 		size_t result=pos(substr.body, this_offset, lang);
 		return (result==CORD_NOT_FOUND)
@@ -520,7 +530,7 @@ size_t String::rpos(Charset& charset, const String& substr, size_t this_offset) 
 		size_t result=body.rpos(substr.body, this_offset);
 		return (result==STRING_NOT_FOUND)
 			? STRING_NOT_FOUND
-			: getUTF8CharPos(srcPtr, srcEnd, result); // convert 'result' from 'bytes' to 'characters'
+			: getUTF8CharPosOrNotFound(srcPtr, srcEnd, result); // convert 'result' from 'bytes' to 'characters'
 	} else
 		return body.rpos(substr.body, this_offset);
 }

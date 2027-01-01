@@ -17,6 +17,7 @@
 | [0010-cord-chars-cache-bounds.patch](./0010-cord-chars-cache-bounds.patch) | Выход за границы кэша CORD_chars при длине 15 | [0010-cord-chars-cache-bounds.md](./0010-cord-chars-cache-bounds.md) | [0010-cord-chars-cache-bounds.textile](./0010-cord-chars-cache-bounds.textile) |
 | [0011-unescape-nul.patch](./0011-unescape-nul.patch) | Сохранение NUL в unescape_chars, путях и untaint | [0011-unescape-nul.md](./0011-unescape-nul.md) | [0011-unescape-nul.textile](./0011-unescape-nul.textile) |
 | [0012-transcode-nul.patch](./0012-transcode-nul.patch) | NUL в Charset::transcode и escape: длина, предрасчёт и границы буфера | [0012-transcode-nul.md](./0012-transcode-nul.md) | [0012-transcode-nul.textile](./0012-transcode-nul.textile) |
+| [0013-skip-utf8-bounds.patch](./0013-skip-utf8-bounds.patch) | Границы skipUTF8Char и lengthUTF8 на обрезанном UTF-8 | [0013-skip-utf8-bounds.md](./0013-skip-utf8-bounds.md) | [0013-skip-utf8-bounds.textile](./0013-skip-utf8-bounds.textile) |
 
 ## История
 
