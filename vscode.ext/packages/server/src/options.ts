@@ -109,7 +109,7 @@ const DOC_MARKER_RE = /^##\s?/;
 const DOC_DESCRIPTION_PREFIX_RE = /^[\s—–:|-]+/;
 const SIMPLE_VARIABLE_RE =
   /^\$(?:\{([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*)\}|([A-Za-z_\u0080-\uFFFF][A-Za-z0-9_\-\u0080-\uFFFF]*))$/u;
-const CATALOG_OPTION_PARAMETER_RE = /^(?:a(?:sql)?)?options$/i;
+const CATALOG_OPTION_PARAMETER_RE = /^(?:a(?:sql)?)?options(?:\s+hash)?$/i;
 const OPTION_KEY_RE = new RegExp(`^[${OPTION_KEY_CHAR_SOURCE}]+$`, 'u');
 export const COMMENTED_OPTION_HANDLER_REASON =
   '; код обработки опции в\u00a0методе закомментирован';
@@ -269,17 +269,31 @@ export function isOptionParameter(
   return false;
 }
 
-function catalogOptionArgumentIndex(method: {
+function catalogOptionArgumentIndexes(method: {
+  optionArgumentIndexes?: number[];
   parameters?: Array<{ name: string }>;
-}): number {
+}): readonly number[] {
+  if (method.optionArgumentIndexes && method.optionArgumentIndexes.length > 0) {
+    return method.optionArgumentIndexes;
+  }
   const parameters = method.parameters ?? [];
   const named = parameters.findIndex(
     (parameter) =>
       CATALOG_OPTION_PARAMETER_RE.test(parameter.name) ||
       parameter.name.endsWith('Options'),
   );
-  if (named >= 0) return named;
-  return parameters.length;
+  if (named >= 0) return [named];
+  return [parameters.length];
+}
+
+function isCatalogOptionArgument(
+  method: {
+    optionArgumentIndexes?: number[];
+    parameters?: Array<{ name: string }>;
+  },
+  argIndex: number,
+): boolean {
+  return catalogOptionArgumentIndexes(method).includes(argIndex);
 }
 
 function mergeCatalogOptionSet(
@@ -1199,7 +1213,7 @@ function mergeCallTargetOptions(
   }
   const found = resolveCatalogCall(project, call, resolved);
   if (found) {
-    if (catalogOptionArgumentIndex(found.method) === argIndex) {
+    if (isCatalogOptionArgument(found.method, argIndex)) {
       mergeCatalogOptionSet(result, found.method);
     } else if (openOnUnresolved) {
       result.open = true;
@@ -1290,10 +1304,9 @@ export function resolveCallOptionModel(
     }
   } else {
     const found = resolveCatalogCall(project, call, resolved);
-    if (found && catalogOptionArgumentIndex(found.method) === argIndex) {
+    if (found && isCatalogOptionArgument(found.method, argIndex)) {
       applicable = true;
-      const optionParameter = found.method.parameters?.[argIndex];
-      optionPrefix = optionParameter ? `${optionParameter.name}.` : undefined;
+      optionPrefix = '$.';
       mergeCatalogOptionSet(options, found.method);
       explicitContract = found.method.optionsOpen === false;
     } else {

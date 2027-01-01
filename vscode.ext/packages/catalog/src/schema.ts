@@ -112,6 +112,12 @@ export const catalogSchema = {
                     },
                   },
                 },
+                optionArgumentIndexes: {
+                  type: 'array',
+                  minItems: 1,
+                  uniqueItems: true,
+                  items: { type: 'integer', minimum: 0 },
+                },
                 optionsOpen: { type: 'boolean' },
               },
             },

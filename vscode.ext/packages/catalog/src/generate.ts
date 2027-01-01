@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { findBalanced } from './balanced';
+import { CURATED_OPTION_ARGUMENT_INDEXES } from './curated-options';
 import {
   DocsLookup,
   DocumentedMethodMetadata,
@@ -785,6 +786,19 @@ export function generateBuiltinCatalog(
         throw new Error(`alias target not found: ${className}:${aliasOf}`);
       }
       method.aliasOf = aliasOf;
+    }
+  }
+
+  // Явные индексы option-аргументов для встроенных перегрузок и групповых форм.
+  // В синтетических деревьях часть классов может отсутствовать — применяем,
+  // только если класс и метод есть в разобранном каталоге.
+  for (const [className, methods] of Object.entries(CURATED_OPTION_ARGUMENT_INDEXES)) {
+    const cls = classMap.get(className);
+    if (!cls) continue;
+    for (const [methodName, indexes] of Object.entries(methods)) {
+      const method = cls.methods.find((entry) => entry.name === methodName);
+      if (!method) continue;
+      method.optionArgumentIndexes = [...indexes];
     }
   }
 

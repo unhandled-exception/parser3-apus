@@ -71,6 +71,19 @@ export function validateLayer(
           message: `arity.min ${m.arity.min} exceeds arity.max ${m.arity.max}`,
         });
       }
+      const indexes = m.optionArgumentIndexes;
+      if (indexes) {
+        for (let k = 1; k < indexes.length; k++) {
+          if (indexes[k]! <= indexes[k - 1]!) {
+            errors.push({
+              file,
+              pointer: `/classes/${i}/methods/${j}/optionArgumentIndexes`,
+              message: 'optionArgumentIndexes must be sorted ascending without duplicates',
+            });
+            break;
+          }
+        }
+      }
     }
   }
   const sqlRules = layer.sqlRules ?? [];
