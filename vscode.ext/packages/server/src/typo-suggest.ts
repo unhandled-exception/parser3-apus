@@ -131,11 +131,10 @@ function isLegitimateNeighborNormalized(key: string, candidate: string): boolean
   }
   const keyNumber = NUMBERED_KEY_PATTERN.exec(key);
   const candidateNumber = NUMBERED_KEY_PATTERN.exec(candidate);
-  return !!(
-    keyNumber &&
-    candidateNumber &&
-    keyNumber[1] === candidateNumber[1]
-  );
+  if (keyNumber && candidateNumber) return keyNumber[1] === candidateNumber[1];
+  if (keyNumber) return keyNumber[1] === candidate;
+  if (candidateNumber) return candidateNumber[1] === key;
+  return false;
 }
 
 /** Пара легальных соседних ключей, которую нельзя считать опечаткой. */
@@ -155,10 +154,10 @@ interface RankedCandidate {
 
 /**
  * Возвращает единственную уверенную подсказку или undefined.
- * Точное совпадение после casefold важнее нечёткого поиска; при равенстве
- * кандидатов выбор по триграммам возможен только для идентификатора и кандидатов
- * длиной от 8 символов, при сходстве лучшего кандидата не меньше 0,5 и отрыве
- * от следующего не меньше 0,15.
+ * Точное совпадение с кандидатом подсказку не даёт; единственное совпадение без
+ * учёта регистра возвращает кандидат. Затем проверяются одна правка, строгий
+ * префикс и две правки с триграммами. При равенстве кандидатов на одной правке
+ * триграммы выбирают лучшего только для ключа и кандидатов длиной от 8 символов.
  */
 export function suggestIdentifier(
   identifier: string,
@@ -167,61 +166,82 @@ export function suggestIdentifier(
   const unique = [...new Set(candidates)];
   if (unique.includes(identifier)) return undefined;
   const identifierLower = lowerByCodePoints(identifier);
-  const caseMatches = unique.filter(
-    (candidate) => lowerByCodePoints(candidate) === identifierLower,
-  );
-  if (caseMatches.length > 1) return undefined;
-  if (caseMatches.length === 1) return caseMatches[0];
-
   const identifierLength = codePointLength(identifierLower);
-  let identifierTrigrams: Set<string> | undefined;
-  const identifierTrigramSet = (): Set<string> => (identifierTrigrams ??= trigramSetLower(identifierLower));
-  const distanceOne: RankedCandidate[] = [];
-  const distanceTwo: RankedCandidate[] = [];
-  for (const candidate of unique) {
-    const candidateLower = lowerByCodePoints(candidate);
-    const candidateLength = codePointLength(candidateLower);
-    if (identifierLength < 3 || candidateLength < 3) continue;
-    if (Math.abs(identifierLength - candidateLength) > 2) continue;
-    const distance = editDistanceLower(identifierLower, candidateLower);
-    if (distance !== 1 && distance !== 2) continue;
-    if (isLegitimateNeighborNormalized(identifierLower, candidateLower)) continue;
-    if (distance === 1) {
-      distanceOne.push({ candidate, lower: candidateLower, length: candidateLength });
-      continue;
-    }
-    if (identifierLength < 8 || candidateLength < 8) continue;
-    const trigramScore = jaccardSimilarity(
-      identifierTrigramSet(),
-      trigramSetLower(candidateLower),
-    );
-    if (trigramScore < 0.5) continue;
-    distanceTwo.push({
-      candidate,
-      lower: candidateLower,
-      length: candidateLength,
-      similarity: trigramScore,
-    });
-  }
-  const ranked = distanceOne.length > 0 ? distanceOne : distanceTwo;
-  if (ranked.length === 0) return undefined;
-  if (ranked.length === 1) return ranked[0]!.candidate;
+  const info: RankedCandidate[] = unique.map((candidate) => {
+    const lower = lowerByCodePoints(candidate);
+    return { candidate, lower, length: codePointLength(lower) };
+  });
+  const caseMatches = info.filter((entry) => entry.lower === identifierLower);
+  if (caseMatches.length > 1) return undefined;
+  if (caseMatches.length === 1) return caseMatches[0]!.candidate;
+  if (identifierLength < 3) return undefined;
 
-  if (identifierLength < 8 || ranked.some((entry) => entry.length < 8)) return undefined;
-  for (const entry of ranked) {
-    entry.similarity ??= jaccardSimilarity(
+  let identifierTrigrams: Set<string> | undefined;
+  const identifierTrigramSet = (): Set<string> =>
+    (identifierTrigrams ??= trigramSetLower(identifierLower));
+  const pickRanked = (ranked: RankedCandidate[]): string | undefined => {
+    if (ranked.length === 0) return undefined;
+    if (ranked.length === 1) return ranked[0]!.candidate;
+    if (identifierLength < 8 || ranked.some((entry) => entry.length < 8)) {
+      return undefined;
+    }
+    for (const entry of ranked) {
+      entry.similarity ??= jaccardSimilarity(
+        identifierTrigramSet(),
+        trigramSetLower(entry.lower),
+      );
+    }
+    ranked.sort((left, right) => (right.similarity ?? 0) - (left.similarity ?? 0));
+    const best = ranked[0]!;
+    const next = ranked[1]!;
+    const bestSimilarity = best.similarity ?? 0;
+    const nextSimilarity = next.similarity ?? 0;
+    if (bestSimilarity < 0.5) return undefined;
+    if (bestSimilarity - nextSimilarity < 0.15) return undefined;
+    return best.candidate;
+  };
+
+  const distanceOne: RankedCandidate[] = [];
+  const distanceTwoRaw: RankedCandidate[] = [];
+  for (const entry of info) {
+    if (entry.length < 3) continue;
+    if (Math.abs(identifierLength - entry.length) > 2) continue;
+    const distance = editDistanceLower(identifierLower, entry.lower);
+    if (distance !== 1 && distance !== 2) continue;
+    if (isLegitimateNeighborNormalized(identifierLower, entry.lower)) continue;
+    if (distance === 1) {
+      distanceOne.push(entry);
+    } else if (identifierLength >= 8 && entry.length >= 8) {
+      distanceTwoRaw.push(entry);
+    }
+  }
+  if (distanceOne.length > 0) return pickRanked(distanceOne);
+
+  const prefixCandidates: string[] = [];
+  for (const entry of info) {
+    const identifierIsShorter = identifierLength <= entry.length;
+    const shorter = identifierIsShorter ? identifierLower : entry.lower;
+    const longer = identifierIsShorter ? entry.lower : identifierLower;
+    const shorterLength = identifierIsShorter ? identifierLength : entry.length;
+    if (shorterLength < 3) continue;
+    if (shorter === longer || !longer.startsWith(shorter)) continue;
+    if (isLegitimateNeighborNormalized(identifierLower, entry.lower)) continue;
+    prefixCandidates.push(entry.candidate);
+  }
+  if (prefixCandidates.length > 0) {
+    return prefixCandidates.length === 1 ? prefixCandidates[0] : undefined;
+  }
+
+  const distanceTwo: RankedCandidate[] = [];
+  for (const entry of distanceTwoRaw) {
+    const score = jaccardSimilarity(
       identifierTrigramSet(),
       trigramSetLower(entry.lower),
     );
+    if (score < 0.5) continue;
+    distanceTwo.push({ ...entry, similarity: score });
   }
-  ranked.sort((left, right) => (right.similarity ?? 0) - (left.similarity ?? 0));
-  const best = ranked[0]!;
-  const next = ranked[1]!;
-  const bestSimilarity = best.similarity ?? 0;
-  const nextSimilarity = next.similarity ?? 0;
-  if (bestSimilarity < 0.5) return undefined;
-  if (bestSimilarity - nextSimilarity < 0.15) return undefined;
-  return best.candidate;
+  return pickRanked(distanceTwo);
 }
 
 /** Подсказка для ключа опции: общий алгоритм `suggestIdentifier`. */

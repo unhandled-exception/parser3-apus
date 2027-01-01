@@ -120,6 +120,7 @@ function createSyntheticWorkspace() {
   callOptionChecks.push(
     '  ^self.consume[$.unknownBench(1)]',
     '  ^self.consume[$.otp0(1)]',
+    '  ^self.consume[$.timeout(1)]',
     '  ^self.commented[$.skipHeader(1)]',
     '  ^curl:options[$.http_versoin(1)]',
     '  ^self.sut.new[$.fiel0(1)]',
@@ -177,7 +178,9 @@ function createSyntheticWorkspace() {
       '## aOptions.opt0 — benchmark option.',
       '## aOptions.opt1 — benchmark option.',
       '## aOptions.opt2 — benchmark option.',
+      '## aOptions.timeout_ms — benchmark option.',
       '  $aOptions.opt0',
+      '  $aOptions.timeout_ms',
       '  $aOptions.opt1',
       '  $aOptions.opt2',
       '  $result[ok]',
@@ -787,6 +790,7 @@ async function main() {
       '## aOp[AND|OR|NOT]',
       '## AConds — uppercase typo.',
       '## aKnown — known.',
+      '## aKno — prefix typo.',
       '## aConds — known.',
       '## Returns — prose.',
       '## storeTrue: флаг.',
@@ -812,8 +816,13 @@ async function main() {
       () => collectDiagnostics({ file: methodDocFile, rules: methodDocRules }),
       repeats,
     );
+    const methodDocPrefixSuggestions = methodDocDiagnostics.filter(
+      (diagnostic) =>
+        diagnostic.data?.suggestion === 'aKnown' &&
+        diagnostic.message.includes('«aKno»'),
+    ).length;
     console.log(
-      `method-doc-args fixture diagnostics: ${methodDocDiagnostics.length}`,
+      `method-doc-args fixture diagnostics: ${methodDocDiagnostics.length}; prefixSuggestions=${methodDocPrefixSuggestions}`,
     );
     const methodDocQuickFixDiagnostic =
       methodDocDiagnostics.find((diagnostic) => diagnostic.data?.suggestion) ??
@@ -856,8 +865,13 @@ async function main() {
     const optionKeySuggestions = optionKeyDiagnostics.filter(
       (diagnostic) => diagnostic.data?.suggestion,
     ).length;
+    const optionKeyPrefixSuggestions = optionKeyDiagnostics.filter(
+      (diagnostic) =>
+        diagnostic.data?.suggestion === 'timeout_ms' &&
+        diagnostic.message.includes('«aOptions.timeout»'),
+    ).length;
     console.log(
-      `option-key diagnostics: ${optionKeyDiagnostics.length}; suggestions=${optionKeySuggestions}; buildVariableIndex=${counters.buildVariableIndex}`,
+      `option-key diagnostics: ${optionKeyDiagnostics.length}; suggestions=${optionKeySuggestions}; prefixSuggestions=${optionKeyPrefixSuggestions}; buildVariableIndex=${counters.buildVariableIndex}`,
     );
     if (fixture.passThroughPath) {
       const passProject = workspace.findProjectForPath(fixture.passThroughPath);
