@@ -72,7 +72,10 @@ extern "C" { // author forgot to do that
 	}
 
 #define to_char(c)  { CORD_ec_append(info->result, c); whitespace=false; }
-#define to_string(s)  { CORD_ec_append_cord(info->result, (CORD)(s)); whitespace=false; }
+static inline CORD string_to_cord(const char* s) {
+	return AS_CORD(s);
+}
+#define to_string(s)  { CORD_ec_append_cord(info->result, string_to_cord(s)); whitespace=false; }
 #define _default CORD_ec_append(info->result, c)
 
 /// \u2028 and \u2029 (line/paragraph separators) and the next ones in utf-8 as \u20XX: they end a js string, see bug #1023;

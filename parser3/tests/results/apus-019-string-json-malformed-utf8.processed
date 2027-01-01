@@ -1,0 +1,18 @@
+Set-Cookie: name=; expires=Fri, 31 Dec 1999 21:00:00 GMT; path=/
+Content-Type: text/html
+Content-Length: 386
+
+d0 utf8: len=1 b64=0A==
+d0: len=0 b64=
+e280: len=0 b64=
+f09f98: len=0 b64=
+prefix: len=2 b64=YWI=
+ascii: len=11 b64=YWJjXCJcXFwvXG4=
+bmp2: len=36 b64=XHUwNDFGXHUwNDQwXHUwNDM4XHUwNDMyXHUwNDM1XHUwNDQy
+bmp3: len=6 b64=XHUyMEFD
+astral: len=12 b64=XHVEODNEXHVERTAw
+sur_hi: len=6 b64=XHVEODAw
+sur_lo: len=6 b64=XHVEQzAw
+leg5: len=12 b64=XHVERkMwXHVEQzAw
+leg6: len=12 b64=XHVEN0MwXHVEQzAw
+body
