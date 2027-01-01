@@ -4,7 +4,7 @@ import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { pathToFileURL } from 'url';
 import { validateCatalog } from '@parser3-apus/catalog';
-import { parse } from '@parser3-apus/parser';
+import { offsetToPosition, parse } from '@parser3-apus/parser';
 import type { CodeAction, Diagnostic } from 'vscode-languageserver/node';
 import {
   collectDiagnostics,
@@ -626,7 +626,7 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(diagnostics[1]?.message).toContain('Метод @method не принимает опцию «aOptions.badUnread»');
   });
 
-  it('skips local key checks when another recipient has no explicit contract', () => {
+  it('checks local keys before an unknown recipient and opens the set after it', () => {
     const dir = tmpDir();
     const cfg = tmpDir();
     write(
@@ -673,6 +673,8 @@ describe('option-key diagnostics for call option arguments', () => {
         '  $lUnknown[$.allowed(1) $.extraForUnknown(2)]',
         '  ^Helper:documented[$lUnknown]',
         '  ^unknown:helper[$lUnknown]',
+        '  ^Helper:documented[$lOther]',
+        '  ^Helper:documented[$lUnknown]',
         '  $result[ok]',
         '',
       ].join('\n'),
@@ -681,12 +683,18 @@ describe('option-key diagnostics for call option arguments', () => {
     expect(loaded.errors).toEqual([]);
     const ws = new WorkspaceManager([dir], loaded.snapshot);
     const diagnostics = diagnose(ws, caller);
-    expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 10]);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([9, 10, 12, 15]);
     expect(diagnostics[0]?.message).toBe(
       'Метод @documented не принимает опцию «aOptions.extraForUndocumented»; допустимые опции: aOptions.allowed',
     );
     expect(diagnostics[1]?.message).toBe(
       'Метод @undocumented не принимает опцию «aOptions.extraForUndocumented»; допустимые опции: aOptions.known',
+    );
+    expect(diagnostics[2]?.message).toBe(
+      'Метод @documented не принимает опцию «aOptions.extraForPlain»; допустимые опции: aOptions.allowed',
+    );
+    expect(diagnostics[3]?.message).toBe(
+      'Метод @documented не принимает опцию «aOptions.extraForUnknown»; допустимые опции: aOptions.allowed',
     );
   });
 
@@ -1021,6 +1029,568 @@ describe('option-key and hash.fields link helper noise', () => {
     });
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]?.message).toContain('aOptions.bogus');
+  });
+});
+
+describe('option-key comments and local hash ordering', () => {
+  it('ignores comments in call and local hash literals and uses optionEntries with fallback', async () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '## aOptions.a — ключ a.',
+        '  $aOptions.limit',
+        '  $aOptions.a',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Target:method[',
+        '# $.bogus(1)',
+        '# $.limt(2)',
+        '    $.limit(1)',
+        '  ]',
+        '  $lOpts[$.limit(1)',
+        '# $.bogus(3)',
+        '  ]',
+        '  ^Target:method[$lOpts]',
+        '  ^Target:method[$.limit(# $.commentBogus(4)',
+        '1) $.a[$.nestedHidden(1)]]',
+        '  ^Target:method[',
+        '## $.commentBogus(5)',
+        '    $.limit(1)',
+        '  ]',
+        '  ^Target:method[$.limit(1) $.bogusFallback]',
+        '  ^Target:method[$.limt(1) ^foo[$.inner(2)]]',
+        '  $lExpr[$.limit(# $.commentBogus(6)',
+        '1)]',
+        '  ^Target:method[$lExpr]',
+        '  $lCreate[^hash::create[$.limit(1) $.bogusCreate(2)',
+        '# $.commentCreate(7)',
+        '  ]]',
+        '  ^Target:method[$lCreate]',
+        '  $lUnion[$.limit(1)]',
+        '  $lUnion[^hash::add[$lUnion;$.limit(2) $.bogusUnion(3)',
+        '# $.commentUnion(8)',
+        '  ]]',
+        '  ^Target:method[$lUnion]',
+        '  ^Target:method[$.bareUnknown]',
+        '  $lSpace[ $.limit(1) $.bogusSpace(2)',
+        '# $.commentSpace(3)',
+        '  ]',
+        '  ^Target:method[$lSpace]',
+        '  ^Target:method[$.limit(1) $.ключ(2)]',
+        '  $lLeadUnion[^hash::create[',
+        '# $.leadUnionComment(1)',
+        '    $.limit(1) $.bogusLeadUnion(2)',
+        '  ]]',
+        '  ^Target:method[$lLeadUnion]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(8);
+    const messages = diagnostics.map((item) => item.message);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('«aOptions.bogusFallback»'),
+        expect.stringContaining('«aOptions.bareUnknown»'),
+        expect.stringContaining('«aOptions.bogusCreate»'),
+        expect.stringContaining('«aOptions.bogusUnion»'),
+        expect.stringContaining('«aOptions.bogusSpace»'),
+        expect.stringContaining('«aOptions.ключ»'),
+        expect.stringContaining('«aOptions.bogusLeadUnion»'),
+      ]),
+    );
+    const limt = messages.find((message) => message.includes('«aOptions.limt»'));
+    expect(limt).toContain('; возможно, имелось в виду «aOptions.limit»');
+    const callerText = fs.readFileSync(caller, 'utf8');
+    const located = ws.locate(pathToFileURL(fs.realpathSync(caller)).href);
+    const commentPosition = offsetToPosition(
+      callerText,
+      callerText.indexOf('$.limt') + '$.'.length + 1,
+    );
+    const commentActions = getCodeActionsForFile(
+      located.project,
+      located.file!,
+      commentPosition,
+      diagnostics,
+    );
+    expect(
+      commentActions.some(
+        (action) =>
+          action.title.startsWith('Заменить на «limit»') ||
+          action.title === 'Удалить строку комментария',
+      ),
+    ).toBe(false);
+  });
+
+  it('skips top-level expression comments in round option arguments', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '  $aOptions.limit',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Target:method($.limt(1) # $.topCommentBogus(9)',
+        ')',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('«aOptions.limt»');
+    expect(diagnostics[0]?.message).not.toContain('topCommentBogus');
+  });
+
+  it('keeps indented hash lines as real keys according to Parser3 tokens', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.limit — лимит.',
+        '  $aOptions.limit',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  ^Target:method[',
+        '    # $.indentedKey(1)',
+        '    $.limit(1)',
+        '  ]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('«aOptions.indentedKey»');
+  });
+
+  it('keeps known closed contracts checked inside branches and loops', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.foo(1)]',
+        '  ^if($flag){',
+        '    ^Target:methodAC[$l]',
+        '  }',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(2);
+    expect(diagnostics.every((item) => item.message.includes('«aOptions.foo»'))).toBe(true);
+  });
+
+  it('opens local hash checks after unknown or open recipients and keeps earlier warnings', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+        '@openMethod[aOptions]',
+        '## aOptions.known — известная опция.',
+        '  $self._saved[$aOptions]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@unknownAfter[]',
+        '  $l[$.b(1)]',
+        '  ^Target:methodAC[$l]',
+        '  $l.c[2]',
+        '  ^unknown:receiver[$l]',
+        '  $result[ok]',
+        '',
+        '@unknownBefore[]',
+        '  $l[$.b(1)]',
+        '  ^unknown:receiver[$l]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@openBefore[]',
+        '  $l[$.b(1)]',
+        '  ^Target:openMethod[$l]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@openAfter[]',
+        '  $l[$.b(1)]',
+        '  ^Target:methodAC[$l]',
+        '  ^Target:openMethod[$l]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    const callLines = fs
+      .readFileSync(caller, 'utf8')
+      .split('\n')
+      .map((line, index) => (line === '  ^Target:methodAC[$l]' ? index : -1))
+      .filter((index) => index >= 0);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([
+      callLines[0],
+      callLines[3],
+    ]);
+    expect(diagnostics.every((item) => item.message.includes('«aOptions.b»'))).toBe(true);
+  });
+
+  it('checks local hash literal keys by call offset and keeps method-wide accepted keys', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@method[aOptions]',
+        '## aOptions.a — ключ a.',
+        '  $aOptions.a',
+        '  $result[ok]',
+        '',
+        '@methodAB[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.b — ключ b.',
+        '  $aOptions.a',
+        '  $aOptions.b',
+        '  $result[ok]',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@valid[]',
+        '  $l[$.a(1)]',
+        '  ^Target:method[$l]',
+        '  $l.b[2]',
+        '  ^Target:methodAB[$l]',
+        '  $result[ok]',
+        '',
+        '@invalid[]',
+        '  $l[$.a(1)]',
+        '  ^Target:method[$l]',
+        '  $l.b[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@ordinary[]',
+        '  $l[$.a(1)]',
+        '  ^someHelper[$other]',
+        '  $l.b[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@branched[]',
+        '  $l[$.a(1)]',
+        '  ^if($flag){',
+        '    $l.b[2]',
+        '  }',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@looped[]',
+        '  $l[$.a(1)]',
+        '  ^foreach[$items;item]{',
+        '    $l.b[2]',
+        '  }',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@dynamic[]',
+        '  $l[$.a(1)]',
+        '  $l.$key[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@dynamicRead[]',
+        '  $l[$.a(1) $.b(2)]',
+        '  $target[$l.$key]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@unknownCall[]',
+        '  $l[$.a(1)]',
+        '  ^unknown:receiver[$l]',
+        '  $l.b[2]',
+        '  ^Target:methodAC[$l]',
+        '  $result[ok]',
+        '',
+        '@consumedAfter[]',
+        '  $l[$.foo(1)]',
+        '  ^Target:methodAC[$l]',
+        '  $l.foo',
+        '  $result[ok]',
+        '',
+        '@callInsideLoop[]',
+        '  $l[$.a(1)]',
+        '  ^foreach[$items;item]{',
+        '    ^Target:methodAC[$l]',
+        '    $l.b[2]',
+        '  }',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const diagnostics = diagnose(ws, caller);
+    const lines = fs
+      .readFileSync(caller, 'utf8')
+      .split('\n')
+      .map((line, index) => ({ line, index }))
+      .filter((entry) => entry.line === '  ^Target:methodAC[$l]')
+      .map((entry) => entry.index);
+    expect(diagnostics.map((item) => item.range.start.line)).toEqual([
+      lines[0],
+      lines[1],
+    ]);
+    expect(diagnostics.every((item) => item.message.includes('«aOptions.b»'))).toBe(true);
+  });
+});
+
+describe('option-key cache invalidation after edits', () => {
+  it('recomputes comments and local hash events after reparsing an edited document', async () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.a(1)]',
+        '  ^Target:methodAC[$l]',
+        '  ^Target:methodAC[',
+        '# $.commentBogus(1)',
+        '    $.a(1)',
+        '  ]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const uri = pathToFileURL(fs.realpathSync(caller)).href;
+    expect(diagnose(ws, caller)).toEqual([]);
+    const edited = [
+      '@USE',
+      'target.p',
+      '@CLASS',
+      'Caller',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@run[]',
+      '  $l[$.a(1)]',
+      '  $l.b[2]',
+      '  ^Target:methodAC[$l]',
+      '  ^Target:methodAC[',
+      '    $.commentBogus(1)',
+      '    $.a(1)',
+      '  ]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    await ws.updateOpenDocumentAsync(
+      uri,
+      edited,
+      parse(edited, { file: fs.realpathSync(caller) }),
+      undefined,
+      false,
+    );
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(2);
+    const messages = diagnostics.map((item) => item.message);
+    expect(messages).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('«aOptions.b»'),
+        expect.stringContaining('«aOptions.commentBogus»'),
+      ]),
+    );
   });
 });
 

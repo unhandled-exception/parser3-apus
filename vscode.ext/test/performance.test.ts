@@ -1495,6 +1495,20 @@ describe('option-key call hot path', () => {
         '  ^self.consume[$.otp0(1)]',
         '  ^self.commented[$.skipHeader(1)]',
         '  ^self.linkTo[page;$.page[1] $.query[x]]',
+        '  $lBenchComment[$.opt0(1)',
+        '# $.benchCommentBogus(2)',
+        '  ]',
+        '  ^self.consume[$lBenchComment]',
+        '  ^self.consume[',
+        '# $.benchLiteralBogus(1)',
+        '    $.opt0(1)',
+        '  ]',
+        '  $lBenchOrder[$.opt0(1)]',
+        '  ^self.consume[$lBenchOrder]',
+        '  $lBenchOrder.opt2[2]',
+        '  ^self.consume[$lBenchOrder]',
+        '  $lBenchOrder.badOrder[3]',
+        '  ^self.consume[$lBenchOrder]',
         '  $result[ok]',
         '@linkTo[aAction;aOptions]',
         '  $lArgs[^hash::create[$aOptions.fields]]',
@@ -1527,7 +1541,7 @@ describe('option-key call hot path', () => {
         (diagnostic) => diagnostic.code === 'option-key',
       );
       const messages = optionDiagnostics.map((diagnostic) => diagnostic.message);
-      expect(messages).toHaveLength(3);
+      expect(messages).toHaveLength(4);
       expect(messages[0]).toContain('Метод @consume не принимает опцию «aOptions.unknownBench»');
       expect(messages[0]).toContain('допустимые опции: aOptions.opt0, aOptions.opt1, aOptions.opt2');
       expect(messages[1]).toContain('«aOptions.otp0»');
@@ -1535,6 +1549,7 @@ describe('option-key call hot path', () => {
       expect(optionDiagnostics[1]?.data).toMatchObject({ suggestion: 'opt0' });
       expect(messages[2]).toContain('«aOptions.skipHeader»');
       expect(messages[2]).toContain('код обработки опции в методе закомментирован');
+      expect(messages[3]).toContain('«aOptions.badOrder»');
       expect(getFiles).not.toHaveBeenCalled();
       expect(getOrm).not.toHaveBeenCalled();
       expect(getFields).not.toHaveBeenCalled();

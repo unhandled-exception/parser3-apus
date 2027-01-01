@@ -9,6 +9,7 @@ import { validateCatalog } from '@parser3-apus/catalog';
 import { WorkspaceManager, getCompletions } from '../packages/server/src';
 import {
   resolveCallOptionModel,
+  resolveLocalVariableHashKeys,
   resolveOptionSet,
   resolveOptionUsage,
 } from '../packages/server/src/options';
@@ -645,6 +646,50 @@ describe('braced option boundary', () => {
       0,
     );
     expect([...commentedInside.commentedKeys]).toContain('fields');
+  });
+});
+
+describe('local hash key ordering by offset', () => {
+  it('returns literal keys written before each call offset independently', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const filePath = write(
+      dir,
+      'order.p',
+      [
+        '@CLASS',
+        'Order',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.a(1)]',
+        '  ^Target:method[$l]',
+        '  $l.b[2]',
+        '  ^Target:method[$l]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const project = ws.getProjects()[0]!;
+    const file = project.getFile(filePath)!;
+    const method = file.parse.symbols.methods.find((entry) => entry.name === 'run')!;
+    const callStarts: number[] = [];
+    for (const call of file.parse.symbols.calls) {
+      if (call.methodName === 'method') callStarts.push(call.range.start);
+    }
+    expect(callStarts).toHaveLength(2);
+    const before = resolveLocalVariableHashKeys(project, file, method, callStarts[0]!);
+    const after = resolveLocalVariableHashKeys(project, file, method, callStarts[1]!);
+    expect([...(before.get('l')?.literalKeys ?? [])].sort()).toEqual(['a']);
+    expect([...(after.get('l')?.literalKeys ?? [])].sort()).toEqual(['a', 'b']);
+    expect([
+      ...(resolveLocalVariableHashKeys(project, file, method, callStarts[0]!)
+        .get('l')?.literalKeys ?? []),
+    ].sort()).toEqual(['a']);
   });
 });
 

@@ -1,8 +1,11 @@
 import {
+  CallParameter,
   CallSite,
   MethodDeclaration,
+  OptionEntry,
   ParseResult,
   Range,
+  VariableOccurrence,
 } from '@parser3-apus/parser';
 import { findMethod as findCatalogMethod } from '@parser3-apus/catalog';
 import { CompletionItem, CompletionItemKind } from 'vscode-languageserver/node';
@@ -345,7 +348,8 @@ function isOptionKeyCharCode(code: number): boolean {
     (code >= 65 && code <= 90) ||
     (code >= 97 && code <= 122) ||
     code === 45 ||
-    code === 95
+    code === 95 ||
+    code >= 0x80
   );
 }
 
@@ -354,10 +358,49 @@ export interface LiteralHashKey {
   range: Range;
 }
 
-function scanTopLevelHashKeys(text: string, baseOffset = 0): LiteralHashKey[] {
+const commentRangesByParse = new WeakMap<ParseResult, Range[]>();
+
+function commentRangesForParse(parsed: ParseResult): Range[] {
+  let ranges = commentRangesByParse.get(parsed);
+  if (!ranges) {
+    ranges = parsed.tokens
+      .filter((token) => token.kind === 'comment')
+      .map((token) => ({ start: token.start, end: token.end }));
+    commentRangesByParse.set(parsed, ranges);
+  }
+  return ranges;
+}
+
+function commentRangesIn(file: IndexedFile, range: Range): Range[] {
+  const comments = commentRangesForParse(file.parse);
+  let lo = 0;
+  let hi = comments.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (comments[mid]!.end <= range.start) lo = mid + 1;
+    else hi = mid;
+  }
+  const result: Range[] = [];
+  for (let index = lo; index < comments.length; index++) {
+    const comment = comments[index]!;
+    if (comment.start >= range.end) break;
+    result.push({
+      start: Math.max(comment.start, range.start),
+      end: Math.min(comment.end, range.end),
+    });
+  }
+  return result;
+}
+
+function scanTopLevelHashKeys(
+  text: string,
+  baseOffset = 0,
+  commentRanges: readonly Range[] = [],
+): LiteralHashKey[] {
   const keys: LiteralHashKey[] = [];
   let depth = 0;
   let quote: string | undefined;
+  let commentIndex = 0;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quote) {
@@ -367,6 +410,20 @@ function scanTopLevelHashKeys(text: string, baseOffset = 0): LiteralHashKey[] {
       }
       if (ch === quote) quote = undefined;
       continue;
+    }
+    if (ch === '#') {
+      const absolute = baseOffset + i;
+      while (
+        commentIndex < commentRanges.length &&
+        commentRanges[commentIndex]!.end <= absolute
+      ) {
+        commentIndex++;
+      }
+      const comment = commentRanges[commentIndex];
+      if (comment && absolute >= comment.start && absolute < comment.end) {
+        i = Math.min(text.length, comment.end - baseOffset) - 1;
+        continue;
+      }
     }
     if (ch === '"' || ch === "'") {
       quote = ch;
@@ -399,26 +456,122 @@ function scanTopLevelHashKeys(text: string, baseOffset = 0): LiteralHashKey[] {
   return keys;
 }
 
-function extractHashLiteralKeys(text: string): string[] {
-  return scanTopLevelHashKeys(text).map((entry) => entry.key);
+function literalKeysWithComments(
+  file: IndexedFile,
+  text: string,
+  start: number,
+): string[] {
+  return scanTopLevelHashKeys(
+    text,
+    start,
+    commentRangesIn(file, { start, end: start + text.length }),
+  ).map((entry) => entry.key);
+}
+
+function startsWithHashLiteral(
+  file: IndexedFile,
+  text: string,
+  start: number,
+): boolean {
+  const commentRanges = commentRangesIn(file, { start, end: start + text.length });
+  let commentIndex = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    if (ch === 32 || ch === 9 || ch === 10 || ch === 13) continue;
+    const absolute = start + i;
+    while (
+      commentIndex < commentRanges.length &&
+      commentRanges[commentIndex]!.end <= absolute
+    ) {
+      commentIndex++;
+    }
+    const comment = commentRanges[commentIndex];
+    if (comment && absolute >= comment.start && absolute < comment.end) {
+      i = Math.min(text.length, comment.end - start) - 1;
+      continue;
+    }
+    return text[i] === '$' && text[i + 1] === '.';
+  }
+  return false;
+}
+
+function trimmedArgInfo(
+  file: IndexedFile,
+  range: Range,
+): { text: string; start: number } {
+  const raw = file.text.slice(range.start, range.end);
+  const leading = raw.length - raw.trimStart().length;
+  return { text: raw.trim(), start: range.start + leading };
 }
 
 export function literalHashOptionKeys(file: IndexedFile, range: Range): LiteralHashKey[] {
-  return scanTopLevelHashKeys(file.text.slice(range.start, range.end), range.start);
+  return scanTopLevelHashKeys(
+    file.text.slice(range.start, range.end),
+    range.start,
+    commentRangesIn(file, range),
+  );
 }
 
-function writeRhsText(file: IndexedFile, occurrence: {
-  nameRange: Range;
-  range: Range;
-}): string {
-  let text = file.text.slice(occurrence.nameRange.end, occurrence.range.end).trim();
-  if (text[0] === '[' && text.endsWith(']')) text = text.slice(1, -1);
-  else if (text[0] === '(' && text.endsWith(')')) text = text.slice(1, -1);
-  else if (text[0] === '{' && text.endsWith('}')) text = text.slice(1, -1);
-  return text;
+export type ParameterOptionEntry = Pick<OptionEntry, 'key' | 'keyRange' | 'entries'>;
+
+export function parameterOptionEntries(
+  file: IndexedFile,
+  parameter: CallParameter,
+): ParameterOptionEntry[] {
+  const range = parameter.range;
+  const rawParameter = file.text.slice(range.start, range.end);
+  if (!rawParameter.includes('$.')) return [];
+  const expected = scanTopLevelHashKeys(
+    file.text.slice(range.start, range.end),
+    range.start,
+    commentRangesIn(file, range),
+  );
+  const entries = parameter.optionEntries ?? [];
+  if (expected.length > 0) {
+    const allMatched =
+      expected.length === entries.length &&
+      expected.every((literal) =>
+        entries.some(
+          (entry) =>
+            entry.key === literal.key &&
+            entry.keyRange.start === literal.range.start &&
+            entry.keyRange.end === literal.range.end,
+        ),
+      );
+    if (allMatched) return entries;
+  }
+  if (expected.length === 0 && entries.length === 0) return [];
+  return expected.map((entry) => {
+    const matched = entries.find(
+      (candidate) =>
+        candidate.key === entry.key &&
+        candidate.keyRange.start === entry.range.start &&
+        candidate.keyRange.end === entry.range.end,
+    );
+    return matched ?? { key: entry.key, keyRange: entry.range };
+  });
 }
 
-function isHashOperation(call: CallSite, names: string[]): boolean {
+function writeRhsInfo(
+  file: IndexedFile,
+  occurrence: { nameRange: Range; range: Range },
+): { text: string; start: number } {
+  const base = trimmedArgInfo(file, {
+    start: occurrence.nameRange.end,
+    end: occurrence.range.end,
+  });
+  let { text, start } = base;
+  for (const [open, close] of [['[', ']'], ['(', ')'], ['{', '}']] as const) {
+    if (text[0] === open && text.endsWith(close)) {
+      text = text.slice(1, -1);
+      start++;
+      break;
+    }
+  }
+  return { text, start };
+}
+
+export function isHashOperation(call: CallSite, names: string[]): boolean {
   const receiver =
     call.className ??
     (call.callSyntax === 'method' && call.receiverSegments?.length === 1
@@ -731,7 +884,8 @@ function analyzeMethodBody(
       const targetName = write.rawName;
       const targetIsTracked =
         names.has(targetName) && write.propertyChain.length === 0;
-      const rhs = writeRhsText(file, write);
+      const rhsInfo = writeRhsInfo(file, write);
+      const rhs = rhsInfo.text;
       if (write.propertyChain.length > 0) {
         if (names.has(targetName)) {
           const key = write.propertyChain[0]!;
@@ -780,13 +934,15 @@ function analyzeMethodBody(
         continue;
       }
       if (rhsCall && isHashOperation(rhsCall, ['union', 'add'])) {
-        const argTexts = callParameterRanges(rhsCall).map((range) =>
-          file.text.slice(range.start, range.end).trim(),
+        const argInfos = callParameterRanges(rhsCall).map((range) =>
+          trimmedArgInfo(file, range),
         );
+        const argTexts = argInfos.map((info) => info.text);
         let hasTracked = false;
         let hasUnknown = false;
         const literalKeys: string[] = [];
-        for (const text of argTexts) {
+        for (let argIndex = 0; argIndex < argTexts.length; argIndex++) {
+          const text = argTexts[argIndex]!;
           if (isDirectParamFieldsArgument(text, paramName)) {
             pendingParamFieldsOpen = true;
             continue;
@@ -795,8 +951,9 @@ function analyzeMethodBody(
             hasTracked = true;
             continue;
           }
-          const keys = extractHashLiteralKeys(text);
-          if (keys.length > 0 && text.trimStart().startsWith('$.')) {
+          const argStart = argInfos[argIndex]!.start;
+          const keys = literalKeysWithComments(file, text, argStart);
+          if (keys.length > 0 && startsWithHashLiteral(file, text, argStart)) {
             literalKeys.push(...keys);
             continue;
           }
@@ -816,9 +973,11 @@ function analyzeMethodBody(
         }
         continue;
       }
-      if (rhsTrim.startsWith('$.')) {
+      if (startsWithHashLiteral(file, rhs, rhsInfo.start)) {
         if (targetIsTracked) {
-          for (const keyName of extractHashLiteralKeys(rhsTrim)) addLiteralKey(keyName);
+          for (const keyName of literalKeysWithComments(file, rhs, rhsInfo.start)) {
+            addLiteralKey(keyName);
+          }
         }
         continue;
       }
@@ -1131,20 +1290,164 @@ interface LocalHashState {
   touched: boolean;
 }
 
+const LOCAL_HASH_CONTROL_FLOW = new Set([
+  'if',
+  'ifdef',
+  'ifndef',
+  'foreach',
+  'for',
+  'while',
+  'switch',
+  'case',
+  'try',
+]);
+
+function hasDynamicLocalKeyAccess(
+  file: IndexedFile,
+  variable: { rawName: string; range: Range; propertyChain: string[] },
+): boolean {
+  if (variable.propertyChain.some((key) => key.startsWith('$'))) return true;
+  const prefix = `$${variable.rawName}`;
+  const slice = file.text.slice(variable.range.start, variable.range.end);
+  if (!slice.startsWith(prefix)) return false;
+  const rest = slice.slice(prefix.length);
+  return rest.startsWith('.$') || rest.startsWith('.(') || rest.startsWith('.[');
+}
+
 function variableReferenceName(text: string): string | undefined {
   const match = VARIABLE_REFERENCE_RE.exec(text.trim());
   return match?.[1];
+}
+
+export function parameterSimpleVariableName(
+  file: IndexedFile,
+  parameter: CallParameter,
+): string | undefined {
+  if (parameter.syntax === 'curly') return undefined;
+  return parseSimpleVariableName(
+    file.text.slice(parameter.range.start, parameter.range.end).trim(),
+  );
+}
+
+interface LocalHashPolicy {
+  variables: VariableOccurrence[];
+  calls: CallSite[];
+  eventOffsets: number[];
+  controlFlowCovers: (range: Range) => boolean;
+  enclosingControlFlowEnd: (offset: number) => number | undefined;
+  callReceivesVariable: (call: CallSite, variableName: string) => boolean;
+}
+
+const localHashPolicyByMethod = new WeakMap<MethodDeclaration, LocalHashPolicy>();
+
+function localHashPolicy(file: IndexedFile, method: MethodDeclaration): LocalHashPolicy {
+  const cached = localHashPolicyByMethod.get(method);
+  if (cached) return cached;
+  const inMethod = (start: number, end: number): boolean =>
+    start >= method.range.start && end <= method.range.end;
+  const variables = file.parse.symbols.variables.filter((variable) =>
+    inMethod(variable.range.start, variable.range.end),
+  );
+  const calls = file.parse.symbols.calls.filter((call) =>
+    inMethod(call.range.start, call.range.end),
+  );
+  const controlFlowCalls = calls.filter((call) =>
+    LOCAL_HASH_CONTROL_FLOW.has(call.methodName),
+  );
+  const coverageCache = new Map<string, boolean>();
+  const controlFlowCovers = (range: Range): boolean => {
+    const key = `${range.start}:${range.end}`;
+    let covered = coverageCache.get(key);
+    if (covered === undefined) {
+      covered = controlFlowCalls.some(
+        (call) => call.range.start <= range.start && call.range.end >= range.end,
+      );
+      coverageCache.set(key, covered);
+    }
+    return covered;
+  };
+  const callParameterNames = new Map<CallSite, string[]>();
+  for (const call of calls) {
+    const names: string[] = [];
+    for (const parameter of call.parameters) {
+      if (isRenderHashArgument(call, parameter.index)) continue;
+      const name = parameterSimpleVariableName(file, parameter);
+      if (name) names.push(name);
+    }
+    callParameterNames.set(call, names);
+  }
+  const callReceivesVariable = (call: CallSite, variableName: string): boolean =>
+    callParameterNames.get(call)?.includes(variableName) ?? false;
+  const localNames = new Set<string>();
+  const events = new Set<number>();
+  for (const variable of variables) {
+    if (
+      variable.kind === 'write' &&
+      variable.propertyChain.length === 0 &&
+      variable.rawName !== 'self' &&
+      variable.rawName !== 'this'
+    ) {
+      localNames.add(variable.rawName);
+      events.add(variable.range.end);
+    }
+  }
+  for (const variable of variables) {
+    if (!localNames.has(variable.rawName)) continue;
+    if (
+      variable.propertyChain.length > 0 ||
+      hasDynamicLocalKeyAccess(file, variable)
+    ) {
+      events.add(variable.range.end);
+    }
+  }
+  for (const call of calls) {
+    const names = callParameterNames.get(call) ?? [];
+    if (
+      LOCAL_HASH_CONTROL_FLOW.has(call.methodName) &&
+      names.some((name) => localNames.has(name))
+    ) {
+      events.add(call.range.end);
+    }
+  }
+  const policy: LocalHashPolicy = {
+    variables,
+    calls,
+    eventOffsets: [...events].sort((left, right) => left - right),
+    controlFlowCovers,
+    enclosingControlFlowEnd: (() => {
+      const cache = new Map<number, number | undefined>();
+      return (offset: number) => {
+        if (cache.has(offset)) return cache.get(offset);
+        let end: number | undefined;
+        for (const call of controlFlowCalls) {
+          if (call.range.start <= offset && call.range.end >= offset) {
+            end = end === undefined ? call.range.end : Math.max(end, call.range.end);
+          }
+        }
+        cache.set(offset, end);
+        return end;
+      };
+    })(),
+    callReceivesVariable,
+  };
+  localHashPolicyByMethod.set(method, policy);
+  return policy;
 }
 
 function computeLocalHashKeys(
   project: ProjectIndex,
   file: IndexedFile,
   method: MethodDeclaration,
+  offset?: number,
 ): Map<string, OptionSet> {
-  const inMethod = (range: Range): boolean =>
-    range.start >= method.range.start && range.end <= method.range.end;
-  const variables = file.parse.symbols.variables.filter((variable) => inMethod(variable.range));
-  const calls = file.parse.symbols.calls.filter((call) => inMethod(call.range));
+  const policy = localHashPolicy(file, method);
+  const variables = policy.variables.filter(
+    (variable) => offset === undefined || variable.range.start < offset,
+  );
+  const allVariables = policy.variables;
+  const calls = policy.calls.filter(
+    (call) => offset === undefined || call.range.start < offset,
+  );
   const writes = variables.filter(
     (variable) =>
       variable.kind === 'write' &&
@@ -1180,10 +1483,18 @@ function computeLocalHashKeys(
     if (!isOptionParameter(project, declaration, paramIndex)) return undefined;
     return resolveOptionSetInternal(project, declaration, paramIndex, resolution);
   };
-  const addKeysFromLiteral = (state: LocalHashState, rhs: string): void => {
-    for (const key of extractHashLiteralKeys(rhs)) {
-      state.keys.add(key);
-      state.literalKeys.add(key);
+  const addKeysFromLiteral = (
+    state: LocalHashState,
+    rhs: string,
+    start?: number,
+  ): void => {
+    const commentRanges =
+      start === undefined
+        ? []
+        : commentRangesIn(file, { start, end: start + rhs.length });
+    for (const entry of scanTopLevelHashKeys(rhs, start ?? 0, commentRanges)) {
+      state.keys.add(entry.key);
+      state.literalKeys.add(entry.key);
     }
     state.touched = true;
   };
@@ -1198,7 +1509,8 @@ function computeLocalHashKeys(
       const beforeConsumedKeys = state.consumedKeys.size;
       const beforeOpen = state.open;
       const beforeTouched = state.touched;
-      const rhs = writeRhsText(file, write).trim();
+      const rhsInfo = writeRhsInfo(file, write);
+      const rhs = rhsInfo.text.trim();
       const copyFrom = (sourceName: string): boolean => {
         const sourceLocal = localNames.has(sourceName) ? states.get(sourceName) : undefined;
         if (sourceLocal) {
@@ -1231,9 +1543,10 @@ function computeLocalHashKeys(
       } else {
         const rhsCall = outerCallInRange(calls, write.nameRange.end, write.range.end);
         if (rhsCall && isHashOperation(rhsCall, ['create'])) {
-          const argTexts = callParameterRanges(rhsCall).map((range) =>
-            file.text.slice(range.start, range.end).trim(),
+          const argInfos = callParameterRanges(rhsCall).map((range) =>
+            trimmedArgInfo(file, range),
           );
+          const argTexts = argInfos.map((info) => info.text);
           if (argTexts.length === 0 || (argTexts.length === 1 && argTexts[0] === '')) {
             state.touched = true;
           } else if (argTexts.length === 1 && variableReferenceName(argTexts[0]!)) {
@@ -1241,29 +1554,32 @@ function computeLocalHashKeys(
               state.open = true;
               state.touched = true;
             }
-          } else if (argTexts.length === 1 && argTexts[0]!.startsWith('$.')) {
-            addKeysFromLiteral(state, argTexts[0]!);
+          } else if (
+            argTexts.length === 1 &&
+            startsWithHashLiteral(file, argTexts[0]!, argInfos[0]!.start)
+          ) {
+            addKeysFromLiteral(state, argTexts[0]!, argInfos[0]!.start);
           } else {
             state.open = true;
             state.touched = true;
           }
         } else if (rhsCall && isHashOperation(rhsCall, ['union', 'add'])) {
-          const argTexts = callParameterRanges(rhsCall).map((range) =>
-            file.text.slice(range.start, range.end).trim(),
+          const argInfos = callParameterRanges(rhsCall).map((range) =>
+            trimmedArgInfo(file, range),
           );
           state.touched = true;
-          for (const argText of argTexts) {
-            const sourceName = variableReferenceName(argText);
+          for (const info of argInfos) {
+            const sourceName = variableReferenceName(info.text);
             if (sourceName) {
               if (!copyFrom(sourceName)) state.open = true;
-            } else if (argText.startsWith('$.')) {
-              addKeysFromLiteral(state, argText);
-            } else if (argText) {
+            } else if (startsWithHashLiteral(file, info.text, info.start)) {
+              addKeysFromLiteral(state, info.text, info.start);
+            } else if (info.text) {
               state.open = true;
             }
           }
-        } else if (rhs.startsWith('$.')) {
-          addKeysFromLiteral(state, rhs);
+        } else if (startsWithHashLiteral(file, rhsInfo.text, rhsInfo.start)) {
+          addKeysFromLiteral(state, rhsInfo.text, rhsInfo.start);
         } else {
           state.open = true;
           state.touched = true;
@@ -1279,8 +1595,15 @@ function computeLocalHashKeys(
         changed = true;
       }
     }
-    for (const variable of variables) {
+    for (const variable of allVariables) {
       if (variable.propertyChain.length === 0) continue;
+      if (
+        offset !== undefined &&
+        variable.kind === 'write' &&
+        variable.range.start >= offset
+      ) {
+        continue;
+      }
       const state = states.get(variable.rawName);
       if (!state || !state.touched) continue;
       const key = variable.propertyChain[0]!;
@@ -1299,6 +1622,38 @@ function computeLocalHashKeys(
       }
     }
     if (!changed) break;
+  }
+  for (const [name, state] of states) {
+    if (!state.touched) continue;
+    let open = false;
+    for (const write of outermostWrites) {
+      if (write.rawName !== name) continue;
+      if (
+        hasDynamicLocalKeyAccess(file, write) ||
+        policy.controlFlowCovers(write.range)
+      ) {
+        open = true;
+      }
+    }
+    for (const variable of variables) {
+      if (variable.rawName !== name) continue;
+      if (hasDynamicLocalKeyAccess(file, variable)) open = true;
+      if (
+        variable.propertyChain.length > 0 &&
+        policy.controlFlowCovers(variable.range)
+      ) {
+        open = true;
+      }
+    }
+    for (const call of calls) {
+      if (
+        policy.callReceivesVariable(call, name) &&
+        LOCAL_HASH_CONTROL_FLOW.has(call.methodName)
+      ) {
+        open = true;
+      }
+    }
+    if (open) state.open = true;
   }
   const localDocs = methodOptionDocs(file, method);
   const result = new Map<string, OptionSet>();
@@ -1321,12 +1676,34 @@ function computeLocalHashKeys(
   return result;
 }
 
+export function localHashStateOffset(
+  file: IndexedFile,
+  method: MethodDeclaration,
+  offset: number,
+): number {
+  const policy = localHashPolicy(file, method);
+  const events = policy.eventOffsets;
+  let lo = 0;
+  let hi = events.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (events[mid]! <= offset) lo = mid + 1;
+    else hi = mid;
+  }
+  const stateOffset = lo === 0 ? method.range.start + 1 : events[lo - 1]!;
+  const controlFlowEnd = policy.enclosingControlFlowEnd(offset);
+  return controlFlowEnd === undefined
+    ? stateOffset
+    : Math.max(stateOffset, controlFlowEnd);
+}
+
 export function resolveLocalVariableHashKeys(
   project: ProjectIndex,
   file: IndexedFile,
   method: MethodDeclaration,
+  offset?: number,
 ): Map<string, OptionSet> {
-  return computeLocalHashKeys(project, file, method);
+  return computeLocalHashKeys(project, file, method, offset);
 }
 
 export function resolveVariableHashKeys(
@@ -1346,7 +1723,7 @@ export function resolveVariableHashKeys(
       memo: new Map(),
     });
   }
-  return computeLocalHashKeys(project, file, method).get(variableName);
+  return computeLocalHashKeys(project, file, method, offset).get(variableName);
 }
 
 export interface CallSiteOptionHit {

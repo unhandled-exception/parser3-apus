@@ -124,6 +124,20 @@ function createSyntheticWorkspace() {
     '  ^curl:options[$.http_versoin(1)]',
     '  ^self.sut.new[$.fiel0(1)]',
     '  $aOptions.benchOptio',
+    '  ^self.consume[',
+    '# $.commentBogus(1)',
+    '    $.opt0(1)',
+    '  ]',
+    '  $lComment[$.opt0(1)',
+    '# $.commentBogus(2)',
+    '  ]',
+    '  ^self.consume[$lComment]',
+    '  $lOrder[$.opt0(1)]',
+    '  ^self.consume[$lOrder]',
+    '  $lOrder.opt2[2]',
+    '  ^self.consume[$lOrder]',
+    '  $lOrder.badOrder[3]',
+    '  ^self.consume[$lOrder]',
   );
   const extraDocs = [];
   for (let i = 0; i < 20; i++) {

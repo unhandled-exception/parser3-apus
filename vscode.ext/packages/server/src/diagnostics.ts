@@ -1,5 +1,6 @@
 import {
   CLASS_OPTIONS,
+  CallParameter,
   CallSite,
   ClassDeclaration,
   MethodDeclaration,
@@ -31,8 +32,12 @@ import { analyzeNolint } from './nolint';
 import { isNolintDirectiveLine } from './nolint-line';
 import { methodDocArgsDiagnostics } from './method-doc-args';
 import {
+  isHashOperation,
   isRenderHashArgument,
   literalHashOptionKeys,
+  localHashStateOffset,
+  parameterSimpleVariableName,
+  parameterOptionEntries,
   parseSimpleVariableName,
   COMMENTED_OPTION_HANDLER_REASON,
   resolveCallOptionModel,
@@ -1622,6 +1627,15 @@ function optionKeyDiagnostics(
     }
     return project.getCallReceiverClasses(file, call);
   };
+  const parameterEntriesCache = new Map<CallParameter, ReturnType<typeof parameterOptionEntries>>();
+  const optionEntriesFor = (parameter: CallParameter) => {
+    let entries = parameterEntriesCache.get(parameter);
+    if (!entries) {
+      entries = parameterOptionEntries(file, parameter);
+      parameterEntriesCache.set(parameter, entries);
+    }
+    return entries;
+  };
   for (const call of parsed.symbols.calls) {
     if (call.callSyntax !== 'method' && call.callSyntax !== 'static') continue;
     const receiverClasses = receiverClassesFor(call);
@@ -1632,7 +1646,7 @@ function optionKeyDiagnostics(
     );
     if (dataIndex === undefined && !isOrderCall) continue;
     for (const parameter of call.parameters) {
-      for (const entry of parameter.optionEntries ?? []) {
+      for (const entry of optionEntriesFor(parameter)) {
         if (dataIndex !== undefined && parameter.index >= dataIndex) {
           compareOptionKey(
             project,
@@ -1716,8 +1730,30 @@ function optionKeyDiagnostics(
     }
     return model;
   };
+  const isOpenOptionModel = (model: ReturnType<typeof callOptionModel>): boolean =>
+    !model.applicable || !model.explicitContract || model.options.open;
   // Кеши ниже живут один вызов optionKeyDiagnostics: при следующем пересчёте диагностик они создаются заново.
-  const localKeysByMethod = new Map<MethodDeclaration, Map<string, OptionSet>>();
+  const localKeysByMethod = new Map<
+    MethodDeclaration,
+    Map<number, Map<string, OptionSet>>
+  >();
+  const localKeysAt = (
+    method: MethodDeclaration,
+    offset: number,
+  ): Map<string, OptionSet> => {
+    let byOffset = localKeysByMethod.get(method);
+    if (!byOffset) {
+      byOffset = new Map();
+      localKeysByMethod.set(method, byOffset);
+    }
+    const stateOffset = localHashStateOffset(file, method, offset);
+    let keys = byOffset.get(stateOffset);
+    if (!keys) {
+      keys = resolveLocalVariableHashKeys(project, file, method, stateOffset);
+      byOffset.set(stateOffset, keys);
+    }
+    return keys;
+  };
   const parameterKeysCache = new Map<string, OptionSet | undefined>();
   let callsByMethod: Map<MethodDeclaration, CallSite[]> | undefined;
   const variableCallsCache = new Map<
@@ -1752,8 +1788,8 @@ function optionKeyDiagnostics(
         if (parameter.syntax === 'curly') continue;
         const argIndex = parameter.index;
         if (isRenderHashArgument(candidateCall, argIndex)) continue;
-        const argText = text.slice(parameter.range.start, parameter.range.end).trim();
-        const name = parseSimpleVariableName(argText);
+        if (isHashOperation(candidateCall, ['create', 'union', 'add'])) continue;
+        const name = parameterSimpleVariableName(file, parameter);
         if (!name) continue;
         let entries = byVariable.get(name);
         if (!entries) {
@@ -1766,38 +1802,43 @@ function optionKeyDiagnostics(
     variableCallsCache.set(method, byVariable);
     return byVariable;
   };
-  const acceptedVariableKeysCache = new Map<
+  const variableCallSummaryCache = new Map<
     MethodDeclaration,
-    Map<string, { keys: Set<string>; uncontracted: boolean }>
+    Map<string, { accepted: Set<string>; firstOpen: number }>
   >();
-  const acceptedVariableKeys = (
+  const variableCallSummary = (
     method: MethodDeclaration,
     variableName: string,
-  ): { keys: Set<string>; uncontracted: boolean } => {
-    let byVariable = acceptedVariableKeysCache.get(method);
+  ): { accepted: Set<string>; firstOpen: number } => {
+    let byVariable = variableCallSummaryCache.get(method);
     if (!byVariable) {
       byVariable = new Map();
-      acceptedVariableKeysCache.set(method, byVariable);
+      variableCallSummaryCache.set(method, byVariable);
     }
     const cached = byVariable.get(variableName);
     if (cached) return cached;
-    const accepted = { keys: new Set<string>(), uncontracted: false };
+    const summary = { accepted: new Set<string>(), firstOpen: Number.POSITIVE_INFINITY };
     const variableCalls = variableCallsFor(method).get(variableName) ?? [];
     for (const { call: candidateCall, argIndex } of variableCalls) {
       const candidateModel = callOptionModel(candidateCall, argIndex);
-      if (
-        !candidateModel.applicable ||
-        candidateModel.options.open ||
-        !candidateModel.explicitContract
-      ) {
-        accepted.uncontracted = true;
+      if (isOpenOptionModel(candidateModel)) {
+        summary.firstOpen = Math.min(summary.firstOpen, candidateCall.range.start);
         continue;
       }
-      for (const key of candidateModel.options.keys.keys()) accepted.keys.add(key);
+      for (const key of candidateModel.options.keys.keys()) summary.accepted.add(key);
     }
-    byVariable.set(variableName, accepted);
-    return accepted;
+    byVariable.set(variableName, summary);
+    return summary;
   };
+  const acceptedVariableKeys = (
+    method: MethodDeclaration,
+    variableName: string,
+  ): Set<string> => variableCallSummary(method, variableName).accepted;
+  const hasPriorOpenRecipient = (
+    method: MethodDeclaration,
+    variableName: string,
+    callStart: number,
+  ): boolean => variableCallSummary(method, variableName).firstOpen < callStart;
   for (const call of parsed.symbols.calls) {
     if (!call.methodName) continue;
     const argumentRanges = callParameterRanges(call);
@@ -1805,7 +1846,13 @@ function optionKeyDiagnostics(
       if (isRenderHashArgument(call, argIndex)) continue;
       const range = argumentRanges[argIndex]!;
       const argumentText = text.slice(range.start, range.end).trim();
-      const literalKeys = literalHashOptionKeys(file, range);
+      const parameter = call.parameters[argIndex];
+      const literalKeys = parameter
+        ? optionEntriesFor(parameter).map((entry) => ({
+            key: entry.key,
+            range: entry.keyRange,
+          }))
+        : literalHashOptionKeys(file, range);
       let variableName: string | undefined;
       if (literalKeys.length === 0) {
         variableName = parseSimpleVariableName(argumentText);
@@ -1853,22 +1900,17 @@ function optionKeyDiagnostics(
           parameterKeysCache.set(cacheKey, source);
         }
       } else {
-        let localKeys = localKeysByMethod.get(method);
-        if (!localKeys) {
-          localKeys = resolveLocalVariableHashKeys(project, file, method);
-          localKeysByMethod.set(method, localKeys);
-        }
-        source = localKeys.get(variableName);
+        source = localKeysAt(method, call.range.start).get(variableName);
       }
       if (!source || source.open) continue;
+      if (hasPriorOpenRecipient(method, variableName, call.range.start)) continue;
       const candidates = [...source.literalKeys]
         .filter((key) => !source.consumedKeys.has(key) && !allowedSet.has(key))
         .sort();
       if (candidates.length === 0) continue;
       const accepted = acceptedVariableKeys(method, variableName);
-      if (accepted.uncontracted) continue;
       for (const key of candidates) {
-        if (accepted.keys.has(key)) continue;
+        if (accepted.has(key)) continue;
         const suggestion = suggestOptionKey(key, allowed);
         items.push({
           range,
