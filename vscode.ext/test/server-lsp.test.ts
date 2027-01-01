@@ -4018,6 +4018,412 @@ describe('LSP server over stdio', () => {
     }
   });
 
+  it('lints fresh text on immediate lintFile after didChange and clears other diagnostics', async () => {
+    const dir = tmpDir();
+    const target = path.join(dir, 'target.p');
+    const other = path.join(dir, 'other.p');
+    const cleanText = [
+      '@CLASS',
+      'Target',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(target, cleanText);
+    fs.writeFileSync(
+      other,
+      ['@CLASS', 'OtherBad', '@run[]', '  $lOther[1]', ''].join('\n'),
+    );
+    const targetUri = pathToFileURL(target).href;
+    const otherUri = pathToFileURL(other).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri: otherUri,
+          languageId: 'parser3',
+          version: 1,
+          text: fs.readFileSync(other, 'utf8'),
+        },
+      });
+      await client.waitForDiagnostics(otherUri, (items) =>
+        items.some((item: any) => item.code === 'missing-locals'),
+      );
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: targetUri, languageId: 'parser3', version: 1, text: cleanText },
+      });
+      await client.request('workspace/symbol', { query: '' });
+
+      const firstBad = ['@CLASS', 'FirstBad', '@run[]', '  $lOne[1]', ''].join('\n');
+      const secondBad = ['@CLASS', 'SecondBad', '@run[]', '  $lTwo[1]', ''].join('\n');
+      client.notify('textDocument/didChange', {
+        textDocument: { uri: targetUri, version: 2 },
+        contentChanges: [{ text: firstBad }],
+      });
+      client.notify('textDocument/didChange', {
+        textDocument: { uri: targetUri, version: 3 },
+        contentChanges: [{ text: secondBad }],
+      });
+      const response = await client.request('parser3-apus/lintFile', { uri: targetUri });
+      expect(response.result).toMatchObject({ uri: targetUri, relativePath: 'target.p' });
+      expect(
+        response.result.diagnostics.some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('SecondBad'),
+        ),
+      ).toBe(true);
+      expect(
+        response.result.diagnostics.some((item: any) => item.message.includes('FirstBad')),
+      ).toBe(false);
+      await client.waitForDiagnostics(
+        targetUri,
+        (items) =>
+          items.some(
+            (item: any) =>
+              item.code === 'missing-locals' && item.message.includes('SecondBad'),
+          ),
+      );
+      await client.waitForDiagnostics(otherUri, (items) => items.length === 0);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const targetPublications = client.notificationCount(
+        'textDocument/publishDiagnostics',
+        targetUri,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(
+        client.notificationCount('textDocument/publishDiagnostics', targetUri),
+      ).toBe(targetPublications);
+      expect(targetPublications).toBeGreaterThanOrEqual(2);
+      expect(
+        client
+          .latestDiagnostics(targetUri)
+          ?.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+      expect(client.latestDiagnostics(otherUri)).toEqual([]);
+
+      const [first, second] = await Promise.all([
+        client.request('parser3-apus/lintFile', { uri: targetUri }),
+        client.request('parser3-apus/lintFile', { uri: targetUri }),
+      ]);
+      for (const result of [first.result, second.result]) {
+        expect(
+          result.diagnostics.some((item: any) => item.code === 'missing-locals'),
+        ).toBe(true);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(
+        client
+          .latestDiagnostics(targetUri)
+          ?.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('lints closed files from disk, waits for didClose overlay removal and handles deleted files', async () => {
+    const dir = tmpDir();
+    const overlay = path.join(dir, 'overlay.p');
+    const closed = path.join(dir, 'closed.p');
+    const deleted = path.join(dir, 'deleted.p');
+    const template = path.join(dir, 'view.pt');
+    fs.writeFileSync(overlay, ['@CLASS', 'OverlayDisk', '@run[]', '  $lDisk[1]', ''].join('\n'));
+    fs.writeFileSync(template, '@main[]\n<div>ok</div>\n');
+    fs.writeFileSync(
+      closed,
+      ['@CLASS', 'ClosedOld', '@run[]', '  $lOld[1]', ''].join('\n'),
+    );
+    fs.writeFileSync(
+      deleted,
+      ['@CLASS', 'DeletedBad', '@run[]', '  $lDeleted[1]', ''].join('\n'),
+    );
+    const overlayUri = pathToFileURL(overlay).href;
+    const closedUri = pathToFileURL(closed).href;
+    const deletedUri = pathToFileURL(deleted).href;
+    const templateUri = pathToFileURL(template).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      fs.writeFileSync(
+        closed,
+        ['@CLASS', 'ClosedNew', '@run[]', '  $lChanged[1]', ''].join('\n'),
+      );
+      const closedResult = await client.request('parser3-apus/lintFile', { uri: closedUri });
+      expect(closedResult.result).toMatchObject({ uri: closedUri, relativePath: 'closed.p' });
+      expect(
+        closedResult.result.diagnostics.some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('ClosedNew'),
+        ),
+      ).toBe(true);
+
+      const openCleanText = [
+        '@CLASS',
+        'OverlayOpen',
+        '@OPTIONS',
+        'locals',
+        '@run[]',
+        '  $result[ok]',
+        '',
+      ].join('\n');
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: overlayUri, languageId: 'parser3', version: 1, text: openCleanText },
+      });
+      const openLint = await client.request('parser3-apus/lintFile', { uri: overlayUri });
+      expect(openLint.result.diagnostics).toEqual([]);
+      client.notify('textDocument/didClose', { textDocument: { uri: overlayUri } });
+      const closedOverlay = await client.request('parser3-apus/lintFile', { uri: overlayUri });
+      expect(
+        closedOverlay.result.diagnostics.some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('OverlayDisk'),
+        ),
+      ).toBe(true);
+
+      fs.writeFileSync(template, '@main[]\n  ^foo\n');
+      const templateResult = await client.request('parser3-apus/lintFile', { uri: templateUri });
+      expect(templateResult.result).toMatchObject({ uri: templateUri, relativePath: 'view.pt' });
+      expect(
+        templateResult.result.diagnostics.some(
+          (item: any) => item.code === 'missing-call-arguments',
+        ),
+      ).toBe(true);
+
+      fs.unlinkSync(deleted);
+      const deletedResult = await client.request('parser3-apus/lintFile', { uri: deletedUri });
+      expect(deletedResult.result).toBeNull();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('returns null for unindexed closed files after clearing diagnostics but not for invalid requests', async () => {
+    const dir = tmpDir();
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'ignored.p\n');
+    const ignored = path.join(dir, 'ignored.p');
+    const other = path.join(dir, 'other.p');
+    fs.writeFileSync(ignored, ['@CLASS', 'Ignored', '@run[]', '  $lIgnored[1]', ''].join('\n'));
+    fs.writeFileSync(other, ['@CLASS', 'OtherBad', '@run[]', '  $lOther[1]', ''].join('\n'));
+    const ignoredUri = pathToFileURL(ignored).href;
+    const otherUri = pathToFileURL(other).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri: otherUri,
+          languageId: 'parser3',
+          version: 1,
+          text: fs.readFileSync(other, 'utf8'),
+        },
+      });
+      await client.waitForDiagnostics(otherUri, (items) =>
+        items.some((item: any) => item.code === 'missing-locals'),
+      );
+      const invalid = await client.request('parser3-apus/lintFile', {});
+      expect(invalid.result).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(
+        client
+          .latestDiagnostics(otherUri)
+          ?.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+
+      const ignoredClosed = await client.request('parser3-apus/lintFile', { uri: ignoredUri });
+      expect(ignoredClosed.result).toBeNull();
+      await client.waitForDiagnostics(otherUri, (items) => items.length === 0);
+
+      const ignoredText = fs.readFileSync(ignored, 'utf8');
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: ignoredUri, languageId: 'parser3', version: 1, text: ignoredText },
+      });
+      const ignoredOpen = await client.request('parser3-apus/lintFile', { uri: ignoredUri });
+      expect(ignoredOpen.result).toMatchObject({ uri: ignoredUri, relativePath: 'ignored.p' });
+      expect(
+        ignoredOpen.result.diagnostics.some((item: any) => item.code === 'missing-locals'),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('lints an open untitled document when no workspace folder is open', async () => {
+    const client = new LspClient();
+    const uri = 'untitled:NoWorkspace.p';
+    const text = '@main[]\n$v["unterminated\n';
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+      });
+      client.notify('initialized', {});
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri, languageId: 'parser3', version: 1, text },
+      });
+      await client.waitForDiagnostics(uri, (items) =>
+        items.some((item: any) => item.code === 'unterminated-group'),
+      );
+      const result = await client.request('parser3-apus/lintFile', { uri });
+      expect(result.result).toMatchObject({ uri, relativePath: uri });
+      expect(
+        result.result.diagnostics.some((item: any) => item.code === 'unterminated-group'),
+      ).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(
+        client
+          .latestDiagnostics(uri)
+          ?.some((item: any) => item.code === 'unterminated-group'),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('serializes lintFile with active lintWorkspace and takes the latest didChange version', async () => {
+    const dir = tmpDir();
+    const target = path.join(dir, 'target.p');
+    const cleanText = [
+      '@CLASS',
+      'Target',
+      '@OPTIONS',
+      'locals',
+      '@run[]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    fs.writeFileSync(target, cleanText);
+    for (let i = 0; i < 24; i++) {
+      fs.writeFileSync(
+        path.join(dir, `f${String(i).padStart(2, '0')}.p`),
+        `@CLASS\nFile${i}\n@run[]\n  $result[ok]\n`,
+      );
+    }
+    const firstFileUri = pathToFileURL(path.join(dir, 'f00.p')).href;
+    const targetUri = pathToFileURL(target).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: targetUri, languageId: 'parser3', version: 1, text: cleanText },
+      });
+      await client.request('workspace/symbol', { query: '' });
+      const { response: workspaceResponse } = client.startRequest(
+        'parser3-apus/lintWorkspace',
+        {},
+      );
+      await client.waitForNotification(
+        'textDocument/publishDiagnostics',
+        (params: any) => params.uri === firstFileUri,
+      );
+      const firstBad = ['@CLASS', 'FirstWait', '@run[]', '  $lOne[1]', ''].join('\n');
+      const secondBad = ['@CLASS', 'SecondWait', '@run[]', '  $lTwo[1]', ''].join('\n');
+      client.notify('textDocument/didChange', {
+        textDocument: { uri: targetUri, version: 2 },
+        contentChanges: [{ text: firstBad }],
+      });
+      const lintFilePromise = client.request('parser3-apus/lintFile', { uri: targetUri });
+      client.notify('textDocument/didChange', {
+        textDocument: { uri: targetUri, version: 3 },
+        contentChanges: [{ text: secondBad }],
+      });
+      const lintFile = await lintFilePromise;
+      expect(
+        lintFile.result.diagnostics.some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('SecondWait'),
+        ),
+      ).toBe(true);
+      expect(
+        lintFile.result.diagnostics.some((item: any) => item.message.includes('FirstWait')),
+      ).toBe(false);
+      const workspaceResult = await workspaceResponse;
+      expect(workspaceResult.error).toBeUndefined();
+      expect(workspaceResult.result.cancelled).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const latest = client.latestDiagnostics(targetUri) ?? [];
+      expect(
+        latest.some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('SecondWait'),
+        ),
+      ).toBe(true);
+      expect(latest.some((item: any) => item.message.includes('FirstWait'))).toBe(false);
+
+      const thirdBad = ['@CLASS', 'ThirdWait', '@run[]', '  $lThree[1]', ''].join('\n');
+      client.notify('textDocument/didChange', {
+        textDocument: { uri: targetUri, version: 4 },
+        contentChanges: [{ text: thirdBad }],
+      });
+      const lintFileStart = client.startRequest('parser3-apus/lintFile', { uri: targetUri });
+      const workspaceStart = client.startRequest('parser3-apus/lintWorkspace', {});
+      const [thirdLintFile, thirdWorkspace] = await Promise.all([
+        lintFileStart.response,
+        workspaceStart.response,
+      ]);
+      expect(
+        thirdLintFile.result.diagnostics.some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('ThirdWait'),
+        ),
+      ).toBe(true);
+      expect(thirdWorkspace.result.cancelled).toBe(false);
+      const lintFileResponseIndex = client.messages.findIndex(
+        (message) => message.kind === 'response' && message.id === lintFileStart.id,
+      );
+      const workspaceResponseIndex = client.messages.findIndex(
+        (message) => message.kind === 'response' && message.id === workspaceStart.id,
+      );
+      expect(lintFileResponseIndex).toBeGreaterThanOrEqual(0);
+      expect(workspaceResponseIndex).toBeGreaterThan(lintFileResponseIndex);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(
+        (client.latestDiagnostics(targetUri) ?? []).some(
+          (item: any) =>
+            item.code === 'missing-locals' && item.message.includes('ThirdWait'),
+        ),
+      ).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+
   it('handles didChangeWorkspaceFolders with capability and updates symbols, lint and watchers', async () => {
     const parent = tmpDir();
     const dirA = path.join(parent, 'a');

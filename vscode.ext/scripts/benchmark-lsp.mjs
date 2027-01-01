@@ -525,6 +525,22 @@ async function runLspEditFlow(roots, targetPath) {
       `LSP documentLink after @OPTIONS locals removal: ${structuralMs.toFixed(1)} ms; links=${structuralLinks.links.length}`,
     );
 
+    const lintTargetText = `${withoutLocals}\n@lintTarget[]\n  ^unclosedLint\n`;
+    const lintFileStarted = performance.now();
+    notify('textDocument/didChange', {
+      textDocument: { uri, version: 4 },
+      contentChanges: [{ text: lintTargetText }],
+    });
+    const lintFileResponse = await request('parser3-apus/lintFile', { uri });
+    const lintFileMs = performance.now() - lintFileStarted;
+    const lintFileDiagnostics = Array.isArray(lintFileResponse.result?.diagnostics)
+      ? lintFileResponse.result.diagnostics
+      : [];
+    const lintFileCodes = lintFileDiagnostics.map((item) => item.code).filter(Boolean);
+    console.log(
+      `LSP didChange → lintFile: ${lintFileMs.toFixed(1)} ms; diagnostics=${lintFileDiagnostics.length}; codes=${lintFileCodes.join(',') || 'none'}`,
+    );
+
     const extraRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-bench-lsp-extra-'));
     try {
       fs.writeFileSync(

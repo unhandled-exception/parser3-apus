@@ -12,9 +12,9 @@ import {
   ResponseError,
   createConnection,
 } from 'vscode-languageserver/node';
-import { CallSite, ParseResult } from '@parser3-apus/parser';
+import { CallSite, ParseResult, parse } from '@parser3-apus/parser';
 import { CatalogManager } from '@parser3-apus/catalog';
-import { DocumentManager } from './documents';
+import { DocumentManager, PendingDocumentWork } from './documents';
 import { DEFAULT_METHOD_DOC_MARKER_CLASS_PREFIXES } from './class-prefixes';
 import {
   DEFAULT_DIAGNOSTIC_RULES,
@@ -539,6 +539,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     if (typeof incrementalSyncTimer.unref === 'function') incrementalSyncTimer.unref();
   };
 
+  const documentWork = new PendingDocumentWork();
+  const trackDocumentUpdate = (task: Promise<void>): void => {
+    documentWork.track(task);
+  };
+
   documents = new DocumentManager((uri, text, parsed) => {
     if (!workspace || !uriToWorkspacePath(uri)) {
       publishLocalDiagnosticsFor(uri, parsed, text);
@@ -557,7 +562,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       if (usableWorkspace()) {
         publishDiagnosticsFor(uri, { parsed, text, onlyIfChanged: true });
       } else {
-        void ensureMetadataFresh()
+        const refreshTask = ensureMetadataFresh()
           .then(() => {
             if (!shuttingDown) {
               publishDiagnosticsFor(uri, { parsed, text, onlyIfChanged: true });
@@ -566,10 +571,11 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
           .catch((err) => {
             output('warn', `document diagnostics update failed: ${(err as Error).message}`);
           });
+        trackDocumentUpdate(refreshTask);
       }
       return;
     }
-    void runWorkspaceTask(async () => {
+    const updateTask = runWorkspaceTask(async () => {
       await workspace?.updateOpenDocumentAsync(uri, text, parsed, () => shuttingDown, false);
     })
       .then(() => {
@@ -578,6 +584,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       .catch((err) => {
         output('warn', `document update failed: ${(err as Error).message}`);
       });
+    trackDocumentUpdate(updateTask);
   }, options.debounceMs ?? 40);
 
   let workspaceWatcherTimer: NodeJS.Timeout | undefined;
@@ -973,7 +980,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     documents.close(uri);
     workspaceScan.delete(uri);
     sendDiagnostics(uri, []);
-    void runWorkspaceTask(async () => {
+    const closeTask = runWorkspaceTask(async () => {
       await workspace?.closeDocumentAsync(uri, () => shuttingDown);
     })
       .then(() => {
@@ -982,6 +989,7 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
       .catch((err) => {
         output('warn', `document close update failed: ${(err as Error).message}`);
       });
+    trackDocumentUpdate(closeTask);
   });
 
   connection.onDefinition(async (params, token) => {
@@ -1349,49 +1357,113 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     cleared: clearLintDiagnostics(),
   }));
 
+  let lintReaders = 0;
+  let lintWriter = false;
+  let waitingLintWriters = 0;
+  const lintWriterQueue: Array<() => void> = [];
+  const lintReaderQueue: Array<() => void> = [];
+
+  const wakeNextLintOperation = (): void => {
+    if (lintWriterQueue.length > 0) {
+      lintWriterQueue.shift()!();
+      return;
+    }
+    if (waitingLintWriters === 0) {
+      for (const resolve of lintReaderQueue.splice(0)) resolve();
+    }
+  };
+
+  const acquireLintReader = async (): Promise<() => void> => {
+    while (lintWriter || waitingLintWriters > 0) {
+      await new Promise<void>((resolve) => lintReaderQueue.push(resolve));
+    }
+    lintReaders++;
+    return () => {
+      lintReaders--;
+      if (lintReaders === 0) wakeNextLintOperation();
+    };
+  };
+
+  const acquireLintWriter = async (): Promise<() => void> => {
+    waitingLintWriters++;
+    while (lintWriter || lintReaders > 0) {
+      await new Promise<void>((resolve) => lintWriterQueue.push(resolve));
+    }
+    waitingLintWriters--;
+    lintWriter = true;
+    return () => {
+      lintWriter = false;
+      wakeNextLintOperation();
+    };
+  };
+
   connection.onRequest(
     'parser3-apus/lintFile',
     async (params: unknown): Promise<WorkspaceLintFileResult | null> => {
       await workspaceReady;
-      await ensureMetadataFresh();
       if (!workspace || !params || typeof params !== 'object') return null;
       const uri = (params as { uri?: unknown }).uri;
       if (typeof uri !== 'string') return null;
-      clearLintDiagnostics();
-      const state = documents.ensureParsed(uri);
-      const located = workspace.locate(uri);
-      const indexedFile = located.file;
-      const project = located.project;
-      const fsPath = uriToWorkspacePath(uri);
-      let file: IndexedFile | undefined;
-      let relativePath = uri;
-      if (indexedFile && project) {
-        file = indexedFile;
-        relativePath = project.relativePathInside(indexedFile.path) ?? uri;
-      } else if (state) {
-        file = {
-          path: fsPath ?? uri,
-          uri,
-          text: state.document.getText(),
-          parse: state.parsed,
-          external: false,
-        };
-        const relPath =
-          project && fsPath && project.isIgnoredPath(fsPath)
-            ? project.relativePathInside(fsPath)
-            : undefined;
-        if (relPath) relativePath = relPath;
+      const releaseLint = await acquireLintWriter();
+      try {
+        if (!workspace) return null;
+        await documentWork.settleLatest(documents, uri, () => workspaceReady);
+        await ensureMetadataFresh();
+        const { state } = await documentWork.settleLatest(documents, uri, () => workspaceReady);
+        const located = workspace.locate(uri);
+        const indexedFile = located.file;
+        const project = located.project;
+        const fsPath = uriToWorkspacePath(uri);
+        let file: IndexedFile | undefined;
+        let relativePath = uri;
+        if (state) {
+          const filePath = indexedFile?.path ?? fsPath ?? uri;
+          file = {
+            path: filePath,
+            uri,
+            text: state.document.getText(),
+            parse: state.parsed,
+            external: false,
+          };
+          if (project) {
+            const relPath = project.relativePathInside(filePath);
+            if (relPath) relativePath = relPath;
+          }
+        } else if (indexedFile && project && fsPath) {
+          let diskText: string | undefined;
+          try {
+            diskText = fs.readFileSync(fsPath, 'utf8');
+          } catch {
+            diskText = undefined;
+          }
+          if (diskText !== undefined) {
+            file =
+              diskText === indexedFile.text
+                ? indexedFile
+                : {
+                    path: indexedFile.path,
+                    uri,
+                    text: diskText,
+                    parse: parse(diskText, { file: indexedFile.path }),
+                    external: false,
+                  };
+            relativePath = project.relativePathInside(indexedFile.path) ?? uri;
+          }
+        }
+        clearLintDiagnostics();
+        if (!file) return null;
+        const diagnostics = collectDiagnostics({
+          file,
+          ...(project ? { project } : {}),
+          rules: diagnosticRules,
+          methodDocMarkerClassPrefixes,
+        });
+        sendDiagnostics(uri, diagnostics);
+        workspaceScan = new Map([[uri, diagnostics]]);
+        return { uri, relativePath, diagnostics };
+      } finally {
+        releaseLint();
       }
-      if (!file) return null;
-      const diagnostics = collectDiagnostics({
-        file,
-        ...(project ? { project } : {}),
-        rules: diagnosticRules,
-        methodDocMarkerClassPrefixes,
-      });
-      sendDiagnostics(uri, diagnostics);
-      workspaceScan = new Map([[uri, diagnostics]]);
-      return { uri, relativePath, diagnostics };
     },
   );
 
@@ -1399,53 +1471,58 @@ export async function startServer(options: ServerOptions = {}): Promise<void> {
     'parser3-apus/lintWorkspace',
     async (_params: unknown, token): Promise<WorkspaceLintResult> => {
       await workspaceReady;
-      await ensureMetadataFresh();
-      if (!workspace) {
-        return {
-          cancelled: false,
-          folders: [],
-          summary: {
-            checkedFiles: 0,
-            problemFiles: 0,
-            problems: 0,
-            errors: 0,
-            warnings: 0,
-            informations: 0,
-          },
-        };
-      }
-      for (const uri of documents.uris()) documents.ensureParsed(uri);
-      const snapshotDiagnostics = new Map(publishedDiagnostics);
-      const snapshotScan = new Map(workspaceScan);
-      const result = await lintWorkspace(
-        workspace,
-        diagnosticRules,
-        () => token.isCancellationRequested,
-        {
-          onFileChecked: (file) => {
-            sendDiagnostics(file.uri, file.diagnostics);
-          },
-          onProgress: (progress) => {
-            void connection.sendNotification(WORKSPACE_LINT_PROGRESS_NOTIFICATION, progress);
-          },
-          methodDocMarkerClassPrefixes,
-        },
-      );
-      if (result.cancelled) {
-        restoreLintSnapshot(snapshotDiagnostics, snapshotScan);
-        return result;
-      }
-      const next = new Map<string, Diagnostic[]>();
-      for (const folder of result.folders) {
-        for (const file of folder.files) {
-          next.set(file.uri, file.diagnostics);
+      const releaseLint = await acquireLintReader();
+      try {
+        await ensureMetadataFresh();
+        if (!workspace) {
+          return {
+            cancelled: false,
+            folders: [],
+            summary: {
+              checkedFiles: 0,
+              problemFiles: 0,
+              problems: 0,
+              errors: 0,
+              warnings: 0,
+              informations: 0,
+            },
+          };
         }
+        for (const uri of documents.uris()) documents.ensureParsed(uri);
+        const snapshotDiagnostics = new Map(publishedDiagnostics);
+        const snapshotScan = new Map(workspaceScan);
+        const result = await lintWorkspace(
+          workspace,
+          diagnosticRules,
+          () => token.isCancellationRequested,
+          {
+            onFileChecked: (file) => {
+              sendDiagnostics(file.uri, file.diagnostics);
+            },
+            onProgress: (progress) => {
+              void connection.sendNotification(WORKSPACE_LINT_PROGRESS_NOTIFICATION, progress);
+            },
+            methodDocMarkerClassPrefixes,
+          },
+        );
+        if (result.cancelled) {
+          restoreLintSnapshot(snapshotDiagnostics, snapshotScan);
+          return result;
+        }
+        const next = new Map<string, Diagnostic[]>();
+        for (const folder of result.folders) {
+          for (const file of folder.files) {
+            next.set(file.uri, file.diagnostics);
+          }
+        }
+        for (const uri of workspaceScan.keys()) {
+          if (!next.has(uri)) sendDiagnostics(uri, []);
+        }
+        workspaceScan = next;
+        return result;
+      } finally {
+        releaseLint();
       }
-      for (const uri of workspaceScan.keys()) {
-        if (!next.has(uri)) sendDiagnostics(uri, []);
-      }
-      workspaceScan = next;
-      return result;
     },
   );
 
