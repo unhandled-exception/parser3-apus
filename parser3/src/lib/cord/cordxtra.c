@@ -91,6 +91,9 @@ int CORD_fill_proc(char c, void * client_data)
     register CORD_fill_data * d = (CORD_fill_data *)client_data;
     register size_t count = d -> count;
     
+    if (count >= d -> len) {
+        return(1);
+    }
     (d -> buf)[count] = c;
     d -> count = ++count;
     if (count >= d -> len) {
@@ -105,9 +108,14 @@ int CORD_batched_fill_proc(const char*  s, void * client_data)
     register CORD_fill_data * d = (CORD_fill_data *)client_data;
     register size_t count = d -> count;
     register size_t max = d -> len;
-    register char * buf = d -> buf;
-    register const char*  t = s;
+    register char * buf;
+    register const char*  t;
     
+    if (count >= max) {
+        return(1);
+    }
+    buf = d -> buf;
+    t = s;
     while((buf[count] = *t++) != '\0') {
         count++;
         if (count >= max) {
