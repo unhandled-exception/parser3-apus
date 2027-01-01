@@ -217,14 +217,10 @@
             "min": 1,
             "max": 3
           },
-          "signature": "^process[[$caller.CLASS|$object|$CLASS:CLASS]]{string to be processed as code}[\n$.main[what to rename @main to]\n$.file[name of the file supposedly containing this text]\n$.lineno(line number in the file from where this text originated, can be negative)\n]",
+          "signature": "^process[value]",
           "parameters": [
             {
-              "name": "caller.CLASS",
-              "optional": true
-            },
-            {
-              "name": "string to be processed as code"
+              "name": "value"
             }
           ],
           "options": [
@@ -395,6 +391,12 @@
             "min": 1,
             "max": 2
           },
+          "signature": "^use[filename]",
+          "parameters": [
+            {
+              "name": "filename"
+            }
+          ],
           "options": [
             {
               "name": "origin",
@@ -487,8 +489,12 @@
             "min": 1,
             "max": 1
           },
-          "signature": "^amqp.consume[ $.queue[name] $.ack(true) $.count(1) $.timeout(0) $.exclusive(false) $.consumer_tag[] ]",
-          "parameters": [],
+          "signature": "^amqp.consume[queue]",
+          "parameters": [
+            {
+              "name": "queue"
+            }
+          ],
           "description": "array of messages ready within timeout seconds (only the first one is waited for)\ncalls @method[message] for each message until ^amqp.stop_consume[], count messages or timeout seconds without messages\ncount and timeout are unlimited by default",
           "options": [
             {
@@ -666,7 +672,7 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^amqp.publish[message][[\n$.exchange[] $.routing_key[key]|$.queue[name] $.mandatory(false)\n$.expiration[] $.message_id[] $.timestamp(N) $.type[] $.user_id[] $.app_id[] $.cluster_id[] $.headers[hash]\n]]",
+          "signature": "^amqp.publish[message]",
           "parameters": [
             {
               "name": "message"
@@ -891,22 +897,22 @@
           "options": [
             {
               "name": "mode",
-              "description": "default gcm",
+              "description": "default = gcm",
               "defaultValue": "gcm"
             },
             {
               "name": "bits",
-              "description": "AES key size, default 256",
+              "description": "AES key size, default = 256",
               "defaultValue": "256"
             },
             {
               "name": "format",
-              "description": "default base64url (no padding, URL/JSON safe);",
+              "description": "default = base64url (no padding, URL/JSON safe);",
               "defaultValue": "base64url"
             },
             {
               "name": "charset",
-              "description": "payload charset, default UTF-8; not allowed for binary",
+              "description": "payload charset, default = UTF-8; not allowed for binary",
               "defaultValue": "UTF-8"
             }
           ],
@@ -975,7 +981,7 @@
           "options": [
             {
               "name": "format",
-              "description": "default hex (lowercase); base64 is standard alphabet with padding, no wrap; file is binary VFile",
+              "description": "default = hex (lowercase); base64 is standard alphabet with padding, no wrap; file is binary VFile",
               "defaultValue": "hex"
             },
             {
@@ -1072,12 +1078,12 @@
           "options": [
             {
               "name": "format",
-              "description": "default base64url; base64 emits the standard alphabet with padding",
+              "description": "default = base64url; base64 emits the standard alphabet with padding",
               "defaultValue": "base64url"
             },
             {
               "name": "charset",
-              "description": "payload charset, default UTF-8; not allowed for binary",
+              "description": "payload charset, default = UTF-8; not allowed for binary",
               "defaultValue": "UTF-8"
             }
           ],
@@ -1451,10 +1457,14 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^array.join[array or any hash]",
+          "signature": "^array.join[join_from[;options]]",
           "parameters": [
             {
-              "name": "array or any hash"
+              "name": "join_from"
+            },
+            {
+              "name": "options",
+              "optional": true
             }
           ],
           "description": "appends elements from another array or hash to the end of the array",
@@ -1600,6 +1610,18 @@
             "min": 3,
             "max": 4
           },
+          "signature": "^array.select[key;value](expression)",
+          "parameters": [
+            {
+              "name": "key"
+            },
+            {
+              "name": "value"
+            },
+            {
+              "name": "expression"
+            }
+          ],
           "options": [
             {
               "name": "limit",
@@ -1610,22 +1632,7 @@
               "description": "traverse the array in reverse order"
             }
           ],
-          "optionsOpen": false,
-          "signature": "^array.select[index;value](bool-condition)[options hash]",
-          "parameters": [
-            {
-              "name": "index"
-            },
-            {
-              "name": "value"
-            },
-            {
-              "name": "bool-condition"
-            },
-            {
-              "name": "options hash"
-            }
-          ]
+          "optionsOpen": false
         },
         {
           "name": "set",
@@ -1676,7 +1683,7 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^array::sql{query}[ $.sparse(false|true) $.distinct(false|true) $.limit(n) $.offset(n) $.type[hash|string|table] ]",
+          "signature": "^array::sql{query}",
           "parameters": [
             {
               "name": "query"
@@ -1802,8 +1809,12 @@
             "min": 0,
             "max": 1
           },
-          "signature": "^curl:load[[\n$.url[http://URL]\n$.timeout(N)\n$.ssl_verifypeer(0)\n$.mode[text|binary]\n]]",
-          "parameters": [],
+          "signature": "^curl:load[options]",
+          "parameters": [
+            {
+              "name": "options"
+            }
+          ],
           "description": "downloads a file from a remote server; only the options listed below are accepted (lowercase names without the CURLOPT_ prefix)",
           "options": [
             {
@@ -2053,8 +2064,12 @@
             "min": 1,
             "max": 1
           },
-          "signature": "^curl:options[[\n$.library[libcurl.so.4]\n$.charset[UTF-8]\n]]",
-          "parameters": [],
+          "signature": "^curl:options[options]",
+          "parameters": [
+            {
+              "name": "options"
+            }
+          ],
           "description": "sets options for subsequent ^curl:load calls inside a session; the libcurl library must be set before it is loaded; only the options listed below are accepted (lowercase names without the CURLOPT_ prefix)",
           "options": [
             {
@@ -2421,7 +2436,7 @@
             "min": 0,
             "max": 1
           },
-          "signature": "^date.iso-string[]",
+          "signature": "^date:iso-string[]",
           "parameters": [],
           "description": "2001-03-23T12:32:23+03\niso-string for now",
           "options": [
@@ -2752,8 +2767,12 @@
             "min": 0,
             "max": 4
           },
-          "signature": "^file.base64[ $.pad(bool) $.wrap(bool) $.url-safe(bool) ]",
-          "parameters": [],
+          "signature": "^file:base64[data]",
+          "parameters": [
+            {
+              "name": "data"
+            }
+          ],
           "description": "encode\ndecode",
           "options": [
             {
@@ -2784,13 +2803,7 @@
           "signature": "^file:basename[/a/some.tar.gz|file]=some.tar.gz",
           "parameters": [
             {
-              "name": "a"
-            },
-            {
-              "name": "tar"
-            },
-            {
-              "name": "gz"
+              "name": "file"
             }
           ],
           "optionsOpen": true
@@ -2818,7 +2831,7 @@
             "min": 1,
             "max": 53
           },
-          "signature": "^file::cgi[[text|binary;]filename[;env hash +options[;1cmd[;2line[;3ar[;4g[;5s]]]]]]]",
+          "signature": "^file::cgi[[text|binary;]filename]",
           "parameters": [
             {
               "name": "text",
@@ -2826,30 +2839,6 @@
             },
             {
               "name": "filename"
-            },
-            {
-              "name": "env hash options",
-              "optional": true
-            },
-            {
-              "name": "cmd",
-              "optional": true
-            },
-            {
-              "name": "line",
-              "optional": true
-            },
-            {
-              "name": "ar",
-              "optional": true
-            },
-            {
-              "name": "g",
-              "optional": true
-            },
-            {
-              "name": "s",
-              "optional": true
             }
           ],
           "description": "any argument can be string or array of strings\nthe returned header is split into $fields\n$status\n$stderr",
@@ -2912,16 +2901,10 @@
             "min": 1,
             "max": 4
           },
-          "signature": "^file::create[text|binary;filename;data]",
+          "signature": "^file::create[content]",
           "parameters": [
             {
-              "name": "text"
-            },
-            {
-              "name": "filename"
-            },
-            {
-              "name": "data"
+              "name": "content"
             }
           ],
           "options": [
@@ -2968,7 +2951,7 @@
             },
             {
               "name": "exception",
-              "description": "raise an exception if the file is missing (default true)",
+              "description": "raise an exception if the file is missing (default = true)",
               "defaultValue": "true"
             }
           ],
@@ -2984,13 +2967,7 @@
           "signature": "^file:dirname[/a/some.tar.gz|file]=/a",
           "parameters": [
             {
-              "name": "a"
-            },
-            {
-              "name": "tar"
-            },
-            {
-              "name": "gz"
+              "name": "file"
             }
           ],
           "optionsOpen": true
@@ -3003,14 +2980,7 @@
             "max": 1
           },
           "signature": "^file:diskpath[a.gif]",
-          "parameters": [
-            {
-              "name": "a"
-            },
-            {
-              "name": "gif"
-            }
-          ],
+          "parameters": [],
           "optionsOpen": true
         },
         {
@@ -3020,7 +2990,7 @@
             "min": 1,
             "max": 53
           },
-          "signature": "^file::exec[[text|binary;]filename[;env hash[;1cmd[;2line[;3ar[;4g[;5s;...under unix max 50 args]]]]]]]",
+          "signature": "^file::exec[[text|binary;]filename]",
           "parameters": [
             {
               "name": "text",
@@ -3028,31 +2998,6 @@
             },
             {
               "name": "filename"
-            },
-            {
-              "name": "env hash",
-              "optional": true
-            },
-            {
-              "name": "cmd",
-              "optional": true
-            },
-            {
-              "name": "line",
-              "optional": true
-            },
-            {
-              "name": "ar",
-              "optional": true
-            },
-            {
-              "name": "g",
-              "optional": true
-            },
-            {
-              "name": "s",
-              "optional": true,
-              "variadic": true
             }
           ],
           "description": "any argument can be string or array of strings\noptions:",
@@ -3091,14 +3036,7 @@
             "max": 1
           },
           "signature": "^file:fullpath[a.gif]",
-          "parameters": [
-            {
-              "name": "a"
-            },
-            {
-              "name": "gif"
-            }
-          ],
+          "parameters": [],
           "optionsOpen": true
         },
         {
@@ -3111,13 +3049,7 @@
           "signature": "^file:justext[/a/some.tar.gz|file]=gz",
           "parameters": [
             {
-              "name": "a"
-            },
-            {
-              "name": "tar"
-            },
-            {
-              "name": "gz"
+              "name": "file"
             }
           ],
           "optionsOpen": true
@@ -3132,13 +3064,7 @@
           "signature": "^file:justname[/a/some.tar.gz|file]=some.tar",
           "parameters": [
             {
-              "name": "a"
-            },
-            {
-              "name": "tar"
-            },
-            {
-              "name": "gz"
+              "name": "file"
             }
           ],
           "optionsOpen": true
@@ -3150,14 +3076,10 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^file:list[path[;pattern-string|pattern-regex]]",
+          "signature": "^file:list[path]",
           "parameters": [
             {
               "name": "path"
-            },
-            {
-              "name": "pattern-string",
-              "optional": true
             }
           ],
           "description": "table with columns name dir symlink\ntable with columns name dir symlink size [mca]date",
@@ -3182,20 +3104,16 @@
             "min": 2,
             "max": 4
           },
-          "signature": "^file::load[text|binary;big.zip[;domain_press_release_2001_03_01.zip][;options]]",
+          "signature": "^file::load[text|binary;filename[;name][;options]]",
           "parameters": [
             {
               "name": "text"
             },
             {
-              "name": "big"
+              "name": "filename"
             },
             {
-              "name": "zip",
-              "optional": true
-            },
-            {
-              "name": "domain_press_release_2001_03_01",
+              "name": "name",
               "optional": true
             },
             {
@@ -3388,7 +3306,7 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^file::sql{query}[[ $.name[filename_for_download] $.content-type[user content-type] ]]",
+          "signature": "^file::sql{query}",
           "parameters": [
             {
               "name": "query"
@@ -3768,6 +3686,18 @@
             "min": 3,
             "max": 4
           },
+          "signature": "^hash.select[key;value](expression)",
+          "parameters": [
+            {
+              "name": "key"
+            },
+            {
+              "name": "value"
+            },
+            {
+              "name": "expression"
+            }
+          ],
           "options": [
             {
               "name": "limit",
@@ -3779,26 +3709,10 @@
             },
             {
               "name": "default",
-              "description": "copy the default value to the result",
-              "defaultValue": "value"
+              "description": "copy the default value to the result"
             }
           ],
-          "optionsOpen": false,
-          "signature": "^hash.select[key;value](bool-condition)[options hash]",
-          "parameters": [
-            {
-              "name": "key"
-            },
-            {
-              "name": "value"
-            },
-            {
-              "name": "bool-condition"
-            },
-            {
-              "name": "options hash"
-            }
-          ]
+          "optionsOpen": false
         },
         {
           "name": "set",
@@ -3848,7 +3762,7 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^hash::sql{query}[[$.distinct(1) $.limit(2) $.offset(4) $.type[hash|string|table]]]",
+          "signature": "^hash::sql{query}",
           "parameters": [
             {
               "name": "query"
@@ -4212,25 +4126,17 @@
           "parameters": [
             {
               "name": "set_of_letters"
-            },
-            {
-              "name": "font_file"
-            },
-            {
-              "name": "gif"
             }
           ],
           "description": "the character height = image height/number of letters in the set\nif char_width is specified, then monospaced, if 0, char_width = gif width",
           "options": [
             {
               "name": "space",
-              "description": "// default = gif width",
-              "defaultValue": "gif"
+              "description": "// default = gif width"
             },
             {
               "name": "width",
-              "description": "// see above, default proportional",
-              "defaultValue": "proportional"
+              "description": "// see above, default proportional"
             },
             {
               "name": "spacing",
@@ -4323,14 +4229,7 @@
             "max": 1
           },
           "signature": "^image::load[background.gif]",
-          "parameters": [
-            {
-              "name": "background"
-            },
-            {
-              "name": "gif"
-            }
-          ],
+          "parameters": [],
           "description": "only gif so far",
           "optionsOpen": true
         },
@@ -4844,7 +4743,7 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^json:parse[-json-string-[;\n$.depth(maximum depth, default == 19)\n$.double(false)\n$.int(false)\n$.distinct[first|last|all]\n$.object[method-junction]\n$.array[method-junction]\n$.taint[taint language]\n]]",
+          "signature": "^json:parse[json-string]",
           "parameters": [
             {
               "name": "json-string"
@@ -4941,7 +4840,7 @@
             },
             {
               "name": "array",
-              "description": "format for arrays, default object",
+              "description": "format for arrays, default = object",
               "defaultValue": "object"
             }
           ],
@@ -4976,8 +4875,12 @@
             "min": 1,
             "max": 1
           },
-          "signature": "^mail:send[$.header-field[] $.charset[mail encoding] $.body[if body is not a string, but a hash, a multipart email is sent]]",
-          "parameters": [],
+          "signature": "^mail:send[message]",
+          "parameters": [
+            {
+              "name": "message"
+            }
+          ],
           "description": "if charset is specified, the email is transcoded to this charset\ncontent-type.charset does not affect transcoding\nafter the part name a # number can follow\nif charset is specified, the email is transcoded to that charset\ncontent-type.charset does not affect transcoding\nafter the part name, an integer can follow, parts go in numerical order.\nif body is a string, then it's just the email text, no attachments.\nif body is a hash, then these are parts, text blocks first, then attachments\nthis is the old format, supported for backward compatibility\nif the part name begins with \"text\", it's a text block.\nif the part name begins with \"file\", it's an attachment, format:\n$file[$.format[uue|base64] $.value[DATA] $.name[user-file-name]]\nimportant: for multipart do not specify content-type\nany additional key (for example cc, bcc, reply-to or a custom header) is treated as an email header",
           "options": [
             {
@@ -6099,10 +6002,10 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^reflection:methods[class]",
+          "signature": "^reflection:methods[class_name]",
           "parameters": [
             {
-              "name": "class"
+              "name": "class_name"
             }
           ],
           "description": "a hash with a list of methods of the specified class, values are strings 'native' or 'parser'",
@@ -7092,6 +6995,8 @@
             "min": 0,
             "max": 2
           },
+          "signature": "^table.csv-string[]",
+          "parameters": [],
           "options": [
             {
               "name": "separator",
@@ -7103,9 +7008,7 @@
               "description": "column encloser"
             }
           ],
-          "optionsOpen": false,
-          "signature": "^table.csv-string[]",
-          "parameters": []
+          "optionsOpen": false
         },
         {
           "name": "delete",
@@ -7223,7 +7126,7 @@
             "min": 1,
             "max": 2
           },
-          "signature": "^table.join[table][$.limit(1) $.offset(5) $.offset[cur]]",
+          "signature": "^table.join[table]",
           "parameters": [
             {
               "name": "table"
@@ -7382,22 +7285,10 @@
             "min": 1,
             "max": 3
           },
-          "signature": "^table.save[[nameless|append;]path[;options, see load, $.bom(true)]]",
+          "signature": "^table.save[path]",
           "parameters": [
             {
-              "name": "nameless",
-              "optional": true
-            },
-            {
               "name": "path"
-            },
-            {
-              "name": "options",
-              "optional": true
-            },
-            {
-              "name": "see load",
-              "optional": true
             }
           ],
           "description": "saves the table to a file, append adds the column names to a new or empty file only",
@@ -7424,6 +7315,12 @@
             "min": 1,
             "max": 2
           },
+          "signature": "^table.select(expression)",
+          "parameters": [
+            {
+              "name": "expression"
+            }
+          ],
           "options": [
             {
               "name": "limit",
@@ -7438,13 +7335,7 @@
               "description": "traverse the table in reverse order"
             }
           ],
-          "optionsOpen": false,
-          "signature": "^table.select(expression)",
-          "parameters": [
-            {
-              "name": "expression"
-            }
-          ]
+          "optionsOpen": false
         },
         {
           "name": "set",
@@ -7691,6 +7582,12 @@
             "min": 0,
             "max": 1
           },
+          "signature": "^xdoc.file[options]",
+          "parameters": [
+            {
+              "name": "options"
+            }
+          ],
           "options": [
             {
               "name": "charset",
@@ -7729,9 +7626,7 @@
               "description": "name of the resulting file"
             }
           ],
-          "optionsOpen": false,
-          "signature": "^xdoc.file[]",
-          "parameters": []
+          "optionsOpen": false
         },
         {
           "name": "getElementById",
@@ -7766,14 +7661,7 @@
             "max": 1
           },
           "signature": "^xdoc::load[some.xml]",
-          "parameters": [
-            {
-              "name": "some"
-            },
-            {
-              "name": "xml"
-            }
-          ],
+          "parameters": [],
           "optionsOpen": true
         },
         {
@@ -7783,6 +7671,12 @@
             "min": 1,
             "max": 2
           },
+          "signature": "^xdoc.save[filename]",
+          "parameters": [
+            {
+              "name": "filename"
+            }
+          ],
           "options": [
             {
               "name": "charset",
@@ -7817,16 +7711,7 @@
               "description": "output media type"
             }
           ],
-          "optionsOpen": false,
-          "signature": "^xdoc.save[some.xml]",
-          "parameters": [
-            {
-              "name": "some"
-            },
-            {
-              "name": "xml"
-            }
-          ]
+          "optionsOpen": false
         },
         {
           "name": "set",
@@ -7844,6 +7729,8 @@
             "min": 0,
             "max": 1
           },
+          "signature": "^xdoc.string[]",
+          "parameters": [],
           "options": [
             {
               "name": "charset",
@@ -7878,9 +7765,7 @@
               "description": "output media type"
             }
           ],
-          "optionsOpen": false,
-          "signature": "^xdoc.string[]",
-          "parameters": []
+          "optionsOpen": false
         },
         {
           "name": "transform",

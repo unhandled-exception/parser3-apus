@@ -782,7 +782,7 @@ describe('option-key diagnostics for call option arguments', () => {
     const diagnostics = diagnose(ws, caller);
     expect(diagnostics.map((item) => item.range.start.line)).toEqual([8, 11]);
     expect(diagnostics[0]?.message).toContain('Метод @parse не принимает опцию «$.depthh»');
-    expect(diagnostics[1]?.message).toContain('Метод @options не принимает опцию «$.bogus»');
+    expect(diagnostics[1]?.message).toContain('Метод @options не принимает опцию «options.bogus»');
   });
 
   it('unions partial receiver candidates and skips open candidate sets', () => {

@@ -387,9 +387,9 @@ describe('catalog schema and validation', () => {
     expect(mainClass.methods.find((m: { name: string }) => m.name === 'syslog').signature).toMatch(
       /^\^syslog\[ident;message/,
     );
-    expect(mainClass.methods.find((m: { name: string }) => m.name === 'process').parameters).toEqual(
-      expect.arrayContaining([expect.objectContaining({ name: 'caller.CLASS', optional: true })]),
-    );
+    const mainProcess = mainClass.methods.find((m: { name: string }) => m.name === 'process');
+    expect(mainProcess.signature).toBe('^process[value]');
+    expect(mainProcess.parameters).toEqual([{ name: 'value' }]);
     expect(mainClass.methods.find((m: { name: string }) => m.name === 'untaint').parameters).toEqual(
       [{ name: 'as-is', optional: true }, { name: 'code' }],
     );
@@ -435,6 +435,95 @@ describe('catalog schema and validation', () => {
         }
       }
     }
+  });
+
+  it('documents corrected signatures and defaults for options-only builtin methods', () => {
+    const builtin = JSON.parse(fs.readFileSync(path.join(userCatalogDir(), 'builtin.json'), 'utf8'));
+    const method = (className: string, methodName: string) =>
+      builtin.classes
+        .find((c: { name: string }) => c.name === className)
+        .methods.find((m: { name: string }) => m.name === methodName);
+    const option = (entry: { options?: Array<{ name: string }> }, name: string) =>
+      entry.options?.find((item) => item.name === name);
+
+    expect(method('MAIN', 'use')).toMatchObject({
+      signature: '^use[filename]',
+      parameters: [{ name: 'filename' }],
+      optionsOpen: false,
+    });
+    expect(method('file', 'load')).toMatchObject({
+      signature: '^file::load[text|binary;filename[;name][;options]]',
+      parameters: [
+        { name: 'text' },
+        { name: 'filename' },
+        { name: 'name', optional: true },
+        { name: 'options', optional: true },
+      ],
+    });
+    expect(method('array', 'select')).toMatchObject({
+      signature: '^array.select[key;value](expression)',
+      parameters: [{ name: 'key' }, { name: 'value' }, { name: 'expression' }],
+    });
+    expect(method('hash', 'select')).toMatchObject({
+      signature: '^hash.select[key;value](expression)',
+      parameters: [{ name: 'key' }, { name: 'value' }, { name: 'expression' }],
+    });
+    expect(option(method('hash', 'select'), 'default')).not.toHaveProperty('defaultValue');
+    expect(method('curl', 'load')).toMatchObject({
+      signature: '^curl:load[options]',
+      parameters: [{ name: 'options' }],
+    });
+    expect(method('amqp', 'publish')).toMatchObject({
+      signature: '^amqp.publish[message]',
+      parameters: [{ name: 'message' }],
+    });
+    expect(method('table', 'select')).toMatchObject({
+      signature: '^table.select(expression)',
+      parameters: [{ name: 'expression' }],
+    });
+    expect(option(method('table', 'save'), 'separator')).toEqual(
+      expect.objectContaining({ defaultValue: 'TAB' }),
+    );
+    expect(option(method('table', 'csv-string'), 'separator')).toEqual(
+      expect.objectContaining({ defaultValue: 'TAB' }),
+    );
+    expect(option(method('json', 'string'), 'array')).toEqual(
+      expect.objectContaining({ defaultValue: 'object' }),
+    );
+    expect(method('xdoc', 'save')).toMatchObject({
+      signature: '^xdoc.save[filename]',
+      parameters: [{ name: 'filename' }],
+    });
+    expect(method('xdoc', 'create')).toMatchObject({
+      signature: '^xdoc::create{qualifiedName}',
+      parameters: [{ name: 'qualifiedName' }],
+    });
+    expect(method('MAIN', 'connect').parameters).toEqual([
+      { name: 'protocol' },
+      { name: 'connection-string' },
+    ]);
+    expect(builtin.classes.find((c: { name: string }) => c.name === 'man')).toBeUndefined();
+    const imageFont = method('image', 'font');
+    expect(imageFont.signature).toBe(
+      '^image.font[set_of_letters;font_file.gif][(space_width[;char_width])]',
+    );
+    expect(imageFont.parameters).toEqual([{ name: 'set_of_letters' }]);
+    expect(option(imageFont, 'space')).not.toHaveProperty('defaultValue');
+    expect(option(imageFont, 'width')).not.toHaveProperty('defaultValue');
+    expect(option(imageFont, 'spacing')).toEqual(expect.objectContaining({ defaultValue: '1' }));
+    expect(method('array', 'join')).toMatchObject({
+      signature: '^array.join[join_from[;options]]',
+      parameters: [{ name: 'join_from' }, { name: 'options', optional: true }],
+    });
+    expect(method('json', 'string').signature).toBe(
+      '^json:string[system or user object[;\n$.skip-unknown(false)\n$.indent(true)\n$.date[sql-string|gmt-string|iso-string|unix-timestamp]\n$.table[object|array|compact]\n$.file[text|base64|stat]\n$.xdoc[hash]\n$.type[method-junction]\n$._default[method]\n$._default[method name]\n$.void[null|string]\n]]',
+    );
+    expect(method('image', 'measure')).toMatchObject({
+      signature: '^image:measure[DATA]',
+      parameters: [{ name: 'DATA' }],
+    });
+    expect(method('file', 'basename').parameters).toEqual([{ name: 'file' }]);
+    expect(method('file', 'dirname').parameters).toEqual([{ name: 'file' }]);
   });
 
   it('keeps the catalog option audit complete for built-in classes', () => {
@@ -503,8 +592,8 @@ describe('catalog schema and validation', () => {
       path.join(dir, 'parser3', 'src', 'classes', 'foo.C'),
       `class MFoo: public Methoded {\npublic:\n\tMFoo();\n};\n\nDECLARE_CLASS_VAR(foo, new MFoo);\n\nMFoo::MFoo(): Methoded("foo") {\n\t// ^foo.bar[a;b]\n\tadd_native_method("bar", Method::CT_DYNAMIC, _bar, 1, 2);\n\t// ^foo.baz[[x]] описание baz\n\tadd_native_method("baz", Method::CT_DYNAMIC, _baz, 0, 1);\n\t// ^foo.commentonly[a;b]\n\tadd_native_method("commentonly", Method::CT_DYNAMIC, _commentonly, 1, 2);\n\tadd_native_method("vararg", Method::CT_DYNAMIC, _vararg, 1, 10000);\n\tadd_native_method("multi", Method::CT_DYNAMIC, _multi, 0, 1);\n\tadd_native_method("repeat", Method::CT_DYNAMIC, _repeat, 1, 10000);\n\tadd_native_method("apusdoc", Method::CT_DYNAMIC, _apusdoc, 1, 1);\n\tadd_native_method("openopt", Method::CT_DYNAMIC, _openopt, 0, 0);\n\tadd_native_method("qux", Method::CT_DYNAMIC, _qux, 0, 0);\n}\n\nclass MTable: public Methoded {\npublic:\n\tMTable();\n};\n\nDECLARE_CLASS_VAR(table, new MTable);\n\nMTable::MTable(): Methoded("table") {\n\tadd_native_method("create", Method::CT_DYNAMIC, _create, 1, 3);\n\tadd_native_method("set", Method::CT_DYNAMIC, _set, 1, 3);\n}\n\nclass MApusDemo: public Methoded {\npublic:\n\tMApusDemo();\n};\n\nDECLARE_CLASS_VAR(apus_demo, new MApusDemo);\n\nMApusDemo::MApusDemo(): Methoded("apus/demo") {\n\tadd_native_method("ping", Method::CT_STATIC, _ping, 0, 0);\n}\n`,
     );
-    const upstreamDocs = `operators\n    ^ghost[] не должно попасть в каталог\n\nfoo\n    ^foo.bar[a;b][[$.limit(1)]]\n        описание bar\n        $.limit[value] default 1 ограничение\n            подробнее о лимите\n        etc\n    ^foo.vararg[a;*rest]\n        вариадический метод\n    ^foo.repeat[a;value...]\n        вариадический метод из документации\n    ^foo.multi[\n        $.first(true)  первый флаг\n                       вторая строка флага\n    ]\n        многострочный метод\n    ^other.qux[]\n        чужой класс не должен привязаться\n    ^foo.ghost[]\n        фантомный метод\n`;
-    const additionsDocs = `foo\n    ^foo.bar[a;b]\n        apus bar\n        $.extra[value] default x\n    ^foo.apusdoc[value]\n        apus описание\n        $.mode[gcm|cbc] default gcm\n    ^foo.openopt[]\n        открытая опция\n        $.mode[] и т. д.\n`;
+    const upstreamDocs = `operators\n    ^ghost[] не должно попасть в каталог\n\nfoo\n    ^foo.bar[a;b][[$.limit(1)]]\n        описание bar\n        $.limit[value] default=1 ограничение\n            подробнее о лимите\n        etc\n    ^foo.vararg[a;*rest]\n        вариадический метод\n    ^foo.repeat[a;value...]\n        вариадический метод из документации\n    ^foo.multi[\n        $.first(true)  первый флаг\n                       вторая строка флага\n    ]\n        многострочный метод\n    ^other.qux[]\n        чужой класс не должен привязаться\n    ^foo.ghost[]\n        фантомный метод\n`;
+    const additionsDocs = `foo\n    ^foo.bar[a;b]\n        apus bar\n        $.extra[value] default=x\n    ^foo.apusdoc[value]\n        apus описание\n        $.mode[gcm|cbc] default=gcm\n    ^foo.openopt[]\n        открытая опция\n        $.mode[] и т. д.\n`;
     const apusOperatorsDocs = `apus/demo\n    ^apus/demo:ping[]\n        apus demo ping\n`;
     fs.writeFileSync(path.join(dir, 'parser3', 'operators.txt'), upstreamDocs);
     fs.writeFileSync(path.join(dir, 'docs', 'operators_additions.txt'), additionsDocs);
@@ -577,6 +666,194 @@ describe('catalog schema and validation', () => {
     });
   });
 
+  it('uses only explicit prose examples and preserves comment/addition signature priority', () => {
+    const dir = tmpDir();
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'classes'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'types'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'parser3', 'src', 'classes', 'foo.C'),
+      `class MFoo: public Methoded {
+public:
+	MFoo();
+};
+
+DECLARE_CLASS_VAR(foo, new MFoo);
+
+MFoo::MFoo(): Methoded("foo") {
+	// ^foo.withcomment[from-comment]
+	add_native_method("withcomment", Method::CT_DYNAMIC, _withcomment, 1, 1);
+	// ^foo.both[from-comment]
+	add_native_method("both", Method::CT_DYNAMIC, _both, 1, 1);
+	// ^foo.optionshash[value](expression)[options hash]
+	add_native_method("optionshash", Method::CT_DYNAMIC, _optionshash, 1, 2);
+	add_native_method("reverse", Method::CT_DYNAMIC, _reverse, 0, 0);
+	add_native_method("digits", Method::CT_DYNAMIC, _digits, 1, 1);
+	add_native_method("braces", Method::CT_DYNAMIC, _braces, 1, 1);
+	add_native_method("fromaddition", Method::CT_DYNAMIC, _fromaddition, 1, 1);
+	add_native_method("header", Method::CT_DYNAMIC, _header, 1, 1);
+	add_native_method("load", Method::CT_DYNAMIC, _load, 2, 4);
+	add_native_method("create", Method::CT_DYNAMIC, _create, 1, 2);
+	add_native_method("measure", Method::CT_DYNAMIC, _measure, 1, 2);
+	add_native_method("badplace", Method::CT_DYNAMIC, _badplace, 1, 1);
+}
+
+class MTable: public Methoded {
+public:
+	MTable();
+};
+
+DECLARE_CLASS_VAR(table, new MTable);
+
+MTable::MTable(): Methoded("table") {
+	add_native_method("create", Method::CT_DYNAMIC, _create, 1, 3);
+	add_native_method("set", Method::CT_DYNAMIC, _set, 1, 3);
+}
+`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'parser3', 'operators.txt'),
+      `foo
+    ^foo.header[canonical]
+        canonical method
+    $reversed[^foo.reverse[]]
+        reverses
+    $digits[^foo.digits[123]]
+        digits
+    $braces[^foo.braces{literal}]
+        braces
+    $commented[^foo.withcomment[from-example]]
+        comment
+    $added[^foo.fromaddition[from-example]]
+        addition
+    ^foo.badplace[upstream]
+        upstream signature
+    $z[^foo.header[example]]
+        must not override header
+    $f[^foo.load[binary;http://;some HTTP options here...]]
+        url example
+    $x[^foo.create[$f]]
+        variable example
+    $adults[^man.select($man.age>=18)]
+        unknown method
+    $img[^foo.measure[DATA]]
+        placeholder
+    $p[^foo.create[some.xml]]
+        dotted filename
+    $q[^foo.measure[/a/b]]
+        path example
+    $r[^foo.measure[hash]]
+        reserved placeholder
+    $d[^foo.measure[ALL_CAPS]]
+        all caps
+    $e[^foo.measure[X]]
+        single uppercase
+`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'docs', 'operators_additions.txt'),
+      `foo
+    ^foo.fromaddition[from-addition]
+        options only
+    ^foo.badplace[hash]
+        options only
+    ^foo.both[from-addition]
+        options only
+`,
+    );
+    const layer = JSON.parse(generateBuiltinSource(dir));
+    const foo = layer.classes.find((c: { name: string }) => c.name === 'foo');
+    const method = (name: string) => foo.methods.find((m: { name: string }) => m.name === name);
+    expect(method('reverse').signature).toBe('^foo.reverse[]');
+    expect(method('digits').signature).toBe('^foo.digits[123]');
+    expect(method('braces').signature).toBe('^foo.braces{literal}');
+    expect(method('withcomment').signature).toBe('^foo.withcomment[from-comment]');
+    expect(method('fromaddition').signature).toBe('^foo.fromaddition[from-addition]');
+    expect(method('header').signature).toBe('^foo.header[canonical]');
+    expect(method('badplace').signature).toBe('^foo.badplace[upstream]');
+    expect(method('both').signature).toBe('^foo.both[from-addition]');
+    expect(method('optionshash').parameters).toEqual([
+      { name: 'value' },
+      { name: 'expression' },
+    ]);
+    expect(method('load').signature).toBeUndefined();
+    expect(method('create').signature).toBeUndefined();
+    expect(method('measure').signature).toBeUndefined();
+    expect(layer.classes.find((c: { name: string }) => c.name === 'man')).toBeUndefined();
+  });
+
+  it('extracts only explicit single-literal defaults and rejects prose', () => {
+    const dir = tmpDir();
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'classes'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'parser3', 'src', 'types'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, 'parser3', 'src', 'classes', 'foo.C'),
+      `class MFoo: public Methoded {
+public:
+	MFoo();
+};
+
+DECLARE_CLASS_VAR(foo, new MFoo);
+
+MFoo::MFoo(): Methoded("foo") {
+	add_native_method("opts", Method::CT_DYNAMIC, _opts, 0, 1);
+}
+
+class MTable: public Methoded {
+public:
+	MTable();
+};
+
+DECLARE_CLASS_VAR(table, new MTable);
+
+MTable::MTable(): Methoded("table") {
+	add_native_method("create", Method::CT_DYNAMIC, _create, 1, 3);
+	add_native_method("set", Method::CT_DYNAMIC, _set, 1, 3);
+}
+`,
+    );
+    fs.writeFileSync(
+      path.join(dir, 'parser3', 'operators.txt'),
+      `foo
+    ^foo.opts[]
+        $.numeric[value] default=1
+        $.decimal[value] default=1.5
+        $.colon[value] default: 10
+        $.quoted[value] default="a b"
+        $.tab[value] default TAB
+        $.badMulti[value] default = gif width
+        $.badProportional[value] default proportional
+        $.badValue[value] copy the default value
+        $.badRu[value] по умолчанию 5
+        $.legacy[value] default 256
+        $.legacyExplicit[value] default=256
+        $.badTrailing[value] default=1.
+        $.badTrailingWord[value] default = gif.
+`,
+    );
+    const layer = JSON.parse(generateBuiltinSource(dir));
+    const opts = layer.classes
+      .find((c: { name: string }) => c.name === 'foo')
+      .methods.find((m: { name: string }) => m.name === 'opts');
+    const defaults = new Map(
+      opts.options.map((o: { name: string; defaultValue?: string }) => [o.name, o.defaultValue]),
+    );
+    expect(defaults.get('numeric')).toBe('1');
+    expect(defaults.get('decimal')).toBe('1.5');
+    expect(defaults.get('colon')).toBe('10');
+    expect(defaults.get('quoted')).toBe('a b');
+    expect(defaults.get('tab')).toBe('TAB');
+    expect(defaults.get('badMulti')).toBeUndefined();
+    expect(defaults.get('badProportional')).toBeUndefined();
+    expect(defaults.get('badValue')).toBeUndefined();
+    expect(defaults.get('badRu')).toBeUndefined();
+    expect(defaults.get('legacy')).toBeUndefined();
+    expect(defaults.get('legacyExplicit')).toBe('256');
+    expect(defaults.get('badTrailing')).toBeUndefined();
+    expect(defaults.get('badTrailingWord')).toBeUndefined();
+  });
+
   it('closes upstream open option sets and overrides descriptions from the fork overlay', () => {
     const dir = tmpDir();
     fs.mkdirSync(path.join(dir, 'parser3', 'src', 'classes'), { recursive: true });
@@ -593,7 +870,7 @@ describe('catalog schema and validation', () => {
     const layer = JSON.parse(generateBuiltinSource(dir));
     const demo = layer.classes.find((c: { name: string }) => c.name === 'demo');
     const run = demo.methods.find((m: { name: string }) => m.name === 'run');
-    expect(run.signature).toBe('^demo.run[options]');
+    expect(run.signature).toBe('^demo.run[]');
     expect(run.description).toBe('new description');
     expect(run.options).toEqual(
       expect.arrayContaining([

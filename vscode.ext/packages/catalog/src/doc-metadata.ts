@@ -8,10 +8,40 @@ import {
   StaticFieldType,
 } from './types';
 
+export type SignatureSource = 'example' | 'prose' | 'comment' | 'addition';
+
 export type DocumentedMethodMetadata = Pick<
   MethodDefinition,
   'signature' | 'parameters' | 'description' | 'options' | 'optionsOpen'
-> & { optionsClosed?: boolean; descriptionOverride?: boolean };
+> & {
+  optionsClosed?: boolean;
+  descriptionOverride?: boolean;
+  optionsOnly?: boolean;
+  signatureSource?: SignatureSource;
+};
+
+const SIGNATURE_SOURCE_RANK: Record<SignatureSource, number> = {
+  example: 0,
+  prose: 1,
+  comment: 2,
+  addition: 3,
+};
+
+function signatureSourceRank(source: SignatureSource | undefined): number {
+  return source ? SIGNATURE_SOURCE_RANK[source] : -1;
+}
+
+export function shouldPreferSignatureSource(
+  currentSource: SignatureSource | undefined,
+  currentOptionsOnly: boolean,
+  candidateSource: SignatureSource,
+): boolean {
+  if (currentSource === undefined) return true;
+  if (candidateSource === 'comment' && currentSource !== 'example' && !currentOptionsOnly) {
+    return false;
+  }
+  return signatureSourceRank(candidateSource) > signatureSourceRank(currentSource);
+}
 
 export interface DocsLookup {
   knownClasses: ReadonlySet<string>;
@@ -44,6 +74,7 @@ interface OptionOccurrence {
 
 interface MethodBuilder {
   signature?: string;
+  signatureSource?: SignatureSource;
   parameters?: MethodParameterDefinition[];
   descriptionParts: string[];
   options: Map<string, Omit<MethodOptionDefinition, 'name'>>;
@@ -53,11 +84,6 @@ interface MethodBuilder {
   optionsOnly: boolean;
 }
 
-const DOC_OPTION_DEFAULT_RU = /по\s+умолчанию\s*[:=]?\s*([^\s;,.)]+)/iu;
-const DOC_OPTION_DEFAULT_EN =
-  /\bdefaults?\s*(?:={1,2}|:)\s*([^\s;,.)]+)|\bdefaults?\s+to\s+([^\s;,.)]+)/iu;
-const DOC_OPTION_DEFAULT_EN_SIMPLE =
-  /(?<!\bby\s)\bdefaults?\s+(?![-—])([A-Za-z0-9_.-]+)/iu;
 const DOC_OPEN_MARKER =
   /(?:и\s+т\.?\s*[пд]\.?|и\s+др\.?|\betc\.?|\band\s+so\s+on\b|(?:^|[\s\[])(?:\.\.\.)(?=$|[\s\]\)}]))/iu;
 const PURE_OPEN_MARKER = /^(?:etc\.?|и\s+т\.?\s*[пд]\.?|и\s+др\.?|\.\.\.)$/iu;
@@ -229,6 +255,7 @@ function parseParameterGroup(
   out: MethodParameterDefinition[],
   seen: Map<string, MethodParameterDefinition>,
 ): void {
+  if (/^\s*;?\s*options hash\s*$/i.test(content)) return;
   let i = 0;
   let nextVariadic = false;
   let canJoinPrevious = false;
@@ -368,6 +395,23 @@ function parseParameterGroup(
     if (/[A-Za-zА-Яа-яЁё_]/.test(ch)) {
       const start = i;
       while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_-]/.test(content[i]!)) i++;
+      let dotted = false;
+      while (content[i] === '.' && /[A-Za-zА-Яа-яЁё0-9_-]/.test(content[i + 1] ?? '')) {
+        dotted = true;
+        i++;
+        while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_-]/.test(content[i]!)) i++;
+      }
+      const afterScheme = start >= 3 && content.slice(start - 3, start) === '://';
+      if (dotted || (start > 0 && content[start - 1] === '/' && !afterScheme)) {
+        while (content[i] === '/') {
+          i++;
+          while (i < content.length && /[A-Za-zА-Яа-яЁё0-9_.-]/.test(content[i]!)) i++;
+        }
+        canJoinPrevious = false;
+        lastParameter = undefined;
+        nextVariadic = false;
+        continue;
+      }
       let name = content.slice(start, i).replace(/^-+|-+$/g, '');
       let variadic = nextVariadic;
       if (content.startsWith('...', i)) {
@@ -453,12 +497,49 @@ function cleanOptionDescription(text: string): string {
   return text.replace(/^[\s—–:|-]+/, '').trim();
 }
 
+const DOC_OPTION_DEFAULT_PROSE = new Set([
+  'value',
+  'proportional',
+  'width',
+  'default',
+  'taken',
+  'used',
+  'set',
+]);
+
+function normalizeDefaultLiteral(raw: string): { value: string; quoted: boolean } | undefined {
+  const rawToken = raw.trim();
+  if (!rawToken) return undefined;
+  if (
+    (rawToken.startsWith('"') && rawToken.endsWith('"') && rawToken.length >= 2) ||
+    (rawToken.startsWith("'") && rawToken.endsWith("'") && rawToken.length >= 2)
+  ) {
+    return { value: rawToken.slice(1, -1), quoted: true };
+  }
+  if (rawToken.endsWith('.')) return undefined;
+  if (!/^[A-Za-z0-9_.-]+$/.test(rawToken)) return undefined;
+  return { value: rawToken, quoted: false };
+}
+
+function hasFollowingValueWord(text: string, end: number): boolean {
+  return /^[A-Za-z0-9_]/.test(text.slice(end).trimStart());
+}
+
+function defaultValueFromMatch(text: string, match: RegExpExecArray | null): string | undefined {
+  if (!match) return undefined;
+  if (hasFollowingValueWord(text, match.index + match[0].length)) return undefined;
+  const literal = normalizeDefaultLiteral(match[1]);
+  if (!literal || (!literal.quoted && DOC_OPTION_DEFAULT_PROSE.has(literal.value.toLowerCase()))) {
+    return undefined;
+  }
+  return literal.value;
+}
+
 function defaultFromPhrase(text: string): string | undefined {
-  const ru = DOC_OPTION_DEFAULT_RU.exec(text)?.[1];
-  if (ru) return ru;
-  const en = DOC_OPTION_DEFAULT_EN.exec(text);
-  if (en) return en[1] ?? en[2];
-  return DOC_OPTION_DEFAULT_EN_SIMPLE.exec(text)?.[1];
+  const explicit = /(?<!by\s)\bdefault\s*(?:={1,2}|:)\s*("[^"]*"|'[^']*'|[^\s;,)\]]+)/i.exec(text);
+  if (explicit) return defaultValueFromMatch(text, explicit);
+  const tab = /(?<!by\s)\bdefault\s+(TAB)\b/.exec(text);
+  return defaultValueFromMatch(text, tab);
 }
 
 function appendUniqueDescription(parts: string[], next: string): void {
@@ -543,10 +624,80 @@ function reconstructSignature(firstLine: string, continuation: string[]): string
   return isBalancedSignature(signature) ? signature : undefined;
 }
 
+function setBuilderSignature(
+  builder: MethodBuilder,
+  signature: string,
+  source: SignatureSource,
+): void {
+  if (
+    builder.signature &&
+    !shouldPreferSignatureSource(builder.signatureSource ?? 'prose', false, source)
+  ) {
+    return;
+  }
+  builder.signature = signature;
+  builder.signatureSource = source;
+  builder.parameters = extractParameters(signature);
+}
+
+function signatureArgs(signature: string): string | undefined {
+  if (!signature.startsWith('^')) return undefined;
+  const body = signature.slice(1);
+  return body.slice(findTokenEnd(body));
+}
+
+function hasForbiddenSignatureArgs(args: string): boolean {
+  if (/\s/.test(args) || args.includes('$') || args.includes('://')) return true;
+  return /[A-Z]/.test(args);
+}
+
+function hasValidSignatureArgs(args: string, allowLeadingDigit: boolean): boolean {
+  if (hasForbiddenSignatureArgs(args)) return false;
+  if (/\b(?:array|hash|object|system|user)\b/i.test(args)) return false;
+  const tokens = args.split(/[()[\]{}|;,]/).filter(Boolean);
+  const tokenRe = allowLeadingDigit
+    ? /^[A-Za-z0-9_-]+$/
+    : /^[A-Za-z][A-Za-z0-9_-]*$/;
+  return tokens.every((token) => tokenRe.test(token));
+}
+
+function isValidAdditionSignature(signature: string): boolean {
+  if (!signature.startsWith('^') || !isBalancedSignature(signature)) return false;
+  const args = signatureArgs(signature);
+  if (!args || !(args.startsWith('[') || args.startsWith('{') || args.startsWith('('))) return false;
+  return hasValidSignatureArgs(args, false);
+}
+
+function extractProseExampleSignatures(
+  text: string,
+  currentClasses: string[],
+  lookup: DocsLookup,
+): SignatureOccurrence[] {
+  const trimmed = text.trim();
+  const marker = trimmed.indexOf('[^');
+  if (marker < 0 || !/^\$[A-Za-z_][A-Za-z0-9_]*\[\^$/.test(trimmed.slice(0, marker + 2))) {
+    return [];
+  }
+  const caret = marker + 1;
+  const signature = readSignatureAt(trimmed, caret);
+  if (!signature) return [];
+  const end = caret + signature.length;
+  if (trimmed[end] !== ']' || trimmed.slice(end + 1).trim() !== '') return [];
+  const body = signature.slice(1);
+  const token = body.slice(0, findTokenEnd(body));
+  if (!token.includes('.') && !token.includes(':')) return [];
+  const args = signatureArgs(signature);
+  if (!args || !(args.startsWith('[') || args.startsWith('{'))) return [];
+  if (!hasValidSignatureArgs(args, true)) return [];
+  return parseSignatureRef(signature, currentClasses, lookup);
+}
+
 export function parseOperatorDocs(
   text: string,
   lookup: DocsLookup,
+  options: { signatureSource?: SignatureSource } = {},
 ): Map<string, DocumentedMethodMetadata> {
+  const entrySource = options.signatureSource ?? 'prose';
   const builders = new Map<string, MethodBuilder>();
   const getBuilder = (className: string, methodName: string): MethodBuilder => {
     const key = `${className}\0${methodName}`;
@@ -589,11 +740,9 @@ export function parseOperatorDocs(
     signature: string | undefined,
     signatureLines: string[],
     descriptionLines: string[],
+    source: SignatureSource,
   ): void => {
-    if (signature && !builder.signature) {
-      builder.signature = signature;
-      builder.parameters = extractParameters(signature);
-    }
+    if (signature) setBuilderSignature(builder, signature, source);
     if (signature) {
       if (DOC_OPEN_MARKER.test(signature)) builder.openMarker = true;
       for (const occurrence of extractOptionOccurrences(signature)) {
@@ -673,6 +822,15 @@ export function parseOperatorDocs(
       continue;
     }
     const indent = leadingIndent(rawLine);
+    if (trimmed.startsWith('$')) {
+      for (const occurrence of extractProseExampleSignatures(trimmed, currentClasses, lookup)) {
+        setBuilderSignature(
+          getBuilder(occurrence.className, occurrence.methodName),
+          occurrence.signature,
+          'example',
+        );
+      }
+    }
     if (indent === 0) {
       if (trimmed === 'operators' || trimmed === 'операторы') {
         currentClasses = lookup.knownClasses.has('MAIN') ? ['MAIN'] : [];
@@ -720,6 +878,7 @@ export function parseOperatorDocs(
           singleLine,
           signatureContinuation,
           descriptionLines,
+          entrySource,
         );
       }
       continue;
@@ -737,9 +896,22 @@ export function parseOperatorDocs(
         ...(option.defaultValue ? { defaultValue: option.defaultValue } : {}),
       });
     }
+    const keepSignature =
+      Boolean(builder.signature) &&
+      (!builder.optionsOnly ||
+        (builder.signatureSource === 'addition' && isValidAdditionSignature(builder.signature!)));
     const metadata: DocumentedMethodMetadata = {
-      ...(!builder.optionsOnly && builder.signature ? { signature: builder.signature } : {}),
-      ...(!builder.optionsOnly && builder.parameters ? { parameters: builder.parameters } : {}),
+      ...(keepSignature && builder.signature
+        ? {
+            signature: builder.signature,
+            signatureSource: builder.optionsOnly
+              ? builder.signatureSource
+              : builder.signatureSource === 'example'
+                ? 'example'
+                : 'prose',
+          }
+        : {}),
+      ...(keepSignature && builder.parameters ? { parameters: builder.parameters } : {}),
       ...(builder.descriptionParts.length > 0
         ? { description: builder.descriptionParts.join('\n') }
         : {}),
@@ -747,6 +919,7 @@ export function parseOperatorDocs(
       optionsOpen: builder.closedMarker ? false : builder.openMarker || options.length === 0,
       ...(builder.closedMarker ? { optionsClosed: true } : {}),
       ...(builder.descriptionOverride ? { descriptionOverride: true } : {}),
+      ...(builder.optionsOnly ? { optionsOnly: true } : {}),
     };
     result.set(key, metadata);
   }
@@ -789,6 +962,7 @@ export function extractCommentSignatures(
           if (result.has(key)) break;
           result.set(key, {
             signature: matched.signature,
+            signatureSource: 'comment',
             parameters: extractParameters(matched.signature),
           });
           break;
@@ -805,10 +979,19 @@ function mergeDocumentedMetadata(
   next: DocumentedMethodMetadata,
 ): DocumentedMethodMetadata {
   const result: DocumentedMethodMetadata = { ...existing };
-  if (!result.signature && next.signature) {
+  if (
+    next.signature &&
+    shouldPreferSignatureSource(
+      result.signature ? (result.signatureSource ?? 'prose') : undefined,
+      result.optionsOnly === true,
+      next.signatureSource ?? 'prose',
+    )
+  ) {
     result.signature = next.signature;
+    result.signatureSource = next.signatureSource ?? 'prose';
     if (next.parameters) result.parameters = next.parameters;
   }
+  if (next.optionsOnly) result.optionsOnly = true;
   if (next.description) {
     result.description =
       next.descriptionOverride || !result.description || result.description.includes(next.description)
@@ -842,14 +1025,19 @@ function mergeDocumentedMetadata(
   return result;
 }
 
+export interface OperatorDocInput {
+  text: string;
+  source: SignatureSource;
+}
+
 export function parseOperatorDocsFiles(
-  files: readonly string[],
+  files: readonly OperatorDocInput[],
   lookup: DocsLookup,
 ): Map<string, DocumentedMethodMetadata> {
   const result = new Map<string, DocumentedMethodMetadata>();
-  for (const text of files) {
+  for (const { text, source } of files) {
     if (!text) continue;
-    const parsed = parseOperatorDocs(text, lookup);
+    const parsed = parseOperatorDocs(text, lookup, { signatureSource: source });
     for (const [key, metadata] of parsed) {
       const existing = result.get(key);
       result.set(key, existing ? mergeDocumentedMetadata(existing, metadata) : metadata);

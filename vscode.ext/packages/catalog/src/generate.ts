@@ -7,6 +7,7 @@ import {
   extractCommentSignatures,
   parseOperatorDocsFiles,
   parseOperatorStaticFieldsFiles,
+  shouldPreferSignatureSource,
 } from './doc-metadata';
 import {
   CatalogLayer,
@@ -795,14 +796,24 @@ export function generateBuiltinCatalog(
       throw err;
     }
   };
-  const docFiles =
+  const docInputs =
     options.includeDocumentation !== false
       ? [
-          readOptional(path.join('parser3', 'operators.txt')),
-          readOptional(path.join('docs', 'operators_additions.txt')),
-          readOptional(path.join('docs', 'apus_operators.txt')),
+          {
+            text: readOptional(path.join('parser3', 'operators.txt')),
+            source: 'prose' as const,
+          },
+          {
+            text: readOptional(path.join('docs', 'operators_additions.txt')),
+            source: 'addition' as const,
+          },
+          {
+            text: readOptional(path.join('docs', 'apus_operators.txt')),
+            source: 'addition' as const,
+          },
         ]
       : [];
+  const docFiles = docInputs.map((input) => input.text);
   const staticFieldsMetadata = parseOperatorStaticFieldsFiles(docFiles);
   for (const className of staticFieldsMetadata.keys()) {
     if (!classMap.has(className)) {
@@ -854,14 +865,14 @@ export function generateBuiltinCatalog(
     if (!className || !methodName) return undefined;
     return classMap.get(className)?.methods.find((entry) => entry.name === methodName);
   };
-  const fillMissingSignature = (
+  const applySignature = (
     method: MethodDefinition,
     metadata: DocumentedMethodMetadata,
+    replace = false,
   ): void => {
-    if (metadata.signature && !method.signature) {
-      method.signature = metadata.signature;
-      if (metadata.parameters) method.parameters = metadata.parameters;
-    }
+    if (!metadata.signature || (method.signature && !replace)) return;
+    method.signature = metadata.signature;
+    if (metadata.parameters) method.parameters = metadata.parameters;
   };
   const applyDocumentationMetadata = (
     key: string,
@@ -869,7 +880,7 @@ export function generateBuiltinCatalog(
   ): void => {
     const method = findMethod(key);
     if (!method) return;
-    fillMissingSignature(method, metadata);
+    applySignature(method, metadata);
     if (metadata.description && !method.description) method.description = metadata.description;
     if (metadata.options && !method.options) method.options = metadata.options;
     if (metadata.optionsOpen !== undefined) method.optionsOpen = metadata.optionsOpen;
@@ -877,7 +888,7 @@ export function generateBuiltinCatalog(
   const compareKeys = ([a]: [string, unknown], [b]: [string, unknown]): number =>
     a < b ? -1 : a > b ? 1 : 0;
   if (options.includeDocumentation !== false) {
-    const docMetadata = parseOperatorDocsFiles(docFiles, lookup);
+    const docMetadata = parseOperatorDocsFiles(docInputs, lookup);
     const commentMetadata = new Map<string, DocumentedMethodMetadata>();
     for (const [file, data] of sourceByFile) {
       if (!file.endsWith('.C')) continue;
@@ -896,7 +907,16 @@ export function generateBuiltinCatalog(
     applyMetadata(docMetadata, applyDocumentationMetadata);
     applyMetadata(commentMetadata, (key, metadata) => {
       const method = findMethod(key);
-      if (method) fillMissingSignature(method, metadata);
+      if (!method || !metadata.signature) return;
+      const doc = docMetadata.get(key);
+      const candidateSource = metadata.signatureSource ?? 'comment';
+      if (
+        method.signature &&
+        !shouldPreferSignatureSource(doc?.signatureSource, doc?.optionsOnly === true, candidateSource)
+      ) {
+        return;
+      }
+      applySignature(method, metadata, true);
     });
   }
   for (const cls of classMap.values()) {
