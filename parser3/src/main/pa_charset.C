@@ -328,6 +328,8 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
 	while(srcPtr<srcEnd) {
 		uint curVal = tables.fromTable[*srcPtr];
 		if(!curVal) {
+			if(outPtr>=outEnd)
+				break;
 			// use the replacement character
 			*outPtr++= '?';
 			srcPtr++;
@@ -349,6 +351,8 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
 		else if(curVal<= 0x7FFFFFFF)
 			encodedBytes = 6;
 		else {
+			if(outPtr>=outEnd)
+				break;
 			// use the replacement character
 			*outPtr++= '?';
 			srcPtr++;
@@ -389,7 +393,6 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
 	// Return the characters read
 	toFillLen = outPtr - toFill;
 	
-	//return srcPtr==srcEnd?(int)toFillLen:-1;
 /*
 xmlCharEncodingInputFunc
 Returns :
@@ -397,7 +400,7 @@ the number of byte written, or -1 by lack of space, or -2 if the transcoding fai
 number of octets consumed as the return value is positive, else unpredictiable. The value of outlen after return is the number
 of ocetes consumed.
 */
-	return 0;
+	return srcPtr==srcEnd ? 0 : -1;
 }
 /// @todo digital entites only when xml/html output [at output in html/xml mode, in html part of a letter]
 static int transcodeFromUTF8(const XMLByte* srcData, int& srcLen, XMLByte* toFill, int& toFillLen, const Charset::Tables& tables) {
@@ -488,7 +491,7 @@ static bool need_escape(XMLByte c){
 
 // read one UTF8 char and return length of this char (in bytes)
 static unsigned int readUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd, XMLByte& firstByte, XMLCh& UTF8Char){
-	if(!srcPtr || !*srcPtr || srcPtr>=srcEnd)
+	if(!srcPtr || srcPtr>=srcEnd)
 		return 0;
 
 	firstByte=*srcPtr;
@@ -534,7 +537,7 @@ static unsigned int skipUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd){
 
 // read non-UTF8 char, and return number of bytes needed for storing this char in UTF8
 static unsigned int readChar(const XMLByte*& srcPtr, const XMLByte* srcEnd, XMLByte& firstByte, XMLCh& UTF8Char, const Charset::Tables& tables){
-	if(!srcPtr || !*srcPtr || srcPtr>=srcEnd)
+	if(!srcPtr || srcPtr>=srcEnd)
 		return 0;
 
 	firstByte=*srcPtr++;

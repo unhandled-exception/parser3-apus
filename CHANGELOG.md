@@ -27,6 +27,17 @@
 
 ### Исправлено
 
+- `Charset::transcode` обрабатывает NUL по длине в обоих направлениях:
+  `readChar()`/`readUTF8Char()` больше не считают NUL концом строки, предрасчёт
+  `transcodeToUTF8`/`transcodeFromUTF8` включает NUL и даёт длину не меньше
+  фактической записи, `transcodeToUTF8` проверяет границу перед replacement и возвращает
+  `-1` при нехватке места. NUL в UTF-8→windows-1251 остаётся байтом `0`,
+  в windows-1251→UTF-8 заменяется на `?`, хвост сохраняется;
+  `Charset::escape`/`escape_JSON` теперь обрабатывают NUL с существующей
+  семантикой replacement `?` (согласование `calc_*` — #813). Обновлены
+  `test_nul_contract` и `test_charset_calc_lengths`, добавлен standalone-патч
+  `0012-transcode-nul`, его описания `.md`/`.textile` и строка в
+  `upstream-patches/README.md` (#829).
 - NUL в untaint больше не обрывает строку: `CORD_ec_flush_buf()` строит CORD
   через `CORD_from_fn()` для буфера с NUL, а ветки языков применяют
   представление NUL по контракту #830 (JSON UTF-8 — `\u0000`, XML — `!`,

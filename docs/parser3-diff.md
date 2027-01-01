@@ -121,8 +121,8 @@ Oracle реализован в самом harness и работает по к�
 - все 256 байт, malformed/legacy/surrogate/truncated UTF-8; NUL подаётся через
   `^string:unescape[uri;...]`, с #831 сохраняется в unescape, а с #830
   untaint сохраняет хвост и применяет представление NUL по языкам; оставшиеся
-  находки — pre-existing дефекты #809/#810/#813/#824/#829 (валидность UTF-8,
-  CORD-заголовки, NUL в escape/transcode при не-UTF-8 charset-ах);
+  находки — pre-existing дефекты #809/#810/#813/#824 (валидность UTF-8,
+  CORD-заголовки, согласование `calc_*` и представления NUL в `escape_JSON`);
 - для `json`/`js` вывод должен быть валидным UTF-8 (требование #824);
   сырые невалидные байты и `0xFF` в JS/JSON — находка;
 - `as-is`/`clean` сравниваются с входом побайтово; для `file-spec` проверяется
@@ -213,8 +213,8 @@ path-modes: none min default max
   `HTTP_COOKIE`, а не прямым доступом к языку.
 - С #831 строку с NUL можно получить публично через `^string:unescape`, а с #830
   untaint сохраняет NUL и хвост; оставшиеся находки oracle относятся к
-  pre-existing дефектам #809/#810/#813/#824/#829 (невалидный UTF-8,
-  CORD-заголовки, NUL в escape/transcode при не-UTF-8 charset-ах).
+  pre-existing дефектам #809/#810/#813/#824 (невалидный UTF-8,
+  CORD-заголовки, согласование `calc_*` и представления NUL в `escape_JSON`).
 - `unescape_<id>` на входе с байтами CORD-заголовков (`cord_headers`)
   фиксирует pre-existing #810: `0x01` во втором байте плоской строки
   превращается в `0x03`.

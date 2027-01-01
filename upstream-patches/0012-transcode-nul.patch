@@ -1,0 +1,84 @@
+From 34e904ff0bdea6a9616e9b32843dae9df37e5479 Mon Sep 17 00:00:00 2001
+From: Oleg Volchkov <oleg@volchkov.net>
+Date: Fri, 1 Jan 2027 21:12:36 +0300
+Subject: [PATCH] string: handle NUL in Charset::transcode and escape safely
+
+readChar() and readUTF8Char() treated a NUL byte as the end of input,
+so transcodeToUTF8(), transcodeFromUTF8() and escape/escape_JSON lost
+the tail after NUL. transcodeToUTF8() also wrote its '?' replacement
+without a buffer capacity check while its length pre-calculation
+stopped at NUL: for windows-1251 A\0B -> UTF-8 the pre-calculation
+gave 1 while the write produced 3 bytes, tripping the debug assertion
+and writing past the allocation in release builds.
+
+Iterate by length in readChar()/readUTF8Char(), check output capacity
+before writing replacements in transcodeToUTF8() and report -1 when
+the output buffer is exhausted. NUL in UTF-8 -> single-byte charsets
+stays byte 0 (ASCII passthrough); in single-byte -> UTF-8 it uses the
+charset table replacement '?'; escape/escape_JSON process NUL with the
+existing '?' replacement and keep the tail. Valid UTF-8 and non-NUL
+output stay unchanged.
+---
+ src/main/pa_charset.C | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/src/main/pa_charset.C b/src/main/pa_charset.C
+index b0e66a3..692c857 100644
+--- a/src/main/pa_charset.C
++++ b/src/main/pa_charset.C
+@@ -328,6 +328,8 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
+ 	while(srcPtr<srcEnd) {
+ 		uint curVal = tables.fromTable[*srcPtr];
+ 		if(!curVal) {
++			if(outPtr>=outEnd)
++				break;
+ 			// use the replacement character
+ 			*outPtr++= '?';
+ 			srcPtr++;
+@@ -349,6 +351,8 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
+ 		else if(curVal<= 0x7FFFFFFF)
+ 			encodedBytes = 6;
+ 		else {
++			if(outPtr>=outEnd)
++				break;
+ 			// use the replacement character
+ 			*outPtr++= '?';
+ 			srcPtr++;
+@@ -389,7 +393,6 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
+ 	// Return the characters read
+ 	toFillLen = outPtr - toFill;
+ 	
+-	//return srcPtr==srcEnd?(int)toFillLen:-1;
+ /*
+ xmlCharEncodingInputFunc
+ Returns :
+@@ -397,7 +400,7 @@ the number of byte written, or -1 by lack of space, or -2 if the transcoding fai
+ number of octets consumed as the return value is positive, else unpredictiable. The value of outlen after return is the number
+ of ocetes consumed.
+ */
+-	return 0;
++	return srcPtr==srcEnd ? 0 : -1;
+ }
+ /// @todo digital entites only when xml/html output [at output in html/xml mode, in html part of a letter]
+ static int transcodeFromUTF8(const XMLByte* srcData, int& srcLen, XMLByte* toFill, int& toFillLen, const Charset::Tables& tables) {
+@@ -488,7 +491,7 @@ static bool need_escape(XMLByte c){
+ 
+ // read one UTF8 char and return length of this char (in bytes)
+ static unsigned int readUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd, XMLByte& firstByte, XMLCh& UTF8Char){
+-	if(!srcPtr || !*srcPtr || srcPtr>=srcEnd)
++	if(!srcPtr || srcPtr>=srcEnd)
+ 		return 0;
+ 
+ 	firstByte=*srcPtr;
+@@ -534,7 +537,7 @@ static unsigned int skipUTF8Char(const XMLByte*& srcPtr, const XMLByte* srcEnd){
+ 
+ // read non-UTF8 char, and return number of bytes needed for storing this char in UTF8
+ static unsigned int readChar(const XMLByte*& srcPtr, const XMLByte* srcEnd, XMLByte& firstByte, XMLCh& UTF8Char, const Charset::Tables& tables){
+-	if(!srcPtr || !*srcPtr || srcPtr>=srcEnd)
++	if(!srcPtr || srcPtr>=srcEnd)
+ 		return 0;
+ 
+ 	firstByte=*srcPtr++;
+-- 
+2.98.0
+
