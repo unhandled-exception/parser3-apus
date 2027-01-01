@@ -45,6 +45,8 @@ extern "C" int __lsan_is_turned_off() {
 #endif
 
 extern "C" int CORD_batched_fill_proc(const char* s, void* client_data);
+extern "C" int CORD_fill_proc(char c, void* client_data);
+extern "C" void CORD_fill_buf(CORD x, size_t i, size_t len, char* buf);
 
 struct Cord_fill_data {
 	size_t len;
@@ -1178,7 +1180,8 @@ static void test_cord_extended() {
 	CHECK_STREQ(CORD_to_char_star(fn, 4), "func");
 	CHECK_STREQ(CORD_to_const_char_star(0, 0), "");
 
-	// Прямой CORD_batched_fill_proc: точное копирование, обрезка и пустой вход.
+	// Прямые CORD_batched_fill_proc/CORD_fill_proc и CORD_fill_buf: точное копирование,
+	// обрезка, пустой вход и нулевой или исчерпанный лимит.
 	char buffer[16];
 	memset(buffer, '?', sizeof(buffer));
 	Cord_fill_data fill={6, 0, buffer};
@@ -1198,7 +1201,73 @@ static void test_cord_extended() {
 	CHECK_EQ(CORD_batched_fill_proc("", &fill), 0);
 	CHECK_EQ(fill.count, 0u);
 
-	// Поведение при нулевом лимите отслеживается в #811; здесь не вызывается.
+	memset(buffer, '?', sizeof(buffer));
+	fill={6, 0, buffer};
+	CHECK_EQ(CORD_batched_fill_proc("abc", &fill), 0);
+	CHECK_EQ(fill.count, 3u);
+	CHECK_EQ(std::string(buffer, 4), std::string("abc\0", 4));
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={3, 0, buffer};
+	CHECK_EQ(CORD_batched_fill_proc("abc", &fill), 1);
+	CHECK_EQ(fill.count, 3u);
+	CHECK_EQ(std::string(buffer, 4), std::string("abc?"));
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={0, 0, buffer};
+	CHECK_EQ(CORD_batched_fill_proc("abcdef", &fill), 1);
+	CHECK_EQ(fill.count, 0u);
+	CHECK_EQ(buffer[0], '?');
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={0, 0, buffer};
+	CHECK_EQ(CORD_batched_fill_proc("", &fill), 1);
+	CHECK_EQ(fill.count, 0u);
+	CHECK_EQ(buffer[0], '?');
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={3, 3, buffer};
+	CHECK_EQ(CORD_batched_fill_proc("abcdef", &fill), 1);
+	CHECK_EQ(fill.count, 3u);
+	CHECK_EQ(buffer[0], '?');
+	CHECK_EQ(buffer[3], '?');
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={0, 0, nullptr};
+	CHECK_EQ(CORD_batched_fill_proc(nullptr, &fill), 1);
+	CHECK_EQ(fill.count, 0u);
+	fill={0, 0, nullptr};
+	CHECK_EQ(CORD_fill_proc('a', &fill), 1);
+	CHECK_EQ(fill.count, 0u);
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={0, 0, buffer};
+	CHECK_EQ(CORD_fill_proc('a', &fill), 1);
+	CHECK_EQ(fill.count, 0u);
+	CHECK_EQ(buffer[0], '?');
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={3, 0, buffer};
+	CHECK_EQ(CORD_fill_proc('a', &fill), 0);
+	CHECK_EQ(CORD_fill_proc('b', &fill), 0);
+	CHECK_EQ(CORD_fill_proc('c', &fill), 1);
+	CHECK_EQ(fill.count, 3u);
+	CHECK_EQ(buffer[3], '?');
+	CHECK_EQ(CORD_fill_proc('d', &fill), 1);
+	CHECK_EQ(fill.count, 3u);
+	CHECK_EQ(buffer[3], '?');
+
+	memset(buffer, '?', sizeof(buffer));
+	fill={1, 1, buffer};
+	CHECK_EQ(CORD_fill_proc('a', &fill), 1);
+	CHECK_EQ(fill.count, 1u);
+	CHECK_EQ(buffer[0], '?');
+
+	char zero_buffer[4]={'?', '?', '?', '?'};
+	CORD_fill_buf(fn, 0, 0, zero_buffer);
+	CHECK_EQ(std::string(zero_buffer, 4), std::string("????"));
+	CORD_fill_buf(flat, 0, 0, zero_buffer);
+	CHECK_EQ(std::string(zero_buffer, 4), std::string("????"));
 
 	// Границы CORD_str и поиск через границы узлов.
 	CORD abc=CORD_from_char_star("abc");
