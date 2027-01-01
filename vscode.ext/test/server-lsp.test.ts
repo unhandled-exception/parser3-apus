@@ -35,9 +35,9 @@ function onlyRule(rule: string, level = 'warning'): Record<string, string> {
 }
 
 interface LoggedMessage {
-  kind: 'notification' | 'response';
+  kind: 'notification' | 'response' | 'request';
   method?: string;
-  id?: number;
+  id?: number | string;
   params?: any;
 }
 
@@ -77,19 +77,33 @@ class LspClient {
       const body = this.buffer.slice(bodyStart, bodyStart + length).toString('utf8');
       this.buffer = this.buffer.slice(bodyStart + length);
       const msg = JSON.parse(body);
-      if (typeof msg.id === 'number' && this.pending.has(msg.id)) {
+      if (typeof msg.method === 'string') {
+        if (typeof msg.id === 'number' || typeof msg.id === 'string') {
+          this.messages.push({
+            kind: 'request',
+            id: msg.id,
+            method: msg.method,
+            params: msg.params,
+          });
+          const result = msg.method === 'workspace/applyEdit' ? { applied: true } : null;
+          const payload = JSON.stringify({ jsonrpc: '2.0', id: msg.id, result });
+          this.child.stdin.write(
+            `Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`,
+          );
+        } else {
+          this.notifications.push(msg);
+          this.messages.push({
+            kind: 'notification',
+            method: msg.method,
+            params: msg.params,
+          });
+          for (const waiter of [...this.notificationWaiters]) waiter();
+        }
+      } else if (typeof msg.id === 'number' && this.pending.has(msg.id)) {
         const pending = this.pending.get(msg.id)!;
         this.pending.delete(msg.id);
         this.messages.push({ kind: 'response', id: msg.id, method: pending.method });
         pending.resolve(msg);
-      } else if (typeof msg.id !== 'number') {
-        this.notifications.push(msg);
-        this.messages.push({
-          kind: 'notification',
-          method: msg.method,
-          params: msg.params,
-        });
-        for (const waiter of [...this.notificationWaiters]) waiter();
       }
     }
   }
@@ -4001,6 +4015,278 @@ describe('LSP server over stdio', () => {
       expect(emitted).toEqual([]);
     } finally {
       await offClient.close();
+    }
+  });
+
+  it('handles didChangeWorkspaceFolders with capability and updates symbols, lint and watchers', async () => {
+    const parent = tmpDir();
+    const dirA = path.join(parent, 'a');
+    const dirB = path.join(parent, 'b');
+    fs.mkdirSync(dirA, { recursive: true });
+    fs.mkdirSync(dirB, { recursive: true });
+    const aFile = path.join(dirA, 'a.p');
+    const bFile = path.join(dirB, 'b.p');
+    const closedFile = path.join(dirB, 'closed.p');
+    fs.mkdirSync(path.join(dirB, '.parser3-apus'), { recursive: true });
+    fs.writeFileSync(
+      path.join(dirB, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        project: { documentRoot: '.', classPathRoots: [], include: ['**/*.p'], exclude: [] },
+      }),
+    );
+    fs.writeFileSync(aFile, '@CLASS\nAlpha\n@run[]\n  $result[ok]\n');
+    fs.writeFileSync(bFile, '@CLASS\nBeta\n@run[]\n  $lLocked[1]\n');
+    fs.writeFileSync(closedFile, '@CLASS\nClosedBeta\n@run[]\n  $lClosed[1]\n');
+    const linkA = path.join(parent, 'link-a');
+    const linkB = path.join(parent, 'link-b');
+    fs.symlinkSync(dirA, linkA, 'dir');
+    fs.symlinkSync(dirB, linkB, 'dir');
+    const bUri = pathToFileURL(bFile).href;
+    const closedUri = pathToFileURL(closedFile).href;
+    const client = new LspClient();
+    const waitForSymbols = async (
+      predicate: (symbols: any[]) => boolean,
+      timeout = 5000,
+    ): Promise<any[]> => {
+      const deadline = Date.now() + timeout;
+      for (;;) {
+        const response = await client.request('workspace/symbol', { query: '' });
+        const symbols = response.result ?? [];
+        if (predicate(symbols)) return symbols;
+        if (Date.now() > deadline) {
+          throw new Error(`timeout waiting for workspace symbols: ${JSON.stringify(symbols)}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    };
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: { workspace: { workspaceFolders: true } },
+        initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+        workspaceFolders: [
+          { uri: pathToFileURL(`${dirA}${path.sep}`).href, name: 'a' },
+          { uri: pathToFileURL(`${linkA}${path.sep}`).href, name: 'a-link' },
+        ],
+      });
+      client.notify('initialized', {});
+      client.notify('initialized', {});
+      const initial = await waitForSymbols((symbols) =>
+        symbols.some((symbol) => symbol.name === 'Alpha'),
+      );
+      expect(initial.some((symbol) => symbol.name === 'Beta')).toBe(false);
+      expect(
+        client.messages.filter(
+          (message) => message.kind === 'request' && message.method === 'client/registerCapability',
+        ),
+      ).toEqual([]);
+      const initialLint = await client.request('parser3-apus/lintWorkspace', {});
+      expect(initialLint.result.folders).toHaveLength(1);
+      expect(initialLint.result.folders[0].root).toBe(dirA);
+
+      client.notify('workspace/didChangeWorkspaceFolders', {
+        event: {
+          added: [
+            { uri: pathToFileURL(`${linkB}${path.sep}`).href, name: 'b-link' },
+            { uri: pathToFileURL(dirB).href, name: 'b' },
+          ],
+          removed: [],
+        },
+      });
+      const added = await waitForSymbols((symbols) =>
+        symbols.some((symbol) => symbol.name === 'Beta'),
+      );
+      expect(added.some((symbol) => symbol.name === 'Alpha')).toBe(true);
+      const addedLint = await client.request('parser3-apus/lintWorkspace', {});
+      expect(addedLint.result.folders.map((folder: any) => folder.root).sort()).toEqual(
+        [dirA, dirB].sort(),
+      );
+      const bFolder = addedLint.result.folders.find((folder: any) => folder.root === dirB);
+      expect(
+        bFolder?.files.map((file: any) => file.relativePath).sort(),
+      ).toEqual(['b.p', 'closed.p']);
+      expect(
+        bFolder?.files.every((file: any) =>
+          file.diagnostics.some((diagnostic: any) => diagnostic.code === 'missing-locals'),
+        ),
+      ).toBe(true);
+      const closedDiagnostics = await client.waitForDiagnostics(closedUri, (items) =>
+        items.some((item: any) => item.code === 'missing-locals'),
+      );
+      expect(closedDiagnostics.length).toBeGreaterThan(0);
+
+      fs.writeFileSync(bFile, '@CLASS\nBetaWatched\n@run[]\n  $result[ok]\n');
+      await waitForSymbols(
+        (symbols) => symbols.some((symbol) => symbol.name === 'BetaWatched'),
+        6000,
+      );
+
+      client.notify('workspace/didChangeWorkspaceFolders', {
+        event: {
+          added: [],
+          removed: [{ uri: pathToFileURL(linkB).href, name: 'b-link' }],
+        },
+      });
+      await waitForSymbols(
+        (symbols) =>
+          !symbols.some((symbol) => symbol.name === 'Beta' || symbol.name === 'BetaWatched'),
+      );
+      await client.waitForDiagnostics(closedUri, (items) => items.length === 0);
+      const removedLint = await client.request('parser3-apus/lintWorkspace', {});
+      expect(removedLint.result.folders).toHaveLength(1);
+      expect(removedLint.result.folders[0].root).toBe(dirA);
+
+      fs.writeFileSync(bFile, '@CLASS\nBetaAfterRemove\n@run[]\n  $result[ok]\n');
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const afterRemove = await client.request('workspace/symbol', { query: 'BetaAfterRemove' });
+      expect(afterRemove.result).toEqual([]);
+      expect(
+        client.messages.filter(
+          (message) => message.kind === 'request' && message.method === 'client/registerCapability',
+        ),
+      ).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('keeps local diagnostics for open documents after their workspace folder is removed', async () => {
+    const parent = tmpDir();
+    const dirA = path.join(parent, 'a');
+    const dirB = path.join(parent, 'b');
+    fs.mkdirSync(dirA, { recursive: true });
+    fs.mkdirSync(dirB, { recursive: true });
+    fs.writeFileSync(path.join(dirA, 'a.p'), '@CLASS\nAlpha\n@run[]\n  $result[ok]\n');
+    const openFile = path.join(dirB, 'open.p');
+    const openText = [
+      '@CLASS',
+      'OpenBeta',
+      '@OPTIONS',
+      'locals',
+      '@run[aParam]',
+      '  $lMissingRef',
+      '  ^foo',
+      '',
+    ].join('\n');
+    fs.writeFileSync(openFile, openText);
+    const openUri = pathToFileURL(openFile).href;
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: { workspace: { workspaceFolders: true } },
+        initializationOptions: { diagnostics: { rules: onlyRule('undefined-local') } },
+        workspaceFolders: [{ uri: pathToFileURL(dirA).href, name: 'a' }],
+      });
+      client.notify('initialized', {});
+      await client.request('workspace/symbol', { query: '' });
+      client.notify('workspace/didChangeWorkspaceFolders', {
+        event: {
+          added: [{ uri: pathToFileURL(dirB).href, name: 'b' }],
+          removed: [],
+        },
+      });
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: openUri, languageId: 'parser3', version: 1, text: openText },
+      });
+      const withProject = await client.waitForDiagnostics(
+        openUri,
+        (items) =>
+          items.some((item: any) => item.code === 'undefined-local') &&
+          items.some((item: any) => item.code === 'missing-call-arguments'),
+      );
+      expect(withProject.length).toBeGreaterThanOrEqual(2);
+
+      client.notify('workspace/didChangeWorkspaceFolders', {
+        event: {
+          added: [],
+          removed: [{ uri: pathToFileURL(dirB).href, name: 'b' }],
+        },
+      });
+      const localOnly = await client.waitForDiagnostics(
+        openUri,
+        (items) =>
+          items.some((item: any) => item.code === 'missing-call-arguments') &&
+          !items.some((item: any) => item.code === 'undefined-local'),
+      );
+      expect(localOnly.some((item: any) => item.code === 'missing-call-arguments')).toBe(true);
+      expect(localOnly.some((item: any) => item.code === 'undefined-local')).toBe(false);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('normalizes rootUri and rootPath symlinks and trailing slashes', async () => {
+    const parent = tmpDir();
+    const dir = path.join(parent, 'real');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'a.p'), '@CLASS\nRootAlpha\n@run[]\n  $result[ok]\n');
+    const link = path.join(parent, 'link');
+    fs.symlinkSync(dir, link, 'dir');
+    const cases: Array<Record<string, unknown>> = [
+      { rootUri: pathToFileURL(`${link}${path.sep}`).href },
+      { rootPath: `${link}${path.sep}` },
+    ];
+    for (const initParams of cases) {
+      const client = new LspClient();
+      try {
+        await client.request('initialize', {
+          processId: null,
+          rootUri: null,
+          capabilities: {},
+          initializationOptions: { diagnostics: { rules: onlyRule('missing-locals') } },
+          ...initParams,
+        });
+        client.notify('initialized', {});
+        const symbols = await client.request('workspace/symbol', { query: '' });
+        expect(symbols.result.some((symbol: any) => symbol.name === 'RootAlpha')).toBe(true);
+        const lint = await client.request('parser3-apus/lintWorkspace', {});
+        expect(lint.result.folders).toHaveLength(1);
+        expect(lint.result.folders[0].root).toBe(dir);
+      } finally {
+        await client.close();
+      }
+    }
+  });
+
+  it('does not register folder capabilities for clients without workspace folder support', async () => {
+    const parent = tmpDir();
+    const dirA = path.join(parent, 'a');
+    const dirB = path.join(parent, 'b');
+    fs.mkdirSync(dirA, { recursive: true });
+    fs.mkdirSync(dirB, { recursive: true });
+    fs.writeFileSync(path.join(dirA, 'a.p'), '@CLASS\nAlpha\n@run[]\n  $result[ok]\n');
+    fs.writeFileSync(path.join(dirB, 'b.p'), '@CLASS\nBeta\n@run[]\n  $result[ok]\n');
+    const client = new LspClient();
+    try {
+      await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dirA).href, name: 'a' }],
+      });
+      client.notify('initialized', {});
+      const initial = await client.request('workspace/symbol', { query: '' });
+      expect(initial.result.some((symbol: any) => symbol.name === 'Alpha')).toBe(true);
+      client.notify('workspace/didChangeWorkspaceFolders', {
+        event: {
+          added: [{ uri: pathToFileURL(dirB).href, name: 'b' }],
+          removed: [],
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const afterEvent = await client.request('workspace/symbol', { query: '' });
+      expect(afterEvent.result.some((symbol: any) => symbol.name === 'Beta')).toBe(false);
+      expect(
+        client.messages.filter(
+          (message) => message.kind === 'request' && message.method === 'client/registerCapability',
+        ),
+      ).toEqual([]);
+    } finally {
+      await client.close();
     }
   });
 

@@ -484,7 +484,7 @@ async function runLspEditFlow(roots, targetPath) {
     await request('initialize', {
       processId: null,
       rootUri: null,
-      capabilities: {},
+      capabilities: { workspace: { workspaceFolders: true } },
       initializationOptions: { diagnostics: { rules: DEFAULT_DIAGNOSTIC_RULES } },
       workspaceFolders: roots.map((root) => ({ uri: pathToFileURL(root).href, name: 'root' })),
     });
@@ -524,6 +524,46 @@ async function runLspEditFlow(roots, targetPath) {
     console.log(
       `LSP documentLink after @OPTIONS locals removal: ${structuralMs.toFixed(1)} ms; links=${structuralLinks.links.length}`,
     );
+
+    const extraRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-bench-lsp-extra-'));
+    try {
+      fs.writeFileSync(
+        path.join(extraRoot, 'extra.p'),
+        '@CLASS\nWorkspaceRootExtra\n@run[]\n  $result[ok]\n',
+      );
+      const extraUri = pathToFileURL(extraRoot).href;
+      const pollSymbols = async (wantPresent, timeout = 1200) => {
+        const deadline = Date.now() + timeout;
+        let count = 0;
+        for (;;) {
+          const response = await request('workspace/symbol', { query: 'WorkspaceRootExtra' });
+          count = Array.isArray(response.result) ? response.result.length : 0;
+          if (wantPresent ? count > 0 : count === 0) return { ok: true, count };
+          if (Date.now() > deadline) return { ok: false, count };
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        }
+      };
+      const addStartedAt = performance.now();
+      notify('workspace/didChangeWorkspaceFolders', {
+        event: { added: [{ uri: extraUri, name: 'extra' }], removed: [] },
+      });
+      const added = await pollSymbols(true);
+      const addMs = performance.now() - addStartedAt;
+      console.log(
+        `LSP didChangeWorkspaceFolders add root: ${addMs.toFixed(1)} ms; applied=${added.ok}; symbols=${added.count}`,
+      );
+      const removeStartedAt = performance.now();
+      notify('workspace/didChangeWorkspaceFolders', {
+        event: { added: [], removed: [{ uri: extraUri, name: 'extra' }] },
+      });
+      const removed = await pollSymbols(false);
+      const removeMs = performance.now() - removeStartedAt;
+      console.log(
+        `LSP didChangeWorkspaceFolders remove root: ${removeMs.toFixed(1)} ms; removed=${removed.ok}; symbols=${removed.count}`,
+      );
+    } finally {
+      fs.rmSync(extraRoot, { recursive: true, force: true });
+    }
   } finally {
     try {
       await Promise.race([
@@ -1052,6 +1092,52 @@ async function main() {
     console.log(
       `metadata rebuilds for structural edit: ${project.getStats().metadataRebuilds - structuralRebuildsBefore}`,
     );
+
+    const extraWorkspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'p3-bench-lifecycle-'));
+    try {
+      fs.writeFileSync(
+        path.join(extraWorkspaceRoot, 'extra.p'),
+        '@CLASS\nBenchLifecycleExtra\n@run[]\n  $result[ok]\n',
+      );
+      const snapshotFor = () => workspace.getSnapshot();
+      const projectsBefore = workspace.getProjects();
+      const rebuildsBefore = projectsBefore.reduce(
+        (sum, entry) => sum + entry.getStats().metadataRebuilds,
+        0,
+      );
+      const lifecycleAddStarted = performance.now();
+      await workspace.setRootsAsync(
+        [...fixture.roots, extraWorkspaceRoot],
+        undefined,
+        snapshotFor,
+      );
+      await workspace.updateSnapshotsAsync(snapshotFor);
+      const lifecycleAddMs = performance.now() - lifecycleAddStarted;
+      const projectsAfterAdd = workspace.getProjects();
+      const rebuiltAfterAdd = projectsAfterAdd.reduce(
+        (sum, entry) => sum + entry.getStats().metadataRebuilds,
+        0,
+      );
+      const extraCanonical = fs.realpathSync(extraWorkspaceRoot);
+      const extraProject = projectsAfterAdd.find((entry) => entry.root === extraCanonical);
+      console.log(
+        `workspace lifecycle roots add: ${lifecycleAddMs.toFixed(1)} ms; projects=${projectsAfterAdd.length}; reusedProjects=${projectsBefore.every((entry) => projectsAfterAdd.includes(entry))}; newRootInitializations=${extraProject?.getStats().fullInitializations ?? 0}; metadataRebuildsDelta=${rebuiltAfterAdd - rebuildsBefore}`,
+      );
+      const lifecycleRemoveStarted = performance.now();
+      await workspace.setRootsAsync(fixture.roots, undefined, snapshotFor);
+      await workspace.updateSnapshotsAsync(snapshotFor);
+      const lifecycleRemoveMs = performance.now() - lifecycleRemoveStarted;
+      const projectsAfterRemove = workspace.getProjects();
+      const rebuiltAfterRemove = projectsAfterRemove.reduce(
+        (sum, entry) => sum + entry.getStats().metadataRebuilds,
+        0,
+      );
+      console.log(
+        `workspace lifecycle roots remove: ${lifecycleRemoveMs.toFixed(1)} ms; projects=${projectsAfterRemove.length}; reusedProjects=${projectsBefore.every((entry) => projectsAfterRemove.includes(entry))}; metadataRebuildsDelta=${rebuiltAfterRemove - rebuildsBefore}`,
+      );
+    } finally {
+      fs.rmSync(extraWorkspaceRoot, { recursive: true, force: true });
+    }
 
     await runLspEditFlow(fixture.roots, fixture.targetPath);
   } finally {

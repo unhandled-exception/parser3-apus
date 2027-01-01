@@ -1831,3 +1831,53 @@ describe('parser edge hot path', () => {
     expect(pos).toBe(text.length);
   });
 });
+
+describe('workspace folder lifecycle hot path', () => {
+  it('reuses unchanged projects and initializes an added root once', async () => {
+    const parent = tmpDir();
+    const dirA = path.join(parent, 'a');
+    const dirB = path.join(parent, 'b');
+    const cfg = path.join(parent, 'cfg');
+    fs.mkdirSync(dirA, { recursive: true });
+    fs.mkdirSync(dirB, { recursive: true });
+    fs.mkdirSync(path.join(dirB, '.parser3-apus'), { recursive: true });
+    fs.mkdirSync(cfg, { recursive: true });
+    fs.writeFileSync(path.join(dirA, 'a.p'), '@CLASS\nAlpha\n@run[]\n  $result[ok]\n');
+    fs.writeFileSync(path.join(dirB, 'b.p'), '@CLASS\nBeta\n@run[]\n  $result[ok]\n');
+    fs.writeFileSync(
+      path.join(dirB, '.parser3-apus', 'catalog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        project: { documentRoot: '.', classPathRoots: [], include: ['**/*.p'], exclude: [] },
+      }),
+    );
+    const snapshotA = validateCatalog({ projectRoots: [dirA], configDir: cfg });
+    const snapshotB = validateCatalog({ projectRoots: [dirB], configDir: cfg });
+    expect(snapshotA.errors).toEqual([]);
+    expect(snapshotB.errors).toEqual([]);
+    const workspace = await WorkspaceManager.create([dirA], snapshotA.snapshot);
+    const projectA = workspace.getProjects()[0]!;
+    const rebuildsA = projectA.getStats().metadataRebuilds;
+    const initializationsA = projectA.getStats().fullInitializations;
+    const getSnapshot = (root: string): typeof snapshotA.snapshot =>
+      root === dirB ? snapshotB.snapshot : snapshotA.snapshot;
+    await workspace.setRootsAsync([dirA, dirB], undefined, getSnapshot);
+    await workspace.updateSnapshotsAsync(getSnapshot);
+    expect(workspace.getProjects().map((project) => project.root)).toEqual([dirA, dirB]);
+    expect(workspace.getProjects()[0]).toBe(projectA);
+    expect(projectA.getStats().metadataRebuilds).toBe(rebuildsA);
+    expect(projectA.getStats().fullInitializations).toBe(initializationsA);
+    const projectB = workspace.getProjects()[1]!;
+    const rebuildsB = projectB.getStats().metadataRebuilds;
+    expect(projectB.getStats().fullInitializations).toBe(1);
+    expect(rebuildsB).toBe(1);
+    await workspace.updateSnapshotsAsync(getSnapshot);
+    expect(projectB.getStats().metadataRebuilds).toBe(rebuildsB);
+    expect(projectB.getStats().fullInitializations).toBe(1);
+    await workspace.setRootsAsync([dirA], undefined, getSnapshot);
+    await workspace.updateSnapshotsAsync(getSnapshot);
+    expect(workspace.getProjects()).toEqual([projectA]);
+    expect(projectA.getStats().metadataRebuilds).toBe(rebuildsA);
+    expect(projectA.getStats().fullInitializations).toBe(initializationsA);
+  });
+});
