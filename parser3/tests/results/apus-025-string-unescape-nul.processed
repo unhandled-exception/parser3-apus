@@ -1,0 +1,12 @@
+Content-Type: text/html
+Content-Length: 156
+
+uri-mid-len: [3]
+uri-lead-len: [3]
+uri-only-len: [1]
+uri-tail-len: [3]
+js-mid-len: [3]
+js-lead-len: [3]
+js-bs-len: [3]
+js-only-len: [1]
+unescape-js-len: [3]

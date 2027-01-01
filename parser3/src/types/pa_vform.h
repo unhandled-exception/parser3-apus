@@ -72,7 +72,7 @@ private:
 	void ParseGetFormInput(const char* query_string, size_t length);
 	void ParseFormInput(const char* data, size_t length, Charset* client_charset=0);
 	void ParseMimeInput(char *content_type, const char* data, size_t length, Charset* client_charset=0);
-	void AppendFormEntry(const char* cname_cstr, const char* raw_cvalue_ptr, const size_t raw_cvalue_size, Charset* client_charset=0);
+	void AppendFormEntry(const char* cname_cstr, const size_t cname_size, const char* raw_cvalue_ptr, const size_t raw_cvalue_size, Charset* client_charset=0);
 	void AppendFormFileEntry(const char* cname_cstr, const char* raw_cvalue_ptr, const size_t raw_cvalue_size,
 		const char* file_name_cstr, Charset* client_charset=0);
 

@@ -1,0 +1,296 @@
+From 3b50ae20836995bcde6c7a735e50295239b37964 Mon Sep 17 00:00:00 2001
+From: Oleg Volchkov <oleg@volchkov.net>
+Date: Fri, 1 Jan 2027 20:32:04 +0300
+Subject: [PATCH] string: keep NUL bytes and length in unescape_chars() result
+
+unescape_chars() returns a char* without a length, so callers treat the
+result as a C string. When the input contains %00 or a decoded NUL
+byte, the NUL and the tail after it are lost. _unescape() also checks
+*unescaped instead of the length, dropping results with a leading NUL,
+and _js_unescape() creates a String from the C string.
+
+String bodies in a flat CORD cannot hold NUL bytes; a flat CORD is
+recognized by its non-NUL first byte, and CORD_cat_char_star() returns
+the buffer as a plain C string. Keep NUL bytes in function-backed
+CORDs via CORD_from_fn(): add pa_body_from_chars() and use it for
+String consumers. Body::cstr() must not cache a flat copy containing
+NUL, and CORD_ec_flush_buf() must build a function node for a chunk
+starting with NUL.
+
+Pass the unescaped length from all unescape_chars() callers:
+^string:unescape, ^string:js-unescape, request cookies, Set-Cookie and
+form input. ParseFormInput passes the lengths of the name and value,
+AppendFormEntry no longer truncates the value at the first NUL, and
+uri_to_path() keeps C-string path semantics for canonical_path().
+---
+ src/classes/string.C    | 14 ++++++++------
+ src/include/pa_common.h |  7 ++++++-
+ src/include/pa_string.h |  4 +++-
+ src/lib/cord/cordxtra.c | 12 +++++++++++-
+ src/main/pa_common.C    | 16 ++++++++++++++--
+ src/main/pa_http.C      | 11 ++++++++---
+ src/types/pa_vcookie.C  |  8 ++++++--
+ src/types/pa_vform.C    | 29 ++++++++++++++++++-----------
+ src/types/pa_vform.h    |  2 +-
+ 9 files changed, 75 insertions(+), 28 deletions(-)
+
+diff --git a/src/classes/string.C b/src/classes/string.C
+index 2edff7a..d8f3b60 100644
+--- a/src/classes/string.C
++++ b/src/classes/string.C
+@@ -788,8 +788,9 @@ static void _js_escape(Request& r, MethodParams&){
+ 
+ static void _js_unescape(Request& r, MethodParams& params){
+ 	const String& src=params.as_string(0, PARAMETER_MUST_BE_STRING);
+-	if(const char* result=unescape_chars(src.cstr(), src.length(), &r.charsets.source(), UNESCAPE_JS))
+-		r.write(*new String(result, String::L_TAINTED));
++	size_t result_length=0;
++	const char* result=unescape_chars(src.cstr(), src.length(), &r.charsets.source(), UNESCAPE_JS, &result_length);
++	r.write(*new String(pa_body_from_chars(result, result_length), String::L_TAINTED));
+ }
+ 
+ static void _unescape(Request& r, MethodParams& params){
+@@ -818,10 +819,11 @@ static void _unescape(Request& r, MethodParams& params){
+ 		throw Exception(PARSER_RUNTIME, &mode, "is an invalid mode, must be either '" UNESCAPE_MODE_JS "' or '" UNESCAPE_MODE_URI "'");
+ 	}
+ 
+-	const char* unescaped=unescape_chars(src.cstr(), src.length(), from_charset, unescape_options);
+-	if(*unescaped){
+-		const String* result=new String(Charset::transcode(unescaped, *from_charset, r.charsets.source()), String::L_TAINTED);
+-		r.write(*result);
++	size_t unescaped_length=0;
++	const char* unescaped=unescape_chars(src.cstr(), src.length(), from_charset, unescape_options, &unescaped_length);
++	if(unescaped_length){
++		String::C result=Charset::transcode(String::C(unescaped, unescaped_length), *from_charset, r.charsets.source());
++		r.write(*new String(pa_body_from_chars(result.str, result.length), String::L_TAINTED));
+ 	}
+ }
+ 
+diff --git a/src/include/pa_common.h b/src/include/pa_common.h
+index aaacf32..fe5beb7 100644
+--- a/src/include/pa_common.h
++++ b/src/include/pa_common.h
+@@ -92,7 +92,12 @@ char *rsplit(char *string, const char *delims);
+ 
+ // UNESCAPE_PLUS: '+' is a space, as in the form data; UNESCAPE_JS: \uXXXX is decoded as well as %uXXXX
+ enum Unescape_options { UNESCAPE_DEFAULT=0, UNESCAPE_PLUS=1, UNESCAPE_JS=2 };
+-char* unescape_chars(const char* cp, int len, Charset* client_charset, Unescape_options options);
++/// unescapes chars and stores the result length (including embedded NUL bytes) into out_length when it is not null;
++/// the result is also zero-terminated at out_length
++char* unescape_chars(const char* cp, int len, Charset* client_charset, Unescape_options options, size_t* out_length);
++
++/// builds a String body from bytes of the given length, keeping embedded and leading NUL bytes in a CORD
++String::Body pa_body_from_chars(const char* data, size_t length);
+ 
+ char *search_stop(char*& current, char cstop_at);
+ 
+diff --git a/src/include/pa_string.h b/src/include/pa_string.h
+index c1b70ae..d3bed86 100644
+--- a/src/include/pa_string.h
++++ b/src/include/pa_string.h
+@@ -416,7 +416,9 @@ public:
+ 			string_length = length();
+ 			if(string_length){
+ 				const char *result=CORD_to_const_char_star(body, string_length);
+-				const_cast<Body*>(this)->body=(CORD)result;
++				// a flat CORD cannot hold NUL bytes, so keep the original node when the flat copy contains any
++				if(CORD_IS_STRING(body) || !memchr(result, 0, string_length))
++					const_cast<Body*>(this)->body=(CORD)result;
+ 				return result;
+ 			}
+ #endif
+diff --git a/src/lib/cord/cordxtra.c b/src/lib/cord/cordxtra.c
+index 96ad54b..fba164b 100644
+--- a/src/lib/cord/cordxtra.c
++++ b/src/lib/cord/cordxtra.c
+@@ -406,6 +406,11 @@ size_t CORD_str(CORD x, size_t start, CORD s, size_t xlen)
+     }
+ }
+ 
++static char CORD_ec_buf_char(size_t i, void * client_data)
++{
++    return ((const char *)client_data)[i];
++}
++
+ void CORD_ec_flush_buf(CORD_ec x)
+ {
+     register size_t len = x[0].ec_bufptr - x[0].ec_buf;
+@@ -416,7 +421,12 @@ void CORD_ec_flush_buf(CORD_ec x)
+     if (s == 0) OUT_OF_MEMORY;
+     memcpy(s, x[0].ec_buf, len);
+     s[len] = '\0';
+-    x[0].ec_cord = CORD_cat_char_star(x[0].ec_cord, s, len);
++    if (*s) {
++        x[0].ec_cord = CORD_cat_char_star(x[0].ec_cord, s, len);
++    } else {
++        CORD chunk = CORD_from_fn(CORD_ec_buf_char, s, len);
++        x[0].ec_cord = x[0].ec_cord ? CORD_cat(x[0].ec_cord, chunk) : chunk;
++    }
+     x[0].ec_bufptr = x[0].ec_buf;
+ }
+ 
+diff --git a/src/main/pa_common.C b/src/main/pa_common.C
+index cafd8c2..ceaae82 100644
+--- a/src/main/pa_common.C
++++ b/src/main/pa_common.C
+@@ -223,8 +223,18 @@ enum EscapeState {
+ 	EscapeUnicode
+ };
+ 
++static char pa_cord_char(size_t index, void* client) {
++	return static_cast<const char*>(client)[index];
++}
++
++String::Body pa_body_from_chars(const char* data, size_t length) {
++	if(!length)
++		return String::Body();
++	return String::Body(CORD_from_fn(pa_cord_char, const_cast<char*>(data), length));
++}
++
+ // @todo prescan for reduce required size (unescaped sting in 1 byte charset requires less memory usually)
+-char* unescape_chars(const char* cp, int len, Charset* charset, Unescape_options options){
++char* unescape_chars(const char* cp, int len, Charset* charset, Unescape_options options, size_t* out_length){
+ 	bool js=(options & UNESCAPE_JS)!=0;
+ 	char* s=new(PointerFreeGC) char[len+1]; // must be enough (%uXXXX==6 bytes, max utf-8 char length==6 bytes)
+ 	XMLByte* dst=(XMLByte *)s;
+@@ -298,6 +308,8 @@ char* unescape_chars(const char* cp, int len, Charset* charset, Unescape_options
+ 		srcPos++;
+ 	}
+ 
++	if(out_length)
++		*out_length=dst-(XMLByte *)s;
+ 	*dst=0; // zero-termination
+ 	return s;
+ }
+@@ -431,7 +443,7 @@ char* canonical_path(const char* apath) {
+ }
+ 
+ char* uri_to_path(const char* uri) {
+-	return canonical_path(unescape_chars(uri, strcspn(uri, "?"), &pa_UTF8_charset, UNESCAPE_DEFAULT));
++	return canonical_path(unescape_chars(uri, strcspn(uri, "?"), &pa_UTF8_charset, UNESCAPE_DEFAULT, 0));
+ }
+ 
+ size_t strpos(const char *str, const char *substr) {
+diff --git a/src/main/pa_http.C b/src/main/pa_http.C
+index 382ffd4..1977778 100644
+--- a/src/main/pa_http.C
++++ b/src/main/pa_http.C
+@@ -635,10 +635,15 @@ static ArrayString* parse_cookie(Request& r, const String& cookie) {
+ 	do {
+ 		if(char *meaning=search_stop(current, ';'))
+ 			if(char *attribute=search_stop(meaning, '=')) {
+-				const String* sname=new String(unescape_chars(attribute, strlen(attribute), &r.charsets.source(), UNESCAPE_JS), String::L_TAINTED);
++				size_t name_length=0;
++				const char* unescaped_name=unescape_chars(attribute, strlen(attribute), &r.charsets.source(), UNESCAPE_JS, &name_length);
++				const String* sname=new String(pa_body_from_chars(unescaped_name, name_length), String::L_TAINTED);
+ 				const String* smeaning=0;
+-				if(meaning)
+-					smeaning=new String(unescape_chars(meaning, strlen(meaning), &r.charsets.source(), UNESCAPE_JS), String::L_TAINTED);
++				if(meaning) {
++					size_t meaning_length=0;
++					const char* unescaped_meaning=unescape_chars(meaning, strlen(meaning), &r.charsets.source(), UNESCAPE_JS, &meaning_length);
++					smeaning=new String(pa_body_from_chars(unescaped_meaning, meaning_length), String::L_TAINTED);
++				}
+ 
+ 				if(first_pair) {
+ 					// name + value
+diff --git a/src/types/pa_vcookie.C b/src/types/pa_vcookie.C
+index 59e18e2..5ee8e43 100644
+--- a/src/types/pa_vcookie.C
++++ b/src/types/pa_vcookie.C
+@@ -255,10 +255,14 @@ void VCookie::refill(){
+ 	do {
+ 		if(char *attribute=search_stop(current, '='))
+ 			if(char *meaning=search_stop(current, ';')) {
++				size_t attribute_length=0;
++				const char* unescaped_attribute=unescape_chars(attribute, strlen(attribute), &fcharsets.source(), UNESCAPE_JS, &attribute_length);
++				size_t meaning_length=0;
++				const char* unescaped_meaning=unescape_chars(meaning, strlen(meaning), &fcharsets.source(), UNESCAPE_JS, &meaning_length);
+ 				const String& sattribute=
+-					*new String(unescape_chars(attribute, strlen(attribute), &fcharsets.source(), UNESCAPE_JS), String::L_TAINTED);
++					*new String(pa_body_from_chars(unescaped_attribute, attribute_length), String::L_TAINTED);
+ 				const String& smeaning=
+-					*new String(unescape_chars(meaning, strlen(meaning), &fcharsets.source(), UNESCAPE_JS), String::L_TAINTED);
++					*new String(pa_body_from_chars(unescaped_meaning, meaning_length), String::L_TAINTED);
+ 				before.put(sattribute, new VString(smeaning));
+ 
+ 				//if(sattribute == "test_js") throw Exception(0, 0, "'%s' '%s'", meaning, smeaning.cstr());
+diff --git a/src/types/pa_vform.C b/src/types/pa_vform.C
+index 82423d5..a82dc95 100644
+--- a/src/types/pa_vform.C
++++ b/src/types/pa_vform.C
+@@ -149,7 +149,7 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
+ 					imap.put(String("x"), new VInt(x));
+ 					imap.put(String("y"), new VInt(y));
+ 				} else { // ?qtail
+-					AppendFormEntry("qtail", data+start, length-start, client_charset);
++					AppendFormEntry("qtail", 5, data+start, length-start, client_charset);
+ 				}
+ 				// cut tail
+ 				length=pos;
+@@ -175,9 +175,15 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
+ 				break;
+ 			}
+ 
+-		const char* attr=(aftereq>start)?unescape_chars(data+start, aftereq-1-start, &r.charsets.client(), UNESCAPE_PLUS):"nameless";
+-		char *value=unescape_chars(data+aftereq, finish-aftereq, &r.charsets.client(), UNESCAPE_PLUS);
+-		AppendFormEntry(attr, value, strlen(value), client_charset);
++		size_t attr_length=0;
++		const char* attr=(aftereq>start)
++			?unescape_chars(data+start, aftereq-1-start, &r.charsets.client(), UNESCAPE_PLUS, &attr_length)
++			:"nameless";
++		if(aftereq<=start)
++			attr_length=8;
++		size_t value_length=0;
++		char *value=unescape_chars(data+aftereq, finish-aftereq, &r.charsets.client(), UNESCAPE_PLUS, &value_length);
++		AppendFormEntry(attr, attr_length, value, value_length, client_charset);
+ 	}
+ }
+ 
+@@ -224,7 +230,7 @@ void VForm::ParseMimeInput(
+ 						fName,
+ 						client_charset);
+ 				} else {
+-					AppendFormEntry(attr,
++					AppendFormEntry(attr, strlen(attr),
+ 						valueSize? &dataStart[headerSize+1]: "",
+ 						valueSize,
+ 						client_charset);
+@@ -270,14 +276,15 @@ void VForm::AppendFormFileEntry(const char* cname_cstr,
+ 	}
+ }
+ 
+-void VForm::AppendFormEntry(const char* cname_cstr, const char* raw_cvalue_ptr, const size_t raw_cvalue_size, Charset* client_charset) {
+-	const String& sname=*new String(transcode(cname_cstr, strlen(cname_cstr), client_charset));
++void VForm::AppendFormEntry(const char* cname_cstr, const size_t cname_size, const char* raw_cvalue_ptr, const size_t raw_cvalue_size, Charset* client_charset) {
++	String::C sname_c=transcode(cname_cstr, cname_size, client_charset);
++	const String& sname=*new String(pa_body_from_chars(sname_c.str, sname_c.length), String::L_CLEAN);
+ 
+-	const char* premature_zero_pos=(const char* )memchr(raw_cvalue_ptr, 0, raw_cvalue_size);
+-	size_t cvalue_size=premature_zero_pos ? premature_zero_pos - (const char* )raw_cvalue_ptr : raw_cvalue_size;
+-	char *cvalue_ptr=pa_strdup(raw_cvalue_ptr, cvalue_size);
++	char *cvalue_ptr=pa_strdup(raw_cvalue_ptr, raw_cvalue_size);
++	size_t cvalue_size=raw_cvalue_size;
+ 	fix_line_breaks(cvalue_ptr, cvalue_size);
+-	String& string=*new String(transcode(cvalue_ptr, cvalue_size, client_charset), String::L_TAINTED);
++	String::C svalue_c=transcode(cvalue_ptr, cvalue_size, client_charset);
++	String& string=*new String(pa_body_from_chars(svalue_c.str, svalue_c.length), String::L_TAINTED);
+ 	Value *value=new VString(string);
+ 
+ 	// tables
+diff --git a/src/types/pa_vform.h b/src/types/pa_vform.h
+index 94d0a64..b43c67e 100644
+--- a/src/types/pa_vform.h
++++ b/src/types/pa_vform.h
+@@ -72,7 +72,7 @@ private:
+ 	void ParseGetFormInput(const char* query_string, size_t length);
+ 	void ParseFormInput(const char* data, size_t length, Charset* client_charset=0);
+ 	void ParseMimeInput(char *content_type, const char* data, size_t length, Charset* client_charset=0);
+-	void AppendFormEntry(const char* cname_cstr, const char* raw_cvalue_ptr, const size_t raw_cvalue_size, Charset* client_charset=0);
++	void AppendFormEntry(const char* cname_cstr, const size_t cname_size, const char* raw_cvalue_ptr, const size_t raw_cvalue_size, Charset* client_charset=0);
+ 	void AppendFormFileEntry(const char* cname_cstr, const char* raw_cvalue_ptr, const size_t raw_cvalue_size,
+ 		const char* file_name_cstr, Charset* client_charset=0);
+ 
+-- 
+2.98.0
+
