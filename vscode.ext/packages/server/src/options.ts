@@ -1456,13 +1456,20 @@ function computeLocalHashKeys(
     }
     if (!changed) break;
   }
-  const controlFlowCovers = (range: Range): boolean =>
-    allCalls.some(
-      (call) =>
-        LOCAL_HASH_CONTROL_FLOW.has(call.methodName) &&
-        call.range.start <= range.start &&
-        call.range.end >= range.end,
-    );
+  const controlFlowCalls = allCalls.filter((call) =>
+    LOCAL_HASH_CONTROL_FLOW.has(call.methodName),
+  );
+  const coverageCache = new Map<number, boolean>();
+  const controlFlowCovers = (range: Range): boolean => {
+    let covered = coverageCache.get(range.start);
+    if (covered === undefined) {
+      covered = controlFlowCalls.some(
+        (call) => call.range.start <= range.start && call.range.end >= range.end,
+      );
+      coverageCache.set(range.start, covered);
+    }
+    return covered;
+  };
   const callReceivesVariable = (call: CallSite, variableName: string): number[] => {
     const indices: number[] = [];
     for (const parameter of call.parameters) {
@@ -1552,12 +1559,12 @@ function localHashEventOffsets(file: IndexedFile, method: MethodDeclaration): nu
   const allCalls = file.parse.symbols.calls.filter((call) =>
     inMethod(call.range.start, call.range.end),
   );
+  const controlFlowCalls = allCalls.filter((call) =>
+    LOCAL_HASH_CONTROL_FLOW.has(call.methodName),
+  );
   const controlFlowCovers = (range: Range): boolean =>
-    allCalls.some(
-      (call) =>
-        LOCAL_HASH_CONTROL_FLOW.has(call.methodName) &&
-        call.range.start <= range.start &&
-        call.range.end >= range.end,
+    controlFlowCalls.some(
+      (call) => call.range.start <= range.start && call.range.end >= range.end,
     );
   for (const call of allCalls) {
     const receivesLocal = call.parameters.some((parameter) => {

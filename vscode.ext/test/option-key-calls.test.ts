@@ -1349,6 +1349,87 @@ describe('option-key comments and local hash ordering', () => {
   });
 });
 
+describe('option-key cache invalidation after edits', () => {
+  it('recomputes comments and local hash events after reparsing an edited document', async () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    write(
+      dir,
+      'target.p',
+      [
+        '@CLASS',
+        'Target',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@methodAC[aOptions]',
+        '## aOptions.a — ключ a.',
+        '## aOptions.c — ключ c.',
+        '  $aOptions.a',
+        '  $aOptions.c',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const caller = write(
+      dir,
+      'caller.p',
+      [
+        '@USE',
+        'target.p',
+        '@CLASS',
+        'Caller',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@run[]',
+        '  $l[$.a(1)]',
+        '  ^Target:methodAC[$l]',
+        '  ^Target:methodAC[',
+        '# $.commentBogus(1)',
+        '    $.a(1)',
+        '  ]',
+        '  $result[ok]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const uri = pathToFileURL(fs.realpathSync(caller)).href;
+    expect(diagnose(ws, caller)).toEqual([]);
+    const edited = [
+      '@USE',
+      'target.p',
+      '@CLASS',
+      'Caller',
+      '@OPTIONS',
+      'locals',
+      '',
+      '@run[]',
+      '  $l[$.a(1)]',
+      '  $l.b[2]',
+      '  ^Target:methodAC[$l]',
+      '  ^Target:methodAC[',
+      '# $.commentBogus(1)',
+      '    $.a(1)',
+      '  ]',
+      '  $result[ok]',
+      '',
+    ].join('\n');
+    await ws.updateOpenDocumentAsync(
+      uri,
+      edited,
+      parse(edited, { file: fs.realpathSync(caller) }),
+      undefined,
+      false,
+    );
+    const diagnostics = diagnose(ws, caller);
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.message).toContain('«aOptions.b»');
+  });
+});
+
 describe('option-key open contract suppresses documentation noise', () => {
   it('does not report documented options on an open hash.fields method', () => {
     const dir = tmpDir();
