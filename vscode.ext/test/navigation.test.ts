@@ -1330,6 +1330,16 @@ describe('navigation', () => {
     expect(uniqueCount(pathRefs)).toBe(pathRefs.length);
     const literalPathRefs = refs(ws, host, modulePath, 3, 2);
     expect(refKeys(literalPathRefs)).toEqual(expectedPathKeys);
+    expect(
+      refKeys(
+        getReferences(
+          ws,
+          uriOf(host),
+          posOf(host, modulePath, 1, 2),
+          false,
+        ),
+      ),
+    ).toEqual(expectedPathKeys);
     expect(pathRefs.some((location) => location.uri === uriOf(otherImpl))).toBe(false);
 
     const expectedClassKeys = [

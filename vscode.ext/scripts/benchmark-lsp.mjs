@@ -1205,10 +1205,12 @@ async function main() {
           }
           console.log(`assignModule references: ${moduleRefs.length}`);
         }
-        const exportedOffset =
-          moduleHostFile.text.indexOf('$self.exported') + '$self.'.length;
-        if (exportedOffset >= '$self.'.length) {
-          const exportedPosition = offsetToPosition(moduleHostFile.text, exportedOffset);
+        const exportedUsageOffset = moduleHostFile.text.indexOf('$self.exported');
+        if (exportedUsageOffset >= 0) {
+          const exportedPosition = offsetToPosition(
+            moduleHostFile.text,
+            exportedUsageOffset + '$self.'.length,
+          );
           const exportedRefs = await measure(
             'getReferences(exported field)',
             () => getReferences(workspace, moduleHostFile.uri, exportedPosition, true),

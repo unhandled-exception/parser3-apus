@@ -1169,6 +1169,8 @@ describe('static fields', () => {
         .flat()
         .map((edit) => edit.newText);
 
+    const staticOffset = userText.indexOf('$Host:tenant') + '$Host:'.length;
+    const staticPosition = offsetToPosition(userText, staticOffset);
     expect(getPrepareRename(ws, userUri, tenantPosition)).toEqual({
       range: {
         start: tenantPosition,
@@ -1177,17 +1179,33 @@ describe('static fields', () => {
       placeholder: 'tenant',
     });
     const exportedRefs = getReferences(ws, userUri, tenantPosition, true);
-    expect(exportedRefs).toHaveLength(2);
+    const exportedRefsFromStatic = getReferences(ws, userUri, staticPosition, true);
+    const locationKeys = (locations: ReturnType<typeof getReferences>) =>
+      locations
+        .map(
+          (location) =>
+            `${location.uri}:${location.range.start.line}:${location.range.start.character}-${location.range.end.line}:${location.range.end.character}`,
+        )
+        .sort();
+    expect(exportedRefs).toHaveLength(3);
+    expect(locationKeys(exportedRefs)).toEqual(locationKeys(exportedRefsFromStatic));
+    const mixinText = fs.readFileSync(mixinFile, 'utf8');
     expect(
       exportedRefs
         .map((location) => {
           const target = ws.findFileByUri(location.uri)!;
           const prefix = location.uri === mixinUri ? 'mixin' : 'user';
-          return `${prefix}:${rangeText(target.text, location.range)}`;
+          return `${prefix}:${location.range.start.line}:${rangeText(target.text, location.range)}`;
         })
         .sort(),
-    ).toEqual(['mixin:$.tenant', 'user:tenant']);
-    expect(getReferences(ws, userUri, tenantPosition, false)).toHaveLength(1);
+    ).toEqual(
+      [
+        `mixin:${offsetToPosition(mixinText, mixinText.indexOf('$.tenant')).line}:$.tenant`,
+        `user:${tenantPosition.line}:tenant`,
+        `user:${staticPosition.line}:tenant`,
+      ].sort(),
+    );
+    expect(getReferences(ws, userUri, tenantPosition, false)).toHaveLength(2);
 
     const renamed = getRenameEdits(ws, userUri, tenantPosition, 'renamed');
     expect(editedTexts(renamed)).toEqual(['renamed', 'renamed', 'renamed']);
@@ -1203,8 +1221,6 @@ describe('static fields', () => {
     expect(applied.get(userUri)).toContain('$Host:renamed');
     expect(applied.get(userUri)).toContain('$lHash[$.tenant[1]]');
 
-    const staticOffset = userText.indexOf('$Host:tenant') + '$Host:'.length;
-    const staticPosition = offsetToPosition(userText, staticOffset);
     expect(getPrepareRename(ws, userUri, staticPosition)).toEqual({
       range: {
         start: staticPosition,
@@ -1334,16 +1350,41 @@ describe('static fields', () => {
       offsetToPosition(text, overrideUsage + '$self.'.length),
       'ownField',
     );
-    expect(editedNames(overrideRename)).toEqual(['baseField', 'baseField']);
+    expect(editedNames(overrideRename)).toEqual([
+      'baseField',
+      'baseField',
+      'baseField',
+      'baseField',
+    ]);
+    const baseDeclarationLine = lineNumberAt(
+      text.indexOf('exportFields[$.baseField[baseSecret]'),
+    );
+    const inheritedUsageLine = lineNumberAt(inheritedUsage);
+    const overrideDeclarationLine = lineNumberAt(
+      text.indexOf('exportFields[$.baseField[ownSecret]'),
+    );
+    const overrideUsageLine = lineNumberAt(overrideUsage);
     expect(
       renameEdits(overrideRename)
         .map((edit) => edit.range.start.line)
         .sort((a, b) => a - b),
     ).toEqual(
       [
-        lineNumberAt(text.indexOf('exportFields[$.baseField[ownSecret]')),
-        lineNumberAt(overrideUsage),
+        baseDeclarationLine,
+        inheritedUsageLine,
+        overrideDeclarationLine,
+        overrideUsageLine,
       ].sort((a, b) => a - b),
+    );
+    expect(
+      renameEdits(overrideRename).map((edit) => edit.range.start.line),
+    ).not.toContain(
+      lineNumberAt(text.indexOf('exportFields[$.baseField[otherSecret]')),
+    );
+    expect(
+      renameEdits(overrideRename).map((edit) => edit.range.start.line),
+    ).not.toContain(
+      lineNumberAt(text.indexOf('$self.baseField', text.indexOf('@CLASS\nOtherHost'))),
     );
 
     for (const name of ['shared', 'run', 'linked', 'plain']) {

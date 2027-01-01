@@ -3005,6 +3005,18 @@ export class ProjectIndex {
     return binding ? this.exportedFieldBinding(className, fieldName, binding) : undefined;
   }
 
+  getExportedFieldDeclarations(
+    className: string,
+    fieldName: string,
+  ): ExportedFieldBinding[] {
+    const declarations: ExportedFieldBinding[] = [];
+    for (const cls of this.classLineage(className)) {
+      const binding = this.getExportedFieldDeclaration(cls, fieldName);
+      if (binding) declarations.push(binding);
+    }
+    return declarations;
+  }
+
   getExportedFields(className: string): string[] {
     return [...this.getExportedFieldBindings(className).keys()].sort();
   }

@@ -906,6 +906,17 @@ describe('assignModule and exported fields hot path', () => {
       expect(getFiles).toHaveBeenCalledTimes(1);
 
       getFiles.mockClear();
+      const exportedRefs = getReferences(
+        workspace,
+        uri,
+        positionOf('$self.tenant', '$self.'.length),
+        true,
+      );
+      expect(exportedRefs.length).toBeGreaterThanOrEqual(2);
+      expect(getFiles).toHaveBeenCalledTimes(2);
+      expect(project.getStats()).toEqual(before);
+
+      getFiles.mockClear();
       const renamePosition = positionOf('$self.tenant', '$self.'.length);
       const rename = getRenameEdits(
         workspace,

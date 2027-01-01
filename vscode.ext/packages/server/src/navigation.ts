@@ -2,11 +2,14 @@ import {
   CallSite,
   MethodDeclaration,
   Range,
+  StaticFieldOccurrence,
   VariableOccurrence,
   positionToOffset,
 } from '@parser3-apus/parser';
 import {
   ChainModuleBinding,
+  ChainSegmentResolution,
+  ExportedFieldBinding,
   IndexedFile,
   ProjectIndex,
   StaticFieldTarget,
@@ -155,19 +158,22 @@ function classDefPathReferences(
   targetPath: string,
   isCancelled?: CancellationCheck,
 ): TextRangeLocation[] {
+  // Путь ссылается на файл, а не на объявление символа, поэтому includeDeclaration
+  // не фильтрует path-локации.
   const locations: TextRangeLocation[] = [];
-  const add = (file: IndexedFile, classDef: { targetPath?: string; pathRange?: Range } | undefined): void => {
+  const sources = [
+    ...project
+      .getModuleBindings(isCancelled)
+      .map((binding) => ({ file: binding.file, classDef: binding.classDef })),
+    ...project
+      .getClassDefLiterals(isCancelled)
+      .map((literal) => ({ file: literal.file, classDef: literal.classDef })),
+  ];
+  for (const { file, classDef } of sources) {
+    if (isCancelled?.()) return [];
     if (classDef?.targetPath === targetPath && classDef.pathRange) {
       locations.push(locationAt(file, classDef.pathRange));
     }
-  };
-  for (const binding of project.getModuleBindings(isCancelled)) {
-    if (isCancelled?.()) return [];
-    add(binding.file, binding.classDef);
-  }
-  for (const literal of project.getClassDefLiterals(isCancelled)) {
-    if (isCancelled?.()) return [];
-    add(literal.file, literal.classDef);
   }
   return dedupeLocations(locations);
 }
@@ -649,6 +655,28 @@ function propertyResolutionDefinitionLocations(
   );
 }
 
+function exportedId(field: ExportedFieldBinding): string {
+  return `${field.file.path}|${field.range.start}|${field.range.end}`;
+}
+
+function exportedFieldResolution(
+  fields: ExportedFieldBinding[],
+): ChainSegmentResolution {
+  return {
+    core: false,
+    modules: [],
+    getters: [],
+    setters: [],
+    exportedFields: fields,
+    fields: [],
+    unresolvedFields: [],
+    hashKeys: [],
+    methods: [],
+    explicit: false,
+    types: [],
+  };
+}
+
 function resolutionMatches(
   project: ProjectIndex,
   clicked: ReturnType<ProjectIndex['resolveVariablePropertySegment']>,
@@ -852,6 +880,26 @@ function collectResolutionReferences(
       if (!candidate || !resolutionMatches(project, resolution, candidate)) continue;
       locations.push(locationAt(file, call.receiverRange));
     }
+    if (resolution.exportedFields.length > 0) {
+      const exportedIds = new Set(resolution.exportedFields.map(exportedId));
+      const matchesExported = (target: StaticFieldTarget | undefined): boolean =>
+        target?.origin === 'project' &&
+        target.exportedFields.some((field) => exportedIds.has(exportedId(field)));
+      const visitStatic = (occurrence: StaticFieldOccurrence, range: Range): void => {
+        if (occurrence.dynamic || !occurrence.fieldName) return;
+        if (project.isDynamicOffset(file, occurrence.range.start)) return;
+        if (!matchesExported(project.resolveStaticField(file, occurrence))) return;
+        locations.push(locationAt(file, range));
+      };
+      for (const occurrence of file.parse.symbols.staticFields) {
+        if (!occurrence.fieldRange) continue;
+        visitStatic(occurrence, occurrence.fieldRange);
+      }
+      for (const occurrence of file.parse.symbols.variables) {
+        const synthetic = project.staticFieldFromClassVariable(file, occurrence);
+        if (synthetic?.fieldRange) visitStatic(synthetic, synthetic.fieldRange);
+      }
+    }
   }
   return dedupeLocations(locations);
 }
@@ -964,6 +1012,19 @@ function staticFieldReferencesAt(
   }
   const target = project.resolveStaticField(file, hit.occurrence);
   if (!target) return [];
+  if (
+    target.origin === 'project' &&
+    target.exportedFields.length > 0 &&
+    target.assignments.length === 0
+  ) {
+    return collectResolutionReferences(
+      project,
+      undefined,
+      exportedFieldResolution(target.exportedFields),
+      includeDeclaration,
+      isCancelled,
+    );
+  }
   const locations: TextRangeLocation[] = [];
   const sites = project.findStaticFieldOccurrences(target, isCancelled);
   if (isCancelled?.()) return [];
@@ -991,10 +1052,16 @@ function staticFieldReferencesAt(
           isCancelled,
         ),
       );
-    } else if (includeDeclaration) {
-      for (const field of target.exportedFields) {
-        locations.push(locationAt(field.file, field.range));
-      }
+    } else if (target.exportedFields.length > 0) {
+      locations.push(
+        ...collectResolutionReferences(
+          project,
+          undefined,
+          exportedFieldResolution(target.exportedFields),
+          includeDeclaration,
+          isCancelled,
+        ),
+      );
     }
   }
   return locations;

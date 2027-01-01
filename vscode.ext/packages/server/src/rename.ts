@@ -164,12 +164,8 @@ function propertyFromResolution(
   };
 }
 
-function exportedFieldMatches(
-  field: ExportedFieldBinding,
-  className: string,
-  fieldName: string,
-): boolean {
-  return field.className === className && field.fieldName === fieldName;
+function exportedBindingKey(field: ExportedFieldBinding): string {
+  return `${field.file.path}|${field.range.start}|${field.range.end}`;
 }
 
 function exportedFieldNameRange(binding: ExportedFieldBinding): Range {
@@ -983,9 +979,14 @@ function collectFieldEdits(
     seen.add(key);
     edits.push({ file, range, newText: newName });
   };
+  const exportedDeclarations = exportedTarget
+    ? project.getExportedFieldDeclarations(className, fieldName)
+    : [];
+  const exportedKeys = new Set(exportedDeclarations.map(exportedBindingKey));
   if (exportedTarget) {
-    const binding = project.getExportedFieldDeclaration(className, fieldName);
-    if (binding) add(binding.file, exportedFieldNameRange(binding));
+    for (const binding of exportedDeclarations) {
+      add(binding.file, exportedFieldNameRange(binding));
+    }
   } else {
     for (const declaration of project.getOrmFieldDeclarations(isCancelled)) {
       if (isCancelled?.()) return [];
@@ -996,7 +997,7 @@ function collectFieldEdits(
   }
   const exportedMatch = (resolution: ChainSegmentResolution): boolean =>
     resolution.exportedFields.some((field) =>
-      exportedFieldMatches(field, className, fieldName),
+      exportedKeys.has(exportedBindingKey(field)),
     );
   const fieldMatch = (resolution: ChainSegmentResolution): boolean =>
     exportedTarget
@@ -1082,7 +1083,11 @@ function collectFieldEdits(
       visitStaticFieldUses(project, file, (name, target, range) => {
         if (name !== fieldName) return;
         if (!target || target.origin !== 'project') return;
-        if (target.className !== className || target.exportedFields.length === 0) return;
+        if (
+          !target.exportedFields.some((field) => exportedKeys.has(exportedBindingKey(field)))
+        ) {
+          return;
+        }
         add(file, range);
       });
     }
