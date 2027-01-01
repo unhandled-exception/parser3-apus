@@ -13,6 +13,7 @@
 | [0006-base64-signed-overflow.patch](./0006-base64-signed-overflow.patch) | Исправление переполнения signed int и выбора алфавита при декодировании base64 | [0006-base64-signed-overflow.md](./0006-base64-signed-overflow.md) | [0006-base64-signed-overflow.textile](./0006-base64-signed-overflow.textile) |
 | [0007-name2lang-race.patch](./0007-name2lang-race.patch) | Гонка ленивой инициализации таблицы имён taint-языков при параллельных запросах | [0007-name2lang-race.md](./0007-name2lang-race.md) | [0007-name2lang-race.textile](./0007-name2lang-race.textile) |
 | [0008-untaint-empty-cord.patch](./0008-untaint-empty-cord.patch) | Пустой результат экранирования в untaint превращался в невалидный CORD | [0008-untaint-empty-cord.md](./0008-untaint-empty-cord.md) | [0008-untaint-empty-cord.textile](./0008-untaint-empty-cord.textile) |
+| [0009-change-case-utf8-bounds.patch](./0009-change-case-utf8-bounds.patch) | Выход за границы буфера в change_case_UTF8 на обрезанном UTF-8 | [0009-change-case-utf8-bounds.md](./0009-change-case-utf8-bounds.md) | [0009-change-case-utf8-bounds.textile](./0009-change-case-utf8-bounds.textile) |
 
 ## История
 
