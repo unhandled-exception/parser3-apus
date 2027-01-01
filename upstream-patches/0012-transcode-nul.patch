@@ -1,4 +1,4 @@
-From 34e904ff0bdea6a9616e9b32843dae9df37e5479 Mon Sep 17 00:00:00 2001
+From 0fbc452b3c6a3f95793c6493e5e9eb164108b919 Mon Sep 17 00:00:00 2001
 From: Oleg Volchkov <oleg@volchkov.net>
 Date: Fri, 1 Jan 2027 21:12:36 +0300
 Subject: [PATCH] string: handle NUL in Charset::transcode and escape safely
@@ -16,14 +16,16 @@ before writing replacements in transcodeToUTF8() and report -1 when
 the output buffer is exhausted. NUL in UTF-8 -> single-byte charsets
 stays byte 0 (ASCII passthrough); in single-byte -> UTF-8 it uses the
 charset table replacement '?'; escape/escape_JSON process NUL with the
-existing '?' replacement and keep the tail. Valid UTF-8 and non-NUL
-output stay unchanged.
+existing '?' replacement and keep the tail. calc_JSON_escaped_length*()
+no longer treats the NUL replacement '?' as a two-byte JSON escape,
+so the JSON length pre-calculation equals the actual output for NUL.
+Valid UTF-8 and non-NUL output stay unchanged.
 ---
- src/main/pa_charset.C | 11 +++++++----
- 1 file changed, 7 insertions(+), 4 deletions(-)
+ src/main/pa_charset.C | 13 ++++++++-----
+ 1 file changed, 8 insertions(+), 5 deletions(-)
 
 diff --git a/src/main/pa_charset.C b/src/main/pa_charset.C
-index b0e66a3..692c857 100644
+index b0e66a3..a7a92b9 100644
 --- a/src/main/pa_charset.C
 +++ b/src/main/pa_charset.C
 @@ -328,6 +328,8 @@ static int transcodeToUTF8(const XMLByte* srcData, int& srcLen, XMLByte *toFill,
@@ -79,6 +81,15 @@ index b0e66a3..692c857 100644
  		return 0;
  
  	firstByte=*srcPtr++;
+@@ -671,7 +674,7 @@ String& Charset::escape(const String& src, const Charset& source_charset) {
+ }
+ 
+ inline bool need_json_escape(unsigned char c){
+-	return strchr("\n\"\\/\t\r\b\f", c)!=0;
++	return c && strchr("\n\"\\/\t\r\b\f", c)!=0;
+ }
+ 
+ size_t Charset::calc_JSON_escaped_length_UTF8(XMLByte* src, size_t src_length){
 -- 
 2.98.0
 

@@ -896,7 +896,8 @@ def sql_quotes_balanced(data: bytes) -> bool:
     return True
 
 
-def valid_percent_output(data: bytes) -> bool:
+def valid_percent_output(data: bytes, allow_question_mark: bool = False) -> bool:
+    safe = "*@-_+./?" if allow_question_mark else "*@-_+./"
     i = 0
     while i < len(data):
         c = data[i]
@@ -910,7 +911,7 @@ def valid_percent_output(data: bytes) -> bool:
                 i += 6
                 continue
             return False
-        if c > 127 or not (chr(c).isalnum() or chr(c) in "*@-_+./"):
+        if c > 127 or not (chr(c).isalnum() or chr(c) in safe):
             return False
         i += 1
     return True
@@ -967,12 +968,19 @@ def check_escaped_language(base_lang: str, text: str, output: bytes, input_bytes
     return f"unknown language {lang}"
 
 
-def check_nul_preservation(lang: str, input_bytes: bytes, output: bytes) -> str | None:
+def check_nul_preservation(lang: str, input_bytes: bytes, output: bytes,
+                           allow_nul_replacement: bool = False) -> str | None:
     if b"\x00" not in input_bytes:
         return None
     base_lang = base_language(lang)
-    if base_lang == "json" and b"\\u0000" not in output.lower():
-        return "NUL is not escaped in JSON output"
+    if base_lang == "json":
+        escaped = b"\\u0000" in output.lower()
+        replaced = (
+            allow_nul_replacement
+            and output.count(b"?") >= input_bytes.count(b"?") + input_bytes.count(b"\x00")
+        )
+        if not (escaped or replaced):
+            return "NUL is not escaped in JSON output"
     if base_lang == "xml" and b"!" not in output:
         return "NUL is not escaped in XML output"
     if base_lang == "file-spec" and b"_00" not in output:
@@ -987,7 +995,8 @@ def check_nul_preservation(lang: str, input_bytes: bytes, output: bytes) -> str 
     return None
 
 
-def validate_language(lang: str, input_bytes: bytes, output: bytes) -> str | None:
+def validate_language(lang: str, input_bytes: bytes, output: bytes,
+                      allow_nul_replacement: bool = False) -> str | None:
     if lang in ("as-is", "clean", "tainted"):
         return None if output == input_bytes else f"output differs from input for {lang}"
     if lang == "optimized-as-is":
@@ -995,7 +1004,7 @@ def validate_language(lang: str, input_bytes: bytes, output: bytes) -> str | Non
             return bytes(b for b in data if b not in b" \t\r\n")
         if strip_ws(output) != strip_ws(input_bytes):
             return "optimized-as-is changed non-whitespace data"
-        return check_nul_preservation(lang, input_bytes, output)
+        return check_nul_preservation(lang, input_bytes, output, allow_nul_replacement)
     base_lang = base_language(lang)
     if base_lang == "sql":
         return "SQL output is unexpected without connection"
@@ -1008,7 +1017,7 @@ def validate_language(lang: str, input_bytes: bytes, output: bytes) -> str | Non
     result = check_escaped_language(base_lang, text, output, input_bytes, lang)
     if result:
         return result
-    return check_nul_preservation(lang, input_bytes, output)
+    return check_nul_preservation(lang, input_bytes, output, allow_nul_replacement)
 
 
 def validate_path_fullpath(mode: str, input_bytes: bytes, output: bytes) -> str | None:
@@ -1075,7 +1084,8 @@ def validate_oracle_record(record: dict, path_mode: str | None = None) -> str | 
                 if csi >= len(CHARSETS):
                     return "malformed client-charset tag"
                 client_lang = CLIENT_LANGUAGES[li]
-                return validate_language(client_lang, input_bytes, output)
+                allow_replacement = CHARSETS[csi][0] != "UTF-8"
+                return validate_language(client_lang, input_bytes, output, allow_replacement)
             except (ValueError, IndexError):
                 return None
         return "malformed client-charset tag"
@@ -1104,7 +1114,7 @@ def validate_cookie_headers(cookies: dict[str, bytes], header_lines: list[bytes]
         value = cookies[name]
         if b"|duplicate|" in value:
             findings.append(f"duplicate Set-Cookie for {name}")
-        elif not valid_percent_output(value):
+        elif not valid_percent_output(value, allow_question_mark=(name == "diff2")):
             findings.append(f"unsafe Set-Cookie value for {name}: {value!r}")
     return findings
 
