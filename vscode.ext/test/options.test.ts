@@ -647,3 +647,99 @@ describe('braced option boundary', () => {
     expect([...commentedInside.commentedKeys]).toContain('fields');
   });
 });
+
+describe('hash.fields pseudo-property guards', () => {
+  it('opens only unguarded direct hash::create/union/add with param.fields and honors guard forms', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const filePath = write(
+      dir,
+      'fields.p',
+      [
+        '@CLASS',
+        'FieldsGuard',
+        '@OPTIONS',
+        'locals',
+        '',
+        '@link[aAction;aOptions]',
+        '  $lArgs[^hash::create[$aOptions.fields]]',
+        '  $result[ok]',
+        '',
+        '@guardedSquare[aOptions]',
+        '  ^if(^aOptions.contains[fields]){',
+        '    $l[^hash::create[$aOptions.fields]]',
+        '  }',
+        '  $result[ok]',
+        '',
+        '@guardedRound[aOptions]',
+        '  ^if(^aOptions.contains("fields")){',
+        '    $l[^hash::create[$aOptions.fields]]',
+        '  }',
+        '  $result[ok]',
+        '',
+        '@guardedAlias[aOptions]',
+        '  $lOpts[$aOptions]',
+        '  $l[^hash::create[$aOptions.fields]]',
+        '  ^if(^lOpts.contains[fields]){ $result[ok] }',
+        '',
+        '@guardedAliasReverse[aOptions]',
+        '  $lB[$lA]',
+        '  $lA[$aOptions]',
+        '  $l[^hash::create[$aOptions.fields]]',
+        '  ^if(^lB.contains[fields]){ $result[ok] }',
+        '',
+        '@spaceSquare[aOptions]',
+        '  ^if(^aOptions.contains[ fields ]){',
+        '    $l[^hash::create[$aOptions.fields]]',
+        '  }',
+        '  $result[ok]',
+        '',
+        '@quotedSquare[aOptions]',
+        '  ^if(^aOptions.contains["fields"]){',
+        '    $l[^hash::create[$aOptions.fields]]',
+        '  }',
+        '  $result[ok]',
+        '',
+        '@callForm[aOptions]',
+        '  $result[^sink[^hash::create[$aOptions.fields]]]',
+        '',
+        '@unionForm[aOptions]',
+        '  $l[^hash::union[$aOptions.fields]]',
+        '  $result[ok]',
+        '',
+        '@aliasReceiver[aOptions]',
+        '  $lOpts[$aOptions]',
+        '  $l[^hash::create[$lOpts.fields]]',
+        '  $result[ok]',
+        '',
+        '@plainRead[aOptions]',
+        '  $result[$aOptions.fields]',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const project = ws.getProjects()[0]!;
+    const file = project.getFile(filePath)!;
+    const model = (name: string) => {
+      const found = file.parse.symbols.methods.find((m) => m.name === name);
+      expect(found).toBeDefined();
+      return resolveOptionSet(project, { file, method: found! }, name === 'link' ? 1 : 0);
+    };
+    expect(model('link').open).toBe(true);
+    expect(model('callForm').open).toBe(true);
+    expect(model('unionForm').open).toBe(true);
+    expect(model('spaceSquare').open).toBe(true);
+    expect(model('quotedSquare').open).toBe(true);
+    expect(model('aliasReceiver').open).toBe(false);
+    expect([...model('aliasReceiver').keys.keys()]).toEqual(['fields']);
+    expect(model('plainRead').open).toBe(false);
+    expect([...model('plainRead').keys.keys()]).toEqual(['fields']);
+    for (const name of ['guardedSquare', 'guardedRound', 'guardedAlias', 'guardedAliasReverse']) {
+      const set = model(name);
+      expect(set.open, name).toBe(false);
+      expect([...set.keys.keys()], name).toEqual(['fields']);
+    }
+  });
+});

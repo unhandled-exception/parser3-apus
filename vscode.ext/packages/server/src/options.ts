@@ -635,6 +635,36 @@ function commentedOptionKeys(
   return keys;
 }
 
+function isDirectParamFieldsArgument(text: string, paramName: string): boolean {
+  const trimmed = text.trim();
+  return (
+    trimmed === `$${paramName}.fields` ||
+    trimmed === '${' + paramName + '.fields}'
+  );
+}
+
+function isFieldsGuardCall(
+  file: IndexedFile,
+  call: CallSite,
+  names: ReadonlySet<string>,
+): boolean {
+  if (call.callSyntax !== 'method' || call.methodName !== 'contains') return false;
+  if (!call.receiverSegments || call.receiverSegments.length !== 1) return false;
+  if (!names.has(normalizeReceiver(call.receiverSegments[0]!))) return false;
+  if (call.parameters.length !== 1) return false;
+  const parameter = call.parameters[0]!;
+  if (parameter.syntax === 'square') {
+    return (
+      file.text.slice(parameter.contentRange.start, parameter.contentRange.end) === 'fields'
+    );
+  }
+  if (parameter.syntax === 'round') {
+    const value = file.text.slice(parameter.range.start, parameter.range.end).trim();
+    return value === 'fields' || value === '"fields"' || value === "'fields'";
+  }
+  return false;
+}
+
 function analyzeMethodBody(
   project: ProjectIndex,
   declaration: ProjectMethodDeclaration,
@@ -652,6 +682,7 @@ function analyzeMethodBody(
   const writes = variables.filter((variable) => variable.kind === 'write');
   const outermostWrites = outermostWriteOccurrences(writes);
   const state: MethodAnalysisState = { aliases: new Set(), result };
+  let pendingParamFieldsOpen = false;
   const trackedNames = (): Set<string> => new Set([paramName, ...state.aliases]);
   const addKey = (name: string): void => {
     if (!name || name === '$') return;
@@ -671,7 +702,8 @@ function analyzeMethodBody(
     state.result.open = true;
   };
 
-  for (let pass = 0; pass < MAX_ANALYSIS_PASSES; pass++) {
+  const maxPasses = Math.max(MAX_ANALYSIS_PASSES, variables.length + 2);
+  for (let pass = 0; pass < maxPasses; pass++) {
     let changed = false;
     const beforeAliases = state.aliases.size;
     const beforeKeys = state.result.keys.size;
@@ -738,7 +770,11 @@ function analyzeMethodBody(
           }
           continue;
         }
-        if (containsWholeReference(rhsTrim, names) || targetIsTracked) {
+        const hasParamFields = argTexts.some((text) =>
+          isDirectParamFieldsArgument(text, paramName),
+        );
+        if (hasParamFields) pendingParamFieldsOpen = true;
+        if (!hasParamFields && (containsWholeReference(rhsTrim, names) || targetIsTracked)) {
           markOpen();
         }
         continue;
@@ -751,6 +787,10 @@ function analyzeMethodBody(
         let hasUnknown = false;
         const literalKeys: string[] = [];
         for (const text of argTexts) {
+          if (isDirectParamFieldsArgument(text, paramName)) {
+            pendingParamFieldsOpen = true;
+            continue;
+          }
           if (isWholeVariableReference(text, names)) {
             hasTracked = true;
             continue;
@@ -827,12 +867,16 @@ function analyzeMethodBody(
         if (trackedReceiver.length > 1) {
           addConsumedKey(normalizeReceiver(trackedReceiver[1]!));
         } else if (call.methodName === 'contains') {
-          const argument = callParameterRanges(call)[0];
-          const text = argument ? file.text.slice(argument.start, argument.end).trim() : '';
-          if (OPTION_KEY_RE.test(text)) {
-            addConsumedKey(text);
-          } else if (text) {
-            markOpen();
+          if (isFieldsGuardCall(file, call, names)) {
+            addConsumedKey('fields');
+          } else {
+            const argument = callParameterRanges(call)[0];
+            const text = argument ? file.text.slice(argument.start, argument.end).trim() : '';
+            if (OPTION_KEY_RE.test(text)) {
+              addConsumedKey(text);
+            } else if (text) {
+              markOpen();
+            }
           }
         } else if (call.methodName) {
           addConsumedKey(call.methodName);
@@ -840,6 +884,16 @@ function analyzeMethodBody(
         continue;
       }
       if (isHashOperation(call, ['create', 'union', 'add'])) {
+        if (
+          callParameterRanges(call).some((range) =>
+            isDirectParamFieldsArgument(
+              file.text.slice(range.start, range.end),
+              paramName,
+            ),
+          )
+        ) {
+          pendingParamFieldsOpen = true;
+        }
         continue;
       }
       const argumentRanges = callParameterRanges(call);
@@ -873,6 +927,11 @@ function analyzeMethodBody(
       changed = true;
     }
     if (!changed) break;
+  }
+  if (pendingParamFieldsOpen) {
+    const finalNames = trackedNames();
+    const guarded = calls.some((call) => isFieldsGuardCall(file, call, finalNames));
+    if (!guarded) state.result.open = true;
   }
   for (const key of commentedOptionKeys(file, method, trackedNames())) {
     state.result.commentedKeys.add(key);
