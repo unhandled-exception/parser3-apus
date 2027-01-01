@@ -375,8 +375,8 @@ static const String& encode_tainted_path(const String& path) {
 	String* result=0;
 	size_t begin=0;
 	const char* cpath=path.cstr();
-	for(const char* s=cpath; *s; s++) {
-		size_t pos=s-cpath;
+	for(size_t pos=0; pos<path.length(); pos++) {
+		const char* s=cpath+pos;
 		if(need_path_encode(cpath, s) && !path.check_lang(String::L_AS_IS, pos, 1)) {
 			if(!result)
 				result=new String;
@@ -812,9 +812,9 @@ private:
 /// copy of a header text with CR and LF replaced by spaces
 char *pa_mail_header_strdup(String::C text){
 	char *result=pa_strdup(text.str, text.length);
-	for(char *c=result; *c; c++)
-		if(*c=='\r' || *c=='\n')
-			*c=' '; // can't start a new header line
+	for(size_t i=0; i<text.length; i++)
+		if(result[i]=='\r' || result[i]=='\n')
+			result[i]=' '; // can't start a new header line
 	return result;
 }
 
@@ -826,7 +826,10 @@ char *pa_mail_header_strdup(String::C text){
 	MAIL_HEADER_WHOLE: all the text is encoded if it has a char to encode [quoted parameter, display name]
 */
 const char *pa_mail_header_encode(String::C atext, Charset& charset, size_t column, Mail_header_encode_options options){
-	const char *text=pa_mail_header_strdup(atext);
+	char *text=pa_mail_header_strdup(atext);
+	for(size_t i=0; i<atext.length; i++)
+		if(!text[i])
+			text[i]='?'; // NUL can't be in a header text
 	const char *text_end=text+atext.length;
 
 	Mail_header_writer header(charset, column, (options & MAIL_HEADER_FOLD)!=0);

@@ -670,6 +670,11 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 - `as-is` (`^taint[as-is][...]`, `^untaint[as-is]{...}`) — явный bypass
   экранирования для доверенных данных (JSON, шаблоны, логи). Не применяй к
   пользовательскому вводу.
+- NUL внутри tainted-строки не обрывает untaint: HTML, HTTP-header,
+  mail-header, SQL, regex и parser-code заменяют его на `?`, JS — на `\x00`,
+  URI и cookie без charsets — на `%00`, UTF-8 JSON — на `\u0000`, XML — на `!`,
+  file-spec — на `_00`; `as-is`/`clean`/`optimized-as-is` сохраняют его как
+  есть, а `optimized-html`/`optimized-xml` используют правила HTML/XML.
 - В SQL тексте значения подставляй через `'^taint[$value]'`; `^taint[as-is][$value]`
   используй только для доверенных фрагментов. Для `L_SQL` нужен активный
   SQL-коннект; без него ошибка `untaint in SQL language failed - no connection

@@ -27,6 +27,19 @@
 
 ### Исправлено
 
+- NUL в untaint больше не обрывает строку: `CORD_ec_flush_buf()` строит CORD
+  через `CORD_from_fn()` для буфера с NUL, а ветки языков применяют
+  представление NUL по контракту #830 (JSON UTF-8 — `\u0000`, XML — `!`,
+  file-spec — `_00`, JS — `\x00`, URI и cookie без charsets — `%00`, HTML,
+  HTTP-header, mail-header, SQL, regex и parser-code — `?`,
+  `as-is`/`clean`/`optimized-as-is` сохраняют сырой NUL, а
+  `optimized-html`/`optimized-xml` используют правила HTML/XML).
+  `pa_mail_header_encode()` и
+  `pa_mail_header_strdup()` работают по длине, path safety кодирует NUL как
+  `_00` и сохраняет хвост; не-UTF-8 JSON и cookie с charsets остаются за
+  #813/#829. Обновлён `test_nul_contract`, standalone-патч
+  `0011-unescape-nul` объединён с #831, обновлены `docs/parser3-diff.md` и
+  `skills/parser3-apus` (#830).
 - `^string:unescape` и `^string:js-unescape` больше не теряют NUL и хвост
   строки: `unescape_chars()` получила out-параметр фактической длины, поэтому
   результат сохраняет байты (`A\0B`, ведущий `%00AB`) целиком;
