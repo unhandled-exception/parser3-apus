@@ -1,25 +1,50 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
+import { DIAGNOSTIC_RULE_IDS } from '../packages/server/src/diagnostics';
 
 const root = path.resolve(__dirname, '..');
 const extensionReadme = path.join(root, 'README.md');
 const serverReadme = path.join(root, 'packages', 'server', 'README.md');
 const changelogPath = path.join(root, 'CHANGELOG.md');
 
-const diagnosticRules = [
-  'undefined-local',
-  'commented-assignment',
-  'implicit-self-field',
-  'missing-locals',
-  'invalid-partial-option',
-  'option-key',
-  'untainted-html',
-  'call-vs-construct',
-  'method-doc-marker',
-  'method-doc-args',
-  'nolint-directive',
+const diagnosticRules = [...DIAGNOSTIC_RULE_IDS];
+const RUSSIAN_COUNTS = [
+  'ноль',
+  'один',
+  'два',
+  'три',
+  'четыре',
+  'пять',
+  'шесть',
+  'семь',
+  'восемь',
+  'девять',
+  'десять',
+  'одиннадцать',
+  'двенадцать',
 ];
+const ENGLISH_COUNTS = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+];
+const builtinCatalog = JSON.parse(
+  fs.readFileSync(path.join(root, 'packages', 'catalog', 'src', 'builtin.json'), 'utf8'),
+) as { sqlRules?: Array<{ id: string }> };
+const builtinSqlRuleIds = uniqueSorted(
+  (builtinCatalog.sqlRules ?? []).map((rule) => rule.id),
+);
 
 const README_MIN_LINES = 180;
 const README_MAX_LINES = 322;
@@ -132,6 +157,24 @@ describe('documentation policy', () => {
       expect(russian).toContain(`| \`${rule}\` |`);
       expect(english).toContain(`| \`${rule}\` |`);
     }
+    const documentedRuleSettings = (block: string): string[] =>
+      uniqueSorted(
+        [...block.matchAll(/^\| `parser3-apus\.diagnostics\.([^`]+)` \|/gm)]
+          .map((match) => match[1]!)
+          .filter((id) => id !== 'method-doc-marker-class-prefixes'),
+      );
+    expect(documentedRuleSettings(russian)).toEqual(uniqueSorted(diagnosticRules));
+    expect(documentedRuleSettings(english)).toEqual(uniqueSorted(diagnosticRules));
+    expect(russian).toContain(`${RUSSIAN_COUNTS[diagnosticRules.length]} правил настраиваются`);
+    expect(english).toContain(`${ENGLISH_COUNTS[diagnosticRules.length]} rules are configured`);
+    const documentedSqlIds = (block: string): string[] =>
+      uniqueSorted(
+        [...block.matchAll(/`((?:parser3|parser-ru|pf2)\.[a-z0-9.-]+)`/g)].map(
+          (match) => match[1]!,
+        ),
+      );
+    expect(documentedSqlIds(russian)).toEqual(builtinSqlRuleIds);
+    expect(documentedSqlIds(english)).toEqual(builtinSqlRuleIds);
     expect(russian).toContain('| Зона | Где ставить |');
     expect(english).toContain('| Zone | Where to place |');
     expect(russian).toContain('`# nolint: undefined-local, option-key`');
@@ -163,6 +206,14 @@ describe('documentation policy', () => {
     for (const rule of diagnosticRules) {
       expect(server).not.toContain(`\`${rule}\``);
     }
+  });
+
+  it('keeps the server README diagnostic rule count in sync with the code', () => {
+    const server = fs.readFileSync(serverReadme, 'utf8');
+    const countWord = RUSSIAN_COUNTS[diagnosticRules.length];
+    expect(countWord).toBeDefined();
+    expect(server).toContain(`все ${countWord} настраиваемых`);
+    expect(server).not.toContain('все девять настраиваемых');
   });
 
   it('keeps one changelog for the extension and its embedded language server', () => {

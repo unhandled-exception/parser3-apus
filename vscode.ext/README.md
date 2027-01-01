@@ -242,9 +242,9 @@ SQL-контекстах; автоматические диагностики о
 путь шаблона) продолжают разрешаться. В multi-root workspace `.gitignore`
 действует отдельно в каждой папке.
 
-Каталог включает встроенные SQL-контексты `parser3.builtin.sql`,
-`parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
-`pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context`,
+Каталог включает встроенные SQL-контексты `parser3.builtin.sql`, `parser-ru.sql-library`,
+`parser-ru.sql-library-legacy`, `pf2.sql-connection`, `pf2.sql-orm-options`, `pf2.sql-orm-options-string`,
+`pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context`, `pf2.sql-orm-options-field-expression`,
 `parser3.apply-taint-sql`, `pf2.sql-method-bodies`, опциональные слои `user` и
 `project` и осторожную эвристику, включённую по умолчанию (отключается
 `settings.sql.heuristic.enabled: false`). Правила `method-body` считают
@@ -568,9 +568,9 @@ Lint File still checks it. Explicit references (`@USE`, `^use`, `classDef`,
 template paths) still resolve. In a multi-root workspace, `.gitignore` applies
 separately to each folder.
 
-The catalog includes built-in SQL contexts `parser3.builtin.sql`,
-`parser-ru.sql-library`, `pf2.sql-connection`, `pf2.sql-orm-options`,
-`pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context`,
+The catalog includes built-in SQL contexts `parser3.builtin.sql`, `parser-ru.sql-library`,
+`parser-ru.sql-library-legacy`, `pf2.sql-connection`, `pf2.sql-orm-options`, `pf2.sql-orm-options-string`,
+`pf2.sql-orm-aggregate`, `pf2.sql-orm-select`, `pf2.sql-as-context`, `pf2.sql-orm-options-field-expression`,
 `parser3.apply-taint-sql`, `pf2.sql-method-bodies`, optional `user` and `project`
 layers, and a conservative heuristic enabled by default (disable it with
 `settings.sql.heuristic.enabled: false`). `method-body` rules treat bodies of
