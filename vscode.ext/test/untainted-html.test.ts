@@ -200,6 +200,7 @@ describe('untainted-html diagnostic', () => {
       [null, '  <div>^Foo:switch[^json:string[$aData]]</div>'],
       ['$lRaw', '  ^lObj.switch[$lRaw]'],
       [null, '  ^lObj.case[^json:string[$aData]]'],
+      [null, '  ^if(^string:trim[^json:string[$aData]]){ok}'],
     ] as const;
     for (const [assignment, usage] of cases) {
       const text = [
@@ -213,6 +214,24 @@ describe('untainted-html diagnostic', () => {
       expect(diagnostics[0]?.code).toBe('untainted-html');
       expect(diagnostics[0]?.range.start.line).toBe(1);
     }
+  });
+
+  it('suppresses switch/case square conditions in non-template HTML strings', () => {
+    const text = [
+      '@CLASS',
+      'Page',
+      '@OPTIONS',
+      'locals',
+      '@run[aData]',
+      '  $lRaw[^json:string[$aData]]',
+      '  $result[<div>$out[^switch[$lRaw]]</div>]',
+      '  $result2[<div>$out[^switch[^json:string[$aData]]]</div>]',
+      '  $result3[<div>$out[^case[1]{^json:string[$aData]}]</div>]',
+      '',
+    ].join('\n');
+    const diagnostics = diagnose(text, 'snippet.p');
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]?.range.start.line).toBe(8);
   });
 
   it('still treats ordinary call arguments as potential output', () => {

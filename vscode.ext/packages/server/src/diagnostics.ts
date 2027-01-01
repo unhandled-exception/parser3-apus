@@ -1896,13 +1896,14 @@ function isJsonStringCall(call: CallSite): boolean {
   );
 }
 
-function isConditionCallArgument(call: CallSite, range: Range): boolean {
-  if (
+function isRoundConditionArgument(call: CallSite, range: Range): boolean {
+  return (
     CONTROL_FLOW_CALLS.has(call.methodName) &&
     isInsideCallArgument(call, range, 'round')
-  ) {
-    return true;
-  }
+  );
+}
+
+function isSwitchCaseSquareArgument(call: CallSite, range: Range): boolean {
   return (
     call.receiverKind === 'main' &&
     call.callSyntax === 'main' &&
@@ -1911,12 +1912,30 @@ function isConditionCallArgument(call: CallSite, range: Range): boolean {
   );
 }
 
-function isInsideConditionCallArgument(parsed: ParseResult, range: Range): boolean {
+function isInsideSwitchCaseSquareArgument(parsed: ParseResult, range: Range): boolean {
   for (const call of parsed.symbols.calls) {
     if (call.range.start > range.start || call.range.end < range.end) continue;
-    if (isConditionCallArgument(call, range)) return true;
+    if (isSwitchCaseSquareArgument(call, range)) return true;
   }
   return false;
+}
+
+function enclosingCallForRange(parsed: ParseResult, range: Range): CallSite | undefined {
+  let best: CallSite | undefined;
+  for (const call of parsed.symbols.calls) {
+    if (call.range.start > range.start || call.range.end < range.end) continue;
+    if (call.range.start === range.start && call.range.end === range.end) continue;
+    if (!best || call.range.end - call.range.start < best.range.end - best.range.start) {
+      best = call;
+    }
+  }
+  return best;
+}
+
+function isInsideDirectConditionArgument(parsed: ParseResult, range: Range): boolean {
+  const enclosing = enclosingCallForRange(parsed, range);
+  if (enclosing && isRoundConditionArgument(enclosing, range)) return true;
+  return isInsideSwitchCaseSquareArgument(parsed, range);
 }
 
 function isHtmlTaintCall(call: CallSite): boolean {
@@ -2013,7 +2032,6 @@ function readIsInsideSuppressingCall(
   parsed: ParseResult,
   occurrence: VariableOccurrence,
 ): boolean {
-  if (isInsideConditionCallArgument(parsed, occurrence.range)) return true;
   for (const call of parsed.symbols.calls) {
     if (call.range.start > occurrence.range.start || call.range.end < occurrence.range.end) {
       continue;
@@ -2021,6 +2039,8 @@ function readIsInsideSuppressingCall(
     if (isHtmlTaintCall(call) && isInsideCallArgument(call, occurrence.range)) {
       return true;
     }
+    if (isRoundConditionArgument(call, occurrence.range)) return true;
+    if (isSwitchCaseSquareArgument(call, occurrence.range)) return true;
   }
   return false;
 }
@@ -2101,7 +2121,7 @@ function untaintedHtmlDiagnostics(
     const message = untaintedHtmlMessage(
       text.slice(callRange.start, callRange.end),
     );
-    if (isInsideConditionCallArgument(parsed, call.range)) continue;
+    if (isInsideDirectConditionArgument(parsed, call.range)) continue;
     const write = enclosingWriteForCall(parsed, call);
     if (write) {
       const method = parsed.enclosingMethod(call.range.start);
