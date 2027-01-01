@@ -406,6 +406,11 @@ size_t CORD_str(CORD x, size_t start, CORD s, size_t xlen)
     }
 }
 
+static char CORD_ec_buf_char(size_t i, void * client_data)
+{
+    return ((const char *)client_data)[i];
+}
+
 void CORD_ec_flush_buf(CORD_ec x)
 {
     register size_t len = x[0].ec_bufptr - x[0].ec_buf;
@@ -416,7 +421,12 @@ void CORD_ec_flush_buf(CORD_ec x)
     if (s == 0) OUT_OF_MEMORY;
     memcpy(s, x[0].ec_buf, len);
     s[len] = '\0';
-    x[0].ec_cord = CORD_cat_char_star(x[0].ec_cord, s, len);
+    if (*s) {
+        x[0].ec_cord = CORD_cat_char_star(x[0].ec_cord, s, len);
+    } else {
+        CORD chunk = CORD_from_fn(CORD_ec_buf_char, s, len);
+        x[0].ec_cord = x[0].ec_cord ? CORD_cat(x[0].ec_cord, chunk) : chunk;
+    }
     x[0].ec_bufptr = x[0].ec_buf;
 }
 

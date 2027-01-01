@@ -255,10 +255,14 @@ void VCookie::refill(){
 	do {
 		if(char *attribute=search_stop(current, '='))
 			if(char *meaning=search_stop(current, ';')) {
+				size_t attribute_length=0;
+				const char* unescaped_attribute=unescape_chars(attribute, strlen(attribute), &fcharsets.source(), UNESCAPE_JS, &attribute_length);
+				size_t meaning_length=0;
+				const char* unescaped_meaning=unescape_chars(meaning, strlen(meaning), &fcharsets.source(), UNESCAPE_JS, &meaning_length);
 				const String& sattribute=
-					*new String(unescape_chars(attribute, strlen(attribute), &fcharsets.source(), UNESCAPE_JS), String::L_TAINTED);
+					*new String(pa_body_from_chars(unescaped_attribute, attribute_length), String::L_TAINTED);
 				const String& smeaning=
-					*new String(unescape_chars(meaning, strlen(meaning), &fcharsets.source(), UNESCAPE_JS), String::L_TAINTED);
+					*new String(pa_body_from_chars(unescaped_meaning, meaning_length), String::L_TAINTED);
 				before.put(sattribute, new VString(smeaning));
 
 				//if(sattribute == "test_js") throw Exception(0, 0, "'%s' '%s'", meaning, smeaning.cstr());

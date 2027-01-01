@@ -92,7 +92,13 @@ char *rsplit(char *string, const char *delims);
 
 // UNESCAPE_PLUS: '+' is a space, as in the form data; UNESCAPE_JS: \uXXXX is decoded as well as %uXXXX
 enum Unescape_options { UNESCAPE_DEFAULT=0, UNESCAPE_PLUS=1, UNESCAPE_JS=2 };
-char* unescape_chars(const char* cp, int len, Charset* client_charset, Unescape_options options);
+/// unescapes chars and stores the result length (including embedded NUL bytes) into out_length when it is not null;
+/// the result is also zero-terminated at out_length
+char* unescape_chars(const char* cp, int len, Charset* client_charset, Unescape_options options, size_t* out_length);
+
+/// builds a String body from bytes of the given length, keeping embedded and leading NUL bytes in a CORD;
+/// data must stay alive as long as the resulting body (function-backed CORD keeps a pointer to it)
+String::Body pa_body_from_chars(const char* data, size_t length);
 
 char *search_stop(char*& current, char cstop_at);
 

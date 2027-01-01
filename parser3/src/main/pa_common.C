@@ -223,8 +223,18 @@ enum EscapeState {
 	EscapeUnicode
 };
 
+static char pa_cord_char(size_t index, void* client) {
+	return static_cast<const char*>(client)[index];
+}
+
+String::Body pa_body_from_chars(const char* data, size_t length) {
+	if(!length)
+		return String::Body();
+	return String::Body(CORD_from_fn(pa_cord_char, const_cast<char*>(data), length));
+}
+
 // @todo prescan for reduce required size (unescaped sting in 1 byte charset requires less memory usually)
-char* unescape_chars(const char* cp, int len, Charset* charset, Unescape_options options){
+char* unescape_chars(const char* cp, int len, Charset* charset, Unescape_options options, size_t* out_length){
 	bool js=(options & UNESCAPE_JS)!=0;
 	char* s=new(PointerFreeGC) char[len+1]; // must be enough (%uXXXX==6 bytes, max utf-8 char length==6 bytes)
 	XMLByte* dst=(XMLByte *)s;
@@ -298,6 +308,8 @@ char* unescape_chars(const char* cp, int len, Charset* charset, Unescape_options
 		srcPos++;
 	}
 
+	if(out_length)
+		*out_length=dst-(XMLByte *)s;
 	*dst=0; // zero-termination
 	return s;
 }
@@ -431,7 +443,7 @@ char* canonical_path(const char* apath) {
 }
 
 char* uri_to_path(const char* uri) {
-	return canonical_path(unescape_chars(uri, strcspn(uri, "?"), &pa_UTF8_charset, UNESCAPE_DEFAULT));
+	return canonical_path(unescape_chars(uri, strcspn(uri, "?"), &pa_UTF8_charset, UNESCAPE_DEFAULT, 0));
 }
 
 size_t strpos(const char *str, const char *substr) {

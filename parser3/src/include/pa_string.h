@@ -416,7 +416,9 @@ public:
 			string_length = length();
 			if(string_length){
 				const char *result=CORD_to_const_char_star(body, string_length);
-				const_cast<Body*>(this)->body=(CORD)result;
+				// a flat CORD cannot hold NUL bytes, so keep the original node when the flat copy contains any
+				if(CORD_IS_STRING(body) || !memchr(result, 0, string_length))
+					const_cast<Body*>(this)->body=(CORD)result;
 				return result;
 			}
 #endif

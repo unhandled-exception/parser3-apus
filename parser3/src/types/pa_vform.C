@@ -149,7 +149,7 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
 					imap.put(String("x"), new VInt(x));
 					imap.put(String("y"), new VInt(y));
 				} else { // ?qtail
-					AppendFormEntry("qtail", data+start, length-start, client_charset);
+					AppendFormEntry("qtail", strlen("qtail"), data+start, length-start, client_charset);
 				}
 				// cut tail
 				length=pos;
@@ -175,9 +175,17 @@ void VForm::ParseFormInput(const char* data, size_t length, Charset* client_char
 				break;
 			}
 
-		const char* attr=(aftereq>start)?unescape_chars(data+start, aftereq-1-start, &r.charsets.client(), UNESCAPE_PLUS):"nameless";
-		char *value=unescape_chars(data+aftereq, finish-aftereq, &r.charsets.client(), UNESCAPE_PLUS);
-		AppendFormEntry(attr, value, strlen(value), client_charset);
+		const char* attr;
+		size_t attr_length;
+		if(aftereq>start) {
+			attr=unescape_chars(data+start, aftereq-1-start, &r.charsets.client(), UNESCAPE_PLUS, &attr_length);
+		} else {
+			attr="nameless";
+			attr_length=strlen(attr);
+		}
+		size_t value_length=0;
+		char *value=unescape_chars(data+aftereq, finish-aftereq, &r.charsets.client(), UNESCAPE_PLUS, &value_length);
+		AppendFormEntry(attr, attr_length, value, value_length, client_charset);
 	}
 }
 
@@ -224,7 +232,7 @@ void VForm::ParseMimeInput(
 						fName,
 						client_charset);
 				} else {
-					AppendFormEntry(attr,
+					AppendFormEntry(attr, strlen(attr),
 						valueSize? &dataStart[headerSize+1]: "",
 						valueSize,
 						client_charset);
@@ -270,14 +278,15 @@ void VForm::AppendFormFileEntry(const char* cname_cstr,
 	}
 }
 
-void VForm::AppendFormEntry(const char* cname_cstr, const char* raw_cvalue_ptr, const size_t raw_cvalue_size, Charset* client_charset) {
-	const String& sname=*new String(transcode(cname_cstr, strlen(cname_cstr), client_charset));
+void VForm::AppendFormEntry(const char* cname_cstr, const size_t cname_size, const char* raw_cvalue_ptr, const size_t raw_cvalue_size, Charset* client_charset) {
+	String::C sname_c=transcode(cname_cstr, cname_size, client_charset);
+	const String& sname=*new String(pa_body_from_chars(sname_c.str, sname_c.length), String::L_CLEAN);
 
-	const char* premature_zero_pos=(const char* )memchr(raw_cvalue_ptr, 0, raw_cvalue_size);
-	size_t cvalue_size=premature_zero_pos ? premature_zero_pos - (const char* )raw_cvalue_ptr : raw_cvalue_size;
-	char *cvalue_ptr=pa_strdup(raw_cvalue_ptr, cvalue_size);
+	char *cvalue_ptr=pa_strdup(raw_cvalue_ptr, raw_cvalue_size);
+	size_t cvalue_size=raw_cvalue_size;
 	fix_line_breaks(cvalue_ptr, cvalue_size);
-	String& string=*new String(transcode(cvalue_ptr, cvalue_size, client_charset), String::L_TAINTED);
+	String::C svalue_c=transcode(cvalue_ptr, cvalue_size, client_charset);
+	String& string=*new String(pa_body_from_chars(svalue_c.str, svalue_c.length), String::L_TAINTED);
 	Value *value=new VString(string);
 
 	// tables

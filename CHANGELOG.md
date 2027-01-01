@@ -27,6 +27,18 @@
 
 ### Исправлено
 
+- `^string:unescape` и `^string:js-unescape` больше не теряют NUL и хвост
+  строки: `unescape_chars()` получила out-параметр фактической длины, поэтому
+  результат сохраняет байты (`A\0B`, ведущий `%00AB`) целиком;
+  `String::Body::cstr()` не кэширует плоскую CORD-копию с NUL, а
+  `CORD_ec_flush_buf()` строит корректный CORD для буфера с ведущим NUL.
+  Вызывающие (`string.C`, `pa_vform.C`, `pa_vcookie.C`, `pa_http.C`)
+  используют длину и сохраняют NUL в значениях формы и cookie;
+  `canonical_path`/`uri_to_path()` сохраняют C-string семантику пути.
+  Добавлены golden `apus-025-string-unescape-nul`, shell-тест
+  `unit/sh/t-unescape-nul.sh`, обновлены ограничения в `docs/parser3-diff.md`,
+  standalone-патч `0011-unescape-nul`, его описания `.md`/`.textile` и строка
+  в `upstream-patches/README.md` (#831).
 - Выход за границы кэша `CORD_chars`: `cord_chars_cache` объявлен как
   `[256][15]`, а кэшировались длины 1–15, поэтому `CORD_chars(c,15)` читал и
   писал `cord_chars_cache[...][15]` за пределами массива: OOB-чтение и запись,

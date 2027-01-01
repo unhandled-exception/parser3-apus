@@ -635,10 +635,12 @@ static ArrayString* parse_cookie(Request& r, const String& cookie) {
 	do {
 		if(char *meaning=search_stop(current, ';'))
 			if(char *attribute=search_stop(meaning, '=')) {
-				const String* sname=new String(unescape_chars(attribute, strlen(attribute), &r.charsets.source(), UNESCAPE_JS), String::L_TAINTED);
-				const String* smeaning=0;
-				if(meaning)
-					smeaning=new String(unescape_chars(meaning, strlen(meaning), &r.charsets.source(), UNESCAPE_JS), String::L_TAINTED);
+				size_t name_length=0;
+				const char* unescaped_name=unescape_chars(attribute, strlen(attribute), &r.charsets.source(), UNESCAPE_JS, &name_length);
+				const String* sname=new String(pa_body_from_chars(unescaped_name, name_length), String::L_TAINTED);
+				size_t meaning_length=0;
+				const char* unescaped_meaning=unescape_chars(meaning, strlen(meaning), &r.charsets.source(), UNESCAPE_JS, &meaning_length);
+				const String* smeaning=new String(pa_body_from_chars(unescaped_meaning, meaning_length), String::L_TAINTED);
 
 				if(first_pair) {
 					// name + value
