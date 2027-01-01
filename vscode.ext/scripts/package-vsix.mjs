@@ -6,8 +6,9 @@ import path from 'path';
 import { buildVersion } from './dev-version.mjs';
 import { verifyExtensionBundle } from './verify-extension-bundle.mjs';
 import { canonicalIconAssetPath, verifyVsixFileMatches } from './verify-vsix-file.mjs';
+import { scriptRoot } from './script-root.mjs';
 
-const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const extRoot = scriptRoot(import.meta.url);
 const pkgRoot = path.join(extRoot, 'packages', 'extension');
 const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8'));
 const version = buildVersion(extRoot);

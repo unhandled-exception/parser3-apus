@@ -2,8 +2,9 @@
 import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { scriptRoot } from './script-root.mjs';
 
-const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const extRoot = scriptRoot(import.meta.url);
 const repoRoot = path.resolve(extRoot, '..');
 const version = fs.readFileSync(path.join(extRoot, 'docker', 'vscode-version.txt'), 'utf8').trim();
 const image = 'parser3-apus-vscode-test';

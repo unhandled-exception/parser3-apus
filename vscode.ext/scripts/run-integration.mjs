@@ -2,8 +2,9 @@
 import { spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import { scriptRoot } from './script-root.mjs';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = scriptRoot(import.meta.url);
 const testCli = path.join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'vscode-test.cmd' : 'vscode-test');
 if (!fs.existsSync(testCli)) {
   console.error('vscode-test CLI is missing; run npm ci first');

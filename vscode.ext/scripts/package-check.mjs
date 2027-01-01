@@ -6,8 +6,9 @@ import path from 'path';
 import { buildVersion } from './dev-version.mjs';
 import { verifyExtensionBundle } from './verify-extension-bundle.mjs';
 import { canonicalIconAssetPath, verifyVsixFileMatches } from './verify-vsix-file.mjs';
+import { scriptRoot } from './script-root.mjs';
 
-const extRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const extRoot = scriptRoot(import.meta.url);
 const outDir = path.join(extRoot, 'dist-artifacts');
 const version = buildVersion(extRoot);
 const buildEnv = { ...process.env, PARSER3_APUS_VERSION: version };
