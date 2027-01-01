@@ -1894,6 +1894,19 @@ function isJsonStringCall(call: CallSite): boolean {
   );
 }
 
+function isConditionArgument(call: CallSite, range: Range): boolean {
+  if (
+    CONTROL_FLOW_CALLS.has(call.methodName) &&
+    isInsideCallArgument(call, range, 'round')
+  ) {
+    return true;
+  }
+  return (
+    (call.methodName === 'switch' || call.methodName === 'case') &&
+    isInsideCallArgument(call, range, 'square')
+  );
+}
+
 function isHtmlTaintCall(call: CallSite): boolean {
   if (
     call.receiverKind !== 'main' ||
@@ -2012,12 +2025,7 @@ function readIsInsideSuppressingCall(
     if (isHtmlTaintCall(call) && isInsideCallArgument(call, occurrence.range)) {
       return true;
     }
-    if (
-      CONTROL_FLOW_CALLS.has(call.methodName) &&
-      isInsideCallArgument(call, occurrence.range, 'round')
-    ) {
-      return true;
-    }
+    if (isConditionArgument(call, occurrence.range)) return true;
   }
   return false;
 }
@@ -2099,11 +2107,7 @@ function untaintedHtmlDiagnostics(
       text.slice(callRange.start, callRange.end),
     );
     const enclosing = enclosingCallForRange(parsed, call.range);
-    const inRoundCondition =
-      !!enclosing &&
-      CONTROL_FLOW_CALLS.has(enclosing.methodName) &&
-      isInsideCallArgument(enclosing, call.range, 'round');
-    if (inRoundCondition) continue;
+    if (enclosing && isConditionArgument(enclosing, call.range)) continue;
     const write = enclosingWriteForCall(parsed, call);
     if (write) {
       const method = parsed.enclosingMethod(call.range.start);

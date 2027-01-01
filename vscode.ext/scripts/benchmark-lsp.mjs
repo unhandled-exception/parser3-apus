@@ -708,6 +708,12 @@ async function main() {
       '  <script>^json:string[$aData]</script>',
       '  <style>^json:string[$aData]</style>',
       '  ^include[part.p;$lRaw]',
+      '  $lSwitch[^json:string[$aData]]',
+      '  ^switch[$lSwitch]{^case[1]{one}}',
+      '  ^switch[^json:string[$aData]]{^case[1]{one}}',
+      '  ^case[^json:string[$aData]]{one}',
+      '  ^case[1]{^json:string[$aData]}',
+      '  ^hash.foreach[$k;$lRaw]{ok}',
       '',
     ].join('\n');
     const untaintedFile = {
