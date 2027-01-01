@@ -182,6 +182,7 @@ function createSyntheticWorkspace() {
       ...extraDocs,
       '@links[]',
       '  ^use[models/bench_core.p]',
+      '  ^use("models/bench_core.p")',
       '  $result[ok]',
       '@staticBench[]',
       '  $result[$AuthModel:staticBench]',

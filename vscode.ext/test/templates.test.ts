@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { offsetToPosition, parse } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
 import {
@@ -288,6 +288,149 @@ describe('PF2 templates', () => {
     expect(edges.some((e) => e.kind === 'template-render' && path.basename(e.targetPath) === 'child.pt')).toBe(true);
     expect(edges.some((e) => e.kind === 'template-include' && path.basename(e.targetPath) === 'runtime.pt')).toBe(true);
     expect(edges.some((e) => e.kind === 'template-template' && path.basename(e.targetPath) === 'base.pt')).toBe(true);
+  });
+
+  it('resolves round literal paths in template include/render/import and use links', () => {
+    const dir = tmpDir();
+    const cfg = tmpDir();
+    const write = (relative: string, text: string): string => {
+      const file = path.join(dir, relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text);
+      return file;
+    };
+    const lib = write('lib.p', '@CLASS\nLib\n');
+    const part = write('part.pt', '@main[]\n<div>part</div>\n');
+    const base = write('base.pt', '@main[]\n');
+    const main = write(
+      'main.p',
+      [
+        '@main[]',
+        '  ^use("lib.p")',
+        '  ^use( "lib.p" )',
+        '  ^use[lib.p]',
+        '',
+      ].join('\n'),
+    );
+    const page = write(
+      'page.pt',
+      [
+        '@main[]',
+        '^include("part.pt")',
+        '^render("part.pt@fn")',
+        '^render[part.pt]',
+        '^include["part.pt"]',
+        '^include("missing.pt")',
+        '$self.template[part.pt]',
+        '$self.template("part.pt")',
+        '^m($.template("part.pt"))',
+        '^import("base.pt")',
+        '^render($path)',
+        '^include($path)',
+        '',
+      ].join('\n'),
+    );
+    const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
+    expect(loaded.errors).toEqual([]);
+    const ws = new WorkspaceManager([dir], loaded.snapshot);
+    const project = ws.getProjects()[0]!;
+    const mainFile = ws.findFileByUri(uriOf(main))!;
+    const pageFile = ws.findFileByUri(uriOf(page))!;
+
+    const mainText = fs.readFileSync(main, 'utf8');
+    expect(mainFile.parse.symbols.useCalls.map((call) => call.path)).toEqual([
+      'lib.p',
+      'lib.p',
+      'lib.p',
+    ]);
+    const mainLinks = getDocumentLinks(mainFile, project);
+    expect(mainLinks).toHaveLength(3);
+    for (const link of mainLinks) expect(link.target).toBe(uriOf(lib));
+    expect(mainLinks[0]!.range).toEqual({
+      start: { line: 1, character: 8 },
+      end: { line: 1, character: 13 },
+    });
+    expect(mainLinks[1]!.range).toEqual({
+      start: { line: 2, character: 9 },
+      end: { line: 2, character: 14 },
+    });
+    const squareUse = mainFile.parse.symbols.useCalls[2]!;
+    expect(mainText.slice(squareUse.pathRange!.start, squareUse.pathRange!.end)).toBe('lib.p');
+
+    const pageText = fs.readFileSync(page, 'utf8');
+    const refs = project.getTemplatePathRefs(pageFile);
+    expect(refs.map((ref) => [ref.kind, ref.path, ref.rawPath, ref.functionName])).toEqual([
+      ['include', 'part.pt', 'part.pt', undefined],
+      ['render', 'part.pt', 'part.pt@fn', 'fn'],
+      ['render', 'part.pt', 'part.pt', undefined],
+      ['include', 'missing.pt', 'missing.pt', undefined],
+      ['import-call', 'base.pt', 'base.pt', undefined],
+      ['template', 'part.pt', 'part.pt', undefined],
+    ]);
+    const includeRef = refs[0]!;
+    expect(pageText.slice(includeRef.pathRange.start, includeRef.pathRange.end)).toBe('part.pt');
+    const renderRef = refs[1]!;
+    expect(pageText.slice(renderRef.pathRange.start, renderRef.pathRange.end)).toBe('part.pt@fn');
+
+    const pageLinks = getDocumentLinks(pageFile, project);
+    const targets = pageLinks.map((link) => path.basename(new URL(link.target!).pathname));
+    expect(targets).toEqual(expect.arrayContaining(['part.pt', 'base.pt']));
+    expect(
+      pageLinks.some(
+        (link) =>
+          link.target === uriOf(part) &&
+          link.range.start.line === 1 &&
+          link.range.start.character === 10 &&
+          link.range.end.character === 17,
+      ),
+    ).toBe(true);
+    expect(
+      pageLinks.some(
+        (link) =>
+          link.target === uriOf(part) &&
+          link.range.start.line === 2 &&
+          link.range.start.character === 9 &&
+          link.range.end.character === 19,
+      ),
+    ).toBe(true);
+
+    const edges = project.getEdges();
+    expect(
+      edges.some(
+        (edge) =>
+          edge.kind === 'template-include' &&
+          edge.fromPath === page &&
+          edge.targetPath === part,
+      ),
+    ).toBe(true);
+    expect(
+      edges.some(
+        (edge) =>
+          edge.kind === 'template-render' &&
+          edge.fromPath === page &&
+          edge.targetPath === part,
+      ),
+    ).toBe(true);
+    expect(
+      edges.some(
+        (edge) =>
+          edge.kind === 'template-import-call' &&
+          edge.fromPath === page &&
+          edge.targetPath === base,
+      ),
+    ).toBe(true);
+
+    const beforeStats = project.getStats();
+    const getFiles = vi.spyOn(project, 'getFiles');
+    try {
+      expect(project.getTemplatePathRefs(pageFile)).toEqual(refs);
+      expect(getDocumentLinks(pageFile, project)).toEqual(pageLinks);
+      expect(project.getEdges()).toEqual(edges);
+      expect(project.getStats()).toEqual(beforeStats);
+      expect(getFiles).not.toHaveBeenCalled();
+    } finally {
+      getFiles.mockRestore();
+    }
   });
 
   it('resolves template paths through ancestor template roots (Aquila-style layouts)', () => {

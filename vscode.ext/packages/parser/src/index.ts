@@ -15,6 +15,7 @@ export {
   parse,
   templateClassNameForFile,
   isTemplateFilePath,
+  literalCallParameterValue,
 } from './parser';
 
 import { ParseResult } from './types';

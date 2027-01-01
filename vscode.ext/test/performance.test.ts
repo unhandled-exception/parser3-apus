@@ -342,6 +342,7 @@ describe('document links hot path', () => {
       'locals',
       '@run[]',
       '  ^use[lib/target.p]',
+      '  ^use( "lib/target.p" )',
       '  $result[ok]',
       '',
     ].join('\n');
@@ -364,9 +365,9 @@ describe('document links hot path', () => {
     const file = project.getFile(filePath)!;
     const expectedTarget = pathToFileURL(fs.realpathSync(targetPath)).href;
     for (let i = 0; i < 3; i++) {
-      expect(getDocumentLinks(file, project)).toEqual([
-        expect.objectContaining({ target: expectedTarget }),
-      ]);
+      const links = getDocumentLinks(file, project);
+      expect(links).toHaveLength(2);
+      for (const link of links) expect(link.target).toBe(expectedTarget);
     }
     expect(project.getStats()).toEqual(before);
     expect(getFiles).not.toHaveBeenCalled();
