@@ -49,8 +49,10 @@ class LspClient {
   private notifications: any[] = [];
   private notificationWaiters = new Set<() => void>();
   readonly messages: LoggedMessage[] = [];
+  private readonly rejectRequests: (method: string) => { code: number; message: string } | undefined;
 
-  constructor() {
+  constructor(rejectRequests: (method: string) => { code: number; message: string } | undefined = () => undefined) {
+    this.rejectRequests = rejectRequests;
     this.child = cp.spawn(process.execPath, [serverBundle, '--stdio'], {
       stdio: ['pipe', 'pipe', 'pipe'],
       env: { ...process.env, PARSER3_APUS_CONFIG_DIR: path.join(os.tmpdir(), 'p3-lsp-empty-config') },
@@ -85,8 +87,14 @@ class LspClient {
             method: msg.method,
             params: msg.params,
           });
-          const result = msg.method === 'workspace/applyEdit' ? { applied: true } : null;
-          const payload = JSON.stringify({ jsonrpc: '2.0', id: msg.id, result });
+          const error = this.rejectRequests(msg.method);
+          const payload = error
+            ? JSON.stringify({ jsonrpc: '2.0', id: msg.id, error })
+            : JSON.stringify({
+                jsonrpc: '2.0',
+                id: msg.id,
+                result: msg.method === 'workspace/applyEdit' ? { applied: true } : null,
+              });
           this.child.stdin.write(
             `Content-Length: ${Buffer.byteLength(payload, 'utf8')}\r\n\r\n${payload}`,
           );
@@ -166,6 +174,23 @@ class LspClient {
         }, Math.max(1, deadline - Date.now()));
         this.notificationWaiters.add(waiter);
       });
+    }
+  }
+
+  async waitForRequest(
+    method: string,
+    timeout = 4000,
+  ): Promise<LoggedMessage> {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      const found = this.messages.find(
+        (msg) => msg.kind === 'request' && msg.method === method,
+      );
+      if (found) return found;
+      if (Date.now() > deadline) {
+        throw new Error(`timeout waiting for request ${method}`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }
 
@@ -365,6 +390,32 @@ describe('LSP server over stdio', () => {
         position: { line: 8, character: 4 },
       });
       expect(outside.result).toBeNull();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('ignores a rejected workspace/semanticTokens/refresh request during startup', async () => {
+    const dir = tmpDir();
+    fs.writeFileSync(path.join(dir, 'main.p'), '@main[]\n');
+    const client = new LspClient((method) =>
+      method === 'workspace/semanticTokens/refresh'
+        ? { code: -32601, message: `Unhandled method ${method}` }
+        : undefined,
+    );
+    try {
+      const init = await client.request('initialize', {
+        processId: null,
+        rootUri: null,
+        capabilities: {},
+        workspaceFolders: [{ uri: pathToFileURL(dir).href, name: 'root' }],
+      });
+      expect(init.result.capabilities.semanticTokensProvider.full).toBe(true);
+      client.notify('initialized', {});
+      await client.waitForRequest('workspace/semanticTokens/refresh');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const shutdown = await client.request('shutdown', null);
+      expect(shutdown.result).toBeNull();
     } finally {
       await client.close();
     }

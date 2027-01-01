@@ -441,7 +441,8 @@ suite('Parser3 APUS extension integration', function () {
       'locals',
       '@run[]',
       '  $lUnused[1]',
-      '  $result[$missing]',
+      '  ^return[]',
+      '  $result[after]',
       '',
     ].join('\n');
     const clearMarker = () => {
@@ -458,7 +459,7 @@ suite('Parser3 APUS extension integration', function () {
       const opened = await openParser3(content, name);
       const settled = await waitFor(() => {
         const diagnostics = vscode.languages.getDiagnostics(opened.doc.uri);
-        return diagnostics.some((diagnostic) => diagnostic.code === 'undefined-local');
+        return diagnostics.some((diagnostic) => diagnostic.code === 'unreachable-code');
       }, 5000);
       assert.ok(settled, `diagnostics published for ${name}`);
       return vscode.languages.getDiagnostics(opened.doc.uri).map((diagnostic) => diagnostic.code);
