@@ -120,10 +120,11 @@ Oracle реализован в самом harness и работает по к�
   правила экранирования;
 - все 256 байт, malformed/legacy/surrogate/truncated UTF-8; NUL подаётся через
   `^string:unescape[uri;...]`, с #831 сохраняется в unescape, а с #830
-  untaint сохраняет хвост и применяет представление NUL по языкам; оставшиеся
-  находки — pre-existing дефект #824 (валидность UTF-8); для не-UTF-8 JSON
-  NUL заменяется на `?` по семантике #813, и oracle принимает это
-  представление;
+  untaint сохраняет хвост и применяет представление NUL по языкам; для
+  не-UTF-8 JSON NUL заменяется на `?` по семантике #813, и oracle
+  принимает это представление; оставшиеся находки — JS/JSON при
+  не-UTF-8 client charset (путь не меняется по #824) и regex с заменой
+  NUL на `?`;
 - для `json`/`js` вывод должен быть валидным UTF-8 (требование #824);
   сырые невалидные байты и `0xFF` в JS/JSON — находка;
 - `as-is`/`clean` сравниваются с входом побайтово; для `file-spec` проверяется
@@ -202,12 +203,17 @@ path-modes: none min default max
   последовательности обрабатываются как раньше, поэтому расхождения
   `differential` на обрезанных и NUL-входах не являются регрессией;
 - ожидаемые изменения #809: malformed UTF-8 в UTF-8 source больше не даёт
-  `Charset::escape buffer overflow`; `js-escape` возвращает вывод, а новые
-  находки `JSON output is not valid UTF-8` относятся к pre-existing #824;
+  `Charset::escape buffer overflow`; `js-escape` возвращает вывод, а находки
+  `JSON output is not valid UTF-8` для UTF-8 source/client закрыты в #824;
 - ожидаемые изменения #810: плоские CORD-строки с байтом `0x01` во второй
   позиции больше не портятся в `CORD_concatenation_protect()` и `CORD_cat(CORD_EMPTY, ...)`;
   расхождения `differential` на входе `cord_headers` ожидаемы, находка
   `unescape changed input` исчезает;
+- ожидаемые изменения #824: JS/JSON при UTF-8 source/client заменяют
+  невалидный UTF-8 на U+FFFD; расхождения `differential` на malformed-входах
+  ожидаемы (159 расхождений), находки `JS/JSON output is not valid UTF-8`
+  для UTF-8 source/client исчезают; JS/JSON при не-UTF-8 client charset
+  и regex с заменой NUL на `?` остаются вне среза;
 - расхождение на malformed/UB-входе, которое не является намеренным
   исправлением, требует отдельного фикса до оптимизации; фиксы не
   подмешиваются в перф-срез;
@@ -225,8 +231,9 @@ path-modes: none min default max
 - L_HTTP_COOKIE проверяется через публичные заголовки `Set-Cookie` и
   `HTTP_COOKIE`, а не прямым доступом к языку.
 - С #831 строку с NUL можно получить публично через `^string:unescape`, а с #830
-  untaint сохраняет NUL и хвост; оставшиеся находки oracle относятся к
-  pre-existing дефекту #824 (невалидный UTF-8).
+  untaint сохраняет NUL и хвост; с #824 JS/JSON при UTF-8 source/client
+  заменяют невалидный UTF-8 на U+FFFD; оставшиеся находки oracle — JS/JSON
+  при не-UTF-8 client charset и regex с заменой NUL на `?`.
   Не-UTF-8 JSON заменяет NUL на `?` по семантике #813, и oracle
   принимает это представление наряду с `\u0000`.
 - `save`, `format`, `sql` и фиксированные error-пробы проверяются на

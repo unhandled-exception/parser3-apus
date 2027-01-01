@@ -1,5 +1,5 @@
 Content-Type: text/html
-Content-Length: 1378
+Content-Length: 1394
 
 f1 : {
 "class":"file",
@@ -23,7 +23,7 @@ f2 binary : {
 "size":4,
 "mode":"binary",
 "content-type":"text\/plain; charset=WINDOWS-1251",
-"text":"тест"
+"text":"пїЅпїЅпїЅпїЅ"
 }
 f text from text, no transcode : {
 "class":"file",
@@ -39,7 +39,7 @@ binary from binary, no transcode : {
 "size":4,
 "mode":"binary",
 "content-type":"text\/plain; charset=WINDOWS-1251",
-"text":"тест"
+"text":"пїЅпїЅпїЅпїЅ"
 }
 f text from text with transcode : {
 "class":"file",

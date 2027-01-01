@@ -21,6 +21,7 @@
 | [0014-escape-malformed-utf8.patch](./0014-escape-malformed-utf8.patch) | Расчёт размера escape и escape_JSON для malformed UTF-8 | [0014-escape-malformed-utf8.md](./0014-escape-malformed-utf8.md) | [0014-escape-malformed-utf8.textile](./0014-escape-malformed-utf8.textile) |
 | [0015-cord-concatenation-protect.patch](./0015-cord-concatenation-protect.patch) | Плоские CORD-строки в CORD_concatenation_protect | [0015-cord-concatenation-protect.md](./0015-cord-concatenation-protect.md) | [0015-cord-concatenation-protect.textile](./0015-cord-concatenation-protect.textile) |
 | [0016-cord-fill-limit.patch](./0016-cord-fill-limit.patch) | Нулевой лимит в CORD_fill_proc и CORD_batched_fill_proc | [0016-cord-fill-limit.md](./0016-cord-fill-limit.md) | [0016-cord-fill-limit.textile](./0016-cord-fill-limit.textile) |
+| [0017-untaint-utf8.patch](./0017-untaint-utf8.patch) | Замена невалидного UTF-8 на U+FFFD в untaint JS/JSON | [0017-untaint-utf8.md](./0017-untaint-utf8.md) | [0017-untaint-utf8.textile](./0017-untaint-utf8.textile) |
 
 ## История
 

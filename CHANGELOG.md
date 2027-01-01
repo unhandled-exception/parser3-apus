@@ -27,6 +27,15 @@
 
 ### Исправлено
 
+- untaint `L_JS`/`L_JSON` при UTF-8 source/client проверяет UTF-8 и заменяет
+  невалидные последовательности на U+FFFD: `case '\xFF'` в JS и сырые
+  невалидные байты JSON устранены, U+2028/U+2029 по-прежнему экранируются;
+  HTML/XML и путь с не-UTF-8 client charset не меняются. Строгий UTF-8
+  включён в oracle-проверки теста без исключения для `0xFF`, обновлены
+  golden `apus-019-string-json-malformed-utf8` и `apus-022-string-escape`,
+  upstream-результаты 339/343 и `docs/parser3-diff.md`; добавлен
+  standalone-патч `0017-untaint-utf8` с проверкой UTF-8, описаниями и строкой
+  README (#824).
 - `CORD_fill_proc()` и `CORD_batched_fill_proc()` больше не пишут в буфер при
   нулевом лимите или исчерпанном `count`: при `count>=len` функции возвращают
   1 и не обращаются к `s`/`buf`. Усечённое копирование на ненулевом лимите
