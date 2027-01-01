@@ -1802,52 +1802,43 @@ function optionKeyDiagnostics(
     variableCallsCache.set(method, byVariable);
     return byVariable;
   };
-  const acceptedVariableKeysCache = new Map<MethodDeclaration, Map<string, Set<string>>>();
-  const acceptedVariableKeys = (
+  const variableCallSummaryCache = new Map<
+    MethodDeclaration,
+    Map<string, { accepted: Set<string>; firstOpen: number }>
+  >();
+  const variableCallSummary = (
     method: MethodDeclaration,
     variableName: string,
-  ): Set<string> => {
-    let byVariable = acceptedVariableKeysCache.get(method);
+  ): { accepted: Set<string>; firstOpen: number } => {
+    let byVariable = variableCallSummaryCache.get(method);
     if (!byVariable) {
       byVariable = new Map();
-      acceptedVariableKeysCache.set(method, byVariable);
+      variableCallSummaryCache.set(method, byVariable);
     }
     const cached = byVariable.get(variableName);
     if (cached) return cached;
-    const accepted = new Set<string>();
+    const summary = { accepted: new Set<string>(), firstOpen: Number.POSITIVE_INFINITY };
     const variableCalls = variableCallsFor(method).get(variableName) ?? [];
     for (const { call: candidateCall, argIndex } of variableCalls) {
       const candidateModel = callOptionModel(candidateCall, argIndex);
-      if (isOpenOptionModel(candidateModel)) continue;
-      for (const key of candidateModel.options.keys.keys()) accepted.add(key);
+      if (isOpenOptionModel(candidateModel)) {
+        summary.firstOpen = Math.min(summary.firstOpen, candidateCall.range.start);
+        continue;
+      }
+      for (const key of candidateModel.options.keys.keys()) summary.accepted.add(key);
     }
-    byVariable.set(variableName, accepted);
-    return accepted;
+    byVariable.set(variableName, summary);
+    return summary;
   };
-  const openRecipientOffsetCache = new Map<MethodDeclaration, Map<string, number>>();
+  const acceptedVariableKeys = (
+    method: MethodDeclaration,
+    variableName: string,
+  ): Set<string> => variableCallSummary(method, variableName).accepted;
   const hasPriorOpenRecipient = (
     method: MethodDeclaration,
     variableName: string,
     callStart: number,
-  ): boolean => {
-    let byVariable = openRecipientOffsetCache.get(method);
-    if (!byVariable) {
-      byVariable = new Map();
-      openRecipientOffsetCache.set(method, byVariable);
-    }
-    let firstOpen = byVariable.get(variableName);
-    if (firstOpen === undefined) {
-      firstOpen = Number.POSITIVE_INFINITY;
-      for (const prior of variableCallsFor(method).get(variableName) ?? []) {
-        const priorModel = callOptionModel(prior.call, prior.argIndex);
-        if (isOpenOptionModel(priorModel)) {
-          firstOpen = Math.min(firstOpen, prior.call.range.start);
-        }
-      }
-      byVariable.set(variableName, firstOpen);
-    }
-    return firstOpen < callStart;
-  };
+  ): boolean => variableCallSummary(method, variableName).firstOpen < callStart;
   for (const call of parsed.symbols.calls) {
     if (!call.methodName) continue;
     const argumentRanges = callParameterRanges(call);
