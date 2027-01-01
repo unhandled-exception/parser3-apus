@@ -21,7 +21,8 @@ taint, locals, `$caller`, `^process`, `^try`/`^throw`, reflection и т.д.)
 исходниках класса перед использованием. Источники истины:
 
 - [репозиторий PF2](https://github.com/unhandled-exception/pf2) — README,
-  `docs/`, исходники классов с комментариями;
+  [документация](https://github.com/unhandled-exception/pf2/tree/master/docs)
+  и исходники классов с комментариями;
 - [документация Parser3](https://www.parser.ru/docs/lang/) и
   [адаптированная документация](https://github.com/Spearance/Parser-3-Documentation).
 
@@ -283,9 +284,10 @@ locals
 `widget`, `primary`, `sequence`, `skipOnInsert`/`skipOnUpdate`/`skipOnSelect`.
 Выборка и изменение: `all`, `one`, `new`, `modify`, `newOrModify`, `delete`,
 `modifyAll`, `deleteAll`, `count`, `aggregate` — см. `##`-комментарии класса.
-`select` — алиас `aggregate`, создаваемый в `@create` (`sql_table.p`). Метод
-`fetch` есть у `pfUsersModel` (`lib/web/auth.p`) и моделей приложений, а не у
-`pfSQLTable`/`pfModelTable`.
+`select` — алиас `aggregate`, создаваемый в `@create`
+([`sql_table.p`](https://github.com/unhandled-exception/pf2/blob/master/lib/sql/models/sql_table.p)). Метод
+`fetch` есть у `pfUsersModel`
+([`auth.p`](https://github.com/unhandled-exception/pf2/blob/master/lib/web/auth.p)) и моделей приложений, а не у `pfSQLTable`/`pfModelTable`.
 
 В `aggregate` SQL-поля/выражения идут отдельными аргументами через `;`, а
 последняя группа `[...]` — хеш опций. Поля и опции пиши по одному на строку;
@@ -412,7 +414,7 @@ $lRows[^CSQL.table{
   для POST — `@/admin/posts<post>`), затем `@/admin/posts`; для корня —
   `@/INDEX<get>`, `@/<get>`, `@/INDEX`, `@/`; запасной вариант: `@/DEFAULT`.
   Имя экшна и HTTP-метод приводятся к нижнему регистру (`makeActionNames` в
-  `lib/web/controllers.p`).
+  [`controllers.p`](https://github.com/unhandled-exception/pf2/blob/master/lib/web/controllers.p)).
 - Для статических путей `^router.assign` не нужен.
 - Два метода на один URL: `@/admin/posts<get>` и `@/admin/posts<post>`.
   Суффикс `<post>` ставят там, где важно ограничить метод; GET обычно без

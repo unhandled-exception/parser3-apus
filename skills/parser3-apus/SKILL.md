@@ -15,8 +15,8 @@ metadata:
 
 Скилл описывает язык Parser3 и расширения форка Apus. При первом использовании
 сообщи пользователю: «Скилл описывает Parser3 и расширения Apus. Если нужен
-только ванильный (upstream) Parser3, скажи “только ванильный Parser3” — раздел
-“Apus-расширения” будет игнорироваться».
+только ванильный (upstream) Parser3, скажи „только ванильный Parser3“ — раздел
+„Apus-расширения“ будет игнорироваться».
 
 Если пользователь сказал «только ванильный Parser3» (а также «без Apus» или
 `upstream only`), в рамках сессии игнорируй раздел `Apus-расширения`: не
@@ -94,8 +94,7 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   строки; табуляция запрещена.
 - В старом файле со своим стилем (4 пробела, табуляция) при точечной правке
   сохраняй стиль файла и не переформатируй его без отдельной задачи. Новые
-  файлы и классы пишутся по правилам; вендорный код (`lab/vendor/`) правилам
-  не подчиняется.
+  файлы и классы пишутся по правилам; вендорный код правилам не подчиняется.
 
 Пример метода с ритмом (нейтральные имена `clients`, `orders`):
 
@@ -199,7 +198,7 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   `is…`/`has…`, `.left`, `.trim`, `.sort`, `.foreach`, `.count` и других),
   когда тип получателя содержит такой метод, и не заменяет греп ниже.
   При добавлении метода в шпаргалку обнови копию списка имён в
-  `vscode.ext/packages/server/src/diagnostics.ts`.
+  [`diagnostics.ts`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/vscode.ext/packages/server/src/diagnostics.ts).
   - На ревью ловится грепом по `.p`-исходникам (замечание уровня Standards, не
     формат): `rg --pcre2 -n -g '*.p' '(?<!\^)\$[a-zA-Z_][\w.]*\.(contains|is[A-Z]|has[A-Z])\['`.
     Найденные строки — кандидаты на пропущенный `^`: вызов `contains`/`is…`/`has…`
@@ -207,7 +206,8 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
     и текст в комментариях или строках. Строка
     `^if(^self._optionActions.contains[$aArg])` не матчится, потому что перед
     `.contains` нет `$`-имени. Обычные чтения поля без `^` (`$lNamespace.[count]`
-    в `lab/argparse/demo.p:42`, `$hash.[$key]`) греп не задевает: слова-проверки
+    в [`demo.p`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/lab/argparse/demo.p#L42),
+    `$hash.[$key]`) греп не задевает: слова-проверки
     в них нет. Греп остаётся поверхностью ревью (code-review и агента в любом
     checkout), а диагностика линтера — поверхностью редактора; они дополняют
     друг друга и не дублируют правило.
@@ -262,7 +262,8 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   `^while`) разделитель может быть не только значением `[sep]`, но и
   code-блоком `{...}`: `^h.foreach[k;v]{...}{sep ^i.++[]}`. В исходниках
   разделитель всюду исполняется через `r.process(*delim_maybe_code)`; в
-  `operators.txt` code-форма явно указана для `while`/`for`/`hash`/
+  [`operators.txt`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/parser3/operators.txt)
+  code-форма явно указана для `while`/`for`/`hash`/
   `hashfile`/`array`, а для `table.menu`/`table.foreach` — только
   `[delimiter]`, хотя code тоже работает. Разделитель выполняется только
   перед непустым не первым телом (между непустыми результатами), видит
@@ -505,7 +506,8 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   одно внутри цикла) — возьми локальную ссылку в блоке подготовки, не доставай
   поле каждый раз: `$lOptActions[$self._optionActions]`, дальше
   `^lOptActions.contains[$v]`, `$lOptActions.[$v][$idx]`. Пример из кода:
-  `_consumeOptional` в `lab/argparse/argparse.p` обращается к `_optionActions`
+  `_consumeOptional` в [`argparse.p`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/lab/argparse/argparse.p)
+  обращается к `_optionActions`
   два раза рядом (проверка и чтение) и трижды к `_actions`, хотя одно значение
   из `_actions` уже читает в локальную `$lAction`; правило делает эту
   непоследовательность невозможной. Скорость здесь — следствие (меньше
@@ -575,7 +577,8 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
   каталога файла (не вызывает `@main` файла).
 - `CLASS_PATH` настраивают в `@auto` конфигурационного `auto.p`: строкой
   `$CLASS_PATH[/path/to/classes]` или таблицей
-  `$CLASS_PATH[^table::create{path^#0A/lib^#0A}]` (см. `lab/run_tests.p`).
+  `$CLASS_PATH[^table::create{path^#0A/lib^#0A}]`
+  (см. [`run_tests.p`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/lab/run_tests.p)).
 
 ## `^process`: компиляция кода на лету
 
@@ -725,8 +728,8 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 - В файловых путях tainted-фрагменты экранируются как `_XX`; что именно
   кодируется, задаёт `$MAIN:TAINTED-FILE-PATH-SAFETY` в `@conf`: `none` не
   экранирует ничего, `min` — `\` (вне Windows), `default` — ещё и
-  управляющие символы, `max` — дополнительно `/`, `\` (в том числе в 
-  Windows) и имя `..`. По умолчанию действует `default`; другое значение —
+  управляющие символы, `max` — дополнительно `/`, `\` (в том числе
+  в Windows) и имя `..`. По умолчанию действует `default`; другое значение —
   ошибка `$MAIN:TAINTED-FILE-PATH-SAFETY must be 'none', 'min', 'default' or
   'max'`.
 - `^string:unescape` всегда возвращает tainted-результат, даже для чистого
@@ -815,18 +818,21 @@ $lRegex[^regex::create[^^\s*(\pL)(.*?)^$]]
 ## Особенности репозитория `parser3-apus`
 
 В форке Parser3 новые встроенные классы живут в namespace `apus/*`;
-классы на Parser3 находятся в `lab/` (`apusArgparse`,
-`apusNet`, раннер `lab/run_tests.p`) и не входят в бинарник. Тесты `lab/`
-пишутся на вендорном unittest, соглашения описаны в `lab/README.md`. Подробные
-правила репозитория (сборка, PR, коммиты с тикетом, error texts, secret
-hygiene) перечислены в глобальном
+классы на Parser3 находятся в `lab/` (`apusArgparse`, `apusNet`, раннер
+[`run_tests.p`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/lab/run_tests.p))
+и не входят в бинарник. Тесты `lab/` пишутся на вендорном unittest,
+соглашения описаны в [`README.md`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/lab/README.md).
+Подробные правила репозитория (сборка, PR, коммиты с тикетом, error texts,
+secret hygiene) перечислены в глобальном
 [AGENTS.md](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/AGENTS.md).
 
 При изменении `apus/*` или поведения Parser3, описанного в этом скилле,
 обновляй скилл, ставь `metadata.updated` и добавляй пункт в раздел
-`[Unreleased]` файла `skills/CHANGELOG.md` в том же PR. `metadata.version`
-в обычном PR не меняй: версия общая для обоих скиллов
-(`skills/package.json`) и меняется только при релизе.
+`[Unreleased]` файла
+[`CHANGELOG.md`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/skills/CHANGELOG.md)
+в том же PR. `metadata.version` в обычном PR не меняй: версия общая
+для обоих скиллов ([`package.json`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/skills/package.json))
+и меняется только при релизе.
 
 ## Apus-расширения
 
@@ -842,7 +848,7 @@ hygiene) перечислены в глобальном
 аббревиатуры прописными (`pgAESEncrypt`, `accountID`, `algoID`). Строковые
 значения форматов и алгоритмов (`cbc-no-iv`, `kuznyechik-mgm`, `base64url`),
 унаследованные upstream-имена и drop-in замена `apus/zfile` (следует стилю
-`file`) не меняются; подробности — в ADR 0020.
+`file`) не меняются; подробности — в [ADR 0020](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/docs/adr/0020-apus-method-camelcase.md).
 
 - Встроенный класс `string`: методы `startswith[prefix]` и `endswith[suffix]`
   проверяют начало и конец строки (точное регистрозависимое побайтовое
@@ -904,7 +910,7 @@ hygiene) перечислены в глобальном
   `aesDecrypt` принимает AES-конверты (`algo=1/2`), `gostDecrypt` — `algo=3`.
   `argonCrypt` и `argonVerify` принимают хеш-строку Argon2id с параметрами (`m` до 2 ГиБ):
   не принимайте хеш-строки Argon2id из недоверенных источников без ограничения частоты
-  и числа одновременных проверок (см. `docs/crypto.md`, раздел Argon2id).
+  и числа одновременных проверок (см. [`crypto.md`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/docs/crypto.md), раздел Argon2id).
 - `apus/legacy`: временный мост `pgAESEncrypt` / `pgAESDecrypt` для
   миграции старых данных; старые `pg-aes-encrypt` / `pg-aes-decrypt` пока
   работают как молчаливые алиасы, но в текстах ошибок всегда канонические
@@ -943,7 +949,7 @@ hygiene) перечислены в глобальном
 
 - не входят в namespace `apus/`, подключаются через `@USE`, ошибки — без
   префикса `apus/<class>: ` и с текстами, совместимыми с Python-эталоном;
-- собственные исключения получают типы по политике типов из ADR 0008
+- собственные исключения получают типы по политике типов из [ADR 0008](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/docs/adr/0008-apus-error-texts.md)
   (`apus.<class>.<область>.<вид>`): у `apusArgparse` это
   `apus.argparse.type.invalid` для ошибки пользовательского `type`-колбэка
   (сообщение из `.comment`, а если он пуст — из `.source`)
@@ -956,7 +962,7 @@ Secret hygiene (C++-правки форка, правило охватывает
 
 - временные копии секретов (ключи, производные ключи, plaintext, пароли,
   base64-ключи) затирай на каждом выходе через `ScopedWipe`/`ScopedWipeBytes`
-  из `pa_apus_crypto.h`;
+  из [`pa_apus_crypto.h`](https://github.com/unhandled-exception/parser3-apus/blob/apus-dev/parser3/src/lib/pa_apus_crypto/pa_apus_crypto.h);
 - не освобождай секретный буфер присваиванием: сначала `wipe()`, затем `swap()`;
 - входы и возвращаемые результаты, принадлежащие вызывающему, не затираются;
   IV/nonce, теги, шифротекст и заголовки P3C публичны.
