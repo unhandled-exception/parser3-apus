@@ -24,6 +24,9 @@ Options:
   --binary NAME:PATH  benchmark an existing parser3 binary instead of
                       building it (repeatable)
   --fixtures DIR      fixture directory (default: bench/parser3)
+  --scenario NAME     measure only the named scenario (repeatable);
+                      default: compile, runtime and every other
+                      <name>.html in the fixtures directory
   --repeats N         timed samples per scenario (default: 3)
   --warmup N          warmup samples per scenario (default: 1)
   --help, -h          show this help
@@ -34,8 +37,10 @@ Output columns:
   rss_kb_median, rss_kb_spread, binary_bytes
 
 metric_ms is the internal time reported by the fixture: compile time
-for scenario 'compile' and execution time for scenarios 'runtime',
-'strings' and 'alloc'. spread is max - min over timed samples.
+for scenario 'compile' and execution time for other scenarios. spread
+is max - min over timed samples. Additional BENCH name=value lines are
+aggregated into the 'named metrics' table: variant, scenario, metric,
+value_median, value_spread.
 
 Environment:
   CC, CXX             compiler commands; CXXFLAGS is set per variant
@@ -149,11 +154,26 @@ add_binary_spec() {
 }
 
 fixtures="$ROOT/bench/parser3"
-scenarios="compile runtime"
+scenario_list=
 repeats=3
 warmup=1
 variants_given=0
 binaries_given=0
+
+add_scenario() {
+	_scenario=$1
+	case "$_scenario" in
+		''|*[!A-Za-z0-9_.-]*)
+			usage_error "invalid scenario name '$_scenario': use [A-Za-z0-9_.-]"
+			;;
+	esac
+	case " $scenario_list " in
+		*" $_scenario "*)
+			usage_error "duplicate scenario name: $_scenario"
+			;;
+	esac
+	scenario_list="$scenario_list $_scenario"
+}
 
 while [ $# -gt 0 ]; do
 	arg=$1
@@ -191,6 +211,15 @@ while [ $# -gt 0 ]; do
 			;;
 		--fixtures=*)
 			fixtures=${arg#--fixtures=}
+			shift
+			;;
+		--scenario)
+			[ $# -ge 2 ] || usage_error "--scenario requires a value"
+			add_scenario "$2"
+			shift 2
+			;;
+		--scenario=*)
+			add_scenario "${arg#--scenario=}"
 			shift
 			;;
 		--repeats|--repeats=*)
@@ -239,14 +268,26 @@ fi
 
 [ -d "$fixtures" ] || die "fixtures directory not found: $fixtures"
 [ -f "$fixtures/auto.p" ] || die "fixtures directory '$fixtures' is missing auto.p"
-for scenario in $scenarios; do
+for scenario in compile runtime; do
 	[ -f "$fixtures/$scenario.html" ] || die "fixtures directory '$fixtures' is missing $scenario.html"
 done
-for scenario in strings alloc; do
-	if [ -f "$fixtures/$scenario.html" ]; then
-		scenarios="$scenarios $scenario"
-	fi
-done
+if [ -z "$scenario_list" ]; then
+	scenario_list=" compile runtime"
+	for path in "$fixtures"/*.html; do
+		[ -f "$path" ] || continue
+		_scenario=${path##*/}
+		_scenario=${_scenario%.html}
+		case "$_scenario" in
+			compile|runtime) continue ;;
+		esac
+		scenario_list="$scenario_list $_scenario"
+	done
+else
+	for scenario in $scenario_list; do
+		[ -f "$fixtures/$scenario.html" ] || die "fixtures directory '$fixtures' has no scenario '$scenario'"
+	done
+fi
+scenarios=${scenario_list# }
 fixtures=$(CDPATH= cd -- "$fixtures" && pwd)
 
 ready_file="$TMP_ROOT/variants.ready"
@@ -407,13 +448,16 @@ echo "=== Parser3 benchmark ==="
 echo "host: $host"
 echo "compiler: $compiler"
 echo "fixtures: $fixtures"
+echo "scenarios: $scenarios"
 echo "repeats: $repeats"
 echo "warmup: $warmup"
 variants_list=$(awk -F '|' '{ printf "%s%s", sep, $1; sep=" " }' "$variants_file")
 echo "variants: $variants_list"
 
 results="$TMP_ROOT/results.tsv"
+metrics_results="$TMP_ROOT/metrics.tsv"
 : > "$results"
+: > "$metrics_results"
 
 while IFS='|' read -r name kind payload cxxflags build_args; do
 	[ -n "$name" ] || continue
@@ -475,12 +519,38 @@ while IFS='|' read -r name kind payload cxxflags build_args; do
 			if ! awk -v m="$metric_s" 'BEGIN { exit !(m ~ /^[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?$/) }'; then
 				die "fixture '$scenario' produced invalid metric '$metric_s' for variant '$name'"
 			fi
+			metrics_sample="$TMP_ROOT/metrics-$name-$scenario.tsv"
+			: > "$metrics_sample"
+			if ! awk -v out="$metrics_sample" -v v="$name" -v s="$scenario" '
+				/BENCH / {
+					for (i = 1; i <= NF; i++) {
+						if ($i !~ /^[A-Za-z_][A-Za-z0-9_]*=/)
+							continue;
+						key = $i;
+						sub(/=.*/, "", key);
+						value = $i;
+						sub(/^[^=]*=/, "", value);
+						if (value !~ /^[0-9]+([.][0-9]+)?([eE][+-]?[0-9]+)?$/) {
+							print "invalid BENCH metric " key "=" value;
+							exit 2;
+						}
+						if (key != "metric_s")
+							printf "%s\t%s\t%s\t%s\n", v, s, key, value > out;
+					}
+				}
+			' "$out_file" >"$TMP_ROOT/metrics-parse.log" 2>&1; then
+				cat "$TMP_ROOT/metrics-parse.log" >&2
+				die "fixture '$scenario' produced invalid BENCH metric for variant '$name'"
+			fi
 			if [ "$sample" -ge "$warmup" ]; then
 				awk -v v="$name" -v s="$scenario" \
 					-v m="$metric_s" -v w="$wall_us" \
 					-v c="$cpu_us" -v r="$rss_kb" -v b="$bin_bytes" \
 					'BEGIN { printf "%s\t%s\t%.3f\t%.3f\t%.3f\t%s\t%s\n", v, s, m * 1000, w / 1000, c / 1000, r, b }' \
 					>> "$results"
+				if [ -s "$metrics_sample" ]; then
+					cat "$metrics_sample" >> "$metrics_results"
+				fi
 			fi
 			sample=$((sample + 1))
 		done
@@ -537,3 +607,49 @@ END {
 	}
 }
 ' "$results"
+
+if [ -s "$metrics_results" ]; then
+	echo
+	echo "=== named metrics ==="
+	awk -F '\t' '
+function sort_values(a, n,    i, j, t) {
+	for (i = 1; i < n; i++)
+		for (j = 1; j <= n - i; j++)
+			if (a[j] + 0 > a[j + 1] + 0) {
+				t = a[j];
+				a[j] = a[j + 1];
+				a[j + 1] = t;
+			}
+}
+function median(a, n) {
+	if (n % 2 == 1)
+		return a[(n + 1) / 2] + 0;
+	return (a[n / 2] + 0 + a[n / 2 + 1] + 0) / 2;
+}
+function spread(a, n) {
+	return (a[n] + 0) - (a[1] + 0);
+}
+{
+	key = $1 SUBSEP $2 SUBSEP $3;
+	if (!(key in seen)) {
+		seen[key] = 1;
+		order[++nk] = key;
+		variant[key] = $1;
+		scenario[key] = $2;
+		metric[key] = $3;
+	}
+	values[key] = values[key] " " $4;
+}
+END {
+	print "variant\tscenario\tmetric\tvalue_median\tvalue_spread";
+	for (k = 1; k <= nk; k++) {
+		key = order[k];
+		n = split(values[key], a, " ");
+		sort_values(a, n);
+		printf "%s\t%s\t%s\t%.3f\t%.3f\n",
+			variant[key], scenario[key], metric[key],
+			median(a, n), spread(a, n);
+	}
+}
+' "$metrics_results"
+fi
