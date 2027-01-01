@@ -7,7 +7,11 @@ import { CompletionItemKind } from 'vscode-languageserver/node';
 import { offsetToPosition, parse } from '@parser3-apus/parser';
 import { validateCatalog } from '@parser3-apus/catalog';
 import { WorkspaceManager, getCompletions } from '../packages/server/src';
-import { resolveCallOptionModel, resolveOptionSet } from '../packages/server/src/options';
+import {
+  resolveCallOptionModel,
+  resolveOptionSet,
+  resolveOptionUsage,
+} from '../packages/server/src/options';
 
 const tmpDirs: string[] = [];
 
@@ -603,6 +607,14 @@ describe('braced option boundary', () => {
         '@outer[aOptions]',
         '  $result[${aOptions}.fields]',
         '',
+        '@commentedOutside[aOptions]',
+        '  $result[ok]',
+        '# $result[${aOptions}.fields]',
+        '',
+        '@commentedInside[aOptions]',
+        '  $result[ok]',
+        '# $result[${aOptions.fields}]',
+        '',
       ].join('\n'),
     );
     const loaded = validateCatalog({ projectRoots: [dir], configDir: cfg });
@@ -621,5 +633,17 @@ describe('braced option boundary', () => {
     const outer = resolveOptionSet(project, { file, method: method('outer') }, 0);
     expect(outer.open).toBe(true);
     expect([...outer.keys.keys()]).not.toContain('fields');
+    const commentedOutside = resolveOptionUsage(
+      project,
+      { file, method: method('commentedOutside') },
+      0,
+    );
+    expect([...commentedOutside.commentedKeys]).not.toContain('fields');
+    const commentedInside = resolveOptionUsage(
+      project,
+      { file, method: method('commentedInside') },
+      0,
+    );
+    expect([...commentedInside.commentedKeys]).toContain('fields');
   });
 });

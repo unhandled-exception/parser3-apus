@@ -571,11 +571,10 @@ function optionKeysInComment(content: string, names: string[]): Set<string> {
       if (dotIn >= 0) {
         const parsed = readKey(pos + 1 + dotIn + 1);
         if (parsed) keys.add(parsed.key);
-        pos = close + 1;
-        i = pos - 1;
-        continue;
       }
       pos = close + 1;
+      i = pos - 1;
+      continue;
     } else {
       const name = names.find((candidate) => content.startsWith(candidate, pos));
       if (!name) continue;
